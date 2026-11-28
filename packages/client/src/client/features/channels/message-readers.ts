@@ -392,6 +392,8 @@ export function parseChannelMessage(value: unknown): ChannelMessage | undefined 
         ? { botSlug: stop['botSlug'] }
         : {}),
     };
+  } else if (record['privateAccessNotice'] !== undefined) {
+    if (author.kind !== 'system' || record['privateAccessNotice'] !== true) return undefined;
   } else if (author.kind === 'system' && asRecord(record['onboardingWelcome'])?.['version'] !== 1) {
     return undefined;
   }

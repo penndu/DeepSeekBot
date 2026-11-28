@@ -1,9 +1,13 @@
+import {
+  isPrivateAccessNoticeChannel,
+  PRIVATE_ACCESS_NOTICE_CHANNEL_PREFIX,
+} from '@botharness/host-protocol/wire';
 import { botProfileFingerprint } from '../bots/profile-snapshot.js';
 import type { BotAdminAction } from './private-contract.js';
 import type { PersonaBotRecord } from '../bots/persona-bot.js';
 import { humanContext } from '../humans/context.js';
 import type { TeamWorkbenchChannel } from '@botharness/host-protocol/team-roles';
-import { randomUUID } from 'node:crypto';
+import { createHash, randomUUID } from 'node:crypto';
 import type { DatabaseSync } from 'node:sqlite';
 import { z } from 'zod';
 import { OperationalDatabaseError } from '../database/owner-errors.js';
@@ -90,7 +94,7 @@ export class TeamPrivateContent {
     );
     const bySlug = new Map(provider.registry.listHistorical().map((bot) => [bot.slug, bot]));
     for (const channel of this.channels.list()) {
-      if (channel.deletedAt || channel.remoteBot) continue;
+      if (channel.deletedAt || channel.remoteBot || isPrivateAccessNoticeChannel(channel)) continue;
       if (channel.type === 'group') {
         const owner = privateGroups.get(channel.id);
         if (owner)
@@ -276,7 +280,12 @@ export class TeamPrivateContent {
       if (bot) object = { objectId, kind, name: bot.displayName, ownerHumanIds: [botOwner(bot)] };
     } else {
       const channel = this.channels.get(objectId);
-      if (channel && !channel.deletedAt && !channel.remoteBot) {
+      if (
+        channel &&
+        !channel.deletedAt &&
+        !channel.remoteBot &&
+        !isPrivateAccessNoticeChannel(channel)
+      ) {
         if (channel.type === 'group' && kind === 'channel') {
           const row = this.db.read((db) =>
             db
@@ -409,44 +418,36 @@ export class TeamPrivateContent {
       ownerHumanIds: object.ownerHumanIds,
       ...(input.reason === undefined ? {} : { reason: input.reason }),
     };
-    const owner = object.ownerHumanIds[0];
-    const notifyOwner =
-      object.kind === 'channel' ||
-      (object.kind === 'bot' &&
-        this.db.read((db) =>
-          db
-            .prepare(`SELECT 1 FROM persona_bots
-          WHERE slug = ? AND json_extract(visibility_json, '$.kind') = 'private'`)
-            .get(object.objectId),
-        ) !== undefined);
-    if (this.channels.appendSystemNotices && owner !== undefined && notifyOwner) {
-      const recipient = humanContext(owner);
-      const channel = this.channelAccess.humanDm(recipient, human.humanId);
-      try {
-        this.channels.appendSystemNotices(
-          [
-            {
-              channelId: channel.id,
-              message: {
-                id: randomUUID(),
-                at: audit.at,
-                author: { kind: 'system' },
-                privateAccessNotice: true,
-                body: `${audit.viewerName} opened your ${object.kind} “${object.name}” through an audited private view.`,
-              },
+    const createChannel = this.channels.getOrCreateHumanDm?.bind(this.channels);
+    if (!this.channels.appendSystemNotices || !createChannel) throw new TeamError('unavailable');
+    try {
+      this.channels.appendSystemNotices((db) => {
+        this.audit.append(audit, db);
+        return object.ownerHumanIds.map((humanId) => {
+          const suffix = createHash('sha256').update(humanId).digest('hex').slice(0, 32);
+          const channel = createChannel(
+            humanContext(humanId),
+            `${PRIVATE_ACCESS_NOTICE_CHANNEL_PREFIX}${suffix}`,
+            [humanId],
+            db,
+          );
+          return {
+            channelId: channel.id,
+            message: {
+              id: randomUUID(),
+              at: audit.at,
+              author: { kind: 'system' },
+              privateAccessNotice: true,
+              body: `${audit.viewerName} opened your ${object.kind} “${object.name}” through an audited private view.`,
             },
-          ],
-          (db) => {
-            this.audit.append(audit, db);
-            return true;
-          },
-        );
-      } catch (error) {
-        if (error instanceof OperationalDatabaseError && error.cause instanceof TeamError)
-          throw error.cause;
-        throw error;
-      }
-    } else this.audit.append(audit);
+          };
+        });
+      });
+    } catch (error) {
+      if (error instanceof OperationalDatabaseError && error.cause instanceof TeamError)
+        throw error.cause;
+      throw error;
+    }
     const content = this.load(object);
     this.views.set(viewId, { humanId: human.humanId, expires: this.now() + VIEW_TTL, object });
     return { viewId, ...content };

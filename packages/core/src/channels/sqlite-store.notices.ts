@@ -35,11 +35,10 @@ export function createChannelNotices({
   };
 }) {
   return {
-    appendSystemNotices(notices, commit) {
+    appendSystemNotices(prepare) {
       const placements = database.transaction(
         (db) => {
-          if (!commit(db)) return undefined;
-          return notices.map(({ channelId, message }) => {
+          return prepare(db)?.map(({ channelId, message }) => {
             const revision = revisionOf(channelId) + 1;
             const sourceEventId = randomUUID();
             db.prepare(sql.insertSystemSourceEvent).run(

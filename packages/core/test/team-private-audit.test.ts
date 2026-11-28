@@ -296,9 +296,7 @@ describe('M11 private-content audit', () => {
         .list()
         .find(
           (item) =>
-            item.humanParticipants?.length === 2 &&
-            item.humanParticipants.includes(viewer) &&
-            item.humanParticipants.includes(alice.humanId),
+            item.humanParticipants?.length === 1 && item.humanParticipants.includes(alice.humanId),
         );
       if (!noticeDm) throw new Error('missing-notice-dm');
       const response = await f.team.asMember('alice', (peer) =>
@@ -319,8 +317,94 @@ describe('M11 private-content audit', () => {
         ]),
       });
       expect(f.core.channels.readMessages(noticeDm.id)).toHaveLength(2);
+      await expect(
+        f.team.asMember('alice', (peer) =>
+          f.invoke('channelSend', { channelId: noticeDm.id, body: 'reply' }, peer),
+        ),
+      ).rejects.toMatchObject({ code: 'channel-post-restricted' });
+      expect(f.core.channels.readMessages(noticeDm.id)).toHaveLength(2);
     },
   );
+
+  it.each([
+    'channelHumanAdd',
+    'channelGroupMembersAdd',
+    'channelPolicySet',
+    'channelRoleDirectory',
+    'channelMemberCandidates',
+  ] as const)(
+    'denies %s outside a private Channel with only channels.manageAll',
+    async (method) => {
+      const f = await fixture();
+      const manager = f.team.roles.create(owner, 'Manager', ['channels.manageAll']).role;
+      f.team.roles.set(owner, bob.humanId, [manager.roleId]);
+      const channelId = f.targets[1]?.objectId ?? '';
+      const policy = f.team.channelAccess.view(alice, channelId).policy;
+      const inputs = {
+        channelHumanAdd: { channelId, humanId: carol.humanId },
+        channelGroupMembersAdd: {
+          channelId,
+          targets: [{ kind: 'human', id: carol.humanId, operationKey: 'private-channel-invite' }],
+        },
+        channelPolicySet: { channelId, policy },
+        channelRoleDirectory: { channelId },
+        channelMemberCandidates: { channelId, query: 'carol' },
+      };
+      if (method === 'channelRoleDirectory') {
+        expect(() => f.team.channelAccess.roleDirectory(bob, channelId)).toThrow(
+          'channel-not-found',
+        );
+      } else {
+        await expect(
+          f.team.asMember('bob', (peer) => f.invoke(method, inputs[method], peer)),
+        ).rejects.toMatchObject({ code: 'channel-not-found' });
+      }
+      expect(f.team.channelAccess.canRead(carol, channelId)).toBe(false);
+    },
+  );
+
+  it('does not create a viewer conversation when private viewing is the only grant', async () => {
+    const f = await fixture();
+    const reviewer = f.team.roles.create(owner, 'Read only', ['privateContent.view']).role;
+    const recipient = f.team.roles.create(owner, 'Recipient', []).role;
+    f.team.roles.set(owner, alice.humanId, [recipient.roleId]);
+    f.team.roles.set(owner, carol.humanId, [reviewer.roleId]);
+    const before = f.team.channelAccess.visibleIds(carol);
+    await f.team.asMember('carol', (peer) => f.invoke('privateContentOpen', f.targets[0], peer));
+    expect(f.team.channelAccess.visibleIds(carol)).toEqual(before);
+  });
+
+  it('keeps the Channel roster unchanged when the audit append fails', async () => {
+    const f = await fixture();
+    const before = f.core.channels.list().map(({ id }) => id);
+    f.db.transaction((db) => db.prepare('UPDATE private_audit_head SET seq = 1').run());
+    await expect(f.invoke('privateContentOpen', f.targets[1])).rejects.toMatchObject({
+      code: 'audit-integrity-failed',
+    });
+    expect(f.core.channels.list().map(({ id }) => id)).toEqual(before);
+  });
+
+  it('notifies every content owner for each audited object kind', async () => {
+    const f = await fixture();
+    const targets = [...f.targets, { kind: 'bot', objectId: 'bob-bot' }];
+    for (const target of targets) await f.invoke('privateContentOpen', target);
+    const records = f.log().records;
+    expect(records).toHaveLength(targets.length);
+    const notices = (human: HumanContext) =>
+      f.core.channels
+        .list()
+        .filter((channel) => f.team.channelAccess.canRead(human, channel.id))
+        .flatMap(({ id }) => f.core.channels.readMessages(id))
+        .filter((message) => message.privateAccessNotice);
+    for (const human of [alice, bob]) {
+      const expected = records
+        .filter((row) => row.ownerHumanIds.includes(human.humanId))
+        .map((row) => expect.stringContaining(`opened your ${row.kind} “${row.objectName}”`));
+      const received = notices(human).map(({ body }) => body);
+      expect(received).toHaveLength(expected.length);
+      expect(received).toEqual(expect.arrayContaining(expected));
+    }
+  });
 
   it('keeps private Channel content outside the channels.manageAll grant', async () => {
     const f = await fixture();

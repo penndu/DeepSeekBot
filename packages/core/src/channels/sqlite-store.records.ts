@@ -1,3 +1,4 @@
+import { isPrivateAccessNoticeChannel } from '@botharness/host-protocol/wire';
 import { createHash } from 'node:crypto';
 import { TeamError } from '../team-policy/error.js';
 import type { HumanContext } from '../humans/context.js';
@@ -173,7 +174,7 @@ export function createChannelRecords({
     );
 
   const methods = {
-    getOrCreateHumanDm(human, id, participants) {
+    getOrCreateHumanDm(human, id, participants, transaction) {
       if (!hasChannelAccessSchema()) throw new TeamError('unavailable');
       const existing = readRecord(id);
       if (existing) return existing;
@@ -187,19 +188,21 @@ export function createChannelRecords({
         createdAt: timestamp,
         updatedAt: timestamp,
       };
-      database.transaction(
-        (db) => {
+      if (isPrivateAccessNoticeChannel(record)) record.name = 'Private access notices';
+      const insert = (db: DatabaseSync) => {
+        db.prepare(
+          'INSERT INTO channel_records(channel_id,record_json,owner_human_id) VALUES (?, ?, ?)',
+        ).run(id, JSON.stringify(record), human.humanId);
+        for (const participant of participants)
           db.prepare(
-            'INSERT INTO channel_records(channel_id,record_json,owner_human_id) VALUES (?, ?, ?)',
-          ).run(id, JSON.stringify(record), human.humanId);
-          for (const participant of participants)
-            db.prepare(
-              `INSERT INTO channel_human_members(channel_id,human_id,display_name,visible_from_revision,joined_at) SELECT ?,human_id,display_name,1,? FROM humans WHERE human_id = ?`,
-            ).run(id, timestamp, participant);
-        },
-        ['channels'],
-      );
-      publishRecordChanged();
+            `INSERT INTO channel_human_members(channel_id,human_id,display_name,visible_from_revision,joined_at) SELECT ?,human_id,display_name,1,? FROM humans WHERE human_id = ?`,
+          ).run(id, timestamp, participant);
+      };
+      if (transaction) insert(transaction);
+      else {
+        database.transaction(insert, ['channels']);
+        publishRecordChanged();
+      }
       return record;
     },
     get: readRecord,

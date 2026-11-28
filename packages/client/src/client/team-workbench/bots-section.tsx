@@ -90,10 +90,12 @@ export function BotsSection({
     void readBotAccessDirectory(host)
       .then((items) =>
         Promise.all(
-          items.map(async (item): Promise<Entry> => ({
-            ...item,
-            access: await readBotAccessRoles(host, item.slug).catch(() => undefined),
-          })),
+          items
+            .filter((item) => item.requiresAudit !== true)
+            .map(async (item): Promise<Entry> => ({
+              ...item,
+              access: await readBotAccessRoles(host, item.slug).catch(() => undefined),
+            })),
         ),
       )
       .then((entries) => {

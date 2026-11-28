@@ -10,7 +10,7 @@ export const PERMISSION_CATALOG = [
     id: 'channels.manageAll',
     group: 'channels',
     description:
-      'Manage Channels. Private Channel content requires membership or an audited private view.',
+      'Manage public and role-visible Channels. Private Channel content requires membership or an audited private view.',
   },
   { id: 'dm.humans', group: 'channels' },
   { id: 'bots.createPrivate', group: 'bots' },

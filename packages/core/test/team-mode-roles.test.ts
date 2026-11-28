@@ -67,7 +67,7 @@ describe('M3 Host Roles and devices', { timeout: 60_000 }, () => {
       id: 'channels.manageAll',
       group: 'channels',
       description:
-        'Manage Channels. Private Channel content requires membership or an audited private view.',
+        'Manage public and role-visible Channels. Private Channel content requires membership or an audited private view.',
     });
     expect(catalog).toContainEqual({ id: 'models.configure', group: 'compute' });
     expect(catalog).toContainEqual({ id: 'modelSources.manage', group: 'compute' });
@@ -220,6 +220,10 @@ describe('M3 Host Roles and devices', { timeout: 60_000 }, () => {
       f.invoke('channelPublicSet', { channelId: group.id, public: true }),
     ).rejects.toMatchObject({ code: 'channel-not-found' });
     f.team.channelAccess.addMember(owner, group.id, f.human.humanId);
+    await expect(
+      f.invoke('channelPublicSet', { channelId: group.id, public: true }),
+    ).rejects.toMatchObject({ code: 'permission-required' });
+    f.team.channelAccess.adminsSet(owner, group.id, [f.human.humanId]);
     await f.invoke('channelPublicSet', { channelId: group.id, public: true });
     expect(f.team.channelAccess.visibleIds(f.human).has(group.id)).toBe(true);
     await expect(f.invoke('members')).rejects.toMatchObject({ code: 'permission-required' });

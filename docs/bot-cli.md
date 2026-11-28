@@ -2728,7 +2728,7 @@ deepseekbot private open channel <id> [--reason <text>]
 
 These online commands support `--as <username>`. The workbench lists omit other members’ private Bots and private Channels the caller has not joined, unless the caller is the Owner or has `privateContent.view` and is allowed to inspect the content owner under the existing role ceiling. These extra entries contain metadata and `requiresAudit: true`. A private Channel the caller has joined uses the ordinary read path.
 
-Each audited open appends one audit record and sends the content owner a system notice in their Human DM with the viewer. Listing and pagination do not append audit records. An ordinary member who tries `private open` receives `permission-required`. `channels.manageAll` does not grant access to private Channel content.
+Each audited open appends one audit record and sends each content owner a system message in their read-only Private access notices Channel. Listing and pagination do not append audit records. An ordinary member who tries `private open` receives `permission-required`. `channels.manageAll` does not grant access to private Channel content.
 
 `--deny` lists permissions the role denies. A deny on any of a member's roles wins over an allow on another; a role cannot allow and deny the same permission. `roles effective [<username>]` shows each permission as granted, denied or unset with the roles it comes from; without a username it shows your own.
 

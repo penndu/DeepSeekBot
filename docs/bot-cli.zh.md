@@ -2595,7 +2595,7 @@ deepseekbot private open channel <id> [--reason <text>]
 
 这些在线命令支持 `--as <username>`。工作台列表对普通成员隐藏他人的私有 Bot 和自己未加入的私有频道。所有者和持有 `privateContent.view` 且符合现有角色权限上限的成员可看到额外条目。这些条目只包含元数据，并标记 `requiresAudit: true`。已加入的私有频道仍按日常方式读取。
 
-每次审计查看写入一条审计记录，并在被查看成员与查看者的私聊中发送系统通知。列出条目和翻页不写入审计记录。普通成员执行 `private open` 时会收到 `permission-required`。`channels.manageAll` 不授予读取私有频道内容的权限。
+每次审计查看写入一条审计记录，并向每位内容所有者的只读私有内容查看通知频道发送系统消息。列出条目和翻页不写入审计记录。普通成员执行 `private open` 时会收到 `permission-required`。`channels.manageAll` 不授予读取私有频道内容的权限。
 
 `--deny` 列出该角色拒绝的权限。成员任一角色拒绝即覆盖其他角色的允许；同一角色不能同时允许和拒绝同一权限。`roles effective [<username>]` 列出每项权限是已授予、已拒绝还是未设，以及来源角色；省略用户名时显示自己的。
 

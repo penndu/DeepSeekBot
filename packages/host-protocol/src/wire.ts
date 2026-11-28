@@ -478,6 +478,17 @@ export interface ChannelAssignmentSummary {
   updatedAt: string;
 }
 
+export const PRIVATE_ACCESS_NOTICE_CHANNEL_PREFIX = 'private-access-notices-';
+
+export function isPrivateAccessNoticeChannel(
+  channel: Pick<ChannelListItem, 'id' | 'humanParticipants'>,
+): boolean {
+  return (
+    channel.id.startsWith(PRIVATE_ACCESS_NOTICE_CHANNEL_PREFIX) &&
+    channel.humanParticipants?.length === 1
+  );
+}
+
 export interface ChannelListItem {
   id: string;
   createdAt?: string;
