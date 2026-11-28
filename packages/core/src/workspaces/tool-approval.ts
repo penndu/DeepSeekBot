@@ -12,6 +12,7 @@ import {
 } from '../features/approvals/tool-approval-policy.js';
 
 import type { Agent } from '@deepseek-ai/dsh-agent';
+import { engineToolExecution } from './engine-tool-execution.js';
 import type { ToolExecution } from '@deepseek-ai/dsh-tools';
 import type { ApprovalOutcome } from '@deepseek-ai/dsh-user-approval';
 
@@ -202,17 +203,9 @@ export class ChannelToolApproval {
     device?: { kind: 'computer' | 'browser'; authorizationScope?: () => string } | undefined;
     signal: AbortSignal;
   }): Promise<ApprovalOutcome> {
-    const agent = {
-      id: `engine:${request.session.id}`,
-      session: request.session,
-    } as unknown as Agent;
-    const execution = {
-      name: request.toolName,
-      callId: request.callId,
-      arguments: Object.freeze(structuredClone(request.input)),
-      agent,
-      signal: request.signal,
-    } as unknown as ToolExecution;
+    const execution = engineToolExecution(request);
+    const agent = execution.agent;
+    if (agent === undefined) return 'unavailable';
     const untrack =
       request.device === undefined
         ? this.track(execution)

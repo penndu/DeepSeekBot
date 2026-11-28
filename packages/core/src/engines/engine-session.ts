@@ -133,6 +133,11 @@ export interface EngineGatewayEndpoint {
   token: string;
 }
 
+export interface EngineCliEnvironment {
+  directory: string;
+  broker?: { endpoint: string; token: string };
+}
+
 export interface EngineStartOptions {
   cwd: string;
   instructions: string;
@@ -263,9 +268,23 @@ function passes(key: string): boolean {
 export function engineEnvironment(
   env: Readonly<Record<string, string | undefined>>,
   extra: Readonly<Record<string, string>>,
+  cli?: EngineCliEnvironment,
 ): Record<string, string> {
   const out: Record<string, string> = {};
   for (const [key, value] of Object.entries(env))
     if (value !== undefined && passes(key)) out[key] = value;
+  if (cli !== undefined) {
+    const windows = process.platform === 'win32';
+    const pathKeys = Object.keys(out)
+      .filter((key) => (windows ? key.toLowerCase() === 'path' : key === 'PATH'))
+      .sort();
+    const inherited = out[pathKeys[0] ?? 'PATH'];
+    for (const key of pathKeys) delete out[key];
+    out['PATH'] = inherited ? cli.directory + (windows ? ';' : ':') + inherited : cli.directory;
+    if (cli.broker !== undefined) {
+      out['DEEPSEEKBOT_AGENT_ENDPOINT'] = cli.broker.endpoint;
+      out['DEEPSEEKBOT_AGENT_LEASE'] = cli.broker.token;
+    }
+  }
   return { ...out, ...extra };
 }

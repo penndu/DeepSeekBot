@@ -45,14 +45,17 @@ export function cliModulePath(): string {
   if (existsSync(source)) return source;
   throw new Error('The managed Tobs CLI is unavailable; rebuild the Bundle.');
 }
-function makeShim(modulePath: string): { directory: string; remove(): void } {
+export function makeTobCliShim(
+  modulePath: string,
+  engine = false,
+): { directory: string; remove(): void } {
   const directory = mkdtempSync(join(tmpdir(), 'botharness-tob-cli-'));
   const entry = join(directory, 'entry.mjs');
   const electronNode = hostNodeEnv({})['ELECTRON_RUN_AS_NODE'] === '1';
   try {
     writeFileSync(
       entry,
-      `import { runBotCreateCli } from ${JSON.stringify(pathToFileURL(modulePath).href)};\nprocess.exitCode = await runBotCreateCli(process.argv.slice(2), {\n  env: process.env,\n  stdout: text => process.stdout.write(text + '\\n'),\n  stderr: text => process.stderr.write(text + '\\n'),\n  readStdin: async () => { const chunks = []; for await (const chunk of process.stdin) chunks.push(chunk); return Buffer.concat(chunks).toString('utf8'); }\n});\n`,
+      `import { runBotCreateCli } from ${JSON.stringify(pathToFileURL(modulePath).href)};\n${engine ? "process.env.DEEPSEEKBOT_AGENT_TOKEN = process.env.DEEPSEEKBOT_AGENT_LEASE ?? '';\ndelete process.env.DEEPSEEKBOT_AGENT_LEASE;\n" : ''}process.exitCode = await runBotCreateCli(process.argv.slice(2), {\n  env: process.env,\n  stdout: text => process.stdout.write(text + '\\n'),\n  stderr: text => process.stderr.write(text + '\\n'),\n  readStdin: async () => { const chunks = []; for await (const chunk of process.stdin) chunks.push(chunk); return Buffer.concat(chunks).toString('utf8'); }\n});\n`,
       { mode: 0o400 },
     );
     writeFileSync(
@@ -88,7 +91,7 @@ export function installTobCliShell(
   const invocation = new AsyncLocalStorage<Invocation>();
   const shutdown = new AbortController();
   const active = new Set<() => Promise<void>>();
-  let shim: ReturnType<typeof makeShim> | undefined;
+  let shim: ReturnType<typeof makeTobCliShim> | undefined;
   ctx.on('tools/execute', async (execution, next) => {
     if (
       execution.name !== 'bash' &&
@@ -261,7 +264,7 @@ process.exitCode = await runBotCreateCli(process.argv.slice(1), {
         ...(spec.signal === undefined ? [] : [spec.signal]),
       ]);
       signal.throwIfAborted();
-      shim ??= makeShim(options.cliPath ?? cliModulePath());
+      shim ??= makeTobCliShim(options.cliPath ?? cliModulePath());
       const broker = await startTobCliBroker({ ...captured, signal });
       let closed: Promise<void> | undefined;
       const close = () =>

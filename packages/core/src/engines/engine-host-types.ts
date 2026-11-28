@@ -7,13 +7,25 @@ import type { ApprovalOutcome } from '@deepseek-ai/dsh-user-approval';
 
 import type { ClaudeQueryFactory } from './claude-engine.js';
 import type { CodexProcessOptions, CodexTransport } from './codex-engine.js';
-import type { EngineSessionPersistence, EngineSessionStore } from './engine-dsh-session.js';
-import type { EngineGateway } from './engine-gateway.js';
+import type {
+  EngineSessionPersistence,
+  EngineSessionStore,
+  OpenedEngineDshSession,
+} from './engine-dsh-session.js';
+import type { EngineGateway, EngineGrant } from './engine-gateway.js';
 import type { ClaudeStatus, startClaudeLogin } from './claude-status.js';
 import type { CodexStatus } from './codex-status.js';
 import type { EngineContextRecord } from './engine-context.js';
 import type { EngineQuotaView } from './engine-quota.js';
-import type { EngineId, EngineWorkspaceMode } from './engine-session.js';
+import type {
+  EngineChoice,
+  EngineCliEnvironment,
+  EngineId,
+  EngineSession,
+  EngineWorkspaceMode,
+} from './engine-session.js';
+import type { TurnScope } from './engine-turn-scope.js';
+import type { EngineCliCall } from './engine-cli-scope.js';
 import type { ModelPresetEngine } from '../models/presets.js';
 import type { EngineRole } from './engine-store.js';
 
@@ -39,6 +51,13 @@ export interface EngineHostOptions {
   claudeCommand?: string;
   env?: Readonly<Record<string, string | undefined>>;
   gateway: EngineGateway;
+  openCli?(options: {
+    botSlug: string;
+    sessionId: string;
+    role: EngineRole;
+    mode: EngineWorkspaceMode;
+    capture(): EngineCliCall | undefined;
+  }): Promise<{ env: EngineCliEnvironment; close(): Promise<void> }>;
   requireAccountGrant?(botSlug: string, accountId: string): void;
   routingGroupEffort?(botSlug: string): string | undefined;
   inheritedChoice?(botSlug: string, role: EngineRole): ModelPresetEngine | undefined;
@@ -72,6 +91,30 @@ export interface EngineHostOptions {
   openClaude?: ClaudeQueryFactory;
   detectClaude?(options: { command: string; home: string }): Promise<ClaudeStatus>;
   startClaudeLogin?: typeof startClaudeLogin;
+}
+
+export interface LiveEngineSession {
+  botSlug: string;
+  configuration: string;
+  choice: EngineChoice;
+  workspaceMode: EngineWorkspaceMode;
+  engine: EngineSession;
+  account: string;
+  accountId: string;
+  grant: EngineGrant;
+  cli?: Awaited<ReturnType<NonNullable<EngineHostOptions['openCli']>>>;
+  dsh: OpenedEngineDshSession;
+  nativeId: string;
+  seed: string | undefined;
+  rebuilt: boolean;
+  turn: TurnScope | undefined;
+  stop: AbortController | undefined;
+  closing: boolean;
+  approvals: number;
+  recover: boolean;
+  accountChecked: boolean;
+  running: Promise<void>;
+  idleTimer?: NodeJS.Timeout | undefined;
 }
 
 export interface EngineTurnRequest {

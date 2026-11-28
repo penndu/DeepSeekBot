@@ -9,6 +9,7 @@ import {
   type EngineAccount,
   type EngineApprovalDecision,
   type EngineChoice,
+  type EngineCliEnvironment,
   type EngineEvent,
   type EngineGatewayEndpoint,
   type EngineModel,
@@ -160,6 +161,7 @@ export interface ClaudeProcessOptions extends EngineChoice {
   cwd: string;
   instructions: string;
   gateway?: EngineGatewayEndpoint;
+  cli?: EngineCliEnvironment;
   permissionMode?: 'default' | 'acceptEdits';
   workspaceMode?: EngineWorkspaceMode;
   env?: Readonly<Record<string, string | undefined>>;
@@ -174,10 +176,14 @@ export function claudeQueryOptions(
   const fullAccess = options.workspaceMode === 'danger-full-access';
   return {
     cwd: options.cwd,
-    env: engineEnvironment(options.env ?? process.env, {
-      CLAUDE_CONFIG_DIR: options.home,
-      CLAUDE_AGENT_SDK_CLIENT_APP: 'deepseekbot',
-    }),
+    env: engineEnvironment(
+      options.env ?? process.env,
+      {
+        CLAUDE_CONFIG_DIR: options.home,
+        CLAUDE_AGENT_SDK_CLIENT_APP: 'deepseekbot',
+      },
+      options.cli,
+    ),
     pathToClaudeCodeExecutable: options.executable,
     settingSources: [],
     strictMcpConfig: true,

@@ -252,6 +252,7 @@ export function apply(ctx: Context, config: BotHarnessConfig): void {
     () => core,
     () => toolApproval,
     routingDefaults,
+    (options) => tobAgentHooks.openEngineCli(options),
   );
   const engineToolGate = models.createHostEngineToolGate(ctx, {
     get core() {
@@ -259,6 +260,27 @@ export function apply(ctx: Context, config: BotHarnessConfig): void {
     },
     get templateInUse() {
       return templateInUse;
+    },
+  });
+  const tobAgentHooks = requireHostFeatureHook(featureContributions, 'tobAgentHooks')(ctx, {
+    tobCliInvocation,
+    get core() {
+      return core;
+    },
+    get agentAdapter() {
+      return agentAdapter;
+    },
+    get tobSettingsOperations() {
+      return tobSettingsOperations;
+    },
+    get tobOperations() {
+      return tobOperations;
+    },
+    get tobVoiceOperations() {
+      return tobVoiceOperations;
+    },
+    get toolApproval() {
+      return toolApproval;
     },
   });
   const agentAdapter = personabotsFeature.createHostAgentAdapter(ctx, config, {
@@ -285,27 +307,7 @@ export function apply(ctx: Context, config: BotHarnessConfig): void {
       return routeRests;
     },
     allowedGroupTargets: (slug, id) => allowedGroupTargets(slug, id),
-    agentHooks: requireHostFeatureHook(featureContributions, 'tobAgentHooks')(ctx, {
-      tobCliInvocation,
-      get core() {
-        return core;
-      },
-      get agentAdapter() {
-        return agentAdapter;
-      },
-      get tobSettingsOperations() {
-        return tobSettingsOperations;
-      },
-      get tobOperations() {
-        return tobOperations;
-      },
-      get tobVoiceOperations() {
-        return tobVoiceOperations;
-      },
-      get toolApproval() {
-        return toolApproval;
-      },
-    }),
+    agentHooks: tobAgentHooks,
   });
   let userQuestions: ChannelUserQuestions | undefined;
   let toolApproval: ChannelToolApproval | undefined;

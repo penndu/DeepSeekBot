@@ -138,6 +138,14 @@ export interface TobCliBroker {
   close(): Promise<void>;
 }
 
+type BrokerLifetime =
+  | TobCliBrokerOptions
+  | {
+      signal: AbortSignal;
+      log?: TobCliBrokerOptions['log'];
+      capture(): TobCliBrokerOptions | undefined;
+    };
+
 function refuse(code: string): never {
   throw new TobError(code);
 }
@@ -216,11 +224,11 @@ function abortable<T>(promise: Promise<T>, signal: AbortSignal): Promise<T> {
   });
 }
 
-export async function startTobCliBroker(options: TobCliBrokerOptions): Promise<TobCliBroker> {
-  if (options.signal.aborted) refuse('operation-cancelled');
+export async function startTobCliBroker(owner: BrokerLifetime): Promise<TobCliBroker> {
+  if (owner.signal.aborted) refuse('operation-cancelled');
   const log = (phase: string, details: Record<string, string | number> = {}) => {
     try {
-      options.log?.(phase, details);
+      owner.log?.(phase, details);
     } catch {}
   };
   const token = randomBytes(32).toString('base64url');
@@ -230,44 +238,9 @@ export async function startTobCliBroker(options: TobCliBrokerOptions): Promise<T
   const server = createServer(
     requestListener(async (request, response) => {
       const cancellation = new AbortController();
-      const signal = AbortSignal.any([options.signal, lifetime.signal, cancellation.signal]);
       const abortRequest = () => cancellation.abort();
       request.once('aborted', abortRequest);
       response.once('close', abortRequest);
-      const authorize = () => {
-        if (signal.aborted) refuse('operation-cancelled');
-        options.authorize();
-      };
-      const approveWrite = async (proposal: TobCliWriteProposal) => {
-        authorize();
-        const scope = options.beginWrite?.();
-        const requireWrite = () => {
-          if (signal.aborted) refuse('operation-cancelled');
-          if (scope) scope.authorize();
-          else options.authorize();
-        };
-        const reviewGuard = await abortable(
-          options.approve(proposal, signal, {
-            approvalChannelId: scope?.approvalChannelId,
-            authorize: requireWrite,
-          }),
-          signal,
-        );
-        const guard = () => {
-          requireWrite();
-          reviewGuard?.();
-        };
-        const markSideEffect = scope?.markSideEffect;
-        return {
-          guard,
-          markSideEffect:
-            markSideEffect &&
-            (() => {
-              guard();
-              markSideEffect();
-            }),
-        };
-      };
       try {
         const actualAuth = Buffer.from(request.headers.authorization ?? '');
         if (actualAuth.length !== expectedAuth.length || !timingSafeEqual(actualAuth, expectedAuth))
@@ -275,6 +248,48 @@ export async function startTobCliBroker(options: TobCliBrokerOptions): Promise<T
         if (request.method !== 'POST' || request.url !== '/invoke') refuse('invalid-request');
         if (request.headers['content-type']?.split(';')[0]?.trim() !== 'application/json')
           refuse('invalid-request');
+        const options = 'capture' in owner ? owner.capture() : owner;
+        if (options === undefined) refuse('tob-authority-required');
+        const signal = AbortSignal.any([
+          owner.signal,
+          options.signal,
+          lifetime.signal,
+          cancellation.signal,
+        ]);
+        const authorize = () => {
+          if (signal.aborted) refuse('operation-cancelled');
+          options.authorize();
+        };
+        const approveWrite = async (proposal: TobCliWriteProposal) => {
+          authorize();
+          const scope = options.beginWrite?.();
+          const requireWrite = () => {
+            if (signal.aborted) refuse('operation-cancelled');
+            if (scope) scope.authorize();
+            else options.authorize();
+          };
+          const reviewGuard = await abortable(
+            options.approve(proposal, signal, {
+              approvalChannelId: scope?.approvalChannelId,
+              authorize: requireWrite,
+            }),
+            signal,
+          );
+          const guard = () => {
+            requireWrite();
+            reviewGuard?.();
+          };
+          const markSideEffect = scope?.markSideEffect;
+          return {
+            guard,
+            markSideEffect:
+              markSideEffect &&
+              (() => {
+                guard();
+                markSideEffect();
+              }),
+          };
+        };
         authorize();
         const received = await body(request);
         const input = object(received.value);
@@ -453,7 +468,7 @@ export async function startTobCliBroker(options: TobCliBrokerOptions): Promise<T
     if (!closed) {
       lifetime.abort();
       log('closed');
-      options.signal.removeEventListener('abort', onAbort);
+      owner.signal.removeEventListener('abort', onAbort);
       closed = new Promise((resolve) => {
         server.close(() => resolve());
         server.closeAllConnections();
@@ -471,8 +486,8 @@ export async function startTobCliBroker(options: TobCliBrokerOptions): Promise<T
       resolve();
     });
   });
-  options.signal.addEventListener('abort', onAbort, { once: true });
-  if (options.signal.aborted) {
+  owner.signal.addEventListener('abort', onAbort, { once: true });
+  if (owner.signal.aborted) {
     await close();
     refuse('operation-cancelled');
   }

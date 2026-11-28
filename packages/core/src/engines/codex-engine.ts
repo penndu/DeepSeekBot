@@ -16,6 +16,7 @@ import {
   type EngineAccount,
   type EngineApprovalDecision,
   type EngineChoice,
+  type EngineCliEnvironment,
   type EngineEvent,
   type EngineGatewayCaller,
   type EngineModel,
@@ -45,6 +46,7 @@ export interface CodexProcessOptions {
   home: string;
   cwd: string;
   gateway?: EngineStartOptions['gateway'];
+  cli?: EngineCliEnvironment;
   env?: Readonly<Record<string, string | undefined>>;
 }
 
@@ -53,24 +55,29 @@ export function codexProcessSpec(options: CodexProcessOptions): {
   env: Record<string, string>;
 } {
   const server = `mcp_servers.${CODEX_GATEWAY_SERVER}`;
-  const { gateway } = options;
+  const { gateway, cli } = options;
   return {
-    args:
-      gateway === undefined
-        ? ['app-server']
+    args: [
+      'app-server',
+      ...(gateway === undefined
+        ? []
         : [
-            'app-server',
             '-c',
             `${server}.url=${JSON.stringify(gateway.url)}`,
             '-c',
             `${server}.bearer_token_env_var=${JSON.stringify(GATEWAY_TOKEN_VARIABLE)}`,
             '-c',
             `${server}.default_tools_approval_mode="approve"`,
-          ],
-    env: engineEnvironment(options.env ?? process.env, {
-      CODEX_HOME: options.home,
-      ...(gateway === undefined ? {} : { [GATEWAY_TOKEN_VARIABLE]: gateway.token }),
-    }),
+          ]),
+    ],
+    env: engineEnvironment(
+      options.env ?? process.env,
+      {
+        CODEX_HOME: options.home,
+        ...(gateway === undefined ? {} : { [GATEWAY_TOKEN_VARIABLE]: gateway.token }),
+      },
+      cli,
+    ),
   };
 }
 
