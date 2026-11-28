@@ -34,6 +34,9 @@ function readDefaults(port: ReturnType<typeof attachOperationalModule>) {
     channel: db
       .prepare("SELECT permission_table_json FROM channel_records WHERE channel_id = 'legacy'")
       .get(),
+    indexes: db
+      .prepare("SELECT name, tbl_name, sql FROM sqlite_master WHERE type = 'index' ORDER BY name")
+      .all(),
   }));
 }
 
@@ -81,7 +84,7 @@ it('persists the same historical Role grants and Channel policy in fresh and upg
   });
 
   expect(fresh).toEqual(upgraded);
-  expect(fresh).toEqual({
+  expect(fresh).toMatchObject({
     roles: [
       {
         role_id: 'admin',

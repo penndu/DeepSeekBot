@@ -55,14 +55,21 @@ export async function replaySchema(root) {
     const tableDefinitions = database.prepare(
       "SELECT name, sql FROM sqlite_schema WHERE type = 'table' AND name NOT GLOB 'sqlite_*' ORDER BY name",
     );
+    const tableColumns = database.prepare('SELECT name, type, pk FROM pragma_table_xinfo(?)');
     const tables = () => new Map(tableDefinitions.all().map(({ name, sql }) => [name, sql]));
     record.run(foundation.FOUNDATION_SCHEMA_GENERATION, foundation.FOUNDATION_SCHEMA_ID);
     let previous = tables();
     const migrations = plan.migrations.map((migration) => {
       const altered = new Set();
+      const created = new Set();
+      const indexed = new Set();
       const written = new Set();
       database.setAuthorizer((action, first, second, _database, trigger) => {
         if (action === constants.SQLITE_ALTER_TABLE && previous.has(second)) altered.add(second);
+        if (action === constants.SQLITE_CREATE_TABLE || action === constants.SQLITE_CREATE_VTABLE)
+          created.add(first);
+        if (action === constants.SQLITE_CREATE_INDEX || action === constants.SQLITE_DROP_INDEX)
+          indexed.add(second);
         if (rowWrites.has(action) && !trigger && !bookkeeping.has(first)) written.add(first);
         return constants.SQLITE_OK;
       });
@@ -79,16 +86,22 @@ export async function replaySchema(root) {
       const changed = [...current.keys()].filter(
         (name) => current.get(name) !== previous.get(name),
       );
+      const newTables = [...created].filter((name) => !previous.has(name) && current.has(name));
       previous = current;
       return {
         id: migration.id,
         module: migration.module,
         tables: [...new Set([...changed, ...altered])],
+        newTables,
+        indexed: [...indexed].filter((name) => current.has(name)),
         writes: [...written].filter((name) => current.has(name)),
       };
     });
     database.exec('COMMIT');
-    return { tables: [...previous.keys()], migrations };
+    const tablesByName = new Map(
+      [...previous].map(([name, sql]) => [name, { name, sql, columns: tableColumns.all(name) }]),
+    );
+    return { tables: [...previous.keys()], migrations, tablesByName };
   } finally {
     database.close();
   }

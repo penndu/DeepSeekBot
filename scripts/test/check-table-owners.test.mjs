@@ -9,6 +9,7 @@ const database = 'packages/core/src/database';
 const snapshot = 'scripts/schema-migrations.json';
 const baseline = 'scripts/table-owner-write-baseline.json';
 const manifest = 'scripts/table-owners.json';
+const legacy = 'scripts/table-owner-legacy.json';
 const writer = 'packages/core/src/purge/write.ts';
 const checker = new URL('../check-table-owners.mjs', import.meta.url).href;
 const owners = {
@@ -27,7 +28,7 @@ export const first = {
   id: 'first',
   module: 'database',
   migrate(db: import('node:sqlite').DatabaseSync) {
-    db.exec('CREATE TABLE channels(id INTEGER); CREATE TABLE humans(id INTEGER);');
+    db.exec('CREATE TABLE channels(id INTEGER); CREATE TABLE humans(id INTEGER, created_at INTEGER);');
   },
 };
 `;
@@ -46,6 +47,7 @@ function fixture({ existing = {}, changes = {}, update = false } = {}) {
     for (const [file, contents] of Object.entries({
       'package.json': { type: 'module' },
       [manifest]: owners,
+      [legacy]: [],
       [baseline]: {},
       [snapshot]: [{ id: 'first' }],
       [`${database}/schema.ts`]: `
@@ -83,6 +85,30 @@ function fixture({ existing = {}, changes = {}, update = false } = {}) {
   } finally {
     rmSync(root, { recursive: true, force: true });
   }
+}
+
+function appendMigration(sql) {
+  return {
+    [`${database}/schema-plan.ts`]: schemaPlan.replaceAll('first', 'first, second'),
+    [`${database}/migrations.ts`]: `${first}
+      export const second = {
+        generation: 3,
+        id: 'second',
+        module: 'humans',
+        migrate(db) { db.exec(${JSON.stringify(sql)}); },
+      };
+    `,
+    [snapshot]: [{ id: 'first' }, { id: 'second' }],
+  };
+}
+
+function newHumanTable(name, definition) {
+  return fixture({
+    changes: {
+      ...appendMigration(`CREATE TABLE ${name} (${definition})`),
+      [manifest]: { ...owners, [name]: 'humans' },
+    },
+  }).errors;
 }
 
 describe('table owner lint', { timeout: 60_000 }, () => {
@@ -134,6 +160,90 @@ describe('table owner lint', { timeout: 60_000 }, () => {
     ]);
   });
 
+  it('rejects an index on another owner’s table', () => {
+    const { errors } = fixture({
+      changes: appendMigration('CREATE INDEX IF NOT EXISTS channels_id ON channels(id)'),
+    });
+    expect(errors).toEqual([
+      'Migration second (humans): cannot change indexes on channels; owner is channels',
+    ]);
+  });
+
+  it('requires the owner prefix on new tables', () => {
+    expect(newHumanTable('other_records', 'id INTEGER PRIMARY KEY')).toEqual([
+      'Migration second: other_records must start with "human_" for owner humans',
+    ]);
+  });
+
+  it('requires TEXT for timestamp columns on new tables', () => {
+    expect(newHumanTable('human_records', 'created_at INTEGER')).toEqual([
+      'Migration second: human_records.created_at must use TEXT for ISO-8601 timestamps',
+    ]);
+  });
+
+  it('checks the final schema of a new table after later appended migrations', () => {
+    const changes = appendMigration('CREATE TABLE human_records (id INTEGER PRIMARY KEY)');
+    const plan = `${database}/schema-plan.ts`;
+    const source = `${database}/migrations.ts`;
+    const { errors } = fixture({
+      changes: {
+        ...changes,
+        [plan]: changes[plan].replaceAll('first, second', 'first, second, third'),
+        [source]: `${changes[source]}
+          export const third = {
+            generation: 4,
+            id: 'third',
+            module: 'humans',
+            migrate(db) { db.exec('ALTER TABLE human_records ADD COLUMN created_at INTEGER'); },
+          };
+        `,
+        [snapshot]: [...changes[snapshot], { id: 'third' }],
+        [manifest]: { ...owners, human_records: 'humans' },
+      },
+    });
+    expect(errors).toEqual([
+      'Migration second: human_records.created_at must use TEXT for ISO-8601 timestamps',
+    ]);
+  });
+
+  it('requires the JSON suffix for declared and CHECK-validated JSON columns', () => {
+    expect(
+      newHumanTable(
+        'human_records',
+        'payload TEXT, data JSON, CHECK (payload IS NULL OR json_valid([payload], 1))',
+      ),
+    ).toEqual([
+      'Migration second: human_records.payload must end in "_json"',
+      'Migration second: human_records.data must end in "_json"',
+    ]);
+  });
+
+  it('accepts a new document table and exempts alterations to committed tables', () => {
+    const { errors } = fixture({
+      changes: {
+        ...appendMigration(`
+          ALTER TABLE humans ADD COLUMN updated_at INTEGER;
+          CREATE TABLE human_documents (
+            id TEXT PRIMARY KEY,
+            body TEXT NOT NULL CHECK (json_valid(body))
+          );
+          CREATE TABLE human_records (
+            created_at TEXT,
+            payload_json TEXT CHECK (json_valid(payload_json)),
+            note TEXT DEFAULT 'CHECK (json_valid(note))'
+          );
+        `),
+        [manifest]: { ...owners, human_documents: 'humans', human_records: 'humans' },
+      },
+    });
+    expect(errors).toEqual([]);
+  });
+
+  it('rejects a legacy marker absent from the owner manifest', () => {
+    const { errors } = fixture({ changes: { [legacy]: ['humans', 'missing'] } });
+    expect(errors).toEqual(['scripts/table-owner-legacy.json: unknown legacy table missing']);
+  });
+
   it('attributes row writes in a new migration to its module', () => {
     const migration = (sql) => ({
       [`${database}/schema-plan.ts`]: `
@@ -154,7 +264,9 @@ describe('table owner lint', { timeout: 60_000 }, () => {
     const own = fixture({ changes: migration('UPDATE channels SET id = id') });
     expect(own.errors).toEqual([]);
     expect(own.baseline).toEqual({});
-    const other = fixture({ changes: migration('INSERT INTO humans SELECT id FROM channels') });
+    const other = fixture({
+      changes: migration('INSERT INTO humans (id) SELECT id FROM channels'),
+    });
     expect(other.errors).toEqual([
       'Migration second (channels): cannot write rows of humans; owner is humans',
     ]);
