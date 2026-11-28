@@ -106,6 +106,15 @@ const styles = stylex.create({
   },
   meta: { display: 'inline-flex', alignItems: 'center', gap: space.x2, minWidth: 0 },
   notice: { paddingBlockStart: space.x5 },
+  emptyWithAction: {
+    display: 'grid',
+    flexGrow: 1,
+    placeContent: 'center',
+    justifyItems: 'center',
+    gap: space.x3,
+    padding: space.x5,
+  },
+  emptyAction: { width: '100%', maxWidth: dimension.workbenchEmptyActionWidth },
 });
 
 export function WorkbenchFrame({
@@ -333,9 +342,14 @@ export function EmptyDetail({
 }): ReactElement {
   return (
     <section {...stylex.props(styles.detail)} {...data}>
-      <PanelEmptyState icon={icon} action={action}>
-        {children}
-      </PanelEmptyState>
+      {action === undefined ? (
+        <PanelEmptyState icon={icon}>{children}</PanelEmptyState>
+      ) : (
+        <div {...stylex.props(styles.emptyWithAction)}>
+          <PanelEmptyState icon={icon}>{children}</PanelEmptyState>
+          <div {...stylex.props(styles.emptyAction)}>{action}</div>
+        </div>
+      )}
     </section>
   );
 }
