@@ -10,7 +10,6 @@ export interface ConnectionLike {
       fetch(request: Request): Promise<Response>;
     }): () => Promise<void>;
   };
-  authenticatedUrl(baseUrl: string): string;
 }
 
 export interface WebServerLike {
@@ -31,8 +30,6 @@ export function isDeviceRouteConnection(value: unknown): value is ConnectionLike
   return (
     typeof value === 'object' &&
     value !== null &&
-    'authenticatedUrl' in value &&
-    typeof value.authenticatedUrl === 'function' &&
     'fetch' in value &&
     typeof value.fetch === 'object' &&
     value.fetch !== null &&
