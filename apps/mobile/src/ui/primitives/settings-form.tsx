@@ -41,6 +41,6 @@ export function SettingsForm({ header, testID, children }: SettingsFormProps) {
   );
 }
 
-export function SettingsFormItem({ children }: { children: ReactElement }) {
+export function SettingsFormItem({ children }: { children: ReactElement; row?: boolean }) {
   return children;
 }

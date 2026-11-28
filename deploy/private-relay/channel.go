@@ -63,10 +63,10 @@ func phoneAdmission(header http.Header) (string, bool) {
 	return token, len(protocols) > 0
 }
 
-func refuseUpgrade(w http.ResponseWriter) {
+func refuseUpgrade(w http.ResponseWriter, status int) {
 	w.Header().Set("Connection", "close")
 	w.Header().Set("Content-Length", "0")
-	w.WriteHeader(http.StatusForbidden)
+	w.WriteHeader(status)
 }
 
 func (r *relay) upgrade(w http.ResponseWriter, req *http.Request) {
@@ -79,12 +79,18 @@ func (r *relay) upgrade(w http.ResponseWriter, req *http.Request) {
 	case req.RequestURI == channelPath:
 		token, browser = phoneAdmission(req.Header)
 	default:
-		refuseUpgrade(w)
+		refuseUpgrade(w, http.StatusForbidden)
 		return
 	}
-	name, host := r.reserveUpgrade(token, hosting)
+	v3 := hosting && req.Header.Get(protocolHeader) == protocolV3
+	if !secretPattern.MatchString(token) {
+		refuseUpgrade(w, http.StatusForbidden)
+		return
+	}
+	hash := digest(token)
+	name, host, status := r.reserveUpgrade(hash, hosting, v3)
 	if host == nil {
-		refuseUpgrade(w)
+		refuseUpgrade(w, status)
 		return
 	}
 	req.Header.Del("Authorization")
@@ -92,45 +98,56 @@ func (r *relay) upgrade(w http.ResponseWriter, req *http.Request) {
 	if browser {
 		req.Header.Set("Sec-WebSocket-Protocol", browserProtocol)
 	}
-	conn, err := upgrader.Upgrade(w, req, nil)
+	var headers http.Header
+	if v3 {
+		headers = http.Header{protocolHeader: []string{protocolV3}}
+	}
+	conn, err := upgrader.Upgrade(w, req, headers)
 	if err == nil {
 		releasePendingConnection(req.Context())
 	}
-	r.finishUpgrade(name, host, hosting, conn)
+	r.finishUpgrade(name, host, hash, hosting, conn)
 }
 
-func (r *relay) reserveUpgrade(token string, hosting bool) (string, *liveHost) {
+func (r *relay) reserveUpgrade(hash string, hosting, v3 bool) (string, *liveHost, int) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
-	name := r.nameFor(token, !hosting)
+	name := r.find(hash, !hosting)
 	host := r.live[name]
-	if r.closed || name == "" {
-		return "", nil
+	if name == "" {
+		return "", nil, http.StatusForbidden
 	}
 	if hosting {
-		if host != nil || len(r.live) >= maxHosts {
-			return "", nil
+		if r.closed || host != nil || len(r.live) >= maxHosts || (r.slots[name].Managed && !v3) {
+			return "", nil, http.StatusForbidden
 		}
-		host = &liveHost{ready: make(chan struct{}), phones: make(map[string]*relaySocket)}
+		host = &liveHost{
+			ready: make(chan struct{}), phones: make(map[string]*relaySocket),
+			admissionReady: !v3, managedControl: v3,
+		}
 		r.live[name] = host
 	} else {
 		if host != nil && host.control == nil {
 			r.mu.Unlock()
 			<-host.ready
 			r.mu.Lock()
-			if r.live[name] != host {
-				return "", nil
+			if !r.slots[name].admits(hash) {
+				return "", nil, http.StatusForbidden
 			}
+			host = r.live[name]
 		}
-		if !host.connected() || len(host.phones)+host.pendingPhones >= maxPhones {
-			return "", nil
+		if r.closed || !host.connected() || !host.admissionReady {
+			return "", nil, http.StatusServiceUnavailable
+		}
+		if len(host.phones)+host.pendingPhones >= maxPhones {
+			return "", nil, http.StatusTooManyRequests
 		}
 		host.pendingPhones++
 	}
-	return name, host
+	return name, host, http.StatusSwitchingProtocols
 }
 
-func (r *relay) finishUpgrade(name string, host *liveHost, hosting bool, conn *websocket.Conn) {
+func (r *relay) finishUpgrade(name string, host *liveHost, hash string, hosting bool, conn *websocket.Conn) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	if hosting {
@@ -138,7 +155,7 @@ func (r *relay) finishUpgrade(name string, host *liveHost, hosting bool, conn *w
 	} else {
 		host.pendingPhones--
 	}
-	if r.live[name] != host || (!hosting && !host.connected()) {
+	if r.live[name] != host || (!hosting && (!host.connected() || !r.slots[name].admits(hash))) {
 		if conn != nil {
 			_ = conn.Close()
 		}
@@ -157,6 +174,8 @@ func (r *relay) finishUpgrade(name string, host *liveHost, hosting bool, conn *w
 		return
 	}
 	id := randomHex(16)
+	socket.admissionHash = hash
+	socket.peerAdmission = r.slots[name].peerAdmission(hash)
 	host.phones[id] = socket
 	host.control.send(message("open", id))
 	go r.readPhone(host, id, socket)
@@ -185,13 +204,13 @@ func (r *relay) readHost(name string, host *liveHost) {
 	}()
 	for {
 		data, ok := readText(host.control.conn, 2*maxFrame)
-		if !ok || !r.handleControl(host, data) {
+		if !ok || !r.handleControl(name, host, data) {
 			return
 		}
 	}
 }
 
-func (r *relay) handleControl(host *liveHost, data []byte) bool {
+func (r *relay) handleControl(name string, host *liveHost, data []byte) bool {
 	var input map[string]json.RawMessage
 	if json.Unmarshal(data, &input) != nil {
 		return false
@@ -200,6 +219,9 @@ func (r *relay) handleControl(host *liveHost, data []byte) bool {
 	if json.Unmarshal(input["id"], &id) != nil || !channelID.MatchString(id) ||
 		json.Unmarshal(input["type"], &kind) != nil {
 		return false
+	}
+	if kind == "admissions" {
+		return host.managedControl && r.replaceAdmissions(name, host, id, input["entries"])
 	}
 	var text *string
 	if kind != "close" &&
@@ -248,14 +270,16 @@ func (r *relay) readPhone(host *liveHost, id string, phone *relaySocket) {
 }
 
 type relaySocket struct {
-	conn        *websocket.Conn
-	done        chan struct{}
-	wake        chan struct{}
-	mu          sync.Mutex
-	pending     [][]byte
-	queuedBytes int
-	drainTimer  *time.Timer
-	alive       atomic.Bool
+	admissionHash string
+	peerAdmission bool
+	conn          *websocket.Conn
+	done          chan struct{}
+	wake          chan struct{}
+	mu            sync.Mutex
+	pending       [][]byte
+	queuedBytes   int
+	drainTimer    *time.Timer
+	alive         atomic.Bool
 }
 
 func newSocket(conn *websocket.Conn) *relaySocket {

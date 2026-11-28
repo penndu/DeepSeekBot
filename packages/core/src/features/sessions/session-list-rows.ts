@@ -2,6 +2,7 @@ import {
   hostSessionStatus,
   type HostSessionAttention,
   type HostSessionFilter,
+  type HostSessionProject,
   type HostSessionRow,
   type HostSessionSourceOption,
 } from '@botharness/host-protocol/host-sessions';
@@ -18,6 +19,10 @@ import {
 } from './session-title-cache.js';
 
 export { folderName } from './workspace-sessions.js';
+
+function withoutRoot({ root: _root, ...project }: HostSessionProject): HostSessionProject {
+  return project;
+}
 
 const titleCaches = new WeakMap<SessionTitleReader, SessionTitleCache>();
 
@@ -212,12 +217,13 @@ export async function readVisibleSessionRows(
     });
   }
   if (deps.workspaceLooks !== undefined) {
-    const looks = await deps.workspaceLooks.folderLooks(
+    const folders = await deps.workspaceLooks.sessionFolders(
       sessions.flatMap((row) => cwdOf.get(row.sessionId) ?? []),
     );
     for (const row of sessions) {
-      const look = looks.get(cwdOf.get(row.sessionId) ?? '');
+      const { project, look } = folders.get(cwdOf.get(row.sessionId) ?? '') ?? {};
       if (look !== undefined) row.folderLook = look;
+      if (project !== undefined) row.project = owner ? project : withoutRoot(project);
     }
   }
   return { sessions, sources: [...sources.values()], roots, children };

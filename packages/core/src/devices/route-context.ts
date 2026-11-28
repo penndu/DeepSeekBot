@@ -1,13 +1,37 @@
 import { randomBytes } from 'node:crypto';
 import type { IncomingMessage } from 'node:http';
+import type { DirectIceRoute } from './direct-ice.js';
 
 export const DEVICE_ROUTE_HEADER = 'x-botharness-device-route';
 export const DEVICE_NOISE_PEER_HEADER = 'x-botharness-device-noise-peer';
+export const DEVICE_ICE_ROUTE_HEADER = 'x-botharness-device-ice-route';
 const connectTag = randomBytes(32).toString('base64url');
 const managedTlsTag = randomBytes(32).toString('base64url');
 const noisePeerTag = randomBytes(32).toString('base64url');
 const addressRouteTag = randomBytes(32).toString('base64url');
 const LOOPBACK = ['127.0.0.1', '::ffff:127.0.0.1', '::1'];
+const iceRouteTags = new Map<string, Exclude<DirectIceRoute, 'connect'>>(
+  (['quick', 'named', 'relay', 'ingress', 'direct'] as const).map((kind) => [
+    randomBytes(32).toString('base64url'),
+    kind,
+  ]),
+);
+
+export function deviceIceRouteHeaders(
+  kind: Exclude<DirectIceRoute, 'connect'>,
+): Record<string, string> {
+  for (const [tag, route] of iceRouteTags) {
+    if (route === kind) return { [DEVICE_ICE_ROUTE_HEADER]: tag };
+  }
+  throw new Error('device-ice-route-invalid');
+}
+
+export function deviceIceRoute(request: IncomingMessage): DirectIceRoute | undefined {
+  if (isConnectRequest(request)) return 'connect';
+  const tag = request.headers[DEVICE_ICE_ROUTE_HEADER];
+  if (typeof tag === 'string' && LOOPBACK.includes(request.socket.remoteAddress ?? ''))
+    return iceRouteTags.get(tag);
+}
 
 export const ADDRESS_ROUTE_SOURCE = 'private-route:address';
 

@@ -159,3 +159,33 @@ it('renders Material list items on the default ModalBottomSheet container', () =
   act(() => container.querySelector<HTMLButtonElement>('[data-testid="scrim"]')!.click());
   expect(close).toHaveBeenCalledOnce();
 });
+
+it('rebuilds a choice row when its checkmark appears so Compose shows it while open', () => {
+  const sheet = (picked: string) =>
+    createElement(SystemListSheet, {
+      visible: true,
+      title: 'Options',
+      closeLabel: 'Close',
+      onClose: () => {},
+      sections: [
+        {
+          key: 'sort',
+          rows: ['recent', 'created'].map((key) => ({
+            kind: 'choice' as const,
+            key,
+            testID: `row-${key}`,
+            label: key,
+            selected: key === picked,
+            onPress: () => {},
+          })),
+        },
+      ],
+    });
+  act(() => root.render(sheet('recent')));
+  const before = container.querySelector('[data-testid="row-created"]');
+  expect(before?.querySelector('[data-icon="check"]')).toBeNull();
+  act(() => root.render(sheet('created')));
+  const after = container.querySelector('[data-testid="row-created"]');
+  expect(after?.querySelector('[data-icon="check"]')).not.toBeNull();
+  expect(after).not.toBe(before);
+});

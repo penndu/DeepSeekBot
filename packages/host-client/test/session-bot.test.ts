@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import {
+  grantPreview,
   grantedWorkspacePath,
   latestSessionIds,
   readImportableSessions,
@@ -103,5 +104,70 @@ describe('grantedWorkspacePath', () => {
         }),
       ),
     ).rejects.toThrow('could not read');
+  });
+});
+
+describe('project grouping', () => {
+  it('groups worktrees of one repository under its main checkout and grants only that', async () => {
+    const project = { key: 'remote:github.com/acme/shop', name: 'Shop', root: '/work/shop' };
+    const host = {
+      call: vi.fn(async (method: string) => {
+        if (method === 'workspaceOptions')
+          return { workspaces: [{ id: 'ws', title: 'shop', path: '/work/shop' }] };
+        if (method !== 'externalSessions')
+          return {
+            queryVersion: 1,
+            sources: [{ kind: 'native' }],
+            sessions: [
+              { ...row('main', '/work/shop/web', 3), project },
+              {
+                ...row('wt', '/work/.worktrees/shop-login', 2),
+                project: { ...project, worktree: 'shop-login' },
+              },
+            ],
+          };
+        return {
+          sessions: [
+            {
+              sessionId: 'codex:x',
+              source: 'codex',
+              cwd: '/elsewhere/shop-fix',
+              lastActivityAt: 1,
+              project: { ...project, worktree: 'shop-fix' },
+              folderLook: { favicon: '/api/botharness/workspace-favicon?w=1&v=1' },
+            },
+            {
+              sessionId: 'codex:y',
+              source: 'codex',
+              cwd: '/tmp/other-wt',
+              lastActivityAt: 0,
+              project: { key: 'git:abc', name: 'other', root: '/tmp/other', worktree: 'other-wt' },
+            },
+          ],
+        };
+      }),
+    };
+    const rows = await readImportableSessions(host);
+    expect(rows.map((item) => [item.sessionId, item.workspacePath, item.addsWorkspace])).toEqual([
+      ['main', '/work/shop', undefined],
+      ['wt', '/work/shop', undefined],
+      ['codex:x', '/work/shop', undefined],
+      ['codex:y', '/tmp/other', true],
+    ]);
+    expect(sessionWorkspaces(rows)).toMatchObject([
+      {
+        key: project.key,
+        path: '/work/shop',
+        name: 'Shop',
+        sessionIds: ['main', 'wt', 'codex:x'],
+        worktrees: ['shop-login', 'shop-fix'],
+        look: { favicon: '/api/botharness/workspace-favicon?w=1&v=1' },
+      },
+      { key: 'git:abc', path: '/tmp/other', name: 'other', worktrees: ['other-wt'] },
+    ]);
+    expect(grantPreview(rows, new Set(['wt', 'codex:y']))).toEqual({
+      paths: ['/tmp/other', '/work/shop'],
+      added: ['/tmp/other'],
+    });
   });
 });

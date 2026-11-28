@@ -118,7 +118,7 @@ export function SystemListSheet({
           : roles.onSurface;
     return (
       <ListItem
-        key={item.key}
+        key={`${item.key}:${item.selected === true ? 'on' : 'off'}:${item.busy === true ? 'busy' : 'idle'}`}
         colors={{ containerColor: CLEAR }}
         modifiers={[
           ...(off ? [] : [clickable(item.onPress)]),

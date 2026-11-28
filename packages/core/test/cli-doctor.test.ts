@@ -7,6 +7,7 @@ import { runDoctor } from '../src/cli/cli-doctor.js';
 import { CliLiveError } from '../src/cli/cli-live-error.js';
 import { openLogDatabase } from '../src/logs/log-db.js';
 import { createLogHealth } from '../src/diagnostics/log-health.js';
+import { HOST_COMPATIBILITY_PATH } from '@botharness/host-protocol/host-compatibility';
 
 const dirs: string[] = [];
 afterEach(() => {
@@ -112,8 +113,12 @@ describe('doctor CLI', () => {
 
   it('checks the running Host, its plugin and the last update', async () => {
     const home = homeWithErrors([]);
-    const http = vi.fn(async (_path: string) => ({
-      bytes: new TextEncoder().encode(JSON.stringify({ entries: [] })),
+    const http = vi.fn(async (path: string) => ({
+      bytes: new TextEncoder().encode(
+        JSON.stringify(
+          path === HOST_COMPATIBILITY_PATH ? { dshVersion: '0.2.2-rc.5' } : { entries: [] },
+        ),
+      ),
       response: new Response(),
     }));
     const rpc = vi.fn(async () => ({
@@ -129,9 +134,9 @@ describe('doctor CLI', () => {
       (async () => ({ http, rpc })) as unknown as Connect,
       () => NOW,
     );
-    expect(result).toMatchObject({ ok: true, source: 'host' });
+    expect(result).toMatchObject({ ok: true, source: 'host', versions: { dsh: '0.2.2-rc.5' } });
     expect(result).not.toHaveProperty('fallback');
-    expect(http.mock.calls[0]![0]).toContain('/api/botharness/diagnostic-logs?filter=error');
+    expect(http.mock.calls[1]![0]).toContain('/api/botharness/diagnostic-logs?filter=error');
     expect(rpc).toHaveBeenCalledWith('updateRun', {});
     expect(check(result, 'plugin')).toMatchObject({ status: 'ok' });
     expect(check(result, 'last-update')).toMatchObject({
@@ -141,6 +146,34 @@ describe('doctor CLI', () => {
       logPath: '/tmp/u.log',
     });
     expect(check(result, 'errors-24h')).toMatchObject({ status: 'ok', count: 0 });
+  });
+
+  it('reports the running alpha and rollback without requiring the core bridge', async () => {
+    const home = homeWithErrors([]);
+    const http = vi.fn(async () => ({
+      bytes: new TextEncoder().encode(JSON.stringify({ dshVersion: '0.2.3-alpha.3' })),
+    }));
+    const rpc = vi.fn();
+    const result = await runDoctor(
+      { home, host: 'http://127.0.0.1:1' },
+      io() as never,
+      (async () => ({ http, rpc })) as unknown as Connect,
+      () => NOW,
+    );
+    expect(result).toMatchObject({
+      ok: false,
+      source: 'offline',
+      versions: { dsh: '0.2.3-alpha.3' },
+    });
+    expect(check(result, 'host')).toMatchObject({ status: 'ok' });
+    expect(check(result, 'plugin')).toMatchObject({
+      status: 'fail',
+      code: 'unsupported-dsh-version',
+      supportedDshRange: '>=0.2.0-0 <0.2.3-0',
+      recommendedDshVersion: '0.2.2-rc.5',
+    });
+    expect(http.mock.calls).toEqual([[HOST_COMPATIBILITY_PATH]]);
+    expect(rpc).not.toHaveBeenCalled();
   });
 
   it('says the plugin did not load when the Host answers not-found', async () => {

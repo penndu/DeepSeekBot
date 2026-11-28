@@ -536,3 +536,63 @@ it('records the import when a retry finishes a Bot that an earlier attempt only 
   ).toMatchObject({ ok: true });
   expect(capture).toHaveBeenCalledTimes(1);
 });
+
+it('anchors a worktree Session on its main checkout and lists projects with other products', async () => {
+  const main = mkdtempSync(join(tmpdir(), 'shop-'));
+  const worktree = mkdtempSync(join(tmpdir(), 'shop-wt-'));
+  const project = { key: 'remote:github.com/acme/shop', name: 'Shop', root: main };
+  const externalSessions = {
+    list: async () => [
+      {
+        sessionId: 'codex:w1',
+        source: 'codex' as const,
+        cwd: worktree,
+        lastActivityAt: 9,
+      },
+    ],
+    read: vi.fn(),
+  };
+  const workspaceLooks = {
+    sessionFolders: vi.fn(
+      async (cwds: readonly string[]) =>
+        new Map(
+          cwds.map((cwd) => [
+            cwd,
+            {
+              project: { ...project, worktree: 'shop-wt' },
+              look: { favicon: '/api/botharness/workspace-favicon?w=1&v=1' },
+            },
+          ]),
+        ),
+    ),
+  };
+  const registerWorkspace = vi.fn(async (path: string) => ({ id: 'ws-shop', path, title: 'shop' }));
+  const { methods, grants } = setup(OWNER_HUMAN_CONTEXT, true, {
+    externalSessions,
+    registerWorkspace,
+    workspaceLooks,
+  } as never);
+
+  expect(await methods.externalSessions()).toMatchObject({
+    ok: true,
+    value: {
+      sessions: [
+        {
+          sessionId: 'codex:w1',
+          project: { ...project, worktree: 'shop-wt' },
+          folderLook: { favicon: '/api/botharness/workspace-favicon?w=1&v=1' },
+        },
+      ],
+    },
+  });
+  const result = await methods.createFromSessions({
+    displayName: 'Shop keeper',
+    sessionIds: ['codex:w1'],
+    operationKey: 'sessions:worktree-anchor',
+    addWorkspaces: true,
+    workspacePaths: [main],
+  });
+  expect(result.ok).toBe(true);
+  expect(registerWorkspace).toHaveBeenCalledExactlyOnceWith(main);
+  expect(grants.map((grant) => grant.workspacePath)).toEqual([main]);
+});

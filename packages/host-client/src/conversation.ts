@@ -950,5 +950,11 @@ export function createConversation(options: ConversationOptions): Conversation {
       publish();
       void deliver(item);
     },
+    discardFailed(messageId) {
+      if (outgoing.get(messageId)?.delivery !== 'failed') return;
+      outgoing.delete(messageId);
+      sentFiles.delete(messageId);
+      publish();
+    },
   };
 }

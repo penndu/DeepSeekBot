@@ -137,11 +137,18 @@ export const en = {
       'Enable local access on your computer, or set up Tailscale or Connect, then get a new code.',
     'offer-invalid': 'This code was already used. Show a new code on your computer.',
     'offer-expired': 'This code has expired. Show a new code on your computer.',
+    'private-relay-computer-offline': 'Connect the computer to the private relay, then retry.',
+    'private-relay-channel-limit':
+      'The private relay is busy. Close an unused connection and retry.',
     'storage-failure':
       'Could not save the pairing on this phone. Check that it has free storage, then show a new code and try again.',
     cancelled: 'Pairing was cancelled.',
     unknown: 'Could not pair. Show a new code and try again.',
     unreachable: `Cannot reach your computer. Check that it is awake with ${productName.en} open, and that this phone is on the same Wi-Fi or tailnet, then retry.`,
+    'private-relay-unreachable':
+      'Cannot connect through the private relay. Check your internet connection, then retry. If it still fails, ask the computer owner to check the relay.',
+    'private-relay-admission-refused':
+      'The private relay refused this phone. Check that the computer shows Connected, then retry or ask for a new pairing code.',
     'certificate-untrusted':
       'This phone does not trust the certificate of your computer’s address. Ask your IT admin to install the company certificate through device management, or connect on the same Wi-Fi instead, then retry.',
     'sign-in-cancelled': 'Sign-in was cancelled.',
@@ -164,6 +171,8 @@ export const en = {
     'link-expired': 'This pairing link has expired. Copy a new link on your computer.',
     'offer-invalid': 'This pairing link was already used. Copy a new link on your computer.',
     'offer-expired': 'This pairing link has expired. Copy a new link on your computer.',
+    'private-relay-admission-refused':
+      'The private relay refused this phone. Check that the computer shows Connected, then retry or ask for a new pairing link.',
     unknown: 'Could not pair. Copy a new link on your computer and try again.',
   } satisfies Partial<Record<PairingFailure, string>>,
   copyFingerprint: 'Copy fingerprint',
@@ -296,6 +305,8 @@ export const zh: typeof en = {
     'host-key-changed':
       '这台电脑的安全密钥已更换（例如重装后）。请先在手机上移除它，再用新二维码重新配对。',
     'channel-authentication-failed': '这台电脑与二维码不匹配。请在电脑上换一个新二维码后重新配对。',
+    'private-relay-computer-offline': '让电脑连上私有中继后重试。',
+    'private-relay-channel-limit': '私有中继的连接已满。关闭一个不用的连接后重试。',
 
     'link-invalid': `这不是 ${productName.zh} 的配对二维码。`,
     'link-expired': '二维码已失效，请在电脑上换一个。',
@@ -307,6 +318,10 @@ export const zh: typeof en = {
     cancelled: '已取消配对。',
     unknown: '无法配对，换一个二维码后重试。',
     unreachable: `连不上你的电脑。请确认电脑未休眠且已打开 ${productName.zh}，手机与电脑在同一 Wi-Fi 或 tailnet 中，然后重试。`,
+    'private-relay-unreachable':
+      '无法通过私有中继连接。检查网络后重试，仍失败时让电脑所有者检查中继。',
+    'private-relay-admission-refused':
+      '私有中继拒绝了这台手机。确认电脑显示已连接后重试，或索取新的配对码。',
     'certificate-untrusted':
       '这台手机不信任电脑地址的证书。请让 IT 管理员通过设备管理安装公司证书，或改用同一 Wi-Fi 连接，然后重试。',
     'sign-in-cancelled': '已取消登录。',
@@ -328,6 +343,8 @@ export const zh: typeof en = {
     'link-expired': '这个配对链接已过期，请在电脑上复制新的链接。',
     'offer-invalid': '这个配对链接已经用过了，请在电脑上复制新的链接。',
     'offer-expired': '这个配对链接已过期，请在电脑上复制新的链接。',
+    'private-relay-admission-refused':
+      '私有中继拒绝了这台手机。确认电脑显示已连接后重试，或索取新的配对链接。',
     unknown: '无法配对，请在电脑上复制新的链接后重试。',
   },
   copyFingerprint: '复制指纹',

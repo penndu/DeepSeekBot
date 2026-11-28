@@ -25,7 +25,16 @@ import {
   sessionSeedIds,
   sessionSeedMessage,
 } from './workspace-sessions.js';
+import type {
+  HostSessionFolderLook,
+  HostSessionProject,
+} from '@botharness/host-protocol/host-sessions';
 import { isExternalSessionId, type ExternalSessionSummary } from './external-sessions.js';
+
+export type ExternalSessionRow = ExternalSessionSummary & {
+  project?: HostSessionProject;
+  folderLook?: HostSessionFolderLook;
+};
 
 export function tooBroadToAdd(path: string, home = homedir()): boolean {
   const real = (value: string): string => {
@@ -94,20 +103,32 @@ export function createSessionBotMethods(
     | 'ownership'
     | 'registerWorkspace'
     | 'telemetry'
+    | 'workspaceLooks'
   >,
   isHostOwner: () => boolean,
   detailOf: (record: PersonaBotRecord) => { bot: PersonaBotDetail },
   send: Send,
 ) {
   return {
-    async externalSessions(): Promise<BridgeResult<{ sessions: ExternalSessionSummary[] }>> {
+    async externalSessions(): Promise<BridgeResult<{ sessions: ExternalSessionRow[] }>> {
       if (human.caller === 'bot' || !isHostOwner())
         return failure('permission-required', 'Host Owner permission is required');
       if (deps.externalSessions === undefined)
         return failure('unavailable', 'Reading other products is unavailable on this Host.');
-      const sessions = await deps.externalSessions.list().catch(() => undefined);
-      if (sessions === undefined)
+      const listed = await deps.externalSessions.list().catch(() => undefined);
+      if (listed === undefined)
         return failure('unavailable', 'The Host could not read sessions from other products.');
+      const folders = await deps.workspaceLooks
+        ?.sessionFolders(listed.map((row) => row.cwd))
+        .catch(() => undefined);
+      const sessions = listed.map((row): ExternalSessionRow => {
+        const { project, look } = folders?.get(row.cwd) ?? {};
+        return {
+          ...row,
+          ...(project === undefined ? {} : { project }),
+          ...(look === undefined ? {} : { folderLook: look }),
+        };
+      });
       return { ok: true, value: { sessions } };
     },
     async createFromSessions(payload: unknown): Promise<BridgeResult<SessionBotCreated>> {
@@ -183,20 +204,30 @@ export function createSessionBotMethods(
         });
       }
       const available = grants.availableWorkspaces();
+      const containing = (path: string) =>
+        available
+          .filter((workspace) => pathWithin(workspace.path, path))
+          .sort((a, b) => b.path.length - a.path.length)[0];
+      const uncovered = seeds.filter((seed) => containing(seed.cwd) === undefined);
+      const folders =
+        uncovered.length === 0
+          ? undefined
+          : await deps.workspaceLooks
+              ?.sessionFolders(uncovered.map((seed) => seed.cwd))
+              .catch(() => undefined);
       const workspaces = new Map<string, { id: string; path: string }>();
       const missing = new Set<string>();
       for (const seed of seeds) {
-        const match = available
-          .filter((workspace) => pathWithin(workspace.path, seed.cwd))
-          .sort((a, b) => b.path.length - a.path.length)[0];
+        const anchor = folders?.get(seed.cwd)?.project?.root ?? seed.cwd;
+        const match = containing(seed.cwd) ?? containing(anchor);
         if (match !== undefined) workspaces.set(match.id, match);
-        else if (addFolders && tooBroadToAdd(seed.cwd))
+        else if (addFolders && tooBroadToAdd(anchor))
           return failure(
             'workspace-too-broad',
-            `${seed.cwd} is too broad to add as a Workspace; add a narrower folder as a Workspace in DSH first.`,
+            `${anchor} is too broad to add as a Workspace; add a narrower folder as a Workspace in DSH first.`,
           );
-        else if (addFolders && deps.registerWorkspace !== undefined && isFolder(seed.cwd))
-          missing.add(seed.cwd);
+        else if (addFolders && deps.registerWorkspace !== undefined && isFolder(anchor))
+          missing.add(anchor);
         else return failure('workspace-unavailable', `No DSH Workspace contains ${seed.cwd}`);
       }
       const outermost = [...missing].filter(
