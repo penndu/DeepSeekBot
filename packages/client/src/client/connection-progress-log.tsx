@@ -5,7 +5,10 @@ import { DIAGNOSTIC_LOGS_ENDPOINT } from './diagnostic-log.js';
 import type { DiagnosticLogRow } from './diagnostic-logs-dialog.js';
 import { useMountedResource } from './mounted-resource.js';
 import { color, radius, space, text } from './ds/tokens.stylex.js';
-import { privateRelayIssueLabels } from './features/environments/connections-locale.js';
+import {
+  directReadinessAction,
+  privateRelayIssueLabels,
+} from './features/environments/connections-locale.js';
 
 const styles = stylex.create({
   panel: { width: '100%', minWidth: 0, display: 'flex', flexDirection: 'column', gap: space.x2 },
@@ -62,6 +65,10 @@ type ProgressRow = {
   attempt?: number;
   seconds?: number;
   probe?: string;
+  directFailure?: {
+    issue: string;
+    action: NonNullable<ReturnType<typeof directReadinessAction>>;
+  };
 };
 export function connectionProgressRows(
   rows: DiagnosticLogRow[],
@@ -69,13 +76,18 @@ export function connectionProgressRows(
   since: number,
 ): ProgressRow[] {
   return rows
-    .flatMap((row) => {
+    .flatMap<ProgressRow>((row) => {
       if (row.source !== source || row.ts < since) return [];
       const phase =
         row.category === 'module'
           ? (/(?:^|\s)phase=([a-z][a-z0-9-]{0,79})(?:\s|$)/u.exec(row.code)?.[1] ?? row.code)
           : row.code;
       if (!/^[a-z][a-z0-9-]{0,79}$/u.test(phase)) return [];
+      const issue =
+        source === 'private-tunnel' && phase === 'direct-edge-failed'
+          ? /(?:^|\s)issue=([a-z-]{1,80})(?:\s|$)/u.exec(row.code)?.[1]
+          : undefined;
+      const action = directReadinessAction(issue);
       const route = /(?:^|\s)route=(quick|custom)(?:\s|$)/u.exec(row.code)?.[1];
       const attempt = /(?:^|\s)attempt=(\d{1,4})(?:\s|$)/u.exec(row.code)?.[1];
       const elapsed = /(?:^|\s)elapsedMs=(\d{1,9})(?:\s|$)/u.exec(row.code)?.[1];
@@ -88,6 +100,7 @@ export function connectionProgressRows(
           id: row.id,
           ts: row.ts,
           phase,
+          ...(issue && action ? { directFailure: { issue, action } } : {}),
           ...(route ? { route } : {}),
           ...(attempt && elapsed
             ? { attempt: Number(attempt), seconds: Math.round(Number(elapsed) / 1000) }
@@ -172,9 +185,11 @@ export function ConnectionProgressLog({
                 {row.route
                   ? `${row.route === 'quick' ? 'Quick Tunnel' : t('connections.log.custom')}: `
                   : ''}
-                {Object.hasOwn(phaseLabels, row.phase)
-                  ? t(phaseLabels[row.phase as keyof typeof phaseLabels])
-                  : t('connections.log.updated')}
+                {row.directFailure
+                  ? `${t(row.directFailure.action)} · ${row.directFailure.issue}`
+                  : Object.hasOwn(phaseLabels, row.phase)
+                    ? t(phaseLabels[row.phase as keyof typeof phaseLabels])
+                    : t('connections.log.updated')}
                 {row.attempt !== undefined
                   ? ` · ${t('connections.log.attempt', { attempt: row.attempt, seconds: row.seconds ?? 0 })}`
                   : ''}

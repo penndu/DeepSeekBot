@@ -30,10 +30,43 @@ function edgeFetch(runs: ReturnType<typeof fakeCloudflared>['runs'], reachable =
 }
 const namedPort = { value: 0 };
 
+it('records a public direct probe timeout once while the route keeps checking', async () => {
+  const credentials = memoryCredentials();
+  const edgeRuns: Parameters<StartDirectEdge>[0][] = [];
+  const record = vi.fn();
+  const probe = vi.fn<typeof globalThis.fetch>(async () => {
+    await new Promise((resolve) => setTimeout(resolve, 10));
+    throw new TypeError('fetch failed');
+  });
+  const owner = createPrivateTunnel({
+    credentials: () => credentials,
+    port: () => 1,
+    fetch: probe,
+    probeWindowMs: 5,
+    reprobeMs: 5,
+    record,
+    startDirectEdge(input) {
+      edgeRuns.push(input);
+      return async () => undefined;
+    },
+  });
+  tunnels.push(owner);
+  await owner.add({ mode: 'direct', hostname: 'direct.example.com' });
+  edgeRuns[0]!.onEvent({ phase: 'bound', origin: 'https://direct.example.com' });
+  edgeRuns[0]!.onEvent({ phase: 'certificate-ready' });
+
+  await vi.waitFor(() => expect(probe.mock.calls.length).toBeGreaterThanOrEqual(3));
+  expect(owner.status()).toMatchObject({ state: 'error', issue: 'direct-inbound-closed' });
+  expect(record.mock.calls.filter(([phase]) => phase === 'direct-edge-failed')).toEqual([
+    ['direct-edge-failed', expect.stringContaining('route=direct issue=direct-inbound-closed')],
+  ]);
+});
+
 it('admits public direct only after the certificate and Host nonce, then restores it independently', async () => {
   const credentials = memoryCredentials();
   const edgeRuns: Parameters<StartDirectEdge>[0][] = [];
   const closeEdge = vi.fn(async () => undefined);
+  const record = vi.fn();
   const directOrigin = 'https://direct.example.com';
   let owner: ReturnType<typeof createPrivateTunnel>;
   const probe = vi.fn<typeof globalThis.fetch>(async (input, init) => {
@@ -46,6 +79,7 @@ it('admits public direct only after the certificate and Host nonce, then restore
     credentials: () => credentials,
     port: () => 1,
     fetch: probe,
+    record,
     startDirectEdge: ((input) => {
       edgeRuns.push(input);
       return closeEdge;
@@ -83,6 +117,10 @@ it('admits public direct only after the certificate and Host nonce, then restore
   expect((await directOffer()).status).toBe(409);
   edgeRuns[0]!.onEvent({ phase: 'bound', origin: directOrigin });
   edgeRuns[0]!.onEvent({ phase: 'certificate-failed', issue: 'direct-inbound-closed' });
+  edgeRuns[0]!.onEvent({ phase: 'certificate-failed', issue: 'direct-inbound-closed' });
+  expect(record.mock.calls.filter(([phase]) => phase === 'direct-edge-failed')).toEqual([
+    ['direct-edge-failed', expect.stringContaining('route=direct issue=direct-inbound-closed')],
+  ]);
   expect(owner.status()).toMatchObject({ state: 'error', issue: 'direct-inbound-closed' });
   expect(probe).not.toHaveBeenCalled();
   edgeRuns[0]!.onEvent({ phase: 'certificate-ready' });
