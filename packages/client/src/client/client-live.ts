@@ -43,14 +43,7 @@ export function mountClientRoster(
     const load = async (): Promise<void> => {
       const compatibility = member ? undefined : await readLocalHostCompatibility(signal);
       if (signal.aborted) return;
-      if (compatibility?.supported === false) {
-        store.setRosterStatus('error', {
-          code: 'unsupported-dsh-version',
-          dshVersion: compatibility.dshVersion,
-        });
-        return;
-      }
-      const outcome = await actions.load(signal, compatibility?.dshVersion);
+      const outcome = await actions.load(signal, compatibility);
       if (signal.aborted || outcome === 'plugin-not-loaded') return;
       mountClientLive(ctx, options);
       const migration = await migrateLegacyRoster(options);

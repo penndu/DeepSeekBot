@@ -1,4 +1,5 @@
 import type { Annotation } from './bug-report-annotate.js';
+import { downloadFromUrl } from './attachment-download-menu.js';
 
 export const BUG_REPORT_ENDPOINT = './api/botharness/bug-report';
 export const BUG_REPORT_MAX_BYTES = 25 * 1024 * 1024;
@@ -34,6 +35,15 @@ export interface BugReportReceipt {
   readonly fileName: string;
   readonly bytes: number;
   readonly issueUrl: string;
+}
+
+export function saveDiagnosticFile(blob: Blob, name: string): void {
+  const url = URL.createObjectURL(blob);
+  try {
+    downloadFromUrl(url, name);
+  } finally {
+    setTimeout(() => URL.revokeObjectURL(url), 60_000);
+  }
 }
 
 export function reportBytes(files: readonly BugReportFile[]): number {
@@ -109,11 +119,13 @@ export async function submitBugReport(
   draft: BugReportDraft,
   client: string,
   fetcher: typeof fetch = fetch,
+  signal?: AbortSignal,
 ): Promise<{ receipt: BugReportReceipt; blob: Blob }> {
   const response = await fetcher(BUG_REPORT_ENDPOINT, {
     method: 'POST',
     credentials: 'same-origin',
     body: bugReportForm(draft, client),
+    ...(signal === undefined ? {} : { signal }),
   });
   if (!response.ok) {
     let code = String(response.status);
@@ -123,6 +135,8 @@ export async function submitBugReport(
     } catch {}
     throw new Error(code);
   }
+  if (!response.headers.get('content-type')?.startsWith('application/zip'))
+    throw new Error('invalid-report');
   const blob = await response.blob();
   return {
     blob,

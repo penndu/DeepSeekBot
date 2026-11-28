@@ -148,11 +148,16 @@ describe('doctor CLI', () => {
     expect(check(result, 'errors-24h')).toMatchObject({ status: 'ok', count: 0 });
   });
 
-  it('reports an unsupported DSH release and rollback without requiring the core bridge', async () => {
+  it('reports a possible mismatch and evidence steps when the diagnostic route is missing', async () => {
     const home = homeWithErrors([]);
-    const http = vi.fn(async () => ({
-      bytes: new TextEncoder().encode(JSON.stringify({ dshVersion: '0.2.4-alpha.1' })),
-    }));
+    const http = vi.fn(async (path: string) => {
+      if (path !== HOST_COMPATIBILITY_PATH) throw new CliLiveError('not-found', 'HTTP 404');
+      return {
+        bytes: new TextEncoder().encode(
+          JSON.stringify({ dshVersion: '0.2.4-alpha.1', tobsVersion: '1.8.0' }),
+        ),
+      };
+    });
     const rpc = vi.fn();
     const result = await runDoctor(
       { home, host: 'http://127.0.0.1:1' },
@@ -163,7 +168,14 @@ describe('doctor CLI', () => {
     expect(result).toMatchObject({
       ok: false,
       source: 'offline',
-      versions: { dsh: '0.2.4-alpha.1' },
+      versions: { dsh: '0.2.4-alpha.1', tobs: '1.8.0' },
+      analysisPrompt: expect.stringContaining('DSH: 0.2.4-alpha.1'),
+      next: expect.arrayContaining([
+        expect.stringContaining('diagnostic-logs --kind error'),
+        expect.stringContaining('diagnostic-logs-export --out'),
+        expect.stringContaining('bug-report --title'),
+        expect.stringContaining('jq -r .analysisPrompt'),
+      ]),
     });
     expect(check(result, 'host')).toMatchObject({ status: 'ok' });
     expect(check(result, 'plugin')).toMatchObject({
@@ -171,8 +183,12 @@ describe('doctor CLI', () => {
       code: 'unsupported-dsh-version',
       supportedDshRange: '>=0.2.0-0 <0.2.4-0',
       recommendedDshVersion: '0.2.2-rc.5',
+      hint: expect.stringContaining('Possible causes'),
     });
-    expect(http.mock.calls).toEqual([[HOST_COMPATIBILITY_PATH]]);
+    expect(http.mock.calls).toEqual([
+      [HOST_COMPATIBILITY_PATH],
+      [expect.stringContaining('/api/botharness/diagnostic-logs')],
+    ]);
     expect(rpc).not.toHaveBeenCalled();
   });
 
@@ -190,7 +206,12 @@ describe('doctor CLI', () => {
     );
     expect(result).toMatchObject({ ok: false, source: 'offline', fallback: code });
     expect(check(result, 'host')).toMatchObject({ status: 'ok' });
-    expect(check(result, 'plugin')).toMatchObject({ status: 'fail', code: 'plugin-not-loaded' });
+    expect(check(result, 'plugin')).toMatchObject({
+      status: 'fail',
+      code: 'plugin-not-loaded',
+      hint: expect.stringContaining('Possible causes'),
+    });
+    expect(result).toHaveProperty('analysisPrompt', expect.stringContaining('boot-failed'));
     expect(check(result, 'errors-24h')).toMatchObject({ count: 1 });
   });
 

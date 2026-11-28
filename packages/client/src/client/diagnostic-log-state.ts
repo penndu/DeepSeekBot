@@ -25,6 +25,13 @@ export function watchClientLogState(store: {
     const before = previous;
     previous = next;
     if (next.mode !== before.mode) logClient('navigation', 'mode', { mode: next.mode });
+    if (next.activitySync !== before.activitySync)
+      logClient(
+        'lifecycle',
+        next.activitySync === 'stale' ? 'activity-reconnecting' : 'activity-reconnected',
+        undefined,
+        next.activitySync === 'stale' ? 'warn' : 'info',
+      );
     if (selectionKey(next.selection) !== selectionKey(before.selection))
       logClient('navigation', 'select', selectionFields(next.selection));
     const conversation = next.conversation;

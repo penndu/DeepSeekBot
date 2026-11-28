@@ -5,6 +5,7 @@ import { useCallback, useId, useRef, useState, type ReactElement } from 'react';
 import * as stylex from '@stylexjs/stylex';
 
 import { clientLog, DIAGNOSTIC_LOGS_ENDPOINT, logClient } from './diagnostic-log.js';
+import { saveDiagnosticFile } from './bug-report.js';
 import { EmptyState } from './ds/empty-state.js';
 import { PanelDialog } from './ds/panel-dialog.js';
 import { border, color, radius, space, text } from './ds/tokens.stylex.js';
@@ -24,6 +25,8 @@ export interface DiagnosticLogRow {
   session?: string;
   fields: Record<string, string | number | boolean | null>;
 }
+
+const OFFLINE_HOST_LOG_COMMAND = 'deepseekbot diagnostic-logs --offline';
 
 const FILTERS = {
   all: 'diagnosticLogs.filter.all',
@@ -142,52 +145,87 @@ export function diagnosticLogText(rows: readonly DiagnosticLogRow[]): string {
     .join('\n');
 }
 
-async function readRows(filter: DiagnosticLogFilter, signal: AbortSignal) {
-  await clientLog()?.flush();
-  const response = await fetch(`${DIAGNOSTIC_LOGS_ENDPOINT}?filter=${filter}&limit=500`, {
+export function localConnectionLogRows(filter: DiagnosticLogFilter = 'all'): DiagnosticLogRow[] {
+  return (clientLog()?.recentConnectionEvents() ?? [])
+    .filter(
+      (entry) =>
+        filter === 'all' || (filter === 'error' && ['warn', 'error'].includes(entry.level)),
+    )
+    .map((entry, index) => ({ ...entry, id: -(index + 1), source: 'client', fields: {} }));
+}
+
+export async function readDiagnosticLogRows(
+  filter: DiagnosticLogFilter,
+  signal: AbortSignal,
+  limit = 500,
+) {
+  const response = await fetch(`${DIAGNOSTIC_LOGS_ENDPOINT}?filter=${filter}&limit=${limit}`, {
     credentials: 'same-origin',
     signal,
   });
   const value = (await response.json()) as {
     entries?: DiagnosticLogRow[];
     error?: { code?: string };
+    completeness?: { primary?: string };
   };
   if (!response.ok) throw new Error(value.error?.code ?? 'operation-failed');
-  return value.entries ?? [];
+  if (!Array.isArray(value.entries)) throw new Error('operation-failed');
+  return { entries: value.entries, hostAvailable: value.completeness?.primary !== 'unavailable' };
 }
 
 export function DiagnosticLogsDialog({
   onClose,
   onBack,
+  connectionFallback = false,
   t,
 }: {
   onClose(): void;
   onBack?: () => void;
+  connectionFallback?: boolean;
   t: BotHarnessTranslate;
 }): ReactElement {
   const id = useId();
   const [filter, setFilter] = useState<DiagnosticLogFilter>('all');
   const [rows, setRows] = useState<DiagnosticLogRow[]>();
   const [error, setError] = useState<string>();
+  const [local, setLocal] = useState(false);
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState<string>();
   const active = useRef<AbortController | undefined>(undefined);
 
-  const load = useCallback((next: DiagnosticLogFilter) => {
-    active.current?.abort();
-    const controller = new AbortController();
-    active.current = controller;
-    setError(undefined);
-    readRows(next, controller.signal).then(
-      (entries) => {
-        if (!controller.signal.aborted) setRows(entries);
-      },
-      (failure: unknown) => {
-        if (!controller.signal.aborted)
-          setError(failure instanceof Error ? failure.message : 'operation-failed');
-      },
-    );
-  }, []);
+  const load = useCallback(
+    (next: DiagnosticLogFilter) => {
+      active.current?.abort();
+      const controller = new AbortController();
+      active.current = controller;
+      setError(undefined);
+      setLocal(false);
+      const useLocal = () => {
+        setRows(localConnectionLogRows(next));
+        setLocal(true);
+      };
+      const signal = connectionFallback
+        ? AbortSignal.any([controller.signal, AbortSignal.timeout(4000)])
+        : controller.signal;
+      const flush = clientLog()?.flush();
+      const ready = connectionFallback ? Promise.resolve() : Promise.resolve(flush);
+      ready
+        .then(() => readDiagnosticLogRows(next, signal))
+        .then(
+          ({ entries, hostAvailable }) => {
+            if (controller.signal.aborted) return;
+            if (connectionFallback && !hostAvailable) useLocal();
+            else setRows(entries);
+          },
+          (failure: unknown) => {
+            if (controller.signal.aborted) return;
+            if (connectionFallback) useLocal();
+            else setError(failure instanceof Error ? failure.message : 'operation-failed');
+          },
+        );
+    },
+    [connectionFallback],
+  );
 
   const mount = useMountedResource<HTMLDivElement>(() => {
     load('all');
@@ -214,26 +252,37 @@ export function DiagnosticLogsDialog({
     setBusy(true);
     setNotice(undefined);
     try {
-      await clientLog()?.flush();
       logClient('action', 'diagnostic-logs-export');
-      await clientLog()?.flush();
+      const flush = clientLog()?.flush();
+      if (!connectionFallback) await flush;
+      if (local) throw new Error('host-logs-unavailable');
       const response = await fetch(`${DIAGNOSTIC_LOGS_ENDPOINT}/export?hours=24`, {
         credentials: 'same-origin',
+        ...(connectionFallback ? { signal: AbortSignal.timeout(4000) } : {}),
       });
       if (!response.ok) throw new Error(String(response.status));
+      if (
+        connectionFallback &&
+        !response.headers.get('content-type')?.startsWith('application/zip')
+      )
+        throw new Error('invalid-export');
       const blob = await response.blob();
       const name =
         response.headers.get('content-disposition')?.match(/filename="([^"]+)"/u)?.[1] ??
         'deepseekbot-logs.zip';
-      const url = URL.createObjectURL(blob);
-      const anchor = document.createElement('a');
-      anchor.href = url;
-      anchor.download = name;
-      anchor.click();
-      setTimeout(() => URL.revokeObjectURL(url), 60_000);
+      saveDiagnosticFile(blob, name);
       setNotice(t('diagnosticLogs.exported', { name }));
     } catch {
-      setNotice(t('diagnosticLogs.exportFailed'));
+      if (connectionFallback) {
+        const name = 'tobs-client-logs.txt';
+        try {
+          const text = diagnosticLogText(localConnectionLogRows().reverse());
+          saveDiagnosticFile(new Blob([text], { type: 'text/plain' }), name);
+          setNotice(t('diagnosticLogs.connectionExported', { name }));
+        } catch {
+          setNotice(t('diagnosticLogs.exportFailed'));
+        }
+      } else setNotice(t('diagnosticLogs.exportFailed'));
     } finally {
       setBusy(false);
     }
@@ -297,6 +346,13 @@ export function DiagnosticLogsDialog({
           {rows === undefined ? '' : t('diagnosticLogs.count', { count: String(rows.length) })}
         </span>
       </div>
+      {local ? (
+        <div role="status" {...stylex.props(styles.meta)}>
+          {t('diagnosticLogs.connectionLocal')}
+          <br />
+          <code>{OFFLINE_HOST_LOG_COMMAND}</code>
+        </div>
+      ) : null}
       <ul
         id={`${id}-${filter}-panel`}
         role="tabpanel"
