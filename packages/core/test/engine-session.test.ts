@@ -1,4 +1,4 @@
-import { join } from 'node:path';
+import { delimiter, join } from 'node:path';
 
 import { Client, StreamableHTTPClientTransport } from '@modelcontextprotocol/client';
 import {
@@ -18,6 +18,7 @@ import {
   type CodexProcessOptions,
 } from '../src/engines/codex-engine.js';
 import { codexVersion, parseCodexLoginStatus } from '../src/engines/codex-status.js';
+import { claudeQueryOptions } from '../src/engines/claude-engine.js';
 import type {
   EngineSessionHandle,
   EngineSessionPersistence,
@@ -254,6 +255,32 @@ describe('Codex Subscription Engine Session (replay)', () => {
     expect(spec.args.join(' ')).not.toContain('secret-token');
     expect(spec.args).toContain('mcp_servers.deepseekbot.url="http://127.0.0.1:1/mcp/ada/s"');
     expect(CODEX_TURN_SANDBOX).toMatchObject({ excludeTmpdirEnvVar: true, excludeSlashTmp: true });
+  });
+
+  it('prepends the managed CLI directory to both engine launch environments', () => {
+    const inherited = join('host', 'bin');
+    const directory = join('managed', 'bin');
+    const options = {
+      cwd: 'workspace',
+      home: 'engine-home',
+      env: process.platform === 'win32' ? { Path: inherited } : { PATH: inherited },
+      cli: { directory },
+    };
+    const claude = claudeQueryOptions(
+      { ...options, executable: 'claude', instructions: '' },
+      {
+        async canUseTool() {
+          return { behavior: 'deny', message: 'not part of this test' };
+        },
+        stderr() {},
+      },
+      { sessionId: 'test' },
+    );
+    const codex = codexProcessSpec({ ...options, command: 'codex' });
+    for (const { env } of [claude, codex]) {
+      expect(Object.keys(env).filter((key) => key.toUpperCase() === 'PATH')).toEqual(['PATH']);
+      expect(env['PATH']).toBe([directory, inherited].join(delimiter));
+    }
   });
 
   it('continues after a crash: the open turn is closed and the next turn is numbered after it', async () => {
