@@ -32,6 +32,22 @@ it('keeps the full path for the menu and only the folder name for the header', (
   );
 });
 
+it('names a git Session by its repository and worktree, keeping the full path for the menu', () => {
+  const project = { key: 'remote:github.com/acme/shop', name: 'Shop', root: '/work/shop' };
+  const cwd = '/work/shop/.claude/worktrees/fix-login';
+  const worktree = sessionPlace({
+    hostIcon,
+    hostName: 'Studio Mac',
+    cwd,
+    project: { ...project, worktree: 'fix-login' },
+  });
+  expect(worktree).toMatchObject({ folder: 'Shop · fix-login', path: cwd });
+  expect(sessionPlaceLabel('Fix login', worktree)).toBe('Fix login, Studio Mac, Shop · fix-login');
+  expect(
+    sessionPlace({ hostIcon, hostName: 'Studio Mac', cwd: '/work/shop/public', project }).folder,
+  ).toBe('Shop');
+});
+
 it('shows only the Host when the Session has no folder', () => {
   const place = sessionPlace({ hostIcon, hostName: 'Studio Mac', cwd: undefined });
   expect(place).toEqual({ hostIcon, hostName: 'Studio Mac' });

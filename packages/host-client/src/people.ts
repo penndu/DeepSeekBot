@@ -8,6 +8,7 @@ import type {
 } from '@botharness/host-protocol/wire';
 import { NATIVE_SESSION_ATTENTION_KIND } from '@botharness/host-protocol/wire';
 import { isApprovalCard } from './approval-readers';
+import { projectOf } from './host-sessions';
 import { MethodRefused } from './client-errors';
 import {
   answer,
@@ -134,6 +135,7 @@ function isNativeSessionItem(row: Record<string, unknown>): boolean {
     optional(native['folderName'], text) &&
     optional(native['folderLook'], isFolderLook) &&
     optional(native['cwd'], text) &&
+    optional(native['project'], (value) => projectOf(record(value)).project !== undefined) &&
     optional(native['request'], (value) => {
       const request = record(value);
       return (
