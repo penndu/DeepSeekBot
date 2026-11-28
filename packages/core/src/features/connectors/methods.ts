@@ -227,7 +227,7 @@ export function createConnectorsBridgeMethods(
         broker === undefined ||
         service === undefined
       )
-        return invalidInput('The connector request is not available.');
+        return invalidInput('The App connection request is not available.');
       const slug = message.author.slug;
       const decide = () =>
         broker.decide(human, slug, messageId, choice === 'deny' ? 'rejected' : 'allowed-once');
@@ -236,7 +236,7 @@ export function createConnectorsBridgeMethods(
         : decide());
       return accepted
         ? { ok: true, value: { accepted: true } }
-        : invalidInput('The connector request is no longer pending.');
+        : invalidInput('The App connection request is no longer pending.');
     },
     connectorLogos(payload) {
       const services = asObject(payload)['services'];

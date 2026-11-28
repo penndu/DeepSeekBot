@@ -1,7 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import type { Agent } from '@deepseek-ai/dsh-agent';
 import type { ToolExecution } from '@deepseek-ai/dsh-tools';
-import { Client, StreamableHTTPClientTransport } from '@modelcontextprotocol/client';
 
 import { composioAuthorizationScope, connectorAccessMap, runComposioInvocation } from './plugin.js';
 import {
@@ -11,31 +10,9 @@ import {
   connectorToolDenial,
   remoteMcpServerName,
 } from '../../connectors/policy.js';
+import { listMcpTools, withMcpClient, type McpConnection } from '../../connectors/remote-mcp.js';
 import type { ConnectorService } from '../../connectors/service.js';
 import type { EngineBotTool, EngineToolSource } from '../../engines/engine-tools.js';
-
-interface McpConnection {
-  url: string;
-  headers: Record<string, string>;
-}
-
-async function withClient<T>(
-  connection: McpConnection,
-  signal: AbortSignal,
-  run: (client: Client) => Promise<T>,
-): Promise<T> {
-  signal.throwIfAborted();
-  const transport = new StreamableHTTPClientTransport(new URL(connection.url), {
-    requestInit: { headers: connection.headers, redirect: 'error' },
-  });
-  const client = new Client({ name: 'Tobs', version: '1.0.0' });
-  try {
-    await client.connect(transport, { signal });
-    return await run(client);
-  } finally {
-    await client.close().catch(() => undefined);
-  }
-}
 
 const DISCOVERY_ARGS = { tools: [] };
 const DISCOVERY_TIMEOUT = 8000;
@@ -50,11 +27,7 @@ export function engineConnectorTools(
     const timeout = AbortSignal.timeout(DISCOVERY_TIMEOUT);
     const discovery = signal === undefined ? timeout : AbortSignal.any([signal, timeout]);
     const listed = async (connection: McpConnection) =>
-      withClient(
-        connection,
-        discovery,
-        async (client) => (await client.listTools(undefined, { signal: discovery })).tools,
-      );
+      withMcpClient(connection, discovery, (client) => listMcpTools(client, discovery));
     const composio = async (): Promise<EngineBotTool[]> => {
       const signature = composioAuthorizationScope(service, botSlug, scope);
       const connection = await service.session(botSlug, scope);
@@ -105,7 +78,7 @@ export function engineConnectorTools(
                 authorize,
                 approve: approval(),
                 dispatch: (claim) =>
-                  withClient(connection, signal, async (client) => {
+                  withMcpClient(connection, signal, async (client) => {
                     const finish = claim();
                     try {
                       return await client.callTool(
@@ -151,7 +124,7 @@ export function engineConnectorTools(
           authorize();
           const current = await service.remote.connection(accountId);
           if (current === undefined) throw new Error(STALE_SIGN_IN_REFUSAL);
-          return withClient(current, signal, async (client) => {
+          return withMcpClient(current, signal, async (client) => {
             signal.throwIfAborted();
             authorize();
             const finish = service.consumeOnce(botSlug, sessionId, new Set([accountId]));
