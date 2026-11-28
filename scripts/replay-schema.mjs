@@ -61,13 +61,10 @@ export async function replaySchema(root) {
     let previous = tables();
     const migrations = plan.migrations.map((migration) => {
       const altered = new Set();
-      const created = new Set();
       const indexed = new Set();
       const written = new Set();
       database.setAuthorizer((action, first, second, _database, trigger) => {
         if (action === constants.SQLITE_ALTER_TABLE && previous.has(second)) altered.add(second);
-        if (action === constants.SQLITE_CREATE_TABLE || action === constants.SQLITE_CREATE_VTABLE)
-          created.add(first);
         if (action === constants.SQLITE_CREATE_INDEX || action === constants.SQLITE_DROP_INDEX)
           indexed.add(second);
         if (rowWrites.has(action) && !trigger && !bookkeeping.has(first)) written.add(first);
@@ -86,7 +83,7 @@ export async function replaySchema(root) {
       const changed = [...current.keys()].filter(
         (name) => current.get(name) !== previous.get(name),
       );
-      const newTables = [...created].filter((name) => !previous.has(name) && current.has(name));
+      const newTables = [...current.keys()].filter((name) => !previous.has(name));
       previous = current;
       return {
         id: migration.id,

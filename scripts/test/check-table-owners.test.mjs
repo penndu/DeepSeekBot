@@ -175,6 +175,21 @@ describe('table owner lint', { timeout: 60_000 }, () => {
     ]);
   });
 
+  it('checks a new table renamed within its migration under its final name', () => {
+    const errors = fixture({
+      changes: {
+        ...appendMigration(
+          'CREATE TABLE human_records (created_at INTEGER); ALTER TABLE human_records RENAME TO other_records',
+        ),
+        [manifest]: { ...owners, other_records: 'humans' },
+      },
+    }).errors;
+    expect(errors).toEqual([
+      'Migration second: other_records must start with "human_" for owner humans',
+      'Migration second: other_records.created_at must use TEXT for ISO-8601 timestamps',
+    ]);
+  });
+
   it('requires TEXT for timestamp columns on new tables', () => {
     expect(newHumanTable('human_records', 'created_at INTEGER')).toEqual([
       'Migration second: human_records.created_at must use TEXT for ISO-8601 timestamps',
