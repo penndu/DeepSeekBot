@@ -15,6 +15,7 @@ import { useMountedResource } from '../mounted-resource.js';
 import { loadChannelAccess, type ChannelVisibility } from '../team-channels-bridge.js';
 import { CHANNEL_TABS, type ChannelTabId } from './channel-tabs.js';
 import { DetailColumn, EmptyDetail, ListColumn, PanelGap } from './frame.js';
+import type { ChannelFocus } from './role-channels.js';
 
 const styles = stylex.create({ contents: { display: 'contents' } });
 
@@ -39,19 +40,21 @@ function channelIcon(entry: Entry): string {
 export function ChannelsSection({
   call,
   t,
+  focus,
 }: {
   call: BridgeCall;
   t: BotHarnessTranslate;
+  focus?: ChannelFocus | undefined;
 }): ReactElement {
   const [channels, setChannels] = useState<readonly Entry[]>([]);
   const [bots, setBots] = useState<ReadonlyMap<string, string>>(new Map());
   const [failed, setFailed] = useState(false);
   const [ready, setReady] = useState(false);
   const [attempt, setAttempt] = useState(0);
-  const [selected, setSelected] = useState<string>();
+  const [selected, setSelected] = useState(focus?.channelId);
   const [filter, setFilter] = useState<Filter>('all');
   const [query, setQuery] = useState('');
-  const [tab, setTab] = useState<ChannelTabId>('members');
+  const [tab, setTab] = useState<ChannelTabId>(focus?.tab ?? 'members');
   const mount = useMountedResource<HTMLDivElement>(() => {
     const controller = new AbortController();
     const { signal } = controller;

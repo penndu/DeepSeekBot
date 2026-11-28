@@ -18,35 +18,56 @@ import type { BotHarnessKey, BotHarnessTranslate } from '../locale.js';
 import { useMountedResource } from '../mounted-resource.js';
 import type { TeamMember, TeamModeView } from '../team-bridge.js';
 import type { TeamRole } from '../team-roles-bridge.js';
+import { BotMembersTab } from './bot-members-tab.js';
 import { BotRolesTab } from './bot-roles-tab.js';
 import { DetailColumn, EmptyDetail, ListColumn, PanelGap } from './frame.js';
+import type { ChannelFocus } from './role-channels.js';
 
 const styles = stylex.create({ contents: { display: 'contents' } });
 
 type Audience = BotAccessRolesView['audience'];
 type Filter = Audience | 'all';
 
-export type BotTabId = 'roles';
+export type BotTabId = 'roles' | 'members';
 
 interface Entry extends TeamAccessBot {
   readonly access?: BotAccessRolesView | undefined;
 }
 
+interface BotTabProps {
+  readonly call: BridgeCall;
+  readonly t: BotHarnessTranslate;
+  readonly access: BotAccessRolesView;
+  readonly roles: readonly TeamRole[];
+  memberName(humanId: string): string | undefined;
+  onOpenChannel(focus: ChannelFocus): void;
+}
+
 interface BotTab {
   readonly id: BotTabId;
   readonly label: BotHarnessKey;
-  render(props: {
-    t: BotHarnessTranslate;
-    access: BotAccessRolesView;
-    roles: readonly TeamRole[];
-  }): ReactNode;
+  render(props: BotTabProps): ReactNode;
 }
 
 const BOT_TABS: readonly BotTab[] = [
   {
     id: 'roles',
     label: 'team.workbench.bots.rolesTab',
-    render: (props) => <BotRolesTab {...props} />,
+    render: ({ t, access, roles }) => <BotRolesTab t={t} access={access} roles={roles} />,
+  },
+  {
+    id: 'members',
+    label: 'team.workbench.bots.membersTab',
+    render: ({ call, t, access, memberName, onOpenChannel }) => (
+      <BotMembersTab
+        key={access.slug}
+        call={call}
+        t={t}
+        slug={access.slug}
+        memberName={memberName}
+        onOpen={onOpenChannel}
+      />
+    ),
   },
 ];
 
@@ -69,12 +90,14 @@ export function BotsSection({
   view,
   roles,
   members,
+  onOpenChannel,
 }: {
   call: BridgeCall;
   t: BotHarnessTranslate;
   view: TeamModeView;
   roles: readonly TeamRole[];
   members: readonly TeamMember[];
+  onOpenChannel(focus: ChannelFocus): void;
 }): ReactElement {
   const [bots, setBots] = useState<readonly Entry[]>([]);
   const [failed, setFailed] = useState(false);
@@ -224,7 +247,8 @@ export function BotsSection({
           tabs={BOT_TABS.map((item) => ({
             id: item.id,
             label: t(item.label),
-            render: () => item.render({ t, access, roles }),
+            render: () =>
+              item.render({ call, t, access, roles, memberName: ownerName, onOpenChannel }),
           }))}
           tab={tab}
           onTab={setTab}
