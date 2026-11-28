@@ -6,8 +6,9 @@ indexes or backfills must belong to that module. FTS shadow tables share the vir
 
 For tables created by migrations appended after the committed snapshot, use these rules.
 
-- Start the table name with `<owner>_`. Use the singular prefix for bots, channels, devices,
-  humans, models, schedules, sessions and workspaces.
+- Start the table name with `<owner>_`. Use the singular prefix for the `bots`, `channels`,
+  `devices`, `humans`, `models`, `schedules`, `sessions` and `workspaces` modules, for example
+  `bot_` for `bots`.
 - Declare `*_at` columns as `TEXT` and write UTC ISO-8601 timestamps. The lint checks the
   declared type. Follow the existing representation when writing timestamps to an existing table.
 - End JSON column names in `_json` when declared as `JSON` or validated with `CHECK (json_valid(...))`.
