@@ -168,7 +168,7 @@ it('resolves the managed CLI from Subscription Engine shells and routes writes t
 }, 20_000);
 
 it('redacts the broker lease and endpoint from approval reasons while keeping the policy input', () => {
-  const broker = { token: 'lease-fixture', endpoint: 'http://127.0.0.1:1234' };
+  const broker = { token: 'lease-fixture+/', endpoint: 'http://127.0.0.1:1234' };
   const input = { command: 'deepseekbot capabilities' };
   const event = redactEngineCliOutput(
     {
@@ -176,11 +176,11 @@ it('redacts the broker lease and endpoint from approval reasons while keeping th
       approvalId: 'approval',
       tool: 'shell',
       input,
-      summary: `Check ${broker.token} at ${broker.endpoint}`,
+      summary: `Check ${broker.token} or ${encodeURIComponent(broker.token)} at ${broker.endpoint}`,
     },
     broker,
   );
-  expect(event).toMatchObject({ summary: 'Check [redacted] at [scoped-cli]', input });
+  expect(event).toMatchObject({ summary: 'Check [redacted] or [redacted] at [scoped-cli]', input });
 });
 
 it('redacts the broker lease and endpoint from subagent titles and prompts', () => {
@@ -278,6 +278,8 @@ it('applies management grant changes to a broker that is already open', async ()
       expect(nativeAuthority).toHaveBeenCalledTimes(1);
       core.tob.setManagementGrant(OWNER_HUMAN_CONTEXT, 'ada', 'manage-app', false);
       expect(await invoke()).toMatchObject(denied);
+      core.tob.setManagementGrant(OWNER_HUMAN_CONTEXT, 'ada', 'manage-app', true);
+      expect(await invoke()).toMatchObject({ ok: true });
     } finally {
       await live.close();
     }

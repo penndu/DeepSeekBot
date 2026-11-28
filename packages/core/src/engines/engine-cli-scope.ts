@@ -1,4 +1,5 @@
 import type { Session } from '@deepseek-ai/dsh-session';
+import { redactTobCliOutput } from '../kernel/tob-cli-output.js';
 import type { EngineCliEnvironment, EngineEvent, EngineSubagentStep } from './engine-session.js';
 
 const SHELL_TOOLS = new Set(['shell', 'Bash', 'PowerShell']);
@@ -68,8 +69,7 @@ export function redactEngineCliOutput(
   event: EngineEvent,
   broker: NonNullable<EngineCliEnvironment['broker']>,
 ): EngineEvent {
-  const scrub = (text: string) =>
-    text.replaceAll(broker.token, '[redacted]').replaceAll(broker.endpoint, '[scoped-cli]');
+  const scrub = (text: string) => redactTobCliOutput(text, broker);
   const step = (value: EngineSubagentStep): EngineSubagentStep => {
     if (value.kind === 'tool-call') return { ...value, arguments: scrub(value.arguments) };
     return { ...value, text: scrub(value.text) };

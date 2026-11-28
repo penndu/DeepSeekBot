@@ -6,6 +6,7 @@ import {
   type EngineQuotaWindow,
   type RoutingGroupEngineMember,
 } from '@botharness/host-protocol/subscription-engine';
+import { prependShellPath } from '../kernel/shell-path.js';
 
 export {
   ENGINE_DEFINITIONS,
@@ -280,7 +281,7 @@ export function engineEnvironment(
       .sort();
     const inherited = out[pathKeys[0] ?? 'PATH'];
     for (const key of pathKeys) delete out[key];
-    out['PATH'] = inherited ? cli.directory + (windows ? ';' : ':') + inherited : cli.directory;
+    out['PATH'] = prependShellPath(cli.directory, inherited || undefined);
     if (cli.broker !== undefined) {
       out['DEEPSEEKBOT_AGENT_ENDPOINT'] = cli.broker.endpoint;
       out['DEEPSEEKBOT_AGENT_LEASE'] = cli.broker.token;

@@ -2,7 +2,7 @@ import { spawn } from 'node:child_process';
 import { AsyncLocalStorage } from 'node:async_hooks';
 import { chmodSync, existsSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { delimiter, join } from 'node:path';
+import { join } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import type { Context } from '@deepseek-ai/cordis';
 import {
@@ -14,6 +14,8 @@ import {
 import { defineTool, type ToolDefinition, type ToolExecution } from '@deepseek-ai/dsh-tools';
 import { hostNodeEnv } from '../../execution/host-node-env.js';
 import type { EngineId } from '../../engines/engine-session.js';
+import { prependShellPath } from '../../kernel/shell-path.js';
+import { redactTobCliOutput } from '../../kernel/tob-cli-output.js';
 import { tobCliCommandSchema } from '../../kernel/tob-cli-request.js';
 import { TobError } from '../../tob/service.js';
 import { startTobCliBroker, type TobCliBrokerOptions } from './cli-broker.js';
@@ -206,15 +208,10 @@ process.exitCode = await runBotCreateCli(process.argv.slice(1), {
                   reject(new TobError('request-too-large'));
                   return;
                 }
-                const scrub = (text: string) =>
-                  text
-                    .replaceAll(broker.token, '[redacted]')
-                    .replaceAll(encodeURIComponent(broker.token), '[redacted]')
-                    .replaceAll(broker.endpoint, '[scoped-cli]');
                 resolve({
                   exitCode: exitCode ?? 1,
-                  stdout: scrub(stdout),
-                  stderr: scrub(stderr),
+                  stdout: redactTobCliOutput(stdout, broker),
+                  stderr: redactTobCliOutput(stderr, broker),
                 });
               });
               child.stdin.on('error', () => {});
@@ -286,8 +283,7 @@ process.exitCode = await runBotCreateCli(process.argv.slice(1), {
       active.add(close);
       call.close.add(close);
       signal.addEventListener('abort', abort, { once: true });
-      const scrub = (text: string) =>
-        text.replaceAll(broker.token, '[redacted]').replaceAll(broker.endpoint, '[scoped-cli]');
+      const scrub = (text: string) => redactTobCliOutput(text, broker);
       try {
         signal.throwIfAborted();
         const env = { ...spec.env };
@@ -308,7 +304,7 @@ process.exitCode = await runBotCreateCli(process.argv.slice(1), {
             DEEPSEEKBOT_HOST_TOKEN: '',
             DEEPSEEKBOT_AGENT_ENDPOINT: broker.endpoint,
             DEEPSEEKBOT_AGENT_TOKEN: broker.token,
-            PATH: `${shim.directory}${delimiter}${env['PATH'] ?? process.env['PATH'] ?? ''}`,
+            PATH: prependShellPath(shim.directory, env['PATH'] ?? process.env['PATH'] ?? ''),
           },
         });
         const done = handle.done.then(close);
