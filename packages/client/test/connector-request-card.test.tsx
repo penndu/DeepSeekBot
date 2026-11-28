@@ -11,6 +11,7 @@ const enTranslate = (key: string, params?: Record<string, unknown>): string =>
   );
 import type { ChannelMessage } from '../src/client/store.js';
 import { ToolApprovalCard } from '../src/client/tool-approval-card.js';
+import { companionRequests } from '../src/client/companion-requests.js';
 import { resourceEvents } from './resource-events-fixture.js';
 
 vi.mock('@deepseek-ai/dsh-client-ui-primitives', async () =>
@@ -173,5 +174,29 @@ describe('connector request card', () => {
     } finally {
       await view.dispose();
     }
+  });
+});
+
+describe('connector request in the companion feed', () => {
+  it('keeps the account preview on a companion tool approval', () => {
+    const item = {
+      kind: 'tool-approval',
+      botSlug: 'ada',
+      channelId: 'dm-ada',
+      channelName: 'Ada',
+      messageId: 'm1',
+      sessionId: 's1',
+      callId: 'c1',
+      toolName: 'connector_request',
+      role: 'orchestrator',
+      cwd: '/qa',
+      input: '{}',
+      expiresAt: '2026-11-29T00:00:00Z',
+      connectorRequest: account,
+    };
+    expect(companionRequests([item], 'ada')[0]).toMatchObject({ connectorRequest: account });
+    expect(companionRequests([{ ...item, toolName: 'bash' }], 'ada')[0]).not.toHaveProperty(
+      'connectorRequest',
+    );
   });
 });
