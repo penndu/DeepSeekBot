@@ -4,14 +4,17 @@ import { hostLoginUrl } from '../src/runtime/host-login-url.js';
 
 const base = 'http://127.0.0.1:12000/';
 
-function host(ctx: Context = new Context()) {
-  return ctx.extend({ webServer: {} });
+function host() {
+  const ctx = new Context();
+  ctx.provide('webServer', {});
+  return ctx;
 }
 
 describe('Host login URL', () => {
   it('uses the legacy Connection URL when available', () => {
     const authenticatedUrl = vi.fn((url: string) => `${url}?token=legacy`);
-    const ctx = host().extend({ connection: { authenticatedUrl } });
+    const ctx = host();
+    ctx.provide('connection', { authenticatedUrl });
     expect(hostLoginUrl(ctx, base)).toBe(`${base}?token=legacy`);
     expect(authenticatedUrl).toHaveBeenCalledExactlyOnceWith(base);
   });
