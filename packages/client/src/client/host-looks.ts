@@ -7,6 +7,7 @@ import {
   HOST_COLOR_IDS,
   HOST_SYMBOL_IDS,
   hostColorInk,
+  hostTileFill,
   type HostColorId,
   type HostLook,
   type HostSymbolId,
@@ -164,6 +165,15 @@ export function useHostInk(color: HostColorId | undefined): string | undefined {
   const scheme = useBotColorScheme();
   if (color === undefined) return undefined;
   return hostColorInk(scheme, INK_ROLES[scheme] as unknown as Record<ColorRole, string>, color);
+}
+
+export function useHostTile(color: HostColorId): { ink: string; fill: string } {
+  const scheme = useBotColorScheme();
+  const roles = INK_ROLES[scheme] as unknown as Record<ColorRole, string>;
+  return {
+    ink: hostColorInk(scheme, roles, color),
+    fill: hostTileFill(scheme, roles, color, INK_ROLES[scheme].base),
+  };
 }
 
 export function useHostName(hostId: string | undefined, name: string): string {

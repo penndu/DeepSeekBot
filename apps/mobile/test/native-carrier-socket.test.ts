@@ -1,6 +1,19 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { createHostClient } from '@botharness/host-client/client';
+import { PRIVATE_RELAY_V3 } from '@botharness/host-protocol/private-relay';
 
+import { nativeCarrier } from '../src/host/native-carrier';
 import { openWebSocket } from '../src/host/web-socket';
+
+vi.mock('expo', () => ({ requireOptionalNativeModule: () => null }));
+vi.mock('expo-crypto', () => ({ getRandomBytes: () => new Uint8Array(32) }));
+vi.mock('expo/fetch', () => ({ fetch: vi.fn() }));
+vi.mock('../src/host/app-version', () => ({ installedAppVersion: () => undefined }));
+vi.mock('../src/host/noise-key-agreement', () => ({ noiseKeyAgreement: undefined }));
+vi.mock('../src/host/native-lan-socket', () => ({
+  localNetworkStatus: () => 'unknown',
+  openLanSocket: vi.fn(),
+}));
 
 const constructed: unknown[][] = [];
 class FakeSocket {
@@ -31,5 +44,50 @@ describe('phone sockets', () => {
         { headers: { authorization: 'Device x' } },
       ],
     ]);
+  });
+
+  it('reports a saved v3 device as revoked when Android supplies its 403 on close', async () => {
+    class RefusedSocket {
+      onerror?: (event: Event) => void;
+      onclose?: (event: { reason: string }) => void;
+
+      constructor() {
+        queueMicrotask(() => {
+          this.onerror?.(new Event('error'));
+          this.onclose?.({ reason: "Expected HTTP 101 response but was '403 Forbidden'" });
+        });
+      }
+
+      close() {}
+    }
+
+    vi.stubGlobal('WebSocket', RefusedSocket);
+    const origin = 'https://relay.example.com';
+    const client = createHostClient({
+      hostId: 'host',
+      routes: [origin],
+      credential: `${'A'.repeat(22)}.${'B'.repeat(43)}`,
+      encryption: {
+        protocol: 'connect-noise-xk-v1',
+        hostKey: '11'.repeat(32),
+        deviceKey: '22'.repeat(32),
+        privateRelay: { origin, token: '33'.repeat(32), protocol: PRIVATE_RELAY_V3 },
+      },
+      carrier: nativeCarrier(),
+      backoff: () => 60_000,
+    });
+    client.start();
+    try {
+      await vi.waitFor(() =>
+        expect(client.getSnapshot().connection).toMatchObject({
+          status: 'refused',
+          code: 'device-revoked',
+        }),
+      );
+      expect(await client.testRoute!(origin)).toBe(false);
+      expect(client.getSnapshot().routes).toEqual([{ url: origin, status: 'refused' }]);
+    } finally {
+      client.stop();
+    }
   });
 });

@@ -168,7 +168,10 @@ import {
   MODEL_PRESET_SUB_MIGRATION,
   MODEL_PRESET_SUB_ENGINE_MIGRATION,
 } from './migrations/model-presets.js';
-import { DEVICE_FEED_READ_MIGRATION } from './migrations/paired-devices.js';
+import {
+  DEVICE_FEED_READ_MIGRATION,
+  DEVICE_RELAY_CAPABILITY_MIGRATION,
+} from './migrations/paired-devices.js';
 import { PROFILE_RECOVERY_MIGRATION } from './migrations/profile-portability.js';
 import {
   PUSH_DELIVERY_MIGRATION,
@@ -192,6 +195,7 @@ import {
 } from './migrations/secret-mcp.js';
 import {
   CONNECTOR_ACCOUNTS_MIGRATION,
+  CONNECTOR_GOOGLE_WORKSPACE_MIGRATION,
   CONNECTOR_REMOTE_MCP_MIGRATION,
   CONNECTOR_SIGN_IN_ACCESS_MIGRATION,
 } from './migrations/connectors.js';
@@ -475,5 +479,7 @@ export const BOT_HARNESS_SCHEMA_PLAN = defineSchemaPlan([
   CHANNEL_APPROVAL_POLICY_MIGRATION,
   HOST_EXTERNAL_ROLES_MIGRATION,
   HOST_ROLE_BOT_SCOPE_MIGRATION,
+  CONNECTOR_GOOGLE_WORKSPACE_MIGRATION,
+  DEVICE_RELAY_CAPABILITY_MIGRATION,
   TEAM_MEMBER_SETTINGS_MIGRATION,
 ]);

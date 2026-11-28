@@ -25,7 +25,7 @@ import { LookCard, LookSwatch } from '../../ui/shell/host-look-editor';
 import { CheckIcon } from '../../ui/shell/icons';
 import { useStrings } from '../../ui/strings';
 import { SessionFolderAvatar } from './session-folder-avatar';
-import { folderColor, folderMonogram } from './session-query-model';
+import { folderColor, folderMonogram } from '@botharness/host-client/ui/design/folder-look';
 
 type IconSet = WorkspaceLookIcon['kind'];
 

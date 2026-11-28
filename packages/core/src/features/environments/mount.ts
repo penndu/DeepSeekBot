@@ -3,11 +3,13 @@ import { createConnectHealth } from '../../devices/connect-health.js';
 import { deviceOwnsRequest } from '../../devices/device-audience.js';
 import type { TeamService } from '../../team/service.js';
 import { createDirectPeers } from '../../devices/direct.js';
+import { createDirectIceSettings, directIceForRoute } from '../../devices/direct-ice.js';
 import { createHostRelationships } from '../../devices/relationships.js';
 import { createRelationshipControl } from '../../devices/relationship-control.js';
 import { createRelationshipHttp, RELATIONSHIPS_PATH } from '../../devices/relationship-http.js';
 import { createPrivateConnection } from '../../devices/private-relay.js';
 import { createPrivateTunnel } from '../../devices/private-tunnel.js';
+import { profileDirectEdge } from '../../devices/private-direct.js';
 import { createConnectBotBridge } from '../../devices/bot-connect-bridge.js';
 import { createLanBotBridge } from '../../devices/bot-lan-bridge.js';
 import { createLanBotDiscovery } from '../../devices/bot-lan-discovery.js';
@@ -43,7 +45,8 @@ import type { VoiceCalls } from '../../voice/calls.js';
 
 import { attachOperationalModule, type OperationalDatabaseOwner } from '../../database/owner.js';
 import { openLogDatabase, type LogDatabase } from '../../logs/log-db.js';
-import { createConnectAccount, type ConnectAccount } from '../../devices/connect-account.js';
+import { createConnectAccount } from './connect-account.js';
+import type { ConnectAccount } from './connect-account-types.js';
 import { cloudflaredCacheRoot } from '../../devices/cloudflared.js';
 import { createDeviceConnect } from '../../devices/connect.js';
 import { createDevicesHttp, DEVICES_PATH, DEVICES_SERVE_PATH } from '../../devices/http.js';
@@ -60,7 +63,7 @@ import { mountRemoteCustodyRoutes } from '../../devices/mount-remote-custody.js'
 import { isDeviceRouteConnection, isDeviceRouteWebServer } from '../../devices/mount-types.js';
 import type { PushDelivery } from '../../push/delivery.js';
 import type { TelemetryService } from '../../telemetry/service.js';
-import { coalesce } from '../../runtime/coalesce.js';
+import { coalesce } from '../../kernel/coalesce.js';
 
 export type { DevicePushOptions } from '../../devices/mount-push.js';
 
@@ -132,6 +135,7 @@ export function mountDevicePairing(
   };
   let push: PushDelivery | undefined;
   let activity: ActivityDelivery | undefined;
+  let privateAdmissionChanged: ((invalidateInvites?: boolean) => void) | undefined;
   const videoOwner = (): LocalVideoOwner | undefined =>
     (ctx.get('botharnessComputer') as ComputerService | undefined)?.localVideo;
   const voiceCall = async (
@@ -167,7 +171,9 @@ export function mountDevicePairing(
     ...(options.team ? { ownerHumanId: () => options.team!.ownerContext().humanId } : {}),
     record: (event) => write('device-pairing', event.phase, `device-pairing ${detail(event)}`),
     ...(options.onDevicesChanged ? { onChange: options.onDevicesChanged } : {}),
+    onRelayCapabilityChanged: () => privateAdmissionChanged?.(),
     onRevoked: (deviceId) => {
+      privateAdmissionChanged?.(true);
       push?.unregister(deviceId);
       const activityStarted = Date.now();
       void activity
@@ -190,12 +196,14 @@ export function mountDevicePairing(
           write('computer', 'video-revoke-failed', 'computer-video phase=revoke-failed'),
         );
     },
-    onPaired: (device) =>
+    onPaired: (device) => {
+      privateAdmissionChanged?.();
       void push
         ?.announcePaired(device)
         .catch((error: unknown) =>
           ctx.logger.warn(`push phase=announce-failed error=${String(error)}`),
-        ),
+        );
+    },
   });
   ctx.effect(
     () => options.team?.bindPairing(pairing) ?? (() => {}),
@@ -339,22 +347,15 @@ export function mountDevicePairing(
       pairing,
       identity,
       credentials: options.credentials ?? (() => undefined),
-      privateAdmission: () => {
-        const admissions = privateTunnel.admissions();
-        const first = admissions[0];
-        return first
-          ? {
-              origin: first.origin,
-              token: first.token,
-              ...(admissions.length > 1
-                ? { additionalOrigins: admissions.slice(1).map((route) => route.origin) }
-                : {}),
-            }
-          : privateConnection.admission();
-      },
+      managedPrivateAdmissions: () => privateTunnel.admissions(),
+      privateAdmission: (id, publicKey) => privateConnection.relationshipAdmission(id, publicKey),
+      privatePairingAdmission: (expiresAt) =>
+        privateTunnel.admissions().length === 0
+          ? privateConnection.pairingAdmission(expiresAt, true)
+          : Promise.resolve(undefined),
       record: (event) => write('host-relationships', event.phase, JSON.stringify(event)),
       routes: async () =>
-        (await routes()).routes
+        (await routes({ includeManaged: false })).routes
           .filter((route) => route.ready && route.kind !== 'loopback')
           .map((route) => route.url),
     });
@@ -567,6 +568,9 @@ export function mountDevicePairing(
       log: (phase, info) =>
         write('device-direct', phase, `device-direct phase=${phase}${info ? ` ${info}` : ''}`),
     });
+    const directIce = createDirectIceSettings(join(options.dshHome, 'botharness'), () =>
+      write('device-direct', 'settings-read-failed', 'device-direct phase=settings-read-failed'),
+    );
     webCtx.effect(() => () => directPeers.close(), 'botharness: direct device peers');
     const encrypted = createEncryptedGateway({
       pairing,
@@ -575,6 +579,7 @@ export function mountDevicePairing(
       key: identity.key,
       port: () => webServer.port,
       direct: (input) => directPeers.answer(input),
+      directIce: (route) => directIceForRoute(route, directIce.get()),
       changed: (state) => {
         channels = state;
       },
@@ -812,20 +817,44 @@ export function mountDevicePairing(
       credentials: options.credentials ?? (() => undefined),
       port: () => webServer.port,
       log: (phase) => write('private-relay', phase, 'private-relay phase=' + phase),
+      deviceTokens: pairing.relayTokens,
+      relayBlockers: pairing.relayBlockers,
+      clearRelayOffers: pairing.clearRelayOffers,
+      pauseRelayOffers: pairing.pauseRelayOffers,
+      ...(options.onDevicesChanged ? { changed: options.onDevicesChanged } : {}),
+      relationships: () =>
+        relationships
+          .list()
+          .filter((relationship) => relationship.state !== 'disconnected')
+          .map((relationship) => ({ id: relationship.id, publicKey: relationship.peer.publicKey })),
+      key: identity.key,
     });
     webCtx.effect(() => {
+      privateAdmissionChanged = (invalidateInvites) => {
+        if (invalidateInvites) void privateConnection.invalidateInvites();
+        else void privateConnection.syncAdmissions();
+      };
+      const unsubscribe = options.database.subscribe(({ topics }) => {
+        if (topics.includes('member-purged')) void privateConnection.invalidateInvites();
+        else if (topics.includes('host-relationships')) void privateConnection.syncAdmissions();
+      });
       void privateConnection
         .restore()
         .catch(() =>
           write('private-relay', 'restore-failed', 'private-relay phase=restore-failed'),
         );
-      return () => privateConnection.close();
+      return () => {
+        privateAdmissionChanged = undefined;
+        unsubscribe();
+        privateConnection.close();
+      };
     }, 'botharness: private relay');
     const privateTunnel = createPrivateTunnel({
       credentials: options.credentials ?? (() => undefined),
       port: () => webServer.port,
       passwordSignInAvailable: () => memberDevices?.passwordSignInAvailable() ?? false,
       cloudflaredCache: cloudflaredCacheRoot(options.dshHome),
+      startDirectEdge: profileDirectEdge(options.dshHome, options.packageAnchors),
       ...(options.packageAnchors === undefined ? {} : { packageAnchors: options.packageAnchors }),
       record: (phase, info) =>
         write('private-tunnel', phase, `private-tunnel phase=${phase}${info ? ` ${info}` : ''}`),
@@ -838,10 +867,10 @@ export function mountDevicePairing(
         );
       return () => void privateTunnel.close();
     }, 'botharness: private tunnel');
-    const routes = async () => {
+    const routes = async ({ includeManaged = true } = {}) => {
       await publishingReady;
       const status = await publishing.status();
-      const privateRoutes = privateTunnel.admissions();
+      const privateRoutes = includeManaged ? privateTunnel.admissions() : [];
       const relayRoute = privateConnection.admission();
       const admissions = privateRoutes.length ? privateRoutes : relayRoute ? [relayRoute] : [];
       if (admissions.length)
@@ -886,6 +915,7 @@ export function mountDevicePairing(
       privateConnection,
       privateTunnel,
       direct: directPeers,
+      directIce,
       pairing,
       encryption,
       routes,
@@ -914,6 +944,7 @@ export function mountDevicePairing(
       [`${DEVICES_PATH}/connect-health`, ['POST']],
       [`${DEVICES_PATH}/private`, ['POST']],
       [`${DEVICES_PATH}/private-tunnel`, ['POST']],
+      [`${DEVICES_PATH}/private-peer`, ['GET', 'POST']],
       [`${DEVICES_PATH}/account-hosts`, ['GET']],
       [`${DEVICES_PATH}/account-hosts/revoke`, ['POST']],
       [`${DEVICES_PATH}/lan`, ['POST']],

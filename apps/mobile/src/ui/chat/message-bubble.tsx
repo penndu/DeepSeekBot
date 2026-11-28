@@ -624,14 +624,16 @@ export const MessageBubble = memo(function MessageBubble({
     );
   const copyable = message.body.trim() !== '';
   const hasSessionLinks = visibleSessionLinks(message, onOpenSession) !== undefined;
+  const androidFailed = Platform.OS === 'android' && failed;
   const actionable =
     !streaming &&
-    (copyable ||
+    (androidFailed ||
+      copyable ||
       hasSessionLinks ||
       message.attachments.length > 0 ||
       (onReact !== undefined && reactable(message)));
   const group = { first, last, avatar: speaker?.last === true, compact };
-  const tapMenu = Platform.OS === 'android' && onSelect !== undefined;
+  const tapMenu = Platform.OS === 'android' && onSelect !== undefined && !failed;
   const replyTo = message.replyTo;
   const renderBubble = (messageAccessibility?: MessageAccessibility) => (
     <BubbleBody
@@ -684,7 +686,7 @@ export const MessageBubble = memo(function MessageBubble({
         {...(failed ? { accessibilityRole: 'button' as const, accessibilityLabel: label } : {})}
         {...(actionable
           ? {
-              accessibilityHint: t.messageActionsHint,
+              accessibilityHint: androidFailed ? t.failedSendActionsHint : t.messageActionsHint,
               accessibilityActionLabel: t.messageActions,
               onLongPress: (anchor: Rect) => onLongPress(message, anchor, group),
               ...(tapMenu ? { tapOpens: true, onHold: () => onSelect?.(message) } : {}),

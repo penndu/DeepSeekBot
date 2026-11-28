@@ -812,6 +812,14 @@
     "sha256": "bdf981f5ad39f703b055145fa15435f6e105849a039fad07824a55066111f357"
   },
   {
+    "id": "connector-google-workspace",
+    "sha256": "78e5673de1abef804fdb925d49f324edc6cc0f51e57e042e39bf0dbfd1c4edf8"
+  },
+  {
+    "id": "device-relay-capability",
+    "sha256": "16692ed85031e5ffcd214ce38af1b386be8a4c9cfdee928ad1af61d67a60f43c"
+  },
+  {
     "id": "team-member-settings",
     "sha256": "37dd66fa4deb86f9d0f8504bbd0edb7d744d8db794ee93d5c83b095ebdfe0d79"
   }

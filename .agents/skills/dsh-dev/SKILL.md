@@ -5,6 +5,10 @@ description: Use when developing, running, or debugging BotHarness against a loc
 
 # DSH development & debugging
 
+### Core activation on DSH 0.2.3-alpha.3 (#5720)
+
+On the published `0.2.3-alpha.3` Web Profile, the Tobs UI Plugin activates while `@botharness/core` fails at `provideInvocationAccessor`. The bundled rc-era Typert code uses `ctx.root`; Cordis 4.2 requires `ctx[Context.root]`, which upstream Typert now uses. Best-effort Web startup still serves the native UI, so the missing Client bridge export returns HTTP 404. Preserve the activation error and inspect the Host Plugin before tracing a route rename. The standard launcher stops on an unready Tobs API. For verification of this degraded UI, retain the prepared, isolated Profile and launch only that Profile with the same CLI and a free port. Use the task-owned Host record for capture and cleanup. The independent Tobs UI Plugin Owner route can report the running release while the core bridge is unavailable.
+
 ### BotHarness Workspace Grant RPC resource resolution (#4935)
 
 The DSH 0.2.2-rc.1 Workspace Controller registers `workspaceId` as a default

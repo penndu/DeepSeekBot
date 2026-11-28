@@ -73,18 +73,37 @@ func run(ctx context.Context, args []string) error {
 	}
 	flags := flag.NewFlagSet(command, flag.ContinueOnError)
 	switch command {
+	case "edge":
+		return runEdge(ctx, flags, args)
 	case "setup", "add-host":
 		dir := flags.String("config-dir", envOr("RELAY_CONFIG_DIR", "."), "path containing setup files")
+		ttl := flags.Duration("ttl", 15*time.Minute, "connect code lifetime")
+		var reissue bool
+		var data string
+		if command == "add-host" {
+			flags.BoolVar(&reissue, "reissue", false, "replace the connect code for an unclaimed Host")
+			flags.StringVar(&data, "data", envOr("RELAY_DATA", "./relay-data"), "persistent data directory")
+		}
 		if err := flags.Parse(args); err != nil {
 			return err
 		}
+		if *ttl <= 0 {
+			return errors.New("--ttl must be positive")
+		}
 		if flags.NArg() != 1 {
-			return fmt.Errorf("usage: tobs-relay %s [--config-dir DIR] NAME", command)
+			return fmt.Errorf("usage: tobs-relay %s [options] NAME", command)
 		}
+		var code string
+		var err error
 		if command == "setup" {
-			return setup(*dir, flags.Arg(0))
+			code, err = setup(*dir, flags.Arg(0), *ttl)
+		} else {
+			code, err = addHost(*dir, data, flags.Arg(0), *ttl, reissue)
 		}
-		return addHost(*dir, flags.Arg(0))
+		if err != nil {
+			return err
+		}
+		return printConnectCode(code)
 	case "version":
 		if len(args) != 0 {
 			return errors.New("usage: tobs-relay version")
@@ -112,7 +131,7 @@ func run(ctx context.Context, args []string) error {
 		}
 		return serve(ctx, o)
 	default:
-		return errors.New("usage: tobs-relay [serve|setup|add-host|health|version]")
+		return errors.New("usage: tobs-relay [serve|edge|setup|add-host|health|version]")
 	}
 }
 
@@ -127,10 +146,15 @@ func httpServer(handler http.Handler) *http.Server {
 
 func serve(ctx context.Context, o *options) error {
 	bootstrap, err := readBootstrap(o.configDir)
-	if err != nil {
-		return fmt.Errorf("read setup key (run tobs-relay setup first): %w", err)
+	if err != nil && !errors.Is(err, os.ErrNotExist) {
+		return fmt.Errorf("read legacy setup key: %w", err)
 	}
-	keysPath := envOr("RELAY_HOST_KEYS_FILE", filepath.Join(o.configDir, "hosts", "keys"))
+	keysPath := hostKeysPath(o.configDir)
+	if bootstrap == "" {
+		if _, err := readConnectCode(filepath.Dir(keysPath), defaultHost); err != nil {
+			return fmt.Errorf("read default connect code record (run tobs-relay setup first): %w", err)
+		}
+	}
 	relay, err := newRelay(o.dataDir, bootstrap, keysPath)
 	if err != nil {
 		return err
@@ -183,7 +207,7 @@ func serve(ctx context.Context, o *options) error {
 	if manager != nil {
 		go manager.renew(ctx)
 	}
-	log.Printf("relay listening on %s (%s, %s)", listener.Addr(), protocolV1, protocolV2)
+	log.Printf("relay listening on %s (%s, %s, %s)", listener.Addr(), protocolV1, protocolV2, protocolV3)
 	select {
 	case <-ctx.Done():
 		return nil
@@ -311,7 +335,7 @@ func health(ctx context.Context, o *options) error {
 		Protocols []string
 	}
 	if resp.StatusCode != 200 || json.NewDecoder(http.MaxBytesReader(nil, resp.Body, 1024)).Decode(&body) != nil ||
-		len(body.Protocols) != 2 || body.Protocols[0] != protocolV1 || body.Protocols[1] != protocolV2 {
+		len(body.Protocols) < 2 || body.Protocols[0] != protocolV1 || body.Protocols[1] != protocolV2 {
 		return errors.New("relay health probe failed")
 	}
 	fmt.Println("healthy")

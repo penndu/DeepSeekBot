@@ -115,6 +115,13 @@
       "task": 3570
     },
     {
+      "id": "dsh-host-compatibility",
+      "label": "Channels and doctor report unsupported DSH and missing routes",
+      "source": "packages/client/src/client/host-compatibility.ts",
+      "guide": ".agents/skills/verify-deepseekbot/features/dsh-host-compatibility.md",
+      "task": 5720
+    },
+    {
       "id": "assignment-report-continuation",
       "label": "Accepted Assignment Report identity, continuation, restart and refusals",
       "source": "packages/core/src/runtime/assignment-report-reader.ts",
@@ -2242,6 +2249,14 @@
       "reason": "Own task Host and Expo Web export; prepared working-state presentation in Web, not native lifecycle qualification. #2435 re-audit: obsolete sending names migrated to bot_send_message; explicit reaction/source targeting updated where used. #3666 re-audit: composer discovery and input use its stable testID; preparation, side effects and assertions are unchanged. Journey classification unchanged; this hash is not runtime qualification. L-4 re-audit: child-process calls set shell: false and windowsHide; journey classification unchanged; this hash is not runtime qualification.",
       "task": 1967,
       "sha256": "cbe7b658af75c2cad45f3a0cd1d7a2f712a3f324e6fe2144516cc800417cc743"
+    },
+    {
+      "path": "scripts/e2e-model-picker-alignment.mjs",
+      "category": "mapped",
+      "behaviors": ["orchestrator-model-switch"],
+      "reason": "Measures the Main model picker against its trigger and viewport in an isolated Web Client, then scrolls a long model list.",
+      "task": 4641,
+      "sha256": "0f9ae37f4445c1f48c13879c7fa9f93afdc259b213b0afcaec9b97c90a6e105f"
     },
     {
       "path": "scripts/e2e-model-usage.mjs",
