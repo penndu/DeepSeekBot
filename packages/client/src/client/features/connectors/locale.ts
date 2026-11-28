@@ -199,12 +199,12 @@ export const en = {
   'connectors.bot.read': 'Read',
   'connectors.bot.write': 'Read and write',
   'connectors.bot.empty':
-    'Connect apps in Settings › App connections, then give them to Bots here.',
+    'Add App connections in Settings › App connections, then give them to Bots here.',
   'connectors.bot.ownerOnly': 'Only the Host Owner can give App connections to Bots.',
   'connectors.market.about':
     'App connections let a Bot use your data in outside services. They do not change Tobs itself.',
   'connectors.market.opened':
-    'The sign-in page opened in a new tab. When you finish, give the app to a Bot in Bot settings › App connections.',
+    'The sign-in page opened in a new tab. When you finish, give the App connection to a Bot in Bot settings › App connections.',
   'connectors.app.gmail': 'Read, search, draft and send email',
   'connectors.app.googlecalendar': 'Read and create events',
   'connectors.app.googledrive': 'Browse and manage files',

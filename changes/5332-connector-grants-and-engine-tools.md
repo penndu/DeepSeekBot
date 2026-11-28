@@ -5,7 +5,7 @@ section: Added
 ## en
 
 - Bots using a subscription engine can discover and call tools from their granted Connector Accounts. The CLI shows a Bot’s catalog with `connector catalog --bot` and explains its account permissions with `connector grant --explain` ([#5332](https://github.com/BotHarness/DeepSeekBot/issues/5332)).
-- When a Bot asks for an app account, its card shows the account, the access and the reason, with Turn on for this Bot, Just this once or No, on the computer and on iOS and Android. If no account fits, the card points to Settings › App connections. A Bot's settings show one-time grants, and the phone has a switch per account ([#5332](https://github.com/BotHarness/DeepSeekBot/issues/5332)).
+- When a Bot asks for an App connection, its card shows the account, the access and the reason, with Turn on for this Bot, Just this once or No, on the computer and on iOS and Android. If no account fits, the card points to Settings › App connections. A Bot's settings show one-time grants, and the phone has a switch per account ([#5332](https://github.com/BotHarness/DeepSeekBot/issues/5332)).
 
 ## zh
 
