@@ -4,7 +4,7 @@ import { join } from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { attachOperationalModule, mountOperationalDatabase } from '../src/database/owner.js';
 import { BOT_HARNESS_SCHEMA_PLAN } from '../src/database/schema-plan.js';
-import { createVoiceBridgeMethods } from '../src/voice/bridge.js';
+import { createVoiceBridgeMethods } from '../src/features/voice/methods.js';
 import { VoiceProviders, MAX_TTS_AUDIO_BYTES, wavFromPcm16 } from '../src/voice/providers.js';
 import {
   parseVoiceTemplate,
