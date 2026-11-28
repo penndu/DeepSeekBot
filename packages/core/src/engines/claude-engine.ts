@@ -1,7 +1,7 @@
 import { spawn } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
 
-import type { Options } from '@anthropic-ai/claude-agent-sdk';
+import type { HookCallback, Options } from '@anthropic-ai/claude-agent-sdk';
 
 import { engineLaunch } from './engine-launch.js';
 import { quotaEmail, quotaTime, quotaWindow, type ProviderQuota } from './engine-quota.js';
@@ -30,6 +30,37 @@ const GATEWAY_PREFIX = `mcp__${CLAUDE_GATEWAY_SERVER}__`;
 const READ_ONLY_TOOLS = ['Read', 'Glob', 'Grep', 'Agent'];
 const WRITE_TOOLS = ['Edit', 'Write', 'NotebookEdit', 'Bash', 'PowerShell'];
 const SUBAGENT_TOOLS = new Set(['Agent', 'Task']);
+
+function claudeCliShellInput(name: string, input: Record<string, unknown>, callId: string) {
+  const command = input['command'];
+  if (
+    (name !== 'Bash' && name !== 'PowerShell') ||
+    typeof command !== 'string' ||
+    !/\bdeepseekbot\b/iu.test(command) ||
+    !/^[\w-]+$/u.test(callId)
+  )
+    return input;
+  const binding =
+    name === 'Bash'
+      ? `export DEEPSEEKBOT_AGENT_CALL_ID='${callId}'`
+      : `$env:DEEPSEEKBOT_AGENT_CALL_ID = '${callId}'`;
+  return { ...input, command: `${binding}\n${command}` };
+}
+
+const bindFullAccessCliShell: HookCallback = async (event, _toolUseId, { signal }) => {
+  if (event.hook_event_name !== 'PreToolUse' || event.agent_id !== undefined || signal.aborted)
+    return {};
+  const input = record(event.tool_input);
+  const updatedInput = claudeCliShellInput(event.tool_name, input, event.tool_use_id);
+  if (updatedInput === input) return {};
+  return {
+    hookSpecificOutput: {
+      hookEventName: 'PreToolUse',
+      permissionDecision: 'allow',
+      updatedInput,
+    },
+  };
+};
 
 export async function refuseSubagentGateway(input: unknown) {
   const hook = record(input);
@@ -214,7 +245,12 @@ export function claudeQueryOptions(
     },
     forwardSubagentText: true,
     hooks: {
-      PreToolUse: [{ matcher: `${GATEWAY_PREFIX}.*`, hooks: [refuseSubagentGateway] }],
+      PreToolUse: [
+        { matcher: `${GATEWAY_PREFIX}.*`, hooks: [refuseSubagentGateway] },
+        ...(fullAccess && options.cli?.broker
+          ? [{ matcher: 'Bash|PowerShell', hooks: [bindFullAccessCliShell] }]
+          : []),
+      ],
     },
     ...session,
     ...handlers,
@@ -705,9 +741,13 @@ export class ClaudeEngineSession implements EngineSession {
     return new Promise((resolve) => {
       const answer = (decision: EngineApprovalDecision) => {
         this.#approvals.delete(approvalId);
+        const updatedInput =
+          this.#options.cli?.broker && context.agentID === undefined
+            ? claudeCliShellInput(name, input, context.toolUseID)
+            : input;
         resolve(
           decision === 'accept'
-            ? { behavior: 'allow', updatedInput: input }
+            ? { behavior: 'allow', updatedInput }
             : { behavior: 'deny', message: DENIED },
         );
       };

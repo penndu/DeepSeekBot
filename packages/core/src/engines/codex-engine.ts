@@ -281,6 +281,7 @@ interface ActiveTurn {
   options: EngineSendOptions;
   resolve(end: EngineTurnEnd): void;
   started?: Promise<string>;
+  id?: string;
   failure?: string;
   stopping?: boolean;
 }
@@ -455,7 +456,11 @@ export class CodexEngineSession implements EngineSession {
         sandboxPolicy: TURN_SANDBOX[this.#workspaceMode],
         approvalPolicy: this.#approvalPolicy,
         ...this.#choice,
-      }).then((response) => text(record(record(response)['turn'])['id']));
+      }).then((response) => {
+        const id = text(record(record(response)['turn'])['id']);
+        if (id !== '') active.id = id;
+        return id;
+      });
       turnId = (await active.started) || undefined;
       acknowledged = true;
       if (turnId !== undefined) options.onInputAccepted?.();
@@ -586,7 +591,15 @@ export class CodexEngineSession implements EngineSession {
       this.#childNotification(thread, method, params);
       return;
     }
+    const turnId = text(params['turnId']);
+    const activeTurn = this.#turn;
+    if (turnId !== '' && activeTurn?.id !== undefined && turnId !== activeTurn.id) return;
     switch (method) {
+      case 'turn/started': {
+        const id = text(record(params['turn'])['id']);
+        if (activeTurn !== undefined && id !== '') activeTurn.id ??= id;
+        return;
+      }
       case 'item/started': {
         const item = record(params['item']);
         this.#trackGatewayCall(item, 'main');
@@ -617,6 +630,8 @@ export class CodexEngineSession implements EngineSession {
         const turn = record(params['turn']);
         const active = this.#turn;
         if (active === undefined) return;
+        const id = text(turn['id']);
+        if (id !== '' && active.id !== undefined && id !== active.id) return;
         this.#turn = undefined;
         const status = turn['status'];
         if (status === 'completed') active.resolve({ status: 'completed' });

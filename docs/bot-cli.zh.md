@@ -1271,7 +1271,7 @@ Orchestrator 的引擎进程空闲 30 秒后关闭。Assignment 的引擎进程�
 
 `list` 的 Bot 摘要通过 `orchestratorRunner: {engine, displayName, account?, model?}` 返回选中的 Orchestrator 引擎；Host 提供名称和最近已知的账号标签和引擎最近报告的模型，使用 DSH 模型时省略此字段。
 
-Claude Code 和 Codex 的 Shell 在 Windows、macOS 和 Linux 上均可找到托管的 `deepseekbot` 命令。对已启用管理授权的 Bot，请在处理 Human 私聊的 Orchestrator Session 中由主 Agent 运行。写入仍须通过现有管理授权和操作审批检查。
+Claude Code 和 Codex 的 Shell 在 Windows、macOS 和 Linux 上均可找到托管的 `deepseekbot` 命令。请在处理 Human 私聊的 Orchestrator Session 中，通过主 Agent 当前运行的 Shell 工具调用执行。子 Agent 或已结束的 Shell 调用发出的请求返回 `agent-context-expired`。管理授权变更对同一 Session 的后续请求生效。写入仍须通过现有操作审批。
 
 Codex 要执行需要许可的命令或改文件时（Codex 在 Bot 自己的空文件夹里运行 Orchestrator，所以写到文件夹外面会请求许可），Host 会在这一轮来源的 Channel 里发出常规的工具审批卡片，并把 `approval/asked` 和 `approval/decided` 写进引擎的 Session。`engine approvals` 返回引擎 Session 正在等待的卡片 `{approvals: [{botSlug, sessionId, channelId, messageId, toolName, input, expiresAt}]}`；用 `tool-approval-decide <channelId> --message-id <messageId> --outcome allowed-once|allowed-always-tool|rejected` 回答。批准后 Codex 执行，拒绝会作为 decline 返回给 Codex。`allowed-always-tool` 以 Codex 自己的工具名（命令为 `shell`，改文件为 `apply_patch`）保存规则，`tool-approval-rules` 会列出；之后同一范围内该工具的请求不再弹卡片直接批准。卡片打开期间，`session-transcript` 的 `engine.state` 为 `waiting-approval`。
 

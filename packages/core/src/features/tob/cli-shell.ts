@@ -13,6 +13,7 @@ import {
 } from '@deepseek-ai/dsh-shell';
 import { defineTool, type ToolDefinition, type ToolExecution } from '@deepseek-ai/dsh-tools';
 import { hostNodeEnv } from '../../execution/host-node-env.js';
+import type { EngineId } from '../../engines/engine-session.js';
 import { tobCliCommandSchema } from '../../kernel/tob-cli-request.js';
 import { TobError } from '../../tob/service.js';
 import { startTobCliBroker, type TobCliBrokerOptions } from './cli-broker.js';
@@ -47,15 +48,21 @@ export function cliModulePath(): string {
 }
 export function makeTobCliShim(
   modulePath: string,
-  engine = false,
+  engine?: EngineId,
 ): { directory: string; remove(): void } {
   const directory = mkdtempSync(join(tmpdir(), 'botharness-tob-cli-'));
   const entry = join(directory, 'entry.mjs');
   const electronNode = hostNodeEnv({})['ELECTRON_RUN_AS_NODE'] === '1';
+  const scopedEngineEnv =
+    engine === undefined
+      ? ''
+      : `process.env.DEEPSEEKBOT_AGENT_TOKEN = process.env.DEEPSEEKBOT_AGENT_LEASE ?? '';
+delete process.env.DEEPSEEKBOT_AGENT_LEASE;
+${engine === 'codex' ? "process.env.DEEPSEEKBOT_AGENT_CALL_ID = process.env.CODEX_TOOL_CALL_ID ?? '';\n" : ''}`;
   try {
     writeFileSync(
       entry,
-      `import { runBotCreateCli } from ${JSON.stringify(pathToFileURL(modulePath).href)};\n${engine ? "process.env.DEEPSEEKBOT_AGENT_TOKEN = process.env.DEEPSEEKBOT_AGENT_LEASE ?? '';\ndelete process.env.DEEPSEEKBOT_AGENT_LEASE;\n" : ''}process.exitCode = await runBotCreateCli(process.argv.slice(2), {\n  env: process.env,\n  stdout: text => process.stdout.write(text + '\\n'),\n  stderr: text => process.stderr.write(text + '\\n'),\n  readStdin: async () => { const chunks = []; for await (const chunk of process.stdin) chunks.push(chunk); return Buffer.concat(chunks).toString('utf8'); }\n});\n`,
+      `import { runBotCreateCli } from ${JSON.stringify(pathToFileURL(modulePath).href)};\n${scopedEngineEnv}process.exitCode = await runBotCreateCli(process.argv.slice(2), {\n  env: process.env,\n  stdout: text => process.stdout.write(text + '\\n'),\n  stderr: text => process.stderr.write(text + '\\n'),\n  readStdin: async () => { const chunks = []; for await (const chunk of process.stdin) chunks.push(chunk); return Buffer.concat(chunks).toString('utf8'); }\n});\n`,
       { mode: 0o400 },
     );
     writeFileSync(

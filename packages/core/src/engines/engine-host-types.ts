@@ -52,11 +52,11 @@ export interface EngineHostOptions {
   env?: Readonly<Record<string, string | undefined>>;
   gateway: EngineGateway;
   openCli?(options: {
-    botSlug: string;
+    engine: EngineId;
     sessionId: string;
     role: EngineRole;
     mode: EngineWorkspaceMode;
-    capture(): EngineCliCall | undefined;
+    capture(callId: string): EngineCliCall | undefined;
   }): Promise<{ env: EngineCliEnvironment; close(): Promise<void> }>;
   requireAccountGrant?(botSlug: string, accountId: string): void;
   routingGroupEffort?(botSlug: string): string | undefined;

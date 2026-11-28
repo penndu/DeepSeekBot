@@ -346,19 +346,17 @@ const openEngineCli = async (
   deps: TobShellDependencies,
   options: Parameters<NonNullable<EngineHostOptions['openCli']>>[0],
 ) => {
-  const shim = makeTobCliShim(cliModulePath(), true);
+  const shim = makeTobCliShim(cliModulePath(), options.engine);
   const lifetime = new AbortController();
   try {
     const broker =
-      options.role !== 'orchestrator' ||
-      options.mode === 'read-only' ||
-      !deps.core.tob.holdsManagementGrant(options.botSlug)
+      options.role !== 'orchestrator' || options.mode === 'read-only'
         ? undefined
         : await startTobCliBroker({
             signal: lifetime.signal,
-            capture: () => {
-              const call = options.capture();
-              if (call === undefined) return;
+            capture: (callId) => {
+              const call = options.capture(callId);
+              if (call === undefined) throw new TobError('agent-context-expired');
               return captureManagementCli(
                 ctx,
                 deps,

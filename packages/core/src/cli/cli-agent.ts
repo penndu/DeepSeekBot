@@ -2,6 +2,7 @@ import type { BotCreateCliIo } from './bot-create-cli.js';
 import { CliLiveError } from './cli-live-error.js';
 import { parseAgentManagement } from './cli-agent-management.js';
 import { parseReviewedSettings } from './cli-live.js';
+import { TOB_CLI_SHELL_CALL_HEADER } from '../kernel/tob-cli-request.js';
 
 const TYPED_SETTINGS = new Set(['botharness-client']);
 
@@ -20,6 +21,7 @@ export async function runAgentCli(
 ): Promise<unknown> {
   const endpoint = io.env['DEEPSEEKBOT_AGENT_ENDPOINT'];
   const token = io.env['DEEPSEEKBOT_AGENT_TOKEN'];
+  const callId = io.env['DEEPSEEKBOT_AGENT_CALL_ID'];
   const refuse = (code: string, message: string): never => {
     throw new CliLiveError(code, message);
   };
@@ -145,7 +147,11 @@ export async function runAgentCli(
       method: 'POST',
       redirect: 'error',
       signal: AbortSignal.timeout(Math.ceil(seconds * 1000)),
-      headers: { 'content-type': 'application/json', authorization: `Bearer ${token}` },
+      headers: {
+        'content-type': 'application/json',
+        authorization: `Bearer ${token}`,
+        ...(callId ? { [TOB_CLI_SHELL_CALL_HEADER]: callId } : {}),
+      },
       body: JSON.stringify({ command: operation, args }),
     });
     body = await response.json();

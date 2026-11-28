@@ -499,29 +499,31 @@ export class EngineHost {
           observeTarget();
           if (role === 'orchestrator')
             scope.steer = (text, requireAccess) => steering.steer(text, requireAccess);
-          const sending = live.engine.send(input, {
-            signal,
-            verbatimInput: continuation,
-            onInputAccepted: () => {
-              for (const update of prepared.updates) update.settle?.(true);
-            },
-            onEvent: (raw) => {
-              scope.cli?.observe(raw);
-              const broker = live.cli?.env.broker;
-              const event = broker === undefined ? raw : redactEngineCliOutput(raw, broker);
-              observeTarget();
-              log.accept(event);
-              subagents.accept(event);
-              if (event.kind === 'text') outcome.text = event.text;
-              if (event.kind === 'tool-call') delete outcome.text;
-              if (event.kind === 'approval')
-                void this.#approve(live, scope, log, event, request.sessionId, signal);
-              if (event.kind === 'rate-limit') {
-                limitedNow = event.limited;
-                this.#accounts.record(engine, live.accountId, event);
-              }
-            },
-          });
+          const sending = live.engine
+            .send(input, {
+              signal,
+              verbatimInput: continuation,
+              onInputAccepted: () => {
+                for (const update of prepared.updates) update.settle?.(true);
+              },
+              onEvent: (raw) => {
+                scope.cli?.observe(raw);
+                const broker = live.cli?.env.broker;
+                const event = broker === undefined ? raw : redactEngineCliOutput(raw, broker);
+                observeTarget();
+                log.accept(event);
+                subagents.accept(event);
+                if (event.kind === 'text') outcome.text = event.text;
+                if (event.kind === 'tool-call') delete outcome.text;
+                if (event.kind === 'approval')
+                  void this.#approve(live, scope, log, event, request.sessionId, signal);
+                if (event.kind === 'rate-limit') {
+                  limitedNow = event.limited;
+                  this.#accounts.record(engine, live.accountId, event);
+                }
+              },
+            })
+            .finally(() => scope.cli?.close());
           const steered = await steering.duringTurn({
             sending,
             engine: live.engine,
@@ -899,11 +901,11 @@ export class EngineHost {
       }
       const gatewayEndpoint = { url: grant.url, token: grant.token };
       cli = await this.#options.openCli?.({
-        botSlug,
+        engine: engineId,
         sessionId,
         role: request.role ?? 'orchestrator',
         mode,
-        capture: () => holder.live?.turn?.cli?.capture(),
+        capture: (callId) => holder.live?.turn?.cli?.capture(callId),
       });
       const contextSeed = () => holder.live?.seed;
       let opened: EngineSession;

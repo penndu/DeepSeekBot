@@ -12,34 +12,33 @@ export interface EngineCliCall {
 
 export class EngineCliScope {
   readonly #shells = new Map<string, AbortController>();
-  readonly #subagents = new Set<string>();
+  #closed = false;
 
   constructor(
     private readonly session: Session,
     private readonly signal: AbortSignal,
   ) {}
 
-  capture(): EngineCliCall | undefined {
-    if (this.signal.aborted || this.#subagents.size !== 0 || this.#shells.size !== 1) return;
-    for (const [callId, controller] of this.#shells) {
-      return {
-        session: this.session,
-        callId,
-        signal: AbortSignal.any([this.signal, controller.signal]),
-      };
-    }
+  capture(callId: string): EngineCliCall | undefined {
+    const shell = this.#shells.get(callId);
+    if (shell === undefined || this.signal.aborted || this.#closed) return;
+    return {
+      session: this.session,
+      callId,
+      signal: AbortSignal.any([this.signal, shell.signal]),
+    };
   }
 
   observe(event: EngineEvent): void {
+    if (this.#closed) return;
     switch (event.kind) {
       case 'tool-call':
         if (
           SHELL_TOOLS.has(event.name) &&
+          event.callId !== '' &&
           CLI_COMMAND.test(event.arguments) &&
-          this.#subagents.size === 0 &&
           !this.#shells.has(event.callId)
         ) {
-          for (const controller of this.#shells.values()) controller.abort();
           this.#shells.set(event.callId, new AbortController());
         }
         break;
@@ -49,13 +48,7 @@ export class EngineCliScope {
         break;
       case 'subagent-start':
       case 'subagent-step':
-        this.#subagents.add(event.subagentId);
-        for (const controller of this.#shells.values()) controller.abort();
-        this.#shells.clear();
-        break;
       case 'subagent-end':
-        this.#subagents.delete(event.subagentId);
-        break;
       case 'approval':
       case 'rate-limit':
       case 'reasoning':
@@ -65,6 +58,7 @@ export class EngineCliScope {
   }
 
   close(): void {
+    this.#closed = true;
     for (const controller of this.#shells.values()) controller.abort();
     this.#shells.clear();
   }
@@ -91,6 +85,7 @@ export function redactEngineCliOutput(
     case 'subagent-end':
       return event.result === undefined ? event : { ...event, result: scrub(event.result) };
     case 'approval':
+      return { ...event, summary: scrub(event.summary) };
     case 'rate-limit':
     case 'subagent-start':
       return event;

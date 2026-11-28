@@ -2,6 +2,7 @@ import { toolApprovalRequired } from '../../workspaces/tool-effects.js';
 import { randomBytes, timingSafeEqual } from 'node:crypto';
 import { createServer, type IncomingMessage } from 'node:http';
 import { TOB_AGENT_COMMAND_USAGE } from '../../kernel/tob-cli-usage.js';
+import { TOB_CLI_SHELL_CALL_HEADER } from '../../kernel/tob-cli-request.js';
 import { TobError, type TobSetting } from '../../tob/service.js';
 import { DIAGNOSTIC_ERROR_CODES } from './cli-diagnostic-operations.js';
 import { TobCliCommandError, TOB_HOST_CLI_ERROR_CODES } from './cli-host-commands.js';
@@ -143,7 +144,7 @@ type BrokerLifetime =
   | {
       signal: AbortSignal;
       log?: TobCliBrokerOptions['log'];
-      capture(): TobCliBrokerOptions | undefined;
+      capture(callId: string): TobCliBrokerOptions | undefined;
     };
 
 function refuse(code: string): never {
@@ -248,7 +249,9 @@ export async function startTobCliBroker(owner: BrokerLifetime): Promise<TobCliBr
         if (request.method !== 'POST' || request.url !== '/invoke') refuse('invalid-request');
         if (request.headers['content-type']?.split(';')[0]?.trim() !== 'application/json')
           refuse('invalid-request');
-        const options = 'capture' in owner ? owner.capture() : owner;
+        const callId = request.headers[TOB_CLI_SHELL_CALL_HEADER];
+        const options =
+          'capture' in owner ? owner.capture(typeof callId === 'string' ? callId : '') : owner;
         if (options === undefined) refuse('tob-authority-required');
         const signal = AbortSignal.any([
           owner.signal,
@@ -451,7 +454,14 @@ export async function startTobCliBroker(owner: BrokerLifetime): Promise<TobCliBr
           response.end(
             JSON.stringify({
               ok: false,
-              error: { code, message: passthrough?.detail ?? code },
+              error: {
+                code,
+                message:
+                  passthrough?.detail ??
+                  (code === 'agent-context-expired' && 'capture' in owner
+                    ? 'Run deepseekbot from a live main engine Shell tool call. Background subagents and finished Shell calls cannot use this broker.'
+                    : code),
+              },
             }),
           );
         }
