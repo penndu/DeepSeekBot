@@ -183,6 +183,27 @@ it('redacts the broker lease and endpoint from approval reasons while keeping th
   expect(event).toMatchObject({ summary: 'Check [redacted] at [scoped-cli]', input });
 });
 
+it('redacts the broker lease and endpoint from subagent titles and prompts', () => {
+  const broker = { token: 'lease-fixture', endpoint: 'http://127.0.0.1:1234' };
+  const start = (prompt?: string) =>
+    redactEngineCliOutput(
+      {
+        kind: 'subagent-start',
+        subagentId: 'child',
+        title: `Use ${broker.token}`,
+        ...(prompt === undefined ? {} : { prompt }),
+      },
+      broker,
+    );
+  expect(start(`Call ${broker.endpoint} with ${broker.token}`)).toEqual({
+    kind: 'subagent-start',
+    subagentId: 'child',
+    title: 'Use [redacted]',
+    prompt: 'Call [scoped-cli] with [redacted]',
+  });
+  expect(start()).toEqual({ kind: 'subagent-start', subagentId: 'child', title: 'Use [redacted]' });
+});
+
 it('applies management grant changes to a broker that is already open', async () => {
   const { core } = fixture({ seed: false });
   core.registry.create({ slug: 'ada', displayName: 'Ada' });

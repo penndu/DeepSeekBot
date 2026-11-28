@@ -86,8 +86,13 @@ export function redactEngineCliOutput(
       return event.result === undefined ? event : { ...event, result: scrub(event.result) };
     case 'approval':
       return { ...event, summary: scrub(event.summary) };
-    case 'rate-limit':
     case 'subagent-start':
+      return {
+        ...event,
+        title: scrub(event.title),
+        ...(event.prompt === undefined ? {} : { prompt: scrub(event.prompt) }),
+      };
+    case 'rate-limit':
       return event;
   }
 }
