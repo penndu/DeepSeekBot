@@ -15,7 +15,7 @@ export const CONNECT_COMMANDS = [
   {
     command: 'private-connect',
     description:
-      'claim a Docker relay: --code-stdin --confirm, or --hostname <https-origin> --token-stdin --confirm for a legacy key',
+      'claim a Docker relay: --code-stdin --confirm, or --hostname <https-origin> --token-stdin --confirm for a legacy key [--wait]',
   },
   {
     command: 'private-peer',
@@ -300,7 +300,6 @@ export async function runConnectCommand(
     if (
       rest.length ||
       !values.confirm ||
-      values.wait ||
       values.quick ||
       values.lan ||
       values.origin !== undefined ||
@@ -323,7 +322,20 @@ export async function runConnectCommand(
       ...(codeMode ? { code: credential } : { origin: values.hostname, bootstrap: credential }),
       confirm: true,
     });
-    return JSON.parse(new TextDecoder().decode(response.bytes)) as unknown;
+    const claimed = JSON.parse(new TextDecoder().decode(response.bytes)) as {
+      ok: boolean;
+      status?: { state: string; origin?: string; issue?: string };
+    };
+    if (!values.wait || !claimed.ok || claimed.status?.state !== 'connecting') return claimed;
+    for (let attempt = 0; attempt < 13; attempt++) {
+      await sleep(1000);
+      const snapshot = JSON.parse(new TextDecoder().decode((await host.http(DEVICES)).bytes)) as {
+        privateRelay?: typeof claimed.status;
+      };
+      const status = snapshot.privateRelay;
+      if (status?.state === 'connected' || status?.state === 'error') return { ...claimed, status };
+    }
+    return claimed;
   }
   const enable = command === 'connect-enable';
   const revoke = command === 'connect-account-revoke';
@@ -335,7 +347,7 @@ export async function runConnectCommand(
   if (revoke && !values.confirm)
     throw new CliLiveError('confirm-required', 'Signing out another computer requires --confirm.');
   if (values.wait && command !== 'connect-sign-in')
-    throw new CliLiveError('usage', '--wait requires connect-sign-in.');
+    throw new CliLiveError('usage', '--wait requires connect-sign-in or private-connect.');
   if (!enable && (values.hostname !== undefined || values['token-stdin']))
     throw new CliLiveError('usage', '--hostname and --token-stdin require connect-enable.');
   let token = '';

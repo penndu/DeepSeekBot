@@ -466,7 +466,7 @@ it('names why the first handshake frame could not be sent', async () => {
     },
   });
   await expect(socket.ready).rejects.toThrow('channel-handshake-failed:channel-frame-invalid');
-  expect(closed).toHaveBeenCalledWith('channel-handshake-failed:channel-frame-invalid');
+  expect(closed).toHaveBeenCalledWith('channel-handshake-failed:channel-frame-invalid', true);
 });
 
 it('updates same-route admission on the next encrypted dial and never carries its header to a public route', async () => {
