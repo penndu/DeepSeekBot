@@ -1,3 +1,4 @@
+import { SettingsFormItem } from './settings-form';
 import { SettingsSection } from './settings-row';
 import { TextField, type TextFieldProps } from './text-field';
 
@@ -7,7 +8,9 @@ export function CardField({ accessibilityLabel, ...props }: TextFieldProps) {
       {...(accessibilityLabel === undefined ? {} : { title: accessibilityLabel })}
       on="raised"
     >
-      <TextField accessibilityLabel={accessibilityLabel} {...props} inCard />
+      <SettingsFormItem row>
+        <TextField accessibilityLabel={accessibilityLabel} {...props} inCard />
+      </SettingsFormItem>
     </SettingsSection>
   );
 }

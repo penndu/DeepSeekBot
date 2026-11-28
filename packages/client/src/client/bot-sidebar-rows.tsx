@@ -9,6 +9,8 @@ import { avatarFrameStyles } from './ds/avatar-frame.js';
 import { CHANNEL_LIST_AVATAR_SIZE, rosterStyles } from './ds/roster-styles.js';
 import { Tag } from './ds/tag.js';
 import { Button } from './ds/button.js';
+import { Icon } from './ds/icon.js';
+import { IconButton } from './ds/icon-button.js';
 import { NavItem } from './ds/nav-item.js';
 import { isHumanDmChannel } from './channel-kind.js';
 import { UnreadCount } from './unread-count.js';
@@ -684,6 +686,7 @@ export function renderSidebarRail({
   actions,
   railPinnedChannels,
   railChannels,
+  hostAlert,
   plainMarkdown,
 }: {
   botBySlug: ReadonlyMap<string, BotSummary>;
@@ -698,6 +701,7 @@ export function renderSidebarRail({
   actions: BridgeActions;
   railPinnedChannels: ChannelSummary[];
   railChannels: ChannelSummary[];
+  hostAlert: string | undefined;
   plainMarkdown: SidebarControls['plainMarkdown'];
 }): ReactElement {
   const renderRailChannel = (channel: ChannelSummary): ReactElement => {
@@ -727,13 +731,22 @@ export function renderSidebarRail({
       data-bh-tour="roster"
     >
       <div {...hooked('bh-rail-group', rosterStyles.railGroup)}>
+        {hostAlert !== undefined ? (
+          <Tooltip label={hostAlert} side="right" openOnClick>
+            <IconButton aria-label={hostAlert} size="row" xstyle={rosterStyles.railWarning}>
+              <Icon name="triangle-alert" large />
+            </IconButton>
+          </Tooltip>
+        ) : null}
         {railPinnedChannels.map((channel) => renderRailChannel(channel))}
       </div>
       <div
         {...hooked(
           'bh-rail-group',
           rosterStyles.railGroup,
-          railPinnedChannels.length > 0 && railChannels.length > 0 && rosterStyles.railUnpinned,
+          (hostAlert !== undefined || railPinnedChannels.length > 0) &&
+            railChannels.length > 0 &&
+            rosterStyles.railUnpinned,
         )}
         data-rail-unpinned=""
       >

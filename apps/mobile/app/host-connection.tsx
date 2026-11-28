@@ -194,7 +194,9 @@ export default function HostConnectionScreen() {
                 on={SHEET_GROUP}
                 icon={icon}
                 title={current ? copy.current : copy[status]}
-                tone={status === 'unreachable' && !current ? 'danger' : 'fg'}
+                tone={
+                  !current && (status === 'unreachable' || status === 'refused') ? 'danger' : 'fg'
+                }
                 detail={url}
                 control={busy === url ? { kind: 'busy' } : current ? { kind: 'check' } : undefined}
               />

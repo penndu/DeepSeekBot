@@ -230,6 +230,7 @@ export const CLI_EFFECTS = {
   'connection-clients': { effects: read, brokerRead: true },
   'connection-host': { effects: write, brokerRead: false },
   'connection-hosts': { effects: write, brokerRead: false },
+  connector: { effects: externalSecretManagement, brokerRead: false },
   'connector-connect': { effects: externalManagement, brokerRead: false },
   'connector-grant': { effects: management, brokerRead: false },
   'connector-key-clear': { effects: destructiveSecretManagement, brokerRead: false },
@@ -318,6 +319,7 @@ export const CLI_EFFECTS = {
   'im-authorize': { effects: external, brokerRead: false },
   'im-bind': { effects: externalWrite, brokerRead: false },
   'im-cancel': { effects: write, brokerRead: false },
+  'im-connections': { effects: read, brokerRead: false },
   'im-credentials': { effects: externalSecretManagement, brokerRead: false },
   'im-status': { effects: read, brokerRead: true },
   'im-reconnect': { effects: externalWrite, brokerRead: false },
@@ -460,7 +462,10 @@ export const CLI_EFFECTS = {
   'presence-status': { effects: read, brokerRead: false },
   private: { effects: write, brokerRead: false },
   'private-connect': { effects: externalSecretManagement, brokerRead: false },
+  'private-peer': { effects: management, brokerRead: false },
   'private-ingress-disable': { effects: externalManagement, brokerRead: false },
+  'private-direct-disable': { effects: externalManagement, brokerRead: false },
+  'private-direct-enable': { effects: externalManagement, brokerRead: false },
   'private-ingress-enable': { effects: externalManagement, brokerRead: false },
   'private-mcp-remove': { effects: secretManagement, brokerRead: false },
   'private-mcp-set': { effects: secretManagement, brokerRead: false },
@@ -565,6 +570,8 @@ export const CLI_EFFECTS = {
   'skills-delete': { effects: externalIrreversibleManagement, brokerRead: false },
   'skills-mine': { effects: externalRead, brokerRead: false },
   'skills-add': { effects: externalWrite, brokerRead: false },
+  market: { effects: externalRead, brokerRead: false },
+  'market-skills-sections': { effects: externalRead, brokerRead: true },
   'skills-added': { effects: memoryRead, brokerRead: true },
   'marketplace-skill-list': { effects: externalRead, brokerRead: true },
   'marketplace-skill-detail': { effects: externalRead, brokerRead: true },
@@ -645,7 +652,11 @@ function botAccessEffects(
   action: string | undefined,
   values: ReturnType<typeof parseBotCliArgs>['values'],
 ): ToolEffects | undefined {
-  if (['reachable', 'visibility', 'access-directory', 'access-roles'].includes(action ?? ''))
+  if (
+    ['reachable', 'visibility', 'access-directory', 'access-roles', 'channels'].includes(
+      action ?? '',
+    )
+  )
     return read;
   if (action === 'visibility-set') return values.preview ? read : management;
   if (action === 'switches')
@@ -681,6 +692,8 @@ function familyEffects(
           return botAccessEffects(action, values);
       }
     }
+    case 'market':
+      return action === 'skills' && rest[1] === 'sections' ? externalRead : undefined;
     case 'skills':
       if (
         action === 'mine' ||
@@ -740,7 +753,7 @@ function familyEffects(
       if (action === 'purge') return destructiveSecretManagement;
       return action === undefined ? secretManagement : management;
     case 'roles':
-      return ['list', 'catalog', 'conflicts', 'bot-scope'].includes(action ?? '')
+      return ['list', 'catalog', 'conflicts', 'bot-scope', 'channels'].includes(action ?? '')
         ? read
         : action === 'delete'
           ? destructiveManagement
@@ -765,6 +778,8 @@ function familyEffects(
       return action === 'list'
         ? read
         : { ...externalManagement, ...(values['token-stdin'] ? { secrets: true } : {}) };
+    case 'private-peer':
+      return action === 'show' ? read : management;
     case 'private-tunnel-enable':
       return { ...externalManagement, ...(values['token-stdin'] ? { secrets: true } : {}) };
     case 'cloud':

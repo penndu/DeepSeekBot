@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { resetSendStreak } from './send-streak.js';
 import { TeamError } from '../team-policy/error.js';
+import { NativeQuestionSessionMissing } from '../channels/user-questions.js';
 import {
   executeNativeTool,
   installNativeModelSelection,
@@ -121,10 +122,12 @@ type OrchestratorHandleContext = Pick<
   DshBotAgentAdapterState,
   | 'admitSession'
   | 'agents'
+  | 'assertOpen'
   | 'authorizeBorrow'
   | 'borrowedOrchestrators'
   | 'closed'
   | 'composePreset'
+  | 'configuredOrchestrators'
   | 'handles'
   | 'hasSession'
   | 'liveHandle'
@@ -619,8 +622,12 @@ export async function orchestratorHandle(
   adapter: OrchestratorHandleContext,
   run: OrchestratorAgentRun,
   signal?: AbortSignal,
+  resumedAgent?: Agent,
 ): Promise<AgentHandle> {
   signal?.throwIfAborted();
+  const id = SessionId(run.sessionId);
+  if (resumedAgent !== undefined && adapter.agents.get?.(id) !== resumedAgent)
+    throw new Error('The resumed Orchestrator Agent is no longer live');
   const existing = adapter.liveHandle(run.sessionId);
   if (existing !== undefined) return existing;
   const resolvedAgentOptions = orchestratorSelection(adapter, run);
@@ -635,8 +642,8 @@ export async function orchestratorHandle(
       botSlug: run.bot.slug,
       rootRole: 'orchestrator',
     });
-    if (!borrowed) {
-      await adapter.composePreset(agentCtx, agent, run);
+    if (!borrowed || resumedAgent !== undefined) {
+      await adapter.composePreset(agentCtx, agent, run, borrowed);
     }
     const disposeFiles = await adapter.onOrchestratorFileSetup?.(agentCtx, agent);
     if (borrowed && disposeFiles !== undefined) borrowedDisposers.push(disposeFiles);
@@ -646,14 +653,17 @@ export async function orchestratorHandle(
       const current = adapter.runs.get(run.sessionId);
       return current?.role === 'orchestrator' && current.run.holdsManagementGrant?.() === true;
     };
-    let managerPrompt = holdsManagementGrant();
+    let managerPrompt = resumedAgent === undefined ? holdsManagementGrant() : undefined;
     let managerPromptStale = false;
     const managerPromptNow = () => {
-      if (managerPromptStale && adapter.runs.get(run.sessionId)?.role === 'orchestrator') {
+      if (
+        (managerPrompt === undefined || managerPromptStale) &&
+        adapter.runs.get(run.sessionId)?.role === 'orchestrator'
+      ) {
         managerPrompt = holdsManagementGrant();
         managerPromptStale = false;
       }
-      return managerPrompt;
+      return managerPrompt ?? false;
     };
     const disposeManagerPromptRefresh = agentCtx.on(
       'session/event',
@@ -760,8 +770,10 @@ export async function orchestratorHandle(
       };
     }, 'botharness: Orchestrator bridge tools lifetime');
     if (borrowed) borrowedDisposers.push(disposeBridgeListing);
+    adapter.configuredOrchestrators.add(agent);
+    if (borrowed) borrowedDisposers.push(() => void adapter.configuredOrchestrators.delete(agent));
   };
-  const live = adapter.agents.get?.(SessionId(run.sessionId));
+  const live = resumedAgent ?? adapter.agents.get?.(id);
   if (live !== undefined) {
     assertOrchestratorWorkingDirectory(
       run.sessionId,
@@ -773,6 +785,7 @@ export async function orchestratorHandle(
       await setup(live.ctx, live, true);
       signal?.throwIfAborted();
       run.tobCliTurn?.signal.throwIfAborted();
+      adapter.assertOpen();
     } catch (error) {
       for (const dispose of borrowedDisposers.reverse()) await dispose();
       throw error;
@@ -795,12 +808,13 @@ export async function orchestratorHandle(
   };
   const resume =
     run.resume && (adapter.hasSession === undefined || (await adapter.hasSession(run.sessionId)));
+  if (!resume && run.acceptNativeInput !== undefined) throw new NativeQuestionSessionMissing();
   const modeChoices = await readAssignmentModes(adapter, run.bot.slug, signal);
   if (modeChoices === undefined) adapter.orchestratorModeChoices.delete(run.sessionId);
   else adapter.orchestratorModeChoices.set(run.sessionId, modeChoices);
   const handle = resume
     ? await adapter.agents.resume({
-        resumeSessionId: SessionId(run.sessionId),
+        resumeSessionId: id,
         ...options,
       })
     : await createOrchestrator(adapter, run, options);

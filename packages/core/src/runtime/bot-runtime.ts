@@ -8,6 +8,7 @@ import type { TobCliRequest, TobCliStatus, TobCliTurn } from '../kernel/tob-cli-
 import { OWNER_HUMAN_CONTEXT, type HumanContext } from '../humans/context.js';
 import type { SessionRecoveryAction } from './session-recovery.js';
 import type { GroupSendReview } from '../channels/send-review.js';
+import type { NativeDelivery } from '../channels/user-questions.js';
 import {
   type AssignmentApprovalWaitLease,
   type AssignmentExecutionWait,
@@ -27,6 +28,7 @@ import type { RuntimeFeatureServices } from './feature-services.js';
 import type {
   BotHoldCause,
   BotStopOutcome,
+  OrchestratorAgentRun,
   OrchestratorReplacement,
   SessionStopOutcome,
 } from '../features/sessions/agent-run-types.js';
@@ -160,6 +162,14 @@ class BotRuntimeImplementation implements BotRuntime {
     return this.#features.continuation.compactOrchestrator(botSlug, compact);
   }
 
+  attachResumedOrchestrator(
+    botSlug: string,
+    sessionId: string,
+    attach: (run: OrchestratorAgentRun) => Promise<void>,
+  ): Promise<void> {
+    return this.#features.continuation.attachResumedOrchestrator(botSlug, sessionId, attach);
+  }
+
   tobCli(human: HumanContext, input: TobCliRequest): Promise<TobCliStatus> {
     return this.#features.tobCliRuntime.tobCli(human, input);
   }
@@ -256,7 +266,7 @@ class BotRuntimeImplementation implements BotRuntime {
     sessionId: string,
     channelId: string,
     question?: { messageId: string; callId: string },
-  ): ((deliver: () => boolean) => Promise<boolean>) | undefined {
+  ): NativeDelivery | undefined {
     return this.#features.runtimeInputs.bindNativeQuestionInput(sessionId, channelId, question);
   }
 
@@ -264,7 +274,7 @@ class BotRuntimeImplementation implements BotRuntime {
     sessionId: string,
     channelId: string,
     requestMessageId: string,
-  ): ((deliver: () => boolean) => Promise<boolean>) | undefined {
+  ): NativeDelivery | undefined {
     return this.#features.runtimeInputs.recoverNativeQuestionInput(
       sessionId,
       channelId,
