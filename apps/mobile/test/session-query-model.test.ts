@@ -1,11 +1,13 @@
 import type { HostSessionRow } from '@botharness/host-protocol/host-sessions';
 import { expect, it } from 'vitest';
 import {
-  assignFolderColors,
   folderColor,
-  folderColorKey,
   FOLDER_COLOR_IDS,
   folderMonogram,
+} from '@botharness/host-client/ui/design/folder-look';
+import {
+  assignFolderColors,
+  folderColorKey,
   mergeSessionRows,
   mergeSessionSources,
 } from '../src/features/sessions/session-query-model';

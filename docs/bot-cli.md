@@ -284,6 +284,11 @@ For a pending Shell card, `tool-approval-status` also returns `shellSuggestions`
 question can be answered after restarting the Host; keep its original Channel and card IDs.
 Cold recovery resumes the original native call and preserves Memory, but does not create a new
 Inbox Admission or passive Memory observation. Missing, archived or revoked owners still refuse.
+A timed question whose native continuation can no longer accept an answer is closed.
+`user-question-status` returns `expired` and `user-question-answer` returns `question-expired`.
+Ask the Bot again for a new question.
+A temporary delivery refusal returns `question-delivery-retry`. The card stays pending and
+you can retry the same answer.
 Read `diagnostic-logs` or export them to inspect `native-question-input-refused` with a stable
 `phase` and `reason`; these records omit prompts, answers and exception messages.
 
@@ -2504,6 +2509,8 @@ printf '%s' '{"version":1,"session":"agent-qa-0001","entries":[{"ts":17800000000
 
 `doctor` also consumes diagnostic completeness: an unavailable primary warns with `log-unavailable` and skips the error count; a missing home retains `not-found`. A readable log with known evidence gaps warns with `partial-evidence`, and any displayed count is only the observed count, with the same completeness metadata.
 
+With `--host`, `doctor` reads the running DSH version through the Tobs UI Plugin, independently of the main Tobs bridge. An unsupported runtime reports `unsupported-dsh-version`, `supportedDshRange` and `recommendedDshVersion`. If the diagnostic log route is missing, `plugin-not-loaded` prompts you to check whether Tobs is enabled in that Profile and restart. On older or offline installations the DSH version, when available, describes the CLI's local installation.
+
 `diagnostic-logs` returns newest entries first (`source`, `category`, `level`, `code`, `session`, `fields`) and `source` (`host` or `offline`); like the export it falls back to reading `logs.db` directly, with `--offline` and `--home` for the same purpose. The export ZIP holds `manifest.json` (range, versions, counts, redaction hits), `logs.jsonl` and a readable `timeline.txt`; home paths, tokens, secrets and emails are replaced, and the file is created exclusively. When the Host cannot be reached, cannot log in, or the plugin did not load, `diagnostic-logs-export` reads `$DSH_HOME/botharness/logs.db` directly and builds the same redacted ZIP; `--offline` skips the Host, `--home` points at another DSH home, and the result reports `source: "offline"` with the `fallback` reason. Besides Client entries, the log holds one `bot-turn` row per Bot turn (model, first-token and total time, steps, tool calls and errors, outcome; no message text), one `messaging-inbound` row per IM event (`handled`, `skipped` with a reason, or `refused`), and the Host's structured `{"event","phase"}` lines such as `messaging-outbox` as fielded rows. `diagnostic-log-record` writes Client entries the way the Web Client does, for agent QA; refusals are `invalid-report`, `report-too-large`, `rate-limited` (600 entries per minute) and `persistence-unavailable`.
 
 ### Bug reports
@@ -2560,6 +2567,23 @@ For several IM requests in one turn, call `ask_secret` with the existing account
 
 ## Private connection (no Docker)
 
+### Public direct connection
+
+`tobs private-direct-enable --confirm` starts public HTTPS on a Linux Host. Use `--hostname <name>` to select a DNS name. Read the `direct` entry in `tobs devices` → `privateRoutes` and wait for `connected` before running `tobs device-offer --route-id direct --out /absolute/private/path`. `tobs private-route stop direct --confirm` pauses the route and `start direct --confirm` resumes it. `tobs private-direct-disable --confirm` removes its configuration. See [public direct connection](private-connect.md#public-direct-connection).
+
+### Self-hosted phone peer settings
+
+Run these commands against the Host that owns the connection.
+
+```bash
+deepseekbot private-peer show
+deepseekbot private-peer set-stun stun:ice.example.net:3478 stun:backup.example.net:3478 --confirm
+deepseekbot private-peer clear-stun --confirm
+deepseekbot private-peer disable --confirm
+```
+
+`set-stun` enables direct peers and replaces the full list with up to eight `stun:` URLs. The phone receives the list through its authenticated connection. The Host WebRTC implementation uses the first server. `clear-stun` enables local-address attempts without any STUN server. `disable` skips the direct attempt. The Host saves the setting across restarts and applies it on the next authenticated phone connection. See [Direct phone path](private-connect.md#direct-phone-path).
+
 ### Independently managed private routes
 
 Use `device-offer --route-id quick|custom --out <new-absolute-private-file>` for a single-route invitation, including recovery or older phones. Omit `--route-id` to admit all connected private routes.
@@ -2590,7 +2614,15 @@ An invitation admits only connected private routes. Updated phones retain at mos
 
 ## Docker private connectivity
 
-`private-connect --hostname <https-origin> --token-stdin --confirm` claims an unclaimed private Docker relay through the authenticated local Host. The setup key comes only from stdin, never command arguments. `devices` reports `privateRelay` state; `device-offer --out <absolute-new-file>` writes the sensitive pairing invitation after the relay is connected. Use `device-requests`, `device-approve-key` and `device-revoke` for exact-device approval and revocation. See [private deployment](private-connect.md). A failed/unknown claim is not automatically replayed, and no official fallback is selected.
+`tobs private-connect --code-stdin --confirm < connect.code` claims a private Docker relay through the authenticated local Host. Read the connect code from a protected file or other stdin source. If the code expires, run `tobs-relay add-host --reissue <name>` on the relay server. For a legacy setup key, use `private-connect --hostname <https-origin> --token-stdin --confirm` and supply the key through stdin. `devices` reports `privateRelay` state; `device-offer --out <absolute-new-file>` writes the sensitive pairing invitation after the relay is connected. Use `device-requests`, `device-approve-key` and `device-revoke` for exact-device approval and revocation. See [private deployment](private-connect.md). A failed/unknown claim is not automatically replayed, and no official fallback is selected.
+
+Add `--wait` to include the first observed control connection result in `private-connect` output. A successful claim can return `status.state: "error"` with an `issue`. The possible connection issues include `private-relay-busy`, `private-relay-owner-refused`, `private-relay-upgrade-refused`, and `private-relay-unreachable`. If the command returns while still connecting, use `devices` to check current status. See [relay recovery](private-relay.md#failures-and-recovery).
+
+`deepseekbot private-connect --relay-admission v3` lists the approved devices whose old app builds would lose access and returns a `revision`. Run `deepseekbot private-connect --relay-admission v3 --confirm --revision <revision>` with the revision you reviewed to permanently switch to per-device admission and retire the shared token. If the list changes, the Host returns `private-relay-migration-devices-changed`. List the devices again before confirming. Affected devices can reconnect after updating their app. `deepseekbot devices` reports `privateRelay.admissionMode` as `shared` or `per-device`.
+
+If the relay already uses per-device admission, preview and confirm succeed with `private-relay-already-per-device` and explain that no migration is needed. A connected v1/v2-only relay returns `private-relay-v3-unsupported` and asks for a v3 upgrade. If a relay returns HTTP 403 for the saved device bearer, `device-probe` reports `device-revoked`. A pairing saved before migration first tries the shared bearer and can report the same result when its derived device bearer is also refused.
+
+With a configured private relay, `device-revoke` also reports `relayAdmission`. `removed` means the v3 relay acknowledged the update. `pending` means the Host revoked the device and the relay update still needs confirmation. `legacy` means the connected relay uses v1/v2 shared admission.
 
 ### Same-account Connect enrollment
 

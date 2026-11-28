@@ -462,7 +462,10 @@ export const CLI_EFFECTS = {
   'presence-status': { effects: read, brokerRead: false },
   private: { effects: write, brokerRead: false },
   'private-connect': { effects: externalSecretManagement, brokerRead: false },
+  'private-peer': { effects: management, brokerRead: false },
   'private-ingress-disable': { effects: externalManagement, brokerRead: false },
+  'private-direct-disable': { effects: externalManagement, brokerRead: false },
+  'private-direct-enable': { effects: externalManagement, brokerRead: false },
   'private-ingress-enable': { effects: externalManagement, brokerRead: false },
   'private-mcp-remove': { effects: secretManagement, brokerRead: false },
   'private-mcp-set': { effects: secretManagement, brokerRead: false },
@@ -772,6 +775,8 @@ function familyEffects(
       return action === 'list'
         ? read
         : { ...externalManagement, ...(values['token-stdin'] ? { secrets: true } : {}) };
+    case 'private-peer':
+      return action === 'show' ? read : management;
     case 'private-tunnel-enable':
       return { ...externalManagement, ...(values['token-stdin'] ? { secrets: true } : {}) };
     case 'cloud':

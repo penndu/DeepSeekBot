@@ -84,7 +84,7 @@ it('persists the same historical Role grants and Channel policy in fresh and upg
   });
 
   expect(fresh).toEqual(upgraded);
-  expect(fresh).toMatchObject({
+  expect(fresh).toEqual({
     roles: [
       {
         role_id: 'admin',
@@ -114,5 +114,8 @@ it('persists the same historical Role grants and Channel policy in fresh and upg
       permission_table_json:
         '{"version":1,"everyone":{"addMembers":"allow","post":"allow","mentionAll":"allow","addBots":"deny","editDetails":"deny","wakeBot":"allow","seeApprovals":"allow","decideApprovals":"deny"},"overrides":[]}',
     },
+    indexes: expect.arrayContaining([
+      expect.objectContaining({ name: 'assignments_source_event_id', tbl_name: 'assignments' }),
+    ]),
   });
 });

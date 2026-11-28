@@ -1,7 +1,11 @@
-import type { HostSessionRow } from '@botharness/host-protocol/host-sessions';
+import type {
+  HostSessionFolderLook,
+  HostSessionProject,
+  HostSessionRow,
+} from '@botharness/host-protocol/host-sessions';
 import { answerRecord, record, type HostCall } from './host-answer';
 import { loadWorkspaceOptions } from './bot-settings';
-import { readHostSessionList } from './host-sessions';
+import { folderLookOf, projectOf, readHostSessionList } from './host-sessions';
 
 export const SESSION_BOT_MAX = 50;
 
@@ -33,6 +37,8 @@ interface ExternalRow {
   title?: string;
   cwd: string;
   lastActivityAt: number;
+  project?: HostSessionProject;
+  folderLook?: HostSessionFolderLook;
 }
 
 function externalRows(value: unknown): ExternalRow[] {
@@ -59,6 +65,8 @@ function externalRows(value: unknown): ExternalRow[] {
         ...(typeof title === 'string' ? { title } : {}),
         cwd,
         lastActivityAt,
+        ...projectOf(record(item?.['project'])),
+        ...folderLookOf(record(item?.['folderLook'])),
       },
     ];
   });
@@ -69,10 +77,13 @@ export async function readExternalSessions(host: HostCall): Promise<ExternalRow[
 }
 
 export interface SessionWorkspace {
+  key: string;
   path: string;
   name: string;
   sessionIds: string[];
   lastAt: number;
+  look?: HostSessionFolderLook;
+  worktrees: string[];
 }
 
 export function sessionActivityAt(row: HostSessionRow): number {
@@ -90,6 +101,17 @@ export function grantedWorkspacePath(roots: readonly string[], cwd: string): str
   return roots.filter((root) => contains(root, cwd)).sort((a, b) => b.length - a.length)[0];
 }
 
+function sessionWorkspacePath(
+  roots: readonly string[],
+  cwd: string,
+  project: HostSessionProject | undefined,
+): string | undefined {
+  return (
+    grantedWorkspacePath(roots, cwd) ??
+    (project?.root === undefined ? undefined : grantedWorkspacePath(roots, project.root))
+  );
+}
+
 export async function readImportableSessions(host: HostCall): Promise<ImportableSession[]> {
   const [{ sessions }, workspaces, others] = await Promise.all([
     readHostSessionList(host, { source: 'native' }),
@@ -100,24 +122,26 @@ export async function readImportableSessions(host: HostCall): Promise<Importable
   const native = sessions.flatMap((row): ImportableSession[] => {
     if (row.source.kind !== 'native' || row.lastPromptAt === null || row.cwd === undefined)
       return [];
-    const workspacePath = grantedWorkspacePath(roots, row.cwd);
+    const workspacePath = sessionWorkspacePath(roots, row.cwd, row.project);
     return workspacePath === undefined
       ? []
       : [{ ...row, cwd: row.cwd, workspacePath, product: 'deepseek' }];
   });
   const imported = others.map((row): ImportableSession => {
-    const workspacePath = grantedWorkspacePath(roots, row.cwd);
+    const workspacePath = sessionWorkspacePath(roots, row.cwd, row.project);
     return {
       sessionId: row.sessionId,
       source: { kind: 'native' },
       ...(row.title === undefined ? {} : { title: row.title }),
       folderName: folderName(row.cwd),
+      ...(row.project === undefined ? {} : { project: row.project }),
+      ...(row.folderLook === undefined ? {} : { folderLook: row.folderLook }),
       cwd: row.cwd,
       running: false,
       lastPromptAt: row.lastActivityAt,
       updatedAt: row.lastActivityAt,
       product: row.source,
-      workspacePath: workspacePath ?? row.cwd,
+      workspacePath: workspacePath ?? row.project?.root ?? row.cwd,
       ...(workspacePath === undefined ? { addsWorkspace: true as const } : {}),
     };
   });
@@ -132,7 +156,9 @@ export function grantPreview(
   const existing = new Set(
     picked.filter((row) => !row.addsWorkspace).map((row) => row.workspacePath),
   );
-  const missing = [...new Set(picked.filter((row) => row.addsWorkspace).map((row) => row.cwd))];
+  const missing = [
+    ...new Set(picked.filter((row) => row.addsWorkspace).map((row) => row.workspacePath)),
+  ];
   const added = missing.filter(
     (path) => !missing.some((other) => other !== path && contains(other, path)),
   );
@@ -152,15 +178,27 @@ function folderName(path: string): string {
 export function sessionWorkspaces(rows: readonly ImportableSession[]): SessionWorkspace[] {
   const groups = new Map<string, SessionWorkspace>();
   for (const row of rows) {
-    const group = groups.get(row.workspacePath) ?? {
-      path: row.workspacePath,
-      name: folderName(row.workspacePath),
+    const key = row.project?.key ?? row.workspacePath;
+    const path = row.project?.root ?? row.workspacePath;
+    const group = groups.get(key) ?? {
+      key,
+      path,
+      name: row.project?.name ?? folderName(path),
       sessionIds: [],
       lastAt: 0,
+      worktrees: [],
     };
     group.sessionIds.push(row.sessionId);
     group.lastAt = Math.max(group.lastAt, sessionActivityAt(row));
-    groups.set(row.workspacePath, group);
+    const worktree = row.project?.worktree;
+    if (worktree !== undefined && !group.worktrees.includes(worktree))
+      group.worktrees.push(worktree);
+    if (
+      row.folderLook !== undefined &&
+      (group.look === undefined || (worktree === undefined && row.cwd === group.path))
+    )
+      group.look = row.folderLook;
+    groups.set(key, group);
   }
   return [...groups.values()].sort((a, b) => b.lastAt - a.lastAt || a.path.localeCompare(b.path));
 }

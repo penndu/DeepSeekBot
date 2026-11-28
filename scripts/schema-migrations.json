@@ -816,6 +816,10 @@
     "sha256": "78e5673de1abef804fdb925d49f324edc6cc0f51e57e042e39bf0dbfd1c4edf8"
   },
   {
+    "id": "device-relay-capability",
+    "sha256": "16692ed85031e5ffcd214ce38af1b386be8a4c9cfdee928ad1af61d67a60f43c"
+  },
+  {
     "id": "channels-foreign-key-indexes",
     "sha256": "dbdbd8be5bd60b5da64f81e043551db0ae50a74c0f32d29be4497b6f1bec07ba"
   },

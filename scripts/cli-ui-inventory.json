@@ -2,6 +2,13 @@
   "version": 1,
   "groups": [
     {
+      "id": "host-compatibility",
+      "description": "Read the running DSH version independently of the Tobs core bridge.",
+      "scope": "Local Host",
+      "surfaces": ["route:packages/client/src/index.ts:HOST_COMPATIBILITY_PATH"],
+      "commands": ["doctor"]
+    },
+    {
       "id": "host-relationships",
       "description": "Reciprocal Host approval, independent client enrollment and relationship disconnection.",
       "scope": "Local Host",
@@ -122,7 +129,7 @@
       "description": "Device list, offers, offer status and revoke; the Connect tunnel action on the same route family has connect-status/enable/disable/sign-in/sign-out.",
       "scope": "Profile",
       "surfaces": [
-        "route:packages/core/src/features/environments/mount.ts:path in [ [DEVICES_PATH, ['GET']], [`${DEVICES_PATH}/requests`, ['GET']], [`${DEVICES_PATH}/offer`, ['POST']], [`${DEVICES_PATH}/offer-status`, ['POST']], [`${DEVICES_PATH}/approve-key`, ['POST']], [`${DEVICES_PATH}/revoke`, ['POST']], [`${DEVICES_PATH}/connect`, ['POST']], [`${DEVICES_PATH}/connect-health`, ['POST']], [`${DEVICES_PATH}/private`, ['POST']], [`${DEVICES_PATH}/private-tunnel`, ['POST']], [`${DEVICES_PATH}/account-hosts`, ['GET']], [`${DEVICES_PATH}/account-hosts/revoke`, ['POST']], [`${DEVICES_PATH}/lan`, ['POST']], [`${DEVICES_PATH}/lan-bots`, ['GET', 'POST']], ] as const",
+        "route:packages/core/src/features/environments/mount.ts:path in [ [DEVICES_PATH, ['GET']], [`${DEVICES_PATH}/requests`, ['GET']], [`${DEVICES_PATH}/offer`, ['POST']], [`${DEVICES_PATH}/offer-status`, ['POST']], [`${DEVICES_PATH}/approve-key`, ['POST']], [`${DEVICES_PATH}/revoke`, ['POST']], [`${DEVICES_PATH}/connect`, ['POST']], [`${DEVICES_PATH}/connect-health`, ['POST']], [`${DEVICES_PATH}/private`, ['POST']], [`${DEVICES_PATH}/private-tunnel`, ['POST']], [`${DEVICES_PATH}/private-peer`, ['GET', 'POST']], [`${DEVICES_PATH}/account-hosts`, ['GET']], [`${DEVICES_PATH}/account-hosts/revoke`, ['POST']], [`${DEVICES_PATH}/lan`, ['POST']], [`${DEVICES_PATH}/lan-bots`, ['GET', 'POST']], ] as const",
         "setting:packages/client/src/client/connection-methods.tsx:{method.title}",
         "setting:packages/client/src/client/private-tunnel-settings.tsx:{t(modeTitle(route.mode))}",
         "setting:packages/client/src/client/private-tunnel-settings.tsx:{t('privateTunnel.ingressLan')}",
@@ -153,6 +160,7 @@
         "private-connect",
         "private-tunnel-enable",
         "private-tunnel-disable",
+        "private-peer",
         "private-ingress-enable",
         "private-ingress-disable",
         "private-route"
@@ -1091,11 +1099,11 @@
     },
     {
       "id": "intro-import-plan",
-      "description": "Each planned Bot in the intro import step is one create --from-sessions call with its name and Session ids; the CLI repeats it per Bot.",
+      "description": "Each planned Bot in the shared Session plan (intro import step and Create from Sessions) is one create --from-sessions call with its name, description and Session ids; the CLI repeats it per Bot.",
       "scope": "Host",
       "commands": ["create"],
       "surfaces": [
-        "setting:packages/client/src/client/bot-intro-import-plan.tsx:{ <Input aria-label={t('intro.import.plan.name')} placeholder={t('intro.import.plan.namePlaceholder')} value={draft.name} disabled={locked} className={stylex.props(styles.name).className} onChange={(event) => update(draft.id, { name: event.currentTarget.value })} /> }"
+        "setting:packages/client/src/client/session-bot-plan.tsx:{ <Input aria-label={t('intro.import.plan.name')} placeholder={t('intro.import.plan.namePlaceholder')} value={draft.name} disabled={locked} className={stylex.props(styles.name).className} onChange={(event) => plan.update(draft.id, { name: event.currentTarget.value })} /> }"
       ]
     },
     {

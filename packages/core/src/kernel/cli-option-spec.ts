@@ -76,6 +76,8 @@ export const CHANNEL_OPTIONS = {
 
 export const CONNECT_OPTIONS = {
   'expected-route-revision': { type: 'string' },
+  'relay-admission': { type: 'string' },
+  revision: { type: 'string' },
   hostname: { type: 'string' },
   'token-stdin': { type: 'boolean' },
   wait: { type: 'boolean' },

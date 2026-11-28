@@ -1,4 +1,4 @@
-import { Children, isValidElement, type ReactNode } from 'react';
+import { Children, isValidElement, useContext, type ReactNode } from 'react';
 import { Platform, Pressable, View } from 'react-native';
 
 import type { LayerName } from '../design/layers';
@@ -19,6 +19,7 @@ import { segmentCorners } from '../design/segment-corners';
 import { useSettingsFormPlace } from './settings-form-context';
 import { FormRow, FormSection } from './settings-form-row';
 import { useSheetGroupFill } from './sheet-group-fill';
+import { GroupFill } from './group-fill';
 
 function ControlView({
   control,
@@ -247,6 +248,7 @@ export function SettingsSection(props: SettingsSectionProps) {
 
 function SettingsSectionView({ title, footer, on = 'sheet', children }: SettingsSectionProps) {
   const theme = useDesignTheme();
+  const groupFill = useContext(GroupFill);
   const android = Platform.OS === 'android';
   const rows = android ? Children.toArray(children) : [];
   return (
@@ -270,7 +272,7 @@ function SettingsSectionView({ title, footer, on = 'sheet', children }: Settings
       ) : (
         <View
           style={{
-            backgroundColor: theme.layer[on].fill,
+            backgroundColor: groupFill ?? theme.layer[on].fill,
             borderRadius: radius.md,
             overflow: 'hidden',
           }}

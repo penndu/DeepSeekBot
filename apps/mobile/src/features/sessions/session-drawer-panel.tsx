@@ -16,11 +16,11 @@ import { ReadFailure } from '../../ui/primitives/read-failure';
 import { SearchField } from '../../ui/primitives/search-field';
 import { Text } from '../../ui/primitives/text';
 import {
-  assignFolderColors,
   folderColor,
-  folderColorKey,
-  type SessionQueryRow,
-} from './session-query-model';
+  sessionLookPath,
+  sessionPlaceName,
+} from '@botharness/host-client/ui/design/folder-look';
+import { assignFolderColors, folderColorKey, type SessionQueryRow } from './session-query-model';
 import { SessionDrawerRow } from './session-drawer-row';
 import { SessionDrawerEnvironmentChip } from './session-drawer-environment-chip';
 import { SessionDrawerFooterActions } from './session-drawer-footer-actions';
@@ -79,7 +79,16 @@ export function SessionDrawerPanel({
   const [footerHeight, setFooterHeight] = useState(0);
   const hideChrome = useHideChromeOnScroll(page && !searching);
   const sections = sessionDrawerSections(query.rows ?? [], query.sort, Date.now());
-  const folderColors = useMemo(() => assignFolderColors(query.rows ?? []), [query.rows]);
+  const folderColors = useMemo(
+    () =>
+      assignFolderColors(
+        (query.rows ?? []).map((row) => ({
+          hostId: row.hostId,
+          folderName: sessionPlaceName(row),
+        })),
+      ),
+    [query.rows],
+  );
   const closeSearch = () => {
     query.changeSearch('');
     setSearching(false);
@@ -240,22 +249,24 @@ export function SessionDrawerPanel({
             <SessionDrawerRow
               row={item}
               client={hosts.find((host) => host.hostId === item.hostId)?.client}
-              folderColor={folderColors.get(folderColorKey(item.hostId, item.folderName))}
+              folderColor={folderColors.get(folderColorKey(item.hostId, sessionPlaceName(item)))}
               onFolderLook={
-                item.cwd === undefined
+                sessionLookPath(item) === undefined
                   ? undefined
-                  : () =>
+                  : () => {
+                      const name = sessionPlaceName(item);
                       router.push({
                         pathname: '/folder-look',
                         params: {
                           hostId: item.hostId,
-                          path: item.cwd!,
-                          ...(item.folderName === undefined ? {} : { folderName: item.folderName }),
+                          path: sessionLookPath(item)!,
+                          ...(name === undefined ? {} : { folderName: name }),
                           autoColor:
-                            folderColors.get(folderColorKey(item.hostId, item.folderName)) ??
-                            folderColor(item.folderName),
+                            folderColors.get(folderColorKey(item.hostId, name)) ??
+                            folderColor(name),
                         },
-                      })
+                      });
+                    }
               }
               showHost={showHost}
               selected={item.hostId === selected?.hostId && item.sessionId === selected.sessionId}
