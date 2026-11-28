@@ -7,8 +7,11 @@ import {
 } from '@botharness/host-protocol/host-compatibility';
 
 import type { DiagnosticLogList } from '../diagnostics/diagnostic-log.js';
-import { BUG_REPORT_ISSUE_BASE } from '../diagnostics/bug-report-issue.js';
-import { connectionAnalysisPrompt, readTobsVersion } from '../diagnostics/connection-analysis.js';
+import { BUG_REPORT_ISSUE_BASE } from '@botharness/host-protocol/bug-report-issue';
+import {
+  connectionAnalysisPrompt,
+  readTobsVersion,
+} from '@botharness/host-protocol/connection-analysis';
 import type { BotCreateCliIo } from './bot-create-cli.js';
 import {
   diagnosticEnvironment,
@@ -239,7 +242,11 @@ export async function runDoctor(
   return {
     ...report,
     analysisPrompt: connectionAnalysisPrompt({
-      failure: connectionFailure ?? 'The user reported a Client connection problem.',
+      failure:
+        connectionFailure ??
+        (errors?.entries.some((entry) => entry.code === 'activity-reconnecting')
+          ? 'The Client recorded an Activity reconnect in the last 24 hours.'
+          : 'The user reported a Client connection problem.'),
       versions: report.versions,
       logs: errors?.entries ?? [],
     }),

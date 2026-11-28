@@ -1,4 +1,4 @@
-import { BUG_REPORT_LIMITS, bugReportIssueUrl } from './bug-report-issue.js';
+import { BUG_REPORT_LIMITS, bugReportIssueUrl } from '@botharness/host-protocol/bug-report-issue';
 import { writeZip } from '../bots/zip-archive.js';
 import type { LogDatabase } from '../logs/log-db.js';
 import {
@@ -9,7 +9,11 @@ import {
 import { createDiagnosticRedactor } from './redaction.js';
 import type { LogHealthSnapshot } from './log-health.js';
 
-export { BUG_REPORT_ISSUE_BASE, BUG_REPORT_LIMITS, bugReportIssueUrl } from './bug-report-issue.js';
+export {
+  BUG_REPORT_ISSUE_BASE,
+  BUG_REPORT_LIMITS,
+  bugReportIssueUrl,
+} from '@botharness/host-protocol/bug-report-issue';
 
 export const BUG_REPORT_PATH = '/api/botharness/bug-report';
 export const BUG_REPORT_FORMAT = 'tobs-bug-report';

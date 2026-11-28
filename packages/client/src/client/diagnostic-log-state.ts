@@ -27,7 +27,7 @@ export function watchClientLogState(store: {
     if (next.mode !== before.mode) logClient('navigation', 'mode', { mode: next.mode });
     if (next.activitySync !== before.activitySync)
       logClient(
-        'lifecycle',
+        next.activitySync === 'stale' ? 'error' : 'lifecycle',
         next.activitySync === 'stale' ? 'activity-reconnecting' : 'activity-reconnected',
         undefined,
         next.activitySync === 'stale' ? 'warn' : 'info',

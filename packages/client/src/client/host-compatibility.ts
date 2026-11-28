@@ -2,7 +2,7 @@ import {
   HOST_COMPATIBILITY_PATH,
   readDshCompatibility,
 } from '@botharness/host-protocol/host-compatibility';
-import { readTobsVersion } from '../../../core/src/diagnostics/connection-analysis.js';
+import { readTobsVersion } from '@botharness/host-protocol/connection-analysis';
 
 export type RosterHostFailure =
   | { code: 'unsupported-dsh-version'; dshVersion: string }

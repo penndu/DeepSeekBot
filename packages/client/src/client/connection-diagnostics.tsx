@@ -5,11 +5,11 @@ import { TOBS_DSH_RANGE } from '@botharness/host-protocol/host-compatibility';
 import {
   BUG_REPORT_ISSUE_BASE,
   bugReportIssueUrl,
-} from '../../../core/src/diagnostics/bug-report-issue.js';
+} from '@botharness/host-protocol/bug-report-issue';
 import {
   CONNECTION_LOG_LIMIT,
   connectionAnalysisPrompt,
-} from '../../../core/src/diagnostics/connection-analysis.js';
+} from '@botharness/host-protocol/connection-analysis';
 import { clientDescription, saveDiagnosticFile, submitBugReport } from './bug-report.js';
 import {
   DiagnosticLogsDialog,

@@ -11,7 +11,7 @@
 - `packages/client/src/client/diagnostic-logs-dialog.tsx`
 - `packages/host-protocol/src/host-compatibility.ts`
 - `packages/core/src/cli/cli-doctor.ts`
-- `packages/core/src/diagnostics/connection-analysis.ts`
+- `packages/host-protocol/src/connection-analysis.ts`
 
 ## Terms
 
