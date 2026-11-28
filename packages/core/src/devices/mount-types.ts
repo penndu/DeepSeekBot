@@ -18,10 +18,12 @@ export interface WebServerLike {
   register(route: {
     kind: 'exact' | 'prefix';
     path: string;
+    auth?: 'anonymous';
     handler: (request: IncomingMessage, response: ServerResponse) => void | Promise<void>;
   }): () => void;
   registerUpgrade(route: {
     path: string;
+    auth?: 'anonymous';
     handler: (request: IncomingMessage, socket: Duplex, head: Buffer) => void;
   }): () => void;
 }

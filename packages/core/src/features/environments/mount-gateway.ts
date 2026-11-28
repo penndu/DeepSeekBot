@@ -144,6 +144,7 @@ export function mountDeviceGateway(
       webServer.register({
         kind: 'prefix',
         path: DEVICE_GATEWAY_PREFIX,
+        auth: 'anonymous',
         handler: async (request, response) => {
           if (request.url?.startsWith(`${BOT_CONNECT_PATH}/`)) {
             if (connectBots === undefined) {
@@ -165,6 +166,7 @@ export function mountDeviceGateway(
       () =>
         webServer.registerUpgrade({
           path,
+          auth: 'anonymous',
           handler: (request, socket, head) => void gateway.upgrade(request, socket, head),
         }),
       `botharness: device gateway stream ${path}`,

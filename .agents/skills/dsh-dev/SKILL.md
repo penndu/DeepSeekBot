@@ -816,6 +816,10 @@ token authentication Plugin. That Plugin contributes its URL through
 `webserver/entry-url`. Keep owner HTTP route registration independent of how a
 loopback session is obtained. Check the token entry against the requested
 origin and path before using it, and refuse a missing or ambiguous entry.
+WebServer now requires a DSH Peer by default. For routes that already admit
+their own Device or Noise credentials, declare `auth: 'anonymous'` on the
+WebServer registration so that the request reaches that existing admission
+handler. Verify successful admission and refusal after revocation.
 
 ### Revisioned Client evidence after an artifact swap (#4114)
 
