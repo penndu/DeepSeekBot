@@ -3,11 +3,15 @@ import {
   type MarketplaceInstallSource,
 } from '../../../core/src/marketplace/client';
 import { isDeviceYearClass, isPublicModelId, type DeviceTelemetryContext } from './device-context';
-import { isPairingFailureDetail } from '@botharness/host-protocol/pairing-detail';
+import {
+  isPairingFailureDetail,
+  type PrivateRelayFailure,
+} from '@botharness/host-protocol/pairing-detail';
 
 export type PairingMethod = 'qr' | 'image' | 'paste' | 'deep_link' | 'account';
 export type PairingOutcome = 'success' | 'refused' | 'failed' | 'cancelled';
 export type PairingReason =
+  | PrivateRelayFailure
   | 'lan-build-required'
   | 'lan-unreachable'
   | 'lan-permission-denied'
@@ -23,6 +27,8 @@ export type PairingReason =
   | 'offer-invalid'
   | 'offer-expired'
   | 'unreachable'
+  | 'private-relay-unreachable'
+  | 'private-relay-admission-refused'
   | 'certificate-untrusted'
   | 'storage-failure'
   | 'sign-in-cancelled'
@@ -285,6 +291,8 @@ export const MOBILE_EVENT_FIELDS: Record<
       'offer-invalid',
       'offer-expired',
       'unreachable',
+      'private-relay-unreachable',
+      'private-relay-admission-refused',
       'certificate-untrusted',
       'storage-failure',
       'sign-in-cancelled',
@@ -292,6 +300,8 @@ export const MOBILE_EVENT_FIELDS: Record<
       'sign-in-required',
       'account-not-allowed',
       'host-offline',
+      'private-relay-computer-offline',
+      'private-relay-channel-limit',
       'host-refused',
       'relay-unavailable',
       'account-changed',

@@ -4,6 +4,7 @@ import type { ColorValue } from 'react-native';
 import { SystemSymbol } from './system-symbol';
 
 export const menuSymbols = {
+  retry: { ios: 'arrow.clockwise', android: 'refresh' },
   delete: { ios: 'trash', android: 'delete' },
   edit: { ios: 'pencil', android: 'edit' },
   settings: { ios: 'gearshape', android: 'settings' },
@@ -37,6 +38,8 @@ export const menuSymbols = {
   unpin: { ios: 'pin.slash', android: 'keep_off' },
   mute: { ios: 'bell.slash', android: 'notifications_off' },
   unmute: { ios: 'bell', android: 'notifications_active' },
+  hide: { ios: 'eye.slash', android: 'visibility_off' },
+  unhide: { ios: 'eye', android: 'visibility' },
   archive: { ios: 'archivebox', android: 'archive' },
   unarchive: { ios: 'arrow.uturn.backward', android: 'unarchive' },
   model: { ios: 'cpu', android: 'memory' },

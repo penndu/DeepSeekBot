@@ -5,6 +5,10 @@ description: Use when developing, running, or debugging BotHarness against a loc
 
 # DSH development & debugging
 
+### Core activation on DSH 0.2.3-alpha.3 (#5720)
+
+On the published `0.2.3-alpha.3` Web Profile, the Tobs UI Plugin activates while `@botharness/core` fails at `provideInvocationAccessor`. The bundled rc-era Typert code uses `ctx.root`; Cordis 4.2 requires `ctx[Context.root]`, which upstream Typert now uses. Best-effort Web startup still serves the native UI, so the missing Client bridge export returns HTTP 404. Preserve the activation error and inspect the Host Plugin before tracing a route rename. The standard launcher stops on an unready Tobs API. For verification of this degraded UI, retain the prepared, isolated Profile and launch only that Profile with the same CLI and a free port. Use the task-owned Host record for capture and cleanup. The independent Tobs UI Plugin Owner route can report the running release while the core bridge is unavailable.
+
 ### BotHarness Workspace Grant RPC resource resolution (#4935)
 
 The DSH 0.2.2-rc.1 Workspace Controller registers `workspaceId` as a default
@@ -153,6 +157,17 @@ not the nested main panel. Restore markers and the exact native sidebar command
 on exit. Compare the running DOM and loaded Client identity before blaming cached
 assets; Simple/Advanced is a separate device-local preference. Browser verification
 does not qualify an installed Desktop upgrade.
+
+### Cold native Orchestrator composition (#4175)
+
+On DSH 0.2.2-rc.1, the loop resolves the step's tools and prompt sections
+before it invokes the `system-prompt/assemble` waterfall. Installing Bot
+registrations while handling that waterfall is too late for the current step.
+Use the serial `agent/created` event on native resume to attach the current
+Orchestrator's scoped Bot registrations. Keep native Inbox admission separate.
+Inspect the first resumed `request/header`, the effective `system/message`,
+and `tool-registry` removals together. Use Session Persistence to read a
+multi-frame zstd journal so later frames are included.
 
 ### Empty tool declaration series (#3137)
 

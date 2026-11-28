@@ -28,8 +28,14 @@ describe('@botharness/ui host half', () => {
     const fiber = {};
     const ctx = {
       fiber,
-      inject: (_deps: string[], callback: (ctx: unknown) => unknown) => {
-        callback({ settings: { configure }, effect: (factory: () => unknown) => factory() });
+      inject: (deps: string[], callback: (ctx: unknown) => unknown) => {
+        callback({
+          settings: { configure },
+          ...(deps.includes('connection')
+            ? { connection: { fetch: { register: () => () => undefined } } }
+            : {}),
+          effect: (factory: () => unknown) => factory(),
+        });
       },
     };
 

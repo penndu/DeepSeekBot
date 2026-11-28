@@ -4,6 +4,10 @@
 
 Tobs Connect 本机自检由现有 Devices owner 管理临时观察：账号、连接组件、relay 在线状态及公网设备通道的 TLS 与本机身份绑定 Noise 握手。它不创建 Device grant 或持久在线权威；结果五分钟后过期，账号或连接变化时失效，登录及组件恢复自动触发，手动检查走同一个已认证 Host API 与 CLI。并发合并、整体 20 秒及公网 8 秒上限，无新增后台轮询。检查通过仅证明本机当时可经公网连回自己，不能保证手机网络可达（#4170）。
 
+自建私有中继 v3 的准入由现有 Device Pairing 授权派生。Host 通过已认证控制连接同步令牌哈希集合，relay 持久化后确认，并拒绝已删除令牌的升级请求。等待控制连接首次同步期间，relay 不接受手机连接。手机在本地用原配对凭据派生重连令牌，仍需通过固定密钥的 Noise 通道验证。参见 [连接决策](../decisions/connections.md) 和 [私有中继标准](../private-relay-standard.zh.md#v3-设备准入)（#5689）。
+
+Device Pairing 保存配对路由及设备在加密通道内报告的 v3 能力。Host 从中继的所有者状态接口读取已持久化的准入模式。共享准入自动迁移前检查该路由上的有效设备授权，无法确定路由的旧授权也纳入检查。显式迁移通过同一 Host 接口预览并确认受影响的设备。
+
 E7 的创建目标也限定“与人私聊”。既有 Team 联系人目录和 Human DM owner 执行权限检查，并复用该 Host 上两位参与者之间的唯一 DM。联系人查询、创建、频道刷新和打开会话使用固定的 HostClient；离线或被替换的来源不会回退到本机。关闭弹窗会取消待完成的打开动作。成员页面沿用自己的认证 Host，不接入 Owner 环境选择。Human DM 复用原聊天界面、普通消息气泡与频道文件，隐藏 Bot 专属面板和控件。
 
 ## 已确认目标：环境面板与双向 Host 关系（逐片交付）
@@ -371,6 +375,10 @@ Memory Service 在 Host 启动、Orchestrator 回合前，以及本地 DM 或群
 ## 3 · Host 启动、迁移与 recovery
 
 Host Core 的包边界检查按模块统计向上导入和同层循环。每个 Feature 目录和顶层源文件单独计入，Runtime 仍是一个模块。详见 [同层依赖循环的检测规则](../decisions/core-architecture.md#same-layer-dependency-cycles)。
+
+Runtime 通过组合层传入的 Feature Contribution 调用 Feature 服务。运行时导入仅指向 Runtime 自己或更低层的模块。
+
+Devices 定义 Bot Network 的传输端口与 Connect 路由拒绝规则，Runtime 负责接纳收到的 Bot 消息，Environments 负责组装 Connect 账户。
 
 Operational Database 在 `bot_management_grants` 中保存每个 Bot 的 **App 管理授权**（`manage-app`、`manage-bots`），通过 RBAC 授权解析器读取。Host 创建内置 Tob 时为它打开两项授权。Owner Bridge 在同一事务中修改授权并写入该 Bot 自己 Human DM 的系统提示；Owner 变更时撤销全部授权并为新 Owner 的 Tob 打开两项。Shell broker 在捕获、准入和执行时校验授权，以及根 Orchestrator 已准入的 Owner DM 来源事件。参见 [Tob 决策 §11](../decisions/tob.md#app-management-grant)。
 
@@ -1049,6 +1057,8 @@ Avatar 与 Bot 共用 Worker 的 ALTCHA、来源限流、举报阈值和 D1 举�
 
 同一个每日任务以应用回执和首次上架时间生成 Avatar 的热门、新上架和上升最快榜单。每次运行以同一 D1 批次写入 `avatar_ranking_runs` 与 `avatar_ranking_snapshots`，空榜也记录当天。`GET /v1/avatars/sections/{hot|new|rising}` 读取最近一次快照，并再次检查条目是否仍在上架。Web 和 CLI 通过 `marketplaceAvatarList` 的 `sort` 参数读取榜单，可保留关键词和标签筛选。
 
+同一个每日任务也将 Skill 的三个榜单写入 `skill_ranking_runs` 和 `skill_ranking_snapshots`。Worker 在 `GET /v1/skills/sections/{section}` 读取最新快照并筛除已下架的 Skill。Host 通过 `marketplaceSkillSections` 汇总三个榜单，供客户端和 CLI 读取。
+
 [ADR-0240](../decisions/marketplace.md#adr-0240) 让列表按读者语言（中文/英文）显示：作者在仓库根目录放 `README.zh-CN.md`／`README.en.md`，在 `.botharness/bot.json` 的 `i18n` 里写翻译后的名称和简介；Worker 推送后一并抓取，`lang=zh|en` 时优先返回。某语言没有作者简介时，Worker 在每小时刷新后经 OpenCode Go 的免费模型按 README 生成一句简介（按输入哈希缓存、每轮限量，标记 `bioGenerated`），作者文本总是优先；README 正文不做机器翻译。Host 的 Marketplace modal 与 CLI 按界面语言传 `lang`。
 
 [ADR-0267](../decisions/marketplace.md#adr-0267) 加入安装计数：Host 在 Bot 建成之后（UI 或 CLI，上传条目或 GitHub 条目）向 Worker 发送一次 Install Receipt（`POST /v1/bots/{id}/installs`），键是 Host 数据目录 `marketplace-host.json` 里只给市场用的随机标识，与遥测安装 ID 无关；Worker 只存它的 SHA-256，`install_receipts` 以 (条目, Host) 去重并按来源地址限流，`installs` 随列表和详情返回。
@@ -1463,6 +1473,8 @@ Version 7 retains the old per-panel open/hidden-control records and migrates leg
 
 First-party packaging declares `>=0.2.0-0` with no future-release ceiling. DSH-native Bundle/Profile preflight includes prereleases and owns the API floor. Host-provided native modules remain external and omit npm peers, whose default SemVer matching would otherwise exclude future rc tuples. Build and patch source pins remain reproducible; qualification versions are evidence, not launch allowlists. The development launcher accepts the installed CLI or an isolated `--dsh-version` selection and retains actual patch, catalog and API checks. The application-defined compatibility adapter chooses native legacy or activation-based Subagent APIs before execution, keeps native delivery/cancellation ownership, and validates Owner identity using that Host’s trusted invocation. Native shell Plugins come from the running Host; the bundled scoped file Plugin retains its read_image fix and adapts the older Session cwd locally when the workingDirectory service is absent. The preset uses the common native baseline and the native ComputerUseRegistry child Plugin owned by the product Computer Plugin; its pinned implementation is identical across both qualified releases, without a second incompatible native-package installation. Forward admission does not establish future runtime compatibility. See [ADR-0087's current correction](../decisions/release.md#adr-0087) and the [1.4.0 qualification plan](../agents/dsh-1.4-release-qualification.md).
 
+For Tobs 1.8, the application-defined UI Plugin serves the running DSH version through the native Connection even if core activation fails. The Channel list panel and online `doctor` use this independent version fact to report an unsupported Host and suggest recovery. See [ADR-0316](../decisions/connections.md#adr-0316).
+
 ### Mobile cloud service sessions (T1 UAT)
 
 The phone can enter **Cloud services** without a paired Host. Its application-defined `CloudClient` owns trusted public configuration, the live PKCE transaction and separately stored cloud credentials; `HostSession` continues to own local Host pairing. Strictly validated public JSON from a QR or explicit paste is reviewed by the Human, compared with credential-free discovery, then pinned. System-browser WorkOS login and the service's verified `/api/me` establish instance admission. SecureStore rotation precedes readback; local-only logout is visibly distinct from remote-confirmed revocation. Cold OAuth callbacks cannot resume a transaction. See [ADR-0229](../decisions/mobile.md#adr-0229) and [native UAT gates](../agents/tob-mobile-uat.md). Cloud workspaces use the same client owner: create sends a stable request ID saved before the network call, selection rotates the independent WorkOS session for the target organization, and the service verifies current membership. The phone displays owner/member from the verified response; only owner can submit versioned description updates. Workspace settings live in TOB Org DO storage, not the local Host. With TOB authenticated-user policy enabled, the client accepts explicit admin or user roles and retries server-owned default-workspace onboarding without granting instance administration. An ordinary user can create and select additional workspaces; instance admission and current organization membership remain separate checks. UAT Simulator ordinary-user creation, CLI agreement, restart/refresh and logout isolation are recorded in the multi-user evidence; the next HTTP channel slice adds owner creation, organization-wide channel discovery and durable text through the same CloudClient. Its pending operation is bound to identity, organization and channel before I/O, then retried with the same key after uncertain failure. Channel SQLite remains TOB-owned; The next invitation slice uses this same owner: owner send/list/revoke and verified-recipient inbox/accept, with a user/org/email-bound pending operation persisted before issuance. Accepted members explicitly select the workspace through the existing token refresh; invitation IDs grant no authority. WorkOS owns membership activation and TOB Org DO journals issuance and first active observation for new-member history. Direct channel guests use a separate inbox/channel entry in the same CloudClient; acceptance does not select or join the host organization. Channel DO owns the user-bound grant and exact message-sequence floor. Guest sends persist a distinct channel-bound retry scope. The initial path targets existing verified users without email-delivery claims. Its native/UAT qualification, Agents, WebSocket and physical-device qualification remain separate gates.
@@ -1806,7 +1818,15 @@ The Desktop intro includes an optional phone step that opens the existing Connec
 
 The browser carrier conveys the same opaque private-route admission in a WebSocket credential subprotocol alongside a fixed public framing label. Existing tunnel ingress and Docker relay owners validate their existing token, reject conflicting credential sources, and consume the credential protocol before forwarding or selecting only the public label. The Noise gateway accepts only that public label and retains pinned Noise and device authorization; no new encryption protocol, credential store or application authority is introduced. Admission stays out of URLs, public peer/Feed projections, response protocols and diagnostics. The shared stateless wire helper is bundled into the Host and Client. The standalone Go relay owns public TLS, ACME renewal and connection limits. It reads the existing Node relay's claim files and release tombstones in place. The Host and Client continue to use the same v1/v2 wire protocol. Older external Docker relays require an explicit operator upgrade; local source qualification does not deploy them.
 
+The [public direct connection](../decisions/connections.md#public-direct-connection) runs the same binary as a child of the Device Pairing Plugin Fiber on Linux. Its public TLS listener forwards only the Noise WebSocket and readiness nonce to the existing local tunnel ingress. The private-route owner publishes the checked origin under the same Host identity and keeps the route out of offers until trusted TLS reaches that ingress.
+
+The Host Relationship owner takes one snapshot of connected private-route admissions and advertises the same primary and optional fallback in its peer routes and admission. It uses the route owner's order, with public direct first when available, and keeps the existing two-address wire limit.
+
 The Go relay accounts for pending connections at each listener by peer IP and for upgraded sockets by Host. A phone writer drains queued frames on a Host-requested channel close, within the same 50-second window allowed for a frame write. The relay serializes claim writes and releases independently of live socket routing.
+
+The application-defined relay CLI issues one connect code for a named Host. The code carries the HTTPS origin and a random credential. The standalone relay persists the credential hash and expiry, and its existing claim record makes the code single-use across restarts. Desktop and CLI submit the code to the same authenticated device API. The Host verifies HTTPS before sending the claim bearer and persists only its own connection credentials. See the [private relay standard](../private-relay-standard.md#expiring-connect-codes).
+
+The application-defined direct phone peer uses route provenance from the Host-side forwarder. Docker relay and self-managed HTTPS ingress default to host ICE candidates. The local Host owns the persisted STUN setting and sends a snapshot in the authenticated Noise admission reply. That snapshot configures both native offer and Host answer. An unavailable direct peer leaves the selected encrypted connection available. See [Direct phone path](../private-connect.md#direct-phone-path).
 
 The application-defined Devices private connection owner manages a Quick Tunnel and one Named Tunnel/private HTTPS ingress as independently enabled stable slots. Both use the existing encrypted device gateway, Host identity, pairing grants and revocation authority. The existing credentials Provider stores a versioned protected envelope; lifecycle serialization and metadata writes preserve disabled intent across restart. Explicit Add/Replace and targeted Start/Stop/Remove share the authenticated API and CLI. Private invitations retain one primary route for older clients and may explicitly admit one additional origin for updated clients; secure SavedHost persists that bounded list without learning official-service fallbacks. Migration and backup-based rollback constraints are specified in [ADR-0333](../decisions/connections.md#adr-0333).
 
@@ -1821,6 +1841,8 @@ The [Team mode decisions](../decisions/team-mode.md) cover current member author
 Desktop and mobile share the pure `host-protocol` contracts and the framework-independent `host-client` session logic. Native storage and transports stay in the mobile app behind injected interfaces. The desktop remote-host adapter drives member sign-in without creating relationship grants; see [Desktop Team sign-in contract](team-mode-desktop-sign-in.md) for states, identity persistence and ownership boundaries.
 
 The application-defined Team member owner separates durable identity, password credentials and revocable grants from the DSH-native Peer lifetime. Member page resources render for that Peer, and unary/stream operations dispatch through the API Gateway with an explicit member principal and default-deny access policy. A disconnected member HTTP open or poll releases its stream slot and iterator. When the peer closes a keep-alive socket, the Host releases all streams still bound to it, including those between polls. Existing Owner devices retain `local-human`. Group public visibility reuses canonical Channel membership. See [Team mode M1 runtime boundaries](team-mode-m1-runtime.md) for persistence, transport, CLI and performance constraints; later Team slices remain separate.
+
+On a Channel policy write, Team Channels compares the old and new rules for connected members. Team Service refreshes access views and disposes the Peers of other members who lost a Channel capability. The device gateway can deliver the save reply on the caller's existing connection.
 
 M2 added application-defined private Bot ownership, scoped Activity projections and Human-bound push/Live Activity delivery. The member Peer remains the API Gateway principal. M13 limits Tob to the current Host Owner. See [Team mode M2 runtime boundaries](team-mode-m2-runtime.md) for persistence, authorization, CLI integration and regression budgets.
 
@@ -1851,6 +1873,12 @@ Desktop uses one member picker for Group creation and subsequent member manageme
 The Group append transaction places the Source Event before evaluating Bot reception. For a Human message, Team Policy checks the Channel's `wakeBot` action and each candidate Bot's audience. The sender block store supplies the no-response list for that Channel. The message stays in the journal, and each Bot that passes all three checks is eligible for its usual mention or ordinary admission. The desktop Team workbench, mobile Group profile and CLI read and update the same settings through the authenticated Host.
 
 Group Channel actions use the Team permission engine through `TeamChannels`. The Host reads the versioned table from `channel_records`, resolves the caller's current Role overrides and enforces the result at the existing action boundary. The Team workbench and CLI edit the same table through `channelPolicySet` with a revision precondition.
+
+The Team workbench Channel summaries use two read-only Gateway operations.
+`roleChannels` projects live Channel visibility and role overrides through `TeamChannels`.
+`botInternalMembers` applies the Bot access-role management check, then projects the current DM audience, readable Channel memberships and recent participant DM metadata.
+Both operations share contracts with the CLI and Host Client.
+Channel policy changes and revocations reset the existing roster stream. Publishing a Channel sends a roster change.
 
 ### Team mode M7 runtime access
 
@@ -1953,3 +1981,7 @@ Codex 账号支持在其他设备上登录（ADR-0353）。Host 在所选账号�
 - **凭据**：不读取、不保存、不转发引擎 OAuth token；引擎进程环境中移除 `ANTHROPIC_API_KEY` 等 API key 变量；额度只用引擎自报数据；额度用尽不自动切换计费。
 - **订阅额度**：EngineHost 按账号在 `engines.json` 记录会话与每周额度窗口。主动刷新在该账号的目录中通过 Codex App Server 的 `account/rateLimits/read` 或 Claude Agent SDK 的结构化 `/usage` 查询。邮箱来自同一引擎的账号信息。只有具有 `modelSources.manage` 权限的 Human 可以刷新或读取邮箱，成员只能读取已授权账号的缓存额度。
 - **待定挂接**：方案 A（DSH Session 不跑内部 Agent，由 Host 写入事件）或方案 B（插件自有引擎 Session，投影到现有视图），由第 0 步验证决定。
+
+## Google Workspace App connections
+
+The application-defined Connectors Feature Contribution adapts Owner management through Typert, binds the existing OAuth callback through the DSH web server, and registers deferred Google tools in the current Bot Agent scope. The Connector domain owns Google authorization and API calls. The existing Operational Database account and grant tables hold identity and access facts. The DSH Credentials Provider holds the client secret and account refresh tokens. Access tokens stay in Host memory and refresh when needed, including after restart. When refresh fails, the account becomes expired and its tools are removed. The same Tool Approval and live grant checks apply to model calls and direct CLI calls. [Connector custody decision](../decisions/core-architecture.md#google-workspace-connector-custody)

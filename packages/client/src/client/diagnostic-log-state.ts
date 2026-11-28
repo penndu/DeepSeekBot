@@ -62,7 +62,11 @@ export function watchClientLogState(store: {
       logClient('error', 'timeline-older-failed', { message: timeline.olderError }, 'warn');
     if (timeline.newerError !== undefined && timeline.newerError !== prior.timeline.newerError)
       logClient('error', 'timeline-newer-failed', { message: timeline.newerError }, 'warn');
-    if (next.status !== before.status && next.status === 'error')
-      logClient('error', 'client-status-error', { message: next.error ?? '' });
+    if (next.status !== before.status && next.status === 'error') {
+      const error = next.error;
+      if (typeof error === 'object')
+        logClient('error', error.code, { dshVersion: error.dshVersion ?? null });
+      else logClient('error', 'client-status-error', { message: error ?? '' });
+    }
   });
 }

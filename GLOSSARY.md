@@ -736,6 +736,14 @@ _Avoid_: ordering, sort preference, sorter
 The membership state of a Channel that belongs to no Channel section. Ungrouped Channels render as loose top-level rows, may sit between sections, and have no bucket header or collapse state.
 _Avoid_: default folder, inbox, fixed bottom bucket
 
+**External conversation**:
+The UI name (外部会话) for one conversation on an external IM platform, such as a direct message, a group, or a Slack or Discord channel, identified by its platform, workspace and conversation, independent of which Apps or PersonaBots take part in it. It is a Host-level resource; each App that receives it has its own Conversation entry there, so two Apps in one group receive, wake and reply independently.
+_Avoid_: external channel, 外部频道, IM channel, Channel (for this record)
+
+**External sub-conversation**:
+The UI name (外部子会话) for a reply chain opened inside an External conversation, such as a Slack or Discord thread, a Discord forum post or a Lark topic reply. It follows its parent's settings unless it is set to follow or exclude on its own.
+_Avoid_: Thread (for this record), topic, 外部话题, sub-thread
+
 **Bridge**:
 A configured connection from an external source, such as an IM conversation or later a webhook, to an explicit Channel or PersonaBot Inbox target; it carries inbound delivery and exposes outbound capabilities without becoming the Actor. For an IM conversation it is listed under External connectors (外部连接器); the PersonaBot's own external identity is a separate thing.
 _Avoid_: integration, adapter, connector (bare)
@@ -975,6 +983,9 @@ _Avoid_: config file, database, fleet
 **BotHarness operational database**:
 The one profile-scoped `botharness.db` that physically stores every BotHarness operational record while deep modules retain separate interfaces and table ownership. It stores references to, but never replaces, Soul files, attachment content, DSH Session logs, credentials, or DSH-native settings.
 _Avoid_: Messaging database, DSH storage domain, Soul store, generic repository
+
+**Table Owner**:
+The single code module authorized to write the rows of an Operational Database table and create or alter its schema. The Operational Database Owner manages the shared database, supplies transactions, and validates and applies migrations.
 
 **Profile Backup**:
 A self-contained, versioned, compressed `.botharness-backup` file containing the complete operational-database snapshot, every Soul/Memory file, every reachable CAS object, an integrity manifest, and optionally a DSH Session facet produced through SessionPersistence; created only by an explicit Human export, never by a scheduler or dangerous-operation hook.

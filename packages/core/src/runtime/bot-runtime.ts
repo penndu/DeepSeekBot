@@ -1,8 +1,5 @@
-import {
-  type DirectBotToolCall,
-  type DirectBotToolSpec,
-} from '../features/sessions/direct-tools.js';
-import { type TobCliAuthority } from '../features/tob/cli-runtime.js';
+import type { DirectBotToolCall, DirectBotToolSpec } from '../features/sessions/direct-tools.js';
+import type { TobCliAuthority } from '../features/tob/cli-runtime.js';
 import type { SessionModelChoice } from '@botharness/host-protocol/session-model';
 import type { TurnTarget } from '@botharness/host-protocol/turn-target';
 import { lastTurnTarget, readTurnTargets, type TurnTargetSegment } from './turn-targets.js';
@@ -11,6 +8,7 @@ import type { TobCliRequest, TobCliStatus, TobCliTurn } from '../kernel/tob-cli-
 import { OWNER_HUMAN_CONTEXT, type HumanContext } from '../humans/context.js';
 import type { SessionRecoveryAction } from './session-recovery.js';
 import type { GroupSendReview } from '../channels/send-review.js';
+import type { NativeDelivery } from '../channels/user-questions.js';
 import {
   type AssignmentApprovalWaitLease,
   type AssignmentExecutionWait,
@@ -23,14 +21,14 @@ import type {
   ToolApprovalOriginQuery,
 } from '../workspaces/tool-approval.js';
 import { type BotContactQuery, type BotContactPage } from './bot-contact-discovery.js';
-import { BOT_BUSY } from '../features/sessions/runtime-orchestrator-sessions.js';
 import { createBotRuntimeFeatures } from './bot-runtime-features.js';
 import { createBotRuntimeState } from './bot-runtime-state.js';
-import type { BotRuntime, BotRuntimeOptions } from './bot-runtime-types.js';
+import { BOT_BUSY, type BotRuntime, type BotRuntimeOptions } from './bot-runtime-types.js';
 import type { RuntimeFeatureServices } from './feature-services.js';
 import type {
   BotHoldCause,
   BotStopOutcome,
+  OrchestratorAgentRun,
   OrchestratorReplacement,
   SessionStopOutcome,
 } from '../features/sessions/agent-run-types.js';
@@ -56,7 +54,7 @@ export type {
   ChannelQueryPage,
   OrchestratorChannelAccess,
 } from './runtime-access-types.js';
-export { DirectBotToolError } from '../features/sessions/direct-tools.js';
+export { DirectBotToolError } from '../kernel/direct-bot-tool.js';
 export type { DirectBotToolCall, DirectBotToolSpec } from '../features/sessions/direct-tools.js';
 export type { TobCliAuthority, TobCliRequestLease } from '../features/tob/cli-runtime.js';
 export { markSkillTokens, skillInvocationPrompt } from './channel-prompts.js';
@@ -68,7 +66,6 @@ export type {
   AssignmentReportState,
   ChannelAssignmentSummary,
 } from '@botharness/host-protocol/wire';
-export { queryAssignmentDirectory } from '../features/assignments/runtime-records.js';
 export {
   MAX_CREATED_BOT_BIO_LENGTH,
   MAX_CREATED_BOT_NAME_LENGTH,
@@ -78,7 +75,7 @@ export {
   type BotCreateInput,
   type BotCreateOutcome,
 } from '../bots/create-contract.js';
-export { DEFAULT_ASSIGNMENT_CONCURRENCY_LIMIT } from '../features/assignments/runtime-types.js';
+export { DEFAULT_ASSIGNMENT_CONCURRENCY_LIMIT } from './assignment-approval-capacity.js';
 export type {
   AssignmentRequestMode,
   AssignmentOpenAsk,
@@ -163,6 +160,14 @@ class BotRuntimeImplementation implements BotRuntime {
 
   compactOrchestrator<T>(botSlug: string, compact: (sessionId: string) => Promise<T>): Promise<T> {
     return this.#features.continuation.compactOrchestrator(botSlug, compact);
+  }
+
+  attachResumedOrchestrator(
+    botSlug: string,
+    sessionId: string,
+    attach: (run: OrchestratorAgentRun) => Promise<void>,
+  ): Promise<void> {
+    return this.#features.continuation.attachResumedOrchestrator(botSlug, sessionId, attach);
   }
 
   tobCli(human: HumanContext, input: TobCliRequest): Promise<TobCliStatus> {
@@ -261,7 +266,7 @@ class BotRuntimeImplementation implements BotRuntime {
     sessionId: string,
     channelId: string,
     question?: { messageId: string; callId: string },
-  ): ((deliver: () => boolean) => Promise<boolean>) | undefined {
+  ): NativeDelivery | undefined {
     return this.#features.runtimeInputs.bindNativeQuestionInput(sessionId, channelId, question);
   }
 
@@ -269,7 +274,7 @@ class BotRuntimeImplementation implements BotRuntime {
     sessionId: string,
     channelId: string,
     requestMessageId: string,
-  ): ((deliver: () => boolean) => Promise<boolean>) | undefined {
+  ): NativeDelivery | undefined {
     return this.#features.runtimeInputs.recoverNativeQuestionInput(
       sessionId,
       channelId,
@@ -408,7 +413,7 @@ class BotRuntimeImplementation implements BotRuntime {
 
   async replaceOrchestrator<T>(
     botSlug: string,
-    body: () => T,
+    body: () => T | Promise<T>,
     nextCwd?: () => string | undefined,
   ): Promise<OrchestratorReplacement<T>> {
     if (this.#features.tails.has(botSlug)) return BOT_BUSY;
@@ -586,8 +591,6 @@ class BotRuntimeImplementation implements BotRuntime {
     this.#features.reconcileMemoryChangesOnStartup();
   }
 }
-
-export { callTimelineNote, callVisualNote } from '../features/voice/events.js';
 
 export function createBotRuntime(
   options: BotRuntimeOptions,

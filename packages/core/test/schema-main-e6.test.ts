@@ -114,7 +114,12 @@ it('appends account150 after published Team models148 and usage149 while preserv
   expect(owner.generation).toBe(BOT_HARNESS_SCHEMA_PLAN.targetGeneration);
   const current = attachOperationalModule(owner, 'migration-fixture');
   expect(current.read((db) => db.prepare(pairedDevicesSql).all())).toEqual(
-    legacyDevices.map((device) => ({ ...device, enrollment: null })),
+    legacyDevices.map((device) => ({
+      ...device,
+      enrollment: null,
+      relay_origin: null,
+      relay_v3: 0,
+    })),
   );
   expect(
     current.read((db) =>

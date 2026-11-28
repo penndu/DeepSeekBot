@@ -4,24 +4,37 @@ import { CONNECT_CHANNEL_PATH } from '@botharness/host-protocol/noise/channel';
 
 export const DIRECT_PATH = '/direct';
 export const DIRECT_LABEL = 'botharness-direct-v1';
-export const DIRECT_STUN = ['stun:stun.cloudflare.com:3478', 'stun:stun.l.google.com:19302'];
 const FRAME_LIMIT = 70_000;
 const QUEUE_LIMIT = 2 * 1024 * 1024;
 const OFFER_LIMIT = 16_384;
+
+export function decodeDirectOffer(body: string, encoding: unknown): string | undefined {
+  const bytes = Buffer.from(body, encoding === 'base64' ? 'base64' : 'utf8');
+  if (bytes.length > 20_000) return;
+  try {
+    const value: unknown = JSON.parse(bytes.toString('utf8'));
+    if (value && typeof value === 'object' && 'offer' in value && typeof value.offer === 'string')
+      return value.offer;
+  } catch {}
+}
 
 export type DirectResult =
   | { ok: true; answer: string }
   | { ok: false; code: 'direct-invalid' | 'direct-busy' | 'direct-failed' };
 
 export interface DirectPeers {
-  answer(input: { deviceId: string; offer: unknown; signal?: AbortSignal }): Promise<DirectResult>;
+  answer(input: {
+    deviceId: string;
+    offer: unknown;
+    iceServers: readonly string[];
+    signal?: AbortSignal;
+  }): Promise<DirectResult>;
   status(): { peers: number; open: number; devices: string[] };
   close(): void;
 }
 
 export function createDirectPeers(options: {
   port(): number;
-  iceServers?: readonly string[];
   maxPeers?: number;
   openTimeoutMs?: number;
   gatherTimeoutMs?: number;
@@ -74,7 +87,7 @@ export function createDirectPeers(options: {
   };
 
   return {
-    async answer({ deviceId, offer, signal }) {
+    async answer({ deviceId, offer, iceServers, signal }) {
       if (closed) return { ok: false, code: 'direct-failed' };
       if (
         typeof offer !== 'string' ||
@@ -86,7 +99,7 @@ export function createDirectPeers(options: {
       peers.get(deviceId)?.close();
       if (peers.size >= maxPeers) return { ok: false, code: 'direct-busy' };
       const pc = new RTCPeerConnection({
-        iceServers: (options.iceServers ?? DIRECT_STUN).map((urls) => ({ urls })),
+        iceServers: iceServers.map((urls) => ({ urls })),
       });
       let unbridge: (() => void) | undefined;
       let done = false;
@@ -131,6 +144,8 @@ export function createDirectPeers(options: {
       });
       try {
         await pc.setRemoteDescription({ type: 'offer', sdp: offer });
+        if (iceServers.length === 0)
+          for (const transport of pc.iceTransports) delete transport.connection.stunServer;
         await pc.setLocalDescription(await pc.createAnswer());
         if (pc.iceGatheringState !== 'complete')
           await pc.iceGatheringStateChange

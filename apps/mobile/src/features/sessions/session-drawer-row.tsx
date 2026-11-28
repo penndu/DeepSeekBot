@@ -1,3 +1,4 @@
+import { sessionPlaceName } from '@botharness/host-client/ui/design/folder-look';
 import { Pressable, View } from 'react-native';
 import type { HostClient } from '@botharness/host-client/client';
 import { modelBrand } from '@botharness/host-client/shared/model-brand';
@@ -54,7 +55,8 @@ export function SessionDrawerRow({
   const title = row.title ?? (row.source.kind === 'bot' ? row.source.displayName : t.untitled);
   const status = sessionRowStatus(row);
   const statusText = { working: t.running, 'needs-you': t.waiting, done: t.done }[status];
-  const place = [showHost ? row.hostName : undefined, row.folderName].filter(
+  const placeName = sessionPlaceName(row);
+  const place = [showHost ? row.hostName : undefined, placeName, row.project?.worktree].filter(
     (part): part is string => part !== undefined && part !== '',
   );
   const minutes = Math.max(0, Math.floor((now - (row.lastPromptAt ?? row.updatedAt)) / 60_000));
@@ -114,7 +116,7 @@ export function SessionDrawerRow({
       <View accessible={false} style={{ width: badge, height: badge }}>
         <SessionFolderAvatar
           testID={`session-monogram-${row.sessionId}`}
-          folderName={row.folderName}
+          folderName={placeName}
           colorId={folderColor}
           look={row.folderLook}
           client={client}
@@ -207,7 +209,7 @@ export function SessionDrawerRow({
   );
   if (onFolderLook === undefined) return body();
   return body(() =>
-    showActionMenu(row.folderName ?? title, [
+    showActionMenu(placeName ?? title, [
       { text: t.folderLook, icon: 'folder', onPress: onFolderLook },
     ]),
   );

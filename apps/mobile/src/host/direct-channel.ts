@@ -1,7 +1,5 @@
 import type { HostSocket, HostSocketEvents } from '@botharness/host-protocol/carrier';
 
-export const DIRECT_STUN = ['stun:stun.cloudflare.com:3478', 'stun:stun.l.google.com:19302'];
-
 export type DirectEvent = { id: string; kind: 'open' | 'message' | 'closed'; text?: string };
 
 export interface DirectNative {
@@ -16,7 +14,7 @@ export async function openDirectChannel(options: {
   native: DirectNative;
   id: string;
   signal(offer: string): Promise<string>;
-  iceServers?: readonly string[];
+  iceServers: readonly string[];
   openTimeoutMs?: number;
 }): Promise<((events: HostSocketEvents) => HostSocket) | undefined> {
   const { native, id } = options;
@@ -46,7 +44,7 @@ export async function openDirectChannel(options: {
     throw error;
   };
   try {
-    const offer = await native.directOffer(id, [...(options.iceServers ?? DIRECT_STUN)]);
+    const offer = await native.directOffer(id, [...options.iceServers]);
     await native.directAnswer(id, await options.signal(offer));
     if (!opened && !closed)
       await new Promise<void>((resolve) => {

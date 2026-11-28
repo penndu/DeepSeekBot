@@ -49,7 +49,7 @@ import {
 } from '../../../core/src/credentials/web-locator.js';
 import { requestCreation } from './create-request.js';
 import { watchFullClientLanding, watchPrivateInputNavigation } from './private-input-navigation.js';
-import { createNativeHostFiles } from './host-file-actions.js';
+import { bindNativeHostFiles } from './host-file-actions.js';
 import { createFileOpenPreferences } from './file-open-preferences.js';
 import { createActions, type BridgeActions } from './actions.js';
 import { ProviderAppSetup } from './provider-app-setup.js';
@@ -124,16 +124,15 @@ import { sessionBotReference } from './mentions.js';
 import { en, LOCALE_NS, zh } from './locale.js';
 import { browserSystemMotionSource, mountMotionPolicyAttribute } from './motion-preference.js';
 import { trackDialogInput } from './ds/dialog-input.js';
-import { defaultStorage, loadRosterConfig } from './roster-config.js';
+import { defaultStorage } from './roster-config.js';
 import { mountDevClientRefresh } from './dev-client-refresh.js';
 import { saveHmrView, takeHmrView } from './hmr-view.js';
 import { consumeLastView, writeLastView } from './last-view.js';
-import { migrateLegacyRoster } from './roster-migration.js';
 import { store } from './store.js';
 import { WindowCompanions } from './window-companions.js';
 import { WindowCompanionsView } from './window-companions-view.js';
 
-import { mountClientLive } from './client-live.js';
+import { mountClientRoster } from './client-live.js';
 import { registerNativeSessionModelSwitch } from './native-session-model-switch.js';
 import { panelInfoOf, registerClientPanels } from './client-panel-registration.js';
 import { registerClientSettings } from './client-settings-registration.js';
@@ -252,7 +251,7 @@ export function apply(ctx: ClientContext): void {
   };
   const actions: BridgeActions = createActions(call, store, {
     openModelPresets: () => botSettings.open(BOT_SETTINGS_SECTIONS.modelPresets),
-    ...(member ? {} : { nativeFiles: createNativeHostFiles(ctx.remote.session) }),
+    ...(member ? {} : bindNativeHostFiles(ctx)),
     fileOpenPreferences: createFileOpenPreferences({
       storage,
       context: profileContext,
@@ -778,34 +777,17 @@ export function apply(ctx: ClientContext): void {
       send: presenceSender(clientId),
     });
   }, 'botharness: desktop presence');
-  mountClientLive(ctx, {
+  mountClientRoster(ctx, {
     actions,
     call,
+    member,
+    storage,
+    remapSortModes: (mapping) => prefs.remapSectionSortModes(mapping),
     setCompanionSource(source) {
       companionSource = source;
       companion.reconnect();
     },
   });
-  ctx.effect(() => {
-    store.setConfig(loadRosterConfig(storage));
-    const controller = new AbortController();
-    void actions.load(controller.signal).then(async () => {
-      if (controller.signal.aborted) return;
-      const outcome = await migrateLegacyRoster({
-        storage,
-        call,
-        remapSortModes: (mapping) => prefs.remapSectionSortModes(mapping),
-      });
-      if (outcome === 'migrated') await actions.refreshRoster(controller.signal);
-      if (controller.signal.aborted) return;
-      await actions.ensureChannelPins();
-      if (controller.signal.aborted) return;
-      await actions.ensureFlatTopOrder();
-    });
-    return () => {
-      controller.abort();
-    };
-  }, 'botharness: roster load');
   ctx.effect(() => {
     let stopped = false;
     const report = (): void => {

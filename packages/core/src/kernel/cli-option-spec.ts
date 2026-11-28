@@ -76,6 +76,8 @@ export const CHANNEL_OPTIONS = {
 
 export const CONNECT_OPTIONS = {
   'expected-route-revision': { type: 'string' },
+  'relay-admission': { type: 'string' },
+  revision: { type: 'string' },
   hostname: { type: 'string' },
   'token-stdin': { type: 'boolean' },
   wait: { type: 'boolean' },
@@ -247,6 +249,8 @@ export const PROMPT_PRESET_OPTIONS = {
 } as const;
 
 export const CONNECTOR_OPTIONS = {
+  'client-id': { type: 'string' },
+  'client-secret-stdin': { type: 'boolean' },
   'key-stdin': { type: 'boolean' },
   label: { type: 'string' },
   access: { type: 'string' },
@@ -288,6 +292,7 @@ export const TEAM_OPTIONS = {
   'join-channels': { type: 'string' },
   'speaker-context': { type: 'string' },
   'policy-stdin': { type: 'boolean' },
+  'expected-editable-bots-revision': { type: 'string' },
   'expected-revision': { type: 'string' },
   as: { type: 'string' },
   after: { type: 'string' },

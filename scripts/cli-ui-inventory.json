@@ -2,6 +2,13 @@
   "version": 1,
   "groups": [
     {
+      "id": "host-compatibility",
+      "description": "Read the running DSH version independently of the Tobs core bridge.",
+      "scope": "Local Host",
+      "surfaces": ["route:packages/client/src/index.ts:HOST_COMPATIBILITY_PATH"],
+      "commands": ["doctor"]
+    },
+    {
       "id": "host-relationships",
       "description": "Reciprocal Host approval, independent client enrollment and relationship disconnection.",
       "scope": "Local Host",
@@ -122,7 +129,7 @@
       "description": "Device list, offers, offer status and revoke; the Connect tunnel action on the same route family has connect-status/enable/disable/sign-in/sign-out.",
       "scope": "Profile",
       "surfaces": [
-        "route:packages/core/src/features/environments/mount.ts:path in [ [DEVICES_PATH, ['GET']], [`${DEVICES_PATH}/requests`, ['GET']], [`${DEVICES_PATH}/offer`, ['POST']], [`${DEVICES_PATH}/offer-status`, ['POST']], [`${DEVICES_PATH}/approve-key`, ['POST']], [`${DEVICES_PATH}/revoke`, ['POST']], [`${DEVICES_PATH}/connect`, ['POST']], [`${DEVICES_PATH}/connect-health`, ['POST']], [`${DEVICES_PATH}/private`, ['POST']], [`${DEVICES_PATH}/private-tunnel`, ['POST']], [`${DEVICES_PATH}/account-hosts`, ['GET']], [`${DEVICES_PATH}/account-hosts/revoke`, ['POST']], [`${DEVICES_PATH}/lan`, ['POST']], [`${DEVICES_PATH}/lan-bots`, ['GET', 'POST']], ] as const",
+        "route:packages/core/src/features/environments/mount.ts:path in [ [DEVICES_PATH, ['GET']], [`${DEVICES_PATH}/requests`, ['GET']], [`${DEVICES_PATH}/offer`, ['POST']], [`${DEVICES_PATH}/offer-status`, ['POST']], [`${DEVICES_PATH}/approve-key`, ['POST']], [`${DEVICES_PATH}/revoke`, ['POST']], [`${DEVICES_PATH}/connect`, ['POST']], [`${DEVICES_PATH}/connect-health`, ['POST']], [`${DEVICES_PATH}/private`, ['POST']], [`${DEVICES_PATH}/private-tunnel`, ['POST']], [`${DEVICES_PATH}/private-peer`, ['GET', 'POST']], [`${DEVICES_PATH}/account-hosts`, ['GET']], [`${DEVICES_PATH}/account-hosts/revoke`, ['POST']], [`${DEVICES_PATH}/lan`, ['POST']], [`${DEVICES_PATH}/lan-bots`, ['GET', 'POST']], ] as const",
         "setting:packages/client/src/client/connection-methods.tsx:{method.title}",
         "setting:packages/client/src/client/private-tunnel-settings.tsx:{t(modeTitle(route.mode))}",
         "setting:packages/client/src/client/private-tunnel-settings.tsx:{t('privateTunnel.ingressLan')}",
@@ -153,6 +160,7 @@
         "private-connect",
         "private-tunnel-enable",
         "private-tunnel-disable",
+        "private-peer",
         "private-ingress-enable",
         "private-ingress-disable",
         "private-route"
@@ -1091,11 +1099,11 @@
     },
     {
       "id": "intro-import-plan",
-      "description": "Each planned Bot in the intro import step is one create --from-sessions call with its name and Session ids; the CLI repeats it per Bot.",
+      "description": "Each planned Bot in the shared Session plan (intro import step and Create from Sessions) is one create --from-sessions call with its name, description and Session ids; the CLI repeats it per Bot.",
       "scope": "Host",
       "commands": ["create"],
       "surfaces": [
-        "setting:packages/client/src/client/bot-intro-import-plan.tsx:{ <Input aria-label={t('intro.import.plan.name')} placeholder={t('intro.import.plan.namePlaceholder')} value={draft.name} disabled={locked} className={stylex.props(styles.name).className} onChange={(event) => update(draft.id, { name: event.currentTarget.value })} /> }"
+        "setting:packages/client/src/client/session-bot-plan.tsx:{ <Input aria-label={t('intro.import.plan.name')} placeholder={t('intro.import.plan.namePlaceholder')} value={draft.name} disabled={locked} className={stylex.props(styles.name).className} onChange={(event) => plan.update(draft.id, { name: event.currentTarget.value })} /> }"
       ]
     },
     {
@@ -1310,6 +1318,21 @@
       "commands": ["connection-hosts", "connection-host", "connect-account-hosts"]
     },
     {
+      "id": "team-bot-access",
+      "description": "Team workbench Bot access by Host Role. List the Bots in the Bot section with bots access-directory and read the roles and invited members that can use one with bots access-roles <slug>. Read a role's Bots this role can use with roles bot-scope <roleId> and change it with roles bot-scope-set <roleId> --expected-revision <n> --set all or --expected-editable-bots-revision <token> --set selected:<slugs>. Read a role’s Channel links with roles channels <roleId> and a Bot’s internal members, recent DMs and Channels with bots channels <slug>.",
+      "scope": "Host / Human",
+      "surfaces": [
+        "setting:packages/client/src/client/team-workbench/bot-roles-tab.tsx:{member.displayName}",
+        "setting:packages/client/src/client/team-workbench/bot-roles-tab.tsx:{name(role.roleId, role.name)}",
+        "setting:packages/client/src/client/team-workbench/bot-roles-tab.tsx:{t('team.workbench.bots.noInvited')}",
+        "setting:packages/client/src/client/team-workbench/bot-roles-tab.tsx:{t('team.workbench.bots.noRoles')}",
+        "setting:packages/client/src/client/team-workbench/role-bot-scope.tsx:{ bot.availableToMembers ? ( bot.displayName ) : ( <> {bot.displayName}{' '} <Tag tone=\"warning\">{t('team.workbench.botScope.unavailable')}</Tag> </> ) }",
+        "setting:packages/client/src/client/team-workbench/role-bot-scope.tsx:{t('team.workbench.botScope.mode')}",
+        "setting:packages/client/src/client/team-workbench/role-bot-scope.tsx:{t('team.workbench.botScope.none')}"
+      ],
+      "commands": ["access-directory", "access-roles", "bot-scope", "bot-scope-set", "channels"]
+    },
+    {
       "id": "team-members",
       "description": "Host-owned Team mode, member credentials, public Channels and local member evaluation. Read the Team workbench role capabilities, holders and a member's effective permissions with roles list, members list and roles effective <username>; change a capability with roles update. Read Channel members with channels. Read Channel permission tables with channels policy <id> and replace them with channels policy <id> --policy-stdin. Set Channel approval rules (the Team workbench 审批 tab and the see/decide rows of the permission table) with --see-approvals, --decide-approvals and --use-channel-approvals. Use channels bots <id> to read the Bot settings, or add <botSlug> and --audience, --block-human or --unblock-human to update them. Read Host Role model grants with roles list and models allowed. Write provider and exact model grants with roles create or roles update using --model-providers and --models.",
       "scope": "Host / Human",
@@ -1456,17 +1479,21 @@
     },
     {
       "id": "app-connectors",
-      "description": "App connections through the Owner's Composio key or remote MCP sign-in, with per-Bot read or write access.",
+      "description": "App connections through the Owner's Composio key, remote MCP sign-in or the Owner's own Google OAuth client, with per-Bot read or write access.",
       "scope": "Local Host",
       "surfaces": [
         "setting:packages/client/src/client/app-connections-catalog.tsx:{picked.name}",
         "setting:packages/client/src/client/connectors-settings.tsx:{grant.botName ?? grant.botSlug}",
         "setting:packages/client/src/client/connectors-settings.tsx:{t('connectors.key.title')}",
-        "route:packages/core/src/connectors/mount.ts:CONNECTOR_CALLBACK_PATH",
-        "route:packages/core/src/connectors/mount.ts:CONNECTOR_DEVICE_CALLBACK_PATH",
-        "setting:packages/client/src/client/app-connections-catalog.tsx:{t('connectors.composio.savedTitle')}"
+        "route:packages/core/src/features/connectors/plugin.ts:CONNECTOR_CALLBACK_PATH",
+        "route:packages/core/src/features/connectors/plugin.ts:CONNECTOR_DEVICE_CALLBACK_PATH",
+        "setting:packages/client/src/client/app-connections-catalog.tsx:{t('connectors.composio.savedTitle')}",
+        "setting:packages/client/src/client/connectors-settings.tsx:{t('connectors.google.client')}",
+        "setting:packages/client/src/client/features/connectors/google-connect.tsx:{t('connectors.google.client')}",
+        "setting:packages/client/src/client/features/connectors/google-connect.tsx:{t('connectors.google.name')}"
       ],
       "commands": [
+        "connector",
         "connectors",
         "connector-key-set",
         "connector-key-clear",
