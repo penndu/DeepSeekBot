@@ -148,10 +148,10 @@ describe('doctor CLI', () => {
     expect(check(result, 'errors-24h')).toMatchObject({ status: 'ok', count: 0 });
   });
 
-  it('reports the running alpha and rollback without requiring the core bridge', async () => {
+  it('reports an unsupported DSH release and rollback without requiring the core bridge', async () => {
     const home = homeWithErrors([]);
     const http = vi.fn(async () => ({
-      bytes: new TextEncoder().encode(JSON.stringify({ dshVersion: '0.2.3-alpha.3' })),
+      bytes: new TextEncoder().encode(JSON.stringify({ dshVersion: '0.2.4-alpha.1' })),
     }));
     const rpc = vi.fn();
     const result = await runDoctor(
@@ -163,13 +163,13 @@ describe('doctor CLI', () => {
     expect(result).toMatchObject({
       ok: false,
       source: 'offline',
-      versions: { dsh: '0.2.3-alpha.3' },
+      versions: { dsh: '0.2.4-alpha.1' },
     });
     expect(check(result, 'host')).toMatchObject({ status: 'ok' });
     expect(check(result, 'plugin')).toMatchObject({
       status: 'fail',
       code: 'unsupported-dsh-version',
-      supportedDshRange: '>=0.2.0-0 <0.2.3-0',
+      supportedDshRange: '>=0.2.0-0 <0.2.4-0',
       recommendedDshVersion: '0.2.2-rc.5',
     });
     expect(http.mock.calls).toEqual([[HOST_COMPATIBILITY_PATH]]);
