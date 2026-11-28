@@ -1,5 +1,4 @@
 import type { Annotation } from './bug-report-annotate.js';
-import { downloadFromUrl } from './attachment-download-menu.js';
 
 export const BUG_REPORT_ENDPOINT = './api/botharness/bug-report';
 export const BUG_REPORT_MAX_BYTES = 25 * 1024 * 1024;
@@ -39,9 +38,14 @@ export interface BugReportReceipt {
 
 export function saveDiagnosticFile(blob: Blob, name: string): void {
   const url = URL.createObjectURL(blob);
+  const anchor = document.createElement('a');
+  anchor.href = url;
+  anchor.download = name;
   try {
-    downloadFromUrl(url, name);
+    document.body.append(anchor);
+    anchor.click();
   } finally {
+    anchor.remove();
     setTimeout(() => URL.revokeObjectURL(url), 60_000);
   }
 }
