@@ -8,4 +8,4 @@ section: Fixed
 
 ## zh
 
-- iOS 上打开频道或私聊不再闪退。即使系统已经为了监听会话时间线的变化替换过它的类，键盘库仍会再把它换成自己的子类，之后滚动位置一变化，App 就会闪退。现在键盘库只改动它需要的两个方法，不再替换这个类（[#5629](https://github.com/BotHarness/DeepSeekBot/issues/5629)）。
+- iOS 上打开 Channel 或 DM 不再闪退。即使系统已经为了监听会话时间线的变化替换过它的类，键盘库仍会再把它换成自己的子类，之后滚动位置一变化，App 就会闪退。现在键盘库只改动它需要的两个方法，不再替换这个类（[#5629](https://github.com/BotHarness/DeepSeekBot/issues/5629)）。
