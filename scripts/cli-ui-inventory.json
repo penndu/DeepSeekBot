@@ -1092,11 +1092,11 @@
     },
     {
       "id": "intro-import-plan",
-      "description": "Each planned Bot in the intro import step is one create --from-sessions call with its name and Session ids; the CLI repeats it per Bot.",
+      "description": "Each planned Bot in the shared Session plan (intro import step and Create from Sessions) is one create --from-sessions call with its name, description and Session ids; the CLI repeats it per Bot.",
       "scope": "Host",
       "commands": ["create"],
       "surfaces": [
-        "setting:packages/client/src/client/bot-intro-import-plan.tsx:{ <Input aria-label={t('intro.import.plan.name')} placeholder={t('intro.import.plan.namePlaceholder')} value={draft.name} disabled={locked} className={stylex.props(styles.name).className} onChange={(event) => update(draft.id, { name: event.currentTarget.value })} /> }"
+        "setting:packages/client/src/client/session-bot-plan.tsx:{ <Input aria-label={t('intro.import.plan.name')} placeholder={t('intro.import.plan.namePlaceholder')} value={draft.name} disabled={locked} className={stylex.props(styles.name).className} onChange={(event) => plan.update(draft.id, { name: event.currentTarget.value })} /> }"
       ]
     },
     {
