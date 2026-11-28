@@ -78,8 +78,11 @@ it('asks which tools were used, shows found sessions and plans Bots from the loc
       ),
     ).toEqual(['app']);
     expect(document.body.querySelector('[data-intro-import-plan]')!.textContent).toContain(
-      '2 个会话 · app',
+      '2 个会话',
     );
+    expect(
+      document.body.querySelector('[data-import-bot="app"] [data-import-bot-folder]'),
+    ).not.toBeNull();
 
     await act(() => card('claude-code').click());
     expect(track).toHaveBeenCalledTimes(2);

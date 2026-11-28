@@ -245,15 +245,7 @@ function HostDetailsSession({
               key={route.address}
               leading={<Icon name="link" />}
               title={route.address}
-              summary={t(
-                route.current
-                  ? 'connections.hosts.current'
-                  : route.status === 'verified'
-                    ? 'connections.hosts.verified'
-                    : route.status === 'unreachable'
-                      ? 'connections.hosts.unreachable'
-                      : 'connections.hosts.unchecked',
-              )}
+              summary={t(`connections.hosts.${route.current ? 'current' : route.status}`)}
               trailing={
                 <Button
                   variant="outline"

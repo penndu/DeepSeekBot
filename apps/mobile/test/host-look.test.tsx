@@ -176,6 +176,31 @@ const button = (view: HTMLElement, label: string) =>
   view.querySelector<HTMLButtonElement>(`button[aria-label="${label}"]`);
 
 describe('Customize computer sheet', () => {
+  it('aligns symbol rows at the leading edge and insets the selected ring inside its button', async () => {
+    const view = await render(
+      <HostLookEditor
+        hostName="vm"
+        look={{ icon: { kind: 'symbol', id: 'server' }, color: 'pink' }}
+        actions={actions()}
+      />,
+    );
+    const server = button(view, t.hostSymbol.server)!;
+    const star = button(view, t.hostSymbol.star)!;
+    expect(star.parentElement).toBe(server.parentElement);
+    expect(JSON.parse(server.parentElement?.getAttribute('data-style') ?? '{}')).toMatchObject({
+      flexWrap: 'wrap',
+      justifyContent: 'flex-start',
+    });
+    const cell = JSON.parse(server.getAttribute('data-rest-style') ?? '{}');
+    const ring = JSON.parse(server.firstElementChild?.getAttribute('data-style') ?? '{}');
+    expect(ring).toMatchObject({ overflow: 'hidden', height: ring.width });
+    expect(ring.width).toBeLessThan(cell.width);
+    expect(server.getAttribute('aria-selected')).toBe('true');
+    await act(async () => star.click());
+    expect(star.getAttribute('aria-selected')).toBe('true');
+    expect(server.getAttribute('aria-selected')).toBe('false');
+  });
+
   it('picks a preset symbol, an emoji and an accent colour', async () => {
     const handlers = actions();
     const view = await render(

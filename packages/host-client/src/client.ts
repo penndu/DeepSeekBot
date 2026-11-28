@@ -95,7 +95,7 @@ export function createHostClient(options: HostClientOptions): HostClient {
   let changingPreference = false;
   let preferenceRevision = 0;
   let routeChangePending = false;
-  const routeChecks = new Map<string, 'verified' | 'unreachable'>();
+  const routeChecks = new Map<string, 'verified' | 'refused' | 'unreachable'>();
   const authorization = { authorization: `Device ${options.credential}` };
   const appVersion = options.appVersion ?? options.carrier.appVersion;
   const jsonAuthorization = {
@@ -258,7 +258,7 @@ export function createHostClient(options: HostClientOptions): HostClient {
         return;
       } catch (error) {
         if (revision !== preferenceRevision) throw error;
-        routeChecks.set(candidate, 'unreachable');
+        routeChecks.set(candidate, error instanceof CredentialRefused ? 'refused' : 'unreachable');
         if (
           isConnectRoute(candidate) ||
           error instanceof ConnectRefused ||
@@ -843,8 +843,8 @@ export function createHostClient(options: HostClientOptions): HostClient {
         routeChecks.set(url, 'verified');
         publish();
         return true;
-      } catch {
-        routeChecks.set(url, 'unreachable');
+      } catch (error) {
+        routeChecks.set(url, error instanceof CredentialRefused ? 'refused' : 'unreachable');
         publish();
         return false;
       }

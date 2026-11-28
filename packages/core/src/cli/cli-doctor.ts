@@ -1,4 +1,10 @@
 import { existsSync } from 'node:fs';
+import {
+  HOST_COMPATIBILITY_PATH,
+  readDshCompatibility,
+  TOBS_DSH_RANGE,
+  TOBS_DSH_RECOVERY_VERSION,
+} from '@botharness/host-protocol/host-compatibility';
 
 import type { DiagnosticLogList } from '../diagnostics/diagnostic-log.js';
 import type { BotCreateCliIo } from './bot-create-cli.js';
@@ -39,6 +45,16 @@ export const DOCTOR_GUIDE = [
   `If you cannot fix it: diagnostic-logs-export --out tobs-logs.zip, then help the Human open ${ISSUE_URL} with the versions above and attach the ZIP.`,
 ] as const;
 
+async function runningHostCompatibility(host: Awaited<ReturnType<typeof connectLiveHost>>) {
+  try {
+    const { bytes } = await host.http(HOST_COMPATIBILITY_PATH);
+    return readDshCompatibility(JSON.parse(Buffer.from(bytes).toString('utf8')));
+  } catch (error) {
+    if (!(error instanceof CliLiveError || error instanceof SyntaxError)) throw error;
+    return undefined;
+  }
+}
+
 export async function runDoctor(
   values: { offline?: boolean; home?: string; host?: string },
   io: BotCreateCliIo,
@@ -69,6 +85,7 @@ export async function runDoctor(
   let errors: DiagnosticLogList | undefined;
   let source: 'host' | 'offline' = 'offline';
   let fallback: string | undefined;
+  let runningDshVersion: string | undefined;
   let host: Awaited<ReturnType<typeof connect>> | undefined;
   if (values.offline === true) {
     fallback = 'offline-requested';
@@ -84,6 +101,14 @@ export async function runDoctor(
   } else {
     try {
       host = await connect();
+      const compatibility = await runningHostCompatibility(host);
+      runningDshVersion = compatibility?.dshVersion;
+      if (compatibility?.supported === false) {
+        throw new CliLiveError(
+          'unsupported-dsh-version',
+          'This Tobs version does not support the running DSH.',
+        );
+      }
       const { bytes } = await host.http(`/api/botharness/diagnostic-logs?${errorQuery}`);
       let parsed: unknown;
       try {
@@ -103,14 +128,31 @@ export async function runDoctor(
     } catch (error) {
       if (!(error instanceof CliLiveError)) throw error;
       fallback = error.code;
-      if (error.code === 'not-found' || (error.code === 'host-refused' && error.status === 404))
+      if (error.code === 'unsupported-dsh-version')
+        checks.push(
+          { id: 'host', status: 'ok' },
+          {
+            id: 'plugin',
+            status: 'fail',
+            code: error.code,
+            dshVersion: runningDshVersion,
+            supportedDshRange: TOBS_DSH_RANGE,
+            recommendedDshVersion: TOBS_DSH_RECOVERY_VERSION,
+            hint: `Back up the Profile, then roll back to DSH ${TOBS_DSH_RECOVERY_VERSION} and restart.`,
+          },
+        );
+      else if (
+        error.code === 'not-found' ||
+        (error.code === 'host-refused' && error.status === 404)
+      )
         checks.push(
           { id: 'host', status: 'ok' },
           {
             id: 'plugin',
             status: 'fail',
             code: 'plugin-not-loaded',
-            hint: 'The Host answers but the Tobs plugin did not load. Read the Host terminal output or its log, and the last update.',
+            supportedDshRange: TOBS_DSH_RANGE,
+            hint: 'Check that Tobs is enabled in this Profile and restart. Read the Host log if the problem persists.',
           },
         );
       else
@@ -186,7 +228,10 @@ export async function runDoctor(
     errors,
     source,
     ...(fallback === undefined || !offline ? {} : { fallback }),
-    environment,
+    environment:
+      runningDshVersion === undefined
+        ? environment
+        : { ...environment, dshVersion: runningDshVersion },
     checkedAt: now(),
     next: [
       `diagnostic-logs --kind error --limit 100${offline ? ' --offline' : ''}`,

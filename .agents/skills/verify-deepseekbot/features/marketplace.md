@@ -15,7 +15,6 @@
 - `packages/client/src/client/standing-import-usage.tsx`
 - `apps/mobile/src/marketplace/**`
 - `apps/mobile/src/ui/shell/marketplace-*`
-- `apps/mobile/src/ui/primitives/marketplace-topic-sheet*`
 - `apps/mobile/app/marketplace*.tsx`
 
 ## Terms
@@ -89,6 +88,10 @@ The Worker indexes public repositories tagged `tobs-skill`; each folder with a `
 3. **Add…** downloads and re-scans the files on the Host. Tick a Bot and **Global (every Bot)**, then **Add**. Prove canonical state: one commit `skills: add <name> from Marketplace` in the Bot's memory repository, `metadata.tobs-source/tobs-repository/tobs-hash` in its `SKILL.md`, `<DSH home>/skills/<name>/` for global, `rpc botharness/botSkills '{"slug":"<slug>"}'` lists it, typing `/<name>` in the Bot's composer offers it, and the Worker install count rises by one per target.
 4. Add again: the targets show the name conflict and the dialog asks to add renamed (`<name>-2`) or replace. `deepseekbot skills-add <id> --bot <slug> --confirm --on-conflict rename` gives the same result.
 
+### Read Skill rankings from the CLI
+
+With the Host pointed at a task-local Worker, run `deepseekbot market skills sections` before the daily job and expect three sections with empty entries. Seed listed Skills and receipts in both seven-day windows, then run the daily job. Compare each section's ordered Skills and scores with the corresponding `GET /v1/skills/sections/{section}` response. Run `deepseekbot market skills sections --section rising` and expect only Rising in the JSON array.
+
 ## All tab, Yours and the wide view
 
 1. Point the Host at a task-local Marketplace (Worker or a stub serving `/v1/sections/hot`, `/v1/skills`, `/v1/skills/<id>` with uploaded files, and `/v1/avatars/sections/hot`). Add one Skill to a Bot and globally, and a second Skill to the Bot only, with `marketplaceSkillReview` and `marketplaceSkillAdd`. Seed one `connector_accounts` row with status `expired` and one `active`.
@@ -125,6 +128,18 @@ The Worker HTTP coverage is in `packages/market/test/market-avatars.test.ts`. Th
 1. Sign the Host owner into a test Connect account on an isolated Marketplace and publish two Avatars. Apply one to a Bot. From **Avatars**, open the cube action **My uploads**. Compare the published rows and Apply Counts with `deepseekbot marketplace-avatar-mine`.
 2. Edit the name, description and tags. Compare the public detail and image with the original, and confirm that the image bytes are identical. Check that search finds the new name and tag, and that filtering by the old tag excludes the edited Avatar. Verify a Team member cannot open the dialog.
 3. Keep the Avatar detail open in a second browser. Delete the Avatar from My Avatars. Check that the listing disappears and the second browser displays **This Avatar is no longer available** when applying to a Bot. Confirm the Bot that already applied it still has the same bytes. Delete the test Connect account and check that the remaining listing and its R2 image are removed.
+
+## Marketplace topics on Tobs mobile
+
+The topic and tag filters (`ui/shell/marketplace-topics.tsx`) are a `SystemListSheet` (#5682). On iOS it is a SwiftUI `List` on the system sheet glass at the medium detent, with the native close button. On Android it is a Material `ModalBottomSheet` with `ListItem` rows. Neither paints a fill. The web build falls back to the `Sheet` shell.
+
+Use the native iOS and Android lanes, in light and dark, with the Marketplace loaded. No Host is needed for Bots topics. Avatar tags need `EXPO_PUBLIC_MARKETPLACE_AVATARS=on`.
+
+1. Open **Marketplace** and tap **Topics / 主题** in the header. The sheet lists **All topics / 全部主题** and then each topic with its count. A loading row shows while the list refreshes, and an error note with **Retry** replaces it on failure.
+2. Pick a topic. The sheet dismisses and the visible cards match the topic filter (`deepseekbot marketplace-list --topic <topic>`, or the `topic=` request).
+3. Reopen it. The chosen topic has the trailing checkmark, and **All topics** clears the filter.
+4. Dismiss it by swipe-down, by the close button on iOS, and by Back on Android. Each time the screen underneath stays as it was.
+5. Repeat with **Avatars → tags**, which uses the same sheet with tag counts.
 
 ## Marketplace Avatars on Tobs mobile
 

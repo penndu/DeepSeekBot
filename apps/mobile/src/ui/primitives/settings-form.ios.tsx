@@ -49,19 +49,25 @@ export function SettingsForm({ header, testID, reordering, children }: SettingsF
   );
 }
 
-export function SettingsFormItem({ children }: { children: ReactElement }) {
+export function SettingsFormItem({
+  children,
+  row = false,
+}: {
+  children: ReactElement;
+  row?: boolean;
+}) {
   const place = useSettingsFormPlace();
   if (place === false) return children;
-  const row = <HostedRow>{children}</HostedRow>;
-  return place === 'section' ? row : <Section>{row}</Section>;
+  const hosted = <HostedRow row={row}>{children}</HostedRow>;
+  return place === 'section' ? hosted : <Section>{hosted}</Section>;
 }
 
-function HostedRow({ children }: { children: ReactElement }) {
+function HostedRow({ children, row }: { children: ReactElement; row: boolean }) {
   return (
     <VStack
       modifiers={[
         listRowInsets({ top: 0, leading: 0, bottom: 0, trailing: 0 }),
-        listRowBackground('clear'),
+        ...(row ? [] : [listRowBackground('clear')]),
       ]}
     >
       <RNHostView matchContents={{ vertical: true }}>

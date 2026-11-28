@@ -55,6 +55,9 @@ async function mount(add: (input: SessionBotInput) => Promise<unknown>) {
     [...node.querySelectorAll<HTMLElement>('[data-import-bot]')].map((item) => ({
       item,
       name: item.querySelector('input')!.value,
+      folders: [...item.querySelectorAll('[data-import-bot-folder]')].map((chip) =>
+        chip.getAttribute('data-import-bot-folder'),
+      ),
     }));
   const type = async (input: HTMLInputElement, value: string) => {
     const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!;
@@ -84,8 +87,11 @@ it('plans one Bot per folder from the 10 most recent sessions and lets the Human
   const view = await mount(add);
   try {
     expect(view.bots().map((bot) => bot.name)).toEqual(['api', 'web']);
-    expect(view.bots()[0]!.item.textContent).toContain('6 个会话 · api');
-    expect(view.bots()[1]!.item.textContent).toContain('4 个会话 · web');
+    expect(view.bots()[0]!.item.textContent).toContain('6 个会话');
+    expect(view.bots()[0]!.folders).toEqual(['/work/api']);
+    expect(view.bots()[1]!.item.textContent).toContain('4 个会话');
+    expect(view.bots()[1]!.folders).toEqual(['/work/web']);
+    expect(view.bots()[0]!.item.querySelector('[data-folder-badge="api"]')?.textContent).toBe('AP');
     expect(view.q('[data-intro-import-create]').textContent).toBe('创建 2 个 Bot');
 
     const web = view.bots()[1]!.item;
@@ -96,14 +102,23 @@ it('plans one Bot per folder from the 10 most recent sessions and lets the Human
     expect(folderBox('/work/web').checked).toBe(true);
     expect(folderBox('/work/api').checked).toBe(false);
     await view.click(folderBox('/work/notes'));
-    expect(view.bots()[1]!.item.textContent).toContain('6 个会话 · web、notes');
+    expect(view.bots()[1]!.item.textContent).toContain('6 个会话');
+    expect(view.bots()[1]!.folders).toEqual(['/work/web', '/work/notes']);
+    expect(
+      view.q('[data-import-bot-folder="/work/notes"]', view.bots()[1]!.item).textContent,
+    ).toContain('新工作区');
+    expect(
+      view.q('[data-import-folder="/work/api"] [data-import-folder-elsewhere]', editor).textContent,
+    ).toBe('也在 api');
 
     await view.click(view.q('[data-import-folder-toggle="/work/api"]', editor));
     await view.click(view.q('[data-import-session="api-5"] input[type="checkbox"]', editor));
-    expect(view.bots()[1]!.item.textContent).toContain('7 个会话 · api、web、notes');
+    expect(view.bots()[1]!.item.textContent).toContain('7 个会话');
+    expect(view.bots()[1]!.folders).toEqual(['/work/api', '/work/web', '/work/notes']);
     expect(folderBox('/work/api').indeterminate).toBe(true);
     await view.click(folderBox('/work/web'));
-    expect(view.bots()[1]!.item.textContent).toContain('3 个会话 · api、notes');
+    expect(view.bots()[1]!.item.textContent).toContain('3 个会话');
+    expect(view.bots()[1]!.folders).toEqual(['/work/api', '/work/notes']);
 
     await view.click(view.q('[data-import-bot-add]'));
     expect(view.bots()).toHaveLength(3);
