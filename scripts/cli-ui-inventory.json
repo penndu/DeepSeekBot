@@ -2,6 +2,13 @@
   "version": 1,
   "groups": [
     {
+      "id": "host-compatibility",
+      "description": "Read the running DSH version independently of the Tobs core bridge.",
+      "scope": "Local Host",
+      "surfaces": ["route:packages/client/src/index.ts:HOST_COMPATIBILITY_PATH"],
+      "commands": ["doctor"]
+    },
+    {
       "id": "host-relationships",
       "description": "Reciprocal Host approval, independent client enrollment and relationship disconnection.",
       "scope": "Local Host",

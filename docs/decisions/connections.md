@@ -179,6 +179,8 @@ Tobs keeps the [DSH admission floor](release.md#adr-0087) and probes tool API sh
 
 The daily canary checks the npm `next` release until that version passes. It starts a Bot DM and accepts a reply or a model-credential refusal as evidence that Orchestrator setup reached the model boundary. Any degraded capability in the canary run fails qualification.
 
+Tobs 1.8 distinguishes the current Channel runtime support window (`>=0.2.0-0 <0.2.3-0`) from the open installation floor. The UI Plugin reports the native running DSH version through a read-only Owner route independent of the core Plugin. Web/Desktop startup and online `doctor` can explain a version mismatch even if the core Plugin fails to activate. A missing roster route also stops live subscriptions at startup and shows Profile recovery guidance. Normal transport errors retain their reconnect path.
+
 Why: An open floor admits compatible Hosts as they ship. Capability-specific handling preserves working turns across API changes, and the canary exposes a degraded setup before it becomes routine.
 
 Enforced by: [native API compatibility](../../packages/core/test/native-agent-compat.test.ts), [Host cast guard](../../scripts/check-host-casts.mjs), [canary results](../../scripts/test/dsh-canary.test.mjs), and [scheduled canary](../../.github/workflows/dsh-canary.yml).

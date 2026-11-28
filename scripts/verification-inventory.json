@@ -115,6 +115,13 @@
       "task": 3570
     },
     {
+      "id": "dsh-host-compatibility",
+      "label": "Channels and doctor report unsupported DSH and missing routes",
+      "source": "packages/client/src/client/host-compatibility.ts",
+      "guide": ".agents/skills/verify-deepseekbot/features/dsh-host-compatibility.md",
+      "task": 5720
+    },
+    {
       "id": "assignment-report-continuation",
       "label": "Accepted Assignment Report identity, continuation, restart and refusals",
       "source": "packages/core/src/runtime/assignment-report-reader.ts",
