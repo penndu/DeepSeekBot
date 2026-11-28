@@ -19,7 +19,7 @@ export default function PairTailscaleScreen() {
       <PairScanner
         steps={
           params.mode === 'private'
-            ? t.pairChoice.privatePath
+            ? t.pairChoice.connectPath
             : params.mode === 'lan'
               ? t.pairChoice.lanPath
               : t.pairChoice.tailscalePath

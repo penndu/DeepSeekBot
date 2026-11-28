@@ -126,6 +126,8 @@ it('starts public direct in one action and offers a QR only after readiness', as
   const direct = { id: 'direct', mode: 'direct', enabled: true } as const;
   await renderDirect({ ...direct, state: 'error', issue: 'direct-port-busy' });
   expect(host.textContent).toContain(t('privateTunnel.direct.portBusy'));
+  expect(host.textContent?.split(t('privateTunnel.title'))).toHaveLength(2);
+  expect(host.textContent?.split(t('privateTunnel.routes.error'))).toHaveLength(2);
   expect(button(t('privateRelay.pair'))).toBeUndefined();
   await renderDirect({ ...direct, state: 'connected', origin: 'https://public.example.test' });
   await act(async () => button(t('privateRelay.pair'))?.click());
