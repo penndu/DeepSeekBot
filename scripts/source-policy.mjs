@@ -11,6 +11,7 @@ import {
   appliesToStoreSubscriptions,
   findStoreSubscriptions,
 } from './store-subscription-policy.mjs';
+import { isTableOwnerSource, tableOwnerWriteAnnotation } from './table-owner-sql.mjs';
 
 const codeExtensions = new Set(['.js', '.jsx', '.ts', '.tsx', '.mjs', '.cjs', '.mts', '.cts']);
 const sourceExtensions = new Set([...codeExtensions, '.astro', '.css']);
@@ -74,6 +75,7 @@ function issue(path, source, kind, offset, token) {
 
 function isException(path, item) {
   if (item.kind !== 'comment') return false;
+  if (isTableOwnerSource(path) && tableOwnerWriteAnnotation(item.token)) return true;
   if (item.token === '#!/usr/bin/env node' && item.line === 1 && path.startsWith('scripts/'))
     return true;
   if (
@@ -85,6 +87,13 @@ function isException(path, item) {
   if (
     path === 'apps/docs/src/components/ui/search/providers/pagefind.ts' &&
     item.token === '/* @vite-ignore */'
+  )
+    return true;
+  if (
+    /^apps\/mobile\/(?:src|app)\//u.test(path) &&
+    /^(?:\/\/ sheet-choice-exempt: \S.{11,}|\/\* sheet-choice-exempt: \S.{11,}? \*\/)$/u.test(
+      item.token,
+    )
   )
     return true;
   if (item.line === 1 && item.column === 1 && item.hash === licenseHeaderHashes.get(path))

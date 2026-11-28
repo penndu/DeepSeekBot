@@ -4,6 +4,7 @@ import { createRoot } from 'react-dom/client';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { ConnectPanel } from '../src/client/connect-panel.js';
 import { PairedDevicesSettings } from '../src/client/paired-devices.js';
+import { PrivateRelaySettings } from '../src/client/private-relay-settings.js';
 import { zhTranslate } from '../src/client/locale.js';
 
 vi.mock('@deepseek-ai/dsh-client-ui-primitives', async () => ({
@@ -66,6 +67,45 @@ afterEach(async () => {
   host.remove();
   vi.unstubAllGlobals();
 });
+
+it.each([
+  { admissionMode: 'shared' as const, label: '中继准入：设备共用' },
+  { admissionMode: 'per-device' as const, label: '中继已使用独立设备准入，无需迁移。' },
+])(
+  'shows the current Docker relay admission mode: $admissionMode',
+  async ({ admissionMode, label }) => {
+    await act(async () =>
+      root.render(
+        <PrivateRelaySettings
+          t={zhTranslate}
+          status={{ state: 'connected', origin: 'https://relay.example.com', admissionMode }}
+          refresh={async () => {}}
+          pair={() => {}}
+        />,
+      ),
+    );
+    expect(host.querySelector('[data-private-relay="connected"]')?.textContent).toContain(label);
+  },
+);
+
+it.each(['connecting', 'error'] as const)(
+  'keeps the relay address visible without showing stale admission mode when %s',
+  async (state) => {
+    const origin = 'https://relay.example.com';
+    await act(async () =>
+      root.render(
+        <PrivateRelaySettings
+          t={zhTranslate}
+          status={{ state, origin, admissionMode: 'shared' }}
+          refresh={async () => {}}
+          pair={() => {}}
+        />,
+      ),
+    );
+    expect(host.querySelector('[data-private-relay-origin]')?.textContent).toContain(origin);
+    expect(host.textContent).not.toContain('中继准入：设备共用');
+  },
+);
 
 it('hides the Connect section when the Host has no account support', async () => {
   snapshot = devices();

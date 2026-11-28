@@ -231,6 +231,7 @@ deepseekbot skills-list --bot <bot-id> --session <session-id> [--query <text>]
 deepseekbot skills-memory --bot <bot-id>
 deepseekbot skills-show <name> --owner bot:<bot-id>
 deepseekbot skills-remove <name> --bot <bot-id> --confirm
+deepseekbot market skills sections [--section hot|new|rising]
 deepseekbot marketplace-skill-list [--query <text>] [--cursor <n>]
 deepseekbot marketplace-skill-detail <skill-id>
 deepseekbot skills-add <skill-id> --bot <bot-id>[,<bot-id>...] [--on-conflict replace|rename] [--review <review-id> --confirm]
@@ -271,6 +272,8 @@ Trusted effect declarations describe tool calls on approval cards; they do not b
 
 `skills-memory --bot <bot-id>` lists the Project Skills in that PersonaBot's own Memory Repository, the same list as its profile's **Skills** card: root `.dsh/skills` before `.agents/skills`, model-only Skills included (`userInvocable: false`), Workspace Skills excluded. `skills-show <name> --owner <host|bot:<bot-id>|workspace:<workspace-id>>` returns that Skill's full text. `skills-remove <name> --bot <bot-id> --confirm` deletes the Skill folder (or flat `.md` file) from the Memory Repository and commits `skills: remove <name>`, so git history can restore it (uncommitted edits are committed first as `skills: save <name> before removal`; a folder holding git-ignored files refuses with `skill-has-ignored-files`, because history could not restore them); the open `/` menu updates through the live catalog event. Without `--confirm` it refuses. There is no disable switch. A missing Skill refuses with `skill-not-found`.
 
+`market skills sections` reads the Hot, New, and Rising Marketplace Skill rankings from the Host. Use `--section` to keep one section in the returned JSON array. The Host returns `marketplace-unavailable` when it cannot read the rankings.
+
 `marketplace-skill-list` searches the Skills section of the Marketplace: Indexed Skill Repositories (public GitHub repositories with the `tobs-skill` topic), one entry per `SKILL.md` folder, ordered by installs then stars. `marketplace-skill-detail <skill-id>` returns the entry's `SKILL.md`, file list, `scripts` and scan `findings`. `skills-add <skill-id>` without `--confirm` downloads the listed commit's files, scans them again on the Host, and prints the review (`verdict`, `findings`, `scripts`, `files`, `conflicts`) plus the Bots you may add to; nothing changes. Show that review to the Human, then repeat with `--review <reviewId> --confirm`; the add uses exactly the files of that review, even if the entry was refreshed since. `--bot` adds to each named Bot you own: it writes `.agents/skills/<name>/` in the Memory Repository and commits `skills: add <name> from Marketplace (<owner>/<repo>)`. `--global` adds a Host Skill under `<DSH home>/skills/<name>/`, visible to every Bot unless a Bot has its own Project Skill with that name; only the Host owner (or the owner's Bots) may. The written `SKILL.md` records `metadata.tobs-source` (the entry id), `tobs-repository` and `tobs-hash`. A name already taken refuses with `skill-exists` unless `--on-conflict replace` (overwrite the folder) or `rename` (add as `<name>-2`). A Skill whose files hold a download-and-execute pattern refuses with `skill-blocked`; a review older than 30 minutes refuses with `review-expired`. Each Bot target and the global target count one Install Receipt.
 
 `tool-approval-status` returns `status` and, while the card is still `pending`, its `expiresAt`, the time the Web card counts down to. `--outcome allowed-always-kind` is the `secret_cli` card's "Always allow this kind": it allows this call and saves a rule for the same program, account and environment variable names, which `tool-approval-rules` lists with kind `secret-cli`; any other card refuses it.
@@ -281,6 +284,11 @@ For a pending Shell card, `tool-approval-status` also returns `shellSuggestions`
 question can be answered after restarting the Host; keep its original Channel and card IDs.
 Cold recovery resumes the original native call and preserves Memory, but does not create a new
 Inbox Admission or passive Memory observation. Missing, archived or revoked owners still refuse.
+A timed question whose native continuation can no longer accept an answer is closed.
+`user-question-status` returns `expired` and `user-question-answer` returns `question-expired`.
+Ask the Bot again for a new question.
+A temporary delivery refusal returns `question-delivery-retry`. The card stays pending and
+you can retry the same answer.
 Read `diagnostic-logs` or export them to inspect `native-question-input-refused` with a stable
 `phase` and `reason`; these records omit prompts, answers and exception messages.
 
@@ -529,6 +537,7 @@ deepseekbot im-app-status discord
 deepseekbot im-bind <bot-id> --app <app-id>
 deepseekbot im-status <bot-id>
 deepseekbot im-status <bot-id> --read-mode saved
+deepseekbot im-connections [--read-mode saved|status]
 deepseekbot messaging-grants <bot-id> --read-mode status
 deepseekbot channel-bridges <channel-id> --read-mode saved
 deepseekbot channel-ingests <channel>
@@ -543,6 +552,8 @@ deepseekbot im-app-remove discord --app <app-id>
 `im-status` and `messaging-grants` include process-local `recovery` metadata: `retrying` with `reason`, `attempt`, `nextRetryAt`, or `action-required` with `reason`. Temporary provider readiness failures retry exponentially from 250 ms to a 30 s cap until recovery. Host restart reconstructs receivers from enabled bindings and grants. `im-reconnect` uses the existing Owner and current revision without changing conversation access. Failed mutations are reported, never automatically replayed.
 
 `im-status`, `messaging-grants` and `channel-bridges` support `--read-mode saved|status`. `saved` returns local configuration promptly with `checks: pending`; capability/availability fields are not verified permissions. `status` checks only bound accounts and grants with `checks: complete`, sharing account inspections only within the current request. Omitting the flag retains full app/setup discovery. Mutations reject this flag and keep their fresh Owner checks. See [ADR-0343](decisions/im-providers.md#adr-0343).
+
+`im-connections` lists App Bindings for all Bots on the Host, including paused bindings and bindings whose Provider is unavailable. It requires the Host Owner. The default `status` checks each bound account. Use `--read-mode saved` for the same inventory without Provider checks (`checks: pending`). `canOpenSettings` indicates whether the Host Owner also owns the Bot.
 
 ### IM messaging, approvals and failure alerts from the CLI
 
@@ -959,8 +970,17 @@ does not resolve Inbox or conclude the turn. `bot-trace --session direct` record
 `action: "inspect" | "drop" | "react"` and explicit `channel_id`, with the required draft or
 reaction references. It is available through `bot-tool` as well. The model sees only
 `bot_send_message` for delivery; old send names remain direct-CLI compatibility commands.
-Proactive colleague text uses `bot_id`; reachable external posting uses `binding_id` with
+Proactive colleague messages use `bot_id`; reachable external posting uses `binding_id` with
 `conversation_id`. These target forms are exclusive with the other destination fields.
+
+For a local `bot_id`, pass up to ten references returned by `channel_attachment_import` in
+`attachments`. Set `body` to an empty string for a file-only message. The import limit is 25 MiB
+per file. Remote Bot DMs accept text. A `committed` receipt with `notWoken` means the Channel
+message was saved and the listed Bots did not receive an Inbox admission. A `send-streak`
+refusal ends a turn after three consecutive sends to the same destination without other work.
+`collaboration-hop-limit` reports the attempted hop and the configured depth limit. A new Human
+DM or @-mention can start a new chain. Use `diagnostic-logs --kind error` to find
+`bot-send-message` entries with the reason and applicable limit.
 
 `bot-tools` lists the tools the runner can call with their input schemas. `bot-tool` reads the arguments as a JSON object on stdin and runs the same tool code a Bot turn runs, with the tool's own argument validation, membership and permission checks; it returns `{slug, tool, sessionId: "direct", result}`. There is no inbound Channel, so pass `channel_id` where a turn would default to it. A direct read does not mark Inbox items as seen. A Bot-to-Bot send requires `--cause-event <source-event-id>` naming a real Source Event admitted to this Bot; the Host checks admission ownership, current Channel membership and the source-effect fence. A missing cause still fails, and another Bot's source returns `source-unavailable`. The flag supplies causation separately from the tool's single destination. Failures exit non-zero with a code: `tool-not-direct` for a tool that only works inside a Bot turn (waiting on an Assignment, question cards, Memory branch switches, workspace grant requests, images for the model), `invalid-args`, `unknown-bot`, `bot-paused`, or `tool-failed` with the tool's own message. Each call is kept in the Host's recent direct-call log, which `bot-trace --session direct` returns; it lasts until the Host restarts.
 
@@ -1522,6 +1542,30 @@ deepseekbot connector-key-clear --confirm
 
 `connector-search [query]` lists the apps you can connect: the featured apps that match come first, then every matching app Composio supports (about 2,000), with `next` as the `--cursor` for the following page. Chinese words match the featured apps only; English words such as `crm` or `email` search all of Composio. Without a key it returns only the featured apps. A Bot's `connector_catalog` uses the same search. `connector-reconnect <account-id>` signs an expired or failed account in again: it disconnects the old Composio account, prints a new sign-in link and keeps the account's Bot grants. `connector-connect` prints a sign-in link; open it, sign in to the service, then run `connector-refresh` until the account is `active`. `read` lets a Bot look things up; `write` also lets it send, create or change. A Bot reaches its accounts through `mcp__composio__` tools, and a read-only grant refuses any tool that would change the service. A Bot can also call `connector_catalog` to see what it can use and `connector_request` to ask the Owner for an account on an approval card.
 
+### App connections (Google Workspace with your OAuth client)
+
+Run these as the Host Owner. In Google Cloud, enable the Gmail API, Google Calendar API, and People API. Create an OAuth client of type **Web application**. Add the exact `redirectUri` from `connector setup google` to its authorized redirect URIs. Open sign-in links in a browser on the Host that runs DeepSeekBot.
+
+```bash
+deepseekbot connector setup google
+deepseekbot connector add google --client-id <client-id> --client-secret-stdin < google-client-secret.txt
+deepseekbot connector login google --account Work
+deepseekbot connectors
+deepseekbot connector-grant <bot-id> <account-id> --access read
+```
+
+The login command prints the consent link. Sign in with the Google account you want to connect. Use a different label to connect a second account. An existing label signs in to the same account again and keeps its Bot grants.
+
+New accounts request read scopes. To enable drafting, sending, and event creation, grant a Bot `write` and run `connector-reconnect <account-id>` to approve the additional scopes at Google. Each write asks for Tool Approval. Read grants permit mail, primary calendar, and contact lookups when another Bot has Write on the same account.
+
+The Host keeps the client secret and refresh tokens in DSH credentials. Google access tokens expire after about an hour. Set up the OAuth client and sign in to grant offline access. For an External app in **Testing**, refresh tokens expire after seven days. Publishing the app **In production** makes it usable with an unverified-app screen and a 100-user cap. A Google Workspace organization can choose **Internal** for use within that organization. [Google OAuth setup and limits](https://developers.google.com/identity/protocols/oauth2/web-server)
+
+```bash
+printf '%s\n' '{"query":"in:inbox"}' | deepseekbot bot-tool <bot-id> google_gmail_search --args-stdin
+```
+
+Other direct tools are `google_gmail_read`, `google_gmail_draft`, `google_gmail_send`, `google_calendar_list_events`, `google_calendar_create_event`, and `google_contacts_search`. Include the `account` label when multiple granted accounts can run the tool. Check the resulting message or event before retrying a write whose result was interrupted.
+
 ### App connections (remote MCP)
 
 Many services publish a remote MCP server that you connect by signing in, with no Composio key. PostHog, Notion, Linear, Sentry, Atlassian, Stripe, HubSpot, Vercel, Supabase, Figma and Canva are featured, and `connector-mcp-search` also searches the public [MCP Registry](https://registry.modelcontextprotocol.io). The Host finds the server's sign-in through OAuth discovery, registers itself as a client, and opens the sign-in page with PKCE; the page returns to the Host and the account turns `active`. When the Host has a public https address (Tobs Connect, a Tailscale HTTPS address, or an https address you serve it on), the sign-in returns to `/botharness-device/connectors/oauth/callback` there, so you can open the link on your phone or any other device; otherwise it returns to `/botharness/connectors/oauth/callback` on This Host. A sign-in link stays valid for 60 minutes. Tokens stay in the Host credential store and the Host refreshes them before they expire; when a refresh fails the account shows as expired and `connector-reconnect` signs it in again. A server that needs no sign-in is active at once.
@@ -1852,7 +1896,10 @@ printf '%s' '{"token":"<preview.token>"}' | deepseekbot bot-delete-confirm <bot-
 # Only after explicitly reviewing erasure of the owner's displayed Memory folder:
 printf '%s' '{"token":"<preview.token>"}' | deepseekbot bot-delete-confirm <bot-id> --confirmation-stdin --confirm --erase-memory
 deepseekbot bot-delete-retry <bot-id> --confirm
+printf '%s' '{"token":"<fresh preview.token>"}' | deepseekbot bot-delete-retry <bot-id> --confirm --confirmation-stdin
 ```
+
+`preview.dependencies.dmChannelsToArchive` lists the DMs that deletion archives along with their history. Archived DMs leave the Channel list and their messages are unavailable through Channel reads. The Host retains the stored history for attribution. For a Bot deleted on an older Host, run `bot-delete-preview` again and pipe its fresh token to the last command above. This archives the listed DMs independently of any pending Memory cleanup.
 
 Deletion retains Memory by default. `--erase-memory` selects the exact owner-reviewed Memory directory, only when `preview.eraseAvailable` permits it; caller-selected paths are rejected. `bot-delete-memory-folder` returns the validated `{target:{path,relativePath,kind}}` for inspection, not arbitrary filesystem access. Preview tokens, dependency scope and path ownership checks remain authoritative. Deletion retry continues the already accepted retention/erasure choice; it cannot change that choice. Scoped confirm and retry require a fresh Human decision each time, including under full access, remembered rules or automatic approval. Both Human commands now require `--confirm`, so update existing cleanup scripts. Any Bot, Tob included, can be archived or deleted; the preview carries `lastAppManager: true` when the Bot is the last one with "Manage the App". Names, personality text and imports never grant an App management grant.
 
@@ -2467,6 +2514,8 @@ printf '%s' '{"version":1,"session":"agent-qa-0001","entries":[{"ts":17800000000
 
 `doctor` also consumes diagnostic completeness: an unavailable primary warns with `log-unavailable` and skips the error count; a missing home retains `not-found`. A readable log with known evidence gaps warns with `partial-evidence`, and any displayed count is only the observed count, with the same completeness metadata.
 
+With `--host`, `doctor` reads the running DSH version through the Tobs UI Plugin, independently of the main Tobs bridge. An unsupported runtime reports `unsupported-dsh-version`, `supportedDshRange` and `recommendedDshVersion`. If the diagnostic log route is missing, `plugin-not-loaded` prompts you to check whether Tobs is enabled in that Profile and restart. On older or offline installations the DSH version, when available, describes the CLI's local installation.
+
 `diagnostic-logs` returns newest entries first (`source`, `category`, `level`, `code`, `session`, `fields`) and `source` (`host` or `offline`); like the export it falls back to reading `logs.db` directly, with `--offline` and `--home` for the same purpose. The export ZIP holds `manifest.json` (range, versions, counts, redaction hits), `logs.jsonl` and a readable `timeline.txt`; home paths, tokens, secrets and emails are replaced, and the file is created exclusively. When the Host cannot be reached, cannot log in, or the plugin did not load, `diagnostic-logs-export` reads `$DSH_HOME/botharness/logs.db` directly and builds the same redacted ZIP; `--offline` skips the Host, `--home` points at another DSH home, and the result reports `source: "offline"` with the `fallback` reason. Besides Client entries, the log holds one `bot-turn` row per Bot turn (model, first-token and total time, steps, tool calls and errors, outcome; no message text), one `messaging-inbound` row per IM event (`handled`, `skipped` with a reason, or `refused`), and the Host's structured `{"event","phase"}` lines such as `messaging-outbox` as fielded rows. `diagnostic-log-record` writes Client entries the way the Web Client does, for agent QA; refusals are `invalid-report`, `report-too-large`, `rate-limited` (600 entries per minute) and `persistence-unavailable`.
 
 ### Bug reports
@@ -2505,6 +2554,8 @@ same report ID. To edit it, explicitly refresh the preview. Receipt returns `rep
 
 Submission uses the existing PostHog ingest path without extra configuration. No dedicated receiver or private archive storage is deployed. See [feedback and local diagnostics](message-feedback.md).
 
+When upload fails, `feedback-submit` returns `feedback-failed`. Read `error.details.reason` for `network`, `timeout`, `auth`, or `receiver-error`. For `auth` and `receiver-error`, `error.details.status` is the receiver's HTTP status. The same preview token and rating can be retried while the preview is valid.
+
 ### Failed-turn feedback
 
 `feedback-preview` accepts `failureTurn: true` alongside the canonical failed message's `channelId` and `messageId` in stdin JSON. Its frozen preview includes `uploadEvidence`: only the matching turn input and tool call/result events, redacted and capped at 128 KiB. Ambiguous/missing turn identity and oversized evidence refuse instead of uploading a whole Session. `feedback-submit --confirm` uploads that frozen turn with rating/tags/comment to the existing feedback endpoint. The diagnostic ZIP stays a separate download. Ordinary feedback keeps its existing metadata-only POST.
@@ -2513,11 +2564,30 @@ Submission uses the existing PostHog ingest path without extra configuration. No
 
 After a Bot has a live Orchestrator Agent, `bot-tools` also lists its registered `ask_secret`, `protected_cli`, `secret_http`, `secret_cli` and `secret_mcp_connect` tools. Invoke them with `bot-tool <bot-id> <tool> --args-stdin`. Arguments are a JSON object on stdin; never put private values or references in shell arguments. The runner uses the existing Agent and native tool execution/approval pipeline without calling the model or creating a new source. Missing live registration is refused. An execution approval can be pending while the command waits; use the usual approval commands or Web card. Private arguments/results are omitted from both direct and native diagnostic traces.
 
+Pass `{}` on stdin to `bot-tool <bot-id> list_secret_accounts --args-stdin` to list the exact account names the live Bot can look up. The Owner can also use `ask-secret-accounts <bot-id>` without a live Agent. `ask_secret` defaults to `mode: "reuse"`. A lookup miss returns `not-found` and those same names without opening a card. Use `mode: "collect"` only when the Human requests setup or agrees to enter new values, and tell them what to enter in `purpose`. If they cancel, confirm in chat before trying again. The Host refuses the same account and fields in that conversation for five minutes with `private-input-declined`.
+
 Execution approvals follow the authenticated caller's Bot DM, bound to the live Agent Session and exact direct call ID. Concurrent callers keep separate destinations; completing or cancelling a call releases only its routing record. Human decision permissions still apply, and opening a new secret-input card still requires a current Human Source Event and existing credential authorization. This routing also covers a read-only `secret_http` GET when the existing input policy requires approval. Direct-call review uses the selected template and pending input without copying the borrowed Session history into the Reviewer.
 
 For several IM requests in one turn, call `ask_secret` with the existing account and field declaration plus the exact accepted `source_event_id` of the request being handled before consuming the references. Configured accounts reuse their values without another card or a Web notification address. Web and Schedule reuse omit the selector. `private-source-required` supplies this recovery; `private-source-invalid`, `private-source-unavailable`, `private-source-ambiguous`, `private-source-revoked` and `private-account-unavailable` distinguish the other refusals. Do not retry an unchanged operation, choose a historical source, or treat a Host refusal as a remote outage. Conflicting account associations require a new turn; revocation remains authoritative.
 
 ## Private connection (no Docker)
+
+### Public direct connection
+
+`tobs private-direct-enable --confirm` starts public HTTPS on a Linux Host. Use `--hostname <name>` to select a DNS name. Read the `direct` entry in `tobs devices` → `privateRoutes` and wait for `connected` before running `tobs device-offer --route-id direct --out /absolute/private/path`. `tobs private-route stop direct --confirm` pauses the route and `start direct --confirm` resumes it. `tobs private-direct-disable --confirm` removes its configuration. See [public direct connection](private-connect.md#public-direct-connection).
+
+### Self-hosted phone peer settings
+
+Run these commands against the Host that owns the connection.
+
+```bash
+deepseekbot private-peer show
+deepseekbot private-peer set-stun stun:ice.example.net:3478 stun:backup.example.net:3478 --confirm
+deepseekbot private-peer clear-stun --confirm
+deepseekbot private-peer disable --confirm
+```
+
+`set-stun` enables direct peers and replaces the full list with up to eight `stun:` URLs. The phone receives the list through its authenticated connection. The Host WebRTC implementation uses the first server. `clear-stun` enables local-address attempts without any STUN server. `disable` skips the direct attempt. The Host saves the setting across restarts and applies it on the next authenticated phone connection. See [Direct phone path](private-connect.md#direct-phone-path).
 
 ### Independently managed private routes
 
@@ -2549,7 +2619,15 @@ An invitation admits only connected private routes. Updated phones retain at mos
 
 ## Docker private connectivity
 
-`private-connect --hostname <https-origin> --token-stdin --confirm` claims an unclaimed private Docker relay through the authenticated local Host. The setup key comes only from stdin, never command arguments. `devices` reports `privateRelay` state; `device-offer --out <absolute-new-file>` writes the sensitive pairing invitation after the relay is connected. Use `device-requests`, `device-approve-key` and `device-revoke` for exact-device approval and revocation. See [private deployment](private-connect.md). A failed/unknown claim is not automatically replayed, and no official fallback is selected.
+`tobs private-connect --code-stdin --confirm < connect.code` claims a private Docker relay through the authenticated local Host. Read the connect code from a protected file or other stdin source. If the code expires, run `tobs-relay add-host --reissue <name>` on the relay server. For a legacy setup key, use `private-connect --hostname <https-origin> --token-stdin --confirm` and supply the key through stdin. `devices` reports `privateRelay` state; `device-offer --out <absolute-new-file>` writes the sensitive pairing invitation after the relay is connected. Use `device-requests`, `device-approve-key` and `device-revoke` for exact-device approval and revocation. See [private deployment](private-connect.md). A failed/unknown claim is not automatically replayed, and no official fallback is selected.
+
+Add `--wait` to include the first observed control connection result in `private-connect` output. A successful claim can return `status.state: "error"` with an `issue`. The possible connection issues include `private-relay-busy`, `private-relay-owner-refused`, `private-relay-upgrade-refused`, and `private-relay-unreachable`. If the command returns while still connecting, use `devices` to check current status. See [relay recovery](private-relay.md#failures-and-recovery).
+
+`deepseekbot private-connect --relay-admission v3` lists the approved devices whose old app builds would lose access and returns a `revision`. Run `deepseekbot private-connect --relay-admission v3 --confirm --revision <revision>` with the revision you reviewed to permanently switch to per-device admission and retire the shared token. If the list changes, the Host returns `private-relay-migration-devices-changed`. List the devices again before confirming. Affected devices can reconnect after updating their app. `deepseekbot devices` reports `privateRelay.admissionMode` as `shared` or `per-device`.
+
+If the relay already uses per-device admission, preview and confirm succeed with `private-relay-already-per-device` and explain that no migration is needed. A connected v1/v2-only relay returns `private-relay-v3-unsupported` and asks for a v3 upgrade. If a relay returns HTTP 403 for the saved device bearer, `device-probe` reports `device-revoked`. A pairing saved before migration first tries the shared bearer and can report the same result when its derived device bearer is also refused.
+
+With a configured private relay, `device-revoke` also reports `relayAdmission`. `removed` means the v3 relay acknowledged the update. `pending` means the Host revoked the device and the relay update still needs confirmation. `legacy` means the connected relay uses v1/v2 shared admission.
 
 ### Same-account Connect enrollment
 
@@ -2621,6 +2699,28 @@ deepseekbot team-mode transfer-owner bob --password-stdin --confirm
 When editing a role from an earlier `roles list`, pass its `revision` as `--expected-revision`.
 If the Host returns `stale-role`, read the role again and review the latest grants before retrying.
 Without the flag, `roles update` reads the current revision using the same caller as the update.
+
+```sh
+deepseekbot roles bot-scope <roleId>
+deepseekbot roles bot-scope-set <roleId> --expected-revision <revision> --expected-editable-bots-revision <editableBotsRevision> --set selected:<slug>,<slug>
+deepseekbot roles bot-scope-set <roleId> --expected-revision <revision> --set all
+deepseekbot bots access-directory
+deepseekbot bots access-roles <slug>
+deepseekbot --as <username> roles channels <roleId>
+deepseekbot --as <username> bots channels <slug>
+```
+
+Use the revision from `roles bot-scope` when saving. For selected scope, also pass its `editableBotsRevision`. `selected:` replaces the editable selections on
+public Bots with role audiences. An empty list clears those selections. The Host Owner and eligible role
+managers who already hold the grant can choose `all` to cover all current and future public Bots.
+The explicit selections stay saved. Each Bot row reports its `audience` (`everyone`, `roles` or
+`members`) and whether it is `editable`; only role-audience Bots can be selected for a role.
+The Bot access directory lists Bots whose access the caller can inspect. `access-roles` shows the
+role sources. Active invitees are visible to callers with `members.manage`. A private Bot's access is visible to its owner only.
+
+Both Channel reads return JSON and accept `--as <username>`. `roles channels` requires `roles.manage` or `members.manage`. It returns `autoJoin` for public and matching role-visible Channels, and `overrides` for Channels with a policy row for the role. Entries can appear in both groups and identify the Channel and its `permissions` tab. Private Channels require an invitation.
+
+`bots channels` uses the same Bot owner and manager rules as `bots access-roles`. It returns readable `channels`, `dmMembers` who can currently DM the Bot, and `recentInteractions`. Callers without `members.manage` see only their own entry in `dmMembers`. Recent interactions are metadata from the caller’s readable internal DMs with the Bot. The result includes the latest non-notice message timestamp per DM from the past 30 days, newest first, up to 20 entries.
 
 `--deny` lists permissions the role denies. A deny on any of a member's roles wins over an allow on another; a role cannot allow and deny the same permission. `roles effective [<username>]` shows each permission as granted, denied or unset with the roles it comes from; without a username it shows your own.
 

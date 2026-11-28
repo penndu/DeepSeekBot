@@ -5,7 +5,9 @@ import type { RemoteHost, RemoteHosts } from './remote-hosts.js';
 import { AppearanceError, object } from './appearance.js';
 import {
   connectionMutationSchema,
+  privateRouteIdSchema,
   type ConnectionMutation,
+  type PrivateRouteId,
 } from '../../../core/src/devices/connection-operation.js';
 import { isLanRoute, isConnectRoute } from '@botharness/host-protocol/route';
 
@@ -99,7 +101,7 @@ export interface ManagedHost {
   name: string;
   devices: { id: string; name: string; revoked: boolean; current: boolean }[];
   stops: StopKind[];
-  privateRoutes: { id: 'quick' | 'custom'; origin: string; state: string; revision?: string }[];
+  privateRoutes: { id: PrivateRouteId; origin: string; state: string; revision?: string }[];
   accountState: string;
   lanState: string;
   lanPort?: number;
@@ -150,9 +152,10 @@ async function inspect(
   if (Array.isArray(body.privateRoutes)) {
     for (const raw of body.privateRoutes) {
       const route = object(raw);
-      if ((route.id === 'quick' || route.id === 'custom') && typeof route.state === 'string')
+      const id = privateRouteIdSchema.safeParse(route.id);
+      if (id.success && typeof route.state === 'string')
         privateRoutes.push({
-          id: route.id,
+          id: id.data,
           origin: typeof route.origin === 'string' ? address(route.origin) : '',
           state: route.state,
           ...(typeof route.revision === 'string' && route.revision.length

@@ -38,6 +38,7 @@ export type {
 export type ClientMode = 'dsh' | 'bot';
 
 export type ClientStatus = 'idle' | 'loading' | 'ready' | 'error';
+type RosterError = string | import('./host-compatibility.js').RosterHostFailure;
 
 export interface StandingLimitsView {
   soul: number;
@@ -478,7 +479,7 @@ export interface ClientState {
   bots: readonly BotSummary[];
   channels: readonly ChannelSummary[];
   status: ClientStatus;
-  error: string | undefined;
+  error: RosterError | undefined;
   query: string;
   memoryCommitIntent: { channelId: string; sha: string } | undefined;
   config: RosterConfig;
@@ -515,7 +516,7 @@ export interface ClientStore {
   setQuery(query: string): void;
   setMemoryCommitIntent(intent: { channelId: string; sha: string } | undefined): void;
   setConfig(config: RosterConfig): void;
-  setRosterStatus(status: ClientStatus, error: string | undefined): void;
+  setRosterStatus(status: ClientStatus, error: RosterError | undefined): void;
   setRoster(bots: readonly BotSummary[], channels: readonly ChannelSummary[]): void;
   setRosterPreviews(bots: readonly BotSummary[], channels: readonly ChannelSummary[]): void;
   applyActivity(snapshot: PersonaBotActivitySnapshot): void;

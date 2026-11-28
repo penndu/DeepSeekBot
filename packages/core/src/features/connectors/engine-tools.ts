@@ -3,11 +3,7 @@ import type { Agent } from '@deepseek-ai/dsh-agent';
 import type { ToolExecution } from '@deepseek-ai/dsh-tools';
 import { Client, StreamableHTTPClientTransport } from '@modelcontextprotocol/client';
 
-import {
-  composioAuthorizationScope,
-  connectorAccessMap,
-  runComposioInvocation,
-} from '../../connectors/mount.js';
+import { composioAuthorizationScope, connectorAccessMap, runComposioInvocation } from './plugin.js';
 import {
   CONNECTOR_TOOL_PREFIX,
   LEGACY_READ_REFUSAL,

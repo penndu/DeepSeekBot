@@ -254,6 +254,38 @@ describe('DM conversation', () => {
     expect(ids(target.getSnapshot()).filter((value) => value === id)).toHaveLength(1);
   });
 
+  it('discards only the chosen failed send and preserves any later Host entry', async () => {
+    const host = new FakeHost();
+    const channel = host.channel(DM);
+    seed(channel, 2);
+    const target = open(host);
+    await until(target, (snapshot) => snapshot.status === 'live');
+    host.failing.add('channelSend');
+    const discarded = target.send('failed send to discard');
+    const retained = target.send('failed send to keep');
+
+    target.discardFailed(discarded);
+    expect(target.getSnapshot().messages.find(({ id }) => id === discarded)?.delivery).toBe(
+      'pending',
+    );
+    await until(
+      target,
+      (snapshot) => snapshot.messages.filter(({ delivery }) => delivery === 'failed').length === 2,
+    );
+
+    target.discardFailed(discarded);
+    target.discardFailed('human-1');
+    target.retry(discarded);
+    expect(ids(target.getSnapshot())).toEqual(['human-1', 'bot-2', retained]);
+    expect(host.calls.filter(({ method }) => method === 'channelSend')).toHaveLength(2);
+
+    channel.append({ id: discarded, body: 'failed send to discard' });
+    const committed = await until(target, (snapshot) =>
+      snapshot.messages.some(({ id, revision }) => id === discarded && revision === 3),
+    );
+    expect(committed.messages.find(({ id }) => id === discarded)?.delivery).toBe('committed');
+  });
+
   it('uploads attachments before sending and keeps finished uploads across a retry', async () => {
     const host = new FakeHost();
     host.channel(DM);

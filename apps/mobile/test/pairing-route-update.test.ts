@@ -2,9 +2,10 @@ import { randomBytes } from 'node:crypto';
 import { expect, it, vi } from 'vitest';
 import { ConnectChannel } from '@botharness/host-protocol/noise/channel';
 import { noisePublicKey } from '@botharness/host-protocol/noise/xk';
-import { updatePairedRoutes } from '@botharness/host-client/pairing';
+import { pairHost, updatePairedRoutes } from '@botharness/host-client/pairing';
 import type { HostCarrier } from '@botharness/host-protocol/carrier';
 import type { SavedHost } from '@botharness/host-client/hosts';
+import { deviceRelayToken, PRIVATE_RELAY_V3 } from '@botharness/host-protocol/private-relay';
 
 it('updates scanned Tailscale addresses over pinned encryption with the existing device credential', async () => {
   const key = randomBytes(32);
@@ -96,13 +97,21 @@ it('updates scanned Tailscale addresses over pinned encryption with the existing
   expect(host.routes).toEqual(['https://old.ts.net']);
 });
 
-function privatePeer(key: Buffer, payload: { host: { id: string; name: string } }) {
+function privatePeer(
+  key: Buffer,
+  payload: { host: { id: string; name: string } },
+  invitation?: { offer: string; token: string; deviceId: string; credential: string },
+) {
   const sockets: { url: string; headers?: Record<string, string> }[] = [];
   const admitted: string[] = [];
   const raw: HostCarrier = {
     request: vi.fn(),
     openSocket(url, events, headers) {
       sockets.push({ url, ...(headers ? { headers } : {}) });
+      if (invitation && headers?.Authorization !== `Bearer ${invitation.token}`) {
+        queueMicrotask(() => events.closed(`Expected HTTP 101 response but was '403 Forbidden'`));
+        return { send: vi.fn(), close: vi.fn() };
+      }
       const peer = new ConnectChannel({
         role: 'responder',
         hostId: 'host',
@@ -131,6 +140,15 @@ function privatePeer(key: Buffer, payload: { host: { id: string; name: string } 
             admitted.push(value.credential);
             reply({ type: 'admitted' });
           }
+          if (value.type === 'pair' && invitation) {
+            expect(value.offer).toBe(invitation.offer);
+            reply({
+              type: 'paired',
+              host: payload.host,
+              deviceId: invitation.deviceId,
+              credential: invitation.credential,
+            });
+          }
           if (value.type === 'request')
             reply({
               type: 'response',
@@ -154,6 +172,83 @@ function privatePeer(key: Buffer, payload: { host: { id: string; name: string } 
   };
   return { raw, sockets, admitted };
 }
+
+it('redeems a fresh v3 code for the same Host without probing the revoked bearer', async () => {
+  const key = randomBytes(32);
+  const origin = 'https://relay.example.com';
+  const hostKey = Buffer.from(noisePublicKey(key)).toString('hex');
+  const protocol = 'connect-noise-xk-v1';
+  const oldDeviceId = 'A'.repeat(22);
+  const oldCredential = `${oldDeviceId}.${'B'.repeat(43)}`;
+  const saved: SavedHost = {
+    hostId: 'host',
+    hostName: 'Studio',
+    deviceId: oldDeviceId,
+    credential: oldCredential,
+    routes: [origin],
+    encryption: {
+      protocol,
+      hostKey,
+      deviceKey: randomBytes(32).toString('hex'),
+      privateRelay: { origin, token: 'ab'.repeat(32), protocol: PRIVATE_RELAY_V3 },
+    },
+  };
+  const newDeviceId = 'C'.repeat(22);
+  const invitation = {
+    offer: 'fresh-offer',
+    token: 'cd'.repeat(32),
+    deviceId: newDeviceId,
+    credential: `${newDeviceId}.${'D'.repeat(43)}`,
+  };
+  const payload = {
+    v: 1,
+    host: { id: saved.hostId, name: saved.hostName },
+    offer: invitation.offer,
+    expiresAt: new Date(Date.now() + 60_000).toISOString(),
+    routes: [origin],
+    encryption: {
+      protocol,
+      publicKey: hostKey,
+      privateRelay: { origin, token: invitation.token, protocol: PRIVATE_RELAY_V3 },
+    },
+  };
+  const deviceKey = randomBytes(32).toString('hex');
+  const link = (value: typeof payload) =>
+    `deepseekbot://pair?p=${Buffer.from(JSON.stringify(value)).toString('base64url')}`;
+  const { raw, sockets, admitted } = privatePeer(key, payload, invitation);
+  const save = vi.fn<(host: SavedHost) => Promise<void>>();
+  const options = {
+    existing: (hostId: string) => (hostId === saved.hostId ? saved : undefined),
+    method: 'qr',
+    deviceName: 'Phone',
+    deviceKey,
+    carrier: raw,
+    save,
+    telemetry: { pairing: () => ({ finish: vi.fn() }) },
+  } satisfies Omit<Parameters<typeof pairHost>[0], 'text'>;
+
+  expect(
+    await pairHost({
+      ...options,
+      text: link({ ...payload, encryption: { ...payload.encryption, publicKey: 'ff'.repeat(32) } }),
+    }),
+  ).toMatchObject({ ok: false, code: 'host-key-changed' });
+  expect(sockets).toEqual([]);
+  expect(save).not.toHaveBeenCalled();
+
+  expect(await pairHost({ ...options, text: link(payload) })).toEqual({ ok: true });
+  expect(invitation.token).not.toBe(deviceRelayToken(origin, oldCredential));
+  expect(sockets.map((socket) => socket.headers?.Authorization)).toEqual([
+    `Bearer ${invitation.token}`,
+  ]);
+  expect(admitted).toEqual([]);
+  expect(save).toHaveBeenCalledExactlyOnceWith({
+    ...saved,
+    deviceId: invitation.deviceId,
+    credential: invitation.credential,
+    encryption: { hostKey, protocol, deviceKey, privateRelay: payload.encryption.privateRelay },
+  });
+});
 
 it.each([false, true])(
   'moves a private-tunnel phone to bounded scanned addresses after pinned admission (two routes: %s)',

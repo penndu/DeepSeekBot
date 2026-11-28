@@ -2,12 +2,9 @@ import { useMemo, useState } from 'react';
 import { View } from 'react-native';
 import type { HostClient } from '@botharness/host-client/client';
 import {
-  HOST_COLOR_IDS,
-  HOST_SYMBOL_IDS,
   hostColorInk,
   hostTileFill,
   type HostColorId,
-  type HostSymbolId,
 } from '@botharness/host-client/ui/design/host-look';
 import type { HostSessionFolderLook } from '@botharness/host-protocol/host-sessions';
 import { useDesignTheme } from '../../ui/design/theme';
@@ -15,23 +12,15 @@ import { cornerBadge } from '../../ui/design/tokens';
 import { ResourceImage } from '../../ui/primitives/resource-image';
 import { Text } from '../../ui/primitives/text';
 import { HostGlyph } from '../../ui/shell/host-tile';
-import { folderColor, folderMonogram } from './session-query-model';
+import {
+  folderColor,
+  folderLookColor,
+  folderLookSymbol,
+  folderMonogram,
+} from '@botharness/host-client/ui/design/folder-look';
 
 const FAVICON_SHARE = 0.62;
 const GLYPH_SHARE = 0.58;
-
-function lookColor(look: HostSessionFolderLook | undefined): HostColorId | undefined {
-  return (HOST_COLOR_IDS as readonly string[]).includes(look?.color ?? '')
-    ? (look!.color as HostColorId)
-    : undefined;
-}
-
-function lookSymbol(look: HostSessionFolderLook | undefined): HostSymbolId | undefined {
-  const icon = look?.icon;
-  return icon?.kind === 'symbol' && (HOST_SYMBOL_IDS as readonly string[]).includes(icon.id)
-    ? (icon.id as HostSymbolId)
-    : undefined;
-}
 
 export function SessionFolderAvatar({
   folderName,
@@ -51,7 +40,7 @@ export function SessionFolderAvatar({
   testID?: string;
 }) {
   const theme = useDesignTheme();
-  const chosenColor = lookColor(look);
+  const chosenColor = folderLookColor(look);
   const chosen = look?.icon !== undefined || chosenColor !== undefined;
   const source =
     !chosen && look?.favicon !== undefined ? client?.resource(look.favicon) : undefined;
@@ -61,7 +50,7 @@ export function SessionFolderAvatar({
   const favicon = sourceIdentity === failedSource ? undefined : source;
   const colorId = chosenColor ?? assigned ?? folderColor(folderName);
   const ink = hostColorInk(theme.scheme, theme.color, colorId);
-  const symbol = lookSymbol(look);
+  const symbol = folderLookSymbol(look);
   const emoji = look?.icon?.kind === 'emoji' ? look.icon.emoji : undefined;
   return (
     <View

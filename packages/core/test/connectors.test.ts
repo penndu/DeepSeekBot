@@ -17,7 +17,7 @@ import {
   connectorAccessMap,
   connectorCatalogFor,
   mountConnectors,
-} from '../src/connectors/mount.js';
+} from '../src/features/connectors/plugin.js';
 import { connectorCapabilities } from '../src/connectors/catalog.js';
 import { runConnectorCommand } from '../src/cli/cli-connectors.js';
 import { createTempRoot } from './helpers.js';

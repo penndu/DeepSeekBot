@@ -14,6 +14,8 @@ export const dimension = stylex.defineConsts({
   scheduleHistoryMaxHeight: '200px',
   questionCardWidth: '380px',
   introToolCardMinWidth: '180px',
+  folderBadge: '28px',
+  folderBadgeSmall: '18px',
   catalogCardMinWidth: '240px',
   workbenchNavWidth: '220px',
   workbenchListWidth: '300px',

@@ -146,13 +146,18 @@ function BotConnectorsPanel({ botSlug, actions, t }: ChannelSidebarEntryProps): 
                       extra={
                         [
                           account.holderSlug === botSlug ? t('connectors.bot.own') : undefined,
-                          account.access !== undefined
-                            ? t(
-                                account.access === 'read'
-                                  ? 'connectors.bot.read'
-                                  : 'connectors.bot.write',
-                              )
-                            : undefined,
+                          account.provider === 'google' &&
+                          account.status === 'active' &&
+                          account.access !== 'write' &&
+                          persistent === 'write'
+                            ? t('connectors.google.writeInSettings')
+                            : account.access !== undefined
+                              ? t(
+                                  account.access === 'read'
+                                    ? 'connectors.bot.read'
+                                    : 'connectors.bot.write',
+                                )
+                              : undefined,
                         ]
                           .filter((part) => part !== undefined)
                           .join(' · ') || undefined

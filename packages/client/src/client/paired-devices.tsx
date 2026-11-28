@@ -64,7 +64,12 @@ interface ConnectStatus {
 }
 
 export interface DevicesSnapshot {
-  privateRelay?: { state: string; origin?: string; issue?: string };
+  privateRelay?: {
+    state: string;
+    origin?: string;
+    issue?: string;
+    admissionMode?: 'shared' | 'per-device';
+  };
   privateTunnel?: PrivateTunnelView;
   privateRoutes?: PrivateRouteView[];
   lanBots?: LanBotSnapshot;

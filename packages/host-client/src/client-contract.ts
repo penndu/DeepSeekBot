@@ -124,7 +124,7 @@ export interface HostSnapshot {
   feedRead?: 'acknowledged' | 'unsupported' | 'unconfirmed';
   routes?: readonly {
     url: string;
-    status: 'unchecked' | 'verified' | 'unreachable';
+    status: 'unchecked' | 'verified' | 'refused' | 'unreachable';
   }[];
   computerAvailable?: boolean;
   compatibility?: HostCompatibility;
