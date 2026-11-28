@@ -230,6 +230,7 @@ export function ConnectionDiagnostics({
           {t(busy === 'bundle' ? 'feedback.preparing' : 'feedback.download')}
         </Button>
         <Button variant="outline" xstyle={styles.action} onClick={() => setLogs(true)}>
+          <Icon name="file" size={16} />
           {t('connectionDiagnostic.logs')}
         </Button>
         <Button
