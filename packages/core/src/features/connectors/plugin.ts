@@ -496,7 +496,7 @@ export function mountConnectors(
   ctx.tools.guard(({ name, agent }) => {
     if (!name.startsWith(REMOTE_MCP_TOOL_PREFIX)) return undefined;
     const entry = agent === undefined ? undefined : mounted.get(agent);
-    if (entry === undefined) return 'App connection tools run only inside a Bot conversation.';
+    if (entry === undefined) return 'App connection tools run only inside a Bot Session.';
     const active = new Map(
       service
         .forBot(entry.botSlug, entry.scope)
@@ -522,7 +522,7 @@ export function mountConnectors(
   ctx.tools.guard(({ name, agent, arguments: args }) => {
     if (!name.startsWith(CONNECTOR_TOOL_PREFIX)) return undefined;
     const entry = agent === undefined ? undefined : mounted.get(agent);
-    if (entry === undefined) return 'App connection tools run only inside a Bot conversation.';
+    if (entry === undefined) return 'App connection tools run only inside a Bot Session.';
     const denial = connectorToolDenial(
       name,
       args,
@@ -541,7 +541,7 @@ export function mountConnectors(
       if (!composio && !name.startsWith(REMOTE_MCP_TOOL_PREFIX)) return next();
       const owner = agent === undefined ? undefined : core.ownership.resolve(agent.session.id);
       if (agent === undefined || owner === undefined)
-        throw new Error('App connection tools run only inside a Bot conversation.');
+        throw new Error('App connection tools run only inside a Bot Session.');
       const entry = mounted.get(agent);
       const scope = entry?.scope ?? { sessionId: agent.session.id };
       if (!composio) {
@@ -629,7 +629,7 @@ export function mountConnectors(
                 render: (_args, value) => [{ type: 'text', text: value }],
               },
               execute: async (args, call) => {
-                if (!live(call)) throw new Error('connector_catalog: this conversation ended');
+                if (!live(call)) throw new Error('connector_catalog: this Session ended');
                 const configured = (await service.view()).configured;
                 const found = await service.searchApps(args.query ?? '').catch(() => undefined);
                 return JSON.stringify(
@@ -679,7 +679,7 @@ export function mountConnectors(
                 render: (_args, value) => [{ type: 'text', text: value }],
               },
               execute: async (args, call) => {
-                if (!live(call)) throw new Error('connector_request: this conversation ended');
+                if (!live(call)) throw new Error('connector_request: this Session ended');
                 if (args.access !== 'read' && args.access !== 'write')
                   return JSON.stringify({
                     granted: false,
