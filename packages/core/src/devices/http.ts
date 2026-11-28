@@ -172,6 +172,17 @@ export function createDevicesHttp(options: {
 
     if (path === DEVICES_PATH + '/private' && request.method === 'POST') {
       const input = await body(request);
+      if (input['action'] === 'admission-v3') {
+        if (!options.privateConnection) return json({ code: 'not-ready' }, 409);
+        if (input['confirm'] === false) {
+          const result = options.privateConnection.migrationPreview();
+          return json(result, result.ok ? 200 : 409);
+        }
+        if (input['confirm'] !== true || typeof input['revision'] !== 'string')
+          return json({ code: 'confirm-required' }, 400);
+        const result = await options.privateConnection.migrate(input['revision']);
+        return json(result, result.ok ? 200 : 409);
+      }
       if (input['confirm'] !== true) return json({ code: 'confirm-required' }, 400);
       const code = input['code'];
       const origin = input['origin'];
@@ -334,6 +345,10 @@ export function createDevicesHttp(options: {
           tunnelStatus.state !== 'connected')
       )
         return json({ code: 'private-tunnel-unreachable', issue: tunnelStatus?.issue }, 409);
+      const encryption = await options.encryption?.();
+      const { offer, commit } = pairing.reserveOffer({
+        relayOrigin: selected ? '' : (privateStatus?.origin ?? ''),
+      });
       const privateRelay = selected
         ? {
             origin: selected.origin,
@@ -346,24 +361,28 @@ export function createDevicesHttp(options: {
                 }
               : {}),
           }
-        : options.privateConnection?.admission();
+        : await options.privateConnection?.pairingAdmission(offer.expiresAt);
+      if (!selected && privateStatus?.state === 'connected') {
+        const current = options.privateConnection?.status();
+        if (
+          !privateRelay ||
+          current?.state !== 'connected' ||
+          current.admissionMode !== privateStatus.admissionMode
+        )
+          return json({ code: 'private-relay-unreachable' }, 409);
+      }
       if (privateRelay) routes = [privateRelay.origin];
-      const offer = pairing.createOffer();
       const link = pairingLink({
         v: 1,
-        ...(options.encryption === undefined
-          ? {}
-          : {
-              encryption: {
-                ...(await options.encryption()),
-                ...(privateRelay ? { privateRelay } : {}),
-              },
-            }),
+        ...(encryption
+          ? { encryption: { ...encryption, ...(privateRelay ? { privateRelay } : {}) } }
+          : {}),
         host: pairing.host(),
         offer: offer.offer,
         routes,
         expiresAt: offer.expiresAt,
       });
+      if (!commit()) return json({ code: 'private-relay-unreachable' }, 409);
       const view: PairingOfferView = {
         link,
         qr: qrPath(link),
@@ -404,7 +423,12 @@ export function createDevicesHttp(options: {
       if (target.revokedAt !== undefined)
         return json({ code: 'device-already-revoked', device: target }, 409);
       const result = pairing.revoke(target.id);
-      return json({ ...result, device: { id: target.id, name: target.name } });
+      const relayAdmission = await options.privateConnection?.revokedAdmission();
+      return json({
+        ...result,
+        device: { id: target.id, name: target.name },
+        ...(relayAdmission === undefined ? {} : { relayAdmission }),
+      });
     }
     if (request.method === 'POST' && path === DEVICES_SERVE_PATH && options.publish) {
       const input = await body(request);

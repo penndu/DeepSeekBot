@@ -133,6 +133,8 @@ export const zh = {
   'privateRelay.connecting': '正在连接…',
   'privateRelay.connected': '已连接，可以配对手机。',
   'privateRelay.pair': '显示手机配对码',
+  'privateRelay.sharedAdmission': '中继准入：设备共用',
+  'privateRelay.perDeviceAdmission': '中继已使用独立设备准入，无需迁移。',
   'privateRelay.unreachable': '连不上私有中继。检查中继地址、证书和网络。',
   'privateRelay.busy':
     '中继仍有这台电脑的另一个连接。等待它断开或退出另一个实例，此电脑会自动重试。',
@@ -480,6 +482,9 @@ export const en = {
   'privateRelay.connecting': 'Connecting…',
   'privateRelay.connected': 'Connected. You can now pair your phone.',
   'privateRelay.pair': 'Show phone pairing code',
+  'privateRelay.sharedAdmission': 'Relay admission: shared',
+  'privateRelay.perDeviceAdmission':
+    'This relay already uses per-device admission. No migration is needed.',
   'privateRelay.unreachable':
     'Cannot reach the private relay. Check its address, certificate, and network access.',
   'privateRelay.busy':

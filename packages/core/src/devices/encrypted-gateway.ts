@@ -9,6 +9,7 @@ import { BROWSER_ADMISSION_PROTOCOL } from '../../../../deploy/private-relay/adm
 import { ConnectChannel, CONNECT_CHANNEL_PATH } from '@botharness/host-protocol/noise/channel';
 import { DEFAULT_PRIVATE_ICE, type DirectIceConfig } from '@botharness/host-protocol/direct-ice';
 import { noisePublicKey } from '@botharness/host-protocol/noise/xk';
+import { PRIVATE_RELAY_V3 } from '@botharness/host-protocol/private-relay';
 import type { DevicePairing, Redemption } from './pairing.js';
 import {
   LOCAL_VIDEO_LIMITS,
@@ -412,15 +413,16 @@ export function createEncryptedGateway(options: {
           videoPending--;
         });
     };
+    const sendJsonResult = (id: string, result: DirectResult | VoiceCallResult) =>
+      send({
+        type: 'response',
+        id,
+        status: result.ok ? 200 : 409,
+        contentType: 'application/json',
+        body: Buffer.from(JSON.stringify(result)).toString('base64'),
+      });
     const direct = (id: string, input: Record<string, unknown>) => {
-      const respond = (result: DirectResult) =>
-        send({
-          type: 'response',
-          id,
-          status: result.ok ? 200 : 409,
-          contentType: 'application/json',
-          body: Buffer.from(JSON.stringify(result)).toString('base64'),
-        });
+      const respond = (result: DirectResult) => sendJsonResult(id, result);
       const dispatch = options.direct;
       if (!dispatch || directIce.kind === 'disabled' || input['method'] !== 'POST')
         return respond({ ok: false, code: 'direct-invalid' });
@@ -448,14 +450,7 @@ export function createEncryptedGateway(options: {
       );
     };
     const call = (id: string, input: Record<string, unknown>) => {
-      const respond = (result: VoiceCallResult) =>
-        send({
-          type: 'response',
-          id,
-          status: result.ok ? 200 : 409,
-          contentType: 'application/json',
-          body: Buffer.from(JSON.stringify(result)).toString('base64'),
-        });
+      const respond = (result: VoiceCallResult) => sendJsonResult(id, result);
       if (options.route !== 'lan') return respond(VOICE_CALL_CONNECT_REFUSAL);
       const dispatch = options.voiceCall;
       if (!dispatch)
@@ -781,7 +776,11 @@ export function createEncryptedGateway(options: {
             options.log?.('account-device-approved');
           const redeem = (allowReconnect = false) => {
             stopWatchingKey();
-            const paired = options.pairing.redeem({ ...pairRequest, allowReconnect });
+            const paired = options.pairing.redeem({
+              ...pairRequest,
+              allowReconnect,
+              relayV3: input['relayProtocol'] === PRIVATE_RELAY_V3,
+            });
             if (!paired.ok) {
               if (paired.code !== 'device-approval-required') refuse(paired.code);
               return paired;
@@ -811,6 +810,7 @@ export function createEncryptedGateway(options: {
         const admission = options.pairing.admitKey(
           credential === undefined ? undefined : `Device ${credential}`,
           publicKey,
+          input['relayProtocol'] === PRIVATE_RELAY_V3,
         );
         if (!admission.ok) return refuse(admission.code);
         stopWatchingKey();

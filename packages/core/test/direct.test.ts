@@ -109,6 +109,7 @@ it(
       credentials: () => credentials,
       port: () => port,
       log: () => {},
+      relayBlockers: () => [],
     });
     let carrier: HostCarrier | undefined;
     let directCarrier: HostCarrier | undefined;

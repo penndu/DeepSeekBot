@@ -137,6 +137,9 @@ export const en = {
       'Enable local access on your computer, or set up Tailscale or Connect, then get a new code.',
     'offer-invalid': 'This code was already used. Show a new code on your computer.',
     'offer-expired': 'This code has expired. Show a new code on your computer.',
+    'private-relay-computer-offline': 'Connect the computer to the private relay, then retry.',
+    'private-relay-channel-limit':
+      'The private relay is busy. Close an unused connection and retry.',
     'storage-failure':
       'Could not save the pairing on this phone. Check that it has free storage, then show a new code and try again.',
     cancelled: 'Pairing was cancelled.',
@@ -302,6 +305,8 @@ export const zh: typeof en = {
     'host-key-changed':
       '这台电脑的安全密钥已更换（例如重装后）。请先在手机上移除它，再用新二维码重新配对。',
     'channel-authentication-failed': '这台电脑与二维码不匹配。请在电脑上换一个新二维码后重新配对。',
+    'private-relay-computer-offline': '让电脑连上私有中继后重试。',
+    'private-relay-channel-limit': '私有中继的连接已满。关闭一个不用的连接后重试。',
 
     'link-invalid': `这不是 ${productName.zh} 的配对二维码。`,
     'link-expired': '二维码已失效，请在电脑上换一个。',

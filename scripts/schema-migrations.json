@@ -814,5 +814,9 @@
   {
     "id": "connector-google-workspace",
     "sha256": "78e5673de1abef804fdb925d49f324edc6cc0f51e57e042e39bf0dbfd1c4edf8"
+  },
+  {
+    "id": "device-relay-capability",
+    "sha256": "16692ed85031e5ffcd214ce38af1b386be8a4c9cfdee928ad1af61d67a60f43c"
   }
 ]

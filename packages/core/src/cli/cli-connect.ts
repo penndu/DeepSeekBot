@@ -15,7 +15,7 @@ export const CONNECT_COMMANDS = [
   {
     command: 'private-connect',
     description:
-      'claim a Docker relay: --code-stdin --confirm, or --hostname <https-origin> --token-stdin --confirm for a legacy key [--wait]',
+      'claim a Docker relay: --code-stdin --confirm or --hostname <https-origin> --token-stdin --confirm [--wait]; preview per-device admission: --relay-admission v3; apply: --relay-admission v3 --confirm --revision <revision>',
   },
   {
     command: 'private-peer',
@@ -90,6 +90,8 @@ export async function runConnectCommand(
     origin?: string;
     lan?: boolean;
     'expected-route-revision'?: string;
+    'relay-admission'?: string;
+    revision?: string;
   },
   io: { readStdin?: () => Promise<string>; stderr?: (text: string) => void },
   connect: () => Promise<{
@@ -101,6 +103,36 @@ export async function runConnectCommand(
     throw new CliLiveError('usage', '--code-stdin applies to private-connect.');
   if (command !== 'private-route' && values['expected-route-revision'] !== undefined)
     throw new CliLiveError('usage', '--expected-route-revision applies to private-route stop.');
+  if (values.revision !== undefined && values['relay-admission'] === undefined)
+    throw new CliLiveError(
+      'usage',
+      '--revision applies to private-connect --relay-admission v3 --confirm.',
+    );
+  if (values['relay-admission'] !== undefined) {
+    if (
+      command !== 'private-connect' ||
+      values['relay-admission'] !== 'v3' ||
+      values['code-stdin'] ||
+      rest.length ||
+      values.hostname !== undefined ||
+      values['token-stdin'] ||
+      values.wait ||
+      values.quick ||
+      values.origin !== undefined ||
+      values.lan ||
+      (values.confirm ? !values.revision : values.revision !== undefined)
+    )
+      throw new CliLiveError(
+        'usage',
+        'Use private-connect --relay-admission v3 to preview, then add --confirm --revision <revision> to apply.',
+      );
+    const host = await connect();
+    const response = await host.http(`${DEVICES}/private`, {
+      action: 'admission-v3',
+      ...(values.confirm ? { confirm: true, revision: values.revision } : { confirm: false }),
+    });
+    return JSON.parse(new TextDecoder().decode(response.bytes)) as unknown;
+  }
   if (command === 'private-peer') {
     const [action, ...servers] = rest;
     if (

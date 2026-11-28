@@ -148,7 +148,7 @@ func TestMigrateNodeState(t *testing.T) {
 			request(t, origin, "POST", "/claim", sampleToken(slot.key), "", 409, `{"code":"already-claimed"}`)
 			host := openSocket(t, origin, "/host", auth(sampleToken(slot.owner)))
 			request(t, origin, "GET", "/status", sampleToken(slot.owner), "", 200,
-				`{"connected":true,"host":"`+slot.name+`"}`)
+				`{"connected":true,"host":"`+slot.name+`","admissionMode":"shared"}`)
 			headers := http.Header{"Sec-Websocket-Protocol": {browserProtocol + ", botharness-admission." + sampleToken(slot.phone)}}
 			phone := openSocket(t, origin, channelPath, headers)
 			if phone.Subprotocol() != browserProtocol {

@@ -231,7 +231,7 @@ jobs:
             sleep 1
           done
           docker exec tobs-relay-ci /tobs-relay health
-          node conformance.mjs --origin "http://$(docker port tobs-relay-ci 8080/tcp)" \
+          node conformance.mjs --require-v3 --origin "http://$(docker port tobs-relay-ci 8080/tcp)" \
             --key-a-file "$work/a.code" --key-b-file "$work/b.code" --expired-code-file "$work/expired.code"
 
   mobile-export:

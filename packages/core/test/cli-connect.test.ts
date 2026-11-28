@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import { runConnectCommand } from '../src/cli/cli-connect.js';
+import { CliLiveError } from '../src/cli/cli-live-error.js';
 import { createDirectIceSettings, directIceForRoute } from '../src/devices/direct-ice.js';
 import { createDevicesHttp } from '../src/devices/http.js';
 import { createDevicePairing } from '../src/devices/pairing.js';
@@ -115,6 +116,51 @@ it('supports conditional direct private stop while retaining the explicit uncond
   ).rejects.toMatchObject({ code: 'usage' });
 });
 describe('connect CLI', () => {
+  it('lists affected devices and applies only a confirmed migration tied to that preview', async () => {
+    const affectedDevices = [{ id: 'old-device', name: 'Old phone' }];
+    const preview = { ok: true, affectedDevices, revision: 'preview-revision' };
+    const migrated = { ok: true, affectedDevices, status: { admissionMode: 'per-device' } };
+    const http = vi.fn(async (_path, body) => reply(body.confirm ? migrated : preview));
+    const run = (confirm: boolean, revision?: string) =>
+      runConnectCommand(
+        'private-connect',
+        [],
+        { 'relay-admission': 'v3', confirm, ...(revision ? { revision } : {}) },
+        {},
+        async () => ({ http }),
+      );
+    expect(await run(false)).toEqual(preview);
+    expect(http).toHaveBeenCalledExactlyOnceWith('/api/botharness/devices/private', {
+      action: 'admission-v3',
+      confirm: false,
+    });
+    await expect(run(true)).rejects.toMatchObject({ code: 'usage' });
+    http.mockClear();
+    expect(await run(true, preview.revision)).toEqual(migrated);
+    expect(http).toHaveBeenCalledExactlyOnceWith('/api/botharness/devices/private', {
+      action: 'admission-v3',
+      confirm: true,
+      revision: preview.revision,
+    });
+  });
+  it('surfaces the Host refusal when the reviewed device list has changed', async () => {
+    const code = 'private-relay-migration-devices-changed';
+    const http = vi.fn().mockRejectedValue(new CliLiveError(code, 'Refused'));
+    await expect(
+      runConnectCommand(
+        'private-connect',
+        [],
+        { 'relay-admission': 'v3', confirm: true, revision: 'reviewed-revision' },
+        {},
+        async () => ({ http }),
+      ),
+    ).rejects.toMatchObject({ code });
+    expect(http).toHaveBeenCalledExactlyOnceWith('/api/botharness/devices/private', {
+      action: 'admission-v3',
+      confirm: true,
+      revision: 'reviewed-revision',
+    });
+  });
   it('claims a Docker relay with a code from stdin and requires an unambiguous confirmation', async () => {
     const http = vi.fn(async () => reply({ ok: true, status: { state: 'connecting' } }));
     const connect = vi.fn(async () => ({ http }));
@@ -122,6 +168,7 @@ describe('connect CLI', () => {
     const readStdin = vi.fn(async () => code + '\n');
     for (const values of [
       { 'code-stdin': true },
+      { 'code-stdin': true, 'relay-admission': 'v3', confirm: true },
       { 'code-stdin': true, 'token-stdin': true, confirm: true },
       { 'code-stdin': true, hostname: 'https://relay.example.com', confirm: true },
     ]) {

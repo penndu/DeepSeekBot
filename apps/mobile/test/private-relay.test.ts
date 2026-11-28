@@ -8,6 +8,8 @@ import {
 import { parsePairingLink, pairingLinkMode, redeemPairing } from '@botharness/host-client/pairing';
 import { encryptedCarrier } from '@botharness/host-client/encrypted-carrier';
 import { learnedRoutes } from '@botharness/host-client/learned-routes';
+import { createHash, createHmac } from 'node:crypto';
+import { deviceRelayToken, PRIVATE_RELAY_V3 } from '@botharness/host-protocol/private-relay';
 import { pairingDiagnostics } from '@botharness/host-protocol/pairing-detail';
 import type { HostCarrier } from '@botharness/host-protocol/carrier';
 
@@ -20,8 +22,85 @@ const encryption = {
 };
 describe('private relay trust boundary', () => {
   it.each([
+    ['Received bad response code from server: 403.', 'private-relay-admission-refused'],
+    ["Expected HTTP 101 response but was '429 Too Many Requests'", 'private-relay-channel-limit'],
+    ['Received bad response code from server: 503.', 'private-relay-computer-offline'],
+  ])('maps a private upgrade refusal on pairing and reconnect: %s', async (reason, code) => {
+    const openSocket = vi.fn<HostCarrier['openSocket']>((_url, events) => {
+      queueMicrotask(() => events.closed(reason));
+      return { send: vi.fn(), close: vi.fn() };
+    });
+    const carrier = { request: vi.fn(), openSocket, transportFailure: vi.fn() };
+    const result = await redeemPairing({
+      carrier,
+      deviceName: 'Phone',
+      confirmFingerprint: async () => true,
+      payload: {
+        host: { id: 'host', name: 'Home' },
+        routes: [admission.origin],
+        offer: 'offer',
+        expiresAt: '2099-01-01',
+        encryption: {
+          protocol: encryption.protocol,
+          publicKey: encryption.hostKey,
+          privateRelay: admission,
+        },
+      },
+    });
+    expect(result).toMatchObject({ ok: false, code });
+    expect(carrier.transportFailure).not.toHaveBeenCalled();
+    openSocket.mockClear();
+    const reconnect = encryptedCarrier({
+      raw: carrier,
+      hostId: 'host',
+      credential: `${'A'.repeat(22)}.${'b'.repeat(43)}`,
+      encryption,
+    });
+    await expect(
+      reconnect.request(admission.origin + '/botharness-device/api/botharness/devices', {
+        method: 'GET',
+        signal: AbortSignal.timeout(1000),
+      }),
+    ).rejects.toThrow(code === 'private-relay-admission-refused' ? 'device-revoked' : code);
+    expect(openSocket).toHaveBeenNthCalledWith(
+      1,
+      expect.any(String),
+      expect.anything(),
+      expect.objectContaining({ Authorization: 'Bearer ' + admission.token }),
+    );
+    if (code === 'private-relay-admission-refused') {
+      const token = deviceRelayToken(admission.origin, `${'A'.repeat(22)}.${'b'.repeat(43)}`);
+      expect(openSocket).toHaveBeenNthCalledWith(
+        2,
+        expect.any(String),
+        expect.anything(),
+        expect.objectContaining({ Authorization: 'Bearer ' + token }),
+      );
+    }
+    expect(openSocket).toHaveBeenCalledTimes(code === 'private-relay-admission-refused' ? 2 : 1);
+    reconnect.close?.();
+  });
+  it('derives different relay credentials from existing saved pairings without another scan', () => {
+    const id = 'A'.repeat(22);
+    const secret = 'z'.repeat(42) + 'A';
+    const credential = id + '.' + secret;
+    const expected = createHmac('sha256', createHash('sha256').update(secret).digest())
+      .update(JSON.stringify([PRIVATE_RELAY_V3, admission.origin, id]))
+      .digest('hex');
+    expect(deviceRelayToken(admission.origin, credential)).toBe(expected);
+    expect(deviceRelayToken(admission.origin, 'B'.repeat(22) + '.' + secret)).not.toBe(expected);
+    expect(deviceRelayToken('https://other.example', credential)).not.toBe(expected);
+    expect(
+      parseEncryption({
+        ...encryption,
+        privateRelay: { ...admission, protocol: PRIVATE_RELAY_V3 },
+      })?.privateRelay,
+    ).toEqual({ ...admission, protocol: PRIVATE_RELAY_V3 });
+  });
+  it.each([
     ["Expected HTTP 101 response but was '403 Forbidden'", true, 'private-relay-admission-refused'],
     ['Received bad response code from server: 403.', true, 'private-relay-admission-refused'],
+    ['Received bad response code from server: 401.', true, 'private-relay-admission-refused'],
     ['Connection refused', true, 'private-relay-unreachable'],
     ["Expected HTTP 101 response but was '403 Forbidden'", false, 'unreachable'],
   ])(
@@ -57,7 +136,7 @@ describe('private relay trust boundary', () => {
       if (code !== 'private-relay-admission-refused' || result.ok) return;
       expect(transportFailure).not.toHaveBeenCalled();
       expect(pairingDiagnostics({ ...result, method: 'qr', platform: 'android' })).toContain(
-        'reason: private-relay-admission-refused\ndetail: relay:private-relay-admission-refused:http-403',
+        `reason: private-relay-admission-refused\ndetail: relay:private-relay-admission-refused:http-${reason.includes('401') ? 401 : 403}`,
       );
     },
   );

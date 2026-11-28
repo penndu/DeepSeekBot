@@ -2479,6 +2479,12 @@ deepseekbot private-route deny-address-sign-in custom --confirm
 
 添加 `--wait`，让 `private-connect` 输出首次观察到的控制连接结果。认领成功后，控制连接仍可能返回 `status.state: "error"` 和具体的 `issue`，包括 `private-relay-busy`、`private-relay-owner-refused`、`private-relay-upgrade-refused` 和 `private-relay-unreachable`。如果命令返回时仍在连接，请用 `devices` 查看当前状态。参见[中继故障排查](private-relay.zh.md#失败恢复)。
 
+`deepseekbot private-connect --relay-admission v3` 列出使用旧版 App 时会失去中继访问权限的已批准设备，并返回 `revision`。核对列表后，用该版本号运行 `deepseekbot private-connect --relay-admission v3 --confirm --revision <revision>`，永久切换到独立设备准入并停用共享令牌。如果列表已变化，Host 会返回 `private-relay-migration-devices-changed`。请重新查看设备列表后再确认。受影响的设备更新 App 后可重连。`deepseekbot devices` 的 `privateRelay.admissionMode` 会显示 `shared` 或 `per-device`。
+
+中继已使用独立设备准入时，预览和确认都会成功返回 `private-relay-already-per-device`，并提示无需迁移。已连接的中继若仅支持 v1/v2，会返回 `private-relay-v3-unsupported`，提示升级到 v3。中继对已保存的设备令牌返回 HTTP 403 时，`device-probe` 会报告 `device-revoked`。迁移前保存的配对会先尝试共享令牌，如果派生的设备令牌也被拒绝，同样可能报告此结果。
+
+已配置私有中继时，`device-revoke` 还会返回 `relayAdmission`。`removed` 表示 v3 中继已确认更新。`pending` 表示 Host 已撤销此设备，中继更新仍待确认。`legacy` 表示当前使用 v1/v2 共享准入。
+
 ### 同账号 Connect 自动配对
 
 手机与 Host 登录同一 Tobs Connect 账号后，连接无需电脑批准或手工核对指纹。此路径信任账号认证和中继来授权新设备；未登录的扫码和私有连接保留现有设备批准。`connect-status` 查看账号及连接状态，`devices` 查看设备授权，`device-revoke` 撤销准确设备。不需要审核专用配置。
