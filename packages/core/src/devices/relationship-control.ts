@@ -88,6 +88,7 @@ export function createRelationshipControl(options: {
   pairing: DevicePairing;
   identity: { key(): Promise<Uint8Array>; publicIdentity(): Promise<EncryptionIdentity> };
   routes(): Promise<string[]>;
+  managedPrivateAdmissions?: () => readonly Pick<PrivateAdmission, 'origin' | 'token'>[];
   account?(): Pick<ConnectAccount, 'relationshipSession' | 'verifyOffer'> | undefined;
   privateAdmission?: (id: string, publicKey: string) => PrivateAdmission | undefined;
   privatePairingAdmission?: (expiresAt: string) => Promise<PrivateAdmission | undefined>;
@@ -152,15 +153,30 @@ export function createRelationshipControl(options: {
     if (closed || readRelationship(id).state === 'disconnected') return;
     observations.set(id, { ...reachability(id), [direction]: value });
   };
-  const ownPeer = async (): Promise<RelationshipPeer> => ({
-    ...pairing.host(),
-    publicKey: (await options.identity.publicIdentity()).publicKey,
-    routes: await options.routes(),
-  });
+  const ownTransportPeer = async (): Promise<RelationshipTransportPeer> => {
+    const publicKey = (await options.identity.publicIdentity()).publicKey;
+    const [primary, fallback] = options.managedPrivateAdmissions?.() ?? [];
+    return {
+      ...pairing.host(),
+      publicKey,
+      ...(primary
+        ? {
+            routes: fallback ? [primary.origin, fallback.origin] : [primary.origin],
+            privateRelay: {
+              origin: primary.origin,
+              token: primary.token,
+              ...(fallback ? { additionalOrigins: [fallback.origin] } : {}),
+            },
+          }
+        : { routes: await options.routes() }),
+    };
+  };
+  const ownPeer = async () => publicPeer(await ownTransportPeer());
   const wirePeer = async (id: string, publicKey: string): Promise<RelationshipTransportPeer> => {
-    const privateRelay = options.privateAdmission?.(id, publicKey);
+    const peer = await ownTransportPeer();
+    const privateRelay = peer.privateRelay ?? options.privateAdmission?.(id, publicKey);
     const parsed = peerSchema.safeParse({
-      ...(await ownPeer()),
+      ...peer,
       ...(privateRelay ? { privateRelay } : {}),
     });
     if (!parsed.success) throw new RelationshipRefused('relationship-route-secret-unavailable');

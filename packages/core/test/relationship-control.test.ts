@@ -14,6 +14,45 @@ import { enrollRelationshipClient } from '../src/devices/relationship-enrollment
 import { nodeDeviceCarrier } from '../src/devices/node-carrier.js';
 import { parseSavedHost, serializeSavedHost } from '@botharness/host-client/hosts';
 import { host } from './support/relationship-control.js';
+import { memoryCredentials } from './private-tunnel-fixtures.js';
+
+it('syncs a relationship with matching admission and routes when three private routes are connected', async () => {
+  const [direct, quick, custom] = [
+    'https://direct.example.com',
+    'https://quick-test.trycloudflare.com',
+    'https://private.example.com',
+  ];
+  const token = 'ab'.repeat(32);
+  const connected: { origin: string; token: string }[] = [];
+  const a = await host('A', Date.now, { credentials: memoryCredentials() });
+  const b = await host('B', Date.now, { managedPrivateAdmissions: () => connected });
+  try {
+    const relationship = await a.control.initiate(await b.link(), b.publicKey);
+    b.control.approve(relationship.id, a.publicKey);
+    await a.control.sync(relationship.id);
+    for (const origins of [
+      [quick, custom],
+      [direct, quick, custom],
+    ]) {
+      connected.splice(0, connected.length, ...origins.map((origin) => ({ origin, token })));
+      const expected = origins.slice(0, 2);
+      expect(
+        await b.control.receive(a.publicKey, { action: 'status', id: relationship.id }),
+      ).toMatchObject({
+        ok: true,
+        peer: {
+          routes: expected,
+          privateRelay: { origin: expected[0], additionalOrigins: [expected[1]], token },
+        },
+      });
+    }
+    const synced = await a.control.sync(relationship.id);
+    expect(synced.reachability.outgoing.state).toBe('reachable');
+    expect(synced.peer.routes).toEqual([direct, quick]);
+  } finally {
+    await Promise.all([a.close(), b.close()]);
+  }
+});
 
 it('qualifies the same manual relationship through pinned Noise proof before accepting account-enroll for a new independent Client', async () => {
   let account: ReturnType<NonNullable<Parameters<typeof createRelationshipControl>[0]['account']>>;

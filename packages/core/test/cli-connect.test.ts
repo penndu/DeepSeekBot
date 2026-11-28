@@ -4,12 +4,94 @@ import { CliLiveError } from '../src/cli/cli-live-error.js';
 import { createDirectIceSettings, directIceForRoute } from '../src/devices/direct-ice.js';
 import { createDevicesHttp } from '../src/devices/http.js';
 import { createDevicePairing } from '../src/devices/pairing.js';
+import { createPrivateTunnel } from '../src/devices/private-tunnel.js';
+import { credentialKey } from '@deepseek-ai/dsh-credentials';
+import { memoryCredentials, tunnels } from './private-tunnel-fixtures.js';
 import { attachOperationalModule, mountOperationalDatabase } from '../src/database/owner.js';
 import { BOT_HARNESS_SCHEMA_PLAN } from '../src/database/schema-plan.js';
 import { createTempRoot, trackTestOwner } from './helpers.js';
 import { PUBLIC_DIRECT_STUN } from '@botharness/host-protocol/direct-ice';
 const reply = (value: unknown) => ({
   bytes: new TextEncoder().encode(JSON.stringify(value)),
+});
+it('enables and disables only public direct with explicit confirmation', async () => {
+  const credentials = memoryCredentials();
+  const phoneToken = 'ab'.repeat(32);
+  await credentials.modifyRecord(credentialKey('botharness-core', 'private-tunnel'), async () => ({
+    kind: 'grant',
+    payload: {
+      version: 2,
+      phoneToken,
+      routes: [
+        {
+          id: 'custom',
+          enabled: false,
+          configuration: {
+            mode: 'ingress',
+            origin: 'https://private.example.com',
+            originPort: 0,
+            phoneToken,
+          },
+        },
+      ],
+    },
+  }));
+  const stopEdge = vi.fn(async () => undefined);
+  const startDirectEdge = vi.fn(() => stopEdge);
+  const privateTunnel = createPrivateTunnel({
+    credentials: () => credentials,
+    port: () => 1,
+    startDirectEdge,
+  });
+  tunnels.push(privateTunnel);
+  await privateTunnel.restore();
+  const sibling = privateTunnel.statuses();
+  expect(sibling).toMatchObject([{ id: 'custom', enabled: false }]);
+  const database = trackTestOwner(
+    mountOperationalDatabase({
+      dshHome: createTempRoot('public-direct-cli-'),
+      schemaPlan: BOT_HARNESS_SCHEMA_PLAN,
+    }),
+  );
+  const hostHttp = createDevicesHttp({
+    privateTunnel,
+    pairing: createDevicePairing({
+      database: attachOperationalModule(database, 'device-pairing'),
+      hostName: 'Test Host',
+    }),
+    routes: async () => ({ routes: [], tailscale: 'missing', serveCommand: '' }),
+  });
+  const http = vi.fn(async (path: string, body?: Record<string, unknown>) => {
+    const response = await hostHttp(
+      new Request('http://localhost' + path, { method: 'POST', body: JSON.stringify(body) }),
+    );
+    expect(response.status).toBe(200);
+    return { bytes: new Uint8Array(await response.arrayBuffer()) };
+  });
+  const connect = vi.fn(async () => ({ http }));
+  for (const command of ['private-direct-enable', 'private-direct-disable']) {
+    await expect(runConnectCommand(command, [], {}, {}, connect)).rejects.toMatchObject({
+      code: 'usage',
+    });
+  }
+  expect(connect).not.toHaveBeenCalled();
+  await runConnectCommand('private-direct-enable', [], { confirm: true }, {}, connect);
+  expect(http).toHaveBeenLastCalledWith('/api/botharness/devices/private-tunnel', {
+    action: 'add',
+    mode: 'direct',
+    routeId: 'direct',
+    confirm: true,
+  });
+  expect(startDirectEdge).toHaveBeenCalledOnce();
+  expect(privateTunnel.statuses()).toMatchObject([...sibling, { id: 'direct', enabled: true }]);
+  await runConnectCommand('private-direct-disable', [], { confirm: true }, {}, connect);
+  expect(http).toHaveBeenLastCalledWith('/api/botharness/devices/private-tunnel', {
+    action: 'remove',
+    routeId: 'direct',
+    confirm: true,
+  });
+  expect(stopEdge).toHaveBeenCalledOnce();
+  expect(privateTunnel.statuses()).toEqual(sibling);
 });
 
 it('sets, reads, disables and clears the persisted self-hosted peer policy through the CLI', async () => {
