@@ -52,3 +52,11 @@ The server deployment, independent multi-Host claims, verification, recovery and
 After Tobs confirms public readiness, pair locally, compare the Host fingerprint and approve the exact phone key. For a public endpoint, use mobile data/outside Wi-Fi. For an internal-only HTTPS origin, keep the phone on its intended company network and verify internal DNS, system-trusted TLS and reachability from that phone; do not require public internet access. Send a uniquely identifiable Bot message and check the real reply. Verify reconnect and, when authorized, revocation. Keep QR codes and tokens out of agent chat and screenshots. A health response or running process alone does not prove phone access.
 
 [PR #3780](https://github.com/BotHarness/DeepSeekBot/pull/3780) records iOS Simulator pairing, real replies and revocation for Quick/Named, nginx/Caddy routing and multi-Host relay. frp/ngrok remain reference configurations. Physical cellular, mainland carrier, Android and media-feature qualification is separate.
+
+## Direct phone path
+
+After authentication, the phone can try a direct WebRTC data channel. If it opens, supported traffic can go straight to the Host. If it cannot open, traffic continues through the selected connection.
+
+Docker relay and your own HTTPS ingress use local network addresses for this attempt by default, with no STUN server. Official Tobs Connect and the built-in Quick and Named Tunnels continue to use Cloudflare and Google STUN for address discovery.
+
+On the Host, run `deepseekbot private-peer disable --confirm` to keep self-hosted traffic on the selected connection. Use `private-peer set-stun stun:ice.example.net:3478 --confirm` to enable address discovery through your own STUN service, or `private-peer clear-stun --confirm` to restore local-address attempts. Reopen the phone app to apply the setting. Update both the Host and phone app for these defaults. See the [CLI commands](bot-cli.md#self-hosted-phone-peer-settings) for details.

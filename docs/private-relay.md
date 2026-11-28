@@ -64,6 +64,12 @@ From outside the server, open `/health` at the public HTTPS origin. Expect `both
 
 The first successful claim wins. A repeated or competing claim is refused. Relay admission is not Host authorization: the pinned Host key and per-Host device approval remain mandatory. The QR includes sensitive relay admission material; treat it like a pairing invitation. Revoking a phone denies Host access and closes its active encrypted channels, even though the relay admission token shared by the phones of that computer is not rotated.
 
+## Direct phone traffic
+
+The relay carries authentication and WebRTC signaling. If the phone and Host can reach each other directly, the phone can move supported traffic to a direct data channel. The direct attempt uses local network addresses by default and contacts no STUN server. If it fails, Bot messages and replies continue through the relay.
+
+Use `deepseekbot private-peer disable --confirm` on the Host to keep traffic on the relay, then reopen the phone app. You can also configure your own STUN server. See [Direct phone path](private-connect.md#direct-phone-path).
+
 ## More computers on one relay
 
 One deployment serves up to 16 computers. Each computer can hold one control socket and 32 phone channels, for up to 528 upgraded WebSockets. Each listener separately allows 128 pending TCP and HTTP connections, with up to 32 per peer IP. A successful upgrade frees the pending slot. With a reverse proxy, pending connections are counted against the proxy's peer IP.

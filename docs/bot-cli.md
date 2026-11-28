@@ -2565,6 +2565,19 @@ For several IM requests in one turn, call `ask_secret` with the existing account
 
 ## Private connection (no Docker)
 
+### Self-hosted phone peer settings
+
+Run these commands against the Host that owns the connection.
+
+```bash
+deepseekbot private-peer show
+deepseekbot private-peer set-stun stun:ice.example.net:3478 stun:backup.example.net:3478 --confirm
+deepseekbot private-peer clear-stun --confirm
+deepseekbot private-peer disable --confirm
+```
+
+`set-stun` enables direct peers and replaces the full list with up to eight `stun:` URLs. The phone receives the list through its authenticated connection. The Host WebRTC implementation uses the first server. `clear-stun` enables local-address attempts without any STUN server. `disable` skips the direct attempt. The Host saves the setting across restarts and applies it on the next authenticated phone connection. See [Direct phone path](private-connect.md#direct-phone-path).
+
 ### Independently managed private routes
 
 Use `device-offer --route-id quick|custom --out <new-absolute-private-file>` for a single-route invitation, including recovery or older phones. Omit `--route-id` to admit all connected private routes.

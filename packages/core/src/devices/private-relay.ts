@@ -2,6 +2,7 @@ import { randomBytes } from 'node:crypto';
 import { credentialKey, type CredentialProvider } from '@deepseek-ai/dsh-credentials';
 import { WebSocket } from 'ws';
 import { CONNECT_CHANNEL_PATH } from '@botharness/host-protocol/noise/channel';
+import { deviceIceRouteHeaders } from './route-context.js';
 import { isConnectZoneHost } from './routes.js';
 
 export interface PrivateRelayAdmission {
@@ -128,6 +129,7 @@ export function createPrivateConnection(options: {
         if (input.type === 'open') {
           if (peers.has(id) || peers.size >= 32) throw new Error();
           const local = new WebSocket(`ws://127.0.0.1:${options.port()}${CONNECT_CHANNEL_PATH}`, {
+            headers: deviceIceRouteHeaders('relay'),
             maxPayload: 70_000,
             handshakeTimeout: 10_000,
             followRedirects: false,

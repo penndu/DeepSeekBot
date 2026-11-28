@@ -3,6 +3,7 @@ import { createConnectHealth } from '../../devices/connect-health.js';
 import { deviceOwnsRequest } from '../../devices/device-audience.js';
 import type { TeamService } from '../../team/service.js';
 import { createDirectPeers } from '../../devices/direct.js';
+import { createDirectIceSettings, directIceForRoute } from '../../devices/direct-ice.js';
 import { createHostRelationships } from '../../devices/relationships.js';
 import { createRelationshipControl } from '../../devices/relationship-control.js';
 import { createRelationshipHttp, RELATIONSHIPS_PATH } from '../../devices/relationship-http.js';
@@ -568,6 +569,9 @@ export function mountDevicePairing(
       log: (phase, info) =>
         write('device-direct', phase, `device-direct phase=${phase}${info ? ` ${info}` : ''}`),
     });
+    const directIce = createDirectIceSettings(join(options.dshHome, 'botharness'), () =>
+      write('device-direct', 'settings-read-failed', 'device-direct phase=settings-read-failed'),
+    );
     webCtx.effect(() => () => directPeers.close(), 'botharness: direct device peers');
     const encrypted = createEncryptedGateway({
       pairing,
@@ -576,6 +580,7 @@ export function mountDevicePairing(
       key: identity.key,
       port: () => webServer.port,
       direct: (input) => directPeers.answer(input),
+      directIce: (route) => directIceForRoute(route, directIce.get()),
       changed: (state) => {
         channels = state;
       },
@@ -887,6 +892,7 @@ export function mountDevicePairing(
       privateConnection,
       privateTunnel,
       direct: directPeers,
+      directIce,
       pairing,
       encryption,
       routes,
@@ -915,6 +921,7 @@ export function mountDevicePairing(
       [`${DEVICES_PATH}/connect-health`, ['POST']],
       [`${DEVICES_PATH}/private`, ['POST']],
       [`${DEVICES_PATH}/private-tunnel`, ['POST']],
+      [`${DEVICES_PATH}/private-peer`, ['GET', 'POST']],
       [`${DEVICES_PATH}/account-hosts`, ['GET']],
       [`${DEVICES_PATH}/account-hosts/revoke`, ['POST']],
       [`${DEVICES_PATH}/lan`, ['POST']],

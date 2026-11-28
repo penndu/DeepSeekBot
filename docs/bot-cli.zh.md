@@ -2432,6 +2432,19 @@ Bot 已有存活的 Orchestrator Agent 后，`bot-tools` 也会列出其注册�
 
 ## 私有连接（无需 Docker）
 
+### 自托管手机直连设置
+
+在管理该连接的 Host 上运行以下命令。
+
+```bash
+deepseekbot private-peer show
+deepseekbot private-peer set-stun stun:ice.example.net:3478 stun:backup.example.net:3478 --confirm
+deepseekbot private-peer clear-stun --confirm
+deepseekbot private-peer disable --confirm
+```
+
+`set-stun` 启用直连并替换整个列表，最多可填八个 `stun:` 地址。手机通过已验证身份的连接接收列表，Host 的 WebRTC 实现使用第一个服务器。`clear-stun` 恢复只用本地地址尝试直连，无需 STUN 服务器。`disable` 跳过直连尝试。Host 重启后保留该设置，手机下次通过身份验证并建立连接时生效。详见[手机直连](private-connect.zh.md#手机直连)。
+
 ### 独立管理私有连接
 
 使用 `device-offer --route-id quick|custom --out <新的绝对路径私有文件>` 创建单条连接的邀请，用于恢复连接或旧版手机；省略 `--route-id` 则邀请包含所有已连通的私有地址。

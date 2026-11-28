@@ -1,5 +1,7 @@
 import type { createConnectHealth, ConnectHealthStatus } from './connect-health.js';
 import type { DirectPeers } from './direct.js';
+import type { createDirectIceSettings } from './direct-ice.js';
+import { parseDirectIceConfig } from '@botharness/host-protocol/direct-ice';
 import type {
   PrivateConnection,
   PrivateRelayAdmission,
@@ -127,6 +129,7 @@ export function createDevicesHttp(options: {
   privateConnection?: PrivateConnection;
   privateTunnel?: PrivateTunnel;
   direct?: Pick<DirectPeers, 'status'>;
+  directIce?: ReturnType<typeof createDirectIceSettings>;
   pairing: DevicePairing;
   encryption?: () => Promise<
     EncryptionIdentity & { state: 'negotiating' | 'encrypted' | 'disconnected' }
@@ -146,6 +149,22 @@ export function createDevicesHttp(options: {
   const { pairing, connect, account } = options;
   return async (request) => {
     const path = new URL(request.url).pathname;
+    if (path === DEVICES_PATH + '/private-peer') {
+      if (!options.directIce) return json({ code: 'not-ready' }, 409);
+      if (request.method === 'GET') return json(options.directIce.get());
+      if (request.method === 'POST') {
+        const input = await body(request);
+        if (input['confirm'] !== true) return json({ code: 'confirm-required' }, 400);
+        const config = parseDirectIceConfig(input['config']);
+        if (!config) return json({ code: 'private-peer-config-invalid' }, 400);
+        try {
+          options.directIce.set(config);
+        } catch {
+          return json({ code: 'private-peer-save-failed' }, 500);
+        }
+        return json(config);
+      }
+    }
     if (path === `${DEVICES_PATH}/connect-health` && request.method === 'POST') {
       if (!options.connectHealth) return json({ code: 'not-ready' }, 409);
       return json({ health: await options.connectHealth.check() });

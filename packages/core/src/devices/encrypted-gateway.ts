@@ -7,6 +7,7 @@ import type { Duplex } from 'node:stream';
 import { WebSocket, WebSocketServer } from 'ws';
 import { BROWSER_ADMISSION_PROTOCOL } from '../../../../deploy/private-relay/admission.mjs';
 import { ConnectChannel, CONNECT_CHANNEL_PATH } from '@botharness/host-protocol/noise/channel';
+import { DEFAULT_PRIVATE_ICE, type DirectIceConfig } from '@botharness/host-protocol/direct-ice';
 import { noisePublicKey } from '@botharness/host-protocol/noise/xk';
 import type { DevicePairing, Redemption } from './pairing.js';
 import {
@@ -21,9 +22,9 @@ import {
   VOICE_CALL_PATH,
   type VoiceCallResult,
 } from '../voice/call-contract.js';
-import { DIRECT_PATH, type DirectResult } from './direct.js';
+import { decodeDirectOffer, DIRECT_PATH, type DirectResult } from './direct.js';
 import { APP_VERSION_HEADER } from './client-compat.js';
-import { ADDRESS_ROUTE_SOURCE, noisePeerHeaders } from './route-context.js';
+import { ADDRESS_ROUTE_SOURCE, deviceIceRoute, noisePeerHeaders } from './route-context.js';
 import { createAdmissionSlots, type AdmissionSlot } from './admission-slots.js';
 import { createPendingPairs } from './pending-pairs.js';
 
@@ -106,8 +107,10 @@ export function createEncryptedGateway(options: {
   direct?: (input: {
     deviceId: string;
     offer: unknown;
+    iceServers: readonly string[];
     signal: AbortSignal;
   }) => Promise<DirectResult>;
+  directIce?: (route: ReturnType<typeof deviceIceRoute>) => DirectIceConfig;
   voiceCall?: (input: {
     deviceId: string;
     command: unknown;
@@ -136,6 +139,7 @@ export function createEncryptedGateway(options: {
     key: Uint8Array,
     remoteAddress: string,
     slot: AdmissionSlot | undefined,
+    iceRoute: ReturnType<typeof deviceIceRoute>,
   ) => {
     const channel = new ConnectChannel({
       role: 'responder',
@@ -151,6 +155,7 @@ export function createEncryptedGateway(options: {
       closed = false,
       admitted = false;
     let channelHeaders: Record<string, string> = {};
+    let directIce: DirectIceConfig = { kind: 'disabled' };
     let signInAttempt: 'none' | 'team-sign-in' | 'owner-sign-in' | 'password-sign-in' = 'none';
     let enrollmentOffer: { body: string; offer: string } | undefined;
     let detach: (() => void) | undefined;
@@ -417,23 +422,19 @@ export function createEncryptedGateway(options: {
           body: Buffer.from(JSON.stringify(result)).toString('base64'),
         });
       const dispatch = options.direct;
-      if (!dispatch || options.route === 'lan' || input['method'] !== 'POST')
+      if (!dispatch || directIce.kind === 'disabled' || input['method'] !== 'POST')
         return respond({ ok: false, code: 'direct-invalid' });
-      const bytes = Buffer.from(
-        field(input, 'body') ?? '',
-        input['encoding'] === 'base64' ? 'base64' : 'utf8',
-      );
-      let offer: unknown;
-      try {
-        if (bytes.length > 20_000) throw new Error();
-        offer = (JSON.parse(bytes.toString('utf8')) as { offer?: unknown }).offer;
-      } catch {
-        return respond({ ok: false, code: 'direct-invalid' });
-      }
+      const offer = decodeDirectOffer(field(input, 'body') ?? '', input['encoding']);
+      if (offer === undefined) return respond({ ok: false, code: 'direct-invalid' });
       const abort = new AbortController();
       const cancel = () => abort.abort();
       requests.set(id, cancel);
-      void dispatch({ deviceId: deviceId!, offer, signal: abort.signal }).then(
+      void dispatch({
+        deviceId: deviceId!,
+        offer,
+        iceServers: directIce.stunServers,
+        signal: abort.signal,
+      }).then(
         (result) => {
           if (requests.get(id) !== cancel) return;
           requests.delete(id);
@@ -822,7 +823,10 @@ export function createEncryptedGateway(options: {
         changed();
         deviceId = admission.device.id;
         detach = options.pairing.attachStream(deviceId, () => close('revoked'));
-        send({ type: 'admitted' });
+        if (options.direct && options.route !== 'lan') {
+          directIce = options.directIce?.(iceRoute) ?? DEFAULT_PRIVATE_ICE;
+          send({ type: 'admitted', directIce });
+        } else send({ type: 'admitted' });
         return;
       }
       if (!options.pairing.check(deviceId!).ok) return close('revoked');
@@ -972,6 +976,7 @@ export function createEncryptedGateway(options: {
               ? ADDRESS_ROUTE_SOURCE
               : (request.socket.remoteAddress ?? 'unknown'),
             slot,
+            deviceIceRoute(request),
           ),
         );
       } catch {

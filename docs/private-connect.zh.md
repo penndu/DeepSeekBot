@@ -47,6 +47,14 @@ CLI：`tobs private-tunnel-enable --quick --confirm`、`tobs private-tunnel-enab
 
 服务器部署、多电脑独立认领、验证、恢复和 agent 提示词见 [Docker 私有 Relay](private-relay.zh.md)。第三方实现见[中继标准](private-relay-standard.zh.md)。
 
+## 手机直连
+
+身份验证通过后，手机可以尝试建立 WebRTC 数据通道。通道建立后，支持的流量可以直达 Host。直连失败时，流量继续走所选连接。
+
+使用 Docker 私有中继或自有 HTTPS 入口时，默认只用本地网络地址尝试直连，无需 STUN 服务器。官方 Tobs Connect 和内置的 Quick Tunnel、Named Tunnel 继续使用 Cloudflare 和 Google 的 STUN 服务发现地址。
+
+在 Host 上运行 `deepseekbot private-peer disable --confirm`，可让自托管流量始终走所选连接。用 `private-peer set-stun stun:ice.example.net:3478 --confirm` 启用自己的 STUN 服务，或用 `private-peer clear-stun --confirm` 恢复只用本地地址尝试直连。重新打开手机 App 后生效。请同时更新 Host 和手机 App，以使用这些默认设置。详见 [CLI 命令](bot-cli.zh.md#自托管手机直连设置)。
+
 ## 验证所选连接
 
 等 Tobs 确认公网可达后，在本机扫码配对、核对 Host 指纹并批准准确手机公钥。公网入口使用手机流量或外部 Wi-Fi；仅内网 HTTPS 入口则让手机留在目标公司网络，验证手机侧内网 DNS、系统信任的 TLS 和所选地址的可达性，不要求公网访问。发送一条容易辨认的 Bot 消息并核对真实回复，再验证重连；经授权后检查撤销。配对码和令牌不发送到 agent 聊天或截图分享。仅有健康检查或进程运行不能证明手机可达。

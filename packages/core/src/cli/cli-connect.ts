@@ -1,4 +1,5 @@
 export { CONNECT_OPTIONS } from '../kernel/cli-option-spec.js';
+import { parseDirectIceConfig } from '@botharness/host-protocol/direct-ice';
 import { CliLiveError } from './cli-live-error.js';
 export const CONNECT_COMMANDS = [
   {
@@ -15,6 +16,11 @@ export const CONNECT_COMMANDS = [
     command: 'private-connect',
     description:
       'claim a Docker relay: --code-stdin --confirm, or --hostname <https-origin> --token-stdin --confirm for a legacy key',
+  },
+  {
+    command: 'private-peer',
+    description:
+      'show, set-stun <stun-url...>, clear-stun, or disable self-hosted direct phone peers; mutations require --confirm',
   },
   {
     command: 'private-tunnel-enable',
@@ -95,6 +101,41 @@ export async function runConnectCommand(
     throw new CliLiveError('usage', '--code-stdin applies to private-connect.');
   if (command !== 'private-route' && values['expected-route-revision'] !== undefined)
     throw new CliLiveError('usage', '--expected-route-revision applies to private-route stop.');
+  if (command === 'private-peer') {
+    const [action, ...servers] = rest;
+    if (
+      values.wait ||
+      values.quick ||
+      values.lan ||
+      values.hostname !== undefined ||
+      values.origin !== undefined ||
+      values['token-stdin']
+    )
+      throw new CliLiveError('usage', 'private-peer accepts only an action and --confirm.');
+    const path = DEVICES + '/private-peer';
+    const decode = (bytes: Uint8Array): unknown => JSON.parse(new TextDecoder().decode(bytes));
+    if (action === 'show' && servers.length === 0) {
+      const host = await connect();
+      return decode((await host.http(path)).bytes);
+    }
+    const config =
+      action === 'set-stun' && servers.length > 0
+        ? parseDirectIceConfig({ kind: 'enabled', stunServers: servers })
+        : action === 'clear-stun' && servers.length === 0
+          ? { kind: 'enabled', stunServers: [] }
+          : action === 'disable' && servers.length === 0
+            ? { kind: 'disabled' }
+            : undefined;
+    if (!config)
+      throw new CliLiveError(
+        'usage',
+        'Use private-peer show, set-stun <stun-url...>, clear-stun, or disable.',
+      );
+    if (!values.confirm)
+      throw new CliLiveError('confirm-required', 'Changing private peers requires --confirm.');
+    const host = await connect();
+    return decode((await host.http(path, { config, confirm: true })).bytes);
+  }
   if (command === 'private-route') {
     const [action, routeId] = rest;
     const expectedRevision = values['expected-route-revision'];
