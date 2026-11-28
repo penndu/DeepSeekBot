@@ -1,7 +1,7 @@
 import { afterEach, expect, it } from 'vitest';
 import { createBridgeMethods } from '../src/bridge/methods.js';
 import { attachOperationalModule } from '../src/database/owner.js';
-import { OWNER_HUMAN_CONTEXT as owner } from '../src/humans/context.js';
+import { humanContext, OWNER_HUMAN_CONTEXT as owner } from '../src/humans/context.js';
 import { observeContact } from '../src/messaging/contact-identity.js';
 import { blockSender, sourceBlocked } from '../src/messaging/permissions/index.js';
 import { cleanup, dm, fixture } from './messaging-default-traffic-fixtures.js';
@@ -21,8 +21,8 @@ async function setup() {
   const addApp = (
     slug: string,
     account: string,
-    platform: 'slack' | 'feishu',
-    workspace: string,
+    platform: 'slack' | 'feishu' | 'discord',
+    workspace: string | null,
   ) => {
     if (!core.registry.get(slug))
       expect(core.registry.create({ slug, displayName: slug }).ok).toBe(true);
@@ -31,7 +31,11 @@ async function setup() {
     const event = {
       ...(platform === 'feishu'
         ? dm('contact', { actor: { kind: 'user', id: actorId } })
-        : directMessage('slack', 'contact', actorId)),
+        : directMessage(
+            platform,
+            'contact',
+            platform === 'discord' ? '123456789012345678' : actorId,
+          )),
       botId: account,
       fingerprint,
     };
@@ -190,4 +194,122 @@ it('exempts a newly paired Owner across the Bot’s Apps', async () => {
     ok: false,
     error: { code: 'sender-block-owner' },
   });
+});
+
+it('shares a Discord contact and person block across two Apps on one Bot', async () => {
+  const fx = await setup();
+  const first = fx.addApp('ada', 'discord-1', 'discord', null);
+  const second = fx.addApp('ada', 'discord-2', 'discord', null);
+  const result = await fx.methods.externalContacts({});
+  if (!result.ok || !result.value.contacts[0]) throw new Error('Contact missing');
+  expect(result.value.contacts).toHaveLength(1);
+  expect(
+    await fx.methods.externalContactBlock({
+      slug: 'ada',
+      contactId: result.value.contacts[0].id,
+      blocked: true,
+    }),
+  ).toMatchObject({ ok: true });
+  expect(
+    fx.database.read((db) => [first, second].map(({ event }) => sourceBlocked(db, 'ada', event))),
+  ).toEqual([true, true]);
+});
+
+it('allows a member with im.bind to list and block contacts on their own Bot', async () => {
+  const fx = await setup();
+  await fx.core.team.setOwnerPassword(owner, 'test-owner-password-4212');
+  await fx.core.team.setMode(owner, true);
+  const { member } = await fx.core.team.createMember(owner, 'own-bot-member', 'Bot member');
+  const role = fx.core.team.roles.create(owner, 'Bind IM Apps', ['im.bind']).role;
+  fx.core.team.roles.set(owner, member.humanId, [role.roleId]);
+  expect(
+    fx.core.registry.create({
+      slug: 'member-bot',
+      displayName: 'Member Bot',
+      ownerHumanId: member.humanId,
+    }).ok,
+  ).toBe(true);
+  const app = fx.addApp('member-bot', 'member-slack', 'slack', 'T12345');
+  fx.addApp('ada', 'owner-slack', 'slack', 'T12345');
+  const methods = createBridgeMethods(humanContext(member.humanId), fx.core);
+  const result = await methods.externalContacts({});
+  if (!result.ok || !result.value.contacts[0]) throw new Error('Contact missing');
+  const contact = result.value.contacts[0];
+  expect(contact.bots.map(({ slug }) => slug)).toEqual(['member-bot']);
+  expect(
+    await methods.externalContactBlock({
+      slug: 'member-bot',
+      contactId: contact.id,
+      blocked: true,
+    }),
+  ).toMatchObject({ ok: true });
+  expect(fx.database.read((db) => sourceBlocked(db, 'member-bot', app.event))).toBe(true);
+});
+
+it('drops blocked DMs and mentioned group messages before Bot admission', async () => {
+  const fx = await setup();
+  await fx.receive(directMessage('slack', 'before-block', actorId));
+  const result = await fx.methods.externalContacts({});
+  if (!result.ok || !result.value.contacts[0]) throw new Error('Contact missing');
+  expect(
+    await fx.methods.externalContactBlock({
+      slug: 'ada',
+      contactId: result.value.contacts[0].id,
+      blocked: true,
+    }),
+  ).toMatchObject({ ok: true });
+  const before = fx.admissions();
+  await fx.receive(directMessage('slack', 'blocked-dm', actorId));
+  const group = directMessage('slack', 'blocked-group', actorId);
+  await fx.receive({
+    ...group,
+    conversation: { kind: 'group', id: 'C54321' },
+    mentionedAccount: true,
+    reply: { ...group.reply, conversationId: 'C54321' },
+  });
+  expect(fx.admissions()).toEqual(before);
+});
+
+it('drops a blocked group sender at the explicit grant receiver', async () => {
+  const fx = await fixture('feishu', [
+    { targetId: 'team', name: 'QA team', kind: 'group', route: { chatId: 'oc_team' } },
+  ]);
+  const messaging = fx.core.externalMessaging;
+  const [target] = await messaging.targets('dsh-im/feishu', fx.identity.accountRef);
+  if (!target) throw new Error('Target missing');
+  const grant = await messaging.authorize({
+    botSlug: 'ada',
+    providerId: 'dsh-im/feishu',
+    accountRef: fx.identity.accountRef,
+    fingerprint: fx.identity.fingerprint,
+    targetRef: target.ref,
+    targetDigest: target.digest,
+  });
+  await messaging.inbound.setEnabled('ada', grant.id, true);
+  await fx.settle();
+  const event = (id: string) =>
+    dm(id, {
+      conversation: { kind: 'group', id: 'oc_team' },
+      at: new Date(Date.now() + 1000).toISOString(),
+      mentionedAccount: true,
+      reply: { messageId: `om-${id}`, conversationId: 'oc_team', actorId: 'ou_owner' },
+    });
+  await fx.receive(event('grant-before-block'));
+  expect(fx.admissions()).toEqual([
+    expect.objectContaining({ messageId: 'om-grant-before-block' }),
+  ]);
+  const bridge = createBridgeMethods(owner, fx.core);
+  const result = await bridge.externalContacts({ botSlugs: ['ada'] });
+  if (!result.ok || !result.value.contacts[0]) throw new Error('Contact missing');
+  expect(
+    await bridge.externalContactBlock({
+      slug: 'ada',
+      contactId: result.value.contacts[0].id,
+      blocked: true,
+    }),
+  ).toMatchObject({ ok: true });
+  await fx.receive(event('grant-blocked'));
+  expect(fx.admissions()).toEqual([
+    expect.objectContaining({ messageId: 'om-grant-before-block' }),
+  ]);
 });

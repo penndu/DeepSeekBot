@@ -7,7 +7,11 @@ import { CliLiveError } from './cli-live-error.js';
 
 export const MESSAGING_COMMANDS = [
   { command: 'external-contacts', description: 'list external contacts and their Bot access' },
-  { command: 'external-contact-block', description: 'block a contact across one Bot’s Apps' },
+  {
+    command: 'external-contact-block',
+    description:
+      'block a contact across one Bot’s Apps where the platform gives a cross-App identity',
+  },
   { command: 'external-contact-unblock', description: 'remove a Bot-wide contact block' },
   { command: 'external-roles', description: 'list Host external roles and their Bot scopes' },
   {

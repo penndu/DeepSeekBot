@@ -8,7 +8,15 @@ export type ContactBinding = Pick<
   'id' | 'providerId' | 'platform' | 'contactWorkspaceId'
 >;
 
+export function hasGlobalContactIds(platform: string): boolean {
+  return platform === 'discord';
+}
+
 export function contactId(identity: ContactBinding, actorId: string): string {
+  if (hasGlobalContactIds(identity.platform))
+    return createHash('sha256')
+      .update(JSON.stringify([identity.platform, actorId]))
+      .digest('hex');
   const scope = identity.contactWorkspaceId
     ? ['workspace', identity.contactWorkspaceId]
     : ['binding', identity.id];

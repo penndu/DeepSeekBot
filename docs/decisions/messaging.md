@@ -335,6 +335,6 @@ Enforced by: the `messaging_binding_principal` unique index (one active Binding 
 
 ## 17. The contact directory and Bot settings share person blocks
 
-An external contact uses the provider's verified platform, workspace and actor identity where available. Slack uses the same workspace and provider match as Host external roles. Without a verified workspace identity, observations stay Binding-scoped. The pinned Lark adapter exposes App-scoped actor IDs, so cross-App Lark identity requires additional adapter metadata.
+An external contact uses the provider's verified platform, workspace and actor identity where available. Slack uses the same workspace and provider match as Host external roles. Discord uses its global user ID across Apps. Lark, Weixin, and QQ use their App Binding when their adapters provide only App-scoped actor IDs.
 
 Both Clients and the CLI use one Host operation to change the person block for a contact and Bot. A block with Bot scope applies to matching contacts across the Bot's Apps. The schema also reserves External conversation and Tobs Channel scopes. The existing App-scoped sender and conversation records retain their scope and keep their original controls.

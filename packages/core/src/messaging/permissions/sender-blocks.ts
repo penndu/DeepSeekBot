@@ -1,4 +1,9 @@
-import { contactId, personBlocked, type ContactBinding } from '../contact-identity.js';
+import {
+  contactId,
+  hasGlobalContactIds,
+  personBlocked,
+  type ContactBinding,
+} from '../contact-identity.js';
 import type { DatabaseSync } from 'node:sqlite';
 import { z } from 'zod';
 import type { ConversationRef } from '../conversations.js';
@@ -204,26 +209,44 @@ export function personBlockApplies(
   actorId: string,
 ): boolean {
   if (!personBlocked(db, botSlug, contactId(binding, actorId))) return false;
-  if (!binding.contactWorkspaceId) return !ownerActor(db, botSlug, binding.fingerprint, actorId);
+  const global = hasGlobalContactIds(binding.platform);
+  if (!global && !binding.contactWorkspaceId)
+    return !ownerActor(db, botSlug, binding.fingerprint, actorId);
   const apps = db
     .prepare(`SELECT fingerprint FROM messaging_bindings
-    WHERE bot_slug = ? AND provider_id = ? AND platform = ? AND contact_workspace_id = ?
-      AND revoked_at IS NULL`)
-    .all(botSlug, binding.providerId, binding.platform, binding.contactWorkspaceId);
+    WHERE bot_slug = ? AND platform = ? AND revoked_at IS NULL
+      AND (? OR (provider_id = ? AND contact_workspace_id = ?))`)
+    .all(
+      botSlug,
+      binding.platform,
+      Number(global),
+      binding.providerId,
+      binding.contactWorkspaceId ?? null,
+    );
   return !apps.some((app) => ownerActor(db, botSlug, String(app.fingerprint), actorId));
 }
 
-export function sourceBlocked(
+type BlockableSource = {
+  fingerprint: string;
+  actor: { kind: string; id: string };
+  conversation: ConversationRef;
+  botId?: string;
+  channel?: string;
+};
+
+export function legacySourceBlocked(
   db: DatabaseSync,
   botSlug: string,
-  event: {
-    fingerprint: string;
-    actor: { kind: string; id: string };
-    conversation: ConversationRef;
-    botId?: string;
-    channel?: string;
-  },
+  event: BlockableSource,
 ): boolean {
+  if (senderBlocked(db, botSlug, event)) return true;
+  return (
+    readConversationSourceBlock(db, botSlug, event.fingerprint, event.conversation) !== undefined &&
+    !(event.actor.kind === 'user' && ownerActor(db, botSlug, event.fingerprint, event.actor.id))
+  );
+}
+
+export function sourceBlocked(db: DatabaseSync, botSlug: string, event: BlockableSource): boolean {
   if (event.actor.kind === 'user' && event.botId && event.channel) {
     const providerId = `dsh-im/${event.channel}`;
     const binding = db
@@ -251,11 +274,7 @@ export function sourceBlocked(
     )
       return true;
   }
-  if (senderBlocked(db, botSlug, event)) return true;
-  return (
-    readConversationSourceBlock(db, botSlug, event.fingerprint, event.conversation) !== undefined &&
-    !(event.actor.kind === 'user' && ownerActor(db, botSlug, event.fingerprint, event.actor.id))
-  );
+  return legacySourceBlocked(db, botSlug, event);
 }
 
 export function listSenderBlocks(db: DatabaseSync, botSlug: string): SenderBlock[] {

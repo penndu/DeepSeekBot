@@ -152,6 +152,7 @@ Usage:
   tobs external-contacts [--bot-slugs <bot-a,bot-b>] [--contact-status <all|paired|blocked|requested>]
   tobs external-contact-block <bot-id> --contact <contact-id>
   tobs external-contact-unblock <bot-id> --contact <contact-id>
+    Person blocks apply across one Bot’s Apps where the platform gives a cross-App identity.
   tobs external-roles
   tobs external-role-create --input-stdin
   tobs external-role-update --input-stdin

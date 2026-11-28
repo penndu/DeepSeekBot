@@ -34,6 +34,7 @@ export {
   channelBlockedHumans,
   setChannelSenderBlock,
   type BotSourceBlockInput,
+  legacySourceBlocked,
   listConversationSourceBlocks,
   listSenderBlocks,
   ownerActor,

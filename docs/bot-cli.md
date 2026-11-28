@@ -17,7 +17,7 @@ deepseekbot external-contact-block support --contact <contact-id> --json
 deepseekbot external-contact-unblock support --contact <contact-id> --json
 ```
 
-Omit `--bot-slugs` to include every Bot you can manage. Status accepts `all`, `paired`, `blocked` and `requested`. Use the contact ID returned by the list. Add `--as <member>` to run as that Team member. The Host Owner and members with `bots.manageAll` can manage all Bots. Members with `im.bind` can manage contacts of their own Bots. Unblocking removes the Bot-wide person block. Existing App-scoped blocks keep their effect and must be cleared through their original controls.
+Omit `--bot-slugs` to include every Bot you can manage. Status accepts `all`, `paired`, `blocked` and `requested`. Use the contact ID returned by the list. Add `--as <member>` to run as that Team member. The Host Owner and members with `bots.manageAll` can manage all Bots. Members with `im.bind` can manage contacts of their own Bots. Person blocks apply across one Bot’s Apps where the platform gives a cross-App identity. An App-scoped identity stays on its App. Unblocking removes the person block. Existing App-scoped blocks keep their effect and must be cleared through their original controls.
 
 ### Reciprocal computer relationships
 

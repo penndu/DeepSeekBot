@@ -6,7 +6,7 @@ import type {
   ExternalContactList,
   ExternalContactListQuery,
 } from '@botharness/host-protocol/external-contacts';
-import { contactId, personBlocked } from './contact-identity.js';
+import { contactId, hasGlobalContactIds, personBlocked } from './contact-identity.js';
 import { readMessagingIdentity } from './identity.js';
 import {
   approvedConversationPairing,
@@ -64,7 +64,9 @@ function knownContacts(db: DatabaseSync, slugs: string[], now: string) {
       contact: {
         id,
         platform: identity.platform,
-        workspaceId: identity.contactWorkspaceId ?? null,
+        workspaceId: hasGlobalContactIds(identity.platform)
+          ? null
+          : (identity.contactWorkspaceId ?? null),
         actorId: row.actor_id,
         name: row.name,
         bots: [],
@@ -80,8 +82,13 @@ function contactBindings(db: DatabaseSync, slugs: string[], contact: ExternalCon
   const rows = db
     .prepare(`SELECT id FROM messaging_bindings
     WHERE bot_slug IN (SELECT value FROM json_each(?)) AND platform = ? AND revoked_at IS NULL
-      AND contact_workspace_id IS ? ORDER BY id`)
-    .all(JSON.stringify(slugs), contact.platform, contact.workspaceId);
+      AND (? OR contact_workspace_id IS ?) ORDER BY id`)
+    .all(
+      JSON.stringify(slugs),
+      contact.platform,
+      Number(hasGlobalContactIds(contact.platform)),
+      contact.workspaceId,
+    );
   return rows
     .map((row) => readMessagingIdentity(db, String(row.id)))
     .filter((binding) => contactId(binding, contact.actorId) === contact.id);

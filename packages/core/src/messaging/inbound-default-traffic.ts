@@ -197,7 +197,10 @@ export function createInboundDefaultTraffic(wiring: {
         observeContact(db, identity.id, identity.botSlug, event);
         return personBlockApplies(db, identity.botSlug, identity, event.actor.id);
       });
-      if (blocked) return { accepted: true };
+      if (blocked) {
+        if (event.conversation.kind === 'group') wiring.placeIngests(identity, event);
+        return { accepted: true };
+      }
     }
     if (await wiring.commandIntake(entry.provider, event, signal, true)) return { accepted: true };
     if (event.conversation.kind === 'group' && !event.mentionedAccount) {
