@@ -6,7 +6,7 @@ import {
   ConnectionProgressLog,
   connectionProgressRows,
 } from '../src/client/connection-progress-log.js';
-import { zhTranslate as t } from '../src/client/locale.js';
+import { en, zhTranslate as t } from '../src/client/locale.js';
 
 const row = (id: number, code: string, source = 'private-tunnel') => ({
   id,
@@ -94,6 +94,52 @@ it('shows why a private relay refused the control connection', async () => {
     await act(async () => root.render(<ConnectionProgressLog t={t} source="private-relay" />));
     expect(host.textContent).toContain('此电脑会自动重试');
     expect(host.textContent).toContain('中继不再识别这台电脑的认领');
+  } finally {
+    await act(async () => root.unmount());
+    host.remove();
+  }
+});
+
+const english: Record<string, string> = en;
+it.each([
+  ['English', (key: string) => english[key] ?? key],
+  ['Chinese', t],
+] as const)('shows the direct readiness codes and recovery actions in %s', async (_lang, t) => {
+  const failures = [
+    ['direct-inbound-closed', 'privateTunnel.direct.inbound'],
+    ['direct-port-busy', 'privateTunnel.direct.portBusy'],
+    ['direct-port-permission', 'privateTunnel.direct.portPermission'],
+    ['direct-acme-failed', 'privateTunnel.direct.acme'],
+    ['direct-public-address-missing', 'privateTunnel.direct.address'],
+    ['direct-binary-missing', 'privateTunnel.direct.binary'],
+  ] as const;
+  vi.useFakeTimers();
+  vi.setSystemTime(100);
+  vi.stubGlobal(
+    'fetch',
+    vi.fn(async () =>
+      Response.json({
+        entries: [
+          ...failures.map(([issue], i) =>
+            row(i + 1, `private-tunnel phase=direct-edge-failed route=direct issue=${issue}`),
+          ),
+          row(7, 'private-tunnel phase=direct-edge-failed route=direct issue=untrusted-text'),
+        ],
+      }),
+    ),
+  );
+  const host = document.createElement('div');
+  document.body.append(host);
+  const root = createRoot(host);
+  try {
+    await act(async () => root.render(<ConnectionProgressLog t={t} source="private-tunnel" />));
+    const items = [...host.querySelectorAll('li')];
+    for (const [issue, action] of failures) {
+      expect(items.find((item) => item.textContent?.includes(issue))?.textContent).toContain(
+        t(action),
+      );
+    }
+    expect(host.textContent).not.toContain('untrusted-text');
   } finally {
     await act(async () => root.unmount());
     host.remove();
