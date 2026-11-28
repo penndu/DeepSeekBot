@@ -147,6 +147,7 @@ describe('bot sidebar rows', () => {
 
   it('copies the running versions and local connection evidence when Host logs return 404', async () => {
     Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
+    const labels: Readonly<Record<string, string>> = en;
     const writeText = vi.fn(async (_value: string) => {});
     const clipboard = Object.getOwnPropertyDescriptor(navigator, 'clipboard');
     Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { writeText } });
@@ -166,7 +167,7 @@ describe('bot sidebar rows', () => {
         root.render(
           createElement(ConnectionDiagnostics, {
             failure: { code: 'plugin-not-loaded', dshVersion: '0.2.2-rc.5' },
-            t: (key) => en[key],
+            t: (key) => labels[key] ?? key,
           }),
         ),
       );
