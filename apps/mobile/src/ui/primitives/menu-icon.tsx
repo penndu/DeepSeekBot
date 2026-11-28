@@ -4,6 +4,7 @@ import type { ColorValue } from 'react-native';
 import { SystemSymbol } from './system-symbol';
 
 export const menuSymbols = {
+  retry: { ios: 'arrow.clockwise', android: 'refresh' },
   delete: { ios: 'trash', android: 'delete' },
   edit: { ios: 'pencil', android: 'edit' },
   settings: { ios: 'gearshape', android: 'settings' },

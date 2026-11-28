@@ -174,6 +174,7 @@ export interface Conversation {
   loadOlder(): Promise<void>;
   send(body: string, files?: OutgoingFile[], tags?: MessageTags): string;
   retry(messageId: string): void;
+  discardFailed(messageId: string): void;
   react(messageId: string, emoji: string, active: boolean): Promise<void>;
   wireMessage?(messageId: string): ChannelWireMessage | undefined;
   redact?(placements: readonly { channelId: string; messageId: string }[]): void;
