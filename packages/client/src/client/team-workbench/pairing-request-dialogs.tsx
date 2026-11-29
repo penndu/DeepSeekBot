@@ -28,14 +28,13 @@ function FailureNote({
   onRefresh,
 }: {
   t: BotHarnessTranslate;
-  failure: DialogFailure | undefined;
+  failure: DialogFailure;
   busy: boolean;
   onRefresh(): void;
-}): ReactElement | null {
-  if (failure === undefined) return null;
+}): ReactElement {
   return (
-    <Note tone="danger">
-      {failure.text}
+    <>
+      {failure.text}{' '}
       {failure.stale ? (
         <Button
           size="sm"
@@ -47,7 +46,7 @@ function FailureNote({
           {t('team.requests.refresh')}
         </Button>
       ) : null}
-    </Note>
+    </>
   );
 }
 
@@ -91,7 +90,11 @@ export function ApproveRequestDialog({
       submitDisabled={role === undefined || failure?.stale === true}
       submitData={{ 'data-pairing-request-approve-submit': '' }}
       busy={busy}
-      error={<FailureNote t={t} failure={failure} busy={busy} onRefresh={onRefresh} />}
+      error={
+        failure === undefined ? undefined : (
+          <FailureNote t={t} failure={failure} busy={busy} onRefresh={onRefresh} />
+        )
+      }
       onCancel={onCancel}
       onSubmit={() => {
         if (role !== undefined) onApprove(role);
@@ -194,7 +197,11 @@ export function RejectRequestDialog({
       confirmLabel={t('team.requests.reject')}
       busy={busy}
       confirmDisabled={failure?.stale === true}
-      error={<FailureNote t={t} failure={failure} busy={busy} onRefresh={onRefresh} />}
+      error={
+        failure === undefined ? undefined : (
+          <FailureNote t={t} failure={failure} busy={busy} onRefresh={onRefresh} />
+        )
+      }
       onCancel={onCancel}
       onConfirm={onReject}
     />
