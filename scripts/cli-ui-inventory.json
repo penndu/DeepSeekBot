@@ -1392,7 +1392,12 @@
       "id": "team-external-contacts",
       "description": "List external contacts for managed Bots, filter by Bot and status, and set or remove a Bot-wide person block.",
       "scope": "Host",
-      "surfaces": [],
+      "surfaces": [
+        "setting:packages/client/src/client/team-workbench/bot-contacts-tab.tsx:{contactName(contact)}",
+        "setting:packages/client/src/client/team-workbench/external-contacts-section.tsx:{botName(bot.slug)}",
+        "setting:packages/client/src/client/team-workbench/external-contacts-section.tsx:{botName(slug)}",
+        "setting:packages/client/src/client/team-workbench/external-contacts-section.tsx:{t('team.externalContacts.noAccess')}"
+      ],
       "commands": ["external-contacts", "external-contact-block", "external-contact-unblock"]
     },
     {

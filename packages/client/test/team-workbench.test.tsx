@@ -373,6 +373,7 @@ it('derives visible sections from the viewer and defaults to the roles section',
   const context = { view: owner, roles: [role()], members: [] };
   expect(visibleSections(context).map((section) => section.id)).toEqual([
     'members',
+    'externalContacts',
     'bots',
     'channels',
     'roles',

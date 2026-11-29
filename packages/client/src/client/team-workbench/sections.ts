@@ -4,7 +4,13 @@ import { MANAGE_MEMBERS, MANAGE_ROLES, canManage, type TeamRole } from '../team-
 
 export type TeamSectionGroupId = 'people' | 'resources' | 'permissions';
 
-export type TeamSectionId = 'members' | 'bots' | 'channels' | 'roles' | 'externalRoles';
+export type TeamSectionId =
+  | 'members'
+  | 'externalContacts'
+  | 'bots'
+  | 'channels'
+  | 'roles'
+  | 'externalRoles';
 
 export interface TeamSectionContext {
   readonly view: TeamModeView | undefined;
@@ -44,6 +50,15 @@ export const TEAM_SECTIONS: readonly TeamSection[] = [
     count: ({ members }) => members.length,
   },
   {
+    id: 'externalContacts',
+    group: 'people',
+    icon: 'user',
+    label: 'team.externalContacts.title',
+    priority: 3,
+    visible: ({ view }) => view !== undefined && canManageContacts(view.viewer),
+    count: () => undefined,
+  },
+  {
     id: 'bots',
     group: 'resources',
     icon: 'bot',
@@ -80,6 +95,23 @@ export const TEAM_SECTIONS: readonly TeamSection[] = [
     count: () => undefined,
   },
 ];
+
+export const MANAGE_ALL_BOTS = 'bots.manageAll';
+export const BIND_IM = 'im.bind';
+
+export function canManageContacts(viewer: TeamModeView['viewer']): boolean {
+  return canManage(viewer, MANAGE_ALL_BOTS) || viewer.permissions.includes(BIND_IM);
+}
+
+export function canManageBotContacts(
+  viewer: TeamModeView['viewer'],
+  ownerHumanId: string,
+): boolean {
+  return (
+    canManage(viewer, MANAGE_ALL_BOTS) ||
+    (viewer.permissions.includes(BIND_IM) && viewer.humanId === ownerHumanId)
+  );
+}
 
 export function visibleSections(context: TeamSectionContext): readonly TeamSection[] {
   return TEAM_SECTIONS.filter((section) => section.visible(context));

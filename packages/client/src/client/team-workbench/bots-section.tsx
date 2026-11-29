@@ -18,15 +18,17 @@ import type { BotHarnessKey, BotHarnessTranslate } from '../locale.js';
 import { useMountedResource } from '../mounted-resource.js';
 import type { TeamMember, TeamModeView } from '../team-bridge.js';
 import type { TeamRole } from '../team-roles-bridge.js';
+import { BotContactsTab } from './bot-contacts-tab.js';
 import { BotRolesTab } from './bot-roles-tab.js';
 import { DetailColumn, EmptyDetail, ListColumn, PanelGap } from './frame.js';
+import { canManageBotContacts } from './sections.js';
 
 const styles = stylex.create({ contents: { display: 'contents' } });
 
 type Audience = BotAccessRolesView['audience'];
 type Filter = Audience | 'all';
 
-export type BotTabId = 'roles';
+export type BotTabId = 'roles' | 'externalContacts';
 
 interface Entry extends TeamAccessBot {
   readonly access?: BotAccessRolesView | undefined;
@@ -35,8 +37,11 @@ interface Entry extends TeamAccessBot {
 interface BotTab {
   readonly id: BotTabId;
   readonly label: BotHarnessKey;
+  visible?(props: { view: TeamModeView; access: BotAccessRolesView }): boolean;
   render(props: {
+    call: BridgeCall;
     t: BotHarnessTranslate;
+    bot: TeamAccessBot;
     access: BotAccessRolesView;
     roles: readonly TeamRole[];
   }): ReactNode;
@@ -46,7 +51,15 @@ const BOT_TABS: readonly BotTab[] = [
   {
     id: 'roles',
     label: 'team.workbench.bots.rolesTab',
-    render: (props) => <BotRolesTab {...props} />,
+    render: ({ t, access, roles }) => <BotRolesTab t={t} access={access} roles={roles} />,
+  },
+  {
+    id: 'externalContacts',
+    label: 'team.externalContacts.title',
+    visible: ({ view, access }) => canManageBotContacts(view.viewer, access.ownerHumanId),
+    render: ({ call, t, bot }) => (
+      <BotContactsTab key={bot.slug} call={call} t={t} slug={bot.slug} botName={bot.displayName} />
+    ),
   },
 ];
 
@@ -221,10 +234,10 @@ export function BotsSection({
               )}
             </>
           }
-          tabs={BOT_TABS.map((item) => ({
+          tabs={BOT_TABS.filter((item) => item.visible?.({ view, access }) ?? true).map((item) => ({
             id: item.id,
             label: t(item.label),
-            render: () => item.render({ t, access, roles }),
+            render: () => item.render({ call, t, bot: active, access, roles }),
           }))}
           tab={tab}
           onTab={setTab}

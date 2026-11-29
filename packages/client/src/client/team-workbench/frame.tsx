@@ -197,6 +197,7 @@ export function ListColumn<Filter extends string = never>({
   action,
   search,
   filter,
+  tools,
   status,
   children,
 }: {
@@ -205,6 +206,7 @@ export function ListColumn<Filter extends string = never>({
   action?: ReactNode;
   search?: { label: string; value: string; onChange(value: string): void } | undefined;
   filter?: ListFilter<Filter> | undefined;
+  tools?: ReactNode;
   status?: ReactNode;
   children: ReactNode;
 }): ReactElement {
@@ -218,11 +220,12 @@ export function ListColumn<Filter extends string = never>({
         }
         action={action}
       />
-      {search === undefined && filter === undefined ? null : (
+      {search === undefined && filter === undefined && tools === undefined ? null : (
         <div {...stylex.props(styles.tools)}>
           {search === undefined ? null : (
             <SearchField label={search.label} value={search.value} onChange={search.onChange} />
           )}
+          {tools}
           {filter === undefined ? null : <ChipFilter id={filterId} filter={filter} />}
         </div>
       )}
