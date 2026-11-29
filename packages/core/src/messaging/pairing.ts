@@ -85,7 +85,7 @@ export interface PairingRequest {
   purpose?: 'management' | 'conversation';
   roleId?: string;
   roleRevision?: number;
-  chatScope?: 'role';
+  chatScope?: 'binding' | 'role';
   permissionExceptions?: PermissionChoices;
   effectivePermissions?: EffectivePermissions;
   reply?: MessagingInboundEvent['reply'];
@@ -484,7 +484,9 @@ export function createBotPairing(
           reviewedBy: reviewer ? 'paired-reviewer' : 'authenticated-web',
           ...(reviewer ? { reviewerActorId: reviewer.actorId } : {}),
         };
-        if (approving && !reviewer && value.purpose === 'conversation') next.chatScope = 'role';
+        if (!reviewer) delete next.reviewerActorId;
+        if (approving && value.purpose === 'conversation')
+          next.chatScope = reviewer ? 'binding' : 'role';
         if (approving && input.delegable && input.capabilities)
           next.delegableCapabilities = next.capabilities;
         else delete next.delegableCapabilities;

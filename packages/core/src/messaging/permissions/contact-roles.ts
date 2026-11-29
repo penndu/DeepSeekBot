@@ -30,12 +30,15 @@ export function externalContactRoles(
     .prepare(`SELECT p.body, p.bot_slug FROM messaging_pairings p
     JOIN messaging_bindings b ON b.id = p.binding_id AND b.bot_slug = p.bot_slug
     WHERE p.actor_id = ? AND p.purpose = 'conversation' AND p.status = 'approved'
-      AND json_extract(p.body, '$.chatScope') = 'role'
+      AND (json_extract(p.body, '$.chatScope') = 'role'
+        OR (b.platform = 'slack' AND b.bot_slug <> ?
+          AND json_type(p.body, '$.chatScope') IS NULL))
       AND b.platform = ? AND b.id <> ? AND b.revoked_at IS NULL
       AND (? OR (b.provider_id = ? AND b.contact_workspace_id = ?))
     ORDER BY p.rowid`)
     .all(
       actorId,
+      target.botSlug,
       target.platform,
       target.id,
       Number(global),

@@ -748,6 +748,31 @@ describe('pairing commands', () => {
     expect(live.calls).toEqual([{ method: 'messagingSnapshot', args: { slug: 'ada' } }]);
   });
 
+  it('requires one role for re-approval and sends both current revisions', async () => {
+    const live = await host((method) =>
+      method === 'messagingSnapshot' ? snapshot() : ok({ pairing }),
+    );
+    const args = ['pairing-review', 'ada', pairing.id, '--decision', 'reapprove'];
+    await invoke(args, live.url);
+    await invoke([...args, '--capability', 'approve'], live.url);
+    await invoke([...args, '--role', role.id, '--role', role.id], live.url);
+    expect(live.calls).toEqual([]);
+    await invoke([...args, '--role', role.id], live.url);
+    expect(live.calls.at(-1)).toEqual({
+      method: 'pairingReview',
+      args: {
+        slug: 'ada',
+        input: {
+          kind: 'reapprove',
+          id: pairing.id,
+          expectedRevision: pairing.revision,
+          roleId: role.id,
+          expectedRoleRevision: role.revision,
+        },
+      },
+    });
+  });
+
   it('reviews against the current revisions the Host reports', async () => {
     const live = await host((method, args) =>
       method === 'messagingSnapshot'

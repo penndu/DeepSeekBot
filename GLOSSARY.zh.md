@@ -768,7 +768,7 @@ Host 级的外部 IM 联系人角色，指定覆盖的 PersonaBot、模型可按
 _避免使用_：原生 DSH 角色、资源 ACL、把所有角色称为管理员
 
 **Chat pairing**：
-批准后，外部联系人与一个 External User Role 关联。Host Owner 新批准或显式重新批准后，只要 App 能识别同一位已验证联系人，联系人就能与角色覆盖的 Bot 对话。人员屏蔽优先。旧配对和配对审核人批准的配对沿用原 Bot 及 App Binding 范围。批准后，联系人需发送新消息。
+批准后，外部联系人与一个 External User Role 关联。Host Owner 新批准或显式重新批准后，只要 App 能识别同一位已验证联系人，联系人就能与角色覆盖的 Bot 对话。人员屏蔽优先。Slack 旧配对保留原有的跨 Bot 访问范围。其他旧配对以及配对审核人新批准或重新分配角色的配对，限定在原 Bot 和 App Binding。批准后，联系人需发送新消息。
 _避免使用_：会话成员资格、账号级管理员、待执行旧指令
 
 **Pairing Reviewer**：

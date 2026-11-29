@@ -769,7 +769,7 @@ A Host-level policy for external IM contacts. It lists the PersonaBots the role 
 _Avoid_: native DSH role, resource ACL, administrator (for every role)
 
 **Chat pairing**:
-An approved association between an external contact and an External User Role. A new Host Owner approval or explicit re-approval grants chat access to the role's covered Bots where the Apps recognize the same verified contact. A person block overrides that access for its Bot. Earlier pairings and approvals made by Pairing Reviewers keep their original Bot and App Binding scope. After approval the contact must send a fresh message.
+An approved association between an external contact and an External User Role. A new Host Owner approval or explicit re-approval grants chat access to the role's covered Bots where the Apps recognize the same verified contact. A person block overrides that access for its Bot. Earlier Slack pairings keep their existing cross-Bot reach. Other earlier pairings and new approvals or role assignments made by Pairing Reviewers stay within the original Bot and App Binding. After approval the contact must send a fresh message.
 _Avoid_: conversation membership, account-wide administrator, saved pending instruction
 
 **Pairing Reviewer**:

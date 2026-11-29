@@ -6,7 +6,8 @@ import { observeContact } from '../src/messaging/contact-identity.js';
 import { createOutboundMessaging } from '../src/messaging/outbound.js';
 import { createBotPairing } from '../src/messaging/pairing.js';
 import { readSenderPermissions, senderAdmission } from '../src/messaging/permissions/index.js';
-import { cleanup, fixture } from './messaging-default-traffic-fixtures.js';
+import { changeSenderAccess } from '../src/messaging/permissions/senders.js';
+import { cleanup, dm, fixture, fresh } from './messaging-default-traffic-fixtures.js';
 import { channelMessage, directMessage, type Platform } from './messaging-pairing-text-fixtures.js';
 
 afterEach(cleanup);
@@ -15,7 +16,7 @@ const actor = 'U12345';
 const peer = 'U67890';
 const workspace = 'T12345';
 
-async function setup(platform: Platform = 'slack') {
+async function setup(platform: Platform | 'feishu' = 'slack') {
   const { core, identity } = await fixture(platform, [], workspace);
   const methods = createBridgeMethods(owner, { ...core });
   const messaging = core.externalMessaging;
@@ -47,7 +48,14 @@ async function setup(platform: Platform = 'slack') {
       slug,
       event(actorId = actor) {
         return {
-          ...directMessage(platform, 'fresh', actorId),
+          ...(platform === 'feishu'
+            ? fresh(
+                dm('fresh', {
+                  actor: { kind: 'user', id: actorId },
+                  reply: { messageId: 'om-fresh', conversationId: 'oc_owner', actorId },
+                }),
+              )
+            : directMessage(platform, 'fresh', actorId)),
           botId: app,
           fingerprint,
           at: new Date(Date.now() + 1000).toISOString(),
@@ -302,7 +310,12 @@ it('updates selected scope, revokes inherited authority immediately and lets onl
   expect(() =>
     messaging.pairing.review('ada', approve, { bindingId: identity.id, actorId: peer }),
   ).toThrow('pairing-delegation-denied');
-  messaging.pairing.review('ada', approve);
+  const legacy = messaging.pairing.review('ada', approve);
+  database.transaction((db) =>
+    db
+      .prepare("UPDATE messaging_pairings SET body = json_remove(body, '$.chatScope') WHERE id = ?")
+      .run(legacy.id),
+  );
   expect(await access(bea.slug, bea.bindingId)).toMatchObject({
     ok: true,
     value: { status: 'paired', canSpeak: true, capabilities: ['answer'] },
@@ -371,6 +384,12 @@ it('updates selected scope, revokes inherited authority immediately and lets onl
     value: { status: 'paired', canSpeak: true, capabilities: ['answer'], roleIds: [role.id] },
   });
   expect(database.read((db) => senderAdmission(db, bea.slug, bea.event()))).toBe('wake');
+  database.transaction((db) =>
+    db
+      .prepare('UPDATE messaging_bindings SET enabled = 0, enabled_inherited = 0 WHERE id = ?')
+      .run(identity.id),
+  );
+  expect(database.read((db) => senderAdmission(db, bea.slug, bea.event()))).toBe('refused');
 });
 
 it('keeps an older eligible remote approval when a later local approval shares its role', async () => {
@@ -516,8 +535,11 @@ it('lists only live conversation requests and returns the role coverage when the
 });
 
 it('requires explicit Owner re-approval before a stored pairing reaches a second Bot', async () => {
-  const { methods, identity, addBot, restrict, messaging, database } = await setup();
+  const { methods, identity, addBot, restrict, messaging, database } = await setup('discord');
+  const actor = '111111111111';
+  const peer = '444444444444';
   const bea = addBot('bea');
+  const event = () => bea.event(actor);
   await restrict(bea.slug);
   const created = await methods.externalRoleChange({
     kind: 'create',
@@ -529,7 +551,7 @@ it('requires explicit Owner re-approval before a stored pairing reaches a second
   const { role } = created.value;
   const request = messaging.pairing.request(
     identity.id,
-    directMessage('slack', 'legacy', actor),
+    directMessage('discord', 'legacy', actor),
     'conversation',
   );
   const approved = messaging.pairing.review('ada', {
@@ -551,7 +573,19 @@ it('requires explicit Owner re-approval before a stored pairing reaches a second
     botScope: { kind: 'only', botSlugs: ['ada', bea.slug] },
   });
   if (!updated.ok) throw new Error(updated.error.code);
-  expect(database.read((db) => senderAdmission(db, bea.slug, bea.event()))).toBe('refused');
+  expect(database.read((db) => senderAdmission(db, bea.slug, event()))).toBe('refused');
+  expect(
+    await methods.pairingReview({
+      slug: 'ada',
+      input: {
+        kind: 'reapprove',
+        id: approved.id,
+        expectedRevision: approved.revision,
+        roleId: role.id,
+        expectedRoleRevision: role.revision,
+      },
+    }),
+  ).toMatchObject({ ok: false, error: { code: 'role-stale' } });
   expect(
     await methods.pairingReview({
       slug: 'ada',
@@ -564,7 +598,7 @@ it('requires explicit Owner re-approval before a stored pairing reaches a second
       },
     }),
   ).toMatchObject({ ok: true, value: { otherBotSlugs: ['bea'] } });
-  expect(database.read((db) => senderAdmission(db, bea.slug, bea.event()))).toBe('wake');
+  expect(database.read((db) => senderAdmission(db, bea.slug, event()))).toBe('wake');
   const candidate = messaging.pairing.request(bea.bindingId, bea.event(peer), 'conversation');
   expect(() =>
     messaging.pairing.review(
@@ -649,4 +683,129 @@ it('applies Discord role access and person blocks to DMs, groups and cards on ev
       'pairing-unauthorized',
     );
   }
+});
+
+it('requires Owner re-approval after a reviewer assigns a role and clears the previous reviewer from approval metadata', async () => {
+  const { methods, identity, messaging, addBot, restrict, database } = await setup();
+  const bea = addBot('bea');
+  await restrict(bea.slug);
+  const roleFor = async (name: string) => {
+    const created = await methods.externalRoleChange({
+      kind: 'create',
+      name,
+      botScope: { kind: 'only', botSlugs: ['ada'] },
+    });
+    if (!created.ok) throw new Error(created.error.code);
+    return created.value.role;
+  };
+  const original = await roleFor('Original');
+  const replacement = await roleFor('Replacement');
+  const reviewerRequest = messaging.pairing.request(identity.id, {
+    ...directMessage('slack', 'reviewer', peer),
+    text: '/pair',
+  });
+  messaging.pairing.review('ada', {
+    kind: 'approve',
+    id: reviewerRequest.id,
+    expectedRevision: reviewerRequest.revision,
+    capabilities: ['review-pairing'],
+  });
+  const reviewer = { bindingId: identity.id, actorId: peer };
+  const request = messaging.pairing.request(
+    identity.id,
+    directMessage('slack', 'application', actor),
+    'conversation',
+  );
+  const approved = messaging.pairing.review('ada', {
+    kind: 'approve',
+    id: request.id,
+    expectedRevision: request.revision,
+    roleId: original.id,
+    expectedRoleRevision: original.revision,
+  });
+  database.transaction((db) =>
+    changeSenderAccess(
+      db,
+      'ada',
+      {
+        kind: 'reassign-role',
+        id: approved.id,
+        expectedRevision: approved.revision,
+        roleId: replacement.id,
+        expectedRoleRevision: replacement.revision,
+      },
+      reviewer,
+    ),
+  );
+  const newcomer = 'UNEW';
+  const newRequest = messaging.pairing.request(
+    identity.id,
+    directMessage('slack', 'new-application', newcomer),
+    'conversation',
+  );
+  messaging.pairing.review(
+    'ada',
+    {
+      kind: 'approve',
+      id: newRequest.id,
+      expectedRevision: newRequest.revision,
+      roleId: replacement.id,
+      expectedRoleRevision: replacement.revision,
+    },
+    reviewer,
+  );
+  const widened = await methods.externalRoleChange({
+    kind: 'update',
+    id: replacement.id,
+    expectedRevision: replacement.revision,
+    botScope: { kind: 'only', botSlugs: ['ada', bea.slug] },
+  });
+  if (!widened.ok) throw new Error(widened.error.code);
+  const reapprove = {
+    kind: 'reapprove' as const,
+    id: approved.id,
+    expectedRevision: approved.revision + 1,
+    roleId: replacement.id,
+    expectedRoleRevision: widened.value.role.revision,
+  };
+  expect(() => messaging.pairing.review('ada', reapprove, reviewer)).toThrow(
+    'pairing-unauthorized',
+  );
+  for (const applicant of [actor, newcomer]) {
+    expect
+      .soft(database.read((db) => senderAdmission(db, bea.slug, bea.event(applicant))))
+      .toBe('refused');
+  }
+  const result = messaging.pairing.review('ada', reapprove);
+  expect(result.reviewedBy).toBe('authenticated-web');
+  expect(result).not.toHaveProperty('reviewerActorId');
+  expect(database.read((db) => senderAdmission(db, bea.slug, bea.event()))).toBe('wake');
+});
+
+it('keeps a Lark actor ID within its App Binding even after Owner approval', async () => {
+  const { methods, identity, messaging, addBot, restrict, database } = await setup('feishu');
+  const bea = addBot('bea', '');
+  await restrict(bea.slug);
+  const actorId = 'ou_visitor';
+  const created = await methods.externalRoleChange({
+    kind: 'create',
+    name: 'Support',
+    botScope: { kind: 'all' },
+  });
+  if (!created.ok) throw new Error(created.error.code);
+  const source = fresh(
+    dm('apply', {
+      actor: { kind: 'user', id: actorId },
+      reply: { messageId: 'om-apply', conversationId: 'oc_owner', actorId },
+    }),
+  );
+  const request = messaging.pairing.request(identity.id, source, 'conversation');
+  messaging.pairing.review('ada', {
+    kind: 'approve',
+    id: request.id,
+    expectedRevision: request.revision,
+    roleId: created.value.role.id,
+    expectedRoleRevision: created.value.role.revision,
+  });
+  expect(database.read((db) => senderAdmission(db, bea.slug, bea.event(actorId)))).toBe('refused');
 });
