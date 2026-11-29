@@ -127,7 +127,7 @@ export function createHostClient(options: HostClientOptions): HostClient {
     compatibility = next;
     publish();
   };
-  let route = routePreference ?? routes[0] ?? '';
+  let route = routePreference ?? (routeOrder?.length ? routes[0] : options.routes[0]) ?? '';
   const backoff = options.backoff ?? defaultBackoff;
   const timeoutMs = options.timeoutMs ?? 10_000;
   const listeners = new Set<() => void>();
