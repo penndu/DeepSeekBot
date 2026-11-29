@@ -28,6 +28,7 @@ import {
   DEVICE_SETTINGS_SECTIONS,
   HOST_LOOKS_SECTION,
   remoteTwinOf,
+  sectionForHost,
   settingsCatalogEntry,
   settingsSectionIcon,
   settingsSectionVisible,
@@ -198,10 +199,13 @@ export class BotSettings {
   };
 
   readonly openHost = (host?: { hostId: string; hostName: string }): void => {
+    const current = this.#snapshot.sectionId;
     this.#set({
       open: true,
-      sectionId:
-        host === undefined ? BOT_SETTINGS_SECTIONS.models : REMOTE_SETTINGS_SECTIONS.hostModels,
+      sectionId: sectionForHost(
+        current === SETTINGS_HOME ? undefined : current,
+        host !== undefined,
+      ),
       host: {
         remote: host && { hostId: host.hostId, hostName: host.hostName },
         nonce: Date.now(),
@@ -457,8 +461,32 @@ export function BotSettingsView({
   ) : (
     hereShown
   );
+  const picker =
+    grouped && environments !== undefined ? (
+      <EnvironmentSwitcher
+        here={{ hostId: thisHost.id ?? THIS_HOST, name: hereName }}
+        remotes={[
+          ...remotes.map(({ host }) => ({
+            hostId: host.hostId,
+            name: host.hostName,
+          })),
+          ...(remote && !remotes.some((entry) => entry.host.hostId === remote.hostId)
+            ? [{ hostId: remote.hostId, name: remote.hostName }]
+            : []),
+        ]}
+        value={remote?.hostId ?? thisHost.id ?? THIS_HOST}
+        onChange={switchHost}
+        onJoin={() => {
+          void guard.leave(() => {
+            setQuery('');
+            botSettings.open('join-computer');
+          });
+        }}
+        t={t}
+      />
+    ) : undefined;
   const scope =
-    !multi || active === undefined || active.id === SETTINGS_HOME
+    !grouped || active === undefined || active.id === SETTINGS_HOME
       ? undefined
       : settingsCatalogEntry(active.id).environment === 'device'
         ? t('environment.settings.deviceScope')
@@ -490,7 +518,7 @@ export function BotSettingsView({
                 id: DEVICE_GROUP,
                 label: t('environment.settings.deviceGroup'),
               },
-              { id: HOST_GROUP, label: hostLabel },
+              { id: HOST_GROUP, label: hostLabel, control: picker },
             ]
           : undefined
       }
@@ -500,25 +528,7 @@ export function BotSettingsView({
           <PinToggle sectionId={active.id} pins={pins} t={t} />
         ) : null
       }
-      environmentAction={
-        multi ? (
-          <EnvironmentSwitcher
-            here={{ hostId: thisHost.id ?? THIS_HOST, name: hereName }}
-            remotes={[
-              ...remotes.map(({ host }) => ({
-                hostId: host.hostId,
-                name: host.hostName,
-              })),
-              ...(remote && !remotes.some((entry) => entry.host.hostId === remote.hostId)
-                ? [{ hostId: remote.hostId, name: remote.hostName }]
-                : []),
-            ]}
-            value={remote?.hostId ?? thisHost.id ?? THIS_HOST}
-            onChange={switchHost}
-            t={t}
-          />
-        ) : null
-      }
+      environmentAction={picker}
       overlay={guard.view}
       compactNavigation={{
         showList: state.compactList === true,

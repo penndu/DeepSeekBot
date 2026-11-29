@@ -17,22 +17,25 @@ vi.mock('../src/client/settings-environment.js', async (importOriginal) => ({
     here,
     remotes,
     onChange,
+    onJoin,
   }: {
     here: { hostId: string; name: string };
     remotes: { hostId: string; name: string }[];
     onChange(hostId: string): void;
+    onJoin?: () => void;
   }) =>
-    createElement(
-      'div',
-      { 'data-switcher': '' },
-      [here, ...remotes].map((option) =>
+    createElement('div', { 'data-switcher': '' }, [
+      ...[here, ...remotes].map((option) =>
         createElement('button', {
           key: option.hostId,
           'data-env': option.hostId,
           onClick: () => onChange(option.hostId),
         }),
       ),
-    ),
+      onJoin === undefined
+        ? null
+        : createElement('button', { key: 'join', 'data-env': 'join', onClick: onJoin }),
+    ]),
   RemoteEnvironmentSection: ({ section }: { section: string }) =>
     createElement('p', { 'data-remote-section': section }),
 }));
@@ -62,9 +65,9 @@ afterEach(() => {
   document.body.replaceChildren();
 });
 
-function environments(): SettingsEnvironments {
+function environments(paired = true): SettingsEnvironments {
   const snapshot = {
-    hosts: [{ host: { hostId: 'studio', hostName: 'Studio' } }],
+    hosts: paired ? [{ host: { hostId: 'studio', hostName: 'Studio' } }] : [],
     avatars: new Map(),
     tab: '',
   } as unknown as ReturnType<SettingsEnvironments['getSnapshot']>;
@@ -76,9 +79,9 @@ function environments(): SettingsEnvironments {
   } as SettingsEnvironments;
 }
 
-function mount(settings: BotSettings): void {
+function mount(settings: BotSettings, paired = true): void {
   const sections = { getSnapshot: () => ROWS, subscribe: () => () => undefined };
-  const known = environments();
+  const known = environments(paired);
   act(() =>
     root.render(
       createElement(BotSettingsView, {
@@ -131,4 +134,67 @@ it('keeps the same page when switching Host and falls back to Models without a t
   await click('[data-settings-section="appearance"]');
   await click('[data-env="studio"]');
   expect(shown()).toBe('appearance');
+});
+
+it('shows the environment picker at the top of the Host group even with one Host', async () => {
+  const join = vi.fn();
+  const settings = new BotSettings(join);
+  mount(settings, false);
+  act(() => settings.open('models'));
+  const picker = document.querySelector('nav [data-settings-environment] [data-switcher]');
+  expect(picker).not.toBeNull();
+  expect(document.querySelectorAll('[data-switcher]')).toHaveLength(1);
+  expect(document.querySelector('[data-settings-scope]')?.textContent).toBe('保存在 本机');
+  await click('[data-env="join"]');
+  expect(join).toHaveBeenCalledOnce();
+  expect(settings.getSnapshot().open).toBe(false);
+});
+
+it('opens Settings for a Host on the page that matches the one last viewed', () => {
+  const settings = new BotSettings();
+  mount(settings);
+  act(() => settings.open('auto-approval'));
+  act(() => settings.close());
+  act(() => settings.openHost({ hostId: 'studio', hostName: 'Studio' }));
+  expect(shown()).toBe('environment-approvals');
+  act(() => settings.select('environment-prompts'));
+  act(() => settings.openHost());
+  expect(shown()).toBe('prompts');
+  act(() => settings.select('appearance'));
+  act(() => settings.openHost({ hostId: 'studio', hostName: 'Studio' }));
+  expect(shown()).toBe('environment-models');
+});
+
+it('offers Reconnect on a remote page while that Host is offline', async () => {
+  const actual = await vi.importActual<typeof import('../src/client/settings-environment.js')>(
+    '../src/client/settings-environment.js',
+  );
+  const retryNow = vi.fn();
+  const remote = {
+    host: { hostId: 'studio', hostName: 'Studio' },
+    snapshot: { connection: { status: 'offline' } },
+  };
+  const offline = {
+    getSnapshot: () => ({ hosts: [remote], avatars: new Map(), tab: '' }),
+    subscribe: () => () => undefined,
+    client: () => ({ retryNow }),
+    notifications: {},
+  } as unknown as SettingsEnvironments;
+  act(() =>
+    root.render(
+      createElement(actual.RemoteEnvironmentSection, {
+        environments: offline,
+        hostId: 'studio',
+        name: 'Studio',
+        section: 'environment-storage',
+        t: zhTranslate,
+      }),
+    ),
+  );
+  expect(container.querySelector('[role="alert"]')?.textContent).toContain('Studio');
+  const button = [...container.querySelectorAll('button')].find(
+    (node) => node.textContent === zhTranslate('environment.reconnect'),
+  );
+  await act(async () => button?.click());
+  expect(retryNow).toHaveBeenCalledWith('manual_retry');
 });

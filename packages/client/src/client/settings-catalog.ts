@@ -203,6 +203,14 @@ export function remoteTwinOf(localId: string): string | undefined {
   return Object.keys(TWINS).find((remoteId) => TWINS[remoteId] === localId);
 }
 
+export function sectionForHost(current: string | undefined, remote: boolean): string {
+  const fallback = remote ? 'environment-models' : 'models';
+  if (current === undefined) return fallback;
+  if (Object.hasOwn(TWINS, current)) return remote ? current : (TWINS[current] ?? fallback);
+  if (DEVICE_SETTINGS_SECTIONS.has(current)) return fallback;
+  return remote ? (remoteTwinOf(current) ?? fallback) : current;
+}
+
 const UNLISTED: Omit<SettingsCatalogEntry, 'id'> = {
   icon: 'settings-2',
   labelKey: 'settings.nav',
