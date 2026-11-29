@@ -6,6 +6,7 @@ import { z } from 'zod';
 import { createMarket, fakeRepository } from '../../market/test/market-harness.js';
 import { DISCOVERY_CRON } from '../../market/src/worker.js';
 import { runSkillCommand } from '../src/cli/cli-skills.js';
+import { MARKETPLACE_SKILL_REVIEW_SCOPE } from '../src/features/marketplace/skill-add.js';
 import { createBridgeMethodsForHumans } from '../src/bridge/methods.js';
 import { OWNER_HUMAN_CONTEXT as owner } from '../src/humans/context.js';
 import { createInstallReceipts } from '../src/marketplace/install-receipts.js';
@@ -139,14 +140,34 @@ it('publishes a folder named skills through the Host and CLI and preserves insta
   expect((await market.request(originalFiles)).status).toBe(404);
   expect(copy('old-copy')).toBe('original');
   await add('new-copy');
+  expect(value(await bridge.marketplaceSkillAdded({})).skills).toContainEqual(
+    expect.objectContaining({ target: 'old-copy', updateAvailable: true }),
+  );
+  const diff = value(await bridge.marketplaceSkillDiff({ target: 'old-copy', name: 'tidy-notes' }));
+  expect(diff.files.map(({ path }) => path)).not.toContain('SKILL.md');
+  expect(diff.files).toContainEqual({
+    path: 'reference.txt',
+    kind: 'changed',
+    before: 'original',
+    after: 'revised',
+  });
   expect(copy('old-copy')).toBe('original');
+  value(
+    await bridge.marketplaceSkillAdd({
+      id,
+      reviewId: diff.review.reviewId,
+      bots: ['old-copy'],
+      update: true,
+    }),
+  );
+  expect(copy('old-copy')).toBe('revised');
   expect(copy('new-copy')).toBe('revised');
 
   expect(await runSkillCommand('skills-delete', [id], { confirm: true }, connect)).toEqual({
     deleted: true,
   });
   expect(value(await bridge.marketplaceSkillList({ q: 'tidy-notes' })).skills).toEqual([]);
-  expect(copy('old-copy')).toBe('original');
+  expect(copy('old-copy')).toBe('revised');
   expect(copy('new-copy')).toBe('revised');
   await Promise.all(host.pending);
 });
@@ -370,6 +391,7 @@ it('reviews, adds to a Bot with a commit and source metadata, and counts the rec
   );
   expect(added).toEqual({
     name: 'tidy-notes',
+    source: review.skill.htmlUrl,
     added: [{ target: 'first', name: 'tidy-notes', path: '.agents/skills/tidy-notes' }],
   });
   const memoryDir = host.core.registry.memoryDirFor('first')!;
@@ -399,6 +421,45 @@ it('reviews, adds to a Bot with a commit and source metadata, and counts the rec
   await Promise.all(host.pending);
   const detail = value(await bridge.marketplaceSkillDetail({ id }));
   expect(detail.skill.installs).toBe(1);
+});
+
+it("keeps each Bot's reviews apart from the Owner's browsing", async () => {
+  const market = createMarket();
+  publishSkill(market, { 'SKILL.md': SKILL_MD });
+  const id = await listedId(market);
+  const host = makeHost(market);
+  host.bot('first');
+  const bridge = host.methods(owner);
+  const asBot = { [MARKETPLACE_SKILL_REVIEW_SCOPE]: 'bot:first' };
+  const botReview = value(await bridge.marketplaceSkillReview({ id, ...asBot }));
+  for (let index = 0; index < 40; index++) value(await bridge.marketplaceSkillReview({ id }));
+  expect(
+    await bridge.marketplaceSkillAdd({ id, reviewId: botReview.reviewId, bots: ['first'] }),
+  ).toMatchObject({ ok: false, error: { code: 'review-expired' } });
+  const added = value(
+    await bridge.marketplaceSkillAdd({
+      id,
+      reviewId: botReview.reviewId,
+      bots: ['first'],
+      ...asBot,
+    }),
+  );
+  expect(added.added).toEqual([
+    { target: 'first', name: 'tidy-notes', path: '.agents/skills/tidy-notes' },
+  ]);
+  const ownerReview = value(await bridge.marketplaceSkillReview({ id }));
+  for (let index = 0; index < 40; index++)
+    value(
+      await bridge.marketplaceSkillReview({ id, [MARKETPLACE_SKILL_REVIEW_SCOPE]: 'bot:first' }),
+    );
+  expect(
+    await bridge.marketplaceSkillAdd({
+      id,
+      reviewId: ownerReview.reviewId,
+      bots: ['first'],
+      onConflict: 'rename',
+    }),
+  ).toMatchObject({ ok: true });
 });
 
 it('adds globally, then replaces or renames on conflict', async () => {
@@ -679,4 +740,101 @@ it('lists the Marketplace Skills added to Bots and globally, and skips hand-writ
     throw new Error(`Unexpected method ${method}`);
   });
   expect((await invoke(['skills', 'added'], live.url)).json).toEqual(added);
+});
+
+it('flags only changes to the Skill folder, clears the badge after update, and caches rate limits', async () => {
+  const host = makeHost(createMarket());
+  host.bot('reader');
+  const bridge = host.methods(owner);
+  const source = 'https://github.com/carol/skills/tree/main/pdf';
+  const sha = 'a'.repeat(40);
+  let commit = sha;
+  let folder = sha;
+  let content = SKILL_MD;
+  let limited = false;
+  const checks: string[] = [];
+  const previousFetch = globalThis.fetch;
+  const clock = vi.spyOn(Date, 'now');
+  const now = Date.now();
+  const ttl = 6 * 60 * 60_000 + 1;
+  clock.mockReturnValue(now);
+  globalThis.fetch = async (input) => {
+    const url = new URL(String(input));
+    if (url.pathname.includes('/matching-refs/heads/'))
+      return Response.json([{ ref: 'refs/heads/main', object: { sha: commit } }]);
+    if (url.pathname.includes('/matching-refs/tags/')) return Response.json([]);
+    if (url.pathname.includes('/commits/')) return Response.json({ sha: commit });
+    if (url.pathname.endsWith('/contents')) {
+      checks.push(url.pathname + url.search);
+      if (limited) return new Response(null, { status: 403 });
+      return Response.json({ entries: [{ type: 'dir', name: 'pdf', sha: folder }] });
+    }
+    if (url.pathname.includes('/git/trees/')) {
+      return Response.json({
+        sha: commit,
+        truncated: false,
+        tree: [
+          { type: 'tree', mode: '040000', sha: folder, path: 'pdf' },
+          {
+            type: 'blob',
+            mode: '100644',
+            sha: folder,
+            path: 'pdf/SKILL.md',
+            size: Buffer.byteLength(content),
+          },
+        ],
+      });
+    }
+    return Response.json({ encoding: 'base64', content: Buffer.from(content).toString('base64') });
+  };
+  const status = async () => value(await bridge.marketplaceSkillAdded({})).skills[0];
+  try {
+    const review = value(await bridge.marketplaceSkillReview({ id: source }));
+    const id = review.skill.id;
+    value(await bridge.marketplaceSkillAdd({ id, reviewId: review.reviewId, bots: ['reader'] }));
+
+    const file = join(
+      host.core.registry.memoryDirFor('reader')!,
+      '.agents/skills/tidy-notes/SKILL.md',
+    );
+    writeFileSync(
+      file,
+      readFileSync(file, 'utf8').replace(/^  tobs-(?:revision|ref|folder|tree):.*\n/gmu, ''),
+    );
+    expect(
+      await bridge.marketplaceSkillDiff({ target: 'reader', name: 'tidy-notes' }),
+    ).toMatchObject({ ok: false, error: { code: 'skill-up-to-date' } });
+    expect(await status()).not.toHaveProperty('updateCheck');
+
+    clock.mockReturnValue(now + ttl);
+    commit = 'b'.repeat(40);
+    const lists = await Promise.all([status(), status()]);
+    for (const copy of lists) expect(copy).not.toHaveProperty('updateAvailable');
+    expect(checks).toEqual(['/repos/carol/skills/contents?ref=main']);
+
+    clock.mockReturnValue(now + 2 * ttl);
+    commit = 'c'.repeat(40);
+    folder = 'd'.repeat(40);
+    content += '\nUpdated instructions.\n';
+    expect(await status()).toMatchObject({ updateAvailable: true });
+    const diff = value(await bridge.marketplaceSkillDiff({ target: 'reader', name: 'tidy-notes' }));
+    value(
+      await bridge.marketplaceSkillAdd({
+        id,
+        reviewId: diff.review.reviewId,
+        bots: ['reader'],
+        update: true,
+      }),
+    );
+    expect(await status()).not.toHaveProperty('updateAvailable');
+
+    clock.mockReturnValue(now + 3 * ttl);
+    limited = true;
+    expect(await status()).toMatchObject({ updateCheck: 'unavailable' });
+    await status();
+    expect(checks).toHaveLength(3);
+  } finally {
+    globalThis.fetch = previousFetch;
+    clock.mockRestore();
+  }
 });

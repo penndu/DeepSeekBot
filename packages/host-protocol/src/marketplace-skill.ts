@@ -124,6 +124,8 @@ export type MarketplaceSkillConflictChoice = 'replace' | 'rename';
 
 export interface MarketplaceSkillAddResult {
   name: string;
+  source?: string;
+  missingConnections?: { target: string; services: string[] }[];
   added: { target: 'global' | string; name: string; path: string }[];
 }
 
@@ -133,6 +135,14 @@ export interface MarketplaceSkillAdded {
   description: string;
   target: 'global' | string;
   hash: string;
+  external?: string;
+  updateAvailable?: boolean;
+  updateCheck?: 'unavailable';
+}
+
+export interface MarketplaceSkillUpdateReview {
+  review: MarketplaceSkillReview;
+  files: { path: string; kind: 'added' | 'removed' | 'changed'; before?: string; after?: string }[];
 }
 
 export interface MarketplaceSkillAddedList {

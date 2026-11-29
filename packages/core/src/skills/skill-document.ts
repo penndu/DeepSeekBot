@@ -73,6 +73,35 @@ export function readSkillDocumentMetadata(text: string): Record<string, string> 
   return entries;
 }
 
+export function requiredSkillConnections(text: string): string[] {
+  const match = FRONTMATTER.exec(text.replace(/^﻿/u, ''));
+  if (match?.index !== 0 || match[1] === undefined) return [];
+  try {
+    const frontmatter: unknown = parse(match[1]);
+    if (typeof frontmatter !== 'object' || frontmatter === null || !('metadata' in frontmatter))
+      return [];
+    const metadata = frontmatter.metadata;
+    if (
+      typeof metadata !== 'object' ||
+      metadata === null ||
+      !('required-app-connections' in metadata)
+    )
+      return [];
+    const required = metadata['required-app-connections'];
+    return Array.isArray(required)
+      ? [
+          ...new Set(
+            required.filter(
+              (id): id is string => typeof id === 'string' && /^[a-z0-9_-]{1,80}$/u.test(id),
+            ),
+          ),
+        ].slice(0, 50)
+      : [];
+  } catch {
+    return [];
+  }
+}
+
 function editFrontmatter(text: string, edit: (document: Document) => void): string {
   const source = text.replace(/^﻿/u, '');
   const match = FRONTMATTER.exec(source);
@@ -100,6 +129,7 @@ export function withSkillDocumentMetadata(text: string, entries: Record<string, 
     for (const pair of fresh) {
       if (isScalar(pair.value)) pair.value.type = 'QUOTE_DOUBLE';
     }
-    document.set('metadata', map);
+    if (map.items.length === 0) document.delete('metadata');
+    else document.set('metadata', map);
   });
 }

@@ -1,7 +1,10 @@
 import { useRef, useState, type ReactElement } from 'react';
 import type { BridgeActions } from '../../actions.js';
 import { errorMessage } from '../../bridge.js';
-import { ActionButton } from '../../ds/action-button.js';
+import * as stylex from '@stylexjs/stylex';
+import { ActionButton, ActionGroup } from '../../ds/action-button.js';
+import { hooked } from '../../ds/hooked.js';
+import { RequestCard, RequestHeading, requestCardStyles } from '../../ds/request-card.js';
 import type { BotHarnessTranslate } from '../../locale.js';
 import { useMountedResource } from '../../mounted-resource.js';
 import type { ChannelMessage } from '../../store.js';
@@ -103,7 +106,8 @@ export function GrantRequestCard({
   }, [workspacePickerRequest]);
   const chooseButton = (
     <ActionButton
-      icon="folder-key"
+      {...(compact ? { icon: 'folder-key' as const } : {})}
+      pill={!compact}
       tone="primary"
       size={compact ? 'sm' : 'md'}
       busy={opening}
@@ -113,28 +117,10 @@ export function GrantRequestCard({
       {t(compact ? 'activityList.grant.handle' : 'grant.requestChoose')}
     </ActionButton>
   );
-  return (
-    <div
-      className={compact ? 'bh-activity-list-grant-action' : 'bh-grant-request-card'}
-      ref={pickerTrigger}
-    >
-      {compact ? null : (
-        <>
-          <div className="bh-grant-request-title">{t('grant.requestTitle')}</div>
-          <div className="bh-grant-request-reason">{message.body}</div>
-        </>
-      )}
-      {resolved || completed ? (
-        <div className="bh-note" role="status">
-          {t('grant.requestResolved')}
-        </div>
-      ) : compact ? (
-        chooseButton
-      ) : (
-        <div className="bh-message-card-actions">{chooseButton}</div>
-      )}
+  const feedback = (
+    <>
       {error === undefined ? null : (
-        <div className="bh-error" role="alert">
+        <div {...stylex.props(requestCardStyles.caption, requestCardStyles.error)} role="alert">
           {error}
         </div>
       )}
@@ -148,6 +134,28 @@ export function GrantRequestCard({
           t={t}
         />
       )}
+    </>
+  );
+  const settledNote = (
+    <div {...stylex.props(requestCardStyles.caption)} role="status">
+      {t('grant.requestResolved')}
     </div>
+  );
+  if (compact)
+    return (
+      <div className="bh-activity-list-grant-action" ref={pickerTrigger}>
+        {resolved || completed ? settledNote : chooseButton}
+        {feedback}
+      </div>
+    );
+  return (
+    <RequestCard cardRef={pickerTrigger} hook="bh-grant-request-card">
+      <RequestHeading pending={resolved || completed ? undefined : t('approval.outcome.pending')}>
+        {t('grant.requestTitle')}
+      </RequestHeading>
+      <div {...hooked('bh-grant-request-reason', requestCardStyles.prompt)}>{message.body}</div>
+      {resolved || completed ? settledNote : <ActionGroup stack>{chooseButton}</ActionGroup>}
+      {feedback}
+    </RequestCard>
   );
 }

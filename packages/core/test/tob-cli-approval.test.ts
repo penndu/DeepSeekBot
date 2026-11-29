@@ -633,3 +633,88 @@ describe('declared CLI management keeps caller authority separate', () => {
     expect(review).not.toHaveBeenCalled();
   });
 });
+
+describe('a Bot adding a Skill follows the existing approval rules', () => {
+  const skillAdd = (explicitApproval?: true): TobCliWriteProposal => ({
+    command: 'skills-add',
+    target: 'tob',
+    previousValue: null,
+    patch: { source: 'https://github.com/o/r/tree/main/pdf', name: 'pdf', verdict: 'clean' },
+    ...(explicitApproval ? { explicitApproval } : {}),
+  });
+
+  it('asks the Owner on a card for a clean self-add under the default template', async () => {
+    const f = fixture();
+    const pending = writeAfterApproval({ ...f.options, operation: skillAdd() });
+    const card = await f.card();
+    expect(pending.write).not.toHaveBeenCalled();
+    await f.channelApproval.decide(OWNER_HUMAN_CONTEXT, 'tob', card.id, 'allowed-once');
+    expect(await pending.result).toMatchObject({ ok: true });
+    expect(pending.write).toHaveBeenCalledTimes(1);
+  });
+
+  it('installs a clean self-add without a card when the Bot always allows', async () => {
+    const f = fixture();
+    f.setFullAccess(true);
+    const pending = writeAfterApproval({ ...f.options, operation: skillAdd() });
+    const result = await pending.result;
+    expect(result).toMatchObject({ ok: true });
+    expect(pending.write).toHaveBeenCalledTimes(1);
+    expect(f.request).not.toHaveBeenCalled();
+    expect(f.messages.some((message) => message.toolApprovalRequest)).toBe(false);
+    f.revoke();
+    if (!result.ok) throw new Error('Expected an always-allow self-add');
+    expect(() => result.guard()).toThrow();
+  });
+
+  it('accepts the Approval Template review for a clean add to the Bot itself', async () => {
+    const review = vi.fn(async () => ({ outcome: 'allow' as const, reason: 'Allowed' }));
+    const f = fixture({
+      autoApproval: {
+        template: () => ({ name: 'routine', text: 'Allow Skill installs' }),
+        review,
+        log: vi.fn(),
+      },
+    });
+    const pending = writeAfterApproval({ ...f.options, operation: skillAdd() });
+    expect(await pending.result).toMatchObject({ ok: true });
+    expect(review).toHaveBeenCalledTimes(1);
+    expect(f.channelApproval.requests('tob')).toEqual([]);
+  });
+
+  it('asks the Human for a hard-guarded add even under full access and an allow-all template', async () => {
+    const review = vi.fn(async () => ({ outcome: 'allow' as const, reason: 'Allowed' }));
+    const f = fixture({
+      autoApproval: {
+        template: () => ({ name: 'all', text: 'Allow everything' }),
+        review,
+        log: vi.fn(),
+      },
+    });
+    f.setFullAccess(true);
+    const pending = writeAfterApproval({ ...f.options, operation: skillAdd(true) });
+    const card = await f.card();
+    expect(review).not.toHaveBeenCalled();
+    expect(pending.write).not.toHaveBeenCalled();
+    await f.channelApproval.decide(OWNER_HUMAN_CONTEXT, 'tob', card.id, 'rejected');
+    expect(await pending.result).toMatchObject({
+      ok: false,
+      error: { code: 'approval-denied' },
+    });
+    expect(pending.write).not.toHaveBeenCalled();
+  });
+
+  it('keeps the exact-command card for a generic skills add or update', async () => {
+    const f = fixture();
+    f.setFullAccess(true);
+    const operation: TobCliWriteProposal = {
+      command: 'skills-update',
+      target: 'skills-update',
+      via: 'cli',
+      previousValue: null,
+      patch: { argv: ['skills-update', 'x', '--bot', 'tob'], stdinBytes: 0, stdinSha256: '' },
+    };
+    void approveTobCliOperation({ ...f.options, operation }).catch(() => undefined);
+    await f.card();
+  });
+});

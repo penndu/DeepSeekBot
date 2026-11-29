@@ -121,6 +121,7 @@ export function resetHomeState() {
   hostState.live = undefined;
   hostState.member = undefined;
   hostState.connecting = false;
+  hostState.reconnecting = false;
   hostState.removed = false;
   hostState.color = undefined;
   hostState.fontScale = 1;

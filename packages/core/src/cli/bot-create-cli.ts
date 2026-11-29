@@ -207,7 +207,9 @@ export async function runBotCreateCli(
   };
   try {
     rejectSecretArgv(argv);
-    const { values, positionals, tokens } = parseBotCliArgs(argv);
+    const scopedVersion =
+      hasAgentCliContext(io.env) && argv.length === 1 && argv[0] === '--version';
+    const { values, positionals, tokens } = parseBotCliArgs(scopedVersion ? ['--help'] : argv);
     let [command, ...rest] = positionals;
     if (values['migration-dry-run'] && command !== 'model-default')
       throw usageError('--migration-dry-run requires model-default.');
@@ -240,11 +242,14 @@ export async function runBotCreateCli(
       }
     } else if (command === 'market') {
       const [category, action, ...targets] = rest;
-      if (category === 'skills' && action === 'sections') {
-        command = 'market-skills-sections';
+      if (
+        category === 'skills' &&
+        (action === 'sections' || action === 'search' || action === 'show')
+      ) {
+        command = action === 'show' ? 'marketplace-skill-detail' : `market-skills-${action}`;
         rest = targets;
       } else if (values.help !== true) {
-        throw usageError('market takes skills sections [--section hot|new|rising].');
+        throw usageError('market takes skills search, show or sections.');
       }
     } else if (command === 'skills') {
       const [action, ...targets] = rest;
@@ -253,12 +258,17 @@ export async function runBotCreateCli(
         action === 'replace' ||
         action === 'delete' ||
         action === 'mine' ||
-        action === 'added'
+        action === 'added' ||
+        action === 'add' ||
+        action === 'diff' ||
+        action === 'update'
       ) {
         command = `skills-${action}`;
         rest = targets;
       } else if (values.help !== true)
-        throw usageError('skills needs publish, replace, delete, mine or added.');
+        throw usageError(
+          'skills takes add, added, diff, update, publish, replace, delete or mine.',
+        );
     } else if (command === 'connector') {
       const [action, ...targets] = rest;
       if (action === 'list') {

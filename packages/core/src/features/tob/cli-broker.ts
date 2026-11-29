@@ -122,9 +122,10 @@ export interface TobCliBrokerOptions {
   signal: AbortSignal;
   log?(phase: string, details: Record<string, string | number>): void;
   authorize(): void;
+  authorizeCommand?(command: unknown, args: Record<string, unknown>): void;
   readSetting(): TobSetting;
   writeSetting(value: number, expectedRevision: number, authorize: () => void): Promise<TobSetting>;
-  beginWrite?(): TobCliWriteScope;
+  beginWrite?(proposal: TobCliWriteProposal): TobCliWriteScope;
   approve(
     input: TobCliWriteProposal,
     signal: AbortSignal,
@@ -265,7 +266,7 @@ export async function startTobCliBroker(owner: BrokerLifetime): Promise<TobCliBr
         };
         const approveWrite = async (proposal: TobCliWriteProposal) => {
           authorize();
-          const scope = options.beginWrite?.();
+          const scope = options.beginWrite?.(proposal);
           const requireWrite = () => {
             if (signal.aborted) refuse('operation-cancelled');
             if (scope) scope.authorize();
@@ -307,6 +308,7 @@ export async function startTobCliBroker(owner: BrokerLifetime): Promise<TobCliBr
         if (received.bytes > commandBodyLimit) refuse('request-too-large');
         const args = object(input.args);
         authorize();
+        options.authorizeCommand?.(input.command, args);
         let value: unknown;
         if (input.command === 'capabilities') {
           keys(args, []);

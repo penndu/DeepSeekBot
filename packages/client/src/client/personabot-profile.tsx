@@ -67,7 +67,7 @@ export function ProfileView({
             ...(subscribeSkillCatalog === undefined
               ? {}
               : { subscribe: (listener) => subscribeSkillCatalog(channel.id, listener) }),
-            ...(owner ? { publish: { bot: bot.slug, actions } } : {}),
+            ...(owner ? { publish: { bot: bot.slug, actions, connect: actions } } : {}),
           },
     [
       botSkills,

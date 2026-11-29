@@ -4,6 +4,7 @@ import type { MarketplaceSkill } from '@botharness/host-protocol/marketplace-ski
 
 import type { BridgeActions } from './actions.js';
 import { Button } from './ds/button.js';
+import { Callout } from './ds/callout.js';
 import { CatalogCard, CatalogGrid } from './ds/catalog-grid.js';
 import { SearchField } from './ds/field.js';
 import { BrandLogo } from './ds/brand-logo.js';
@@ -16,11 +17,14 @@ import type { BotHarnessTranslate } from './locale.js';
 import type { MarketplaceSkillSection } from './features/marketplace/skill-actions.js';
 import { MarketSectionHead, SECTION_TITLES } from './market-rankings.js';
 import { MarketSkillDialog } from './market-skill-dialog.js';
+import { ConnectSkillApp, isSkillLink, type SkillConnectActions } from './market-skill-external.js';
 import { marketplaceError } from './marketplace-feedback.js';
 import { useMountedResource } from './mounted-resource.js';
 
 const styles = stylex.create({
   stack: { display: 'flex', flexDirection: 'column', gap: space.x3, minWidth: 0 },
+  bar: { display: 'flex', alignItems: 'flex-end', gap: space.x2, minWidth: 0 },
+  grow: { flexGrow: 1, minWidth: 0 },
   more: { alignSelf: 'center' },
   meta: { display: 'inline-flex', alignItems: 'center', gap: space.x2, minWidth: 0 },
   contents: { display: 'contents' },
@@ -41,6 +45,8 @@ export type MarketSkillActions = Pick<
 >;
 
 type Page = { query: string; skills: MarketplaceSkill[]; next: string | null };
+
+type Opened = { skill: MarketplaceSkill; link?: undefined } | { skill?: undefined; link: string };
 
 const SEARCH_DELAY_MS = 250;
 
@@ -126,9 +132,11 @@ export function MarketSkillRankings({
 
 export function MarketSkills({
   actions,
+  connect,
   t,
 }: {
   actions: MarketSkillActions & Partial<Pick<BridgeActions, 'marketplaceSkillSections'>>;
+  connect?: SkillConnectActions | undefined;
   t: BotHarnessTranslate;
 }): ReactElement {
   const [query, setQuery] = useState('');
@@ -136,10 +144,12 @@ export function MarketSkills({
   const [error, setError] = useState<unknown>();
   const [reload, setReload] = useState(0);
   const [more, setMore] = useState(false);
-  const [open, setOpen] = useState<MarketplaceSkill>();
+  const [open, setOpen] = useState<Opened>();
+  const [connecting, setConnecting] = useState<string>();
   const [rankings, setRankings] = useState<readonly MarketplaceSkillSection[]>([]);
   const [installs, setInstalls] = useState<ReadonlyMap<string, number>>(new Map());
   const latest = useRef(0);
+  const pasted = isSkillLink(query);
 
   const ranked = useMountedResource<HTMLDivElement>(() => {
     let live = true;
@@ -153,6 +163,7 @@ export function MarketSkills({
 
   const mount = useMountedResource<HTMLDivElement>(() => {
     const request = ++latest.current;
+    if (pasted) return undefined;
     const load = () =>
       actions.marketplaceSkillList({ q: query.trim() }).then(
         (result) => {
@@ -226,13 +237,42 @@ export function MarketSkills({
 
   return (
     <div ref={mount} {...stylex.props(styles.stack)} data-market-skills>
-      <SearchField label={t('market.skills.search')} value={query} onChange={setQuery} />
+      <div {...stylex.props(styles.bar)}>
+        <div {...stylex.props(styles.grow)}>
+          <SearchField label={t('market.skills.search')} value={query} onChange={setQuery} />
+        </div>
+        <Button
+          variant="outline"
+          size="sm"
+          aria-haspopup="dialog"
+          data-market-skill-link-open=""
+          onClick={() => setOpen({ link: '' })}
+        >
+          {t('market.skills.link.open')}
+        </Button>
+      </div>
       <div ref={ranked} {...stylex.props(styles.contents)}>
         {query.trim() === '' ? (
-          <MarketSkillRankings sections={shownRankings} t={t} onOpen={setOpen} />
+          <MarketSkillRankings
+            sections={shownRankings}
+            t={t}
+            onOpen={(skill) => setOpen({ skill })}
+          />
         ) : null}
       </div>
-      {error !== undefined ? (
+      {pasted ? (
+        <Callout title={t('market.skills.link.found')} role="note">
+          <Button
+            size="sm"
+            variant="primary"
+            aria-haspopup="dialog"
+            data-market-skill-link-review=""
+            onClick={() => setOpen({ link: query.trim() })}
+          >
+            {t('market.skills.link.reviewOpen')}
+          </Button>
+        </Callout>
+      ) : error !== undefined ? (
         <ReadFailure
           retryLabel={t('market.retry')}
           onRetry={() => {
@@ -251,12 +291,13 @@ export function MarketSkills({
       ) : (
         <CatalogGrid label={t('market.skills')} data={{ 'data-market-skill-grid': 'listed' }}>
           {page.skills.map((skill) => (
-            <SkillCard key={skill.id} skill={skill} t={t} onOpen={() => setOpen(skill)} />
+            <SkillCard key={skill.id} skill={skill} t={t} onOpen={() => setOpen({ skill })} />
           ))}
         </CatalogGrid>
       )}
       {page?.next === null ||
       page === undefined ||
+      pasted ||
       page.query !== query ||
       error !== undefined ? null : (
         <Button variant="outline" size="sm" disabled={more} onClick={loadMore} xstyle={styles.more}>
@@ -268,11 +309,29 @@ export function MarketSkills({
       </Note>
       {open === undefined ? null : (
         <MarketSkillDialog
-          skill={open}
+          {...open}
           actions={actions}
           t={t}
           onClose={() => setOpen(undefined)}
-          onAdded={() => added(open)}
+          onAdded={() => {
+            if (open.skill !== undefined) added(open.skill);
+          }}
+          onConnect={
+            connect === undefined
+              ? undefined
+              : (service) => {
+                  setOpen(undefined);
+                  setConnecting(service);
+                }
+          }
+        />
+      )}
+      {connect === undefined || connecting === undefined ? null : (
+        <ConnectSkillApp
+          actions={connect}
+          service={connecting}
+          t={t}
+          onClose={() => setConnecting(undefined)}
         />
       )}
     </div>

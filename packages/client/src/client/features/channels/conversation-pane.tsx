@@ -267,6 +267,7 @@ export function renderConversationPane({
   >;
   timelineMessages: Pick<ReturnType<typeof useTimelineMessages>, 'messages' | 'displayMessages'>;
 }) {
+  const reconnectInHeader = header.channel?.type === 'dm' && !header.workspaceEnabled;
   return (
     <section ref={companionReadMount} className="bh-chat-pane" {...fileDrop.handlers}>
       <WorkingAnnouncement rows={workingRows} t={t} />
@@ -276,8 +277,11 @@ export function renderConversationPane({
           hint={t('composer.dropLimit')}
         />
       ) : null}
-      {renderConversationHeader(header)}
-      {connectionProgress}
+      {renderConversationHeader({
+        ...header,
+        connectionProgress: reconnectInHeader ? connectionProgress : undefined,
+      })}
+      {reconnectInHeader ? null : connectionProgress}
       {profileViewOpen && channel?.type === 'group' ? (
         <GroupProfileView
           members={channelFacepile}

@@ -12,6 +12,7 @@ import type {
 
 import { Callout } from './ds/callout.js';
 import { Checkbox } from './ds/checkbox.js';
+import { TextField } from './ds/field.js';
 import { FormDialog } from './ds/form-dialog.js';
 import { GroupHeading } from './ds/group-heading.js';
 import { Note } from './ds/note.js';
@@ -24,6 +25,7 @@ import type { BotHarnessTranslate } from './locale.js';
 import { markdownBody } from './market-files.js';
 import type { MarketSkillActions } from './market-skills.js';
 import { installsLabel, SkillLogo } from './market-skills.js';
+import { isSkillLink, SkillConnectionsPrompt } from './market-skill-external.js';
 import { marketplaceError } from './marketplace-feedback.js';
 import {
   ReportActions,
@@ -66,7 +68,7 @@ const styles = stylex.create({
   },
 });
 
-type Step = 'detail' | 'add' | 'done';
+type Step = 'link' | 'detail' | 'add' | 'done';
 
 function bytes(size: number): string {
   return size < 1024 ? `${size} B` : `${(size / 1024).toFixed(1)} KB`;
@@ -235,20 +237,57 @@ function AddTargets({
   );
 }
 
+function ExternalSource({
+  review,
+  t,
+}: {
+  review: MarketplaceSkillReview;
+  t: BotHarnessTranslate;
+}): ReactElement {
+  return (
+    <div {...stylex.props(styles.head)} data-market-skill-external={review.skill.htmlUrl}>
+      <SkillLogo />
+      <div {...stylex.props(styles.stack)}>
+        {review.skill.description === '' ? null : <span>{review.skill.description}</span>}
+        <a
+          href={review.skill.htmlUrl}
+          target="_blank"
+          rel="noreferrer"
+          {...stylex.props(styles.source)}
+        >
+          {review.skill.htmlUrl}
+        </a>
+        <span {...stylex.props(styles.source)}>{t('market.skills.link.external')}</span>
+      </div>
+    </div>
+  );
+}
+
 export function MarketSkillDialog({
   skill,
+  link,
+  bot,
   actions,
   t,
   onClose,
   onAdded,
+  onConnect,
 }: {
-  skill: MarketplaceSkill;
   actions: MarketSkillActions;
   t: BotHarnessTranslate;
+  bot?: string | undefined;
   onClose(): void;
   onAdded(): void;
-}): ReactElement {
-  const [step, setStep] = useState<Step>('detail');
+  onConnect?: ((service: string) => void) | undefined;
+} & (
+  | { skill: MarketplaceSkill; link?: undefined }
+  | { skill?: undefined; link: string }
+)): ReactElement {
+  const [step, setStep] = useState<Step>(
+    skill !== undefined ? 'detail' : isSkillLink(link) ? 'add' : 'link',
+  );
+  const [reference, setReference] = useState(link ?? '');
+  const [linkError, setLinkError] = useState<string>();
   const [detail, setDetail] = useState<MarketplaceSkillDetail>();
   const [review, setReview] = useState<MarketplaceSkillReview>();
   const [candidates, setCandidates] = useState<MarketplaceSkillAddCandidates>();
@@ -262,7 +301,8 @@ export function MarketSkillDialog({
   const [result, setResult] = useState<MarketplaceSkillAddResult>();
   const submitting = useRef(false);
   const report = useMarketplaceReport(() => proveHuman(actions), actions.marketplaceSkillReport);
-  const reportable = step === 'detail' && skill.upload !== undefined;
+  const reportable = step === 'detail' && skill?.upload !== undefined;
+  const reviewTarget = skill?.id ?? reference.trim();
   const reporting = reportable && report.state.status === 'open';
 
   const mount = useMountedResource<HTMLDivElement>(() => {
@@ -270,25 +310,35 @@ export function MarketSkillDialog({
     const fail = (error: unknown) => {
       if (live) setReadError(error);
     };
-    if (step === 'detail')
+    if (step === 'detail' && skill !== undefined)
       void actions.marketplaceSkillDetail(skill.id).then((value) => {
         if (live) setDetail(value);
       }, fail);
     if (step === 'add')
       void Promise.all([
-        actions.marketplaceSkillReview(skill.id),
+        actions.marketplaceSkillReview(reviewTarget),
         actions.marketplaceSkillAddCandidates(),
-      ]).then(([nextReview, nextCandidates]) => {
-        if (!live) return;
-        setReview(nextReview);
-        setCandidates(nextCandidates);
-        if (nextCandidates.bots.length === 1 && !nextCandidates.global)
-          setBots([nextCandidates.bots[0]!.slug]);
-      }, fail);
+      ]).then(
+        ([nextReview, nextCandidates]) => {
+          if (!live) return;
+          setReview(nextReview);
+          setCandidates(nextCandidates);
+          if (bot !== undefined && nextCandidates.bots.some((entry) => entry.slug === bot))
+            setBots([bot]);
+          else if (nextCandidates.bots.length === 1 && !nextCandidates.global)
+            setBots([nextCandidates.bots[0]!.slug]);
+        },
+        (error: unknown) => {
+          if (!live) return;
+          if (skill !== undefined) return fail(error);
+          setLinkError(marketplaceError(error, t));
+          setStep('link');
+        },
+      );
     return () => {
       live = false;
     };
-  }, [actions, skill.id, step, reload]);
+  }, [actions, reviewTarget, step, reload]);
 
   const conflicted =
     review !== undefined &&
@@ -297,6 +347,16 @@ export function MarketSkillDialog({
   const blocked = review?.verdict === 'blocked';
 
   const submit = async () => {
+    if (step === 'link') {
+      if (!isSkillLink(reference)) {
+        setLinkError(t('market.skills.link.invalid'));
+        return;
+      }
+      setLinkError(undefined);
+      setReview(undefined);
+      setStep('add');
+      return;
+    }
     if (step === 'detail') {
       setReadError(undefined);
       setStep('add');
@@ -312,7 +372,7 @@ export function MarketSkillDialog({
     setWriteError(undefined);
     try {
       const added = await actions.marketplaceSkillAdd(
-        skill.id,
+        skill?.id ?? review.skill.id,
         review.reviewId,
         { bots, global },
         conflicted ? choice : undefined,
@@ -346,29 +406,39 @@ export function MarketSkillDialog({
       ? t('market.skills.globalShort')
       : (candidates?.bots.find((bot) => bot.slug === target)?.displayName ?? target);
 
+  const name = skill?.name ?? review?.skill.name;
   return (
     <FormDialog
-      title={step === 'add' ? t('market.skills.addTitle', { name: skill.name }) : skill.name}
+      title={
+        name === undefined || step === 'link'
+          ? t('market.skills.link.title')
+          : step === 'add'
+            ? t('market.skills.addTitle', { name })
+            : name
+      }
       size={step === 'detail' ? 'wide' : 'medium'}
       scroll
       labels={{ close: t('common.close'), cancel: t('common.cancel') }}
       submitLabel={
-        step === 'detail'
-          ? t('market.skills.addOpen')
-          : step === 'add'
-            ? t('market.skills.add')
-            : t('common.close')
+        step === 'link'
+          ? t('market.skills.link.review')
+          : step === 'detail'
+            ? t('market.skills.addOpen')
+            : step === 'add'
+              ? t('market.skills.add')
+              : t('common.close')
       }
       showCancel={step !== 'done' && !reporting}
       secondary={
-        !reportable ? undefined : reporting ? (
+        !reportable || skill === undefined ? undefined : reporting ? (
           <ReportActions report={report} id={skill.id} t={t} />
         ) : (
           <ReportButton report={report} t={t} disabled={detail === undefined} />
         )
       }
       submitDisabled={
-        step === 'add' && (review === undefined || blocked || (bots.length === 0 && !global))
+        (step === 'link' && reference.trim() === '') ||
+        (step === 'add' && (review === undefined || blocked || (bots.length === 0 && !global)))
       }
       submitData={{ 'data-market-skill-submit': step }}
       busy={busy}
@@ -382,8 +452,25 @@ export function MarketSkillDialog({
     >
       <div ref={mount}>
         {failure ??
-          (step === 'detail' ? (
-            detail === undefined ? (
+          (step === 'link' ? (
+            <TextField
+              label={t('market.skills.link.label')}
+              hint={t('market.skills.link.hint')}
+              error={linkError}
+              value={reference}
+              initialFocus
+              monospace
+              inputMode="url"
+              autoComplete="off"
+              spellCheck={false}
+              data-market-skill-link=""
+              onChange={(value) => {
+                setReference(value);
+                setLinkError(undefined);
+              }}
+            />
+          ) : step === 'detail' ? (
+            detail === undefined || skill === undefined ? (
               <Note>{t('market.skills.loading')}</Note>
             ) : (
               <>
@@ -396,6 +483,7 @@ export function MarketSkillDialog({
               <Note>{t('market.skills.reviewing')}</Note>
             ) : (
               <div {...stylex.props(styles.stack)} data-market-skill-review={review.verdict}>
+                {skill === undefined ? <ExternalSource review={review} t={t} /> : null}
                 {blocked ? (
                   <Callout tone="danger" title={t('market.skills.blockedTitle')} role="alert">
                     <FindingList findings={review.findings} t={t} />
@@ -422,7 +510,7 @@ export function MarketSkillDialog({
                 />
                 {conflicted ? (
                   <SegmentedControl<MarketplaceSkillConflictChoice>
-                    id={`bh-market-skill-conflict-${skill.id}`}
+                    id={`bh-market-skill-conflict-${review.skill.id}`}
                     label={t('market.skills.conflict')}
                     value={choice}
                     options={[
@@ -435,18 +523,29 @@ export function MarketSkillDialog({
               </div>
             )
           ) : (
-            <Note tone="success">
-              {t('market.skills.added', {
-                name: result?.name ?? skill.name,
-                targets: (result?.added ?? [])
-                  .map((entry) =>
-                    entry.name === result?.name
-                      ? targetName(entry.target)
-                      : `${targetName(entry.target)} (${entry.name})`,
-                  )
-                  .join(', '),
-              })}
-            </Note>
+            <div {...stylex.props(styles.stack)}>
+              <Note tone="success">
+                {t('market.skills.added', {
+                  name: result?.name ?? name ?? '',
+                  targets: (result?.added ?? [])
+                    .map((entry) =>
+                      entry.name === result?.name
+                        ? targetName(entry.target)
+                        : `${targetName(entry.target)} (${entry.name})`,
+                    )
+                    .join(', '),
+                })}
+              </Note>
+              {result?.missingConnections === undefined ||
+              result.missingConnections.length === 0 ? null : (
+                <SkillConnectionsPrompt
+                  missing={result.missingConnections}
+                  botName={targetName}
+                  t={t}
+                  onConnect={onConnect}
+                />
+              )}
+            </div>
           ))}
       </div>
     </FormDialog>

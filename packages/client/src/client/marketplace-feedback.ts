@@ -54,6 +54,8 @@ const marketplaceErrorKeys: Record<string, BotHarnessKey> = {
   'skill-upload-changed': 'market.error.skillChanged',
   'skill-files-changed': 'market.error.skillChanged',
   'skill-scan-failed': 'market.error.skillScanFailed',
+  'source-unavailable': 'market.error.sourceUnavailable',
+  'skill-up-to-date': 'market.skills.update.upToDate',
 };
 
 export type Phase = 'idle' | 'verifying' | 'sending';

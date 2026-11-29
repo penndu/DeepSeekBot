@@ -78,7 +78,7 @@ export interface BotRuntime {
   botContacts?(botSlug: string, query?: BotContactQuery): BotContactPage;
   groupSendReview?: GroupSendReview;
   botCreatePreview?(botSlug: string, args: unknown): BotCreatePreview | undefined;
-  captureTobCliAuthority?(sessionId: string): TobCliAuthority;
+  captureTobCliAuthority?(sessionId: string, scope?: 'management' | 'skills'): TobCliAuthority;
   canRequestPrivateInput?(sessionId: string, sourceEventId?: string): boolean;
   askChannel?(sessionId: string): string | undefined;
   toolApprovalOrigin?(query: ToolApprovalOriginQuery): ToolApprovalOrigin | undefined;

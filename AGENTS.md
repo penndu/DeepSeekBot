@@ -57,7 +57,7 @@ For Discord and Lark message and reaction tests, use the signed-in Codex in-app 
 ## Task runbooks
 
 - **Issue tracker and labels** — [issues](docs/agents/issue-tracker.md) and [triage roles](docs/agents/triage-labels.md).
-- **Live DSH Host** — Follow [local DSH Hosts](docs/agents/dev-instance.md), [AX model setup](docs/agents/ax-model.md), and [dsh-dev](.agents/skills/dsh-dev/SKILL.md) for isolation, reloads and credential reuse. Verify a real DM reply before declaring a model key missing.
+- **Live DSH Host** — [Setup and reload](docs/agents/dev-instance.md), [AX model](docs/agents/ax-model.md), [Composio and Google QA](docs/agents/ax-connectors.md), and [dsh-dev](.agents/skills/dsh-dev/SKILL.md). Verify a real DM reply before declaring a model key missing.
 - **DSH/Cordis plans and implementation** — Start with [`dsh-plugin-dev`](.agents/skills/dsh-plugin-dev/SKILL.md), its Context and Decision Tree. Use DSH terms for platform seams and the product glossary for BotHarness concepts. Verify the chosen API against upstream and a running Host. Record diagnosed traps in [`dsh-dev`](.agents/skills/dsh-dev/SKILL.md).
 - **DSH upgrade or compatibility qualification** — Follow [the DSH upgrade workflow](docs/agents/dsh-upgrade.md) for the admission floor, runtime and platform matrix, and release handoff.
 - **Running behavior and PR captures** — Use [`verify-deepseekbot`](.agents/skills/verify-deepseekbot/SKILL.md). Update affected feature-map journeys and run them. Use `verify-app observe` for failed or surprising drives.

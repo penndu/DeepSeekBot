@@ -78,8 +78,48 @@ The daily ranking job snapshots up to 20 listed Skills per section. Hot scores I
 
 Each author can have one live upload for a given Skill name ([#5580](https://github.com/BotHarness/DeepSeekBot/issues/5580)). Publish and Replace check the `SKILL.md` name in the D1 write. A conflict returns HTTP 409 with `error.code = "skill-name-taken"` and `error.listingId`. The Host includes that ID in the CLI replacement command. Moderated listings retain their name until deletion, which releases it. `GET /v1/me/skills`, the `marketplaceSkillMine()` Host bridge, and `skills mine` return `{ skills: MarketplaceSkill[] }` for the signed-in author. Match a Bot Skill's `SKILL.md` name to a returned `name` and use its `id` for Replace.
 
-Why: a commit or upload revision ties the review to the files that can be added. A copy in the Memory Repository keeps the Bot's history, lets the owner edit it and survives upstream replacement or deletion. The review lists every script so the Human can weigh the findings before choosing a target. Updates of an added Skill and skills.sh search are later slices of #5366.
+Why: a commit or upload revision ties the review to the files that can be added. A copy in the Memory Repository keeps the Bot's history, lets the owner edit it and survives upstream replacement or deletion. The review lists every script so the Human can weigh the findings before choosing a target. Updates of an added Skill arrived in #5442; skills.sh search was dropped (see External Skill sources below).
 
 Enforced by: [Worker indexing and scan](../../packages/market/test/market-skills.test.ts), [Worker upload lifecycle](../../packages/market/test/market-skill-uploads.test.ts), [upload secret rules](../../packages/market/test/skill-upload-secrets.test.ts), [Host review and add](../../packages/core/test/marketplace-skill-add.test.ts), [Skills section](../../packages/client/test/market-skills.test.ts).
 
 Scheduled Bot and Skill discovery share an 800-request D1 budget. The Bot phase can spend up to 300 requests, and the Skill phase uses the remainder. Each phase checkpoints its last visited GitHub repository node ID in D1 and starts over after reaching the end. The scheduled invocation caps all D1 work, including daily rankings and digest, at 900 requests. Skill indexing batches writes per repository and reuses the indexed commit when its listing metadata and visibility are still current. The query-count regression runs both phases against 600 Skill and 100 Bot repositories. [D1 limits](https://developers.cloudflare.com/d1/platform/limits/#batch-limits)
+
+### External Skill sources and explicit updates
+
+skills.sh search dropped 2026-11-30 by Vain: its search API requires
+authentication; external Skills come in by pasted link. Skills search and
+`deepseekbot market skills search` cover the Tobs Marketplace only. An
+external Skill never writes a listing or Install Receipt, and the Host never
+fetches Skill files from domains other than GitHub.
+
+For a pasted GitHub folder URL or skills.sh link, the Host resolves a GitHub
+commit, bounds the tree and file download, and passes the files to the
+Marketplace Skill scan and review. The installed copy records
+`metadata.tobs-external` alongside the source ID and content hash. The Host
+checks the source revision for Yours and binds an update review to the
+selected copy and its local contents. A GitHub copy tracks the Skill folder's
+tree SHA. The Host reads the folder's entry from its parent directory, or
+the root tree for a root Skill, and caches the result for six hours. A review
+that matches a legacy copy's content hash backfills its revision metadata.
+If the content changed, confirming the update records the new revision. The
+Host fetches the files when opening a review and applies them only after
+explicit confirmation.
+
+A Skill can declare a list of connector service IDs in
+`metadata.required-app-connections`. After writing a Bot copy, the Host reports
+the services for which that Bot lacks an active grant. The Human grants access
+through App connections.
+
+The Bot's scoped CLI uses the active Orchestrator turn as its authority.
+Skill search and add need no management grant; every other scoped command
+still does. A Bot's `skills add` first previews, then installs exactly that
+review with `--review <reviewId> --confirm`. On 2026-11-29 Vain decided
+there is no Skill-specific self-install rule; normal approvals apply. A clean
+add to the Bot itself follows the Bot's approval rules like any other Bot CLI
+write: under always-allow it installs without a card, and under the default
+template the owner gets a card. A warning scan, a global or other-Bot target,
+or a replace always needs the owner's explicit approval on a card in their DM.
+A request from a Group or external IM also gets that card in the owner's DM.
+The approval holds the staged scan and file list
+until the install completes or the Human declines. The CLI returns the
+installed name and source for the Bot to include in its reply.

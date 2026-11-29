@@ -461,6 +461,7 @@ export const bridgeMethodInventory = [
   'shareDraftExport',
   'marketplaceInstall',
   'marketplaceSkillList',
+  'marketplaceSkillDiff',
   'marketplaceSkillDetail',
   'marketplaceSkillSections',
   'marketplaceSkillAddCandidates',

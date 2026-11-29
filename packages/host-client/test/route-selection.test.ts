@@ -101,12 +101,37 @@ it('keeps saved priority when both routes answer within the head start', async (
   }
 });
 
+it('tries the alternate before a lost route even if the lost route answers its discovery probe', async () => {
+  vi.useFakeTimers();
+  try {
+    const verify = vi.fn(async () => {});
+    const selected = selectRoute({
+      routes: [first, second],
+      deferred: first,
+      signal: new AbortController().signal,
+      async probe(route) {
+        if (route === second) await new Promise((resolve) => setTimeout(resolve, 600));
+        return { status: 'ready' };
+      },
+      verify,
+      failed: vi.fn(),
+      isCurrent: () => true,
+    });
+    await vi.advanceTimersByTimeAsync(600);
+    await expect(selected).resolves.toBe(second);
+    expect(verify.mock.calls).toEqual([[second]]);
+  } finally {
+    vi.useRealTimers();
+  }
+});
+
 it('stops on a late Host key refusal even when another route is still silent', async () => {
   vi.useFakeTimers();
   try {
     const verify = vi.fn(async () => {});
     const selected = selectRoute({
       routes: [first, second],
+      deferred: second,
       signal: new AbortController().signal,
       async probe(route) {
         if (route === first) {
@@ -230,7 +255,9 @@ it('backs off a silent preferred route and retries it on a network change after 
     expect(client.getSnapshot().connection).toEqual({ status: 'connected', route: second });
     expect(probeCount()).toBe(2);
     await vi.advanceTimersByTimeAsync(20_000);
-    expect(probeCount()).toBe(2);
+    expect(probeCount()).toBe(3);
+    await vi.advanceTimersByTimeAsync(20_000);
+    expect(probeCount()).toBe(3);
 
     const writing = client.call('save-example');
     await vi.advanceTimersByTimeAsync(0);
