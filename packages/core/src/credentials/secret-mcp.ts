@@ -12,7 +12,7 @@ import {
   secretCommandBaseEnv,
   secretCommandEnvName,
 } from './secret-command.js';
-import { SECRET_PLACEHOLDER } from './references.js';
+import { SECRET_PLACEHOLDER } from '../kernel/private-references.js';
 
 import { CONNECTOR_MCP_SERVER, REMOTE_MCP_SERVER_PREFIX } from '../connectors/policy.js';
 

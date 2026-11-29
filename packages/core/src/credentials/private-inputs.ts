@@ -16,7 +16,7 @@ import {
   type PrivateReplyAuthority,
 } from './im-origin.js';
 import { PrivateAccountBindings, type PrivateAccountScope } from './account-bindings.js';
-import { privateReference } from './references.js';
+import { privateReference } from '../kernel/private-references.js';
 import {
   privateRequestSchema,
   privateSubmissionSchema,
