@@ -35,6 +35,8 @@ import { THIS_HOST } from './remote-hosts.js';
 import { TargetName } from './target-name.js';
 import { PinToggle, SETTINGS_HOME, SettingsHome, type SettingsPins } from './settings-home.js';
 import { useThisHost } from './this-host.js';
+import { useHostLook } from './host-looks.js';
+import { shownHostName } from '@botharness/host-client/ui/design/host-look';
 import type { BotHarnessTranslate } from './locale.js';
 
 export const BOT_SETTINGS_SECTIONS = {
@@ -298,6 +300,8 @@ export function BotSettingsView({
       ? (remotes.find((entry) => entry.host.hostId === chosen.hostId)?.host ?? chosen)
       : undefined;
   const guard = useHostDraftGuard(remote?.hostId, t);
+  const hereLook = useHostLook(thisHost.id);
+  const remoteLook = useHostLook(remote?.hostId);
   const target = state.target;
   const locate = useMountedResource<HTMLDivElement>(
     (root) => {
@@ -363,9 +367,11 @@ export function BotSettingsView({
         )
     : rows;
   const hereName = thisHost.name ?? t('remoteHosts.this');
+  const hereShown = shownHostName(hereLook, hereName);
+  const remoteShown = remote && shownHostName(remoteLook, remote.hostName);
   const remoteViewer = remote && {
     member: 'member' in remote && remote.member !== undefined,
-    name: remote.hostName,
+    name: remoteShown ?? remote.hostName,
   };
   const deviceRows: readonly BotSettingsSectionRow[] = [
     ...rows.filter((row) => DEVICE_SETTINGS_SECTIONS.has(row.id)),
@@ -435,7 +441,7 @@ export function BotSettingsView({
       glyph={false}
     />
   ) : (
-    hereName
+    hereShown
   );
   const scope =
     !multi || active === undefined || active.id === SETTINGS_HOME
@@ -443,7 +449,7 @@ export function BotSettingsView({
       : settingsCatalogEntry(active.id).environment === 'device'
         ? t('environment.settings.deviceScope')
         : t('environment.settings.hostScope', {
-            name: remote?.hostName ?? hereName,
+            name: remoteShown ?? hereShown,
           });
   const results = searchSettings(remote ? deviceRows : rows, query, t, state.clientOnly);
   return (
