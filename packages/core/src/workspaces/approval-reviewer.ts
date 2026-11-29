@@ -4,7 +4,7 @@ import type { Agent, AgentHandle, CreateAgentOptions } from '@deepseek-ai/dsh-ag
 import { createUserMessage, ReasoningEffortId } from '@deepseek-ai/dsh-llm';
 import { SessionId } from '@deepseek-ai/dsh-session';
 import type { ApprovalReviewerModelSetting } from './approval-reviewer-settings.js';
-import { PRIVATE_FIELD_ID, secretPlaceholders } from '../credentials/references.js';
+import { PRIVATE_FIELD_ID, secretPlaceholders } from '../kernel/private-references.js';
 
 export type ApprovalReviewOutcome = 'allow' | 'ask-human';
 
