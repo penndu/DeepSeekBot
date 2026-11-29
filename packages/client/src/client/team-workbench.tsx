@@ -1,12 +1,13 @@
 import { useRef, useState, type ReactElement, type ReactNode } from 'react';
 
 import type { BridgeActions } from './actions.js';
-import type { BridgeCall } from './bridge.js';
+import { bridgeHost, type BridgeCall } from './bridge.js';
 import type { DockPanel } from './dock-panels.js';
 import { Button } from './ds/button.js';
 import { Note } from './ds/note.js';
 import type { BotHarnessTranslate } from './locale.js';
 import { useMountedResource } from './mounted-resource.js';
+import { readPairingRequests } from '@botharness/host-client/messaging';
 import { STALE_HOST_ROLE } from '@botharness/host-client/team-roles';
 import {
   loadMembers,
@@ -31,6 +32,8 @@ import { BotsSection } from './team-workbench/bots-section.js';
 import { ChannelsSection } from './team-workbench/channels-section.js';
 import { ExternalContactsSection } from './team-workbench/external-contacts-section.js';
 import { ExternalRolesSection } from './team-workbench/external-roles-section.js';
+import type { PersonFocus } from './team-workbench/pairing-request-model.js';
+import { PairingRequestsSection } from './team-workbench/pairing-requests-section.js';
 import { DetailNotice, EmptyDetail, WorkbenchFrame } from './team-workbench/frame.js';
 import { ImConnectionsSection } from './team-workbench/im-connections-section.js';
 import { MembersSection } from './team-workbench/members-section.js';
@@ -79,6 +82,8 @@ export function TeamWorkbench({
   const [requested, setRequested] = useState(pendingTeamSection);
   const [selectedRole, setSelectedRole] = useState<string>();
   const [channelFocus, setChannelFocus] = useState<ChannelFocus>();
+  const [personFocus, setPersonFocus] = useState<PersonFocus>();
+  const [requestCount, setRequestCount] = useState<number>();
   const [inspected, setInspected] = useState<Inspection>();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string>();
@@ -103,7 +108,14 @@ export function TeamWorkbench({
               : Promise.resolve<TeamMember[]>([]),
           ])
         : [[], [], []];
+      const pending = next.viewer.owner
+        ? await readPairingRequests(bridgeHost(call, signal)).then(
+            (result) => result.count,
+            () => undefined,
+          )
+        : undefined;
       if (signal?.aborted === true) return;
+      setRequestCount(pending);
       setView(next);
       setRoles(roleList);
       setCatalog(permissions);
@@ -119,6 +131,7 @@ export function TeamWorkbench({
     void refresh(controller.signal);
     const stop = consumeTeamSectionRequests((id) => {
       setChannelFocus(undefined);
+      setPersonFocus(undefined);
       setRequested(id);
     });
     return () => {
@@ -219,6 +232,12 @@ export function TeamWorkbench({
     setRetrying(false);
   };
 
+  const openPerson = (id: 'externalContacts' | 'requests', focus: PersonFocus): void => {
+    setPersonFocus(focus);
+    setChannelFocus(undefined);
+    setRequested(id);
+  };
+
   const openChannel = (focus: ChannelFocus): void => {
     setChannelFocus(focus);
     setRequested('channels');
@@ -230,6 +249,7 @@ export function TeamWorkbench({
     roles,
     members,
     imConnections: actions !== undefined,
+    requests: requestCount,
   };
   const sections = visibleSections(context);
   const section = view === undefined ? undefined : resolveSection(context, requested);
@@ -311,7 +331,33 @@ export function TeamWorkbench({
           onOpenChannel={openChannel}
         />
       ),
-    externalContacts: () => <ExternalContactsSection call={call} t={t} />,
+    externalContacts: () => (
+      <ExternalContactsSection
+        key={
+          personFocus === undefined ? 'contacts' : `${personFocus.actorId}:${personFocus.botSlug}`
+        }
+        call={call}
+        t={t}
+        focus={personFocus}
+        onOpenRequest={(focus) => openPerson('requests', focus)}
+      />
+    ),
+    requests: () => (
+      <PairingRequestsSection
+        key={
+          personFocus === undefined ? 'requests' : `${personFocus.actorId}:${personFocus.botSlug}`
+        }
+        call={call}
+        t={t}
+        focus={personFocus}
+        onCount={setRequestCount}
+        onOpenContact={(focus) => openPerson('externalContacts', focus)}
+        onOpenRoles={() => {
+          setPersonFocus(undefined);
+          setRequested('externalRoles');
+        }}
+      />
+    ),
     channels: () => (
       <ChannelsSection
         key={
@@ -342,6 +388,7 @@ export function TeamWorkbench({
             if (id === section?.id) return;
             setRequested(id);
             setChannelFocus(undefined);
+            setPersonFocus(undefined);
             clearInspection();
           }}
         />

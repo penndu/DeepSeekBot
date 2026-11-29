@@ -5,8 +5,11 @@ import { OWNER_HUMAN_CONTEXT as owner } from '../src/humans/context.js';
 import { observeContact } from '../src/messaging/contact-identity.js';
 import { createOutboundMessaging } from '../src/messaging/outbound.js';
 import { createBotPairing } from '../src/messaging/pairing.js';
-import { readSenderPermissions, senderAdmission } from '../src/messaging/permissions/index.js';
-import { changeSenderAccess } from '../src/messaging/permissions/senders.js';
+import {
+  changeSenderAccess,
+  readSenderPermissions,
+  senderAdmission,
+} from '../src/messaging/permissions/index.js';
 import { cleanup, dm, fixture, fresh } from './messaging-default-traffic-fixtures.js';
 import { channelMessage, directMessage, type Platform } from './messaging-pairing-text-fixtures.js';
 
