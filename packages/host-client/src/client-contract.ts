@@ -33,6 +33,15 @@ export type ConnectionState =
   | { status: 'refused'; route: string; code: DeviceRefusal; reason: string }
   | { status: 'stopped'; route: string };
 
+export function isHostReconnecting(
+  connection: ConnectionState | undefined,
+  hasRoster: boolean,
+): boolean {
+  return (
+    connection?.status === 'reconnecting' || (connection?.status === 'connecting' && hasRoster)
+  );
+}
+
 export interface RosterBot {
   tob?: boolean;
   slug: string;

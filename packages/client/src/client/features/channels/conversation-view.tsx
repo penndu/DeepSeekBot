@@ -787,7 +787,8 @@ export function ConversationView({
     timelineMessages,
   });
   const conversationPane = renderConversationPane({
-    connectionProgress,
+    connectionProgress:
+      docked && workspaceEnabled && channel?.type === 'dm' ? undefined : connectionProgress,
     header: {
       dock,
       profileMount,
@@ -893,6 +894,7 @@ export function ConversationView({
     actions,
     dockPanels,
     conversationPane,
+    connectionProgress,
     composerSessions,
     channel,
     conversationMount,

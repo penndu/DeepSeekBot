@@ -3,6 +3,7 @@ import {
   DEFAULT_SESSION_DETAIL_LEVEL,
   DEFAULT_SESSION_FOLDED_REPLIES,
 } from '@botharness/host-client/shared/bot-mode-settings';
+import { isHostReconnecting } from '@botharness/host-client/client-contract';
 import { SessionDetailPrefsContext } from '../../session-detail.js';
 import { SelfHumanContext } from '../../self-human.js';
 import {
@@ -129,7 +130,8 @@ function BotMainContent({
     remote !== undefined &&
     hosts.some(
       ({ host, snapshot }) =>
-        host.hostId === remote.hostId && snapshot.connection.status === 'reconnecting',
+        host.hostId === remote.hostId &&
+        isHostReconnecting(snapshot.connection, snapshot.roster !== undefined),
     );
   const [source, sourceMount] = useRemoteNativeConversation(remote);
   const unavailableStore = useMemo(() => createStore(), [remote?.hostId]);
