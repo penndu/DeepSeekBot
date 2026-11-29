@@ -1,6 +1,7 @@
 import type {
   HostSessionFolderLook,
   HostSessionPendingInput,
+  HostSessionProject,
 } from '@botharness/host-protocol/host-sessions';
 import { NATIVE_SESSION_ATTENTION_KIND } from '@botharness/host-protocol/wire';
 import type { HumanContext } from '../../humans/context.js';
@@ -32,7 +33,12 @@ export interface NativeSessionAttentionOptions {
   source(): NativeSessionAttentionSource | undefined;
   enabled(): boolean;
   owner(human: HumanContext): boolean;
-  folderLook?(cwd: string): HostSessionFolderLook | undefined;
+  folder?(cwd: string): NativeSessionFolder;
+}
+
+export interface NativeSessionFolder {
+  project?: HostSessionProject;
+  look?: HostSessionFolderLook;
 }
 
 export function nativeSessionItemId(entry: Pick<NativeSessionAttentionEntry, 'requestId'>) {
@@ -41,7 +47,7 @@ export function nativeSessionItemId(entry: Pick<NativeSessionAttentionEntry, 're
 
 function item(
   entry: NativeSessionAttentionEntry,
-  folderLook: HostSessionFolderLook | undefined,
+  { project, look: folderLook }: NativeSessionFolder,
 ): HumanAttentionItem {
   return {
     id: nativeSessionItemId(entry),
@@ -57,6 +63,7 @@ function item(
       ...(entry.sessionTitle === undefined ? {} : { sessionTitle: entry.sessionTitle }),
       ...(entry.folderName === undefined ? {} : { folderName: entry.folderName }),
       ...(entry.cwd === undefined ? {} : { cwd: entry.cwd }),
+      ...(project === undefined ? {} : { project }),
       ...(folderLook === undefined ? {} : { folderLook }),
       ...(entry.request === undefined ? {} : { request: entry.request }),
     },
@@ -87,7 +94,7 @@ export function withNativeSessionAttention(
     const search = input.search?.trim().toLowerCase() ?? '';
     return (options.source()?.list() ?? [])
       .map((entry) =>
-        item(entry, entry.cwd === undefined ? undefined : options.folderLook?.(entry.cwd)),
+        item(entry, entry.cwd === undefined ? {} : (options.folder?.(entry.cwd) ?? {})),
       )
       .filter(
         (row) =>

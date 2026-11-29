@@ -136,6 +136,7 @@ describe('Human attention', () => {
         sessionTitle: 'Ship it',
         folderName: 'site',
         cwd: '/work/site',
+        project: { key: 'remote:github.com/acme/site', name: 'Site', worktree: 'site' },
         request: { kind: 'approval', requestId: 'event-1', toolName: 'bash', reason: 'Deploy' },
       },
     };
@@ -161,6 +162,8 @@ describe('Human attention', () => {
       { ...native, nativeSession: { input: 'approval' } },
       { ...native, nativeSession: { ...native.nativeSession, folderName: 7 } },
       { ...native, nativeSession: { ...native.nativeSession, cwd: 7 } },
+      { ...native, nativeSession: { ...native.nativeSession, project: { key: 'k' } } },
+      { ...native, nativeSession: { ...native.nativeSession, project: 'Site' } },
       ...[
         null,
         [],
