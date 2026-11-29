@@ -37,8 +37,6 @@ import type { ReleaseNotesController } from './release-notes.js';
 import type { ShortcutBindings } from './shortcut-bindings.js';
 import { store } from './store.js';
 import { TeamSection } from './team-settings.js';
-import type { DockPanelHost } from './dock-panels.js';
-import { TEAM_WORKBENCH_PANEL } from './team-workbench.js';
 import type { UpdateRunsController } from './update-runs.js';
 import type { Wallpaper } from './wallpaper.js';
 import type { WindowCompanions } from './window-companions.js';
@@ -60,7 +58,8 @@ export function registerClientSettings(
     companion,
     releaseNotes,
     updateRuns,
-    dockPanels,
+    openImConnections,
+    openTeamMembers,
   }: {
     t: BotHarnessTranslate;
     prefs: BotModePrefs;
@@ -75,7 +74,8 @@ export function registerClientSettings(
     companion: WindowCompanions;
     releaseNotes: ReleaseNotesController;
     updateRuns: UpdateRunsController;
-    dockPanels: Pick<DockPanelHost, 'open'>;
+    openImConnections?: (() => void) | undefined;
+    openTeamMembers?: (() => void) | undefined;
   },
 ): void {
   ctx.inject(['configForms'], (settingsCtx) => {
@@ -248,7 +248,7 @@ export function registerClientSettings(
         MessagingSection,
       ),
     );
-    const imApps = createImApps({ call, botSettings, actions });
+    const imApps = createImApps({ call, botSettings, actions, openConnections: openImConnections });
     settingsCtx.slots.inject('botharness.settings.section', () =>
       settingsCtx.slots.register(
         {
@@ -285,10 +285,13 @@ export function registerClientSettings(
           locale: LOCALE_NS,
           inject: () => ({
             call,
-            openTeamWorkbench: () => {
-              botSettings.close();
-              dockPanels.open(TEAM_WORKBENCH_PANEL);
-            },
+            openTeamWorkbench:
+              openTeamMembers === undefined
+                ? undefined
+                : () => {
+                    botSettings.close();
+                    openTeamMembers();
+                  },
           }),
         },
         TeamSection,
