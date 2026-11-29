@@ -1,6 +1,7 @@
 import type { EngineSteering } from './assignment-steering.js';
 import { engineGatewayResult } from './engine-gateway.js';
 import type { EngineToolContext, EngineTurnRequest } from './engine-host-types.js';
+import type { EngineCliScope } from './engine-cli-scope.js';
 import { type EngineSession, SUBAGENT_GATEWAY_REFUSAL } from './engine-session.js';
 
 export interface TurnScope {
@@ -10,6 +11,7 @@ export interface TurnScope {
   execute: EngineTurnRequest['execute'];
   pendingReplies: Set<Promise<unknown>>;
   context?: EngineToolContext;
+  cli?: EngineCliScope;
   signal: AbortSignal;
 }
 

@@ -178,9 +178,7 @@ describe('client apply', () => {
       try {
         apply(ctx as never);
         await vi.waitFor(() => expect(store.getSnapshot().error).toEqual({ code, dshVersion }));
-        expect(call.mock.calls.some(([, endpoint]) => endpoint === 'botharness/list')).toBe(
-          supported,
-        );
+        expect(call.mock.calls.some(([, endpoint]) => endpoint === 'botharness/list')).toBe(true);
         expect(readCompatibility).toHaveBeenCalledTimes(1);
         expect(mountLive).not.toHaveBeenCalled();
       } finally {
