@@ -49,6 +49,12 @@ const styles = stylex.create({
     lineHeight: text.metaLine,
     fontWeight: text.strong,
   },
+  clamped: {
+    display: '-webkit-box',
+    WebkitBoxOrient: 'vertical',
+    WebkitLineClamp: 6,
+    overflow: 'hidden',
+  },
   body: {
     color: color.fg,
     fontSize: text.bodySize,
@@ -179,7 +185,9 @@ export function PrivateOpenDialog({
             {view.memoryFiles.map((file) => (
               <li key={file.path} {...stylex.props(styles.item)}>
                 <span {...stylex.props(styles.meta)}>{file.path}</span>
-                <span {...stylex.props(styles.body)}>{file.body}</span>
+                <span {...stylex.props(styles.body, styles.clamped)} title={file.body}>
+                  {file.body}
+                </span>
               </li>
             ))}
           </ul>
