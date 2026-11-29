@@ -156,6 +156,59 @@ it('acknowledges simultaneous retirements before cleaning only their admission r
   }
 });
 
+it('forgets admission once when the peer retirement arrives after the local one was acknowledged', async () => {
+  const deleted: [string[], string[]] = [[], []];
+  const credentials = (index: 0 | 1): RelationshipCredentialProvider => ({
+    readRecord: async () => undefined,
+    modifyRecord: async (_key, mutate) => {
+      await mutate(undefined);
+    },
+    deleteRecord: async (key) => {
+      deleted[index].push(key);
+    },
+  });
+  let hold: Promise<void> | undefined;
+  let release = () => {};
+  let arrived = () => {};
+  const a = await host('A', Date.now, {
+    credentials: credentials(0),
+    beforeReceive: async () => {
+      const gate = hold;
+      hold = undefined;
+      if (gate) {
+        arrived();
+        await gate;
+      }
+    },
+  });
+  const b = await host('B', Date.now, { credentials: credentials(1) });
+  try {
+    const relationship = await a.control.initiate(await b.link(), b.publicKey);
+    b.control.approve(relationship.id, a.publicKey);
+    await a.control.sync(relationship.id);
+    hold = new Promise((resolve) => {
+      release = resolve;
+    });
+    const received = new Promise<void>((resolve) => {
+      arrived = resolve;
+    });
+    const peer = b.control.disconnect(relationship.id);
+    await received;
+    expect(await a.control.disconnect(relationship.id)).toMatchObject({
+      state: 'disconnected',
+      peerRevocationPending: false,
+    });
+    expect(deleted[0]).toHaveLength(1);
+    release();
+    expect(await peer).toMatchObject({ state: 'disconnected', peerRevocationPending: false });
+    expect(deleted.map((keys) => keys.length)).toEqual([1, 1]);
+  } finally {
+    release();
+    await a.close();
+    await b.close();
+  }
+});
+
 it('persists offline retirement across both Host restarts and retries the exact generation through the encrypted gateway', async () => {
   let clock = Date.now();
   let a = await host('A', () => clock);
