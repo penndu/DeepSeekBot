@@ -509,8 +509,10 @@ Bot 私聊的设置条目（`channel-sidebar-builtins.tsx:632-776`）如下。�
   - 发送键、5 项显示、3 项 Session 详情、逐字显示，以及（按 D1）语言、动效、Bot 图标和常用固定项，改存到本设备的 client-preferences。这套机制已有 `client-preferences-get/set --client-id`（#4831）。
   - 第一次读取时，把 Host 上的旧值复制过来，只做一次。
   - Host 上的旧字段保留为只读，过一个版本后删除，按 schema migration 规则处理。
+  - 「此设备 › 键盘快捷键」今天要读 Host 上的 `botharness-client.sendKey`，在快捷键列表里显示发送键（只读）。S1 的 `settings-catalog.test.ts` 为它在 `HOST_READS_UNTIL_DEVICE_PREFS` 里留了一个例外。发送键改存此设备后，删除这个例外。
 - 验收：
   - 两个浏览器分别改发送键，互不影响。
+  - `settings-catalog.test.ts` 里不再有 Shortcuts 例外：所有此设备分区都拿不到 Host 读写入口。
   - 升级后，第一次打开保留原来的值。
   - `client-preferences-get` 能读回。
   - 「聊天」页不再出现在环境段。
