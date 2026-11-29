@@ -758,8 +758,6 @@ export function createChannelViews(
     };
   };
   const listedChannels = async (): Promise<ChannelRecord[]> => {
-    if (isHostOwner() && deps.channels.list().some((channel) => channel.remoteBot !== undefined))
-      await deps.runtime?.refreshBotContacts?.();
     for (const bot of deps.registry.list())
       deps.channels.getOrCreateDm(human, bot.slug, bot.displayName);
     if (deps.team) {

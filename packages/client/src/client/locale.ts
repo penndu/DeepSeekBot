@@ -35,6 +35,7 @@ import * as teamPrivateCopy from './features/team/private-locale.js';
 import * as teamBotAccessCopy from './features/team/bot-access-locale.js';
 import * as teamRoleChannelsCopy from './features/team/role-channels-locale.js';
 import * as teamExternalRolesCopy from './features/team/external-roles-locale.js';
+import * as teamMembersCopy from './features/team/members-locale.js';
 import * as teamImConnectionsCopy from './features/team/im-connections-locale.js';
 import * as tobCopy from './features/tob/locale.js';
 import * as usageCopy from './features/usage/locale.js';
@@ -88,6 +89,7 @@ export const zh = {
   ...teamBotAccessCopy.zh,
   ...teamRoleChannelsCopy.zh,
   ...teamExternalRolesCopy.zh,
+  ...teamMembersCopy.zh,
   ...teamImConnectionsCopy.zh,
   ...tobCopy.zh,
   ...usageCopy.zh,
@@ -260,6 +262,7 @@ export const en = {
   ...teamBotAccessCopy.en,
   ...teamRoleChannelsCopy.en,
   ...teamExternalRolesCopy.en,
+  ...teamMembersCopy.en,
   ...teamImConnectionsCopy.en,
   ...tobCopy.en,
   ...usageCopy.en,

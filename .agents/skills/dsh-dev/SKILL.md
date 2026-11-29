@@ -802,6 +802,25 @@ or treat the metadata probe as installation/runtime qualification.
 
 A bundled consumer can contain a second DSH Connection class. Its `instanceof` check then refuses the live Host's compatible service, leaving the member entry at `member-carrier-unavailable` while Owner RPC works. Check the required service capabilities at the boundary and invoke the Host's own `createPeer`, Gateway and resource APIs. Qualify the built package in an isolated Host; source tests sharing one constructor do not expose this failure. Keep the first refusal and verify the member's opening access snapshot, calls and streams before claiming shell readiness.
 
+### Cordis root Context on DSH 0.2.3 (#5720)
+
+Cordis 4.2 moved the root Context from `ctx.root` to `ctx[Context.root]`.
+The Typert constructor bundled against Cordis 4.1 can fail while registering its
+invocation accessor, leaving the API Gateway healthy but without Tobs methods.
+Verify the authenticated Tobs `list` call and the Channel list panel on both
+Context shapes. The bridge uses the shared root symbol when present and retains
+the string property for older Hosts.
+
+DSH 0.2.3 also moved browser login URL construction from Connection to its
+token authentication Plugin. That Plugin contributes its URL through
+`webserver/entry-url`. Keep owner HTTP route registration independent of how a
+loopback session is obtained. Check the token entry against the requested
+origin and path before using it, and refuse a missing or ambiguous entry.
+WebServer now requires a DSH Peer by default. For routes that already admit
+their own Device or Noise credentials, declare `auth: 'anonymous'` on the
+WebServer registration so that the request reaches that existing admission
+handler. Verify successful admission and refusal after revocation.
+
 ### Revisioned Client evidence after an artifact swap (#4114)
 
 In DSH 0.2.2-rc.1 (`c59d10a`), a revisioned `/plugins/` URL identifies an advertised artifact generation. Fetching an earlier page's URL with `cache: 'no-store'` still requests that generation; it does not establish which Client the restarted Host currently advertises. A task-owned baseline check rejected this stale-URL observation before measuring. After stopping the owning Host, swapping only independent Client artifacts and restarting, read the new authenticated root document's `__DSH_BOOT__`, fetch its advertised UI batch and compare the complete expected execution segment after removing its source-map directive. Short prefixes and suffixes can match both builds. Preserve the rejected observation, resolved Profile path, artifact hashes and final restoration proof; do not clear caches, invent revisions or change Profile credentials to make the check pass.

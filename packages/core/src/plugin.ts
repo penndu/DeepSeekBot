@@ -728,11 +728,6 @@ export function apply(ctx: Context, config: BotHarnessConfig): void {
     bridgeFor: invocationBridgeMethods,
     diagnosticEvents,
     hostDiagnosticEnvironment,
-    readWebServices: (webCtx) =>
-      webCtx as unknown as {
-        connection: { authenticatedUrl(baseUrl: string): string };
-        webServer: { getOrigin(): string };
-      },
   });
   const tobVoiceOperations = voice.mountCalls(
     ctx,

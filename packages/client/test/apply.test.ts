@@ -152,8 +152,8 @@ function createScoped(specs: Spec[], disposed: Spec[], withSettings = false, wit
 
 describe('client apply', () => {
   it.each([
-    ['0.2.3-alpha.3', false, 'unsupported-dsh-version'],
-    ['0.2.2-rc.5', true, 'plugin-not-loaded'],
+    ['0.2.4-alpha.1', false, 'unsupported-dsh-version'],
+    ['0.2.3-alpha.3', true, 'plugin-not-loaded'],
   ] as const)(
     'stops roster startup on %s when Channels are unavailable',
     async (dshVersion, supported, code) => {

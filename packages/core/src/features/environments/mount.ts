@@ -602,6 +602,7 @@ export function mountDevicePairing(
       () =>
         webServer.registerUpgrade({
           path: CONNECT_CHANNEL_PATH,
+          auth: 'anonymous',
           handler: (request, socket, head) => {
             void encrypted.upgrade(request, socket, head);
           },

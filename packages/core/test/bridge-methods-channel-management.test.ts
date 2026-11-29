@@ -585,7 +585,7 @@ describe('bridge methods', () => {
   });
 });
 
-it('projects current network contact facts without persisting them in the Channel', async () => {
+it('projects the last discovered network contact facts without waiting for a route refresh', async () => {
   const contact = {
     botId: 'remote:mac:ios',
     hostId: 'mac',
@@ -598,7 +598,7 @@ it('projects current network contact facts without persisting them in the Channe
     outputLimit: 12000,
     contacts: [contact],
   }));
-  const refreshBotContacts = vi.fn(async () => {});
+  const refreshBotContacts = vi.fn(() => new Promise<void>(() => {}));
   const networkBotAvailability = vi.fn(() => 'available');
   const { channels, methods } = setup(
     [],
@@ -630,7 +630,7 @@ it('projects current network contact facts without persisting them in the Channe
   expect(botContacts).toHaveBeenCalledWith('caller', {
     botId: 'remote:mac:ios',
   });
-  expect(refreshBotContacts).toHaveBeenCalledOnce();
+  expect(refreshBotContacts).not.toHaveBeenCalled();
   expect(networkBotAvailability).toHaveBeenCalledWith('mac', 'ios');
   botContacts.mockReturnValue({ outputLimit: 12000, contacts: [] });
   networkBotAvailability.mockReturnValue('withdrawn');
