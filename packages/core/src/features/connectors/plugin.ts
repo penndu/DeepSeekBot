@@ -709,16 +709,21 @@ export function mountConnectors(
                         ? 'No single connected account for this service yet; call connector_catalog again'
                         : 'Unknown account_id',
                   });
-                const once = await service.takeOnceDecision(scope.sessionId, call.callId);
+                const decision = await service.takeRequestDecision(scope.sessionId, call.callId);
                 call.signal.throwIfAborted();
-                if (once)
+                if (decision === undefined)
+                  return JSON.stringify({
+                    granted: false,
+                    refused: 'No confirmed App connection decision',
+                  });
+                if (decision === 'once')
                   service.grantOnce(info.botSlug, scope.sessionId, account.accountId, args.access);
                 else service.grant(info.botSlug, account.accountId, args.access);
                 const entry = mounted.get(agent);
                 if (entry !== undefined) await sync(entry);
                 return JSON.stringify({
                   granted: true,
-                  ...(once ? { duration: 'once' } : {}),
+                  ...(decision === 'once' ? { duration: 'once' } : {}),
                   service: account.service,
                   access:
                     service

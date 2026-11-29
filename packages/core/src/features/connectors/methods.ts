@@ -231,9 +231,9 @@ export function createConnectorsBridgeMethods(
       const slug = message.author.slug;
       const decide = () =>
         broker.decide(human, slug, messageId, choice === 'deny' ? 'rejected' : 'allowed-once');
-      const accepted = await (choice === 'once'
-        ? service.decideOnce(request.sessionId, request.callId, decide)
-        : decide());
+      const accepted = await (choice === 'deny'
+        ? decide()
+        : service.decideRequest(request.sessionId, request.callId, choice, decide));
       return accepted
         ? { ok: true, value: { accepted: true } }
         : invalidInput('The App connection request is no longer pending.');

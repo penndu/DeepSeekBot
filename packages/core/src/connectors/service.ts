@@ -87,6 +87,8 @@ interface OneTimeGrant extends ConnectorGrantRecord {
   revision: number;
 }
 
+type ConnectorRequestGrant = 'once' | 'persistent';
+
 const REQUEST_LIFETIME_MS = 24 * 60 * 60 * 1000;
 
 interface Config {
@@ -139,7 +141,10 @@ export class ConnectorService {
     { signature: string; session: Promise<BotConnectorSession | undefined> }
   >();
   readonly #once = new Map<string, Map<string, OneTimeGrant>>();
-  readonly #requestChoices = new Map<string, Promise<boolean>>();
+  readonly #requestChoices = new Map<
+    string,
+    { choice: ConnectorRequestGrant; result: Promise<boolean> }
+  >();
   #config: Promise<Config | undefined> | undefined;
   readonly #names = new Map<string, string>();
   readonly #logos = new Map<string, Promise<string | null>>();
@@ -485,17 +490,19 @@ export class ConnectorService {
     return changed;
   }
 
-  async decideOnce(
+  async decideRequest(
     sessionId: string,
     callId: string,
+    choice: ConnectorRequestGrant,
     decide: () => Promise<boolean>,
   ): Promise<boolean> {
     const key = JSON.stringify([sessionId, callId]);
     if (this.#requestChoices.has(key)) return false;
     const result = Promise.resolve().then(decide);
-    this.#requestChoices.set(key, result);
+    const decision = { choice, result };
+    this.#requestChoices.set(key, decision);
     const forget = () => {
-      if (this.#requestChoices.get(key) === result) this.#requestChoices.delete(key);
+      if (this.#requestChoices.get(key) === decision) this.#requestChoices.delete(key);
     };
     try {
       const accepted = await result;
@@ -508,12 +515,15 @@ export class ConnectorService {
     }
   }
 
-  async takeOnceDecision(sessionId: string, callId: string): Promise<boolean> {
+  async takeRequestDecision(
+    sessionId: string,
+    callId: string,
+  ): Promise<ConnectorRequestGrant | undefined> {
     const key = JSON.stringify([sessionId, callId]);
-    const result = this.#requestChoices.get(key);
-    if (result === undefined) return false;
+    const decision = this.#requestChoices.get(key);
+    if (decision === undefined) return undefined;
     this.#requestChoices.delete(key);
-    return result.catch(() => false);
+    return (await decision.result.catch(() => false)) ? decision.choice : undefined;
   }
 
   grantOnce(botSlug: string, sessionId: string, accountId: string, access: ConnectorAccess): void {

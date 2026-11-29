@@ -1,6 +1,8 @@
 import { describe, expect, it, vi } from 'vitest';
 import type { Context } from '@deepseek-ai/cordis';
 import type { Agent } from '@deepseek-ai/dsh-agent';
+import { ToolCallId } from '@deepseek-ai/dsh-llm';
+import type { ToolRunContext } from '@deepseek-ai/dsh-tools';
 import type { BotAgentSetup } from '../src/plugin-types.js';
 
 import { attachOperationalModule, mountOperationalDatabase } from '../src/database/owner.js';
@@ -125,10 +127,10 @@ describe('connector accounts and grants', () => {
         externalId: 'ca_work',
       });
       store.updateAccount(account.accountId, { status: 'active' });
-      expect(await service.decideOnce('origin', 'call-1', async () => true)).toBe(true);
-      expect(await service.takeOnceDecision('different', 'call-1')).toBe(false);
-      expect(await service.takeOnceDecision('origin', 'call-1')).toBe(true);
-      expect(await service.takeOnceDecision('origin', 'call-1')).toBe(false);
+      expect(await service.decideRequest('origin', 'call-1', 'once', async () => true)).toBe(true);
+      expect(await service.takeRequestDecision('different', 'call-1')).toBeUndefined();
+      expect(await service.takeRequestDecision('origin', 'call-1')).toBe('once');
+      expect(await service.takeRequestDecision('origin', 'call-1')).toBeUndefined();
       service.grantOnce('ada', 'origin', account.accountId, 'write');
       expect(service.forBot('ada')).toEqual([]);
       expect(service.forBot('another', { sessionId: 'origin' })).toEqual([]);
@@ -153,6 +155,75 @@ describe('connector accounts and grants', () => {
         }),
       ).toMatchObject([{ access: 'read' }]);
     } finally {
+      owner.close();
+    }
+  });
+
+  it('writes a permanent Account Grant only after a recorded persistent decision', async () => {
+    const { client } = fakeClient();
+    const { owner, store, service } = setup(client);
+    const effects: Array<() => void> = [];
+    try {
+      const account = store.createAccount({
+        service: 'gmail',
+        label: 'Work',
+        externalId: 'ca_work',
+      });
+      store.updateAccount(account.accountId, { status: 'active' });
+      const agent = { session: { id: 'requesting-session' } } as Agent;
+      const collect = (effect: () => () => void) => {
+        effects.push(effect());
+      };
+      const ctx = {
+        effect: collect,
+        on: vi.fn(),
+        tools: { guard: vi.fn() },
+        agents: { get: () => agent },
+      } as unknown as Context;
+      const setupAgent = vi.fn<(setup: BotAgentSetup) => () => void>(() => () => undefined);
+      const register = vi.fn<Context['tools']['register']>(() => () => undefined);
+      const agentCtx = { effect: collect, tools: { register } } as unknown as Context;
+      mountConnectors(
+        ctx,
+        { contributeBotAgentSetup: setupAgent, ownership: { resolve: vi.fn() } as never },
+        service,
+      );
+      setupAgent.mock.calls[0]![0](agentCtx, agent, { botSlug: 'ada', rootRole: 'orchestrator' });
+      const tool = register.mock.calls
+        .map(([definition]) => definition)
+        .find(({ name }) => name === 'connector_request');
+      if (tool === undefined) throw new Error('Connector request tool unavailable');
+      const args = { account_id: account.accountId, access: 'read', reason: 'Read the inbox' };
+      const run = async (id: string) => {
+        const callId = ToolCallId(id);
+        return tool.execute(args, {
+          callId,
+          rootCallId: callId,
+          agent,
+          name: tool.name,
+          arguments: args,
+          token: Symbol(id) as ToolRunContext['token'],
+          signal: new AbortController().signal,
+          deferContext() {},
+          concludeTurn() {},
+        });
+      };
+
+      expect(JSON.parse(String(await run('missing')))).toMatchObject({ granted: false });
+      await expect(
+        service.decideRequest(agent.session.id, 'rejected', 'once', async () => {
+          throw new Error('decision failed');
+        }),
+      ).rejects.toThrow('decision failed');
+      expect(JSON.parse(String(await run('rejected')))).toMatchObject({ granted: false });
+      expect(store.grants('ada')).toEqual([]);
+
+      await service.decideRequest(agent.session.id, 'confirmed', 'persistent', async () => true);
+      expect(JSON.parse(String(await run('confirmed')))).toMatchObject({ granted: true });
+      expect(store.grants('ada')).toMatchObject([{ accountId: account.accountId, access: 'read' }]);
+      expect(JSON.parse(String(await run('confirmed')))).toMatchObject({ granted: false });
+    } finally {
+      for (const dispose of effects.reverse()) dispose();
       owner.close();
     }
   });
