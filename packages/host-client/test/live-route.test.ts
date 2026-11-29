@@ -39,6 +39,10 @@ function liveRoutes(host: FakeHost) {
   const staticKey = randomBytes(32);
   const hostKey = Buffer.from(noisePublicKey(staticKey)).toString('hex');
   let silent = false;
+  let lanAttempts = 0;
+  let finishUpload: (() => void) | undefined;
+  const uploads: string[] = [];
+  const tailscaleVerifies: number[] = [];
   const carrier: HostCarrier = {
     ...host.carrier,
     request(url, init) {
@@ -50,11 +54,14 @@ function liveRoutes(host: FakeHost) {
             JSON.stringify({ host: { id: host.hostId }, encryption: { publicKey: hostKey } }),
         });
       }
+      if (url.startsWith(tailscale) && url.endsWith('/botharness/list'))
+        tailscaleVerifies.push(Date.now());
       return host.carrier.request(url, init);
     },
     openSocket(url, events, headers) {
       if (!url.startsWith('ws://192.168.1.8:'))
         return host.carrier.openSocket(url, events, headers);
+      lanAttempts++;
       expect(headers?.['authorization']).toBeUndefined();
       const peer = new ConnectChannel({
         role: 'responder',
@@ -83,6 +90,22 @@ function liveRoutes(host: FakeHost) {
           if (type === 'admit') reply({ type: 'admitted' });
           if (type === 'ping') reply({ type: 'pong' });
           if (type === 'request' && typeof path === 'string') {
+            const upload = new URL(lan + path);
+            if (upload.pathname.endsWith('/attachment/upload')) {
+              const name = upload.searchParams.get('name') ?? '';
+              uploads.push(name);
+              finishUpload = () =>
+                reply({
+                  type: 'response',
+                  id,
+                  status: 200,
+                  body: Buffer.from(
+                    JSON.stringify({ attachment: { name, mime: 'text/plain' } }),
+                  ).toString('base64'),
+                });
+              reply({ type: 'ack', credit });
+              return;
+            }
             if (frame['method'] === 'GET' || path === '/botharness-device/api/computer/video') {
               reply({ type: 'response', id, status: 404, body: 'e30=' });
               reply({ type: 'ack', credit });
@@ -136,15 +159,23 @@ function liveRoutes(host: FakeHost) {
     dropLan: () => {
       silent = true;
     },
+    restoreLan: () => {
+      silent = false;
+    },
+    lanAttempts: () => lanAttempts,
+    tailscaleVerifies,
+    uploads,
+    finishUpload: () => finishUpload?.(),
   };
 }
 
-it.each([false, true])(
-  'restores the live Feed when the LAN falls silent (in-flight write: %s)',
-  async (writing) => {
+it.each(['idle', 'pending write and Feed refresh'])(
+  'restores the live Feed within a second of detecting silent LAN (%s)',
+  async (scenario) => {
+    const writing = scenario !== 'idle';
     vi.useFakeTimers();
     const host = new FakeHost();
-    const { carrier, encryption, dropLan } = liveRoutes(host);
+    const { carrier, encryption, dropLan, tailscaleVerifies } = liveRoutes(host);
     host.methods.set('save-example', () => new Promise(() => {}));
     const client = createHostClient({
       hostId: host.hostId,
@@ -158,44 +189,51 @@ it.each([false, true])(
       time: number;
     }[] = [];
     const start = Date.now();
-    const unsubscribe = client.subscribe(() =>
-      states.push({ connection: client.getSnapshot().connection, time: Date.now() - start }),
-    );
+    let requestedDuringReconnect = false;
+    const unsubscribe = client.subscribe(() => {
+      const { connection } = client.getSnapshot();
+      states.push({ connection, time: Date.now() - start });
+      if (writing && connection.status === 'reconnecting' && !requestedDuringReconnect) {
+        requestedDuringReconnect = true;
+        void client.call('ping').catch(() => undefined);
+      }
+    });
     try {
       client.start();
       await vi.advanceTimersByTimeAsync(0);
       expect(client.getSnapshot().connection).toEqual({ status: 'connected', route: lan });
+      await vi.advanceTimersByTimeAsync(4_900);
       const write = writing
         ? client.call('save-example').catch((error: unknown) => error)
         : undefined;
       await vi.advanceTimersByTimeAsync(0);
       dropLan();
-      await vi.advanceTimersByTimeAsync(7_999);
+      await vi.advanceTimersByTimeAsync(1_500);
+      if (writing) void client.refresh().catch(() => {});
+      await vi.advanceTimersByTimeAsync(1_100);
       expect(states.find(({ connection }) => connection.status === 'reconnecting')).toMatchObject({
         connection: { route: lan, cause: 'live-route-lost' },
         time: 6_500,
       });
-      if (writing) {
-        expect(client.getSnapshot().connection).toMatchObject({
-          status: 'reconnecting',
-          route: lan,
-        });
-        await vi.advanceTimersByTimeAsync(3_000);
-        expect(await write).toBeInstanceOf(Error);
-        expect(host.calls.filter(({ method }) => method === 'save-example')).toHaveLength(1);
-      } else {
-        expect(
-          states.find(
-            ({ connection }) => connection.status === 'connected' && connection.route === tailscale,
-          )?.time,
-        ).toBe(7_000);
-      }
+      expect((tailscaleVerifies[0] ?? Infinity) - start - 6_500).toBeLessThanOrEqual(1_000);
       expect(client.getSnapshot().connection).toEqual({ status: 'connected', route: tailscale });
       const live = vi.fn();
       const stopLive = client.onLive(live);
       host.push('botharness/followRoster', { type: 'changed' });
       expect(live).toHaveBeenCalledWith('roster');
       stopLive();
+      if (writing) {
+        await vi.advanceTimersByTimeAsync(7_399);
+        let settled = false;
+        void write?.then(() => {
+          settled = true;
+        });
+        await vi.advanceTimersByTimeAsync(0);
+        expect(settled).toBe(false);
+        await vi.advanceTimersByTimeAsync(1);
+        expect(await write).toMatchObject({ reason: 'timeout' });
+        expect(host.calls.filter(({ method }) => method === 'save-example')).toHaveLength(1);
+      }
     } finally {
       unsubscribe();
       client.stop();
@@ -203,3 +241,101 @@ it.each([false, true])(
     }
   },
 );
+
+it('keeps an admitted upload on its original route until the response arrives', async () => {
+  vi.useFakeTimers();
+  const host = new FakeHost();
+  const { carrier, encryption, dropLan, restoreLan, uploads, finishUpload } = liveRoutes(host);
+  const client = createHostClient({
+    hostId: host.hostId,
+    credential: host.credential,
+    routes: [lan, tailscale],
+    encryption,
+    carrier,
+  });
+  try {
+    client.start();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(client.getSnapshot().connection).toEqual({ status: 'connected', route: lan });
+    const upload = client.upload('report.txt', new Blob(['upload body']));
+    const completed = vi.fn();
+    void upload.then(completed, completed);
+    await vi.advanceTimersByTimeAsync(0);
+    expect(uploads).toEqual(['report.txt']);
+
+    dropLan();
+    await vi.advanceTimersByTimeAsync(7_500);
+    expect(client.getSnapshot().connection).toEqual({ status: 'connected', route: tailscale });
+    expect(completed).not.toHaveBeenCalled();
+    restoreLan();
+    finishUpload();
+    await expect(upload).resolves.toMatchObject({ name: 'report.txt' });
+    expect(uploads).toEqual(['report.txt']);
+    expect(host.uploads).toHaveLength(0);
+  } finally {
+    client.stop();
+    vi.useRealTimers();
+  }
+});
+
+it('checks higher-priority LAN as soon as the app resumes after a failed periodic check', async () => {
+  vi.useFakeTimers();
+  const host = new FakeHost();
+  const { carrier, encryption, dropLan, restoreLan, lanAttempts } = liveRoutes(host);
+  const client = createHostClient({
+    hostId: host.hostId,
+    credential: host.credential,
+    routes: [lan, tailscale],
+    encryption,
+    carrier,
+  });
+  try {
+    dropLan();
+    client.start();
+    await vi.advanceTimersByTimeAsync(23_001);
+    expect(client.getSnapshot().connection).toEqual({ status: 'connected', route: tailscale });
+    expect(lanAttempts()).toBe(2);
+    restoreLan();
+
+    client.retryNow('resume');
+    await vi.advanceTimersByTimeAsync(1);
+    expect(lanAttempts()).toBeGreaterThan(2);
+    expect(client.getSnapshot().connection).toEqual({ status: 'connected', route: lan });
+  } finally {
+    client.stop();
+    vi.useRealTimers();
+  }
+});
+
+it('marks the silent LAN unreachable when liveness is lost', async () => {
+  vi.useFakeTimers();
+  const host = new FakeHost();
+  const { carrier, encryption, dropLan } = liveRoutes(host);
+  const client = createHostClient({
+    hostId: host.hostId,
+    credential: host.credential,
+    routes: [lan, tailscale],
+    encryption,
+    carrier,
+  });
+  const checksAtReconnect = vi.fn();
+  const unsubscribe = client.subscribe(() => {
+    const { connection, routes } = client.getSnapshot();
+    if (connection.status === 'reconnecting') checksAtReconnect(routes);
+  });
+  try {
+    client.start();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(client.getSnapshot().routes?.find(({ url }) => url === lan)?.status).toBe('verified');
+    dropLan();
+    await vi.advanceTimersByTimeAsync(6_500);
+    const failed = { url: lan, status: 'unreachable', reason: 'timeout' };
+    expect(checksAtReconnect).toHaveBeenCalledWith(expect.arrayContaining([failed]));
+    await vi.advanceTimersByTimeAsync(500);
+    expect(client.getSnapshot().routes).toContainEqual(failed);
+  } finally {
+    unsubscribe();
+    client.stop();
+    vi.useRealTimers();
+  }
+});
