@@ -1,4 +1,4 @@
-import { useRef, useState, type ReactElement, type ReactNode } from 'react';
+import { useCallback, useRef, useState, type ReactElement, type ReactNode } from 'react';
 
 import type { BridgeActions } from './actions.js';
 import { bridgeHost, type BridgeCall } from './bridge.js';
@@ -6,6 +6,7 @@ import type { DockPanel } from './dock-panels.js';
 import { Button } from './ds/button.js';
 import { Note } from './ds/note.js';
 import type { BotHarnessTranslate } from './locale.js';
+import { observeHumanAttention } from './messaging-defaults-live.js';
 import { useMountedResource } from './mounted-resource.js';
 import { readPairingRequests } from '@botharness/host-client/messaging';
 import { STALE_HOST_ROLE } from '@botharness/host-client/team-roles';
@@ -139,6 +140,35 @@ export function TeamWorkbench({
       controller.abort();
     };
   }, [call]);
+
+  const owner = view?.viewer.owner === true;
+  const requestsLive = useMountedResource<HTMLElement>(() => {
+    if (!owner) return undefined;
+    let controller: AbortController | undefined;
+    const read = (): void => {
+      controller?.abort();
+      const current = new AbortController();
+      controller = current;
+      void readPairingRequests(bridgeHost(call, current.signal)).then(
+        (result) => {
+          if (!current.signal.aborted) setRequestCount(result.count);
+        },
+        () => undefined,
+      );
+    };
+    const stop = observeHumanAttention(read);
+    return () => {
+      stop();
+      controller?.abort();
+    };
+  }, [call, owner]);
+  const navRef = useCallback(
+    (node: HTMLElement | null) => {
+      mount(node);
+      requestsLive(node);
+    },
+    [mount, requestsLive],
+  );
 
   const clearInspection = (): void => {
     inspection.current++;
@@ -375,7 +405,7 @@ export function TeamWorkbench({
 
   return (
     <WorkbenchFrame
-      navRef={mount}
+      navRef={navRef}
       label={t('team.workbench.title')}
       nav={(compact) => (
         <SectionNav

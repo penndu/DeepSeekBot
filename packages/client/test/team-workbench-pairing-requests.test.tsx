@@ -10,10 +10,20 @@ import { zhTranslate } from '../src/client/locale.js';
 import { ExternalContactsSection } from '../src/client/team-workbench/external-contacts-section.js';
 import type { PendingPairingRequest } from '../src/client/team-workbench/pairing-request-model.js';
 import { PairingRequestsSection } from '../src/client/team-workbench/pairing-requests-section.js';
+import { TeamWorkbench } from '../src/client/team-workbench.js';
 import { visibleSections } from '../src/client/team-workbench/sections.js';
 
 vi.mock('@deepseek-ai/dsh-client-ui-primitives', async () => ({
   ...(await import('./primitive-mocks.js')).shellPrimitives(),
+}));
+
+const attention = vi.hoisted(() => ({ listeners: new Set<() => void>() }));
+vi.mock('../src/client/messaging-defaults-live.js', async (load) => ({
+  ...(await load<typeof import('../src/client/messaging-defaults-live.js')>()),
+  observeHumanAttention: (refresh: () => void) => {
+    attention.listeners.add(refresh);
+    return () => attention.listeners.delete(refresh);
+  },
 }));
 
 let host: HTMLDivElement;
@@ -59,15 +69,17 @@ function request(overrides: Partial<PendingPairingRequest> = {}): PendingPairing
     reference: 'K7Q2',
     botSlug: 'support',
     bindingId: '00000000-0000-4000-8000-0000000000b1',
-    accountName: '客服 Lark',
-    actorId: 'ou_ann',
+    accountName: '客服 Discord',
+    actorId: '400000000000000001',
     actorName: 'Ann',
-    conversationId: 'oc_ann',
+    conversationId: '900000000000000001',
     conversationKind: 'dm',
     createdAt: '2026-11-29T01:00:00.000Z',
     expiresAt: '2026-11-30T01:00:00.000Z',
     revision: 1,
     status: 'pending',
+    platform: 'discord',
+    crossApp: true,
     ...overrides,
   };
 }
@@ -211,7 +223,7 @@ it('approves with one role and shows the other Bots the role reaches', async () 
   expect(view.onCount).toHaveBeenLastCalledWith(1);
   const detail = find('[data-pairing-request-detail]');
   expect(detail.textContent).toContain('客服助手');
-  expect(detail.textContent).toContain('客服 Lark');
+  expect(detail.textContent).toContain('客服 Discord');
   expect(detail.textContent).toContain('K7Q2');
 
   await act(async () => find(`[data-pairing-request-approve="${REQUEST}"]`).click());
@@ -250,7 +262,10 @@ it('approves with one role and shows the other Bots the role reaches', async () 
   expect(view.onCount).toHaveBeenLastCalledWith(0);
 
   await act(async () => find('[data-pairing-request-contact]').click());
-  expect(view.onOpenContact).toHaveBeenCalledWith({ actorId: 'ou_ann', botSlug: 'support' });
+  expect(view.onOpenContact).toHaveBeenCalledWith({
+    actorId: '400000000000000001',
+    botSlug: 'support',
+  });
 });
 
 it('marks an all-Bots role as reaching Bots created later', async () => {
@@ -369,4 +384,57 @@ it('links a contact with a pending request to the 申请 page', async () => {
   await settle();
   await act(async () => find('[data-external-contact-request="support"]').click());
   expect(onOpenRequest).toHaveBeenCalledWith({ actorId: 'ou_ann', botSlug: 'support' });
+});
+
+it('says a Lark approval stays within its App and lists no other Bots', async () => {
+  const lark = request({
+    accountName: '客服 Lark',
+    actorId: 'ou_ann',
+    conversationId: 'oc_ann',
+    platform: 'feishu',
+    crossApp: false,
+  });
+  const { call } = fakeHost({ pending: [lark], roles: [role({ botScope: { kind: 'all' } })] });
+  await render(call).mount();
+  await settle();
+  await act(async () => find(`[data-pairing-request-approve="${REQUEST}"]`).click());
+  await chooseRole('老客户');
+  const dialog = find('[role="dialog"]');
+  expect(dialog.querySelector('[data-pairing-request-reach]')).toBeNull();
+  expect(dialog.querySelector('[data-pairing-request-reach-all]')).toBeNull();
+  expect(find('[role="dialog"] [data-pairing-request-app-only]').textContent).toContain(
+    '只对「客服 Lark」生效',
+  );
+});
+
+it('keeps the 申请 count current from Host attention changes while another section is open', async () => {
+  let count = 1;
+  const call = vi.fn<BridgeCall>(async (method) => {
+    if (method === 'teamMode') return { ok: true, value: { ...fakeTeamMode(), enabled: true } };
+    if (method === 'roles') return { ok: true, value: [] };
+    if (method === 'permissionCatalog') return { ok: true, value: [] };
+    if (method === 'members') return { ok: true, value: [] };
+    if (method === 'pairingRequests') {
+      const requests = Array.from({ length: count }, (_, index) =>
+        request({ id: `00000000-0000-4000-8000-00000000000${index + 1}` }),
+      );
+      return { ok: true, value: { requests, count } };
+    }
+    return { ok: false, error: { code: 'unexpected', message: method, details: {} } };
+  });
+  await act(async () => root.render(<TeamWorkbench call={call} t={zhTranslate} />));
+  await settle();
+  expect(find('[data-team-nav="requests"]').textContent).toContain('1');
+  count = 3;
+  await act(async () => {
+    for (const refresh of attention.listeners) refresh();
+  });
+  await settle();
+  expect(find('[data-team-nav="requests"]').textContent).toContain('3');
+  count = 0;
+  await act(async () => {
+    for (const refresh of attention.listeners) refresh();
+  });
+  await settle();
+  expect(find('[data-team-nav="requests"]').textContent).toBe('申请');
 });
