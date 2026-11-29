@@ -203,12 +203,19 @@ export function remoteTwinOf(localId: string): string | undefined {
   return Object.keys(TWINS).find((remoteId) => TWINS[remoteId] === localId);
 }
 
+const REMOTE_ONLY: ReadonlySet<string> = new Set(['environment-usage']);
+
 export function sectionForHost(current: string | undefined, remote: boolean): string {
   const fallback = remote ? 'environment-models' : 'models';
   if (current === undefined) return fallback;
   if (Object.hasOwn(TWINS, current)) return remote ? current : (TWINS[current] ?? fallback);
-  if (DEVICE_SETTINGS_SECTIONS.has(current)) return fallback;
+  if (REMOTE_ONLY.has(current)) return remote ? current : fallback;
+  if (DEVICE_SETTINGS_SECTIONS.has(current)) return current;
   return remote ? (remoteTwinOf(current) ?? fallback) : current;
+}
+
+export function isLocalHostSection(id: string): boolean {
+  return !Object.hasOwn(TWINS, id) && !REMOTE_ONLY.has(id) && !DEVICE_SETTINGS_SECTIONS.has(id);
 }
 
 const UNLISTED: Omit<SettingsCatalogEntry, 'id'> = {

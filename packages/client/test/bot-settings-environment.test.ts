@@ -16,15 +16,17 @@ vi.mock('../src/client/settings-environment.js', async (importOriginal) => ({
   EnvironmentSwitcher: ({
     here,
     remotes,
+    value,
     onChange,
     onJoin,
   }: {
     here: { hostId: string; name: string };
     remotes: { hostId: string; name: string }[];
+    value: string;
     onChange(hostId: string): void;
     onJoin?: () => void;
   }) =>
-    createElement('div', { 'data-switcher': '' }, [
+    createElement('div', { 'data-switcher': value }, [
       ...[here, ...remotes].map((option) =>
         createElement('button', {
           key: option.hostId,
@@ -46,6 +48,7 @@ vi.mock('@deepseek-ai/dsh-client-ui-primitives', async () => ({
 
 import { BOT_SETTINGS_SECTIONS, BotSettings, BotSettingsView } from '../src/client/bot-settings.js';
 import type { SettingsEnvironments } from '../src/client/settings-environment.js';
+import { hostSettingsDrafts } from '../src/client/host-settings-drafts.js';
 import { zhTranslate } from '../src/client/locale.js';
 
 const ROWS = Object.values(BOT_SETTINGS_SECTIONS).map((id, order) => ({ id, order, label: id }));
@@ -160,20 +163,54 @@ it('opens Settings for a Host on the page that matches the one last viewed', () 
   act(() => settings.select('environment-prompts'));
   act(() => settings.openHost());
   expect(shown()).toBe('prompts');
+  act(() => settings.select('environment-usage'));
+  act(() => settings.openHost());
+  expect(shown()).toBe('models');
   act(() => settings.select('appearance'));
   act(() => settings.openHost({ hostId: 'studio', hostName: 'Studio' }));
-  expect(shown()).toBe('environment-models');
+  expect(shown()).toBe('appearance');
+  expect(document.querySelector('[data-switcher]')?.getAttribute('data-switcher')).toBe('studio');
 });
 
-it('offers Reconnect on a remote page while that Host is offline', async () => {
+it('switches to this Host on purpose when a local page is requested from a remote one', async () => {
+  const settings = new BotSettings();
+  mount(settings);
+  act(() => settings.open('models'));
+  await click('[data-env="studio"]');
+  act(() => settings.open('data-privacy'));
+  expect(shown()).toBe('data-privacy');
+  expect(document.querySelector('[data-switcher]')?.getAttribute('data-switcher')).toBe('local');
+  await click('[data-env="studio"]');
+  let dirty = true;
+  const release = hostSettingsDrafts.register('studio', {
+    dirty: () => dirty,
+    save: async () => true,
+    discard: () => {
+      dirty = false;
+    },
+  });
+  try {
+    await act(async () => settings.open('voice'));
+    expect(document.body.textContent).toContain('保存并切换');
+    const button = (label: string) =>
+      [...document.querySelectorAll('button')].find((node) => node.textContent === label);
+    await act(async () => button('取消')?.click());
+    expect(document.querySelector('[data-switcher]')?.getAttribute('data-switcher')).toBe('studio');
+    expect(shown()).toBe('environment-voice');
+    await act(async () => settings.open('voice'));
+    await act(async () => button('放弃更改')?.click());
+    expect(document.querySelector('[data-switcher]')?.getAttribute('data-switcher')).toBe('local');
+    expect(shown()).toBe('voice');
+  } finally {
+    release();
+  }
+});
+
+async function remotePage(connection: Record<string, unknown>, retryNow = vi.fn()) {
   const actual = await vi.importActual<typeof import('../src/client/settings-environment.js')>(
     '../src/client/settings-environment.js',
   );
-  const retryNow = vi.fn();
-  const remote = {
-    host: { hostId: 'studio', hostName: 'Studio' },
-    snapshot: { connection: { status: 'offline' } },
-  };
+  const remote = { host: { hostId: 'studio', hostName: 'Studio' }, snapshot: { connection } };
   const offline = {
     getSnapshot: () => ({ hosts: [remote], avatars: new Map(), tab: '' }),
     subscribe: () => () => undefined,
@@ -191,10 +228,31 @@ it('offers Reconnect on a remote page while that Host is offline', async () => {
       }),
     ),
   );
-  expect(container.querySelector('[role="alert"]')?.textContent).toContain('Studio');
-  const button = [...container.querySelectorAll('button')].find(
+  return [...container.querySelectorAll('button')].find(
     (node) => node.textContent === zhTranslate('environment.reconnect'),
   );
+}
+
+it('offers Reconnect on a remote page while that Host is offline', async () => {
+  const retryNow = vi.fn();
+  const button = await remotePage(
+    { status: 'unreachable', route: 'lan', attempt: 2, reason: 'x' },
+    retryNow,
+  );
+  expect(container.querySelector('[role="alert"]')?.textContent).toContain('Studio');
   await act(async () => button?.click());
   expect(retryNow).toHaveBeenCalledWith('manual_retry');
+});
+
+it('shows progress while reconnecting and no Reconnect when the account must sign in again', async () => {
+  expect(await remotePage({ status: 'reconnecting', route: 'lan', attempt: 1 })).toBeUndefined();
+  expect(container.textContent).toContain(zhTranslate('environment.reconnecting'));
+  expect(
+    await remotePage({
+      status: 'refused',
+      route: 'connect',
+      code: 'sign-in-required',
+      reason: 'x',
+    }),
+  ).toBeUndefined();
 });

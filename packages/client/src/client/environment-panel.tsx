@@ -1,5 +1,4 @@
 import { Icon } from './ds/icon.js';
-import { Button } from './ds/button.js';
 import { useRef, useState, useSyncExternalStore, type ReactElement } from 'react';
 import * as stylex from '@stylexjs/stylex';
 
@@ -10,7 +9,7 @@ import {
   relationshipEnrollmentPending,
 } from './remote-hosts.js';
 import { useRemoteHosts } from './host-tabs.js';
-import { EnvironmentReconnectProgress } from './environment-reconnect-progress.js';
+import { EnvironmentReconnect } from './environment-reconnect-progress.js';
 import { useThisHost } from './this-host.js';
 import { useHostLook, useHostName } from './host-looks.js';
 import { HostGlyph } from './host-glyph.js';
@@ -50,18 +49,20 @@ export function EnvironmentOffline({
   const snapshot = useRemoteHosts();
   const remote = snapshot.hosts.find(({ host }) => host.hostId === hostId);
   if (!remote || remote.snapshot.connection.status === 'connected') return null;
-  if (isHostReconnecting(remote.snapshot.connection, remote.snapshot.roster !== undefined))
-    return <EnvironmentReconnectProgress t={t} />;
+  const hasRoster = remote.snapshot.roster !== undefined;
+  const action = (
+    <EnvironmentReconnect
+      connection={remote.snapshot.connection}
+      hasRoster={hasRoster}
+      onRetry={() => remoteHosts().client(hostId)?.retryNow('manual_retry')}
+      variant="ghost"
+      t={t}
+    />
+  );
+  if (isHostReconnecting(remote.snapshot.connection, hasRoster)) return action;
   return (
     <div role="status" {...stylex.props(styles.status)}>
-      {t('environment.offline')}{' '}
-      <Button
-        size="sm"
-        variant="ghost"
-        onClick={() => remoteHosts().client(hostId)?.retryNow('manual_retry')}
-      >
-        {t('environment.reconnect')}
-      </Button>
+      {t('environment.offline')} {action}
     </div>
   );
 }

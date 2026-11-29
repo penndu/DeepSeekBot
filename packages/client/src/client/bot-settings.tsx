@@ -27,6 +27,7 @@ import {
 import {
   DEVICE_SETTINGS_SECTIONS,
   HOST_LOOKS_SECTION,
+  isLocalHostSection,
   remoteTwinOf,
   sectionForHost,
   settingsCatalogEntry,
@@ -162,15 +163,23 @@ export class BotSettings {
       this.openEnvironmentJoin?.();
       return;
     }
+    const next =
+      sectionId === 'connect' || sectionId === 'pair-phone'
+        ? BOT_SETTINGS_SECTIONS.devices
+        : sectionId;
+    const resolved = next === undefined ? undefined : (SECTION_ALIASES[next] ?? next);
     this.#set({
       open: true,
-      sectionId:
-        sectionId === 'connect' || sectionId === 'pair-phone'
-          ? BOT_SETTINGS_SECTIONS.devices
-          : (sectionId ?? this.#snapshot.sectionId),
+      sectionId: next ?? this.#snapshot.sectionId,
       compactList: sectionId === undefined,
       pairPhone: sectionId === 'pair-phone',
       target: this.#target(target),
+      host:
+        resolved === undefined || resolved === SETTINGS_HOME || !isLocalHostSection(resolved)
+          ? undefined
+          : this.#snapshot.open && this.#snapshot.sectionId === next
+            ? this.#snapshot.host
+            : { remote: undefined, nonce: Date.now() },
     });
   };
 
@@ -287,24 +296,39 @@ export function BotSettingsView({
     hostName: string;
   }>();
   const [appliedHost, setAppliedHost] = useState(state.host);
-  if (state.host !== appliedHost) {
+  const requested = state.host !== appliedHost ? state.host : undefined;
+  const heldByDrafts =
+    requested !== undefined &&
+    chosenHost !== undefined &&
+    requested.remote?.hostId !== chosenHost.hostId &&
+    hostSettingsDrafts.hasDirty(chosenHost.hostId);
+  if (state.host !== appliedHost && !heldByDrafts) {
     setAppliedHost(state.host);
     if (state.host !== undefined) setChosenHost(state.host.remote);
   }
   const grouped = state.clientOnly !== true;
-  const localRequest =
-    chosenHost !== undefined &&
-    state.sectionId !== undefined &&
-    !DEVICE_SETTINGS_SECTIONS.has(state.sectionId) &&
-    registered.some((row) => row.id === state.sectionId) &&
-    !hostSettingsDrafts.hasDirty(chosenHost.hostId);
-  if (localRequest) setChosenHost(undefined);
-  const chosen = localRequest ? undefined : chosenHost;
+  const chosen = chosenHost;
   const remote =
     grouped && chosen
       ? (remotes.find((entry) => entry.host.hostId === chosen.hostId)?.host ?? chosen)
       : undefined;
   const guard = useHostDraftGuard(remote?.hostId, t);
+  const hostRequest = useMountedResource<HTMLSpanElement>(() => {
+    if (!heldByDrafts || requested === undefined) return;
+    const asked = state.sectionId;
+    let moved = false;
+    void guard
+      .leave(() => {
+        moved = true;
+        setAppliedHost(requested);
+        setChosenHost(requested.remote);
+      }, 'switch')
+      .then(() => {
+        if (moved) return;
+        setAppliedHost(requested);
+        botSettings.select(sectionForHost(asked, true), undefined, state.compactList);
+      });
+  }, [heldByDrafts, requested]);
   const hereLook = useHostLook(thisHost.id);
   const remoteLook = useHostLook(remote?.hostId);
   const target = state.target;
@@ -568,6 +592,7 @@ export function BotSettingsView({
         close: t('common.close'),
       }}
     >
+      <span ref={hostRequest} hidden />
       <div ref={locate} data-settings-content={active?.id}>
         {active === undefined ? null : pins !== undefined && active.id === SETTINGS_HOME ? (
           <SettingsHome

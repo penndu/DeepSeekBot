@@ -5,6 +5,7 @@ import type { HostClient } from '@botharness/host-client/client';
 
 import { shownHostName } from '@botharness/host-client/ui/design/host-look';
 import { Icon } from './ds/icon.js';
+import { EnvironmentReconnect } from './environment-reconnect-progress.js';
 import { space } from './ds/tobs.stylex.js';
 import { Note } from './ds/note.js';
 import { Button } from './ds/button.js';
@@ -118,8 +119,6 @@ export function RemoteEnvironmentSection({
   const shownClient = client ?? retained.current.client;
   const displayName = shownHostName(useHostLook(hostId), name);
   const connected = remote?.snapshot.connection.status === 'connected' && client !== undefined;
-  const reconnectable =
-    remote !== undefined && remote.snapshot.connection.status !== 'refused' && client !== undefined;
   const offline = (
     <div data-settings-offline="" {...stylex.props(styles.offline)}>
       <Note tone="danger">
@@ -132,11 +131,12 @@ export function RemoteEnvironmentSection({
           { name: displayName },
         )}
       </Note>
-      {reconnectable ? (
-        <Button variant="outline" size="sm" onClick={() => client.retryNow('manual_retry')}>
-          {t('environment.reconnect')}
-        </Button>
-      ) : null}
+      <EnvironmentReconnect
+        connection={remote?.snapshot.connection}
+        hasRoster={remote?.snapshot.roster !== undefined}
+        onRetry={client === undefined ? undefined : () => client.retryNow('manual_retry')}
+        t={t}
+      />
     </div>
   );
   if (section === REMOTE_SETTINGS_SECTIONS.hostNotifications)
