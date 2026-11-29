@@ -320,6 +320,7 @@ it('mounts the pnpm store only into an install that runs no project or dependenc
     expect(install.argv).toContain(flag);
   }
   expect(rest.every((job) => !job.store)).toBe(true);
+  for (const job of rest) expect(job.argv).toContain('--config.verify-deps-before-run=false');
 });
 
 it('records a landing only when main contains the Candidate Commit, and reconciles lost receipts', async () => {

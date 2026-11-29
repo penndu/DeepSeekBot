@@ -4,6 +4,8 @@ import { join } from 'node:path';
 
 export const STORE_PATH = '/pnpm-store';
 
+const TRUST_INSTALL = ['--config.verify-deps-before-run=false'];
+
 export const THIN_GATE_JOBS = [
   {
     name: 'install',
@@ -23,9 +25,24 @@ export const THIN_GATE_JOBS = [
     store: 'write',
     sharedStoreArgv: ['--config.minimum-release-age=0'],
   },
-  { name: 'lint', argv: ['pnpm', 'lint'], timeoutMs: 15 * 60_000, stage: 'checks' },
-  { name: 'format', argv: ['pnpm', 'format:check'], timeoutMs: 5 * 60_000, stage: 'checks' },
-  { name: 'typecheck', argv: ['pnpm', 'typecheck'], timeoutMs: 15 * 60_000, stage: 'checks' },
+  {
+    name: 'lint',
+    argv: ['pnpm', ...TRUST_INSTALL, 'lint'],
+    timeoutMs: 15 * 60_000,
+    stage: 'checks',
+  },
+  {
+    name: 'format',
+    argv: ['pnpm', ...TRUST_INSTALL, 'format:check'],
+    timeoutMs: 5 * 60_000,
+    stage: 'checks',
+  },
+  {
+    name: 'typecheck',
+    argv: ['pnpm', ...TRUST_INSTALL, 'typecheck'],
+    timeoutMs: 15 * 60_000,
+    stage: 'checks',
+  },
 ];
 
 const EXCERPT_LINES = 40;
