@@ -7,7 +7,7 @@ import {
   unknownBot,
   type BridgeResult,
 } from '../../kernel/method-utils.js';
-import { modelFailure } from '../../models/provider-bridge.js';
+import { modelFailure } from '../../engines/model-failure.js';
 import { OWNER_HUMAN_CONTEXT } from '../../humans/context.js';
 import { type HumanContext } from '../../humans/context.js';
 

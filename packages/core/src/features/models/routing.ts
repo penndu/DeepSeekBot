@@ -1,5 +1,5 @@
 import { type BridgeResult } from '../../kernel/method-utils.js';
-import { modelFailure } from '../../models/provider-bridge.js';
+import { modelFailure } from '../../engines/model-failure.js';
 import {
   engineAccountKey,
   type EngineId,
