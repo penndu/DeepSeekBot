@@ -230,3 +230,59 @@ it('shows a Bot’s internal members, recent DMs and group Channels', async () =
   expect(host.querySelector('[data-team-channel-detail="lobby"]')).not.toBeNull();
   expect(selectedTab()).toBe('Bot 1');
 });
+
+it('says a linked Channel is unavailable instead of opening another one', async () => {
+  const call = workbench({
+    roleChannels: () => ({
+      ok: true,
+      value: {
+        roleId: 'leads',
+        autoJoin: [{ channelId: 'gone', name: 'Gone', tab: 'permissions' }],
+        overrides: [],
+        privateChannelsRequireInvitation: true,
+      },
+    }),
+  });
+  await act(async () => root.render(<TeamWorkbench call={call} t={zhTranslate} />));
+  await act(async () =>
+    host.querySelector<HTMLButtonElement>('[data-team-role-channel-open="gone"]')!.click(),
+  );
+  expect(host.textContent).toContain('这个频道不存在，或者你看不到它。');
+  expect(host.querySelector('[data-team-channel-detail]')).toBeNull();
+  await act(async () =>
+    host.querySelector<HTMLButtonElement>('[data-team-channel="ops"]')!.click(),
+  );
+  expect(host.querySelector('[data-team-channel-detail="ops"]')).not.toBeNull();
+});
+
+it('tells a viewer without member management that only their own DM access shows', async () => {
+  const view: BotInternalMembersView = {
+    slug: 'dispatch',
+    displayName: 'Dispatch',
+    dmMembers: [{ humanId: 'ann', displayName: 'Ann' }],
+    recentInteractions: [],
+    channels: [],
+  };
+  const call = vi.fn<BridgeCall>(async (method) => {
+    if (method === 'teamMode')
+      return {
+        ok: true,
+        value: { ...fakeTeamMode({ kind: 'member', humanId: 'ann' }), enabled: true },
+      };
+    if (method === 'botAccessDirectory')
+      return { ok: true, value: [{ slug: 'dispatch', displayName: 'Dispatch' }] };
+    if (method === 'botAccessRoles') return { ok: true, value: dispatch };
+    if (method === 'botInternalMembers') return { ok: true, value: view };
+    if (method === 'channels') return { ok: true, value: { channels: [] } };
+    throw new Error(method);
+  });
+  await act(async () => root.render(<TeamWorkbench call={call} t={zhTranslate} />));
+  await act(async () => host.querySelector<HTMLButtonElement>('[data-team-nav="bots"]')!.click());
+  const membersTab = [
+    ...host.querySelectorAll<HTMLButtonElement>('[data-team-bot-detail] [role="tab"]'),
+  ].find((node) => node.textContent === '内部成员');
+  await act(async () => membersTab!.click());
+  const tab = host.querySelector('[data-team-bot-members="dispatch"]');
+  expect(tab?.textContent).toContain('这里只显示你自己能不能私聊它');
+  expect(tab?.textContent).not.toContain('按这个 Bot 的使用范围算出的内部成员');
+});

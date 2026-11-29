@@ -27,12 +27,14 @@ export function BotMembersTab({
   t,
   slug,
   memberName,
+  seesAllMembers,
   onOpen,
 }: {
   call: BridgeCall;
   t: BotHarnessTranslate;
   slug: string;
   memberName(humanId: string): string | undefined;
+  seesAllMembers: boolean;
   onOpen(focus: ChannelFocus): void;
 }): ReactElement {
   const [view, setView] = useState<BotInternalMembersView>();
@@ -80,7 +82,11 @@ export function BotMembersTab({
     <div ref={mount} data-team-bot-members={slug} {...stylex.props(styles.root)}>
       <SettingsSection
         title={t('team.workbench.botMembers.dm')}
-        description={t('team.workbench.botMembers.dm.hint')}
+        description={t(
+          seesAllMembers
+            ? 'team.workbench.botMembers.dm.hint'
+            : 'team.workbench.botMembers.dm.hint.self',
+        )}
       >
         {view.dmMembers.length === 0 ? (
           <SettingsRow title={t('team.workbench.botMembers.noDm')} />

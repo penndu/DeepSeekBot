@@ -17,7 +17,7 @@ import { Tag } from '../ds/tag.js';
 import type { BotHarnessKey, BotHarnessTranslate } from '../locale.js';
 import { useMountedResource } from '../mounted-resource.js';
 import type { TeamMember, TeamModeView } from '../team-bridge.js';
-import type { TeamRole } from '../team-roles-bridge.js';
+import { MANAGE_MEMBERS, canManage, type TeamRole } from '../team-roles-bridge.js';
 import { BotMembersTab } from './bot-members-tab.js';
 import { BotRolesTab } from './bot-roles-tab.js';
 import { DetailColumn, EmptyDetail, ListColumn, PanelGap } from './frame.js';
@@ -40,6 +40,7 @@ interface BotTabProps {
   readonly access: BotAccessRolesView;
   readonly roles: readonly TeamRole[];
   memberName(humanId: string): string | undefined;
+  readonly seesAllMembers: boolean;
   onOpenChannel(focus: ChannelFocus): void;
 }
 
@@ -58,13 +59,14 @@ const BOT_TABS: readonly BotTab[] = [
   {
     id: 'members',
     label: 'team.workbench.bots.membersTab',
-    render: ({ call, t, access, memberName, onOpenChannel }) => (
+    render: ({ call, t, access, memberName, seesAllMembers, onOpenChannel }) => (
       <BotMembersTab
         key={access.slug}
         call={call}
         t={t}
         slug={access.slug}
         memberName={memberName}
+        seesAllMembers={seesAllMembers}
         onOpen={onOpenChannel}
       />
     ),
@@ -248,7 +250,15 @@ export function BotsSection({
             id: item.id,
             label: t(item.label),
             render: () =>
-              item.render({ call, t, access, roles, memberName: ownerName, onOpenChannel }),
+              item.render({
+                call,
+                t,
+                access,
+                roles,
+                memberName: ownerName,
+                seesAllMembers: canManage(view.viewer, MANAGE_MEMBERS),
+                onOpenChannel,
+              }),
           }))}
           tab={tab}
           onTab={setTab}

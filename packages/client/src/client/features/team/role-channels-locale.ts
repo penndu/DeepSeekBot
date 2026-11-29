@@ -10,6 +10,8 @@ export const zh = {
   'team.workbench.bots.membersTab': '内部成员',
   'team.workbench.botMembers.dm': '能私聊的成员',
   'team.workbench.botMembers.dm.hint': '按这个 Bot 的使用范围算出的内部成员。',
+  'team.workbench.botMembers.dm.hint.self': '你没有管理成员的权限，这里只显示你自己能不能私聊它。',
+  'team.workbench.channels.missing': '这个频道不存在，或者你看不到它。',
   'team.workbench.botMembers.noDm': '还没有成员能私聊这个 Bot。',
   'team.workbench.botMembers.recent': '最近的互动',
   'team.workbench.botMembers.recent.hint': '过去 30 天里你能看到的私聊。',
@@ -35,6 +37,9 @@ export const en = {
   'team.workbench.bots.membersTab': 'Members',
   'team.workbench.botMembers.dm': 'Members who can DM it',
   'team.workbench.botMembers.dm.hint': 'Internal members allowed by this Bot’s access.',
+  'team.workbench.botMembers.dm.hint.self':
+    'You can’t manage members, so this shows only whether you can DM it.',
+  'team.workbench.channels.missing': 'This Channel doesn’t exist, or you can’t see it.',
   'team.workbench.botMembers.noDm': 'No member can DM this Bot yet.',
   'team.workbench.botMembers.recent': 'Recent interactions',
   'team.workbench.botMembers.recent.hint': 'DMs you can see from the past 30 days.',

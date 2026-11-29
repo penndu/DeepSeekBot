@@ -97,7 +97,12 @@ export function ChannelsSection({
       (filter === 'all' || filter === item.visibility) &&
       (needle === '' || item.name.toLocaleLowerCase().includes(needle)),
   );
-  const active = visible.find((item) => item.id === selected) ?? visible[0];
+  const missing =
+    ready &&
+    selected !== undefined &&
+    selected === focus?.channelId &&
+    !channels.some((item) => item.id === selected);
+  const active = missing ? undefined : (visible.find((item) => item.id === selected) ?? visible[0]);
   const botName = (slug: string): string => bots.get(slug) ?? slug;
   const summary = (item: Entry): string =>
     [
@@ -165,7 +170,9 @@ export function ChannelsSection({
         ))}
       </ListColumn>
       <PanelGap />
-      {active === undefined ? (
+      {missing ? (
+        <EmptyDetail icon="lock">{t('team.workbench.channels.missing')}</EmptyDetail>
+      ) : active === undefined ? (
         <EmptyDetail icon="hash">{t('team.workbench.channels.pick')}</EmptyDetail>
       ) : (
         <DetailColumn<ChannelTabId>
