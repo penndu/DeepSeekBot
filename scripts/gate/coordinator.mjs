@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto';
-import { mkdirSync, rmSync } from 'node:fs';
+import { mkdirSync, readFileSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
 import {
   addWorktree,
@@ -12,7 +12,7 @@ import {
   removeWorktree,
   worktreeGitMounts,
 } from './candidate.mjs';
-import { runJob, THIN_GATE_JOBS } from './jobs.mjs';
+import { runJob, splitScriptJob, THIN_GATE_JOBS } from './jobs.mjs';
 import { entryFor, foldEntries, latestRun, nextEntry, validLane } from './queue.mjs';
 import { lockInputsKey, storePlan } from './store.mjs';
 
@@ -23,6 +23,14 @@ export class GateRefusal extends Error {
   constructor(code, message) {
     super(message);
     this.code = code;
+  }
+}
+
+function readPackageJson(dir) {
+  try {
+    return JSON.parse(readFileSync(join(dir, 'package.json'), 'utf8'));
+  } catch {
+    return undefined;
   }
 }
 
@@ -152,11 +160,12 @@ export function createGate({
       addWorktree(repo, candidate.sha, dir);
       const gitMounts = worktreeGitMounts(dir);
       store = prepareStore({ base, candidate: candidate.sha, runId });
+      const packageJson = readPackageJson(dir);
       for (const stage of jobStages(jobs)) {
         const results = await Promise.all(
           stage.map((job) =>
             runJob({
-              job: forStore(job, store.mode),
+              job: splitScriptJob(forStore(job, store.mode), packageJson),
               dir,
               runId,
               runner,

@@ -6,6 +6,26 @@ export const STORE_PATH = '/pnpm-store';
 
 const TRUST_INSTALL = ['--config.verify-deps-before-run=false'];
 
+export const SPLIT_PARALLELISM = 4;
+const SPLIT_RUNNER = `printf '%s\\n' "$GATE_COMMANDS" | xargs -d '\n' -P ${SPLIT_PARALLELISM} -I CMD sh -c CMD`;
+
+export function splitScriptJob(job, packageJson) {
+  if (!job.splitScript) return job;
+  const script = packageJson?.scripts?.[job.splitScript];
+  if (typeof script !== 'string') return job;
+  const commands = script.split(' && ').map((part) => part.trim());
+  if (commands.length < 2 || commands.some((part) => !part || part.includes('\n'))) return job;
+  return {
+    ...job,
+    argv: ['sh', '-c', SPLIT_RUNNER],
+    env: {
+      ...job.env,
+      GATE_COMMANDS: commands.join('\n'),
+      npm_config_verify_deps_before_run: 'false',
+    },
+  };
+}
+
 export const THIN_GATE_JOBS = [
   {
     name: 'install',
@@ -28,6 +48,7 @@ export const THIN_GATE_JOBS = [
   {
     name: 'lint',
     argv: ['pnpm', ...TRUST_INSTALL, 'lint'],
+    splitScript: 'lint',
     timeoutMs: 15 * 60_000,
     stage: 'checks',
   },
@@ -53,7 +74,17 @@ export function excerpt(output) {
   return tail.length > EXCERPT_BYTES ? tail.slice(-EXCERPT_BYTES) : tail;
 }
 
-export function containerArgs({ image, dir, name, argv, gitMounts = [], store, storeDir, user }) {
+export function containerArgs({
+  image,
+  dir,
+  name,
+  argv,
+  gitMounts = [],
+  store,
+  storeDir,
+  user,
+  env = {},
+}) {
   if (store && !storeDir) throw new Error(`Job ${name} needs a pnpm store directory`);
   const volumes = [
     `${dir}:${dir}`,
@@ -68,6 +99,7 @@ export function containerArgs({ image, dir, name, argv, gitMounts = [], store, s
     name,
     ...volumes.flatMap((volume) => ['--volume', volume]),
     ...(user ? ['--user', user, '--env', 'HOME=/tmp'] : []),
+    ...Object.entries(env).flatMap(([key, value]) => ['--env', `${key}=${value}`]),
     '--workdir',
     dir,
     '--env',
@@ -77,14 +109,14 @@ export function containerArgs({ image, dir, name, argv, gitMounts = [], store, s
   ];
 }
 
-function command({ runner, image, dir, name, argv, gitMounts, store, storeDir, user }) {
+function command({ runner, image, dir, name, argv, gitMounts, store, storeDir, user, env }) {
   if (runner === 'host') {
-    return { file: argv[0], args: argv.slice(1), cwd: dir };
+    return { file: argv[0], args: argv.slice(1), cwd: dir, env };
   }
   if (runner === 'docker') {
     return {
       file: 'docker',
-      args: containerArgs({ image, dir, name, argv, gitMounts, store, storeDir, user }),
+      args: containerArgs({ image, dir, name, argv, gitMounts, store, storeDir, user, env }),
       cwd: dir,
     };
   }
@@ -123,6 +155,7 @@ export function runJob({ job, dir, runId, runner, image, logDir, gitMounts, stor
     store: job.store,
     storeDir,
     user: containerUser(),
+    env: job.env,
   });
   mkdirSync(logDir, { recursive: true });
   const log = join(logDir, `${runId}-${job.name}.log`);
@@ -133,7 +166,7 @@ export function runJob({ job, dir, runId, runner, image, logDir, gitMounts, stor
     let timedOut = false;
     const child = spawn(file, args, {
       cwd,
-      env: scrubbedEnv(),
+      env: { ...scrubbedEnv(), ...(runner === 'host' ? job.env : {}) },
       stdio: ['ignore', 'pipe', 'pipe'],
       windowsHide: true,
     });

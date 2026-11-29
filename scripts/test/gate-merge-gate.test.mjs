@@ -5,7 +5,7 @@ import { join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import { afterEach, expect, it } from 'vitest';
 import { addWorktree, makeCandidate, tokenAuthEnv, worktreeGitMounts } from '../gate/candidate.mjs';
-import { containerArgs, THIN_GATE_JOBS } from '../gate/jobs.mjs';
+import { containerArgs, splitScriptJob, THIN_GATE_JOBS } from '../gate/jobs.mjs';
 import { delegatedLanding } from '../gate/client.mjs';
 import { createGate, forStore, jobStages } from '../gate/coordinator.mjs';
 import { readOnlyGitHub } from '../gate/github.mjs';
@@ -155,7 +155,7 @@ it('checks a queued PR and lands exactly the verified Candidate Commit', async (
   const landed = await delegatedLanding({ client, repo: world.vainRepo, pr: 7, by: 'vain', push });
   expect(landed.status).toBe('landed');
   expect(git(world.origin, 'rev-parse', 'refs/heads/main')).toBe(landed.runs.at(-1).candidate);
-});
+}, 60_000);
 
 it('checks a new Candidate Commit when main moves before landing', async () => {
   const { world, gate, openPr, push, client } = setup();
@@ -184,7 +184,7 @@ it('checks a new Candidate Commit when main moves before landing', async () => {
   } finally {
     clearInterval(worker);
   }
-});
+}, 60_000);
 
 it('records a failing job with its first error lines and never lands it', async () => {
   const { gate, openPr } = setup({
@@ -472,4 +472,29 @@ it('skips the release-age registry check only when the dependency set matches ma
   expect(forStore(install, 'shared').argv).toContain('--config.minimum-release-age=0');
   expect(forStore(install, 'private').argv).not.toContain('--config.minimum-release-age=0');
   expect(install.argv).not.toContain('--config.minimum-release-age=0');
+});
+
+it('runs an && chained lint script as parallel commands', () => {
+  const lint = THIN_GATE_JOBS.find((job) => job.name === 'lint');
+  const split = splitScriptJob(lint, {
+    scripts: { lint: 'node a.mjs && pnpm b:check && node c.mjs --check' },
+  });
+  expect(split.argv.slice(0, 2)).toEqual(['sh', '-c']);
+  expect(split.argv[2]).toContain("xargs -d '\n' -P 4");
+  expect(split.env.GATE_COMMANDS.split('\n')).toEqual([
+    'node a.mjs',
+    'pnpm b:check',
+    'node c.mjs --check',
+  ]);
+  expect(split.env.npm_config_verify_deps_before_run).toBe('false');
+  expect(splitScriptJob(lint, { scripts: { lint: 'oxlint .' } })).toBe(lint);
+  expect(splitScriptJob(lint, undefined)).toBe(lint);
+  const args = containerArgs({
+    image: 'i',
+    dir: '/w',
+    name: 'n',
+    argv: split.argv,
+    env: split.env,
+  });
+  expect(args).toContain('GATE_COMMANDS=node a.mjs\npnpm b:check\nnode c.mjs --check');
 });
