@@ -1,3 +1,4 @@
+import { SLUG_PATTERN } from '../../bots/slug.js';
 import { parseBotCliArgs } from '../../kernel/cli-options.js';
 import type { BridgeMethods } from '../../bridge/methods.js';
 import type { BridgeResult } from '../../kernel/method-utils.js';
@@ -61,7 +62,7 @@ export function skillCliRequest(command: string, input: Record<string, unknown>)
     );
   if (
     Boolean(bot) === (global === true) ||
-    (bot !== undefined && !/^[a-z0-9]+(?:-[a-z0-9]+)*$/u.test(bot)) ||
+    (bot !== undefined && !SLUG_PATTERN.test(bot)) ||
     (onConflict !== undefined && onConflict !== 'replace' && onConflict !== 'rename')
   )
     throw new TobCliCommandError(

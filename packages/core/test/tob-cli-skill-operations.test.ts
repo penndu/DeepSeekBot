@@ -257,3 +257,13 @@ it('refuses --confirm without --review, and a blocked Skill at confirmation', as
     await broker.close();
   }
 });
+
+it('refuses a --bot value that is not a Bot slug', () => {
+  for (const slug of ['Reader', 'reader_2', '-reader', 'reader-'])
+    expect(() => skillCliRequest('cli', { argv: ['skills-add', origin, '--bot', slug] })).toThrow(
+      'cli-command-failed',
+    );
+  expect(
+    skillCliRequest('cli', { argv: ['skills-add', origin, '--bot', 'reader-2'] }),
+  ).toMatchObject({ kind: 'add', bot: 'reader-2' });
+});
