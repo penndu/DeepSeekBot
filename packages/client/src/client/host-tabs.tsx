@@ -758,7 +758,11 @@ export function RemoteHostRows({
               <span className="bh-bottom">
                 <span className="bh-msg">{row.preview ?? t('rail.noMessages')}</span>
                 <UnreadCount count={row.unread} t={t} />
-                {remote.snapshot.connection.status !== 'connected' ? (
+                {remote.snapshot.connection.status === 'reconnecting' ? (
+                  showSource ? (
+                    <span>{t('environment.reconnecting')}</span>
+                  ) : null
+                ) : remote.snapshot.connection.status !== 'connected' ? (
                   <span>{t('environment.offline')}</span>
                 ) : null}
               </span>

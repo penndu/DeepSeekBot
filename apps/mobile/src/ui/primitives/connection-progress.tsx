@@ -15,11 +15,12 @@ import { useDesignTheme } from '../design/theme';
 import { useStrings } from '../strings';
 
 export function useConnectionPresence(
-  status?: ConnectionState['status'],
+  connection?: ConnectionState,
   interrupted = false,
   disruptedSince?: number,
 ): ConnectionPresence & { label?: string } {
   const t = useStrings();
+  const status = connection?.status;
   const active = connectionDisrupted(status, interrupted);
   const [seen, setSeen] = useState<number>();
   if (!active && seen !== undefined) setSeen(undefined);
@@ -52,7 +53,8 @@ export function useConnectionPresence(
       ? undefined
       : phase === 'long'
         ? CONNECTION_OFFLINE_MS
-        : phase === 'brief'
+        : phase === 'brief' ||
+            (connection?.status === 'reconnecting' && connection.cause === 'live-route-lost')
           ? CONNECTION_QUIET_MS
           : 0,
   );
@@ -67,11 +69,11 @@ export function useConnectionPresence(
 }
 
 export function useConnectionProgress(
-  status?: ConnectionState['status'],
+  connection?: ConnectionState,
   interrupted = false,
   disruptedSince?: number,
 ): string | undefined {
-  return useConnectionPresence(status, interrupted, disruptedSince).label;
+  return useConnectionPresence(connection, interrupted, disruptedSince).label;
 }
 export function ConnectionProgress({
   active,

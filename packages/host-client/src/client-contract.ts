@@ -22,7 +22,7 @@ import type { ConnectionTelemetry } from './telemetry/connection';
 export type ConnectionState =
   | { status: 'connecting'; route: string }
   | { status: 'connected'; route: string }
-  | { status: 'reconnecting'; route: string; attempt: number }
+  | { status: 'reconnecting'; route: string; attempt: number; cause?: 'live-route-lost' }
   | {
       status: 'unreachable';
       route: string;
