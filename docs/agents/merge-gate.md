@@ -20,7 +20,7 @@ The gate runs `pnpm install --frozen-lockfile`, lint, format check and typecheck
 
 ## Landing (Vain)
 
-From a clean checkout with push rights to `main`:
+Land on G15, as Vain's own account and never the gate user, from a clean checkout. Vain's existing GitHub login supplies the push rights. Run the command only when Vain asks for that PR to land:
 
 ```bash
 pnpm ci:land <pr>

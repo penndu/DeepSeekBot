@@ -134,7 +134,7 @@ Enforced by: not yet enforced.
 
 The Gate Identity is a dedicated GitHub App, "BotHarness Gate". It is the only identity that posts Merge Gate results and the only one that advances `main`. The ruleset's required check will be bound to the App's integration ID, and the App will be the ruleset's only bypass actor for landing.
 
-While the org is flagged, the App isn't created. The gate still queues, checks and records. To land, Vain runs one command on Vain's own machine that pushes the checked Candidate Commit with Vain's admin token. The Run Ledger records each such landing as a Delegated Landing.
+While the org is flagged, the App isn't created. The gate still queues, checks and records. To land, Vain asks for it, and one command pushes the checked Candidate Commit on G15 under Vain's own account and existing GitHub login, never as the gate user. The Run Ledger records each such landing as a Delegated Landing.
 
 Why: an agent's personal token can't fake a result that must come from a pinned integration. Creating an App is itself GitHub activity, and whether a flagged org can create one is unknown, so the App waits for the appeal outcome.
 
