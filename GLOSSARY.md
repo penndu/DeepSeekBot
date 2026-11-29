@@ -1415,6 +1415,14 @@ _Avoid_: retry, flaky pass
 A test that a reviewed change, naming its owner, has taken out of the checks that can block or revert. It keeps running and reporting.
 _Avoid_: skipped test, disabled test
 
+**Capacity Pool**:
+The slots of one machine's compute, shared by CI and development work and leased out by rule rather than split in fixed shares.
+_Avoid_: CI machine, heavy slots (for the pool itself)
+
+**Slot Lease**:
+A time-bounded grant of one Capacity Pool slot to a CI job or a development task. Running work keeps its lease until it ends.
+_Avoid_: lock, reservation (for compute)
+
 **Run Ledger**:
 The append-only record of Verification Runs and the source of truth for their results. Statuses and comments on GitHub are projections of it.
 _Avoid_: CI log, PR comment (as the record)

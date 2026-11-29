@@ -344,3 +344,24 @@ A pull request whose changes match the `needs-human` labeler paths can be queued
 Why: a revert after landing can't undo a security exposure, so these checks can't wait for Post-merge Verification. This is the H tier's existing rule, made mechanical: never merge on CI alone; require evidence from the real runtime ([merge gate by task tier](../agents/model-tiers.md#merge-gate-by-task-tier)). Running reviewed code with a capped key confines the credential risk to the few PRs that need it.
 
 Enforced by: not yet enforced.
+
+## Development and CI share one Capacity Pool
+
+<a id="adr-0393"></a>
+
+Each machine's compute is one Capacity Pool of slots, shared by CI and development. The Merge Gate coordinator on G15 hands out Slot Leases for every machine.
+
+- **Size.** Each machine has a total slot count, set from its cores and memory.
+- **Floors.**
+  - CI always keeps at least one slot. Development always keeps at least one, which covers implement subagents, Hosts and builds.
+  - BEAR-PC also keeps headroom for Vain's everyday use.
+  - The Mac mini also keeps headroom for iOS Simulator QA.
+- **Borrowing.** The slots above the floors are elastic. When the oldest queued CI job has waited more than two minutes, CI borrows one idle development slot. A running development job is never pre-empted.
+- **Returning.** CI returns a borrowed slot only after its queue has been empty for ten minutes. Because borrowing and returning use different thresholds, the pool doesn't flap.
+- **Dispatching development work.** Before a coordinator dispatches an implement subagent, it asks the pool for a development lease and waits if none is free. When CI is idle, more development slots are free and more subagents can run.
+- **Devices.** iOS and Android devices and simulators are separate slots. They exist only on the machine that has them: iOS on the Mac mini, Android on BEAR-PC.
+- **Existing tools.** The existing `heavy` guards and the device reservation become clients of the pool, not separate mechanisms.
+
+Why: CI loses time to queueing, not to slow machines. On 2026-11-29, #5779 spent about 35 of its 43.5 minutes waiting for a build slot, and a post-merge static stage waited 43 minutes. Fixed splits leave capacity idle on one side while the other side queues. Queue wait is the direct signal, where CPU load is only a proxy. Never pre-empting running work, and using separate borrow and return thresholds, keeps the pool stable. This needs no new machine, spending or approval.
+
+Enforced by: not yet enforced.
