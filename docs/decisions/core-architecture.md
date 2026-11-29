@@ -44,7 +44,7 @@ Release contributes installer and restarter registration. Profile Storage applie
 
 Connectors contributes Host setup for the account store, OAuth callback and Agent tools. Composio calls use the current Account Grants at dispatch. A write in any part of a batch requires a Human decision on the whole call, with approval bound to the input and current account access.
 
-Connectors projects the same grants into the native Agent registration and the engine tool catalog. Both bind calls to the requesting Session and recheck account access before provider dispatch. An Assignment uses its Bot’s grants. The Kernel grant ceiling can subtract capabilities when a caller supplies a narrower scope. The Connector service owns the temporary access for a one-time decision on a `connector_request` card. The Channel Tool Approval broker continues to own card delivery and decisions.
+Connectors projects the same grants into the native Agent registration and the engine tool catalog. Both bind calls to the requesting Session and recheck account access before provider dispatch. An Assignment can use its Bot’s grants within an explicit capability ceiling supplied at creation. Existing Loadouts without such a ceiling expose no Connector tools in Assignments. The Connector service owns the temporary access for a one-time decision on a `connector_request` card. The Channel Tool Approval broker continues to own card delivery and decisions.
 
 ## Google Workspace connector custody
 

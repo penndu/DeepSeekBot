@@ -1995,7 +1995,7 @@ Codex 账号支持在其他设备上登录（ADR-0353）。Host 在所选账号�
 
 ## 连接器工具
 
-Connectors Feature 注册目录、授权卡片操作、原生 Agent 挂载和引擎工具来源。Connector 服务解析 Bot 的账号授权，把外部服务连接绑定到选定的账号。引擎 Session 用 `tool_search` 查找工具，用 `tool_call` 调用。Host 持有凭据，并在每次调用前核验当前账号授权。Assignment 使用派发它的 Bot 的授权。
+Connectors Feature 注册目录、授权卡片操作、原生 Agent 挂载和引擎工具来源。Connector 服务解析 Bot 的账号授权，把外部服务连接绑定到选定的账号。引擎 Session 用 `tool_search` 查找工具，用 `tool_call` 调用。Host 持有凭据，并在每次调用前核验当前账号授权。Assignment 仅能使用能力上限明确包含的 Bot 账号授权。未设置上限时，不提供连接器工具。
 
 在 `connector_request` 卡片上选择一次性授权后，当前 Session 可以使用该账号调用一次工具。Host 在发出调用前消耗授权，Composio 的工具搜索和参数查询不消耗授权。撤销授权或重新登录账号会使此前的挂载授权失效。
 

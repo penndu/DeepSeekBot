@@ -543,6 +543,8 @@ export function mountConnectors(
       if (agent === undefined || owner === undefined)
         throw new Error('App connection tools run only inside a Bot Session.');
       const entry = mounted.get(agent);
+      if (entry === undefined && owner.rootRole === 'assignment')
+        throw new Error('App connection tools require an Assignment capability ceiling.');
       const scope = entry?.scope ?? { sessionId: agent.session.id };
       if (!composio) {
         const account =
@@ -605,11 +607,24 @@ export function mountConnectors(
   ctx.effect(
     () =>
       core.contributeBotAgentSetup((agentCtx, agent, info) => {
-        const scope = { sessionId: agent.session.id };
+        const ceiling = info.rootRole === 'assignment' ? (info.connectorCeiling ?? []) : undefined;
+        if (ceiling?.length === 0) return;
+        const scope = {
+          sessionId: agent.session.id,
+          ...(ceiling === undefined ? {} : { ceiling: [...ceiling] }),
+        };
         const live = (call: { agent?: Agent }) =>
           call.agent === agent && ctx.agents.get(agent.id) === agent;
         agentCtx.effect(
-          () => mountGoogleTools({ agentCtx, service, botSlug: info.botSlug, live, approval }),
+          () =>
+            mountGoogleTools({
+              agentCtx,
+              service,
+              botSlug: info.botSlug,
+              live,
+              approval,
+              ...(ceiling === undefined ? {} : { scope }),
+            }),
           'botharness: Google Workspace tools',
         );
         if (info.rootRole === 'orchestrator')

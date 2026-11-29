@@ -18,7 +18,11 @@ import {
   writeMail,
   type GoogleRequest,
 } from '../../connectors/google-api.js';
-import type { BotConnector, ConnectorService } from '../../connectors/service.js';
+import type {
+  BotConnector,
+  ConnectorService,
+  ConnectorSessionScope,
+} from '../../connectors/service.js';
 
 type Account = Pick<BotConnector, 'accountId' | 'label' | 'access'>;
 type RequestBatch = readonly [GoogleRequest, ...GoogleRequest[]];
@@ -222,10 +226,11 @@ export function mountGoogleTools(options: {
   agentCtx: { tools: Pick<Context['tools'], 'register'> };
   service: ConnectorService;
   botSlug: string;
+  scope?: ConnectorSessionScope;
   live(call: ToolRunContext): boolean;
   approval(): Pick<ChannelToolApproval, 'ask' | 'track' | 'executionGuard'> | undefined;
 }) {
-  const { agentCtx, botSlug, live, service } = options;
+  const { agentCtx, botSlug, live, service, scope } = options;
   let bindings = '';
   let registrations: Array<() => void> = [];
   const clear = () => {
@@ -239,7 +244,7 @@ export function mountGoogleTools(options: {
       live(call) &&
       service.account(account.accountId)?.revision === revision &&
       service
-        .googleForBot(botSlug)
+        .googleForBot(botSlug, scope)
         .some(
           (grant) => grant.accountId === account.accountId && (!write || grant.access === 'write'),
         );
@@ -302,7 +307,7 @@ export function mountGoogleTools(options: {
     }
   };
   const sync = () => {
-    const accounts = service.googleForBot(botSlug);
+    const accounts = service.googleForBot(botSlug, scope);
     const current = JSON.stringify(accounts);
     if (current === bindings) return;
     bindings = current;

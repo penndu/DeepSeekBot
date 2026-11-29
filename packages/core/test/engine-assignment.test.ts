@@ -469,8 +469,9 @@ function adapterWith(
 
 describe('Engine Assignment at the adapter seam', () => {
   it('offers exactly the Assignment Report tool when the Bot has no Connector Account Grants', async () => {
+    const forBot = vi.fn(() => []);
     const connectorSource = engineConnectorTools(
-      { forBot: () => [] } as unknown as ConnectorService,
+      { forBot } as unknown as ConnectorService,
       () => undefined,
     );
     const { engineReportTool } = createAssignmentsContribution().assignmentAgent;
@@ -497,6 +498,7 @@ describe('Engine Assignment at the adapter seam', () => {
     try {
       await adapter.runAssignment(adapterRun(vi.fn(async () => undefined)));
       expect(listed).toEqual([engineReportTool]);
+      expect(forBot).toHaveBeenCalledWith(BOT.slug, { sessionId: 'assignment-1', ceiling: [] });
     } finally {
       await adapter.close();
     }

@@ -219,7 +219,7 @@ describe('connector accounts and grants', () => {
       const accounts = ['work', 'personal'].map((label) => {
         const entry = store.createAccount({ service: 'gmail', label, externalId: `ca_${label}` });
         store.updateAccount(entry.accountId, { status: 'active' });
-        service.grant('ada', entry.accountId, 'read');
+        service.grant('ada', entry.accountId, 'write');
         return entry;
       });
       const collect = (effect: () => () => void) => {
@@ -240,7 +240,17 @@ describe('connector accounts and grants', () => {
         { contributeBotAgentSetup: setupAgent, ownership: { resolve: vi.fn() } as never },
         service,
       );
-      setupAgent.mock.calls[0]?.[0](agentCtx, agent, { botSlug: 'ada', rootRole: 'assignment' });
+      const setup = setupAgent.mock.calls[0]![0];
+      const helper = { session: { id: 'helper-ada' } } as Agent;
+      setup(agentCtx, helper, { botSlug: 'ada', rootRole: 'assignment' });
+      await Promise.resolve();
+      await Promise.resolve();
+      expect(plugin).not.toHaveBeenCalled();
+      setup(agentCtx, agent, {
+        botSlug: 'ada',
+        rootRole: 'assignment',
+        connectorCeiling: accounts.map((account) => connectorCapabilities(account.accountId).read),
+      });
       await vi.waitFor(() => expect(plugin).toHaveBeenCalledOnce());
       const input = {
         agent,
@@ -250,6 +260,7 @@ describe('connector accounts and grants', () => {
         },
       } as Parameters<Parameters<Context['tools']['guard']>[0]>[0];
       const dispatchGuard = guard.mock.calls[1]?.[0];
+      expect(dispatchGuard?.({ ...input, agent: helper })).toBeDefined();
       expect(dispatchGuard?.(input)).toBeUndefined();
       service.grant('ada', accounts[1]!.accountId, undefined);
       expect(dispatchGuard?.(input)).toContain('changed');

@@ -1,3 +1,4 @@
+import type { ConnectorCapability } from '../kernel/grants.js';
 import type { RoutingGroupEngineMember } from '@botharness/host-protocol/subscription-engine';
 import type { AssignmentModeChoices } from '../features/assignments/loadout-parameter.js';
 import type { AgentFeatureContribution } from './agent-feature-context.js';
@@ -173,6 +174,7 @@ export interface DshBotEngines {
 export interface BotAgentSetupInfo {
   readonly botSlug: string;
   readonly rootRole: 'orchestrator' | 'assignment';
+  readonly connectorCeiling?: readonly ConnectorCapability[];
 }
 
 export interface DshDefaultModelHost {

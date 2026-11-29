@@ -1,3 +1,4 @@
+import type { ConnectorCapability } from '../kernel/grants.js';
 import type { Session } from '@deepseek-ai/dsh-session';
 
 import type { EngineTool, EngineToolContext } from './engine-host.js';
@@ -18,6 +19,7 @@ export interface EngineToolInfo {
   botSlug: string;
   sessionId: string;
   signal?: AbortSignal;
+  connectorCeiling?: readonly ConnectorCapability[];
 }
 
 export type EngineToolSource = (

@@ -21,8 +21,11 @@ export function engineConnectorTools(
   service: ConnectorService,
   approval: () => Parameters<typeof runComposioInvocation>[0]['approve'],
 ): EngineToolSource {
-  return async ({ botSlug, sessionId, signal }) => {
-    const scope = { sessionId };
+  return async ({ botSlug, sessionId, signal, connectorCeiling }) => {
+    const scope = {
+      sessionId,
+      ...(connectorCeiling === undefined ? {} : { ceiling: [...connectorCeiling] }),
+    };
     const granted = service.forBot(botSlug, scope).filter((account) => account.status === 'active');
     const timeout = AbortSignal.timeout(DISCOVERY_TIMEOUT);
     const discovery = signal === undefined ? timeout : AbortSignal.any([signal, timeout]);

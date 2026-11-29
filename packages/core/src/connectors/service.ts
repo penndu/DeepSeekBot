@@ -659,8 +659,8 @@ export class ConnectorService {
     };
   }
 
-  googleForBot(botSlug: string): BotConnector[] {
-    return this.forBot(botSlug).flatMap((grant) => {
+  googleForBot(botSlug: string, scope?: ConnectorSessionScope): BotConnector[] {
+    return this.forBot(botSlug, scope).flatMap((grant) => {
       if (grant.provider !== 'google' || grant.status !== 'active') return [];
       const consent = this.#store.account(grant.accountId)?.access;
       if (consent === undefined) return [];

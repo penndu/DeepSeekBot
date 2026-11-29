@@ -1,3 +1,5 @@
+export type ConnectorCapability = `connector.${string}.${'read' | 'write' | 'grant'}`;
+
 export interface GrantSource<Capability extends string> {
   allow: readonly Capability[];
   deny: readonly Capability[];

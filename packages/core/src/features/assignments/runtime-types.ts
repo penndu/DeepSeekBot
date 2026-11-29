@@ -1,3 +1,4 @@
+import type { ConnectorCapability } from '../../kernel/grants.js';
 import type { SessionModelChoice } from '@botharness/host-protocol/session-model';
 import type { TurnTargetSwitchReason } from '@botharness/host-protocol/turn-target';
 import type {
@@ -189,6 +190,7 @@ export interface AssignmentAgentRun {
     error?: unknown,
   ): Promise<RoutingTarget | undefined>;
   agentPreset?: string;
+  connectorCeiling?: readonly ConnectorCapability[];
   report(input: AssignmentReportInput, execution?: { turn: number }): Promise<AssignmentReport>;
   completedTurn?(execution: { turn: number; endSeq: number }): void;
   cancelledTurn?(execution: { turn: number; endSeq: number }): void;

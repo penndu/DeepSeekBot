@@ -33,6 +33,7 @@ function fixture(
     warn(message: string): void;
   },
   ownedSessionId = sessionId,
+  rootRole: 'orchestrator' | 'assignment' = 'assignment',
 ) {
   const messages: ChannelMessage[] = [];
   const channel = { id: channelId, type: 'dm', botSlug } as ChannelRecord;
@@ -46,9 +47,7 @@ function fixture(
   } as unknown as ChannelStore;
   const ownership = {
     resolve: vi.fn((id: string) =>
-      id === ownedSessionId
-        ? { sessionId: ownedSessionId, botSlug, rootRole: 'assignment' as const }
-        : undefined,
+      id === ownedSessionId ? { sessionId: ownedSessionId, botSlug, rootRole } : undefined,
     ),
   } as unknown as SessionOwnership;
   const agent = { session: { id: ownedSessionId, header: { cwd: '/tmp/project' } } } as Agent;
@@ -82,7 +81,7 @@ describe('Channel tool approval', () => {
   ] as const)(
     'gates Composio %s calls for %j before dispatch (%s)',
     async (access, slugs, decision, dispatched, changes) => {
-      const state = fixture();
+      const state = fixture(undefined, sessionId, 'orchestrator');
       type Dispatch = (
         execution: ToolDispatchExecution,
         next: () => Promise<ToolExecutionResult>,

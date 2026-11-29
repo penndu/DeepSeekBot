@@ -344,6 +344,7 @@ export async function runEngineAssignment(
               botSlug: run.bot.slug,
               sessionId: run.sessionId,
               signal: stop.signal,
+              connectorCeiling: run.connectorCeiling ?? [],
             }) ?? [],
         ),
         stop.signal,
