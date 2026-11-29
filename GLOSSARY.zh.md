@@ -1360,6 +1360,32 @@ _避免使用_：通话页、通话浮层
 把手机与 Computer 配对，或加入云端工作区的流程。
 _避免使用_：登录、设置向导
 
+### 交付与验证
+
+**Merge Gate（合并门禁）**：
+决定一个 pull request 能否进入 `main` 的唯一权威。只有 Candidate Commit 的 Verification Run 通过、且满足该 PR 档位要求的审查时才放行。GitHub 上显示的结果只是 Merge Gate 的反映，不是门禁本身。
+_避免_：required check（指门禁本身时）、CI 绿了
+
+**CI Plan（CI 计划）**：
+一次改动需要的 Verification Job 集合，由改动路径确定性地推导出来。
+_避免_：测试计划、任务列表
+
+**Verification Job（验证任务）**：
+CI Plan 中的一项确定性检查，结果由它自己的退出状态和记录下的输出决定，而不是由 agent 的描述决定。
+_避免_：CI 步骤、agent 检查
+
+**Candidate Commit（候选提交）**：
+把 pull request 的 head 合并到 `main` 当前 tip 得到的提交。Verification Run 通过后，`main` 就变成这个提交；如果 `main` 先动了，就重新生成并验证新的 Candidate Commit。
+_避免_：PR head（指被测对象时）、merge ref
+
+**Verification Run（验证运行）**：
+针对一个 Candidate Commit 执行一次 CI Plan，并为每个选中的 Verification Job 记录结果。
+_避免_：CI run（未指明被测提交时）、本地 CI 评论
+
+**Run Ledger（运行账本）**：
+Verification Run 的只追加记录，是结果的事实来源。GitHub 上的 status 和评论都是它的投影。
+_避免_：CI 日志、PR 评论（作为记录时）
+
 ### 原生 UI 组件
 
 iOS 工作区切换采用应用自定义的常驻导航页面，由 `PagerView` 的显式后端连接原生 UIKit `UIPageViewController`：工作区在左，之后依次为完整聊天列表与底部导航、上次聊天、资料页。Android 保留原导航抽屉。详见 `apps/mobile/DESIGN.md` 的 iOS workspace panel。

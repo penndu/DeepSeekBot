@@ -1361,6 +1361,32 @@ _Avoid_: call page, call overlay
 The flow that pairs the phone with a Computer or joins a cloud workspace.
 _Avoid_: login, setup wizard
 
+### Delivery and verification
+
+**Merge Gate**:
+The single authority that decides whether a pull request may land on `main`. It is satisfied only by a passing Verification Run of the Candidate Commit, plus the review the PR's tier requires. A result shown on GitHub reflects the Merge Gate; it is not the gate.
+_Avoid_: required check (for the gate itself), green CI
+
+**CI Plan**:
+The set of Verification Jobs a change requires, derived deterministically from the changed paths.
+_Avoid_: test plan, job list
+
+**Verification Job**:
+One deterministic check in a CI Plan whose result is decided by its own exit status and recorded output, never by an agent's account of it.
+_Avoid_: CI step, agent check
+
+**Candidate Commit**:
+The merge of a pull request's head onto the current tip of `main`. It is the exact commit that becomes `main` if its Verification Run passes; if `main` moves first, a new Candidate Commit is made and verified.
+_Avoid_: PR head (for what is tested), merge ref
+
+**Verification Run**:
+One execution of a CI Plan against one Candidate Commit, with a recorded result for every selected Verification Job.
+_Avoid_: CI run (when the tested commit is unspecified), local CI comment
+
+**Run Ledger**:
+The append-only record of Verification Runs and the source of truth for their results. Statuses and comments on GitHub are projections of it.
+_Avoid_: CI log, PR comment (as the record)
+
 ### Native UI components
 
 The iOS workspace switcher uses application-defined retained navigation pages backed by UIKit `UIPageViewController` through an opt-in `PagerView` backend; Workspaces is left of the complete Chats tab shell, followed by the last chat and its profile. Android retains its navigation drawer. See `apps/mobile/DESIGN.md` → iOS workspace panel.
