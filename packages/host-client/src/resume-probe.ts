@@ -4,11 +4,13 @@ import { id, record } from './client-wire';
 const LIVE_IDLE_MS = 5_000;
 const LIVE_PROBE_MS = 1_500;
 
+type ProbeResult = 'healthy' | 'timeout' | 'dropped';
+
 function openProbe(
   socket: { send(frame: MuxClientFrame): void },
   streams: Map<string, { item(value: unknown): void; end(frame: MuxServerFrame): void }>,
   timeoutMs: number,
-  finished: (healthy: boolean) => void,
+  finished: (result: ProbeResult) => void,
 ): () => void {
   const streamId = id();
   let pending = true;
@@ -22,15 +24,15 @@ function openProbe(
     } catch {}
     return true;
   };
-  const complete = (healthy: boolean) => {
-    if (cancel()) finished(healthy);
+  const complete = (result: ProbeResult) => {
+    if (cancel()) finished(result);
   };
-  const timer = setTimeout(() => complete(false), timeoutMs);
+  const timer = setTimeout(() => complete('timeout'), timeoutMs);
   streams.set(streamId, {
     item: (value) => {
-      if (record(value)['type'] === 'baseline') complete(true);
+      if (record(value)['type'] === 'baseline') complete('healthy');
     },
-    end: () => complete(false),
+    end: () => complete('dropped'),
   });
   try {
     socket.send({
@@ -40,7 +42,7 @@ function openProbe(
       payload: { args: {} },
     });
   } catch {
-    queueMicrotask(() => complete(false));
+    queueMicrotask(() => complete('dropped'));
   }
   return cancel;
 }
@@ -50,7 +52,7 @@ export function watchLiveRoute(options: {
   streams: Parameters<typeof openProbe>[1];
   timeoutMs: number;
   watchIdle: boolean;
-  lost(): void;
+  lost(reason: Exclude<ProbeResult, 'healthy'>): void;
 }) {
   let lastFrameAt = Date.now();
   let timer: ReturnType<typeof setTimeout> | undefined;
@@ -64,11 +66,11 @@ export function watchLiveRoute(options: {
       options.socket,
       options.streams,
       Math.min(options.timeoutMs, LIVE_PROBE_MS),
-      (ok) => {
+      (result) => {
         cancel = undefined;
         const verified = afterCheck;
         afterCheck = undefined;
-        if (!ok) return options.lost();
+        if (result !== 'healthy') return options.lost(result);
         schedule();
         verified?.();
       },

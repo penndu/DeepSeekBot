@@ -25,6 +25,7 @@ import {
 } from './encrypted-carrier';
 
 const HEAD_START_MS = 500;
+export const ROUTE_HEALTH_INTERVAL_MS = 20_000;
 export const ROUTE_PROBE_TIMEOUT_MS = 2_500;
 export const ROUTE_SWITCH_COOLDOWN_MS = 60_000;
 type Probe =
@@ -129,6 +130,7 @@ async function* routeCandidates(
   routes: readonly string[],
   probe: (route: string) => Promise<Probe>,
   signal: AbortSignal,
+  deferred?: string,
 ) {
   if (routes.length < 2) {
     yield* routes;
@@ -152,6 +154,7 @@ async function* routeCandidates(
     const tried = new Set<string>();
     const fallback = new Map<string, 'unchecked' | 'silent'>();
     for (const { route, early } of checks) {
+      if (route === deferred) continue;
       const result = await early;
       if (signal.aborted) return;
       if (
@@ -174,7 +177,9 @@ async function* routeCandidates(
       const entry = completed[index];
       if (entry === undefined || tried.has(entry.route)) continue;
       const { route, result } = entry;
-      if (result.status === 'ready' || result.status === 'refused') yield route;
+      if (result.status === 'refused') yield route;
+      else if (route === deferred) continue;
+      else if (result.status === 'ready') yield route;
       else if (result.status === 'unchecked' || result.status === 'silent')
         fallback.set(route, result.status);
     }
@@ -184,6 +189,12 @@ async function* routeCandidates(
         if (fallback.get(route) === status) yield route;
       }
     }
+    if (
+      deferred !== undefined &&
+      !signal.aborted &&
+      completed.some(({ route, result }) => route === deferred && result.status !== 'wrong-host')
+    )
+      yield deferred;
   } finally {
     clearTimeout(timer);
   }
@@ -192,6 +203,7 @@ async function* routeCandidates(
 export async function selectRoute(options: {
   routes: readonly string[];
   preferred?: string;
+  deferred?: string;
   signal: AbortSignal;
   probe(route: string): Promise<Probe>;
   verify(route: string): Promise<unknown>;
@@ -214,6 +226,7 @@ export async function selectRoute(options: {
       return result;
     },
     options.signal,
+    options.deferred,
   );
   const ordered = (async function* () {
     if (options.preferred !== undefined) yield options.preferred;
@@ -254,7 +267,9 @@ export function createRouteSelection(observation: {
     const previous = observation.checks.get(route);
     const result = await probeRoute(observation.options, route, signal);
     if (
-      result.status === 'silent' &&
+      (result.status === 'silent' ||
+        result.status === 'wrong-host' ||
+        result.status === 'refused') &&
       !signal.aborted &&
       isCurrent() &&
       observation.hasRoute(route) &&
@@ -262,9 +277,9 @@ export function createRouteSelection(observation: {
     ) {
       observation.checks.set(
         route,
-        result.reason === undefined
-          ? { status: 'unreachable' }
-          : { status: 'unreachable', reason: result.reason },
+        result.status === 'silent' && result.reason !== undefined
+          ? { status: 'unreachable', reason: result.reason }
+          : { status: 'unreachable' },
       );
       observation.publish();
     }
@@ -278,6 +293,7 @@ export function createRouteSelection(observation: {
     async pick(input: {
       routes: readonly string[];
       preferred?: string;
+      deferred?: string;
       verify(route: string, signal: AbortSignal): Promise<unknown>;
       isCurrent(): boolean;
     }) {
@@ -333,14 +349,24 @@ export function createRouteRecovery() {
       if (routes.length === 0) return;
       const active = new AbortController();
       controller = active;
+      const backOff = (route: string) => {
+        const attempts = (silent.get(route)?.attempts ?? 0) + 1;
+        silent.set(route, {
+          attempts,
+          until: now + ROUTE_HEALTH_INTERVAL_MS * 2 ** Math.min(attempts - 1, 5),
+        });
+      };
       try {
         const checks = routes.map(async (route) => {
           const result = await options.probe(route, active.signal);
-          if (!active.signal.aborted && options.isCurrent()) {
-            const attempts = (silent.get(route)?.attempts ?? 0) + 1;
-            if (result.status === 'silent' || result.status === 'wrong-host')
-              silent.set(route, { attempts, until: now + 20_000 * 2 ** Math.min(attempts, 5) });
-          }
+          if (
+            !active.signal.aborted &&
+            options.isCurrent() &&
+            (result.status === 'silent' ||
+              result.status === 'wrong-host' ||
+              result.status === 'refused')
+          )
+            backOff(route);
           return result;
         });
         for (const [index, route] of routes.entries()) {
@@ -353,8 +379,7 @@ export function createRouteRecovery() {
             silent.delete(route);
             return route;
           }
-          const attempts = (silent.get(route)?.attempts ?? 0) + 1;
-          silent.set(route, { attempts, until: now + 20_000 * 2 ** Math.min(attempts, 5) });
+          backOff(route);
         }
       } finally {
         active.abort();
