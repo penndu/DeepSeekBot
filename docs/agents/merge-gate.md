@@ -28,6 +28,7 @@ gate status <pr> [--json]
 - **The PR must target `main`.** A stacked PR waits until its base has landed.
 - **Reverts go first.** `--lane priority` is reserved for reverts.
 - **Only same-repository writers.** The gate refuses PRs from forks, PRs whose author isn't an owner, member or collaborator, and PRs whose origin it can't establish. Those go through Vain.
+- **Verifier changes go through Vain.** The gate drops PRs that change the `scripts` field of `package.json`, lint, format or typecheck configuration, check baselines, or any script the lint, format and typecheck chains run, including that script's imports. It traces those scripts from `main`, not from the PR.
 - **Guardrail paths go through Vain.** The gate drops a PR that touches human merge guardrail paths (the `oneWayDoor` areas in `scripts/ci-plan.mjs`, including the gate itself) or carries `needs-human`. Pre-merge Evidence (#5772) will let permission changes through once it exists. Until then, Vain lands them the existing way.
 
 The gate runs `pnpm install --frozen-lockfile`, lint, format check and typecheck. It stops at the first failure, and `ci:status` prints that job's last lines. Tests, build and the rest of the CI Plan aren't part of the gate; they run in Post-merge Verification.

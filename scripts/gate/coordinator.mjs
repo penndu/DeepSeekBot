@@ -16,6 +16,7 @@ import {
 import { runJob, splitScriptJob, THIN_GATE_JOBS } from './jobs.mjs';
 import { entryFor, foldEntries, latestRun, nextEntry, validLane } from './queue.mjs';
 import { lockInputsKey, storePlan } from './store.mjs';
+import { verifierChanges } from './verifier.mjs';
 
 const ACTIVE = new Set(['queued', 'running']);
 const HUMAN_LABEL = 'needs-human';
@@ -138,7 +139,11 @@ export function createGate({
       ledger.append('dropped', entry.pr, { entrySeq: entry.queuedSeq, reason: 'head-moved' });
       return;
     }
-    const guarded = changedPaths(repo, base, head).filter((path) => humanArea(path));
+    const changed = changedPaths(repo, base, head);
+    const guarded = [
+      ...changed.filter((path) => humanArea(path)),
+      ...verifierChanges({ repo, base, head, changed }),
+    ];
     if (guarded.length > 0) {
       ledger.append('dropped', entry.pr, {
         entrySeq: entry.queuedSeq,

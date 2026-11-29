@@ -122,7 +122,13 @@ Every Candidate Commit is treated as untrusted, including commits written by our
 - Verification Jobs receive no live-model, signing, release or deploy credentials.
 - Linux jobs run in a fresh container that is discarded afterwards. Jobs after install also run without network. They run as the gate's own unprivileged user. The gate clone's refs and objects are mounted read-only.
 - Windows and macOS jobs run as a dedicated CI user, separate from development lanes.
-- The checks a Candidate Commit runs come from the Candidate Commit, as in any CI. A PR could weaken its own lint or test scripts. That is why changes to the verification definitions are human merge guardrail paths: the gate itself, the CI Plan, and merge policy (the `oneWayDoor` areas in `scripts/ci-plan.mjs`). A PR that touches them never passes the gate and lands only through Vain. The gate classifies those paths with its own trusted copy of the rules, not the Candidate Commit's copy.
+- The checks a Candidate Commit runs come from the Candidate Commit, as in any CI. A PR could weaken its own lint or test scripts. That is why changes to the verification definitions are human merge guardrail paths: the gate itself, the CI Plan, and merge policy (the `oneWayDoor` areas in `scripts/ci-plan.mjs`). A PR that touches them never passes the gate and lands only through Vain. The verification definitions themselves are guardrail paths too:
+  - the `scripts` field of `package.json` (dependency changes don't count);
+  - lint, format and typecheck configuration (`.oxlintrc*`, `.oxfmtrc*`, `tsconfig*.json`, check baselines, `scripts/lint-rules/**`, `scripts/guardrails.json`);
+  - every script the lint, format and typecheck chains run, with its relative imports, traced from `main`'s `package.json`.
+
+  Without this, a PR could relax a check and then pass the relaxed check. The gate classifies those paths with its own trusted copy of the rules, not the Candidate Commit's copy.
+
 - The gate admits only same-repository PRs by owners, members or collaborators. It reads this from GitHub and refuses when it can't establish it, matching the human-merge policy for forks and non-writers.
 - Delegated Landing asks the coordinator to re-check the PR's full eligibility immediately before pushing. It runs from a trusted client clone on `main`, never from a PR checkout.
 - Checks after install see the worktree read-only. A failure before a run starts is retried with backoff, so other entries proceed. After three failed attempts the entry is dropped.

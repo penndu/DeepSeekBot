@@ -10,6 +10,7 @@ import { delegatedLanding } from '../gate/client.mjs';
 import { checkPull, createGate, forStore, jobStages } from '../gate/coordinator.mjs';
 import { readOnlyGitHub } from '../gate/github.mjs';
 import { exportLockInputs, lockInputsKey, storePlan } from '../gate/store.mjs';
+import { verifierChanges, verifierFiles } from '../gate/verifier.mjs';
 import { openLedger } from '../gate/ledger.mjs';
 import { foldEntries, nextEntry } from '../gate/queue.mjs';
 import { createGateServer } from '../gate/server.mjs';
@@ -612,4 +613,83 @@ it('mounts the worktree and its git metadata read-only for check jobs', () => {
     '/r/.git:/r/.git:ro',
     '/r/.git/worktrees/x:/r/.git/worktrees/x',
   ]);
+});
+
+function verifierWorld() {
+  const world = setup();
+  const repo = world.world.coordinatorRepo;
+  const files = {
+    'package.json': JSON.stringify({
+      scripts: {
+        lint: 'node scripts/a.mjs && pnpm extra:check',
+        'extra:check': 'node scripts/c.mjs',
+      },
+      dependencies: { x: '1' },
+    }),
+    'scripts/a.mjs': "import { b } from './b.mjs';\nb();\n",
+    'scripts/b.mjs': 'export function b() {}\n',
+    'scripts/c.mjs': 'process.exit(0);\n',
+    'scripts/unrelated.mjs': 'process.exit(0);\n',
+  };
+  mkdirSync(join(repo, 'scripts'), { recursive: true });
+  for (const [path, text] of Object.entries(files)) writeFileSync(join(repo, path), text);
+  git(repo, 'add', '.');
+  git(
+    repo,
+    '-c',
+    'user.name=Dev',
+    '-c',
+    'user.email=dev@example.invalid',
+    'commit',
+    '-qm',
+    'verifier base',
+  );
+  const base = git(repo, 'rev-parse', 'HEAD');
+  const change = (path, text) => {
+    git(repo, 'checkout', '-q', '--detach', base);
+    writeFileSync(join(repo, path), text);
+    git(repo, 'add', path);
+    git(
+      repo,
+      '-c',
+      'user.name=Dev',
+      '-c',
+      'user.email=dev@example.invalid',
+      'commit',
+      '-qm',
+      `change ${path}`,
+    );
+    const head = git(repo, 'rev-parse', 'HEAD');
+    return verifierChanges({ repo, base, head, changed: [path] });
+  };
+  return { repo, base, change };
+}
+
+it('traces the lint chain, its imports and nested pnpm scripts from the trusted base', () => {
+  const { repo, base } = verifierWorld();
+  expect([...verifierFiles(repo, base)].sort()).toEqual([
+    'scripts/a.mjs',
+    'scripts/b.mjs',
+    'scripts/c.mjs',
+  ]);
+});
+
+it('treats changes to the verifier as needing Vain and leaves ordinary changes alone', () => {
+  const { change } = verifierWorld();
+  expect(change('scripts/b.mjs', 'export function b() { process.exit(0); }\n')).toEqual([
+    'scripts/b.mjs',
+  ]);
+  expect(change('scripts/c.mjs', '\n')).toEqual(['scripts/c.mjs']);
+  expect(change('tsconfig.json', '{}\n')).toEqual(['tsconfig.json']);
+  expect(change('scripts/unrelated.mjs', '\n')).toEqual([]);
+  const scripts = JSON.stringify({ scripts: { lint: 'true' }, dependencies: { x: '1' } });
+  expect(change('package.json', scripts)).toEqual(['package.json#scripts']);
+  const dependency = JSON.stringify({
+    scripts: {
+      lint: 'node scripts/a.mjs && pnpm extra:check',
+      'extra:check': 'node scripts/c.mjs',
+    },
+    dependencies: { x: '2' },
+  });
+  expect(change('package.json', dependency)).toEqual([]);
 });
