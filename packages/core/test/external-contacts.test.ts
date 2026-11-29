@@ -313,3 +313,20 @@ it('drops a blocked group sender at the explicit grant receiver', async () => {
     expect.objectContaining({ messageId: 'om-grant-before-block' }),
   ]);
 });
+
+it('refuses the request list and review through the real Bridge for a member and a Bot caller', async () => {
+  const f = await enabledFixture();
+  for (const caller of [f.human, { ...owner, caller: 'bot' as const }]) {
+    const methods = f.methods(caller);
+    expect(await methods.pairingRequests({})).toMatchObject({
+      ok: false,
+      error: { code: 'permission-required' },
+    });
+    expect(
+      await methods.pairingReview({
+        slug: 'ada',
+        input: { kind: 'reject', id: crypto.randomUUID(), expectedRevision: 1 },
+      }),
+    ).toMatchObject({ ok: false, error: { code: 'permission-required' } });
+  }
+});

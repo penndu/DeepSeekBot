@@ -1428,6 +1428,28 @@
       "commands": ["external-contacts", "external-contact-block", "external-contact-unblock"]
     },
     {
+      "id": "team-pairing-requests",
+      "description": "List pending Chat pairing requests and their count by Bot. Approve with a Host external role, re-approve an existing pairing, or reject.",
+      "scope": "Host",
+      "surfaces": [
+        "setting:packages/client/src/client/team-workbench/pairing-request-dialogs.tsx:{appOnlyText(t, request)}",
+        "setting:packages/client/src/client/team-workbench/pairing-request-dialogs.tsx:{other.name}",
+        "setting:packages/client/src/client/team-workbench/pairing-request-dialogs.tsx:{t('team.requests.approvedNone')}",
+        "setting:packages/client/src/client/team-workbench/pairing-request-dialogs.tsx:{t('team.requests.reach.all')}",
+        "setting:packages/client/src/client/team-workbench/pairing-request-dialogs.tsx:{t('team.requests.reach.only', { bot })}",
+        "setting:packages/client/src/client/team-workbench/pairing-request-dialogs.tsx:{t('team.requests.reach.pick')}",
+        "setting:packages/client/src/client/team-workbench/pairing-request-dialogs.tsx:{t('team.requests.role')}",
+        "setting:packages/client/src/client/team-workbench/pairing-requests-section.tsx:{t('team.externalContacts.title')}",
+        "setting:packages/client/src/client/team-workbench/pairing-requests-section.tsx:{t('team.requests.app')}",
+        "setting:packages/client/src/client/team-workbench/pairing-requests-section.tsx:{t('team.requests.bot')}",
+        "setting:packages/client/src/client/team-workbench/pairing-requests-section.tsx:{t('team.requests.conversation')}",
+        "setting:packages/client/src/client/team-workbench/pairing-requests-section.tsx:{t('team.requests.expires')}",
+        "setting:packages/client/src/client/team-workbench/pairing-requests-section.tsx:{t('team.requests.reference')}",
+        "setting:packages/client/src/client/team-workbench/pairing-requests-section.tsx:{t('team.requests.requested')}"
+      ],
+      "commands": ["pairing-requests", "pairing-review"]
+    },
+    {
       "id": "team-external-roles",
       "description": "Host-level external roles in the Team workbench. List roles, their Bot scope, pairing capabilities and behavior rules with external-roles; create one with external-role-create --input-stdin and change its name, Bot scope, capabilities or behavior rules with external-role-update --input-stdin. Read a contact's live status and effective capabilities on a Bot with external-contact-access <bot-id> --binding <binding-id> --actor <actor-id>; list a Bot's pairings and their role with pairing-list <bot-id>.",
       "scope": "Host",

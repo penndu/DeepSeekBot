@@ -652,6 +652,7 @@ export function changeSenderAccess(
         capabilities: [],
         revision: pairing.revision + 1,
         reassignedAt: at,
+        ...(reviewer ? { chatScope: 'binding' } : {}),
         updatedAt: at,
         reviewedBy: reviewer ? 'paired-reviewer' : 'authenticated-web',
         reviewerActorId: reviewer?.actorId,

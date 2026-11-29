@@ -218,7 +218,8 @@ export const HOST_ADMIN_COMMANDS = [
   },
   {
     command: 'pairing-review',
-    description: 'approve, reject or revoke an IM pairing request (revoke needs --confirm)',
+    description:
+      'approve, reapprove, reject or revoke an IM pairing request (revoke needs --confirm)',
   },
 ] as const;
 
@@ -302,7 +303,7 @@ const POSITIONAL_NAMES: Record<number, string> = {
 };
 
 interface PairingReview {
-  kind: 'approve' | 'reject' | 'revoke';
+  kind: 'approve' | 'reapprove' | 'reject' | 'revoke';
   capabilities?: PairingCapability[];
   delegable?: boolean;
   roleId?: string;
@@ -458,8 +459,8 @@ function validate(
     usage('telemetry-set needs exactly one of --enabled or --disabled.');
   if (command !== 'pairing-review') return undefined;
   const kind = values.decision;
-  if (kind !== 'approve' && kind !== 'reject' && kind !== 'revoke')
-    usage('--decision must be approve, reject or revoke.');
+  if (kind !== 'approve' && kind !== 'reapprove' && kind !== 'reject' && kind !== 'revoke')
+    usage('--decision must be approve, reapprove, reject or revoke.');
   const roles = (values.role ?? []).map((role) => role.trim()).filter(Boolean);
   const capabilities = (values.capability ?? []).map((capability) => capability.trim());
   for (const capability of capabilities)
@@ -467,6 +468,11 @@ function validate(
       usage(`--capability must be one of ${pairingCapabilities.join(', ')}.`);
   if (values.delegable === true && (kind !== 'approve' || capabilities.length === 0))
     usage('--delegable only applies to --decision approve with --capability.');
+  if (kind === 'reapprove') {
+    if (roles[0] === undefined || roles.length !== 1 || capabilities.length > 0)
+      usage('Reapprove needs exactly one --role <role-id>.');
+    return { kind, roleId: roles[0] };
+  }
   if (kind !== 'approve') {
     if (roles.length > 0 || capabilities.length > 0)
       usage('--role and --capability only apply to --decision approve.');
@@ -946,7 +952,12 @@ export async function runHostAdminCommand(
           },
         }),
       );
-      return { pairing: pairingSummary(result['pairing']) };
+      return {
+        pairing: pairingSummary(result['pairing']),
+        ...(Array.isArray(result['otherBotSlugs'])
+          ? { otherBotSlugs: result['otherBotSlugs'] }
+          : {}),
+      };
     }
   }
 }

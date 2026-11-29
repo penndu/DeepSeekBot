@@ -7,6 +7,7 @@ export type TeamSectionGroupId = 'people' | 'resources' | 'permissions' | 'setti
 export type TeamSectionId =
   | 'members'
   | 'externalContacts'
+  | 'requests'
   | 'bots'
   | 'channels'
   | 'roles'
@@ -18,6 +19,7 @@ export interface TeamSectionContext {
   readonly roles: readonly TeamRole[];
   readonly members: readonly TeamMember[];
   readonly imConnections?: boolean;
+  readonly requests?: number | undefined;
 }
 
 export interface TeamSectionGroup {
@@ -62,6 +64,15 @@ export const TEAM_SECTIONS: readonly TeamSection[] = [
     priority: 3,
     visible: ({ view }) => view !== undefined && canManageContacts(view.viewer),
     count: () => undefined,
+  },
+  {
+    id: 'requests',
+    group: 'people',
+    icon: 'user-plus',
+    label: 'team.requests.title',
+    priority: 3,
+    visible: ({ view }) => view?.viewer.owner === true,
+    count: ({ requests }) => (requests === 0 ? undefined : requests),
   },
   {
     id: 'bots',

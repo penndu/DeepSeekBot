@@ -226,7 +226,12 @@ export function ListColumn<Filter extends string = never>({
 }): ReactElement {
   const filterId = useId();
   return (
-    <section aria-label={title} {...stylex.props(styles.list)} data-team-list="">
+    <section
+      aria-label={title}
+      {...stylex.props(styles.list)}
+      data-team-list=""
+      data-panel-columns=""
+    >
       <PanelHeader
         label={title}
         badge={

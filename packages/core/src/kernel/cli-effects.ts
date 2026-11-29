@@ -427,6 +427,7 @@ export const CLI_EFFECTS = {
   'overview-memory': { effects: read, brokerRead: true },
   'overview-usage': { effects: read, brokerRead: true },
   'pairing-list': { effects: read, brokerRead: true },
+  'pairing-requests': { effects: read, brokerRead: false },
   'pairing-review': { effects: management, brokerRead: false },
   'pairing-status': { effects: write, brokerRead: false },
   pairings: { effects: read, brokerRead: true },

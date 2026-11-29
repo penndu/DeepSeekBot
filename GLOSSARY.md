@@ -765,11 +765,11 @@ The messages an enabled external identity Binding admits without any per-convers
 _Avoid_: all messages, authorized traffic, open intake
 
 **External User Role**:
-A PersonaBot's policy for a paired external IM person, containing natural-language behavior permissions and explicit Host-checked management capabilities, which may be empty. The behavior policy guides the model through an on-demand current-permission lookup, not automatic per-message role injection; ordinary chatting and management authority do not implicitly grant one another.
+A Host-level policy for external IM contacts. It lists the PersonaBots the role covers, the behavior rules a model can look up, and any explicit Host-checked management capabilities. A role-wide Chat pairing lets the same verified contact speak to covered Bots, subject to person blocks. Pairing Reviewer authority stays within the pairing's original Bot and App Binding.
 _Avoid_: native DSH role, resource ACL, administrator (for every role)
 
 **Chat pairing**:
-A Human-reviewed association of one external person with a Role for one PersonaBot and its current authenticated App Binding. It is reusable across allowed conversations in that scope, with a fresh question required after approval; it does not transfer to another Bot, App, platform or replacement Binding.
+An approved association between an external contact and an External User Role. A new Host Owner approval or explicit re-approval grants chat access to the role's covered Bots where the Apps recognize the same verified contact. A person block overrides that access for its Bot. Earlier Slack pairings keep their existing cross-Bot reach. Other earlier pairings and new approvals or role assignments made by Pairing Reviewers stay within the original Bot and App Binding. After approval the contact must send a fresh message.
 _Avoid_: conversation membership, account-wide administrator, saved pending instruction
 
 **Pairing Reviewer**:

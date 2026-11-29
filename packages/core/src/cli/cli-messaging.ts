@@ -6,6 +6,7 @@ import type { BotCreateCliIo } from './bot-create-cli.js';
 import { CliLiveError } from './cli-live-error.js';
 
 export const MESSAGING_COMMANDS = [
+  { command: 'pairing-requests', description: 'list pending conversation pairing requests' },
   { command: 'external-contacts', description: 'list external contacts and their Bot access' },
   {
     command: 'external-contact-block',
@@ -273,6 +274,7 @@ export async function prepareMessaging(
           ? 'a Channel id'
           : 'a Bot id';
   const hostCommand =
+    command === 'pairing-requests' ||
     command === 'external-contacts' ||
     command === 'external-roles' ||
     command === 'external-role-create' ||
@@ -333,6 +335,7 @@ export async function prepareMessaging(
       uuid(values.binding, '--binding');
       required(values.actor, '--actor');
       break;
+    case 'pairing-requests':
     case 'external-roles':
     case 'external-role-create':
     case 'external-role-update':
@@ -432,6 +435,14 @@ export async function runMessaging(operation: MessagingOperation, rpc: Rpc): Pro
   };
   const requestId = values['request-id'] ?? `cli-${randomUUID()}`;
   switch (command) {
+    case 'pairing-requests':
+      return rpc('pairingRequests', {
+        botSlugs:
+          values['bot-slugs']
+            ?.split(',')
+            .map((slug) => slug.trim())
+            .filter(Boolean) ?? [],
+      });
     case 'external-contacts':
       return rpc('externalContacts', {
         query: {

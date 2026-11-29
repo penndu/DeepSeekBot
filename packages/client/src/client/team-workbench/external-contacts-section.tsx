@@ -17,6 +17,7 @@ import { NavItem } from '../ds/nav-item.js';
 import { Note } from '../ds/note.js';
 import { SettingsRow, SettingsSection } from '../ds/settings-row.js';
 import { Tag } from '../ds/tag.js';
+import { space } from '../ds/tobs.stylex.js';
 import type { BotHarnessTranslate } from '../locale.js';
 import { useMountedResource } from '../mounted-resource.js';
 import { ContactBotTags, useContactBlock } from './external-contact-block.js';
@@ -30,15 +31,23 @@ import {
 } from './external-contact-model.js';
 import type { BotEntry } from './external-roles-section.js';
 import { DetailColumn, EmptyDetail, ListColumn, PanelGap } from './frame.js';
+import { matchesPerson, type PersonFocus } from './pairing-request-model.js';
 
-const styles = stylex.create({ contents: { display: 'contents' } });
+const styles = stylex.create({
+  contents: { display: 'contents' },
+  controls: { display: 'inline-flex', flexWrap: 'wrap', gap: space.x2 },
+});
 
 export function ExternalContactsSection({
   call,
   t,
+  focus,
+  onOpenRequest,
 }: {
   call: BridgeCall;
   t: BotHarnessTranslate;
+  focus?: PersonFocus | undefined;
+  onOpenRequest?: ((focus: PersonFocus) => void) | undefined;
 }): ReactElement {
   const [contacts, setContacts] = useState<readonly ExternalContact[]>([]);
   const [bots, setBots] = useState<readonly BotEntry[]>([]);
@@ -51,11 +60,11 @@ export function ExternalContactsSection({
   const [status, setStatus] = useState<ExternalContactStatusFilter>('all');
   const [botSlugs, setBotSlugs] = useState<readonly string[]>([]);
 
-  const load = async (signal?: AbortSignal): Promise<void> => {
+  const load = async (signal?: AbortSignal): Promise<readonly ExternalContact[]> => {
     const host = bridgeHost(call, signal);
     const result = await readExternalContacts(host, { botSlugs: [...botSlugs], status });
-    if (signal?.aborted === true) return;
-    setContacts(result.contacts);
+    if (signal?.aborted !== true) setContacts(result.contacts);
+    return result.contacts;
   };
 
   const mount = useMountedResource<HTMLDivElement>(() => {
@@ -80,10 +89,19 @@ export function ExternalContactsSection({
   const list = useMountedResource<HTMLDivElement>(() => {
     const controller = new AbortController();
     void load(controller.signal)
-      .then(() => {
+      .then((loaded) => {
         if (controller.signal.aborted) return;
         setFailed(false);
         setReady(true);
+        if (focus === undefined || selected !== undefined) return;
+        const match = loaded.find((item) =>
+          matchesPerson(
+            focus,
+            item.actorId,
+            item.bots.map((bot) => bot.slug),
+          ),
+        );
+        if (match !== undefined) setSelected(match.id);
       })
       .catch(() => {
         if (!controller.signal.aborted) setFailed(true);
@@ -94,7 +112,14 @@ export function ExternalContactsSection({
   const names = new Map(bots.map((bot) => [bot.slug, bot.name]));
   const botName = (slug: string): string => names.get(slug) ?? slug;
   const roleName = (id: string): string => roles.get(id) ?? id;
-  const block = useContactBlock({ call, t, botName, onChanged: () => load() });
+  const block = useContactBlock({
+    call,
+    t,
+    botName,
+    onChanged: async () => {
+      await load();
+    },
+  });
 
   const needle = query.trim().toLocaleLowerCase();
   const shown = contacts.filter(
@@ -231,7 +256,25 @@ export function ExternalContactsSection({
                         roles: bot.roleIds.map(roleName).join(', '),
                       })
                 }
-                control={block.control(contact, bot)}
+                control={
+                  bot.status === 'requested' && onOpenRequest !== undefined ? (
+                    <span {...stylex.props(styles.controls)}>
+                      <Button
+                        size="sm"
+                        variant="outline"
+                        data-external-contact-request={bot.slug}
+                        onClick={() =>
+                          onOpenRequest({ actorId: contact.actorId, botSlug: bot.slug })
+                        }
+                      >
+                        {t('team.requests.openRequest')}
+                      </Button>
+                      {block.control(contact, bot)}
+                    </span>
+                  ) : (
+                    block.control(contact, bot)
+                  )
+                }
                 data={{ 'data-external-contact-bot': bot.slug }}
               >
                 <ContactBotTags t={t} bot={bot} />
