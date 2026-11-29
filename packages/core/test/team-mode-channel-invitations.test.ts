@@ -61,6 +61,7 @@ describe('M14 invitation access', { timeout: 60_000 }, () => {
       if (authority === 'manager') {
         const role = f.team.roles.create(owner, 'M14 manager', ['channels.manageAll']).role;
         f.team.roles.set(owner, f.human.humanId, [role.roleId]);
+        f.team.channelAccess.visibilitySet(owner, group.id, { kind: 'roles', roleIds: ['member'] });
       } else if (authority !== 'owner' && authority !== 'channel-owner') {
         f.team.channelAccess.addMember(owner, group.id, 'bob');
         if (authority === 'admin') f.team.channelAccess.adminsSet(owner, group.id, ['bob']);

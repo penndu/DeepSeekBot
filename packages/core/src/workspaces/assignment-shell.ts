@@ -2,7 +2,7 @@ import type { Context } from '@deepseek-ai/cordis';
 import type { Agent } from '@deepseek-ai/dsh-agent';
 import type { ShellExecutor } from '@deepseek-ai/dsh-shell';
 import type { DshAgentPresetHost } from '../runtime/dsh-bot-agent-adapter.js';
-import { ACTIVE_FIBER_STATE } from '../runtime/cordis-fiber-state.js';
+import { ACTIVE_FIBER_STATE } from '../kernel/cordis-fiber-state.js';
 import { pluginShellTools, presetShells } from './orchestrator-file-tools.js';
 
 export async function installAssignmentShell(

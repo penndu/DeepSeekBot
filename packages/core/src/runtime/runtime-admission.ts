@@ -4,7 +4,7 @@ import type {
   PendingAutoContinue,
   DmContinuation,
 } from './orchestrator-continuation.js';
-import { GROUP_MENTION_REMINDER } from './inbound-envelope.js';
+import { GROUP_MENTION_REMINDER } from '../prompts/inbound-envelope.js';
 import type { TobCliTurn } from '../kernel/tob-cli-request.js';
 import type { TeamService } from '../team/service.js';
 import { botOwner } from '../team-policy/bot-access.js';

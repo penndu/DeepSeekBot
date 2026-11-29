@@ -1,6 +1,6 @@
 import type { TurnTargetSwitchReason } from '@botharness/host-protocol/turn-target';
 import { engineAccountKey } from '@botharness/host-protocol/subscription-engine';
-import { EngineRefusal, type EngineId } from '../engines/engine-session.js';
+import type { EngineId } from '../engines/engine-session.js';
 import { createMemoryFallbackOverrides, type FallbackOverrideStore } from './fallback-overrides.js';
 import type { ModelRoute, PersonaBotModelPlan } from './presets.js';
 import type { RestingRoute, RestReason, RouteRests } from './route-rest.js';
@@ -68,20 +68,6 @@ export function routingTargetRestKey(target: RoutingTarget): string {
   return target.kind === 'engine'
     ? JSON.stringify(['engine', engineAccountKey(target.engine, target.accountId)])
     : JSON.stringify(['route', target.route.provider, target.route.model]);
-}
-
-export function unavailableRoutingEngine(error: unknown): boolean {
-  return (
-    error instanceof EngineRefusal &&
-    [
-      'engine-not-installed',
-      'engine-account-not-found',
-      'engine-signed-out',
-      'engine-not-subscription',
-      'unknown-model',
-      'unknown-effort',
-    ].includes(error.code)
-  );
 }
 
 function groupSwitchReason(rests: readonly RestingRoute[]) {

@@ -118,6 +118,7 @@ export interface WireSessionLink {
 }
 
 export interface ChannelWireMessage extends WireMessage {
+  privateAccessNotice?: true;
   sessionLinks?: readonly WireSessionLink[];
   turnTargets?: TurnTarget[];
   turnModelSwitch?: SessionTurnModelSwitch;
@@ -481,6 +482,17 @@ export interface ChannelAssignmentSummary {
   updatedAt: string;
 }
 
+export const PRIVATE_ACCESS_NOTICE_CHANNEL_PREFIX = 'private-access-notices-';
+
+export function isPrivateAccessNoticeChannel(
+  channel: Pick<ChannelListItem, 'id' | 'humanParticipants'>,
+): boolean {
+  return (
+    channel.id.startsWith(PRIVATE_ACCESS_NOTICE_CHANNEL_PREFIX) &&
+    channel.humanParticipants?.length === 1
+  );
+}
+
 export interface ChannelListItem {
   id: string;
   createdAt?: string;
@@ -728,6 +740,7 @@ export interface QuestionAnswer {
 }
 
 export interface TimelineMessage {
+  privateAccessNotice?: true;
   contentPurge?: unknown;
   id: string;
   body: string;

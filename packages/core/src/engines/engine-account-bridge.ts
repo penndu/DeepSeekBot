@@ -7,11 +7,11 @@ import type { HumanContext } from '../humans/context.js';
 import {
   canManageModelSources,
   invalidInput,
-  modelFailure,
   requireModelSources,
 } from '../models/provider-bridge.js';
 import { engineAccountFilter } from '../team/models.js';
 import type { EngineHost } from './engine-host.js';
+import { modelFailure } from './model-failure.js';
 import { EngineRefusal } from './engine-session.js';
 
 type Accounts = Pick<

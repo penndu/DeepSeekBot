@@ -1,3 +1,4 @@
+import { isPrivateAccessNoticeChannel } from '@botharness/host-protocol/wire';
 import type { ChannelStore } from '../channels/store.js';
 import { TeamError } from '../team-policy/error.js';
 import { channelBotReception } from './channel-bots.js';
@@ -37,6 +38,8 @@ export function bindTeamChannelAccess(
         return;
       }
       const channel = channels.get(id);
+      if (channel && isPrivateAccessNoticeChannel(channel))
+        throw new TeamError('channel-post-restricted');
       if (channel?.botSlug && team.bots.available) team.bots.requireDmPost(human, channel);
       if (channel?.type !== 'group' && !channel?.humanParticipants) return;
       team.channelAccess.requirePolicy(human, id, 'post');

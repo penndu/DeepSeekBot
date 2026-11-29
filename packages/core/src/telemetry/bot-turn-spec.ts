@@ -1,4 +1,4 @@
-import { CONTEXT_SOURCES, type ContextSource } from '../runtime/context-source-names.js';
+import { CONTEXT_SOURCES, type ContextSource } from './context-source-names.js';
 
 export const BOT_TURN_ROLES = ['orchestrator', 'assignment', 'other'] as const;
 export const BOT_TURN_OUTCOMES = ['completed', 'failed', 'cancelled', 'other'] as const;
