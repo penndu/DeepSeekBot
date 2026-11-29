@@ -137,6 +137,7 @@ export interface OrchestratorAssignmentAccess {
     routingTarget?: RoutingTarget;
     modelGroupEffort?: string;
     mode?: string;
+    connectorCeiling?: readonly ConnectorCapability[];
   }): AssignmentCreateOutcome;
   refreshRoute?(sessionId: string): Promise<unknown>;
   grants(): WorkspaceGrant[];
