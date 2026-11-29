@@ -10,6 +10,7 @@ import { SettingsRow, SettingsSection } from '../ds/settings-row.js';
 import type { BotHarnessTranslate } from '../locale.js';
 import type { BotEntry } from './external-roles-section.js';
 import {
+  appOnlyText,
   otherBotsInScope,
   requesterName,
   rolesForBot,
@@ -78,7 +79,7 @@ export function ApproveRequestDialog({
   const [roleId, setRoleId] = useState('');
   const eligible = rolesForBot(roles, request.botSlug);
   const role = eligible.find((item) => item.id === roleId);
-  const others = role === undefined ? [] : otherBotsInScope(role, bots, request.botSlug);
+  const others = role === undefined ? [] : otherBotsInScope(role, bots, request);
   const bot = botName(request.botSlug);
   return (
     <FormDialog
@@ -137,9 +138,17 @@ export function ApproveRequestDialog({
           </SettingsSection>
           <SettingsSection
             title={t('team.requests.reach')}
-            description={role === undefined ? undefined : t('team.requests.reach.hint')}
+            description={
+              role === undefined || !request.crossApp ? undefined : t('team.requests.reach.hint')
+            }
           >
-            {role === undefined ? (
+            {!request.crossApp ? (
+              <SettingsRow
+                icon={<Icon name="messages-square" />}
+                title={appOnlyText(t, request)}
+                data={{ 'data-pairing-request-app-only': '' }}
+              />
+            ) : role === undefined ? (
               <SettingsRow title={t('team.requests.reach.pick')} />
             ) : others.length === 0 ? (
               <SettingsRow
@@ -156,7 +165,7 @@ export function ApproveRequestDialog({
                 />
               ))
             )}
-            {role?.botScope.kind === 'all' ? (
+            {request.crossApp && role?.botScope.kind === 'all' ? (
               <SettingsRow
                 icon={<Icon name="plus" />}
                 title={t('team.requests.reach.all')}
@@ -211,10 +220,12 @@ export function RejectRequestDialog({
 export function ApprovedSummary({
   t,
   bot,
+  request,
   others,
 }: {
   t: BotHarnessTranslate;
   bot: string;
+  request: PendingPairingRequest;
   others: readonly BotEntry[];
 }): ReactElement {
   return (
@@ -224,7 +235,13 @@ export function ApprovedSummary({
         title={t('team.requests.approvedOthers')}
         description={others.length === 0 ? undefined : t('team.requests.reach.hint')}
       >
-        {others.length === 0 ? (
+        {!request.crossApp ? (
+          <SettingsRow
+            icon={<Icon name="messages-square" />}
+            title={appOnlyText(t, request)}
+            data={{ 'data-pairing-request-app-only': '' }}
+          />
+        ) : others.length === 0 ? (
           <SettingsRow title={t('team.requests.approvedNone')} />
         ) : (
           others.map((other) => (

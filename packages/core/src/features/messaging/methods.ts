@@ -451,7 +451,9 @@ export function createMessagingBridgeMethods(
       return messagingCall(async (service) => {
         const pairing = await service.reviewPairing(input.data.slug, input.data.input);
         const role =
-          pairing.status === 'approved' && pairing.chatScope === 'role'
+          pairing.status === 'approved' &&
+          pairing.chatScope === 'role' &&
+          service.pairing.reachesOtherApps(pairing.bindingId)
             ? service.externalRoles().find(({ id }) => id === pairing.roleId)
             : undefined;
         const otherBotSlugs = role

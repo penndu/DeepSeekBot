@@ -1,5 +1,6 @@
 import type { HostExternalRole } from '@botharness/host-protocol/external-roles';
 import type { readPairingRequests } from '@botharness/host-client/messaging';
+import { externalPlatformLabel } from '../bridge-source-label.js';
 import type { BotHarnessTranslate } from '../locale.js';
 import { coversBot, refusalCode, STALE_EXTERNAL_ROLE } from './external-role-model.js';
 import type { BotEntry } from './external-roles-section.js';
@@ -52,9 +53,20 @@ export function rolesForBot(
 export function otherBotsInScope(
   role: HostExternalRole,
   bots: readonly BotEntry[],
-  slug: string,
+  request: Pick<PendingPairingRequest, 'botSlug' | 'crossApp'>,
 ): readonly BotEntry[] {
-  return bots.filter((bot) => bot.slug !== slug && coversBot(role.botScope, bot.slug));
+  if (!request.crossApp) return [];
+  return bots.filter((bot) => bot.slug !== request.botSlug && coversBot(role.botScope, bot.slug));
+}
+
+export function appOnlyText(
+  t: BotHarnessTranslate,
+  request: Pick<PendingPairingRequest, 'platform' | 'accountName'>,
+): string {
+  return t('team.requests.reach.app', {
+    platform: externalPlatformLabel(request.platform, t),
+    app: request.accountName,
+  });
 }
 
 export function matchesPerson(

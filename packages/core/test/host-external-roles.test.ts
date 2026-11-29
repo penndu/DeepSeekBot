@@ -505,7 +505,10 @@ it('lists only live conversation requests and returns the role coverage when the
   expect(await methods.pairingRequests({})).toMatchObject({ ok: true, value: { count: 2 } });
   expect(await methods.pairingRequests({ botSlugs: ['ada'] })).toMatchObject({
     ok: true,
-    value: { requests: [{ id: adaRequest.id, status: 'pending' }], count: 1 },
+    value: {
+      requests: [{ id: adaRequest.id, status: 'pending', platform: 'slack', crossApp: true }],
+      count: 1,
+    },
   });
   expect(
     await methods.pairingReview({
@@ -811,4 +814,42 @@ it('keeps a Lark actor ID within its App Binding even after Owner approval', asy
     expectedRoleRevision: created.value.role.revision,
   });
   expect(database.read((db) => senderAdmission(db, bea.slug, bea.event(actorId)))).toBe('refused');
+});
+
+it('reports no other Bots when a Lark approval stays within its App Binding', async () => {
+  const { methods, identity, messaging, addBot } = await setup('feishu');
+  addBot('bea', '');
+  const created = await methods.externalRoleChange({
+    kind: 'create',
+    name: 'Support',
+    botScope: { kind: 'all' },
+  });
+  if (!created.ok) throw new Error(created.error.code);
+  const actorId = 'ou_visitor';
+  const request = messaging.pairing.request(
+    identity.id,
+    fresh(
+      dm('apply', {
+        actor: { kind: 'user', id: actorId },
+        reply: { messageId: 'om-apply', conversationId: 'oc_owner', actorId },
+      }),
+    ),
+    'conversation',
+  );
+  expect(await methods.pairingRequests({})).toMatchObject({
+    ok: true,
+    value: { requests: [{ id: request.id, platform: 'feishu', crossApp: false }], count: 1 },
+  });
+  expect(
+    await methods.pairingReview({
+      slug: 'ada',
+      input: {
+        kind: 'approve',
+        id: request.id,
+        expectedRevision: request.revision,
+        roleId: created.value.role.id,
+        expectedRoleRevision: created.value.role.revision,
+      },
+    }),
+  ).toMatchObject({ ok: true, value: { pairing: { status: 'approved' }, otherBotSlugs: [] } });
 });

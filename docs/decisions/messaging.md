@@ -341,7 +341,7 @@ Both Clients and the CLI use one Host operation to change the person block for a
 
 ## 18. An Owner approval grants chat access within the role's Bot scope
 
-The Requests list shows pending conversation pairings on active Bots with active App Bindings. The Host Owner can filter by Bot, approve with one role that covers the requesting Bot, or reject. Approval returns the other active Bots in the role's scope. The role's scope is a preview of eligible Bots. Access still depends on a matching contact, an available App, conversation policy, and person blocks.
+The Requests list shows pending conversation pairings on active Bots with active App Bindings. The Host Owner can filter by Bot, approve with one role that covers the requesting Bot, or reject. Each request says whether its contact identity reaches other Apps. Approval returns the other active Bots in the role's scope only when it does. Lark, Weixin, and QQ approvals return none, because their actor IDs stay within the App Binding. The role's scope is a preview of eligible Bots. Access still depends on a matching contact, an available App, conversation policy, and person blocks.
 
 New Owner approvals and explicit Owner re-approvals record the role scope on the pairing. Existing Slack pairings preserve their cross-Bot reach from #5587. The Host matches the same verified workspace and current role scope, as before. Other existing pairings keep their original Bot and App Binding scope. A role-wide pairing uses the role's current scope, and the source approval and its App Binding must remain active. The role must still cover the original Bot. The requester must send a fresh message after approval.
 

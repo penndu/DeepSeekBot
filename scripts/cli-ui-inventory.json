@@ -1427,6 +1427,7 @@
       "description": "List pending Chat pairing requests and their count by Bot. Approve with a Host external role, re-approve an existing pairing, or reject.",
       "scope": "Host",
       "surfaces": [
+        "setting:packages/client/src/client/team-workbench/pairing-request-dialogs.tsx:{appOnlyText(t, request)}",
         "setting:packages/client/src/client/team-workbench/pairing-request-dialogs.tsx:{other.name}",
         "setting:packages/client/src/client/team-workbench/pairing-request-dialogs.tsx:{t('team.requests.approvedNone')}",
         "setting:packages/client/src/client/team-workbench/pairing-request-dialogs.tsx:{t('team.requests.reach.all')}",

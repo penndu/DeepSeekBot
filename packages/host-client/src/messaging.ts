@@ -261,7 +261,9 @@ function isPendingPairingRequest(value: unknown): value is PendingPairingRequest
       row['conversationId'],
       row['createdAt'],
       row['expiresAt'],
+      row['platform'],
     ].every((field) => typeof field === 'string') &&
+    typeof row['crossApp'] === 'boolean' &&
     (row['actorName'] === undefined || typeof row['actorName'] === 'string') &&
     (row['conversationKind'] === undefined ||
       row['conversationKind'] === 'dm' ||

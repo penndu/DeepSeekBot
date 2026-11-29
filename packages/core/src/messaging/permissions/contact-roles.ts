@@ -3,7 +3,7 @@ import type { DatabaseSync } from 'node:sqlite';
 import { readMessagingIdentity, type MessagingIdentity } from '../identity.js';
 import type { PairingRequest } from '../pairing.js';
 import { platformPeople } from './people.js';
-import { contactId, hasGlobalContactIds } from '../contact-identity.js';
+import { contactId, hasGlobalContactIds, reachesOtherApps } from '../contact-identity.js';
 import { coversBot } from '../../team-policy/external-contact.js';
 import { readExternalRoleForBot } from './roles.js';
 
@@ -25,7 +25,7 @@ export function externalContactRoles(
       ? [{ pairing: local, role: localRole }]
       : [];
   const global = hasGlobalContactIds(target.platform);
-  if (!global && (target.platform !== 'slack' || !target.contactWorkspaceId)) return roles;
+  if (!reachesOtherApps(target)) return roles;
   const rows = db
     .prepare(`SELECT p.body, p.bot_slug FROM messaging_pairings p
     JOIN messaging_bindings b ON b.id = p.binding_id AND b.bot_slug = p.bot_slug

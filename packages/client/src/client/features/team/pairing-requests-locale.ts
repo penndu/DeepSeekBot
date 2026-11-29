@@ -27,6 +27,8 @@ export const zh = {
   'team.requests.reach.pick': '选好角色后，这里会列出它覆盖的其他 Bot。',
   'team.requests.reach.only': '只有「{bot}」。',
   'team.requests.reach.all': '包括以后新建的 Bot',
+  'team.requests.reach.app':
+    '{platform} 只提供 App 内的身份，批准只对「{app}」生效，不会让这个人联系其他 Bot。',
   'team.requests.reach.hint':
     '这个人还要用同一个身份联系这些 Bot 才能对话；在某个 Bot 上被屏蔽时，那个 Bot 仍然不回应。',
   'team.requests.rejectTitle': '拒绝「{name}」的申请？',
@@ -72,6 +74,8 @@ export const en = {
   'team.requests.reach.pick': 'Choose a role to see the other Bots it covers.',
   'team.requests.reach.only': 'Only {bot}.',
   'team.requests.reach.all': 'Includes Bots created later',
+  'team.requests.reach.app':
+    '{platform} only gives App-scoped identities, so this approval applies to {app} only and doesn’t let the person reach other Bots.',
   'team.requests.reach.hint':
     'The person still needs to contact these Bots with the same identity. A Bot where they are blocked still won’t respond.',
   'team.requests.rejectTitle': 'Reject {name}?',

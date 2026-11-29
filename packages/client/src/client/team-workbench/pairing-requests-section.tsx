@@ -298,6 +298,7 @@ export function PairingRequestsSection({
           <ApprovedSummary
             t={t}
             bot={botName(approved.request.botSlug)}
+            request={approved.request}
             others={approved.others.map((slug) => ({ slug, name: botName(slug) }))}
           />
         </DetailColumn>

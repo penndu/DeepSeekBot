@@ -7,6 +7,7 @@ import type { DatabaseSync } from 'node:sqlite';
 import { z } from 'zod';
 import type { OperationalDatabaseModulePort } from '../database/owner.js';
 import { OperationalDatabaseError } from '../database/owner.js';
+import { reachesOtherApps } from './contact-identity.js';
 import { assertMessagingIdentity, readMessagingIdentity } from './identity.js';
 import {
   MessagingError,
@@ -110,7 +111,7 @@ export type PendingPairingRequest = Pick<
   | 'createdAt'
   | 'expiresAt'
   | 'revision'
-> & { status: 'pending' };
+> & { status: 'pending'; platform: string; crossApp: boolean };
 export interface PairingRequestsResult {
   requests: PendingPairingRequest[];
   count: number;
@@ -126,6 +127,7 @@ export interface BotPairing {
     purpose?: 'management' | 'conversation',
   ): PairingRequest;
   requests(botSlug: string): PendingPairingRequest[];
+  reachesOtherApps(bindingId: string): boolean;
   list(botSlug: string): PairingRequest[];
   review(botSlug: string, input: PairingReviewInput, reviewer?: PairingReviewer): PairingRequest;
   observePrivate(bindingId: string, event: MessagingInboundEvent): void;
@@ -327,6 +329,7 @@ export function createBotPairing(
           .map((row) => current(read({ body: String(row.body) })))
           .flatMap((request): PendingPairingRequest[] => {
             if (request.status !== 'pending') return [];
+            const binding = readMessagingIdentity(db, request.bindingId);
             const {
               id,
               reference,
@@ -357,10 +360,15 @@ export function createBotPairing(
                 expiresAt,
                 revision,
                 status,
+                platform: binding.platform,
+                crossApp: reachesOtherApps(binding),
               },
             ];
           }),
       );
+    },
+    reachesOtherApps(bindingId) {
+      return database.read((db) => reachesOtherApps(readMessagingIdentity(db, bindingId)));
     },
     list(botSlug) {
       return database

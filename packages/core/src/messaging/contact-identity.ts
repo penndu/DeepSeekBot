@@ -12,6 +12,15 @@ export function hasGlobalContactIds(platform: string): boolean {
   return platform === 'discord';
 }
 
+export function reachesOtherApps(
+  identity: Pick<ContactBinding, 'platform' | 'contactWorkspaceId'>,
+): boolean {
+  return (
+    hasGlobalContactIds(identity.platform) ||
+    (identity.platform === 'slack' && !!identity.contactWorkspaceId)
+  );
+}
+
 export function contactId(identity: ContactBinding, actorId: string): string {
   if (hasGlobalContactIds(identity.platform))
     return createHash('sha256')
