@@ -574,7 +574,6 @@ export function createTailnetBotBridge(options: {
     try {
       const current = await tailnet.snapshot();
       if (signal.aborted || closed) return;
-      lastSnapshot = current;
       for (const host of new Set(memberships().map((item) => item.hostId))) {
         const state = membershipIn(host, current);
         if (observedWithdrawn.has(host)) {
@@ -610,6 +609,7 @@ export function createTailnetBotBridge(options: {
         }),
       );
       if (signal.aborted || closed) return;
+      lastSnapshot = current;
       routes.clear();
       for (const [id, route] of found) {
         if (!collisions.has(id) && !observedWithdrawn.has(id)) routes.set(id, route);
