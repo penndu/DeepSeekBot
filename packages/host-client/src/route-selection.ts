@@ -121,14 +121,15 @@ export async function* routeCandidates(
     for (const check of checks) {
       if (signal.aborted) return;
       const result = await check.early;
-      if (result === 'silent') skipped.push(check);
+      if (result === 'silent' || (result === 'unchecked' && isLanRoute(check.route)))
+        skipped.push(check);
       else if (result !== 'wrong-host') yield check.route;
     }
     const late = await Promise.all(skipped.map(({ result }) => result));
-    for (const silent of [false, true]) {
+    for (const status of ['ready', 'unchecked', 'silent']) {
       for (const [index, { route }] of skipped.entries()) {
         if (signal.aborted) return;
-        if (late[index] !== 'wrong-host' && (late[index] === 'silent') === silent) yield route;
+        if (late[index] === status) yield route;
       }
     }
   } finally {

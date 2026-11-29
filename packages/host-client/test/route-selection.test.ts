@@ -1,61 +1,69 @@
 import { expect, it, vi } from 'vitest';
 import { CONNECT_CHANNEL_PATH } from '@botharness/host-protocol/noise/channel';
 import { createHostClient } from '../src/client';
+import type { HostEncryption } from '../src/hosts';
 import { FakeHost } from './fake-host';
 
-it('connects over Tailscale within one head start when the saved LAN never answers', async () => {
-  vi.useFakeTimers();
-  const host = new FakeHost();
-  host.methods.set('list', () => ({ bots: [] }));
-  const lan = 'http://192.168.1.8:48000';
-  const tailnet = 'https://studio.tail.ts.net';
-  const hostKey = '1'.repeat(64);
-  const client = createHostClient({
-    hostId: host.hostId,
-    credential: host.credential,
-    routes: [lan, tailnet],
-    encryption: {
+it.each([
+  { kind: 'encrypted', encrypted: true, expectedMs: 500 },
+  { kind: 'legacy', encrypted: false, expectedMs: 0 },
+])(
+  'connects over Tailscale within one head start when the saved $kind LAN never answers',
+  async ({ encrypted, expectedMs }) => {
+    vi.useFakeTimers();
+    const host = new FakeHost();
+    host.methods.set('list', () => ({ bots: [] }));
+    const lan = 'http://192.168.1.8:48000';
+    const tailnet = 'https://studio.tail.ts.net';
+    const hostKey = '1'.repeat(64);
+    const encryption: HostEncryption = {
       protocol: 'connect-noise-xk-v1',
       hostKey,
       deviceKey: '2'.repeat(64),
-    },
-    carrier: {
-      ...host.carrier,
-      request(url, init) {
-        if (url !== tailnet + CONNECT_CHANNEL_PATH) return host.carrier.request(url, init);
-        expect(init.headers?.['authorization']).toBeUndefined();
-        return Promise.resolve({
-          status: 200,
-          text: async () =>
-            JSON.stringify({ host: { id: host.hostId }, encryption: { publicKey: hostKey } }),
-        });
+    };
+    const client = createHostClient({
+      hostId: host.hostId,
+      credential: host.credential,
+      routes: [lan, tailnet],
+      ...(encrypted ? { encryption } : {}),
+      carrier: {
+        ...host.carrier,
+        request(url, init) {
+          if (url !== tailnet + CONNECT_CHANNEL_PATH) return host.carrier.request(url, init);
+          expect(init.headers?.['authorization']).toBeUndefined();
+          return Promise.resolve({
+            status: 200,
+            text: async () =>
+              JSON.stringify({ host: { id: host.hostId }, encryption: { publicKey: hostKey } }),
+          });
+        },
+        openSocket: (url, events, headers) =>
+          url.startsWith('ws://192.168.1.8:')
+            ? { send() {}, close() {} }
+            : host.carrier.openSocket(url, events, headers),
       },
-      openSocket: (url, events, headers) =>
-        url.startsWith('ws://192.168.1.8:')
-          ? { send() {}, close() {} }
-          : host.carrier.openSocket(url, events, headers),
-    },
-  });
-  let elapsed: number | undefined;
-  const start = Date.now();
-  const unsubscribe = client.subscribe(() => {
-    if (client.getSnapshot().connection.status === 'connected') elapsed ??= Date.now() - start;
-  });
-  try {
-    client.start();
-    await vi.advanceTimersByTimeAsync(11_000);
-    expect(client.getSnapshot().connection).toMatchObject({
-      status: 'connected',
-      route: tailnet,
     });
-    expect(elapsed).toBeLessThanOrEqual(510);
-    expect(elapsed).toBe(500);
-  } finally {
-    unsubscribe();
-    client.stop();
-    vi.useRealTimers();
-  }
-});
+    let elapsed: number | undefined;
+    const start = Date.now();
+    const unsubscribe = client.subscribe(() => {
+      if (client.getSnapshot().connection.status === 'connected') elapsed ??= Date.now() - start;
+    });
+    try {
+      client.start();
+      await vi.advanceTimersByTimeAsync(11_000);
+      expect(client.getSnapshot().connection).toMatchObject({
+        status: 'connected',
+        route: tailnet,
+      });
+      expect(elapsed).toBeLessThanOrEqual(510);
+      expect(elapsed).toBe(expectedMs);
+    } finally {
+      unsubscribe();
+      client.stop();
+      vi.useRealTimers();
+    }
+  },
+);
 
 const first = 'https://first.tail.ts.net';
 const second = 'https://second.tail.ts.net';
@@ -74,7 +82,7 @@ it('shows the saved order before the client starts after reopening', () => {
   ]);
 });
 
-it('tries the late answer before retrying a silent route and rejects an unrelated Host response', async () => {
+it('tries a late answer ahead of unchecked and silent routes and rejects an unrelated Host response', async () => {
   vi.useFakeTimers();
   const host = new FakeHost();
   const wrong = 'https://wrong.tail.ts.net';
@@ -82,7 +90,7 @@ it('tries the late answer before retrying a silent route and rejects an unrelate
   const client = createHostClient({
     hostId: host.hostId,
     credential: host.credential,
-    routes: [first, wrong, second],
+    routes: ['http://192.168.1.8:48000', first, wrong, second],
     carrier: {
       ...host.carrier,
       async request(url, init) {
