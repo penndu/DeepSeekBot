@@ -45,7 +45,7 @@ export function useContactBlock({
   call: BridgeCall;
   t: BotHarnessTranslate;
   botName(slug: string): string;
-  onChanged(): Promise<void>;
+  onChanged(): void;
 }): ContactBlockControl {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string>();
@@ -56,19 +56,18 @@ export function useContactBlock({
     contact: ExternalContact,
     slug: string,
     blocked: boolean,
-  ): Promise<boolean> => {
+  ): Promise<void> => {
     setBusy(true);
     setError(undefined);
     setDialogError(undefined);
     try {
       await setExternalContactBlock(bridgeHost(call), { slug, contactId: contact.id, blocked });
-      await onChanged();
-      return true;
+      if (blocked) setPending(undefined);
+      onChanged();
     } catch (failure) {
       const text = contactErrorText(t, failure);
       if (blocked) setDialogError(text);
       else setError(text);
-      return false;
     } finally {
       setBusy(false);
     }
@@ -120,11 +119,7 @@ export function useContactBlock({
         onCancel={() => {
           if (!busy) setPending(undefined);
         }}
-        onConfirm={() =>
-          void change(pending.contact, pending.slug, true).then((done) => {
-            if (done) setPending(undefined);
-          })
-        }
+        onConfirm={() => void change(pending.contact, pending.slug, true)}
       />
     );
 

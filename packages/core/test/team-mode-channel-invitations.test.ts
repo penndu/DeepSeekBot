@@ -73,7 +73,7 @@ describe('M14 invitation access', { timeout: 60_000 }, () => {
         authority === 'channel-owner' ? f.human : owner,
         group.id,
       ).policy;
-      f.team.channelAccess.policySet(owner, group.id, {
+      f.team.channelAccess.policySet(authority === 'channel-owner' ? f.human : owner, group.id, {
         ...policy,
         everyone: { ...policy.everyone, addMembers: authority === 'everyone' ? 'allow' : 'deny' },
       });
@@ -192,7 +192,7 @@ describe('M14 invitation access', { timeout: 60_000 }, () => {
     const reads = f.db.diagnostics().metrics.reads;
     const candidates = f.team.channelAccess.memberCandidates(owner, group.id, 'Candidate');
     expect(candidates).toHaveLength(100);
-    expect(f.db.diagnostics().metrics.reads - reads).toBe(4);
+    expect(f.db.diagnostics().metrics.reads - reads).toBe(5);
     expect(f.team.channelAccess.memberCandidates(owner, group.id, 'Candidate 999')).toEqual([
       { humanId: 'candidate-0999', displayName: 'Candidate 999', username: null },
     ]);

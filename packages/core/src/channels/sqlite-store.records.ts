@@ -75,11 +75,43 @@ export function createChannelRecords({
       options.warn?.('Channel record notification failed: ' + String(error));
     }
   };
-  let recordChangeDeferred = false;
-  const settleDeferredRecordChange = (committed: boolean): void => {
-    const deferred = recordChangeDeferred;
-    recordChangeDeferred = false;
-    if (deferred && committed) publishRecordChanged();
+  const ensureHumanDm = (
+    human: HumanContext,
+    id: string,
+    participants: string[],
+    transaction?: { db: DatabaseSync; onCreated: () => void },
+  ): ChannelRecord => {
+    if (!hasChannelAccessSchema()) throw new TeamError('unavailable');
+    const existing = readRecord(id);
+    if (existing) return existing;
+    const timestamp = now().toISOString();
+    const record: ChannelRecord = {
+      id,
+      type: 'dm',
+      name: '',
+      members: [],
+      humanParticipants: participants,
+      createdAt: timestamp,
+      updatedAt: timestamp,
+    };
+    if (isPrivateAccessNoticeChannel(record)) record.name = 'Private access notices';
+    const insert = (db: DatabaseSync) => {
+      db.prepare(
+        'INSERT INTO channel_records(channel_id,record_json,owner_human_id) VALUES (?, ?, ?)',
+      ).run(id, JSON.stringify(record), human.humanId);
+      for (const participant of participants)
+        db.prepare(
+          `INSERT INTO channel_human_members(channel_id,human_id,display_name,visible_from_revision,joined_at) SELECT ?,human_id,display_name,1,? FROM humans WHERE human_id = ?`,
+        ).run(id, timestamp, participant);
+    };
+    if (transaction) {
+      insert(transaction.db);
+      transaction.onCreated();
+    } else {
+      database.transaction(insert, ['channels']);
+      publishRecordChanged();
+    }
+    return record;
   };
 
   const remoteHostKey = (db: DatabaseSync, host: string): string | undefined => {
@@ -180,39 +212,7 @@ export function createChannelRecords({
     );
 
   const methods = {
-    getOrCreateHumanDm(human, id, participants, transaction) {
-      if (!hasChannelAccessSchema()) throw new TeamError('unavailable');
-      const existing = readRecord(id);
-      if (existing) return existing;
-      const timestamp = now().toISOString();
-      const record: ChannelRecord = {
-        id,
-        type: 'dm',
-        name: '',
-        members: [],
-        humanParticipants: participants,
-        createdAt: timestamp,
-        updatedAt: timestamp,
-      };
-      if (isPrivateAccessNoticeChannel(record)) record.name = 'Private access notices';
-      const insert = (db: DatabaseSync) => {
-        db.prepare(
-          'INSERT INTO channel_records(channel_id,record_json,owner_human_id) VALUES (?, ?, ?)',
-        ).run(id, JSON.stringify(record), human.humanId);
-        for (const participant of participants)
-          db.prepare(
-            `INSERT INTO channel_human_members(channel_id,human_id,display_name,visible_from_revision,joined_at) SELECT ?,human_id,display_name,1,? FROM humans WHERE human_id = ?`,
-          ).run(id, timestamp, participant);
-      };
-      if (transaction) {
-        insert(transaction);
-        recordChangeDeferred = true;
-      } else {
-        database.transaction(insert, ['channels']);
-        publishRecordChanged();
-      }
-      return record;
-    },
+    getOrCreateHumanDm: (human, id, participants) => ensureHumanDm(human, id, participants),
     get: readRecord,
     list() {
       const rows = database.read((db) =>
@@ -504,7 +504,7 @@ export function createChannelRecords({
     humanBotDm,
     hasChannelAccessSchema,
     publishRecordChanged,
-    settleDeferredRecordChange,
+    ensureHumanDm,
     methods,
   };
 }
