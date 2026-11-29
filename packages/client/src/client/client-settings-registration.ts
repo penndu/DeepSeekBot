@@ -59,6 +59,7 @@ export function registerClientSettings(
     releaseNotes,
     updateRuns,
     openImConnections,
+    openTeamMembers,
   }: {
     t: BotHarnessTranslate;
     prefs: BotModePrefs;
@@ -74,6 +75,7 @@ export function registerClientSettings(
     releaseNotes: ReleaseNotesController;
     updateRuns: UpdateRunsController;
     openImConnections?: (() => void) | undefined;
+    openTeamMembers?: (() => void) | undefined;
   },
 ): void {
   ctx.inject(['configForms'], (settingsCtx) => {
@@ -281,7 +283,16 @@ export function registerClientSettings(
           order: 44,
           label: () => t('botSettings.section.team'),
           locale: LOCALE_NS,
-          inject: () => ({ call }),
+          inject: () => ({
+            call,
+            openTeamWorkbench:
+              openTeamMembers === undefined
+                ? undefined
+                : () => {
+                    botSettings.close();
+                    openTeamMembers();
+                  },
+          }),
         },
         TeamSection,
       ),

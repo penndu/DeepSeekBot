@@ -52,3 +52,12 @@ export function imConnectionsOpener<Panel>(
 ): () => void {
   return () => openTeamWorkbenchSection(panels, () => layout.selectPanel(main), 'imConnections');
 }
+
+export function teamSectionOpener<Panel>(
+  panels: Pick<DockPanelHost, 'available' | 'open' | 'subscribe'>,
+  layout: { selectPanel(id: Panel): void },
+  main: Panel,
+  section: TeamSectionId,
+): () => void {
+  return () => openTeamWorkbenchSection(panels, () => layout.selectPanel(main), section);
+}
