@@ -228,6 +228,32 @@ describe('connector accounts and grants', () => {
     }
   });
 
+  it('clears one-time grants only for the Bot and account that is downgraded', () => {
+    const { client } = fakeClient();
+    const { owner, store, service } = setup(client);
+    try {
+      const [work, personal] = ['Work', 'Personal'].map((label) => {
+        const account = store.createAccount({ service: 'gmail', label, externalId: label });
+        store.updateAccount(account.accountId, { status: 'active' });
+        return account.accountId;
+      });
+      service.grant('ada', work!, 'write');
+      service.grantOnce('ada', 'a', work!, 'write');
+      service.grantOnce('ada', 'b', work!, 'read');
+      service.grantOnce('ada', 'a', personal!, 'read');
+      service.grantOnce('bea', 'c', work!, 'write');
+
+      service.grant('ada', work!, 'read');
+      expect(service.onceGrants('ada')).toEqual([{ accountId: personal, access: 'read' }]);
+      expect(service.onceGrants('bea')).toEqual([{ accountId: work, access: 'write' }]);
+      expect(service.forBot('ada', { sessionId: 'a' })).toEqual(
+        expect.arrayContaining([expect.objectContaining({ accountId: work, access: 'read' })]),
+      );
+    } finally {
+      owner.close();
+    }
+  });
+
   it('previews a connector request for the card and lists one-time grants until revoked', () => {
     const { client } = fakeClient();
     const { owner, store, service } = setup(client);

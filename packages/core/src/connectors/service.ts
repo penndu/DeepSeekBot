@@ -471,12 +471,19 @@ export class ConnectorService {
   }
 
   grant(botSlug: string, accountId: string, access: ConnectorAccess | undefined): boolean {
+    const downgraded =
+      access === 'read' &&
+      this.#store
+        .grants(botSlug)
+        .some((grant) => grant.accountId === accountId && grant.access === 'write');
     let changed = this.#store.setGrant(botSlug, accountId, access);
     if (!changed && access !== undefined)
       throw new ConnectorError('not-found', 'The App connection does not exist.');
-    if (access === undefined) {
+    if (access !== 'write') {
       for (const [sessionId, grants] of this.#once) {
-        if (grants.get(accountId)?.botSlug !== botSlug) continue;
+        const once = grants.get(accountId);
+        if (once?.botSlug !== botSlug) continue;
+        if (access === 'read' && !downgraded && once.access === 'read') continue;
         changed = grants.delete(accountId) || changed;
         if (grants.size === 0) this.#once.delete(sessionId);
       }
