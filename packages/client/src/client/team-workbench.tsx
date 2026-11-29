@@ -35,6 +35,7 @@ import { ImConnectionsSection } from './team-workbench/im-connections-section.js
 import { InternalMembersSection } from './team-workbench/internal-members-section.js';
 import { withChoice, type PermissionChoice } from './team-workbench/permission-model.js';
 import { RoleBotScope } from './team-workbench/role-bot-scope.js';
+import { RoleChannels, type ChannelFocus } from './team-workbench/role-channels.js';
 import { RoleConflictNote, type RoleConflict } from './team-workbench/role-conflict.js';
 import { RolesSection, type Inspection } from './team-workbench/roles-section.js';
 import { SectionNav } from './team-workbench/section-nav.js';
@@ -77,6 +78,7 @@ export function TeamWorkbench({
   const [members, setMembers] = useState<readonly TeamMember[]>([]);
   const [requested, setRequested] = useState(pendingTeamSection);
   const [selectedRole, setSelectedRole] = useState<string>();
+  const [channelFocus, setChannelFocus] = useState<ChannelFocus>();
   const [inspected, setInspected] = useState<Inspection>();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string>();
@@ -115,7 +117,10 @@ export function TeamWorkbench({
   const mount = useMountedResource<HTMLElement>(() => {
     const controller = new AbortController();
     void refresh(controller.signal);
-    const stop = consumeTeamSectionRequests(setRequested);
+    const stop = consumeTeamSectionRequests((id) => {
+      setChannelFocus(undefined);
+      setRequested(id);
+    });
     return () => {
       stop();
       controller.abort();
@@ -214,6 +219,12 @@ export function TeamWorkbench({
     setRetrying(false);
   };
 
+  const openChannel = (focus: ChannelFocus): void => {
+    setChannelFocus(focus);
+    setRequested('channels');
+    clearInspection();
+  };
+
   const context: TeamSectionContext = {
     view,
     roles,
@@ -253,15 +264,25 @@ export function TeamWorkbench({
             setConflict(undefined);
             clearInspection();
           }}
-          botScope={(role) => (
-            <RoleBotScope
-              key={role.roleId}
-              call={call}
-              t={t}
-              roleId={role.roleId}
-              revision={role.revision}
-              onChanged={() => void reloadRoleList()}
-            />
+          resources={(role) => (
+            <>
+              <RoleBotScope
+                key={role.roleId}
+                call={call}
+                t={t}
+                roleId={role.roleId}
+                revision={role.revision}
+                onChanged={() => void reloadRoleList()}
+              />
+              <RoleChannels
+                key={`channels:${role.roleId}`}
+                call={call}
+                t={t}
+                roleId={role.roleId}
+                revision={role.revision}
+                onOpen={openChannel}
+              />
+            </>
           )}
           onChoose={(role, id, choice) => void choose(role, id, choice)}
           onInspect={(member) => void inspect(member)}
@@ -285,9 +306,25 @@ export function TeamWorkbench({
       ),
     bots: () =>
       view === undefined ? null : (
-        <BotsSection call={call} t={t} view={view} roles={roles} members={members} />
+        <BotsSection
+          call={call}
+          t={t}
+          view={view}
+          roles={roles}
+          members={members}
+          onOpenChannel={openChannel}
+        />
       ),
-    channels: () => <ChannelsSection call={call} t={t} />,
+    channels: () => (
+      <ChannelsSection
+        key={
+          channelFocus === undefined ? 'channels' : `${channelFocus.channelId}:${channelFocus.tab}`
+        }
+        call={call}
+        t={t}
+        focus={channelFocus}
+      />
+    ),
     externalRoles: () => <ExternalRolesSection call={call} t={t} />,
     imConnections: () =>
       actions === undefined ? null : <ImConnectionsSection call={call} t={t} actions={actions} />,
@@ -307,6 +344,7 @@ export function TeamWorkbench({
           onSelect={(id) => {
             if (id === section?.id) return;
             setRequested(id);
+            setChannelFocus(undefined);
             clearInspection();
           }}
         />
