@@ -86,10 +86,14 @@ Scheduled Bot and Skill discovery share an 800-request D1 budget. The Bot phase 
 
 ### External Skill sources and explicit updates
 
-The Marketplace Worker proxies skills.sh search using the documented bearer
-authentication and caches successful responses. The Host groups Tobs results
-before GitHub-backed skills.sh results and returns a source-level unavailable
-state. External search never writes a listing or Install Receipt.
+The Marketplace Worker calls the documented skills.sh search endpoint without
+a credential, keeps a per-IP rate limit and caches normalized results as the
+skills.sh terms encourage. A refusal, rate limit or other failure becomes a
+source-level unavailable state; there is no relay. The Host groups Tobs
+results before skills.sh results. Rows from a well-known (non-GitHub) source,
+or without a GitHub install URL, are shown but cannot be added, and the Host
+never fetches Skill files from other domains. External search never writes a
+listing or Install Receipt.
 
 For a GitHub folder URL or a skills.sh result, the Host resolves a GitHub
 commit, bounds the tree and file download, and passes the files to the

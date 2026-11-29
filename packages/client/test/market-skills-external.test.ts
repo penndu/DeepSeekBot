@@ -45,10 +45,23 @@ const skill: MarketplaceSkill = {
 const external = {
   id: 'dana/kit/pdf',
   name: 'pdf',
+  source: 'dana/kit',
+  sourceType: 'github' as const,
   owner: 'dana',
   repo: 'kit',
   installs: 1200,
   url: 'https://skills.sh/dana/kit/pdf',
+  addable: true,
+};
+
+const wellKnown = {
+  id: 'docs.example.com/pdf',
+  name: 'pdf-docs',
+  source: 'docs.example.com',
+  sourceType: 'well-known' as const,
+  installs: 7,
+  url: 'https://skills.sh/docs.example.com/pdf',
+  addable: false,
 };
 
 const externalSkill: MarketplaceSkill = {
@@ -176,6 +189,23 @@ it('shows Tobs results first, then skills.sh, and reviews an external result by 
     buttonNamed(t('market.skills.connections.connect', { service: 'gmail' })).click(),
   );
   expect(connect.connectors).toHaveBeenCalled();
+});
+
+it('shows a non-GitHub skills.sh result without a way to add it', async () => {
+  const actions = actionsFor([
+    { source: 'tobs', skills: [] },
+    { source: 'skills.sh', skills: [wellKnown] },
+  ]);
+  const open = vi.spyOn(window, 'open').mockReturnValue(null);
+  await act(async () => root.render(createElement(MarketSkills, { actions, t })));
+  await type('pdf');
+  const card = host.querySelector('[data-market-external-skill="docs.example.com/pdf"]');
+  expect(card?.getAttribute('data-market-external-addable')).toBe('false');
+  expect(card?.textContent).toContain('skills.sh · docs.example.com');
+  expect(card?.textContent).toContain(t('market.skills.external.notAddable'));
+  await act(async () => buttonNamed('pdf-docsskills.sh · docs.example.com').click());
+  expect(actions.marketplaceSkillReview).not.toHaveBeenCalled();
+  expect(open).toHaveBeenCalledWith(wellKnown.url, '_blank', 'noopener,noreferrer');
 });
 
 it('shows a quiet unavailable state for a source that is down', async () => {

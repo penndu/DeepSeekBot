@@ -1988,7 +1988,7 @@ The application-defined Connectors Feature Contribution adapts Owner management 
 
 ### 外部 Skill 搜索与更新
 
-Marketplace Worker 代理 skills.sh 的搜索请求。Host 从 GitHub 读取外部 Skill 的文件，
+Marketplace Worker 不带凭据调用 skills.sh 公开的搜索接口，按 IP 限流并缓存结果，失败时该来源显示暂不可用。Host 从 GitHub 读取外部 Skill 的文件，
 本地扫描后进入 Marketplace Skill 的审阅和写入流程。已添加的副本保存来源和内容哈希。
 Host 为「你的」读取更新状态，明确确认后才写入审阅过的版本。详见
 [Marketplace Skills](../decisions/marketplace.md#external-skill-sources-and-explicit-updates)。

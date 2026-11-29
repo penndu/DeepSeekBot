@@ -327,10 +327,13 @@ export function parseMarketplaceSkillSectionView(
 export interface ExternalMarketplaceSkill {
   id: string;
   name: string;
-  owner: string;
-  repo: string;
+  source: string;
+  sourceType: 'github' | 'well-known';
+  owner?: string;
+  repo?: string;
   installs: number;
   url: string;
+  addable: boolean;
 }
 
 export type MarketplaceSkillSearchSource = 'tobs' | 'skills.sh' | 'all';
@@ -346,23 +349,20 @@ export function isMarketplaceSkillSearchSource(
   return value === 'tobs' || value === 'skills.sh' || value === 'all';
 }
 
+const GITHUB_OWNER = /^[\w-]{1,39}$/u;
+const GITHUB_REPO = /^[\w.-]{1,100}$/u;
+const SKILL_SLUG = /^[\w-]{1,128}$/u;
+const DOMAIN =
+  /^(?=.{1,253}$)[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?(?:\.[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?)+$/iu;
+
 export function parseExternalMarketplaceSkill(
   value: unknown,
 ): ExternalMarketplaceSkill | undefined {
   const row = record(value);
   if (row === undefined) return undefined;
-  const { id, name, owner, repo, installs } = row;
+  const { id, name, installs } = row;
   if (
-    typeof owner !== 'string' ||
-    !/^[\w-]{1,39}$/u.test(owner) ||
-    typeof repo !== 'string' ||
-    !/^[\w.-]{1,100}$/u.test(repo) ||
-    repo === '.' ||
-    repo === '..' ||
     typeof id !== 'string' ||
-    !id.startsWith(`${owner}/${repo}/`) ||
-    !/^[\w-]{1,128}$/u.test(id.split('/')[2] ?? '') ||
-    id.split('/').length !== 3 ||
     typeof name !== 'string' ||
     name.length === 0 ||
     name.length > 256 ||
@@ -371,5 +371,49 @@ export function parseExternalMarketplaceSkill(
     installs < 0
   )
     return undefined;
-  return { id, name, owner, repo, installs, url: `https://skills.sh/${id}` };
+  const sourceType = row['sourceType'] ?? 'github';
+  const url = `https://skills.sh/${id}`;
+  if (sourceType === 'well-known') {
+    const source = row['source'];
+    const parts = id.split('/');
+    if (
+      typeof source !== 'string' ||
+      !DOMAIN.test(source) ||
+      parts.length !== 2 ||
+      parts[0] !== source ||
+      !SKILL_SLUG.test(parts[1] ?? '')
+    )
+      return undefined;
+    return { id, name, source, sourceType, installs, url, addable: false };
+  }
+  if (sourceType !== 'github') return undefined;
+  const [fromOwner, fromRepo] =
+    typeof row['source'] === 'string' ? row['source'].split('/') : [undefined, undefined];
+  const owner = row['owner'] ?? fromOwner;
+  const repo = row['repo'] ?? fromRepo;
+  const parts = id.split('/');
+  if (
+    typeof owner !== 'string' ||
+    !GITHUB_OWNER.test(owner) ||
+    typeof repo !== 'string' ||
+    !GITHUB_REPO.test(repo) ||
+    repo === '.' ||
+    repo === '..' ||
+    parts.length !== 3 ||
+    parts[0] !== owner ||
+    parts[1] !== repo ||
+    !SKILL_SLUG.test(parts[2] ?? '')
+  )
+    return undefined;
+  return {
+    id,
+    name,
+    source: `${owner}/${repo}`,
+    sourceType,
+    owner,
+    repo,
+    installs,
+    url,
+    addable: row['addable'] !== false,
+  };
 }
