@@ -259,7 +259,7 @@ export const zh = {
   'team.password.signOutOthers': '登出其他设备',
   'team.deletedMember': '已删除的成员',
   'team.error.transferTargetInvalid': '请选择一位已启用的成员作为新所有者。',
-  'team.error.memberTransferFailed': '无法保存资源移交，请重试。',
+  'team.error.memberTransferFailed': '资源移交没能保存，再试一次。',
   'team.error.transferRequired': '删除前请先转交对方拥有的内容。',
   'team.error.memberActive': '删除前请先停用对方。',
   'team.error.purgeTokenInvalid': '此确认已过期，再试一次。',
