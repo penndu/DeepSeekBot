@@ -452,8 +452,8 @@ export const messagingPolicyRpc = {
     return failureAlertsRetry(this.methods, slug, id);
   },
 
-  pairingRequests(query: { botSlugs?: string[] } = {}) {
-    return unwrapAsync(this.methods.pairingRequests(query));
+  pairingRequests(botSlugs?: string[]) {
+    return unwrapAsync(this.methods.pairingRequests(botSlugs === undefined ? {} : { botSlugs }));
   },
   pairingReview(slug: string, input: PairingReviewInput): Promise<PairingReviewResult> {
     return pairingReview(this.methods, slug, input);
