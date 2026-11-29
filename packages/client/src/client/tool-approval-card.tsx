@@ -4,7 +4,12 @@ import { useMessageHost } from './message-host.js';
 import { ActionButton, ActionGroup } from './ds/action-button.js';
 import { Button } from './ds/button.js';
 import { hooked } from './ds/hooked.js';
-import { RequestHeading, RequestOutcome, requestCardStyles as styles } from './ds/request-card.js';
+import {
+  RequestCard,
+  RequestHeading,
+  RequestOutcome,
+  requestCardStyles as styles,
+} from './ds/request-card.js';
 import {
   useId,
   useRef,
@@ -361,7 +366,7 @@ export function ToolApprovalCard({
     effectiveDecision === 'rejected'
       ? effectiveDecision
       : 'allowed-always-tool';
-  const onKeyDown = (event: KeyboardEvent<HTMLDivElement>): void => {
+  const onKeyDown = (event: KeyboardEvent<HTMLElement>): void => {
     if (surface === 'activity') return;
     if (event.altKey || event.ctrlKey || event.metaKey || event.nativeEvent.isComposing) return;
     const target = event.target as HTMLElement;
@@ -531,7 +536,7 @@ export function ToolApprovalCard({
         </div>
       </div>
     ) : null;
-  const onCardClick = (event: MouseEvent<HTMLDivElement>): void => {
+  const onCardClick = (event: MouseEvent<HTMLElement>): void => {
     const target = event.target as HTMLElement;
     if (!event.currentTarget.contains(target)) return;
     if (
@@ -544,16 +549,12 @@ export function ToolApprovalCard({
     setOpen((current) => !current);
   };
   return (
-    <div
-      ref={approvalMount}
-      {...hooked(
-        'bh-tool-approval-card',
-        styles.card,
-        styles.focus,
-        compact && styles.compact,
-        !compact && surface === 'chat' && styles.sized,
-        surface === 'activity' && styles.inset,
-      )}
+    <RequestCard
+      cardRef={approvalMount}
+      hook="bh-tool-approval-card"
+      focusable
+      width={compact ? 'compact' : surface === 'activity' ? 'fill' : 'sized'}
+      inset={surface === 'activity'}
       data-compact={compact || undefined}
       tabIndex={actionable ? 0 : undefined}
       aria-label={actionable ? t('approval.requestTitle') : undefined}
@@ -728,6 +729,6 @@ export function ToolApprovalCard({
           {error}
         </div>
       )}
-    </div>
+    </RequestCard>
   );
 }
