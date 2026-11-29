@@ -1,0 +1,234 @@
+import { execFileSync } from 'node:child_process';
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { DatabaseSync } from 'node:sqlite';
+import { afterEach, expect, it } from 'vitest';
+import { makeCandidate } from '../gate/candidate.mjs';
+import { delegatedLanding } from '../gate/client.mjs';
+import { createGate } from '../gate/coordinator.mjs';
+import { openLedger } from '../gate/ledger.mjs';
+import { foldEntries, nextEntry } from '../gate/queue.mjs';
+import { createGateServer } from '../gate/server.mjs';
+
+const homes = [];
+const ledgers = [];
+afterEach(() => {
+  for (const ledger of ledgers.splice(0)) ledger.close();
+  for (const home of homes.splice(0)) rmSync(home, { recursive: true, force: true });
+});
+
+function git(cwd, ...args) {
+  return execFileSync('git', ['-c', 'commit.gpgSign=false', ...args], {
+    cwd,
+    encoding: 'utf8',
+    stdio: ['ignore', 'pipe', 'pipe'],
+    windowsHide: true,
+  }).trim();
+}
+
+function commitFile(cwd, file, text, message) {
+  writeFileSync(join(cwd, file), text);
+  git(cwd, 'add', file);
+  git(cwd, '-c', 'user.name=Dev', '-c', 'user.email=dev@example.invalid', 'commit', '-qm', message);
+  return git(cwd, 'rev-parse', 'HEAD');
+}
+
+function fixture() {
+  const home = mkdtempSync(join(tmpdir(), 'bh-gate-'));
+  homes.push(home);
+  const origin = join(home, 'origin.git');
+  git(home, 'init', '-q', '--bare', '-b', 'main', origin);
+  const dev = join(home, 'dev');
+  git(home, 'clone', '-q', origin, dev);
+  commitFile(dev, 'a.txt', 'one\n', 'base');
+  git(dev, 'push', '-q', 'origin', 'HEAD:refs/heads/main');
+  const openPr = (pr, file, text) => {
+    git(dev, 'checkout', '-q', '-B', `pr-${pr}`, 'origin/main');
+    const head = commitFile(dev, file, text, `change for ${pr}`);
+    git(dev, 'push', '-q', '--force', 'origin', `HEAD:refs/pull/${pr}/head`);
+    return head;
+  };
+  const advanceMain = (file, text) => {
+    git(dev, 'fetch', '-q', 'origin');
+    git(dev, 'checkout', '-q', '-B', 'main-update', 'origin/main');
+    commitFile(dev, file, text, `main ${file}`);
+    git(dev, 'push', '-q', 'origin', 'HEAD:refs/heads/main');
+  };
+  const coordinatorRepo = join(home, 'gate');
+  git(home, 'clone', '-q', origin, coordinatorRepo);
+  const vainRepo = join(home, 'vain');
+  git(home, 'clone', '-q', origin, vainRepo);
+  return { home, origin, openPr, advanceMain, coordinatorRepo, vainRepo };
+}
+
+function nodeJob(name, source) {
+  return { name, argv: [process.execPath, '-e', source], timeoutMs: 30_000 };
+}
+
+function setup({ jobs = [nodeJob('lint', 'process.exit(0)')] } = {}) {
+  const world = fixture();
+  const pulls = new Map();
+  const ledger = openLedger(join(world.home, 'ledger.db'));
+  ledgers.push(ledger);
+  let tick = Date.parse('2026-11-29T10:00:00Z');
+  const gate = createGate({
+    ledger,
+    repo: world.coordinatorRepo,
+    github: { pull: (pr) => pulls.get(pr) },
+    runner: 'host',
+    workDir: join(world.home, 'work'),
+    logDir: join(world.home, 'logs'),
+    jobs,
+    now: () => new Date((tick += 1000)),
+  });
+  const openPr = (pr, file, text) => {
+    const head = world.openPr(pr, file, text);
+    pulls.set(pr, { state: 'open', head, baseRef: 'main', labels: [] });
+    return head;
+  };
+  const push = (sha) => git(world.vainRepo, 'push', '-q', 'origin', `${sha}:refs/heads/main`);
+  const client = {
+    queue: async (request) => gate.queue(request),
+    status: async (pr) => gate.status(pr),
+    landed: async (request) => gate.recordLanding(request),
+  };
+  return { world, gate, ledger, openPr, push, client, pulls };
+}
+
+async function drain(gate) {
+  while (await gate.runNext()) {}
+}
+
+it('refuses to update or delete Run Ledger rows', () => {
+  const { ledger } = setup();
+  ledger.append('queued', 1, { sha: 'a'.repeat(40), lane: 'normal' });
+  const raw = new DatabaseSync(join(homes.at(-1), 'ledger.db'));
+  expect(() => raw.exec("UPDATE gate_events SET kind = 'landed'")).toThrow('append-only');
+  expect(() => raw.exec('DELETE FROM gate_events')).toThrow('append-only');
+  raw.close();
+  expect(ledger.events()).toHaveLength(1);
+});
+
+it('serves the priority lane first and otherwise first in first out', () => {
+  const event = (seq, pr, lane) => ({ seq, kind: 'queued', pr, lane, sha: 'x' });
+  const entries = foldEntries([
+    event(1, 10, 'normal'),
+    event(2, 11, 'normal'),
+    event(3, 12, 'priority'),
+  ]);
+  expect(nextEntry(entries).pr).toBe(12);
+  expect(nextEntry(entries.filter((entry) => entry.pr !== 12)).pr).toBe(10);
+});
+
+it('builds the same Candidate Commit from the same inputs on another clone', () => {
+  const { world, openPr } = setup();
+  const head = openPr(7, 'b.txt', 'two\n');
+  const base = git(world.coordinatorRepo, 'rev-parse', 'HEAD');
+  for (const repo of [world.coordinatorRepo, world.vainRepo])
+    git(repo, 'fetch', '-q', 'origin', `refs/pull/7/head`);
+  const date = '2026-11-29T10:00:00.000Z';
+  const first = makeCandidate(world.coordinatorRepo, { base, head, pr: 7, date });
+  const second = makeCandidate(world.vainRepo, { base, head, pr: 7, date });
+  expect(first.conflict).toBe(false);
+  expect(second.sha).toBe(first.sha);
+});
+
+it('checks a queued PR and lands exactly the verified Candidate Commit', async () => {
+  const { world, gate, openPr, push, client } = setup();
+  const head = openPr(7, 'b.txt', 'two\n');
+  gate.queue({ pr: 7, sha: head, by: 'coordinator' });
+  await drain(gate);
+  expect(gate.status(7).status).toBe('passed');
+  const landed = await delegatedLanding({ client, repo: world.vainRepo, pr: 7, by: 'vain', push });
+  expect(landed.status).toBe('landed');
+  expect(git(world.origin, 'rev-parse', 'refs/heads/main')).toBe(landed.runs.at(-1).candidate);
+});
+
+it('checks a new Candidate Commit when main moves before landing', async () => {
+  const { world, gate, openPr, push, client } = setup();
+  const head = openPr(7, 'b.txt', 'two\n');
+  gate.queue({ pr: 7, sha: head, by: 'coordinator' });
+  await drain(gate);
+  const first = gate.status(7).runs.at(-1).candidate;
+  world.advanceMain('c.txt', 'three\n');
+  const failures = [];
+  const worker = setInterval(() => {
+    gate.runNext().catch((error) => failures.push(error));
+  }, 20);
+  try {
+    const landed = await delegatedLanding({
+      client,
+      repo: world.vainRepo,
+      pr: 7,
+      by: 'vain',
+      push,
+      waitOptions: { pollMs: 20, timeoutMs: 20_000 },
+    });
+    expect(landed.runs).toHaveLength(1);
+    expect(landed.runs[0].candidate).not.toBe(first);
+    expect(git(world.origin, 'rev-parse', 'refs/heads/main')).toBe(landed.runs[0].candidate);
+    expect(failures).toEqual([]);
+  } finally {
+    clearInterval(worker);
+  }
+});
+
+it('records a failing job with its first error lines and never lands it', async () => {
+  const { gate, openPr } = setup({
+    jobs: [nodeJob('lint', "console.error('src/a.ts:1 lint error'); process.exit(1)")],
+  });
+  gate.queue({ pr: 7, sha: openPr(7, 'b.txt', 'two\n'), by: 'coordinator' });
+  await drain(gate);
+  const entry = gate.status(7);
+  expect(entry.status).toBe('failed');
+  expect(entry.reason).toBe('job:lint');
+  expect(entry.runs[0].jobs[0].excerpt).toContain('src/a.ts:1 lint error');
+  expect(() =>
+    gate.recordLanding({ pr: 7, runId: entry.runs[0].runId, sha: 'x', by: 'vain' }),
+  ).toThrow();
+});
+
+it('records a merge conflict as a failed run', async () => {
+  const { world, gate, openPr } = setup();
+  const head = openPr(7, 'a.txt', 'pr side\n');
+  world.advanceMain('a.txt', 'main side\n');
+  gate.queue({ pr: 7, sha: head, by: 'coordinator' });
+  await drain(gate);
+  expect(gate.status(7)).toMatchObject({ status: 'failed', reason: 'conflict' });
+});
+
+it('runs jobs without the host environment', async () => {
+  process.env.BOTHARNESS_GATE_TEST_SECRET = 'leak';
+  try {
+    const { gate, openPr } = setup({
+      jobs: [nodeJob('env', 'process.exit(process.env.BOTHARNESS_GATE_TEST_SECRET ? 1 : 0)')],
+    });
+    gate.queue({ pr: 7, sha: openPr(7, 'b.txt', 'two\n'), by: 'coordinator' });
+    await drain(gate);
+    expect(gate.status(7).status).toBe('passed');
+  } finally {
+    delete process.env.BOTHARNESS_GATE_TEST_SECRET;
+  }
+});
+
+it('refuses stacked pull requests and stale heads', () => {
+  const { gate, openPr, pulls } = setup();
+  const head = openPr(7, 'b.txt', 'two\n');
+  expect(() => gate.queue({ pr: 7, sha: 'f'.repeat(40), by: 'coordinator' })).toThrow('head');
+  pulls.set(7, { ...pulls.get(7), baseRef: 'pr-6' });
+  expect(() => gate.queue({ pr: 7, sha: head, by: 'coordinator' })).toThrow('stacked');
+});
+
+it('rejects requests without the coordinator token', async () => {
+  const { gate } = setup();
+  const server = createGateServer({ gate, token: 'secret' });
+  await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
+  try {
+    const url = `http://127.0.0.1:${server.address().port}/entries`;
+    expect((await fetch(url)).status).toBe(401);
+    expect((await fetch(url, { headers: { authorization: 'Bearer secret' } })).status).toBe(200);
+  } finally {
+    server.close();
+  }
+});

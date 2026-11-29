@@ -1,0 +1,108 @@
+import { execFileSync, spawn } from 'node:child_process';
+import { createWriteStream, mkdirSync } from 'node:fs';
+import { join } from 'node:path';
+
+export const THIN_GATE_JOBS = [
+  { name: 'install', argv: ['pnpm', 'install', '--frozen-lockfile'], timeoutMs: 15 * 60_000 },
+  { name: 'lint', argv: ['pnpm', 'lint'], timeoutMs: 15 * 60_000 },
+  { name: 'format', argv: ['pnpm', 'format:check'], timeoutMs: 5 * 60_000 },
+  { name: 'typecheck', argv: ['pnpm', 'typecheck'], timeoutMs: 15 * 60_000 },
+];
+
+const EXCERPT_LINES = 40;
+const EXCERPT_BYTES = 8_000;
+
+export function excerpt(output) {
+  const tail = output.split(/\r?\n/).filter(Boolean).slice(-EXCERPT_LINES).join('\n');
+  return tail.length > EXCERPT_BYTES ? tail.slice(-EXCERPT_BYTES) : tail;
+}
+
+function command({ runner, image, dir, name, argv }) {
+  if (runner === 'host') {
+    return { file: argv[0], args: argv.slice(1), cwd: dir };
+  }
+  if (runner === 'docker') {
+    return {
+      file: 'docker',
+      args: [
+        'run',
+        '--rm',
+        '--init',
+        '--name',
+        name,
+        '--volume',
+        `${dir}:/work`,
+        '--workdir',
+        '/work',
+        '--env',
+        'CI=1',
+        image,
+        ...argv,
+      ],
+      cwd: dir,
+    };
+  }
+  throw new Error(`Unknown job runner: ${runner}`);
+}
+
+function stopContainer(name) {
+  try {
+    execFileSync('docker', ['rm', '--force', name], { stdio: 'ignore', windowsHide: true });
+  } catch {}
+}
+
+export function scrubbedEnv(source = process.env) {
+  const env = { CI: '1' };
+  for (const key of ['PATH', 'Path', 'SystemRoot', 'TEMP', 'TMP', 'HOME', 'USERPROFILE']) {
+    if (source[key] !== undefined) env[key] = source[key];
+  }
+  return env;
+}
+
+export function runJob({ job, dir, runId, runner, image, logDir }) {
+  const name = `gate-${runId}-${job.name}`;
+  const { file, args, cwd } = command({ runner, image, dir, name, argv: job.argv });
+  mkdirSync(logDir, { recursive: true });
+  const log = join(logDir, `${runId}-${job.name}.log`);
+  const sink = createWriteStream(log);
+  const started = Date.now();
+  return new Promise((resolve) => {
+    let output = '';
+    let timedOut = false;
+    const child = spawn(file, args, {
+      cwd,
+      env: scrubbedEnv(),
+      stdio: ['ignore', 'pipe', 'pipe'],
+      windowsHide: true,
+    });
+    const collect = (chunk) => {
+      sink.write(chunk);
+      output = (output + chunk.toString('utf8')).slice(-EXCERPT_BYTES * 4);
+    };
+    child.stdout.on('data', collect);
+    child.stderr.on('data', collect);
+    const timer = setTimeout(() => {
+      timedOut = true;
+      if (runner === 'docker') stopContainer(name);
+      child.kill('SIGKILL');
+    }, job.timeoutMs);
+    let finished = false;
+    const finish = (exit, failure) => {
+      if (finished) return;
+      finished = true;
+      clearTimeout(timer);
+      sink.end();
+      const text = failure ? `${output}\n${failure}` : output;
+      resolve({
+        name: job.name,
+        exit: timedOut ? 124 : exit,
+        ms: Date.now() - started,
+        timedOut,
+        excerpt: excerpt(timedOut ? `${text}\nJob timed out after ${job.timeoutMs} ms` : text),
+        log,
+      });
+    };
+    child.once('error', (error) => finish(127, error.message));
+    child.once('close', (code, signal) => finish(code ?? (signal ? 137 : 1)));
+  });
+}

@@ -1,0 +1,68 @@
+import { execFileSync } from 'node:child_process';
+
+export const GATE_AUTHOR = { name: 'BotHarness Gate', email: 'gate@botharness.invalid' };
+
+function git(repo, args, env = {}) {
+  return execFileSync('git', ['-c', 'commit.gpgSign=false', ...args], {
+    cwd: repo,
+    encoding: 'utf8',
+    env: { ...process.env, ...env },
+    stdio: ['ignore', 'pipe', 'pipe'],
+    windowsHide: true,
+  }).trim();
+}
+
+export function fetchPullRequest(repo, pr, { remote = 'origin', base = 'main' } = {}) {
+  git(repo, [
+    'fetch',
+    '--no-tags',
+    '--quiet',
+    remote,
+    `+refs/pull/${pr}/head:refs/gate/pr/${pr}`,
+    `+refs/heads/${base}:refs/gate/${base}`,
+  ]);
+  return {
+    head: git(repo, ['rev-parse', `refs/gate/pr/${pr}`]),
+    base: git(repo, ['rev-parse', `refs/gate/${base}`]),
+  };
+}
+
+export function candidateMessage(pr) {
+  return `Merge pull request #${pr} through the Merge Gate`;
+}
+
+export function makeCandidate(repo, { base, head, pr, date }) {
+  let tree;
+  try {
+    tree = git(repo, ['merge-tree', '--write-tree', '--no-messages', base, head]).split('\n')[0];
+  } catch (error) {
+    if (error.status === 1) return { conflict: true };
+    throw error;
+  }
+  const identity = {
+    GIT_AUTHOR_NAME: GATE_AUTHOR.name,
+    GIT_AUTHOR_EMAIL: GATE_AUTHOR.email,
+    GIT_AUTHOR_DATE: date,
+    GIT_COMMITTER_NAME: GATE_AUTHOR.name,
+    GIT_COMMITTER_EMAIL: GATE_AUTHOR.email,
+    GIT_COMMITTER_DATE: date,
+  };
+  const sha = git(
+    repo,
+    ['commit-tree', tree, '-p', base, '-p', head, '-m', candidateMessage(pr)],
+    identity,
+  );
+  return { conflict: false, sha, tree };
+}
+
+export function addWorktree(repo, sha, dir) {
+  git(repo, ['worktree', 'add', '--detach', '--quiet', dir, sha]);
+}
+
+export function removeWorktree(repo, dir) {
+  git(repo, ['worktree', 'remove', '--force', dir]);
+}
+
+export function revParse(repo, ref) {
+  return git(repo, ['rev-parse', ref]);
+}
