@@ -54,7 +54,7 @@ VPS 没有 Docker 和 Node 时，可以从与 VPS 架构匹配的镜像中提取
 
 ## 认领与手机配对
 
-从服务器之外访问公网 HTTPS 地址的 `/health`，确认返回 `botharness-private-v1` 和 `botharness-private-v2`。手机能否连接，请按配对步骤验证。
+从服务器之外访问公网 HTTPS 地址的 `/health`。返回的 `protocols` 列表包含 `botharness-private-v1`、`botharness-private-v2` 和 `botharness-private-v3`。手机能否连接，请按配对步骤验证。
 
 1. 在可信电脑打开 **Bot 设置 → 连接**，在**高级**下选择 **Docker 中继**。
 2. 从服务器终端复制以 `tobs-relay-v1:` 开头的一整行，粘贴到**连接码**。请勿将连接码发到聊天、写入日志或用作命令参数。已有 `bootstrap.secret` 或 `host-*.secret` 的部署可选择**使用旧版设置密钥**，再输入 HTTPS 地址和密钥。
@@ -76,24 +76,29 @@ VPS 没有 Docker 和 Node 时，可以从与 VPS 架构匹配的镜像中提取
 
 每台电脑有独立的一次性认领密钥、所有者凭据和手机准入。手机只能通过中继访问与它配对的电脑，释放认领只影响该电脑。
 
-在服务器上为每台新增电脑生成密钥：
+在服务器上为每台新增电脑生成连接码。要修改有效期，请在名称前加 `--ttl`。如果用了其他 Compose 项目名，请换成该项目使用的中继数据卷。
 
 ```bash
 cd /opt/botharness-private
-docker run --rm -it --log-driver=none --user "$(id -u):$(id -g)" \
+docker run --rm -i --log-driver=none --user "$(id -u):$(id -g)" \
   -v "$PWD:/config" -v botharness-private_relay-data:/data \
   tobs-relay:local add-host --config-dir /config office-mac
 ```
 
-在新电脑上粘贴终端显示的连接码。中继无需重启。
+命令将连接码写入标准输出，将警告写入标准错误，也可通过非交互式 SSH 运行。要保存连接码，请将标准输出重定向到仅自己可读的文件。在新电脑上粘贴连接码。中继无需重启。
 
 连接码过期后，用同样的命令，将 `add-host ... office-mac` 改为 `add-host ... --reissue office-mac`。首台电脑的名称为 `default`，可运行 `tobs-relay add-host --reissue default`。新码让旧码失效，已认领的电脑和手机配对会保留。如果连接码已使用，请在原电脑上继续；连接另一台电脑时，请用新名称运行 `add-host`。
 
-直接用 Docker 时，运行 `docker run --rm -it --log-driver=none -v botharness-private-data:/data tobs-relay:local add-host office-mac`。使用二进制文件时，在初始化目录运行 `./tobs-relay add-host office-mac`。
+直接用 Docker 时，运行 `docker run --rm -i --log-driver=none -v botharness-private-data:/data tobs-relay:local add-host office-mac`。使用二进制文件时，在初始化目录运行 `./tobs-relay add-host office-mac`。
 
-从 Node 和 Caddy 升级时，保留 `.env`、`hosts/keys`、设置密钥文件和 `relay-data` 卷。在原目录替换部署文件，沿用原项目名，只执行上面的 Compose `up --build --detach --remove-orphans` 命令。该命令释放 Caddy 占用的端口，让 Go 中继读取原有认领记录并延续手机配对。需要回退时保留旧 Caddy 数据卷。旧部署如果没有 `hosts` 目录，启动前执行 `mkdir -p hosts`。线上协议见[中继标准](private-relay-standard.zh.md)，附第三方中继可用的一致性测试脚本。
+## 升级或迁移 Compose 部署
 
-在[真机验收 #3746](https://github.com/BotHarness/DeepSeekBot/issues/3746) 通过前，`server.mjs`、`setup.mjs`、`Caddyfile`、`package.json` 中的 Node 部署入口和 `scripts/test/private-relay.test.mjs` 仅为回退而保留。回退时请使用上一版本的部署文件。一致性测试客户端使用 Node 依赖，按同一协议验证 Go 中继。
+升级前，请将部署目录备份到私有位置。保留 `.env`、`hosts/keys`、设置密钥文件和 `relay-data` 卷。旧部署如果没有 `hosts` 目录，请在启动 Compose 前执行 `mkdir -p hosts`。
+
+- **在同一项目内从 Node 和 Caddy 升级。** 在原目录替换部署文件，沿用原项目名，只执行上面的 Compose `up --build --detach --remove-orphans` 命令。即使旧 Caddy 容器已经停止，Compose 也会删除它，并保留 `caddy-data` 和 `caddy-config` 卷。Go 中继使用释放的端口启动，并沿用原有认领记录和手机配对。
+- **从使用同一个卷的其他项目迁移。** 例如，另一个目录中的测试部署可能已在使用该卷。为新项目运行 `up` 前，使用旧项目的名称、目录和 Compose 文件执行 `docker compose down`。这会释放端口，让旧中继停止使用该卷。省略 `--volumes` 以保留卷中的数据。在新的 Compose 文件中，将 `volumes.relay-data` 下的 `name` 设为现有 Docker 卷名，并设置 `external: true`。迁移目录时也要带上 `hosts/keys`。
+
+回退到 Node 和 Caddy 时，先用 `docker compose down` 停止 Go 部署，省略 `--volumes`。使用上一版本的部署文件或备份，以及保留的 `relay-data`、`caddy-data` 和 `caddy-config` 卷。在[真机验收 #3746](https://github.com/BotHarness/DeepSeekBot/issues/3746) 通过前，`server.mjs`、`setup.mjs`、`Caddyfile`、`package.json` 中的 Node 部署入口和 `scripts/test/private-relay.test.mjs` 仅为回退而保留。线上协议见[中继标准](private-relay-standard.zh.md)，其中也提供适用于 Go 中继和第三方中继的一致性测试脚本。
 
 ## 失败恢复
 

@@ -17,6 +17,7 @@ import type { ChannelVisibility } from '../team-channels-bridge.js';
 import { AuditedDetail, AuditedTag } from './audited-detail.js';
 import { CHANNEL_TABS, type ChannelTabId } from './channel-tabs.js';
 import { DetailColumn, EmptyDetail, ListColumn, PanelGap } from './frame.js';
+import type { ChannelFocus } from './role-channels.js';
 
 const styles = stylex.create({ contents: { display: 'contents' } });
 
@@ -49,9 +50,11 @@ function isReadable(entry: Entry): entry is Extract<Entry, { requiresAudit?: und
 export function ChannelsSection({
   call,
   t,
+  focus,
 }: {
   call: BridgeCall;
   t: BotHarnessTranslate;
+  focus?: ChannelFocus | undefined;
 }): ReactElement {
   const [channels, setChannels] = useState<readonly Entry[]>([]);
   const [bots, setBots] = useState<ReadonlyMap<string, string>>(new Map());
@@ -59,10 +62,10 @@ export function ChannelsSection({
   const [ready, setReady] = useState(false);
   const [incomplete, setIncomplete] = useState(0);
   const [attempt, setAttempt] = useState(0);
-  const [selected, setSelected] = useState<string>();
+  const [selected, setSelected] = useState(focus?.channelId);
   const [filter, setFilter] = useState<Filter>('all');
   const [query, setQuery] = useState('');
-  const [tab, setTab] = useState<ChannelTabId>('members');
+  const [tab, setTab] = useState<ChannelTabId>(focus?.tab ?? 'members');
   const mount = useMountedResource<HTMLDivElement>(() => {
     const controller = new AbortController();
     const { signal } = controller;
@@ -108,7 +111,12 @@ export function ChannelsSection({
       (filter === 'all' || filter === item.visibility) &&
       (needle === '' || item.name.toLocaleLowerCase().includes(needle)),
   );
-  const active = visible.find((item) => item.id === selected) ?? visible[0];
+  const missing =
+    ready &&
+    selected !== undefined &&
+    selected === focus?.channelId &&
+    !channels.some((item) => item.id === selected);
+  const active = missing ? undefined : (visible.find((item) => item.id === selected) ?? visible[0]);
   const botName = (slug: string): string => bots.get(slug) ?? slug;
   const summary = (item: Entry): string =>
     isReadable(item)
@@ -180,7 +188,9 @@ export function ChannelsSection({
         ))}
       </ListColumn>
       <PanelGap />
-      {active === undefined ? (
+      {missing ? (
+        <EmptyDetail icon="lock">{t('team.workbench.channels.missing')}</EmptyDetail>
+      ) : active === undefined ? (
         <EmptyDetail icon="hash">{t('team.workbench.channels.pick')}</EmptyDetail>
       ) : !isReadable(active) ? (
         <AuditedDetail
