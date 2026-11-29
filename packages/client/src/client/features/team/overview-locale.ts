@@ -10,7 +10,7 @@ export const zh = {
   'team.overview.step.connectIm': '连接 IM',
   'team.overview.step.connectIm.hint': '把 Bot 接到 Lark、Slack 或 Discord。',
   'team.overview.step.pairing': '决定是否必须配对',
-  'team.overview.step.pairing.hint': '在每个已连接 Bot 的设置里选一次：开启或保持关闭都算。',
+  'team.overview.step.pairing.hint': '在每个已连接 Bot 的设置里明确保存一次：开启或关闭。',
   'team.overview.step.contactRoles': '给联系人一个角色',
   'team.overview.step.contactRoles.hint': '设一个默认批准角色，或批准一位联系人。',
   'team.overview.step.teamMode': '开启内部成员模式',
@@ -21,6 +21,7 @@ export const zh = {
   'team.overview.contacts': '外部联系人',
   'team.overview.connections': 'IM 连接',
   'team.overview.recent': '最近的变更',
+  'team.overview.unfinished': '还没完成',
   'team.overview.recentEmpty': '还没有变更记录。',
   'team.overview.recentFailed': '最近的变更加载失败。',
   'team.overview.nextStep': '下一步：{step}',
@@ -30,7 +31,7 @@ export const zh = {
   'team.overview.next.newRole': '新建外部角色',
   'team.overview.next.members': '邀请内部成员',
   'team.overview.next.internalRoles': '设置内部角色',
-  'team.overview.next.overview': '查看概览',
+  'team.overview.next.createBot': '新建 Bot',
 } as const;
 
 export const en = {
@@ -47,7 +48,7 @@ export const en = {
   'team.overview.step.connectIm.hint': 'Connect a Bot to Lark, Slack or Discord.',
   'team.overview.step.pairing': 'Decide whether pairing is required',
   'team.overview.step.pairing.hint':
-    'Choose once in each connected Bot’s settings. Turning it on or leaving it off both count.',
+    'Save an explicit choice, on or off, in each connected Bot’s settings.',
   'team.overview.step.contactRoles': 'Give contacts a role',
   'team.overview.step.contactRoles.hint': 'Set a default approval role, or approve a contact.',
   'team.overview.step.teamMode': 'Turn on internal member mode',
@@ -58,6 +59,7 @@ export const en = {
   'team.overview.contacts': 'External contacts',
   'team.overview.connections': 'IM connections',
   'team.overview.recent': 'Recent changes',
+  'team.overview.unfinished': 'Not finished yet',
   'team.overview.recentEmpty': 'No changes yet.',
   'team.overview.recentFailed': 'Couldn’t load recent changes.',
   'team.overview.nextStep': 'Next: {step}',
@@ -67,5 +69,5 @@ export const en = {
   'team.overview.next.newRole': 'New external role',
   'team.overview.next.members': 'Invite internal members',
   'team.overview.next.internalRoles': 'Set up internal roles',
-  'team.overview.next.overview': 'Open overview',
+  'team.overview.next.createBot': 'New Bot',
 } satisfies Record<keyof typeof zh, string>;

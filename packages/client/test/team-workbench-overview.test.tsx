@@ -132,11 +132,11 @@ it('ticks each onboarding step from the Host state it reads', () => {
   expect(done({ ...fresh, teamMode: true })).toMatchObject({ teamMode: true });
 });
 
-it('treats a Host as in use once it has contacts, requests, members or finished setup', () => {
+it('treats a Host as in use once it has requests, a second member or finished setup', () => {
   expect(hasTeamData(fresh)).toBe(false);
   expect(hasTeamData({ ...fresh, connections: [connection()] })).toBe(false);
   expect(hasTeamData({ ...fresh, teamMode: true, members: 1 })).toBe(false);
-  expect(hasTeamData({ ...fresh, contacts: [contact('unpaired')] })).toBe(true);
+  expect(hasTeamData({ ...fresh, contacts: [contact('unpaired')] })).toBe(false);
   expect(hasTeamData({ ...fresh, requests: 1 })).toBe(true);
   expect(hasTeamData({ ...fresh, teamMode: true, members: 2 })).toBe(true);
   expect(
@@ -184,6 +184,7 @@ interface Fixture {
   contacts: ExternalContact[];
   requests: number;
   audit: unknown[];
+  policy?: { restricted: boolean; revision: number };
 }
 
 function fakeHost(fixture: Fixture): BridgeCall {
@@ -198,7 +199,7 @@ function fakeHost(fixture: Fixture): BridgeCall {
           accounts: [],
           grants: [],
           intents: [],
-          senderPolicy: { restricted: false, revision: 0 },
+          senderPolicy: fixture.policy ?? { restricted: false, revision: 0 },
         },
       };
     if (method === 'externalContacts') return { ok: true, value: { contacts: fixture.contacts } };
@@ -290,6 +291,14 @@ it('shows a Host already in use its summary and recent changes instead of setup'
     zhTranslate('team.audit.action.paused', { viewer: 'Owner', object: 'Diary' }),
   );
 
+  expect(
+    [
+      ...host.querySelectorAll<HTMLElement>(
+        '[data-team-overview-unfinished] [data-team-overview-step]',
+      ),
+    ].map((node) => node.dataset['teamOverviewStep']),
+  ).toEqual(['pairing']);
+
   await act(async () =>
     host.querySelector<HTMLButtonElement>('[data-team-overview-open="requests"]')!.click(),
   );
@@ -318,4 +327,73 @@ it('offers a next step from an empty list that opens the right section', async (
   await settle();
   expect(current()).toBe('imConnections');
   expect(host.querySelector('[data-team-next-step="here"]')).not.toBeNull();
+});
+
+it('keeps the checklist when a stranger writes in before setup is done', async () => {
+  const fixture: Fixture = {
+    bindings: [connection()],
+    contacts: [contact('unpaired')],
+    requests: 0,
+    audit: [],
+  };
+  await act(async () =>
+    root.render(<TeamWorkbench call={fakeHost(fixture)} t={zhTranslate} actions={{} as never} />),
+  );
+  await settle();
+  expect(host.querySelector('[data-team-overview]')?.getAttribute('data-team-overview')).toBe(
+    'onboarding',
+  );
+  expect(step('connectIm')?.dataset['done']).toBe('true');
+  expect(step('pairing')?.dataset['done']).toBe('false');
+});
+
+it('says there are no requests yet, without a button, once pairing is required', async () => {
+  const open = async (fixture: Fixture): Promise<void> => {
+    await act(async () =>
+      root.render(<TeamWorkbench call={fakeHost(fixture)} t={zhTranslate} actions={{} as never} />),
+    );
+    await settle();
+    await act(async () =>
+      host.querySelector<HTMLButtonElement>('[data-team-nav="requests"]')!.click(),
+    );
+    await settle();
+  };
+  await open({
+    bindings: [connection()],
+    contacts: [],
+    requests: 0,
+    audit: [],
+    policy: { restricted: true, revision: 1 },
+  });
+  expect(host.textContent).toContain(zhTranslate('team.requests.waiting'));
+  expect(host.querySelector('[data-team-next-step]')).toBeNull();
+
+  await act(async () => root.render(<></>));
+  await open({ bindings: [connection()], contacts: [], requests: 0, audit: [] });
+  expect(host.textContent).toContain(zhTranslate('team.requests.empty'));
+  expect(host.querySelector('[data-team-next-step="imConnections"]')?.textContent).toBe(
+    zhTranslate('team.overview.nextStep', { step: zhTranslate('team.overview.next.pairing') }),
+  );
+});
+
+it('offers Bot creation from an empty Bot list instead of looping back to the overview', async () => {
+  const call = vi.fn<BridgeCall>(async (method) => {
+    if (method === 'teamMode') return { ok: true, value: { ...fakeTeamMode(), enabled: true } };
+    if (method === 'botAccessDirectory') return { ok: true, value: [] };
+    return { ok: true, value: [] };
+  });
+  await act(async () =>
+    root.render(<TeamWorkbench call={call} t={zhTranslate} actions={{} as never} />),
+  );
+  await settle();
+  await act(async () => host.querySelector<HTMLButtonElement>('[data-team-nav="bots"]')!.click());
+  await settle();
+
+  const next = host.querySelector<HTMLButtonElement>('[data-team-next-step="here"]');
+  expect(next?.textContent).toBe(
+    zhTranslate('team.overview.nextStep', { step: zhTranslate('team.overview.next.createBot') }),
+  );
+  expect(host.querySelector('[data-team-next-step="overview"]')).toBeNull();
+  await act(async () => next!.click());
+  expect(document.body.textContent).toContain(zhTranslate('bot.create.title'));
 });

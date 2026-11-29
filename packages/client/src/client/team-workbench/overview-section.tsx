@@ -2,7 +2,6 @@ import { useState, type ReactElement } from 'react';
 import * as stylex from '@stylexjs/stylex';
 
 import { readExternalContacts } from '@botharness/host-client/external-contacts';
-import { readMessagingConnections, readMessagingSnapshot } from '@botharness/host-client/messaging';
 import type { BridgeActions } from '../actions.js';
 import { bridgeHost, type BridgeCall } from '../bridge.js';
 import { channelSettings } from '../channel-settings-state.js';
@@ -22,14 +21,14 @@ import { DetailColumn } from './frame.js';
 import { BOT_IM_SETTINGS_ENTRY } from './im-connections-section.js';
 import {
   blockedContacts,
-  connectedBots,
   hasTeamData,
+  openSteps,
   overviewSteps,
   pendingPairingBot,
   type OverviewState,
   type OverviewStep,
-  type PairingPolicyState,
 } from './overview-model.js';
+import { readPairingPolicies } from './pairing-policy-read.js';
 import { followRosterRead } from './roster-read.js';
 import type { TeamSectionId } from './sections.js';
 
@@ -43,25 +42,11 @@ const styles = stylex.create({
 type Reads = Omit<OverviewState, 'requests' | 'teamMode' | 'members'>;
 
 async function readOverview(call: BridgeCall, signal: AbortSignal): Promise<Reads> {
-  const host = bridgeHost(call, signal);
-  const [saved, contacts] = await Promise.all([
-    readMessagingConnections(host, 'saved'),
-    readExternalContacts(host),
+  const [pairing, contacts] = await Promise.all([
+    readPairingPolicies(call, signal),
+    readExternalContacts(bridgeHost(call, signal)),
   ]);
-  const policies = await Promise.all(
-    connectedBots({ connections: saved.bindings }).map(
-      async (botSlug): Promise<PairingPolicyState> => {
-        const policy = (await readMessagingSnapshot(host, botSlug, 'saved')).senderPolicy;
-        return {
-          botSlug,
-          restricted: policy?.restricted === true,
-          revision: policy?.revision ?? 0,
-          defaultRoleId: policy?.defaultRoleId,
-        };
-      },
-    ),
-  );
-  return { connections: saved.bindings, policies, contacts: contacts.contacts };
+  return { ...pairing, contacts: contacts.contacts };
 }
 
 export function OverviewSection({
@@ -146,7 +131,14 @@ export function OverviewSection({
     ) : state === undefined ? (
       <PanelEmptyState icon="house">{t('team.workbench.loading')}</PanelEmptyState>
     ) : hasTeamData(state) ? (
-      <Summary t={t} state={state} recent={recent} recentFailed={recentFailed} onOpen={onOpen} />
+      <Summary
+        t={t}
+        state={state}
+        recent={recent}
+        recentFailed={recentFailed}
+        onOpen={onOpen}
+        onStep={openStep}
+      />
     ) : (
       <Onboarding t={t} steps={overviewSteps(state)} onOpen={openStep} />
     );
@@ -234,13 +226,16 @@ function Summary({
   recent,
   recentFailed,
   onOpen,
+  onStep,
 }: {
   t: BotHarnessTranslate;
   state: OverviewState;
   recent: readonly AuditRecord[] | undefined;
   recentFailed: boolean;
   onOpen(section: TeamSectionId): void;
+  onStep(step: OverviewStep): void;
 }): ReactElement {
+  const unfinished = openSteps(state);
   const figures: readonly {
     id: string;
     icon: string;
@@ -305,6 +300,32 @@ function Summary({
           />
         ))}
       </SettingsSection>
+      {unfinished.length === 0 ? null : (
+        <SettingsSection
+          title={t('team.overview.unfinished')}
+          data={{ 'data-team-overview-unfinished': '' }}
+        >
+          {unfinished.map((step) => (
+            <SettingsRow
+              key={step.id}
+              icon={<Icon name={step.icon} />}
+              title={t(step.title)}
+              description={t(step.hint)}
+              data={{ 'data-team-overview-step': step.id, 'data-done': 'false' }}
+              control={
+                <Button
+                  size="sm"
+                  variant="outline"
+                  data-team-overview-go={step.id}
+                  onClick={() => onStep(step)}
+                >
+                  {t('team.overview.go')}
+                </Button>
+              }
+            />
+          ))}
+        </SettingsSection>
+      )}
       <SettingsSection title={t('team.overview.recent')} data={{ 'data-team-overview-recent': '' }}>
         {recentFailed ? (
           <Note tone="warning">{t('team.overview.recentFailed')}</Note>

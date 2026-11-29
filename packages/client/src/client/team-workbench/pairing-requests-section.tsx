@@ -21,6 +21,7 @@ import { useMountedResource } from '../mounted-resource.js';
 import type { BotEntry } from './external-roles-section.js';
 import { DetailColumn, EmptyDetail, ListColumn, PanelGap } from './frame.js';
 import { NextStep } from './next-step.js';
+import { readPairingPolicies } from './pairing-policy-read.js';
 import {
   ApprovedSummary,
   ApproveRequestDialog,
@@ -78,6 +79,7 @@ export function PairingRequestsSection({
   const [failure, setFailure] = useState<DialogFailure>();
   const [notice, setNotice] = useState<string>();
   const [approved, setApproved] = useState<Approved>();
+  const [pairingRequired, setPairingRequired] = useState<boolean>();
 
   const loadRequests = async (signal?: AbortSignal): Promise<readonly PendingPairingRequest[]> => {
     const host = bridgeHost(call, signal);
@@ -100,6 +102,12 @@ export function PairingRequestsSection({
   const mount = useMountedResource<HTMLDivElement>(() => {
     const controller = new AbortController();
     const { signal } = controller;
+    void readPairingPolicies(call, signal).then(
+      ({ policies }) => {
+        if (!signal.aborted) setPairingRequired(policies.some((policy) => policy.restricted));
+      },
+      () => undefined,
+    );
     void Promise.all([listBots(bridgeHost(call, signal)), loadRoles(signal).catch(() => [])])
       .then(([botList]) => {
         if (signal.aborted) return;
@@ -307,13 +315,13 @@ export function PairingRequestsSection({
         <EmptyDetail
           icon="user-plus"
           action={
-            ready && requests.length === 0 && !filtered ? (
+            ready && requests.length === 0 && !filtered && pairingRequired === false ? (
               <NextStep t={t} step="team.overview.next.pairing" to="imConnections" />
             ) : undefined
           }
         >
           {ready && requests.length === 0 && !filtered
-            ? t('team.requests.empty')
+            ? t(pairingRequired === true ? 'team.requests.waiting' : 'team.requests.empty')
             : t('team.requests.pick')}
         </EmptyDetail>
       ) : (

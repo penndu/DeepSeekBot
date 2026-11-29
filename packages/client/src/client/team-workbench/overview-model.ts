@@ -87,12 +87,13 @@ export function overviewSteps(state: OverviewState): readonly OverviewStep[] {
   ];
 }
 
+export function openSteps(state: OverviewState): readonly OverviewStep[] {
+  return overviewSteps(state).filter((step) => !step.optional && !step.done);
+}
+
 export function hasTeamData(state: OverviewState): boolean {
   return (
-    state.contacts.length > 0 ||
-    state.requests > 0 ||
-    (state.teamMode && state.members > 1) ||
-    overviewSteps(state).every((step) => step.optional || step.done)
+    state.requests > 0 || (state.teamMode && state.members > 1) || openSteps(state).length === 0
   );
 }
 

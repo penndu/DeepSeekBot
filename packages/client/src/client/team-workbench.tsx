@@ -389,6 +389,7 @@ export function TeamWorkbench({
           view={view}
           roles={roles}
           members={members}
+          actions={actions}
           onOpenChannel={openChannel}
         />
       ),
