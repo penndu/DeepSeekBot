@@ -19,17 +19,19 @@ import { useMountedResource } from '../mounted-resource.js';
 import type { TeamMember, TeamModeView } from '../team-bridge.js';
 import { MANAGE_MEMBERS, canManage, type TeamRole } from '../team-roles-bridge.js';
 import { AuditedDetail, AuditedTag } from './audited-detail.js';
+import { BotContactsTab } from './bot-contacts-tab.js';
 import { BotMembersTab } from './bot-members-tab.js';
 import { BotRolesTab } from './bot-roles-tab.js';
 import { DetailColumn, EmptyDetail, ListColumn, PanelGap } from './frame.js';
 import type { ChannelFocus } from './role-channels.js';
+import { canManageBotContacts } from './sections.js';
 
 const styles = stylex.create({ contents: { display: 'contents' } });
 
 type Audience = BotAccessRolesView['audience'];
 type Filter = Audience | 'all';
 
-export type BotTabId = 'roles' | 'members';
+export type BotTabId = 'roles' | 'members' | 'externalContacts';
 
 interface Entry extends TeamWorkbenchBot {
   readonly access?: BotAccessRolesView | undefined;
@@ -38,6 +40,7 @@ interface Entry extends TeamWorkbenchBot {
 interface BotTabProps {
   readonly call: BridgeCall;
   readonly t: BotHarnessTranslate;
+  readonly bot: TeamWorkbenchBot;
   readonly access: BotAccessRolesView;
   readonly roles: readonly TeamRole[];
   memberName(humanId: string): string | undefined;
@@ -48,6 +51,7 @@ interface BotTabProps {
 interface BotTab {
   readonly id: BotTabId;
   readonly label: BotHarnessKey;
+  visible?(props: { view: TeamModeView; access: BotAccessRolesView }): boolean;
   render(props: BotTabProps): ReactNode;
 }
 
@@ -70,6 +74,14 @@ const BOT_TABS: readonly BotTab[] = [
         seesAllMembers={seesAllMembers}
         onOpen={onOpenChannel}
       />
+    ),
+  },
+  {
+    id: 'externalContacts',
+    label: 'team.externalContacts.title',
+    visible: ({ view, access }) => canManageBotContacts(view.viewer, access.ownerHumanId),
+    render: ({ call, t, bot }) => (
+      <BotContactsTab key={bot.slug} call={call} t={t} slug={bot.slug} botName={bot.displayName} />
     ),
   },
 ];
@@ -267,13 +279,14 @@ export function BotsSection({
               )}
             </>
           }
-          tabs={BOT_TABS.map((item) => ({
+          tabs={BOT_TABS.filter((item) => item.visible?.({ view, access }) ?? true).map((item) => ({
             id: item.id,
             label: t(item.label),
             render: () =>
               item.render({
                 call,
                 t,
+                bot: active,
                 access,
                 roles,
                 memberName: ownerName,

@@ -4,9 +4,10 @@ import type { PairingRequest } from './pairing.js';
 import {
   chatPairingApplies,
   platformPeople,
+  legacySourceBlocked,
+  personBlockApplies,
   readSenderPolicy,
   senderAdmission,
-  sourceBlocked,
 } from './permissions/index.js';
 import { readMessagingIdentity } from './identity.js';
 import { assertMessagingIdentity } from './identity.js';
@@ -308,23 +309,33 @@ export function createInboundControlReceiver(wiring: {
     );
   };
 
-  const blockedSender = (providerId: string, event: MessagingInboundEvent) =>
-    database.read((db) =>
-      (
-        db
-          .prepare(
-            'SELECT bot_slug FROM messaging_bindings WHERE provider_id = ? AND account_ref = ? AND fingerprint = ? AND revoked_at IS NULL',
-          )
-          .all(providerId, event.botId, event.fingerprint) as { bot_slug: string }[]
-      ).some((row) => sourceBlocked(db, row.bot_slug, event)),
-    );
+  const senderBlock = (providerId: string, event: MessagingInboundEvent) =>
+    database.read((db) => {
+      const row = db
+        .prepare(`SELECT b.id, b.bot_slug, EXISTS (
+          SELECT 1 FROM messaging_person_blocks WHERE bot_slug = b.bot_slug
+        ) AS has_person_blocks FROM messaging_bindings b
+        WHERE provider_id = ? AND account_ref = ? AND fingerprint = ? AND revoked_at IS NULL`)
+        .get(providerId, event.botId, event.fingerprint);
+      if (!row) return undefined;
+      const botSlug = String(row.bot_slug);
+      if (legacySourceBlocked(db, botSlug, event)) return 'legacy';
+      if (
+        row.has_person_blocks === 1 &&
+        event.actor.kind === 'user' &&
+        personBlockApplies(db, botSlug, readMessagingIdentity(db, String(row.id)), event.actor.id)
+      )
+        return 'person';
+      return undefined;
+    });
 
   const controlIntake = async (
     provider: MessagingProvider,
     event: MessagingInboundEvent,
     signal: AbortSignal,
   ) => {
-    if (blockedSender(provider.id, event)) return true;
+    const blocked = senderBlock(provider.id, event);
+    if (blocked) return blocked === 'legacy' || event.conversation.kind === 'dm';
     if (await options.onQuestionText?.(provider.id, event, signal)) return true;
     if (!options.pairing || !chatPairingApplies(event) || provider.id !== `dsh-im/${event.channel}`)
       return false;
