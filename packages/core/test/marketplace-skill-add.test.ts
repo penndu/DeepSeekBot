@@ -6,6 +6,7 @@ import { z } from 'zod';
 import { createMarket, fakeRepository } from '../../market/test/market-harness.js';
 import { DISCOVERY_CRON } from '../../market/src/worker.js';
 import { runSkillCommand } from '../src/cli/cli-skills.js';
+import { MARKETPLACE_SKILL_REVIEW_SCOPE } from '../src/features/marketplace/skill-add.js';
 import { createBridgeMethodsForHumans } from '../src/bridge/methods.js';
 import { OWNER_HUMAN_CONTEXT as owner } from '../src/humans/context.js';
 import { createInstallReceipts } from '../src/marketplace/install-receipts.js';
@@ -420,6 +421,45 @@ it('reviews, adds to a Bot with a commit and source metadata, and counts the rec
   await Promise.all(host.pending);
   const detail = value(await bridge.marketplaceSkillDetail({ id }));
   expect(detail.skill.installs).toBe(1);
+});
+
+it("keeps each Bot's reviews apart from the Owner's browsing", async () => {
+  const market = createMarket();
+  publishSkill(market, { 'SKILL.md': SKILL_MD });
+  const id = await listedId(market);
+  const host = makeHost(market);
+  host.bot('first');
+  const bridge = host.methods(owner);
+  const asBot = { [MARKETPLACE_SKILL_REVIEW_SCOPE]: 'bot:first' };
+  const botReview = value(await bridge.marketplaceSkillReview({ id, ...asBot }));
+  for (let index = 0; index < 40; index++) value(await bridge.marketplaceSkillReview({ id }));
+  expect(
+    await bridge.marketplaceSkillAdd({ id, reviewId: botReview.reviewId, bots: ['first'] }),
+  ).toMatchObject({ ok: false, error: { code: 'review-expired' } });
+  const added = value(
+    await bridge.marketplaceSkillAdd({
+      id,
+      reviewId: botReview.reviewId,
+      bots: ['first'],
+      ...asBot,
+    }),
+  );
+  expect(added.added).toEqual([
+    { target: 'first', name: 'tidy-notes', path: '.agents/skills/tidy-notes' },
+  ]);
+  const ownerReview = value(await bridge.marketplaceSkillReview({ id }));
+  for (let index = 0; index < 40; index++)
+    value(
+      await bridge.marketplaceSkillReview({ id, [MARKETPLACE_SKILL_REVIEW_SCOPE]: 'bot:first' }),
+    );
+  expect(
+    await bridge.marketplaceSkillAdd({
+      id,
+      reviewId: ownerReview.reviewId,
+      bots: ['first'],
+      onConflict: 'rename',
+    }),
+  ).toMatchObject({ ok: true });
 });
 
 it('adds globally, then replaces or renames on conflict', async () => {

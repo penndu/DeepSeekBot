@@ -3,6 +3,7 @@ import type { BridgeMethods } from '../../bridge/methods.js';
 import type { BridgeResult } from '../../kernel/method-utils.js';
 import type { PreparedTobOperation } from '../../kernel/tob-cli-operations.js';
 import type { MarketplaceSkillReview } from '@botharness/host-protocol/marketplace-skill';
+import { MARKETPLACE_SKILL_REVIEW_SCOPE } from '../marketplace/skill-add.js';
 import { TobCliCommandError } from './cli-host-commands.js';
 import type { TobCliAuthority } from './cli-runtime.js';
 
@@ -105,7 +106,12 @@ export async function prepareSkillCliOperation(
       run: async (guard) => {
         guard();
         authority();
-        const review = value(await bridge.marketplaceSkillReview({ id: request.id }));
+        const review = value(
+          await bridge.marketplaceSkillReview({
+            id: request.id,
+            [MARKETPLACE_SKILL_REVIEW_SCOPE]: `bot:${bot}`,
+          }),
+        );
         authority();
         const now = Date.now();
         for (const [key, entry] of previews) if (entry.expires <= now) previews.delete(key);
@@ -151,6 +157,7 @@ export async function prepareSkillCliOperation(
       await bridge.marketplaceSkillAdd({
         id: review.skill.id,
         reviewId: review.reviewId,
+        [MARKETPLACE_SKILL_REVIEW_SCOPE]: `bot:${bot}`,
         ...(global ? { global: true } : { bots: [request.bot] }),
         onConflict: request.onConflict,
       }),

@@ -5,6 +5,7 @@ import {
   skillCliRequest,
 } from '../src/features/tob/cli-skill-operations.js';
 import { startTobCliBroker } from '../src/features/tob/cli-broker.js';
+import { MARKETPLACE_SKILL_REVIEW_SCOPE } from '../src/features/marketplace/skill-add.js';
 
 const id = '1'.repeat(24);
 const origin = 'https://github.com/owner/repo/tree/main/pdf';
@@ -153,7 +154,10 @@ it.each([
           chatReport: `Added pdf (reader) from ${origin}. Missing App connections for reader: drive.`,
         },
       });
-      expect(fixture.review).toHaveBeenCalledExactlyOnceWith({ id: origin });
+      expect(fixture.review).toHaveBeenCalledExactlyOnceWith({
+        id: origin,
+        [MARKETPLACE_SKILL_REVIEW_SCOPE]: 'bot:reader',
+      });
       expect(approve).toHaveBeenCalledExactlyOnceWith(
         expect.objectContaining({
           command: 'skills-add',
@@ -166,7 +170,11 @@ it.each([
       const [proposal] = approve.mock.calls[0] as unknown as [{ explicitApproval?: true }];
       expect(proposal.explicitApproval === true).toBe(explicit);
       expect(fixture.add).toHaveBeenCalledExactlyOnceWith(
-        expect.objectContaining({ id, reviewId: 'fixture-review' }),
+        expect.objectContaining({
+          id,
+          reviewId: 'fixture-review',
+          [MARKETPLACE_SKILL_REVIEW_SCOPE]: 'bot:reader',
+        }),
       );
       expect(fixture.markSideEffect).toHaveBeenCalledOnce();
     } finally {

@@ -44,6 +44,15 @@ import { listBotSkills } from '../../skills/bot-skills.js';
 import { ownsBot } from '../../team-policy/bot-access.js';
 
 const MAX_REVIEWS = 32;
+
+export const MARKETPLACE_SKILL_REVIEW_SCOPE = Symbol('marketplace-skill-review-scope');
+
+interface StoredReview {
+  staged: StagedSkill;
+  expires: number;
+  external: boolean;
+  update?: { target: string; name: string; hash: string; fingerprint: string };
+}
 const UPDATE_TTL = 6 * 60 * 60_000;
 const MAX_CACHED_REVISIONS = 256;
 type RevisionCache = Map<string, { expires: number; revision: Promise<string | undefined> }>;
@@ -117,15 +126,20 @@ export function createMarketplaceSkillMethods(
   isHostOwner: () => boolean,
 ): MarketplaceSkillBridgeMethods {
   const { registry, team } = deps;
-  const reviews = new Map<
-    string,
-    {
-      staged: StagedSkill;
-      expires: number;
-      external: boolean;
-      update?: { target: string; name: string; hash: string; fingerprint: string };
+  const stores = new Map<string, Map<string, StoredReview>>();
+  const reviewsFor = (payload: unknown) => {
+    const scope =
+      typeof payload === 'object' && payload !== null
+        ? (payload as Record<symbol, unknown>)[MARKETPLACE_SKILL_REVIEW_SCOPE]
+        : undefined;
+    const key = typeof scope === 'string' ? scope : 'human';
+    let store = stores.get(key);
+    if (store === undefined) {
+      store = new Map();
+      stores.set(key, store);
     }
-  >();
+    return store;
+  };
   const active = () =>
     isHostOwner() || team === undefined || team.member(human.humanId)?.status === 'active';
   const allowed = (bot: PersonaBotRecord) => active() && ownsBot(human, bot);
@@ -268,6 +282,7 @@ export function createMarketplaceSkillMethods(
       };
     },
     async marketplaceSkillReview(payload) {
+      const reviews = reviewsFor(payload);
       const { id } = asObject(payload);
       if (typeof id !== 'string') return invalidInput('invalid Skill ID or URL');
       const external = externalSkillReference(id);
@@ -318,6 +333,7 @@ export function createMarketplaceSkillMethods(
       };
     },
     async marketplaceSkillDiff(payload) {
+      const reviews = reviewsFor(undefined);
       const { target, name } = asObject(payload);
       if (typeof target !== 'string' || typeof name !== 'string')
         return invalidInput('target and name are required');
@@ -367,6 +383,7 @@ export function createMarketplaceSkillMethods(
       }
     },
     async marketplaceSkillAdd(payload) {
+      const reviews = reviewsFor(payload);
       const input = asObject(payload);
       const { id } = input;
       const { reviewId, bots, global, onConflict } = input;
