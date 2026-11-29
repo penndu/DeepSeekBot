@@ -115,6 +115,7 @@ export class ChannelToolApproval {
     fullAccess?: (sessionId: string) => boolean,
     private readonly approvals?: ApprovalAuthority,
     private readonly directInvocation?: (query: ToolApprovalOriginQuery) => boolean,
+    private readonly hostOwner = () => OWNER_HUMAN_CONTEXT,
   ) {
     this.#fullAccess = fullAccess;
     this.#autoApproval = autoApproval;
@@ -255,8 +256,10 @@ export class ChannelToolApproval {
     )
       return 'unavailable';
     const query = { sessionId: tracked.sessionId, callId: tracked.callId };
+    const connectorOwner = tracked.toolName === 'connector_request' ? this.hostOwner() : undefined;
+    const originQuery = connectorOwner === undefined ? query : { ...query, connectorOwner };
     const direct = this.directInvocation?.(query) === true;
-    const directOrigin = direct ? this.#origin?.(query) : undefined;
+    const directOrigin = direct ? this.#origin?.(originQuery) : undefined;
     if (direct && directOrigin === undefined) return 'unavailable';
     const policy = this.#decisionPolicy(tracked, {
       fullAccess: this.#fullAccess?.(tracked.sessionId) === true,
@@ -280,22 +283,25 @@ export class ChannelToolApproval {
     const origin =
       directOrigin ??
       tracked.origin ??
-      (tracked.role === 'orchestrator' ? this.#origin?.(query) : undefined);
+      (tracked.role === 'orchestrator' ? this.#origin?.(originQuery) : undefined);
     if (tracked.role === 'orchestrator' && this.#origin !== undefined && origin === undefined)
       return 'unavailable';
-    const originChannel = origin === undefined ? undefined : this.#channels.get(origin.channelId);
-    const channel =
+    const sourceChannel =
       origin === undefined
         ? (this.#channels.get(dmChannelId(tracked.botSlug)) ??
           this.#channels.getOrCreateDm(OWNER_HUMAN_CONTEXT, tracked.botSlug))
-        : originChannel;
-    if (channel === undefined) return 'unavailable';
+        : this.#channels.get(origin.channelId);
+    if (sourceChannel === undefined) return 'unavailable';
     if (
-      channel.type === 'group'
-        ? !channel.members.includes(tracked.botSlug)
-        : channel.botSlug !== tracked.botSlug
+      sourceChannel.type === 'group'
+        ? !sourceChannel.members.includes(tracked.botSlug)
+        : sourceChannel.botSlug !== tracked.botSlug
     )
       return 'unavailable';
+    const channel = connectorOwner
+      ? this.#channels.getOrCreateDm(connectorOwner, tracked.botSlug)
+      : sourceChannel;
+    if (channel === undefined) return 'unavailable';
     const channelId = channel.id;
     if (
       this.#decisionPolicy(tracked, { reviewer: true }).path === 'reviewer' &&
@@ -404,6 +410,10 @@ export class ChannelToolApproval {
     pending.timer.unref();
     this.#pending.set(message.id, pending);
     request.signal?.addEventListener('abort', pending.abort, { once: true });
+    const replyToOrigin = (status: 'sent' | 'denied', body: string) =>
+      origin?.replyToOrigin?.(`connector-request-${message.id}-${status}`, body).catch(() => {
+        this.#attention?.warn('Connector request status could not be sent to the originating chat');
+      });
     let wait: AssignmentApprovalWaitLease | undefined;
     try {
       if (tracked.role === 'assignment')
@@ -418,8 +428,12 @@ export class ChannelToolApproval {
         pending.committed = true;
         this.#publishAttention(pending.botSlug);
         this.#publishNotice(pending, 'pending');
+        if (origin?.replyToOrigin)
+          await replyToOrigin('sent', 'I sent the access request to the Owner.');
       }
       const outcome = await answer;
+      if (outcome === 'rejected' && origin?.replyToOrigin)
+        await replyToOrigin('denied', 'The Owner declined. I can’t access the account.');
       await wait?.resume();
       return outcome;
     } catch {

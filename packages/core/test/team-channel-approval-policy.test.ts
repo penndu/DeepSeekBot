@@ -255,3 +255,28 @@ it('shows an unattended tool request in the Bot owner’s Activity with masked d
     entries: [],
   });
 });
+
+it('lets only the Host Owner see and decide a member Bot’s connector request in the Owner DM', async () => {
+  const f = fixture();
+  const dm = f.channels.getOrCreateDm(owner, 'alice-bot', 'Alice Bot')!;
+  await expect(
+    f.channels.appendMessage(owner, dm.id, {
+      id: 'ordinary-message',
+      author: { kind: 'bot', slug: 'alice-bot' },
+      at: new Date().toISOString(),
+      body: 'Ordinary bot message',
+    }),
+  ).rejects.toThrow('bot-channel-access-denied');
+  const request = await seed(f, 'tool', 'alice-bot', dm.id, 'connector_request');
+  expect(JSON.stringify(await f.invoke(owner, 'channelMessages', { channelId: dm.id }))).toContain(
+    '"toolName":"connector_request"',
+  );
+  expect(f.team.approvals.card(owner, dm.id, request)).toMatchObject({ masked: false });
+  expect(() => f.team.approvals.requireRequest(owner, dm.id, request.id)).not.toThrow();
+  for (const member of [alice, bob, admin]) {
+    expect(f.team.approvals.card(member, dm.id, request)).toMatchObject({ masked: true });
+    expect(() => f.team.approvals.requireRequest(member, dm.id, request.id)).toThrow(
+      'approval-not-allowed',
+    );
+  }
+});

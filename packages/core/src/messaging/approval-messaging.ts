@@ -578,7 +578,7 @@ export function createApprovalMessaging(options: {
     return latest;
   };
   const notify = (notice: ToolApprovalNotice, status: 'pending' | string) => {
-    if (closed) return;
+    if (closed || notice.toolName === 'connector_request') return;
     if (status === 'pending') {
       if (read(notice.messageId)) return;
       const selected = route(notice.botSlug);

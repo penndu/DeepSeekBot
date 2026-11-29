@@ -216,7 +216,7 @@ export function createOutboundReplies(context: {
 
   const methods: Pick<
     OutboundMessaging,
-    'replyFile' | 'reply' | 'replyCapability' | 'privateInputNotice'
+    'replyFile' | 'reply' | 'replyNotice' | 'replyCapability' | 'privateInputNotice'
   > = {
     async replyCapability(botSlug, source, signal) {
       const capability = sourceReplyCapability(source);
@@ -277,6 +277,10 @@ export function createOutboundReplies(context: {
     },
     reply: (botSlug, sourceEventId, text, messageKey) =>
       routedReply(botSlug, sourceEventId, text, undefined, messageKey),
+    async replyNotice(botSlug, sourceEventId, id, text) {
+      const result = await routedReply(botSlug, sourceEventId, text, id);
+      if (result.state !== 'provider-accepted') throw new MessagingError(result.state);
+    },
     async privateInputNotice(botSlug, sourceEventId, requestId, webUrl, authority) {
       if (!/^[0-9a-f-]{36}$/.test(requestId)) throw new MessagingError('source-unavailable');
       if (authority.signal.aborted || !authority.current())

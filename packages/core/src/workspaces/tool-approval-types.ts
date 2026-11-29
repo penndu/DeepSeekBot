@@ -3,6 +3,7 @@ import type { ToolExecution } from '@deepseek-ai/dsh-tools';
 import type { ApprovalOutcome } from '@deepseek-ai/dsh-user-approval';
 
 import type { ChannelMessage } from '../channels/channel.js';
+import type { HumanContext } from '../humans/context.js';
 import type { ApprovalDecider } from '../team/approval-contract.js';
 import type {
   ApprovalExcerptLimits,
@@ -19,11 +20,13 @@ export type { ConnectorRequestPreview };
 export type ToolApprovalOriginQuery = {
   sessionId: Agent['session']['id'];
   callId: ToolExecution['callId'];
+  connectorOwner?: HumanContext;
 };
 
 export type ToolApprovalOrigin = {
   kind: 'turn' | 'direct';
   channelId: string;
+  replyToOrigin?: (id: string, body: string) => Promise<void>;
 };
 
 export interface BotCreatePreview {

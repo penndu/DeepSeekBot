@@ -238,6 +238,7 @@ export function mount(
     (sessionId) => sessionHasFullAccess(core, sessionId),
     core.team.approvals,
     (query) => core.runtime.hasDirectToolInvocation?.(query) === true,
+    () => core.team.ownerContext(),
   );
   publishToolApproval(toolApproval);
   messaging.mountApprovals(ctx, core, toolApproval);
@@ -541,7 +542,8 @@ export function mount(
         return { kind: 'deny', reason: 'The owned CLI invocation authority is unavailable' };
       if (!requiresHumanToolApproval(execution.name, execution.arguments, templateInUse))
         return next();
-      const eachUse = execution.name === 'secret_cli' || execution.name === 'secret_mcp_connect';
+      const eachUse =
+        execution.name === 'secret_mcp_connect' || execution.name === 'connector_request';
       const approval = ctx.get('approval') as ApprovalService | undefined;
       const owner = core.ownership.resolve(agent.session.id);
       const connectorRequest =
@@ -550,7 +552,7 @@ export function mount(
           : undefined;
       const untrack = toolApproval.track(
         execution,
-        execution.name === 'secret_mcp_connect' ? 'each-use' : 'operation',
+        eachUse ? 'each-use' : 'operation',
         execution.name === 'secret_mcp_connect',
         undefined,
         execution.name === 'bot_create' && owner !== undefined
@@ -572,6 +574,7 @@ export function mount(
           ownership: core.ownership,
           forceChannel:
             eachUse ||
+            execution.name === 'secret_cli' ||
             toolEffects(execution.name, execution.arguments)?.authority === 'management' ||
             core.runtime.hasDirectToolInvocation?.({
               sessionId: agent.session.id,

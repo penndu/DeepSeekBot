@@ -670,6 +670,7 @@ export function createOrchestratorContinuation(ports: OrchestratorContinuationPo
         .prepare(`
         SELECT state FROM messaging_outbox
         WHERE bot_slug = ? AND json_extract(body, '$.sourceEventId') = ?
+          AND request_id NOT GLOB 'connector-request-*'
           AND state IN ('provider-accepted', 'pending', 'in-flight', 'unknown-outcome')
         ORDER BY state = 'provider-accepted' DESC, created_at DESC LIMIT 1
       `)

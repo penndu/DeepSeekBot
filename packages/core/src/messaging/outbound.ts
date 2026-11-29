@@ -684,6 +684,7 @@ export function createOutboundMessaging(options: OutboundMessagingOptions): Outb
     reply: outboundReplies.reply,
     replyCapability: outboundReplies.replyCapability,
     privateInputNotice: outboundReplies.privateInputNotice,
+    replyNotice: outboundReplies.replyNotice,
     register(value) {
       if (closed) throw new MessagingError('provider-unavailable');
       const token = {};

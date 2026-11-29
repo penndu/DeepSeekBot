@@ -246,6 +246,7 @@ export interface OutboundMessaging {
     text: string,
     messageKey?: string,
   ): Promise<OutboxIntent>;
+  replyNotice(botSlug: string, sourceEventId: string, id: string, text: string): Promise<void>;
   replyCapability(
     botSlug: string,
     source: ExternalSource,

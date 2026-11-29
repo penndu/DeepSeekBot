@@ -1,6 +1,7 @@
 import type { DatabaseSync } from 'node:sqlite';
 import type { PersonaBotRecord } from '../../bots/persona-bot.js';
 import type { PersonaBotRegistry } from '../../bots/registry.js';
+import type { ChannelRecord } from '../../channels/channel.js';
 import type { ChannelStore } from '../../channels/store.js';
 import {
   NativeQuestionSessionMissing,
@@ -17,7 +18,10 @@ import { channelSql } from '../../runtime/attention.js';
 import type { BotRuntime, BotRuntimeOptions } from '../../runtime/bot-runtime.js';
 import type { InboxUnit } from '../../runtime/inbox-render.js';
 import type { SessionOwnership } from '../../sessions/ownership.js';
-import type { ToolApprovalOrigin } from '../../workspaces/tool-approval.js';
+import type {
+  ToolApprovalOrigin,
+  ToolApprovalOriginQuery,
+} from '../../workspaces/tool-approval.js';
 import type { ActiveDirectTool } from '../sessions/direct-tools.js';
 
 interface RuntimeInputPorts {
@@ -66,7 +70,8 @@ export function createRuntimeInputs(ports: RuntimeInputPorts) {
   function askOrigin({
     sessionId,
     callId,
-  }: {
+    connectorOwner,
+  }: Pick<ToolApprovalOriginQuery, 'connectorOwner'> & {
     sessionId: string;
     callId?: string;
   }): ToolApprovalOrigin | undefined {
@@ -89,24 +94,75 @@ export function createRuntimeInputs(ports: RuntimeInputPorts) {
     }
     const turn = ports.turnSources.get(owner.botSlug);
     if (turn?.sessionId !== sessionId || turn.steeredChannelIds.size > 0) return undefined;
-    if (turn.inboundChannelId === undefined) {
+    let channel: ChannelRecord | undefined;
+    if (turn.inboundChannelId !== undefined) {
+      channel = ports.channels.get(turn.inboundChannelId);
+    } else {
       if (!bridged(owner.botSlug, turn.acceptedEventIds)) return undefined;
-      const dm = ports.channels.getOrCreateDm(
-        OWNER_HUMAN_CONTEXT,
+      channel = ports.channels.getOrCreateDm(
+        connectorOwner ?? OWNER_HUMAN_CONTEXT,
         owner.botSlug,
         ports.registry.get(owner.botSlug)?.displayName,
       );
-      return dm?.type === 'dm' && dm.botSlug === owner.botSlug
-        ? { kind: 'turn', channelId: dm.id }
-        : undefined;
     }
-    const channel = ports.channels.get(turn.inboundChannelId);
-    if (channel === undefined) return undefined;
-    if (channel.type === 'group')
-      return channel.members.includes(owner.botSlug)
-        ? { kind: 'turn', channelId: channel.id }
-        : undefined;
-    return channel.botSlug === owner.botSlug ? { kind: 'turn', channelId: channel.id } : undefined;
+    if (
+      channel === undefined ||
+      (channel.type === 'group'
+        ? !channel.members.includes(owner.botSlug)
+        : channel.botSlug !== owner.botSlug)
+    )
+      return undefined;
+    const origin: ToolApprovalOrigin = { kind: 'turn', channelId: channel.id };
+    const sourceEventId = turn.acceptedEventIds.values().next().value;
+    if (connectorOwner === undefined || sourceEventId === undefined) return origin;
+    const reply = connectorStatusReply(owner.botSlug, channel, sourceEventId);
+    return reply === undefined
+      ? origin
+      : {
+          ...origin,
+          async replyToOrigin(id, body) {
+            if (ports.turnSources.get(owner.botSlug) === turn) await reply(id, body);
+          },
+        };
+  }
+
+  function connectorStatusReply(
+    botSlug: string,
+    channel: ChannelRecord,
+    sourceEventId: string,
+  ): ToolApprovalOrigin['replyToOrigin'] {
+    const source = ports.database.read((db) =>
+      db
+        .prepare(
+          `SELECT source_kind, message_id, ${channelSql('e')} AS channel_id
+           FROM source_events e WHERE source_event_id = ?`,
+        )
+        .get(sourceEventId),
+    );
+    const messaging = ports.externalMessaging;
+    if (source?.['source_kind'] === 'bridge-message' && messaging !== undefined)
+      return (id, body) => messaging.replyNotice(botSlug, sourceEventId, id, body);
+    const replyTo = source?.['message_id'];
+    if (
+      channel.type !== 'group' ||
+      source?.['channel_id'] !== channel.id ||
+      typeof replyTo !== 'string'
+    )
+      return undefined;
+    return async (id, body) => {
+      await ports.channels.appendMessageOnce(
+        OWNER_HUMAN_CONTEXT,
+        channel.id,
+        { id, at: new Date().toISOString(), author: { kind: 'bot', slug: botSlug }, body, replyTo },
+        undefined,
+        undefined,
+        (db) => {
+          if (!db) return false;
+          requireSourceEffects(db, sourceEventId, botSlug);
+          return true;
+        },
+      );
+    };
   }
 
   function bridged(botSlug: string, sourceEventIds: Iterable<string>): boolean {
