@@ -10,7 +10,7 @@ import { Icon } from './ds/icon.js';
 import { SettingsDialog } from './ds/settings-dialog.js';
 import { Note } from './ds/note.js';
 import { NavItem } from './ds/nav-item.js';
-import { edge, line, radius, space } from './ds/tobs.stylex.js';
+import { edge, ink, line, radius, space, state } from './ds/tobs.stylex.js';
 import { SettingsSection } from './ds/settings-row.js';
 import { useHostDraftGuard } from './host-draft-guard.js';
 import { hostSettingsDrafts } from './host-settings-drafts.js';
@@ -91,6 +91,15 @@ function rowIcon(id: string): string {
 
 const styles = stylex.create({
   searchResults: { display: 'flex', flexDirection: 'column', gap: space.x1 },
+  saveTarget: {
+    display: 'inline-flex',
+    alignItems: 'center',
+    gap: space.x1,
+    paddingInline: space.x2,
+    borderRadius: radius.full,
+    backgroundColor: state.hover,
+    color: ink.primary,
+  },
   searchResultTarget: {
     outline: `${edge.focus} solid ${line.focus}`,
     outlineOffset: edge.focusOffset,
@@ -510,13 +519,25 @@ export function BotSettingsView({
       />
     ) : undefined;
   const scope =
-    !grouped || active === undefined || active.id === SETTINGS_HOME
-      ? undefined
-      : settingsCatalogEntry(active.id).environment === 'device'
-        ? t('environment.settings.deviceScope')
-        : t('environment.settings.hostScope', {
-            name: remoteShown ?? hereShown,
-          });
+    !grouped ||
+    active === undefined ||
+    active.id === SETTINGS_HOME ? undefined : settingsCatalogEntry(active.id).environment ===
+      'device' ? (
+      t('environment.settings.deviceScope')
+    ) : (
+      <>
+        {t('environment.settings.savedOn')}{' '}
+        <span
+          data-save-target={remote?.hostId ?? thisHost.id ?? THIS_HOST}
+          {...stylex.props(styles.saveTarget)}
+        >
+          <TargetName
+            hostId={remote?.hostId ?? thisHost.id ?? THIS_HOST}
+            name={remote?.hostName ?? hereName}
+          />
+        </span>
+      </>
+    );
   const results = searchSettings(remote ? deviceRows : rows, query, t, state.clientOnly);
   return (
     <SettingsDialog

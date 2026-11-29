@@ -65,7 +65,7 @@ export const zh = {
   'environment.settings.deviceGroup': '此设备',
   'environment.settings.hostLooks': '环境外观',
   'environment.settings.deviceScope': '只保存在这台设备',
-  'environment.settings.hostScope': '保存在 {name}',
+  'environment.settings.savedOn': '保存在',
   'environment.settings.clientScope': '偏好只保存在当前设备。',
   'environment.settings.unsupported': '此环境暂不支持这项设置。',
   'environment.settings.defaultLocked': '此环境的默认模型由启动设置固定。',
@@ -328,7 +328,7 @@ export const en = {
   'environment.settings.deviceGroup': 'This device',
   'environment.settings.hostLooks': 'Host looks',
   'environment.settings.deviceScope': 'Saved on this device only',
-  'environment.settings.hostScope': 'Saved on {name}',
+  'environment.settings.savedOn': 'Saved on',
   'environment.settings.clientScope': 'Preferences stay on this device.',
   'environment.settings.unsupported': 'This setting is unavailable for this environment.',
   'environment.settings.defaultLocked':

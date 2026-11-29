@@ -256,3 +256,16 @@ it('shows progress while reconnecting and no Reconnect when the account must sig
     }),
   ).toBeUndefined();
 });
+
+it('shows where a page saves as a chip with the Host name', async () => {
+  const settings = new BotSettings();
+  mount(settings);
+  act(() => settings.open('models'));
+  await click('[data-env="studio"]');
+  const chip = document.querySelector('[data-settings-scope] [data-save-target]');
+  expect(chip?.getAttribute('data-save-target')).toBe('studio');
+  expect(chip?.textContent).toBe('Studio');
+  expect(document.querySelector('[data-settings-scope]')?.textContent).toBe('保存在 Studio');
+  await click('[data-settings-section="appearance"]');
+  expect(document.querySelector('[data-settings-scope] [data-save-target]')).toBeNull();
+});
