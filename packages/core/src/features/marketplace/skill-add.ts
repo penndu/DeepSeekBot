@@ -9,6 +9,7 @@ import {
   type MarketplaceSkillSearchGroup,
   MAX_MARKETPLACE_SKILL_QUERY,
   type MarketplaceSkillAddCandidates,
+  type MarketplaceSkillAdded,
   type MarketplaceSkillAddedList,
   type MarketplaceSkillAddResult,
   type MarketplaceSkillDetail,
@@ -32,7 +33,11 @@ import {
   writeSkill,
   type StagedSkill,
 } from '../../marketplace/skill-install.js';
-import { externalSkillReference, fetchExternalSkill } from '../../marketplace/external-skill.js';
+import {
+  externalSkillReference,
+  externalSkillRevision,
+  fetchExternalSkill,
+} from '../../marketplace/external-skill.js';
 import { diffSkillCopy } from './skill-update.js';
 import { addedMarketplaceSkills } from './skill-added.js';
 import type { MarketplaceSkillSource } from '../../marketplace/skill-source.js';
@@ -41,6 +46,32 @@ import { listBotSkills } from '../../skills/bot-skills.js';
 import { ownsBot } from '../../team-policy/bot-access.js';
 
 const MAX_REVIEWS = 32;
+const UPDATE_TTL = 6 * 60 * 60_000;
+const MAX_CACHED_REVISIONS = 256;
+type RevisionCache = Map<string, { expires: number; revision: Promise<string | undefined> }>;
+const revisionCaches = new WeakMap<MarketplaceSkillSource, RevisionCache>();
+
+function checkExternalRevision(host: MarketplaceSkillSource, url: string, ref: string) {
+  const source = externalSkillReference(url);
+  if (source === undefined) return undefined;
+  let cache = revisionCaches.get(host);
+  if (cache === undefined) {
+    cache = new Map();
+    revisionCaches.set(host, cache);
+  }
+  const key = JSON.stringify([source.owner.toLowerCase(), source.repo.toLowerCase(), ref]);
+  const now = Date.now();
+  const prior = cache.get(key);
+  if (prior !== undefined && prior.expires > now) return prior.revision;
+  for (const [key, entry] of cache) {
+    if (entry.expires <= now) cache.delete(key);
+  }
+  if (cache.size >= MAX_CACHED_REVISIONS) return undefined;
+  const revision = externalSkillRevision(source, ref);
+  cache.set(key, { expires: now + UPDATE_TTL, revision });
+  return revision;
+}
+
 const REVIEW_TTL_MS = 30 * 60_000;
 const MAX_TARGET_BOTS = 50;
 const BOT_SKILLS_DIR = join('.agents', 'skills');
@@ -124,8 +155,8 @@ export function createMarketplaceSkillMethods(
   const loadStage = async (host: MarketplaceSkillsHost, id: string) => {
     const external = externalSkillReference(id);
     if (external !== undefined) {
-      const { skill, files } = await fetchExternalSkill(external);
-      return stageSkill(skill, files);
+      const { skill, files, sourceRef } = await fetchExternalSkill(external);
+      return { ...stageSkill(skill, files), sourceRef };
     }
     const detail = await host.source.detail(id);
     if (!detail.ok) throw new SkillStageError(detail.code);
@@ -199,24 +230,41 @@ export function createMarketplaceSkillMethods(
       const host = deps.marketplaceSkills;
       if (host !== undefined && isHostOwner())
         scans.push(addedMarketplaceSkills(host.hostSkillsDir, 'global'));
-      const skills = (await Promise.all(scans)).flat();
-      if (host !== undefined) {
-        const hashes = new Map<string, string | undefined>();
-        for (const copy of skills) {
-          const source = copy.external ?? copy.id;
-          if (!hashes.has(source))
-            hashes.set(
-              source,
-              await loadStage(host, source).then(
-                (stage) => stage.hash,
-                () => undefined,
-              ),
+      const copies = (await Promise.all(scans)).flat();
+      const skills: MarketplaceSkillAdded[] = [];
+      const listings = new Map<string, Promise<string | undefined>>();
+      const check = async ({
+        revision,
+        ref,
+        ...copy
+      }: (typeof copies)[number]): Promise<MarketplaceSkillAdded> => {
+        if (host === undefined || copy.hash === '') return copy;
+        if (!revision) return { ...copy, updateCheck: 'unavailable' };
+        let upstream: string | undefined;
+        if (copy.external !== undefined) {
+          upstream =
+            ref === undefined
+              ? undefined
+              : await checkExternalRevision(host.source, copy.external, ref);
+        } else {
+          let listing = listings.get(copy.id);
+          if (listing === undefined) {
+            listing = host.source.detail(copy.id).then(
+              (result) =>
+                result.ok
+                  ? (result.value.skill.upload?.revision ?? result.value.skill.commitSha)
+                  : undefined,
+              () => undefined,
             );
-          const upstream = hashes.get(source);
-          if (upstream !== undefined && copy.hash !== '' && upstream !== copy.hash)
-            copy.updateAvailable = true;
+            listings.set(copy.id, listing);
+          }
+          upstream = await listing;
         }
-      }
+        if (!upstream) return { ...copy, updateCheck: 'unavailable' };
+        return upstream === revision ? copy : { ...copy, updateAvailable: true };
+      };
+      for (let offset = 0; offset < copies.length; offset += 4)
+        skills.push(...(await Promise.all(copies.slice(offset, offset + 4).map(check))));
       return { ok: true, value: { skills } };
     },
     marketplaceSkillAddCandidates() {

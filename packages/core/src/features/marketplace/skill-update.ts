@@ -3,6 +3,7 @@ import { lstat, readFile, readdir } from 'node:fs/promises';
 import { join } from 'node:path';
 
 import { MAX_SKILL_BYTES, MAX_SKILL_FILES } from '../../../../market/src/skill-scan.js';
+import { withSkillDocumentMetadata } from '../../skills/skill-document.js';
 import { uploadFileKind } from '../../../../market/src/upload-files.js';
 import {
   safeSkillPath,
@@ -41,15 +42,20 @@ export async function diffSkillCopy(root: string, staged: StagedSkill) {
     after?: string;
   }[] = [];
   for (const path of [...new Set([...before.keys(), ...staged.files.keys()])].sort()) {
-    const previous = before.get(path);
-    const next = staged.files.get(path);
-    if (previous !== undefined && next !== undefined && previous.equals(next)) continue;
+    const clean = (bytes: Uint8Array | undefined) =>
+      bytes === undefined || path !== 'SKILL.md'
+        ? bytes
+        : Buffer.from(withSkillDocumentMetadata(Buffer.from(bytes).toString('utf8'), {}));
+    const previous = clean(before.get(path));
+    const next = clean(staged.files.get(path));
+    if (previous !== undefined && next !== undefined && Buffer.from(previous).equals(next))
+      continue;
     const kind = uploadFileKind(path);
     const text = kind === 'text' || kind === 'script';
     files.push({
       path,
       kind: previous === undefined ? 'added' : next === undefined ? 'removed' : 'changed',
-      ...(text && previous !== undefined ? { before: previous.toString('utf8') } : {}),
+      ...(text && previous !== undefined ? { before: new TextDecoder().decode(previous) } : {}),
       ...(text && next !== undefined ? { after: new TextDecoder().decode(next) } : {}),
     });
   }

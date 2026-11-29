@@ -43,7 +43,11 @@ export function managerShellAuthority(capture: () => TobCliAuthority | undefined
       throw error;
     };
     const none: readonly string[] = [];
-    const authority: TobCliAuthority = Object.assign(refuse, { beginWrite: refuse, sources: none });
+    const authority: TobCliAuthority = Object.assign(refuse, {
+      beginWrite: refuse,
+      ownerRequested: refuse,
+      sources: none,
+    });
     return Object.defineProperty(authority, 'sources', { get: refuse });
   }
 }
@@ -52,6 +56,7 @@ export interface TobCliAuthority {
   (): void;
 
   readonly sources: readonly string[];
+  ownerRequested(): boolean;
 
   beginWrite(): {
     approvalChannelId: string;
@@ -68,6 +73,7 @@ interface TobCliPorts {
     tobCliTurn: TobCliTurn,
   ) => DmMessageAdmission;
   channels: ChannelStore;
+  canManageOtherBots?: (human: HumanContext) => boolean;
   closed: () => boolean;
   database: OperationalDatabaseModulePort;
   markAdmissionsSideEffect: (botSlug: string, sourceEventIds: string[]) => void;
@@ -278,6 +284,20 @@ export function createTobCliRuntime(ports: TobCliPorts) {
     authorize();
     return Object.assign(authorize, {
       sources: Object.freeze([...accepted]),
+      ownerRequested: () => {
+        authorize();
+        const requesters = ports.database.read((db) => {
+          const find = db.prepare(
+            "SELECT human_id FROM source_events WHERE source_event_id = ? AND source_kind = 'human-message'",
+          );
+          return ids.map((id) => find.get(id)?.human_id);
+        });
+        return requesters.every(
+          (id) =>
+            typeof id === 'string' &&
+            (id === humanId || ports.canManageOtherBots?.({ humanId: id }) === true),
+        );
+      },
       beginWrite: () => {
         authorize();
         const approvalChannelId =

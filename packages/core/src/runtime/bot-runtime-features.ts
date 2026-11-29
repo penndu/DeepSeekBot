@@ -566,6 +566,8 @@ export function createBotRuntimeFeatures(
   const tobCliRuntime = services.createTobCliRuntime({
     activeDirectTools,
     admitDmMessage: (...args) => channelAdmission.admitDmMessage(...args),
+    canManageOtherBots: (human) =>
+      team?.roles.permissions(human).includes('bots.manageAll') === true,
     channels,
     closed,
     database,

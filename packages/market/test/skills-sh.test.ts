@@ -45,9 +45,16 @@ it('authenticates to the Vercel relay and caches normalized public results', asy
   );
   vi.stubGlobal('fetch', send);
   const request = new Request('https://market.example/v1/skills/external-search?q=pdf');
-  const config = { url: 'https://fixture.vercel.app/api/skills-search', secret: 'fixture' };
+  const config = {
+    url: 'https://fixture.vercel.app/api/skills-search',
+    secret: 'fixture',
+    rateLimit: { limit: async () => ({ success: true }) },
+  };
   const first = await searchSkillsSh(request, config);
-  const second = await searchSkillsSh(request, config);
+  const second = await searchSkillsSh(
+    new Request('https://market.example/v1/skills/external-search?q=%20ＰＤＦ%20&unused=1'),
+    config,
+  );
   expect(await first.json()).toEqual({
     skills: [
       {
@@ -70,4 +77,21 @@ it('authenticates to the Vercel relay and caches normalized public results', asy
       redirect: 'error',
     }),
   );
+});
+
+it('rate-limits external search before contacting the relay', async () => {
+  const send = vi.fn();
+  vi.stubGlobal('fetch', send);
+  const limit = vi.fn(async () => ({ success: false }));
+  const request = new Request('https://market.example/v1/skills/external-search?q=pdf', {
+    headers: { 'cf-connecting-ip': '192.0.2.1' },
+  });
+  const response = await searchSkillsSh(request, {
+    url: 'https://fixture.vercel.app/api/skills-search',
+    secret: 'fixture',
+    rateLimit: { limit },
+  });
+  expect(response.status).toBe(429);
+  expect(limit).toHaveBeenCalledWith({ key: '192.0.2.1' });
+  expect(send).not.toHaveBeenCalled();
 });

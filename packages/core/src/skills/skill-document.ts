@@ -129,6 +129,7 @@ export function withSkillDocumentMetadata(text: string, entries: Record<string, 
     for (const pair of fresh) {
       if (isScalar(pair.value)) pair.value.type = 'QUOTE_DOUBLE';
     }
-    document.set('metadata', map);
+    if (map.items.length === 0) document.delete('metadata');
+    else document.set('metadata', map);
   });
 }

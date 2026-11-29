@@ -380,7 +380,9 @@ export function createOrchestratorFileSetup(
                 );
             };
             const source = managerShellAuthority(() =>
-              deps.core.runtime.captureTobCliAuthority?.(actor.session.id),
+              deps.core.tob.holdsManagementGrant(slug)
+                ? deps.core.runtime.captureTobCliAuthority?.(actor.session.id)
+                : undefined,
             );
             const skillAuthority = managerShellAuthority(() =>
               deps.core.runtime.captureTobCliAuthority?.(actor.session.id, 'skills'),
@@ -400,6 +402,11 @@ export function createOrchestratorFileSetup(
             return {
               signal: execution.signal,
               authorize: () => requireAuthority(skillAuthority),
+              authorizeCommand: (command, args) => {
+                const skill =
+                  typeof command === 'string' && skillCliRequest(command, args) !== undefined;
+                if (!skill) requireAuthority(source);
+              },
               beginWrite: (proposal) => {
                 const skill =
                   'command' in proposal &&

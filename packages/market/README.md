@@ -176,14 +176,15 @@ Production deployment is a separate, explicitly authorized step.
 ### skills.sh search
 
 `GET /v1/skills/external-search?q=pdf` returns GitHub-backed skills.sh
-results. The Worker caches successful searches for 60 seconds. The endpoint
+results. The Worker caches normalized successful searches for 60 seconds
+and allows 30 queries per minute per IP at each Cloudflare location. The endpoint
 returns `503 source-unavailable` when authentication or upstream search is
 unavailable.
 
 Deploy `packages/market/scripts/vercel-relay` as the root directory of a Vercel
-project with OIDC Federation enabled. The relay reads the rotating
-`VERCEL_OIDC_TOKEN` from the Vercel runtime and only calls the documented
-search endpoint.
+project with OIDC Federation enabled. The relay reads the per-request
+`x-vercel-oidc-token` header and only calls the documented search endpoint.
+See the [Vercel OIDC reference](https://vercel.com/docs/oidc/reference).
 
 Set `SKILLS_SH_RELAY_SECRET` to the same high-entropy shared secret in the
 Vercel project environment and the Market Worker. Set `SKILLS_SH_RELAY_URL`

@@ -24,8 +24,10 @@ it('reads each current Vercel token and sends it only to the documented search e
   const send = vi.fn(async () => Response.json({ data: [] }));
   vi.stubGlobal('fetch', send);
   for (const token of ['fixture-oidc-1', 'fixture-oidc-2']) {
-    vi.stubEnv('VERCEL_OIDC_TOKEN', token);
-    const result = await GET(request('fixture-shared-secret'));
+    vi.stubEnv('VERCEL_OIDC_TOKEN', 'stale-fallback');
+    const incoming = request('fixture-shared-secret');
+    incoming.headers.set('x-vercel-oidc-token', token);
+    const result = await GET(incoming);
     expect(result.status).toBe(200);
     expect(await result.json()).toEqual({ data: [] });
     expect(send).toHaveBeenLastCalledWith(

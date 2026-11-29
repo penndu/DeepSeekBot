@@ -21,7 +21,9 @@ function fetchTree(tree: ReturnType<typeof file>[]) {
     expect(url.origin).toBe('https://api.github.com');
     expect(init?.redirect).toBe('error');
     requests.push(url.pathname);
-    if (url.pathname.includes('/commits/')) return Response.json({ sha });
+    if (url.pathname.endsWith('/commits/main') || url.pathname.endsWith('/commits/HEAD'))
+      return Response.json({ sha });
+    if (url.pathname.includes('/commits/')) return new Response(null, { status: 404 });
     if (url.pathname.includes('/git/trees/')) return Response.json({ truncated: false, tree });
     return Response.json({ encoding: 'base64', content: Buffer.from(text).toString('base64') });
   };
@@ -59,7 +61,7 @@ it.each([
   if (source === undefined) throw new Error('invalid fixture');
   const { fetchImpl, requests } = fetchTree(tree);
   await expect(fetchExternalSkill(source, fetchImpl)).rejects.toMatchObject({ code });
-  expect(requests).toHaveLength(2);
+  expect(requests.filter((path) => path.includes('/git/blobs/'))).toEqual([]);
 });
 
 it.each([
@@ -69,4 +71,26 @@ it.each([
   'https://github.com/owner/repo/tree/main/a%2fb',
 ])('refuses unsafe source %s', (source) => {
   expect(externalSkillReference(source)).toBeUndefined();
+});
+
+it('resolves a slash branch before fetching its skill and gives each blob its own deadline', async () => {
+  const source = externalSkillReference(
+    'https://github.com/owner/repo/tree/release/next/skills/pdf',
+  );
+  if (!source) throw new Error('Invalid fixture');
+  const signals = new Set<AbortSignal>();
+  const { skill } = await fetchExternalSkill(source, async (input, init) => {
+    const path = new URL(String(input)).pathname;
+    if (path.endsWith('/commits/release%2Fnext')) return Response.json({ sha });
+    if (path.includes('/commits/')) return new Response(null, { status: 404 });
+    if (path.includes('/git/trees/'))
+      return Response.json({
+        truncated: false,
+        tree: [file('SKILL.md'), { ...file('notes.md'), sha: 'b'.repeat(40) }],
+      });
+    if (init?.signal) signals.add(init.signal);
+    return Response.json({ encoding: 'base64', content: Buffer.from(text).toString('base64') });
+  });
+  expect(skill.path).toBe('skills/pdf');
+  expect(signals.size).toBe(2);
 });

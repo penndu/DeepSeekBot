@@ -13,7 +13,7 @@ export async function GET(request) {
   const q = new URL(request.url).searchParams.get('q')?.trim() ?? '';
   if (q.length < 2 || q.length > 100) return new Response(null, { status: 400 });
 
-  const token = process.env.VERCEL_OIDC_TOKEN;
+  const token = request.headers.get('x-vercel-oidc-token');
   if (!token) return new Response(null, { status: 503 });
   const upstream = new URL('https://skills.sh/api/v1/skills/search');
   upstream.search = new URLSearchParams({ q, limit: '50' }).toString();

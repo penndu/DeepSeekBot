@@ -67,15 +67,19 @@ import {
   readAvatarPublishBody,
 } from './avatars.js';
 import { logLine, logWorker } from './worker-log.js';
-import { searchSkillsSh, SKILLS_SH_SEARCH_PATH } from './skills-sh.js';
+import {
+  searchSkillsSh,
+  SKILLS_SH_SEARCH_PATH,
+  type ExternalSearchRateLimit,
+} from './skills-sh.js';
 import { createSkillUploads } from './skill-uploads.js';
 import { handleSkillRoute, isPublicSkillRead, isSkillRoute } from './skill-routes.js';
 import { createMarketSkills, SKILL_LIST_PATH, type MarketSkills } from './skills.js';
-
 export interface MarketEnv {
   MARKET_DB: D1Database;
   GITHUB_TOKEN?: string;
   SKILLS_SH_RELAY_URL?: string;
+  SKILLS_SH_SEARCH_LIMIT?: ExternalSearchRateLimit;
   SKILLS_SH_RELAY_SECRET?: string;
   ALTCHA_HMAC_KEY?: string;
   ADMIN_TOKEN?: string;
@@ -733,7 +737,11 @@ export function handlerForEnv(
     digests: createDigests({ db }),
     avatars: bucket === undefined ? undefined : createMarketAvatars({ db, bucket, now }),
     skills: createMarketSkills({ db, github, now }),
-    skillsShRelay: { url: env.SKILLS_SH_RELAY_URL, secret: env.SKILLS_SH_RELAY_SECRET },
+    skillsShRelay: {
+      url: env.SKILLS_SH_RELAY_URL,
+      secret: env.SKILLS_SH_RELAY_SECRET,
+      rateLimit: env.SKILLS_SH_SEARCH_LIMIT,
+    },
     skillUploads: bucket === undefined ? undefined : createSkillUploads(db, bucket, now),
     uploads: store === undefined || verifier === undefined ? undefined : { store, verifier },
   });

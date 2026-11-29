@@ -9,7 +9,7 @@ import { startTobCliBroker } from '../src/features/tob/cli-broker.js';
 const id = '1'.repeat(24);
 const origin = 'https://github.com/owner/repo/tree/main/pdf';
 
-function setup(verdict: 'clean' | 'warning' | 'blocked') {
+function setup(verdict: 'clean' | 'warning' | 'blocked', ownerRequested = true) {
   const search: BridgeMethods['marketplaceSkillSearch'] = async () => ({
     ok: true,
     value: [
@@ -19,7 +19,11 @@ function setup(verdict: 'clean' | 'warning' | 'blocked') {
   });
   const add = vi.fn<BridgeMethods['marketplaceSkillAdd']>(async () => ({
     ok: true,
-    value: { name: 'pdf', added: [{ name: 'pdf', target: 'reader', path: '/fixture' }] },
+    value: {
+      name: 'pdf',
+      added: [{ name: 'pdf', target: 'reader', path: '/fixture' }],
+      missingConnections: [{ target: 'reader', services: ['drive'] }],
+    },
   }));
   const review = vi.fn<BridgeMethods['marketplaceSkillReview']>(async () => ({
     ok: true,
@@ -59,7 +63,11 @@ function setup(verdict: 'clean' | 'warning' | 'blocked') {
   const markSideEffect = vi.fn();
   const authorize = vi.fn();
   const beginWrite = () => ({ approvalChannelId: 'owner-dm', authorize, markSideEffect });
-  const authority = Object.assign(authorize, { sources: ['group-event'], beginWrite });
+  const authority = Object.assign(authorize, {
+    sources: ['group-event'],
+    beginWrite,
+    ownerRequested: () => ownerRequested,
+  });
   const bridge = {
     marketplaceSkillSearch: search,
     marketplaceSkillReview: review,
@@ -80,13 +88,20 @@ function setup(verdict: 'clean' | 'warning' | 'blocked') {
 
 it.each([
   { verdict: 'clean' as const, flags: ['--bot', 'reader'], target: 'reader', card: false },
+  ...['group member', 'Bot', 'external stranger'].map((requester) => ({
+    verdict: 'clean' as const,
+    flags: ['--bot', 'reader'],
+    target: 'reader',
+    card: true,
+    requester,
+  })),
   { verdict: 'warning' as const, flags: ['--bot', 'reader'], target: 'reader', card: true },
   { verdict: 'clean' as const, flags: ['--bot', 'other'], target: 'other', card: true },
   { verdict: 'clean' as const, flags: ['--global'], target: 'global', card: true },
 ])(
   'scans and applies $verdict Skill to $target with card=$card',
-  async ({ verdict, flags, target, card }) => {
-    const fixture = setup(verdict);
+  async ({ verdict, flags, target, card, ...details }) => {
+    const fixture = setup(verdict, !('requester' in details));
     const approved = vi.fn(async () => {
       expect(fixture.review).toHaveBeenCalledWith({ id: origin });
       expect(fixture.add).not.toHaveBeenCalled();
@@ -113,7 +128,10 @@ it.each([
       });
       expect(await response.json()).toMatchObject({
         ok: true,
-        value: { verdict, chatReport: `Added pdf (reader) from ${origin}.` },
+        value: {
+          verdict,
+          chatReport: `Added pdf (reader) from ${origin}. Missing App connections for reader: drive.`,
+        },
       });
       if (card)
         expect(approved).toHaveBeenCalledWith(

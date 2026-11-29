@@ -137,6 +137,7 @@ export interface MarketplaceSkillAdded {
   hash: string;
   external?: string;
   updateAvailable?: boolean;
+  updateCheck?: 'unavailable';
 }
 
 export interface MarketplaceSkillUpdateReview {

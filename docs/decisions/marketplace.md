@@ -95,8 +95,9 @@ For a GitHub folder URL or a skills.sh result, the Host resolves a GitHub
 commit, bounds the tree and file download, and passes the files to the
 Marketplace Skill scan and review. The installed copy records
 `metadata.tobs-external` alongside the source ID and content hash. The Host
-checks the current source hash for Yours and binds an update review to the
-selected copy and its local contents. The update applies the staged source only
+checks the source revision for Yours and binds an update review to the
+selected copy and its local contents. GitHub ref checks use a six-hour cache,
+including unavailable results. Files are fetched when opening a review. The update applies the staged source only
 after explicit confirmation.
 
 A Skill can declare a list of connector service IDs in
@@ -105,8 +106,9 @@ the services for which that Bot lacks an active grant. The Human grants access
 through App connections.
 
 The Bot's scoped CLI uses the active Orchestrator turn as its authority.
-A clean Skill can be added to the requesting Bot after its Host scan. A
-warning, a different Bot, or a global target requires the owner's one-time
+A clean Skill can be added to the requesting Bot after its Host scan when
+its owner or a Human with Bot management authority requested it. A warning,
+other requester, different Bot, or global target requires the owner's one-time
 approval in their DM. The approval holds the staged scan and file list
 until the install completes or the Human declines. The CLI returns the
 installed name and source for the Bot to include in its reply.

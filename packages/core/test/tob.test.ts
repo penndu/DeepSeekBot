@@ -385,41 +385,6 @@ describe('Tob canonical identity and settings', () => {
       await f.close();
     }
   });
-  it('routes Skill approvals from a Group to the ordinary Bot owner DM', async () => {
-    let approvalChannel: string | undefined;
-    const f = fixture(async (run) => {
-      expect(() => f.core.runtime.captureTobCliAuthority!(run.sessionId)).toThrow(
-        'tob-authority-required',
-      );
-      const scope = f.core.runtime.captureTobCliAuthority!(run.sessionId, 'skills').beginWrite();
-      approvalChannel = scope.approvalChannelId;
-      expect(scope.authorize).not.toThrow();
-    });
-    try {
-      f.core.registry.create({ slug: 'ordinary', displayName: 'Reader' });
-      const group = f.core.channels.createGroup(OWNER_HUMAN_CONTEXT, {
-        name: 'Skill requests',
-        members: ['ordinary'],
-      });
-      const id = 'human-' + crypto.randomUUID();
-      await f.core.channels.appendMessage(OWNER_HUMAN_CONTEXT, group.id, {
-        id,
-        at: new Date().toISOString(),
-        author: { kind: 'human' },
-        body: '@Reader Install the PDF skill globally',
-        mentions: [{ botSlug: 'ordinary', label: 'Reader', start: 0, end: 7 }],
-      });
-      f.core.runtime.admitGroupMessage(group.id, id);
-      await f.core.runtime.whenIdle();
-      expect(approvalChannel).toBe(
-        f.core.channels.getOrCreateDm(OWNER_HUMAN_CONTEXT, 'ordinary')?.id,
-      );
-      expect(approvalChannel).not.toBe(group.id);
-    } finally {
-      await f.close();
-    }
-  });
-
   it('revokes a captured CLI authority after its turn ends, including another turn in the same Session', async () => {
     const captured: Array<{ sessionId: string; authorize: () => void }> = [];
     const f = fixture(async (run) => {

@@ -59,6 +59,8 @@ export function publicResponse(
   cacheControl = PUBLIC_CACHE_CONTROL,
 ): Response {
   grant(request, response.headers);
-  response.headers.set('cache-control', response.status === 200 ? cacheControl : 'no-store');
+  const cacheable =
+    response.status === 200 && new URL(request.url).pathname !== SKILLS_SH_SEARCH_PATH;
+  response.headers.set('cache-control', cacheable ? cacheControl : 'no-store');
   return response;
 }

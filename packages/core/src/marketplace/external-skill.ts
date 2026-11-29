@@ -1,7 +1,7 @@
 import { createHash } from 'node:crypto';
 
 import { type MarketplaceSkill } from '@botharness/host-protocol/marketplace-skill';
-import { readBoundedJson } from '../../../market/src/bounded-json.js';
+import { readBoundedJson, readBoundedText } from '../../../market/src/bounded-json.js';
 import {
   MAX_SKILL_BYTES,
   MAX_SKILL_FILES,
@@ -29,8 +29,7 @@ export function externalSkillReference(input: string) {
       ? {
           owner,
           repo,
-          ref,
-          folder: directory.join('/'),
+          segments: [ref, ...directory],
           url: `https://github.com/${parts.join('/')}`,
         }
       : undefined;
@@ -42,32 +41,81 @@ const fail = (code: string) => {
   throw new SkillStageError(code);
 };
 
-export async function fetchExternalSkill(
-  source: NonNullable<ReturnType<typeof externalSkillReference>>,
-  send: typeof fetch = fetch,
-): Promise<{ skill: MarketplaceSkill; files: Map<string, Uint8Array> }> {
-  const { owner, repo } = source;
-  const api = `https://api.github.com/repos/${owner}/${repo}`;
-  const signal = AbortSignal.timeout(20_000);
-  const get = async (path: string, limit: number) => {
-    const response = await send(`${api}/${path}`, {
+type ExternalSkillSource = NonNullable<ReturnType<typeof externalSkillReference>>;
+
+const githubUrl = (source: ExternalSkillSource, path: string) =>
+  `https://api.github.com/repos/${source.owner}/${source.repo}/${path}`;
+
+function github(source: ExternalSkillSource, send: typeof fetch) {
+  return async (path: string, limit: number, missingRef = false) => {
+    const response = await send(githubUrl(source, path), {
       headers: { accept: 'application/vnd.github+json' },
       redirect: 'error',
-      signal,
+      signal: AbortSignal.timeout(20_000),
     });
-    if (!response.ok) return fail('source-unavailable');
+    if (!response.ok) {
+      await response.body?.cancel();
+      if (missingRef && [404, 422].includes(response.status)) return undefined;
+      return fail('source-unavailable');
+    }
     const result = await readBoundedJson(response, limit);
     if (result.kind !== 'body')
       return fail(result.kind === 'oversize' ? 'skill-too-large' : 'source-unavailable');
     return result.body;
   };
+}
+
+const commitPath = (ref: string) => `commits/${encodeURIComponent(ref)}`;
+const COMMIT_LIMIT = 1024 * 1024;
+
+export async function externalSkillRevision(
+  source: ExternalSkillSource,
+  ref: string,
+): Promise<string | undefined> {
+  if (!ref.split('/').every((part) => component.test(part) && safeSkillPath(part)))
+    return undefined;
   try {
-    const commit = await get(`commits/${source.ref ?? 'HEAD'}`, 1024 * 1024);
-    const sha = commit.sha;
+    const response = await fetch(githubUrl(source, commitPath(ref)), {
+      headers: { accept: 'application/vnd.github.sha' },
+      redirect: 'error',
+      signal: AbortSignal.timeout(5_000),
+    });
+    if (!response.ok) {
+      await response.body?.cancel();
+      return undefined;
+    }
+    const result = await readBoundedText(response, 64);
+    if (result.kind !== 'body') return undefined;
+    const sha = result.body.trim();
+    return shaPattern.test(sha) ? sha : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+export async function fetchExternalSkill(
+  source: ExternalSkillSource,
+  send: typeof fetch = fetch,
+): Promise<{ skill: MarketplaceSkill; files: Map<string, Uint8Array>; sourceRef: string }> {
+  const { owner, repo } = source;
+  const get = github(source, send);
+  try {
+    const parts = source.segments ?? ['HEAD'];
+    let length = Math.min(parts.length, 16);
+    let sourceRef = '';
+    let sha: unknown;
+    for (; length > 0; length--) {
+      sourceRef = parts.slice(0, length).join('/');
+      const commit = await get(commitPath(sourceRef), COMMIT_LIMIT, true);
+      if (commit !== undefined) {
+        sha = commit.sha;
+        break;
+      }
+    }
     if (typeof sha !== 'string' || !shaPattern.test(sha)) return fail('source-unavailable');
     const tree = await get(`git/trees/${sha}?recursive=1`, 2 * 1024 * 1024);
-    if (tree.truncated !== false || !Array.isArray(tree.tree)) return fail('skill-too-large');
-    let folder = source.folder;
+    if (tree?.truncated !== false || !Array.isArray(tree.tree)) return fail('skill-too-large');
+    let folder = source.segments?.slice(length).join('/');
     if (folder === undefined) {
       const candidates = tree.tree.filter(
         (item) =>
@@ -108,18 +156,32 @@ export async function fetchExternalSkill(
     }
     if (!entries.has('SKILL.md')) return fail('skill-md-missing');
     const files = new Map<string, Uint8Array>();
-    for (const [path, entry] of entries) {
-      const blob = await get(`git/blobs/${entry.sha}`, entry.size * 2 + 1024);
-      if (blob.encoding !== 'base64' || typeof blob.content !== 'string')
-        return fail('source-unavailable');
-      const bytes = Buffer.from(blob.content, 'base64');
-      if (bytes.length !== entry.size) return fail('source-unavailable');
-      files.set(path, bytes);
+    const blobs = new Map<string, Promise<Uint8Array>>();
+    const pending = [...entries];
+    for (let offset = 0; offset < pending.length; offset += 4) {
+      await Promise.all(
+        pending.slice(offset, offset + 4).map(async ([path, entry]) => {
+          let fetchBlob = blobs.get(entry.sha);
+          if (fetchBlob === undefined) {
+            fetchBlob = (async () => {
+              const blob = await get(`git/blobs/${entry.sha}`, entry.size * 2 + 1024);
+              if (blob?.encoding !== 'base64' || typeof blob.content !== 'string')
+                return fail('source-unavailable');
+              return Buffer.from(blob.content, 'base64');
+            })();
+            blobs.set(entry.sha, fetchBlob);
+          }
+          const bytes = await fetchBlob;
+          if (bytes.length !== entry.size) return fail('source-unavailable');
+          files.set(path, bytes);
+        }),
+      );
     }
     const document = parseSkillFrontmatter(new TextDecoder().decode(files.get('SKILL.md')));
     if (document === undefined) return fail('invalid-skill-md');
     return {
       files,
+      sourceRef,
       skill: {
         id: createHash('sha256').update(source.url).digest('hex').slice(0, 24),
         name: document.name,

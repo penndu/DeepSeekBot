@@ -121,6 +121,7 @@ export interface TobCliBrokerOptions {
   signal: AbortSignal;
   log?(phase: string, details: Record<string, string | number>): void;
   authorize(): void;
+  authorizeCommand?(command: unknown, args: Record<string, unknown>): void;
   readSetting(): TobSetting;
   writeSetting(value: number, expectedRevision: number, authorize: () => void): Promise<TobSetting>;
   beginWrite?(proposal: TobCliWriteProposal): TobCliWriteScope;
@@ -289,6 +290,7 @@ export async function startTobCliBroker(options: TobCliBrokerOptions): Promise<T
         if (received.bytes > commandBodyLimit) refuse('request-too-large');
         const args = object(input.args);
         authorize();
+        options.authorizeCommand?.(input.command, args);
         let value: unknown;
         if (input.command === 'capabilities') {
           keys(args, []);

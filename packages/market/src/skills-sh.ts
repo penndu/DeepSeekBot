@@ -4,20 +4,31 @@ import {
 } from '../../host-protocol/src/marketplace-skill.js';
 import { readBoundedJson } from './bounded-json.js';
 
+export interface ExternalSearchRateLimit {
+  limit(input: { key: string }): Promise<{ success: boolean }>;
+}
+
 export const SKILLS_SH_SEARCH_PATH = '/v1/skills/external-search';
 
 export async function searchSkillsSh(
   request: Request,
-  config: { url: string | undefined; secret: string | undefined } | undefined,
+  config:
+    | {
+        url: string | undefined;
+        secret: string | undefined;
+        rateLimit: ExternalSearchRateLimit | undefined;
+      }
+    | undefined,
 ): Promise<Response> {
   const json = (body: unknown, status: number) => Response.json(body, { status });
   const unavailable = () => json({ error: { code: 'source-unavailable' } }, 503);
   if (request.method !== 'GET') return json({ error: { code: 'method-not-allowed' } }, 405);
   const url = new URL(request.url);
-  const query = url.searchParams.get('q')?.trim() ?? '';
+  const query =
+    url.searchParams.get('q')?.normalize('NFKC').trim().replace(/\s+/gu, ' ').toLowerCase() ?? '';
   if (query.length < 2 || query.length > 100)
     return json({ error: { code: 'invalid-query' } }, 400);
-  if (!config?.url || !config.secret) return unavailable();
+  if (!config?.url || !config.secret || !config.rateLimit) return unavailable();
   const relay = URL.parse(config.url);
   if (
     relay === null ||
@@ -34,7 +45,13 @@ export async function searchSkillsSh(
 
   url.search = new URLSearchParams({ q: query }).toString();
   try {
-    const cache = globalThis.caches === undefined ? undefined : await caches.open('skills-sh-v2');
+    const key = request.headers.get('cf-connecting-ip') ?? 'unknown';
+    if (!(await config.rateLimit.limit({ key })).success)
+      return Response.json(
+        { error: { code: 'rate-limited' } },
+        { status: 429, headers: { 'retry-after': '60' } },
+      );
+    const cache = globalThis.caches === undefined ? undefined : await caches.open('skills-sh-v3');
     const cached = await cache?.match(url.href);
     if (cached !== undefined) return new Response(cached.body, cached);
     relay.search = new URLSearchParams({ q: query }).toString();
