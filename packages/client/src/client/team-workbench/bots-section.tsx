@@ -7,6 +7,7 @@ import {
   type BotAccessRolesView,
 } from '@botharness/host-client/team-roles';
 import type { TeamWorkbenchBot } from '@botharness/host-protocol/team-roles';
+import type { BridgeActions } from '../actions.js';
 import { bridgeHost, type BridgeCall } from '../bridge.js';
 import { Button } from '../ds/button.js';
 import { PanelEmptyState } from '../ds/empty-state.js';
@@ -16,6 +17,7 @@ import { Note } from '../ds/note.js';
 import { Tag } from '../ds/tag.js';
 import type { BotHarnessKey, BotHarnessTranslate } from '../locale.js';
 import { useMountedResource } from '../mounted-resource.js';
+import { CreatePersonaBotModal } from '../persona-bot-create.js';
 import type { TeamMember, TeamModeView } from '../team-bridge.js';
 import { MANAGE_MEMBERS, canManage, type TeamRole } from '../team-roles-bridge.js';
 import { AuditedDetail, AuditedTag } from './audited-detail.js';
@@ -23,6 +25,7 @@ import { BotContactsTab } from './bot-contacts-tab.js';
 import { BotMembersTab } from './bot-members-tab.js';
 import { BotRolesTab } from './bot-roles-tab.js';
 import { DetailColumn, EmptyDetail, ListColumn, PanelGap } from './frame.js';
+import { NextStep } from './next-step.js';
 import type { ChannelFocus } from './role-channels.js';
 import { canManageBotContacts } from './sections.js';
 
@@ -103,12 +106,16 @@ function audienceOf(entry: Entry): Audience | undefined {
   return entry.requiresAudit === true ? 'private' : entry.access?.audience;
 }
 
+const CREATE_PRIVATE_BOT = 'bots.createPrivate';
+const CREATE_PUBLIC_BOT = 'bots.createPublic';
+
 export function BotsSection({
   call,
   t,
   view,
   roles,
   members,
+  actions,
   focus,
   onOpenChannel,
 }: {
@@ -117,9 +124,16 @@ export function BotsSection({
   view: TeamModeView;
   roles: readonly TeamRole[];
   members: readonly TeamMember[];
+  actions?: BridgeActions | undefined;
   focus?: string | undefined;
   onOpenChannel(focus: ChannelFocus): void;
 }): ReactElement {
+  const [creating, setCreating] = useState(false);
+  const canCreate =
+    actions !== undefined &&
+    (view.viewer.owner ||
+      view.viewer.permissions.includes(CREATE_PRIVATE_BOT) ||
+      view.viewer.permissions.includes(CREATE_PUBLIC_BOT));
   const [bots, setBots] = useState<readonly Entry[]>([]);
   const [failed, setFailed] = useState(false);
   const [ready, setReady] = useState(false);
@@ -252,7 +266,20 @@ export function BotsSection({
       </ListColumn>
       <PanelGap />
       {active === undefined ? (
-        <EmptyDetail icon="bot">{t('team.workbench.bots.pick')}</EmptyDetail>
+        <EmptyDetail
+          icon="bot"
+          action={
+            ready && bots.length === 0 && canCreate ? (
+              <NextStep
+                t={t}
+                step="team.overview.next.createBot"
+                onClick={() => setCreating(true)}
+              />
+            ) : undefined
+          }
+        >
+          {t('team.workbench.bots.pick')}
+        </EmptyDetail>
       ) : active.requiresAudit === true ? (
         <AuditedDetail
           key={active.slug}
@@ -301,6 +328,17 @@ export function BotsSection({
           data={{ 'data-team-bot-detail': active.slug }}
         />
       )}
+      {creating && actions !== undefined ? (
+        <CreatePersonaBotModal
+          actions={actions}
+          t={t}
+          onCancel={() => setCreating(false)}
+          onCreated={() => {
+            setCreating(false);
+            retry();
+          }}
+        />
+      ) : null}
     </div>
   );
 }

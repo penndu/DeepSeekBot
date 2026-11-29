@@ -31,6 +31,7 @@ import {
 } from './external-contact-model.js';
 import type { BotEntry } from './external-roles-section.js';
 import { DetailColumn, EmptyDetail, ListColumn, PanelGap } from './frame.js';
+import { NextStep } from './next-step.js';
 import { matchesPerson, type PersonFocus } from './pairing-request-model.js';
 
 const styles = stylex.create({
@@ -215,7 +216,14 @@ export function ExternalContactsSection({
       </div>
       <PanelGap />
       {contact === undefined ? (
-        <EmptyDetail icon="user">
+        <EmptyDetail
+          icon="user"
+          action={
+            ready && contacts.length === 0 && status === 'all' && botSlugs.length === 0 ? (
+              <NextStep t={t} step="team.overview.next.connectIm" to="imConnections" />
+            ) : undefined
+          }
+        >
           {ready && contacts.length === 0
             ? t('team.externalContacts.empty')
             : t('team.externalContacts.pick')}

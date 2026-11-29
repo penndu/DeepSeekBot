@@ -2,9 +2,10 @@ import type { BotHarnessKey } from '../locale.js';
 import type { TeamMember, TeamModeView } from '../team-bridge.js';
 import { MANAGE_MEMBERS, MANAGE_ROLES, canManage, type TeamRole } from '../team-roles-bridge.js';
 
-export type TeamSectionGroupId = 'people' | 'resources' | 'permissions' | 'settings';
+export type TeamSectionGroupId = 'overview' | 'people' | 'resources' | 'permissions' | 'settings';
 
 export type TeamSectionId =
+  | 'overview'
   | 'members'
   | 'externalContacts'
   | 'requests'
@@ -25,6 +26,7 @@ export interface TeamSectionContext {
 export interface TeamSectionGroup {
   readonly id: TeamSectionGroupId;
   readonly label: BotHarnessKey;
+  readonly heading?: false;
 }
 
 export interface TeamSection {
@@ -39,6 +41,7 @@ export interface TeamSection {
 }
 
 export const TEAM_SECTION_GROUPS: readonly TeamSectionGroup[] = [
+  { id: 'overview', label: 'team.overview.title', heading: false },
   { id: 'people', label: 'team.workbench.section.people' },
   { id: 'resources', label: 'team.workbench.channels.resources' },
   { id: 'permissions', label: 'team.workbench.section.permissions' },
@@ -46,6 +49,15 @@ export const TEAM_SECTION_GROUPS: readonly TeamSectionGroup[] = [
 ];
 
 export const TEAM_SECTIONS: readonly TeamSection[] = [
+  {
+    id: 'overview',
+    group: 'overview',
+    icon: 'house',
+    label: 'team.overview.title',
+    priority: -1,
+    visible: ({ view }) => view?.viewer.owner === true,
+    count: () => undefined,
+  },
   {
     id: 'members',
     group: 'people',
