@@ -40,7 +40,7 @@ interface Entry extends TeamWorkbenchBot {
 interface BotTabProps {
   readonly call: BridgeCall;
   readonly t: BotHarnessTranslate;
-  readonly bot: TeamAccessBot;
+  readonly bot: TeamWorkbenchBot;
   readonly access: BotAccessRolesView;
   readonly roles: readonly TeamRole[];
   memberName(humanId: string): string | undefined;
