@@ -393,7 +393,11 @@ describe('connector catalog for a Bot', () => {
           label: 'Gmail',
         },
       ]);
-      expect(requestable.catalog.map((entry) => entry.service)).toEqual(['gmail', 'outlook']);
+      expect(requestable.catalog).toMatchObject([
+        { kind: 'app', service: 'google_workspace', connected: false },
+        { kind: 'app', service: 'gmail', connected: true, account_id: account.accountId },
+        { kind: 'app', service: 'outlook', connected: false },
+      ]);
       expect(requestable.next).toContain('connector_request');
       service.grant('ada', account.accountId, 'read');
       const granted = connectorCatalogFor(service, 'ada', true);
@@ -402,6 +406,13 @@ describe('connector catalog for a Bot', () => {
       ]);
       expect(granted.requestable).toEqual([]);
       expect(granted.next).toContain('COMPOSIO_MULTI_EXECUTE_TOOL');
+      expect(granted.mcp_servers).toMatchObject([
+        { kind: 'mcp', connected: false },
+        {},
+        {},
+        {},
+        {},
+      ]);
       expect(JSON.stringify(granted)).not.toContain('ak_test_key_1234');
     } finally {
       owner.close();

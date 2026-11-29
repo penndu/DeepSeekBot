@@ -541,6 +541,10 @@ Images are read from a file path: an avatar is a PNG, JPEG or WebP; a banner is 
 
 ### IM apps from the CLI
 
+Search the same catalog that Bots use with `printf '{"query":"接群"}' | deepseekbot bot-tool <bot-id> connector_catalog --args-stdin`. It lists matching messaging platforms, App connections and MCP servers. `printf '{"platform":"weixin"}' | deepseekbot bot-tool <bot-id> im_connect --args-stdin` opens the Owner's setup approval card. In a second terminal, use the existing `im-authorize` flow or the token commands below, bind the connected app, then acknowledge the pending card with `tool-approval-decide <channel-id> --message-id <card-id> --outcome allowed-once`. The tool reports a connection only once the Host confirms the binding. Group and non-Owner DMs return `owner-dm-required`; an approval without a connected binding returns `account-not-bound` and a Settings path.
+
+`im-authorize qq` starts the native QQ scan, returning a private `qrDataUrl` and a `qq-qr-…` attempt ID. After the Owner scans, pass the ID unchanged to `pairing-status <attempt-id> --wait` or `im-cancel <attempt-id>`. A connected attempt returns the app reference for `im-bind`. Use `im-app-add qq --credentials-stdin` to authorize an existing QQ app manually.
+
 ```bash
 printf '{"token":"…"}' | deepseekbot im-app-add discord --credentials-stdin
 deepseekbot im-app-status discord

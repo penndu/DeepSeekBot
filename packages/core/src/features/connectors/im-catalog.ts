@@ -1,0 +1,110 @@
+import type { MessagingApp } from '../../messaging/outbound-types.js';
+import { messagingPlatformIds, type MessagingPlatformId } from '../../messaging/platforms/index.js';
+
+export const IM_SETTINGS = 'Settings › IM Bots';
+export const IM_CONFIGURATION =
+  'Connecting external messaging uses the existing account setup flow. Do not write code, inspect protocols, or ask for credentials in chat.';
+
+const platforms = {
+  qq: {
+    name: 'QQ',
+    aliases: /\bqq\b|扣扣|接群|qq群/iu,
+    authorize:
+      'Scan the QR code with QQ to create a bot, or enter an existing Tencent App ID and App Secret in Manual setup.',
+    receive:
+      'Add the QQ bot to the intended group and @mention it. Select the received conversation in External identities to manage or sync it.',
+  },
+  weixin: {
+    name: 'WeChat',
+    aliases: /\bwechat\b|\bweixin\b|微信/iu,
+    authorize:
+      'Scan the QR code with WeChat, then enter the verification code in the form if prompted. Start a new scan if the code expires.',
+    receive: 'Bind the account to your Bot and send it a WeChat direct message.',
+  },
+  feishu: {
+    name: 'Feishu / Lark',
+    aliases: /\bfeishu\b|\blark\b|飞书/iu,
+    authorize:
+      'Choose Feishu or Lark and enter the App ID and App Secret from its developer console in the form.',
+    receive:
+      'Bind the app to your Bot, add it to the intended chat, and @mention it. Manage or sync the received chat in External identities.',
+  },
+  discord: {
+    name: 'Discord',
+    aliases: /\bdiscord\b/iu,
+    authorize:
+      'Enter the Bot Token from the Discord Developer Portal and invite the Discord bot to your server.',
+    receive:
+      'Bind the app to your Bot, then @mention it in the intended Discord channel. Manage the channel in External identities.',
+  },
+  slack: {
+    name: 'Slack',
+    aliases: /\bslack\b/iu,
+    authorize:
+      'In the Slack app console, enable Socket Mode and install the app. Enter the Bot Token and App-level Token in Settings.',
+    receive:
+      'Bind the app to your Bot, add it to the intended Slack channel, and @mention it. Manage the channel in External identities.',
+  },
+} satisfies Record<
+  MessagingPlatformId,
+  { name: string; aliases: RegExp; authorize: string; receive: string }
+>;
+
+export function imPlatformInfo(platform: MessagingPlatformId) {
+  const { name, authorize, receive } = platforms[platform];
+  return {
+    id: platform,
+    name,
+    settings: `${IM_SETTINGS} › ${name}`,
+    steps: [
+      `Open ${IM_SETTINGS} › ${name}, or use the setup card when available.`,
+      authorize,
+      receive,
+    ],
+  };
+}
+
+export function matchingImPlatforms(query: string | undefined) {
+  const term = query?.trim() ?? '';
+  const matches = messagingPlatformIds.filter((platform) => platforms[platform].aliases.test(term));
+  if (matches.length > 0) return matches;
+  return term === '' ||
+    /\bim\b|messaging|即时通讯|即时通信|聊天平台|外部聊天|接入群|接入机器人/iu.test(term)
+    ? messagingPlatformIds
+    : [];
+}
+
+export function imCatalogFor({
+  query,
+  apps,
+  setups,
+  botSlug,
+}: {
+  query?: string | undefined;
+  apps: readonly MessagingApp[];
+  setups: readonly { platform: MessagingPlatformId }[];
+  botSlug: string;
+}) {
+  return matchingImPlatforms(query).map((platform) => {
+    const connected = apps.filter(
+      (app) => app.platform === platform && app.connected && app.unsupported === undefined,
+    );
+    const bound = connected.some((app) => app.boundBotSlug === botSlug);
+    const unbound = connected.some((app) => app.boundBotSlug === undefined);
+    const setup = setups.some((item) => item.platform === platform);
+    const native = platform === 'qq' || platform === 'discord' || platform === 'slack';
+    return {
+      kind: 'im',
+      ...imPlatformInfo(platform),
+      connected: connected.length > 0,
+      authorization: setup ? 'in-card' : native ? 'desktop-card' : 'settings',
+      next: bound
+        ? 'Already connected to this Bot. Follow step 3 for the intended conversation.'
+        : unbound
+          ? 'Ask the Owner to bind the connected account in Settings › IM Bots, then follow step 3.'
+          : setup || native
+            ? `For an explicit setup request, call im_connect with platform ${platform}. The Owner authorizes on the desktop card or in Settings if the provider is unavailable there.`
+            : `For an explicit setup request, call im_connect with platform ${platform}. The card takes the Owner to the native Settings authorization flow.`,
+    };
+  });
+}

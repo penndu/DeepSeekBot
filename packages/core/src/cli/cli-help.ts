@@ -309,7 +309,7 @@ Usage:
   tobs part-library-import-image --file <png> --slot <slot> --colors <n> [--name <text>]
   tobs part-library-export --out <absolute-file> [--part-id <id> | --part-stdin]
   tobs im-apps
-  tobs im-authorize <feishu|weixin>
+  tobs im-authorize <feishu|weixin|qq>
   tobs im-credentials <attempt-id> --credentials-stdin
   tobs im-verify <attempt-id> --verification-stdin
   tobs pairing-status <attempt-id> [--wait] [--timeout <seconds>]

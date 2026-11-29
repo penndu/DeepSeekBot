@@ -9,6 +9,8 @@
 - `packages/client/src/client/bot-connectors-section.tsx`
 - `packages/client/src/client/features/connectors/*.ts`
 - `packages/client/src/client/features/connectors/*.tsx`
+- `packages/client/src/client/{im-connect-action,native-im-setup-dialog,create-app-form}.tsx`
+- `packages/client/src/client/provider-app-setup.ts`
 - `packages/client/src/client/app-connections-catalog.tsx`
 
 ## Terms
@@ -31,6 +33,8 @@
 Bot mode → rail gear (**Bot settings** / **Bot 设置**) → **App connections** / **应用连接**. Searching settings for “connect” lists it first. Per Bot: open that Bot's settings and choose its App connections entry.
 
 ## Driving it with verify-app
+
+In an Owner's private chat with Tob, ask how to connect QQ. Verify `connector_catalog` finds QQ and Tob gives the settings, authorization and group steps. Ask Tob to connect QQ and open **Connect QQ**. In a qualified IM Provider Profile, verify the native scan form, handle the QR privately, and confirm the connected app binds to Tob. Repeat using WeChat scan and optional verification, Feishu/Lark credentials, Discord Bot Token, and Slack Bot Token plus App-level Token. Use only authorized test receivers. For each platform, send a uniquely marked message and check the Source Event, accepted binding, and actual reply in the original IM conversation. For group-capable platforms, select the received conversation in **External identities** and verify sync. The Host Owner can exercise the same start through `bot-tool <bot-id> im_connect --args-stdin` and use the matching `im-*` commands. A non-Owner or Group request must not open a setup form.
 
 ```bash
 pnpm build

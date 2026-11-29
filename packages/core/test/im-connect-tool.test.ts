@@ -1,0 +1,181 @@
+import type { Agent } from '@deepseek-ai/dsh-agent';
+import { SessionId } from '@deepseek-ai/dsh-session';
+import { ToolCallId } from '@deepseek-ai/dsh-llm';
+import type { ToolRunContext } from '@deepseek-ai/dsh-tools';
+import { describe, expect, it, vi } from 'vitest';
+import type { ChannelRecord } from '../src/channels/channel.js';
+import { imCatalogFor } from '../src/features/connectors/im-catalog.js';
+import { imConnectDirectTool, imConnectTool } from '../src/features/connectors/im-connect-tool.js';
+import type { MessagingApp } from '../src/messaging/outbound-types.js';
+import { OWNER_HUMAN_CONTEXT } from '../src/humans/context.js';
+
+const account: MessagingApp = {
+  platform: 'weixin',
+  providerId: 'dsh-im/weixin',
+  connected: true,
+  boundBotSlug: 'tob',
+  ref: 'private-ref',
+  fingerprint: 'private-fingerprint',
+  name: 'QA WeChat',
+  bindingId: 'test-binding',
+};
+
+describe('external messaging search', () => {
+  it('does not return platform results for unrelated app searches', () => {
+    expect(
+      imCatalogFor({ query: 'check my email', apps: [account], setups: [], botSlug: 'tob' }),
+    ).toEqual([]);
+  });
+  it.each([
+    ['怎么接入 QQ IM', 'qq'],
+    ['帮我接群', 'qq'],
+    ['微信', 'weixin'],
+    ['飞书', 'feishu'],
+    ['Lark', 'feishu'],
+    ['Discord', 'discord'],
+    ['Slack', 'slack'],
+  ])('matches %s', (query, platform) => {
+    expect(imCatalogFor({ query, apps: [], setups: [], botSlug: 'tob' })).toMatchObject([
+      { kind: 'im', id: platform, connected: false, settings: expect.stringContaining('Settings') },
+    ]);
+  });
+
+  it('lists the supported platforms and private setup or connected next steps', () => {
+    const catalog = imCatalogFor({
+      query: 'IM',
+      apps: [account],
+      setups: [{ platform: 'feishu' }],
+      botSlug: 'tob',
+    });
+    expect(catalog).toHaveLength(5);
+    expect(catalog).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({
+          id: 'weixin',
+          connected: true,
+          next: expect.stringContaining('Already connected'),
+        }),
+        expect.objectContaining({ id: 'feishu', next: expect.stringContaining('im_connect') }),
+        expect.objectContaining({
+          id: 'qq',
+          steps: [
+            expect.stringContaining('Settings'),
+            expect.stringContaining('QR code'),
+            expect.stringContaining('@mention'),
+          ],
+        }),
+      ]),
+    );
+    expect(JSON.stringify(catalog)).not.toContain('private-');
+  });
+});
+
+function fixture(
+  channel: ChannelRecord = {
+    type: 'dm',
+    id: 'dm-tob',
+    name: 'Tob',
+    botSlug: 'tob',
+    members: ['tob'],
+    createdAt: '',
+    updatedAt: '',
+  },
+  accounts: MessagingApp[] = [],
+) {
+  const untrack = vi.fn();
+  const approval = {
+    track: vi.fn(() => untrack),
+    ask: vi.fn(async () => 'allowed-once' as const),
+    executionGuard: () => () => true,
+  };
+  const sessionId = SessionId('test-session');
+  const call: ToolRunContext = {
+    name: 'im_connect',
+    agent: { session: { id: sessionId } } as Agent,
+    callId: ToolCallId('test-call'),
+    rootCallId: ToolCallId('test-call'),
+    token: Symbol('test-call') as ToolRunContext['token'],
+    signal: new AbortController().signal,
+    arguments: { platform: 'weixin', credential: 'secret-sentinel' },
+    deferContext() {},
+    concludeTurn() {},
+  };
+  const tool = imConnectTool({
+    botSlug: 'tob',
+    live: () => true,
+    approval: () => approval,
+    core: {
+      runtime: { toolApprovalOrigin: () => ({ kind: 'turn', channelId: channel.id }) },
+      channels: { get: () => channel },
+      team: { ownerContext: () => OWNER_HUMAN_CONTEXT },
+      registry: { get: () => undefined },
+      externalMessaging: {
+        apps: async () => accounts,
+        setups: async () => [],
+        snapshot: async () => ({ accounts, grants: [], sources: [], intents: [] }),
+      },
+    },
+  });
+  return {
+    tool,
+    approval,
+    untrack,
+    async execute() {
+      const result = await tool.execute({ platform: 'weixin' }, call);
+      if (typeof result !== 'string') throw new Error('Expected a JSON tool result');
+      return result;
+    },
+  };
+}
+
+describe('IM setup approval', () => {
+  it.each(['group', 'other-human'] as const)(
+    'refuses %s before creating an approval',
+    async (kind) => {
+      const state = fixture({
+        type: kind === 'group' ? 'group' : 'dm',
+        id: 'test',
+        name: 'Test',
+        members: ['tob'],
+        botSlug: 'tob',
+        dmHumanId: 'another-human',
+        createdAt: '',
+        updatedAt: '',
+      });
+      expect(JSON.parse(await state.execute())).toMatchObject({
+        status: 'owner-dm-required',
+        next: expect.stringContaining('Host Owner'),
+      });
+      expect(state.approval.track).not.toHaveBeenCalled();
+    },
+  );
+
+  it('uses the same tool for direct CLI and scopes the card payload to just the platform', async () => {
+    const state = fixture(undefined, [account]);
+    expect(imConnectDirectTool.name).toBe(state.tool.name);
+    const result = await state.execute();
+    expect(JSON.parse(result)).toMatchObject({
+      status: 'connected',
+      accounts: ['QA WeChat'],
+      groups: [],
+    });
+    expect(result).not.toMatch(/private-|secret-sentinel/);
+    expect(state.approval.track).toHaveBeenCalledWith(
+      expect.objectContaining({ arguments: { platform: 'weixin' } }),
+      'web-only',
+      false,
+      undefined,
+      undefined,
+      expect.objectContaining({ requireExplicitApproval: true }),
+    );
+    expect(state.untrack).toHaveBeenCalledOnce();
+  });
+
+  it('requires canonical connected state after approval and offers a concrete next step', async () => {
+    const state = fixture();
+    expect(JSON.parse(await state.execute())).toMatchObject({
+      status: 'account-not-bound',
+      next: expect.stringContaining('diagnostics bundle'),
+    });
+  });
+});

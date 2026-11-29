@@ -25,6 +25,8 @@ import { approvalCountdown } from './approval-countdown.js';
 import { ApprovalInput } from './approval-input.js';
 import { approvalMemoryEdit, approvalSummary } from '@botharness/host-client/shared/approval-diff';
 import { InfoTip } from './ds/info-tip.js';
+import { ImConnectAction, imConnectPlatform } from './im-connect-action.js';
+import { externalPlatformLabel } from './bridge-source-label.js';
 import { BotCreateApprovalPreview, botCreateArgs } from './bot-create-approval.js';
 import { ApprovalPresetPicker } from './approval-preset-picker.js';
 import type { TemplateActions } from './approval-template-entry.js';
@@ -91,7 +93,8 @@ export function ToolApprovalCard({
     | 'toolApprovalExecutionState'
     | 'decideToolApproval'
   > &
-    TemplateActions;
+    TemplateActions &
+    Partial<Pick<BridgeActions, 'appSetup' | 'messagingIdentity'>>;
   hostScoped?: boolean;
   channelId?: string | undefined;
   decision?:
@@ -108,6 +111,7 @@ export function ToolApprovalCard({
   const store = useConversationStore();
   const host = useMessageHost()?.client;
   const request = message.toolApprovalRequest!;
+  const imPlatform = imConnectPlatform(request.toolName, request.input);
   const memoryEdit = approvalMemoryEdit(request.toolName, request.input);
   const memoryBot = useClientStore((state) =>
     memoryEdit === undefined
@@ -376,7 +380,8 @@ export function ToolApprovalCard({
     const key = event.key.length === 1 ? event.key.toLowerCase() : event.key;
     if (disabled) return;
     const onCard = target === event.currentTarget;
-    if (key === 'y' || (key === 'Enter' && onCard)) decide('allowed-once');
+    if ((key === 'y' || (key === 'Enter' && onCard)) && imPlatform === undefined)
+      decide('allowed-once');
     else if (key === 'n' || key === 'Escape') decide('rejected');
     else if (key === 'a' && canAlwaysAllow) decide('allowed-always-tool');
     else return;
@@ -404,6 +409,9 @@ export function ToolApprovalCard({
               : 'approval.category.tool',
   );
   const sentence =
+    (imPlatform === undefined
+      ? undefined
+      : t('appSetup.requestPlatform', { platform: externalPlatformLabel(imPlatform, t) })) ??
     (memoryEdit === undefined
       ? undefined
       : t('approval.summaryMemory', { name: memoryBot ?? memoryEdit.target })) ??
@@ -659,31 +667,47 @@ export function ToolApprovalCard({
       ) : null}
       {effectiveDecision !== undefined || actionable ? (
         <ActionGroup groupRef={focusMount} className="bh-tool-approval-actions" stack>
-          <ActionButton
-            pill
-            tone="primary"
-            size={size}
-            disabled={disabled}
-            aria-pressed={selectedChoice === 'allowed-once'}
-            busy={busy && busyChoice === 'allowed-once'}
-            onClick={() => decide('allowed-once')}
-          >
-            {t('approval.allowOnce')}
-          </ActionButton>
-          <ActionButton
-            pill
+          {imPlatform && botSlug && actions.messagingIdentity && actionable ? (
+            <ImConnectAction
+              actions={{ ...actions, messagingIdentity: actions.messagingIdentity }}
+              botSlug={botSlug}
+              channelId={cardChannelId}
+              messageId={message.id}
+              platform={imPlatform}
+              size={size}
+              disabled={disabled}
+              approve={() => decide('allowed-once')}
+              t={t}
+            />
+          ) : imPlatform === undefined ? (
+            <ActionButton
+              pill
+              tone="primary"
+              size={size}
+              disabled={disabled}
+              aria-pressed={selectedChoice === 'allowed-once'}
+              busy={busy && busyChoice === 'allowed-once'}
+              onClick={() => decide('allowed-once')}
+            >
+              {t('approval.allowOnce')}
+            </ActionButton>
+          ) : null}
+          {imPlatform === undefined ? (
+            <ActionButton
+              pill
 
-            size={size}
-            disabled={disabled || !canAlwaysAllow}
-            aria-pressed={selectedChoice === 'allowed-always-tool'}
-            busy={busy && busyChoice !== undefined && busyChoice.startsWith('allowed-always')}
-            {...scopeMenu.trigger}
-            onClick={() => {
-              if (!scopeMenu.consumeClick()) decide('allowed-always-tool');
-            }}
-          >
-            {t('approval.allowAlways')}
-          </ActionButton>
+              size={size}
+              disabled={disabled || !canAlwaysAllow}
+              aria-pressed={selectedChoice === 'allowed-always-tool'}
+              busy={busy && busyChoice !== undefined && busyChoice.startsWith('allowed-always')}
+              {...scopeMenu.trigger}
+              onClick={() => {
+                if (!scopeMenu.consumeClick()) decide('allowed-always-tool');
+              }}
+            >
+              {t('approval.allowAlways')}
+            </ActionButton>
+          ) : null}
           <ActionButton
             pill
 
@@ -707,7 +731,7 @@ export function ToolApprovalCard({
         </div>
       ) : null}
       {scopeMenu.overlay}
-      {actionable && botSlug !== undefined ? (
+      {actionable && botSlug !== undefined && imPlatform === undefined ? (
         <ApprovalPresetPicker botSlug={botSlug} actions={actions} manage={!hostScoped} t={t} />
       ) : null}
       {status === 'unavailable' ? (
