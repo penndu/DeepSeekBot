@@ -702,66 +702,97 @@ it('lists the Marketplace Skills added to Bots and globally, and skips hand-writ
   expect((await invoke(['skills', 'added'], live.url)).json).toEqual(added);
 });
 
-it('checks one cached GitHub revision for Yours and backs off on rate limits', async () => {
+it('flags only changes to the Skill folder, clears the badge after update, and caches rate limits', async () => {
   const host = makeHost(createMarket());
   host.bot('reader');
   const bridge = host.methods(owner);
-  const source = 'https://github.com/carol/skills/tree/main';
+  const source = 'https://github.com/carol/skills/tree/main/pdf';
   const sha = 'a'.repeat(40);
-  let revision = sha;
+  let commit = sha;
+  let folder = sha;
+  let content = SKILL_MD;
   let limited = false;
-  const paths: string[] = [];
+  const checks: string[] = [];
   const previousFetch = globalThis.fetch;
   const clock = vi.spyOn(Date, 'now');
   const now = Date.now();
+  const ttl = 6 * 60 * 60_000 + 1;
   clock.mockReturnValue(now);
-  globalThis.fetch = async (input, init) => {
-    const path = new URL(String(input)).pathname;
-    paths.push(path);
-    if (path.includes('/commits/'))
-      return limited
-        ? new Response(null, { status: 403 })
-        : new Headers(init?.headers).get('accept') === 'application/vnd.github.sha'
-          ? new Response(revision)
-          : Response.json({ sha: revision });
-    if (path.includes('/git/trees/'))
+  globalThis.fetch = async (input) => {
+    const url = new URL(String(input));
+    if (url.pathname.includes('/matching-refs/heads/'))
+      return Response.json([{ ref: 'refs/heads/main', object: { sha: commit } }]);
+    if (url.pathname.includes('/matching-refs/tags/')) return Response.json([]);
+    if (url.pathname.includes('/commits/')) return Response.json({ sha: commit });
+    if (url.pathname.endsWith('/contents')) {
+      checks.push(url.pathname + url.search);
+      if (limited) return new Response(null, { status: 403 });
+      return Response.json({ entries: [{ type: 'dir', name: 'pdf', sha: folder }] });
+    }
+    if (url.pathname.includes('/git/trees/')) {
       return Response.json({
+        sha: commit,
         truncated: false,
         tree: [
+          { type: 'tree', mode: '040000', sha: folder, path: 'pdf' },
           {
             type: 'blob',
             mode: '100644',
-            sha,
-            path: 'SKILL.md',
-            size: Buffer.byteLength(SKILL_MD),
+            sha: folder,
+            path: 'pdf/SKILL.md',
+            size: Buffer.byteLength(content),
           },
         ],
       });
-    return Response.json({ encoding: 'base64', content: Buffer.from(SKILL_MD).toString('base64') });
+    }
+    return Response.json({ encoding: 'base64', content: Buffer.from(content).toString('base64') });
   };
+  const status = async () => value(await bridge.marketplaceSkillAdded({})).skills[0];
   try {
     const review = value(await bridge.marketplaceSkillReview({ id: source }));
+    const id = review.skill.id;
+    value(await bridge.marketplaceSkillAdd({ id, reviewId: review.reviewId, bots: ['reader'] }));
+
+    const file = join(
+      host.core.registry.memoryDirFor('reader')!,
+      '.agents/skills/tidy-notes/SKILL.md',
+    );
+    writeFileSync(
+      file,
+      readFileSync(file, 'utf8').replace(/^  tobs-(?:revision|ref|folder|tree):.*\n/gmu, ''),
+    );
+    expect(
+      await bridge.marketplaceSkillDiff({ target: 'reader', name: 'tidy-notes' }),
+    ).toMatchObject({ ok: false, error: { code: 'skill-up-to-date' } });
+    expect(await status()).not.toHaveProperty('updateCheck');
+
+    clock.mockReturnValue(now + ttl);
+    commit = 'b'.repeat(40);
+    const lists = await Promise.all([status(), status()]);
+    for (const copy of lists) expect(copy).not.toHaveProperty('updateAvailable');
+    expect(checks).toEqual(['/repos/carol/skills/contents?ref=main']);
+
+    clock.mockReturnValue(now + 2 * ttl);
+    commit = 'c'.repeat(40);
+    folder = 'd'.repeat(40);
+    content += '\nUpdated instructions.\n';
+    expect(await status()).toMatchObject({ updateAvailable: true });
+    const diff = value(await bridge.marketplaceSkillDiff({ target: 'reader', name: 'tidy-notes' }));
     value(
       await bridge.marketplaceSkillAdd({
-        id: review.skill.id,
-        reviewId: review.reviewId,
+        id,
+        reviewId: diff.review.reviewId,
         bots: ['reader'],
+        update: true,
       }),
     );
-    paths.length = 0;
-    revision = 'b'.repeat(40);
-    const lists = await Promise.all([
-      bridge.marketplaceSkillAdded({}),
-      bridge.marketplaceSkillAdded({}),
-    ]);
-    expect(lists.map(value).map((list) => list.skills[0]?.updateAvailable)).toEqual([true, true]);
-    expect(paths).toEqual(['/repos/carol/skills/commits/main']);
-    clock.mockReturnValue(now + 6 * 60 * 60_000 + 1);
+    expect(await status()).not.toHaveProperty('updateAvailable');
+
+    clock.mockReturnValue(now + 3 * ttl);
     limited = true;
-    const unavailable = value(await bridge.marketplaceSkillAdded({}));
-    expect(unavailable.skills[0]).toMatchObject({ updateCheck: 'unavailable' });
-    await bridge.marketplaceSkillAdded({});
-    expect(paths).toHaveLength(2);
+    expect(await status()).toMatchObject({ updateCheck: 'unavailable' });
+    await status();
+    expect(checks).toHaveLength(3);
   } finally {
     globalThis.fetch = previousFetch;
     clock.mockRestore();

@@ -23,6 +23,7 @@ import { uploadFileKind } from '../../../market/src/upload-files.js';
 export interface StagedSkill {
   skill: MarketplaceSkill;
   sourceRef?: string;
+  sourceTree?: string;
   name: string;
   files: Map<string, Uint8Array>;
   verdict: 'clean' | 'warning' | 'blocked';
@@ -166,6 +167,9 @@ export async function writeSkill(
             hash: staged.hash,
             revision: staged.skill.upload?.revision ?? staged.skill.commitSha,
             ...(staged.sourceRef === undefined ? {} : { ref: staged.sourceRef }),
+            ...(staged.sourceTree === undefined
+              ? {}
+              : { tree: staged.sourceTree, folder: staged.skill.path }),
           }),
         );
       } else {

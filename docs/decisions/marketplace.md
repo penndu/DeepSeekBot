@@ -96,9 +96,13 @@ commit, bounds the tree and file download, and passes the files to the
 Marketplace Skill scan and review. The installed copy records
 `metadata.tobs-external` alongside the source ID and content hash. The Host
 checks the source revision for Yours and binds an update review to the
-selected copy and its local contents. GitHub ref checks use a six-hour cache,
-including unavailable results. Files are fetched when opening a review. The update applies the staged source only
-after explicit confirmation.
+selected copy and its local contents. A GitHub copy tracks the Skill folder's
+tree SHA. The Host reads the folder's entry from its parent directory, or
+the root tree for a root Skill, and caches the result for six hours. A review
+that matches a legacy copy's content hash backfills its revision metadata.
+If the content changed, confirming the update records the new revision. The
+Host fetches the files when opening a review and applies them only after
+explicit confirmation.
 
 A Skill can declare a list of connector service IDs in
 `metadata.required-app-connections`. After writing a Bot copy, the Host reports

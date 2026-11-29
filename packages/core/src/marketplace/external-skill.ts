@@ -47,7 +47,7 @@ const githubUrl = (source: ExternalSkillSource, path: string) =>
   `https://api.github.com/repos/${source.owner}/${source.repo}/${path}`;
 
 function github(source: ExternalSkillSource, send: typeof fetch) {
-  return async (path: string, limit: number, missingRef = false) => {
+  return async (path: string, limit: number) => {
     const response = await send(githubUrl(source, path), {
       headers: { accept: 'application/vnd.github+json' },
       redirect: 'error',
@@ -55,7 +55,6 @@ function github(source: ExternalSkillSource, send: typeof fetch) {
     });
     if (!response.ok) {
       await response.body?.cancel();
-      if (missingRef && [404, 422].includes(response.status)) return undefined;
       return fail('source-unavailable');
     }
     const result = await readBoundedJson(response, limit);
@@ -68,15 +67,32 @@ function github(source: ExternalSkillSource, send: typeof fetch) {
 const commitPath = (ref: string) => `commits/${encodeURIComponent(ref)}`;
 const COMMIT_LIMIT = 1024 * 1024;
 
+function treeSha(value: unknown): string | undefined {
+  return typeof value === 'string' && shaPattern.test(value) ? value : undefined;
+}
+
 export async function externalSkillRevision(
   source: ExternalSkillSource,
   ref: string,
+  folder: string,
 ): Promise<string | undefined> {
   if (!ref.split('/').every((part) => component.test(part) && safeSkillPath(part)))
     return undefined;
+  if (folder !== '' && !safeSkillPath(folder)) return undefined;
   try {
-    const response = await fetch(githubUrl(source, commitPath(ref)), {
-      headers: { accept: 'application/vnd.github.sha' },
+    const segments = folder === '' ? [] : folder.split('/');
+    const name = segments.pop();
+    const parent = segments.map(encodeURIComponent).join('/');
+    const query = new URLSearchParams(ref === 'HEAD' ? {} : { ref });
+    const path =
+      name === undefined
+        ? 'git/trees/' + encodeURIComponent(ref)
+        : 'contents' + (parent ? '/' + parent : '') + '?' + query;
+    const response = await fetch(githubUrl(source, path), {
+      headers: {
+        accept:
+          name === undefined ? 'application/vnd.github+json' : 'application/vnd.github.object+json',
+      },
       redirect: 'error',
       signal: AbortSignal.timeout(5_000),
     });
@@ -84,34 +100,90 @@ export async function externalSkillRevision(
       await response.body?.cancel();
       return undefined;
     }
-    const result = await readBoundedText(response, 64);
+    const result = await readBoundedJson(response, 1024 * 1024);
     if (result.kind !== 'body') return undefined;
-    const sha = result.body.trim();
-    return shaPattern.test(sha) ? sha : undefined;
+    if (name === undefined) return treeSha(result.body.sha);
+    if (!Array.isArray(result.body.entries)) return undefined;
+    const entry = result.body.entries.find((item) => item?.type === 'dir' && item.name === name);
+    return treeSha(entry?.sha);
   } catch {
     return undefined;
   }
 }
 
+const REF_TTL = 6 * 60 * 60_000;
+type RefCache = Map<string, { expires: number; length: Promise<number> }>;
+const refsByFetcher = new WeakMap<typeof fetch, RefCache>();
+
+function resolveRefLength(source: ExternalSkillSource, send: typeof fetch): Promise<number> {
+  const parts = source.segments;
+  if (parts === undefined || parts.length === 1 || shaPattern.test(parts[0] ?? ''))
+    return Promise.resolve(1);
+  let cache = refsByFetcher.get(send);
+  if (cache === undefined) {
+    cache = new Map();
+    refsByFetcher.set(send, cache);
+  }
+  const now = Date.now();
+  const prior = cache.get(source.url);
+  if (prior !== undefined && prior.expires > now) return prior.length;
+  for (const [key, value] of cache) if (value.expires <= now) cache.delete(key);
+  if (cache.size >= 256) return fail('source-unavailable');
+
+  const length = (async () => {
+    const matching = await Promise.all(
+      ['heads', 'tags'].map(async (namespace) => {
+        const prefix = 'refs/' + namespace + '/';
+        const path = 'git/matching-refs/' + namespace + '/' + encodeURIComponent(parts[0]!);
+        const response = await send(githubUrl(source, path), {
+          headers: { accept: 'application/vnd.github+json' },
+          redirect: 'error',
+          signal: AbortSignal.timeout(5_000),
+        });
+        if (!response.ok) {
+          await response.body?.cancel();
+          return fail('source-unavailable');
+        }
+        const result = await readBoundedText(response, 512 * 1024);
+        if (result.kind !== 'body') return fail('source-unavailable');
+        const rows: unknown = JSON.parse(result.body);
+        if (!Array.isArray(rows)) return fail('source-unavailable');
+        return rows.flatMap((row) => {
+          if (typeof row?.ref !== 'string' || !row.ref.startsWith(prefix)) return [];
+          const ref = row.ref.slice(prefix.length);
+          return parts.join('/') === ref || parts.join('/').startsWith(ref + '/')
+            ? [ref.split('/').length]
+            : [];
+        });
+      }),
+    );
+    return Math.max(1, ...matching.flat());
+  })();
+  const resolved = length.catch((error: unknown) => {
+    if (cache?.get(source.url)?.length === resolved) cache.delete(source.url);
+    throw error;
+  });
+  cache.set(source.url, { expires: now + REF_TTL, length: resolved });
+  return resolved;
+}
+
 export async function fetchExternalSkill(
   source: ExternalSkillSource,
   send: typeof fetch = fetch,
-): Promise<{ skill: MarketplaceSkill; files: Map<string, Uint8Array>; sourceRef: string }> {
+): Promise<{
+  skill: MarketplaceSkill;
+  files: Map<string, Uint8Array>;
+  sourceRef: string;
+  sourceTree: string;
+}> {
   const { owner, repo } = source;
   const get = github(source, send);
   try {
     const parts = source.segments ?? ['HEAD'];
-    let length = Math.min(parts.length, 16);
-    let sourceRef = '';
-    let sha: unknown;
-    for (; length > 0; length--) {
-      sourceRef = parts.slice(0, length).join('/');
-      const commit = await get(commitPath(sourceRef), COMMIT_LIMIT, true);
-      if (commit !== undefined) {
-        sha = commit.sha;
-        break;
-      }
-    }
+    const length = await resolveRefLength(source, send);
+    const sourceRef = parts.slice(0, length).join('/');
+    const commit = await get(commitPath(sourceRef), COMMIT_LIMIT);
+    const sha = commit?.sha;
     if (typeof sha !== 'string' || !shaPattern.test(sha)) return fail('source-unavailable');
     const tree = await get(`git/trees/${sha}?recursive=1`, 2 * 1024 * 1024);
     if (tree?.truncated !== false || !Array.isArray(tree.tree)) return fail('skill-too-large');
@@ -132,6 +204,12 @@ export async function fetchExternalSkill(
     }
     if (typeof folder !== 'string' || (folder !== '' && !safeSkillPath(folder)))
       return fail('unsafe-skill-path');
+    const sourceTree = treeSha(
+      folder === ''
+        ? tree.sha
+        : tree.tree.find((item) => item?.type === 'tree' && item.path === folder)?.sha,
+    );
+    if (sourceTree === undefined) return fail('source-unavailable');
     const prefix = folder === '' ? '' : `${folder}/`;
     const entries = new Map<string, { sha: string; size: number }>();
     let total = 0;
@@ -182,6 +260,7 @@ export async function fetchExternalSkill(
     return {
       files,
       sourceRef,
+      sourceTree,
       skill: {
         id: createHash('sha256').update(source.url).digest('hex').slice(0, 24),
         name: document.name,

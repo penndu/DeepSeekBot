@@ -21,10 +21,18 @@ function fetchTree(tree: ReturnType<typeof file>[]) {
     expect(url.origin).toBe('https://api.github.com');
     expect(init?.redirect).toBe('error');
     requests.push(url.pathname);
+    if (url.pathname.includes('/matching-refs/heads/'))
+      return Response.json([{ ref: 'refs/heads/main', object: { sha } }]);
+    if (url.pathname.includes('/matching-refs/tags/')) return Response.json([]);
     if (url.pathname.endsWith('/commits/main') || url.pathname.endsWith('/commits/HEAD'))
       return Response.json({ sha });
     if (url.pathname.includes('/commits/')) return new Response(null, { status: 404 });
-    if (url.pathname.includes('/git/trees/')) return Response.json({ truncated: false, tree });
+    if (url.pathname.includes('/git/trees/'))
+      return Response.json({
+        sha,
+        truncated: false,
+        tree: [{ path: root, type: 'tree', sha }, ...tree],
+      });
     return Response.json({ encoding: 'base64', content: Buffer.from(text).toString('base64') });
   };
   return { fetchImpl, requests };
@@ -79,18 +87,39 @@ it('resolves a slash branch before fetching its skill and gives each blob its ow
   );
   if (!source) throw new Error('Invalid fixture');
   const signals = new Set<AbortSignal>();
-  const { skill } = await fetchExternalSkill(source, async (input, init) => {
+  const refRequests: string[] = [];
+  const commitRequests: string[] = [];
+  const fetchImpl: typeof fetch = async (input, init) => {
     const path = new URL(String(input)).pathname;
-    if (path.endsWith('/commits/release%2Fnext')) return Response.json({ sha });
-    if (path.includes('/commits/')) return new Response(null, { status: 404 });
+    if (path.includes('/matching-refs/')) {
+      refRequests.push(path);
+      return Response.json(
+        path.includes('/heads/') ? [{ ref: 'refs/heads/release/next', object: { sha } }] : [],
+      );
+    }
+    if (path.includes('/commits/')) {
+      commitRequests.push(path);
+      return path.endsWith('/commits/release%2Fnext')
+        ? Response.json({ sha })
+        : new Response(null, { status: 404 });
+    }
     if (path.includes('/git/trees/'))
       return Response.json({
         truncated: false,
-        tree: [file('SKILL.md'), { ...file('notes.md'), sha: 'b'.repeat(40) }],
+        sha,
+        tree: [
+          { path: root, type: 'tree', sha },
+          file('SKILL.md'),
+          { ...file('notes.md'), sha: 'b'.repeat(40) },
+        ],
       });
     if (init?.signal) signals.add(init.signal);
     return Response.json({ encoding: 'base64', content: Buffer.from(text).toString('base64') });
-  });
+  };
+  const { skill } = await fetchExternalSkill(source, fetchImpl);
   expect(skill.path).toBe('skills/pdf');
   expect(signals.size).toBe(2);
+  await fetchExternalSkill(source, fetchImpl);
+  expect(refRequests).toHaveLength(2);
+  expect(commitRequests).toHaveLength(2);
 });
