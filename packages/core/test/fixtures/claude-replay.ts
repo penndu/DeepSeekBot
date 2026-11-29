@@ -13,7 +13,11 @@ export type ClaudeRecordedLine =
   | { kind: 'models'; list: unknown[] }
   | { kind: 'await-input' }
   | { kind: 'await-interrupt' }
-  | { kind: 'message'; msg: Record<string, unknown> }
+  | {
+      kind: 'message';
+      msg: Record<string, unknown>;
+      after?: (options: ClaudeQueryOptions) => Promise<void>;
+    }
   | {
       kind: 'permission';
       tool: string;
@@ -156,6 +160,7 @@ export function claudeReplay(recordings: readonly ClaudeRecordedLine[][]): Claud
               }
             }
             yield message;
+            await line.after?.(options);
             break;
           }
         }

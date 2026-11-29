@@ -17,7 +17,7 @@ import { createBotRuntime } from '../src/core.js';
 import { createDshBotAgentAdapter } from '../src/agent-adapter.js';
 import { createBotSubagentModelTools } from '../src/runtime/subagent-model-tools.js';
 import { createSessionOwnership } from '../src/sessions/ownership.js';
-import { createVoiceBridgeMethods } from '../src/voice/bridge.js';
+import { createVoiceBridgeMethods } from '../src/features/voice/methods.js';
 import { createVoiceMessages } from '../src/voice/messages.js';
 import { wavFromPcm16 } from '../src/voice/provider-audio.js';
 import { VoiceProviders } from '../src/voice/providers.js';

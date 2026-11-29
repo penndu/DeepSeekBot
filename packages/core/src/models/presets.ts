@@ -4,13 +4,14 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { isDeepStrictEqual } from 'node:util';
 import { HarnessError } from '@deepseek-ai/dsh-llm';
+import { isEngineId } from '@botharness/host-protocol/subscription-engine';
 
 import {
   attachOperationalModule,
   OperationalDatabaseError,
   type OperationalDatabaseOwner,
 } from '../database/owner.js';
-import { isEngineId, type EngineChoice, type EngineId } from '../engines/engine-session.js';
+import type { EngineChoice, EngineId } from '../engines/engine-session.js';
 import {
   assignmentGroupOption,
   assignmentModelsOf,

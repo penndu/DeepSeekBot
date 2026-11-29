@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { SessionEvent, SessionSeq } from '@deepseek-ai/dsh-session';
 
-import { contextSources, textShares } from '../src/runtime/context-sources.js';
+import { contextSources, textShares } from '../src/telemetry/context-sources.js';
 
 function event(seq: number, type: string, data: Record<string, unknown>): SessionEvent {
   return {

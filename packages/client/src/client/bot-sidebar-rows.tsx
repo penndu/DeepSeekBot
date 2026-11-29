@@ -1,3 +1,8 @@
+import {
+  ConnectionDiagnostics,
+  connectionFailureSummary,
+  type ConnectionFailure,
+} from './connection-diagnostics.js';
 import { toolApprovalText } from './approval-text.js';
 import { voiceCallRecordText } from './voice-call-record.js';
 import { turnStopText } from './turn-stop.js';
@@ -12,10 +17,14 @@ import { Button } from './ds/button.js';
 import { Icon } from './ds/icon.js';
 import { IconButton } from './ds/icon-button.js';
 import { NavItem } from './ds/nav-item.js';
-import { isHumanDmChannel } from './channel-kind.js';
+import {
+  channelDisplayName,
+  isHumanDmChannel,
+  isPrivateAccessNoticeChannel,
+} from './channel-kind.js';
 import { UnreadCount } from './unread-count.js';
 import { HostMark } from './host-tabs.js';
-import { memo, type MouseEvent as ReactMouseEvent, type ReactElement } from 'react';
+import { memo, useState, type MouseEvent as ReactMouseEvent, type ReactElement } from 'react';
 import { HoverCard } from './ds/hover-card.js';
 import { Tooltip } from './ds/tooltip.js';
 import type { BridgeActions } from './actions.js';
@@ -371,9 +380,12 @@ function ChannelRow({
       }}
       icon={
         <span {...hooked('bh-row-avatar', avatarFrameStyles.channel)}>
-          {isHumanDmChannel(channel) ? (
+          {isHumanDmChannel(channel) || isPrivateAccessNoticeChannel(channel) ? (
             <span className="bh-channel-slot" aria-hidden="true">
-              {renderSidebarIcon({ name: 'user', size: 16 })}
+              {renderSidebarIcon({
+                name: isHumanDmChannel(channel) ? 'user' : 'lock',
+                size: 16,
+              })}
             </span>
           ) : (
             <GroupChannelIcon
@@ -391,7 +403,7 @@ function ChannelRow({
       label={
         <span className="bh-body">
           <span className="bh-top">
-            <span className="bh-name">{channel.name}</span>
+            <span className="bh-name">{channelDisplayName(channel, t)}</span>
             {muted ? <MutedMark t={t} renderSidebarIcon={renderSidebarIcon} /> : null}
             <ChannelMessageTime channel={channel} now={now} t={t} />
           </span>
@@ -673,6 +685,35 @@ export function createSidebarRowRenderer({
   };
 }
 
+function RailConnectionDiagnostics({
+  failure,
+  t,
+}: {
+  failure: ConnectionFailure;
+  t: BotHarnessTranslate;
+}) {
+  const [open, setOpen] = useState(false);
+  const { title, possibleCause } = connectionFailureSummary(failure, t);
+  return (
+    <>
+      <Tooltip label={`${title} ${possibleCause}`} side="right">
+        <IconButton
+          aria-label={t('connectionDiagnostic.title')}
+          aria-haspopup="dialog"
+          size="row"
+          xstyle={rosterStyles.railWarning}
+          onClick={() => setOpen(true)}
+        >
+          <Icon name="triangle-alert" large />
+        </IconButton>
+      </Tooltip>
+      {open ? (
+        <ConnectionDiagnostics failure={failure} onClose={() => setOpen(false)} t={t} />
+      ) : null}
+    </>
+  );
+}
+
 export function renderSidebarRail({
   botBySlug,
   state,
@@ -686,7 +727,7 @@ export function renderSidebarRail({
   actions,
   railPinnedChannels,
   railChannels,
-  hostAlert,
+  failure,
   plainMarkdown,
 }: {
   botBySlug: ReadonlyMap<string, BotSummary>;
@@ -701,7 +742,7 @@ export function renderSidebarRail({
   actions: BridgeActions;
   railPinnedChannels: ChannelSummary[];
   railChannels: ChannelSummary[];
-  hostAlert: string | undefined;
+  failure: ConnectionFailure | undefined;
   plainMarkdown: SidebarControls['plainMarkdown'];
 }): ReactElement {
   const renderRailChannel = (channel: ChannelSummary): ReactElement => {
@@ -731,20 +772,16 @@ export function renderSidebarRail({
       data-bh-tour="roster"
     >
       <div {...hooked('bh-rail-group', rosterStyles.railGroup)}>
-        {hostAlert !== undefined ? (
-          <Tooltip label={hostAlert} side="right" openOnClick>
-            <IconButton aria-label={hostAlert} size="row" xstyle={rosterStyles.railWarning}>
-              <Icon name="triangle-alert" large />
-            </IconButton>
-          </Tooltip>
-        ) : null}
+        {failure === undefined ? null : (
+          <RailConnectionDiagnostics key={failure.code} failure={failure} t={t} />
+        )}
         {railPinnedChannels.map((channel) => renderRailChannel(channel))}
       </div>
       <div
         {...hooked(
           'bh-rail-group',
           rosterStyles.railGroup,
-          (hostAlert !== undefined || railPinnedChannels.length > 0) &&
+          (failure !== undefined || railPinnedChannels.length > 0) &&
             railChannels.length > 0 &&
             rosterStyles.railUnpinned,
         )}

@@ -3,11 +3,10 @@ import { useState, type ReactElement } from 'react';
 import * as stylex from '@stylexjs/stylex';
 
 import type { BridgeCall } from './bridge.js';
-import { TextField } from './ds/field.js';
 import { FormDialog } from './ds/form-dialog.js';
 import { Note } from './ds/note.js';
 import { SettingsRow, SettingsSection } from './ds/settings-row.js';
-import { color, radius, space, text } from './ds/tokens.stylex.js';
+import { color, space, text } from './ds/tokens.stylex.js';
 import type { BotHarnessTranslate } from './locale.js';
 import { useMountedResource } from './mounted-resource.js';
 import type { TeamMember } from './team-bridge.js';
@@ -16,47 +15,13 @@ import {
   auditActionKey,
   loadAuditLog,
   loadPrivateObjects,
-  loadPrivatePage,
-  openPrivateContent,
-  PRIVATE_PAGE_SIZE,
   verifyAudit,
   type AuditRecord,
-  type PrivateMessage,
   type PrivateObject,
-  type PrivateView,
 } from './team-audit-bridge.js';
+import { PrivateOpenDialog, privateTime } from './team-private-open.js';
 
 const styles = stylex.create({
-  list: {
-    display: 'flex',
-    flexDirection: 'column',
-    gap: space.x2,
-    margin: 0,
-    padding: 0,
-    listStyle: 'none',
-  },
-  message: {
-    display: 'flex',
-    flexDirection: 'column',
-    gap: space.x1,
-    paddingBlock: space.x2,
-    paddingInline: space.x3,
-    borderRadius: radius.md,
-    backgroundColor: color.well,
-    minWidth: 0,
-  },
-  meta: {
-    color: color.muted,
-    fontSize: text.metaSize,
-    lineHeight: text.metaLine,
-  },
-  body: {
-    color: color.fg,
-    fontSize: text.bodySize,
-    lineHeight: text.bodyLine,
-    whiteSpace: 'pre-wrap',
-    overflowWrap: 'anywhere',
-  },
   group: {
     display: 'flex',
     flexDirection: 'column',
@@ -71,17 +36,6 @@ const styles = stylex.create({
     fontWeight: text.strong,
   },
 });
-
-function time(at: string): string {
-  const date = new Date(at);
-  const language = typeof document === 'undefined' ? undefined : document.documentElement.lang;
-  return Number.isNaN(date.getTime())
-    ? at
-    : date.toLocaleString(language || undefined, {
-        dateStyle: 'medium',
-        timeStyle: 'short',
-      });
-}
 
 export function AuditLogSection({
   call,
@@ -156,9 +110,9 @@ export function AuditLogSection({
                   title={label}
                   description={
                     row.reason === undefined
-                      ? time(row.at)
+                      ? privateTime(row.at)
                       : t('team.audit.entryReason', {
-                          at: time(row.at),
+                          at: privateTime(row.at),
                           reason: row.reason,
                         })
                   }
@@ -243,17 +197,6 @@ export function PrivateContentEntry({
   );
 }
 
-type Step =
-  | { kind: 'list' }
-  | { kind: 'confirm'; object: PrivateObject }
-  | {
-      kind: 'view';
-      object: PrivateObject;
-      view: PrivateView;
-      messages: readonly PrivateMessage[];
-      more: boolean;
-    };
-
 function PrivateContentDialog({
   call,
   t,
@@ -267,9 +210,7 @@ function PrivateContentDialog({
 }): ReactElement {
   const humanId = member?.humanId;
   const [objects, setObjects] = useState<readonly PrivateObject[]>();
-  const [step, setStep] = useState<Step>({ kind: 'list' });
-  const [reason, setReason] = useState('');
-  const [busy, setBusy] = useState(false);
+  const [opening, setOpening] = useState<PrivateObject>();
   const [error, setError] = useState<string>();
   const mount = useMountedResource<HTMLDivElement>(() => {
     const controller = new AbortController();
@@ -282,104 +223,17 @@ function PrivateContentDialog({
       });
     return () => controller.abort();
   }, [call, humanId]);
-  const owners = (object: PrivateObject): string =>
-    member?.displayName ?? object.ownerNames.join(', ');
   const errorNote = error === undefined ? undefined : <Note tone="danger">{error}</Note>;
-  if (step.kind === 'confirm')
+  if (opening !== undefined)
     return (
-      <FormDialog
-        title={t('team.private.confirmTitle', { name: step.object.name })}
-        description={t('team.private.confirmBody', {
-          name: owners(step.object),
-        })}
-        labels={{ close: t('common.close'), cancel: t('common.cancel') }}
-        submitLabel={t('team.private.view')}
-        busy={busy}
-        error={errorNote}
-        onCancel={() => setStep({ kind: 'list' })}
+      <PrivateOpenDialog
+        call={call}
+        t={t}
+        target={opening}
+        owners={member?.displayName ?? opening.ownerNames.join(', ')}
+        onCancel={() => setOpening(undefined)}
         onClose={onClose}
-        onSubmit={() => {
-          setBusy(true);
-          setError(undefined);
-          openPrivateContent(call, step.object, reason)
-            .then((view) =>
-              setStep({
-                kind: 'view',
-                object: step.object,
-                view,
-                messages: view.messages,
-                more: view.messages.length >= PRIVATE_PAGE_SIZE,
-              }),
-            )
-            .catch((failure: unknown) => setError(teamErrorText(t, failure)))
-            .finally(() => setBusy(false));
-        }}
-      >
-        <TextField
-          label={t('team.private.reason')}
-          value={reason}
-          onChange={setReason}
-          maxLength={200}
-          initialFocus
-        />
-      </FormDialog>
-    );
-  if (step.kind === 'view')
-    return (
-      <FormDialog
-        title={step.object.name}
-        size="medium"
-        scroll
-        labels={{ close: t('common.close'), cancel: t('common.close') }}
-        submitLabel={t('team.done')}
-        showCancel={false}
-        onCancel={onClose}
-        onClose={onClose}
-        onSubmit={onClose}
-      >
-        <Note tone="warning">{t('team.private.recorded')}</Note>
-        {errorNote}
-        {step.more ? (
-          <div>
-            <Button
-              variant="outline"
-              disabled={busy}
-              onClick={() => {
-                const oldest = step.messages.at(-1);
-                if (oldest === undefined) return;
-                setBusy(true);
-                setError(undefined);
-                loadPrivatePage(call, step.view.viewId, oldest.id)
-                  .then((older) =>
-                    setStep({
-                      ...step,
-                      messages: [...step.messages, ...older],
-                      more: older.length >= PRIVATE_PAGE_SIZE,
-                    }),
-                  )
-                  .catch((failure: unknown) => setError(teamErrorText(t, failure)))
-                  .finally(() => setBusy(false));
-              }}
-            >
-              {t('team.private.earlier')}
-            </Button>
-          </div>
-        ) : null}
-        {step.messages.length === 0 ? (
-          <Note>{t('team.private.noMessages')}</Note>
-        ) : (
-          <ul {...stylex.props(styles.list)} data-private-view={step.view.viewId}>
-            {[...step.messages].reverse().map((message) => (
-              <li key={message.id} {...stylex.props(styles.message)}>
-                <span
-                  {...stylex.props(styles.meta)}
-                >{`${message.author} · ${time(message.at)}`}</span>
-                <span {...stylex.props(styles.body)}>{message.body}</span>
-              </li>
-            ))}
-          </ul>
-        )}
-      </FormDialog>
+      />
     );
   return (
     <FormDialog
@@ -428,10 +282,7 @@ function PrivateContentDialog({
                     aria-label={t('team.private.viewNamed', {
                       name: object.name,
                     })}
-                    onClick={() => {
-                      setReason('');
-                      setStep({ kind: 'confirm', object });
-                    }}
+                    onClick={() => setOpening(object)}
                   >
                     {t('team.private.view')}
                   </Button>

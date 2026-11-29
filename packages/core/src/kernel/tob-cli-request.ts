@@ -1,5 +1,7 @@
 import { z } from 'zod';
 
+export const TOB_CLI_SHELL_CALL_HEADER = 'x-deepseekbot-shell-call';
+
 export const tobCliCommandSchema = z
   .object({
     argv: z.array(z.string()).min(1).max(256),

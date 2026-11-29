@@ -4,12 +4,13 @@ import type { BridgeResult } from '../kernel/method-utils.js';
 import type { PersonaBotRegistry } from '../bots/registry.js';
 import type { TeamService } from '../team/service.js';
 import { OWNER_HUMAN_CONTEXT, type HumanContext } from '../humans/context.js';
-import { invalidInput, modelFailure } from '../models/provider-bridge.js';
+import { invalidInput } from '../models/provider-bridge.js';
 import { ownsBot } from '../team-policy/bot-access.js';
 import { TeamError } from '../team-policy/error.js';
 import { engineAccountFilter, requireBotEngineAccount } from '../team/models.js';
 import { requireEngineAccountGrant } from '../team/roles.js';
 import type { EngineHost } from './engine-host.js';
+import { modelFailure } from './model-failure.js';
 import { EngineRefusal } from './engine-session.js';
 
 export type EngineSelectionOperations = Pick<

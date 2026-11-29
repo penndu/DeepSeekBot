@@ -4,7 +4,7 @@ import { createSchedulingCapture } from '../../../scripts/capture-scheduling-dia
 import { describe, expect, it, vi } from 'vitest';
 import type { VoiceCallResult } from '../src/voice/call-contract.js';
 import { VOICE_CALL_HOST_OWNER } from '../src/voice/call-contract.js';
-import { createVoiceCallHttp } from '../src/voice/call-http.js';
+import { createVoiceCallHttp } from '../src/features/voice/call-http.js';
 import { createVoiceDictations } from '../src/voice/dictation.js';
 import { concat, silence, speech } from './voice-audio-fixtures.js';
 

@@ -763,6 +763,7 @@ describe('M4 review regressions', { timeout: 60_000 }, () => {
     const { role } = f.team.roles.create(owner, 'Channel managers', ['channels.manageAll']);
     const manager = await f.team.createMember(owner, 'policy-manager', 'Manager', [role.roleId]);
     const actor = humanContext(manager.member.humanId);
+    f.team.channelAccess.visibilitySet(owner, group.id, { kind: 'public' });
     for (const human of [owner, actor]) {
       expect(f.team.channelAccess.policySet(human, group.id, restrictedPolicy)).toBeNull();
       expect(() => f.team.channelAccess.policySet(human, dm.id, restrictedPolicy)).toThrow(
