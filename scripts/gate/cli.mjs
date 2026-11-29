@@ -60,7 +60,7 @@ async function serve(configFile) {
   const gate = createGate({
     ledger,
     repo,
-    github: readOnlyGitHub({ repository: config.repository, cwd: repo }),
+    github: readOnlyGitHub({ repository: config.repository }),
     runner: config.runner ?? 'docker',
     image: config.image,
     workDir: resolve(config.workDir),

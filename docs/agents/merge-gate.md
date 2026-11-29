@@ -42,4 +42,4 @@ The coordinator runs as its own system user. Only that user can read the token f
 
 Every job runs in a fresh container with only `CI=1` in its environment. No model keys, tokens or ledger files are mounted.
 
-The gate reads PR state through `gh api` and writes nothing to GitHub.
+The gate reads PR state from the public GitHub API without a token, fetches the public repository, and writes nothing to GitHub.

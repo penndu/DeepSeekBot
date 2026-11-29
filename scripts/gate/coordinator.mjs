@@ -40,13 +40,13 @@ export function createGate({
 }) {
   const entries = (pr) => foldEntries(ledger.events(pr));
 
-  function queue({ pr, sha, lane = 'normal', by }) {
+  async function queue({ pr, sha, lane = 'normal', by }) {
     if (!Number.isInteger(pr) || pr <= 0) throw new GateRefusal('bad-request', 'Invalid PR number');
     if (!/^[0-9a-f]{40}$/.test(sha ?? '')) {
       throw new GateRefusal('bad-request', 'Queue with the full 40-character head SHA');
     }
     if (!validLane(lane)) throw new GateRefusal('bad-request', `Unknown lane: ${lane}`);
-    checkPull(github.pull(pr), sha);
+    checkPull(await github.pull(pr), sha);
     const existing = entryFor(entries(pr), pr);
     if (existing && ACTIVE.has(existing.status)) {
       if (existing.sha === sha) return existing;
@@ -110,7 +110,7 @@ export function createGate({
   async function runOne() {
     const entry = nextEntry(foldEntries(ledger.events()));
     if (!entry) return undefined;
-    const pull = github.pull(entry.pr);
+    const pull = await github.pull(entry.pr);
     try {
       checkPull(pull, entry.sha);
     } catch (error) {

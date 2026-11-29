@@ -7,6 +7,7 @@ import { afterEach, expect, it } from 'vitest';
 import { makeCandidate } from '../gate/candidate.mjs';
 import { delegatedLanding } from '../gate/client.mjs';
 import { createGate } from '../gate/coordinator.mjs';
+import { readOnlyGitHub } from '../gate/github.mjs';
 import { openLedger } from '../gate/ledger.mjs';
 import { foldEntries, nextEntry } from '../gate/queue.mjs';
 import { createGateServer } from '../gate/server.mjs';
@@ -75,7 +76,7 @@ function setup({ jobs = [nodeJob('lint', 'process.exit(0)')] } = {}) {
   const gate = createGate({
     ledger,
     repo: world.coordinatorRepo,
-    github: { pull: (pr) => pulls.get(pr) },
+    github: { pull: async (pr) => pulls.get(pr) },
     runner: 'host',
     workDir: join(world.home, 'work'),
     logDir: join(world.home, 'logs'),
@@ -89,7 +90,7 @@ function setup({ jobs = [nodeJob('lint', 'process.exit(0)')] } = {}) {
   };
   const push = (sha) => git(world.vainRepo, 'push', '-q', 'origin', `${sha}:refs/heads/main`);
   const client = {
-    queue: async (request) => gate.queue(request),
+    queue: (request) => gate.queue(request),
     status: async (pr) => gate.status(pr),
     landed: async (request) => gate.recordLanding(request),
   };
@@ -137,7 +138,7 @@ it('builds the same Candidate Commit from the same inputs on another clone', () 
 it('checks a queued PR and lands exactly the verified Candidate Commit', async () => {
   const { world, gate, openPr, push, client } = setup();
   const head = openPr(7, 'b.txt', 'two\n');
-  gate.queue({ pr: 7, sha: head, by: 'coordinator' });
+  await gate.queue({ pr: 7, sha: head, by: 'coordinator' });
   await drain(gate);
   expect(gate.status(7).status).toBe('passed');
   const landed = await delegatedLanding({ client, repo: world.vainRepo, pr: 7, by: 'vain', push });
@@ -148,7 +149,7 @@ it('checks a queued PR and lands exactly the verified Candidate Commit', async (
 it('checks a new Candidate Commit when main moves before landing', async () => {
   const { world, gate, openPr, push, client } = setup();
   const head = openPr(7, 'b.txt', 'two\n');
-  gate.queue({ pr: 7, sha: head, by: 'coordinator' });
+  await gate.queue({ pr: 7, sha: head, by: 'coordinator' });
   await drain(gate);
   const first = gate.status(7).runs.at(-1).candidate;
   world.advanceMain('c.txt', 'three\n');
@@ -178,7 +179,7 @@ it('records a failing job with its first error lines and never lands it', async 
   const { gate, openPr } = setup({
     jobs: [nodeJob('lint', "console.error('src/a.ts:1 lint error'); process.exit(1)")],
   });
-  gate.queue({ pr: 7, sha: openPr(7, 'b.txt', 'two\n'), by: 'coordinator' });
+  await gate.queue({ pr: 7, sha: openPr(7, 'b.txt', 'two\n'), by: 'coordinator' });
   await drain(gate);
   const entry = gate.status(7);
   expect(entry.status).toBe('failed');
@@ -193,7 +194,7 @@ it('records a merge conflict as a failed run', async () => {
   const { world, gate, openPr } = setup();
   const head = openPr(7, 'a.txt', 'pr side\n');
   world.advanceMain('a.txt', 'main side\n');
-  gate.queue({ pr: 7, sha: head, by: 'coordinator' });
+  await gate.queue({ pr: 7, sha: head, by: 'coordinator' });
   await drain(gate);
   expect(gate.status(7)).toMatchObject({ status: 'failed', reason: 'conflict' });
 });
@@ -204,7 +205,7 @@ it('runs jobs without the host environment', async () => {
     const { gate, openPr } = setup({
       jobs: [nodeJob('env', 'process.exit(process.env.BOTHARNESS_GATE_TEST_SECRET ? 1 : 0)')],
     });
-    gate.queue({ pr: 7, sha: openPr(7, 'b.txt', 'two\n'), by: 'coordinator' });
+    await gate.queue({ pr: 7, sha: openPr(7, 'b.txt', 'two\n'), by: 'coordinator' });
     await drain(gate);
     expect(gate.status(7).status).toBe('passed');
   } finally {
@@ -212,12 +213,14 @@ it('runs jobs without the host environment', async () => {
   }
 });
 
-it('refuses stacked pull requests and stale heads', () => {
+it('refuses stacked pull requests and stale heads', async () => {
   const { gate, openPr, pulls } = setup();
   const head = openPr(7, 'b.txt', 'two\n');
-  expect(() => gate.queue({ pr: 7, sha: 'f'.repeat(40), by: 'coordinator' })).toThrow('head');
+  await expect(gate.queue({ pr: 7, sha: 'f'.repeat(40), by: 'coordinator' })).rejects.toThrow(
+    'head',
+  );
   pulls.set(7, { ...pulls.get(7), baseRef: 'pr-6' });
-  expect(() => gate.queue({ pr: 7, sha: head, by: 'coordinator' })).toThrow('stacked');
+  await expect(gate.queue({ pr: 7, sha: head, by: 'coordinator' })).rejects.toThrow('stacked');
 });
 
 it('rejects requests without the coordinator token', async () => {
@@ -231,4 +234,28 @@ it('rejects requests without the coordinator token', async () => {
   } finally {
     server.close();
   }
+});
+
+it('reads pull request state from the public API without a token', async () => {
+  const requests = [];
+  const github = readOnlyGitHub({
+    repository: 'BotHarness/DeepSeekBot',
+    fetchImpl: async (url, { headers }) => {
+      requests.push({ url, headers });
+      return Response.json({
+        state: 'open',
+        head: { sha: 'a'.repeat(40) },
+        base: { ref: 'main' },
+        labels: [{ name: 'needs-human' }],
+      });
+    },
+  });
+  expect(await github.pull(7)).toEqual({
+    state: 'open',
+    head: 'a'.repeat(40),
+    baseRef: 'main',
+    labels: ['needs-human'],
+  });
+  expect(requests[0].url).toBe('https://api.github.com/repos/BotHarness/DeepSeekBot/pulls/7');
+  expect(requests[0].headers.authorization).toBeUndefined();
 });

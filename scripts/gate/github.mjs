@@ -1,19 +1,22 @@
-import { execFileSync } from 'node:child_process';
+const API = 'https://api.github.com';
 
-export function readOnlyGitHub({ repository, cwd }) {
+export function readOnlyGitHub({ repository, token, fetchImpl = fetch }) {
+  const headers = {
+    accept: 'application/vnd.github+json',
+    'user-agent': 'botharness-merge-gate',
+    ...(token ? { authorization: `Bearer ${token}` } : {}),
+  };
   return {
-    pull(pr) {
-      const raw = execFileSync(
-        'gh',
-        [
-          'api',
-          `repos/${repository}/pulls/${pr}`,
-          '--jq',
-          '{state, head: .head.sha, baseRef: .base.ref, labels: [.labels[].name]}',
-        ],
-        { cwd, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'], windowsHide: true },
-      );
-      return JSON.parse(raw);
+    async pull(pr) {
+      const response = await fetchImpl(`${API}/repos/${repository}/pulls/${pr}`, { headers });
+      if (!response.ok) throw new Error(`GitHub returned ${response.status} for PR #${pr}`);
+      const pull = await response.json();
+      return {
+        state: pull.state,
+        head: pull.head.sha,
+        baseRef: pull.base.ref,
+        labels: pull.labels.map((label) => label.name),
+      };
     },
   };
 }
