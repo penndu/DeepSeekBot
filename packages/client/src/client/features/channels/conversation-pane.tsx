@@ -10,7 +10,14 @@ import type {
   ConversationState,
 } from '../../store.js';
 import { ConversationFileDropOverlay } from '../../conversation-file-drop.js';
-import type { CSSProperties, Dispatch, SetStateAction, RefCallback, MutableRefObject } from 'react';
+import type {
+  CSSProperties,
+  Dispatch,
+  SetStateAction,
+  RefCallback,
+  MutableRefObject,
+  ReactNode,
+} from 'react';
 import type { BridgeActions } from '../../actions.js';
 import type { ProfileActivity, GroupProfileActivity } from '../../bridge.js';
 import type { PersonaBotFacepileItem } from '../../avatar.js';

@@ -895,9 +895,10 @@ export function createHostClient(options: HostClientOptions): HostClient {
       if (!running) return;
       recovery.reset();
       preferredSwitchAt = -Infinity;
-      if (snapshot.connection.status === 'connected')
-        liveWatch?.check(() => void recoverPreferred());
-      else wakeRetry();
+      if (snapshot.connection.status === 'connected') {
+        liveWatch?.check();
+        void recoverPreferred();
+      } else wakeRetry();
     },
     retryNow(trigger = 'manual_retry', retryOptions) {
       if (!running) return;

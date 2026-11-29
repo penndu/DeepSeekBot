@@ -538,9 +538,9 @@ it('shows reconnecting alongside retained chat content until the remote Feed ret
       );
     });
     expect(view.element.textContent).toContain('Retained chat content');
-    expect(view.element.querySelector('[role="status"]')?.textContent).toBe(
-      zhTranslate('environment.reconnecting'),
-    );
+    expect(
+      [...view.element.querySelectorAll('[role="status"]')].map((status) => status.textContent),
+    ).toContain(zhTranslate('environment.reconnecting'));
     await act(async () => {
       view.hosts.b.restart();
       view.sources.client('b')?.retryNow();
