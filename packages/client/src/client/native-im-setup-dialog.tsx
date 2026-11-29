@@ -145,7 +145,7 @@ export function NativeImSetupDialog({
       labels={{ close: t('common.close'), cancel: t('common.cancel') }}
       submitLabel={
         platform === 'qq'
-          ? t(qr === undefined ? 'appSetup.startQr' : 'appSetup.checkConnection')
+          ? t(qr === undefined ? 'appSetup.startQqQr' : 'appSetup.checkConnection')
           : t('appSetup.createBind')
       }
       busy={busy}

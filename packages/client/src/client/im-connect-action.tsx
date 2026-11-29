@@ -43,7 +43,7 @@ export function ImConnectAction({
 }: {
   actions: Pick<
     BridgeActions,
-    'appSetup' | 'messagingIdentity' | 'requestHost' | 'toolApprovalStatus'
+    'appSetup' | 'messagingApps' | 'messagingIdentity' | 'requestHost' | 'toolApprovalStatus'
   >;
   botSlug: string;
   channelId: string;
@@ -80,15 +80,19 @@ export function ImConnectAction({
     if ((await actions.toolApprovalStatus(channelId, messageId)) !== 'pending')
       throw new Error('setup-request-expired');
   };
-  const host = messageHost?.client ?? actions.requestHost?.();
+  const loadApps = () => {
+    const host = messageHost?.client ?? actions.requestHost?.();
+    return host
+      ? readMessagingApps(host)
+      : (actions.messagingApps?.() ?? Promise.reject(new Error('setup-host-unavailable')));
+  };
   const begin = async () => {
     setBusy(true);
     setFailure(false);
     setUnbound(false);
     try {
       await requirePending();
-      if (!host) throw new Error('setup-host-unavailable');
-      const { apps, setups } = await readMessagingApps(host);
+      const { apps, setups } = await loadApps();
       if (
         apps.some(
           (app) =>
@@ -148,7 +152,7 @@ export function ImConnectAction({
       {guided ? <Note>{t(`appSetup.guided.${platform}`)}</Note> : null}
       {unbound ? <Note>{t('appSetup.bindInSettings')}</Note> : null}
       {failure && !descriptor ? <Note>{t('appSetup.connectionFailed')}</Note> : null}
-      {native && appSetup && host && !disabled ? (
+      {native && appSetup && !disabled ? (
         <NativeImSetupDialog
           setup={appSetup}
           platform={native}
@@ -158,7 +162,7 @@ export function ImConnectAction({
           onClose={() => setNative(undefined)}
           bind={async (accountRef) => {
             await requirePending();
-            const { apps } = await readMessagingApps(host);
+            const { apps } = await loadApps();
             const candidates = apps.filter(
               (app) =>
                 app.platform === platform &&

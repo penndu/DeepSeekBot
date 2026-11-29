@@ -94,7 +94,7 @@ export function ToolApprovalCard({
     | 'decideToolApproval'
   > &
     TemplateActions &
-    Partial<Pick<BridgeActions, 'appSetup' | 'messagingIdentity'>>;
+    Partial<Pick<BridgeActions, 'appSetup' | 'messagingApps' | 'messagingIdentity'>>;
   hostScoped?: boolean;
   channelId?: string | undefined;
   decision?:
