@@ -36,6 +36,8 @@ export const zh = {
   'team.externalContacts.legacy': 'App 屏蔽',
   'team.externalContacts.legacyHint':
     '这个人在某个 App 上还有旧的屏蔽。取消这里的屏蔽后它仍然生效，要到 Bot 的「IM 角色与配对」→「已屏蔽」里清除。',
+  'team.externalContacts.legacyListHint':
+    '带「App 屏蔽」的联系人在某个 App 上还有旧的屏蔽。取消这里的屏蔽后它仍然生效，要到 Bot 的「IM 角色与配对」→「已屏蔽」里清除。',
   'team.externalContacts.access': '能对话的 Bot',
   'team.externalContacts.noAccess': '目前不能和任何 Bot 对话。',
   'team.externalContacts.workspace': '工作区 {id}',
@@ -83,6 +85,8 @@ export const en = {
   'team.externalContacts.legacy': 'App block',
   'team.externalContacts.legacyHint':
     'An older App-level block still applies. Unblocking here leaves it in effect. Remove it in the Bot’s IM roles and pairing → Blocked.',
+  'team.externalContacts.legacyListHint':
+    'Contacts tagged App block still have an older App-level block. Unblocking here leaves it in effect. Remove it in the Bot’s IM roles and pairing → Blocked.',
   'team.externalContacts.access': 'Bots they can talk to',
   'team.externalContacts.noAccess': 'Can’t talk to any Bot right now.',
   'team.externalContacts.workspace': 'Workspace {id}',

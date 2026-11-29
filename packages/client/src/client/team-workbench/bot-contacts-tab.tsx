@@ -68,7 +68,7 @@ export function BotContactsTab({
         <>
           {block.error === undefined ? null : <Note tone="danger">{block.error}</Note>}
           {rows.some(({ bot }) => bot.hasLegacyBlock) ? (
-            <Note tone="warning">{t('team.externalContacts.legacyHint')}</Note>
+            <Note tone="warning">{t('team.externalContacts.legacyListHint')}</Note>
           ) : null}
           <SettingsSection
             title={t('team.externalContacts.title')}
