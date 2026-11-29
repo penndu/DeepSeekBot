@@ -151,11 +151,7 @@ export function registerClientSettings(
           children: {
             'botharness.settings.layout': { kind: 'list', scope: 'root' },
           },
-          inject: () => ({
-            ...botModePrefsFace(prefs),
-            appearance,
-            wallpaper,
-          }),
+          inject: () => ({ appearance, wallpaper, zoomSurface }),
         },
         AppearanceSection,
       ),

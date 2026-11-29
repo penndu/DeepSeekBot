@@ -11,7 +11,7 @@ import {
   validUsername,
 } from '../src/client/team-bridge.js';
 import { en, zh } from '../src/client/locale.js';
-import { MEMBER_SETTINGS_SECTIONS } from '../src/client/member-settings.js';
+import { settingsSectionVisible } from '../src/client/settings-catalog.js';
 import { renderTeamSignInPage } from '@botharness/host-client/shared/team-sign-in-page';
 
 const viewer = {
@@ -154,6 +154,7 @@ describe('Team change-password page', () => {
 
 describe('member view of Bot settings', () => {
   it('shows shared model settings and keeps other Host configuration with the Owner', () => {
+    const member = { member: true, team: undefined };
     for (const id of [
       'account',
       'general',
@@ -164,9 +165,9 @@ describe('member view of Bot settings', () => {
       'models',
       'model-presets',
     ])
-      expect(MEMBER_SETTINGS_SECTIONS.has(id)).toBe(true);
+      expect(settingsSectionVisible(id, member)).toBe(true);
     for (const id of ['im-apps', 'devices', 'data-privacy', 'advanced', 'plugins', 'auto-approval'])
-      expect(MEMBER_SETTINGS_SECTIONS.has(id)).toBe(false);
+      expect(settingsSectionVisible(id, member)).toBe(false);
   });
 
   it('shows the isolation trial notice only while Team mode is in trial', () => {
