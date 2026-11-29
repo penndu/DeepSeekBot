@@ -172,3 +172,93 @@ A test file that fails in a Merge Gate job is rerun once in place. If the rerun 
 Why: a single rerun absorbs most incidental failures at little cost, and "flaky reds start blocking merges" is the failure mode Anthropic names first. Automatic quarantine would quietly lower the gate. A pull request leaves a reviewed record.
 
 Enforced by: not yet enforced.
+
+## The coordinator runs on the CI machine
+
+<a id="adr-0382"></a>
+
+The coordinator and the Run Ledger run on the dedicated Linux CI machine, as a separate system user on the host. Only that user can read the Gate Identity's private key and the ledger signing key. Job containers never mount them. Our VPSs don't host CI.
+
+Why: the CI machine is always on, and the coordinator is light, so it doesn't need a machine of its own. The VPSs serve the product and QA, and the largest is 2 vCPU / 4 GB. Isolation between keys and jobs comes from containers not seeing host files.
+
+Enforced by: not yet enforced.
+
+## The Merge Queue starts at speculative depth two
+
+<a id="adr-0383"></a>
+
+While the Candidate Commit at the head of the Merge Queue is verified, the next entry is verified speculatively on top of `main` plus the head entry. If the head entry fails, the second is re-verified on the new base. The queue doesn't batch. Depth or batching with bisection is revisited when the average queue wait exceeds one Verification Run's duration.
+
+Why: a strictly serial queue lands at most one PR per run duration. Depth two roughly doubles throughput, and the logic stays simple. Batching with bisection adds the most complexity and waits for measured need.
+
+Enforced by: not yet enforced.
+
+## Post-merge failures revert deterministic breakage
+
+<a id="adr-0384"></a>
+
+When a deterministic Post-merge Verification fails, such as the full test suite, the gate opens a revert pull request in the priority lane. The revert goes through the Merge Gate and is reviewed as tier S. When a nondeterministic Post-merge Verification fails (devices, live models, perf trends), the gate raises an alert and opens an issue, and never reverts automatically.
+
+Why: deterministic failures point to a commit, and reverting is the fastest way to restore `main`. Device and model failures are often environmental, so automatic reverts would remove good changes. A review still decides whether a revert lands.
+
+Enforced by: not yet enforced.
+
+## Caches are layered and only main writes them
+
+<a id="adr-0385"></a>
+
+CI caching has three layers:
+
+1. **Toolchain image:** Node, pnpm, browsers and fonts are pinned by container image digest.
+2. **pnpm store:** one per lockfile hash, mounted read-only into jobs.
+3. **Task-output cache:** content-addressed and signed. It is self-hosted on the CI machine. A signature mismatch counts as a miss.
+
+PR and Merge Queue jobs read the caches. Only Post-merge Verification on `main` writes them. Adopting a task runner for the task-output cache, and choosing which one, is a separate change that must show measured savings. Test selection stays with the CI Plan.
+
+Why: content-addressed task caching with a trust boundary is the long-term practice for monorepos. Caches written by PR builds can be poisoned (CVE-2025-36852). Pinning the image makes runs reproducible and gives ui-visual a fixed renderer.
+
+Enforced by: not yet enforced.
+
+## ui-visual baselines come from the Merge Gate's image
+
+<a id="adr-0386"></a>
+
+One dedicated pull request re-renders every ui-visual baseline on the pinned CI image. From then on, baselines are adopted only from Verification Runs recorded in the Run Ledger: `scripts/ui-visual-baseline.mjs --run` takes a ledger run ID instead of an Actions run ID.
+
+Why: the current baselines are GitHub-runner renders. Every case would exceed the 0.02% pixel threshold on our image, so a single reviewed re-baseline is cleaner than incremental drift.
+
+Enforced by: not yet enforced.
+
+## PR policy checks join the Merge Gate, and releases wait
+
+<a id="adr-0387"></a>
+
+The PR policy workflows become Verification Jobs in the Merge Gate: `pr-body`, `pr-provenance`, `pr-needs-human`, `regression-proof` and `pr-visual-evidence`. `health`, `llm-e2e` and `dsh-canary` become Post-merge or nightly verification. Release workflows (`npm-release`, `npm-prerelease-prepare`, `im-provider-release`, `links-cli-release`, `vrm-companion-release`, `readme-status`) stay out of scope. They need signing and publishing credentials and get their own trusted-job design later.
+
+Why: policy checks read PR metadata deterministically, which is the same kind of verdict as tests. Releases carry a different risk model and shouldn't be settled as a side effect of the gate.
+
+Enforced by: not yet enforced.
+
+## The gate writes nothing to GitHub while the org is flagged
+
+<a id="adr-0388"></a>
+
+While the org is flagged, the gate posts no comments or statuses. Results are read from the Run Ledger through a repository command such as `pnpm ci:status <pr>`. Once the Gate App exists, the gate posts only statuses or check runs, never PR comments.
+
+Why: GitHub activity must stay low during review, and the ledger is the source of truth anyway (ADR-0369). With many agents opening PRs in parallel, a comment per run is noise.
+
+Enforced by: not yet enforced.
+
+## Cutover goes through a shadow period
+
+<a id="adr-0389"></a>
+
+Cutover has three steps:
+
+1. **Shadow:** the new gate and the G15 stopgap run on the same PRs, and their verdicts are compared.
+2. **Cutover:** after 20 consecutive PRs with matching verdicts and no missed failure, merges follow the gate alone and the stopgap stops taking requests.
+3. **Retirement:** once Actions is reinstated, `verify.yml` loses its gate role, the Gate App is created and the ruleset is rebound.
+
+Why: the judge is tested against known results before it is trusted. The ruleset changes last, so every earlier step can be rolled back.
+
+Enforced by: not yet enforced.
