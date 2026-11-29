@@ -241,6 +241,11 @@ deepseekbot skills-memory --bot <bot-id>
 deepseekbot skills-show <名称> --owner bot:<bot-id>
 deepseekbot skills-remove <名称> --bot <bot-id> --confirm
 deepseekbot market skills sections [--section hot|new|rising]
+deepseekbot market skills search <query>
+deepseekbot skills add <skill-id|github-folder-url|skills.sh-url> --bot <bot-id> [--on-conflict replace|rename]
+deepseekbot skills add <skill-id|github-folder-url|skills.sh-url> --bot <bot-id> --review <review-id> --confirm
+deepseekbot skills diff <name> (--bot <bot-id> | --global)
+deepseekbot skills update <skill-id|url> (--bot <bot-id> | --global) --review <review-id> --confirm
 deepseekbot marketplace-skill-list [--query <文本>] [--cursor <n>]
 deepseekbot marketplace-skill-detail <skill-id>
 deepseekbot skills-add <skill-id> --bot <bot-id>[,<bot-id>...] [--on-conflict replace|rename] [--review <review-id> --confirm]
@@ -272,6 +277,8 @@ deepseekbot grant-create <bot-id> --workspace <workspace-id>
 `skills-memory --bot <bot-id>` 列出该 PersonaBot 自己 Memory Repository 中的 Project Skill，与其资料页 **Skills** 卡片相同：根目录 `.dsh/skills` 优先于 `.agents/skills`，包含仅模型调用的 Skill（`userInvocable: false`），不含 Workspace Skill。`skills-show <名称> --owner <host|bot:<bot-id>|workspace:<workspace-id>>` 返回该 Skill 的全文。`skills-remove <名称> --bot <bot-id> --confirm` 从 Memory Repository 删除该 Skill 文件夹（或单个 `.md` 文件）并提交 `skills: remove <名称>`，可从 git 历史恢复（未提交的修改会先提交为 `skills: save <名称> before removal`；文件夹中含 git 忽略的文件时以 `skill-has-ignored-files` 拒绝，因为历史无法恢复它们）；打开中的 `/` 菜单通过实时目录事件同步更新。不带 `--confirm` 会拒绝执行。没有禁用开关。Skill 不存在时以 `skill-not-found` 拒绝。
 
 `market skills sections` 从 Host 读取市场 Skill 的热门、新上架和上升最快榜单。用 `--section` 可在返回的 JSON 数组中只保留指定榜单。Host 无法读取榜单时返回 `marketplace-unavailable`。
+
+`market skills search <查询>` 搜索 Tobs Marketplace 的 Skill，与 Skills 分区的搜索结果相同；skills.sh 搜索已于 2026-11-30 取消，因为它的搜索 API 需要鉴权。`skills add` 也接受 GitHub 文件夹链接（`https://github.com/<owner>/<repo>/tree/<ref>/<文件夹>`）或 skills.sh 链接（`https://skills.sh/<owner>/<repo>/<skill>`，会解析到它的 GitHub 来源）：Host 从 GitHub 拉取该文件夹、扫描，并把链接记录为 `metadata.tobs-external`。不带 `--confirm` 时只预览，输出审阅结果和 `reviewId`，不做任何改动。再用同一条命令加上 `--review <reviewId> --confirm`，添加的正是这次审阅。Bot 在自己的 Shell 里也按这两步执行：在主人的私聊里把扫描干净的 Skill 添加到自己身上不需要确认；扫描有警告、`--global`、目标是别的 Bot、`--on-conflict replace`，或请求来自 Group 或外部 IM 时，都会在主人的私聊里等待确认卡。`skills diff <名称>` 对比已添加的副本与其来源，输出改动的文件和 `reviewId`，或返回 `skill-up-to-date`。`skills update <skill-id|链接> --review <reviewId> --confirm` 把这次 diff 应用到该副本；不会自动更新。`skills added` 对来源有变化的副本返回 `updateAvailable`，无法检查来源时返回 `updateCheck: "unavailable"`。
 
 `marketplace-skill-list` 搜索 Marketplace 的 Skills 分区：收录带 `tobs-skill` topic 的公开 GitHub 仓库（Indexed Skill Repository），每个含 `SKILL.md` 的文件夹算一个条目，按安装数和星数排序。`marketplace-skill-detail <skill-id>` 返回条目的 `SKILL.md`、文件清单、`scripts` 和扫描 `findings`。`skills-add <skill-id>` 不带 `--confirm` 时，会下载条目收录时那个 commit 的文件，在 Host 上重新扫描，然后输出审阅结果（`verdict`、`findings`、`scripts`、`files`、`conflicts`）和你能添加到的 Bot，不做任何改动。把审阅结果给 Human 看过后，再带 `--review <reviewId> --confirm` 执行；添加的正是这次审阅的文件，即使条目之后被刷新也一样。`--bot` 添加到你拥有的每只 Bot：写入 Memory Repository 的 `.agents/skills/<名称>/` 并提交 `skills: add <名称> from Marketplace (<owner>/<repo>)`。`--global` 添加为 Host Skill，写入 `<DSH home>/skills/<名称>/`，所有 Bot 都能看到，除非某只 Bot 有同名的 Project Skill；只有 Host owner（或其 Bot）可以这样做。写入的 `SKILL.md` 在 `metadata` 中记录 `tobs-source`（条目 id）、`tobs-repository` 和 `tobs-hash`。同名已存在时以 `skill-exists` 拒绝，除非指定 `--on-conflict replace`（覆盖文件夹）或 `rename`（以 `<名称>-2` 添加）。文件中含下载即执行模式的 Skill 以 `skill-blocked` 拒绝；审阅超过 30 分钟以 `review-expired` 拒绝。每个 Bot 目标和全局目标各计一次 Install Receipt。
 
