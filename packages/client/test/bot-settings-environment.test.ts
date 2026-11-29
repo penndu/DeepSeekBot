@@ -299,13 +299,15 @@ it('shows a page a Team member can read but not change as read-only, naming what
   expect(document.querySelector('[data-settings-content] fieldset')?.hasAttribute('disabled')).toBe(
     true,
   );
-  expect(document.querySelector('[data-settings-readonly]')?.textContent).toBe(
+  const readOnly = () => document.querySelector('[data-settings-readonly]');
+  expect(readOnly()?.textContent).toBe(zhTranslate('settings.readOnly'));
+  expect(readOnly()?.getAttribute('data-settings-readonly')).toBe(
     zhTranslate('settings.readOnly.permission', {
       permission: zhTranslate('team.permission.models.configure'),
     }),
   );
   act(() => settings.open('general'));
-  expect(document.querySelector('[data-settings-readonly]')?.textContent).toBe(
+  expect(readOnly()?.getAttribute('data-settings-readonly')).toBe(
     zhTranslate('settings.readOnly.owner'),
   );
   act(() => settings.open('account'));

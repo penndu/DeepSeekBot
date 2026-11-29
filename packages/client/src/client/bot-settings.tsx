@@ -581,8 +581,8 @@ export function BotSettingsView({
     ) : (
       <>
         {scope === undefined ? null : <>{scope} · </>}
-        <span data-settings-readonly="">{readOnlyNote}</span>{' '}
-        <InfoTip label={readOnlyNote} text={t('settings.readOnly.hint')} />
+        <span data-settings-readonly={readOnlyNote}>{t('settings.readOnly')}</span>{' '}
+        <InfoTip label={t('settings.readOnly')} text={readOnlyNote} />
       </>
     );
   const results = searchSettings(remote ? deviceRows : rows, query, t, state.clientOnly);
