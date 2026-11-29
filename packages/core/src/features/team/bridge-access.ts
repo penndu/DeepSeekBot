@@ -11,6 +11,7 @@ import {
   MEMBER_BOT_IMPORT_METHODS,
   MEMBER_APPROVAL_METHODS,
   MODEL_CONFIGURATION_METHODS,
+  TEAM_SETTINGS_METHODS,
 } from '../../team/member-methods.js';
 import { ownsBot } from '../../team-policy/bot-access.js';
 import { TeamError } from '../../team-policy/error.js';
@@ -124,6 +125,15 @@ export function guardHumanBridge(
             if (!deps.team)
               return refuse('permission-required', { permission: 'models.configure' });
             deps.team.roles.require(human, 'models.configure');
+          } catch (error) {
+            if (error instanceof TeamError) return refuse(error.code, error.details);
+            throw error;
+          }
+        }
+        if (!owner && TEAM_SETTINGS_METHODS.has(property)) {
+          try {
+            if (!deps.team) return refuse('permission-required', { permission: 'team.settings' });
+            deps.team.roles.require(human, 'team.settings');
           } catch (error) {
             if (error instanceof TeamError) return refuse(error.code, error.details);
             throw error;

@@ -574,3 +574,45 @@ describe('Atomic main and sub choices', () => {
     expect(f.registry.get('ada')?.modelPlan).toBeUndefined();
   });
 });
+
+describe('Settings gates for Team members', () => {
+  const configure = [
+    'botModes',
+    'botModeDefaultSet',
+    'botModeTemplateSave',
+    'botModeTemplateDelete',
+    'idleCompaction',
+    'idleCompactionSet',
+    'compactionThresholdSet',
+    'approvalReviewerModel',
+    'approvalReviewerModelSet',
+  ] as const;
+  const teamSettings = ['messagingDefaults', 'messagingDefaultsSet'] as const;
+  const call = async (methods: object, name: string) => {
+    const method = (methods as Record<string, (input: object) => unknown>)[name];
+    try {
+      return await method!({});
+    } catch (error) {
+      return { ok: false, error };
+    }
+  };
+  const refusedFor = async (methods: object, name: string) =>
+    ((await call(methods, name)) as { ok?: boolean; error?: { code?: string } }).error?.code ===
+    'permission-required';
+
+  it('opens Bot runtime and reviewer-model settings with models.configure and platform defaults with team.settings', async () => {
+    const f = fixture();
+    const user = f.team.roles.create(owner, 'Users', ['models.use']).role;
+    f.team.roles.set(owner, f.member.humanId, [user.roleId]);
+    for (const name of [...configure, ...teamSettings])
+      expect(await refusedFor(f.methods, name), name).toBe(true);
+    const configurer = f.team.roles.create(owner, 'Configurer', ['models.configure']).role;
+    f.team.roles.set(owner, f.member.humanId, [configurer.roleId]);
+    for (const name of configure) expect(await refusedFor(f.methods, name), name).toBe(false);
+    for (const name of teamSettings) expect(await refusedFor(f.methods, name), name).toBe(true);
+    const settings = f.team.roles.create(owner, 'Settings', ['team.settings']).role;
+    f.team.roles.set(owner, f.member.humanId, [settings.roleId]);
+    for (const name of teamSettings) expect(await refusedFor(f.methods, name), name).toBe(false);
+    for (const name of configure) expect(await refusedFor(f.methods, name), name).toBe(true);
+  });
+});

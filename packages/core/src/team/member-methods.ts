@@ -20,6 +20,20 @@ export const MODEL_CONFIGURATION_METHODS: ReadonlySet<string> = new Set([
   'modelPresetUpdate',
   'modelPresetSubSet',
   'modelPresetDelete',
+  'botModes',
+  'botModeDefaultSet',
+  'botModeTemplateSave',
+  'botModeTemplateDelete',
+  'idleCompaction',
+  'idleCompactionSet',
+  'compactionThresholdSet',
+  'approvalReviewerModel',
+  'approvalReviewerModelSet',
+]);
+
+export const TEAM_SETTINGS_METHODS: ReadonlySet<string> = new Set([
+  'messagingDefaults',
+  'messagingDefaultsSet',
 ]);
 
 export const MEMBER_GLOBAL_METHODS = [
@@ -44,6 +58,7 @@ export const MEMBER_GLOBAL_METHODS = [
   'marketplaceSkillAdd',
   'marketplaceSkillAdded',
   ...MODEL_CONFIGURATION_METHODS,
+  ...TEAM_SETTINGS_METHODS,
   'botAccessDirectory',
   'channelWorkbenchDirectory',
   'botAccessRoles',

@@ -1,5 +1,6 @@
 export const zh = {
-  'team.permission.models.configure': '管理默认模型、路由组和模型预设',
+  'team.permission.models.configure':
+    '管理默认模型、路由组、模型预设、配装、上下文压缩和审批员模型',
   'ownerSignIn.title': '以 Host Owner 身份登录',
   'ownerSignIn.hint': '使用 Host Owner 提供的可信 HTTPS 地址。',
   'ownerSignIn.error.disabled': '远程 Host 的 Owner 账密登录已关闭。',
@@ -178,7 +179,7 @@ export const zh = {
   'team.permission.members.manage.hint': '添加成员、分配角色、登出其设备。',
   'team.permission.roles.manage': '管理角色',
   'team.permission.team.settings': '团队设置',
-  'team.permission.team.settings.hint': '内部成员模式、HTTP 登录和公开频道。',
+  'team.permission.team.settings.hint': '内部成员模式、HTTP 登录、公开频道和外部平台默认行为。',
   'team.permission.channels.create': '创建频道',
   'team.permission.channels.manageAll': '管理所有频道',
   'team.permission.dm.humans': '私信其他人',
@@ -460,7 +461,8 @@ export const zh = {
 } as const;
 
 export const en = {
-  'team.permission.models.configure': 'Manage default model, Routing Groups and Model Presets',
+  'team.permission.models.configure':
+    'Manage default model, Routing Groups, Model Presets, Loadouts, context compaction and the reviewer model',
   'ownerSignIn.title': 'Sign in as Host Owner',
   'ownerSignIn.hint': 'Use a trusted HTTPS address from the Host Owner.',
   'ownerSignIn.error.disabled': 'Owner password sign-in is off on this Host.',
@@ -648,7 +650,7 @@ export const en = {
   'team.permission.roles.manage': 'Manage roles',
   'team.permission.team.settings': 'Team settings',
   'team.permission.team.settings.hint':
-    'Internal member mode, plain HTTP and which channels are public.',
+    'Internal member mode, plain HTTP, which channels are public and external platform defaults.',
   'team.permission.channels.create': 'Create channels',
   'team.permission.channels.manageAll': 'Manage every channel',
   'team.permission.dm.humans': 'Message other people directly',
