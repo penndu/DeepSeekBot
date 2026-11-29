@@ -13,16 +13,19 @@ const UPSTREAM = 'https://skills.sh/api/v1/skills/search';
 const CACHE = 'skills-sh-v4';
 const BACKOFF_KEY = 'https://skills-sh.invalid/backoff';
 const DEFAULT_TTL = 60;
-const MIN_TTL = 30;
 const MAX_TTL = 300;
 const UNAVAILABLE_TTL = 60;
 const MAX_BACKOFF = 900;
 
 const clamp = (value: number, low: number, high: number) => Math.min(high, Math.max(low, value));
 
-function maxAge(header: string | null): number {
-  const match = /(?:^|,)\s*(?:s-maxage|max-age)=(\d+)/iu.exec(header ?? '');
-  return match === null ? DEFAULT_TTL : clamp(Number(match[1]), MIN_TTL, MAX_TTL);
+function cacheSeconds(header: string | null): number {
+  if (header === null) return DEFAULT_TTL;
+  if (/(?:^|,)\s*(?:no-store|private|no-cache)\b/iu.test(header)) return 0;
+  const shared = /(?:^|,)\s*s-maxage=(\d+)/iu.exec(header);
+  const own = /(?:^|,)\s*max-age=(\d+)/iu.exec(header);
+  const match = shared ?? own;
+  return match === null ? DEFAULT_TTL : Math.min(Number(match[1]), MAX_TTL);
 }
 
 function retryAfter(header: string | null): number {
@@ -118,9 +121,11 @@ export async function searchSkillsSh(
       });
       if (skill !== undefined) skills.push(skill);
     }
-    const ttl = maxAge(response.headers.get('cache-control'));
-    const result = json({ skills }, 200, { 'cache-control': `public, max-age=${ttl}` });
-    await cache?.put(url.href, result.clone()).catch(() => undefined);
+    const ttl = cacheSeconds(response.headers.get('cache-control'));
+    const result = json({ skills }, 200, {
+      'cache-control': ttl === 0 ? 'no-store' : `public, max-age=${ttl}`,
+    });
+    if (ttl > 0) await cache?.put(url.href, result.clone()).catch(() => undefined);
     return result;
   } catch {
     return unavailable();

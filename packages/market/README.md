@@ -180,8 +180,9 @@ Production deployment is a separate, explicitly authorized step.
 undocumented `/api/search`. The skills.sh terms rate-limit the public API per
 IP and encourage caching. The Worker allows 30 queries per minute per client
 IP at each Cloudflare location (`SKILLS_SH_SEARCH_LIMIT`), and caches
-normalized results for the upstream `Cache-Control` max-age, clamped to 30–300
-seconds. Upstream 401, 403, 429, 5xx, a network failure or an unreadable body
+normalized results for the upstream `Cache-Control` max-age (60 seconds when
+absent, at most 300) and does not cache `no-store`, `no-cache`, `private` or
+`max-age=0` answers. Upstream 401, 403, 429, 5xx, a network failure or an unreadable body
 returns `503 source-unavailable`; after 429 or 503 the Worker waits for
 `Retry-After` (at most 15 minutes) before asking again. Rows from a
 `well-known` (non-GitHub) source or without a matching GitHub `installUrl` are

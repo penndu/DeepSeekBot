@@ -176,3 +176,40 @@ it('reports unavailable without the rate-limit binding and never calls the undoc
   for (const [url] of vi.mocked(fetch).mock.calls as unknown as [URL][])
     expect(url.pathname).toBe('/api/v1/skills/search');
 });
+
+it.each(['no-store', 'private, max-age=60', 'public, max-age=0', 'no-cache'])(
+  'does not cache a skills.sh answer marked %s',
+  async (cacheControl) => {
+    const send = vi.fn(async () =>
+      Response.json({ data: rows.slice(0, 1) }, { headers: { 'cache-control': cacheControl } }),
+    );
+    vi.stubGlobal('fetch', send);
+    const first = await searchSkillsSh(search(), { rateLimit: allow });
+    expect(first.status).toBe(200);
+    expect(first.headers.get('cache-control')).toBe('no-store');
+    await searchSkillsSh(search(), { rateLimit: allow });
+    expect(send).toHaveBeenCalledTimes(2);
+    expect(entries.size).toBe(0);
+  },
+);
+
+it('keeps a short upstream max-age instead of raising it, and caps a long one', async () => {
+  vi.stubGlobal(
+    'fetch',
+    vi.fn(async () =>
+      Response.json({ data: rows.slice(0, 1) }, { headers: { 'cache-control': 'max-age=10' } }),
+    ),
+  );
+  expect((await searchSkillsSh(search(), { rateLimit: allow })).headers.get('cache-control')).toBe(
+    'public, max-age=10',
+  );
+  vi.stubGlobal(
+    'fetch',
+    vi.fn(async () =>
+      Response.json({ data: rows.slice(0, 1) }, { headers: { 'cache-control': 's-maxage=86400' } }),
+    ),
+  );
+  expect(
+    (await searchSkillsSh(search('docx'), { rateLimit: allow })).headers.get('cache-control'),
+  ).toBe('public, max-age=300');
+});
