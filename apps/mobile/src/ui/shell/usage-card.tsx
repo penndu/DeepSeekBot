@@ -81,8 +81,10 @@ export function UsageBars({
   on = 'sheet',
   selected,
   onSelect,
+  unavailable = false,
 }: {
   days: readonly Day[] | undefined;
+  unavailable?: boolean;
   height: number;
   on?: LayerName;
   selected?: number | undefined;
@@ -96,7 +98,9 @@ export function UsageBars({
       colors={[theme.color.accent]}
       height={height}
       empty={theme.layer[on].inset}
-      accessibilityLabel={days === undefined ? t.usageLoading : daysLabel(days)}
+      accessibilityLabel={
+        days !== undefined ? daysLabel(days) : unavailable ? t.usageUnavailable : t.usageLoading
+      }
       selected={selected}
       {...(onSelect === undefined ? {} : { onSelect })}
     />
@@ -149,7 +153,14 @@ export function UsageCard({
           {amount === undefined ? '—' : amount}
           <Text tone="muted">{t.usageUnit}</Text>
         </Text>
-        {theme.largeText ? null : <UsageBars days={week?.days} height={chart.spark} on={on} />}
+        {theme.largeText ? null : (
+          <UsageBars
+            days={week?.days}
+            height={chart.spark}
+            on={on}
+            unavailable={state.status === 'failed'}
+          />
+        )}
       </Pressable>
       {state.status === 'loading' && state.value === undefined ? (
         <Text

@@ -12,6 +12,7 @@ import {
   REFUSALS,
   Unreachable,
   refusalOf,
+  routeFailureOf,
   type DeviceRefusal,
 } from './client-errors';
 import { id, record } from './client-wire';
@@ -40,7 +41,11 @@ export function createHostRequests(
     const abort = () => controller.abort();
     if (signal?.aborted) abort();
     else signal?.addEventListener('abort', abort, { once: true });
-    const timer = setTimeout(abort, ms);
+    let late = false;
+    const timer = setTimeout(() => {
+      late = true;
+      abort();
+    }, ms);
     try {
       return await work(controller.signal);
     } catch (error) {
@@ -61,6 +66,8 @@ export function createHostRequests(
         controller.signal.aborted
           ? 'The Host did not answer in time.'
           : 'The Host could not be reached.',
+        undefined,
+        late ? 'timeout' : routeFailureOf(error),
       );
     } finally {
       clearTimeout(timer);

@@ -1,4 +1,5 @@
 import type { HostCarrier } from '@botharness/host-protocol/carrier';
+import type { RouteFailure } from '@botharness/host-protocol/route-failure';
 import type {
   AggregatedState,
   AttachmentRef,
@@ -118,14 +119,15 @@ export interface HostCompatibility {
   update?: 'host' | 'app';
 }
 
+export type RouteCheck =
+  | { status: 'unchecked' | 'verified' | 'refused' }
+  | { status: 'unreachable'; reason?: RouteFailure };
+
 export interface HostSnapshot {
   routePreference?: string;
   routeChangePending?: boolean;
   feedRead?: 'acknowledged' | 'unsupported' | 'unconfirmed';
-  routes?: readonly {
-    url: string;
-    status: 'unchecked' | 'verified' | 'refused' | 'unreachable';
-  }[];
+  routes?: readonly ({ url: string } & RouteCheck)[];
   computerAvailable?: boolean;
   compatibility?: HostCompatibility;
   connection: ConnectionState;

@@ -160,6 +160,8 @@ describe('Usage card in Settings', () => {
       <SettingsView version="0.0.1" loadUsage={load} actions={actions()} />,
     );
     expect(view.textContent).toContain(`${t.usageFailed} Usage statistics unavailable`);
+    expect(view.querySelector(`[aria-label="${t.usageUnavailable}"]`)).not.toBeNull();
+    expect(view.querySelector(`[aria-label="${t.usageLoading}"]`)).toBeNull();
     await act(async () => button(view, t.tryAgain)!.click());
     await act(async () => undefined);
     expect(load).toHaveBeenCalledTimes(2);
@@ -201,6 +203,23 @@ describe('Usage screen', () => {
     expect(onOpenBot).toHaveBeenCalledWith(mika.slug);
     for (const bot of active.overviewMemory.bots)
       if (bot.state === 'ready') expect(view.textContent).toContain(t.memoryChanges(bot.total));
+  });
+
+  it('stops saying it is reading usage once the Host cannot be reached', async () => {
+    const view = await render(
+      <UsageView
+        sources={sources({
+          loadUsage: vi.fn(async () => {
+            throw new Error('The Host could not be reached.');
+          }),
+        })}
+        roster={[]}
+        onOpenBot={vi.fn()}
+      />,
+    );
+    expect(view.textContent).toContain(`${t.usageFailed} The Host could not be reached.`);
+    expect(view.textContent).toContain(t.usageUnavailable);
+    expect(view.textContent).not.toContain(t.usageLoading);
   });
 
   it('reads Today when the switch moves, and back', async () => {
