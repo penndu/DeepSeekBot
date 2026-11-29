@@ -17,6 +17,7 @@ export interface SavedHost {
   member?: HostMemberIdentity;
   relationshipId?: string;
   routePreference?: string;
+  routeOrder?: string[];
   accountOwner?: AccountOwner;
   connectHost?: string;
   encryption?: HostEncryption;
@@ -60,6 +61,11 @@ export function parseSavedHost(input: unknown): SavedHost | undefined {
     return undefined;
   if (value['routePreference'] !== undefined && typeof value['routePreference'] !== 'string')
     return undefined;
+  const order = value['routeOrder'];
+  const routeOrder =
+    Array.isArray(order) && order.every((route): route is string => typeof route === 'string')
+      ? [...new Set(order)]
+      : undefined;
   const member = parseHostMemberIdentity(value['member']);
   if (value['member'] !== undefined && !member) return undefined;
   if (
@@ -109,6 +115,7 @@ export function parseSavedHost(input: unknown): SavedHost | undefined {
         ...(typeof value['relationshipId'] === 'string'
           ? { relationshipId: value['relationshipId'] }
           : {}),
+        ...(routeOrder === undefined ? {} : { routeOrder }),
         ...(typeof value['routePreference'] === 'string'
           ? { routePreference: value['routePreference'] }
           : {}),
@@ -203,6 +210,7 @@ export function withHost(
         ...(previous?.routePreference === undefined
           ? {}
           : { routePreference: previous.routePreference }),
+        ...(previous?.routeOrder === undefined ? {} : { routeOrder: previous.routeOrder }),
         ...host,
       },
     ],

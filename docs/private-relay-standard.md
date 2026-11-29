@@ -35,6 +35,7 @@ The relay persists the credential hash and absolute expiry for each name. Code a
 
 - `GET /host` (upgrade), `Authorization: Bearer <owner token>`: the computer's control socket. At most one per computer; a second one is refused with `403`.
 - `GET /botharness-device/channel` (upgrade), phone token in `Authorization: Bearer` or `X-BotHarness-Admission`: a phone channel. An invalid, unknown, expired or revoked token gets `403`. A valid token gets `503` while the computer is disconnected or reconciling its admission set, and `429` when that computer already has 32 phone channels.
+- `GET /botharness-device/channel?admission=1` (no upgrade), with the same phone token: `204` for a ready admission, `503` with `private-relay-computer-offline` for an admitted phone whose computer is unavailable, and `403` with `private-relay-admission-refused` for a well-formed bearer with no current admission. Errors are JSON with a `code` field. An invalid admission request instead gets `private-relay-request-invalid`. The probe opens no channel and returns no Host identity.
 
 A phone channel is routed only to the computer that owns its phone token. Frames are text, at most 70,000 bytes, and opaque to the relay (they are Noise ciphertext).
 

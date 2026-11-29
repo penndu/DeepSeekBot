@@ -28,6 +28,7 @@ import { BotBindingDialog } from '../onboarding-binding.js';
 import { ReceptionStatus } from '../reception-status.js';
 import { sameBotNames, useClientStore } from '../use-client-store.js';
 import { DetailColumn, EmptyDetail, ListColumn, PanelGap } from './frame.js';
+import { NextStep } from './next-step.js';
 import { connectionStatus, groupByBot } from './im-connection-model.js';
 
 export const BOT_IM_SETTINGS_ENTRY = 'external-identities';
@@ -216,7 +217,19 @@ export function ImConnectionsSection({
       </ListColumn>
       <PanelGap />
       {connection === undefined ? (
-        <EmptyDetail icon="messages-square">
+        <EmptyDetail
+          icon="messages-square"
+          action={
+            view !== undefined && rows.length === 0 ? (
+              <NextStep
+                t={t}
+                step="team.overview.next.addConnection"
+                disabled={bots.length === 0}
+                onClick={startAdd}
+              />
+            ) : undefined
+          }
+        >
           {view !== undefined && rows.length === 0
             ? t('team.imConnections.emptyDetail')
             : t('team.imConnections.pick')}

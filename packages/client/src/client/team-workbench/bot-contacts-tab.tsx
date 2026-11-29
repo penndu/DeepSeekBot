@@ -9,6 +9,7 @@ import type {
 import { bridgeHost, type BridgeCall } from '../bridge.js';
 import { Button } from '../ds/button.js';
 import { PanelEmptyState } from '../ds/empty-state.js';
+import { NextStep } from './next-step.js';
 import { Icon } from '../ds/icon.js';
 import { Note } from '../ds/note.js';
 import { SettingsRow, SettingsSection } from '../ds/settings-row.js';
@@ -76,13 +77,18 @@ export function BotContactsTab({
       ) : contacts === undefined ? (
         <PanelEmptyState icon="user">{t('team.workbench.loading')}</PanelEmptyState>
       ) : rows.length === 0 ? (
-        <PanelEmptyState icon="user">
-          {t(
-            status === undefined || status === 'all'
-              ? 'team.externalContacts.botEmpty'
-              : 'team.workbench.noMatch',
-          )}
-        </PanelEmptyState>
+        <>
+          <PanelEmptyState icon="user">
+            {t(
+              status === undefined || status === 'all'
+                ? 'team.externalContacts.botEmpty'
+                : 'team.workbench.noMatch',
+            )}
+          </PanelEmptyState>
+          {status === undefined || status === 'all' ? (
+            <NextStep t={t} step="team.overview.next.connectIm" to="imConnections" />
+          ) : null}
+        </>
       ) : (
         <>
           {block.error === undefined ? null : <Note tone="danger">{block.error}</Note>}

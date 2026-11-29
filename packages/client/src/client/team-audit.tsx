@@ -37,6 +37,19 @@ const styles = stylex.create({
   },
 });
 
+export function auditLabel(t: BotHarnessTranslate, row: AuditRecord): string {
+  return row.action === undefined
+    ? t('team.audit.entry', {
+        viewer: row.viewerName,
+        object: row.objectName,
+        kind: t(`team.audit.kind.${row.kind}`),
+      })
+    : t(`team.audit.action.${auditActionKey(row.action)}`, {
+        viewer: row.viewerName,
+        object: row.objectName,
+      });
+}
+
 export function AuditLogSection({
   call,
   t,
@@ -93,17 +106,7 @@ export function AuditLogSection({
         {rows !== undefined && rows.length === 0 ? <Note>{t('team.audit.empty')}</Note> : null}
         <div role="list" aria-label={t('team.audit.title')}>
           {(rows ?? []).map((row) => {
-            const label =
-              row.action === undefined
-                ? t('team.audit.entry', {
-                    viewer: row.viewerName,
-                    object: row.objectName,
-                    kind: t(`team.audit.kind.${row.kind}`),
-                  })
-                : t(`team.audit.action.${auditActionKey(row.action)}`, {
-                    viewer: row.viewerName,
-                    object: row.objectName,
-                  });
+            const label = auditLabel(t, row);
             return (
               <div role="listitem" key={row.auditId} data-audit-record={row.auditId}>
                 <SettingsRow

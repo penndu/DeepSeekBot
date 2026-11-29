@@ -41,6 +41,23 @@ func TestDeviceAdmissionSurvivesRelayRestart(t *testing.T) {
 			t.Fatalf("expected %d upgrade refusal", status)
 		}
 	}
+	probe := func(origin, token string, status int, code string) {
+		t.Helper()
+		req, err := http.NewRequest(http.MethodGet, origin+channelPath+"?admission=1", nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		req.Header = auth(token)
+		resp, err := http.DefaultClient.Do(req)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer resp.Body.Close()
+		var result struct{ Code string }
+		if resp.StatusCode != status || (code != "" && (json.NewDecoder(resp.Body).Decode(&result) != nil || result.Code != code)) {
+			t.Fatalf("expected admission probe %d %q, got %d %q", status, code, resp.StatusCode, result.Code)
+		}
+	}
 	sync := func(host *websocket.Conn, tokens ...string) {
 		t.Helper()
 		entries := make([]admission, 0, len(tokens))
@@ -99,6 +116,9 @@ func TestDeviceAdmissionSurvivesRelayRestart(t *testing.T) {
 		}
 		read(host) // close notification for the revoked phone
 		refusal(server.URL, channelPath, first, http.StatusForbidden)
+		probe(server.URL, first, http.StatusForbidden, "private-relay-admission-refused")
+		probe(server.URL, second, http.StatusNoContent, "")
+		probe(server.URL, "", http.StatusForbidden, "private-relay-request-invalid")
 		exchange(server.URL, host)
 	}()
 
@@ -113,6 +133,8 @@ func TestDeviceAdmissionSurvivesRelayRestart(t *testing.T) {
 	}
 	server := httptest.NewServer(restarted)
 	defer server.Close()
+	probe(server.URL, second, http.StatusServiceUnavailable, "private-relay-computer-offline")
+	probe(server.URL, first, http.StatusForbidden, "private-relay-admission-refused")
 	refusal(server.URL, "/host", owner, http.StatusForbidden)
 	host := openSocket(t, server.URL, "/host", header)
 	refusal(server.URL, channelPath, second, http.StatusServiceUnavailable)
