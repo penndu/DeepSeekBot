@@ -10,7 +10,6 @@ export interface ConnectionLike {
       fetch(request: Request): Promise<Response>;
     }): () => Promise<void>;
   };
-  authenticatedUrl(baseUrl: string): string;
 }
 
 export interface WebServerLike {
@@ -19,10 +18,12 @@ export interface WebServerLike {
   register(route: {
     kind: 'exact' | 'prefix';
     path: string;
+    auth?: 'anonymous';
     handler: (request: IncomingMessage, response: ServerResponse) => void | Promise<void>;
   }): () => void;
   registerUpgrade(route: {
     path: string;
+    auth?: 'anonymous';
     handler: (request: IncomingMessage, socket: Duplex, head: Buffer) => void;
   }): () => void;
 }
@@ -31,8 +32,6 @@ export function isDeviceRouteConnection(value: unknown): value is ConnectionLike
   return (
     typeof value === 'object' &&
     value !== null &&
-    'authenticatedUrl' in value &&
-    typeof value.authenticatedUrl === 'function' &&
     'fetch' in value &&
     typeof value.fetch === 'object' &&
     value.fetch !== null &&

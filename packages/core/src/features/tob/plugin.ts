@@ -1,4 +1,5 @@
 import { botOwner } from '../../team-policy/bot-access.js';
+import { hostLoginUrl } from '../../runtime/host-login-url.js';
 import { humanContext, type HumanContext } from '../../humans/context.js';
 import { TOB_CHANNEL_CAPABILITIES } from './cli-channel-operations.js';
 import { TOB_BOT_CREATE_CAPABILITIES } from './cli-bot-create.js';
@@ -183,15 +184,10 @@ export function mountOperations(
     bridgeFor,
     diagnosticEvents,
     hostDiagnosticEnvironment,
-    readWebServices,
   }: {
     bridgeMethods: BridgeMethods;
     bridgeFor(human: HumanContext): BridgeMethods;
     diagnosticEvents: ReturnType<typeof diagnosticsFeature.apply>['diagnosticEvents'];
-    readWebServices(ctx: Context): {
-      connection: { authenticatedUrl(baseUrl: string): string };
-      webServer: { getOrigin(): string };
-    };
     hostDiagnosticEnvironment: ReturnType<
       typeof diagnosticsFeature.apply
     >['hostDiagnosticEnvironment'];
@@ -228,13 +224,11 @@ export function mountOperations(
   });
   let tobHostTarget: (() => { origin: string; token: string } | undefined) | undefined;
   ctx.inject(['connection', 'webServer'], (webCtx) => {
-    const services = readWebServices(webCtx);
     webCtx.effect(() => {
       tobHostTarget = () => {
-        const origin = services.webServer.getOrigin();
-        const token = [
-          ...new URL(services.connection.authenticatedUrl(`${origin}/`)).searchParams.values(),
-        ][0];
+        const origin = webCtx.webServer.getOrigin();
+        const url = hostLoginUrl(webCtx, `${origin}/`);
+        const token = url && new URL(url).searchParams.get('token');
         return token ? { origin, token } : undefined;
       };
       return () => {

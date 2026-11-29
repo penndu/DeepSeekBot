@@ -4,10 +4,15 @@ import { registryDatabase } from './registry-fixture.js';
 import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { Context } from '@deepseek-ai/cordis';
 import { remoteMethods } from '@deepseek-ai/dsh-typert-protocol';
 import { defineTool } from '@deepseek-ai/dsh-tools';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { BRIDGE_NAMESPACE, BRIDGE_SERVICE_KEY } from '../src/bridge/rpc.js';
+import {
+  BRIDGE_NAMESPACE,
+  BRIDGE_SERVICE_KEY,
+  BotharnessBridgeService,
+} from '../src/bridge/rpc.js';
 import { attachOperationalModule, mountOperationalDatabase } from '../src/database/owner.js';
 import { BOT_HARNESS_SCHEMA_PLAN } from '../src/database/schema-plan.js';
 import { createBotSourcePolicyStore } from '../src/runtime/source-policy.js';
@@ -194,6 +199,29 @@ describe('bridge typert service', () => {
     expect(service.typertRemote.service).toBe(service);
     expect(service.typertRemote.serviceKey).toBe(BRIDGE_SERVICE_KEY);
     expect(service.typertRemote.namespace).toBe(BRIDGE_NAMESPACE);
+  });
+
+  it('registers the bridge when Cordis exposes the root only through its symbol', () => {
+    const root = new Context();
+    const ctx = new Proxy(root, {
+      get(target, key) {
+        if (key === Symbol.for('cordis.root')) return root;
+        if (key === 'root') throw new Error('Cordis 4.2 has no string root property');
+        return Reflect.get(target, key, target);
+      },
+    });
+
+    const service = new BotharnessBridgeService(ctx, () => {
+      throw new Error('No invocation expected during registration');
+    });
+
+    expect(root.get(BRIDGE_SERVICE_KEY)).toBeDefined();
+    expect(root.invocation).toBeUndefined();
+    expect(service.typertRemote).toEqual({
+      service,
+      serviceKey: BRIDGE_SERVICE_KEY,
+      namespace: BRIDGE_NAMESPACE,
+    });
   });
 
   it('marks every bridge endpoint for typert claims', () => {
