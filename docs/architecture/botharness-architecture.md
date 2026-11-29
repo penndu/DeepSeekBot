@@ -407,6 +407,8 @@ flowchart TD
 
 Module migrations use stable ids in an append-only list; generation is computed from position. The Operational Database Owner writes `schema_migrations(generation, id)` alongside each staged migration and verifies the complete applied prefix on every open. Pre-ledger Profiles through generation 153 are backfilled once by the historical execution order. Divergent or unknown history fails with `upgrade-required` without repair. The committed id/body-hash snapshot protects merged migrations; append conflicts retain both entries in merge order ([ADR-0341](../decisions/persistence.md#adr-0341), [workflow](../agents/schema-migrations.md)).
 
+The Operational Database Owner runs one quick page check and one foreign key check on ordinary mounts and records their durations in the startup diagnostic. Staged migrations check full integrity before applying changes to existing data and before activation. Profile Backup restore validates full integrity before publication, and `deepseekbot database-check` checks a read-only local snapshot on request. See [persistence §2](../decisions/persistence.md#2-named-schema-migrations-and-independent-integrity-checks).
+
 ## 4 · Messaging 事务与外部副作用
 
 ```mermaid

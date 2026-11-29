@@ -39,6 +39,7 @@ export const DOCTOR_GUIDE = [
   'Run every command with the same CLI that printed this report (deepseekbot, tobs, or npx -y @botharness/tobs).',
   'Read each check whose status is not "ok" and follow its hint before guessing.',
   'Error details: diagnostic-logs --kind error --limit 100 (add --offline when the Host is down).',
+  'To investigate SQLite corruption, run database-check on the machine that holds the Profile.',
   'For a failed update, read the file at last-update.logPath, then compare with the release notes: release-info.',
   'Never delete or edit files under DSH_HOME (chats, Memory, credentials). Copy the folder first if a fix has to touch it.',
   'Ask the Human before restarting, reinstalling, or changing settings, and report only what you verified.',

@@ -27,7 +27,11 @@ _Formerly ADR-0258 and ADR-0341._
 
 An append-only plan assigns Schema Generation by the position of a stable migration ID. The owner records each ID in `schema_migrations` in the transaction that applies that step and validates the full applied prefix on open. Legacy Profiles through generation 153 acquire the ledger in staging. Missing, divergent or newer history fails with `upgrade-required`. Correct executable changes with a new migration and preserve the committed ID and body hashes. See the [migration workflow](../agents/schema-migrations.md).
 
-A failed SQLite page integrity check puts the Profile in recovery mode. The owner reports the first integrity findings. Foreign key orphans left by outside writers produce a bounded diagnostic and can survive mount, backup, restore and forward migration. Operational writes enforce foreign keys. A migration fails without publishing the staged copy when any foreign key edge has more orphans than before it ran. The check compares per-edge counts, so it does not catch a migration that repairs one orphan and creates another on the same edge.
+A normal mount runs SQLite `PRAGMA quick_check` and `PRAGMA foreign_key_check` once each. A failed page check puts the Profile in recovery mode, and the owner reports the first findings. The startup diagnostic records each check's duration and stage.
+
+The owner runs `PRAGMA integrity_check` on the staging copy before applying a migration to an existing database and again before activating the result. Profile Backup restore runs the full check before accepting the input database and before publishing the restored Profile. A Human can also request it with `deepseekbot database-check`. The full check detects index entries that disagree with table rows, so that kind of damage can remain undetected until the next full check.
+
+Foreign key orphans left by outside writers produce a bounded diagnostic and can survive mount, backup, restore and forward migration. Operational writes enforce foreign keys. A migration compares per-edge orphan counts on the source and staged result and fails without publishing when any edge has more orphans. An equal count can still represent different orphan rows.
 
 Why: stable names let parallel branches add migrations without reserving numbers, and the ledger catches divergent histories that share a generation number. A pre-existing orphan can leave a relationship incomplete while the database remains readable. Rejecting a rise in orphans keeps upgrades from making existing data worse.
 
