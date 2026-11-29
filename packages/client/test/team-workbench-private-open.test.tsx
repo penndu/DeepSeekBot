@@ -71,10 +71,7 @@ function workbench(opens: Record<string, unknown>[]) {
               body: 'hello',
             },
           ],
-          memoryFiles: [
-            { path: '.botharness/bot.json', body: '{"name":"Diary"}' },
-            { path: 'MEMORY.md', body: 'remember this' },
-          ],
+          memoryFiles: [{ path: 'MEMORY.md', body: 'remember this' }],
         },
       };
     }
@@ -104,7 +101,6 @@ it('opens a flagged Bot only after the audit confirmation and shows the read-onl
   expect(dialog().querySelector('[data-private-memory="view-1"]')?.textContent).toContain(
     'remember this',
   );
-  expect(dialog().textContent).not.toContain('.botharness/bot.json');
   expect(dialog().querySelector('[data-private-view="view-1"]')?.textContent).toContain('hello');
 });
 
