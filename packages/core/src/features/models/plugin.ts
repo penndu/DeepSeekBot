@@ -188,6 +188,7 @@ export function mountEngines(
   core: () => BotHarnessCore,
   toolApproval: () => ChannelToolApproval | undefined,
   { effectivePlan }: RoutingDefaults,
+  openCli?: import('../../engines/engine-host-types.js').EngineHostOptions['openCli'],
 ) {
   const engineGateway = createEngineGateway();
   const localEngines = subscriptionEnginesAllowed(config, process.env);
@@ -197,6 +198,7 @@ export function mountEngines(
     requireAccountGrant: (slug, id) =>
       requireBotEngineAccount(core().team, core().registry.get(slug), id),
     gateway: engineGateway,
+    ...(openCli === undefined ? {} : { openCli }),
     accountsChanged: () => core().live.publishResourceChanged('model-providers'),
     observeDeviceLogin: (event) => {
       ctx.logger.info('codex-device-login %j', event);

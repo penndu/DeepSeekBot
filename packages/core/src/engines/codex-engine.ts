@@ -16,6 +16,7 @@ import {
   type EngineAccount,
   type EngineApprovalDecision,
   type EngineChoice,
+  type EngineCliEnvironment,
   type EngineEvent,
   type EngineGatewayCaller,
   type EngineModel,
@@ -45,6 +46,7 @@ export interface CodexProcessOptions {
   home: string;
   cwd: string;
   gateway?: EngineStartOptions['gateway'];
+  cli?: EngineCliEnvironment;
   env?: Readonly<Record<string, string | undefined>>;
 }
 
@@ -53,24 +55,29 @@ export function codexProcessSpec(options: CodexProcessOptions): {
   env: Record<string, string>;
 } {
   const server = `mcp_servers.${CODEX_GATEWAY_SERVER}`;
-  const { gateway } = options;
+  const { gateway, cli } = options;
   return {
-    args:
-      gateway === undefined
-        ? ['app-server']
+    args: [
+      'app-server',
+      ...(gateway === undefined
+        ? []
         : [
-            'app-server',
             '-c',
             `${server}.url=${JSON.stringify(gateway.url)}`,
             '-c',
             `${server}.bearer_token_env_var=${JSON.stringify(GATEWAY_TOKEN_VARIABLE)}`,
             '-c',
             `${server}.default_tools_approval_mode="approve"`,
-          ],
-    env: engineEnvironment(options.env ?? process.env, {
-      CODEX_HOME: options.home,
-      ...(gateway === undefined ? {} : { [GATEWAY_TOKEN_VARIABLE]: gateway.token }),
-    }),
+          ]),
+    ],
+    env: engineEnvironment(
+      options.env ?? process.env,
+      {
+        CODEX_HOME: options.home,
+        ...(gateway === undefined ? {} : { [GATEWAY_TOKEN_VARIABLE]: gateway.token }),
+      },
+      cli,
+    ),
   };
 }
 
@@ -274,6 +281,7 @@ interface ActiveTurn {
   options: EngineSendOptions;
   resolve(end: EngineTurnEnd): void;
   started?: Promise<string>;
+  id?: string;
   failure?: string;
   stopping?: boolean;
 }
@@ -448,7 +456,11 @@ export class CodexEngineSession implements EngineSession {
         sandboxPolicy: TURN_SANDBOX[this.#workspaceMode],
         approvalPolicy: this.#approvalPolicy,
         ...this.#choice,
-      }).then((response) => text(record(record(response)['turn'])['id']));
+      }).then((response) => {
+        const id = text(record(record(response)['turn'])['id']);
+        if (id !== '') active.id = id;
+        return id;
+      });
       turnId = (await active.started) || undefined;
       acknowledged = true;
       if (turnId !== undefined) options.onInputAccepted?.();
@@ -579,7 +591,15 @@ export class CodexEngineSession implements EngineSession {
       this.#childNotification(thread, method, params);
       return;
     }
+    const turnId = text(params['turnId']);
+    const activeTurn = this.#turn;
+    if (turnId !== '' && activeTurn?.id !== undefined && turnId !== activeTurn.id) return;
     switch (method) {
+      case 'turn/started': {
+        const id = text(record(params['turn'])['id']);
+        if (activeTurn !== undefined && id !== '') activeTurn.id ??= id;
+        return;
+      }
       case 'item/started': {
         const item = record(params['item']);
         this.#trackGatewayCall(item, 'main');
@@ -610,6 +630,8 @@ export class CodexEngineSession implements EngineSession {
         const turn = record(params['turn']);
         const active = this.#turn;
         if (active === undefined) return;
+        const id = text(turn['id']);
+        if (id !== '' && active.id !== undefined && id !== active.id) return;
         this.#turn = undefined;
         const status = turn['status'];
         if (status === 'completed') active.resolve({ status: 'completed' });

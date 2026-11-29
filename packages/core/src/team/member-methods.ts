@@ -42,6 +42,7 @@ export const MEMBER_GLOBAL_METHODS = [
   'marketplaceSkillAdded',
   ...MODEL_CONFIGURATION_METHODS,
   'botAccessDirectory',
+  'channelWorkbenchDirectory',
   'botAccessRoles',
   'botInternalMembers',
   'botVisibility',

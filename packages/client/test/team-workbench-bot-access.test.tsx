@@ -373,6 +373,30 @@ it('offers a read retry when the reload after a stale role fails', async () => {
   expect(save()!.disabled).toBe(false);
 });
 
+it('keeps the current Bot access view usable when the directory includes audited rows', async () => {
+  const reads: unknown[] = [];
+  const call = workbench({
+    botAccessDirectory: () => ({
+      ok: true,
+      value: [
+        { slug: 'lobby', displayName: 'Lobby' },
+        { slug: 'foreign-private', displayName: 'Foreign private', requiresAudit: true },
+      ],
+    }),
+    botAccessRoles: (args) => {
+      reads.push(args['slug']);
+      return args['slug'] === 'lobby'
+        ? { ok: true, value: access.lobby }
+        : { ok: false, error: { code: 'bot-not-found', message: 'bot-not-found' } };
+    },
+  });
+  await act(async () => root.render(<TeamWorkbench call={call} t={zhTranslate} />));
+  await act(async () => host.querySelector<HTMLButtonElement>('[data-team-nav="bots"]')!.click());
+  expect(reads).toEqual(['lobby']);
+  expect(host.querySelector('[data-team-bot-detail="lobby"]')).not.toBeNull();
+  expect(host.querySelector('[data-team-bots-retry]')).toBeNull();
+});
+
 it('keeps the retry for unread Bots visible when a filter matches nothing', async () => {
   const call = workbench({
     roleBotScope: () => ({ ok: true, value: scope() }),

@@ -152,7 +152,12 @@ export interface ChannelStore {
     requirePost(human: HumanContext, id: string, all: boolean, message?: ChannelMessage): void;
     requirePolicy(human: HumanContext, id: string, key: ChannelAction): void;
   }): void;
-  getOrCreateHumanDm?(human: HumanContext, id: string, participants: string[]): ChannelRecord;
+  getOrCreateHumanDm?(
+    human: HumanContext,
+    id: string,
+    participants: string[],
+    transaction?: DatabaseSync,
+  ): ChannelRecord;
 
   genuiView?(
     human: HumanContext,
@@ -302,8 +307,9 @@ export interface ChannelStore {
     commits: ReadonlyArray<Omit<ChannelMemoryCommit, 'botSlug'>>;
   }): ChannelMessage[];
   appendSystemNotices?(
-    notices: ReadonlyArray<{ channelId: string; message: ChannelMessage }>,
-    commit: (database: DatabaseSync) => boolean,
+    prepare: (
+      database: DatabaseSync,
+    ) => ReadonlyArray<{ channelId: string; message: ChannelMessage }> | undefined,
   ): boolean;
   appendBotCreateAction?(input: {
     botSlug: string;
