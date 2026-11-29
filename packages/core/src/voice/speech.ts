@@ -247,7 +247,7 @@ function oggDurationMs(bytes: Uint8Array): number | undefined {
   return granule <= 0 ? undefined : (Math.max(0, granule - skip) / rate) * 1000;
 }
 
-export function clipDurationMs(clip: AudioClip): number {
+export function measuredClipDurationMs(clip: AudioClip): number | undefined {
   let ms: number | undefined;
   if (clip.mime === 'audio/wav') {
     const parts = wavParts(clip.audio);
@@ -258,5 +258,9 @@ export function clipDurationMs(clip: AudioClip): number {
     }
   } else if (clip.mime === 'audio/mpeg') ms = mp3DurationMs(clip.audio);
   else if (clip.mime === 'audio/ogg') ms = oggDurationMs(clip.audio);
-  return Math.round(ms ?? (clip.audio.byteLength / 16_000) * 1000);
+  return ms === undefined ? undefined : Math.round(ms);
+}
+
+export function clipDurationMs(clip: AudioClip): number {
+  return measuredClipDurationMs(clip) ?? Math.round((clip.audio.byteLength / 16_000) * 1000);
 }
