@@ -154,6 +154,26 @@ export function localConnectionLogRows(filter: DiagnosticLogFilter = 'all'): Dia
     .map((entry, index) => ({ ...entry, id: -(index + 1), source: 'client', fields: {} }));
 }
 
+function isFieldValue(value: unknown): boolean {
+  return value === null || ['string', 'number', 'boolean'].includes(typeof value);
+}
+
+function isDiagnosticLogRow(value: unknown): value is DiagnosticLogRow {
+  if (typeof value !== 'object' || value === null) return false;
+  const row = value as Record<string, unknown>;
+  const fields = row['fields'];
+  return (
+    typeof row['id'] === 'number' &&
+    typeof row['ts'] === 'number' &&
+    ['source', 'category', 'level', 'code'].every((key) => typeof row[key] === 'string') &&
+    (row['session'] === undefined || typeof row['session'] === 'string') &&
+    typeof fields === 'object' &&
+    fields !== null &&
+    !Array.isArray(fields) &&
+    Object.values(fields).every(isFieldValue)
+  );
+}
+
 export async function readDiagnosticLogRows(
   filter: DiagnosticLogFilter,
   signal: AbortSignal,
@@ -164,12 +184,13 @@ export async function readDiagnosticLogRows(
     signal,
   });
   const value = (await response.json()) as {
-    entries?: DiagnosticLogRow[];
+    entries?: unknown;
     error?: { code?: string };
     completeness?: { primary?: string };
   };
   if (!response.ok) throw new Error(value.error?.code ?? 'operation-failed');
-  if (!Array.isArray(value.entries)) throw new Error('operation-failed');
+  if (!Array.isArray(value.entries) || !value.entries.every(isDiagnosticLogRow))
+    throw new Error('operation-failed');
   return { entries: value.entries, hostAvailable: value.completeness?.primary !== 'unavailable' };
 }
 

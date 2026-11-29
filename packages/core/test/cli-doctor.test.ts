@@ -107,7 +107,11 @@ describe('doctor CLI', () => {
       ],
     });
     expect((result as { guide: string[] }).guide.join('\n')).toContain('Never delete');
-    expect((result as { next: string[] }).next[0]).toContain('--offline');
+    expect((result as { next: string[] }).next.slice(0, 3)).toEqual([
+      'diagnostic-logs --kind error --limit 100 --home <DSH home> --offline',
+      'diagnostic-logs-export --out tobs-logs.zip --home <DSH home> --offline',
+      'bug-report --title "Tobs Client connection failure" --out tobs-diagnostics.zip --home <DSH home> --offline',
+    ]);
     expect(JSON.stringify(result)).not.toContain(home);
   });
 
@@ -129,12 +133,16 @@ describe('doctor CLI', () => {
       failure: { reason: 'install-failed', diagnostic: 'ERR_PNPM', logPath: '/tmp/u.log' },
     }));
     const result = await runDoctor(
-      { home, host: 'http://127.0.0.1:1' },
+      { home, host: 'http://127.0.0.1:1', 'token-file': join(home, 'token') },
       io() as never,
       (async () => ({ http, rpc })) as unknown as Connect,
       () => NOW,
     );
     expect(result).toMatchObject({ ok: true, source: 'host', versions: { dsh: '0.2.2-rc.5' } });
+    expect((result as { next: string[] }).next[1]).toBe(
+      'diagnostic-logs-export --out tobs-logs.zip --host <Host origin> --token-file <token file> --home <DSH home>',
+    );
+    expect(JSON.stringify(result)).not.toContain(home);
     expect(result).not.toHaveProperty('fallback');
     expect(http.mock.calls[1]![0]).toContain('/api/botharness/diagnostic-logs?filter=error');
     expect(rpc).toHaveBeenCalledWith('updateRun', {});

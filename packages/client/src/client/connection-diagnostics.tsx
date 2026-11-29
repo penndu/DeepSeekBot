@@ -105,10 +105,10 @@ async function analysisEvidence(failure: ConnectionFailure) {
   const client = clientDescription(navigator);
   await readLocalHostCompatibility(AbortSignal.timeout(1500));
   const versions = {
-    ...localHostVersions(),
     ...('dshVersion' in failure && failure.dshVersion !== undefined
       ? { dsh: failure.dshVersion }
       : {}),
+    ...localHostVersions(),
     client,
   };
   return { failure: OBSERVED[failure.code], versions };

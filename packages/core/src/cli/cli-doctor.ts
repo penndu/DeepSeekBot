@@ -63,8 +63,20 @@ async function runningHostCompatibility(host: Awaited<ReturnType<typeof connectL
   }
 }
 
+function followUpScope(
+  values: { home?: string; host?: string; 'token-file'?: string },
+  offline: boolean,
+): string {
+  const options: string[] = [];
+  if (!offline && values.host !== undefined) options.push('--host <Host origin>');
+  if (!offline && values['token-file'] !== undefined) options.push('--token-file <token file>');
+  if (values.home !== undefined) options.push('--home <DSH home>');
+  if (offline) options.push('--offline');
+  return options.length === 0 ? '' : ` ${options.join(' ')}`;
+}
+
 export async function runDoctor(
-  values: { offline?: boolean; home?: string; host?: string },
+  values: { offline?: boolean; home?: string; host?: string; 'token-file'?: string },
   io: BotCreateCliIo,
   connect: () => Promise<Awaited<ReturnType<typeof connectLiveHost>>>,
   now: () => number = Date.now,
@@ -220,6 +232,7 @@ export async function runDoctor(
   }
 
   const offline = source === 'offline';
+  const scope = followUpScope(values, offline);
   const report = doctorReport({
     checks,
     errors,
@@ -232,9 +245,9 @@ export async function runDoctor(
     },
     checkedAt: now(),
     next: [
-      `diagnostic-logs --kind error --limit 100${offline ? ' --offline' : ''}`,
-      `diagnostic-logs-export --out tobs-logs.zip${offline ? ' --offline' : ''}`,
-      `bug-report --title "Tobs Client connection failure" --out tobs-diagnostics.zip${offline ? ' --offline' : ''}`,
+      `diagnostic-logs --kind error --limit 100${scope}`,
+      `diagnostic-logs-export --out tobs-logs.zip${scope}`,
+      `bug-report --title "Tobs Client connection failure" --out tobs-diagnostics.zip${scope}`,
       'Copy analysisPrompt from this report, or rerun doctor with the same options and pipe to jq -r .analysisPrompt.',
     ],
     guide: DOCTOR_GUIDE,
