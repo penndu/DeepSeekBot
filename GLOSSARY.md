@@ -1423,6 +1423,10 @@ _Avoid_: CI machine, heavy slots (for the pool itself)
 A time-bounded grant of one Capacity Pool slot to a CI job or a development task. Running work keeps its lease until it ends.
 _Avoid_: lock, reservation (for compute)
 
+**Infrastructure Failure**:
+A Verification Job that ended because the machine killed it or ran out of a resource, not because the change is wrong. It never counts against the pull request.
+_Avoid_: flaky failure, CI failure (for this case)
+
 **Run Ledger**:
 The append-only record of Verification Runs and the source of truth for their results. Statuses and comments on GitHub are projections of it.
 _Avoid_: CI log, PR comment (as the record)

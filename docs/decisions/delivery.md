@@ -421,3 +421,43 @@ The throttle that actually binds is the Slot Lease. Every heavy step a subagent 
 Why: checking first avoids starting subagents that would only queue. Leasing every heavy step still protects a machine when a dispatch decision was wrong or stale. Both layers use tools we already have, `heavy` plus one CLI command, and add no approval.
 
 Enforced by: not yet enforced.
+
+## Per-file checks see only changed files; whole-program checks reuse main's state
+
+<a id="adr-0396"></a>
+
+The Merge Gate sorts its checks into two kinds.
+
+1. **Per-file checks.** A file's result depends only on that file. Format, most oxlint rules, source-policy and ui-rules are per-file. They check only the files the Candidate Commit changes against its base. A change to the check's own tool version, its configuration or the lockfile falls back to a full run.
+2. **Whole-program checks.** A change can break a file it didn't touch. Typecheck, package boundaries and layer cycles, the CI Plan check and CLI parity are whole-program. They always run over the whole repository, but start from incremental state that Post-merge Verification computed on `main`: `.tsbuildinfo` and each tool's cache. PR runs only read that state. This is the task-output cache of ADR-0385.
+
+Each per-file check needs a "these files only" mode in the repository, such as `pnpm lint --files <list>`. That is repository work, tracked as its own slice.
+
+Why:
+
+- An unchanged file's per-file result can't change when its tool and configuration didn't, so checking only changed files is safe and saves most of the work.
+- Whole-program checks are where integration failures with `main` surface. The one real catch so far was the #5707 migration-ID collision, which spans two files. So they can't be narrowed, but incremental state makes them cheap.
+- Writing that state only from `main` keeps the cache-poisoning boundary.
+
+Enforced by: not yet enforced.
+
+## Machines clean up after CI, and killed jobs are infrastructure failures
+
+<a id="adr-0397"></a>
+
+Every CI machine runs an hourly janitor. It removes only items older than 24 hours that no running process holds open:
+
+- gate and CI work dirs;
+- `bh-verify-*` directories under `/tmp`;
+- stale git worktrees.
+
+It logs every item it removes and never touches anything another lane is using.
+
+Every `heavy` job records its memory cap and its peak in the step statistics. A job killed by earlyoom or by its cgroup is recorded with `exit=137`.
+
+- **In the Merge Gate:** such a kill is an Infrastructure Failure, not a PR failure. The gate reruns the job once.
+- **Repeated kills:** a step killed again and again gets a higher memory cap, or moves to a machine with more memory.
+
+Why: on 2026-11-29 and 30, `/tmp` filled with leftover `bh-verify-*` directories, which made a script generator silently write an empty file. Root-owned work dirs outlived their runs, and builds waited 40 minutes on memory held by other processes. Nobody owned cleanup, and nothing told a killed job apart from a real failure. The janitor removes only expired, unused items, so it is safe to run unattended. Classifying kills keeps a busy machine from failing a correct PR.
+
+Enforced by: not yet enforced.
