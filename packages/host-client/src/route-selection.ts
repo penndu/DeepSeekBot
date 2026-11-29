@@ -9,12 +9,18 @@ import {
 import type { HostClientOptions } from './client-contract';
 import { CredentialRefused, MethodRefused, Unreachable } from './client-errors';
 import { record } from './client-wire';
-import { ConnectRefused, keyHex, openNoiseSocket, secureRandom } from './encrypted-carrier';
+import {
+  ConnectRefused,
+  HOST_KEY_REJECTIONS,
+  keyHex,
+  openNoiseSocket,
+  secureRandom,
+} from './encrypted-carrier';
 
 const HEAD_START_MS = 500;
 export const ROUTE_PROBE_TIMEOUT_MS = 2_500;
 export const ROUTE_SWITCH_COOLDOWN_MS = 60_000;
-type Probe = 'ready' | 'unchecked' | 'silent' | 'wrong-host';
+type Probe = 'ready' | 'unchecked' | 'silent' | 'wrong-host' | 'refused';
 
 export function probeRoute(
   options: HostClientOptions,
@@ -42,6 +48,9 @@ export function probeRoute(
       try {
         await socket.ready;
         return 'ready';
+      } catch (error) {
+        if (error instanceof Error && HOST_KEY_REJECTIONS.has(error.message)) return 'refused';
+        throw error;
       } finally {
         probeSignal.removeEventListener('abort', close);
         close();
@@ -61,10 +70,11 @@ export function probeRoute(
     const answer = record(JSON.parse(await response.text()));
     const id = record(answer['host'])['id'];
     if (typeof id !== 'string') return 'unchecked';
+    if (id !== hostId) return 'wrong-host';
     const key = record(answer['encryption'])['publicKey'];
-    return id === hostId && (encryption === undefined || key === encryption.hostKey)
-      ? 'ready'
-      : 'wrong-host';
+    if (encryption === undefined) return 'ready';
+    if (typeof key !== 'string') return 'unchecked';
+    return key === encryption.hostKey ? 'ready' : 'wrong-host';
   });
 }
 
