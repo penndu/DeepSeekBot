@@ -139,6 +139,7 @@ function stubActions(): BridgeActions {
     marketplaceSkillAdded: vi.fn(async () => ({ skills: [] })),
     marketplaceSkillSections: vi.fn(async () => []),
     marketplaceSkillReview: vi.fn(),
+    marketplaceSkillDiff: vi.fn(),
     marketplaceSkillAdd: vi.fn(),
     marketplaceSkillPublish: vi.fn(),
     marketplaceSkillReplace: vi.fn(),

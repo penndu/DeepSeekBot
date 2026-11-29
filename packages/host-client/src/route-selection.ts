@@ -14,6 +14,7 @@ import {
   Unreachable,
   failedRouteCheck,
   routeFailureOf,
+  unreachableRouteCheck,
 } from './client-errors';
 import { record } from './client-wire';
 import {
@@ -260,6 +261,7 @@ export function createRouteSelection(observation: {
   options: HostClientOptions;
   checks: Map<string, RouteCheck>;
   hasRoute(route: string): boolean;
+  verifyRecovery(route: string, signal: AbortSignal): Promise<unknown>;
   publish(): void;
 }) {
   let active: AbortController | undefined;
@@ -290,6 +292,19 @@ export function createRouteSelection(observation: {
       active?.abort();
     },
     probe,
+    async verifyRecovery(route: string, signal: AbortSignal, isCurrent: () => boolean) {
+      const current = () => isCurrent() && !signal.aborted;
+      try {
+        await observation.verifyRecovery(route, signal);
+        if (current()) observation.checks.set(route, { status: 'verified' });
+        return true;
+      } catch (error) {
+        if (current()) observation.checks.set(route, unreachableRouteCheck(error));
+        return false;
+      } finally {
+        if (current()) observation.publish();
+      }
+    },
     async pick(input: {
       routes: readonly string[];
       preferred?: string;
@@ -300,7 +315,8 @@ export function createRouteSelection(observation: {
       active?.abort();
       const controller = new AbortController();
       active = controller;
-      const probes: Promise<Probe>[] = [];
+      const probes = new Map<string, Promise<Probe>>();
+      const tried = new Set<string>();
       const release = () => {
         controller.abort();
         if (active === controller) active = undefined;
@@ -311,15 +327,32 @@ export function createRouteSelection(observation: {
           signal: controller.signal,
           probe(route) {
             const pending = probe(route, controller.signal, input.isCurrent);
-            probes.push(pending);
+            probes.set(route, pending);
             return pending;
           },
-          verify: (route) => input.verify(route, controller.signal),
+          verify(route) {
+            tried.add(route);
+            return input.verify(route, controller.signal);
+          },
           failed: (route, error) => observation.checks.set(route, failedRouteCheck(error)),
         });
         observation.checks.set(selected, { status: 'verified' });
-        void Promise.allSettled(probes).then(release);
-        return selected;
+        void Promise.allSettled(probes.values()).then(release);
+        return {
+          route: selected,
+          recoverLate(recover: (routes: readonly string[]) => Promise<void> | void) {
+            const higher = input.routes
+              .slice(0, input.routes.indexOf(selected))
+              .filter((route) => !tried.has(route));
+            if (higher.length === 0) return;
+            void Promise.all(higher.map((route) => probes.get(route)))
+              .then((results) => {
+                const ready = higher.filter((_, index) => results[index]?.status === 'ready');
+                if (ready.length > 0) return recover(ready);
+              })
+              .catch(() => undefined);
+          },
+        };
       } catch (error) {
         release();
         throw error;
@@ -339,13 +372,17 @@ export function createRouteRecovery() {
     },
     async check(options: {
       routes: readonly string[];
+      readyRoutes?: readonly string[];
       probe(route: string, signal: AbortSignal): Promise<Probe>;
       verify(route: string, signal: AbortSignal): Promise<boolean>;
       isCurrent(): boolean;
     }) {
       if (controller !== undefined) return;
       const now = Date.now();
-      const routes = options.routes.filter((route) => (silent.get(route)?.until ?? 0) <= now);
+      const { readyRoutes } = options;
+      const routes = options.routes.filter(
+        (route) => (readyRoutes?.includes(route) ?? true) && (silent.get(route)?.until ?? 0) <= now,
+      );
       if (routes.length === 0) return;
       const active = new AbortController();
       controller = active;
@@ -357,7 +394,8 @@ export function createRouteRecovery() {
         });
       };
       try {
-        const checks = routes.map(async (route) => {
+        const checks = routes.map(async (route): Promise<Probe> => {
+          if (readyRoutes !== undefined) return { status: 'ready' };
           const result = await options.probe(route, active.signal);
           if (
             !active.signal.aborted &&

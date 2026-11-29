@@ -390,3 +390,21 @@ describe('scoped Tob CLI', () => {
     expect(live.calls).toEqual([]);
   });
 });
+
+describe('scoped Tob CLI help for Skill-only Bots', () => {
+  it.each([
+    [['--version']],
+    [['--help']],
+    [['help']],
+    [['skills', '--help']],
+    [['skills', 'add', '--help']],
+    [['market', 'skills', '--help']],
+    [['market', 'skills', 'search', '--help']],
+  ])('asks the broker for capabilities on %j', async (argv) => {
+    const help = { ok: true, value: { commands: ['capabilities', 'skills-add'] } };
+    const live = await broker(help);
+    const result = await invoke(argv, live.endpoint);
+    expect(result).toMatchObject({ code: 0, json: help.value });
+    expect(live.calls).toEqual([{ command: 'capabilities', args: {} }]);
+  });
+});

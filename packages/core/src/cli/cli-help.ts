@@ -117,6 +117,13 @@ Usage:
   tobs skills publish <name> --bot <slug>  Publish a Project Skill / 发布 Bot 的 Project Skill
   tobs skills replace <id> <name> --bot <slug> --confirm  Replace a Marketplace Skill's files / 替换市场 Skill 的文件
   tobs skills delete <id> --confirm  Delete a Marketplace Skill / 删除市场 Skill
+  tobs market skills search <q>  Search Marketplace Skills / 搜索市场 Skill
+  tobs market skills show <id>  Read a Marketplace Skill / 查看市场 Skill
+  tobs skills add <id|url> (--bot <slug> | --global) [--review <id> --confirm]
+    Preview a Skill or a GitHub/skills.sh link, then add that review / 预览 Skill 或链接，确认后添加
+  tobs skills diff <name> (--bot <slug> | --global)  Review an update / 查看 Skill 更新的改动
+  tobs skills update <id> (--bot <slug> | --global) --review <id> --confirm
+    Apply a reviewed update / 应用看过的 Skill 更新
   tobs market skills sections [--section hot|new|rising]  Skill rankings / Skill 榜单
   tobs skills mine  List your Skill uploads / 列出我发布的 Skill
   tobs marketplace-skill-report <id> [--reason <text>]  Report a Marketplace Skill / 举报市场 Skill

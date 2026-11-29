@@ -7,9 +7,10 @@
 - `packages/core/src/features/marketplace/**`
 - `packages/host-client/src/marketplace-avatars.ts`
 - `packages/client/src/client/marketplace-report.tsx`
-- `packages/client/src/client/{marketplace,marketplace-browse-controls,market-panel,market-all,market-yours,market-avatars,market-avatar-apply,market-avatar-mine,market-mine,market-skills,market-skill-dialog,personabot-avatar-crop}.tsx`
+- `packages/client/src/client/{marketplace,marketplace-browse-controls,market-panel,market-all,market-yours,market-avatars,market-avatar-apply,market-avatar-mine,market-mine,market-skills,market-skill-dialog,market-skill-external,market-skill-update,personabot-avatar-crop}.tsx`
 - `packages/host-protocol/src/marketplace-skill.ts`
 - `packages/core/src/cli/cli-skills.ts`
+- `packages/core/src/features/tob/cli-skill-operations.ts`
 - `packages/client/src/client/{profile-header,bot-sidebar-channel-actions}.tsx`
 - `packages/client/src/client/marketplace-install-review.tsx`
 - `packages/client/src/client/standing-import-usage.tsx`
@@ -88,9 +89,35 @@ The Worker indexes public repositories tagged `tobs-skill`; each folder with a `
 3. **Add…** downloads and re-scans the files on the Host. Tick a Bot and **Global (every Bot)**, then **Add**. Prove canonical state: one commit `skills: add <name> from Marketplace` in the Bot's memory repository, `metadata.tobs-source/tobs-repository/tobs-hash` in its `SKILL.md`, `<DSH home>/skills/<name>/` for global, `rpc botharness/botSkills '{"slug":"<slug>"}'` lists it, typing `/<name>` in the Bot's composer offers it, and the Worker install count rises by one per target.
 4. Add again: the targets show the name conflict and the dialog asks to add renamed (`<name>-2`) or replace. `deepseekbot skills-add <id> --bot <slug> --confirm --on-conflict rename` gives the same result.
 
+### Pasted links, updates and app connections
+
+skills.sh search was dropped on 2026-11-30 (its API requires authentication), so Skills search covers the Tobs Marketplace only. Serve a task-local Marketplace stub with one uploaded Skill whose `SKILL.md` declares `metadata.required-app-connections: [gmail]`, and a switch that bumps the upload revision.
+
+1. On **Skills**, search for the stub Skill and compare with `deepseekbot market skills search <q>`. Only Tobs results appear, and rankings stay hidden while searching.
+2. **Paste a link… / 粘贴链接…**, enter a public GitHub folder URL or a skills.sh link and **Review / 检查**. The S1 review card shows the source link and the external-source note. Add it to a Bot; `deepseekbot skills added` lists the copy with `external` set. Typing a Skill link into search offers **Review and add…** instead of searching. On a Bot's profile, the Skills card's **Add from a link… / 从链接添加…** opens the same flow with that Bot ticked.
+3. Add the Gmail-declaring Skill to a Bot without a Gmail grant. The result shows **Connect apps for this Skill / 还需要连接应用** with **Connect gmail**, which opens the Connect app dialog on Gmail.
+4. Bump the stub revision. **Yours / 你的** marks the Skill **Update / 有更新** and `skills added` reports `updateAvailable`. Opening it shows the per-copy diff; nothing changes until **Update / 更新**. Afterwards that copy's hash changes and its `updateAvailable` clears, matching `deepseekbot skills diff` / `skills update`.
+
 ### Read Skill rankings from the CLI
 
 With the Host pointed at a task-local Worker, run `deepseekbot market skills sections` before the daily job and expect three sections with empty entries. Seed listed Skills and receipts in both seven-day windows, then run the daily job. Compare each section's ordered Skills and scores with the corresponding `GET /v1/skills/sections/{section}` response. Run `deepseekbot market skills sections --section rising` and expect only Rising in the JSON array.
+
+### Bot Skill installs from chat
+
+1. Start an isolated Host with the AX OpenCode Go profile and
+   `--no-deepseek-secret`. Create a Bot without App management grants.
+2. Send the Bot a DM asking it to find a PDF Skill and install it for itself
+   through the CLI. Give it a public GitHub folder URL or skills.sh link when
+   the Tobs Marketplace has no match. `skills add` without flags only previews; the Bot installs
+   with `--review <reviewId> --confirm`, which follows the Bot's approval
+   rules: under the default template the owner sees a card, so approve it;
+   after setting the Bot to always-allow, a second clean Skill installs without
+   a card. A warning scan always raises a card. Confirm the Bot
+   replies with what it installed and where it came from. Use
+   `deepseekbot skills added` to verify the source and hash.
+3. Ask the same Bot to install the Skill globally. Observe the owner DM card
+   showing the scan and target before any global copy appears. Reject the card
+   and verify the global copy remains absent.
 
 ## All tab, Yours and the wide view
 

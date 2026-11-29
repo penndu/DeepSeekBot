@@ -40,6 +40,7 @@ function liveRoutes(host: FakeHost) {
   const hostKey = Buffer.from(noisePublicKey(staticKey)).toString('hex');
   let silent = false;
   let lanAttempts = 0;
+  let lanOpenDelayMs = 0;
   let finishUpload: (() => void) | undefined;
   const uploads: string[] = [];
   const tailscaleVerifies: number[] = [];
@@ -77,7 +78,9 @@ function liveRoutes(host: FakeHost) {
         for (const text of peer.send(JSON.stringify(frame)))
           queueMicrotask(() => events.message(text));
       };
-      if (!silent) queueMicrotask(events.open);
+      const openTimer =
+        silent || lanOpenDelayMs === 0 ? undefined : setTimeout(events.open, lanOpenDelayMs);
+      if (!silent && openTimer === undefined) queueMicrotask(events.open);
       return {
         send(wire) {
           if (silent) return;
@@ -143,6 +146,7 @@ function liveRoutes(host: FakeHost) {
           reply({ type: 'ack', credit });
         },
         close() {
+          clearTimeout(openTimer);
           mux?.close();
           peer.close();
         },
@@ -159,8 +163,9 @@ function liveRoutes(host: FakeHost) {
     dropLan: () => {
       silent = true;
     },
-    restoreLan: () => {
+    restoreLan: (openDelayMs = 0) => {
       silent = false;
+      lanOpenDelayMs = openDelayMs;
     },
     lanAttempts: () => lanAttempts,
     tailscaleVerifies,
@@ -306,6 +311,50 @@ it('checks higher-priority LAN as soon as the app resumes after a failed periodi
     vi.useRealTimers();
   }
 });
+
+it.each([
+  { delay: 0, firstRoute: lan, finalRoute: lan, newLanSockets: 2 },
+  { delay: 600, firstRoute: tailscale, finalRoute: lan, newLanSockets: 3 },
+  { delay: undefined, firstRoute: tailscale, finalRoute: tailscale, newLanSockets: 1 },
+])(
+  'uses saved route priority after stop and start (LAN open delay: $delay)',
+  async ({ delay, firstRoute, finalRoute, newLanSockets }) => {
+    vi.useFakeTimers();
+    const host = new FakeHost();
+    const { carrier, encryption, dropLan, restoreLan, lanAttempts } = liveRoutes(host);
+    const client = createHostClient({
+      hostId: host.hostId,
+      credential: host.credential,
+      routes: [lan, tailscale],
+      routeOrder: [lan, tailscale],
+      encryption,
+      carrier,
+    });
+    try {
+      client.start();
+      await vi.advanceTimersByTimeAsync(0);
+      expect(client.getSnapshot().connection).toEqual({ status: 'connected', route: lan });
+      dropLan();
+      await vi.advanceTimersByTimeAsync(30_000);
+      expect(client.getSnapshot().connection).toEqual({ status: 'connected', route: tailscale });
+      const attemptsBeforeRestart = lanAttempts();
+      expect(attemptsBeforeRestart).toBe(4);
+      if (delay !== undefined) restoreLan(delay);
+
+      client.stop();
+      await vi.advanceTimersByTimeAsync(3_000);
+      client.start();
+      await vi.advanceTimersByTimeAsync(500);
+      expect(client.getSnapshot().connection).toEqual({ status: 'connected', route: firstRoute });
+      await vi.advanceTimersByTimeAsync(2_000);
+      expect(client.getSnapshot().connection).toEqual({ status: 'connected', route: finalRoute });
+      expect(lanAttempts() - attemptsBeforeRestart).toBe(newLanSockets);
+    } finally {
+      client.stop();
+      vi.useRealTimers();
+    }
+  },
+);
 
 it('marks the silent LAN unreachable when liveness is lost', async () => {
   vi.useFakeTimers();

@@ -25,13 +25,7 @@ import type {
   RouteCheck,
   StreamHandlers,
 } from './client-contract';
-import {
-  CredentialRefused,
-  Unreachable,
-  hostKeyRejected,
-  failedRouteCheck,
-  unreachableRouteCheck,
-} from './client-errors';
+import { CredentialRefused, Unreachable, hostKeyRejected, failedRouteCheck } from './client-errors';
 import { createHostRequests } from './client-requests';
 import { createHostResources } from './client-resources';
 import { createHostRoster } from './client-roster';
@@ -215,6 +209,8 @@ export function createHostClient(options: HostClientOptions): HostClient {
     options,
     checks: routeChecks,
     hasRoute: (candidate) => routes.includes(candidate),
+    verifyRecovery: (candidate, signal) =>
+      listBots(hostVia(candidate, { signal, timeoutMs: ROUTE_PROBE_TIMEOUT_MS })),
     publish,
   });
 
@@ -272,7 +268,7 @@ export function createHostClient(options: HostClientOptions): HostClient {
     for (const listener of liveListeners) listener(source);
   };
 
-  const pickRoute = async (): Promise<string> => {
+  const pickRoute = async () => {
     const revision = preferenceRevision;
     const current = generation;
     routeChangePending = false;
@@ -379,10 +375,10 @@ export function createHostClient(options: HostClientOptions): HostClient {
     }
   };
 
-  const connectOnce = async (current: number): Promise<void> => {
+  const connectOnce = async (current: number, restarting: boolean): Promise<void> => {
     const sequence = ++connectionSequence;
     const revision = preferenceRevision;
-    const selected = await pickRoute();
+    const { route: selected, recoverLate } = await pickRoute();
     if (everConnected && selected !== route && route !== lostRoute) await waitForRequests(current);
     if (!running || current !== generation) return;
     if (revision !== preferenceRevision) return;
@@ -540,6 +536,11 @@ export function createHostClient(options: HostClientOptions): HostClient {
     });
     publish({ status: 'connected', route });
     if (routeChangePending) resumeLive();
+    if (restarting)
+      recoverLate((candidates) => {
+        if (disconnect === disconnectCurrent && revision === preferenceRevision)
+          return recoverPreferred(candidates);
+      });
     const health = setInterval(() => {
       if (snapshot.connection.status !== 'connected') return;
       void discoverRoutes();
@@ -594,7 +595,7 @@ export function createHostClient(options: HostClientOptions): HostClient {
     }
   };
 
-  const recoverPreferred = async (): Promise<void> => {
+  const recoverPreferred = async (readyRoutes?: readonly string[]): Promise<void> => {
     const disconnect = disconnectCurrent;
     if (
       !disconnect ||
@@ -616,20 +617,9 @@ export function createHostClient(options: HostClientOptions): HostClient {
       snapshot.connection.status === 'connected';
     const candidate = await recovery.check({
       routes: routes.slice(0, Math.max(0, routes.indexOf(route))),
+      ...(readyRoutes === undefined ? {} : { readyRoutes }),
       probe: (candidate, signal) => selection.probe(candidate, signal, isCurrent),
-      async verify(candidate, signal) {
-        try {
-          await listBots(hostVia(candidate, { signal, timeoutMs: ROUTE_PROBE_TIMEOUT_MS }));
-          if (isCurrent() && !signal.aborted) routeChecks.set(candidate, { status: 'verified' });
-          return true;
-        } catch (error) {
-          if (isCurrent() && !signal.aborted)
-            routeChecks.set(candidate, unreachableRouteCheck(error));
-          return false;
-        } finally {
-          if (isCurrent() && !signal.aborted) publish();
-        }
-      },
+      verify: (candidate, signal) => selection.verifyRecovery(candidate, signal, isCurrent),
       isCurrent,
     });
     if (candidate === undefined || !isCurrent()) return;
@@ -644,10 +634,13 @@ export function createHostClient(options: HostClientOptions): HostClient {
   };
 
   const loop = async (current: number): Promise<void> => {
+    let restarting = everConnected;
     while (running && current === generation) {
       let retryDelay: number | undefined;
       try {
-        await connectOnce(current);
+        const connecting = connectOnce(current, restarting);
+        restarting = false;
+        await connecting;
         if (!running || current !== generation) return;
         attempt += 1;
         if (snapshot.connection.status !== 'reconnecting')
@@ -881,6 +874,8 @@ export function createHostClient(options: HostClientOptions): HostClient {
     start() {
       if (running) return;
       running = true;
+      recovery.reset();
+      preferredSwitchAt = -Infinity;
       resumeRequested = false;
       generation += 1;
       publish(
