@@ -60,6 +60,20 @@ it('connects over Tailscale within one head start when the saved LAN never answe
 const first = 'https://first.tail.ts.net';
 const second = 'https://second.tail.ts.net';
 
+it('shows the saved order before the client starts after reopening', () => {
+  const host = new FakeHost();
+  const client = createHostClient({
+    routes: [first, second],
+    routeOrder: [second, first],
+    credential: host.credential,
+    carrier: host.carrier,
+  });
+  expect(client.getSnapshot().routes).toEqual([
+    { url: second, status: 'unchecked' },
+    { url: first, status: 'unchecked' },
+  ]);
+});
+
 it('tries the late answer before retrying a silent route and rejects an unrelated Host response', async () => {
   vi.useFakeTimers();
   const host = new FakeHost();

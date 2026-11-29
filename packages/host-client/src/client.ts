@@ -142,6 +142,7 @@ export function createHostClient(options: HostClientOptions): HostClient {
   const purgeListeners = new Set<(placements: unknown) => void>();
   let snapshot: HostSnapshot = {
     connection: { status: 'stopped', route },
+    routes: routes.map((url) => ({ url, status: 'unchecked' })),
     ...(routePreference === undefined ? {} : { routePreference }),
     ...(routeOrder === undefined ? {} : { routeOrder }),
   };
