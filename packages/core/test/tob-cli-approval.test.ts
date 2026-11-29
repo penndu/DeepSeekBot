@@ -643,32 +643,43 @@ describe('a Bot adding a Skill follows the existing approval rules', () => {
     ...(explicitApproval ? { explicitApproval } : {}),
   });
 
-  it('adds a clean Skill to the Bot itself from the Owner DM without a card under the default template', async () => {
+  it('asks the Owner on a card for a clean self-add under the default template', async () => {
     const f = fixture();
     const pending = writeAfterApproval({ ...f.options, operation: skillAdd() });
+    const card = await f.card();
+    expect(pending.write).not.toHaveBeenCalled();
+    await f.channelApproval.decide(OWNER_HUMAN_CONTEXT, 'tob', card.id, 'allowed-once');
     expect(await pending.result).toMatchObject({ ok: true });
     expect(pending.write).toHaveBeenCalledTimes(1);
-    expect(f.request).not.toHaveBeenCalled();
-    expect(f.track).not.toHaveBeenCalled();
-    expect(f.messages.some((message) => message.toolApprovalRequest)).toBe(false);
   });
 
-  it('does not ask the Approval Template reviewer for a clean self-add, and rechecks authority', async () => {
-    const review = vi.fn(async () => ({ outcome: 'ask-human' as const, reason: 'No' }));
+  it('installs a clean self-add without a card when the Bot always allows', async () => {
+    const f = fixture();
+    f.setFullAccess(true);
+    const pending = writeAfterApproval({ ...f.options, operation: skillAdd() });
+    const result = await pending.result;
+    expect(result).toMatchObject({ ok: true });
+    expect(pending.write).toHaveBeenCalledTimes(1);
+    expect(f.request).not.toHaveBeenCalled();
+    expect(f.messages.some((message) => message.toolApprovalRequest)).toBe(false);
+    f.revoke();
+    if (!result.ok) throw new Error('Expected an always-allow self-add');
+    expect(() => result.guard()).toThrow();
+  });
+
+  it('accepts the Approval Template review for a clean add to the Bot itself', async () => {
+    const review = vi.fn(async () => ({ outcome: 'allow' as const, reason: 'Allowed' }));
     const f = fixture({
       autoApproval: {
-        template: () => ({ name: 'strict', text: 'Reject everything' }),
+        template: () => ({ name: 'routine', text: 'Allow Skill installs' }),
         review,
         log: vi.fn(),
       },
     });
     const pending = writeAfterApproval({ ...f.options, operation: skillAdd() });
-    const result = await pending.result;
-    expect(result).toMatchObject({ ok: true });
-    expect(review).not.toHaveBeenCalled();
-    f.revoke();
-    if (!result.ok) throw new Error('Expected a clean self-add');
-    expect(() => result.guard()).toThrow('agent-context-expired');
+    expect(await pending.result).toMatchObject({ ok: true });
+    expect(review).toHaveBeenCalledTimes(1);
+    expect(f.channelApproval.requests('tob')).toEqual([]);
   });
 
   it('asks the Human for a hard-guarded add even under full access and an allow-all template', async () => {

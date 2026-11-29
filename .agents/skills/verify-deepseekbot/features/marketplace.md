@@ -109,9 +109,10 @@ With the Host pointed at a task-local Worker, run `deepseekbot market skills sec
 2. Send the Bot a DM asking it to find a PDF Skill and install it for itself
    through the CLI. Give it a public GitHub folder URL or skills.sh link when
    the Tobs Marketplace has no match. `skills add` without flags only previews; the Bot installs
-   with `--review <reviewId> --confirm`. A clean Skill added to the Bot itself
-   from the owner's DM needs no card; a warning scan raises a card in the
-   owner's DM, so approve it. Confirm the Bot
+   with `--review <reviewId> --confirm`, which follows the Bot's approval
+   rules: under the default template the owner sees a card, so approve it;
+   after setting the Bot to always-allow, a second clean Skill installs without
+   a card. A warning scan always raises a card. Confirm the Bot
    replies with what it installed and where it came from. Use
    `deepseekbot skills added` to verify the source and hash.
 3. Ask the same Bot to install the Skill globally. Observe the owner DM card
