@@ -31,6 +31,7 @@ import type { BridgeActions } from '../../actions.js';
 import { ClientStoreContext, useConversationStore, useStoreSlice } from '../../use-client-store.js';
 import { MessageHostContext, type MessageHost } from '../../message-host.js';
 import { useRemoteHosts } from '../../host-tabs.js';
+import { EnvironmentReconnectProgress } from '../../environment-reconnect-progress.js';
 import { conversationKey } from '../../remote-hosts.js';
 import { useRemoteNativeConversation } from '../../remote-native-conversation.js';
 import { remoteChannelSidebar } from '../../remote-channel-sidebar.js';
@@ -123,7 +124,13 @@ function BotMainContent({
   t?: BotHarnessTranslate | undefined;
 }): ReactElement {
   const localStore = useConversationStore();
-  const remote = useRemoteHosts().open;
+  const { open: remote, hosts } = useRemoteHosts();
+  const reconnecting =
+    remote !== undefined &&
+    hosts.some(
+      ({ host, snapshot }) =>
+        host.hostId === remote.hostId && snapshot.connection.status === 'reconnecting',
+    );
   const [source, sourceMount] = useRemoteNativeConversation(remote);
   const unavailableStore = useMemo(() => createStore(), [remote?.hostId]);
   const clientStore = remote === undefined ? localStore : (source?.store ?? unavailableStore);
@@ -201,6 +208,7 @@ function BotMainContent({
         settingsController={settingsController}
         conversationScope={conversationScope}
         messageHost={source?.host}
+        connectionProgress={reconnecting ? <EnvironmentReconnectProgress t={t} /> : undefined}
         unavailable={remote !== undefined && (source === undefined || !source.available())}
         onRetryConversation={source?.retry}
         openCompactSidebar={openCompactSidebar}

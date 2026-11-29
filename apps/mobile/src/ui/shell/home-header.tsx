@@ -61,7 +61,7 @@ export function HomeHeader({
   children: ReactNode;
 }) {
   const t = useStrings();
-  const connectionLabel = useConnectionProgress(connection?.status, false, disruptedSince);
+  const connectionLabel = useConnectionProgress(connection, false, disruptedSince);
   const theme = useDesignTheme();
   const router = useRouter();
   const focused = useIsFocused();
@@ -137,7 +137,14 @@ export function HomeHeader({
           {title}
         </Text>
       ) : null}
-      <ConnectionProgress active={connectionLabel !== undefined} />
+      <ConnectionProgress
+        active={connectionLabel !== undefined}
+        label={
+          connection?.status === 'reconnecting' && connection.cause === 'live-route-lost'
+            ? connectionLabel
+            : undefined
+        }
+      />
       {showsName ? <ChevronDownIcon color={theme.color.muted} size={chip.chevron} /> : null}
     </Pressable>
   );

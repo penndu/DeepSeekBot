@@ -68,6 +68,7 @@ import type { ComposerContext } from '../../composer-shortcuts.js';
 import type { ComposerQuote } from '../../composer-draft-store.js';
 
 export function renderConversationPane({
+  connectionProgress,
   header,
   fileDrop,
   workingRows,
@@ -207,6 +208,7 @@ export function renderConversationPane({
   dictationPort: ReturnType<typeof useConversationDictation>;
   dictating: MutableRefObject<boolean>;
   unavailable: boolean;
+  connectionProgress: ReactNode;
   addFiles: (files: File[], selection?: { start: number; end: number }) => number | void;
   startUpload: (item: ChannelComposerUpload) => void;
   composerQuotes: ComposerQuote[];
@@ -268,6 +270,7 @@ export function renderConversationPane({
         />
       ) : null}
       {renderConversationHeader(header)}
+      {connectionProgress}
       {profileViewOpen && channel?.type === 'group' ? (
         <GroupProfileView
           members={channelFacepile}

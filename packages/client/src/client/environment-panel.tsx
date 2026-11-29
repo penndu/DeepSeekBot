@@ -10,6 +10,7 @@ import {
   relationshipEnrollmentPending,
 } from './remote-hosts.js';
 import { useRemoteHosts } from './host-tabs.js';
+import { EnvironmentReconnectProgress } from './environment-reconnect-progress.js';
 import { useThisHost } from './this-host.js';
 import { useHostLook, useHostName } from './host-looks.js';
 import { HostGlyph } from './host-glyph.js';
@@ -49,6 +50,8 @@ export function EnvironmentOffline({
   const snapshot = useRemoteHosts();
   const remote = snapshot.hosts.find(({ host }) => host.hostId === hostId);
   if (!remote || remote.snapshot.connection.status === 'connected') return null;
+  if (remote.snapshot.connection.status === 'reconnecting')
+    return <EnvironmentReconnectProgress t={t} />;
   return (
     <div role="status" {...stylex.props(styles.status)}>
       {t('environment.offline')}{' '}

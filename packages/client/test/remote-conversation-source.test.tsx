@@ -523,6 +523,37 @@ it('retries hydration when reconnect happens before the earlier read settles', a
   }
 });
 
+it('shows reconnecting alongside retained chat content until the remote Feed returns', async () => {
+  const view = await mount((host) => {
+    host.channel('shared').append({ id: 'retained', body: 'Retained chat content' });
+  });
+  try {
+    await act(async () =>
+      vi.waitFor(() => expect(view.element.textContent).toContain('Retained chat content')),
+    );
+    await act(async () => {
+      view.hosts.b.kill();
+      await vi.waitFor(() =>
+        expect(view.sources.client('b')?.getSnapshot().connection.status).toBe('reconnecting'),
+      );
+    });
+    expect(view.element.textContent).toContain('Retained chat content');
+    expect(view.element.querySelector('[role="status"]')?.textContent).toBe(
+      zhTranslate('environment.reconnecting'),
+    );
+    await act(async () => {
+      view.hosts.b.restart();
+      view.sources.client('b')?.retryNow();
+      await vi.waitFor(() =>
+        expect(view.sources.client('b')?.getSnapshot().connection.status).toBe('connected'),
+      );
+    });
+    expect(view.element.textContent).not.toContain(zhTranslate('environment.reconnecting'));
+  } finally {
+    await view.close();
+  }
+});
+
 it('applies every typed purge placement above a 100-item boundary only to its owning Host', async () => {
   const view = await mount((host) => {
     host.channel('shared').append({ id: 'purge-0', body: 'First batch private content' });
