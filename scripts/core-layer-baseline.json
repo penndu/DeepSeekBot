@@ -39,9 +39,6 @@
     "packages/core/src/channels/sqlite-store.message-payload.ts": {
       "channels -> messaging": 1
     },
-    "packages/core/src/credentials/private-inputs.ts": {
-      "credentials -> channels": 1
-    },
     "packages/core/src/marketplace/client.ts": {
       "marketplace -> bots": 1
     },
@@ -146,7 +143,6 @@
     "packages/core/src/channels/channel-message-validation.ts": {
       "channels -> attachments": 1,
       "channels -> bots": 1,
-      "channels -> credentials": 1,
       "channels -> workspaces": 1
     },
     "packages/core/src/channels/channel-record.ts": {
