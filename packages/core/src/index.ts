@@ -274,4 +274,4 @@ export type {
   ToolApprovalPath,
 } from './workspaces/tool-effects.js';
 
-export { parseInboundEnvelope, type InboundEnvelope } from './runtime/inbound-envelope.js';
+export { parseInboundEnvelope, type InboundEnvelope } from './prompts/inbound-envelope.js';

@@ -1,7 +1,7 @@
 import { expect, it } from 'vitest';
 import { withPreview } from '../src/features/sessions/dsh-host-session-input.js';
 import { sessionToolInputPreview } from '../src/runtime/session-tool-detail.js';
-import { toolInputPreview } from '../src/runtime/tool-input-preview.js';
+import { toolInputPreview } from '../src/state/tool-input-preview.js';
 
 it('picks the main argument of a tool call', () => {
   expect(toolInputPreview(JSON.stringify({ description: 'x', command: 'date > now' }))).toBe(

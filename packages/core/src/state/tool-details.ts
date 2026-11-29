@@ -5,7 +5,7 @@ import type { DshSessionEvent } from '../sessions/source.js';
 import type { SessionOwnershipRecord } from '../sessions/ownership.js';
 import type { ActivitySourceRole } from './tool-activity.js';
 
-import { ACTIVE_FIBER_STATE } from '../runtime/cordis-fiber-state.js';
+import { ACTIVE_FIBER_STATE } from '../kernel/cordis-fiber-state.js';
 
 export const TOOL_DETAIL_TTL_MS = 5 * 60_000;
 export const TOOL_DETAIL_MAX_REFS = 256;
