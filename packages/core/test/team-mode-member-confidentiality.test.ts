@@ -308,7 +308,7 @@ describe('member confidentiality', { timeout: 60_000 }, () => {
           memberGroup.id,
         ),
     );
-    f.team.setPublic(owner, memberGroup.id, true);
+    f.team.setPublic(f.human, memberGroup.id, true);
     for (const channel of [dm, privateGroup, memberGroup])
       await f.channels.appendMessage(owner, channel.id, {
         id: `message-${channel.id}`,

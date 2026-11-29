@@ -8,6 +8,7 @@ import type { ToolEffects } from '../../core/src/workspaces/tool-effects';
 import type { BotPrimaryColor } from '../../core/src/bots/primary-color';
 import type { ChannelReplyPreviewMedia } from '../../core/src/channels/reply-preview';
 import type { SkillOwner } from '../../core/src/skills/entries';
+import type { PrivateAccessNoticeDetails } from './private-access-notice';
 
 export interface PromptSectionView {
   name: string;
@@ -119,6 +120,7 @@ export interface WireSessionLink {
 
 export interface ChannelWireMessage extends WireMessage {
   privateAccessNotice?: true;
+  privateAccessNoticeDetails?: PrivateAccessNoticeDetails;
   sessionLinks?: readonly WireSessionLink[];
   turnTargets?: TurnTarget[];
   turnModelSwitch?: SessionTurnModelSwitch;
@@ -741,6 +743,7 @@ export interface QuestionAnswer {
 
 export interface TimelineMessage {
   privateAccessNotice?: true;
+  privateAccessNoticeDetails?: PrivateAccessNoticeDetails;
   contentPurge?: unknown;
   id: string;
   body: string;

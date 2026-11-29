@@ -201,6 +201,7 @@ function HostDetailsSession({
                     <Button
                       variant="outline"
                       size="sm"
+                      icon={<Icon name="refresh-cw" />}
                       disabled={busy}
                       onClick={() => void orderRoutes([])}
                     >
@@ -260,7 +261,13 @@ function HostDetailsSession({
               key={route.address}
               leading={<Icon name="link" />}
               title={route.address}
-              summary={t(`connections.hosts.${route.current ? 'current' : route.status}`)}
+              summary={t(
+                route.current
+                  ? 'connections.hosts.current'
+                  : route.status === 'unreachable' && route.reason === 'timeout'
+                    ? 'connections.hosts.routeTimeout'
+                    : `connections.hosts.${route.status}`,
+              )}
               trailing={
                 <>
                   {([-1, 1] as const).map((offset) => {
@@ -273,6 +280,7 @@ function HostDetailsSession({
                         key={offset}
                         variant="outline"
                         size="sm"
+                        icon={<Icon name={offset < 0 ? 'chevron-up' : 'chevron-down'} />}
                         aria-label={`${label}, ${route.address}`}
                         disabled={busy}
                         onClick={() =>

@@ -13,9 +13,8 @@ it('publishes a Channel created inside a notice transaction once the notice comm
   try {
     await roster.next();
     const id = `${PRIVATE_ACCESS_NOTICE_CHANNEL_PREFIX}${'a'.repeat(32)}`;
-    const appended = f.channels.appendSystemNotices?.((db) => {
-      const channel = f.channels.getOrCreateHumanDm?.(alice, id, [alice.humanId], db);
-      if (!channel) throw new Error('missing-channel');
+    const appended = f.channels.appendSystemNotices?.((_db, ensureHumanDm) => {
+      const channel = ensureHumanDm(alice, id, [alice.humanId]);
       return [
         {
           channelId: channel.id,

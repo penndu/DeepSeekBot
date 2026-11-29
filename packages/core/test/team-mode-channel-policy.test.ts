@@ -259,7 +259,7 @@ describe('M4 Channel audience and policy', { timeout: 60_000 }, () => {
     const group = f.channels.createGroup(f.human, { name: 'Member-owned', members: [] });
     expect(f.team.channelAccess.view(f.human, group.id).role).toBe('owner');
     expect(f.team.channelAccess.canRead(owner, group.id)).toBe(false);
-    f.team.channelAccess.visibilitySet(owner, group.id, { kind: 'public' });
+    f.team.channelAccess.visibilitySet(f.human, group.id, { kind: 'public' });
     expect(f.team.channelAccess.visibleIds(owner).has(group.id)).toBe(true);
     expect(() => f.team.channelAccess.adminsSet(f.human, group.id, [owner.humanId])).toThrow(
       'permission-required',
@@ -763,7 +763,7 @@ describe('M4 review regressions', { timeout: 60_000 }, () => {
     const { role } = f.team.roles.create(owner, 'Channel managers', ['channels.manageAll']);
     const manager = await f.team.createMember(owner, 'policy-manager', 'Manager', [role.roleId]);
     const actor = humanContext(manager.member.humanId);
-    f.team.channelAccess.visibilitySet(owner, group.id, { kind: 'public' });
+    f.team.channelAccess.visibilitySet(f.human, group.id, { kind: 'public' });
     for (const human of [owner, actor]) {
       expect(f.team.channelAccess.policySet(human, group.id, restrictedPolicy)).toBeNull();
       expect(() => f.team.channelAccess.policySet(human, dm.id, restrictedPolicy)).toThrow(

@@ -120,6 +120,7 @@ export function ConversationView({
   clientStore: store,
   conversationScope,
   messageHost,
+  connectionProgress,
   unavailable,
   onRetryConversation,
   openCompactSidebar,
@@ -138,6 +139,7 @@ export function ConversationView({
   clientStore: ClientStore;
   conversationScope: (node: ReactNode) => ReactNode;
   messageHost?: MessageHost | undefined;
+  connectionProgress?: ReactNode;
   unavailable: boolean;
   onRetryConversation?: (() => void) | undefined;
   openCompactSidebar?: Parameters<typeof CompactNavigationHeader>[0]['openSidebar'] | undefined;
@@ -785,6 +787,7 @@ export function ConversationView({
     timelineMessages,
   });
   const conversationPane = renderConversationPane({
+    connectionProgress,
     header: {
       dock,
       profileMount,

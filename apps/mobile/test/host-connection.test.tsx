@@ -9,6 +9,7 @@ const clipboard = vi.hoisted(() => ({ setStringAsync: vi.fn(async () => true) })
 const testRoute = vi.hoisted(() => vi.fn(async () => true));
 const setRouteOrder = vi.hoisted(() => vi.fn(async () => {}));
 const navigation = vi.hoisted(() => ({ back: vi.fn(), push: vi.fn() }));
+const customLook = vi.hoisted<{ name: string | undefined }>(() => ({ name: undefined }));
 const connection = vi.hoisted(() => {
   const host: SavedHost = {
     hostId: 'mac',
@@ -34,6 +35,9 @@ vi.mock('react-native', () => import('./react-native-shim'));
 vi.mock('react-native-svg', () => ({ default: () => null, Path: () => null }));
 vi.mock('expo-symbols', () => ({ SymbolView: () => <i data-rn-symbol /> }));
 vi.mock('../src/host/native-carrier', () => ({ nativeCarrier: () => ({}) }));
+vi.mock('../src/host/native-host-look', () => ({
+  useHostLook: () => ({ name: customLook.name, icon: { kind: 'symbol', id: 'desktop' } }),
+}));
 vi.mock('@botharness/host-client/client', () => ({ createHostClient: () => undefined }));
 vi.mock('../src/host/host-session', () => {
   const client = { testRoute, setRouteOrder };
@@ -53,6 +57,7 @@ Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
 
 beforeEach(() => {
   interfacePreferences.setLanguage('en');
+  customLook.name = undefined;
   connection.host.routes = [];
   delete connection.host.encryption;
   connection.snapshot = {
@@ -73,6 +78,27 @@ it('does not offer the Host loopback address as a route to the paired computer',
     await act(async () => root.render(<HostConnectionScreen />));
     expect(host.textContent).toContain('http://192.168.1.4:50490');
     expect(host.textContent).not.toContain('http://localhost:50490');
+  } finally {
+    await act(async () => root.unmount());
+  }
+});
+
+it('shows the custom computer name and distinguishes timed-out and untested routes', async () => {
+  customLook.name = 'Studio';
+  connection.snapshot = {
+    ...connection.snapshot,
+    routes: [
+      { url: 'https://studio.tail.ts.net', status: 'unreachable', reason: 'timeout' },
+      { url: 'https://connect.example.test', status: 'unchecked' },
+    ],
+  };
+  const host = document.createElement('div');
+  const root = createRoot(host);
+  try {
+    await act(async () => root.render(<HostConnectionScreen />));
+    expect(host.textContent).toContain('ConnectionsStudio');
+    expect(host.textContent).toContain('Unreachable: timed out');
+    expect(host.textContent).toContain('Not tested');
   } finally {
     await act(async () => root.unmount());
   }

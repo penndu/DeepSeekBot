@@ -324,6 +324,7 @@ export class TeamService {
             principal.kind === 'botharness-member' ? [principal.humanId] : [],
           ),
         ),
+      (...args) => this.privateAccess.recordOpen(...args),
     );
     this.channelBots = new TeamChannelBots(db, channels, this.channelAccess);
     this.bots = new TeamBots(
