@@ -139,13 +139,19 @@ Why: SQLite matches the Host's persistence technology and is easy to query. Sign
 
 Enforced by: not yet enforced.
 
-## Merge Gate jobs run on dedicated Linux capacity
+## Merge Gate jobs run in containers on our existing machines
 
 <a id="adr-0379"></a>
 
-Merge Gate jobs run on a dedicated, rented Linux machine, with a fresh container per job. Ephemeral rented VMs, such as Boat, are overflow capacity when the queue backs up. The G15, the Windows PC and the Mac mini don't run Merge Gate jobs. They run the device work of Post-merge Verification under the existing device reservation.
+Merge Gate jobs run in a fresh container per job, from a toolchain image pinned by digest, on machines we already own. No machine is added and nothing is rented.
 
-Why: every Merge Gate check runs in Linux containers (ADR-0375). A dedicated machine gives the stable baseline that perf structure budgets and ui-visual font rendering need, and it ends queue stalls behind development lanes' `heavy` slots. Boat has EU regions only and no macOS or Windows, so it fits overflow, not primary capacity.
+- **G15:** the primary worker. CI has its own fixed slots there, separate from development lanes' `heavy` slots.
+- **BEAR-PC (Windows):** a second worker that runs the same containers through Docker in WSL2.
+- **Mac mini:** runs only the iOS work of Post-merge Verification.
+
+Device work uses the existing device reservation. Rented ephemeral VMs, such as Boat through its API, are considered only if queue waits stay above a threshold.
+
+Why: Vain decided against new spending. Pinned containers make results independent of the machine, including ui-visual font rendering. Pull-based workers (ADR-0372) make adding a machine a matter of starting a worker. Under the stopgap, the queue stalled because CI competed with development lanes for the same `heavy` slots, which fixed CI slots prevent.
 
 Enforced by: not yet enforced.
 
