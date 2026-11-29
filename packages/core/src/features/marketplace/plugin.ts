@@ -1,3 +1,4 @@
+import { installNativeTools } from '../../runtime/native-agent-compat.js';
 import {
   BOT_ZIP_EXPORT_PATH,
   BOT_ZIP_FILES_PATH,
@@ -132,6 +133,7 @@ export function createInstallReviews(
             maxTokens: 4_000,
           },
           {
+            installTools: installNativeTools,
             sessionId,
             cwd,
             timeoutMs: INSTALL_REVIEW_TIMEOUT_MS,

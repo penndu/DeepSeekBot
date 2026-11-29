@@ -9,6 +9,16 @@
 
 ## 用法
 
+### 外部联系人
+
+```sh
+deepseekbot external-contacts --bot-slugs support,sales --contact-status requested --json
+deepseekbot external-contact-block support --contact <contact-id> --json
+deepseekbot external-contact-unblock support --contact <contact-id> --json
+```
+
+省略 `--bot-slugs` 时包含你可以管理的所有 Bot。状态支持 `all`、`paired`、`blocked` 和 `requested`。使用列表返回的联系人 ID。添加 `--as <member>` 可用该团队成员的身份执行。Host Owner 和具有 `bots.manageAll` 权限的成员可以管理所有 Bot。具有 `im.bind` 权限的成员可以管理自己 Bot 的联系人。平台提供跨 App 身份时，人员屏蔽覆盖该 Bot 的所有相关 App。若平台身份仅在 App 内有效，屏蔽也仅在该 App 内生效。取消屏蔽只移除人员屏蔽。现有 App 级屏蔽继续生效，由原有入口解除。
+
 ### 电脑双向关系
 
 `relationships cancel <关系ID> --confirm` 仅在所属 Host 仍将关系视为待批准时取消提议。同步回复丢失但关系已激活时，返回 `relationship-already-active`，保留已批准关系及授权。浏览器取消登记时使用相同条件；清理回复不可用时不改为无条件重试。
@@ -1271,6 +1281,8 @@ Orchestrator 的引擎进程空闲 30 秒后关闭。Assignment 的引擎进程�
 
 `list` 的 Bot 摘要通过 `orchestratorRunner: {engine, displayName, account?, model?}` 返回选中的 Orchestrator 引擎；Host 提供名称和最近已知的账号标签和引擎最近报告的模型，使用 DSH 模型时省略此字段。
 
+Claude Code 和 Codex 的 Shell 在 Windows、macOS 和 Linux 上均可找到托管的 `deepseekbot` 命令。请在处理 Human 私聊的 Orchestrator Session 中，通过主 Agent 当前运行的 Shell 工具调用执行。子 Agent 或已结束的 Shell 调用发出的请求返回 `agent-context-expired`。管理授权变更对同一 Session 的后续请求生效。写入仍须通过现有操作审批。
+
 Codex 要执行需要许可的命令或改文件时（Codex 在 Bot 自己的空文件夹里运行 Orchestrator，所以写到文件夹外面会请求许可），Host 会在这一轮来源的 Channel 里发出常规的工具审批卡片，并把 `approval/asked` 和 `approval/decided` 写进引擎的 Session。`engine approvals` 返回引擎 Session 正在等待的卡片 `{approvals: [{botSlug, sessionId, channelId, messageId, toolName, input, expiresAt}]}`；用 `tool-approval-decide <channelId> --message-id <messageId> --outcome allowed-once|allowed-always-tool|rejected` 回答。批准后 Codex 执行，拒绝会作为 decline 返回给 Codex。`allowed-always-tool` 以 Codex 自己的工具名（命令为 `shell`，改文件为 `apply_patch`）保存规则，`tool-approval-rules` 会列出；之后同一范围内该工具的请求不再弹卡片直接批准。卡片打开期间，`session-transcript` 的 `engine.state` 为 `waiting-approval`。
 
 网关只直接列出 `bot_send_message`、`channel_read`、`inbox_resolve`、`tool_search` 和 `tool_call`，让引擎的上下文保持精简。其余 Bot 层工具按需加载：`tool_search` 接受关键词或 `select:<name>,...`，返回匹配的工具及其 `input_schema`；`tool_call` 按 `name` 和 `arguments` 执行其中一个。目录包括 Orchestrator 的 Bot 工具（Channel 操作与历史、Inbox、Assignment、Group、定时任务、GenUI 卡片、记忆分支）、引擎专用的记忆工具 `memory_list`、`memory_read`、`memory_write`（与记忆命令相同的路径规则限定在 Bot 的记忆文件夹内：不能碰 `.git`，`memory_write` 只写 `.md` 文件）、Todo，以及在该 Bot 开启 Browser Access 或 Computer Access 时的 Bot 浏览器和电脑。DSH 通用工具（shell、文件、网页）既不会列出也搜不到，引擎用它自己的工具。每次调用都在引擎 Session 里运行现有工具，检查与 DSH Agent 相同：Session 必须仍属于该 Bot；需要 Human 审批的工具（例如 `bot_create`）以及每个 Session 第一次使用浏览器或电脑时，会发出常规审批卡片（“始终允许”与 DSH 一样生效）。网关允许访问本轮已接收的 Source Event 所属的 Channel，包括通过 steer 送入本轮的消息。Bot 必须仍是目标 Channel 的成员。网关拒绝超出范围的 `channel_id` 以及 `bot_id` 等目的地参数，`tool_call` 的嵌套参数也按同样规则检查。`engine tools <bot>` 返回引擎搜索的同一个目录（`{tools: [{name, description}]}`，带 `--query` 时返回匹配项及其 `input_schema`）；`engine tool <bot> <name> --args-stdin` 不经模型直接运行引擎专用工具（`memory_*`、Todo、浏览器、电脑），返回 `{bot, tool, result}`。其他 Bot 工具用 `bot tool` 不经模型运行。凭据请求（`ask_secret` 和 `secret_*` 工具）暂不提供给引擎。
@@ -1323,6 +1335,8 @@ deepseekbot connection-host <host-id> sign-out --client-id <id> --confirm
 deepseekbot connection-host <host-id> read-operation --client-id <id>
 deepseekbot connection-host <host-id> read-previous-operation --client-id <id>
 deepseekbot connection-host <host-id> select-route <origin-or-automatic> --client-id <id> --confirm
+deepseekbot connection-host <host-id> order-routes <first-origin> [next-origin ...] --client-id <id> --confirm
+deepseekbot connection-host <host-id> order-routes default --client-id <id> --confirm
 ```
 
 `plan-*` 先读取具名 Host，报告操作是否可能断开当前 Client。`--handover <trusted-origin>` 验证已有替代路由，明确保存此 Client 的手动路由偏好，等待实际连接切换并回读同一 Host 后才提交操作。没有可用替代路由时，用 `--confirm-disconnect` 明确接受断开，仍须保留 `--confirm`。停止私有路由须指定 `quick` 或 `custom`，其他路由保留。退出登录通过目标 Host 的账号所有者执行；关系断开和单设备撤销保持独立效果。
@@ -1331,7 +1345,9 @@ deepseekbot connection-host <host-id> select-route <origin-or-automatic> --clien
 
 发送前，未知结果保护会原子写入所选 Client 已有 HostStorage 所有者下的带版本执行索引，重新加载后仍保留，不自动重放。共享 Web Lock 覆盖准备、一次写入和确认；缺少 Web Locks 时拒绝危险写入。`read-operation` 在同一锁内重新读取保护记录，通过同一已认证 Host 所有者回读，只在观察到完成后清除匹配代次；原值未变或无法读取仍视为未知。设备授权被撤销并重新登记后，用 `read-previous-operation` 通过同一固定 Host 的新授权明确读取旧操作结果；仅在确认完成后解除写入保护，Host 公钥变化时拒绝回读。旧设备授权的未确认事实独立保留，不继承或重发到新授权；最多保留 32 条未解决记录，达到上限后拒绝新增写入。通过已信任路由恢复连接后再回读。离线时保留已加载的频道和消息，不停止其他所有者的 Tailscale 映射或无关 Host 进程。
 
-`select-route` 先在所选浏览器的现有 Host 记录中保存选择，再等待进行中的请求结束后切换。手动地址必须已获准；失败不会自动换路。传入 `automatic` 恢复既有自动策略，不扩大通道资格。`connection-hosts` 分别报告保存的选择、切换是否待完成和实际当前线路。只影响这个 Client/Host；手机连接详情通过同一 HostClient 行为及手机自己的保存所有者执行。
+`select-route` 先在所选浏览器的现有 Host 记录中保存选择，再等待进行中的请求结束后切换。手动地址必须已获准；失败不会自动换路。传入 `automatic` 按已保存的顺序自动选择，不扩大通道资格。`connection-hosts` 分别报告保存的选择、切换是否待完成和实际当前线路。探测知道原因时，无法连接的线路带有 `reason`：`timeout`、`refused`、`no-route`、`host-not-found`、`tls`、`offline`、`computer-offline`、`dropped` 或 `host-error`。`test-route` 在 `verified: false` 时返回同样的 `reason`。只影响这个 Client/Host；手机连接详情通过同一 HostClient 行为及手机自己的保存所有者执行。
+
+`order-routes` 按参数顺序保存已配对的地址，未列出的地址按默认顺序排在后面。用 `default` 恢复局域网、Tailscale、Connect 的顺序。固定线路仍优先，直到切回自动。可用 `connection-hosts` 查看保存后的线路列表。
 
 新执行记录与 SavedHost 凭据分开。旧页面不能安全处理新索引格式，会拒绝更改；请重新加载目标浏览器页面，再管理连接或回读结果。回退代码前，先用当前版本处理未解决记录。不能通过删除未知记录恢复旧页面的写入。旧格式引用的操作仍可读取。
 
@@ -2384,7 +2400,9 @@ printf '%s' '{"version":1,"session":"agent-qa-0001","entries":[{"ts":17800000000
 
 `doctor` 同样读取诊断完整性信息：主日志不可用时以 `log-unavailable` 警告并跳过错误计数；目录不存在时保留 `not-found`。主日志可读但存在已知证据缺口时以 `partial-evidence` 警告，显示的计数仅代表已观察到的错误，并附上相同完整性元数据。
 
-使用 `--host` 时，`doctor` 通过独立于主桥接服务的 Tobs UI 插件读取正在运行的 DSH 版本。版本不受支持时会报告 `unsupported-dsh-version`、`supportedDshRange` 和 `recommendedDshVersion`。诊断日志路由缺失时，`plugin-not-loaded` 会提示检查该 Profile 是否已启用 Tobs，然后重启。连接旧版或离线检查时，如果能查到 DSH 版本，显示的是 CLI 的本地安装版本。
+使用 `--host` 时，`doctor` 通过独立的 Tobs UI 插件读取正在运行的 DSH 和 Tobs 版本。诊断日志路由返回 HTTP 404 时，`unsupported-dsh-version` 会将版本不匹配列为可能原因，并提供支持范围和建议的恢复版本。没有发现版本不匹配时，`plugin-not-loaded` 表示路由缺失。
+
+使用 `diagnostic-logs` 查看 Host 和 Client 日志，使用 `diagnostic-logs-export` 导出日志。用 `bug-report` 生成诊断 ZIP 和 GitHub 问题链接。运行 `doctor` 并复制其中的 `analysisPrompt` 给其他助手，即可分析版本和日志摘要。`doctor` 报告里的 `next` 命令会以占位符列出你传入的 `--host`、`--token-file` 和 `--home`，请填入相同的值；报告本身不包含这些值，方便分享。Host 无法连接时，请在 Host 所在的机器上，用该 Host 的 `--home` 运行 `--offline` 命令；在其他机器上运行只会读取那台机器自己的本地 Profile。
 
 `diagnostic-logs` 按时间倒序返回条目（`source`、`category`、`level`、`code`、`session`、`fields`），并带上 `source`（`host` 或 `offline`）；与导出一样，它也会退回直接读取 `logs.db`，`--offline` 和 `--home` 的用法相同。导出的 ZIP 包含 `manifest.json`（时间范围、版本、计数、脱敏次数）、`logs.jsonl` 和易读的 `timeline.txt`；用户目录路径、token、密钥和邮箱会被替换，文件只会新建不会覆盖。当 Host 无法连接、无法登录或插件没有加载时，`diagnostic-logs-export` 会直接读取 `$DSH_HOME/botharness/logs.db`，生成同样已脱敏的 ZIP；`--offline` 跳过 Host，`--home` 指定其他 DSH 目录，结果会带上 `source: "offline"` 和 `fallback` 原因。除 Client 条目外，日志还为每个 Bot 回合记录一条 `bot-turn`（模型、首字耗时和总耗时、步数、工具调用和错误、结果，不含消息内容），为每条 IM 入站事件记录一条 `messaging-inbound`（`handled`、带原因的 `skipped` 或 `refused`），并把 Host 的结构化 `{"event","phase"}` 日志（如 `messaging-outbox`）存成带字段的条目。`diagnostic-log-record` 以 Web Client 相同的方式写入条目，用于 agent QA；拒绝码为 `invalid-report`、`report-too-large`、`rate-limited`（每分钟 600 条）和 `persistence-unavailable`。
 
@@ -2492,7 +2510,7 @@ deepseekbot private-route deny-address-sign-in custom --confirm
 
 `deepseekbot private-connect --relay-admission v3` 列出使用旧版 App 时会失去中继访问权限的已批准设备，并返回 `revision`。核对列表后，用该版本号运行 `deepseekbot private-connect --relay-admission v3 --confirm --revision <revision>`，永久切换到独立设备准入并停用共享令牌。如果列表已变化，Host 会返回 `private-relay-migration-devices-changed`。请重新查看设备列表后再确认。受影响的设备更新 App 后可重连。`deepseekbot devices` 的 `privateRelay.admissionMode` 会显示 `shared` 或 `per-device`。
 
-中继已使用独立设备准入时，预览和确认都会成功返回 `private-relay-already-per-device`，并提示无需迁移。已连接的中继若仅支持 v1/v2，会返回 `private-relay-v3-unsupported`，提示升级到 v3。中继对已保存的设备令牌返回 HTTP 403 时，`device-probe` 会报告 `device-revoked`。迁移前保存的配对会先尝试共享令牌，如果派生的设备令牌也被拒绝，同样可能报告此结果。
+中继已使用独立设备准入时，预览和确认都会成功返回 `private-relay-already-per-device`，并提示无需迁移。已连接的中继若仅支持 v1/v2，会返回 `private-relay-v3-unsupported`，提示升级到 v3。更新后的中继确认已保存的设备令牌没有有效准入时，`device-probe` 会报告 `device-unknown`。迁移前保存的配对会先尝试共享令牌。仅收到 HTTP 403 或电脑离线时，仍可重试。
 
 已配置私有中继时，`device-revoke` 还会返回 `relayAdmission`。`removed` 表示 v3 中继已确认更新。`pending` 表示 Host 已撤销此设备，中继更新仍待确认。`legacy` 表示当前使用 v1/v2 共享准入。
 
@@ -2591,6 +2609,19 @@ Host Owner 和已持有全部公开 Bot 授权的合格角色管理员可以选�
 两个频道查询命令均返回 JSON，支持 `--as <username>`。`roles channels` 需要 `roles.manage` 或 `members.manage`。它返回角色适用的公开或按角色可见频道（`autoJoin`），以及为该角色设置过权限覆盖的频道（`overrides`）。同一频道可以出现在两组中，每一项都可以定位到频道的「权限」标签。私有频道靠邀请加入。
 
 `bots channels` 沿用 `bots access-roles` 的 Bot 负责人和管理员规则，返回可读频道（`channels`）、当前可私聊 Bot 的成员（`dmMembers`）和最近互动（`recentInteractions`）。没有 `members.manage` 的调用者只能在成员列表中看到自己的条目。最近互动仅包含调用者可读的 Bot 内部私聊元数据。每个私聊取近 30 天内最后一条非通知消息的时间，按时间倒序最多返回 20 条。
+
+#### Team 工作台中的私有内容
+
+```bash
+deepseekbot bots access-directory
+deepseekbot channels workbench
+deepseekbot private open bot <slug> [--reason <text>]
+deepseekbot private open channel <id> [--reason <text>]
+```
+
+这些在线命令支持 `--as <username>`。工作台列表对普通成员隐藏他人的私有 Bot 和自己未加入的私有频道。所有者和持有 `privateContent.view` 且符合现有角色权限上限的成员可看到额外条目。这些条目只包含元数据，并标记 `requiresAudit: true`。已加入的私有频道仍按日常方式读取。
+
+每次审计查看写入一条审计记录，并向每位内容所有者的只读私有内容查看通知频道发送系统消息。列出条目和翻页不写入审计记录。普通成员执行 `private open` 时会收到 `permission-required`。`channels.manageAll` 不授予读取私有频道内容的权限。
 
 `--deny` 列出该角色拒绝的权限。成员任一角色拒绝即覆盖其他角色的允许；同一角色不能同时允许和拒绝同一权限。`roles effective [<username>]` 列出每项权限是已授予、已拒绝还是未设，以及来源角色；省略用户名时显示自己的。
 

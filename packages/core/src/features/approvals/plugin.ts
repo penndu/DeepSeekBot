@@ -1,3 +1,8 @@
+import { installNativeTools } from '../../runtime/native-agent-compat.js';
+import {
+  registerChannelToolApproval,
+  requestRequiredToolApproval,
+} from './tool-approval-routing.js';
 import { toolEffects } from '../../workspaces/tool-effects.js';
 import { installNativeSearchResultGuard } from '../../workspaces/grant-native-tools.js';
 import { questionAnswerReceipts } from '../../channels/question-answer-receipts.js';
@@ -23,12 +28,7 @@ import {
   approvalTemplateInUse,
   sessionHasFullAccess,
 } from '../../workspaces/grant-execution.js';
-import {
-  ChannelToolApproval,
-  registerChannelToolApproval,
-  requestRequiredToolApproval,
-  type ToolAutoApproval,
-} from '../../workspaces/tool-approval.js';
+import { ChannelToolApproval, type ToolAutoApproval } from '../../workspaces/tool-approval.js';
 import {
   changesApprovalPolicy,
   deletesMarketplaceBot,
@@ -173,6 +173,7 @@ export function mount(
         return {
           sessionId,
           cwd,
+          installTools: installNativeTools,
           timeoutMs: core.prompts.limits(request.botSlug)['review-timeout-seconds'] * 1000,
           botName: core.registry.get(request.botSlug)?.displayName ?? request.botSlug,
           ...(typeof titles?.rename === 'function'

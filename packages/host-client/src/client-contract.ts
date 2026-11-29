@@ -1,4 +1,5 @@
 import type { HostCarrier } from '@botharness/host-protocol/carrier';
+import type { RouteFailure } from '@botharness/host-protocol/route-failure';
 import type {
   AggregatedState,
   AttachmentRef,
@@ -118,14 +119,16 @@ export interface HostCompatibility {
   update?: 'host' | 'app';
 }
 
+export type RouteCheck =
+  | { status: 'unchecked' | 'verified' | 'refused' }
+  | { status: 'unreachable'; reason?: RouteFailure };
+
 export interface HostSnapshot {
   routePreference?: string;
+  routeOrder?: string[];
   routeChangePending?: boolean;
   feedRead?: 'acknowledged' | 'unsupported' | 'unconfirmed';
-  routes?: readonly {
-    url: string;
-    status: 'unchecked' | 'verified' | 'refused' | 'unreachable';
-  }[];
+  routes?: readonly ({ url: string } & RouteCheck)[];
   computerAvailable?: boolean;
   compatibility?: HostCompatibility;
   connection: ConnectionState;
@@ -153,13 +156,15 @@ export interface HostClient {
   updateRoutes?(
     routes: string[],
     encryption?: HostEncryption,
-    saved?: { routePreference: string | undefined },
+    saved?: { routePreference: string | undefined; routeOrder?: string[] | undefined },
   ): void;
   testRoute?(url: string): Promise<boolean>;
   getSnapshot(): HostSnapshot;
   subscribe(listener: () => void): () => void;
   start(): void;
   stop(): void;
+  setRouteOrder?(routes: readonly string[]): Promise<void>;
+  networkChanged?(): void;
   retryNow(trigger?: 'resume' | 'manual_retry', options?: { preserveConnected?: boolean }): void;
   refresh(): Promise<void>;
   call<T>(
@@ -195,7 +200,9 @@ export interface HostApiAnswer {
 export interface HostClientOptions {
   member?: HostMemberIdentity;
   routePreference?: string;
+  routeOrder?: string[];
   onRoutePreferenceChanged?: (route: string | undefined) => Promise<void>;
+  onRouteOrderChanged?: (routes: string[]) => Promise<void>;
   onRoutesChanged?: (routes: string[]) => Promise<void>;
   onPurged?: (placements: unknown) => void;
   hostId?: string;

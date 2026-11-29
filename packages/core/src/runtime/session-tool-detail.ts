@@ -1,6 +1,6 @@
 import { PRIVATE_INPUT_TOOLS } from '../credentials/tool-contract.js';
 import type { DshSessionEvent } from '../sessions/source.js';
-import { toolInputPreview } from './tool-input-preview.js';
+import { toolInputPreview } from '../state/tool-input-preview.js';
 import { toolTargets } from './session-transcript.js';
 
 export type SessionToolDetail =

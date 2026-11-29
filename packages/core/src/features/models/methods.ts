@@ -24,7 +24,7 @@ import {
 } from '../../kernel/method-utils.js';
 import { sessionTarget } from '../../kernel/session-target.js';
 import { EngineRefusal } from '../../engines/engine-session.js';
-import { modelFailure } from '../../models/provider-bridge.js';
+import { modelFailure } from '../../engines/model-failure.js';
 import { type RoutingGroupEngineOptions } from '@botharness/host-protocol/subscription-engine';
 import { TeamError } from '../../team-policy/error.js';
 import { ownsBot } from '../../team-policy/bot-access.js';

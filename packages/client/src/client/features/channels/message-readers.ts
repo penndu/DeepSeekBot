@@ -269,6 +269,7 @@ export function parseChannelMessage(value: unknown): ChannelMessage | undefined 
   let turnStop: ChannelMessage['turnStop'];
   let managementGrant: ChannelMessage['managementGrant'];
   let modelSwitch: ChannelMessage['modelSwitch'];
+  let privateAccessNotice: true | undefined;
   let toolAutoApproval: ChannelMessage['toolAutoApproval'];
   let toolAutoApprovalPause: ChannelMessage['toolAutoApprovalPause'];
   let voiceCallRecord: ChannelMessage['voiceCallRecord'];
@@ -395,6 +396,9 @@ export function parseChannelMessage(value: unknown): ChannelMessage | undefined 
         ? { botSlug: stop['botSlug'] }
         : {}),
     };
+  } else if (record['privateAccessNotice'] !== undefined) {
+    if (author.kind !== 'system' || record['privateAccessNotice'] !== true) return undefined;
+    privateAccessNotice = true;
   } else if (author.kind === 'system' && asRecord(record['onboardingWelcome'])?.['version'] !== 1) {
     return undefined;
   }
@@ -890,6 +894,7 @@ export function parseChannelMessage(value: unknown): ChannelMessage | undefined 
     ...(memberDeparture === undefined ? {} : { memberDeparture }),
     ...(turnStop === undefined ? {} : { turnStop }),
     ...(modelSwitch === undefined ? {} : { modelSwitch }),
+    ...(privateAccessNotice === undefined ? {} : { privateAccessNotice }),
     ...(managementGrant === undefined ? {} : { managementGrant }),
     ...(voiceCallRecord === undefined ? {} : { voiceCallRecord }),
     ...(toolAutoApproval === undefined ? {} : { toolAutoApproval }),

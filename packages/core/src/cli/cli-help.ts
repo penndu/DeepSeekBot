@@ -149,12 +149,17 @@ Usage:
   tobs telemetry-set (--enabled | --disabled)
   tobs git-status
   tobs git-install
+  tobs external-contacts [--bot-slugs <bot-a,bot-b>] [--contact-status <all|paired|blocked|requested>]
+  tobs external-contact-block <bot-id> --contact <contact-id>
+  tobs external-contact-unblock <bot-id> --contact <contact-id>
+    Person blocks apply across one Bot’s Apps where the platform gives a cross-App identity.
   tobs external-roles
   tobs external-role-create --input-stdin
   tobs external-role-update --input-stdin
   tobs external-contact-access <bot-id> --binding <binding-id> --actor <actor-id>
+  tobs pairing-requests [--bot-slugs <bot-a,bot-b>]
   tobs pairing-list <id>
-  tobs pairing-review <id> <pairing-id> --decision approve|reject|revoke [--role <role-id> | --capability <c> ... [--delegable]] [--confirm]
+  tobs pairing-review <id> <pairing-id> --decision approve|reapprove|reject|revoke [--role <role-id> | --capability <c> ... [--delegable]] [--confirm]
   tobs workspace-options
   tobs grant-create <id> --workspace <workspace-id>
   tobs browser-access-set <id> (--enabled | --disabled)

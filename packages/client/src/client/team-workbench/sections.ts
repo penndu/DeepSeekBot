@@ -2,10 +2,13 @@ import type { BotHarnessKey } from '../locale.js';
 import type { TeamMember, TeamModeView } from '../team-bridge.js';
 import { MANAGE_MEMBERS, MANAGE_ROLES, canManage, type TeamRole } from '../team-roles-bridge.js';
 
-export type TeamSectionGroupId = 'people' | 'resources' | 'permissions' | 'settings';
+export type TeamSectionGroupId = 'overview' | 'people' | 'resources' | 'permissions' | 'settings';
 
 export type TeamSectionId =
+  | 'overview'
   | 'members'
+  | 'externalContacts'
+  | 'requests'
   | 'bots'
   | 'channels'
   | 'roles'
@@ -17,11 +20,13 @@ export interface TeamSectionContext {
   readonly roles: readonly TeamRole[];
   readonly members: readonly TeamMember[];
   readonly imConnections?: boolean;
+  readonly requests?: number | undefined;
 }
 
 export interface TeamSectionGroup {
   readonly id: TeamSectionGroupId;
   readonly label: BotHarnessKey;
+  readonly heading?: false;
 }
 
 export interface TeamSection {
@@ -36,6 +41,7 @@ export interface TeamSection {
 }
 
 export const TEAM_SECTION_GROUPS: readonly TeamSectionGroup[] = [
+  { id: 'overview', label: 'team.overview.title', heading: false },
   { id: 'people', label: 'team.workbench.section.people' },
   { id: 'resources', label: 'team.workbench.channels.resources' },
   { id: 'permissions', label: 'team.workbench.section.permissions' },
@@ -43,6 +49,15 @@ export const TEAM_SECTION_GROUPS: readonly TeamSectionGroup[] = [
 ];
 
 export const TEAM_SECTIONS: readonly TeamSection[] = [
+  {
+    id: 'overview',
+    group: 'overview',
+    icon: 'house',
+    label: 'team.overview.title',
+    priority: -1,
+    visible: ({ view }) => view?.viewer.owner === true,
+    count: () => undefined,
+  },
   {
     id: 'members',
     group: 'people',
@@ -52,6 +67,24 @@ export const TEAM_SECTIONS: readonly TeamSection[] = [
     visible: ({ view }) => view !== undefined && canManage(view.viewer, MANAGE_MEMBERS),
     count: ({ view, members }) => (view?.enabled === true ? members.length : undefined),
     status: ({ view }) => (view?.enabled === true ? undefined : 'team.workbench.membersOff'),
+  },
+  {
+    id: 'externalContacts',
+    group: 'people',
+    icon: 'user',
+    label: 'team.externalContacts.title',
+    priority: 3,
+    visible: ({ view }) => view !== undefined && canManageContacts(view.viewer),
+    count: () => undefined,
+  },
+  {
+    id: 'requests',
+    group: 'people',
+    icon: 'user-plus',
+    label: 'team.requests.title',
+    priority: 3,
+    visible: ({ view }) => view?.viewer.owner === true,
+    count: ({ requests }) => (requests === 0 ? undefined : requests),
   },
   {
     id: 'bots',
@@ -99,6 +132,23 @@ export const TEAM_SECTIONS: readonly TeamSection[] = [
     count: () => undefined,
   },
 ];
+
+export const MANAGE_ALL_BOTS = 'bots.manageAll';
+export const BIND_IM = 'im.bind';
+
+export function canManageContacts(viewer: TeamModeView['viewer']): boolean {
+  return canManage(viewer, MANAGE_ALL_BOTS) || viewer.permissions.includes(BIND_IM);
+}
+
+export function canManageBotContacts(
+  viewer: TeamModeView['viewer'],
+  ownerHumanId: string,
+): boolean {
+  return (
+    canManage(viewer, MANAGE_ALL_BOTS) ||
+    (viewer.permissions.includes(BIND_IM) && viewer.humanId === ownerHumanId)
+  );
+}
 
 export function visibleSections(context: TeamSectionContext): readonly TeamSection[] {
   return TEAM_SECTIONS.filter((section) => section.visible(context));

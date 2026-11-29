@@ -8,6 +8,9 @@ import { refuseSubagentGateway } from '../src/engines/claude-engine.js';
 import { createEngineGateway, type EngineGateway } from '../src/engines/engine-gateway.js';
 import { EngineHost, type EngineTool } from '../src/engines/engine-host.js';
 import { SUBAGENT_GATEWAY_REFUSAL } from '../src/engines/engine-session.js';
+import { startTobCliBroker } from '../src/features/tob/cli-broker.js';
+import { TOB_CLI_SHELL_CALL_HEADER } from '../src/kernel/tob-cli-request.js';
+import { TobError } from '../src/tob/service.js';
 import { summarizeSessionTranscript } from '../src/runtime/session-transcript.js';
 import {
   type ClaudeRecordedLine,
@@ -308,6 +311,107 @@ describe('engine sub-agents become read-only DSH Subagent Sessions', () => {
       'turn-end',
     ]);
     await engines.close();
+  });
+
+  it('refuses retired Claude shells while the next turn can use its own Shell call', async () => {
+    const child = 'toolu_backgroundAgent';
+    const mainTool = (
+      id: string,
+      name: string,
+      input: Record<string, unknown>,
+      parent: string | null = null,
+    ) => ({
+      type: 'assistant',
+      parent_tool_use_id: parent,
+      message: { role: 'assistant', content: [{ type: 'tool_use', id, name, input }] },
+    });
+    const input = { command: 'deepseekbot capabilities' };
+    const end = claudeMessage({ type: 'result', subtype: 'success' });
+    const outcomes: unknown[] = [];
+    const captures: string[] = [];
+    const replay = claudeReplay([
+      [
+        ...CLAUDE.slice(0, CLAUDE.findIndex((line) => line.kind === 'await-input') + 1),
+        claudeMessage(
+          mainTool(child, 'Agent', { prompt: 'Background work', run_in_background: true }),
+        ),
+        claudeMessage(mainTool('first-shell', 'Bash', input)),
+        end,
+        { kind: 'await-input' },
+        claudeMessage(mainTool('second-shell', 'Bash', input)),
+        { kind: 'permission', tool: 'Bash', input, toolUseID: 'second-shell' },
+        {
+          kind: 'message',
+          msg: { session_id: CLAUDE_SESSION, ...mainTool('child-shell', 'Bash', input, child) },
+          async after({ env }) {
+            for (const id of ['child-shell', 'first-shell', 'second-shell']) {
+              const res = await fetch(env['DEEPSEEKBOT_AGENT_ENDPOINT'] + '/invoke', {
+                method: 'POST',
+                headers: {
+                  authorization: 'Bearer ' + env['DEEPSEEKBOT_AGENT_LEASE'],
+                  'content-type': 'application/json',
+                  [TOB_CLI_SHELL_CALL_HEADER]: id,
+                },
+                body: JSON.stringify({ command: 'capabilities', args: {} }),
+              });
+              outcomes.push(await res.json());
+            }
+          },
+        },
+        end,
+      ],
+    ]);
+    const engines = host(memoryDsh(), {
+      openClaude: replay.factory,
+      approve: async () => 'allowed-once',
+      async openCli({ capture }) {
+        const lifetime = new AbortController();
+        const broker = await startTobCliBroker({
+          signal: lifetime.signal,
+          capture(callId) {
+            const call = capture(callId);
+            if (!call) throw new TobError('agent-context-expired');
+            captures.push(call.callId);
+            return {
+              signal: call.signal,
+              authorize: () => call.signal.throwIfAborted(),
+              readSetting: () => ({ scope: 'global', value: 1, revision: 1 }),
+              writeSetting: vi.fn(),
+              approve: vi.fn(),
+            };
+          },
+        });
+        return { env: { directory: process.cwd(), broker }, close: () => broker.close() };
+      },
+    });
+    try {
+      engines.use('ada', 'orchestrator', 'claude');
+      await engines.runTurn(request());
+      await engines.runTurn({ ...request(), input: 'Next turn' });
+      expect(replay.options).toHaveLength(1);
+      expect(replay.permissions).toEqual([
+        {
+          tool: 'Bash',
+          decision: {
+            behavior: 'allow',
+            updatedInput: {
+              command: "export DEEPSEEKBOT_AGENT_CALL_ID='second-shell'\ndeepseekbot capabilities",
+            },
+          },
+        },
+      ]);
+      const refusal = {
+        ok: false,
+        error: {
+          code: 'agent-context-expired',
+          message: expect.stringContaining('live main engine Shell tool call'),
+        },
+      };
+      expect(outcomes).toEqual([refusal, refusal, expect.objectContaining({ ok: true })]);
+      expect(captures).toEqual(['second-shell']);
+    } finally {
+      await engines.close();
+    }
   });
 
   it('refuses gateway tools to Claude Code sub-agents through a PreToolUse hook', async () => {

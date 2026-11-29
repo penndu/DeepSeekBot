@@ -8,6 +8,7 @@ import type { BridgeCall } from '../src/client/bridge.js';
 import { zhTranslate } from '../src/client/locale.js';
 import { TeamWorkbench } from '../src/client/team-workbench.js';
 import type { TeamRole } from '../src/client/team-roles-bridge.js';
+import { openTeamWorkbenchSection } from '../src/client/team-workbench/section-request.js';
 import {
   RoleBotScope,
   draftChanged,
@@ -373,6 +374,30 @@ it('offers a read retry when the reload after a stale role fails', async () => {
   expect(save()!.disabled).toBe(false);
 });
 
+it('keeps the current Bot access view usable when the directory includes audited rows', async () => {
+  const reads: unknown[] = [];
+  const call = workbench({
+    botAccessDirectory: () => ({
+      ok: true,
+      value: [
+        { slug: 'lobby', displayName: 'Lobby' },
+        { slug: 'foreign-private', displayName: 'Foreign private', requiresAudit: true },
+      ],
+    }),
+    botAccessRoles: (args) => {
+      reads.push(args['slug']);
+      return args['slug'] === 'lobby'
+        ? { ok: true, value: access.lobby }
+        : { ok: false, error: { code: 'bot-not-found', message: 'bot-not-found' } };
+    },
+  });
+  await act(async () => root.render(<TeamWorkbench call={call} t={zhTranslate} />));
+  await act(async () => host.querySelector<HTMLButtonElement>('[data-team-nav="bots"]')!.click());
+  expect(reads).toEqual(['lobby']);
+  expect(host.querySelector('[data-team-bot-detail="lobby"]')).not.toBeNull();
+  expect(host.querySelector('[data-team-bots-retry]')).toBeNull();
+});
+
 it('keeps the retry for unread Bots visible when a filter matches nothing', async () => {
   const call = workbench({
     roleBotScope: () => ({ ok: true, value: scope() }),
@@ -489,4 +514,32 @@ it('keeps the saved selection when a pre-save read completes late', async () => 
   await act(async () => releaseRead?.());
   expect(row('dispatch').dataset['teamBotScopeOn']).toBe('true');
   expect(save()).toBeNull();
+});
+
+it('applies every jump to a Bot, including a repeat jump to the same Bot', async () => {
+  const call = workbench({
+    botAccessDirectory: () => ({
+      ok: true,
+      value: Object.values(access).map(({ slug, displayName }) => ({ slug, displayName })),
+    }),
+    botAccessRoles: (args) => ({ ok: true, value: access[args['slug'] as string] }),
+  });
+  const panels = { available: () => true, open: vi.fn(), subscribe: () => () => undefined };
+  const settle = async () => {
+    for (let i = 0; i < 8; i++) await act(async () => Promise.resolve());
+  };
+  await act(async () => root.render(<TeamWorkbench call={call} t={zhTranslate} />));
+  await settle();
+  await act(async () =>
+    openTeamWorkbenchSection(panels, () => undefined, 'bots', { botSlug: 'dispatch' }),
+  );
+  await settle();
+  expect(host.querySelector('[data-team-bot-detail="dispatch"]')).not.toBeNull();
+  await act(async () => host.querySelector<HTMLButtonElement>('[data-team-bot="vip"]')!.click());
+  expect(host.querySelector('[data-team-bot-detail="vip"]')).not.toBeNull();
+  await act(async () =>
+    openTeamWorkbenchSection(panels, () => undefined, 'bots', { botSlug: 'dispatch' }),
+  );
+  await settle();
+  expect(host.querySelector('[data-team-bot-detail="dispatch"]')).not.toBeNull();
 });

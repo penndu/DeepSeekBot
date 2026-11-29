@@ -1,10 +1,19 @@
+import { coversBot } from '../../team-policy/external-contact.js';
+import {
+  externalContactStatuses,
+  type ExternalContactList,
+} from '@botharness/host-protocol/external-contacts';
 import type {
   ExternalContactAccess,
   HostExternalRole,
 } from '@botharness/host-protocol/external-roles';
 import type { MessagingConnectionsView } from '@botharness/host-protocol/messaging-connections';
 import { asSlug, invalidInput, type BridgeResult } from '../../kernel/method-utils.js';
-import { pairingReviewInput, type PairingRequest } from '../../messaging/pairing.js';
+import {
+  pairingReviewInput,
+  type PairingRequestsResult,
+  type PairingReviewResult,
+} from '../../messaging/pairing.js';
 import {
   externalRoleChangeSchema,
   senderAccessInput,
@@ -102,9 +111,18 @@ export type MessagingBridgeMethods = {
       delivery: import('../../messaging/failure-alerts.js').FailureAlertDelivery;
     }>
   >;
-  pairingReview(payload: unknown): Promise<BridgeResult<{ pairing: PairingRequest }>>;
+  pairingRequests(payload: unknown): Promise<BridgeResult<PairingRequestsResult>>;
+  pairingReview(payload: unknown): Promise<BridgeResult<PairingReviewResult>>;
   externalRoles(): Promise<BridgeResult<{ roles: HostExternalRole[] }>>;
   externalRoleChange(payload: unknown): Promise<BridgeResult<{ role: HostExternalRole }>>;
+  externalContacts(
+    payload: unknown,
+    managedSlugs?: string[],
+  ): Promise<BridgeResult<ExternalContactList>>;
+  externalContactBlock(
+    payload: unknown,
+    managedSlugs?: string[],
+  ): Promise<BridgeResult<{ blocked: boolean }>>;
   externalContactAccess(payload: unknown): Promise<BridgeResult<ExternalContactAccess>>;
   senderAccess(payload: unknown): Promise<BridgeResult<void>>;
   channelBridges(payload: unknown): Promise<BridgeResult<ChannelBridgeSnapshot>>;
@@ -344,6 +362,46 @@ export function createMessagingBridgeMethods(
         });
       return messagingCall(async (service) => ({ role: service.externalRoleChange(input.data) }));
     },
+    externalContacts(payload, managedSlugs) {
+      const input = z
+        .object({
+          botSlugs: z.array(z.string().min(1).max(128)).max(500).optional(),
+          status: z.enum(externalContactStatuses).optional(),
+        })
+        .strict()
+        .safeParse(payload);
+      if (!input.success) return Promise.resolve(invalidInput('Invalid contact filters'));
+      if (!managedSlugs)
+        return Promise.resolve({
+          ok: false,
+          error: { code: 'permission-required', message: 'permission-required' },
+        });
+      const selected = new Set(input.data.botSlugs);
+      const slugs = selected.size
+        ? managedSlugs.filter((slug) => selected.has(slug))
+        : managedSlugs;
+      if (!slugs.length) return Promise.resolve({ ok: true, value: { contacts: [] } });
+      return messagingCall(async (service) =>
+        service.listExternalContacts(slugs, managedSlugs, input.data.status),
+      );
+    },
+    externalContactBlock(payload, managedSlugs) {
+      const input = z
+        .object({
+          slug: z.string().min(1).max(128),
+          contactId: z.string().regex(/^[a-f0-9]{64}$/u),
+          blocked: z.boolean(),
+        })
+        .strict()
+        .safeParse(payload);
+      if (!input.success) return Promise.resolve(invalidInput('Invalid contact block'));
+      if (!managedSlugs?.includes(input.data.slug))
+        return Promise.resolve({
+          ok: false,
+          error: { code: 'permission-required', message: 'permission-required' },
+        });
+      return messagingCall(async (service) => service.changeExternalContactBlock(input.data));
+    },
     externalContactAccess(payload) {
       const input = z
         .object({
@@ -366,15 +424,52 @@ export function createMessagingBridgeMethods(
         service.senderAccess(input.data.slug, input.data.input),
       );
     },
+    pairingRequests(payload) {
+      const input = z
+        .object({ botSlugs: z.array(z.string().min(1).max(128)).max(500).optional() })
+        .strict()
+        .safeParse(payload);
+      if (!input.success) return Promise.resolve(invalidInput('Invalid pairing request filters'));
+      const selected = new Set(input.data.botSlugs);
+      const bots = deps.registry
+        .listHistorical()
+        .filter(
+          ({ slug }) => deps.registry.get(slug) && (selected.size === 0 || selected.has(slug)),
+        );
+      return messagingCall(async (service) => {
+        const requests = bots.flatMap(({ slug }) => service.pairing.requests(slug));
+        requests.sort((a, b) => b.createdAt.localeCompare(a.createdAt) || a.id.localeCompare(b.id));
+        return { requests, count: requests.length };
+      });
+    },
     pairingReview(payload) {
       const input = z
         .object({ slug: z.string().min(1), input: pairingReviewInput })
         .strict()
         .safeParse(payload);
       if (!input.success) return Promise.resolve(invalidInput('Invalid pairing review'));
-      return messagingCall(async (service) => ({
-        pairing: await service.reviewPairing(input.data.slug, input.data.input),
-      }));
+      return messagingCall(async (service) => {
+        const pairing = await service.reviewPairing(input.data.slug, input.data.input);
+        const role =
+          pairing.status === 'approved' &&
+          pairing.chatScope === 'role' &&
+          service.pairing.reachesOtherApps(pairing.bindingId)
+            ? service.externalRoles().find(({ id }) => id === pairing.roleId)
+            : undefined;
+        const otherBotSlugs = role
+          ? deps.registry
+              .listHistorical()
+              .filter(
+                ({ slug }) =>
+                  slug !== pairing.botSlug &&
+                  deps.registry.get(slug) &&
+                  coversBot(role.botScope, slug),
+              )
+              .map(({ slug }) => slug)
+              .sort()
+          : [];
+        return { pairing, otherBotSlugs };
+      });
     },
     messagingIdentity(payload) {
       const input = z

@@ -38,7 +38,7 @@ writeFileSync(
   [
     `export { createVoiceCalls } from ${JSON.stringify(join(root, 'packages/core/src/voice/calls.ts'))};`,
     `export { parseStats } from ${JSON.stringify(join(root, 'packages/core/src/voice/call-perf.ts'))};`,
-    `export { createVoiceCallHttp } from ${JSON.stringify(join(root, 'packages/core/src/voice/call-http.ts'))};`,
+    `export { createVoiceCallHttp } from ${JSON.stringify(join(root, 'packages/core/src/features/voice/call-http.ts'))};`,
     `export { speech, cough, silence, concat } from ${JSON.stringify(join(root, 'packages/core/test/voice-audio-fixtures.ts'))};`,
   ].join('\n'),
 );

@@ -192,6 +192,43 @@ it('reports actual route observations without credentials or inferring alternati
   expect(JSON.stringify(result)).not.toContain('deviceKey');
 });
 
+it('carries the probe reason for an unreachable route to the CLI', async () => {
+  const unreachable = remote('a');
+  unreachable.snapshot = {
+    ...unreachable.snapshot,
+    routes: [
+      { url: 'http://127.0.0.1:47001', status: 'verified' },
+      { url: 'https://other.ts.net', status: 'unreachable', reason: 'timeout' },
+    ],
+  };
+  expect(observedHost(unreachable).routes[1]).toEqual({
+    address: 'https://other.ts.net',
+    status: 'unreachable',
+    reason: 'timeout',
+    current: false,
+  });
+  const routes = ['http://127.0.0.1:47001', 'https://other.ts.net'];
+  const { sources } = fixture(routes);
+  const client = sources.client('a')!;
+  vi.spyOn(client, 'testRoute').mockResolvedValue(false);
+  vi.mocked(client.getSnapshot).mockReturnValue({
+    connection: { status: 'connected', route: routes[0]! },
+    routes: [
+      { url: routes[0]!, status: 'verified' },
+      { url: routes[1]!, status: 'unreachable', reason: 'refused' },
+    ],
+  });
+  await expect(
+    manageConnections(sources, { action: 'test-route', hostId: 'a', route: routes[1] }, request()),
+  ).resolves.toEqual({
+    hostId: 'a',
+    route: 'https://other.ts.net',
+    verified: false,
+    reason: 'refused',
+  });
+  sources.close();
+});
+
 it('removes only the selected browser connection, persists first and never revokes a Host grant', async () => {
   const { sources, values } = fixture();
   const first = vi.spyOn(sources.client('a')!, 'api');

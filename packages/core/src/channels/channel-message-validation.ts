@@ -14,7 +14,7 @@ import { isChannelVoiceCallRecord } from './voice-call-record.js';
 import { isChannelAttachmentRef, isChannelClearedAttachment } from '../attachments/ref.js';
 import { privateRequestSchema } from '../credentials/contracts.js';
 import { isTakeoverRequestCard, isTakeoverResolution } from '../takeover/contracts.js';
-import { PRIVATE_REFERENCE } from '../credentials/references.js';
+import { PRIVATE_REFERENCE } from '../kernel/private-references.js';
 import { isValidChannelId } from './channel-record.js';
 import {
   isChannelMessageAuthor,
@@ -417,6 +417,12 @@ export function isChannelMessage(value: unknown): value is ChannelMessage {
     )
       return false;
   }
+  const privateAccessNotice = message['privateAccessNotice'];
+  if (
+    privateAccessNotice !== undefined &&
+    (privateAccessNotice !== true || (message['author'] as ChannelMessageAuthor)?.kind !== 'system')
+  )
+    return false;
   const memberDeparture = message['memberDeparture'];
   if (
     message['managementGrant'] !== undefined &&
@@ -517,6 +523,7 @@ export function isChannelMessage(value: unknown): value is ChannelMessage {
   } else if (
     (message['author'] as ChannelMessageAuthor)?.kind === 'system' &&
     message['managementGrant'] === undefined &&
+    privateAccessNotice === undefined &&
     !(
       typeof message['onboardingWelcome'] === 'object' &&
       message['onboardingWelcome'] !== null &&

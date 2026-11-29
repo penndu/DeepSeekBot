@@ -14,6 +14,7 @@ import { humanAvatarVersionOf } from '@botharness/host-client/human-profile';
 import * as channelHost from '@botharness/host-client/channel-messages';
 import * as channels from '@botharness/host-client/channel-management';
 import { HostAnswerInvalid } from '@botharness/host-client/host-answer';
+import { isPrivateAccessNoticeChannel } from '@botharness/host-protocol/wire';
 import { type GenuiMessageReply } from '../../bridge.js';
 import { type ChannelSkillInvocationToken, type GroupMemberWakePolicy } from '../../bridge.js';
 import { type AllBotPreview, type AllBotMention } from '../../bridge.js';
@@ -166,7 +167,11 @@ export function parseChannelRecord(value: unknown): ChannelSummary | undefined {
       : {}),
     ...(type === 'dm' &&
     Array.isArray(record['humanParticipants']) &&
-    stringArray(record['humanParticipants']).length === 2
+    (stringArray(record['humanParticipants']).length === 2 ||
+      isPrivateAccessNoticeChannel({
+        id,
+        humanParticipants: stringArray(record['humanParticipants']),
+      }))
       ? { humanParticipants: stringArray(record['humanParticipants']) }
       : {}),
     createdAt: typeof createdAt === 'string' ? createdAt : '',

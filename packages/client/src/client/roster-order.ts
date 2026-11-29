@@ -1,4 +1,4 @@
-import { isHumanDmChannel } from './channel-kind.js';
+import { isRosterHumanChannel } from './channel-kind.js';
 import type { BotModeSortMode } from '@botharness/host-client/shared/bot-mode-settings';
 import { reconcileOrder, sameIds } from './roster.js';
 import type { TopOrderEntry } from './roster.js';
@@ -286,7 +286,7 @@ export function resolvePinnedChannelIds(
   for (const pin of pins) {
     const channel = byId.get(pin) ?? dmByBotSlug.get(pin);
     if (channel === undefined || seen.has(channel.id)) continue;
-    if (channel.type === 'dm' && channel.botSlug === undefined && !isHumanDmChannel(channel))
+    if (channel.type === 'dm' && channel.botSlug === undefined && !isRosterHumanChannel(channel))
       continue;
     seen.add(channel.id);
     resolved.push(channel.id);
@@ -300,7 +300,7 @@ export function flatRosterChannelIds(
 ): string[] {
   return channels.flatMap((channel) => {
     if (pinnedChannelIds.has(channel.id)) return [];
-    if (channel.type === 'group' || isHumanDmChannel(channel)) return [channel.id];
+    if (channel.type === 'group' || isRosterHumanChannel(channel)) return [channel.id];
     if (channel.botSlug === undefined) return [];
     return [channel.id];
   });

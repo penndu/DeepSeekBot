@@ -27,6 +27,7 @@ import {
   isConnectRoute,
   isLoopbackRoute,
 } from '@botharness/host-protocol/route';
+import { moveRoute } from '@botharness/host-client/learned-routes';
 import { shownHostName } from '@botharness/host-client/ui/design/host-look';
 
 function routeLabel(route: string, t: BotHarnessTranslate) {
@@ -113,7 +114,7 @@ function HostDetailsSession({
         setUnknown('outcome' in result && result.outcome === 'unknown');
         setLockUnavailable(false);
         setConfirm(undefined);
-        if (input.action !== 'select-route') await load();
+        if (input.action !== 'select-route' && input.action !== 'order-routes') await load();
       }
     } catch (error) {
       if (live.current) {
@@ -155,6 +156,8 @@ function HostDetailsSession({
     }
   };
   const observed = observedHost(remote);
+  const orderRoutes = (routes: string[]) =>
+    perform({ action: 'order-routes', routes, confirm: true });
   const devices = managed?.devices.filter((device) => !device.revoked) ?? [];
   const mutationBlocked =
     busy ||
@@ -190,8 +193,20 @@ function HostDetailsSession({
             title={t('connections.hosts.preference')}
             summary={t('connections.hosts.preferenceScope')}
             detail={
-              observed.routeChangePending || observed.routePreference !== 'automatic' ? (
+              observed.customRouteOrder ||
+              observed.routeChangePending ||
+              observed.routePreference !== 'automatic' ? (
                 <>
+                  {observed.customRouteOrder ? (
+                    <Button
+                      variant="outline"
+                      size="sm"
+                      disabled={busy}
+                      onClick={() => void orderRoutes([])}
+                    >
+                      {t('connections.hosts.resetOrder')}
+                    </Button>
+                  ) : null}
                   {observed.routeChangePending ? (
                     <Note>{t('connections.hosts.switchPending')}</Note>
                   ) : null}
@@ -240,21 +255,49 @@ function HostDetailsSession({
               />
             }
           />
-          {observed.routes.map((route) => (
+          {observed.routes.map((route, index) => (
             <ListCardItem
               key={route.address}
               leading={<Icon name="link" />}
               title={route.address}
               summary={t(`connections.hosts.${route.current ? 'current' : route.status}`)}
               trailing={
-                <Button
-                  variant="outline"
-                  size="sm"
-                  disabled={busy}
-                  onClick={() => void perform({ action: 'test-route', route: route.address })}
-                >
-                  {t('connections.hosts.testRoute')}
-                </Button>
+                <>
+                  {([-1, 1] as const).map((offset) => {
+                    if (!observed.routes[index + offset]) return null;
+                    const label = t(
+                      offset < 0 ? 'connections.hosts.moveUp' : 'connections.hosts.moveDown',
+                    );
+                    return (
+                      <Button
+                        key={offset}
+                        variant="outline"
+                        size="sm"
+                        aria-label={`${label}, ${route.address}`}
+                        disabled={busy}
+                        onClick={() =>
+                          void orderRoutes(
+                            moveRoute(
+                              observed.routes.map(({ address }) => address),
+                              index,
+                              offset,
+                            ),
+                          )
+                        }
+                      >
+                        {label}
+                      </Button>
+                    );
+                  })}
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    disabled={busy}
+                    onClick={() => void perform({ action: 'test-route', route: route.address })}
+                  >
+                    {t('connections.hosts.testRoute')}
+                  </Button>
+                </>
               }
             />
           ))}

@@ -1,7 +1,7 @@
 import type { ApprovalDecider } from '../team/approval-contract.js';
 import { z } from 'zod';
 
-import { PRIVATE_FIELD_ID } from './references.js';
+import { PRIVATE_FIELD_ID } from '../kernel/private-references.js';
 
 export const privateRequestSchema = z
   .strictObject({

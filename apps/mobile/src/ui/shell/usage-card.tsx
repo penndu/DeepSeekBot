@@ -19,11 +19,21 @@ export type Loaded<T> =
   | { status: 'failed'; error: string; value?: T | undefined };
 
 export function useLoaded<T, N>(load: (() => Promise<T>) | undefined) {
-  const [state, setState] = useState<Loaded<T>>({ status: 'loading' });
+  const [state, setState] = useState<Loaded<T>>(
+    load === undefined ? { status: 'failed', error: '' } : { status: 'loading' },
+  );
   const latest = useRef(0);
   const read = useCallback(
     (next: (() => Promise<T>) | undefined = load) => {
-      if (next === undefined) return () => undefined;
+      if (next === undefined) {
+        latest.current += 1;
+        setState((current) =>
+          current.status === 'failed' && current.error === ''
+            ? current
+            : { status: 'failed', error: '', value: current.value },
+        );
+        return () => undefined;
+      }
       const id = ++latest.current;
       const live = () => latest.current === id;
       setState((current) => ({ status: 'loading', value: current.value }));
@@ -81,8 +91,10 @@ export function UsageBars({
   on = 'sheet',
   selected,
   onSelect,
+  unavailable = false,
 }: {
   days: readonly Day[] | undefined;
+  unavailable?: boolean;
   height: number;
   on?: LayerName;
   selected?: number | undefined;
@@ -96,7 +108,9 @@ export function UsageBars({
       colors={[theme.color.accent]}
       height={height}
       empty={theme.layer[on].inset}
-      accessibilityLabel={days === undefined ? t.usageLoading : daysLabel(days)}
+      accessibilityLabel={
+        days !== undefined ? daysLabel(days) : unavailable ? t.usageUnavailable : t.usageLoading
+      }
       selected={selected}
       {...(onSelect === undefined ? {} : { onSelect })}
     />
@@ -149,7 +163,14 @@ export function UsageCard({
           {amount === undefined ? '—' : amount}
           <Text tone="muted">{t.usageUnit}</Text>
         </Text>
-        {theme.largeText ? null : <UsageBars days={week?.days} height={chart.spark} on={on} />}
+        {theme.largeText ? null : (
+          <UsageBars
+            days={week?.days}
+            height={chart.spark}
+            on={on}
+            unavailable={state.status === 'failed'}
+          />
+        )}
       </Pressable>
       {state.status === 'loading' && state.value === undefined ? (
         <Text
@@ -170,18 +191,20 @@ export function UsageCard({
           }}
         >
           <Text variant="meta" tone="danger" style={{ flex: 1 }}>
-            {`${t.usageFailed} ${state.error}`}
+            {load === undefined ? t.usageUnavailable : `${t.usageFailed} ${state.error}`}
           </Text>
-          <Pressable
-            accessibilityRole="button"
-            accessibilityLabel={t.tryAgain}
-            onPress={() => read()}
-            style={{ minHeight: theme.touch, justifyContent: 'center' }}
-          >
-            <Text tone="accent" strong>
-              {t.tryAgain}
-            </Text>
-          </Pressable>
+          {load === undefined ? null : (
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel={t.tryAgain}
+              onPress={() => read()}
+              style={{ minHeight: theme.touch, justifyContent: 'center' }}
+            >
+              <Text tone="accent" strong>
+                {t.tryAgain}
+              </Text>
+            </Pressable>
+          )}
         </View>
       ) : null}
     </View>

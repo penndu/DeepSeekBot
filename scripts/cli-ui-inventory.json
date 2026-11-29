@@ -1332,7 +1332,7 @@
     },
     {
       "id": "team-bot-access",
-      "description": "Team workbench Bot access by Host Role. List the Bots in the Bot section with bots access-directory and read the roles and invited members that can use one with bots access-roles <slug>. Read a role's Bots this role can use with roles bot-scope <roleId> and change it with roles bot-scope-set <roleId> --expected-revision <n> --set all or --expected-editable-bots-revision <token> --set selected:<slugs>. Read a role’s Channel links with roles channels <roleId> and a Bot’s internal members, recent DMs and Channels with bots channels <slug>.",
+      "description": "Team workbench Bot access by Host Role. List the Bots in the Bot section with bots access-directory and read the roles and invited members that can use one with bots access-roles <slug>. Read a role's Bots this role can use with roles bot-scope <roleId> and change it with roles bot-scope-set <roleId> --expected-revision <n> --set all or --expected-editable-bots-revision <token> --set selected:<slugs>. Read a role’s Channel links with roles channels <roleId> and a Bot’s internal members, recent DMs and Channels with bots channels <slug>. Open Bot rows flagged requiresAudit (the Bot detail's audit warning and its 查看 confirmation with an optional reason) with private open bot <slug> --reason <text>, and page older messages of the returned viewId with private page <viewId> --before <messageId>.",
       "scope": "Host / Human",
       "surfaces": [
         "setting:packages/client/src/client/team-workbench/bot-members-tab.tsx:{channel.name}",
@@ -1356,7 +1356,7 @@
     },
     {
       "id": "team-members",
-      "description": "Host-owned Team mode, member credentials, public Channels and local member evaluation. The Team workbench 内部成员 page turns internal member mode on and off with team-mode on|off, toggles HTTP sign-in with team-mode insecure-http on|off --confirm, and sets invite link expiry and the default role for new members with team-mode member-settings --invite-lifetime-minutes <minutes> --default-role <roleId>; team-mode status reads them back. Read the Team workbench role capabilities, holders and a member's effective permissions with roles list, members list and roles effective <username>; change a capability with roles update. Read Channel members with channels. Read Channel permission tables with channels policy <id> and replace them with channels policy <id> --policy-stdin. Set Channel approval rules (the Team workbench 审批 tab and the see/decide rows of the permission table) with --see-approvals, --decide-approvals and --use-channel-approvals. Use channels bots <id> to read the Bot settings, or add <botSlug> and --audience, --block-human or --unblock-human to update them. Read Host Role model grants with roles list and models allowed. Write provider and exact model grants with roles create or roles update using --model-providers and --models.",
+      "description": "Host-owned Team mode, member credentials, public Channels and local member evaluation. The Team workbench 内部成员 page turns internal member mode on and off with team-mode on|off, toggles HTTP sign-in with team-mode insecure-http on|off --confirm, and sets invite link expiry and the default role for new members with team-mode member-settings --invite-lifetime-minutes <minutes> --default-role <roleId>; team-mode status reads them back. Read the Team workbench role capabilities, holders and a member's effective permissions with roles list, members list and roles effective <username>; change a capability with roles update. Read Channel members with channels. List Team workbench Channels with channels workbench and open rows flagged requiresAudit (the Channel detail's audit warning and its 查看 confirmation) with private open channel <id> --reason <text>. The owner reads the read-only Private access notices Channel with channels and channel-timeline <channelId>. Read Channel permission tables with channels policy <id> and replace them with channels policy <id> --policy-stdin. Set Channel approval rules (the Team workbench 审批 tab and the see/decide rows of the permission table) with --see-approvals, --decide-approvals and --use-channel-approvals. Use channels bots <id> to read the Bot settings, or add <botSlug> and --audience, --block-human or --unblock-human to update them. Read Host Role model grants with roles list and models allowed. Write provider and exact model grants with roles create or roles update using --model-providers and --models.",
       "scope": "Host / Human",
       "surfaces": [
         "route:packages/core/src/features/team/mount.ts:'/api/botharness/team-as'",
@@ -1416,6 +1416,66 @@
       ]
     },
     {
+      "id": "team-external-contacts",
+      "description": "List external contacts for managed Bots, filter by Bot and status, and set or remove a Bot-wide person block.",
+      "scope": "Host",
+      "surfaces": [
+        "setting:packages/client/src/client/team-workbench/bot-contacts-tab.tsx:{contactName(contact)}",
+        "setting:packages/client/src/client/team-workbench/external-contacts-section.tsx:{botName(bot.slug)}",
+        "setting:packages/client/src/client/team-workbench/external-contacts-section.tsx:{botName(slug)}",
+        "setting:packages/client/src/client/team-workbench/external-contacts-section.tsx:{t('team.externalContacts.noAccess')}"
+      ],
+      "commands": ["external-contacts", "external-contact-block", "external-contact-unblock"]
+    },
+    {
+      "id": "team-pairing-requests",
+      "description": "List pending Chat pairing requests and their count by Bot. Approve with a Host external role, re-approve an existing pairing, or reject.",
+      "scope": "Host",
+      "surfaces": [
+        "setting:packages/client/src/client/team-workbench/pairing-request-dialogs.tsx:{appOnlyText(t, request)}",
+        "setting:packages/client/src/client/team-workbench/pairing-request-dialogs.tsx:{other.name}",
+        "setting:packages/client/src/client/team-workbench/pairing-request-dialogs.tsx:{t('team.requests.approvedNone')}",
+        "setting:packages/client/src/client/team-workbench/pairing-request-dialogs.tsx:{t('team.requests.reach.all')}",
+        "setting:packages/client/src/client/team-workbench/pairing-request-dialogs.tsx:{t('team.requests.reach.only', { bot })}",
+        "setting:packages/client/src/client/team-workbench/pairing-request-dialogs.tsx:{t('team.requests.reach.pick')}",
+        "setting:packages/client/src/client/team-workbench/pairing-request-dialogs.tsx:{t('team.requests.role')}",
+        "setting:packages/client/src/client/team-workbench/pairing-requests-section.tsx:{t('team.externalContacts.title')}",
+        "setting:packages/client/src/client/team-workbench/pairing-requests-section.tsx:{t('team.requests.app')}",
+        "setting:packages/client/src/client/team-workbench/pairing-requests-section.tsx:{t('team.requests.bot')}",
+        "setting:packages/client/src/client/team-workbench/pairing-requests-section.tsx:{t('team.requests.conversation')}",
+        "setting:packages/client/src/client/team-workbench/pairing-requests-section.tsx:{t('team.requests.expires')}",
+        "setting:packages/client/src/client/team-workbench/pairing-requests-section.tsx:{t('team.requests.reference')}",
+        "setting:packages/client/src/client/team-workbench/pairing-requests-section.tsx:{t('team.requests.requested')}"
+      ],
+      "commands": ["pairing-requests", "pairing-review"]
+    },
+    {
+      "id": "team-bot-contacts-panel",
+      "description": "Advanced-mode Bot contacts sub-panel for one Bot. List its external contacts by status with external-contacts --bot-slugs <bot-id> --contact-status <status>; block or unblock with external-contact-block or external-contact-unblock <bot-id> --contact <contact-id>; list and review its requests with pairing-requests --bot-slugs <bot-id> and pairing-review; change a paired person's external role with pairing-review <bot-id> <pairing-id> --decision reapprove --role <role-id> after pairing-list <bot-id>; set personal exceptions with sender-access <bot-id> and a person-permissions JSON on stdin; list the roles that cover the Bot with external-roles; read internal members with bot-access channels <bot-id>.",
+      "scope": "Host",
+      "surfaces": [
+        "setting:packages/client/src/client/team-workbench/bot-contact-role-dialog.tsx:{t('team.botContacts.app')}",
+        "setting:packages/client/src/client/team-workbench/bot-contact-role-dialog.tsx:{t('team.botContacts.role')}",
+        "setting:packages/client/src/client/team-workbench/bot-contact-role-dialog.tsx:{t(EXCEPTION_LABEL[capability])}",
+        "setting:packages/client/src/client/team-workbench/bot-contacts-panel.tsx:{requesterName(request)}",
+        "setting:packages/client/src/client/team-workbench/bot-contacts-panel.tsx:{roleText(bot.roleIds)}",
+        "setting:packages/client/src/client/team-workbench/bot-contacts-panel.tsx:{t('team.botContacts.requests.none')}",
+        "setting:packages/client/src/client/team-workbench/bot-contacts-panel.tsx:{t('team.error.load')}",
+        "setting:packages/client/src/client/team-workbench/bot-contacts-panel.tsx:{t('team.workbench.loading')}"
+      ],
+      "commands": [
+        "external-contacts",
+        "external-contact-block",
+        "external-contact-unblock",
+        "pairing-requests",
+        "pairing-review",
+        "pairing-list",
+        "sender-access",
+        "external-roles",
+        "bot-access"
+      ]
+    },
+    {
       "id": "team-external-roles",
       "description": "Host-level external roles in the Team workbench. List roles, their Bot scope, pairing capabilities and behavior rules with external-roles; create one with external-role-create --input-stdin and change its name, Bot scope, capabilities or behavior rules with external-role-update --input-stdin. Read a contact's live status and effective capabilities on a Bot with external-contact-access <bot-id> --binding <binding-id> --actor <actor-id>; list a Bot's pairings and their role with pairing-list <bot-id>.",
       "scope": "Host",
@@ -1434,6 +1494,26 @@
         "external-role-create",
         "external-role-update",
         "external-contact-access"
+      ]
+    },
+    {
+      "id": "team-overview",
+      "description": "Team workbench 概览 (Host Owner). Onboarding steps tick from live state: connect IM with im-connections; whether pairing is required and the default approval role from senderPolicy in messaging-grants <bot-id>; contact roles with external-contacts; internal member mode with team-mode status. The summary for a Host in use reads pending requests with pairing-requests, blocked contacts with external-contacts --contact-status blocked and recent changes with audit list.",
+      "scope": "Host",
+      "surfaces": [
+        "setting:packages/client/src/client/team-workbench/overview-section.tsx:{auditLabel(t, row)}",
+        "setting:packages/client/src/client/team-workbench/overview-section.tsx:{t('team.overview.recentEmpty')}",
+        "setting:packages/client/src/client/team-workbench/overview-section.tsx:{t('team.workbench.loading')}",
+        "setting:packages/client/src/client/team-workbench/overview-section.tsx:{t(figure.title)}",
+        "setting:packages/client/src/client/team-workbench/overview-section.tsx:{t(step.title)}"
+      ],
+      "commands": [
+        "im-connections",
+        "messaging-grants",
+        "external-contacts",
+        "pairing-requests",
+        "team-mode",
+        "audit"
       ]
     },
     {

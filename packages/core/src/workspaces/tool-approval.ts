@@ -9,9 +9,10 @@ import {
   commitShellPrefixDecision,
   toolApprovalPolicy,
   type ToolApprovalPolicyOptions,
-} from '../features/approvals/tool-approval-policy.js';
+} from './tool-approval-policy.js';
 
 import type { Agent } from '@deepseek-ai/dsh-agent';
+import { engineToolExecution } from './engine-tool-execution.js';
 import type { ToolExecution } from '@deepseek-ai/dsh-tools';
 import type { ApprovalOutcome } from '@deepseek-ai/dsh-user-approval';
 
@@ -24,10 +25,7 @@ import {
   type ToolApprovalRule,
 } from './tool-approval-rules.js';
 import type { AssignmentApprovalWaitLease } from '../runtime/assignment-approval-capacity.js';
-import {
-  approvalOverrideKey,
-  reviewToolApproval,
-} from '../features/approvals/tool-approval-review.js';
+import { approvalOverrideKey, reviewToolApproval } from './tool-approval-review.js';
 import type {
   AutoRejectionOverrideResult,
   BotCreatePreview,
@@ -38,12 +36,8 @@ import type {
   ToolApprovalOriginQuery,
   ToolAutoApproval,
   TrackedCall,
-} from '../features/approvals/tool-approval-types.js';
+} from './tool-approval-types.js';
 import { toolEffects } from './tool-effects.js';
-export {
-  registerChannelToolApproval,
-  requestRequiredToolApproval,
-} from '../features/approvals/tool-approval-routing.js';
 
 export type {
   AutoRejectionOverrideResult,
@@ -55,7 +49,7 @@ export type {
   ToolApprovalRequestCard,
   ToolApprovalReview,
   ToolAutoApproval,
-} from '../features/approvals/tool-approval-types.js';
+} from './tool-approval-types.js';
 
 const STOPPED_REQUEST_MEMORY = 500;
 
@@ -204,17 +198,9 @@ export class ChannelToolApproval {
     device?: { kind: 'computer' | 'browser'; authorizationScope?: () => string } | undefined;
     signal: AbortSignal;
   }): Promise<ApprovalOutcome> {
-    const agent = {
-      id: `engine:${request.session.id}`,
-      session: request.session,
-    } as unknown as Agent;
-    const execution = {
-      name: request.toolName,
-      callId: request.callId,
-      arguments: Object.freeze(structuredClone(request.input)),
-      agent,
-      signal: request.signal,
-    } as unknown as ToolExecution;
+    const execution = engineToolExecution(request);
+    const agent = execution.agent;
+    if (agent === undefined) return 'unavailable';
     const untrack =
       request.device === undefined
         ? this.track(execution)

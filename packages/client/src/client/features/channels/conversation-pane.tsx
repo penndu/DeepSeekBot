@@ -98,6 +98,7 @@ export function renderConversationPane({
   restoreBlocked,
   readOnlyDm,
   deletedBotDm,
+  accessNotices,
   composerDraft,
   composerEdits,
   composerSubmissions,
@@ -188,6 +189,7 @@ export function renderConversationPane({
   restoreBlocked: boolean;
   readOnlyDm: boolean;
   deletedBotDm: boolean;
+  accessNotices: boolean;
   composerDraft: ComposerTextDraft;
   composerEdits: ComposerEdits;
   composerSubmissions: ReturnType<typeof useComposerSubmissions>;
@@ -500,7 +502,13 @@ export function renderConversationPane({
           ) : null}
           {readOnlyDm && selectedIds === undefined ? (
             <div className="bh-bot-dm-readonly">
-              {t(deletedBotDm ? 'deletion.readOnly' : 'botDm.readOnly')}
+              {t(
+                deletedBotDm
+                  ? 'deletion.readOnly'
+                  : accessNotices
+                    ? 'privateAccess.readOnly'
+                    : 'botDm.readOnly',
+              )}
               {channel?.remoteBot === undefined
                 ? null
                 : ` · ${networkContactAvailabilityLabel(channel.remoteAvailability, t)}`}

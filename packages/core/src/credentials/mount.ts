@@ -16,7 +16,7 @@ import type { SecretMcpRecord, SecretMcpStore } from './secret-mcp-store.js';
 import { privateInputLog, privateToolFailure, privateToolOutcome } from './diagnostics.js';
 import type { DiagnosticEvents } from '../diagnostics/diagnostic-log.js';
 import { privateInputWebUrl } from './web-locator.js';
-import { fillSecretPlaceholders, privateReferenceField } from './references.js';
+import { fillSecretPlaceholders, privateReferenceField } from '../kernel/private-references.js';
 import { credentialStoreDenial, credentialStorePath, denyStoreRead } from './store-guard.js';
 import { resolveDshHome } from '../im/config-store.js';
 

@@ -107,6 +107,7 @@ import {
   imConnectionsOpener,
   teamSectionOpener,
 } from './team-workbench.js';
+import { registerBotContactsPanel } from './team-workbench/bot-contacts-panel.js';
 import { createEnvironmentPanel, openEnvironmentJoin } from './environment-panel.js';
 import { mountHostSettingsOpener } from './environment-settings-source.js';
 import { createMarketPanel } from './market-panel.js';
@@ -631,6 +632,14 @@ export function apply(ctx: ClientContext): void {
       for (const dispose of disposers) dispose();
     };
   }, 'botharness: Channel sidebar entries');
+
+  ctx.effect(
+    () =>
+      registerBotContactsPanel(call, t, dockPanels, ctx.locale, () =>
+        ctx.layout.selectPanel(PANEL_ID),
+      ),
+    'botharness: Bot contacts panel',
+  );
 
   ctx.effect(() => {
     let disposers: (() => void)[] = [];

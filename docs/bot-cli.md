@@ -9,6 +9,16 @@ Bot summaries from `list` also include `lastActivityAt` (epoch milliseconds) whe
 
 ## Usage
 
+### External contacts
+
+```sh
+deepseekbot external-contacts --bot-slugs support,sales --contact-status requested --json
+deepseekbot external-contact-block support --contact <contact-id> --json
+deepseekbot external-contact-unblock support --contact <contact-id> --json
+```
+
+Omit `--bot-slugs` to include every Bot you can manage. Status accepts `all`, `paired`, `blocked` and `requested`. Use the contact ID returned by the list. Add `--as <member>` to run as that Team member. The Host Owner and members with `bots.manageAll` can manage all Bots. Members with `im.bind` can manage contacts of their own Bots. Person blocks apply across one Bot’s Apps where the platform gives a cross-App identity. An App-scoped identity stays on its App. Unblocking removes the person block. Existing App-scoped blocks keep their effect and must be cleared through their original controls.
+
 ### Reciprocal computer relationships
 
 `relationships cancel <id> --confirm` cancels a proposal only while the owning Host still considers it pending. If a lost sync reply hid activation, it refuses with `relationship-already-active` and leaves the approved relationship and grants intact. The browser uses this condition when cleaning up cancelled enrollment; an unavailable cleanup response never triggers an unconditional retry.
@@ -1323,6 +1333,8 @@ Subscription quota comes only from what the engine reports during a turn (Codex 
 
 Bot summaries from `list` carry `orchestratorRunner: {engine, displayName, account?, model?}` for the selected Orchestrator engine; the Host supplies its name, last known account label and the model the engine last reported, and omits the field for DSH models.
 
+Claude Code and Codex shells can resolve the managed `deepseekbot` command on Windows, macOS and Linux. In a Bot's Orchestrator Session, run it from the main agent's active Shell tool call while processing a Human DM. Requests from subagents or finished Shell calls return `agent-context-expired`. Grant changes apply to subsequent requests in the open Session. Writes use the existing operation approval.
+
 When Codex asks to run a command or change files that need permission (Codex runs the Orchestrator in the Bot's own empty folder, so writing outside it asks), the Host posts the usual tool approval card in the Channel the turn came from and writes `approval/asked` and `approval/decided` into the engine's Session. `engine approvals` returns `{approvals: [{botSlug, sessionId, channelId, messageId, toolName, input, expiresAt}]}` for the cards engine Sessions are waiting on; answer one with `tool-approval-decide <channelId> --message-id <messageId> --outcome allowed-once|allowed-always-tool|rejected`. Approve lets Codex run it, a rejection is returned to Codex as a decline. `allowed-always-tool` saves a rule under Codex's own tool name (`shell` for commands, `apply_patch` for file changes), listed by `tool-approval-rules`, and later requests for that tool in the same scope are approved without a card. While a card is open, `session-transcript` reports `engine.state` `waiting-approval`.
 
 The gateway lists only `bot_send_message`, `channel_read`, `inbox_resolve`, `tool_search` and `tool_call`, so the engine's context stays small. Every other Bot-layer tool loads on demand: `tool_search` takes keywords or `select:<name>,...` and returns matching tools with their `input_schema`, and `tool_call` runs one by `name` and `arguments`. The catalog holds the Orchestrator's Bot tools (Channel actions and history, Inbox, Assignments, Groups, schedules, GenUI cards, Memory branches), the engine-only Memory tools `memory_list`, `memory_read` and `memory_write` (confined to the Bot's Memory folder by the same path rules as the Memory commands: never `.git`, and `memory_write` writes only `.md` files), Todo, and the Bot Browser and Computer when the Bot's Browser or Computer Access is on. DSH generic tools (shell, files, web) are never listed or found; the engine uses its own. A call runs the existing tool inside the engine Session with the same checks as a DSH Agent: the Session must still belong to the Bot, a tool that needs Human approval (for example `bot_create`) and the first Browser or Computer action of a Session post the usual approval card (`always allow` works as for DSH). The gateway allows the Channels of this turn’s accepted Source Events, including steered messages. The Bot must still be a member of the destination Channel. The gateway refuses out-of-scope `channel_id` values and destination arguments such as `bot_id`, including inside `tool_call` arguments. `engine tools <bot>` returns the same catalog the engine searches (`{tools: [{name, description}]}`, or with `--query` the matches and their `input_schema`); `engine tool <bot> <name> --args-stdin` runs an engine-only tool (`memory_*`, Todo, Browser, Computer) without the model and returns `{bot, tool, result}`. Run the other Bot tools without the model with `bot tool`. Credential requests (`ask_secret` and the `secret_*` tools) are not offered to engines yet.
@@ -1375,9 +1387,13 @@ deepseekbot connection-host <host-id> sign-out --client-id <id> --confirm
 deepseekbot connection-host <host-id> read-operation --client-id <id>
 deepseekbot connection-host <host-id> read-previous-operation --client-id <id>
 deepseekbot connection-host <host-id> select-route <origin-or-automatic> --client-id <id> --confirm
+deepseekbot connection-host <host-id> order-routes <first-origin> [next-origin ...] --client-id <id> --confirm
+deepseekbot connection-host <host-id> order-routes default --client-id <id> --confirm
 ```
 
-`select-route` persists the preference in the selected browser’s existing Host record before switching after active requests finish. A manual origin must already be eligible and never silently fails over. Pass `automatic` to restore the existing policy without widening route eligibility. `connection-hosts` reports saved preference, pending switch and actual current route separately. Only this Client/Host is affected; mobile connection details use the same HostClient behavior and their own canonical persistence owner.
+`select-route` persists the preference in the selected browser’s existing Host record before switching after active requests finish. A manual origin must already be eligible and never silently fails over. Pass `automatic` to use the saved fallback order without widening route eligibility. `connection-hosts` reports saved preference, pending switch and actual current route separately. An unreachable route carries a `reason` when the probe knows why: `timeout`, `refused`, `no-route`, `host-not-found`, `tls`, `offline`, `computer-offline`, `dropped` or `host-error`. `test-route` returns the same `reason` with `verified: false`. Only this Client/Host is affected; mobile connection details use the same HostClient behavior and their own canonical persistence owner.
+
+`order-routes` saves eligible addresses in the order given, with unlisted addresses following in default order. Pass `default` to restore LAN, Tailscale, then Connect. A pinned route takes precedence until you return to automatic. Read the resulting ordered list with `connection-hosts`.
 
 `plan-*` reads the named Host before changing anything and reports whether the operation can disconnect this Client. Choose `--handover <trusted-origin>` to verify an existing alternative, explicitly save that Client’s manual route preference, wait for its active connection and read back the exact Host before writing. Without a usable alternative, `--confirm-disconnect` acknowledges loss of access; `--confirm` remains required. Stopping a private route requires its `quick` or `custom` ID and preserves other routes. Sign-out uses that Host’s account owner; relationship disconnection and individual device revocation keep their separate effects.
 
@@ -2514,7 +2530,9 @@ printf '%s' '{"version":1,"session":"agent-qa-0001","entries":[{"ts":17800000000
 
 `doctor` also consumes diagnostic completeness: an unavailable primary warns with `log-unavailable` and skips the error count; a missing home retains `not-found`. A readable log with known evidence gaps warns with `partial-evidence`, and any displayed count is only the observed count, with the same completeness metadata.
 
-With `--host`, `doctor` reads the running DSH version through the Tobs UI Plugin, independently of the main Tobs bridge. An unsupported runtime reports `unsupported-dsh-version`, `supportedDshRange` and `recommendedDshVersion`. If the diagnostic log route is missing, `plugin-not-loaded` prompts you to check whether Tobs is enabled in that Profile and restart. On older or offline installations the DSH version, when available, describes the CLI's local installation.
+With `--host`, `doctor` reads the running DSH and Tobs versions through the independent Tobs UI Plugin. When the diagnostic log route returns HTTP 404, `unsupported-dsh-version` flags a possible mismatch and shows the supported range and suggested recovery version. `plugin-not-loaded` flags the missing route when a mismatch could not be established.
+
+Read the Host and Client logs with `diagnostic-logs` and export them with `diagnostic-logs-export`. Use `bug-report` to prepare a diagnostics ZIP and a GitHub issue link. Run `doctor` and copy its `analysisPrompt` for another assistant to review the versions and a short log excerpt. The `next` commands in the `doctor` report list the `--host`, `--token-file` and `--home` options you passed as placeholders; fill in the same values, which the report leaves out so it can be shared. When the Host is disconnected, run the `--offline` commands on the Host machine itself with that Host’s `--home`; on another machine they read that machine’s local Profile instead.
 
 `diagnostic-logs` returns newest entries first (`source`, `category`, `level`, `code`, `session`, `fields`) and `source` (`host` or `offline`); like the export it falls back to reading `logs.db` directly, with `--offline` and `--home` for the same purpose. The export ZIP holds `manifest.json` (range, versions, counts, redaction hits), `logs.jsonl` and a readable `timeline.txt`; home paths, tokens, secrets and emails are replaced, and the file is created exclusively. When the Host cannot be reached, cannot log in, or the plugin did not load, `diagnostic-logs-export` reads `$DSH_HOME/botharness/logs.db` directly and builds the same redacted ZIP; `--offline` skips the Host, `--home` points at another DSH home, and the result reports `source: "offline"` with the `fallback` reason. Besides Client entries, the log holds one `bot-turn` row per Bot turn (model, first-token and total time, steps, tool calls and errors, outcome; no message text), one `messaging-inbound` row per IM event (`handled`, `skipped` with a reason, or `refused`), and the Host's structured `{"event","phase"}` lines such as `messaging-outbox` as fielded rows. `diagnostic-log-record` writes Client entries the way the Web Client does, for agent QA; refusals are `invalid-report`, `report-too-large`, `rate-limited` (600 entries per minute) and `persistence-unavailable`.
 
@@ -2625,7 +2643,7 @@ Add `--wait` to include the first observed control connection result in `private
 
 `deepseekbot private-connect --relay-admission v3` lists the approved devices whose old app builds would lose access and returns a `revision`. Run `deepseekbot private-connect --relay-admission v3 --confirm --revision <revision>` with the revision you reviewed to permanently switch to per-device admission and retire the shared token. If the list changes, the Host returns `private-relay-migration-devices-changed`. List the devices again before confirming. Affected devices can reconnect after updating their app. `deepseekbot devices` reports `privateRelay.admissionMode` as `shared` or `per-device`.
 
-If the relay already uses per-device admission, preview and confirm succeed with `private-relay-already-per-device` and explain that no migration is needed. A connected v1/v2-only relay returns `private-relay-v3-unsupported` and asks for a v3 upgrade. If a relay returns HTTP 403 for the saved device bearer, `device-probe` reports `device-revoked`. A pairing saved before migration first tries the shared bearer and can report the same result when its derived device bearer is also refused.
+If the relay already uses per-device admission, preview and confirm succeed with `private-relay-already-per-device` and explain that no migration is needed. A connected v1/v2-only relay returns `private-relay-v3-unsupported` and asks for a v3 upgrade. If an updated relay confirms that the saved device bearer has no current admission, `device-probe` reports `device-unknown`. A pairing saved before migration tries the shared bearer first. A plain HTTP 403 or an offline computer leaves the pairing retryable.
 
 With a configured private relay, `device-revoke` also reports `relayAdmission`. `removed` means the v3 relay acknowledged the update. `pending` means the Host revoked the device and the relay update still needs confirmation. `legacy` means the connected relay uses v1/v2 shared admission.
 
@@ -2724,6 +2742,19 @@ role sources. Active invitees are visible to callers with `members.manage`. A pr
 Both Channel reads return JSON and accept `--as <username>`. `roles channels` requires `roles.manage` or `members.manage`. It returns `autoJoin` for public and matching role-visible Channels, and `overrides` for Channels with a policy row for the role. Entries can appear in both groups and identify the Channel and its `permissions` tab. Private Channels require an invitation.
 
 `bots channels` uses the same Bot owner and manager rules as `bots access-roles`. It returns readable `channels`, `dmMembers` who can currently DM the Bot, and `recentInteractions`. Callers without `members.manage` see only their own entry in `dmMembers`. Recent interactions are metadata from the caller’s readable internal DMs with the Bot. The result includes the latest non-notice message timestamp per DM from the past 30 days, newest first, up to 20 entries.
+
+#### Private content in the Team workbench
+
+```bash
+deepseekbot bots access-directory
+deepseekbot channels workbench
+deepseekbot private open bot <slug> [--reason <text>]
+deepseekbot private open channel <id> [--reason <text>]
+```
+
+These online commands support `--as <username>`. The workbench lists omit other members’ private Bots and private Channels the caller has not joined, unless the caller is the Owner or has `privateContent.view` and is allowed to inspect the content owner under the existing role ceiling. These extra entries contain metadata and `requiresAudit: true`. A private Channel the caller has joined uses the ordinary read path.
+
+Each audited open appends one audit record and sends each content owner a system message in their read-only Private access notices Channel. Listing and pagination do not append audit records. An ordinary member who tries `private open` receives `permission-required`. `channels.manageAll` does not grant access to private Channel content.
 
 `--deny` lists permissions the role denies. A deny on any of a member's roles wins over an allow on another; a role cannot allow and deny the same permission. `roles effective [<username>]` shows each permission as granted, denied or unset with the roles it comes from; without a username it shows your own.
 

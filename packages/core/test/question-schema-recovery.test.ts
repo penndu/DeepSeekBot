@@ -12,7 +12,7 @@ import { commitMessagingDefaults, messagingDefaults } from '../src/messaging/def
 import { groupReceptionPolicy } from '../src/messaging/permissions/index.js';
 import { readMessagingIdentity } from '../src/messaging/identity.js';
 import type { QuestionDelivery } from '../src/messaging/question-messaging.js';
-import { createPersonaBotRegistry } from '../src/bots/registry.js';
+import { createPersonaBotRegistry } from '../src/features/personabots/registry-creation.js';
 import { createSqliteChannelStore } from '../src/channels/sqlite-store.js';
 import { createTempRoot, trackTestOwner } from './helpers.js';
 

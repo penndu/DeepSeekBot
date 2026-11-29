@@ -7,6 +7,7 @@ import type { SavedHost } from '@botharness/host-client/hosts';
 
 const clipboard = vi.hoisted(() => ({ setStringAsync: vi.fn(async () => true) }));
 const testRoute = vi.hoisted(() => vi.fn(async () => true));
+const setRouteOrder = vi.hoisted(() => vi.fn(async () => {}));
 const navigation = vi.hoisted(() => ({ back: vi.fn(), push: vi.fn() }));
 const connection = vi.hoisted(() => {
   const host: SavedHost = {
@@ -35,7 +36,7 @@ vi.mock('expo-symbols', () => ({ SymbolView: () => <i data-rn-symbol /> }));
 vi.mock('../src/host/native-carrier', () => ({ nativeCarrier: () => ({}) }));
 vi.mock('@botharness/host-client/client', () => ({ createHostClient: () => undefined }));
 vi.mock('../src/host/host-session', () => {
-  const client = { testRoute };
+  const client = { testRoute, setRouteOrder };
   return {
     useHostSession: () => ({
       saved: connection.host,
@@ -72,6 +73,37 @@ it('does not offer the Host loopback address as a route to the paired computer',
     await act(async () => root.render(<HostConnectionScreen />));
     expect(host.textContent).toContain('http://192.168.1.4:50490');
     expect(host.textContent).not.toContain('http://localhost:50490');
+  } finally {
+    await act(async () => root.unmount());
+  }
+});
+
+it('moves a saved route in the fallback order and can restore the default', async () => {
+  const host = document.createElement('div');
+  const root = createRoot(host);
+  const lan = 'http://192.168.1.4:50490';
+  const tailnet = 'https://mac.tail.ts.net';
+  try {
+    await act(async () => root.render(<HostConnectionScreen />));
+    await act(async () =>
+      host.querySelector<HTMLElement>('[data-testid="connection-move-route-up-1"]')?.click(),
+    );
+    expect(setRouteOrder).toHaveBeenCalledWith([tailnet, lan]);
+
+    connection.snapshot = {
+      ...connection.snapshot,
+      routeOrder: [tailnet, lan],
+      routes: [
+        { url: tailnet, status: 'unchecked' },
+        { url: lan, status: 'verified' },
+      ],
+    };
+    await act(async () => root.render(<HostConnectionScreen />));
+    expect(host.textContent?.indexOf(tailnet)).toBeLessThan(host.textContent?.indexOf(lan) ?? -1);
+    await act(async () =>
+      host.querySelector<HTMLElement>('[data-testid="connection-reset-route-order"]')?.click(),
+    );
+    expect(setRouteOrder).toHaveBeenLastCalledWith([]);
   } finally {
     await act(async () => root.unmount());
   }
@@ -259,6 +291,48 @@ it('explains private-only recovery without promising learned or official fallbac
     expect(host.textContent).toContain('Scan a fresh code when an address changes.');
     expect(host.textContent).not.toContain('Uses LAN first');
     expect(host.textContent).not.toContain('Addresses update from your paired computer.');
+  } finally {
+    await act(async () => root.unmount());
+  }
+});
+
+it.each([
+  ['en', 'timeout', 'Unreachable: timed out'],
+  ['en', 'refused', 'Unreachable: connection refused'],
+  ['zh', 'timeout', '无法连接：连接超时'],
+  ['zh', 'host-not-found', '无法连接：找不到此地址'],
+] as const)('says why an unreachable route failed in %s (%s)', async (language, reason, title) => {
+  interfacePreferences.setLanguage(language);
+  connection.snapshot = {
+    connection: { status: 'connected', route: 'https://mac.tail.ts.net' },
+    routes: [
+      { url: 'http://192.168.1.4:50490', status: 'unreachable', reason },
+      { url: 'https://mac.tail.ts.net', status: 'verified' },
+    ],
+  };
+  const host = document.createElement('div');
+  const root = createRoot(host);
+  try {
+    await act(async () => root.render(<HostConnectionScreen />));
+    expect(host.textContent).toContain(`${title}http://192.168.1.4:50490`);
+  } finally {
+    await act(async () => root.unmount());
+  }
+});
+
+it('leaves the testing state once the route test settles', async () => {
+  let settle: (value: boolean) => void = () => undefined;
+  testRoute.mockImplementationOnce(() => new Promise<boolean>((done) => (settle = done)));
+  const host = document.createElement('div');
+  const root = createRoot(host);
+  try {
+    await act(async () => root.render(<HostConnectionScreen />));
+    const probe = host.querySelector<HTMLElement>('[data-testid="connection-test-1"]')!;
+    await act(async () => probe.click());
+    expect(probe.textContent).toContain('Testing…');
+    await act(async () => settle(false));
+    expect(probe.textContent).toContain('Test connection');
+    expect(probe.textContent).not.toContain('Testing…');
   } finally {
     await act(async () => root.unmount());
   }
