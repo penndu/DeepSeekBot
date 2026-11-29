@@ -164,7 +164,7 @@ Enforced by: not yet enforced.
 Verification Jobs run in a fresh container per job, from a toolchain image pinned by digest, on machines we already own. No machine is added and nothing is rented.
 
 - **G15 (Linux, always on):** the primary worker and the coordinator's host (ADR-0382). CI has its own fixed slots there, separate from development lanes' `heavy` slots.
-- **BEAR-PC (Windows):** a capped second worker that runs the same containers through Docker in WSL2. Vain uses it every day, so CI takes at most one job at a time, with container CPU and memory limits and low priority, and leaves enough headroom for browsing, video and normal desktop use.
+- **BEAR-PC (Windows):** a capped second worker that runs the same containers through Docker in WSL2. Vain uses it every day, so CI takes at most one job at a time. A `.wslconfig` memory and processor cap, per-job container limits and low priority leave enough headroom for browsing, video and normal desktop use. The worker takes no new job while interactive load is high.
 - **Mac mini (always on):** runs only the macOS and iOS work of Post-merge Verification.
 
 Device work uses the existing device reservation. Rented ephemeral VMs, such as Boat through its API, are considered only if queue waits stay above a threshold.
