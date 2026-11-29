@@ -3,7 +3,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import type { PersonaBotRecord } from '../src/bots/persona-bot.js';
-import { createPersonaBotRegistry } from '../src/bots/registry.js';
+import { createPersonaBotRegistry } from '../src/features/personabots/registry-creation.js';
 import { attachOperationalModule, mountOperationalDatabase } from '../src/database/owner.js';
 import { BOT_HARNESS_SCHEMA_PLAN } from '../src/database/schema-plan.js';
 import { ApprovalTemplateDeletion } from '../src/workspaces/approval-template-deletion.js';

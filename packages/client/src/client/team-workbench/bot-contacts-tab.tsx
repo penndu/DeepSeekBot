@@ -1,7 +1,11 @@
-import { useState, type ReactElement } from 'react';
+import { Fragment, useState, type ReactElement, type ReactNode } from 'react';
 
 import { readExternalContacts } from '@botharness/host-client/external-contacts';
-import type { ExternalContact } from '@botharness/host-protocol/external-contacts';
+import type {
+  ExternalContact,
+  ExternalContactBot,
+  ExternalContactStatusFilter,
+} from '@botharness/host-protocol/external-contacts';
 import { bridgeHost, type BridgeCall } from '../bridge.js';
 import { Button } from '../ds/button.js';
 import { PanelEmptyState } from '../ds/empty-state.js';
@@ -19,18 +23,27 @@ export function BotContactsTab({
   t,
   slug,
   botName,
+  status,
+  revision = 0,
+  detail,
 }: {
   call: BridgeCall;
   t: BotHarnessTranslate;
   slug: string;
   botName: string;
+  status?: ExternalContactStatusFilter | undefined;
+  revision?: number | undefined;
+  detail?: ((contact: ExternalContact, bot: ExternalContactBot) => ReactNode) | undefined;
 }): ReactElement {
   const [contacts, setContacts] = useState<readonly ExternalContact[]>();
   const [failed, setFailed] = useState(false);
   const [attempt, setAttempt] = useState(0);
 
   const load = async (signal?: AbortSignal): Promise<void> => {
-    const result = await readExternalContacts(bridgeHost(call, signal), { botSlugs: [slug] });
+    const result = await readExternalContacts(bridgeHost(call, signal), {
+      botSlugs: [slug],
+      ...(status === undefined ? {} : { status }),
+    });
     if (signal?.aborted !== true) setContacts(result.contacts);
   };
 
@@ -44,7 +57,7 @@ export function BotContactsTab({
         if (!controller.signal.aborted) setFailed(true);
       });
     return () => controller.abort();
-  }, [call, slug, attempt]);
+  }, [call, slug, status, revision, attempt]);
 
   const block = useContactBlock({ call, t, botName: () => botName, onChanged: () => load() });
   const rows = (contacts ?? []).flatMap((contact) => {
@@ -65,8 +78,16 @@ export function BotContactsTab({
         <PanelEmptyState icon="user">{t('team.workbench.loading')}</PanelEmptyState>
       ) : rows.length === 0 ? (
         <>
-          <PanelEmptyState icon="user">{t('team.externalContacts.botEmpty')}</PanelEmptyState>
-          <NextStep t={t} step="team.overview.next.connectIm" to="imConnections" />
+          <PanelEmptyState icon="user">
+            {t(
+              status === undefined || status === 'all'
+                ? 'team.externalContacts.botEmpty'
+                : 'team.workbench.noMatch',
+            )}
+          </PanelEmptyState>
+          {status === undefined || status === 'all' ? (
+            <NextStep t={t} step="team.overview.next.connectIm" to="imConnections" />
+          ) : null}
         </>
       ) : (
         <>
@@ -79,16 +100,18 @@ export function BotContactsTab({
             description={t('team.externalContacts.reach.summary')}
           >
             {rows.map(({ contact, bot }) => (
-              <SettingsRow
-                key={contact.id}
-                icon={<Icon name="user" />}
-                title={contactName(contact)}
-                description={platformName(t, contact)}
-                control={block.control(contact, bot)}
-                data={{ 'data-external-contact': contact.id }}
-              >
-                <ContactBotTags t={t} bot={bot} />
-              </SettingsRow>
+              <Fragment key={contact.id}>
+                <SettingsRow
+                  icon={<Icon name="user" />}
+                  title={contactName(contact)}
+                  description={platformName(t, contact)}
+                  control={block.control(contact, bot)}
+                  data={{ 'data-external-contact': contact.id }}
+                >
+                  <ContactBotTags t={t} bot={bot} />
+                </SettingsRow>
+                {detail?.(contact, bot)}
+              </Fragment>
             ))}
           </SettingsSection>
         </>

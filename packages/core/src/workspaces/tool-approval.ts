@@ -9,7 +9,7 @@ import {
   commitShellPrefixDecision,
   toolApprovalPolicy,
   type ToolApprovalPolicyOptions,
-} from '../features/approvals/tool-approval-policy.js';
+} from './tool-approval-policy.js';
 
 import type { Agent } from '@deepseek-ai/dsh-agent';
 import { engineToolExecution } from './engine-tool-execution.js';
@@ -25,10 +25,7 @@ import {
   type ToolApprovalRule,
 } from './tool-approval-rules.js';
 import type { AssignmentApprovalWaitLease } from '../runtime/assignment-approval-capacity.js';
-import {
-  approvalOverrideKey,
-  reviewToolApproval,
-} from '../features/approvals/tool-approval-review.js';
+import { approvalOverrideKey, reviewToolApproval } from './tool-approval-review.js';
 import type {
   AutoRejectionOverrideResult,
   BotCreatePreview,
@@ -39,12 +36,8 @@ import type {
   ToolApprovalOriginQuery,
   ToolAutoApproval,
   TrackedCall,
-} from '../features/approvals/tool-approval-types.js';
+} from './tool-approval-types.js';
 import { toolEffects } from './tool-effects.js';
-export {
-  registerChannelToolApproval,
-  requestRequiredToolApproval,
-} from '../features/approvals/tool-approval-routing.js';
 
 export type {
   AutoRejectionOverrideResult,
@@ -56,7 +49,7 @@ export type {
   ToolApprovalRequestCard,
   ToolApprovalReview,
   ToolAutoApproval,
-} from '../features/approvals/tool-approval-types.js';
+} from './tool-approval-types.js';
 
 const STOPPED_REQUEST_MEMORY = 500;
 

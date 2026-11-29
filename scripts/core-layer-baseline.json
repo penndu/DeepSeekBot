@@ -1,8 +1,5 @@
 {
   "upward": {
-    "packages/core/src/bots/registry.ts": {
-      "bots -> features/personabots": 1
-    },
     "packages/core/src/messaging/defaults.ts": {
       "messaging -> runtime": 1
     },
@@ -14,15 +11,6 @@
     },
     "packages/core/src/messaging/outbound.ts": {
       "messaging -> runtime": 1
-    },
-    "packages/core/src/portability/package.ts": {
-      "portability -> runtime": 1
-    },
-    "packages/core/src/workspaces/approval-reviewer.ts": {
-      "workspaces -> runtime": 1
-    },
-    "packages/core/src/workspaces/tool-approval.ts": {
-      "workspaces -> features/approvals": 3
     }
   },
   "feedbackEdges": {
@@ -64,9 +52,6 @@
     "packages/core/src/marketplace/uploaded-bots.ts": {
       "marketplace -> bots": 1
     },
-    "packages/core/src/memory/backup.ts": {
-      "memory -> portability": 1
-    },
     "packages/core/src/messaging/permissions/senders.ts": {
       "messaging -> cloud": 1
     },
@@ -79,14 +64,8 @@
     "packages/core/src/purge/scopes.ts": {
       "purge -> channels": 1
     },
-    "packages/core/src/usage/telemetry.ts": {
-      "usage -> telemetry": 1
-    },
     "packages/core/src/voice/calls-command.ts": {
       "voice -> channels": 1
-    },
-    "packages/core/src/workspaces/approval-reviewer.ts": {
-      "workspaces -> credentials": 1
     },
     "packages/core/src/workspaces/tool-approval-actor.ts": {
       "workspaces -> messaging": 1
@@ -167,7 +146,7 @@
     "packages/core/src/channels/channel-message-validation.ts": {
       "channels -> attachments": 1,
       "channels -> bots": 1,
-      "channels -> credentials": 2,
+      "channels -> credentials": 1,
       "channels -> workspaces": 1
     },
     "packages/core/src/channels/channel-record.ts": {
@@ -265,9 +244,6 @@
       "marketplace -> bots": 1,
       "marketplace -> memory": 1
     },
-    "packages/core/src/memory/backup.ts": {
-      "memory -> portability": 1
-    },
     "packages/core/src/memory/file-http.ts": {
       "memory -> attachments": 1
     },
@@ -296,9 +272,6 @@
     "packages/core/src/messaging/outbound-media.ts": {
       "messaging -> attachments": 4
     },
-    "packages/core/src/messaging/outbound-replies.ts": {
-      "messaging -> credentials": 1
-    },
     "packages/core/src/messaging/outbound.ts": {
       "messaging -> telemetry": 1
     },
@@ -311,7 +284,6 @@
     "packages/core/src/portability/package.ts": {
       "portability -> attachments": 2,
       "portability -> bots": 3,
-      "portability -> memory": 1,
       "portability -> messaging": 1,
       "portability -> purge": 2
     },
@@ -337,9 +309,6 @@
     "packages/core/src/skills/entries.ts": {
       "skills -> bots": 1
     },
-    "packages/core/src/telemetry/bot-turn.ts": {
-      "telemetry -> usage": 1
-    },
     "packages/core/src/telemetry/events.ts": {
       "telemetry -> marketplace": 1
     },
@@ -349,17 +318,11 @@
     "packages/core/src/tob/service.ts": {
       "tob -> bots": 1
     },
-    "packages/core/src/usage/telemetry.ts": {
-      "usage -> telemetry": 1
-    },
     "packages/core/src/voice/calls-command.ts": {
       "voice -> channels": 1
     },
     "packages/core/src/voice/messages.ts": {
       "voice -> attachments": 1
-    },
-    "packages/core/src/workspaces/approval-reviewer.ts": {
-      "workspaces -> credentials": 1
     },
     "packages/core/src/workspaces/space-lifecycle.ts": {
       "workspaces -> bots": 1

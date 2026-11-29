@@ -38,7 +38,9 @@ it.each([
       expect(client.getSnapshot().connection).toMatchObject({ status: expected }),
     );
     expect(await client.testRoute!(origin)).toBe(false);
-    expect(client.getSnapshot().routes).toEqual([{ url: origin, status: expected }]);
+    expect(client.getSnapshot().routes).toEqual([
+      { url: origin, status: expected, ...(status === 503 ? { reason: 'computer-offline' } : {}) },
+    ]);
     if (expected === 'refused') {
       expect(client.getSnapshot().connection).toMatchObject({ code: 'device-revoked' });
       client.retryNow();

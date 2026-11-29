@@ -1,3 +1,4 @@
+import { installNativeTools } from '../src/runtime/native-agent-compat.js';
 import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -447,6 +448,7 @@ describe('Approval Reviewer input', () => {
       });
       const session = (id: string, timeoutMs?: number) => ({
         sessionId: id,
+        installTools: installNativeTools,
         cwd: '/reviews',
         botName: 'Ada',
         rename: (_session: unknown, title: string) => renamed.push(title),

@@ -5,7 +5,7 @@
 - `packages/core/src/features/approvals/plugin.ts`
 - `packages/core/src/workspaces/{tool-approval,tool-approval-rules,shell-approval-prefix,approval-reviewer,grants}.ts`
 - `packages/core/src/features/approvals/{methods,rpc}.ts`
-- `packages/core/src/features/approvals/tool-approval-{review,types}.ts`
+- `packages/core/src/workspaces/tool-approval-{review,types}.ts`
 - `packages/client/src/client/{tool-approval-card,approval-settings}.tsx`
 
 ## Terms

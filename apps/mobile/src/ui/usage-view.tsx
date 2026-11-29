@@ -97,7 +97,8 @@ function UsageSummary({
   extended: boolean;
 }) {
   const t = useStrings();
-  const usage = forPeriod(state, period).value;
+  const shown = forPeriod(state, period);
+  const usage = shown.value;
   const week = usage === undefined ? undefined : usageWeek(usage);
   const [picked, setPicked] = useState<number>();
   const days = usage === undefined ? undefined : usageChartDays(usage);
@@ -137,7 +138,9 @@ function UsageSummary({
         <View style={{ gap: space.x1 }}>
           <Text variant="meta" tone="muted">
             {usage === undefined
-              ? t.usageLoading
+              ? shown.status === 'failed'
+                ? t.usageUnavailable
+                : t.usageLoading
               : day !== undefined
                 ? day.end === undefined
                   ? dayLabel(day.day, dateLocale())

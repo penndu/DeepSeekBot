@@ -9,7 +9,7 @@ import {
   privateReference,
   privateReferenceField,
   secretPlaceholders,
-} from '../src/credentials/references.js';
+} from '../src/kernel/private-references.js';
 import { sourceFilesMatching } from './source-files.js';
 
 const fieldCandidate = fc.string({
@@ -27,9 +27,9 @@ const acceptsField = (id: string): boolean =>
 const fieldId = fieldCandidate.filter((id) => PRIVATE_FIELD_ID.test(id));
 
 describe('one Private Input reference format (docs/decisions/secrets.md)', () => {
-  it('spells the field and reference patterns only in credentials/references.ts', () => {
+  it('spells the field and reference patterns only in kernel/private-references.ts', () => {
     expect(sourceFilesMatching(/\[a-z0-9_\]\{0,47\}|private:\[0-9a-f/u)).toEqual([
-      'credentials/references.ts',
+      'kernel/private-references.ts',
     ]);
   });
 

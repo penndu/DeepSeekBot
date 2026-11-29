@@ -17,7 +17,7 @@ import type { createEngineToolGate } from '../../engines/engine-tool-gate.js';
 import { readEnginePersona } from '../../engines/engine-plugin.js';
 import type { BotAgentSetupInfo } from '../../runtime/dsh-bot-agent-adapter.js';
 import type { AgentFeatureContribution } from '../../runtime/agent-feature-context.js';
-import { createPersonaBotRegistry } from '../../bots/registry.js';
+import { createPersonaBotRegistry } from './registry-creation.js';
 import {
   backfillBotBanners,
   backfillBotDescriptors,

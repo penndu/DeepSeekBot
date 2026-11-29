@@ -1,7 +1,7 @@
 import { spawn } from 'node:child_process';
 import { hostNodeEnv } from '../execution/host-node-env.js';
 import { PrivateInputFailure, type PrivateInputLog } from './diagnostics.js';
-import { SECRET_PLACEHOLDER } from './references.js';
+import { SECRET_PLACEHOLDER } from '../kernel/private-references.js';
 
 export class SecretCommandRefusal extends Error {}
 

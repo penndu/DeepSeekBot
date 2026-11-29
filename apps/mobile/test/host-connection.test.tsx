@@ -263,3 +263,45 @@ it('explains private-only recovery without promising learned or official fallbac
     await act(async () => root.unmount());
   }
 });
+
+it.each([
+  ['en', 'timeout', 'Unreachable: timed out'],
+  ['en', 'refused', 'Unreachable: connection refused'],
+  ['zh', 'timeout', '无法连接：连接超时'],
+  ['zh', 'host-not-found', '无法连接：找不到此地址'],
+] as const)('says why an unreachable route failed in %s (%s)', async (language, reason, title) => {
+  interfacePreferences.setLanguage(language);
+  connection.snapshot = {
+    connection: { status: 'connected', route: 'https://mac.tail.ts.net' },
+    routes: [
+      { url: 'http://192.168.1.4:50490', status: 'unreachable', reason },
+      { url: 'https://mac.tail.ts.net', status: 'verified' },
+    ],
+  };
+  const host = document.createElement('div');
+  const root = createRoot(host);
+  try {
+    await act(async () => root.render(<HostConnectionScreen />));
+    expect(host.textContent).toContain(`${title}http://192.168.1.4:50490`);
+  } finally {
+    await act(async () => root.unmount());
+  }
+});
+
+it('leaves the testing state once the route test settles', async () => {
+  let settle: (value: boolean) => void = () => undefined;
+  testRoute.mockImplementationOnce(() => new Promise<boolean>((done) => (settle = done)));
+  const host = document.createElement('div');
+  const root = createRoot(host);
+  try {
+    await act(async () => root.render(<HostConnectionScreen />));
+    const probe = host.querySelector<HTMLElement>('[data-testid="connection-test-1"]')!;
+    await act(async () => probe.click());
+    expect(probe.textContent).toContain('Testing…');
+    await act(async () => settle(false));
+    expect(probe.textContent).toContain('Test connection');
+    expect(probe.textContent).not.toContain('Testing…');
+  } finally {
+    await act(async () => root.unmount());
+  }
+});
