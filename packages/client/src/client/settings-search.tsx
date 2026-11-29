@@ -3,6 +3,7 @@ import { SearchField } from './ds/field.js';
 import { en, zh, type BotHarnessKey, type BotHarnessTranslate } from './locale.js';
 import type { BotSettingsSectionRow } from './bot-settings.js';
 import { searchTextMatches, searchTextScore } from './search-match.js';
+import { DEVICE_SETTINGS_SECTIONS } from './settings-catalog.js';
 import { SHORTCUT_HELP_GROUPS } from './shortcut-help.js';
 
 const SHORTCUT_INDEX: readonly BotHarnessKey[] = SHORTCUT_HELP_GROUPS.flatMap((group) => [
@@ -36,6 +37,7 @@ export const SETTINGS_INDEX: Readonly<Record<string, readonly BotHarnessKey[]>> 
     'general.section.language',
     'general.section.motion',
     'general.section.onboarding',
+    'general.section.icon',
     'settings.language',
     'motion.row.title',
     'icon.row.title',
@@ -236,44 +238,13 @@ export const SETTINGS_INDEX: Readonly<Record<string, readonly BotHarnessKey[]>> 
   ],
 };
 
-export const CLIENT_SETTINGS_INDEX: Readonly<Record<string, readonly BotHarnessKey[]>> = {
-  appearance: [
-    'environment.settings.device',
-    'recovery.title',
-    'recovery.clear',
-    'recovery.reset',
-    'settings.theme',
-    'settings.theme.system',
-    'settings.theme.light',
-    'settings.theme.dark',
-    'appearance.style',
-    'appearance.palette',
-    'appearance.lightPreset',
-    'appearance.lightPrimary',
-    'appearance.darkPreset',
-    'appearance.darkPrimary',
-    'appearance.primary',
-    'wallpaper.title',
-    'wallpaper.interval',
-    'wallpaper.shuffle',
-    'appearance.header',
-    'appearance.materialColor',
-    'appearance.materialOpacity',
-    'appearance.materialBlur',
-    'appearance.body',
-    'appearance.panels',
-    'workspace.appearance',
-    'workspace.layoutMode',
-    'workspace.gap',
-    'zoom.current',
-    'zoom.default',
-    'dock.reset',
-  ],
-  'host-looks': HOST_LOOKS_INDEX,
-  notifications: ['desktopNotify.row.title'],
-  shortcuts: ['shortcuts.title', 'workspace.shortcutSearch', ...SHORTCUT_INDEX],
-  companions: ['companion.speechSound', 'companion.retention'],
-};
+export const CLIENT_SETTINGS_INDEX: Readonly<Record<string, readonly BotHarnessKey[]>> =
+  Object.fromEntries(
+    [...DEVICE_SETTINGS_SECTIONS].flatMap((id) => {
+      const keys = SETTINGS_INDEX[id];
+      return keys === undefined ? [] : [[id, keys] as const];
+    }),
+  );
 
 export const SETTINGS_INFO: Partial<Record<BotHarnessKey, BotHarnessKey>> = {
   'idleCompaction.row.title': 'idleCompaction.row.info',

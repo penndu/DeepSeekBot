@@ -15,6 +15,7 @@ import {
   DEVICE_SETTINGS_SECTIONS,
   HOST_LOOKS_SECTION,
   SETTINGS_CATALOG,
+  settingsAccessAllowed,
   settingsCatalogEntry,
   settingsSectionVisible,
 } from '../src/client/settings-catalog.js';
@@ -44,7 +45,12 @@ function cliCommands(): Set<string> {
   ]);
 }
 
-function injectedNames(file: string, sectionId: string): string[] | undefined {
+interface Registration {
+  readonly inject: readonly string[];
+  readonly labelKey: string | undefined;
+}
+
+function registration(file: string, sectionId: string): Registration | undefined {
   const sectionKeys = new Map(
     Object.entries(BOT_SETTINGS_SECTIONS).map(([key, id]) => [key, id as string]),
   );
@@ -52,7 +58,7 @@ function injectedNames(file: string, sectionId: string): string[] | undefined {
     sourceType: 'module',
     plugins: ['typescript', 'jsx'],
   }).program as unknown as Node;
-  let found: string[] | undefined;
+  let found: Registration | undefined;
   const walk = (node: unknown): void => {
     if (!node || typeof node !== 'object') return;
     if (Array.isArray(node)) {
@@ -75,14 +81,18 @@ function injectedNames(file: string, sectionId: string): string[] | undefined {
             ? sectionKeys.get((id.property as Node).name as string)
             : undefined;
       if (name?.value === 'botharness.settings.section' && resolved === sectionId) {
-        const inject = valueOf('inject');
-        const body = (inject?.body as Node | undefined) ?? undefined;
+        const body = valueOf('inject')?.body as Node | undefined;
         const object = body?.type === 'ObjectExpression' ? body : undefined;
-        found = ((object?.properties as Node[] | undefined) ?? []).map((property) =>
-          property.type === 'SpreadElement'
-            ? (((property.argument as Node).callee as Node | undefined)?.name as string)
-            : ((property.key as Node).name as string),
-        );
+        const label = valueOf('label')?.body as Node | undefined;
+        const [first] = (label?.arguments as Node[] | undefined) ?? [];
+        found = {
+          inject: ((object?.properties as Node[] | undefined) ?? []).map((property) =>
+            property.type === 'SpreadElement'
+              ? (((property.argument as Node).callee as Node | undefined)?.name as string)
+              : ((property.key as Node).name as string),
+          ),
+          labelKey: first?.type === 'StringLiteral' ? (first.value as string) : undefined,
+        };
       }
     }
     for (const value of Object.values(current)) if (typeof value === 'object') walk(value);
@@ -91,7 +101,9 @@ function injectedNames(file: string, sectionId: string): string[] | undefined {
   return found;
 }
 
-it('declares an environment, glyph and audience for every Settings section', () => {
+const CLIENT_ENTRIES = new Set(['client-settings-registration.ts', 'bot-settings-sections.tsx']);
+
+it('declares an environment, glyph, label and audience for every Settings section', () => {
   const ids = [
     ...registeredSections().map((section) => section.id),
     ...Object.values(BOT_SETTINGS_SECTIONS),
@@ -99,12 +111,24 @@ it('declares an environment, glyph and audience for every Settings section', () 
     HOST_LOOKS_SECTION,
   ];
   expect(ids.filter((id) => !SETTINGS_CATALOG.has(id))).toEqual([]);
+  const mismatched = registeredSections()
+    .filter((section) => CLIENT_ENTRIES.has(section.entry.split('/').at(-1)!))
+    .flatMap((section) => {
+      const labelKey = registration(section.entry, section.id)?.labelKey;
+      return labelKey === settingsCatalogEntry(section.id).labelKey
+        ? []
+        : [`${section.id}: ${labelKey}`];
+    });
+  expect(mismatched).toEqual([]);
 });
 
-it('groups exactly the device-local Settings under This device', () => {
-  expect([...DEVICE_SETTINGS_SECTIONS].sort()).toEqual(
-    [...Object.keys(CLIENT_SETTINGS_INDEX), 'environment-notifications'].sort(),
+it('derives the App preferences search from the device-local sections', () => {
+  expect(Object.keys(CLIENT_SETTINGS_INDEX).sort()).toEqual(
+    ['appearance', 'companions', HOST_LOOKS_SECTION, 'notifications', 'shortcuts'].sort(),
   );
+  for (const id of Object.keys(CLIENT_SETTINGS_INDEX))
+    expect(DEVICE_SETTINGS_SECTIONS.has(id)).toBe(true);
+  expect(DEVICE_SETTINGS_SECTIONS.has('environment-notifications')).toBe(true);
 });
 
 it('names only real deepseekbot commands', () => {
@@ -125,7 +149,7 @@ it('never hands Host writers to a device-local section', () => {
     ['appearance', 'companions', 'notifications', 'shortcuts'].sort(),
   );
   for (const section of sections) {
-    const names = injectedNames(section.entry, section.id);
+    const names = registration(section.entry, section.id)?.inject;
     expect(names, section.id).toBeDefined();
     const allowed = new Set(HOST_READS_UNTIL_DEVICE_PREFS[section.id] ?? []);
     expect(
@@ -133,6 +157,35 @@ it('never hands Host writers to a device-local section', () => {
       section.id,
     ).toEqual([]);
   }
+});
+
+const PERMISSIONS = ['models.configure', 'modelSources.manage', 'team.settings', 'im.bind'];
+
+function teamViewer(owner: boolean, permissions: readonly string[]) {
+  return {
+    humanId: 'h',
+    kind: owner ? ('owner' as const) : ('member' as const),
+    displayName: 'H',
+    mustChangePassword: false,
+    owner,
+    permissions,
+    roleIds: [],
+  };
+}
+
+it('never lets a viewer change a section it cannot open', () => {
+  const viewers = [
+    { member: false, team: teamViewer(true, []) },
+    { member: true, team: teamViewer(false, []) },
+    ...PERMISSIONS.map((permission) => ({
+      member: true,
+      team: teamViewer(false, [permission]),
+    })),
+  ];
+  for (const entry of SETTINGS_CATALOG.values())
+    for (const viewer of viewers)
+      if (settingsAccessAllowed(entry.write, viewer))
+        expect(settingsAccessAllowed(entry.read, viewer), entry.id).toBe(true);
 });
 
 it('keeps Team members to the sections they could open before the catalog', () => {
@@ -146,7 +199,6 @@ it('keeps Team members to the sections they could open before the catalog', () =
       'environment-connections',
       'environment-notifications',
       'general',
-      HOST_LOOKS_SECTION,
       'model-presets',
       'models',
       'notifications',
@@ -154,24 +206,19 @@ it('keeps Team members to the sections they could open before the catalog', () =
       'team',
     ].sort(),
   );
+  expect(settingsCatalogEntry(HOST_LOOKS_SECTION)).toMatchObject({ read: 'owner' });
+  expect(settingsSectionVisible(HOST_LOOKS_SECTION, owner)).toBe(true);
   expect(settingsSectionVisible('model-providers', owner)).toBe(false);
   expect(
     settingsSectionVisible('model-providers', {
       member: true,
-      team: {
-        humanId: 'h',
-        kind: 'member',
-        displayName: 'M',
-        mustChangePassword: false,
-        owner: false,
-        permissions: ['modelSources.manage'],
-        roleIds: [],
-      },
+      team: teamViewer(false, ['modelSources.manage']),
     }),
   ).toBe(true);
   expect(settingsCatalogEntry('some-plugin')).toMatchObject({
     environment: 'host',
-    access: 'owner',
+    read: 'owner',
+    write: 'owner',
     icon: 'settings-2',
   });
 });

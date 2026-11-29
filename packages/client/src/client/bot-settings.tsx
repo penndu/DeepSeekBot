@@ -1,4 +1,4 @@
-import { CLIENT_SETTINGS_INDEX, SettingsSearch, searchSettings } from './settings-search.js';
+import { SettingsSearch, searchSettings } from './settings-search.js';
 import { useMountedResource } from './mounted-resource.js';
 import { useState, useSyncExternalStore, type ReactElement, type ReactNode } from 'react';
 
@@ -171,7 +171,7 @@ export class BotSettings {
   };
 
   readonly select = (sectionId: string, target?: string, compactList = false): void => {
-    if (this.#snapshot.clientOnly && !Object.hasOwn(CLIENT_SETTINGS_INDEX, sectionId)) return;
+    if (this.#snapshot.clientOnly && !DEVICE_SETTINGS_SECTIONS.has(sectionId)) return;
     this.#set({
       ...this.#snapshot,
       sectionId,
@@ -343,13 +343,13 @@ export function BotSettingsView({
   const hostLooksRow: BotSettingsSectionRow = {
     id: HOST_LOOKS_SECTION,
     order: 6,
-    label: t('environment.settings.hostLooks'),
+    label: t(settingsCatalogEntry(HOST_LOOKS_SECTION).labelKey),
   };
-  const rows = [...registered, ...(environments ? [hostLooksRow] : [])]
+  const rows = [...registered, hostLooksRow]
     .filter(
       (row) =>
         settingsSectionVisible(row.id, { member, team }) &&
-        (!state.clientOnly || Object.hasOwn(CLIENT_SETTINGS_INDEX, row.id)),
+        (!state.clientOnly || DEVICE_SETTINGS_SECTIONS.has(row.id)),
     )
     .sort((a, b) => a.order - b.order);
   const merged = rows.some((row) => row.id === COMPUTER_SECTION);
@@ -362,10 +362,17 @@ export function BotSettingsView({
             : row,
         )
     : rows;
-  const deviceRows = rows.filter((row) => DEVICE_SETTINGS_SECTIONS.has(row.id));
   const hereName = thisHost.name ?? t('remoteHosts.this');
-  const hostRows: readonly BotSettingsSectionRow[] = remote
-    ? remoteSettingsRows(t, { member: 'member' in remote && remote.member !== undefined })
+  const remoteViewer = remote && {
+    member: 'member' in remote && remote.member !== undefined,
+    name: remote.hostName,
+  };
+  const deviceRows: readonly BotSettingsSectionRow[] = [
+    ...rows.filter((row) => DEVICE_SETTINGS_SECTIONS.has(row.id)),
+    ...(remoteViewer ? remoteSettingsRows(t, { ...remoteViewer, environment: 'device' }) : []),
+  ];
+  const hostRows: readonly BotSettingsSectionRow[] = remoteViewer
+    ? remoteSettingsRows(t, remoteViewer)
     : navSource.filter((row) => !DEVICE_SETTINGS_SECTIONS.has(row.id));
   const home = grouped && pins !== undefined;
   const homeRow: BotSettingsSectionRow = {
@@ -450,7 +457,7 @@ export function BotSettingsView({
         group:
           row.id === SETTINGS_HOME
             ? HOME_GROUP
-            : deviceRows.includes(row)
+            : settingsCatalogEntry(row.id).environment === 'device'
               ? DEVICE_GROUP
               : HOST_GROUP,
         icon: <Icon name={rowIcon(row.id)} />,

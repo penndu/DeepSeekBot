@@ -148,9 +148,9 @@ export function GeneralSection(props: SectionProps<GeneralSectionFace>): ReactEl
     <Rows>
       <SettingsSection title={props.t('general.section.language')}>
         <LanguageSetting localeSource={props.localeSource} t={props.t} />
-        <WindowZoomSetup surface={props.zoomSurface} t={props.t} />
       </SettingsSection>
-      <SettingsSection>
+      <WindowZoomSetup surface={props.zoomSurface} t={props.t} />
+      <SettingsSection title={props.t('general.section.icon')}>
         <BotIconSetting {...props} />
       </SettingsSection>
       <SettingsSection title={props.t('general.section.motion')}>
