@@ -262,3 +262,13 @@ Cutover has three steps:
 Why: the judge is tested against known results before it is trusted. The ruleset changes last, so every earlier step can be rolled back.
 
 Enforced by: not yet enforced.
+
+## Agents pull results, and only Vain is notified
+
+<a id="adr-0390"></a>
+
+Agents read results themselves: `pnpm ci:wait <pr>` blocks until the Verification Run finishes, and `pnpm ci:status <pr>` reports the current state. Two kinds of event go to a dedicated operations IM channel for Vain: a `needs-human` pull request waiting for Vain, and a Post-merge Verification failure with its revert or alert. Nothing else is pushed anywhere.
+
+Why: when agents pull their own results, nobody has to message their threads. Vain should be interrupted only for a decision that is Vain's, or for a broken `main`.
+
+Enforced by: not yet enforced.
