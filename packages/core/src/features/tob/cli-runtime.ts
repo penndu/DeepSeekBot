@@ -45,9 +45,10 @@ export function managerShellAuthority(capture: () => TobCliAuthority | undefined
     const none: readonly string[] = [];
     const authority: TobCliAuthority = Object.assign(refuse, {
       beginWrite: refuse,
-      ownerRequested: refuse,
+      ownerDm: false,
       sources: none,
     });
+    Object.defineProperty(authority, 'ownerDm', { get: refuse });
     return Object.defineProperty(authority, 'sources', { get: refuse });
   }
 }
@@ -56,7 +57,7 @@ export interface TobCliAuthority {
   (): void;
 
   readonly sources: readonly string[];
-  ownerRequested(): boolean;
+  readonly ownerDm: boolean;
 
   beginWrite(): {
     approvalChannelId: string;
@@ -73,7 +74,6 @@ interface TobCliPorts {
     tobCliTurn: TobCliTurn,
   ) => DmMessageAdmission;
   channels: ChannelStore;
-  canManageOtherBots?: (human: HumanContext) => boolean;
   closed: () => boolean;
   database: OperationalDatabaseModulePort;
   markAdmissionsSideEffect: (botSlug: string, sourceEventIds: string[]) => void;
@@ -246,10 +246,13 @@ export function createTobCliRuntime(ports: TobCliPorts) {
       throw new TobError('human-dm-required');
     const accepted = new Set(turn.acceptedEventIds);
     const ids = [...accepted];
-    const dm =
-      scope === 'management'
-        ? ports.database.read((db) => humanDmForSource(db, owner.botSlug, humanId, ids[0]!))
+    const dm = ports.database.read((db) => {
+      const first = humanDmForSource(db, owner.botSlug, humanId, ids[0]!);
+      return first !== undefined &&
+        ids.every((id) => humanDmForSource(db, owner.botSlug, humanId, id) === first)
+        ? first
         : undefined;
+    });
     if (scope === 'management' && dm === undefined) throw new TobError('human-dm-required');
     const requireOrigin = () => {
       const currentOwner = ports.ownership.resolve(sessionId);
@@ -271,7 +274,7 @@ export function createTobCliRuntime(ports: TobCliPorts) {
         throw new TobError('human-dm-required');
       ports.database.read((db) => {
         for (const id of accepted) {
-          if (scope === 'management' && humanDmForSource(db, owner.botSlug, humanId, id) !== dm)
+          if (dm !== undefined && humanDmForSource(db, owner.botSlug, humanId, id) !== dm)
             throw new TobError('human-dm-required');
           requireSourceEffects(db, id, owner.botSlug);
         }
@@ -284,20 +287,7 @@ export function createTobCliRuntime(ports: TobCliPorts) {
     authorize();
     return Object.assign(authorize, {
       sources: Object.freeze([...accepted]),
-      ownerRequested: () => {
-        authorize();
-        const requesters = ports.database.read((db) => {
-          const find = db.prepare(
-            "SELECT human_id FROM source_events WHERE source_event_id = ? AND source_kind = 'human-message'",
-          );
-          return ids.map((id) => find.get(id)?.human_id);
-        });
-        return requesters.every(
-          (id) =>
-            typeof id === 'string' &&
-            (id === humanId || ports.canManageOtherBots?.({ humanId: id }) === true),
-        );
-      },
+      ownerDm: dm !== undefined,
       beginWrite: () => {
         authorize();
         const approvalChannelId =

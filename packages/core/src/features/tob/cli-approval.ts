@@ -74,8 +74,10 @@ export async function approveTobCliOperation(options: {
   const generic = 'via' in operation && operation.via === 'cli';
   const skillsEffect =
     command === 'skills' ? brokerCliEffects('deepseekbot skills', operation) : undefined;
+  const typedSkillAdd = !generic && command === 'skills-add';
   const requireExplicitApproval =
-    alwaysAsksHuman(command) ||
+    ('explicitApproval' in operation && operation.explicitApproval === true) ||
+    (alwaysAsksHuman(command) && !typedSkillAdd) ||
     skillsEffect?.authority === 'management' ||
     (generic && skillsEffect?.changes === 'irreversible');
   const scope =

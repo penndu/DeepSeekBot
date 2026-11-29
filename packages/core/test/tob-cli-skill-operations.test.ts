@@ -9,7 +9,7 @@ import { startTobCliBroker } from '../src/features/tob/cli-broker.js';
 const id = '1'.repeat(24);
 const origin = 'https://github.com/owner/repo/tree/main/pdf';
 
-function setup(verdict: 'clean' | 'warning' | 'blocked', ownerRequested = true) {
+function setup(verdict: 'clean' | 'warning' | 'blocked', ownerDm = true) {
   const search: BridgeMethods['marketplaceSkillSearch'] = async () => ({
     ok: true,
     value: [
@@ -66,7 +66,7 @@ function setup(verdict: 'clean' | 'warning' | 'blocked', ownerRequested = true) 
   const authority = Object.assign(authorize, {
     sources: ['group-event'],
     beginWrite,
-    ownerRequested: () => ownerRequested,
+    ownerDm,
   });
   const bridge = {
     marketplaceSkillSearch: search,
@@ -87,20 +87,26 @@ function setup(verdict: 'clean' | 'warning' | 'blocked', ownerRequested = true) 
 }
 
 it.each([
-  { verdict: 'clean' as const, flags: ['--bot', 'reader'], target: 'reader', card: false },
+  { verdict: 'clean' as const, flags: ['--bot', 'reader'], target: 'reader', explicit: false },
   ...['group member', 'Bot', 'external stranger'].map((requester) => ({
     verdict: 'clean' as const,
     flags: ['--bot', 'reader'],
     target: 'reader',
-    card: true,
+    explicit: true,
     requester,
   })),
-  { verdict: 'warning' as const, flags: ['--bot', 'reader'], target: 'reader', card: true },
-  { verdict: 'clean' as const, flags: ['--bot', 'other'], target: 'other', card: true },
-  { verdict: 'clean' as const, flags: ['--global'], target: 'global', card: true },
+  { verdict: 'warning' as const, flags: ['--bot', 'reader'], target: 'reader', explicit: true },
+  { verdict: 'clean' as const, flags: ['--bot', 'other'], target: 'other', explicit: true },
+  { verdict: 'clean' as const, flags: ['--global'], target: 'global', explicit: true },
+  {
+    verdict: 'clean' as const,
+    flags: ['--bot', 'reader', '--on-conflict', 'replace'],
+    target: 'reader',
+    explicit: true,
+  },
 ])(
-  'scans and applies $verdict Skill to $target with card=$card',
-  async ({ verdict, flags, target, card, ...details }) => {
+  'routes a $verdict Skill for $target through approval with explicit=$explicit',
+  async ({ verdict, flags, target, explicit, ...details }) => {
     const fixture = setup(verdict, !('requester' in details));
     const approved = vi.fn(async () => {
       expect(fixture.review).toHaveBeenCalledWith({ id: origin });
@@ -133,17 +139,17 @@ it.each([
           chatReport: `Added pdf (reader) from ${origin}. Missing App connections for reader: drive.`,
         },
       });
-      if (card)
-        expect(approved).toHaveBeenCalledWith(
-          expect.objectContaining({
-            command: 'skills-add',
-            target,
-            patch: expect.objectContaining({ verdict, source: origin }),
-          }),
-          expect.any(AbortSignal),
-          expect.objectContaining({ approvalChannelId: 'owner-dm' }),
-        );
-      else expect(approved).not.toHaveBeenCalled();
+      expect(approved).toHaveBeenCalledExactlyOnceWith(
+        expect.objectContaining({
+          command: 'skills-add',
+          target,
+          patch: expect.objectContaining({ verdict, source: origin }),
+        }),
+        expect.any(AbortSignal),
+        expect.objectContaining({ approvalChannelId: 'owner-dm' }),
+      );
+      const [proposal] = approved.mock.calls[0] as unknown as [{ explicitApproval?: true }];
+      expect(proposal.explicitApproval === true).toBe(explicit);
       expect(fixture.add).toHaveBeenCalledExactlyOnceWith(
         expect.objectContaining({ id, reviewId: 'fixture-review' }),
       );

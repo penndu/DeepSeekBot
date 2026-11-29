@@ -107,10 +107,11 @@ With the Host pointed at a task-local Worker, run `deepseekbot market skills sec
 1. Start an isolated Host with the AX OpenCode Go profile and
    `--no-deepseek-secret`. Create a Bot without App management grants.
 2. Send the Bot a DM asking it to find a PDF Skill and install it for itself
-   through the CLI. Give it a public GitHub folder URL if the external search
-   relay is unconfigured. Confirm the Bot replies with what it installed and
-   where it came from. Use `deepseekbot skills added` to verify the source and
-   hash and check the Channel for any approval card.
+   through the CLI. Give it a public GitHub folder URL if skills.sh search is
+   unavailable. The add follows the Bot's Approval Template: with the default
+   template the owner sees an approval card; approve it. Confirm the Bot
+   replies with what it installed and where it came from. Use
+   `deepseekbot skills added` to verify the source and hash.
 3. Ask the same Bot to install the Skill globally. Observe the owner DM card
    showing the scan and target before any global copy appears. Reject the card
    and verify the global copy remains absent.

@@ -86,24 +86,18 @@ export async function prepareSkillCliOperation(
     review.skill.upload === undefined
       ? review.skill.htmlUrl
       : `Tobs Marketplace (${review.skill.upload.author.name})`;
-  const skipCard =
-    !global &&
-    request.bot === bot &&
-    review.verdict === 'clean' &&
-    request.onConflict !== 'replace' &&
-    authority.ownerRequested();
+  const hardGuard =
+    global ||
+    request.bot !== bot ||
+    review.verdict !== 'clean' ||
+    request.onConflict === 'replace' ||
+    !authority.ownerDm;
   const run = async (guard: () => void, beforeEffect?: () => void) => {
     guard();
     authority();
-    if (skipCard) {
-      if (!authority.ownerRequested())
-        throw new TobCliCommandError('permission-required', 'Requester authority changed.');
-      authority.beginWrite().markSideEffect();
-    } else {
-      if (beforeEffect === undefined)
-        throw new TobCliCommandError('permission-required', 'Owner approval required.');
-      beforeEffect();
-    }
+    if (beforeEffect === undefined)
+      throw new TobCliCommandError('permission-required', 'Owner approval required.');
+    beforeEffect();
     const installed = value(
       await bridge.marketplaceSkillAdd({
         id: review.skill.id,
@@ -123,11 +117,11 @@ export async function prepareSkillCliOperation(
       chatReport: `Added ${names} from ${source}.${missing ? ` Missing App connections for ${missing}.` : ''}`,
     };
   };
-  if (skipCard) return { completed: true, run };
   return {
     proposal: {
       command: 'skills-add',
       target: request.target,
+      ...(hardGuard ? { explicitApproval: true as const } : {}),
       previousValue: null,
       patch: {
         source,

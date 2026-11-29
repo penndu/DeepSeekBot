@@ -4,10 +4,10 @@ import { OWNER_HUMAN_CONTEXT as owner, humanContext } from '../src/humans/contex
 import { createCore } from '../src/plugin.js';
 import { createTempRoot } from './helpers.js';
 
-it.each(['owner', 'manager', 'group member', 'Bot'] as const)(
-  'classifies a %s request and keeps approvals in the Bot owner DM',
+it.each(['owner DM', 'owner', 'manager', 'group member', 'Bot'] as const)(
+  'marks whether a %s request came from the owner DM and keeps approvals there',
   async (requester) => {
-    let observed: { ownerRequested: boolean; approvalChannelId: string } | undefined;
+    let observed: { ownerDm: boolean; approvalChannelId: string } | undefined;
     let origin: string | undefined;
     const core = createCore({
       dshHome: createTempRoot('skill-cli-requester-'),
@@ -26,7 +26,7 @@ it.each(['owner', 'manager', 'group member', 'Bot'] as const)(
           );
           const authority = core.runtime.captureTobCliAuthority!(run.sessionId, 'skills');
           observed = {
-            ownerRequested: authority.ownerRequested(),
+            ownerDm: authority.ownerDm,
             approvalChannelId: authority.beginWrite().approvalChannelId,
           };
         },
@@ -39,7 +39,20 @@ it.each(['owner', 'manager', 'group member', 'Bot'] as const)(
     });
     try {
       core.registry.create({ slug: 'reader', displayName: 'Reader' });
-      if (requester === 'Bot') {
+      if (requester === 'owner DM') {
+        const dm = core.channels.getOrCreateDm(owner, 'reader');
+        if (!dm) throw new Error('Could not open reader DM');
+        origin = dm.id;
+        const id = 'human-' + randomUUID();
+        const body = 'Install the PDF Skill';
+        await core.channels.appendMessage(owner, dm.id, {
+          id,
+          at: new Date().toISOString(),
+          body,
+          author: { kind: 'human' },
+        });
+        core.runtime.admitDmMessage(owner, { channelId: dm.id, messageId: id, body });
+      } else if (requester === 'Bot') {
         core.registry.create({ slug: 'sender', displayName: 'Sender' });
         const dm = core.channels.getOrCreateDm(owner, 'sender');
         if (!dm) throw new Error('Could not open sender DM');
@@ -82,9 +95,9 @@ it.each(['owner', 'manager', 'group member', 'Bot'] as const)(
       expect(ownerDm).toBeDefined();
       expect(observed).toEqual({
         approvalChannelId: ownerDm,
-        ownerRequested: requester === 'owner' || requester === 'manager',
+        ownerDm: requester === 'owner DM',
       });
-      expect(observed?.approvalChannelId).not.toBe(origin);
+      if (requester !== 'owner DM') expect(observed?.approvalChannelId).not.toBe(origin);
     } finally {
       await core.runtime.close();
       core.operationalDatabase.close();

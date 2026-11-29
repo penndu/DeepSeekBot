@@ -504,7 +504,7 @@ it('routes a Skill confirmation from external IM to the Bot owner DM', async () 
   const fx = await fixture({
     onRun: async (run) => {
       const authority = fx.core.runtime.captureTobCliAuthority!(run.sessionId, 'skills');
-      expect(authority.ownerRequested()).toBe(false);
+      expect(authority.ownerDm).toBe(false);
       const scope = authority.beginWrite();
       approvalChannel = scope.approvalChannelId;
       expect(scope.authorize).not.toThrow();

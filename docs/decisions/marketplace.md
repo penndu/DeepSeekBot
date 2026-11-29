@@ -110,9 +110,11 @@ the services for which that Bot lacks an active grant. The Human grants access
 through App connections.
 
 The Bot's scoped CLI uses the active Orchestrator turn as its authority.
-A clean Skill can be added to the requesting Bot after its Host scan when
-its owner or a Human with Bot management authority requested it. A warning,
-other requester, different Bot, or global target requires the owner's one-time
-approval in their DM. The approval holds the staged scan and file list
+Skill search and add need no management grant; every other scoped command
+still does. An add follows the Bot's existing approval rules, the same as
+other Bot CLI writes: its Approval Template or Full Access decides, and there
+is no Skill-specific authority. A warning scan, a global or other-Bot target,
+a replace, or a request that did not come from the owner's DM always needs the
+owner's explicit approval on a card in their DM. The approval holds the staged scan and file list
 until the install completes or the Human declines. The CLI returns the
 installed name and source for the Bot to include in its reply.
