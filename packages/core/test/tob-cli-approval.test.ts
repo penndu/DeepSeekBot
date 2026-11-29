@@ -654,7 +654,7 @@ describe('a Bot adding a Skill follows the existing approval rules', () => {
   });
 
   it('does not ask the Approval Template reviewer for a clean self-add, and rechecks authority', async () => {
-    const review = vi.fn(async () => ({ outcome: 'reject' as const, reason: 'No' }));
+    const review = vi.fn(async () => ({ outcome: 'ask-human' as const, reason: 'No' }));
     const f = fixture({
       autoApproval: {
         template: () => ({ name: 'strict', text: 'Reject everything' }),
