@@ -195,12 +195,16 @@ export function mockConversationTopBar() {
   return {
     ConversationTopBar: ({
       title,
+      subtitle,
+      connectionLabel,
+      leading,
       onBack,
       onProfile,
       onCall,
     }: import('../src/ui/chat/conversation-top-bar').ConversationTopBarProps) => (
-      <div data-testid="android-conversation-top-bar">
+      <div data-testid="android-conversation-top-bar" data-leading={leading}>
         <span>{title}</span>
+        <span>{connectionLabel ?? subtitle}</span>
         <button onClick={onBack}>Header back</button>
         {onProfile === undefined ? null : (
           <button data-testid="chat-profile-button" onClick={onProfile}>

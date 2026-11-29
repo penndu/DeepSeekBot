@@ -7,6 +7,8 @@ import type { RosterBot, RosterChannel } from '@botharness/host-client/client';
 import { Keyboard, Platform } from 'react-native';
 import { ConversationScreen, type ChatPlace } from '../src/ui/chat/conversation-screen';
 import { t } from '../src/ui/strings';
+import { TabRoot } from '../src/ui/shell/stack-root';
+import { CONNECTION_OFFLINE_MS } from '../src/ui/connection-presence';
 
 const {
   state,
@@ -312,11 +314,14 @@ afterEach(() => {
   root = undefined;
 });
 
-async function render(place: ChatPlace, focus?: string) {
+async function render(place: ChatPlace, focus?: string, pinned?: boolean) {
   container = document.createElement('div');
   document.body.append(container);
   root = createRoot(container);
-  await act(async () => root!.render(<ConversationScreen place={place} focus={focus} />));
+  const screen = <ConversationScreen place={place} focus={focus} />;
+  await act(async () =>
+    root!.render(pinned === undefined ? screen : <TabRoot value={pinned}>{screen}</TabRoot>),
+  );
   return container;
 }
 
@@ -325,6 +330,59 @@ async function press(view: HTMLElement, label: string) {
   expect(button, `button ${label}`).toBeDefined();
   await act(async () => button!.click());
 }
+
+it.each([false, true])(
+  'keeps the Android DM header reconnecting (pinned tab: %s)',
+  async (pinned) => {
+    const os = Platform.OS;
+    Object.assign(Platform, { OS: 'android' });
+    vi.useFakeTimers();
+    state.host.roster.bots = [
+      {
+        slug: 'ada',
+        displayName: 'Ada',
+        state: 'idle',
+        roles: [],
+        computerAccess: false,
+        browserAccess: false,
+        paused: false,
+      },
+    ];
+    const place: ChatPlace = { kind: 'dm', slug: 'ada' };
+    try {
+      const view = await render(place, undefined, pinned);
+      const header = () => view.querySelector('[data-testid="android-conversation-top-bar"]');
+      expect(header()?.getAttribute('data-leading')).toBe(pinned ? 'none' : 'back');
+      const renderConnection = async (status: string, since?: number) => {
+        Object.assign(state.host, { disruptedSince: since });
+        Object.assign(state.host.connection, { status, cause: 'live-route-lost' });
+        await act(async () =>
+          root!.render(
+            <TabRoot value={pinned}>
+              <ConversationScreen place={place} focus={undefined} />
+            </TabRoot>,
+          ),
+        );
+      };
+      expect(header()?.textContent).toContain(t.state.idle);
+      const lostAt = Date.now();
+      await renderConnection('reconnecting', lostAt);
+      expect(header()?.textContent).toContain(t.reconnecting);
+      await act(async () => vi.advanceTimersByTime(CONNECTION_OFFLINE_MS + 1));
+      expect(header()?.textContent).toContain(t.reconnecting);
+      expect(header()?.textContent).not.toContain(t.state.idle);
+      await renderConnection('connecting', lostAt);
+      expect(header()?.textContent).toContain(t.reconnecting);
+      await renderConnection('connected');
+      expect(header()?.textContent).toContain(t.state.idle);
+    } finally {
+      Object.assign(state.host, { disruptedSince: undefined });
+      Object.assign(state.host.connection, { cause: undefined });
+      Object.assign(Platform, { OS: os });
+      vi.useRealTimers();
+    }
+  },
+);
 
 describe('missing conversation navigation', () => {
   const places: Array<{ name: string; place: ChatPlace; route: string; notice: string }> = [

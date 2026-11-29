@@ -424,6 +424,7 @@ const HomeContent = memo(function HomeContent({
     selectedConnection,
     false,
     selectedHost?.snapshot.disruptedSince,
+    selectedHost?.snapshot.roster !== undefined,
   );
   const connecting = presence.label !== undefined;
   const hostDown =
@@ -600,6 +601,7 @@ const HomeContent = memo(function HomeContent({
         environment={environment}
         connection={selectedConnection}
         disruptedSince={selectedHost?.snapshot.disruptedSince}
+        hasRoster={selectedHost?.snapshot.roster !== undefined}
         bar={
           Platform.OS === 'android' && searching ? (
             <ChatsSearchBar

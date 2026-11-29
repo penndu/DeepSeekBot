@@ -97,6 +97,7 @@ export function useConversationProfile({
     host.connection,
     snapshot.status === 'interrupted',
     host.disruptedSince,
+    host.roster !== undefined,
   );
   const connectionLabel = presence.label;
   const missing =

@@ -35,7 +35,7 @@ import { TextField } from './ds/field.js';
 import { TeamSignInDialog } from './team-sign-in-dialog.js';
 import type { TeamSignInTarget } from '@botharness/host-client/team-sign-in';
 import type { SavedHost } from '@botharness/host-client/hosts';
-import type { ConnectionState } from '@botharness/host-client/client';
+import { isHostReconnecting, type ConnectionState } from '@botharness/host-client/client-contract';
 import { teamHttpsRoute } from '@botharness/host-protocol/team-invitation';
 
 export const ENVIRONMENT_PANEL = 'environments';
@@ -50,7 +50,7 @@ export function EnvironmentOffline({
   const snapshot = useRemoteHosts();
   const remote = snapshot.hosts.find(({ host }) => host.hostId === hostId);
   if (!remote || remote.snapshot.connection.status === 'connected') return null;
-  if (remote.snapshot.connection.status === 'reconnecting')
+  if (isHostReconnecting(remote.snapshot.connection, remote.snapshot.roster !== undefined))
     return <EnvironmentReconnectProgress t={t} />;
   return (
     <div role="status" {...stylex.props(styles.status)}>
