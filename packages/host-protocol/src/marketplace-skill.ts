@@ -124,6 +124,8 @@ export type MarketplaceSkillConflictChoice = 'replace' | 'rename';
 
 export interface MarketplaceSkillAddResult {
   name: string;
+  source?: string;
+  missingConnections?: { target: string; services: string[] }[];
   added: { target: 'global' | string; name: string; path: string }[];
 }
 
@@ -133,6 +135,13 @@ export interface MarketplaceSkillAdded {
   description: string;
   target: 'global' | string;
   hash: string;
+  external?: string;
+  updateAvailable?: boolean;
+}
+
+export interface MarketplaceSkillUpdateReview {
+  review: MarketplaceSkillReview;
+  files: { path: string; kind: 'added' | 'removed' | 'changed'; before?: string; after?: string }[];
 }
 
 export interface MarketplaceSkillAddedList {
@@ -312,4 +321,54 @@ export function parseMarketplaceSkillSectionView(
   )
     return undefined;
   return { ...section, day };
+}
+
+export interface ExternalMarketplaceSkill {
+  id: string;
+  name: string;
+  owner: string;
+  repo: string;
+  installs: number;
+  url: string;
+}
+
+export type MarketplaceSkillSearchSource = 'tobs' | 'skills.sh' | 'all';
+
+export type MarketplaceSkillSearchGroup =
+  | { source: 'tobs'; skills: MarketplaceSkill[] }
+  | { source: 'skills.sh'; skills: ExternalMarketplaceSkill[] }
+  | { source: 'tobs' | 'skills.sh'; error: 'source-unavailable' };
+
+export function isMarketplaceSkillSearchSource(
+  value: unknown,
+): value is MarketplaceSkillSearchSource {
+  return value === 'tobs' || value === 'skills.sh' || value === 'all';
+}
+
+export function parseExternalMarketplaceSkill(
+  value: unknown,
+): ExternalMarketplaceSkill | undefined {
+  const row = record(value);
+  if (row === undefined) return undefined;
+  const { id, name, owner, repo, installs } = row;
+  if (
+    typeof owner !== 'string' ||
+    !/^[\w-]{1,39}$/u.test(owner) ||
+    typeof repo !== 'string' ||
+    !/^[\w.-]{1,100}$/u.test(repo) ||
+    repo === '.' ||
+    repo === '..' ||
+    typeof id !== 'string' ||
+    !id.startsWith(`${owner}/${repo}/`) ||
+    !/^[\w-]{1,128}$/u.test(id.split('/')[2] ?? '') ||
+    id.split('/').length !== 3 ||
+    typeof name !== 'string' ||
+    name.length === 0 ||
+    name.length > 256 ||
+    typeof installs !== 'number' ||
+    !Number.isSafeInteger(installs) ||
+    installs < 0
+  )
+    return undefined;
+  return { id, name, owner, repo, installs, url: `https://skills.sh/${id}` };
 }

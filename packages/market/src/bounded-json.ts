@@ -1,4 +1,4 @@
-export async function readBoundedJson(request: Request, limit: number) {
+export async function readBoundedJson(request: Request | Response, limit: number) {
   if (request.body === null) return { kind: 'invalid' as const };
   const reader = request.body.getReader();
   const chunks: Uint8Array[] = [];

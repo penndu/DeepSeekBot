@@ -67,6 +67,7 @@ import {
   readAvatarPublishBody,
 } from './avatars.js';
 import { logLine, logWorker } from './worker-log.js';
+import { searchSkillsSh, SKILLS_SH_SEARCH_PATH } from './skills-sh.js';
 import { createSkillUploads } from './skill-uploads.js';
 import { handleSkillRoute, isPublicSkillRead, isSkillRoute } from './skill-routes.js';
 import { createMarketSkills, SKILL_LIST_PATH, type MarketSkills } from './skills.js';
@@ -74,6 +75,7 @@ import { createMarketSkills, SKILL_LIST_PATH, type MarketSkills } from './skills
 export interface MarketEnv {
   MARKET_DB: D1Database;
   GITHUB_TOKEN?: string;
+  VERCEL_OIDC_TOKEN?: string;
   ALTCHA_HMAC_KEY?: string;
   ADMIN_TOKEN?: string;
   REPORT_THRESHOLD?: string;
@@ -96,6 +98,7 @@ export interface MarketHandlerDeps {
   uploads?: { store: Uploads; verifier: AccessTokenVerifier } | undefined;
   avatars?: ReturnType<typeof createMarketAvatars> | undefined;
   skills?: MarketSkills | undefined;
+  skillsShToken?: string | undefined;
   skillUploads?: ReturnType<typeof createSkillUploads> | undefined;
 }
 
@@ -194,6 +197,7 @@ export function createMarketHandler(
 
   const route = async (request: Request): Promise<Response> => {
     const url = new URL(request.url);
+    if (url.pathname === SKILLS_SH_SEARCH_PATH) return searchSkillsSh(request, deps.skillsShToken);
     if (isSkillRoute(url.pathname))
       return handleSkillRoute(request, {
         skills: deps.skills,
@@ -728,6 +732,7 @@ export function handlerForEnv(
     digests: createDigests({ db }),
     avatars: bucket === undefined ? undefined : createMarketAvatars({ db, bucket, now }),
     skills: createMarketSkills({ db, github, now }),
+    skillsShToken: env.VERCEL_OIDC_TOKEN,
     skillUploads: bucket === undefined ? undefined : createSkillUploads(db, bucket, now),
     uploads: store === undefined || verifier === undefined ? undefined : { store, verifier },
   });

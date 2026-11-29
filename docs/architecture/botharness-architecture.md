@@ -1985,3 +1985,10 @@ Codex 账号支持在其他设备上登录（ADR-0353）。Host 在所选账号�
 ## Google Workspace App connections
 
 The application-defined Connectors Feature Contribution adapts Owner management through Typert, binds the existing OAuth callback through the DSH web server, and registers deferred Google tools in the current Bot Agent scope. The Connector domain owns Google authorization and API calls. The existing Operational Database account and grant tables hold identity and access facts. The DSH Credentials Provider holds the client secret and account refresh tokens. Access tokens stay in Host memory and refresh when needed, including after restart. When refresh fails, the account becomes expired and its tools are removed. The same Tool Approval and live grant checks apply to model calls and direct CLI calls. [Connector custody decision](../decisions/core-architecture.md#google-workspace-connector-custody)
+
+### 外部 Skill 搜索与更新
+
+Marketplace Worker 代理 skills.sh 的搜索请求。Host 从 GitHub 读取外部 Skill 的文件，
+本地扫描后进入 Marketplace Skill 的审阅和写入流程。已添加的副本保存来源和内容哈希。
+Host 为「你的」读取更新状态，明确确认后才写入审阅过的版本。详见
+[Marketplace Skills](../decisions/marketplace.md#external-skill-sources-and-explicit-updates)。

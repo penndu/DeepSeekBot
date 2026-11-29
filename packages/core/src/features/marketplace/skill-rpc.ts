@@ -6,6 +6,9 @@ import type {
   MarketplaceSkillConflictChoice,
   MarketplaceSkillDetail,
   MarketplaceSkillPage,
+  MarketplaceSkillSearchGroup,
+  MarketplaceSkillUpdateReview,
+  MarketplaceSkillSearchSource,
   MarketplaceSkillSection,
   MarketplaceSkillReview,
 } from '@botharness/host-protocol/marketplace-skill';
@@ -48,6 +51,13 @@ export const marketplaceSkillRpc = {
     return unwrapAsync(this.methods.marketplaceSkillList({ q, cursor }));
   },
 
+  async marketplaceSkillSearch(
+    q: string,
+    source?: MarketplaceSkillSearchSource,
+  ): Promise<MarketplaceSkillSearchGroup[]> {
+    return unwrapAsync(this.methods.marketplaceSkillSearch({ q, source }));
+  },
+
   async marketplaceSkillSections(): Promise<MarketplaceSkillSection[]> {
     return unwrapAsync(this.methods.marketplaceSkillSections({}));
   },
@@ -68,15 +78,20 @@ export const marketplaceSkillRpc = {
     return unwrapAsync(this.methods.marketplaceSkillReview({ id }));
   },
 
+  async marketplaceSkillDiff(target: string, name: string): Promise<MarketplaceSkillUpdateReview> {
+    return unwrapAsync(this.methods.marketplaceSkillDiff({ target, name }));
+  },
+
   async marketplaceSkillAdd(
     id: string,
     reviewId: string,
     bots?: string[],
     global?: boolean,
     onConflict?: MarketplaceSkillConflictChoice,
+    update?: boolean,
   ): Promise<MarketplaceSkillAddResult> {
     return unwrapAsync(
-      this.methods.marketplaceSkillAdd({ id, reviewId, bots, global, onConflict }),
+      this.methods.marketplaceSkillAdd({ id, reviewId, bots, global, onConflict, update }),
     );
   },
 } satisfies ThisType<BridgeRpcReceiver>;

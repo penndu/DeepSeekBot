@@ -15,6 +15,16 @@ const DEVICE_POSITIONALS = new Map<string, readonly (RegExp | undefined)[]>([
 
 export function parseBotCliArgs(argv: readonly string[]) {
   const args = [...argv];
+  if (args[0] === 'skills' && ['add', 'diff', 'update'].includes(args[1] ?? '')) {
+    const end = args.indexOf('--');
+    const index = args.indexOf('--host');
+    if (
+      index >= 0 &&
+      (end < 0 || index < end) &&
+      (args[index + 1] === undefined || args[index + 1]?.startsWith('-'))
+    )
+      args[index] = '--global';
+  }
   const config = {
     args,
     options: BOT_CLI_OPTIONS,

@@ -1,6 +1,7 @@
 export const SKILL_OPTIONS = {
   skill: { type: 'string', multiple: true },
   owner: { type: 'string' },
+  source: { type: 'string' },
   confirm: { type: 'boolean' },
   global: { type: 'boolean' },
   'on-conflict': { type: 'string' },

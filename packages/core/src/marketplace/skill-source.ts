@@ -1,5 +1,7 @@
 import {
   MARKETPLACE_SKILL_SECTIONS,
+  parseExternalMarketplaceSkill,
+  type ExternalMarketplaceSkill,
   parseMarketplaceSkillSectionView,
   parseMarketplaceSkillDetail,
   parseMarketplaceSkillPage,
@@ -16,6 +18,7 @@ const RAW_BASE = 'https://raw.githubusercontent.com';
 
 export interface MarketplaceSkillSource {
   list(query: { q?: string; cursor?: string }): Promise<MarketplaceResult<MarketplaceSkillPage>>;
+  externalSearch?(query: string): Promise<MarketplaceResult<ExternalMarketplaceSkill[]>>;
   sections(): Promise<MarketplaceResult<MarketplaceSkillSection[]>>;
   detail(id: string): Promise<MarketplaceResult<MarketplaceSkillDetail>>;
   receipt(id: string, targetHash: string): Promise<MarketplaceResult<{ counted: boolean }>>;
@@ -69,6 +72,23 @@ export function createMarketplaceSkillSource(options: {
         parseMarketplaceSkillPage,
       );
     },
+    externalSearch: (q) =>
+      request(
+        `/v1/skills/external-search?${new URLSearchParams({ q })}`,
+        { method: 'GET', redirect: 'error' },
+        (value) => {
+          if (
+            typeof value !== 'object' ||
+            value === null ||
+            !('skills' in value) ||
+            !Array.isArray(value.skills)
+          )
+            return undefined;
+          return value.skills
+            .map(parseExternalMarketplaceSkill)
+            .filter((skill) => skill !== undefined);
+        },
+      ),
     async sections() {
       const results = await Promise.all(
         MARKETPLACE_SKILL_SECTIONS.map((section) =>

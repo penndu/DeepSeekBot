@@ -1,3 +1,4 @@
+import { SKILLS_SH_SEARCH_PATH } from './skills-sh.js';
 import { isPublicSkillRead } from './skill-routes.js';
 import { AVATAR_RANKING_ROUTE, AVATAR_ROUTE, AVATAR_TAGS_PATH } from './avatars.js';
 
@@ -18,6 +19,7 @@ export const PREFLIGHT_MAX_AGE_SECONDS = 86_400;
 export function isPublicRead(pathname: string): boolean {
   return (
     pathname === '/v1/bots' ||
+    pathname === SKILLS_SH_SEARCH_PATH ||
     AVATAR_ROUTE.test(pathname) ||
     AVATAR_RANKING_ROUTE.test(pathname) ||
     pathname === AVATAR_TAGS_PATH ||

@@ -172,3 +172,15 @@ Set `GITHUB_TOKEN` in `packages/market/.dev.vars` for authenticated GitHub reque
 ```
 
 Production deployment is a separate, explicitly authorized step.
+
+### skills.sh search
+
+`GET /v1/skills/external-search?q=pdf` returns GitHub-backed skills.sh
+results. The Worker caches successful searches for 60 seconds. The endpoint
+returns `503 source-unavailable` when authentication or upstream search is
+unavailable.
+
+Set the Worker secret `VERCEL_OIDC_TOKEN` to a current Vercel project OIDC
+token accepted by skills.sh. The documented token lifetime is approximately 12
+hours, so refresh the secret before expiration. See the
+[skills.sh API documentation](https://skills.sh/docs/api).

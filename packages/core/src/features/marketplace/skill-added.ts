@@ -20,7 +20,7 @@ export async function addedMarketplaceSkills(
           () => undefined,
         );
         if (text === undefined) return undefined;
-        const { source, hash } = readSkillDocumentMetadata(text);
+        const { source, hash, external } = readSkillDocumentMetadata(text);
         let document: ReturnType<typeof parseSkillDocument>;
         try {
           document = parseSkillDocument(text);
@@ -35,6 +35,7 @@ export async function addedMarketplaceSkills(
           description: document.description,
           target,
           hash: hash ?? '',
+          ...(external === undefined ? {} : { external }),
         };
       }),
   );

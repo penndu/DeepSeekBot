@@ -139,14 +139,33 @@ it('publishes a folder named skills through the Host and CLI and preserves insta
   expect((await market.request(originalFiles)).status).toBe(404);
   expect(copy('old-copy')).toBe('original');
   await add('new-copy');
+  expect(value(await bridge.marketplaceSkillAdded({})).skills).toContainEqual(
+    expect.objectContaining({ target: 'old-copy', updateAvailable: true }),
+  );
+  const diff = value(await bridge.marketplaceSkillDiff({ target: 'old-copy', name: 'tidy-notes' }));
+  expect(diff.files).toContainEqual({
+    path: 'reference.txt',
+    kind: 'changed',
+    before: 'original',
+    after: 'revised',
+  });
   expect(copy('old-copy')).toBe('original');
+  value(
+    await bridge.marketplaceSkillAdd({
+      id,
+      reviewId: diff.review.reviewId,
+      bots: ['old-copy'],
+      update: true,
+    }),
+  );
+  expect(copy('old-copy')).toBe('revised');
   expect(copy('new-copy')).toBe('revised');
 
   expect(await runSkillCommand('skills-delete', [id], { confirm: true }, connect)).toEqual({
     deleted: true,
   });
   expect(value(await bridge.marketplaceSkillList({ q: 'tidy-notes' })).skills).toEqual([]);
-  expect(copy('old-copy')).toBe('original');
+  expect(copy('old-copy')).toBe('revised');
   expect(copy('new-copy')).toBe('revised');
   await Promise.all(host.pending);
 });
@@ -370,6 +389,7 @@ it('reviews, adds to a Bot with a commit and source metadata, and counts the rec
   );
   expect(added).toEqual({
     name: 'tidy-notes',
+    source: review.skill.htmlUrl,
     added: [{ target: 'first', name: 'tidy-notes', path: '.agents/skills/tidy-notes' }],
   });
   const memoryDir = host.core.registry.memoryDirFor('first')!;

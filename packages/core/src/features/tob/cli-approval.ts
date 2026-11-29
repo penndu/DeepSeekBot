@@ -24,6 +24,8 @@ export const ALWAYS_ASK_CLI_COMMANDS: ReadonlySet<string> = new Set([
   'skills-publish',
   'skills-replace',
   'skills-delete',
+  'skills-add',
+  'skills-update',
   'memory-save',
   'memory-restore',
   'memory-restore-commit',
@@ -70,10 +72,12 @@ export async function approveTobCliOperation(options: {
   const actor = execution.agent;
   const command = 'command' in operation ? operation.command : 'settings-set';
   const generic = 'via' in operation && operation.via === 'cli';
+  const skillsEffect =
+    command === 'skills' ? brokerCliEffects('deepseekbot skills', operation) : undefined;
   const requireExplicitApproval =
     alwaysAsksHuman(command) ||
-    (command === 'skills' &&
-      brokerCliEffects('deepseekbot skills', operation)?.authority === 'management');
+    skillsEffect?.authority === 'management' ||
+    (generic && skillsEffect?.changes === 'irreversible');
   const scope =
     !generic &&
     'target' in operation &&

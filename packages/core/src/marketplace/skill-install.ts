@@ -10,6 +10,8 @@ import type {
 } from '@botharness/host-protocol/marketplace-skill';
 import {
   SKILL_NAME,
+  MAX_SKILL_BYTES,
+  MAX_SKILL_FILES,
   MAX_SKILL_NAME,
   parseSkillFrontmatter,
   renameSkill,
@@ -45,6 +47,11 @@ export function safeSkillPath(path: string): boolean {
 }
 
 export function stageSkill(skill: MarketplaceSkill, files: Map<string, Uint8Array>): StagedSkill {
+  if (
+    files.size > MAX_SKILL_FILES ||
+    [...files.values()].reduce((size, bytes) => size + bytes.length, 0) > MAX_SKILL_BYTES
+  )
+    throw new SkillStageError('skill-too-large');
   if (![...files.keys()].every(safeSkillPath)) throw new SkillStageError('unsafe-skill-path');
   const skillMd = files.get('SKILL.md');
   if (skillMd === undefined) throw new SkillStageError('skill-md-missing');
@@ -137,7 +144,7 @@ export async function writeSkill(
   staged: StagedSkill,
   skillsDir: string,
   name: string,
-  options: { replace: boolean },
+  options: { replace: boolean; external?: boolean },
 ): Promise<string> {
   const target = skillFolder(skillsDir, name);
   const temporary = join(skillsDir, `.${name}.${randomUUID()}.tmp`);
@@ -153,6 +160,7 @@ export async function writeSkill(
           file,
           withSkillMetadata(renamed, {
             source: staged.skill.id,
+            ...(options.external ? { external: staged.skill.htmlUrl } : {}),
             ...(staged.skill.upload === undefined ? { repository: staged.skill.htmlUrl } : {}),
             hash: staged.hash,
           }),

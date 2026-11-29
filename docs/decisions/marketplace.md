@@ -83,3 +83,23 @@ Why: a commit or upload revision ties the review to the files that can be added.
 Enforced by: [Worker indexing and scan](../../packages/market/test/market-skills.test.ts), [Worker upload lifecycle](../../packages/market/test/market-skill-uploads.test.ts), [upload secret rules](../../packages/market/test/skill-upload-secrets.test.ts), [Host review and add](../../packages/core/test/marketplace-skill-add.test.ts), [Skills section](../../packages/client/test/market-skills.test.ts).
 
 Scheduled Bot and Skill discovery share an 800-request D1 budget. The Bot phase can spend up to 300 requests, and the Skill phase uses the remainder. Each phase checkpoints its last visited GitHub repository node ID in D1 and starts over after reaching the end. The scheduled invocation caps all D1 work, including daily rankings and digest, at 900 requests. Skill indexing batches writes per repository and reuses the indexed commit when its listing metadata and visibility are still current. The query-count regression runs both phases against 600 Skill and 100 Bot repositories. [D1 limits](https://developers.cloudflare.com/d1/platform/limits/#batch-limits)
+
+### External Skill sources and explicit updates
+
+The Marketplace Worker proxies skills.sh search using the documented bearer
+authentication and caches successful responses. The Host groups Tobs results
+before GitHub-backed skills.sh results and returns a source-level unavailable
+state. External search never writes a listing or Install Receipt.
+
+For a GitHub folder URL or a skills.sh result, the Host resolves a GitHub
+commit, bounds the tree and file download, and passes the files to the
+Marketplace Skill scan and review. The installed copy records
+`metadata.tobs-external` alongside the source ID and content hash. The Host
+checks the current source hash for Yours and binds an update review to the
+selected copy and its local contents. The update applies the staged source only
+after explicit confirmation.
+
+A Skill can declare a list of connector service IDs in
+`metadata.required-app-connections`. After writing a Bot copy, the Host reports
+the services for which that Bot lacks an active grant. The Human grants access
+through App connections.

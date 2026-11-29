@@ -1,0 +1,72 @@
+import { expect, it } from 'vitest';
+import { MAX_SKILL_BYTES, MAX_SKILL_FILES } from '../../market/src/skill-scan.js';
+import { externalSkillReference, fetchExternalSkill } from '../src/marketplace/external-skill.js';
+import { stageSkill } from '../src/marketplace/skill-install.js';
+
+const sha = 'a'.repeat(40);
+const text = '---\nname: pdf\ndescription: Read PDF files.\n---\n';
+const root = 'skills/pdf';
+const file = (path: string, size = text.length, mode = '100644') => ({
+  path: `${root}/${path}`,
+  size,
+  mode,
+  sha,
+  type: 'blob',
+});
+
+function fetchTree(tree: ReturnType<typeof file>[]) {
+  const requests: string[] = [];
+  const fetchImpl: typeof fetch = async (input, init) => {
+    const url = new URL(String(input));
+    expect(url.origin).toBe('https://api.github.com');
+    expect(init?.redirect).toBe('error');
+    requests.push(url.pathname);
+    if (url.pathname.includes('/commits/')) return Response.json({ sha });
+    if (url.pathname.includes('/git/trees/')) return Response.json({ truncated: false, tree });
+    return Response.json({ encoding: 'base64', content: Buffer.from(text).toString('base64') });
+  };
+  return { fetchImpl, requests };
+}
+
+it('resolves both supported external sources to the same locally scanned content', async () => {
+  const { fetchImpl } = fetchTree([file('SKILL.md')]);
+  const results = await Promise.all(
+    [
+      'https://github.com/owner/repo/tree/main/skills/pdf',
+      'https://skills.sh/owner/repo/pdf',
+      'owner/repo/pdf',
+    ].map(async (input) => {
+      const source = externalSkillReference(input);
+      if (source === undefined) throw new Error('invalid fixture');
+      const { skill, files } = await fetchExternalSkill(source, fetchImpl);
+      return stageSkill(skill, files);
+    }),
+  );
+  expect(new Set(results.map(({ hash }) => hash)).size).toBe(1);
+  expect(results.every(({ verdict, name }) => verdict === 'clean' && name === 'pdf')).toBe(true);
+});
+
+it.each([
+  [[file('SKILL.md'), file('link', 10, '120000')], 'unsafe-skill-path'],
+  [[file('SKILL.md'), file('../escape')], 'unsafe-skill-path'],
+  [[file('SKILL.md'), file('large', MAX_SKILL_BYTES)], 'skill-too-large'],
+  [
+    [file('SKILL.md'), ...Array.from({ length: MAX_SKILL_FILES }, (_, i) => file(`extra-${i}`))],
+    'skill-too-large',
+  ],
+])('rejects a disallowed Git tree before fetching blobs', async (tree, code) => {
+  const source = externalSkillReference('https://github.com/owner/repo/tree/main/skills/pdf');
+  if (source === undefined) throw new Error('invalid fixture');
+  const { fetchImpl, requests } = fetchTree(tree);
+  await expect(fetchExternalSkill(source, fetchImpl)).rejects.toMatchObject({ code });
+  expect(requests).toHaveLength(2);
+});
+
+it.each([
+  'http://github.com/owner/repo/tree/main/skills/pdf',
+  'https://github.com.example/owner/repo/tree/main/skills/pdf',
+  'https://github.com/owner/repo/tree/main/%2e%2e/pdf',
+  'https://github.com/owner/repo/tree/main/a%2fb',
+])('refuses unsafe source %s', (source) => {
+  expect(externalSkillReference(source)).toBeUndefined();
+});

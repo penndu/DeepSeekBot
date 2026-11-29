@@ -1,9 +1,12 @@
 import { randomUUID } from 'node:crypto';
 import { join } from 'node:path';
-import { rm } from 'node:fs/promises';
+import { lstat, rm } from 'node:fs/promises';
 
 import {
   MARKETPLACE_SKILL_ID,
+  type MarketplaceSkillUpdateReview,
+  isMarketplaceSkillSearchSource,
+  type MarketplaceSkillSearchGroup,
   MAX_MARKETPLACE_SKILL_QUERY,
   type MarketplaceSkillAddCandidates,
   type MarketplaceSkillAddedList,
@@ -29,8 +32,11 @@ import {
   writeSkill,
   type StagedSkill,
 } from '../../marketplace/skill-install.js';
+import { externalSkillReference, fetchExternalSkill } from '../../marketplace/external-skill.js';
+import { diffSkillCopy } from './skill-update.js';
 import { addedMarketplaceSkills } from './skill-added.js';
 import type { MarketplaceSkillSource } from '../../marketplace/skill-source.js';
+import { requiredSkillConnections } from '../../skills/skill-document.js';
 import { listBotSkills } from '../../skills/bot-skills.js';
 import { ownsBot } from '../../team-policy/bot-access.js';
 
@@ -42,6 +48,7 @@ const BOT_SKILLS_DIR = join('.agents', 'skills');
 export interface MarketplaceSkillsHost {
   source: MarketplaceSkillSource;
   hostSkillsDir: string;
+  grantedConnections?(bot: string): string[];
   receipt(skillId: string, target: string): void;
 }
 
@@ -51,10 +58,12 @@ export interface MarketplaceSkillBridgeDeps {
 
 export type MarketplaceSkillBridgeMethods = {
   marketplaceSkillList(payload: unknown): Promise<BridgeResult<MarketplaceSkillPage>>;
+  marketplaceSkillSearch(payload: unknown): Promise<BridgeResult<MarketplaceSkillSearchGroup[]>>;
   marketplaceSkillSections(payload: unknown): Promise<BridgeResult<MarketplaceSkillSection[]>>;
   marketplaceSkillDetail(payload: unknown): Promise<BridgeResult<MarketplaceSkillDetail>>;
   marketplaceSkillAddCandidates(payload: unknown): BridgeResult<MarketplaceSkillAddCandidates>;
   marketplaceSkillReview(payload: unknown): Promise<BridgeResult<MarketplaceSkillReview>>;
+  marketplaceSkillDiff(payload: unknown): Promise<BridgeResult<MarketplaceSkillUpdateReview>>;
   marketplaceSkillAdd(payload: unknown): Promise<BridgeResult<MarketplaceSkillAddResult>>;
   marketplaceSkillAdded(payload: unknown): Promise<BridgeResult<MarketplaceSkillAddedList>>;
 };
@@ -70,7 +79,15 @@ export function createMarketplaceSkillMethods(
   isHostOwner: () => boolean,
 ): MarketplaceSkillBridgeMethods {
   const { registry, team } = deps;
-  const reviews = new Map<string, { staged: StagedSkill; expires: number }>();
+  const reviews = new Map<
+    string,
+    {
+      staged: StagedSkill;
+      expires: number;
+      external: boolean;
+      update?: { target: string; name: string; hash: string; fingerprint: string };
+    }
+  >();
   const active = () =>
     isHostOwner() || team === undefined || team.member(human.humanId)?.status === 'active';
   const allowed = (bot: PersonaBotRecord) => active() && ownsBot(human, bot);
@@ -98,7 +115,29 @@ export function createMarketplaceSkillMethods(
     (await listBotSkills(memoryDir).catch(() => [])).some((skill) => skill.name === name);
   const candidates = () => registry.list().filter(allowed);
 
-  return {
+  const copyDirectory = (target: string) =>
+    target === 'global'
+      ? isHostOwner()
+        ? deps.marketplaceSkills?.hostSkillsDir
+        : undefined
+      : botTarget(target)?.skillsDir;
+  const loadStage = async (host: MarketplaceSkillsHost, id: string) => {
+    const external = externalSkillReference(id);
+    if (external !== undefined) {
+      const { skill, files } = await fetchExternalSkill(external);
+      return stageSkill(skill, files);
+    }
+    const detail = await host.source.detail(id);
+    if (!detail.ok) throw new SkillStageError(detail.code);
+    const files = await host.source.files(
+      detail.value.skill,
+      detail.value.files.map(({ path }) => path),
+    );
+    if (!files.ok) throw new SkillStageError(files.code);
+    return stageSkill(detail.value.skill, files.value);
+  };
+
+  const methods: MarketplaceSkillBridgeMethods = {
     marketplaceSkillList(payload) {
       const { q, cursor } = asObject(payload);
       if (q !== undefined && (typeof q !== 'string' || q.length > MAX_MARKETPLACE_SKILL_QUERY))
@@ -111,6 +150,36 @@ export function createMarketplaceSkillMethods(
           ...(cursor === undefined ? {} : { cursor }),
         }),
       );
+    },
+    async marketplaceSkillSearch(payload) {
+      const { q, source = 'all' } = asObject(payload);
+      if (
+        typeof q !== 'string' ||
+        q.trim().length < 2 ||
+        q.length > MAX_MARKETPLACE_SKILL_QUERY ||
+        !isMarketplaceSkillSearchSource(source)
+      )
+        return invalidInput('invalid search query or source');
+      const host = deps.marketplaceSkills;
+      if (host === undefined) return failure('marketplace-unavailable');
+      const [tobs, external] = await Promise.all([
+        source === 'skills.sh' ? undefined : host.source.list({ q: q.trim() }),
+        source === 'tobs' ? undefined : host.source.externalSearch?.(q.trim()),
+      ]);
+      const groups: MarketplaceSkillSearchGroup[] = [];
+      if (source !== 'skills.sh')
+        groups.push(
+          tobs?.ok
+            ? { source: 'tobs', skills: tobs.value.skills }
+            : { source: 'tobs', error: 'source-unavailable' },
+        );
+      if (source !== 'tobs')
+        groups.push(
+          external?.ok
+            ? { source: 'skills.sh', skills: external.value }
+            : { source: 'skills.sh', error: 'source-unavailable' },
+        );
+      return { ok: true, value: groups };
     },
     marketplaceSkillSections() {
       return call((host) => host.source.sections());
@@ -130,7 +199,25 @@ export function createMarketplaceSkillMethods(
       const host = deps.marketplaceSkills;
       if (host !== undefined && isHostOwner())
         scans.push(addedMarketplaceSkills(host.hostSkillsDir, 'global'));
-      return { ok: true, value: { skills: (await Promise.all(scans)).flat() } };
+      const skills = (await Promise.all(scans)).flat();
+      if (host !== undefined) {
+        const hashes = new Map<string, string | undefined>();
+        for (const copy of skills) {
+          const source = copy.external ?? copy.id;
+          if (!hashes.has(source))
+            hashes.set(
+              source,
+              await loadStage(host, source).then(
+                (stage) => stage.hash,
+                () => undefined,
+              ),
+            );
+          const upstream = hashes.get(source);
+          if (upstream !== undefined && copy.hash !== '' && upstream !== copy.hash)
+            copy.updateAvailable = true;
+        }
+      }
+      return { ok: true, value: { skills } };
     },
     marketplaceSkillAddCandidates() {
       return {
@@ -153,20 +240,16 @@ export function createMarketplaceSkillMethods(
       };
     },
     async marketplaceSkillReview(payload) {
-      const id = validId(payload);
-      if (id === undefined) return invalidInput('invalid Skill ID');
+      const { id } = asObject(payload);
+      if (typeof id !== 'string') return invalidInput('invalid Skill ID or URL');
+      const external = externalSkillReference(id);
+      if (external === undefined && !MARKETPLACE_SKILL_ID.test(id))
+        return invalidInput('invalid Skill ID or URL');
       const host = deps.marketplaceSkills;
       if (host === undefined) return failure('marketplace-unavailable');
-      const detail = await host.source.detail(id);
-      if (!detail.ok) return failure(detail.code);
-      const files = await host.source.files(
-        detail.value.skill,
-        detail.value.files.map((file) => file.path),
-      );
-      if (!files.ok) return failure(files.code);
       let staged: StagedSkill;
       try {
-        staged = stageSkill(detail.value.skill, files.value);
+        staged = await loadStage(host, id);
       } catch (error) {
         if (error instanceof SkillStageError) return failure(error.code);
         throw error;
@@ -178,7 +261,11 @@ export function createMarketplaceSkillMethods(
         if (!oldest.done) reviews.delete(oldest.value);
       }
       const reviewId = randomUUID();
-      reviews.set(reviewId, { staged, expires: now + REVIEW_TTL_MS });
+      reviews.set(reviewId, {
+        staged,
+        external: external !== undefined,
+        expires: now + REVIEW_TTL_MS,
+      });
       const conflicting: string[] = [];
       for (const bot of candidates()) {
         const target = botTarget(bot.slug);
@@ -189,7 +276,7 @@ export function createMarketplaceSkillMethods(
         ok: true,
         value: {
           reviewId,
-          skill: detail.value.skill,
+          skill: staged.skill,
           verdict: staged.verdict,
           findings: staged.findings,
           scripts: staged.scripts,
@@ -202,11 +289,33 @@ export function createMarketplaceSkillMethods(
         },
       };
     },
+    async marketplaceSkillDiff(payload) {
+      const { target, name } = asObject(payload);
+      if (typeof target !== 'string' || typeof name !== 'string')
+        return invalidInput('target and name are required');
+      const dir = copyDirectory(target);
+      if (dir === undefined) return failure('permission-required');
+      const copy = (await addedMarketplaceSkills(dir, target)).find((entry) => entry.name === name);
+      if (copy === undefined) return failure('skill-not-found');
+      const result = await methods.marketplaceSkillReview({ id: copy.external ?? copy.id });
+      if (!result.ok) return result;
+      const entry = reviews.get(result.value.reviewId);
+      if (entry === undefined) return failure('review-expired');
+      if (entry.staged.hash === copy.hash) return failure('skill-up-to-date');
+      try {
+        const { files, fingerprint } = await diffSkillCopy(join(dir, name), entry.staged);
+        entry.update = { target, name, hash: copy.hash, fingerprint };
+        return { ok: true, value: { review: result.value, files } };
+      } catch (error) {
+        reviews.delete(result.value.reviewId);
+        return failure(error instanceof SkillStageError ? error.code : 'skill-files-unavailable');
+      }
+    },
     async marketplaceSkillAdd(payload) {
       const input = asObject(payload);
-      const id = validId(payload);
+      const { id } = input;
       const { reviewId, bots, global, onConflict } = input;
-      if (id === undefined || typeof reviewId !== 'string')
+      if (typeof id !== 'string' || typeof reviewId !== 'string')
         return invalidInput('Skill ID and reviewId are required');
       if (
         bots !== undefined &&
@@ -225,9 +334,43 @@ export function createMarketplaceSkillMethods(
       const host = deps.marketplaceSkills;
       if (host === undefined) return failure('marketplace-unavailable');
       const review = reviews.get(reviewId);
-      if (review === undefined || review.expires < Date.now() || review.staged.skill.id !== id)
+      if (
+        review === undefined ||
+        review.expires < Date.now() ||
+        (review.staged.skill.id !== id &&
+          (!review.external || externalSkillReference(id)?.url !== review.staged.skill.htmlUrl))
+      )
         return failure('review-expired', 'Review this Skill again before adding it.');
-      const { staged } = review;
+      const { staged, update } = review;
+      if ((input.update === true) !== (update !== undefined))
+        return failure(
+          'invalid-input',
+          'Use an update review only with the explicit update action.',
+        );
+      if (update !== undefined) {
+        if (
+          global === true
+            ? update.target !== 'global' || slugs.length !== 0
+            : slugs.length !== 1 || slugs[0] !== update.target
+        )
+          return failure('invalid-input', 'Select the target from the update review.');
+        const dir = copyDirectory(update.target);
+        const copy =
+          dir === undefined
+            ? undefined
+            : (await addedMarketplaceSkills(dir, update.target)).find(
+                (entry) => entry.name === update.name,
+              );
+        if (
+          dir === undefined ||
+          copy === undefined ||
+          copy.hash !== update.hash ||
+          copy.id !== staged.skill.id
+        )
+          return failure('skill-files-changed');
+        const current = await diffSkillCopy(join(dir, update.name), staged).catch(() => undefined);
+        if (current?.fingerprint !== update.fingerprint) return failure('skill-files-changed');
+      }
       if (staged.verdict === 'blocked')
         return failure('skill-blocked', 'This Skill failed the safety scan.');
       if (global === true && !isHostOwner())
@@ -243,7 +386,24 @@ export function createMarketplaceSkillMethods(
         name: string;
         replace: boolean;
       }[] = [];
-      for (const { slug, target } of targets) {
+      if (update !== undefined) {
+        const skillsDir = copyDirectory(update.target);
+        if (
+          skillsDir === undefined ||
+          !(await lstat(join(skillsDir, update.name)).catch(() => undefined))?.isDirectory()
+        )
+          return failure('skill-files-changed');
+        const memoryDir =
+          update.target === 'global' ? undefined : botTarget(update.target)?.memoryDir;
+        plan.push({
+          target: update.target,
+          name: update.name,
+          skillsDir,
+          ...(memoryDir === undefined ? {} : { memoryDir }),
+          replace: true,
+        });
+      }
+      for (const { slug, target } of update === undefined ? targets : []) {
         const { memoryDir, skillsDir } = target!;
         const taken = await botHasSkill(memoryDir, skillsDir, staged.name);
         if (taken && onConflict === undefined)
@@ -275,7 +435,7 @@ export function createMarketplaceSkillMethods(
           replace: taken && onConflict === 'replace',
         });
       }
-      if (global === true) {
+      if (global === true && update === undefined) {
         const taken = skillExists(host.hostSkillsDir, staged.name);
         if (taken && onConflict === undefined)
           return failure('skill-exists', `A Host Skill named ${staged.name} already exists`);
@@ -297,6 +457,7 @@ export function createMarketplaceSkillMethods(
         try {
           const path = await writeSkill(staged, step.skillsDir, step.name, {
             replace: step.replace,
+            external: review.external,
           });
           written = step.replace ? undefined : path;
           if (step.memoryDir !== undefined) {
@@ -312,7 +473,7 @@ export function createMarketplaceSkillMethods(
             deps.skills?.invalidateHost();
             added.push({ target: 'global', name: step.name, path });
           }
-          host.receipt(staged.skill.id, step.target);
+          if (!review.external && update === undefined) host.receipt(staged.skill.id, step.target);
         } catch (error) {
           if (error instanceof SkillStageError && error.code === 'skill-exists')
             return failure(
@@ -335,7 +496,26 @@ export function createMarketplaceSkillMethods(
           );
         }
       }
-      return { ok: true, value: { name: staged.name, added } };
+      const required = requiredSkillConnections(
+        new TextDecoder().decode(staged.files.get('SKILL.md')),
+      );
+      const missingConnections = added
+        .filter(({ target }) => target !== 'global')
+        .map(({ target }) => {
+          const granted = new Set(host.grantedConnections?.(target));
+          return { target, services: required.filter((service) => !granted.has(service)) };
+        })
+        .filter(({ services }) => services.length > 0);
+      return {
+        ok: true,
+        value: {
+          name: staged.name,
+          added,
+          source: staged.skill.htmlUrl,
+          ...(missingConnections.length === 0 ? {} : { missingConnections }),
+        },
+      };
     },
   };
+  return methods;
 }
