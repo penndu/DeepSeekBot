@@ -1,5 +1,5 @@
 import * as stylex from '@stylexjs/stylex';
-import { useState, type ReactElement } from 'react';
+import { useState, type ReactElement, type ReactNode } from 'react';
 import type {
   ExternalMarketplaceSkill,
   MarketplaceSkillAddResult,
@@ -22,6 +22,8 @@ const styles = stylex.create({
   stack: { display: 'flex', flexDirection: 'column', gap: space.x2, minWidth: 0 },
   actions: { display: 'flex', flexWrap: 'wrap', gap: space.x2 },
   meta: { display: 'inline-flex', alignItems: 'center', gap: space.x2, minWidth: 0 },
+  notice: { display: 'flex', alignItems: 'center', gap: space.x2, minWidth: 0 },
+  grow: { flexGrow: 1, minWidth: 0 },
 });
 
 const SKILL_LINK =
@@ -157,17 +159,29 @@ export function ConnectSkillApp({
     service,
     name: view?.catalog.find((entry) => entry.service === service)?.name ?? service,
   };
+  const dismissible = (children: ReactNode) => (
+    <div {...stylex.props(styles.notice)} data-market-skill-connect-note="">
+      <div {...stylex.props(styles.grow)}>
+        <Note inset>{children}</Note>
+      </div>
+      <Button size="sm" variant="ghost" type="button" onClick={onClose}>
+        {t('common.close')}
+      </Button>
+    </div>
+  );
   return (
     <div ref={mount}>
       {failed ? (
-        <Note inset>{t('market.skills.connections.where')}</Note>
+        dismissible(t('market.skills.connections.where'))
       ) : signIn !== undefined ? (
-        <Note inset>
-          {t('connectors.market.opened')}{' '}
-          <a href={signIn} target="_blank" rel="noopener noreferrer">
-            {t('connectors.accounts.signIn')}
-          </a>
-        </Note>
+        dismissible(
+          <>
+            {t('connectors.market.opened')}{' '}
+            <a href={signIn} target="_blank" rel="noopener noreferrer" onClick={onClose}>
+              {t('connectors.accounts.signIn')}
+            </a>
+          </>,
+        )
       ) : view === undefined ? null : (
         <ConnectAppDialog
           actions={actions}
