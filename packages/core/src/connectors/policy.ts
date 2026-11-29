@@ -150,20 +150,64 @@ export function composioWriteInput(
   return name === COMPOSIO_EXECUTE_TOOL ? args : { tools: [{ tool_slug: raw, arguments: args }] };
 }
 
-export function composioCallServices(
+export function composioCallAccounts(
   name: string,
   args: unknown,
-  services: readonly string[],
+  accounts: ReadonlyArray<{
+    accountId: string;
+    service: string;
+    label: string;
+    externalId?: string | undefined;
+  }>,
 ): ReadonlySet<string> {
   const raw = name.slice(CONNECTOR_TOOL_PREFIX.length);
   if (DISCOVERY.has(raw)) return new Set();
-  const slugs = name === COMPOSIO_EXECUTE_TOOL ? (composioBatchSlugs(args) ?? []) : [raw];
+  const calls =
+    name === COMPOSIO_EXECUTE_TOOL
+      ? composioCalls(args)
+      : [{ slug: raw, selection: accountSelection(args) }];
+  const services = [...new Set(accounts.map((account) => account.service))];
   return new Set(
-    slugs.flatMap((slug) => {
+    calls.map(({ slug, selection }) => {
       const service = serviceFor(slug, services);
-      return service === undefined ? [] : [service];
+      const eligible = accounts.filter((account) => account.service === service);
+      const selected =
+        selection === undefined
+          ? eligible
+          : eligible.filter(
+              ({ externalId, label }) => selection === externalId || selection === label,
+            );
+      const [account] = selected;
+      if (selected.length !== 1 || account === undefined)
+        throw new Error(`Select a single granted App connection account for ${slug}.`);
+      return account.accountId;
     }),
   );
+}
+
+function accountSelection(args: unknown): unknown {
+  return typeof args === 'object' && args !== null && 'account' in args ? args.account : undefined;
+}
+
+function composioCalls(args: unknown): { slug: string; selection: unknown }[] {
+  const slugs = composioBatchSlugs(args);
+  if (
+    slugs === undefined ||
+    typeof args !== 'object' ||
+    args === null ||
+    !('tools' in args) ||
+    !Array.isArray(args.tools)
+  )
+    throw new Error('COMPOSIO_MULTI_EXECUTE_TOOL needs a tools list.');
+  const { tools } = args;
+  return slugs.map((slug, index) => {
+    const entry: unknown = tools[index];
+    const input =
+      typeof entry === 'object' && entry !== null && 'arguments' in entry
+        ? entry.arguments
+        : undefined;
+    return { slug, selection: accountSelection(input) };
+  });
 }
 
 export function connectorToolDenial(

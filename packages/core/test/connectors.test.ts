@@ -19,6 +19,7 @@ import {
   connectorAccessMap,
   connectorCatalogFor,
   mountConnectors,
+  runComposioInvocation,
 } from '../src/features/connectors/plugin.js';
 import { connectorCapabilities } from '../src/connectors/catalog.js';
 import { runConnectorCommand } from '../src/cli/cli-connectors.js';
@@ -249,6 +250,57 @@ describe('connector accounts and grants', () => {
       expect(service.forBot('ada', { sessionId: 'a' })).toEqual(
         expect.arrayContaining([expect.objectContaining({ accountId: work, access: 'read' })]),
       );
+    } finally {
+      owner.close();
+    }
+  });
+
+  it('consumes a Composio one-time grant for the selected account only', async () => {
+    const { client } = fakeClient();
+    const { owner, store, service } = setup(client);
+    const scope = { sessionId: 'requesting-session' };
+    try {
+      for (const [label, externalId] of [
+        ['Work', 'ca_work'],
+        ['Personal', 'ca_personal'],
+      ] as const) {
+        const account = store.createAccount({ service: 'gmail', label, externalId });
+        store.updateAccount(account.accountId, { status: 'active' });
+        service.grantOnce('ada', scope.sessionId, account.accountId, 'read');
+      }
+      const dispatched = vi.fn();
+      const invoke = (args: unknown) =>
+        runComposioInvocation({
+          service,
+          botSlug: 'ada',
+          scope,
+          approve: undefined,
+          execution: {
+            name: 'mcp__composio__COMPOSIO_MULTI_EXECUTE_TOOL',
+            arguments: args,
+            callId: ToolCallId('call'),
+            rootCallId: ToolCallId('call'),
+            token: Symbol('call') as ToolRunContext['token'],
+            signal: new AbortController().signal,
+          },
+          authorize: () => connectorAccessMap(service, 'ada', scope),
+          dispatch: async (claim) => {
+            const finish = claim();
+            dispatched();
+            finish?.();
+          },
+        });
+      await expect(
+        invoke({ tools: [{ tool_slug: 'GMAIL_LIST_EMAILS', arguments: {} }] }),
+      ).rejects.toThrow('Select');
+      expect(dispatched).not.toHaveBeenCalled();
+      await invoke({
+        tools: [{ tool_slug: 'GMAIL_LIST_EMAILS', arguments: { account: 'ca_personal' } }],
+      });
+      expect(service.forBot('ada', scope)).toMatchObject([{ label: 'Work' }]);
+      await invoke({ tools: [{ tool_slug: 'GMAIL_LIST_EMAILS', arguments: { account: 'Work' } }] });
+      expect(service.forBot('ada', scope)).toEqual([]);
+      expect(dispatched).toHaveBeenCalledTimes(2);
     } finally {
       owner.close();
     }

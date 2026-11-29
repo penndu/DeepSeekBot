@@ -17,7 +17,7 @@ import {
   STALE_SIGN_IN_REFUSAL,
   REMOTE_MCP_TOOL_PREFIX,
   connectorToolDenial,
-  composioCallServices,
+  composioCallAccounts,
   composioWriteInput,
   remoteMcpServerName,
   remoteMcpServerNames,
@@ -225,14 +225,17 @@ export async function runComposioInvocation<T>({
     dispatch(() => {
       authorize();
       checkApproval?.();
-      const services = composioCallServices(name, args, Object.keys(access));
       const accounts = service
         .forBot(botSlug, scope)
-        .filter((account) => account.provider === 'composio' && services.has(account.service));
+        .filter((account) => account.provider === 'composio' && account.status === 'active')
+        .map((account) => ({
+          ...account,
+          externalId: service.account(account.accountId)?.externalId,
+        }));
       return service.consumeOnce(
         botSlug,
         scope.sessionId,
-        new Set(accounts.map((account) => account.accountId)),
+        composioCallAccounts(name, args, accounts),
       );
     });
   const input = composioWriteInput(name, args, access);
