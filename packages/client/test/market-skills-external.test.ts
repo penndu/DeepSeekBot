@@ -375,3 +375,55 @@ it('summarizes a large changed file in the update dialog', async () => {
     t('market.skills.update.tooLarge', { before: 3000, after: 3001 }),
   );
 });
+
+it('closes the connect note from its button or once the sign-in link opens', async () => {
+  const open = vi.spyOn(window, 'open').mockReturnValue(null);
+  const view = {
+    catalog: [{ service: 'gmail', name: 'Gmail', summary: '', featured: true }],
+    accounts: [],
+  };
+  const connect = {
+    connectors: vi.fn(async () => view),
+    connectorConnect: vi.fn(async () => ({
+      account: { accountId: 'account-1' },
+      url: 'https://sign-in.example/start',
+    })),
+  };
+  const render = async (onClose: () => void) => {
+    await act(async () =>
+      root.render(
+        createElement(ConnectSkillApp, {
+          actions: connect as never,
+          service: 'gmail',
+          t,
+          onClose,
+        }),
+      ),
+    );
+    await act(async () => buttonNamed(t('connectors.connect.submit')).click());
+  };
+  const byButton = vi.fn();
+  await render(byButton);
+  expect(open).toHaveBeenCalledWith(
+    'https://sign-in.example/start',
+    '_blank',
+    'noopener,noreferrer',
+  );
+  const link = document.querySelector<HTMLAnchorElement>(
+    '[data-market-skill-connect-note] a[href="https://sign-in.example/start"]',
+  );
+  expect(link?.textContent).toBe(t('connectors.accounts.signIn'));
+  await act(async () => buttonNamed(t('common.close')).click());
+  expect(byButton).toHaveBeenCalledOnce();
+
+  act(() => root.unmount());
+  root = createRoot(host);
+  const byLink = vi.fn();
+  await render(byLink);
+  await act(async () =>
+    document
+      .querySelector<HTMLAnchorElement>('[data-market-skill-connect-note] a')!
+      .dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true })),
+  );
+  expect(byLink).toHaveBeenCalledOnce();
+});
