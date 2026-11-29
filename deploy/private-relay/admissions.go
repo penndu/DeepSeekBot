@@ -3,11 +3,36 @@ package main
 import (
 	"encoding/json"
 	"log"
+	"net/http"
 	"slices"
 	"time"
 )
 
 const maxAdmissions = 1024
+
+// Report only the presented bearer’s admission. The probe cannot open a channel
+// or reveal which computer owns an admission.
+func (r *relay) phoneAdmissionStatus(w http.ResponseWriter, req *http.Request) {
+	token, _ := phoneAdmission(req.Header)
+	if token == "" {
+		refusal(w, http.StatusForbidden, "private-relay-request-invalid")
+		return
+	}
+	r.mu.Lock()
+	name := r.find(digest(token), true)
+	host := r.live[name]
+	ready := !r.closed && host.connected() && host.admissionReady
+	r.mu.Unlock()
+	switch {
+	case name == "":
+		refusal(w, http.StatusForbidden, "private-relay-admission-refused")
+	case !ready:
+		refusal(w, http.StatusServiceUnavailable, "private-relay-computer-offline")
+	default:
+		w.Header().Set("Cache-Control", "no-store")
+		w.WriteHeader(http.StatusNoContent)
+	}
+}
 
 type admission struct {
 	Hash      string `json:"hash"`

@@ -27,7 +27,7 @@ Close and reconnect both clients. Phone A's next relay upgrade must receive HTTP
 
 Set `BOTHARNESS_TEST_GO_RELAY` to an absolute path to a local Go relay binary when running `packages/core/test/private-relay.test.ts`. The integration test exercises the Host's encrypted gateway with both the Go relay and the legacy Node relay.
 
-After Phone A reconnects to the relay and receives HTTP 403, Feed and Connection details → Test connection show the refusal and pairing guidance. Send is disabled. `device-probe` using a revoked v3 pairing returns `device-revoked`. HTTP 429 and 503 retain the retryable offline state.
+While Phone A is connected through the updated Go relay, revoke it and confirm that it shows the pairing refusal and **Pair again**. Repeat after force-stop and relaunch with the saved pairing. An upgrade `403` followed by the relay's structured admission refusal shows pairing guidance in Feed and Connection details → Test connection. Send is disabled. `device-probe` using that saved pairing returns `device-unknown`. Repeat with an older relay that closes the socket without providing a structured refusal. A plain `403`, `429` or `503` retains **Retry**. Stop the Host with Phone B still admitted and verify that it shows **Retry**, then reconnects with the same pairing when the Host returns.
 
 On Android, select **Pair again** and scan a fresh code with the revoked pairing still saved. Verify that the Host receives the new request, compare the device fingerprint and approve it. The phone must open the same computer from the single existing environment row. Confirm the new device ID in Devices and verify that the original ID remains revoked.
 

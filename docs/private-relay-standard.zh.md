@@ -35,6 +35,7 @@
 
 - `GET /host`（升级），`Authorization: Bearer <所有者令牌>`：电脑的控制连接。每台电脑最多一个，第二个以 `403` 拒绝。
 - `GET /botharness-device/channel`（升级），手机令牌放在 `Authorization: Bearer` 或 `X-BotHarness-Admission`：手机通道。令牌无效、未知、已过期或已撤销时返回 `403`。令牌有效时，电脑未连接或正在同步准入集合返回 `503`，电脑已开满 32 个手机通道返回 `429`。
+- `GET /botharness-device/channel?admission=1`（不升级），使用相同的手机令牌。有准入且电脑可用时返回 `204`；有准入但电脑不可用时返回 `503` 和 `private-relay-computer-offline`；令牌格式正确但无有效准入时返回 `403` 和 `private-relay-admission-refused`。错误以 JSON 的 `code` 字段返回。无效的准入请求返回 `private-relay-request-invalid`。查询不会打开通道，也不会返回 Host 身份。
 
 手机通道只会转发到拥有该手机令牌的电脑。帧为文本，最大 70,000 字节，对中继不透明（都是 Noise 密文）。
 

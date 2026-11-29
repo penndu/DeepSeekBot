@@ -356,6 +356,31 @@ function waitForAdmission(ready: Promise<void>, signal: AbortSignal): Promise<vo
   });
 }
 
+async function relayAdmissionRefused(
+  raw: HostCarrier,
+  origin: string,
+  token: string,
+): Promise<boolean> {
+  try {
+    const response = await raw.request(`${origin}${CONNECT_CHANNEL_PATH}?admission=1`, {
+      method: 'GET',
+      redirect: 'error',
+      headers: { Authorization: 'Bearer ' + token },
+      signal: AbortSignal.timeout(3000),
+    });
+    if (response.status !== 403) return false;
+    const body: unknown = JSON.parse(await response.text());
+    return (
+      typeof body === 'object' &&
+      body !== null &&
+      'code' in body &&
+      body.code === 'private-relay-admission-refused'
+    );
+  } catch {
+    return false;
+  }
+}
+
 export const DIRECT_RETRY_MIN_MS = 3_000;
 export const DIRECT_RETRY_MAX_MS = 300_000;
 
@@ -443,11 +468,15 @@ export function encryptedCarrier(options: {
         clearTimeout(deadline);
         clearInterval(heartbeat);
         const relayFailure = relayOrigin && !opened ? privateRelayFailure(reason) : undefined;
-        let error: Error;
-        if (deviceToken && token === deviceToken && relayFailure?.cause === 'http-403')
-          error = new ConnectRefused('device-revoked');
-        else if (HOST_KEY_REJECTIONS.has(reason)) error = new ConnectRefused(reason);
-        else error = new Error(relayFailure?.code ?? reason);
+        const error = HOST_KEY_REJECTIONS.has(reason)
+          ? new ConnectRefused(reason)
+          : new Error(relayFailure?.code ?? reason);
+        if (deviceToken && token === deviceToken && relayFailure?.cause === 'http-403') {
+          void relayAdmissionRefused(raw, origin, deviceToken).then((refused) => {
+            reject(refused ? new ConnectRefused('device-unknown') : error);
+          });
+          return;
+        }
         reject(error);
         for (const item of requests.values()) item.reject(error);
         for (const stream of streams.values()) stream.closed(reason);
@@ -517,10 +546,7 @@ export function encryptedCarrier(options: {
           socket.close();
         }
       },
-      (error) => {
-        reject(error);
-        socket.close();
-      },
+      () => {},
     );
     const heartbeat = setInterval(() => {
       if (settled) {
