@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import { afterEach, expect, it } from 'vitest';
-import { makeCandidate } from '../gate/candidate.mjs';
+import { makeCandidate, tokenAuthEnv } from '../gate/candidate.mjs';
 import { delegatedLanding } from '../gate/client.mjs';
 import { createGate } from '../gate/coordinator.mjs';
 import { readOnlyGitHub } from '../gate/github.mjs';
@@ -258,4 +258,13 @@ it('reads pull request state from the public API without a token', async () => {
   });
   expect(requests[0].url).toBe('https://api.github.com/repos/BotHarness/DeepSeekBot/pulls/7');
   expect(requests[0].headers.authorization).toBeUndefined();
+});
+
+it('passes the fetch token to git through the environment, not argv', () => {
+  const env = tokenAuthEnv('secret-token');
+  expect(env.GIT_CONFIG_KEY_0).toBe('http.https://github.com/.extraHeader');
+  expect(Buffer.from(env.GIT_CONFIG_VALUE_0.split(' ').at(-1), 'base64').toString()).toBe(
+    'x-access-token:secret-token',
+  );
+  expect(tokenAuthEnv(undefined)).toEqual({});
 });

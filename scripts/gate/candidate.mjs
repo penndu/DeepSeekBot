@@ -12,15 +12,30 @@ function git(repo, args, env = {}) {
   }).trim();
 }
 
-export function fetchPullRequest(repo, pr, { remote = 'origin', base = 'main' } = {}) {
-  git(repo, [
-    'fetch',
-    '--no-tags',
-    '--quiet',
-    remote,
-    `+refs/pull/${pr}/head:refs/gate/pr/${pr}`,
-    `+refs/heads/${base}:refs/gate/${base}`,
-  ]);
+export function tokenAuthEnv(token) {
+  if (!token) return {};
+  const basic = Buffer.from(`x-access-token:${token}`).toString('base64');
+  return {
+    GIT_CONFIG_COUNT: '1',
+    GIT_CONFIG_KEY_0: 'http.https://github.com/.extraHeader',
+    GIT_CONFIG_VALUE_0: `Authorization: Basic ${basic}`,
+    GIT_TERMINAL_PROMPT: '0',
+  };
+}
+
+export function fetchPullRequest(repo, pr, { remote = 'origin', base = 'main', token } = {}) {
+  git(
+    repo,
+    [
+      'fetch',
+      '--no-tags',
+      '--quiet',
+      remote,
+      `+refs/pull/${pr}/head:refs/gate/pr/${pr}`,
+      `+refs/heads/${base}:refs/gate/${base}`,
+    ],
+    tokenAuthEnv(token),
+  );
   return {
     head: git(repo, ['rev-parse', `refs/gate/pr/${pr}`]),
     base: git(repo, ['rev-parse', `refs/gate/${base}`]),

@@ -36,6 +36,7 @@ export function createGate({
   workDir,
   logDir,
   jobs = THIN_GATE_JOBS,
+  fetchToken,
   now = () => new Date(),
 }) {
   const entries = (pr) => foldEntries(ledger.events(pr));
@@ -59,7 +60,7 @@ export function createGate({
   async function verify(entry, pull) {
     const runId = randomUUID().slice(0, 8);
     const date = now().toISOString();
-    const { head, base } = fetchPullRequest(repo, entry.pr);
+    const { head, base } = fetchPullRequest(repo, entry.pr, { token: fetchToken });
     if (head !== entry.sha || pull.head !== entry.sha) {
       ledger.append('dropped', entry.pr, { entrySeq: entry.queuedSeq, reason: 'head-moved' });
       return;

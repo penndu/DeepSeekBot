@@ -57,10 +57,12 @@ async function serve(configFile) {
   const config = JSON.parse(readFileSync(configFile, 'utf8'));
   const repo = resolve(config.repo);
   const ledger = openLedger(resolve(config.ledger));
+  const githubToken = config.githubTokenFile ? tokenFrom(config.githubTokenFile) : undefined;
   const gate = createGate({
     ledger,
     repo,
-    github: readOnlyGitHub({ repository: config.repository }),
+    github: readOnlyGitHub({ repository: config.repository, token: githubToken }),
+    fetchToken: githubToken,
     runner: config.runner ?? 'docker',
     image: config.image,
     workDir: resolve(config.workDir),
