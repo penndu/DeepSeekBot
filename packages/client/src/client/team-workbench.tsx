@@ -38,6 +38,8 @@ import { PairingRequestsSection } from './team-workbench/pairing-requests-sectio
 import { DetailNotice, EmptyDetail, WorkbenchFrame } from './team-workbench/frame.js';
 import { ImConnectionsSection } from './team-workbench/im-connections-section.js';
 import { InternalMembersSection } from './team-workbench/internal-members-section.js';
+import { TeamNavigationContext, type TeamNavigation } from './team-workbench/next-step.js';
+import { OverviewSection } from './team-workbench/overview-section.js';
 import { withChoice, type PermissionChoice } from './team-workbench/permission-model.js';
 import { RoleBotScope } from './team-workbench/role-bot-scope.js';
 import { RoleChannels, type ChannelFocus } from './team-workbench/role-channels.js';
@@ -285,7 +287,31 @@ export function TeamWorkbench({
   const sections = visibleSections(context);
   const section = view === undefined ? undefined : resolveSection(context, requested);
 
+  const openSection = (id: TeamSectionId): void => {
+    setRequested(id);
+    setChannelFocus(undefined);
+    setPersonFocus(undefined);
+    clearInspection();
+  };
+
+  const navigation: TeamNavigation = {
+    canOpen: (id) => sections.some((item) => item.id === id),
+    open: openSection,
+  };
+
   const views: Record<TeamSectionId, () => ReactNode> = {
+    overview: () =>
+      view === undefined ? null : (
+        <OverviewSection
+          call={call}
+          t={t}
+          teamMode={view.enabled}
+          members={members.length}
+          requests={requestCount}
+          actions={actions}
+          onOpen={(id) => (navigation.canOpen(id) ? openSection(id) : undefined)}
+        />
+      ),
     roles: () =>
       view === undefined ? null : (
         <RolesSection
@@ -420,11 +446,7 @@ export function TeamWorkbench({
           current={section?.id}
           compact={compact}
           onSelect={(id) => {
-            if (id === section?.id) return;
-            setRequested(id);
-            setChannelFocus(undefined);
-            setPersonFocus(undefined);
-            clearInspection();
+            if (id !== section?.id) openSection(id);
           }}
         />
       )}
@@ -449,7 +471,9 @@ export function TeamWorkbench({
       ) : section === undefined ? (
         <EmptyDetail icon="users">{t('team.workbench.noAccess')}</EmptyDetail>
       ) : (
-        views[section.id]()
+        <TeamNavigationContext.Provider value={navigation}>
+          {views[section.id]()}
+        </TeamNavigationContext.Provider>
       )}
     </WorkbenchFrame>
   );

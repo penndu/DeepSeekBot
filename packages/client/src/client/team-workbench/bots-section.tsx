@@ -23,6 +23,7 @@ import { BotContactsTab } from './bot-contacts-tab.js';
 import { BotMembersTab } from './bot-members-tab.js';
 import { BotRolesTab } from './bot-roles-tab.js';
 import { DetailColumn, EmptyDetail, ListColumn, PanelGap } from './frame.js';
+import { NextStep } from './next-step.js';
 import type { ChannelFocus } from './role-channels.js';
 import { canManageBotContacts } from './sections.js';
 
@@ -250,7 +251,16 @@ export function BotsSection({
       </ListColumn>
       <PanelGap />
       {active === undefined ? (
-        <EmptyDetail icon="bot">{t('team.workbench.bots.pick')}</EmptyDetail>
+        <EmptyDetail
+          icon="bot"
+          action={
+            ready && bots.length === 0 ? (
+              <NextStep t={t} step="team.overview.next.overview" to="overview" />
+            ) : undefined
+          }
+        >
+          {t('team.workbench.bots.pick')}
+        </EmptyDetail>
       ) : active.requiresAudit === true ? (
         <AuditedDetail
           key={active.slug}

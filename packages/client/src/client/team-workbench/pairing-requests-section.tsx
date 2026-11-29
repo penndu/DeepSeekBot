@@ -20,6 +20,7 @@ import type { BotHarnessTranslate } from '../locale.js';
 import { useMountedResource } from '../mounted-resource.js';
 import type { BotEntry } from './external-roles-section.js';
 import { DetailColumn, EmptyDetail, ListColumn, PanelGap } from './frame.js';
+import { NextStep } from './next-step.js';
 import {
   ApprovedSummary,
   ApproveRequestDialog,
@@ -303,7 +304,14 @@ export function PairingRequestsSection({
           />
         </DetailColumn>
       ) : request === undefined ? (
-        <EmptyDetail icon="user-plus">
+        <EmptyDetail
+          icon="user-plus"
+          action={
+            ready && requests.length === 0 && !filtered ? (
+              <NextStep t={t} step="team.overview.next.pairing" to="imConnections" />
+            ) : undefined
+          }
+        >
           {ready && requests.length === 0 && !filtered
             ? t('team.requests.empty')
             : t('team.requests.pick')}

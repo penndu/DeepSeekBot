@@ -17,6 +17,7 @@ import type { ChannelVisibility } from '../team-channels-bridge.js';
 import { AuditedDetail, AuditedTag } from './audited-detail.js';
 import { CHANNEL_TABS, type ChannelTabId } from './channel-tabs.js';
 import { DetailColumn, EmptyDetail, ListColumn, PanelGap } from './frame.js';
+import { NextStep } from './next-step.js';
 import type { ChannelFocus } from './role-channels.js';
 
 const styles = stylex.create({ contents: { display: 'contents' } });
@@ -191,7 +192,16 @@ export function ChannelsSection({
       {missing ? (
         <EmptyDetail icon="lock">{t('team.workbench.channels.missing')}</EmptyDetail>
       ) : active === undefined ? (
-        <EmptyDetail icon="hash">{t('team.workbench.channels.pick')}</EmptyDetail>
+        <EmptyDetail
+          icon="hash"
+          action={
+            ready && channels.length === 0 ? (
+              <NextStep t={t} step="team.overview.next.internalRoles" to="roles" />
+            ) : undefined
+          }
+        >
+          {t('team.workbench.channels.pick')}
+        </EmptyDetail>
       ) : !isReadable(active) ? (
         <AuditedDetail
           key={active.id}

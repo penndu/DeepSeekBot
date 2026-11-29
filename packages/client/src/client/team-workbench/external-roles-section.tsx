@@ -29,6 +29,7 @@ import {
 } from './external-role-model.js';
 import { EXTERNAL_ROLE_TABS, type ExternalRoleTabId } from './external-role-tabs.js';
 import { DetailColumn, EmptyDetail, ListColumn, PanelGap } from './frame.js';
+import { NextStep } from './next-step.js';
 
 const styles = stylex.create({
   contents: { display: 'contents' },
@@ -287,7 +288,22 @@ export function ExternalRolesSection({
       </ListColumn>
       <PanelGap />
       {role === undefined ? (
-        <EmptyDetail icon="globe">
+        <EmptyDetail
+          icon="globe"
+          action={
+            ready && roles.length === 0 ? (
+              <NextStep
+                t={t}
+                step="team.overview.next.newRole"
+                disabled={busy}
+                onClick={() => {
+                  setDialogError(undefined);
+                  setDialog({ kind: 'create' });
+                }}
+              />
+            ) : undefined
+          }
+        >
           {ready && roles.length === 0
             ? t('team.externalRoles.emptyDetail')
             : t('team.externalRoles.pick')}
