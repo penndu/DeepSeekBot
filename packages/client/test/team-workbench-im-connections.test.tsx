@@ -7,11 +7,13 @@ import { fakeTeamMode } from '../../host-client/test/reader-fixtures.js';
 import type { BridgeCall } from '../src/client/bridge.js';
 import { channelSettings } from '../src/client/channel-settings-state.js';
 import { zhTranslate } from '../src/client/locale.js';
+import { TeamWorkbench } from '../src/client/team-workbench.js';
 import { connectionStatus } from '../src/client/team-workbench/im-connection-model.js';
 import {
   BOT_IM_SETTINGS_ENTRY,
   ImConnectionsSection,
 } from '../src/client/team-workbench/im-connections-section.js';
+import { openTeamWorkbenchSection } from '../src/client/team-workbench/section-request.js';
 import { visibleSections } from '../src/client/team-workbench/sections.js';
 
 vi.mock('@deepseek-ai/dsh-client-ui-primitives', async () => ({
@@ -190,4 +192,28 @@ it('keeps the saved list when the status check fails and hides settings it canno
   expect(statuses()).toEqual({ 'support-lark': 'im.checking' });
   expect(host.textContent).toContain(zhTranslate('team.imConnections.statusFailed'));
   expect(host.querySelector('[data-im-connection-settings]')).toBeNull();
+});
+
+it('opens IM connections once when asked from Bot settings, then mounts on the usual default', async () => {
+  const call = vi.fn<BridgeCall>(async (method) => {
+    if (method === 'teamMode') return { ok: true, value: { ...fakeTeamMode(), enabled: true } };
+    if (method === 'messagingConnections')
+      return { ok: true, value: { checks: 'complete', bindings: saved } };
+    return { ok: true, value: [] };
+  });
+  const current = (): string | undefined =>
+    host.querySelector<HTMLElement>('[data-team-nav][aria-current="page"]')?.dataset['teamNav'];
+  const workbench = <TeamWorkbench call={call} t={zhTranslate} actions={{} as never} />;
+  const panels = { available: () => true, open: vi.fn(), subscribe: () => () => undefined };
+
+  openTeamWorkbenchSection(panels, () => undefined, 'imConnections');
+  await act(async () => root.render(workbench));
+  await settle();
+  expect(panels.open).toHaveBeenCalledWith('team-workbench');
+  expect(current()).toBe('imConnections');
+
+  await act(async () => root.render(<></>));
+  await act(async () => root.render(workbench));
+  await settle();
+  expect(current()).not.toBe('imConnections');
 });

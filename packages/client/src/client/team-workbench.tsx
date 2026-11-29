@@ -1,4 +1,4 @@
-import { useRef, useState, useSyncExternalStore, type ReactElement, type ReactNode } from 'react';
+import { useRef, useState, type ReactElement, type ReactNode } from 'react';
 
 import type { BridgeActions } from './actions.js';
 import type { BridgeCall } from './bridge.js';
@@ -41,8 +41,8 @@ import { SectionNav } from './team-workbench/section-nav.js';
 import {
   TEAM_WORKBENCH_PANEL,
   imConnectionsOpener,
-  subscribeTeamSectionRequest,
-  teamSectionRequest,
+  consumeTeamSectionRequests,
+  pendingTeamSection,
 } from './team-workbench/section-request.js';
 import {
   resolveSection,
@@ -74,7 +74,7 @@ export function TeamWorkbench({
   const [roles, setRoles] = useState<readonly TeamRole[]>([]);
   const [catalog, setCatalog] = useState<readonly PermissionEntry[]>([]);
   const [members, setMembers] = useState<readonly TeamMember[]>([]);
-  const [requested, setRequested] = useState(() => teamSectionRequest()?.section);
+  const [requested, setRequested] = useState(pendingTeamSection);
   const [selectedRole, setSelectedRole] = useState<string>();
   const [inspected, setInspected] = useState<Inspection>();
   const [busy, setBusy] = useState(false);
@@ -86,12 +86,6 @@ export function TeamWorkbench({
   const [retrying, setRetrying] = useState(false);
   const inspection = useRef(0);
   const inspecting = useRef<TeamMember | undefined>(undefined);
-  const outside = useSyncExternalStore(subscribeTeamSectionRequest, teamSectionRequest);
-  const [handled, setHandled] = useState(outside);
-  if (outside !== handled) {
-    setHandled(outside);
-    if (outside !== undefined) setRequested(outside.section);
-  }
 
   const refresh = async (signal?: AbortSignal): Promise<void> => {
     try {
@@ -120,7 +114,11 @@ export function TeamWorkbench({
   const mount = useMountedResource<HTMLElement>(() => {
     const controller = new AbortController();
     void refresh(controller.signal);
-    return () => controller.abort();
+    const stop = consumeTeamSectionRequests(setRequested);
+    return () => {
+      stop();
+      controller.abort();
+    };
   }, [call]);
 
   const clearInspection = (): void => {

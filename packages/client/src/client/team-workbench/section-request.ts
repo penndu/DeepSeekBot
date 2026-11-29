@@ -3,20 +3,22 @@ import type { TeamSectionId } from './sections.js';
 
 export const TEAM_WORKBENCH_PANEL = 'team-workbench';
 
-export interface TeamSectionRequest {
-  readonly section: TeamSectionId;
-}
+let request: TeamSectionId | undefined;
+const listeners = new Set<(section: TeamSectionId) => void>();
 
-let request: TeamSectionRequest | undefined;
-const listeners = new Set<() => void>();
-
-export function teamSectionRequest(): TeamSectionRequest | undefined {
+export function pendingTeamSection(): TeamSectionId | undefined {
   return request;
 }
 
-export function subscribeTeamSectionRequest(listener: () => void): () => void {
-  listeners.add(listener);
-  return () => listeners.delete(listener);
+export function consumeTeamSectionRequests(deliver: (section: TeamSectionId) => void): () => void {
+  const take = (): void => {
+    const section = request;
+    request = undefined;
+    if (section !== undefined) deliver(section);
+  };
+  take();
+  listeners.add(take);
+  return () => listeners.delete(take);
 }
 
 export function openTeamWorkbenchSection(
@@ -25,8 +27,8 @@ export function openTeamWorkbenchSection(
   section: TeamSectionId,
 ): void {
   const open = (): void => {
-    request = { section };
-    for (const listener of listeners) listener();
+    request = section;
+    for (const listener of listeners) listener(section);
     panels.open(TEAM_WORKBENCH_PANEL);
   };
   if (panels.available()) {
