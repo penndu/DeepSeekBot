@@ -215,18 +215,29 @@ export function HostLooksSection({
 }): ReactElement {
   return (
     <SettingsRows>
-      <LocalHostAppearance hostId={here.hostId} name={here.name} title={here.name} t={t} />
+      {here.hostId === undefined ? (
+        <Note>{t('environment.settings.loadingIdentity')}</Note>
+      ) : (
+        <NamedHostLook hostId={here.hostId} name={here.name} t={t} />
+      )}
       {remotes.map((remote) => (
-        <HostLookSettings
-          key={remote.hostId}
-          hostId={remote.hostId}
-          name={remote.name}
-          title={remote.name}
-          t={t}
-        />
+        <NamedHostLook key={remote.hostId} hostId={remote.hostId} name={remote.name} t={t} />
       ))}
     </SettingsRows>
   );
+}
+
+function NamedHostLook({
+  hostId,
+  name,
+  t,
+}: {
+  hostId: string;
+  name: string;
+  t: BotHarnessTranslate;
+}): ReactElement {
+  const shown = shownHostName(useHostLook(hostId), name);
+  return <HostLookSettings hostId={hostId} name={name} title={shown} t={t} />;
 }
 
 function RemoteHostApprovals({
