@@ -26,6 +26,17 @@ export class GateRefusal extends Error {
   }
 }
 
+export function jobStages(jobs) {
+  const stages = [];
+  jobs.forEach((job, index) => {
+    const key = job.stage ?? `serial-${index}`;
+    const last = stages.at(-1);
+    if (last && last.key === key) last.jobs.push(job);
+    else stages.push({ key, jobs: [job] });
+  });
+  return stages.map((stage) => stage.jobs);
+}
+
 function checkPull(pull, sha) {
   if (pull.state !== 'open') throw new GateRefusal('not-open', 'The pull request is not open');
   if (pull.baseRef !== 'main') {
@@ -136,19 +147,17 @@ export function createGate({
       addWorktree(repo, candidate.sha, dir);
       const gitMounts = worktreeGitMounts(dir);
       store = prepareStore({ base, candidate: candidate.sha, runId });
-      for (const job of jobs) {
-        const result = await runJob({
-          job,
-          dir,
-          runId,
-          runner,
-          image,
-          logDir,
-          gitMounts,
-          storeDir: store.dir,
-        });
-        record(job.store ? { ...result, store: store.mode } : result);
-        if (result.exit !== 0) return finish('fail', `job:${job.name}`);
+      for (const stage of jobStages(jobs)) {
+        const results = await Promise.all(
+          stage.map((job) =>
+            runJob({ job, dir, runId, runner, image, logDir, gitMounts, storeDir: store.dir }),
+          ),
+        );
+        stage.forEach((job, index) =>
+          record(job.store ? { ...results[index], store: store.mode } : results[index]),
+        );
+        const failed = stage.find((_, index) => results[index].exit !== 0);
+        if (failed) return finish('fail', `job:${failed.name}`);
       }
       const pull = await github.pull(entry.pr);
       if (pull.state !== 'open' || pull.head !== entry.sha || pull.labels?.includes(HUMAN_LABEL)) {

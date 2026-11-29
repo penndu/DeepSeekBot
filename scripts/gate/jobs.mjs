@@ -22,9 +22,9 @@ export const THIN_GATE_JOBS = [
     timeoutMs: 15 * 60_000,
     store: 'write',
   },
-  { name: 'lint', argv: ['pnpm', 'lint'], timeoutMs: 15 * 60_000 },
-  { name: 'format', argv: ['pnpm', 'format:check'], timeoutMs: 5 * 60_000 },
-  { name: 'typecheck', argv: ['pnpm', 'typecheck'], timeoutMs: 15 * 60_000 },
+  { name: 'lint', argv: ['pnpm', 'lint'], timeoutMs: 15 * 60_000, stage: 'checks' },
+  { name: 'format', argv: ['pnpm', 'format:check'], timeoutMs: 5 * 60_000, stage: 'checks' },
+  { name: 'typecheck', argv: ['pnpm', 'typecheck'], timeoutMs: 15 * 60_000, stage: 'checks' },
 ];
 
 const EXCERPT_LINES = 40;

@@ -7,7 +7,7 @@ import { afterEach, expect, it } from 'vitest';
 import { addWorktree, makeCandidate, tokenAuthEnv, worktreeGitMounts } from '../gate/candidate.mjs';
 import { containerArgs, THIN_GATE_JOBS } from '../gate/jobs.mjs';
 import { delegatedLanding } from '../gate/client.mjs';
-import { createGate } from '../gate/coordinator.mjs';
+import { createGate, jobStages } from '../gate/coordinator.mjs';
 import { readOnlyGitHub } from '../gate/github.mjs';
 import { exportLockInputs, lockInputsKey, storePlan } from '../gate/store.mjs';
 import { openLedger } from '../gate/ledger.mjs';
@@ -442,4 +442,26 @@ it('runs jobs as the gate user with a baked toolchain and a complete example con
   const args = containerArgs({ image: 'img', dir: '/w', name: 'n', argv: ['x'], user: '999:999' });
   const at = args.indexOf('--user');
   expect(args.slice(at, at + 4)).toEqual(['--user', '999:999', '--env', 'HOME=/tmp']);
+});
+
+it('runs jobs that share a stage together and fails on any of them', async () => {
+  expect(
+    jobStages([
+      { name: 'a' },
+      { name: 'b', stage: 's' },
+      { name: 'c', stage: 's' },
+      { name: 'd' },
+    ]).map((stage) => stage.map((job) => job.name)),
+  ).toEqual([['a'], ['b', 'c'], ['d']]);
+  const { gate, openPr } = setup({
+    jobs: [
+      { ...nodeJob('lint', 'setTimeout(() => process.exit(0), 300)'), stage: 'checks' },
+      { ...nodeJob('format', 'process.exit(3)'), stage: 'checks' },
+    ],
+  });
+  await gate.queue({ pr: 7, sha: openPr(7, 'b.txt', 'two\n'), by: 'coordinator' });
+  await drain(gate);
+  const entry = gate.status(7);
+  expect(entry).toMatchObject({ status: 'failed', reason: 'job:format' });
+  expect(entry.runs[0].jobs.map((job) => job.name)).toEqual(['lint', 'format']);
 });
