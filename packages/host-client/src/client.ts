@@ -579,8 +579,10 @@ export function createHostClient(options: HostClientOptions): HostClient {
         try {
           await listBots(hostVia(candidate));
           routeChecks.set(candidate, { status: 'verified' });
+          publish();
         } catch (error) {
           routeChecks.set(candidate, unreachableRouteCheck(error));
+          publish();
           continue;
         }
         if (

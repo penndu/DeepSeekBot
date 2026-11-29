@@ -4,6 +4,7 @@ import { routeFailure, routeFailureOfMessage } from '../src/route-failure';
 it.each([
   ['socket-timeout', 'timeout'],
   ['channel-timeout', 'timeout'],
+  ['channel-admission-timeout', 'timeout'],
   ['socket-refused', 'refused'],
   ['socket-dns', 'host-not-found'],
   ['socket-tls', 'tls'],
@@ -21,17 +22,23 @@ it.each([
   expect(routeFailure(cause)).toBe(reason);
 });
 
-it.each(['socket-error', 'lan-unreachable', 'lan-unreachable:ioexception', 'unknown', ''])(
-  'keeps no reason for the unexplained cause %j',
-  (cause) => {
-    expect(routeFailure(cause)).toBeUndefined();
-  },
-);
+it.each([
+  'socket-error',
+  'lan-unreachable',
+  'lan-unreachable:ioexception',
+  'unknown',
+  '',
+  'constructor',
+  'tostring',
+])('keeps no reason for the unexplained cause %j', (cause) => {
+  expect(routeFailure(cause)).toBeUndefined();
+});
 
 it.each([
   ['Network request failed', undefined],
   ['private-relay-computer-offline', 'computer-offline'],
   ['private-relay-channel-limit', undefined],
+  ['constructor', undefined],
   ['channel-timeout', 'timeout'],
   ['java.net.SocketTimeoutException: timeout', 'timeout'],
   ['Expected HTTP 101 response but was 503', 'host-error'],

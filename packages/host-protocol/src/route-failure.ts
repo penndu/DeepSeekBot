@@ -17,6 +17,7 @@ export type RouteFailure = (typeof ROUTE_FAILURES)[number];
 const CAUSES: Readonly<Record<string, RouteFailure>> = {
   'socket-timeout': 'timeout',
   'channel-timeout': 'timeout',
+  'channel-admission-timeout': 'timeout',
   'offer-timeout': 'timeout',
   'socket-refused': 'refused',
   'channel-refused': 'refused',
@@ -56,7 +57,7 @@ export function routeFailure(cause: string): RouteFailure | undefined {
   const code = head === 'lan-unreachable' && tail !== undefined ? tail : head;
   if (/^http-[1-5]\d\d$/u.test(code)) return 'host-error';
   if (/^nsurl-12\d\d$/u.test(code)) return 'tls';
-  return CAUSES[code];
+  return Object.hasOwn(CAUSES, code) ? CAUSES[code] : undefined;
 }
 
 const CODE = /^[a-z][a-z0-9-]{0,63}(?::[a-z0-9-]{1,63})?$/u;

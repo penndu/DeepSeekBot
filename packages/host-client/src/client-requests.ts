@@ -56,6 +56,8 @@ export function createHostRequests(
           'Encrypted connection refused. Check the Host fingerprint and pair again.',
         );
       }
+      if (error instanceof Unreachable && late && error.reason === undefined)
+        throw new Unreachable('The Host did not answer in time.', error.status, 'timeout');
       if (
         error instanceof CredentialRefused ||
         error instanceof Unreachable ||

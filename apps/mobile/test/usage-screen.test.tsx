@@ -167,6 +167,15 @@ describe('Usage card in Settings', () => {
     expect(load).toHaveBeenCalledTimes(2);
     expect(view.textContent).not.toContain(t.usageFailed);
   });
+  it('says usage is unavailable instead of loading when there is no Host client', async () => {
+    const view = await render(
+      <SettingsView version="0.0.1" loadUsage={undefined} actions={actions()} />,
+    );
+    expect(view.textContent).toContain(t.usageUnavailable);
+    expect(view.textContent).not.toContain(t.usageLoading);
+    expect(view.querySelector(`[aria-label="${t.usageLoading}"]`)).toBeNull();
+    expect(button(view, t.tryAgain)).toBeNull();
+  });
 });
 
 describe('Usage screen', () => {
