@@ -127,6 +127,7 @@ async function main(argv) {
         'git',
         ['push', `--force-with-lease=refs/heads/main:${base}`, 'origin', `${sha}:refs/heads/main`],
         {
+          cwd: CLIENT_REPO,
           stdio: 'inherit',
           windowsHide: true,
         },

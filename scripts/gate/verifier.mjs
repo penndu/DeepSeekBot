@@ -85,21 +85,12 @@ export function isVerifierConfig(path) {
   return CONFIG_PATTERNS.some((pattern) => pattern.test(path));
 }
 
-function mergeBase(repo, base, head) {
-  return execFileSync('git', ['merge-base', base, head], {
-    cwd: repo,
-    encoding: 'utf8',
-    stdio: ['ignore', 'pipe', 'pipe'],
-    windowsHide: true,
-  }).trim();
-}
-
-export function verifierChanges({ repo, base, head, changed }) {
+export function verifierChanges({ repo, base, candidate, changed }) {
   const files = verifierFiles(repo, base);
   const touched = changed.filter((path) => isVerifierConfig(path) || files.has(path));
   if (changed.includes('package.json')) {
-    const before = JSON.stringify(packageScripts(repo, mergeBase(repo, base, head)));
-    const after = JSON.stringify(packageScripts(repo, head));
+    const before = JSON.stringify(packageScripts(repo, base));
+    const after = JSON.stringify(packageScripts(repo, candidate));
     if (before !== after) touched.push('package.json#scripts');
   }
   return touched;

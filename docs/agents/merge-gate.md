@@ -44,7 +44,7 @@ gate land <pr>
 1. The command rebuilds the Candidate Commit locally from the recorded base, head and date.
 2. It refuses to push if the rebuilt commit's SHA differs from the verified one.
 3. It asks the coordinator to re-check eligibility right before pushing. The PR must still be open, target `main`, have the same head, come from a writer, and carry no `needs-human` label. A window of seconds remains between that check and the push. Then it pushes the commit to `main` with `--force-with-lease` on the verified base, so the push fails if `main` moved. Then it asks the coordinator to record the Delegated Landing. The coordinator records it only after confirming that GitHub's `main` contains the commit. A lost receipt is reconciled within a minute.
-4. If `main` moved after the check, it re-queues the PR, waits for the new run, and lands that one.
+4. If the client's fetch shows that `main` moved after the check, it re-queues the PR, waits for the new run, and lands that one. If `main` moves after that fetch, the push lease is rejected and `land` exits with an error. Run `gate land <pr>` again.
 
 ## Coordinator (Mac mini)
 
@@ -60,7 +60,7 @@ The coordinator runs inside a colima Linux VM on the Mac mini. The VM belongs to
 
 ## Shared dependency cache
 
-Every run on a worker shares one pnpm store: the host directory `pnpmStoreDir`, which defaults to `pnpm-store` next to `workDir`. The gate user owns it. It is a plain directory, not a Docker named volume, because Docker creates named volumes owned by root and the unprivileged job user couldn't write into one. The dependency inputs are `pnpm-lock.yaml`, `pnpm-workspace.yaml`, `patches/`, `.npmrc` and `.pnpmfile.cjs`.
+Every run on a worker shares one pnpm store: the host directory `pnpmStoreDir`, which defaults to `pnpm-store` next to `workDir`. The gate user owns it. It is a plain directory, not a Docker named volume, because Docker creates named volumes owned by root and the unprivileged job user couldn't write into one. The dependency inputs are `pnpm-lock.yaml`, `pnpm-workspace.yaml`, `patches/`, `.npmrc`, `.pnpmfile.cjs`, `.corepack.env` and the `packageManager` field of `package.json`. Jobs always use the pnpm baked into the image: Corepack is disabled and `pnpm_config_manage_package_manager_versions=false`, so a PR's `packageManager` can't select another executable.
 
 1. **Install, code-free.** `install` is the only job that mounts a store. It runs `pnpm install --frozen-lockfile --prefer-offline --ignore-scripts --ignore-pnpmfile --config.package-import-method=copy --config.side-effects-cache=false`. No project or dependency code runs, so pnpm is the only process that writes the store. `node_modules` gets copies, not links into the store. After the first run on a lockfile, the store already has every tarball. When the dependency set matches main, install also passes --config.minimum-release-age=0: main already passed the release-age check for exactly these versions, and re-asking the registry cost 21 to 45 seconds per run.
 2. **Later jobs mount no store.** lint, format and typecheck run the Candidate Commit's code without the store.

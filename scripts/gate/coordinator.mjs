@@ -4,7 +4,7 @@ import { mkdirSync, readFileSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
 import {
   addWorktree,
-  changedPaths,
+  treePaths,
   fetchBranch,
   fetchPullRequest,
   isAncestor,
@@ -20,7 +20,7 @@ import { verifierChanges } from './verifier.mjs';
 
 const ACTIVE = new Set(['queued', 'running']);
 const HUMAN_LABEL = 'needs-human';
-const WRITER_ASSOCIATIONS = new Set(['OWNER', 'MEMBER', 'COLLABORATOR']);
+const WRITER_PERMISSIONS = new Set(['admin', 'maintain', 'write']);
 const RETRY_LIMIT = 3;
 const RETRY_BACKOFF_MS = 30_000;
 
@@ -37,6 +37,17 @@ function readPackageJson(dir) {
   } catch {
     return undefined;
   }
+}
+
+function treeModified(dir) {
+  const status = execFileSync('git', ['status', '--porcelain', '--untracked-files=all'], {
+    cwd: dir,
+    encoding: 'utf8',
+    stdio: ['ignore', 'pipe', 'pipe'],
+    windowsHide: true,
+    maxBuffer: 64 * 1024 * 1024,
+  });
+  return status.trim().length > 0;
 }
 
 export function forStore(job, mode) {
@@ -72,7 +83,7 @@ export function checkPull(pull, sha) {
       'Pull requests from forks, or of unknown origin, need Vain',
     );
   }
-  if (!WRITER_ASSOCIATIONS.has(pull.authorAssociation)) {
+  if (!WRITER_PERMISSIONS.has(pull.authorPermission)) {
     throw new GateRefusal('needs-human', 'Authors without write access need Vain');
   }
   if (pull.labels?.includes(HUMAN_LABEL)) {
@@ -139,20 +150,22 @@ export function createGate({
       ledger.append('dropped', entry.pr, { entrySeq: entry.queuedSeq, reason: 'head-moved' });
       return;
     }
-    const changed = changedPaths(repo, base, head);
-    const guarded = [
-      ...changed.filter((path) => humanArea(path)),
-      ...verifierChanges({ repo, base, head, changed }),
-    ];
-    if (guarded.length > 0) {
-      ledger.append('dropped', entry.pr, {
-        entrySeq: entry.queuedSeq,
-        reason: 'needs-human',
-        paths: guarded.slice(0, 20),
-      });
-      return;
-    }
     const candidate = makeCandidate(repo, { base, head, pr: entry.pr, date });
+    if (!candidate.conflict) {
+      const changed = treePaths(repo, base, candidate.sha);
+      const guarded = [
+        ...changed.filter((path) => humanArea(path)),
+        ...verifierChanges({ repo, base, candidate: candidate.sha, changed }),
+      ];
+      if (guarded.length > 0) {
+        ledger.append('dropped', entry.pr, {
+          entrySeq: entry.queuedSeq,
+          reason: 'needs-human',
+          paths: guarded.slice(0, 20),
+        });
+        return;
+      }
+    }
     ledger.append('run-started', entry.pr, {
       entrySeq: entry.queuedSeq,
       runId,
@@ -180,6 +193,9 @@ export function createGate({
       store = prepareStore({ base, candidate: candidate.sha, runId });
       const packageJson = readPackageJson(dir);
       for (const stage of jobStages(jobs)) {
+        if (stage.some((job) => job.readOnly) && treeModified(dir)) {
+          return finish('fail', 'install-modified-tree');
+        }
         const results = await Promise.all(
           stage.map((job) =>
             runJob({
@@ -258,13 +274,21 @@ export function createGate({
     return entryFor(entries(entry.pr), entry.pr);
   }
 
-  async function eligibility(pr) {
-    const entry = entryFor(entries(pr), pr);
-    if (entry?.status !== 'passed') {
-      throw new GateRefusal('not-landable', `PR #${pr} is ${entry?.status ?? 'not queued'}`);
-    }
+  async function eligibility({ pr, runId, sha }) {
+    const current = () => {
+      const entry = entryFor(entries(pr), pr);
+      const run = latestRun(entry);
+      if (entry?.status !== 'passed' || run?.runId !== runId || run.candidate !== sha) {
+        throw new GateRefusal(
+          'not-landable',
+          `PR #${pr} has no passing run ${runId} for Candidate Commit ${sha}`,
+        );
+      }
+      return entry;
+    };
+    const entry = current();
     checkPull(await github.pull(pr), entry.sha);
-    return entry;
+    return current();
   }
 
   function landedOnMain(candidateSha) {

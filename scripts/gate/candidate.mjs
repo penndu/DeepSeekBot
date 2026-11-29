@@ -109,8 +109,11 @@ export function isAncestor(repo, ancestor, descendant) {
 }
 
 export function changedPaths(repo, base, head) {
-  const mergeBase = git(repo, ['merge-base', base, head]);
-  const lines = git(repo, ['diff', '--name-status', '-M', '-z', mergeBase, head]).split('\0');
+  return treePaths(repo, git(repo, ['merge-base', base, head]), head);
+}
+
+export function treePaths(repo, from, to) {
+  const lines = git(repo, ['diff', '--name-status', '-M', '-z', from, to]).split('\0');
   const paths = new Set();
   for (let index = 0; index < lines.length;) {
     const status = lines[index++];

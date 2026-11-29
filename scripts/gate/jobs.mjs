@@ -44,6 +44,7 @@ export const THIN_GATE_JOBS = [
     ],
     timeoutMs: 15 * 60_000,
     store: 'write',
+    gitReadOnly: true,
     sharedStoreArgv: ['--config.minimum-release-age=0'],
   },
   {
@@ -96,12 +97,14 @@ export function containerArgs({
   env = {},
   network,
   readOnly = false,
+  gitReadOnly = false,
 }) {
   if (store && !storeDir) throw new Error(`Job ${name} needs a pnpm store directory`);
   const volumes = [
     `${dir}:${dir}${readOnly ? ':ro' : ''}`,
     ...gitMounts.map(
-      (mount) => `${mount.path}:${mount.path}${readOnly || mount.readOnly ? ':ro' : ''}`,
+      (mount) =>
+        `${mount.path}:${mount.path}${readOnly || gitReadOnly || mount.readOnly ? ':ro' : ''}`,
     ),
     ...(store ? [`${storeDir}:${STORE_PATH}${store === 'read' ? ':ro' : ''}`] : []),
   ];
@@ -137,6 +140,7 @@ function command({
   env,
   network,
   readOnly,
+  gitReadOnly,
 }) {
   if (runner === 'host') {
     return { file: argv[0], args: argv.slice(1), cwd: dir, env };
@@ -156,6 +160,7 @@ function command({
         env,
         network,
         readOnly,
+        gitReadOnly,
       }),
       cwd: dir,
     };
@@ -198,6 +203,7 @@ export function runJob({ job, dir, runId, runner, image, logDir, gitMounts, stor
     env: job.env,
     network: job.network,
     readOnly: job.readOnly,
+    gitReadOnly: job.gitReadOnly,
   });
   mkdirSync(logDir, { recursive: true });
   const log = join(logDir, `${runId}-${job.name}.log`);

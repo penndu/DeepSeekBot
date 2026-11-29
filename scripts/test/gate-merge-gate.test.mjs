@@ -95,7 +95,7 @@ function setup({ jobs = [nodeJob('lint', 'process.exit(0)')], humanArea, pull } 
       baseRef: 'main',
       labels: [],
       fork: false,
-      authorAssociation: 'MEMBER',
+      authorPermission: 'write',
     });
     return head;
   };
@@ -112,7 +112,7 @@ function setup({ jobs = [nodeJob('lint', 'process.exit(0)')], humanArea, pull } 
     queue: (request) => gate.queue(request),
     status: async (pr) => gate.status(pr),
     landed: async (request) => gate.recordLanding(request),
-    eligible: (pr) => gate.eligibility(pr),
+    eligible: (request) => gate.eligibility(request),
   };
   return { world, gate, ledger, openPr, push, client, pulls };
 }
@@ -276,7 +276,7 @@ it('reads pull request state from the public API without a token', async () => {
     baseRef: 'main',
     labels: ['needs-human'],
     fork: true,
-    authorAssociation: null,
+    authorPermission: null,
   });
   expect(requests[0].url).toBe('https://api.github.com/repos/BotHarness/DeepSeekBot/pulls/7');
   expect(requests[0].headers.authorization).toBeUndefined();
@@ -441,7 +441,8 @@ it('shares the store only when the lockfile inputs match main', () => {
 it('runs jobs as the gate user with a baked toolchain and a complete example config', () => {
   const dockerfile = readFileSync('scripts/gate/Dockerfile', 'utf8');
   expect(dockerfile).toContain("safe.directory '*'");
-  expect(dockerfile).toContain('COREPACK_HOME=/opt/corepack');
+  expect(dockerfile).toContain('corepack disable && npm install -g pnpm@');
+  expect(dockerfile).toContain('pnpm_config_manage_package_manager_versions=false');
   expect(dockerfile).toContain('pnpm --version');
   const config = JSON.parse(readFileSync('scripts/gate/gate.example.json', 'utf8'));
   const keys = [
@@ -528,55 +529,53 @@ it('runs check jobs without network so nothing can reinstall or exfiltrate', () 
   ]);
 });
 
-it('treats same-repository writers as eligible and everything else as needing Vain', async () => {
+it('admits only same-repository authors with write permission', async () => {
   const sha = 'a'.repeat(40);
-  const pull = (overrides) =>
+  const pull = ({ permission = 'write', status = 200, ...overrides } = {}) =>
     readOnlyGitHub({
       repository: 'BotHarness/DeepSeekBot',
-      fetchImpl: async () =>
-        Response.json({
-          state: 'open',
-          head: { sha, repo: { full_name: 'BotHarness/DeepSeekBot' } },
-          base: { ref: 'main', repo: { full_name: 'BotHarness/DeepSeekBot' } },
-          labels: [],
-          author_association: 'MEMBER',
-          ...overrides,
-        }),
+      fetchImpl: async (url) =>
+        url.endsWith('/permission')
+          ? Response.json({ permission }, { status })
+          : Response.json({
+              state: 'open',
+              user: { login: 'dev' },
+              head: { sha, repo: { full_name: 'BotHarness/DeepSeekBot' } },
+              base: { ref: 'main', repo: { full_name: 'BotHarness/DeepSeekBot' } },
+              labels: [],
+              ...overrides,
+            }),
     }).pull(7);
-  expect(() =>
-    checkPull(
-      {
-        state: 'open',
-        head: sha,
-        baseRef: 'main',
-        labels: [],
-        fork: false,
-        authorAssociation: 'MEMBER',
-      },
-      sha,
-    ),
-  ).not.toThrow();
-  const member = await pull({});
-  expect(member).toMatchObject({ fork: false, authorAssociation: 'MEMBER' });
-  expect(() => checkPull(member, sha)).not.toThrow();
+  const writer = await pull();
+  expect(writer).toMatchObject({ fork: false, authorPermission: 'write' });
+  expect(() => checkPull(writer, sha)).not.toThrow();
   const fork = await pull({ head: { sha, repo: { full_name: 'someone/DeepSeekBot' } } });
   expect(() => checkPull(fork, sha)).toThrow('forks');
-  const outsider = await pull({ author_association: 'CONTRIBUTOR' });
-  expect(() => checkPull(outsider, sha)).toThrow('write access');
-  const unknown = await pull({ head: { sha, repo: null } });
-  expect(unknown.fork).toBe(true);
+  const downgraded = await pull({ permission: 'read' });
+  expect(() => checkPull(downgraded, sha)).toThrow('write access');
+  const unknownPermission = await pull({ status: 403 });
+  expect(unknownPermission.authorPermission).toBeNull();
+  expect(() => checkPull(unknownPermission, sha)).toThrow('write access');
+  const unknownOrigin = await pull({ head: { sha, repo: null } });
+  expect(unknownOrigin.fork).toBe(true);
 });
 
-it('refuses a landing when the passed PR is no longer eligible', async () => {
+it('authorizes a landing only for the exact passing run and Candidate Commit', async () => {
   const { gate, openPr, pulls } = setup();
   const head = openPr(7, 'b.txt', 'two\n');
   await gate.queue({ pr: 7, sha: head, by: 'coordinator' });
   await drain(gate);
-  expect((await gate.eligibility(7)).status).toBe('passed');
+  const run = gate.status(7).runs.at(-1);
+  const exact = { pr: 7, runId: run.runId, sha: run.candidate };
+  expect((await gate.eligibility(exact)).status).toBe('passed');
+  await expect(gate.eligibility({ ...exact, sha: 'b'.repeat(40) })).rejects.toThrow(
+    'no passing run',
+  );
+  await expect(gate.eligibility({ ...exact, runId: 'other' })).rejects.toThrow('no passing run');
   pulls.set(7, { ...pulls.get(7), state: 'closed' });
-  await expect(gate.eligibility(7)).rejects.toThrow('not open');
+  await expect(gate.eligibility(exact)).rejects.toThrow('not open');
   pulls.set(7, { ...pulls.get(7), state: 'open', baseRef: 'release' });
-  await expect(gate.eligibility(7)).rejects.toThrow('stacked');
+  await expect(gate.eligibility(exact)).rejects.toThrow('stacked');
 });
 
 it('backs off a failing entry so healthy work proceeds, then drops it', async () => {
@@ -664,7 +663,7 @@ function verifierWorld() {
       `change ${path}`,
     );
     const head = git(repo, 'rev-parse', 'HEAD');
-    return verifierChanges({ repo, base, head, changed: [path] });
+    return verifierChanges({ repo, base, candidate: head, changed: [path] });
   };
   return { repo, base, change };
 }
@@ -696,4 +695,46 @@ it('treats changes to the verifier as needing Vain and leaves ordinary changes a
     dependencies: { x: '2' },
   });
   expect(change('package.json', dependency)).toEqual([]);
+});
+
+it('guards the paths of the Candidate Commit, including edits that a rename on main moves', async () => {
+  const { world, gate, openPr } = setup({
+    humanArea: (path) => (path === 'guarded/a.txt' ? 'Merge policy' : undefined),
+  });
+  const head = openPr(7, 'a.txt', 'pr edit\n');
+  const dev = join(world.home, 'dev');
+  git(dev, 'fetch', '-q', 'origin');
+  git(dev, 'checkout', '-q', '-B', 'rename', 'origin/main');
+  mkdirSync(join(dev, 'guarded'));
+  git(dev, 'mv', 'a.txt', 'guarded/a.txt');
+  git(
+    dev,
+    '-c',
+    'user.name=Dev',
+    '-c',
+    'user.email=dev@example.invalid',
+    'commit',
+    '-qm',
+    'move a',
+  );
+  git(dev, 'push', '-q', 'origin', 'HEAD:refs/heads/main');
+  await gate.queue({ pr: 7, sha: head, by: 'coordinator' });
+  await drain(gate);
+  expect(gate.status(7)).toMatchObject({
+    status: 'dropped',
+    reason: 'needs-human',
+    paths: ['guarded/a.txt'],
+  });
+});
+
+it('fails the run when install changes the checked tree', async () => {
+  const { gate, openPr } = setup({
+    jobs: [
+      nodeJob('install', "require('node:fs').writeFileSync('planted.txt', 'x')"),
+      { ...nodeJob('lint', 'process.exit(0)'), stage: 'checks', readOnly: true },
+    ],
+  });
+  await gate.queue({ pr: 7, sha: openPr(7, 'b.txt', 'two\n'), by: 'coordinator' });
+  await drain(gate);
+  expect(gate.status(7)).toMatchObject({ status: 'failed', reason: 'install-modified-tree' });
 });

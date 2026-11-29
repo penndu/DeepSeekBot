@@ -270,7 +270,7 @@ CI caching has three layers:
 2. **pnpm store:** one content-addressed store per worker, shared by every run.
    - **Install:** the gate's `install` job is the only job that mounts a store. It installs with `--ignore-scripts --ignore-pnpmfile`, so pnpm itself is the only writer. It also uses `package-import-method=copy`, so `node_modules` holds copies and never links into the store.
    - **Later jobs:** lint, format and typecheck run the Candidate Commit's code, but mount no store at all.
-   - **Shared store:** a Candidate Commit whose dependency inputs match its base's uses the shared store. The inputs are the lockfile, the workspace file, `patches/`, `.npmrc` and `.pnpmfile.cjs`.
+   - **Shared store:** a Candidate Commit whose dependency inputs match its base's uses the shared store. The inputs are the lockfile, the workspace file, `patches/`, `.npmrc`, `.pnpmfile.cjs`, `.corepack.env` and the `packageManager` field.
    - **Changed dependencies:** a Candidate Commit that changes any input gets a private store for that run, deleted afterwards.
    - **Lifecycle scripts:** dependency build scripts don't run in the Merge Gate. Post-merge Verification runs them on `main`.
 3. **Task-output cache:** content-addressed and signed, and self-hosted on the CI machine. A signature mismatch counts as a miss.
@@ -322,7 +322,7 @@ Enforced by: not yet enforced.
 Cutover has three steps:
 
 1. **Shadow:** the new gate and Post-merge Verification run alongside the G15 stopgap on the same PRs, and their verdicts are compared.
-2. **Cutover:** after 20 consecutive PRs with matching verdicts and no missed failure, merges follow the gate alone and the stopgap stops taking requests.
+2. **Cutover:** after 20 consecutive PRs with matching verdicts and no missed failure, merges follow the gate alone and the stopgap stops taking requests. Cutover also waits until the verifier input inventory (#5807) is complete and has passed an independent review. Until then the gate can miss a change to a verifier input. That is acceptable while the gate only shadows, but not once it decides merges.
 3. **Retirement:** once Actions is reinstated, `verify.yml` loses its gate role, the Gate App is created and the ruleset is rebound.
 
 Why: the judge is tested against known results before it is trusted. The ruleset changes last, so every earlier step can be rolled back.
