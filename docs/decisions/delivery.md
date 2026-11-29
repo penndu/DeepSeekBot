@@ -384,3 +384,21 @@ Why:
 - A standby coordinator would need another always-on machine.
 
 Enforced by: not yet enforced.
+
+## Dispatch checks capacity, and leases throttle the work
+
+<a id="adr-0395"></a>
+
+Before a coordinator dispatches an implement subagent, it runs `pnpm ci:capacity`. The command shows, for each machine:
+
+- free development slots;
+- the CI queue length;
+- how many slots CI has borrowed.
+
+The coordinator dispatches to the machine with the most free development slots. When none are free, it waits or dispatches only work that needs no heavy steps.
+
+The throttle that actually binds is the Slot Lease. Every heavy step a subagent runs through `heavy` (builds, tests, Hosts) needs a development lease and queues until one is free. T3's dispatch mechanism doesn't change.
+
+Why: checking first avoids starting subagents that would only queue. Leasing every heavy step still protects a machine when a dispatch decision was wrong or stale. Both layers use tools we already have, `heavy` plus one CLI command, and add no approval.
+
+Enforced by: not yet enforced.
