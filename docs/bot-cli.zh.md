@@ -2397,6 +2397,16 @@ printf '%s' '{"version":1,"session":"agent-qa-0001","entries":[{"ts":17800000000
 
 使用 `--host` 时，`doctor` 通过独立的 Tobs UI 插件读取正在运行的 DSH 和 Tobs 版本。诊断日志路由返回 HTTP 404 时，`unsupported-dsh-version` 会将版本不匹配列为可能原因，并提供支持范围和建议的恢复版本。没有发现版本不匹配时，`plugin-not-loaded` 表示路由缺失。
 
+如果 DSH 显示同一个 Profile 同时启用了 Tobs 和独立的 `@xmanrui/dsh-im`，`doctor` 会报告 `standalone-im-provider-conflict`。Tobs 会保留现有的消息接收方。如需切换，请安排重启，从该 Profile 移除独立插件条目，再启动同一个 Profile。保留 IM 设置、凭据和历史记录。
+
+向已有 Profile 安装 Tobs 前，用目标版本运行 `deepseekbot install-preflight --profile <name> [--home <DSH_HOME>]`，也可以使用 `tobs` 入口。此命令只读取所选 Profile 的清单。发现独立 IM 包或无法读取清单时会以非零状态退出。检查通过后 Host 仍需按 [安装指南](/zh/docs/installation) 的步骤停止，再迁移 IM Profile。
+
+停止 Host 并将 `DSH_HOME` 设为该 Host 的目录后，用 `&&` 连接检查与安装。请把 `VERSION` 和 `PROFILE` 换成目标版本和 Profile。
+
+```bash
+npx --yes --package @botharness/tobs@VERSION tobs install-preflight --profile PROFILE && dsh plugin --profile PROFILE add @botharness/tobs@VERSION
+```
+
 使用 `diagnostic-logs` 查看 Host 和 Client 日志，使用 `diagnostic-logs-export` 导出日志。用 `bug-report` 生成诊断 ZIP 和 GitHub 问题链接。运行 `doctor` 并复制其中的 `analysisPrompt` 给其他助手，即可分析版本和日志摘要。`doctor` 报告里的 `next` 命令会以占位符列出你传入的 `--host`、`--token-file` 和 `--home`，请填入相同的值；报告本身不包含这些值，方便分享。Host 无法连接时，请在 Host 所在的机器上，用该 Host 的 `--home` 运行 `--offline` 命令；在其他机器上运行只会读取那台机器自己的本地 Profile。
 
 `diagnostic-logs` 按时间倒序返回条目（`source`、`category`、`level`、`code`、`session`、`fields`），并带上 `source`（`host` 或 `offline`）；与导出一样，它也会退回直接读取 `logs.db`，`--offline` 和 `--home` 的用法相同。导出的 ZIP 包含 `manifest.json`（时间范围、版本、计数、脱敏次数）、`logs.jsonl` 和易读的 `timeline.txt`；用户目录路径、token、密钥和邮箱会被替换，文件只会新建不会覆盖。当 Host 无法连接、无法登录或插件没有加载时，`diagnostic-logs-export` 会直接读取 `$DSH_HOME/botharness/logs.db`，生成同样已脱敏的 ZIP；`--offline` 跳过 Host，`--home` 指定其他 DSH 目录，结果会带上 `source: "offline"` 和 `fallback` 原因。除 Client 条目外，日志还为每个 Bot 回合记录一条 `bot-turn`（模型、首字耗时和总耗时、步数、工具调用和错误、结果，不含消息内容），为每条 IM 入站事件记录一条 `messaging-inbound`（`handled`、带原因的 `skipped` 或 `refused`），并把 Host 的结构化 `{"event","phase"}` 日志（如 `messaging-outbox`）存成带字段的条目。`diagnostic-log-record` 以 Web Client 相同的方式写入条目，用于 agent QA；拒绝码为 `invalid-report`、`report-too-large`、`rate-limited`（每分钟 600 条）和 `persistence-unavailable`。
