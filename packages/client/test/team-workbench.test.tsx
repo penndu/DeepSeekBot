@@ -477,6 +477,14 @@ it('filters channels by visibility and shows the channel tabs with counts', asyn
     if (method === 'permissionCatalog') return { ok: true, value: catalog };
     if (method === 'members') return { ok: true, value: [] };
     if (method === 'channels') return { ok: true, value: { channels } };
+    if (method === 'channelWorkbenchDirectory')
+      return {
+        ok: true,
+        value: [
+          { id: 'g1', name: 'Lobby', visibility: 'public' },
+          { id: 'g2', name: 'Secret', visibility: 'private' },
+        ],
+      };
     if (method === 'channelGet') {
       const channel = channels.find((item) => item.id === args['channelId']);
       return {

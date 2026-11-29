@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import type { ChannelMessage } from './channel.js';
 import type { ChannelStore } from './store.js';
+import type { ChannelMessageCommit } from './store-types.js';
 import { eventPayload } from './sqlite-store.message-payload.js';
 import type { createChannelAdmissions } from './sqlite-store.admissions.js';
 import type { createChannelRecords } from './sqlite-store.records.js';
@@ -11,6 +12,7 @@ import type { SqliteChannelStoreOptions } from './sqlite-store.types.js';
 export function createChannelNotices({
   causeChannel,
   humanBotDm,
+  settleDeferredRecordChange,
   database,
   now,
   revisionOf,
@@ -19,6 +21,7 @@ export function createChannelNotices({
 }: {
   causeChannel: ReturnType<typeof createChannelAdmissions>['causeChannel'];
   humanBotDm: ReturnType<typeof createChannelRecords>['humanBotDm'];
+  settleDeferredRecordChange: ReturnType<typeof createChannelRecords>['settleDeferredRecordChange'];
   database: OperationalDatabaseModulePort;
   now: () => Date;
   revisionOf: ReturnType<typeof createChannelPlacements>['revisionOf'];
@@ -35,27 +38,32 @@ export function createChannelNotices({
   };
 }) {
   return {
-    appendSystemNotices(notices, commit) {
-      const placements = database.transaction(
-        (db) => {
-          if (!commit(db)) return undefined;
-          return notices.map(({ channelId, message }) => {
-            const revision = revisionOf(channelId) + 1;
-            const sourceEventId = randomUUID();
-            db.prepare(sql.insertSystemSourceEvent).run(
-              sourceEventId,
-              channelId,
-              message.id,
-              message.body,
-              message.at,
-              eventPayload(message),
-            );
-            db.prepare(sql.insertPlacement).run(channelId, revision, sourceEventId, message.id);
-            return { channelId, message, revision };
-          });
-        },
-        ['source-event', 'channel', 'management-grants'],
-      );
+    appendSystemNotices(prepare) {
+      let placements: ChannelMessageCommit[] | undefined;
+      try {
+        placements = database.transaction(
+          (db) =>
+            prepare(db)?.map(({ channelId, message }) => {
+              const revision = revisionOf(channelId) + 1;
+              const sourceEventId = randomUUID();
+              db.prepare(sql.insertSystemSourceEvent).run(
+                sourceEventId,
+                channelId,
+                message.id,
+                message.body,
+                message.at,
+                eventPayload(message),
+              );
+              db.prepare(sql.insertPlacement).run(channelId, revision, sourceEventId, message.id);
+              return { channelId, message, revision };
+            }),
+          ['source-event', 'channel', 'management-grants'],
+        );
+      } catch (error) {
+        settleDeferredRecordChange(false);
+        throw error;
+      }
+      settleDeferredRecordChange(true);
       if (placements === undefined) return false;
       for (const placement of placements)
         try {
