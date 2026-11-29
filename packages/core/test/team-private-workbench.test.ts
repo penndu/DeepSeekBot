@@ -116,28 +116,95 @@ describe('Team workbench private content', () => {
     expect(f.log().records).toHaveLength(1);
   });
 
-  it('requires the Host Owner to join private Channels before accepting a member transfer to themself', async () => {
+  it.each([false, true])(
+    'audits private Channel access granted by transfer (owner left: %s)',
+    async (ownerLeft) => {
+      const f = await fixture();
+      const owned = f.targets[1]?.objectId ?? '';
+      const shared = f.core.channels.createGroup(bob, {
+        name: 'Group with a transferred Bot',
+        members: ['alice-bot'],
+      }).id;
+      const recipient = ownerLeft ? carol : bob;
+      if (ownerLeft) {
+        f.team.channelAccess.addMember(bob, shared, carol.humanId);
+        f.db.transaction((db) =>
+          db
+            .prepare(
+              'UPDATE channel_human_members SET left_at = joined_at WHERE channel_id = ? AND human_id = ?',
+            )
+            .run(shared, bob.humanId),
+        );
+      }
+      await f.invoke('memberTransfer', { humanId: alice.humanId, toHumanId: owner.humanId });
+      expect(f.team.channelAccess.canRead(owner, owned)).toBe(true);
+      expect(f.team.channelAccess.canRead(owner, shared)).toBe(true);
+      expect(f.log().records.filter(({ kind }) => kind === 'channel')).toEqual(
+        expect.arrayContaining([
+          expect.objectContaining({ objectId: owned, ownerHumanIds: [alice.humanId] }),
+          expect.objectContaining({ objectId: shared, ownerHumanIds: [recipient.humanId] }),
+        ]),
+      );
+      expect(f.log().records.filter(({ kind }) => kind === 'channel')).toHaveLength(2);
+      const notices = f.core.channels.list().filter((item) => item.humanParticipants?.length === 1);
+      expect(
+        notices
+          .map((notice) => notice.humanParticipants)
+          .flat()
+          .sort(),
+      ).toEqual([alice.humanId, recipient.humanId]);
+      for (const notice of notices) expect(f.core.channels.readMessages(notice.id)).toHaveLength(1);
+    },
+  );
+
+  it('rolls back resource transfer, memberships and all audits when the second notice fails', async () => {
     const f = await fixture();
     const owned = f.targets[1]?.objectId ?? '';
     const shared = f.core.channels.createGroup(bob, {
       name: 'Group with a transferred Bot',
       members: ['alice-bot'],
     }).id;
-    const transfer = { humanId: alice.humanId, toHumanId: owner.humanId };
-    await expect(f.invoke('memberTransfer', transfer)).rejects.toMatchObject({
-      code: 'channel-not-found',
-    });
+    f.db.transaction((db) =>
+      db.exec(`
+      CREATE TEMP TRIGGER fail_transfer_notice BEFORE INSERT ON source_events
+      WHEN NEW.source_kind = 'system-message'
+        AND EXISTS (SELECT 1 FROM source_events WHERE source_kind = 'system-message')
+      BEGIN SELECT RAISE(ABORT, 'notice unavailable'); END
+    `),
+    );
+    await expect(
+      f.invoke('memberTransfer', { humanId: alice.humanId, toHumanId: owner.humanId }),
+    ).rejects.toMatchObject({ code: 'member-transfer-failed' });
     expect(f.team.channelAccess.canRead(owner, owned)).toBe(false);
-    await f.invoke('channelHumanAdd', { channelId: owned, humanId: owner.humanId });
-    await expect(f.invoke('memberTransfer', transfer)).rejects.toMatchObject({
-      code: 'channel-not-found',
-    });
     expect(f.team.channelAccess.canRead(owner, shared)).toBe(false);
-    await f.invoke('channelHumanAdd', { channelId: shared, humanId: owner.humanId });
-    await f.invoke('memberTransfer', transfer);
-    expect(f.team.channelAccess.canRead(owner, owned)).toBe(true);
-    expect(f.team.channelAccess.canRead(owner, shared)).toBe(true);
+    expect(f.core.channels.get(owned)?.ownerHumanId).toBe(alice.humanId);
+    expect(f.core.registry.get('alice-bot')?.ownerHumanId).toBe(alice.humanId);
+    expect(f.log().records).toHaveLength(0);
+    expect(f.core.channels.list().some((item) => item.humanParticipants?.length === 1)).toBe(false);
   });
+
+  it.each([false, true])(
+    'uses batch-start permissions for an Owner self-join (self first: %s)',
+    async (selfFirst) => {
+      const f = await fixture();
+      const channelId = f.targets[1]?.objectId ?? '';
+      const self = { kind: 'human', id: owner.humanId, operationKey: 'batch-owner-self' };
+      const other = { kind: 'human', id: bob.humanId, operationKey: 'batch-owner-other' };
+      expect(
+        await f.invoke('channelGroupMembersAdd', {
+          channelId,
+          targets: selfFirst ? [self, other] : [other, self],
+        }),
+      ).toMatchObject({
+        results: expect.arrayContaining([
+          expect.objectContaining({ id: owner.humanId, status: 'joined' }),
+          expect.objectContaining({ id: bob.humanId, status: 'failed', code: 'channel-not-found' }),
+        ]),
+      });
+      expect(f.team.channelAccess.canRead(bob, channelId)).toBe(false);
+      expect(f.log().records).toHaveLength(1);
+    },
+  );
 
   it('audits self-add through the Group member command and its retry only once', async () => {
     const f = await fixture();

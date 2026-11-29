@@ -80,6 +80,7 @@ export const TEAM_REFUSALS = [
   'permission-conflict',
   'owner-transfer-target-unverified',
   'transfer-target-invalid',
+  'member-transfer-failed',
   'transfer-required',
   'member-active',
   'purge-token-invalid',

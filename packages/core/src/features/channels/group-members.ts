@@ -164,12 +164,15 @@ export function createGroupMemberMethods({
         return invalidInput('Each Group member target must be unique');
       const selfJoin = targets.some(({ kind, id }) => kind === 'human' && id === human.humanId);
       if (!group(channelId, selfJoin)) return missingGroup();
+      const selfJoinOnly =
+        selfJoin && team?.enabled() && team.channelAccess.canAuditSelfJoin(human, channelId);
       const results: GroupMemberOutcome[] = [];
       for (const target of targets) {
         if (target.kind !== 'human') continue;
         const identity = { kind: target.kind, id: target.id };
         try {
           if (!team?.enabled()) throw new TeamError('team-mode-off');
+          if (selfJoinOnly && target.id !== human.humanId) throw new TeamError('channel-not-found');
           team.channelAccess.addMember(human, channelId, {
             humanId: target.id,
             operationKey: target.operationKey,
@@ -183,6 +186,7 @@ export function createGroupMemberMethods({
         if (target.kind !== 'bot') continue;
         const identity = { kind: target.kind, id: target.id };
         try {
+          if (selfJoinOnly) throw new TeamError('channel-not-found');
           const invited = invite({
             channelId,
             botSlug: target.id,

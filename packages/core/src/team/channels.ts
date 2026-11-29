@@ -19,7 +19,7 @@ import { humanContext, type HumanContext } from '../humans/context.js';
 import type { ChannelStore } from '../channels/store.js';
 import type { TeamRoles } from './roles.js';
 import { TeamError } from '../team-policy/error.js';
-import type { TeamPrivateContent } from './private-content.js';
+import { privateChannelRecipients, type TeamPrivateContent } from './private-content.js';
 import {
   channelPolicySchema,
   channelBotDmEligibleSql,
@@ -456,21 +456,6 @@ export class TeamChannels {
     );
   }
 
-  private privateJoinRecipients(db: DatabaseSync, channelId: string): string[] {
-    const members = z
-      .array(z.object({ human_id: z.string() }))
-      .parse(
-        db
-          .prepare(
-            'SELECT human_id FROM channel_human_members WHERE channel_id = ? AND left_at IS NULL ORDER BY human_id',
-          )
-          .all(channelId),
-      )
-      .map(({ human_id }) => human_id);
-    const { owner } = this.settings(channelId);
-    return owner !== null && members.includes(owner) ? [owner] : members;
-  }
-
   addMember(
     human: HumanContext,
     channelId: string,
@@ -519,7 +504,9 @@ export class TeamChannels {
           kind: 'channel',
           objectId: channelId,
           name: channel.name,
-          ownerHumanIds: this.db.read((db) => this.privateJoinRecipients(db, channelId)),
+          ownerHumanIds: this.db.read((db) =>
+            privateChannelRecipients(db, channelId, this.settings(channelId).owner),
+          ),
         },
         undefined,
         (db) => {

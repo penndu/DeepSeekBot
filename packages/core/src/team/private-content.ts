@@ -41,6 +41,24 @@ type ContentProvider = {
 };
 type View = { humanId: string; expires: number; object: PrivateObject };
 
+export function privateChannelRecipients(
+  db: DatabaseSync,
+  channelId: string,
+  owner: string | null,
+): string[] {
+  const members = z
+    .array(z.object({ human_id: z.string() }))
+    .parse(
+      db
+        .prepare(
+          'SELECT human_id FROM channel_human_members WHERE channel_id = ? AND left_at IS NULL ORDER BY human_id',
+        )
+        .all(channelId),
+    )
+    .map(({ human_id }) => human_id);
+  return owner !== null && members.includes(owner) ? [owner] : members;
+}
+
 export class TeamPrivateContent {
   private provider: ContentProvider | undefined;
   private readonly views = new Map<string, View>();
@@ -414,51 +432,64 @@ export class TeamPrivateContent {
     reason?: string,
     join?: (db: DatabaseSync) => boolean,
   ): void {
-    const audit = {
-      at: new Date(this.now()).toISOString(),
-      viewerHumanId: human.humanId,
-      viewerName: z
-        .object({ display_name: z.string() })
-        .parse(
-          this.db.read((db) =>
-            db.prepare('SELECT display_name FROM humans WHERE human_id = ?').get(human.humanId),
-          ),
-        ).display_name,
-      kind: object.kind,
-      objectId: object.objectId,
-      objectName: object.name,
-      ownerHumanIds: object.ownerHumanIds,
-      ...(reason === undefined ? {} : { reason }),
-    };
+    this.recordOpens(human, (db) => (!join || join(db) ? [object] : undefined), { reason });
+  }
+
+  recordOpens(
+    human: HumanContext,
+    prepare: (db: DatabaseSync) => readonly PrivateObject[] | undefined,
+    { reason, topics }: { reason?: string | undefined; topics?: readonly string[] } = {},
+  ): void {
     if (!this.channels.appendSystemNotices) throw new TeamError('unavailable');
     try {
       this.channels.appendSystemNotices((db, ensureHumanDm) => {
-        if (join && !join(db)) return undefined;
-        this.audit.append(audit, db);
-        return object.ownerHumanIds.map((humanId) => {
-          const suffix = createHash('sha256').update(humanId).digest('hex').slice(0, 32);
-          const channel = ensureHumanDm(
-            humanContext(humanId),
-            `${PRIVATE_ACCESS_NOTICE_CHANNEL_PREFIX}${suffix}`,
-            [humanId],
+        const objects = prepare(db);
+        if (!objects?.length) return undefined;
+        const at = new Date(this.now()).toISOString();
+        const { display_name: viewerName } = z
+          .object({ display_name: z.string() })
+          .parse(
+            db.prepare('SELECT display_name FROM humans WHERE human_id = ?').get(human.humanId),
           );
-          return {
-            channelId: channel.id,
-            message: {
-              id: randomUUID(),
-              at: audit.at,
-              author: { kind: 'system' },
-              privateAccessNotice: true,
-              privateAccessNoticeDetails: {
-                viewerName: audit.viewerName,
-                objectKind: object.kind,
-                objectName: object.name,
-              },
-              body: `${audit.viewerName} opened your ${object.kind} “${object.name}” through an audited private view.`,
+        return objects.flatMap((object) => {
+          this.audit.append(
+            {
+              at,
+              viewerHumanId: human.humanId,
+              viewerName,
+              kind: object.kind,
+              objectId: object.objectId,
+              objectName: object.name,
+              ownerHumanIds: object.ownerHumanIds,
+              ...(reason === undefined ? {} : { reason }),
             },
-          };
+            db,
+          );
+          return object.ownerHumanIds.map((humanId) => {
+            const suffix = createHash('sha256').update(humanId).digest('hex').slice(0, 32);
+            const channel = ensureHumanDm(
+              humanContext(humanId),
+              `${PRIVATE_ACCESS_NOTICE_CHANNEL_PREFIX}${suffix}`,
+              [humanId],
+            );
+            return {
+              channelId: channel.id,
+              message: {
+                id: randomUUID(),
+                at,
+                author: { kind: 'system' },
+                privateAccessNotice: true,
+                privateAccessNoticeDetails: {
+                  viewerName,
+                  objectKind: object.kind,
+                  objectName: object.name,
+                },
+                body: `${viewerName} opened your ${object.kind} “${object.name}” through an audited private view.`,
+              },
+            };
+          });
         });
-      });
+      }, topics);
     } catch (error) {
       if (error instanceof OperationalDatabaseError && error.cause instanceof TeamError)
         throw error.cause;

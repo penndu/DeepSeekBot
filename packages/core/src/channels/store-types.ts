@@ -306,6 +306,7 @@ export interface ChannelStore {
       database: DatabaseSync,
       ensureHumanDm: (human: HumanContext, id: string, participants: string[]) => ChannelRecord,
     ) => ReadonlyArray<{ channelId: string; message: ChannelMessage }> | undefined,
+    topics?: readonly string[],
   ): boolean;
   appendBotCreateAction?(input: {
     botSlug: string;

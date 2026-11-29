@@ -39,7 +39,7 @@ export function createChannelNotices({
   };
 }) {
   return {
-    appendSystemNotices(prepare) {
+    appendSystemNotices(prepare, topics = []) {
       let recordCreated = false;
       const placements = database.transaction(
         (db) =>
@@ -64,7 +64,16 @@ export function createChannelNotices({
             db.prepare(sql.insertPlacement).run(channelId, revision, sourceEventId, message.id);
             return { channelId, message, revision };
           }),
-        ['source-event', 'channel', 'management-grants', 'channels', 'team'],
+        [
+          ...new Set([
+            'source-event',
+            'channel',
+            'management-grants',
+            'channels',
+            'team',
+            ...topics,
+          ]),
+        ],
       );
       if (recordCreated) publishRecordChanged();
       if (placements === undefined) return false;
