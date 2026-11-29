@@ -73,6 +73,7 @@ describe('Team workbench private content', () => {
   it('hides root and nested internal memory paths from the CLI audited open', async () => {
     const f = await fixture();
     const root = f.core.registry.memoryDirFor('alice-bot');
+    if (root === undefined) throw new Error('missing-memory-directory');
     mkdirSync(join(root, 'notes', '.internal'), { recursive: true });
     for (const path of ['.hidden', 'notes/.hidden', 'notes/.internal/note.md', 'notes/visible.md'])
       writeFileSync(join(root, path), path);
