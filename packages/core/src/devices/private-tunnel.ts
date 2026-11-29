@@ -500,6 +500,22 @@ export function createPrivateTunnelRuntime(
       ? 'direct-inbound-closed'
       : 'tunnel-unreachable';
 
+  const directFailed = (issue: DirectEdgeIssue, startedAt: number): void => {
+    if (status.state === 'error' && status.issue === issue) return;
+    status = { ...status, state: 'error', issue };
+    record('direct-edge-failed', `issue=${issue} elapsedMs=${Date.now() - startedAt}`);
+  };
+
+  const probeUnreachable = (detail: string, startedAt: number): void => {
+    const issue = unreachable();
+    if (issue === 'direct-inbound-closed') {
+      directFailed(issue, startedAt);
+    } else {
+      status = { ...status, state: 'error', issue };
+      record('unreachable', detail);
+    }
+  };
+
   const verify = (
     run: number,
     session: number,
@@ -511,10 +527,9 @@ export function createPrivateTunnelRuntime(
     if (run !== generation || session !== probing) return;
     const remaining = deadline - Date.now();
     if (remaining <= 0) {
-      status = { ...status, state: 'error', issue: unreachable() };
-      record(
-        'unreachable',
+      probeUnreachable(
         `probe=${status.probe ?? 'timeout'} attempts=${attempt - 1} elapsedMs=${Date.now() - startedAt}`,
+        startedAt,
       );
       probeLater(() => verify(run, session, origin, Date.now() + probeWindow), reprobe);
       return;
@@ -570,8 +585,7 @@ export function createPrivateTunnelRuntime(
             );
             return;
           }
-          status = { ...status, state: 'error', issue: unreachable() };
-          record('unreachable', `probe=${probe}`);
+          probeUnreachable(`probe=${probe}`, startedAt);
           probeLater(() => verify(run, session, origin, Date.now() + probeWindow), reprobe);
         },
       );
@@ -584,10 +598,6 @@ export function createPrivateTunnelRuntime(
     const started = Date.now();
     let origin: string | undefined;
     let fatal: DirectEdgeIssue | undefined;
-    const fail = (issue: DirectEdgeIssue): void => {
-      status = { ...status, state: 'error', issue };
-      record('direct-edge-failed', `issue=${issue} elapsedMs=${Date.now() - started}`);
-    };
     try {
       closeEdge = options.startDirectEdge?.({
         port: next.originPort,
@@ -604,13 +614,13 @@ export function createPrivateTunnelRuntime(
             record('direct-edge-bound', `port=443 elapsedMs=${Date.now() - started}`);
           } else if (event.phase === 'failed') {
             fatal = event.issue;
-            fail(event.issue);
+            directFailed(event.issue, started);
           } else if (event.phase === 'certificate-failed') {
             probing += 1;
             probeAbort?.abort();
             clearTimeout(probeTimer);
             nonce = undefined;
-            fail(event.issue);
+            directFailed(event.issue, started);
           } else if (event.phase === 'certificate-renewal-failed') {
             record('direct-certificate-renewal-failed', `issue=${event.issue}`);
           } else if (origin !== undefined && status.state !== 'connected') {
@@ -627,16 +637,16 @@ export function createPrivateTunnelRuntime(
           clearTimeout(probeTimer);
           nonce = undefined;
           if (!fatal) {
-            fail(issue);
+            directFailed(issue, started);
             if (issue === 'direct-edge-exited') retry(next, run);
           }
         },
       });
     } catch {
-      fail('direct-edge-exited');
+      directFailed('direct-edge-exited', started);
       return;
     }
-    if (!closeEdge) fail('direct-binary-missing');
+    if (!closeEdge) directFailed('direct-binary-missing', started);
     else record('direct-edge-started', 'command=tobs-relay-edge port=443');
   };
 

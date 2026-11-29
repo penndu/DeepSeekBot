@@ -81,7 +81,7 @@ export const zh = {
   'privateTunnel.direct.inbound': '在防火墙和云安全组中允许入站 TCP 443。',
   'privateTunnel.direct.acme': '暂时无法签发证书。检查网络连接和公网地址。',
   'privateTunnel.direct.address': '未找到公网 IP。检查网络设置或使用自己的域名。',
-  'privateTunnel.direct.binary': '当前安装缺少适用于 Linux 的直连组件。',
+  'privateTunnel.direct.binary': '未找到直连组件。在 Linux Host 上安装支持公网直连的版本。',
   'privateTunnel.error': '暂时连不上（{issue}）。会自动重试，不会改用官方中继。',
   'privateTunnel.probe': '最近一次检查：{probe}',
   'privateTunnel.addressChanged': '临时地址已变化。已配对的手机需要扫描新的配对码才能连接。',
@@ -439,7 +439,7 @@ export const en = {
   'privateTunnel.direct.address':
     'No public IP was found. Check your network or use your own DNS name.',
   'privateTunnel.direct.binary':
-    'This installation is missing the Linux direct connection component.',
+    'The direct connection component is missing. Install a version with public direct support on a Linux Host.',
   'privateTunnel.error':
     'Not reachable right now ({issue}). Retrying automatically; the official relay is never used instead.',
   'privateTunnel.probe': 'Last check: {probe}',
@@ -713,6 +713,16 @@ export const en = {
   'connections.phoneApp.ready': 'I’ve installed the app, start connecting',
   'connections.host': 'Host: {name}',
 } satisfies Record<keyof typeof zh, string>;
+export function directReadinessAction(issue: string | undefined) {
+  if (issue === 'direct-port-busy') return 'privateTunnel.direct.portBusy';
+  if (issue === 'direct-port-permission') return 'privateTunnel.direct.portPermission';
+  if (issue === 'direct-inbound-closed') return 'privateTunnel.direct.inbound';
+  if (issue === 'direct-acme-failed') return 'privateTunnel.direct.acme';
+  if (issue === 'direct-public-address-missing') return 'privateTunnel.direct.address';
+  if (issue === 'direct-binary-missing') return 'privateTunnel.direct.binary';
+  return undefined;
+}
+
 export const privateRelayIssueLabels = {
   'private-relay-unreachable': 'privateRelay.unreachable',
   'private-relay-busy': 'privateRelay.busy',
