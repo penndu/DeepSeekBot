@@ -304,12 +304,12 @@ it('mounts the worktree git metadata so jobs can run git, with shared refs read-
 });
 
 it('mounts the shared pnpm store read-only for jobs and writable only for prefetch', () => {
-  const base = { image: 'img', dir: '/w', name: 'n', argv: ['pnpm'], storeVolume: 'store' };
+  const base = { image: 'img', dir: '/w', name: 'n', argv: ['pnpm'], storeDir: '/s' };
   const volumes = (args) => args.filter((_, index) => args[index - 1] === '--volume');
-  expect(volumes(containerArgs({ ...base, store: 'read' }))).toContain('store:/pnpm-store:ro');
-  expect(volumes(containerArgs({ ...base, store: 'write' }))).toContain('store:/pnpm-store');
+  expect(volumes(containerArgs({ ...base, store: 'read' }))).toContain('/s:/pnpm-store:ro');
+  expect(volumes(containerArgs({ ...base, store: 'write' }))).toContain('/s:/pnpm-store');
   expect(volumes(containerArgs({ ...base }))).toEqual(['/w:/w']);
-  expect(() => containerArgs({ ...base, storeVolume: undefined, store: 'read' })).toThrow('store');
+  expect(() => containerArgs({ ...base, storeDir: undefined, store: 'read' })).toThrow('store');
   expect(PREFETCH_JOB.argv).toContain('--ignore-pnpmfile');
   expect(THIN_GATE_JOBS[0].argv).toContain('--prefer-offline');
 });
@@ -393,16 +393,18 @@ it('shares the store only when the lockfile inputs match main', () => {
   git(repo, '-c', 'user.name=Dev', '-c', 'user.email=dev@example.invalid', 'commit', '-qm', 'lock');
   const changed = git(repo, 'rev-parse', 'HEAD');
   expect(lockInputsKey(repo, base)).not.toBe(lockInputsKey(repo, changed));
-  expect(storePlan({ baseKey: 'k', candidateKey: 'k', sharedVolume: 'v', runId: 'r' })).toEqual({
+  expect(
+    storePlan({ baseKey: 'k', candidateKey: 'k', sharedDir: '/s', workDir: '/w', runId: 'r' }),
+  ).toEqual({
     mode: 'shared',
-    volume: 'v',
+    dir: '/s',
     source: 'base',
   });
   expect(
-    storePlan({ baseKey: 'k', candidateKey: 'j', sharedVolume: 'v', runId: 'r' }),
+    storePlan({ baseKey: 'k', candidateKey: 'j', sharedDir: '/s', workDir: '/w', runId: 'r' }),
   ).toMatchObject({
     mode: 'private',
-    volume: 'v-run-r',
+    dir: join('/w', 'r-store'),
     source: 'candidate',
   });
   const out = join(world.home, 'lock');
@@ -427,7 +429,7 @@ it('runs jobs as the gate user with a baked toolchain and a complete example con
     'tokenFile',
     'githubTokenFile',
   ];
-  for (const key of [...keys, 'image', 'pnpmStoreVolume', 'listen'])
+  for (const key of [...keys, 'image', 'pnpmStoreDir', 'listen'])
     expect(config).toHaveProperty(key);
   const args = containerArgs({ image: 'img', dir: '/w', name: 'n', argv: ['x'], user: '999:999' });
   const at = args.indexOf('--user');

@@ -36,7 +36,7 @@ export function exportLockInputs(repo, rev, dir) {
   }
 }
 
-export function storePlan({ baseKey, candidateKey, sharedVolume, runId }) {
-  if (baseKey === candidateKey) return { mode: 'shared', volume: sharedVolume, source: 'base' };
-  return { mode: 'private', volume: `${sharedVolume}-run-${runId}`, source: 'candidate' };
+export function storePlan({ baseKey, candidateKey, sharedDir, workDir, runId }) {
+  if (baseKey === candidateKey) return { mode: 'shared', dir: sharedDir, source: 'base' };
+  return { mode: 'private', dir: join(workDir, `${runId}-store`), source: 'candidate' };
 }

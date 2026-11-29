@@ -1,4 +1,3 @@
-import { execFileSync } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
 import { mkdirSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
@@ -46,10 +45,6 @@ function checkPull(pull, sha) {
   }
 }
 
-function dockerVolume(args) {
-  execFileSync('docker', ['volume', ...args], { stdio: 'ignore', windowsHide: true });
-}
-
 export function createGate({
   ledger,
   repo,
@@ -60,7 +55,7 @@ export function createGate({
   logDir,
   jobs = THIN_GATE_JOBS,
   fetchToken,
-  storeVolume,
+  storeDir,
   humanArea = () => undefined,
   now = () => new Date(),
 }) {
@@ -88,17 +83,19 @@ export function createGate({
     const plan = storePlan({
       baseKey: lockInputsKey(repo, base),
       candidateKey: lockInputsKey(repo, candidate),
-      sharedVolume: storeVolume,
+      sharedDir: storeDir,
+      workDir,
       runId,
     });
     const sourceRev = plan.source === 'base' ? base : candidate;
     const key = lockInputsKey(repo, sourceRev);
     const cleanup = () => {
-      if (plan.mode === 'private') dockerVolume(['rm', '--force', plan.volume]);
+      if (plan.mode === 'private') rmSync(plan.dir, { recursive: true, force: true });
     };
-    if (plan.mode === 'shared' && hydrated.has(key)) return { volume: plan.volume, cleanup };
+    if (plan.mode === 'shared' && hydrated.has(key)) return { dir: plan.dir, cleanup };
     const lockDir = join(workDir, `${runId}-lock`);
     try {
+      mkdirSync(plan.dir, { recursive: true });
       exportLockInputs(repo, sourceRev, lockDir);
       const result = await runJob({
         job: PREFETCH_JOB,
@@ -107,12 +104,12 @@ export function createGate({
         runner,
         image,
         logDir,
-        storeVolume: plan.volume,
+        storeDir: plan.dir,
       });
       record({ ...result, store: plan.mode });
       if (result.exit !== 0) return { failed: true, cleanup };
       if (plan.mode === 'shared') hydrated.add(key);
-      return { volume: plan.volume, cleanup };
+      return { dir: plan.dir, cleanup };
     } finally {
       rmSync(lockDir, { recursive: true, force: true });
     }
@@ -171,7 +168,7 @@ export function createGate({
           image,
           logDir,
           gitMounts,
-          storeVolume: store.volume,
+          storeDir: store.dir,
         });
         record(result);
         if (result.exit !== 0) return finish('fail', `job:${job.name}`);

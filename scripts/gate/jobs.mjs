@@ -31,21 +31,12 @@ export function excerpt(output) {
   return tail.length > EXCERPT_BYTES ? tail.slice(-EXCERPT_BYTES) : tail;
 }
 
-export function containerArgs({
-  image,
-  dir,
-  name,
-  argv,
-  gitMounts = [],
-  store,
-  storeVolume,
-  user,
-}) {
-  if (store && !storeVolume) throw new Error(`Job ${name} needs a pnpm store volume`);
+export function containerArgs({ image, dir, name, argv, gitMounts = [], store, storeDir, user }) {
+  if (store && !storeDir) throw new Error(`Job ${name} needs a pnpm store directory`);
   const volumes = [
     `${dir}:${dir}`,
     ...gitMounts.map(({ path, readOnly }) => `${path}:${path}${readOnly ? ':ro' : ''}`),
-    ...(store ? [`${storeVolume}:${STORE_PATH}${store === 'read' ? ':ro' : ''}`] : []),
+    ...(store ? [`${storeDir}:${STORE_PATH}${store === 'read' ? ':ro' : ''}`] : []),
   ];
   return [
     'run',
@@ -64,14 +55,14 @@ export function containerArgs({
   ];
 }
 
-function command({ runner, image, dir, name, argv, gitMounts, store, storeVolume, user }) {
+function command({ runner, image, dir, name, argv, gitMounts, store, storeDir, user }) {
   if (runner === 'host') {
     return { file: argv[0], args: argv.slice(1), cwd: dir };
   }
   if (runner === 'docker') {
     return {
       file: 'docker',
-      args: containerArgs({ image, dir, name, argv, gitMounts, store, storeVolume, user }),
+      args: containerArgs({ image, dir, name, argv, gitMounts, store, storeDir, user }),
       cwd: dir,
     };
   }
@@ -98,7 +89,7 @@ export function containerUser() {
     : undefined;
 }
 
-export function runJob({ job, dir, runId, runner, image, logDir, gitMounts, storeVolume }) {
+export function runJob({ job, dir, runId, runner, image, logDir, gitMounts, storeDir }) {
   const name = `gate-${runId}-${job.name}`;
   const { file, args, cwd } = command({
     runner,
@@ -108,7 +99,7 @@ export function runJob({ job, dir, runId, runner, image, logDir, gitMounts, stor
     argv: job.argv,
     gitMounts,
     store: job.store,
-    storeVolume,
+    storeDir,
     user: containerUser(),
   });
   mkdirSync(logDir, { recursive: true });

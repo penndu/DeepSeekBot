@@ -43,11 +43,11 @@ The coordinator runs as its own system user. Only that user can read the token f
 
 ## Shared dependency cache
 
-Every run on a worker shares one pnpm store, the Docker volume `pnpmStoreVolume`. The volume defaults to `botharness-gate-pnpm-store`. The dependency inputs are `pnpm-lock.yaml`, `pnpm-workspace.yaml` and `patches/`.
+Every run on a worker shares one pnpm store: the host directory `pnpmStoreDir`, which defaults to `pnpm-store` next to `workDir`. The gate user owns it. It is a plain directory, not a Docker named volume, because Docker creates named volumes owned by root and the unprivileged job user couldn't write the first prefetch into one. The dependency inputs are `pnpm-lock.yaml`, `pnpm-workspace.yaml` and `patches/`.
 
 1. **Hydrate from `main`.** If the Candidate Commit's dependency inputs match its base's, the coordinator copies `main`'s inputs (nothing else) into a scratch directory. It runs `pnpm fetch --ignore-pnpmfile` there with the shared store writable. The step downloads only what the store lacks and runs no project code. After the first run on a given lockfile, nothing is downloaded.
 2. **Install, read-only.** The `install` job mounts the shared store read-only and runs `pnpm install --frozen-lockfile --prefer-offline`. Package metadata may come from the network. Tarballs come from the store.
-3. **PRs that change dependencies.** If a PR changes any dependency input, that run gets a private volume, filled from the PR's own inputs and deleted after the run. The shared store never takes PR-controlled input.
+3. **PRs that change dependencies.** If a PR changes any dependency input, that run gets a private store directory, filled from the PR's own inputs and deleted after the run. The shared store never takes PR-controlled input.
 
 Why sharing is safe:
 
@@ -57,10 +57,10 @@ Why sharing is safe:
 
 Job containers run as the gate's own user, with the toolchain baked into the image (`COREPACK_HOME=/opt/corepack`), so files in the checkout stay removable by the gate.
 
-To reset a corrupted store, remove the volume. The next run refills it:
+To reset a corrupted store, delete the directory as the gate user. The next run refills it:
 
 ```bash
-docker volume rm botharness-gate-pnpm-store
+rm -rf /srv/botharness-gate/pnpm-store
 ```
 
 To warm a new worker, start any run.

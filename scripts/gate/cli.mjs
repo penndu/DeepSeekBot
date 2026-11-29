@@ -1,7 +1,7 @@
 import { execFileSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
 import { homedir, hostname, userInfo } from 'node:os';
-import { join, resolve } from 'node:path';
+import { dirname, join, resolve } from 'node:path';
 import { parseArgs } from 'node:util';
 import { delegatedLanding, gateClient, GateClientError, waitFor } from './client.mjs';
 import { classify } from '../ci-plan.mjs';
@@ -64,7 +64,7 @@ async function serve(configFile) {
     repo,
     github: readOnlyGitHub({ repository: config.repository, token: githubToken }),
     fetchToken: githubToken,
-    storeVolume: config.pnpmStoreVolume ?? 'botharness-gate-pnpm-store',
+    storeDir: resolve(config.pnpmStoreDir ?? join(dirname(resolve(config.workDir)), 'pnpm-store')),
     runner: config.runner ?? 'docker',
     image: config.image,
     workDir: resolve(config.workDir),
