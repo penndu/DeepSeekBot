@@ -13,6 +13,7 @@ export interface SettingsCatalogEntry {
   readonly read: SettingsAccess;
   readonly write: SettingsAccess;
   readonly cli: readonly string[];
+  readonly twin?: string | undefined;
 }
 
 export const HOST_LOOKS_SECTION = 'host-looks';
@@ -183,9 +184,24 @@ const ENTRIES: readonly SettingsCatalogEntry[] = [
   ),
 ];
 
+const TWINS: Readonly<Record<string, string>> = {
+  'environment-models': 'models',
+  'environment-approvals': 'auto-approval',
+  'environment-prompts': 'prompts',
+  'environment-voice': 'voice',
+  'environment-messaging': 'messaging',
+  'environment-storage': 'data-privacy',
+  'environment-connections': 'devices',
+  'environment-notifications': 'notifications',
+};
+
 export const SETTINGS_CATALOG: ReadonlyMap<string, SettingsCatalogEntry> = new Map(
-  ENTRIES.map((item) => [item.id, item]),
+  ENTRIES.map((item) => [item.id, { ...item, twin: TWINS[item.id] }]),
 );
+
+export function remoteTwinOf(localId: string): string | undefined {
+  return Object.keys(TWINS).find((remoteId) => TWINS[remoteId] === localId);
+}
 
 const UNLISTED: Omit<SettingsCatalogEntry, 'id'> = {
   icon: 'settings-2',

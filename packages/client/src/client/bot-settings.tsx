@@ -27,6 +27,7 @@ import {
 import {
   DEVICE_SETTINGS_SECTIONS,
   HOST_LOOKS_SECTION,
+  remoteTwinOf,
   settingsCatalogEntry,
   settingsSectionIcon,
   settingsSectionVisible,
@@ -416,21 +417,34 @@ export function BotSettingsView({
       botSettings.showList();
     });
   };
+  const equivalentSection = (
+    from: string | undefined,
+    next: { hostId: string; member?: unknown } | undefined,
+  ): string | undefined => {
+    if (from === undefined || from === SETTINGS_HOME) return undefined;
+    const fromRemote = isRemoteSettingsSection(from);
+    if (!fromRemote && DEVICE_SETTINGS_SECTIONS.has(from)) return undefined;
+    if (next === undefined) {
+      const twin = fromRemote ? settingsCatalogEntry(from).twin : from;
+      return twin !== undefined && rows.some((row) => row.id === twin)
+        ? twin
+        : BOT_SETTINGS_SECTIONS.models;
+    }
+    const member = next.member !== undefined;
+    const offered = (['host', 'device'] as const).flatMap((environment) =>
+      remoteSettingsRows(t, { member, environment }).map((row) => row.id as string),
+    );
+    const wanted = fromRemote ? from : remoteTwinOf(from);
+    return wanted !== undefined && offered.includes(wanted)
+      ? wanted
+      : REMOTE_SETTINGS_SECTIONS.hostModels;
+  };
   const switchHost = (hostId: string): void => {
     void guard.leave(() => {
       const next = remotes.find((entry) => entry.host.hostId === hostId)?.host;
       setChosenHost(next && { hostId: next.hostId, hostName: next.hostName });
-      if (
-        active === undefined ||
-        active.id === SETTINGS_HOME ||
-        DEVICE_SETTINGS_SECTIONS.has(active.id)
-      )
-        return;
-      botSettings.select(
-        next === undefined ? BOT_SETTINGS_SECTIONS.models : REMOTE_SETTINGS_SECTIONS.hostModels,
-        undefined,
-        state.compactList,
-      );
+      const section = equivalentSection(active?.id, next);
+      if (section !== undefined) botSettings.select(section, undefined, state.compactList);
     }, 'switch');
   };
   const multi = grouped && (remotes.length > 0 || remote !== undefined);
