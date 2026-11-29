@@ -58,6 +58,8 @@ export function registerClientSettings(
     companion,
     releaseNotes,
     updateRuns,
+    openImConnections,
+    openTeamMembers,
   }: {
     t: BotHarnessTranslate;
     prefs: BotModePrefs;
@@ -72,6 +74,8 @@ export function registerClientSettings(
     companion: WindowCompanions;
     releaseNotes: ReleaseNotesController;
     updateRuns: UpdateRunsController;
+    openImConnections?: (() => void) | undefined;
+    openTeamMembers?: (() => void) | undefined;
   },
 ): void {
   ctx.inject(['configForms'], (settingsCtx) => {
@@ -244,7 +248,7 @@ export function registerClientSettings(
         MessagingSection,
       ),
     );
-    const imApps = createImApps({ call, botSettings, actions });
+    const imApps = createImApps({ call, botSettings, actions, openConnections: openImConnections });
     settingsCtx.slots.inject('botharness.settings.section', () =>
       settingsCtx.slots.register(
         {
@@ -279,7 +283,16 @@ export function registerClientSettings(
           order: 44,
           label: () => t('botSettings.section.team'),
           locale: LOCALE_NS,
-          inject: () => ({ call }),
+          inject: () => ({
+            call,
+            openTeamWorkbench:
+              openTeamMembers === undefined
+                ? undefined
+                : () => {
+                    botSettings.close();
+                    openTeamMembers();
+                  },
+          }),
         },
         TeamSection,
       ),

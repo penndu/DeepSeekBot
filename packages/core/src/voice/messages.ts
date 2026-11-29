@@ -6,7 +6,7 @@ import type { ChannelStore } from '../channels/store.js';
 import { audioExtension, VoiceError, type VoiceProviders } from './providers.js';
 import { speakableText } from './speakable.js';
 import type { CallSpeech } from './calls.js';
-import type { AudioClip } from './speech.js';
+import { measuredClipDurationMs, type AudioClip } from './speech.js';
 
 export type VoiceAttachOutcome =
   | {
@@ -125,7 +125,17 @@ export function createVoiceMessages(deps: VoiceMessagesDeps) {
           ...(signal === undefined ? {} : { signal }),
         });
         const identity = attachmentIdentity(ref);
-        record(channelId, messageId, { state: 'ready', attachment: identity }, ref);
+        const durationMs = measuredClipDurationMs(result);
+        record(
+          channelId,
+          messageId,
+          {
+            state: 'ready',
+            attachment: identity,
+            ...(durationMs === undefined ? {} : { durationMs }),
+          },
+          ref,
+        );
         log('voice-ready', {
           channel: channelId,
           message: messageId,

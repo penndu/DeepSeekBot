@@ -820,6 +820,10 @@
     "sha256": "16692ed85031e5ffcd214ce38af1b386be8a4c9cfdee928ad1af61d67a60f43c"
   },
   {
+    "id": "team-member-settings",
+    "sha256": "37dd66fa4deb86f9d0f8504bbd0edb7d744d8db794ee93d5c83b095ebdfe0d79"
+  },
+  {
     "id": "channels-foreign-key-indexes",
     "sha256": "dbdbd8be5bd60b5da64f81e043551db0ae50a74c0f32d29be4497b6f1bec07ba"
   },

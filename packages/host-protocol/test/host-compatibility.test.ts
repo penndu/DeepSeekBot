@@ -4,9 +4,12 @@ import { readDshCompatibility } from '../src/host-compatibility.js';
 describe('readDshCompatibility', () => {
   it.each([
     ['0.2.2-rc.5', true],
+    ['0.2.0-rc.2', true],
     ['0.2.0', true],
-    ['0.2.3-alpha.3', false],
-    ['0.2.3-alpha.3+vendor.1', false],
+    ['0.2.3-alpha.3', true],
+    ['0.2.3-alpha.3+vendor.1', true],
+    ['0.2.3', true],
+    ['0.2.4-alpha.1', false],
     ['0.2.2-rc.5+build.7', true],
     ['0.3.0', false],
     ['0.1.9', false],
