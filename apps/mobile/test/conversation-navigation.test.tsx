@@ -31,7 +31,9 @@ import { focusConversation } from './conversation-navigation-fixtures';
 
 let profileHistory = channelNavigationHarness();
 
-vi.mock('../src/ui/chat/model-brand-icon', () => ({ ModelBrandIcon: () => null }));
+vi.mock('../src/ui/chat/model-brand-icon', () => ({
+  ModelBrandIcon: ({ brand }: { brand?: string }) => <span data-model-brand={brand} />,
+}));
 
 vi.mock('../src/host/native-host-look', () => ({
   useHostLook: () => ({ icon: { kind: 'symbol', id: 'desktop' } }),
@@ -702,6 +704,21 @@ it('opens the related Session from a Bot message and leaves the DM composer with
   const place = focusConversation();
   profileHistory.push('dm/[slug]', { slug: 'ada', hostId: 'computer_a' });
   const [first, ...rest] = state.conversation.messages;
+  state.client = {
+    call: async (method) =>
+      method === 'sessions'
+        ? {
+            sessions: [
+              {
+                sessionId: 'release-task',
+                createdAt: '2026-01-01T00:00:00Z',
+                role: 'assignment',
+                linkModel: { kind: 'dsh', provider: 'anthropic', model: 'claude-sonnet-4' },
+              },
+            ],
+          }
+        : {},
+  };
   state.conversation.messages = [
     {
       ...first!,
@@ -732,7 +749,10 @@ it('opens the related Session from a Bot message and leaves the DM composer with
   const chip = view.querySelector<HTMLButtonElement>(
     '[data-testid="message-session-release-task"]',
   );
-  expect(chip?.getAttribute('aria-label')).toBe('Open session: Release review · Waiting on you');
+  expect(chip?.getAttribute('aria-label')).toBe(
+    `${t.sessionDetail.open('Release review')} · ${t.sessionDetail.linkNeeds['waiting-human']}`,
+  );
+  expect(chip?.querySelector('[data-model-brand="claude"]')).not.toBeNull();
   expect(
     view.querySelector('[data-testid="composer-input"]')?.getAttribute('data-session-controls'),
   ).toBeNull();

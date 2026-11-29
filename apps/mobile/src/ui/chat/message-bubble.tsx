@@ -44,6 +44,7 @@ import {
   type MessageAttachment,
 } from '@botharness/host-client/conversation';
 import { SessionLinkChips, type SessionLinkNeed } from './session-link-chips';
+import type { ModelBrand } from '@botharness/host-client/shared/model-brand';
 import type { WireSessionLink } from '@botharness/host-protocol/wire';
 import type { RosterBot } from '@botharness/host-client/client';
 import type { ConversationPlayback } from '../../host/conversation-playback';
@@ -155,10 +156,12 @@ export function BubbleBody({
   quote,
   onOpenSession,
   sessionLinkNeeds,
+  sessionLinkBrands,
   messageAccessibility,
 }: {
   onOpenSession?: OpenSessionLink | undefined;
   sessionLinkNeeds?: ReadonlyMap<string, SessionLinkNeed> | undefined;
+  sessionLinkBrands?: ReadonlyMap<string, ModelBrand> | undefined;
   messageAccessibility?: MessageAccessibility | undefined;
   quote?: ReactNode;
   onLayout?: ((event: LayoutChangeEvent) => void) | undefined;
@@ -235,6 +238,7 @@ export function BubbleBody({
           kind="sent"
           links={links}
           needs={sessionLinkNeeds}
+          brands={sessionLinkBrands}
           onOpen={(link) => onOpenSession(link, message.bot)}
         />
         {messageAccessibility !== undefined && !hasBody ? (
@@ -251,6 +255,7 @@ export function BubbleBody({
           kind="created"
           links={links}
           needs={sessionLinkNeeds}
+          brands={sessionLinkBrands}
           onOpen={(link) => onOpenSession(link, message.bot)}
         />
       </View>
@@ -551,6 +556,7 @@ export const MessageBubble = memo(function MessageBubble({
   onInteractionStart,
   onOpenSession,
   sessionLinkNeeds,
+  sessionLinkBrands,
   readers = NO_READERS,
   bots = NO_BOTS,
   botName = (id) => id,
@@ -576,6 +582,7 @@ export const MessageBubble = memo(function MessageBubble({
   onInteractionStart?: () => void;
   onOpenSession?: OpenSessionLink | undefined;
   sessionLinkNeeds?: ReadonlyMap<string, SessionLinkNeed> | undefined;
+  sessionLinkBrands?: ReadonlyMap<string, ModelBrand> | undefined;
   readers?: readonly string[] | undefined;
   bots?: readonly RosterBot[] | undefined;
   botName?: (id: string) => string;
@@ -641,6 +648,7 @@ export const MessageBubble = memo(function MessageBubble({
       group={group}
       onOpenSession={onOpenSession}
       sessionLinkNeeds={sessionLinkNeeds}
+      sessionLinkBrands={sessionLinkBrands}
       messageAccessibility={messageAccessibility}
       onLayout={(event) =>
         setCompact(singleLine(event.nativeEvent.layout.height, theme.type.body.line, fontScale))

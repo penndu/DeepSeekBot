@@ -1,5 +1,6 @@
 import {
   sessionModelChoice,
+  type SessionModelChoice,
   type SessionModelState,
 } from '@botharness/host-protocol/session-model';
 import { sessionDefaultChoice } from './session-model-default.js';
@@ -182,10 +183,37 @@ export interface OwnedSessionSummary {
   modelRoute?: ModelRoute;
   engine?: { engine: string; account?: string; quota?: SessionEngineQuota };
   currentTarget?: TurnTarget;
+  linkModel?: TurnTarget;
   agentPreset?: string;
   currentOrchestrator?: boolean;
   triageOpenCount?: number;
   subagentCount?: number;
+}
+
+function sessionLinkModel(
+  choice: SessionModelChoice | null | undefined,
+  current: TurnTarget | undefined,
+  route: ModelRoute | undefined,
+): TurnTarget | undefined {
+  if (choice?.kind === 'model') {
+    return { kind: 'dsh', provider: choice.provider, model: choice.model };
+  }
+  if (choice?.kind === 'engine') {
+    return { kind: 'engine', engine: choice.engine, model: choice.model };
+  }
+  if (current?.kind === 'dsh') {
+    return { kind: 'dsh', provider: current.provider, model: current.model };
+  }
+  if (current?.kind === 'engine') {
+    return {
+      kind: 'engine',
+      engine: current.engine,
+      ...(current.model === undefined ? {} : { model: current.model }),
+    };
+  }
+  return route === undefined
+    ? undefined
+    : { kind: 'dsh', provider: route.provider, model: route.model };
 }
 export interface OwnedSessionBot {
   botSlug: string;
@@ -751,10 +779,21 @@ export function createSessionsBridgeMethods(
           described,
         );
         const engine = currentTarget?.kind === 'dsh' ? undefined : described;
+        const latestRoute = deps.usage?.latestRoute(root.sessionId);
+        const active = deps.runtime?.activeSessionModel?.(root.sessionId);
+        const linkModel = sessionLinkModel(
+          active === undefined
+            ? deps.sessionModels?.get(root.sessionId)
+            : currentTarget === undefined
+              ? active
+              : undefined,
+          currentTarget,
+          latestRoute ?? assignment?.modelRoute,
+        );
         const modelRoute =
           engine !== undefined || currentTarget?.kind === 'engine'
             ? undefined
-            : (deps.usage?.latestRoute(root.sessionId) ??
+            : (latestRoute ??
               (root.rootRole === 'assignment'
                 ? (assignment?.modelRoute ?? plan?.assignmentDefault)
                 : plan?.orchestrator) ??
@@ -792,6 +831,7 @@ export function createSessionsBridgeMethods(
             : { assignmentModelRoute: assignment.modelRoute }),
           ...(modelRoute === undefined ? {} : { modelRoute }),
           ...(currentTarget === undefined ? {} : { currentTarget }),
+          ...(linkModel === undefined ? {} : { linkModel }),
           ...(engine === undefined
             ? {}
             : {
