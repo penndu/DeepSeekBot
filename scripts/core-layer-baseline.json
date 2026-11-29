@@ -18,26 +18,8 @@
       "attachments -> portability": 1,
       "attachments -> purge": 1
     },
-    "packages/core/src/attachments/http.ts": {
-      "attachments -> messaging": 1
-    },
-    "packages/core/src/attachments/lark-audio.ts": {
-      "attachments -> messaging": 1
-    },
-    "packages/core/src/attachments/voice-audio.ts": {
-      "attachments -> messaging": 1
-    },
-    "packages/core/src/attachments/wechat-audio.ts": {
-      "attachments -> messaging": 1
-    },
-    "packages/core/src/bots/creation.ts": {
-      "bots -> channels": 1
-    },
     "packages/core/src/channels/sqlite-store.message-payload.ts": {
       "channels -> messaging": 1
-    },
-    "packages/core/src/credentials/private-inputs.ts": {
-      "credentials -> channels": 1
     },
     "packages/core/src/marketplace/client.ts": {
       "marketplace -> bots": 1
@@ -61,32 +43,14 @@
     "packages/core/src/purge/scopes.ts": {
       "purge -> channels": 1
     },
-    "packages/core/src/voice/calls-command.ts": {
-      "voice -> channels": 1
-    },
     "packages/core/src/workspaces/tool-approval-actor.ts": {
       "workspaces -> messaging": 1
-    },
-    "packages/core/src/workspaces/tool-approval.ts": {
-      "workspaces -> channels": 1
     }
   },
   "cyclicImports": {
     "packages/core/src/attachments/backup.ts": {
       "attachments -> portability": 1,
       "attachments -> purge": 1
-    },
-    "packages/core/src/attachments/http.ts": {
-      "attachments -> messaging": 1
-    },
-    "packages/core/src/attachments/lark-audio.ts": {
-      "attachments -> messaging": 1
-    },
-    "packages/core/src/attachments/voice-audio.ts": {
-      "attachments -> messaging": 1
-    },
-    "packages/core/src/attachments/wechat-audio.ts": {
-      "attachments -> messaging": 1
     },
     "packages/core/src/bots/bot-descriptor-sync.ts": {
       "bots -> marketplace": 1,
@@ -99,9 +63,6 @@
     "packages/core/src/bots/bot-zip.ts": {
       "bots -> marketplace": 1,
       "bots -> memory": 1
-    },
-    "packages/core/src/bots/creation.ts": {
-      "bots -> channels": 1
     },
     "packages/core/src/bots/imports.ts": {
       "bots -> memory": 1
@@ -140,7 +101,6 @@
     "packages/core/src/channels/channel-message-validation.ts": {
       "channels -> attachments": 1,
       "channels -> bots": 1,
-      "channels -> credentials": 1,
       "channels -> workspaces": 1
     },
     "packages/core/src/channels/channel-record.ts": {
@@ -201,27 +161,6 @@
     },
     "packages/core/src/cloud/provider.ts": {
       "cloud -> messaging": 1
-    },
-    "packages/core/src/credentials/private-inputs.ts": {
-      "credentials -> channels": 1
-    },
-    "packages/core/src/credentials/protected-execution.ts": {
-      "credentials -> execution": 1
-    },
-    "packages/core/src/credentials/secret-command.ts": {
-      "credentials -> execution": 1
-    },
-    "packages/core/src/credentials/secret-mcp.ts": {
-      "credentials -> execution": 1
-    },
-    "packages/core/src/credentials/web-locator.ts": {
-      "credentials -> bots": 1
-    },
-    "packages/core/src/execution/member-confinement.ts": {
-      "execution -> workspaces": 3
-    },
-    "packages/core/src/execution/shell-reach.ts": {
-      "execution -> workspaces": 1
     },
     "packages/core/src/marketplace/client.ts": {
       "marketplace -> bots": 1
@@ -312,9 +251,6 @@
     "packages/core/src/tob/service.ts": {
       "tob -> bots": 1
     },
-    "packages/core/src/voice/calls-command.ts": {
-      "voice -> channels": 1
-    },
     "packages/core/src/voice/messages.ts": {
       "voice -> attachments": 1
     },
@@ -329,9 +265,6 @@
     },
     "packages/core/src/workspaces/tool-approval-actor.ts": {
       "workspaces -> messaging": 1
-    },
-    "packages/core/src/workspaces/tool-approval.ts": {
-      "workspaces -> channels": 1
     }
   }
 }

@@ -156,7 +156,7 @@ deepseekbot search <words>
 
 远端 Bot 会话复用现有 Profile、输入区「模型」「工作区授权」与审批控件，始终绑定该频道所属 Bot 与 Host，浏览环境筛选不能改变目标。对所属 Host 使用 `--host` 和 `--token-file`，先执行 `show <bot>`，再通过 `update <bot> --name <name> --expected-profile <profileFingerprint>` 改名。模型使用 `model-plan-customize` 或 `model-preset-apply`，传入已观察的 Bot 与预设修订。文件夹使用 `workspace-options`／`workspace-create`、`grants`、`grant-create` 和带 `--confirm` 的 `grant-revoke`；审批模板使用 `approval-template list --bot <bot>` 与 `approval-template-set`。修改后从同一 Host 读回 `show`、`model-plan`、`grants` 和所选模板，回执不确定时同样如此。这些操作不启用 Bot 协作或更改网络成员关系。Client 被移除或替换后，旧设置草稿不会借新授权重放，须关闭并重新打开 Bot 设置。远端文件夹使用目标 Host 的目录列表、正式 Workspace 创建和明确的授权确认。本机系统选择器保持不可用，不会回退到提供网页的 Host。
 
-本应用偏好只列出由既有设备本地所有者保存的 Client 外观、通知、快捷键和伙伴选项，导航与搜索均不包含 Host 选项。「更多设置」保留既有组合并标明范围：动效、Bot 模式图标和原生语言设置作用于本机 Host，窗口缩放作用于当前设备。这些 Host 选项始终绑定提供当前网页的 Host。
+本应用偏好只列出由既有设备本地所有者保存的 Client 外观、窗口缩放、环境外观、通知、快捷键和伙伴选项，导航与搜索均不包含 Host 选项。「更多设置」里的每个分区都在 Client 设置目录中声明自己的环境。界面设置（含窗口缩放）和「环境外观」都在「此设备」下，「环境外观」列出每台已配对的 Host。动效、Bot 模式图标和原生语言设置在「通用」下，作用于本机 Host，这些 Host 选项始终绑定提供当前网页的 Host。用 `host-look` 读回 Host 外观，用 `window-zoom-get` 读回窗口缩放。
 
 创建预设的结果尚未确认时，设置草稿不会再次发送创建请求。收到成功回执后会保留预设 ID，「检查已创建的预设」只重读同一 Host。没有回执时，先检查预设列表并放弃草稿，再选择下一步；名称相同不能证明请求成功。放弃不会撤销可能已完成的 Host 写入。
 
@@ -1469,13 +1469,18 @@ deepseekbot connector-search crm
 deepseekbot connector-connect gmail --label "Work Gmail"
 deepseekbot connector-refresh
 deepseekbot connector-reconnect <account-id>
-deepseekbot connectors
+deepseekbot connector list
 deepseekbot connector-grant <bot-id> <account-id> --access read
 deepseekbot bot-connectors <bot-id>
-deepseekbot connector-grant <bot-id> <account-id> --access none
+deepseekbot connector catalog --bot <slug> [--search <query>]
+deepseekbot connector grant <bot-id> <account-id> --explain
+deepseekbot connector request-decide <channel-id> <message-id> --choice once|persistent|deny
+deepseekbot connector revoke <bot-id> <account-id>
 deepseekbot connector-remove <account-id> --confirm
 deepseekbot connector-key-clear --confirm
 ```
+
+`bot-connectors <bot-id>` 在 `connectors` 中返回 Bot 的长期授权，在 `once` 中返回尚未用掉的一次性授权（`accountId`、`access`）；`connector revoke` 会同时撤销两者。`connector list` 和 `connector revoke` 分别是 `connectors` 和 `connector-grant … --access none` 的别名。`connector request-decide` 回应 Bot 的 `connector_request` 卡片：`persistent` 为这个 Bot 开启该账号，`once` 只允许该 Session 调用一次，`deny` 拒绝。没有合适账号时，Bot 用 `service` 代替 `account_id` 发起请求；卡片会引导到设置 › 应用连接，之后的选择会使用该服务唯一的已连接账号。
 
 `connector-search [关键词]` 列出可以连接的应用：先列出匹配的常用应用，再列出 Composio 支持的所有匹配应用（约 2000 个），返回的 `next` 可作为 `--cursor` 取下一页。中文关键词只匹配常用应用；英文词（如 `crm`、`email`）会搜索整个 Composio。没有 key 时只返回常用应用。Bot 的 `connector_catalog` 用的是同一个搜索。`connector-reconnect <account-id>` 用于重新登录已过期或失败的账号：断开旧的 Composio 账号、输出新的登录链接，并保留该账号已有的 Bot 授权。`connector-connect` 会输出登录链接；打开并登录该服务后，运行 `connector-refresh` 直到账号变为 `active`。`read` 只允许 Bot 查询；`write` 还允许发送、创建和修改。Bot 通过 `mcp__composio__` 工具使用已分配的账号，只读授权会拒绝任何会修改该服务的工具。Bot 也可以调用 `connector_catalog` 查看自己能用什么，并用 `connector_request` 在审批卡片上向 Owner 申请账号。
 
@@ -2403,6 +2408,16 @@ printf '%s' '{"version":1,"session":"agent-qa-0001","entries":[{"ts":17800000000
 `doctor` 同样读取诊断完整性信息：主日志不可用时以 `log-unavailable` 警告并跳过错误计数；目录不存在时保留 `not-found`。主日志可读但存在已知证据缺口时以 `partial-evidence` 警告，显示的计数仅代表已观察到的错误，并附上相同完整性元数据。
 
 使用 `--host` 时，`doctor` 通过独立的 Tobs UI 插件读取正在运行的 DSH 和 Tobs 版本。诊断日志路由返回 HTTP 404 时，`unsupported-dsh-version` 会将版本不匹配列为可能原因，并提供支持范围和建议的恢复版本。没有发现版本不匹配时，`plugin-not-loaded` 表示路由缺失。
+
+如果 DSH 显示同一个 Profile 同时启用了 Tobs 和独立的 `@xmanrui/dsh-im`，`doctor` 会报告 `standalone-im-provider-conflict`。Tobs 会保留现有的消息接收方。如需切换，请安排重启，从该 Profile 移除独立插件条目，再启动同一个 Profile。保留 IM 设置、凭据和历史记录。
+
+向已有 Profile 安装 Tobs 前，用目标版本运行 `deepseekbot install-preflight --profile <name> [--home <DSH_HOME>]`，也可以使用 `tobs` 入口。此命令只读取所选 Profile 的清单。发现独立 IM 包或无法读取清单时会以非零状态退出。检查通过后 Host 仍需按 [安装指南](/zh/docs/installation) 的步骤停止，再迁移 IM Profile。
+
+停止 Host 并将 `DSH_HOME` 设为该 Host 的目录后，用 `&&` 连接检查与安装。请把 `VERSION` 和 `PROFILE` 换成目标版本和 Profile。
+
+```bash
+npx --yes --package @botharness/tobs@VERSION tobs install-preflight --profile PROFILE && dsh plugin --profile PROFILE add @botharness/tobs@VERSION
+```
 
 使用 `diagnostic-logs` 查看 Host 和 Client 日志，使用 `diagnostic-logs-export` 导出日志。用 `bug-report` 生成诊断 ZIP 和 GitHub 问题链接。运行 `doctor` 并复制其中的 `analysisPrompt` 给其他助手，即可分析版本和日志摘要。`doctor` 报告里的 `next` 命令会以占位符列出你传入的 `--host`、`--token-file` 和 `--home`，请填入相同的值；报告本身不包含这些值，方便分享。Host 无法连接时，请在 Host 所在的机器上，用该 Host 的 `--home` 运行 `--offline` 命令；在其他机器上运行只会读取那台机器自己的本地 Profile。
 

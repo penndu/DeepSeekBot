@@ -1,3 +1,4 @@
+import { parseConnectorRequest } from '@botharness/host-client/shared/connector-request';
 import type { CompanionRequest } from '../../../core/src/companions/feed.js';
 import type { UserQuestionItem } from './store.js';
 
@@ -115,6 +116,10 @@ export function companionRequests(value: unknown, botSlug: string): CompanionReq
       !Number.isFinite(Date.parse(item['expiresAt']))
     )
       return [];
+    const connectorRequest =
+      item['toolName'] === 'connector_request'
+        ? parseConnectorRequest(item['connectorRequest'])
+        : undefined;
     return [
       {
         ...target,
@@ -126,6 +131,7 @@ export function companionRequests(value: unknown, botSlug: string): CompanionReq
         input: item['input'],
         expiresAt: item['expiresAt'],
         ...(typeof item['allowAlways'] === 'boolean' ? { allowAlways: item['allowAlways'] } : {}),
+        ...(connectorRequest === undefined ? {} : { connectorRequest }),
         ...(['operation', 'web-only', 'each-use'].includes(String(item['externalDecision']))
           ? { externalDecision: item['externalDecision'] as 'operation' | 'web-only' | 'each-use' }
           : {}),

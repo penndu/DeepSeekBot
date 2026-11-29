@@ -252,6 +252,8 @@ export const PROMPT_PRESET_OPTIONS = {
 } as const;
 
 export const CONNECTOR_OPTIONS = {
+  explain: { type: 'boolean' },
+  choice: { type: 'string' },
   'client-id': { type: 'string' },
   'client-secret-stdin': { type: 'boolean' },
   'key-stdin': { type: 'boolean' },

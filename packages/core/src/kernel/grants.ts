@@ -1,3 +1,5 @@
+export type ConnectorCapability = `connector.${string}.${'read' | 'write' | 'grant'}`;
+
 export interface GrantSource<Capability extends string> {
   allow: readonly Capability[];
   deny: readonly Capability[];
@@ -45,5 +47,17 @@ export function resolveGrants<Capability extends string, Source extends GrantSou
     ).filter((capability) => !deniedDelegable.includes(capability)),
     deniedDelegable,
     sources: [...sources],
+  };
+}
+
+export function narrow<Capability extends string, Source>(
+  resolved: ResolvedGrants<Capability, Source>,
+  ceiling: readonly NoInfer<Capability>[],
+): ResolvedGrants<Capability, Source> {
+  const allowed = new Set(ceiling);
+  return {
+    ...resolved,
+    granted: resolved.granted.filter((capability) => allowed.has(capability)),
+    delegable: resolved.delegable.filter((capability) => allowed.has(capability)),
   };
 }

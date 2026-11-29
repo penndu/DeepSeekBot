@@ -136,6 +136,7 @@ function mount(
   service: ConnectorService,
   botSlug: string,
   approval?: Pick<ChannelToolApproval, 'ask' | 'track' | 'executionGuard'>,
+  sessionId = 'fixture-session',
 ) {
   const tools = new Map<string, ToolDefinition>();
   const stop = mountGoogleTools({
@@ -150,13 +151,14 @@ function mount(
       },
     },
     botSlug,
+    scope: { sessionId },
     live: () => true,
     service,
     approval: () => approval,
   });
   const agent = {
     id: 'fixture-agent',
-    session: { id: 'fixture-session', header: { cwd: '/fixture' } },
+    session: { id: sessionId, header: { cwd: '/fixture' } },
   } as Agent;
   function call(name: string, args: Record<string, unknown>, tool = tools.get(name)) {
     if (!tool) throw new Error(`Tool unavailable: ${name}`);
@@ -188,8 +190,13 @@ describe('Google Workspace Connector Accounts', () => {
       expect(callback.googleUrl()).toBeUndefined();
 
       const methods = createConnectorsBridgeMethods(
-        { connectors: f.service, registry: { get: () => undefined } },
+        {
+          connectors: f.service,
+          registry: { get: () => undefined },
+          channels: { message: () => undefined },
+        },
         () => true,
+        OWNER_HUMAN_CONTEXT,
       );
       expect(await methods.connectorGoogleAdd({ accessToken: 'ya29.fixture' })).toMatchObject({
         ok: false,
@@ -221,8 +228,13 @@ describe('Google Workspace Connector Accounts', () => {
       });
       expect(JSON.stringify(added)).not.toContain(CLIENT_SECRET);
       const methodsForMember = createConnectorsBridgeMethods(
-        { connectors: f.service, registry: { get: () => undefined } },
+        {
+          connectors: f.service,
+          registry: { get: () => undefined },
+          channels: { message: () => undefined },
+        },
         () => false,
+        OWNER_HUMAN_CONTEXT,
       );
       expect(await methodsForMember.connectorGoogleSetup({})).toMatchObject({
         ok: false,
@@ -361,6 +373,38 @@ describe('Google Workspace Connector Accounts', () => {
       ada.stop();
       bea.stop();
     } finally {
+      f.close();
+    }
+  });
+
+  it('dispatches a Google one-time grant only once and only in its requesting Session', async () => {
+    const f = fixture();
+    const { service } = f;
+    const ada = mount(service, 'ada');
+    const other = mount(service, 'ada', undefined, 'other-session');
+    try {
+      await service.google.setClient({ clientId: CLIENT_ID, clientSecret: CLIENT_SECRET });
+      const login = await service.google.login('Work');
+      const work = await f.finish(service, login.url, 'work-1');
+      service.grantOnce('ada', 'fixture-session', work.accountId, 'read');
+      expect(other.tools.has('google_gmail_search')).toBe(false);
+      expect(
+        connectorCatalogFor(service, 'ada', false, undefined, undefined, {
+          sessionId: 'fixture-session',
+        }).granted[0]?.tools,
+      ).toContain('google_gmail_search');
+      const old = ada.tools.get('google_gmail_search');
+      expect(old).toBeDefined();
+      expect(await ada.call('google_gmail_search', accountArgs)).toContain('work-mail');
+      expect(ada.tools.has('google_gmail_search')).toBe(false);
+      await expect(ada.call('google_gmail_search', accountArgs, old)).rejects.toThrow(
+        'no longer has',
+      );
+      expect(f.apiRequests).toHaveLength(1);
+      expect(service.onceGrants('ada')).toEqual([]);
+    } finally {
+      ada.stop();
+      other.stop();
       f.close();
     }
   });

@@ -1,5 +1,5 @@
 import { useSyncExternalStore, type ReactElement } from 'react';
-import { SettingsRow } from './ds/settings-row.js';
+import { SettingsRow, SettingsSection } from './ds/settings-row.js';
 import { PillButton } from './ds/pill-button.js';
 import { Select } from './ds/select.js';
 import type { BotHarnessTranslate } from './locale.js';
@@ -19,6 +19,21 @@ export function WindowZoomSettings({
     <ZoomRows owner={owner} t={t} />
   ) : error ? (
     <p role="alert">{t('zoom.unavailable')}</p>
+  ) : null;
+}
+export function WindowZoomSection({
+  surface,
+  t,
+}: {
+  surface: ZoomSurface;
+  t: BotHarnessTranslate;
+}): ReactElement | null {
+  const owner = useSyncExternalStore(surface.subscribe, surface.getSnapshot);
+  const error = useSyncExternalStore(surface.subscribe, surface.getErrorSnapshot);
+  return owner || error ? (
+    <SettingsSection>
+      <WindowZoomSettings surface={surface} t={t} />
+    </SettingsSection>
   ) : null;
 }
 function ZoomRows({ owner, t }: { owner: WindowZoom; t: BotHarnessTranslate }): ReactElement {

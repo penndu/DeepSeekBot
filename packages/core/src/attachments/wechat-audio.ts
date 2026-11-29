@@ -1,4 +1,5 @@
-import { MessagingError, type MessagingVoice } from '../messaging/provider.js';
+import { MessagingError } from '../kernel/messaging-error.js';
+import type { MessagingVoice } from '../messaging/provider.js';
 import { decodeSilkVoice } from './voice-audio.js';
 export { MAX_VOICE_INPUT_BYTES, MAX_VOICE_PCM_BYTES } from './voice-audio.js';
 

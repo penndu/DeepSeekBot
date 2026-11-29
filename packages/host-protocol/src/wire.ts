@@ -9,6 +9,7 @@ import type { BotPrimaryColor } from '../../core/src/bots/primary-color';
 import type { ChannelReplyPreviewMedia } from '../../core/src/channels/reply-preview';
 import type { SkillOwner } from '../../core/src/skills/entries';
 import type { PrivateAccessNoticeDetails } from './private-access-notice';
+import type { QuestionItem, UserQuestionStatus } from './user-question';
 
 export interface PromptSectionView {
   name: string;
@@ -707,6 +708,7 @@ export interface ToolApprovalRequestCard {
   cwd: string;
   input: string;
   allowAlways?: boolean;
+  connectorRequest?: unknown;
 }
 
 export type ToolApprovalOutcome =
@@ -716,30 +718,6 @@ export type ToolApprovalOutcome =
   | 'allowed-always-prefix'
   | 'allowed-always-all'
   | 'rejected';
-
-export interface QuestionOption {
-  label: string;
-  description?: string;
-}
-
-export interface QuestionItem {
-  id: string;
-  question: string;
-  detail?: string;
-  header?: string;
-  options?: QuestionOption[];
-  multiSelect?: boolean;
-}
-
-export interface QuestionAnswerItem {
-  id: string;
-  selected: string[];
-  custom?: string;
-}
-
-export interface QuestionAnswer {
-  answers: QuestionAnswerItem[];
-}
 
 export interface TimelineMessage {
   privateAccessNotice?: true;
@@ -768,7 +746,6 @@ export interface TimelinePage {
 }
 
 export type ToolApprovalStatus = 'pending' | 'expired' | 'stopped';
-export type UserQuestionStatus = 'pending' | 'submitted' | 'answered' | 'expired';
 
 export type UsagePeriod = 'today' | 'week' | 'month' | 'quarter';
 
@@ -998,3 +975,11 @@ export type {
   WireTeamMode,
   WireWorkspaceGrant,
 } from './management-wire';
+
+export type {
+  QuestionAnswer,
+  QuestionAnswerItem,
+  QuestionItem,
+  QuestionOption,
+  UserQuestionStatus,
+} from './user-question';
