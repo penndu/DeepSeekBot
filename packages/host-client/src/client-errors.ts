@@ -1,3 +1,10 @@
+import { networkDiagnosticReason } from '@botharness/host-protocol/connection-diagnostic';
+import {
+  routeFailure,
+  routeFailureOfMessage,
+  type RouteFailure,
+} from '@botharness/host-protocol/route-failure';
+import type { RouteCheck } from './client-contract';
 import { HOST_KEY_REJECTIONS } from './encrypted-carrier';
 import { record } from './client-wire';
 
@@ -42,9 +49,18 @@ export class Unreachable extends Error {
   constructor(
     message: string,
     readonly status?: number,
+    readonly reason?: RouteFailure,
   ) {
     super(message);
   }
+}
+
+export function routeFailureOf(error: unknown): RouteFailure | undefined {
+  if (error instanceof Unreachable)
+    return error.reason ?? (error.status === undefined ? undefined : 'host-error');
+  if (error instanceof CredentialRefused || error instanceof MethodRefused) return undefined;
+  const own = error instanceof Error ? routeFailureOfMessage(error.message) : undefined;
+  return own ?? routeFailure(networkDiagnosticReason(error));
 }
 
 export function hostLacksMethod(error: unknown): boolean {
@@ -63,4 +79,13 @@ export class MethodRefused extends Error {
 
 export function hostKeyRejected(error: unknown): error is MethodRefused {
   return error instanceof MethodRefused && HOST_KEY_REJECTIONS.has(error.code);
+}
+
+export function unreachableRouteCheck(error: unknown): RouteCheck {
+  const reason = routeFailureOf(error);
+  return reason === undefined ? { status: 'unreachable' } : { status: 'unreachable', reason };
+}
+
+export function failedRouteCheck(error: unknown): RouteCheck {
+  return error instanceof CredentialRefused ? { status: 'refused' } : unreachableRouteCheck(error);
 }
