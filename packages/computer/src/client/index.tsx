@@ -21,6 +21,7 @@ import {
   type ReactElement,
   type ReactNode,
 } from 'react';
+import * as stylex from '@stylexjs/stylex';
 import { isExitReport } from './viewer-state.js';
 import { reportViewerEvent, viewerEventText } from './viewer-events.js';
 import {
@@ -173,6 +174,12 @@ const terminalStyle: CSSProperties = {
   wordBreak: 'break-all',
 };
 
+const progressStyles = stylex.create({
+  body: { display: 'flex', flexDirection: 'column', gap: space.x3, minWidth: 0 },
+  bar: { width: '100%', height: '6px', margin: 0, accentColor: color.accent },
+  note: { color: color.muted, fontSize: text.metaSize, lineHeight: text.metaLine },
+});
+
 const DESIGN_WIDTH = 1280;
 const DESIGN_HEIGHT = 800;
 
@@ -310,6 +317,7 @@ export function ComputerEntryView(props: ComputerEntryViewProps): ReactElement {
     t,
     state,
     phase,
+    driverPreparation,
     detail,
     progress,
     runtimeAvailable,
@@ -391,11 +399,21 @@ export function ComputerEntryView(props: ComputerEntryViewProps): ReactElement {
     phase === 'importing';
 
   if (state === 'running' && !inProgress) {
+    const preparing = driverPreparation === 'preparing';
     return (
       <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
-        {card(<Tag tone="success">{t('entry.chip.running')}</Tag>, {
-          meta: t('entry.screen.title', { name: botSlug ?? 'PersonaBot' }),
-        })}
+        {card(
+          preparing ? (
+            <Tag tone="info">{t('entry.chip.preparing')}</Tag>
+          ) : (
+            <Tag tone="success">{t('entry.chip.running')}</Tag>
+          ),
+          {
+            meta: preparing
+              ? t('entry.preparing')
+              : t('entry.screen.title', { name: botSlug ?? 'PersonaBot' }),
+          },
+        )}
         <RunningCard
           t={t}
           botSlug={botSlug}
@@ -408,7 +426,10 @@ export function ComputerEntryView(props: ComputerEntryViewProps): ReactElement {
   }
 
   if (inProgress) {
-    return card(<Tag tone="info">{t(PHASE_LABEL[phase] ?? 'entry.phase.working')}</Tag>, {
+    const stopping = phase === 'stopping';
+    const label = stopping ? t('entry.stopping') : t(PHASE_LABEL[phase] ?? 'entry.phase.working');
+    const output = progress?.text ?? (stopping ? undefined : detail);
+    return card(<Tag tone="info">{label}</Tag>, {
       meta: (
         <span>
           {t('entry.elapsed', { seconds: elapsed })}
@@ -420,36 +441,20 @@ export function ComputerEntryView(props: ComputerEntryViewProps): ReactElement {
         </span>
       ),
       detail: (
-        <div style={{ display: 'flex', flexDirection: 'column', gap: 8, fontSize: 12 }}>
-          <div
-            style={{
-              position: 'relative',
-              overflow: 'hidden',
-              height: 6,
-              borderRadius: 3,
-              background: BH.borderL4,
-            }}
-          >
-            <div
-              style={
-                progress?.percent === undefined
-                  ? {
-                      position: 'absolute',
-                      inset: 0,
-                      background: BH.businessPrimary,
-                    }
-                  : {
-                      position: 'absolute',
-                      left: 0,
-                      top: 0,
-                      bottom: 0,
-                      width: `${String(progress.percent)}%`,
-                      background: BH.businessPrimary,
-                    }
-              }
-            />
-          </div>
-          <div style={terminalStyle}>{progress?.text ?? detail ?? t('entry.wait')}</div>
+        <div {...stylex.props(progressStyles.body)}>
+          <progress
+            {...stylex.props(progressStyles.bar)}
+            aria-label={label}
+            max={100}
+            {...(progress?.percent === undefined ? {} : { value: progress.percent })}
+          />
+          {output === undefined ? (
+            <div {...stylex.props(progressStyles.note)}>
+              {stopping ? t('entry.stopping.detail') : t('entry.wait')}
+            </div>
+          ) : (
+            <div style={terminalStyle}>{output}</div>
+          )}
         </div>
       ),
     });

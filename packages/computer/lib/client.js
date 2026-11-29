@@ -2481,6 +2481,9 @@ window.__ModuleLoader__.load({
 			"entry.chip.failed": "出错",
 			"entry.stop": "停止",
 			"entry.stopping": "停止中…",
+			"entry.stopping.detail": "先关闭屏幕，再停止容器。",
+			"entry.chip.preparing": "准备中…",
+			"entry.preparing": "准备好后 Bot 才能操作屏幕。",
 			"entry.reconnect": "重新连接",
 			"entry.connecting": "连接中",
 			"entry.reconnecting": "正在重新连接",
@@ -2627,6 +2630,9 @@ window.__ModuleLoader__.load({
 			"entry.chip.failed": "Error",
 			"entry.stop": "Stop",
 			"entry.stopping": "Stopping…",
+			"entry.stopping.detail": "Closing the screen, then stopping the container.",
+			"entry.chip.preparing": "Preparing…",
+			"entry.preparing": "The Bot can use the screen once this finishes.",
 			"entry.reconnect": "Reconnect",
 			"entry.connecting": "Connecting",
 			"entry.reconnecting": "Reconnecting",
@@ -16068,7 +16074,7 @@ window.__ModuleLoader__.load({
 			});
 		}
 		function ComputerEntryView(props) {
-			const { t, state, phase, detail, progress, runtimeAvailable, confirming, busy, elapsed, nowTs, error, botSlug, storage, resolution, onStart, onConfirmStart, onStop, onApprove, onCancel } = props;
+			const { t, state, phase, driverPreparation, detail, progress, runtimeAvailable, confirming, busy, elapsed, nowTs, error, botSlug, storage, resolution, onStart, onConfirmStart, onStop, onApprove, onCancel } = props;
 			const title = t("rows.target.container");
 			const card = (chip, rest) => /* @__PURE__ */ (0, react_jsx_runtime.jsx)(SidebarCardList, {
 				className: "bh-computer-cards",
@@ -16154,61 +16160,55 @@ window.__ModuleLoader__.load({
 				]
 			}) });
 			const inProgress = phase === "pulling" || phase === "starting" || phase === "stopping" || phase === "exporting" || phase === "importing";
-			if (state === "running" && !inProgress) return /* @__PURE__ */ (0, react_jsx_runtime.jsxs)("div", {
-				style: {
-					display: "flex",
-					flexDirection: "column",
-					gap: 8
-				},
-				children: [card(/* @__PURE__ */ (0, react_jsx_runtime.jsx)(Tag, {
-					tone: "success",
-					children: t("entry.chip.running")
-				}), { meta: t("entry.screen.title", { name: botSlug ?? "PersonaBot" }) }), /* @__PURE__ */ (0, react_jsx_runtime.jsx)(RunningCard, {
-					t,
-					botSlug,
-					busy,
-					...resolution === void 0 ? {} : { resolution },
-					onStop
-				})]
-			});
-			if (inProgress) return card(/* @__PURE__ */ (0, react_jsx_runtime.jsx)(Tag, {
-				tone: "info",
-				children: t(PHASE_LABEL[phase] ?? "entry.phase.working")
-			}), {
-				meta: /* @__PURE__ */ (0, react_jsx_runtime.jsxs)("span", { children: [t("entry.elapsed", { seconds: elapsed }), progress?.updatedAt === void 0 ? "" : ` · ${t("entry.updated", { seconds: Math.max(0, Math.round((nowTs - progress.updatedAt) / 1e3)) })}`] }),
-				detail: /* @__PURE__ */ (0, react_jsx_runtime.jsxs)("div", {
+			if (state === "running" && !inProgress) {
+				const preparing = driverPreparation === "preparing";
+				return /* @__PURE__ */ (0, react_jsx_runtime.jsxs)("div", {
 					style: {
 						display: "flex",
 						flexDirection: "column",
-						gap: 8,
-						fontSize: 12
+						gap: 8
 					},
-					children: [/* @__PURE__ */ (0, react_jsx_runtime.jsx)("div", {
-						style: {
-							position: "relative",
-							overflow: "hidden",
-							height: 6,
-							borderRadius: 3,
-							background: BH.borderL4
-						},
-						children: /* @__PURE__ */ (0, react_jsx_runtime.jsx)("div", { style: progress?.percent === void 0 ? {
-							position: "absolute",
-							inset: 0,
-							background: BH.businessPrimary
-						} : {
-							position: "absolute",
-							left: 0,
-							top: 0,
-							bottom: 0,
-							width: `${String(progress.percent)}%`,
-							background: BH.businessPrimary
-						} })
-					}), /* @__PURE__ */ (0, react_jsx_runtime.jsx)("div", {
-						style: terminalStyle,
-						children: progress?.text ?? detail ?? t("entry.wait")
+					children: [card(preparing ? /* @__PURE__ */ (0, react_jsx_runtime.jsx)(Tag, {
+						tone: "info",
+						children: t("entry.chip.preparing")
+					}) : /* @__PURE__ */ (0, react_jsx_runtime.jsx)(Tag, {
+						tone: "success",
+						children: t("entry.chip.running")
+					}), { meta: preparing ? t("entry.preparing") : t("entry.screen.title", { name: botSlug ?? "PersonaBot" }) }), /* @__PURE__ */ (0, react_jsx_runtime.jsx)(RunningCard, {
+						t,
+						botSlug,
+						busy,
+						...resolution === void 0 ? {} : { resolution },
+						onStop
 					})]
-				})
-			});
+				});
+			}
+			if (inProgress) {
+				const stopping = phase === "stopping";
+				const label = stopping ? t("entry.stopping") : t(PHASE_LABEL[phase] ?? "entry.phase.working");
+				const output = progress?.text ?? (stopping ? void 0 : detail);
+				return card(/* @__PURE__ */ (0, react_jsx_runtime.jsx)(Tag, {
+					tone: "info",
+					children: label
+				}), {
+					meta: /* @__PURE__ */ (0, react_jsx_runtime.jsxs)("span", { children: [t("entry.elapsed", { seconds: elapsed }), progress?.updatedAt === void 0 ? "" : ` · ${t("entry.updated", { seconds: Math.max(0, Math.round((nowTs - progress.updatedAt) / 1e3)) })}`] }),
+					detail: /* @__PURE__ */ (0, react_jsx_runtime.jsxs)("div", {
+						className: "bhx78zum5 bhxdt5ytf bhx2zm2ee bhxeuugli",
+						children: [/* @__PURE__ */ (0, react_jsx_runtime.jsx)("progress", {
+							className: "bhxh8yej3 bhxols6we bhx1ghz6dp bhx1g31g6d",
+							"aria-label": label,
+							max: 100,
+							...progress?.percent === void 0 ? {} : { value: progress.percent }
+						}), output === void 0 ? /* @__PURE__ */ (0, react_jsx_runtime.jsx)("div", {
+							className: "bhxr3raxm bhxgowt09 bhx12cu2lo",
+							children: stopping ? t("entry.stopping.detail") : t("entry.wait")
+						}) : /* @__PURE__ */ (0, react_jsx_runtime.jsx)("div", {
+							style: terminalStyle,
+							children: output
+						})]
+					})
+				});
+			}
 			return card(error !== void 0 || state === "failed" ? /* @__PURE__ */ (0, react_jsx_runtime.jsx)(Tag, {
 				tone: "danger",
 				children: t("entry.chip.failed")

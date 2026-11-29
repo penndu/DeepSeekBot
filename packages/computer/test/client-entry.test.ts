@@ -190,6 +190,27 @@ describe('Computer entry states', () => {
     expect(html).toContain('运行中');
   });
 
+  it('marks the live screen as preparing until the Bot can use it', () => {
+    const preparing = view({ state: 'running', botSlug: 'atlas', driverPreparation: 'preparing' });
+    expect(preparing.match(/<iframe/g)).toHaveLength(1);
+    expect(preparing).toContain(zh['entry.chip.preparing']);
+    expect(preparing).toContain(zh['entry.preparing']);
+    expect(preparing).not.toContain(zh['entry.chip.running']);
+    const ready = view({ state: 'running', botSlug: 'atlas', driverPreparation: 'ready' });
+    expect(ready).toContain(zh['entry.chip.running']);
+    expect(ready).not.toContain(zh['entry.chip.preparing']);
+  });
+
+  it('shows stopping without a viewer and says what is closing', () => {
+    const html = view({ state: 'running', phase: 'stopping', detail: 'started', elapsed: 2 });
+    expect(html).not.toContain('<iframe');
+    expect(html).toContain(zh['entry.stopping']);
+    expect(html).toContain(zh['entry.stopping.detail']);
+    expect(html).not.toContain('started');
+    expect(html).toContain('<progress');
+    expect(html).not.toContain('value=');
+  });
+
   it('shows pull progress with the runtime line and elapsed time', () => {
     const html = view({
       phase: 'pulling',

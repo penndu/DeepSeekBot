@@ -73,7 +73,8 @@ its container to be absent initially. Keep failed attempts and their first failu
 
 The Host checks the upstream Selkies status before the panel mounts the viewer.
 A `computer-frame` read made while the Cua driver installs or connects must return
-`preparing`. The runner tries the frame immediately and retries only that code for up
+`preparing`, and the panel header shows **Preparing…** above the live viewer until it is
+ready. After Stop, the panel shows **Stopping…** with no viewer. The runner tries the frame immediately and retries only that code for up
 to 120 seconds. Check `frame-attempts.json` for the actual refusals. If the first frame
 succeeds, that run did not exercise the preparation refusal.
 
