@@ -226,7 +226,7 @@ export function mountGoogleTools(options: {
   agentCtx: { tools: Pick<Context['tools'], 'register'> };
   service: ConnectorService;
   botSlug: string;
-  scope?: ConnectorSessionScope;
+  scope: ConnectorSessionScope;
   live(call: ToolRunContext): boolean;
   approval(): Pick<ChannelToolApproval, 'ask' | 'track' | 'executionGuard'> | undefined;
 }) {
@@ -240,14 +240,21 @@ export function mountGoogleTools(options: {
   const execute: Execute = async ({ call, write, account, requests }) => {
     const { name } = call;
     const revision = service.account(account.accountId)?.revision;
+    let release: (() => void) | undefined;
+    const claim = () => {
+      release = service.consumeOnce(botSlug, scope.sessionId, new Set([account.accountId]));
+      return release;
+    };
     const allowed = () =>
       live(call) &&
       service.account(account.accountId)?.revision === revision &&
-      service
-        .googleForBot(botSlug, scope)
-        .some(
-          (grant) => grant.accountId === account.accountId && (!write || grant.access === 'write'),
-        );
+      (release !== undefined ||
+        service
+          .googleForBot(botSlug, scope)
+          .some(
+            (grant) =>
+              grant.accountId === account.accountId && (!write || grant.access === 'write'),
+          ));
     const requireGrant = () => {
       call.signal.throwIfAborted();
       if (!allowed())
@@ -259,6 +266,7 @@ export function mountGoogleTools(options: {
         accountId: account.accountId,
         requests,
         signal: call.signal,
+        claim,
         authorize: requireGrant,
       });
 
@@ -296,6 +304,7 @@ export function mountGoogleTools(options: {
         accountId: account.accountId,
         requests,
         signal: call.signal,
+        claim,
         authorize() {
           requireGrant();
           if (guard?.(name, approvalArgs) !== true)

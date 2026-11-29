@@ -89,7 +89,7 @@ export function engineConnectorTools(
                         { signal },
                       );
                     } finally {
-                      finish();
+                      finish?.();
                     }
                   }),
               });
@@ -134,7 +134,7 @@ export function engineConnectorTools(
             try {
               return await client.callTool({ name: tool.name, arguments: args }, { signal });
             } finally {
-              finish();
+              finish?.();
             }
           });
         },

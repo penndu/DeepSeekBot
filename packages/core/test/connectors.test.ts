@@ -140,7 +140,7 @@ describe('connector accounts and grants', () => {
       expect(service.forBot('ada', { sessionId: 'origin' })).toMatchObject([{ access: 'write' }]);
       const complete = service.consumeOnce('ada', 'origin', new Set([account.accountId]));
       expect(service.forBot('ada', { sessionId: 'origin' })).toEqual([]);
-      complete();
+      complete?.();
       expect(store.grants('ada')).toEqual([]);
       service.grant('ada', account.accountId, 'read');
       expect(

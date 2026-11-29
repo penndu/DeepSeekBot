@@ -217,7 +217,7 @@ export async function runComposioInvocation<T>({
   execution: ToolExecution;
   approve: ComposioApproval | undefined;
   authorize: () => Record<string, ConnectorAccess>;
-  dispatch: (claim: () => () => void) => Promise<T>;
+  dispatch: (claim: () => (() => void) | undefined) => Promise<T>;
 }): Promise<T> {
   const { name, agent, arguments: args, callId, signal } = execution;
   const access = authorize();
@@ -272,7 +272,7 @@ export function connectorCatalogFor(
   const grantedIds = new Set(granted.map((connector) => connector.accountId));
   const google = new Map(
     service
-      .googleForBot(botSlug)
+      .googleForBot(botSlug, scope)
       .map((connector) => [connector.accountId, googleToolNames(connector.access)]),
   );
   const requestable = service
@@ -570,7 +570,7 @@ export function mountConnectors(
         try {
           return await next();
         } finally {
-          finish();
+          finish?.();
         }
       }
       const authorize = () => {
@@ -597,7 +597,7 @@ export function mountConnectors(
           try {
             return await next();
           } finally {
-            finish();
+            finish?.();
           }
         },
       });
@@ -623,7 +623,7 @@ export function mountConnectors(
               botSlug: info.botSlug,
               live,
               approval,
-              ...(ceiling === undefined ? {} : { scope }),
+              scope,
             }),
           'botharness: Google Workspace tools',
         );
@@ -728,7 +728,7 @@ export function mountConnectors(
                     account.provider === 'google'
                       ? googleToolNames(
                           service
-                            .googleForBot(info.botSlug)
+                            .googleForBot(info.botSlug, scope)
                             .find((grant) => grant.accountId === account.accountId)?.access ??
                             'read',
                         )

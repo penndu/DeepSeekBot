@@ -539,15 +539,19 @@ export class ConnectorService {
     this.#changed();
   }
 
-  consumeOnce(botSlug: string, sessionId: string, accounts: ReadonlySet<string>): () => void {
+  consumeOnce(
+    botSlug: string,
+    sessionId: string,
+    accounts: ReadonlySet<string>,
+  ): (() => void) | undefined {
     const grants = this.#once.get(sessionId);
-    if (grants === undefined) return () => undefined;
+    if (grants === undefined) return undefined;
     let consumed = false;
     for (const id of accounts) {
       if (grants.get(id)?.botSlug === botSlug) consumed = grants.delete(id) || consumed;
     }
     if (grants.size === 0) this.#once.delete(sessionId);
-    return consumed ? () => this.#changed() : () => undefined;
+    return consumed ? () => this.#changed() : undefined;
   }
 
   async remove(accountId: string): Promise<boolean> {
