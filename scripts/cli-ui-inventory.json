@@ -1335,13 +1335,22 @@
       "description": "Team workbench Bot access by Host Role. List the Bots in the Bot section with bots access-directory and read the roles and invited members that can use one with bots access-roles <slug>. Read a role's Bots this role can use with roles bot-scope <roleId> and change it with roles bot-scope-set <roleId> --expected-revision <n> --set all or --expected-editable-bots-revision <token> --set selected:<slugs>. Read a role’s Channel links with roles channels <roleId> and a Bot’s internal members, recent DMs and Channels with bots channels <slug>.",
       "scope": "Host / Human",
       "surfaces": [
+        "setting:packages/client/src/client/team-workbench/bot-members-tab.tsx:{channel.name}",
+        "setting:packages/client/src/client/team-workbench/bot-members-tab.tsx:{member.displayName}",
+        "setting:packages/client/src/client/team-workbench/bot-members-tab.tsx:{name(interaction.humanId)}",
+        "setting:packages/client/src/client/team-workbench/bot-members-tab.tsx:{t('team.workbench.botMembers.noChannels')}",
+        "setting:packages/client/src/client/team-workbench/bot-members-tab.tsx:{t('team.workbench.botMembers.noDm')}",
+        "setting:packages/client/src/client/team-workbench/bot-members-tab.tsx:{t('team.workbench.botMembers.noRecent')}",
         "setting:packages/client/src/client/team-workbench/bot-roles-tab.tsx:{member.displayName}",
         "setting:packages/client/src/client/team-workbench/bot-roles-tab.tsx:{name(role.roleId, role.name)}",
         "setting:packages/client/src/client/team-workbench/bot-roles-tab.tsx:{t('team.workbench.bots.noInvited')}",
         "setting:packages/client/src/client/team-workbench/bot-roles-tab.tsx:{t('team.workbench.bots.noRoles')}",
         "setting:packages/client/src/client/team-workbench/role-bot-scope.tsx:{ bot.availableToMembers ? ( bot.displayName ) : ( <> {bot.displayName}{' '} <Tag tone=\"warning\">{t('team.workbench.botScope.unavailable')}</Tag> </> ) }",
         "setting:packages/client/src/client/team-workbench/role-bot-scope.tsx:{t('team.workbench.botScope.mode')}",
-        "setting:packages/client/src/client/team-workbench/role-bot-scope.tsx:{t('team.workbench.botScope.none')}"
+        "setting:packages/client/src/client/team-workbench/role-bot-scope.tsx:{t('team.workbench.botScope.none')}",
+        "setting:packages/client/src/client/team-workbench/role-channels.tsx:{link.name}",
+        "setting:packages/client/src/client/team-workbench/role-channels.tsx:{t('team.workbench.loading')}",
+        "setting:packages/client/src/client/team-workbench/role-channels.tsx:{t(group.empty)}"
       ],
       "commands": ["access-directory", "access-roles", "bot-scope", "bot-scope-set", "channels"]
     },
