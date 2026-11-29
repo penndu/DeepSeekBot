@@ -1,6 +1,10 @@
 import { Icon } from '../../ds/icon.js';
 import { Tag } from '../../ds/tag.js';
-import { ApprovalDecider, MaskedApprovalCard, OpaqueToolWarning } from '../../approval-mask.js';
+import {
+  ChannelApprovalDecider,
+  MaskedApprovalCard,
+  OpaqueToolWarning,
+} from '../../approval-mask.js';
 import { ActionButton, ActionGroup } from '../../ds/action-button.js';
 import { InlineTokenButton } from '../../ds/inline-token-button.js';
 import { useSessionMaintenance, sessionMaintenanceText } from '../../session-maintenance.js';
@@ -433,6 +437,14 @@ export function ChannelMessageBody({
   const approvalBody = toolApprovalText(storedMessage, t);
   const message =
     approvalBody === undefined ? storedMessage : { ...storedMessage, body: approvalBody };
+  const decider = (
+    <ChannelApprovalDecider
+      approval={message.approval}
+      actions={actions}
+      humanMembers={humanMembers}
+      t={t}
+    />
+  );
   const humanMarkdown = rendersHumanMarkdown(message);
   const footer = useFooterPreferences();
   const perf = footer.hidden.includes('avg-perf') ? undefined : messagePerfView(message);
@@ -444,7 +456,7 @@ export function ChannelMessageBody({
       <>
         <OpaqueToolWarning approval={message.approval} t={t} />
         {requestCard}
-        <ApprovalDecider approval={message.approval} t={t} />
+        {decider}
       </>
     );
   if (message.onboardingWelcome?.kind === 'tob')
@@ -477,7 +489,7 @@ export function ChannelMessageBody({
           channelId={channelId}
           t={t}
         />
-        <ApprovalDecider approval={message.approval} t={t} />
+        {decider}
       </>
     );
   }
@@ -485,7 +497,7 @@ export function ChannelMessageBody({
     return (
       <>
         <PrivateInputCard message={message} actions={actions} channelId={channelId} t={t} />
-        <ApprovalDecider approval={message.approval} t={t} />
+        {decider}
       </>
     );
   }
@@ -501,7 +513,7 @@ export function ChannelMessageBody({
           channelId={channelId}
           t={t}
         />
-        <ApprovalDecider approval={message.approval} t={t} />
+        {decider}
       </>
     );
   }

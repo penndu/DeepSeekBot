@@ -347,7 +347,7 @@ export const zh = {
   'approval.state.done': '已处理。',
   'approval.state.declined': '已拒绝。',
   'approval.state.closed': '已不再等待。',
-  'approval.decidedBy': '由{name}处理',
+  'approval.decided': '已处理',
   'approval.opaqueWarning': '这条命令能访问整台 Host，不只是这个 Bot 的文件。',
 } as const;
 
@@ -723,7 +723,7 @@ export const en = {
   'approval.state.done': 'Handled.',
   'approval.state.declined': 'Declined.',
   'approval.state.closed': 'No longer waiting.',
-  'approval.decidedBy': 'Decided by {name}',
+  'approval.decided': 'decided',
   'approval.opaqueWarning':
     'This command runs with access to the whole Host, not just this Bot’s files.',
 } satisfies Record<keyof typeof zh, string>;
