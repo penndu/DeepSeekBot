@@ -52,6 +52,143 @@ describe('Team workbench private content', () => {
     });
   });
 
+  it.each([
+    'channelVisibilitySet',
+    'channelPublicSet',
+    'channelPolicySet',
+    'channelRoleDirectory',
+    'channelMemberCandidates',
+    'channelGroupMemberPicker',
+    'channelHumanAdd',
+    'channelAdminsSet',
+    'channelBotSettings',
+    'channelGroupMemberRemove',
+  ] as const)('refuses %s before the Host Owner joins a private Channel', async (method) => {
+    const f = await fixture();
+    expect(f.core.registry.create({ slug: 'owner-bot', displayName: 'Owner Bot' }).ok).toBe(true);
+    const channel = f.core.channels.createGroup(alice, {
+      name: 'Member management',
+      members: ['owner-bot'],
+    });
+    const channelId = channel.id;
+    const { policy } = f.team.channelAccess.view(alice, channelId);
+    const inputs = {
+      channelVisibilitySet: { channelId, visibility: { kind: 'roles', roleIds: ['member'] } },
+      channelPublicSet: { channelId, public: true },
+      channelPolicySet: { channelId, policy },
+      channelRoleDirectory: { channelId },
+      channelMemberCandidates: { channelId },
+      channelGroupMemberPicker: { channelId },
+      channelHumanAdd: { channelId, humanId: bob.humanId },
+      channelAdminsSet: { channelId, humanIds: [] },
+      channelBotSettings: {
+        channelId,
+        botSlug: 'alice-bot',
+        change: { kind: 'audience', audience: { kind: 'everyone' } },
+      },
+      channelGroupMemberRemove: { channelId, botSlug: 'owner-bot' },
+    };
+    if (method === 'channelPublicSet') {
+      expect(await f.methods(owner).channelPublicSet(inputs[method])).toMatchObject({
+        ok: false,
+        error: { code: 'channel-not-found' },
+      });
+    } else {
+      await expect(f.invoke(method, inputs[method])).rejects.toMatchObject({
+        code: expect.stringMatching(
+          /^(channel-not-found|permission-required|channel-access-denied)$/,
+        ),
+      });
+    }
+    expect(f.team.channelAccess.view(alice, channelId).visibility).toEqual({ kind: 'private' });
+    expect(f.team.channelAccess.canRead(owner, channelId)).toBe(false);
+    expect(f.team.channelAccess.canRead(bob, channelId)).toBe(false);
+    expect(f.core.channels.get(channelId)?.members).toEqual(['owner-bot']);
+    expect(f.log().records).toHaveLength(0);
+  });
+
+  it('permits changing visibility after the audited self-join', async () => {
+    const f = await fixture();
+    const channelId = f.targets[1]?.objectId ?? '';
+    await f.invoke('channelHumanAdd', { channelId, humanId: owner.humanId });
+    await f.invoke('channelVisibilitySet', { channelId, visibility: { kind: 'public' } });
+    expect(f.team.channelAccess.view(owner, channelId).visibility).toEqual({ kind: 'public' });
+    expect(f.log().records).toHaveLength(1);
+  });
+
+  it('requires the Host Owner to join private Channels before accepting a member transfer to themself', async () => {
+    const f = await fixture();
+    const owned = f.targets[1]?.objectId ?? '';
+    const shared = f.core.channels.createGroup(bob, {
+      name: 'Group with a transferred Bot',
+      members: ['alice-bot'],
+    }).id;
+    const transfer = { humanId: alice.humanId, toHumanId: owner.humanId };
+    await expect(f.invoke('memberTransfer', transfer)).rejects.toMatchObject({
+      code: 'channel-not-found',
+    });
+    expect(f.team.channelAccess.canRead(owner, owned)).toBe(false);
+    await f.invoke('channelHumanAdd', { channelId: owned, humanId: owner.humanId });
+    await expect(f.invoke('memberTransfer', transfer)).rejects.toMatchObject({
+      code: 'channel-not-found',
+    });
+    expect(f.team.channelAccess.canRead(owner, shared)).toBe(false);
+    await f.invoke('channelHumanAdd', { channelId: shared, humanId: owner.humanId });
+    await f.invoke('memberTransfer', transfer);
+    expect(f.team.channelAccess.canRead(owner, owned)).toBe(true);
+    expect(f.team.channelAccess.canRead(owner, shared)).toBe(true);
+  });
+
+  it('audits self-add through the Group member command and its retry only once', async () => {
+    const f = await fixture();
+    const channelId = f.targets[1]?.objectId ?? '';
+    const input = {
+      channelId,
+      targets: [{ kind: 'human', id: owner.humanId, operationKey: 'owner-self-add' }],
+    };
+    for (let retry = 0; retry < 2; retry++)
+      expect(await f.invoke('channelGroupMembersAdd', input)).toMatchObject({
+        results: [{ id: owner.humanId, status: 'joined' }],
+      });
+    expect(f.log().records).toMatchObject([{ objectId: channelId, viewerHumanId: owner.humanId }]);
+    const notice = f.core.channels.list().find((item) => item.humanParticipants?.length === 1);
+    if (!notice) throw new Error('missing-notice-dm');
+    expect(f.core.channels.readMessages(notice.id)).toHaveLength(1);
+  });
+
+  it.each([null, alice.humanId])(
+    'audits a private self-join after the Channel owner leaves (owner: %s)',
+    async (ownerId) => {
+      const f = await fixture();
+      const channelId = f.targets[1]?.objectId ?? '';
+      for (const member of [bob, carol])
+        await f.team.asMember('alice', (peer) =>
+          f.invoke('channelHumanAdd', { channelId, humanId: member.humanId }, peer),
+        );
+      f.db.transaction((db) => {
+        db.prepare('UPDATE channel_records SET owner_human_id = ? WHERE channel_id = ?').run(
+          ownerId,
+          channelId,
+        );
+        db.prepare(
+          'UPDATE channel_human_members SET left_at = joined_at WHERE channel_id = ? AND human_id = ?',
+        ).run(channelId, alice.humanId);
+      });
+      await f.invoke('channelHumanAdd', { channelId, humanId: owner.humanId });
+      expect(f.log().records).toMatchObject([
+        { objectId: channelId, ownerHumanIds: [bob.humanId, carol.humanId] },
+      ]);
+      const notices = f.core.channels.list().filter((item) => item.humanParticipants?.length === 1);
+      expect(
+        notices
+          .map((notice) => notice.humanParticipants)
+          .flat()
+          .sort(),
+      ).toEqual([bob.humanId, carol.humanId]);
+      for (const notice of notices) expect(f.core.channels.readMessages(notice.id)).toHaveLength(1);
+    },
+  );
+
   it('rolls back the self-add and audit when the notice cannot be stored', async () => {
     const f = await fixture();
     const channelId = f.targets[1]?.objectId ?? '';

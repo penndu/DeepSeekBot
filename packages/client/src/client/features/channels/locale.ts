@@ -481,9 +481,9 @@ export const en = {
   'privateAccess.opened.bot': '{viewer} opened your bot “{name}” through an audited private view.',
   'privateAccess.opened.channel':
     '{viewer} opened your channel “{name}” through an audited private view.',
-  'privateAccess.opened.dm': '{viewer} opened your dm “{name}” through an audited private view.',
+  'privateAccess.opened.dm': '{viewer} opened your DM “{name}” through an audited private view.',
   'privateAccess.opened.bot-dm':
-    '{viewer} opened your bot-dm “{name}” through an audited private view.',
+    '{viewer} opened your Bot DM “{name}” through an audited private view.',
   'botDm.action': '{sender} sent a direct message to {recipient}',
   'member.left': '{name} left the Channel',
   'member.removed': '{name} was removed from the Channel',

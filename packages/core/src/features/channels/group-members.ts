@@ -53,13 +53,16 @@ export function createGroupMemberMethods({
     }
   };
 
-  const group = (id: string) => {
+  const group = (id: string, selfJoin = false) => {
     const channel = channels.get(id);
     if (channel?.type !== 'group' || channel.deletedAt) return undefined;
     if (
       team &&
       !team.channelAccess.canRead(human, id, true) &&
-      !(team.enabled() && can(id, 'addMembers'))
+      !(
+        team.enabled() &&
+        (can(id, 'addMembers') || (selfJoin && team.channelAccess.canAuditSelfJoin(human, id)))
+      )
     )
       return undefined;
     return channel;
@@ -159,7 +162,8 @@ export function createGroupMemberMethods({
       const { channelId, targets } = parsed.data;
       if (new Set(targets.map(({ kind, id }) => kind + ':' + id)).size !== targets.length)
         return invalidInput('Each Group member target must be unique');
-      if (!group(channelId)) return missingGroup();
+      const selfJoin = targets.some(({ kind, id }) => kind === 'human' && id === human.humanId);
+      if (!group(channelId, selfJoin)) return missingGroup();
       const results: GroupMemberOutcome[] = [];
       for (const target of targets) {
         if (target.kind !== 'human') continue;

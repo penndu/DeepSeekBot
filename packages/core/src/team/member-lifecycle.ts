@@ -234,6 +234,29 @@ export async function transfer(
   if (!currentTarget || (!currentTarget.owner && currentTarget.status !== 'active'))
     throw new TeamError('transfer-target-invalid');
   const preview = this.transferPreview(human, humanId);
+  const transferred = JSON.stringify(preview.channels.map((channel) => channel.channelId));
+  const transferredBots = JSON.stringify(preview.bots.map((bot) => bot.slug));
+  const membershipTargets = `channel_id IN (SELECT value FROM json_each(?))
+    OR (json_extract(record_json, '$.type') = 'group' AND EXISTS
+      (SELECT 1 FROM json_each(record_json, '$.members') m
+        WHERE m.value IN (SELECT value FROM json_each(?))))`;
+  if (
+    toHumanId === human.humanId &&
+    this.isOwner(human) &&
+    this.db.read((db) =>
+      db
+        .prepare(`SELECT 1 FROM channel_records c
+        WHERE (${membershipTargets})
+          AND json_extract(c.visibility_json, '$.kind') = 'private'
+          AND json_extract(c.record_json, '$.deletedAt') IS NULL
+          AND NOT EXISTS (
+            SELECT 1 FROM channel_human_members m
+            WHERE m.channel_id = c.channel_id AND m.human_id = ? AND m.left_at IS NULL
+          ) LIMIT 1`)
+        .get(transferred, transferredBots, toHumanId),
+    )
+  )
+    throw new TeamError('channel-not-found');
   if (this.spaceProvider) {
     this.spaces.ensureAccount(humanId);
     this.spaces.ensureAccount(toHumanId);
@@ -247,7 +270,6 @@ export async function transfer(
         preview.bots.map((bot) => bot.slug),
       )
     : undefined;
-  const transferred = JSON.stringify(preview.channels.map((channel) => channel.channelId));
   try {
     this.db.transaction(
       (db) => {
@@ -267,13 +289,13 @@ export async function transfer(
                 AND slug IN (SELECT value FROM json_each(?)))`).run(
           humanId,
           humanId,
-          JSON.stringify(preview.bots.map((bot) => bot.slug)),
+          transferredBots,
         );
         db.prepare(`UPDATE persona_bots SET owner_human_id = ?, body = json_set(body, '$.ownerHumanId', ?)
           WHERE slug IN (SELECT value FROM json_each(?)) AND owner_human_id = ?`).run(
           toHumanId,
           toHumanId,
-          JSON.stringify(preview.bots.map((bot) => bot.slug)),
+          transferredBots,
           humanId,
         );
         db.prepare(`UPDATE channel_records SET owner_human_id = ?, record_json = json_set(record_json, '$.ownerHumanId', ?)
@@ -281,16 +303,13 @@ export async function transfer(
         AND owner_human_id = ?`).run(toHumanId, toHumanId, humanId);
         db.prepare(`INSERT INTO channel_human_members(channel_id, human_id, display_name, visible_from_revision, joined_at)
         SELECT channel_id, ?, ?, 1, ? FROM channel_records
-        WHERE channel_id IN (SELECT value FROM json_each(?))
-          OR (json_extract(record_json, '$.type') = 'group' AND EXISTS
-            (SELECT 1 FROM json_each(record_json, '$.members') m
-              WHERE m.value IN (SELECT value FROM json_each(?))))
+        WHERE ${membershipTargets}
         ON CONFLICT(channel_id, human_id) DO UPDATE SET left_at = NULL, membership_basis = 'invited'`).run(
           toHumanId,
           target.displayName,
           new Date(this.now()).toISOString(),
           transferred,
-          JSON.stringify(preview.bots.map((bot) => bot.slug)),
+          transferredBots,
         );
       },
       [

@@ -66,7 +66,7 @@ export function allowsGroupAction(
   }
   const manages =
     action !== 'seeApprovals' && action !== 'decideApprovals' && managesChannel(facts, settings);
-  if (action === 'addMembers' && manages) return true;
+  if (action === 'addMembers' && manages && settings.visibility.kind !== 'private') return true;
   if (!(joined ?? facts.joined())) return false;
   const { owner, policy } = settings;
   return (
@@ -105,9 +105,11 @@ export function requireChannelAccess(
   if (action === 'manage') {
     if (!facts.active()) throw new TeamError('permission-required');
     const settings = facts.settings();
-    if (managesChannel(facts, settings)) return;
+    const manages = managesChannel(facts, settings);
+    if (manages && settings.visibility.kind !== 'private') return;
     if (!facts.joined()) throw new TeamError('channel-not-found');
-    if (facts.role(settings.owner) === 'member') throw new TeamError('permission-required');
+    if (!manages && facts.role(settings.owner) === 'member')
+      throw new TeamError('permission-required');
     return;
   }
 

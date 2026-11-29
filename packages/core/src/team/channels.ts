@@ -446,13 +446,40 @@ export class TeamChannels {
     this.changed(outcome);
     return null;
   }
+  canAuditSelfJoin(human: HumanContext, channelId: string): boolean {
+    return (
+      human.caller !== 'bot' &&
+      this.roles.isOwner(human) &&
+      this.active(human) &&
+      this.settings(channelId).visibility.kind === 'private' &&
+      !this.joined(human, channelId)
+    );
+  }
+
+  private privateJoinRecipients(db: DatabaseSync, channelId: string): string[] {
+    const members = z
+      .array(z.object({ human_id: z.string() }))
+      .parse(
+        db
+          .prepare(
+            'SELECT human_id FROM channel_human_members WHERE channel_id = ? AND left_at IS NULL ORDER BY human_id',
+          )
+          .all(channelId),
+      )
+      .map(({ human_id }) => human_id);
+    const { owner } = this.settings(channelId);
+    return owner !== null && members.includes(owner) ? [owner] : members;
+  }
+
   addMember(
     human: HumanContext,
     channelId: string,
     reference: string | { humanId: string; operationKey?: string },
   ): null {
-    this.requirePolicy(human, channelId, 'addMembers');
+    const auditSelfJoin = this.canAuditSelfJoin(human, channelId);
+    if (!auditSelfJoin) this.requirePolicy(human, channelId, 'addMembers');
     const humanId = typeof reference === 'string' ? this.memberId(reference) : reference.humanId;
+    if (auditSelfJoin && humanId !== human.humanId) throw new TeamError('channel-not-found');
     const operationKey = typeof reference === 'string' ? undefined : reference.operationKey;
     this.requireActiveMember(humanId);
     const join = (db: DatabaseSync): 'applied' | 'joined' | 'ended' | 'key-conflict' => {
@@ -482,15 +509,8 @@ export class TeamChannels {
         ).run(human.humanId, operationKey, channelId, humanId);
       return alreadyJoined ? 'joined' : 'applied';
     };
-    const settings =
-      human.humanId === humanId && this.roles.isOwner(human) ? this.settings(channelId) : undefined;
     let outcome: ReturnType<typeof join> | undefined;
-    if (
-      settings?.visibility.kind === 'private' &&
-      settings.owner &&
-      settings.owner !== humanId &&
-      !this.joined(human, channelId)
-    ) {
+    if (auditSelfJoin) {
       const channel = this.channels.get(channelId);
       if (!channel) throw new TeamError('channel-not-found');
       this.recordPrivateOpen(
@@ -499,7 +519,7 @@ export class TeamChannels {
           kind: 'channel',
           objectId: channelId,
           name: channel.name,
-          ownerHumanIds: [settings.owner],
+          ownerHumanIds: this.db.read((db) => this.privateJoinRecipients(db, channelId)),
         },
         undefined,
         (db) => {
