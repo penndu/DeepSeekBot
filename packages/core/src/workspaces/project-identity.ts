@@ -119,6 +119,13 @@ const CACHE_CAPACITY = 1024;
 
 export interface SessionProjects {
   resolve(paths: readonly string[]): Promise<Map<string, HostSessionProject>>;
+  known(path: string): { project?: HostSessionProject } | undefined;
+}
+
+interface CacheEntry {
+  at: number;
+  project: Promise<HostSessionProject | undefined>;
+  settled?: { project?: HostSessionProject };
 }
 
 export function createSessionProjects(
@@ -129,7 +136,7 @@ export function createSessionProjects(
 ): SessionProjects {
   const now = options.now ?? Date.now;
   const find = options.find ?? resolveSessionProject;
-  const cache = new Map<string, { at: number; project: Promise<HostSessionProject | undefined> }>();
+  const cache = new Map<string, CacheEntry>();
   const lookup = (path: string) => {
     const time = now();
     const hit = cache.get(path);
@@ -138,7 +145,10 @@ export function createSessionProjects(
       cache.set(path, hit);
       return hit;
     }
-    const entry = { at: time, project: find(path).catch(() => undefined) };
+    const entry: CacheEntry = { at: time, project: find(path).catch(() => undefined) };
+    void entry.project.then((project) => {
+      entry.settled = project === undefined ? {} : { project };
+    });
     if (cache.size >= CACHE_CAPACITY) cache.delete(cache.keys().next().value as string);
     cache.set(path, entry);
     return entry;
@@ -160,5 +170,6 @@ export function createSessionProjects(
       );
       return projects;
     },
+    known: (path) => cache.get(path)?.settled,
   };
 }

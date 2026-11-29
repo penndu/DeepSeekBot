@@ -14,6 +14,7 @@ import {
   type HostSessionListChanges,
   type HostSessionListResult,
   type HostSessionPendingInput,
+  type HostSessionProject,
   type HostSessionRow,
   type HostSessionSort,
   type HostSessionSourceOption,
@@ -377,11 +378,17 @@ export function createHostSessionsMethods(
           sessionId: string;
           role: 'native';
           pendingInput?: readonly HostSessionPendingInput[];
+          project?: HostSessionProject;
         } & SessionTranscript
       >(payload, async (service, id) => {
         const snapshot = await service.read(id);
         const pendingInput = snapshot.pendingInput ?? (await service.pendingInput?.(id));
         if (!nativeAllowed()) return denied;
+        const project =
+          snapshot.cwd === undefined
+            ? undefined
+            : (await deps.workspaceLooks?.sessionFolders([snapshot.cwd]))?.get(snapshot.cwd)
+                ?.project;
         if (deps.ownership.resolve(id) !== undefined) return missing;
         const title = snapshot.title ?? sessionDisplayTitle(snapshot.events);
         const recorded = snapshot.events.findLast((event) => event.type === 'session/title');
@@ -401,6 +408,7 @@ export function createHostSessionsMethods(
             ...(title === undefined ? {} : { displayTitle: title }),
             ...(fallbackTitle ? { titleFallback: true } : {}),
             ...(snapshot.cwd === undefined ? {} : { cwd: snapshot.cwd }),
+            ...(project === undefined ? {} : { project }),
             running: snapshot.running,
             seq: snapshot.seq,
             ...(pendingInput === undefined ? {} : { pendingInput }),
