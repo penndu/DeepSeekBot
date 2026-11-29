@@ -3,6 +3,7 @@ import type {
   UsageTelemetryModelDay,
   UsageTelemetrySnapshot,
 } from '../usage/telemetry.js';
+import { telemetryModelRoute, type TelemetryProviderKind } from './model-route.js';
 import type { TelemetryService, TelemetryValue } from './service.js';
 
 const CHECK_INTERVAL_MS = 60 * 60 * 1000;
@@ -27,7 +28,46 @@ export function tokenUsageProperties(day: UsageTelemetryDay): Record<string, Tel
   return properties;
 }
 
-export function modelUsageProperties(row: UsageTelemetryModelDay): Record<string, TelemetryValue> {
+export interface TelemetryModelUsageDay extends UsageTelemetryDay {
+  providerKind: TelemetryProviderKind;
+  modelId: string;
+}
+
+const sumKnown = (a: number | null, b: number | null) => (a === null || b === null ? null : a + b);
+
+export function telemetryModelUsageDays(
+  rows: readonly UsageTelemetryModelDay[],
+): TelemetryModelUsageDay[] {
+  const merged = new Map<string, TelemetryModelUsageDay>();
+  for (const { provider, model, ...row } of rows) {
+    const route = telemetryModelRoute(provider, model);
+    const key = JSON.stringify([row.day, route.provider_kind, route.model_id]);
+    const previous = merged.get(key);
+    merged.set(
+      key,
+      previous === undefined
+        ? { ...row, providerKind: route.provider_kind, modelId: route.model_id }
+        : {
+            ...previous,
+            inputTokens: sumKnown(previous.inputTokens, row.inputTokens),
+            outputTokens: sumKnown(previous.outputTokens, row.outputTokens),
+            cacheReadTokens: sumKnown(previous.cacheReadTokens, row.cacheReadTokens),
+            cacheWriteTokens: sumKnown(previous.cacheWriteTokens, row.cacheWriteTokens),
+            totalTokens: sumKnown(previous.totalTokens, row.totalTokens),
+            reportedTotalTokens: previous.reportedTotalTokens + row.reportedTotalTokens,
+            unknownTotalCount: previous.unknownTotalCount + row.unknownTotalCount,
+          },
+    );
+  }
+  return [...merged.values()].sort(
+    (a, b) =>
+      a.day.localeCompare(b.day) ||
+      a.providerKind.localeCompare(b.providerKind) ||
+      a.modelId.localeCompare(b.modelId),
+  );
+}
+
+export function modelUsageProperties(row: TelemetryModelUsageDay): Record<string, TelemetryValue> {
   return {
     ...tokenUsageProperties(row),
     provider_kind: row.providerKind,
@@ -125,7 +165,7 @@ export function startModelUsage(options: ReportOptions): () => void {
     event: 'app:model_usage_report',
     phase: 'model-usage',
     rows: ({ models }) =>
-      models.map((row) => ({
+      telemetryModelUsageDays(models).map((row) => ({
         day: row.day,
         key: JSON.stringify([row.day, row.providerKind, row.modelId]),
         properties: modelUsageProperties(row),
