@@ -73,6 +73,15 @@ export const zh = {
   'privateTunnel.starting': '正在启动 cloudflared…',
   'privateTunnel.verifying': '正在通过公网地址确认可以连到这台电脑…',
   'privateTunnel.connected': '公网地址已确认可以连到这台电脑，可以配对手机。',
+  'privateTunnel.directTitle': '公网直连',
+  'privateTunnel.direct.description': '本机须运行 Linux 并有公网地址。手机通过 TCP 443 连接。',
+  'privateTunnel.direct.enable': '启用公网直连',
+  'privateTunnel.direct.portBusy': 'TCP 443 已被其他服务占用。释放端口后重试。',
+  'privateTunnel.direct.portPermission': '授予 tobs-relay 监听 TCP 443 的权限。',
+  'privateTunnel.direct.inbound': '在防火墙和云安全组中允许入站 TCP 443。',
+  'privateTunnel.direct.acme': '暂时无法签发证书。检查网络连接和公网地址。',
+  'privateTunnel.direct.address': '未找到公网 IP。检查网络设置或使用自己的域名。',
+  'privateTunnel.direct.binary': '未找到直连组件。在 Linux Host 上安装支持公网直连的版本。',
   'privateTunnel.error': '暂时连不上（{issue}）。会自动重试，不会改用官方中继。',
   'privateTunnel.probe': '最近一次检查：{probe}',
   'privateTunnel.addressChanged': '临时地址已变化。已配对的手机需要扫描新的配对码才能连接。',
@@ -117,14 +126,29 @@ export const zh = {
   'privateRelay.description': '使用自己的服务器，不需要官方账号。',
   'privateRelay.requirement':
     '需要手机和电脑都能访问的公网入口。仅在家中内网运行 Docker，不能保证远程连接。',
-  'privateRelay.deploy':
-    '先在已有公网服务器或已配置公网访问的 NAS 上部署 Docker 服务，再填写 HTTPS 地址和首次设置密钥。',
+  'privateRelay.deploy': '部署 Docker 中继后，粘贴服务器终端显示的连接码。',
+  'privateRelay.code': '连接码',
+  'privateRelay.useCode': '使用连接码',
+  'privateRelay.useLegacyKey': '使用旧版设置密钥',
+  'privateRelay.codeInvalid': '粘贴终端显示的一整行连接码。',
+  'privateRelay.codeExpired':
+    '连接码已过期。在中继服务器运行 tobs-relay add-host --reissue {host}。',
+  'privateRelay.codeUsed':
+    '连接码已使用，继续使用原电脑。未认领的电脑可运行 tobs-relay add-host --reissue {host}。',
+  'privateRelay.codeRefused': '连接码无效。在中继服务器运行 tobs-relay add-host --reissue {host}。',
   'privateRelay.address': '私有服务 HTTPS 地址',
   'privateRelay.secret': '首次设置密钥',
   'privateRelay.claim': '认领并连接',
   'privateRelay.connecting': '正在连接…',
   'privateRelay.connected': '已连接，可以配对手机。',
   'privateRelay.pair': '显示手机配对码',
+  'privateRelay.sharedAdmission': '中继准入：设备共用',
+  'privateRelay.perDeviceAdmission': '中继已使用独立设备准入，无需迁移。',
+  'privateRelay.unreachable': '连不上私有中继。检查中继地址、证书和网络。',
+  'privateRelay.busy':
+    '中继仍有这台电脑的另一个连接。等待它断开或退出另一个实例，此电脑会自动重试。',
+  'privateRelay.ownerRefused': '中继不再识别这台电脑的认领。让中继管理员检查认领状态。',
+  'privateRelay.upgradeRefused': '服务器拒绝了中继连接。检查中继地址和代理设置。',
   'privateRelay.failed':
     '连接未完成。请检查公网地址、HTTPS 证书和设置密钥；若服务已被认领，请回到原电脑继续。不会自动使用官方中继。',
   'connections.savedOffline': '已保存「{name}」，暂时无法读取频道。可从侧栏重新打开。',
@@ -290,6 +314,7 @@ export const zh = {
   'connections.log.mismatch': '响应与本机身份不匹配',
   'connections.log.network': '网络请求失败',
   'connections.log.verified': '公网连通性检查通过',
+  'connections.log.relayConnected': '已连接私有中继',
   'connections.log.unreachable': '公网地址暂不可达，将继续检查',
   'connections.log.signIn': '等待浏览器完成登录',
   'connections.log.signedIn': '账号登录完成',
@@ -401,6 +426,20 @@ export const en = {
   'privateTunnel.starting': 'Starting cloudflared…',
   'privateTunnel.verifying': 'Checking that the public address reaches this computer…',
   'privateTunnel.connected': 'The public address reaches this computer. You can pair your phone.',
+  'privateTunnel.directTitle': 'Public direct connection',
+  'privateTunnel.direct.description':
+    'This Host needs Linux and a public address. Your phone connects over TCP 443.',
+  'privateTunnel.direct.enable': 'Enable public direct connection',
+  'privateTunnel.direct.portBusy': 'Another service is using TCP 443. Free the port and try again.',
+  'privateTunnel.direct.portPermission': 'Give tobs-relay permission to listen on TCP 443.',
+  'privateTunnel.direct.inbound':
+    'Allow inbound TCP 443 in your firewall and cloud security group.',
+  'privateTunnel.direct.acme':
+    'Certificate issuance failed. Check the public address and network access.',
+  'privateTunnel.direct.address':
+    'No public IP was found. Check your network or use your own DNS name.',
+  'privateTunnel.direct.binary':
+    'The direct connection component is missing. Install a version with public direct support on a Linux Host.',
   'privateTunnel.error':
     'Not reachable right now ({issue}). Retrying automatically; the official relay is never used instead.',
   'privateTunnel.probe': 'Last check: {probe}',
@@ -449,13 +488,34 @@ export const en = {
   'privateRelay.requirement':
     'Your phone and computer must both reach a public endpoint. Running Docker only inside your home network does not guarantee remote access.',
   'privateRelay.deploy':
-    'First deploy the Docker service on an existing public server or publicly reachable NAS, then enter its HTTPS address and initial setup key.',
+    'Deploy the Docker relay, then paste the connect code shown in the server terminal.',
+  'privateRelay.code': 'Connect code',
+  'privateRelay.useCode': 'Use a connect code',
+  'privateRelay.useLegacyKey': 'Use a legacy setup key',
+  'privateRelay.codeInvalid': 'Paste the full line shown in the relay terminal.',
+  'privateRelay.codeExpired':
+    'Connect code expired. Run tobs-relay add-host --reissue {host} on the relay server.',
+  'privateRelay.codeUsed':
+    'Connect code already used. Continue on the original computer, or run tobs-relay add-host --reissue {host} for an unclaimed computer.',
+  'privateRelay.codeRefused':
+    'Connect code was refused. Run tobs-relay add-host --reissue {host} on the relay server.',
   'privateRelay.address': 'Private service HTTPS address',
   'privateRelay.secret': 'Initial setup key',
   'privateRelay.claim': 'Claim and connect',
   'privateRelay.connecting': 'Connecting…',
   'privateRelay.connected': 'Connected. You can now pair your phone.',
   'privateRelay.pair': 'Show phone pairing code',
+  'privateRelay.sharedAdmission': 'Relay admission: shared',
+  'privateRelay.perDeviceAdmission':
+    'This relay already uses per-device admission. No migration is needed.',
+  'privateRelay.unreachable':
+    'Cannot reach the private relay. Check its address, certificate, and network access.',
+  'privateRelay.busy':
+    'The relay still has another connection for this computer. Wait for it to close, or quit the other running copy. This computer will retry automatically.',
+  'privateRelay.ownerRefused':
+    'The relay no longer recognizes this computer’s claim. Ask the relay administrator to check it.',
+  'privateRelay.upgradeRefused':
+    'The server refused the relay connection. Check the relay address and proxy settings.',
   'privateRelay.failed':
     'Connection did not complete. Check public reachability, HTTPS and the setup key. If already claimed, continue from the original computer. The official relay will not be used automatically.',
   'connections.savedOffline':
@@ -631,6 +691,7 @@ export const en = {
   'connections.log.mismatch': 'Response did not match this Host',
   'connections.log.network': 'Network request failed',
   'connections.log.verified': 'Public reachability check passed',
+  'connections.log.relayConnected': 'Private relay connected',
   'connections.log.unreachable': 'Public address is not reachable yet; checking again',
   'connections.log.signIn': 'Waiting for browser sign-in',
   'connections.log.signedIn': 'Account signed in',
@@ -652,3 +713,19 @@ export const en = {
   'connections.phoneApp.ready': 'I’ve installed the app, start connecting',
   'connections.host': 'Host: {name}',
 } satisfies Record<keyof typeof zh, string>;
+export function directReadinessAction(issue: string | undefined) {
+  if (issue === 'direct-port-busy') return 'privateTunnel.direct.portBusy';
+  if (issue === 'direct-port-permission') return 'privateTunnel.direct.portPermission';
+  if (issue === 'direct-inbound-closed') return 'privateTunnel.direct.inbound';
+  if (issue === 'direct-acme-failed') return 'privateTunnel.direct.acme';
+  if (issue === 'direct-public-address-missing') return 'privateTunnel.direct.address';
+  if (issue === 'direct-binary-missing') return 'privateTunnel.direct.binary';
+  return undefined;
+}
+
+export const privateRelayIssueLabels = {
+  'private-relay-unreachable': 'privateRelay.unreachable',
+  'private-relay-busy': 'privateRelay.busy',
+  'private-relay-owner-refused': 'privateRelay.ownerRefused',
+  'private-relay-upgrade-refused': 'privateRelay.upgradeRefused',
+} as const;

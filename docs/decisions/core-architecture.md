@@ -42,6 +42,14 @@ Team contributes its bridge methods, Typert handlers, startup and confinement ho
 
 Release contributes installer and restarter registration. Profile Storage applies pending resets before other Profile hooks, starts attachment maintenance after Core initializes, and registers Profile Backup routes before Diagnostics routes. Marketplace registers Bot ZIP routes after Diagnostics routes. Host composition supplies the shared services used by these hooks.
 
+Connectors contributes Host setup for the account store, OAuth callback and Agent tools. Composio calls use the current Account Grants at dispatch. A write in any part of a batch requires a Human decision on the whole call, with approval bound to the input and current account access.
+
+## Google Workspace connector custody
+
+The Connectors feature owns the Google OAuth bridge, callback and Agent Tool registrations. It reuses the DSH web server's connector callback on a loopback origin, giving the Owner's Web OAuth client one exact authorized redirect without starting another listener. The Google code exchange uses a single-use state and an S256 PKCE verifier held in Host memory. The service saves the client secret and account refresh tokens through the DSH Credentials Provider. The existing Connector Account row carries the Google subject, displayed identity and consent level. Each Bot's grant remains independent of Google consent. [#5334](https://github.com/BotHarness/DeepSeekBot/issues/5334)
+
+The first sign-in requests read scopes. An Owner-granted Write authorizes the Host to request write scopes at the next sign-in. The intersection of the signed-in access and each Bot's grant determines available tools. The Host rechecks that access and Channel Tool Approval before each provider write. The Connectors descriptor declares direct CLI tool coverage through the native Agent port, so CLI and model calls share registration, grant checks, and execution. [Google Workspace CLI guide](../bot-cli.md#app-connections-google-workspace-with-your-oauth-client)
+
 ## CLI adapters and PersonaBot protection
 
 [#5524](https://github.com/BotHarness/DeepSeekBot/issues/5524) puts command dispatch and adapters in [the CLI module](../../packages/core/src/cli/). Online commands call the existing Host bridge through Host Client. The [offline Profile bridge](../../packages/core/src/bridge/cli-offline.ts) opens the established owners for commands that support offline Profiles. Kernel owns CLI parsing, request schemas, and effect declarations shared with the Tob feature. The Tob feature binds typed commands and exact-argv dispatch to its existing source checks, approvals, and Host owners.
@@ -55,3 +63,11 @@ The PersonaBot record carries its lifecycle and presentation policy. The Registr
 For a same-layer edge A → B, a path from B back to A puts both modules in the same strongly connected component. The checker keeps a per-file count of all such edges so a new cyclic import fails even if the existing feedback edge would still break the cycle. To find a cut for each component, it considers previously retained edges first and previous feedback edges last. Within each group it considers larger import counts first, with lexical edge order breaking ties. It keeps an edge when the retained graph can accept it without forming a cycle. The skipped edges form the feedback set. Unrelated edges cannot change a component's cut, and deleting dependencies cannot force the checker to choose a new feedback edge.
 
 The first run against the legacy `peerCycles` baseline measures the base commit's source with the new rules. Future runs use the recorded counts. The checker rejects growth and requires `node scripts/check-package-boundaries.mjs --update` to record a reduction.
+
+## Runtime imports and Feature Contributions
+
+[#5638](https://github.com/BotHarness/DeepSeekBot/issues/5638) removes runtime dependencies from Runtime to Features. Runtime assembly calls the services supplied through Feature Contributions. Activity and Assignment consumers read their queries from the owning features. Kernel owns the direct tool error shared by Runtime and Features, and Prompts owns the reply transport reminder used in both native and Engine turns. Runtime owns the Session busy result and Assignment concurrency default. Type-only references to Feature port signatures are erased by the compiler.
+
+## Devices transport dependencies
+
+[#5640](https://github.com/BotHarness/DeepSeekBot/issues/5640) puts the Bot Network transport port in Devices. Runtime implements message admission and consumes the same port as the transport adapters. Kernel owns the delivery error shared by Channels and Devices, and the timer coalescer shared by Runtime and device push. Devices owns the Connect route refusal used before forwarding requests. Environments owns Connect account composition. Devices retains the Connected Host record read by the Client.

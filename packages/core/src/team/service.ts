@@ -7,7 +7,8 @@ import type { MemberLifecycleHost } from './member-lifecycle.js';
 import { credentialPasswordJson, fields, memberSchema, type TeamMember } from './member-auth.js';
 export type { TeamMember } from './member-auth.js';
 import { audienceContains, type BotVisibility } from '../team-policy/bot-contract.js';
-import { TeamBots } from './bots.js';
+import { TeamBots, type ReplaceBotMemory } from './bots.js';
+import { TeamBotRoleAccess } from './bot-role-access.js';
 import { SpeakerPolicy } from './speaker-policy.js';
 import { TeamPrivateContent } from './private-content.js';
 import type { ConfinementStatus } from '../execution/linux-confinement.js';
@@ -32,6 +33,11 @@ import { hashPassword, passwordHashSchema, verifyPassword } from './password.js'
 import { SignInRateLimit } from './rate-limit.js';
 import { memberUrls } from '../team-policy/member-urls.js';
 import type { MemberInvitation, MemberPairingOffer } from './device-contract.js';
+import { readTeamSettings, writeTeamMemberSettings } from './settings.js';
+import type {
+  TeamMemberSettings,
+  TeamMemberSettingsPatch,
+} from '@botharness/host-protocol/team-member-settings';
 
 export interface MemberPrincipal {
   readonly kind: 'botharness-member';
@@ -55,6 +61,7 @@ export interface TeamModeView {
   ownerPasswordSet: boolean;
   insecureHttpAllowed: boolean;
   memberUrls: string[];
+  memberSettings: TeamMemberSettings;
   viewer: {
     humanId: string;
     kind: 'owner' | 'member';
@@ -80,6 +87,7 @@ const credentialSchema = z.object({
 
 export class TeamService {
   readonly bots: TeamBots;
+  readonly botRoleAccess: TeamBotRoleAccess;
   readonly speakerPolicy: SpeakerPolicy;
   readonly privateAccess: TeamPrivateContent;
   readonly roles: TeamRoles;
@@ -104,12 +112,12 @@ export class TeamService {
   accessSettled(): Promise<void> {
     return this.pendingAccess;
   }
-  private accessChanged(revoke = false): void {
+  private accessChanged(revoke: boolean | ReadonlySet<string> = false): void {
     this.invalidate();
     if (!revoke) return;
     this.privateAccess.closeViews();
     for (const listener of this.accessListeners) listener();
-    this.pairing?.closeStreams?.();
+    if (revoke === true) this.pairing?.closeStreams?.();
     this.db.transaction(
       (db) =>
         db
@@ -119,12 +127,11 @@ export class TeamService {
           .run(),
       ['channel'],
     );
-    this.pendingAccess = Promise.allSettled([this.pendingAccess, this.disposePeers()]).then(
-      (settled) => {
-        if (settled.some((result) => result.status === 'rejected'))
-          this.log('access-disposal-failed', { initiator: 'host', reason: 'peer-disposal-failed' });
-      },
-    );
+    const disposal = this.disposePeers(revoke === true ? undefined : revoke);
+    this.pendingAccess = Promise.allSettled([this.pendingAccess, disposal]).then((settled) => {
+      if (settled.some((result) => result.status === 'rejected'))
+        this.log('access-disposal-failed', { initiator: 'host', reason: 'peer-disposal-failed' });
+    });
   }
   private pairing:
     | (Pick<DevicePairing, 'revoke' | 'clearOffers'> & Partial<Pick<DevicePairing, 'closeStreams'>>)
@@ -186,9 +193,7 @@ export class TeamService {
     if (!spaces) throw new TeamError('unavailable');
     return spaces;
   }
-  private readonly replaceBotMemory:
-    | (<T>(slug: string, action: () => T, nextCwd: () => string | undefined) => Promise<T>)
-    | undefined;
+  private readonly replaceBotMemory: ReplaceBotMemory | undefined;
   private readonly stopBots: ((slugs: readonly string[]) => Promise<void>) | undefined;
   private readonly settleBotPreparations: ((humanId: string) => Promise<void>) | undefined;
   private readonly peers = new Map<string, PeerScope>();
@@ -293,11 +298,7 @@ export class TeamService {
     options: {
       purge?: ContentPurge;
       spaces?: () => WorkspaceSpaces;
-      replaceBotMemory?: <T>(
-        slug: string,
-        action: () => T,
-        nextCwd: () => string | undefined,
-      ) => Promise<T>;
+      replaceBotMemory?: ReplaceBotMemory;
       stopBots?: (slugs: readonly string[]) => Promise<void>;
       settleBotPreparations?: (humanId: string) => Promise<void>;
       now?: () => number;
@@ -312,8 +313,17 @@ export class TeamService {
     this.settleBotPreparations = options.settleBotPreparations;
     this.ensureTob = options.ensureTob;
     this.roles = new TeamRoles(db, (revoke) => this.accessChanged(revoke));
-    this.channelAccess = new TeamChannels(db, channels, this.roles, (revoke) =>
-      this.accessChanged(revoke),
+    this.channelAccess = new TeamChannels(
+      db,
+      channels,
+      this.roles,
+      (revoke) => this.accessChanged(revoke),
+      () =>
+        new Set(
+          [...this.peers.values()].flatMap(({ principal }) =>
+            principal.kind === 'botharness-member' ? [principal.humanId] : [],
+          ),
+        ),
     );
     this.channelBots = new TeamChannelBots(db, channels, this.channelAccess);
     this.bots = new TeamBots(
@@ -322,8 +332,17 @@ export class TeamService {
       this.roles,
       this.channelAccess,
       (revoke) => this.accessChanged(revoke),
-      (human, bot) => this.privateAccess.recordBotAction(human, bot, 'botVisibilitySet'),
+      (human, bot, sql) => this.privateAccess.recordBotAction(human, bot, 'botVisibilitySet', sql),
       this.spaceProvider,
+    );
+    this.botRoleAccess = new TeamBotRoleAccess(
+      db,
+      this.roles,
+      this.bots,
+      channels,
+      this.channelAccess,
+      options.now ?? Date.now,
+      this.replaceBotMemory,
     );
 
     this.speakerPolicy = new SpeakerPolicy(db, this.roles);
@@ -407,15 +426,20 @@ export class TeamService {
   }
 
   private settings() {
-    return z
-      .object({ enabled: z.coerce.boolean(), insecure_http_allowed: z.coerce.boolean() })
-      .parse(
-        this.db.read((db) =>
-          db
-            .prepare('SELECT enabled, insecure_http_allowed FROM team_settings WHERE singleton = 1')
-            .get(),
-        ),
-      );
+    return readTeamSettings(this.db);
+  }
+
+  memberSettings(): TeamMemberSettings {
+    return this.settings().memberSettings;
+  }
+
+  setMemberSettings(human: HumanContext, patch: TeamMemberSettingsPatch): TeamMemberSettings {
+    this.roles.require(human, 'team.settings');
+    if (patch.defaultRoleId !== undefined) {
+      this.roles.require(human, 'members.manage');
+      this.roles.validateAssignments(human, [patch.defaultRoleId]);
+    }
+    return writeTeamMemberSettings(this.db, patch);
   }
 
   member(humanId: string): TeamMember | undefined {
@@ -511,9 +535,10 @@ export class TeamService {
             .get()?.n ?? 0,
         ),
       ),
-      insecureHttpAllowed: settings.insecure_http_allowed,
+      insecureHttpAllowed: settings.insecureHttpAllowed,
       ownerPasswordSet: this.hasCredential(this.ownerContext().humanId),
       memberUrls: memberUrls(this.urls()),
+      memberSettings: settings.memberSettings,
       viewer: {
         humanId: member.humanId,
         kind: member.owner ? 'owner' : 'member',
@@ -619,11 +644,13 @@ export class TeamService {
     human: HumanContext,
     username: string,
     displayName: string,
-    roleIds: string[] = ['member'],
+    roleIds?: string[],
   ): Promise<{ member: TeamMember; initialPassword: string; isolation: 'trial' | 'enforced' }> {
     this.roles.require(human, 'members.manage');
-    this.roles.validateAssignments(human, roleIds);
-    if (!this.settings().enabled) throw new TeamError('team-mode-off');
+    const settings = this.settings();
+    const requestedRoles = roleIds ?? [settings.memberSettings.defaultRoleId];
+    this.roles.validateAssignments(human, requestedRoles);
+    if (!settings.enabled) throw new TeamError('team-mode-off');
     if (!/^[a-z0-9][a-z0-9._-]{1,31}$/u.test(username)) throw new TeamError('username-invalid');
     if (displayName.trim().length === 0 || displayName.length > 128)
       throw new TeamError('invalid-input');
@@ -631,10 +658,10 @@ export class TeamService {
     const initialPassword = randomBytes(18).toString('base64url');
     const hash = await hashPassword(initialPassword);
     const humanId = randomUUID();
-    if (!this.settings().enabled) throw new TeamError('team-mode-off');
+    if (!this.enabled()) throw new TeamError('team-mode-off');
     if (this.byUsername(username)) throw new TeamError('username-taken');
     this.roles.require(human, 'members.manage');
-    const ids = this.roles.validateAssignments(human, roleIds);
+    const ids = this.roles.validateAssignments(human, requestedRoles);
     const ownerIssuerHumanId = this.isOwner(human) ? human.humanId : undefined;
     this.db.transaction(
       (db) => {
@@ -874,7 +901,7 @@ export class TeamService {
       ? this.replaceBotMemory(
           slug,
           action,
-          () => this.bots.setVisibility(human, slug, visibility, false).preview.memory?.to,
+          () => this.bots.planVisibilityChanges(human, [{ slug, visibility }])[0]?.memory?.target,
         )
       : action();
   }
@@ -964,7 +991,7 @@ export class TeamService {
     return this.channelAccess.canRead(human, channelId, true);
   }
 
-  disposePeers(humanId?: string, keepGrant?: string): Promise<void> {
-    return memberAuth.disposePeers.call(this.#memberOperations, humanId, keepGrant);
+  disposePeers(target?: string | ReadonlySet<string>, keepGrant?: string): Promise<void> {
+    return memberAuth.disposePeers.call(this.#memberOperations, target, keepGrant);
   }
 }

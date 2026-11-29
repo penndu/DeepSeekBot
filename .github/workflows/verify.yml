@@ -5,6 +5,8 @@ on:
     branches: [main]
   pull_request:
     types: [opened, synchronize, reopened, labeled]
+  merge_group:
+    types: [checks_requested]
   schedule:
     - cron: '0 18 * * *'
   workflow_dispatch:
@@ -24,7 +26,7 @@ on:
 concurrency:
   # Main/release commits keep their own verification; only superseded PR runs cancel.
   # github.workflow separates a release caller from the normal verify run on the same SHA.
-  group: verify-${{ github.workflow }}-${{ github.event.pull_request.number || github.sha }}-${{ github.event_name == 'schedule' && 'nightly' || 'run' }}
+  group: verify-${{ github.workflow }}-${{ github.event.pull_request.number || github.sha }}-${{ github.event_name }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 permissions:
@@ -73,6 +75,11 @@ jobs:
           "repos/${{ github.repository }}/pulls/${{ github.event.pull_request.number }}/files?per_page=100"
           --jq '.[] | [.status, .filename, (.previous_filename // "")] | @tsv'
           > "$RUNNER_TEMP/changes.tsv"
+      - name: Fetch merge group base
+        if: github.event_name == 'merge_group'
+        env:
+          BASE: ${{ github.event.merge_group.base_sha }}
+        run: git fetch --no-tags --depth=1 origin "$BASE"
       - id: plan
         run: node scripts/ci-plan.mjs --github --changes "$RUNNER_TEMP/changes.tsv"
       - id: select
@@ -110,7 +117,7 @@ jobs:
           cache: pnpm
       - name: Reject Git-hosted PR evidence
         env:
-          EVIDENCE_BASE: ${{ github.event.pull_request.base.sha || github.event.before || '' }}
+          EVIDENCE_BASE: ${{ github.event.merge_group.base_sha || github.event.pull_request.base.sha || github.event.before || '' }}
         run: |
           if [ -n "$EVIDENCE_BASE" ] && [ "$EVIDENCE_BASE" != "0000000000000000000000000000000000000000" ]; then
             git fetch --no-tags --depth=1 origin "$EVIDENCE_BASE"
@@ -121,7 +128,7 @@ jobs:
       - run: pnpm install --frozen-lockfile
       - name: Reject a raised lint baseline
         env:
-          BASELINE_BASE: ${{ github.event.pull_request.base.sha || github.event.before || '' }}
+          BASELINE_BASE: ${{ github.event.merge_group.base_sha || github.event.pull_request.base.sha || github.event.before || '' }}
         run: |
           if [ -n "$BASELINE_BASE" ] && [ "$BASELINE_BASE" != "0000000000000000000000000000000000000000" ]; then
             node scripts/lint-ratchet.mjs --base="$BASELINE_BASE"
@@ -130,7 +137,7 @@ jobs:
           fi
       - name: Reject a raised UI rules baseline
         env:
-          BASELINE_BASE: ${{ github.event.pull_request.base.sha || github.event.before || '' }}
+          BASELINE_BASE: ${{ github.event.merge_group.base_sha || github.event.pull_request.base.sha || github.event.before || '' }}
         run: |
           if [ -n "$BASELINE_BASE" ] && [ "$BASELINE_BASE" != "0000000000000000000000000000000000000000" ]; then
             node scripts/check-ui-rules.mjs --base="$BASELINE_BASE"
@@ -139,7 +146,7 @@ jobs:
           fi
       - name: Reject a raised host-reader baseline
         env:
-          BASELINE_BASE: ${{ github.event.pull_request.base.sha || github.event.before || '' }}
+          BASELINE_BASE: ${{ github.event.merge_group.base_sha || github.event.pull_request.base.sha || github.event.before || '' }}
         run: |
           if [ -n "$BASELINE_BASE" ] && [ "$BASELINE_BASE" != "0000000000000000000000000000000000000000" ]; then
             node scripts/check-host-readers.mjs --base="$BASELINE_BASE"
@@ -148,7 +155,7 @@ jobs:
           fi
       - name: Report codebase health against the base
         env:
-          HEALTH_BASE: ${{ github.event.pull_request.base.sha || github.event.before || '' }}
+          HEALTH_BASE: ${{ github.event.merge_group.base_sha || github.event.pull_request.base.sha || github.event.before || '' }}
         run: |
           if [ -n "$HEALTH_BASE" ] && [ "$HEALTH_BASE" != "0000000000000000000000000000000000000000" ]; then
             node scripts/health.mjs --base="$HEALTH_BASE"
@@ -160,7 +167,7 @@ jobs:
         run: exec node scripts/ci-with-deadline.mjs 90 2 node scripts/verify-tla.mjs
       - name: Report the features this change touches
         env:
-          HEALTH_BASE: ${{ github.event.pull_request.base.sha || github.event.before || '' }}
+          HEALTH_BASE: ${{ github.event.merge_group.base_sha || github.event.pull_request.base.sha || github.event.before || '' }}
         run: |
           if [ -n "$HEALTH_BASE" ] && [ "$HEALTH_BASE" != "0000000000000000000000000000000000000000" ]; then
             node scripts/feature-impact.mjs --base="$HEALTH_BASE" --summary
@@ -171,7 +178,7 @@ jobs:
         timeout-minutes: 7
         run: exec node scripts/ci-with-deadline.mjs 160 2 pnpm lint
         env:
-          BASELINE_BASE: ${{ github.event.pull_request.base.sha || github.event.before || 'HEAD^' }}
+          BASELINE_BASE: ${{ github.event.merge_group.base_sha || github.event.pull_request.base.sha || github.event.before || 'HEAD^' }}
       - name: Run pnpm format:check
         timeout-minutes: 3
         run: exec node scripts/ci-with-deadline.mjs 40 2 pnpm format:check
@@ -212,10 +219,11 @@ jobs:
           work=$(mktemp -d)
           volume=$(docker volume create)
           trap 'docker rm -f tobs-relay-ci >/dev/null 2>&1 || true; docker volume rm "$volume" >/dev/null; rm -rf "$work"' EXIT
+          umask 077
           config=(-v "$volume:/data" tobs-relay:ci)
-          docker run --rm "${config[@]}" setup relay.example.test
-          docker run --rm "${config[@]}" add-host conformance-a
-          docker run --rm "${config[@]}" add-host conformance-b
+          docker run --rm --log-driver=none "${config[@]}" setup relay.example.test > "$work/a.code"
+          docker run --rm --log-driver=none "${config[@]}" add-host conformance-b > "$work/b.code"
+          docker run --rm --log-driver=none "${config[@]}" add-host --ttl 1ms expired > "$work/expired.code"
           docker run -d --name tobs-relay-ci --read-only --cap-drop ALL \
             -e RELAY_TLS=off -e RELAY_LISTEN=:8080 -p 127.0.0.1::8080 "${config[@]}"
           for attempt in {1..20}; do
@@ -223,10 +231,8 @@ jobs:
             sleep 1
           done
           docker exec tobs-relay-ci /tobs-relay health
-          docker cp tobs-relay-ci:/data/host-conformance-a.secret "$work/a.secret"
-          docker cp tobs-relay-ci:/data/host-conformance-b.secret "$work/b.secret"
-          node conformance.mjs --origin "http://$(docker port tobs-relay-ci 8080/tcp)" \
-            --key-a-file "$work/a.secret" --key-b-file "$work/b.secret"
+          node conformance.mjs --require-v3 --origin "http://$(docker port tobs-relay-ci 8080/tcp)" \
+            --key-a-file "$work/a.code" --key-b-file "$work/b.code" --expired-code-file "$work/expired.code"
 
   mobile-export:
     name: mobile verification (iOS and Android)
@@ -717,7 +723,7 @@ jobs:
           if-no-files-found: ignore
 
   verify:
-    name: lint, format, typecheck, test, build, docs
+    name: required
     needs:
       [
         plan,
@@ -767,9 +773,11 @@ jobs:
                 (Number(count) === 0) !== (shards === '0')) throw new Error('Invalid affected test shards');
             if (shards === '4') required.push('test-affected');
           }
+          const switches = ['mobile', 'private-relay', 'android-native', 'docs-site', 'perf', 'ui-visual', 'confinement'];
           if (!['none', 'affected', 'full'].includes(plan.tests) ||
-              !['true', 'false'].includes(plan.mobile) ||
-              !['true', 'false'].includes(plan['private-relay'])) throw new Error('Invalid CI plan');
+              switches.some((name) => !['true', 'false'].includes(plan[name]))) {
+            throw new Error('Invalid CI plan');
+          }
           const failed = Object.entries(needs).filter(([, job]) => !['success', 'skipped'].includes(job.result));
           const missing = required.filter((name) => needs[name]?.result !== 'success');
           if (failed.length || missing.length) {

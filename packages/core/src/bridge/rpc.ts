@@ -4,8 +4,8 @@ import { TeamError } from '../team-policy/error.js';
 import { type TeamService } from '../team/service.js';
 import { type HumanContext } from '../humans/context.js';
 import type { AllBotPreview } from '../channels/all-bot-mention.js';
-import type { Context } from '@deepseek-ai/cordis';
-import { RemoteError, TypertRemoteService } from '@deepseek-ai/dsh-typert-protocol';
+import { Service, type Context } from '@deepseek-ai/cordis';
+import { RemoteError, type TypertGatewayBinding } from '@deepseek-ai/dsh-typert-protocol';
 import type { PrivateInputs } from '../credentials/private-inputs.js';
 import type { BridgeMethods } from './methods.js';
 import {
@@ -22,6 +22,7 @@ export type { BridgeLive } from './rpc-types.js';
 
 export const BRIDGE_NAMESPACE = 'botharness';
 export const BRIDGE_SERVICE_KEY = 'botharnessBridge';
+const CORDIS_ROOT = Symbol.for('cordis.root');
 
 declare module '@deepseek-ai/dsh-typert-protocol/types' {
   interface RemoteErrorDetailsMap {
@@ -44,11 +45,16 @@ declare module '@deepseek-ai/dsh-typert-protocol/types' {
   }
 }
 
-export { SECRET_ROUTE_METHODS, secretRouteRefusal } from './secret-route.js';
+export { SECRET_ROUTE_METHODS, secretRouteRefusal } from '../devices/secret-route.js';
 
 export type InvocationBridgeMethods = (human: HumanContext) => BridgeMethods;
 
-export class BotharnessBridgeService extends TypertRemoteService {
+export class BotharnessBridgeService extends Service {
+  readonly typertRemote: TypertGatewayBinding<this> = Object.freeze({
+    service: this,
+    serviceKey: BRIDGE_SERVICE_KEY,
+    namespace: BRIDGE_NAMESPACE,
+  });
   private readonly invocationMethods: InvocationBridgeMethods;
 
   private isAuthenticatedOwner(): boolean {
@@ -91,7 +97,11 @@ export class BotharnessBridgeService extends TypertRemoteService {
     private readonly live?: BridgeLive,
     private readonly team?: TeamService,
   ) {
-    super(ctx, BRIDGE_SERVICE_KEY, { namespace: BRIDGE_NAMESPACE });
+    super(ctx, BRIDGE_SERVICE_KEY);
+    const root = (ctx as Context & { [CORDIS_ROOT]?: Context })[CORDIS_ROOT] ?? ctx.root;
+    if (!Object.hasOwn(root.reflect.props, 'invocation')) {
+      root.accessor('invocation', { get: () => undefined });
+    }
     this.invocationMethods = methods;
   }
 }

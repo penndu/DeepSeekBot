@@ -17,6 +17,20 @@ import type { HumanContext } from '../../humans/context.js';
 import type { BridgeResult } from '../../bridge/method-utils.js';
 import { TeamError } from '../../team-policy/error.js';
 import { type TeamService } from '../../team/service.js';
+import { TEAM_INVITATION_LIFETIME } from '@botharness/host-protocol/team-member-settings';
+
+const memberSettingsPatchSchema = z
+  .strictObject({
+    inviteLifetimeMinutes: z
+      .int()
+      .min(TEAM_INVITATION_LIFETIME.min)
+      .max(TEAM_INVITATION_LIFETIME.max)
+      .optional(),
+    defaultRoleId: z.string().min(1).optional(),
+  })
+  .refine(({ inviteLifetimeMinutes, defaultRoleId }) => {
+    return inviteLifetimeMinutes !== undefined || defaultRoleId !== undefined;
+  });
 
 export function createTeamBridge(
   human: HumanContext,
@@ -49,6 +63,55 @@ export function createTeamBridge(
     }
   };
   return {
+    botAccessDirectory: (_payload: unknown) =>
+      call((service) => service.botRoleAccess.directory(human)),
+    botAccessRoles: (payload: unknown) =>
+      call((service) => {
+        const { slug } = z
+          .object({ slug: z.string().min(1) })
+          .strict()
+          .parse(payload);
+        return service.botRoleAccess.botRoles(human, slug);
+      }),
+    roleChannels: (payload: unknown) =>
+      call((service) => {
+        const { roleId } = z.strictObject({ roleId: z.string().min(1) }).parse(payload);
+        return service.channelAccess.roleChannels(human, roleId);
+      }),
+    botInternalMembers: (payload: unknown) =>
+      call((service) => {
+        const { slug } = z.strictObject({ slug: z.string().min(1) }).parse(payload);
+        return service.botRoleAccess.internalMembers(human, slug);
+      }),
+    roleBotScope: (payload: unknown) =>
+      call((service) => {
+        const { roleId } = z
+          .object({ roleId: z.string().min(1) })
+          .strict()
+          .parse(payload);
+        return service.botRoleAccess.scope(human, roleId);
+      }),
+    roleBotScopeSet: (payload: unknown) =>
+      call((service) => {
+        const patch = z
+          .object({
+            roleId: z.string().min(1),
+            expectedRevision: roleRevisionSchema,
+            scope: z.discriminatedUnion('kind', [
+              z.object({ kind: z.literal('all') }).strict(),
+              z
+                .object({
+                  kind: z.literal('selected'),
+                  botSlugs: z.string().min(1).array(),
+                  expectedEditableBotsRevision: z.string().regex(/^[a-f0-9]{64}$/u),
+                })
+                .strict(),
+            ]),
+          })
+          .strict()
+          .parse(payload);
+        return service.botRoleAccess.setScope(human, patch);
+      }),
     botVisibility: (payload: unknown) =>
       call((service) =>
         service.bots.view(human, z.object({ slug: z.string() }).parse(payload).slug),
@@ -169,6 +232,14 @@ export function createTeamBridge(
       call((service) =>
         service.setMode(human, z.object({ enabled: z.boolean() }).parse(payload).enabled),
       ),
+    teamMemberSettingsSet: (payload: unknown) =>
+      call((service) => {
+        const { inviteLifetimeMinutes, defaultRoleId } = memberSettingsPatchSchema.parse(payload);
+        return service.setMemberSettings(human, {
+          ...(inviteLifetimeMinutes === undefined ? {} : { inviteLifetimeMinutes }),
+          ...(defaultRoleId === undefined ? {} : { defaultRoleId }),
+        });
+      }),
     ownerPasswordSignIn: (_payload: unknown) =>
       call((service) => service.ownerPasswordSignIn(human)),
     ownerPasswordSignInSet: (payload: unknown) =>

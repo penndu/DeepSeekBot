@@ -31,6 +31,7 @@ import * as environments from '../src/client/environment-panel.js';
 import * as docking from '../src/client/dock-panels.js';
 import * as accountEnvironments from '../src/client/account-environments.js';
 import * as ownerSources from '../src/client/remote-hosts.js';
+import * as compatibility from '../src/client/host-compatibility.js';
 
 interface Spec {
   name: string;
@@ -134,6 +135,7 @@ function createScoped(specs: Spec[], disposed: Spec[], withSettings = false, wit
       subscribe: () => () => undefined,
     },
     provide: () => () => undefined,
+    on: () => () => undefined,
     effect: (callback: () => unknown) => {
       callback();
       return () => undefined;
@@ -149,6 +151,45 @@ function createScoped(specs: Spec[], disposed: Spec[], withSettings = false, wit
 }
 
 describe('client apply', () => {
+  it.each([
+    ['0.2.4-alpha.1', false, 'unsupported-dsh-version'],
+    ['0.2.3-alpha.3', true, 'plugin-not-loaded'],
+  ] as const)(
+    'stops roster startup on %s when Channels are unavailable',
+    async (dshVersion, supported, code) => {
+      const readCompatibility = vi
+        .spyOn(compatibility, 'readLocalHostCompatibility')
+        .mockResolvedValue({ dshVersion, supported });
+      const call = vi.fn(async (_channel: string, endpoint: string) => {
+        if (endpoint === 'botharness/list')
+          throw new Error('transport failure for /api/botharness/list: HTTP 404');
+        return { ok: true, value: { bots: [], channels: [] } };
+      });
+      const mountLive = vi.fn();
+      const ctx = {
+        ...createScoped([], []),
+        connection: { rpc: { call } },
+        effect(effect: () => unknown, name?: string) {
+          if (name?.includes('live subscription') || name?.includes('activity subscription'))
+            mountLive();
+          else effect();
+        },
+      };
+      try {
+        apply(ctx as never);
+        await vi.waitFor(() => expect(store.getSnapshot().error).toEqual({ code, dshVersion }));
+        expect(call.mock.calls.some(([, endpoint]) => endpoint === 'botharness/list')).toBe(
+          supported,
+        );
+        expect(readCompatibility).toHaveBeenCalledTimes(1);
+        expect(mountLive).not.toHaveBeenCalled();
+      } finally {
+        store.setRosterStatus('idle', undefined);
+        readCompatibility.mockRestore();
+      }
+    },
+  );
+
   it.each(['member', 'admin'])('does not register Owner environments in the %s page', (role) => {
     vi.stubGlobal('__DSH_REMOTE_ACCESS__', { owner: false, role });
     const create = vi.spyOn(environments, 'createEnvironmentPanel');

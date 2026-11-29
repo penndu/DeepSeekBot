@@ -2,14 +2,21 @@ import type { BotHarnessKey } from '../locale.js';
 import type { TeamMember, TeamModeView } from '../team-bridge.js';
 import { MANAGE_MEMBERS, MANAGE_ROLES, canManage, type TeamRole } from '../team-roles-bridge.js';
 
-export type TeamSectionGroupId = 'people' | 'resources' | 'permissions';
+export type TeamSectionGroupId = 'people' | 'resources' | 'permissions' | 'settings';
 
-export type TeamSectionId = 'members' | 'channels' | 'roles' | 'externalRoles';
+export type TeamSectionId =
+  | 'members'
+  | 'bots'
+  | 'channels'
+  | 'roles'
+  | 'externalRoles'
+  | 'imConnections';
 
 export interface TeamSectionContext {
   readonly view: TeamModeView | undefined;
   readonly roles: readonly TeamRole[];
   readonly members: readonly TeamMember[];
+  readonly imConnections?: boolean;
 }
 
 export interface TeamSectionGroup {
@@ -25,12 +32,14 @@ export interface TeamSection {
   readonly priority: number;
   visible(context: TeamSectionContext): boolean;
   count(context: TeamSectionContext): number | undefined;
+  status?(context: TeamSectionContext): BotHarnessKey | undefined;
 }
 
 export const TEAM_SECTION_GROUPS: readonly TeamSectionGroup[] = [
   { id: 'people', label: 'team.workbench.section.people' },
   { id: 'resources', label: 'team.workbench.channels.resources' },
   { id: 'permissions', label: 'team.workbench.section.permissions' },
+  { id: 'settings', label: 'team.workbench.section.settings' },
 ];
 
 export const TEAM_SECTIONS: readonly TeamSection[] = [
@@ -39,9 +48,19 @@ export const TEAM_SECTIONS: readonly TeamSection[] = [
     group: 'people',
     icon: 'users',
     label: 'team.workbench.members',
-    priority: 2,
+    priority: 0,
     visible: ({ view }) => view !== undefined && canManage(view.viewer, MANAGE_MEMBERS),
-    count: ({ members }) => members.length,
+    count: ({ view, members }) => (view?.enabled === true ? members.length : undefined),
+    status: ({ view }) => (view?.enabled === true ? undefined : 'team.workbench.membersOff'),
+  },
+  {
+    id: 'bots',
+    group: 'resources',
+    icon: 'bot',
+    label: 'team.workbench.bots.title',
+    priority: 3,
+    visible: ({ view }) => view?.enabled === true,
+    count: () => undefined,
   },
   {
     id: 'channels',
@@ -57,8 +76,8 @@ export const TEAM_SECTIONS: readonly TeamSection[] = [
     group: 'permissions',
     icon: 'lock',
     label: 'team.workbench.internalRoles',
-    priority: 0,
-    visible: ({ view }) => view === undefined || canManage(view.viewer, MANAGE_ROLES),
+    priority: 2,
+    visible: ({ view }) => view?.enabled === true && canManage(view.viewer, MANAGE_ROLES),
     count: ({ roles }) => roles.length,
   },
   {
@@ -68,6 +87,15 @@ export const TEAM_SECTIONS: readonly TeamSection[] = [
     label: 'team.externalRoles.title',
     priority: 3,
     visible: ({ view }) => view?.viewer.owner === true,
+    count: () => undefined,
+  },
+  {
+    id: 'imConnections',
+    group: 'settings',
+    icon: 'messages-square',
+    label: 'team.imConnections.title',
+    priority: 4,
+    visible: ({ view, imConnections }) => imConnections === true && view?.viewer.owner === true,
     count: () => undefined,
   },
 ];

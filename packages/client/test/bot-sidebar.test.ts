@@ -6,6 +6,7 @@ import { act, createElement, Profiler } from 'react';
 import { createRoot } from 'react-dom/client';
 import { describe, expect, it, vi } from 'vitest';
 import { BotSidebar } from '../src/client/bot-sidebar.js';
+import type { RosterHostFailure } from '../src/client/host-compatibility.js';
 import { zh, zhTranslate } from '../src/client/locale.js';
 import { formatChannelListTime } from '../src/client/channel-row-status.js';
 import { store } from '../src/client/store.js';
@@ -102,6 +103,29 @@ vi.mock('@deepseek-ai/dsh-client-ui-primitives', async () => {
 });
 
 describe('bot sidebar rows', () => {
+  it.each<RosterHostFailure>([
+    { code: 'unsupported-dsh-version', dshVersion: '0.2.4-alpha.1' },
+    { code: 'plugin-not-loaded', dshVersion: '0.2.2-rc.5' },
+    { code: 'plugin-not-loaded', dshVersion: undefined },
+  ])('keeps $code ($dshVersion) available in the collapsed Channel list panel', (failure) => {
+    store.setRoster([], [FLAT_CHANNEL]);
+    store.setRosterStatus('error', failure);
+    const container = document.createElement('div');
+    container.innerHTML = renderSidebar();
+    const message = container.querySelector('[role="alert"]')?.textContent;
+    expect(message).toContain(failure.dshVersion ?? 'Profile');
+
+    captured.tooltipLabels.length = 0;
+    container.innerHTML = renderSidebar(false);
+    const rail = container.querySelector('.bh-region-rail');
+    const names = [...(rail?.querySelectorAll('button') ?? [])].map((button) =>
+      button.getAttribute('aria-label'),
+    );
+    expect(names).toContain(message);
+    expect(captured.tooltipLabels).toContain(message);
+    expect(rail?.querySelector(`button[data-channel-id="${FLAT_CHANNEL.id}"]`)).not.toBeNull();
+  });
+
   it('shows only the latest message time at the right of DM and Group titles', () => {
     const latestAt = '2026-10-10T14:25:00.000Z';
     const latestMessage = {

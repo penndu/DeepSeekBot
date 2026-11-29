@@ -1,10 +1,13 @@
-import type { HostSessionFolderLook } from '@botharness/host-protocol/host-sessions';
+import { execFileSync } from 'node:child_process';
+import { mkdirSync, realpathSync } from 'node:fs';
+import { join } from 'node:path';
 import { describe, expect, it, vi } from 'vitest';
 import { createCore } from '../src/core.js';
 import { humanContext, OWNER_HUMAN_CONTEXT, type HumanContext } from '../src/humans/context.js';
 import {
   withNativeSessionAttention,
   type NativeSessionAttentionEntry,
+  type NativeSessionFolder,
 } from '../src/features/activity/native-session-attention.js';
 import type { HumanAttentionItem, HumanAttentionQuery } from '../src/runtime/human-attention.js';
 import { notificationAttentionPage } from '../src/runtime/notification-attention.js';
@@ -39,7 +42,7 @@ function setup(
   options: {
     enabled?: boolean;
     entries?: NativeSessionAttentionEntry[];
-    folderLook?: (cwd: string) => HostSessionFolderLook | undefined;
+    folder?: (cwd: string) => NativeSessionFolder;
   } = {},
 ) {
   const list = vi.fn<HumanAttentionQuery['list']>((_human, input) => ({
@@ -61,7 +64,7 @@ function setup(
     source: () => ({ list: () => options.entries ?? [entry()], subscribe: () => () => {} }),
     enabled: () => enabled,
     owner,
-    ...(options.folderLook === undefined ? {} : { folderLook: options.folderLook }),
+    ...(options.folder === undefined ? {} : { folder: options.folder }),
   });
   return { query, list, status, setEnabled: (value: boolean) => (enabled = value) };
 }
@@ -99,17 +102,73 @@ describe('native Session attention in Activity', () => {
     }
   });
 
-  it('carries the folder look of the Session folder, and none for a folder without one', () => {
+  it('carries the project and look of the Session folder, and neither for a plain folder', () => {
     const look = { color: 'purple', icon: { kind: 'emoji', emoji: '🧪' } } as const;
+    const project = { key: 'remote:github.com/acme/site', name: 'Site', root: '/work/site' };
     const { query } = setup({
       entries: [entry(), entry({ requestId: 'event-2', cwd: '/work/plain' })],
-      folderLook: (cwd) => (cwd === '/work/site' ? look : undefined),
+      folder: (cwd) => (cwd === '/work/site' ? { project, look } : {}),
     });
     const native = query
       .list(OWNER_HUMAN_CONTEXT, { category: 'action', source: 'native' })
       .items.map((item) => item.nativeSession);
-    expect(native[0]?.folderLook).toEqual(look);
+    expect(native[0]).toMatchObject({ project, folderLook: look });
     expect(native[1]).not.toHaveProperty('folderLook');
+    expect(native[1]).not.toHaveProperty('project');
+  });
+
+  it('names a worktree request by its repository and shows the main checkout look', async () => {
+    const base = realpathSync(createTempRoot('native-attention-project-'));
+    const git = (cwd: string, ...args: string[]) =>
+      execFileSync(
+        'git',
+        [
+          '-c',
+          'user.name=t',
+          '-c',
+          'user.email=t@example.com',
+          '-c',
+          'init.defaultBranch=main',
+          ...args,
+        ],
+        {
+          cwd,
+          stdio: 'ignore',
+          windowsHide: true,
+          env: { ...process.env, GIT_CONFIG_GLOBAL: '/dev/null' },
+        },
+      );
+    const main = join(base, 'shop');
+    mkdirSync(main);
+    git(main, 'init', '-q');
+    git(main, 'remote', 'add', 'origin', 'git@github.com:acme/Shop.git');
+    git(main, 'commit', '-q', '--allow-empty', '-m', 'init');
+    const worktree = join(base, 'shop-wt-login');
+    git(main, 'worktree', 'add', '-q', '-b', 'login', worktree);
+    const core = createCore({ dshHome: join(base, 'home') });
+    const current = () =>
+      core.humanAttention.list(OWNER_HUMAN_CONTEXT, { source: 'native' }).items[0]?.nativeSession;
+    const stop = core.contributeNativeSessionAttention({
+      list: () => [entry({ cwd: worktree, folderName: 'shop-wt-login' })],
+      subscribe: () => () => {},
+    });
+    try {
+      await vi.waitFor(() =>
+        expect(current()?.project).toEqual({
+          key: 'remote:github.com/acme/shop',
+          name: 'Shop',
+          root: main,
+          worktree: 'shop-wt-login',
+        }),
+      );
+      core.workspaceLooks.set(main, { color: 'purple' });
+      expect(current()?.folderLook).toEqual({ color: 'purple' });
+    } finally {
+      stop();
+      core.live.close();
+      await core.runtime.close();
+      core.operationalDatabase.close();
+    }
   });
 
   it('adds native requests to notification discovery only when the read asks and the switch is on', () => {

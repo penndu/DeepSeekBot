@@ -4,6 +4,7 @@ import { mountActivityLive } from './activity-live.js';
 import { loadActivitySnapshot, loadJournalPage, type BridgeCall } from './bridge.js';
 import { installChannelFollow, mountChannelLive, mountRosterLive } from './channel-live.js';
 import { reportFailure } from './diagnostic-log.js';
+import { readLocalHostCompatibility } from './host-compatibility.js';
 import {
   CHANNEL_REMOTE_DESCRIPTOR,
   COMPANION_REMOTE_DESCRIPTOR,
@@ -17,19 +18,56 @@ import {
   type SnapshotNamespace,
 } from './live-snapshots.js';
 import { installTypedLive } from './messaging-defaults-live.js';
+import { loadRosterConfig } from './roster-config.js';
+import { migrateLegacyRoster, type RosterMigrationOptions } from './roster-migration.js';
 import { store } from './store.js';
 
-export function mountClientLive(
+interface ClientLiveOptions {
+  actions: BridgeActions;
+  call: BridgeCall;
+  setCompanionSource(source: ((url: string) => CompanionSource) | undefined): void;
+}
+
+export function mountClientRoster(
   ctx: ClientContext,
-  {
-    actions,
-    call,
-    setCompanionSource,
-  }: {
-    actions: BridgeActions;
-    call: BridgeCall;
-    setCompanionSource(source: ((url: string) => CompanionSource) | undefined): void;
-  },
+  options: ClientLiveOptions &
+    Pick<RosterMigrationOptions, 'storage' | 'remapSortModes'> & {
+      member: boolean;
+    },
+): void {
+  const { actions, member, storage } = options;
+  ctx.effect(() => {
+    store.setConfig(loadRosterConfig(storage));
+    const controller = new AbortController();
+    const { signal } = controller;
+    const load = async (): Promise<void> => {
+      const compatibility = member ? undefined : await readLocalHostCompatibility(signal);
+      if (signal.aborted) return;
+      if (compatibility?.supported === false) {
+        store.setRosterStatus('error', {
+          code: 'unsupported-dsh-version',
+          dshVersion: compatibility.dshVersion,
+        });
+        return;
+      }
+      const outcome = await actions.load(signal, compatibility?.dshVersion);
+      if (signal.aborted || outcome === 'plugin-not-loaded') return;
+      mountClientLive(ctx, options);
+      const migration = await migrateLegacyRoster(options);
+      if (migration === 'migrated') await actions.refreshRoster(signal);
+      if (signal.aborted) return;
+      await actions.ensureChannelPins();
+      if (signal.aborted) return;
+      await actions.ensureFlatTopOrder();
+    };
+    void load();
+    return () => controller.abort();
+  }, 'botharness: roster load');
+}
+
+function mountClientLive(
+  ctx: ClientContext,
+  { actions, call, setCompanionSource }: ClientLiveOptions,
 ): void {
   ctx.effect(
     () => (typeof EventSource === 'undefined' ? () => {} : mountChannelLive(store, actions)),

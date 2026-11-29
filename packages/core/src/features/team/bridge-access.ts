@@ -119,6 +119,8 @@ export function guardHumanBridge(
         if (
           deps.team &&
           [
+            'botAccessRoles',
+            'botInternalMembers',
             'botVisibility',
             'botVisibilitySet',
             'botSwitches',

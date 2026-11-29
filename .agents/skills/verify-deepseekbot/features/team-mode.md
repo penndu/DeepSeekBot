@@ -5,6 +5,7 @@
 - `packages/core/src/features/team/**`
 - `packages/core/src/team/**`
 - `packages/core/src/team-policy/**`
+- `packages/host-protocol/src/team-member-settings.ts`
 - `packages/client/src/client/team-*`
 - `packages/client/src/client/team-workbench/**`
 - `packages/client/src/client/role-policy-field.tsx`
@@ -32,7 +33,8 @@
 
 ## Sub-features
 
-- S1: Owner turns on Team mode in Bot settings › Team; with no Owner password the switch first asks for one ("Save and turn on"). The Owner can allow plain HTTP only through a warned confirmation.
+- S1: Owner turns on internal member mode (formerly Team mode) in the Team workbench › People › Internal members; with no Owner password the switch first asks for one ("Save and turn on"). Bot settings › Team keeps only a "Manage in Team workbench" link. The Owner can allow plain HTTP only through a warned confirmation in Internal member settings.
+- S14 (#5489): Off, the Internal members nav item reads "Off", the page is an empty state with the switch, and Internal roles and Channels are hidden. On, the list shows "Copy invite link" (copies the first `memberUrls` entry) and "Invite member" (the add-member dialog). The gear opens Internal member settings in the detail column (back arrow returns): HTTP sign-in, invite link expiry, default role for new members, execution isolation and Turn off. Opening the page never writes settings; unset values show 10 minutes and `member`. Canonical state: `team-mode status` → `memberSettings`, `team-mode member-settings --invite-lifetime-minutes <m> --default-role <roleId>`; after Turn off, `members list` shows members `suspended`.
 - S2: Owner adds a member (name + username); the one-time password is shown once with a Copy button and is never shown again. A group's settings show a "Public channel" switch to the Owner.
 - S3: A member opens `/botharness-device/team/` over Host-known HTTPS in another browser, signs in, and must replace the one-time password before anything else (the dialog cannot be dismissed; the Host refuses other calls with `password-change-required`).
 - S4: A member sees only Tobs: the page enters Bot mode with no exit to the native shell; Bot settings lists Profile, General, Appearance, Notifications, Keyboard shortcuts and Team; the New menu offers channel and channel section, with no Browse channels entry. DSH-native calls are refused (`remote-access/denied`). Team › Account offers Sign out, which ends only that grant.
@@ -51,10 +53,13 @@
 
 - S12 (#5491): In Team → Channels → Permissions, set who has the Wake a Bot with @mention action. Open the Bots tab and set a Bot's audience or no-response list, then reopen it to verify the saved settings. Mobile exposes the per-Bot controls in Group profile → Bots. `node scripts/e2e-team-security.mjs --launch --scenario C9` uses the authenticated CLI to test mentions and plain messages in all-message wake mode. A denied message stays visible without a Bot delivery. An allowed message completes a Turn. The same member can still wake the Bot in a second Channel where they are eligible.
 - S13 (#5492): Run `node scripts/e2e-team-security.mjs --launch --scenario C10` on an isolated Host. The authenticated CLI checks that a fresh Channel and an unrelated policy edit retain legacy access, then drives explicit opt-in, view-only, masked and deciding roles, and the opaque tool requirement for the owner of a member Bot.
+- S14 (#5490): Host Owner opens Team → 设置 → IM 连接. Every Bot's App Bindings are listed in Bot groups, with platform logos and status tags. The list reads `saved` first, then `status`. A Bindings row whose Provider is offline stays listed as 暂不可用. 新增连接 picks a Bot and opens that Bot's existing bind dialog. 打开连接设置 opens the Bot DM's External identities settings. Bot settings › IM 应用 links back to the section. A Host Member does not see the section.
+
+- S13 (#5487): In Team → Resources → Bots, search the Bot list and open a Bot's Roles tab. It lists every role that can use the Bot with its source (All members, All Bots or Selected) and shows invited members to callers with `members.manage`; a private Bot says only its owner can use it. In Team → Internal roles, open a role's Bots this role can use. Pick All Bots or Selected Bots, toggle a role-audience Bot and Save; Bots open to everyone or to invited people stay read-only with the reason. Confirm with `roles bot-scope <roleId>` and `bots access-roles <slug>`, then `--as` a role holder to open a DM with the Bot. Open the Selected Bots editor with a delegated role manager, grant that manager access to another selected Bot through a separate role, and verify the original save gets `stale-role` and the new Bot keeps its grant.
 
 ## How to get to it (user POV)
 
-Owner: Bot settings › Team. Member: open the address under Team › Sign-in › Address in a browser on another machine, sign in, choose a new password, then open the public channel from the list.
+Owner: Team workbench › People › Internal members (Bot settings › Team links there). Member: open the address under Team › Sign-in › Address in a browser on another machine, sign in, choose a new password, then open the public channel from the list.
 
 ## Driving it with verify-app
 
@@ -91,7 +96,13 @@ M14 canonical verification: launch `m14-logic` and run `doctor`; enable Team mod
 
 #5486 Group Channel permission table: turn Team mode on and open Team → Channels. Filter by each visibility and open a Group's Members and Permissions tabs. Add a Member Role row, deny posting, and read the saved table using `channels policy <id>`. Try `channels send <id> --body-stdin --as <username>` as a joined Human who holds the Member Role and check for `channel-post-restricted`. Promote that member to Channel admin and repeat the send successfully. Capture the workbench in light and dark.
 
+#5489 Internal member settings: use `team-mode status` on a fresh Host and read `memberSettings`. Save the Owner password and enable Team mode. Run `team-mode member-settings --invite-lifetime-minutes 60 --default-role <roleId>` with a Host Role from `roles list`. Create a member without `--role-ids` and verify its role. Run `members invite <username>` and check `expiresAt` is an hour after issue. After the member replaces the initial password, try the settings update with `--as <username>` and check it refuses a role without `team.settings`. Turn Team mode off and confirm members are suspended and their grants revoked. Capture the workbench in light and dark after the Client wiring lands.
+
+#5493 role Channels and Bot internal members: turn Team mode on, create a role, a public Group, a roles Group listing that role, a private Group and a Group whose permission table has a row for that role. Open Team → 内部角色 and pick the role. Its 频道 card lists the public and roles Groups under 自动加入 and the overridden Group under 单独设置过权限, never the private Group, and says 私有频道靠邀请，不随角色. Compare it with `roles channels <roleId>`. Change a Group's visibility with `channels visibility <id>` and check that the card follows without a reload. 打开权限 opens that Group on its 权限 tab. Open Team → Bot, pick a Bot in a Group and open 内部成员. Compare 能私聊的成员, 最近的互动 and 所在频道 with `bots channels <slug>`; 打开频道 opens the Group on its Bot tab. Capture both in light and dark.
+
 #5488 Host external roles: seed two Bots, bind a synthetic IM app to each and approve pairings with a Bot-scoped role and an all-Bots role, then block one paired contact. Open Team → 外部角色. A migrated role shows only its original Bot switched on, and the all-Bots role shows 全部 Bot. Turn on a second Bot, deny a pairing capability, save a behavior rule and create a role from the dialog. Read each change back with `external-roles`. Check that the Contacts tab shows each holder's status as `external-contact-access <bot-id> --binding <binding-id> --actor <actor-id>` reports it. Capture simple and advanced layouts in light and dark. The verify-app `--bot-mode` pointer click may not enter Bot mode in headless Chromium; dispatch a DOM click on the Bot mode row instead.
+
+#5490 IM connections: seed two Bots on an isolated Host and load a synthetic IM Provider with several accounts through the profile's `cordis.patch.yml`. Bind one account to each Bot with that fixture's canonical owner, then take one Provider offline. Open Team → IM 连接 and compare each row's status with `im-connections --read-mode status`. Add a connection through 新增连接 and confirm the new row and the `im-connections` readback. Open 打开连接设置 from a row and confirm the Bot's External identities settings open. Capture the section in light and dark.
 
 Managed Tailscale qualification: launch a named isolated Host, save private Serve configuration before publication, run `phone-route-publish --confirm`, verify its mapping targets the new ingress rather than the main Host port, and sign in with the invitation fingerprint at `/botharness-device/team/device-sign-in`. Use a private password file; record only the HTTP status and credential presence. Run `phone-route-disable --confirm`, stop the owned Host and verify unrelated mappings are unchanged. Automated tests use a fake Tailscale command; never run automated tests against machine Serve configuration.
 
