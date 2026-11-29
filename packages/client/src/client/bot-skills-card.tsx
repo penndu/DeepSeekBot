@@ -13,6 +13,7 @@ import type { BotHarnessTranslate } from './locale.js';
 import { MarketplaceFileReader, markdownBody } from './market-files.js';
 import type { MarketplaceSkill } from '@botharness/host-protocol/marketplace-skill';
 import { MarketSkillDialog } from './market-skill-dialog.js';
+import { ConnectSkillApp, type SkillConnectActions } from './market-skill-external.js';
 import {
   MarketSkillPublishDialog,
   MarketSkillReplaceDialog,
@@ -26,7 +27,7 @@ export interface BotSkillsSource {
   read(name: string): Promise<SkillDetailView>;
   remove(name: string): Promise<void>;
   subscribe?(listener: () => void): () => void;
-  publish?: { bot: string; actions: SkillListingActions };
+  publish?: { bot: string; actions: SkillListingActions; connect?: SkillConnectActions };
 }
 
 function SkillRows({
@@ -298,6 +299,9 @@ export function BotSkillsCard({
   const [state, setState] = useState<ListState>({ status: 'loading' });
   const [attempt, setAttempt] = useState(0);
   const [open, setOpen] = useState<string | undefined>(undefined);
+  const [adding, setAdding] = useState(false);
+  const [connecting, setConnecting] = useState<string>();
+  const publish = source.publish;
   const root = useMountedResource<HTMLDivElement>(() => {
     let live = true;
     let generation = 0;
@@ -346,6 +350,44 @@ export function BotSkillsCard({
         <div className="bh-profile-empty">{t('skills.empty', { name: botName })}</div>
       ) : (
         <SkillRows skills={state.skills} t={t} onOpen={setOpen} />
+      )}
+      {open !== undefined || publish === undefined ? null : (
+        <ActionGroup>
+          <ActionButton
+            icon="plus"
+            aria-haspopup="dialog"
+            data-skill-add-link=""
+            onClick={() => setAdding(true)}
+          >
+            {t('market.skills.link.addOpen')}
+          </ActionButton>
+        </ActionGroup>
+      )}
+      {publish === undefined || !adding ? null : (
+        <MarketSkillDialog
+          link=""
+          bot={publish.bot}
+          actions={publish.actions}
+          t={t}
+          onClose={() => setAdding(false)}
+          onAdded={() => setAttempt((n) => n + 1)}
+          onConnect={
+            publish.connect === undefined
+              ? undefined
+              : (service) => {
+                  setAdding(false);
+                  setConnecting(service);
+                }
+          }
+        />
+      )}
+      {publish?.connect === undefined || connecting === undefined ? null : (
+        <ConnectSkillApp
+          actions={publish.connect}
+          service={connecting}
+          t={t}
+          onClose={() => setConnecting(undefined)}
+        />
       )}
     </div>
   );

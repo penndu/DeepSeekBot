@@ -1494,10 +1494,16 @@
     },
     {
       "id": "marketplace-yours",
-      "description": "Marketplace Yours: the Marketplace Skills added to editable Bots or globally, and the app connections that need reconnecting.",
+      "description": "Marketplace Yours: the Marketplace Skills added to editable Bots or globally, their update badge and reviewed diff-then-update, and the app connections that need reconnecting.",
       "scope": "Local Host",
       "surfaces": ["setting:packages/client/src/client/market-yours.tsx:{account.name}"],
-      "commands": ["skills-added", "connectors", "connector-reconnect"]
+      "commands": [
+        "skills-added",
+        "skills-diff",
+        "skills-update",
+        "connectors",
+        "connector-reconnect"
+      ]
     },
     {
       "id": "app-connectors",
