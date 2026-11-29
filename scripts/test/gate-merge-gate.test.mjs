@@ -7,7 +7,7 @@ import { afterEach, expect, it } from 'vitest';
 import { addWorktree, makeCandidate, tokenAuthEnv, worktreeGitMounts } from '../gate/candidate.mjs';
 import { containerArgs, THIN_GATE_JOBS } from '../gate/jobs.mjs';
 import { delegatedLanding } from '../gate/client.mjs';
-import { createGate, jobStages } from '../gate/coordinator.mjs';
+import { createGate, forStore, jobStages } from '../gate/coordinator.mjs';
 import { readOnlyGitHub } from '../gate/github.mjs';
 import { exportLockInputs, lockInputsKey, storePlan } from '../gate/store.mjs';
 import { openLedger } from '../gate/ledger.mjs';
@@ -464,4 +464,11 @@ it('runs jobs that share a stage together and fails on any of them', async () =>
   const entry = gate.status(7);
   expect(entry).toMatchObject({ status: 'failed', reason: 'job:format' });
   expect(entry.runs[0].jobs.map((job) => job.name)).toEqual(['lint', 'format']);
+});
+
+it('skips the release-age registry check only when the dependency set matches main', () => {
+  const [install] = THIN_GATE_JOBS;
+  expect(forStore(install, 'shared').argv).toContain('--config.minimum-release-age=0');
+  expect(forStore(install, 'private').argv).not.toContain('--config.minimum-release-age=0');
+  expect(install.argv).not.toContain('--config.minimum-release-age=0');
 });

@@ -21,6 +21,7 @@ export const THIN_GATE_JOBS = [
     ],
     timeoutMs: 15 * 60_000,
     store: 'write',
+    sharedStoreArgv: ['--config.minimum-release-age=0'],
   },
   { name: 'lint', argv: ['pnpm', 'lint'], timeoutMs: 15 * 60_000, stage: 'checks' },
   { name: 'format', argv: ['pnpm', 'format:check'], timeoutMs: 5 * 60_000, stage: 'checks' },

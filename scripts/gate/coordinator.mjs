@@ -26,6 +26,11 @@ export class GateRefusal extends Error {
   }
 }
 
+export function forStore(job, mode) {
+  if (mode !== 'shared' || !job.sharedStoreArgv) return job;
+  return { ...job, argv: [...job.argv, ...job.sharedStoreArgv] };
+}
+
 export function jobStages(jobs) {
   const stages = [];
   jobs.forEach((job, index) => {
@@ -150,7 +155,16 @@ export function createGate({
       for (const stage of jobStages(jobs)) {
         const results = await Promise.all(
           stage.map((job) =>
-            runJob({ job, dir, runId, runner, image, logDir, gitMounts, storeDir: store.dir }),
+            runJob({
+              job: forStore(job, store.mode),
+              dir,
+              runId,
+              runner,
+              image,
+              logDir,
+              gitMounts,
+              storeDir: store.dir,
+            }),
           ),
         );
         stage.forEach((job, index) =>
