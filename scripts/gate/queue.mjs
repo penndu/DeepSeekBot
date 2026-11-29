@@ -20,7 +20,9 @@ export function foldEntries(events) {
     }
     const entry = entries.get(event.pr);
     if (!entry || event.entrySeq !== entry.queuedSeq) continue;
-    if (event.kind === 'dropped') Object.assign(entry, { status: 'dropped', reason: event.reason });
+    if (event.kind === 'dropped') {
+      Object.assign(entry, { status: 'dropped', reason: event.reason, paths: event.paths ?? [] });
+    }
     if (event.kind === 'attempt-failed') {
       entry.failures += 1;
       Object.assign(entry, { retryAt: event.retryAt, reason: event.reason });

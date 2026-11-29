@@ -357,7 +357,11 @@ it('drops pull requests that touch human merge guardrail paths', async () => {
   });
   await gate.queue({ pr: 7, sha: openPr(7, 'secret.txt', 'key\n'), by: 'coordinator' });
   await drain(gate);
-  expect(gate.status(7)).toMatchObject({ status: 'dropped', reason: 'needs-human' });
+  expect(gate.status(7)).toMatchObject({
+    status: 'dropped',
+    reason: 'needs-human',
+    paths: ['secret.txt'],
+  });
 });
 
 it('refuses needs-human labelled pull requests at the queue', async () => {

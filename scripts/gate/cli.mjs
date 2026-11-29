@@ -43,6 +43,7 @@ export function describe(entry) {
   const run = latestRun(entry);
   const lines = [`PR #${entry.pr} ${entry.status} (head ${entry.sha.slice(0, 12)}, ${entry.lane})`];
   if (entry.reason) lines.push(`Reason: ${entry.reason}`);
+  if (entry.paths?.length) lines.push(`Paths: ${entry.paths.join(', ')}`);
   if (run) {
     lines.push(`Run ${run.runId}: candidate ${run.candidate ?? 'none'} on main ${run.base}`);
     for (const job of run.jobs) {
