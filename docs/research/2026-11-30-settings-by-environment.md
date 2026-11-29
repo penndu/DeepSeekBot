@@ -449,6 +449,14 @@ Bot 私聊的设置条目（`channel-sidebar-builtins.tsx:632-776`）如下。�
   - 离线时显示「重连」，点了以后恢复内容。
   - 侧栏滚到底，选择器仍然可见。
 
+**S2 的移动端后续（Mobile follow-ups，单独排期）**
+
+手机的设置页已经有自己的环境行（`settings-environment`），选中的环境会显示在设置首页。S2 在 Web 和桌面端做的两件事，手机上还没有：
+
+- 环境行的选择器里加「连接其他电脑」：放在最后一项，直接进入已有的连接流程。iOS 用 pull-down menu，Android 用 exposed dropdown menu，与现有的环境选择器一致。
+- 切换 Host 时停在同一页：在某个设置页里切换环境，如果另一台 Host 也有这一页，就留在这一页；没有就回到「模型」。对应关系读同一份 `settings-catalog`（`twin`、`sectionForHost`），不在手机端另写一份。
+- 验收：iOS 和 Android 各录一段从「自动审批」切到另一台 Host、仍停在「自动审批」的操作；从环境行进入「连接其他电脑」并回到设置。按 [device QA](../agents/device-qa.md) 排队，在模拟器和真机上分别记录。
+
 **S3 Team 可见性跟随权限（M2）**
 
 - 内容：
