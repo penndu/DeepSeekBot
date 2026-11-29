@@ -3,6 +3,7 @@ import type { DatabaseSync } from 'node:sqlite';
 import { readMessagingIdentity, type MessagingIdentity } from '../identity.js';
 import type { PairingRequest } from '../pairing.js';
 import { platformPeople } from './people.js';
+import { contactId, hasGlobalContactIds } from '../contact-identity.js';
 import { coversBot } from '../../team-policy/external-contact.js';
 import { readExternalRoleForBot } from './roles.js';
 
@@ -23,31 +24,37 @@ export function externalContactRoles(
     local && localRole && (!event || contactRoleAppliesToEvent(local, event))
       ? [{ pairing: local, role: localRole }]
       : [];
-  if (target.platform !== 'slack' || !target.contactWorkspaceId) return roles;
+  const global = hasGlobalContactIds(target.platform);
+  if (!global && (target.platform !== 'slack' || !target.contactWorkspaceId)) return roles;
   const rows = db
     .prepare(`SELECT p.body, p.bot_slug FROM messaging_pairings p
     JOIN messaging_bindings b ON b.id = p.binding_id AND b.bot_slug = p.bot_slug
     WHERE p.actor_id = ? AND p.purpose = 'conversation' AND p.status = 'approved'
-      AND b.provider_id = ? AND b.platform = ? AND b.contact_workspace_id = ?
-      AND b.bot_slug <> ? AND b.revoked_at IS NULL
+      AND json_extract(p.body, '$.chatScope') = 'role'
+      AND b.platform = ? AND b.id <> ? AND b.revoked_at IS NULL
+      AND (? OR (b.provider_id = ? AND b.contact_workspace_id = ?))
     ORDER BY p.rowid`)
     .all(
       actorId,
-      target.providerId,
       target.platform,
-      target.contactWorkspaceId,
-      target.botSlug,
+      target.id,
+      Number(global),
+      target.providerId,
+      target.contactWorkspaceId ?? null,
     ) as { body: string; bot_slug: string }[];
+  const targetContact = contactId(target, actorId);
   const seen = new Set(roles.map(({ role }) => role.id));
   for (const row of rows) {
     const pairing = JSON.parse(row.body) as PairingRequest;
     const role = readExternalRoleForBot(db, target.botSlug, pairing.roleId);
+    const source = readMessagingIdentity(db, pairing.bindingId);
     if (
       !role ||
       !coversBot(role.botScope, row.bot_slug) ||
       (event && !contactRoleAppliesToEvent(pairing, event)) ||
       seen.has(role.id) ||
-      !readMessagingIdentity(db, pairing.bindingId).enabled
+      !source.enabled ||
+      contactId(source, actorId) !== targetContact
     )
       continue;
     seen.add(role.id);

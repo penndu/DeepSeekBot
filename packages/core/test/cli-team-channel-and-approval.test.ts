@@ -429,3 +429,38 @@ describe('M7 CLI parity', () => {
     },
   );
 });
+
+it('runs pairing requests through the selected Human context', async () => {
+  const f = await host();
+  const args = ['pairing-requests', '--bot-slugs', 'ada, bea'];
+  expect((await run(f.url, args)).status).toBe(0);
+  expect(f.calls.at(-1)?.input).toMatchObject({
+    method: 'botharness/pairingRequests',
+    payload: { args: { botSlugs: ['ada', 'bea'] } },
+  });
+  expect((await run(f.url, [...args, '--as', 'bob'])).output).toMatchObject({
+    error: { code: 'remote-access/denied' },
+  });
+  expect(f.calls.at(-1)).toMatchObject({
+    path: '/api/botharness/team-as',
+    input: { username: 'bob', method: 'pairingRequests', args: { botSlugs: ['ada', 'bea'] } },
+  });
+});
+
+it.each(['approve', 'reject'])(
+  'keeps pairing review %s scoped to --as during revision lookup',
+  async (decision) => {
+    const f = await host();
+    const args = ['pairing-review', 'ada', 'pending-id', '--decision', decision, '--as', 'bob'];
+    if (decision === 'approve') args.push('--role', 'some-role');
+    expect((await run(f.url, args)).output).toMatchObject({
+      error: { code: 'remote-access/denied' },
+    });
+    expect(f.calls).toMatchObject([
+      {
+        path: '/api/botharness/team-as',
+        input: { username: 'bob', method: 'messagingSnapshot', args: { slug: 'ada' } },
+      },
+    ]);
+  },
+);

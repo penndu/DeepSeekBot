@@ -82,7 +82,9 @@ export function guardHumanBridge(
         if (
           (property === 'externalRoles' ||
             property === 'externalRoleChange' ||
-            property === 'externalContactAccess') &&
+            property === 'externalContactAccess' ||
+            property === 'pairingRequests' ||
+            property === 'pairingReview') &&
           (!owner || human.caller === 'bot')
         )
           return refuse('permission-required', { permission: 'owner' });

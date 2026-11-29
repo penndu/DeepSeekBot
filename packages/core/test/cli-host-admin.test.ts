@@ -757,6 +757,7 @@ describe('pairing commands', () => {
               ...pairing,
               status: (args['input'] as { kind: string }).kind === 'approve' ? 'approved' : 'x',
             },
+            otherBotSlugs: ['bea'],
           }),
     );
     expect(
@@ -765,8 +766,8 @@ describe('pairing commands', () => {
           ['pairing-review', 'ada', pairing.id, '--decision', 'approve', '--role', role.id],
           live.url,
         )
-      ).json.pairing.status,
-    ).toBe('approved');
+      ).json,
+    ).toMatchObject({ pairing: { status: 'approved' }, otherBotSlugs: ['bea'] });
     await invoke(
       [
         'pairing-review',

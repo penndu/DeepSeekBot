@@ -338,3 +338,13 @@ Enforced by: the `messaging_binding_principal` unique index (one active Binding 
 An external contact uses the provider's verified platform, workspace and actor identity where available. Slack uses the same workspace and provider match as Host external roles. Discord uses its global user ID across Apps. Lark, Weixin, and QQ use their App Binding when their adapters provide only App-scoped actor IDs.
 
 Both Clients and the CLI use one Host operation to change the person block for a contact and Bot. A block with Bot scope applies to matching contacts across the Bot's Apps. The schema also reserves External conversation and Tobs Channel scopes. The existing App-scoped sender and conversation records retain their scope and keep their original controls.
+
+## 18. An Owner approval grants chat access within the role's Bot scope
+
+The Requests list shows pending conversation pairings on active Bots with active App Bindings. The Host Owner can filter by Bot, approve with one role that covers the requesting Bot, or reject. Approval returns the other active Bots in the role's scope. The role's scope is a preview of eligible Bots. Access still depends on a matching contact, an available App, conversation policy, and person blocks.
+
+New Owner approvals and explicit Owner re-approvals record the role scope on the pairing. Existing approvals keep their original Bot and App Binding scope. A role edit alone cannot widen a legacy pairing. A role-wide pairing uses the role's current scope, and the source approval and its App Binding must remain active. The role must still cover the original Bot. The requester must send a fresh message after approval.
+
+All Apps of a covered Bot use the contact identity from §17. Discord matches the global user ID. Slack matches the verified workspace, provider, and user ID. Lark, Weixin, and QQ actor IDs stay within their Binding. The pairing adds access where the platform supports Chat pairing. It does not add platform support. A person block overrides the role on the blocked Bot without removing access to other Bots.
+
+Pairing Reviewers can only approve or reject requests for their own Bot and App Binding. Their approvals stay within that scope, and the delegation ceiling still applies. An inherited role does not grant review or delegation authority. Each App continues to receive and reply under its own identity, as described in §16.

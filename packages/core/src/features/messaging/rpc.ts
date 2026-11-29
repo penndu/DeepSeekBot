@@ -6,7 +6,7 @@ import type { HostExternalRoleChange } from '@botharness/host-protocol/external-
 import type { MessagingConnectionsView } from '@botharness/host-protocol/messaging-connections';
 import type { ExternalSource } from '../../messaging/inbound.js';
 import { unwrapAsync } from '../../kernel/rpc-result.js';
-import type { PairingRequest, PairingReviewInput } from '../../messaging/pairing.js';
+import type { PairingReviewInput, PairingReviewResult } from '../../messaging/pairing.js';
 import type {
   SenderAccessInput,
   ThreadReceptionInput,
@@ -156,7 +156,7 @@ export function pairingReview(
   methods: MessagingBridgeMethods,
   slug: string,
   input: PairingReviewInput,
-): Promise<{ pairing: PairingRequest }> {
+): Promise<PairingReviewResult> {
   return unwrapAsync(methods.pairingReview({ slug, input }));
 }
 
@@ -452,7 +452,10 @@ export const messagingPolicyRpc = {
     return failureAlertsRetry(this.methods, slug, id);
   },
 
-  pairingReview(slug: string, input: PairingReviewInput): Promise<{ pairing: PairingRequest }> {
+  pairingRequests(query: { botSlugs?: string[] } = {}) {
+    return unwrapAsync(this.methods.pairingRequests(query));
+  },
+  pairingReview(slug: string, input: PairingReviewInput): Promise<PairingReviewResult> {
     return pairingReview(this.methods, slug, input);
   },
 

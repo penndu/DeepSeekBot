@@ -97,6 +97,7 @@ export const bridgeMethodInventory = [
   'failureAlertsSet',
   'failureAlertsTest',
   'failureAlertsRetry',
+  'pairingRequests',
   'pairingReview',
   'senderAccess',
   'cloudConnections',

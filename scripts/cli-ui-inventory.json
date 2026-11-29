@@ -1401,6 +1401,13 @@
       "commands": ["external-contacts", "external-contact-block", "external-contact-unblock"]
     },
     {
+      "id": "team-pairing-requests",
+      "description": "List pending Chat pairing requests and their count by Bot. Approve with a Host external role, re-approve an existing pairing, or reject.",
+      "scope": "Host",
+      "surfaces": [],
+      "commands": ["pairing-requests", "pairing-review"]
+    },
+    {
       "id": "team-external-roles",
       "description": "Host-level external roles in the Team workbench. List roles, their Bot scope, pairing capabilities and behavior rules with external-roles; create one with external-role-create --input-stdin and change its name, Bot scope, capabilities or behavior rules with external-role-update --input-stdin. Read a contact's live status and effective capabilities on a Bot with external-contact-access <bot-id> --binding <binding-id> --actor <actor-id>; list a Bot's pairings and their role with pairing-list <bot-id>.",
       "scope": "Host",
