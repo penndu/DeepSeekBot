@@ -70,7 +70,7 @@ export const TEAM_SECTIONS: readonly TeamSection[] = [
     label: 'team.requests.title',
     priority: 3,
     visible: ({ view }) => view?.viewer.owner === true,
-    count: ({ requests }) => requests,
+    count: ({ requests }) => (requests === 0 ? undefined : requests),
   },
   {
     id: 'bots',

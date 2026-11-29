@@ -3,6 +3,7 @@ export const zh = {
   'team.requests.search': '搜索申请',
   'team.requests.empty':
     '没有待处理的申请。外部联系人在需要配对的 Bot 上发消息后，申请会出现在这里。',
+  'team.requests.none': '没有待处理的申请',
   'team.requests.pick': '选一条申请查看详情。',
   'team.requests.wants': '想和「{bot}」对话',
   'team.requests.bot': 'Bot',
@@ -46,6 +47,7 @@ export const en = {
   'team.requests.search': 'Search requests',
   'team.requests.empty':
     'No pending requests. When an external contact messages a Bot that needs pairing, the request appears here.',
+  'team.requests.none': 'No pending requests',
   'team.requests.pick': 'Pick a request to see details.',
   'team.requests.wants': 'Wants to talk to {bot}',
   'team.requests.bot': 'Bot',

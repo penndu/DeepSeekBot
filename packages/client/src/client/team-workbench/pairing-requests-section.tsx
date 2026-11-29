@@ -245,7 +245,7 @@ export function PairingRequestsSection({
               <PanelEmptyState icon="user-plus">{t('team.workbench.loading')}</PanelEmptyState>
             ) : requests.length === 0 ? (
               <PanelEmptyState icon="user-plus">
-                {filtered ? t('team.workbench.noMatch') : t('team.requests.empty')}
+                {filtered ? t('team.workbench.noMatch') : t('team.requests.none')}
               </PanelEmptyState>
             ) : shown.length === 0 ? (
               <Note>{t('team.workbench.noMatch')}</Note>

@@ -187,6 +187,9 @@ it('shows 申请 under 人员 to the Owner only, with the pending count', () => 
     );
   expect(requests(owner)?.group).toBe('people');
   expect(requests(owner)?.count({ view: owner, roles: [], members: [], requests: 2 })).toBe(2);
+  expect(
+    requests(owner)?.count({ view: owner, roles: [], members: [], requests: 0 }),
+  ).toBeUndefined();
   expect(requests(member)).toBeUndefined();
 });
 
