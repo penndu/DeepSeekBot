@@ -278,7 +278,7 @@ it('keeps a legacy App block visible after the person block is cleared', async (
       'externalContactStatus'
     ],
   ).toBe('blocked');
-  expect(find('[data-external-contact-detail]').textContent).toContain('仍然生效');
+  expect(find('[data-external-contact-detail]').textContent).toContain('还需要去 Bot 的「IM 角色与配对」→「已屏蔽」解除');
 });
 
 it('explains a refused block inside the dialog', async () => {
@@ -299,5 +299,5 @@ it('explains a refused block inside the dialog', async () => {
   await act(async () => find('[data-external-contact-block="support"]').click());
   await act(async () => find('[role="dialog"] button[type="submit"]').click());
   await settle();
-  expect(find('[role="dialog"]').textContent).toContain('Host 所有者不能被屏蔽');
+  expect(find('[role="dialog"]').textContent).toContain('Owner 不能被屏蔽');
 });

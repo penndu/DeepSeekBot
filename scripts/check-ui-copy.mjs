@@ -31,6 +31,7 @@ const OUTSIDE_APP =
 const PLEASE_FREE = new RegExp(`${OUTSIDE_APP.source}|邀请|申请|请求|请教`, 'gu');
 const RISK_KEY = /confirm|warning|risk|danger|consent/iu;
 const SENTENCE_END = /[。！？](?=.)/gu;
+const TEAM_TERMS = 'Team 与权限的用户用语';
 
 export const RULES = {
   zhPunctuation: {
@@ -58,6 +59,30 @@ export const RULES = {
     test: (text) => /\bplease\b/iu.test(text),
     help: 'drop "Please"; say what to do',
     section: 'Please and failures',
+  },
+  zhOwner: {
+    locale: 'zh',
+    test: (text) => /负责人|Host 所有者|主人/u.test(text),
+    help: 'call the Host Owner and a Bot’s owner 「Owner」, not 负责人, Host 所有者 or 主人',
+    section: TEAM_TERMS,
+  },
+  zhAlwaysAllow: {
+    locale: 'zh',
+    test: (text) => text.includes('始终允许'),
+    help: 'say 「总是允许」, matching 「总是询问」',
+    section: TEAM_TERMS,
+  },
+  zhUnset: {
+    locale: 'zh',
+    test: (text) => /未设(?!置|默认)/u.test(text),
+    help: 'say 「跟随角色」 (or 「跟随其他角色」 on a role) instead of 未设',
+    section: TEAM_TERMS,
+  },
+  zhTeamPrivate: {
+    locale: 'zh',
+    test: (text, id) => text.includes('私密') && /^\w+:zh\.(?:team|privateAccess)\./u.test(id),
+    help: 'say 「私有」 in Team copy, not 私密',
+    section: TEAM_TERMS,
   },
   zhLong: {
     locale: 'zh',

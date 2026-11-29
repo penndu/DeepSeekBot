@@ -33,8 +33,39 @@ describe('check-ui-copy', () => {
       zhSpacing: ['client:zh.a.market'],
       zhPlease: ['client:zh.a.invite', 'client:zh.a.retry'],
       enPlease: ['client:en.a.retry'],
+      zhOwner: [],
+      zhAlwaysAllow: [],
+      zhUnset: [],
+      zhTeamPrivate: [],
       zhLong: ['client:zh.a.long'],
     });
+  });
+
+  it('holds Team copy to one term per concept', () => {
+    const team = collect(
+      `export const zh = {
+  'team.owner': '只有负责人能用',
+  'team.hostOwner': '联系 Host 所有者',
+  'team.ownerOk': 'Owner：{name}',
+  'approval.always': '始终允许',
+  'approval.alwaysOk': '总是允许',
+  'team.unset': '未设',
+  'shortcuts.unbound': '未设置',
+  'modelPreset.noDefault': '未设默认模型',
+  'team.private': '私密内容',
+  'privateAccess.channelName': '私密内容访问通知',
+  'privateInput.title': '私密信息',
+} as const;`,
+      'client',
+    );
+    const result = findings(team);
+    expect(result.zhOwner).toEqual(['client:zh.team.hostOwner', 'client:zh.team.owner']);
+    expect(result.zhAlwaysAllow).toEqual(['client:zh.approval.always']);
+    expect(result.zhUnset).toEqual(['client:zh.team.unset']);
+    expect(result.zhTeamPrivate).toEqual([
+      'client:zh.privateAccess.channelName',
+      'client:zh.team.private',
+    ]);
   });
 
   it('fixes punctuation and spacing in place, inside template literals too', () => {
