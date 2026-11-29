@@ -16,7 +16,8 @@ import { engineToolExecution } from './engine-tool-execution.js';
 import type { ToolExecution } from '@deepseek-ai/dsh-tools';
 import type { ApprovalOutcome } from '@deepseek-ai/dsh-user-approval';
 
-import { dmChannelId, type ChannelMessage } from '../channels/channel.js';
+import type { ChannelMessage } from '../channels/channel.js';
+import { dmChannelId } from '../kernel/channel-ids.js';
 import type { ChannelStore } from '../channels/store.js';
 import type { SessionOwnership, SessionOwnershipRecord } from '../sessions/ownership.js';
 import {

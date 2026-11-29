@@ -395,12 +395,7 @@ export interface MessagingProvider {
   }): Promise<{ accepted: true }>;
 }
 
-export class MessagingError extends Error {
-  constructor(readonly code: string) {
-    super(code);
-    this.name = 'MessagingError';
-  }
-}
+export { MessagingError } from '../kernel/messaging-error.js';
 
 export class MessagingProviderError extends Error {
   constructor(
