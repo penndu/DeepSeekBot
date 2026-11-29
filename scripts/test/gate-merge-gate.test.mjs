@@ -5,7 +5,7 @@ import { join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import { afterEach, expect, it } from 'vitest';
 import { addWorktree, makeCandidate, tokenAuthEnv, worktreeGitMounts } from '../gate/candidate.mjs';
-import { containerArgs } from '../gate/jobs.mjs';
+import { containerArgs, PREFETCH_JOB, THIN_GATE_JOBS } from '../gate/jobs.mjs';
 import { delegatedLanding } from '../gate/client.mjs';
 import { createGate } from '../gate/coordinator.mjs';
 import { readOnlyGitHub } from '../gate/github.mjs';
@@ -291,4 +291,15 @@ it('mounts the worktree git metadata so jobs can run git, with shared refs read-
     `${mounts[1].path}:${mounts[1].path}`,
   ]);
   expect(args[args.indexOf('--workdir') + 1]).toBe(dir);
+});
+
+it('mounts the shared pnpm store read-only for jobs and writable only for prefetch', () => {
+  const base = { image: 'img', dir: '/w', name: 'n', argv: ['pnpm'], storeVolume: 'store' };
+  const volumes = (args) => args.filter((_, index) => args[index - 1] === '--volume');
+  expect(volumes(containerArgs({ ...base, store: 'read' }))).toContain('store:/pnpm-store:ro');
+  expect(volumes(containerArgs({ ...base, store: 'write' }))).toContain('store:/pnpm-store');
+  expect(volumes(containerArgs({ ...base }))).toEqual(['/w:/w']);
+  expect(() => containerArgs({ ...base, storeVolume: undefined, store: 'read' })).toThrow('store');
+  expect(PREFETCH_JOB.argv).toContain('--ignore-pnpmfile');
+  expect(THIN_GATE_JOBS[0].argv).toContain('--offline');
 });

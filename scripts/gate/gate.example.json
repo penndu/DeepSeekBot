@@ -8,5 +8,6 @@
   "githubTokenFile": "/srv/botharness-gate/github-token",
   "runner": "docker",
   "image": "botharness-gate:local",
+  "pnpmStoreVolume": "botharness-gate-pnpm-store",
   "listen": { "host": "127.0.0.1", "port": 7468 }
 }

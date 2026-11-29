@@ -40,6 +40,26 @@ The coordinator runs as its own system user. Only that user can read the token f
 3. Start the coordinator: `node scripts/gate/cli.mjs serve --config <file>`.
 4. Expose it to the other machines over Tailscale only, never on a public interface.
 
+## Shared dependency cache
+
+Every run on a worker shares one pnpm store, the Docker volume `pnpmStoreVolume`. The volume defaults to `botharness-gate-pnpm-store`.
+
+1. **Prefetch, writable.** Before the jobs, the coordinator copies only `pnpm-lock.yaml`, `pnpm-workspace.yaml` and `patches/` from the Candidate Commit into a scratch directory. It runs `pnpm fetch --ignore-pnpmfile` there with the store writable. That step downloads only the packages the store doesn't have, and it runs no project code.
+2. **Install, read-only.** The `install` job mounts the store read-only and runs `pnpm install --frozen-lockfile --offline`, so it never touches the network or the store.
+
+Why sharing is safe:
+
+- pnpm keys every package by its integrity hash and verifies each tarball against it. A PR's lockfile can add packages to the store, but it can't change what an existing hash resolves to.
+- PR code never runs with the store writable.
+
+To reset a corrupted store, remove the volume. The next run refills it:
+
+```bash
+docker volume rm botharness-gate-pnpm-store
+```
+
+To warm a new worker, start any run.
+
 Every job runs in a fresh container with only `CI=1` in its environment. No model keys, tokens or ledger files are mounted.
 
 The gate reads PR state and fetches the repository with a read-only fine-grained token (`githubTokenFile`, Contents and Pull requests read-only, this repository only). git receives it through `GIT_CONFIG_*` environment variables, never argv. Without a token it reads anonymously, which works only while GitHub serves the repository publicly. The gate writes nothing to GitHub.

@@ -231,19 +231,19 @@ Why: a revert returns `main` to a state already known to work, so speed matters 
 
 Enforced by: not yet enforced.
 
-## Caches are layered and only main writes them
+## Caches are layered and shared, and no job writes them
 
 <a id="adr-0385"></a>
 
 CI caching has three layers:
 
 1. **Toolchain image:** Node, pnpm, browsers and fonts are pinned by container image digest.
-2. **pnpm store:** one per lockfile hash, mounted read-only into jobs.
+2. **pnpm store:** one content-addressed store per worker, shared by every run. Before a run's jobs, the coordinator runs `pnpm fetch --ignore-pnpmfile` in a container that sees only the Candidate Commit's lockfile, workspace file and patches. That container downloads only what the store lacks. Jobs then mount the store read-only and install with `--offline`.
 3. **Task-output cache:** content-addressed and signed, and self-hosted on the CI machine. A signature mismatch counts as a miss.
 
-Merge Gate jobs only read the caches. Only Post-merge Verification on `main` writes them. Adopting a task runner for the task-output cache, and choosing which one, is a separate change that must show measured savings. Test selection stays with the CI Plan.
+Merge Gate jobs only read the caches. The pnpm store is written only by that prefetch step, and the task-output cache only by Post-merge Verification on `main`. Adopting a task runner for the task-output cache, and choosing which one, is a separate change that must show measured savings. Test selection stays with the CI Plan.
 
-Why: content-addressed task caching with a trust boundary is the long-term practice for monorepos. Caches written by pre-merge builds can be poisoned (CVE-2025-36852). A pinned image makes runs reproducible and gives ui-visual a fixed renderer.
+Why: the dependency set barely changes between runs, and a cold install took 348 of the first gate run's 442 seconds. pnpm's store can be shared safely because it is keyed by each package's integrity hash, and pnpm verifies every tarball. A new lockfile can add entries but can't change the content behind an existing hash. Only PR code running with a writable store could poison it, which is why jobs get it read-only, and the prefetch step runs no project code (no pnpmfile, no lifecycle scripts). Content-addressed task caching with a trust boundary is the long-term practice for monorepos. Caches written by pre-merge builds can be poisoned (CVE-2025-36852). A pinned image makes runs reproducible and gives ui-visual a fixed renderer.
 
 Enforced by: not yet enforced.
 

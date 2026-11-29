@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto';
-import { mkdirSync } from 'node:fs';
+import { cpSync, existsSync, mkdirSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
 import {
   addWorktree,
@@ -8,7 +8,7 @@ import {
   removeWorktree,
   worktreeGitMounts,
 } from './candidate.mjs';
-import { runJob, THIN_GATE_JOBS } from './jobs.mjs';
+import { LOCK_INPUTS, PREFETCH_JOB, runJob, THIN_GATE_JOBS } from './jobs.mjs';
 import { entryFor, foldEntries, latestRun, nextEntry, validLane } from './queue.mjs';
 
 const ACTIVE = new Set(['queued', 'running']);
@@ -43,6 +43,7 @@ export function createGate({
   logDir,
   jobs = THIN_GATE_JOBS,
   fetchToken,
+  storeVolume,
   now = () => new Date(),
 }) {
   const entries = (pr) => foldEntries(ledger.events(pr));
@@ -92,10 +93,45 @@ export function createGate({
     mkdirSync(workDir, { recursive: true });
     addWorktree(repo, candidate.sha, dir);
     const gitMounts = worktreeGitMounts(dir);
+    const record = (result) =>
+      ledger.append('job-finished', entry.pr, { entrySeq: entry.queuedSeq, runId, ...result });
     try {
+      if (jobs.some((job) => job.store === 'read')) {
+        const lockDir = join(workDir, `${runId}-lock`);
+        mkdirSync(lockDir, { recursive: true });
+        for (const input of LOCK_INPUTS) {
+          if (existsSync(join(dir, input))) {
+            cpSync(join(dir, input), join(lockDir, input), { recursive: true });
+          }
+        }
+        try {
+          const result = await runJob({
+            job: PREFETCH_JOB,
+            dir: lockDir,
+            runId,
+            runner,
+            image,
+            logDir,
+            storeVolume,
+          });
+          record(result);
+          if (result.exit !== 0) return finish('fail', `job:${PREFETCH_JOB.name}`);
+        } finally {
+          rmSync(lockDir, { recursive: true, force: true });
+        }
+      }
       for (const job of jobs) {
-        const result = await runJob({ job, dir, runId, runner, image, logDir, gitMounts });
-        ledger.append('job-finished', entry.pr, { entrySeq: entry.queuedSeq, runId, ...result });
+        const result = await runJob({
+          job,
+          dir,
+          runId,
+          runner,
+          image,
+          logDir,
+          gitMounts,
+          storeVolume,
+        });
+        record(result);
         if (result.exit !== 0) return finish('fail', `job:${job.name}`);
       }
       return finish('pass', null);

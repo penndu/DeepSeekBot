@@ -63,6 +63,7 @@ async function serve(configFile) {
     repo,
     github: readOnlyGitHub({ repository: config.repository, token: githubToken }),
     fetchToken: githubToken,
+    storeVolume: config.pnpmStoreVolume ?? 'botharness-gate-pnpm-store',
     runner: config.runner ?? 'docker',
     image: config.image,
     workDir: resolve(config.workDir),
