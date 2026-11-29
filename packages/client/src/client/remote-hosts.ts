@@ -462,6 +462,8 @@ export function createRemoteHosts(options: {
       ...host,
       onRoutesChanged: async (routes) =>
         saveHostChange(host.hostId, client, (current) => ({ ...current, routes })),
+      onRouteOrderChanged: async (routeOrder) =>
+        saveHostChange(host.hostId, client, (current) => ({ ...current, routeOrder })),
       onRoutePreferenceChanged: async (routePreference) =>
         saveHostChange(host.hostId, client, (current) => {
           const { routePreference: _previous, ...rest } = current;
@@ -555,6 +557,7 @@ export function createRemoteHosts(options: {
         entry.host = readExecutionHost(storage, current);
         entry.client.updateRoutes?.(current.routes, current.encryption, {
           routePreference: current.routePreference,
+          routeOrder: current.routeOrder,
         });
         if (wasPending && listeners.size > 0 && !relationshipEnrollmentPending(current))
           start(entry);

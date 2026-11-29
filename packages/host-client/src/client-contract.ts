@@ -125,6 +125,7 @@ export type RouteCheck =
 
 export interface HostSnapshot {
   routePreference?: string;
+  routeOrder?: string[];
   routeChangePending?: boolean;
   feedRead?: 'acknowledged' | 'unsupported' | 'unconfirmed';
   routes?: readonly ({ url: string } & RouteCheck)[];
@@ -155,13 +156,15 @@ export interface HostClient {
   updateRoutes?(
     routes: string[],
     encryption?: HostEncryption,
-    saved?: { routePreference: string | undefined },
+    saved?: { routePreference: string | undefined; routeOrder?: string[] | undefined },
   ): void;
   testRoute?(url: string): Promise<boolean>;
   getSnapshot(): HostSnapshot;
   subscribe(listener: () => void): () => void;
   start(): void;
   stop(): void;
+  setRouteOrder?(routes: readonly string[]): Promise<void>;
+  networkChanged?(): void;
   retryNow(trigger?: 'resume' | 'manual_retry', options?: { preserveConnected?: boolean }): void;
   refresh(): Promise<void>;
   call<T>(
@@ -197,7 +200,9 @@ export interface HostApiAnswer {
 export interface HostClientOptions {
   member?: HostMemberIdentity;
   routePreference?: string;
+  routeOrder?: string[];
   onRoutePreferenceChanged?: (route: string | undefined) => Promise<void>;
+  onRouteOrderChanged?: (routes: string[]) => Promise<void>;
   onRoutesChanged?: (routes: string[]) => Promise<void>;
   onPurged?: (placements: unknown) => void;
   hostId?: string;

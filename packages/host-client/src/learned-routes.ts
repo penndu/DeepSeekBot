@@ -6,13 +6,28 @@ const record = (value: unknown): Record<string, unknown> =>
     ? (value as Record<string, unknown>)
     : {};
 
-export function preferredRoutes(routes: readonly string[]): string[] {
+export function preferredRoutes(
+  routes: readonly string[],
+  order: readonly string[] = [],
+): string[] {
   const priority = (route: string) => (isLanRoute(route) ? 0 : isConnectRoute(route) ? 2 : 1);
-  return [...new Set(routes)].sort((a, b) => priority(a) - priority(b));
+  const remaining = new Set(routes);
+  const preferred = order.filter((route) => remaining.delete(route));
+  return [...preferred, ...[...remaining].sort((a, b) => priority(a) - priority(b))];
+}
+
+export function moveRoute(routes: readonly string[], index: number, offset: -1 | 1): string[] {
+  const next = [...routes];
+  const route = next[index];
+  const target = index + offset;
+  if (route === undefined || target < 0 || target >= next.length) return next;
+  next.splice(index, 1);
+  next.splice(target, 0, route);
+  return next;
 }
 
 export function learnedRoutes(
-  host: Pick<SavedHost, 'hostId' | 'routes' | 'encryption'>,
+  host: Pick<SavedHost, 'hostId' | 'routes' | 'encryption' | 'routeOrder'>,
   input: unknown,
 ): string[] {
   if (host.encryption?.privateRelay) return host.routes;
@@ -34,5 +49,8 @@ export function learnedRoutes(
     } else if (!url.hostname.endsWith('.ts.net')) continue;
     added.push(checked.origin);
   }
-  return preferredRoutes([...new Set([...added, ...host.routes])].slice(0, 12));
+  const merged = [...new Set([...added, ...host.routes])];
+  if (!host.routeOrder?.length) return preferredRoutes(merged.slice(0, 12));
+  const retained = new Set(preferredRoutes(merged, host.routeOrder).slice(0, 12));
+  return preferredRoutes(merged.filter((route) => retained.has(route)));
 }

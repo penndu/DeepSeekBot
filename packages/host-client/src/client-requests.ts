@@ -135,8 +135,11 @@ export function createHostRequests(
       requestOptions?.signal,
     );
 
-  const hostVia = (via?: string): HostCall => ({
-    call: (method, args) => call(method, args, via),
+  const hostVia = (
+    via?: string,
+    requestOptions?: { signal?: AbortSignal; timeoutMs?: number },
+  ): HostCall => ({
+    call: (method, args) => call(method, args, via, requestOptions),
   });
   const host = hostVia();
 
