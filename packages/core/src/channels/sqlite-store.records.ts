@@ -75,6 +75,12 @@ export function createChannelRecords({
       options.warn?.('Channel record notification failed: ' + String(error));
     }
   };
+  let recordChangeDeferred = false;
+  const settleDeferredRecordChange = (committed: boolean): void => {
+    const deferred = recordChangeDeferred;
+    recordChangeDeferred = false;
+    if (deferred && committed) publishRecordChanged();
+  };
 
   const remoteHostKey = (db: DatabaseSync, host: string): string | undefined => {
     const rows = db
@@ -198,8 +204,10 @@ export function createChannelRecords({
             `INSERT INTO channel_human_members(channel_id,human_id,display_name,visible_from_revision,joined_at) SELECT ?,human_id,display_name,1,? FROM humans WHERE human_id = ?`,
           ).run(id, timestamp, participant);
       };
-      if (transaction) insert(transaction);
-      else {
+      if (transaction) {
+        insert(transaction);
+        recordChangeDeferred = true;
+      } else {
         database.transaction(insert, ['channels']);
         publishRecordChanged();
       }
@@ -491,5 +499,12 @@ export function createChannelRecords({
     | 'rename'
   >;
 
-  return { readRecord, humanBotDm, hasChannelAccessSchema, publishRecordChanged, methods };
+  return {
+    readRecord,
+    humanBotDm,
+    hasChannelAccessSchema,
+    publishRecordChanged,
+    settleDeferredRecordChange,
+    methods,
+  };
 }
