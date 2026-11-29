@@ -1399,6 +1399,18 @@ _Avoid_: nightly CI (when it also runs after each landing)
 The dedicated identity under which the Merge Gate reports results and advances `main`. No human or agent uses it.
 _Avoid_: admin bypass, bot token
 
+**Delegated Landing**:
+A landing on `main` of a verified Candidate Commit that Vain pushes in place of the Gate Identity, while the Gate Identity can't advance `main` itself. The Run Ledger records it as delegated.
+_Avoid_: admin merge, manual merge
+
+**Flake Event**:
+A recorded case of a test that failed and then passed on its single rerun within the same Verification Job.
+_Avoid_: retry, flaky pass
+
+**Quarantined Test**:
+A test removed from the Merge Gate by a reviewed change that names its owner. It keeps running outside the gate.
+_Avoid_: skipped test, disabled test
+
 **Run Ledger**:
 The append-only record of Verification Runs and the source of truth for their results. Statuses and comments on GitHub are projections of it.
 _Avoid_: CI log, PR comment (as the record)

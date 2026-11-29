@@ -109,3 +109,66 @@ Every Candidate Commit is treated as untrusted, including commits written by our
 Why: agents can be prompt-injected, so the boundary belongs around access and actions, not around a model's instructions. Under the stopgap, PR code ran on a developer machine next to a live model key and other lanes' Hosts.
 
 Enforced by: not yet enforced.
+
+## A dedicated GitHub App is the Gate Identity
+
+<a id="adr-0377"></a>
+
+The Gate Identity is a dedicated GitHub App, "BotHarness Gate". It is the only identity that posts Merge Gate results and the only one that advances `main`. The ruleset's required check will be bound to the App's integration ID, and the App will be the ruleset's only bypass actor for landing.
+
+While the org is flagged, the App is not created. The gate still queues, verifies and records. To land, Vain runs one command on Vain's own machine that pushes the verified Candidate Commit with Vain's admin token. The Run Ledger records each such landing as delegated.
+
+Why: only a result from a pinned integration can't be faked by an agent's personal token. Creating an App is itself GitHub activity, and whether a flagged org can create one is unknown, so the App waits for the appeal outcome.
+
+Enforced by: not yet enforced.
+
+## The Run Ledger is signed SQLite with off-site exports
+
+<a id="adr-0378"></a>
+
+The Run Ledger is an append-only SQLite database on the coordinator. Each Verification Run record holds:
+
+- the Candidate Commit and base SHAs;
+- the CI Plan and each job's result;
+- the machine, toolchain and lockfile hashes;
+- pointers to the logs.
+
+The coordinator signs every record. Signed JSONL exports go to R2 regularly. Logs are stored in R2 for 90 days.
+
+Why: SQLite matches the Host's persistence technology and is easy to query. Signatures plus an off-site copy give the audit trail without SLSA L3 machinery. A Git branch would take hundreds of commits a day and collide with the CI Plan's tracked-file rules.
+
+Enforced by: not yet enforced.
+
+## Merge Gate jobs run on dedicated Linux capacity
+
+<a id="adr-0379"></a>
+
+Merge Gate jobs run on a dedicated, rented Linux machine, with a fresh container per job. Ephemeral rented VMs, such as Boat, are overflow capacity when the queue backs up. The G15, the Windows PC and the Mac mini don't run Merge Gate jobs. They run the device work of Post-merge Verification under the existing device reservation.
+
+Why: every Merge Gate check runs in Linux containers (ADR-0375). A dedicated machine gives the stable baseline that perf structure budgets and ui-visual font rendering need, and it ends queue stalls behind development lanes' `heavy` slots. Boat has EU regions only and no macOS or Windows, so it fits overflow, not primary capacity.
+
+Enforced by: not yet enforced.
+
+## Stacked pull requests wait for their base
+
+<a id="adr-0380"></a>
+
+A pull request whose base branch is not `main` can't enter the Merge Queue until its base has landed. Until then, its PR Verification Run tests it merged onto its base branch. Once the base lands, the PR is retargeted to `main` and tested on `main`.
+
+Why: the stopgap tested a stacked PR against `main`, which silently tested its parent too. A Candidate Commit must have exactly one source PR for ADR-0370 to hold.
+
+Enforced by: not yet enforced.
+
+## Flaky tests are recorded, and quarantined only by review
+
+<a id="adr-0381"></a>
+
+A test file that fails in a Merge Gate job is rerun once in place. If the rerun passes, the job passes and the Run Ledger records a Flake Event.
+
+- A test that crosses a threshold, initially three Flake Events in seven days, gets an issue opened automatically.
+- A test is quarantined only by a pull request that moves it to the non-gating quarantine list with a named owner. The system never quarantines a test on its own.
+- Runs that passed only on a rerun are never used to decide which commit broke `main`.
+
+Why: a single rerun absorbs most incidental failures at little cost, and "flaky reds start blocking merges" is the failure mode Anthropic names first. Automatic quarantine would quietly lower the gate. A pull request leaves a reviewed record.
+
+Enforced by: not yet enforced.

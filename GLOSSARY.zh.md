@@ -1398,6 +1398,18 @@ _避免_：nightly CI（当它也在每次合入后运行时）
 Merge Gate 报告结果和推进 `main` 时使用的专用身份，任何人或 agent 都不使用它。
 _避免_：管理员绕过、bot token
 
+**Delegated Landing（代为合入）**：
+在 Gate Identity 还不能自己推进 `main` 时，由 Vain 代替它推送已验证的 Candidate Commit。Run Ledger 会把它记为代为合入。
+_避免_：管理员合并、手动合并
+
+**Flake Event（不稳定事件）**：
+同一个 Verification Job 中，某个测试失败后在唯一一次重跑中通过的记录。
+_避免_：重试、侥幸通过
+
+**Quarantined Test（隔离测试）**：
+通过一次经过审查、写明负责人的改动从 Merge Gate 中移出的测试，它仍在门禁之外继续运行。
+_避免_：跳过的测试、禁用的测试
+
 **Run Ledger（运行账本）**：
 Verification Run 的只追加记录，是结果的事实来源。GitHub 上的 status 和评论都是它的投影。
 _避免_：CI 日志、PR 评论（作为记录时）
