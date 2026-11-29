@@ -44,6 +44,8 @@ Release contributes installer and restarter registration. Profile Storage applie
 
 Connectors contributes Host setup for the account store, OAuth callback and Agent tools. Composio calls use the current Account Grants at dispatch. A write in any part of a batch requires a Human decision on the whole call, with approval bound to the input and current account access.
 
+Connectors projects the same grants into the native Agent registration and the engine tool catalog. Both bind calls to the requesting Session and recheck account access before provider dispatch. An Assignment can use its Bot’s grants within an explicit capability ceiling supplied at creation. Existing Loadouts without such a ceiling expose no Connector tools in Assignments. The Connector service owns the temporary access for a one-time decision on a `connector_request` card. The Channel Tool Approval broker continues to own card delivery and decisions.
+
 ## Google Workspace connector custody
 
 The Connectors feature owns the Google OAuth bridge, callback and Agent Tool registrations. It reuses the DSH web server's connector callback on a loopback origin, giving the Owner's Web OAuth client one exact authorized redirect without starting another listener. The Google code exchange uses a single-use state and an S256 PKCE verifier held in Host memory. The service saves the client secret and account refresh tokens through the DSH Credentials Provider. The existing Connector Account row carries the Google subject, displayed identity and consent level. Each Bot's grant remains independent of Google consent. [#5334](https://github.com/BotHarness/DeepSeekBot/issues/5334)

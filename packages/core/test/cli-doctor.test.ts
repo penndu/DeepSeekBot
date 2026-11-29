@@ -39,6 +39,35 @@ const check = (result: unknown, id: string) =>
   (result as { checks: Check[] }).checks.find((entry) => entry.id === id);
 
 describe('doctor CLI', () => {
+  it('reports both enabled IM bundles even while the Tobs routes are unavailable', async () => {
+    const home = homeWithErrors([]);
+    const rpc = vi.fn(async () => [
+      { name: '@xmanrui/dsh-im', enabled: true },
+      { name: '@botharness/tobs', enabled: true },
+    ]);
+    const http = vi.fn(async () => {
+      throw new CliLiveError('not-found', 'not found');
+    });
+    const result = await runDoctor(
+      { home, host: 'http://127.0.0.1:1' },
+      io() as never,
+      (async () => ({ http, rpc })) as unknown as Connect,
+      () => NOW,
+    );
+    expect(rpc).toHaveBeenCalledWith('pluginManager/listBundles', {});
+    expect(check(result, 'im-provider')).toMatchObject({
+      status: 'warn',
+      code: 'standalone-im-provider-conflict',
+      hint: expect.stringContaining('Keep the IM settings, credentials and history'),
+    });
+    expect(result).toMatchObject({
+      analysisPrompt: expect.stringContaining('both standalone @xmanrui/dsh-im and Tobs'),
+      next: expect.arrayContaining([
+        expect.stringContaining('bug-report --title "Standalone IM Provider conflict"'),
+      ]),
+    });
+  });
+
   it('warns about known loss with a readable primary instead of declaring zero errors healthy', async () => {
     const home = homeWithErrors([]);
     createLogHealth(join(home, 'botharness')).failure('write-failed', new Error(), 3);
@@ -197,7 +226,7 @@ describe('doctor CLI', () => {
       [HOST_COMPATIBILITY_PATH],
       [expect.stringContaining('/api/botharness/diagnostic-logs')],
     ]);
-    expect(rpc).not.toHaveBeenCalled();
+    expect(rpc.mock.calls).toEqual([['pluginManager/listBundles', {}]]);
   });
 
   it('says the plugin did not load when the Host answers not-found', async () => {

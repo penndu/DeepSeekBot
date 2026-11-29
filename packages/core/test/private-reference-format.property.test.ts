@@ -27,7 +27,7 @@ const acceptsField = (id: string): boolean =>
 const fieldId = fieldCandidate.filter((id) => PRIVATE_FIELD_ID.test(id));
 
 describe('one Private Input reference format (docs/decisions/secrets.md)', () => {
-  it('spells the field and reference patterns only in kernel/private-references.ts', () => {
+  it('keeps private reference patterns centralized within Host core', () => {
     expect(sourceFilesMatching(/\[a-z0-9_\]\{0,47\}|private:\[0-9a-f/u)).toEqual([
       'kernel/private-references.ts',
     ]);

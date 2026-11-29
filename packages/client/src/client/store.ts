@@ -197,6 +197,7 @@ export interface ToolApprovalRequestCard {
   cwd: string;
   input: string;
   botCreatePreview?: BotCreatePreview;
+  connectorRequest?: import('@botharness/host-client/shared/connector-request').ConnectorRequestView;
 }
 
 export type ApprovalCardView = import('../../../core/src/team/approval-contract.js').ApprovalCard;
@@ -263,6 +264,7 @@ export interface ChannelReaction {
 }
 
 export interface ChannelMessage {
+  unavailable?: true;
   genui?: ReturnType<typeof import('../../../core/src/channels/genui.js').parseGenuiContent>;
   genuiUnavailable?: true;
   genuiReply?: import('../../../core/src/channels/genui.js').GenuiMessageReply;
@@ -349,7 +351,7 @@ export interface ChannelMessage {
   toolApprovalDecision?: ToolApprovalDecision;
   userQuestionRequest?: UserQuestionRequestCard;
   userQuestionResolution?: UserQuestionResolution;
-  privateInputRequest?: import('../../../core/src/credentials/contracts.js').PrivateInputCard;
+  privateInputRequest?: import('@botharness/host-protocol/private-input').PrivateInputCard;
   privateInputResolution?: import('../../../core/src/credentials/contracts.js').PrivateInputResolution;
   takeoverRequest?: import('../../../core/src/takeover/contracts.js').TakeoverRequestCard;
   takeoverResolution?: import('../../../core/src/takeover/contracts.js').TakeoverResolution;

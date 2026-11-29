@@ -1,6 +1,7 @@
-const FIELD = '[a-z][a-z0-9_]{0,47}';
+import { PRIVATE_FIELD_PATTERN as FIELD } from '@botharness/host-protocol/private-input';
 
-export const PRIVATE_FIELD_ID = new RegExp(`^${FIELD}$`, 'u');
+export { PRIVATE_FIELD_ID } from '@botharness/host-protocol/private-input';
+
 export const PRIVATE_REFERENCE = new RegExp(`^private:([0-9a-f-]{36}):(${FIELD})$`, 'u');
 export const PRIVATE_REFERENCE_IN_TEXT = new RegExp(`private:[0-9a-f-]{36}:${FIELD}`, 'u');
 export const SECRET_PLACEHOLDER = new RegExp(`\\{\\{(${FIELD})\\}\\}`, 'u');

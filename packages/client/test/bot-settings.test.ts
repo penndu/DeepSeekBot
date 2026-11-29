@@ -215,7 +215,7 @@ it('stays closed until opened and lists sections in order', () => {
   const dialog = document.querySelector('[role="dialog"]');
   expect(dialog?.getAttribute('aria-label')).toBe('Bot 设置');
   expect(dialog?.getAttribute('aria-modal')).toBe('true');
-  expect(navLabels()).toEqual(['通用', '模型与运行', '数据与隐私', '关于']);
+  expect(navLabels()).toEqual(['环境外观', '通用', '模型与运行', '数据与隐私', '关于']);
   expect(current()).toBe('通用');
   expect(shownSection()).toBe('general');
   expect(document.querySelector('h2')?.textContent).toBe('通用');
@@ -233,7 +233,11 @@ it('leads every sidebar section with its own glyph and keeps the label as the na
   });
   const buttons = [...document.querySelectorAll('nav button')];
   expect(buttons.map((button) => button.textContent)).toEqual([
-    ...ids.filter((id) => DEVICE_SETTINGS_SECTIONS.has(id)),
+    'appearance',
+    'notifications',
+    'shortcuts',
+    '环境外观',
+    'companions',
     ...ids
       .filter((id) => !DEVICE_SETTINGS_SECTIONS.has(id) && id !== 'browser')
       .map((id) => (id === 'computer' ? '电脑与浏览器' : id)),
@@ -244,7 +248,7 @@ it('leads every sidebar section with its own glyph and keeps the label as the na
     expect(icon?.querySelector('svg')).not.toBeNull();
     return icon?.innerHTML;
   });
-  expect(new Set(glyphs).size).toBe(ids.length - 1);
+  expect(new Set(glyphs).size).toBe(ids.length);
   expect(current()).toBe('general');
 });
 
@@ -283,7 +287,7 @@ it('falls back to the first section when General is not registered', () => {
   act(() => {
     settings.open('missing');
   });
-  expect(current()).toBe('模型与运行');
+  expect(current()).toBe('环境外观');
 });
 
 it('switches sections from the sidebar and reopens at the last section viewed', () => {
@@ -396,7 +400,7 @@ it('opens a compact settings list and keeps detail editors off the list', async 
   expect(document.querySelector('[data-settings-page]')?.getAttribute('data-settings-page')).toBe(
     'list',
   );
-  expect(navLabels()).toEqual(['通用', '模型与运行', '数据与隐私', '关于']);
+  expect(navLabels()).toEqual(['环境外观', '通用', '模型与运行', '数据与隐私', '关于']);
   expect(shownSection()).toBeNull();
 
   await click('[data-settings-section="models"]');
@@ -535,7 +539,13 @@ it('limits App preferences navigation and section mounting to Client-local owner
   );
   act(() => settings.openClientPreferences());
   expect(document.querySelector('[role="dialog"]')?.getAttribute('aria-label')).toBe('本应用偏好');
-  expect(navLabels()).toEqual(['appearance', 'notifications', 'shortcuts', 'companions']);
+  expect(navLabels()).toEqual([
+    'appearance',
+    'notifications',
+    'shortcuts',
+    '环境外观',
+    'companions',
+  ]);
   expect(shownSection()).toBe('appearance');
   expect(rendered.at(-1)).toMatchObject({ id: 'appearance', clientOnly: true });
   act(() => settings.select('models'));
@@ -563,7 +573,7 @@ it('keeps Model Presets directly below Models and runtime', () => {
     { id: 'model-providers', order: 9, label: '模型提供商' },
   ]);
   act(() => settings.open('model-presets'));
-  expect(navLabels()).toEqual(['模型提供商', '模型与运行', '模型预设']);
+  expect(navLabels()).toEqual(['环境外观', '模型提供商', '模型与运行', '模型预设']);
   expect(shownSection()).toBe('model-presets');
 });
 
@@ -636,14 +646,14 @@ it('switches the Host group to a remote Host from the top-right switcher and kee
     'appearance',
     'notifications',
     'shortcuts',
+    '环境外观',
     'companions',
+    '通知 · Studio',
     '模型',
     '自动审批',
     '提示词',
     '语音',
     '聊天',
-    '本应用中的外观',
-    '通知',
     'Token 用量',
     '存储空间',
     '连接',
@@ -948,15 +958,16 @@ it('shows Computer and Browser as one page and keeps the old ids as aliases', ()
   expect(navLabels()).not.toContain('浏览器控制');
 });
 
-it('folds the Host look into Account and opens it from the old page id', () => {
+it('lists Host looks under This device and opens it from the old remote page id', () => {
   const settings = new BotSettings();
-  mount(settings, [...ROWS, { id: 'account', order: -5, label: '个人资料' }]);
-  act(() => {
-    settings.open('environment-appearance');
-  });
-  expect(current()).toBe('个人资料');
-  expect(shownSection()).toBe('account');
+  mount(settings, [...ROWS, { id: 'account', order: -5, label: '个人资料' }], remoteEnvironments());
+  act(() => settings.open('environment-appearance'));
+  expect(current()).toBe('环境外观');
+  expect(groupOf('环境外观')).toBe('此设备');
+  expect(document.querySelector('[data-settings-scope]')?.textContent).toBe('只保存在这台设备');
   expect(navLabels()).not.toContain('本应用中的外观');
+  act(() => settings.open('account'));
+  expect(shownSection()).toBe('account');
 });
 
 it('opens About from the old Plugins page id', () => {

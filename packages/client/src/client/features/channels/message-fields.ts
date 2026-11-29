@@ -1,3 +1,4 @@
+import { privateInputCardSchema } from '@botharness/host-protocol/private-input';
 import { parseAuthor } from '../../bridge-channel-author.js';
 
 import { parseSkillOwner } from '../skills/bridge.js';
@@ -78,63 +79,9 @@ export function parseReactions(value: unknown): ChannelReaction[] | undefined {
   return channelHost.parseReactions(value);
 }
 
-export function parsePrivateInputCard(
-  value: unknown,
-): NonNullable<ChannelMessage['privateInputRequest']> {
-  const record = asRecord(value);
-  if (
-    record === undefined ||
-    Object.keys(record).some(
-      (key) =>
-        !['sessionId', 'account', 'purpose', 'fields', 'expiresAt', 'replacesMessageId'].includes(
-          key,
-        ),
-    ) ||
-    (record['sessionId'] === undefined
-      ? typeof record['replacesMessageId'] !== 'string'
-      : typeof record['sessionId'] !== 'string') ||
-    (record['replacesMessageId'] !== undefined &&
-      (typeof record['replacesMessageId'] !== 'string' ||
-        !/^[0-9a-f-]{36}$/.test(record['replacesMessageId']))) ||
-    typeof record['account'] !== 'string' ||
-    typeof record['purpose'] !== 'string' ||
-    (record['expiresAt'] !== undefined &&
-      (typeof record['expiresAt'] !== 'string' ||
-        !Number.isFinite(Date.parse(record['expiresAt'])))) ||
-    !Array.isArray(record['fields']) ||
-    record['fields'].length < 1 ||
-    record['fields'].length > 8
-  )
-    throw new Error('Invalid private input card');
-  const fields = record['fields'].map((value: unknown) => {
-    const field = asRecord(value);
-    if (
-      field === undefined ||
-      Object.keys(field).some((key) => !['id', 'label', 'required'].includes(key)) ||
-      typeof field['id'] !== 'string' ||
-      !/^[a-z][a-z0-9_]{0,47}$/.test(field['id']) ||
-      typeof field['label'] !== 'string' ||
-      typeof field['required'] !== 'boolean'
-    )
-      throw new Error('Invalid private input field');
-    return {
-      id: field['id'],
-      label: field['label'],
-      required: field['required'],
-    };
-  });
-  if (new Set(fields.map((field) => field.id)).size !== fields.length)
-    throw new Error('Invalid private input fields');
-  return {
-    ...(typeof record['sessionId'] === 'string' ? { sessionId: record['sessionId'] } : {}),
-    ...(typeof record['replacesMessageId'] === 'string'
-      ? { replacesMessageId: record['replacesMessageId'] }
-      : {}),
-    account: record['account'],
-    purpose: record['purpose'],
-    fields,
-    ...(typeof record['expiresAt'] === 'string' ? { expiresAt: record['expiresAt'] } : {}),
-  };
+export function parsePrivateInputCard(value: unknown): ChannelMessage['privateInputRequest'] {
+  const parsed = privateInputCardSchema.safeParse(value);
+  return parsed.success ? parsed.data : undefined;
 }
 
 function parseQuotePreview(value: unknown): ChannelReplyPreview | null | false {
