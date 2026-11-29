@@ -1,4 +1,4 @@
-import type { PrivateAccessNoticeDetails } from '@botharness/host-protocol/wire';
+import type { PrivateAccessNoticeDetails } from '@botharness/host-protocol/private-access-notice';
 import type { SessionTurnModelSwitch, TurnTarget } from '@botharness/host-protocol/turn-target';
 import type { ApprovalCard } from '../team/approval-contract.js';
 import { isSkillWorkspaceId, type SkillOwner } from '../skills/entries.js';

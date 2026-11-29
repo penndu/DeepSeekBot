@@ -1,4 +1,4 @@
-import { readPrivateAccessNoticeDetails } from '@botharness/host-protocol/wire';
+import { readPrivateAccessNoticeDetails } from '@botharness/host-protocol/private-access-notice';
 import { parseAuthor } from '../../bridge-channel-author.js';
 import { parseApprovalCard } from '../approvals/bridge.js';
 

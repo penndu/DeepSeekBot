@@ -1,4 +1,4 @@
-import { readPrivateAccessNoticeDetails } from '@botharness/host-protocol/wire';
+import { readPrivateAccessNoticeDetails } from '@botharness/host-protocol/private-access-notice';
 import { isSessionTurnModelSwitch, isTurnTargetPath } from '@botharness/host-protocol/turn-target';
 import { isChannelQuoteList } from './quotes.js';
 import { isChannelMessageVoice } from './voice.js';

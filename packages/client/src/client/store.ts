@@ -1,4 +1,4 @@
-import type { PrivateAccessNoticeDetails } from '@botharness/host-protocol/wire';
+import type { PrivateAccessNoticeDetails } from '@botharness/host-protocol/private-access-notice';
 import type { OrchestratorRunner } from '@botharness/host-protocol/wire';
 import type {
   PersonaBotAttention,
