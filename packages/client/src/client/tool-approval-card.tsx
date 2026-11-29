@@ -551,7 +551,7 @@ export function ToolApprovalCard({
         styles.card,
         styles.focus,
         compact && styles.compact,
-        !compact && surface === 'chat' && styles.approval,
+        !compact && surface === 'chat' && styles.sized,
         surface === 'activity' && styles.inset,
       )}
       data-compact={compact || undefined}

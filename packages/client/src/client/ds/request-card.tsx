@@ -32,8 +32,7 @@ export const requestCardStyles = stylex.create({
   },
   inset: { padding: space.x4 },
   compact: { width: 'auto' },
-  approval: { minWidth: `min(${dimension.approvalCardMinWidth}, 100%)` },
-  question: { width: dimension.questionCardWidth, maxWidth: '100%' },
+  sized: { width: dimension.requestCardWidth, maxWidth: '100%' },
   focus: {
     outline: { default: 'none', ':focus-visible': `${edge.focus} solid ${accent.focus}` },
     outlineOffset: edge.focusOffset,

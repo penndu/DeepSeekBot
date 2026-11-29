@@ -229,7 +229,7 @@ export function UserQuestionCard({
   const cardStyle = hooked(
     'bh-question-card',
     styles.card,
-    styles.question,
+    styles.sized,
     compact && styles.compact,
     inset && styles.inset,
   );
