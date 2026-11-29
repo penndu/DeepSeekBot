@@ -34,7 +34,7 @@ pnpm ci:land <pr>
 
 ## Coordinator (Mac mini)
 
-The coordinator runs inside a colima Linux VM on the Mac mini. The VM belongs to the macOS user `botharness-gate`. Inside it, the coordinator is the systemd unit `botharness-gate.service`, running as the Linux user `gate`. The gate's files are in `/srv/botharness-gate` on the VM's own disk: the clone, work dirs, pnpm store, ledger and tokens. Keep them off the virtiofs mount: with the worktree and store on virtiofs, the same run took 178 s instead of 64 s.
+The coordinator runs inside a colima Linux VM on the Mac mini. The VM belongs to the macOS user `botharness-gate`. Inside it, the coordinator is the systemd unit `botharness-gate.service`, running as the Linux user `gate`. The gate's files are in `/srv/botharness-gate`: the clone, work dirs, pnpm store, ledger and tokens. That path is a bind mount, by the systemd unit `srv-botharness-gate.mount`, of the VM's 100 GB data disk (`/mnt/lima-colima/botharness-gate`). The gate service waits for that mount. Keep them off the virtiofs mount: with the worktree and store on virtiofs, the same run took 178 s instead of 64 s.
 
 - **Listening.** The VM service listens on `127.0.0.1:7468`. The LaunchDaemon `ai.botharness.gate.forward` forwards the Mac mini's Tailscale address, `100.109.214.2:7468`, to it. Never bind the VM service to `0.0.0.0`: colima would then publish the port on every host interface, including the LAN.
 - **Redeploy.** Run `sudo -u botharness-gate /usr/local/libexec/botharness-gate-redeploy <40-hex sha>`. It needs no password. The script fetches with the gate's read-only token inside the VM, checks out the SHA and restarts the service. Nothing else in the gate setup is password-free.
@@ -72,6 +72,6 @@ rm -rf /srv/botharness-gate/pnpm-store
 
 To warm a new worker, start any run.
 
-Every job runs in a fresh container with only `CI=1` in its environment. No model keys, tokens or ledger files are mounted.
+Every job runs in a fresh container with only `CI=1` in its environment. Lint, format and typecheck containers also run with `--network none`: they have nothing to download, so an accidental reinstall fails at once instead of running lifecycle scripts, and PR code in those jobs can't reach the network. No model keys, tokens or ledger files are mounted.
 
 The gate reads PR state and fetches the repository with a read-only fine-grained token (`githubTokenFile`, Contents and Pull requests read-only, this repository only). git receives it through `GIT_CONFIG_*` environment variables, never argv. Without a token it reads anonymously, which works only while GitHub serves the repository publicly. The gate writes nothing to GitHub.

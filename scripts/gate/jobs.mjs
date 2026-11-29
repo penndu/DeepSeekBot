@@ -5,6 +5,7 @@ import { join } from 'node:path';
 export const STORE_PATH = '/pnpm-store';
 
 const TRUST_INSTALL = ['--config.verify-deps-before-run=false'];
+const CHECK_ENV = { pnpm_config_verify_deps_before_run: 'false' };
 
 export const SPLIT_PARALLELISM = 4;
 const SPLIT_RUNNER = `printf '%s\\n' "$GATE_COMMANDS" | xargs -d '\n' -P ${SPLIT_PARALLELISM} -I CMD sh -c CMD`;
@@ -21,7 +22,7 @@ export function splitScriptJob(job, packageJson) {
     env: {
       ...job.env,
       GATE_COMMANDS: commands.join('\n'),
-      npm_config_verify_deps_before_run: 'false',
+      ...CHECK_ENV,
     },
   };
 }
@@ -51,18 +52,24 @@ export const THIN_GATE_JOBS = [
     splitScript: 'lint',
     timeoutMs: 15 * 60_000,
     stage: 'checks',
+    network: 'none',
+    env: CHECK_ENV,
   },
   {
     name: 'format',
     argv: ['pnpm', ...TRUST_INSTALL, 'format:check'],
     timeoutMs: 5 * 60_000,
     stage: 'checks',
+    network: 'none',
+    env: CHECK_ENV,
   },
   {
     name: 'typecheck',
     argv: ['pnpm', ...TRUST_INSTALL, 'typecheck'],
     timeoutMs: 15 * 60_000,
     stage: 'checks',
+    network: 'none',
+    env: CHECK_ENV,
   },
 ];
 
@@ -84,6 +91,7 @@ export function containerArgs({
   storeDir,
   user,
   env = {},
+  network,
 }) {
   if (store && !storeDir) throw new Error(`Job ${name} needs a pnpm store directory`);
   const volumes = [
@@ -99,6 +107,7 @@ export function containerArgs({
     name,
     ...volumes.flatMap((volume) => ['--volume', volume]),
     ...(user ? ['--user', user, '--env', 'HOME=/tmp'] : []),
+    ...(network ? ['--network', network] : []),
     ...Object.entries(env).flatMap(([key, value]) => ['--env', `${key}=${value}`]),
     '--workdir',
     dir,
@@ -109,14 +118,37 @@ export function containerArgs({
   ];
 }
 
-function command({ runner, image, dir, name, argv, gitMounts, store, storeDir, user, env }) {
+function command({
+  runner,
+  image,
+  dir,
+  name,
+  argv,
+  gitMounts,
+  store,
+  storeDir,
+  user,
+  env,
+  network,
+}) {
   if (runner === 'host') {
     return { file: argv[0], args: argv.slice(1), cwd: dir, env };
   }
   if (runner === 'docker') {
     return {
       file: 'docker',
-      args: containerArgs({ image, dir, name, argv, gitMounts, store, storeDir, user, env }),
+      args: containerArgs({
+        image,
+        dir,
+        name,
+        argv,
+        gitMounts,
+        store,
+        storeDir,
+        user,
+        env,
+        network,
+      }),
       cwd: dir,
     };
   }
@@ -156,6 +188,7 @@ export function runJob({ job, dir, runId, runner, image, logDir, gitMounts, stor
     storeDir,
     user: containerUser(),
     env: job.env,
+    network: job.network,
   });
   mkdirSync(logDir, { recursive: true });
   const log = join(logDir, `${runId}-${job.name}.log`);

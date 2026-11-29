@@ -120,7 +120,7 @@ Enforced by: not yet enforced.
 Every Candidate Commit is treated as untrusted, including commits written by our own agents.
 
 - Verification Jobs receive no live-model, signing, release or deploy credentials.
-- Linux jobs run in a fresh container that is discarded afterwards. They run as the gate's own unprivileged user. The gate clone's refs and objects are mounted read-only.
+- Linux jobs run in a fresh container that is discarded afterwards. Jobs after install also run without network. They run as the gate's own unprivileged user. The gate clone's refs and objects are mounted read-only.
 - Windows and macOS jobs run as a dedicated CI user, separate from development lanes.
 - The checks a Candidate Commit runs come from the Candidate Commit, as in any CI. A PR could weaken its own lint or test scripts. That is why changes to the verification definitions are human merge guardrail paths: the gate itself, the CI Plan, and merge policy (the `oneWayDoor` areas in `scripts/ci-plan.mjs`). A PR that touches them never passes the gate and lands only through Vain. The gate classifies those paths with its own trusted copy of the rules, not the Candidate Commit's copy.
 - The coordinator records a landing only after it confirms that GitHub's `main` contains the Candidate Commit. A lost receipt is reconciled the same way. Delegated Landing pushes with a lease on the verified base, so it fails if `main` moved.

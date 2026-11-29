@@ -486,7 +486,8 @@ it('runs an && chained lint script as parallel commands', () => {
     'pnpm b:check',
     'node c.mjs --check',
   ]);
-  expect(split.env.npm_config_verify_deps_before_run).toBe('false');
+  expect(split.env.pnpm_config_verify_deps_before_run).toBe('false');
+  expect(split.network).toBe('none');
   expect(splitScriptJob(lint, { scripts: { lint: 'oxlint .' } })).toBe(lint);
   expect(splitScriptJob(lint, undefined)).toBe(lint);
   const args = containerArgs({
@@ -497,4 +498,17 @@ it('runs an && chained lint script as parallel commands', () => {
     env: split.env,
   });
   expect(args).toContain('GATE_COMMANDS=node a.mjs\npnpm b:check\nnode c.mjs --check');
+});
+
+it('runs check jobs without network so nothing can reinstall or exfiltrate', () => {
+  for (const job of THIN_GATE_JOBS.filter((candidate) => candidate.stage === 'checks')) {
+    expect(job.network).toBe('none');
+    expect(job.env.pnpm_config_verify_deps_before_run).toBe('false');
+  }
+  expect(THIN_GATE_JOBS[0].network).toBeUndefined();
+  const args = containerArgs({ image: 'i', dir: '/w', name: 'n', argv: ['x'], network: 'none' });
+  expect(args.slice(args.indexOf('--network'), args.indexOf('--network') + 2)).toEqual([
+    '--network',
+    'none',
+  ]);
 });
