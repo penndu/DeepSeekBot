@@ -159,19 +159,35 @@ Why: SQLite matches the Host's persistence technology and is easy to query. Sign
 
 Enforced by: not yet enforced.
 
-## Verification Jobs run in containers on our existing machines
+## Verification Jobs run in containers, mainly on the Mac mini
 
 <a id="adr-0379"></a>
 
-Verification Jobs run in a fresh container per job, from a toolchain image pinned by digest, on machines we already own. No machine is added and nothing is rented.
+Verification Jobs run in a fresh container per job, from a toolchain image pinned by digest. They run only on machines we already own. No machine is added and nothing is rented.
 
-- **G15 (Linux, always on):** the primary worker and the coordinator's host (ADR-0382). CI has its own fixed slots there, separate from development lanes' `heavy` slots.
-- **BEAR-PC (Windows):** a capped second worker that runs the same containers through Docker in WSL2. Vain uses it every day, so CI takes at most one job at a time. A `.wslconfig` memory and processor cap, per-job container limits and low priority leave enough headroom for browsing, video and normal desktop use. The worker takes no new job while interactive load is high.
-- **Mac mini (always on):** runs no Merge Gate jobs. It takes only the macOS and iOS work of Post-merge Verification, capped so that it leaves resources for the iOS Simulator QA it runs together with the MacBook Air.
+- **Mac mini (always on): the primary CI machine.**
+  - It runs the Merge Gate and Post-merge Verification, and hosts the coordinator (ADR-0382).
+  - Linux containers run through colima, which is free and open source.
+  - Its iOS Simulator QA with the MacBook Air keeps a development floor in the Capacity Pool (ADR-0393).
+- **G15 (Linux, always on): development and Android QA first.** It joins the Capacity Pool as an overflow worker that CI borrows from when CI queues.
+- **BEAR-PC (Windows): a capped overflow worker.** It runs the same containers through Docker in WSL2.
+  - Vain uses it every day, so CI takes at most one job at a time there.
+  - A `.wslconfig` memory and processor cap, per-job container limits and low priority leave enough headroom for browsing, video and normal desktop use.
+  - The worker takes no new job while interactive load is high.
 
-Device work uses the existing device reservation. Rented ephemeral VMs, such as Boat through its API, are considered only if queue waits stay above a threshold.
+Until remote workers exist (#5761), only the coordinator's own machine runs gate jobs. Device work uses the existing device reservation. Rented ephemeral VMs, such as Boat through its API, are considered only if queue waits stay above a threshold.
 
-Why: Vain decided against new spending, and the thin Merge Gate (ADR-0375) needs little capacity. Pinned containers make results independent of the machine, including ui-visual font rendering. With pull-based workers (ADR-0372), adding a machine just means starting a worker. Under the stopgap, the queue stalled because CI competed with development lanes for the same `heavy` slots. Fixed CI slots prevent that.
+Why: on 2026-11-29 and 30, the three machines ran the same benchmark at `24e0cf158`.
+
+|                  | Mac mini (M2 Pro, 10 cores, 32 GB) | G15 (i7-11800H, 16 threads, 30 GB) | BEAR-PC (8-core container cap) |
+| ---------------- | ---------------------------------- | ---------------------------------- | ------------------------------ |
+| build            | 14.6 s                             | 21.8 s                             | 36.7 s                         |
+| lint             | 36.8 s                             | 78.5 s                             | 50.1 s                         |
+| typecheck        | 7.8 s                              | 13.2 s                             | 30.7 s                         |
+| Test shard 1/8   | 197 s                              | 281 s                              | 405 s                          |
+| Wait for `heavy` | 0 s                                | 3030 s                             | —                              |
+
+The Mac mini was fastest at every step. The G15's problem isn't speed: it is shared with development lanes and Android QA, so the same commands waited 50 minutes for 6.6 minutes of work. Pinned containers keep results independent of the machine, including ui-visual font rendering. Vain decided against new spending.
 
 Enforced by: not yet enforced.
 
@@ -199,13 +215,15 @@ Why: a single rerun absorbs most incidental failures at little cost. "Flaky reds
 
 Enforced by: not yet enforced.
 
-## The coordinator runs on the G15
+## The coordinator runs on the Mac mini
 
 <a id="adr-0382"></a>
 
-The coordinator and the Run Ledger run on the G15, as a separate system user on the host. Only that user can read the Gate Identity's private key and the ledger signing key. Job containers never mount them. Our VPSs don't host CI.
+The coordinator and the Run Ledger run on the Mac mini, as a separate macOS user. Only that user can read the gate's tokens, the Gate Identity's private key and the ledger signing key. Job containers never mount them. Our VPSs don't host CI.
 
-Why: the G15 is a Linux machine that is online around the clock, and the coordinator is light. The Mac mini is also always on, but it is reserved for macOS work. The VPSs serve the product and QA, and the largest has 2 vCPU and 4 GB. Daily ledger exports to R2 (ADR-0378) let the coordinator move machines without losing history.
+The coordinator moved from the G15 after the gate's install path was verified there. Daily ledger exports to R2 (ADR-0378) carry its history.
+
+Why: the Mac mini is the primary CI machine (ADR-0379) and is online around the clock. Until remote workers exist, gate jobs run only where the coordinator runs. The VPSs serve the product and QA, and the largest has 2 vCPU and 4 GB.
 
 Enforced by: not yet enforced.
 
@@ -361,6 +379,7 @@ Each machine's compute is one Capacity Pool of slots, shared by CI and developme
 - **Dispatching development work.** Before a coordinator dispatches an implement subagent, it asks the pool for a development lease and waits if none is free. When CI is idle, more development slots are free and more subagents can run.
 - **Devices.** iOS and Android devices and simulators are separate slots. They exist only on the machine that has them: iOS on the Mac mini, Android on BEAR-PC.
 - **Existing tools.** The existing `heavy` guards and the device reservation become clients of the pool, not separate mechanisms.
+- **Priority.** When a slot frees up, waiting work takes it in this order: Merge Gate jobs, Post-merge Verification, development heavy work. On 2026-11-30, thin-gate lint waited 17 to 24 minutes behind post-merge jobs. Gate jobs still go through `heavy`: measured peaks were lint 6.1 GB, typecheck 5.3 GB, and format at 14.7 cores.
 
 Why: CI loses time to queueing, not to slow machines. On 2026-11-29, #5779 spent about 35 of its 43.5 minutes waiting for a build slot, and a post-merge static stage waited 43 minutes. Fixed splits leave capacity idle on one side while the other side queues. Queue wait is the direct signal, where CPU load is only a proxy. Never pre-empting running work, and using separate borrow and return thresholds, keeps the pool stable. This needs no new machine, spending or approval.
 
