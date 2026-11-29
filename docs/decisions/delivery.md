@@ -219,7 +219,7 @@ Enforced by: not yet enforced.
 
 <a id="adr-0382"></a>
 
-The coordinator and the Run Ledger run on the Mac mini, as a separate macOS user. Only that user can read the gate's tokens, the Gate Identity's private key and the ledger signing key. Job containers never mount them. Our VPSs don't host CI.
+The coordinator and the Run Ledger run on the Mac mini, inside a colima Linux VM owned by a separate macOS user. In the VM they run as an unprivileged Linux user, on the VM's own disk. Only that user can read the gate's tokens, the Gate Identity's private key and the ledger signing key. Job containers never mount them. Our VPSs don't host CI.
 
 Daily ledger exports to R2 (ADR-0378) carry its history across machines. Redeploying needs no password: a narrow sudo rule lets the development account run only `git fetch` and `git checkout` as the gate user and restart the gate service. Everything else still asks for a password.
 

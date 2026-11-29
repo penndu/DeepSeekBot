@@ -21,7 +21,7 @@ The gate runs `pnpm install --frozen-lockfile`, lint, format check and typecheck
 
 ## Landing (Vain)
 
-Land on G15, as Vain's own account and never the gate user, from a clean checkout. Vain's existing GitHub login supplies the push rights. Run the command only when Vain asks for that PR to land:
+Land from a clean checkout on any of Vain's machines, as Vain's own account and never the gate user, with `BOTHARNESS_GATE_URL=http://100.109.214.2:7468`. Vain's existing GitHub login supplies the push rights. Run the command only when Vain asks for that PR to land:
 
 ```bash
 pnpm ci:land <pr>
@@ -32,14 +32,17 @@ pnpm ci:land <pr>
 3. It pushes the commit to `main` with `--force-with-lease` on the verified base, so the push fails if `main` moved. Then it asks the coordinator to record the Delegated Landing. The coordinator records it only after confirming that GitHub's `main` contains the commit. A lost receipt is reconciled within a minute.
 4. If `main` moved after the check, it re-queues the PR, waits for the new run, and lands that one.
 
-## Coordinator (G15)
+## Coordinator (Mac mini)
 
-The coordinator runs as its own system user. Only that user can read the token file and the ledger.
+The coordinator runs inside a colima Linux VM on the Mac mini. The VM belongs to the macOS user `botharness-gate`. Inside it, the coordinator is the systemd unit `botharness-gate.service`, running as the Linux user `gate`. The gate's files are in `/srv/botharness-gate` on the VM's own disk: the clone, work dirs, pnpm store, ledger and tokens. Keep them off the virtiofs mount: with the worktree and store on virtiofs, the same run took 178 s instead of 64 s.
 
-1. Build the job image: `docker build -t botharness-gate:local scripts/gate`.
-2. Copy [`gate.example.json`](../../scripts/gate/gate.example.json) and point `repo` at a clone the gate owns.
-3. Start the coordinator: `node scripts/gate/cli.mjs serve --config <file>`.
-4. Expose it to the other machines over Tailscale only, never on a public interface.
+- **Listening.** The VM service listens on `127.0.0.1:7468`. The LaunchDaemon `ai.botharness.gate.forward` forwards the Mac mini's Tailscale address, `100.109.214.2:7468`, to it. Never bind the VM service to `0.0.0.0`: colima would then publish the port on every host interface, including the LAN.
+- **Redeploy.** Run `sudo -u botharness-gate /usr/local/libexec/botharness-gate-redeploy <40-hex sha>`. It needs no password. The script fetches with the gate's read-only token inside the VM, checks out the SHA and restarts the service. Nothing else in the gate setup is password-free.
+- **New machine.**
+  1. Build the job image with `docker build -t botharness-gate:local scripts/gate`.
+  2. Copy [`gate.example.json`](../../scripts/gate/gate.example.json) and point `repo` at a clone the gate owns.
+  3. Run `node scripts/gate/cli.mjs serve --config <file>` as an unprivileged user in the `docker` group.
+  4. Expose the service over Tailscale only.
 
 ## Shared dependency cache
 
