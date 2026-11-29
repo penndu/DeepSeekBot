@@ -571,7 +571,6 @@ export function createTailnetBotBridge(options: {
 
   async function discoverNow(signal: AbortSignal) {
     const started = Date.now();
-    lastSnapshot = undefined;
     try {
       const current = await tailnet.snapshot();
       if (signal.aborted || closed) return;
@@ -618,6 +617,7 @@ export function createTailnetBotBridge(options: {
       options.record?.({ phase: 'discovery', durationMs: Date.now() - started });
     } catch {
       if (signal.aborted || closed) return;
+      lastSnapshot = undefined;
       routes.clear();
       options.record?.({
         phase: 'discovery-refused',
