@@ -52,7 +52,7 @@ export function RolesSection({
   pending,
   notice,
   inspected,
-  botScope,
+  resources,
   onSelect,
   onChoose,
   onInspect,
@@ -69,7 +69,7 @@ export function RolesSection({
   pending?: string | undefined;
   notice?: ReactNode;
   inspected: Inspection | undefined;
-  botScope?(role: TeamRole): ReactNode;
+  resources?(role: TeamRole): ReactNode;
   onSelect(roleId: string): void;
   onChoose(role: TeamRole, id: string, choice: PermissionChoice): void;
   onInspect(member: TeamMember): void;
@@ -151,7 +151,7 @@ export function RolesSection({
               </Fragment>
             ))}
           </SettingsSection>
-          {botScope?.(role)}
+          {resources?.(role)}
           {canManage(view.viewer, MANAGE_MEMBERS) ? (
             <Holders
               t={t}
