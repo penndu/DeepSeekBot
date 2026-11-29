@@ -14,6 +14,7 @@ import {
   BotContactsPanel,
   OpenInTeamButton,
   createBotContactsPanel,
+  registerBotContactsPanel,
 } from '../src/client/team-workbench/bot-contacts-panel.js';
 import { contactPairings } from '../src/client/team-workbench/bot-contacts-model.js';
 import { ExternalContactsSection } from '../src/client/team-workbench/external-contacts-section.js';
@@ -26,12 +27,19 @@ vi.mock('@deepseek-ai/dsh-client-ui-primitives', async () => ({
   ...(await import('./primitive-mocks.js')).shellPrimitives(),
 }));
 
-const attention = vi.hoisted(() => ({ listeners: new Set<() => void>() }));
+const attention = vi.hoisted(() => ({
+  listeners: new Set<() => void>(),
+  roster: new Set<() => void>(),
+}));
 vi.mock('../src/client/messaging-defaults-live.js', async (load) => ({
   ...(await load<typeof import('../src/client/messaging-defaults-live.js')>()),
   observeHumanAttention: (refresh: () => void) => {
     attention.listeners.add(refresh);
     return () => attention.listeners.delete(refresh);
+  },
+  subscribeMessagingDefaults: (changed: () => void) => {
+    attention.roster.add(changed);
+    return () => attention.roster.delete(changed);
   },
 }));
 
@@ -49,6 +57,7 @@ afterEach(async () => {
   await act(async () => root.unmount());
   host.remove();
   attention.listeners.clear();
+  attention.roster.clear();
 });
 
 const LARK = 'a'.repeat(64);
@@ -121,14 +130,18 @@ function status(selector: string): string | undefined {
 }
 
 function fakeHost({
-  viewer = {},
+  viewer: initialViewer = {},
   ownerHumanId = 'owner',
   enabled = true,
+  refuseExceptions = false,
 }: {
   viewer?: Parameters<typeof fakeTeamMode>[0];
   ownerHumanId?: string;
   enabled?: boolean;
+  refuseExceptions?: boolean;
 } = {}) {
+  let viewer: NonNullable<Parameters<typeof fakeTeamMode>[0]> = initialViewer;
+  let refusing = refuseExceptions;
   const blocks = new Map<string, boolean>();
   const writes: { method: string; args: unknown }[] = [];
   const queries: unknown[] = [];
@@ -237,6 +250,8 @@ function fakeHost({
       };
     }
     if (method === 'senderAccess') {
+      if (refusing)
+        return { ok: false, error: { code: 'pairing-stale', message: 'stale', details: {} } };
       writes.push({ method, args });
       pairingRevision += 1;
       return { ok: true, value: {} };
@@ -254,7 +269,18 @@ function fakeHost({
       };
     return { ok: false, error: { code: 'unexpected', message: method, details: {} } };
   });
-  return { call, writes, queries, blocks };
+  return {
+    call,
+    writes,
+    queries,
+    blocks,
+    setViewer: (next: NonNullable<Parameters<typeof fakeTeamMode>[0]>) => {
+      viewer = next;
+    },
+    acceptExceptions: () => {
+      refusing = false;
+    },
+  };
 }
 
 async function renderPanel(call: BridgeCall, openTeam = vi.fn()): Promise<void> {
@@ -578,4 +604,118 @@ it('opens external roles when the Host has no Team Bot page', async () => {
   expect(button.getAttribute('aria-label')).toBe('在 Team 里打开外部角色');
   await act(async () => button.click());
   expect(openTeam).toHaveBeenLastCalledWith('externalRoles');
+});
+
+async function rosterChanged(): Promise<void> {
+  await act(async () => {
+    for (const listener of [...attention.roster]) listener();
+    await new Promise((done) => setTimeout(done, 40));
+  });
+  await settle();
+}
+
+it('keeps a saved role and says the exceptions failed when only the second write fails', async () => {
+  const { call, writes, acceptExceptions } = fakeHost({ refuseExceptions: true });
+  await renderPanel(call);
+  await act(async () => find(`[data-bot-contact-role-open="${LARK}"]`).click());
+  await settle();
+  await chooseMenu('[data-bot-contact-role]', '贵宾');
+  const deny = () =>
+    [
+      ...find('[data-bot-contact-exception="approve"]').querySelectorAll<HTMLElement>(
+        '[role="tab"]',
+      ),
+    ].find((node) => node.textContent === '拒绝');
+  await act(async () => deny()?.click());
+  await act(async () => find('[data-bot-contact-role-submit]').click());
+  await settle();
+
+  expect(writes.map(({ method }) => method)).toEqual(['pairingReview']);
+  const dialog = find('[role="dialog"]');
+  expect(dialog.textContent).toContain('角色已保存，个人例外没有保存');
+  expect(find('[data-bot-contact-exception="approve"] [aria-selected="true"]').textContent).toBe(
+    '拒绝',
+  );
+
+  acceptExceptions();
+  await act(async () => find('[data-bot-contact-role-submit]').click());
+  await settle();
+  expect(writes.at(-1)).toEqual({
+    method: 'senderAccess',
+    args: {
+      slug: 'support',
+      input: {
+        kind: 'person-permissions',
+        id: PAIRING,
+        expectedRevision: 3,
+        allow: ['reject'],
+        deny: ['approve'],
+      },
+    },
+  });
+  expect(document.querySelector('[data-bot-contact-role-submit]')).toBeNull();
+});
+
+it('shares one permission read between the header button and the body', async () => {
+  const { call } = fakeHost();
+  await act(async () =>
+    root.render(
+      <>
+        <OpenInTeamButton call={call} t={zhTranslate} slug="support" openTeam={vi.fn()} />
+        <BotContactsPanel call={call} t={zhTranslate} slug="support" openTeam={vi.fn()} />
+      </>,
+    ),
+  );
+  await settle();
+  expect(document.querySelector('[data-bot-contacts-open-team="support"]')).not.toBeNull();
+  expect(document.querySelector('[data-team-bot-contacts]')).not.toBeNull();
+  const count = (name: string) => call.mock.calls.filter(([method]) => method === name).length;
+  expect(count('teamMode')).toBe(1);
+  expect(count('botAccessRoles')).toBe(1);
+});
+
+it('shows and hides the panel as the viewer gains or loses contact permissions', async () => {
+  const { call, setViewer } = fakeHost({
+    viewer: { kind: 'member', humanId: 'ann', permissions: [] },
+  });
+  const registered: string[] = [];
+  const panels = {
+    register: vi.fn((panel: { id: string }) => {
+      registered.push(panel.id);
+      return () => {
+        registered.splice(registered.indexOf(panel.id), 1);
+      };
+    }),
+  };
+  const stop = registerBotContactsPanel(
+    call,
+    zhTranslate,
+    panels as never,
+    { subscribe: () => () => undefined },
+    () => undefined,
+  );
+  await settle();
+  expect(registered).toEqual([]);
+
+  setViewer({ kind: 'member', humanId: 'ann', permissions: ['im.bind'] });
+  await rosterChanged();
+  expect(registered).toEqual(['botharness-bot-contacts']);
+
+  setViewer({ kind: 'member', humanId: 'ann', permissions: [] });
+  await rosterChanged();
+  expect(registered).toEqual([]);
+  stop();
+});
+
+it('re-reads this Bot’s access when the roster changes', async () => {
+  const { call, setViewer } = fakeHost({
+    viewer: { kind: 'member', humanId: 'ann', permissions: [] },
+    ownerHumanId: 'ann',
+  });
+  await renderPanel(call);
+  expect(document.querySelector('[data-bot-contacts-denied]')).not.toBeNull();
+  setViewer({ kind: 'member', humanId: 'ann', permissions: ['im.bind'] });
+  await rosterChanged();
+  expect(document.querySelector('[data-bot-contacts-denied]')).toBeNull();
+  expect(document.querySelector('[data-team-bot-contacts]')).not.toBeNull();
 });

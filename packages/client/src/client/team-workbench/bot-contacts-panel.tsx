@@ -10,7 +10,6 @@ import {
   reviewPairingRequest,
   reviewPairingRequestWithCoverage,
 } from '@botharness/host-client/messaging';
-import { readBotAccessRoles } from '@botharness/host-client/team-roles';
 import type {
   ExternalContact,
   ExternalContactStatusFilter,
@@ -31,14 +30,14 @@ import { observeHumanAttention } from '../messaging-defaults-live.js';
 import { useMountedResource } from '../mounted-resource.js';
 import { loadTeamMode } from '../team-bridge.js';
 import { BotContactsTab } from './bot-contacts-tab.js';
+import { useBotContactsSubject } from './bot-contacts-subject.js';
 import { ContactRoleDialog, type RoleChange } from './bot-contact-role-dialog.js';
 import {
-  botContactsAccess,
   contactPairings,
   exceptionLists,
-  type BotContactsAccess,
   type BotContactsTabId,
   type ContactPairing,
+  type ExceptionChoices,
 } from './bot-contacts-model.js';
 import { BotMembersTab } from './bot-members-tab.js';
 import { CONTACT_FILTERS, contactName } from './external-contact-model.js';
@@ -57,6 +56,7 @@ import {
   type PendingPairingRequest,
 } from './pairing-request-model.js';
 import { openTeamWorkbenchSection, type TeamSectionFocus } from './section-request.js';
+import { followRosterRead } from './roster-read.js';
 import { canManageContacts, type TeamSectionId } from './sections.js';
 
 export const BOT_CONTACTS_PANEL = 'botharness-bot-contacts';
@@ -66,43 +66,6 @@ const styles = stylex.create({
 });
 
 export type OpenTeam = (section: TeamSectionId, focus?: TeamSectionFocus) => void;
-
-interface Subject {
-  readonly name: string;
-  readonly access: BotContactsAccess;
-  readonly botPage: boolean;
-}
-
-function useSubject(
-  call: BridgeCall,
-  slug: string,
-): {
-  subject: Subject | 'denied' | 'failed' | undefined;
-  mount(node: HTMLElement | null): void;
-} {
-  const [subject, setSubject] = useState<Subject | 'denied' | 'failed'>();
-  const mount = useMountedResource<HTMLElement>(() => {
-    const controller = new AbortController();
-    const { signal } = controller;
-    setSubject(undefined);
-    void Promise.all([
-      loadTeamMode(call, signal),
-      readBotAccessRoles(bridgeHost(call, signal), slug),
-    ])
-      .then(([view, bot]) => {
-        if (signal.aborted) return;
-        const access = botContactsAccess(view, bot.ownerHumanId);
-        setSubject(
-          access.manage ? { name: bot.displayName, access, botPage: view.enabled } : 'denied',
-        );
-      })
-      .catch(() => {
-        if (!signal.aborted) setSubject('failed');
-      });
-    return () => controller.abort();
-  }, [call, slug]);
-  return { subject, mount };
-}
 
 export function OpenInTeamButton({
   call,
@@ -115,7 +78,7 @@ export function OpenInTeamButton({
   slug: string;
   openTeam: OpenTeam;
 }): ReactElement {
-  const { subject, mount } = useSubject(call, slug);
+  const subject = useBotContactsSubject(call, slug);
   const label =
     typeof subject !== 'object'
       ? ''
@@ -123,7 +86,7 @@ export function OpenInTeamButton({
         ? t('team.botContacts.openTeam', { bot: subject.name })
         : t('team.botContacts.openRoles');
   return (
-    <span ref={mount} hidden={typeof subject !== 'object'}>
+    <span hidden={typeof subject !== 'object'}>
       {typeof subject === 'object' ? (
         <Tooltip label={label} side="bottom" portal delayMs={500}>
           <IconButton
@@ -154,12 +117,11 @@ export function BotContactsPanel({
   slug: string;
   openTeam: OpenTeam;
 }): ReactElement {
-  const { subject, mount } = useSubject(call, slug);
+  const subject = useBotContactsSubject(call, slug);
   const [tab, setTab] = useState<BotContactsTabId>('external');
   const id = `bh-bot-contacts-${slug}`;
   return (
     <div
-      ref={mount}
       data-bot-contacts={slug}
       data-bot-contacts-denied={subject === 'denied' ? '' : undefined}
       {...stylex.props(styles.root)}
@@ -216,6 +178,8 @@ interface RoleTarget {
   readonly contact: ExternalContact;
   readonly pairings: readonly ContactPairing[];
   readonly roles: readonly HostExternalRole[];
+  readonly pairingId?: string | undefined;
+  readonly draft?: ExceptionChoices | undefined;
 }
 
 function ExternalContactsPane({
@@ -410,9 +374,10 @@ function ExternalContactsPane({
     const host = bridgeHost(call);
     setBusy(true);
     setFailure(undefined);
+    let revision = change.pairing.revision;
+    let roleSaved = false;
     try {
-      let revision = change.pairing.revision;
-      if (change.role !== undefined)
+      if (change.role !== undefined) {
         revision = (
           await reviewPairingRequest(host, slug, {
             kind: 'reapprove',
@@ -422,6 +387,9 @@ function ExternalContactsPane({
             expectedRoleRevision: change.role.revision,
           })
         ).revision;
+        roleSaved = true;
+        setRevision((value) => value + 1);
+      }
       if (change.choices !== undefined)
         await changeSenderAccess(host, slug, {
           kind: 'person-permissions',
@@ -432,7 +400,15 @@ function ExternalContactsPane({
       setTarget(undefined);
       setRevision((value) => value + 1);
     } catch (error) {
-      setFailure({ text: requestErrorText(t, error), stale: isStaleRefusal(error) });
+      const reason = requestErrorText(t, error);
+      if (!roleSaved || target === undefined) {
+        setFailure({ text: reason, stale: isStaleRefusal(error) });
+        return;
+      }
+      const fresh = await readTarget(target.contact).catch(() => undefined);
+      if (fresh !== undefined && fresh.pairings.length > 0)
+        setTarget({ ...fresh, pairingId: change.pairing.id, draft: change.choices });
+      setFailure({ text: t('team.botContacts.partial', { reason }), stale: false });
     } finally {
       setBusy(false);
     }
@@ -519,6 +495,7 @@ function ExternalContactsPane({
             ? (contact, bot) =>
                 bot.status === 'paired' ? (
                   <SettingsRow
+                    icon={<Icon name="id-card" />}
                     title={roleText(bot.roleIds)}
                     data={{ 'data-bot-contact-role-row': contact.id }}
                     control={
@@ -580,6 +557,8 @@ function ExternalContactsPane({
           bot={botName}
           pairings={target.pairings}
           roles={target.roles}
+          pairingId={target.pairingId}
+          draft={target.draft}
           busy={busy}
           failure={failure}
           onRefresh={() => void refreshRole()}
@@ -639,28 +618,37 @@ export function registerBotContactsPanel(
   locale: { subscribe(listener: () => void): () => void },
   activate: () => void,
 ): () => void {
-  const controller = new AbortController();
-  let release = (): void => {};
-  let unsubscribe = (): void => {};
+  let release: (() => void) | undefined;
+  let unsubscribe: (() => void) | undefined;
   const register = (): void => {
-    release();
+    release?.();
     release = panels.register(
       createBotContactsPanel(call, t, (section, focus) =>
         openTeamWorkbenchSection(panels, activate, section, focus),
       ),
     );
   };
-  loadTeamMode(call, controller.signal).then(
-    (view) => {
-      if (controller.signal.aborted || !canManageContacts(view.viewer)) return;
-      register();
-      unsubscribe = locale.subscribe(register);
-    },
-    () => undefined,
-  );
+  const withdraw = (): void => {
+    unsubscribe?.();
+    unsubscribe = undefined;
+    release?.();
+    release = undefined;
+  };
+  const stop = followRosterRead((signal) => {
+    loadTeamMode(call, signal).then(
+      (view) => {
+        if (signal.aborted) return;
+        if (!canManageContacts(view.viewer)) withdraw();
+        else if (release === undefined) {
+          register();
+          unsubscribe = locale.subscribe(register);
+        }
+      },
+      () => undefined,
+    );
+  });
   return () => {
-    controller.abort();
-    unsubscribe();
-    release();
+    stop();
+    withdraw();
   };
 }

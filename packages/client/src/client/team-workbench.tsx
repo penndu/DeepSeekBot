@@ -86,6 +86,7 @@ export function TeamWorkbench({
   const [channelFocus, setChannelFocus] = useState<ChannelFocus>();
   const [personFocus, setPersonFocus] = useState<PersonFocus>();
   const [botFocus, setBotFocus] = useState<string>();
+  const [focusToken, setFocusToken] = useState(0);
   const [requestCount, setRequestCount] = useState<number>();
   const [inspected, setInspected] = useState<Inspection>();
   const [busy, setBusy] = useState(false);
@@ -132,7 +133,8 @@ export function TeamWorkbench({
   const mount = useMountedResource<HTMLElement>(() => {
     const controller = new AbortController();
     void refresh(controller.signal);
-    const stop = consumeTeamSectionRequests((id, focus) => {
+    const stop = consumeTeamSectionRequests((id, focus, token) => {
+      setFocusToken(token);
       setChannelFocus(focus.channel);
       setPersonFocus(undefined);
       setBotFocus(focus.botSlug);
@@ -362,7 +364,7 @@ export function TeamWorkbench({
     bots: () =>
       view === undefined ? null : (
         <BotsSection
-          key={botFocus ?? 'bots'}
+          key={botFocus === undefined ? 'bots' : `${botFocus}:${focusToken}`}
           call={call}
           t={t}
           view={view}
@@ -402,7 +404,9 @@ export function TeamWorkbench({
     channels: () => (
       <ChannelsSection
         key={
-          channelFocus === undefined ? 'channels' : `${channelFocus.channelId}:${channelFocus.tab}`
+          channelFocus === undefined
+            ? 'channels'
+            : `${channelFocus.channelId}:${channelFocus.tab}:${focusToken}`
         }
         call={call}
         t={t}

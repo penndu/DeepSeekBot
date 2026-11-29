@@ -12,9 +12,11 @@ export interface TeamSectionFocus {
 interface TeamSectionRequest {
   readonly section: TeamSectionId;
   readonly focus: TeamSectionFocus;
+  readonly token: number;
 }
 
 let request: TeamSectionRequest | undefined;
+let sequence = 0;
 const listeners = new Set<() => void>();
 
 export function pendingTeamSection(): TeamSectionId | undefined {
@@ -26,12 +28,12 @@ export function pendingTeamFocus(): TeamSectionFocus {
 }
 
 export function consumeTeamSectionRequests(
-  deliver: (section: TeamSectionId, focus: TeamSectionFocus) => void,
+  deliver: (section: TeamSectionId, focus: TeamSectionFocus, token: number) => void,
 ): () => void {
   const take = (): void => {
     const next = request;
     request = undefined;
-    if (next !== undefined) deliver(next.section, next.focus);
+    if (next !== undefined) deliver(next.section, next.focus, next.token);
   };
   take();
   listeners.add(take);
@@ -45,7 +47,7 @@ export function openTeamWorkbenchSection(
   focus: TeamSectionFocus = {},
 ): void {
   const open = (): void => {
-    request = { section, focus };
+    request = { section, focus, token: ++sequence };
     for (const listener of listeners) listener();
     panels.open(TEAM_WORKBENCH_PANEL);
   };

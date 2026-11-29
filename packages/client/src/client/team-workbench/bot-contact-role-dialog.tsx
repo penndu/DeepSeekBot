@@ -31,6 +31,8 @@ export function ContactRoleDialog({
   bot,
   pairings,
   roles,
+  pairingId: initialPairing,
+  draft,
   busy,
   failure,
   onRefresh,
@@ -42,6 +44,8 @@ export function ContactRoleDialog({
   bot: string;
   pairings: readonly ContactPairing[];
   roles: readonly HostExternalRole[];
+  pairingId?: string | undefined;
+  draft?: ExceptionChoices | undefined;
   busy: boolean;
   failure: DialogFailure | undefined;
   onRefresh(): void;
@@ -49,11 +53,11 @@ export function ContactRoleDialog({
   onSave(change: RoleChange): void;
 }): ReactElement {
   const id = useId();
-  const [pairingId, setPairingId] = useState(pairings[0]?.id ?? '');
+  const [pairingId, setPairingId] = useState(initialPairing ?? pairings[0]?.id ?? '');
   const pairing = pairings.find((item) => item.id === pairingId) ?? pairings[0];
   const [roleId, setRoleId] = useState(pairing?.roleId ?? '');
   const [choices, setChoices] = useState<ExceptionChoices | undefined>(
-    pairing === undefined ? undefined : exceptionChoices(pairing),
+    pairing === undefined ? undefined : (draft ?? exceptionChoices(pairing)),
   );
   const initial = pairing === undefined ? undefined : exceptionChoices(pairing);
   const role = roles.find((item) => item.id === roleId);

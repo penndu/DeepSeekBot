@@ -27,6 +27,7 @@ export const zh = {
   'team.botContacts.choice.unset': '未设',
   'team.botContacts.choice.deny': '拒绝',
   'team.botContacts.save': '保存',
+  'team.botContacts.partial': '角色已保存，个人例外没有保存：{reason}',
 } as const;
 
 export const en = {
@@ -59,4 +60,5 @@ export const en = {
   'team.botContacts.choice.unset': 'Not set',
   'team.botContacts.choice.deny': 'Deny',
   'team.botContacts.save': 'Save',
+  'team.botContacts.partial': 'The role was saved, but the personal exceptions were not: {reason}',
 } satisfies Record<keyof typeof zh, string>;
