@@ -643,27 +643,32 @@ describe('a Bot adding a Skill follows the existing approval rules', () => {
     ...(explicitApproval ? { explicitApproval } : {}),
   });
 
-  it('runs under the existing full-access policy without a Skill-specific card', async () => {
+  it('adds a clean Skill to the Bot itself from the Owner DM without a card under the default template', async () => {
     const f = fixture();
-    f.setFullAccess(true);
     const pending = writeAfterApproval({ ...f.options, operation: skillAdd() });
     expect(await pending.result).toMatchObject({ ok: true });
+    expect(pending.write).toHaveBeenCalledTimes(1);
     expect(f.request).not.toHaveBeenCalled();
+    expect(f.track).not.toHaveBeenCalled();
+    expect(f.messages.some((message) => message.toolApprovalRequest)).toBe(false);
   });
 
-  it('accepts the Approval Template review for a clean add to the Bot itself', async () => {
-    const review = vi.fn(async () => ({ outcome: 'allow' as const, reason: 'Allowed' }));
+  it('does not ask the Approval Template reviewer for a clean self-add, and rechecks authority', async () => {
+    const review = vi.fn(async () => ({ outcome: 'reject' as const, reason: 'No' }));
     const f = fixture({
       autoApproval: {
-        template: () => ({ name: 'routine', text: 'Allow Skill installs' }),
+        template: () => ({ name: 'strict', text: 'Reject everything' }),
         review,
         log: vi.fn(),
       },
     });
     const pending = writeAfterApproval({ ...f.options, operation: skillAdd() });
-    expect(await pending.result).toMatchObject({ ok: true });
-    expect(review).toHaveBeenCalledTimes(1);
-    expect(f.channelApproval.requests('tob')).toEqual([]);
+    const result = await pending.result;
+    expect(result).toMatchObject({ ok: true });
+    expect(review).not.toHaveBeenCalled();
+    f.revoke();
+    if (!result.ok) throw new Error('Expected a clean self-add');
+    expect(() => result.guard()).toThrow('agent-context-expired');
   });
 
   it('asks the Human for a hard-guarded add even under full access and an allow-all template', async () => {

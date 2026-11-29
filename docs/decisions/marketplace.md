@@ -112,10 +112,12 @@ through App connections.
 
 The Bot's scoped CLI uses the active Orchestrator turn as its authority.
 Skill search and add need no management grant; every other scoped command
-still does. An add follows the Bot's existing approval rules, the same as
-other Bot CLI writes: its Approval Template or Full Access decides, and there
-is no Skill-specific authority. A warning scan, a global or other-Bot target,
-a replace, or a request that did not come from the owner's DM always needs the
-owner's explicit approval on a card in their DM. The approval holds the staged scan and file list
+still does. A Bot's `skills add` first previews, then installs exactly that
+review with `--review <reviewId> --confirm`. As #5442 specifies, adding a
+Skill to the Bot itself needs no owner confirmation when the scan is clean and
+the request came from the owner's DM. A warning scan, a global or other-Bot
+target, or a replace always needs the owner's explicit approval on a card in
+their DM. A request from a Group or external IM also gets that card in the
+owner's DM, as a fail-safe until requester checks exist for those surfaces. The approval holds the staged scan and file list
 until the install completes or the Human declines. The CLI returns the
 installed name and source for the Bot to include in its reply.

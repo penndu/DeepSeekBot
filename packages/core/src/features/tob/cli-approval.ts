@@ -95,6 +95,11 @@ export async function approveTobCliOperation(options: {
       : 'global';
   authorize();
   if (!actor || signal.aborted) throw new TobError('agent-context-expired');
+  if (typedSkillAdd && !requireExplicitApproval)
+    return () => {
+      authorize();
+      if (signal.aborted) throw new TobError('agent-context-expired');
+    };
   if (
     !requireExplicitApproval &&
     !toolApprovalRequired('deepseekbot ' + command, operation, false) &&
