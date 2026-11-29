@@ -1383,6 +1383,22 @@ _Avoid_: PR head (for what is tested), merge ref
 One execution of a CI Plan against one Candidate Commit, with a recorded result for every selected Verification Job.
 _Avoid_: CI run (when the tested commit is unspecified), local CI comment
 
+**Merge Queue**:
+The ordered list of approved pull requests whose Candidate Commits the Merge Gate verifies and lands on `main`.
+_Avoid_: CI queue, local CI queue
+
+**PR Verification Run**:
+A Verification Run started by a new pull request head, for feedback before review. It does not land anything.
+_Avoid_: pre-merge run
+
+**Post-merge Verification**:
+Verification of a commit already on `main`, for checks too scarce, slow or nondeterministic for the Merge Gate. A failure leads to a revert or an alert, not a blocked merge.
+_Avoid_: nightly CI (when it also runs after each landing)
+
+**Gate Identity**:
+The dedicated identity under which the Merge Gate reports results and advances `main`. No human or agent uses it.
+_Avoid_: admin bypass, bot token
+
 **Run Ledger**:
 The append-only record of Verification Runs and the source of truth for their results. Statuses and comments on GitHub are projections of it.
 _Avoid_: CI log, PR comment (as the record)

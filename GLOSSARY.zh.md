@@ -1382,6 +1382,22 @@ _避免_：PR head（指被测对象时）、merge ref
 针对一个 Candidate Commit 执行一次 CI Plan，并为每个选中的 Verification Job 记录结果。
 _避免_：CI run（未指明被测提交时）、本地 CI 评论
 
+**Merge Queue（合并队列）**：
+已获批准的 pull request 的有序列表，Merge Gate 依次验证它们的 Candidate Commit 并合入 `main`。
+_避免_：CI 队列、本地 CI 队列
+
+**PR Verification Run（PR 验证运行）**：
+由 pull request 的新 head 触发、在审查前提供反馈的 Verification Run，不会合入任何东西。
+_避免_：合并前运行
+
+**Post-merge Verification（合并后验证）**：
+对已经在 `main` 上的提交做的验证，用于对 Merge Gate 来说过于稀缺、缓慢或不确定的检查。失败会触发 revert 或告警，而不是挡住合并。
+_避免_：nightly CI（当它也在每次合入后运行时）
+
+**Gate Identity（门禁身份）**：
+Merge Gate 报告结果和推进 `main` 时使用的专用身份，任何人或 agent 都不使用它。
+_避免_：管理员绕过、bot token
+
 **Run Ledger（运行账本）**：
 Verification Run 的只追加记录，是结果的事实来源。GitHub 上的 status 和评论都是它的投影。
 _避免_：CI 日志、PR 评论（作为记录时）

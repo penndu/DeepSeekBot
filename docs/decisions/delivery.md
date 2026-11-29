@@ -31,3 +31,81 @@ A program, not an agent, runs Verification Jobs and records their results. A job
 Why: the stopgap runner was an LLM agent whose instructions had to forbid reporting passes it had not seen, and its results existed only as prose. Anthropic's published practice is to let scripts be the referee and to keep the generator separate from the evaluator.
 
 Enforced by: not yet enforced.
+
+## The CI orchestrator is ours
+
+<a id="adr-0372"></a>
+
+The CI orchestrator is BotHarness's own Node `.mjs` program on our own machines, not Buildkite, Woodpecker or another hosted CI. It keeps the established design of mature CI systems:
+
+- Workers pull jobs from the coordinator over outbound connections.
+- Every job runs in a fresh workspace with a timeout.
+- Scarce capacity is modelled as named resource slots with limits.
+- Retries are explicit and recorded.
+- Every state change is written to the Run Ledger first.
+
+`scripts/ci-plan.mjs` produces the CI Plan.
+
+Why: the planner, the hardest part, already exists. Device slots, Windows and macOS workers, and a ledger we own (ADR-0369) are the parts ready-made tools handle worst. Buildkite would put the record of results with a third party, bill by active user, and add another provider that can suspend us. Woodpecker has no isolation on Windows and macOS. Buildkite stays the fallback if the in-house orchestrator's maintenance cost gets out of hand.
+
+Enforced by: not yet enforced.
+
+## PR events and an explicit command start Verification Runs
+
+<a id="adr-0373"></a>
+
+Every new head of an open pull request starts a PR Verification Run, which gives feedback before review. Approval puts the PR in the Merge Queue, which verifies and lands Candidate Commits (ADR-0370). Events reach the coordinator through webhooks to the reporter GitHub App. A periodic read-only poll of open pull requests reconciles missed events, and it is the only source while webhooks are unavailable. Agents and humans can also submit a PR with a repository command. The queue orders entries by rule: first in, first out, with a separate priority lane for reverts and hotfixes. Neither an agent nor a thread message reorders the queue.
+
+Why: under the stopgap, any lane could message the runner thread, and the agent ordered requests by judgment. Uncoordinated agents flood shared queues. Webhooks can be dropped, so event-driven intake needs polling to reconcile.
+
+Enforced by: not yet enforced.
+
+## The Merge Gate advances main
+
+<a id="adr-0374"></a>
+
+When the Candidate Commit's Verification Run passes and the PR's tier review is satisfied, the Merge Gate fast-forwards `main` to that commit under its own dedicated identity. A `needs-human` PR additionally needs Vain's explicit approval, and agents can never give that approval. Humans and agents do not merge to `main` directly.
+
+Why: only the gate can guarantee that `main` hasn't moved between verification and landing. A manual merge happens at a moment the gate never tested.
+
+Enforced by: not yet enforced. Until the ruleset grants the gate identity, landing still needs an admin bypass.
+
+## Scarce and nondeterministic checks run after merge
+
+<a id="adr-0375"></a>
+
+The Merge Gate runs the deterministic checks that fit in Linux containers within tens of minutes:
+
+- static checks;
+- affected tests;
+- docs-site, e2e-smoke, ui-visual and confinement;
+- mobile-export;
+- the structural budgets of perf-budget.
+
+Post-merge Verification runs on `main` after landing, and nightly:
+
+- the full test suite;
+- Android and iOS native builds and device tests;
+- perf timing trends;
+- live-model scenarios.
+
+A failed Post-merge Verification opens a revert or raises an alert.
+
+Why: devices and live models are scarce, and their outcomes can be noisy or inconclusive. Gating on them would stall the whole queue on one phone or one model call. This matches the existing defaults: iOS native tests are opt-in, and perf timing only warns.
+
+Enforced by: not yet enforced.
+
+## Candidate Commits are untrusted code
+
+<a id="adr-0376"></a>
+
+Every Candidate Commit is treated as untrusted, including commits written by our own agents.
+
+- Verification Jobs receive no live-model, signing, release or deploy credentials.
+- Linux jobs run in a fresh container that is discarded afterwards.
+- Windows and macOS jobs run as a dedicated CI user, separate from development lanes.
+- Checks that need credentials run only on commits already on `main`, outside the Merge Gate.
+
+Why: agents can be prompt-injected, so the boundary belongs around access and actions, not around a model's instructions. Under the stopgap, PR code ran on a developer machine next to a live model key and other lanes' Hosts.
+
+Enforced by: not yet enforced.
