@@ -13,10 +13,13 @@ import {
   type MixedGroupPick,
   type SubscriptionRest,
   routingTargetRestKey,
-  unavailableRoutingEngine,
 } from '../models/group-fallback.js';
 import type { RoutingTarget } from '../models/routing-groups.js';
-import { EngineLimitError, EngineRefusal } from '../engines/engine-session.js';
+import {
+  EngineLimitError,
+  EngineRefusal,
+  unavailableRoutingEngine,
+} from '../engines/engine-session.js';
 import type { PersonaBotRegistry } from '../bots/registry.js';
 import { dmChannelId } from '../channels/channel.js';
 import type { ChannelStore } from '../channels/store.js';

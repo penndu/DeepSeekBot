@@ -36,6 +36,20 @@ export interface BugReportReceipt {
   readonly issueUrl: string;
 }
 
+export function saveDiagnosticFile(blob: Blob, name: string): void {
+  const url = URL.createObjectURL(blob);
+  const anchor = document.createElement('a');
+  anchor.href = url;
+  anchor.download = name;
+  try {
+    document.body.append(anchor);
+    anchor.click();
+  } finally {
+    anchor.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 60_000);
+  }
+}
+
 export function reportBytes(files: readonly BugReportFile[]): number {
   return files.reduce((total, entry) => total + entry.file.size, 0);
 }
@@ -109,11 +123,13 @@ export async function submitBugReport(
   draft: BugReportDraft,
   client: string,
   fetcher: typeof fetch = fetch,
+  signal?: AbortSignal,
 ): Promise<{ receipt: BugReportReceipt; blob: Blob }> {
   const response = await fetcher(BUG_REPORT_ENDPOINT, {
     method: 'POST',
     credentials: 'same-origin',
     body: bugReportForm(draft, client),
+    ...(signal === undefined ? {} : { signal }),
   });
   if (!response.ok) {
     let code = String(response.status);
@@ -123,6 +139,8 @@ export async function submitBugReport(
     } catch {}
     throw new Error(code);
   }
+  if (!response.headers.get('content-type')?.startsWith('application/zip'))
+    throw new Error('invalid-report');
   const blob = await response.blob();
   return {
     blob,

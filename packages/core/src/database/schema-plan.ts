@@ -1,3 +1,4 @@
+import { EXTERNAL_CONTACTS_MIGRATION } from './migrations/external-contacts.js';
 import { HOST_EXTERNAL_ROLES_MIGRATION } from './migrations/external-roles.js';
 import { CHANNEL_BOT_RECEPTION_MIGRATION } from './migrations/channel-bot-reception.js';
 import { CHANNEL_APPROVAL_POLICY_MIGRATION } from './migrations/channel-approval-policy.js';
@@ -482,4 +483,5 @@ export const BOT_HARNESS_SCHEMA_PLAN = defineSchemaPlan([
   CONNECTOR_GOOGLE_WORKSPACE_MIGRATION,
   DEVICE_RELAY_CAPABILITY_MIGRATION,
   TEAM_MEMBER_SETTINGS_MIGRATION,
+  EXTERNAL_CONTACTS_MIGRATION,
 ]);

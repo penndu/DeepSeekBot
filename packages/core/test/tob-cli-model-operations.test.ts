@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { createPersonaBotRegistry } from '../src/bots/registry.js';
+import { createPersonaBotRegistry } from '../src/features/personabots/registry-creation.js';
 import { mountOperationalDatabase, type OperationalDatabaseOwner } from '../src/database/owner.js';
 import { BOT_HARNESS_SCHEMA_PLAN } from '../src/database/schema-plan.js';
 import { createModelPresetStore } from '../src/models/presets.js';

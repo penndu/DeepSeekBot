@@ -29,7 +29,6 @@ import {
   nextBotPrimaryColor,
   retainedBotPrimaryColor,
 } from './primary-color.js';
-import { createRegistryCreationMethods } from '../features/personabots/registry-creation.js';
 import { createRegistryModelMethods } from './registry-model-links.js';
 import { isValidSlug } from './slug.js';
 import { memoryOwnership, recordMemoryOwnership, transferMemoryOwnership } from './deletion.js';
@@ -216,7 +215,38 @@ function normalizeWorkspacePath(path: string): string {
   }
 }
 
-export function createPersonaBotRegistry(options: PersonaBotRegistryOptions): PersonaBotRegistry {
+export type RegistryCreationPorts = {
+  rootDir: string;
+  now: () => Date;
+  botDir: (slug: string) => string;
+  defaultMemoryDir: (slug: string, humanId?: string) => string;
+  memoryDirOf: (record: PersonaBotRecord) => string;
+  port: Parameters<typeof recordMemoryOwnership>[0];
+  read: (slug: string) => PersonaBotRecord | undefined;
+  write: (record: PersonaBotRecord, creating?: boolean, ownershipPath?: string) => void;
+  normalizeRoles: (roles: readonly string[] | undefined) => string[];
+  syncDescriptor: (record: PersonaBotRecord, onlyIfMissing?: boolean) => void;
+  capture: (event: TelemetryEventName) => void;
+};
+export type RegistryCreationOperations = Pick<
+  PersonaBotRegistry,
+  'create' | 'createAsync' | 'settled' | 'createFromGit' | 'createFromFiles'
+>;
+type RegistryCore = Omit<PersonaBotRegistry, keyof RegistryCreationOperations>;
+type RegistryCreationFactory = (
+  options: PersonaBotRegistryOptions,
+  ports: RegistryCreationPorts,
+) => RegistryCreationOperations;
+
+export function openPersonaBotRegistry(options: PersonaBotRegistryOptions): RegistryCore;
+export function openPersonaBotRegistry(
+  options: PersonaBotRegistryOptions,
+  createCreationOperations: RegistryCreationFactory,
+): PersonaBotRegistry;
+export function openPersonaBotRegistry(
+  options: PersonaBotRegistryOptions,
+  createCreationOperations?: RegistryCreationFactory,
+): RegistryCore | PersonaBotRegistry {
   mkdirSync(options.rootDir, { recursive: true });
   const rootDir = realpathSync(options.rootDir);
   const now = options.now ?? (() => new Date());
@@ -561,7 +591,7 @@ export function createPersonaBotRegistry(options: PersonaBotRegistryOptions): Pe
 
   return {
     rootDir,
-    ...createRegistryCreationMethods(options, {
+    ...createCreationOperations?.(options, {
       rootDir,
       now,
       botDir,

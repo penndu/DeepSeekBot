@@ -31,7 +31,10 @@ import * as sessionsCopy from './features/sessions/locale.js';
 import * as skillsCopy from './features/skills/locale.js';
 import * as takeoverCopy from './features/takeover/locale.js';
 import * as teamCopy from './features/team/locale.js';
+import * as teamPrivateCopy from './features/team/private-locale.js';
 import * as teamBotAccessCopy from './features/team/bot-access-locale.js';
+import * as teamExternalContactsCopy from './features/team/external-contacts-locale.js';
+import * as teamPairingRequestsCopy from './features/team/pairing-requests-locale.js';
 import * as teamRoleChannelsCopy from './features/team/role-channels-locale.js';
 import * as teamExternalRolesCopy from './features/team/external-roles-locale.js';
 import * as teamMembersCopy from './features/team/members-locale.js';
@@ -84,10 +87,13 @@ export const zh = {
   ...skillsCopy.zh,
   ...takeoverCopy.zh,
   ...teamCopy.zh,
+  ...teamPrivateCopy.zh,
   ...teamBotAccessCopy.zh,
   ...teamRoleChannelsCopy.zh,
   ...teamExternalRolesCopy.zh,
   ...teamMembersCopy.zh,
+  ...teamExternalContactsCopy.zh,
+  ...teamPairingRequestsCopy.zh,
   ...teamImConnectionsCopy.zh,
   ...tobCopy.zh,
   ...usageCopy.zh,
@@ -256,10 +262,13 @@ export const en = {
   ...skillsCopy.en,
   ...takeoverCopy.en,
   ...teamCopy.en,
+  ...teamPrivateCopy.en,
   ...teamBotAccessCopy.en,
   ...teamRoleChannelsCopy.en,
   ...teamExternalRolesCopy.en,
   ...teamMembersCopy.en,
+  ...teamExternalContactsCopy.en,
+  ...teamPairingRequestsCopy.en,
   ...teamImConnectionsCopy.en,
   ...tobCopy.en,
   ...usageCopy.en,

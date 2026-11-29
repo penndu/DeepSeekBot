@@ -1,9 +1,10 @@
 import { isEncryptedRoute, isLanRoute } from '@botharness/host-protocol/route';
-import type {
-  ChannelListItem,
-  PersonaBotSummary,
-  WireAuthor,
-  WireBotActivity,
+import {
+  isPrivateAccessNoticeChannel,
+  type ChannelListItem,
+  type PersonaBotSummary,
+  type WireAuthor,
+  type WireBotActivity,
 } from '@botharness/host-protocol/wire';
 import {
   isChannelVoiceCallRecord,
@@ -127,7 +128,11 @@ export function createRosterView(
     for (const channel of roster.channels.values()) {
       if (channel.deletedAt !== undefined) continue;
       if (channel.type === 'dm' && channel.botSlug !== undefined) dms.set(channel.botSlug, channel);
-      else if (channel.type === 'dm' && channel.humanParticipants?.length === 2)
+      else if (
+        channel.type === 'dm' &&
+        channel.humanParticipants &&
+        (channel.humanParticipants.length === 2 || isPrivateAccessNoticeChannel(channel))
+      )
         people.push({
           id: channel.id,
           name: channel.name,

@@ -10,10 +10,12 @@ import {
   type PersonaBotProtection,
   type PersonaBotRecord,
 } from '../../bots/persona-bot.js';
-import type {
-  MemoryRepositoryInitialization,
-  PersonaBotRegistry,
-  PersonaBotRegistryOptions,
+import {
+  openPersonaBotRegistry,
+  type MemoryRepositoryInitialization,
+  type RegistryCreationPorts,
+  type RegistryCreationOperations,
+  type PersonaBotRegistryOptions,
 } from '../../bots/registry.js';
 import {
   readSharedBanner,
@@ -25,7 +27,6 @@ import { isValidSlug } from '../../bots/slug.js';
 import { OperationalDatabaseError } from '../../database/owner.js';
 import { memoryRepositoryMatchesCommit, type HttpsFallback } from '../../memory/clone.js';
 import { migrateLegacySoul, seedStandingFiles, type StandingLimits } from '../../memory/soul.js';
-import type { TelemetryEventName } from '../../telemetry/events.js';
 
 function isDirectory(path: string): boolean {
   try {
@@ -49,23 +50,8 @@ export function createRegistryCreationMethods(
     normalizeRoles,
     syncDescriptor,
     capture,
-  }: {
-    rootDir: string;
-    now: () => Date;
-    botDir: (slug: string) => string;
-    defaultMemoryDir: (slug: string, humanId?: string) => string;
-    memoryDirOf: (record: PersonaBotRecord) => string;
-    port: Parameters<typeof recordMemoryOwnership>[0];
-    read: (slug: string) => PersonaBotRecord | undefined;
-    write: (record: PersonaBotRecord, creating?: boolean, ownershipPath?: string) => void;
-    normalizeRoles: (roles: readonly string[] | undefined) => string[];
-    syncDescriptor: (record: PersonaBotRecord, onlyIfMissing?: boolean) => void;
-    capture: (event: TelemetryEventName) => void;
-  },
-): Pick<
-  PersonaBotRegistry,
-  'create' | 'createAsync' | 'settled' | 'createFromGit' | 'createFromFiles'
-> {
+  }: RegistryCreationPorts,
+): RegistryCreationOperations {
   type Preparation =
     | { kind: 'initialize'; memoryDir: string }
     | { kind: 'descriptor'; memoryDir: string; record: PersonaBotRecord };
@@ -406,4 +392,8 @@ export function createRegistryCreationMethods(
       );
     },
   };
+}
+
+export function createPersonaBotRegistry(options: PersonaBotRegistryOptions) {
+  return openPersonaBotRegistry(options, createRegistryCreationMethods);
 }

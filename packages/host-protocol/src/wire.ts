@@ -1,4 +1,8 @@
-import type { HostSessionFolderLook, HostSessionPendingInput } from './host-sessions';
+import type {
+  HostSessionFolderLook,
+  HostSessionPendingInput,
+  HostSessionProject,
+} from './host-sessions';
 import type { TurnTarget, SessionTurnModelSwitch } from './turn-target';
 import type { ToolEffects } from '../../core/src/workspaces/tool-effects';
 import type { BotPrimaryColor } from '../../core/src/bots/primary-color';
@@ -114,6 +118,7 @@ export interface WireSessionLink {
 }
 
 export interface ChannelWireMessage extends WireMessage {
+  privateAccessNotice?: true;
   sessionLinks?: readonly WireSessionLink[];
   turnTargets?: TurnTarget[];
   turnModelSwitch?: SessionTurnModelSwitch;
@@ -477,6 +482,17 @@ export interface ChannelAssignmentSummary {
   updatedAt: string;
 }
 
+export const PRIVATE_ACCESS_NOTICE_CHANNEL_PREFIX = 'private-access-notices-';
+
+export function isPrivateAccessNoticeChannel(
+  channel: Pick<ChannelListItem, 'id' | 'humanParticipants'>,
+): boolean {
+  return (
+    channel.id.startsWith(PRIVATE_ACCESS_NOTICE_CHANNEL_PREFIX) &&
+    channel.humanParticipants?.length === 1
+  );
+}
+
 export interface ChannelListItem {
   id: string;
   createdAt?: string;
@@ -594,6 +610,7 @@ export interface NativeSessionAttention {
   folderName?: string;
   folderLook?: HostSessionFolderLook;
   cwd?: string;
+  project?: HostSessionProject;
   input: 'approval' | 'question';
   request?: HostSessionPendingInput;
 }
@@ -723,6 +740,7 @@ export interface QuestionAnswer {
 }
 
 export interface TimelineMessage {
+  privateAccessNotice?: true;
   contentPurge?: unknown;
   id: string;
   body: string;

@@ -22,7 +22,10 @@ import { prepareSkillCliOperation, skillCliRequest } from './cli-skill-operation
 import { managerShellAuthority } from './cli-runtime.js';
 import { TOB_MODEL_CAPABILITIES } from './cli-model-operations.js';
 import { TOB_MAINTENANCE_CAPABILITIES } from './cli-maintenance-operations.js';
-import { installTobCliShell } from './cli-shell.js';
+import { installTobCliShell, makeTobCliShim } from './cli-shell.js';
+import { startTobCliBroker, type TobCliBrokerOptions } from './cli-broker.js';
+import type { EngineHostOptions } from '../../engines/engine-host-types.js';
+import type { ToolExecution } from '@deepseek-ai/dsh-tools';
 import { createTobMemoryLeases } from '../../tob/memory-lease.js';
 import {
   createTobAssignmentLeaseOperations,
@@ -36,8 +39,13 @@ import { approveTobCliOperation } from './cli-approval.js';
 import type { ApprovalService } from '@deepseek-ai/dsh-user-approval';
 import { installOrchestratorFileTools } from '../../workspaces/orchestrator-file-tools.js';
 import { nativeExecutionRoot } from '../../workspaces/grant-native-tools.js';
-import { grantExecutionDenial, sessionHasFullAccess } from '../../workspaces/grant-execution.js';
+import {
+  engineWorkspaceMode,
+  grantExecutionDenial,
+  sessionHasFullAccess,
+} from '../../workspaces/grant-execution.js';
 import type { ChannelToolApproval } from '../../workspaces/tool-approval.js';
+import { engineToolExecution } from '../../workspaces/engine-tool-execution.js';
 import type {
   createDshBotAgentAdapter,
   DshAgentPresetHost,
@@ -317,16 +325,71 @@ export interface TobShellDependencies {
 export type TobAgentHooks = Pick<
   DshBotAgentAdapterOptions,
   'onOrchestratorFileSetup' | 'onAssignmentShellSetup' | 'assignmentReportFooter'
->;
+> & { openEngineCli: NonNullable<EngineHostOptions['openCli']> };
 
 export function createAgentHooks(ctx: Context, deps: TobShellDependencies): TobAgentHooks {
   return {
+    openEngineCli: (options) => openEngineCli(ctx, deps, options),
     onOrchestratorFileSetup: createOrchestratorFileSetup(ctx, deps),
     onAssignmentShellSetup: createAssignmentShellSetup(ctx, deps),
     assignmentReportFooter: (sessionId) =>
       deps.tobOperations.tobMemoryLeases.reportFooter(sessionId),
   };
 }
+
+const openEngineCli = async (
+  ctx: Context,
+  deps: TobShellDependencies,
+  options: Parameters<NonNullable<EngineHostOptions['openCli']>>[0],
+) => {
+  const shim = makeTobCliShim(cliModulePath(), options.engine);
+  const lifetime = new AbortController();
+  try {
+    const broker =
+      options.role !== 'orchestrator' || options.mode === 'read-only'
+        ? undefined
+        : await startTobCliBroker({
+            signal: lifetime.signal,
+            capture: (callId) => {
+              const call = options.capture(callId);
+              if (call === undefined) throw new TobError('agent-context-expired');
+              return captureManagementCli(
+                ctx,
+                deps,
+                engineToolExecution({
+                  ...call,
+                  toolName: 'shell',
+                  input: {},
+                }),
+                true,
+              );
+            },
+            log: (phase, details) =>
+              ctx.logger.info('tob-cli %j', {
+                phase,
+                sessionId: options.sessionId,
+                initiator: 'tob-engine-shell',
+                ...details,
+              }),
+          });
+    return {
+      env: {
+        directory: shim.directory,
+        ...(broker === undefined
+          ? {}
+          : { broker: { endpoint: broker.endpoint, token: broker.token } }),
+      },
+      async close() {
+        lifetime.abort();
+        await broker?.close();
+        shim.remove();
+      },
+    };
+  } catch (error) {
+    shim.remove();
+    throw error;
+  }
+};
 
 export function createOrchestratorFileSetup(
   ctx: Context,
@@ -353,180 +416,192 @@ export function createOrchestratorFileSetup(
               }),
             require: (execution) => deps.tobCliInvocation.require(execution),
           },
-          capture: (execution) => {
-            const actor = execution.agent;
-            const slug = actor && deps.core.ownership.resolve(actor.session.id)?.botSlug;
-            if (!actor || !slug) return undefined;
-            const manager = deps.core.registry.get(slug);
-            if (!manager) return undefined;
-            const human = humanContext(botOwner(manager));
-            const ownerBot = deps.core.team.isOwner(human);
-            const memberOperations = ownerBot
-              ? undefined
-              : deps.tobOperations.memberOperations(human);
-            const requireGrant = (capability: ManagementCapability) => {
-              if (!deps.core.tob.holdsManagementGrant(slug, capability))
-                throw new TobCliCommandError(
-                  `${capability}-required`,
-                  capability === 'manage-app'
-                    ? 'This Bot cannot manage the App. The Human can turn on "Manage the App" for it in Bot settings.'
-                    : 'This Bot cannot manage other Bots. The Human can turn on "Manage other Bots" for it in Bot settings.',
-                );
-            };
-            const source = managerShellAuthority(() =>
-              deps.core.tob.holdsManagementGrant(slug)
-                ? deps.core.runtime.captureTobCliAuthority?.(actor.session.id)
-                : undefined,
-            );
-            const skillAuthority = managerShellAuthority(() =>
-              deps.core.runtime.captureTobCliAuthority?.(actor.session.id, 'skills'),
-            );
-            const requireAuthority = (requireOrigin: () => void) => {
-              if (execution.signal.aborted) throw new TobError('agent-context-expired');
-              requireOrigin();
-              const denial = grantExecutionDenial(
-                deps.core,
-                actor.session,
-                ctx.get('sandboxPolicy'),
-                ctx.get('approval'),
-              );
-              if (denial) throw new TobError('tob-authority-required');
-            };
-            const started = Date.now();
-            return {
-              signal: execution.signal,
-              authorize: () => requireAuthority(skillAuthority),
-              authorizeCommand: (command, args) => {
-                const skill =
-                  typeof command === 'string' && skillCliRequest(command, args) !== undefined;
-                if (!skill) requireAuthority(source);
-              },
-              beginWrite: (proposal) => {
-                const skill =
-                  'command' in proposal &&
-                  proposal.command === 'skills-add' &&
-                  proposal.via !== 'cli';
-                const scope = (skill ? skillAuthority : source).beginWrite();
-                return { ...scope, authorize: () => requireAuthority(scope.authorize) };
-              },
-              prepareOperation: async (command, args, signal) => {
-                const skill = skillCliRequest(command, args);
-                if (skill !== undefined) {
-                  return prepareSkillCliOperation(skill, {
-                    bot: slug,
-                    authority: skillAuthority,
-                    bridge: deps.tobOperations.skillBridgeFor(human),
-                  });
-                }
-                requireAuthority(source);
-                const checkTargets = () =>
-                  authorizeTobBotTargets(args, {
-                    registry: deps.core.registry,
-                    channels: deps.core.channels,
-                    human,
-                  });
-                checkTargets();
-                const required = managementCapabilitiesFor(command, args, slug, deps.core);
-                required.forEach(requireGrant);
-                if (memberOperations) {
-                  if (!MEMBER_BOT_COMMANDS.has(command))
-                    throw new TobCliCommandError(
-                      'owner-bot-required',
-                      'This command is only available to Bots of the Owner.',
-                    );
-                  const prepared = await memberOperations(command, args);
-                  return prepared
-                    ? {
-                        ...prepared,
-                        run: (guard, beforeEffect) => {
-                          const recheck = () => {
-                            guard();
-                            requireAuthority(source);
-                            required.forEach(requireGrant);
-                            checkTargets();
-                          };
-                          recheck();
-                          return prepared.run(recheck, beforeEffect);
-                        },
-                      }
-                    : prepared;
-                }
-                const lease = createTobMemoryLeaseOperations({
-                  leases: () => deps.tobOperations.tobMemoryLeases,
-                  tobSlug: () => manager.slug,
-                  sources: () => {
-                    requireAuthority(source);
-                    return source.sources;
-                  },
-                })(command, args, signal);
-                if (lease) return lease;
-                const prepared =
-                  (await deps.tobSettingsOperations.tobModelOperations(command, args)) ??
-                  (await deps.tobSettingsOperations.tobMaintenanceOperations(command, args)) ??
-                  (await deps.tobOperations.tobBotCreationOperations(command, args)) ??
-                  (await deps.tobOperations.tobBotProfileOperations(command, args)) ??
-                  (await deps.tobOperations.tobMemoryEditOperations(command, args)) ??
-                  (await deps.tobOperations.tobShareDraftOperations(command, args)) ??
-                  (await deps.tobOperations.tobDiagnosticOperations(command, args)) ??
-                  (await deps.tobOperations.tobChannelOperations(command, args)) ??
-                  (await deps.tobVoiceOperations(command, args)) ??
-                  (await deps.tobOperations.tobHostCliOperations(command, args, signal));
-                if (!prepared) return prepared;
-                const scopedGuard = (guard: () => void) => () => {
+          capture: (execution) => captureManagementCli(ctx, deps, execution, false),
+        }),
+    );
+}
+
+function captureManagementCli(
+  ctx: Context,
+  deps: TobShellDependencies,
+  execution: ToolExecution,
+  engine: boolean,
+): TobCliBrokerOptions | undefined {
+  const actor = execution.agent;
+  const slug = actor && deps.core.ownership.resolve(actor.session.id)?.botSlug;
+  if (!actor || !slug || (engine && !deps.core.tob.holdsManagementGrant(slug))) return undefined;
+  const manager = deps.core.registry.get(slug);
+  if (!manager) return undefined;
+  const human = humanContext(botOwner(manager));
+  const ownerBot = deps.core.team.isOwner(human);
+  const memberOperations = ownerBot ? undefined : deps.tobOperations.memberOperations(human);
+  const requireGrant = (capability: ManagementCapability) => {
+    if (!deps.core.tob.holdsManagementGrant(slug, capability))
+      throw new TobCliCommandError(
+        `${capability}-required`,
+        capability === 'manage-app'
+          ? 'This Bot cannot manage the App. The Human can turn on "Manage the App" for it in Bot settings.'
+          : 'This Bot cannot manage other Bots. The Human can turn on "Manage other Bots" for it in Bot settings.',
+      );
+  };
+  const source = managerShellAuthority(() =>
+    deps.core.tob.holdsManagementGrant(slug)
+      ? deps.core.runtime.captureTobCliAuthority?.(actor.session.id)
+      : undefined,
+  );
+  const skillAuthority = engine
+    ? source
+    : managerShellAuthority(() =>
+        deps.core.runtime.captureTobCliAuthority?.(actor.session.id, 'skills'),
+      );
+  const skillRequest = (command: unknown, args: Record<string, unknown>) =>
+    engine || typeof command !== 'string' ? undefined : skillCliRequest(command, args);
+  const requireAuthority = (requireOrigin: () => void) => {
+    if (execution.signal.aborted) throw new TobError('agent-context-expired');
+    requireOrigin();
+    const denial = engine
+      ? engineWorkspaceMode(deps.core, slug) === 'read-only'
+      : grantExecutionDenial(
+          deps.core,
+          actor.session,
+          ctx.get('sandboxPolicy'),
+          ctx.get('approval'),
+        );
+    if (denial) throw new TobError('tob-authority-required');
+  };
+  const started = Date.now();
+  return {
+    signal: execution.signal,
+    authorize: () => requireAuthority(skillAuthority),
+    authorizeCommand: (command, args) => {
+      if (skillRequest(command, args) === undefined) {
+        requireAuthority(source);
+        if (!deps.core.tob.holdsManagementGrant(slug)) throw new TobError('tob-authority-required');
+      }
+    },
+    beginWrite: (proposal) => {
+      const skill =
+        !engine &&
+        'command' in proposal &&
+        proposal.command === 'skills-add' &&
+        proposal.via !== 'cli';
+      const scope = (skill ? skillAuthority : source).beginWrite();
+      return { ...scope, authorize: () => requireAuthority(scope.authorize) };
+    },
+    prepareOperation: async (command, args, signal) => {
+      const skill = skillRequest(command, args);
+      if (skill !== undefined)
+        return prepareSkillCliOperation(skill, {
+          bot: slug,
+          authority: skillAuthority,
+          bridge: deps.tobOperations.skillBridgeFor(human),
+        });
+      requireAuthority(source);
+      const checkTargets = () =>
+        authorizeTobBotTargets(args, {
+          registry: deps.core.registry,
+          channels: deps.core.channels,
+          human,
+        });
+      checkTargets();
+      const required = managementCapabilitiesFor(command, args, slug, deps.core);
+      required.forEach(requireGrant);
+      if (memberOperations) {
+        if (!MEMBER_BOT_COMMANDS.has(command))
+          throw new TobCliCommandError(
+            'owner-bot-required',
+            'This command is only available to Bots of the Owner.',
+          );
+        const prepared = await memberOperations(command, args);
+        return prepared
+          ? {
+              ...prepared,
+              run: (guard, beforeEffect) => {
+                const recheck = () => {
                   guard();
                   requireAuthority(source);
                   required.forEach(requireGrant);
                   checkTargets();
                 };
-                if (!['create', 'group-create'].includes(command))
-                  return {
-                    ...prepared,
-                    run: (guard, beforeEffect) => prepared.run(scopedGuard(guard), beforeEffect),
-                  };
-                return {
-                  ...prepared,
-                  run: async (guard, beforeEffect) => {
-                    guard();
-                    deps.core.onboarding.trackCreation(
-                      command,
-                      String(args.operationKey),
-                      actor.session.id,
-                      started,
-                    );
-                    return prepared.run(scopedGuard(guard), beforeEffect);
-                  },
-                };
+                recheck();
+                return prepared.run(recheck, beforeEffect);
               },
-              capabilities: managementCapabilityList(
-                deps.core.tob.managementGrants(slug),
-                ownerBot ? OWNER_BOT_CAPABILITIES : MEMBER_BOT_CAPABILITIES,
-              ),
-              readSetting: () => deps.core.tob.readSetting(),
-              writeSetting: (value, revision, guard) =>
-                deps.core.tob.writeSetting(value, revision, guard),
-              approve: (operation, signal, scope) =>
-                approveTobCliOperation({
-                  execution,
-                  operation,
-                  signal,
-                  ...scope,
-                  approval: ctx.get('approval') as ApprovalService | undefined,
-                  channelApproval: deps.toolApproval,
-                  fullAccess: () => sessionHasFullAccess(deps.core, actor.session.id),
-                }),
-              log: (phase, details) =>
-                ctx.logger.info('tob-cli %j', {
-                  phase,
-                  sessionId: actor.session.id,
-                  callId: execution.callId,
-                  initiator: 'tob-native-shell',
-                  durationMs: Date.now() - started,
-                  ...details,
-                }),
-            };
-          },
-        }),
-    );
+            }
+          : prepared;
+      }
+      const lease = createTobMemoryLeaseOperations({
+        leases: () => deps.tobOperations.tobMemoryLeases,
+        tobSlug: () => manager.slug,
+        sources: () => {
+          requireAuthority(source);
+          return source.sources;
+        },
+      })(command, args, signal);
+      if (lease) return lease;
+      const prepared =
+        (await deps.tobSettingsOperations.tobModelOperations(command, args)) ??
+        (await deps.tobSettingsOperations.tobMaintenanceOperations(command, args)) ??
+        (await deps.tobOperations.tobBotCreationOperations(command, args)) ??
+        (await deps.tobOperations.tobBotProfileOperations(command, args)) ??
+        (await deps.tobOperations.tobMemoryEditOperations(command, args)) ??
+        (await deps.tobOperations.tobShareDraftOperations(command, args)) ??
+        (await deps.tobOperations.tobDiagnosticOperations(command, args)) ??
+        (await deps.tobOperations.tobChannelOperations(command, args)) ??
+        (await deps.tobVoiceOperations(command, args)) ??
+        (await deps.tobOperations.tobHostCliOperations(command, args, signal));
+      if (!prepared) return prepared;
+      const scopedGuard = (guard: () => void) => () => {
+        guard();
+        requireAuthority(source);
+        required.forEach(requireGrant);
+        checkTargets();
+      };
+      if (!['create', 'group-create'].includes(command))
+        return {
+          ...prepared,
+          run: (guard, beforeEffect) => prepared.run(scopedGuard(guard), beforeEffect),
+        };
+      return {
+        ...prepared,
+        run: async (guard, beforeEffect) => {
+          guard();
+          deps.core.onboarding.trackCreation(
+            command,
+            String(args.operationKey),
+            actor.session.id,
+            started,
+          );
+          return prepared.run(scopedGuard(guard), beforeEffect);
+        },
+      };
+    },
+    capabilities: managementCapabilityList(
+      deps.core.tob.managementGrants(slug),
+      ownerBot ? OWNER_BOT_CAPABILITIES : MEMBER_BOT_CAPABILITIES,
+    ),
+    readSetting: () => deps.core.tob.readSetting(),
+    writeSetting: (value, revision, guard) => deps.core.tob.writeSetting(value, revision, guard),
+    approve: (operation, signal, scope) =>
+      approveTobCliOperation({
+        execution,
+        operation,
+        signal,
+        ...scope,
+        approval: ctx.get('approval') as ApprovalService | undefined,
+        channelApproval: deps.toolApproval,
+        fullAccess: () => sessionHasFullAccess(deps.core, actor.session.id),
+        engine,
+      }),
+    log: (phase, details) =>
+      ctx.logger.info('tob-cli %j', {
+        phase,
+        sessionId: actor.session.id,
+        callId: execution.callId,
+        initiator: engine ? 'tob-engine-shell' : 'tob-native-shell',
+        durationMs: Date.now() - started,
+        ...details,
+      }),
+  };
 }
 
 export function createAssignmentShellSetup(

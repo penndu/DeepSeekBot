@@ -5,8 +5,8 @@ import {
   readBotAccessDirectory,
   readBotAccessRoles,
   type BotAccessRolesView,
-  type TeamAccessBot,
 } from '@botharness/host-client/team-roles';
+import type { TeamWorkbenchBot } from '@botharness/host-protocol/team-roles';
 import { bridgeHost, type BridgeCall } from '../bridge.js';
 import { Button } from '../ds/button.js';
 import { PanelEmptyState } from '../ds/empty-state.js';
@@ -18,25 +18,29 @@ import type { BotHarnessKey, BotHarnessTranslate } from '../locale.js';
 import { useMountedResource } from '../mounted-resource.js';
 import type { TeamMember, TeamModeView } from '../team-bridge.js';
 import { MANAGE_MEMBERS, canManage, type TeamRole } from '../team-roles-bridge.js';
+import { AuditedDetail, AuditedTag } from './audited-detail.js';
+import { BotContactsTab } from './bot-contacts-tab.js';
 import { BotMembersTab } from './bot-members-tab.js';
 import { BotRolesTab } from './bot-roles-tab.js';
 import { DetailColumn, EmptyDetail, ListColumn, PanelGap } from './frame.js';
 import type { ChannelFocus } from './role-channels.js';
+import { canManageBotContacts } from './sections.js';
 
 const styles = stylex.create({ contents: { display: 'contents' } });
 
 type Audience = BotAccessRolesView['audience'];
 type Filter = Audience | 'all';
 
-export type BotTabId = 'roles' | 'members';
+export type BotTabId = 'roles' | 'members' | 'externalContacts';
 
-interface Entry extends TeamAccessBot {
+interface Entry extends TeamWorkbenchBot {
   readonly access?: BotAccessRolesView | undefined;
 }
 
 interface BotTabProps {
   readonly call: BridgeCall;
   readonly t: BotHarnessTranslate;
+  readonly bot: TeamWorkbenchBot;
   readonly access: BotAccessRolesView;
   readonly roles: readonly TeamRole[];
   memberName(humanId: string): string | undefined;
@@ -47,6 +51,7 @@ interface BotTabProps {
 interface BotTab {
   readonly id: BotTabId;
   readonly label: BotHarnessKey;
+  visible?(props: { view: TeamModeView; access: BotAccessRolesView }): boolean;
   render(props: BotTabProps): ReactNode;
 }
 
@@ -71,6 +76,14 @@ const BOT_TABS: readonly BotTab[] = [
       />
     ),
   },
+  {
+    id: 'externalContacts',
+    label: 'team.externalContacts.title',
+    visible: ({ view, access }) => canManageBotContacts(view.viewer, access.ownerHumanId),
+    render: ({ call, t, bot }) => (
+      <BotContactsTab key={bot.slug} call={call} t={t} slug={bot.slug} botName={bot.displayName} />
+    ),
+  },
 ];
 
 export const AUDIENCE_LABEL = {
@@ -83,7 +96,11 @@ export const AUDIENCE_LABEL = {
 const FILTERS: readonly Filter[] = ['all', 'everyone', 'roles', 'members', 'private'];
 
 function botIcon(entry: Entry): string {
-  return entry.access?.audience === 'private' ? 'lock' : 'bot';
+  return entry.requiresAudit === true || entry.access?.audience === 'private' ? 'lock' : 'bot';
+}
+
+function audienceOf(entry: Entry): Audience | undefined {
+  return entry.requiresAudit === true ? 'private' : entry.access?.audience;
 }
 
 export function BotsSection({
@@ -115,10 +132,14 @@ export function BotsSection({
     void readBotAccessDirectory(host)
       .then((items) =>
         Promise.all(
-          items.map(async (item): Promise<Entry> => ({
-            ...item,
-            access: await readBotAccessRoles(host, item.slug).catch(() => undefined),
-          })),
+          items.map(async (item): Promise<Entry> =>
+            item.requiresAudit === true
+              ? item
+              : {
+                  ...item,
+                  access: await readBotAccessRoles(host, item.slug).catch(() => undefined),
+                },
+          ),
         ),
       )
       .then((entries) => {
@@ -136,11 +157,13 @@ export function BotsSection({
     setFailed(false);
     setAttempt((value) => value + 1);
   };
-  const incomplete = bots.filter((item) => item.access === undefined).length;
+  const incomplete = bots.filter(
+    (item) => item.requiresAudit !== true && item.access === undefined,
+  ).length;
   const needle = query.trim().toLocaleLowerCase();
   const visible = bots.filter(
     (item) =>
-      (filter === 'all' || filter === item.access?.audience) &&
+      (filter === 'all' || filter === audienceOf(item)) &&
       (needle === '' ||
         item.displayName.toLocaleLowerCase().includes(needle) ||
         item.slug.toLocaleLowerCase().includes(needle)),
@@ -153,6 +176,7 @@ export function BotsSection({
   const access = active?.access;
   const owner = access === undefined ? undefined : ownerName(access.ownerHumanId);
   const summary = (item: Entry): string => {
+    if (item.requiresAudit === true) return t('team.workbench.audited.summary');
     const audience = item.access?.audience;
     if (audience === 'roles')
       return t('team.workbench.bots.roleCount', { count: item.access?.roles.length ?? 0 });
@@ -208,7 +232,9 @@ export function BotsSection({
               label={
                 <>
                   {item.displayName}{' '}
-                  {item.access === undefined ? null : (
+                  {item.requiresAudit === true ? (
+                    <AuditedTag t={t} />
+                  ) : item.access === undefined ? null : (
                     <Tag>{t(AUDIENCE_LABEL[item.access.audience])}</Tag>
                   )}
                 </>
@@ -225,6 +251,13 @@ export function BotsSection({
       <PanelGap />
       {active === undefined ? (
         <EmptyDetail icon="bot">{t('team.workbench.bots.pick')}</EmptyDetail>
+      ) : active.requiresAudit === true ? (
+        <AuditedDetail
+          key={active.slug}
+          call={call}
+          t={t}
+          target={{ kind: 'bot', objectId: active.slug, name: active.displayName }}
+        />
       ) : access === undefined ? (
         <DetailColumn icon={<Icon name="bot" />} title={active.displayName}>
           <Note tone="danger">
@@ -246,13 +279,14 @@ export function BotsSection({
               )}
             </>
           }
-          tabs={BOT_TABS.map((item) => ({
+          tabs={BOT_TABS.filter((item) => item.visible?.({ view, access }) ?? true).map((item) => ({
             id: item.id,
             label: t(item.label),
             render: () =>
               item.render({
                 call,
                 t,
+                bot: active,
                 access,
                 roles,
                 memberName: ownerName,

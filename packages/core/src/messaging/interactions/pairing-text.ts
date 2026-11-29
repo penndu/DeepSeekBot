@@ -186,8 +186,9 @@ export function createPairingText(options: {
     const { identity, paired, provider } = destination;
     if (
       !provider.reply ||
-      (identity.id === request.bindingId && paired.actorId === request.actorId) ||
-      (identity.id === request.bindingId && reviewCards(identity.platform))
+      identity.id !== request.bindingId ||
+      paired.actorId === request.actorId ||
+      reviewCards(identity.platform)
     )
       return;
     const scope = assignable(request.botSlug, identity.id, paired.actorId);
@@ -264,10 +265,12 @@ export function createPairingText(options: {
       .list(binding.botSlug)
       .filter((item) => item.purpose === 'conversation');
     const routeNotice = (item: PairingRequest) =>
-      item.notifications?.some(
+      item.bindingId === binding.id &&
+      (item.notifications?.some(
         (notice) =>
           notice.key.startsWith('route:') && notice.receipt?.conversationId === conversation,
-      ) ?? false;
+      ) ??
+        false);
     const threadNotice = (item: PairingRequest) =>
       item.bindingId === binding.id &&
       (item.conversationId === conversation ||

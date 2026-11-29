@@ -71,3 +71,13 @@ The first run against the legacy `peerCycles` baseline measures the base commit'
 ## Devices transport dependencies
 
 [#5640](https://github.com/BotHarness/DeepSeekBot/issues/5640) puts the Bot Network transport port in Devices. Runtime implements message admission and consumes the same port as the transport adapters. Kernel owns the delivery error shared by Channels and Devices, and the timer coalescer shared by Runtime and device push. Devices owns the Connect route refusal used before forwarding requests. Environments owns Connect account composition. Devices retains the Connected Host record read by the Client.
+
+## Shared prompt, telemetry and tool contracts
+
+[#5640](https://github.com/BotHarness/DeepSeekBot/issues/5640) puts the inbound envelope parser and Session title projection in Prompts. Telemetry owns Context Source classification and the Bridge calls its read model. State owns the Tool input preview shared by Runtime and push delivery. Kernel owns the Cordis Fiber-state constant used by credential, Workspace and Tool lifecycle checks. Voice owns its HTTP adapter and supplies a method factory to Tob's Voice commands at the existing registration point.
+
+## Registry creation, approval and Profile restore
+
+[#5640](https://github.com/BotHarness/DeepSeekBot/issues/5640) gives Registry creation a port supplied by the PersonaBots Feature. Live and offline creation share the same factory. Profile restore opens the Registry without the creation operations. Profile Storage supplies Runtime’s Workspace dependency reader and execution suspension operation to Portability. Their SQL and Table Owner exceptions stay with Runtime.
+
+Workspaces owns the approval policy, review and tracked-call records. Approvals owns Cordis registration and supplies the native tool installer to the review Session where the runtime previously installed it directly. Marketplace review supplies the same installer. The original approval decisions and registration order are preserved.

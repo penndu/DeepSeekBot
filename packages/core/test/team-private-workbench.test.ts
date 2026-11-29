@@ -1,0 +1,200 @@
+import { describe, expect, it } from 'vitest';
+import { OWNER_HUMAN_CONTEXT as owner, type HumanContext } from '../src/humans/context.js';
+import { alice, bob, carol, cliHost, fixture, openedSchema } from './team-private-audit-fixture.js';
+
+describe('Team workbench private content', () => {
+  it('omits foreign private content from member RPC and CLI workbench reads', async () => {
+    const f = await fixture();
+    const run = await cliHost(f);
+    for (const [method, command, target] of [
+      ['botAccessDirectory', ['bots', 'access-directory'], f.targets[0]],
+      ['channelWorkbenchDirectory', ['channels', 'workbench'], f.targets[1]],
+    ] as const) {
+      if (!target) throw new Error('missing-target');
+      const list = await f.team.asMember('bob', (peer) => f.invoke(method, {}, peer));
+      expect(JSON.stringify(list)).not.toContain(target.objectId);
+      const listed = await run(['--as', 'bob', ...command]);
+      expect(listed.status).toBe(0);
+      expect(JSON.stringify(listed.output)).not.toContain(target.objectId);
+      await expect(
+        f.team.asMember('bob', (peer) => f.invoke('privateContentOpen', target, peer)),
+      ).rejects.toMatchObject({ code: 'permission-required' });
+      const opened = await run(['--as', 'bob', 'private', 'open', target.kind, target.objectId]);
+      expect(opened.status).not.toBe(0);
+      expect(opened.output).toMatchObject({ error: { code: 'permission-required' } });
+    }
+    expect(f.log().records).toHaveLength(0);
+  });
+
+  it.each([owner.humanId, 'carol'])(
+    'flags private workbench rows and notifies the owner once per audited open by %s',
+    async (viewer) => {
+      const f = await fixture();
+      const invoke = (method: string, args = {}) =>
+        viewer === owner.humanId
+          ? f.invoke(method, args)
+          : f.team.asMember(viewer, (peer) => f.invoke(method, args, peer));
+      const [bot, channel] = f.targets;
+      if (!bot || !channel) throw new Error('missing-target');
+      expect(await invoke('botAccessDirectory')).toContainEqual({
+        slug: bot.objectId,
+        displayName: 'Alice Bot',
+        requiresAudit: true,
+      });
+      expect(await invoke('channelWorkbenchDirectory')).toContainEqual({
+        id: channel.objectId,
+        name: 'Private group',
+        visibility: 'private',
+        requiresAudit: true,
+      });
+      expect(f.log().records).toHaveLength(0);
+      for (const target of [bot, channel]) {
+        const opened = openedSchema.parse(await invoke('privateContentOpen', target));
+        await invoke('privateContentPage', { viewId: opened.viewId, before: 'message-2' });
+      }
+      expect(f.log().records).toMatchObject([
+        { ...bot, viewerHumanId: viewer },
+        { ...channel, viewerHumanId: viewer },
+      ]);
+      const noticeDm = f.core.channels
+        .list()
+        .find(
+          (item) =>
+            item.humanParticipants?.length === 1 && item.humanParticipants.includes(alice.humanId),
+        );
+      if (!noticeDm) throw new Error('missing-notice-dm');
+      const response = await f.team.asMember('alice', (peer) =>
+        f.invoke('channelMessages', { channelId: noticeDm.id }, peer),
+      );
+      expect(response).toMatchObject({
+        messages: expect.arrayContaining([
+          expect.objectContaining({
+            author: { kind: 'system' },
+            privateAccessNotice: true,
+            body: expect.stringContaining('opened your bot “Alice Bot”'),
+          }),
+          expect.objectContaining({
+            author: { kind: 'system' },
+            privateAccessNotice: true,
+            body: expect.stringContaining('opened your channel “Private group”'),
+          }),
+        ]),
+      });
+      expect(f.core.channels.readMessages(noticeDm.id)).toHaveLength(2);
+      await expect(
+        f.team.asMember('alice', (peer) =>
+          f.invoke('channelSend', { channelId: noticeDm.id, body: 'reply' }, peer),
+        ),
+      ).rejects.toMatchObject({ code: 'channel-post-restricted' });
+      expect(f.core.channels.readMessages(noticeDm.id)).toHaveLength(2);
+    },
+  );
+
+  it.each([
+    'channelHumanAdd',
+    'channelGroupMembersAdd',
+    'channelPolicySet',
+    'channelRoleDirectory',
+    'channelMemberCandidates',
+  ] as const)(
+    'denies %s outside a private Channel with only channels.manageAll',
+    async (method) => {
+      const f = await fixture();
+      const manager = f.team.roles.create(owner, 'Manager', ['channels.manageAll']).role;
+      f.team.roles.set(owner, bob.humanId, [manager.roleId]);
+      const channelId = f.targets[1]?.objectId ?? '';
+      const policy = f.team.channelAccess.view(alice, channelId).policy;
+      const inputs = {
+        channelHumanAdd: { channelId, humanId: carol.humanId },
+        channelGroupMembersAdd: {
+          channelId,
+          targets: [{ kind: 'human', id: carol.humanId, operationKey: 'private-channel-invite' }],
+        },
+        channelPolicySet: { channelId, policy },
+        channelRoleDirectory: { channelId },
+        channelMemberCandidates: { channelId, query: 'carol' },
+      };
+      if (method === 'channelRoleDirectory') {
+        expect(() => f.team.channelAccess.roleDirectory(bob, channelId)).toThrow(
+          'channel-not-found',
+        );
+      } else {
+        await expect(
+          f.team.asMember('bob', (peer) => f.invoke(method, inputs[method], peer)),
+        ).rejects.toMatchObject({ code: 'channel-not-found' });
+      }
+      expect(f.team.channelAccess.canRead(carol, channelId)).toBe(false);
+    },
+  );
+
+  it('does not create a viewer conversation when private viewing is the only grant', async () => {
+    const f = await fixture();
+    const reviewer = f.team.roles.create(owner, 'Read only', ['privateContent.view']).role;
+    const recipient = f.team.roles.create(owner, 'Recipient', []).role;
+    f.team.roles.set(owner, alice.humanId, [recipient.roleId]);
+    f.team.roles.set(owner, carol.humanId, [reviewer.roleId]);
+    const before = f.team.channelAccess.visibleIds(carol);
+    await f.team.asMember('carol', (peer) => f.invoke('privateContentOpen', f.targets[0], peer));
+    expect(f.team.channelAccess.visibleIds(carol)).toEqual(before);
+  });
+
+  it('keeps the Channel roster unchanged when the audit append fails', async () => {
+    const f = await fixture();
+    const before = f.core.channels.list().map(({ id }) => id);
+    f.db.transaction((db) => db.prepare('UPDATE private_audit_head SET seq = 1').run());
+    await expect(f.invoke('privateContentOpen', f.targets[1])).rejects.toMatchObject({
+      code: 'audit-integrity-failed',
+    });
+    expect(f.core.channels.list().map(({ id }) => id)).toEqual(before);
+  });
+
+  it('notifies every content owner for each audited object kind', async () => {
+    const f = await fixture();
+    const targets = [...f.targets, { kind: 'bot', objectId: 'bob-bot' }];
+    for (const target of targets) await f.invoke('privateContentOpen', target);
+    const records = f.log().records;
+    expect(records).toHaveLength(targets.length);
+    const notices = (human: HumanContext) =>
+      f.core.channels
+        .list()
+        .filter((channel) => f.team.channelAccess.canRead(human, channel.id))
+        .flatMap(({ id }) => f.core.channels.readMessages(id))
+        .filter((message) => message.privateAccessNotice);
+    for (const human of [alice, bob]) {
+      const expected = records
+        .filter((row) => row.ownerHumanIds.includes(human.humanId))
+        .map((row) => expect.stringContaining(`opened your ${row.kind} “${row.objectName}”`));
+      const received = notices(human).map(({ body }) => body);
+      expect(received).toHaveLength(expected.length);
+      expect(received).toEqual(expect.arrayContaining(expected));
+    }
+  });
+
+  it('keeps private Channel content outside the channels.manageAll grant', async () => {
+    const f = await fixture();
+    const role = f.team.roles.create(owner, 'Channel manager', ['channels.manageAll']).role;
+    f.team.roles.set(owner, bob.humanId, [role.roleId]);
+    const target = f.targets[1];
+    if (!target) throw new Error('missing-target');
+    const args = { channelId: target.objectId };
+    const invoke = (method: string, payload = {}) =>
+      f.team.asMember('bob', (peer) => f.invoke(method, payload, peer));
+    expect(await invoke('channelWorkbenchDirectory')).toEqual([]);
+    await expect(invoke('channelMessages', args)).rejects.toBeDefined();
+    await expect(invoke('privateContentOpen', target)).rejects.toMatchObject({
+      code: 'permission-required',
+    });
+    await expect(
+      invoke('channelHumanAdd', { ...args, humanId: bob.humanId }),
+    ).rejects.toMatchObject({ code: 'channel-not-found' });
+    await expect(
+      invoke('channelVisibilitySet', { ...args, visibility: { kind: 'public' } }),
+    ).rejects.toMatchObject({ code: 'channel-not-found' });
+    expect(f.log().records).toHaveLength(0);
+    f.team.channelAccess.addMember(alice, target.objectId, bob.humanId);
+    expect(await invoke('channelWorkbenchDirectory')).toEqual([
+      { id: target.objectId, name: 'Private group', visibility: 'private' },
+    ]);
+    await expect(invoke('channelMessages', args)).resolves.toBeDefined();
+  });
+});
