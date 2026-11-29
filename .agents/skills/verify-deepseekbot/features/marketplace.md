@@ -10,6 +10,7 @@
 - `packages/client/src/client/{marketplace,marketplace-browse-controls,market-panel,market-all,market-yours,market-avatars,market-avatar-apply,market-avatar-mine,market-mine,market-skills,market-skill-dialog,personabot-avatar-crop}.tsx`
 - `packages/host-protocol/src/marketplace-skill.ts`
 - `packages/core/src/cli/cli-skills.ts`
+- `packages/core/src/features/tob/cli-skill-operations.ts`
 - `packages/client/src/client/{profile-header,bot-sidebar-channel-actions}.tsx`
 - `packages/client/src/client/marketplace-install-review.tsx`
 - `packages/client/src/client/standing-import-usage.tsx`
@@ -91,6 +92,19 @@ The Worker indexes public repositories tagged `tobs-skill`; each folder with a `
 ### Read Skill rankings from the CLI
 
 With the Host pointed at a task-local Worker, run `deepseekbot market skills sections` before the daily job and expect three sections with empty entries. Seed listed Skills and receipts in both seven-day windows, then run the daily job. Compare each section's ordered Skills and scores with the corresponding `GET /v1/skills/sections/{section}` response. Run `deepseekbot market skills sections --section rising` and expect only Rising in the JSON array.
+
+### Bot Skill installs from chat
+
+1. Start an isolated Host with the AX OpenCode Go profile and
+   `--no-deepseek-secret`. Create a Bot without App management grants.
+2. Send the Bot a DM asking it to find a PDF Skill and install it for itself
+   through the CLI. Give it a public GitHub folder URL if the external search
+   relay is unconfigured. Confirm the Bot replies with what it installed and
+   where it came from. Use `deepseekbot skills added` to verify the source and
+   hash and check the Channel for any approval card.
+3. Ask the same Bot to install the Skill globally. Observe the owner DM card
+   showing the scan and target before any global copy appears. Reject the card
+   and verify the global copy remains absent.
 
 ## All tab, Yours and the wide view
 

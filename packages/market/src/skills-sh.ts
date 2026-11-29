@@ -8,7 +8,7 @@ export const SKILLS_SH_SEARCH_PATH = '/v1/skills/external-search';
 
 export async function searchSkillsSh(
   request: Request,
-  token: string | undefined,
+  config: { url: string | undefined; secret: string | undefined } | undefined,
 ): Promise<Response> {
   const json = (body: unknown, status: number) => Response.json(body, { status });
   const unavailable = () => json({ error: { code: 'source-unavailable' } }, 503);
@@ -17,17 +17,29 @@ export async function searchSkillsSh(
   const query = url.searchParams.get('q')?.trim() ?? '';
   if (query.length < 2 || query.length > 100)
     return json({ error: { code: 'invalid-query' } }, 400);
-  if (!token) return unavailable();
+  if (!config?.url || !config.secret) return unavailable();
+  const relay = URL.parse(config.url);
+  if (
+    relay === null ||
+    relay.protocol !== 'https:' ||
+    !relay.hostname.endsWith('.vercel.app') ||
+    relay.username ||
+    relay.password ||
+    relay.port ||
+    relay.search ||
+    relay.hash ||
+    relay.pathname !== '/api/skills-search'
+  )
+    return unavailable();
 
   url.search = new URLSearchParams({ q: query }).toString();
-  const cache = globalThis.caches === undefined ? undefined : await caches.open('skills-sh-v1');
-  const cached = await cache?.match(url.href);
-  if (cached !== undefined) return cached;
-  const upstream = new URL('https://skills.sh/api/v1/skills/search');
-  upstream.search = new URLSearchParams({ q: query, limit: '50' }).toString();
   try {
-    const response = await fetch(upstream, {
-      headers: { authorization: `Bearer ${token}`, accept: 'application/json' },
+    const cache = globalThis.caches === undefined ? undefined : await caches.open('skills-sh-v2');
+    const cached = await cache?.match(url.href);
+    if (cached !== undefined) return new Response(cached.body, cached);
+    relay.search = new URLSearchParams({ q: query }).toString();
+    const response = await fetch(relay, {
+      headers: { authorization: `Bearer ${config.secret}`, accept: 'application/json' },
       redirect: 'error',
       signal: AbortSignal.timeout(5000),
     });

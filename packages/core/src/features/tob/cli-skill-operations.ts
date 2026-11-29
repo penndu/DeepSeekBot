@@ -1,0 +1,134 @@
+import { parseBotCliArgs } from '../../kernel/cli-options.js';
+import type { BridgeMethods } from '../../bridge/methods.js';
+import type { BridgeResult } from '../../kernel/method-utils.js';
+import type { PreparedTobOperation } from '../../kernel/tob-cli-operations.js';
+import { TobCliCommandError } from './cli-host-commands.js';
+import type { TobCliAuthority } from './cli-runtime.js';
+
+type SkillBridge = Pick<
+  BridgeMethods,
+  | 'marketplaceSkillSearch'
+  | 'marketplaceSkillReview'
+  | 'marketplaceSkillAdd'
+  | 'marketplaceSkillAddCandidates'
+>;
+
+function value<T>(result: BridgeResult<T>): T {
+  if (!result.ok) throw new TobCliCommandError(result.error.code, result.error.message);
+  return result.value;
+}
+
+export function skillCliRequest(command: string, input: Record<string, unknown>) {
+  if (command !== 'cli' || !Array.isArray(input.argv)) return undefined;
+  const [name] = input.argv;
+  if (!['market-skills-search', 'skills-add'].includes(name)) return undefined;
+  if (
+    input.argv.length > 16 ||
+    !input.argv.every((arg) => typeof arg === 'string' && arg.length <= 512)
+  )
+    throw new TobCliCommandError('usage', 'Invalid Skill CLI arguments.');
+  let parsed: ReturnType<typeof parseBotCliArgs>;
+  try {
+    parsed = parseBotCliArgs(input.argv);
+  } catch {
+    throw new TobCliCommandError('usage', 'Invalid Skill CLI options.');
+  }
+  const [, id, ...extra] = parsed.positionals;
+  const { values } = parsed;
+  const search = name === 'market-skills-search';
+  const allowed = search ? ['source', 'timeout'] : ['bot', 'global', 'timeout', 'on-conflict'];
+  if (!id || extra.length || Object.keys(values).some((key) => !allowed.includes(key)))
+    throw new TobCliCommandError(
+      'usage',
+      'Use market skills search <query> or skills add <id|url> --bot <slug> or --global.',
+    );
+  if (search) return { kind: 'search' as const, q: id, source: values.source };
+  const { bot, global, 'on-conflict': onConflict } = values;
+  if (
+    Boolean(bot) === (global === true) ||
+    (bot !== undefined && !/^[a-z0-9]+(?:-[a-z0-9]+)*$/u.test(bot)) ||
+    (onConflict !== undefined && onConflict !== 'replace' && onConflict !== 'rename')
+  )
+    throw new TobCliCommandError(
+      'usage',
+      'Choose one Bot or --global. Conflicts require replace or rename.',
+    );
+  return { kind: 'add' as const, id, target: bot ?? 'global', bot, onConflict };
+}
+
+export async function prepareSkillCliOperation(
+  request: NonNullable<ReturnType<typeof skillCliRequest>>,
+  { bridge, bot, authority }: { bridge: SkillBridge; bot: string; authority: TobCliAuthority },
+): Promise<PreparedTobOperation> {
+  authority();
+  if (request.kind === 'search') {
+    return {
+      completed: true,
+      run: async (guard) => {
+        guard();
+        authority();
+        return value(await bridge.marketplaceSkillSearch({ q: request.q, source: request.source }));
+      },
+    };
+  }
+  const candidates = value(bridge.marketplaceSkillAddCandidates({}));
+  const global = request.bot === undefined;
+  if (global ? !candidates.global : !candidates.bots.some(({ slug }) => slug === request.bot))
+    throw new TobCliCommandError(
+      'permission-required',
+      'The Bot owner cannot install a Skill at this target.',
+    );
+  const review = value(await bridge.marketplaceSkillReview({ id: request.id }));
+  authority();
+  if (review.verdict === 'blocked')
+    throw new TobCliCommandError('skill-blocked', 'The Skill failed its safety scan.');
+  const source =
+    review.skill.upload === undefined
+      ? review.skill.htmlUrl
+      : `Tobs Marketplace (${review.skill.upload.author.name})`;
+  const run = async (guard: () => void, beforeEffect?: () => void) => {
+    guard();
+    authority();
+    if (beforeEffect === undefined) authority.beginWrite().markSideEffect();
+    else beforeEffect();
+    const installed = value(
+      await bridge.marketplaceSkillAdd({
+        id: review.skill.id,
+        reviewId: review.reviewId,
+        ...(global ? { global: true } : { bots: [request.bot] }),
+        onConflict: request.onConflict,
+      }),
+    );
+    const names = installed.added.map(({ name, target }) => `${name} (${target})`).join(', ');
+    return {
+      ...installed,
+      source,
+      verdict: review.verdict,
+      chatReport: `Added ${names} from ${source}.`,
+    };
+  };
+  if (
+    !global &&
+    request.bot === bot &&
+    review.verdict === 'clean' &&
+    request.onConflict !== 'replace'
+  )
+    return { completed: true, run };
+  return {
+    proposal: {
+      command: 'skills-add',
+      target: request.target,
+      previousValue: null,
+      patch: {
+        source,
+        name: review.skill.name,
+        hash: review.hash,
+        verdict: review.verdict,
+        findings: review.findings,
+        scripts: review.scripts,
+        files: review.files,
+      },
+    },
+    run,
+  };
+}

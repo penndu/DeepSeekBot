@@ -123,7 +123,7 @@ export interface TobCliBrokerOptions {
   authorize(): void;
   readSetting(): TobSetting;
   writeSetting(value: number, expectedRevision: number, authorize: () => void): Promise<TobSetting>;
-  beginWrite?(): TobCliWriteScope;
+  beginWrite?(proposal: TobCliWriteProposal): TobCliWriteScope;
   approve(
     input: TobCliWriteProposal,
     signal: AbortSignal,
@@ -240,7 +240,7 @@ export async function startTobCliBroker(options: TobCliBrokerOptions): Promise<T
       };
       const approveWrite = async (proposal: TobCliWriteProposal) => {
         authorize();
-        const scope = options.beginWrite?.();
+        const scope = options.beginWrite?.(proposal);
         const requireWrite = () => {
           if (signal.aborted) refuse('operation-cancelled');
           if (scope) scope.authorize();

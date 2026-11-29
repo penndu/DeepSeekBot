@@ -498,3 +498,22 @@ it('preserves inherited Provider methods when sharing an account consumer', asyn
   expect(f.runs).toHaveLength(1);
   expect(f.query('SELECT source_event_id FROM source_events')).toHaveLength(1);
 });
+
+it('routes a Skill confirmation from external IM to the Bot owner DM', async () => {
+  let approvalChannel: string | undefined;
+  const fx = await fixture({
+    onRun: async (run) => {
+      const scope = fx.core.runtime.captureTobCliAuthority!(run.sessionId, 'skills').beginWrite();
+      approvalChannel = scope.approvalChannelId;
+      expect(scope.authorize).not.toThrow();
+    },
+  });
+  const channelId = await sharedTarget(fx);
+  await fx.enable();
+  expect(
+    await fx.receive(event({ actor: { kind: 'user', id: 'ou-human', name: 'Human sender' } })),
+  ).toEqual({ accepted: true });
+  await fx.idle();
+  expect(approvalChannel).toBe(fx.core.channels.getOrCreateDm(OWNER_HUMAN_CONTEXT, 'ada')?.id);
+  expect(approvalChannel).not.toBe(channelId);
+});

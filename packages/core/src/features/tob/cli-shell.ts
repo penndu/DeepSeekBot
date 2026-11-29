@@ -1,7 +1,7 @@
 import { spawn } from 'node:child_process';
 import { AsyncLocalStorage } from 'node:async_hooks';
 import { chmodSync, existsSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
-import { tmpdir } from 'node:os';
+import { homedir, tmpdir } from 'node:os';
 import { delimiter, join } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import type { Context } from '@deepseek-ai/cordis';
@@ -46,7 +46,8 @@ export function cliModulePath(): string {
   throw new Error('The managed Tobs CLI is unavailable; rebuild the Bundle.');
 }
 function makeShim(modulePath: string): { directory: string; remove(): void } {
-  const directory = mkdtempSync(join(tmpdir(), 'botharness-tob-cli-'));
+  const parent = process.platform === 'linux' ? homedir() : tmpdir();
+  const directory = mkdtempSync(join(parent, '.botharness-tob-cli-'));
   const entry = join(directory, 'entry.mjs');
   const electronNode = hostNodeEnv({})['ELECTRON_RUN_AS_NODE'] === '1';
   try {

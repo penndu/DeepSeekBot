@@ -17,6 +17,7 @@ import type { ManagementCapability } from '../../bots/management-grants.js';
 import { managementCapabilitiesFor, managementCapabilityList } from './management-scope.js';
 import { TOB_SHARE_DRAFT_CAPABILITIES } from './cli-share-draft-operations.js';
 import { TobError } from '../../tob/service.js';
+import { prepareSkillCliOperation, skillCliRequest } from './cli-skill-operations.js';
 import { managerShellAuthority } from './cli-runtime.js';
 import { TOB_MODEL_CAPABILITIES } from './cli-model-operations.js';
 import { TOB_MAINTENANCE_CAPABILITIES } from './cli-maintenance-operations.js';
@@ -290,6 +291,7 @@ export function mountOperations(
       (await shareDraft(command, args));
   };
   return {
+    skillBridgeFor: bridgeFor,
     memberOperations,
     tobMemoryLeases,
     tobBotCreationOperations,
@@ -360,7 +362,7 @@ export function createOrchestratorFileSetup(
           capture: (execution) => {
             const actor = execution.agent;
             const slug = actor && deps.core.ownership.resolve(actor.session.id)?.botSlug;
-            if (!actor || !slug || !deps.core.tob.holdsManagementGrant(slug)) return undefined;
+            if (!actor || !slug) return undefined;
             const manager = deps.core.registry.get(slug);
             if (!manager) return undefined;
             const human = humanContext(botOwner(manager));
@@ -380,6 +382,9 @@ export function createOrchestratorFileSetup(
             const source = managerShellAuthority(() =>
               deps.core.runtime.captureTobCliAuthority?.(actor.session.id),
             );
+            const skillAuthority = managerShellAuthority(() =>
+              deps.core.runtime.captureTobCliAuthority?.(actor.session.id, 'skills'),
+            );
             const requireAuthority = (requireOrigin: () => void) => {
               if (execution.signal.aborted) throw new TobError('agent-context-expired');
               requireOrigin();
@@ -394,16 +399,25 @@ export function createOrchestratorFileSetup(
             const started = Date.now();
             return {
               signal: execution.signal,
-              authorize: () => {
-                requireAuthority(source);
-                if (!deps.core.tob.holdsManagementGrant(slug))
-                  throw new TobError('tob-authority-required');
-              },
-              beginWrite: () => {
-                const scope = source.beginWrite();
+              authorize: () => requireAuthority(skillAuthority),
+              beginWrite: (proposal) => {
+                const skill =
+                  'command' in proposal &&
+                  proposal.command === 'skills-add' &&
+                  proposal.via !== 'cli';
+                const scope = (skill ? skillAuthority : source).beginWrite();
                 return { ...scope, authorize: () => requireAuthority(scope.authorize) };
               },
               prepareOperation: async (command, args, signal) => {
+                const skill = skillCliRequest(command, args);
+                if (skill !== undefined) {
+                  return prepareSkillCliOperation(skill, {
+                    bot: slug,
+                    authority: skillAuthority,
+                    bridge: deps.tobOperations.skillBridgeFor(human),
+                  });
+                }
+                requireAuthority(source);
                 const checkTargets = () =>
                   authorizeTobBotTargets(args, {
                     registry: deps.core.registry,
@@ -426,6 +440,7 @@ export function createOrchestratorFileSetup(
                         run: (guard, beforeEffect) => {
                           const recheck = () => {
                             guard();
+                            requireAuthority(source);
                             required.forEach(requireGrant);
                             checkTargets();
                           };
@@ -458,6 +473,7 @@ export function createOrchestratorFileSetup(
                 if (!prepared) return prepared;
                 const scopedGuard = (guard: () => void) => () => {
                   guard();
+                  requireAuthority(source);
                   required.forEach(requireGrant);
                   checkTargets();
                 };

@@ -180,7 +180,13 @@ results. The Worker caches successful searches for 60 seconds. The endpoint
 returns `503 source-unavailable` when authentication or upstream search is
 unavailable.
 
-Set the Worker secret `VERCEL_OIDC_TOKEN` to a current Vercel project OIDC
-token accepted by skills.sh. The documented token lifetime is approximately 12
-hours, so refresh the secret before expiration. See the
-[skills.sh API documentation](https://skills.sh/docs/api).
+Deploy `packages/market/scripts/vercel-relay` as the root directory of a Vercel
+project with OIDC Federation enabled. The relay reads the rotating
+`VERCEL_OIDC_TOKEN` from the Vercel runtime and only calls the documented
+search endpoint.
+
+Set `SKILLS_SH_RELAY_SECRET` to the same high-entropy shared secret in the
+Vercel project environment and the Market Worker. Set `SKILLS_SH_RELAY_URL`
+in the Worker to the production `https://<project>.vercel.app/api/skills-search`
+URL. The route returns `source-unavailable` until both bindings are configured.
+See the [skills.sh API documentation](https://skills.sh/docs/api).

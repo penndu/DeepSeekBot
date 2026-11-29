@@ -15,7 +15,8 @@ const DEVICE_POSITIONALS = new Map<string, readonly (RegExp | undefined)[]>([
 
 export function parseBotCliArgs(argv: readonly string[]) {
   const args = [...argv];
-  if (args[0] === 'skills' && ['add', 'diff', 'update'].includes(args[1] ?? '')) {
+  const skillCommand = args[0] === 'skills' ? `skills-${args[1] ?? ''}` : args[0];
+  if (['skills-add', 'skills-diff', 'skills-update'].includes(skillCommand ?? '')) {
     const end = args.indexOf('--');
     const index = args.indexOf('--host');
     if (

@@ -15,7 +15,7 @@ it('reports unavailable without calling skills.sh when the Worker secret is miss
   expect(send).not.toHaveBeenCalled();
 });
 
-it('uses documented bearer search and caches only normalized public results', async () => {
+it('authenticates to the Vercel relay and caches normalized public results', async () => {
   const entries = new Map<string, Response>();
   vi.stubGlobal('caches', {
     open: async () => ({
@@ -45,8 +45,9 @@ it('uses documented bearer search and caches only normalized public results', as
   );
   vi.stubGlobal('fetch', send);
   const request = new Request('https://market.example/v1/skills/external-search?q=pdf');
-  const first = await searchSkillsSh(request, 'fixture');
-  const second = await searchSkillsSh(request, 'fixture');
+  const config = { url: 'https://fixture.vercel.app/api/skills-search', secret: 'fixture' };
+  const first = await searchSkillsSh(request, config);
+  const second = await searchSkillsSh(request, config);
   expect(await first.json()).toEqual({
     skills: [
       {
@@ -63,7 +64,7 @@ it('uses documented bearer search and caches only normalized public results', as
     skills: [expect.objectContaining({ id: 'owner/repo/pdf' })],
   });
   expect(send).toHaveBeenCalledExactlyOnceWith(
-    new URL('https://skills.sh/api/v1/skills/search?q=pdf&limit=50'),
+    new URL('https://fixture.vercel.app/api/skills-search?q=pdf'),
     expect.objectContaining({
       headers: { authorization: 'Bearer fixture', accept: 'application/json' },
       redirect: 'error',

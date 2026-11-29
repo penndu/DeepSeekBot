@@ -103,3 +103,10 @@ A Skill can declare a list of connector service IDs in
 `metadata.required-app-connections`. After writing a Bot copy, the Host reports
 the services for which that Bot lacks an active grant. The Human grants access
 through App connections.
+
+The Bot's scoped CLI uses the active Orchestrator turn as its authority.
+A clean Skill can be added to the requesting Bot after its Host scan. A
+warning, a different Bot, or a global target requires the owner's one-time
+approval in their DM. The approval holds the staged scan and file list
+until the install completes or the Human declines. The CLI returns the
+installed name and source for the Bot to include in its reply.
