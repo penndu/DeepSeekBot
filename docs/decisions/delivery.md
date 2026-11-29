@@ -365,3 +365,22 @@ Each machine's compute is one Capacity Pool of slots, shared by CI and developme
 Why: CI loses time to queueing, not to slow machines. On 2026-11-29, #5779 spent about 35 of its 43.5 minutes waiting for a build slot, and a post-merge static stage waited 43 minutes. Fixed splits leave capacity idle on one side while the other side queues. Queue wait is the direct signal, where CPU load is only a proxy. Never pre-empting running work, and using separate borrow and return thresholds, keeps the pool stable. This needs no new machine, spending or approval.
 
 Enforced by: not yet enforced.
+
+## Capacity Pool clients fall back to local rules
+
+<a id="adr-0394"></a>
+
+Each machine's `heavy` guard and device reservation ask the coordinator for a Slot Lease, and wait at most five seconds for an answer. If no answer comes, they fall back to local mode: the machine's own floors and the existing `heavy` rules, with no borrowing.
+
+When the coordinator comes back, clients rejoin on their next request, with no manual step.
+
+While the coordinator is down, the Merge Gate stops. On restart, the coordinator re-queues any interrupted runs (ADR-0382). Until then, landing falls back to Vain's admin bypass.
+
+Why:
+
+- A CI control-plane outage must never stop development.
+- Local mode is the `heavy` behaviour that already runs everywhere, so the fallback is proven.
+- A stopped gate only slows landing. It never admits unverified code.
+- A standby coordinator would need another always-on machine.
+
+Enforced by: not yet enforced.
