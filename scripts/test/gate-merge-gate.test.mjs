@@ -5,7 +5,7 @@ import { join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import { afterEach, expect, it } from 'vitest';
 import { addWorktree, makeCandidate, tokenAuthEnv, worktreeGitMounts } from '../gate/candidate.mjs';
-import { containerArgs, PREFETCH_JOB, THIN_GATE_JOBS } from '../gate/jobs.mjs';
+import { containerArgs, THIN_GATE_JOBS } from '../gate/jobs.mjs';
 import { delegatedLanding } from '../gate/client.mjs';
 import { createGate } from '../gate/coordinator.mjs';
 import { readOnlyGitHub } from '../gate/github.mjs';
@@ -303,15 +303,23 @@ it('mounts the worktree git metadata so jobs can run git, with shared refs read-
   expect(args[args.indexOf('--workdir') + 1]).toBe(dir);
 });
 
-it('mounts the shared pnpm store read-only for jobs and writable only for prefetch', () => {
+it('mounts the pnpm store only into an install that runs no project or dependency code', () => {
   const base = { image: 'img', dir: '/w', name: 'n', argv: ['pnpm'], storeDir: '/s' };
   const volumes = (args) => args.filter((_, index) => args[index - 1] === '--volume');
   expect(volumes(containerArgs({ ...base, store: 'read' }))).toContain('/s:/pnpm-store:ro');
   expect(volumes(containerArgs({ ...base, store: 'write' }))).toContain('/s:/pnpm-store');
   expect(volumes(containerArgs({ ...base }))).toEqual(['/w:/w']);
   expect(() => containerArgs({ ...base, storeDir: undefined, store: 'read' })).toThrow('store');
-  expect(PREFETCH_JOB.argv).toContain('--ignore-pnpmfile');
-  expect(THIN_GATE_JOBS[0].argv).toContain('--prefer-offline');
+  const [install, ...rest] = THIN_GATE_JOBS;
+  expect(install).toMatchObject({ name: 'install', store: 'write' });
+  for (const flag of [
+    '--ignore-scripts',
+    '--ignore-pnpmfile',
+    '--config.package-import-method=copy',
+  ]) {
+    expect(install.argv).toContain(flag);
+  }
+  expect(rest.every((job) => !job.store)).toBe(true);
 });
 
 it('records a landing only when main contains the Candidate Commit, and reconciles lost receipts', async () => {

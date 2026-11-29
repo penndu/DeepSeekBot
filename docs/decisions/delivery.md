@@ -241,14 +241,16 @@ CI caching has three layers:
 
 1. **Toolchain image:** Node, pnpm, browsers and fonts are pinned by container image digest.
 2. **pnpm store:** one content-addressed store per worker, shared by every run.
-   - **Who fills it:** the store is filled only from `main`'s dependency inputs: the lockfile, the workspace file and `patches/`. The coordinator runs `pnpm fetch --ignore-pnpmfile` in a container that sees nothing else.
-   - **Matching PRs:** a Candidate Commit whose inputs match its base's inputs installs with the shared store mounted read-only and `--prefer-offline`.
-   - **Changed dependencies:** a Candidate Commit that changes those inputs gets a private store for that run, filled from its own inputs and deleted afterwards.
+   - **Install:** the gate's `install` job is the only job that mounts a store. It installs with `--ignore-scripts --ignore-pnpmfile`, so pnpm itself is the only writer. It also uses `package-import-method=copy`, so `node_modules` holds copies and never links into the store.
+   - **Later jobs:** lint, format and typecheck run the Candidate Commit's code, but mount no store at all.
+   - **Shared store:** a Candidate Commit whose dependency inputs match its base's uses the shared store. The inputs are the lockfile, the workspace file, `patches/`, `.npmrc` and `.pnpmfile.cjs`.
+   - **Changed dependencies:** a Candidate Commit that changes any input gets a private store for that run, deleted afterwards.
+   - **Lifecycle scripts:** dependency build scripts don't run in the Merge Gate. Post-merge Verification runs them on `main`.
 3. **Task-output cache:** content-addressed and signed, and self-hosted on the CI machine. A signature mismatch counts as a miss.
 
-Merge Gate jobs only read the caches. Only a prefetch of `main`'s inputs writes the shared store, and the task-output cache only by Post-merge Verification on `main`. Adopting a task runner for the task-output cache, and choosing which one, is a separate change that must show measured savings. Test selection stays with the CI Plan.
+Only a code-free install writes the shared store, and only with `main`'s dependency set. Only Post-merge Verification on `main` writes the task-output cache. Adopting a task runner for the task-output cache, and choosing which one, is a separate change that must show measured savings. Test selection stays with the CI Plan.
 
-Why: the dependency set barely changes between runs, and a cold install took 348 of the first gate run's 442 seconds. Most PRs don't change dependencies, so they get the fast path. pnpm keys the store by each package's integrity hash and verifies every tarball. Even so, a PR's dependency inputs shouldn't decide what lands in shared state: they could fill the volume or rely on store metadata that integrity checks don't cover. So only inputs that already passed review on `main` write the shared store. No project code ever runs with a writable store: jobs get it read-only, and the prefetch runs no pnpmfile and no lifecycle scripts. Content-addressed task caching with a trust boundary is the long-term practice for monorepos. Caches written by pre-merge builds can be poisoned (CVE-2025-36852). A pinned image makes runs reproducible and gives ui-visual a fixed renderer.
+Why: the dependency set barely changes between runs, and a cold install took 348 of the first gate run's 442 seconds. Most PRs don't change dependencies, so they get the fast path. pnpm keys the store by each package's integrity hash and verifies every tarball. Even so, a PR's dependency inputs shouldn't decide what lands in shared state: they could fill the disk, or rely on store metadata that integrity checks don't cover. So a PR shares the store only when its dependency set is `main`'s. pnpm 12 keeps the store index in SQLite, which can't be opened through a read-only mount (measured on G15 on 2026-11-29). So the boundary is "no foreign code runs while the store is mounted", not a read-only mount. While the store is mounted, nothing runs except pnpm. Content-addressed task caching with a trust boundary is the long-term practice for monorepos. Caches written by pre-merge builds can be poisoned (CVE-2025-36852). A pinned image makes runs reproducible and gives ui-visual a fixed renderer.
 
 Enforced by: not yet enforced.
 

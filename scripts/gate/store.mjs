@@ -2,7 +2,13 @@ import { execFileSync } from 'node:child_process';
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 
-export const LOCK_INPUTS = ['pnpm-lock.yaml', 'pnpm-workspace.yaml', 'patches'];
+export const LOCK_INPUTS = [
+  'pnpm-lock.yaml',
+  'pnpm-workspace.yaml',
+  'patches',
+  '.npmrc',
+  '.pnpmfile.cjs',
+];
 
 function git(repo, args, encoding = 'utf8') {
   return execFileSync('git', args, {

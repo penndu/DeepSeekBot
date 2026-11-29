@@ -4,19 +4,23 @@ import { join } from 'node:path';
 
 export const STORE_PATH = '/pnpm-store';
 
-export const PREFETCH_JOB = {
-  name: 'prefetch',
-  argv: ['pnpm', 'fetch', '--ignore-pnpmfile', '--store-dir', STORE_PATH],
-  timeoutMs: 30 * 60_000,
-  store: 'write',
-};
-
 export const THIN_GATE_JOBS = [
   {
     name: 'install',
-    argv: ['pnpm', 'install', '--frozen-lockfile', '--prefer-offline', '--store-dir', STORE_PATH],
+    argv: [
+      'pnpm',
+      'install',
+      '--frozen-lockfile',
+      '--prefer-offline',
+      '--ignore-scripts',
+      '--ignore-pnpmfile',
+      '--config.package-import-method=copy',
+      '--config.side-effects-cache=false',
+      '--store-dir',
+      STORE_PATH,
+    ],
     timeoutMs: 15 * 60_000,
-    store: 'read',
+    store: 'write',
   },
   { name: 'lint', argv: ['pnpm', 'lint'], timeoutMs: 15 * 60_000 },
   { name: 'format', argv: ['pnpm', 'format:check'], timeoutMs: 5 * 60_000 },

@@ -43,16 +43,20 @@ The coordinator runs as its own system user. Only that user can read the token f
 
 ## Shared dependency cache
 
-Every run on a worker shares one pnpm store: the host directory `pnpmStoreDir`, which defaults to `pnpm-store` next to `workDir`. The gate user owns it. It is a plain directory, not a Docker named volume, because Docker creates named volumes owned by root and the unprivileged job user couldn't write the first prefetch into one. The dependency inputs are `pnpm-lock.yaml`, `pnpm-workspace.yaml` and `patches/`.
+Every run on a worker shares one pnpm store: the host directory `pnpmStoreDir`, which defaults to `pnpm-store` next to `workDir`. The gate user owns it. It is a plain directory, not a Docker named volume, because Docker creates named volumes owned by root and the unprivileged job user couldn't write into one. The dependency inputs are `pnpm-lock.yaml`, `pnpm-workspace.yaml`, `patches/`, `.npmrc` and `.pnpmfile.cjs`.
 
-1. **Hydrate from `main`.** If the Candidate Commit's dependency inputs match its base's, the coordinator copies `main`'s inputs (nothing else) into a scratch directory. It runs `pnpm fetch --ignore-pnpmfile` there with the shared store writable. The step downloads only what the store lacks and runs no project code. After the first run on a given lockfile, nothing is downloaded.
-2. **Install, read-only.** The `install` job mounts the shared store read-only and runs `pnpm install --frozen-lockfile --prefer-offline`. Package metadata may come from the network. Tarballs come from the store.
-3. **PRs that change dependencies.** If a PR changes any dependency input, that run gets a private store directory, filled from the PR's own inputs and deleted after the run. The shared store never takes PR-controlled input.
+1. **Install, code-free.** `install` is the only job that mounts a store. It runs `pnpm install --frozen-lockfile --prefer-offline --ignore-scripts --ignore-pnpmfile --config.package-import-method=copy --config.side-effects-cache=false`. No project or dependency code runs, so pnpm is the only process that writes the store. `node_modules` gets copies, not links into the store. After the first run on a lockfile, the store already has every tarball.
+2. **Later jobs mount no store.** lint, format and typecheck run the Candidate Commit's code without the store.
+3. **PRs that change dependencies.** If a PR changes any dependency input, that run gets a private store directory, deleted after the run. Only `main`'s dependency set goes into the shared store.
+
+Dependency lifecycle scripts (node-pty, esbuild, puppeteer and others) don't run in the gate. lint, format and typecheck don't need them. Post-merge Verification runs them on `main`.
+
+Why not a read-only mount: pnpm 12 keeps the store index in SQLite (`v11/index.db`). SQLite can't open it through a `:ro` bind mount, so pnpm treats the store as empty and downloads again.
 
 Why sharing is safe:
 
-- Only inputs that already passed review on `main` write the shared store.
-- No project code runs while the store is writable.
+- While the store is mounted, nothing runs except pnpm.
+- A PR shares the store only when its dependency set is `main`'s.
 - pnpm keys and verifies every tarball by its integrity hash.
 
 Job containers run as the gate's own user, with the toolchain baked into the image (`COREPACK_HOME=/opt/corepack`), so files in the checkout stay removable by the gate.

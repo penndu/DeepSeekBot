@@ -12,9 +12,9 @@ import {
   removeWorktree,
   worktreeGitMounts,
 } from './candidate.mjs';
-import { PREFETCH_JOB, runJob, THIN_GATE_JOBS } from './jobs.mjs';
+import { runJob, THIN_GATE_JOBS } from './jobs.mjs';
 import { entryFor, foldEntries, latestRun, nextEntry, validLane } from './queue.mjs';
-import { exportLockInputs, lockInputsKey, storePlan } from './store.mjs';
+import { lockInputsKey, storePlan } from './store.mjs';
 
 const ACTIVE = new Set(['queued', 'running']);
 const HUMAN_LABEL = 'needs-human';
@@ -60,7 +60,6 @@ export function createGate({
   now = () => new Date(),
 }) {
   const entries = (pr) => foldEntries(ledger.events(pr));
-  const hydrated = new Set();
 
   async function queue({ pr, sha, lane = 'normal', by }) {
     if (!Number.isInteger(pr) || pr <= 0) throw new GateRefusal('bad-request', 'Invalid PR number');
@@ -78,8 +77,8 @@ export function createGate({
     return entryFor(entries(pr), pr);
   }
 
-  async function prepareStore({ base, candidate, runId, record }) {
-    if (!jobs.some((job) => job.store === 'read')) return { cleanup: () => {} };
+  function prepareStore({ base, candidate, runId }) {
+    if (!jobs.some((job) => job.store)) return { cleanup: () => {} };
     const plan = storePlan({
       baseKey: lockInputsKey(repo, base),
       candidateKey: lockInputsKey(repo, candidate),
@@ -87,32 +86,11 @@ export function createGate({
       workDir,
       runId,
     });
-    const sourceRev = plan.source === 'base' ? base : candidate;
-    const key = lockInputsKey(repo, sourceRev);
+    mkdirSync(plan.dir, { recursive: true });
     const cleanup = () => {
       if (plan.mode === 'private') rmSync(plan.dir, { recursive: true, force: true });
     };
-    if (plan.mode === 'shared' && hydrated.has(key)) return { dir: plan.dir, cleanup };
-    const lockDir = join(workDir, `${runId}-lock`);
-    try {
-      mkdirSync(plan.dir, { recursive: true });
-      exportLockInputs(repo, sourceRev, lockDir);
-      const result = await runJob({
-        job: PREFETCH_JOB,
-        dir: lockDir,
-        runId,
-        runner,
-        image,
-        logDir,
-        storeDir: plan.dir,
-      });
-      record({ ...result, store: plan.mode });
-      if (result.exit !== 0) return { failed: true, cleanup };
-      if (plan.mode === 'shared') hydrated.add(key);
-      return { dir: plan.dir, cleanup };
-    } finally {
-      rmSync(lockDir, { recursive: true, force: true });
-    }
+    return { dir: plan.dir, mode: plan.mode, cleanup };
   }
 
   async function verify(entry) {
@@ -157,8 +135,7 @@ export function createGate({
       mkdirSync(workDir, { recursive: true });
       addWorktree(repo, candidate.sha, dir);
       const gitMounts = worktreeGitMounts(dir);
-      store = await prepareStore({ base, candidate: candidate.sha, runId, record });
-      if (store.failed) return finish('fail', `job:${PREFETCH_JOB.name}`);
+      store = prepareStore({ base, candidate: candidate.sha, runId });
       for (const job of jobs) {
         const result = await runJob({
           job,
@@ -170,7 +147,7 @@ export function createGate({
           gitMounts,
           storeDir: store.dir,
         });
-        record(result);
+        record(job.store ? { ...result, store: store.mode } : result);
         if (result.exit !== 0) return finish('fail', `job:${job.name}`);
       }
       const pull = await github.pull(entry.pr);
