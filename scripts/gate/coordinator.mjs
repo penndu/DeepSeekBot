@@ -1,7 +1,13 @@
 import { randomUUID } from 'node:crypto';
 import { mkdirSync } from 'node:fs';
 import { join } from 'node:path';
-import { addWorktree, fetchPullRequest, makeCandidate, removeWorktree } from './candidate.mjs';
+import {
+  addWorktree,
+  fetchPullRequest,
+  makeCandidate,
+  removeWorktree,
+  worktreeGitMounts,
+} from './candidate.mjs';
 import { runJob, THIN_GATE_JOBS } from './jobs.mjs';
 import { entryFor, foldEntries, latestRun, nextEntry, validLane } from './queue.mjs';
 
@@ -85,9 +91,10 @@ export function createGate({
     const dir = join(workDir, runId);
     mkdirSync(workDir, { recursive: true });
     addWorktree(repo, candidate.sha, dir);
+    const gitMounts = worktreeGitMounts(dir);
     try {
       for (const job of jobs) {
-        const result = await runJob({ job, dir, runId, runner, image, logDir });
+        const result = await runJob({ job, dir, runId, runner, image, logDir, gitMounts });
         ledger.append('job-finished', entry.pr, { entrySeq: entry.queuedSeq, runId, ...result });
         if (result.exit !== 0) return finish('fail', `job:${job.name}`);
       }

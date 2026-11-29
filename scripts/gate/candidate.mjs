@@ -74,6 +74,13 @@ export function addWorktree(repo, sha, dir) {
   git(repo, ['worktree', 'add', '--detach', '--quiet', dir, sha]);
 }
 
+export function worktreeGitMounts(dir) {
+  return [
+    { path: git(dir, ['rev-parse', '--path-format=absolute', '--git-common-dir']), readOnly: true },
+    { path: git(dir, ['rev-parse', '--absolute-git-dir']), readOnly: false },
+  ];
+}
+
 export function removeWorktree(repo, dir) {
   git(repo, ['worktree', 'remove', '--force', dir]);
 }

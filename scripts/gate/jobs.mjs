@@ -17,28 +17,35 @@ export function excerpt(output) {
   return tail.length > EXCERPT_BYTES ? tail.slice(-EXCERPT_BYTES) : tail;
 }
 
-function command({ runner, image, dir, name, argv }) {
+export function containerArgs({ image, dir, name, argv, gitMounts = [] }) {
+  const volumes = [
+    `${dir}:${dir}`,
+    ...gitMounts.map(({ path, readOnly }) => `${path}:${path}${readOnly ? ':ro' : ''}`),
+  ];
+  return [
+    'run',
+    '--rm',
+    '--init',
+    '--name',
+    name,
+    ...volumes.flatMap((volume) => ['--volume', volume]),
+    '--workdir',
+    dir,
+    '--env',
+    'CI=1',
+    image,
+    ...argv,
+  ];
+}
+
+function command({ runner, image, dir, name, argv, gitMounts }) {
   if (runner === 'host') {
     return { file: argv[0], args: argv.slice(1), cwd: dir };
   }
   if (runner === 'docker') {
     return {
       file: 'docker',
-      args: [
-        'run',
-        '--rm',
-        '--init',
-        '--name',
-        name,
-        '--volume',
-        `${dir}:/work`,
-        '--workdir',
-        '/work',
-        '--env',
-        'CI=1',
-        image,
-        ...argv,
-      ],
+      args: containerArgs({ image, dir, name, argv, gitMounts }),
       cwd: dir,
     };
   }
@@ -59,9 +66,9 @@ export function scrubbedEnv(source = process.env) {
   return env;
 }
 
-export function runJob({ job, dir, runId, runner, image, logDir }) {
+export function runJob({ job, dir, runId, runner, image, logDir, gitMounts }) {
   const name = `gate-${runId}-${job.name}`;
-  const { file, args, cwd } = command({ runner, image, dir, name, argv: job.argv });
+  const { file, args, cwd } = command({ runner, image, dir, name, argv: job.argv, gitMounts });
   mkdirSync(logDir, { recursive: true });
   const log = join(logDir, `${runId}-${job.name}.log`);
   const sink = createWriteStream(log);

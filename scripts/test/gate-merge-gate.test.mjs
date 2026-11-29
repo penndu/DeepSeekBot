@@ -4,7 +4,8 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import { afterEach, expect, it } from 'vitest';
-import { makeCandidate, tokenAuthEnv } from '../gate/candidate.mjs';
+import { addWorktree, makeCandidate, tokenAuthEnv, worktreeGitMounts } from '../gate/candidate.mjs';
+import { containerArgs } from '../gate/jobs.mjs';
 import { delegatedLanding } from '../gate/client.mjs';
 import { createGate } from '../gate/coordinator.mjs';
 import { readOnlyGitHub } from '../gate/github.mjs';
@@ -267,4 +268,27 @@ it('passes the fetch token to git through the environment, not argv', () => {
     'x-access-token:secret-token',
   );
   expect(tokenAuthEnv(undefined)).toEqual({});
+});
+
+it('mounts the worktree git metadata so jobs can run git, with shared refs read-only', () => {
+  const { world } = setup();
+  const dir = join(world.home, 'checkout');
+  addWorktree(world.coordinatorRepo, git(world.coordinatorRepo, 'rev-parse', 'HEAD'), dir);
+  const mounts = worktreeGitMounts(dir);
+  expect(mounts.map((mount) => mount.readOnly)).toEqual([true, false]);
+  expect(mounts[1].path.startsWith(mounts[0].path)).toBe(true);
+  const args = containerArgs({
+    image: 'img',
+    dir,
+    name: 'n',
+    argv: ['git', 'ls-files'],
+    gitMounts: mounts,
+  });
+  const volumes = args.filter((_, index) => args[index - 1] === '--volume');
+  expect(volumes).toEqual([
+    `${dir}:${dir}`,
+    `${mounts[0].path}:${mounts[0].path}:ro`,
+    `${mounts[1].path}:${mounts[1].path}`,
+  ]);
+  expect(args[args.indexOf('--workdir') + 1]).toBe(dir);
 });
