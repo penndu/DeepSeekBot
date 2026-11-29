@@ -1,20 +1,39 @@
 import type { DockPanelHost } from '../dock-panels.js';
+import type { ChannelFocus } from './role-channels.js';
 import type { TeamSectionId } from './sections.js';
 
 export const TEAM_WORKBENCH_PANEL = 'team-workbench';
 
-let request: TeamSectionId | undefined;
-const listeners = new Set<(section: TeamSectionId) => void>();
-
-export function pendingTeamSection(): TeamSectionId | undefined {
-  return request;
+export interface TeamSectionFocus {
+  readonly botSlug?: string | undefined;
+  readonly channel?: ChannelFocus | undefined;
 }
 
-export function consumeTeamSectionRequests(deliver: (section: TeamSectionId) => void): () => void {
+interface TeamSectionRequest {
+  readonly section: TeamSectionId;
+  readonly focus: TeamSectionFocus;
+  readonly token: number;
+}
+
+let request: TeamSectionRequest | undefined;
+let sequence = 0;
+const listeners = new Set<() => void>();
+
+export function pendingTeamSection(): TeamSectionId | undefined {
+  return request?.section;
+}
+
+export function pendingTeamFocus(): TeamSectionFocus {
+  return request?.focus ?? {};
+}
+
+export function consumeTeamSectionRequests(
+  deliver: (section: TeamSectionId, focus: TeamSectionFocus, token: number) => void,
+): () => void {
   const take = (): void => {
-    const section = request;
+    const next = request;
     request = undefined;
-    if (section !== undefined) deliver(section);
+    if (next !== undefined) deliver(next.section, next.focus, next.token);
   };
   take();
   listeners.add(take);
@@ -25,10 +44,11 @@ export function openTeamWorkbenchSection(
   panels: Pick<DockPanelHost, 'available' | 'open' | 'subscribe'>,
   activate: () => void,
   section: TeamSectionId,
+  focus: TeamSectionFocus = {},
 ): void {
   const open = (): void => {
-    request = section;
-    for (const listener of listeners) listener(section);
+    request = { section, focus, token: ++sequence };
+    for (const listener of listeners) listener();
     panels.open(TEAM_WORKBENCH_PANEL);
   };
   if (panels.available()) {

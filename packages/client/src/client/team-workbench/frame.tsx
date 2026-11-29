@@ -163,7 +163,7 @@ export interface ListFilter<Value extends string> {
   onChange(value: Value): void;
 }
 
-function ChipFilter<Value extends string>({
+export function ChipFilter<Value extends string>({
   id,
   filter,
 }: {

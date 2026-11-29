@@ -14,7 +14,7 @@ import { isChannelVoiceCallRecord } from './voice-call-record.js';
 import { isChannelAttachmentRef, isChannelClearedAttachment } from '../attachments/ref.js';
 import { privateRequestSchema } from '../credentials/contracts.js';
 import { isTakeoverRequestCard, isTakeoverResolution } from '../takeover/contracts.js';
-import { PRIVATE_REFERENCE } from '../credentials/references.js';
+import { PRIVATE_REFERENCE } from '../kernel/private-references.js';
 import { isValidChannelId } from './channel-record.js';
 import {
   isChannelMessageAuthor,

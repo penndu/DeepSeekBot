@@ -234,6 +234,22 @@ it('gives navigation, value, check and busy rows native trailing content and row
   );
 });
 
+it('reports a finished busy row as no longer busy to accessibility', async () => {
+  const screen = await render(
+    <SettingsRow testID="route" title="Unreachable" control={{ kind: 'busy' }} />,
+  );
+  const row = () => screen.querySelector<HTMLElement>('[data-testid="route"]')!;
+  expect(row().getAttribute('aria-busy')).toBe('true');
+  await act(async () =>
+    root!.render(
+      <DesignThemeProvider appearance={{ scheme: 'light' }}>
+        <SettingsRow testID="route" title="Unreachable" />
+      </DesignThemeProvider>,
+    ),
+  );
+  expect(row().getAttribute('aria-busy')).toBe('false');
+});
+
 it('hosts avatars inside the item and keeps React Native buttons outside it', async () => {
   const screen = await render(
     <SettingsRow

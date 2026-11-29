@@ -169,7 +169,8 @@ export default function HostConnectionScreen() {
             />
           </SettingsSection>
         ) : null}
-        {routes.map(({ url, status }, index) => {
+        {routes.map((route, index) => {
+          const { url, status } = route;
           const current =
             snapshot.connection.status === 'connected' && snapshot.connection.route === url;
           const [kind, icon] = isLanRoute(url)
@@ -193,7 +194,13 @@ export default function HostConnectionScreen() {
               <SettingsRow
                 on={SHEET_GROUP}
                 icon={icon}
-                title={current ? copy.current : copy[status]}
+                title={
+                  current
+                    ? copy.current
+                    : route.status === 'unreachable' && route.reason !== undefined
+                      ? copy.unreachableBecause(copy.failure[route.reason])
+                      : copy[status]
+                }
                 tone={
                   !current && (status === 'unreachable' || status === 'refused') ? 'danger' : 'fg'
                 }

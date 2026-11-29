@@ -85,6 +85,8 @@ export function TeamWorkbench({
   const [selectedRole, setSelectedRole] = useState<string>();
   const [channelFocus, setChannelFocus] = useState<ChannelFocus>();
   const [personFocus, setPersonFocus] = useState<PersonFocus>();
+  const [botFocus, setBotFocus] = useState<string>();
+  const [focusToken, setFocusToken] = useState(0);
   const [requestCount, setRequestCount] = useState<number>();
   const [inspected, setInspected] = useState<Inspection>();
   const [busy, setBusy] = useState(false);
@@ -131,9 +133,11 @@ export function TeamWorkbench({
   const mount = useMountedResource<HTMLElement>(() => {
     const controller = new AbortController();
     void refresh(controller.signal);
-    const stop = consumeTeamSectionRequests((id) => {
-      setChannelFocus(undefined);
+    const stop = consumeTeamSectionRequests((id, focus, token) => {
+      setFocusToken(token);
+      setChannelFocus(focus.channel);
       setPersonFocus(undefined);
+      setBotFocus(focus.botSlug);
       setRequested(id);
     });
     return () => {
@@ -266,11 +270,13 @@ export function TeamWorkbench({
   const openPerson = (id: 'externalContacts' | 'requests', focus: PersonFocus): void => {
     setPersonFocus(focus);
     setChannelFocus(undefined);
+    setBotFocus(undefined);
     setRequested(id);
   };
 
   const openChannel = (focus: ChannelFocus): void => {
     setChannelFocus(focus);
+    setBotFocus(undefined);
     setRequested('channels');
     clearInspection();
   };
@@ -358,11 +364,13 @@ export function TeamWorkbench({
     bots: () =>
       view === undefined ? null : (
         <BotsSection
+          key={botFocus === undefined ? 'bots' : `${botFocus}:${focusToken}`}
           call={call}
           t={t}
           view={view}
           roles={roles}
           members={members}
+          focus={botFocus}
           onOpenChannel={openChannel}
         />
       ),
@@ -396,7 +404,9 @@ export function TeamWorkbench({
     channels: () => (
       <ChannelsSection
         key={
-          channelFocus === undefined ? 'channels' : `${channelFocus.channelId}:${channelFocus.tab}`
+          channelFocus === undefined
+            ? 'channels'
+            : `${channelFocus.channelId}:${channelFocus.tab}:${focusToken}`
         }
         call={call}
         t={t}
@@ -424,6 +434,7 @@ export function TeamWorkbench({
             setRequested(id);
             setChannelFocus(undefined);
             setPersonFocus(undefined);
+            setBotFocus(undefined);
             clearInspection();
           }}
         />

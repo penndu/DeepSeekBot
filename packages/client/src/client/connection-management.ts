@@ -72,6 +72,9 @@ export function observedHost(remote: RemoteHost) {
     ).map((route) => ({
       address: address(route.url),
       status: route.status,
+      ...(route.status === 'unreachable' && route.reason !== undefined
+        ? { reason: route.reason }
+        : {}),
       current: connection.status === 'connected' && route.url === connection.route,
     })),
   };
@@ -411,7 +414,15 @@ async function executeConnections(
     const route = typeof input.route === 'string' ? savedRoute(remote, input.route) : undefined;
     if (!route || !client.testRoute) throw new AppearanceError('connection-route-unknown');
     const verified = await client.testRoute(route);
-    return { hostId: remote.host.hostId, route: address(route), verified };
+    const checked = client.getSnapshot().routes?.find((item) => item.url === route);
+    return {
+      hostId: remote.host.hostId,
+      route: address(route),
+      verified,
+      ...(!verified && checked?.status === 'unreachable' && checked.reason !== undefined
+        ? { reason: checked.reason }
+        : {}),
+    };
   }
   if (input.action === 'forget-host') {
     if (input.confirm !== true) throw new AppearanceError('connection-confirmation-required');

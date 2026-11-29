@@ -26,6 +26,7 @@ import type {
   HostClientOptions,
   HostCompatibility,
   HostSnapshot,
+  RouteCheck,
   StreamHandlers,
 } from './client-contract';
 import {
@@ -33,7 +34,9 @@ import {
   MethodRefused,
   Unreachable,
   hostKeyRejected,
+  failedRouteCheck,
   hostLacksMethod,
+  unreachableRouteCheck,
 } from './client-errors';
 import { createHostRequests } from './client-requests';
 import { createHostResources } from './client-resources';
@@ -95,7 +98,7 @@ export function createHostClient(options: HostClientOptions): HostClient {
   let changingPreference = false;
   let preferenceRevision = 0;
   let routeChangePending = false;
-  const routeChecks = new Map<string, 'verified' | 'refused' | 'unreachable'>();
+  const routeChecks = new Map<string, RouteCheck>();
   const authorization = { authorization: `Device ${options.credential}` };
   const appVersion = options.appVersion ?? options.carrier.appVersion;
   const jsonAuthorization = {
@@ -151,7 +154,7 @@ export function createHostClient(options: HostClientOptions): HostClient {
   const publish = (connection?: ConnectionState): void => {
     const nextRoutes: NonNullable<HostSnapshot['routes']> = routes.map((url) => ({
       url,
-      status: routeChecks.get(url) ?? 'unchecked',
+      ...(routeChecks.get(url) ?? { status: 'unchecked' }),
     }));
     const roster =
       rosterState.bots === undefined
@@ -252,13 +255,13 @@ export function createHostClient(options: HostClientOptions): HostClient {
       try {
         await listBots(hostVia(candidate));
         if (revision !== preferenceRevision) throw new Unreachable('The route preference changed.');
-        routeChecks.set(candidate, 'verified');
+        routeChecks.set(candidate, { status: 'verified' });
         route = candidate;
         routeChangePending = false;
         return;
       } catch (error) {
         if (revision !== preferenceRevision) throw error;
-        routeChecks.set(candidate, error instanceof CredentialRefused ? 'refused' : 'unreachable');
+        routeChecks.set(candidate, failedRouteCheck(error));
         if (
           isConnectRoute(candidate) ||
           error instanceof ConnectRefused ||
@@ -575,9 +578,11 @@ export function createHostClient(options: HostClientOptions): HostClient {
       for (const candidate of routes.slice(0, routes.indexOf(previous))) {
         try {
           await listBots(hostVia(candidate));
-          routeChecks.set(candidate, 'verified');
-        } catch {
-          routeChecks.set(candidate, 'unreachable');
+          routeChecks.set(candidate, { status: 'verified' });
+          publish();
+        } catch (error) {
+          routeChecks.set(candidate, unreachableRouteCheck(error));
+          publish();
           continue;
         }
         if (
@@ -840,11 +845,11 @@ export function createHostClient(options: HostClientOptions): HostClient {
       if (!routes.includes(url)) return false;
       try {
         await listBots(hostVia(url));
-        routeChecks.set(url, 'verified');
+        routeChecks.set(url, { status: 'verified' });
         publish();
         return true;
       } catch (error) {
-        routeChecks.set(url, error instanceof CredentialRefused ? 'refused' : 'unreachable');
+        routeChecks.set(url, failedRouteCheck(error));
         publish();
         return false;
       }

@@ -2,7 +2,7 @@ import { useState, type ReactElement } from 'react';
 
 import type { HostExternalRole } from '@botharness/host-protocol/external-roles';
 import { Button } from '../ds/button.js';
-import { ConfirmDialog, FormDialog } from '../ds/form-dialog.js';
+import { ConfirmDialog, DangerTextButton, FormDialog } from '../ds/form-dialog.js';
 import { Icon } from '../ds/icon.js';
 import { Note } from '../ds/note.js';
 import { Select } from '../ds/select.js';
@@ -63,6 +63,7 @@ export function ApproveRequestDialog({
   onOpenRoles,
   onCancel,
   onApprove,
+  onReject,
 }: {
   t: BotHarnessTranslate;
   request: PendingPairingRequest;
@@ -75,6 +76,7 @@ export function ApproveRequestDialog({
   onOpenRoles(): void;
   onCancel(): void;
   onApprove(role: HostExternalRole): void;
+  onReject?: (() => void) | undefined;
 }): ReactElement {
   const [roleId, setRoleId] = useState('');
   const eligible = rolesForBot(roles, request.botSlug);
@@ -91,6 +93,13 @@ export function ApproveRequestDialog({
       submitDisabled={role === undefined || failure?.stale === true}
       submitData={{ 'data-pairing-request-approve-submit': '' }}
       busy={busy}
+      secondary={
+        onReject === undefined ? undefined : (
+          <DangerTextButton disabled={busy} onClick={onReject}>
+            {t('team.requests.reject')}
+          </DangerTextButton>
+        )
+      }
       error={
         failure === undefined ? undefined : (
           <FailureNote t={t} failure={failure} busy={busy} onRefresh={onRefresh} />

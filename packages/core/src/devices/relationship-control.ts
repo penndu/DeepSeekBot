@@ -624,13 +624,15 @@ export function createRelationshipControl(options: {
           return { ok: true, state: relationships.activate(command.id, peerKey).state };
         }
         if (command.action === 'disconnect') {
+          const prior = relationships.read(command.id);
+          const settled = prior.state === 'disconnected' && !prior.peerRevocationPending;
           const disconnected = relationships.disconnect(
             command.id,
             peerKey,
             command.suppressAutomaticEnrollment ?? true,
           );
           observations.delete(command.id);
-          if (!disconnected.peerRevocationPending) await admissions.forget(command.id);
+          if (!settled && !disconnected.peerRevocationPending) await admissions.forget(command.id);
           return { ok: true, state: disconnected.state };
         }
         if (command.action === 'cancel-enrollment')
