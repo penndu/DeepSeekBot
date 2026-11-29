@@ -8,7 +8,6 @@ import {
 describe('remoteSettingsRows', () => {
   it('shows a Team member only the sections that are theirs on a remote Host', () => {
     expect(remoteSettingsRows(zhTranslate, { member: true }).map((row) => row.id)).toEqual([
-      REMOTE_SETTINGS_SECTIONS.hostAppearance,
       REMOTE_SETTINGS_SECTIONS.hostNotifications,
       REMOTE_SETTINGS_SECTIONS.hostConnections,
     ]);

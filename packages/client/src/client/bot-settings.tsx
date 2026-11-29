@@ -4,9 +4,7 @@ import { useState, useSyncExternalStore, type ReactElement, type ReactNode } fro
 
 import type { SettingsSectionSlots } from './bot-settings-slot.js';
 import * as stylex from '@stylexjs/stylex';
-import { MEMBER_SETTINGS_SECTIONS } from './member-settings.js';
 import type { BridgeCall } from './bridge.js';
-import { canManageModelProviders } from './team-bridge.js';
 import { refreshTeamMode, useTeamMember, useTeamMode } from './team-state.js';
 import { Icon } from './ds/icon.js';
 import { SettingsDialog } from './ds/settings-dialog.js';
@@ -18,15 +16,21 @@ import { useHostDraftGuard } from './host-draft-guard.js';
 import { hostSettingsDrafts } from './host-settings-drafts.js';
 import {
   EnvironmentSwitcher,
-  LocalHostAppearance,
-  REMOTE_DEVICE_SECTIONS,
-  REMOTE_SECTION_ICONS,
+  HostLooksSection,
+  REMOTE_HOST_LOOK_ALIAS,
   REMOTE_SETTINGS_SECTIONS,
   RemoteEnvironmentSection,
   isRemoteSettingsSection,
   remoteSettingsRows,
   type SettingsEnvironments,
 } from './settings-environment.js';
+import {
+  DEVICE_SETTINGS_SECTIONS,
+  HOST_LOOKS_SECTION,
+  settingsCatalogEntry,
+  settingsSectionIcon,
+  settingsSectionVisible,
+} from './settings-catalog.js';
 import { THIS_HOST } from './remote-hosts.js';
 import { TargetName } from './target-name.js';
 import { PinToggle, SETTINGS_HOME, SettingsHome, type SettingsPins } from './settings-home.js';
@@ -59,42 +63,14 @@ export const BOT_SETTINGS_SECTIONS = {
 
 export const BOT_SETTINGS_DEFAULT_SECTION = BOT_SETTINGS_SECTIONS.general;
 
-export const DEVICE_SETTINGS_SECTIONS: ReadonlySet<string> = new Set(
-  Object.keys(CLIENT_SETTINGS_INDEX),
-);
+export { DEVICE_SETTINGS_SECTIONS };
 
 const HOME_GROUP = 'home';
 const DEVICE_GROUP = 'device';
 const HOST_GROUP = 'host';
 
-const SECTION_ICONS: Readonly<Record<string, string>> = {
-  [BOT_SETTINGS_SECTIONS.account]: 'user',
-  [BOT_SETTINGS_SECTIONS.general]: 'settings',
-  [BOT_SETTINGS_SECTIONS.appearance]: 'palette',
-  [BOT_SETTINGS_SECTIONS.modelProviders]: 'server',
-  [BOT_SETTINGS_SECTIONS.models]: 'cpu',
-  [BOT_SETTINGS_SECTIONS.modelPresets]: 'list',
-  [BOT_SETTINGS_SECTIONS.autoApproval]: 'shield-check',
-  [BOT_SETTINGS_SECTIONS.prompts]: 'file-text',
-  [BOT_SETTINGS_SECTIONS.voice]: 'audio-lines',
-  [BOT_SETTINGS_SECTIONS.connectors]: 'cable',
-  [BOT_SETTINGS_SECTIONS.messaging]: 'message-square',
-  [BOT_SETTINGS_SECTIONS.notifications]: 'bell',
-  [BOT_SETTINGS_SECTIONS.shortcuts]: 'keyboard',
-  [BOT_SETTINGS_SECTIONS.imApps]: 'message-square-share',
-  computer: 'monitor',
-  browser: 'globe',
-  [BOT_SETTINGS_SECTIONS.companions]: 'bot',
-  [BOT_SETTINGS_SECTIONS.team]: 'users',
-  [BOT_SETTINGS_SECTIONS.devices]: 'smartphone',
-  [BOT_SETTINGS_SECTIONS.dataPrivacy]: 'lock',
-  [BOT_SETTINGS_SECTIONS.advanced]: 'sliders-horizontal',
-  [BOT_SETTINGS_SECTIONS.plugins]: 'puzzle',
-  [BOT_SETTINGS_SECTIONS.about]: 'info',
-};
-
 export function botSettingsSectionIcon(id: string): string {
-  return Object.hasOwn(SECTION_ICONS, id) ? SECTION_ICONS[id]! : 'settings-2';
+  return settingsSectionIcon(id);
 }
 
 const CONNECT_ACTIONS = [
@@ -105,7 +81,7 @@ function rowIcon(id: string): string {
   if (id === SETTINGS_HOME) return 'house';
   const action = CONNECT_ACTIONS.find((candidate) => candidate.id === id);
   if (action !== undefined) return action.icon;
-  return isRemoteSettingsSection(id) ? REMOTE_SECTION_ICONS[id] : botSettingsSectionIcon(id);
+  return settingsSectionIcon(id);
 }
 
 const styles = stylex.create({
@@ -124,6 +100,7 @@ const COMPUTER_SECTION = 'computer';
 const BROWSER_SECTION = 'browser';
 const SECTION_ALIASES: Readonly<Record<string, string>> = {
   [BROWSER_SECTION]: COMPUTER_SECTION,
+  [REMOTE_HOST_LOOK_ALIAS]: HOST_LOOKS_SECTION,
   plugins: 'about',
 };
 
@@ -295,7 +272,7 @@ export function BotSettingsView({
   const known = environments ?? NO_ENVIRONMENTS;
   const remotes = useSyncExternalStore(known.subscribe, known.getSnapshot, known.getSnapshot).hosts;
   const member = useTeamMember();
-  const canManageProviders = canManageModelProviders(useTeamMode(call)?.viewer);
+  const team = useTeamMode(call)?.viewer;
   const thisHost = useThisHost();
   const [query, setQuery] = useState('');
   const [chosenHost, setChosenHost] = useState<{
@@ -363,12 +340,15 @@ export function BotSettingsView({
     [call, state.sectionId, target],
   );
   if (!state.open) return null;
-  const rows = [...registered]
+  const hostLooksRow: BotSettingsSectionRow = {
+    id: HOST_LOOKS_SECTION,
+    order: 6,
+    label: t('environment.settings.hostLooks'),
+  };
+  const rows = [...registered, ...(environments ? [hostLooksRow] : [])]
     .filter(
       (row) =>
-        (row.id === BOT_SETTINGS_SECTIONS.modelProviders
-          ? canManageProviders
-          : !member || MEMBER_SETTINGS_SECTIONS.has(row.id)) &&
+        settingsSectionVisible(row.id, { member, team }) &&
         (!state.clientOnly || Object.hasOwn(CLIENT_SETTINGS_INDEX, row.id)),
     )
     .sort((a, b) => a.order - b.order);
@@ -387,7 +367,6 @@ export function BotSettingsView({
   const hostRows: readonly BotSettingsSectionRow[] = remote
     ? remoteSettingsRows(t, { member: 'member' in remote && remote.member !== undefined })
     : navSource.filter((row) => !DEVICE_SETTINGS_SECTIONS.has(row.id));
-  const hostLookOnAccount = grouped && !member && !remote;
   const home = grouped && pins !== undefined;
   const homeRow: BotSettingsSectionRow = {
     id: SETTINGS_HOME,
@@ -396,11 +375,9 @@ export function BotSettingsView({
   };
   const navRows = grouped ? [...(home ? [homeRow] : []), ...deviceRows, ...hostRows] : navSource;
   const wanted =
-    hostLookOnAccount && state.sectionId === REMOTE_SETTINGS_SECTIONS.hostAppearance
-      ? BOT_SETTINGS_SECTIONS.account
-      : state.sectionId !== undefined && Object.hasOwn(SECTION_ALIASES, state.sectionId)
-        ? SECTION_ALIASES[state.sectionId]
-        : state.sectionId;
+    state.sectionId !== undefined && Object.hasOwn(SECTION_ALIASES, state.sectionId)
+      ? SECTION_ALIASES[state.sectionId]
+      : state.sectionId;
   const active =
     navRows.find((row) => row.id === wanted) ??
     (home
@@ -456,7 +433,7 @@ export function BotSettingsView({
   const scope =
     !multi || active === undefined || active.id === SETTINGS_HOME
       ? undefined
-      : DEVICE_SETTINGS_SECTIONS.has(active.id) || REMOTE_DEVICE_SECTIONS.has(active.id)
+      : settingsCatalogEntry(active.id).environment === 'device'
         ? t('environment.settings.deviceScope')
         : t('environment.settings.hostScope', {
             name: remote?.hostName ?? hereName,
@@ -473,7 +450,7 @@ export function BotSettingsView({
         group:
           row.id === SETTINGS_HOME
             ? HOME_GROUP
-            : DEVICE_SETTINGS_SECTIONS.has(row.id)
+            : deviceRows.includes(row)
               ? DEVICE_GROUP
               : HOST_GROUP,
         icon: <Icon name={rowIcon(row.id)} />,
@@ -585,24 +562,12 @@ export function BotSettingsView({
             section={active.id}
             t={t}
           />
-        ) : active.id === REMOTE_SETTINGS_SECTIONS.hostAppearance ? (
-          <LocalHostAppearance hostId={thisHost.id} name={hereName} t={t} />
-        ) : active.id === BOT_SETTINGS_SECTIONS.account && hostLookOnAccount ? (
-          <>
-            {
-              renderSlot(
-                SECTION_SLOT,
-                { close, clientOnly: false },
-                { only: active.id },
-              ) as unknown as ReactNode
-            }
-            <LocalHostAppearance
-              hostId={thisHost.id}
-              name={hereName}
-              title={t('account.section.hostLook')}
-              t={t}
-            />
-          </>
+        ) : active.id === HOST_LOOKS_SECTION ? (
+          <HostLooksSection
+            here={{ hostId: thisHost.id, name: hereName }}
+            remotes={remotes.map(({ host }) => ({ hostId: host.hostId, name: host.hostName }))}
+            t={t}
+          />
         ) : active.id === COMPUTER_SECTION && merged ? (
           <>
             <SettingsSection title={t('botSettings.section.computer')}>

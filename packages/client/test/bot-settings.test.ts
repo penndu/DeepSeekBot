@@ -636,13 +636,13 @@ it('switches the Host group to a remote Host from the top-right switcher and kee
     'appearance',
     'notifications',
     'shortcuts',
+    '环境外观',
     'companions',
     '模型',
     '自动审批',
     '提示词',
     '语音',
     '聊天',
-    '本应用中的外观',
     '通知',
     'Token 用量',
     '存储空间',
@@ -948,15 +948,20 @@ it('shows Computer and Browser as one page and keeps the old ids as aliases', ()
   expect(navLabels()).not.toContain('浏览器控制');
 });
 
-it('folds the Host look into Account and opens it from the old page id', () => {
+it('lists Host looks under This device and opens it from the old remote page id', () => {
   const settings = new BotSettings();
-  mount(settings, [...ROWS, { id: 'account', order: -5, label: '个人资料' }]);
+  mount(settings, [...ROWS, { id: 'account', order: -5, label: '个人资料' }], remoteEnvironments());
   act(() => {
     settings.open('environment-appearance');
   });
-  expect(current()).toBe('个人资料');
-  expect(shownSection()).toBe('account');
+  expect(current()).toBe('环境外观');
+  expect(groupOf('环境外观')).toBe('此设备');
+  expect(document.querySelector('[data-settings-scope]')?.textContent).toBe('只保存在这台设备');
   expect(navLabels()).not.toContain('本应用中的外观');
+  act(() => {
+    settings.open('account');
+  });
+  expect(shownSection()).toBe('account');
 });
 
 it('opens About from the old Plugins page id', () => {

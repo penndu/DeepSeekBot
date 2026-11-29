@@ -10,7 +10,16 @@ const SHORTCUT_INDEX: readonly BotHarnessKey[] = SHORTCUT_HELP_GROUPS.flatMap((g
   ...group.entries.map((entry) => entry.label),
 ]);
 
+const HOST_LOOKS_INDEX: readonly BotHarnessKey[] = [
+  'environment.settings.hostLooks',
+  'remoteHosts.look.name',
+  'remoteHosts.look.symbols',
+  'remoteHosts.look.emoji',
+  'remoteHosts.look.color',
+];
+
 export const SETTINGS_INDEX: Readonly<Record<string, readonly BotHarnessKey[]>> = {
+  'host-looks': HOST_LOOKS_INDEX,
   account: [
     'accountProfile.title',
     'profile.section.chat',
@@ -29,15 +38,13 @@ export const SETTINGS_INDEX: Readonly<Record<string, readonly BotHarnessKey[]>> 
     'general.section.onboarding',
     'settings.language',
     'motion.row.title',
-    'zoom.current',
-    'zoom.default',
+    'icon.row.title',
     'zoom.setup.enable',
     'zoom.setup.disable',
     'onboarding.settings.title',
   ],
   appearance: [
     'environment.settings.device',
-    'remoteHosts.this',
     'recovery.title',
     'recovery.clear',
     'recovery.reset',
@@ -61,7 +68,8 @@ export const SETTINGS_INDEX: Readonly<Record<string, readonly BotHarnessKey[]>> 
     'appearance.materialBlur',
     'appearance.body',
     'appearance.panels',
-    'icon.row.title',
+    'zoom.current',
+    'zoom.default',
     'workspace.appearance',
     'workspace.layoutMode',
     'workspace.gap',
@@ -257,8 +265,11 @@ export const CLIENT_SETTINGS_INDEX: Readonly<Record<string, readonly BotHarnessK
     'workspace.appearance',
     'workspace.layoutMode',
     'workspace.gap',
+    'zoom.current',
+    'zoom.default',
     'dock.reset',
   ],
+  'host-looks': HOST_LOOKS_INDEX,
   notifications: ['desktopNotify.row.title'],
   shortcuts: ['shortcuts.title', 'workspace.shortcutSearch', ...SHORTCUT_INDEX],
   companions: ['companion.speechSound', 'companion.retention'],

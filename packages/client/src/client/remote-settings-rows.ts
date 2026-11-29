@@ -1,8 +1,8 @@
 import type { BotHarnessTranslate } from './locale.js';
+import { settingsSectionVisible } from './settings-catalog.js';
 
 export const REMOTE_SETTINGS_SECTIONS = {
   hostModels: 'environment-models',
-  hostAppearance: 'environment-appearance',
   hostNotifications: 'environment-notifications',
   hostApprovals: 'environment-approvals',
   hostPrompts: 'environment-prompts',
@@ -13,27 +13,12 @@ export const REMOTE_SETTINGS_SECTIONS = {
   hostConnections: 'environment-connections',
 } as const;
 
+export const REMOTE_HOST_LOOK_ALIAS = 'environment-appearance';
+
 export type RemoteSettingsSection =
   (typeof REMOTE_SETTINGS_SECTIONS)[keyof typeof REMOTE_SETTINGS_SECTIONS];
 
-export const REMOTE_SECTION_ICONS: Readonly<Record<RemoteSettingsSection, string>> = {
-  [REMOTE_SETTINGS_SECTIONS.hostModels]: 'cpu',
-  [REMOTE_SETTINGS_SECTIONS.hostAppearance]: 'paintbrush',
-  [REMOTE_SETTINGS_SECTIONS.hostNotifications]: 'bell',
-  [REMOTE_SETTINGS_SECTIONS.hostApprovals]: 'shield-check',
-  [REMOTE_SETTINGS_SECTIONS.hostPrompts]: 'file-text',
-  [REMOTE_SETTINGS_SECTIONS.hostMessaging]: 'message-square',
-  [REMOTE_SETTINGS_SECTIONS.hostVoice]: 'audio-lines',
-  [REMOTE_SETTINGS_SECTIONS.hostUsage]: 'gauge',
-  [REMOTE_SETTINGS_SECTIONS.hostStorage]: 'files',
-  [REMOTE_SETTINGS_SECTIONS.hostConnections]: 'plug',
-};
-
-const MEMBER_REMOTE_SECTIONS: ReadonlySet<RemoteSettingsSection> = new Set([
-  REMOTE_SETTINGS_SECTIONS.hostAppearance,
-  REMOTE_SETTINGS_SECTIONS.hostNotifications,
-  REMOTE_SETTINGS_SECTIONS.hostConnections,
-]);
+const REMOTE_IDS: ReadonlySet<string> = new Set(Object.values(REMOTE_SETTINGS_SECTIONS));
 
 export function remoteSettingsRows(
   t: BotHarnessTranslate,
@@ -55,10 +40,6 @@ export function remoteSettingsRows(
       label: t('botSettings.section.messaging'),
     },
     {
-      id: REMOTE_SETTINGS_SECTIONS.hostAppearance,
-      label: t('environment.settings.appearance'),
-    },
-    {
       id: REMOTE_SETTINGS_SECTIONS.hostNotifications,
       label: t('remoteHosts.notifications'),
     },
@@ -69,16 +50,12 @@ export function remoteSettingsRows(
       label: t('connections.remote.title'),
     },
   ];
+  const viewer = { member: options.member === true, team: undefined };
   return rows
-    .filter((row) => options.member !== true || MEMBER_REMOTE_SECTIONS.has(row.id))
+    .filter((row) => settingsSectionVisible(row.id, viewer))
     .map((row, order) => ({ ...row, order }));
 }
 
-export const REMOTE_DEVICE_SECTIONS: ReadonlySet<string> = new Set([
-  REMOTE_SETTINGS_SECTIONS.hostAppearance,
-  REMOTE_SETTINGS_SECTIONS.hostNotifications,
-]);
-
 export function isRemoteSettingsSection(id: string): id is RemoteSettingsSection {
-  return Object.hasOwn(REMOTE_SECTION_ICONS, id);
+  return REMOTE_IDS.has(id);
 }

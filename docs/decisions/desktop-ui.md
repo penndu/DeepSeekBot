@@ -113,6 +113,14 @@ Why: Product settings need their own navigation and deep links while retaining t
 
 Enforced by: [Bot Settings sections](../../packages/client/test/bot-settings.test.ts), [DSH Settings handoff](../../packages/client/test/dsh-bot-settings-item.test.ts), [responsive Settings](../../packages/client/test/settings-zoom-responsive.test.tsx).
 
+## Settings sections declare their environment
+
+Each Bot Settings section is listed once in the Client settings catalog. The entry gives the section's glyph and its environment: `device` when it is stored only in this browser or desktop app, `host` when it is stored on the Host being configured. It also says who may open the section and which `deepseekbot` commands manage it. The sidebar's This device group, the save-location caption, the section glyphs and Team member visibility all read the catalog. A section belongs to one environment. A device-local section is not given Host writers, so window zoom sits in Appearance and each Host's look in Host looks, both under This device. The Bot icon is a Host preference and is shown in General. An unlisted plugin section is treated as an Owner-only Host section. The remaining Settings by environment slices are tracked in #4198.
+
+Why: the sidebar showed device-local rows under the Host and a Host row on a page labeled This device only. Before #4198 the grouping, glyphs and member list were three separate tables.
+
+Enforced by: [settings catalog](../../packages/client/test/settings-catalog.test.ts), [Bot Settings sections](../../packages/client/test/bot-settings.test.ts).
+
 ## Profile detail occupies the Messages panel and preserves Channel context
 
 <a id="adr-0085"></a>

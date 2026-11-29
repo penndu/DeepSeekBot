@@ -6,7 +6,7 @@ import { shownHostName } from '@botharness/host-client/ui/design/host-look';
 import { Note } from './ds/note.js';
 import { Button } from './ds/button.js';
 import { Select } from './ds/select.js';
-import { SettingsRow } from './ds/settings-row.js';
+import { SettingsRow, SettingsRows } from './ds/settings-row.js';
 import { useHostLook } from './host-looks.js';
 import type { BotHarnessTranslate } from './locale.js';
 import { RemoteHostModels } from './remote-host-models.js';
@@ -65,8 +65,7 @@ export function EnvironmentSwitcher({
 }
 
 export {
-  REMOTE_DEVICE_SECTIONS,
-  REMOTE_SECTION_ICONS,
+  REMOTE_HOST_LOOK_ALIAS,
   REMOTE_SETTINGS_SECTIONS,
   isRemoteSettingsSection,
   remoteSettingsRows,
@@ -107,8 +106,6 @@ export function RemoteEnvironmentSection({
       )}
     </Note>
   );
-  if (section === REMOTE_SETTINGS_SECTIONS.hostAppearance)
-    return <HostLookSettings key={hostId} hostId={hostId} name={name} available t={t} />;
   if (section === REMOTE_SETTINGS_SECTIONS.hostNotifications)
     return (
       <RemoteNotificationSettings
@@ -204,6 +201,31 @@ export function LocalHostAppearance({
   if (hostId === undefined) return <Note>{t('environment.settings.loadingIdentity')}</Note>;
   return (
     <HostLookSettings key={hostId} hostId={hostId} name={name} available title={title} t={t} />
+  );
+}
+
+export function HostLooksSection({
+  here,
+  remotes,
+  t,
+}: {
+  here: { hostId: string | undefined; name: string };
+  remotes: readonly { hostId: string; name: string }[];
+  t: BotHarnessTranslate;
+}): ReactElement {
+  return (
+    <SettingsRows>
+      <LocalHostAppearance hostId={here.hostId} name={here.name} title={here.name} t={t} />
+      {remotes.map((remote) => (
+        <HostLookSettings
+          key={remote.hostId}
+          hostId={remote.hostId}
+          name={remote.name}
+          title={remote.name}
+          t={t}
+        />
+      ))}
+    </SettingsRows>
   );
 }
 
