@@ -12,7 +12,7 @@ import { join } from 'node:path';
 import { afterEach, expect, it } from 'vitest';
 import { createCore, type BotHarnessCore } from '../src/plugin.js';
 import type { ModelCatalog } from '../src/models/catalog.js';
-import { createProfileBackupHttp } from '../src/portability/http.js';
+import { createProfileBackupHttp } from '../src/features/profile-storage/backup.js';
 import type { ProfileBackupSource } from '../src/portability/package.js';
 import { LAUNCH_TOKEN, serveHost, tobCli as tob } from './tob-cli-live-host.js';
 
