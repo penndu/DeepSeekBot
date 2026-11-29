@@ -36,43 +36,59 @@ const record = {
   updatedAt: '2026-11-15T00:00:00.000Z',
 };
 
-it('keeps the notice Channel in the roster and renders its notices read-only', () => {
-  const channel = parseChannelRecord(record);
-  if (channel === undefined) throw new Error('missing-channel');
-  expect(channel.humanParticipants).toEqual(['alice']);
-  expect(flatRosterChannelIds([channel], new Set())).toEqual([channel.id]);
-  expect(
-    parseChannelRecord({ ...record, id: 'dm-other', humanParticipants: ['alice'] })
-      ?.humanParticipants,
-  ).toBeUndefined();
-  const notice = parseChannelMessage({
-    id: 'notice-1',
-    at: '2026-11-15T00:01:00.000Z',
-    author: { kind: 'system' },
-    privateAccessNotice: true,
-    body: 'Carol opened your bot “Diary” through an audited private view.',
-  });
-  expect(notice?.privateAccessNotice).toBe(true);
-  const previous = store.getSnapshot();
-  try {
-    store.setRoster([], [channel]);
-    store.select({ kind: 'channel', channelId: channel.id });
-    store.setConversation({ status: 'ready', channel, messages: [notice!], sending: false });
-    const markup = renderToStaticMarkup(
-      createElement(BotMain, {
-        actions: { ...inertSubmissionActions } as BridgeActions,
-        channelSidebar: sidebarRegistry(),
-      }),
-    );
-    expect(markup).toContain('私密内容访问通知');
-    expect(markup).not.toContain('Private access notices');
-    expect(markup).toContain('访问通知 · 仅供查看');
-    expect(markup).toContain('data-private-access-notice=""');
-    expect(markup).toContain('Carol opened your bot “Diary”');
-    expect(markup).not.toContain('<textarea');
-  } finally {
-    store.setRoster(previous.bots, previous.channels);
-    store.select(previous.selection);
-    store.setConversation(previous.conversation);
-  }
-});
+it.each([false, true])(
+  'keeps the notice Channel read-only (structured notice: %s)',
+  (structured) => {
+    const channel = parseChannelRecord(record);
+    if (channel === undefined) throw new Error('missing-channel');
+    expect(channel.humanParticipants).toEqual(['alice']);
+    expect(flatRosterChannelIds([channel], new Set())).toEqual([channel.id]);
+    expect(
+      parseChannelRecord({ ...record, id: 'dm-other', humanParticipants: ['alice'] })
+        ?.humanParticipants,
+    ).toBeUndefined();
+    const notice = parseChannelMessage({
+      id: 'notice-1',
+      at: '2026-11-15T00:01:00.000Z',
+      author: { kind: 'system' },
+      privateAccessNotice: true,
+      ...(structured
+        ? {
+            privateAccessNoticeDetails: {
+              viewerName: 'Carol',
+              objectKind: 'bot',
+              objectName: 'Diary',
+            },
+          }
+        : {}),
+      body: 'Carol opened your bot “Diary” through an audited private view.',
+    });
+    expect(notice?.privateAccessNotice).toBe(true);
+    const previous = store.getSnapshot();
+    try {
+      store.setRoster([], [channel]);
+      store.select({ kind: 'channel', channelId: channel.id });
+      store.setConversation({ status: 'ready', channel, messages: [notice!], sending: false });
+      const markup = renderToStaticMarkup(
+        createElement(BotMain, {
+          actions: { ...inertSubmissionActions } as BridgeActions,
+          channelSidebar: sidebarRegistry(),
+        }),
+      );
+      expect(markup).toContain('私密内容访问通知');
+      expect(markup).not.toContain('Private access notices');
+      expect(markup).toContain('访问通知 · 仅供查看');
+      expect(markup).toContain('data-private-access-notice=""');
+      expect(markup).toContain(
+        structured
+          ? 'Carol 通过审计查看打开了你的 Bot「Diary」。'
+          : 'Carol opened your bot “Diary”',
+      );
+      expect(markup).not.toContain('<textarea');
+    } finally {
+      store.setRoster(previous.bots, previous.channels);
+      store.select(previous.selection);
+      store.setConversation(previous.conversation);
+    }
+  },
+);

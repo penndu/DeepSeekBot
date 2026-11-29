@@ -94,7 +94,7 @@ export function useConversationProfile({
   const hostRefused = host.connection.status === 'refused';
   const hostRefusal = host.connection.status === 'refused' ? host.connection.code : undefined;
   const presence = useConnectionPresence(
-    host.connection.status,
+    host.connection,
     snapshot.status === 'interrupted',
     host.disruptedSince,
   );

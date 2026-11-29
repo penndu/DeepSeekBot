@@ -14,11 +14,7 @@ import {
   type RosterLiveFrame,
   type RosterResourceChange,
 } from '@botharness/host-protocol/wire';
-import {
-  APP_VERSION_HEADER,
-  MIN_HOST_VERSION,
-  belowMinimum,
-} from '../../core/src/devices/client-compat';
+import { APP_VERSION_HEADER, createCompatibilityProbe } from './client-compatibility';
 import { listBots } from './bots';
 import type {
   ConnectionState,
@@ -31,11 +27,9 @@ import type {
 } from './client-contract';
 import {
   CredentialRefused,
-  MethodRefused,
   Unreachable,
   hostKeyRejected,
   failedRouteCheck,
-  hostLacksMethod,
   unreachableRouteCheck,
 } from './client-errors';
 import { createHostRequests } from './client-requests';
@@ -48,13 +42,12 @@ import { readComputerAvailability } from './computer-availability';
 import { encryptedCarrier } from './encrypted-carrier';
 import { learnedRoutes, preferredRoutes } from './learned-routes';
 import { DEVICE_PREFIX } from './pairing';
-import { openResumeProbe } from './resume-probe';
+import { watchLiveRoute } from './resume-probe';
 import {
   createRouteRecovery,
-  probeRoute,
+  createRouteSelection,
   ROUTE_PROBE_TIMEOUT_MS,
   ROUTE_SWITCH_COOLDOWN_MS,
-  selectRoute,
 } from './route-selection';
 
 export type {
@@ -127,7 +120,7 @@ export function createHostClient(options: HostClientOptions): HostClient {
     compatibility = next;
     publish();
   };
-  let route = routePreference ?? routes[0] ?? '';
+  let route = routePreference ?? (routeOrder?.length ? routes[0] : options.routes[0]) ?? '';
   const backoff = options.backoff ?? defaultBackoff;
   const timeoutMs = options.timeoutMs ?? 10_000;
   const listeners = new Set<() => void>();
@@ -158,11 +151,11 @@ export function createHostClient(options: HostClientOptions): HostClient {
   let retryTimer: ReturnType<typeof setTimeout> | undefined;
   let disconnectCurrent: ((reason: string) => void) | undefined;
   let activeRequests = 0;
+  let requestsDrained: (() => void) | undefined;
   let checkAfterRequests = false;
   let resumeRequested = false;
-  let cancelResumeProbe: (() => void) | undefined;
+  let liveWatch: ReturnType<typeof watchLiveRoute> | undefined;
   const recovery = createRouteRecovery();
-  let selection: AbortController | undefined;
   let upgradeRoute: string | undefined;
   let preferredSwitchAt = -Infinity;
   const followers = new Set<Follower>();
@@ -222,10 +215,17 @@ export function createHostClient(options: HostClientOptions): HostClient {
     for (const listener of listeners) listener();
   };
 
+  const selection = createRouteSelection({
+    options,
+    checks: routeChecks,
+    hasRoute: (candidate) => routes.includes(candidate),
+    publish,
+  });
+
   const refusedBy = (error: unknown): void => {
     if (error instanceof CredentialRefused && running) {
       running = false;
-      selection?.abort();
+      selection.abort();
       recovery.reset();
       generation += 1;
       disconnectCurrent?.(error.message);
@@ -233,6 +233,7 @@ export function createHostClient(options: HostClientOptions): HostClient {
       clearTimeout(retryTimer);
       rosterState.clearSmoothing();
       wake?.();
+      requestsDrained?.();
       socket?.close();
       socket = undefined;
       carrier.close?.();
@@ -277,28 +278,16 @@ export function createHostClient(options: HostClientOptions): HostClient {
     if (routePreference !== undefined) route = routePreference;
     if (routePreference !== undefined && !routes.includes(routePreference))
       throw new Unreachable('The selected route is no longer available.');
-    const controller = new AbortController();
-    selection = controller;
     const preferred = upgradeRoute;
     upgradeRoute = undefined;
-    try {
-      const selected = await selectRoute({
-        routes: routePreference === undefined ? routes : [routePreference],
-        ...(routePreference === undefined && preferred && routes.includes(preferred)
-          ? { preferred }
-          : {}),
-        signal: controller.signal,
-        probe: (candidate) => probeRoute(options, candidate, controller.signal),
-        verify: (candidate) => listBots(hostVia(candidate, { signal: controller.signal })),
-        failed: (candidate, error) => routeChecks.set(candidate, failedRouteCheck(error)),
-        isCurrent: () => current === generation && revision === preferenceRevision,
-      });
-      routeChecks.set(selected, { status: 'verified' });
-      return selected;
-    } finally {
-      controller.abort();
-      if (selection === controller) selection = undefined;
-    }
+    return selection.pick({
+      routes: routePreference === undefined ? routes : [routePreference],
+      ...(routePreference === undefined && preferred && routes.includes(preferred)
+        ? { preferred }
+        : {}),
+      verify: (candidate, signal) => listBots(hostVia(candidate, { signal })),
+      isCurrent: () => current === generation && revision === preferenceRevision,
+    });
   };
 
   let learningRoutes = false;
@@ -366,7 +355,8 @@ export function createHostClient(options: HostClientOptions): HostClient {
 
   const interruptFollowers = (reason: string): void => {
     liveSocket = undefined;
-    cancelResumeProbe?.();
+    liveWatch?.stop();
+    liveWatch = undefined;
     for (const follower of followers) {
       clearTimeout(follower.reopen);
       if (follower.streamId === undefined) continue;
@@ -375,10 +365,22 @@ export function createHostClient(options: HostClientOptions): HostClient {
     }
   };
 
+  const waitForRequests = async (current: number): Promise<void> => {
+    while (running && current === generation && activeRequests > 0) {
+      await new Promise<void>((resolve) => {
+        requestsDrained = resolve;
+      });
+      requestsDrained = undefined;
+    }
+  };
+
   const connectOnce = async (current: number): Promise<void> => {
     const sequence = ++connectionSequence;
+    const revision = preferenceRevision;
     const selected = await pickRoute();
+    if (everConnected && selected !== route && activeRequests > 0) await waitForRequests(current);
     if (!running || current !== generation) return;
+    if (revision !== preferenceRevision) return;
     route = selected;
     const baselines = { roster: false, activity: false };
     let resolveReady: () => void = () => {};
@@ -463,6 +465,7 @@ export function createHostClient(options: HostClientOptions): HostClient {
           } catch {
             return;
           }
+          liveWatch?.received();
           const stream = streams.get(frame.streamId);
           if (stream === undefined) return;
           if (frame.type === 'item') stream.item(frame.value);
@@ -494,22 +497,42 @@ export function createHostClient(options: HostClientOptions): HostClient {
       clearTimeout(deadline);
     }
     rosterState.reuseOnNextReload();
-    pingAvailable = true;
-    setCompatibility({});
-    void readCompatibility().catch(() => undefined);
+    compatibilityProbe.reset();
     await reload();
     if (current !== generation) return;
+    if (liveSocket === undefined) throw new Unreachable('The live connection closed.');
     const stable = setTimeout(() => {
       attempt = 0;
     }, STABLE_CONNECTION_MS);
     everConnected = true;
     rejections = 0;
     disconnectCurrent = disconnect;
+    const currentSocket = liveSocket;
+    liveWatch = watchLiveRoute({
+      socket: currentSocket,
+      streams,
+      timeoutMs,
+      watchIdle: isLanRoute(route),
+      lost() {
+        if (disconnect !== disconnectCurrent || snapshot.connection.status !== 'connected') return;
+        upgradeRoute = undefined;
+        recovery.reset();
+        resumeRequested = true;
+        publish({
+          status: 'reconnecting',
+          route,
+          attempt: Math.max(attempt, 1),
+          cause: 'live-route-lost',
+        });
+        resumeLive();
+      },
+    });
     publish({ status: 'connected', route });
     if (routeChangePending) resumeLive();
     const health = setInterval(() => {
+      if (snapshot.connection.status !== 'connected') return;
       void discoverRoutes();
-      void refreshConnected(probeHost).catch(() => undefined);
+      void refreshConnected(compatibilityProbe.probe).catch(() => undefined);
     }, 20_000);
     try {
       await closed;
@@ -520,52 +543,16 @@ export function createHostClient(options: HostClientOptions): HostClient {
     }
   };
 
-  let pingAvailable = true;
-  const readCompatibility = async (): Promise<unknown> => {
-    const current = generation;
-    const sequence = connectionSequence;
-    const currentRoute = route;
-    const currentSocket = liveSocket;
-    const isCurrent = () =>
-      currentSocket !== undefined &&
-      currentSocket === liveSocket &&
-      running &&
-      current === generation &&
-      sequence === connectionSequence &&
-      currentRoute === route;
-    try {
-      const answer = record(await call<unknown>('ping'));
-      if (!isCurrent()) return undefined;
-      const version = typeof answer['version'] === 'string' ? answer['version'] : undefined;
-      const minAppVersion = answer['minAppVersion'];
-      setCompatibility({
-        ...(version === undefined ? {} : { hostVersion: version }),
-        ...(version !== undefined && belowMinimum(version, MIN_HOST_VERSION)
-          ? { update: 'host' as const }
-          : typeof minAppVersion === 'string' && belowMinimum(appVersion, minAppVersion)
-            ? { update: 'app' as const }
-            : {}),
-      });
-      return answer;
-    } catch (error) {
-      if (
-        !hostLacksMethod(error) &&
-        !(error instanceof MethodRefused && error.code === 'gateway/method-not-found')
-      )
-        throw error;
-      if (!isCurrent()) return undefined;
-      pingAvailable = false;
-      setCompatibility({ update: 'host' });
-      return undefined;
-    }
-  };
-  const probeHost = async (): Promise<unknown> => {
-    if (pingAvailable) {
-      const answer = await readCompatibility();
-      if (pingAvailable) return answer;
-    }
-    return listBots(host);
-  };
+  const compatibilityProbe = createCompatibilityProbe({
+    appVersion,
+    ping: () => call('ping'),
+    fallback: () => listBots(host),
+    isCurrent() {
+      const current = liveSocket;
+      return () => running && current !== undefined && current === liveSocket;
+    },
+    update: setCompatibility,
+  });
   const refreshConnected = async (read: () => Promise<unknown> = reload): Promise<void> => {
     const disconnect = disconnectCurrent;
     try {
@@ -574,7 +561,7 @@ export function createHostClient(options: HostClientOptions): HostClient {
     } catch (error) {
       if (running && disconnect !== undefined && disconnect === disconnectCurrent) {
         refusedBy(error);
-        if (running && error instanceof Unreachable) {
+        if (running && error instanceof Unreachable && snapshot.connection.status === 'connected') {
           const reason = error instanceof Error ? error.message : 'The Host could not be reached.';
           publish({
             status: 'unreachable',
@@ -582,7 +569,8 @@ export function createHostClient(options: HostClientOptions): HostClient {
             attempt: Math.max(1, attempt),
             reason,
           });
-          disconnect(reason);
+          resumeRequested = true;
+          resumeLive();
         }
       }
       throw error;
@@ -605,10 +593,13 @@ export function createHostClient(options: HostClientOptions): HostClient {
     }
     const revision = preferenceRevision;
     const isCurrent = () =>
-      running && disconnect === disconnectCurrent && revision === preferenceRevision;
+      running &&
+      disconnect === disconnectCurrent &&
+      revision === preferenceRevision &&
+      snapshot.connection.status === 'connected';
     const candidate = await recovery.check({
       routes: routes.slice(0, Math.max(0, routes.indexOf(route))),
-      probe: (candidate, signal) => probeRoute(options, candidate, signal),
+      probe: (candidate, signal) => selection.probe(candidate, signal, isCurrent),
       async verify(candidate, signal) {
         try {
           await listBots(hostVia(candidate, { signal, timeoutMs: ROUTE_PROBE_TIMEOUT_MS }));
@@ -642,7 +633,8 @@ export function createHostClient(options: HostClientOptions): HostClient {
         await connectOnce(current);
         if (!running || current !== generation) return;
         attempt += 1;
-        publish({ status: 'reconnecting', route, attempt });
+        if (snapshot.connection.status !== 'reconnecting')
+          publish({ status: 'reconnecting', route, attempt });
       } catch (error) {
         if (!running || current !== generation) return;
         socket?.close();
@@ -677,48 +669,13 @@ export function createHostClient(options: HostClientOptions): HostClient {
     }
   };
 
-  const probeResume = (): void => {
-    if (cancelResumeProbe !== undefined) return;
-    const currentSocket = liveSocket;
-    const current = generation;
-    if (currentSocket === undefined) {
-      resumeRequested = true;
-      resumeLive();
-      return;
-    }
-    cancelResumeProbe = openResumeProbe(
-      currentSocket,
-      streams,
-      Math.min(timeoutMs, 1_500),
-      (healthy) => {
-        cancelResumeProbe = undefined;
-        if (!running || currentSocket !== liveSocket || current !== generation) return;
-        if (!healthy) {
-          resumeRequested = true;
-          resumeLive();
-          return;
-        }
-        options.telemetry?.update('connected');
-        void refreshConnected(async () => {
-          await probeHost();
-          if (currentSocket === liveSocket && running) await reload();
-        }).catch(() => undefined);
-      },
-    );
-  };
-
   const resumeLive = (): void => {
-    if (
-      !resumeRequested ||
-      !running ||
-      activeRequests > 0 ||
-      snapshot.connection.status !== 'connected'
-    )
-      return;
     const disconnect = disconnectCurrent;
+    if (!resumeRequested || !running || activeRequests > 0 || disconnect === undefined) return;
     disconnectCurrent = undefined;
-    publish({ status: 'reconnecting', route, attempt: Math.max(attempt, 1) });
-    disconnect?.('resuming');
+    if (snapshot.connection.status === 'connected')
+      publish({ status: 'reconnecting', route, attempt: Math.max(attempt, 1) });
+    disconnect('resuming');
   };
 
   const connection = {
@@ -771,6 +728,7 @@ export function createHostClient(options: HostClientOptions): HostClient {
       throw error;
     } finally {
       activeRequests--;
+      if (activeRequests === 0) requestsDrained?.();
       resumeLive();
       if (activeRequests === 0 && checkAfterRequests) {
         checkAfterRequests = false;
@@ -789,7 +747,7 @@ export function createHostClient(options: HostClientOptions): HostClient {
         await options.onRoutePreferenceChanged?.(next);
         routePreference = next;
         preferenceRevision++;
-        selection?.abort();
+        selection.abort();
         recovery.reset();
         routeChangePending = running;
         preferredSwitchAt = Date.now();
@@ -817,7 +775,7 @@ export function createHostClient(options: HostClientOptions): HostClient {
         preferredSwitchAt = -Infinity;
         publish();
         if (running) {
-          selection?.abort();
+          selection.abort();
           wakeRetry();
           if (snapshot.connection.status === 'connected') void recoverPreferred();
           else resumeRequested = true;
@@ -848,7 +806,7 @@ export function createHostClient(options: HostClientOptions): HostClient {
       if (orderChanged) {
         routeOrder = saved.routeOrder;
         preferenceRevision++;
-        selection?.abort();
+        selection.abort();
         recovery.reset();
         preferredSwitchAt = -Infinity;
       }
@@ -858,7 +816,7 @@ export function createHostClient(options: HostClientOptions): HostClient {
       if (preferenceChanged) {
         routePreference = saved.routePreference;
         preferenceRevision++;
-        selection?.abort();
+        selection.abort();
         recovery.reset();
         routeChangePending = running;
         preferredSwitchAt = Date.now();
@@ -908,7 +866,7 @@ export function createHostClient(options: HostClientOptions): HostClient {
     },
     stop() {
       running = false;
-      selection?.abort();
+      selection.abort();
       recovery.reset();
       upgradeRoute = undefined;
       resumeRequested = false;
@@ -918,6 +876,7 @@ export function createHostClient(options: HostClientOptions): HostClient {
       clearTimeout(retryTimer);
       rosterState.clearSmoothing();
       wake?.();
+      requestsDrained?.();
       socket?.close();
       socket = undefined;
       carrier.close?.();
@@ -929,8 +888,10 @@ export function createHostClient(options: HostClientOptions): HostClient {
       if (!running) return;
       recovery.reset();
       preferredSwitchAt = -Infinity;
-      if (snapshot.connection.status === 'connected') void recoverPreferred();
-      else wakeRetry();
+      if (snapshot.connection.status === 'connected') {
+        liveWatch?.check();
+        void recoverPreferred();
+      } else wakeRetry();
     },
     retryNow(trigger = 'manual_retry', retryOptions) {
       if (!running) return;
@@ -948,7 +909,14 @@ export function createHostClient(options: HostClientOptions): HostClient {
       options.telemetry?.begin(trigger);
       if (snapshot.connection.status === 'connected') {
         if (trigger === 'resume') {
-          probeResume();
+          const current = liveSocket;
+          liveWatch?.check(() => {
+            options.telemetry?.update('connected');
+            void refreshConnected(async () => {
+              await compatibilityProbe.probe();
+              if (current === liveSocket && running) await reload();
+            }).catch(() => undefined);
+          });
           return;
         }
         void refreshConnected().then(

@@ -6,15 +6,31 @@ import {
   isHttpsOrigin,
   isLanRoute,
 } from '@botharness/host-protocol/route';
-import type { HostClientOptions } from './client-contract';
-import { CredentialRefused, MethodRefused, Unreachable } from './client-errors';
+import type { RouteFailure } from '@botharness/host-protocol/route-failure';
+import type { HostClientOptions, RouteCheck } from './client-contract';
+import {
+  CredentialRefused,
+  MethodRefused,
+  Unreachable,
+  failedRouteCheck,
+  routeFailureOf,
+} from './client-errors';
 import { record } from './client-wire';
-import { ConnectRefused, keyHex, openNoiseSocket, secureRandom } from './encrypted-carrier';
+import {
+  ConnectRefused,
+  HOST_KEY_REJECTIONS,
+  keyHex,
+  openNoiseSocket,
+  secureRandom,
+} from './encrypted-carrier';
 
 const HEAD_START_MS = 500;
 export const ROUTE_PROBE_TIMEOUT_MS = 2_500;
 export const ROUTE_SWITCH_COOLDOWN_MS = 60_000;
-type Probe = 'ready' | 'unchecked' | 'silent' | 'wrong-host';
+type Probe =
+  | { status: 'ready' | 'unchecked' | 'wrong-host' }
+  | { status: 'silent'; reason?: RouteFailure }
+  | { status: 'refused'; code: string };
 
 export function probeRoute(
   options: HostClientOptions,
@@ -23,9 +39,9 @@ export function probeRoute(
 ): Promise<Probe> {
   const { carrier, encryption, hostId } = options;
   if (!hostId || (!isDeviceRoute(route, encryption) && !(options.member && isHttpsOrigin(route))))
-    return Promise.resolve('unchecked');
+    return Promise.resolve({ status: 'unchecked' });
   if (isEncryptedRoute(route, encryption) && !hasPrivateOrigin(encryption?.privateRelay, route)) {
-    if (!encryption) return Promise.resolve('unchecked');
+    if (!encryption) return Promise.resolve({ status: 'unchecked' });
     return deadline(signal, async (probeSignal) => {
       const throwawayKey = keyHex(secureRandom(carrier));
       const socket = openNoiseSocket({
@@ -41,14 +57,18 @@ export function probeRoute(
       probeSignal.addEventListener('abort', close, { once: true });
       try {
         await socket.ready;
-        return 'ready';
+        return { status: 'ready' };
+      } catch (error) {
+        if (error instanceof Error && HOST_KEY_REJECTIONS.has(error.message))
+          return { status: 'refused', code: error.message };
+        throw error;
       } finally {
         probeSignal.removeEventListener('abort', close);
         close();
       }
     });
   }
-  if (isLanRoute(route)) return Promise.resolve('unchecked');
+  if (isLanRoute(route)) return Promise.resolve({ status: 'unchecked' });
   return deadline(signal, async (probeSignal) => {
     const response = await carrier.request(route + CONNECT_CHANNEL_PATH, {
       method: 'GET',
@@ -56,15 +76,16 @@ export function probeRoute(
       signal: probeSignal,
     });
     if (response.status === 401 || response.status === 403 || response.status === 404)
-      return 'unchecked';
-    if (response.status !== 200) return 'silent';
+      return { status: 'unchecked' };
+    if (response.status !== 200) return { status: 'silent', reason: 'host-error' };
     const answer = record(JSON.parse(await response.text()));
     const id = record(answer['host'])['id'];
-    if (typeof id !== 'string') return 'unchecked';
+    if (typeof id !== 'string') return { status: 'unchecked' };
+    if (id !== hostId) return { status: 'wrong-host' };
     const key = record(answer['encryption'])['publicKey'];
-    return id === hostId && (encryption === undefined || key === encryption.hostKey)
-      ? 'ready'
-      : 'wrong-host';
+    if (encryption === undefined) return { status: 'ready' };
+    if (typeof key !== 'string') return { status: 'unchecked' };
+    return { status: key === encryption.hostKey ? 'ready' : 'wrong-host' };
   });
 }
 
@@ -72,34 +93,39 @@ function deadline(
   signal: AbortSignal,
   work: (signal: AbortSignal) => Promise<Probe>,
 ): Promise<Probe> {
-  if (signal.aborted) return Promise.resolve('silent');
+  if (signal.aborted) return Promise.resolve({ status: 'silent' });
   return new Promise((resolve) => {
     const controller = new AbortController();
     const finish = () => {
       clearTimeout(timer);
       signal.removeEventListener('abort', abort);
     };
-    const abort = () => {
+    const cancel = (result: Probe) => {
       finish();
       controller.abort();
-      resolve('silent');
+      resolve(result);
     };
-    const timer = setTimeout(abort, ROUTE_PROBE_TIMEOUT_MS);
+    const abort = () => cancel({ status: 'silent' });
+    const timer = setTimeout(
+      () => cancel({ status: 'silent', reason: 'timeout' }),
+      ROUTE_PROBE_TIMEOUT_MS,
+    );
     signal.addEventListener('abort', abort, { once: true });
     void work(controller.signal).then(
       (result) => {
         finish();
         resolve(result);
       },
-      () => {
+      (error: unknown) => {
         finish();
-        resolve('silent');
+        const reason = routeFailureOf(error);
+        resolve(reason === undefined ? { status: 'silent' } : { status: 'silent', reason });
       },
     );
   });
 }
 
-export async function* routeCandidates(
+async function* routeCandidates(
   routes: readonly string[],
   probe: (route: string) => Promise<Probe>,
   signal: AbortSignal,
@@ -109,27 +135,53 @@ export async function* routeCandidates(
     return;
   }
   let timer: ReturnType<typeof setTimeout> | undefined;
-  const headStart = new Promise<'silent'>((resolve) => {
-    timer = setTimeout(resolve, HEAD_START_MS, 'silent');
+  const headStart = new Promise<undefined>((resolve) => {
+    timer = setTimeout(() => resolve(undefined), HEAD_START_MS);
   });
+  const completed: { route: string; result: Probe }[] = [];
+  let wake: (() => void) | undefined;
   const checks = routes.map((route) => {
-    const result = probe(route);
-    return { route, result, early: Promise.race([result, headStart]) };
+    const result = probe(route).then((result) => {
+      completed.push({ route, result });
+      wake?.();
+      return result;
+    });
+    return { route, early: Promise.race([result, headStart]) };
   });
   try {
-    const skipped: typeof checks = [];
-    for (const check of checks) {
+    const tried = new Set<string>();
+    const fallback = new Map<string, 'unchecked' | 'silent'>();
+    for (const { route, early } of checks) {
+      const result = await early;
       if (signal.aborted) return;
-      const result = await check.early;
-      if (result === 'silent' || (result === 'unchecked' && isLanRoute(check.route)))
-        skipped.push(check);
-      else if (result !== 'wrong-host') yield check.route;
+      if (
+        result?.status === 'ready' ||
+        result?.status === 'refused' ||
+        (result?.status === 'unchecked' && !isLanRoute(route))
+      ) {
+        tried.add(route);
+        yield route;
+      }
     }
-    const late = await Promise.all(skipped.map(({ result }) => result));
-    for (const status of ['ready', 'unchecked', 'silent']) {
-      for (const [index, { route }] of skipped.entries()) {
+    for (let index = 0; index < checks.length; index += 1) {
+      if (completed.length === index) {
+        await new Promise<void>((resolve) => {
+          wake = resolve;
+        });
+        wake = undefined;
+      }
+      if (signal.aborted) return;
+      const entry = completed[index];
+      if (entry === undefined || tried.has(entry.route)) continue;
+      const { route, result } = entry;
+      if (result.status === 'ready' || result.status === 'refused') yield route;
+      else if (result.status === 'unchecked' || result.status === 'silent')
+        fallback.set(route, result.status);
+    }
+    for (const status of ['unchecked', 'silent']) {
+      for (const route of routes) {
         if (signal.aborted) return;
-        if (late[index] === status) yield route;
+        if (fallback.get(route) === status) yield route;
       }
     }
   } finally {
@@ -147,16 +199,31 @@ export async function selectRoute(options: {
   isCurrent(): boolean;
 }): Promise<string> {
   let failure: unknown;
-  const candidates = routeCandidates(options.routes, options.probe, options.signal);
+  const refusal: { error?: MethodRefused } = {};
+  const throwIfRefused = () => {
+    if (refusal.error) throw refusal.error;
+  };
+  const candidates = routeCandidates(
+    options.routes,
+    async (route) => {
+      const result = await options.probe(route);
+      if (result.status === 'refused' && refusal.error === undefined && options.isCurrent()) {
+        refusal.error = new MethodRefused(result.code, 'The Host key could not be verified.');
+        options.failed(route, refusal.error);
+      }
+      return result;
+    },
+    options.signal,
+  );
   const ordered = (async function* () {
     if (options.preferred !== undefined) yield options.preferred;
     for await (const route of candidates) if (route !== options.preferred) yield route;
   })();
   for await (const route of ordered) {
     if (!options.isCurrent()) break;
+    throwIfRefused();
     try {
       await options.verify(route);
-      if (options.isCurrent()) return route;
     } catch (error) {
       if (!options.isCurrent()) throw error;
       options.failed(route, error);
@@ -167,9 +234,82 @@ export async function selectRoute(options: {
       )
         throw error;
       failure = error;
+      continue;
     }
+    throwIfRefused();
+    if (options.isCurrent()) return route;
   }
+  throwIfRefused();
   throw failure instanceof Error ? failure : new Unreachable('The Host could not be reached.');
+}
+
+export function createRouteSelection(observation: {
+  options: HostClientOptions;
+  checks: Map<string, RouteCheck>;
+  hasRoute(route: string): boolean;
+  publish(): void;
+}) {
+  let active: AbortController | undefined;
+  const probe = async (route: string, signal: AbortSignal, isCurrent: () => boolean) => {
+    const previous = observation.checks.get(route);
+    const result = await probeRoute(observation.options, route, signal);
+    if (
+      result.status === 'silent' &&
+      !signal.aborted &&
+      isCurrent() &&
+      observation.hasRoute(route) &&
+      observation.checks.get(route) === previous
+    ) {
+      observation.checks.set(
+        route,
+        result.reason === undefined
+          ? { status: 'unreachable' }
+          : { status: 'unreachable', reason: result.reason },
+      );
+      observation.publish();
+    }
+    return result;
+  };
+  return {
+    abort() {
+      active?.abort();
+    },
+    probe,
+    async pick(input: {
+      routes: readonly string[];
+      preferred?: string;
+      verify(route: string, signal: AbortSignal): Promise<unknown>;
+      isCurrent(): boolean;
+    }) {
+      active?.abort();
+      const controller = new AbortController();
+      active = controller;
+      const probes: Promise<Probe>[] = [];
+      const release = () => {
+        controller.abort();
+        if (active === controller) active = undefined;
+      };
+      try {
+        const selected = await selectRoute({
+          ...input,
+          signal: controller.signal,
+          probe(route) {
+            const pending = probe(route, controller.signal, input.isCurrent);
+            probes.push(pending);
+            return pending;
+          },
+          verify: (route) => input.verify(route, controller.signal),
+          failed: (route, error) => observation.checks.set(route, failedRouteCheck(error)),
+        });
+        observation.checks.set(selected, { status: 'verified' });
+        void Promise.allSettled(probes).then(release);
+        return selected;
+      } catch (error) {
+        release();
+        throw error;
+      }
+    },
+  };
 }
 
 export function createRouteRecovery() {
@@ -198,7 +338,7 @@ export function createRouteRecovery() {
           const result = await options.probe(route, active.signal);
           if (!active.signal.aborted && options.isCurrent()) {
             const attempts = (silent.get(route)?.attempts ?? 0) + 1;
-            if (result === 'silent' || result === 'wrong-host')
+            if (result.status === 'silent' || result.status === 'wrong-host')
               silent.set(route, { attempts, until: now + 20_000 * 2 ** Math.min(attempts, 5) });
           }
           return result;
@@ -206,7 +346,7 @@ export function createRouteRecovery() {
         for (const [index, route] of routes.entries()) {
           const result = await checks[index];
           if (active.signal.aborted || !options.isCurrent()) return;
-          if (result !== 'ready' && result !== 'unchecked') continue;
+          if (result?.status !== 'ready' && result?.status !== 'unchecked') continue;
           const ready = await options.verify(route, active.signal);
           if (active.signal.aborted || !options.isCurrent()) return;
           if (ready) {

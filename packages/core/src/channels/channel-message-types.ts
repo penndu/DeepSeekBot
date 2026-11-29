@@ -1,3 +1,4 @@
+import type { PrivateAccessNoticeDetails } from '@botharness/host-protocol/private-access-notice';
 import type { SessionTurnModelSwitch, TurnTarget } from '@botharness/host-protocol/turn-target';
 import type { ApprovalCard } from '../team/approval-contract.js';
 import { isSkillWorkspaceId, type SkillOwner } from '../skills/entries.js';
@@ -329,6 +330,7 @@ export interface ChannelMessage {
   modelSwitch?: ChannelModelSwitch;
   managementGrant?: ChannelManagementGrant;
   privateAccessNotice?: true;
+  privateAccessNoticeDetails?: PrivateAccessNoticeDetails;
   turnTargets?: TurnTarget[];
   turnModelSwitch?: SessionTurnModelSwitch;
   toolAutoApproval?: ChannelToolAutoApproval;

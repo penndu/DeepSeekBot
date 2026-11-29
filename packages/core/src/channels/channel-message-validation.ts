@@ -1,3 +1,4 @@
+import { readPrivateAccessNoticeDetails } from '@botharness/host-protocol/private-access-notice';
 import { isSessionTurnModelSwitch, isTurnTargetPath } from '@botharness/host-protocol/turn-target';
 import { isChannelQuoteList } from './quotes.js';
 import { isChannelMessageVoice } from './voice.js';
@@ -418,6 +419,12 @@ export function isChannelMessage(value: unknown): value is ChannelMessage {
       return false;
   }
   const privateAccessNotice = message['privateAccessNotice'];
+  const details = message['privateAccessNoticeDetails'];
+  if (
+    details !== undefined &&
+    (privateAccessNotice !== true || !readPrivateAccessNoticeDetails(details))
+  )
+    return false;
   if (
     privateAccessNotice !== undefined &&
     (privateAccessNotice !== true || (message['author'] as ChannelMessageAuthor)?.kind !== 'system')

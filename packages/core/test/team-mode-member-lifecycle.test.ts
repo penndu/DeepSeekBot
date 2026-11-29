@@ -243,6 +243,7 @@ describe('M9 member lifecycle', { timeout: 60_000 }, () => {
     await f.team.transfer(owner, f.human.humanId, alice.member.humanId);
     expect(f.team.transferPreview(owner, f.human.humanId).channels).toEqual([]);
     expect(f.team.belongs(humanContext(alice.member.humanId), channel.id)).toBe(true);
+    f.team.channelAccess.addMember(owner, channel.id, owner.humanId);
     await f.team.transfer(owner, alice.member.humanId, owner.humanId);
     expect(f.channels.get(channel.id)?.ownerHumanId).toBe(owner.humanId);
   });
@@ -250,7 +251,7 @@ describe('M9 member lifecycle', { timeout: 60_000 }, () => {
   it('purges private content through Content Purge while retaining shared messages with deleted authorship', async () => {
     const f = await enabledFixture();
     const channel = f.channels.createGroup(f.human, { name: 'Shared', members: [] });
-    f.team.setPublic(owner, channel.id, true);
+    f.team.setPublic(f.human, channel.id, true);
     await f.channels.appendMessage(f.human, channel.id, {
       id: 'shared-message',
       at: '2026-11-14T00:00:00.000Z',

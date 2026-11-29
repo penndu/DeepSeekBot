@@ -114,6 +114,21 @@ const notifyStoredHosts = () => {
   globalThis.dispatchEvent(event);
 };
 
+it('shows the timeout for a silent route and keeps saved-only routes unchecked', async () => {
+  const client = sources.client('target')!;
+  const snapshot = client.getSnapshot();
+  vi.mocked(client.getSnapshot).mockReturnValue({
+    ...snapshot,
+    routes: [
+      { url: 'http://192.168.1.8:48000', status: 'unreachable', reason: 'timeout' },
+      { url: 'https://studio.tail.ts.net', status: 'unchecked' },
+    ],
+  });
+  await open();
+  expect(host.textContent).toContain('无法连接：连接超时');
+  expect(host.textContent).toContain(t('connections.hosts.unchecked'));
+});
+
 it('moves a Web route and persists the order in the selected Host record', async () => {
   const backup = 'http://127.0.0.1:47002';
   const selected = sources.getSnapshot().hosts[0]!.host;

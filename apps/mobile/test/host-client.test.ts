@@ -383,7 +383,7 @@ describe('Host client', () => {
   it.each(['lan-unreachable', 'channel-authentication-failed'])(
     'falls through an unavailable LAN route but stops on a Host key refusal: %s',
     async (reason) => {
-      const host = new FakeHost();
+      const host = new FakeHost('test-host');
       client = createHostClient({
         routes: ['http://192.168.1.20:4567', ROUTE],
         hostId: 'test-host',
@@ -412,7 +412,7 @@ describe('Host client', () => {
           (reason === 'lan-unreachable' ? 'connected' : 'unreachable'),
       );
       if (reason === 'lan-unreachable') expect(state.connection).toMatchObject({ route: ROUTE });
-      else expect(host.requests).toEqual([]);
+      else expect(host.requests).toEqual([`GET ${ROUTE}/botharness-device/channel`]);
     },
   );
   it.each([

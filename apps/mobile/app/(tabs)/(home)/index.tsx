@@ -421,7 +421,7 @@ const HomeContent = memo(function HomeContent({
           }
         : selectedHost.snapshot.connection;
   const presence = useConnectionPresence(
-    selectedConnection?.status,
+    selectedConnection,
     false,
     selectedHost?.snapshot.disruptedSince,
   );

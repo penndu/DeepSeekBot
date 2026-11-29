@@ -10,6 +10,8 @@ import {
   isTailscaleRoute,
 } from '@botharness/host-protocol/route';
 import { moveRoute, preferredRoutes } from '@botharness/host-client/learned-routes';
+import { shownHostName } from '@botharness/host-client/ui/design/host-look';
+import { useHostLook } from '../src/host/native-host-look';
 import { SHEET_GROUP } from '../src/ui/chat/sheet';
 import { space } from '../src/ui/design/tokens';
 import { SheetHeader } from '../src/ui/primitives/sheet-header';
@@ -28,6 +30,7 @@ export default function HostConnectionScreen() {
   const { hostId } = useLocalSearchParams<{ hostId?: string }>();
   const session = useHostSession(hostId);
   const host = session.hosts.find((item) => item.hostId === (hostId ?? session.saved?.hostId));
+  const look = useHostLook(host?.hostId);
   const automaticHint = host?.encryption?.privateRelay ? copy.privateAutomatic : copy.automatic;
   const client = session.client;
   const snapshot = useHostSnapshot(client);
@@ -76,7 +79,7 @@ export default function HostConnectionScreen() {
   const header = (
     <SheetHeader
       title={copy.title}
-      {...(host ? { subtitle: host.hostName } : {})}
+      {...(host ? { subtitle: shownHostName(look, host.hostName) } : {})}
       onClose={() => router.back()}
     />
   );
@@ -135,6 +138,7 @@ export default function HostConnectionScreen() {
             {customOrder && client.setRouteOrder ? (
               <SettingsRow
                 on={SHEET_GROUP}
+                icon="refresh"
                 title={copy.resetOrder}
                 testID="connection-reset-route-order"
                 onPress={busy ? undefined : () => void orderRoutes([])}
@@ -235,6 +239,7 @@ export default function HostConnectionScreen() {
                       <SettingsRow
                         key={offset}
                         on={SHEET_GROUP}
+                        icon={offset < 0 ? 'chevronUp' : 'chevronDown'}
                         title={title}
                         accessibilityLabel={`${title}, ${kind}, ${url}`}
                         testID={`connection-move-route-${offset < 0 ? 'up' : 'down'}-${index}`}
