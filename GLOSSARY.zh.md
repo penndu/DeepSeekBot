@@ -1394,6 +1394,10 @@ _避免_：CI 队列、本地 CI 队列
 对已经在 `main` 上的提交做的验证，覆盖 Merge Gate 之外的所有检查。确定性失败会被定位到引起它的提交并 revert；不确定的失败只告警。它从不挡住合并。
 _避免_：nightly CI（当它也在每次合入后运行时）
 
+**Pre-merge Evidence（合并前证据）**：
+改动权限的 pull request 入队前必须具备的、来自真实运行环境的记录结果。它绑定已审查的 head，在 Merge Gate 之外运行；不确定的结果不算数。
+_避免_：安全门禁、手动 QA 说明
+
 **Gate Identity（门禁身份）**：
 Merge Gate 报告结果和推进 `main` 时使用的专用身份，任何人或 agent 都不使用它。
 _避免_：管理员绕过、bot token

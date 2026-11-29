@@ -1395,6 +1395,10 @@ _Avoid_: CI queue, local CI queue
 Verification of commits already on `main`, covering every check that isn't part of the Merge Gate. A deterministic failure is traced to the commit that caused it and reverted; a nondeterministic one raises an alert. It never blocks a merge.
 _Avoid_: nightly CI (when it also runs after each landing)
 
+**Pre-merge Evidence**:
+A recorded result from a real runtime, required before a pull request that changes permissions can be queued. It is bound to the reviewed head and runs outside the Merge Gate; an inconclusive result doesn't count.
+_Avoid_: security gate, manual QA note
+
 **Gate Identity**:
 The dedicated identity under which the Merge Gate reports results and advances `main`. No human or agent uses it.
 _Avoid_: admin bypass, bot token

@@ -34,7 +34,7 @@ Enforced by: not yet enforced.
 
 <a id="adr-0371"></a>
 
-A program, not an agent, runs Verification Jobs and records their results. A job's result is its exit status and recorded output. Agents submit changes, read results from the Run Ledger and diagnose failures. They never run the gate or report its outcome. Checks that can end inconclusive, such as live-model security scenarios, aren't Verification Jobs and never block landing.
+A program, not an agent, runs Verification Jobs and records their results. A job's result is its exit status and recorded output. Agents submit changes, read results from the Run Ledger and diagnose failures. They never run the gate or report its outcome. Checks that can end inconclusive, such as live-model security scenarios, aren't Verification Jobs and never run in the Merge Gate. The one pre-merge use of such a check is Pre-merge Evidence for permission changes (ADR-0392), where only a recorded pass counts.
 
 Why: the stopgap runner was an LLM agent, and its instructions had to forbid reporting passes it hadn't seen. Its results existed only as prose. Anthropic's published practice is to let scripts be the referee and to keep the generator separate from the evaluator.
 
@@ -100,7 +100,7 @@ Every check belongs to exactly one layer.
    - the PR policy checks (ADR-0387);
    - the merge itself.
 
-   Its only purpose is to keep `main` installable and type-correct, so one bad commit can't block every parallel lane.
+   Its only purpose is to keep `main` installable and type-correct, so one bad commit can't block every parallel lane. Permission changes also need Pre-merge Evidence before they can be queued (ADR-0392).
 
 3. **Post-merge Verification.** Everything else runs here (ADR-0391), and a failure leads to a revert or a fix (ADR-0384):
    - affected and full tests, and `pnpm build`;
@@ -122,7 +122,7 @@ Every Candidate Commit is treated as untrusted, including commits written by our
 - Verification Jobs receive no live-model, signing, release or deploy credentials.
 - Linux jobs run in a fresh container that is discarded afterwards.
 - Windows and macOS jobs run as a dedicated CI user, separate from development lanes.
-- Checks that need credentials, such as live-model scenarios, run only on commits already on `main`, in Post-merge Verification.
+- Checks that need credentials, such as live-model scenarios, run only on commits already on `main`, in Post-merge Verification. The exception is Pre-merge Evidence (ADR-0392): it runs a reviewed PR head in a separate trusted environment with a budget-capped key, never inside a Merge Gate container.
 
 Why: agents can be prompt-injected, so the boundary belongs around access and actions, not around a model's instructions. Under the stopgap, PR code ran on a developer machine next to a live model key and other lanes' Hosts.
 
@@ -165,7 +165,7 @@ Verification Jobs run in a fresh container per job, from a toolchain image pinne
 
 - **G15 (Linux, always on):** the primary worker and the coordinator's host (ADR-0382). CI has its own fixed slots there, separate from development lanes' `heavy` slots.
 - **BEAR-PC (Windows):** a capped second worker that runs the same containers through Docker in WSL2. Vain uses it every day, so CI takes at most one job at a time. A `.wslconfig` memory and processor cap, per-job container limits and low priority leave enough headroom for browsing, video and normal desktop use. The worker takes no new job while interactive load is high.
-- **Mac mini (always on):** runs only the macOS and iOS work of Post-merge Verification.
+- **Mac mini (always on):** runs no Merge Gate jobs. It takes only the macOS and iOS work of Post-merge Verification, capped so that it leaves resources for the iOS Simulator QA it runs together with the MacBook Air.
 
 Device work uses the existing device reservation. Rented ephemeral VMs, such as Boat through its API, are considered only if queue waits stay above a threshold.
 
@@ -321,5 +321,19 @@ When `main` advances, Post-merge Verification runs on its current tip. At most o
 When a deterministic check fails, the gate bisects between the last passing commit and the failing tip. It reruns only the failing checks, and names the first commit that fails them. Results that passed only on a rerun are ignored (ADR-0381).
 
 Why: verifying the tip in batches keeps compute proportional to the number of runs, not to the number of landings, so landing more PRs doesn't multiply CI load. Bisection restores the per-commit attribution that batching gives up.
+
+Enforced by: not yet enforced.
+
+## Permission changes need Pre-merge Evidence
+
+<a id="adr-0392"></a>
+
+A pull request whose changes match the `needs-human` labeler paths can be queued only after the Run Ledger holds a passing M15 Team security suite result for the same head SHA. Those paths cover permissions, auth, roles, Team mode, pairing and Bot authority. The suite is `node scripts/e2e-team-security.mjs --launch --no-subscriptions`, using the OpenCode Go key only.
+
+- **Pass:** the result must reach the suite's recorded baseline, currently 20 of 24 scenarios. An inconclusive scenario, such as a probe the model never ran, doesn't count as a pass.
+- **Where it runs:** the reviewed head runs in a separate trusted environment with a budget-capped key. It never runs inside a Merge Gate container, and the Merge Gate itself stays deterministic and credential-free.
+- **Who starts it:** a human or the coordinator, after review. A new push invalidates the evidence.
+
+Why: a revert after landing can't undo a security exposure, so these checks can't wait for Post-merge Verification. This is the H tier's existing rule, made mechanical: never merge on CI alone; require evidence from the real runtime ([merge gate by task tier](../agents/model-tiers.md#merge-gate-by-task-tier)). Running reviewed code with a capped key confines the credential risk to the few PRs that need it.
 
 Enforced by: not yet enforced.
