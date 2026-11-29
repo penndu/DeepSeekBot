@@ -224,6 +224,20 @@ export class EngineRefusal extends Error {
   }
 }
 
+export function unavailableRoutingEngine(error: unknown): boolean {
+  return (
+    error instanceof EngineRefusal &&
+    [
+      'engine-not-installed',
+      'engine-account-not-found',
+      'engine-signed-out',
+      'engine-not-subscription',
+      'unknown-model',
+      'unknown-effort',
+    ].includes(error.code)
+  );
+}
+
 const PASSED_VARIABLES = new Set([
   'path',
   'pathext',
