@@ -159,8 +159,10 @@ export function MarketSkillUpdateDialog({
   onClose(): void;
   onUpdated(): void;
 }): ReactElement {
-  const [target, setTarget] = useState(copies[0]!.target);
-  const name = copies.find((copy) => copy.target === target)?.name ?? copies[0]!.name;
+  const [picked, setPicked] = useState(0);
+  const { target, name } = copies[picked] ?? copies[0]!;
+  const shared = (copy: { target: string }) =>
+    copies.filter((other) => other.target === copy.target).length > 1;
   const [diff, setDiff] = useState<MarketplaceSkillUpdateReview>();
   const [readError, setReadError] = useState<unknown>();
   const [upToDate, setUpToDate] = useState(false);
@@ -245,9 +247,12 @@ export function MarketSkillUpdateDialog({
           <SegmentedControl<string>
             id={`bh-market-skill-update-${copies[0]!.name}`}
             label={t('market.skills.update.target')}
-            value={target}
-            options={copies.map((copy) => ({ value: copy.target, label: label(copy.target) }))}
-            onChange={setTarget}
+            value={String(picked)}
+            options={copies.map((copy, index) => ({
+              value: String(index),
+              label: shared(copy) ? `${label(copy.target)} · ${copy.name}` : label(copy.target),
+            }))}
+            onChange={(value) => setPicked(Number(value))}
           />
         ) : null}
         {done ? (

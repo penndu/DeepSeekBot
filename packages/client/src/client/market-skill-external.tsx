@@ -97,6 +97,7 @@ export function SkillConnectionsPrompt({
                 key={service}
                 size="sm"
                 variant="outline"
+                type="button"
                 data-market-skill-connect={service}
                 onClick={() => onConnect(service)}
               >
