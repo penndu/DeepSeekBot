@@ -37,7 +37,7 @@ import type { PersonFocus } from './team-workbench/pairing-request-model.js';
 import { PairingRequestsSection } from './team-workbench/pairing-requests-section.js';
 import { DetailNotice, EmptyDetail, WorkbenchFrame } from './team-workbench/frame.js';
 import { ImConnectionsSection } from './team-workbench/im-connections-section.js';
-import { MembersSection } from './team-workbench/members-section.js';
+import { InternalMembersSection } from './team-workbench/internal-members-section.js';
 import { withChoice, type PermissionChoice } from './team-workbench/permission-model.js';
 import { RoleBotScope } from './team-workbench/role-bot-scope.js';
 import { RoleChannels, type ChannelFocus } from './team-workbench/role-channels.js';
@@ -47,6 +47,7 @@ import { SectionNav } from './team-workbench/section-nav.js';
 import {
   TEAM_WORKBENCH_PANEL,
   imConnectionsOpener,
+  teamSectionOpener,
   consumeTeamSectionRequests,
   pendingTeamSection,
 } from './team-workbench/section-request.js';
@@ -65,7 +66,7 @@ export {
   type PermissionChoice,
 } from './team-workbench/permission-model.js';
 
-export { TEAM_WORKBENCH_PANEL, imConnectionsOpener };
+export { TEAM_WORKBENCH_PANEL, imConnectionsOpener, teamSectionOpener };
 
 export function TeamWorkbench({
   call,
@@ -338,18 +339,22 @@ export function TeamWorkbench({
           onInspect={(member) => void inspect(member)}
         />
       ),
-    members: () => (
-      <MembersSection
-        t={t}
-        members={members}
-        roles={roles}
-        catalog={catalog}
-        inspected={inspected}
-        pending={pending}
-        error={inspectError}
-        onInspect={(member) => void inspect(member)}
-      />
-    ),
+    members: () =>
+      view === undefined ? null : (
+        <InternalMembersSection
+          call={call}
+          t={t}
+          view={view}
+          members={members}
+          roles={roles}
+          catalog={catalog}
+          inspected={inspected}
+          pending={pending}
+          inspectError={inspectError}
+          onInspect={(member) => void inspect(member)}
+          onChanged={() => refresh()}
+        />
+      ),
     bots: () =>
       view === undefined ? null : (
         <BotsSection

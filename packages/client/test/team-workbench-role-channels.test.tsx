@@ -124,6 +124,7 @@ it('lists the Channels a role joins and overrides, and follows roster changes', 
   };
   const call = workbench({ roleChannels: () => ({ ok: true, value: view }) });
   await act(async () => root.render(<TeamWorkbench call={call} t={zhTranslate} />));
+  await act(async () => host.querySelector<HTMLButtonElement>('[data-team-nav="roles"]')!.click());
 
   const card = host.querySelector('[data-team-role-channels="leads"]');
   expect(card?.textContent).toContain('私有频道靠邀请，不随角色。');
@@ -168,6 +169,7 @@ it('offers a retry when the role Channels cannot load', async () => {
     },
   });
   await act(async () => root.render(<TeamWorkbench call={call} t={zhTranslate} />));
+  await act(async () => host.querySelector<HTMLButtonElement>('[data-team-nav="roles"]')!.click());
   const card = () => host.querySelector('[data-team-role-channels="leads"]');
   expect(card()?.textContent).toContain('没能载入这个角色的频道。');
   const retry = [...card()!.querySelectorAll<HTMLButtonElement>('button')].find((node) =>
@@ -245,6 +247,7 @@ it('says a linked Channel is unavailable instead of opening another one', async 
     }),
   });
   await act(async () => root.render(<TeamWorkbench call={call} t={zhTranslate} />));
+  await act(async () => host.querySelector<HTMLButtonElement>('[data-team-nav="roles"]')!.click());
   await act(async () =>
     host.querySelector<HTMLButtonElement>('[data-team-role-channel-open="gone"]')!.click(),
   );
