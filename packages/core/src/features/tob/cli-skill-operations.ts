@@ -8,7 +8,7 @@ import type { TobCliAuthority } from './cli-runtime.js';
 
 type SkillBridge = Pick<
   BridgeMethods,
-  | 'marketplaceSkillSearch'
+  | 'marketplaceSkillList'
   | 'marketplaceSkillReview'
   | 'marketplaceSkillAdd'
   | 'marketplaceSkillAddCandidates'
@@ -44,14 +44,14 @@ export function skillCliRequest(command: string, input: Record<string, unknown>)
   const { values } = parsed;
   const search = name === 'market-skills-search';
   const allowed = search
-    ? ['source', 'timeout']
+    ? ['timeout']
     : ['bot', 'global', 'timeout', 'on-conflict', 'review', 'confirm'];
   if (!id || extra.length || Object.keys(values).some((key) => !allowed.includes(key)))
     throw new TobCliCommandError(
       'usage',
       'Use market skills search <query> or skills add <id|url> (--bot <slug> | --global) [--review <id> --confirm].',
     );
-  if (search) return { kind: 'search' as const, q: id, source: values.source };
+  if (search) return { kind: 'search' as const, q: id };
   const { bot, global, 'on-conflict': onConflict, review, confirm } = values;
   if ((confirm === true) !== (review !== undefined))
     throw new TobCliCommandError(
@@ -88,7 +88,7 @@ export async function prepareSkillCliOperation(
       run: async (guard) => {
         guard();
         authority();
-        return value(await bridge.marketplaceSkillSearch({ q: request.q, source: request.source }));
+        return value(await bridge.marketplaceSkillList({ q: request.q }));
       },
     };
   }

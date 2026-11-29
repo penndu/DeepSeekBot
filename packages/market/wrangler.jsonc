@@ -9,13 +9,6 @@
   // secrets: GITHUB_TOKEN, ALTCHA_HMAC_KEY, ADMIN_TOKEN, SUMMARY_API_KEY, WORKOS_CLIENT_ID (Connect's
   // WorkOS client, for Uploaded Bot sign-in; uploads answer uploads-unavailable without it)
   // Uploaded Bot files, one object per path under bots/<id>/ (ADR-0267)
-  "ratelimits": [
-    {
-      "name": "SKILLS_SH_SEARCH_LIMIT",
-      "namespace_id": "1001",
-      "simple": { "limit": 30, "period": 60 },
-    },
-  ],
   "r2_buckets": [{ "binding": "MARKET_FILES", "bucket_name": "botharness-market-files" }],
   "d1_databases": [
     {

@@ -35,7 +35,6 @@ export const MEMBER_GLOBAL_METHODS = [
   'marketplaceAvatarApplyCandidates',
   'marketplaceAvatarApply',
   'marketplaceSkillList',
-  'marketplaceSkillSearch',
   'marketplaceSkillDiff',
   'marketplaceSkillDetail',
   'marketplaceSkillSections',

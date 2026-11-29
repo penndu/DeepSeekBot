@@ -6,9 +6,7 @@ import type {
   MarketplaceSkillConflictChoice,
   MarketplaceSkillDetail,
   MarketplaceSkillPage,
-  MarketplaceSkillSearchGroup,
   MarketplaceSkillUpdateReview,
-  MarketplaceSkillSearchSource,
   MarketplaceSkillSection,
   MarketplaceSkillReview,
 } from '@botharness/host-protocol/marketplace-skill';
@@ -49,13 +47,6 @@ export const marketplaceSkillRpc = {
   },
   async marketplaceSkillList(q?: string, cursor?: string): Promise<MarketplaceSkillPage> {
     return unwrapAsync(this.methods.marketplaceSkillList({ q, cursor }));
-  },
-
-  async marketplaceSkillSearch(
-    q: string,
-    source?: MarketplaceSkillSearchSource,
-  ): Promise<MarketplaceSkillSearchGroup[]> {
-    return unwrapAsync(this.methods.marketplaceSkillSearch({ q, source }));
   },
 
   async marketplaceSkillSections(): Promise<MarketplaceSkillSection[]> {

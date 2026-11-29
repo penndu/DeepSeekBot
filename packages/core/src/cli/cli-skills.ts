@@ -1,7 +1,6 @@
 import { loadSkillCatalog } from '@botharness/host-client/skill-catalog';
 import {
   isMarketplaceSkillSection,
-  isMarketplaceSkillSearchSource,
   parseMarketplaceSkillSection,
 } from '@botharness/host-protocol/marketplace-skill';
 import type { PersonaBotSummary } from '../bridge/methods.js';
@@ -74,7 +73,7 @@ export const SKILL_COMMANDS = [
   },
   {
     command: 'market-skills-search',
-    description: 'search Skills: market skills search <query> [--source tobs|skills.sh|all]',
+    description: 'search Tobs Marketplace Skills / 搜索市场 Skill: market skills search <query>',
   },
   {
     command: 'market-skills-sections',
@@ -149,10 +148,9 @@ export async function runSkillCommand(
     });
   }
   if (command === 'market-skills-search') {
-    const source = values.source ?? 'all';
-    if (rest.length !== 1 || !isMarketplaceSkillSearchSource(source))
-      usage('market skills search takes <query> [--source tobs|skills.sh|all].');
-    return (await connect())('marketplaceSkillSearch', { q: rest[0], source });
+    if (rest.length !== 1 || 'source' in values)
+      usage('market skills search takes <query> and searches the Tobs Marketplace.');
+    return (await connect())('marketplaceSkillList', { q: rest[0] });
   }
   if (command === 'market-skills-sections') {
     const { section } = values;

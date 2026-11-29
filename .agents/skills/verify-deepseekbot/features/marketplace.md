@@ -89,12 +89,12 @@ The Worker indexes public repositories tagged `tobs-skill`; each folder with a `
 3. **Add…** downloads and re-scans the files on the Host. Tick a Bot and **Global (every Bot)**, then **Add**. Prove canonical state: one commit `skills: add <name> from Marketplace` in the Bot's memory repository, `metadata.tobs-source/tobs-repository/tobs-hash` in its `SKILL.md`, `<DSH home>/skills/<name>/` for global, `rpc botharness/botSkills '{"slug":"<slug>"}'` lists it, typing `/<name>` in the Bot's composer offers it, and the Worker install count rises by one per target.
 4. Add again: the targets show the name conflict and the dialog asks to add renamed (`<name>-2`) or replace. `deepseekbot skills-add <id> --bot <slug> --confirm --on-conflict rename` gives the same result.
 
-### skills.sh search, pasted links, updates and app connections
+### Pasted links, updates and app connections
 
-Serve a task-local Marketplace stub with one uploaded Skill whose `SKILL.md` declares `metadata.required-app-connections: [gmail]`, a `/v1/skills/external-search` fixture, and a switch that bumps the upload revision or fails external search.
+skills.sh search was dropped on 2026-11-30 (its API requires authentication), so Skills search covers the Tobs Marketplace only. Serve a task-local Marketplace stub with one uploaded Skill whose `SKILL.md` declares `metadata.required-app-connections: [gmail]`, and a switch that bumps the upload revision.
 
-1. On **Skills**, search `pdf`. **Tobs Marketplace** comes first, then **From skills.sh / 来自 skills.sh** with cards reading `skills.sh · owner/repo` and an install count. Rankings stay hidden. Compare with `deepseekbot market skills search pdf`. Make the external search fail: that group shows a quiet **Unavailable right now / 暂不可用**, not an error.
-2. **Paste a link… / 粘贴链接…**, enter a public GitHub folder URL and **Review / 检查**. The S1 review card shows the source link and the external-source note. Add it to a Bot; `deepseekbot skills added` lists the copy with `external` set. Typing a Skill link into search offers **Review and add…** instead of searching. On a Bot's profile, the Skills card's **Add from a link… / 从链接添加…** opens the same flow with that Bot ticked.
+1. On **Skills**, search for the stub Skill and compare with `deepseekbot market skills search <q>`. Only Tobs results appear, and rankings stay hidden while searching.
+2. **Paste a link… / 粘贴链接…**, enter a public GitHub folder URL or a skills.sh link and **Review / 检查**. The S1 review card shows the source link and the external-source note. Add it to a Bot; `deepseekbot skills added` lists the copy with `external` set. Typing a Skill link into search offers **Review and add…** instead of searching. On a Bot's profile, the Skills card's **Add from a link… / 从链接添加…** opens the same flow with that Bot ticked.
 3. Add the Gmail-declaring Skill to a Bot without a Gmail grant. The result shows **Connect apps for this Skill / 还需要连接应用** with **Connect gmail**, which opens the Connect app dialog on Gmail.
 4. Bump the stub revision. **Yours / 你的** marks the Skill **Update / 有更新** and `skills added` reports `updateAvailable`. Opening it shows the per-copy diff; nothing changes until **Update / 更新**. Afterwards that copy's hash changes and its `updateAvailable` clears, matching `deepseekbot skills diff` / `skills update`.
 
@@ -107,8 +107,8 @@ With the Host pointed at a task-local Worker, run `deepseekbot market skills sec
 1. Start an isolated Host with the AX OpenCode Go profile and
    `--no-deepseek-secret`. Create a Bot without App management grants.
 2. Send the Bot a DM asking it to find a PDF Skill and install it for itself
-   through the CLI. Give it a public GitHub folder URL if skills.sh search is
-   unavailable. `skills add` without flags only previews; the Bot installs
+   through the CLI. Give it a public GitHub folder URL or skills.sh link when
+   the Tobs Marketplace has no match. `skills add` without flags only previews; the Bot installs
    with `--review <reviewId> --confirm`, which follows its Approval Template:
    with the default template the owner sees an approval card; approve it. Confirm the Bot
    replies with what it installed and where it came from. Use

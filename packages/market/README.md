@@ -172,19 +172,3 @@ Set `GITHUB_TOKEN` in `packages/market/.dev.vars` for authenticated GitHub reque
 ```
 
 Production deployment is a separate, explicitly authorized step.
-
-### skills.sh search
-
-`GET /v1/skills/external-search?q=pdf` calls the documented skills.sh
-`GET /api/v1/skills/search` endpoint without a credential and never uses the
-undocumented `/api/search`. The skills.sh terms rate-limit the public API per
-IP and encourage caching. The Worker allows 30 queries per minute per client
-IP at each Cloudflare location (`SKILLS_SH_SEARCH_LIMIT`), and caches
-normalized results for the upstream `Cache-Control` max-age (60 seconds when
-absent, at most 300) and does not cache `no-store`, `no-cache`, `private` or
-`max-age=0` answers. Upstream 401, 403, 429, 5xx, a network failure or an unreadable body
-returns `503 source-unavailable`; after 429 or 503 the Worker waits for
-`Retry-After` (at most 15 minutes) before asking again. Rows from a
-`well-known` (non-GitHub) source or without a matching GitHub `installUrl` are
-returned with `addable: false`. See the
-[skills.sh API documentation](https://skills.sh/docs/api).

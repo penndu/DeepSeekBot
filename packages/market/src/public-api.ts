@@ -1,4 +1,3 @@
-import { SKILLS_SH_SEARCH_PATH } from './skills-sh.js';
 import { isPublicSkillRead } from './skill-routes.js';
 import { AVATAR_RANKING_ROUTE, AVATAR_ROUTE, AVATAR_TAGS_PATH } from './avatars.js';
 
@@ -19,7 +18,6 @@ export const PREFLIGHT_MAX_AGE_SECONDS = 86_400;
 export function isPublicRead(pathname: string): boolean {
   return (
     pathname === '/v1/bots' ||
-    pathname === SKILLS_SH_SEARCH_PATH ||
     AVATAR_ROUTE.test(pathname) ||
     AVATAR_RANKING_ROUTE.test(pathname) ||
     pathname === AVATAR_TAGS_PATH ||
@@ -59,8 +57,6 @@ export function publicResponse(
   cacheControl = PUBLIC_CACHE_CONTROL,
 ): Response {
   grant(request, response.headers);
-  const cacheable =
-    response.status === 200 && new URL(request.url).pathname !== SKILLS_SH_SEARCH_PATH;
-  response.headers.set('cache-control', cacheable ? cacheControl : 'no-store');
+  response.headers.set('cache-control', response.status === 200 ? cacheControl : 'no-store');
   return response;
 }

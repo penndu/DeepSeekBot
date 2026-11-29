@@ -5,8 +5,6 @@ import { lstat, rm } from 'node:fs/promises';
 import {
   MARKETPLACE_SKILL_ID,
   type MarketplaceSkillUpdateReview,
-  isMarketplaceSkillSearchSource,
-  type MarketplaceSkillSearchGroup,
   MAX_MARKETPLACE_SKILL_QUERY,
   type MarketplaceSkillAddCandidates,
   type MarketplaceSkillAdded,
@@ -99,7 +97,6 @@ export interface MarketplaceSkillBridgeDeps {
 
 export type MarketplaceSkillBridgeMethods = {
   marketplaceSkillList(payload: unknown): Promise<BridgeResult<MarketplaceSkillPage>>;
-  marketplaceSkillSearch(payload: unknown): Promise<BridgeResult<MarketplaceSkillSearchGroup[]>>;
   marketplaceSkillSections(payload: unknown): Promise<BridgeResult<MarketplaceSkillSection[]>>;
   marketplaceSkillDetail(payload: unknown): Promise<BridgeResult<MarketplaceSkillDetail>>;
   marketplaceSkillAddCandidates(payload: unknown): BridgeResult<MarketplaceSkillAddCandidates>;
@@ -191,36 +188,6 @@ export function createMarketplaceSkillMethods(
           ...(cursor === undefined ? {} : { cursor }),
         }),
       );
-    },
-    async marketplaceSkillSearch(payload) {
-      const { q, source = 'all' } = asObject(payload);
-      if (
-        typeof q !== 'string' ||
-        q.trim().length < 2 ||
-        q.length > MAX_MARKETPLACE_SKILL_QUERY ||
-        !isMarketplaceSkillSearchSource(source)
-      )
-        return invalidInput('invalid search query or source');
-      const host = deps.marketplaceSkills;
-      if (host === undefined) return failure('marketplace-unavailable');
-      const [tobs, external] = await Promise.all([
-        source === 'skills.sh' ? undefined : host.source.list({ q: q.trim() }),
-        source === 'tobs' ? undefined : host.source.externalSearch?.(q.trim()),
-      ]);
-      const groups: MarketplaceSkillSearchGroup[] = [];
-      if (source !== 'skills.sh')
-        groups.push(
-          tobs?.ok
-            ? { source: 'tobs', skills: tobs.value.skills }
-            : { source: 'tobs', error: 'source-unavailable' },
-        );
-      if (source !== 'tobs')
-        groups.push(
-          external?.ok
-            ? { source: 'skills.sh', skills: external.value }
-            : { source: 'skills.sh', error: 'source-unavailable' },
-        );
-      return { ok: true, value: groups };
     },
     marketplaceSkillSections() {
       return call((host) => host.source.sections());

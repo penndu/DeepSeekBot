@@ -12,8 +12,6 @@ import {
   type MarketplaceSkillPublication,
   type MarketplaceSkillReplacement,
   type MarketplaceSkillReview,
-  type MarketplaceSkillSearchGroup,
-  type MarketplaceSkillSearchSource,
   type MarketplaceSkillTargets,
   type MarketplaceSkillUpdateReview,
 } from '@botharness/host-protocol/marketplace-skill';
@@ -51,10 +49,6 @@ export interface MarketplaceSkillActions {
   marketplaceSkillList(query?: { q?: string; cursor?: string }): Promise<MarketplaceSkillPage>;
   marketplaceSkillDetail(id: string): Promise<MarketplaceSkillDetail>;
   marketplaceSkillAddCandidates(): Promise<MarketplaceSkillAddCandidates>;
-  marketplaceSkillSearch(
-    q: string,
-    source?: MarketplaceSkillSearchSource,
-  ): Promise<MarketplaceSkillSearchGroup[]>;
   marketplaceSkillReview(id: string): Promise<MarketplaceSkillReview>;
   marketplaceSkillDiff(target: string, name: string): Promise<MarketplaceSkillUpdateReview>;
   marketplaceSkillAdd(
@@ -87,8 +81,6 @@ export function createMarketplaceSkillActions(
     marketplaceSkillSections: () =>
       invoke<unknown>('marketplaceSkillSections', {}).then(parseSections, () => []),
     marketplaceSkillAddCandidates: () => invoke('marketplaceSkillAddCandidates', {}),
-    marketplaceSkillSearch: (q, source) =>
-      invoke('marketplaceSkillSearch', { q, ...(source === undefined ? {} : { source }) }),
     marketplaceSkillReview: (id) => invoke('marketplaceSkillReview', { id }),
     marketplaceSkillDiff: (target, name) => invoke('marketplaceSkillDiff', { target, name }),
     marketplaceSkillAdd: (id, reviewId, targets, onConflict, update) =>

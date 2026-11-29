@@ -6,10 +6,8 @@ import type {
   MarketplaceSkill,
   MarketplaceSkillAdded,
   MarketplaceSkillReview,
-  MarketplaceSkillSearchGroup,
 } from '@botharness/host-protocol/marketplace-skill';
 import { buttonNamed } from './primitive-mocks.js';
-import { BridgeCallError } from '../src/client/bridge.js';
 import { zhTranslate as t } from '../src/client/locale.js';
 import { MarketSkills } from '../src/client/market-skills.js';
 import { ConnectSkillApp, isSkillLink } from '../src/client/market-skill-external.js';
@@ -40,28 +38,6 @@ const skill: MarketplaceSkill = {
   size: 120,
   official: false,
   pushedAt: '2026-11-01T00:00:00Z',
-};
-
-const external = {
-  id: 'dana/kit/pdf',
-  name: 'pdf',
-  source: 'dana/kit',
-  sourceType: 'github' as const,
-  owner: 'dana',
-  repo: 'kit',
-  installs: 1200,
-  url: 'https://skills.sh/dana/kit/pdf',
-  addable: true,
-};
-
-const wellKnown = {
-  id: 'docs.example.com/pdf',
-  name: 'pdf-docs',
-  source: 'docs.example.com',
-  sourceType: 'well-known' as const,
-  installs: 7,
-  url: 'https://skills.sh/docs.example.com/pdf',
-  addable: false,
 };
 
 const externalSkill: MarketplaceSkill = {
@@ -103,10 +79,9 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
-function actionsFor(groups: MarketplaceSkillSearchGroup[]) {
+function actionsFor() {
   return {
     marketplaceSkillList: vi.fn(async () => ({ skills: [skill], nextCursor: null })),
-    marketplaceSkillSearch: vi.fn(async () => groups),
     marketplaceSkillDetail: vi.fn(async () => ({ skill, content: '', files: review.files })),
     marketplaceSkillAddCandidates: vi.fn(async () => ({
       bots: [
@@ -147,28 +122,20 @@ function checkbox(label: string): HTMLInputElement {
   return input;
 }
 
-it('shows Tobs results first, then skills.sh, and reviews an external result by its link', async () => {
-  const actions = actionsFor([
-    { source: 'tobs', skills: [skill] },
-    { source: 'skills.sh', skills: [external] },
-  ]);
+it('searches Tobs Skills only and adds a pasted skills.sh link through the review card', async () => {
+  const actions = actionsFor();
   const connect = { connectors: vi.fn(async () => ({ catalog: [], accounts: [] })) };
   await act(async () =>
     root.render(createElement(MarketSkills, { actions, connect: connect as never, t })),
   );
   await type('pdf');
-  expect(actions.marketplaceSkillSearch).toHaveBeenCalledWith('pdf');
-  expect(
-    [...host.querySelectorAll('[data-market-skill-source]')].map((group) =>
-      group.getAttribute('data-market-skill-source'),
-    ),
-  ).toEqual(['tobs', 'skills.sh']);
-  const card = host.querySelector('[data-market-external-skill="dana/kit/pdf"]');
-  expect(card?.textContent).toContain('skills.sh · dana/kit');
-  expect(card?.textContent).toContain(t('market.skills.installs', { count: 1200 }));
+  expect(actions.marketplaceSkillList).toHaveBeenLastCalledWith({ q: 'pdf' });
+  expect(host.querySelector('[data-market-skill="pdf-tools"]')).not.toBeNull();
+  expect(host.textContent).not.toContain('skills.sh');
   expect(host.querySelector('[data-market-skill-ranking]')).toBeNull();
 
-  await act(async () => buttonNamed('pdfskills.sh · dana/kit').click());
+  await type('https://skills.sh/dana/kit/pdf');
+  await act(async () => buttonNamed(t('market.skills.link.reviewOpen')).click());
   expect(actions.marketplaceSkillReview).toHaveBeenCalledWith('https://skills.sh/dana/kit/pdf');
   expect(document.querySelector('[data-market-skill-external]')?.textContent).toContain(
     t('market.skills.link.external'),
@@ -191,50 +158,8 @@ it('shows Tobs results first, then skills.sh, and reviews an external result by 
   expect(connect.connectors).toHaveBeenCalled();
 });
 
-it('shows a non-GitHub skills.sh result without a way to add it', async () => {
-  const actions = actionsFor([
-    { source: 'tobs', skills: [] },
-    { source: 'skills.sh', skills: [wellKnown] },
-  ]);
-  const open = vi.spyOn(window, 'open').mockReturnValue(null);
-  await act(async () => root.render(createElement(MarketSkills, { actions, t })));
-  await type('pdf');
-  const card = host.querySelector('[data-market-external-skill="docs.example.com/pdf"]');
-  expect(card?.getAttribute('data-market-external-addable')).toBe('false');
-  expect(card?.textContent).toContain('skills.sh · docs.example.com');
-  expect(card?.textContent).toContain(t('market.skills.external.notAddable'));
-  await act(async () => buttonNamed('pdf-docsskills.sh · docs.example.com').click());
-  expect(actions.marketplaceSkillReview).not.toHaveBeenCalled();
-  expect(open).toHaveBeenCalledWith(wellKnown.url, '_blank', 'noopener,noreferrer');
-});
-
-it('shows a quiet unavailable state for a source that is down', async () => {
-  const actions = actionsFor([
-    { source: 'tobs', skills: [skill] },
-    { source: 'skills.sh', error: 'source-unavailable' },
-  ]);
-  await act(async () => root.render(createElement(MarketSkills, { actions, t })));
-  await type('pdf');
-  const group = host.querySelector('[data-market-skill-source="skills.sh"]');
-  expect(group?.textContent).toContain(t('market.skills.source.unavailable'));
-  expect(group?.querySelector('[role="alert"]')).toBeNull();
-  expect(host.querySelector('[data-market-skill="pdf-tools"]')).not.toBeNull();
-});
-
-it('falls back to the Tobs list when the Host has no grouped search', async () => {
-  const actions = actionsFor([]);
-  actions.marketplaceSkillSearch.mockRejectedValue(
-    new BridgeCallError('unknown-method', 'unknown'),
-  );
-  await act(async () => root.render(createElement(MarketSkills, { actions, t })));
-  await type('pdf');
-  expect(actions.marketplaceSkillList).toHaveBeenLastCalledWith({ q: 'pdf' });
-  expect(host.querySelector('[data-market-skill-source]')).toBeNull();
-  expect(host.querySelector('[data-market-skill="pdf-tools"]')).not.toBeNull();
-});
-
 it('reviews a pasted GitHub folder link through the same review card', async () => {
-  const actions = actionsFor([]);
+  const actions = actionsFor();
   await act(async () => root.render(createElement(MarketSkills, { actions, t })));
   await act(async () => buttonNamed(t('market.skills.link.open')).click());
   const field = document.querySelector<HTMLInputElement>('[data-market-skill-link]')!;
@@ -255,10 +180,12 @@ it('reviews a pasted GitHub folder link through the same review card', async () 
 });
 
 it('offers to review a Skill link typed into search instead of searching it', async () => {
-  const actions = actionsFor([]);
+  const actions = actionsFor();
   await act(async () => root.render(createElement(MarketSkills, { actions, t })));
   await type('https://skills.sh/dana/kit/pdf');
-  expect(actions.marketplaceSkillSearch).not.toHaveBeenCalled();
+  expect(actions.marketplaceSkillList).not.toHaveBeenCalledWith({
+    q: 'https://skills.sh/dana/kit/pdf',
+  });
   await act(async () => buttonNamed(t('market.skills.link.reviewOpen')).click());
   expect(actions.marketplaceSkillReview).toHaveBeenCalledWith('https://skills.sh/dana/kit/pdf');
 });

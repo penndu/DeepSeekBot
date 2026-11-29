@@ -1,27 +1,20 @@
 import * as stylex from '@stylexjs/stylex';
 import { useState, type ReactElement, type ReactNode } from 'react';
-import type {
-  ExternalMarketplaceSkill,
-  MarketplaceSkillAddResult,
-} from '@botharness/host-protocol/marketplace-skill';
+import type { MarketplaceSkillAddResult } from '@botharness/host-protocol/marketplace-skill';
 
 import type { BridgeActions } from './actions.js';
 import { ConnectAppDialog, type PickedApp } from './app-connections-catalog.js';
 import { Button } from './ds/button.js';
 import { Callout } from './ds/callout.js';
-import { CatalogCard } from './ds/catalog-grid.js';
 import { Note } from './ds/note.js';
-import { Tag } from './ds/tag.js';
 import { space } from './ds/tokens.stylex.js';
 import type { ConnectorsView } from './features/connectors/bridge.js';
 import type { BotHarnessTranslate } from './locale.js';
-import { installsLabel, SkillLogo } from './market-skills.js';
 import { useMountedResource } from './mounted-resource.js';
 
 const styles = stylex.create({
   stack: { display: 'flex', flexDirection: 'column', gap: space.x2, minWidth: 0 },
   actions: { display: 'flex', flexWrap: 'wrap', gap: space.x2 },
-  meta: { display: 'inline-flex', alignItems: 'center', gap: space.x2, minWidth: 0 },
   notice: { display: 'flex', alignItems: 'center', gap: space.x2, minWidth: 0 },
   grow: { flexGrow: 1, minWidth: 0 },
 });
@@ -31,39 +24,6 @@ const SKILL_LINK =
 
 export function isSkillLink(text: string): boolean {
   return SKILL_LINK.test(text.trim());
-}
-
-export function ExternalSkillCard({
-  skill,
-  t,
-  onOpen,
-}: {
-  skill: ExternalMarketplaceSkill;
-  t: BotHarnessTranslate;
-  onOpen: () => void;
-}): ReactElement {
-  return (
-    <CatalogCard
-      title={skill.name}
-      subtitle={t('market.skills.external.subtitle', { repo: skill.source })}
-      meta={
-        <span {...stylex.props(styles.meta)}>
-          {skill.addable ? null : (
-            <Tag tone="outline">{t('market.skills.external.notAddable')}</Tag>
-          )}
-          <span>{installsLabel(skill.installs, t)}</span>
-        </span>
-      }
-      leading={<SkillLogo />}
-      data={{
-        'data-market-external-skill': skill.id,
-        'data-market-external-addable': String(skill.addable),
-      }}
-      onClick={
-        skill.addable ? onOpen : () => window.open(skill.url, '_blank', 'noopener,noreferrer')
-      }
-    />
-  );
 }
 
 export type SkillConnectActions = Pick<

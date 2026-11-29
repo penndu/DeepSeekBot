@@ -78,7 +78,7 @@ The daily ranking job snapshots up to 20 listed Skills per section. Hot scores I
 
 Each author can have one live upload for a given Skill name ([#5580](https://github.com/BotHarness/DeepSeekBot/issues/5580)). Publish and Replace check the `SKILL.md` name in the D1 write. A conflict returns HTTP 409 with `error.code = "skill-name-taken"` and `error.listingId`. The Host includes that ID in the CLI replacement command. Moderated listings retain their name until deletion, which releases it. `GET /v1/me/skills`, the `marketplaceSkillMine()` Host bridge, and `skills mine` return `{ skills: MarketplaceSkill[] }` for the signed-in author. Match a Bot Skill's `SKILL.md` name to a returned `name` and use its `id` for Replace.
 
-Why: a commit or upload revision ties the review to the files that can be added. A copy in the Memory Repository keeps the Bot's history, lets the owner edit it and survives upstream replacement or deletion. The review lists every script so the Human can weigh the findings before choosing a target. Updates of an added Skill and skills.sh search are later slices of #5366.
+Why: a commit or upload revision ties the review to the files that can be added. A copy in the Memory Repository keeps the Bot's history, lets the owner edit it and survives upstream replacement or deletion. The review lists every script so the Human can weigh the findings before choosing a target. Updates of an added Skill arrived in #5442; skills.sh search was dropped (see External Skill sources below).
 
 Enforced by: [Worker indexing and scan](../../packages/market/test/market-skills.test.ts), [Worker upload lifecycle](../../packages/market/test/market-skill-uploads.test.ts), [upload secret rules](../../packages/market/test/skill-upload-secrets.test.ts), [Host review and add](../../packages/core/test/marketplace-skill-add.test.ts), [Skills section](../../packages/client/test/market-skills.test.ts).
 
@@ -86,16 +86,13 @@ Scheduled Bot and Skill discovery share an 800-request D1 budget. The Bot phase 
 
 ### External Skill sources and explicit updates
 
-The Marketplace Worker calls the documented skills.sh search endpoint without
-a credential, keeps a per-IP rate limit and caches normalized results as the
-skills.sh terms encourage. A refusal, rate limit or other failure becomes a
-source-level unavailable state; there is no relay. The Host groups Tobs
-results before skills.sh results. Rows from a well-known (non-GitHub) source,
-or without a GitHub install URL, are shown but cannot be added, and the Host
-never fetches Skill files from other domains. External search never writes a
-listing or Install Receipt.
+skills.sh search dropped 2026-11-30 by Vain: its search API requires
+authentication; external Skills come in by pasted link. Skills search and
+`deepseekbot market skills search` cover the Tobs Marketplace only. An
+external Skill never writes a listing or Install Receipt, and the Host never
+fetches Skill files from domains other than GitHub.
 
-For a GitHub folder URL or a skills.sh result, the Host resolves a GitHub
+For a pasted GitHub folder URL or skills.sh link, the Host resolves a GitHub
 commit, bounds the tree and file download, and passes the files to the
 Marketplace Skill scan and review. The installed copy records
 `metadata.tobs-external` alongside the source ID and content hash. The Host

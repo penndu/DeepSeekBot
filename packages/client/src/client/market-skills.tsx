@@ -1,14 +1,10 @@
 import * as stylex from '@stylexjs/stylex';
 import { useRef, useState, type ReactElement } from 'react';
-import type {
-  ExternalMarketplaceSkill,
-  MarketplaceSkill,
-} from '@botharness/host-protocol/marketplace-skill';
+import type { MarketplaceSkill } from '@botharness/host-protocol/marketplace-skill';
 
 import type { BridgeActions } from './actions.js';
 import { Button } from './ds/button.js';
 import { Callout } from './ds/callout.js';
-import { GroupHeading } from './ds/group-heading.js';
 import { CatalogCard, CatalogGrid } from './ds/catalog-grid.js';
 import { SearchField } from './ds/field.js';
 import { BrandLogo } from './ds/brand-logo.js';
@@ -21,12 +17,7 @@ import type { BotHarnessTranslate } from './locale.js';
 import type { MarketplaceSkillSection } from './features/marketplace/skill-actions.js';
 import { MarketSectionHead, SECTION_TITLES } from './market-rankings.js';
 import { MarketSkillDialog } from './market-skill-dialog.js';
-import {
-  ConnectSkillApp,
-  ExternalSkillCard,
-  isSkillLink,
-  type SkillConnectActions,
-} from './market-skill-external.js';
+import { ConnectSkillApp, isSkillLink, type SkillConnectActions } from './market-skill-external.js';
 import { marketplaceError } from './marketplace-feedback.js';
 import { useMountedResource } from './mounted-resource.js';
 
@@ -34,7 +25,6 @@ const styles = stylex.create({
   stack: { display: 'flex', flexDirection: 'column', gap: space.x3, minWidth: 0 },
   bar: { display: 'flex', alignItems: 'flex-end', gap: space.x2, minWidth: 0 },
   grow: { flexGrow: 1, minWidth: 0 },
-  group: { display: 'flex', flexDirection: 'column', gap: space.x3, minWidth: 0 },
   more: { alignSelf: 'center' },
   meta: { display: 'inline-flex', alignItems: 'center', gap: space.x2, minWidth: 0 },
   contents: { display: 'contents' },
@@ -54,16 +44,9 @@ export type MarketSkillActions = Pick<
   | 'marketplaceChallenge'
 >;
 
-type Page = {
-  query: string;
-  skills: MarketplaceSkill[] | 'unavailable';
-  next: string | null;
-  external?: ExternalMarketplaceSkill[] | 'unavailable';
-};
+type Page = { query: string; skills: MarketplaceSkill[]; next: string | null };
 
 type Opened = { skill: MarketplaceSkill; link?: undefined } | { skill?: undefined; link: string };
-
-const SEARCH_MIN = 2;
 
 const SEARCH_DELAY_MS = 250;
 
@@ -152,8 +135,7 @@ export function MarketSkills({
   connect,
   t,
 }: {
-  actions: MarketSkillActions &
-    Partial<Pick<BridgeActions, 'marketplaceSkillSections' | 'marketplaceSkillSearch'>>;
+  actions: MarketSkillActions & Partial<Pick<BridgeActions, 'marketplaceSkillSections'>>;
   connect?: SkillConnectActions | undefined;
   t: BotHarnessTranslate;
 }): ReactElement {
@@ -167,6 +149,7 @@ export function MarketSkills({
   const [rankings, setRankings] = useState<readonly MarketplaceSkillSection[]>([]);
   const [installs, setInstalls] = useState<ReadonlyMap<string, number>>(new Map());
   const latest = useRef(0);
+  const pasted = isSkillLink(query);
 
   const ranked = useMountedResource<HTMLDivElement>(() => {
     let live = true;
@@ -180,14 +163,9 @@ export function MarketSkills({
 
   const mount = useMountedResource<HTMLDivElement>(() => {
     const request = ++latest.current;
-    const q = query.trim();
-    if (isSkillLink(q)) {
-      setError(undefined);
-      setPage({ query, skills: [], next: null });
-      return undefined;
-    }
-    const list = () =>
-      actions.marketplaceSkillList({ q }).then(
+    if (pasted) return undefined;
+    const load = () =>
+      actions.marketplaceSkillList({ q: query.trim() }).then(
         (result) => {
           if (latest.current !== request) return;
           setError(undefined);
@@ -197,30 +175,7 @@ export function MarketSkills({
           if (latest.current === request) setError(failure);
         },
       );
-    const search = actions.marketplaceSkillSearch;
-    const load =
-      search === undefined || q.length < SEARCH_MIN
-        ? list
-        : () =>
-            search(q).then((groups) => {
-              if (latest.current !== request) return;
-              const tobs = groups.find((group) => group.source === 'tobs');
-              const external = groups.find((group) => group.source === 'skills.sh');
-              setError(undefined);
-              setPage({
-                query,
-                next: null,
-                skills:
-                  tobs === undefined || 'error' in tobs
-                    ? 'unavailable'
-                    : (tobs.skills as MarketplaceSkill[]),
-                external:
-                  external === undefined || 'error' in external
-                    ? 'unavailable'
-                    : (external.skills as ExternalMarketplaceSkill[]),
-              });
-            }, list);
-    if (q === '') {
+    if (query.trim() === '') {
       void load();
       return undefined;
     }
@@ -238,7 +193,7 @@ export function MarketSkills({
         (result) => {
           if (latest.current !== request) return;
           setPage((current) =>
-            current === undefined || current.skills === 'unavailable'
+            current === undefined
               ? current
               : {
                   ...current,
@@ -259,7 +214,7 @@ export function MarketSkills({
       (detail) => {
         setInstalls((current) => new Map(current).set(skill.id, detail.skill.installs));
         setPage((current) =>
-          current === undefined || current.skills === 'unavailable'
+          current === undefined
             ? current
             : {
                 ...current,
@@ -279,87 +234,6 @@ export function MarketSkills({
       return count === undefined ? entry : { ...entry, skill: { ...entry.skill, installs: count } };
     }),
   }));
-
-  const tobsGrid = (skills: MarketplaceSkill[]) => (
-    <CatalogGrid label={t('market.skills')} data={{ 'data-market-skill-grid': 'listed' }}>
-      {skills.map((skill) => (
-        <SkillCard key={skill.id} skill={skill} t={t} onOpen={() => setOpen({ skill })} />
-      ))}
-    </CatalogGrid>
-  );
-  const unavailable = (
-    <Note inset tone="subtle">
-      {t('market.skills.source.unavailable')}
-    </Note>
-  );
-  const results = (shown: Page) => {
-    const noMatch =
-      shown.query.trim() === '' ? t('market.skills.empty') : t('market.skills.noMatch');
-    if (shown.external === undefined)
-      return shown.skills === 'unavailable' ? (
-        unavailable
-      ) : shown.skills.length === 0 ? (
-        <Note inset>{noMatch}</Note>
-      ) : (
-        tobsGrid(shown.skills)
-      );
-    const external = shown.external;
-    return (
-      <>
-        <section
-          {...stylex.props(styles.group)}
-          aria-label={t('market.skills.source.tobs')}
-          data-market-skill-source="tobs"
-        >
-          <GroupHeading
-            label={t('market.skills.source.tobs')}
-            count={shown.skills === 'unavailable' ? undefined : shown.skills.length}
-            quiet
-            flush
-          />
-          {shown.skills === 'unavailable' ? (
-            unavailable
-          ) : shown.skills.length === 0 ? (
-            <Note inset>{t('market.skills.noMatch')}</Note>
-          ) : (
-            tobsGrid(shown.skills)
-          )}
-        </section>
-        <section
-          {...stylex.props(styles.group)}
-          aria-label={t('market.skills.source.skillsSh')}
-          data-market-skill-source="skills.sh"
-        >
-          <GroupHeading
-            label={t('market.skills.source.skillsSh')}
-            count={external === 'unavailable' ? undefined : external.length}
-            quiet
-            flush
-          />
-          {external === 'unavailable' ? (
-            unavailable
-          ) : external.length === 0 ? (
-            <Note inset>{t('market.skills.noMatch')}</Note>
-          ) : (
-            <CatalogGrid
-              label={t('market.skills.source.skillsSh')}
-              data={{ 'data-market-skill-grid': 'skills.sh' }}
-            >
-              {external.map((skill) => (
-                <ExternalSkillCard
-                  key={skill.id}
-                  skill={skill}
-                  t={t}
-                  onOpen={() => setOpen({ link: skill.url })}
-                />
-              ))}
-            </CatalogGrid>
-          )}
-        </section>
-      </>
-    );
-  };
-  const pasted = isSkillLink(query);
 
   return (
     <div ref={mount} {...stylex.props(styles.stack)} data-market-skills>
@@ -410,8 +284,16 @@ export function MarketSkills({
         </ReadFailure>
       ) : page === undefined ? (
         <LoadingSkeleton kind="sidebar" label={t('market.skills.search')} />
+      ) : page.skills.length === 0 ? (
+        <Note inset>
+          {page.query.trim() === '' ? t('market.skills.empty') : t('market.skills.noMatch')}
+        </Note>
       ) : (
-        results(page)
+        <CatalogGrid label={t('market.skills')} data={{ 'data-market-skill-grid': 'listed' }}>
+          {page.skills.map((skill) => (
+            <SkillCard key={skill.id} skill={skill} t={t} onOpen={() => setOpen({ skill })} />
+          ))}
+        </CatalogGrid>
       )}
       {page?.next === null ||
       page === undefined ||

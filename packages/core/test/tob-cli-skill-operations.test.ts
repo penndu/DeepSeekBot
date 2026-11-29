@@ -10,12 +10,9 @@ const id = '1'.repeat(24);
 const origin = 'https://github.com/owner/repo/tree/main/pdf';
 
 function setup(verdict: 'clean' | 'warning' | 'blocked', ownerDm = true) {
-  const search: BridgeMethods['marketplaceSkillSearch'] = async () => ({
+  const search: BridgeMethods['marketplaceSkillList'] = async () => ({
     ok: true,
-    value: [
-      { source: 'tobs', skills: [] },
-      { source: 'skills.sh', error: 'source-unavailable' },
-    ],
+    value: { skills: [], nextCursor: null },
   });
   const add = vi.fn<BridgeMethods['marketplaceSkillAdd']>(async () => ({
     ok: true,
@@ -69,7 +66,7 @@ function setup(verdict: 'clean' | 'warning' | 'blocked', ownerDm = true) {
     ownerDm,
   });
   const bridge = {
-    marketplaceSkillSearch: search,
+    marketplaceSkillList: search,
     marketplaceSkillReview: review,
     marketplaceSkillAdd: add,
     marketplaceSkillAddCandidates: () => ({
