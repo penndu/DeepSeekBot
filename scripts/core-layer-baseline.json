@@ -79,9 +79,6 @@
     "packages/core/src/purge/scopes.ts": {
       "purge -> channels": 1
     },
-    "packages/core/src/usage/telemetry.ts": {
-      "usage -> telemetry": 1
-    },
     "packages/core/src/voice/calls-command.ts": {
       "voice -> channels": 1
     },
@@ -337,9 +334,6 @@
     "packages/core/src/skills/entries.ts": {
       "skills -> bots": 1
     },
-    "packages/core/src/telemetry/bot-turn.ts": {
-      "telemetry -> usage": 1
-    },
     "packages/core/src/telemetry/events.ts": {
       "telemetry -> marketplace": 1
     },
@@ -348,9 +342,6 @@
     },
     "packages/core/src/tob/service.ts": {
       "tob -> bots": 1
-    },
-    "packages/core/src/usage/telemetry.ts": {
-      "usage -> telemetry": 1
     },
     "packages/core/src/voice/calls-command.ts": {
       "voice -> channels": 1
