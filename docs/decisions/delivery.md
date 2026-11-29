@@ -1,24 +1,32 @@
 # Delivery and verification decisions
 
-These decisions cover how changes are verified and land on `main`: the Merge Gate, CI Plans, Verification Runs and the Run Ledger. The background research is in [self-hosted CI without GitHub Actions](../research/2026-11-29-self-hosted-ci.md).
+These decisions cover how changes are verified and land on `main`: Authoring Checks, the Merge Gate, Post-merge Verification and the Run Ledger. The background research is in [self-hosted CI without GitHub Actions](../research/2026-11-29-self-hosted-ci.md).
+
+The direction is light CI built for a future of high-quality agent code. Deterministic rules are caught while the code is written. The Merge Gate is a cheap re-check that keeps `main` usable for every lane. Everything else is verified after landing and reverted or fixed when it fails. Most agent changes are fine, so landing fast and repairing fast buys more concurrency and iteration speed than gating every change on every check.
 
 ## Self-hosted verification is the only Merge Gate
 
 <a id="adr-0369"></a>
 
-Self-hosted Verification Runs are the only Merge Gate for `main`, including after GitHub Actions is available again. `scripts/ci-plan.mjs` stays the single source of CI Plans. `.github/workflows/verify.yml` is retired as a gate and is not run in parallel as a second authority. GitHub keeps hosting the code, pull requests and review. The Run Ledger is the source of truth for results, and statuses or comments on GitHub are projections of it. The gate keeps working when GitHub cannot be written to.
+Self-hosted Verification Runs are the only Merge Gate for `main`, including after GitHub Actions is available again.
 
-Why: GitHub flagged the org on 2026-11-29 and Actions stopped creating runs, so every merge became an admin bypass. Two gates that can disagree, and two copies of the plan, cost more than one gate we run ourselves. Keeping the record outside GitHub means a GitHub outage blocks only the display of results, not the decision. Moving code hosting off GitHub is out of scope.
+- `scripts/ci-plan.mjs` stays the single source of CI Plans.
+- `.github/workflows/verify.yml` is retired as a gate, and it doesn't run in parallel as a second authority.
+- GitHub keeps hosting the code, pull requests and review.
+- The Run Ledger is the source of truth for results. Statuses or comments on GitHub are projections of it.
+- The gate keeps working when GitHub can't be written to.
 
-Enforced by: not yet enforced. The main ruleset (28312282) still requires `required` from GitHub Actions (integration 15368), so merges are admin bypasses until the ruleset points at the self-hosted reporter.
+Why: GitHub flagged the org on 2026-11-29 and Actions stopped creating runs, so every merge became an admin bypass. Two gates that can disagree, and two copies of the plan, cost more than one gate we run ourselves. With the record outside GitHub, a GitHub outage blocks only the display of results, not the decision. Moving code hosting off GitHub is out of scope.
+
+Enforced by: not yet enforced. The main ruleset (28312282) still requires `required` from GitHub Actions (integration 15368), so merges are admin bypasses until the ruleset points at the Gate Identity.
 
 ## The Candidate Commit is what lands on main
 
 <a id="adr-0370"></a>
 
-A Verification Run tests a Candidate Commit: the PR head merged onto the current tip of `main`. When the run passes, `main` is fast-forwarded to exactly that commit. If `main` moved after the Candidate Commit was made, a new Candidate Commit is made and verified before anything lands. `main` therefore only ever holds commits that passed their Verification Run.
+The Merge Gate tests a Candidate Commit: the PR head merged onto the current tip of `main`. When the gate passes, `main` is fast-forwarded to exactly that commit. If `main` moved after the Candidate Commit was made, a new Candidate Commit is made and re-checked before anything lands. Every commit on `main` passed the Merge Gate. Post-merge Verification covers everything else (ADR-0375).
 
-Why: the stopgap tested "PR head plus `main` at time T" and merged later on a `main` that had moved, so nothing verified what actually landed. Our merge volume is far below the scale at which Anthropic gave up on a global merge lock in favour of post-merge testing and automated revert.
+Why: the stopgap tested "PR head plus `main` at time T" and then merged onto a `main` that had moved, so nothing checked what actually landed. The Merge Gate is cheap (ADR-0375), so re-checking after `main` moves costs minutes.
 
 Enforced by: not yet enforced.
 
@@ -26,9 +34,9 @@ Enforced by: not yet enforced.
 
 <a id="adr-0371"></a>
 
-A program, not an agent, runs Verification Jobs and records their results. A job's result is its exit status and recorded output. Agents submit changes for verification, read results from the Run Ledger and diagnose failures. They never run the gate or report its outcome. Checks whose outcome can be inconclusive, such as live-model security scenarios, are not Verification Jobs and stay outside the Merge Gate.
+A program, not an agent, runs Verification Jobs and records their results. A job's result is its exit status and recorded output. Agents submit changes, read results from the Run Ledger and diagnose failures. They never run the gate or report its outcome. Checks that can end inconclusive, such as live-model security scenarios, aren't Verification Jobs and never block landing.
 
-Why: the stopgap runner was an LLM agent whose instructions had to forbid reporting passes it had not seen, and its results existed only as prose. Anthropic's published practice is to let scripts be the referee and to keep the generator separate from the evaluator.
+Why: the stopgap runner was an LLM agent, and its instructions had to forbid reporting passes it hadn't seen. Its results existed only as prose. Anthropic's published practice is to let scripts be the referee and to keep the generator separate from the evaluator.
 
 Enforced by: not yet enforced.
 
@@ -36,7 +44,7 @@ Enforced by: not yet enforced.
 
 <a id="adr-0372"></a>
 
-The CI orchestrator is BotHarness's own Node `.mjs` program on our own machines, not Buildkite, Woodpecker or another hosted CI. It keeps the established design of mature CI systems:
+The CI orchestrator is BotHarness's own Node `.mjs` program on our own machines, not Buildkite, Woodpecker or another hosted CI. It follows the established design of mature CI systems:
 
 - Workers pull jobs from the coordinator over outbound connections.
 - Every job runs in a fresh workspace with a timeout.
@@ -46,17 +54,26 @@ The CI orchestrator is BotHarness's own Node `.mjs` program on our own machines,
 
 `scripts/ci-plan.mjs` produces the CI Plan.
 
-Why: the planner, the hardest part, already exists. Device slots, Windows and macOS workers, and a ledger we own (ADR-0369) are the parts ready-made tools handle worst. Buildkite would put the record of results with a third party, bill by active user, and add another provider that can suspend us. Woodpecker has no isolation on Windows and macOS. Buildkite stays the fallback if the in-house orchestrator's maintenance cost gets out of hand.
+Why: the planner already exists. Device slots, Windows and macOS workers, and a ledger we own (ADR-0369) are the parts ready-made tools handle worst. Buildkite would put the record of results with a third party, bill by active user, and add another provider that can suspend us. Woodpecker has no isolation on Windows and macOS. If the in-house orchestrator's maintenance cost gets out of hand, Buildkite is the fallback.
 
 Enforced by: not yet enforced.
 
-## PR events and an explicit command start Verification Runs
+## Queueing a pull request is the approval
 
 <a id="adr-0373"></a>
 
-Every new head of an open pull request starts a PR Verification Run, which gives feedback before review. Approval puts the PR in the Merge Queue, which verifies and lands Candidate Commits (ADR-0370). Events reach the coordinator through webhooks to the reporter GitHub App. A periodic read-only poll of open pull requests reconciles missed events, and it is the only source while webhooks are unavailable. Agents and humans can also submit a PR with a repository command. The queue orders entries by rule: first in, first out, with a separate priority lane for reverts and hotfixes. Neither an agent nor a thread message reorders the queue.
+Review stays as it was before the org was flagged:
 
-Why: under the stopgap, any lane could message the runner thread, and the agent ordered requests by judgment. Uncoordinated agents flood shared queues. Webhooks can be dropped, so event-driven intake needs polling to reconcile.
+- The coordinator reviews the PR before it is queued.
+- Agents never queue `needs-human` PRs. Only Vain queues them.
+
+Queueing a PR for a given head SHA is the approval to land it. A new push drops the PR from the queue. The repository command that queues a PR replaces `gh pr merge --match-head-commit` while the org is flagged. The Merge Gate doesn't evaluate reviews.
+
+New PR heads start no automatic runs. Authoring Checks give that feedback while the change is written, and the gate runs once per queued Candidate Commit.
+
+The coordinator learns of queue entries from that command, from webhooks to the Gate App once it exists, and from a periodic read-only poll that reconciles missed events. The queue is first in, first out, with a priority lane for reverts. Neither an agent nor a thread message reorders it.
+
+Why: Vain chose not to add review machinery on top of CI. Running only on queueing saves the capacity that per-push runs would spend. Under the stopgap, any lane could message the runner thread, and the agent ordered requests by judgment. Uncoordinated agents flood shared queues.
 
 Enforced by: not yet enforced.
 
@@ -64,34 +81,35 @@ Enforced by: not yet enforced.
 
 <a id="adr-0374"></a>
 
-When the Candidate Commit's Verification Run passes and the PR's tier review is satisfied, the Merge Gate fast-forwards `main` to that commit under its own dedicated identity. A `needs-human` PR additionally needs Vain's explicit approval, and agents can never give that approval. Humans and agents do not merge to `main` directly.
+When a queued Candidate Commit passes the Merge Gate, the gate fast-forwards `main` to it under the Gate Identity. Humans and agents don't merge to `main` directly.
 
-Why: only the gate can guarantee that `main` hasn't moved between verification and landing. A manual merge happens at a moment the gate never tested.
+Why: only the gate can guarantee that `main` hasn't moved between checking and landing. A manual merge happens at a moment the gate never checked.
 
-Enforced by: not yet enforced. Until the ruleset grants the gate identity, landing still needs an admin bypass.
+Enforced by: not yet enforced. Until the ruleset grants the Gate Identity, landing is a Delegated Landing (ADR-0377).
 
-## Scarce and nondeterministic checks run after merge
+## Checks live in three layers
 
 <a id="adr-0375"></a>
 
-The Merge Gate runs the deterministic checks that fit in Linux containers within tens of minutes:
+Every check belongs to exactly one layer.
 
-- static checks;
-- affected tests;
-- docs-site, e2e-smoke, ui-visual and confinement;
-- mobile-export;
-- the structural budgets of perf-budget.
+1. **Authoring Checks.** Every rule that can be checked locally and deterministically belongs here first: lint, format, typecheck, ui-rules, source-policy, `ci-plan.mjs --check` and the like. The authoring agent runs them in its own loop, and `pnpm ci:local` runs the same fast subset. They aren't a mandatory Git hook, and the gate doesn't trust their results. New rules are written as lint or authoring checks, not as new CI jobs.
+2. **Merge Gate.** On the Candidate Commit, it re-runs the cheapest part of the Authoring Checks, targeting under five minutes:
+   - `pnpm install --frozen-lockfile`;
+   - lint, format check and typecheck;
+   - the PR policy checks (ADR-0387);
+   - the merge itself.
 
-Post-merge Verification runs on `main` after landing, and nightly:
+   Its only purpose is to keep `main` installable and type-correct, so one bad commit can't block every parallel lane.
 
-- the full test suite;
-- Android and iOS native builds and device tests;
-- perf timing trends;
-- live-model scenarios.
+3. **Post-merge Verification.** Everything else runs here (ADR-0391), and a failure leads to a revert or a fix (ADR-0384):
+   - affected and full tests, and `pnpm build`;
+   - docs-site, e2e-smoke, ui-visual, confinement and mobile-export;
+   - perf budgets and trends;
+   - Android and iOS native builds and device tests;
+   - live-model scenarios.
 
-A failed Post-merge Verification opens a revert or raises an alert.
-
-Why: devices and live models are scarce, and their outcomes can be noisy or inconclusive. Gating on them would stall the whole queue on one phone or one model call. This matches the existing defaults: iOS native tests are opt-in, and perf timing only warns.
+Why: Vain's direction is to land faster and repair faster, because most agent changes are fine. Before landing, the gate blocks only what would stop everyone from working. Test failures are local to a few people and can be attributed to a commit, so reverting after landing is cheap. At high merge volume, Anthropic gave up a global merge lock in favour of post-merge testing with automated bisect and revert. The gate still re-checks the cheap part because local results can't be trusted. The environment drifts: #5707's first local typecheck failed on missing worktree dependencies. Agents also grade their own work optimistically.
 
 Enforced by: not yet enforced.
 
@@ -104,7 +122,7 @@ Every Candidate Commit is treated as untrusted, including commits written by our
 - Verification Jobs receive no live-model, signing, release or deploy credentials.
 - Linux jobs run in a fresh container that is discarded afterwards.
 - Windows and macOS jobs run as a dedicated CI user, separate from development lanes.
-- Checks that need credentials run only on commits already on `main`, outside the Merge Gate.
+- Checks that need credentials, such as live-model scenarios, run only on commits already on `main`, in Post-merge Verification.
 
 Why: agents can be prompt-injected, so the boundary belongs around access and actions, not around a model's instructions. Under the stopgap, PR code ran on a developer machine next to a live model key and other lanes' Hosts.
 
@@ -116,9 +134,9 @@ Enforced by: not yet enforced.
 
 The Gate Identity is a dedicated GitHub App, "BotHarness Gate". It is the only identity that posts Merge Gate results and the only one that advances `main`. The ruleset's required check will be bound to the App's integration ID, and the App will be the ruleset's only bypass actor for landing.
 
-While the org is flagged, the App is not created. The gate still queues, verifies and records. To land, Vain runs one command on Vain's own machine that pushes the verified Candidate Commit with Vain's admin token. The Run Ledger records each such landing as delegated.
+While the org is flagged, the App isn't created. The gate still queues, checks and records. To land, Vain runs one command on Vain's own machine that pushes the checked Candidate Commit with Vain's admin token. The Run Ledger records each such landing as a Delegated Landing.
 
-Why: only a result from a pinned integration can't be faked by an agent's personal token. Creating an App is itself GitHub activity, and whether a flagged org can create one is unknown, so the App waits for the appeal outcome.
+Why: an agent's personal token can't fake a result that must come from a pinned integration. Creating an App is itself GitHub activity, and whether a flagged org can create one is unknown, so the App waits for the appeal outcome.
 
 Enforced by: not yet enforced.
 
@@ -133,25 +151,25 @@ The Run Ledger is an append-only SQLite database on the coordinator. Each Verifi
 - the machine, toolchain and lockfile hashes;
 - pointers to the logs.
 
-The coordinator signs every record. Signed JSONL exports go to R2 regularly. Logs are stored in R2 for 90 days.
+The coordinator signs every record. Signed JSONL exports go to R2 daily. Logs are stored in R2 for 90 days.
 
-Why: SQLite matches the Host's persistence technology and is easy to query. Signatures plus an off-site copy give the audit trail without SLSA L3 machinery. A Git branch would take hundreds of commits a day and collide with the CI Plan's tracked-file rules.
+Why: SQLite matches the Host's persistence technology and is easy to query. Signatures plus an off-site copy give an audit trail without the machinery of SLSA Build L3. A Git branch would take hundreds of commits a day and collide with the CI Plan's tracked-file rules.
 
 Enforced by: not yet enforced.
 
-## Merge Gate jobs run in containers on our existing machines
+## Verification Jobs run in containers on our existing machines
 
 <a id="adr-0379"></a>
 
-Merge Gate jobs run in a fresh container per job, from a toolchain image pinned by digest, on machines we already own. No machine is added and nothing is rented.
+Verification Jobs run in a fresh container per job, from a toolchain image pinned by digest, on machines we already own. No machine is added and nothing is rented.
 
-- **G15:** the primary worker. CI has its own fixed slots there, separate from development lanes' `heavy` slots.
+- **G15 (Linux, always on):** the primary worker and the coordinator's host (ADR-0382). CI has its own fixed slots there, separate from development lanes' `heavy` slots.
 - **BEAR-PC (Windows):** a second worker that runs the same containers through Docker in WSL2.
-- **Mac mini:** runs only the iOS work of Post-merge Verification.
+- **Mac mini (always on):** runs only the macOS and iOS work of Post-merge Verification.
 
 Device work uses the existing device reservation. Rented ephemeral VMs, such as Boat through its API, are considered only if queue waits stay above a threshold.
 
-Why: Vain decided against new spending. Pinned containers make results independent of the machine, including ui-visual font rendering. Pull-based workers (ADR-0372) make adding a machine a matter of starting a worker. Under the stopgap, the queue stalled because CI competed with development lanes for the same `heavy` slots, which fixed CI slots prevent.
+Why: Vain decided against new spending, and the thin Merge Gate (ADR-0375) needs little capacity. Pinned containers make results independent of the machine, including ui-visual font rendering. With pull-based workers (ADR-0372), adding a machine just means starting a worker. Under the stopgap, the queue stalled because CI competed with development lanes for the same `heavy` slots. Fixed CI slots prevent that.
 
 Enforced by: not yet enforced.
 
@@ -159,9 +177,9 @@ Enforced by: not yet enforced.
 
 <a id="adr-0380"></a>
 
-A pull request whose base branch is not `main` can't enter the Merge Queue until its base has landed. Until then, its PR Verification Run tests it merged onto its base branch. Once the base lands, the PR is retargeted to `main` and tested on `main`.
+A pull request whose base branch isn't `main` can't be queued until its base has landed. Once the base lands, the PR is retargeted to `main`, and its Candidate Commit is made from `main`.
 
-Why: the stopgap tested a stacked PR against `main`, which silently tested its parent too. A Candidate Commit must have exactly one source PR for ADR-0370 to hold.
+Why: the stopgap tested a stacked PR against `main`, which silently tested its parent too. For ADR-0370 to hold, a Candidate Commit must have exactly one source PR.
 
 Enforced by: not yet enforced.
 
@@ -169,43 +187,47 @@ Enforced by: not yet enforced.
 
 <a id="adr-0381"></a>
 
-A test file that fails in a Merge Gate job is rerun once in place. If the rerun passes, the job passes and the Run Ledger records a Flake Event.
+A test file that fails in a Verification Job is rerun once in place. If the rerun passes, the job passes and the Run Ledger records a Flake Event.
 
 - A test that crosses a threshold, initially three Flake Events in seven days, gets an issue opened automatically.
-- A test is quarantined only by a pull request that moves it to the non-gating quarantine list with a named owner. The system never quarantines a test on its own.
-- Runs that passed only on a rerun are never used to decide which commit broke `main`.
+- A test is quarantined only by a pull request that moves it to the non-blocking quarantine list with a named owner. The system never quarantines a test on its own.
+- Bisection never uses a result that passed only on a rerun to decide which commit broke `main`.
 
-Why: a single rerun absorbs most incidental failures at little cost, and "flaky reds start blocking merges" is the failure mode Anthropic names first. Automatic quarantine would quietly lower the gate. A pull request leaves a reviewed record.
+Why: a single rerun absorbs most incidental failures at little cost. "Flaky reds start blocking merges" is the failure mode Anthropic names first. Automatic quarantine would quietly lower the bar. A pull request leaves a reviewed record.
 
 Enforced by: not yet enforced.
 
-## The coordinator runs on the CI machine
+## The coordinator runs on the G15
 
 <a id="adr-0382"></a>
 
-The coordinator and the Run Ledger run on the dedicated Linux CI machine, as a separate system user on the host. Only that user can read the Gate Identity's private key and the ledger signing key. Job containers never mount them. Our VPSs don't host CI.
+The coordinator and the Run Ledger run on the G15, as a separate system user on the host. Only that user can read the Gate Identity's private key and the ledger signing key. Job containers never mount them. Our VPSs don't host CI.
 
-Why: the CI machine is always on, and the coordinator is light, so it doesn't need a machine of its own. The VPSs serve the product and QA, and the largest is 2 vCPU / 4 GB. Isolation between keys and jobs comes from containers not seeing host files.
+Why: the G15 is a Linux machine that is online around the clock, and the coordinator is light. The Mac mini is also always on, but it is reserved for macOS work. The VPSs serve the product and QA, and the largest has 2 vCPU and 4 GB. Daily ledger exports to R2 (ADR-0378) let the coordinator move machines without losing history.
 
 Enforced by: not yet enforced.
 
-## The Merge Queue starts at speculative depth two
+## The Merge Queue is serial
 
 <a id="adr-0383"></a>
 
-While the Candidate Commit at the head of the Merge Queue is verified, the next entry is verified speculatively on top of `main` plus the head entry. If the head entry fails, the second is re-verified on the new base. The queue doesn't batch. Depth or batching with bisection is revisited when the average queue wait exceeds one Verification Run's duration.
+The Merge Queue checks and lands one Candidate Commit at a time, with no speculation and no batching. Speculative depth or batching is reconsidered only if the average queue wait exceeds a few gate durations.
 
-Why: a strictly serial queue lands at most one PR per run duration. Depth two roughly doubles throughput, and the logic stays simple. Batching with bisection adds the most complexity and waits for measured need.
+Why: the gate targets under five minutes (ADR-0375), so a serial queue lands roughly a dozen PRs an hour. Speculation and batching add complexity that this throughput doesn't need.
 
 Enforced by: not yet enforced.
 
-## Post-merge failures revert deterministic breakage
+## Post-merge failures revert deterministic breakage without review
 
 <a id="adr-0384"></a>
 
-When a deterministic Post-merge Verification fails, such as the full test suite, the gate opens a revert pull request in the priority lane. The revert goes through the Merge Gate and is reviewed as tier S. When a nondeterministic Post-merge Verification fails (devices, live models, perf trends), the gate raises an alert and opens an issue, and never reverts automatically.
+When a deterministic Post-merge Verification fails, such as tests or the build, bisection names the culprit commit (ADR-0391).
 
-Why: deterministic failures point to a commit, and reverting is the fastest way to restore `main`. Device and model failures are often environmental, so automatic reverts would remove good changes. A review still decides whether a revert lands.
+- The gate opens a revert in the priority lane. The revert passes only the Merge Gate and lands without human review.
+- An issue goes to the culprit's lane to fix the change and land it again.
+- When a nondeterministic check fails (devices, live models, perf trends), the gate raises an alert and opens an issue. It never reverts automatically.
+
+Why: a revert returns `main` to a state already known to work, so speed matters more than review. A review would cancel the point of landing fast and repairing fast. Device and model failures are often environmental, so automatic reverts there would remove good changes.
 
 Enforced by: not yet enforced.
 
@@ -217,19 +239,19 @@ CI caching has three layers:
 
 1. **Toolchain image:** Node, pnpm, browsers and fonts are pinned by container image digest.
 2. **pnpm store:** one per lockfile hash, mounted read-only into jobs.
-3. **Task-output cache:** content-addressed and signed. It is self-hosted on the CI machine. A signature mismatch counts as a miss.
+3. **Task-output cache:** content-addressed and signed, and self-hosted on the CI machine. A signature mismatch counts as a miss.
 
-PR and Merge Queue jobs read the caches. Only Post-merge Verification on `main` writes them. Adopting a task runner for the task-output cache, and choosing which one, is a separate change that must show measured savings. Test selection stays with the CI Plan.
+Merge Gate jobs only read the caches. Only Post-merge Verification on `main` writes them. Adopting a task runner for the task-output cache, and choosing which one, is a separate change that must show measured savings. Test selection stays with the CI Plan.
 
-Why: content-addressed task caching with a trust boundary is the long-term practice for monorepos. Caches written by PR builds can be poisoned (CVE-2025-36852). Pinning the image makes runs reproducible and gives ui-visual a fixed renderer.
+Why: content-addressed task caching with a trust boundary is the long-term practice for monorepos. Caches written by pre-merge builds can be poisoned (CVE-2025-36852). A pinned image makes runs reproducible and gives ui-visual a fixed renderer.
 
 Enforced by: not yet enforced.
 
-## ui-visual baselines come from the Merge Gate's image
+## ui-visual baselines come from the pinned CI image
 
 <a id="adr-0386"></a>
 
-One dedicated pull request re-renders every ui-visual baseline on the pinned CI image. From then on, baselines are adopted only from Verification Runs recorded in the Run Ledger: `scripts/ui-visual-baseline.mjs --run` takes a ledger run ID instead of an Actions run ID.
+One dedicated pull request re-renders every ui-visual baseline on the pinned CI image. From then on, baselines are adopted only from runs recorded in the Run Ledger: `scripts/ui-visual-baseline.mjs --run` takes a ledger run ID instead of an Actions run ID.
 
 Why: the current baselines are GitHub-runner renders. Every case would exceed the 0.02% pixel threshold on our image, so a single reviewed re-baseline is cleaner than incremental drift.
 
@@ -239,9 +261,13 @@ Enforced by: not yet enforced.
 
 <a id="adr-0387"></a>
 
-The PR policy workflows become Verification Jobs in the Merge Gate: `pr-body`, `pr-provenance`, `pr-needs-human`, `regression-proof` and `pr-visual-evidence`. `health`, `llm-e2e` and `dsh-canary` become Post-merge or nightly verification. Release workflows (`npm-release`, `npm-prerelease-prepare`, `im-provider-release`, `links-cli-release`, `vrm-companion-release`, `readme-status`) stay out of scope. They need signing and publishing credentials and get their own trusted-job design later.
+The PR policy workflows become Merge Gate Verification Jobs: `pr-body`, `pr-provenance`, `pr-needs-human`, `regression-proof` and `pr-visual-evidence`. Each reads PR metadata in seconds.
 
-Why: policy checks read PR metadata deterministically, which is the same kind of verdict as tests. Releases carry a different risk model and shouldn't be settled as a side effect of the gate.
+`health`, `llm-e2e` and `dsh-canary` become Post-merge Verification or nightly jobs.
+
+Release workflows stay out of scope: `npm-release`, `npm-prerelease-prepare`, `im-provider-release`, `links-cli-release`, `vrm-companion-release` and `readme-status`. They need signing and publishing credentials, and they will get their own trusted-job design later.
+
+Why: policy checks are deterministic and nearly free, and a PR that breaks them can't be repaired by a revert after landing. Releases carry a different risk model and shouldn't be settled as a side effect of the gate.
 
 Enforced by: not yet enforced.
 
@@ -261,7 +287,7 @@ Enforced by: not yet enforced.
 
 Cutover has three steps:
 
-1. **Shadow:** the new gate and the G15 stopgap run on the same PRs, and their verdicts are compared.
+1. **Shadow:** the new gate and Post-merge Verification run alongside the G15 stopgap on the same PRs, and their verdicts are compared.
 2. **Cutover:** after 20 consecutive PRs with matching verdicts and no missed failure, merges follow the gate alone and the stopgap stops taking requests.
 3. **Retirement:** once Actions is reinstated, `verify.yml` loses its gate role, the Gate App is created and the ruleset is rebound.
 
@@ -273,8 +299,27 @@ Enforced by: not yet enforced.
 
 <a id="adr-0390"></a>
 
-Agents read results themselves: `pnpm ci:wait <pr>` blocks until the Verification Run finishes, and `pnpm ci:status <pr>` reports the current state. Two kinds of event go to a dedicated operations IM channel for Vain: a `needs-human` pull request waiting for Vain, and a Post-merge Verification failure with its revert or alert. Nothing else is pushed anywhere.
+Agents read results themselves: `pnpm ci:wait <pr>` blocks until the run finishes, and `pnpm ci:status <pr>` reports the current state.
 
-Why: when agents pull their own results, nobody has to message their threads. Vain should be interrupted only for a decision that is Vain's, or for a broken `main`.
+Two kinds of event go to a dedicated operations IM channel for Vain:
+
+- a `needs-human` pull request waiting for Vain;
+- a Post-merge Verification failure, with its revert or alert.
+
+Nothing else is pushed anywhere.
+
+Why: agents pull their own results, so nobody has to message their threads. Vain is interrupted only for a decision that is Vain's to make, or for a broken `main`.
+
+Enforced by: not yet enforced.
+
+## Post-merge Verification batches on main's tip and bisects
+
+<a id="adr-0391"></a>
+
+When `main` advances, Post-merge Verification runs on its current tip. At most one run is active at a time, and commits that land meanwhile are verified together in the next run.
+
+When a deterministic check fails, the gate bisects between the last passing commit and the failing tip. It reruns only the failing checks, and names the first commit that fails them. Results that passed only on a rerun are ignored (ADR-0381).
+
+Why: verifying the tip in batches keeps compute proportional to the number of runs, not to the number of landings, so landing more PRs doesn't multiply CI load. Bisection restores the per-commit attribution that batching gives up.
 
 Enforced by: not yet enforced.

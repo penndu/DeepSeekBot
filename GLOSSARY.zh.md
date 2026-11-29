@@ -1362,8 +1362,12 @@ _避免使用_：登录、设置向导
 
 ### 交付与验证
 
+**Authoring Check（编写期检查）**：
+编写改动的 agent 在写代码时对自己的改动运行的确定性检查，例如 lint 或 typecheck。它提供快速反馈，但从不被当作改动可以合入的证明。
+_避免_：pre-push hook、本地 CI
+
 **Merge Gate（合并门禁）**：
-决定一个 pull request 能否进入 `main` 的唯一权威。只有 Candidate Commit 的 Verification Run 通过、且满足该 PR 档位要求的审查时才放行。GitHub 上显示的结果只是 Merge Gate 的反映，不是门禁本身。
+决定一个已入队的 pull request 能否进入 `main` 的唯一权威。只有 Candidate Commit 的 Verification Run 通过才放行。它不评判审查，把 pull request 入队就是批准。GitHub 上显示的结果只是 Merge Gate 的反映，不是门禁本身。
 _避免_：required check（指门禁本身时）、CI 绿了
 
 **CI Plan（CI 计划）**：
@@ -1375,23 +1379,19 @@ CI Plan 中的一项确定性检查，结果由它自己的退出状态和记录
 _避免_：CI 步骤、agent 检查
 
 **Candidate Commit（候选提交）**：
-把 pull request 的 head 合并到 `main` 当前 tip 得到的提交。Verification Run 通过后，`main` 就变成这个提交；如果 `main` 先动了，就重新生成并验证新的 Candidate Commit。
+把已入队 pull request 的 head 合并到 `main` 当前 tip 得到的提交。它通过 Merge Gate 后，`main` 就变成这个提交；如果 `main` 先动了，就重新生成并检查新的 Candidate Commit。
 _避免_：PR head（指被测对象时）、merge ref
 
 **Verification Run（验证运行）**：
-针对一个 Candidate Commit 执行一次 CI Plan，并为每个选中的 Verification Job 记录结果。
+对一个提交执行一次 Verification Job：Merge Gate 针对 Candidate Commit，Post-merge Verification 针对 `main` 的 tip，并为每个选中的任务记录结果。
 _避免_：CI run（未指明被测提交时）、本地 CI 评论
 
 **Merge Queue（合并队列）**：
-已获批准的 pull request 的有序列表，Merge Gate 依次验证它们的 Candidate Commit 并合入 `main`。
+已入队 pull request 的有序列表，Merge Gate 逐个检查它们的 Candidate Commit 并合入 `main`。
 _避免_：CI 队列、本地 CI 队列
 
-**PR Verification Run（PR 验证运行）**：
-由 pull request 的新 head 触发、在审查前提供反馈的 Verification Run，不会合入任何东西。
-_避免_：合并前运行
-
 **Post-merge Verification（合并后验证）**：
-对已经在 `main` 上的提交做的验证，用于对 Merge Gate 来说过于稀缺、缓慢或不确定的检查。失败会触发 revert 或告警，而不是挡住合并。
+对已经在 `main` 上的提交做的验证，覆盖 Merge Gate 之外的所有检查。确定性失败会被定位到引起它的提交并 revert；不确定的失败只告警。它从不挡住合并。
 _避免_：nightly CI（当它也在每次合入后运行时）
 
 **Gate Identity（门禁身份）**：
@@ -1399,7 +1399,7 @@ Merge Gate 报告结果和推进 `main` 时使用的专用身份，任何人或 
 _避免_：管理员绕过、bot token
 
 **Delegated Landing（代为合入）**：
-在 Gate Identity 还不能自己推进 `main` 时，由 Vain 代替它推送已验证的 Candidate Commit。Run Ledger 会把它记为代为合入。
+在 Gate Identity 还不能自己推进 `main` 时，由 Vain 代替它推送已检查的 Candidate Commit。Run Ledger 会把它记为代为合入。
 _避免_：管理员合并、手动合并
 
 **Flake Event（不稳定事件）**：
@@ -1407,7 +1407,7 @@ _避免_：管理员合并、手动合并
 _避免_：重试、侥幸通过
 
 **Quarantined Test（隔离测试）**：
-通过一次经过审查、写明负责人的改动从 Merge Gate 中移出的测试，它仍在门禁之外继续运行。
+通过一次经过审查、写明负责人的改动，从能挡住合并或触发 revert 的检查中移出的测试。它仍然继续运行并报告结果。
 _避免_：跳过的测试、禁用的测试
 
 **Run Ledger（运行账本）**：

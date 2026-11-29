@@ -1363,8 +1363,12 @@ _Avoid_: login, setup wizard
 
 ### Delivery and verification
 
+**Authoring Check**:
+A deterministic check the authoring agent runs on its own change while writing it, such as lint or typecheck. It gives fast feedback but is never taken as proof that the change can land.
+_Avoid_: pre-push hook, local CI
+
 **Merge Gate**:
-The single authority that decides whether a pull request may land on `main`. It is satisfied only by a passing Verification Run of the Candidate Commit, plus the review the PR's tier requires. A result shown on GitHub reflects the Merge Gate; it is not the gate.
+The single authority that decides whether a queued pull request may land on `main`. It is satisfied only by a passing Verification Run of the Candidate Commit. It doesn't judge review; queueing the pull request is the approval. A result shown on GitHub reflects the Merge Gate; it is not the gate.
 _Avoid_: required check (for the gate itself), green CI
 
 **CI Plan**:
@@ -1376,23 +1380,19 @@ One deterministic check in a CI Plan whose result is decided by its own exit sta
 _Avoid_: CI step, agent check
 
 **Candidate Commit**:
-The merge of a pull request's head onto the current tip of `main`. It is the exact commit that becomes `main` if its Verification Run passes; if `main` moves first, a new Candidate Commit is made and verified.
+The merge of a queued pull request's head onto the current tip of `main`. It is the exact commit that becomes `main` if it passes the Merge Gate; if `main` moves first, a new Candidate Commit is made and checked.
 _Avoid_: PR head (for what is tested), merge ref
 
 **Verification Run**:
-One execution of a CI Plan against one Candidate Commit, with a recorded result for every selected Verification Job.
+One execution of Verification Jobs against one commit — a Candidate Commit for the Merge Gate, or a tip of `main` for Post-merge Verification — with a recorded result for every selected job.
 _Avoid_: CI run (when the tested commit is unspecified), local CI comment
 
 **Merge Queue**:
-The ordered list of approved pull requests whose Candidate Commits the Merge Gate verifies and lands on `main`.
+The ordered list of queued pull requests whose Candidate Commits the Merge Gate checks and lands on `main`, one at a time.
 _Avoid_: CI queue, local CI queue
 
-**PR Verification Run**:
-A Verification Run started by a new pull request head, for feedback before review. It does not land anything.
-_Avoid_: pre-merge run
-
 **Post-merge Verification**:
-Verification of a commit already on `main`, for checks too scarce, slow or nondeterministic for the Merge Gate. A failure leads to a revert or an alert, not a blocked merge.
+Verification of commits already on `main`, covering every check that isn't part of the Merge Gate. A deterministic failure is traced to the commit that caused it and reverted; a nondeterministic one raises an alert. It never blocks a merge.
 _Avoid_: nightly CI (when it also runs after each landing)
 
 **Gate Identity**:
@@ -1400,7 +1400,7 @@ The dedicated identity under which the Merge Gate reports results and advances `
 _Avoid_: admin bypass, bot token
 
 **Delegated Landing**:
-A landing on `main` of a verified Candidate Commit that Vain pushes in place of the Gate Identity, while the Gate Identity can't advance `main` itself. The Run Ledger records it as delegated.
+A landing on `main` of a checked Candidate Commit that Vain pushes in place of the Gate Identity, while the Gate Identity can't advance `main` itself. The Run Ledger records it as delegated.
 _Avoid_: admin merge, manual merge
 
 **Flake Event**:
@@ -1408,7 +1408,7 @@ A recorded case of a test that failed and then passed on its single rerun within
 _Avoid_: retry, flaky pass
 
 **Quarantined Test**:
-A test removed from the Merge Gate by a reviewed change that names its owner. It keeps running outside the gate.
+A test that a reviewed change, naming its owner, has taken out of the checks that can block or revert. It keeps running and reporting.
 _Avoid_: skipped test, disabled test
 
 **Run Ledger**:
