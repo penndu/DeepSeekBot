@@ -1,6 +1,7 @@
 import { pageChannelJournal } from '../../core/src/channels/timeline.js';
 import type { ChannelMessage } from '../../core/src/channels/channel.js';
 import type { HostCarrier, HostSocketEvents } from '@botharness/host-protocol/carrier';
+import { CONNECT_CHANNEL_PATH } from '@botharness/host-protocol/noise/channel';
 import type { ChannelLiveFrame, MuxClientFrame, WireDraft } from '@botharness/host-protocol/wire';
 import wire from './fixtures/host-wire.json';
 
@@ -228,6 +229,8 @@ export class FakeHost {
       const parsed = new URL(url);
       if (!this.up || this.unreachable.has(parsed.origin))
         throw new TypeError('Network request failed');
+      if (init.method === 'GET' && parsed.pathname === CONNECT_CHANNEL_PATH)
+        return response(200, JSON.stringify({ host: { id: this.hostId } }));
       if (parsed.pathname === '/botharness-device/pair') {
         const body = JSON.parse(String(init.body ?? '{}')) as { offer?: string };
         if (body.offer !== this.offer) return response(401, '{"code":"offer-invalid"}');

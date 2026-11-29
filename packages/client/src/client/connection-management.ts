@@ -55,6 +55,7 @@ export function observedHost(remote: RemoteHost) {
       remote.snapshot.routePreference === undefined
         ? 'automatic'
         : address(remote.snapshot.routePreference),
+    customRouteOrder: (remote.snapshot.routeOrder?.length ?? 0) > 0,
     routeChangePending: remote.snapshot.routeChangePending === true,
     ...(remote.host.connectionOwnerChanged ? { previousCredentialOutcomeUnknown: true } : {}),
     ...(remote.host.pendingConnection
@@ -86,6 +87,7 @@ const managementActions = new Set([
   'forget-host',
   'test-route',
   'select-route',
+  'order-routes',
   'revoke-device',
   'stop-route',
   'plan-operation',
@@ -395,6 +397,24 @@ async function executeConnections(
   const remote = sources.getSnapshot().hosts.find((entry) => entry.host.hostId === input.hostId);
   const client = remote && sources.client(remote.host.hostId);
   if (!remote || !client) throw new AppearanceError('connection-host-unknown');
+  if (input.action === 'order-routes') {
+    if (input.confirm !== true) throw new AppearanceError('connection-confirmation-required');
+    if (!client.setRouteOrder || !Array.isArray(input.routes))
+      throw new AppearanceError('connection-route-unknown');
+    const routes: string[] = [];
+    for (const value of input.routes) {
+      const route = typeof value === 'string' ? savedRoute(remote, value) : undefined;
+      if (route === undefined || routes.includes(route))
+        throw new AppearanceError('connection-route-unknown');
+      routes.push(route);
+    }
+    try {
+      await client.setRouteOrder(routes);
+    } catch {
+      throw new AppearanceError('connection-preference-not-saved');
+    }
+    return { hostId: remote.host.hostId, routeOrder: routes.map(address) };
+  }
   if (input.action === 'select-route') {
     if (input.confirm !== true) throw new AppearanceError('connection-confirmation-required');
     if (typeof input.route !== 'string' || !client.setRoutePreference)

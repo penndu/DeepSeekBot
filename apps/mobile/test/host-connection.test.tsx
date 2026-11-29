@@ -7,6 +7,7 @@ import type { SavedHost } from '@botharness/host-client/hosts';
 
 const clipboard = vi.hoisted(() => ({ setStringAsync: vi.fn(async () => true) }));
 const testRoute = vi.hoisted(() => vi.fn(async () => true));
+const setRouteOrder = vi.hoisted(() => vi.fn(async () => {}));
 const navigation = vi.hoisted(() => ({ back: vi.fn(), push: vi.fn() }));
 const connection = vi.hoisted(() => {
   const host: SavedHost = {
@@ -35,7 +36,7 @@ vi.mock('expo-symbols', () => ({ SymbolView: () => <i data-rn-symbol /> }));
 vi.mock('../src/host/native-carrier', () => ({ nativeCarrier: () => ({}) }));
 vi.mock('@botharness/host-client/client', () => ({ createHostClient: () => undefined }));
 vi.mock('../src/host/host-session', () => {
-  const client = { testRoute };
+  const client = { testRoute, setRouteOrder };
   return {
     useHostSession: () => ({
       saved: connection.host,
@@ -72,6 +73,37 @@ it('does not offer the Host loopback address as a route to the paired computer',
     await act(async () => root.render(<HostConnectionScreen />));
     expect(host.textContent).toContain('http://192.168.1.4:50490');
     expect(host.textContent).not.toContain('http://localhost:50490');
+  } finally {
+    await act(async () => root.unmount());
+  }
+});
+
+it('moves a saved route in the fallback order and can restore the default', async () => {
+  const host = document.createElement('div');
+  const root = createRoot(host);
+  const lan = 'http://192.168.1.4:50490';
+  const tailnet = 'https://mac.tail.ts.net';
+  try {
+    await act(async () => root.render(<HostConnectionScreen />));
+    await act(async () =>
+      host.querySelector<HTMLElement>('[data-testid="connection-move-route-up-1"]')?.click(),
+    );
+    expect(setRouteOrder).toHaveBeenCalledWith([tailnet, lan]);
+
+    connection.snapshot = {
+      ...connection.snapshot,
+      routeOrder: [tailnet, lan],
+      routes: [
+        { url: tailnet, status: 'unchecked' },
+        { url: lan, status: 'verified' },
+      ],
+    };
+    await act(async () => root.render(<HostConnectionScreen />));
+    expect(host.textContent?.indexOf(tailnet)).toBeLessThan(host.textContent?.indexOf(lan) ?? -1);
+    await act(async () =>
+      host.querySelector<HTMLElement>('[data-testid="connection-reset-route-order"]')?.click(),
+    );
+    expect(setRouteOrder).toHaveBeenLastCalledWith([]);
   } finally {
     await act(async () => root.unmount());
   }

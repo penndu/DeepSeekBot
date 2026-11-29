@@ -205,6 +205,23 @@ it.each([
   ],
   [
     'connection-host',
+    ['target', 'order-routes', 'https://studio.ts.net', 'http://192.168.0.4:50490'],
+    { confirm: true },
+    {
+      action: 'order-routes',
+      hostId: 'target',
+      routes: ['https://studio.ts.net', 'http://192.168.0.4:50490'],
+      confirm: true,
+    },
+  ],
+  [
+    'connection-host',
+    ['target', 'order-routes', 'default'],
+    { confirm: true },
+    { action: 'order-routes', hostId: 'target', routes: [], confirm: true },
+  ],
+  [
+    'connection-host',
     ['target', 'remove'],
     { confirm: true },
     { action: 'forget-host', hostId: 'target', confirm: true },
@@ -271,6 +288,7 @@ it('refuses unconfirmed management and unsupported stop kinds before contacting 
     ['target', 'revoke-device', 'phone'],
     ['target', 'stop-route', 'lan'],
     ['target', 'select-route', 'automatic'],
+    ['target', 'order-routes', 'default'],
   ])
     await expect(
       runConnectionCommand('connection-host', rest, { 'client-id': 'client' }, {}, connect),
