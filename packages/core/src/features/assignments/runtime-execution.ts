@@ -31,6 +31,7 @@ import type { AssignmentRow } from './events-types.js';
 import type { createAssignmentReporting } from './reporting.js';
 import {
   assignmentFromRow,
+  connectorCeilingFromRow,
   isArchivedRow,
   modelRouteFromRow,
   permissionFromRow,
@@ -401,6 +402,7 @@ export function createAssignmentExecution(ports: AssignmentExecutionPorts) {
               text: '',
               resume: true,
               permission,
+              connectorCeiling: connectorCeilingFromRow(row),
               recoveryEntry: () => ports.getAssignment(bot.slug, sessionId),
               failEngineRecovery: (summary) =>
                 ports.assignmentReporting.recordEngineRecoveryFailure(bot.slug, sessionId, summary),

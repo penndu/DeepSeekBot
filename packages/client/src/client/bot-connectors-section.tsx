@@ -9,12 +9,27 @@ import { LoadingSkeleton } from './loading-skeleton.js';
 import { useMountedResource } from './mounted-resource.js';
 import { SidebarCardList, SidebarCardRow } from './sidebar-card.js';
 
-type Choice = ConnectorAccess | 'none';
+type Choice = ConnectorAccess | 'none' | 'once';
+
+type Grants = {
+  access: Record<string, ConnectorAccess>;
+  once: Record<string, ConnectorAccess>;
+};
 
 type Load =
   | { status: 'loading' }
   | { status: 'denied' }
-  | { status: 'ready'; view: ConnectorsView; access: Record<string, ConnectorAccess> };
+  | ({ status: 'ready'; view: ConnectorsView } & Grants);
+
+function grantsOf(result: {
+  connectors: ReadonlyArray<{ accountId: string; access: ConnectorAccess }>;
+  once?: ReadonlyArray<{ accountId: string; access: ConnectorAccess }> | undefined;
+}): Grants {
+  return {
+    access: Object.fromEntries(result.connectors.map((entry) => [entry.accountId, entry.access])),
+    once: Object.fromEntries((result.once ?? []).map((entry) => [entry.accountId, entry.access])),
+  };
+}
 
 function BotConnectorsPanel({ botSlug, actions, t }: ChannelSidebarEntryProps): ReactElement {
   const [load, setLoad] = useState<Load>({ status: 'loading' });
@@ -33,13 +48,7 @@ function BotConnectorsPanel({ botSlug, actions, t }: ChannelSidebarEntryProps): 
     Promise.all([actions.connectors(), actions.botConnectors(botSlug)]).then(
       ([view, granted]) => {
         if (!live) return;
-        setLoad({
-          status: 'ready',
-          view,
-          access: Object.fromEntries(
-            granted.connectors.map((connector) => [connector.accountId, connector.access]),
-          ),
-        });
+        setLoad({ status: 'ready', view, ...grantsOf(granted) });
       },
       () => {
         if (live) setLoad({ status: 'denied' });
@@ -52,6 +61,7 @@ function BotConnectorsPanel({ botSlug, actions, t }: ChannelSidebarEntryProps): 
 
   const change = async (accountId: string, choice: Choice) => {
     if (botSlug === undefined || load.status !== 'ready' || busy !== undefined) return;
+    if (choice === 'once') return;
     setBusy(accountId);
     setFailed(undefined);
     try {
@@ -60,12 +70,7 @@ function BotConnectorsPanel({ botSlug, actions, t }: ChannelSidebarEntryProps): 
         accountId,
         choice === 'none' ? null : choice,
       );
-      setLoad({
-        ...load,
-        access: Object.fromEntries(
-          result.connectors.map((connector) => [connector.accountId, connector.access]),
-        ),
-      });
+      setLoad({ ...load, ...grantsOf(result) });
     } catch (error) {
       setFailed(t('connectors.error', { message: String(error) }));
     } finally {
@@ -94,65 +99,93 @@ function BotConnectorsPanel({ botSlug, actions, t }: ChannelSidebarEntryProps): 
     { value: 'none' as const, label: t('connectors.bot.none') },
     { value: 'write' as const, label: t('connectors.bot.use') },
   ];
+  const accounts = load.view.accounts.filter(
+    (account) => account.holderSlug === undefined || account.holderSlug === botSlug,
+  );
   return (
     <div ref={mount} data-bot-connectors="">
-      {load.view.accounts.length === 0 ? (
+      {accounts.length === 0 ? (
         <div className="bh-note">{t('connectors.bot.empty')}</div>
       ) : (
         <SidebarCardList label={t('connectors.bot.title')}>
-          {load.view.accounts.map((account) => (
-            <SidebarCardRow
-              key={account.accountId}
-              leading={
-                <ConnectorLogo service={account.service} size={28} logos={actions.connectorLogos} />
-              }
-              title={
-                account.label === account.name ? account.name : `${account.name} · ${account.label}`
-              }
-              meta={
-                <span className="bh-card-meta-line">
-                  <ConnectorMeta
-                    status={account.status}
-                    identity={account.identity}
-                    extra={
-                      account.provider === 'google' &&
-                      account.status === 'active' &&
-                      account.access !== 'write' &&
-                      load.access[account.accountId] === 'write'
-                        ? t('connectors.google.writeInSettings')
-                        : account.access !== undefined
-                          ? t(
-                              account.access === 'read'
-                                ? 'connectors.bot.read'
-                                : 'connectors.bot.write',
-                            )
-                          : undefined
-                    }
-                    t={t}
+          {accounts.map((account) => {
+            const remote = account.provider === 'mcp' && account.access !== undefined;
+            const persistent = load.access[account.accountId];
+            const once = persistent === undefined ? load.once[account.accountId] : undefined;
+            const onceOption =
+              once === undefined
+                ? []
+                : [
+                    {
+                      value: 'once' as const,
+                      label: t('connectors.bot.onceAccess', {
+                        access: t(once === 'read' ? 'connectors.bot.read' : 'connectors.bot.write'),
+                      }),
+                    },
+                  ];
+            return (
+              <SidebarCardRow
+                key={account.accountId}
+                leading={
+                  <ConnectorLogo
+                    service={account.service}
+                    size={28}
+                    logos={actions.connectorLogos}
                   />
-                </span>
-              }
-              trailing={
-                <Select<Choice>
-                  label={t('connectors.bot.title')}
-                  value={
-                    load.access[account.accountId] === undefined
-                      ? 'none'
-                      : account.provider === 'mcp' && account.access !== undefined
-                        ? 'write'
-                        : load.access[account.accountId]!
-                  }
-                  options={
-                    account.provider === 'mcp' && account.access !== undefined
-                      ? useOptions
-                      : options
-                  }
-                  disabled={busy !== undefined}
-                  onChange={(choice) => void change(account.accountId, choice)}
-                />
-              }
-            />
-          ))}
+                }
+                title={
+                  account.label === account.name
+                    ? account.name
+                    : `${account.name} · ${account.label}`
+                }
+                meta={
+                  <span className="bh-card-meta-line">
+                    <ConnectorMeta
+                      status={account.status}
+                      identity={account.identity}
+                      extra={
+                        [
+                          account.holderSlug === botSlug ? t('connectors.bot.own') : undefined,
+                          account.provider === 'google' &&
+                          account.status === 'active' &&
+                          account.access !== 'write' &&
+                          persistent === 'write'
+                            ? t('connectors.google.writeInSettings')
+                            : account.access !== undefined
+                              ? t(
+                                  account.access === 'read'
+                                    ? 'connectors.bot.read'
+                                    : 'connectors.bot.write',
+                                )
+                              : undefined,
+                        ]
+                          .filter((part) => part !== undefined)
+                          .join(' · ') || undefined
+                      }
+                      t={t}
+                    />
+                  </span>
+                }
+                trailing={
+                  <Select<Choice>
+                    label={t('connectors.bot.title')}
+                    value={
+                      once !== undefined
+                        ? 'once'
+                        : persistent === undefined
+                          ? 'none'
+                          : remote
+                            ? 'write'
+                            : persistent
+                    }
+                    options={[...(remote ? useOptions : options), ...onceOption]}
+                    disabled={busy !== undefined}
+                    onChange={(choice) => void change(account.accountId, choice)}
+                  />
+                }
+              />
+            );
+          })}
         </SidebarCardList>
       )}
       {failed === undefined ? null : (
