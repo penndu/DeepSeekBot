@@ -227,9 +227,9 @@ export function createTobService(options: {
       let changed: boolean;
       if (dm && channels.appendSystemNotices) {
         let wrote = false;
-        channels.appendSystemNotices([{ channelId: dm.id, message }], (db) => {
+        channels.appendSystemNotices((db) => {
           wrote = write(db);
-          return wrote;
+          return wrote ? [{ channelId: dm.id, message }] : undefined;
         });
         changed = wrote;
       } else changed = database.transaction((db) => write(db), ['management-grants']);

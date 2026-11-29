@@ -6,6 +6,8 @@ Install the stable npm package **`@botharness/tobs@1.7.0`**. Use **DSH `0.2.1-rc
 
 New installations use `@botharness/tobs` and the `tobs` command. Existing `deepseekbot` users can keep `deepseekbot` and their original command; do not delete Profiles, pairings or chats. Both packages use the same product components.
 
+**Already using standalone dsh-im?** Schedule a stop of the Host before installing Tobs in that Profile. Remove only the standalone `@xmanrui/dsh-im` Bundle with `dsh plugin --profile <your-profile> remove @xmanrui/dsh-im`, then use the CLI installation below while the Host is stopped. Keep the Profile, IM settings, credentials and history. Restart the same Profile and check IM before resuming use. Adding Tobs through the running Host's Plugins page can interrupt IM when DSH relocates installed dependencies.
+
 ## 1. Open Plugins
 
 Start DSH and open its Web interface. If DSH is not installed yet, follow the [official DSH getting-started documentation](https://deepseek-harness.github.io/deepseek-harness/). Follow [API and Bot model setup](/docs/model-setup) to configure a provider first; after creating the Bot, choose its models under **Model** in the DM's Channel sidebar.

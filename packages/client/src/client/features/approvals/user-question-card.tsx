@@ -5,6 +5,7 @@ import { Input } from '../../ds/input.js';
 import { ActionButton, ActionGroup } from '../../ds/action-button.js';
 import { hooked } from '../../ds/hooked.js';
 import {
+  RequestCard,
   RequestHeading,
   RequestOption,
   RequestOptions,
@@ -226,22 +227,17 @@ export function UserQuestionCard({
     status === 'expired'
       ? status
       : undefined;
-  const cardStyle = hooked(
-    'bh-question-card',
-    styles.card,
-    styles.question,
-    compact && styles.compact,
-    inset && styles.inset,
-  );
+  const card = {
+    cardRef: questionMount,
+    hook: 'bh-question-card',
+    width: compact ? ('compact' as const) : ('sized' as const),
+    inset,
+    'data-compact': compact || undefined,
+  };
 
   if (settled !== undefined)
     return (
-      <div
-        ref={questionMount}
-        {...cardStyle}
-        data-compact={compact || undefined}
-        data-settled={settled}
-      >
+      <RequestCard {...card} data-settled={settled}>
         <RequestOutcome
           outcome={settled}
           title={
@@ -261,11 +257,11 @@ export function UserQuestionCard({
             {error}
           </div>
         )}
-      </div>
+      </RequestCard>
     );
 
   return (
-    <div ref={questionMount} {...cardStyle} data-compact={compact || undefined}>
+    <RequestCard {...card}>
       <RequestHeading pending={t('question.outcome.pending')}>
         {only?.header ?? t('question.category')}
       </RequestHeading>
@@ -394,6 +390,6 @@ export function UserQuestionCard({
           {error}
         </div>
       )}
-    </div>
+    </RequestCard>
   );
 }

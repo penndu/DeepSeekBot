@@ -1,6 +1,5 @@
 import type { DatabaseSync } from 'node:sqlite';
 import { z } from 'zod';
-import { telemetryModelRoute, type TelemetryProviderKind } from '../telemetry/model-route.js';
 
 const tokenDay = z.object({
   day: z.string().regex(/^\d{4}-\d{2}-\d{2}$/u),
@@ -18,8 +17,8 @@ export type UsageTelemetryDay = z.infer<typeof tokenDay>;
 const tokenRouteDay = tokenDay.extend({ provider: z.string(), model: z.string() });
 
 export interface UsageTelemetryModelDay extends UsageTelemetryDay {
-  providerKind: TelemetryProviderKind;
-  modelId: string;
+  provider: string;
+  model: string;
 }
 
 export interface UsageTelemetrySnapshot {
@@ -51,41 +50,12 @@ const TOKEN_COLUMNS = `
         ELSE total_tokens END) AS reportedTotalTokens,
       SUM(unknown_total) AS unknownTotalCount`;
 
-const sumKnown = (a: number | null, b: number | null) => (a === null || b === null ? null : a + b);
-
 export function queryModelUsageDays(db: DatabaseSync, now: Date): UsageTelemetryModelDay[] {
-  const rows = z.array(tokenRouteDay).parse(
+  return z.array(tokenRouteDay).parse(
     db
       .prepare(`SELECT day, provider, model, ${TOKEN_COLUMNS}
       FROM usage_daily WHERE day >= ? AND day <= ? GROUP BY day, provider, model`)
       .all(localDay(windowStart(now)), localDay(now)),
-  );
-  const merged = new Map<string, UsageTelemetryModelDay>();
-  for (const { provider, model, ...row } of rows) {
-    const route = telemetryModelRoute(provider, model);
-    const key = JSON.stringify([row.day, route.provider_kind, route.model_id]);
-    const previous = merged.get(key);
-    merged.set(
-      key,
-      previous === undefined
-        ? { ...row, providerKind: route.provider_kind, modelId: route.model_id }
-        : {
-            ...previous,
-            inputTokens: sumKnown(previous.inputTokens, row.inputTokens),
-            outputTokens: sumKnown(previous.outputTokens, row.outputTokens),
-            cacheReadTokens: sumKnown(previous.cacheReadTokens, row.cacheReadTokens),
-            cacheWriteTokens: sumKnown(previous.cacheWriteTokens, row.cacheWriteTokens),
-            totalTokens: sumKnown(previous.totalTokens, row.totalTokens),
-            reportedTotalTokens: previous.reportedTotalTokens + row.reportedTotalTokens,
-            unknownTotalCount: previous.unknownTotalCount + row.unknownTotalCount,
-          },
-    );
-  }
-  return [...merged.values()].sort(
-    (a, b) =>
-      a.day.localeCompare(b.day) ||
-      a.providerKind.localeCompare(b.providerKind) ||
-      a.modelId.localeCompare(b.modelId),
   );
 }
 

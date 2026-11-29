@@ -49,6 +49,4 @@ export const sessionsCss = {
 }
 .bh-session-failure-raw { white-space: pre-wrap; }
 `,
-  takeoverCard: `.bh-takeover-card .bh-note, .bh-private-input-card .bh-note, .bh-grant-request-card .bh-note { padding: 0; }
-`,
 };

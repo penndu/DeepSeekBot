@@ -4,7 +4,7 @@ import type { InboundMessaging, ExternalSource } from './inbound.js';
 import { createMessagingFeedback } from './feedback.js';
 import type { OperationalDatabaseModulePort } from '../database/owner.js';
 import { MessagingError, type MessagingAccount, type MessagingTarget } from './provider.js';
-import { PRIVATE_REFERENCE_IN_TEXT } from '../credentials/references.js';
+import { PRIVATE_REFERENCE_IN_TEXT } from '../kernel/private-references.js';
 import { sourceReplyCapability, type SourceReplyCapability } from './source-reply-capability.js';
 import type {
   MessagingGrant,

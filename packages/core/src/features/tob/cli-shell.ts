@@ -1,8 +1,8 @@
 import { spawn } from 'node:child_process';
 import { AsyncLocalStorage } from 'node:async_hooks';
 import { chmodSync, existsSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
-import { tmpdir } from 'node:os';
-import { delimiter, join } from 'node:path';
+import { homedir, tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import type { Context } from '@deepseek-ai/cordis';
 import {
@@ -13,6 +13,9 @@ import {
 } from '@deepseek-ai/dsh-shell';
 import { defineTool, type ToolDefinition, type ToolExecution } from '@deepseek-ai/dsh-tools';
 import { hostNodeEnv } from '../../execution/host-node-env.js';
+import type { EngineId } from '../../engines/engine-session.js';
+import { prependShellPath } from '../../kernel/shell-path.js';
+import { redactTobCliOutput } from '../../kernel/tob-cli-output.js';
 import { tobCliCommandSchema } from '../../kernel/tob-cli-request.js';
 import { TobError } from '../../tob/service.js';
 import { startTobCliBroker, type TobCliBrokerOptions } from './cli-broker.js';
@@ -45,14 +48,24 @@ export function cliModulePath(): string {
   if (existsSync(source)) return source;
   throw new Error('The managed Tobs CLI is unavailable; rebuild the Bundle.');
 }
-function makeShim(modulePath: string): { directory: string; remove(): void } {
-  const directory = mkdtempSync(join(tmpdir(), 'botharness-tob-cli-'));
+export function makeTobCliShim(
+  modulePath: string,
+  engine?: EngineId,
+): { directory: string; remove(): void } {
+  const parent = process.platform === 'linux' ? homedir() : tmpdir();
+  const directory = mkdtempSync(join(parent, '.botharness-tob-cli-'));
   const entry = join(directory, 'entry.mjs');
   const electronNode = hostNodeEnv({})['ELECTRON_RUN_AS_NODE'] === '1';
+  const scopedEngineEnv =
+    engine === undefined
+      ? ''
+      : `process.env.DEEPSEEKBOT_AGENT_TOKEN = process.env.DEEPSEEKBOT_AGENT_LEASE ?? '';
+delete process.env.DEEPSEEKBOT_AGENT_LEASE;
+${engine === 'codex' ? "process.env.DEEPSEEKBOT_AGENT_CALL_ID = process.env.CODEX_TOOL_CALL_ID ?? '';\n" : ''}`;
   try {
     writeFileSync(
       entry,
-      `import { runBotCreateCli } from ${JSON.stringify(pathToFileURL(modulePath).href)};\nprocess.exitCode = await runBotCreateCli(process.argv.slice(2), {\n  env: process.env,\n  stdout: text => process.stdout.write(text + '\\n'),\n  stderr: text => process.stderr.write(text + '\\n'),\n  readStdin: async () => { const chunks = []; for await (const chunk of process.stdin) chunks.push(chunk); return Buffer.concat(chunks).toString('utf8'); }\n});\n`,
+      `import { runBotCreateCli } from ${JSON.stringify(pathToFileURL(modulePath).href)};\n${scopedEngineEnv}process.exitCode = await runBotCreateCli(process.argv.slice(2), {\n  env: process.env,\n  stdout: text => process.stdout.write(text + '\\n'),\n  stderr: text => process.stderr.write(text + '\\n'),\n  readStdin: async () => { const chunks = []; for await (const chunk of process.stdin) chunks.push(chunk); return Buffer.concat(chunks).toString('utf8'); }\n});\n`,
       { mode: 0o400 },
     );
     writeFileSync(
@@ -88,7 +101,7 @@ export function installTobCliShell(
   const invocation = new AsyncLocalStorage<Invocation>();
   const shutdown = new AbortController();
   const active = new Set<() => Promise<void>>();
-  let shim: ReturnType<typeof makeShim> | undefined;
+  let shim: ReturnType<typeof makeTobCliShim> | undefined;
   ctx.on('tools/execute', async (execution, next) => {
     if (
       execution.name !== 'bash' &&
@@ -196,15 +209,10 @@ process.exitCode = await runBotCreateCli(process.argv.slice(1), {
                   reject(new TobError('request-too-large'));
                   return;
                 }
-                const scrub = (text: string) =>
-                  text
-                    .replaceAll(broker.token, '[redacted]')
-                    .replaceAll(encodeURIComponent(broker.token), '[redacted]')
-                    .replaceAll(broker.endpoint, '[scoped-cli]');
                 resolve({
                   exitCode: exitCode ?? 1,
-                  stdout: scrub(stdout),
-                  stderr: scrub(stderr),
+                  stdout: redactTobCliOutput(stdout, broker),
+                  stderr: redactTobCliOutput(stderr, broker),
                 });
               });
               child.stdin.on('error', () => {});
@@ -261,7 +269,7 @@ process.exitCode = await runBotCreateCli(process.argv.slice(1), {
         ...(spec.signal === undefined ? [] : [spec.signal]),
       ]);
       signal.throwIfAborted();
-      shim ??= makeShim(options.cliPath ?? cliModulePath());
+      shim ??= makeTobCliShim(options.cliPath ?? cliModulePath());
       const broker = await startTobCliBroker({ ...captured, signal });
       let closed: Promise<void> | undefined;
       const close = () =>
@@ -276,8 +284,7 @@ process.exitCode = await runBotCreateCli(process.argv.slice(1), {
       active.add(close);
       call.close.add(close);
       signal.addEventListener('abort', abort, { once: true });
-      const scrub = (text: string) =>
-        text.replaceAll(broker.token, '[redacted]').replaceAll(broker.endpoint, '[scoped-cli]');
+      const scrub = (text: string) => redactTobCliOutput(text, broker);
       try {
         signal.throwIfAborted();
         const env = { ...spec.env };
@@ -298,7 +305,7 @@ process.exitCode = await runBotCreateCli(process.argv.slice(1), {
             DEEPSEEKBOT_HOST_TOKEN: '',
             DEEPSEEKBOT_AGENT_ENDPOINT: broker.endpoint,
             DEEPSEEKBOT_AGENT_TOKEN: broker.token,
-            PATH: `${shim.directory}${delimiter}${env['PATH'] ?? process.env['PATH'] ?? ''}`,
+            PATH: prependShellPath(shim.directory, env['PATH'] ?? process.env['PATH'] ?? ''),
           },
         });
         const done = handle.done.then(close);

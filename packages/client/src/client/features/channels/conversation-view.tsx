@@ -36,7 +36,13 @@ import { rebaseChannelRefs } from '../../channel-refs.js';
 import { ChannelHeaderMenu, type ChannelMenuTrigger } from '../../human-channel-name.js';
 import type { NativeChatFailureText } from '../../channel-message-body.js';
 import { StreamReplies } from '../../stream-replies.js';
-import { botDmTitle, isBotDmChannel, isHumanReadOnlyDmChannel } from '../../channel-kind.js';
+import {
+  botDmTitle,
+  channelDisplayName,
+  isBotDmChannel,
+  isHumanReadOnlyDmChannel,
+  isPrivateAccessNoticeChannel,
+} from '../../channel-kind.js';
 import type { BotHarnessTranslate } from '../../locale.js';
 import type { NativeSessionCatalog } from '../../sessions-entry.js';
 import {
@@ -114,6 +120,7 @@ export function ConversationView({
   clientStore: store,
   conversationScope,
   messageHost,
+  connectionProgress,
   unavailable,
   onRetryConversation,
   openCompactSidebar,
@@ -132,6 +139,7 @@ export function ConversationView({
   clientStore: ClientStore;
   conversationScope: (node: ReactNode) => ReactNode;
   messageHost?: MessageHost | undefined;
+  connectionProgress?: ReactNode;
   unavailable: boolean;
   onRetryConversation?: (() => void) | undefined;
   openCompactSidebar?: Parameters<typeof CompactNavigationHeader>[0]['openSidebar'] | undefined;
@@ -250,6 +258,7 @@ export function ConversationView({
     channel?.type === 'dm' &&
     state.bots.find((candidate) => candidate.slug === channel.botSlug)?.deleted === true;
   const readOnlyDm = isHumanReadOnlyDmChannel(channel) || deletedBotDm;
+  const accessNotices = isPrivateAccessNoticeChannel(channel);
   const mutationLocked = readOnlyDm || channel?.readOnly === true;
   const composerQuotes = composerQuoteLabels(
     composerEdits.quoteTargets,
@@ -270,7 +279,7 @@ export function ConversationView({
         ? botDmTitle(channel, state.bots)
         : (bot?.displayName ??
           state.bots.find((candidate) => candidate.slug === channel.botSlug)?.displayName ??
-          channel.name)
+          channelDisplayName(channel, t))
       : (channel?.name ?? bot?.displayName ?? t('main.group.title'));
   const botActivity = bot === undefined ? undefined : personaBotActivity(state, bot);
   const channelBots =
@@ -778,6 +787,8 @@ export function ConversationView({
     timelineMessages,
   });
   const conversationPane = renderConversationPane({
+    connectionProgress:
+      docked && workspaceEnabled && channel?.type === 'dm' ? undefined : connectionProgress,
     header: {
       dock,
       profileMount,
@@ -833,6 +844,7 @@ export function ConversationView({
     restoreBlocked,
     readOnlyDm,
     deletedBotDm,
+    accessNotices,
     composerDraft,
     composerEdits,
     composerSubmissions,
@@ -882,6 +894,7 @@ export function ConversationView({
     actions,
     dockPanels,
     conversationPane,
+    connectionProgress,
     composerSessions,
     channel,
     conversationMount,

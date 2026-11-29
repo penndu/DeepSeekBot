@@ -1,5 +1,5 @@
-import type { ConnectionState } from '@botharness/host-client/client';
-import { ConnectionProgress, useConnectionProgress } from '../primitives/connection-progress';
+import { isHostReconnecting, type ConnectionState } from '@botharness/host-client/client-contract';
+import { ConnectionProgress, useConnectionPresence } from '../primitives/connection-progress';
 import { useIsFocused, useRouter } from 'expo-router';
 import { useHeaderHeight } from 'expo-router/react-navigation';
 import { StatusBar } from 'expo-status-bar';
@@ -43,6 +43,7 @@ export function HomeHeader({
   environment,
   connection,
   disruptedSince,
+  hasRoster = false,
   actions,
   search,
   bar,
@@ -53,6 +54,7 @@ export function HomeHeader({
   environment: ConversationEnvironment;
   connection?: ConnectionState | undefined;
   disruptedSince?: number | undefined;
+  hasRoster?: boolean | undefined;
   actions?: ReactNode;
   search?: ReactNode;
   bar?: ReactNode;
@@ -61,7 +63,12 @@ export function HomeHeader({
   children: ReactNode;
 }) {
   const t = useStrings();
-  const connectionLabel = useConnectionProgress(connection?.status, false, disruptedSince);
+  const { label: connectionLabel } = useConnectionPresence(
+    connection,
+    false,
+    disruptedSince,
+    hasRoster,
+  );
   const theme = useDesignTheme();
   const router = useRouter();
   const focused = useIsFocused();
@@ -137,7 +144,15 @@ export function HomeHeader({
           {title}
         </Text>
       ) : null}
-      <ConnectionProgress active={connectionLabel !== undefined} />
+      <ConnectionProgress
+        active={connectionLabel !== undefined}
+        label={
+          (hasRoster && isHostReconnecting(connection, hasRoster)) ||
+          (connection?.status === 'reconnecting' && connection.cause === 'live-route-lost')
+            ? connectionLabel
+            : undefined
+        }
+      />
       {showsName ? <ChevronDownIcon color={theme.color.muted} size={chip.chevron} /> : null}
     </Pressable>
   );

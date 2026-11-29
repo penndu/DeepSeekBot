@@ -24,6 +24,7 @@ export const { cloudState, directoryState, hostState, menus, rowProps } = {
   rowProps: new Map<string, Record<string, unknown>>(),
   hostState: {
     connecting: false,
+    reconnecting: false,
     removed: false,
     color: undefined as HostColorId | undefined,
     fontScale: 1,
@@ -190,7 +191,11 @@ export function mockHostSession() {
                 ? useSyncExternalStore(hostState.live.subscribe, hostState.live.getSnapshot)
                 : {
                     connection: {
-                      status: hostState.connecting ? 'connecting' : 'connected',
+                      status: hostState.reconnecting
+                        ? 'reconnecting'
+                        : hostState.connecting
+                          ? 'connecting'
+                          : 'connected',
                       route: '',
                     },
                     roster: hostState.connecting ? undefined : roster,

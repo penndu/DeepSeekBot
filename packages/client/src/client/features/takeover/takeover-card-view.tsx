@@ -1,9 +1,9 @@
 import type { ReactElement } from 'react';
 import * as stylex from '@stylexjs/stylex';
 import { InfoTip } from '../../ds/info-tip.js';
-import { requestCardStyles } from '../../ds/request-card.js';
-import { ActionButton } from '../../ds/action-button.js';
-import { Tag } from '../../ds/tag.js';
+import { hooked } from '../../ds/hooked.js';
+import { RequestCard, RequestHeading, requestCardStyles } from '../../ds/request-card.js';
+import { ActionButton, ActionGroup } from '../../ds/action-button.js';
 import type { BotHarnessTranslate } from '../../locale.js';
 import type { ChannelMessage } from '../../store.js';
 
@@ -38,14 +38,13 @@ export function renderTakeoverCard({
     minute: '2-digit',
   });
   return (
-    <div
-      className="bh-question-card bh-takeover-card"
+    <RequestCard
+      hook="bh-takeover-card"
       data-takeover-status={status}
       data-takeover-target={request.target}
     >
-      <div className="bh-private-input-heading">
-        <span {...stylex.props(requestCardStyles.label)}>
-          <span className="bh-grant-request-title">{request.title}</span>
+      <RequestHeading
+        info={
           <InfoTip
             label={t('takeover.details')}
             text={[
@@ -54,23 +53,22 @@ export function renderTakeoverCard({
               t('takeover.note'),
             ].join('\n')}
           />
-        </span>
-        <span role="status" className="bh-private-input-state">
-          <Tag tone={pending ? 'warning' : 'neutral'}>
-            {t(pending ? 'takeover.pending' : `takeover.outcome.${status}`)}
-          </Tag>
-        </span>
-      </div>
-      <div className="bh-question-prompt">{message.body}</div>
+        }
+        tone={pending ? 'warning' : 'neutral'}
+        pending={t(pending ? 'takeover.pending' : `takeover.outcome.${status}`)}
+      >
+        {request.title}
+      </RequestHeading>
+      <div {...hooked('bh-question-prompt', requestCardStyles.prompt)}>{message.body}</div>
       {pending ? (
         <>
-          <div className="bh-note">{t('takeover.passwordNote')}</div>
-          <div className="bh-message-card-actions">
-            <ActionButton icon="external-link" tone="primary" size="md" onClick={open}>
+          <div {...stylex.props(requestCardStyles.caption)}>{t('takeover.passwordNote')}</div>
+          <ActionGroup stack>
+            <ActionButton pill tone="primary" onClick={open}>
               {t('takeover.open')}
             </ActionButton>
             <ActionButton
-              icon="check"
+              pill
               busy={busy === 'done'}
               disabled={busy !== undefined || channelId === undefined}
               onClick={() => settle('done')}
@@ -78,7 +76,7 @@ export function renderTakeoverCard({
               {t('takeover.done')}
             </ActionButton>
             <ActionButton
-              icon="x"
+              pill
               busy={busy === 'failed'}
               disabled={busy !== undefined || channelId === undefined}
               onClick={() => settle('failed')}
@@ -86,26 +84,26 @@ export function renderTakeoverCard({
               {t('takeover.failed')}
             </ActionButton>
             <ActionButton
-              icon="archive"
+              pill
               busy={busy === 'cancelled'}
               disabled={busy !== undefined || channelId === undefined}
               onClick={() => settle('cancelled')}
             >
               {t('takeover.cancel')}
             </ActionButton>
-          </div>
+          </ActionGroup>
         </>
       ) : null}
       {unavailable && pending ? (
-        <div role="status" className="bh-note">
+        <div role="status" {...stylex.props(requestCardStyles.caption)}>
           {t('takeover.unavailable')}
         </div>
       ) : null}
       {error === undefined ? null : (
-        <div className="bh-error" role="alert">
+        <div {...stylex.props(requestCardStyles.caption, requestCardStyles.error)} role="alert">
           {error}
         </div>
       )}
-    </div>
+    </RequestCard>
   );
 }

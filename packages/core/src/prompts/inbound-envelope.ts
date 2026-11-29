@@ -1,4 +1,4 @@
-import { defaultPromptText } from '../prompts/prompt-parts.js';
+import { defaultPromptText } from './prompt-parts.js';
 
 export const GROUP_MENTION_REMINDER = '[Host Group mention reminder]';
 

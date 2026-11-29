@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import type {} from '@deepseek-ai/dsh-session-title';
-import { inboundSessionTitle } from '../runtime/inbound-envelope.js';
+import { inboundSessionTitle } from '../prompts/inbound-envelope.js';
 import { isSessionActivityName } from '../state/tool-activity.js';
 
 import {

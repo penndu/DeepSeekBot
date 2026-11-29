@@ -30,6 +30,7 @@ const PIN_ALIASES: Readonly<Record<string, string>> = {
   'environment-prompts': 'prompts',
   'environment-voice': 'voice',
   'environment-messaging': 'messaging',
+  'environment-appearance': 'host-looks',
 };
 
 export function settingsPinId(sectionId: string): string {
@@ -41,7 +42,7 @@ export function pinnedRows<Row extends { readonly id: string }>(
   rows: readonly Row[],
 ): Row[] {
   return pins.flatMap((pin) => {
-    const row = rows.find((candidate) => settingsPinId(candidate.id) === pin);
+    const row = rows.find((candidate) => settingsPinId(candidate.id) === settingsPinId(pin));
     return row === undefined ? [] : [row];
   });
 }

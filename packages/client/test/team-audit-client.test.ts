@@ -39,7 +39,7 @@ describe('private content audit client', () => {
     }));
     const view = await openPrivateContent(
       call,
-      { objectId: 'c1', kind: 'channel', name: 'Ops', ownerNames: [] },
+      { objectId: 'c1', kind: 'channel', name: 'Ops' },
       '  incident  ',
     );
     expect(call).toHaveBeenCalledWith(

@@ -10,11 +10,13 @@ import { BrandLogo } from './ds/brand-logo.js';
 import { Button } from './ds/button.js';
 import { ListCard, ListCardItem } from './ds/list-card.js';
 import { Note } from './ds/note.js';
+import { Tag } from './ds/tag.js';
 import { space } from './ds/tobs.stylex.js';
 import type { ConnectorsView } from './features/connectors/bridge.js';
 import { ConnectorLogo } from './features/connectors/logos.js';
 import type { BotHarnessTranslate } from './locale.js';
 import { MarketSectionHead } from './market-rankings.js';
+import { MarketSkillUpdateDialog } from './market-skill-update.js';
 import { marketplaceError } from './marketplace-feedback.js';
 import { marketplaceLanguage } from './marketplace-listing.js';
 import { useMountedResource } from './mounted-resource.js';
@@ -24,6 +26,7 @@ const LOGO = 32;
 const styles = stylex.create({
   mount: { display: 'contents' },
   section: { display: 'flex', flexDirection: 'column', gap: space.x3, minWidth: 0 },
+  title: { display: 'inline-flex', alignItems: 'center', gap: space.x2, minWidth: 0 },
 });
 
 export type MarketYoursActions = Pick<
@@ -31,6 +34,8 @@ export type MarketYoursActions = Pick<
   | 'marketplaceSkillAdded'
   | 'marketplaceSkillAddCandidates'
   | 'marketplaceSkillDetail'
+  | 'marketplaceSkillDiff'
+  | 'marketplaceSkillAdd'
   | 'connectorReconnect'
   | 'connectorLogos'
 >;
@@ -41,6 +46,9 @@ interface AddedSkill {
   id: string;
   name: string;
   targets: string[];
+  external?: string;
+  updates: { target: string; name: string }[];
+  unchecked: boolean;
 }
 
 export function needsReconnect(account: Pick<Account, 'status'>): boolean {
@@ -50,8 +58,18 @@ export function needsReconnect(account: Pick<Account, 'status'>): boolean {
 export function groupAddedSkills(skills: readonly MarketplaceSkillAdded[]): AddedSkill[] {
   const byId = new Map<string, AddedSkill>();
   for (const skill of skills) {
-    const entry = byId.get(skill.id) ?? { id: skill.id, name: skill.name, targets: [] };
+    const entry = byId.get(skill.id) ?? {
+      id: skill.id,
+      name: skill.name,
+      targets: [],
+      ...(skill.external === undefined ? {} : { external: skill.external }),
+      updates: [],
+      unchecked: false,
+    };
     if (!entry.targets.includes(skill.target)) entry.targets.push(skill.target);
+    if (skill.updateAvailable === true)
+      entry.updates.push({ target: skill.target, name: skill.name });
+    if (skill.updateCheck === 'unavailable') entry.unchecked = true;
     byId.set(skill.id, entry);
   }
   return [...byId.values()];
@@ -90,6 +108,7 @@ export function MarketYours({
   const [names, setNames] = useState<ReadonlyMap<string, string>>(new Map());
   const [busy, setBusy] = useState<string>();
   const [error, setError] = useState<unknown>();
+  const [updating, setUpdating] = useState<AddedSkill>();
   const list = new Intl.ListFormat(marketplaceLanguage(t) === 'zh' ? 'zh-CN' : 'en', {
     style: 'narrow',
   });
@@ -118,7 +137,16 @@ export function MarketYours({
   const reconnect = actions.connectorReconnect;
   const stale = reconnect === undefined ? [] : (view?.accounts.filter(needsReconnect) ?? []);
 
-  const open = (id: string) => {
+  const open = (skill: AddedSkill) => {
+    if (skill.updates.length > 0) {
+      setUpdating(skill);
+      return;
+    }
+    if (skill.external !== undefined) {
+      window.open(skill.external, '_blank', 'noopener,noreferrer');
+      return;
+    }
+    const id = skill.id;
     setError(undefined);
     setBusy(id);
     actions
@@ -188,23 +216,56 @@ export function MarketYours({
               <ListCardItem
                 key={skill.id}
                 leading={<BrandLogo src={undefined} size={LOGO} fallbackIcon="book-open" />}
-                title={skill.name}
+                title={
+                  skill.updates.length === 0 ? (
+                    skill.name
+                  ) : (
+                    <span {...stylex.props(styles.title)}>
+                      {skill.name}
+                      <Tag tone="info">{t('market.skills.update.badge')}</Tag>
+                    </span>
+                  )
+                }
                 summary={byline(t('market.all.kind.skill'), list.format(skill.targets.map(label)))}
                 action={{
-                  label: t('market.detail.open', { name: skill.name }),
+                  label:
+                    skill.updates.length > 0
+                      ? t('market.skills.update.openLabel', { name: skill.name })
+                      : skill.external !== undefined
+                        ? t('market.skills.openSource', { name: skill.name })
+                        : t('market.detail.open', { name: skill.name }),
                   disabled: busy === skill.id,
-                  onClick: () => open(skill.id),
+                  onClick: () => open(skill),
                 }}
-                data={{ 'data-market-yours': 'skill', 'data-market-skill': skill.name }}
+                data={{
+                  'data-market-yours': 'skill',
+                  'data-market-skill': skill.name,
+                  'data-market-skill-update': skill.updates.length > 0 ? 'available' : undefined,
+                }}
               />
             ))}
           </ListCard>
+          {added.some((skill) => skill.unchecked) ? (
+            <Note inset tone="subtle">
+              {t('market.skills.update.unavailable')}
+            </Note>
+          ) : null}
           {error === undefined ? null : (
             <Note inset tone="danger">
               {t('market.error.load', { error: marketplaceError(error, t) })}
             </Note>
           )}
         </section>
+      )}
+      {updating === undefined ? null : (
+        <MarketSkillUpdateDialog
+          copies={updating.updates}
+          label={label}
+          actions={actions}
+          t={t}
+          onClose={() => setUpdating(undefined)}
+          onUpdated={onChanged}
+        />
       )}
     </div>
   );

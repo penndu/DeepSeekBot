@@ -11,7 +11,7 @@ import { resolveGrants } from '../../kernel/grants.js';
 import { readMessagingIdentity } from '../identity.js';
 import { MessagingError } from '../provider.js';
 import { assertBehaviorCompatibility } from './behavior-compatibility.js';
-import { ownerActor, readSenderBlock } from './sender-blocks.js';
+import { personBlockApplies, senderBlocked } from './sender-blocks.js';
 import {
   behaviorPermissions,
   resolveBehaviorPermissions,
@@ -271,8 +271,11 @@ export function effectivePairingPermissions(
     binding.botSlug !== botSlug ||
     !platformPeople(binding.platform) ||
     (!options.includeBlocked &&
-      readSenderBlock(db, botSlug, binding.fingerprint, actorId) &&
-      !ownerActor(db, botSlug, binding.fingerprint, actorId))
+      (personBlockApplies(db, botSlug, binding, actorId) ||
+        senderBlocked(db, botSlug, {
+          fingerprint: binding.fingerprint,
+          actor: { kind: 'user', id: actorId },
+        })))
   )
     return empty;
   const pairings = (

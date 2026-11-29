@@ -7,8 +7,9 @@
 - `packages/core/src/credentials/{im-origin,private-inputs,private-input-account-operations,private-input-types}.ts`
 - `packages/core/src/runtime/bot-runtime.ts`
 - `packages/core/src/workspaces/tool-approval.ts`
-- `packages/core/src/features/approvals/tool-approval-{review,types}.ts`
+- `packages/core/src/workspaces/tool-approval-{review,types}.ts`
 - `packages/client/src/client/private-input-*`
+- `packages/host-protocol/src/private-input.ts`
 - `apps/mobile/src/host/private-input.ts`
 - `apps/mobile/src/ui/chat/private-input-card.tsx`
 - `apps/mobile/src/ui/private-input-form.tsx`
@@ -24,6 +25,7 @@
 ## Sub-features
 
 - Local Human DM and Group interaction can reuse an account with accepted IM context in the same turn.
+- A pending private input card can be the latest message in a Channel. The desktop Client loads the Channel list and renders the card when you open the DM.
 - Explicit IM selection retains source leases, same-account ambiguity and revocation checks.
 - Native approval waiting does not remove accepted local authority. Schedules reuse configured accounts in later turns.
 - IM-only multi-source refusals identify the `ask_secret` recovery path; configured reuse needs no Web notification address. A lookup miss returns saved account names without opening a card. An explicit collection can open a card, but repeating it in the same conversation within five minutes of cancellation is refused. Direct CLI calls retain the native approval pipeline and source checks.
@@ -60,6 +62,8 @@ node scripts/verify-app.mjs observe --name issue-2290
 The journey enters Messages and sends through the visible composer. Owner submission and approval use the existing authenticated bridge. The controlled Provider has no external network receiver. It records two live accepted IM sources during native `secret_cli` approval waiting, a local automatic origin, exactly one allowed-once native call and the committed result reply. Screenshots, accessibility snapshots, console and an allowlisted report remain under the named evidence directory. The command is `gh --version` with a synthetic `GH_TOKEN`: no GitHub auth state or production account is read or changed.
 
 The `baseline` argument expects the original refusal on a separately built base revision with the same fixture; use a fresh isolated home or its own synthetic account. Do not present a candidate-only run as a before/after proof.
+
+For #5793, reload the desktop Channel list after `ask_secret` opens a card. Open that DM and check that the password fields appear. You can also exercise the projected Host response and the unavailable-message state without model credentials through `packages/client/test/channel-user-question.test.ts`.
 
 Run the cross-module regression matrix for local DM, local Group, batch collection, steering, approval continuation, IM-only ambiguity, explicit source, revoked source, unaccepted history and later scheduled reuse:
 

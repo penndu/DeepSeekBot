@@ -28,7 +28,7 @@ import {
   type PersonaBotModelPlan,
 } from '../../models/presets.js';
 import { EngineRefusal } from '../../engines/engine-session.js';
-import { modelFailure } from '../../models/provider-bridge.js';
+import { modelFailure } from '../../engines/model-failure.js';
 import { RoutingGroupError } from '../../models/routing-groups.js';
 import { TeamError } from '../../team-policy/error.js';
 import { presetEnginesInput } from './inputs.js';

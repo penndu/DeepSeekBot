@@ -350,6 +350,17 @@ export function MarketAll({
           t={t}
           onClose={() => setSkill(undefined)}
           onAdded={() => setReload((value) => value + 1)}
+          onConnect={
+            view === undefined
+              ? undefined
+              : (service) => {
+                  setSkill(undefined);
+                  setApp({
+                    service,
+                    name: view.catalog.find((entry) => entry.service === service)?.name ?? service,
+                  });
+                }
+          }
         />
       )}
       {view === undefined || app === undefined ? null : (

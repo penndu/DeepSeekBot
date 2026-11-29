@@ -167,6 +167,9 @@ export const INBOX_OPTIONS = {
 } as const;
 
 export const MESSAGING_OPTIONS = {
+  'bot-slugs': { type: 'string' },
+  'contact-status': { type: 'string' },
+  contact: { type: 'string' },
   actor: { type: 'string' },
   'input-stdin': { type: 'boolean' },
   'read-mode': { type: 'string' },
@@ -249,6 +252,8 @@ export const PROMPT_PRESET_OPTIONS = {
 } as const;
 
 export const CONNECTOR_OPTIONS = {
+  explain: { type: 'boolean' },
+  choice: { type: 'string' },
   'client-id': { type: 'string' },
   'client-secret-stdin': { type: 'boolean' },
   'key-stdin': { type: 'boolean' },

@@ -23,10 +23,19 @@ export interface PrivateMessage {
   readonly body: string;
 }
 
+export interface PrivateMemoryFile {
+  readonly path: string;
+  readonly body: string;
+}
+
 export interface PrivateView {
   readonly viewId: string;
   readonly messages: readonly PrivateMessage[];
+  readonly description?: string;
+  readonly memoryFiles: readonly PrivateMemoryFile[];
 }
+
+export type PrivateTarget = Pick<PrivateObject, 'objectId' | 'kind' | 'name'>;
 
 export interface AuditRecord {
   readonly auditId: string;
@@ -135,9 +144,17 @@ export async function loadPrivatePage(
   return list(value?.['messages'], parsePrivateMessage);
 }
 
+function parseMemoryFile(value: unknown): PrivateMemoryFile | undefined {
+  const row = record(value);
+  const path = text(row?.['path']);
+  return path === undefined || row?.['binary'] === true
+    ? undefined
+    : { path, body: typeof row?.['body'] === 'string' ? row['body'] : '' };
+}
+
 export async function openPrivateContent(
   call: BridgeCall,
-  object: PrivateObject,
+  object: PrivateTarget,
   reason: string,
 ): Promise<PrivateView> {
   const value = record(
@@ -149,7 +166,13 @@ export async function openPrivateContent(
   );
   const viewId = text(value?.['viewId']);
   if (viewId === undefined) throw new Error('invalid privateContentOpen response');
-  return { viewId, messages: list(value?.['messages'], parsePrivateMessage) };
+  const description = text(record(record(value?.['object'])?.['profile'])?.['description']);
+  return {
+    viewId,
+    messages: list(value?.['messages'], parsePrivateMessage),
+    ...(description === undefined ? {} : { description }),
+    memoryFiles: list(value?.['memoryFiles'], parseMemoryFile),
+  };
 }
 
 export interface AuditPage {

@@ -12,7 +12,6 @@
       "insetInline: 8px",
       "width: 7px"
     ],
-    "packages/client/src/client/approval-mask.tsx": ["maxWidth: 420px"],
     "packages/client/src/client/approval-template-library.tsx": ["outlineOffset: -2"],
     "packages/client/src/client/bot-intro.tsx": [
       "gridTemplateColumns: 180px",
@@ -345,9 +344,7 @@
     "packages/client/src/client/features/channels/action-card-styles.ts": [
       "maxHeight: 420px",
       "maxWidth: 560px",
-      "minWidth: 340px",
-      "width: 380px",
-      "width: 520px"
+      "minWidth: 340px"
     ],
     "packages/client/src/client/features/channels/channel-sidebar-builtins.tsx": [
       "maxWidth: 160px",
@@ -559,14 +556,14 @@
       "height: 12px",
       "height: 16px",
       "height: 16px",
-      "height: 18px",
+      "height: 16px",
       "height: 18px",
       "height: 20px",
       "height: 34px",
       "height: 44px",
       "height: 8px",
       "minWidth: 16px",
-      "minWidth: 18px",
+      "minWidth: 16px",
       "padding: 14px",
       "padding: 7px",
       "right: -2px",
@@ -624,7 +621,6 @@
       "minHeight: 42px",
       "minWidth: 14px",
       "minWidth: 163px",
-      "minWidth: 340px",
       "minWidth: 96px",
       "outlineOffset: -2px",
       "outlineOffset: -2px",
@@ -1505,5 +1501,8 @@
   "scaledActionBox": {},
   "fixedButtonHeight": {},
   "unscaledLabelIcon": {},
+  "sheetSurface": {},
+  "sheetChoice": {},
+  "sheetHeader": {},
   "wrappingCapsule": {}
 }

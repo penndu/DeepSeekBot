@@ -17,6 +17,7 @@ import {
   blockConversationSource,
   blockSender,
   sourceBlocked,
+  personBlockApplies,
   senderBlocked,
   unblockConversationSource,
   unblockSender,
@@ -651,6 +652,7 @@ export function changeSenderAccess(
         capabilities: [],
         revision: pairing.revision + 1,
         reassignedAt: at,
+        ...(reviewer ? { chatScope: 'binding' } : {}),
         updatedAt: at,
         reviewedBy: reviewer ? 'paired-reviewer' : 'authenticated-web',
         reviewerActorId: reviewer?.actorId,
@@ -738,6 +740,7 @@ export function externalContactAccess(
   if (identity.revokedAt || !identity.enabled || !platformPeople(identity.platform))
     return { ...empty, status: 'unavailable' };
   if (
+    personBlockApplies(db, botSlug, identity, actorId) ||
     senderBlocked(db, botSlug, {
       fingerprint: identity.fingerprint,
       actor: { kind: 'user', id: actorId },

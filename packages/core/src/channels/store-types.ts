@@ -302,8 +302,11 @@ export interface ChannelStore {
     commits: ReadonlyArray<Omit<ChannelMemoryCommit, 'botSlug'>>;
   }): ChannelMessage[];
   appendSystemNotices?(
-    notices: ReadonlyArray<{ channelId: string; message: ChannelMessage }>,
-    commit: (database: DatabaseSync) => boolean,
+    prepare: (
+      database: DatabaseSync,
+      ensureHumanDm: (human: HumanContext, id: string, participants: string[]) => ChannelRecord,
+    ) => ReadonlyArray<{ channelId: string; message: ChannelMessage }> | undefined,
+    topics?: readonly string[],
   ): boolean;
   appendBotCreateAction?(input: {
     botSlug: string;

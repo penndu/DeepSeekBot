@@ -9,6 +9,9 @@ import {
   isLoopbackRoute,
   isTailscaleRoute,
 } from '@botharness/host-protocol/route';
+import { moveRoute, preferredRoutes } from '@botharness/host-client/learned-routes';
+import { shownHostName } from '@botharness/host-client/ui/design/host-look';
+import { useHostLook } from '../src/host/native-host-look';
 import { SHEET_GROUP } from '../src/ui/chat/sheet';
 import { space } from '../src/ui/design/tokens';
 import { SheetHeader } from '../src/ui/primitives/sheet-header';
@@ -27,19 +30,20 @@ export default function HostConnectionScreen() {
   const { hostId } = useLocalSearchParams<{ hostId?: string }>();
   const session = useHostSession(hostId);
   const host = session.hosts.find((item) => item.hostId === (hostId ?? session.saved?.hostId));
+  const look = useHostLook(host?.hostId);
   const automaticHint = host?.encryption?.privateRelay ? copy.privateAutomatic : copy.automatic;
   const client = session.client;
   const snapshot = useHostSnapshot(client);
   const [busy, setBusy] = useState<string>();
   const [preferenceFailed, setPreferenceFailed] = useState(false);
   const savingPreference = useRef(false);
-  const selectRoute = async (value: string) => {
-    if (savingPreference.current || !client?.setRoutePreference) return;
+  const saveSelection = async (save: () => Promise<void> | undefined) => {
+    if (savingPreference.current) return;
     savingPreference.current = true;
     setBusy('preference');
     setPreferenceFailed(false);
     try {
-      await client.setRoutePreference(value === 'automatic' ? undefined : value);
+      await save();
     } catch {
       setPreferenceFailed(true);
     } finally {
@@ -47,6 +51,9 @@ export default function HostConnectionScreen() {
       setBusy(undefined);
     }
   };
+  const selectRoute = (value: string) =>
+    saveSelection(() => client?.setRoutePreference?.(value === 'automatic' ? undefined : value));
+  const orderRoutes = (order: string[]) => saveSelection(() => client?.setRouteOrder?.(order));
   const [copied, setCopied] = useState<string>();
   const copiedTimer = useRef<ReturnType<typeof setTimeout>>(undefined);
   const mount = useMounted(() => () => clearTimeout(copiedTimer.current), []);
@@ -57,9 +64,14 @@ export default function HostConnectionScreen() {
   };
   const routes = (
     snapshot.routes ??
-    host?.routes.map((url) => ({ url, status: 'unchecked' as const })) ??
+    (host &&
+      preferredRoutes(host.routes, host.routeOrder).map((url) => ({
+        url,
+        status: 'unchecked' as const,
+      }))) ??
     []
   ).filter(({ url }) => host?.encryption?.loopback === 'encrypted' || !isLoopbackRoute(url));
+  const customOrder = ((snapshot.routeOrder ?? host?.routeOrder)?.length ?? 0) > 0;
   const hiddenActiveLoopback =
     host?.encryption?.loopback !== 'encrypted' &&
     snapshot.connection.status === 'connected' &&
@@ -67,7 +79,7 @@ export default function HostConnectionScreen() {
   const header = (
     <SheetHeader
       title={copy.title}
-      {...(host ? { subtitle: host.hostName } : {})}
+      {...(host ? { subtitle: shownHostName(look, host.hostName) } : {})}
       onClose={() => router.back()}
     />
   );
@@ -123,6 +135,15 @@ export default function HostConnectionScreen() {
                 onChange={(value) => void selectRoute(value)}
               />
             )}
+            {customOrder && client.setRouteOrder ? (
+              <SettingsRow
+                on={SHEET_GROUP}
+                icon="refresh"
+                title={copy.resetOrder}
+                testID="connection-reset-route-order"
+                onPress={busy ? undefined : () => void orderRoutes([])}
+              />
+            ) : null}
             {snapshot.routeChangePending ? (
               <SettingsRow on={SHEET_GROUP} title={copy.switchPending} control={{ kind: 'busy' }} />
             ) : null}
@@ -169,7 +190,8 @@ export default function HostConnectionScreen() {
             />
           </SettingsSection>
         ) : null}
-        {routes.map(({ url, status }, index) => {
+        {routes.map((route, index) => {
+          const { url, status } = route;
           const current =
             snapshot.connection.status === 'connected' && snapshot.connection.route === url;
           const [kind, icon] = isLanRoute(url)
@@ -186,20 +208,48 @@ export default function HostConnectionScreen() {
               key={url}
               title={kind}
               on={SHEET_GROUP}
-              {...(index === routes.length - 1 && snapshot.routePreference === undefined
+              {...(index === routes.length - 1 &&
+              snapshot.routePreference === undefined &&
+              !customOrder
                 ? { footer: automaticHint }
                 : {})}
             >
               <SettingsRow
                 on={SHEET_GROUP}
                 icon={icon}
-                title={current ? copy.current : copy[status]}
+                title={
+                  current
+                    ? copy.current
+                    : route.status === 'unreachable' && route.reason !== undefined
+                      ? copy.unreachableBecause(copy.failure[route.reason])
+                      : copy[status]
+                }
                 tone={
                   !current && (status === 'unreachable' || status === 'refused') ? 'danger' : 'fg'
                 }
                 detail={url}
                 control={busy === url ? { kind: 'busy' } : current ? { kind: 'check' } : undefined}
               />
+              {client?.setRouteOrder
+                ? ([-1, 1] as const).map((offset) => {
+                    if (!routes[index + offset]) return null;
+                    const title = offset < 0 ? copy.moveUp : copy.moveDown;
+                    const order = routes.map(({ url }) => url);
+                    return (
+                      <SettingsRow
+                        key={offset}
+                        on={SHEET_GROUP}
+                        icon={offset < 0 ? 'chevronUp' : 'chevronDown'}
+                        title={title}
+                        accessibilityLabel={`${title}, ${kind}, ${url}`}
+                        testID={`connection-move-route-${offset < 0 ? 'up' : 'down'}-${index}`}
+                        onPress={
+                          busy ? undefined : () => void orderRoutes(moveRoute(order, index, offset))
+                        }
+                      />
+                    );
+                  })
+                : null}
               <SettingsRow
                 on={SHEET_GROUP}
                 icon="copy"

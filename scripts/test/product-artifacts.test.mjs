@@ -2,6 +2,7 @@ import { createHash } from 'node:crypto';
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { runInNewContext } from 'node:vm';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
   productDsh,
@@ -307,9 +308,30 @@ describe('release composition', () => {
       expect(manifest.files).not.toContain('cordis.patch.yml');
     }
   });
+  it('keeps the bundled IM row distinct and defers to an enabled standalone receiver', () => {
+    const patch = parseProductComposition(
+      readFileSync(
+        new URL('../../packages/deepseekbot/cordis.im.patch.yml', import.meta.url),
+        'utf8',
+      ),
+    );
+    const product = patch
+      .flatMap((row) => row.insert)
+      .find((row) => row.name === productImProvider.name);
+    const standalone = { id: 'xmanrui-dsh-im', name: '@xmanrui/dsh-im' };
+    expect(product.id).toBe('botharness-im-provider');
+    const disabled = (data) => {
+      const ctx = { [Symbol.for('cordis.entry')]: { parent: { data } } };
+      return runInNewContext(product.disabled.__jsExpr, { ctx });
+    };
+    expect(disabled([standalone, product])).toBe(true);
+    expect(disabled([product, standalone])).toBe(true);
+    expect(disabled([product, { ...standalone, disabled: true }])).toBe(false);
+    expect(disabled([product])).toBe(false);
+  });
   it('refuses duplicates in a composed native Patch before a receiver can start', () => {
     const entries = [
-      { id: 'xmanrui-dsh-im', name: productImProvider.name },
+      { id: 'botharness-im-provider', name: productImProvider.name },
       { id: 'botharness-core', name: '@botharness/core' },
       { id: 'botharness-client', name: '@botharness/ui' },
       { id: 'botharness-browser', name: '@botharness/browser' },
@@ -329,7 +351,7 @@ describe('release composition', () => {
   });
   it('reads native JS tags as data and refuses dynamic component disabling without evaluating code', () => {
     const entries = parseProductComposition(
-      "- id: unrelated\n  name: native\n  disabled: !!js 'throw new Error(\"must not execute\")'\n- id: xmanrui-dsh-im\n  name: '@botharness/im-provider'\n- id: botharness-core\n  name: '@botharness/core'\n- id: botharness-client\n  name: '@botharness/ui'\n- id: botharness-browser\n  name: '@botharness/browser'\n- id: botharness-computer\n  name: '@botharness/computer'\n",
+      "- id: unrelated\n  name: native\n  disabled: !!js 'throw new Error(\"must not execute\")'\n- id: botharness-im-provider\n  name: '@botharness/im-provider'\n- id: botharness-core\n  name: '@botharness/core'\n- id: botharness-client\n  name: '@botharness/ui'\n- id: botharness-browser\n  name: '@botharness/browser'\n- id: botharness-computer\n  name: '@botharness/computer'\n",
     );
     expect(entries[0].disabled.__jsExpr).toContain('must not execute');
     expect(() => verifyProductComposition(entries)).not.toThrow();

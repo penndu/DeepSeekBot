@@ -134,7 +134,7 @@ export function SettingsListItem(props: SettingsRowProps) {
           ? {
               selected: selected ?? (control?.kind === 'check' ? true : undefined),
               expanded,
-              busy: control?.kind === 'busy' ? true : undefined,
+              busy: control?.kind === 'busy',
             }
           : { checked: toggle.value, disabled: !enabled }
       }

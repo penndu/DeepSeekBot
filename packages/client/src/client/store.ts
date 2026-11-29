@@ -1,3 +1,4 @@
+import type { PrivateAccessNoticeDetails } from '@botharness/host-protocol/private-access-notice';
 import type { OrchestratorRunner } from '@botharness/host-protocol/wire';
 import type {
   PersonaBotAttention,
@@ -196,6 +197,7 @@ export interface ToolApprovalRequestCard {
   cwd: string;
   input: string;
   botCreatePreview?: BotCreatePreview;
+  connectorRequest?: import('@botharness/host-client/shared/connector-request').ConnectorRequestView;
 }
 
 export type ApprovalCardView = import('../../../core/src/team/approval-contract.js').ApprovalCard;
@@ -262,6 +264,7 @@ export interface ChannelReaction {
 }
 
 export interface ChannelMessage {
+  unavailable?: true;
   genui?: ReturnType<typeof import('../../../core/src/channels/genui.js').parseGenuiContent>;
   genuiUnavailable?: true;
   genuiReply?: import('../../../core/src/channels/genui.js').GenuiMessageReply;
@@ -326,6 +329,8 @@ export interface ChannelMessage {
   };
   managementGrant?: import('@botharness/host-protocol/management-grant').ChannelManagementGrant;
   modelSwitch?: import('../../../core/src/channels/model-switch.js').ChannelModelSwitch;
+  privateAccessNotice?: true;
+  privateAccessNoticeDetails?: PrivateAccessNoticeDetails;
   toolAutoApproval?: import('../../../core/src/channels/channel.js').ChannelToolAutoApproval;
   voiceCallRecord?: import('../../../core/src/channels/voice-call-record.js').ChannelVoiceCallRecord;
   toolAutoApprovalPause?: import('../../../core/src/channels/channel.js').ChannelToolAutoApprovalPause;
@@ -346,7 +351,7 @@ export interface ChannelMessage {
   toolApprovalDecision?: ToolApprovalDecision;
   userQuestionRequest?: UserQuestionRequestCard;
   userQuestionResolution?: UserQuestionResolution;
-  privateInputRequest?: import('../../../core/src/credentials/contracts.js').PrivateInputCard;
+  privateInputRequest?: import('@botharness/host-protocol/private-input').PrivateInputCard;
   privateInputResolution?: import('../../../core/src/credentials/contracts.js').PrivateInputResolution;
   takeoverRequest?: import('../../../core/src/takeover/contracts.js').TakeoverRequestCard;
   takeoverResolution?: import('../../../core/src/takeover/contracts.js').TakeoverResolution;

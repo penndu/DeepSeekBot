@@ -116,8 +116,8 @@ function inspectPackageBoundaries(file, source, workspaces) {
       const direction = coreLayerImport(file, relativeTarget);
       if (direction) coreImports.set(direction, (coreImports.get(direction) ?? 0) + 1);
     }
-    if (input?.type === 'StringLiteral') {
-      const specifier = input.value;
+    if (staticSpecifier !== undefined) {
+      const specifier = staticSpecifier;
       const name = specifier.startsWith('@')
         ? specifier.split('/').slice(0, 2).join('/')
         : specifier.split('/')[0];

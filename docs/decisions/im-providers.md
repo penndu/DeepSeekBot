@@ -216,7 +216,7 @@ Enforced by: the `bridge_context` cases in `messaging-inbound.test.ts`, `messagi
 <a id="adr-0136"></a><a id="adr-0165"></a><a id="adr-0168"></a><a id="adr-0171"></a><a id="adr-0173"></a><a id="adr-0174"></a>
 _Formerly ADR-0136, 0165, 0168, 0171, 0173 and 0174._
 
-Two kinds of pairing, never implied by each other, both scoped to one Bot and its current Binding and never transferred across Bots, apps, rebinding or restored Profiles:
+Management pairing applies to one Bot and its current Binding. Chat pairing grants access according to [messaging decision 18](messaging.md#18-an-owner-approval-grants-chat-access-within-the-roles-bot-scope). Pairing review stays within the original Bot and App Binding.
 
 - **Management pairing** (`/pair` in a private DM on Lark, Slack or Discord): a deterministic control that creates no Source Event, Admission or wake. The authenticated Web Human approves it with an explicit selection of capabilities (`approve`, `reject`, `answer`, `save-rules`); nothing is preselected and the first applicant gets nothing special.
 - **Chat pairing** under the opt-in sender restriction (Lark, Slack and Discord DMs and group mentions): an unpaired request stores only metadata, approval assigns one primary behavior Role and sends a fixed "ask again" notice; the blocked instruction is never replayed.

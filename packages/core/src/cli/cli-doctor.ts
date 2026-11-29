@@ -7,6 +7,11 @@ import {
 } from '@botharness/host-protocol/host-compatibility';
 
 import type { DiagnosticLogList } from '../diagnostics/diagnostic-log.js';
+import { BUG_REPORT_ISSUE_BASE } from '@botharness/host-protocol/bug-report-issue';
+import {
+  connectionAnalysisPrompt,
+  readTobsVersion,
+} from '@botharness/host-protocol/connection-analysis';
 import type { BotCreateCliIo } from './bot-create-cli.js';
 import {
   diagnosticEnvironment,
@@ -33,7 +38,12 @@ export const DOCTOR_COMMANDS = [
   },
 ] as const;
 
-const ISSUE_URL = 'https://github.com/BotHarness/DeepSeekBot/issues/new?template=01-bug.yml';
+const CONNECTION_HINT =
+  'Possible causes include a DSH/Tobs version mismatch, a Tobs Plugin that did not load, or a lost connection. Collect the diagnostics in next before changing versions or restarting.';
+const IM_PROVIDER_CONFLICT =
+  'The running Host lists both standalone @xmanrui/dsh-im and Tobs as enabled in this Profile.';
+const IM_PROVIDER_RECOVERY =
+  'To switch to the Tobs Provider, schedule a restart, remove the standalone entry from this Profile and restart the same Profile. Keep the IM settings, credentials and history.';
 
 export const DOCTOR_GUIDE = [
   'Run every command with the same CLI that printed this report (deepseekbot, tobs, or npx -y @botharness/tobs).',
@@ -42,21 +52,61 @@ export const DOCTOR_GUIDE = [
   'For a failed update, read the file at last-update.logPath, then compare with the release notes: release-info.',
   'Never delete or edit files under DSH_HOME (chats, Memory, credentials). Copy the folder first if a fix has to touch it.',
   'Ask the Human before restarting, reinstalling, or changing settings, and report only what you verified.',
-  `If you cannot fix it: diagnostic-logs-export --out tobs-logs.zip, then help the Human open ${ISSUE_URL} with the versions above and attach the ZIP.`,
+  'For a Client that keeps reconnecting, inspect Host and Client logs and compare the versions. Use analysisPrompt to share a bounded excerpt with another assistant.',
+  `Report an issue at ${BUG_REPORT_ISSUE_BASE}. Review and attach the diagnostic bundle and relevant logs before submitting.`,
 ] as const;
 
 async function runningHostCompatibility(host: Awaited<ReturnType<typeof connectLiveHost>>) {
   try {
     const { bytes } = await host.http(HOST_COMPATIBILITY_PATH);
-    return readDshCompatibility(JSON.parse(Buffer.from(bytes).toString('utf8')));
+    const value: unknown = JSON.parse(Buffer.from(bytes).toString('utf8'));
+    return { compatibility: readDshCompatibility(value), tobsVersion: readTobsVersion(value) };
   } catch (error) {
     if (!(error instanceof CliLiveError || error instanceof SyntaxError)) throw error;
     return undefined;
   }
 }
 
+async function hasImProviderConflict(host: Awaited<ReturnType<typeof connectLiveHost>>) {
+  try {
+    const bundles = await host.rpc<unknown>('pluginManager/listBundles', {});
+    if (!Array.isArray(bundles)) return false;
+    const enabled = new Set(
+      bundles.flatMap((bundle: unknown) =>
+        typeof bundle === 'object' &&
+        bundle !== null &&
+        'enabled' in bundle &&
+        bundle.enabled === true &&
+        'name' in bundle &&
+        typeof bundle.name === 'string'
+          ? [bundle.name]
+          : [],
+      ),
+    );
+    return (
+      enabled.has('@xmanrui/dsh-im') &&
+      (enabled.has('@botharness/tobs') || enabled.has('deepseekbot'))
+    );
+  } catch (error) {
+    if (!(error instanceof CliLiveError)) throw error;
+    return false;
+  }
+}
+
+function followUpScope(
+  values: { home?: string; host?: string; 'token-file'?: string },
+  offline: boolean,
+): string {
+  const options: string[] = [];
+  if (!offline && values.host !== undefined) options.push('--host <Host origin>');
+  if (!offline && values['token-file'] !== undefined) options.push('--token-file <token file>');
+  if (values.home !== undefined) options.push('--home <DSH home>');
+  if (offline) options.push('--offline');
+  return options.length === 0 ? '' : ` ${options.join(' ')}`;
+}
+
 export async function runDoctor(
-  values: { offline?: boolean; home?: string; host?: string },
+  values: { offline?: boolean; home?: string; host?: string; 'token-file'?: string },
   io: BotCreateCliIo,
   connect: () => Promise<Awaited<ReturnType<typeof connectLiveHost>>>,
   now: () => number = Date.now,
@@ -86,6 +136,9 @@ export async function runDoctor(
   let source: 'host' | 'offline' = 'offline';
   let fallback: string | undefined;
   let runningDshVersion: string | undefined;
+  let outsideDshRange = false;
+  let runningTobsVersion: string | undefined;
+  let connectionFailure: string | undefined;
   let host: Awaited<ReturnType<typeof connect>> | undefined;
   if (values.offline === true) {
     fallback = 'offline-requested';
@@ -101,14 +154,10 @@ export async function runDoctor(
   } else {
     try {
       host = await connect();
-      const compatibility = await runningHostCompatibility(host);
+      const { compatibility, tobsVersion } = (await runningHostCompatibility(host)) ?? {};
       runningDshVersion = compatibility?.dshVersion;
-      if (compatibility?.supported === false) {
-        throw new CliLiveError(
-          'unsupported-dsh-version',
-          'This Tobs version does not support the running DSH.',
-        );
-      }
+      outsideDshRange = compatibility?.supported === false;
+      runningTobsVersion = tobsVersion;
       const { bytes } = await host.http(`/api/botharness/diagnostic-logs?${errorQuery}`);
       let parsed: unknown;
       try {
@@ -128,34 +177,23 @@ export async function runDoctor(
     } catch (error) {
       if (!(error instanceof CliLiveError)) throw error;
       fallback = error.code;
-      if (error.code === 'unsupported-dsh-version')
+      if (error.code === 'not-found' || (error.code === 'host-refused' && error.status === 404)) {
+        connectionFailure = 'The Host answered HTTP 404 for the Tobs diagnostic route.';
+        if (outsideDshRange) fallback = 'unsupported-dsh-version';
         checks.push(
           { id: 'host', status: 'ok' },
           {
             id: 'plugin',
             status: 'fail',
-            code: error.code,
-            dshVersion: runningDshVersion,
+            code: outsideDshRange ? 'unsupported-dsh-version' : 'plugin-not-loaded',
+            ...(runningDshVersion === undefined ? {} : { dshVersion: runningDshVersion }),
             supportedDshRange: TOBS_DSH_RANGE,
-            recommendedDshVersion: TOBS_DSH_RECOVERY_VERSION,
-            hint: `Back up the Profile, then roll back to DSH ${TOBS_DSH_RECOVERY_VERSION} and restart.`,
+            ...(outsideDshRange ? { recommendedDshVersion: TOBS_DSH_RECOVERY_VERSION } : {}),
+            hint: CONNECTION_HINT,
           },
         );
-      else if (
-        error.code === 'not-found' ||
-        (error.code === 'host-refused' && error.status === 404)
-      )
-        checks.push(
-          { id: 'host', status: 'ok' },
-          {
-            id: 'plugin',
-            status: 'fail',
-            code: 'plugin-not-loaded',
-            supportedDshRange: TOBS_DSH_RANGE,
-            hint: 'Check that Tobs is enabled in this Profile and restart. Read the Host log if the problem persists.',
-          },
-        );
-      else
+      } else {
+        connectionFailure = `The CLI could not read Tobs diagnostics from the Host (${error.code}).`;
         checks.push({
           id: 'host',
           status: 'fail',
@@ -164,10 +202,24 @@ export async function runDoctor(
           hint:
             error.code === 'host-unauthorized'
               ? 'The Host is running but refused the login; check --token-file or the Host address.'
-              : 'Start DSH (or check that it is still running) and that the address is right.',
+              : CONNECTION_HINT,
         });
+      }
     }
   }
+
+  const imProviderConflict =
+    host !== undefined &&
+    checks.some((check) => check.id === 'host' && check.status === 'ok') &&
+    (await hasImProviderConflict(host));
+  if (imProviderConflict)
+    checks.push({
+      id: 'im-provider',
+      status: 'warn',
+      code: 'standalone-im-provider-conflict',
+      detail: IM_PROVIDER_CONFLICT,
+      hint: IM_PROVIDER_RECOVERY,
+    });
 
   if (host !== undefined && source === 'host') {
     try {
@@ -223,20 +275,38 @@ export async function runDoctor(
   }
 
   const offline = source === 'offline';
-  return doctorReport({
+  const scope = followUpScope(values, offline);
+  const report = doctorReport({
     checks,
     errors,
     source,
     ...(fallback === undefined || !offline ? {} : { fallback }),
-    environment:
-      runningDshVersion === undefined
-        ? environment
-        : { ...environment, dshVersion: runningDshVersion },
+    environment: {
+      ...environment,
+      version: runningTobsVersion ?? environment.version,
+      ...(runningDshVersion === undefined ? {} : { dshVersion: runningDshVersion }),
+    },
     checkedAt: now(),
     next: [
-      `diagnostic-logs --kind error --limit 100${offline ? ' --offline' : ''}`,
-      'diagnostic-logs-export --out tobs-logs.zip',
+      `diagnostic-logs --kind error --limit 100${scope}`,
+      `diagnostic-logs-export --out tobs-logs.zip${scope}`,
+      `bug-report --title "${imProviderConflict ? 'Standalone IM Provider conflict' : 'Tobs Client connection failure'}" --out tobs-diagnostics.zip${scope}`,
+      'Copy analysisPrompt from this report, or rerun doctor with the same options and pipe to jq -r .analysisPrompt.',
     ],
     guide: DOCTOR_GUIDE,
   });
+  return {
+    ...report,
+    analysisPrompt: connectionAnalysisPrompt({
+      failure:
+        [connectionFailure, imProviderConflict ? IM_PROVIDER_CONFLICT : undefined]
+          .filter(Boolean)
+          .join(' ') ||
+        (errors?.entries.some((entry) => entry.code === 'activity-reconnecting')
+          ? 'The Client recorded an Activity reconnect in the last 24 hours.'
+          : 'The user reported a Client connection problem.'),
+      versions: report.versions,
+      logs: errors?.entries ?? [],
+    }),
+  };
 }

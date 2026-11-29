@@ -1,14 +1,5 @@
 {
   "upward": {
-    "packages/core/src/bots/registry.ts": {
-      "bots -> features/personabots": 1
-    },
-    "packages/core/src/credentials/secret-mcp.ts": {
-      "credentials -> runtime": 1
-    },
-    "packages/core/src/engines/engine-log.ts": {
-      "engines -> runtime": 1
-    },
     "packages/core/src/messaging/defaults.ts": {
       "messaging -> runtime": 1
     },
@@ -20,39 +11,6 @@
     },
     "packages/core/src/messaging/outbound.ts": {
       "messaging -> runtime": 1
-    },
-    "packages/core/src/portability/package.ts": {
-      "portability -> runtime": 1
-    },
-    "packages/core/src/push/source.ts": {
-      "push -> runtime": 1
-    },
-    "packages/core/src/state/tool-details.ts": {
-      "state -> runtime": 1
-    },
-    "packages/core/src/telemetry/bot-turn-spec.ts": {
-      "telemetry -> runtime": 1
-    },
-    "packages/core/src/telemetry/bot-turn.ts": {
-      "telemetry -> runtime": 1
-    },
-    "packages/core/src/voice/bridge.ts": {
-      "voice -> features/voice": 1
-    },
-    "packages/core/src/voice/call-http.ts": {
-      "voice -> features/voice": 1
-    },
-    "packages/core/src/workspaces/approval-reviewer.ts": {
-      "workspaces -> runtime": 1
-    },
-    "packages/core/src/workspaces/assignment-shell.ts": {
-      "workspaces -> runtime": 1
-    },
-    "packages/core/src/workspaces/orchestrator-file-tools.ts": {
-      "workspaces -> runtime": 1
-    },
-    "packages/core/src/workspaces/tool-approval.ts": {
-      "workspaces -> features/approvals": 3
     }
   },
   "feedbackEdges": {
@@ -60,29 +18,8 @@
       "attachments -> portability": 1,
       "attachments -> purge": 1
     },
-    "packages/core/src/attachments/http.ts": {
-      "attachments -> messaging": 1
-    },
-    "packages/core/src/attachments/lark-audio.ts": {
-      "attachments -> messaging": 1
-    },
-    "packages/core/src/attachments/voice-audio.ts": {
-      "attachments -> messaging": 1
-    },
-    "packages/core/src/attachments/wechat-audio.ts": {
-      "attachments -> messaging": 1
-    },
-    "packages/core/src/bots/creation.ts": {
-      "bots -> channels": 1
-    },
-    "packages/core/src/bots/tool-trace.ts": {
-      "bots -> credentials": 1
-    },
     "packages/core/src/channels/sqlite-store.message-payload.ts": {
       "channels -> messaging": 1
-    },
-    "packages/core/src/credentials/private-inputs.ts": {
-      "credentials -> channels": 1
     },
     "packages/core/src/marketplace/client.ts": {
       "marketplace -> bots": 1
@@ -94,20 +31,8 @@
     "packages/core/src/marketplace/uploaded-bots.ts": {
       "marketplace -> bots": 1
     },
-    "packages/core/src/memory/backup.ts": {
-      "memory -> portability": 1
-    },
     "packages/core/src/messaging/permissions/senders.ts": {
       "messaging -> cloud": 1
-    },
-    "packages/core/src/models/group-fallback.ts": {
-      "models -> engines": 1
-    },
-    "packages/core/src/models/presets.ts": {
-      "models -> engines": 1
-    },
-    "packages/core/src/models/provider-bridge.ts": {
-      "models -> engines": 1
     },
     "packages/core/src/purge/owner.ts": {
       "purge -> channels": 1
@@ -118,38 +43,14 @@
     "packages/core/src/purge/scopes.ts": {
       "purge -> channels": 1
     },
-    "packages/core/src/usage/telemetry.ts": {
-      "usage -> telemetry": 1
-    },
-    "packages/core/src/voice/calls-command.ts": {
-      "voice -> channels": 1
-    },
-    "packages/core/src/workspaces/approval-reviewer.ts": {
-      "workspaces -> credentials": 1
-    },
     "packages/core/src/workspaces/tool-approval-actor.ts": {
       "workspaces -> messaging": 1
-    },
-    "packages/core/src/workspaces/tool-approval.ts": {
-      "workspaces -> channels": 1
     }
   },
   "cyclicImports": {
     "packages/core/src/attachments/backup.ts": {
       "attachments -> portability": 1,
       "attachments -> purge": 1
-    },
-    "packages/core/src/attachments/http.ts": {
-      "attachments -> messaging": 1
-    },
-    "packages/core/src/attachments/lark-audio.ts": {
-      "attachments -> messaging": 1
-    },
-    "packages/core/src/attachments/voice-audio.ts": {
-      "attachments -> messaging": 1
-    },
-    "packages/core/src/attachments/wechat-audio.ts": {
-      "attachments -> messaging": 1
     },
     "packages/core/src/bots/bot-descriptor-sync.ts": {
       "bots -> marketplace": 1,
@@ -163,9 +64,6 @@
       "bots -> marketplace": 1,
       "bots -> memory": 1
     },
-    "packages/core/src/bots/creation.ts": {
-      "bots -> channels": 1
-    },
     "packages/core/src/bots/imports.ts": {
       "bots -> memory": 1
     },
@@ -173,21 +71,13 @@
       "bots -> memory": 1
     },
     "packages/core/src/bots/persona-bot.ts": {
-      "bots -> memory": 1,
-      "bots -> models": 2
-    },
-    "packages/core/src/bots/registry-model-links.ts": {
-      "bots -> models": 2
+      "bots -> memory": 1
     },
     "packages/core/src/bots/registry.ts": {
-      "bots -> memory": 1,
-      "bots -> models": 2
+      "bots -> memory": 1
     },
     "packages/core/src/bots/shared-presentation.ts": {
       "bots -> marketplace": 1
-    },
-    "packages/core/src/bots/tool-trace.ts": {
-      "bots -> credentials": 1
     },
     "packages/core/src/bots/zip-import.ts": {
       "bots -> marketplace": 1
@@ -211,7 +101,6 @@
     "packages/core/src/channels/channel-message-validation.ts": {
       "channels -> attachments": 1,
       "channels -> bots": 1,
-      "channels -> credentials": 2,
       "channels -> workspaces": 1
     },
     "packages/core/src/channels/channel-record.ts": {
@@ -273,62 +162,6 @@
     "packages/core/src/cloud/provider.ts": {
       "cloud -> messaging": 1
     },
-    "packages/core/src/credentials/private-inputs.ts": {
-      "credentials -> channels": 1
-    },
-    "packages/core/src/credentials/protected-execution.ts": {
-      "credentials -> execution": 1
-    },
-    "packages/core/src/credentials/secret-command.ts": {
-      "credentials -> execution": 1
-    },
-    "packages/core/src/credentials/secret-mcp.ts": {
-      "credentials -> execution": 1
-    },
-    "packages/core/src/credentials/web-locator.ts": {
-      "credentials -> bots": 1
-    },
-    "packages/core/src/devices/bot-connect-bridge.ts": {
-      "devices -> channels": 1
-    },
-    "packages/core/src/devices/bot-lan-bridge.ts": {
-      "devices -> channels": 1
-    },
-    "packages/core/src/devices/bot-tailnet-bridge.ts": {
-      "devices -> channels": 1
-    },
-    "packages/core/src/devices/encrypted-gateway.ts": {
-      "devices -> voice": 1
-    },
-    "packages/core/src/devices/mount-push.ts": {
-      "devices -> push": 2
-    },
-    "packages/core/src/engines/engine-account-bridge.ts": {
-      "engines -> models": 1,
-      "engines -> team": 1
-    },
-    "packages/core/src/engines/engine-memory-tools.ts": {
-      "engines -> memory": 1
-    },
-    "packages/core/src/engines/engine-plugin.ts": {
-      "engines -> memory": 1
-    },
-    "packages/core/src/engines/engine-quota.ts": {
-      "engines -> models": 1
-    },
-    "packages/core/src/engines/engine-selection-bridge.ts": {
-      "engines -> models": 1,
-      "engines -> team": 2
-    },
-    "packages/core/src/engines/engine-tool-gate.ts": {
-      "engines -> workspaces": 1
-    },
-    "packages/core/src/execution/member-confinement.ts": {
-      "execution -> workspaces": 3
-    },
-    "packages/core/src/execution/shell-reach.ts": {
-      "execution -> workspaces": 1
-    },
     "packages/core/src/marketplace/client.ts": {
       "marketplace -> bots": 1
     },
@@ -343,9 +176,6 @@
     "packages/core/src/marketplace/uploaded-bots.ts": {
       "marketplace -> bots": 1,
       "marketplace -> memory": 1
-    },
-    "packages/core/src/memory/backup.ts": {
-      "memory -> portability": 1
     },
     "packages/core/src/memory/file-http.ts": {
       "memory -> attachments": 1
@@ -375,9 +205,6 @@
     "packages/core/src/messaging/outbound-media.ts": {
       "messaging -> attachments": 4
     },
-    "packages/core/src/messaging/outbound-replies.ts": {
-      "messaging -> credentials": 1
-    },
     "packages/core/src/messaging/outbound.ts": {
       "messaging -> telemetry": 1
     },
@@ -387,19 +214,9 @@
     "packages/core/src/messaging/permissions/senders.ts": {
       "messaging -> cloud": 1
     },
-    "packages/core/src/models/group-fallback.ts": {
-      "models -> engines": 1
-    },
-    "packages/core/src/models/presets.ts": {
-      "models -> engines": 1
-    },
-    "packages/core/src/models/provider-bridge.ts": {
-      "models -> engines": 1
-    },
     "packages/core/src/portability/package.ts": {
       "portability -> attachments": 2,
       "portability -> bots": 3,
-      "portability -> memory": 1,
       "portability -> messaging": 1,
       "portability -> purge": 2
     },
@@ -419,39 +236,11 @@
     "packages/core/src/purge/scopes.ts": {
       "purge -> channels": 1
     },
-    "packages/core/src/push/source.ts": {
-      "push -> channels": 1
-    },
     "packages/core/src/skills/bot-skills.ts": {
       "skills -> memory": 1
     },
     "packages/core/src/skills/entries.ts": {
       "skills -> bots": 1
-    },
-    "packages/core/src/team/approvals.ts": {
-      "team -> workspaces": 1
-    },
-    "packages/core/src/team/bots.ts": {
-      "team -> bots": 3,
-      "team -> channels": 1
-    },
-    "packages/core/src/team/channel-bots.ts": {
-      "team -> messaging": 1
-    },
-    "packages/core/src/team/member-lifecycle.ts": {
-      "team -> workspaces": 1
-    },
-    "packages/core/src/team/private-content.ts": {
-      "team -> bots": 1
-    },
-    "packages/core/src/team/rate-limit.ts": {
-      "team -> devices": 1
-    },
-    "packages/core/src/team/speaker-policy.ts": {
-      "team -> messaging": 1
-    },
-    "packages/core/src/telemetry/bot-turn.ts": {
-      "telemetry -> usage": 1
     },
     "packages/core/src/telemetry/events.ts": {
       "telemetry -> marketplace": 1
@@ -462,20 +251,8 @@
     "packages/core/src/tob/service.ts": {
       "tob -> bots": 1
     },
-    "packages/core/src/usage/telemetry.ts": {
-      "usage -> telemetry": 1
-    },
-    "packages/core/src/voice/calls-command.ts": {
-      "voice -> channels": 1
-    },
     "packages/core/src/voice/messages.ts": {
       "voice -> attachments": 1
-    },
-    "packages/core/src/workspaces/approval-reviewer-settings.ts": {
-      "workspaces -> models": 1
-    },
-    "packages/core/src/workspaces/approval-reviewer.ts": {
-      "workspaces -> credentials": 1
     },
     "packages/core/src/workspaces/space-lifecycle.ts": {
       "workspaces -> bots": 1
@@ -488,9 +265,6 @@
     },
     "packages/core/src/workspaces/tool-approval-actor.ts": {
       "workspaces -> messaging": 1
-    },
-    "packages/core/src/workspaces/tool-approval.ts": {
-      "workspaces -> channels": 1
     }
   }
 }

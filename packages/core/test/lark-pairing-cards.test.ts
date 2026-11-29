@@ -1,3 +1,4 @@
+import { createBridgeMethods } from '../src/bridge/methods.js';
 import { OWNER_HUMAN_CONTEXT } from '../src/humans/context.js';
 import { afterEach, expect, it, vi } from 'vitest';
 import { createCore, type BotHarnessCore } from '../src/plugin.js';
@@ -558,5 +559,29 @@ it('refuses a stale Role revision and a changed receipt conversation before any 
   );
   expect(
     f.core.externalMessaging.pairing.list('ada').find((p) => p.actorId === 'ou_applicant')?.status,
+  ).toBe('pending');
+});
+
+it('refuses a pairing card decision from a person-blocked reviewer', async () => {
+  const f = await fixture();
+  await f.receiver.onEvent(event('ou_applicant', 'om_block_test'), { signal: f.receiver.signal });
+  await vi.waitFor(() => expect(f.deliveries).toHaveLength(1));
+  const bridge = createBridgeMethods(OWNER_HUMAN_CONTEXT, f.core);
+  const result = await bridge.externalContacts({});
+  if (!result.ok) throw new Error(result.error.code);
+  const reviewer = result.value.contacts.find(({ actorId }) => actorId === 'ou_reviewer');
+  if (!reviewer) throw new Error('Reviewer missing');
+  expect(
+    await bridge.externalContactBlock({
+      slug: 'ada',
+      contactId: reviewer.id,
+      blocked: true,
+    }),
+  ).toMatchObject({ ok: true });
+  const card = f.deliveries[0]!;
+  expect((await f.apply(card, 'ou_reviewer', 'reject-pairing')).status).toBe('refused');
+  expect(
+    f.core.externalMessaging.pairing.list('ada').find(({ actorId }) => actorId === 'ou_applicant')
+      ?.status,
   ).toBe('pending');
 });

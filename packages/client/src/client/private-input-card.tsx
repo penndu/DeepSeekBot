@@ -1,7 +1,9 @@
 import { observeHostResource } from './messaging-defaults-live.js';
-import { Tag } from './ds/tag.js';
+import * as stylex from '@stylexjs/stylex';
+import { hooked } from './ds/hooked.js';
+import { RequestCard, RequestHeading, requestCardStyles as styles } from './ds/request-card.js';
 import { Input } from './ds/input.js';
-import { ActionButton } from './ds/action-button.js';
+import { ActionButton, ActionGroup } from './ds/action-button.js';
 import { MethodRefused } from '@botharness/host-client/client';
 import { isConnectRoute } from '@botharness/host-protocol/route';
 import { BridgeCallError } from './bridge.js';
@@ -200,39 +202,40 @@ export function PrivateInputCard({
     }
   };
   return (
-    <form
-      ref={mount}
-      className="bh-question-card bh-private-input-card"
+    <RequestCard
+      as="form"
+      cardRef={mount}
+      hook="bh-private-input-card"
       autoComplete="off"
       onSubmit={(event) => {
         event.preventDefault();
         void settle(false);
       }}
     >
-      <div className="bh-private-input-heading">
-        <div className="bh-grant-request-title">{t('privateInput.title')}</div>
-        {status === 'pending' || status === 'configured' ? (
-          <span role="status" className="bh-private-input-state">
-            <Tag tone={status === 'pending' ? 'warning' : 'neutral'}>
-              {t(status === 'pending' ? 'privateInput.pending' : 'privateInput.received')}
-            </Tag>
-          </span>
-        ) : null}
-        <MessagingHelp title={t('privateInput.title')} text={details} t={t} />
-      </div>
-      <div className="bh-note">
+      <RequestHeading
+        info={<MessagingHelp title={t('privateInput.title')} text={details} t={t} />}
+        tone={status === 'pending' ? 'warning' : 'neutral'}
+        pending={
+          status === 'pending' || status === 'configured'
+            ? t(status === 'pending' ? 'privateInput.pending' : 'privateInput.received')
+            : undefined
+        }
+      >
+        {t('privateInput.title')}
+      </RequestHeading>
+      <div {...hooked('bh-question-prompt', styles.prompt)}>{request.purpose}</div>
+      <div {...stylex.props(styles.caption)}>
         {t('privateInput.account')}: {request.account}
       </div>
-      <div className="bh-question-prompt">{request.purpose}</div>
       {connectBlocked ? (
-        <div role="status" className="bh-note">
+        <div role="status" {...stylex.props(styles.caption)}>
           {t('privateInput.connectRefused')}
         </div>
       ) : null}
       {status === 'pending' && !connectBlocked ? (
         request.fields.map((field) => (
-          <div className="bh-question-item" key={field.id}>
-            <label htmlFor={id + field.id}>
+          <div {...hooked('bh-question-item', styles.group)} key={field.id}>
+            <label {...stylex.props(styles.caption)} htmlFor={id + field.id}>
               {field.label}
               {field.required ? ' *' : ''}
             </label>
@@ -248,7 +251,7 @@ export function PrivateInputCard({
           </div>
         ))
       ) : status === 'configured' || (status === 'pending' && connectBlocked) ? null : (
-        <div role="status" className="bh-note">
+        <div role="status" {...stylex.props(styles.caption)}>
           {status === 'loading'
             ? t('approval.loading')
             : status === 'cancelled'
@@ -257,30 +260,23 @@ export function PrivateInputCard({
         </div>
       )}
       {status === 'pending' ? (
-        <div className="bh-private-input-actions bh-message-card-actions">
+        <ActionGroup className="bh-private-input-actions" stack>
           <ActionButton
-            icon="check"
+            pill
             type="submit"
             tone="primary"
-            size="sm"
             busy={busy}
             disabled={disabled || connectBlocked}
           >
             {t('privateInput.submit')}
           </ActionButton>
-          <ActionButton
-            icon="x"
-            type="button"
-            size="sm"
-            disabled={disabled}
-            onClick={() => void settle(true)}
-          >
+          <ActionButton pill type="button" disabled={disabled} onClick={() => void settle(true)}>
             {t('privateInput.cancel')}
           </ActionButton>
-        </div>
+        </ActionGroup>
       ) : null}
       {refusalShown ? (
-        <div className="bh-error" role="alert">
+        <div {...stylex.props(styles.caption, styles.error)} role="alert">
           {t('privateInput.refused', {
             reason: refusal,
             detail: PRIVATE_SUBMISSION_REFUSALS.includes(refusal)
@@ -290,7 +286,7 @@ export function PrivateInputCard({
         </div>
       ) : null}
       {error && !routeRefused && !refusalShown ? (
-        <div className="bh-error" role="alert">
+        <div {...stylex.props(styles.caption, styles.error)} role="alert">
           {t('privateInput.error')}{' '}
           <ActionButton
             icon="refresh"
@@ -311,6 +307,6 @@ export function PrivateInputCard({
           t={t}
         />
       ) : null}
-    </form>
+    </RequestCard>
   );
 }

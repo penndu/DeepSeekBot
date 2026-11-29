@@ -383,17 +383,20 @@ it('reloads a member picked while a save is pending once the save lands', async 
   expect(effective()?.dataset['state']).toBe('denied');
 });
 
-it('derives visible sections from the viewer and defaults to the internal members section', () => {
+it('derives visible sections from the viewer and defaults the Owner to the overview', () => {
   const owner = { ...fakeTeamMode(), enabled: true } as never;
   const context = { view: owner, roles: [role()], members: [] };
   expect(visibleSections(context).map((section) => section.id)).toEqual([
+    'overview',
     'members',
+    'externalContacts',
+    'requests',
     'bots',
     'channels',
     'roles',
     'externalRoles',
   ]);
-  expect(resolveSection(context, undefined)?.id).toBe('members');
+  expect(resolveSection(context, undefined)?.id).toBe('overview');
   expect(resolveSection(context, 'channels')?.id).toBe('channels');
   const member = {
     ...fakeTeamMode({ kind: 'member', humanId: 'ann', permissions: [] }),
@@ -477,6 +480,14 @@ it('filters channels by visibility and shows the channel tabs with counts', asyn
     if (method === 'permissionCatalog') return { ok: true, value: catalog };
     if (method === 'members') return { ok: true, value: [] };
     if (method === 'channels') return { ok: true, value: { channels } };
+    if (method === 'channelWorkbenchDirectory')
+      return {
+        ok: true,
+        value: [
+          { id: 'g1', name: 'Lobby', visibility: 'public' },
+          { id: 'g2', name: 'Secret', visibility: 'private' },
+        ],
+      };
     if (method === 'channelGet') {
       const channel = channels.find((item) => item.id === args['channelId']);
       return {

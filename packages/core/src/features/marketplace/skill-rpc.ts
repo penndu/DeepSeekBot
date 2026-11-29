@@ -6,6 +6,7 @@ import type {
   MarketplaceSkillConflictChoice,
   MarketplaceSkillDetail,
   MarketplaceSkillPage,
+  MarketplaceSkillUpdateReview,
   MarketplaceSkillSection,
   MarketplaceSkillReview,
 } from '@botharness/host-protocol/marketplace-skill';
@@ -68,15 +69,20 @@ export const marketplaceSkillRpc = {
     return unwrapAsync(this.methods.marketplaceSkillReview({ id }));
   },
 
+  async marketplaceSkillDiff(target: string, name: string): Promise<MarketplaceSkillUpdateReview> {
+    return unwrapAsync(this.methods.marketplaceSkillDiff({ target, name }));
+  },
+
   async marketplaceSkillAdd(
     id: string,
     reviewId: string,
     bots?: string[],
     global?: boolean,
     onConflict?: MarketplaceSkillConflictChoice,
+    update?: boolean,
   ): Promise<MarketplaceSkillAddResult> {
     return unwrapAsync(
-      this.methods.marketplaceSkillAdd({ id, reviewId, bots, global, onConflict }),
+      this.methods.marketplaceSkillAdd({ id, reviewId, bots, global, onConflict, update }),
     );
   },
 } satisfies ThisType<BridgeRpcReceiver>;

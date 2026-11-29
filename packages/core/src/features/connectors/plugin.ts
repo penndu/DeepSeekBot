@@ -3,9 +3,12 @@ import type { IncomingMessage, ServerResponse } from 'node:http';
 import type { Context } from '@deepseek-ai/cordis';
 import type { Agent } from '@deepseek-ai/dsh-agent';
 import * as mcpClient from '@deepseek-ai/dsh-mcp-client';
-import { defineTool } from '@deepseek-ai/dsh-tools';
+import { defineTool, type ToolExecution } from '@deepseek-ai/dsh-tools';
 
 import { CONNECTOR_CATALOG, matchesCatalog } from '../../connectors/catalog.js';
+import { COMPOSIO_EXECUTE_TOOL } from '../../kernel/composio-tool-effects.js';
+import type { BotHarnessCore } from '../../plugin-types.js';
+import type { ChannelToolApproval } from '../../workspaces/tool-approval.js';
 import { GOOGLE_STATE_PREFIX, googleRedirectUri } from '../../connectors/google-oauth.js';
 import {
   CONNECTOR_MCP_SERVER,
@@ -14,6 +17,7 @@ import {
   STALE_SIGN_IN_REFUSAL,
   REMOTE_MCP_TOOL_PREFIX,
   connectorToolDenial,
+  composioCallAccounts,
   composioWriteInput,
   remoteMcpServerName,
   remoteMcpServerNames,
@@ -24,11 +28,9 @@ import {
   ConnectorError,
   type ConnectorApp,
   type ConnectorService,
+  type ConnectorSessionScope,
 } from '../../connectors/service.js';
 import type { ConnectorAccess } from '../../connectors/store.js';
-import { COMPOSIO_EXECUTE_TOOL } from '../../kernel/composio-tool-effects.js';
-import type { BotHarnessCore } from '../../plugin-types.js';
-import type { ChannelToolApproval } from '../../workspaces/tool-approval.js';
 import { googleToolNames, mountGoogleTools } from './google-tools.js';
 
 type Fiber = ReturnType<Context['plugin']>;
@@ -45,6 +47,8 @@ interface RemoteMount {
 interface Mounted {
   botSlug: string;
   agentCtx: Context;
+  scope: ConnectorSessionScope;
+  composioScope: string | undefined;
   signature: string | undefined;
   fiber: Fiber | undefined;
   remote: Map<string, RemoteMount>;
@@ -173,13 +177,90 @@ function remoteSignature(connection: { url: string; headers: Record<string, stri
 export function connectorAccessMap(
   service: Pick<ConnectorService, 'forBot'>,
   botSlug: string,
+  scope?: ConnectorSessionScope,
 ): Record<string, ConnectorAccess> {
   const access: Record<string, ConnectorAccess> = {};
-  for (const connector of service.forBot(botSlug)) {
+  for (const connector of service.forBot(botSlug, scope)) {
     if (connector.status !== 'active' || connector.provider !== 'composio') continue;
     access[connector.service] = access[connector.service] === 'read' ? 'read' : connector.access;
   }
   return access;
+}
+
+export function composioAuthorizationScope(
+  service: ConnectorService,
+  botSlug: string,
+  scope: ConnectorSessionScope,
+): string {
+  return JSON.stringify(
+    service
+      .forBot(botSlug, scope)
+      .filter((account) => account.provider === 'composio' && account.status === 'active')
+      .map(({ accountId, access }) => [accountId, access, service.account(accountId)?.revision]),
+  );
+}
+
+type ComposioApproval = Pick<ChannelToolApproval, 'ask' | 'track' | 'executionGuard'>;
+
+export async function runComposioInvocation<T>({
+  service,
+  botSlug,
+  scope,
+  execution,
+  approve,
+  authorize,
+  dispatch,
+}: {
+  service: ConnectorService;
+  botSlug: string;
+  scope: ConnectorSessionScope;
+  execution: ToolExecution;
+  approve: ComposioApproval | undefined;
+  authorize: () => Record<string, ConnectorAccess>;
+  dispatch: (claim: () => (() => void) | undefined) => Promise<T>;
+}): Promise<T> {
+  const { name, agent, arguments: args, callId, signal } = execution;
+  const access = authorize();
+  const dispatchOnce = (checkApproval?: () => void) =>
+    dispatch(() => {
+      authorize();
+      checkApproval?.();
+      const accounts = service
+        .forBot(botSlug, scope)
+        .filter((account) => account.provider === 'composio' && account.status === 'active')
+        .map((account) => ({
+          ...account,
+          externalId: service.account(account.accountId)?.externalId,
+        }));
+      return service.consumeOnce(
+        botSlug,
+        scope.sessionId,
+        composioCallAccounts(name, args, accounts),
+      );
+    });
+  const input = composioWriteInput(name, args, access);
+  if (input === undefined) return dispatchOnce();
+  if (approve === undefined || agent === undefined)
+    throw new Error('Human Tool Approval is unavailable.');
+  const tracked = { ...execution, name: COMPOSIO_EXECUTE_TOOL, arguments: input };
+  const untrack = approve.track(tracked, 'each-use', false, undefined, undefined, {
+    requireExplicitApproval: true,
+    authorizationScope: () => composioAuthorizationScope(service, botSlug, scope),
+  });
+  if (untrack === undefined) throw new Error('Human Tool Approval is unavailable.');
+  try {
+    const outcome = await approve.ask({ agent, toolName: tracked.name, callId, signal });
+    if (outcome !== 'allowed-once')
+      throw new Error(`Human Tool Approval was ${outcome ?? 'unavailable'}.`);
+    signal.throwIfAborted();
+    const guard = approve.executionGuard(agent, callId);
+    return await dispatchOnce(() => {
+      if (guard?.(tracked.name, input) !== true)
+        throw new Error('Tool Approval changed before execution.');
+    });
+  } finally {
+    untrack();
+  }
 }
 
 export function connectorCatalogFor(
@@ -188,12 +269,13 @@ export function connectorCatalogFor(
   configured: boolean,
   query?: string,
   apps?: readonly ConnectorApp[],
+  scope?: ConnectorSessionScope,
 ) {
-  const granted = service.forBot(botSlug);
+  const granted = service.forBot(botSlug, scope);
   const grantedIds = new Set(granted.map((connector) => connector.accountId));
   const google = new Map(
     service
-      .googleForBot(botSlug)
+      .googleForBot(botSlug, scope)
       .map((connector) => [connector.accountId, googleToolNames(connector.access)]),
   );
   const requestable = service
@@ -276,8 +358,7 @@ export function mountConnectors(
   core: Pick<BotHarnessCore, 'contributeBotAgentSetup' | 'ownership'>,
   service: ConnectorService,
   callback?: ReturnType<typeof connectorCallback>,
-  approval: () => Pick<ChannelToolApproval, 'ask' | 'track' | 'executionGuard'> | undefined = () =>
-    undefined,
+  approval: () => ComposioApproval | undefined = () => undefined,
 ): void {
   const mounted = new Map<Agent, Mounted>();
   if (callback !== undefined) mountCallback(ctx, service, callback);
@@ -285,7 +366,7 @@ export function mountConnectors(
     if (entry.renew !== undefined) clearTimeout(entry.renew);
     entry.renew = undefined;
     const granted = service
-      .forBot(entry.botSlug)
+      .forBot(entry.botSlug, entry.scope)
       .filter((connector) => connector.provider === 'mcp' && connector.status === 'active');
     const names = remoteMcpServerNames(granted);
     let renewAt: number | undefined;
@@ -360,9 +441,10 @@ export function mountConnectors(
       if (entry.disposed) return;
       if (entry.retry !== undefined) clearTimeout(entry.retry);
       entry.retry = undefined;
+      const authorization = composioAuthorizationScope(service, entry.botSlug, entry.scope);
       let session: Awaited<ReturnType<ConnectorService['session']>>;
       try {
-        session = await service.session(entry.botSlug);
+        session = await service.session(entry.botSlug, entry.scope);
       } catch (error) {
         ctx.logger.warn(
           'botharness: connector session unavailable %j',
@@ -375,12 +457,26 @@ export function mountConnectors(
           }, SESSION_RETRY_MS);
         return;
       }
-      if (entry.disposed || session?.signature === entry.signature) return;
+      if (
+        entry.disposed ||
+        authorization !== composioAuthorizationScope(service, entry.botSlug, entry.scope)
+      )
+        return;
+      if (session !== undefined && session.signature === entry.signature) {
+        entry.composioScope = authorization;
+        return;
+      }
       const previous = entry.fiber;
       entry.fiber = undefined;
-      entry.signature = session?.signature;
+      entry.signature = undefined;
+      entry.composioScope = undefined;
       if (previous !== undefined) await Promise.resolve(previous.dispose()).catch(() => undefined);
-      if (session === undefined || entry.disposed) return;
+      if (
+        session === undefined ||
+        entry.disposed ||
+        authorization !== composioAuthorizationScope(service, entry.botSlug, entry.scope)
+      )
+        return;
       entry.fiber = entry.agentCtx.plugin(mcpClient, {
         transport: 'streamable-http',
         serverName: CONNECTOR_MCP_SERVER,
@@ -388,6 +484,8 @@ export function mountConnectors(
         headers: session.headers,
         toolCallTimeoutMs: 120_000,
       });
+      entry.signature = session.signature;
+      entry.composioScope = authorization;
     });
     return entry.queue;
   };
@@ -401,10 +499,10 @@ export function mountConnectors(
   ctx.tools.guard(({ name, agent }) => {
     if (!name.startsWith(REMOTE_MCP_TOOL_PREFIX)) return undefined;
     const entry = agent === undefined ? undefined : mounted.get(agent);
-    if (entry === undefined) return 'App connection tools run only inside a Bot conversation.';
+    if (entry === undefined) return 'App connection tools run only inside a Bot Session.';
     const active = new Map(
       service
-        .forBot(entry.botSlug)
+        .forBot(entry.botSlug, entry.scope)
         .filter((connector) => connector.status === 'active')
         .map((connector) => [connector.accountId, connector] as const),
     );
@@ -416,7 +514,7 @@ export function mountConnectors(
         const refusal: string | undefined =
           account?.revision !== mount.revision
             ? STALE_SIGN_IN_REFUSAL
-            : connector.access === 'read' && account?.access === undefined
+            : connector.access === 'read' && account?.access !== 'read'
               ? LEGACY_READ_REFUSAL
               : undefined;
         return [[serverName, refusal] as const];
@@ -426,159 +524,234 @@ export function mountConnectors(
   });
   ctx.tools.guard(({ name, agent, arguments: args }) => {
     if (!name.startsWith(CONNECTOR_TOOL_PREFIX)) return undefined;
-    const botSlug =
-      agent === undefined ? undefined : core.ownership.resolve(agent.session.id)?.botSlug;
-    if (botSlug === undefined) return 'App connection tools run only inside a Bot conversation.';
-    return connectorToolDenial(name, args, connectorAccessMap(service, botSlug));
+    const entry = agent === undefined ? undefined : mounted.get(agent);
+    if (entry === undefined) return 'App connection tools run only inside a Bot Session.';
+    const denial = connectorToolDenial(
+      name,
+      args,
+      connectorAccessMap(service, entry.botSlug, entry.scope),
+    );
+    if (denial !== undefined) return denial;
+    return composioAuthorizationScope(service, entry.botSlug, entry.scope) !== entry.composioScope
+      ? STALE_SIGN_IN_REFUSAL
+      : undefined;
   });
   ctx.on(
     'tools/execute',
     async (execution, next) => {
-      const { name, agent, arguments: args, callId, signal } = execution;
-      if (!name.startsWith(CONNECTOR_TOOL_PREFIX)) return next();
+      const { name, agent, arguments: args, signal } = execution;
+      const composio = name.startsWith(CONNECTOR_TOOL_PREFIX);
+      if (!composio && !name.startsWith(REMOTE_MCP_TOOL_PREFIX)) return next();
       const owner = agent === undefined ? undefined : core.ownership.resolve(agent.session.id);
       if (agent === undefined || owner === undefined)
-        throw new Error('App connection tools run only inside a Bot conversation.');
-      const access = connectorAccessMap(service, owner.botSlug);
-      const denial = connectorToolDenial(name, args, access);
-      if (denial !== undefined) throw new Error(denial);
-      const input = composioWriteInput(name, args, access);
-      if (input === undefined) return next();
-
-      const broker = approval();
-      const authorizationScope = () =>
-        JSON.stringify(
-          service
-            .forBot(owner.botSlug)
-            .filter((account) => account.provider === 'composio' && account.status === 'active')
-            .map(({ accountId, access }) => [
-              accountId,
-              access,
-              service.account(accountId)?.revision,
-            ]),
-        );
-      const tracked = { ...execution, name: COMPOSIO_EXECUTE_TOOL, arguments: input };
-      const untrack = broker?.track(tracked, 'each-use', false, undefined, undefined, {
-        requireExplicitApproval: true,
-        authorizationScope,
-      });
-      if (broker === undefined || untrack === undefined)
-        throw new Error('Human Tool Approval is unavailable.');
-      try {
-        const outcome = await broker.ask({ agent, toolName: tracked.name, callId, signal });
-        if (outcome !== 'allowed-once')
-          throw new Error(`Human Tool Approval was ${outcome ?? 'unavailable'}.`);
+        throw new Error('App connection tools run only inside a Bot Session.');
+      const entry = mounted.get(agent);
+      if (entry === undefined && owner.rootRole === 'assignment')
+        throw new Error('App connection tools require an Assignment capability ceiling.');
+      const scope = entry?.scope ?? { sessionId: agent.session.id };
+      if (!composio) {
+        const account =
+          entry === undefined
+            ? undefined
+            : [...entry.remote].find(([serverName]) =>
+                name.startsWith(`mcp__${serverName}__`),
+              )?.[1];
+        if (
+          account === undefined ||
+          !service
+            .forBot(owner.botSlug, scope)
+            .some((grant) => grant.accountId === account.accountId) ||
+          service.account(account.accountId)?.revision !== account.revision
+        )
+          throw new Error(STALE_SIGN_IN_REFUSAL);
         signal.throwIfAborted();
-        if (broker.executionGuard(agent, callId)?.(tracked.name, input) !== true)
-          throw new Error('Tool Approval changed before execution.');
-        return await next();
-      } finally {
-        untrack();
+        const finish = service.consumeOnce(
+          owner.botSlug,
+          scope.sessionId,
+          new Set([account.accountId]),
+        );
+        try {
+          return await next();
+        } finally {
+          finish?.();
+        }
       }
+      const authorize = () => {
+        signal.throwIfAborted();
+        const access = connectorAccessMap(service, owner.botSlug, scope);
+        const denial = connectorToolDenial(name, args, access);
+        if (denial !== undefined) throw new Error(denial);
+        if (
+          entry !== undefined &&
+          entry.composioScope !== composioAuthorizationScope(service, owner.botSlug, scope)
+        )
+          throw new Error(STALE_SIGN_IN_REFUSAL);
+        return access;
+      };
+      return runComposioInvocation({
+        service,
+        botSlug: owner.botSlug,
+        scope,
+        execution,
+        authorize,
+        approve: approval(),
+        async dispatch(claim) {
+          const finish = claim();
+          try {
+            return await next();
+          } finally {
+            finish?.();
+          }
+        },
+      });
     },
     { global: true },
   );
   ctx.effect(
     () =>
       core.contributeBotAgentSetup((agentCtx, agent, info) => {
-        if (info.rootRole !== 'orchestrator') return;
+        const ceiling = info.rootRole === 'assignment' ? (info.connectorCeiling ?? []) : undefined;
+        if (ceiling?.length === 0) return;
+        const scope = {
+          sessionId: agent.session.id,
+          ...(ceiling === undefined ? {} : { ceiling: [...ceiling] }),
+        };
         const live = (call: { agent?: Agent }) =>
           call.agent === agent && ctx.agents.get(agent.id) === agent;
         agentCtx.effect(
-          () => mountGoogleTools({ agentCtx, service, botSlug: info.botSlug, live, approval }),
+          () =>
+            mountGoogleTools({
+              agentCtx,
+              service,
+              botSlug: info.botSlug,
+              live,
+              approval,
+              scope,
+            }),
           'botharness: Google Workspace tools',
         );
-        agentCtx.tools.register(
-          defineTool({
-            name: 'connector_catalog',
-            description:
-              'List the apps (App connections such as Gmail, Google Calendar, Drive, Notion, Slack, GitHub) you can use for the user, the Host accounts you could ask for, and the services the Owner could connect. Call it whenever the user asks what you can do, or asks for something in an outside app ("check my email", "我明天有什么会") before saying you cannot. Pass query with the user\'s words to search every app Composio supports (about 2,000); English words such as "email" or "crm" match best. It returns what to do next.',
-            parameters: {
-              query: {
-                type: 'string',
-                description: 'Optional words from the request, for example "email" or "日历".',
+        if (info.rootRole === 'orchestrator')
+          agentCtx.tools.register(
+            defineTool({
+              name: 'connector_catalog',
+              description:
+                'List the apps (App connections such as Gmail, Google Calendar, Drive, Notion, Slack, GitHub) you can use for the user, the Host accounts you could ask for, and the services the Owner could connect. Call it whenever the user asks what you can do, or asks for something in an outside app ("check my email", "我明天有什么会") before saying you cannot. Pass query with the user\'s words to search every app Composio supports (about 2,000); English words such as "email" or "crm" match best. It returns what to do next.',
+              parameters: {
+                query: {
+                  type: 'string',
+                  description: 'Optional words from the request, for example "email" or "日历".',
+                },
               },
-            },
-            output: {
-              schema: { type: 'string' },
-              render: (_args, value) => [{ type: 'text', text: value }],
-            },
-            execute: async (args, call) => {
-              if (!live(call)) throw new Error('connector_catalog: this conversation ended');
-              const configured = (await service.view()).configured;
-              const found = await service.searchApps(args.query ?? '').catch(() => undefined);
-              return JSON.stringify(
-                connectorCatalogFor(service, info.botSlug, configured, args.query, found?.apps),
-              );
-            },
-          }),
-        );
-        agentCtx.tools.register(
-          defineTool({
-            name: 'connector_request',
-            description:
-              'Ask the Owner to let you use one connected account listed as requestable by connector_catalog. The Owner approves or rejects it on a card that shows your reason. Ask for read unless the user asked you to send, create or change something there. A remote MCP account (service starting with mcp_) keeps the read or write access it was signed in with, whatever you ask for. After approval use the tool names it returns. A Google Workspace account may need the Owner to sign in again to approve Write access at Google.',
-            parameters: {
-              account_id: {
-                type: 'string',
-                required: true,
-                description: 'account_id from connector_catalog.',
+              output: {
+                schema: { type: 'string' },
+                render: (_args, value) => [{ type: 'text', text: value }],
               },
-              access: {
-                type: 'string',
-                required: true,
-                enum: ['read', 'write'],
-                description: 'read to look things up; write to also send, create or change.',
+              execute: async (args, call) => {
+                if (!live(call)) throw new Error('connector_catalog: this Session ended');
+                const configured = (await service.view()).configured;
+                const found = await service.searchApps(args.query ?? '').catch(() => undefined);
+                return JSON.stringify(
+                  connectorCatalogFor(
+                    service,
+                    info.botSlug,
+                    configured,
+                    args.query,
+                    found?.apps,
+                    scope,
+                  ),
+                );
               },
-              reason: {
-                type: 'string',
-                required: true,
-                description: 'One sentence the Owner sees: what you will do with it for the user.',
+            }),
+          );
+        if (info.rootRole === 'orchestrator')
+          agentCtx.tools.register(
+            defineTool({
+              name: 'connector_request',
+              description:
+                'Ask the Owner to let you use one connected account listed as requestable by connector_catalog. The Owner approves or rejects it on a card that shows your reason. Ask for read unless the user asked you to send, create or change something there. A remote MCP account (service starting with mcp_) keeps the read or write access it was signed in with, whatever you ask for. After approval use the tool names it returns. A Google Workspace account may need the Owner to sign in again to approve Write access at Google. When no account fits, pass service from the catalog instead of account_id: the card asks the Owner to connect one first.',
+              parameters: {
+                account_id: {
+                  type: 'string',
+                  description: 'account_id from connector_catalog requestable.',
+                },
+                service: {
+                  type: 'string',
+                  description:
+                    'service from connector_catalog catalog or mcp_servers, when no account fits.',
+                },
+                access: {
+                  type: 'string',
+                  required: true,
+                  enum: ['read', 'write'],
+                  description: 'read to look things up; write to also send, create or change.',
+                },
+                reason: {
+                  type: 'string',
+                  required: true,
+                  description:
+                    'One sentence the Owner sees: what you will do with it for the user.',
+                },
               },
-            },
-            output: {
-              schema: { type: 'string' },
-              render: (_args, value) => [{ type: 'text', text: value }],
-            },
-            execute: async (args, call) => {
-              if (!live(call)) throw new Error('connector_request: this conversation ended');
-              if (args.access !== 'read' && args.access !== 'write')
+              output: {
+                schema: { type: 'string' },
+                render: (_args, value) => [{ type: 'text', text: value }],
+              },
+              execute: async (args, call) => {
+                if (!live(call)) throw new Error('connector_request: this Session ended');
+                if (args.access !== 'read' && args.access !== 'write')
+                  return JSON.stringify({
+                    granted: false,
+                    refused: 'access must be read or write',
+                  });
+                const account = service.requestedAccount(args);
+                if (account === undefined)
+                  return JSON.stringify({
+                    granted: false,
+                    refused:
+                      args.account_id === undefined
+                        ? 'No single connected account for this service yet; call connector_catalog again'
+                        : 'Unknown account_id',
+                  });
+                const decision = await service.takeRequestDecision(scope.sessionId, call.callId);
+                call.signal.throwIfAborted();
+                if (decision === undefined)
+                  return JSON.stringify({
+                    granted: false,
+                    refused: 'No confirmed App connection decision',
+                  });
+                if (decision === 'once')
+                  service.grantOnce(info.botSlug, scope.sessionId, account.accountId, args.access);
+                else service.grant(info.botSlug, account.accountId, args.access);
+                const entry = mounted.get(agent);
+                if (entry !== undefined) await sync(entry);
                 return JSON.stringify({
-                  granted: false,
-                  refused: 'access must be read or write',
+                  granted: true,
+                  ...(decision === 'once' ? { duration: 'once' } : {}),
+                  service: account.service,
+                  access:
+                    service
+                      .forBot(info.botSlug, scope)
+                      .find((c) => c.accountId === account.accountId)?.access ?? args.access,
+                  tools:
+                    account.provider === 'google'
+                      ? googleToolNames(
+                          service
+                            .googleForBot(info.botSlug, scope)
+                            .find((grant) => grant.accountId === account.accountId)?.access ??
+                            'read',
+                        )
+                      : account.provider === 'mcp'
+                        ? `mcp__${remoteMcpServerName(account.accountId, account.service)}__*`
+                        : `${CONNECTOR_TOOL_PREFIX}COMPOSIO_SEARCH_TOOLS`,
                 });
-              const account = service.account(args.account_id);
-              if (account === undefined)
-                return JSON.stringify({
-                  granted: false,
-                  refused: 'Unknown account_id',
-                });
-              service.grant(info.botSlug, account.accountId, args.access);
-              const entry = mounted.get(agent);
-              if (entry !== undefined) await sync(entry);
-              return JSON.stringify({
-                granted: true,
-                service: account.service,
-                access:
-                  service.forBot(info.botSlug).find((c) => c.accountId === account.accountId)
-                    ?.access ?? args.access,
-                tools:
-                  account.provider === 'google'
-                    ? googleToolNames(
-                        service
-                          .googleForBot(info.botSlug)
-                          .find((grant) => grant.accountId === account.accountId)?.access ?? 'read',
-                      )
-                    : account.provider === 'mcp'
-                      ? `mcp__${remoteMcpServerName(account.accountId, account.service)}__*`
-                      : `${CONNECTOR_TOOL_PREFIX}COMPOSIO_SEARCH_TOOLS`,
-              });
-            },
-          }),
-        );
+              },
+            }),
+          );
         const entry: Mounted = {
           botSlug: info.botSlug,
           agentCtx,
+          scope,
+          composioScope: undefined,
           signature: undefined,
           fiber: undefined,
           remote: new Map(),
