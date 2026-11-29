@@ -42,7 +42,6 @@ import {
   suspendRestoredMessaging,
   profileMessagingDependencies,
 } from '../messaging/profile-restore.js';
-import { suspendRestoredExecution, profileWorkspaceDependencies } from './profile-restore.js';
 import { createProfileRecovery } from './recovery.js';
 import {
   digest,
@@ -339,6 +338,9 @@ function removeStage(path: string, parent: string): void {
 }
 
 export async function exportProfileBackup(
+  profileWorkspaceDependencies: (
+    database: OperationalDatabaseOwner,
+  ) => ProfileBackupManifest['dependencies'],
   source: ProfileBackupSource,
   destination: string,
   options: {
@@ -554,6 +556,7 @@ export async function exportProfileBackup(
   }
 }
 export async function restoreProfileBackup(
+  suspendRestoredExecution: (database: OperationalDatabaseOwner) => void,
   archive: Buffer,
   destinationHome: string,
   options: {

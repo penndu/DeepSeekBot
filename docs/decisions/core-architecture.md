@@ -78,6 +78,6 @@ The first run against the legacy `peerCycles` baseline measures the base commit'
 
 ## Registry creation, approval and Profile restore
 
-[#5640](https://github.com/BotHarness/DeepSeekBot/issues/5640) gives Registry creation a port supplied by the PersonaBots Feature. Live and offline creation share the same factory. Profile restore opens the Registry without the creation operations. Portability owns the preparation of restored Workspace dependencies and execution state.
+[#5640](https://github.com/BotHarness/DeepSeekBot/issues/5640) gives Registry creation a port supplied by the PersonaBots Feature. Live and offline creation share the same factory. Profile restore opens the Registry without the creation operations. Profile Storage supplies Runtime’s Workspace dependency reader and execution suspension operation to Portability. Their SQL and Table Owner exceptions stay with Runtime.
 
 Workspaces owns the approval policy, review and tracked-call records. Approvals owns Cordis registration and supplies the native tool installer to the review Session where the runtime previously installed it directly. Marketplace review supplies the same installer. The original approval decisions and registration order are preserved.

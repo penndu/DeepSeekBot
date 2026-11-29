@@ -11,7 +11,7 @@ import {
   type OperationalDatabaseOwner,
 } from '../src/database/owner.js';
 import { BOT_HARNESS_SCHEMA_PLAN } from '../src/database/schema-plan.js';
-import { suspendRestoredExecution } from '../src/portability/profile-restore.js';
+import { suspendRestoredExecution } from '../src/runtime/profile-restore.js';
 import { createTempRoot } from './helpers.js';
 
 const owners: OperationalDatabaseOwner[] = [];

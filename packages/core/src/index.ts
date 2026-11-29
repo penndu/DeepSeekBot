@@ -16,14 +16,13 @@ export {
   name,
   PERSONA_SECTION_ORDER,
 } from './plugin.js';
+export { inspectProfileBackup, profileBackupPreview } from './portability/package.js';
+export { ProfileBackupError } from './portability/files.js';
 export {
   exportProfileBackup,
-  inspectProfileBackup,
-  profileBackupPreview,
   restoreProfileBackup,
-} from './portability/package.js';
-export { ProfileBackupError } from './portability/files.js';
-export { runProfileRestoreCli } from './portability/cli.js';
+  runProfileRestoreCli,
+} from './features/profile-storage/backup.js';
 export type { BotHarnessConfig, BotHarnessCore } from './plugin.js';
 export { currentRoots } from './workspaces/grant-native-tools.js';
 export type { SpaceAudience, WorkspaceSpace } from './workspaces/spaces.js';
