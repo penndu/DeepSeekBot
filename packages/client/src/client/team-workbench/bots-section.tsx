@@ -109,6 +109,7 @@ export function BotsSection({
   view,
   roles,
   members,
+  focus,
   onOpenChannel,
 }: {
   call: BridgeCall;
@@ -116,13 +117,14 @@ export function BotsSection({
   view: TeamModeView;
   roles: readonly TeamRole[];
   members: readonly TeamMember[];
+  focus?: string | undefined;
   onOpenChannel(focus: ChannelFocus): void;
 }): ReactElement {
   const [bots, setBots] = useState<readonly Entry[]>([]);
   const [failed, setFailed] = useState(false);
   const [ready, setReady] = useState(false);
   const [attempt, setAttempt] = useState(0);
-  const [selected, setSelected] = useState<string>();
+  const [selected, setSelected] = useState<string | undefined>(focus);
   const [filter, setFilter] = useState<Filter>('all');
   const [query, setQuery] = useState('');
   const [tab, setTab] = useState<BotTabId>('roles');
