@@ -33,9 +33,6 @@
     "packages/core/src/bots/creation.ts": {
       "bots -> channels": 1
     },
-    "packages/core/src/bots/tool-trace.ts": {
-      "bots -> credentials": 1
-    },
     "packages/core/src/channels/sqlite-store.message-payload.ts": {
       "channels -> messaging": 1
     },
@@ -120,9 +117,6 @@
     },
     "packages/core/src/bots/shared-presentation.ts": {
       "bots -> marketplace": 1
-    },
-    "packages/core/src/bots/tool-trace.ts": {
-      "bots -> credentials": 1
     },
     "packages/core/src/bots/zip-import.ts": {
       "bots -> marketplace": 1

@@ -5,7 +5,7 @@ import type { PersonaBotRecord } from '../../bots/persona-bot.js';
 import type { PersonaBotRegistry } from '../../bots/registry.js';
 import type { ChannelRecord } from '../../channels/channel.js';
 import type { ChannelStore } from '../../channels/store.js';
-import { PRIVATE_INPUT_TOOLS } from '../../credentials/tool-contract.js';
+import { PRIVATE_INPUT_TOOLS } from '../../kernel/private-input-tools.js';
 import type { OperationalDatabaseModulePort } from '../../database/owner.js';
 import type { HumanContext } from '../../humans/context.js';
 import { requireSourceEffects } from '../../purge/fence.js';

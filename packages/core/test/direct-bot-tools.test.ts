@@ -9,7 +9,7 @@ import { Context } from '@deepseek-ai/cordis';
 import { ToolRuntime } from '@deepseek-ai/dsh-tools';
 import { executeNativeTool, installNativeTools } from '../src/runtime/native-agent-compat.js';
 import { createBotSubagentModelTools } from '../src/runtime/subagent-model-tools.js';
-import { PRIVATE_INPUT_TOOLS } from '../src/credentials/tool-contract.js';
+import { PRIVATE_INPUT_TOOLS } from '../src/kernel/private-input-tools.js';
 import { TAKEOVER_TOOLS } from '../src/takeover/contracts.js';
 import { CONNECTOR_TOOLS } from '../src/connectors/policy.js';
 import { createConnectorsContribution } from '../src/features/connectors/contribution.js';
