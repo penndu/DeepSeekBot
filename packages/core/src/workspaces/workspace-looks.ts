@@ -178,6 +178,7 @@ export interface WorkspaceLooks {
   sessionFolders(cwds: readonly string[]): Promise<Map<string, SessionFolder>>;
   favicon(key: string): WorkspaceFavicon | undefined;
   cached(path: string): HostSessionFolderLook | undefined;
+  cachedFolder(cwd: string): SessionFolder;
   subscribe(changed: () => void): () => void;
 }
 
@@ -315,6 +316,17 @@ export function createWorkspaceLooks(options: {
         ...(favicon === undefined ? {} : { favicon: faviconUrl(path, favicon) }),
       };
       return Object.keys(look).length === 0 ? undefined : look;
+    },
+    cachedFolder(cwd) {
+      const known = projects.known(cwd);
+      if (known === undefined) void api.sessionFolders([cwd]).then(notify, () => undefined);
+      const project = known?.project;
+      const look =
+        (project?.root === undefined ? undefined : api.cached(project.root)) ?? api.cached(cwd);
+      return {
+        ...(project === undefined ? {} : { project }),
+        ...(look === undefined ? {} : { look }),
+      };
     },
     subscribe(changed) {
       listeners.add(changed);

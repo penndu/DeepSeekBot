@@ -19,5 +19,6 @@ export const dimension = stylex.defineConsts({
   catalogCardMinWidth: '240px',
   workbenchNavWidth: '220px',
   workbenchListWidth: '300px',
+  workbenchEmptyActionWidth: '420px',
   comboboxListMaxHeight: '240px',
 });

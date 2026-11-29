@@ -104,7 +104,7 @@ vi.mock('@deepseek-ai/dsh-client-ui-primitives', async () => {
 
 describe('bot sidebar rows', () => {
   it.each<RosterHostFailure>([
-    { code: 'unsupported-dsh-version', dshVersion: '0.2.3-alpha.3' },
+    { code: 'unsupported-dsh-version', dshVersion: '0.2.4-alpha.1' },
     { code: 'plugin-not-loaded', dshVersion: '0.2.2-rc.5' },
     { code: 'plugin-not-loaded', dshVersion: undefined },
   ])('keeps $code ($dshVersion) available in the collapsed Channel list panel', (failure) => {
