@@ -1,7 +1,7 @@
 import { hasIrreversibleExternalEffect, toolEffects } from '../workspaces/tool-effects.js';
 import { createChannelActionTool } from './channel-action-tool.js';
 import { executeNativeTool } from './native-agent-compat.js';
-import { PRIVATE_INPUT_TOOLS } from '../credentials/tool-contract.js';
+import { PRIVATE_INPUT_TOOLS } from '../kernel/private-input-tools.js';
 import { createBotMessageTool } from './bot-message-tool.js';
 import { agentFeatureContext } from './agent-feature-context.js';
 import type { FeatureToolPlacement, FeatureToolRegistrar } from '../kernel/feature-contribution.js';
