@@ -51,10 +51,9 @@ import { DEVICE_PREFIX } from './pairing';
 import { openResumeProbe } from './resume-probe';
 import {
   createRouteRecovery,
-  probeRoute,
+  createRouteSelection,
   ROUTE_PROBE_TIMEOUT_MS,
   ROUTE_SWITCH_COOLDOWN_MS,
-  selectRoute,
 } from './route-selection';
 
 export type {
@@ -162,7 +161,6 @@ export function createHostClient(options: HostClientOptions): HostClient {
   let resumeRequested = false;
   let cancelResumeProbe: (() => void) | undefined;
   const recovery = createRouteRecovery();
-  let selection: AbortController | undefined;
   let upgradeRoute: string | undefined;
   let preferredSwitchAt = -Infinity;
   const followers = new Set<Follower>();
@@ -222,10 +220,17 @@ export function createHostClient(options: HostClientOptions): HostClient {
     for (const listener of listeners) listener();
   };
 
+  const selection = createRouteSelection({
+    options,
+    checks: routeChecks,
+    hasRoute: (candidate) => routes.includes(candidate),
+    publish,
+  });
+
   const refusedBy = (error: unknown): void => {
     if (error instanceof CredentialRefused && running) {
       running = false;
-      selection?.abort();
+      selection.abort();
       recovery.reset();
       generation += 1;
       disconnectCurrent?.(error.message);
@@ -277,28 +282,16 @@ export function createHostClient(options: HostClientOptions): HostClient {
     if (routePreference !== undefined) route = routePreference;
     if (routePreference !== undefined && !routes.includes(routePreference))
       throw new Unreachable('The selected route is no longer available.');
-    const controller = new AbortController();
-    selection = controller;
     const preferred = upgradeRoute;
     upgradeRoute = undefined;
-    try {
-      const selected = await selectRoute({
-        routes: routePreference === undefined ? routes : [routePreference],
-        ...(routePreference === undefined && preferred && routes.includes(preferred)
-          ? { preferred }
-          : {}),
-        signal: controller.signal,
-        probe: (candidate) => probeRoute(options, candidate, controller.signal),
-        verify: (candidate) => listBots(hostVia(candidate, { signal: controller.signal })),
-        failed: (candidate, error) => routeChecks.set(candidate, failedRouteCheck(error)),
-        isCurrent: () => current === generation && revision === preferenceRevision,
-      });
-      routeChecks.set(selected, { status: 'verified' });
-      return selected;
-    } finally {
-      controller.abort();
-      if (selection === controller) selection = undefined;
-    }
+    return selection.pick({
+      routes: routePreference === undefined ? routes : [routePreference],
+      ...(routePreference === undefined && preferred && routes.includes(preferred)
+        ? { preferred }
+        : {}),
+      verify: (candidate, signal) => listBots(hostVia(candidate, { signal })),
+      isCurrent: () => current === generation && revision === preferenceRevision,
+    });
   };
 
   let learningRoutes = false;
@@ -608,7 +601,7 @@ export function createHostClient(options: HostClientOptions): HostClient {
       running && disconnect === disconnectCurrent && revision === preferenceRevision;
     const candidate = await recovery.check({
       routes: routes.slice(0, Math.max(0, routes.indexOf(route))),
-      probe: (candidate, signal) => probeRoute(options, candidate, signal),
+      probe: (candidate, signal) => selection.probe(candidate, signal, isCurrent),
       async verify(candidate, signal) {
         try {
           await listBots(hostVia(candidate, { signal, timeoutMs: ROUTE_PROBE_TIMEOUT_MS }));
@@ -789,7 +782,7 @@ export function createHostClient(options: HostClientOptions): HostClient {
         await options.onRoutePreferenceChanged?.(next);
         routePreference = next;
         preferenceRevision++;
-        selection?.abort();
+        selection.abort();
         recovery.reset();
         routeChangePending = running;
         preferredSwitchAt = Date.now();
@@ -817,7 +810,7 @@ export function createHostClient(options: HostClientOptions): HostClient {
         preferredSwitchAt = -Infinity;
         publish();
         if (running) {
-          selection?.abort();
+          selection.abort();
           wakeRetry();
           if (snapshot.connection.status === 'connected') void recoverPreferred();
           else resumeRequested = true;
@@ -848,7 +841,7 @@ export function createHostClient(options: HostClientOptions): HostClient {
       if (orderChanged) {
         routeOrder = saved.routeOrder;
         preferenceRevision++;
-        selection?.abort();
+        selection.abort();
         recovery.reset();
         preferredSwitchAt = -Infinity;
       }
@@ -858,7 +851,7 @@ export function createHostClient(options: HostClientOptions): HostClient {
       if (preferenceChanged) {
         routePreference = saved.routePreference;
         preferenceRevision++;
-        selection?.abort();
+        selection.abort();
         recovery.reset();
         routeChangePending = running;
         preferredSwitchAt = Date.now();
@@ -908,7 +901,7 @@ export function createHostClient(options: HostClientOptions): HostClient {
     },
     stop() {
       running = false;
-      selection?.abort();
+      selection.abort();
       recovery.reset();
       upgradeRoute = undefined;
       resumeRequested = false;
