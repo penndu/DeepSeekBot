@@ -44,8 +44,8 @@ export const en = {
       pending > 0
         ? `${pending} waiting for you`
         : approved > 0
-          ? `${approved} paired`
-          : 'No one paired yet',
+          ? `${approved} can reach it`
+          : 'No one can reach it yet',
     identities: 'IM accounts',
     identitiesHint: 'People reach this Bot by messaging these accounts.',
     noIdentities: 'This Bot isn’t bound to an IM app yet.',
@@ -57,15 +57,15 @@ export const en = {
         unavailable: 'Not receiving',
       })[state] ?? state,
     pending: 'Waiting for you',
-    pendingHint: 'People who messaged this Bot and asked to pair.',
+    pendingHint: 'People who messaged this Bot and asked to reach it.',
     noPending: 'No one is waiting.',
-    approved: 'Paired people',
-    noApproved: 'No one is paired yet.',
+    approved: 'People who can reach it',
+    noApproved: 'No one can reach it yet.',
     history: 'Earlier requests',
     loadFailed: 'Couldn’t load external contacts.',
     unknownPerson: 'Unknown person',
     noRole: 'No role',
-    management: 'Management access',
+    management: 'Management capabilities',
     status: (status: string): string =>
       ({
         pending: 'Waiting',
@@ -103,7 +103,7 @@ export const en = {
     reject: 'Reject',
     revoke: 'Remove pairing',
     revokeTitle: (name: string) => `Remove ${name}?`,
-    revokeBody: 'They will have to ask to pair again before the Bot answers them.',
+    revokeBody: 'They can’t reach this Bot until they ask again.',
     changed: 'This request changed. It was reloaded, so check it again.',
     failed: 'Couldn’t save the change.',
     gone: 'This request is no longer here.',
@@ -155,8 +155,8 @@ export const zh: typeof en = {
       pending > 0
         ? `${pending} 人等你审批`
         : approved > 0
-          ? `已配对 ${approved} 人`
-          : '还没有人配对',
+          ? `${approved} 人可以联系它`
+          : '还没有人可以联系它',
     identities: 'IM 账号',
     identitiesHint: '别人给这些账号发消息，就能找到这个 Bot。',
     noIdentities: '这个 Bot 还没有绑定 IM 应用。',
@@ -168,15 +168,15 @@ export const zh: typeof en = {
         unavailable: '无法接收',
       })[state] ?? state,
     pending: '等你审批',
-    pendingHint: '给这个 Bot 发了消息、申请配对的人。',
+    pendingHint: '想联系这个 Bot、提交了申请的人。',
     noPending: '没有待审批的人。',
-    approved: '已配对的人',
-    noApproved: '还没有人配对。',
+    approved: '可以联系它的人',
+    noApproved: '还没有人可以联系它。',
     history: '以前的申请',
     loadFailed: '读取外部联系人失败。',
     unknownPerson: '未知用户',
-    noRole: '未设角色',
-    management: '管理授权',
+    noRole: '没有角色',
+    management: '管理能力',
     status: (status: string): string =>
       ({
         pending: '待审批',
@@ -214,7 +214,7 @@ export const zh: typeof en = {
     reject: '拒绝',
     revoke: '移除配对',
     revokeTitle: (name: string) => `移除 ${name}？`,
-    revokeBody: '之后 Bot 不会再回复对方，除非对方重新申请配对。',
+    revokeBody: '移除后，对方联系不到这个 Bot，要重新申请。',
     changed: '这个申请已经变了，已重新读取，再确认一次。',
     failed: '没有保存成功。',
     gone: '这个申请已经不在了。',

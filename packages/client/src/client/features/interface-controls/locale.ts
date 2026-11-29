@@ -66,7 +66,7 @@ export const zh = {
   'shortcuts.approvalAllow': '允许一次',
   'shortcuts.approval.note': '审批卡片获得焦点时',
   'shortcuts.approvalReject': '拒绝',
-  'shortcuts.approvalAlways': '始终允许',
+  'shortcuts.approvalAlways': '总是允许',
   'shortcuts.approvalAlways.note': '直接允许并记住此工具',
   'shortcuts.group.inbox': '活动',
   'shortcuts.inboxStep': '下一项或上一项',

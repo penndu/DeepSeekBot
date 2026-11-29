@@ -128,7 +128,7 @@ export const en = {
     unknown: 'Could not pair. Show a new code and try again.',
     unreachable: `Cannot reach your computer. Check that it is awake with ${productName.en} open, and that this phone is on the same Wi-Fi or tailnet, then retry.`,
     'private-relay-unreachable':
-      'Cannot connect through the private relay. Check your internet connection, then retry. If it still fails, ask the computer owner to check the relay.',
+      'Cannot connect through the private relay. Check your internet connection, then retry. If it still fails, ask the computer’s Owner to check the relay.',
     'private-relay-admission-refused':
       'The private relay refused this phone. Check that the computer shows Connected, then retry or ask for a new pairing code.',
     'certificate-untrusted':
@@ -301,7 +301,7 @@ export const zh: typeof en = {
     unknown: '无法配对，换一个二维码后重试。',
     unreachable: `连不上你的电脑。请确认电脑未休眠且已打开 ${productName.zh}，手机与电脑在同一 Wi-Fi 或 tailnet 中，然后重试。`,
     'private-relay-unreachable':
-      '无法通过私有中继连接。检查网络后重试，仍失败时让电脑所有者检查中继。',
+      '无法通过私有中继连接。检查网络后重试，仍失败时让电脑的 Owner 检查中继。',
     'private-relay-admission-refused':
       '私有中继拒绝了这台手机。确认电脑显示已连接后重试，或索取新的配对码。',
     'certificate-untrusted':
