@@ -207,7 +207,9 @@ export async function runBotCreateCli(
   };
   try {
     rejectSecretArgv(argv);
-    const { values, positionals, tokens } = parseBotCliArgs(argv);
+    const scopedVersion =
+      hasAgentCliContext(io.env) && argv.length === 1 && argv[0] === '--version';
+    const { values, positionals, tokens } = parseBotCliArgs(scopedVersion ? ['--help'] : argv);
     let [command, ...rest] = positionals;
     if (values['migration-dry-run'] && command !== 'model-default')
       throw usageError('--migration-dry-run requires model-default.');

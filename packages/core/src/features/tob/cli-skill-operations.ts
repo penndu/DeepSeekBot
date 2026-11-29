@@ -2,7 +2,7 @@ import { SLUG_PATTERN } from '../../bots/slug.js';
 import { parseBotCliArgs } from '../../kernel/cli-options.js';
 import type { BridgeMethods } from '../../bridge/methods.js';
 import type { BridgeResult } from '../../kernel/method-utils.js';
-import type { PreparedTobOperation } from '../../kernel/tob-cli-operations.js';
+import type { PreparedTobOperation, TobCliCapability } from '../../kernel/tob-cli-operations.js';
 import type { MarketplaceSkillReview } from '@botharness/host-protocol/marketplace-skill';
 import { MARKETPLACE_SKILL_REVIEW_SCOPE } from '../marketplace/skill-add.js';
 import { TobCliCommandError } from './cli-host-commands.js';
@@ -15,6 +15,19 @@ type SkillBridge = Pick<
   | 'marketplaceSkillAdd'
   | 'marketplaceSkillAddCandidates'
 >;
+
+export const SKILL_CLI_CAPABILITIES: readonly TobCliCapability[] = [
+  { command: 'market-skills-search', description: 'Search Tobs Marketplace Skills', write: false },
+  {
+    command: 'skills-add',
+    description: 'Preview, then install a Skill onto this Bot after the Host scan',
+    write: true,
+  },
+];
+
+export function skillOnlyRefusal(slug: string): string {
+  return `This Bot has no App management grant, so only Skill commands work here. Search with \`deepseekbot market skills search <query>\`. Preview a Skill or a GitHub/skills.sh link with \`deepseekbot skills add <id|url> --bot ${slug}\`, then install it with the same command plus \`--review <reviewId> --confirm\`. Other changes need the Owner.`;
+}
 
 const PREVIEW_TTL_MS = 30 * 60_000;
 const MAX_PREVIEWS = 64;

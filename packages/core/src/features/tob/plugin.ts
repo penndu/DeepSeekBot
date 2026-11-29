@@ -18,7 +18,12 @@ import type { ManagementCapability } from '../../bots/management-grants.js';
 import { managementCapabilitiesFor, managementCapabilityList } from './management-scope.js';
 import { TOB_SHARE_DRAFT_CAPABILITIES } from './cli-share-draft-operations.js';
 import { TobError } from '../../tob/service.js';
-import { prepareSkillCliOperation, skillCliRequest } from './cli-skill-operations.js';
+import {
+  prepareSkillCliOperation,
+  SKILL_CLI_CAPABILITIES,
+  skillCliRequest,
+  skillOnlyRefusal,
+} from './cli-skill-operations.js';
 import { managerShellAuthority } from './cli-runtime.js';
 import { TOB_MODEL_CAPABILITIES } from './cli-model-operations.js';
 import { TOB_MAINTENANCE_CAPABILITIES } from './cli-maintenance-operations.js';
@@ -421,7 +426,7 @@ export function createOrchestratorFileSetup(
     );
 }
 
-function captureManagementCli(
+export function captureManagementCli(
   ctx: Context,
   deps: TobShellDependencies,
   execution: ToolExecution,
@@ -474,10 +479,13 @@ function captureManagementCli(
     signal: execution.signal,
     authorize: () => requireAuthority(skillAuthority),
     authorizeCommand: (command, args) => {
-      if (skillRequest(command, args) === undefined) {
-        requireAuthority(source);
-        if (!deps.core.tob.holdsManagementGrant(slug)) throw new TobError('tob-authority-required');
-      }
+      if (skillRequest(command, args) !== undefined) return;
+      const granted = deps.core.tob.holdsManagementGrant(slug);
+      if (!engine && command === 'capabilities' && !granted) return;
+      if (!engine && !granted)
+        throw new TobCliCommandError('tob-authority-required', skillOnlyRefusal(slug));
+      requireAuthority(source);
+      if (!deps.core.tob.holdsManagementGrant(slug)) throw new TobError('tob-authority-required');
     },
     beginWrite: (proposal) => {
       const skill =
@@ -575,10 +583,13 @@ function captureManagementCli(
         },
       };
     },
-    capabilities: managementCapabilityList(
-      deps.core.tob.managementGrants(slug),
-      ownerBot ? OWNER_BOT_CAPABILITIES : MEMBER_BOT_CAPABILITIES,
-    ),
+    capabilities: [
+      ...managementCapabilityList(
+        deps.core.tob.managementGrants(slug),
+        ownerBot ? OWNER_BOT_CAPABILITIES : MEMBER_BOT_CAPABILITIES,
+      ),
+      ...(engine ? [] : SKILL_CLI_CAPABILITIES),
+    ],
     readSetting: () => deps.core.tob.readSetting(),
     writeSetting: (value, revision, guard) => deps.core.tob.writeSetting(value, revision, guard),
     approve: (operation, signal, scope) =>
