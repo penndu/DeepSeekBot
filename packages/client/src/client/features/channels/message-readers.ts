@@ -701,6 +701,13 @@ export function parseChannelMessage(value: unknown): ChannelMessage | undefined 
       };
     }
   }
+  const rawPrivateInput = record['privateInputRequest'];
+  let privateInputRequest: ChannelMessage['privateInputRequest'];
+  if (rawPrivateInput !== undefined && !isMaskedRequest(rawPrivateInput)) {
+    if (author.kind !== 'bot') return undefined;
+    privateInputRequest = parsePrivateInputCard(rawPrivateInput);
+    if (privateInputRequest === undefined) return undefined;
+  }
   const quotes = parseMessageQuotes(record['quotes']);
   if (quotes === false) return undefined;
   const rawPreview = record['replyToPreview'];
@@ -904,12 +911,7 @@ export function parseChannelMessage(value: unknown): ChannelMessage | undefined 
     ...(approval === undefined ? {} : { approval }),
     ...(sessionFailure === undefined ? {} : { sessionFailure }),
     ...(toolApprovalDecision === undefined ? {} : { toolApprovalDecision }),
-    ...(record['privateInputRequest'] === undefined ||
-    isMaskedRequest(record['privateInputRequest'])
-      ? {}
-      : {
-          privateInputRequest: parsePrivateInputCard(record['privateInputRequest']),
-        }),
+    ...(privateInputRequest === undefined ? {} : { privateInputRequest }),
     ...(userQuestionRequest === undefined ? {} : { userQuestionRequest }),
     ...(userQuestionResolution === undefined ? {} : { userQuestionResolution }),
     ...(isTakeoverRequestCard(record['takeoverRequest']) && author.kind === 'bot'
