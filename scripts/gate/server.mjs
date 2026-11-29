@@ -36,6 +36,7 @@ export function createGateServer({ gate, token }) {
     'POST /landed': async (request) => gate.recordLanding(await readJson(request)),
     'GET /status': async (_request, url) => gate.status(Number(url.searchParams.get('pr'))) ?? null,
     'GET /entries': async () => gate.entries(),
+    'GET /eligible': async (_request, url) => gate.eligibility(Number(url.searchParams.get('pr'))),
   };
   async function handle(request, response) {
     const url = new URL(request.url, 'http://gate');

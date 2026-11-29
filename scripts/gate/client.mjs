@@ -24,6 +24,7 @@ export function gateClient({ url, token, fetchImpl = fetch }) {
     queue: (request) => call('POST', '/queue', request),
     status: (pr) => call('GET', `/status?pr=${pr}`),
     entries: () => call('GET', '/entries'),
+    eligible: (pr) => call('GET', `/eligible?pr=${pr}`),
     landed: (request) => call('POST', '/landed', request),
   };
 }
@@ -63,6 +64,7 @@ export async function delegatedLanding({ client, repo, pr, by, push, waitOptions
         `Rebuilt Candidate Commit ${local.sha ?? 'conflicts'} differs from verified ${run.candidate}`,
       );
     }
+    await client.eligible(pr);
     push(run.candidate, run.base);
     return client.landed({ pr, runId: run.runId, sha: run.candidate, by });
   }

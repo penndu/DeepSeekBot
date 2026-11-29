@@ -7,7 +7,7 @@ import { afterEach, expect, it } from 'vitest';
 import { addWorktree, makeCandidate, tokenAuthEnv, worktreeGitMounts } from '../gate/candidate.mjs';
 import { containerArgs, splitScriptJob, THIN_GATE_JOBS } from '../gate/jobs.mjs';
 import { delegatedLanding } from '../gate/client.mjs';
-import { createGate, forStore, jobStages } from '../gate/coordinator.mjs';
+import { checkPull, createGate, forStore, jobStages } from '../gate/coordinator.mjs';
 import { readOnlyGitHub } from '../gate/github.mjs';
 import { exportLockInputs, lockInputsKey, storePlan } from '../gate/store.mjs';
 import { openLedger } from '../gate/ledger.mjs';
@@ -88,7 +88,14 @@ function setup({ jobs = [nodeJob('lint', 'process.exit(0)')], humanArea, pull } 
   });
   const openPr = (pr, file, text) => {
     const head = world.openPr(pr, file, text);
-    pulls.set(pr, { state: 'open', head, baseRef: 'main', labels: [] });
+    pulls.set(pr, {
+      state: 'open',
+      head,
+      baseRef: 'main',
+      labels: [],
+      fork: false,
+      authorAssociation: 'MEMBER',
+    });
     return head;
   };
   const push = (sha, base) =>
@@ -104,6 +111,7 @@ function setup({ jobs = [nodeJob('lint', 'process.exit(0)')], humanArea, pull } 
     queue: (request) => gate.queue(request),
     status: async (pr) => gate.status(pr),
     landed: async (request) => gate.recordLanding(request),
+    eligible: (pr) => gate.eligibility(pr),
   };
   return { world, gate, ledger, openPr, push, client, pulls };
 }
@@ -266,6 +274,8 @@ it('reads pull request state from the public API without a token', async () => {
     head: 'a'.repeat(40),
     baseRef: 'main',
     labels: ['needs-human'],
+    fork: true,
+    authorAssociation: null,
   });
   expect(requests[0].url).toBe('https://api.github.com/repos/BotHarness/DeepSeekBot/pulls/7');
   expect(requests[0].headers.authorization).toBeUndefined();
@@ -510,5 +520,96 @@ it('runs check jobs without network so nothing can reinstall or exfiltrate', () 
   expect(args.slice(args.indexOf('--network'), args.indexOf('--network') + 2)).toEqual([
     '--network',
     'none',
+  ]);
+});
+
+it('treats same-repository writers as eligible and everything else as needing Vain', async () => {
+  const sha = 'a'.repeat(40);
+  const pull = (overrides) =>
+    readOnlyGitHub({
+      repository: 'BotHarness/DeepSeekBot',
+      fetchImpl: async () =>
+        Response.json({
+          state: 'open',
+          head: { sha, repo: { full_name: 'BotHarness/DeepSeekBot' } },
+          base: { ref: 'main', repo: { full_name: 'BotHarness/DeepSeekBot' } },
+          labels: [],
+          author_association: 'MEMBER',
+          ...overrides,
+        }),
+    }).pull(7);
+  expect(() =>
+    checkPull(
+      {
+        state: 'open',
+        head: sha,
+        baseRef: 'main',
+        labels: [],
+        fork: false,
+        authorAssociation: 'MEMBER',
+      },
+      sha,
+    ),
+  ).not.toThrow();
+  const member = await pull({});
+  expect(member).toMatchObject({ fork: false, authorAssociation: 'MEMBER' });
+  expect(() => checkPull(member, sha)).not.toThrow();
+  const fork = await pull({ head: { sha, repo: { full_name: 'someone/DeepSeekBot' } } });
+  expect(() => checkPull(fork, sha)).toThrow('forks');
+  const outsider = await pull({ author_association: 'CONTRIBUTOR' });
+  expect(() => checkPull(outsider, sha)).toThrow('write access');
+  const unknown = await pull({ head: { sha, repo: null } });
+  expect(unknown.fork).toBe(true);
+});
+
+it('refuses a landing when the passed PR is no longer eligible', async () => {
+  const { gate, openPr, pulls } = setup();
+  const head = openPr(7, 'b.txt', 'two\n');
+  await gate.queue({ pr: 7, sha: head, by: 'coordinator' });
+  await drain(gate);
+  expect((await gate.eligibility(7)).status).toBe('passed');
+  pulls.set(7, { ...pulls.get(7), state: 'closed' });
+  await expect(gate.eligibility(7)).rejects.toThrow('not open');
+  pulls.set(7, { ...pulls.get(7), state: 'open', baseRef: 'release' });
+  await expect(gate.eligibility(7)).rejects.toThrow('stacked');
+});
+
+it('backs off a failing entry so healthy work proceeds, then drops it', async () => {
+  let failing = false;
+  const { gate, openPr } = setup({
+    pull: (pulls, pr) => {
+      if (failing && pr === 7) throw new Error('GitHub unavailable');
+      return pulls.get(pr);
+    },
+  });
+  await gate.queue({ pr: 7, sha: openPr(7, 'b.txt', 'two\n'), by: 'coordinator' });
+  await gate.queue({ pr: 8, sha: openPr(8, 'c.txt', 'three\n'), by: 'coordinator' });
+  failing = true;
+  await gate.runNext();
+  expect(gate.status(7)).toMatchObject({ status: 'queued', failures: 1 });
+  await drain(gate);
+  expect(gate.status(8).status).toBe('passed');
+  expect(gate.status(7).status).toBe('queued');
+});
+
+it('mounts the worktree and its git metadata read-only for check jobs', () => {
+  for (const job of THIN_GATE_JOBS.filter((candidate) => candidate.stage === 'checks')) {
+    expect(job.readOnly).toBe(true);
+  }
+  const gitMounts = [
+    { path: '/r/.git', readOnly: true },
+    { path: '/r/.git/worktrees/x', readOnly: false },
+  ];
+  const volumes = (args) => args.filter((_, index) => args[index - 1] === '--volume');
+  const base = { image: 'i', dir: '/w', name: 'n', argv: ['x'], gitMounts };
+  expect(volumes(containerArgs({ ...base, readOnly: true }))).toEqual([
+    '/w:/w:ro',
+    '/r/.git:/r/.git:ro',
+    '/r/.git/worktrees/x:/r/.git/worktrees/x:ro',
+  ]);
+  expect(volumes(containerArgs(base))).toEqual([
+    '/w:/w',
+    '/r/.git:/r/.git:ro',
+    '/r/.git/worktrees/x:/r/.git/worktrees/x',
   ]);
 });

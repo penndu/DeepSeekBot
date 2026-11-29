@@ -11,6 +11,8 @@ import { openLedger } from './ledger.mjs';
 import { latestRun } from './queue.mjs';
 import { createGateServer, workLoop } from './server.mjs';
 
+const CLIENT_REPO = resolve(import.meta.dirname, '..', '..');
+
 const USAGE = `Usage: node scripts/gate/cli.mjs <command>
   queue <pr> --sha <head> [--lane priority]   Put a reviewed PR in the Merge Queue
   status <pr> [--json]                          Show the PR's queue entry and latest run
@@ -128,7 +130,7 @@ async function main(argv) {
           windowsHide: true,
         },
       );
-    print(await delegatedLanding({ client, repo: process.cwd(), pr, by: identity(), push }));
+    print(await delegatedLanding({ client, repo: CLIENT_REPO, pr, by: identity(), push }));
   }
   return 0;
 }

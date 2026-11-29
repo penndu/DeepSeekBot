@@ -16,6 +16,11 @@ export function readOnlyGitHub({ repository, token, fetchImpl = fetch }) {
         head: pull.head.sha,
         baseRef: pull.base.ref,
         labels: pull.labels.map((label) => label.name),
+        fork:
+          !pull.head.repo?.full_name ||
+          !pull.base.repo?.full_name ||
+          pull.head.repo.full_name !== pull.base.repo.full_name,
+        authorAssociation: pull.author_association ?? null,
       };
     },
   };

@@ -22,6 +22,7 @@ BEGIN SELECT RAISE(ABORT, 'Run Ledger is append-only'); END;
 export const EVENT_KINDS = new Set([
   'queued',
   'dropped',
+  'attempt-failed',
   'run-started',
   'job-finished',
   'run-finished',

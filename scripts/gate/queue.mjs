@@ -13,12 +13,18 @@ export function foldEntries(events) {
         queuedSeq: event.seq,
         status: 'queued',
         runs: [],
+        failures: 0,
+        retryAt: null,
       });
       continue;
     }
     const entry = entries.get(event.pr);
     if (!entry || event.entrySeq !== entry.queuedSeq) continue;
     if (event.kind === 'dropped') Object.assign(entry, { status: 'dropped', reason: event.reason });
+    if (event.kind === 'attempt-failed') {
+      entry.failures += 1;
+      Object.assign(entry, { retryAt: event.retryAt, reason: event.reason });
+    }
     if (event.kind === 'run-started') {
       entry.status = 'running';
       entry.runs.push({ ...event, jobs: [] });
@@ -35,10 +41,11 @@ export function foldEntries(events) {
   return [...entries.values()];
 }
 
-export function nextEntry(entries) {
+export function nextEntry(entries, now = new Date()) {
   for (const lane of LANES) {
     const waiting = entries
       .filter((entry) => entry.lane === lane && entry.status === 'queued')
+      .filter((entry) => !entry.retryAt || Date.parse(entry.retryAt) <= now.getTime())
       .sort((left, right) => left.queuedSeq - right.queuedSeq);
     if (waiting.length > 0) return waiting[0];
   }

@@ -1,3 +1,4 @@
+import { execFileSync } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
 import { mkdirSync, readFileSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
@@ -18,6 +19,9 @@ import { lockInputsKey, storePlan } from './store.mjs';
 
 const ACTIVE = new Set(['queued', 'running']);
 const HUMAN_LABEL = 'needs-human';
+const WRITER_ASSOCIATIONS = new Set(['OWNER', 'MEMBER', 'COLLABORATOR']);
+const RETRY_LIMIT = 3;
+const RETRY_BACKOFF_MS = 30_000;
 
 export class GateRefusal extends Error {
   constructor(code, message) {
@@ -50,7 +54,7 @@ export function jobStages(jobs) {
   return stages.map((stage) => stage.jobs);
 }
 
-function checkPull(pull, sha) {
+export function checkPull(pull, sha) {
   if (pull.state !== 'open') throw new GateRefusal('not-open', 'The pull request is not open');
   if (pull.baseRef !== 'main') {
     throw new GateRefusal(
@@ -60,6 +64,15 @@ function checkPull(pull, sha) {
   }
   if (pull.head !== sha) {
     throw new GateRefusal('head-moved', `The pull request head is ${pull.head}, not ${sha}`);
+  }
+  if (pull.fork !== false) {
+    throw new GateRefusal(
+      'needs-human',
+      'Pull requests from forks, or of unknown origin, need Vain',
+    );
+  }
+  if (!WRITER_ASSOCIATIONS.has(pull.authorAssociation)) {
+    throw new GateRefusal('needs-human', 'Authors without write access need Vain');
   }
   if (pull.labels?.includes(HUMAN_LABEL)) {
     throw new GateRefusal(
@@ -182,9 +195,11 @@ export function createGate({
         const failed = stage.find((_, index) => results[index].exit !== 0);
         if (failed) return finish('fail', `job:${failed.name}`);
       }
-      const pull = await github.pull(entry.pr);
-      if (pull.state !== 'open' || pull.head !== entry.sha || pull.labels?.includes(HUMAN_LABEL)) {
-        return finish('fail', 'head-moved');
+      try {
+        checkPull(await github.pull(entry.pr), entry.sha);
+      } catch (error) {
+        if (!(error instanceof GateRefusal)) throw error;
+        return finish('fail', error.code);
       }
       return finish('pass', null);
     } catch (error) {
@@ -212,17 +227,39 @@ export function createGate({
   }
 
   async function runOne() {
-    const entry = nextEntry(foldEntries(ledger.events()));
+    const entry = nextEntry(foldEntries(ledger.events()), now());
     if (!entry) return undefined;
     try {
       checkPull(await github.pull(entry.pr), entry.sha);
+      await verify(entry);
     } catch (error) {
-      if (!(error instanceof GateRefusal)) throw error;
-      ledger.append('dropped', entry.pr, { entrySeq: entry.queuedSeq, reason: error.code });
-      return entryFor(entries(entry.pr), entry.pr);
+      if (error instanceof GateRefusal) {
+        ledger.append('dropped', entry.pr, { entrySeq: entry.queuedSeq, reason: error.code });
+      } else if (entry.failures + 1 >= RETRY_LIMIT) {
+        ledger.append('dropped', entry.pr, {
+          entrySeq: entry.queuedSeq,
+          reason: `error: ${error.message.split('\n')[0]}`,
+        });
+      } else {
+        ledger.append('attempt-failed', entry.pr, {
+          entrySeq: entry.queuedSeq,
+          reason: error.message.split('\n')[0],
+          retryAt: new Date(
+            now().getTime() + RETRY_BACKOFF_MS * (entry.failures + 1),
+          ).toISOString(),
+        });
+      }
     }
-    await verify(entry);
     return entryFor(entries(entry.pr), entry.pr);
+  }
+
+  async function eligibility(pr) {
+    const entry = entryFor(entries(pr), pr);
+    if (entry?.status !== 'passed') {
+      throw new GateRefusal('not-landable', `PR #${pr} is ${entry?.status ?? 'not queued'}`);
+    }
+    checkPull(await github.pull(pr), entry.sha);
+    return entry;
   }
 
   function landedOnMain(candidateSha) {
@@ -270,9 +307,29 @@ export function createGate({
     return landed;
   }
 
+  function reclaimRun(runId) {
+    if (runner === 'docker') {
+      try {
+        const ids = execFileSync('docker', ['ps', '-aq', '--filter', `name=gate-${runId}-`], {
+          encoding: 'utf8',
+          windowsHide: true,
+        })
+          .split('\n')
+          .filter(Boolean);
+        if (ids.length > 0) {
+          execFileSync('docker', ['rm', '--force', ...ids], { stdio: 'ignore', windowsHide: true });
+        }
+      } catch {}
+    }
+    for (const path of [join(workDir, runId), join(workDir, `${runId}-store`)]) {
+      rmSync(path, { recursive: true, force: true });
+    }
+  }
+
   function recoverInterrupted() {
     const stranded = foldEntries(ledger.events()).filter((entry) => entry.status === 'running');
     for (const entry of stranded) {
+      reclaimRun(latestRun(entry).runId);
       ledger.append('run-finished', entry.pr, {
         entrySeq: entry.queuedSeq,
         runId: latestRun(entry).runId,
@@ -289,6 +346,7 @@ export function createGate({
     queue,
     runNext,
     recordLanding,
+    eligibility,
     reconcileLandings,
     recoverInterrupted,
     status: (pr) => entryFor(entries(pr), pr),

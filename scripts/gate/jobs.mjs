@@ -53,6 +53,7 @@ export const THIN_GATE_JOBS = [
     timeoutMs: 15 * 60_000,
     stage: 'checks',
     network: 'none',
+    readOnly: true,
     env: CHECK_ENV,
   },
   {
@@ -61,6 +62,7 @@ export const THIN_GATE_JOBS = [
     timeoutMs: 5 * 60_000,
     stage: 'checks',
     network: 'none',
+    readOnly: true,
     env: CHECK_ENV,
   },
   {
@@ -69,6 +71,7 @@ export const THIN_GATE_JOBS = [
     timeoutMs: 15 * 60_000,
     stage: 'checks',
     network: 'none',
+    readOnly: true,
     env: CHECK_ENV,
   },
 ];
@@ -92,11 +95,14 @@ export function containerArgs({
   user,
   env = {},
   network,
+  readOnly = false,
 }) {
   if (store && !storeDir) throw new Error(`Job ${name} needs a pnpm store directory`);
   const volumes = [
-    `${dir}:${dir}`,
-    ...gitMounts.map(({ path, readOnly }) => `${path}:${path}${readOnly ? ':ro' : ''}`),
+    `${dir}:${dir}${readOnly ? ':ro' : ''}`,
+    ...gitMounts.map(
+      (mount) => `${mount.path}:${mount.path}${readOnly || mount.readOnly ? ':ro' : ''}`,
+    ),
     ...(store ? [`${storeDir}:${STORE_PATH}${store === 'read' ? ':ro' : ''}`] : []),
   ];
   return [
@@ -130,6 +136,7 @@ function command({
   user,
   env,
   network,
+  readOnly,
 }) {
   if (runner === 'host') {
     return { file: argv[0], args: argv.slice(1), cwd: dir, env };
@@ -148,6 +155,7 @@ function command({
         user,
         env,
         network,
+        readOnly,
       }),
       cwd: dir,
     };
@@ -189,6 +197,7 @@ export function runJob({ job, dir, runId, runner, image, logDir, gitMounts, stor
     user: containerUser(),
     env: job.env,
     network: job.network,
+    readOnly: job.readOnly,
   });
   mkdirSync(logDir, { recursive: true });
   const log = join(logDir, `${runId}-${job.name}.log`);

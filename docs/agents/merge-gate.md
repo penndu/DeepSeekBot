@@ -2,19 +2,32 @@
 
 The Merge Gate checks a queued pull request's Candidate Commit and records the result in the Run Ledger. While the org is flagged, Vain lands each passing PR with a Delegated Landing. See [delivery decisions](../decisions/delivery.md) for why it works this way.
 
+## Trusted client
+
+Run the gate client from a dedicated clone that tracks `main`, never from a PR checkout. A PR checkout's own `package.json` and `scripts/` would run with your gate token and, when landing, with Vain's push rights, before the gate has checked anything.
+
+```bash
+git clone https://github.com/BotHarness/DeepSeekBot.git ~/.local/share/botharness-gate/client
+git -C ~/.local/share/botharness-gate/client checkout --detach origin/main
+alias gate='node ~/.local/share/botharness-gate/client/scripts/gate/cli.mjs'
+```
+
+Update that clone only to commits already on `main`. `gate land` rebuilds the Candidate Commit inside this clone, not in your current directory.
+
 ## Agents and coordinators
 
 Set `BOTHARNESS_GATE_URL` to the coordinator's URL and `BOTHARNESS_GATE_TOKEN` to its token. The token can also go in `~/.config/botharness-gate/token`.
 
 ```bash
-pnpm ci:queue <pr> --sha <full head sha>   # after review; agents never queue needs-human PRs
-pnpm ci:wait <pr>                          # exits 0 when the Candidate Commit passed
-pnpm ci:status <pr> [--json]
+gate queue <pr> --sha <full head sha>   # after review; agents never queue needs-human PRs
+gate wait <pr>                             # exits 0 when the Candidate Commit passed
+gate status <pr> [--json]
 ```
 
 - **Queueing is the approval.** Queue only a reviewed head. A new push drops the entry.
 - **The PR must target `main`.** A stacked PR waits until its base has landed.
 - **Reverts go first.** `--lane priority` is reserved for reverts.
+- **Only same-repository writers.** The gate refuses PRs from forks, PRs whose author isn't an owner, member or collaborator, and PRs whose origin it can't establish. Those go through Vain.
 - **Guardrail paths go through Vain.** The gate drops a PR that touches human merge guardrail paths (the `oneWayDoor` areas in `scripts/ci-plan.mjs`, including the gate itself) or carries `needs-human`. Pre-merge Evidence (#5772) will let permission changes through once it exists. Until then, Vain lands them the existing way.
 
 The gate runs `pnpm install --frozen-lockfile`, lint, format check and typecheck. It stops at the first failure, and `ci:status` prints that job's last lines. Tests, build and the rest of the CI Plan aren't part of the gate; they run in Post-merge Verification.
@@ -24,12 +37,12 @@ The gate runs `pnpm install --frozen-lockfile`, lint, format check and typecheck
 Land from a clean checkout on any of Vain's machines, as Vain's own account and never the gate user, with `BOTHARNESS_GATE_URL=http://100.109.214.2:7468`. Vain's existing GitHub login supplies the push rights. Run the command only when Vain asks for that PR to land:
 
 ```bash
-pnpm ci:land <pr>
+gate land <pr>
 ```
 
 1. The command rebuilds the Candidate Commit locally from the recorded base, head and date.
 2. It refuses to push if the rebuilt commit's SHA differs from the verified one.
-3. It pushes the commit to `main` with `--force-with-lease` on the verified base, so the push fails if `main` moved. Then it asks the coordinator to record the Delegated Landing. The coordinator records it only after confirming that GitHub's `main` contains the commit. A lost receipt is reconciled within a minute.
+3. It asks the coordinator to re-check eligibility right before pushing. The PR must still be open, target `main`, have the same head, come from a writer, and carry no `needs-human` label. A window of seconds remains between that check and the push. Then it pushes the commit to `main` with `--force-with-lease` on the verified base, so the push fails if `main` moved. Then it asks the coordinator to record the Delegated Landing. The coordinator records it only after confirming that GitHub's `main` contains the commit. A lost receipt is reconciled within a minute.
 4. If `main` moved after the check, it re-queues the PR, waits for the new run, and lands that one.
 
 ## Coordinator (Mac mini)
@@ -72,6 +85,6 @@ rm -rf /srv/botharness-gate/pnpm-store
 
 To warm a new worker, start any run.
 
-Every job runs in a fresh container with only `CI=1` in its environment. Lint, format and typecheck containers also run with `--network none`: they have nothing to download, so an accidental reinstall fails at once instead of running lifecycle scripts, and PR code in those jobs can't reach the network. No model keys, tokens or ledger files are mounted.
+Every job runs in a fresh container with only `CI=1` in its environment. Lint, format and typecheck also mount the worktree and its git metadata read-only, so parallel checks can't change the tree another check is reading, and every result describes the recorded Candidate Commit. Lint, format and typecheck containers also run with `--network none`: they have nothing to download, so an accidental reinstall fails at once instead of running lifecycle scripts, and PR code in those jobs can't reach the network. No model keys, tokens or ledger files are mounted.
 
 The gate reads PR state and fetches the repository with a read-only fine-grained token (`githubTokenFile`, Contents and Pull requests read-only, this repository only). git receives it through `GIT_CONFIG_*` environment variables, never argv. Without a token it reads anonymously, which works only while GitHub serves the repository publicly. The gate writes nothing to GitHub.

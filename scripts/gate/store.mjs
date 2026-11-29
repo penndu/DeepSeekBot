@@ -8,6 +8,7 @@ export const LOCK_INPUTS = [
   'patches',
   '.npmrc',
   '.pnpmfile.cjs',
+  '.corepack.env',
 ];
 
 function git(repo, args, encoding = 'utf8') {
@@ -28,8 +29,17 @@ function objectId(repo, rev, path) {
   }
 }
 
+function packageManager(repo, rev) {
+  try {
+    return JSON.parse(git(repo, ['show', `${rev}:package.json`])).packageManager ?? 'none';
+  } catch {
+    return 'none';
+  }
+}
+
 export function lockInputsKey(repo, rev) {
-  return LOCK_INPUTS.map((path) => `${path}=${objectId(repo, rev, path)}`).join(';');
+  const inputs = LOCK_INPUTS.map((path) => `${path}=${objectId(repo, rev, path)}`);
+  return [...inputs, `packageManager=${packageManager(repo, rev)}`].join(';');
 }
 
 export function exportLockInputs(repo, rev, dir) {
