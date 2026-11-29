@@ -8,6 +8,7 @@ import { imCatalogFor } from '../src/features/connectors/im-catalog.js';
 import { imConnectDirectTool, imConnectTool } from '../src/features/connectors/im-connect-tool.js';
 import type { MessagingApp } from '../src/messaging/outbound-types.js';
 import { OWNER_HUMAN_CONTEXT } from '../src/humans/context.js';
+import { requiresHumanToolApproval } from '../src/workspaces/grant-execution.js';
 
 const account: MessagingApp = {
   platform: 'weixin',
@@ -129,6 +130,9 @@ function fixture(
 }
 
 describe('IM setup approval', () => {
+  it('lets the tool validate the source and open its own approval without an outer approval', () => {
+    expect(requiresHumanToolApproval('im_connect', { platform: 'qq' })).toBe(false);
+  });
   it.each(['group', 'other-human'] as const)(
     'refuses %s before creating an approval',
     async (kind) => {
@@ -162,7 +166,7 @@ describe('IM setup approval', () => {
     expect(result).not.toMatch(/private-|secret-sentinel/);
     expect(state.approval.track).toHaveBeenCalledWith(
       expect.objectContaining({ arguments: { platform: 'weixin' } }),
-      'web-only',
+      'each-use',
       false,
       undefined,
       undefined,

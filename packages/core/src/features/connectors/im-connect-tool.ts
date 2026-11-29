@@ -79,7 +79,7 @@ export function imConnectTool({
       const args = { platform };
       const untrack = broker.track(
         { ...call, arguments: args },
-        'web-only',
+        'each-use',
         false,
         undefined,
         undefined,

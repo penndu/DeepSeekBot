@@ -73,7 +73,7 @@ export const FIRST_PARTY_TOOL_EFFECTS = {
   cloud_work: send,
   connector_catalog: read,
   connector_request: { ...write, authority: 'management' },
-  im_connect: { ...write, authority: 'management' },
+  im_connect: write,
   [COMPOSIO_EXECUTE_TOOL]: (args: unknown) => (composioBatchSends(args) ? send : write),
   computer_click: computerAct,
   computer_get_desktop_state: computerRead,
