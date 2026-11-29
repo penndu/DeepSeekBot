@@ -614,7 +614,7 @@ it.each(relayImplementations)(
         writeFileSync(deviceFile, JSON.stringify(first), { mode: 0o600 });
         await expect(
           runDeviceClientCommand('device-probe', [], { 'device-file': deviceFile }),
-        ).rejects.toMatchObject({ code: 'device-revoked' });
+        ).rejects.toMatchObject({ code: 'device-unknown' });
         for (const token of [
           admission.token,
           deviceRelayToken(admission.origin, first.credential),

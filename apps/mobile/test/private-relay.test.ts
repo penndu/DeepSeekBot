@@ -61,7 +61,7 @@ describe('private relay trust boundary', () => {
         method: 'GET',
         signal: AbortSignal.timeout(1000),
       }),
-    ).rejects.toThrow(code === 'private-relay-admission-refused' ? 'device-revoked' : code);
+    ).rejects.toThrow(code);
     expect(openSocket).toHaveBeenNthCalledWith(
       1,
       expect.any(String),
