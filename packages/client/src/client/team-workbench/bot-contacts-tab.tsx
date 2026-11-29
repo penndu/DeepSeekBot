@@ -45,7 +45,12 @@ export function BotContactsTab({
     return () => controller.abort();
   }, [call, slug, attempt]);
 
-  const block = useContactBlock({ call, t, botName: () => botName, onChanged: () => load() });
+  const block = useContactBlock({
+    call,
+    t,
+    botName: () => botName,
+    onChanged: () => setAttempt((value) => value + 1),
+  });
   const rows = (contacts ?? []).flatMap((contact) => {
     const bot = contact.bots.find((item) => item.slug === slug);
     return bot === undefined ? [] : [{ contact, bot }];

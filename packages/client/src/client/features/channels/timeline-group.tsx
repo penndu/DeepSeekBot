@@ -104,7 +104,17 @@ export function renderTimelineGroup(
       ) : first.modelSwitch !== undefined ? (
         <ModelSwitchLine messageId={first.id} record={first.modelSwitch} bots={bots} t={t} />
       ) : first.privateAccessNotice === true ? (
-        <PrivateAccessNoticeLine messageId={first.id} body={first.body} />
+        <PrivateAccessNoticeLine
+          messageId={first.id}
+          body={
+            first.privateAccessNoticeDetails
+              ? t(`privateAccess.opened.${first.privateAccessNoticeDetails.objectKind}`, {
+                  viewer: first.privateAccessNoticeDetails.viewerName,
+                  name: first.privateAccessNoticeDetails.objectName,
+                })
+              : first.body
+          }
+        />
       ) : first.turnStop !== undefined ? (
         <TurnStopLine
           messageId={first.id}

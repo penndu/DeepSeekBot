@@ -1,3 +1,4 @@
+import { readPrivateAccessNoticeDetails } from '@botharness/host-protocol/wire';
 import { parseAuthor } from '../../bridge-channel-author.js';
 import { parseApprovalCard } from '../approvals/bridge.js';
 
@@ -267,6 +268,7 @@ export function parseChannelMessage(value: unknown): ChannelMessage | undefined 
   let managementGrant: ChannelMessage['managementGrant'];
   let modelSwitch: ChannelMessage['modelSwitch'];
   let privateAccessNotice: true | undefined;
+  let noticeDetails: ReturnType<typeof readPrivateAccessNoticeDetails>;
   let toolAutoApproval: ChannelMessage['toolAutoApproval'];
   let toolAutoApprovalPause: ChannelMessage['toolAutoApprovalPause'];
   let voiceCallRecord: ChannelMessage['voiceCallRecord'];
@@ -396,6 +398,7 @@ export function parseChannelMessage(value: unknown): ChannelMessage | undefined 
   } else if (record['privateAccessNotice'] !== undefined) {
     if (author.kind !== 'system' || record['privateAccessNotice'] !== true) return undefined;
     privateAccessNotice = true;
+    noticeDetails = readPrivateAccessNoticeDetails(record['privateAccessNoticeDetails']);
   } else if (author.kind === 'system' && asRecord(record['onboardingWelcome'])?.['version'] !== 1) {
     return undefined;
   }
@@ -892,6 +895,7 @@ export function parseChannelMessage(value: unknown): ChannelMessage | undefined 
     ...(turnStop === undefined ? {} : { turnStop }),
     ...(modelSwitch === undefined ? {} : { modelSwitch }),
     ...(privateAccessNotice === undefined ? {} : { privateAccessNotice }),
+    ...(noticeDetails === undefined ? {} : { privateAccessNoticeDetails: noticeDetails }),
     ...(managementGrant === undefined ? {} : { managementGrant }),
     ...(voiceCallRecord === undefined ? {} : { voiceCallRecord }),
     ...(toolAutoApproval === undefined ? {} : { toolAutoApproval }),

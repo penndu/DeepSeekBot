@@ -1,3 +1,5 @@
+import { mkdirSync, writeFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { OWNER_HUMAN_CONTEXT as owner, type HumanContext } from '../src/humans/context.js';
 import { alice, bob, carol, cliHost, fixture, openedSchema } from './team-private-audit-fixture.js';
@@ -24,6 +26,77 @@ describe('Team workbench private content', () => {
       expect(opened.output).toMatchObject({ error: { code: 'permission-required' } });
     }
     expect(f.log().records).toHaveLength(0);
+  });
+
+  it('audits an Owner self-add once and allows ordinary opens after joining', async () => {
+    const f = await fixture();
+    const channelId = f.targets[1]?.objectId ?? '';
+    const input = { channelId, humanId: owner.humanId };
+    await f.invoke('channelHumanAdd', input);
+    expect(f.log().records).toMatchObject([
+      { kind: 'channel', objectId: channelId, viewerHumanId: owner.humanId },
+    ]);
+    const notice = f.core.channels.list().find((item) => item.humanParticipants?.length === 1);
+    if (!notice) throw new Error('missing-notice-dm');
+    await f.invoke('channelHumanAdd', input);
+    expect(await f.invoke('channelMessages', { channelId })).toHaveProperty('messages');
+    expect(f.log().records).toHaveLength(1);
+    expect(
+      await f.team.asMember('alice', (peer) =>
+        f.invoke('channelMessages', { channelId: notice.id }, peer),
+      ),
+    ).toMatchObject({
+      messages: [
+        { privateAccessNotice: true, body: expect.stringContaining('opened your channel') },
+      ],
+    });
+  });
+
+  it('rolls back the self-add and audit when the notice cannot be stored', async () => {
+    const f = await fixture();
+    const channelId = f.targets[1]?.objectId ?? '';
+    f.db.transaction((db) =>
+      db.exec(`
+      CREATE TEMP TRIGGER fail_notice BEFORE INSERT ON source_events
+      WHEN NEW.source_kind = 'system-message'
+      BEGIN SELECT RAISE(ABORT, 'notice unavailable'); END
+    `),
+    );
+    await expect(
+      f.invoke('channelHumanAdd', { channelId, humanId: owner.humanId }),
+    ).rejects.toThrow();
+    expect(f.team.channelAccess.canRead(owner, channelId)).toBe(false);
+    expect(f.log().records).toHaveLength(0);
+    expect(f.core.channels.list().some((item) => item.humanParticipants?.length === 1)).toBe(false);
+  });
+
+  it('hides root and nested internal memory paths from the CLI audited open', async () => {
+    const f = await fixture();
+    const root = f.core.registry.memoryDirFor('alice-bot');
+    mkdirSync(join(root, 'notes', '.internal'), { recursive: true });
+    for (const path of ['.hidden', 'notes/.hidden', 'notes/.internal/note.md', 'notes/visible.md'])
+      writeFileSync(join(root, path), path);
+    expect(f.core.memory.snapshot('alice-bot').files).toContain('notes/.hidden');
+    const run = await cliHost(f);
+    const opened = await run(['private', 'open', 'bot', 'alice-bot']);
+    expect(opened.status).toBe(0);
+    expect(opened.output).toHaveProperty(
+      'memoryFiles',
+      expect.arrayContaining([expect.objectContaining({ path: 'notes/visible.md' })]),
+    );
+    expect(JSON.stringify(opened.output)).not.toMatch(/\.hidden|\.internal/);
+  });
+
+  it('refuses a non-Owner self-add without auditing or notifying', async () => {
+    const f = await fixture();
+    const channelId = f.targets[1]?.objectId ?? '';
+    await expect(
+      f.team.asMember('bob', (peer) =>
+        f.invoke('channelHumanAdd', { channelId, humanId: bob.humanId }, peer),
+      ),
+    ).rejects.toMatchObject({ code: 'permission-required' });
+    expect(f.log().records).toHaveLength(0);
+    expect(f.core.channels.list().some((item) => item.humanParticipants?.length === 1)).toBe(false);
   });
 
   it.each([owner.humanId, 'carol'])(

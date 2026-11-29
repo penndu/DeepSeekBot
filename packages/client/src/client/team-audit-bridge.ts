@@ -147,7 +147,7 @@ export async function loadPrivatePage(
 function parseMemoryFile(value: unknown): PrivateMemoryFile | undefined {
   const row = record(value);
   const path = text(row?.['path']);
-  return path === undefined || path.startsWith('.') || row?.['binary'] === true
+  return path === undefined || row?.['binary'] === true
     ? undefined
     : { path, body: typeof row?.['body'] === 'string' ? row['body'] : '' };
 }

@@ -116,9 +116,7 @@ export function ExternalContactsSection({
     call,
     t,
     botName,
-    onChanged: async () => {
-      await load();
-    },
+    onChanged: () => setAttempt((value) => value + 1),
   });
 
   const needle = query.trim().toLocaleLowerCase();

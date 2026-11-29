@@ -51,6 +51,10 @@ export const zh = {
   'botDm.readOnly': 'Bot 之间的私聊 · 仅供查看',
   'privateAccess.channelName': '私密内容访问通知',
   'privateAccess.readOnly': '访问通知 · 仅供查看',
+  'privateAccess.opened.bot': '{viewer} 通过审计查看打开了你的 Bot「{name}」。',
+  'privateAccess.opened.channel': '{viewer} 通过审计查看打开了你的频道「{name}」。',
+  'privateAccess.opened.dm': '{viewer} 通过审计查看打开了你的私聊「{name}」。',
+  'privateAccess.opened.bot-dm': '{viewer} 通过审计查看打开了你的 Bot 私聊「{name}」。',
   'botDm.action': '{sender} 向 {recipient} 发送了私聊消息',
   'member.left': '{name} 退出了频道',
   'member.removed': '{name} 被移出了频道',
@@ -474,6 +478,12 @@ export const en = {
   'botDm.readOnly': 'Bot-to-Bot DM · read-only',
   'privateAccess.channelName': 'Private access notices',
   'privateAccess.readOnly': 'Access notices · read-only',
+  'privateAccess.opened.bot': '{viewer} opened your bot “{name}” through an audited private view.',
+  'privateAccess.opened.channel':
+    '{viewer} opened your channel “{name}” through an audited private view.',
+  'privateAccess.opened.dm': '{viewer} opened your dm “{name}” through an audited private view.',
+  'privateAccess.opened.bot-dm':
+    '{viewer} opened your bot-dm “{name}” through an audited private view.',
   'botDm.action': '{sender} sent a direct message to {recipient}',
   'member.left': '{name} left the Channel',
   'member.removed': '{name} was removed from the Channel',

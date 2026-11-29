@@ -417,7 +417,8 @@ export function createSqliteChannelStore(options: SqliteChannelStoreOptions): Ch
   const notices = createChannelNotices({
     causeChannel: admissions.causeChannel,
     humanBotDm: records.humanBotDm,
-    settleDeferredRecordChange: records.settleDeferredRecordChange,
+    ensureHumanDm: records.ensureHumanDm,
+    publishRecordChanged: records.publishRecordChanged,
     database,
     now,
     revisionOf: placements.revisionOf,

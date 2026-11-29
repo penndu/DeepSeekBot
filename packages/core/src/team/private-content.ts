@@ -402,6 +402,18 @@ export class TeamPrivateContent {
     for (const [id, view] of this.views) if (view.expires <= this.now()) this.views.delete(id);
     if (this.views.size >= MAX_VIEWS) throw new TeamError('private-views-full');
     const viewId = randomUUID();
+    this.recordOpen(human, object, input.reason);
+    const content = this.load(object);
+    this.views.set(viewId, { humanId: human.humanId, expires: this.now() + VIEW_TTL, object });
+    return { viewId, ...content };
+  }
+
+  recordOpen(
+    human: HumanContext,
+    object: PrivateObject,
+    reason?: string,
+    join?: (db: DatabaseSync) => boolean,
+  ): void {
     const audit = {
       at: new Date(this.now()).toISOString(),
       viewerHumanId: human.humanId,
@@ -416,20 +428,19 @@ export class TeamPrivateContent {
       objectId: object.objectId,
       objectName: object.name,
       ownerHumanIds: object.ownerHumanIds,
-      ...(input.reason === undefined ? {} : { reason: input.reason }),
+      ...(reason === undefined ? {} : { reason }),
     };
-    const createChannel = this.channels.getOrCreateHumanDm?.bind(this.channels);
-    if (!this.channels.appendSystemNotices || !createChannel) throw new TeamError('unavailable');
+    if (!this.channels.appendSystemNotices) throw new TeamError('unavailable');
     try {
-      this.channels.appendSystemNotices((db) => {
+      this.channels.appendSystemNotices((db, ensureHumanDm) => {
+        if (join && !join(db)) return undefined;
         this.audit.append(audit, db);
         return object.ownerHumanIds.map((humanId) => {
           const suffix = createHash('sha256').update(humanId).digest('hex').slice(0, 32);
-          const channel = createChannel(
+          const channel = ensureHumanDm(
             humanContext(humanId),
             `${PRIVATE_ACCESS_NOTICE_CHANNEL_PREFIX}${suffix}`,
             [humanId],
-            db,
           );
           return {
             channelId: channel.id,
@@ -438,6 +449,11 @@ export class TeamPrivateContent {
               at: audit.at,
               author: { kind: 'system' },
               privateAccessNotice: true,
+              privateAccessNoticeDetails: {
+                viewerName: audit.viewerName,
+                objectKind: object.kind,
+                objectName: object.name,
+              },
               body: `${audit.viewerName} opened your ${object.kind} “${object.name}” through an audited private view.`,
             },
           };
@@ -448,9 +464,6 @@ export class TeamPrivateContent {
         throw error.cause;
       throw error;
     }
-    const content = this.load(object);
-    this.views.set(viewId, { humanId: human.humanId, expires: this.now() + VIEW_TTL, object });
-    return { viewId, ...content };
   }
 
   private load(object: PrivateObject) {
@@ -460,7 +473,8 @@ export class TeamPrivateContent {
     const profile = bot && { ...bot };
     const memoryFiles = provider.memory
       .snapshot(object.objectId)
-      .files.map((path) => provider.memory.readAccepted(object.objectId, path))
+      .files.filter((path) => !path.split('/').some((part) => part.startsWith('.')))
+      .map((path) => provider.memory.readAccepted(object.objectId, path))
       .filter((file) => file !== undefined);
     return {
       object: {
