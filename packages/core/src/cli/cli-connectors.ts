@@ -33,7 +33,7 @@ export const CONNECTOR_COMMANDS = [
   {
     command: 'connector',
     description:
-      'configure Google Workspace (setup google; add google --client-id <id> --client-secret-stdin; login google --account <label>), add a Composio key (add composio --key-stdin), or inspect Connector Accounts and decide access requests (catalog, grant, request-decide)',
+      'configure Google Workspace (setup google; add google --client-id <id> --client-secret-stdin; login google --account <label>), add a Composio key (add composio --key-stdin), or inspect Connector Accounts and decide access requests (list, catalog, grant, revoke, request-decide)',
   },
   {
     command: 'connectors',
@@ -81,6 +81,10 @@ export const CONNECTOR_COMMANDS = [
     command: 'connector-mcp-finish',
     description:
       'finish a remote MCP sign-in by pasting the address the sign-in page opened, when that page could not reach this Host',
+  },
+  {
+    command: 'connector-revoke',
+    description: 'revoke a Bot’s access to an App connection account',
   },
   {
     command: 'connector-grant',
@@ -230,9 +234,11 @@ export async function runConnectorCommand(
       usage('connector request-decide needs --choice once, persistent or deny.');
     return (await connect())('connectorRequestDecide', { channelId, messageId, choice });
   }
-  if (command === 'connector-grant') {
+  if (command === 'connector-grant' || command === 'connector-revoke') {
     const [slug, accountId] = positionals(command, rest, 2, 'a bot id and an account id');
-    const access = values.access;
+    if (command === 'connector-revoke' && values.access !== undefined)
+      usage('connector revoke does not take --access.');
+    const access = command === 'connector-revoke' ? 'none' : values.access;
     if (access === undefined && values.explain === true)
       return (await connect())('connectorGrantExplain', { slug, accountId });
     if (access !== 'read' && access !== 'write' && access !== 'none')

@@ -100,7 +100,7 @@ async function invoke(argv: string[], url?: string, stdin = '', token = 'private
 }
 
 describe('live CLI over the authenticated DSH carrier', () => {
-  it('routes the connector catalog and read-only grant explanation through the Host', async () => {
+  it('routes connector list, revoke, catalog and grant explanation through the Host', async () => {
     const live = await host((method) => ({ ok: true, value: { method } }));
     expect(
       await invoke(['connector', 'catalog', '--bot', 'ada', '--search', 'Gmail'], live.url),
@@ -114,9 +114,19 @@ describe('live CLI over the authenticated DSH carrier', () => {
       code: 0,
       json: { method: 'connectorGrantExplain' },
     });
+    expect(await invoke(['connector', 'list'], live.url)).toMatchObject({
+      code: 0,
+      json: { method: 'connectors' },
+    });
+    expect(await invoke(['connector', 'revoke', 'ada', 'work'], live.url)).toMatchObject({
+      code: 0,
+      json: { method: 'connectorGrantSet' },
+    });
     expect(live.calls).toEqual([
       { method: 'connectorCatalog', args: { slug: 'ada', query: 'Gmail' } },
       { method: 'connectorGrantExplain', args: { slug: 'ada', accountId: 'work' } },
+      { method: 'connectors', args: {} },
+      { method: 'connectorGrantSet', args: { slug: 'ada', accountId: 'work', access: null } },
     ]);
   });
 

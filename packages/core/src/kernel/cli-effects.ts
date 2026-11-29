@@ -234,6 +234,7 @@ export const CLI_EFFECTS = {
   'connector-connect': { effects: externalManagement, brokerRead: false },
   'connector-catalog': { effects: read, brokerRead: true },
   'connector-request-decide': { effects: management, brokerRead: false },
+  'connector-revoke': { effects: management, brokerRead: false },
   'connector-grant': { effects: management, brokerRead: false },
   'connector-key-clear': { effects: destructiveSecretManagement, brokerRead: false },
   'connector-key-set': { effects: externalSecretManagement, brokerRead: false },
@@ -681,8 +682,8 @@ function familyEffects(
 ): ToolEffects | undefined {
   switch (command) {
     case 'connector':
-      if (action === 'catalog') return read;
-      if (action === 'request-decide') return management;
+      if (action === 'catalog' || action === 'list') return read;
+      if (action === 'request-decide' || action === 'revoke') return management;
       return action === 'grant'
         ? values.explain && values.access === undefined
           ? read
