@@ -12,7 +12,7 @@ import { buttonNamed } from './primitive-mocks.js';
 import { BridgeCallError } from '../src/client/bridge.js';
 import { zhTranslate as t } from '../src/client/locale.js';
 import { MarketSkills } from '../src/client/market-skills.js';
-import { isSkillLink } from '../src/client/market-skill-external.js';
+import { ConnectSkillApp, isSkillLink } from '../src/client/market-skill-external.js';
 import { lineDiff } from '../src/client/market-skill-update.js';
 import { groupAddedSkills, MarketYours } from '../src/client/market-yours.js';
 
@@ -389,4 +389,62 @@ it('diffs lines with a little context', () => {
     { kind: 'same', text: 'e' },
     { kind: 'same', text: 'f' },
   ]);
+});
+
+it('lets the Human dismiss the connect note after the connector list fails to load', async () => {
+  const onClose = vi.fn();
+  const connect = {
+    connectors: vi.fn(async () => {
+      throw new Error('denied');
+    }),
+  };
+  await act(async () =>
+    root.render(
+      createElement(ConnectSkillApp, {
+        actions: connect as never,
+        service: 'gmail',
+        t,
+        onClose,
+      }),
+    ),
+  );
+  expect(host.textContent).toContain(t('market.skills.connections.where'));
+  await act(async () => buttonNamed(t('common.close')).click());
+  expect(onClose).toHaveBeenCalledOnce();
+});
+
+it('falls back to a line-count summary instead of diffing very large files', () => {
+  const before = Array.from({ length: 3000 }, (_, i) => `line ${i}`).join('\n');
+  const after = `${before}\nlast`;
+  const started = performance.now();
+  expect(lineDiff(before, after)).toBeUndefined();
+  expect(performance.now() - started).toBeLessThan(50);
+});
+
+it('summarizes a large changed file in the update dialog', async () => {
+  const big = Array.from({ length: 3000 }, (_, i) => `line ${i}`).join('\n');
+  const actions = yoursActions([added({ updateAvailable: true })]);
+  actions.marketplaceSkillDiff.mockResolvedValue({
+    review: { ...review, reviewId: 'review-up', skill },
+    files: [{ path: 'data.md', kind: 'changed', before: big, after: `${big}\nmore` }],
+  });
+  await act(async () =>
+    root.render(
+      createElement(MarketYours, {
+        actions: actions as never,
+        view: undefined,
+        t,
+        refresh: 0,
+        onOpenSkill: () => undefined,
+        onChanged: () => undefined,
+      }),
+    ),
+  );
+  await act(async () =>
+    buttonNamed(t('market.skills.update.openLabel', { name: 'pdf-tools' })).click(),
+  );
+  expect(document.querySelector('[data-market-skill-diff="data.md"]')).toBeNull();
+  expect(document.body.textContent).toContain(
+    t('market.skills.update.tooLarge', { before: 3000, after: 3001 }),
+  );
 });

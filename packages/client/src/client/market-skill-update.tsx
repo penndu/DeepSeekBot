@@ -1,5 +1,5 @@
 import * as stylex from '@stylexjs/stylex';
-import { useRef, useState, type ReactElement } from 'react';
+import { useMemo, useRef, useState, type ReactElement } from 'react';
 import type { MarketplaceSkillUpdateReview } from '@botharness/host-protocol/marketplace-skill';
 
 import type { BridgeActions } from './actions.js';
@@ -56,13 +56,14 @@ const styles = stylex.create({
 });
 
 const CONTEXT = 2;
-const MAX_LINES = 2000;
+const MAX_CELLS = 250_000;
 
 type DiffLine = { kind: 'same' | 'added' | 'removed'; text: string };
 
-export function lineDiff(before: string, after: string): DiffLine[] {
-  const left = before.split('\n').slice(0, MAX_LINES);
-  const right = after.split('\n').slice(0, MAX_LINES);
+export function lineDiff(before: string, after: string): DiffLine[] | undefined {
+  const left = before.split('\n');
+  const right = after.split('\n');
+  if ((left.length + 1) * (right.length + 1) > MAX_CELLS) return undefined;
   const rows = left.length + 1;
   const cols = right.length + 1;
   const lcs = new Uint32Array(rows * cols);
@@ -108,6 +109,11 @@ function FileChange({
   t: BotHarnessTranslate;
 }): ReactElement {
   const textual = file.before !== undefined || file.after !== undefined;
+  const lines = useMemo(
+    () => (textual ? lineDiff(file.before ?? '', file.after ?? '') : undefined),
+    [textual, file.before, file.after],
+  );
+  const count = (text: string | undefined) => (text === undefined ? 0 : text.split('\n').length);
   return (
     <li {...stylex.props(styles.file)} data-market-skill-change={file.kind}>
       <span {...stylex.props(styles.fileHead)}>
@@ -116,9 +122,16 @@ function FileChange({
         </Tag>
         <span {...stylex.props(styles.path)}>{file.path}</span>
       </span>
-      {textual ? (
+      {textual && lines === undefined ? (
+        <Note tone="subtle">
+          {t('market.skills.update.tooLarge', {
+            before: count(file.before),
+            after: count(file.after),
+          })}
+        </Note>
+      ) : lines !== undefined ? (
         <pre {...stylex.props(styles.diff)} data-market-skill-diff={file.path}>
-          {lineDiff(file.before ?? '', file.after ?? '').map((line, index) => (
+          {lines.map((line, index) => (
             <span
               key={index}
               {...stylex.props(

@@ -371,6 +371,7 @@ export const zh = {
   'market.skills.update.kind.removed': '删除',
   'market.skills.update.kind.changed': '修改',
   'market.skills.update.binary': '不是文本文件，不显示内容。',
+  'market.skills.update.tooLarge': '文件太大，不逐行对比（原 {before} 行，新 {after} 行）。',
   'market.skills.update.manual': '不会自动更新。确认后才会替换这份副本。',
   'market.skills.update.done': '已更新 {name}。',
   'market.skills.update.upToDate': '已经是最新版本。',
@@ -816,6 +817,8 @@ export const en = {
   'market.skills.update.kind.removed': 'Removed',
   'market.skills.update.kind.changed': 'Changed',
   'market.skills.update.binary': 'Not a text file, so its contents are not shown.',
+  'market.skills.update.tooLarge':
+    'Too large to compare line by line ({before} lines before, {after} after).',
   'market.skills.update.manual':
     'Skills never update on their own. This copy changes only after you confirm.',
   'market.skills.update.done': 'Updated {name}.',
