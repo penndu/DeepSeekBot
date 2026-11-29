@@ -221,9 +221,9 @@ Enforced by: not yet enforced.
 
 The coordinator and the Run Ledger run on the Mac mini, as a separate macOS user. Only that user can read the gate's tokens, the Gate Identity's private key and the ledger signing key. Job containers never mount them. Our VPSs don't host CI.
 
-The coordinator moved from the G15 after the gate's install path was verified there. Daily ledger exports to R2 (ADR-0378) carry its history.
+Daily ledger exports to R2 (ADR-0378) carry its history across machines. Redeploying needs no password: a narrow sudo rule lets the development account run only `git fetch` and `git checkout` as the gate user and restart the gate service. Everything else still asks for a password.
 
-Why: the Mac mini is the primary CI machine (ADR-0379) and is online around the clock. Until remote workers exist, gate jobs run only where the coordinator runs. The VPSs serve the product and QA, and the largest has 2 vCPU and 4 GB.
+Why: the Mac mini is the primary CI machine (ADR-0379) and is online around the clock. The gate user holds only a read-only GitHub token, so the narrow sudo rule exposes nothing more than that. Without it, every redeploy during tuning waited on Vain to enter a password. Until remote workers exist, gate jobs run only where the coordinator runs. The VPSs serve the product and QA, and the largest has 2 vCPU and 4 GB.
 
 Enforced by: not yet enforced.
 
