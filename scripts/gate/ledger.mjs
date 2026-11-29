@@ -10,6 +10,9 @@ CREATE TABLE IF NOT EXISTS gate_events (
   payload_json TEXT NOT NULL
 );
 CREATE INDEX IF NOT EXISTS gate_events_pr ON gate_events (pr, seq);
+CREATE TRIGGER IF NOT EXISTS gate_events_no_replace BEFORE INSERT ON gate_events
+WHEN NEW.seq IS NOT NULL AND EXISTS (SELECT 1 FROM gate_events WHERE seq = NEW.seq)
+BEGIN SELECT RAISE(ABORT, 'Run Ledger is append-only'); END;
 CREATE TRIGGER IF NOT EXISTS gate_events_no_update BEFORE UPDATE ON gate_events
 BEGIN SELECT RAISE(ABORT, 'Run Ledger is append-only'); END;
 CREATE TRIGGER IF NOT EXISTS gate_events_no_delete BEFORE DELETE ON gate_events

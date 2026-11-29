@@ -1,5 +1,5 @@
 import { execFileSync } from 'node:child_process';
-import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
@@ -9,6 +9,7 @@ import { containerArgs, PREFETCH_JOB, THIN_GATE_JOBS } from '../gate/jobs.mjs';
 import { delegatedLanding } from '../gate/client.mjs';
 import { createGate } from '../gate/coordinator.mjs';
 import { readOnlyGitHub } from '../gate/github.mjs';
+import { exportLockInputs, lockInputsKey, storePlan } from '../gate/store.mjs';
 import { openLedger } from '../gate/ledger.mjs';
 import { foldEntries, nextEntry } from '../gate/queue.mjs';
 import { createGateServer } from '../gate/server.mjs';
@@ -68,7 +69,7 @@ function nodeJob(name, source) {
   return { name, argv: [process.execPath, '-e', source], timeoutMs: 30_000 };
 }
 
-function setup({ jobs = [nodeJob('lint', 'process.exit(0)')] } = {}) {
+function setup({ jobs = [nodeJob('lint', 'process.exit(0)')], humanArea, pull } = {}) {
   const world = fixture();
   const pulls = new Map();
   const ledger = openLedger(join(world.home, 'ledger.db'));
@@ -77,11 +78,12 @@ function setup({ jobs = [nodeJob('lint', 'process.exit(0)')] } = {}) {
   const gate = createGate({
     ledger,
     repo: world.coordinatorRepo,
-    github: { pull: async (pr) => pulls.get(pr) },
+    github: { pull: async (pr) => (pull ? pull(pulls, pr) : pulls.get(pr)) },
     runner: 'host',
     workDir: join(world.home, 'work'),
     logDir: join(world.home, 'logs'),
     jobs,
+    humanArea,
     now: () => new Date((tick += 1000)),
   });
   const openPr = (pr, file, text) => {
@@ -89,7 +91,15 @@ function setup({ jobs = [nodeJob('lint', 'process.exit(0)')] } = {}) {
     pulls.set(pr, { state: 'open', head, baseRef: 'main', labels: [] });
     return head;
   };
-  const push = (sha) => git(world.vainRepo, 'push', '-q', 'origin', `${sha}:refs/heads/main`);
+  const push = (sha, base) =>
+    git(
+      world.vainRepo,
+      'push',
+      '-q',
+      `--force-with-lease=refs/heads/main:${base}`,
+      'origin',
+      `${sha}:refs/heads/main`,
+    );
   const client = {
     queue: (request) => gate.queue(request),
     status: async (pr) => gate.status(pr),
@@ -301,5 +311,125 @@ it('mounts the shared pnpm store read-only for jobs and writable only for prefet
   expect(volumes(containerArgs({ ...base }))).toEqual(['/w:/w']);
   expect(() => containerArgs({ ...base, storeVolume: undefined, store: 'read' })).toThrow('store');
   expect(PREFETCH_JOB.argv).toContain('--ignore-pnpmfile');
-  expect(THIN_GATE_JOBS[0].argv).toContain('--offline');
+  expect(THIN_GATE_JOBS[0].argv).toContain('--prefer-offline');
+});
+
+it('records a landing only when main contains the Candidate Commit, and reconciles lost receipts', async () => {
+  const { world, gate, openPr } = setup();
+  const head = openPr(7, 'b.txt', 'two\n');
+  await gate.queue({ pr: 7, sha: head, by: 'coordinator' });
+  await drain(gate);
+  const run = gate.status(7).runs[0];
+  expect(() =>
+    gate.recordLanding({ pr: 7, runId: run.runId, sha: run.candidate, by: 'x' }),
+  ).toThrow('main does not contain');
+  git(world.coordinatorRepo, 'push', '-q', 'origin', `${run.candidate}:refs/heads/main`);
+  expect(gate.reconcileLandings()).toEqual([7]);
+  expect(gate.status(7)).toMatchObject({ status: 'landed', landed: { by: 'reconciled' } });
+  expect(
+    gate.recordLanding({ pr: 7, runId: run.runId, sha: run.candidate, by: 'vain' }).status,
+  ).toBe('landed');
+});
+
+it('drops pull requests that touch human merge guardrail paths', async () => {
+  const { gate, openPr } = setup({
+    humanArea: (path) => (path === 'secret.txt' ? 'Auth' : undefined),
+  });
+  await gate.queue({ pr: 7, sha: openPr(7, 'secret.txt', 'key\n'), by: 'coordinator' });
+  await drain(gate);
+  expect(gate.status(7)).toMatchObject({ status: 'dropped', reason: 'needs-human' });
+});
+
+it('refuses needs-human labelled pull requests at the queue', async () => {
+  const { gate, openPr, pulls } = setup();
+  const head = openPr(7, 'b.txt', 'two\n');
+  pulls.set(7, { ...pulls.get(7), labels: ['needs-human'] });
+  await expect(gate.queue({ pr: 7, sha: head, by: 'coordinator' })).rejects.toThrow(
+    'Pre-merge Evidence',
+  );
+});
+
+it('never publishes a pass when the head moves during the run', async () => {
+  let calls = 0;
+  const { gate, openPr } = setup({
+    pull: (pulls, pr) => {
+      calls += 1;
+      return calls > 2 ? { ...pulls.get(pr), head: 'e'.repeat(40) } : pulls.get(pr);
+    },
+  });
+  await gate.queue({ pr: 7, sha: openPr(7, 'b.txt', 'two\n'), by: 'coordinator' });
+  await drain(gate);
+  expect(gate.status(7)).toMatchObject({ status: 'failed', reason: 'head-moved' });
+});
+
+it('re-queues runs interrupted by a restart', async () => {
+  const { gate, ledger, openPr } = setup();
+  const head = openPr(7, 'b.txt', 'two\n');
+  await gate.queue({ pr: 7, sha: head, by: 'coordinator' });
+  const entry = gate.status(7);
+  ledger.append('run-started', 7, { entrySeq: entry.queuedSeq, runId: 'gone', candidate: null });
+  expect(gate.recoverInterrupted()).toEqual([7]);
+  expect(gate.status(7)).toMatchObject({ status: 'queued', sha: head, by: 'recovered' });
+});
+
+it('refuses replacement inserts into the Run Ledger', () => {
+  const { ledger } = setup();
+  ledger.append('queued', 1, { sha: 'a'.repeat(40), lane: 'normal' });
+  const raw = new DatabaseSync(join(homes.at(-1), 'ledger.db'));
+  const replace =
+    "INSERT OR REPLACE INTO gate_events (seq, at, kind, pr, payload_json) VALUES (1, 'x', 'landed', 1, '{}')";
+  expect(() => raw.exec(replace)).toThrow('append-only');
+  raw.close();
+});
+
+it('shares the store only when the lockfile inputs match main', () => {
+  const { world } = setup();
+  const repo = world.coordinatorRepo;
+  const base = git(repo, 'rev-parse', 'HEAD');
+  writeFileSync(join(repo, 'pnpm-lock.yaml'), 'lockfileVersion: 9\n');
+  mkdirSync(join(repo, 'patches'));
+  writeFileSync(join(repo, 'patches', 'x.patch'), 'diff\n');
+  git(repo, 'add', '.');
+  git(repo, '-c', 'user.name=Dev', '-c', 'user.email=dev@example.invalid', 'commit', '-qm', 'lock');
+  const changed = git(repo, 'rev-parse', 'HEAD');
+  expect(lockInputsKey(repo, base)).not.toBe(lockInputsKey(repo, changed));
+  expect(storePlan({ baseKey: 'k', candidateKey: 'k', sharedVolume: 'v', runId: 'r' })).toEqual({
+    mode: 'shared',
+    volume: 'v',
+    source: 'base',
+  });
+  expect(
+    storePlan({ baseKey: 'k', candidateKey: 'j', sharedVolume: 'v', runId: 'r' }),
+  ).toMatchObject({
+    mode: 'private',
+    volume: 'v-run-r',
+    source: 'candidate',
+  });
+  const out = join(world.home, 'lock');
+  exportLockInputs(repo, changed, out);
+  expect(readFileSync(join(out, 'pnpm-lock.yaml'), 'utf8')).toBe('lockfileVersion: 9\n');
+  expect(existsSync(join(out, 'patches', 'x.patch'))).toBe(true);
+  expect(existsSync(join(out, 'a.txt'))).toBe(false);
+});
+
+it('runs jobs as the gate user with a baked toolchain and a complete example config', () => {
+  const dockerfile = readFileSync('scripts/gate/Dockerfile', 'utf8');
+  expect(dockerfile).toContain("safe.directory '*'");
+  expect(dockerfile).toContain('COREPACK_HOME=/opt/corepack');
+  expect(dockerfile).toContain('pnpm --version');
+  const config = JSON.parse(readFileSync('scripts/gate/gate.example.json', 'utf8'));
+  const keys = [
+    'repository',
+    'repo',
+    'ledger',
+    'workDir',
+    'logDir',
+    'tokenFile',
+    'githubTokenFile',
+  ];
+  for (const key of [...keys, 'image', 'pnpmStoreVolume', 'listen'])
+    expect(config).toHaveProperty(key);
+  const args = containerArgs({ image: 'img', dir: '/w', name: 'n', argv: ['x'], user: '999:999' });
+  const at = args.indexOf('--user');
+  expect(args.slice(at, at + 4)).toEqual(['--user', '999:999', '--env', 'HOME=/tmp']);
 });

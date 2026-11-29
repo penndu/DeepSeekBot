@@ -63,7 +63,7 @@ export async function delegatedLanding({ client, repo, pr, by, push, waitOptions
         `Rebuilt Candidate Commit ${local.sha ?? 'conflicts'} differs from verified ${run.candidate}`,
       );
     }
-    push(run.candidate);
+    push(run.candidate, run.base);
     return client.landed({ pr, runId: run.runId, sha: run.candidate, by });
   }
   throw new GateClientError('main-moving', `main kept moving while landing PR #${pr}`);

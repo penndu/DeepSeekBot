@@ -120,8 +120,10 @@ Enforced by: not yet enforced.
 Every Candidate Commit is treated as untrusted, including commits written by our own agents.
 
 - Verification Jobs receive no live-model, signing, release or deploy credentials.
-- Linux jobs run in a fresh container that is discarded afterwards.
+- Linux jobs run in a fresh container that is discarded afterwards. They run as the gate's own unprivileged user. The gate clone's refs and objects are mounted read-only.
 - Windows and macOS jobs run as a dedicated CI user, separate from development lanes.
+- The checks a Candidate Commit runs come from the Candidate Commit, as in any CI. A PR could weaken its own lint or test scripts. That is why changes to the verification definitions are human merge guardrail paths: the gate itself, the CI Plan, and merge policy (the `oneWayDoor` areas in `scripts/ci-plan.mjs`). A PR that touches them never passes the gate and lands only through Vain. The gate classifies those paths with its own trusted copy of the rules, not the Candidate Commit's copy.
+- The coordinator records a landing only after it confirms that GitHub's `main` contains the Candidate Commit. A lost receipt is reconciled the same way. Delegated Landing pushes with a lease on the verified base, so it fails if `main` moved.
 - Checks that need credentials, such as live-model scenarios, run only on commits already on `main`, in Post-merge Verification. The exception is Pre-merge Evidence (ADR-0392): it runs a reviewed PR head in a separate trusted environment with a budget-capped key, never inside a Merge Gate container.
 
 Why: agents can be prompt-injected, so the boundary belongs around access and actions, not around a model's instructions. Under the stopgap, PR code ran on a developer machine next to a live model key and other lanes' Hosts.
@@ -211,7 +213,7 @@ Enforced by: not yet enforced.
 
 <a id="adr-0383"></a>
 
-The Merge Queue checks and lands one Candidate Commit at a time, with no speculation and no batching. Speculative depth or batching is reconsidered only if the average queue wait exceeds a few gate durations.
+The Merge Queue checks one Candidate Commit at a time, with no speculation and no batching. While Delegated Landing is in use, landing is a separate step, so two entries can pass on the same base. Whichever lands second sees that `main` moved, and it is re-checked before it can land. Speculative depth or batching is reconsidered only if the average queue wait exceeds a few gate durations.
 
 Why: the gate targets under five minutes (ADR-0375), so a serial queue lands roughly a dozen PRs an hour. Speculation and batching add complexity that this throughput doesn't need.
 
@@ -238,12 +240,15 @@ Enforced by: not yet enforced.
 CI caching has three layers:
 
 1. **Toolchain image:** Node, pnpm, browsers and fonts are pinned by container image digest.
-2. **pnpm store:** one content-addressed store per worker, shared by every run. Before a run's jobs, the coordinator runs `pnpm fetch --ignore-pnpmfile` in a container that sees only the Candidate Commit's lockfile, workspace file and patches. That container downloads only what the store lacks. Jobs then mount the store read-only and install with `--offline`.
+2. **pnpm store:** one content-addressed store per worker, shared by every run.
+   - **Who fills it:** the store is filled only from `main`'s dependency inputs: the lockfile, the workspace file and `patches/`. The coordinator runs `pnpm fetch --ignore-pnpmfile` in a container that sees nothing else.
+   - **Matching PRs:** a Candidate Commit whose inputs match its base's inputs installs with the shared store mounted read-only and `--prefer-offline`.
+   - **Changed dependencies:** a Candidate Commit that changes those inputs gets a private store for that run, filled from its own inputs and deleted afterwards.
 3. **Task-output cache:** content-addressed and signed, and self-hosted on the CI machine. A signature mismatch counts as a miss.
 
-Merge Gate jobs only read the caches. The pnpm store is written only by that prefetch step, and the task-output cache only by Post-merge Verification on `main`. Adopting a task runner for the task-output cache, and choosing which one, is a separate change that must show measured savings. Test selection stays with the CI Plan.
+Merge Gate jobs only read the caches. Only a prefetch of `main`'s inputs writes the shared store, and the task-output cache only by Post-merge Verification on `main`. Adopting a task runner for the task-output cache, and choosing which one, is a separate change that must show measured savings. Test selection stays with the CI Plan.
 
-Why: the dependency set barely changes between runs, and a cold install took 348 of the first gate run's 442 seconds. pnpm's store can be shared safely because it is keyed by each package's integrity hash, and pnpm verifies every tarball. A new lockfile can add entries but can't change the content behind an existing hash. Only PR code running with a writable store could poison it, which is why jobs get it read-only, and the prefetch step runs no project code (no pnpmfile, no lifecycle scripts). Content-addressed task caching with a trust boundary is the long-term practice for monorepos. Caches written by pre-merge builds can be poisoned (CVE-2025-36852). A pinned image makes runs reproducible and gives ui-visual a fixed renderer.
+Why: the dependency set barely changes between runs, and a cold install took 348 of the first gate run's 442 seconds. Most PRs don't change dependencies, so they get the fast path. pnpm keys the store by each package's integrity hash and verifies every tarball. Even so, a PR's dependency inputs shouldn't decide what lands in shared state: they could fill the volume or rely on store metadata that integrity checks don't cover. So only inputs that already passed review on `main` write the shared store. No project code ever runs with a writable store: jobs get it read-only, and the prefetch runs no pnpmfile and no lifecycle scripts. Content-addressed task caching with a trust boundary is the long-term practice for monorepos. Caches written by pre-merge builds can be poisoned (CVE-2025-36852). A pinned image makes runs reproducible and gives ui-visual a fixed renderer.
 
 Enforced by: not yet enforced.
 

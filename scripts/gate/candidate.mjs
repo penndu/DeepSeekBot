@@ -88,3 +88,39 @@ export function removeWorktree(repo, dir) {
 export function revParse(repo, ref) {
   return git(repo, ['rev-parse', ref]);
 }
+
+export function fetchBranch(repo, { remote = 'origin', branch = 'main', token } = {}) {
+  git(
+    repo,
+    ['fetch', '--no-tags', '--quiet', remote, `+refs/heads/${branch}:refs/gate/${branch}`],
+    tokenAuthEnv(token),
+  );
+  return git(repo, ['rev-parse', `refs/gate/${branch}`]);
+}
+
+export function isAncestor(repo, ancestor, descendant) {
+  try {
+    git(repo, ['merge-base', '--is-ancestor', ancestor, descendant]);
+    return true;
+  } catch (error) {
+    if (error.status === 1) return false;
+    throw error;
+  }
+}
+
+export function changedPaths(repo, base, head) {
+  const mergeBase = git(repo, ['merge-base', base, head]);
+  const lines = git(repo, ['diff', '--name-status', '-M', '-z', mergeBase, head]).split('\0');
+  const paths = new Set();
+  for (let index = 0; index < lines.length;) {
+    const status = lines[index++];
+    if (!status) continue;
+    const count = /^[RC]/.test(status) ? 2 : 1;
+    for (let step = 0; step < count; step += 1) paths.add(lines[index++]);
+  }
+  return [...paths].sort();
+}
+
+export function pruneWorktrees(repo) {
+  git(repo, ['worktree', 'prune']);
+}

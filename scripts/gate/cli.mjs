@@ -4,6 +4,7 @@ import { homedir, hostname, userInfo } from 'node:os';
 import { join, resolve } from 'node:path';
 import { parseArgs } from 'node:util';
 import { delegatedLanding, gateClient, GateClientError, waitFor } from './client.mjs';
+import { classify } from '../ci-plan.mjs';
 import { createGate } from './coordinator.mjs';
 import { readOnlyGitHub } from './github.mjs';
 import { openLedger } from './ledger.mjs';
@@ -68,11 +69,23 @@ async function serve(configFile) {
     image: config.image,
     workDir: resolve(config.workDir),
     logDir: resolve(config.logDir),
+    humanArea: (path) => classify(path)?.oneWayDoor,
   });
+  const report = (error) => process.stderr.write(`${error.stack}\n`);
+  const recovered = gate.recoverInterrupted();
+  if (recovered.length > 0)
+    process.stdout.write(`Re-queued interrupted runs: ${recovered.join(', ')}\n`);
+  setInterval(() => {
+    try {
+      gate.reconcileLandings();
+    } catch (error) {
+      report(error);
+    }
+  }, 60_000).unref();
   const server = createGateServer({ gate, token: tokenFrom(config.tokenFile) });
   server.listen(config.listen.port, config.listen.host);
   process.stdout.write(`Merge Gate listening on ${config.listen.host}:${config.listen.port}\n`);
-  await workLoop(gate, { onError: (error) => process.stderr.write(`${error.stack}\n`) });
+  await workLoop(gate, { onError: report });
 }
 
 async function main(argv) {
@@ -106,11 +119,15 @@ async function main(argv) {
     return entry?.status === 'passed' || entry?.status === 'landed' ? 0 : 1;
   }
   if (command === 'land') {
-    const push = (sha) =>
-      execFileSync('git', ['push', 'origin', `${sha}:refs/heads/main`], {
-        stdio: 'inherit',
-        windowsHide: true,
-      });
+    const push = (sha, base) =>
+      execFileSync(
+        'git',
+        ['push', `--force-with-lease=refs/heads/main:${base}`, 'origin', `${sha}:refs/heads/main`],
+        {
+          stdio: 'inherit',
+          windowsHide: true,
+        },
+      );
     print(await delegatedLanding({ client, repo: process.cwd(), pr, by: identity(), push }));
   }
   return 0;

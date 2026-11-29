@@ -3,7 +3,6 @@ import { createWriteStream, mkdirSync } from 'node:fs';
 import { join } from 'node:path';
 
 export const STORE_PATH = '/pnpm-store';
-export const LOCK_INPUTS = ['pnpm-lock.yaml', 'pnpm-workspace.yaml', 'patches'];
 
 export const PREFETCH_JOB = {
   name: 'prefetch',
@@ -15,7 +14,7 @@ export const PREFETCH_JOB = {
 export const THIN_GATE_JOBS = [
   {
     name: 'install',
-    argv: ['pnpm', 'install', '--frozen-lockfile', '--offline', '--store-dir', STORE_PATH],
+    argv: ['pnpm', 'install', '--frozen-lockfile', '--prefer-offline', '--store-dir', STORE_PATH],
     timeoutMs: 15 * 60_000,
     store: 'read',
   },
@@ -32,7 +31,16 @@ export function excerpt(output) {
   return tail.length > EXCERPT_BYTES ? tail.slice(-EXCERPT_BYTES) : tail;
 }
 
-export function containerArgs({ image, dir, name, argv, gitMounts = [], store, storeVolume }) {
+export function containerArgs({
+  image,
+  dir,
+  name,
+  argv,
+  gitMounts = [],
+  store,
+  storeVolume,
+  user,
+}) {
   if (store && !storeVolume) throw new Error(`Job ${name} needs a pnpm store volume`);
   const volumes = [
     `${dir}:${dir}`,
@@ -46,6 +54,7 @@ export function containerArgs({ image, dir, name, argv, gitMounts = [], store, s
     '--name',
     name,
     ...volumes.flatMap((volume) => ['--volume', volume]),
+    ...(user ? ['--user', user, '--env', 'HOME=/tmp'] : []),
     '--workdir',
     dir,
     '--env',
@@ -55,14 +64,14 @@ export function containerArgs({ image, dir, name, argv, gitMounts = [], store, s
   ];
 }
 
-function command({ runner, image, dir, name, argv, gitMounts, store, storeVolume }) {
+function command({ runner, image, dir, name, argv, gitMounts, store, storeVolume, user }) {
   if (runner === 'host') {
     return { file: argv[0], args: argv.slice(1), cwd: dir };
   }
   if (runner === 'docker') {
     return {
       file: 'docker',
-      args: containerArgs({ image, dir, name, argv, gitMounts, store, storeVolume }),
+      args: containerArgs({ image, dir, name, argv, gitMounts, store, storeVolume, user }),
       cwd: dir,
     };
   }
@@ -83,6 +92,12 @@ export function scrubbedEnv(source = process.env) {
   return env;
 }
 
+export function containerUser() {
+  return typeof process.getuid === 'function'
+    ? `${process.getuid()}:${process.getgid()}`
+    : undefined;
+}
+
 export function runJob({ job, dir, runId, runner, image, logDir, gitMounts, storeVolume }) {
   const name = `gate-${runId}-${job.name}`;
   const { file, args, cwd } = command({
@@ -94,6 +109,7 @@ export function runJob({ job, dir, runId, runner, image, logDir, gitMounts, stor
     gitMounts,
     store: job.store,
     storeVolume,
+    user: containerUser(),
   });
   mkdirSync(logDir, { recursive: true });
   const log = join(logDir, `${runId}-${job.name}.log`);
