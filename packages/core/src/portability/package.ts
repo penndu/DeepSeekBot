@@ -28,7 +28,7 @@ import {
 } from '../database/owner.js';
 import { BOT_HARNESS_SCHEMA_PLAN } from '../database/schema-plan.js';
 import type { PersonaBotRegistry } from '../bots/registry.js';
-import { createPersonaBotRegistry } from '../bots/registry.js';
+import { openPersonaBotRegistry } from '../bots/registry.js';
 import type { PersonaBotDeletions } from '../bots/deletion.js';
 import { restoreProfileRegistry } from '../bots/profile-restore.js';
 import { createAttachmentStore, type AttachmentStore } from '../attachments/store.js';
@@ -42,10 +42,7 @@ import {
   suspendRestoredMessaging,
   profileMessagingDependencies,
 } from '../messaging/profile-restore.js';
-import {
-  suspendRestoredExecution,
-  profileWorkspaceDependencies,
-} from '../runtime/profile-restore.js';
+import { suspendRestoredExecution, profileWorkspaceDependencies } from './profile-restore.js';
 import { createProfileRecovery } from './recovery.js';
 import {
   digest,
@@ -615,7 +612,7 @@ export async function restoreProfileBackup(
         'Purge checkpoint is inconsistent with the database',
       );
     profileAttachmentFiles(owner, attachments, [...legacy]);
-    const registry = createPersonaBotRegistry({
+    const registry = openPersonaBotRegistry({
       rootDir: join(stage, 'botharness', 'bots'),
       database: owner,
     });

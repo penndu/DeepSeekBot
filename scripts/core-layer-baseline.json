@@ -1,8 +1,5 @@
 {
   "upward": {
-    "packages/core/src/bots/registry.ts": {
-      "bots -> features/personabots": 1
-    },
     "packages/core/src/messaging/defaults.ts": {
       "messaging -> runtime": 1
     },
@@ -14,15 +11,6 @@
     },
     "packages/core/src/messaging/outbound.ts": {
       "messaging -> runtime": 1
-    },
-    "packages/core/src/portability/package.ts": {
-      "portability -> runtime": 1
-    },
-    "packages/core/src/workspaces/approval-reviewer.ts": {
-      "workspaces -> runtime": 1
-    },
-    "packages/core/src/workspaces/tool-approval.ts": {
-      "workspaces -> features/approvals": 3
     }
   },
   "feedbackEdges": {

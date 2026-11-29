@@ -1,5 +1,5 @@
 import { attachOperationalModule, type OperationalDatabaseOwner } from '../database/owner.js';
-import type { ProfileBackupManifest } from '../portability/package.js';
+import type { ProfileBackupManifest } from './package.js';
 
 export function profileWorkspaceDependencies(
   database: OperationalDatabaseOwner,

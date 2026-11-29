@@ -41,7 +41,7 @@ const MESSAGING_TABLE_WRITERS = [
   'purge/owner.ts',
   'runtime/bot-runtime.ts',
   'runtime/inbox-triage.ts',
-  'runtime/profile-restore.ts',
+  'portability/profile-restore.ts',
   'schedules/bot-schedules.ts',
   'storage/media-cleanup.ts',
 ];

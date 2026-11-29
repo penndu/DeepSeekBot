@@ -57,7 +57,7 @@ export type {
 } from './roster/store.js';
 export { rosterDomainSpec, rosterDomainState, rosterSectionRecord } from './roster/spec.js';
 export type { RosterDomainState, RosterSectionRecord } from './roster/spec.js';
-export { createPersonaBotRegistry } from './bots/registry.js';
+export { createPersonaBotRegistry } from './features/personabots/registry-creation.js';
 export type { PersonaBotRegistry, PersonaBotRegistryOptions } from './bots/registry.js';
 export { runBotCreateCli, BOT_CREATE_HELP } from './cli/bot-create-cli.js';
 export type {
