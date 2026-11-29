@@ -88,6 +88,7 @@ it('collects picked and pasted files, enforces 25 MB, and hands off to GitHub', 
     expect(form.getAll('attachment')).toHaveLength(2);
     return new Response(new Blob(['PK']), {
       headers: {
+        'content-type': 'application/zip',
         'x-bug-report-file': 'tobs-report-2026-11-09-22-13.zip',
         'x-bug-report-issue-url':
           'https://github.com/BotHarness/DeepSeekBot/issues/new?template=01-bug.yml',

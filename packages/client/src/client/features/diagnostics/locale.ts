@@ -1,4 +1,22 @@
 export const zh = {
+  'connectionDiagnostic.title': '连接诊断',
+  'connectionDiagnostic.unavailable': '频道暂时无法加载',
+  'connectionDiagnostic.reconnecting': '活动同步中断，正在重连…',
+  'connectionDiagnostic.possibleCause': '版本不匹配、Tobs 插件未加载或连接中断都可能导致此问题。',
+  'connectionDiagnostic.versionCause':
+    '可能原因包括版本不匹配、Tobs 插件未加载或连接中断。当前 DSH 为 {version}，支持范围为 {range}。',
+  'connectionDiagnostic.logs': '查看 Host 和 Client 日志',
+  'connectionDiagnostic.prompt': '复制分析提示词',
+  'connectionDiagnostic.report': '提交问题',
+  'connectionDiagnostic.attach': '提交问题前，检查并附上下载的诊断文件。',
+  'connectionDiagnostic.copied': '已复制，可粘贴到其他 AI 助手中分析。',
+  'connectionDiagnostic.copyFailed': '复制失败，可选中下方的提示词手动复制。',
+  'connectionDiagnostic.prepareFailed': '生成提示词失败，可下载日志排查。',
+  'connectionDiagnostic.clientBundle':
+    '已下载 Client 诊断包。Host 日志暂不可用，可在 Host 上通过 CLI 导出。',
+  'diagnosticLogs.connectionLocal':
+    'Host 日志暂不可用。当前显示 Client 连接日志，也可在 Host 上运行以下命令。',
+  'diagnosticLogs.connectionExported': '已导出 Client 日志 {name}。',
   'feedback.title': '反馈这条消息',
   'feedback.description': '评价这次 Bot 表现。诊断包可下载后自行发送。',
   'feedback.submit': '提交反馈',
@@ -201,6 +219,27 @@ export const zh = {
 } as const;
 
 export const en = {
+  'connectionDiagnostic.title': 'Connection diagnostics',
+  'connectionDiagnostic.unavailable': 'Channels couldn’t load',
+  'connectionDiagnostic.reconnecting': 'Activity sync lost. Reconnecting…',
+  'connectionDiagnostic.possibleCause':
+    'Possible causes include a version mismatch, a Tobs Plugin that didn’t load, or a lost connection.',
+  'connectionDiagnostic.versionCause':
+    'Possible causes include a version mismatch, a Tobs Plugin that didn’t load, or a lost connection. DSH {version} is running (supported range {range}).',
+  'connectionDiagnostic.logs': 'View Host and Client logs',
+  'connectionDiagnostic.prompt': 'Copy analysis prompt',
+  'connectionDiagnostic.report': 'Report an issue',
+  'connectionDiagnostic.attach':
+    'Review and attach the downloaded diagnostics when reporting an issue.',
+  'connectionDiagnostic.copied': 'Copied. Paste into another AI assistant for analysis.',
+  'connectionDiagnostic.copyFailed': 'Couldn’t copy. Select and copy the prompt below.',
+  'connectionDiagnostic.prepareFailed':
+    'Couldn’t prepare the prompt. Download the logs to investigate.',
+  'connectionDiagnostic.clientBundle':
+    'Client diagnostics downloaded. Run the CLI on the Host to export its logs.',
+  'diagnosticLogs.connectionLocal':
+    'Host logs are unavailable. Showing Client connection events. Run this command on the Host to read its logs.',
+  'diagnosticLogs.connectionExported': 'Exported Client logs to {name}.',
   'feedback.title': 'Give feedback',
   'feedback.description': 'Rate this Bot experience. Download diagnostics to share yourself.',
   'feedback.submit': 'Submit feedback',

@@ -63,6 +63,7 @@ export async function approveTobCliOperation(options: {
   authorize: () => void;
   approvalChannelId?: string | undefined;
   approval: ApprovalService | undefined;
+  engine?: boolean;
   channelApproval: ChannelToolApproval | undefined;
   fullAccess: () => boolean;
 }): Promise<() => void> {
@@ -114,12 +115,12 @@ export async function approveTobCliOperation(options: {
       ? {}
       : { origin: { kind: 'turn', channelId: options.approvalChannelId } }),
   });
-  if (!untrack || !approval || !channelApproval) {
+  if (!untrack || (!approval && !options.engine) || !channelApproval) {
     untrack?.();
     throw new TobError('approval-unavailable');
   }
   try {
-    const outcome = await approval.request({
+    const request = {
       agent: actor,
       toolName: call.name,
       callId: call.callId,
@@ -129,7 +130,10 @@ export async function approveTobCliOperation(options: {
           ? `This Bot wants to change the Memory of ${'target' in operation ? operation.target : 'a Bot'}. Review patch.diff against previousValue.revision, the base commit it applies to; patch.takesEffect says when Sessions see it. If Memory changes before you decide, nothing is written.`
           : 'Review the actual CLI target, previousValue, patch and expectedRevision. Restart interrupts running work and deletion may erase Memory; approve only the requested operation.',
       signal,
-    });
+    };
+    const outcome = await (options.engine
+      ? channelApproval.ask(request)
+      : approval?.request(request));
     if (outcome !== 'allowed-once')
       throw new TobError(
         outcome === 'rejected'

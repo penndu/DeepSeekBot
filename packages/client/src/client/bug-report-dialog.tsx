@@ -12,6 +12,7 @@ import {
   formatBytes,
   pastedName,
   reportBytes,
+  saveDiagnosticFile,
   submitBugReport,
   type BugReportFile,
   type BugReportHours,
@@ -248,15 +249,6 @@ const styles = stylex.create({
   },
 });
 
-function saveBlob(blob: Blob, name: string) {
-  const url = URL.createObjectURL(blob);
-  const anchor = document.createElement('a');
-  anchor.href = url;
-  anchor.download = name;
-  anchor.click();
-  setTimeout(() => URL.revokeObjectURL(url), 60_000);
-}
-
 function annotated(entry: BugReportFile, note: string, markup?: BugReportMarkup): BugReportFile {
   const { note: _note, markup: _markup, ...rest } = entry;
   return {
@@ -443,7 +435,7 @@ export function BugReportDialog({
   const images = files.filter((entry) => entry.file.type.startsWith('image/'));
   const downloadImages = () => {
     images.forEach((entry, index) =>
-      setTimeout(() => saveBlob(entry.file, entry.file.name), index * 250),
+      setTimeout(() => saveDiagnosticFile(entry.file, entry.file.name), index * 250),
     );
     logClient('action', 'bug-report-download-images', { count: images.length });
   };
@@ -495,7 +487,7 @@ export function BugReportDialog({
         { title, description, includeLogs, hours, files },
         clientDescription(globalThis.navigator),
       );
-      saveBlob(result.blob, result.receipt.fileName);
+      saveDiagnosticFile(result.blob, result.receipt.fileName);
       setReceipt(result.receipt);
     } catch (failure) {
       const code = failure instanceof Error ? failure.message : 'operation-failed';

@@ -16,7 +16,7 @@ import { SECRET_PLACEHOLDER } from './references.js';
 
 import { CONNECTOR_MCP_SERVER, REMOTE_MCP_SERVER_PREFIX } from '../connectors/policy.js';
 
-import { ACTIVE_FIBER_STATE } from '../runtime/cordis-fiber-state.js';
+import { ACTIVE_FIBER_STATE } from '../kernel/cordis-fiber-state.js';
 
 export const SECRET_MCP_START_TIMEOUT_MS = 120_000;
 export const rememberedStarts = new Set<symbol>();

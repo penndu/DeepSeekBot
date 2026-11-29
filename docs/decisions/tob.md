@@ -33,18 +33,20 @@ Why: a message sent from Home jumped to the Tob DM anyway, and Home's overview d
 
 Enforced by: `apps/mobile/test/pinned-tab-model.test.ts`, `tab-order-settings.test.tsx`, `tob-delegation-prompt.test.ts`, `tob-delegation-telemetry.test.ts`.
 
-## 3. Each Shell execution gets its own short-lived CLI broker
+## 3. Native Shell executions and engine Sessions own short-lived CLI brokers
 
 <a id="adr-0224"></a>
 _Formerly ADR-0224 (authority, broker and lifecycle; its allowlist was replaced by ADR-0314, §4)._
 
 Tob uses DSH's native bash or pwsh Tool. A Shell Provider wrapper binds each native ToolExecution to a process-local broker on a loopback endpoint and hands the child process an ephemeral bearer token. The Host takes the Bot's identity from the actual ToolExecution, checks its grant, and requires each new broker request to match the Shell's accepted Human DM sources. A later turn or newly accepted source makes that snapshot ineligible for new requests. On write admission, the broker captures those verified sources and their Human DM for that exact proposal. Later Inbox arrivals can steer the turn while the proposal waits for review or runs. The admitted write still requires the original sources to remain valid, the same turn and Session owner, and the live execution and target authority. Completion, cancellation, disposal and turning the grant off revoke the broker, and a Host restart never revives one: the Bot must start a new Shell and read the current state. In scoped mode the CLI never reads Human administrator credentials and never falls back to offline mutation.
 
+An eligible Subscription Engine Orchestrator Session opens one process-local management broker for its live engine. The managed `deepseekbot` shim sends each request to the broker's loopback `POST /invoke` route with the originating engine Shell call ID in `x-deepseekbot-shell-call`. Claude Code binds the ID in its `PreToolUse` hook. The Codex shim reads `CODEX_TOOL_CALL_ID`. The Host captures authority only for the matching live main Shell call in the current turn, refuses subagent calls, and checks the live management grant on every request. Shell completion and turn end revoke the call's authority, while closing the live engine Session closes the broker. An Owner can revoke and restore the grant while the broker stays open. See [Session decisions §18](sessions.md#adr-0353).
+
 The token is visible to any code in that Shell, so the broker is not isolation from another process of the same OS user. Its protection is the narrow operation scope, the Host-side source check, approval, revision guards and revocation. Diagnostics never log the endpoint or the token.
 
 Why: a management Tool per setting would duplicate the CLI's discovery and drift from its approval behavior, and handing a Shell the Human's login would make editable persona text an unrestricted Host credential.
 
-Enforced by: `tob.test.ts` (management binds to a grant holder's root Orchestrator and canonical Human DM; new requests lose admission after the turn or a newly accepted message), `tob-cli-inbox-approval.test.ts` (Bot DM steering before the card opens or after the decision commits; one approved write and a refused second invocation), `tob-cli-broker.test.ts`, `tob-cli-shell.test.ts`.
+Enforced by: `tob.test.ts` (management binds to a grant holder's root Orchestrator and canonical Human DM; new requests lose admission after the turn or a newly accepted message), `tob-cli-inbox-approval.test.ts` (Bot DM steering before the card opens or after the decision commits; one approved write and a refused second invocation), `tob-cli-broker.test.ts`, `tob-cli-shell.test.ts`, `engine-cli-shell.test.ts` (managed shim to `POST /invoke`, Shell call revocation and grant revoke/restore), and `engine-subagents.test.ts` (retired Claude subagent calls are refused in a later turn).
 
 ## 4. A grant holder runs every CLI command: reads at once, writes by its Approval Template
 

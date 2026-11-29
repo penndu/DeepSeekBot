@@ -2,7 +2,7 @@ import { OWNER_HUMAN_CONTEXT, type HumanContext } from '../humans/context.js';
 import { dmChannelId } from '../channels/channel.js';
 import type { HumanAttentionItem, HumanAttentionQuery } from '../runtime/human-attention.js';
 import type { PushCandidate, PushKind, PushSource } from './delivery.js';
-import { toolInputPreview } from '../runtime/tool-input-preview.js';
+import { toolInputPreview } from '../state/tool-input-preview.js';
 import { NATIVE_SESSION_ATTENTION_KIND } from '@botharness/host-protocol/wire';
 
 const KIND: Partial<Record<HumanAttentionItem['kind'], PushKind>> = {

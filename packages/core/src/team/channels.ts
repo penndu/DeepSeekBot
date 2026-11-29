@@ -250,6 +250,7 @@ export class TeamChannels {
       settings: () => this.settings(channelId),
       role: (owner) => this.roleForOwner(human, channelId, owner),
       managesAll: () => this.roles.permissions(human).includes('channels.manageAll'),
+      hostOwner: () => this.roles.isOwner(human),
       roleIds: () => channelActionRoleIds(this.db, human.humanId),
     };
   }
@@ -557,9 +558,9 @@ export class TeamChannels {
     this.roles.require(human, 'dm.humans');
     if (!this.active(human) || human.humanId === humanId || !this.active(humanContext(humanId)))
       throw new TeamError('member-not-found');
+    if (!this.channels.getOrCreateHumanDm) throw new TeamError('unavailable');
     const participants = [human.humanId, humanId].sort();
     const id = `dm-humans-${createHash('sha256').update(JSON.stringify(participants)).digest('hex').slice(0, 32)}`;
-    if (!this.channels.getOrCreateHumanDm) throw new TeamError('unavailable');
     const target = z
       .object({ displayName: z.string() })
       .parse(

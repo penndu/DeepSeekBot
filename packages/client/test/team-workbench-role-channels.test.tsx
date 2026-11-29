@@ -79,6 +79,13 @@ function workbench(handlers: Record<string, (args: Record<string, unknown>) => u
     if (method === 'permissionCatalog') return { ok: true, value: [] };
     if (method === 'members') return { ok: true, value: [] };
     if (method === 'channels') return { ok: true, value: { channels } };
+    if (method === 'channelWorkbenchDirectory')
+      return {
+        ok: true,
+        value: channels.flatMap((item) =>
+          item.type === 'group' ? [{ id: item.id, name: item.name, visibility: 'public' }] : [],
+        ),
+      };
     if (method === 'channelGet')
       return {
         ok: true,
@@ -277,6 +284,7 @@ it('tells a viewer without member management that only their own DM access shows
     if (method === 'botAccessRoles') return { ok: true, value: dispatch };
     if (method === 'botInternalMembers') return { ok: true, value: view };
     if (method === 'channels') return { ok: true, value: { channels: [] } };
+    if (method === 'channelWorkbenchDirectory') return { ok: true, value: [] };
     throw new Error(method);
   });
   await act(async () => root.render(<TeamWorkbench call={call} t={zhTranslate} />));

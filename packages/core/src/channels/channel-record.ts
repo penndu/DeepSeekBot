@@ -1,3 +1,4 @@
+import { PRIVATE_ACCESS_NOTICE_CHANNEL_PREFIX } from '@botharness/host-protocol/wire';
 import { createHash } from 'node:crypto';
 import { isValidSlug } from '../bots/slug.js';
 
@@ -304,7 +305,8 @@ export function isChannelRecord(value: unknown, id: string): value is ChannelRec
     (record['type'] !== 'dm' ||
       members.length !== 0 ||
       !Array.isArray(participants) ||
-      participants.length !== 2 ||
+      (participants.length !== 2 &&
+        !(id.startsWith(PRIVATE_ACCESS_NOTICE_CHANNEL_PREFIX) && participants.length === 1)) ||
       participants[0] === participants[1] ||
       !participants.every((id) => typeof id === 'string' && id.length > 0) ||
       record['botSlug'] !== undefined)
