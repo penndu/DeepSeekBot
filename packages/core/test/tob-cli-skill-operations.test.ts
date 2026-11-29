@@ -86,6 +86,32 @@ function setup(verdict: 'clean' | 'warning' | 'blocked', ownerDm = true) {
   return { bridge, authority, review, add, markSideEffect };
 }
 
+async function brokerFor(fixture: ReturnType<typeof setup>, approve = vi.fn(async () => {})) {
+  const broker = await startTobCliBroker({
+    signal: new AbortController().signal,
+    authorize: fixture.authority,
+    beginWrite: fixture.authority.beginWrite,
+    approve,
+    readSetting: () => ({ scope: 'global', value: 1, revision: 0 }),
+    writeSetting: () => {
+      throw new Error('Unexpected settings write');
+    },
+    prepareOperation(command, args) {
+      const request = skillCliRequest(command, args);
+      return request && prepareSkillCliOperation(request, { ...fixture, bot: 'reader' });
+    },
+  });
+  const run = async (argv: string[]) =>
+    (await (
+      await fetch(new URL('/invoke', broker.endpoint), {
+        method: 'POST',
+        headers: { authorization: `Bearer ${broker.token}`, 'content-type': 'application/json' },
+        body: JSON.stringify({ command: 'cli', args: { argv } }),
+      })
+    ).json()) as { ok: boolean; value?: unknown; error?: { code: string } };
+  return { broker, run, approve };
+}
+
 it.each([
   { verdict: 'clean' as const, flags: ['--bot', 'reader'], target: 'reader', explicit: false },
   ...['group member', 'Bot', 'external stranger'].map((requester) => ({
@@ -105,41 +131,33 @@ it.each([
     explicit: true,
   },
 ])(
-  'routes a $verdict Skill for $target through approval with explicit=$explicit',
+  'previews, then routes a confirmed $verdict Skill for $target through approval with explicit=$explicit',
   async ({ verdict, flags, target, explicit, ...details }) => {
     const fixture = setup(verdict, !('requester' in details));
-    const approved = vi.fn(async () => {
-      expect(fixture.review).toHaveBeenCalledWith({ id: origin });
-      expect(fixture.add).not.toHaveBeenCalled();
-    });
-    const broker = await startTobCliBroker({
-      signal: new AbortController().signal,
-      authorize: fixture.authority,
-      beginWrite: fixture.authority.beginWrite,
-      approve: approved,
-      readSetting: () => ({ scope: 'global', value: 1, revision: 0 }),
-      writeSetting: () => {
-        throw new Error('Unexpected settings write');
-      },
-      prepareOperation(command, args) {
-        const request = skillCliRequest(command, args);
-        return request && prepareSkillCliOperation(request, { ...fixture, bot: 'reader' });
-      },
-    });
+    const { broker, run, approve } = await brokerFor(
+      fixture,
+      vi.fn(async () => {
+        expect(fixture.add).not.toHaveBeenCalled();
+      }),
+    );
     try {
-      const response = await fetch(new URL('/invoke', broker.endpoint), {
-        method: 'POST',
-        headers: { authorization: `Bearer ${broker.token}`, 'content-type': 'application/json' },
-        body: JSON.stringify({ command: 'cli', args: { argv: ['skills-add', origin, ...flags] } }),
+      expect(await run(['skills-add', origin, ...flags])).toMatchObject({
+        ok: true,
+        value: { review: { reviewId: 'fixture-review', verdict } },
       });
-      expect(await response.json()).toMatchObject({
+      expect(approve).not.toHaveBeenCalled();
+      expect(fixture.add).not.toHaveBeenCalled();
+      expect(
+        await run(['skills-add', origin, ...flags, '--review', 'fixture-review', '--confirm']),
+      ).toMatchObject({
         ok: true,
         value: {
           verdict,
           chatReport: `Added pdf (reader) from ${origin}. Missing App connections for reader: drive.`,
         },
       });
-      expect(approved).toHaveBeenCalledExactlyOnceWith(
+      expect(fixture.review).toHaveBeenCalledExactlyOnceWith({ id: origin });
+      expect(approve).toHaveBeenCalledExactlyOnceWith(
         expect.objectContaining({
           command: 'skills-add',
           target,
@@ -148,7 +166,7 @@ it.each([
         expect.any(AbortSignal),
         expect.objectContaining({ approvalChannelId: 'owner-dm' }),
       );
-      const [proposal] = approved.mock.calls[0] as unknown as [{ explicitApproval?: true }];
+      const [proposal] = approve.mock.calls[0] as unknown as [{ explicitApproval?: true }];
       expect(proposal.explicitApproval === true).toBe(explicit);
       expect(fixture.add).toHaveBeenCalledExactlyOnceWith(
         expect.objectContaining({ id, reviewId: 'fixture-review' }),
@@ -160,16 +178,77 @@ it.each([
   },
 );
 
-it('refuses a blocked Skill and refuses a Bot-supplied confirmation flag', async () => {
+it('never installs from the plain form, even when the approval rule would allow it', async () => {
+  const fixture = setup('clean');
+  const { broker, run, approve } = await brokerFor(fixture);
+  try {
+    const preview = await run(['skills-add', origin, '--bot', 'reader']);
+    expect(preview).toMatchObject({
+      ok: true,
+      value: { next: expect.stringContaining('--confirm') },
+    });
+    expect(approve).not.toHaveBeenCalled();
+    expect(fixture.add).not.toHaveBeenCalled();
+    expect(fixture.markSideEffect).not.toHaveBeenCalled();
+  } finally {
+    await broker.close();
+  }
+});
+
+it('installs only a review this Bot previewed for the same Skill', async () => {
+  const fixture = setup('clean');
+  const { broker, run, approve } = await brokerFor(fixture);
+  try {
+    expect(
+      await run(['skills-add', origin, '--bot', 'reader', '--review', 'unknown', '--confirm']),
+    ).toMatchObject({ ok: false, error: { code: 'review-expired' } });
+    await run(['skills-add', origin, '--bot', 'reader']);
+    expect(
+      await run([
+        'skills-add',
+        'https://github.com/owner/repo/tree/main/other',
+        '--bot',
+        'reader',
+        '--review',
+        'fixture-review',
+        '--confirm',
+      ]),
+    ).toMatchObject({ ok: false, error: { code: 'review-expired' } });
+    expect(approve).not.toHaveBeenCalled();
+    expect(fixture.add).not.toHaveBeenCalled();
+  } finally {
+    await broker.close();
+  }
+});
+
+it('refuses --confirm without --review, and a blocked Skill at confirmation', async () => {
+  expect(() =>
+    skillCliRequest('cli', { argv: ['skills-add', origin, '--bot', 'reader', '--confirm'] }),
+  ).toThrow('cli-command-failed');
+  expect(() =>
+    skillCliRequest('cli', { argv: ['skills-add', origin, '--bot', 'reader', '--review', 'r'] }),
+  ).toThrow('cli-command-failed');
   const fixture = setup('blocked');
-  const command = ['skills-add', origin, '--bot', 'reader'];
-  const request = skillCliRequest('cli', { argv: command });
-  if (!request) throw new Error('Invalid fixture');
-  await expect(
-    prepareSkillCliOperation(request, { ...fixture, bot: 'reader' }),
-  ).rejects.toMatchObject({ commandCode: 'skill-blocked' });
-  expect(fixture.add).not.toHaveBeenCalled();
-  expect(() => skillCliRequest('cli', { argv: [...command, '--confirm'] })).toThrow(
-    'cli-command-failed',
-  );
+  const { broker, run, approve } = await brokerFor(fixture);
+  try {
+    expect(await run(['skills-add', origin, '--bot', 'reader'])).toMatchObject({
+      ok: true,
+      value: { review: { verdict: 'blocked' } },
+    });
+    expect(
+      await run([
+        'skills-add',
+        origin,
+        '--bot',
+        'reader',
+        '--review',
+        'fixture-review',
+        '--confirm',
+      ]),
+    ).toMatchObject({ ok: false, error: { code: 'skill-blocked' } });
+    expect(approve).not.toHaveBeenCalled();
+    expect(fixture.add).not.toHaveBeenCalled();
+  } finally {
+    await broker.close();
+  }
 });

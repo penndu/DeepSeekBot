@@ -2,6 +2,7 @@ import { parseBotCliArgs } from '../../kernel/cli-options.js';
 import type { BridgeMethods } from '../../bridge/methods.js';
 import type { BridgeResult } from '../../kernel/method-utils.js';
 import type { PreparedTobOperation } from '../../kernel/tob-cli-operations.js';
+import type { MarketplaceSkillReview } from '@botharness/host-protocol/marketplace-skill';
 import { TobCliCommandError } from './cli-host-commands.js';
 import type { TobCliAuthority } from './cli-runtime.js';
 
@@ -12,6 +13,12 @@ type SkillBridge = Pick<
   | 'marketplaceSkillAdd'
   | 'marketplaceSkillAddCandidates'
 >;
+
+const PREVIEW_TTL_MS = 30 * 60_000;
+const MAX_PREVIEWS = 64;
+const previews = new Map<string, { expires: number; review: MarketplaceSkillReview }>();
+const previewKey = (bot: string, id: string, reviewId: string) =>
+  JSON.stringify([bot, id, reviewId]);
 
 function value<T>(result: BridgeResult<T>): T {
   if (!result.ok) throw new TobCliCommandError(result.error.code, result.error.message);
@@ -36,14 +43,21 @@ export function skillCliRequest(command: string, input: Record<string, unknown>)
   const [, id, ...extra] = parsed.positionals;
   const { values } = parsed;
   const search = name === 'market-skills-search';
-  const allowed = search ? ['source', 'timeout'] : ['bot', 'global', 'timeout', 'on-conflict'];
+  const allowed = search
+    ? ['source', 'timeout']
+    : ['bot', 'global', 'timeout', 'on-conflict', 'review', 'confirm'];
   if (!id || extra.length || Object.keys(values).some((key) => !allowed.includes(key)))
     throw new TobCliCommandError(
       'usage',
-      'Use market skills search <query> or skills add <id|url> --bot <slug> or --global.',
+      'Use market skills search <query> or skills add <id|url> (--bot <slug> | --global) [--review <id> --confirm].',
     );
   if (search) return { kind: 'search' as const, q: id, source: values.source };
-  const { bot, global, 'on-conflict': onConflict } = values;
+  const { bot, global, 'on-conflict': onConflict, review, confirm } = values;
+  if ((confirm === true) !== (review !== undefined))
+    throw new TobCliCommandError(
+      'usage',
+      'skills add without flags previews the Skill. Install with --review <reviewId> --confirm from that preview.',
+    );
   if (
     Boolean(bot) === (global === true) ||
     (bot !== undefined && !/^[a-z0-9]+(?:-[a-z0-9]+)*$/u.test(bot)) ||
@@ -53,7 +67,14 @@ export function skillCliRequest(command: string, input: Record<string, unknown>)
       'usage',
       'Choose one Bot or --global. Conflicts require replace or rename.',
     );
-  return { kind: 'add' as const, id, target: bot ?? 'global', bot, onConflict };
+  return {
+    kind: 'add' as const,
+    id,
+    target: bot ?? 'global',
+    bot,
+    onConflict,
+    reviewId: confirm === true ? review : undefined,
+  };
 }
 
 export async function prepareSkillCliOperation(
@@ -78,8 +99,35 @@ export async function prepareSkillCliOperation(
       'permission-required',
       'The Bot owner cannot install a Skill at this target.',
     );
-  const review = value(await bridge.marketplaceSkillReview({ id: request.id }));
-  authority();
+  if (request.reviewId === undefined)
+    return {
+      completed: true,
+      run: async (guard) => {
+        guard();
+        authority();
+        const review = value(await bridge.marketplaceSkillReview({ id: request.id }));
+        authority();
+        const now = Date.now();
+        for (const [key, entry] of previews) if (entry.expires <= now) previews.delete(key);
+        while (previews.size >= MAX_PREVIEWS) previews.delete(previews.keys().next().value!);
+        previews.set(previewKey(bot, request.id, review.reviewId), {
+          expires: now + PREVIEW_TTL_MS,
+          review,
+        });
+        return {
+          review,
+          next: 'Nothing was installed. Tell the Human what the scan found, then repeat with --review <reviewId> --confirm to install exactly this review.',
+        };
+      },
+    };
+  const key = previewKey(bot, request.id, request.reviewId);
+  const preview = previews.get(key);
+  if (preview === undefined || preview.expires <= Date.now())
+    throw new TobCliCommandError(
+      'review-expired',
+      'Preview this Skill with skills add first, then confirm the reviewId it returned.',
+    );
+  const { review } = preview;
   if (review.verdict === 'blocked')
     throw new TobCliCommandError('skill-blocked', 'The Skill failed its safety scan.');
   const source =
@@ -98,6 +146,7 @@ export async function prepareSkillCliOperation(
     if (beforeEffect === undefined)
       throw new TobCliCommandError('permission-required', 'Owner approval required.');
     beforeEffect();
+    previews.delete(key);
     const installed = value(
       await bridge.marketplaceSkillAdd({
         id: review.skill.id,
