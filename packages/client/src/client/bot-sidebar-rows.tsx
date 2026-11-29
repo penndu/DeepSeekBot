@@ -12,7 +12,11 @@ import { Button } from './ds/button.js';
 import { Icon } from './ds/icon.js';
 import { IconButton } from './ds/icon-button.js';
 import { NavItem } from './ds/nav-item.js';
-import { isHumanDmChannel } from './channel-kind.js';
+import {
+  channelDisplayName,
+  isHumanDmChannel,
+  isPrivateAccessNoticeChannel,
+} from './channel-kind.js';
 import { UnreadCount } from './unread-count.js';
 import { HostMark } from './host-tabs.js';
 import { memo, type MouseEvent as ReactMouseEvent, type ReactElement } from 'react';
@@ -371,9 +375,12 @@ function ChannelRow({
       }}
       icon={
         <span {...hooked('bh-row-avatar', avatarFrameStyles.channel)}>
-          {isHumanDmChannel(channel) ? (
+          {isHumanDmChannel(channel) || isPrivateAccessNoticeChannel(channel) ? (
             <span className="bh-channel-slot" aria-hidden="true">
-              {renderSidebarIcon({ name: 'user', size: 16 })}
+              {renderSidebarIcon({
+                name: isHumanDmChannel(channel) ? 'user' : 'lock',
+                size: 16,
+              })}
             </span>
           ) : (
             <GroupChannelIcon
@@ -391,7 +398,7 @@ function ChannelRow({
       label={
         <span className="bh-body">
           <span className="bh-top">
-            <span className="bh-name">{channel.name}</span>
+            <span className="bh-name">{channelDisplayName(channel, t)}</span>
             {muted ? <MutedMark t={t} renderSidebarIcon={renderSidebarIcon} /> : null}
             <ChannelMessageTime channel={channel} now={now} t={t} />
           </span>
