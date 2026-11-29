@@ -401,7 +401,17 @@ it('refuses a model choice before creating when the Host cannot set models', asy
 });
 
 it('returns the native Session folder with its transcript', async () => {
+  const project = {
+    key: 'remote:github.com/acme/app',
+    name: 'App',
+    root: '/Users/me/code/app',
+    worktree: 'app-worktree',
+  };
   const f = fixture({
+    workspaceLooks: {
+      sessionFolders: async (cwds: readonly string[]) =>
+        new Map(cwds.map((cwd) => [cwd, { project }])),
+    } as never,
     nativeSessions: {
       list: async () => [],
       read: async () => ({
@@ -416,7 +426,7 @@ it('returns the native Session folder with its transcript', async () => {
   });
   expect(
     await f.bridge(OWNER_HUMAN_CONTEXT).sessionTranscript({ slug: null, sessionId: 'native' }),
-  ).toMatchObject({ ok: true, value: { cwd: '/Users/me/code/app-worktree' } });
+  ).toMatchObject({ ok: true, value: { cwd: '/Users/me/code/app-worktree', project } });
 });
 
 it('marks a native Session title as a fallback until a generated title replaces it', async () => {

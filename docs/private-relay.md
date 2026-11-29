@@ -54,12 +54,12 @@ This keeps claims and ACME state in `./relay-data`. If `tailscale serve` owns 44
 
 ## Claim and pair
 
-From outside the server, open `/health` at the public HTTPS origin. Expect `botharness-private-v1` and `botharness-private-v2`. Verify phone access in the pairing steps.
+From outside the server, open `/health` at the public HTTPS origin. The `protocols` list contains `botharness-private-v1`, `botharness-private-v2`, and `botharness-private-v3`. Verify phone access in the pairing steps.
 
-1. On your trusted desktop, open **Bot settings → Connections → Add connection → Connect your phone to this computer → App installed, start connecting → Advanced methods → Docker relay**.
-2. Paste the entire line starting with `tobs-relay-v1:` into **Connect code**. Keep it out of chats, logs and command arguments. For an existing `bootstrap.secret` or `host-*.secret`, choose **Use a legacy setup key** and enter the HTTPS origin and key.
-3. Choose **Claim and connect**. Wait for **Connected**. A successful local setup, container start or health response alone is not proof that your phone can reach it.
-4. Choose **Show phone pairing code**. On the native phone, scan it and verify the full Host fingerprint against the trusted desktop. On the desktop, compare and approve the exact phone key.
+1. On your trusted desktop, open **Bot settings → Connections**. Under **Advanced**, select **Docker relay**.
+2. Copy the single line starting with `tobs-relay-v1:` from the server terminal and paste it into **Connect code**. Keep it out of chats, logs and command arguments. For an existing `bootstrap.secret` or `host-*.secret`, choose **Use a legacy setup key** and enter the HTTPS origin and key.
+3. Choose **Claim and connect** and wait for **Connected**.
+4. Scan the pairing QR at the top of **Connections**. While viewing the connected relay, you can also use **Show phone pairing code**. To reopen that view later, select **Manage Docker relay** under **Existing connections**. On your phone, verify the full Host fingerprint against the trusted desktop. On the desktop, compare and approve the exact phone key.
 5. Send a Bot message from the phone and check the actual reply. For external-access acceptance use mobile data, not only home Wi-Fi.
 
 The first successful claim wins. A repeated or competing claim is refused. The pinned Host key and per-device approval authorize Host access. Keep the pairing QR private. Connections shows whether the relay uses shared or per-device admission. The Host keeps shared admission until all approved devices on that route report support. In per-device mode, revoking a phone removes its relay admission and expires outstanding relay invitations. Other approved phones keep their pairing. See [protocol negotiation](private-relay-standard.md#v3-device-admission).
@@ -80,20 +80,25 @@ On the server, issue a connect code for each extra computer. Pass `--ttl` before
 
 ```bash
 cd /opt/botharness-private
-docker run --rm -it --log-driver=none --user "$(id -u):$(id -g)" \
+docker run --rm -i --log-driver=none --user "$(id -u):$(id -g)" \
   -v "$PWD:/config" -v botharness-private_relay-data:/data \
   tobs-relay:local add-host --config-dir /config office-mac
 ```
 
-Paste the printed code on the new computer. The relay reads newly issued codes without a restart.
+The command writes the connect code to stdout and the warning to stderr. It also works over non-interactive SSH. To save the code, redirect stdout to a file that only you can read. Paste the code on the new computer. The relay reads newly issued codes without a restart.
 
 If a code expires, repeat the command with `--reissue` before the name. For the first computer, use `tobs-relay add-host --reissue default`. Reissuing invalidates the previous code and preserves all existing claims and pairings. If a code was already used, continue on the original computer or run `add-host` with a new name for another computer.
 
-For standalone Docker, run `docker run --rm -it --log-driver=none -v botharness-private-data:/data tobs-relay:local add-host office-mac`. For the binary, run `./tobs-relay add-host office-mac` in the setup directory.
+For standalone Docker, run `docker run --rm -i --log-driver=none -v botharness-private-data:/data tobs-relay:local add-host office-mac`. For the binary, run `./tobs-relay add-host office-mac` in the setup directory.
 
-To upgrade a Node and Caddy deployment, keep `.env`, `hosts/keys`, the setup key files, and the `relay-data` volume. Replace the deployment files in the same directory and run only the Compose `up --build --detach --remove-orphans` command above with the same project name. This releases Caddy's ports and starts the Go relay with the existing claims and pairings. Preserve the old Caddy volumes if you may roll back. For an older setup with no `hosts` directory, create it with `mkdir -p hosts` before starting Compose. The wire protocol is documented in [the relay standard](private-relay-standard.md), with a conformance script for third-party relays.
+## Upgrade or move a Compose deployment
 
-The Node deployment files (`server.mjs`, `setup.mjs`, `Caddyfile`, and the Node entry points in `package.json`) and `scripts/test/private-relay.test.mjs` are legacy rollback material until [real-device acceptance #3746](https://github.com/BotHarness/DeepSeekBot/issues/3746) passes. For a rollback, use the deployment files from the previous release. The conformance client uses the Node dependencies and checks the Go relay over the same wire protocol.
+Make a private backup of the deployment directory before upgrading. Keep `.env`, `hosts/keys`, the setup key files, and the `relay-data` volume. If the old deployment has no `hosts` directory, run `mkdir -p hosts` before starting Compose.
+
+- **Upgrade Node and Caddy in the same project.** Replace the deployment files in the same directory and run only the Compose `up --build --detach --remove-orphans` command above with the same project name. Compose removes the old Caddy container even if it is already stopped and keeps the `caddy-data` and `caddy-config` volumes. The Go relay starts on the released ports with the existing claims and pairings.
+- **Move from another project that uses the same volume.** For example, a test deployment in another directory may already use the volume. Before running `up` for the new project, run `docker compose down` with the old project's name, directory, and Compose file. This releases the ports and stops the old relay from using the volume. Omit `--volumes` to keep its data. In the new Compose file, set `name` to the existing Docker volume name and set `external: true` under `volumes.relay-data`. Carry over `hosts/keys` if you move directories.
+
+To roll back to Node and Caddy, stop the Go deployment with `docker compose down` without `--volumes`. Use the previous release's deployment files or your backup, together with the preserved `relay-data`, `caddy-data`, and `caddy-config` volumes. The Node deployment files (`server.mjs`, `setup.mjs`, `Caddyfile`, and the Node entry points in `package.json`) and `scripts/test/private-relay.test.mjs` are legacy rollback material until [real-device acceptance #3746](https://github.com/BotHarness/DeepSeekBot/issues/3746) passes. See [the relay standard](private-relay-standard.md) for the wire protocol and the conformance script for Go and third-party relays.
 
 ## Failures and recovery
 

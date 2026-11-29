@@ -102,7 +102,11 @@ import { mountTabTitle } from './tab-title.js';
 import { createChannelSidebarRegistry } from './channel-sidebar.js';
 import { createDockPanelRegistry } from './dock-panels.js';
 import { createActivityCenterPanel } from './activity-center-panel.js';
-import { createTeamWorkbenchPanel } from './team-workbench.js';
+import {
+  createTeamWorkbenchPanel,
+  imConnectionsOpener,
+  teamSectionOpener,
+} from './team-workbench.js';
 import { createEnvironmentPanel, openEnvironmentJoin } from './environment-panel.js';
 import { mountHostSettingsOpener } from './environment-settings-source.js';
 import { createMarketPanel } from './market-panel.js';
@@ -616,7 +620,7 @@ export function apply(ctx: ClientContext): void {
         ),
         dockPanels.register(createActivityCenterPanel(actions, t, dockPanels)),
         ...(member ? [] : [dockPanels.register(createEnvironmentPanel(t))]),
-        dockPanels.register(createTeamWorkbenchPanel(call, t)),
+        dockPanels.register(createTeamWorkbenchPanel(call, t, actions)),
         dockPanels.register(createMarketPanel(actions, dockPanels, t)),
       ];
     };
@@ -818,6 +822,10 @@ export function apply(ctx: ClientContext): void {
     companion,
     releaseNotes,
     updateRuns,
+    openImConnections: member ? undefined : imConnectionsOpener(dockPanels, ctx.layout, PANEL_ID),
+    openTeamMembers: member
+      ? undefined
+      : teamSectionOpener(dockPanels, ctx.layout, PANEL_ID, 'members'),
   });
 
   registerNativeSessionModelSwitch(ctx, actions);

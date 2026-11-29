@@ -1,3 +1,4 @@
+import type { HostSessionProject } from '@botharness/host-protocol/host-sessions';
 import { Stack, useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router';
 import { useCallback, useMemo, useRef, useState, type ReactNode } from 'react';
 import { Platform, Pressable, View } from 'react-native';
@@ -76,12 +77,14 @@ function SessionHeader({
   title,
   pending = false,
   cwd,
+  project,
   menu,
   onHeight,
 }: {
   title: string;
   pending?: boolean;
   cwd?: string | undefined;
+  project?: HostSessionProject | undefined;
   menu?: ChatHeaderMenu | undefined;
   onHeight(height: number): void;
 }) {
@@ -97,7 +100,12 @@ function SessionHeader({
   const place =
     saved == null
       ? undefined
-      : sessionPlace({ hostIcon: look.icon, hostName: shownHostName(look, saved.hostName), cwd });
+      : sessionPlace({
+          hostIcon: look.icon,
+          hostName: shownHostName(look, saved.hostName),
+          cwd,
+          project,
+        });
   const compose =
     inSessions && canCreateNativeSession(saved)
       ? () =>
@@ -750,6 +758,7 @@ export function SessionDetailBody({
         title={sessionTitle}
         pending={header.pending}
         cwd={transcript?.cwd}
+        project={transcript?.project}
         menu={menu}
         onHeight={setMeasuredHeaderHeight}
       />

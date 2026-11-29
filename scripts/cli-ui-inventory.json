@@ -643,6 +643,19 @@
       "commands": ["im-apps", "im-app-add", "im-app-remove", "im-bind", "im-unbind"]
     },
     {
+      "id": "im-connections",
+      "description": "Host-wide IM connection inventory in the Team workbench, with its link from Bot settings.",
+      "scope": "Host",
+      "surfaces": [
+        "setting:packages/client/src/client/im-apps-section.tsx:{t('team.imConnections.title')}",
+        "setting:packages/client/src/client/team-workbench/im-connections-section.tsx:{ <ReceptionStatus reception={connection.reception} recovery={connection.recovery} checking={checks === 'pending'} t={t} /> }",
+        "setting:packages/client/src/client/team-workbench/im-connections-section.tsx:{t('team.imConnections.accountState')}",
+        "setting:packages/client/src/client/team-workbench/im-connections-section.tsx:{t('team.imConnections.bot')}",
+        "setting:packages/client/src/client/team-workbench/im-connections-section.tsx:{t('team.imConnections.platform')}"
+      ],
+      "commands": ["im-connections", "im-bind"]
+    },
+    {
       "id": "diagnostics",
       "description": "Diagnostic bundle/preview and client event readback lack a complete direct CLI; tracked in existing CLI parity work, not a configurable setting exemption.",
       "scope": "Host",
@@ -1322,19 +1335,28 @@
       "description": "Team workbench Bot access by Host Role. List the Bots in the Bot section with bots access-directory and read the roles and invited members that can use one with bots access-roles <slug>. Read a role's Bots this role can use with roles bot-scope <roleId> and change it with roles bot-scope-set <roleId> --expected-revision <n> --set all or --expected-editable-bots-revision <token> --set selected:<slugs>. Read a role’s Channel links with roles channels <roleId> and a Bot’s internal members, recent DMs and Channels with bots channels <slug>.",
       "scope": "Host / Human",
       "surfaces": [
+        "setting:packages/client/src/client/team-workbench/bot-members-tab.tsx:{channel.name}",
+        "setting:packages/client/src/client/team-workbench/bot-members-tab.tsx:{member.displayName}",
+        "setting:packages/client/src/client/team-workbench/bot-members-tab.tsx:{name(interaction.humanId)}",
+        "setting:packages/client/src/client/team-workbench/bot-members-tab.tsx:{t('team.workbench.botMembers.noChannels')}",
+        "setting:packages/client/src/client/team-workbench/bot-members-tab.tsx:{t('team.workbench.botMembers.noDm')}",
+        "setting:packages/client/src/client/team-workbench/bot-members-tab.tsx:{t('team.workbench.botMembers.noRecent')}",
         "setting:packages/client/src/client/team-workbench/bot-roles-tab.tsx:{member.displayName}",
         "setting:packages/client/src/client/team-workbench/bot-roles-tab.tsx:{name(role.roleId, role.name)}",
         "setting:packages/client/src/client/team-workbench/bot-roles-tab.tsx:{t('team.workbench.bots.noInvited')}",
         "setting:packages/client/src/client/team-workbench/bot-roles-tab.tsx:{t('team.workbench.bots.noRoles')}",
         "setting:packages/client/src/client/team-workbench/role-bot-scope.tsx:{ bot.availableToMembers ? ( bot.displayName ) : ( <> {bot.displayName}{' '} <Tag tone=\"warning\">{t('team.workbench.botScope.unavailable')}</Tag> </> ) }",
         "setting:packages/client/src/client/team-workbench/role-bot-scope.tsx:{t('team.workbench.botScope.mode')}",
-        "setting:packages/client/src/client/team-workbench/role-bot-scope.tsx:{t('team.workbench.botScope.none')}"
+        "setting:packages/client/src/client/team-workbench/role-bot-scope.tsx:{t('team.workbench.botScope.none')}",
+        "setting:packages/client/src/client/team-workbench/role-channels.tsx:{link.name}",
+        "setting:packages/client/src/client/team-workbench/role-channels.tsx:{t('team.workbench.loading')}",
+        "setting:packages/client/src/client/team-workbench/role-channels.tsx:{t(group.empty)}"
       ],
       "commands": ["access-directory", "access-roles", "bot-scope", "bot-scope-set", "channels"]
     },
     {
       "id": "team-members",
-      "description": "Host-owned Team mode, member credentials, public Channels and local member evaluation. Read the Team workbench role capabilities, holders and a member's effective permissions with roles list, members list and roles effective <username>; change a capability with roles update. Read Channel members with channels. Read Channel permission tables with channels policy <id> and replace them with channels policy <id> --policy-stdin. Set Channel approval rules (the Team workbench 审批 tab and the see/decide rows of the permission table) with --see-approvals, --decide-approvals and --use-channel-approvals. Use channels bots <id> to read the Bot settings, or add <botSlug> and --audience, --block-human or --unblock-human to update them. Read Host Role model grants with roles list and models allowed. Write provider and exact model grants with roles create or roles update using --model-providers and --models.",
+      "description": "Host-owned Team mode, member credentials, public Channels and local member evaluation. The Team workbench 内部成员 page turns internal member mode on and off with team-mode on|off, toggles HTTP sign-in with team-mode insecure-http on|off --confirm, and sets invite link expiry and the default role for new members with team-mode member-settings --invite-lifetime-minutes <minutes> --default-role <roleId>; team-mode status reads them back. Read the Team workbench role capabilities, holders and a member's effective permissions with roles list, members list and roles effective <username>; change a capability with roles update. Read Channel members with channels. Read Channel permission tables with channels policy <id> and replace them with channels policy <id> --policy-stdin. Set Channel approval rules (the Team workbench 审批 tab and the see/decide rows of the permission table) with --see-approvals, --decide-approvals and --use-channel-approvals. Use channels bots <id> to read the Bot settings, or add <botSlug> and --audience, --block-human or --unblock-human to update them. Read Host Role model grants with roles list and models allowed. Write provider and exact model grants with roles create or roles update using --model-providers and --models.",
       "scope": "Host / Human",
       "surfaces": [
         "route:packages/core/src/features/team/mount.ts:'/api/botharness/team-as'",
@@ -1344,6 +1366,11 @@
         "setting:packages/client/src/client/team-settings.tsx:{t('team.insecureHttp.title')}",
         "setting:packages/client/src/client/team-settings.tsx:{t('team.members.title')}",
         "setting:packages/client/src/client/team-settings.tsx:{t('team.mode.title')}",
+        "setting:packages/client/src/client/team-workbench/internal-members-section.tsx:{t('team.mode.title')}",
+        "setting:packages/client/src/client/team-workbench/member-settings-page.tsx:{t('team.insecureHttp.title')}",
+        "setting:packages/client/src/client/team-workbench/member-settings-page.tsx:{t('team.memberSettings.defaultRole')}",
+        "setting:packages/client/src/client/team-workbench/member-settings-page.tsx:{t('team.memberSettings.lifetime')}",
+        "setting:packages/client/src/client/team-workbench/member-settings-page.tsx:{t('team.memberSettings.turnOff')}",
         "setting:packages/client/src/client/team-settings.tsx:{t('team.ownerPassword.title')}",
         "setting:packages/client/src/client/settings-environment.tsx:{t('team.ownerPassword.title')}",
         "setting:packages/client/src/client/team-settings.tsx:{view.viewer.displayName}",

@@ -2,6 +2,7 @@ import { Button } from './ds/button.js';
 import { Switch } from './ds/switch.js';
 import { useState, type ComponentProps, type ReactElement } from 'react';
 import * as stylex from '@stylexjs/stylex';
+import { directReadinessAction } from './features/environments/connections-locale.js';
 import type { PropsLocale } from '@deepseek-ai/dsh-client-ui-slots';
 import { ConnectionGuide } from './connection-guide.js';
 import { ChoiceButton } from './ds/choice-button.js';
@@ -74,12 +75,8 @@ function modeTitle(mode: PrivateTunnelView['mode']) {
 }
 
 function recoveryKey(reason: string | undefined) {
-  if (reason === 'direct-port-busy') return 'privateTunnel.direct.portBusy';
-  if (reason === 'direct-port-permission') return 'privateTunnel.direct.portPermission';
-  if (reason === 'direct-inbound-closed') return 'privateTunnel.direct.inbound';
-  if (reason === 'direct-acme-failed') return 'privateTunnel.direct.acme';
-  if (reason === 'direct-public-address-missing') return 'privateTunnel.direct.address';
-  if (reason === 'direct-binary-missing') return 'privateTunnel.direct.binary';
+  const directAction = directReadinessAction(reason);
+  if (directAction) return directAction;
   if (reason === 'private-ingress-origin-invalid') return 'connections.recovery.address';
   if (reason === 'private-tunnel-hostname-invalid' || reason === 'private-tunnel-token-invalid')
     return 'connections.recovery.token';
@@ -311,7 +308,7 @@ function PrivateTunnelRouteSettings({
       );
     }
     return (
-      <StatusStack title={t('privateTunnel.title')}>
+      <StatusStack {...(routeId ? {} : { title: t('privateTunnel.title') })}>
         {status.mode === 'named' || status.mode === 'ingress'
           ? customSteps(status.mode, status.state === 'connected' ? 3 : forward ? 1 : 2)
           : null}
@@ -659,7 +656,7 @@ export function PrivateTunnelSettings(
                   }
                 />
               }
-              summary={route.origin ?? t(`privateTunnel.routes.${route.state}`)}
+              summary={route.origin}
               trailing={
                 <>
                   <span>{t(`privateTunnel.routes.${route.state}`)}</span>

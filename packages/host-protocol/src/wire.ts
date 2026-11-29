@@ -1,4 +1,8 @@
-import type { HostSessionFolderLook, HostSessionPendingInput } from './host-sessions';
+import type {
+  HostSessionFolderLook,
+  HostSessionPendingInput,
+  HostSessionProject,
+} from './host-sessions';
 import type { TurnTarget, SessionTurnModelSwitch } from './turn-target';
 import type { ToolEffects } from '../../core/src/workspaces/tool-effects';
 import type { BotPrimaryColor } from '../../core/src/bots/primary-color';
@@ -594,6 +598,7 @@ export interface NativeSessionAttention {
   folderName?: string;
   folderLook?: HostSessionFolderLook;
   cwd?: string;
+  project?: HostSessionProject;
   input: 'approval' | 'question';
   request?: HostSessionPendingInput;
 }
