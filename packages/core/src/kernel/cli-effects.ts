@@ -570,8 +570,11 @@ export const CLI_EFFECTS = {
   'skills-replace': { effects: externalIrreversibleManagement, brokerRead: false },
   'skills-delete': { effects: externalIrreversibleManagement, brokerRead: false },
   'skills-mine': { effects: externalRead, brokerRead: false },
+  'skills-diff': { effects: externalRead, brokerRead: false },
+  'skills-update': { effects: externalWrite, brokerRead: false },
   'skills-add': { effects: externalWrite, brokerRead: false },
   market: { effects: externalRead, brokerRead: false },
+  'market-skills-search': { effects: externalRead, brokerRead: true },
   'market-skills-sections': { effects: externalRead, brokerRead: true },
   'skills-added': { effects: memoryRead, brokerRead: true },
   'marketplace-skill-list': { effects: externalRead, brokerRead: true },
@@ -694,11 +697,16 @@ function familyEffects(
       }
     }
     case 'market':
-      return action === 'skills' && rest[1] === 'sections' ? externalRead : undefined;
+      return action === 'skills' && ['sections', 'search', 'show'].includes(rest[1] ?? '')
+        ? externalRead
+        : undefined;
     case 'skills':
+      if (action === 'add') return values.confirm ? externalWrite : externalRead;
       if (
         action === 'mine' ||
         action === 'added' ||
+        action === 'diff' ||
+        action === 'update' ||
         action === 'publish' ||
         action === 'replace' ||
         action === 'delete'

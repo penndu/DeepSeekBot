@@ -97,6 +97,10 @@ export const TOB_AGENT_COMMAND_USAGE: Readonly<Record<string, string>> = {
   ...TOB_MEMORY_LEASE_COMMAND_USAGE,
   ...TOB_AGENT_MEMORY_COMMAND_USAGE,
   list: 'deepseekbot list',
+  'market-skills-search':
+    'deepseekbot market skills search <query>; searches the Tobs Marketplace Skills',
+  'skills-add':
+    'deepseekbot skills add <id|github-folder-url|skills.sh-url> --bot <your slug> previews the scan and returns a reviewId; repeat it with --review <reviewId> --confirm to install exactly that review. Never write Skill files into your Memory yourself.',
   'model-catalog': 'deepseekbot model-catalog',
   'model-plan': 'deepseekbot model-plan <bot-slug>',
   'model-presets': 'deepseekbot model-presets',

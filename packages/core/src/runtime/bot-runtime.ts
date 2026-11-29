@@ -250,8 +250,8 @@ class BotRuntimeImplementation implements BotRuntime {
     return this.#features.botCreation.botCreatePreview(botSlug, args);
   }
 
-  captureTobCliAuthority(sessionId: string): TobCliAuthority {
-    return this.#features.tobCliRuntime.captureTobCliAuthority(sessionId);
+  captureTobCliAuthority(sessionId: string, scope?: 'management' | 'skills'): TobCliAuthority {
+    return this.#features.tobCliRuntime.captureTobCliAuthority(sessionId, scope);
   }
 
   canRequestPrivateInput(sessionId: string, selected?: string): boolean {

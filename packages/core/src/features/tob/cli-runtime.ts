@@ -43,7 +43,12 @@ export function managerShellAuthority(capture: () => TobCliAuthority | undefined
       throw error;
     };
     const none: readonly string[] = [];
-    const authority: TobCliAuthority = Object.assign(refuse, { beginWrite: refuse, sources: none });
+    const authority: TobCliAuthority = Object.assign(refuse, {
+      beginWrite: refuse,
+      ownerDm: false,
+      sources: none,
+    });
+    Object.defineProperty(authority, 'ownerDm', { get: refuse });
     return Object.defineProperty(authority, 'sources', { get: refuse });
   }
 }
@@ -52,6 +57,7 @@ export interface TobCliAuthority {
   (): void;
 
   readonly sources: readonly string[];
+  readonly ownerDm: boolean;
 
   beginWrite(): {
     approvalChannelId: string;
@@ -210,12 +216,17 @@ export function createTobCliRuntime(ports: TobCliPorts) {
     }
   }
 
-  const botOwnerOf = (slug: string): string | undefined => {
+  const activeBotOwnerOf = (slug: string): string | undefined => {
     const bot = ports.registry.get(slug);
-    return bot === undefined ? undefined : botOwner(bot);
+    return bot === undefined || bot.paused || !ports.memberBotEnabled(bot)
+      ? undefined
+      : botOwner(bot);
   };
 
-  function captureTobCliAuthority(sessionId: string): TobCliAuthority {
+  function captureTobCliAuthority(
+    sessionId: string,
+    scope: 'management' | 'skills' = 'management',
+  ): TobCliAuthority {
     const owner = ports.ownership.resolve(sessionId);
     const tob = ports.tob;
     if (
@@ -223,20 +234,26 @@ export function createTobCliRuntime(ports: TobCliPorts) {
       !ports.ownership.contentAvailable(sessionId) ||
       owner?.rootRole !== 'orchestrator' ||
       owner.parentSessionId !== undefined ||
-      !tob ||
-      !tob.holdsManagementGrant(owner.botSlug)
+      (scope === 'management' && !tob?.holdsManagementGrant(owner.botSlug))
     )
       throw new TobError('tob-authority-required');
     const bot = ports.registry.get(owner.botSlug);
-    if (!bot) throw new TobError('tob-authority-required');
+    if (!bot || bot.paused || !ports.memberBotEnabled(bot))
+      throw new TobError('tob-authority-required');
     const humanId = botOwner(bot);
     const turn = ports.turnSources.get(owner.botSlug);
     if (turn?.sessionId !== sessionId || turn.acceptedEventIds.size === 0)
       throw new TobError('human-dm-required');
     const accepted = new Set(turn.acceptedEventIds);
     const ids = [...accepted];
-    const dm = ports.database.read((db) => humanDmForSource(db, owner.botSlug, humanId, ids[0]!));
-    if (dm === undefined) throw new TobError('human-dm-required');
+    const dm = ports.database.read((db) => {
+      const first = humanDmForSource(db, owner.botSlug, humanId, ids[0]!);
+      return first !== undefined &&
+        ids.every((id) => humanDmForSource(db, owner.botSlug, humanId, id) === first)
+        ? first
+        : undefined;
+    });
+    if (scope === 'management' && dm === undefined) throw new TobError('human-dm-required');
     const requireOrigin = () => {
       const currentOwner = ports.ownership.resolve(sessionId);
       if (
@@ -245,8 +262,8 @@ export function createTobCliRuntime(ports: TobCliPorts) {
         currentOwner?.botSlug !== owner.botSlug ||
         currentOwner.rootRole !== 'orchestrator' ||
         currentOwner.parentSessionId !== undefined ||
-        !tob.holdsManagementGrant(owner.botSlug) ||
-        botOwnerOf(owner.botSlug) !== humanId
+        (scope === 'management' && !tob?.holdsManagementGrant(owner.botSlug)) ||
+        activeBotOwnerOf(owner.botSlug) !== humanId
       )
         throw new TobError('tob-authority-required');
 
@@ -257,7 +274,7 @@ export function createTobCliRuntime(ports: TobCliPorts) {
         throw new TobError('human-dm-required');
       ports.database.read((db) => {
         for (const id of accepted) {
-          if (humanDmForSource(db, owner.botSlug, humanId, id) !== dm)
+          if (dm !== undefined && humanDmForSource(db, owner.botSlug, humanId, id) !== dm)
             throw new TobError('human-dm-required');
           requireSourceEffects(db, id, owner.botSlug);
         }
@@ -270,10 +287,14 @@ export function createTobCliRuntime(ports: TobCliPorts) {
     authorize();
     return Object.assign(authorize, {
       sources: Object.freeze([...accepted]),
+      ownerDm: dm !== undefined,
       beginWrite: () => {
         authorize();
+        const approvalChannelId =
+          dm ?? ports.channels.getOrCreateDm({ humanId }, bot.slug, bot.displayName)?.id;
+        if (approvalChannelId === undefined) throw new TobError('human-dm-required');
         return {
-          approvalChannelId: dm,
+          approvalChannelId,
           authorize: requireOrigin,
           markSideEffect: () => {
             requireOrigin();

@@ -48,8 +48,8 @@ export async function runAgentCli(
   )
     refuse('agent-context-invalid', 'The scoped CLI endpoint is invalid.');
   let operation = command;
-  if (values['help'] === true || command === undefined || command === 'help')
-    operation = 'capabilities';
+  const helpMode = values['help'] === true || command === undefined || command === 'help';
+  if (helpMode) operation = 'capabilities';
   if (operation === 'settings-set' && rest[0] === 'agent-default-model')
     refuse('unsupported-setting', 'Use home-model-set to update the Default Model Preset.');
   const typedSettings =
@@ -83,7 +83,7 @@ export async function runAgentCli(
     if (!['capabilities', 'settings', 'settings-set'].includes(operation!))
       refuse('agent-scope-denied', 'Use capabilities to discover supported scoped CLI commands.');
     if (operation === 'capabilities') {
-      if (rest.length) refuse('usage', 'capabilities takes no positional arguments.');
+      if (rest.length && !helpMode) refuse('usage', 'capabilities takes no positional arguments.');
     } else {
       if (rest.length > 1 || (operation === 'settings-set' && rest.length !== 1))
         refuse('usage', 'settings takes an optional namespace; settings-set requires a namespace.');

@@ -67,6 +67,7 @@ Generated from exported components and [catalogue.json](catalogue.json) by `pnpm
 - [QuoteChip](quote-chip.tsx) replaces hand-styled inline quote previews.
 - [QuoteChipList](quote-chip.tsx) replaces ad hoc wrapping and spacing for quote chips.
 - [ReadFailure](read-failure.tsx) replaces one-off failed-read summaries and retry controls.
+- [RequestCard](request-card.tsx) replaces per-card roots with their own width, padding and gap for approval, question, private input, takeover, access request and masked approval cards.
 - [RequestDetail](request-card.tsx) replaces locally laid out request detail facts.
 - [RequestDetails](request-card.tsx) replaces per-request stacks of labelled facts.
 - [RequestHeading](request-card.tsx) replaces individual heading styles on approval and question cards.

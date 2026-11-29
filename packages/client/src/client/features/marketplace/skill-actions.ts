@@ -13,6 +13,7 @@ import {
   type MarketplaceSkillReplacement,
   type MarketplaceSkillReview,
   type MarketplaceSkillTargets,
+  type MarketplaceSkillUpdateReview,
 } from '@botharness/host-protocol/marketplace-skill';
 import type { InvokeAction } from '../../actions.js';
 
@@ -49,11 +50,13 @@ export interface MarketplaceSkillActions {
   marketplaceSkillDetail(id: string): Promise<MarketplaceSkillDetail>;
   marketplaceSkillAddCandidates(): Promise<MarketplaceSkillAddCandidates>;
   marketplaceSkillReview(id: string): Promise<MarketplaceSkillReview>;
+  marketplaceSkillDiff(target: string, name: string): Promise<MarketplaceSkillUpdateReview>;
   marketplaceSkillAdd(
     id: string,
     reviewId: string,
     targets: MarketplaceSkillTargets,
     onConflict?: MarketplaceSkillConflictChoice,
+    update?: boolean,
   ): Promise<MarketplaceSkillAddResult>;
   marketplaceSkillPublish(input: MarketplaceSkillPublication): Promise<MarketplaceSkill>;
   marketplaceSkillReplace(input: MarketplaceSkillReplacement): Promise<MarketplaceSkill>;
@@ -79,13 +82,15 @@ export function createMarketplaceSkillActions(
       invoke<unknown>('marketplaceSkillSections', {}).then(parseSections, () => []),
     marketplaceSkillAddCandidates: () => invoke('marketplaceSkillAddCandidates', {}),
     marketplaceSkillReview: (id) => invoke('marketplaceSkillReview', { id }),
-    marketplaceSkillAdd: (id, reviewId, targets, onConflict) =>
+    marketplaceSkillDiff: (target, name) => invoke('marketplaceSkillDiff', { target, name }),
+    marketplaceSkillAdd: (id, reviewId, targets, onConflict, update) =>
       invoke('marketplaceSkillAdd', {
         id,
         reviewId,
         ...(targets.bots.length === 0 ? {} : { bots: targets.bots }),
         ...(targets.global ? { global: true } : {}),
         ...(onConflict === undefined ? {} : { onConflict }),
+        ...(update === true ? { update: true } : {}),
       }),
   };
 }
