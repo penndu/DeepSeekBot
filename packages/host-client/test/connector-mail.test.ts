@@ -85,6 +85,7 @@ describe('email links', () => {
     ['bank.example', 'https://www.bank.example/login'],
     ['https://www.bank.example', 'https://bank.example'],
     ['bank.example', 'https://login.bank.example'],
+    ['https://evil.example', 'https://bank.example@evil.example'],
     ['Pay now', 'https://evil.example'],
     ['agenda.pdf', 'https://files.example/1'],
     ['https://a.example', 'https://a.example'],
