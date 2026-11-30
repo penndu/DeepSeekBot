@@ -2681,7 +2681,10 @@ deepseekbot models allowed [--as <username>]
 的所有模型，包括以后新增的模型。`--models` 指定具体模型，或用 `all` 授权全部 API 模型。
 `--engine-accounts` 授权 `engine accounts` 中的指定订阅账号 ID。指定模型授权时，省略的列表视为空。
 `roles list` 显示已保存的授权，`models allowed` 返回调用者各角色授权的并集。
-角色管理员只能授予自己可用的账号。在本地 Host 上，可用 `--as <username>` 运行 `engine status`、
+角色管理员只能授予自己可用的账号。使用这些账号的成员 Bot 不受隔离：能读写 Host 上的文件，包括其他成员的数据
+和订阅账号的登录信息。只授权给你信任的人。命令会在保存前把这句话输出到 stderr。`team-mode status` 返回
+`memberEnginePolicy.blocked` 为 `true` 时，这项授权对成员的 Bot 不生效；否则，团队模式开启时
+`team-mode status` 会在 stderr 说明这一限制。在本地 Host 上，可用 `--as <username>` 运行 `engine status`、
 `engine models <id>` 和 `engine use <bot> <engine> --account <id> --role <role>`，
 查看成员可用的账号并为其 Bot 选择订阅模型。
 

@@ -23,6 +23,12 @@ import { z } from 'zod';
 import { CliLiveError } from './cli-live-error.js';
 import type { BotCreateCliIo } from './bot-create-cli.js';
 
+const ENGINE_GRANT_NOTE =
+  "Members' Bots using these accounts aren't isolated: they can read and change files on this Host, including other members' data and engine sign-ins. Grant them only to people you trust. On a Host that enforces isolation, the grant takes effect for them once the Owner runs member-engine-policy-set on.";
+
+const ENGINE_ALLOWED_NOTE =
+  "Members' Bots on subscription engines aren't isolated: they can read and change files on this Host, including other members' data and engine sign-ins.";
+
 export const TEAM_COMMANDS = [
   {
     command: 'bot-access',
@@ -49,9 +55,13 @@ export const TEAM_COMMANDS = [
   {
     command: 'roles',
     description:
-      'list | catalog | effective [<username>] | conflicts <username> | channels <roleId> | bot-scope <roleId> | bot-scope-set <roleId> --expected-revision <revision> --set all|selected:<slugs> [--expected-editable-bots-revision <token>] | create --name --permissions [--deny] [--models] [--model-providers] [--engine-accounts] | update <roleId> [--expected-revision <revision>] [--permissions] [--deny] [--models] [--model-providers] [--engine-accounts] | delete <roleId> --confirm',
+      'list | catalog | effective [<username>] | conflicts <username> | channels <roleId> | bot-scope <roleId> | bot-scope-set <roleId> --expected-revision <revision> --set all|selected:<slugs> [--expected-editable-bots-revision <token>] | create --name --permissions [--deny] [--models] [--model-providers] [--engine-accounts] | update <roleId> [--expected-revision <revision>] [--permissions] [--deny] [--models] [--model-providers] [--engine-accounts] | delete <roleId> --confirm. ' +
+      ENGINE_GRANT_NOTE,
   },
-  { command: 'member-engine-policy-set', description: 'on | off (Host Owner only)' },
+  {
+    command: 'member-engine-policy-set',
+    description: 'on | off (Host Owner only). on: ' + ENGINE_ALLOWED_NOTE,
+  },
   {
     command: 'team-mode',
     description:
@@ -378,7 +388,8 @@ export async function runTeamCommand(
     const providers = values['model-providers'];
     if (values.models === 'all' && providers !== undefined) return usage();
     const accounts = values['engine-accounts'];
-    const accountGrants = accounts === undefined ? {} : { engineAccounts: ids(accounts) };
+    const accountGrants: { engineAccounts?: string[] } =
+      accounts === undefined ? {} : { engineAccounts: ids(accounts) };
     const models =
       values.models === 'all'
         ? { kind: 'all', ...accountGrants }
@@ -390,6 +401,8 @@ export async function runTeamCommand(
               ...(providers === undefined ? {} : { providers: ids(providers) }),
               ...accountGrants,
             };
+    if ((action === 'create' || action === 'update') && accountGrants.engineAccounts?.length)
+      io.stderr(`tobs: ${ENGINE_GRANT_NOTE}`);
     if (action === 'conflicts' && argument && rest.length === 2)
       return rpc('roleConflicts', { username: argument });
     if (action === 'effective' && rest.length <= 2)
@@ -477,8 +490,12 @@ export async function runTeamCommand(
       return rpc('ownerTransfer', { humanId, password: await secret(io) });
     }
 
-    if (action === 'status' && rest.length === 1)
-      return readTeamMode({ call: (method, args = {}) => rpc(method, args) });
+    if (action === 'status' && rest.length === 1) {
+      const mode = await readTeamMode({ call: (method, args = {}) => rpc(method, args) });
+      if (mode.enabled && mode.memberEnginePolicy?.blocked === false)
+        io.stderr(`tobs: ${ENGINE_ALLOWED_NOTE}`);
+      return mode;
+    }
     if ((action === 'on' || action === 'off') && rest.length === 1)
       return rpc('teamModeSet', { enabled: action === 'on' });
     if (action === 'member-settings' && rest.length === 1) {

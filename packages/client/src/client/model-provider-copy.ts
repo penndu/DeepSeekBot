@@ -110,6 +110,13 @@ export const zh = {
   'engine.localOnly': 'Subscription Engine 只能在你自己的电脑上运行，这台 Host 不支持。',
   'engine.subscription': '{engine} 订阅',
   'engine.externalLabel': '外部引擎',
+  'engine.memberBlockedRow': '这台 Host 不允许成员的 Bot 使用',
+  'engine.memberBlocked':
+    '这台 Host 不允许成员的 Bot 使用订阅账号。换一个 API 模型，或找 Owner 开启「允许成员的 Bot 使用订阅账号」。',
+  'engine.memberBlockedOwner':
+    '这台 Host 不允许成员的 Bot 使用订阅账号。可在 Team 工作台的「内部成员设置」里允许。',
+  'engine.memberUnisolated':
+    '使用这些账号的 Bot 不受隔离：能读写这台 Host 上的文件，包括其他成员的数据和订阅账号的登录信息。',
   'engine.effort.off': '关闭',
   'engine.effort.none': '无',
   'engine.effort.minimal': '极低',
@@ -246,6 +253,13 @@ export const en = {
   'engine.localOnly': 'Subscription Engines run only on your own computer, not on this Host.',
   'engine.subscription': '{engine} subscription',
   'engine.externalLabel': 'External engine',
+  'engine.memberBlockedRow': 'Not allowed for members’ Bots on this Host',
+  'engine.memberBlocked':
+    'This Host doesn’t allow subscription accounts for members’ Bots. Choose an API model, or ask the Owner to turn on “Allow subscription accounts for members’ Bots”.',
+  'engine.memberBlockedOwner':
+    'This Host doesn’t allow subscription accounts for members’ Bots. You can allow it in Internal member settings in the Team workbench.',
+  'engine.memberUnisolated':
+    'Bots using these accounts aren’t isolated: they can read and change files on this Host, including other members’ data and engine sign-ins.',
   'engine.effort.off': 'Off',
   'engine.effort.none': 'None',
   'engine.effort.minimal': 'Minimal',

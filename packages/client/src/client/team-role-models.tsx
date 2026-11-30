@@ -16,6 +16,7 @@ import { loadGrantableEngineAccounts } from './engine-choice.js';
 import { engineAccountTitle } from './session-engine.js';
 import { EngineBrandIcon, ModelBrandIcon } from './model-brand.js';
 import { useMountedResource } from './mounted-resource.js';
+import { useTeamMode } from './team-state.js';
 import {
   canManage,
   loadModelsAllowed,
@@ -121,6 +122,7 @@ export function RoleModelsField({
   const [catalog, setCatalog] = useState<Catalog>({ state: 'loading' });
   const [expanded, setExpanded] = useState<readonly string[]>([]);
   const [attempt, setAttempt] = useState(0);
+  const enginesBlocked = useTeamMode(call)?.memberEnginePolicy?.blocked === true;
   const canReadProviders = canManage(viewer, 'modelSources.manage');
   const mount = useMountedResource<HTMLFieldSetElement>(() => {
     const request = new AbortController();
@@ -289,6 +291,9 @@ export function RoleModelsField({
       {catalog.state === 'ready' && accountIds.length > 0 ? (
         <>
           <Note>{t('modelProviders.subscriptions')}</Note>
+          <Note>
+            {t(enginesBlocked ? 'team.roles.accountsBlocked' : 'team.roles.accountsUnisolated')}
+          </Note>
           {accountIds.map((id) => {
             const account = accountById.get(id);
             const checked = engineAccounts.includes(id);

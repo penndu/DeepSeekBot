@@ -301,6 +301,10 @@ export const zh = {
   'failure.continueFailed': '没能继续，请稍后再试',
   'failure.role': '运行来源：{role}',
   'failure.assignmentContext': '事项：{context}',
+  'failure.refused.memberEngine': '这台 Host 不允许成员的 Bot 使用订阅账号',
+  'failure.refused.memberEngineHint':
+    '换一个 API 模型，或找 Owner 开启「允许成员的 Bot 使用订阅账号」。',
+  'failure.refused.memberEngineOwnerHint': '可在 Team 工作台的「内部成员设置」里允许。',
   'failure.refused.modelNotAllowed': '你的角色不能使用这个 Bot 的模型',
   'failure.refused.modelNotAllowedHint':
     '在 Bot 设置的「模型」里换一个允许的模型，或请管理员调整角色。',
@@ -618,6 +622,11 @@ export const en = {
   'failure.continueFailed': 'Could not continue. Try again shortly.',
   'failure.role': 'Run source: {role}',
   'failure.assignmentContext': 'Assignment: {context}',
+  'failure.refused.memberEngine': 'This Host doesn’t allow subscription accounts for members’ Bots',
+  'failure.refused.memberEngineHint':
+    'Choose an API model, or ask the Owner to turn on “Allow subscription accounts for members’ Bots”.',
+  'failure.refused.memberEngineOwnerHint':
+    'You can allow it in Internal member settings in the Team workbench.',
   'failure.refused.modelNotAllowed': 'Your role can’t use this Bot’s model',
   'failure.refused.modelNotAllowedHint':
     'Choose an allowed model in the Bot’s Models settings, or ask an admin to change your role.',

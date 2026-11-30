@@ -4,8 +4,8 @@ section: Changed
 
 ## en
 
-- After upgrading an enforced Host, existing member Bots using subscription engines stop with `engine-member-unisolated` unless the Host Owner enables **Allow member Bots on subscription engines (unisolated)**. An available configured fallback can continue the turn. The Host retains the engine choice and native session so the Bot can resume when allowed. ([#4183](https://github.com/BotHarness/DeepSeekBot/issues/4183))
+- On Hosts where members are isolated, members' Bots can no longer run on subscription accounts unless the Owner allows it in **Team workbench → Internal member settings**. After updating, a member's Bot already using one stops replying and shows why; choose an API model or ask the Owner. In a mixed Routing Group only the subscription members are skipped. Bots on subscription accounts aren't isolated, and role grants, model pickers and isolation status now say so ([#4183](https://github.com/BotHarness/DeepSeekBot/issues/4183)).
 
 ## zh
 
-- 强制隔离的 Host 升级后，正在使用订阅引擎的成员 Bot 会以 `engine-member-unisolated` 停止，除非 Host Owner 开启**允许成员 Bot 使用订阅引擎（无隔离）**。如果已配置可用的备用模型，该轮可继续。Host 保留所选引擎和原生 Session，恢复许可后 Bot 可继续使用。（[#4183](https://github.com/BotHarness/DeepSeekBot/issues/4183)）
+- 在成员已隔离的 Host 上，成员的 Bot 默认不能再使用订阅账号，除非 Owner 在「Team 工作台 › 内部成员设置」里允许。更新后，已经在用订阅账号的成员 Bot 会停止回复并说明原因；换一个 API 模型，或找 Owner 允许。混合路由组只跳过其中的订阅成员。使用订阅账号的 Bot 不受隔离，角色授权、模型选择和隔离状态现在会写明这一点（[#4183](https://github.com/BotHarness/DeepSeekBot/issues/4183)）。

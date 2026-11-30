@@ -23,7 +23,9 @@ import {
   ModelMenu,
   type ModelMenuItem,
 } from './model-menu.js';
+import { memberEngineChoice, memberEngineItems, modelErrorText } from './member-engine-policy.js';
 import { useMountedResource } from './mounted-resource.js';
+import { useTeamMode } from './team-state.js';
 
 const DEFAULT = 'session-default';
 const NO_EFFORT = '@container session-composer (max-width: 300px)';
@@ -72,6 +74,7 @@ function choiceKey(choice: SessionModelChoice | null): string {
 
 export function SessionModelComposer({
   action,
+  teamCall,
   botSlug,
   sessionId,
   catalog,
@@ -85,6 +88,7 @@ export function SessionModelComposer({
 }: {
   compact?: boolean;
   action: NonNullable<BridgeActions['sessionModel']>;
+  teamCall?: BridgeActions['teamCall'] | undefined;
   botSlug: string;
   sessionId: string;
   catalog: TurnTargetCatalog & { models?: readonly ModelCatalogEntryView[] | undefined };
@@ -122,6 +126,7 @@ export function SessionModelComposer({
       mounted = false;
     };
   }, [action, botSlug, sessionId, running, saving, reload]);
+  const team = useTeamMode(teamCall);
   const items = useMemo(() => {
     if (!open) return undefined;
     const choices = new Map<string, SessionModelChoice | null>([[DEFAULT, null]]);
@@ -178,8 +183,8 @@ export function SessionModelComposer({
         });
       }
     }
-    return { menu, choices };
-  }, [catalog, engines, groups, models, open, t]);
+    return { menu: memberEngineItems(menu, memberEngineChoice(team, t), t), choices };
+  }, [team, catalog, engines, groups, models, open, t]);
   const choice = state?.override ?? state?.default ?? null;
   const pending =
     running &&
@@ -247,7 +252,7 @@ export function SessionModelComposer({
       .then(setState, (error: unknown) => {
         onError(
           t('sessions.model.failed', {
-            message: error instanceof Error ? error.message : String(error),
+            message: modelErrorText(t, error, team?.viewer.kind === 'owner'),
           }),
         );
       })

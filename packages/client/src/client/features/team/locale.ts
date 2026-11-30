@@ -322,6 +322,10 @@ export const zh = {
   'team.roles.modelsLoading': '正在加载模型…',
   'team.roles.modelsFailed': '无法加载模型，请重试。',
   'team.roles.accountsFailed': '无法加载订阅账号。',
+  'team.roles.accountsBlocked':
+    '这台 Host 现在不让成员的 Bot 使用订阅账号。Owner 在「内部成员设置」里允许后，这项授权才对他们的 Bot 生效。',
+  'team.roles.accountsUnisolated':
+    '使用这些账号的 Bot 不受隔离：能读写这台 Host 上的文件，包括其他成员的数据和订阅账号的登录信息。只授权给你信任的人。',
   'team.roles.modelsNone': '只有此角色的人，其 Bot 将无法使用任何模型。',
   'team.usage.title': '成员用量',
   'team.usage.period': '时间范围',
@@ -372,6 +376,9 @@ export const zh = {
   'team.error.ownContent': '这是你自己的内容，直接打开即可。',
   'team.error.privateViewsFull': '同时打开的查看太多了，请先关闭一些再试。',
   'team.error.auditIntegrityFailed': '查看记录的完整性检查失败，暂时无法查看私有内容。',
+  'team.audit.memberEnginesOn': '{viewer} 允许了成员的 Bot 使用订阅账号',
+  'team.audit.memberEnginesOff': '{viewer} 停止了成员的 Bot 使用订阅账号',
+  'team.audit.hostSetting': '{viewer} 修改了 Host 设置「{object}」',
   'team.audit.action.paused': '{viewer} 暂停了 Bot「{object}」',
   'team.audit.action.resumed': '{viewer} 恢复了 Bot「{object}」',
   'team.audit.action.deleted': '{viewer} 删除了 Bot「{object}」',
@@ -379,9 +386,16 @@ export const zh = {
   'team.audit.action.purged': '{viewer} 永久删除了 Bot「{object}」',
   'team.audit.action.changed': '{viewer} 修改了 Bot「{object}」的设置',
   'team.error.roleInUse': '还有共享文件夹在用这个角色。请先从这些文件夹的受众里移除它。',
-  'team.isolation.trial': '试用阶段：成员的 Bot 在技术上可以读取这台 Host 上其他 Bot 的数据。',
+  'team.isolation.trial':
+    '试用阶段：成员的 Bot 在技术上可以读取这台 Host 上其他 Bot 的数据，使用订阅账号的 Bot 还能改动这些数据。',
+  'team.isolation.trialBlocked':
+    '试用阶段：成员的 Bot 在技术上可以读取这台 Host 上其他 Bot 的数据，但不能使用订阅账号。',
   'team.isolation.enforced':
-    '成员之间已隔离：每个 Bot 只能访问自己的数据和被授权的文件夹。公共 Bot 的记忆和 Skill 由所有成员共享，任何人在对话里让它记住或装上的内容，其他成员的对话里也会用到。',
+    '成员之间已隔离：成员的 Bot 只能访问自己的数据和被授权的文件夹，不能使用订阅账号。',
+  'team.isolation.enforcedEngines':
+    '成员之间已隔离，使用订阅账号（Claude Code、Codex）的 Bot 除外：这些 Bot 能读写这台 Host 上的文件，包括其他成员的数据。',
+  'team.isolation.shared':
+    '公共 Bot 的记忆和 Skill 由所有成员共享，任何人在对话里让它记住或装上的内容，其他成员的对话里也会用到。',
   'team.someBot': 'Bot',
   'team.workbench.title': 'Team',
   'team.workbench.channels.title': '频道',
@@ -801,6 +815,10 @@ export const en = {
   'team.roles.modelsLoading': 'Loading models…',
   'team.roles.modelsFailed': "Couldn't load models. Try again.",
   'team.roles.accountsFailed': "Couldn't load subscription accounts.",
+  'team.roles.accountsBlocked':
+    'Members’ Bots can’t use subscription accounts on this Host. This grant takes effect for them once the Owner allows it in Internal member settings.',
+  'team.roles.accountsUnisolated':
+    'Bots using these accounts aren’t isolated: they can read and change files on this Host, including other members’ data and engine sign-ins. Grant them only to people you trust.',
   'team.roles.modelsNone': 'Bots of people with only this role can’t use any model.',
   'team.usage.title': 'Usage by member',
   'team.usage.period': 'Period',
@@ -855,6 +873,10 @@ export const en = {
   'team.error.privateViewsFull': 'Too many views are open. Close some and try again.',
   'team.error.auditIntegrityFailed':
     'The view log failed its integrity check, so private content can’t be opened right now.',
+  'team.audit.memberEnginesOn': '{viewer} allowed subscription accounts for members’ Bots',
+  'team.audit.memberEnginesOff':
+    '{viewer} stopped allowing subscription accounts for members’ Bots',
+  'team.audit.hostSetting': '{viewer} changed the Host setting “{object}”',
   'team.audit.action.paused': '{viewer} paused Bot “{object}”',
   'team.audit.action.resumed': '{viewer} resumed Bot “{object}”',
   'team.audit.action.deleted': '{viewer} deleted Bot “{object}”',
@@ -863,9 +885,16 @@ export const en = {
   'team.audit.action.changed': '{viewer} changed settings of Bot “{object}”',
   'team.error.roleInUse':
     'A shared folder still uses this role. Remove it from those folders’ audiences first.',
-  'team.isolation.trial': 'Trial: member Bots can technically read other Bots’ data on this Host.',
+  'team.isolation.trial':
+    'Trial: member Bots can technically read other Bots’ data on this Host, and Bots on subscription accounts can also change it.',
+  'team.isolation.trialBlocked':
+    'Trial: member Bots can technically read other Bots’ data on this Host, but can’t use subscription accounts.',
   'team.isolation.enforced':
-    'Members are isolated: each Bot reaches only its own data and the folders it was granted. A public Bot’s memory and Skills are shared by every member: what anyone has it remember or install in a chat also applies in everyone else’s chats.',
+    'Members are isolated: their Bots reach only their own data and the folders they were granted, and can’t use subscription accounts.',
+  'team.isolation.enforcedEngines':
+    'Members are isolated, except Bots on subscription accounts (Claude Code, Codex): those can read and change files on this Host, including other members’ data.',
+  'team.isolation.shared':
+    'A public Bot’s memory and Skills are shared by every member: what anyone has it remember or install in a chat also applies in everyone else’s chats.',
   'team.someBot': 'Bot',
   'team.workbench.title': 'Team',
   'team.workbench.channels.title': 'Channels',

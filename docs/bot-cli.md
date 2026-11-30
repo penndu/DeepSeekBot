@@ -2816,7 +2816,11 @@ grants every route from the named provider IDs, including future models. `--mode
 exact routes or `all` for all API models. `--engine-accounts` grants the exact subscription
 account IDs from `engine accounts`. Omitted lists are empty when specifying a model grant.
 `roles list` returns the saved grants, and `models allowed` returns the caller's union across roles.
-A role manager can grant only accounts they can use. On a local Host, use
+A role manager can grant only accounts they can use. Members' Bots using these accounts aren't
+isolated: they can read and change files on the Host, including other members' data and engine
+sign-ins. Grant them only to people you trust. The command prints this line to stderr before saving.
+While `team-mode status` reports `memberEnginePolicy.blocked`, the grant has no effect for members'
+Bots. Otherwise, with Team mode on, `team-mode status` prints the limit to stderr. On a local Host, use
 `engine status`, `engine models <id>` and `engine use <bot> <engine> --account <id> --role <role>`
 with `--as <username>` to check the member's account access and select a model for their Bot.
 

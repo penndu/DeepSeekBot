@@ -433,7 +433,8 @@ export function createTeamHttp(options: TeamHttpOptions): TeamHttp {
             });
             response.end(
               renderTeamSignInPage({
-                ...{ isolation: options.team.mode(options.team.ownerContext()).isolation },
+                isolation: options.team.isolation(),
+                memberEngines: options.team.memberEnginePolicy().blocked ? 'blocked' : 'allowed',
                 language: header(request, 'accept-language')?.startsWith('zh') ? 'zh' : 'en',
                 hostName: options.hostName(),
                 nonce,
