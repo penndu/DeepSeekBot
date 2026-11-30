@@ -259,6 +259,7 @@ describe('member Bot execution plan', () => {
     const aborted = expect(confine(controller.signal)).rejects.toMatchObject({
       name: 'AbortError',
     });
+    await new Promise<void>((resolve) => setImmediate(resolve));
     controller.abort();
     await aborted;
     expect(probe).toHaveBeenCalledOnce();

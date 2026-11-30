@@ -69,7 +69,11 @@ it.skipIf(process.platform !== 'linux')('allows trial only after a conclusive pr
   team.bindConfinement(() => missing);
   expect(team.memberEnginePolicy().blocked).toBe(false);
   team.bindConfinement(() => ({ ...missing, probeFailed: true }));
-  expect(team.memberEnginePolicy().blocked).toBe(true);
+  expect(team.mode(owner)).toMatchObject({
+    isolation: 'trial',
+    confinement: { probeFailed: true },
+    memberEnginePolicy: { allowed: false, applies: true, blocked: true },
+  });
   team.bindConfinement(() => ({
     enforcement: 'full',
     filesystem: true,
