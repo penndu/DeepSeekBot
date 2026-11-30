@@ -393,8 +393,12 @@ it('derives visible sections from the viewer and defaults the Owner to the overv
     'requests',
     'bots',
     'channels',
+    'spaces',
     'roles',
     'externalRoles',
+    'usage',
+    'audit',
+    'privateContent',
   ]);
   expect(resolveSection(context, undefined)?.id).toBe('overview');
   expect(resolveSection(context, 'channels')?.id).toBe('channels');
@@ -404,8 +408,8 @@ it('derives visible sections from the viewer and defaults the Owner to the overv
   } as never;
   expect(
     visibleSections({ view: member, roles: [], members: [] }).map((section) => section.id),
-  ).toEqual(['bots', 'channels']);
-  expect(resolveSection({ view: member, roles: [], members: [] }, 'roles')?.id).toBe('channels');
+  ).toEqual(['spaces']);
+  expect(resolveSection({ view: member, roles: [], members: [] }, 'roles')?.id).toBe('spaces');
 });
 
 it('opens a member from the members section and shows their effective permissions', async () => {

@@ -1,4 +1,4 @@
-import { BOT_DESCRIPTOR_PATH, parseBotDescriptor } from '../../core/src/marketplace/descriptor.js';
+import { BOT_DESCRIPTOR_PATH, parseBotDescriptor } from '../../core/src/bots/descriptor.js';
 import type { D1Database } from './d1.js';
 import {
   BOT_TOPIC,

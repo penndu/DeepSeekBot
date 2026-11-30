@@ -19,6 +19,7 @@ import type { BotHarnessKey, BotHarnessTranslate } from '../locale.js';
 import { useMountedResource } from '../mounted-resource.js';
 import { CreatePersonaBotModal } from '../persona-bot-create.js';
 import type { TeamMember, TeamModeView } from '../team-bridge.js';
+import { menuItemAllowed } from '../team-menu.js';
 import { MANAGE_MEMBERS, canManage, type TeamRole } from '../team-roles-bridge.js';
 import { AuditedDetail, AuditedTag } from './audited-detail.js';
 import { BotContactsTab } from './bot-contacts-tab.js';
@@ -106,9 +107,6 @@ function audienceOf(entry: Entry): Audience | undefined {
   return entry.requiresAudit === true ? 'private' : entry.access?.audience;
 }
 
-const CREATE_PRIVATE_BOT = 'bots.createPrivate';
-const CREATE_PUBLIC_BOT = 'bots.createPublic';
-
 export function BotsSection({
   call,
   t,
@@ -129,11 +127,7 @@ export function BotsSection({
   onOpenChannel(focus: ChannelFocus): void;
 }): ReactElement {
   const [creating, setCreating] = useState(false);
-  const canCreate =
-    actions !== undefined &&
-    (view.viewer.owner ||
-      view.viewer.permissions.includes(CREATE_PRIVATE_BOT) ||
-      view.viewer.permissions.includes(CREATE_PUBLIC_BOT));
+  const canCreate = actions !== undefined && menuItemAllowed('bot', view.viewer);
   const [bots, setBots] = useState<readonly Entry[]>([]);
   const [failed, setFailed] = useState(false);
   const [ready, setReady] = useState(false);

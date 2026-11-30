@@ -12,6 +12,7 @@ import {
   EXCEPTION_CAPABILITIES,
   EXCEPTION_CHOICES,
   EXCEPTION_LABEL,
+  changedChoices,
   exceptionChoices,
   sameChoices,
   type ContactPairing,
@@ -19,10 +20,17 @@ import {
 } from './bot-contacts-model.js';
 import type { DialogFailure } from './pairing-request-dialogs.js';
 
+export interface RoleDraft {
+  readonly pairingId: string;
+  readonly roleId?: string | undefined;
+  readonly choices: Partial<ExceptionChoices>;
+}
+
 export interface RoleChange {
   readonly pairing: ContactPairing;
   readonly role: HostExternalRole | undefined;
   readonly choices: ExceptionChoices | undefined;
+  readonly draft: RoleDraft;
 }
 
 export function ContactRoleDialog({
@@ -31,7 +39,6 @@ export function ContactRoleDialog({
   bot,
   pairings,
   roles,
-  pairingId: initialPairing,
   draft,
   busy,
   failure,
@@ -44,26 +51,37 @@ export function ContactRoleDialog({
   bot: string;
   pairings: readonly ContactPairing[];
   roles: readonly HostExternalRole[];
-  pairingId?: string | undefined;
-  draft?: ExceptionChoices | undefined;
+  draft?: RoleDraft | undefined;
   busy: boolean;
   failure: DialogFailure | undefined;
-  onRefresh(): void;
+  onRefresh(draft: RoleDraft | undefined): void;
   onCancel(): void;
   onSave(change: RoleChange): void;
 }): ReactElement {
   const id = useId();
-  const [pairingId, setPairingId] = useState(initialPairing ?? pairings[0]?.id ?? '');
+  const [pairingId, setPairingId] = useState(draft?.pairingId ?? pairings[0]?.id ?? '');
   const pairing = pairings.find((item) => item.id === pairingId) ?? pairings[0];
-  const [roleId, setRoleId] = useState(pairing?.roleId ?? '');
+  const kept = draft !== undefined && draft.pairingId === pairing?.id ? draft : undefined;
+  const [roleId, setRoleId] = useState(
+    roles.some((item) => item.id === kept?.roleId) ? (kept?.roleId ?? '') : (pairing?.roleId ?? ''),
+  );
   const [choices, setChoices] = useState<ExceptionChoices | undefined>(
-    pairing === undefined ? undefined : (draft ?? exceptionChoices(pairing)),
+    pairing === undefined ? undefined : { ...exceptionChoices(pairing), ...kept?.choices },
   );
   const initial = pairing === undefined ? undefined : exceptionChoices(pairing);
   const role = roles.find((item) => item.id === roleId);
   const roleChanged = role !== undefined && role.id !== pairing?.roleId;
   const choicesChanged =
     choices !== undefined && initial !== undefined && !sameChoices(choices, initial);
+  const unsaved: RoleDraft | undefined =
+    pairing === undefined
+      ? undefined
+      : {
+          pairingId: pairing.id,
+          roleId: roleChanged ? role.id : undefined,
+          choices:
+            choices === undefined || initial === undefined ? {} : changedChoices(initial, choices),
+        };
   const pick = (next: string): void => {
     const target = pairings.find((item) => item.id === next);
     setPairingId(next);
@@ -92,7 +110,7 @@ export function ContactRoleDialog({
                 variant="outline"
                 disabled={busy}
                 data-bot-contact-role-refresh=""
-                onClick={onRefresh}
+                onClick={() => onRefresh(unsaved)}
               >
                 {t('team.requests.refresh')}
               </Button>
@@ -102,11 +120,12 @@ export function ContactRoleDialog({
       }
       onCancel={onCancel}
       onSubmit={() => {
-        if (pairing === undefined) return;
+        if (pairing === undefined || unsaved === undefined) return;
         onSave({
           pairing,
           role: roleChanged ? role : undefined,
           choices: choicesChanged ? choices : undefined,
+          draft: unsaved,
         });
       }}
     >

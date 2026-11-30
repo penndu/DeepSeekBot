@@ -7,7 +7,7 @@ import {
   MAX_DESCRIPTOR_BIO_LENGTH,
   MAX_DESCRIPTOR_TAG_LENGTH,
   MAX_DESCRIPTOR_TAGS,
-} from '../marketplace/descriptor.js';
+} from '../bots/descriptor.js';
 import type { BotCreateCliIo, BotCreateResult, CreateValues } from './cli-types.js';
 import { CliFailure, usageError } from '../kernel/cli-errors.js';
 import { nextActions } from './cli-create.js';

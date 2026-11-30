@@ -20,7 +20,14 @@ import {
   type TeamMember,
   type TeamModeView,
 } from '../team-bridge.js';
-import type { PermissionEntry, TeamRole } from '../team-roles-bridge.js';
+import {
+  MANAGE_MEMBERS,
+  MANAGE_ROLES,
+  canManage,
+  type PermissionEntry,
+  type TeamRole,
+} from '../team-roles-bridge.js';
+import { MemberSheet } from '../team-roles.js';
 import {
   AddMemberDialog,
   InitialPasswordDialog,
@@ -34,7 +41,8 @@ import { MembersSection } from './members-section.js';
 import type { Inspection } from './roles-section.js';
 
 type Dialog =
-  | { kind: 'owner-password' }
+  | { kind: 'owner-password'; enable: boolean }
+  | { kind: 'member'; humanId: string }
   | { kind: 'team-off' }
   | { kind: 'insecure-http' }
   | { kind: 'add-member' }
@@ -88,7 +96,7 @@ export function InternalMembersSection({
   };
 
   const turnOn = (): void => {
-    if (!view.ownerPasswordSet) setDialog({ kind: 'owner-password' });
+    if (!view.ownerPasswordSet) setDialog({ kind: 'owner-password', enable: true });
     else void run(() => setTeamMode(call, true));
   };
 
@@ -101,13 +109,36 @@ export function InternalMembersSection({
       .catch(() => setCopied(false));
   };
 
+  const manageMembers = canManage(view.viewer, MANAGE_MEMBERS);
+  const managed =
+    dialog?.kind === 'member' ? members.find((row) => row.humanId === dialog.humanId) : undefined;
+  const manage = manageMembers
+    ? (member: TeamMember): void => setDialog({ kind: 'member', humanId: member.humanId })
+    : undefined;
   const dialogs = (
     <>
+      {managed === undefined ? null : (
+        <MemberSheet
+          call={call}
+          t={t}
+          member={managed}
+          roles={roles}
+          canManageRoles={manageMembers || canManage(view.viewer, MANAGE_ROLES)}
+          canTransfer={view.viewer.owner && owner}
+          self={managed.humanId === view.viewer.humanId}
+          viewer={view.viewer}
+          members={members}
+          canOffboard={manageMembers}
+          memberUrls={view.memberUrls}
+          onClose={() => setDialog(undefined)}
+          onChanged={() => void onChanged()}
+        />
+      )}
       {dialog?.kind === 'owner-password' ? (
         <TeamOwnerPasswordDialog
           t={t}
           hasPassword={view.ownerPasswordSet}
-          thenEnable
+          thenEnable={dialog.enable}
           onCancel={() => {
             passwordSaved.current = false;
             setDialog(undefined);
@@ -120,7 +151,7 @@ export function InternalMembersSection({
               );
               passwordSaved.current = true;
             }
-            setTeamModeSnapshot(call, await setTeamMode(call, true));
+            if (dialog.enable) setTeamModeSnapshot(call, await setTeamMode(call, true));
             passwordSaved.current = false;
             setDialog(undefined);
             await onChanged();
@@ -182,38 +213,51 @@ export function InternalMembersSection({
     </>
   );
 
-  if (!view.enabled)
+  if (!view.enabled) {
+    const modeRow = (
+      <SettingsSection>
+        <SettingsRow
+          title={t('team.mode.title')}
+          description={t('team.workbench.membersOff')}
+          data={{ 'data-team-row': 'mode' }}
+          control={
+            <Switch
+              checked={false}
+              onChange={(next) => {
+                if (next) turnOn();
+              }}
+              disabled={busy || !owner}
+              label={t('team.mode.title')}
+            />
+          }
+        />
+        {error === undefined ? null : <Note tone="danger">{error}</Note>}
+      </SettingsSection>
+    );
     return (
       <>
-        <EmptyDetail
-          icon="users"
-          data={{ 'data-team-members-off': '' }}
-          action={
-            <SettingsSection>
-              <SettingsRow
-                title={t('team.mode.title')}
-                description={t('team.workbench.membersOff')}
-                data={{ 'data-team-row': 'mode' }}
-                control={
-                  <Switch
-                    checked={false}
-                    onChange={(next) => {
-                      if (next) turnOn();
-                    }}
-                    disabled={busy || !owner}
-                    label={t('team.mode.title')}
-                  />
-                }
-              />
-              {error === undefined ? null : <Note tone="danger">{error}</Note>}
-            </SettingsSection>
-          }
-        >
-          {t('team.workbench.membersOffBody')}
-        </EmptyDetail>
+        {members.length > 1 ? (
+          <MembersSection
+            t={t}
+            members={members}
+            roles={roles}
+            catalog={catalog}
+            inspected={inspected}
+            pending={pending}
+            error={inspectError}
+            toolbar={modeRow}
+            onInspect={onInspect}
+            {...(manage === undefined ? {} : { onManage: manage })}
+          />
+        ) : (
+          <EmptyDetail icon="users" data={{ 'data-team-members-off': '' }} action={modeRow}>
+            {t('team.workbench.membersOffBody')}
+          </EmptyDetail>
+        )}
         {dialogs}
       </>
     );
+  }
 
   const settingsLabel = t('team.workbench.memberSettings');
   const noAddress = view.memberUrls.length === 0;
@@ -280,6 +324,7 @@ export function InternalMembersSection({
                 if (allowed) setDialog({ kind: 'insecure-http' });
                 else void run(() => setInsecureHttp(call, false));
               }}
+              onOwnerPassword={() => setDialog({ kind: 'owner-password', enable: false })}
               onSave={(patch: MemberSettingsPatch) =>
                 void run(async () => {
                   await saveMemberSettings(call, patch);
@@ -294,6 +339,7 @@ export function InternalMembersSection({
           setSettingsOpen(false);
           onInspect(member);
         }}
+        {...(manage === undefined ? {} : { onManage: manage })}
       />
       {dialogs}
     </>
