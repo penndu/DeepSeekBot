@@ -25,13 +25,14 @@ import {
   ConnectorsSection,
   VoiceSection,
   ImCollaborationSection,
+  ImDefaultsSection,
   UsageSection,
 } from './bot-settings-sections.js';
 import type { BridgeCall } from './bridge.js';
 import { startConnectSignIn } from './connect-sign-in.js';
 import type { DesktopNotificationPrefs } from './desktop-notifications.js';
 import { DshBotSettingsItem } from './dsh-bot-settings-item.js';
-import { createImApps } from './im-apps-section.js';
+import { createImApps, ImAppsSection } from './im-apps-section.js';
 import { KeyboardSettings } from './keyboard-settings.js';
 import { LOCALE_NS, type BotHarnessTranslate } from './locale.js';
 import { DesktopNotificationSetting } from './notification-settings.js';
@@ -255,7 +256,33 @@ export function registerClientSettings(
           order: 18,
           label: () => t('botSettings.section.imApps'),
           locale: LOCALE_NS,
-          inject: () => ({ ...botModePrefsFace(prefs), imApps, store, call }),
+          inject: () => ({ imApps, store, call }),
+        },
+        ImAppsSection,
+      ),
+    );
+    settingsCtx.slots.inject('botharness.settings.section', () =>
+      settingsCtx.slots.register(
+        {
+          name: 'botharness.settings.section',
+          id: BOT_SETTINGS_SECTIONS.imDefaults,
+          order: 18,
+          label: () => t('defaults.title'),
+          locale: LOCALE_NS,
+          inject: () => ({ call }),
+        },
+        ImDefaultsSection,
+      ),
+    );
+    settingsCtx.slots.inject('botharness.settings.section', () =>
+      settingsCtx.slots.register(
+        {
+          name: 'botharness.settings.section',
+          id: BOT_SETTINGS_SECTIONS.imCollaboration,
+          order: 18,
+          label: () => t('messaging.section.bots'),
+          locale: LOCALE_NS,
+          inject: () => botModePrefsFace(prefs),
         },
         ImCollaborationSection,
       ),
