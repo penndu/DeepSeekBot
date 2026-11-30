@@ -60,6 +60,29 @@ export interface MessagingAppsView {
   setups: NonNullable<MessagingSnapshot['appSetups']>;
 }
 
+export type MessagingAppList = 'all' | 'none' | { ownsBot(slug: string): boolean };
+
+function bindableApps(apps: readonly MessagingApp[], ownsBot: (slug: string) => boolean) {
+  return apps.flatMap((app): MessagingApp[] => {
+    const slug = app.boundBotSlug;
+    if (slug !== undefined && !ownsBot(slug)) return [];
+    return [
+      {
+        providerId: app.providerId,
+        ref: app.ref,
+        platform: app.platform,
+        name: app.name,
+        fingerprint: app.fingerprint,
+        connected: app.connected,
+        ...(app.unsupported === undefined ? {} : { unsupported: app.unsupported }),
+        ...(slug === undefined ? {} : { boundBotSlug: slug }),
+        ...(app.bindingId === undefined ? {} : { bindingId: app.bindingId }),
+        ...(app.bindingRevision === undefined ? {} : { bindingRevision: app.bindingRevision }),
+      },
+    ];
+  });
+}
+
 export function createMessagingCall(deps: Pick<MessagingBridgeDeps, 'externalMessaging' | 'warn'>) {
   const messagingCall = async <T>(
     operation: (service: OutboundMessaging) => Promise<T>,
@@ -167,9 +190,11 @@ export function createMessagingBridgeMethods(
   {
     globalRegistry,
     canReadConnections,
+    appList,
   }: {
     globalRegistry: PersonaBotRegistry;
     canReadConnections(): boolean;
+    appList(): MessagingAppList;
   },
 ): MessagingBridgeMethods {
   return {
@@ -538,10 +563,22 @@ export function createMessagingBridgeMethods(
       return messagingCall((service) => service.setDefaults(parsed.data));
     },
     messagingApps() {
-      return messagingCall(async (service) => ({
-        apps: await service.apps(),
-        setups: await service.setups(),
-      }));
+      const list = appList();
+      if (list === 'none')
+        return Promise.resolve({
+          ok: false,
+          error: {
+            code: 'permission-required',
+            message: 'permission-required',
+            details: { permission: 'im.bind' },
+          },
+        });
+      return messagingCall(async (service) => {
+        const apps = await service.apps();
+        return list === 'all'
+          ? { apps, setups: await service.setups() }
+          : { apps: bindableApps(apps, list.ownsBot), setups: [] };
+      });
     },
     async messagingConnections(payload) {
       if (!canReadConnections())
