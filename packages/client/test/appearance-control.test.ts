@@ -60,6 +60,43 @@ it('registers again after HTTP authorization recovers and ignores responses in b
   }
 });
 
+it.each(['network', 'stale'] as const)(
+  'recovers within three seconds after a long %s outage',
+  async (outage) => {
+    vi.useFakeTimers();
+    vi.stubGlobal('location', { protocol: 'http:' });
+    let reachable = false;
+    let replies = 0;
+    let sent = false;
+    vi.stubGlobal('fetch', async (_path: string, init: RequestInit) => {
+      const { action } = JSON.parse(String(init.body));
+      if (!reachable && outage === 'network') throw new TypeError('Host unavailable');
+      if (action === 'register') {
+        return Response.json({ clientId: 'recovered', token: 'lease', shortPoll: true });
+      }
+      if (action === 'poll') {
+        if (!reachable)
+          return Response.json({ error: { code: 'appearance-client-stale' } }, { status: 404 });
+        const command = sent ? null : { id: 'read', expiresAt: Date.now() + 8000 };
+        sent = true;
+        return Response.json({ command });
+      }
+      if (action === 'reply') replies++;
+      return Response.json({});
+    });
+    const stop = mountAppearanceControl(new Appearance(undefined, () => 'light'));
+    try {
+      await vi.advanceTimersByTimeAsync(240_001);
+      expect(replies).toBe(0);
+      reachable = true;
+      await vi.advanceTimersByTimeAsync(3000);
+      expect(replies).toBe(1);
+    } finally {
+      stop();
+    }
+  },
+);
+
 it('immediately renews a held poll when the Host omits short-poll support', async () => {
   vi.useFakeTimers();
   vi.stubGlobal('location', { protocol: 'http:' });

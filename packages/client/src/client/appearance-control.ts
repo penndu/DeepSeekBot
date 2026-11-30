@@ -12,13 +12,17 @@ import { isConnectionManagement, manageConnections } from './connection-manageme
 import { ClientSettingsError, clientSettings } from './client-settings-control.js';
 import { createAppearancePollTick } from './appearance-poll-tick.js';
 
+const RETRY_DELAY = 3000;
+
+class AppearanceAuthorizationRequired extends Error {}
+
 export function mountAppearanceControl(owner: Appearance, wallpaper?: Wallpaper): () => void {
   const abort = new AbortController();
   let connections: ReturnType<typeof createConnectionControl> | undefined;
   const media = wallpaper ? createWallpaperControl(wallpaper) : undefined;
   const tick = createAppearancePollTick(abort.signal);
   let registration: { clientId: string; token: string } | undefined;
-  let retryDelay = 3000;
+  let authorizationRetryDelay = RETRY_DELAY;
   const post = async (body: Record<string, unknown>, signal = abort.signal) => {
     const response = await fetch('./api/botharness/appearance-control', {
       method: 'POST',
@@ -27,7 +31,8 @@ export function mountAppearanceControl(owner: Appearance, wallpaper?: Wallpaper)
       headers: { 'content-type': 'application/json' },
       body: JSON.stringify(body),
     });
-    if (response.status === 401) throw new AppearanceError('appearance-unauthorized');
+    if (response.status === 401)
+      throw new AppearanceAuthorizationRequired('appearance-unauthorized');
     const result = object(await response.json());
     if (!response.ok) throw new AppearanceError(String(object(result.error).code));
     return result;
@@ -56,7 +61,7 @@ export function mountAppearanceControl(owner: Appearance, wallpaper?: Wallpaper)
           pollsSinceAck++;
           const { command: raw } = await post({ action: 'poll', ...registration });
           if (abort.signal.aborted) return;
-          retryDelay = 3000;
+          authorizationRetryDelay = RETRY_DELAY;
           if (raw === null) continue;
           const command = object(raw);
           let result: unknown;
@@ -200,12 +205,17 @@ export function mountAppearanceControl(owner: Appearance, wallpaper?: Wallpaper)
             if (delivery) clearTimeout(delivery.timer);
           }
         }
-      } catch {
+      } catch (error) {
         registration = undefined;
         connections?.dispose();
         connections = undefined;
-        await tick.wait(retryDelay);
-        retryDelay = Math.min(retryDelay * 2, 60_000);
+        if (error instanceof AppearanceAuthorizationRequired) {
+          await tick.wait(authorizationRetryDelay);
+          authorizationRetryDelay = Math.min(authorizationRetryDelay * 2, 60_000);
+        } else {
+          authorizationRetryDelay = RETRY_DELAY;
+          await tick.wait(RETRY_DELAY);
+        }
       }
     }
   };

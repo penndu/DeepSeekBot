@@ -162,13 +162,8 @@ export function mountAppearanceControlRoute(
         const admission = connection.admit({ headers });
         if ('rejection' in admission) return new Response(null, { status: admission.rejection });
         const { peer } = admission;
-        const {
-          id,
-          principal,
-          signal = lifetime.signal,
-        }: { id: string; principal?: unknown; signal?: AbortSignal } = peer;
-        if (principal === undefined && !isAuthenticatedOwner(peer, connection))
-          return new Response(null, { status: 403 });
+        if (!isAuthenticatedOwner(peer, connection)) return new Response(null, { status: 403 });
+        const { id, signal = lifetime.signal }: { id: string; signal?: AbortSignal } = peer;
         const key = createHash('sha256')
           .update(id)
           .update('\0')

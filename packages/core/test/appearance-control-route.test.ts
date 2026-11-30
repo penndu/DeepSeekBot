@@ -8,7 +8,7 @@ import {
   inject as connectionDependencies,
 } from '@deepseek-ai/dsh-client-connection';
 import LocalCredentialProvider from '@deepseek-ai/dsh-credentials-local';
-import { expect, it } from 'vitest';
+import { expect, it, vi } from 'vitest';
 import { APPEARANCE_CONTROL_PATH } from '../src/appearance/control.js';
 import { mountAppearanceControlRoute } from '../src/features/appearance/plugin.js';
 import { createTempRoot } from './helpers.js';
@@ -25,7 +25,9 @@ it('honors Connection admission and Peer lifetime on the mounted appearance rout
     await context.plugin({ apply: mountConnection, inject: [...connectionDependencies] }).await();
     const connection = context.get('connection');
     if (!(connection instanceof HostConnectionService)) throw new Error('Connection did not mount');
-    mountAppearanceControlRoute(context, connection);
+    const registerRoute = vi.fn(connection.fetch.register);
+    const admit = vi.fn(connection.admit.bind(connection));
+    mountAppearanceControlRoute(context, { fetch: { register: registerRoute }, admit });
 
     const host = 'localhost';
     const entry = new URL(connection.authenticatedUrl('http://' + host));
@@ -83,6 +85,10 @@ it('honors Connection admission and Peer lifetime on the mounted appearance rout
       principal: { kind: 'botharness-member', humanId: 'member', grantId: 'fixture' },
     });
     expect((await shared.fetch(route(owner, register), member)).status).toBe(403);
+    const mounted = registerRoute.mock.calls[0]?.[0];
+    if (!mounted) throw new Error('Appearance route did not mount');
+    admit.mockReturnValueOnce({ peer: member });
+    expect((await mounted.fetch(route(owner, register))).status).toBe(403);
 
     const request = { action: 'request', clientId: client.clientId };
     const pending = call(owner, request);
