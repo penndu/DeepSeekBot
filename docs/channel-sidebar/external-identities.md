@@ -12,6 +12,8 @@ The first [official QQ Bot application path](/docs/qq-connection) receives text 
 
 ## Connection tutorials
 
+The Host Owner can ask a Bot to connect an external messaging account in a private chat. Open the setup card, authorize the account on the form or in **Settings → IM Bots**, then send a test message to the connected Bot. For [QQ groups](/docs/qq-connection), add the authorized QQ bot to the group and @mention it there.
+
 Open **+ Bind app** for direct links to the website tutorials for [Lark / Feishu](/docs/lark-connection), [Slack](/docs/slack-connection) and [WeChat](/docs/wechat-connection). **More platforms** opens this overview, including Discord. Each link has an upper-right arrow and opens in a new tab so the binding dialog stays available. Application creation, permissions and publication instructions live in those tutorials; Channel settings has no separate Lark setup card.
 
 ## Read the rows

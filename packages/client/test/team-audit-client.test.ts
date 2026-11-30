@@ -72,13 +72,23 @@ describe('private content audit client', () => {
     const call = vi.fn(async () => ({
       ok: true as const,
       value: {
-        records: [{ auditId: 'a51', at: 'now', viewerName: 'Owner', kind: 'bot', objectName: 'D' }],
-        next: 'a51',
+        records: [
+          { auditId: 'a51', at: 'now', viewerName: 'Owner', kind: 'bot', objectName: 'D' },
+          {
+            auditId: 'a52',
+            at: 'now',
+            viewerName: 'Owner',
+            kind: 'host-setting',
+            objectName: 'Engine policy',
+          },
+        ],
+        next: 'a52',
       },
     }));
     const page = await loadAuditLog(call, 'a50');
     expect(call).toHaveBeenCalledWith('auditLog', { limit: 50, after: 'a50' }, undefined);
-    expect(page.next).toBe('a51');
+    expect(page.records.map((row) => row.auditId)).toEqual(['a51']);
+    expect(page.next).toBe('a52');
   });
 
   it('lists every member when no member is chosen and pages earlier messages', async () => {

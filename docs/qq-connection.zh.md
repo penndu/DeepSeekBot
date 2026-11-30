@@ -1,5 +1,13 @@
 # 将 Bot 接入 QQ 群
 
+## 在对话里连接 QQ
+
+1. 在与 Bot 的私聊里，请它连接 QQ 群。点击卡片上的 **连接 QQ**，或打开桌面端 **设置 → IM 机器人 → QQ**。
+2. 用 QQ 扫码创建机器人。若使用已有腾讯应用，请在设置中选择 **手动设置**，在表单中填写 App ID 和 App Secret，再绑定到 Bot。
+3. 把 QQ 机器人加入目标群，在 QQ 里 @它。打开 **外部身份**，选中收到消息的群，按需将它同步到 Tobs 群聊。
+
+连接失败时，先在 **设置 → IM 机器人 → QQ** 检查账号。若仍失败，导出诊断包并附在问题报告中。
+
 使用**通过腾讯官方平台授权的 QQ Bot 应用**。这条路径把 PersonaBot 接到已经加入 QQ 群的应用。先用一个应用、一个 Bot 和专用测试群验证。
 
 这是 [#1152](https://github.com/BotHarness/BotHarness/issues/1152) 的开发切片，需要 `scripts/dev-im-provider.mjs` 选择的已取得资格的 Provider；任意 dsh-im 安装版本不一定提供所需 checked 契约。公开发布与其余 [QQ 能力](https://github.com/BotHarness/BotHarness/issues/1149) 各自记录交付状态。

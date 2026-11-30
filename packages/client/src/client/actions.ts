@@ -255,6 +255,7 @@ export interface BridgeActions
   senderAccess(slug: string, input: SenderAccessInput): Promise<void>;
   messagingIdentity(slug: string, input: MessagingIdentityInput): Promise<MessagingIdentity>;
   messagingConversation(slug: string, input: MessagingConversationInput): Promise<void>;
+  messagingApps?(): ReturnType<typeof import('./bridge.js').loadMessagingApps>;
   appSetup?: ProviderAppSetup;
   messagingSnapshot(slug: string, mode?: MessagingReadMode): Promise<MessagingSnapshot>;
   messagingReachable?(

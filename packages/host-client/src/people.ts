@@ -412,7 +412,8 @@ function isTeamMode(value: unknown): value is WireTeamMode {
         (enforcement === 'full' || enforcement === 'partial' || enforcement === 'unavailable') &&
         isBoolean(confinement['filesystem']) &&
         isBoolean(confinement['network']) &&
-        strings(confinement['missing'])
+        strings(confinement['missing']) &&
+        optional(confinement['probeFailed'], (failure) => failure === true)
       );
     }) &&
     (viewer['kind'] === 'owner' || viewer['kind'] === 'member') &&
