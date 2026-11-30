@@ -15,6 +15,7 @@ import { BROWSER_NOTIFICATION_COMMANDS } from './cli-browser-notifications.js';
 import { CLIENT_SETTINGS_COMMANDS } from './cli-client-settings.js';
 import { FEEDBACK_COMMANDS } from './cli-feedback.js';
 import { DIAGNOSTIC_LOG_COMMANDS } from './cli-diagnostic-logs.js';
+import { DATABASE_CHECK_COMMAND } from './cli-database-check.js';
 import { DOCTOR_COMMANDS } from './cli-doctor.js';
 import { BUG_REPORT_COMMANDS } from './cli-bug-report.js';
 import { APPEARANCE_COMMANDS } from './cli-appearance.js';
@@ -61,6 +62,7 @@ export const LIVE_COMMANDS = [
   },
   ...FEEDBACK_COMMANDS,
   ...DIAGNOSTIC_LOG_COMMANDS,
+  DATABASE_CHECK_COMMAND,
   ...DOCTOR_COMMANDS,
   ...BUG_REPORT_COMMANDS,
   ...WINDOW_ZOOM_COMMANDS,

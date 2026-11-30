@@ -34,6 +34,9 @@ export function recordDatabaseStartup(
       pid: startup.pid,
       stage: startup.stage,
       durationMs: startup.durationMs,
+      ...Object.fromEntries(
+        startup.checks.map(({ stage, check, durationMs }) => [`${stage}.${check}.ms`, durationMs]),
+      ),
       generation: snapshot.generation,
       targetGeneration: startup.targetGeneration,
       migrationGeneration: startup.migrationGeneration,
