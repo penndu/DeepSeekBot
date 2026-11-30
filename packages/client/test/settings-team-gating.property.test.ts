@@ -31,6 +31,7 @@ const HOST_WRITES: Readonly<Record<string, readonly string[]>> = {
   'model-providers': ['modelProviderAdd', 'modelProviderEdit', 'modelProviderRemove'],
   'im-apps': ['messagingApps', 'messagingIdentity'],
   'im-defaults': ['messagingDefaultsSet'],
+  'im-collaboration': ['hostPreferences', 'hostPreferencesSet'],
   team: ['memberPasswordChange', 'memberDeviceRevoke'],
   'environment-models': ['onboardingModel', 'modelPresetCreate', 'modelPresetUpdate'],
   'environment-connections': [],
