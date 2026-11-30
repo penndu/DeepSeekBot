@@ -35,7 +35,12 @@ import { en } from './locale.js';
 import { createRemoteHostAvatars } from './features/environments/remote-host-avatars.js';
 import { createRemoteHostConversations } from './features/environments/remote-host-conversations.js';
 import { createRemoteHostPairing } from './features/environments/remote-host-pairing.js';
-import { readTab, ALL_HOSTS, THIS_HOST } from './features/environments/remote-host-storage.js';
+import {
+  readTab,
+  ALL_HOSTS,
+  THIS_HOST,
+  HOST_TAB_STORAGE_KEY,
+} from './features/environments/remote-host-storage.js';
 import type {
   HostEntry,
   HostPairResult,
@@ -56,7 +61,6 @@ import {
   choiceSnapshot,
   readAutomaticChoices,
   readHosts,
-  saveHostTab,
 } from './features/environments/remote-host-saved.js';
 
 export { relationshipEnrollmentPending } from './features/environments/remote-host-saved.js';
@@ -248,7 +252,9 @@ export function createRemoteHosts(options: {
 
   function selectHost(hostId: string): void {
     tab = hostId;
-    saveHostTab(storage, tab);
+    try {
+      storage?.setItem(HOST_TAB_STORAGE_KEY, tab);
+    } catch {}
   }
 
   const entries = createRemoteHostEntries({
