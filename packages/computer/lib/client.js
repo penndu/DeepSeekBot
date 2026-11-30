@@ -409,76 +409,6 @@ window.__ModuleLoader__.load({
 			});
 		});
 		//#endregion
-		//#region packages/client/src/client/ds/tag.tsx
-		const styles$7 = {
-			wrap: {
-				khDVqt: "bhxeaf4i8",
-				kHjlTd: "bhxj0a0fe",
-				ks0D6T: "bhx193iq5w",
-				$$css: true
-			},
-			tag: {
-				kB7OPa: "bhx9f619",
-				k1xSpc: "bhx3nfvp2",
-				kGNEyG: "bhx6s0dn4",
-				k8WAf4: "bhxgxqyfi",
-				kg3NbH: "bhx1j7gxbw",
-				kaIpWk: "bhx1hir1rn",
-				kGuDYH: "bhx1cwq2zs",
-				kLWn49: "bhxsxgpsl",
-				k63SB2: "bhxk50ysn",
-				khDVqt: "bhxuxw1ft",
-				$$css: true
-			},
-			outline: {
-				kGVxlE: "bhx1hle45t",
-				kMwMTN: "bhx1axu3v7",
-				$$css: true
-			},
-			solid: {
-				kWkggS: "bhxdoljrk",
-				kMwMTN: "bhxwm96u7",
-				$$css: true
-			},
-			neutral: {
-				kWkggS: "bhxp02wjs",
-				kMwMTN: "bhx14lg19",
-				$$css: true
-			},
-			quiet: {
-				kMwMTN: "bhx1axu3v7",
-				$$css: true
-			},
-			success: {
-				kWkggS: "bhx1q91288",
-				kMwMTN: "bhxcz3oas",
-				$$css: true
-			},
-			info: {
-				kWkggS: "bhx1m3nrc0",
-				kMwMTN: "bhxigofnc",
-				$$css: true
-			},
-			warning: {
-				kWkggS: "bhxl8vzxm",
-				kMwMTN: "bhx65eiyc",
-				$$css: true
-			},
-			danger: {
-				kWkggS: "bhxw91tbh",
-				kMwMTN: "bhx1cq2c6i",
-				$$css: true
-			}
-		};
-		const Tag = (0, react.forwardRef)(function Tag({ tone = "neutral", className, wrap = false, ...props$1 }, ref) {
-			return /* @__PURE__ */ (0, react_jsx_runtime.jsx)("span", {
-				...props$1,
-				ref,
-				"data-tone": tone,
-				className: joinClass(props(styles$7.tag, styles$7[tone], wrap && styles$7.wrap).className, className)
-			});
-		});
-		//#endregion
 		//#region packages/client/src/client/features/channels/channel-sidebar-icon.tsx
 		/**
 		* Vendored Channel sidebar glyphs from lucide-react@1.46.0 (ISC, ADR-0032).
@@ -1522,6 +1452,142 @@ window.__ModuleLoader__.load({
 			});
 		}
 		//#endregion
+		//#region packages/client/src/client/ds/icon.tsx
+		function Icon({ name, large = false, size, filled = false, className }) {
+			const box = size ?? (large ? size$3.iconLarge : size$3.icon);
+			return /* @__PURE__ */ (0, react_jsx_runtime.jsx)(ChannelSidebarIcon, {
+				name,
+				size: box,
+				filled,
+				className,
+				strokeWidth: Number.parseFloat(size$3.iconStroke) * 24 / Number.parseFloat(String(box))
+			});
+		}
+		//#endregion
+		//#region packages/client/src/client/ds/icon-button.tsx
+		const styles$7 = {
+			base: {
+				kVAEAm: "bhx1n2onr6",
+				k1xSpc: "bhx3nfvp2",
+				kGNEyG: "bhx6s0dn4",
+				kjj79g: "bhxl56j7k",
+				kmuXW: "bhx2lah0s",
+				kmVPX3: "bhx1717udv",
+				kMzoRj: "bhxc342km",
+				ksu8eU: "bhxng3xce",
+				kaIpWk: "bhxamr80a",
+				kWkggS: "bhxjbqb8w bhx1lc0nsx bhx1py4wtd bhx1oqui1x",
+				kMwMTN: "bhxr3raxm bhxcevxym bhxus5t84",
+				kMv6JI: "bhxjb2p0i",
+				kkrTdU: "bhx1ypdohk bhxtgyt42",
+				kSiTet: "bhx1hc1fzr bhxijokvz",
+				kI3sdo: "bhx1a2a7pz bhx1m95a6t",
+				kInvED: "bhx2ssjo2",
+				$$css: true
+			},
+			subtle: {
+				kMwMTN: "bhxwq55zj bhxcevxym bhxus5t84",
+				$$css: true
+			},
+			inline: {
+				kzqmXN: "bhxnidc1p",
+				kZKoxP: "bhxz6kl0n",
+				kaIpWk: "bhxamr80a",
+				$$css: true
+			},
+			icon: {
+				kzqmXN: "bhxo0479u",
+				kZKoxP: "bhxxevliy",
+				$$css: true
+			},
+			row: {
+				kzqmXN: "bhxa2bln3",
+				kZKoxP: "bhxeml4d6",
+				$$css: true
+			}
+		};
+		const IconButton = (0, react.forwardRef)(function IconButton({ size = "icon", tone = "muted", className, xstyle, type = "button", children, ...rest }, ref) {
+			const appearance = props(styles$7.base, tone === "subtle" && styles$7.subtle, styles$7[size], xstyle);
+			return /* @__PURE__ */ (0, react_jsx_runtime.jsx)("button", {
+				ref,
+				type,
+				...rest,
+				...appearance,
+				className: joinClass(appearance.className, className),
+				children
+			});
+		});
+		//#endregion
+		//#region packages/client/src/client/ds/tag.tsx
+		const styles$6 = {
+			wrap: {
+				khDVqt: "bhxeaf4i8",
+				kHjlTd: "bhxj0a0fe",
+				ks0D6T: "bhx193iq5w",
+				$$css: true
+			},
+			tag: {
+				kB7OPa: "bhx9f619",
+				k1xSpc: "bhx3nfvp2",
+				kGNEyG: "bhx6s0dn4",
+				k8WAf4: "bhxgxqyfi",
+				kg3NbH: "bhx1j7gxbw",
+				kaIpWk: "bhx1hir1rn",
+				kGuDYH: "bhx1cwq2zs",
+				kLWn49: "bhxsxgpsl",
+				k63SB2: "bhxk50ysn",
+				khDVqt: "bhxuxw1ft",
+				$$css: true
+			},
+			outline: {
+				kGVxlE: "bhx1hle45t",
+				kMwMTN: "bhx1axu3v7",
+				$$css: true
+			},
+			solid: {
+				kWkggS: "bhxdoljrk",
+				kMwMTN: "bhxwm96u7",
+				$$css: true
+			},
+			neutral: {
+				kWkggS: "bhxp02wjs",
+				kMwMTN: "bhx14lg19",
+				$$css: true
+			},
+			quiet: {
+				kMwMTN: "bhx1axu3v7",
+				$$css: true
+			},
+			success: {
+				kWkggS: "bhx1q91288",
+				kMwMTN: "bhxcz3oas",
+				$$css: true
+			},
+			info: {
+				kWkggS: "bhx1m3nrc0",
+				kMwMTN: "bhxigofnc",
+				$$css: true
+			},
+			warning: {
+				kWkggS: "bhxl8vzxm",
+				kMwMTN: "bhx65eiyc",
+				$$css: true
+			},
+			danger: {
+				kWkggS: "bhxw91tbh",
+				kMwMTN: "bhx1cq2c6i",
+				$$css: true
+			}
+		};
+		const Tag = (0, react.forwardRef)(function Tag({ tone = "neutral", className, wrap = false, ...props$1 }, ref) {
+			return /* @__PURE__ */ (0, react_jsx_runtime.jsx)("span", {
+				...props$1,
+				ref,
+				"data-tone": tone,
+				className: joinClass(props(styles$6.tag, styles$6[tone], wrap && styles$6.wrap).className, className)
+			});
+		});
+		//#endregion
 		//#region packages/client/src/client/ds/empty-state.tsx
 		function PanelEmptyState({ icon, children, action }) {
 			return /* @__PURE__ */ (0, react_jsx_runtime.jsxs)("div", {
@@ -1546,18 +1612,6 @@ window.__ModuleLoader__.load({
 						children: action
 					})
 				]
-			});
-		}
-		//#endregion
-		//#region packages/client/src/client/ds/icon.tsx
-		function Icon({ name, large = false, size, filled = false, className }) {
-			const box = size ?? (large ? size$3.iconLarge : size$3.icon);
-			return /* @__PURE__ */ (0, react_jsx_runtime.jsx)(ChannelSidebarIcon, {
-				name,
-				size: box,
-				filled,
-				className,
-				strokeWidth: Number.parseFloat(size$3.iconStroke) * 24 / Number.parseFloat(String(box))
 			});
 		}
 		//#endregion
@@ -2467,7 +2521,8 @@ window.__ModuleLoader__.load({
 			"entry.shared": "这台电脑由本 profile 的所有 PersonaBot 共享：各自拥有自己的窗口，共享登录态与文件。",
 			"entry.access.title": "Computer Access",
 			"entry.access.loading": "正在读取电脑访问权限…",
-			"entry.access.unavailable": "无法读取电脑访问权限",
+			"entry.access.unavailable": "访问权限不可用",
+			"entry.access.retry": "重试",
 			"entry.access.on": "Computer Access 已开启",
 			"entry.access.enable": "启用 Computer Access",
 			"entry.access.disable": "停用 Computer Access",
@@ -2617,7 +2672,8 @@ window.__ModuleLoader__.load({
 			"entry.shared": "This Computer is shared by every PersonaBot in the profile: each keeps its own window and they share logins and files.",
 			"entry.access.title": "Computer Access",
 			"entry.access.loading": "Loading Computer Access…",
-			"entry.access.unavailable": "Computer Access unavailable",
+			"entry.access.unavailable": "Access unavailable",
+			"entry.access.retry": "Retry",
 			"entry.access.on": "Computer Access is on",
 			"entry.access.enable": "Enable Computer Access",
 			"entry.access.disable": "Disable Computer Access",
@@ -11230,7 +11286,7 @@ window.__ModuleLoader__.load({
 		//#endregion
 		//#region packages/client/src/client/ds/settings-row.tsx
 		const SettingsGroupContext = (0, react.createContext)(false);
-		const styles$6 = {
+		const styles$5 = {
 			rows: {
 				k1xSpc: "bhx78zum5",
 				kXwgrk: "bhxdt5ytf",
@@ -11330,10 +11386,10 @@ window.__ModuleLoader__.load({
 				children
 			});
 		}
-		styles$6.row;
+		styles$5.row;
 		//#endregion
 		//#region packages/client/src/client/sidebar-card.tsx
-		const styles$5 = {
+		const styles$4 = {
 			line: {
 				kVAEAm: "bhx1n2onr6",
 				$$css: true
@@ -11442,7 +11498,7 @@ window.__ModuleLoader__.load({
 				"data-anchor": anchor,
 				"data-flip-key": flipKey,
 				children: [/* @__PURE__ */ (0, react_jsx_runtime.jsxs)("div", {
-					className: withStyle("bh-card-line", stretched && styles$5.line),
+					className: withStyle("bh-card-line", stretched && styles$4.line),
 					children: [selection?.multiple === true ? /* @__PURE__ */ (0, react_jsx_runtime.jsxs)("label", {
 						className,
 						title: hint,
@@ -11459,7 +11515,7 @@ window.__ModuleLoader__.load({
 						children: body
 					}) : /* @__PURE__ */ (0, react_jsx_runtime.jsxs)(react_jsx_runtime.Fragment, { children: [/* @__PURE__ */ (0, react_jsx_runtime.jsx)("button", {
 						type: "button",
-						className: withStyle(className, stretched && styles$5.stretch),
+						className: withStyle(className, stretched && styles$4.stretch),
 						"aria-labelledby": stretched ? titleId : void 0,
 						title: hint,
 						disabled,
@@ -11474,10 +11530,10 @@ window.__ModuleLoader__.load({
 						onFocus: onIntent,
 						children: stretched ? null : body
 					}), stretched ? /* @__PURE__ */ (0, react_jsx_runtime.jsx)("div", {
-						className: withStyle(className, styles$5.stretched),
+						className: withStyle(className, styles$4.stretched),
 						children: body
 					}) : null] }), trailing === void 0 ? null : /* @__PURE__ */ (0, react_jsx_runtime.jsx)("span", {
-						className: withStyle("bh-card-trailing", stretched && styles$5.above),
+						className: withStyle("bh-card-trailing", stretched && styles$4.above),
 						"data-card-trailing": trailingAlign,
 						children: trailing
 					})]
@@ -14013,7 +14069,7 @@ window.__ModuleLoader__.load({
 		});
 		//#endregion
 		//#region packages/client/src/client/ds/note.tsx
-		const styles$4 = {
+		const styles$3 = {
 			note: {
 				kogj98: "bhx1ghz6dp",
 				kGuDYH: "bhxgowt09",
@@ -14050,7 +14106,7 @@ window.__ModuleLoader__.load({
 		function Note({ tone = "muted", inset = false, children }) {
 			return /* @__PURE__ */ (0, react_jsx_runtime.jsx)("p", {
 				role: tone === "danger" ? "alert" : "status",
-				...props(styles$4.note, inset && styles$4.inset, styles$4[tone]),
+				...props(styles$3.note, inset && styles$3.inset, styles$3[tone]),
 				children
 			});
 		}
@@ -14468,7 +14524,7 @@ window.__ModuleLoader__.load({
 		//#endregion
 		//#region packages/client/src/client/ds/dialog.tsx
 		const DialogDescription = DialogDescription$1;
-		const styles$3 = {
+		const styles$2 = {
 			viewport: {
 				kfzvcC: "bhx67bb7w",
 				kVAEAm: "bhxixxii4",
@@ -14564,7 +14620,7 @@ window.__ModuleLoader__.load({
 			useShellLayer(popup, open && mounted, onClose);
 			const popupClass = [
 				APPEARANCE_CLASS,
-				props(styles$3.popup, fade && styles$3.enter, !unsized && styles$3.sized, xstyle, sheet && styles$3.sheet, drawer && styles$3.drawer).className,
+				props(styles$2.popup, fade && styles$2.enter, !unsized && styles$2.sized, xstyle, sheet && styles$2.sheet, drawer && styles$2.drawer).className,
 				className
 			].filter(Boolean).join(" ");
 			return /* @__PURE__ */ (0, react_jsx_runtime.jsx)(DialogRoot, {
@@ -14582,7 +14638,7 @@ window.__ModuleLoader__.load({
 						"data-tobs-dialog-viewport": "",
 						"data-presentation": drawer ? "drawer" : sheet ? "sheet" : "center",
 						hidden: !open,
-						className: [APPEARANCE_CLASS, props(styles$3.viewport, viewportXstyle, sheet && styles$3.sheetViewport, drawer && styles$3.drawerViewport, !open && styles$3.hidden).className].join(" "),
+						className: [APPEARANCE_CLASS, props(styles$2.viewport, viewportXstyle, sheet && styles$2.sheetViewport, drawer && styles$2.drawerViewport, !open && styles$2.hidden).className].join(" "),
 						children: [/* @__PURE__ */ (0, react_jsx_runtime.jsx)("div", {
 							"aria-hidden": "true",
 							"data-tobs-dialog-scrim": "",
@@ -14605,60 +14661,6 @@ window.__ModuleLoader__.load({
 				})
 			});
 		}
-		//#endregion
-		//#region packages/client/src/client/ds/icon-button.tsx
-		const styles$2 = {
-			base: {
-				kVAEAm: "bhx1n2onr6",
-				k1xSpc: "bhx3nfvp2",
-				kGNEyG: "bhx6s0dn4",
-				kjj79g: "bhxl56j7k",
-				kmuXW: "bhx2lah0s",
-				kmVPX3: "bhx1717udv",
-				kMzoRj: "bhxc342km",
-				ksu8eU: "bhxng3xce",
-				kaIpWk: "bhxamr80a",
-				kWkggS: "bhxjbqb8w bhx1lc0nsx bhx1py4wtd bhx1oqui1x",
-				kMwMTN: "bhxr3raxm bhxcevxym bhxus5t84",
-				kMv6JI: "bhxjb2p0i",
-				kkrTdU: "bhx1ypdohk bhxtgyt42",
-				kSiTet: "bhx1hc1fzr bhxijokvz",
-				kI3sdo: "bhx1a2a7pz bhx1m95a6t",
-				kInvED: "bhx2ssjo2",
-				$$css: true
-			},
-			subtle: {
-				kMwMTN: "bhxwq55zj bhxcevxym bhxus5t84",
-				$$css: true
-			},
-			inline: {
-				kzqmXN: "bhxnidc1p",
-				kZKoxP: "bhxz6kl0n",
-				kaIpWk: "bhxamr80a",
-				$$css: true
-			},
-			icon: {
-				kzqmXN: "bhxo0479u",
-				kZKoxP: "bhxxevliy",
-				$$css: true
-			},
-			row: {
-				kzqmXN: "bhxa2bln3",
-				kZKoxP: "bhxeml4d6",
-				$$css: true
-			}
-		};
-		const IconButton = (0, react.forwardRef)(function IconButton({ size = "icon", tone = "muted", className, xstyle, type = "button", children, ...rest }, ref) {
-			const appearance = props(styles$2.base, tone === "subtle" && styles$2.subtle, styles$2[size], xstyle);
-			return /* @__PURE__ */ (0, react_jsx_runtime.jsx)("button", {
-				ref,
-				type,
-				...rest,
-				...appearance,
-				className: joinClass(appearance.className, className),
-				children
-			});
-		});
 		//#endregion
 		//#region packages/client/src/client/ds/modal.tsx
 		const styles$1 = { scrollDialog: {
@@ -15953,6 +15955,7 @@ window.__ModuleLoader__.load({
 		//#region packages/computer/src/client/index.tsx
 		const ACCESS_STYLE = `
 .bh-computer-access-control { position: relative; display: flex; align-items: center; }
+.bh-computer-access-recovery { display: flex; flex-wrap: wrap; align-items: center; gap: ${space.x1}; }
 .bh-computer-access-power {
   display: flex; align-items: center; justify-content: center; width: 28px; height: 28px;
   padding: 0; border: 0; border-radius: ${radius.md}; background: transparent;
@@ -16284,6 +16287,7 @@ window.__ModuleLoader__.load({
 			};
 		}
 		const botInfoStores = /* @__PURE__ */ new Map();
+		const ACCESS_READ_TIMEOUT_MS = 1e4;
 		function botInfoStore(botSlug) {
 			const key = botSlug ?? "";
 			const existing = botInfoStores.get(key);
@@ -16299,6 +16303,7 @@ window.__ModuleLoader__.load({
 			};
 			const listeners = /* @__PURE__ */ new Set();
 			let loadedAt = Number.NEGATIVE_INFINITY;
+			let active;
 			const publish = (next) => {
 				info = next;
 				for (const listener of listeners) listener();
@@ -16309,25 +16314,49 @@ window.__ModuleLoader__.load({
 					loadFailed: true
 				});
 			};
+			const cancel = () => {
+				const previous = active;
+				if (previous === void 0) return;
+				active = void 0;
+				clearTimeout(previous.timer);
+				previous.controller.abort();
+			};
 			const load = () => {
 				const rpc = connectionRpc;
 				if (rpc === void 0 || botSlug === void 0) return unavailable();
+				cancel();
+				loadedAt = Date.now();
 				if (info.loadFailed) publish({
 					displayName: void 0,
 					computerAccess: void 0
 				});
-				rpc.call("/api", "botharness/list", { args: {} }).then((result) => {
-					if (!result.ok) return unavailable();
+				const controller = new AbortController();
+				const fail = () => {
+					if (active?.controller !== controller) return;
+					cancel();
+					unavailable();
+				};
+				active = {
+					controller,
+					timer: setTimeout(fail, ACCESS_READ_TIMEOUT_MS)
+				};
+				Promise.resolve().then(() => rpc.call("/api", "botharness/list", { args: {} }, controller.signal)).then((result) => {
+					if (active?.controller !== controller) return;
+					if (!result.ok) return fail();
 					const match = (result.value.bots ?? []).find((bot) => bot.slug === botSlug);
-					if (match === void 0) return unavailable();
+					if (match === void 0) return fail();
+					clearTimeout(active.timer);
+					active = void 0;
 					publish({
 						displayName: typeof match.displayName === "string" && match.displayName.length > 0 ? match.displayName : void 0,
 						computerAccess: match.computerAccess === true
 					});
-				}).catch(unavailable);
+				}).catch(fail);
 			};
 			return {
+				reload: load,
 				setAccess(enabled) {
+					cancel();
 					info = {
 						...info,
 						computerAccess: enabled
@@ -16335,10 +16364,7 @@ window.__ModuleLoader__.load({
 					for (const listener of listeners) listener();
 				},
 				subscribe(listener) {
-					if (listeners.size === 0 && Date.now() - loadedAt > 5e3) {
-						loadedAt = Date.now();
-						load();
-					}
+					if (listeners.size === 0 && active === void 0 && Date.now() - loadedAt > 5e3) load();
 					listeners.add(listener);
 					return () => {
 						listeners.delete(listener);
@@ -16355,12 +16381,13 @@ window.__ModuleLoader__.load({
 				computerAccess: info.computerAccess
 			};
 		}
-		function ComputerHeaderAction({ botSlug, t, setExpandable, setExpanded }) {
+		function ComputerHeaderAction({ botSlug, t, setExpandable, setExpanded, renderDiagnostics }) {
 			const store = botInfoStore(botSlug);
 			const [busy, setBusy] = (0, react.useState)(false);
 			const inFlight = (0, react.useRef)(false);
 			const [error, setError] = (0, react.useState)(false);
-			const subscribe = (listener) => {
+			const [diagnosticsOpen, setDiagnosticsOpen] = (0, react.useState)(false);
+			const subscribe = (0, react.useCallback)((listener) => {
 				const sync = () => {
 					setExpandable?.(store.getSnapshot().computerAccess !== void 0);
 				};
@@ -16370,17 +16397,41 @@ window.__ModuleLoader__.load({
 				});
 				sync();
 				return unsubscribe;
-			};
+			}, [setExpandable, store]);
 			const info = (0, react.useSyncExternalStore)(subscribe, store.getSnapshot);
 			const accessOn = info.computerAccess === true;
 			if (info.computerAccess === void 0) {
-				const unavailable = botSlug === void 0 || connectionRpc === void 0 || info.loadFailed;
-				return /* @__PURE__ */ (0, react_jsx_runtime.jsx)("span", {
-					role: "status",
-					children: /* @__PURE__ */ (0, react_jsx_runtime.jsx)(Tag, {
-						tone: unavailable ? "neutral" : "info",
-						children: t(unavailable ? "entry.access.unavailable" : "entry.access.loading")
-					})
+				const canRetry = botSlug !== void 0 && connectionRpc !== void 0;
+				const unavailable = !canRetry || info.loadFailed;
+				const label = t(unavailable ? "entry.access.unavailable" : "entry.access.loading");
+				return /* @__PURE__ */ (0, react_jsx_runtime.jsxs)("span", {
+					className: "bh-computer-access-recovery",
+					children: [/* @__PURE__ */ (0, react_jsx_runtime.jsx)("span", {
+						role: "status",
+						children: /* @__PURE__ */ (0, react_jsx_runtime.jsx)(Tag, {
+							tone: unavailable ? "neutral" : "info",
+							children: label
+						})
+					}), canRetry && info.loadFailed ? /* @__PURE__ */ (0, react_jsx_runtime.jsxs)(react_jsx_runtime.Fragment, { children: [/* @__PURE__ */ (0, react_jsx_runtime.jsx)(Button, {
+						size: "sm",
+						variant: "ghost",
+						onClick: () => {
+							setDiagnosticsOpen(false);
+							store.reload();
+						},
+						children: t("entry.access.retry")
+					}), renderDiagnostics ? /* @__PURE__ */ (0, react_jsx_runtime.jsxs)(react_jsx_runtime.Fragment, { children: [/* @__PURE__ */ (0, react_jsx_runtime.jsx)(Tooltip, {
+						label: t("local.diagnostics"),
+						side: "bottom",
+						children: /* @__PURE__ */ (0, react_jsx_runtime.jsx)(IconButton, {
+							"aria-label": t("local.diagnostics"),
+							onClick: () => setDiagnosticsOpen(true),
+							children: /* @__PURE__ */ (0, react_jsx_runtime.jsx)(Icon, {
+								name: "file",
+								size: 14
+							})
+						})
+					}), diagnosticsOpen ? renderDiagnostics(label, () => setDiagnosticsOpen(false), "access") : null] }) : null] }) : null]
 				});
 			}
 			const onToggle = (next) => {
@@ -16429,11 +16480,12 @@ window.__ModuleLoader__.load({
 				}) : null]
 			});
 		}
-		function createComputerHeader(t) {
+		function createComputerHeader(t, renderDiagnostics) {
 			return function ComputerHeaderWithLocale(props) {
 				return /* @__PURE__ */ (0, react_jsx_runtime.jsx)(ComputerHeaderAction, {
 					...props,
-					t
+					t,
+					renderDiagnostics
 				}, props.botSlug);
 			};
 		}
@@ -16599,7 +16651,7 @@ window.__ModuleLoader__.load({
 					order: 40,
 					scope: "personabot",
 					component: createComputerEntry(t, sidebarCtx.get?.("botharnessResourceObserver"), sidebarCtx.get?.("botharnessComputerSetupDiagnostics")),
-					headerAction: createComputerHeader(t),
+					headerAction: createComputerHeader(t, sidebarCtx.get?.("botharnessComputerSetupDiagnostics")),
 					badge: createComputerBadge(t),
 					tab: "screen"
 				}), "botharness-computer: channel sidebar entry");

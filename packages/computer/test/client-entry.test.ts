@@ -369,6 +369,7 @@ type RpcCall = (
 interface MountedView {
   readonly container: HTMLElement;
   render: () => Promise<void>;
+  hide: () => Promise<void>;
   dispose: () => Promise<void>;
 }
 
@@ -377,6 +378,7 @@ function mountSurface(
   rpcCall: RpcCall,
   botSlug: string | undefined,
   status: { probeAvailable?: boolean; state?: string } = {},
+  renderDiagnostics = () => createElement('div', { role: 'dialog' }, 'diagnostics'),
 ): MountedView & { expandableCalls: boolean[]; expandCalls: boolean[] } {
   Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
   vi.stubGlobal(
@@ -433,6 +435,8 @@ function mountSurface(
           },
         },
         connection: { rpc: { call: rpcCall } },
+        get: (key: string) =>
+          key === 'botharnessComputerSetupDiagnostics' ? renderDiagnostics : undefined,
       });
     },
     effect: (callback: () => unknown) => {
@@ -471,6 +475,9 @@ function mountSurface(
         );
       });
     },
+    async hide() {
+      await act(async () => root.render(null));
+    },
     async dispose() {
       await act(async () => root.unmount());
       container.remove();
@@ -495,16 +502,109 @@ function mountHeader(
 
 afterEach(() => {
   vi.unstubAllGlobals();
+  vi.useRealTimers();
 });
 
 describe('Computer entry Access Power control', () => {
+  const botAccess = (computerAccess: boolean) => ({
+    ok: true as const,
+    value: { bots: [{ slug: 'ada', computerAccess }] },
+  });
+
+  const clickAction = (view: MountedView, label: string) =>
+    act(async () => {
+      const action = [...view.container.querySelectorAll('button')].find(
+        (button) => button.textContent === label || button.getAttribute('aria-label') === label,
+      );
+      expect(action).toBeDefined();
+      action?.click();
+    });
+
+  it.each([
+    { ok: false as const, error: {} },
+    { ok: true as const, value: { bots: [] } },
+  ])('offers immediate retry and diagnostics after an unsuccessful read', async (failed) => {
+    const read = deferred<Awaited<ReturnType<RpcCall>>>();
+    const rpc = vi.fn<RpcCall>().mockResolvedValueOnce(failed).mockReturnValueOnce(read.promise);
+    const view = mountHeader(rpc, 'ada');
+    try {
+      await view.render();
+      await clickAction(view, '查看诊断信息');
+      expect(view.container.querySelector('[role=dialog]')).not.toBeNull();
+      await clickAction(view, '重试');
+      expect(rpc).toHaveBeenCalledTimes(2);
+      expect(view.container.querySelector('[role=status]')?.textContent).toBe(
+        '正在读取电脑访问权限…',
+      );
+      await act(async () => read.resolve(botAccess(true)));
+      expect(view.container.querySelector('button')?.getAttribute('aria-pressed')).toBe('true');
+    } finally {
+      await view.dispose();
+    }
+  });
+
+  it('times out a stalled read and ignores an earlier response after a retry', async () => {
+    vi.useFakeTimers();
+    const old = deferred<Awaited<ReturnType<RpcCall>>>();
+    const rpc = vi
+      .fn<RpcCall>()
+      .mockReturnValueOnce(old.promise)
+      .mockResolvedValueOnce(botAccess(true));
+    const view = mountHeader(rpc, 'ada');
+    try {
+      await view.render();
+      await act(async () => vi.advanceTimersByTimeAsync(10_000));
+      expect(view.container.querySelector('[role=status]')?.textContent).toBe('访问权限不可用');
+      await clickAction(view, '重试');
+      await act(async () => old.resolve(botAccess(false)));
+      expect(view.container.querySelector('button')?.getAttribute('aria-pressed')).toBe('true');
+    } finally {
+      await view.dispose();
+    }
+  });
+
+  it.each(['write', 'failure'] as const)(
+    'keeps the last known access when a background read settles after %s',
+    async (outcome) => {
+      vi.useFakeTimers();
+      const reload = deferred<Awaited<ReturnType<RpcCall>>>();
+      const rpc = vi
+        .fn<RpcCall>()
+        .mockResolvedValueOnce(botAccess(outcome === 'failure'))
+        .mockReturnValueOnce(reload.promise)
+        .mockResolvedValueOnce({ ok: true, value: { bot: { computerAccess: true } } });
+      const view = mountHeader(rpc, 'ada');
+      try {
+        await view.render();
+        await view.hide();
+        await act(async () => vi.advanceTimersByTimeAsync(5_001));
+        await view.render();
+        expect(rpc).toHaveBeenCalledTimes(2);
+        if (outcome === 'write') {
+          await act(async () => view.container.querySelector('button')?.click());
+        }
+        await act(async () =>
+          reload.resolve(outcome === 'write' ? botAccess(false) : { ok: false, error: {} }),
+        );
+        expect(view.container.querySelector('button')?.getAttribute('aria-pressed')).toBe('true');
+      } finally {
+        await view.dispose();
+      }
+    },
+  );
+
   it('shows loading until the Host returns the Bot Computer Access value', async () => {
     const pending = deferred<Awaited<ReturnType<RpcCall>>>();
     const rpcCall = vi.fn<RpcCall>(() => pending.promise);
     const view = mountHeader(rpcCall, 'ada');
     try {
       await view.render();
-      expect(rpcCall).toHaveBeenCalledWith('/api', 'botharness/list', { args: {} });
+      expect(rpcCall).toHaveBeenCalledWith(
+        '/api',
+        'botharness/list',
+        { args: {} },
+        expect.any(AbortSignal),
+      );
       expect(view.container.querySelector('[role=status]')?.textContent).toBe(
         '正在读取电脑访问权限…',
       );
@@ -627,9 +727,7 @@ describe('Computer entry Access Power control', () => {
     try {
       await view.render();
       expect(view.container.querySelector('button')).toBeNull();
-      expect(view.container.querySelector('[role=status]')?.textContent).toBe(
-        '无法读取电脑访问权限',
-      );
+      expect(view.container.querySelector('[role=status]')?.textContent).toBe('访问权限不可用');
     } finally {
       await view.dispose();
     }
@@ -639,10 +737,8 @@ describe('Computer entry Access Power control', () => {
     const view = mountHeader(async () => ({ ok: false, error: {} }), 'ada');
     try {
       await view.render();
-      expect(view.container.querySelector('button')).toBeNull();
-      expect(view.container.querySelector('[role=status]')?.textContent).toBe(
-        '无法读取电脑访问权限',
-      );
+      expect(view.container.querySelector('.bh-computer-access-power')).toBeNull();
+      expect(view.container.querySelector('[role=status]')?.textContent).toBe('访问权限不可用');
     } finally {
       await view.dispose();
     }

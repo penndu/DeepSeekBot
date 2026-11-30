@@ -2,6 +2,8 @@ import { setComputerAccess, type ConnectionRpcLike } from './bridge.js';
 import type { ObserveResource } from '../../../core/src/channels/resource-events.js';
 import { cancelled, watchComputerStatus } from './status-live.js';
 import { Button } from '../../../client/src/client/ds/button.js';
+import { Icon } from '../../../client/src/client/ds/icon.js';
+import { IconButton } from '../../../client/src/client/ds/icon-button.js';
 import { Tag } from '../../../client/src/client/ds/tag.js';
 import { PanelEmptyState } from '../../../client/src/client/ds/empty-state.js';
 import { border, color, radius, space, text } from '../../../client/src/client/ds/tokens.stylex.js';
@@ -54,6 +56,7 @@ import { STYLEX_CSS } from '../../../client/src/client/ds/stylex-css.js';
 
 const ACCESS_STYLE = `
 .bh-computer-access-control { position: relative; display: flex; align-items: center; }
+.bh-computer-access-recovery { display: flex; flex-wrap: wrap; align-items: center; gap: ${space.x1}; }
 .bh-computer-access-power {
   display: flex; align-items: center; justify-content: center; width: 28px; height: 28px;
   padding: 0; border: 0; border-radius: ${radius.md}; background: transparent;
@@ -520,14 +523,16 @@ interface ReadableStore<T> {
   getSnapshot(): T;
 }
 
-const botInfoStores = new Map<
-  string,
-  ReadableStore<BotInfo> & { setAccess(enabled: boolean): void }
->();
+const botInfoStores = new Map<string, BotInfoStore>();
 
-function botInfoStore(
-  botSlug: string | undefined,
-): ReadableStore<BotInfo> & { setAccess(enabled: boolean): void } {
+interface BotInfoStore extends ReadableStore<BotInfo> {
+  setAccess(enabled: boolean): void;
+  reload(): void;
+}
+
+const ACCESS_READ_TIMEOUT_MS = 10_000;
+
+function botInfoStore(botSlug: string | undefined): BotInfoStore {
   const key = botSlug ?? '';
   const existing = botInfoStores.get(key);
   if (existing !== undefined) return existing;
@@ -536,12 +541,11 @@ function botInfoStore(
   return created;
 }
 
-function createBotInfoStore(
-  botSlug: string | undefined,
-): ReadableStore<BotInfo> & { setAccess(enabled: boolean): void } {
+function createBotInfoStore(botSlug: string | undefined): BotInfoStore {
   let info: BotInfo = { displayName: undefined, computerAccess: undefined };
   const listeners = new Set<() => void>();
   let loadedAt = Number.NEGATIVE_INFINITY;
+  let active: { controller: AbortController; timer: ReturnType<typeof setTimeout> } | undefined;
   const publish = (next: BotInfo): void => {
     info = next;
     for (const listener of listeners) listener();
@@ -549,19 +553,38 @@ function createBotInfoStore(
   const unavailable = (): void => {
     if (info.computerAccess === undefined) publish({ ...info, loadFailed: true });
   };
+  const cancel = (): void => {
+    const previous = active;
+    if (previous === undefined) return;
+    active = undefined;
+    clearTimeout(previous.timer);
+    previous.controller.abort();
+  };
   const load = (): void => {
     const rpc = connectionRpc;
     if (rpc === undefined || botSlug === undefined) return unavailable();
+    cancel();
+    loadedAt = Date.now();
     if (info.loadFailed) publish({ displayName: undefined, computerAccess: undefined });
-    void rpc
-      .call('/api', 'botharness/list', { args: {} })
+    const controller = new AbortController();
+    const fail = (): void => {
+      if (active?.controller !== controller) return;
+      cancel();
+      unavailable();
+    };
+    active = { controller, timer: setTimeout(fail, ACCESS_READ_TIMEOUT_MS) };
+    void Promise.resolve()
+      .then(() => rpc.call('/api', 'botharness/list', { args: {} }, controller.signal))
       .then((result) => {
-        if (!result.ok) return unavailable();
+        if (active?.controller !== controller) return;
+        if (!result.ok) return fail();
         const value = result.value as {
           bots?: readonly { slug?: unknown; displayName?: unknown; computerAccess?: unknown }[];
         };
         const match = (value.bots ?? []).find((bot) => bot.slug === botSlug);
-        if (match === undefined) return unavailable();
+        if (match === undefined) return fail();
+        clearTimeout(active.timer);
+        active = undefined;
         publish({
           displayName:
             typeof match.displayName === 'string' && match.displayName.length > 0
@@ -570,18 +593,17 @@ function createBotInfoStore(
           computerAccess: match.computerAccess === true,
         });
       })
-      .catch(unavailable);
+      .catch(fail);
   };
   return {
+    reload: load,
     setAccess(enabled) {
+      cancel();
       info = { ...info, computerAccess: enabled };
       for (const listener of listeners) listener();
     },
     subscribe(listener) {
-      if (listeners.size === 0 && Date.now() - loadedAt > 5000) {
-        loadedAt = Date.now();
-        load();
-      }
+      if (listeners.size === 0 && active === undefined && Date.now() - loadedAt > 5000) load();
       listeners.add(listener);
       return () => {
         listeners.delete(listener);
@@ -602,32 +624,71 @@ function ComputerHeaderAction({
   t,
   setExpandable,
   setExpanded,
-}: ChannelSidebarEntryProps & { t: ComputerTranslate }): ReactElement {
+  renderDiagnostics,
+}: ChannelSidebarEntryProps & {
+  t: ComputerTranslate;
+  renderDiagnostics?: RenderComputerSetupDiagnostics | undefined;
+}): ReactElement {
   const store = botInfoStore(botSlug);
   const [busy, setBusy] = useState(false);
   const inFlight = useRef(false);
   const [error, setError] = useState(false);
-  const subscribe = (listener: () => void): (() => void) => {
-    const sync = (): void => {
-      setExpandable?.(store.getSnapshot().computerAccess !== undefined);
-    };
-    const unsubscribe = store.subscribe(() => {
+  const [diagnosticsOpen, setDiagnosticsOpen] = useState(false);
+  const subscribe = useCallback(
+    (listener: () => void): (() => void) => {
+      const sync = (): void => {
+        setExpandable?.(store.getSnapshot().computerAccess !== undefined);
+      };
+      const unsubscribe = store.subscribe(() => {
+        sync();
+        listener();
+      });
       sync();
-      listener();
-    });
-    sync();
-    return unsubscribe;
-  };
+      return unsubscribe;
+    },
+    [setExpandable, store],
+  );
   const info = useSyncExternalStore(subscribe, store.getSnapshot);
   const accessOn = info.computerAccess === true;
 
   if (info.computerAccess === undefined) {
-    const unavailable = botSlug === undefined || connectionRpc === undefined || info.loadFailed;
+    const canRetry = botSlug !== undefined && connectionRpc !== undefined;
+    const unavailable = !canRetry || info.loadFailed;
+    const label = t(unavailable ? 'entry.access.unavailable' : 'entry.access.loading');
     return (
-      <span role="status">
-        <Tag tone={unavailable ? 'neutral' : 'info'}>
-          {t(unavailable ? 'entry.access.unavailable' : 'entry.access.loading')}
-        </Tag>
+      <span className="bh-computer-access-recovery">
+        <span role="status">
+          <Tag tone={unavailable ? 'neutral' : 'info'}>{label}</Tag>
+        </span>
+        {canRetry && info.loadFailed ? (
+          <>
+            <Button
+              size="sm"
+              variant="ghost"
+              onClick={() => {
+                setDiagnosticsOpen(false);
+                store.reload();
+              }}
+            >
+              {t('entry.access.retry')}
+            </Button>
+            {renderDiagnostics ? (
+              <>
+                <Tooltip label={t('local.diagnostics')} side="bottom">
+                  <IconButton
+                    aria-label={t('local.diagnostics')}
+                    onClick={() => setDiagnosticsOpen(true)}
+                  >
+                    <Icon name="file" size={14} />
+                  </IconButton>
+                </Tooltip>
+                {diagnosticsOpen
+                  ? renderDiagnostics(label, () => setDiagnosticsOpen(false), 'access')
+                  : null}
+              </>
+            ) : null}
+          </>
+        ) : null}
       </span>
     );
   }
@@ -689,9 +750,17 @@ function ComputerHeaderAction({
 
 export function createComputerHeader(
   t: ComputerTranslate,
+  renderDiagnostics?: RenderComputerSetupDiagnostics,
 ): (props: ChannelSidebarEntryProps) => ReactElement {
   return function ComputerHeaderWithLocale(props: ChannelSidebarEntryProps): ReactElement {
-    return <ComputerHeaderAction key={props.botSlug} {...props} t={t} />;
+    return (
+      <ComputerHeaderAction
+        key={props.botSlug}
+        {...props}
+        t={t}
+        renderDiagnostics={renderDiagnostics}
+      />
+    );
   };
 }
 
@@ -904,7 +973,10 @@ export function apply(ctx: ClientContext): void {
             sidebarCtx.get?.('botharnessResourceObserver'),
             sidebarCtx.get?.('botharnessComputerSetupDiagnostics'),
           ),
-          headerAction: createComputerHeader(t),
+          headerAction: createComputerHeader(
+            t,
+            sidebarCtx.get?.('botharnessComputerSetupDiagnostics'),
+          ),
           badge: createComputerBadge(t),
           tab: 'screen',
         }),

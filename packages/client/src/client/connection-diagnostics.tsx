@@ -36,9 +36,13 @@ export type ConnectionFailure =
 
 type DiagnosticFailure =
   | ConnectionFailure
-  | { code: 'computer-setup'; summary: string; observation: string };
+  | { code: 'computer-setup' | 'computer-access'; summary: string; observation: string };
 
-export type RenderComputerSetupDiagnostics = (summary: string, onClose: () => void) => ReactElement;
+export type RenderComputerSetupDiagnostics = (
+  summary: string,
+  onClose: () => void,
+  step?: 'setup' | 'access',
+) => ReactElement;
 
 declare module '@deepseek-ai/cordis' {
   interface Context {
@@ -47,9 +51,13 @@ declare module '@deepseek-ai/cordis' {
 }
 
 export function provideComputerSetupDiagnostics(ctx: Context, t: BotHarnessTranslate): void {
-  ctx.provide('botharnessComputerSetupDiagnostics', (summary, onClose) => (
+  ctx.provide('botharnessComputerSetupDiagnostics', (summary, onClose, step = 'setup') => (
     <ConnectionDiagnostics
-      failure={{ code: 'computer-setup', summary, observation: summary }}
+      failure={{
+        code: step === 'access' ? 'computer-access' : 'computer-setup',
+        summary,
+        observation: summary,
+      }}
       onClose={onClose}
       t={t}
     />
@@ -135,7 +143,7 @@ async function analysisEvidence(failure: DiagnosticFailure) {
     client,
   };
   return {
-    failure: failure.code === 'computer-setup' ? failure.observation : OBSERVED[failure.code],
+    failure: 'observation' in failure ? failure.observation : OBSERVED[failure.code],
     versions,
   };
 }
@@ -154,11 +162,23 @@ export function ConnectionDiagnostics({
   const [notice, setNotice] = useState<string>();
   const [issueUrl, setIssueUrl] = useState(BUG_REPORT_ISSUE_BASE);
   const [uncopiedPrompt, setUncopiedPrompt] = useState<string>();
-  const reportTitle =
-    failure.code === 'computer-setup' ? 'Tobs Computer setup failure' : REPORT_TITLE;
+  const computerStep =
+    failure.code === 'computer-access'
+      ? 'access'
+      : failure.code === 'computer-setup'
+        ? 'setup'
+        : undefined;
+  const reportTitle = computerStep ? `Tobs Computer ${computerStep} failure` : REPORT_TITLE;
   const { title, possibleCause } =
-    failure.code === 'computer-setup'
-      ? { title: t('connectionDiagnostic.computerSetup'), possibleCause: failure.summary }
+    'summary' in failure
+      ? {
+          title: t(
+            failure.code === 'computer-access'
+              ? 'connectionDiagnostic.computerAccess'
+              : 'connectionDiagnostic.computerSetup',
+          ),
+          possibleCause: failure.summary,
+        }
       : connectionFailureSummary(failure, t);
 
   const download = async () => {
@@ -235,7 +255,7 @@ export function ConnectionDiagnostics({
       const prompt = connectionAnalysisPrompt({
         ...evidence,
         logs,
-        computerSetup: failure.code === 'computer-setup',
+        computerStep,
       });
       try {
         await navigator.clipboard.writeText(prompt);
