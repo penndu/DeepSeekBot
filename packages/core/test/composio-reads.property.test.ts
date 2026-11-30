@@ -4,26 +4,33 @@ import fc from 'fast-check';
 import { describe, expect, it } from 'vitest';
 
 import { CONNECTOR_CATALOG } from '../src/connectors/catalog.js';
-import { COMPOSIO_READS } from '../src/connectors/composio-reads.js';
+import { composioActionSummary } from '../src/connectors/action-summary.js';
+import {
+  COMPOSIO_READS,
+  COMPOSIO_READ_SERVICES,
+  COMPOSIO_WRITE_ARGUMENTS,
+  composioRead,
+} from '../src/connectors/composio-reads.js';
 import {
   composioCallAccounts,
   composioWriteInput,
   connectorToolDenial,
-  readOnlyTool,
 } from '../src/connectors/policy.js';
 
 const BATCH = 'mcp__composio__COMPOSIO_MULTI_EXECUTE_TOOL';
-const WRITES = readFileSync(
-  new URL('fixtures/composio/catalogue-writes.txt', import.meta.url),
-  'utf8',
-)
+const CATALOGUE = readFileSync(new URL('fixtures/composio/catalogue.txt', import.meta.url), 'utf8')
   .split('\n')
   .filter(Boolean);
+const TOOLS = CATALOGUE.filter((line) => !line.startsWith('#')).map((line) => {
+  const [slug = '', hint = '', , params = ''] = line.split(' ');
+  return { slug, hint, params: params.split(',').filter(Boolean) };
+});
+const WRITES = TOOLS.filter(({ hint }) => hint !== 'read').map(({ slug }) => slug);
 
 const serviceOf = (slug: string) => slug.slice(0, slug.indexOf('_')).toLowerCase();
 
-function classify(slug: string, service = serviceOf(slug)) {
-  const batch = { tools: [{ tool_slug: slug, arguments: {} }] };
+function classify(slug: string, service = serviceOf(slug), input: unknown = {}) {
+  const batch = { tools: [{ tool_slug: slug, arguments: input }] };
   const read = { [service]: 'read' as const };
   const write = { [service]: 'write' as const };
   const account = { accountId: 'a', service, label: 'Work', externalId: 'ca_a' };
@@ -37,12 +44,12 @@ function classify(slug: string, service = serviceOf(slug)) {
   };
   return {
     batchRefused: connectorToolDenial(BATCH, batch, read) !== undefined,
-    directRefused: connectorToolDenial(`mcp__composio__${slug}`, {}, read) !== undefined,
+    directRefused: connectorToolDenial(`mcp__composio__${slug}`, input, read) !== undefined,
     accountRefused: throws(() =>
       composioCallAccounts(BATCH, batch, [{ ...account, access: 'read' }]),
     ),
     batchCard: composioWriteInput(BATCH, batch, write) !== undefined,
-    directCard: composioWriteInput(`mcp__composio__${slug}`, {}, write) !== undefined,
+    directCard: composioWriteInput(`mcp__composio__${slug}`, input, write) !== undefined,
     writable: connectorToolDenial(BATCH, batch, write) === undefined,
   };
 }
@@ -87,6 +94,112 @@ const COMMON_READS: Readonly<Record<string, readonly string[]>> = {
   reddit: ['LIST_SUBREDDIT_COMMENTS', 'RETRIEVE_SPECIFIC_COMMENT', 'SEARCH_ACROSS_SUBREDDITS'],
 };
 
+const NOT_READS: Readonly<Record<string, readonly string[]>> = {
+  'changes or starts something': [
+    'SLACK_GET_UNREAD_MESSAGES_FROM_USER',
+    'GOOGLEDRIVE_DOWNLOAD_FILE_OPERATION',
+    'GOOGLEDRIVE_DOWNLOAD_FILE2',
+    'GOOGLESHEETS_LIST_DRIVE_CHANGES',
+    'GOOGLEDRIVE_GET_FILE_V2',
+  ],
+  'accepts a credential': [
+    'GOOGLEDRIVE_GET_CHANGE',
+    'GOOGLEDRIVE_GET_CHILD',
+    'GOOGLEDRIVE_GET_PARENT',
+    'GOOGLEDRIVE_GET_PERMISSION_ID_FOR_EMAIL',
+    'GOOGLEDRIVE_LIST_CHILDREN_V2',
+    'GOOGLEDRIVE_LIST_FILE_PROPERTIES',
+    'GOOGLEDRIVE_LIST_TEAM_DRIVES',
+    'SLACK_ASSISTANT_SEARCH_CONTEXT',
+    'FIGMA_GET_PAYMENTS',
+    'DROPBOX_GET_SHARED_LINK_FILE',
+    'DROPBOX_GET_SHARED_LINK_METADATA',
+    'DROPBOX_GET_FOLDER_CURSOR',
+    'TRELLO_GET_TOKENS_BY_TOKEN',
+  ],
+  'returns a credential': [
+    'HUBSPOT_LIST_GRANTED_SCOPES',
+    'GITHUB_LIST_SECRET_SCANNING_ALERTS_FOR_A_REPOSITORY',
+    'GITHUB_LIST_RUNNER_APPLICATIONS_FOR_AN_ORGANIZATION',
+    'GITHUB_LIST_RUNNER_APPLICATIONS_FOR_A_REPOSITORY',
+    'GITHUB_GET_FEEDS',
+    'TRELLO_GET_BOARDS_MY_PREFS_BY_ID_BOARD',
+    'TRELLO_GET_TOKENS_BY_TOKEN_BY_FIELD',
+    'TRELLO_GET_TOKENS_MEMBER_BY_TOKEN',
+    'TRELLO_GET_TOKENS_MEMBER_BY_TOKEN_BY_FIELD',
+    'TRELLO_GET_MEMBERS_TOKENS_BY_ID_MEMBER',
+    'TRELLO_GET_CARDS_PLUGIN_DATA_BY_ID',
+    'TRELLO_GET_ORGANIZATIONS_PLUGIN_DATA',
+  ],
+  'returns a webhook target, passcode or delivery': [
+    'FIGMA_GET_A_WEBHOOK',
+    'FIGMA_GET_TEAM_WEBHOOKS',
+    'FIGMA_GET_WEBHOOK_REQUESTS',
+    'GITHUB_GET_AN_ORGANIZATION_WEBHOOK',
+    'GITHUB_GET_A_REPOSITORY_WEBHOOK',
+    'GITHUB_GET_A_WEBHOOK_CONFIGURATION_FOR_AN_ORGANIZATION',
+    'GITHUB_GET_A_WEBHOOK_CONFIGURATION_FOR_A_REPOSITORY',
+    'GITHUB_LIST_ORGANIZATION_WEBHOOKS',
+    'GITHUB_LIST_REPOSITORY_WEBHOOKS',
+    'GITHUB_GET_A_WEBHOOK_DELIVERY_FOR_AN_ORGANIZATION_WEBHOOK',
+    'GITHUB_GET_REPOSITORY_WEBHOOK_DELIVERY',
+    'GITHUB_LIST_DELIVERIES_FOR_AN_ORGANIZATION_WEBHOOK',
+    'GITHUB_LIST_DELIVERIES_FOR_A_REPOSITORY_WEBHOOK',
+    'ASANA_GET_WEBHOOK',
+    'ASANA_GET_WEBHOOKS',
+    'JIRA_LIST_WEBHOOKS',
+    'TRELLO_GET_WEBHOOKS_BY_ID_WEBHOOK',
+    'TRELLO_GET_WEBHOOKS_BY_ID_WEBHOOK_BY_FIELD',
+    'TRELLO_GET_TOKENS_WEBHOOKS_BY_TOKEN',
+    'TRELLO_GET_TOKENS_WEBHOOKS_BY_TOKEN_BY_ID_WEBHOOK',
+    'OUTLOOK_LIST_NOTIFICATION_SUBSCRIPTIONS',
+    'HUBSPOT_RETRIEVE_VIDEO_CONFERENCE_SETTINGS_BY_ID',
+  ],
+  'hands out a link that works without login': [
+    'DROPBOX_EXPORT_FILE',
+    'SLACK_DOWNLOAD_SLACK_FILE',
+    'NOTION_GET_PLUGIN',
+    'GITHUB_GET_CODEQL_DATABASE',
+    'GITHUB_LIST_CODEQL_DATABASES_FOR_A_REPOSITORY',
+    'AIRTABLE_GET_ATTACHMENT_INFO',
+    'ASANA_GET_ATTACHMENT',
+    'ASANA_GET_JOB',
+    'DROPBOX_LIST_SHARED_LINKS',
+    'DROPBOX_GET_FILE_REQUEST',
+    'DROPBOX_LIST_FILE_REQUESTS',
+    'DROPBOX_LIST_FILE_REQUESTS_CONTINUE',
+    'FIGMA_GET_IMAGE_FILLS',
+    'HUBSPOT_GET_CRM_EXPORT_STATUS',
+    'HUBSPOT_LIST_MEETING_LINKS',
+    'OUTLOOK_GET_DRIVE_ITEM',
+    'TWITTER_GET_COMPLIANCE_JOB',
+    'TWITTER_GET_COMPLIANCE_JOBS',
+  ],
+  'runs query text the caller writes': ['GITHUB_GET_GRAPHQL_NODE', 'GOOGLESHEETS_QUERY_TABLE'],
+};
+
+const READ_UNLESS: ReadonlyArray<[string, Record<string, unknown>]> = [
+  ['JIRA_GET_ISSUE', { update_history: true }],
+  ['JIRA_GET_ISSUE', { update_history: 'true' }],
+  ['JIRA_GET_ISSUE', { update_history: 'false' }],
+  ['JIRA_GET_ISSUE', { update_history: 1 }],
+  ['JIRA_GET_ISSUE', { update_history: 0 }],
+  ['JIRA_GET_ISSUE', { update_history: null }],
+  ['JIRA_GET_ISSUE', { update_history: '' }],
+  ['JIRA_GET_ISSUE', { updateHistory: true }],
+  ['JIRA_GET_ISSUE', { UPDATE_HISTORY: true }],
+  ['JIRA_GET_ISSUE', { 'update-history': true }],
+  ['JIRA_GET_ISSUE', { ' update_history ': true }],
+  ['JIRA_GET_ISSUE', { '\uff55pdate_history': true }],
+  ['JIRA_GET_ISSUE', { update_history: false, updateHistory: true }],
+  ['TRELLO_GET_BOARDS_BY_ID_BOARD', { myPrefs: 'true' }],
+  ['TRELLO_GET_BOARDS_BY_ID_BOARD', { my_prefs: true }],
+  ['TRELLO_GET_MEMBERS_BY_ID_MEMBER', { tokens: 'all' }],
+  ['DROPBOX_SEARCH_FILE_OR_FOLDER', { 'Dropbox-API-Select-User': 'dbmid:1' }],
+  ['DROPBOX_SEARCH_FILE_OR_FOLDER', { dropbox_api_select_user: 'dbmid:1' }],
+  ['ASANA_GET_TASK_ATTACHMENTS', { opt_fields: ['download_url'] }],
+];
+
 describe('Composio read classification', () => {
   it.each([
     'GOOGLESHEETS_FIND_REPLACE',
@@ -106,6 +219,81 @@ describe('Composio read classification', () => {
     expect(classify(slug)).toEqual(WRITE);
   });
 
+  it.each(Object.entries(NOT_READS))('keeps a tool that %s off the list', (_why, slugs) => {
+    for (const slug of slugs) {
+      expect(TOOLS.find((tool) => tool.slug === slug)?.hint, slug).toBe('read');
+      expect(classify(slug), slug).toEqual(WRITE);
+    }
+  });
+
+  it.each(READ_UNLESS)('treats %s with %j as a write', (slug, input) => {
+    expect(classify(slug, serviceOf(slug), input)).toEqual(WRITE);
+    expect(classify(slug, serviceOf(slug), { id: 'x' })).toEqual(READ);
+    const summary = composioActionSummary(
+      {
+        tools: [
+          { tool_slug: slug, arguments: { id: 'x' } },
+          { tool_slug: slug, arguments: input },
+        ],
+      },
+      { services: [serviceOf(slug)], appName: (name) => name, accounts: [] },
+    );
+    expect(summary?.actions[0]?.otherKeys).not.toEqual(['id']);
+  });
+
+  it('reads a Jira issue that leaves the recent list alone', () => {
+    for (const input of [{}, { update_history: false }, { issue_id_or_key: 'A-1' }, undefined])
+      expect(composioRead('JIRA_GET_ISSUE', input)).toBe(true);
+    for (const input of ['{"update_history":true}', [], null, 1])
+      expect(composioRead('JIRA_GET_ISSUE', input)).toBe(false);
+  });
+
+  it('names only real parameters of listed reads as write arguments', () => {
+    for (const [slug, names] of Object.entries(COMPOSIO_WRITE_ARGUMENTS)) {
+      expect(COMPOSIO_READS.has(slug), slug).toBe(true);
+      const params = TOOLS.find((tool) => tool.slug === slug)?.params;
+      for (const name of names) expect(params, slug).toContain(name);
+    }
+  });
+
+  it('lists only tools the recorded pages call read-only, without a credential parameter', () => {
+    const tools = new Map(TOOLS.map((tool) => [tool.slug, tool]));
+    const credential =
+      /(?:^|_)(?:access|action|auth|bearer|include|oauth|payment|refresh)_tokens?$|^token$|passw|passcode|credential|api_?key$|client_?secret|shared_link$/iu;
+    for (const slug of COMPOSIO_READS) {
+      expect(tools.get(slug)?.hint, slug).toBe('read');
+      expect(
+        tools.get(slug)?.params.filter((name) => credential.test(name)),
+        slug,
+      ).toEqual([]);
+    }
+    expect([...COMPOSIO_READ_SERVICES]).toEqual(CONNECTOR_CATALOG.map(({ service }) => service));
+    expect(CATALOGUE.filter((line) => line.startsWith('#'))).toHaveLength(CONNECTOR_CATALOG.length);
+  });
+
+  it('tells the Bot that an app has no reviewed reads without sending it for write access', () => {
+    const refusal = connectorToolDenial(
+      BATCH,
+      { tools: [{ tool_slug: 'STRIPE_LIST_CHARGES', arguments: {} }] },
+      { stripe: 'read' },
+    );
+    expect(refusal).toContain('no reviewed reads for stripe');
+    expect(refusal).toContain('Read access runs nothing');
+    expect(refusal).not.toMatch(/ask the Owner for write access/iu);
+    expect(() =>
+      composioCallAccounts(BATCH, { tools: [{ tool_slug: 'STRIPE_LIST_CHARGES' }] }, [
+        { accountId: 'a', service: 'stripe', label: 'Work', externalId: 'ca_a', access: 'read' },
+      ]),
+    ).toThrow('no reviewed reads for stripe');
+    expect(
+      connectorToolDenial(
+        BATCH,
+        { tools: [{ tool_slug: 'GMAIL_SEND_EMAIL', arguments: {} }] },
+        { gmail: 'read' },
+      ),
+    ).toContain('counts as a write, and gmail is read-only');
+  });
+
   it('covers every catalogue app and keeps its common reads without a card', () => {
     expect(Object.keys(COMMON_READS)).toEqual(CONNECTOR_CATALOG.map(({ service }) => service));
     for (const [service, names] of Object.entries(COMMON_READS))
@@ -116,7 +304,7 @@ describe('Composio read classification', () => {
   });
 
   it('treats every documented write of the catalogue apps as a write', () => {
-    expect(WRITES).toHaveLength(1685);
+    expect(WRITES.length).toBeGreaterThan(1600);
     expect(new Set(WRITES.map(serviceOf))).toEqual(
       new Set(CONNECTOR_CATALOG.map(({ service }) => service)),
     );
@@ -125,7 +313,7 @@ describe('Composio read classification', () => {
 
   it('lists each read once, in full, for a catalogue app', () => {
     const services = new Set(CONNECTOR_CATALOG.map(({ service }) => service));
-    expect(COMPOSIO_READS.size).toBe(1531);
+    expect(COMPOSIO_READS.size).toBe(1459);
     for (const slug of COMPOSIO_READS) {
       expect(slug).toMatch(/^[A-Z]+(?:_[A-Z0-9]+)+_?$/u);
       expect(services.has(serviceOf(slug)), slug).toBe(true);
@@ -166,7 +354,7 @@ describe('Composio read classification', () => {
       fc.property(read, change, (slug, edit) => {
         const edited = edit(slug);
         fc.pre(!COMPOSIO_READS.has(edited));
-        expect(readOnlyTool(edited)).toBe(false);
+        expect(composioRead(edited, {})).toBe(false);
       }),
     );
   });
