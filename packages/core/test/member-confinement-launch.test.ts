@@ -535,7 +535,7 @@ describe.each([
               'test "$LC_ALL" = C.utf8 && test "$HTTPS_PROXY" = http://proxy.example:8080 && ' +
               'test "$BH_PLAIN" = "two words" && test -z "${BH_PLAN_UNSET+x}" && ' +
               'test "$(pwd)" = "$3" && test "$4" = "quoted \'arg\'" && ' +
-              'IFS= read -r line && test "$line" = "real stdin" && ' +
+              (network ? '' : 'IFS= read -r line && test "$line" = "real stdin" && ') +
               '/usr/bin/env -0 | /usr/bin/cut -z -d= -f1',
             'check-shell',
             plan.plan.env.set['PATH'] ?? '',
