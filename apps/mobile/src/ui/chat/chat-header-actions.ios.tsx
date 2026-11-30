@@ -13,11 +13,12 @@ import {
   tint,
 } from '@expo/ui/swift-ui/modifiers';
 import { useDesignTheme } from '../design/theme';
+import { radius } from '../design/tokens';
 import { MENU_SYMBOL } from '../primitives/menu-symbols';
 import { controlCase } from '../platform-copy';
 import { headerContentScale, headerControlHeight } from './native-header';
 import type { ChatHeaderActionsProps } from './chat-header-actions';
-import { HeaderActionGroup, HeaderBackButton } from './header-chrome';
+import { HeaderActionGroup, HeaderBackButton, headerGlassFill } from './header-chrome';
 import { glassHeader } from './header-kind';
 
 const symbols = {
@@ -55,15 +56,28 @@ export function ChatHeaderActions(props: ChatHeaderActionsProps) {
     />
   );
   return (
-    <Host colorScheme={theme.scheme} style={{ width: height * count, height }}>
+    <Host
+      colorScheme={theme.scheme}
+      style={{
+        width: height * count,
+        height,
+        ...(glassHeader
+          ? {}
+          : { borderRadius: radius.round, ...headerGlassFill(theme, false, false) }),
+      }}
+    >
       <HStack
         spacing={0}
-        modifiers={[
-          glassEffect({
-            glass: { variant: 'regular', interactive: true },
-            shape: count === 1 ? 'circle' : 'capsule',
-          }),
-        ]}
+        modifiers={
+          glassHeader
+            ? [
+                glassEffect({
+                  glass: { variant: 'regular', interactive: true },
+                  shape: count === 1 ? 'circle' : 'capsule',
+                }),
+              ]
+            : []
+        }
       >
         {props.kind === 'menu' ? (
           <Menu
