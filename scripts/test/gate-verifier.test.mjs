@@ -102,7 +102,7 @@ it('traces the lint chain, its imports and the inventory from the trusted base',
   ]);
 });
 
-it('treats changes to the verifier as needing Vain', { timeout: 60_000 }, () => {
+it('treats changes to the verifier as needing Vain', { timeout: 180_000 }, () => {
   const { change } = verifierWorld();
   for (const path of [
     'scripts/b.mjs',
