@@ -2005,7 +2005,9 @@ Codex 账号支持在其他设备上登录（ADR-0353）。Host 在所选账号�
 
 Connectors Feature 注册目录、授权卡片操作、原生 Agent 挂载和引擎工具来源。Connector 服务解析 Bot 的账号授权，把外部服务连接绑定到选定的账号。引擎 Session 用 `tool_search` 查找工具，用 `tool_call` 调用。Host 持有凭据，并在每次调用前核验当前账号授权。Assignment 仅能使用能力上限明确包含的 Bot 账号授权。未设置上限时，不提供连接器工具。
 
-群聊和外部 IM 触发的 `connector_request` 由 Channel Tool Approval 投递到 Host Owner 与 Bot 的私聊。运行时根据当前轮次的 Source Event 向原聊天回复状态。审批结果仍交给原 Session 中等待的工具调用。
+群聊和外部 IM 触发的 `connector_request` 由 Channel Tool Approval 投递到 Host Owner 与 Bot 的私聊。Activity 和推送使用该私聊的审批可见性。Composio 和 Google 写操作审批按原有规则投递，群聊中发起的写操作审批留在原群聊。
+
+运行时只在当前轮次能确定唯一的请求 Source Event 时，才向原群聊或外部会话发送状态。状态按请求内的顺序发送。审批结果直接交给原 Session，不等待外部投递。状态消息不发到成员自己与 Bot 的私聊，Host 重启或请求等待满 24 小时也不会发送结束通知。
 
 在 `connector_request` 卡片上选择一次性授权后，当前 Session 可以使用该账号调用一次工具。Host 在发出调用前消耗授权，Composio 的工具搜索和参数查询不消耗授权。撤销授权或重新登录账号会使此前的挂载授权失效。
 
