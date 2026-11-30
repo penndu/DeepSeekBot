@@ -231,6 +231,10 @@ export class BotSettings {
     });
   };
 
+  readonly restore = (snapshot: BotSettingsSnapshot): void => {
+    this.#set(snapshot);
+  };
+
   readonly openClientPreferences = (): void => {
     this.#set({
       open: true,
@@ -283,6 +287,18 @@ const EMPTY_ENVIRONMENTS = {
   tab: '',
 } as ReturnType<SettingsEnvironments['getSnapshot']>;
 
+function leavesPage(
+  from: BotSettingsSnapshot,
+  to: BotSettingsSnapshot,
+  hostId: string | undefined,
+): boolean {
+  return (
+    from.sectionId !== to.sectionId ||
+    from.clientOnly !== to.clientOnly ||
+    (to.host !== undefined && to.host.remote?.hostId !== hostId)
+  );
+}
+
 export function BotSettingsView({
   botSettings,
   call,
@@ -292,7 +308,7 @@ export function BotSettingsView({
   renderSlot,
   t,
 }: BotSettingsViewProps): ReactElement | null {
-  const state = useSyncExternalStore(botSettings.subscribe, botSettings.getSnapshot);
+  const requested = useSyncExternalStore(botSettings.subscribe, botSettings.getSnapshot);
   const registered = useSyncExternalStore(sections.subscribe, sections.getSnapshot);
   const known = environments ?? NO_ENVIRONMENTS;
   const remotes = useSyncExternalStore(known.subscribe, known.getSnapshot, known.getSnapshot).hosts;
@@ -304,17 +320,20 @@ export function BotSettingsView({
     hostId: string;
     hostName: string;
   }>();
-  const [appliedHost, setAppliedHost] = useState(state.host);
-  const requested = state.host !== appliedHost ? state.host : undefined;
-  const heldByDrafts =
-    requested !== undefined &&
+  const [applied, setApplied] = useState(requested);
+  const held =
+    requested !== applied &&
+    requested.open &&
+    applied.open &&
     chosenHost !== undefined &&
-    requested.remote?.hostId !== chosenHost.hostId &&
+    leavesPage(applied, requested, chosenHost.hostId) &&
     hostSettingsDrafts.hasDirty(chosenHost.hostId);
-  if (state.host !== appliedHost && !heldByDrafts) {
-    setAppliedHost(state.host);
-    if (state.host !== undefined) setChosenHost(state.host.remote);
+  if (requested !== applied && !held) {
+    setApplied(requested);
+    if (requested.host !== undefined && requested.host !== applied.host)
+      setChosenHost(requested.host.remote);
   }
+  const state = held ? applied : requested;
   const grouped = state.clientOnly !== true;
   const chosen = chosenHost;
   const remote =
@@ -322,22 +341,14 @@ export function BotSettingsView({
       ? (remotes.find((entry) => entry.host.hostId === chosen.hostId)?.host ?? chosen)
       : undefined;
   const guard = useHostDraftGuard(remote?.hostId, t);
-  const hostRequest = useMountedResource<HTMLSpanElement>(() => {
-    if (!heldByDrafts || requested === undefined) return;
-    const asked = state.sectionId;
-    let moved = false;
-    void guard
-      .leave(() => {
-        moved = true;
-        setAppliedHost(requested);
-        setChosenHost(requested.remote);
-      }, 'switch')
-      .then(() => {
-        if (moved) return;
-        setAppliedHost(requested);
-        botSettings.select(sectionForHost(asked, true), undefined, state.compactList);
-      });
-  }, [heldByDrafts, requested]);
+  const heldRequest = useMountedResource<HTMLSpanElement>(() => {
+    if (!held) return;
+    botSettings.restore(applied);
+    void guard.leave(() => {
+      setQuery('');
+      botSettings.restore(requested);
+    }, 'switch');
+  }, [held, requested]);
   const hereLook = useHostLook(thisHost.id);
   const remoteLook = useHostLook(remote?.hostId);
   const target = state.target;
@@ -613,7 +624,7 @@ export function BotSettingsView({
         close: t('common.close'),
       }}
     >
-      <span ref={hostRequest} hidden />
+      <span ref={heldRequest} hidden />
       <div ref={locate} data-settings-content={active?.id}>
         {active === undefined ? null : pins !== undefined && active.id === SETTINGS_HOME ? (
           <SettingsHome

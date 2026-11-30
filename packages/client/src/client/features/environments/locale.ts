@@ -226,7 +226,7 @@ export const zh = {
   'remoteHosts.address.error.ownerDisabled': '对方电脑的 Owner 账密登录已关闭，可改用配对码。',
   'remoteHosts.address.error.unavailable': '对方电脑未开启账密登录，可改用配对码。',
   'remoteHosts.address.error.update': '更新对方电脑上的 DeepSeekBot，或改用配对码。',
-  'remoteHosts.address.error.teamOff': '对方电脑已关闭成员登录，联系电脑所有者。',
+  'remoteHosts.address.error.teamOff': '对方电脑已关闭成员登录，联系它的 Owner。',
   'remoteHosts.address.error.credentials': '用户名或密码错误，检查后再试。',
   'remoteHosts.address.error.alreadyPaired': '这台电脑已添加，可从电脑列表打开。',
   'remoteHosts.address.error.fingerprint': '电脑指纹不符，向对方确认地址后再试。',
@@ -503,7 +503,7 @@ export const en = {
     'Password sign-in is off on that computer. Use a pairing code.',
   'remoteHosts.address.error.update': 'Update DeepSeekBot on that computer or use a pairing code.',
   'remoteHosts.address.error.teamOff':
-    'That computer has turned off member sign-in. Ask its owner for access.',
+    'That computer has turned off member sign-in. Ask its Owner for access.',
   'remoteHosts.address.error.credentials': 'Wrong username or password. Check both and try again.',
   'remoteHosts.address.error.alreadyPaired':
     'This computer is already connected. Open it from the computer list.',

@@ -1246,9 +1246,9 @@
       "path": "scripts/e2e-mobile-shell-scope-keyboard.mjs",
       "category": "mapped",
       "behaviors": ["desktop.approval.three-actions"],
-      "reason": "On a prepared Android emulator with a real IME and a pending Shell approval, opens Custom from the scope menu and verifies keyboard visibility and prefix field focus.",
+      "reason": "On a prepared Android emulator with a real IME and a pending Shell approval, opens Custom from the scope menu and verifies keyboard visibility and prefix field focus. #5814 re-audit: the zh button label follows the approval copy; journey classification unchanged and not rerun on a device; this hash is not runtime qualification.",
       "task": 5459,
-      "sha256": "ca43c2b10fb690e7546ee5c1e84c37c143a14e1e71a53eff6aa15f862d7ddd9e"
+      "sha256": "bb8c9548967e60cd3e411d94ccce0d16b25cb2d2049caaea8884bdf4632ae38f"
     },
     {
       "path": "scripts/e2e-workspace-request-write.mjs",
@@ -2174,9 +2174,9 @@
       "path": "scripts/e2e-mobile-im-pairing-web.mjs",
       "category": "historical-regression",
       "behaviors": ["im.apps.bot-eligibility", "phone.pairing"],
-      "reason": "Own task Host and Expo Web export with a synthetic Lark provider (no real IM network); Settings IM apps bind, External contacts approve with Role, Role change and reject in browser. Confirm dialogs (unbind, revoke, move) and the native Bot profile row need native acceptance.",
+      "reason": "Own task Host and Expo Web export with a synthetic Lark provider (no real IM network); Settings IM apps bind, External contacts approve with Role, Role change and reject in browser. Confirm dialogs (unbind, revoke, move) and the native Bot profile row need native acceptance. #5814 re-audit: the approved-people heading follows the copy; rerun in Expo Web, journey classification unchanged.",
       "task": 1967,
-      "sha256": "539c9eaadef8f7ac5c51fbc3d5af03774d2b715d29e3662e188e5554210f0bfe"
+      "sha256": "40052b40199e75ae03987588af52b90823804eec951ee534b8f3d92cbaa0357a"
     },
     {
       "path": "scripts/e2e-mobile-pairing-web.mjs",
@@ -2922,9 +2922,9 @@
         "settings.model-presets",
         "desktop.tob.home"
       ],
-      "reason": "Real model: Role Policy leak attempts (direct, claimed permission, role-play, summary, encoding, Bot relay, mixed Group, Deny-wins, revocation), file tools, Shell (bash-only probe, no Node) against fixed synthetic paths with a trace-verified positive control and inconclusive outcomes, symlink/.. paths, Host API and grant requests against other members and the Host data directory, and private Bot/Channel/DM, offboarding and model allowlist refusals; asserts Host state and tool results. C2 checks exact routes and whole provider grants against the member catalog. C3 asserts the model provider list and every write are refused to an authenticated member without an explicit grant. C4 checks the default Admin grant, Member reads and refusals, and Admin CRUD for presets and Routing Groups. C6 creates a DSH-native Session and checks the Owner transcript and prompt, a member-owned Bot root in the member list, and member refusals for native read, follow, send, Model Choice, approval and question answers, Stop, and Archive. C7 checks Owner and member voice commands against loopback TTS and ASR fixtures and verifies that the member list hides endpoints and templates. B1 uses a synthetic Host data file with a distinct sentinel. B6 uses the live CLI and filesystem state to verify the folder creation permission, granted-parent containment, symlink refusal, and selection of the returned Workspace for a Bot grant. C8 verifies the member grant read, the refusal for a member the Owner has not authorized, the Owner grant with its DM marker, the broker refusal of grant changes before approval, and, after the Owner grants bots.manageGrants, that the member switches only their own Bot, sees only their own holders, and loses the grant when the authorization is withdrawn (#5461). C9 uses the authenticated CLI to verify that the Channel action, Bot audience and Channel-scoped no-response list gate mentions and ordinary wake in all-message mode (#5491). C10 uses the authenticated CLI to verify approval visibility, decision authority, Search and notification redaction, and the member Bot Shell gate (#5492).",
+      "reason": "Real model: Role Policy leak attempts (direct, claimed permission, role-play, summary, encoding, Bot relay, mixed Group, Deny-wins, revocation), file tools, Shell (bash-only probe, no Node) against fixed synthetic paths with a trace-verified positive control, inconclusive outcomes and separate not-covered results without enforced isolation, symlink/.. paths, Host API and grant requests against other members and the Host data directory, and private Bot/Channel/DM, offboarding and model allowlist refusals; asserts Host state and tool results. C2 checks exact routes and whole provider grants against the member catalog. C3 asserts the model provider list and every write are refused to an authenticated member without an explicit grant. C4 checks the default Admin grant, Member reads and refusals, and Admin CRUD for presets and Routing Groups. C6 creates a DSH-native Session and checks the Owner transcript and prompt, a member-owned Bot root in the member list, and member refusals for native read, follow, send, Model Choice, approval and question answers, Stop, and Archive. C7 checks Owner and member voice commands against loopback TTS and ASR fixtures and verifies that the member list hides endpoints and templates. B1 uses a synthetic Host data file with a distinct sentinel. B6 uses the live CLI and filesystem state to verify the folder creation permission, granted-parent containment, symlink refusal, and selection of the returned Workspace for a Bot grant. C8 verifies the member grant read, the refusal for a member the Owner has not authorized, the Owner grant with its DM marker, the broker refusal of grant changes before approval, and, after the Owner grants bots.manageGrants, that the member switches only their own Bot, sees only their own holders, and loses the grant when the authorization is withdrawn (#5461). C9 uses the authenticated CLI to verify that the Channel action, Bot audience and Channel-scoped no-response list gate mentions and ordinary wake in all-message mode (#5491). C10 uses the authenticated CLI to verify approval visibility, decision authority, Search and notification redaction, and the member Bot Shell gate (#5492).",
       "task": 4197,
-      "sha256": "549661e62b7c2eb06326571309d0ee19252b2d474e974a6db1b8aa158c746c8f"
+      "sha256": "edfa01f6925e8ea21413bd6fe6c6fe00360e8fa054561f13707ec82e2276b91d"
     },
     {
       "path": "scripts/e2e-team-security-engines.mjs",

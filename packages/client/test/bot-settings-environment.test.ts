@@ -196,7 +196,7 @@ it('switches to this Host on purpose when a local page is requested from a remot
       [...document.querySelectorAll('button')].find((node) => node.textContent === label);
     await act(async () => button('取消')?.click());
     expect(document.querySelector('[data-switcher]')?.getAttribute('data-switcher')).toBe('studio');
-    expect(shown()).toBe('environment-voice');
+    expect(shown()).toBe('environment-storage');
     await act(async () => settings.open('voice'));
     await act(async () => button('放弃更改')?.click());
     expect(document.querySelector('[data-switcher]')?.getAttribute('data-switcher')).toBe('local');
@@ -244,17 +244,22 @@ it('offers Reconnect on a remote page while that Host is offline', async () => {
   expect(retryNow).toHaveBeenCalledWith('manual_retry');
 });
 
-it('shows progress while reconnecting and no Reconnect when the account must sign in again', async () => {
+it('shows progress while reconnecting and no Reconnect where retrying cannot work', async () => {
   expect(await remotePage({ status: 'reconnecting', route: 'lan', attempt: 1 })).toBeUndefined();
   expect(container.textContent).toContain(zhTranslate('environment.reconnecting'));
-  expect(
-    await remotePage({
-      status: 'refused',
-      route: 'connect',
-      code: 'sign-in-required',
-      reason: 'x',
-    }),
-  ).toBeUndefined();
+  for (const code of [
+    'sign-in-required',
+    'device-revoked',
+    'device-unknown',
+    'device-credential-missing',
+    'host-key-changed',
+    'member-suspended',
+  ])
+    expect(
+      await remotePage({ status: 'refused', route: 'connect', code, reason: 'x' }),
+      code,
+    ).toBeUndefined();
+  expect(await remotePage({ status: 'stopped', route: 'connect' })).toBeUndefined();
 });
 
 it('shows where a page saves as a chip with the Host name', async () => {

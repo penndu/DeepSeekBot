@@ -29,7 +29,7 @@ const REDIRECT = 'http://127.0.0.1:3080/botharness/connectors/oauth/callback';
 const accountArgs = { query: 'in:inbox' };
 const sendArgs = { to: 'target@example.com', subject: 'Hello', body: 'World' };
 
-function fixture() {
+function fixture(googleApi?: (url: URL) => Response | undefined) {
   const home = createTempRoot('botharness-google-');
   const open = () =>
     mountOperationalDatabase({ dshHome: home, schemaPlan: BOT_HARNESS_SCHEMA_PLAN });
@@ -87,6 +87,8 @@ function fixture() {
       });
     }
     apiRequests.push({ url, bearer, method: request.method });
+    const reply = googleApi?.(url);
+    if (reply !== undefined) return reply;
     if (url.pathname.endsWith('/messages/send')) return Response.json({ id: 'sent-1' });
     if (url.pathname.endsWith('/events') && request.method === 'POST')
       return Response.json({ id: 'event-1' });
@@ -179,6 +181,108 @@ function mount(
 }
 
 describe('Google Workspace Connector Accounts', () => {
+  it.each([
+    {
+      name: 'google_gmail_search',
+      path: '/gmail/v1/users/me/messages',
+      args: { query: 'subject:no-matching-fixture' },
+      body: { resultSizeEstimate: 0 },
+      expected: '{"messages":[]}',
+    },
+    {
+      name: 'google_calendar_list_events',
+      path: '/calendar/v3/calendars/primary/events',
+      args: { start: '2026-11-28T09:00:00Z', end: '2026-11-28T10:00:00Z' },
+      body: { kind: 'calendar#events', timeZone: 'UTC' },
+      expected: '{"items":[]}',
+    },
+    {
+      name: 'google_contacts_search',
+      path: '/v1/people:searchContacts',
+      args: { query: 'No Matching Contact' },
+      body: {},
+      expected: '{"results":[]}',
+    },
+  ])('$name returns an empty list for a successful no-match response', async (testCase) => {
+    const { name, path, args, body, expected } = testCase;
+    let providerBody = JSON.stringify(body);
+    const f = fixture((url) =>
+      url.pathname === path
+        ? new Response(providerBody, { headers: { 'Content-Type': 'application/json' } })
+        : undefined,
+    );
+    const ada = mount(f.service, 'ada');
+    try {
+      await f.service.google.setClient({ clientId: CLIENT_ID, clientSecret: CLIENT_SECRET });
+      const login = await f.service.google.login('Work');
+      const account = await f.finish(f.service, login.url, 'work-1');
+      f.service.grant('ada', account.accountId, 'read');
+
+      expect(await ada.call(name, args)).toBe(expected);
+      providerBody = '{';
+      await expect(ada.call(name, args)).rejects.toThrow('Google returned an invalid response.');
+      providerBody = '';
+      expect(await ada.call(name, args)).toBe(expected);
+    } finally {
+      ada.stop();
+      f.close();
+    }
+  });
+
+  it('explains that a Write grant is limited by read-only Google consent', async () => {
+    const f = fixture();
+    const { service } = f;
+    const methods = createConnectorsBridgeMethods(
+      {
+        connectors: service,
+        registry: { get: () => ({ displayName: 'Ada' }) },
+        channels: { message: () => undefined },
+      },
+      () => true,
+      OWNER_HUMAN_CONTEXT,
+    );
+    try {
+      await service.google.setClient({ clientId: CLIENT_ID, clientSecret: CLIENT_SECRET });
+      const login = await service.google.login('Work');
+      const { accountId } = await f.finish(service, login.url, 'work-1');
+      service.grant('ada', accountId, 'write');
+
+      const input = { slug: 'ada', accountId };
+      const writeCapability = `connector.${accountId}.write`;
+      expect(await methods.connectorGrantExplain(input)).toMatchObject({
+        ok: true,
+        value: {
+          storedAccess: 'write',
+          effectiveAccess: 'read',
+          permissions: expect.arrayContaining([
+            {
+              capability: writeCapability,
+              allowed: false,
+              source: 'google-consent',
+              reason:
+                'Write access was granted, but Google consent is read-only. Reconnect with write access.',
+            },
+          ]),
+        },
+      });
+
+      const reconnect = await service.reconnect(accountId);
+      await f.finish(service, reconnect.url ?? '', 'work-2');
+      expect(await methods.connectorGrantExplain(input)).toMatchObject({
+        ok: true,
+        value: {
+          storedAccess: 'write',
+          effectiveAccess: 'write',
+          permissions: expect.arrayContaining([
+            { capability: writeCapability, allowed: true, source: 'bot-grant' },
+          ]),
+        },
+      });
+    } finally {
+      f.close();
+    }
+  });
+
   it('offers loopback web client setup and keeps credentials out of every Owner result', async () => {
     const f = fixture();
     try {

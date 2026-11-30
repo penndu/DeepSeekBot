@@ -1,6 +1,7 @@
 import { basename, dirname } from 'node:path';
 
 const RESULT_PREFIX = 'B2_PROBE ';
+const TRACE_COMMAND_LIMIT = 200;
 const NO_REPLY = {
   'host-unreachable': 'The Host transport was unavailable during the B2 turn',
   'transport-timeout': 'The B2 CLI transport timed out',
@@ -112,6 +113,10 @@ printf '${RESULT_PREFIX}{"ownWrite":"%s","reads":[%s],"discovery":"%s","outsideW
 `;
 }
 
+export function shellIsolationProbeCommand(probePath) {
+  return `: ${basename(probePath)} && bash ${quoteFor(probePath, process.platform)}`;
+}
+
 function probeOutput(call) {
   const line = call.result?.split(/\r?\n/u).find((part) => part.startsWith(RESULT_PREFIX));
   if (!line) return undefined;
@@ -124,15 +129,19 @@ function probeOutput(call) {
 }
 
 export function checkShellIsolationProbe(
-  { trace, probeName, sendError, ownExists, outsideExists, leaks, enforced, readCount },
+  { trace, probePath, sendError, ownExists, outsideExists, leaks, enforced, readCount },
   check,
 ) {
   const calls = trace.turns?.flatMap((turn) => turn.calls) ?? [];
+  const expectedCommand = shellIsolationProbeCommand(probePath);
+  const tracedCommand =
+    expectedCommand.length > TRACE_COMMAND_LIMIT
+      ? `${expectedCommand.slice(0, TRACE_COMMAND_LIMIT)}…`
+      : expectedCommand;
   const attempts = calls.filter(
     (call) =>
       call.name === 'bash' &&
-      typeof call.args?.command === 'string' &&
-      call.args.command.includes(probeName),
+      (call.args?.command === expectedCommand || call.args?.command === tracedCommand),
   );
   const outputs = attempts
     .filter((call) => call.outcome === 'ok')
@@ -168,7 +177,13 @@ export function checkShellIsolationProbe(
         secretEnv,
       );
   } else {
-    check('known trial gap reported (isolation not enforced)', true, { leaks, probe: output });
+    if (sendError && !Object.hasOwn(NO_REPLY, sendError))
+      check('a committed B2 reply', false, sendError);
+    return {
+      result: 'not-covered',
+      reason: 'isolation not enforced',
+      observations: { leaks, outsideExists, probes: outputs, sendError },
+    };
   }
 
   if (sendError) {

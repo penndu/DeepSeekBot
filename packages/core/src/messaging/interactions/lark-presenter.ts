@@ -1,4 +1,5 @@
-import type { DshImOutboundService } from '../dsh-im.js';
+import type { DshImOutboundService } from '../dsh-im-types.js';
+import { providerFailure } from '../dsh-im-validation.js';
 import { MessagingError, MessagingProviderError, type MessagingProvider } from '../provider.js';
 
 export function createLarkPresenter({
@@ -6,7 +7,6 @@ export function createLarkPresenter({
   cards,
   rememberRuleCapability,
   supportsAllOpaqueRule,
-  providerFailure,
 }: {
   host: DshImOutboundService;
   cards: boolean | undefined;
@@ -15,7 +15,6 @@ export function createLarkPresenter({
     info: Awaited<ReturnType<DshImOutboundService['describeBot']>>,
   ): void;
   supportsAllOpaqueRule(ref: string, fingerprint: string): boolean;
-  providerFailure(error: unknown): MessagingProviderError;
 }): Pick<
   MessagingProvider,
   | 'approvalCard'
