@@ -88,6 +88,7 @@ exec "$@"
 `;
 
 const LAUNCH_ENV_SCRUB = `set -- "$(
+  LC_ALL=C
   shopt -s nocasematch
   while IFS= read -r -d '' entry; do
     if [[ -z $entry ]]; then
