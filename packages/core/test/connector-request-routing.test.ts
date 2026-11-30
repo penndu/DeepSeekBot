@@ -3,6 +3,7 @@ import { AgentRegistry } from '@deepseek-ai/dsh-agent';
 import { AgentLoop } from '@deepseek-ai/dsh-agent-loop';
 import {
   LlmAdapter,
+  LlmError,
   LlmRuntime,
   ToolCallId,
   type GenerateOptions,
@@ -26,6 +27,7 @@ import { createTempRoot } from './helpers.js';
 import { connectLarkApprovalFixture } from './lark-approval-fixtures.js';
 
 const contexts: Context[] = [];
+const primary = { provider: 'fixture', model: 'fixture' };
 afterEach(async () => {
   for (const ctx of contexts.splice(0).reverse()) await ctx.fiber.dispose();
   vi.restoreAllMocks();
@@ -133,11 +135,10 @@ async function fixture() {
   const ctx = new Context().extend({ invocation: { peer: { principal: { kind: 'owner' } } } });
   contexts.push(ctx);
   const model = new RequestModel();
-  const selection = { provider: 'fixture', model: 'fixture' };
   await ctx.plugin(LlmRuntime).await();
-  ctx.get('llm')!.registerAdapter([selection.provider], model);
+  ctx.get('llm')!.registerAdapter([primary.provider], model);
   await ctx.plugin(SessionStore).await();
-  ctx.provide('agentDefaultModel', { currentSelection: () => selection } as never);
+  ctx.provide('agentDefaultModel', { currentSelection: () => primary } as never);
   await ctx.plugin(SystemPrompt, {}).await();
   ctx.provide('fs', {} as never);
   ctx.provide('shell', {} as never);
@@ -186,10 +187,15 @@ async function fixture() {
 type Fixture = Awaited<ReturnType<typeof fixture>>;
 type Choice = 'once' | 'persistent' | 'deny';
 
-async function ownerCard(core: Fixture['core']) {
+async function ownerCard(core: Fixture['core'], human = owner) {
   return vi.waitFor(() => {
     for (const dm of core.channels.list()) {
-      if (dm.type !== 'dm' || dm.botSlug !== 'ada' || dm.dmHumanId !== undefined) continue;
+      if (
+        dm.type !== 'dm' ||
+        dm.botSlug !== 'ada' ||
+        (dm.dmHumanId ?? owner.humanId) !== human.humanId
+      )
+        continue;
       for (const message of core.channels.readMessages(dm.id)) {
         if (message.toolApprovalRequest?.toolName === 'connector_request')
           return {
@@ -282,7 +288,24 @@ it.each<Choice>(['once', 'persistent', 'deny'])(
       expect(JSON.stringify(messages)).not.toContain('private@example.test');
 
       const { channelId, messageId } = card;
+      const origin =
+        choice === 'once'
+          ? core.runtime.toolApprovalOrigin({
+              sessionId: SessionId(card.sessionId),
+              callId: ToolCallId('request'),
+              connectorOwner: owner,
+            })
+          : undefined;
       if (choice === 'once') {
+        expect(origin?.replyToOrigin).toBeTypeOf('function');
+        expect(
+          await bridge(owner).toolApprovalDecide({
+            channelId,
+            messageId,
+            outcome: 'allowed-always-exact',
+          }),
+        ).toMatchObject({ ok: false });
+        expect(core.toolRules.list('ada')).toEqual([]);
         const memberBridge = bridge(member);
         expect(
           await memberBridge.toolApprovalDecide({ channelId, messageId, outcome: 'allowed-once' }),
@@ -312,7 +335,9 @@ it.each<Choice>(['once', 'persistent', 'deny'])(
       });
       await core.runtime.whenIdle();
       expectGrant(state, card.sessionId, choice);
+      await origin?.replyToOrigin?.('stale-origin', 'Status from the finished turn');
       const finished = core.channels.readMessages(group.id);
+      expect(finished.map((message) => message.id)).not.toContain('stale-origin');
       expect(
         finished.filter((message) => message.body === 'I sent the access request to the Owner.'),
       ).toHaveLength(1);
@@ -400,3 +425,94 @@ it.each<Choice>(['once', 'persistent', 'deny'])(
     }
   },
 );
+
+it('routes requests to the current Host Owner after an ownership transfer', async () => {
+  const state = await fixture();
+  const { bridge, core } = state;
+  const nextOwner = humanContext('current-owner');
+  attachOperationalModule(core.operationalDatabase, 'team').transaction((db) => {
+    db.prepare("INSERT INTO humans VALUES (?, 'Current Owner', 'active', 'now')").run(
+      nextOwner.humanId,
+    );
+    db.prepare('UPDATE team_settings SET enabled = 1, owner_human_id = ?').run(nextOwner.humanId);
+  });
+  expect(core.team.ownerContext()).toEqual(nextOwner);
+  const lark = await connectLarkApprovalFixture(core, { ordinaryRole: true });
+  try {
+    await lark.text('Check the inbox');
+    const { channelId, messageId, sessionId } = await ownerCard(core, nextOwner);
+    expect(core.channels.get(channelId)?.dmHumanId).toBe(nextOwner.humanId);
+    const decision = { channelId, messageId, choice: 'deny' };
+    expect(await bridge(owner).connectorRequestDecide(decision)).toMatchObject({
+      ok: false,
+      error: { code: 'permission-required' },
+    });
+    expect(await bridge(nextOwner).connectorRequestDecide(decision)).toEqual({
+      ok: true,
+      value: { accepted: true },
+    });
+    await core.runtime.whenIdle();
+    expectGrant(state, sessionId, 'deny');
+  } finally {
+    await core.runtime.stopBot?.('ada');
+  }
+});
+
+it('delivers the real Lark answer after an access status and Routing Group fallback', async () => {
+  const state = await fixture();
+  const { bridge, core, model } = state;
+  const fallback = { provider: primary.provider, model: 'next' };
+  const group = core.routingGroups.create({
+    name: 'Fallback',
+    members: [
+      { kind: 'model', ...primary },
+      { kind: 'model', ...fallback },
+    ],
+  });
+  expect(core.registry.customizeModelPlan('ada', primary, 0, group.id).ok).toBe(true);
+  const lark = await connectLarkApprovalFixture(core, {
+    ordinaryRole: true,
+    recordReplies: true,
+  });
+  model.calls.push(
+    ({ model: modelId }) => {
+      expect(modelId).toBe(primary.model);
+      throw new LlmError('Fixture quota', 'QUOTA_EXHAUSTED');
+    },
+    ({ model: modelId }) => {
+      expect(modelId).toBe(fallback.model);
+      const source = core.attention
+        .list({ botSlug: 'ada' })
+        .items.find((item) => item.sourceKind === 'bridge-message');
+      if (!source) throw new Error('Missing Lark Source Event');
+      return {
+        id: 'fallback-reply',
+        name: 'bot_send_message',
+        args: { source_event_id: source.id, body: 'Real answer after fallback.' },
+      };
+    },
+  );
+  try {
+    await lark.text('Check the inbox');
+    const { channelId, messageId } = await ownerCard(core);
+    const replies = () => lark.replies.mock.calls.map(([, , body]) => body);
+    await vi.waitFor(() => expect(replies()).toEqual(['I sent the access request to the Owner.']));
+    expect(
+      await bridge(owner).connectorRequestDecide({ channelId, messageId, choice: 'once' }),
+    ).toEqual({
+      ok: true,
+      value: { accepted: true },
+    });
+    await vi.waitFor(
+      () =>
+        expect(replies()).toEqual([
+          'I sent the access request to the Owner.',
+          'Real answer after fallback.',
+        ]),
+      { timeout: 4_000 },
+    );
+    await core.runtime.whenIdle();
+  } finally {
+    await core.runtime.stopBot?.('ada');
+  }
+});
