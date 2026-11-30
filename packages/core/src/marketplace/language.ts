@@ -1,15 +1,10 @@
-export const MARKETPLACE_LANGUAGES = ['zh', 'en'] as const;
+import { parseMarketplaceLanguage, type MarketplaceLanguage } from '../bots/descriptor-language.js';
 
-export type MarketplaceLanguage = (typeof MARKETPLACE_LANGUAGES)[number];
-
-const LANGUAGE_TAG = /^([a-z]{2,3})(?:[-_][a-z0-9]{1,8})*$/iu;
-
-export function parseMarketplaceLanguage(
-  value: string | null | undefined,
-): MarketplaceLanguage | undefined {
-  const base = LANGUAGE_TAG.exec(value?.trim() ?? '')?.[1]?.toLowerCase();
-  return base === 'zh' || base === 'en' ? base : undefined;
-}
+export {
+  MARKETPLACE_LANGUAGES,
+  parseMarketplaceLanguage,
+  type MarketplaceLanguage,
+} from '../bots/descriptor-language.js';
 
 const README_FILE = /^readme[._-]([a-z]{2,3}(?:[-_][a-z0-9]{1,8})*)\.(?:md|markdown)$/iu;
 

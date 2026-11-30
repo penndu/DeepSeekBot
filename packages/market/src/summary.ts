@@ -1,4 +1,4 @@
-import { MAX_DESCRIPTOR_BIO_LENGTH } from '../../core/src/marketplace/descriptor.js';
+import { MAX_DESCRIPTOR_BIO_LENGTH } from '../../core/src/bots/descriptor.js';
 import { guessTextLanguage } from '../../core/src/marketplace/language.js';
 import type { D1Database } from './d1.js';
 import {
