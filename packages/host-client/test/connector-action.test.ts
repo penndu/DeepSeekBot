@@ -73,12 +73,49 @@ describe('connector actions for every client', () => {
         'en',
       ).find(({ key }) => key === 'time')?.values;
     expect(time('2026-12-01T09:00', 'later')).toEqual(['2026-12-01T09:00 – later']);
-    const [shown] = time('2026-12-01T09:00:00+08:00', '2026-12-01T10:00:00Z') ?? [];
-    expect(shown).toContain('2026');
-    expect(shown).not.toContain('T09:00:00');
+    const shown = time('2026-12-01T09:00:00+08:00', '2026-12-01T10:00:00Z');
+    expect(shown).toHaveLength(2);
+    expect(shown?.[0]).not.toContain('T09:00:00');
+    expect(shown?.[1]).toBe('2026-12-01T09:00:00+08:00 – 2026-12-01T10:00:00Z');
     expect(
       connectorActionRows({ ...action, fields: [{ key: 'start', values: ['a'] }] }, 'en'),
     ).toEqual([{ key: 'time', values: ['a'], omitted: 0, marked: [] }]);
+  });
+
+  it('never turns an impossible date into another one', () => {
+    for (const impossible of [
+      '2026-02-31T09:00:00Z',
+      '2026-02-29T09:00:00Z',
+      '2026-13-01T09:00:00Z',
+      '2026-12-01T24:00:00Z',
+      '2026-12-01T09:60:00Z',
+      '2026-12-01T09:00:00+25:00',
+      '2026-12-01T09:00:00+08:75',
+    ])
+      expect(
+        connectorActionRows({ ...action, fields: [{ key: 'start', values: [impossible] }] }, 'en'),
+      ).toEqual([{ key: 'time', values: [impossible], omitted: 0, marked: [] }]);
+    expect(
+      connectorActionRows(
+        { ...action, fields: [{ key: 'start', values: ['2028-02-29T09:00:00Z'] }] },
+        'en',
+      )[0]?.values,
+    ).toHaveLength(2);
+  });
+
+  it('keeps every value when a start or end repeats', () => {
+    expect(
+      connectorActionRows(
+        {
+          ...action,
+          fields: [
+            { key: 'start', values: ['a', '2026-12-01T09:00:00Z'] },
+            { key: 'end', values: ['b'] },
+          ],
+        },
+        'en',
+      )[0]?.values.join(' '),
+    ).toMatch(/a .*2026-12-01T09:00:00Z.* – b/u);
   });
 
   it('reports when the full call holds more than the card', () => {

@@ -14,10 +14,31 @@ export interface ConnectorActionRow {
   marked: number[];
 }
 
-const EXACT_TIME = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(?::\d{2}(?:\.\d+)?)?(?:Z|[+-]\d{2}:\d{2})$/u;
+const EXACT_TIME =
+  /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2})(?::(\d{2})(?:\.\d+)?)?(?:Z|[+-](\d{2}):(\d{2}))$/u;
+
+function realTime(value: string): boolean {
+  const parts = EXACT_TIME.exec(value);
+  if (parts === null) return false;
+  const [year, month, day, hour, minute, second, zoneHour, zoneMinute] = parts
+    .slice(1)
+    .map((part) => Number(part ?? 0));
+  const date = new Date(Date.UTC(year!, month! - 1, day!));
+  return (
+    date.getUTCFullYear() === year &&
+    date.getUTCMonth() === month! - 1 &&
+    date.getUTCDate() === day &&
+    hour! < 24 &&
+    minute! < 60 &&
+    second! < 60 &&
+    zoneHour! < 24 &&
+    zoneMinute! < 60 &&
+    Number.isFinite(Date.parse(value))
+  );
+}
 
 function formatTime(value: string, locale: string | undefined): string {
-  if (!EXACT_TIME.test(value) || !Number.isFinite(Date.parse(value))) return value;
+  if (!realTime(value)) return value;
   try {
     return new Intl.DateTimeFormat(locale, {
       weekday: 'short',
@@ -33,20 +54,29 @@ function formatTime(value: string, locale: string | undefined): string {
   }
 }
 
+function timeValues(
+  start: readonly string[],
+  end: readonly string[],
+  locale: string | undefined,
+): string[] {
+  if (start.length > 1 || end.length > 1)
+    return [...start, ...end.map((value) => `– ${value}`)].flatMap((value) =>
+      value === '' ? [] : [value],
+    );
+  const given = [...start, ...end];
+  const raw = given.join(' – ');
+  if (raw === '') return [];
+  const formatted = given.map((value) => formatTime(value, locale)).join(' – ');
+  return formatted === raw ? [raw] : [formatted, raw];
+}
+
 export function connectorActionRows(
   action: ConnectorAction,
   locale: string | undefined,
 ): ConnectorActionRow[] {
-  const times = (key: 'start' | 'end') =>
-    (action.fields.find((field) => field.key === key)?.values ?? []).map((value) =>
-      formatTime(value, locale),
-    );
-  const start = times('start');
-  const end = times('end');
-  const time =
-    start.length <= 1 && end.length <= 1
-      ? [[...start, ...end].join(' – ')].filter((value) => value !== '')
-      : [...start, ...end.map((value) => `– ${value}`)];
+  const given = (key: 'start' | 'end') =>
+    action.fields.find((field) => field.key === key)?.values ?? [];
+  const time = timeValues(given('start'), given('end'), locale);
   let placed = false;
   return action.fields.flatMap(({ key, values, omitted, marked }): ConnectorActionRow[] => {
     if (key !== 'start' && key !== 'end')
