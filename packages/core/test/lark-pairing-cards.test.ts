@@ -1,3 +1,4 @@
+import { larkCardJson } from './lark-card-json.js';
 import { createBridgeMethods } from '../src/bridge/methods.js';
 import { OWNER_HUMAN_CONTEXT } from '../src/humans/context.js';
 import { afterEach, expect, it, vi } from 'vitest';
@@ -212,6 +213,7 @@ it('pairs a group-only applicant through a public card, refusing non-reviewers a
   await vi.waitFor(() => expect(f.deliveries).toHaveLength(1));
   const card = f.deliveries[0]!;
   expect(card.conversationId).toBe('oc_group');
+  expect(larkCardJson(card.card)).toMatchSnapshot();
   expect(card.card.detail).not.toContain('17 times 19');
   const pending = f.core.externalMessaging.pairing
     .list('ada')
