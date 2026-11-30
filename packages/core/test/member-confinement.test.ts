@@ -1,6 +1,7 @@
-import { spawnSync } from 'node:child_process';
+import { spawn, spawnSync } from 'node:child_process';
 import {
   chmodSync,
+  existsSync,
   mkdirSync,
   mkdtempSync,
   realpathSync,
@@ -12,12 +13,20 @@ import {
 import { createServer, type Server } from 'node:net';
 import { homedir, tmpdir } from 'node:os';
 import { join } from 'node:path';
+import {
+  classifyRunnerFailure,
+  isRunnerSpawnFailure,
+  matchesSignature,
+} from '@deepseek-ai/dsh-sandbox';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 
 import { packageManager } from '../../../package.json';
 import {
   bwrapArgs,
   confinedArgv,
+  ENV_SCRUB,
+  NETWORK_RULES,
+  NETWORK_RUNNER,
   probeConfinement,
   type ConfinementStatus,
 } from '../src/execution/linux-confinement.js';
@@ -412,14 +421,74 @@ const status: ConfinementStatus =
     ? probeConfinement()
     : { enforcement: 'unavailable', filesystem: false, network: false, missing: ['linux'] };
 
+describe('confinedArgv shape', () => {
+  it.each([false, true])(
+    'prefixes the launcher with env -u and /bin/sh ENV_SCRUB without bash (network=%s)',
+    (network) => {
+      const plan: ShellReach = {
+        readable: ['/srv/a'],
+        writable: [],
+        hidden: ['/srv'],
+        tools: [],
+        home: '/srv/a/home',
+        env: {
+          set: { HOME: '/srv/a/home' },
+          unset: ['BH_UNSET_A', 'BH_UNSET_B'],
+          secretPattern: SECRET_ENV_PATTERN,
+        },
+        network: 'filtered',
+      };
+      const argv = ['/bin/echo', 'hello world'];
+      const actual = confinedArgv(plan, 'read-only', argv, network);
+      const inner = [
+        'bwrap',
+        ...bwrapArgs(plan, 'read-only', network),
+        '--',
+        '/bin/sh',
+        '-c',
+        ENV_SCRUB,
+        'bh-scrub',
+        SECRET_ENV_PATTERN,
+        ...argv,
+      ];
+      const launcher = network
+        ? ['/bin/sh', '-c', NETWORK_RUNNER, 'bh-confine', NETWORK_RULES, ...inner]
+        : inner;
+      expect(actual).toEqual([
+        '/usr/bin/env',
+        '-u',
+        'BH_UNSET_A',
+        '-u',
+        'BH_UNSET_B',
+        '/bin/sh',
+        '-c',
+        ENV_SCRUB,
+        'bh-scrub',
+        SECRET_ENV_PATTERN,
+        ...launcher,
+      ]);
+      expect(actual).not.toContain('/bin/bash');
+    },
+  );
+});
+
 describe.skipIf(process.platform !== 'linux')('confined launcher environment', () => {
+  const linkTools = (dir: string, names: readonly string[]) => {
+    for (const name of names) {
+      const found = ['/usr/bin', '/bin', '/usr/sbin', '/sbin']
+        .map((base) => join(base, name))
+        .find((candidate) => existsSync(candidate));
+      if (found !== undefined) symlinkSync(found, join(dir, name));
+    }
+  };
+
   it.each([false, true])('scrubs before launch with network=%s', (network) => {
     const root = mkdtempSync(join(homedir(), '.cache', 'bh-launch-'));
     try {
       const launcher = join(root, network ? 'unshare' : 'bwrap');
       writeFileSync(
         launcher,
-        '#!/bin/sh\n/usr/bin/env -0 | /usr/bin/cut -z -d= -f1 > "$BH_NAMES"\n',
+        '#!/bin/sh\n/usr/bin/env -0 | /usr/bin/cut -z -d= -f1 > "$BH_NAMES"\nprintf "%s" "${LC_ALL-__UNSET__}" > "$BH_LOCALE"\n',
         { mode: 0o700 },
       );
       if (network) {
@@ -428,6 +497,7 @@ describe.skipIf(process.platform !== 'linux')('confined launcher environment', (
         }
       }
       const namesFile = join(root, 'names');
+      const localeFile = join(root, 'locale');
       const plan: ShellReach = {
         readable: [],
         writable: [],
@@ -439,13 +509,16 @@ describe.skipIf(process.platform !== 'linux')('confined launcher environment', (
       };
       const env = {
         PATH: `${root}:/usr/bin:/bin`,
+        LC_ALL: 'tr_TR.UTF-8',
         BH_NAMES: namesFile,
+        BH_LOCALE: localeFile,
         BH_PLAN_UNSET: 'synthetic-plan-value',
         BH_PLAIN: 'synthetic-plain-value',
         DEEPSEEKBOT_AGENT_TOKEN: 'synthetic-agent-value',
         DEEPSEEKBOT_HOST: 'synthetic-host-value',
         DEEPSEEKBOT_HOST_TOKEN: 'synthetic-host-token-value',
         DSH_LATE: 'synthetic-dsh-value',
+        bh_api_key_mixed: 'synthetic-mixed-case-value',
       };
       const [command = '', ...args] = confinedArgv(plan, 'read-only', ['/bin/true'], network);
       for (const value of Object.values(env)) expect(args.join('\0')).not.toContain(value);
@@ -454,10 +527,260 @@ describe.skipIf(process.platform !== 'linux')('confined launcher environment', (
       expect(names).toContain('BH_PLAIN');
       expect(names).not.toContain('BH_PLAN_UNSET');
       expect(secretEnvNames(Object.fromEntries(names.map((name) => [name, ''])))).toEqual([]);
+      expect(readFileSync(localeFile, 'utf8')).toBe('tr_TR.UTF-8');
     } finally {
       rmSync(root, { recursive: true, force: true });
     }
   });
+
+  it('drops planned non-identifier names and matches /bin/sh on late ones', () => {
+    const root = mkdtempSync(join(homedir(), '.cache', 'bh-nonident-'));
+    try {
+      const shProbe = spawnSync('/bin/sh', ['-c', '/usr/bin/env -0 | /usr/bin/cut -z -d= -f1'], {
+        encoding: 'utf8',
+        env: { PATH: '/usr/bin:/bin', 'DSH_LATE-KEY': 'synthetic' },
+        shell: false,
+        windowsHide: true,
+      });
+      const survivesSh = shProbe.stdout.split('\0').includes('DSH_LATE-KEY');
+      writeFileSync(join(root, 'bwrap'), '#!/bin/sh\n/usr/bin/env -0 | /usr/bin/cut -z -d= -f1\n', {
+        mode: 0o700,
+      });
+      const plan: ShellReach = {
+        readable: [],
+        writable: [],
+        hidden: [],
+        tools: [],
+        home: root,
+        env: { unset: ['DSH_PLANNED-KEY'], set: {}, secretPattern: SECRET_ENV_PATTERN },
+        network: 'filtered',
+      };
+      const [command = '', ...args] = confinedArgv(plan, 'read-only', ['/bin/true'], false);
+      const result = spawnSync(command, args, {
+        encoding: 'utf8',
+        env: {
+          PATH: `${root}:/usr/bin:/bin`,
+          'DSH_PLANNED-KEY': 'synthetic',
+          'DSH_LATE-KEY': 'synthetic',
+          BH_PLAIN: 'kept',
+        },
+        timeout: 10_000,
+        shell: false,
+        windowsHide: true,
+      });
+      expect(result.status, result.stderr).toBe(0);
+      const names = result.stdout.split('\0').filter(Boolean);
+      expect(names).toContain('BH_PLAIN');
+      expect(names).not.toContain('DSH_PLANNED-KEY');
+      expect(names.includes('DSH_LATE-KEY')).toBe(survivesSh);
+    } finally {
+      rmSync(root, { recursive: true, force: true });
+    }
+  });
+
+  it('preserves stdin, cwd, quoting, unset LC_ALL and SIGTERM delivery', async () => {
+    const root = mkdtempSync(join(homedir(), '.cache', 'bh-pass-'));
+    try {
+      const plan: ShellReach = {
+        readable: [],
+        writable: [],
+        hidden: [],
+        tools: [],
+        home: root,
+        env: { unset: [], set: {}, secretPattern: SECRET_ENV_PATTERN },
+        network: 'filtered',
+      };
+      writeFileSync(
+        join(root, 'bwrap'),
+        '#!/bin/sh\n' +
+          'while [ "$#" -gt 0 ]; do [ "$1" = "--" ] && { shift; break; }; shift; done\n' +
+          'shift 5\n' +
+          'printf "cwd=%s|lc=%s|a1=%s|a2=%s|in=%s" "$(pwd)" "${LC_ALL-__UNSET__}" "$1" "$2" "$(cat)"\n',
+        { mode: 0o700 },
+      );
+      const [cmd1 = '', ...args1] = confinedArgv(
+        plan,
+        'read-only',
+        ["two words 'q'", '-flag $BH_PLAIN'],
+        false,
+      );
+      const pass = spawnSync(cmd1, args1, {
+        encoding: 'utf8',
+        cwd: root,
+        input: 'hello stdin',
+        env: { PATH: `${root}:/usr/bin:/bin`, BH_PLAIN: 'plain' },
+        timeout: 10_000,
+        shell: false,
+        windowsHide: true,
+      });
+      expect(pass.status, pass.stderr).toBe(0);
+      expect(pass.stdout).toBe(
+        `cwd=${root}|lc=__UNSET__|a1=two words 'q'|a2=-flag $BH_PLAIN|in=hello stdin`,
+      );
+
+      writeFileSync(
+        join(root, 'bwrap'),
+        "#!/bin/sh\ntrap 'echo got-term; exit 0' TERM\necho ready\nwhile :; do sleep 1; done\n",
+      );
+      chmodSync(join(root, 'bwrap'), 0o700);
+      const [cmd2 = '', ...args2] = confinedArgv(plan, 'read-only', ['/bin/true'], false);
+      const output = await new Promise<{ code: number | null; stdout: string }>(
+        (resolve, reject) => {
+          const child = spawn(cmd2, args2, {
+            env: { PATH: `${root}:/usr/bin:/bin` },
+            shell: false,
+            windowsHide: true,
+            stdio: ['ignore', 'pipe', 'pipe'],
+          });
+          let stdout = '';
+          child.stdout.setEncoding('utf8');
+          child.stdout.on('data', (chunk: string) => {
+            stdout += chunk;
+            if (stdout.includes('ready')) child.kill('SIGTERM');
+          });
+          child.once('error', reject);
+          child.once('close', (code) => resolve({ code, stdout }));
+        },
+      );
+      expect(output.code).toBe(0);
+      expect(output.stdout).toContain('got-term');
+    } finally {
+      rmSync(root, { recursive: true, force: true });
+    }
+  });
+
+  it.each([
+    { network: false, available: true },
+    { network: true, available: status.network },
+  ])(
+    'reports missing and failing bwrap as runner failures (network=$network)',
+    ({ network, available }) => {
+      if (!available) return;
+      const root = mkdtempSync(join(homedir(), '.cache', 'bh-bwrap-fail-'));
+      try {
+        const f = fixture(root);
+        const planResult = memberExecutionPlan(f.core, f.dsh, 'ada-chat', {
+          ...nodeShellReachHost,
+          tmpdir: '/tmp',
+          env: { PATH: '/usr/bin:/bin' },
+        });
+        if (planResult.kind !== 'plan') throw new Error(planResult.kind);
+        const confined = confineMemberCommand(
+          planResult.plan,
+          ['/bin/true'],
+          { mode: 'read-only', workspaceRoot: f.work.alpha, sessionId: 'ada-chat' },
+          { enforcement: network ? 'full' : 'partial', filesystem: true, network, missing: [] },
+        );
+
+        const noBwrapBin = join(root, 'no-bwrap');
+        mkdirSync(noBwrapBin);
+        linkTools(noBwrapBin, [
+          'env',
+          'sed',
+          'grep',
+          'mktemp',
+          'mkfifo',
+          'readlink',
+          'sleep',
+          'rm',
+          'kill',
+          'unshare',
+          'slirp4netns',
+          'nft',
+          'ip',
+        ]);
+        const missingEnv = { PATH: noBwrapBin, TMPDIR: root };
+        const missing = spawnSync(confined.argv[0]!, confined.argv.slice(1), {
+          encoding: 'utf8',
+          env: missingEnv,
+          timeout: 10_000,
+          shell: false,
+          windowsHide: true,
+        });
+        const mainInner = [
+          'bwrap',
+          ...bwrapArgs(planResult.plan, 'read-only', network),
+          '--',
+          '/bin/sh',
+          '-c',
+          ENV_SCRUB,
+          'bh-scrub',
+          planResult.plan.env.secretPattern,
+          '/bin/true',
+        ];
+        const mainArgv = network
+          ? ['/bin/sh', '-c', NETWORK_RUNNER, 'bh-confine', NETWORK_RULES, ...mainInner]
+          : mainInner;
+        const mainMissing = spawnSync(mainArgv[0]!, mainArgv.slice(1), {
+          encoding: 'utf8',
+          env: missingEnv,
+          timeout: 10_000,
+          shell: false,
+          windowsHide: true,
+        });
+        const detected = (res: typeof missing, argv0: string) =>
+          res.error !== undefined
+            ? isRunnerSpawnFailure(res.error, argv0, f.work.alpha)
+            : classifyRunnerFailure(res.status, res.stderr, confined.runnerFailureRules) !==
+              undefined;
+        expect(detected(missing, confined.argv[0]!)).toBe(true);
+        expect(detected(mainMissing, mainArgv[0]!)).toBe(true);
+        expect(missing.status).toBe(127);
+        expect(missing.stderr).toMatch(/bwrap: .*not found/iu);
+        if (network) {
+          expect(missing.status).toBe(mainMissing.status);
+          expect(mainMissing.stderr).toMatch(/bwrap: .*not found/iu);
+        } else {
+          expect(mainMissing.status).toBeNull();
+          expect(mainMissing.error).toMatchObject({ code: 'ENOENT' });
+        }
+        expect(matchesSignature(missing.status, missing.stderr, confined.denialSignatures)).toBe(
+          false,
+        );
+
+        const failBin = join(root, 'fail-bwrap');
+        mkdirSync(failBin);
+        writeFileSync(
+          join(failBin, 'bwrap'),
+          '#!/bin/sh\necho "bwrap: synthetic permission denied" >&2\nexit 1\n',
+          { mode: 0o700 },
+        );
+        const failEnv = { PATH: `${failBin}:/usr/bin:/bin`, TMPDIR: root };
+        const failing = spawnSync(confined.argv[0]!, confined.argv.slice(1), {
+          encoding: 'utf8',
+          env: failEnv,
+          timeout: 10_000,
+          shell: false,
+          windowsHide: true,
+        });
+        const mainFailing = spawnSync(mainArgv[0]!, mainArgv.slice(1), {
+          encoding: 'utf8',
+          env: failEnv,
+          timeout: 10_000,
+          shell: false,
+          windowsHide: true,
+        });
+        expect(failing.status).toBe(mainFailing.status);
+        expect(failing.status).toBe(1);
+        expect(failing.stderr).toBe(mainFailing.stderr);
+        expect(detected(failing, confined.argv[0]!)).toBe(true);
+        expect(matchesSignature(failing.status, failing.stderr, confined.denialSignatures)).toBe(
+          true,
+        );
+        expect(
+          classifyRunnerFailure(failing.status, failing.stderr, confined.runnerFailureRules),
+        ).toEqual(
+          classifyRunnerFailure(
+            mainFailing.status,
+            mainFailing.stderr,
+            confined.runnerFailureRules,
+          ),
+        );
+      } finally {
+        rmSync(root, { recursive: true, force: true });
+      }
+    },
+  );
 });
 
 it.runIf(process.env['BOTHARNESS_REQUIRE_CONFINEMENT'] === '1')(

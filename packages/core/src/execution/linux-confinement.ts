@@ -82,33 +82,9 @@ printf 'go\n' > "$dir/go"
 wait "$child"
 `;
 
-export const ENV_SCRUB = String.raw`for name in $(env | sed -n 's/^\([A-Za-z_][A-Za-z0-9_]*\)=.*/\1/p' | grep -Ei "$1"); do unset "$name" 2>/dev/null; done
+export const ENV_SCRUB = String.raw`for name in $(env | LC_ALL=C sed -n 's/^\([A-Za-z_][A-Za-z0-9_]*\)=.*/\1/p' | LC_ALL=C grep -Ei "$1"); do unset "$name" 2>/dev/null; done
 shift
 exec "$@"
-`;
-
-const LAUNCH_ENV_SCRUB = `set -- "$(
-  LC_ALL=C
-  shopt -s nocasematch
-  while IFS= read -r -d '' entry; do
-    if [[ -z $entry ]]; then
-      printf '%s' ' "$@"'
-      exit
-    fi
-    name=\${entry%%=*}
-    if [[ $name =~ $1 ]]; then
-      printf ' %q' "--unset=$name"
-    fi
-  done < <(/usr/bin/env -0 && printf '\\0')
-)" "\${@:2}"
-case $1 in
-  *' "$@"')
-    eval "shift; set -- $1"
-    exec /usr/bin/env "$@"
-    ;;
-esac
-echo "bh-confine: cannot read the launch environment" >&2
-exit 125
 `;
 
 export function bwrapArgs(
@@ -172,14 +148,13 @@ export function confinedArgv(
     ? ['/bin/sh', '-c', NETWORK_RUNNER, 'bh-confine', NETWORK_RULES, ...inner]
     : inner;
   return [
-    '/bin/bash',
-    '-p',
+    '/usr/bin/env',
+    ...plan.env.unset.flatMap((name) => ['-u', name]),
+    '/bin/sh',
     '-c',
-    LAUNCH_ENV_SCRUB,
-    'bh-launch',
+    ENV_SCRUB,
+    'bh-scrub',
     plan.env.secretPattern,
-    ...plan.env.unset.map((name) => `--unset=${name}`),
-    '--',
     ...launcher,
   ];
 }
