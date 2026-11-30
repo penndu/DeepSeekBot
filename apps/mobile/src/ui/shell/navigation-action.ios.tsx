@@ -16,6 +16,7 @@ import {
   NavigationActionPressable,
   type NavigationActionProps,
 } from './navigation-action-pressable';
+import { navigationSurface } from './navigation-surface';
 
 export function NavigationAction(props: NavigationActionProps) {
   return props.close || props.search ? (
@@ -29,12 +30,20 @@ function NavigationGlassAction({ size, label, search, disabled, onPress }: Navig
   const theme = useDesignTheme();
   const glass = Number.parseInt(String(Platform.Version), 10) >= 26;
   return (
-    <Host key={theme.scheme} style={{ width: size, height: size }} colorScheme={theme.scheme}>
+    <Host
+      key={theme.scheme}
+      style={{
+        width: size,
+        height: size,
+        ...navigationSurface(theme),
+      }}
+      colorScheme={theme.scheme}
+    >
       <Button
         onPress={onPress}
         modifiers={[
           ...(disabled ? [disabledModifier(true)] : []),
-          buttonStyle(glass ? 'glass' : 'bordered'),
+          buttonStyle(glass ? 'glass' : 'plain'),
           buttonBorderShape('circle'),
           accessibilityLabel(label),
           foregroundStyle(theme.color.fg),
