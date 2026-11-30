@@ -1,4 +1,5 @@
 import { useDesignTheme, type DesignTheme } from '../design/theme';
+import { BarSymbol, hasBarSymbol } from './bar-symbol';
 import {
   ActivityFilterIcon,
   ArchiveIcon,
@@ -56,5 +57,6 @@ export function HeaderIconGlyph({ icon, selected }: { icon: HeaderIcon; selected
   const { Glyph, size } = glyphs[icon];
   const color =
     selected === true ? theme.color.accent : icon === 'clear' ? theme.color.muted : theme.color.fg;
+  if (hasBarSymbol(icon)) return <BarSymbol icon={icon} color={color} />;
   return <Glyph color={color} size={size(theme)} />;
 }

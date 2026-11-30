@@ -134,7 +134,10 @@ describe('macOS Local Computer', () => {
       platform: 'linux',
       arch: 'ia32',
     });
-    expect(await provider.probe()).toMatchObject({ available: false });
+    expect(await provider.probe()).toMatchObject({
+      available: false,
+      issue: { code: 'unsupported-host', platform: 'linux', arch: 'ia32' },
+    });
   });
 
   it('refuses an incorrect download checksum before extraction or executable launch', async () => {

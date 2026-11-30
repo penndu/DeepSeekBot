@@ -1,0 +1,3 @@
+// Vitest Snapshot v1, https://vitest.dev/guide/snapshot.html
+
+exports[`answer-only pairing settles the original native question, with actual actor and one canonical answer 1`] = `"{"requestId":"<id-1>","reference":"<id-1>","questions":[{"id":"choice","question":"Choose a branch","options":[{"label":"main","description":"Current"}]},{"id":"notes","question":"What should I remember?"}],"status":"pending","detail":"Choose answers or enter your own, then Submit / 选择或填写答案后提交。\\nYou may also reply to this card with letters such as A or A C, or 1A 2B for several questions. / 也可回复此卡片：字母如 A、A C，多题写成 1A 2B。"}"`;
