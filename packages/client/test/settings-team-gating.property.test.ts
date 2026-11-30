@@ -33,6 +33,8 @@ const HOST_WRITES: Readonly<Record<string, readonly string[]>> = {
   'im-defaults': ['messagingDefaultsSet'],
   team: ['memberPasswordChange', 'memberDeviceRevoke'],
   'environment-models': ['onboardingModel', 'modelPresetCreate', 'modelPresetUpdate'],
+  'auto-approval': ['approvalReviewerModelSet'],
+  'environment-approvals': ['approvalReviewerModelSet'],
   'environment-connections': [],
 };
 

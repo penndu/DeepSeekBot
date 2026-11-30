@@ -158,11 +158,13 @@ describe('granting rules in the UI', () => {
         'privateContent.view',
         'models.configure',
         'modelSources.manage',
+        'approvals.reviewer',
       ],
     };
     expect(canGrant(admin, 'usage.view')).toBe(true);
     expect(canGrant(admin, 'models.configure')).toBe(true);
     expect(canGrant(admin, 'modelSources.manage')).toBe(false);
+    expect(canGrant(admin, 'approvals.reviewer')).toBe(false);
     expect(canGrant(admin, 'audit.view')).toBe(false);
     expect(canGrant(admin, 'privateContent.view')).toBe(false);
     expect(canGrantAll({ owner: true, permissions: [] }, ['privateContent.view'])).toBe(true);

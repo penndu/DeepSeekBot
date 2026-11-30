@@ -197,6 +197,32 @@ export const en = {
   autoApprovalOffHint: 'You approve each card',
   autoApprovalFooter:
     "A reviewer answers this Bot's approvals by the template. Anything it is unsure about still comes to you.",
+  reviewerModel: {
+    title: 'Reviewer model',
+    follow: (model: string) => `Follow Host (${model})`,
+    followEach: 'each Bot’s own model',
+    followUnavailable: 'unavailable',
+    own: 'Use this Bot’s own model',
+    ownName: 'this Bot’s own model',
+    pick: 'Choose a model',
+    missing: (model: string) => `${model} (unavailable)`,
+    source: {
+      host: (model: string) => `Now ${model}, following the Host.`,
+      own: (model: string) => `Now ${model}, this Bot’s own model.`,
+      picked: (model: string) => `Now ${model}, set for this Bot.`,
+      fallback: (model: string) =>
+        `Your choice is unavailable now, so the Host setting is used: ${model}.`,
+      unavailable: (_model: string) =>
+        'The reviewer model is unavailable now, so every approval goes to you as a card.',
+    },
+    readFailed: 'Could not read the reviewer model.',
+    refused: {
+      permission: 'You can’t manage reviewer models. Ask the Owner to turn this on.',
+      models: 'You can’t use configured models. Ask the Owner to turn this on.',
+      model: 'You or this Bot’s Owner can’t use this model. Choose another.',
+      bot: 'This Bot can’t be found, or you can no longer manage it.',
+    },
+  },
   autoApprovalCautious: 'Cautious',
   autoApprovalCautiousHint:
     'Allows reading and planning. Asks you before anything leaves the computer.',
@@ -388,6 +414,30 @@ export const zh: typeof en = {
   autoApprovalUnavailable: (name: string) => `${name}（不可用）`,
   autoApprovalOffHint: '每张卡片由你批准',
   autoApprovalFooter: '审批员按模板替你处理此 Bot 的审批，拿不准的仍交给你。',
+  reviewerModel: {
+    title: '审批模型',
+    follow: (model: string) => `跟随 Host（${model}）`,
+    followEach: '每个 Bot 自己的模型',
+    followUnavailable: '不可用',
+    own: '使用这个 Bot 自己的模型',
+    ownName: '这个 Bot 自己的模型',
+    pick: '指定模型',
+    missing: (model: string) => `${model}（不可用）`,
+    source: {
+      host: (model: string) => `现在用 ${model}，跟随 Host。`,
+      own: (model: string) => `现在用 ${model}，这个 Bot 自己的模型。`,
+      picked: (model: string) => `现在用 ${model}，单独指定。`,
+      fallback: (model: string) => `选的模型现在不可用，先用 Host 的设置：${model}。`,
+      unavailable: (_model: string) => '审批模型现在不可用，所有审批都会发卡片给你。',
+    },
+    readFailed: '读取审批模型失败。',
+    refused: {
+      permission: '你没有管理审批模型的权限，找 Owner 开启。',
+      models: '你没有使用模型的权限，找 Owner 开启。',
+      model: '你或这个 Bot 的 Owner 不能用这个模型，换一个。',
+      bot: '找不到这个 Bot，或者你已经不能管理它。',
+    },
+  },
   autoApprovalCautious: '谨慎',
   autoApprovalCautiousHint: '允许读取和规划，离开这台电脑的操作都问你。',
   autoApprovalGetWorkDone: '把活干完',

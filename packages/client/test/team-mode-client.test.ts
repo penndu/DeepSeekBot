@@ -11,7 +11,7 @@ import {
   validUsername,
 } from '../src/client/team-bridge.js';
 import { en, zh } from '../src/client/locale.js';
-import { settingsSectionVisible } from '../src/client/settings-catalog.js';
+import { settingsSectionVisible, settingsSectionWritable } from '../src/client/settings-catalog.js';
 import { renderTeamSignInPage } from '@botharness/host-client/shared/team-sign-in-page';
 
 const viewer = {
@@ -175,6 +175,26 @@ describe('member view of Bot settings', () => {
       'auto-approval',
     ])
       expect(settingsSectionVisible(id, member)).toBe(false);
+  });
+
+  it('opens auto approval to members who hold the reviewer permission', () => {
+    const viewer = (permissions: string[]) => ({
+      member: true,
+      team: {
+        humanId: 'ann',
+        kind: 'member' as const,
+        displayName: 'Ann',
+        mustChangePassword: false,
+        owner: false,
+        permissions,
+        roleIds: [],
+      },
+    });
+    for (const id of ['auto-approval', 'environment-approvals']) {
+      expect(settingsSectionVisible(id, viewer(['approvals.reviewer']))).toBe(true);
+      expect(settingsSectionWritable(id, viewer(['approvals.reviewer']))).toBe(true);
+      expect(settingsSectionVisible(id, viewer(['approvals.opaqueTools']))).toBe(false);
+    }
   });
 
   it('shows the isolation trial notice only while Team mode is in trial', () => {

@@ -26,6 +26,7 @@ export type SlotPickerRequest =
       title: string;
       current: SessionModelChoice | null | undefined;
       presets?: SlotPresets | undefined;
+      apiOnly?: boolean;
       onPick(choice: SessionModelChoice | null): Promise<void>;
     }
   | {
@@ -50,6 +51,12 @@ export interface SlotPresets {
 }
 
 const PRESET_KEY = 'preset:';
+
+function slotSection(request: SlotPickerRequest, id: string): boolean {
+  return request.kind === 'main'
+    ? request.apiOnly !== true || id === 'api'
+    : request.groups || id !== 'groups';
+}
 
 export function useSlotPicker(host: HostCall | undefined, hostId: string | undefined) {
   const t = useStrings();
@@ -95,7 +102,7 @@ export function useSlotPicker(host: HostCall | undefined, hostId: string | undef
       mode: 'slot',
     })
       .filter((section) => section.id !== 'default')
-      .filter((section) => request.kind === 'main' || request.groups || section.id !== 'groups')
+      .filter((section) => slotSection(request, section.id))
       .map((section) =>
         request.kind === 'add'
           ? { ...section, rows: section.rows.filter((row) => !request.taken.includes(row.key)) }
@@ -284,8 +291,8 @@ export function useSlotPicker(host: HostCall | undefined, hostId: string | undef
                 },
               ]
             : []),
-          ...sessionModelSkeleton(false, strings, 'slot').filter(
-            (section) => request.kind === 'main' || request.groups || section.id !== 'groups',
+          ...sessionModelSkeleton(false, strings, 'slot').filter((section) =>
+            slotSection(request, section.id),
           ),
         ]}
         filters={filters.map((entry) => ({

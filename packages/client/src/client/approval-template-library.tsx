@@ -41,6 +41,7 @@ import type { BotHarnessTranslate } from './locale.js';
 import { LoadingSkeleton } from './loading-skeleton.js';
 import { useMountedResource } from './mounted-resource.js';
 import type { ClientState, ClientStore } from './store.js';
+import { currentTeamMode } from './team-state.js';
 
 function currentTemplateBot(state: ClientState): string | undefined {
   const selection = state.selection;
@@ -259,6 +260,7 @@ export function ApprovalTemplateLibrarySettings({
   const { bots } = useClientFields(TEMPLATE_LIBRARY_FIELDS, store);
   const currentBotSlug = useStoreSlice(store, currentTemplateBot);
   const currentBot = bots.find((bot) => bot.slug === (requestedBot ?? currentBotSlug));
+  const viewer = currentTeamMode(call)?.viewer;
 
   const reload = async () => {
     const generation = ++reloadGeneration.current;
@@ -778,6 +780,7 @@ export function ApprovalTemplateLibrarySettings({
     );
   })();
 
+  if (viewer?.owner === false) return <></>;
   return (
     <>
       <SettingsSection

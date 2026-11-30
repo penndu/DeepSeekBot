@@ -6,7 +6,10 @@ A Bot inherits the optional global default, selects one complete shared template
 
 - `packages/core/src/prompts/prompt-settings.ts`
 - `packages/core/src/features/approvals/{plugin,reviewer-model-methods,rpc}.ts`
-- `packages/client/src/client/{approval-template-*,approval-reviewer-model-setting}.tsx`
+- `packages/client/src/client/{approval-template-*,approval-reviewer-model-setting,bot-approval-reviewer-setting}.tsx`
+- `packages/client/src/client/reviewer-model-choice.ts`
+- `packages/host-client/src/approval-reviewer.ts`
+- `apps/mobile/src/ui/chat/reviewer-rows.ts`
 - `packages/core/src/cli/cli-approval-{templates,reviewer}.ts`
 - `packages/core/src/workspaces/approval-{template,reviewer}*.ts`
 
@@ -25,7 +28,7 @@ A Bot inherits the optional global default, selects one complete shared template
 - `select`: Channel settings → Auto approval, or composer Workspace Grants panel → Auto approval, uses the same DSH Select. Inheritance shows its effective global source. Specific selection replaces global; Off retains deterministic rules.
 - `mobile`: Bot profile → Settings → Permissions → Workspace grants → Auto approval template, inside the existing iOS sheet / Android `ModalBottomSheet`. Inherit global shows the resolved global template (or Off); selecting Off then Inherit global writes null then @global through the same Host owner. Legacy Hosts without a global-selection field retain their supported choices.
 - `reviewer`: a covered call leaves an auto-approved record with template identity/version; an uncovered or failed review posts a Human card with the reason and captured version when available. No new model rejection or rejection pause occurs.
-- `reviewer-model`: The Owner grants `approvals.reviewer` through a custom role. Authorized Humans can set the Host reviewer and overrides for Bots they manage. The CLI reads the stored override and the effective source.
+- `reviewer-model`: The Owner grants `approvals.reviewer` through a custom role. Authorized Humans can set the Host reviewer and overrides for Bots they manage. The CLI reads the stored override and the effective source. The Web Host row is Settings → Auto approval; the Bot row is Channel settings → Auto approval → Reviewer model; the phone row is Bot profile → Settings → Permissions → Workspace grants → Reviewer model. Humans without the permission, and grant holders on a Bot they do not manage, see no row.
 - `delete`: custom template → Delete opens a read-only impact preview. It lists visible direct/global users plus protected private-reference count and the resulting global template/Off/unavailable state. Confirming its revision switches direct users to inherit and clears a deleted global default. Stale references/policy/content require a fresh preview and another confirmation. Failed reads do not delete or change choices.
 - `guard`: effective template/global/Bot policy changes bypass Full Access and model review, retaining Human or explicit management-scope authorization and execution fences (ADR-0249).
 
@@ -44,6 +47,13 @@ Use an isolated Host and its own authenticated CLI. Confirm health and Client co
 5. Edit/switch during an injected Reviewer wait at the Channel Tool Approval seam: this Review retains the old identity/version, the next uses the new one. Missing/unreadable template or model timeout/malformed response posts Human with a reason, even if diagnostics fail. Check canonical Channel records and developer logs.
 6. Create a custom template and an explicit user, an inherited user, another specific user and an Off control. Preview deletion through CLI and Client without mutation; confirm after checking all effects. With another global default, direct users inherit it. Delete the global default: clear it and leave inheritors inherited with Reviewer off. Change refs/content/global between preview and confirmation: refusal and refreshed impact, no replay. Keep an existing Human review pending across deletion and verify its captured template/version on settlement. Saved rules and Full Access do not change.
 7. Exercise a policy-management approval under Full Access; Reviewer calls remain zero and only Human or an explicit management rule can authorize effects. Revoke the rule before execution and verify refusal.
+
+### Reviewer model UI
+
+1. As the Owner, set the Host reviewer in Settings → Auto approval, then open a Bot's Auto approval page. The row reads Follow Host with the Host value. Choose the Bot's own model, then a model from the same picker, and read each back with `bot-approval-reviewer-model <bot>`.
+2. Remove the chosen model from the catalog and reopen the page: the row warns that the Host setting is used.
+3. Sign in as a member without `approvals.reviewer`: the settings section and the Bot row are absent. Grant the permission through a custom role: the section shows only the Reviewer model row, and the Bot row appears on Bots the member manages.
+4. Revoke the permission while the row is open and choose another model: the refusal text shows and the control locks.
 
 ### Reviewer model CLI
 

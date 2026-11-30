@@ -31,6 +31,7 @@ function entry(
 
 const ANYONE = ['any', 'any'] as const;
 const OWNER = ['owner', 'owner'] as const;
+const REVIEWER = ['approvals.reviewer', 'approvals.reviewer'] as const;
 
 const ENTRIES: readonly SettingsCatalogEntry[] = [
   entry('appearance', 'palette', 'botSettings.section.appearance', 'device', ANYONE, [
@@ -84,7 +85,7 @@ const ENTRIES: readonly SettingsCatalogEntry[] = [
     ['any', 'models.configure'],
     ['model-presets', 'model-preset-update', 'model-group-update'],
   ),
-  entry('auto-approval', 'shield-check', 'botSettings.section.autoApproval', 'host', OWNER, [
+  entry('auto-approval', 'shield-check', 'botSettings.section.autoApproval', 'host', REVIEWER, [
     'approval-reviewer-model-set',
     'approval-template-global-set',
   ]),
@@ -169,7 +170,7 @@ const ENTRIES: readonly SettingsCatalogEntry[] = [
     'shield-check',
     'botSettings.section.autoApproval',
     'host',
-    OWNER,
+    REVIEWER,
     ['approval-reviewer-model-set', 'approval-template-global-set'],
   ),
   entry('environment-prompts', 'file-text', 'botSettings.section.prompts', 'host', OWNER, [
