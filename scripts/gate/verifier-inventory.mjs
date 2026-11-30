@@ -121,11 +121,27 @@ const CHECKED_DATA = [
   /^\.(?:github|claude|agents)\//,
   ...SUBJECT_PATTERNS,
 ];
-const OTHER_CHECK = /execve\([^\n]*(?:oxlint|\/tsc\b|tsgolint)/;
+const OTHER_CHECK = /execve\([^\n]*(?:oxlint|\/tsc\b|tsgolint|scripts\/)/;
 const GIT_REVISION_PATH = /^[\w./-]+:/;
 const IMPORT_PROBE = /\.[cm]?[jt]sx?\.(json|node)$|\.d\.[cm]?ts$/;
 const CONFIG_LIKE = /^\.|\.config\./;
 const HARMLESS_LOOKUPS = new Set(['package.json', '.mailmap']);
+
+function joinSplitCalls(strace) {
+  const started = new Map();
+  const lines = [];
+  for (const line of strace.split('\n')) {
+    const pid = /^\d+/.exec(line)?.[0] ?? '';
+    const resumed = /<\.\.\. \w+ resumed>(.*)$/.exec(line);
+    if (line.endsWith('<unfinished ...>'))
+      started.set(pid, line.slice(0, -'<unfinished ...>'.length));
+    else if (resumed && started.has(pid)) {
+      lines.push(started.get(pid) + resumed[1]);
+      started.delete(pid);
+    } else lines.push(line);
+  }
+  return lines;
+}
 
 export function lookupProblems({ strace, root, tracked, inventory }) {
   const listed = [...inventory.inputs, ...inventory.records].map((path) => posix.basename(path));
@@ -135,7 +151,7 @@ export function lookupProblems({ strace, root, tracked, inventory }) {
   const formatsEveryFile = /execve\([^\n]*oxfmt[^\n]*--check/.test(strace);
   if (formatsEveryFile && OTHER_CHECK.test(strace))
     return ['one log holds format:check and another check; record each check in its own log'];
-  for (const line of strace.split('\n')) {
+  for (const line of joinSplitCalls(strace)) {
     const call = CALL_PATTERN.exec(line);
     if (!call) continue;
     const [, syscall, target, result] = call;
