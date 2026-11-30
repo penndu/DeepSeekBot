@@ -14,7 +14,7 @@ import { backfillBotBanners, syncBotDescriptor } from '../src/bots/bot-descripto
 import { createBotZipHttp } from '../src/bots/bot-zip-http.js';
 import { readSharedBanner } from '../src/bots/shared-presentation.js';
 import { readZip } from '../src/bots/zip-archive.js';
-import { parseBotDescriptor } from '../src/marketplace/descriptor.js';
+import { parseBotDescriptor } from '../src/bots/descriptor.js';
 import { ensureMemoryRepository } from '../src/memory/repository.js';
 import { createTestRegistry } from './registry-fixture.js';
 import { createTempRoot } from './helpers.js';

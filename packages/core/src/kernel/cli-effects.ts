@@ -267,6 +267,7 @@ export const CLI_EFFECTS = {
   devices: { effects: read, brokerRead: true },
   'devices-watch': { effects: read, brokerRead: true },
   'diagnostic-log-record': { effects: write, brokerRead: false },
+  'database-check': { effects: read, brokerRead: false },
   'diagnostic-logs': { effects: read, brokerRead: false },
   'diagnostic-logs-export': { effects: write, brokerRead: false },
   dm: { effects: write, brokerRead: false },

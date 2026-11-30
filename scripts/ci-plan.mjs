@@ -108,7 +108,7 @@ export const RULES = [
     RELEASE,
   ),
   full('scripts/ci-plan.mjs', 'This test plan and the Human merge guardrail paths', MERGE_POLICY),
-  full('scripts/ci-plan-index.mjs', 'Path and import tracing behind the test plan'),
+  full('scripts/ci-plan-index.mjs', 'Path and import tracing behind the test plan', MERGE_POLICY),
   full('scripts/ci-affected.mjs', 'Affected test selection and execution'),
   related(
     'packages/core/src/{database/owner,database/schema*,attachments/legacy-migration}.ts',
@@ -287,6 +287,12 @@ export const RULES = [
     'Mobile app prose, agent rules and ignores',
   ),
   related('scripts/test/**', 'Script tests'),
+  related(
+    'scripts/gate/**',
+    'Self-hosted Merge Gate coordinator, client and image',
+    false,
+    MERGE_POLICY,
+  ),
   related('scripts/windows-lock-probe-native/**', 'Windows console observer'),
   related('.github/workflows/readme-status.yml', 'README status collection and publication'),
   related('docs/assets/readme/pixel/source/**', 'README renderer source geometry and licenses'),

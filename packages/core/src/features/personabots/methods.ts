@@ -39,7 +39,7 @@ import {
   MAX_DESCRIPTOR_BIO_LENGTH,
   MAX_DESCRIPTOR_TAG_LENGTH,
   MAX_DESCRIPTOR_TAGS,
-} from '../../marketplace/descriptor.js';
+} from '../../bots/descriptor.js';
 
 import { botAvatarUrl } from '../../bots/avatar-http.js';
 import { botBannerSummary } from '../../bots/banner-http.js';
