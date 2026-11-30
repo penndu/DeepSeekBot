@@ -134,18 +134,25 @@ it('immediately renews a held poll when the Host omits short-poll support', asyn
   }
 });
 
-it('keeps polling when the Worker neither ticks nor reports an error', async () => {
+function stubPollWorkers() {
+  const workers: PollWorker[] = [];
+  class PollWorker {
+    onmessage: (() => void) | null = null;
+    postMessage = vi.fn();
+    terminate = vi.fn();
+
+    constructor() {
+      workers.push(this);
+    }
+  }
+  vi.stubGlobal('Worker', PollWorker);
+  return workers;
+}
+
+it('polls again within the lease when a Worker neither ticks nor reports an error', async () => {
   vi.useFakeTimers();
   vi.stubGlobal('location', { protocol: 'dsh-app:' });
-  const postMessage = vi.fn();
-  const terminate = vi.fn();
-  vi.stubGlobal(
-    'Worker',
-    class {
-      postMessage = postMessage;
-      terminate = terminate;
-    },
-  );
+  const workers = stubPollWorkers();
   const actions: string[] = [];
   vi.stubGlobal('fetch', async (_path: string, init: RequestInit) => {
     const { action } = JSON.parse(String(init.body));
@@ -158,15 +165,92 @@ it('keeps polling when the Worker neither ticks nor reports an error', async () 
   try {
     await vi.advanceTimersByTimeAsync(0);
     expect(actions).toEqual(['register', 'poll']);
-    expect(postMessage).toHaveBeenCalledTimes(1);
-    await vi.advanceTimersByTimeAsync(4450);
+    expect(workers[0]?.postMessage).toHaveBeenCalledTimes(1);
+    await vi.advanceTimersByTimeAsync(4300);
     expect(actions).toEqual(['register', 'poll', 'poll']);
-    expect(terminate).toHaveBeenCalledTimes(1);
-    await vi.advanceTimersByTimeAsync(2300);
-    expect(actions).toEqual(['register', 'poll', 'poll', 'poll']);
-    expect(postMessage).toHaveBeenCalledTimes(1);
+    expect(workers[0]?.terminate).toHaveBeenCalledTimes(1);
+    expect(workers[1]?.postMessage).toHaveBeenCalledTimes(1);
   } finally {
     stop();
+  }
+});
+
+it('keeps the Worker for a five millisecond burst tick that is 300 ms late', async () => {
+  vi.useFakeTimers();
+  const workers = stubPollWorkers();
+  const abort = new AbortController();
+  const tick = createAppearancePollTick(abort.signal);
+  try {
+    const first = tick.wait(5);
+    await vi.advanceTimersByTimeAsync(305);
+    expect(workers[0]?.terminate).not.toHaveBeenCalled();
+    workers[0]?.onmessage?.();
+    await first;
+    const second = tick.wait(5);
+    expect(workers).toHaveLength(1);
+    expect(workers[0]?.postMessage).toHaveBeenCalledTimes(2);
+    workers[0]?.onmessage?.();
+    await second;
+  } finally {
+    abort.abort();
+  }
+});
+
+it('replaces a missed Worker, ignores its late tick and resets the misses on recovery', async () => {
+  vi.useFakeTimers();
+  const workers = stubPollWorkers();
+  const abort = new AbortController();
+  const tick = createAppearancePollTick(abort.signal);
+  const miss = async () => {
+    const wait = tick.wait(5);
+    await vi.advanceTimersByTimeAsync(2010);
+    await wait;
+  };
+  try {
+    const initial = tick.wait(5);
+    const oldTick = workers[0]?.onmessage;
+    await vi.advanceTimersByTimeAsync(2010);
+    await initial;
+    const settled = vi.fn();
+    const recovery = tick.wait(5).then(settled);
+    expect(workers).toHaveLength(2);
+    oldTick?.();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(settled).not.toHaveBeenCalled();
+    workers[1]?.onmessage?.();
+    await recovery;
+    await miss();
+    await miss();
+    const next = tick.wait(5);
+    expect(workers).toHaveLength(4);
+    workers[3]?.onmessage?.();
+    await next;
+  } finally {
+    abort.abort();
+  }
+});
+
+it('uses the page timer after three consecutive Worker misses', async () => {
+  vi.useFakeTimers();
+  const workers = stubPollWorkers();
+  const abort = new AbortController();
+  const tick = createAppearancePollTick(abort.signal);
+  try {
+    for (let round = 0; round < 3; round++) {
+      const wait = tick.wait(25);
+      await vi.advanceTimersByTimeAsync(2030);
+      await wait;
+      expect(workers[round]?.terminate).toHaveBeenCalledTimes(1);
+    }
+    const settled = vi.fn();
+    const next = tick.wait(25).then(settled);
+    expect(workers).toHaveLength(3);
+    await vi.advanceTimersByTimeAsync(24);
+    expect(settled).not.toHaveBeenCalled();
+    await vi.advanceTimersByTimeAsync(1);
+    await next;
+  } finally {
+    abort.abort();
   }
 });
 
@@ -174,6 +258,7 @@ it('keeps using the Worker when its tick is queued alongside the page timer', as
   vi.useFakeTimers();
   const terminate = vi.fn();
   const postMessage = vi.fn();
+  const handlers: Array<() => void> = [];
   vi.stubGlobal(
     'Worker',
     class {
@@ -182,7 +267,8 @@ it('keeps using the Worker when its tick is queued alongside the page timer', as
 
       postMessage(delay: number) {
         postMessage(delay);
-        setTimeout(() => setTimeout(() => this.onmessage?.(), delay * 2 - 1), 1);
+        if (this.onmessage) handlers.push(this.onmessage);
+        setTimeout(() => setTimeout(() => this.onmessage?.(), delay + 2000), 1);
       }
     },
   );
@@ -192,9 +278,13 @@ it('keeps using the Worker when its tick is queued alongside the page timer', as
     const first = tick.wait(2000);
     await vi.advanceTimersByTimeAsync(4001);
     await first;
-    const second = tick.wait(2000);
+    const settled = vi.fn();
+    const second = tick.wait(2000).then(settled);
     expect(postMessage).toHaveBeenCalledTimes(2);
     expect(terminate).not.toHaveBeenCalled();
+    handlers[0]?.();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(settled).not.toHaveBeenCalled();
     await vi.advanceTimersByTimeAsync(4001);
     await second;
   } finally {
