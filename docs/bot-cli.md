@@ -657,6 +657,11 @@ paired iPhone to unlock it.
 
 For Computer targets that use the legacy frame viewer, `computer-frame` saves the desktop picture to an absolute path and reports its size, `mimeType` (`image/jpeg`, or `image/png` when the Host cannot encode JPEG), `seq` and target. It is the same frame a paired phone polls from `GET /api/computer/frame?after=<seq>`, which waits for the screen to change and answers 204 when it stays the same. `computer-input --args-stdin` sends one Human action to that desktop: `{"kind":"click","x":10,"y":20}` (optional `"button":"right"`, `"count":2`), `{"kind":"scroll","direction":"down","amount":3}`, `{"kind":"type","text":"hi"}` or `{"kind":"key","key":"return","modifiers":["meta"]}`. Coordinates are pixels of the last frame. Both refuse with `not-running` while the Computer is stopped. Input needs `computer-takeover --enabled` first, or it is refused with `not-paused`. `computer-frame` answers `no-frame` when the Computer has not produced a picture yet. `computer-takeover --enabled` returns once any Bot Computer call already in progress has finished (at most 10 seconds), and a result that finishes after the pause starts is withheld from the Bot. While paused, every Bot Computer tool call is refused, screenshots included, so the Bot cannot move focus or see the screen while you type a password. The pause lasts while the phone keeps polling frames or sending input and lapses 30 seconds after the last one; `computer-takeover --disabled` hands the desktop back at once.
 
+For Container Computer, both commands can return the retryable code `preparing` while
+the desktop driver installs or connects. Retry after a second. Input is not sent when
+this refusal is returned. `computer-status` exposes the driver's state as `driverPreparation`
+while the container is running.
+
 ### Use the current Linux desktop
 
 Run the Host from your signed-in GNOME Wayland or X11 desktop. Bots and paired phones can see the whole shared screen when you select this target.
@@ -1518,7 +1523,7 @@ In a DSH-only Routing Group, a spent quota, refused credential or rate limit tha
 
 DSH Subagents start on the first usable DSH member of an authorized Routing Group. `list_bot_subagent_models` lists those members under `groups`, and `bot_subagent` and `bot_subagent_fork` accept the Routing Group ID. A running DSH Subagent keeps its selected route.
 
-Online, the Host checks `models.configure` for `home-model-set`, Routing Group writes and Model Preset writes. The built-in Admin has it by default. `model-presets --include-usage` reports usage counts and Bot names visible to the caller. Supply the listed preset revision and `--confirm` to delete it. Bots on that preset switch to the Default preset and keep the slots they set themselves. Applying a preset continues to require the existing Bot-management and model-use permissions.
+Online, the Host checks `models.configure` for `home-model-set`, Routing Group writes, Model Preset writes, `loadouts` / `loadout-default-set` / `loadout-template-save` / `loadout-template-delete`, and `idle-compaction` / `idle-compaction-set` / `compaction-threshold-set`, and `team.settings` for `messaging-defaults` / `messaging-defaults-set`. `settings-set botharness-client`, `approval-reviewer-model` and `approval-reviewer-model-set` stay Owner-only. The built-in Admin has it by default. `model-presets --include-usage` reports usage counts and Bot names visible to the caller. Supply the listed preset revision and `--confirm` to delete it. Bots on that preset switch to the Default preset and keep the slots they set themselves. Applying a preset continues to require the existing Bot-management and model-use permissions.
 
 Read the pinned preset with `deepseekbot model-default`. Run `deepseekbot model-default --migration-dry-run` against the old Host before upgrading to preview its planned initial values without writing. Against an upgraded Host it reports `already-migrated`. The migration runs once, and restoring the pre-upgrade Profile backup is the rollback path.
 

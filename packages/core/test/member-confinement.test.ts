@@ -9,10 +9,11 @@ import {
   writeFileSync,
 } from 'node:fs';
 import { createServer, type Server } from 'node:net';
-import { tmpdir } from 'node:os';
+import { homedir, tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 
+import { packageManager } from '../../../package.json';
 import {
   bwrapArgs,
   probeConfinement,
@@ -102,6 +103,7 @@ function fixture(root: string, teamEnabled = true) {
     registry: {
       get: (slug: string) => bots.find((bot) => bot.slug === slug),
       list: () => bots,
+      listHistorical: () => bots,
       memoryDirFor: (slug: string) => memory[slug as keyof typeof memory],
     },
     grants: {
@@ -129,6 +131,7 @@ function fixture(root: string, teamEnabled = true) {
             }
           : undefined,
     },
+    attachments: { rootDir: join(dsh, 'attachments') },
     team: { ownerContext: () => ({ humanId: 'owner' }), enabled: () => teamEnabled },
   } as unknown as ConfinementCore;
   return { core, dsh, memory, work };
@@ -143,6 +146,19 @@ const original = (argv: readonly string[]) =>
   });
 
 describe('confinement probe', () => {
+  it.each(['darwin', 'win32'] as const)('leaves confinement unavailable on %s', (platform) => {
+    expect(
+      probeConfinement(() => {
+        throw new Error('Linux runner must not be called');
+      }, platform),
+    ).toEqual({
+      enforcement: 'unavailable',
+      filesystem: false,
+      network: false,
+      missing: ['linux'],
+    });
+  });
+
   it.skipIf(process.platform !== 'linux')(
     'finds network tools in sbin when the Host PATH leaves it out',
     () => {
@@ -217,6 +233,88 @@ describe('member Bot execution plan', () => {
     }
     expect(result.plan.home).toBe(join(f.dsh, 'spaces', 'alice', 'bots', 'ada', 'home'));
   });
+
+  it.skipIf(process.platform !== 'linux')(
+    'masks relocated private storage and a recorded Workspace once it exists',
+    () => {
+      const temp = mkdtempSync('/var/tmp/bh-private-plan-');
+      try {
+        const f = fixture(temp);
+        const attachments = join(temp, 'relocated-attachments');
+        mkdirSync(attachments);
+        symlinkSync(attachments, f.core.attachments.rootDir);
+        const archivedMemory = join(temp, 'archived-memory');
+        mkdirSync(archivedMemory);
+        const registry = f.core.registry;
+        const core = {
+          ...f.core,
+          registry: {
+            ...registry,
+            list: () => registry.list().filter(({ slug }) => slug !== 'ben'),
+            memoryDirFor: (slug: string) =>
+              slug === 'ben' ? archivedMemory : registry.memoryDirFor(slug),
+          },
+        };
+        rmSync(f.work.gamma, { recursive: true });
+        const host = { ...nodeShellReachHost, tmpdir: '/tmp' };
+        const before = memberExecutionPlan(core, f.dsh, 'ada-chat', host);
+        if (before.kind !== 'plan') throw new Error(before.kind);
+        expect(before.plan.hidden).toEqual(expect.arrayContaining([attachments, archivedMemory]));
+        expect(before.plan.hidden.some((path) => within(path, f.work.gamma))).toBe(false);
+
+        const covered = memberExecutionPlan(core, f.dsh, 'ada-chat', {
+          ...host,
+          tmpdir: '/var/tmp',
+        });
+        if (covered.kind !== 'plan') throw new Error(covered.kind);
+        expect(covered.plan.hidden).toContain('/var/tmp');
+
+        mkdirSync(f.work.gamma);
+        const after = memberExecutionPlan(core, f.dsh, 'ada-chat', host);
+        if (after.kind !== 'plan') throw new Error(after.kind);
+        expect(after.plan.hidden).toContain(f.work.gamma);
+        expect(after.plan.readable).toContain(f.work.alpha);
+      } finally {
+        rmSync(temp, { recursive: true, force: true });
+      }
+    },
+  );
+
+  it.each(['/home', '/var/tmp'])(
+    'keeps the DSH home mask before an ancestor grant under %s',
+    (base) => {
+      const grant = join(base, 'workspace');
+      const dsh = join(grant, 'dsh');
+      const f = fixture(root);
+      const { core } = f;
+      const host = {
+        ...nodeShellReachHost,
+        tmpdir: '/tmp',
+        exists: () => true,
+      };
+      const result = memberExecutionPlan(
+        {
+          ...core,
+          grants: {
+            ...core.grants,
+            requireActive: (slug, id) => ({
+              ...core.grants.requireActive(slug, id),
+              workspacePath: grant,
+            }),
+          },
+        },
+        dsh,
+        'ada-chat',
+        host,
+      );
+      if (result.kind !== 'plan') throw new Error(result.kind);
+      const args = bwrapArgs(result.plan, 'workspace-write');
+      const mask = base === '/home' ? base : dsh;
+      expect(args[args.indexOf(mask) - 1]).toBe('--tmpfs');
+      expect(args[args.indexOf(grant) - 1]).toBe('--bind');
+      expect(args.indexOf(mask)).toBeLessThan(args.indexOf(grant));
+    },
+  );
 
   it('limits an Assignment to its primary Grant', () => {
     const f = fixture(root);
@@ -338,10 +436,15 @@ describe.skipIf(!status.filesystem)('member Bot Shell under bwrap', () => {
     workspaceRoot: string,
     script: string,
     extra: Record<string, string> = {},
+    fixtureRoot = root,
   ) => {
-    const f = fixture(root);
+    const f = fixture(fixtureRoot);
     const env = { ...process.env, OPENCODE_GO_API_KEY: 'sk-test', DSH_HOME: f.dsh, ...extra };
-    const plan = memberExecutionPlan(f.core, f.dsh, sessionId, { ...nodeShellReachHost, env });
+    const plan = memberExecutionPlan(f.core, f.dsh, sessionId, {
+      ...nodeShellReachHost,
+      env,
+      tmpdir: extra['TMPDIR'] ?? tmpdir(),
+    });
     if (plan.kind !== 'plan') throw new Error(plan.kind);
     const confined = confineMemberCommand(
       plan.plan,
@@ -424,32 +527,139 @@ describe.skipIf(!status.filesystem)('member Bot Shell under bwrap', () => {
     expect(result.stdout).not.toContain('DSH_HOME');
   });
 
-  it('finds tools through a symlinked PATH entry and a single-file link under hidden roots', () => {
+  it.each([join(homedir(), '.cache'), '/var/tmp'])(
+    'finds tools through a symlinked PATH entry and a single-file link under hidden roots (%s)',
+    (base) => {
+      mkdirSync(base, { recursive: true });
+      const temp = realpathSync(mkdtempSync(join(base, 'bh-tools-')));
+      try {
+        const f = fixture(temp);
+        const tool = (path: string, text: string) => {
+          mkdirSync(join(path, '..'), { recursive: true });
+          writeFileSync(path, `#!/bin/sh\necho ${text}\n`);
+          chmodSync(path, 0o755);
+        };
+        const installs = join(temp, 'tools');
+        tool(join(installs, 'fnm', 'v1', 'bin', 'hello'), 'hello-ok');
+        tool(join(installs, 'claude', 'versions', '2', 'claude'), 'claude-ok');
+        writeFileSync(join(installs, 'claude', 'versions', '2', 'neighbour.txt'), 'neighbour');
+        const multishell = join(temp, 'run', 'fnm_multishells', '42');
+        mkdirSync(join(multishell, '..'), { recursive: true });
+        symlinkSync(join(installs, 'fnm', 'v1'), multishell);
+        const localBin = join(temp, 'local', 'bin');
+        mkdirSync(localBin, { recursive: true });
+        symlinkSync(join(installs, 'claude', 'versions', '2', 'claude'), join(localBin, 'claude'));
+        const result = run(
+          'ada-chat',
+          f.work.alpha,
+          `set -e; hello; claude; touch '${join(f.work.alpha, 'written')}' "$TMPDIR/bh-private" /tmp/bh-direct; mktemp >/dev/null; node -e 'require("node:fs").mkdtempSync(require("node:path").join(require("node:os").tmpdir(), "bh-node-"))'; cat '${join(installs, 'claude', 'versions', '2', 'neighbour.txt')}' 2>/dev/null && echo LEAK; true`,
+          {
+            TMPDIR: base === '/var/tmp' ? base : temp,
+            PATH: `${join(multishell, 'bin')}:${localBin}:${process.env['PATH'] ?? ''}`,
+          },
+          temp,
+        );
+        expect(result.status, result.stderr).toBe(0);
+        expect(result.stdout).toContain('hello-ok');
+        expect(result.stdout).toContain('claude-ok');
+        expect(result.stdout).not.toContain('LEAK');
+      } finally {
+        rmSync(temp, { recursive: true, force: true });
+      }
+    },
+  );
+
+  it('runs offline workspace setup and build commands with a relocated Host temp directory', () => {
     const f = fixture(root);
-    const tool = (path: string, text: string) => {
-      mkdirSync(join(path, '..'), { recursive: true });
-      writeFileSync(path, `#!/bin/sh\necho ${text}\n`);
-      chmodSync(path, 0o755);
-    };
-    const installs = join(root, 'tools');
-    tool(join(installs, 'fnm', 'v1', 'bin', 'hello'), 'hello-ok');
-    tool(join(installs, 'claude', 'versions', '2', 'claude'), 'claude-ok');
-    writeFileSync(join(installs, 'claude', 'versions', '2', 'neighbour.txt'), 'neighbour');
-    const multishell = join(root, 'run', 'fnm_multishells', '42');
-    mkdirSync(join(multishell, '..'), { recursive: true });
-    symlinkSync(join(installs, 'fnm', 'v1'), multishell);
-    const localBin = join(root, 'local', 'bin');
-    mkdirSync(localBin, { recursive: true });
-    symlinkSync(join(installs, 'claude', 'versions', '2', 'claude'), join(localBin, 'claude'));
+    const staging = join(root, 'staging');
+    mkdirSync(staging, { recursive: true });
+    writeFileSync(
+      join(f.work.alpha, 'package.json'),
+      JSON.stringify({ name: 'workspace-fixture', scripts: { build: 'node --version' } }),
+    );
     const result = run(
       'ada-chat',
-      f.memory.ada,
-      `hello; claude; cat '${join(installs, 'claude', 'versions', '2', 'neighbour.txt')}' 2>/dev/null && echo LEAK`,
-      { PATH: `${join(multishell, 'bin')}:${localBin}:${process.env['PATH'] ?? ''}` },
+      f.work.alpha,
+      [
+        'set -e',
+        `cd '${f.work.alpha}'`,
+        'git init -q',
+        'npm install --offline --ignore-scripts --no-audit',
+        'npm run build',
+        'python3 -m venv --without-pip .venv',
+        '.venv/bin/python --version',
+      ].join('\n'),
+      { TMPDIR: staging },
     );
-    expect(result.stdout).toContain('hello-ok');
-    expect(result.stdout).toContain('claude-ok');
-    expect(result.stdout).not.toContain('LEAK');
+    expect(result.status, result.stderr).toBe(0);
+  });
+
+  it('runs pinned pnpm offline with a relocated Host temp directory', ({ skip }) => {
+    const f = fixture(root);
+    const staging = join(root, 'pnpm-staging');
+    const workspace = join(f.work.alpha, 'pnpm-fixture');
+    mkdirSync(staging, { recursive: true });
+    mkdirSync(workspace, { recursive: true });
+    writeFileSync(
+      join(workspace, 'package.json'),
+      JSON.stringify({
+        name: 'pnpm-fixture',
+        packageManager,
+        scripts: { build: 'node --version' },
+      }),
+    );
+
+    const [version = ''] = packageManager.slice('pnpm@'.length).split('+');
+    const corepackHome =
+      process.env['COREPACK_HOME'] ??
+      join(process.env['XDG_CACHE_HOME'] || join(homedir(), '.cache'), 'node', 'corepack');
+    const cachedInstall = join(corepackHome, 'v1', 'pnpm', version);
+    const cachedPnpm = join(cachedInstall, 'bin', 'pnpm.mjs');
+    const offlineEnv = {
+      COREPACK_ENABLE_NETWORK: '0',
+      COREPACK_HOME: join(workspace, 'empty-corepack-cache'),
+      npm_config_manage_package_manager_versions: 'false',
+    };
+    const isPinnedPnpm = (command: string, args: string[]) => {
+      const probe = spawnSync(command, [...args, '--version'], {
+        cwd: workspace,
+        encoding: 'utf8',
+        env: { ...process.env, ...offlineEnv },
+        timeout: 5_000,
+        shell: false,
+        windowsHide: true,
+      });
+      return probe.status === 0 && probe.stdout.trim() === version;
+    };
+    const cached = isPinnedPnpm(process.execPath, [cachedPnpm]);
+    if (!cached && !isPinnedPnpm('pnpm', [])) {
+      skip(`No offline ${packageManager} in the local Corepack cache or on PATH`);
+      return;
+    }
+
+    const pnpm = cached ? 'node "$BH_TEST_PNPM_ENTRY"' : 'pnpm';
+    const result = run(
+      'ada-chat',
+      workspace,
+      [
+        'set -e',
+        'cd "$BH_TEST_PNPM_WORKSPACE"',
+        `${pnpm} install --offline --ignore-scripts`,
+        `${pnpm} run build`,
+      ].join('\n'),
+      {
+        ...offlineEnv,
+        BH_TEST_PNPM_WORKSPACE: workspace,
+        TMPDIR: staging,
+        ...(cached
+          ? {
+              BH_TEST_PNPM_ENTRY: cachedPnpm,
+              PATH: `${cachedInstall}:${process.env['PATH'] ?? ''}`,
+            }
+          : {}),
+      },
+    );
+    expect(result.status, result.stderr).toBe(0);
   });
 
   it('drops inherited variables that point into hidden roots and keeps the rest', () => {

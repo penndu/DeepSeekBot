@@ -10,7 +10,9 @@ import {
   MEMBER_BOT_SESSION_ID_METHODS,
   MEMBER_BOT_IMPORT_METHODS,
   MEMBER_APPROVAL_METHODS,
+  BOT_RUNTIME_SETTINGS_METHODS,
   MODEL_CONFIGURATION_METHODS,
+  TEAM_SETTINGS_METHODS,
 } from '../../team/member-methods.js';
 import { ownsBot } from '../../team-policy/bot-access.js';
 import { TeamError } from '../../team-policy/error.js';
@@ -114,6 +116,8 @@ export function guardHumanBridge(
           return Reflect.apply(operation, target, [payload, slugs]);
         }
         const input = object(payload);
+        if (human.caller === 'bot' && BOT_RUNTIME_SETTINGS_METHODS.has(property))
+          return refuse('permission-required', { permission: 'models.configure' });
         if (!owner && MODEL_CONFIGURATION_METHODS.has(property)) {
           if (
             property === 'onboardingModel' &&
@@ -124,6 +128,17 @@ export function guardHumanBridge(
             if (!deps.team)
               return refuse('permission-required', { permission: 'models.configure' });
             deps.team.roles.require(human, 'models.configure');
+          } catch (error) {
+            if (error instanceof TeamError) return refuse(error.code, error.details);
+            throw error;
+          }
+        }
+        if (TEAM_SETTINGS_METHODS.has(property) && human.caller === 'bot')
+          return refuse('permission-required', { permission: 'team.settings' });
+        if (!owner && TEAM_SETTINGS_METHODS.has(property)) {
+          try {
+            if (!deps.team) return refuse('permission-required', { permission: 'team.settings' });
+            deps.team.roles.require(human, 'team.settings');
           } catch (error) {
             if (error instanceof TeamError) return refuse(error.code, error.details);
             throw error;

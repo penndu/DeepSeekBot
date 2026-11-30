@@ -1,11 +1,12 @@
 import { SettingsSearch, searchSettings } from './settings-search.js';
+import { SettingsReadOnly } from './settings-read-only.js';
 import { useMountedResource } from './mounted-resource.js';
 import { useState, useSyncExternalStore, type ReactElement, type ReactNode } from 'react';
 
 import type { SettingsSectionSlots } from './bot-settings-slot.js';
 import * as stylex from '@stylexjs/stylex';
 import type { BridgeCall } from './bridge.js';
-import { refreshTeamMode, useTeamMember, useTeamMode } from './team-state.js';
+import { currentTeamMode, refreshTeamMode, useTeamMember, useTeamMode } from './team-state.js';
 import { Icon } from './ds/icon.js';
 import { SettingsDialog } from './ds/settings-dialog.js';
 import { Note } from './ds/note.js';
@@ -30,6 +31,7 @@ import {
   isLocalHostSection,
   remoteTwinOf,
   sectionForHost,
+  settingsAccessAllowed,
   settingsCatalogEntry,
   settingsSectionIcon,
   settingsSectionVisible,
@@ -38,9 +40,11 @@ import { THIS_HOST } from './remote-hosts.js';
 import { TargetName } from './target-name.js';
 import { PinToggle, SETTINGS_HOME, SettingsHome, type SettingsPins } from './settings-home.js';
 import { useThisHost } from './this-host.js';
+import { remoteHostSettings } from './remote-host-actions.js';
+import { InfoTip } from './ds/info-tip.js';
 import { useHostLook } from './host-looks.js';
 import { shownHostName } from '@botharness/host-client/ui/design/host-look';
-import type { BotHarnessTranslate } from './locale.js';
+import type { BotHarnessKey, BotHarnessTranslate } from './locale.js';
 
 export const BOT_SETTINGS_SECTIONS = {
   account: 'account',
@@ -351,6 +355,10 @@ export function BotSettingsView({
   }, [held, requested]);
   const hereLook = useHostLook(thisHost.id);
   const remoteLook = useHostLook(remote?.hostId);
+  const remoteClient = remote === undefined ? undefined : known.client(remote.hostId);
+  const remoteTeam = useTeamMode(
+    remoteClient === undefined ? undefined : remoteHostSettings(remoteClient).call,
+  )?.viewer;
   const target = state.target;
   const locate = useMountedResource<HTMLDivElement>(
     (root) => {
@@ -419,7 +427,11 @@ export function BotSettingsView({
   const hereShown = shownHostName(hereLook, hereName);
   const remoteShown = remote && shownHostName(remoteLook, remote.hostName);
   const remoteViewer = remote && {
-    member: 'member' in remote && remote.member !== undefined,
+    member:
+      remoteTeam === undefined
+        ? 'member' in remote && remote.member !== undefined
+        : !remoteTeam.owner,
+    team: remoteTeam,
     name: remoteShown ?? remote.hostName,
   };
   const deviceRows: readonly BotSettingsSectionRow[] = [
@@ -478,9 +490,14 @@ export function BotSettingsView({
         ? twin
         : BOT_SETTINGS_SECTIONS.models;
     }
-    const member = next.member !== undefined;
+    const nextClient = known.client(next.hostId);
+    const nextTeam =
+      nextClient === undefined
+        ? undefined
+        : currentTeamMode(remoteHostSettings(nextClient).call)?.viewer;
+    const member = nextTeam === undefined ? next.member !== undefined : !nextTeam.owner;
     const offered = (['host', 'device'] as const).flatMap((environment) =>
-      remoteSettingsRows(t, { member, environment }).map((row) => row.id as string),
+      remoteSettingsRows(t, { member, team: nextTeam, environment }).map((row) => row.id as string),
     );
     const wanted = fromRemote ? from : remoteTwinOf(from);
     return wanted !== undefined && offered.includes(wanted)
@@ -549,6 +566,28 @@ export function BotSettingsView({
         </span>
       </>
     );
+  const writeAccess =
+    active === undefined || active.id === SETTINGS_HOME
+      ? 'any'
+      : settingsCatalogEntry(active.id).write;
+  const readOnly = !settingsAccessAllowed(writeAccess, remoteViewer ?? { member, team });
+  const readOnlyNote = !readOnly
+    ? undefined
+    : writeAccess === 'owner'
+      ? t('settings.readOnly.owner')
+      : t('settings.readOnly.permission', {
+          permission: t(`team.permission.${writeAccess}` as BotHarnessKey),
+        });
+  const caption =
+    readOnlyNote === undefined ? (
+      scope
+    ) : (
+      <>
+        {scope === undefined ? null : <>{scope} · </>}
+        <span data-settings-readonly={readOnlyNote}>{t('settings.readOnly')}</span>{' '}
+        <InfoTip label={t('settings.readOnly')} text={readOnlyNote} />
+      </>
+    );
   const results = searchSettings(remote ? deviceRows : rows, query, t, state.clientOnly);
   return (
     <SettingsDialog
@@ -578,7 +617,7 @@ export function BotSettingsView({
             ]
           : undefined
       }
-      scope={scope}
+      scope={caption}
       headerAction={
         pins !== undefined && home && active !== undefined && active.id !== SETTINGS_HOME ? (
           <PinToggle sectionId={active.id} pins={pins} t={t} />
@@ -626,76 +665,78 @@ export function BotSettingsView({
     >
       <span ref={heldRequest} hidden />
       <div ref={locate} data-settings-content={active?.id}>
-        {active === undefined ? null : pins !== undefined && active.id === SETTINGS_HOME ? (
-          <SettingsHome
-            rows={[
-              ...navRows.filter((row) => row.id !== SETTINGS_HOME),
-              ...(rows.some((row) => row.id === BOT_SETTINGS_SECTIONS.devices)
-                ? CONNECT_ACTIONS.map((action) => ({ id: action.id, label: t(action.label) }))
-                : []),
-            ].map((row) => ({
-              id: row.id,
-              label: row.label,
-              icon: <Icon name={rowIcon(row.id)} large />,
-            }))}
-            pins={pins}
-            onOpen={(id) => {
-              if (CONNECT_ACTIONS.some((action) => action.id === id))
-                void guard.leave(() => {
-                  botSettings.open(id);
-                });
-              else select(id);
-            }}
-            t={t}
-          />
-        ) : environments && remote && isRemoteSettingsSection(active.id) ? (
-          <RemoteEnvironmentSection
-            environments={environments}
-            hostId={remote.hostId}
-            name={remote.hostName}
-            section={active.id}
-            t={t}
-          />
-        ) : active.id === HOST_LOOKS_SECTION ? (
-          <HostLooksSection
-            here={{ hostId: thisHost.id, name: hereName }}
-            remotes={remotes.map(({ host }) => ({ hostId: host.hostId, name: host.hostName }))}
-            t={t}
-          />
-        ) : active.id === COMPUTER_SECTION && merged ? (
-          <>
-            <SettingsSection title={t('botSettings.section.computer')}>
-              {
-                renderSlot(
-                  SECTION_SLOT,
-                  { close, clientOnly: state.clientOnly === true },
-                  { only: COMPUTER_SECTION },
-                ) as unknown as ReactNode
-              }
-            </SettingsSection>
-            {rows.some((row) => row.id === BROWSER_SECTION) ? (
-              <SettingsSection title={t('botSettings.section.browser')}>
+        <SettingsReadOnly.Provider value={readOnly}>
+          {active === undefined ? null : pins !== undefined && active.id === SETTINGS_HOME ? (
+            <SettingsHome
+              rows={[
+                ...navRows.filter((row) => row.id !== SETTINGS_HOME),
+                ...(rows.some((row) => row.id === BOT_SETTINGS_SECTIONS.devices)
+                  ? CONNECT_ACTIONS.map((action) => ({ id: action.id, label: t(action.label) }))
+                  : []),
+              ].map((row) => ({
+                id: row.id,
+                label: row.label,
+                icon: <Icon name={rowIcon(row.id)} large />,
+              }))}
+              pins={pins}
+              onOpen={(id) => {
+                if (CONNECT_ACTIONS.some((action) => action.id === id))
+                  void guard.leave(() => {
+                    botSettings.open(id);
+                  });
+                else select(id);
+              }}
+              t={t}
+            />
+          ) : environments && remote && isRemoteSettingsSection(active.id) ? (
+            <RemoteEnvironmentSection
+              environments={environments}
+              hostId={remote.hostId}
+              name={remote.hostName}
+              section={active.id}
+              t={t}
+            />
+          ) : active.id === HOST_LOOKS_SECTION ? (
+            <HostLooksSection
+              here={{ hostId: thisHost.id, name: hereName }}
+              remotes={remotes.map(({ host }) => ({ hostId: host.hostId, name: host.hostName }))}
+              t={t}
+            />
+          ) : active.id === COMPUTER_SECTION && merged ? (
+            <>
+              <SettingsSection title={t('botSettings.section.computer')}>
                 {
                   renderSlot(
                     SECTION_SLOT,
                     { close, clientOnly: state.clientOnly === true },
-                    { only: BROWSER_SECTION },
+                    { only: COMPUTER_SECTION },
                   ) as unknown as ReactNode
                 }
               </SettingsSection>
-            ) : null}
-          </>
-        ) : (
-          (renderSlot(
-            SECTION_SLOT,
-            {
-              close,
-              clientOnly: state.clientOnly === true,
-              pairPhone: state.pairPhone,
-            },
-            { only: active.id },
-          ) as unknown as ReactNode)
-        )}
+              {rows.some((row) => row.id === BROWSER_SECTION) ? (
+                <SettingsSection title={t('botSettings.section.browser')}>
+                  {
+                    renderSlot(
+                      SECTION_SLOT,
+                      { close, clientOnly: state.clientOnly === true },
+                      { only: BROWSER_SECTION },
+                    ) as unknown as ReactNode
+                  }
+                </SettingsSection>
+              ) : null}
+            </>
+          ) : (
+            (renderSlot(
+              SECTION_SLOT,
+              {
+                close,
+                clientOnly: state.clientOnly === true,
+                pairPhone: state.pairPhone,
+              },
+              { only: active.id },
+            ) as unknown as ReactNode)
+          )}
+        </SettingsReadOnly.Provider>
       </div>
     </SettingsDialog>
   );

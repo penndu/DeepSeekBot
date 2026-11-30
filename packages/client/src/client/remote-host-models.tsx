@@ -31,6 +31,7 @@ import { ModelPicker } from './model-picker.js';
 import { modelOptionsOf } from './model-plan-editor.js';
 import { SubChoiceList } from './sub-choice-list.js';
 import type { SubChoices } from '@botharness/host-client/preset-sub';
+import { useSettingsReadOnly } from './settings-read-only.js';
 import { useMountedResource } from './mounted-resource.js';
 
 const styles = stylex.create({
@@ -148,6 +149,8 @@ function Models({
   const [name, setName] = useState<string>();
   const [subDraft, setSubDraft] = useState<{ sub: SubChoices; base: ModelSettingsState }>();
   const [creation, setCreation] = useState<PresetCreation>({ kind: 'idle' });
+  const readOnly = useSettingsReadOnly();
+  const locked = busy || !available || readOnly;
   const creationOwner = useRef<PresetCreation>(creation);
   const generation = useRef(0);
   const pending = useRef(false);
@@ -168,7 +171,7 @@ function Models({
     };
   }, [resource]);
   const run = async (work: () => Promise<void>, onSaved?: (value: ModelSettingsState) => void) => {
-    if (pending.current || !available) return false;
+    if (pending.current || !available || readOnly) return false;
     pending.current = true;
     setBusy(true);
     setError(undefined);
@@ -349,7 +352,7 @@ function Models({
           hint: `${entry.providerName}${entry.credential === undefined ? '' : ` · ${t('onboarding.needsKey')}`}`,
           disabled: entry.credential !== undefined,
         }))}
-        disabled={busy || !available || creation.kind !== 'idle'}
+        disabled={locked || creation.kind !== 'idle'}
         t={t}
         onChange={({ key, effort }) => {
           const group = groupMenuId(key);
@@ -424,16 +427,16 @@ function Models({
                 catalog={catalog}
                 catalogGroups={catalogGroups}
                 modelOptions={modelOptionsOf(catalog, t)}
-                busy={busy || !available}
+                busy={locked}
                 onChange={(sub) =>
                   setSubDraft((current) => ({ sub, base: current?.base ?? value }))
                 }
                 t={t}
               />
-              {subDraft === undefined ? null : (
+              {subDraft === undefined || readOnly ? null : (
                 <div {...stylex.props(styles.actions)}>
                   <PillButton
-                    disabled={busy || !available}
+                    disabled={locked}
                     onClick={() => {
                       void saveSubDraft();
                     }}
@@ -447,19 +450,21 @@ function Models({
               )}
             </div>
           )}
-          <TextField
-            label={t('modelPreset.name')}
-            value={name ?? value.preset?.name ?? ''}
-            disabled={busy || creation.kind !== 'idle'}
-            onChange={setName}
-            onKeyDown={(event) => {
-              if (event.key === 'Enter' && !event.nativeEvent.isComposing) {
-                event.preventDefault();
-                saveName();
-              }
-            }}
-          />
-          {scope.kind === 'preset' ? (
+          {readOnly && scope.kind === 'global' ? null : (
+            <TextField
+              label={t('modelPreset.name')}
+              value={name ?? value.preset?.name ?? ''}
+              disabled={busy || readOnly || creation.kind !== 'idle'}
+              onChange={setName}
+              onKeyDown={(event) => {
+                if (event.key === 'Enter' && !event.nativeEvent.isComposing) {
+                  event.preventDefault();
+                  saveName();
+                }
+              }}
+            />
+          )}
+          {scope.kind === 'preset' && !readOnly ? (
             <PillButton
               disabled={
                 busy || !available || name === undefined || name.trim() === value.preset?.name
@@ -469,7 +474,7 @@ function Models({
               {t('relationships.save')}
             </PillButton>
           ) : null}
-          {scope.kind === 'global' ? (
+          {scope.kind === 'global' && !readOnly ? (
             <PillButton
               disabled={
                 busy ||

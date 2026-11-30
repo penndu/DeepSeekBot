@@ -52,12 +52,14 @@ const ENTRIES: readonly SettingsCatalogEntry[] = [
     'human-avatar-set',
     'marketplace-author',
   ]),
-  entry('general', 'settings', 'botSettings.section.general', 'host', ANYONE, [
-    'client-preferences-set',
-    'settings-set',
-    'window-zoom-setup-enable',
-    'onboarding',
-  ]),
+  entry(
+    'general',
+    'settings',
+    'botSettings.section.general',
+    'host',
+    ['any', 'owner'],
+    ['client-preferences-set', 'settings-set', 'window-zoom-setup-enable', 'onboarding'],
+  ),
   entry(
     'model-providers',
     'server',
@@ -71,7 +73,7 @@ const ENTRIES: readonly SettingsCatalogEntry[] = [
     'cpu',
     'botSettings.section.models',
     'host',
-    ['any', 'owner'],
+    ['models.configure', 'models.configure'],
     ['loadout-default-set', 'idle-compaction-set', 'compaction-threshold-set', 'settings-set'],
   ),
   entry(
@@ -136,11 +138,14 @@ const ENTRIES: readonly SettingsCatalogEntry[] = [
     'release-check',
     'plugin-check',
   ]),
-  entry('environment-models', 'cpu', 'remoteHosts.settings.models', 'host', OWNER, [
-    'model-catalog',
-    'home-model-set',
-    'model-presets',
-  ]),
+  entry(
+    'environment-models',
+    'cpu',
+    'remoteHosts.settings.models',
+    'host',
+    ['any', 'models.configure'],
+    ['model-catalog', 'home-model-set', 'model-presets'],
+  ),
   entry(
     'environment-approvals',
     'shield-check',
@@ -245,13 +250,15 @@ export interface SettingsViewer {
 }
 
 export function settingsAccessAllowed(access: SettingsAccess, viewer: SettingsViewer): boolean {
-  if (access === 'any') return true;
-  if (access === 'owner') return !viewer.member;
-  return (
-    viewer.team !== undefined && (viewer.team.owner || viewer.team.permissions.includes(access))
-  );
+  if (access === 'any' || !viewer.member) return true;
+  if (access === 'owner') return false;
+  return viewer.team?.permissions.includes(access) === true;
 }
 
 export function settingsSectionVisible(id: string, viewer: SettingsViewer): boolean {
   return settingsAccessAllowed(settingsCatalogEntry(id).read, viewer);
+}
+
+export function settingsSectionWritable(id: string, viewer: SettingsViewer): boolean {
+  return settingsAccessAllowed(settingsCatalogEntry(id).write, viewer);
 }

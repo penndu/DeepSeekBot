@@ -248,6 +248,12 @@ export function createComputerViewer(options: ComputerViewerOptions): ComputerVi
         await wait(RETRY_MS, signal);
         continue;
       }
+      if (answer.status === 503 && body['code'] === 'preparing') {
+        seq = undefined;
+        update({ status: 'loading', notice: undefined });
+        await wait(RETRY_MS, signal);
+        continue;
+      }
       if (answer.status !== 200 || typeof body['data'] !== 'string') {
         seq = undefined;
         update({ status: 'unreachable', notice: errorOf(answer) });
