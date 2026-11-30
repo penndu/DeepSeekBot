@@ -40,6 +40,10 @@ export const DOCTOR_COMMANDS = [
 
 const CONNECTION_HINT =
   'Possible causes include a DSH/Tobs version mismatch, a Tobs Plugin that did not load, or a lost connection. Collect the diagnostics in next before changing versions or restarting.';
+const IM_PROVIDER_CONFLICT =
+  'The running Host lists both standalone @xmanrui/dsh-im and Tobs as enabled in this Profile.';
+const IM_PROVIDER_RECOVERY =
+  'To switch to the Tobs Provider, schedule a restart, remove the standalone entry from this Profile and restart the same Profile. Keep the IM settings, credentials and history.';
 
 export const DOCTOR_GUIDE = [
   'Run every command with the same CLI that printed this report (deepseekbot, tobs, or npx -y @botharness/tobs).',
@@ -60,6 +64,32 @@ async function runningHostCompatibility(host: Awaited<ReturnType<typeof connectL
   } catch (error) {
     if (!(error instanceof CliLiveError || error instanceof SyntaxError)) throw error;
     return undefined;
+  }
+}
+
+async function hasImProviderConflict(host: Awaited<ReturnType<typeof connectLiveHost>>) {
+  try {
+    const bundles = await host.rpc<unknown>('pluginManager/listBundles', {});
+    if (!Array.isArray(bundles)) return false;
+    const enabled = new Set(
+      bundles.flatMap((bundle: unknown) =>
+        typeof bundle === 'object' &&
+        bundle !== null &&
+        'enabled' in bundle &&
+        bundle.enabled === true &&
+        'name' in bundle &&
+        typeof bundle.name === 'string'
+          ? [bundle.name]
+          : [],
+      ),
+    );
+    return (
+      enabled.has('@xmanrui/dsh-im') &&
+      (enabled.has('@botharness/tobs') || enabled.has('deepseekbot'))
+    );
+  } catch (error) {
+    if (!(error instanceof CliLiveError)) throw error;
+    return false;
   }
 }
 
@@ -178,6 +208,19 @@ export async function runDoctor(
     }
   }
 
+  const imProviderConflict =
+    host !== undefined &&
+    checks.some((check) => check.id === 'host' && check.status === 'ok') &&
+    (await hasImProviderConflict(host));
+  if (imProviderConflict)
+    checks.push({
+      id: 'im-provider',
+      status: 'warn',
+      code: 'standalone-im-provider-conflict',
+      detail: IM_PROVIDER_CONFLICT,
+      hint: IM_PROVIDER_RECOVERY,
+    });
+
   if (host !== undefined && source === 'host') {
     try {
       checks.push(updateCheck(await host.rpc('updateRun', {})));
@@ -247,7 +290,7 @@ export async function runDoctor(
     next: [
       `diagnostic-logs --kind error --limit 100${scope}`,
       `diagnostic-logs-export --out tobs-logs.zip${scope}`,
-      `bug-report --title "Tobs Client connection failure" --out tobs-diagnostics.zip${scope}`,
+      `bug-report --title "${imProviderConflict ? 'Standalone IM Provider conflict' : 'Tobs Client connection failure'}" --out tobs-diagnostics.zip${scope}`,
       'Copy analysisPrompt from this report, or rerun doctor with the same options and pipe to jq -r .analysisPrompt.',
     ],
     guide: DOCTOR_GUIDE,
@@ -256,7 +299,9 @@ export async function runDoctor(
     ...report,
     analysisPrompt: connectionAnalysisPrompt({
       failure:
-        connectionFailure ??
+        [connectionFailure, imProviderConflict ? IM_PROVIDER_CONFLICT : undefined]
+          .filter(Boolean)
+          .join(' ') ||
         (errors?.entries.some((entry) => entry.code === 'activity-reconnecting')
           ? 'The Client recorded an Activity reconnect in the last 24 hours.'
           : 'The user reported a Client connection problem.'),

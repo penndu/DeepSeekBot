@@ -24,7 +24,7 @@ import {
 } from './contracts.js';
 import { openPurgeLedger } from './ledger.js';
 import { createAttachmentStore, type AttachmentStore } from '../attachments/store.js';
-import { managedSourceFiles, retainedManagedFiles } from './references.js';
+import { managedSourceFiles, retainedManagedFiles } from '../attachments/managed-files.js';
 
 import {
   createPurgeScopes,

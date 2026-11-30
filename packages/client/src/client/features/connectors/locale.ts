@@ -106,6 +106,8 @@ export const zh = {
   'connectors.catalog.mcpOffline': '暂时连不上 MCP Registry，只显示常用服务器。',
   'connectors.connect.connected': '已连接，这个服务器不需要登录。',
   'connectors.bot.use': '可用',
+  'connectors.bot.onceAccess': '仅这一次（{access}）',
+  'connectors.bot.own': '这个 Bot 自己的账号',
   'connectors.catalog.sourceGoogle': '自有 Google 客户端',
   'connectors.google.name': 'Google Workspace',
   'connectors.google.summary': '用你自己的 OAuth 客户端连接 Gmail、日历和通讯录',
@@ -197,12 +199,12 @@ export const en = {
   'connectors.bot.read': 'Read',
   'connectors.bot.write': 'Read and write',
   'connectors.bot.empty':
-    'Connect apps in Settings › App connections, then give them to Bots here.',
+    'Add App connections in Settings › App connections, then give them to Bots here.',
   'connectors.bot.ownerOnly': 'Only the Host Owner can give App connections to Bots.',
   'connectors.market.about':
     'App connections let a Bot use your data in outside services. They do not change Tobs itself.',
   'connectors.market.opened':
-    'The sign-in page opened in a new tab. When you finish, give the app to a Bot in Bot settings › App connections.',
+    'The sign-in page opened in a new tab. When you finish, give the App connection to a Bot in Bot settings › App connections.',
   'connectors.app.gmail': 'Read, search, draft and send email',
   'connectors.app.googlecalendar': 'Read and create events',
   'connectors.app.googledrive': 'Browse and manage files',
@@ -257,6 +259,8 @@ export const en = {
     'The MCP Registry is unreachable; showing featured servers only.',
   'connectors.connect.connected': 'Connected. This server needs no sign-in.',
   'connectors.bot.use': 'Can use',
+  'connectors.bot.onceAccess': 'Just this once ({access})',
+  'connectors.bot.own': 'This Bot’s own',
   'connectors.catalog.sourceGoogle': 'Own Google client',
   'connectors.google.name': 'Google Workspace',
   'connectors.google.summary': 'Gmail, Calendar and Contacts through your own OAuth client',

@@ -1,3 +1,4 @@
+import { parseConnectorRequest } from '@botharness/host-client/shared/connector-request';
 import { readPrivateAccessNoticeDetails } from '@botharness/host-protocol/private-access-notice';
 import { parseAuthor } from '../../bridge-channel-author.js';
 import { parseApprovalCard } from '../approvals/bridge.js';
@@ -144,6 +145,7 @@ export function parseChannelMessage(value: unknown): ChannelMessage | undefined 
               : {}),
           }
         : undefined;
+    const connectorRequest = parseConnectorRequest(request['connectorRequest']);
     const effects = parseToolEffects(request['effects']);
     const review = asRecord(request['approvalReview']);
     let approvalReview: import('../../bridge.js').ToolApprovalReview | undefined;
@@ -178,6 +180,7 @@ export function parseChannelMessage(value: unknown): ChannelMessage | undefined 
       cwd: request['cwd'],
       input: request['input'],
       ...(botCreatePreview === undefined ? {} : { botCreatePreview }),
+      ...(connectorRequest === undefined ? {} : { connectorRequest }),
     };
   }
   let userQuestionRequest: ChannelMessage['userQuestionRequest'];
@@ -701,6 +704,13 @@ export function parseChannelMessage(value: unknown): ChannelMessage | undefined 
       };
     }
   }
+  const rawPrivateInput = record['privateInputRequest'];
+  let privateInputRequest: ChannelMessage['privateInputRequest'];
+  if (rawPrivateInput !== undefined && !isMaskedRequest(rawPrivateInput)) {
+    if (author.kind !== 'bot') return undefined;
+    privateInputRequest = parsePrivateInputCard(rawPrivateInput);
+    if (privateInputRequest === undefined) return undefined;
+  }
   const quotes = parseMessageQuotes(record['quotes']);
   if (quotes === false) return undefined;
   const rawPreview = record['replyToPreview'];
@@ -904,12 +914,7 @@ export function parseChannelMessage(value: unknown): ChannelMessage | undefined 
     ...(approval === undefined ? {} : { approval }),
     ...(sessionFailure === undefined ? {} : { sessionFailure }),
     ...(toolApprovalDecision === undefined ? {} : { toolApprovalDecision }),
-    ...(record['privateInputRequest'] === undefined ||
-    isMaskedRequest(record['privateInputRequest'])
-      ? {}
-      : {
-          privateInputRequest: parsePrivateInputCard(record['privateInputRequest']),
-        }),
+    ...(privateInputRequest === undefined ? {} : { privateInputRequest }),
     ...(userQuestionRequest === undefined ? {} : { userQuestionRequest }),
     ...(userQuestionResolution === undefined ? {} : { userQuestionResolution }),
     ...(isTakeoverRequestCard(record['takeoverRequest']) && author.kind === 'bot'

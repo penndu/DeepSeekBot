@@ -1,6 +1,6 @@
 import { OWNER_HUMAN_CONTEXT } from '../humans/context.js';
 import { isChannelNotice } from '../channels/channel-notice.js';
-import { sourceContentPurged } from '../purge/fence.js';
+import { sourceContentPurged } from '../database/source-fence.js';
 import { effectiveDmControls } from './dm-controls.js';
 import type { MessagingIdentity } from './identity.js';
 import { bridgeChannel } from './channel-target.js';

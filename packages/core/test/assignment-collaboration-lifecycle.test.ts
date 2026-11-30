@@ -5,8 +5,10 @@ import { mkdirSync } from 'node:fs';
 import { backup, DatabaseSync } from 'node:sqlite';
 import { describe, expect, it, vi } from 'vitest';
 import { createChannelStore } from '../src/channels/store.js';
+import { connectorCapabilities } from '../src/connectors/catalog.js';
 import { attachOperationalModule, mountOperationalDatabase } from '../src/database/owner.js';
 import { BOT_HARNESS_SCHEMA_PLAN } from '../src/database/schema-plan.js';
+import type { ConnectorCapability } from '../src/kernel/grants.js';
 import { createBotAttentionQuery } from '../src/runtime/attention.js';
 import { createBotRuntime } from '../src/core.js';
 import { type BotRuntime } from '../src/runtime/bot-runtime.js';
@@ -15,6 +17,38 @@ import { createTestWorkspaceGrants, TEST_GRANT_ID } from './workspace-grant-fixt
 import { ManualAgents, sourceEvents, setup } from './assignment-collaboration-fixtures.js';
 
 describe('Assignment collaboration', () => {
+  it('keeps the Connector ceiling from creation when a keyed Assignment continues', async () => {
+    const { runtime, agents, admit, close } = await setup();
+    try {
+      await admit('Check recent mail', 'human-connector-ceiling');
+      const access = agents.access;
+      if (access === undefined) throw new Error('Orchestrator never ran');
+      const { read, write } = connectorCapabilities('gmail-work');
+      const connectorCeiling: ConnectorCapability[] = [read];
+      const input = {
+        title: 'Read mail',
+        grantId: TEST_GRANT_ID,
+        description: 'Check recent mail',
+        key: 'mail',
+      };
+      const created = access.create({ ...input, connectorCeiling });
+      if (created.outcome !== 'created') throw new Error('create failed');
+      const { sessionId } = created.assignment;
+      connectorCeiling.push(write);
+      const first = agents.started[0]?.run;
+      expect(first?.connectorCeiling).toEqual([read]);
+      await first?.report({ state: 'completed', summary: 'Mail checked' });
+      agents.finish(sessionId);
+      await runtime.whenIdle();
+
+      expect(() => access.create({ ...input, connectorCeiling })).toThrow('keeps its Connector');
+      expect(access.create(input)).toMatchObject({ outcome: 'reused', assignment: { sessionId } });
+      expect(agents.started.at(-1)?.run).toMatchObject({ resume: true, connectorCeiling: [read] });
+    } finally {
+      await close();
+    }
+  });
+
   it('starts parallel Assignments without blocking the Orchestrator turn', async () => {
     const { runtime, agents, admit, close } = await setup();
     await admit('请同时处理两件事', 'human-1');

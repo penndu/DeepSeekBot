@@ -37,11 +37,6 @@ import { AppearanceSection } from '../src/client/appearance-settings.js';
 import { Appearance } from '../src/client/appearance.js';
 import { Wallpaper } from '../src/client/wallpaper.js';
 import { createWallpaperStore } from '../src/client/wallpaper-store.js';
-import {
-  BotModePrefs,
-  botModePrefsFace,
-  type BotModePrefsSnapshot,
-} from '../src/client/bot-mode-prefs.js';
 import { en } from '../src/client/locale.js';
 import { searchSettings } from '../src/client/settings-search.js';
 
@@ -55,9 +50,6 @@ it('changes the existing Client appearance owner without mounting Host preferenc
     { getItem: (key) => values.get(key) ?? null, setItem: localWrite },
     () => 'light',
   );
-  const prefs = new BotModePrefs();
-  const { hooks: _hooks, ...commands } = botModePrefsFace(prefs);
-  const hostWrite = vi.fn();
   const renderLayout = vi.fn(() => createElement('div', {}, 'Audited Client layout'));
   const container = document.createElement('div');
   document.body.append(container);
@@ -66,11 +58,6 @@ it('changes the existing Client appearance owner without mounting Host preferenc
     await act(() =>
       root.render(
         createElement(AppearanceSection, {
-          ...commands,
-          setMotionPreference: hostWrite,
-          setBotIcon: hostWrite,
-          useBotModePrefs: <T,>(selector: (state: BotModePrefsSnapshot) => T) =>
-            selector(prefs.source.getSnapshot()),
           appearance,
           wallpaper: new Wallpaper(createWallpaperStore(undefined)),
           renderSlot: renderLayout,
@@ -84,7 +71,6 @@ it('changes the existing Client appearance owner without mounting Host preferenc
     await act(() => container.querySelector('button')?.click());
     expect(appearance.getSnapshot().config.preference).toBe('dark');
     expect(localWrite).toHaveBeenCalled();
-    expect(hostWrite).not.toHaveBeenCalled();
     expect(renderLayout).toHaveBeenCalledWith(
       'botharness.settings.layout',
       {},

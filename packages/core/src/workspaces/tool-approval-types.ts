@@ -12,6 +12,9 @@ import type {
 } from './approval-reviewer.js';
 import type { ToolApprovalActor } from './tool-approval-actor.js';
 import type { ToolEffects } from './tool-effects.js';
+import type { ConnectorRequestPreview } from '../connectors/service.js';
+
+export type { ConnectorRequestPreview };
 
 export type ToolApprovalOriginQuery = {
   sessionId: Agent['session']['id'];
@@ -47,6 +50,7 @@ export interface ToolApprovalRequestCard {
   input: string;
   externalDecision?: 'operation' | 'web-only' | 'each-use';
   botCreatePreview?: BotCreatePreview;
+  connectorRequest?: ConnectorRequestPreview;
   allowAlways?: boolean;
 }
 
