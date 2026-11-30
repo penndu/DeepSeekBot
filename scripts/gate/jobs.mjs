@@ -239,7 +239,7 @@ export function runJob({ job, dir, runId, runner, image, logDir, gitMounts, stor
       finished = true;
       clearTimeout(timer);
       sink.end();
-      written.then((logError) => {
+      void written.then((logError) => {
         const failed = logError ? `The job log can't be written: ${logError.message}` : failure;
         const text = failed ? `${output}\n${failed}` : output;
         resolve({
