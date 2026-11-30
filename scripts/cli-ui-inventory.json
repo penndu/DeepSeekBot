@@ -1498,11 +1498,12 @@
     },
     {
       "id": "team-overview",
-      "description": "Team workbench 概览 (Host Owner). Onboarding steps tick from live state: connect IM with im-connections; whether pairing is required and the default approval role from senderPolicy in messaging-grants <bot-id>; contact roles with external-contacts; internal member mode with team-mode status. The summary for a Host in use reads pending requests with pairing-requests, blocked contacts with external-contacts --contact-status blocked and recent changes with audit list.",
+      "description": "Team workbench 概览 (Host Owner). The setup banner is closed with acknowledge team-setup-checklist and read with acknowledgements. Its steps tick from live state: connect IM with im-connections; whether pairing is required and the default approval role from senderPolicy in messaging-grants <bot-id>; contact roles with external-contacts; internal member mode with team-mode status. The summary reads pending requests with pairing-requests, blocked contacts with external-contacts --contact-status blocked and recent changes with audit list.",
       "scope": "Host",
       "surfaces": [
         "setting:packages/client/src/client/team-workbench/overview-section.tsx:{auditLabel(t, row)}",
         "setting:packages/client/src/client/team-workbench/overview-section.tsx:{t('team.overview.recentEmpty')}",
+        "setting:packages/client/src/client/team-workbench/overview-section.tsx:{t('team.overview.setup')}",
         "setting:packages/client/src/client/team-workbench/overview-section.tsx:{t('team.workbench.loading')}",
         "setting:packages/client/src/client/team-workbench/overview-section.tsx:{t(figure.title)}",
         "setting:packages/client/src/client/team-workbench/overview-section.tsx:{t(step.title)}"
@@ -1513,7 +1514,9 @@
         "external-contacts",
         "pairing-requests",
         "team-mode",
-        "audit"
+        "audit",
+        "acknowledgements",
+        "acknowledge"
       ]
     },
     {

@@ -39,7 +39,7 @@ import { DetailNotice, EmptyDetail, WorkbenchFrame } from './team-workbench/fram
 import { ImConnectionsSection } from './team-workbench/im-connections-section.js';
 import { InternalMembersSection } from './team-workbench/internal-members-section.js';
 import { TeamNavigationContext, type TeamNavigation } from './team-workbench/next-step.js';
-import { OverviewSection } from './team-workbench/overview-section.js';
+import { OverviewSection, type RequestCount } from './team-workbench/overview-section.js';
 import { withChoice, type PermissionChoice } from './team-workbench/permission-model.js';
 import { RoleBotScope } from './team-workbench/role-bot-scope.js';
 import { RoleChannels, type ChannelFocus } from './team-workbench/role-channels.js';
@@ -89,7 +89,7 @@ export function TeamWorkbench({
   const [personFocus, setPersonFocus] = useState<PersonFocus>();
   const [botFocus, setBotFocus] = useState<string>();
   const [focusToken, setFocusToken] = useState(0);
-  const [requestCount, setRequestCount] = useState<number>();
+  const [requestCount, setRequestCount] = useState<RequestCount>();
   const [inspected, setInspected] = useState<Inspection>();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string>();
@@ -117,7 +117,7 @@ export function TeamWorkbench({
       const pending = next.viewer.owner
         ? await readPairingRequests(bridgeHost(call, signal)).then(
             (result) => result.count,
-            () => undefined,
+            () => 'failed' as const,
           )
         : undefined;
       if (signal?.aborted === true) return;
@@ -160,7 +160,9 @@ export function TeamWorkbench({
         (result) => {
           if (!current.signal.aborted) setRequestCount(result.count);
         },
-        () => undefined,
+        () => {
+          if (!current.signal.aborted) setRequestCount((count) => count ?? 'failed');
+        },
       );
     };
     const stop = observeHumanAttention(read);
@@ -288,7 +290,7 @@ export function TeamWorkbench({
     roles,
     members,
     imConnections: actions !== undefined,
-    requests: requestCount,
+    requests: typeof requestCount === 'number' ? requestCount : undefined,
   };
   const sections = visibleSections(context);
   const section = view === undefined ? undefined : resolveSection(context, requested);
@@ -313,7 +315,6 @@ export function TeamWorkbench({
           call={call}
           t={t}
           teamMode={view.enabled}
-          members={members.length}
           requests={requestCount}
           actions={actions}
           onOpen={(id) => (navigation.canOpen(id) ? openSection(id) : undefined)}

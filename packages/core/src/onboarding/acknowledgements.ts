@@ -6,6 +6,7 @@ export type AcknowledgementKey =
   | 'telemetry-notice'
   | 'mobile-apps'
   | 'onboarding-sessions'
+  | 'team-setup-checklist'
   | 'release-notes-seen'
   | `release-update-dismissed/${string}`;
 
@@ -20,6 +21,7 @@ const FIXED_KEYS = new Set([
   'telemetry-notice',
   'mobile-apps',
   'onboarding-sessions',
+  'team-setup-checklist',
 ]);
 const RELEASE_VERSION = /^\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?$/;
 const UPDATE_KEY =

@@ -8,11 +8,22 @@ import { isTableOwnerSource, scanTableSql } from './table-owner-sql.mjs';
 
 const ROOT = fileURLToPath(new URL('../', import.meta.url));
 const OWNERS = 'scripts/table-owners.json';
+const LEGACY = 'scripts/table-owner-legacy.json';
 const BASELINE = 'scripts/table-owner-write-baseline.json';
 const SNAPSHOT = 'scripts/schema-migrations.json';
 const UPDATE = 'node scripts/check-table-owners.mjs --update';
 const plannedOwners = new Set(['inbox', 'approvals']);
 const infrastructureTables = new Set(['_botharness_schema', 'schema_migrations']);
+const ownerPrefixes = new Map([
+  ['bots', 'bot_'],
+  ['channels', 'channel_'],
+  ['devices', 'device_'],
+  ['humans', 'human_'],
+  ['models', 'model_'],
+  ['schedules', 'schedule_'],
+  ['sessions', 'session_'],
+  ['workspaces', 'workspace_'],
+]);
 
 function writerModule(file) {
   const [, pkg, , directory, feature, ...rest] = file.split('/');
@@ -130,10 +141,67 @@ function checkCoverage(root, tables, owners) {
   return errors;
 }
 
+function jsonCheckColumns(sql) {
+  const tokenPattern =
+    /--[^\r\n]*|\/\*[\s\S]*?\*\/|'(?:[^']|'')*'|"(?:[^"]|"")*"|`(?:[^`]|``)*`|\[[^\]]*\]|[\w$]+|\S/gu;
+  const tokens = sql.match(tokenPattern)?.filter((token) => !/^--|^\/\*/u.test(token)) ?? [];
+  const columns = new Set();
+  let depth = 0;
+  for (let i = 0; i < tokens.length; i++) {
+    const token = tokens[i].toLowerCase();
+    if (depth === 0 && token === 'check' && tokens[i + 1] === '(') {
+      depth = 1;
+      i++;
+    } else if (depth > 0) {
+      if (token === '(') depth++;
+      if (token === ')') depth--;
+      if (token !== 'json_valid' || tokens[i + 1] !== '(') continue;
+      const column = tokens[i + 2];
+      if (/^[\w$]+$|^["`\[]/u.test(column ?? '') && [')', ','].includes(tokens[i + 3])) {
+        columns.add(
+          column
+            .replace(/^"(.*)"$/su, (_, name) => name.replaceAll('""', '"'))
+            .replace(/^`(.*)`$/su, (_, name) => name.replaceAll('``', '`'))
+            .replace(/^\[(.*)\]$/su, '$1')
+            .toLowerCase(),
+        );
+      }
+    }
+  }
+  return columns;
+}
+
+function checkNewTable({ name, sql, columns }, owner, migration) {
+  const context = `Migration ${migration}: ${name}`;
+  const prefix = ownerPrefixes.get(owner) ?? `${owner}_`;
+  const errors = [];
+  if (owner !== undefined && !name.startsWith(prefix))
+    errors.push(`${context} must start with "${prefix}" for owner ${owner}`);
+  const jsonColumns = jsonCheckColumns(sql);
+  for (const column of columns) {
+    const field = column.name.toLowerCase();
+    if (field.endsWith('_at') && column.type.toUpperCase() !== 'TEXT')
+      errors.push(`${context}.${column.name} must use TEXT for ISO-8601 timestamps`);
+    const isDocumentBody =
+      field === 'body' &&
+      column.pk === 0 &&
+      columns.length === 2 &&
+      columns.some((key) => key.pk === 1);
+    const isJson = column.type.toUpperCase() === 'JSON' || jsonColumns.has(field);
+    if (isJson && !field.endsWith('_json') && !isDocumentBody)
+      errors.push(`${context}.${column.name} must end in "_json"`);
+  }
+  return errors;
+}
+
 export async function checkTableOwners(root = ROOT, { update = false } = {}) {
   const owners = JSON.parse(readFileSync(resolve(root, OWNERS), 'utf8'));
-  const { tables, migrations } = await replaySchema(root);
+  const legacy = JSON.parse(readFileSync(resolve(root, LEGACY), 'utf8'));
+  const { tables, migrations, tablesByName } = await replaySchema(root);
   const errors = checkCoverage(root, tables, owners);
+  for (const table of legacy) {
+    if (!Object.hasOwn(owners, table)) errors.push(`${LEGACY}: unknown legacy table ${table}`);
+  }
   const requested = process.env.BASELINE_BASE;
   const base = !requested ? 'origin/main' : /^0+$/u.test(requested) ? 'HEAD^' : requested;
   const baselineAt = resolve(root, BASELINE);
@@ -151,7 +219,7 @@ export async function checkTableOwners(root = ROOT, { update = false } = {}) {
   }
 
   const committed = new Set(
-    (baseSnapshot ?? JSON.parse(readFileSync(resolve(root, SNAPSHOT), 'utf8'))).map(({ id }) => id),
+    (baseSnapshot ?? readAtBase(root, 'HEAD', SNAPSHOT) ?? []).map(({ id }) => id),
   );
   for (const migration of migrations) {
     if (committed.has(migration.id)) continue;
@@ -160,6 +228,16 @@ export async function checkTableOwners(root = ROOT, { update = false } = {}) {
         errors.push(
           `Migration ${migration.id} (${migration.module}): cannot create or alter ${table}; owner is ${owners[table] ?? '<unregistered>'}`,
         );
+    }
+    for (const table of migration.indexed) {
+      if (owners[table] !== migration.module && !migration.tables.includes(table))
+        errors.push(
+          `Migration ${migration.id} (${migration.module}): cannot change indexes on ${table}; owner is ${owners[table] ?? '<unregistered>'}`,
+        );
+    }
+    for (const name of migration.newTables) {
+      const table = tablesByName.get(name);
+      if (table) errors.push(...checkNewTable(table, owners[name], migration.id));
     }
     for (const table of migration.writes) {
       if (owners[table] !== migration.module && !migration.tables.includes(table))
