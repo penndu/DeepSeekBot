@@ -1,4 +1,5 @@
 import { Icon } from './ds/icon.js';
+import { ExitIcon } from './exit-icon.js';
 import { useRef, useState, useSyncExternalStore, type ReactElement } from 'react';
 import * as stylex from '@stylexjs/stylex';
 
@@ -208,6 +209,7 @@ function EnvironmentRow({
           {
             id: 'remove',
             label: t(remove === 'sign-out' ? 'environment.signOutMenu' : 'environment.removeMenu'),
+            icon: remove === 'sign-out' ? <ExitIcon size={16} /> : <Icon name="trash" size={16} />,
           },
         ]),
   ];
