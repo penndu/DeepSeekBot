@@ -462,6 +462,21 @@ describe('connector action card', () => {
     }
   });
 
+  it('leaves scroll keys to the message and never approves from inside it with Enter', async () => {
+    const view = await mailCard();
+    try {
+      const body = view.container.querySelector<HTMLElement>('[data-mail-body]')!;
+      for (const key of ['ArrowDown', 'ArrowUp', 'PageDown', 'End', ' ', 'Enter']) {
+        const event = new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true });
+        await act(async () => body.dispatchEvent(event));
+        expect(event.defaultPrevented, key).toBe(false);
+      }
+      expect(view.button('Allow once')?.disabled).toBe(false);
+    } finally {
+      await view.dispose();
+    }
+  });
+
   it('says what a body past the bound, an unseen body and a reply leave out', async () => {
     for (const [patch, action, expected] of [
       [{ bodies: [{ parts: [{ text: 'x' }], cut: true }] }, {}, ['The rest is in the full call']],

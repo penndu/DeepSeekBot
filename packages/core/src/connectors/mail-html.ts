@@ -148,7 +148,7 @@ function decoded(text: string): string {
       const code = hex === undefined ? Number(decimal) : Number.parseInt(String(hex), 16);
       return code > 0 && code <= 0x10ffff && (code < 0xd800 || code > 0xdfff)
         ? String.fromCodePoint(code)
-        : '�';
+        : '\ufffd';
     },
   );
 }

@@ -175,9 +175,11 @@ function MailPart({ part, t }: { part: ConnectorMailPart; t: BotHarnessTranslate
   const shown =
     image === true ? (
       <Tag wrap>
-        {t('approval.mail.image')}
-        {text === '' ? '' : ': '}
-        <bdi>{text}</bdi>
+        <span>
+          {t('approval.mail.image')}
+          {text === '' ? '' : ': '}
+          <bdi>{text}</bdi>
+        </span>
       </Tag>
     ) : text === link ? null : link === undefined ? (
       text

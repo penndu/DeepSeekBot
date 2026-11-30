@@ -25,12 +25,12 @@ function clean(value: string): Cleaned {
     .replace(/\t/gu, '    ')
     .replace(/[\v\f\p{Zs}]/gu, ' ')
     .split('\n')
-    .map((row) => row.replace(INVISIBLE_TEXT, '�'))
+    .map((row) => row.replace(INVISIBLE_TEXT, '\ufffd'))
     .join('\n')
     .replace(/ {9,}/gu, '        ')
     .replace(/\n {1,8}(?=\n)/gu, '\n')
     .replace(/\n{4,}/gu, '\n\n\n');
-  const text = bare.replace(MARKS, '$1�');
+  const text = bare.replace(MARKS, '$1\ufffd');
   return { text, altered: text !== bare };
 }
 
@@ -42,9 +42,9 @@ function cleanLink(value: string): Cleaned & { marked: boolean } {
     .slice(0, LINK_SCAN)
     .replace(/[\t\n\r]/gu, '')
     .trim()
-    .replace(INVISIBLE_TEXT, '�')
+    .replace(INVISIBLE_TEXT, '\ufffd')
     .replace(/\s/gu, ' ')
-    .replace(MARKS, '$1�');
+    .replace(MARKS, '$1\ufffd');
   const points = [...shown];
   const long = points.length > LINK || value.length > LINK_SCAN;
   return {
