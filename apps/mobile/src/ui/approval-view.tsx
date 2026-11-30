@@ -10,6 +10,7 @@ import {
   type ApprovalRequest,
   type DecisionResult,
 } from '@botharness/host-client/requests';
+import { visibleInput } from '@botharness/host-client/shared/connector-action';
 import { alwaysNote, executionNote, expiryLabel, riskNote } from './approval-note';
 import {
   ActionButton,
@@ -19,6 +20,7 @@ import {
   Notice,
   type NoticeTone,
 } from './request-parts';
+import { connectorActionLines, connectorActionSentence } from './chat/connector-action-lines';
 import { useMounted } from './mounted';
 import { haptic } from './haptics';
 import { useStrings, t } from './strings';
@@ -162,8 +164,27 @@ export function ApprovalView({
         style={{ backgroundColor: theme.background }}
       >
         <Text style={{ color: theme.ink, fontSize: 22, fontWeight: '700' }}>
-          {t.wantsToRun(botName, request.toolName)}
+          {t.wantsToRun(
+            botName,
+            request.connectorAction === undefined
+              ? request.toolName
+              : connectorActionSentence(request.connectorAction),
+          )}
         </Text>
+        {request.connectorAction === undefined
+          ? null
+          : connectorActionLines(request.connectorAction, true).map(({ key, label, value }) => (
+              <View key={key} style={{ gap: 4 }}>
+                {label === undefined ? null : (
+                  <Text style={{ color: theme.inkSoft, fontSize: 13, fontWeight: '600' }}>
+                    {label}
+                  </Text>
+                )}
+                <Text selectable style={{ color: theme.ink, fontSize: 14 }}>
+                  {value}
+                </Text>
+              </View>
+            ))}
         {request.effects === undefined ? null : (
           <Text>{toolEffectLabels(request.effects, locale).join(' · ')}</Text>
         )}
@@ -192,10 +213,12 @@ export function ApprovalView({
               }}
             >
               {row.label === '' ? null : (
-                <Text style={{ color: theme.inkSoft, fontSize: 13 }}>{row.label}</Text>
+                <Text style={{ color: theme.inkSoft, fontSize: 13 }}>
+                  {request.connectorAction === undefined ? row.label : visibleInput(row.label)}
+                </Text>
               )}
               <Text selectable style={{ color: theme.ink, fontFamily: MONO, fontSize: 14 }}>
-                {row.value}
+                {request.connectorAction === undefined ? row.value : visibleInput(row.value)}
               </Text>
             </View>
           ))}
