@@ -335,30 +335,9 @@ export function renderConversation({
                         headerTitle: glassHeader ? () => nativeHeaderRow : '',
                         headerBackVisible: canGoBack && !headerIslands && !glassHeader,
                         unstable_headerRightItems: () =>
-                          !canOpenProfile || glassHeader
+                          headerActions === null || glassHeader
                             ? []
-                            : [
-                                {
-                                  type: 'button' as const,
-                                  label: t.openProfile,
-                                  identifier: 'chat-profile-button',
-                                  icon: { type: 'sfSymbol' as const, name: 'ellipsis' as const },
-                                  sharesBackground: placeCall !== undefined,
-                                  onPress: openProfile,
-                                },
-                                ...(placeCall === undefined
-                                  ? []
-                                  : [
-                                      {
-                                        type: 'button' as const,
-                                        label: t.call.button,
-                                        identifier: 'chat-call-button',
-                                        icon: { type: 'sfSymbol' as const, name: 'phone' as const },
-                                        sharesBackground: true,
-                                        onPress: placeCall,
-                                      },
-                                    ]),
-                              ],
+                            : [{ type: 'custom' as const, element: headerActions }],
                         unstable_headerLeftItems: () =>
                           glassHeader
                             ? []

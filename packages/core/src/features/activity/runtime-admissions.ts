@@ -12,7 +12,7 @@ import { requireSourceContent, requireSourceEffects } from '../../database/sourc
 import type { SourceEventAttemptState, SourceEventClaim } from '../../runtime/bot-runtime.js';
 import type { createGroupDigest, GroupContext } from '../../runtime/group-digest.js';
 import type { createOrchestratorContinuation } from '../../runtime/orchestrator-continuation.js';
-import type { BotSourcePolicyStore } from '../../runtime/source-policy.js';
+import type { BotSourcePolicyStore } from '../../channels/bot-source-policy-store.js';
 import { linkScheduleFiringsToSession } from '../schedules/events.js';
 import type { createInboxHarvest } from './inbox-harvest.js';
 
