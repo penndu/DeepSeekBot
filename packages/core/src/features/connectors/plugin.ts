@@ -76,6 +76,7 @@ interface Mounted {
   fiber: Fiber | undefined;
   mountFailures: number;
   failedSignature: string | undefined;
+  blocked: string | undefined;
   remote: Map<string, RemoteMount>;
   queue: Promise<void>;
   disposed: boolean;
@@ -518,20 +519,28 @@ export function mountConnectors(
     if (entry.retry !== undefined) clearTimeout(entry.retry);
     entry.retry = setTimeout(() => {
       entry.retry = undefined;
+      entry.blocked = undefined;
       void sync(entry);
     }, delay);
   };
+  const mountState = (entry: Mounted): string =>
+    JSON.stringify([
+      composioAuthorizationScope(service, entry.botSlug, entry.scope),
+      service.keyRevision(),
+    ]);
   const mountFailed = async (
     entry: Mounted,
     fiber: Fiber | undefined,
     session: { url: string; signature: string },
+    state: string,
   ): Promise<void> => {
     if (entry.fiber !== fiber) return;
     entry.fiber = undefined;
     entry.signature = undefined;
     entry.composioScope = undefined;
+    entry.blocked = state;
     if (fiber !== undefined) await Promise.resolve(fiber.dispose()).catch(() => undefined);
-    await service.forgetSession(session.url);
+    await service.forgetSession(entry.botSlug, entry.scope.sessionId, session.url);
     entry.mountFailures = entry.failedSignature === session.signature ? entry.mountFailures + 1 : 1;
     entry.failedSignature = session.signature;
     const retry = entry.mountFailures <= MOUNT_RETRIES;
@@ -554,6 +563,9 @@ export function mountConnectors(
         ),
       );
       if (entry.disposed) return;
+      const state = mountState(entry);
+      if (entry.blocked === state) return;
+      entry.blocked = undefined;
       if (entry.retry !== undefined) clearTimeout(entry.retry);
       entry.retry = undefined;
       const authorization = composioAuthorizationScope(service, entry.botSlug, entry.scope);
@@ -599,7 +611,7 @@ export function mountConnectors(
           failOnStartupError: true,
         });
       } catch {
-        await mountFailed(entry, undefined, session);
+        await mountFailed(entry, undefined, session, state);
         return;
       }
       entry.fiber = fiber;
@@ -611,7 +623,7 @@ export function mountConnectors(
           entry.mountFailures = 0;
           entry.failedSignature = undefined;
         },
-        () => enqueue(entry, () => mountFailed(entry, fiber, session)),
+        () => enqueue(entry, () => mountFailed(entry, fiber, session, state)),
       );
     });
   ctx.effect(
@@ -895,6 +907,7 @@ export function mountConnectors(
           fiber: undefined,
           mountFailures: 0,
           failedSignature: undefined,
+          blocked: undefined,
           remote: new Map(),
           queue: Promise.resolve(),
           disposed: false,

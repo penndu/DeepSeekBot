@@ -151,6 +151,8 @@ export class ConnectorService {
   readonly remote: RemoteMcpConnectors;
   readonly google: GoogleConnectors;
 
+  #keyRevision = 0;
+
   constructor(options: {
     store: ConnectorStore;
     credentials: () => Credentials | undefined;
@@ -387,6 +389,7 @@ export class ConnectorService {
       payload: { apiKey: key, userId },
     }));
     this.#config = Promise.resolve({ apiKey: key, userId });
+    this.#keyRevision += 1;
     this.#log('key-set');
     this.#changed();
     return this.view();
@@ -395,6 +398,7 @@ export class ConnectorService {
   async clearKey(): Promise<ConnectorsView> {
     await this.#native().deleteRecord(CONFIG_KEY);
     this.#config = Promise.resolve(undefined);
+    this.#keyRevision += 1;
     this.#log('key-cleared');
     this.#changed();
     return this.view();
@@ -754,11 +758,16 @@ export class ConnectorService {
     return [...found].map(([accountId, access]) => ({ accountId, access }));
   }
 
-  async forgetSession(url: string): Promise<void> {
-    for (const [key, cached] of [...this.#sessions]) {
-      const session = await cached.session.catch(() => undefined);
+  async forgetSession(botSlug: string, sessionId: string, url: string): Promise<void> {
+    for (const key of [botSlug, JSON.stringify([botSlug, sessionId])]) {
+      const cached = this.#sessions.get(key);
+      const session = await cached?.session.catch(() => undefined);
       if (session?.url === url && this.#sessions.get(key) === cached) this.#sessions.delete(key);
     }
+  }
+
+  keyRevision(): number {
+    return this.#keyRevision;
   }
 
   async session(

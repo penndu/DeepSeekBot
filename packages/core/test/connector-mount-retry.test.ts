@@ -21,17 +21,36 @@ const account = {
   access: 'write',
 };
 
-function connectors(url: (made: number) => string) {
+const REMOTE = {
+  accountId: 'm',
+  service: 'mcp_example',
+  label: 'Example',
+  provider: 'mcp',
+  status: 'active',
+  access: 'read',
+};
+
+function connectors(url: (made: number) => string, remote = false) {
   const listeners = new Set<() => void>();
   let signature = 'one';
   let revision = 1;
   let made = 0;
   let cached: { url: string; headers: object; signature: string } | undefined;
-  const forgetSession = vi.fn(async (url: string) => {
+  let key = 0;
+  const forgetSession = vi.fn(async (_botSlug: string, _sessionId: string, url: string) => {
     if (cached?.url === url) cached = undefined;
   });
+  const emit = () => {
+    cached = undefined;
+    for (const listener of listeners) listener();
+  };
+  const connection = vi.fn(async () => ({
+    url: 'https://mcp.example.com',
+    headers: {},
+    expiresAt: Date.now(),
+  }));
   const service = {
-    forBot: () => [account],
+    forBot: () => (remote ? [account, REMOTE] : [account]),
     googleForBot: () => [],
     account: () => ({ revision }),
     session: async () => {
@@ -39,6 +58,8 @@ function connectors(url: (made: number) => string) {
       return cached;
     },
     forgetSession,
+    keyRevision: () => key,
+    remote: { connection },
     onChange: (listener: () => void) => {
       listeners.add(listener);
       return () => listeners.delete(listener);
@@ -49,14 +70,21 @@ function connectors(url: (made: number) => string) {
     service,
     forgetSession,
     made: () => made,
+    connection,
     change(next: string) {
       signature = next;
       revision++;
-      for (const listener of listeners) listener();
+      emit();
     },
-    touch() {
-      for (const listener of listeners) listener();
+    regrant() {
+      revision++;
+      emit();
     },
+    rekey() {
+      key++;
+      emit();
+    },
+    touch: emit,
   };
 }
 
@@ -76,7 +104,7 @@ type Mount = {
   fail(): void;
 };
 
-function harness() {
+function harness(remote = false) {
   const effects: Array<() => void> = [];
   const collect = (effect: () => () => void) => {
     effects.push(effect());
@@ -90,8 +118,11 @@ function harness() {
     agents: { get: () => agent },
   } as unknown as Context;
   const mounts: Mount[] = [];
+  const composio = vi.fn();
   let throwing = 0;
-  const plugin = vi.fn(() => {
+  const plugin = vi.fn((_client: unknown, options: { serverName: string; url: string }) => {
+    if (options.serverName !== 'composio') return { dispose: vi.fn(async () => undefined) };
+    composio();
     if (throwing > 0) {
       throwing--;
       throw new Error('inactive context');
@@ -114,7 +145,7 @@ function harness() {
     plugin,
     tools: { register: vi.fn(() => () => undefined) },
   } as unknown as Context;
-  const state = connectors((made) => `https://backend.composio.dev/mcp/${made}`);
+  const state = connectors((made) => `https://backend.composio.dev/mcp/${made}`, remote);
   const contribute = vi.fn<(setup: BotAgentSetup) => () => void>(() => () => undefined);
   mountConnectors(
     ctx,
@@ -130,6 +161,7 @@ function harness() {
   return {
     ...state,
     plugin,
+    composio,
     mounts,
     throwNext: (times: number) => {
       throwing = times;
@@ -240,18 +272,61 @@ describe('Composio MCP mount retry', () => {
     state.close();
   });
 
-  it('tries once, without another round of retries, when an unrelated change follows giving up', async () => {
+  it.each(['regrant', 'rekey'] as const)(
+    'tries once, without another round of retries, after a %s that follows giving up',
+    async (change) => {
+      const state = harness();
+      await settle();
+      await giveUp(state);
+      for (const calls of [10, 11]) {
+        state[change]();
+        await settle();
+        expect(state.plugin).toHaveBeenCalledTimes(calls);
+        state.mounts.at(-1)!.fail();
+        await settle();
+        expect(vi.getTimerCount()).toBe(0);
+      }
+      state.close();
+    },
+  );
+
+  it('leaves a failed mount alone when something else changes', async () => {
     const state = harness();
     await settle();
-    await giveUp(state);
-    for (const calls of [10, 11]) {
+    state.mounts[0]!.fail();
+    await settle();
+    await vi.advanceTimersByTimeAsync(2_000);
+    for (let round = 0; round < 20; round++) {
       state.touch();
       await settle();
-      expect(state.plugin).toHaveBeenCalledTimes(calls);
-      state.mounts.at(-1)!.fail();
-      await settle();
-      expect(vi.getTimerCount()).toBe(0);
     }
+    expect(state.plugin).toHaveBeenCalledOnce();
+    expect(state.made()).toBe(1);
+    await vi.advanceTimersByTimeAsync(2_999);
+    expect(state.plugin).toHaveBeenCalledOnce();
+    await vi.advanceTimersByTimeAsync(1);
+    expect(state.plugin).toHaveBeenCalledTimes(2);
+    state.close();
+  });
+
+  it('opens no session between retries or after giving up while a remote MCP sign-in renews', async () => {
+    const state = harness(true);
+    await settle();
+    const until = Date.now() + 60 * 60 * 1000;
+    while (Date.now() < until) {
+      for (const mount of state.mounts) mount.fail();
+      await settle();
+      await vi.advanceTimersByTimeAsync(5_000);
+    }
+    expect(state.connection.mock.calls.length).toBeGreaterThan(500);
+    expect(state.composio).toHaveBeenCalledTimes(9);
+    expect(state.made()).toBe(9);
+    state.regrant();
+    await settle();
+    expect(state.composio).toHaveBeenCalledTimes(10);
+    state.mounts.at(-1)!.succeed();
+    await settle();
+    expect(state.refusal()).toBeUndefined();
     state.close();
   });
 
@@ -259,9 +334,7 @@ describe('Composio MCP mount retry', () => {
     const state = harness();
     await settle();
     await giveUp(state);
-    const urls = state.plugin.mock.calls.map(
-      (call) => (call as unknown as [unknown, { url: string }])[1].url,
-    );
+    const urls = state.plugin.mock.calls.map((call) => call[1].url);
     expect(new Set(urls).size).toBe(9);
     expect(state.made()).toBe(9);
     expect(state.forgetSession).toHaveBeenCalledTimes(9);
@@ -273,8 +346,7 @@ describe('Composio MCP mount retry', () => {
     await settle();
     state.mounts[0]!.succeed();
     await settle();
-    state.touch();
-    await settle();
+    await vi.advanceTimersByTimeAsync(60 * 60 * 1000);
     expect(state.forgetSession).not.toHaveBeenCalled();
     expect(state.made()).toBe(1);
     state.close();

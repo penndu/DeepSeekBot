@@ -50,17 +50,58 @@ describe('Composio sessions after a failed mount', () => {
       service.grant('bea', account.accountId, 'read');
       const ada = await service.session('ada');
       const bea = await service.session('bea');
-      await service.forgetSession('https://backend.composio.dev/other');
+      await service.forgetSession('ada', 'session', 'https://backend.composio.dev/other');
       expect((await service.session('ada'))?.url).toBe(ada?.url);
-      await service.forgetSession(ada!.url);
-      await service.forgetSession(ada!.url);
+      await service.forgetSession('ada', 'session', ada!.url);
+      await service.forgetSession('ada', 'session', ada!.url);
       const next = await service.session('ada');
       expect(next?.url).not.toBe(ada?.url);
       expect(next?.signature).toBe(ada?.signature);
       expect((await service.session('bea'))?.url).toBe(bea?.url);
-      await service.forgetSession(ada!.url);
+      await service.forgetSession('ada', 'session', ada!.url);
       expect((await service.session('ada'))?.url).toBe(next?.url);
       expect(made).toBe(3);
+      await service.forgetSession('bea', 'session', next!.url);
+      expect((await service.session('ada'))?.url).toBe(next?.url);
+    } finally {
+      owner.close();
+    }
+  });
+});
+
+describe('a session another Bot is still opening', () => {
+  it('does not hold up forgetting this Bot’s session', async () => {
+    const pending = new Promise<never>(() => undefined);
+    let open = true;
+    const { owner, store, service } = setup({
+      session: async () => {
+        if (open) return { sessionId: 's', url: 'https://backend.composio.dev/1' };
+        return pending;
+      },
+    });
+    try {
+      await service.setKey('ak_test_key_1234');
+      const account = store.createAccount({
+        service: 'gmail',
+        label: 'Work',
+        externalId: 'ca_work',
+      });
+      store.updateAccount(account.accountId, { status: 'active' });
+      service.grant('ada', account.accountId, 'read');
+      service.grant('bea', account.accountId, 'read');
+      const ada = await service.session('ada');
+      open = false;
+      void service.session('bea');
+      const forgotten = await Promise.race([
+        service.forgetSession('ada', 'session', ada!.url).then(() => 'forgotten'),
+        new Promise((resolve) => setTimeout(() => resolve('held up'), 500)),
+      ]);
+      expect(forgotten).toBe('forgotten');
+      const revision = service.keyRevision();
+      await service.setKey('ak_test_key_5678');
+      expect(service.keyRevision()).toBeGreaterThan(revision);
+      await service.clearKey();
+      expect(service.keyRevision()).toBeGreaterThan(revision + 1);
     } finally {
       owner.close();
     }
