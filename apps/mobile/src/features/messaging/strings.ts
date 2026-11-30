@@ -6,7 +6,7 @@ export const en = {
     appsHint: 'Every IM app on this Host, and the Bot that answers through it.',
     empty: 'No IM apps yet',
     emptyHint:
-      'Add an IM app on the computer first (DeepSeekBot Settings → IM apps). Then you can bind it to a Bot here.',
+      'Add an IM app on the computer first (DeepSeekBot Settings → IM & collaboration). Then you can bind it to a Bot here.',
     connected: 'Connected',
     disconnected: 'Not connected',
     unbound: 'Not bound',
@@ -121,7 +121,7 @@ export const zh: typeof en = {
     appsHint: '这台 Host 上的所有 IM 应用，以及通过它回复的 Bot。',
     empty: '还没有 IM 应用',
     emptyHint:
-      '先在电脑上添加 IM 应用（DeepSeekBot 设置 → IM 应用），然后就能在这里把它绑定到 Bot。',
+      '先在电脑上添加 IM 应用（DeepSeekBot 设置 → IM 与协作），然后就能在这里把它绑定到 Bot。',
     connected: '已连接',
     disconnected: '未连接',
     unbound: '未绑定',
