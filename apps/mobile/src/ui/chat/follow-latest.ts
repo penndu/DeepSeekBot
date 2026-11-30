@@ -287,16 +287,23 @@ export function useFollowLatest<Row>(
     clearTimeout(shiftTimer.current);
     shiftTimer.current = setTimeout(() => {
       shiftTimer.current = undefined;
-      if (!settled.current || !followingNow.current || dragging.current) return;
+      if (!followingNow.current || dragging.current) return;
       if (keyboardMoving.current || catchUpTimer.current !== undefined) return;
+      if (!settled.current) {
+        attempts.current = 0;
+        checks.current = 0;
+        setCanRetry(false);
+        pin();
+        return;
+      }
       if (distanceFromLatest(metrics.current, inverted) > 1) scrollToLatest(false);
     }, SHIFT_SETTLE_MS);
-  }, [inverted, scrollToLatest]);
+  }, [inverted, scrollToLatest, pin]);
 
   const onScroll = useCallback(
     (event: ScrollEvent) => {
       const distance = measureEvent(event);
-      if (!inverted && settled.current && followingNow.current && distance > 1) repinAfterShift();
+      if (!inverted && followingNow.current && distance > 1) repinAfterShift();
       if (
         !settled.current &&
         Math.abs(

@@ -74,3 +74,25 @@ it('leaves a list the Human dragged where it is', () => {
   expect(view.scrollToOffset).not.toHaveBeenCalled();
   view.unmount();
 });
+
+it('scrolls again when the inset moves a list that has not settled yet', () => {
+  const view = mount([message('latest', 'bot')]);
+  act(() => {
+    view.current.listProps.onLayout(layout(LAYOUT));
+    view.current.listProps.onContentSizeChange(0, CONTENT);
+  });
+  flushFrames();
+  act(() => view.current.listProps.onScroll(event(88)));
+  flushFrames();
+  expect(view.current.ready).toBe(false);
+  view.scrollToOffset.mockClear();
+  act(() => {
+    vi.advanceTimersByTime(SHIFT_SETTLE_MS);
+  });
+  flushFrames();
+  expect(view.scrollToOffset).toHaveBeenCalledWith({ offset: END, animated: false });
+  act(() => view.current.listProps.onScroll(event(0)));
+  flushFrames();
+  expect(view.current.ready).toBe(true);
+  view.unmount();
+});
