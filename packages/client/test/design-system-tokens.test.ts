@@ -70,7 +70,7 @@ const STYLESHEETS: readonly { file: string; sheet?: string }[] = [
   { file: 'client/src/client/mobile-bot-styles.ts', sheet: 'MOBILE_BOT_CSS' },
   { file: 'client/src/client/window-companion-styles.ts', sheet: 'WINDOW_COMPANION_CSS' },
   { file: 'browser/src/client/styles.ts', sheet: 'styles' },
-  { file: 'computer/src/client/index.tsx', sheet: 'ACCESS_STYLE' },
+  { file: 'computer/src/client/computer-access.tsx', sheet: 'COMPUTER_ACCESS_CSS' },
 ];
 
 type Allowance = {
