@@ -24,6 +24,7 @@ import { Button } from '../primitives/button';
 import { errorText } from '../request-parts';
 import { haptic } from '../haptics';
 import { useStrings, t, locale } from '../strings';
+import { connectorRequestOriginText } from '@botharness/host-protocol/connector-request-origin';
 import {
   ActionCard,
   CardButtons,
@@ -406,6 +407,12 @@ function ApprovalCardContent({
                 ),
               })}
         >
+          <CardNote testID="connector-request-origin">
+            {connectorRequestOriginText(
+              request.connectorRequestOrigin ?? { kind: 'unknown' },
+              locale,
+            )}
+          </CardNote>
           {connector.reason === '' ? null : (
             <CardNote testID="connector-request-reason">{connector.reason}</CardNote>
           )}

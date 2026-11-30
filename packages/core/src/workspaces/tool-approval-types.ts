@@ -1,6 +1,7 @@
 import type { Agent } from '@deepseek-ai/dsh-agent';
 import type { ToolExecution } from '@deepseek-ai/dsh-tools';
 import type { ApprovalOutcome } from '@deepseek-ai/dsh-user-approval';
+import type { ConnectorRequestOrigin } from '@botharness/host-protocol/wire';
 
 import type { ChannelMessage } from '../channels/channel.js';
 import type { HumanContext } from '../humans/context.js';
@@ -27,6 +28,7 @@ export type ToolApprovalOriginQuery = {
 export type ToolApprovalOrigin = {
   kind: 'turn' | 'direct';
   channelId: string;
+  connectorRequestOrigin?: ConnectorRequestOrigin;
   replyToOrigin?: (id: string, body: string) => Promise<void> | undefined;
 };
 
@@ -55,6 +57,7 @@ export interface ToolApprovalRequestCard {
   externalDecision?: 'operation' | 'web-only' | 'each-use';
   botCreatePreview?: BotCreatePreview;
   connectorRequest?: ConnectorRequestPreview;
+  connectorRequestOrigin?: ConnectorRequestOrigin;
   allowAlways?: boolean;
 }
 

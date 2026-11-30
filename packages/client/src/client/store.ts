@@ -198,6 +198,7 @@ export interface ToolApprovalRequestCard {
   input: string;
   botCreatePreview?: BotCreatePreview;
   connectorRequest?: import('@botharness/host-client/shared/connector-request').ConnectorRequestView;
+  connectorRequestOrigin?: import('@botharness/host-protocol/wire').ConnectorRequestOrigin;
 }
 
 export type ApprovalCardView = import('../../../core/src/team/approval-contract.js').ApprovalCard;

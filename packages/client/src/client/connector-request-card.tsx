@@ -1,5 +1,7 @@
 import * as stylex from '@stylexjs/stylex';
 import { useState, type ReactElement } from 'react';
+import { formatConnectorRequestOrigin } from '@botharness/host-protocol/connector-request-origin';
+import type { ConnectorRequestOrigin } from '@botharness/host-protocol/wire';
 
 import {
   connectorRequestView,
@@ -39,12 +41,14 @@ export function connectorRequestOf(
 
 export function ConnectorRequestSubject({
   request,
+  origin,
   live,
   actions,
   onReady,
   t,
 }: {
   request: ConnectorRequestView;
+  origin?: ConnectorRequestOrigin | undefined;
   live: boolean;
   actions: Pick<ConnectorActions, 'connectors' | 'connectorLogos'>;
   onReady: (ready: boolean) => void;
@@ -95,6 +99,13 @@ export function ConnectorRequestSubject({
         {t(account === undefined ? 'approval.connector.connect' : 'approval.connector.use', {
           name,
         })}
+      </span>
+      <span {...hooked('bh-connector-request-origin', styles.caption)}>
+        {formatConnectorRequestOrigin(
+          origin ?? { kind: 'unknown' },
+          (key) => t(`approval.connector.origin.${key}`),
+          (detail) => t('approval.connector.origin.from', { detail }),
+        )}
       </span>
       {account === undefined || account.label === '' ? null : (
         <div {...hooked('bh-connector-request-account', styles.well, local.account)}>

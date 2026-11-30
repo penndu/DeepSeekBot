@@ -1,4 +1,5 @@
 import { parseConnectorRequest } from '@botharness/host-client/shared/connector-request';
+import { parseConnectorRequestOrigin } from '@botharness/host-protocol/connector-request-origin';
 import type { CompanionRequest } from '../../../core/src/companions/feed.js';
 import type { UserQuestionItem } from './store.js';
 
@@ -120,6 +121,10 @@ export function companionRequests(value: unknown, botSlug: string): CompanionReq
       item['toolName'] === 'connector_request'
         ? parseConnectorRequest(item['connectorRequest'])
         : undefined;
+    const connectorRequestOrigin =
+      item['toolName'] === 'connector_request'
+        ? parseConnectorRequestOrigin(item['connectorRequestOrigin'])
+        : undefined;
     return [
       {
         ...target,
@@ -132,6 +137,7 @@ export function companionRequests(value: unknown, botSlug: string): CompanionReq
         expiresAt: item['expiresAt'],
         ...(typeof item['allowAlways'] === 'boolean' ? { allowAlways: item['allowAlways'] } : {}),
         ...(connectorRequest === undefined ? {} : { connectorRequest }),
+        ...(connectorRequestOrigin === undefined ? {} : { connectorRequestOrigin }),
         ...(['operation', 'web-only', 'each-use'].includes(String(item['externalDecision']))
           ? { externalDecision: item['externalDecision'] as 'operation' | 'web-only' | 'each-use' }
           : {}),

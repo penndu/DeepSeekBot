@@ -1,4 +1,5 @@
 import { parseConnectorRequest } from '@botharness/host-client/shared/connector-request';
+import { parseConnectorRequestOrigin } from '@botharness/host-protocol/connector-request-origin';
 import { readPrivateAccessNoticeDetails } from '@botharness/host-protocol/private-access-notice';
 import { parseAuthor } from '../../bridge-channel-author.js';
 import { parseApprovalCard } from '../approvals/bridge.js';
@@ -146,6 +147,10 @@ export function parseChannelMessage(value: unknown): ChannelMessage | undefined 
           }
         : undefined;
     const connectorRequest = parseConnectorRequest(request['connectorRequest']);
+    const connectorRequestOrigin =
+      request['toolName'] === 'connector_request'
+        ? parseConnectorRequestOrigin(request['connectorRequestOrigin'])
+        : undefined;
     const effects = parseToolEffects(request['effects']);
     const review = asRecord(request['approvalReview']);
     let approvalReview: import('../../bridge.js').ToolApprovalReview | undefined;
@@ -181,6 +186,7 @@ export function parseChannelMessage(value: unknown): ChannelMessage | undefined 
       input: request['input'],
       ...(botCreatePreview === undefined ? {} : { botCreatePreview }),
       ...(connectorRequest === undefined ? {} : { connectorRequest }),
+      ...(connectorRequestOrigin === undefined ? {} : { connectorRequestOrigin }),
     };
   }
   let userQuestionRequest: ChannelMessage['userQuestionRequest'];

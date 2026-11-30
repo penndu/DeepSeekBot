@@ -39,7 +39,7 @@ import type {
   TrackedCall,
 } from './tool-approval-types.js';
 import { toolEffects } from './tool-effects.js';
-import { connectorRequestOriginStatus } from './connector-request-status.js';
+import { connectorCardFields, connectorOriginStatus } from './connector-request-status.js';
 
 export type {
   AutoRejectionOverrideResult,
@@ -382,7 +382,7 @@ export class ChannelToolApproval {
         externalDecision: tracked.externalDecision ?? 'operation',
         allowAlways: policy.rememberable,
         ...(tracked.botCreatePreview && { botCreatePreview: tracked.botCreatePreview }),
-        ...(tracked.connectorRequest && { connectorRequest: tracked.connectorRequest }),
+        ...connectorCardFields(tracked, origin),
       },
     };
     let resolve!: (outcome: ApprovalOutcome) => void;
@@ -412,7 +412,7 @@ export class ChannelToolApproval {
     pending.timer.unref();
     this.#pending.set(message.id, pending);
     request.signal?.addEventListener('abort', pending.abort, { once: true });
-    const reply = connectorRequestOriginStatus(tracked, origin, message.id, this.#attention?.warn);
+    const reply = connectorOriginStatus(tracked, origin, message.id, this.#attention?.warn);
     let wait: AssignmentApprovalWaitLease | undefined;
     try {
       if (tracked.role === 'assignment')

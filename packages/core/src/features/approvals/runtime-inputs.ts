@@ -1,4 +1,6 @@
 import type { DatabaseSync } from 'node:sqlite';
+import { connectorOriginLabel } from '@botharness/host-protocol/connector-request-origin';
+import type { ConnectorRequestOrigin } from '@botharness/host-protocol/wire';
 import type { PersonaBotRecord } from '../../bots/persona-bot.js';
 import type { PersonaBotRegistry } from '../../bots/registry.js';
 import type { ChannelRecord } from '../../channels/channel.js';
@@ -10,7 +12,7 @@ import {
 } from '../../channels/user-questions.js';
 import { PrivateInputRefusal, type PrivateInputOrigin } from '../../credentials/im-origin.js';
 import type { OperationalDatabaseModulePort } from '../../database/owner.js';
-import { OWNER_HUMAN_CONTEXT } from '../../humans/context.js';
+import { humanContext, OWNER_HUMAN_CONTEXT } from '../../humans/context.js';
 import { MemoryAcceptError } from '../../memory/accepted.js';
 import type { OutboundMessaging } from '../../messaging/outbound.js';
 import { requireSourceEffects, SourceUnavailableError } from '../../database/source-fence.js';
@@ -23,6 +25,13 @@ import type {
   ToolApprovalOriginQuery,
 } from '../../workspaces/tool-approval.js';
 import type { ActiveDirectTool } from '../sessions/direct-tools.js';
+
+type ConnectorSource = {
+  display: ConnectorRequestOrigin;
+  reply?:
+    | { kind: 'external'; sourceEventId: string }
+    | { kind: 'group'; sourceEventId: string; channelId: string; messageId: string };
+};
 
 interface RuntimeInputPorts {
   activeDirectTools: ReadonlyMap<string, ActiveDirectTool>;
@@ -89,8 +98,27 @@ export function createRuntimeInputs(ports: RuntimeInputPorts) {
               owner.botSlug,
               ports.registry.get(owner.botSlug)?.displayName,
             );
+      const name = connectorOriginLabel(channel?.name);
+      const human =
+        direct.approvalHuman &&
+        connectorOriginLabel(ports.channels.humanIdentity(direct.approvalHuman).displayName);
       return channel?.type === 'dm' && channel.botSlug === owner.botSlug
-        ? { kind: 'direct', channelId: channel.id }
+        ? {
+            kind: 'direct',
+            channelId: channel.id,
+            ...(connectorOwner === undefined
+              ? {}
+              : {
+                  connectorRequestOrigin:
+                    name === undefined
+                      ? { kind: 'unknown' }
+                      : {
+                          kind: 'dm',
+                          name,
+                          ...(human === undefined ? {} : { human }),
+                        },
+                }),
+          }
         : undefined;
     }
     const turn = ports.turnSources.get(owner.botSlug);
@@ -115,16 +143,19 @@ export function createRuntimeInputs(ports: RuntimeInputPorts) {
     )
       return undefined;
     const origin: ToolApprovalOrigin = { kind: 'turn', channelId: channel.id };
-    if (connectorOwner === undefined || turn.steeredChannelIds.size > 0) return origin;
+    if (connectorOwner === undefined) return origin;
+    if (turn.steeredChannelIds.size > 0)
+      return { ...origin, connectorRequestOrigin: { kind: 'ambiguous' } };
     const currentSource = () =>
       connectorStatusSource(
         owner.botSlug,
         new Set([...turn.acceptedEventIds, ...turn.readAdmissions]),
       );
     const source = currentSource();
-    const sourceEventId = source?.['source_event_id'];
-    if (typeof sourceEventId !== 'string') return origin;
-    const reply = connectorStatusReply(owner.botSlug, channel, sourceEventId, source);
+    origin.connectorRequestOrigin = source.display;
+    const target = source.reply;
+    if (target === undefined) return origin;
+    const reply = connectorStatusReply(owner.botSlug, channel, target);
     if (reply === undefined) return origin;
     let queued = Promise.resolve();
     return {
@@ -133,7 +164,7 @@ export function createRuntimeInputs(ports: RuntimeInputPorts) {
         if (
           ports.turnSources.get(owner.botSlug) === turn &&
           turn.steeredChannelIds.size === 0 &&
-          currentSource()?.['source_event_id'] === sourceEventId
+          currentSource().reply?.sourceEventId === target.sourceEventId
         ) {
           const delivery = queued.then(() => reply(id, body));
           queued = delivery.catch(() => {});
@@ -144,24 +175,32 @@ export function createRuntimeInputs(ports: RuntimeInputPorts) {
     };
   }
 
-  function connectorStatusSource(botSlug: string, acceptedEventIds: ReadonlySet<string>) {
+  function connectorStatusSource(
+    botSlug: string,
+    acceptedEventIds: ReadonlySet<string>,
+  ): ConnectorSource {
     const sources = ports.database.read((db) =>
       db
         .prepare(
-          `SELECT e.source_event_id, e.source_kind, e.message_id, e.channel_id
+          `SELECT e.source_event_id, e.source_kind, e.message_id, e.channel_id, e.human_id, a.reason
            FROM json_each(?) accepted LEFT JOIN source_events e ON e.source_event_id = accepted.value
+           LEFT JOIN inbox_admissions a ON a.source_event_id = e.source_event_id AND a.bot_slug = ?
            ORDER BY accepted.key`,
         )
-        .all(JSON.stringify([...acceptedEventIds])),
+        .all(JSON.stringify([...acceptedEventIds]), botSlug),
     );
     let conversation: string | undefined;
+    let display: ConnectorRequestOrigin = { kind: 'unknown' };
+    let reply: ConnectorSource['reply'];
+    const humans = new Set<string>();
     for (const source of sources) {
       const sourceId = source['source_event_id'];
+      if (typeof sourceId !== 'string') return { display: { kind: 'unknown' } };
       let key: string;
-      if (source['source_kind'] === 'bridge-message' && typeof sourceId === 'string') {
+      if (source['source_kind'] === 'bridge-message') {
         try {
           const bridged = ports.externalMessaging?.inbound.readShared(botSlug, sourceId);
-          if (bridged === undefined) return undefined;
+          if (bridged === undefined) return { display: { kind: 'unknown' } };
           const { event } = bridged;
           key = JSON.stringify([
             event.channel,
@@ -169,34 +208,70 @@ export function createRuntimeInputs(ports: RuntimeInputPorts) {
             event.conversation.id,
             event.reply.threadId,
           ]);
+          if (conversation === undefined) {
+            const name = connectorOriginLabel(
+              event.conversation.name ??
+                (bridged.conversationName === event.conversation.id
+                  ? undefined
+                  : bridged.conversationName),
+            );
+            display = { kind: 'external', ...(name === undefined ? {} : { name }) };
+            reply = { kind: 'external', sourceEventId: sourceId };
+          }
         } catch {
-          return undefined;
+          return { display: { kind: 'unknown' } };
         }
-      } else if (typeof source['channel_id'] === 'string') {
-        key = JSON.stringify(['local', source['channel_id']]);
-      } else return undefined;
-      if (conversation !== undefined && conversation !== key) return undefined;
+      } else {
+        const channelId = source['channel_id'];
+        if (typeof channelId !== 'string') return { display: { kind: 'unknown' } };
+        key = JSON.stringify(['local', channelId]);
+        if (conversation === undefined) {
+          const channel = ports.channels.get(channelId);
+          const name = connectorOriginLabel(channel?.name);
+          if (name === undefined || (channel?.type !== 'group' && channel?.type !== 'dm'))
+            return { display: { kind: 'unknown' } };
+          display = { kind: channel.type, name };
+          const messageId = source['message_id'];
+          if (channel.type === 'group' && typeof messageId === 'string')
+            reply = { kind: 'group', channelId, sourceEventId: sourceId, messageId };
+        }
+        if (
+          source['reason'] !== 'group-ordinary' &&
+          source['source_kind'] === 'human-message' &&
+          typeof source['human_id'] === 'string'
+        )
+          humans.add(source['human_id']);
+      }
+      if (conversation !== undefined && conversation !== key)
+        return { display: { kind: 'ambiguous' } };
       conversation = key;
     }
-    return sources[0];
+    const humanId =
+      humans.size === 1 && sources[0]?.['source_kind'] === 'human-message'
+        ? humans.values().next().value
+        : undefined;
+    if (humanId !== undefined && (display.kind === 'group' || display.kind === 'dm')) {
+      const human = connectorOriginLabel(
+        ports.channels.humanIdentity(humanContext(humanId)).displayName,
+      );
+      if (human !== undefined) display = { ...display, human };
+    }
+    return { display, ...(reply === undefined ? {} : { reply }) };
   }
 
   function connectorStatusReply(
     botSlug: string,
     channel: ChannelRecord,
-    sourceEventId: string,
-    source: ReturnType<typeof connectorStatusSource>,
+    target: NonNullable<ConnectorSource['reply']>,
   ): ToolApprovalOrigin['replyToOrigin'] {
     const messaging = ports.externalMessaging;
-    if (source?.['source_kind'] === 'bridge-message' && messaging !== undefined)
-      return (id, body) => messaging.replyNotice(botSlug, sourceEventId, id, body);
-    const replyTo = source?.['message_id'];
-    if (
-      channel.type !== 'group' ||
-      source?.['channel_id'] !== channel.id ||
-      typeof replyTo !== 'string'
-    )
-      return undefined;
+    const { sourceEventId } = target;
+    if (target.kind === 'external')
+      return messaging === undefined
+        ? undefined
+        : (id, body) => messaging.replyNotice(botSlug, sourceEventId, id, body);
+    if (channel.type !== 'group' || target.channelId !== channel.id) return undefined;
+    const replyTo = target.messageId;
     return async (id, body) => {
       const placed = await ports.channels.appendMessageOnce(
         OWNER_HUMAN_CONTEXT,

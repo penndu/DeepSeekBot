@@ -46,6 +46,7 @@ const request = (
     toolName: 'connector_request',
     cwd: '/qa',
     input: '{}',
+    connectorRequestOrigin: { kind: 'group', name: '<Team & Friends>', human: 'Member' },
     ...(connectorRequest === undefined ? {} : { connectorRequest }),
   },
 });
@@ -104,6 +105,8 @@ describe('connector request card', () => {
         expect(view.container.textContent).toContain('Read');
         expect(view.container.textContent).toContain('Shared account');
         expect(view.container.textContent).toContain('Find the March invoice');
+        expect(view.container.textContent).toContain('From Group · <Team & Friends> · Member');
+        expect(view.container.querySelector('team')).toBeNull();
         expect(view.button('Allow once')).toBeUndefined();
         await act(async () => view.button(label)!.click());
         expect(actions.connectorRequestDecide).toHaveBeenCalledExactlyOnceWith(

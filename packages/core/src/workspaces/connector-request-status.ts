@@ -1,5 +1,14 @@
 import type { ToolApprovalOrigin, TrackedCall } from './tool-approval-types.js';
 
+export function connectorCardFields(tracked: TrackedCall, origin: ToolApprovalOrigin | undefined) {
+  return {
+    ...(tracked.connectorRequest && { connectorRequest: tracked.connectorRequest }),
+    ...(origin?.connectorRequestOrigin && {
+      connectorRequestOrigin: origin.connectorRequestOrigin,
+    }),
+  };
+}
+
 const statusText = {
   sent: 'I sent the access request to the Owner.',
   denied: 'The Owner declined. I can’t access the account.',
@@ -20,7 +29,7 @@ export function connectorRequestStatusFeedback(status: ConnectorRequestStatus): 
   return report + ' Do not repeat that status.';
 }
 
-export function connectorRequestOriginStatus(
+export function connectorOriginStatus(
   tracked: Pick<TrackedCall, 'connectorStatus'>,
   origin: ToolApprovalOrigin | undefined,
   messageId: string,

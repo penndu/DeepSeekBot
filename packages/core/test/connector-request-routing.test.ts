@@ -117,6 +117,9 @@ it.each(['Lark', 'Group', 'same Lark'] as const)(
       expect(card.sessionId).toBe(sessionId);
       const { channelId, messageId } = card;
       expect(
+        core.channels.message(channelId, messageId)?.toolApprovalRequest?.connectorRequestOrigin,
+      ).toMatchObject({ kind: first === 'same Lark' ? 'external' : 'ambiguous' });
+      expect(
         await bridge(owner).connectorRequestDecide({ channelId, messageId, choice: 'deny' }),
       ).toEqual({
         ok: true,
@@ -232,6 +235,9 @@ it('shows the Owner card without status for a Human mention and a Bot mention in
     core.runtime.admitGroupMessage(b.id, 'bot-mention');
     const { channelId, messageId, sessionId } = await ownerCard(core);
     expect(core.runtime.turnSourceEventIds('ada', sessionId)).toHaveLength(2);
+    expect(
+      core.channels.message(channelId, messageId)?.toolApprovalRequest?.connectorRequestOrigin,
+    ).toEqual({ kind: 'ambiguous' });
     expect(
       await bridge(owner).connectorRequestDecide({ channelId, messageId, choice: 'deny' }),
     ).toMatchObject({ ok: true });
@@ -361,6 +367,9 @@ it.each<Choice>(['once', 'persistent', 'deny'])(
       expect(JSON.stringify(messages)).not.toContain('private@example.test');
 
       const { channelId, messageId } = card;
+      expect(
+        core.channels.message(channelId, messageId)?.toolApprovalRequest?.connectorRequestOrigin,
+      ).toEqual({ kind: 'group', name: 'Group', human: 'Member' });
       const origin =
         choice === 'once'
           ? core.runtime.toolApprovalOrigin({
@@ -380,6 +389,9 @@ it.each<Choice>(['once', 'persistent', 'deny'])(
         ).toMatchObject({ ok: false });
         expect(core.toolRules.list('ada')).toEqual([]);
         const memberBridge = bridge(member);
+        expect(JSON.stringify(await memberBridge.channelMessages({ channelId }))).not.toContain(
+          'connectorRequestOrigin',
+        );
         expect(
           await memberBridge.toolApprovalDecide({ channelId, messageId, outcome: 'allowed-once' }),
         ).toMatchObject({ ok: false });
