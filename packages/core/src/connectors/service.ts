@@ -650,13 +650,17 @@ export class ConnectorService {
     if (account === undefined)
       throw new ConnectorError('not-found', 'The App connection does not exist.');
     const grant = this.#store.grants(botSlug).find((record) => record.accountId === accountId);
-    const effective = this.forBot(botSlug).find(
+    const connectors =
+      account.provider === 'google' ? this.googleForBot(botSlug) : this.forBot(botSlug);
+    const effective = connectors.find(
       (connector) => connector.accountId === accountId && connector.status === 'active',
     );
     const source =
       account.provider === 'mcp' && account.access !== undefined ? 'account-sign-in' : 'bot-grant';
     const permissionsSource =
       grant === undefined ? 'no-bot-grant' : effective === undefined ? 'account-inactive' : source;
+    const writeCappedByConsent =
+      account.provider === 'google' && grant?.access === 'write' && effective?.access === 'read';
     const { read, write, grant: manage } = connectorCapabilities(accountId);
     return {
       botSlug,
@@ -673,7 +677,11 @@ export class ConnectorService {
         {
           capability: write,
           allowed: effective?.access === 'write',
-          source: permissionsSource,
+          source: writeCappedByConsent ? 'google-consent' : permissionsSource,
+          ...(writeCappedByConsent && {
+            reason:
+              'Write access was granted, but Google consent is read-only. Reconnect with write access.',
+          }),
         },
         { capability: manage, allowed: false, source: 'host-owner-only' },
       ],
