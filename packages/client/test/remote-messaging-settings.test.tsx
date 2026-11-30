@@ -8,24 +8,16 @@ import { createStore } from '../src/client/store.js';
 
 const writes: Record<string, unknown>[] = [];
 const call: BridgeCall = async (endpoint, payload) => {
-  if (endpoint === 'settings/describe')
+  if (endpoint === 'hostPreferences')
     return {
       ok: true,
-      value: {
-        namespaces: [
-          {
-            ns: 'botharness-client',
-            revision: 1,
-            value: { autoAcceptGroupInvites: true, botHopLimit: 40 },
-          },
-        ],
-      },
+      value: { revision: 1, values: { autoAcceptGroupInvites: true, botHopLimit: 40 } },
     };
-  if (endpoint === 'settings/update') {
+  if (endpoint === 'hostPreferencesSet') {
     writes.push(payload);
     return {
       ok: true,
-      value: { ns: 'botharness-client', revision: 2, value: { autoAcceptGroupInvites: false } },
+      value: { revision: 2, values: { autoAcceptGroupInvites: false, botHopLimit: 40 } },
     };
   }
   return { ok: false, error: { code: 'unsupported', message: endpoint, details: {} } };
@@ -63,10 +55,8 @@ it('shows the remote Host messaging page and writes Bot collaboration to that Ho
   );
   expect(toggle?.getAttribute('aria-checked')).toBe('true');
   await act(async () => toggle?.click());
-  expect(writes[0]).toMatchObject({
-    ns: 'botharness-client',
-    expectedRevision: 1,
-    patch: { autoAcceptGroupInvites: false },
-  });
+  expect(writes).toEqual([
+    { input: { expectedRevision: 1, patch: { autoAcceptGroupInvites: false } } },
+  ]);
   act(() => root.unmount());
 });
