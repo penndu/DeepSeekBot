@@ -5,7 +5,7 @@ import {
   readmeFileLanguage,
   type MarketplaceLanguage,
 } from '../../core/src/marketplace/language.js';
-import type { BotDescriptorLocalization } from '../../core/src/marketplace/descriptor.js';
+import type { BotDescriptorLocalization } from '../../core/src/bots/descriptor.js';
 
 export { MARKETPLACE_LANGUAGES, parseMarketplaceLanguage, type MarketplaceLanguage };
 
