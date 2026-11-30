@@ -38,6 +38,9 @@ class ChatRecyclerView(context: Context, app: AppContext) : ExpoView(context, ap
   private val density get() = resources.displayMetrics.density
   private val manager = LinearLayoutManager(context)
   private val recycler = object : RecyclerView(context) {
+    // Screen removal walks into native containers. A holder must lose its parent when recycled.
+    override fun startViewTransition(view: View) = Unit
+
     private var nativeGesture = false
     private var origin = 0f
     private var velocity: VelocityTracker? = null
@@ -123,6 +126,7 @@ class ChatRecyclerView(context: Context, app: AppContext) : ExpoView(context, ap
   private val markdownSpans by lazy { MarkdownSpans(context) }
   /** Speaker avatars of group chats, one React cell per run, placed over the list by [placeAvatars]. */
   private val avatarLayer = object : FrameLayout(context), ReactPointerEventsView {
+    override fun startViewTransition(view: View) = Unit
     override val pointerEvents = PointerEvents.BOX_NONE
     init { clipChildren = false; clipToPadding = false }
   }
@@ -135,7 +139,11 @@ class ChatRecyclerView(context: Context, app: AppContext) : ExpoView(context, ap
     override fun getItemCount() = keys.size
     override fun getItemViewType(position: Int) = if (textLayouts.containsKey(keys[position])) TEXT else CELL
     override fun onCreateViewHolder(parent: ViewGroup, type: Int): Holder {
-      val box = FrameLayout(context).apply { clipChildren = false }
+      val box = object : FrameLayout(context) {
+        // React cells can move between holders while the outgoing screen is still attached.
+        override fun startViewTransition(view: View) = Unit
+        init { clipChildren = false }
+      }
       if (type != TEXT) return Holder(box)
       val bubble = TextBubbleView(context).also { it.actions = bubbleActions }
       box.addView(bubble)

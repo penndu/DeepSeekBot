@@ -75,13 +75,13 @@ it.each([false, true])(
           channelSidebar: sidebarRegistry(),
         }),
       );
-      expect(markup).toContain('私密内容访问通知');
+      expect(markup).toContain('私有内容查看通知');
       expect(markup).not.toContain('Private access notices');
-      expect(markup).toContain('访问通知 · 仅供查看');
+      expect(markup).toContain('查看通知 · 仅供查看');
       expect(markup).toContain('data-private-access-notice=""');
       expect(markup).toContain(
         structured
-          ? 'Carol 通过审计查看打开了你的 Bot「Diary」。'
+          ? 'Carol 查看了你的 Bot「Diary」，已写入查看记录。'
           : 'Carol opened your bot “Diary”',
       );
       expect(markup).not.toContain('<textarea');

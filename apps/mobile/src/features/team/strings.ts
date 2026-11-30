@@ -26,8 +26,7 @@ export const en = {
   },
   teamSignIn: {
     link: 'Invitation link',
-    linkHint:
-      'Paste the invitation link from your Host owner. The password is sent to you separately.',
+    linkHint: 'Paste the invitation link from the Owner. The password is sent to you separately.',
     continue: 'Continue',
     title: 'Sign in to {host}',
     as: 'As {username}',
@@ -37,7 +36,7 @@ export const en = {
       "Already a member of someone else's Host? Enter its HTTPS address and your username. New members use the invitation instead.",
     address: 'Host address',
     fingerprintHint:
-      "Ask the Host owner to read out this Host's fingerprint, or compare it with the one in their Team settings. Continue only if every group matches.",
+      "Ask the Owner to read out this Host's fingerprint, or compare it with the one in their Team settings. Continue only if every group matches.",
     fingerprintMatches: 'Fingerprint matches',
     hostTitle: 'Sign in to a Host',
     connecting: 'Connecting…',
@@ -60,11 +59,10 @@ export const en = {
     signOutBody:
       'Its chats and notifications leave this phone. To come back, sign in with its address, your username and password.',
     password: 'Password',
-    passwordHint:
-      'Signing in for the first time? Use the one-time password your Host owner gave you.',
+    passwordHint: 'Signing in for the first time? Use the one-time password the Owner gave you.',
     again: 'Sign in again',
     againHint:
-      'Your password changed or you were signed out. Enter your current password, or the new one-time password if the Host owner reset it.',
+      'Your password changed or you were signed out. Enter your current password, or the new one-time password if the Owner reset it.',
     signIn: 'Sign in',
     changeTitle: 'Choose a new password',
     changeHint: 'Replace the one-time password before you continue.',
@@ -85,7 +83,7 @@ export const en = {
       'insecure-transport':
         'This Host cannot accept sign-in over this address. Ask for its HTTPS address.',
       'team-mode-off': 'This Host does not accept member sign-in right now.',
-      'member-suspended': 'Your account is suspended. Ask the Host owner.',
+      'member-suspended': 'Your account is suspended. Ask the Owner.',
       'fingerprint-mismatch': 'This Host does not match the invitation. Do not sign in.',
       'password-weak': 'Use at least 10 characters.',
       'password-reused': 'Choose a password you have not used here.',
@@ -127,7 +125,7 @@ export const zh: typeof en = {
   },
   teamSignIn: {
     link: '邀请链接',
-    linkHint: '粘贴 Host 所有者发给你的邀请链接。密码会单独告诉你。',
+    linkHint: '粘贴 Owner 发给你的邀请链接。密码会单独告诉你。',
     continue: '继续',
     title: '登录到 {host}',
     as: '账号 {username}',
@@ -136,7 +134,7 @@ export const zh: typeof en = {
     manualHint: '已经是别人 Host 的成员？输入它的 HTTPS 地址和你的用户名。新成员请用邀请加入。',
     address: 'Host 地址',
     fingerprintHint:
-      '请 Host 所有者读出这台 Host 的指纹，或与其 Team 设置中显示的指纹对照。每一组都一致时再继续。',
+      '请 Owner 读出这台 Host 的指纹，或与其 Team 设置中显示的指纹对照。每一组都一致时再继续。',
     fingerprintMatches: '指纹一致',
     hostTitle: '登录 Host',
     connecting: '正在连接…',
@@ -156,10 +154,10 @@ export const zh: typeof en = {
     signOutTitle: '退出 {host}？',
     signOutBody: '这台手机将不再显示它的聊天和通知。之后可以用 Host 地址、用户名和密码重新登录。',
     password: '密码',
-    passwordHint: '第一次登录时，使用 Host 所有者给你的一次性密码。',
+    passwordHint: '第一次登录时，使用 Owner 给你的一次性密码。',
     again: '重新登录',
     againHint:
-      '你的密码已更改，或已被退出登录。输入你现在的密码；如果是 Host 所有者重置的，输入新给你的一次性密码。',
+      '你的密码已更改，或已被退出登录。输入你现在的密码；如果是 Owner 重置的，输入新给你的一次性密码。',
     signIn: '登录',
     changeTitle: '设置新密码',
     changeHint: '继续之前，先替换一次性密码。',
@@ -178,7 +176,7 @@ export const zh: typeof en = {
       'rate-limited': '尝试次数太多，{seconds} 秒后再试。',
       'insecure-transport': '此 Host 无法通过该地址登录，请索取 HTTPS 地址。',
       'team-mode-off': '此 Host 暂不接受成员登录。',
-      'member-suspended': '你的账号已停用，请联系 Host 所有者。',
+      'member-suspended': '你的账号已停用，请联系 Owner。',
       'fingerprint-mismatch': '此 Host 与邀请不符，请勿登录。',
       'password-weak': '至少使用 10 个字符。',
       'password-reused': '换一个在这里没用过的密码。',
