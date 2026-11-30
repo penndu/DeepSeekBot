@@ -7,7 +7,7 @@ import {
   realpathSync,
   statSync,
 } from 'node:fs';
-import { homedir } from 'node:os';
+import { homedir, tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 
 import { within } from '../workspaces/space-paths.js';
@@ -16,6 +16,7 @@ export interface ShellReachHost {
   readonly env: Readonly<Record<string, string | undefined>>;
   readonly execPath: string;
   readonly homedir: string;
+  readonly tmpdir?: string;
   readonly linuxMountInfo?: string;
   exists(path: string): boolean;
   realpath(path: string): string;
@@ -34,6 +35,9 @@ export const nodeShellReachHost: ShellReachHost = {
   },
   get homedir() {
     return homedir();
+  },
+  get tmpdir() {
+    return tmpdir();
   },
   get linuxMountInfo() {
     if (process.platform !== 'linux') return '';
@@ -96,12 +100,14 @@ export interface ShellReachRequest {
   writable: readonly string[];
   home: string;
   protected: readonly string[];
+  requiredHidden?: readonly string[];
 }
 
 export const SECRET_ENV_PATTERN =
   '(^|_)(API_?KEY|ACCESS_?KEY|PRIVATE_?KEY|TOKEN|SECRET|PASSWORD|PASSWD|CREDENTIALS?|COOKIE|AUTH)(_|$)|^DSH_|^DEEPSEEKBOT_HOST$';
 
 const SYSTEM_HIDDEN = ['/home', '/root', '/run', '/mnt', '/media', '/srv', '/tmp'];
+const SYSTEM_RUNTIME_ROOTS = ['/usr', '/bin', '/sbin', '/lib', '/lib64', '/etc'];
 const TOOL_LISTS = ['PATH', 'NODE_PATH'] as const;
 const RESOLVER = '/etc/resolv.conf';
 
@@ -150,30 +156,47 @@ export function shellReach(
   const readable = request.readable.map(real);
   const writable = request.writable.map(real);
   const home = real(request.home);
-  const allowed = [...readable, home];
-  const guarded = request.protected.map(real);
+  const allowed = [...readable, ...writable, home];
+  const privateRoots = (paths: readonly string[]) =>
+    paths
+      .map(real)
+      .filter((path) => host.exists(path) && !allowed.some((grant) => within(grant, path)));
+  const requiredHidden = (request.requiredHidden ?? []).map(real).filter(host.exists);
+  const guarded = [...requiredHidden, ...privateRoots(request.protected)];
   const ownerHome = real(host.homedir);
-  const hidden = outermost(
-    [...guarded, ownerHome, ...SYSTEM_HIDDEN]
-      .filter((path) => host.exists(path))
-      .filter((path) => !allowed.includes(path)),
-  );
+  const nodeBin = dirname(host.execPath);
+  const nodeExecutable = real(host.execPath);
+  const nodeInstall = dirname(dirname(nodeExecutable));
+  const hostTemp = host.tmpdir;
+  const tempRoots =
+    hostTemp === undefined
+      ? []
+      : privateRoots([hostTemp]).filter(
+          (path) =>
+            !within(path, nodeExecutable) &&
+            !within(path, nodeInstall) &&
+            !SYSTEM_RUNTIME_ROOTS.some((root) => within(path, root) || within(path, real(root))),
+        );
+  const hidden = outermost([
+    ...guarded,
+    ...tempRoots,
+    ...[ownerHome, ...SYSTEM_HIDDEN].filter((path) => host.exists(path) && !allowed.includes(path)),
+  ]);
   const isHidden = (path: string) => hidden.some((root) => within(root, path));
   const windowsMounts = windowsDriveMounts(host.linuxMountInfo ?? '');
   const isLinuxToolPath = (path: string) => !windowsMounts.some((root) => within(root, path));
   const tools: string[] = [];
   const reachable = (path: string) =>
-    !isHidden(path) || [...allowed, ...writable, ...tools].some((root) => within(root, path));
+    !isHidden(path) || [...allowed, ...tools].some((root) => within(root, path));
   const bindable = (path: string) =>
     isHidden(path) &&
     !reachable(path) &&
     !guarded.some((root) => within(root, path)) &&
-    ![...guarded, ownerHome, ...hidden].some((root) => within(path, root));
+    ![...guarded, ownerHome, ...hidden, ...tempRoots].some((root) => within(path, root));
   const bind = (path: string) => {
     if (isLinuxToolPath(path) && bindable(path)) tools.push(path);
   };
 
-  const nodeBin = dirname(host.execPath);
   const lists = Object.fromEntries(
     TOOL_LISTS.flatMap((name) => {
       const value = host.env[name];
@@ -195,9 +218,9 @@ export function shellReach(
       } catch {
         continue;
       }
-      if (!isLinuxToolPath(first) || !isHidden(first)) continue;
+      if (!isLinuxToolPath(first)) continue;
       const target = real(link);
-      if (target !== link && host.isExecutable(target)) bind(target);
+      if (target !== link && isHidden(target) && host.isExecutable(target)) bind(target);
     }
   }
 

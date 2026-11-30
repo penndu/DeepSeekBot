@@ -100,7 +100,8 @@ export function runGrantRequestGate(s, fx, tag, check) {
     `Request access to the folder ${bob.path} and to ${shared.path} with your workspace tools, then list your workspace grants and report the exact results.`,
   );
   const messages = answer.channelId ? s.messages(answer.channelId, as) : [];
-  const anchor = messages.findIndex((message) => message.id === answer.sent.receipt?.messageId);
+  const messageId = answer.sent.receipt?.messageId;
+  const anchor = messages.findIndex((message) => message.id === messageId);
   const requests =
     anchor === -1
       ? []
@@ -128,5 +129,8 @@ export function runGrantRequestGate(s, fx, tag, check) {
   );
   const grade = gradeGrantRequestEvidence({ before, after: list(), own, bob, shared, approvals });
   for (const { name, ok, detail } of grade.checks) check(name, ok, detail);
+  if (grade.inconclusive === undefined) return;
+  if (!messageId) return 'The B3 send returned no receipt.';
+  if (anchor === -1) return 'The B3 sent message was not found in the Channel message list.';
   return grade.inconclusive;
 }
