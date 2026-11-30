@@ -26,6 +26,7 @@ import { BotIcon } from './bot-icon.js';
 import type { BotModePrefsFace } from './bot-mode-prefs.js';
 import { isApplePlatform, KeyCombo, type ShortcutKey } from './ds/kbd.js';
 import { Select } from './ds/select.js';
+import { useSettingsReadOnly } from './settings-read-only.js';
 import { SettingsRow } from './ds/settings-row.js';
 import { PreviewChoices } from './ds/preview-choice.js';
 import {
@@ -126,12 +127,14 @@ export function BotIconSetting({
   setBotIcon,
 }: BotModeSettingRowProps): ReactElement {
   const botIcon = useBotModePrefs((value) => value.botIcon);
+  const readOnly = useSettingsReadOnly();
   return (
     <SettingsRow title={t('icon.row.title')} description={t('icon.row.description')}>
       <PreviewChoices
         label={t('icon.row.title')}
         variant="icon"
         value={botIcon}
+        disabled={readOnly}
         onChange={setBotIcon}
         options={ICON_OPTIONS.map((option) => ({
           id: option.id,
@@ -148,6 +151,7 @@ export function MotionSetting({
   useBotModePrefs,
   setMotionPreference,
 }: BotModeSettingRowProps): ReactElement {
+  const readOnly = useSettingsReadOnly();
   const prefs = useBotModePrefs((value) => value);
   const effectiveLabel: BotHarnessKey =
     prefs.effectiveMotion === 'reduce' ? 'motion.preview.reduce' : 'motion.preview.full';
@@ -162,6 +166,7 @@ export function MotionSetting({
           id="bh-motion-preference"
           label={t('motion.menu.label')}
           value={prefs.motionPreference}
+          disabled={readOnly}
           options={MOTION_OPTIONS.map((option) => ({
             value: option.id,
             label: t(option.label),

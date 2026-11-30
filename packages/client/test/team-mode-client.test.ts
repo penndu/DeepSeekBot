@@ -162,11 +162,18 @@ describe('member view of Bot settings', () => {
       'notifications',
       'shortcuts',
       'team',
-      'models',
       'model-presets',
     ])
       expect(settingsSectionVisible(id, member)).toBe(true);
-    for (const id of ['im-apps', 'devices', 'data-privacy', 'advanced', 'plugins', 'auto-approval'])
+    for (const id of [
+      'models',
+      'im-apps',
+      'devices',
+      'data-privacy',
+      'advanced',
+      'plugins',
+      'auto-approval',
+    ])
       expect(settingsSectionVisible(id, member)).toBe(false);
   });
 
