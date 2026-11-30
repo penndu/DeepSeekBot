@@ -44,6 +44,7 @@ export interface ConnectorAction {
 export interface ConnectorActionSummary {
   actions: ConnectorAction[];
   omitted: number;
+  other?: number;
 }
 
 export function connectorActionApps(summary: ConnectorActionSummary): string[] {
@@ -110,5 +111,7 @@ export function parseConnectorActionSummary(value: unknown): ConnectorActionSumm
   if (!Array.isArray(row?.['actions']) || !count(row['omitted'])) return undefined;
   const actions = row['actions'].flatMap((entry) => parseAction(entry) ?? []);
   if (actions.length === 0 || actions.length !== row['actions'].length) return undefined;
-  return { actions, omitted: row['omitted'] };
+  const other = row['other'];
+  if (other !== undefined && !count(other)) return undefined;
+  return { actions, omitted: row['omitted'], ...(other === undefined ? {} : { other }) };
 }

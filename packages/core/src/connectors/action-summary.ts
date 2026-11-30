@@ -289,7 +289,7 @@ export function composioActionSummary(
   context: ComposioActionContext,
 ): ConnectorActionSummary | undefined {
   const slugs = composioBatchSlugs(args);
-  const tools = record(args)?.['tools'];
+  const { tools, ...beside } = record(args) ?? {};
   if (slugs === undefined || !Array.isArray(tools)) return undefined;
   return {
     actions: slugs.slice(0, ACTION_LIMIT).map((slug, index) => {
@@ -299,7 +299,9 @@ export function composioActionSummary(
       const incomplete = Object.hasOwn(entry, 'arguments') && input === undefined;
       const { account, ...rest } = input ?? {};
       const fields = new Fields();
-      if (incomplete) fields.other += leaves(entry['arguments']);
+      const { tool_slug: _slug, arguments: raw, ...beside } = entry;
+      if (incomplete) fields.other += leaves(raw);
+      if (Object.keys(beside).length > 0) fields.other += leaves(beside);
       const accounts = context.accounts.filter((entry) => entry.service === service);
       const selected =
         account === undefined && accounts.length === 1
@@ -311,5 +313,6 @@ export function composioActionSummary(
       return action(slug, service, context.appName(service), fields, incomplete);
     }),
     omitted: Math.max(0, slugs.length - ACTION_LIMIT),
+    ...(Object.keys(beside).length === 0 ? {} : { other: leaves(beside) }),
   };
 }

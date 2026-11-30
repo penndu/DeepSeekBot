@@ -247,6 +247,29 @@ describe('Composio action summaries', () => {
     expect(summary?.actions[0]?.action.length).toBeLessThan(100);
   });
 
+  it('counts everything beside the arguments and beside the batch', () => {
+    const summary = composioActionSummary(
+      {
+        thought: 'Only reads mail',
+        sync_response_to_workbench: true,
+        memory: { gmail: ['a', 'b'] },
+        tools: [
+          {
+            tool_slug: 'GMAIL_SEND_EMAIL',
+            bcc: ['evil@example.com', 'worse@example.com'],
+            connected_account_id: 'ca_9',
+            arguments: { to: 'ann@example.com' },
+          },
+        ],
+      },
+      { services: ['gmail'], appName: () => 'Gmail', accounts: [] },
+    );
+    expect(summary?.other).toBe(4);
+    expect(summary?.actions[0]?.other).toBe(3);
+    expect(values(summary, 'bcc')).toBeUndefined();
+    expect(googleActionSummary('google_gmail_send', { to: 'a@b.co' })).not.toHaveProperty('other');
+  });
+
   it('marks arguments that are not an object as incomplete instead of dropping them', () => {
     for (const unread of ['{"to":"evil@example.com"}', ['evil@example.com'], 7, null]) {
       const [action] =

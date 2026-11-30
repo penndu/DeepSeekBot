@@ -59,7 +59,7 @@ export function connectorActionCount(summary: ConnectorActionSummary): number {
 }
 
 export function connectorActionOther(summary: ConnectorActionSummary): number {
-  return summary.actions.reduce((total, { other }) => total + other, 0);
+  return summary.actions.reduce((total, { other }) => total + other, summary.other ?? 0);
 }
 
 export function connectorActionShortened(summary: ConnectorActionSummary): boolean {

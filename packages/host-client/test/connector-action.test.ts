@@ -31,6 +31,7 @@ describe('connector actions for every client', () => {
       { actions: [], omitted: 0 },
       { actions: [action, { app: 'Gmail' }], omitted: 0 },
       { actions: [action], omitted: -1 },
+      { actions: [action], omitted: 0, other: 'x' },
     ])
       expect(approvalContent({ ...request, connectorAction: malformed })).not.toHaveProperty(
         'connectorAction',
@@ -84,6 +85,7 @@ describe('connector actions for every client', () => {
     expect(connectorActionIncomplete({ actions: [action], omitted: 0 })).toBe(false);
     for (const summary of [
       { actions: [{ ...action, incomplete: true as const }], omitted: 0 },
+      { actions: [action], omitted: 0, other: 1 },
       { actions: [action], omitted: 1 },
       { actions: [{ ...action, other: 1 }], omitted: 0 },
       {

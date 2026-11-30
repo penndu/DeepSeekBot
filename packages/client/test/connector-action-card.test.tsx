@@ -173,11 +173,12 @@ describe('connector action card', () => {
     const summary = {
       actions: [send({ other: 2, fields: [{ key: 'to', values: ['a@b.co'], omitted: 30 }] })],
       omitted: 4,
+      other: 3,
     };
     const view = await card(message(summary, { to: 'a@b.co', hidden: 'x\u202ey' }));
     try {
       expect(view.container.textContent).toContain('30 more in the full call');
-      expect(view.container.textContent).toContain('Other fields: 2');
+      expect(view.container.textContent).toContain('Other fields: 5');
       expect(view.container.textContent).toContain('4 more in the full call');
       await act(async () => view.button('View the full call')!.click());
       expect(view.container.querySelector('pre')?.textContent).toContain('x\\u202ey');
