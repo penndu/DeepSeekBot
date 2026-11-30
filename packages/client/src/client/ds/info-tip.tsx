@@ -7,6 +7,7 @@ import { accent, elevation, ink, layer, style } from './tobs.stylex.js';
 const styles = stylex.create({
   wrap: { position: 'relative', display: 'inline-flex', flexShrink: 0 },
   button: {
+    position: 'relative',
     display: 'inline-flex',
     alignItems: 'center',
     justifyContent: 'center',
@@ -19,6 +20,11 @@ const styles = stylex.create({
     color: { default: ink.tertiary, ':hover': ink.secondary },
     cursor: 'help',
     outline: { default: 'none', ':focus-visible': `${border.focus} solid ${accent.focus}` },
+    '::after': {
+      content: '""',
+      position: 'absolute',
+      inset: `calc(-1 * ${space.x2})`,
+    },
   },
   bubble: {
     position: 'fixed',
