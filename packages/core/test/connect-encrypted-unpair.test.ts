@@ -1,6 +1,7 @@
-import { expect, it } from 'vitest';
+import { expect, it, vi } from 'vitest';
 import { endpointFixture, endpointRequest } from './connect-encrypted-fixtures.js';
 
+const origin = 'https://relay.example.com';
 const unpairRequest = {
   type: 'request',
   id: 'unpair',
@@ -9,16 +10,29 @@ const unpairRequest = {
   body: '{}',
 };
 
-it('answers an unpair before the channel ends, then serves the device nothing more', async () => {
+async function unpairFixture() {
   const departures: (Promise<void> | undefined)[] = [];
   const f = await endpointFixture({
     onRevoked: (_deviceId, departed) => departures.push(departed),
   });
-  try {
+  const connect = async () => {
     const peer = await f.connect();
-    const other = await f.connect();
     expect(await peer.next()).toMatchObject({ type: 'admitted' });
-    expect(await other.next()).toMatchObject({ type: 'admitted' });
+    return peer;
+  };
+  return { f, departures, connect };
+}
+
+it('answers an unpair on its own channel and ends every other one', async () => {
+  const { f, departures, connect } = await unpairFixture();
+  try {
+    const peer = await connect();
+    const other = await connect();
+    const tokens = f.pairing.relayTokens(origin);
+    expect(tokens).toHaveLength(1);
+    other.send({ ...endpointRequest('unpair'), body: 'hold-other' });
+    peer.send({ ...endpointRequest('held'), body: 'hold-own' });
+    await vi.waitFor(() => expect(f.effects).toHaveLength(2));
     peer.send(unpairRequest);
     const reply = await peer.next();
     expect(reply).toMatchObject({ type: 'response', id: 'unpair', status: 200 });
@@ -27,14 +41,10 @@ it('answers an unpair before the channel ends, then serves the device nothing mo
     });
     await other.closed;
     expect(departures).toEqual([expect.any(Promise)]);
-    let departed = false;
-    void departures[0]!.then(() => (departed = true));
-    peer.send(endpointRequest('after'));
-    await new Promise((resolve) => setTimeout(resolve, 50));
-    expect(f.effects).toEqual([]);
-    expect(departed).toBe(false);
+    expect(f.pairing.relayTokens(origin)).toEqual(tokens);
     peer.socket.close();
     await departures[0];
+    expect(f.pairing.relayTokens(origin)).toEqual([]);
     const reconnect = await f.connect();
     expect(await reconnect.next()).toMatchObject({ type: 'refused', code: 'device-revoked' });
   } finally {
@@ -42,35 +52,42 @@ it('answers an unpair before the channel ends, then serves the device nothing mo
   }
 });
 
-it('ends an unpaired channel the phone leaves open', async () => {
-  const departures: (Promise<void> | undefined)[] = [];
-  const f = await endpointFixture({
-    onRevoked: (_deviceId, departed) => departures.push(departed),
-  });
+it('serves and answers nothing after the unpair reply', async () => {
+  const { f, connect } = await unpairFixture();
   try {
-    const peer = await f.connect();
-    expect(await peer.next()).toMatchObject({ type: 'admitted' });
+    const peer = await connect();
+    const after: unknown[] = [];
     peer.send(unpairRequest);
-    expect(await peer.next()).toMatchObject({ type: 'response', status: 200 });
+    peer.send({ type: 'ping', credit: 2 });
+    peer.send(endpointRequest('after'));
+    expect(await peer.next()).toMatchObject({ type: 'response', id: 'unpair' });
+    void peer.next().then((value) => after.push(value));
+    const started = Date.now();
     await peer.closed;
-    await departures[0];
+    expect(Date.now() - started).toBeLessThan(4000);
+    expect(after).toEqual([]);
+    expect(f.effects).toEqual([]);
   } finally {
     await f.close();
   }
 });
 
-it('closes every channel at once when the owner revokes the device', async () => {
-  const departures: (Promise<void> | undefined)[] = [];
-  const f = await endpointFixture({
-    onRevoked: (_deviceId, departed) => departures.push(departed),
-  });
-  try {
-    const peer = await f.connect();
-    expect(await peer.next()).toMatchObject({ type: 'admitted' });
-    f.pairing.revoke(f.deviceId);
-    expect(departures).toEqual([undefined]);
-    await peer.closed;
-  } finally {
-    await f.close();
-  }
-});
+it.each(['before', 'during'] as const)(
+  'closes every channel at once when the owner revokes %s an unpair',
+  async (moment) => {
+    const { f, departures, connect } = await unpairFixture();
+    try {
+      const peer = await connect();
+      if (moment === 'during') {
+        peer.send(unpairRequest);
+        expect(await peer.next()).toMatchObject({ type: 'response', status: 200 });
+      }
+      f.pairing.revoke(f.deviceId);
+      expect(f.pairing.relayTokens(origin)).toEqual([]);
+      expect(departures.at(-1)).toBeUndefined();
+      await peer.closed;
+    } finally {
+      await f.close();
+    }
+  },
+);

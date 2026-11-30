@@ -35,7 +35,6 @@ import {
 } from '../../../computer/src/unlock-contract.js';
 import { dispatchComputerUnlock } from './computer-unlock-channel.js';
 import { encryptedGatewayPathAllowed } from './encrypted-gateway-path.js';
-import { createDeparture } from './device-departure.js';
 import type { CallChannelDiagnostic, CloseTrigger } from './call-channel-diagnostic.js';
 
 export type { CallChannelDiagnostic } from './call-channel-diagnostic.js';
@@ -44,6 +43,8 @@ const BODY_LIMIT = 4 * 1024 * 1024;
 const QUEUE_LIMIT = 20 * 1024 * 1024;
 const DEADLINE = 10_000;
 const ADMISSION_DEADLINE = 30_000;
+const UNPAIR_PATH = '/botharness-device/unpair';
+const UNPAIR_DEADLINE = 2_000;
 const field = (input: Record<string, unknown>, name: string): string | undefined =>
   typeof input[name] === 'string' ? input[name] : undefined;
 function record(value: unknown): Record<string, unknown> {
@@ -149,7 +150,9 @@ export function createEncryptedGateway(options: {
     };
     const streams = new Map<string, WebSocket>();
     const requests = new Map<string, () => void>();
-    const departure = createDeparture(streams, requests, () => close('unpaired'));
+    const revoked = () => close('revoked');
+    let departed: (() => void) | undefined;
+    let sealed = false;
     let videoBinding: LocalVideoBinding | undefined;
     let videoPending = 0;
     const observedCalls = new Set<string>();
@@ -211,6 +214,7 @@ export function createEncryptedGateway(options: {
     const close = (trigger: CloseTrigger) => {
       if (closed) return;
       closed = true;
+      departed?.();
       closeTrigger = trigger;
       if (observedCalls.size === 0 && callPending > 0) diagnostic('channel-close', trigger);
       for (const callId of observedCalls) diagnostic('channel-close', trigger, callId);
@@ -228,7 +232,6 @@ export function createEncryptedGateway(options: {
       videoBinding = undefined;
       observedCalls.clear();
       active.delete(dispose);
-      departure.ended();
       if (admitted) encrypted--;
       else negotiating--;
       changed();
@@ -251,7 +254,7 @@ export function createEncryptedGateway(options: {
     negotiating++;
     changed();
     const send = (value: unknown): boolean => {
-      if (closed || socket.readyState !== WebSocket.OPEN) return false;
+      if (closed || sealed || socket.readyState !== WebSocket.OPEN) return false;
       try {
         for (const frame of channel.send(JSON.stringify(value))) {
           if (socket.bufferedAmount + frame.length > QUEUE_LIMIT) {
@@ -554,6 +557,22 @@ export function createEncryptedGateway(options: {
           callPending--;
         });
     };
+    const unpair = (id: string) => {
+      departed = options.pairing.unpair(deviceId!, revoked);
+      for (const stream of streams.values()) stream.terminate();
+      for (const cancel of requests.values()) cancel();
+      streams.clear();
+      requests.clear();
+      send({
+        type: 'response',
+        id,
+        status: 200,
+        contentType: 'application/json',
+        body: Buffer.from(JSON.stringify({ revoked: true })).toString('base64'),
+      });
+      sealed = true;
+      setTimeout(() => close('unpaired'), UNPAIR_DEADLINE).unref();
+    };
     const forward = (input: Record<string, unknown>) => {
       const id = field(input, 'id'),
         path = field(input, 'path'),
@@ -583,6 +602,8 @@ export function createEncryptedGateway(options: {
         /\/(?:computer|browser|voice|direct)(?:\/|$)/u.test(path)
       )
         throw new Error('remote-access/denied');
+      if (path === UNPAIR_PATH && method === 'POST' && !credential?.startsWith('member.'))
+        return unpair(id);
       if (path === `/botharness-device${LOCAL_VIDEO_PATH}`) return video(id, input);
       if (path === `/botharness-device${VOICE_CALL_PATH}`) return call(id, input);
       if (path === `/botharness-device${DIRECT_PATH}`) return direct(id, input);
@@ -634,7 +655,6 @@ export function createEncryptedGateway(options: {
       );
       const cancel = () => upstream.destroy();
       requests.set(id, cancel);
-      departure.requested(id, path);
       upstream.on('timeout', () => upstream.destroy());
       upstream.on('error', () => {
         if (requests.get(id) !== cancel) return;
@@ -807,17 +827,13 @@ export function createEncryptedGateway(options: {
         encrypted++;
         changed();
         deviceId = admission.device.id;
-        detach = options.pairing.attachStream(
-          deviceId,
-          (end) => departure.begin(end) ?? close('revoked'),
-        );
+        detach = options.pairing.attachStream(deviceId, revoked);
         if (options.direct && options.route !== 'lan') {
           directIce = options.directIce?.(iceRoute) ?? DEFAULT_PRIVATE_ICE;
           send({ type: 'admitted', directIce });
         } else send({ type: 'admitted' });
         return;
       }
-      if (departure.leaving()) return;
       if (!options.pairing.check(deviceId!).ok) return close('revoked');
       if (type === 'ping') return send({ type: 'pong' });
       if (type === 'request') return forward(input);
@@ -897,7 +913,7 @@ export function createEncryptedGateway(options: {
           const input = record(JSON.parse(result.message));
           operations = operations
             .then(async () => {
-              if (!closed) {
+              if (!closed && !sealed) {
                 const credit = input['credit'];
                 if (
                   credit !== undefined &&

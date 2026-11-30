@@ -480,8 +480,7 @@ export function encryptedCarrier(options: {
           return;
         }
         reject(error);
-        const lost = error instanceof ConnectRefused ? error : new ReplyLost(error.message);
-        for (const item of requests.values()) item.reject(lost);
+        for (const item of requests.values()) item.reject(error);
         for (const stream of streams.values()) stream.closed(reason);
         requests.clear();
         streams.clear();
@@ -679,6 +678,7 @@ export function encryptedCarrier(options: {
     if (current.requests.size >= 32) throw new Error('channel-busy');
     const id = String(++next);
     return new Promise<HostResponse>((resolve, reject) => {
+      let sent = false;
       const abort = () => {
         current.requests.delete(id);
         try {
@@ -695,7 +695,7 @@ export function encryptedCarrier(options: {
         },
         reject: (error) => {
           cleanup();
-          reject(error);
+          reject(sent && !(error instanceof ConnectRefused) ? new ReplyLost(error.message) : error);
         },
       });
       try {
@@ -711,6 +711,7 @@ export function encryptedCarrier(options: {
             ? {}
             : { appVersion: init.headers[APP_VERSION_HEADER] }),
         });
+        sent = true;
       } catch (error) {
         cleanup();
         current.requests.delete(id);

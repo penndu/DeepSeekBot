@@ -40,10 +40,7 @@ export async function endpointFixture(
   const effects: string[] = [];
   const server = createServer(
     requestListener(async (request, response) => {
-      if (
-        request.url === '/botharness-device/api/voice/call' ||
-        request.url === '/botharness-device/unpair'
-      )
+      if (request.url === '/botharness-device/api/voice/call')
         return direct.handle(request, response);
       let body = '';
       for await (const chunk of request) body += String(chunk);

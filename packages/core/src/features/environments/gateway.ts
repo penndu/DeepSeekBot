@@ -317,7 +317,7 @@ export function createDeviceGateway(options: DeviceGatewayOptions): DeviceGatewa
     if (request.method !== 'POST') return refuse(response, 404, 'not-found');
     const admission = admit(request);
     if (!admission.ok) return refuse(response, 401, admission.code);
-    pairing.revoke(admission.device.id, 'unpaired');
+    pairing.revoke(admission.device.id);
     response.writeHead(200, { 'content-type': 'application/json', 'cache-control': 'no-store' });
     response.end(JSON.stringify({ revoked: true }));
   };

@@ -340,13 +340,6 @@ it.each(relayImplementations)(
       requestListener(async (request, response) => {
         let text = '';
         for await (const chunk of request) text += String(chunk);
-        if (request.url === '/botharness-device/unpair') {
-          const leaving = pairing.admit(request.headers.authorization);
-          if (!leaving.ok) throw new Error(leaving.code);
-          pairing.revoke(leaving.device.id, 'unpaired');
-          response.end(JSON.stringify({ revoked: true }));
-          return;
-        }
         response.end(text);
       }),
     );
@@ -651,6 +644,16 @@ it.each(relayImplementations)(
       }
       const leaving = await register('Phone C');
       expect(await revokePairing({ host: leaving, carrier: raw })).toBe('revoked');
+      const leavingToken = deviceRelayToken(origin, leaving.credential)!;
+      await vi.waitFor(() => expect(pairing.relayTokens(origin)).not.toContain(leavingToken));
+      expect(await connection.syncAdmissions()).toBe(binary ? true : undefined);
+      if (binary) {
+        const probe = await realFetch(`${relayHttp}/botharness-device/channel?admission=1`, {
+          headers: { Authorization: 'Bearer ' + leavingToken },
+        });
+        expect(probe.status).toBe(403);
+        expect(await probe.json()).toMatchObject({ code: 'private-relay-admission-refused' });
+      }
       await expect(request(dial(leaving))).rejects.toThrow();
       if (migration === 'explicit') {
         connection.close();

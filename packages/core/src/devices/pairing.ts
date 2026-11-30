@@ -150,13 +150,11 @@ export interface DevicePairing {
   list(): PairedDevice[];
   relayTokens(origin: string): string[];
   relayBlockers(origin: string): Pick<PairedDevice, 'id' | 'name'>[];
-  revoke(deviceId: string, end?: StreamEnd): { revoked: boolean; closedStreams: number };
+  unpair(deviceId: string, close: () => void): () => void;
+  revoke(deviceId: string): { revoked: boolean; closedStreams: number };
   closeStreams(): number;
-  attachStream(deviceId: string, close: StreamClose): () => void;
+  attachStream(deviceId: string, close: () => void): () => void;
 }
-
-export type StreamEnd = 'revoked' | 'unpaired';
-export type StreamClose = (end: StreamEnd) => unknown;
 
 export interface DevicePairingOptions {
   database: OperationalDatabaseModulePort;
@@ -271,7 +269,8 @@ export function createDevicePairing(options: DevicePairingOptions): DevicePairin
       if (entry.result.device.id === deviceId) unconfirmedKeyRedemptions.delete(key);
     if (unconfirmedKeyRedemptions.size === 0 && options.onChange === undefined) stopOfferExpiry();
   };
-  const streams = new Map<string, Set<StreamClose>>();
+  const streams = new Map<string, Set<() => void>>();
+  const departing = new Map<string, () => void>();
   let expiry: ReturnType<typeof setTimeout> | undefined;
 
   const stopOfferExpiry = (): void => {
@@ -445,6 +444,33 @@ export function createDevicePairing(options: DevicePairingOptions): DevicePairin
       return true;
     };
     return { offer: { offer, expiresAt: iso(expiresAt), receipt }, commit };
+  };
+
+  const endDevice = (
+    deviceId: string,
+    leaving?: { close: () => void; departed: Promise<void> },
+  ): { revoked: boolean; closedStreams: number } => {
+    forgetRedemption(deviceId);
+    const known = row(deviceId) !== undefined;
+    const changed = database.transaction(
+      (connection) =>
+        connection
+          .prepare(
+            'UPDATE paired_devices SET revoked_at = ? WHERE device_id = ? AND revoked_at IS NULL',
+          )
+          .run(iso(now()), deviceId).changes,
+      ['paired-devices'],
+    );
+    const open = [...(streams.get(deviceId) ?? [])].filter((close) => close !== leaving?.close);
+    streams.delete(deviceId);
+    for (const close of open) close();
+    const revoked = Number(changed) !== 0 || open.length !== 0;
+    if (revoked) record({ phase: 'device-revoked', deviceId, closedStreams: open.length });
+    if (known || revoked) {
+      if (leaving) options.onRevoked?.(deviceId, leaving.departed);
+      else options.onRevoked?.(deviceId);
+    }
+    return { revoked, closedStreams: open.length };
   };
 
   return {
@@ -908,15 +934,15 @@ export function createDevicePairing(options: DevicePairingOptions): DevicePairin
       const grants = database.read((connection) =>
         connection
           .prepare(
-            `SELECT device_id, secret_hash FROM paired_devices AS device
-            WHERE public_key IS NOT NULL AND revoked_at IS NULL AND human_id = ?
+            `SELECT device_id, secret_hash, revoked_at FROM paired_devices AS device
+            WHERE public_key IS NOT NULL AND human_id = ?
             AND NOT ${inactiveRelationship} ORDER BY device_id`,
           )
           .all(ownerHumanId()),
-      ) as unknown as Pick<Row, 'device_id' | 'secret_hash'>[];
-      return grants.map((grant) =>
-        storedDeviceRelayToken(origin, grant.device_id, grant.secret_hash),
-      );
+      ) as unknown as Pick<Row, 'device_id' | 'secret_hash' | 'revoked_at'>[];
+      return grants
+        .filter((grant) => grant.revoked_at === null || departing.has(grant.device_id))
+        .map((grant) => storedDeviceRelayToken(origin, grant.device_id, grant.secret_hash));
     },
 
     relayBlockers(origin) {
@@ -931,43 +957,37 @@ export function createDevicePairing(options: DevicePairingOptions): DevicePairin
       return rows;
     },
 
-    revoke(deviceId, end = 'revoked') {
-      forgetRedemption(deviceId);
-      const known = row(deviceId) !== undefined;
-      const changed = database.transaction(
-        (connection) =>
-          connection
-            .prepare(
-              'UPDATE paired_devices SET revoked_at = ? WHERE device_id = ? AND revoked_at IS NULL',
-            )
-            .run(iso(now()), deviceId).changes,
-        ['paired-devices'],
-      );
-      const open = [...(streams.get(deviceId) ?? [])];
-      streams.delete(deviceId);
-      const leaving = open.map((close) => close(end)).filter((left) => left instanceof Promise);
-      const revoked = Number(changed) !== 0 || open.length !== 0;
-      if (revoked) record({ phase: 'device-revoked', deviceId, closedStreams: open.length });
-      if (known || revoked) {
-        if (leaving.length === 0) options.onRevoked?.(deviceId);
-        else
-          options.onRevoked?.(
-            deviceId,
-            Promise.allSettled(leaving).then(() => {}),
-          );
+    unpair(deviceId, close) {
+      let left!: () => void;
+      const departed = new Promise<void>((resolve) => {
+        left = () => {
+          departing.delete(deviceId);
+          resolve();
+        };
+      });
+      departing.set(deviceId, close);
+      try {
+        endDevice(deviceId, { close, departed });
+      } catch (error) {
+        left();
+        throw error;
       }
-      return { revoked, closedStreams: open.length };
+      return left;
+    },
+
+    revoke(deviceId) {
+      departing.get(deviceId)?.();
+      return endDevice(deviceId);
     },
 
     closeStreams() {
       const open = [...streams.values()].flatMap((group) => [...group]);
       streams.clear();
-      for (const close of open) void close('revoked');
+      for (const close of open) close();
       return open.length;
     },
     attachStream(deviceId, close) {
-      if (options.members?.check(deviceId))
-        return options.members.attach(deviceId, () => void close('revoked'));
+      if (options.members?.check(deviceId)) return options.members.attach(deviceId, close);
       const open = streams.get(deviceId) ?? new Set();
       open.add(close);
       streams.set(deviceId, open);
