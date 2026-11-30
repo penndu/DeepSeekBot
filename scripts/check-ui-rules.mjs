@@ -9,6 +9,7 @@ import { compareBaselineCounts } from './baseline-counts.mjs';
 import { catalogueExports, desktopComposition, renderCatalogue } from './ui-rule-composition.mjs';
 import { desktopControls, fixDesktopIcons } from './ui-rule-controls.mjs';
 import { mobileBubbleTone } from './ui-rule-mobile-bubble.mjs';
+import { mobileSurfaceBorder } from './ui-rule-mobile-border.mjs';
 import { mobileFixedButtonHeight } from './ui-rule-mobile-button-height.mjs';
 import { mobileWrappingCapsule } from './ui-rule-mobile-capsule.mjs';
 import { mobileActionScale, mobileIconScale } from './ui-rule-mobile-icon-scale.mjs';
@@ -145,6 +146,10 @@ export const RULES = {
   },
   bubbleTone: {
     help: "use theme.tone.bubbleMine and theme.tone.bubbleBot (bubbleTone, or Text tone 'mine') instead of accent roles in a message bubble",
+    section: 'apps/mobile/DESIGN.md § Android colour',
+  },
+  surfaceBorder: {
+    help: 'separate Android surfaces by tone; for a surface shared with iOS use surfaceEdge() from src/ui/design/surface-edge, and keep a line only for focus, an input or an error',
     section: 'apps/mobile/DESIGN.md § Android colour',
   },
   hostTheme: {
@@ -322,6 +327,7 @@ export function scan(fix = false) {
             ? [...mobileSheetSurface(file, ast), ...mobileSheetChoice(file, ast)]
             : []),
           ...(/jetpack-compose/u.test(source) ? mobileFixedButtonHeight(file, ast) : []),
+          ...(/border/u.test(source) ? mobileSurfaceBorder(file, ast) : []),
           ...(/\bhuman\b/u.test(source) ? mobileBubbleTone(file, ast) : []),
           ...(/@expo\/ui/u.test(source) ? mobileHostTheme(file, ast) : []),
           ...(/useMaterial|materialScheme/u.test(source) ? mobileMaterialRole(file, ast) : []),
@@ -388,6 +394,7 @@ function describeFinding({ rule, file, line, text }) {
 }
 
 export const ZERO_BASELINE = new Set([
+  'surfaceBorder',
   'bubbleTone',
   'sheetSurface',
   'sheetHeader',

@@ -1,9 +1,10 @@
 import { View } from 'react-native';
 import type { MessageAttachment } from '@botharness/host-client/conversation';
-import { edge, fileTile, space } from '../design/tokens';
+import { fileTile, space } from '../design/tokens';
 import { useDesignTheme } from '../design/theme';
 import { Text } from '../primitives/text';
 import { FileIcon } from '../shell/icons';
+import { surfaceEdge } from '../design/surface-edge';
 import { LoadingIndicator } from '../primitives/loading-indicator';
 
 type FileTone = keyof typeof fileTile.fill;
@@ -89,9 +90,9 @@ export function AttachmentFileTile({
         alignItems: 'center',
         justifyContent: 'center',
         backgroundColor: tileFill,
-        borderWidth: attachment.cleared ? edge.hairline : 0,
-        borderStyle: 'dashed',
-        borderColor: theme.color.border,
+        ...(attachment.cleared
+          ? { borderStyle: 'dashed' as const, ...surfaceEdge(theme.color.border) }
+          : {}),
       }}
     >
       {busy ? (

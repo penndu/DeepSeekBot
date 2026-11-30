@@ -4,12 +4,13 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Svg, { Defs, LinearGradient, Rect, Stop } from 'react-native-svg';
 
 import { pressTint, useDesignTheme, type DesignTheme } from '../design/theme';
-import { edge, glassPress, radius, space } from '../design/tokens';
+import { glassPress, radius, space } from '../design/tokens';
 import { DrawerMaterial, EdgeMaterial, useLiquidGlass } from '../primitives/drawer-material';
 import { BackIcon } from '../shell/back-icon';
 import { HeaderIconGlyph, type HeaderIcon } from '../shell/header-icon-glyph';
 import { glassHeader, headerIslands } from './header-kind';
 import { useStrings } from '../strings';
+import { surfaceEdge } from '../design/surface-edge';
 import { edgeFadeStops, type EdgeFadeShape } from './edge-fade';
 
 const ICON = 22;
@@ -122,8 +123,7 @@ export function headerGlassFill(theme: DesignTheme, glass: boolean, pressed: boo
   if (Platform.OS !== 'ios')
     return { backgroundColor: pressed ? theme.layer.raised.pressed : theme.tone.field.fill };
   return {
-    borderWidth: edge.hairline,
-    borderColor: theme.layer.raised.edge,
+    ...surfaceEdge(theme.layer.raised.edge),
     backgroundColor: pressed ? theme.layer.raised.pressed : theme.layer.raised.fill,
   };
 }
