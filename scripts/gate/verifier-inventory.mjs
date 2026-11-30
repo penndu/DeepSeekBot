@@ -107,7 +107,14 @@ export function inventoryProblems({ trace, inventory, tracked }) {
   return problems.sort();
 }
 
-const LOOKUP_PATTERN = /\b\w+\((?:AT_FDCWD(?:<[^>]*>)?, )?"([^"]*)".*= -1 ENOENT/;
+const CALL_PATTERN = /\b(\w+)\((?:AT_FDCWD(?:<[^>]*>)?, )?"([^"]*)".*= (-1 ENOENT|\d+)/;
+const CONFIG_DATA = /\.(?:json[c5]?|ya?ml|toml|ini|txt)$/;
+const CHECKED_DATA = [
+  /^(?:packages|apps)\/.*\.json$/,
+  /(^|\/)fixtures\//,
+  /^\.(?:github|claude|agents)\//,
+  ...SUBJECT_PATTERNS,
+];
 const GIT_REVISION_PATH = /^[\w./-]+:/;
 const IMPORT_PROBE = /\.[cm]?[jt]sx?\.(json|node)$|\.d\.[cm]?ts$/;
 const CONFIG_LIKE = /^\.|\.config\./;
@@ -117,13 +124,24 @@ export function lookupProblems({ strace, root, tracked, inventory }) {
   const listed = [...inventory.inputs, ...inventory.records].map((path) => posix.basename(path));
   const known = new Set([...HARMLESS_LOOKUPS, ...listed]);
   const problems = new Set();
+  const inventoried = new Set([...inventory.executed, ...inventory.inputs, ...inventory.records]);
+  const formatsEveryFile = /execve\([^\n]*oxfmt[^\n]*--check/.test(strace);
   for (const line of strace.split('\n')) {
-    const target = LOOKUP_PATTERN.exec(line)?.[1];
-    if (!target) continue;
+    const call = CALL_PATTERN.exec(line);
+    if (!call) continue;
+    const [, syscall, target, result] = call;
     const path = target.startsWith(`${root}/`) ? target.slice(root.length + 1) : target;
     const name = posix.basename(path);
     if (path.startsWith('/') || GIT_REVISION_PATH.test(path) || path.startsWith('.git/')) continue;
     if (path.split('/').includes('node_modules') || IMPORT_PROBE.test(name)) continue;
+    if (result !== '-1 ENOENT') {
+      if (!syscall.startsWith('open') || !tracked.has(path) || formatsEveryFile) continue;
+      if (inventoried.has(path) || isVerifierConfig(path) || SOURCE_PATTERN.test(path)) continue;
+      if (CHECKED_DATA.some((pattern) => pattern.test(path))) continue;
+      if (CONFIG_DATA.test(name) || CONFIG_LIKE.test(name))
+        problems.add(`opened but not listed: ${path}`);
+      continue;
+    }
     if (tracked.has(path) || known.has(name) || isVerifierConfig(path)) continue;
     if (!CONFIG_LIKE.test(name) && (!name.includes('.') || SOURCE_PATTERN.test(name))) continue;
     problems.add(`looked up but not guarded: ${path}`);

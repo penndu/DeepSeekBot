@@ -651,7 +651,8 @@ function verifierWorld(overrides = {}) {
       scripts: { typecheck: 'tsc --noEmit -p tsconfig.json' },
     }),
     'apps/mobile/tsconfig.json': '{}',
-    'pnpm-workspace.yaml': 'packages:\n  - packages/*\n  - apps/*\n  - deploy/relay\n',
+    'pnpm-workspace.yaml':
+      'packages:\n  - packages/*\n  # mobile\n  - "apps/*" # app\n\n  - deploy/relay\nshamefullyHoist: true\n',
     'scripts/a.mjs': "import { b } from './b.mjs';\nb();\n",
     'scripts/b.mjs': 'export function b() {}\n',
     'scripts/c.mjs': 'process.exit(0);\n',
@@ -762,6 +763,17 @@ it.each([
   const traced = traceVerifier(readTree(repo, base), VERIFIER_INVENTORY);
   expect(traced.unresolved).toEqual([]);
   expect([...traced.manifests].sort()).toEqual(manifests);
+});
+
+it.each([
+  ['a negated glob', "packages:\n  - packages/*\n  - '!apps/*'\n"],
+  ['an inline list', 'packages: [packages/*, apps/*]\n'],
+  ['a nested list', 'packages:\n  - packages/*\n  - - apps/*\n'],
+])('refuses every PR when the workspace list on main contains %s', (_, workspace) => {
+  const { change } = verifierWorld({ 'pnpm-workspace.yaml': workspace });
+  expect(change('packages/core/product.ts', 'x\n')).toEqual([
+    'unresolved verifier input: package.json#typecheck: pnpm --filter @x/mobile typecheck',
+  ]);
 });
 
 it('compares every package.json field that can change which tool a check runs', () => {

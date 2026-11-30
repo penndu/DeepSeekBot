@@ -102,13 +102,24 @@ export function readInventory(tree) {
   }
 }
 
+function workspaceGlobs(text) {
+  const lines = (text ?? '').split(/\r?\n/);
+  const start = lines.indexOf('packages:');
+  if (start < 0 || lines.indexOf('packages:', start + 1) >= 0) return undefined;
+  const globs = [];
+  for (const line of lines.slice(start + 1)) {
+    if (/^\s*(#.*)?$/.test(line)) continue;
+    const item = /^\s*-\s+(['"]?)([\w./-]+(?:\/\*)?)\1\s*(?:#.*)?$/.exec(line);
+    if (item) globs.push(item[2]);
+    else if (/^[\w'"]/.test(line)) break;
+    else return undefined;
+  }
+  return globs;
+}
+
 function workspaceManifests(tree) {
-  const text = tree.read('pnpm-workspace.yaml') ?? '';
-  const block = /^packages:\n((?:[ \t]*-[^\n]*\n?|[ \t]*\n)*)/m.exec(text)?.[1] ?? '';
-  const globs = [...block.matchAll(/^[ \t]*-[ \t]*['"]?([^'"\s#]+)['"]?/gm)].map(
-    (match) => match[1],
-  );
-  if (globs.some((glob) => !/^[\w./-]+(?:\/\*)?$/.test(glob))) return undefined;
+  const globs = workspaceGlobs(tree.read('pnpm-workspace.yaml'));
+  if (!globs) return undefined;
   const dirs = new Set(globs);
   const manifests = [...tree.paths].filter((path) => {
     if (posix.basename(path) !== 'package.json') return false;

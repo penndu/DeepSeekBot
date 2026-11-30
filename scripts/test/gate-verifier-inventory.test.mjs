@@ -57,6 +57,14 @@ describe('inventory problems', () => {
   });
 });
 
+it('reports an unlisted config file that a native tool opened', () => {
+  const strace = '12 openat(AT_FDCWD, "/w/repo/policy.toml", O_RDONLY) = 7';
+  const tracked = new Set(['policy.toml']);
+  expect(lookupProblems({ strace, root: '/w/repo', tracked, inventory })).toEqual([
+    'opened but not listed: policy.toml',
+  ]);
+});
+
 it('reports a config lookup that no rule guards', () => {
   const strace = [
     '12 openat(AT_FDCWD, "/w/repo/.newtoolrc", O_RDONLY) = -1 ENOENT (No such file or directory)',
