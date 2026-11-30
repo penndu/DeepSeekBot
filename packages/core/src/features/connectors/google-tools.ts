@@ -25,7 +25,7 @@ import type {
   ConnectorSessionScope,
 } from '../../connectors/service.js';
 
-type Account = Pick<BotConnector, 'accountId' | 'label' | 'access'>;
+type Account = Pick<BotConnector, 'accountId' | 'label' | 'identity' | 'access'>;
 type RequestBatch = readonly [GoogleRequest, ...GoogleRequest[]];
 type Execute = (input: {
   call: ToolRunContext;
@@ -288,7 +288,7 @@ export function mountGoogleTools(options: {
       {
         requireExplicitApproval: true,
         authorizationScope: () => (allowed() ? account.accountId : ''),
-        connectorAction: (args) => googleActionSummary(name, args, account.label),
+        connectorAction: (args) => googleActionSummary(name, args, account),
       },
     );
     if (untrack === undefined) throw new Error('Human Tool Approval is unavailable.');

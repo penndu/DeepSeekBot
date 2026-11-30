@@ -10,9 +10,11 @@ import {
   connectorActionOthers,
   connectorActionRows,
   connectorActionShortened,
+  connectorMailView,
   type ConnectorActionRow,
 } from '@botharness/host-client/shared/connector-action';
 
+import { ConnectorMail } from './connector-mail.js';
 import { Button } from './ds/button.js';
 import { Tag } from './ds/tag.js';
 import { hooked } from './ds/hooked.js';
@@ -161,8 +163,9 @@ export function ConnectorActionSubject({
     <div {...hooked('bh-connector-action', styles.group)} data-connector-action="">
       {shown.map((action, index) => {
         const rows = connectorActionRows(action, documentLocale());
+        const mail = connectorMailView(action, documentLocale());
         return (
-          <div key={index} {...stylex.props(styles.group, styles.well)}>
+          <div key={index} {...stylex.props(styles.group, mail === undefined && styles.well)}>
             {titled ? (
               <span {...stylex.props(styles.prompt, local.title)}>
                 <ConnectorLogo service={action.service} size={16} logos={logos} />
@@ -175,7 +178,9 @@ export function ConnectorActionSubject({
             {action.incomplete === true ? (
               <span {...stylex.props(styles.caption)}>{t('approval.action.unread')}</span>
             ) : null}
-            {rows.length === 0 ? (
+            {mail !== undefined ? (
+              <ConnectorMail view={mail} t={t} />
+            ) : rows.length === 0 ? (
               titled || action.incomplete === true || action.known !== true ? null : (
                 <span {...stylex.props(styles.caption)}>{t('approval.action.noFields')}</span>
               )

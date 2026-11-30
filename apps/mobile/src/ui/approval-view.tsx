@@ -21,6 +21,7 @@ import {
   type NoticeTone,
 } from './request-parts';
 import { connectorActionLines, connectorActionSentence } from './chat/connector-action-lines';
+import { ConnectorMail } from './chat/connector-mail';
 import { useMounted } from './mounted';
 import { haptic } from './haptics';
 import { useStrings, t } from './strings';
@@ -173,18 +174,23 @@ export function ApprovalView({
         </Text>
         {request.connectorAction === undefined
           ? null
-          : connectorActionLines(request.connectorAction, true).map(({ key, label, value }) => (
-              <View key={key} style={{ gap: 4 }}>
-                {label === undefined ? null : (
-                  <Text style={{ color: theme.inkSoft, fontSize: 13, fontWeight: '600' }}>
-                    {label}
-                  </Text>
-                )}
-                <Text selectable style={{ color: theme.ink, fontSize: 14 }}>
-                  {value}
-                </Text>
-              </View>
-            ))}
+          : connectorActionLines(request.connectorAction, true).map(
+              ({ key, label, value, mail }) =>
+                mail !== undefined ? (
+                  <ConnectorMail key={key} view={mail} bounded={false} />
+                ) : (
+                  <View key={key} style={{ gap: 4 }}>
+                    {label === undefined ? null : (
+                      <Text style={{ color: theme.inkSoft, fontSize: 13, fontWeight: '600' }}>
+                        {label}
+                      </Text>
+                    )}
+                    <Text selectable style={{ color: theme.ink, fontSize: 14 }}>
+                      {value}
+                    </Text>
+                  </View>
+                ),
+            )}
         {request.effects === undefined ? null : (
           <Text>{toolEffectLabels(request.effects, locale).join(' · ')}</Text>
         )}

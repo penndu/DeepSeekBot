@@ -42,6 +42,45 @@ export interface ConnectorOthers {
   otherMore?: number;
 }
 
+export const CONNECTOR_MAIL_NOTES = ['hidden', 'images', 'styles', 'removed', 'source'] as const;
+export type ConnectorMailNote = (typeof CONNECTOR_MAIL_NOTES)[number];
+
+export interface ConnectorMailPart {
+  text: string;
+  link?: string;
+  image?: true;
+  hidden?: true;
+  marked?: true;
+}
+
+export interface ConnectorMailBody {
+  parts: ConnectorMailPart[];
+  label?: string;
+  html?: true;
+  notes?: ConnectorMailNote[];
+  cut?: true;
+  altered?: true;
+  blank?: true;
+}
+
+export interface ConnectorMailList {
+  values: string[];
+  omitted?: number;
+  truncated?: true;
+  marked?: number[];
+  labels?: string[];
+  unnamed?: number;
+}
+
+export interface ConnectorMail extends ConnectorOthers {
+  other: number;
+  identity?: string;
+  from?: ConnectorMailList;
+  attachments?: ConnectorMailList;
+  reply?: true;
+  bodies: ConnectorMailBody[];
+}
+
 export interface ConnectorAction extends ConnectorOthers {
   service: string;
   app: string;
@@ -52,6 +91,7 @@ export interface ConnectorAction extends ConnectorOthers {
   incomplete?: true;
   accountUnclear?: true;
   known?: true;
+  mail?: ConnectorMail;
 }
 
 export interface ConnectorActionSummary extends ConnectorOthers {
@@ -95,6 +135,111 @@ function parseOthers(row: Record<string, unknown>): ConnectorOthers {
   };
 }
 
+const MAIL_KEYS: ReadonlySet<string> = new Set([
+  'other',
+  'otherKeys',
+  'otherMore',
+  'identity',
+  'from',
+  'attachments',
+  'reply',
+  'bodies',
+]);
+const MAIL_LIST_KEYS: ReadonlySet<string> = new Set([
+  'values',
+  'omitted',
+  'truncated',
+  'marked',
+  'labels',
+  'unnamed',
+]);
+const MAIL_BODY_KEYS: ReadonlySet<string> = new Set([
+  'parts',
+  'label',
+  'html',
+  'notes',
+  'cut',
+  'altered',
+  'blank',
+]);
+const MAIL_PART_KEYS: ReadonlySet<string> = new Set(['text', 'link', 'image', 'hidden', 'marked']);
+
+function only(value: unknown, keys: ReadonlySet<string>): Record<string, unknown> | undefined {
+  const row = record(value);
+  return row !== undefined && Object.keys(row).every((key) => keys.has(key)) ? row : undefined;
+}
+
+const flag = (value: unknown): boolean => value === undefined || value === true;
+const optional = (value: unknown): boolean => value === undefined || typeof value === 'string';
+const total = (value: unknown): boolean => value === undefined || count(value);
+const strings = (value: unknown): value is string[] =>
+  Array.isArray(value) && value.every((entry) => typeof entry === 'string');
+
+function isMailList(value: unknown): value is ConnectorMailList {
+  const row = only(value, MAIL_LIST_KEYS);
+  const values = row?.['values'];
+  if (row === undefined || !strings(values)) return false;
+  const labels = row['labels'];
+  const marked = row['marked'];
+  return (
+    total(row['omitted']) &&
+    total(row['unnamed']) &&
+    flag(row['truncated']) &&
+    (labels === undefined || (strings(labels) && labels.length === values.length)) &&
+    (marked === undefined ||
+      (Array.isArray(marked) && marked.every((mark) => count(mark) && mark < values.length)))
+  );
+}
+
+function isMailPart(value: unknown): value is ConnectorMailPart {
+  const row = only(value, MAIL_PART_KEYS);
+  return (
+    row !== undefined &&
+    typeof row['text'] === 'string' &&
+    optional(row['link']) &&
+    flag(row['image']) &&
+    flag(row['hidden']) &&
+    flag(row['marked'])
+  );
+}
+
+function isMailBody(value: unknown): value is ConnectorMailBody {
+  const row = only(value, MAIL_BODY_KEYS);
+  const parts = row?.['parts'];
+  const notes = row?.['notes'];
+  return (
+    row !== undefined &&
+    Array.isArray(parts) &&
+    parts.every(isMailPart) &&
+    optional(row['label']) &&
+    flag(row['html']) &&
+    flag(row['cut']) &&
+    flag(row['altered']) &&
+    flag(row['blank']) &&
+    (notes === undefined ||
+      (Array.isArray(notes) &&
+        notes.every((note) => CONNECTOR_MAIL_NOTES.some((name) => name === note))))
+  );
+}
+
+function isMail(value: unknown): value is ConnectorMail {
+  const row = only(value, MAIL_KEYS);
+  const bodies = row?.['bodies'];
+  const otherKeys = row?.['otherKeys'];
+  return (
+    row !== undefined &&
+    count(row['other']) &&
+    total(row['otherMore']) &&
+    (otherKeys === undefined || strings(otherKeys)) &&
+    optional(row['identity']) &&
+    flag(row['reply']) &&
+    (row['from'] === undefined || isMailList(row['from'])) &&
+    (row['attachments'] === undefined || isMailList(row['attachments'])) &&
+    Array.isArray(bodies) &&
+    bodies.every(isMailBody)
+  );
+}
+
 function parseField(value: unknown): ConnectorActionField | undefined {
   const row = record(value);
   const key = CONNECTOR_ACTION_FIELDS.find((name) => name === row?.['key']);
@@ -132,6 +277,7 @@ function parseAction(value: unknown): ConnectorAction | undefined {
     return undefined;
   const verb = CONNECTOR_ACTION_VERBS.find((name) => name === row['verb']);
   const fields: ConnectorActionField[] = [];
+  const mail = row['mail'];
   let unread = 0;
   for (const entry of row['fields']) {
     const field = parseField(entry);
@@ -149,6 +295,7 @@ function parseAction(value: unknown): ConnectorAction | undefined {
     ...(row['incomplete'] === true ? { incomplete: true } : {}),
     ...(row['known'] === true ? { known: true } : {}),
     ...(row['accountUnclear'] === true ? { accountUnclear: true } : {}),
+    ...(unread === 0 && isMail(mail) ? { mail } : {}),
   };
 }
 

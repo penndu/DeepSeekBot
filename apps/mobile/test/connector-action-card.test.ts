@@ -185,3 +185,155 @@ it('escapes hidden characters in the argument names of a connector call', async 
     view.remove();
   }
 });
+
+const mailRequest = (
+  mail: Record<string, unknown> | undefined,
+  patch: Record<string, unknown> = {},
+) =>
+  approvalContent({
+    toolName: 'google_gmail_send',
+    role: 'orchestrator',
+    cwd: '/qa',
+    input: JSON.stringify({ to: 'ann@example.com', body: 'RAW_BODY' }),
+    connectorAction: {
+      omitted: 0,
+      actions: [
+        {
+          service: 'gmail',
+          app: 'Gmail',
+          action: 'Send email',
+          verb: 'send-email',
+          known: true,
+          other: 3,
+          otherKeys: ['attachment.name'],
+          fields: [
+            { key: 'account', values: ['Work'] },
+            { key: 'to', values: ['ann@example.com', 'li@example.com'] },
+            { key: 'bcc', values: ['аrchive@example.com'], marked: [0] },
+            { key: 'subject', values: ['Agenda'] },
+            { key: 'body', values: ['OPENING'], truncated: true },
+          ],
+          ...(mail === undefined ? {} : { mail }),
+          ...patch,
+        },
+      ],
+    },
+  })!;
+const mail = {
+  other: 1,
+  otherKeys: ['thread_id'],
+  identity: 'work@northwind.example',
+  from: { values: ['ceo@northwind.example'], labels: ['from_email'] },
+  attachments: { values: ['agenda.pdf'], unnamed: 1 },
+  reply: true,
+  bodies: [
+    {
+      html: true,
+      notes: ['hidden', 'images'],
+      cut: true,
+      parts: [
+        { text: 'Hi Ann,\n\nPay at ' },
+        { text: 'https://bank.example', link: 'https://evil.example/pay', marked: true },
+        { text: 'Wire it', hidden: true },
+        { text: 'Logo', image: true },
+        { text: 'https://same.example', link: 'https://same.example' },
+      ],
+    },
+  ],
+};
+const cardOf = (request: ReturnType<typeof mailRequest>) =>
+  render(
+    createElement(ApprovalCard, {
+      port: { load: vi.fn(async () => ({ ...(await port.load()), ...request })), decide: vi.fn() },
+      content: request,
+    }),
+  );
+
+it('shows an email as it reads, before the other fields and the buttons', async () => {
+  const view = await cardOf(mailRequest(mail));
+  const text = view.textContent ?? '';
+  const order = [
+    'Agenda',
+    t.action.mail.thread,
+    t.action.mail.account,
+    'work@northwind.example · Work',
+    t.action.mail.from,
+    'from_email:ceo@northwind.example',
+    t.action.field.to,
+    'ann@example.com',
+    'li@example.com',
+    t.action.field.bcc,
+    `аrchive@example.com${t.action.unusual}`,
+    t.action.mail.html,
+    t.action.mail.note.hidden,
+    t.action.mail.note.images,
+    'Hi Ann,\n\nPay at ',
+    '⁨https://bank.example⁩',
+    `${t.action.mail.link} ⁨https://evil.example/pay⁩ (${t.action.unusual})`,
+    `[${t.action.mail.hidden}] Wire it`,
+    `[${t.action.mail.image}: ⁨Logo⁩]`,
+    t.action.mail.cut,
+    t.action.mail.attachments,
+    'agenda.pdf',
+    t.action.mail.unnamed(1),
+    t.action.other('thread_id'),
+    t.details,
+  ];
+  let at = text.indexOf(order[0]!);
+  for (const shown of order) {
+    const next = text.indexOf(shown, at);
+    expect(next, shown).toBeGreaterThanOrEqual(0);
+    at = next;
+  }
+  expect(text.split('https://same.example')).toHaveLength(2);
+  expect(text).not.toContain('OPENING');
+  expect(text).not.toContain(t.action.shortened);
+  expect(text).not.toContain('RAW_BODY');
+  await act(async () => button(view, t.details).click());
+  expect(view.textContent).toContain('RAW_BODY');
+  expect(view.textContent?.split('work@northwind.example')).toHaveLength(2);
+});
+
+it('says what an email call does not carry instead of guessing it', async () => {
+  const view = await cardOf(
+    mailRequest({ other: 0, reply: true, bodies: [] }, { verb: 'reply-email', fields: [] }),
+  );
+  for (const shown of [
+    `Gmail · ${t.action.verb['reply-email']}`,
+    t.action.mail.noSubject,
+    t.action.mail.noRecipient,
+    t.action.mail.noBody,
+  ])
+    expect(view.textContent).toContain(shown);
+  act(() => root?.unmount());
+  const blank = await cardOf(mailRequest({ other: 0, bodies: [{ parts: [], blank: true }] }));
+  expect(blank.textContent).toContain(t.action.hidden);
+});
+
+it('keeps the ordinary rows for an older Host or details it cannot read', async () => {
+  for (const request of [
+    mailRequest(undefined),
+    mailRequest({ ...mail, replyTo: 'x' }),
+    mailRequest(mail, { incomplete: true }),
+  ]) {
+    const view = await cardOf(request);
+    expect(view.querySelector('[data-testid="mail-sheet"]')).toBeNull();
+    expect(view.textContent).toContain('OPENING');
+    expect(view.textContent).toContain('li@example.com');
+    act(() => root?.unmount());
+    root = undefined;
+    view.remove();
+  }
+});
+
+it('shows the whole email on the Activity request screen', async () => {
+  const request = mailRequest(mail);
+  const view = await render(
+    createElement(ApprovalView, {
+      port: { load: vi.fn(async () => ({ ...(await port.load()), ...request })), decide: vi.fn() },
+      botName: 'Ada',
+    }),
+  );
+  for (const shown of ['Agenda', 'Hi Ann,', 'https://evil.example/pay', 'agenda.pdf', 'RAW_BODY'])
+    expect(view.textContent).toContain(shown);
+});
