@@ -63,6 +63,14 @@ describe('mobile style guard', () => {
         ),
     ).toEqual([]);
   });
+  it('keeps Android sheet headers leading-aligned', () => {
+    expect(
+      [
+        'src/ui/primitives/drawer-header.android.tsx',
+        'src/ui/chat/bot-picker-sheet.android.tsx',
+      ].filter((file) => /textAlign: 'center'/.test(readFileSync(join(root, file), 'utf8'))),
+    ).toEqual([]);
+  });
   it('keeps short notices on the native snackbar, never an Android toast', () => {
     expect(
       files.filter((file) => /\bToastAndroid\b/.test(readFileSync(join(root, file), 'utf8'))),
