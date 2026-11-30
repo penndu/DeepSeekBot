@@ -178,7 +178,31 @@ export async function connectLarkApprovalFixture(
   return {
     cards,
     replies,
-    text(body: string, parentId?: string, actorId = 'ou_alice') {
+    allowConversation(conversationId: string) {
+      if (!role) throw new Error('A fixture sender role is required');
+      core.externalMessaging.pairing.request(
+        binding.id,
+        {
+          ...event,
+          eventId: `pair-${conversationId}`,
+          messageId: `pair-${conversationId}`,
+          conversation: { kind: 'dm', id: conversationId },
+          reply: { messageId: `pair-${conversationId}`, conversationId, actorId: 'ou_alice' },
+        },
+        'conversation',
+      );
+      const request = core.externalMessaging.pairing
+        .list('ada')
+        .find((entry) => entry.conversationId === conversationId);
+      if (!request) throw new Error('Missing fixture pairing');
+      core.externalMessaging.pairing.review('ada', {
+        id: request.id,
+        expectedRevision: 1,
+        kind: 'approve',
+        roleId: role.id,
+      });
+    },
+    text(body: string, parentId?: string, actorId = 'ou_alice', conversationId = 'oc_private') {
       const messageId = `om_text_in_${++inbound}`;
       return receiver!.onEvent(
         {
@@ -186,10 +210,11 @@ export async function connectLarkApprovalFixture(
           eventId: `event-${messageId}`,
           messageId,
           actor: { kind: 'user', id: actorId, name: actorId },
+          conversation: { kind: 'dm', id: conversationId },
           text: body,
           reply: {
             messageId,
-            conversationId: 'oc_private',
+            conversationId,
             actorId,
             ...(parentId ? { parentId } : {}),
           },

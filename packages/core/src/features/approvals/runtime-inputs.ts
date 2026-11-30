@@ -93,7 +93,8 @@ export function createRuntimeInputs(ports: RuntimeInputPorts) {
         : undefined;
     }
     const turn = ports.turnSources.get(owner.botSlug);
-    if (turn?.sessionId !== sessionId || turn.steeredChannelIds.size > 0) return undefined;
+    if (turn?.sessionId !== sessionId) return undefined;
+    if (connectorOwner === undefined && turn.steeredChannelIds.size > 0) return undefined;
     let channel: ChannelRecord | undefined;
     if (turn.inboundChannelId !== undefined) {
       channel = ports.channels.get(turn.inboundChannelId);
@@ -113,32 +114,47 @@ export function createRuntimeInputs(ports: RuntimeInputPorts) {
     )
       return undefined;
     const origin: ToolApprovalOrigin = { kind: 'turn', channelId: channel.id };
-    const sourceEventId = turn.acceptedEventIds.values().next().value;
-    if (connectorOwner === undefined || sourceEventId === undefined) return origin;
-    const reply = connectorStatusReply(owner.botSlug, channel, sourceEventId);
+    if (connectorOwner === undefined || turn.steeredChannelIds.size > 0) return origin;
+    const source = connectorStatusSource(turn.acceptedEventIds);
+    const sourceEventId = source?.['source_event_id'];
+    if (typeof sourceEventId !== 'string') return origin;
+    const reply = connectorStatusReply(owner.botSlug, channel, sourceEventId, source);
     return reply === undefined
       ? origin
       : {
           ...origin,
           async replyToOrigin(id, body) {
-            if (ports.turnSources.get(owner.botSlug) === turn) await reply(id, body);
+            if (
+              ports.turnSources.get(owner.botSlug) === turn &&
+              turn.steeredChannelIds.size === 0 &&
+              connectorStatusSource(turn.acceptedEventIds)?.['source_event_id'] === sourceEventId
+            )
+              await reply(id, body);
           },
         };
+  }
+
+  function connectorStatusSource(acceptedEventIds: ReadonlySet<string>) {
+    return ports.database.read((db) => {
+      const [source, other] = db
+        .prepare(
+          `SELECT source_event_id, source_kind, message_id, ${channelSql('e')} AS channel_id
+           FROM source_events e
+           WHERE source_kind IN ('human-message', 'bridge-message')
+             AND source_event_id IN (SELECT value FROM json_each(?))
+           LIMIT 2`,
+        )
+        .all(JSON.stringify([...acceptedEventIds]));
+      return other === undefined ? source : undefined;
+    });
   }
 
   function connectorStatusReply(
     botSlug: string,
     channel: ChannelRecord,
     sourceEventId: string,
+    source: ReturnType<typeof connectorStatusSource>,
   ): ToolApprovalOrigin['replyToOrigin'] {
-    const source = ports.database.read((db) =>
-      db
-        .prepare(
-          `SELECT source_kind, message_id, ${channelSql('e')} AS channel_id
-           FROM source_events e WHERE source_event_id = ?`,
-        )
-        .get(sourceEventId),
-    );
     const messaging = ports.externalMessaging;
     if (source?.['source_kind'] === 'bridge-message' && messaging !== undefined)
       return (id, body) => messaging.replyNotice(botSlug, sourceEventId, id, body);

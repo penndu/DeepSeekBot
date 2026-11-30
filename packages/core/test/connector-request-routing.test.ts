@@ -28,12 +28,14 @@ afterEach(async () => {
 
 class RequestModel extends LlmAdapter {
   calls: Array<() => { id: string; name: string; args: unknown }> = [];
+  beforeCall?: () => Promise<void>;
 
   override async resolveModel(provider: string, id: string) {
     return { provider, id, name: id, context: { contextWindow: 200_000 } };
   }
 
   override async *stream(): AsyncGenerator<StreamChunk> {
+    await this.beforeCall?.();
     const call = this.calls.shift()?.();
     const block = call
       ? {
@@ -48,6 +50,74 @@ class RequestModel extends LlmAdapter {
     yield { type: 'finish', reason: { kind: call ? 'tool-calls' : 'stop' } };
   }
 }
+
+it.each(['Lark', 'Group'] as const)(
+  'only shows the Owner card when a second Lark conversation steers a %s turn',
+  async (first) => {
+    const state = await fixture();
+    const { bridge, core, model } = state;
+    const lark = await connectLarkApprovalFixture(core, {
+      ordinaryRole: true,
+      recordReplies: true,
+    });
+    lark.allowConversation('oc_second');
+    const entered = Promise.withResolvers<void>();
+    const proceed = Promise.withResolvers<void>();
+    model.beforeCall = () => {
+      entered.resolve();
+      return proceed.promise;
+    };
+    const group =
+      first === 'Group'
+        ? core.channels.createGroup(owner, { name: 'Group', members: ['ada'] })
+        : undefined;
+    try {
+      if (group) {
+        await core.channels.appendMessage(owner, group.id, {
+          id: 'group-source',
+          at: new Date().toISOString(),
+          author: { kind: 'human' },
+          body: '@Ada check the inbox',
+          mentions: [{ botSlug: 'ada', label: 'Ada', start: 0, end: 4 }],
+        });
+        core.runtime.admitGroupMessage(group.id, 'group-source');
+      } else {
+        await lark.text('First conversation');
+      }
+      await entered.promise;
+      const sessionId = core.runtime.currentOrchestratorSessionId('ada');
+      if (!sessionId) throw new Error('Missing live Session');
+      const earlier = core.runtime.turnSourceEventIds('ada', sessionId) ?? [];
+      await lark.text('Second conversation', undefined, undefined, 'oc_second');
+      await vi.waitFor(() =>
+        expect(core.runtime.turnSourceEventIds('ada', sessionId)?.length).toBeGreaterThan(
+          earlier.length,
+        ),
+      );
+      proceed.resolve();
+
+      const card = await ownerCard(core);
+      expect(card.sessionId).toBe(sessionId);
+      const { channelId, messageId } = card;
+      expect(
+        await bridge(owner).connectorRequestDecide({ channelId, messageId, choice: 'deny' }),
+      ).toEqual({
+        ok: true,
+        value: { accepted: true },
+      });
+      await core.runtime.whenIdle();
+      expectGrant(state, sessionId, 'deny');
+      expect(lark.replies).not.toHaveBeenCalled();
+      if (group)
+        expect(core.channels.readMessages(group.id).map((message) => message.id)).toEqual([
+          'group-source',
+        ]);
+    } finally {
+      proceed.resolve();
+      await core.runtime.stopBot?.('ada');
+    }
+  },
+);
 
 async function fixture() {
   const home = createTempRoot('connector-request-routing-');
