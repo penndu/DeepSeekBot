@@ -44,7 +44,7 @@ it('states the subscription limit for every isolation state and older Hosts', ()
   expect(first('enforced')).toContain('除外');
   expect(first('trial', policy(false, false))).toContain('还能改动');
   expect(first('trial')).toContain('还能改动');
-  expect(first('trial', policy(false))).toContain('但不能使用订阅账号');
+  expect(first('trial', policy(false))).toBe(first('trial'));
 });
 
 it('disables engine choices only for a member on a blocked Host', () => {

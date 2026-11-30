@@ -21,8 +21,6 @@ const COPY = {
     lead: 'Sign in to {host}',
     trialNotice:
       'Team mode is in trial: member Bots can technically read other Bots’ data on this Host, and Bots on subscription accounts can also change it.',
-    trialBlockedNotice:
-      'Team mode is in trial: member Bots can technically read other Bots’ data on this Host, but can’t use subscription accounts.',
     enginesNotice:
       'Members are isolated, except Bots on subscription accounts (Claude Code, Codex): those can read and change files on this Host, including other members’ data.',
     username: 'Username',
@@ -55,8 +53,6 @@ const COPY = {
     lead: '登录到 {host}',
     trialNotice:
       '团队模式处于试用阶段：成员的 Bot 在技术上可以读取这台 Host 上其他 Bot 的数据，使用订阅账号的 Bot 还能改动这些数据。',
-    trialBlockedNotice:
-      '团队模式处于试用阶段：成员的 Bot 在技术上可以读取这台 Host 上其他 Bot 的数据，但不能使用订阅账号。',
     enginesNotice:
       '成员之间已隔离，使用订阅账号（Claude Code、Codex）的 Bot 除外：这些 Bot 能读写这台 Host 上的文件，包括其他成员的数据。',
     username: '用户名',
@@ -250,7 +246,7 @@ export function renderTeamSignInPage(input: TeamSignInPageInput): string {
 <label>${escapeHtml(copy.password)}<input name="password" type="password" autocomplete="current-password" required${disabled}></label>`;
   const notice =
     input.isolation === 'trial'
-      ? `<p class="notice" data-team-isolation="trial">${escapeHtml(input.memberEngines === 'blocked' ? copy.trialBlockedNotice : copy.trialNotice)}</p>`
+      ? `<p class="notice" data-team-isolation="trial">${escapeHtml(copy.trialNotice)}</p>`
       : input.isolation === 'enforced' && input.memberEngines === 'allowed'
         ? `<p class="notice" data-team-isolation="enforced">${escapeHtml(copy.enginesNotice)}</p>`
         : '';

@@ -207,7 +207,7 @@ describe('member view of Bot settings', () => {
     );
     expect(render('enforced', 'blocked')).not.toContain('data-team-isolation');
     expect(render('trial', 'allowed')).toContain('使用订阅账号的 Bot 还能改动这些数据');
-    expect(render('trial', 'blocked')).toContain('但不能使用订阅账号');
+    expect(render('trial', 'blocked')).toBe(render('trial', 'allowed'));
   });
 
   it('reads isolation from teamMode and defaults to trial', () => {

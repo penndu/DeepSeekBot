@@ -12,9 +12,8 @@ export const ENGINE_MEMBER_UNISOLATED = 'engine-member-unisolated';
 type EnginePolicyView = Pick<TeamModeView, 'isolation' | 'memberEnginePolicy'>;
 
 export function isolationTexts(view: EnginePolicyView, t: BotHarnessTranslate): string[] {
+  if (view.isolation === 'trial') return [t('team.isolation.trial')];
   const blocked = view.memberEnginePolicy?.blocked === true;
-  if (view.isolation === 'trial')
-    return [t(blocked ? 'team.isolation.trialBlocked' : 'team.isolation.trial')];
   return [
     t(blocked ? 'team.isolation.enforced' : 'team.isolation.enforcedEngines'),
     t('team.isolation.shared'),

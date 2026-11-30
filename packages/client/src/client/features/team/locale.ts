@@ -388,8 +388,6 @@ export const zh = {
   'team.error.roleInUse': '还有共享文件夹在用这个角色。请先从这些文件夹的受众里移除它。',
   'team.isolation.trial':
     '试用阶段：成员的 Bot 在技术上可以读取这台 Host 上其他 Bot 的数据，使用订阅账号的 Bot 还能改动这些数据。',
-  'team.isolation.trialBlocked':
-    '试用阶段：成员的 Bot 在技术上可以读取这台 Host 上其他 Bot 的数据，但不能使用订阅账号。',
   'team.isolation.enforced':
     '成员之间已隔离：成员的 Bot 只能访问自己的数据和被授权的文件夹，不能使用订阅账号。',
   'team.isolation.enforcedEngines':
@@ -887,8 +885,6 @@ export const en = {
     'A shared folder still uses this role. Remove it from those folders’ audiences first.',
   'team.isolation.trial':
     'Trial: member Bots can technically read other Bots’ data on this Host, and Bots on subscription accounts can also change it.',
-  'team.isolation.trialBlocked':
-    'Trial: member Bots can technically read other Bots’ data on this Host, but can’t use subscription accounts.',
   'team.isolation.enforced':
     'Members are isolated: their Bots reach only their own data and the folders they were granted, and can’t use subscription accounts.',
   'team.isolation.enforcedEngines':
