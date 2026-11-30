@@ -139,6 +139,20 @@ describe('mobile sheet surface', () => {
     ]);
   });
 
+  it('rejects page content that is transparent below iOS 26', () => {
+    const source = `
+      export const options = (theme) => ({
+        contentStyle: { backgroundColor: Platform.OS === 'ios' ? 'transparent' : theme.overlay.fill },
+      });
+      export const filled = (theme) => ({ contentStyle: { backgroundColor: sheetFill(theme) } });
+    `;
+    const expected = [
+      ['sheetSurface', 'contentStyle transparent on every iOS, use sheetFill(theme)', 3],
+    ];
+    expect(check(source)).toEqual(expected);
+    expect(check(source, 'apps/mobile/src/ui/primitives/sheet-screen.tsx')).toEqual(expected);
+  });
+
   it('allows the overlay fill only where a Platform.OS check picks it', () => {
     expect(
       check(`
