@@ -40,7 +40,7 @@ export const zh = {
   'team.requests.refresh': '刷新',
   'team.requests.error.stale': '这条申请或这个角色刚被改过。刷新后再试。',
   'team.requests.error.gone': '这条申请已经被处理或过期了。',
-  'team.requests.error.capacity': '这个 Bot 的已配对人数已达上限。',
+  'team.requests.error.capacity': '这个 Bot 已批准的人数达到上限。',
   'team.requests.error.permission': '只有 Owner 能处理申请。',
 } as const;
 
@@ -88,6 +88,6 @@ export const en = {
   'team.requests.refresh': 'Refresh',
   'team.requests.error.stale': 'This request or role just changed. Refresh and try again.',
   'team.requests.error.gone': 'This request was already handled or has expired.',
-  'team.requests.error.capacity': 'This Bot has reached its limit of paired people.',
+  'team.requests.error.capacity': 'This Bot has reached its limit of approved people.',
   'team.requests.error.permission': 'Only the Owner can handle requests.',
 } satisfies Record<keyof typeof zh, string>;

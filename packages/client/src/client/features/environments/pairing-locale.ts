@@ -81,7 +81,7 @@ export const zh = {
     '「允许这次」和「拒绝」用于私聊里的执行审批，「审核聊天配对」用于配对卡片。行为说明不会给对方任何管理能力。',
   'pairing.restricted': '陌生人要先申请，批准后才能联系到这个 Bot（Lark、Slack、Discord）',
   'pairing.restrictedHelp':
-    '包括私聊和群里 @ Bot。没批准的人发消息只会生成一条申请等你审核；默认关闭。',
+    '没批准的人私聊或在群里 @ Bot 不会唤醒它，只会生成一条申请等你审核；已允许访客提问的群除外。没 @ Bot 的群消息仍可能作为上下文收进来；默认关闭。',
   'pairing.policyLimit':
     '行为权限只是给模型的提示，不会隔离邮件、代码或 Shell。群里的回复全群可见；能不能联系 Bot 和管理能力是分开的。',
   'pairing.conversationAccess': '申请联系 Bot',
@@ -136,7 +136,7 @@ export const zh = {
   'pairing.behaviorPreview': '生效预览',
   'pairing.behaviorNoAffectedPeople': '没有受影响的有效配对人员。',
   'pairing.behaviorHelp':
-    '描述可以允许或不允许的行为，例如“回答报价问题”；任何分组设了「不允许」就以它为准。这只是给模型的提示，不会隔离文件、邮件或 Shell。',
+    '描述可以允许或不允许的行为，例如“回答报价问题”；任何分组设了「不允许」就以它为准，主角色的限制也仍然有效。这只是给模型的提示，不会隔离文件、邮件或 Shell。',
   'pairing.behaviorDeleteHelp':
     '先从所有分组里移除这一项再删除。修改文字会影响所有用到它的分组，先看受影响的人员。',
   'pairing.rulesCapability': '明确保存审批规则',
@@ -433,7 +433,7 @@ export const en = {
   'pairing.restricted':
     'Strangers must ask first and can reach this Bot only once approved (Lark, Slack, Discord)',
   'pairing.restrictedHelp':
-    'Covers DMs and group mentions. A message from someone not yet approved only creates a request for you to review; off by default.',
+    'A DM or group mention from someone not approved doesn’t wake the Bot; it only creates a request for you to review, except in groups open to visitors. Group messages that don’t mention the Bot may still come in as context; off by default.',
   'pairing.policyLimit':
     'Behavior permissions only guide the model; they don’t isolate email, code or Shell. Group replies are visible to the whole group, and reaching the Bot is separate from management capabilities.',
   'pairing.conversationAccess': 'Request to reach the Bot',
@@ -489,7 +489,7 @@ export const en = {
   'pairing.behaviorPreview': 'Effective preview',
   'pairing.behaviorNoAffectedPeople': 'No affected currently paired people.',
   'pairing.behaviorHelp':
-    'Describe a behavior to allow or not, such as “answer pricing questions”; any group’s Don’t allow wins. This only guides the model and doesn’t isolate files, mail or Shell.',
+    'Describe a behavior to allow or not, such as “answer pricing questions”; any group’s Don’t allow wins, and the primary role’s limits still apply. This only guides the model and doesn’t isolate files, mail or Shell.',
   'pairing.behaviorDeleteHelp':
     'Remove this item from every group before deleting it. Editing its text changes every group that uses it, so check affected people first.',
   'pairing.rulesCapability': 'Explicitly save approval rules',

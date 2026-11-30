@@ -69,7 +69,7 @@ export const en = {
     status: (status: string): string =>
       ({
         pending: 'Waiting',
-        approved: 'Paired',
+        approved: 'Approved',
         rejected: 'Rejected',
         revoked: 'Revoked',
         expired: 'Expired',
@@ -101,10 +101,12 @@ export const en = {
       })[capability] ?? capability,
     approve: 'Approve',
     reject: 'Reject',
-    revoke: 'Remove pairing',
+    revoke: 'Remove approval',
     revokeTitle: (name: string) => `Remove ${name}?`,
     revokeBody:
-      'When strangers must ask first, they can’t reach this Bot until they ask again and are approved.',
+      'Removes only this approval to chat. Approvals on other Bots or Apps stay in effect.',
+    revokeManagementBody:
+      'Removes only the management capabilities from this approval. Capabilities from a role and approval to chat stay in effect.',
     changed: 'This request changed. It was reloaded, so check it again.',
     failed: 'Couldn’t save the change.',
     gone: 'This request is no longer here.',
@@ -181,7 +183,7 @@ export const zh: typeof en = {
     status: (status: string): string =>
       ({
         pending: '待审批',
-        approved: '已配对',
+        approved: '已批准',
         rejected: '已拒绝',
         revoked: '已移除',
         expired: '已过期',
@@ -213,9 +215,10 @@ export const zh: typeof en = {
       })[capability] ?? capability,
     approve: '批准',
     reject: '拒绝',
-    revoke: '移除配对',
+    revoke: '移除批准',
     revokeTitle: (name: string) => `移除 ${name}？`,
-    revokeBody: '陌生人要先申请时，对方要重新申请并获批准，才能再联系到这个 Bot。',
+    revokeBody: '只移除这次聊天批准，其他 Bot 或 App 上的批准仍然有效。',
+    revokeManagementBody: '只移除这次批准的管理能力，角色给的能力和聊天批准仍然有效。',
     changed: '这个申请已经变了，已重新读取，再确认一次。',
     failed: '没有保存成功。',
     gone: '这个申请已经不在了。',

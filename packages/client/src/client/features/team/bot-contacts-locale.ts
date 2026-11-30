@@ -22,7 +22,8 @@ export const zh = {
   'team.botContacts.noRole': '没有角色',
   'team.botContacts.noRoles': '还没有覆盖「{bot}」的外部角色。',
   'team.botContacts.exceptions': '单独设置',
-  'team.botContacts.exceptions.hint': '只对这个人在这个 App 上单独设置，设了「不允许」就以它为准。',
+  'team.botContacts.exceptions.hint':
+    '只对这个人在这个 App 上单独设置。这里、角色或分组里任何一处设了「不允许」，就以它为准。',
   'team.botContacts.choice.allow': '允许',
   'team.botContacts.choice.unset': '跟随角色',
   'team.botContacts.choice.deny': '不允许',
@@ -55,7 +56,7 @@ export const en = {
   'team.botContacts.noRoles': 'No external role covers {bot} yet.',
   'team.botContacts.exceptions': 'Individual settings',
   'team.botContacts.exceptions.hint':
-    'Only for this person on this App. If you set Don’t allow, it wins.',
+    'Only for this person on this App. A Don’t allow here, on the role or in a group wins over any Allow.',
   'team.botContacts.choice.allow': 'Allow',
   'team.botContacts.choice.unset': 'Follow role',
   'team.botContacts.choice.deny': 'Don’t allow',

@@ -38,7 +38,7 @@ export const zh = {
   'approvalIm.disabled': '已关闭',
   'approvalIm.unavailable': '当前不可用',
   'approvalIm.hint':
-    '选择已配对且获准处理审批的私聊用户。每个工具审批请求都会自动发到此处；普通聊天接收另行配置。',
+    '选择已批准且能处理审批的私聊用户。每个工具审批请求都会自动发到此处；普通聊天接收另行配置。',
   'approvalIm.refresh': '刷新通知',
   'approvalIm.destination': '管理私聊',
   'approvalIm.off': '关闭自动通知',

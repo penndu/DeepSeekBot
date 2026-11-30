@@ -109,7 +109,7 @@ it('opens only the selected Lark group through an explicit revision-checked cont
         .find((x) => x.textContent === zhTranslate('conversation.rules'))!
         .click(),
     );
-    expect(host.textContent).toContain('未配对普通消息不累计唤醒阈值');
+    expect(host.textContent).toContain('未批准的人发的普通消息不累计唤醒阈值');
     await act(async () => (host.querySelector('input[type=checkbox]') as HTMLInputElement).click());
     expect(change).toHaveBeenLastCalledWith({
       kind: 'open-group',
