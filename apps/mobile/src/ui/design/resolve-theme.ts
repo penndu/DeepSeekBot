@@ -169,6 +169,10 @@ function tone(fill: string, ink: string): Tone {
   };
 }
 
+export function bubbleTone(theme: Pick<DesignTheme, 'tone'>, human: boolean): Tone {
+  return human ? theme.tone.bubbleMine : theme.tone.bubbleBot;
+}
+
 function materialTones(m: MaterialRoles): Record<ToneName, Tone> {
   return {
     canvas: tone(m.surface, m.onSurface),

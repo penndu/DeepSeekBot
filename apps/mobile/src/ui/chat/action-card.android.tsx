@@ -65,12 +65,12 @@ function StatusPill({ label }: { label: string }) {
     <Box
       modifiers={[
         clip(Shapes.RoundedCorner(radius.round)),
-        background(theme.color.warningSoft),
+        background(theme.tone.special.fill),
         padding(space.x4, space.x1, space.x4, space.x1),
       ]}
     >
       <Text
-        color={theme.color.warning}
+        color={theme.tone.special.ink}
         style={{ typography: materialType.meta, fontWeight: 'bold' }}
       >
         {label}
@@ -252,7 +252,10 @@ export function ActionCard({
       >
         <ComposeTreeContext.Provider value={{ fill: true }}>
           <Card
-            colors={{ containerColor: theme.layer.raised.fill, contentColor: theme.color.fg }}
+            colors={{
+              containerColor: theme.tone.bubbleBot.fill,
+              contentColor: theme.tone.bubbleBot.ink,
+            }}
             {...(focused ? { border: { width: edge.focus, color: theme.color.accent } } : {})}
             modifiers={[fillMaxWidth(), composeTestID('action-card')]}
           >

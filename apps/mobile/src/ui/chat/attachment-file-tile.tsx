@@ -74,9 +74,9 @@ export function AttachmentFileTile({
   const tileFill = attachment.cleared
     ? 'transparent'
     : human
-      ? theme.color.onAccent
+      ? theme.tone.bubbleMine.ink
       : fileTile.fill[type.tone];
-  const tileInk = human ? theme.color.accent : fileTile.ink;
+  const tileInk = human ? theme.tone.bubbleMine.fill : fileTile.ink;
   return (
     <View
       testID={testID}
@@ -98,7 +98,9 @@ export function AttachmentFileTile({
         <LoadingIndicator size="control" color={tileInk} />
       ) : type.label === '' || attachment.cleared ? (
         <FileIcon
-          color={attachment.cleared ? theme.color[human ? 'onAccent' : 'muted'] : tileInk}
+          color={
+            attachment.cleared ? (human ? theme.tone.bubbleMine.ink : theme.color.muted) : tileInk
+          }
           size={theme.type.title.line}
         />
       ) : (

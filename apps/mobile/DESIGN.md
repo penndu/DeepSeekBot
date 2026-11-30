@@ -212,6 +212,8 @@ Pick a surface by its purpose from `theme.tone`; each tone has a `fill` and a re
 | `action`     | primary                 | Send, voice, the selected tab       |
 | `special`    | tertiaryContainer       | approvals, questions and mentions   |
 
+Message bubbles use `bubbleTone(theme, human)` or the Text tone `mine`, in conversations and Sessions, so text, quotes, files and voice rows sit on the same pair (#5844). A Group tells Bots apart by the coloured speaker name, avatar, mention and quote; their bubbles share one tone, so the native text rows stay fast. The status of an approval or question uses `special`. The `bubbleTone` UI rule keeps accent roles out of bubbles.
+
 Separate surfaces by tone, not by a border. Only `src/ui/design` reads Material roles. `scripts/check-ui-rules.mjs` checks `hostTheme` and `materialRole`; token tests check contrast for both schemes and every accent preset.
 
 ## Android chat top bar and composer

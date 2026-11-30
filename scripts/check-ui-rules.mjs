@@ -8,6 +8,7 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 import { compareBaselineCounts } from './baseline-counts.mjs';
 import { catalogueExports, desktopComposition, renderCatalogue } from './ui-rule-composition.mjs';
 import { desktopControls, fixDesktopIcons } from './ui-rule-controls.mjs';
+import { mobileBubbleTone } from './ui-rule-mobile-bubble.mjs';
 import { mobileFixedButtonHeight } from './ui-rule-mobile-button-height.mjs';
 import { mobileWrappingCapsule } from './ui-rule-mobile-capsule.mjs';
 import { mobileActionScale, mobileIconScale } from './ui-rule-mobile-icon-scale.mjs';
@@ -141,6 +142,10 @@ export const RULES = {
   sheetHeader: {
     help: 'use SheetHeader for a sheet title row: close or back on the left, one action or nothing on the right',
     section: 'apps/mobile/DESIGN.md § Bottom sheets',
+  },
+  bubbleTone: {
+    help: "use theme.tone.bubbleMine and theme.tone.bubbleBot (bubbleTone, or Text tone 'mine') instead of accent roles in a message bubble",
+    section: 'apps/mobile/DESIGN.md § Android colour',
   },
   hostTheme: {
     help: 'spread hostTheme(theme) on every Compose Host and set no colours on it, so Compose and React Native read the same vibrant scheme',
@@ -317,6 +322,7 @@ export function scan(fix = false) {
             ? [...mobileSheetSurface(file, ast), ...mobileSheetChoice(file, ast)]
             : []),
           ...(/jetpack-compose/u.test(source) ? mobileFixedButtonHeight(file, ast) : []),
+          ...(/\bhuman\b/u.test(source) ? mobileBubbleTone(file, ast) : []),
           ...(/@expo\/ui/u.test(source) ? mobileHostTheme(file, ast) : []),
           ...(/useMaterial|materialScheme/u.test(source) ? mobileMaterialRole(file, ast) : []),
           ...(/Circular\w*ProgressIndicator|ActivityIndicator|RefreshControl/u.test(source)
@@ -382,6 +388,7 @@ function describeFinding({ rule, file, line, text }) {
 }
 
 export const ZERO_BASELINE = new Set([
+  'bubbleTone',
   'sheetSurface',
   'sheetHeader',
   'sheetChoice',
