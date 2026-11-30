@@ -16,7 +16,7 @@ import {
 import { Button } from './ds/button.js';
 import { hooked } from './ds/hooked.js';
 import { RequestDetail, RequestDetails, requestCardStyles as styles } from './ds/request-card.js';
-import { space } from './ds/tobs.stylex.js';
+import { accent, space, style, type } from './ds/tobs.stylex.js';
 import type { ConnectorActions } from './features/connectors/bridge.js';
 import { ConnectorLogo } from './features/connectors/logos.js';
 import type { BotHarnessTranslate } from './locale.js';
@@ -27,7 +27,12 @@ const VALUES_SHOWN = 5;
 const local = stylex.create({
   title: { display: 'flex', alignItems: 'center', gap: space.x2, minWidth: 0 },
   value: { display: 'block', unicodeBidi: 'isolate' },
-  more: { justifySelf: 'start' },
+  more: {
+    justifySelf: 'start',
+    minHeight: style.controlHeight,
+    color: accent.ink,
+    fontWeight: type.labelWeight,
+  },
 });
 
 function documentLocale(): string | undefined {
@@ -59,7 +64,7 @@ function MoreButton({
   t: BotHarnessTranslate;
 }): ReactElement {
   return (
-    <Button type="button" size="sm" variant="ghost" xstyle={local.more} onClick={onClick}>
+    <Button type="button" variant="text" xstyle={local.more} onClick={onClick}>
       {t('approval.action.more', { count: String(count) })}
     </Button>
   );
@@ -146,7 +151,7 @@ export function ConnectorActionSubject({
       )}
       {notes === '' ? null : <span {...stylex.props(styles.caption)}>{notes}</span>}
       {connectorActionIncomplete(summary) ? (
-        <Button type="button" size="sm" variant="ghost" xstyle={local.more} onClick={onShowCall}>
+        <Button type="button" variant="text" xstyle={local.more} onClick={onShowCall}>
           {t('approval.action.viewCall')}
         </Button>
       ) : null}
