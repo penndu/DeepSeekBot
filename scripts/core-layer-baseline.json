@@ -11,16 +11,6 @@
     "packages/core/src/channels/sqlite-store.message-payload.ts": {
       "channels -> messaging": 1
     },
-    "packages/core/src/marketplace/client.ts": {
-      "marketplace -> bots": 1
-    },
-    "packages/core/src/marketplace/install-review.ts": {
-      "marketplace -> bots": 2,
-      "marketplace -> workspaces": 1
-    },
-    "packages/core/src/marketplace/uploaded-bots.ts": {
-      "marketplace -> bots": 1
-    },
     "packages/core/src/messaging/permissions/senders.ts": {
       "messaging -> cloud": 1
     },
@@ -29,68 +19,14 @@
     }
   },
   "cyclicImports": {
-    "packages/core/src/bots/bot-descriptor-sync.ts": {
-      "bots -> marketplace": 1
-    },
-    "packages/core/src/bots/bot-zip-http.ts": {
-      "bots -> marketplace": 1
-    },
-    "packages/core/src/bots/bot-zip.ts": {
-      "bots -> marketplace": 1
-    },
-    "packages/core/src/bots/shared-presentation.ts": {
-      "bots -> marketplace": 1
-    },
-    "packages/core/src/bots/zip-import.ts": {
-      "bots -> marketplace": 1
-    },
-    "packages/core/src/channels/all-bot-mention.ts": {
-      "channels -> bots": 1
-    },
     "packages/core/src/channels/card-context-live.ts": {
       "channels -> workspaces": 1
     },
-    "packages/core/src/channels/causal-sending.ts": {
-      "channels -> bots": 1,
-      "channels -> tob": 2
-    },
-    "packages/core/src/channels/channel-message-types.ts": {
-      "channels -> bots": 1,
-      "channels -> skills": 1
-    },
     "packages/core/src/channels/channel-message-validation.ts": {
-      "channels -> bots": 1,
       "channels -> workspaces": 1
-    },
-    "packages/core/src/channels/channel-record.ts": {
-      "channels -> bots": 1
-    },
-    "packages/core/src/channels/live.ts": {
-      "channels -> skills": 1
-    },
-    "packages/core/src/channels/management.ts": {
-      "channels -> bots": 1
-    },
-    "packages/core/src/channels/sqlite-store.activity.ts": {
-      "channels -> bots": 1
-    },
-    "packages/core/src/channels/sqlite-store.admissions.ts": {
-      "channels -> bots": 1
-    },
-    "packages/core/src/channels/sqlite-store.append.ts": {
-      "channels -> skills": 1
-    },
-    "packages/core/src/channels/sqlite-store.invitations.ts": {
-      "channels -> bots": 1
     },
     "packages/core/src/channels/sqlite-store.message-payload.ts": {
       "channels -> messaging": 1
-    },
-    "packages/core/src/channels/sqlite-store.records.ts": {
-      "channels -> bots": 1
-    },
-    "packages/core/src/channels/store.ts": {
-      "channels -> bots": 1
     },
     "packages/core/src/cloud/admission.ts": {
       "cloud -> messaging": 1
@@ -98,15 +34,8 @@
     "packages/core/src/cloud/provider.ts": {
       "cloud -> messaging": 1
     },
-    "packages/core/src/marketplace/client.ts": {
-      "marketplace -> bots": 1
-    },
     "packages/core/src/marketplace/install-review.ts": {
-      "marketplace -> bots": 2,
       "marketplace -> workspaces": 1
-    },
-    "packages/core/src/marketplace/uploaded-bots.ts": {
-      "marketplace -> bots": 1
     },
     "packages/core/src/messaging/approval-messaging.ts": {
       "messaging -> channels": 1
@@ -126,23 +55,8 @@
     "packages/core/src/messaging/permissions/senders.ts": {
       "messaging -> cloud": 1
     },
-    "packages/core/src/skills/entries.ts": {
-      "skills -> bots": 1
-    },
     "packages/core/src/telemetry/events.ts": {
       "telemetry -> marketplace": 1
-    },
-    "packages/core/src/tob/service.ts": {
-      "tob -> bots": 1
-    },
-    "packages/core/src/workspaces/space-lifecycle.ts": {
-      "workspaces -> bots": 1
-    },
-    "packages/core/src/workspaces/space-memory-copy.ts": {
-      "workspaces -> bots": 1
-    },
-    "packages/core/src/workspaces/space-memory.ts": {
-      "workspaces -> bots": 1
     },
     "packages/core/src/workspaces/tool-approval-actor.ts": {
       "workspaces -> messaging": 1

@@ -1,4 +1,4 @@
-import { parseMarketplaceLanguage, type MarketplaceLanguage } from './language.js';
+import { parseMarketplaceLanguage, type MarketplaceLanguage } from './descriptor-language.js';
 import { isStandingLimits, type StandingLimits } from '../memory/standing-limits.js';
 
 export const BOT_DESCRIPTOR_PATH = '.botharness/bot.json';

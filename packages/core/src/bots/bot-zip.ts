@@ -3,11 +3,7 @@ import { lstatSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync 
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 
-import {
-  BOT_DESCRIPTOR_PATH,
-  parseBotDescriptor,
-  type BotDescriptor,
-} from '../marketplace/descriptor.js';
+import { BOT_DESCRIPTOR_PATH, parseBotDescriptor, type BotDescriptor } from './descriptor.js';
 import { standingUsageFromFiles } from '../memory/soul.js';
 import { BOT_BANNER_FILE } from './bot-banner.js';
 import { AVATAR_RECIPE_FILE } from './shared-presentation.js';
