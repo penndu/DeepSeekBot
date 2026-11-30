@@ -54,7 +54,6 @@ export type {
 } from './tool-approval-types.js';
 
 const STOPPED_REQUEST_MEMORY = 500;
-
 function callKey(sessionId: string, callId: string): string {
   return sessionId + ':' + callId;
 }
@@ -395,6 +394,7 @@ export class ChannelToolApproval {
       sessionId: tracked.sessionId,
       callId: tracked.callId,
       resolve,
+      ...(connectorOwner && { connectorOwnerId: connectorOwner.humanId }),
       ...(request.signal === undefined ? {} : { signal: request.signal }),
       abort: () => this.#settle(message.id, 'cancelled'),
       deciding: false,
@@ -499,22 +499,23 @@ export class ChannelToolApproval {
     for (const [messageId, pending] of this.#pending)
       if (pending.channelId === channelId) this.#settle(messageId, 'cancelled');
   }
-
   cancelInvalid(): void {
     for (const [messageId, pending] of this.#pending) {
       const tracked = this.#tracked.get(callKey(pending.sessionId, pending.callId));
       const owner = tracked === undefined ? undefined : this.#ownership.resolve(tracked.sessionId);
+      const ownerChanged =
+        pending.connectorOwnerId !== undefined &&
+        pending.connectorOwnerId !== this.hostOwner().humanId;
       if (
+        ownerChanged ||
         tracked === undefined ||
         owner === undefined ||
         owner.botSlug !== tracked.botSlug ||
         this.#currentScope(tracked, owner) !== tracked.scopeKey
-      ) {
-        this.#settle(messageId, 'unavailable');
-      }
+      )
+        this.#settle(messageId, ownerChanged ? 'cancelled' : 'unavailable');
     }
   }
-
   subscribe(
     listener: (notice: ToolApprovalNotice, status: 'pending' | ApprovalOutcome) => void,
   ): () => void {
@@ -523,7 +524,6 @@ export class ChannelToolApproval {
       this.#listeners.delete(listener);
     };
   }
-
   remembered(agent: Agent, callId: string): boolean {
     const tracked = this.#tracked.get(callKey(agent.session.id, callId));
     return tracked?.agent === agent && tracked.remembered === true;

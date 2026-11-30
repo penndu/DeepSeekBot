@@ -245,6 +245,10 @@ export function mount(
     () => core.team.ownerContext(),
   );
   publishToolApproval(toolApproval);
+  ctx.effect(
+    () => core.team.onOwnerTransferred(() => Promise.resolve(toolApproval.cancelInvalid())),
+    'botharness: cancel connector approvals after Owner transfer',
+  );
   messaging.mountApprovals(ctx, core, toolApproval);
   ctx.effect(
     () => core.companions.attachApprovals(toolApproval),

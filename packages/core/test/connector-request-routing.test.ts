@@ -549,6 +549,39 @@ it('routes requests to the current Host Owner after an ownership transfer', asyn
   }
 });
 
+it('cancels an undecided connector request when Host ownership transfers', async () => {
+  const state = await fixture();
+  const { core, bridge } = state;
+  await core.team.setOwnerPassword(owner, 'fixture-owner-password');
+  await core.team.setMode(owner, true);
+  const created = await core.team.createMember(owner, 'new-owner', 'New Owner');
+  const next = humanContext(created.member.humanId);
+  await core.team.changePassword(next, created.initialPassword, 'fixture-new-owner-password');
+  const lark = await connectLarkApprovalFixture(core, { ordinaryRole: true, recordReplies: true });
+  try {
+    await lark.text('Check the inbox');
+    const { channelId, messageId, sessionId } = await ownerCard(core);
+    await core.team.transferOwner(owner, next.humanId, 'fixture-owner-password');
+    await core.runtime.whenIdle();
+    expect(state.toolResult(sessionId).content).toContainEqual(
+      expect.objectContaining({ type: 'text', text: expect.stringContaining('cancelled') }),
+    );
+    expect(
+      await bridge(next).connectorRequestDecide({
+        channelId,
+        messageId,
+        choice: 'persistent',
+      }),
+    ).toMatchObject({ ok: false });
+    expect(core.connectors?.forBot('ada')).toEqual([]);
+    expect(lark.replies.mock.calls.map(([, , body]) => body)).not.toContain(
+      'The Owner declined. I can’t access the account.',
+    );
+  } finally {
+    await core.runtime.stopBot?.('ada');
+  }
+});
+
 it('delivers the real Lark answer after an access status and Routing Group fallback', async () => {
   const state = await fixture();
   const { bridge, core, model } = state;

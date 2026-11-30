@@ -128,6 +128,7 @@ export type Pending = {
   signal?: AbortSignal;
   sessionId: string;
   callId: string;
+  connectorOwnerId?: string;
   abort(): void;
   deciding: boolean;
   committed: boolean;
