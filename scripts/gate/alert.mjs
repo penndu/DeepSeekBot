@@ -30,7 +30,8 @@ function post({ url, body, fetchImpl }) {
 
 function larkCode(reply) {
   try {
-    return JSON.parse(reply).code;
+    const { code } = JSON.parse(reply);
+    return Number.isInteger(code) ? code : 'none';
   } catch {
     return 'none';
   }

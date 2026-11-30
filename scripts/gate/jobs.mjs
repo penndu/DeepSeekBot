@@ -1,6 +1,7 @@
 import { execFileSync, spawn } from 'node:child_process';
 import { createWriteStream, mkdirSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
+import { finished as finishedWriting } from 'node:stream/promises';
 
 export const STORE_PATH = '/pnpm-store';
 
@@ -243,19 +244,26 @@ export function runJob({ job, dir, runId, runner, image, logDir, gitMounts, stor
       finished = true;
       clearTimeout(timer);
       sink.end();
-      const text = failure ? `${output}\n${failure}` : output;
-      resolve({
-        name: job.name,
-        exit: timedOut ? 124 : exit,
-        ms: Date.now() - started,
-        timedOut,
-        excerpt: excerpt(timedOut ? `${text}\nJob timed out after ${job.timeoutMs} ms` : text),
-        log,
+      written.then((logError) => {
+        const failed = logError ? `The job log can't be written: ${logError.message}` : failure;
+        const text = failed ? `${output}\n${failed}` : output;
+        resolve({
+          name: job.name,
+          exit: timedOut ? 124 : logError ? 125 : exit,
+          ms: Date.now() - started,
+          timedOut,
+          excerpt: excerpt(timedOut ? `${text}\nJob timed out after ${job.timeoutMs} ms` : text),
+          log,
+        });
       });
     };
-    sink.on('error', (error) => {
+    const written = finishedWriting(sink).then(
+      () => undefined,
+      (error) => error,
+    );
+    sink.once('error', () => {
       stop();
-      finish(125, `The job log can't be written: ${error.message}`);
+      finish(125);
     });
     child.once('error', (error) => finish(127, error.message));
     child.once('close', (code, signal) => finish(code ?? (signal ? 137 : 1)));
@@ -271,8 +279,15 @@ function docker(...args) {
 }
 
 export function removeRunContainers(runId, run = docker) {
-  const list = () =>
-    run('ps', '-aq', '--filter', `name=gate-${runId}-`).split('\n').filter(Boolean);
+  removeContainers(`^/?gate-${runId}-`, run);
+}
+
+export function removeStrayContainers(run = docker) {
+  removeContainers('^/?gate-[0-9a-f]{8}-', run);
+}
+
+function removeContainers(name, run) {
+  const list = () => run('ps', '-aq', '--filter', `name=${name}`).split('\n').filter(Boolean);
   const found = list();
   if (found.length === 0) return;
   try {

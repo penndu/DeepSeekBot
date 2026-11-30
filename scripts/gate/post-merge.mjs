@@ -15,6 +15,7 @@ const MINUTE = 60_000;
 const ERROR_LIMIT = 3;
 const ERROR_BACKOFF_MS = 5 * MINUTE;
 const INFRASTRUCTURE = 'infrastructure';
+const ALWAYS_PLANNED = ['build'];
 const PLAN_BYTES = 4 * 1024 * 1024;
 const INFRASTRUCTURE_EXITS = new Set([125, 137]);
 const JOB_NAME = /^[a-z][a-z0-9-]*$/;
@@ -98,24 +99,28 @@ export const POST_MERGE_JOBS = [
 ];
 
 function trackAlerts() {
-  const pending = new Map();
+  const episodes = new Map();
   const announced = new Set();
+  let pending = [];
+  const episode = (name) => `${name}#${episodes.get(name) ?? 0}`;
+  const close = (name) => episodes.set(name, (episodes.get(name) ?? 0) + 1);
   return {
-    pending,
+    pending: () => pending,
     fail(run, names) {
-      for (const name of names) if (!announced.has(name)) pending.set(name, run);
-    },
-    sent(run, names) {
       for (const name of names) {
-        if (pending.get(name) === run) pending.delete(name);
-        if (!run.superseded) announced.add(name);
+        const key = episode(name);
+        if (announced.has(key) || pending.some((item) => item.key === key)) continue;
+        pending.push({ run, name, key });
       }
     },
-    clear(name) {
-      announced.delete(name);
+    sent(run, names) {
+      for (const { key } of pending.filter((item) => item.run === run && names.includes(item.name)))
+        announced.add(key);
+      pending = pending.filter(({ key }) => !announced.has(key));
     },
-    reset() {
-      announced.clear();
+    close,
+    closeAll(names) {
+      for (const name of names) close(name);
     },
   };
 }
@@ -124,6 +129,7 @@ export function foldPostMerge(events) {
   const runs = new Map();
   const alerts = trackAlerts();
   const finished = [];
+  const failed = new Set();
   let errors = 0;
   for (const event of events) {
     if (event.kind === 'post-merge-started') {
@@ -148,12 +154,13 @@ export function foldPostMerge(events) {
     if (verdict === 'interrupted') continue;
     errors = verdict === 'error' ? (finished.at(-1)?.head === run.head ? errors + 1 : 1) : 0;
     finished.push(run);
-    if (verdict === 'fail') alerts.fail(run, failing);
+    if (verdict === 'fail') {
+      for (const name of failing) failed.add(name);
+      alerts.fail(run, failing);
+    }
     if (verdict === 'error' && errors >= ERROR_LIMIT) alerts.fail(run, [INFRASTRUCTURE]);
-    if (verdict === 'pass') {
-      for (const earlier of finished) earlier.superseded = true;
-      alerts.reset();
-    } else if (verdict === 'fail') alerts.clear(INFRASTRUCTURE);
+    if (verdict === 'pass') alerts.closeAll([...failed, INFRASTRUCTURE]);
+    if (verdict === 'fail') alerts.close(INFRASTRUCTURE);
   }
   return {
     unfinished: [...runs.values()].filter((run) => !run.verdict),
@@ -161,13 +168,13 @@ export function foldPostMerge(events) {
     lastPassed: finished.findLast((run) => run.verdict === 'pass'),
     lastChecked: finished.findLast((run) => run.verdict !== 'error'),
     errors,
-    pending: alerts.pending,
+    pending: alerts.pending(),
   };
 }
 
 export function pendingAlerts({ pending }) {
   const byRun = new Map();
-  for (const [name, run] of pending) byRun.set(run, [...(byRun.get(run) ?? []), name]);
+  for (const { run, name } of pending) byRun.set(run, [...(byRun.get(run) ?? []), name]);
   return [...byRun].map(([run, jobs]) => ({ run, jobs }));
 }
 
@@ -242,7 +249,8 @@ export function createPostMerge({
     const note = (kind, payload) => ledger.append(kind, null, { runId, head, ...payload });
     note('post-merge-started', { base, enabled });
     const finish = (verdict, reason, failing = []) => {
-      const delay = ERROR_BACKOFF_MS * (state().errors + 1);
+      const { last, errors } = state();
+      const delay = ERROR_BACKOFF_MS * (last?.head === head ? errors + 1 : 1);
       const retryAt = verdict === 'error' ? new Date(now().getTime() + delay).toISOString() : null;
       return note('post-merge-finished', { verdict, reason, failing, retryAt });
     };
@@ -274,6 +282,10 @@ export function createPostMerge({
         if ((await run(job)) !== 0) return finish('error', `${job.name} failed`);
       const selected = readPlan(dir);
       note('post-merge-planned', selected);
+      const missing = (base ? ALWAYS_PLANNED : jobs.map(({ name }) => name)).filter(
+        (name) => enabled.includes(name) && !selected.jobs.includes(name),
+      );
+      if (missing.length > 0) return finish('error', `The CI Plan lacks ${missing.join(', ')}`);
       const failing = [];
       const killed = [];
       for (const name of selected.jobs) {
@@ -286,7 +298,12 @@ export function createPostMerge({
         if (INFRASTRUCTURE_EXITS.has(exit)) killed.push(name);
         else if (exit !== 0) failing.push(name);
       }
-      if (failing.length > 0) return finish('fail', null, failing);
+      if (failing.length > 0)
+        return finish(
+          'fail',
+          killed.length > 0 ? `also killed: ${killed.join(', ')}` : null,
+          failing,
+        );
       if (killed.length > 0) return finish('error', `killed: ${killed.join(', ')}`);
       return finish('pass', null);
     } catch (error) {

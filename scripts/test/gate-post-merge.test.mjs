@@ -18,7 +18,7 @@ import { describeMain } from '../gate/cli.mjs';
 import { pendingBuilds } from '../gate/dependency-builds.mjs';
 import { containerArgs } from '../gate/jobs.mjs';
 import { openLedger } from '../gate/ledger.mjs';
-import { createPostMerge, POST_MERGE_JOBS, readPlan } from '../gate/post-merge.mjs';
+import { createPostMerge, foldPostMerge, POST_MERGE_JOBS, readPlan } from '../gate/post-merge.mjs';
 import { foldEntries, unfinishedRuns } from '../gate/queue.mjs';
 import { createGateServer } from '../gate/server.mjs';
 
@@ -204,6 +204,62 @@ it('still sends the alert after a later commit passes', async () => {
   land({ 'broken.txt': 'again' });
   await postMerge.runNext();
   expect(alerts).toHaveLength(2);
+});
+
+it('keeps every failure episode while the webhook is down', async () => {
+  let down = true;
+  const { land, alerts, postMerge } = setup({
+    alert: async () => {
+      if (down) throw new Error('webhook down');
+    },
+  });
+  const first = land({ 'broken.txt': 'x' });
+  await postMerge.runNext();
+  land({ 'broken.txt': null });
+  await postMerge.runNext();
+  const second = land({ 'broken.txt': 'again' });
+  await postMerge.runNext();
+  down = false;
+  await postMerge.runNext();
+  expect(alerts).toEqual([
+    expect.stringContaining(first.slice(0, 12)),
+    expect.stringContaining(second.slice(0, 12)),
+  ]);
+  land({ 'more.txt': 'x' });
+  await postMerge.runNext();
+  expect(alerts).toHaveLength(2);
+});
+
+it('does not let a late infrastructure alert silence the next outage', () => {
+  let seq = 0;
+  const events = [];
+  const run = (head, verdict, failing = []) => {
+    const runId = `r${(seq += 1)}`;
+    events.push({ kind: 'post-merge-started', runId, head, base: null });
+    events.push({ kind: 'post-merge-finished', runId, head, verdict, failing });
+    return runId;
+  };
+  run('a', 'error');
+  run('a', 'error');
+  const outage = run('a', 'error');
+  run('b', 'fail', ['tests']);
+  events.push({ kind: 'ops-alerted', runId: outage, jobs: ['infrastructure'] });
+  for (let count = 0; count < 3; count += 1) run('c', 'error');
+  expect(foldPostMerge(events).pending.map(({ name, run: { head } }) => [name, head])).toEqual([
+    ['tests', 'b'],
+    ['infrastructure', 'c'],
+  ]);
+});
+
+it('refuses a full plan that leaves out an enabled job', async () => {
+  const { land, postMerge } = setup();
+  const empty = PLAN.replace("['tests', 'ui-visual']", '[]');
+  land({ 'scripts/gate/post-merge-plan.mjs': empty });
+  expect(await postMerge.runNext()).toMatchObject({
+    verdict: 'error',
+    reason: 'The CI Plan lacks tests',
+  });
+  expect(postMerge.status().lastVerified).toBeNull();
 });
 
 it('verifies everything again when another job is enabled', async () => {

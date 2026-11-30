@@ -26,7 +26,7 @@ export function pendingBuilds(root) {
 function main() {
   for (const { dir, name, script } of pendingBuilds(process.cwd())) {
     const started = Date.now();
-    const child = spawnSync('npm', ['run', script], {
+    const child = spawnSync('npm', ['--ignore-scripts', 'run', script], {
       cwd: dir,
       stdio: 'inherit',
       shell: false,

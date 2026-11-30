@@ -8,6 +8,7 @@ import { classify } from '../ci-plan.mjs';
 import { webhookAlert } from './alert.mjs';
 import { createGate } from './coordinator.mjs';
 import { readOnlyGitHub } from './github.mjs';
+import { removeStrayContainers } from './jobs.mjs';
 import { openLedger } from './ledger.mjs';
 import { createPostMerge } from './post-merge.mjs';
 import { latestRun } from './queue.mjs';
@@ -118,6 +119,7 @@ async function serve(configFile) {
     humanArea: (path) => classify(path)?.oneWayDoor,
   });
   const report = (error) => process.stderr.write(`${error.stack}\n`);
+  if ((config.runner ?? 'docker') === 'docker') removeStrayContainers();
   const postMerge = postMergeFrom(config.postMerge, shared, report);
   postMerge?.recoverInterrupted();
   const recovered = gate.recoverInterrupted();
