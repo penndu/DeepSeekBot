@@ -19,10 +19,12 @@ export function connectionAnalysisPrompt({
   failure,
   versions,
   logs,
+  computerStep,
 }: {
   failure: string;
   versions: { dsh?: string | undefined; tobs?: string | undefined; client?: string | undefined };
   logs: readonly ConnectionLog[];
+  computerStep?: 'setup' | 'access' | undefined;
 }): string {
   const excerpt = logs
     .filter((row) => Math.abs(row.ts) <= 8_640_000_000_000_000 && typeof row.code === 'string')
@@ -33,7 +35,9 @@ export function connectionAnalysisPrompt({
         `${new Date(row.ts).toISOString()} ${row.level} ${row.source}.${row.category} ${row.code}`,
     );
   return [
-    'Help diagnose a Tobs Client connection failure. Rank possible causes using the evidence, explain what is still unknown, and suggest safe checks. Consider the DSH/Tobs versions, whether the Tobs Plugin loaded, and whether the Host is reachable.',
+    computerStep
+      ? `Help diagnose a Tobs Computer ${computerStep} failure. Rank possible causes using the evidence, explain what is still unknown, and suggest safe checks.`
+      : 'Help diagnose a Tobs Client connection failure. Rank possible causes using the evidence, explain what is still unknown, and suggest safe checks. Consider the DSH/Tobs versions, whether the Tobs Plugin loaded, and whether the Host is reachable.',
     '',
     `Observed: ${failure}`,
     `DSH: ${versions.dsh ?? 'unknown'}`,

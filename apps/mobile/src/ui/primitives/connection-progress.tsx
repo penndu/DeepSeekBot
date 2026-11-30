@@ -1,5 +1,5 @@
 import { useCallback, useState, useSyncExternalStore, type ReactNode } from 'react';
-import { StyleSheet, View } from 'react-native';
+import { Platform, StyleSheet, View } from 'react-native';
 import { LoadingIndicator } from './loading-indicator';
 import { Text } from './text';
 import { space } from '../design/tokens';
@@ -104,7 +104,10 @@ export function ConnectionProgress({
             },
           ]}
         >
-          <LoadingIndicator size="control" color={theme.color.fg} />
+          <LoadingIndicator
+            size="control"
+            color={Platform.OS === 'android' ? theme.color.accentText : theme.color.fg}
+          />
           {label === undefined ? null : (
             <Text variant="meta" numberOfLines={1} style={{ flexShrink: 1 }}>
               {label}

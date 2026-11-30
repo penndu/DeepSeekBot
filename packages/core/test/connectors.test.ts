@@ -223,6 +223,19 @@ describe('connector accounts and grants', () => {
       expect(JSON.parse(String(await run('confirmed')))).toMatchObject({ granted: true });
       expect(store.grants('ada')).toMatchObject([{ accountId: account.accountId, access: 'read' }]);
       expect(JSON.parse(String(await run('confirmed')))).toMatchObject({ granted: false });
+
+      const other = store.createAccount({
+        service: 'stripe',
+        label: 'Books',
+        externalId: 'ca_books',
+      });
+      store.updateAccount(other.accountId, { status: 'active' });
+      args.account_id = other.accountId;
+      await service.decideRequest(agent.session.id, 'stripe', 'persistent', async () => true);
+      const granted = JSON.parse(String(await run('stripe')));
+      expect(granted).toMatchObject({ granted: true, access: 'read' });
+      expect(granted.note).toContain('no reviewed reads');
+      expect(tool.description).toContain('no reviewed reads');
     } finally {
       for (const dispose of effects.reverse()) dispose();
       owner.close();
@@ -690,14 +703,13 @@ describe('apps without reviewed reads', () => {
         { service: 'gmail', name: 'Gmail', summary: 'Mail', featured: true },
       ];
       const catalog = () => connectorCatalogFor(service, 'ada', true, undefined, apps);
-      expect(catalog().catalog).toEqual([
-        {
-          service: 'stripe',
-          name: 'Stripe',
-          summary: expect.stringContaining('Payments Tobs has no reviewed reads for Stripe'),
-        },
-        { service: 'gmail', name: 'Gmail', summary: 'Mail' },
-      ]);
+      const summaries = Object.fromEntries(
+        catalog().catalog.map((entry) => [entry.service, entry.summary]),
+      );
+      expect(summaries['stripe']).toContain('Payments Tobs has no reviewed reads for Stripe');
+      expect(summaries['gmail']).toBe('Mail');
+      for (const summary of Object.entries(summaries))
+        expect(summary[1].includes('reviewed reads'), summary[0]).toBe(summary[0] === 'stripe');
       expect(catalog().next).not.toContain('reviewed reads');
       const gmail = add('gmail');
       expect(catalog().next).not.toContain('reviewed reads');
@@ -784,7 +796,11 @@ describe('connector catalog for a Bot', () => {
           label: 'Gmail',
         },
       ]);
-      expect(requestable.catalog.map((entry) => entry.service)).toEqual(['gmail', 'outlook']);
+      expect(requestable.catalog).toMatchObject([
+        { kind: 'app', service: 'google_workspace', connected: false },
+        { kind: 'app', service: 'gmail', connected: true, account_id: account.accountId },
+        { kind: 'app', service: 'outlook', connected: false },
+      ]);
       expect(requestable.next).toContain('connector_request');
       service.grant('ada', account.accountId, 'read');
       const granted = connectorCatalogFor(service, 'ada', true);
@@ -793,6 +809,13 @@ describe('connector catalog for a Bot', () => {
       ]);
       expect(granted.requestable).toEqual([]);
       expect(granted.next).toContain('COMPOSIO_MULTI_EXECUTE_TOOL');
+      expect(granted.mcp_servers).toMatchObject([
+        { kind: 'mcp', connected: false },
+        {},
+        {},
+        {},
+        {},
+      ]);
       expect(JSON.stringify(granted)).not.toContain('ak_test_key_1234');
     } finally {
       owner.close();
