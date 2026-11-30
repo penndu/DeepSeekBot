@@ -8,11 +8,11 @@ This guide starts with **Lark international, an application bot and a test group
 
 ## Understand the three settings
 
-| Setting                   | Location                                                      | Purpose                                                                                        |
-| ------------------------- | ------------------------------------------------------------- | ---------------------------------------------------------------------------------------------- |
-| IM application connection | Settings → IM Bots → Feishu (overview: Settings → IM apps)    | Connect this Host to a Lark / Feishu application bot                                           |
-| External identity         | Bot DM → Channel sidebar → External identities → **Bind app** | Bind the app to this Bot, then manage its conversations: mute, rules, block, sync to a Channel |
-| External connector        | Bot DM → Channel sidebar → External connectors                | Advanced: edit Channel syncs and save send targets for apps that can’t address conversations   |
+| Setting                   | Location                                                              | Purpose                                                                                        |
+| ------------------------- | --------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------- |
+| IM application connection | Settings → IM Bots → Feishu (overview: Settings → IM & collaboration) | Connect this Host to a Lark / Feishu application bot                                           |
+| External identity         | Bot DM → Channel sidebar → External identities → **Bind app**         | Bind the app to this Bot, then manage its conversations: mute, rules, block, sync to a Channel |
+| External connector        | Bot DM → Channel sidebar → External connectors                        | Advanced: edit Channel syncs and save send targets for apps that can’t address conversations   |
 
 Where the Bot can speak is decided by the platform: the groups the app was added to and the permissions you published. An app belongs to one Bot; binding it does not lend it to other Bots.
 
@@ -287,7 +287,7 @@ Behavior permissions are instructions the Bot reads through its sender-permissio
 | Symptom                                              | Check first                                                                                                                                                                                      |
 | ---------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
 | Application missing or connection fails              | Lark / Feishu selection, organization, App ID / Secret and running Host                                                                                                                          |
-| Connected but the app is missing from Bind app       | Qualified Provider, online account; an app already bound to another Bot is not offered (see Settings → IM apps)                                                                                  |
+| Connected but the app is missing from Bind app       | Qualified Provider, online account; an app already bound to another Bot is not offered (see Settings → IM & collaboration)                                                                       |
 | Group missing from the conversation list             | The app was added to the group, a first message @mentioned it, and the conversation isn't waiting (Ask me first or the hourly limit) or blocked                                                  |
 | Mention does not enter Inbox                         | Application bot in the group; application permissions, long-connection `im.message.receive_v1` subscription, published version and approval; identity enabled, conversation not muted or blocked |
 | Ordinary or unmentioned topic messages do not arrive | `im:message.group_msg`, genuine event delivery verification, group intake condition and explicit topic following                                                                                 |

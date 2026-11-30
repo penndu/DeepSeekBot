@@ -89,11 +89,11 @@ async function openMembers(call: BridgeCall): Promise<void> {
   await act(async () => nav('members')!.click());
 }
 
-it('shows the off state with the switch and hides internal roles and Channels', async () => {
+it('shows the off state with the switch and hides Channels', async () => {
   const call = teamHost({ enabled: false });
   await openMembers(call);
   expect(nav('members')?.textContent).toContain('未开启');
-  expect(nav('roles')).toBeNull();
+  expect(nav('roles')).not.toBeNull();
   expect(nav('channels')).toBeNull();
   const off = host.querySelector('[data-team-members-off]');
   expect(off?.textContent).toContain('开启内部成员模式后');

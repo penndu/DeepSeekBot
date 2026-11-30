@@ -203,42 +203,88 @@ async function clearFocus(page) {
   await page.evaluate(() => document.activeElement?.blur());
 }
 
-async function captureFocusState(page, options) {
+async function painted(page) {
   await page.evaluate(
     () => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done))),
   );
-  return page.screenshot(options);
+}
+
+async function fitGallery(page, width) {
+  await page.bringToFront();
+  await page.evaluate(() => document.fonts.ready);
+  const height = await page.evaluate(() => document.documentElement.scrollHeight);
+  await page.setViewport({ width, height });
+  await page.evaluate(() => window.scrollTo(0, 0));
+  await page.waitForFunction(
+    () =>
+      document.hasFocus() &&
+      !document.hidden &&
+      window.scrollY === 0 &&
+      document.documentElement.scrollHeight <= window.innerHeight,
+  );
+  await painted(page);
+}
+
+async function captureCases(page, screenshot) {
+  const sections = await page.evaluate(() =>
+    [...document.querySelectorAll('[data-gallery-case]')].map((section) => {
+      const box = section.getBoundingClientRect();
+      const x = Math.round(box.left + window.scrollX);
+      const y = Math.round(box.top + window.scrollY);
+      return {
+        id: section.dataset.galleryCase,
+        x,
+        y,
+        width: Math.round(box.right + window.scrollX) - x,
+        height: Math.round(box.bottom + window.scrollY) - y,
+      };
+    }),
+  );
+  const { PNG } = require('pngjs');
+  const full = PNG.sync.read(screenshot);
+  return sections.map(({ id, x, y, width, height }) => {
+    const crop = new PNG({ width, height });
+    PNG.bitblt(full, crop, x, y, width, height, 0, 0);
+    return { id, png: PNG.sync.write(crop) };
+  });
 }
 
 async function keyboardWalk(page) {
-  const controls = await page.evaluateHandle(() =>
-    [...document.querySelectorAll('[data-gallery-case] :is(button, input, [tabindex="0"])')].filter(
-      (element) => !element.disabled && element.tabIndex >= 0,
-    ),
-  );
-  const expected = await controls.evaluate((elements) => elements.length);
+  const traversal = await page.evaluateHandle(() => {
+    const controls = [
+      ...document.querySelectorAll('[data-gallery-case] :is(button, input, [tabindex="0"])'),
+    ].filter((element) => !element.disabled && element.tabIndex >= 0);
+    const start = document.createElement('span');
+    start.tabIndex = -1;
+    document.body.prepend(start);
+    start.focus({ preventScroll: true });
+    return { controls, start, visited: new Set([start]) };
+  });
+  const expected = await traversal.evaluate(({ controls }) => controls.length);
   const problems = [];
   const seen = new Map();
   try {
-    await clearFocus(page);
-    for (let step = 0; step < expected + 5 && seen.size < expected; step += 1) {
+    while (seen.size < expected) {
       await page.keyboard.press('Tab');
-      const { index, visible } = await controls.evaluate((elements) => ({
-        index: elements.indexOf(document.activeElement),
-        visible: document.activeElement?.matches(':focus-visible'),
-      }));
-      if (index !== -1 && !seen.has(index)) seen.set(index, visible);
+      const next = await traversal.evaluate(({ controls, visited }) => {
+        const active = document.activeElement;
+        if (!document.hasFocus() || active === document.body || visited.has(active)) return null;
+        visited.add(active);
+        return { index: controls.indexOf(active), visible: active.matches(':focus-visible') };
+      });
+      if (next === null) break;
+      if (next.index !== -1) seen.set(next.index, next.visible);
     }
     for (const [index, visible] of seen) {
-      const { label, clip } = await controls.evaluate((elements, index) => {
-        const element = elements[index];
-        element.scrollIntoView({ block: 'center', inline: 'nearest', behavior: 'instant' });
+      const { label, clip, restored } = await traversal.evaluate(({ controls }, index) => {
+        const element = controls[index];
         element.focus({ preventScroll: true, focusVisible: true });
         const box = element.getBoundingClientRect();
         const name = element.getAttribute('aria-label') ?? element.textContent?.trim().slice(0, 30);
         const caseId = element.closest('[data-gallery-case]').dataset.galleryCase;
         return {
           label: `${caseId} "${name}"`,
+          restored: document.activeElement === element && element.matches(':focus-visible'),
           clip: {
             x: Math.max(0, box.left + window.scrollX - 4),
             y: Math.max(0, box.top + window.scrollY - 4),
@@ -247,15 +293,18 @@ async function keyboardWalk(page) {
           },
         };
       }, index);
-      const capture = { clip, encoding: 'base64', captureBeyondViewport: true };
-      const focused = await captureFocusState(page, capture);
+      const capture = { clip, encoding: 'base64', captureBeyondViewport: false };
+      await painted(page);
+      const focused = await page.screenshot(capture);
       await clearFocus(page);
-      const resting = await captureFocusState(page, capture);
-      if (!visible || focused === resting)
+      await painted(page);
+      const resting = await page.screenshot(capture);
+      if (!visible || !restored || focused === resting)
         problems.push(`${label}: keyboard focus shows no visible focus ring`);
     }
   } finally {
-    await controls.dispose();
+    await traversal.evaluate(({ start }) => start.remove());
+    await traversal.dispose();
     await clearFocus(page);
   }
   if (seen.size < expected)
@@ -275,7 +324,11 @@ export async function run({ screenshots } = {}) {
   const puppeteer = launchPuppeteer();
   const browser = await puppeteer.launch({
     headless: true,
-    args: ['--no-sandbox'],
+    args: [
+      '--no-sandbox',
+      '--disable-threaded-scrolling',
+      '--run-all-compositor-stages-before-draw',
+    ],
     ...(process.env.PUPPETEER_EXECUTABLE_PATH
       ? { executablePath: process.env.PUPPETEER_EXECUTABLE_PATH }
       : {}),
@@ -291,14 +344,13 @@ export async function run({ screenshots } = {}) {
     if (errors.length) problems.push(...errors.map((error) => `gallery: ${error}`));
     await page.mouse.move(0, 0);
     await clearFocus(page);
-    const cases = [];
-    for (const section of await page.$$('[data-gallery-case]'))
-      cases.push({
-        id: await section.evaluate((element) => element.dataset.galleryCase),
-        png: Buffer.from(await section.screenshot()),
-      });
+    await fitGallery(page, WIDE.width);
+    const wide = Buffer.from(await page.screenshot());
+    const cases = await captureCases(page, wide);
+    await page.setViewport(WIDE);
     if (screenshots) {
       mkdirSync(screenshots, { recursive: true });
+      writeFileSync(join(screenshots, 'gallery-wide.png'), wide);
       for (const { id, png } of cases) writeFileSync(join(screenshots, `case-${id}.png`), png);
     }
     const manifest = existsSync(BASELINES) ? JSON.parse(readFileSync(BASELINES, 'utf8')) : {};
@@ -319,9 +371,16 @@ export async function run({ screenshots } = {}) {
       }));
     });
     problems.push(...axeProblems('axe', axe));
-    problems.push(...(await keyboardWalk(page)));
-    if (screenshots)
-      await page.screenshot({ path: join(screenshots, 'gallery-wide.png'), fullPage: true });
+    const keyboardPage = await browser.newPage();
+    try {
+      await keyboardPage.setViewport(WIDE);
+      await keyboardPage.goto(origin, { waitUntil: 'networkidle0' });
+      await keyboardPage.waitForSelector('[data-gallery-case]');
+      await fitGallery(keyboardPage, WIDE.width);
+      problems.push(...(await keyboardWalk(keyboardPage)));
+    } finally {
+      await keyboardPage.close();
+    }
     for (const [label, viewport, zoom] of [
       ['compact', COMPACT, 1],
       ['200% zoom', WIDE, 2],
@@ -333,9 +392,9 @@ export async function run({ screenshots } = {}) {
       problems.push(...overflowProblems(label, await scanOverflow(page)));
       if (screenshots) {
         await clearFocus(page);
+        await fitGallery(page, viewport.width);
         await page.screenshot({
           path: join(screenshots, `gallery-${label.replace(/\W+/gu, '-')}.png`),
-          fullPage: true,
         });
       }
     }

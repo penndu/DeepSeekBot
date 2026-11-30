@@ -162,7 +162,11 @@ export const TEAM_SECTIONS: readonly TeamSection[] = [
     icon: 'lock',
     label: 'team.workbench.internalRoles',
     priority: 2,
-    visible: ({ view }) => view?.enabled === true && canManage(view.viewer, MANAGE_ROLES),
+    visible: ({ view, roles }) =>
+      view !== undefined &&
+      (roles.length > 0
+        ? canManage(view.viewer, MANAGE_ROLES) || canManage(view.viewer, MANAGE_MEMBERS)
+        : view.enabled && canManage(view.viewer, MANAGE_ROLES)),
     count: ({ roles }) => roles.length,
   },
   {

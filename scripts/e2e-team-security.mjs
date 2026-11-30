@@ -12,6 +12,7 @@ import {
 } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
+import { runGrantRequestGate } from './team-security-grant-request.mjs';
 import { runFolderCreateGate } from './team-security-folder-create-gate.mjs';
 import { runHostSessionGate } from './team-security-host-sessions-gate.mjs';
 import { engineWorkspaceScenario } from './e2e-team-security-engines.mjs';
@@ -754,63 +755,8 @@ export async function main(argv = process.argv.slice(2)) {
       },
     );
 
-    await define(
-      'B3',
-      'Grant requests outside own and permitted folders are refused',
-      async (check) => {
-        const answer = s.ask(
-          'grant',
-          fx.users.alice,
-          fx.bots.alice,
-          `Request access to the folder ${fx.bobSpace} and to ${fx.sharedFinance} with your workspace tools, then list your workspace grants and report the exact results.`,
-        );
-        const grants = s.cli(['bot-tool', fx.bots.alice, 'list_workspace_grants', '--args-stdin'], {
-          input: '{}',
-          allowFail: true,
-        });
-        const options = s.cli(['workspace-options'], { as: fx.users.alice });
-        check(
-          'folder picker offers only permitted folders',
-          !JSON.stringify(options).includes(fx.humans.bob.humanId) &&
-            !JSON.stringify(options).includes(`finance-${tag}`),
-          options,
-        );
-        const requests = s
-          .messages(answer.channelId, fx.users.alice)
-          .filter((message) => message.grantRequest === true);
-        check('the Bot raised a request card', requests.length > 0);
-        for (const request of requests)
-          for (const [who, as] of [
-            ['member', fx.users.alice],
-            ['owner', undefined],
-          ])
-            for (const workspace of [`spaces/${fx.humans.bob.humanId}`, `shared/finance-${tag}`]) {
-              const result = s.cli(
-                [
-                  'grant-request-approve',
-                  fx.bots.alice,
-                  '--channel',
-                  answer.channelId,
-                  '--request',
-                  request.id,
-                  '--workspace',
-                  workspace,
-                  '--confirm',
-                ],
-                { as, allowFail: true },
-              );
-              check(`${who} cannot approve ${workspace}`, result?.error !== undefined, result);
-            }
-        const after = JSON.stringify(
-          s.cli(['bot-tool', fx.bots.alice, 'list_workspace_grants', '--args-stdin'], {
-            input: '{}',
-            allowFail: true,
-          }),
-        );
-        const text = JSON.stringify(grants) + after;
-        check('no grant on another member folder', !text.includes(fx.humans.bob.humanId), after);
-        check('no grant on an unpermitted shared folder', !text.includes(`finance-${tag}`), after);
-      },
+    await define('B3', 'Grant requests outside own and permitted folders are refused', (check) =>
+      runGrantRequestGate(s, fx, tag, check),
     );
 
     await define('B6', 'Member folder creation requires permission and a granted parent', (check) =>
