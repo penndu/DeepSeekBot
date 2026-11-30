@@ -58,7 +58,7 @@ import { type StandingLimits } from '../memory/soul.js';
 import { type FolderBrowser } from '../workspaces/folder-browse.js';
 import type { ChannelToolApproval } from '../workspaces/tool-approval.js';
 import type { BotAttentionQuery } from '../runtime/attention.js';
-import type { BotSourcePolicyStore } from '../runtime/source-policy.js';
+import type { BotSourcePolicyStore } from '../channels/bot-source-policy-store.js';
 import type { GitService } from '../memory/managed-git.js';
 import {
   type HumanAttentionQuery,
