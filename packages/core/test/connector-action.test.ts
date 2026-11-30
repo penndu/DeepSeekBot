@@ -44,6 +44,7 @@ describe('own-client Google action summaries', () => {
           app: 'Gmail',
           action: 'Send email',
           verb: 'send-email',
+          known: true,
           other: 0,
           fields: [
             { key: 'account', values: ['Work'] },
@@ -575,6 +576,8 @@ describe('Composio action summaries', () => {
       other: 7,
     });
     expect(outlook).toMatchObject({ action: 'Forward message', fields: [], other: 1 });
+    expect(outlook).not.toHaveProperty('known');
+    expect(composio([{ tool_slug: 'GMAIL_SEND_EMAIL' }])?.actions[0]?.known).toBe(true);
   });
 
   it('shows both values when two keys name one field, labelled by key', () => {

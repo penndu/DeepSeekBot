@@ -51,6 +51,7 @@ export interface ConnectorAction extends ConnectorOthers {
   other: number;
   incomplete?: true;
   accountUnclear?: true;
+  known?: true;
 }
 
 export interface ConnectorActionSummary extends ConnectorOthers {
@@ -146,6 +147,7 @@ function parseAction(value: unknown): ConnectorAction | undefined {
     other: row['other'] + unread,
     ...parseOthers(row),
     ...(row['incomplete'] === true ? { incomplete: true } : {}),
+    ...(row['known'] === true ? { known: true } : {}),
     ...(row['accountUnclear'] === true ? { accountUnclear: true } : {}),
   };
 }

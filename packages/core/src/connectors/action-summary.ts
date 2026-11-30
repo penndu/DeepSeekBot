@@ -410,6 +410,7 @@ function action(
     ...(verb === undefined ? {} : { verb }),
     fields: fields.list(),
     ...fields.others.list(),
+    ...(textKeys(slug) === undefined ? {} : { known: true }),
     ...(incomplete ? { incomplete: true } : {}),
   };
 }

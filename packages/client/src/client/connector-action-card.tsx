@@ -175,7 +175,7 @@ export function ConnectorActionSubject({
               <span {...stylex.props(styles.caption)}>{t('approval.action.unread')}</span>
             ) : null}
             {rows.length === 0 ? (
-              titled || action.incomplete === true ? null : (
+              titled || action.incomplete === true || action.known !== true ? null : (
                 <span {...stylex.props(styles.caption)}>{t('approval.action.noFields')}</span>
               )
             ) : (

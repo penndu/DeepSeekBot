@@ -252,6 +252,27 @@ describe('connector action card', () => {
     }
   });
 
+  it('says a call has no recipient only for an action the Host knows', async () => {
+    for (const [known, expected] of [
+      [true, true],
+      [undefined, false],
+    ] as const) {
+      const view = await card(
+        message({
+          actions: [send({ fields: [], ...(known === undefined ? {} : { known }) })],
+          omitted: 0,
+        }),
+      );
+      try {
+        expect(view.container.textContent?.includes('No recipient, subject or time')).toBe(
+          expected,
+        );
+      } finally {
+        await view.dispose();
+      }
+    }
+  });
+
   it('marks an address with unusual characters', async () => {
     const view = await card(
       message({

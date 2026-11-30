@@ -104,6 +104,7 @@ describe('connector action approvals', () => {
             app: 'Gmail',
             action: 'Send email',
             verb: 'send-email',
+            known: true,
             other: 0,
             fields: [
               { key: 'account', values: ['Work'] },

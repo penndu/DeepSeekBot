@@ -163,3 +163,25 @@ it('lists the whole action on the Activity request screen', async () => {
   for (const shown of ['p7@example.com', 'Renewal', 'Slack · Step 3', t.action.other('is_html +1')])
     expect(view.textContent).toContain(shown);
 });
+
+it('escapes hidden characters in the argument names of a connector call', async () => {
+  const hidden = approvalContent({
+    ...content,
+    input: JSON.stringify({ ['to\u202e']: 'x' }),
+    connectorAction: { actions: [], omitted: 0, unavailable: true },
+  })!;
+  const load = vi.fn(async () => ({ ...(await port.load()), ...hidden }));
+  for (const element of [
+    createElement(ApprovalCard, { port: { load, decide: vi.fn() }, content: hidden }),
+    createElement(ApprovalView, { port: { load, decide: vi.fn() }, botName: 'Ada' }),
+  ]) {
+    const view = await render(element);
+    const details = view.querySelector<HTMLButtonElement>(`button[aria-label="${t.details}"]`);
+    if (details !== null) await act(async () => details.click());
+    expect(view.textContent).toContain('to\\u202e');
+    expect(view.textContent).not.toContain('\u202e');
+    act(() => root?.unmount());
+    root = undefined;
+    view.remove();
+  }
+});

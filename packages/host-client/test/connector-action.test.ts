@@ -47,11 +47,11 @@ describe('connector actions for every client', () => {
       approvalContent({
         ...request,
         connectorAction: {
-          actions: [{ ...action, incomplete: true, accountUnclear: true }],
+          actions: [{ ...action, incomplete: true, accountUnclear: true, known: true }],
           omitted: 0,
         },
       })?.connectorAction?.actions[0],
-    ).toEqual({ ...action, incomplete: true, accountUnclear: true });
+    ).toEqual({ ...action, incomplete: true, accountUnclear: true, known: true });
   });
 
   it('counts a field this client cannot read instead of hiding it', () => {
