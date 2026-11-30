@@ -1,3 +1,5 @@
+import type { TeamService } from '../../team/service.js';
+import { ownsBot } from '../../team-policy/bot-access.js';
 import type { FeatureContribution } from '../../kernel/feature-contribution.js';
 import { createMessagingEvents } from './events.js';
 import {
@@ -20,7 +22,7 @@ import type { PersonaBotRegistry } from '../../bots/registry.js';
 import type { HumanContext } from '../../humans/context.js';
 
 export interface MessagingBridgeContext {
-  deps: MessagingBridgeDeps;
+  deps: MessagingBridgeDeps & { team?: TeamService };
   messagingCall: ReturnType<typeof createMessagingCall>;
   globalRegistry: PersonaBotRegistry;
   human: HumanContext;
@@ -40,6 +42,12 @@ export function createMessagingContribution() {
       createMessagingBridgeMethods(deps, messagingCall, {
         globalRegistry,
         canReadConnections: () => isHostOwner() && human.caller !== 'bot',
+        appList: () =>
+          isHostOwner()
+            ? 'all'
+            : human.caller !== 'bot' && deps.team?.roles.permissions(human).includes('im.bind')
+              ? { ownsBot: (slug) => ownsBot(human, globalRegistry.get(slug)) }
+              : 'none',
       }),
     rpc: {
       ...messagingRpcMethods,
