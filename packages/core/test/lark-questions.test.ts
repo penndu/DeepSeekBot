@@ -1,3 +1,4 @@
+import { larkCardJson } from './lark-card-json.js';
 import { OWNER_HUMAN_CONTEXT } from '../src/humans/context.js';
 import { afterEach, expect, it, vi } from 'vitest';
 import type { Agent } from '@deepseek-ai/dsh-agent';
@@ -286,6 +287,7 @@ it('answer-only pairing settles the original native question, with actual actor 
   expect(await f.action(pending.delivery.id)).toMatchObject({ status: 'refused' });
   expect(f.core.channels.readMessages('dm-ada').some((m) => m.toolApprovalDecision)).toBe(false);
   await vi.waitFor(() => expect(f.cards.mock.calls.at(-1)?.[2].status).toBe('answered'));
+  expect(larkCardJson(f.cards.mock.calls[0]![2])).toMatchSnapshot();
 });
 
 it('forged actor, receipt, shape and revoked answer authority preserve the original ask', async () => {
