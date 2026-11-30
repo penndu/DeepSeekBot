@@ -38,14 +38,20 @@ function dots(segment: string): boolean {
   return name === '.' || name === '..';
 }
 
-function climbs(value: string): boolean {
+function decoded(value: string): string {
   let text = value;
   for (let round = 0; round < DECODE_ROUNDS; round += 1)
     text = text.replace(PERCENT, (_match, hex: string) =>
       String.fromCharCode(Number.parseInt(hex, 16)),
     );
-  return text.split(/[/\\]/u).some(dots);
+  return text;
 }
+
+function climbs(value: string): boolean {
+  return decoded(value).split(/[/\\]/u).some(dots);
+}
+
+const ASANA_FIELD_LISTS = new Set(['optfields', 'optexpand']);
 
 export function hasPathRule(slug: string): boolean {
   return IDS.has(slug.split('_', 1)[0]!);
@@ -56,6 +62,8 @@ export function pathArgument(slug: string, input: object): string | undefined {
   const isId = IDS.get(service);
   return Object.entries(input).find(([key, value]) => {
     const name = foldedName(key);
+    if (service === 'ASANA' && ASANA_FIELD_LISTS.has(name))
+      return texts(value).some((text) => foldedName(decoded(text)).includes('downloadurl'));
     if (service === 'GITHUB' && GITHUB_PATHS.has(name)) return texts(value).some(climbs);
     if (isId?.(name) !== true) return false;
     const pair = Object.hasOwn(OWNER_AND_REPO, slug) && OWNER_AND_REPO[slug] === name;

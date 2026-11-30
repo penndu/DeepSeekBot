@@ -363,7 +363,9 @@ describe('Composio read classification', () => {
       refusal('JIRA_GET_ISSUE', { [`update_history${'_'.repeat(500)}`]: 1 })!.length,
     ).toBeLessThan(300);
     for (const slug of ['JIRA_CREATE_ISSUE', 'JIRA_LIST_WEBHOOKS'])
-      expect(refusal(slug, { update_history: true })).toContain(`${slug} counts as a write, and`);
+      expect(refusal(slug, { update_history: true, project_key: 'A/b' })).toContain(
+        `${slug} counts as a write, and`,
+      );
   });
 
   it('reads a Jira issue that leaves the recent list alone', () => {
