@@ -48,9 +48,14 @@ export function PreferenceRow<T extends string>({
                           width: materialMenu.iconSize,
                           height: materialMenu.iconSize,
                           borderRadius: radius.round,
-                          backgroundColor: option.swatch,
+                          overflow: 'hidden',
+                          flexDirection: 'row',
                         }}
-                      />
+                      >
+                        {option.swatch.map((color) => (
+                          <View key={color} style={{ flex: 1, backgroundColor: color }} />
+                        ))}
+                      </View>
                     ) : option.icon === undefined ? undefined : (
                       <RowIcon
                         name={option.icon}

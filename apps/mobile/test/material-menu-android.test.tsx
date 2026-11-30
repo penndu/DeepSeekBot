@@ -71,7 +71,7 @@ it('draws the menu header inside the menu surface, above the items', () => {
     />,
   );
   const surface = view.querySelector<HTMLElement>('[data-node="Column"][data-surface]')!;
-  expect(surface.dataset['surface']).toBe(resolveTheme('light', {}, 'android').color.surface);
+  expect(surface.dataset['surface']).toBe(resolveTheme('light', {}, 'android').color.elevated);
   const first = surface.firstElementChild as HTMLElement;
   expect(first.dataset['testId']).toBe('material-menu-header');
   expect(first.textContent).toBe('Investigate the flaky release build on the staging computer');

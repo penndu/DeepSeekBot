@@ -25,6 +25,7 @@ export function hostTheme({
 export function styleSwatch(
   { scheme, seed }: Pick<DesignTheme, 'scheme' | 'seed'>,
   style: ColorStyle,
-) {
-  return materialScheme(seed, scheme, seed, style).primaryContainer;
+): readonly [string, string] {
+  const roles = materialScheme(seed, scheme, seed, style);
+  return [roles.surface, style === 'trueColor' ? roles.primaryContainer : roles.primary];
 }

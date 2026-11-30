@@ -1,6 +1,7 @@
 import { useSyncExternalStore } from 'react';
 import { isHostSessionSort, type HostSessionSort } from '@botharness/host-protocol/host-sessions';
 import {
+  DEFAULT_THEME_COLOR,
   isColorStyle,
   isThemeColor,
   type ColorStyle,
@@ -49,7 +50,7 @@ export function createInterfacePreferences() {
     language: 'system',
     appearance: 'system',
     colorStyle: 'vibrant',
-    themeColor: 'brand',
+    themeColor: DEFAULT_THEME_COLOR,
     sessionsTab: false,
     hideBarsOnScroll: false,
     tabOrder: defaultTabOrder,

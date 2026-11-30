@@ -1,7 +1,12 @@
 import { humanBubbleColors, readable } from '@botharness/host-client/shared/bot-name-color';
 import { layers, type Layer, type LayerName } from './layers';
 import { materialScheme, type MaterialRoles } from './material-scheme';
-import { THEME_COLORS, type ColorStyle, type ThemeColor } from './theme-options';
+import {
+  DEFAULT_THEME_COLOR,
+  THEME_COLORS,
+  type ColorStyle,
+  type ThemeColor,
+} from './theme-options';
 import { mobileAccents, palette } from '@botharness/host-client/ui/design/palette.generated';
 import { mono, touch, typeScale, weight, type PlatformOS } from './tokens';
 
@@ -203,7 +208,7 @@ export function resolveTheme(
   const base = { ...palette[scheme] };
   const preset = Object.entries(mobileAccents[scheme]).find(([name]) => name === appearance.accent);
   const style = appearance.style ?? 'vibrant';
-  const themeColor = appearance.themeColor ?? 'brand';
+  const themeColor = appearance.themeColor ?? DEFAULT_THEME_COLOR;
   const seed = seedOf(appearance.accent, themeColor);
   const surfaceSeed = seedOf(appearance.surface ?? appearance.accent, themeColor);
   const material = os === 'android' ? materialScheme(seed, scheme, surfaceSeed, style) : undefined;

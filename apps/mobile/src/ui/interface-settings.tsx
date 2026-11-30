@@ -95,7 +95,7 @@ export function ThemeColorSetting({ on = 'sheet' }: { on?: LayerName }) {
       options={(Object.keys(THEME_COLORS) as ThemeColor[]).map((name) => ({
         value: name,
         label: t.themeColors[name],
-        swatch: THEME_COLORS[name],
+        swatch: [THEME_COLORS[name]],
       }))}
       onChange={interfacePreferences.setThemeColor}
     />

@@ -106,7 +106,7 @@ export function ApprovalPresetPicker({
                 modifiers={[
                   fillMaxWidth(),
                   clip(Shapes.RoundedCorner(materialMenu.containerRadius)),
-                  background(theme.scheme === 'dark' ? theme.color.elevated : theme.color.surface),
+                  background(theme.color.elevated),
                   padding(
                     materialMenu.horizontalPadding,
                     materialMenu.verticalPadding,

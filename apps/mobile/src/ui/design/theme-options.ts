@@ -26,3 +26,5 @@ export function isColorStyle(value: unknown): value is ColorStyle {
 export function isThemeColor(value: unknown): value is ThemeColor {
   return typeof value === 'string' && Object.hasOwn(THEME_COLORS, value);
 }
+
+export const DEFAULT_THEME_COLOR: ThemeColor = 'brand';
