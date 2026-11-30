@@ -56,6 +56,8 @@ A Composio call is a read only when its exact slug is on the reviewed list in `c
 
 An argument can break the rule for a listed tool. `COMPOSIO_WRITE_ARGUMENTS` names those, in any spelling or case: a call that sets one to anything but `false` is a write. They cover side effects (`update_history`, `analytics`), secret fields (`myPrefs`, `tokens`, `plugin_data`, `opt_fields`), another user's or an administrator's view (`Dropbox-API-Select-User`, `useDomainAdminAccess`, `overrideSharePermissions`) and full addresses (`upload_url`, and the Outlook delta tokens unless they are bare tokens).
 
+An id that holds path or query characters (`/ \\ ? # & %`), or is `.` or `..`, also makes a Trello, Asana, Jira, Figma or GitHub read a write, because Composio is not known to escape it and it could reach another path of the same API. GitHub's `path`, `ref`, `branch`, `basehead`, `environment_name` and `package_name` may hold slashes, so there only a `.` or `..` segment counts, after decoding. Other apps' ids and paths are free: calendar ids, resource names, folder ids and file paths need those characters. Enforced by `composio-paths.test.ts`.
+
 These exceptions are deliberate:
 
 - **File contents.** A tool that returns a file through Composio's file store is judged as a download. Where that store keeps the file and who can open its address is not documented.

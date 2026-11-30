@@ -1,3 +1,6 @@
+import { foldedName } from './composio-names.js';
+import { hasPathRule, pathArgument } from './composio-paths.js';
+
 const READS: Readonly<Record<string, string>> = {
   gmail: `
     FETCH_EMAILS FETCH_MESSAGE_BY_MESSAGE_ID FETCH_MESSAGE_BY_THREAD_ID GET_ATTACHMENT
@@ -535,23 +538,19 @@ export const COMPOSIO_WRITE_ARGUMENTS: Readonly<
 
 const BARE_TOKEN = /^[\w.~+=-]+$/u;
 
-function folded(name: string): string {
-  return name
-    .normalize('NFKC')
-    .toLowerCase()
-    .replace(/[^a-z0-9]/gu, '');
-}
-
 export function composioRead(slug: string, input: unknown): boolean {
   if (!COMPOSIO_READS.has(slug)) return false;
   const named = Object.hasOwn(COMPOSIO_WRITE_ARGUMENTS, slug)
     ? COMPOSIO_WRITE_ARGUMENTS[slug]
     : undefined;
-  if (named === undefined || input === undefined) return true;
-  if (typeof input !== 'object' || input === null || Array.isArray(input)) return false;
-  const kinds = new Map(Object.entries(named).map(([name, kind]) => [folded(name), kind]));
+  if (input === undefined) return true;
+  if (typeof input !== 'object' || input === null || Array.isArray(input))
+    return named === undefined && !hasPathRule(slug);
+  if (pathArgument(slug, input) !== undefined) return false;
+  if (named === undefined) return true;
+  const kinds = new Map(Object.entries(named).map(([name, kind]) => [foldedName(name), kind]));
   return Object.entries(input).every(([name, value]) => {
-    const kind = kinds.get(folded(name));
+    const kind = kinds.get(foldedName(name));
     if (kind === undefined || value === false) return true;
     return kind === LINK && typeof value === 'string' && BARE_TOKEN.test(value);
   });
