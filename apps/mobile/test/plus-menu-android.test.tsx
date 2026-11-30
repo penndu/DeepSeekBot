@@ -29,9 +29,7 @@ vi.mock('@expo/ui/jetpack-compose/modifiers', async () => ({
 vi.mock('@expo/ui/jetpack-compose', async () => {
   const nativeMenu = (await import('./compose-menu-shim')).components;
   const pass = ({ children }: { children?: ReactNode }) => children ?? null;
-  const { createContext, useContext } = await import('react');
-  const Expanded = createContext(false);
-  const DropdownMenu = ({
+  const DropdownMenuPopup = ({
     expanded,
     onDismissRequest,
     children,
@@ -40,17 +38,14 @@ vi.mock('@expo/ui/jetpack-compose', async () => {
     onDismissRequest(): void;
     children: ReactNode;
   }) =>
-    createElement(
-      Expanded.Provider,
-      { value: expanded },
-      expanded
-        ? createElement('button', { 'aria-label': 'dismiss', onClick: onDismissRequest })
-        : null,
-      children,
-    );
-  DropdownMenu.Trigger = pass;
-  DropdownMenu.Items = ({ children }: { children?: ReactNode }) =>
-    useContext(Expanded) ? createElement('section', null, children) : null;
+    expanded
+      ? createElement(
+          'section',
+          null,
+          createElement('button', { 'aria-label': 'dismiss', onClick: onDismissRequest }),
+          children,
+        )
+      : null;
   const FilledTonalIconButton = ({
     onClick,
     enabled,
@@ -65,29 +60,13 @@ vi.mock('@expo/ui/jetpack-compose', async () => {
       disabled: enabled === false,
       'aria-label': modifiers?.find((entry) => entry.contentDescription)?.contentDescription,
     });
-  const DropdownMenuItem = ({
-    children,
-    onClick,
-    enabled,
-  }: {
-    children: ReactNode;
-    onClick(): void;
-    enabled?: boolean;
-  }) =>
-    createElement(
-      'button',
-      { onClick, disabled: enabled === false, 'data-menu-item': '' },
-      children,
-    );
-  DropdownMenuItem.Text = pass;
   return {
     ...nativeMenu,
     Box: pass,
     Host: pass,
     Icon: () => null,
     Text: pass,
-    DropdownMenu,
-    DropdownMenuItem,
+    DropdownMenuPopup,
     FilledIconButton: pass,
     FilledTonalIconButton,
     IconButton: pass,

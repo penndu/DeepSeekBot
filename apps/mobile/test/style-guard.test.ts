@@ -71,6 +71,17 @@ describe('mobile style guard', () => {
       ].filter((file) => /textAlign: 'center'/.test(readFileSync(join(root, file), 'utf8'))),
     ).toEqual([]);
   });
+  it('builds every Android menu row in the shared native menu', () => {
+    expect(
+      files
+        .filter((file) => file !== 'src/ui/primitives/material-menu.android.tsx')
+        .filter((file) =>
+          /<(?:DropdownMenu|DropdownMenuPopup|DropdownMenuItem|SelectableDropdownMenuItem|DropdownMenuGroup)\b/.test(
+            readFileSync(join(root, file), 'utf8'),
+          ),
+        ),
+    ).toEqual([]);
+  });
   it('keeps short notices on the native snackbar, never an Android toast', () => {
     expect(
       files.filter((file) => /\bToastAndroid\b/.test(readFileSync(join(root, file), 'utf8'))),

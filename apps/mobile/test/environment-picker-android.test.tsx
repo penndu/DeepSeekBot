@@ -12,11 +12,13 @@ vi.mock(
 );
 vi.mock('@expo/ui/jetpack-compose', async () => {
   const native = (await import('./compose-menu-shim')).components;
-  const DropdownMenu = ({ expanded, children }: { expanded: boolean; children: ReactNode }) =>
+  const DropdownMenuPopup = ({ expanded, children }: { expanded: boolean; children: ReactNode }) =>
     expanded ? children : null;
-  DropdownMenu.Trigger = () => null;
-  DropdownMenu.Items = ({ children }: { children: ReactNode }) => children;
-  return { ...native, Box: () => null, DropdownMenu };
+  return {
+    ...native,
+    Box: ({ children }: { children?: ReactNode }) => children ?? null,
+    DropdownMenuPopup,
+  };
 });
 
 import { EnvironmentPicker } from '../src/ui/primitives/environment-picker.android';

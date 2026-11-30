@@ -1,4 +1,4 @@
-import { Box, Column, DropdownMenu, Host } from '@expo/ui/jetpack-compose';
+import { Box, Column, Host } from '@expo/ui/jetpack-compose';
 import { fillMaxSize, width } from '@expo/ui/jetpack-compose/modifiers';
 import { useState } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
@@ -6,7 +6,7 @@ import { Pressable, StyleSheet, View } from 'react-native';
 import { hostTheme } from '../design/material-tokens';
 import { useDesignTheme } from '../design/theme';
 import { materialMenu, radius, space } from '../design/tokens';
-import { MaterialMenuGroup } from './material-menu.android';
+import { MaterialMenu, MaterialMenuGroup } from './material-menu.android';
 import { MenuIcon } from './menu-icon';
 import type { ActionMenuButtonProps } from './action-menu-button';
 import { MoreIcon } from '../shell/icons';
@@ -30,49 +30,47 @@ export function ActionMenuButton({
         pointerEvents="none"
         style={StyleSheet.absoluteFill}
       >
-        <DropdownMenu
+        <MaterialMenu
           expanded={open && !disabled}
           onDismissRequest={() => setOpen(false)}
-          color="transparent"
-          shadowElevation={0}
+          trigger={
+            <>
+              <Box modifiers={[fillMaxSize()]} />
+            </>
+          }
         >
-          <DropdownMenu.Trigger>
-            <Box modifiers={[fillMaxSize()]} />
-          </DropdownMenu.Trigger>
-          <DropdownMenu.Items>
-            <Column
-              modifiers={[width(materialMenu.width)]}
-              verticalArrangement={{ spacedBy: materialMenu.groupGap }}
-            >
-              {[false, true].map((destructive) => {
-                const group = actions.filter(
-                  (action) => (action.destructive === true) === destructive,
-                );
-                return group.length === 0 ? null : (
-                  <MaterialMenuGroup
-                    key={String(destructive)}
-                    items={group.map((action) => ({
-                      key: action.label,
-                      label: action.label,
-                      destructive,
-                      icon: (
-                        <MenuIcon
-                          icon={action.icon}
-                          color={destructive ? theme.color.danger : theme.color.fg}
-                          size={materialMenu.iconSize}
-                        />
-                      ),
-                      onPress: () => {
-                        setOpen(false);
-                        action.run();
-                      },
-                    }))}
-                  />
-                );
-              })}
-            </Column>
-          </DropdownMenu.Items>
-        </DropdownMenu>
+          <Column
+            modifiers={[width(materialMenu.width)]}
+            verticalArrangement={{ spacedBy: materialMenu.groupGap }}
+          >
+            {[false, true].map((destructive) => {
+              const group = actions.filter(
+                (action) => (action.destructive === true) === destructive,
+              );
+              return group.length === 0 ? null : (
+                <MaterialMenuGroup
+                  key={String(destructive)}
+                  items={group.map((action) => ({
+                    key: action.label,
+                    label: action.label,
+                    destructive,
+                    icon: (
+                      <MenuIcon
+                        icon={action.icon}
+                        color={destructive ? theme.color.danger : theme.color.fg}
+                        size={materialMenu.iconSize}
+                      />
+                    ),
+                    onPress: () => {
+                      setOpen(false);
+                      action.run();
+                    },
+                  }))}
+                />
+              );
+            })}
+          </Column>
+        </MaterialMenu>
       </Host>
       <Pressable
         testID={testID}

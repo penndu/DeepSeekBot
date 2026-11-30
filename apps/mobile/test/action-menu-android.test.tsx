@@ -7,26 +7,12 @@ vi.mock('react-native', async () => await import('./react-native-shim'));
 vi.mock('@expo/ui/jetpack-compose', async () => {
   const nativeMenu = (await import('./compose-menu-shim')).components;
   const pass = ({ children }: { children?: ReactNode }) => children ?? null;
-  const DropdownMenu = ({ expanded, children }: { expanded: boolean; children: ReactNode }) =>
-    createElement('div', { 'data-expanded': String(expanded) }, children);
-  DropdownMenu.Trigger = pass;
-  DropdownMenu.Items = ({ children }: { children: ReactNode }) =>
-    createElement('ul', null, children);
-  const DropdownMenuItem = ({
-    children,
-    onClick,
-    elementColors,
-  }: {
-    children: ReactNode;
-    onClick(): void;
-    elementColors?: { textColor?: string };
-  }) => createElement('li', { onClick, 'data-color': elementColors?.textColor ?? '' }, children);
-  DropdownMenuItem.Text = pass;
+  const DropdownMenuPopup = ({ expanded, children }: { expanded: boolean; children: ReactNode }) =>
+    createElement('ul', { 'data-expanded': String(expanded) }, children);
   return {
     ...nativeMenu,
-    Box: () => null,
-    DropdownMenu,
-    DropdownMenuItem,
+    Box: ({ children }: { children?: ReactNode }) => children ?? null,
+    DropdownMenuPopup,
     HorizontalDivider: () => createElement('hr'),
     Host: ({ children }: { children?: ReactNode }) =>
       createElement('section', { 'data-compose-host': '' }, children),

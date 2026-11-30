@@ -2,7 +2,6 @@ import {
   AlertDialog,
   Box,
   Column,
-  DropdownMenu,
   Host,
   ListItem,
   RNHostView,
@@ -26,7 +25,7 @@ import { useDesignTheme } from '../design/theme';
 import { useStrings } from '../strings';
 import { appDialogs, type DialogAction } from './dialog-state';
 import { materialMenu, space } from '../design/tokens';
-import { MaterialMenuGroup } from './material-menu.android';
+import { MaterialMenu, MaterialMenuGroup } from './material-menu.android';
 import { MenuIcon } from './menu-icon';
 
 export function menuGroups<T extends { action: DialogAction }>(choices: readonly T[]): T[][] {
@@ -115,26 +114,24 @@ export function AppDialogHost() {
           height: 1,
         }}
       >
-        <DropdownMenu
+        <MaterialMenu
           expanded
           onDismissRequest={dismiss}
-          color="transparent"
-          shadowElevation={0}
           properties={{ dismissOnBackPress: idle, dismissOnClickOutside: idle }}
+          trigger={
+            <>
+              <Box modifiers={[fillMaxSize()]} />
+            </>
+          }
         >
-          <DropdownMenu.Trigger>
-            <Box modifiers={[fillMaxSize()]} />
-          </DropdownMenu.Trigger>
-          <DropdownMenu.Items>
-            <Column
-              verticalArrangement={{ spacedBy: materialMenu.groupGap }}
-              modifiers={[width(materialMenu.width), testID('action-menu-anchored')]}
-            >
-              {groups}
-              {failure}
-            </Column>
-          </DropdownMenu.Items>
-        </DropdownMenu>
+          <Column
+            verticalArrangement={{ spacedBy: materialMenu.groupGap }}
+            modifiers={[width(materialMenu.width), testID('action-menu-anchored')]}
+          >
+            {groups}
+            {failure}
+          </Column>
+        </MaterialMenu>
       </Host>
     );
   if (menu)

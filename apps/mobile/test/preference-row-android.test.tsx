@@ -11,13 +11,13 @@ vi.mock('expo-symbols', () => ({
 }));
 vi.mock('@expo/ui/jetpack-compose', async () => {
   const nativeMenu = (await import('./compose-menu-shim')).components;
-  const pass = ({ children }: { children?: ReactNode }) => children ?? null;
-  const DropdownMenu = ({ expanded, children }: { expanded: boolean; children: ReactNode }) =>
-    createElement('section', { 'data-expanded': String(expanded) }, children);
-  DropdownMenu.Trigger = pass;
-  DropdownMenu.Items = ({ children }: { children: ReactNode }) =>
-    createElement('ul', null, children);
-  return { ...nativeMenu, Box: () => null, DropdownMenu };
+  const DropdownMenuPopup = ({ expanded, children }: { expanded: boolean; children: ReactNode }) =>
+    createElement('ul', { 'data-expanded': String(expanded) }, children);
+  return {
+    ...nativeMenu,
+    Box: ({ children }: { children?: ReactNode }) => children ?? null,
+    DropdownMenuPopup,
+  };
 });
 vi.mock(
   '@expo/ui/jetpack-compose/modifiers',
@@ -76,9 +76,9 @@ it.each(['light', 'dark'] as const)(
         ['light_mode', 'check'],
         ['dark_mode'],
       ]);
-      expect(choices[1]!.getAttribute('data-fill')).toBe(theme.layer.sheet.chosen);
+      expect(choices[1]!.getAttribute('data-fill')).toBe(theme.tone.special.fill);
       expect(choices[1]!.querySelector('[data-symbol="check"]')!.getAttribute('data-color')).toBe(
-        theme.color.accent,
+        theme.tone.special.ink,
       );
       await act(async () => choices[2]!.click());
       expect(changed).toHaveBeenCalledExactlyOnceWith('dark');

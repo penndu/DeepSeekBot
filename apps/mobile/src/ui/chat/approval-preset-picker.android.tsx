@@ -1,4 +1,4 @@
-import { Box, Column, DropdownMenu, Host, Text as ComposeText } from '@expo/ui/jetpack-compose';
+import { Box, Column, Host, Text as ComposeText } from '@expo/ui/jetpack-compose';
 import {
   Shapes,
   background,
@@ -14,7 +14,7 @@ import { Pressable, StyleSheet, View } from 'react-native';
 import { hostTheme } from '../design/material-tokens';
 import { useDesignTheme } from '../design/theme';
 import { materialMenu, presetChip, radius, space } from '../design/tokens';
-import { MaterialMenuGroup } from '../primitives/material-menu.android';
+import { MaterialMenu, MaterialMenuGroup } from '../primitives/material-menu.android';
 import { SystemSymbol } from '../primitives/system-symbol';
 import { Text } from '../primitives/text';
 import { ChevronDownIcon } from '../shell/icons';
@@ -46,80 +46,76 @@ export function ApprovalPresetPicker({
         pointerEvents="none"
         style={StyleSheet.absoluteFill}
       >
-        <DropdownMenu
+        <MaterialMenu
           expanded={open && !disabled}
           onDismissRequest={() => setOpen(false)}
-          color="transparent"
-          shadowElevation={0}
+          trigger={
+            <>
+              <Box modifiers={[fillMaxSize()]} />
+            </>
+          }
         >
-          <DropdownMenu.Trigger>
-            <Box modifiers={[fillMaxSize()]} />
-          </DropdownMenu.Trigger>
-          <DropdownMenu.Items>
-            <Column
-              modifiers={[width(materialMenu.width)]}
-              verticalArrangement={{ spacedBy: materialMenu.groupGap }}
-            >
+          <Column
+            modifiers={[width(materialMenu.width)]}
+            verticalArrangement={{ spacedBy: materialMenu.groupGap }}
+          >
+            <MaterialMenuGroup
+              header={header}
+              items={options.map((option) => ({
+                key: option.key,
+                label:
+                  option.detail === undefined ? option.title : `${option.title} · ${option.detail}`,
+                selected: option.selected,
+                ...(option.disabled === true ? { disabled: true } : {}),
+                testID: `approval-preset-option-${option.key}`,
+                icon: blank,
+                onPress: () => {
+                  setOpen(false);
+                  onSelect(option);
+                },
+              }))}
+            />
+            {manageLabel === undefined || onManage === undefined ? null : (
               <MaterialMenuGroup
-                header={header}
-                items={options.map((option) => ({
-                  key: option.key,
-                  label:
-                    option.detail === undefined
-                      ? option.title
-                      : `${option.title} · ${option.detail}`,
-                  selected: option.selected,
-                  ...(option.disabled === true ? { disabled: true } : {}),
-                  testID: `approval-preset-option-${option.key}`,
-                  icon: blank,
-                  onPress: () => {
-                    setOpen(false);
-                    onSelect(option);
-                  },
-                }))}
-              />
-              {manageLabel === undefined || onManage === undefined ? null : (
-                <MaterialMenuGroup
-                  items={[
-                    {
-                      key: 'manage',
-                      label: manageLabel,
-                      testID: 'approval-preset-manage',
-                      icon: (
-                        <SystemSymbol
-                          name={{ ios: 'slider.horizontal.3', android: 'tune' }}
-                          color={theme.color.fg}
-                          size={materialMenu.iconSize}
-                        />
-                      ),
-                      onPress: () => {
-                        setOpen(false);
-                        onManage();
-                      },
+                items={[
+                  {
+                    key: 'manage',
+                    label: manageLabel,
+                    testID: 'approval-preset-manage',
+                    icon: (
+                      <SystemSymbol
+                        name={{ ios: 'slider.horizontal.3', android: 'tune' }}
+                        color={theme.color.fg}
+                        size={materialMenu.iconSize}
+                      />
+                    ),
+                    onPress: () => {
+                      setOpen(false);
+                      onManage();
                     },
-                  ]}
-                />
-              )}
-              <ComposeText
-                color={theme.color.muted}
-                style={{ typography: 'bodySmall' }}
-                modifiers={[
-                  fillMaxWidth(),
-                  clip(Shapes.RoundedCorner(materialMenu.containerRadius)),
-                  background(theme.color.elevated),
-                  padding(
-                    materialMenu.horizontalPadding,
-                    materialMenu.verticalPadding,
-                    materialMenu.horizontalPadding,
-                    materialMenu.verticalPadding,
-                  ),
+                  },
                 ]}
-              >
-                {note}
-              </ComposeText>
-            </Column>
-          </DropdownMenu.Items>
-        </DropdownMenu>
+              />
+            )}
+            <ComposeText
+              color={theme.color.muted}
+              style={{ typography: 'bodySmall' }}
+              modifiers={[
+                fillMaxWidth(),
+                clip(Shapes.RoundedCorner(materialMenu.containerRadius)),
+                background(theme.color.elevated),
+                padding(
+                  materialMenu.horizontalPadding,
+                  materialMenu.verticalPadding,
+                  materialMenu.horizontalPadding,
+                  materialMenu.verticalPadding,
+                ),
+              ]}
+            >
+              {note}
+            </ComposeText>
+          </Column>
+        </MaterialMenu>
       </Host>
       <Pressable
         testID="approval-preset-trigger"
