@@ -21,6 +21,7 @@ import {
 import { View } from 'react-native';
 
 import { settingsColors } from '../design/controls';
+import { hostTheme } from '../design/material-tokens';
 import { useDesignTheme } from '../design/theme';
 import { loadingIndicator, space } from '../design/tokens';
 import { ROW_ICON_SOURCES } from './row-icon-source.android';
@@ -145,11 +146,7 @@ export function SettingsListItem(props: SettingsRowProps) {
       style={standalone ? undefined : { flex: 1 }}
     >
       <View importantForAccessibility="no-hide-descendants">
-        <Host
-          matchContents={{ vertical: true }}
-          colorScheme={theme.scheme}
-          seedColor={theme.color.accent}
-        >
+        <Host matchContents={{ vertical: true }} {...hostTheme(theme)}>
           <ListItem
             colors={{ containerColor: fill }}
             modifiers={

@@ -1,4 +1,4 @@
-import { Column, RNHostView, Row, Text, useMaterialColors } from '@expo/ui/jetpack-compose';
+import { Column, RNHostView, Row, Text } from '@expo/ui/jetpack-compose';
 import {
   Shapes,
   background,
@@ -39,7 +39,6 @@ export function MaterialMenuGroup({
   header?: string | undefined;
 }) {
   const theme = useDesignTheme();
-  const colors = useMaterialColors();
   return (
     <Column
       modifiers={[
@@ -49,14 +48,14 @@ export function MaterialMenuGroup({
           shape: Shapes.RoundedCorner(materialMenu.containerRadius),
         }),
         clip(Shapes.RoundedCorner(materialMenu.containerRadius)),
-        background(theme.scheme === 'dark' ? colors.surfaceContainerHigh : colors.surfaceContainer),
+        background(theme.scheme === 'dark' ? theme.color.elevated : theme.color.surface),
         paddingAll(materialMenu.groupPadding),
         testID('action-menu-group'),
       ]}
     >
       {header === undefined ? null : (
         <Text
-          color={colors.onSurfaceVariant}
+          color={theme.color.muted}
           style={{ typography: 'titleSmall' }}
           modifiers={[
             fillMaxWidth(),
@@ -123,7 +122,7 @@ export function MaterialMenuGroup({
                     ? theme.color.fg
                     : item.destructive
                       ? theme.color.danger
-                      : colors.onSurface
+                      : theme.color.fg
               }
               style={{ typography: 'labelLarge' }}
               modifiers={[weight(1)]}

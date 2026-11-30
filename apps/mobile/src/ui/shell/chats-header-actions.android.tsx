@@ -11,7 +11,7 @@ import { semantics, testID, width } from '@expo/ui/jetpack-compose/modifiers';
 import { useRef, useState } from 'react';
 import { View } from 'react-native';
 
-import { useMaterialRoles } from '../design/material-tokens';
+import { hostTheme } from '../design/material-tokens';
 import { useDesignTheme } from '../design/theme';
 import { materialIconButton, materialMenu } from '../design/tokens';
 import { haptic } from '../haptics';
@@ -26,7 +26,6 @@ const addIcon = require('../../../assets/header/add.xml');
 
 export function ChatsHeaderActions({ search, create }: ChatsHeaderActionsProps) {
   const theme = useDesignTheme();
-  const roles = useMaterialRoles();
   const [open, setOpen] = useState(false);
   const opened = useRef(false);
   if (create === undefined)
@@ -39,8 +38,8 @@ export function ChatsHeaderActions({ search, create }: ChatsHeaderActionsProps) 
       />
     );
   const colors = {
-    containerColor: roles.secondaryContainer,
-    contentColor: roles.onSecondaryContainer,
+    containerColor: theme.tone.selected.fill,
+    contentColor: theme.tone.selected.ink,
   };
   const close = () => {
     opened.current = false;
@@ -62,7 +61,7 @@ export function ChatsHeaderActions({ search, create }: ChatsHeaderActionsProps) 
       collapsable={false}
       style={{ minHeight: materialIconButton.target, justifyContent: 'center' }}
     >
-      <Host colorScheme={theme.scheme} seedColor={theme.color.accent} matchContents>
+      <Host {...hostTheme(theme)} matchContents>
         <SplitButtonLayout>
           <SplitButtonLayout.LeadingButton>
             <SplitButtonLeadingButton

@@ -35,9 +35,7 @@ describe('local Compose modules inherit the Host Material theme', () => {
 
   it.each(adapters)('%s renders inside a seeded Host without colour props', (path) => {
     const source = readFileSync(join(mobileRoot, path), 'utf8');
-    expect(source).toMatch(
-      /<Host[^>]*colorScheme=\{theme\.scheme\}[^>]*seedColor=\{theme\.color\.accent\}/s,
-    );
+    expect(source).toMatch(/<Host[^>]*\{\.\.\.hostTheme\(theme\)\}/s);
     expect(source).not.toMatch(
       /\bdark=\{|theme\.color\.(?:fg|muted|base|onAccent)\b|theme\.layer\./,
     );

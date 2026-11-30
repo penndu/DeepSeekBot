@@ -5,7 +5,7 @@ import {
   semantics,
   testID,
 } from '@expo/ui/jetpack-compose/modifiers';
-import { useMaterialRoles } from '../design/material-tokens';
+import { hostTheme } from '../design/material-tokens';
 import { useDesignTheme } from '../design/theme';
 import { useStrings } from '../strings';
 import { ComputerMouseIcon } from './computer-mouse-icon';
@@ -23,14 +23,12 @@ export function ComputerMouseButton({
 }) {
   const t = useStrings();
   const theme = useDesignTheme();
-  const colors = useMaterialRoles();
   const label = side === 'left' ? t.computerLeftClick : t.computerRightClick;
   return (
     <Host
       matchContents={{ vertical: true }}
       style={{ width: theme.touch * 1.75 }}
-      colorScheme={theme.scheme}
-      seedColor={theme.color.accent}
+      {...hostTheme(theme)}
       ignoreSafeAreaKeyboardInsets
     >
       <FilledTonalButton
@@ -50,7 +48,7 @@ export function ComputerMouseButton({
           <ComputerMouseIcon
             button={side}
             size={theme.type.title.line}
-            color={enabled ? colors.onSecondaryContainer : theme.color.muted}
+            color={enabled ? theme.tone.selected.ink : theme.color.muted}
           />
         </RNHostView>
       </FilledTonalButton>

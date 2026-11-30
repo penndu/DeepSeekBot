@@ -1,5 +1,6 @@
 import { Host, Icon, IconButton, Text, TopAppBar } from '@expo/ui/jetpack-compose';
 import { fillMaxWidth, semantics, size, testID } from '@expo/ui/jetpack-compose/modifiers';
+import { hostTheme } from '../design/material-tokens';
 import { useDesignTheme } from '../design/theme';
 import { materialIconButton } from '../design/tokens';
 import { useStrings } from '../strings';
@@ -9,12 +10,7 @@ export function MessageSourceHeader({ onClose, onCopy }: MessageSourceHeaderProp
   const theme = useDesignTheme();
   const t = useStrings();
   return (
-    <Host
-      matchContents={{ vertical: true }}
-      colorScheme={theme.scheme}
-      seedColor={theme.color.accent}
-      ignoreSafeAreaKeyboardInsets
-    >
+    <Host matchContents={{ vertical: true }} {...hostTheme(theme)} ignoreSafeAreaKeyboardInsets>
       <TopAppBar
         windowInsets={{}}
         modifiers={[fillMaxWidth()]}

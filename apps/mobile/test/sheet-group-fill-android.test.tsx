@@ -5,14 +5,11 @@ import { expect, it, vi } from 'vitest';
 
 vi.mock('../src/ui/design/theme', () => ({
   useDesignTheme: () => ({
-    layer: { raised: { fill: 'raised', pressed: 'raised-pressed', divider: 'raised-line' } },
-  }),
-}));
-vi.mock('../src/ui/design/material-tokens', () => ({
-  useMaterialRoles: () => ({
-    surfaceContainerHigh: 'high',
-    surfaceContainerHighest: 'highest',
-    outlineVariant: 'outline',
+    color: { elevated: 'high', field: 'highest' },
+    layer: {
+      raised: { fill: 'raised', pressed: 'raised-pressed', divider: 'raised-line' },
+      sheet: { divider: 'outline' },
+    },
   }),
 }));
 

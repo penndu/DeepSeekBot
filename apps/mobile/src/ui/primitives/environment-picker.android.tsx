@@ -2,6 +2,7 @@ import { Box, Column, DropdownMenu, Host } from '@expo/ui/jetpack-compose';
 import { fillMaxSize, width } from '@expo/ui/jetpack-compose/modifiers';
 import { useState } from 'react';
 import { StyleSheet, View } from 'react-native';
+import { hostTheme } from '../design/material-tokens';
 import { useDesignTheme } from '../design/theme';
 import { materialMenu } from '../design/tokens';
 import { MaterialMenuGroup } from './material-menu.android';
@@ -21,12 +22,7 @@ export function EnvironmentPicker({
   const selected = options.find((option) => option.value === value);
   return (
     <View>
-      <Host
-        colorScheme={theme.scheme}
-        seedColor={theme.color.accent}
-        pointerEvents="none"
-        style={StyleSheet.absoluteFill}
-      >
+      <Host {...hostTheme(theme)} pointerEvents="none" style={StyleSheet.absoluteFill}>
         <DropdownMenu
           expanded={open}
           onDismissRequest={() => setOpen(false)}

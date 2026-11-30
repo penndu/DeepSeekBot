@@ -27,8 +27,8 @@ Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
 
 it.each([
   ['needs-you', 3, '3', 'warning', 'onWarning'],
-  ['unread', 100, '99+', 'role:primary', 'role:onPrimary'],
-  ['muted', 12, '12', 'role:surfaceContainerHighest', 'role:onSurfaceVariant'],
+  ['unread', 100, '99+', 'accent', 'onAccent'],
+  ['muted', 12, '12', 'field', 'muted'],
 ] as const)(
   'draws a %s count as the Material 3 badge, hidden from TalkBack',
   async (tone, count, text, container, content) => {

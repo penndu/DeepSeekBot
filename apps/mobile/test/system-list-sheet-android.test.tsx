@@ -10,14 +10,15 @@ vi.mock('react-native', async () => ({
   StyleSheet: { absoluteFill: {} },
 }));
 vi.mock('../src/ui/design/theme', () => ({
-  useDesignTheme: () => ({ scheme: 'dark', color: { accent: 'seed' } }),
-}));
-vi.mock('../src/ui/design/material-tokens', () => ({
-  useMaterialRoles: () => ({
-    primary: 'primary',
-    error: 'error',
-    onSurface: 'on-surface',
-    onSurfaceVariant: 'on-surface-variant',
+  useDesignTheme: () => ({
+    scheme: 'dark',
+    seed: '#3466db',
+    color: {
+      accentText: 'primary',
+      danger: 'error',
+      fg: 'on-surface',
+      muted: 'on-surface-variant',
+    },
   }),
 }));
 vi.mock('../src/ui/primitives/row-icon-source.android', () => ({

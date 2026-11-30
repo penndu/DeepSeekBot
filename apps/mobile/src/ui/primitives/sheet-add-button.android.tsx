@@ -8,6 +8,7 @@ import {
 } from '@expo/ui/jetpack-compose/modifiers';
 import { useState } from 'react';
 import { StyleSheet, View } from 'react-native';
+import { hostTheme } from '../design/material-tokens';
 import { useDesignTheme } from '../design/theme';
 import { materialMenu } from '../design/tokens';
 import { MaterialMenuGroup } from './material-menu.android';
@@ -22,8 +23,7 @@ export function SheetAddButton({ label, actions, testID }: SheetAddButtonProps) 
     <View style={{ minWidth: theme.touch, minHeight: theme.touch }}>
       {actions.length === 1 ? null : (
         <Host
-          colorScheme={theme.scheme}
-          seedColor={theme.color.accent}
+          {...hostTheme(theme)}
           ignoreSafeAreaKeyboardInsets
           pointerEvents="none"
           style={StyleSheet.absoluteFill}
@@ -63,7 +63,7 @@ export function SheetAddButton({ label, actions, testID }: SheetAddButtonProps) 
           </DropdownMenu>
         </Host>
       )}
-      <Host matchContents colorScheme={theme.scheme} seedColor={theme.color.accent}>
+      <Host matchContents {...hostTheme(theme)}>
         <FilledIconButton
           onClick={press}
           colors={{ containerColor: theme.color.accent, contentColor: theme.color.onAccent }}

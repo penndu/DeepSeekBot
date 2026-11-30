@@ -191,6 +191,27 @@ Settings › This phone › **Sessions** (shown while the Sessions tab is on) ke
 
 In Drawer style, “Session list” is the New Session screen with the drawer open. Tapping the selected Sessions tab again goes to the root in both styles. A long-press tab menu choice opens its own target and counts as the first entry.
 
+## Android colour
+
+One vibrant Material scheme colours the whole Android app (#5840, Human decision, 2026-11-30). The seed is the brand colour, or the accent preset, Host colour or Bot colour in scope. The app does not follow the wallpaper. A near-grey seed gives a monochrome scheme, so a grey never turns into a hue.
+
+`resolveTheme()` maps the scheme onto `theme.color` and `theme.layer`, and `hostTheme(theme)` hands the same roles to every Compose `Host`. Spread it on each Host and set no colours there. iOS keeps the shared palette.
+
+Pick a surface by its purpose from `theme.tone`; each tone has a `fill` and a readable `ink`:
+
+| Tone         | Material role           | Use                                   |
+| ------------ | ----------------------- | ------------------------------------- |
+| `canvas`     | surface                 | pages and the message area            |
+| `chrome`     | surfaceContainer        | header band and tab bar               |
+| `bubbleBot`  | surfaceContainerHigh    | a Bot's bubble                        |
+| `bubbleMine` | primaryContainer        | the Human's bubble                    |
+| `field`      | surfaceContainerHighest | the composer and round header buttons |
+| `selected`   | secondaryContainer      | identity, attach and selected items   |
+| `action`     | primary                 | Send, voice and other main actions    |
+| `special`    | tertiaryContainer       | approvals, questions and mentions     |
+
+Separate surfaces by tone, not by a border. Only `src/ui/design` reads Material roles. `scripts/check-ui-rules.mjs` checks `hostTheme` and `materialRole`; token tests check contrast for both schemes and every accent preset.
+
 ## Android chat top bar and composer
 
 Android conversations use the floating island header specified above, replacing the previous continuous `TopAppBar` by explicit Human request (#3621). The identity island displays the existing Bot/channel avatar, name and live status or member count; it opens the same Profile as the trailing action. Calling stays conditional on the existing capability check, and group channels never receive a Call action. A native progress indicator and connection label retain reconnection feedback. The name is always one line with trailing ellipsis, with one smaller secondary status line. At default text size, all three islands are 48dp high. At larger text sizes, the title capsule can grow independently and the single-action buttons stay 48dp circles. The measured header height reserves the list's initial top space, including system insets, while scrolling messages pass underneath the transparent overlay and its fade.

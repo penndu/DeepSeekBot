@@ -1,5 +1,6 @@
 import { humanBubbleColors, readable } from '@botharness/host-client/shared/bot-name-color';
 import { layers, type Layer, type LayerName } from './layers';
+import { materialScheme } from './material-scheme';
 import { mobileAccents, palette } from '@botharness/host-client/ui/design/palette.generated';
 import { mono, touch, typeScale, weight, type PlatformOS } from './tokens';
 
@@ -17,8 +18,23 @@ export type Appearance = {
   accent?: string;
 };
 
+export const TONES = [
+  'canvas',
+  'chrome',
+  'bubbleBot',
+  'bubbleMine',
+  'field',
+  'selected',
+  'action',
+  'special',
+] as const;
+export type ToneName = (typeof TONES)[number];
+export type Tone = { fill: string; ink: string };
+
 export type DesignTheme = {
   scheme: ColorScheme;
+  seed: string;
+  tone: Record<ToneName, Tone>;
   fontScale: number;
   largeText: boolean;
   color: Record<ColorRole, string>;
@@ -82,6 +98,87 @@ export function headerBand(scheme: ColorScheme, color: Record<ColorRole, string>
   };
 }
 
+const TEXT_STEPS = Array.from({ length: 21 }, (_, step) => step / 20);
+
+function seedOf(accent: string | undefined): string {
+  const preset = Object.entries(mobileAccents.light).find(([name]) => name === accent);
+  if (preset !== undefined) return preset[1].accent;
+  return accent !== undefined && HEX.test(accent) ? accent : palette.light.accent;
+}
+
+function materialColor(
+  color: Record<ColorRole, string>,
+  seed: string,
+  scheme: ColorScheme,
+): Record<ColorRole, string> {
+  const m = materialScheme(seed, scheme);
+  const backgrounds = [m.surface, m.surfaceContainerHighest];
+  const legible = (ink: string, ratio: number) =>
+    TEXT_STEPS.map((step) => mix(ink, m.onSurface, step)).find((candidate) =>
+      backgrounds.every((background) => contrast(candidate, background) >= ratio),
+    ) ?? m.onSurface;
+  const reach = (ink: string) => legible(ink, BODY_CONTRAST + 0.05);
+  const accentText = reach(m.primary);
+  const accentTint =
+    contrast(accentText, m.primaryContainer) >= BODY_CONTRAST
+      ? m.primaryContainer
+      : m.secondaryContainer;
+  return {
+    ...color,
+    fg: m.onSurface,
+    muted: reach(m.onSurfaceVariant),
+    subtle: reach(mix(m.onSurfaceVariant, m.surface, 0.15)),
+    borderStrong: legible(m.outline, 3),
+    borderField: legible(m.outline, 3),
+    danger: reach(color.danger),
+    dangerEdge: legible(color.dangerEdge, 3),
+    warning: reach(color.warning),
+    warningEdge: legible(color.warningEdge, 3),
+    success: reach(color.success),
+    surface: m.surfaceContainer,
+    field: m.surfaceContainerHighest,
+    sheet: m.surfaceContainerLow,
+    modal: m.surfaceContainerHigh,
+    elevated: m.surfaceContainerHigh,
+    base: m.surface,
+    well: m.surface,
+    accent: m.primary,
+    accentText,
+    accentTint,
+    onAccent: m.onPrimary,
+  };
+}
+
+function materialTones(seed: string, scheme: ColorScheme): Record<ToneName, Tone> {
+  const m = materialScheme(seed, scheme);
+  return {
+    canvas: { fill: m.surface, ink: m.onSurface },
+    chrome: { fill: m.surfaceContainer, ink: m.onSurface },
+    bubbleBot: { fill: m.surfaceContainerHigh, ink: m.onSurface },
+    bubbleMine: { fill: m.primaryContainer, ink: m.onPrimaryContainer },
+    field: { fill: m.surfaceContainerHighest, ink: m.onSurface },
+    selected: { fill: m.secondaryContainer, ink: m.onSecondaryContainer },
+    action: { fill: m.primary, ink: m.onPrimary },
+    special: { fill: m.tertiaryContainer, ink: m.onTertiaryContainer },
+  };
+}
+
+function paletteTones(
+  color: Record<ColorRole, string>,
+  layer: Record<LayerName, Layer>,
+): Record<ToneName, Tone> {
+  return {
+    canvas: { fill: color.base, ink: color.fg },
+    chrome: { fill: color.base, ink: color.fg },
+    bubbleBot: { fill: color.surface, ink: color.fg },
+    bubbleMine: { fill: color.accent, ink: color.onAccent },
+    field: { fill: color.surface, ink: color.fg },
+    selected: { fill: layer.raised.chosen, ink: color.fg },
+    action: { fill: color.accent, ink: color.onAccent },
+    special: { fill: color.warningSoft, ink: color.fg },
+  };
+}
+
 export function resolveTheme(
   system: ColorScheme,
   appearance: Appearance = {},
@@ -91,13 +188,22 @@ export function resolveTheme(
     appearance.scheme === undefined || appearance.scheme === 'system' ? system : appearance.scheme;
   const base = { ...palette[scheme] };
   const preset = Object.entries(mobileAccents[scheme]).find(([name]) => name === appearance.accent);
-  const color = preset ? { ...base, ...preset[1] } : withAccent(base, appearance.accent);
+  const seed = seedOf(appearance.accent);
+  const android = os === 'android';
+  const color = android
+    ? materialColor(base, seed, scheme)
+    : preset
+      ? { ...base, ...preset[1] }
+      : withAccent(base, appearance.accent);
+  const layer = layers(scheme, color);
   return {
     scheme,
+    seed,
+    tone: android ? materialTones(seed, scheme) : paletteTones(color, layer),
     fontScale: 1,
     largeText: false,
     color,
-    layer: layers(scheme, color),
+    layer,
     overlay: { fill: color.sheet, handle: color.borderStrong },
     scrim: color.scrim,
     type: typeScale[os],

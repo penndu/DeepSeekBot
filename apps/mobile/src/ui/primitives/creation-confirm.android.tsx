@@ -1,12 +1,13 @@
 import { Host, Icon, IconButton, LoadingIndicator } from '@expo/ui/jetpack-compose';
 import { defaultMinSize, semantics, size, testID } from '@expo/ui/jetpack-compose/modifiers';
+import { hostTheme } from '../design/material-tokens';
 import { useDesignTheme } from '../design/theme';
 import type { CreationConfirmProps } from './creation-confirm';
 
 export function CreationConfirm(props: CreationConfirmProps) {
   const theme = useDesignTheme();
   return (
-    <Host matchContents colorScheme={theme.scheme} seedColor={theme.color.accent}>
+    <Host matchContents {...hostTheme(theme)}>
       <IconButton
         enabled={!props.disabled && !props.busy}
         onClick={props.onPress}

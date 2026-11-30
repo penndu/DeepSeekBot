@@ -1,13 +1,14 @@
 import { Host } from '@expo/ui';
 import { FilledIconButton, Icon, LoadingIndicator } from '@expo/ui/jetpack-compose';
 import { defaultMinSize, semantics, size, testID } from '@expo/ui/jetpack-compose/modifiers';
+import { hostTheme } from '../design/material-tokens';
 import { useDesignTheme } from '../design/theme';
 import type { SheetSaveButtonProps } from './sheet-save-button';
 
 export function SheetSaveButton(props: SheetSaveButtonProps) {
   const theme = useDesignTheme();
   return (
-    <Host matchContents colorScheme={theme.scheme} seedColor={theme.color.accent}>
+    <Host matchContents {...hostTheme(theme)}>
       <FilledIconButton
         enabled={!props.disabled && !props.busy}
         onClick={props.onPress}

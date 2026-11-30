@@ -19,6 +19,7 @@ import {
 import type { ReactNode } from 'react';
 import { StyleSheet, View, useWindowDimensions } from 'react-native';
 import { useAvatarIcons } from '../../features/pinned-tab/avatar-icon';
+import { hostTheme } from '../design/material-tokens';
 import { useDesignTheme } from '../design/theme';
 import { cornerBadge, floatingToolbar } from '../design/tokens';
 import { MaterialCountBadge } from '../primitives/count-badge.android';
@@ -94,13 +95,7 @@ export function NavigationDestinations({ items }: { items: NavigationDestination
   return (
     <View collapsable={false}>
       <View importantForAccessibility="no-hide-descendants">
-        <Host
-          key={theme.scheme}
-          matchContents
-          colorScheme={theme.scheme}
-          seedColor={theme.color.accent}
-          ignoreSafeAreaKeyboardInsets
-        >
+        <Host key={theme.scheme} matchContents {...hostTheme(theme)} ignoreSafeAreaKeyboardInsets>
           <Box modifiers={[paddingAll(inset)]}>
             <HorizontalFloatingToolbar
               colors={{

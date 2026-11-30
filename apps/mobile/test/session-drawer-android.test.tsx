@@ -36,7 +36,11 @@ vi.mock('expo', () => ({
   },
 }));
 vi.mock('../src/ui/design/theme', () => ({
-  useDesignTheme: () => ({ scheme: 'light', color: { accent: 'blue', base: 'white' } }),
+  useDesignTheme: () => ({
+    scheme: 'light',
+    seed: '#3466db',
+    color: { accent: 'blue', base: 'white' },
+  }),
 }));
 vi.mock('../src/features/sessions/session-drawer-chrome', () => ({
   useSessionDrawerChrome: () => () => {},

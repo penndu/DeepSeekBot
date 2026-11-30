@@ -10,6 +10,7 @@ import {
   lineLimit,
   tint,
 } from '@expo/ui/swift-ui/modifiers';
+import { hostTheme } from '../../ui/design/material-tokens';
 import { useDesignTheme } from '../../ui/design/theme';
 import { space } from '../../ui/design/tokens';
 import { useLiquidGlass } from '../../ui/primitives/drawer-material';
@@ -18,12 +19,7 @@ export function SessionDrawerNewButton({ label, onPress }: { label: string; onPr
   const theme = useDesignTheme();
   const glass = useLiquidGlass();
   return (
-    <Host
-      key={theme.scheme}
-      style={{ flex: 1, height: theme.touch }}
-      colorScheme={theme.scheme}
-      seedColor={theme.color.accent}
-    >
+    <Host key={theme.scheme} style={{ flex: 1, height: theme.touch }} {...hostTheme(theme)}>
       <Button
         onPress={onPress}
         modifiers={[

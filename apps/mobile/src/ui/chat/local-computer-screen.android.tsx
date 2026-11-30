@@ -36,6 +36,7 @@ import type { StageZoom } from '@botharness/host-client/browser-viewer';
 import { useHostSession, useHostSnapshot } from '../../host/host-session';
 import { localVideoActions, watchLocalVideoForeground } from '../../host/local-video-actions';
 import { computerCanvas, space } from '../design/tokens';
+import { hostTheme } from '../design/material-tokens';
 import { DesignThemeProvider, useDesignTheme, type Appearance } from '../design/theme';
 import { LoadingIndicator } from '../primitives/loading-indicator';
 import { Text } from '../primitives/text';
@@ -387,12 +388,7 @@ function ComputerScreen({
             keyboardShouldPersistTaps="always"
             contentContainerStyle={{ flexGrow: 1 }}
           >
-            <Host
-              matchContents
-              colorScheme={theme.scheme}
-              seedColor={theme.color.accent}
-              ignoreSafeAreaKeyboardInsets
-            >
+            <Host matchContents {...hostTheme(theme)} ignoreSafeAreaKeyboardInsets>
               <HorizontalFloatingToolbar
                 colors={{
                   toolbarContainerColor: theme.layer.raised.fill,

@@ -1,11 +1,4 @@
-import {
-  Box,
-  Column,
-  DropdownMenu,
-  Host,
-  Text as ComposeText,
-  useMaterialColors,
-} from '@expo/ui/jetpack-compose';
+import { Box, Column, DropdownMenu, Host, Text as ComposeText } from '@expo/ui/jetpack-compose';
 import {
   Shapes,
   background,
@@ -18,7 +11,7 @@ import {
 import { useState } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
 
-import { useMaterialRoles } from '../design/material-tokens';
+import { hostTheme } from '../design/material-tokens';
 import { useDesignTheme } from '../design/theme';
 import { materialMenu, presetChip, radius, space } from '../design/tokens';
 import { MaterialMenuGroup } from '../primitives/material-menu.android';
@@ -40,8 +33,6 @@ export function ApprovalPresetPicker({
   onManage,
 }: ApprovalPresetPickerProps) {
   const theme = useDesignTheme();
-  const roles = useMaterialRoles();
-  const colors = useMaterialColors();
   const [open, setOpen] = useState(false);
   const iconSize = theme.type.meta.size * theme.fontScale;
   const inset = space.x3;
@@ -50,8 +41,7 @@ export function ApprovalPresetPicker({
   return (
     <View style={{ maxWidth: '100%' }}>
       <Host
-        colorScheme={theme.scheme}
-        seedColor={theme.color.accent}
+        {...hostTheme(theme)}
         ignoreSafeAreaKeyboardInsets
         pointerEvents="none"
         style={StyleSheet.absoluteFill}
@@ -116,9 +106,7 @@ export function ApprovalPresetPicker({
                 modifiers={[
                   fillMaxWidth(),
                   clip(Shapes.RoundedCorner(materialMenu.containerRadius)),
-                  background(
-                    theme.scheme === 'dark' ? colors.surfaceContainerHigh : colors.surfaceContainer,
-                  ),
+                  background(theme.scheme === 'dark' ? theme.color.elevated : theme.color.surface),
                   padding(
                     materialMenu.horizontalPadding,
                     materialMenu.verticalPadding,
@@ -152,7 +140,7 @@ export function ApprovalPresetPicker({
           paddingRight: space.x2,
           borderRadius: radius.round,
           overflow: 'hidden',
-          backgroundColor: roles.secondaryContainer,
+          backgroundColor: theme.tone.selected.fill,
           opacity: disabled ? 0.6 : 1,
         }}
       >
@@ -161,7 +149,7 @@ export function ApprovalPresetPicker({
           numberOfLines={1}
           style={{
             flexShrink: 1,
-            color: roles.onSecondaryContainer,
+            color: theme.tone.selected.ink,
             ...(maxWidth === undefined
               ? {}
               : { maxWidth: Math.max(0, maxWidth - iconSize - space.x1 - inset - space.x2) }),
@@ -169,7 +157,7 @@ export function ApprovalPresetPicker({
         >
           {value}
         </Text>
-        <ChevronDownIcon color={roles.onSecondaryContainer} size={iconSize} />
+        <ChevronDownIcon color={theme.tone.selected.ink} size={iconSize} />
       </Pressable>
     </View>
   );
