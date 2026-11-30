@@ -1,8 +1,12 @@
+import * as stylex from '@stylexjs/stylex';
 import { useMemo, useRef, useState, type ReactElement } from 'react';
 
 import type { HostClient } from '@botharness/host-client/client';
 
 import { shownHostName } from '@botharness/host-client/ui/design/host-look';
+import { Icon } from './ds/icon.js';
+import { EnvironmentReconnect } from './environment-reconnect-progress.js';
+import { space } from './ds/tobs.stylex.js';
 import { Note } from './ds/note.js';
 import { Button } from './ds/button.js';
 import { Select } from './ds/select.js';
@@ -26,6 +30,10 @@ import { TargetName } from './target-name.js';
 import { loadTeamMode, setOwnerPassword } from './team-bridge.js';
 import { TeamOwnerPasswordDialog } from './team-settings.js';
 
+const styles = stylex.create({
+  offline: { display: 'flex', flexDirection: 'column', alignItems: 'flex-start', gap: space.x3 },
+});
+
 export type SettingsEnvironments = Pick<
   RemoteHosts,
   'getSnapshot' | 'subscribe' | 'client' | 'notifications'
@@ -36,29 +44,46 @@ export interface SettingsEnvironmentOption {
   readonly name: string;
 }
 
+const JOIN_COMPUTER = '__join-computer';
+
 export function EnvironmentSwitcher({
   here,
   remotes,
   value,
   onChange,
+  onJoin,
   t,
 }: {
   here: SettingsEnvironmentOption;
   remotes: readonly SettingsEnvironmentOption[];
   value: string;
   onChange: (hostId: string) => void;
+  onJoin?: (() => void) | undefined;
   t: BotHarnessTranslate;
 }): ReactElement {
   return (
     <Select
       label={t('environment.settings.target')}
       value={value}
-      options={[here, ...remotes].map((option) => ({
-        value: option.hostId,
-        label: <TargetName hostId={option.hostId} name={option.name} />,
-      }))}
+      align="start"
+      options={[
+        ...[here, ...remotes].map((option) => ({
+          value: option.hostId,
+          label: <TargetName hostId={option.hostId} name={option.name} />,
+        })),
+        ...(onJoin === undefined
+          ? []
+          : [
+              {
+                value: JOIN_COMPUTER,
+                icon: <Icon name="plus" />,
+                label: t('connections.join'),
+              },
+            ]),
+      ]}
       onChange={(hostId) => {
-        if (hostId !== value) onChange(hostId);
+        if (hostId === JOIN_COMPUTER) onJoin?.();
+        else if (hostId !== value) onChange(hostId);
       }}
     />
   );
@@ -95,16 +120,24 @@ export function RemoteEnvironmentSection({
   const displayName = shownHostName(useHostLook(hostId), name);
   const connected = remote?.snapshot.connection.status === 'connected' && client !== undefined;
   const offline = (
-    <Note tone="danger">
-      {t(
-        remote === undefined
-          ? 'environment.settings.disconnected'
-          : remote.snapshot.connection.status === 'refused'
-            ? 'remoteHosts.refused'
-            : 'remoteHosts.offline',
-        { name: displayName },
-      )}
-    </Note>
+    <div data-settings-offline="" {...stylex.props(styles.offline)}>
+      <Note tone="danger">
+        {t(
+          remote === undefined
+            ? 'environment.settings.disconnected'
+            : remote.snapshot.connection.status === 'refused'
+              ? 'remoteHosts.refused'
+              : 'remoteHosts.offline',
+          { name: displayName },
+        )}
+      </Note>
+      <EnvironmentReconnect
+        connection={remote?.snapshot.connection}
+        hasRoster={remote?.snapshot.roster !== undefined}
+        onRetry={client === undefined ? undefined : () => client.retryNow('manual_retry')}
+        t={t}
+      />
+    </div>
   );
   if (section === REMOTE_SETTINGS_SECTIONS.hostNotifications)
     return (
