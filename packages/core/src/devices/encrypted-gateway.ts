@@ -35,6 +35,10 @@ import {
 } from '../../../computer/src/unlock-contract.js';
 import { dispatchComputerUnlock } from './computer-unlock-channel.js';
 import { encryptedGatewayPathAllowed } from './encrypted-gateway-path.js';
+import { createDeparture } from './device-departure.js';
+import type { CallChannelDiagnostic, CloseTrigger } from './call-channel-diagnostic.js';
+
+export type { CallChannelDiagnostic } from './call-channel-diagnostic.js';
 
 const BODY_LIMIT = 4 * 1024 * 1024;
 const QUEUE_LIMIT = 20 * 1024 * 1024;
@@ -46,28 +50,6 @@ function record(value: unknown): Record<string, unknown> {
   if (!value || typeof value !== 'object' || Array.isArray(value))
     throw new Error('channel-message-invalid');
   return value as Record<string, unknown>;
-}
-type CloseTrigger =
-  | 'socket-close'
-  | 'socket-error'
-  | 'send-failed'
-  | 'queue-limit'
-  | 'stream-error'
-  | 'revoked'
-  | 'idle-timeout'
-  | 'handshake-timeout'
-  | 'admission-timeout'
-  | 'pair-replaced'
-  | 'gateway-dispose'
-  | 'invalid-frame'
-  | 'request-failed'
-  | 'refused';
-export interface CallChannelDiagnostic {
-  channelId: string;
-  route: 'connect' | 'lan';
-  phase: 'channel-close' | 'abandoned-open-cleanup' | 'hangup-request';
-  trigger: CloseTrigger | 'request-cancelled' | 'device-command';
-  callId?: string;
 }
 function appVersionHeader(input: Record<string, unknown>): Record<string, string> {
   const version = input['appVersion'];
@@ -167,6 +149,7 @@ export function createEncryptedGateway(options: {
     };
     const streams = new Map<string, WebSocket>();
     const requests = new Map<string, () => void>();
+    const departure = createDeparture(streams, requests, () => close('unpaired'));
     let videoBinding: LocalVideoBinding | undefined;
     let videoPending = 0;
     const observedCalls = new Set<string>();
@@ -245,6 +228,7 @@ export function createEncryptedGateway(options: {
       videoBinding = undefined;
       observedCalls.clear();
       active.delete(dispose);
+      departure.ended();
       if (admitted) encrypted--;
       else negotiating--;
       changed();
@@ -650,6 +634,7 @@ export function createEncryptedGateway(options: {
       );
       const cancel = () => upstream.destroy();
       requests.set(id, cancel);
+      departure.requested(id, path);
       upstream.on('timeout', () => upstream.destroy());
       upstream.on('error', () => {
         if (requests.get(id) !== cancel) return;
@@ -822,13 +807,17 @@ export function createEncryptedGateway(options: {
         encrypted++;
         changed();
         deviceId = admission.device.id;
-        detach = options.pairing.attachStream(deviceId, () => close('revoked'));
+        detach = options.pairing.attachStream(
+          deviceId,
+          (end) => departure.begin(end) ?? close('revoked'),
+        );
         if (options.direct && options.route !== 'lan') {
           directIce = options.directIce?.(iceRoute) ?? DEFAULT_PRIVATE_ICE;
           send({ type: 'admitted', directIce });
         } else send({ type: 'admitted' });
         return;
       }
+      if (departure.leaving()) return;
       if (!options.pairing.check(deviceId!).ok) return close('revoked');
       if (type === 'ping') return send({ type: 'pong' });
       if (type === 'request') return forward(input);

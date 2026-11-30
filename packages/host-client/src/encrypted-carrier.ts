@@ -37,6 +37,8 @@ export class ConnectRefused extends Error {
   }
 }
 
+export class ReplyLost extends Error {}
+
 function requestUrl(
   input: string,
   encryption?: HostEncryption,
@@ -478,7 +480,8 @@ export function encryptedCarrier(options: {
           return;
         }
         reject(error);
-        for (const item of requests.values()) item.reject(error);
+        const lost = error instanceof ConnectRefused ? error : new ReplyLost(error.message);
+        for (const item of requests.values()) item.reject(lost);
         for (const stream of streams.values()) stream.closed(reason);
         requests.clear();
         streams.clear();
@@ -681,7 +684,7 @@ export function encryptedCarrier(options: {
         try {
           current.send({ type: 'cancel', id });
         } catch {}
-        reject(new Error('request-cancelled'));
+        reject(new ReplyLost('request-cancelled'));
       };
       const cleanup = () => init.signal.removeEventListener('abort', abort);
       init.signal.addEventListener('abort', abort, { once: true });

@@ -150,10 +150,13 @@ export interface DevicePairing {
   list(): PairedDevice[];
   relayTokens(origin: string): string[];
   relayBlockers(origin: string): Pick<PairedDevice, 'id' | 'name'>[];
-  revoke(deviceId: string): { revoked: boolean; closedStreams: number };
+  revoke(deviceId: string, end?: StreamEnd): { revoked: boolean; closedStreams: number };
   closeStreams(): number;
-  attachStream(deviceId: string, close: () => void): () => void;
+  attachStream(deviceId: string, close: StreamClose): () => void;
 }
+
+export type StreamEnd = 'revoked' | 'unpaired';
+export type StreamClose = (end: StreamEnd) => unknown;
 
 export interface DevicePairingOptions {
   database: OperationalDatabaseModulePort;
@@ -161,7 +164,7 @@ export interface DevicePairingOptions {
   ownerHumanId?: () => string;
   now?: () => number;
   record?: (event: DevicePairingEvent) => void;
-  onRevoked?: (deviceId: string) => void;
+  onRevoked?: (deviceId: string, departed?: Promise<void>) => void;
   onChange?: () => void;
   onPaired?: (device: PairedDevice) => void;
   onRelayCapabilityChanged?: () => void;
@@ -268,7 +271,7 @@ export function createDevicePairing(options: DevicePairingOptions): DevicePairin
       if (entry.result.device.id === deviceId) unconfirmedKeyRedemptions.delete(key);
     if (unconfirmedKeyRedemptions.size === 0 && options.onChange === undefined) stopOfferExpiry();
   };
-  const streams = new Map<string, Set<() => void>>();
+  const streams = new Map<string, Set<StreamClose>>();
   let expiry: ReturnType<typeof setTimeout> | undefined;
 
   const stopOfferExpiry = (): void => {
@@ -928,7 +931,7 @@ export function createDevicePairing(options: DevicePairingOptions): DevicePairin
       return rows;
     },
 
-    revoke(deviceId) {
+    revoke(deviceId, end = 'revoked') {
       forgetRedemption(deviceId);
       const known = row(deviceId) !== undefined;
       const changed = database.transaction(
@@ -942,21 +945,29 @@ export function createDevicePairing(options: DevicePairingOptions): DevicePairin
       );
       const open = [...(streams.get(deviceId) ?? [])];
       streams.delete(deviceId);
-      for (const close of open) close();
+      const leaving = open.map((close) => close(end)).filter((left) => left instanceof Promise);
       const revoked = Number(changed) !== 0 || open.length !== 0;
       if (revoked) record({ phase: 'device-revoked', deviceId, closedStreams: open.length });
-      if (known || revoked) options.onRevoked?.(deviceId);
+      if (known || revoked) {
+        if (leaving.length === 0) options.onRevoked?.(deviceId);
+        else
+          options.onRevoked?.(
+            deviceId,
+            Promise.allSettled(leaving).then(() => {}),
+          );
+      }
       return { revoked, closedStreams: open.length };
     },
 
     closeStreams() {
       const open = [...streams.values()].flatMap((group) => [...group]);
       streams.clear();
-      for (const close of open) close();
+      for (const close of open) void close('revoked');
       return open.length;
     },
     attachStream(deviceId, close) {
-      if (options.members?.check(deviceId)) return options.members.attach(deviceId, close);
+      if (options.members?.check(deviceId))
+        return options.members.attach(deviceId, () => void close('revoked'));
       const open = streams.get(deviceId) ?? new Set();
       open.add(close);
       streams.set(deviceId, open);
