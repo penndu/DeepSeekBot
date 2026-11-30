@@ -25,7 +25,7 @@ import {
 } from './model-menu.js';
 import { memberEngineChoice, memberEngineItems, modelErrorText } from './member-engine-policy.js';
 import { useMountedResource } from './mounted-resource.js';
-import { useTeamMode } from './team-state.js';
+import { refreshTeamMode, useTeamMode } from './team-state.js';
 
 const DEFAULT = 'session-default';
 const NO_EFFORT = '@container session-composer (max-width: 300px)';
@@ -306,7 +306,14 @@ export function SessionModelComposer({
         aria-label={accessible}
         title={accessible}
         disabled={saving || (state === undefined && !retry)}
-        onClick={() => (retry ? setReload((value) => value + 1) : setOpen(!open))}
+        onClick={() => {
+          if (retry) {
+            setReload((value) => value + 1);
+            return;
+          }
+          if (!open && teamCall !== undefined) void refreshTeamMode(teamCall);
+          setOpen(!open);
+        }}
         xstyle={[styles.chip, compact && styles.compact, open && styles.open]}
         icon={
           label !== undefined ? (

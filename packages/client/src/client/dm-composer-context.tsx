@@ -63,7 +63,7 @@ import {
   modelErrorText,
   useMemberEngineChoice,
 } from './member-engine-policy.js';
-import { useTeamMode } from './team-state.js';
+import { refreshTeamMode, useTeamMode } from './team-state.js';
 import { EngineBrandIcon, ModelBrandIcon, modelBrand, modelShortName } from './model-brand.js';
 import {
   ModelMenu,
@@ -725,6 +725,7 @@ function DmComposerContextView({
               return;
             }
             if (!modelMenuOpen) {
+              if (actions.teamCall !== undefined) void refreshTeamMode(actions.teamCall);
               if (enginePickerStarted) void engines.refresh();
               else setEnginePickerStarted(true);
             }

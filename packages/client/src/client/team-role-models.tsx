@@ -16,7 +16,7 @@ import { loadGrantableEngineAccounts } from './engine-choice.js';
 import { engineAccountTitle } from './session-engine.js';
 import { EngineBrandIcon, ModelBrandIcon } from './model-brand.js';
 import { useMountedResource } from './mounted-resource.js';
-import { useTeamMode } from './team-state.js';
+import { refreshTeamMode, useTeamMode } from './team-state.js';
 import {
   canManage,
   loadModelsAllowed,
@@ -126,6 +126,7 @@ export function RoleModelsField({
   const canReadProviders = canManage(viewer, 'modelSources.manage');
   const mount = useMountedResource<HTMLFieldSetElement>(() => {
     const request = new AbortController();
+    void refreshTeamMode(call);
     const inventory = canReadProviders
       ? loadModelProviders(bridgeHost(call, request.signal))
           .then((view) => view.providers)

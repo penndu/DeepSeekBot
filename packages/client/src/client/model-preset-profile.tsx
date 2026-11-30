@@ -30,7 +30,7 @@ import { border, color, space } from './ds/tokens.stylex.js';
 import type { BotHarnessTranslate } from './locale.js';
 import { memberEngineChoice, memberEngineItems, modelErrorText } from './member-engine-policy.js';
 import { engineMenuItems, groupMenuId } from './model-menu.js';
-import { useTeamMode } from './team-state.js';
+import { refreshTeamMode, useTeamMode } from './team-state.js';
 import { ModelPlanEditor } from './model-plan-editor.js';
 import { draftOf, mainParts, modelKey, routeLabel, type ModelDraft } from './model-preset-draft.js';
 import { matchesPresetSubChoice } from '@botharness/host-protocol/preset-sub';
@@ -294,6 +294,7 @@ export function ModelPresetProfile({
     setError(undefined);
     setSelectionMode('models');
     setEditorOpen(true);
+    if (actions.teamCall !== undefined) void refreshTeamMode(actions.teamCall);
     void load();
   };
 

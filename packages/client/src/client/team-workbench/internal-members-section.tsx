@@ -326,10 +326,10 @@ export function InternalMembersSection({
                 else void run(() => setInsecureHttp(call, false));
               }}
               onMemberEngines={(allowed) =>
-                void run(async () => {
-                  await saveMemberEnginePolicy(call, allowed);
-                  return undefined;
-                })
+                void run(async () => ({
+                  ...view,
+                  memberEnginePolicy: await saveMemberEnginePolicy(call, allowed),
+                }))
               }
               onOwnerPassword={() => setDialog({ kind: 'owner-password', enable: false })}
               onSave={(patch: MemberSettingsPatch) =>
