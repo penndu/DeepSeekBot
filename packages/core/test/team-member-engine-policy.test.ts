@@ -23,6 +23,11 @@ it('projects the persisted switch to members and audits only changes by the huma
       error: { code: 'permission-required' },
     });
   }
+  team.roles.set(owner, human.humanId, ['admin']);
+  expect(await memberBridge.teamMemberEnginePolicySet({ allowed: true })).toMatchObject({
+    ok: false,
+    error: { code: 'permission-required' },
+  });
   expect(await botBridge.teamMode({})).not.toHaveProperty('value.memberEnginePolicy');
   for (const allowed of [true, true, false]) {
     expect(await ownerBridge.teamMemberEnginePolicySet({ allowed })).toEqual({

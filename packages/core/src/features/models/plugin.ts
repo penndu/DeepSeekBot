@@ -316,7 +316,7 @@ export function mountEngines(
   return {
     engineHost,
     localEngines,
-    followPresetEngines: () => {
+    bindEngineHost: () => {
       followPresetEngines(engineHost, core());
       ctx.effect(
         () =>
@@ -343,14 +343,14 @@ export function createFallback(
   { defaultPreset, effectivePlan }: RoutingDefaults,
 ) {
   const routeRests = createRouteRests();
-  function allowedGroupTargets(slug: string, groupId: string) {
+  function allowedGroupTargets(slug: string, groupId: string, allowBlockedEngines = false) {
     try {
       const targets = core().routingGroups.targets(groupId);
       const bot = core().registry.get(slug);
       if (bot === undefined) return;
       const allowed = botModelGrants(core().team, bot);
       const memberEnginesBlocked =
-        localEngines && engineHost.memberEngineFailure(slug) !== undefined;
+        allowBlockedEngines && localEngines && engineHost.memberEngineFailure(slug) !== undefined;
       return targets.every((target) =>
         target.kind === 'route'
           ? allowsModel(allowed, target.route)
@@ -386,7 +386,7 @@ export function createFallback(
       },
       limit: (engine, accountId) => engineHost.limit(engine, accountId),
     },
-    allowsGroup: (slug, id) => allowedGroupTargets(slug, id) !== undefined,
+    allowsGroup: (slug, id) => allowedGroupTargets(slug, id, true) !== undefined,
     rests: routeRests,
     requireAllowed: (botSlug, route) =>
       requireBotModel(core().team, core().registry.get(botSlug), route),
@@ -452,7 +452,7 @@ export function agentRouting(
       pick: async (botSlug, groupId, effort) => {
         if (
           core().routingGroups.get(groupId) !== undefined &&
-          allowedGroupTargets(botSlug, groupId) === undefined
+          allowedGroupTargets(botSlug, groupId, true) === undefined
         )
           throw new TeamError('model-not-allowed');
         const fallback = groupFallback();

@@ -144,7 +144,9 @@ export function createGroupFallback(options: {
     if (!targets.some((target) => target.kind === 'engine')) return undefined;
     const memberEngineFailure = engines.memberEngineFailure?.(botSlug);
     const permitted = new Set(
-      targets.filter((target) => target.kind === 'engine' && engines.allowed(botSlug, target)),
+      memberEngineFailure === undefined
+        ? targets.filter((target) => target.kind === 'engine' && engines.allowed(botSlug, target))
+        : [],
     );
     if (options.allowsGroup?.(botSlug, groupId) === false) {
       if (memberEngineFailure !== undefined) throw memberEngineFailure;
@@ -157,7 +159,7 @@ export function createGroupFallback(options: {
     const restingRoutes = new Set<string>();
     for (const target of targets) {
       if (target.kind === 'engine') {
-        if (memberEngineFailure !== undefined || !permitted.has(target)) {
+        if (!permitted.has(target)) {
           unavailable = true;
           continue;
         }

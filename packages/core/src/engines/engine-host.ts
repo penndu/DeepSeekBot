@@ -577,7 +577,11 @@ export class EngineHost {
               steered.replacing &&
               end.status === 'interrupted' &&
               !live.engine.ended;
-            broken = live.seed !== undefined && end.status !== 'completed' && !interruptedForSteer;
+            broken =
+              !live.policyRevoked &&
+              live.seed !== undefined &&
+              end.status !== 'completed' &&
+              !interruptedForSteer;
             if (!broken) {
               this.store.rememberNativeSession(
                 request.sessionId,
