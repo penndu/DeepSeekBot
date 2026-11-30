@@ -58,17 +58,7 @@ export interface TypedLive {
   }): () => void;
   activity(handlers: { snapshot(data: string): void; interrupted(): void }): () => void;
 }
-let startupPending = false;
-export function deferLiveFallback(): (open?: boolean) => void {
-  startupPending = true;
-  return (open = true) => {
-    startupPending = false;
-    if (open && (rosterListeners() || consumers.size)) ensureSource();
-  };
-}
-
 let typed: TypedLive | undefined;
-let onFirstTypedSnapshot: (() => void) | undefined;
 let stopRoster: (() => void) | undefined;
 let stopActivity: (() => void) | undefined;
 let source: LiveSource | undefined;
@@ -100,24 +90,11 @@ function publishLatest(value: unknown): void {
   for (const callback of [...latestListeners]) callback(value);
 }
 
-function completeTypedStartup(): void {
-  const ready = onFirstTypedSnapshot;
-  if (!ready) return;
-  const installed = typed;
-  onFirstTypedSnapshot = undefined;
-  queueMicrotask(() => {
-    if (typed !== installed) return;
-    ready();
-    if (rosterListeners() || consumers.size) ensureSource();
-  });
-}
-
 function syncTyped(): void {
   if (typed === undefined) return;
   if (rosterListeners() && stopRoster === undefined)
     stopRoster = typed.roster({
       baseline(placements) {
-        completeTypedStartup();
         redactions.clear();
         recordPurged(placements);
         notify();
@@ -153,7 +130,6 @@ function syncTyped(): void {
   if (wanted && stopActivity === undefined)
     stopActivity = typed.activity({
       snapshot(data) {
-        completeTypedStartup();
         activityBaseline = data;
         publishActivity('activity/snapshot', data);
       },
@@ -171,11 +147,7 @@ function syncTyped(): void {
 
 function releaseUnusedSource(): void {
   syncTyped();
-  if (
-    typed === undefined || onFirstTypedSnapshot
-      ? rosterListeners() || consumers.size
-      : channelConsumer !== undefined
-  )
+  if (typed === undefined ? rosterListeners() || consumers.size : channelConsumer !== undefined)
     return;
   source?.close();
   source = undefined;
@@ -228,14 +200,15 @@ class SharedSource extends EventTarget implements ActivityEventSource {
 }
 
 function ensureSource(): void {
-  syncTyped();
-  const legacy = typed === undefined || onFirstTypedSnapshot !== undefined;
-  if (!legacy && channelConsumer === undefined) {
-    releaseUnusedSource();
-    return;
+  if (typed !== undefined) {
+    syncTyped();
+    if (channelConsumer === undefined) {
+      releaseUnusedSource();
+      return;
+    }
   }
-  if (startupPending || typeof EventSource === 'undefined') return;
-  const shared = legacy ? '&roster=1&activity=1' : '';
+  if (typeof EventSource === 'undefined') return;
+  const shared = typed === undefined ? '&roster=1&activity=1' : '';
   const url =
     channelConsumer?.channelUrl === undefined
       ? './api/botharness/stream?scope=roster&activity=1'
@@ -330,14 +303,13 @@ function ensureSource(): void {
   });
 }
 
-export function installTypedLive(next: TypedLive, ready?: () => void): () => void {
+export function installTypedLive(next: TypedLive): () => void {
   const swap = (value: TypedLive | undefined): void => {
     stopRoster?.();
     stopRoster = undefined;
     stopActivity?.();
     stopActivity = undefined;
     typed = value;
-    onFirstTypedSnapshot = value === undefined ? undefined : ready;
     attentionHealth(false);
     activityBaseline = undefined;
     sourceUrl = undefined;

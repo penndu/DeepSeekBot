@@ -17,7 +17,7 @@ import {
   type ChannelNamespace,
   type SnapshotNamespace,
 } from './live-snapshots.js';
-import { deferLiveFallback, installTypedLive } from './messaging-defaults-live.js';
+import { installTypedLive } from './messaging-defaults-live.js';
 import { loadRosterConfig } from './roster-config.js';
 import { migrateLegacyRoster, type RosterMigrationOptions } from './roster-migration.js';
 import { store } from './store.js';
@@ -26,42 +26,6 @@ interface ClientLiveOptions {
   actions: BridgeActions;
   call: BridgeCall;
   setCompanionSource(source: ((url: string) => CompanionSource) | undefined): void;
-}
-
-export function prepareClientLive(ctx: ClientContext, reconnectCompanion: () => void) {
-  const release = deferLiveFallback();
-  let starting = true;
-  let disposed = false;
-  let remote: ((url: string) => CompanionSource) | undefined;
-  const settle = () => {
-    if (disposed) return;
-    if (starting) {
-      starting = false;
-      release();
-    }
-    reconnectCompanion();
-  };
-  ctx.effect(() => {
-    const timer = setTimeout(() => {
-      if (starting) settle();
-    }, 10_000);
-    return () => {
-      disposed = true;
-      clearTimeout(timer);
-      if (starting) release(false);
-    };
-  }, 'botharness: wait for the live Remote during startup');
-  return {
-    companionSource(url: string): CompanionSource {
-      if (remote) return remote(url);
-      if (starting) return Object.assign(new EventTarget(), { readyState: 0, close() {} });
-      return new EventSource(url);
-    },
-    setCompanionSource(source: typeof remote) {
-      remote = source;
-      settle();
-    },
-  };
 }
 
 export function mountClientRoster(
@@ -110,10 +74,8 @@ function mountClientLive(
     let uninstall: (() => void) | undefined;
     let disposed = false;
     const native = ctx.remote as Partial<Pick<typeof ctx.remote, '$mount' | '$stream'>>;
-    if (typeof native.$mount !== 'function' || typeof native.$stream !== 'function') {
-      setCompanionSource(undefined);
+    if (typeof native.$mount !== 'function' || typeof native.$stream !== 'function')
       return () => {};
-    }
     const namespace = (): Partial<SnapshotNamespace> => {
       const mounted = ctx.get('remote.botharness') as Partial<SnapshotNamespace> | undefined;
       if (mounted === undefined) throw new Error('botharness live Remote is not mounted');
@@ -131,12 +93,6 @@ function mountClientLive(
       .then(
         () => {
           if (disposed) return;
-          const companion = createCompanionSource(ctx.remote, () => {
-            const mounted = namespace() as Partial<CompanionNamespace>;
-            if (mounted.followCompanion === undefined)
-              throw new Error('botharness live Remote is not mounted');
-            return mounted as CompanionNamespace;
-          });
           const uninstallTyped = installTypedLive(
             createTypedLive(ctx.remote, () => {
               const mounted = namespace();
@@ -144,7 +100,6 @@ function mountClientLive(
                 throw new Error('botharness live Remote is not mounted');
               return mounted as SnapshotNamespace;
             }),
-            () => setCompanionSource(companion),
           );
           const uninstallFollow = installChannelFollow(
             createChannelFollow(
@@ -158,6 +113,14 @@ function mountClientLive(
               (channelId, request, signal) => loadJournalPage(call, channelId, request, signal),
             ),
           );
+          setCompanionSource(
+            createCompanionSource(ctx.remote, () => {
+              const mounted = namespace() as Partial<CompanionNamespace>;
+              if (mounted.followCompanion === undefined)
+                throw new Error('botharness live Remote is not mounted');
+              return mounted as CompanionNamespace;
+            }),
+          );
           uninstall = () => {
             setCompanionSource(undefined);
             uninstallFollow();
@@ -165,7 +128,6 @@ function mountClientLive(
           };
         },
         (error: unknown) => {
-          if (!disposed) setCompanionSource(undefined);
           reportFailure('live-remote-stream-unavailable', 'live Remote stream unavailable', error);
         },
       );

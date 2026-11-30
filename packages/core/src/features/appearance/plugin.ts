@@ -242,7 +242,13 @@ export function mountDesktopRoutes(
       fetch: setup.fetch,
     });
   }, 'botharness: desktop window zoom setup after quit');
-  mountAppearanceControlRoute(connectionCtx, connection);
+  if (connectionCtx.get('connection.authentication') === undefined) {
+    mountAppearanceControlRoute(connectionCtx, connection);
+  } else {
+    connectionCtx.inject(['connection', 'connection.authentication'], (appearanceCtx) => {
+      mountAppearanceControlRoute(appearanceCtx, appearanceCtx.connection);
+    });
+  }
   connectionCtx.effect(() => {
     const desktopWindow = createDesktopWindowReveal({
       log: (phase, detail) => ctx.logger.info('desktop-window %j', { phase, ...detail }),
