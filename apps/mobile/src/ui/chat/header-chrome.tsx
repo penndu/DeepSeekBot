@@ -3,7 +3,7 @@ import { Platform, Pressable, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Svg, { Defs, LinearGradient, Rect, Stop } from 'react-native-svg';
 
-import { frosted, pressTint, useDesignTheme, type DesignTheme } from '../design/theme';
+import { pressTint, useDesignTheme, type DesignTheme } from '../design/theme';
 import { edge, glassPress, radius, space } from '../design/tokens';
 import { DrawerMaterial, EdgeMaterial, useLiquidGlass } from '../primitives/drawer-material';
 import { BackIcon } from '../shell/back-icon';
@@ -119,14 +119,12 @@ export function headerGlassFill(theme: DesignTheme, glass: boolean, pressed: boo
       borderWidth: 0,
       backgroundColor: pressed ? pressTint(theme.color.fg) : 'transparent',
     };
+  if (Platform.OS !== 'ios')
+    return { backgroundColor: pressed ? theme.layer.raised.pressed : theme.tone.field.fill };
   return {
     borderWidth: edge.hairline,
     borderColor: theme.layer.raised.edge,
-    backgroundColor: pressed
-      ? theme.layer.raised.pressed
-      : Platform.OS === 'ios'
-        ? theme.layer.raised.fill
-        : frosted(theme.layer.raised.fill),
+    backgroundColor: pressed ? theme.layer.raised.pressed : theme.layer.raised.fill,
   };
 }
 

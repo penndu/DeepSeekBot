@@ -47,7 +47,10 @@ vi.mock('../src/ui/primitives/material-menu.android', () => ({
 }));
 vi.mock('../src/ui/primitives/menu-icon', () => ({ MenuIcon: () => null }));
 vi.mock('../src/ui/design/island-compose.android', () => ({
-  composeIsland: () => ({ surface: {}, modifiers: [] }),
+  composeIsland: (_theme: unknown, _height: number, tone = 'field') => ({
+    surface: { tone },
+    modifiers: [],
+  }),
 }));
 vi.mock('@expo/ui/jetpack-compose', () => {
   const node =
@@ -57,16 +60,19 @@ vi.mock('@expo/ui/jetpack-compose', () => {
       modifiers,
       style,
       maxLines,
+      tone,
     }: {
       children?: ReactNode;
       modifiers?: { name: string; args: unknown[] }[];
       style?: { fontSize?: number };
       maxLines?: number;
+      tone?: string;
     }) =>
       createElement(
         'div',
         {
           'data-node': name,
+          'data-tone': tone,
           'data-max-lines': maxLines,
           'data-font-size': style?.fontSize,
           'data-height': modifiers?.find((modifier) => modifier.name === 'height')?.args[0],
@@ -293,5 +299,24 @@ describe('Android Session header', () => {
     expect(view.querySelector('[data-node="MaterialMenuGroup"]')?.getAttribute('data-header')).toBe(
       `${TITLE}\nStudio Mac\n/\u200bsrv/\u200bworktrees/\u200bapp-\u200b5187`,
     );
+  });
+});
+
+describe('Android chat header tones', () => {
+  it('puts the identity on the selected tone and every control on the field tone', () => {
+    device.fontScale = 1;
+    const view = document.createElement('div');
+    view.innerHTML = renderToStaticMarkup(
+      <ConversationTopBar title={TITLE} onBack={() => {}} onCall={() => {}} onProfile={() => {}} />,
+    );
+    const tones = [...view.querySelectorAll<HTMLElement>('[data-node="Surface"]')].map((node) => [
+      node.dataset.testId,
+      node.dataset.tone,
+    ]);
+    expect(tones).toEqual([
+      [undefined, 'field'],
+      ['chat-identity', 'selected'],
+      ['chat-action-island', 'field'],
+    ]);
   });
 });

@@ -114,12 +114,6 @@ export function useDesignTheme(): DesignTheme {
   );
 }
 
-export function frosted(fill: string): string {
-  if (!/^#[0-9a-f]{6}$/iu.test(fill)) return fill;
-  const alpha = Math.round((glass.tint / 100) * 255);
-  return `${fill}${alpha.toString(16).padStart(2, '0')}`;
-}
-
 export function pressTint(ink: string): string {
   if (!/^#[0-9a-f]{6}$/iu.test(ink)) return ink;
   return `${ink}${Math.round(PRESS_TINT * 255)
