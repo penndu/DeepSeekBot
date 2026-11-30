@@ -1,3 +1,9 @@
+import {
+  BOT_MODE_DEVELOPER_FIELD,
+  BOT_MODE_NAMESPACE,
+  BOT_MODE_SHOW_APPROVAL_REVIEW_SESSIONS_FIELD,
+  BOT_MODE_SHOW_BOT_SESSIONS_FIELD,
+} from '@botharness/host-client/shared/bot-mode-settings';
 import { parseBotCliArgs } from './cli-options.js';
 import { canonicalCliCommandName } from './cli-command-names.js';
 import type { ToolEffects } from './tool-effects-contract.js';
@@ -896,8 +902,9 @@ function familyEffects(
     case 'browser-tool':
     case 'computer-tool':
     case 'todo-tool':
-    case 'settings-set':
       return undefined;
+    case 'settings-set':
+      return action?.trim() === BOT_MODE_NAMESPACE ? management : undefined;
     default:
       return fallback;
   }
@@ -931,6 +938,12 @@ export function cliEffects(argv: readonly string[]): ToolEffects | undefined {
   return effects;
 }
 
+const MANAGEMENT_SETTINGS: ReadonlySet<string> = new Set([
+  BOT_MODE_DEVELOPER_FIELD,
+  BOT_MODE_SHOW_BOT_SESSIONS_FIELD,
+  BOT_MODE_SHOW_APPROVAL_REVIEW_SESSIONS_FIELD,
+]);
+
 export function brokerCliEffects(name: string, args: unknown): ToolEffects | undefined {
   const command = name.slice('deepseekbot '.length);
   if (typeof args !== 'object' || args === null) return undefined;
@@ -949,6 +962,14 @@ export function brokerCliEffects(name: string, args: unknown): ToolEffects | und
       return undefined;
     return cliEffects(argv);
   }
+  if (
+    command === 'settings-set' &&
+    'patch' in args &&
+    typeof args.patch === 'object' &&
+    args.patch !== null &&
+    Object.keys(args.patch).some((field) => MANAGEMENT_SETTINGS.has(field))
+  )
+    return management;
   if ('command' in args && args.command === command) return cliEffects([command]);
   return undefined;
 }

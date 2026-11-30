@@ -1178,7 +1178,7 @@ deepseekbot host-preferences-set --assignment-limit <1-32> --developer-mode on|o
 deepseekbot host-preferences-set --show-bot-sessions on|off --show-review-sessions on|off
 ```
 
-`host-preferences` 返回 `{revision, values}`，只包含你能修改的偏好。有 `team.settings` 时是自动接受群邀请和 Bot 间协作跳数上限；Host Owner 还有事项并发上限、开发者模式和两个会话可见性开关。`host-preferences-set` 一次保存所有参数，要么全部生效，要么都不生效。传入读到的 `--expected-revision`，期间有人改过就会被拒绝；不传时，命令先读取当前版本。这两个命令也可以通过 Connect 使用。Bot 运行带 `--developer-mode`、`--show-bot-sessions` 或 `--show-review-sessions` 的 `host-preferences-set` 时，必须由 Human 明确回答；其他参数遵循普通审批策略。拒绝码：`usage`、`invalid-input`（未知偏好或值超出范围）、`permission-required`、`stale-revision`、`settings-unavailable` 和 `settings-write-failed`（偏好可能没有保存，请重新读取）。
+`host-preferences` 返回 `{revision, values}`，只包含你能修改的偏好。有 `team.settings` 时是自动接受群邀请和 Bot 间协作跳数上限；Host Owner 还有事项并发上限、开发者模式和两个会话可见性开关。`host-preferences-set` 一次保存所有参数，要么全部生效，要么都不生效。传入读到的 `--expected-revision`，期间有人改过就会被拒绝；不传时，命令先读取当前版本。这两个命令也可以通过 Connect 使用。Bot 运行带 `--developer-mode`、`--show-bot-sessions` 或 `--show-review-sessions` 的 `host-preferences-set` 时，必须由 Human 明确回答；其他参数遵循普通审批策略。`settings-set botharness-client` 的补丁修改开发者模式或会话可见性时，同样要由 Human 明确回答。拒绝码：`usage`、`invalid-input`（未知偏好或值超出范围）、`permission-required`、`stale-revision`、`settings-unavailable` 和 `settings-write-failed`（偏好可能没有保存，请重新读取）。
 
 ### 局域网 Bot 协作
 
