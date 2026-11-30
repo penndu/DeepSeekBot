@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import type { DshImTarget } from '../src/features/messaging/dsh-im-types.js';
+import type { DshImTarget } from '../src/messaging/dsh-im-types.js';
 import { createDshImProvider } from '../src/messaging/dsh-im.js';
 import { messagingDefaultsPlatform } from '../src/messaging/defaults.js';
 import {
