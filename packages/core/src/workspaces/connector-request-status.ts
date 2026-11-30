@@ -18,9 +18,14 @@ const statusText = {
 export interface ConnectorRequestStatus {
   kind: keyof typeof statusText;
   delivery: 'queued' | 'delivered' | 'failed' | 'unconfirmed';
+  earlier?: ConnectorRequestStatus;
 }
 
 export function connectorRequestStatusFeedback(status: ConnectorRequestStatus): string {
+  const earlier =
+    status.earlier?.delivery === 'failed'
+      ? 'The Host could not notify the originating conversation about the access request. '
+      : '';
   const subject = status.kind === 'denied' ? 'the refusal' : 'the access request';
   const report = {
     queued: `The Host queued a notice about ${subject} for the originating conversation.`,
@@ -28,7 +33,14 @@ export function connectorRequestStatusFeedback(status: ConnectorRequestStatus): 
     failed: `The Host could not notify the originating conversation about ${subject}.`,
     unconfirmed: `The Host attempted to notify the originating conversation about ${subject}. Delivery is unconfirmed.`,
   }[status.delivery];
+  if (status.kind === 'denied' && status.delivery === 'queued')
+    return (
+      earlier +
+      report +
+      ' It is not delivered yet and may fail. If the conversation was not told, you can tell it.'
+    );
   return (
+    earlier +
     report +
     (status.delivery === 'failed' || (status.kind === 'denied' && status.delivery === 'unconfirmed')
       ? ' You can tell the originating conversation.'
@@ -56,7 +68,11 @@ export function connectorOriginStatus(
         statusText[kind],
       );
       if (delivery === undefined) return;
-      const status: ConnectorRequestStatus = { kind, delivery: 'queued' };
+      const status: ConnectorRequestStatus = {
+        kind,
+        delivery: 'queued',
+        ...(tracked.connectorStatus && { earlier: tracked.connectorStatus }),
+      };
       tracked.connectorStatus = status;
       void delivery.then(
         () => {

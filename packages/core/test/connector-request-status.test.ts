@@ -33,3 +33,31 @@ it.each([
     expect(feedback).not.toContain('Do not repeat');
   },
 );
+
+it('keeps an earlier definite send failure when the refusal is still queued', async () => {
+  const tracked: Pick<TrackedCall, 'connectorStatus'> = {};
+  const failed = Promise.reject(new MessagingError('failed'));
+  const deliveries = [failed, new Promise<void>(() => {})];
+  const reply = connectorOriginStatus(
+    tracked,
+    { kind: 'turn', channelId: 'fixture', replyToOrigin: () => deliveries.shift() },
+    'card',
+    undefined,
+  );
+  reply('sent');
+  await failed.catch(() => {});
+  reply('denied');
+  const status = tracked.connectorStatus;
+  if (status === undefined) throw new Error('Missing connector status');
+  const feedback = connectorRequestStatusFeedback(status);
+  expect(feedback).toContain('could not notify the originating conversation about the access');
+  expect(feedback).toContain('If the conversation was not told, you can tell it.');
+  expect(feedback).not.toContain('Do not repeat');
+});
+
+it('lets the Bot tell the chat about a refusal that is only queued', () => {
+  const feedback = connectorRequestStatusFeedback({ kind: 'denied', delivery: 'queued' });
+  expect(feedback).toContain('If the conversation was not told, you can tell it.');
+  expect(feedback).not.toContain('could not notify');
+  expect(feedback).not.toContain('Do not repeat');
+});
