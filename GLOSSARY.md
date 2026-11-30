@@ -1370,6 +1370,76 @@ _Avoid_: call page, call overlay
 The flow that pairs the phone with a Computer or joins a cloud workspace.
 _Avoid_: login, setup wizard
 
+### Delivery and verification
+
+**Authoring Check**:
+A deterministic check the authoring agent runs on its own change while writing it, such as lint or typecheck. It gives fast feedback but is never taken as proof that the change can land.
+_Avoid_: pre-push hook, local CI
+
+**Merge Gate**:
+The single authority that decides whether a queued pull request may land on `main`. It is satisfied only by a passing Verification Run of the Candidate Commit. It doesn't judge review; queueing the pull request is the approval. A result shown on GitHub reflects the Merge Gate; it is not the gate.
+_Avoid_: required check (for the gate itself), green CI
+
+**CI Plan**:
+The set of Verification Jobs a change requires, derived deterministically from the changed paths.
+_Avoid_: test plan, job list
+
+**Verification Job**:
+One deterministic check in a CI Plan whose result is decided by its own exit status and recorded output, never by an agent's account of it.
+_Avoid_: CI step, agent check
+
+**Candidate Commit**:
+The merge of a queued pull request's head onto the current tip of `main`. It is the exact commit that becomes `main` if it passes the Merge Gate; if `main` moves first, a new Candidate Commit is made and checked.
+_Avoid_: PR head (for what is tested), merge ref
+
+**Verification Run**:
+One execution of Verification Jobs against one commit — a Candidate Commit for the Merge Gate, or a tip of `main` for Post-merge Verification — with a recorded result for every selected job.
+_Avoid_: CI run (when the tested commit is unspecified), local CI comment
+
+**Merge Queue**:
+The ordered list of queued pull requests whose Candidate Commits the Merge Gate checks and lands on `main`, one at a time.
+_Avoid_: CI queue, local CI queue
+
+**Post-merge Verification**:
+Verification of commits already on `main`, covering every check that isn't part of the Merge Gate. A deterministic failure is traced to the commit that caused it and reverted; a nondeterministic one raises an alert. It never blocks a merge.
+_Avoid_: nightly CI (when it also runs after each landing)
+
+**Pre-merge Evidence**:
+A recorded result from a real runtime, required before a pull request that changes permissions can be queued. It is bound to the reviewed head and runs outside the Merge Gate; an inconclusive result doesn't count.
+_Avoid_: security gate, manual QA note
+
+**Gate Identity**:
+The dedicated identity under which the Merge Gate reports results and advances `main`. No human or agent uses it.
+_Avoid_: admin bypass, bot token
+
+**Delegated Landing**:
+A landing on `main` of a checked Candidate Commit that Vain pushes in place of the Gate Identity, while the Gate Identity can't advance `main` itself. The Run Ledger records it as delegated.
+_Avoid_: admin merge, manual merge
+
+**Flake Event**:
+A recorded case of a test that failed and then passed on its single rerun within the same Verification Job.
+_Avoid_: retry, flaky pass
+
+**Quarantined Test**:
+A test that a reviewed change, naming its owner, has taken out of the checks that can block or revert. It keeps running and reporting.
+_Avoid_: skipped test, disabled test
+
+**Capacity Pool**:
+The slots of one machine's compute, shared by CI and development work and leased out by rule rather than split in fixed shares.
+_Avoid_: CI machine, heavy slots (for the pool itself)
+
+**Slot Lease**:
+A time-bounded grant of one Capacity Pool slot to a CI job or a development task. Running work keeps its lease until it ends.
+_Avoid_: lock, reservation (for compute)
+
+**Infrastructure Failure**:
+A Verification Job that ended because the machine killed it or ran out of a resource, not because the change is wrong. It never counts against the pull request.
+_Avoid_: flaky failure, CI failure (for this case)
+
+**Run Ledger**:
+The append-only record of Verification Runs and the source of truth for their results. Statuses and comments on GitHub are projections of it.
+_Avoid_: CI log, PR comment (as the record)
+
 ### Native UI components
 
 The iOS workspace switcher uses application-defined retained navigation pages backed by UIKit `UIPageViewController` through an opt-in `PagerView` backend; Workspaces is left of the complete Chats tab shell, followed by the last chat and its profile. Android retains its navigation drawer. See `apps/mobile/DESIGN.md` → iOS workspace panel.

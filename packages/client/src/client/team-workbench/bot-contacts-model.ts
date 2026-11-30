@@ -90,6 +90,17 @@ export function exceptionLists(choices: ExceptionChoices): {
   };
 }
 
+export function changedChoices(
+  from: ExceptionChoices,
+  to: ExceptionChoices,
+): Partial<ExceptionChoices> {
+  return Object.fromEntries(
+    EXCEPTION_CAPABILITIES.filter((capability) => from[capability] !== to[capability]).map(
+      (capability) => [capability, to[capability]],
+    ),
+  );
+}
+
 export function sameChoices(left: ExceptionChoices, right: ExceptionChoices): boolean {
   return EXCEPTION_CAPABILITIES.every((capability) => left[capability] === right[capability]);
 }

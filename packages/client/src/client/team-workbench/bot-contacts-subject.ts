@@ -3,6 +3,7 @@ import { useCallback, useSyncExternalStore } from 'react';
 import { readBotAccessRoles } from '@botharness/host-client/team-roles';
 import { bridgeHost, type BridgeCall } from '../bridge.js';
 import { loadTeamMode } from '../team-bridge.js';
+import { refusalCode } from './external-role-model.js';
 import { botContactsAccess, type BotContactsAccess } from './bot-contacts-model.js';
 import { followRosterRead } from './roster-read.js';
 
@@ -19,6 +20,12 @@ interface Entry {
   readonly listeners: Set<() => void>;
   stop: (() => void) | undefined;
 }
+
+const DENIALS: ReadonlySet<string | undefined> = new Set([
+  'bot-not-found',
+  'permission-required',
+  'member-suspended',
+]);
 
 const entries = new WeakMap<BridgeCall, Map<string, Entry>>();
 
@@ -62,8 +69,10 @@ function subscribe(call: BridgeCall, slug: string, listener: () => void): () => 
       (next) => {
         if (!signal.aborted) publish(entry, next);
       },
-      () => {
-        if (!signal.aborted && entry.state === undefined) publish(entry, 'failed');
+      (error: unknown) => {
+        if (signal.aborted) return;
+        if (DENIALS.has(refusalCode(error))) publish(entry, 'denied');
+        else if (entry.state === undefined) publish(entry, 'failed');
       },
     );
   });
