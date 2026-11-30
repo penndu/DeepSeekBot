@@ -32,7 +32,10 @@ const styles = stylex.create({
     top: 0,
     zIndex: 1100,
     width: 'max-content',
-    maxWidth: '280px',
+    boxSizing: 'border-box',
+    maxWidth: `min(304px, calc(100vw - 2 * ${space.x3}))`,
+    maxHeight: `calc(100vh - 2 * ${space.x3})`,
+    overflowY: 'auto',
     paddingBlock: space.x3,
     paddingInline: space.x4,
     borderRadius: style.radiusMenu,
@@ -75,7 +78,9 @@ export function InfoTip({ label, text }: InfoTipProps): ReactElement {
       node.style.left = `${left - origin.left}px`;
       const below = target.bottom + gap;
       const above = target.top - gap - origin.height;
-      const top = below + origin.height > window.innerHeight && above >= 0 ? above : below;
+      const bottom = Math.max(0, window.innerHeight - origin.height);
+      const top =
+        below + origin.height > window.innerHeight && above >= 0 ? above : Math.min(below, bottom);
       node.style.top = `${top - origin.top}px`;
     };
     place();
