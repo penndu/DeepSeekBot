@@ -85,6 +85,8 @@ export const zh = {
   'environment.signInAgain': '重新登录…',
   'environment.switchAccount': '切换账号…',
   'environment.signOut': '退出登录',
+  'environment.signOutMenu': '退出登录…',
+  'environment.removeMenu': '移除…',
   'environment.signOut.title': '退出 {name}？',
   'environment.signOut.description':
     '这台电脑将不再使用你在这个 Host 上的账号，它的聊天会从这里移除。之后用地址、用户名和密码重新登录即可，不需要新邀请。',
@@ -343,6 +345,8 @@ export const en = {
   'environment.signInAgain': 'Sign in again…',
   'environment.switchAccount': 'Switch account…',
   'environment.signOut': 'Sign out',
+  'environment.signOutMenu': 'Sign out…',
+  'environment.removeMenu': 'Remove…',
   'environment.signOut.title': 'Sign out of {name}?',
   'environment.signOut.description':
     'This computer stops using your account on that Host and its chats are removed here. To come back, sign in with the address, username and password; no new invitation is needed.',

@@ -1264,7 +1264,7 @@ Managed publication targets a dedicated ephemeral ingress bound only to `127.0.0
 
 ### Paired devices
 
-Bot settings → Connections lists paired devices, guides new invitations and revokes a device. `device-requests` reads pending receipts, public keys and full fingerprints without running route checks. The same Devices owner from the CLI:
+Bot settings → Connections & devices lists paired devices, guides new invitations and revokes a device. `device-requests` reads pending receipts, public keys and full fingerprints without running route checks. The same Devices owner from the CLI:
 
 ```bash
 deepseekbot devices
@@ -1419,7 +1419,7 @@ An uncertain write is atomically recorded in a versioned execution index under t
 
 New execution records remain separate from SavedHost credentials. Older open pages cannot safely manage the new index format and fail closed; reload the target browser Client before connection changes or readback. Use a current Client to resolve outstanding records before rolling code back. Never delete unknown execution records to make an older page writable. Legacy referenced operations remain readable.
 
-These commands use the existing selected-Client control channel and the same management adapter as the Connections dialog. Lists expose Host identity, name and actual route observations, never credentials or private keys. `inspect` uses that browser's paired authorization on the target Host to read devices and stoppable routes. `remove` deletes this browser connection only, preserving Host data and grants; `revoke-device` revokes the named device on the target; `stop-route` disables only that target's LAN listener or private Tunnel. Stopping the active route or revoking the current device may interrupt the reply: an unacknowledged action is not a success and needs a fresh status check. Unknown Hosts/routes/devices, stale requests and unconfirmed writes are refused. Account grouping does not rewrite sign-in/sign-out provenance or grant management permissions.
+These commands use the existing selected-Client control channel and the same management adapter as the Connections dialog. Lists expose Host identity, name and actual route observations, never credentials or private keys. `inspect` uses that browser's paired authorization on the target Host to read devices and stoppable routes. `remove` deletes this browser connection only, preserving Host data and grants (**Remove from this browser** in Connections & devices also revokes this browser's own grant; run `revoke-device` first for the same result); `revoke-device` revokes the named device on the target; `stop-route` disables only that target's LAN listener or private Tunnel. Stopping the active route or revoking the current device may interrupt the reply: an unacknowledged action is not a success and needs a fresh status check. Unknown Hosts/routes/devices, stale requests and unconfirmed writes are refused. Account grouping does not rewrite sign-in/sign-out provenance or grant management permissions.
 
 ### Models, usage and activity
 
