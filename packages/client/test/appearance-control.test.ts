@@ -1,6 +1,7 @@
 import { afterEach, expect, it, vi } from 'vitest';
 import { Appearance } from '../src/client/appearance.js';
 import { mountAppearanceControl } from '../src/client/appearance-control.js';
+import { createAppearancePollTick } from '../src/client/appearance-poll-tick.js';
 
 afterEach(() => {
   vi.unstubAllGlobals();
@@ -130,6 +131,74 @@ it('immediately renews a held poll when the Host omits short-poll support', asyn
     expect(calls).toEqual(['register', 'poll', 'reply', 'poll']);
   } finally {
     stop();
+  }
+});
+
+it('keeps polling when the Worker neither ticks nor reports an error', async () => {
+  vi.useFakeTimers();
+  vi.stubGlobal('location', { protocol: 'dsh-app:' });
+  const postMessage = vi.fn();
+  const terminate = vi.fn();
+  vi.stubGlobal(
+    'Worker',
+    class {
+      postMessage = postMessage;
+      terminate = terminate;
+    },
+  );
+  const actions: string[] = [];
+  vi.stubGlobal('fetch', async (_path: string, init: RequestInit) => {
+    const { action } = JSON.parse(String(init.body));
+    actions.push(action);
+    if (action === 'register')
+      return Response.json({ clientId: 'desktop', token: 'lease', shortPoll: true });
+    return Response.json({ command: null });
+  });
+  const stop = mountAppearanceControl(new Appearance(undefined, () => 'light'));
+  try {
+    await vi.advanceTimersByTimeAsync(0);
+    expect(actions).toEqual(['register', 'poll']);
+    expect(postMessage).toHaveBeenCalledTimes(1);
+    await vi.advanceTimersByTimeAsync(4450);
+    expect(actions).toEqual(['register', 'poll', 'poll']);
+    expect(terminate).toHaveBeenCalledTimes(1);
+    await vi.advanceTimersByTimeAsync(2300);
+    expect(actions).toEqual(['register', 'poll', 'poll', 'poll']);
+    expect(postMessage).toHaveBeenCalledTimes(1);
+  } finally {
+    stop();
+  }
+});
+
+it('keeps using the Worker when its tick is queued alongside the page timer', async () => {
+  vi.useFakeTimers();
+  const terminate = vi.fn();
+  const postMessage = vi.fn();
+  vi.stubGlobal(
+    'Worker',
+    class {
+      onmessage: (() => void) | null = null;
+      terminate = terminate;
+
+      postMessage(delay: number) {
+        postMessage(delay);
+        setTimeout(() => setTimeout(() => this.onmessage?.(), delay * 2 - 1), 1);
+      }
+    },
+  );
+  const abort = new AbortController();
+  const tick = createAppearancePollTick(abort.signal);
+  try {
+    const first = tick.wait(2000);
+    await vi.advanceTimersByTimeAsync(4001);
+    await first;
+    const second = tick.wait(2000);
+    expect(postMessage).toHaveBeenCalledTimes(2);
+    expect(terminate).not.toHaveBeenCalled();
+    await vi.advanceTimersByTimeAsync(4001);
+    await second;
+  } finally {
+    abort.abort();
   }
 });
 

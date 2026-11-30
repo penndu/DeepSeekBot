@@ -6,16 +6,18 @@ export function createAppearancePollTick(signal: AbortSignal): {
   let worker: Worker | undefined;
   let workerUnavailable = false;
   let complete: (() => void) | undefined;
-  let timer: ReturnType<typeof setTimeout> | undefined;
 
   const stopWorker = () => {
     workerUnavailable = true;
-    worker?.terminate();
-    worker = undefined;
+    if (worker) {
+      worker.onmessage = null;
+      worker.onerror = null;
+      worker.terminate();
+      worker = undefined;
+    }
   };
   const abort = () => {
     stopWorker();
-    clearTimeout(timer);
     complete?.();
   };
   signal.addEventListener('abort', abort, { once: true });
@@ -45,10 +47,20 @@ export function createAppearancePollTick(signal: AbortSignal): {
         }
       }
       await new Promise<void>((resolve) => {
-        complete = resolve;
+        let timer: ReturnType<typeof setTimeout>;
+        complete = () => {
+          clearTimeout(timer);
+          resolve();
+        };
         try {
           if (worker) {
             worker.postMessage(delay, []);
+            timer = setTimeout(function allowQueuedWorkerTick() {
+              timer = setTimeout(() => {
+                stopWorker();
+                resolve();
+              }, 0);
+            }, delay * 2);
             return;
           }
         } catch {
