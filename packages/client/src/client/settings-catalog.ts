@@ -103,10 +103,14 @@ const ENTRIES: readonly SettingsCatalogEntry[] = [
   entry('messaging', 'message-square', 'botSettings.section.messaging', 'host', OWNER, [
     'settings-set',
   ]),
-  entry('im-apps', 'message-square-share', 'botSettings.section.imApps', 'host', OWNER, [
+  entry(
     'im-apps',
-    'im-bind',
-  ]),
+    'message-square-share',
+    'botSettings.section.imApps',
+    'host',
+    ['im.bind', 'im.bind'],
+    ['im-apps', 'im-bind'],
+  ),
   entry(
     'im-defaults',
     'messages-square',

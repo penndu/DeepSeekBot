@@ -182,6 +182,10 @@ it('shows collaboration blocks on one page, each to the people who may change it
   expect(blocks()).toEqual(['im-defaults']);
   expect(document.querySelector('nav [aria-current]')?.textContent).toBe('IM 与协作');
   expect(document.querySelector('[data-settings-readonly]')).toBeNull();
+  Object.assign(viewer, { owner: false, permissions: ['im.bind'] });
+  settings = mount();
+  act(() => settings.open('im-apps'));
+  expect(blocks()).toEqual(['im-apps']);
   Object.assign(viewer, { owner: false, permissions: [] });
   settings = mount();
   act(() => settings.open('im-defaults'));

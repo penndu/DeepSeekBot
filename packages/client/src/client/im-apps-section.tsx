@@ -20,6 +20,7 @@ import { CreateAppForm } from './create-app-form.js';
 import { useMountedResource } from './mounted-resource.js';
 import type { AppSetupDescriptor, ProviderAppSetup } from './provider-app-setup.js';
 import type { ClientStore } from './store.js';
+import { useTeamMember } from './team-state.js';
 import { sameBotNames, useStoreSlice } from './use-client-store.js';
 
 export type ImAppsNotice = 'settings-unavailable';
@@ -91,13 +92,17 @@ export function createImApps({
     unbind: async (app) => {
       if (app.boundBotSlug === undefined || app.bindingId === undefined)
         throw new Error('not-bound');
-      const snapshot = await actions.messagingSnapshot(app.boundBotSlug);
-      const identity = snapshot.identities?.find((candidate) => candidate.id === app.bindingId);
-      if (identity === undefined) throw new Error('binding-missing');
+      let revision = app.bindingRevision;
+      if (revision === undefined) {
+        const snapshot = await actions.messagingSnapshot(app.boundBotSlug);
+        const identity = snapshot.identities?.find((candidate) => candidate.id === app.bindingId);
+        if (identity === undefined) throw new Error('binding-missing');
+        revision = identity.revision;
+      }
       await actions.messagingIdentity(app.boundBotSlug, {
         kind: 'unbind',
-        id: identity.id,
-        expectedRevision: identity.revision,
+        id: app.bindingId,
+        expectedRevision: revision,
       });
     },
     bindCreated: async (botSlug) => {
@@ -136,6 +141,7 @@ export function ImAppsSection({
   store: ClientStore;
   call: BridgeCall;
 }): ReactElement {
+  const member = useTeamMember();
   const bots = useStoreSlice(
     store,
     (state) => state.bots.filter((bot) => !bot.deleted),
@@ -143,7 +149,10 @@ export function ImAppsSection({
   );
   const bindableBots = useStoreSlice(
     store,
-    (state) => state.bots.filter((bot) => !bot.deleted && !bot.paused),
+    (state) =>
+      state.bots.filter(
+        (bot) => !bot.deleted && !bot.paused && (!member || bot.sharedBy === undefined),
+      ),
     sameBotNames,
   );
   const [notice] = useState(() => imApps.takeNotice());
@@ -243,9 +252,11 @@ export function ImAppsSection({
                   {t('imApps.create')}
                 </Button>
               ) : null}
-              <Button variant="outline" size="sm" onClick={imApps.manage}>
-                {t('imApps.manage')}
-              </Button>
+              {member ? null : (
+                <Button variant="outline" size="sm" onClick={imApps.manage}>
+                  {t('imApps.manage')}
+                </Button>
+              )}
             </>
           }
         >
@@ -253,7 +264,7 @@ export function ImAppsSection({
             <Note>{t('imApps.settingsUnavailable')}</Note>
           ) : null}
         </SettingsRow>
-        {imApps.openConnections === undefined ? null : (
+        {member || imApps.openConnections === undefined ? null : (
           <SettingsRow
             title={t('team.imConnections.title')}
             icon={<Icon name="messages-square" />}
@@ -271,7 +282,7 @@ export function ImAppsSection({
         ) : loaded.apps.length === 0 ? (
           <SettingsRow
             title={t('imApps.empty')}
-            description={t('imApps.emptyHint')}
+            description={t(member ? 'imApps.memberEmptyHint' : 'imApps.emptyHint')}
             control={
               canCreate ? (
                 <Button
