@@ -13,6 +13,7 @@ import { homedir, tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 
+import { packageManager } from '../../../package.json';
 import {
   bwrapArgs,
   probeConfinement,
@@ -585,12 +586,78 @@ describe.skipIf(!status.filesystem)('member Bot Shell under bwrap', () => {
         'git init -q',
         'npm install --offline --ignore-scripts --no-audit',
         'npm run build',
-        'pnpm install --offline --ignore-scripts',
-        'pnpm run build',
         'python3 -m venv --without-pip .venv',
         '.venv/bin/python --version',
       ].join('\n'),
       { TMPDIR: staging },
+    );
+    expect(result.status, result.stderr).toBe(0);
+  });
+
+  it('runs pinned pnpm offline with a relocated Host temp directory', ({ skip }) => {
+    const f = fixture(root);
+    const staging = join(root, 'pnpm-staging');
+    const workspace = join(f.work.alpha, 'pnpm-fixture');
+    mkdirSync(staging, { recursive: true });
+    mkdirSync(workspace, { recursive: true });
+    writeFileSync(
+      join(workspace, 'package.json'),
+      JSON.stringify({
+        name: 'pnpm-fixture',
+        packageManager,
+        scripts: { build: 'node --version' },
+      }),
+    );
+
+    const [version = ''] = packageManager.slice('pnpm@'.length).split('+');
+    const corepackHome =
+      process.env['COREPACK_HOME'] ??
+      join(process.env['XDG_CACHE_HOME'] || join(homedir(), '.cache'), 'node', 'corepack');
+    const cachedInstall = join(corepackHome, 'v1', 'pnpm', version);
+    const cachedPnpm = join(cachedInstall, 'bin', 'pnpm.mjs');
+    const offlineEnv = {
+      COREPACK_ENABLE_NETWORK: '0',
+      COREPACK_HOME: join(workspace, 'empty-corepack-cache'),
+      npm_config_manage_package_manager_versions: 'false',
+    };
+    const isPinnedPnpm = (command: string, args: string[]) => {
+      const probe = spawnSync(command, [...args, '--version'], {
+        cwd: workspace,
+        encoding: 'utf8',
+        env: { ...process.env, ...offlineEnv },
+        timeout: 5_000,
+        shell: false,
+        windowsHide: true,
+      });
+      return probe.status === 0 && probe.stdout.trim() === version;
+    };
+    const cached = isPinnedPnpm(process.execPath, [cachedPnpm]);
+    if (!cached && !isPinnedPnpm('pnpm', [])) {
+      skip(`No offline ${packageManager} in the local Corepack cache or on PATH`);
+      return;
+    }
+
+    const pnpm = cached ? 'node "$BH_TEST_PNPM_ENTRY"' : 'pnpm';
+    const result = run(
+      'ada-chat',
+      workspace,
+      [
+        'set -e',
+        'cd "$BH_TEST_PNPM_WORKSPACE"',
+        `${pnpm} install --offline --ignore-scripts`,
+        `${pnpm} run build`,
+      ].join('\n'),
+      {
+        ...offlineEnv,
+        BH_TEST_PNPM_WORKSPACE: workspace,
+        TMPDIR: staging,
+        ...(cached
+          ? {
+              BH_TEST_PNPM_ENTRY: cachedPnpm,
+              PATH: `${cachedInstall}:${process.env['PATH'] ?? ''}`,
+            }
+          : {}),
+      },
     );
     expect(result.status, result.stderr).toBe(0);
   });
