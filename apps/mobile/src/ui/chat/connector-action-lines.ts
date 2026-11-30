@@ -7,6 +7,7 @@ import {
   connectorActionOther,
   connectorActionRows,
   connectorActionShortened,
+  connectorActionUnread,
 } from '@botharness/host-client/shared/connector-action';
 
 import { locale, t } from '../strings';
@@ -60,6 +61,7 @@ export function connectorActionLines(
       ? []
       : [{ key: 'omitted', value: t.action.inFullCall(summary.omitted) }]),
     ...(other === 0 ? [] : [{ key: 'other', value: t.action.other(other) }]),
+    ...(connectorActionUnread(summary) ? [{ key: 'unread', value: t.action.unread }] : []),
     ...(connectorActionShortened(summary) ? [{ key: 'shortened', value: t.action.shortened }] : []),
   ];
 }

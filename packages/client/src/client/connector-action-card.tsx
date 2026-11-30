@@ -123,8 +123,11 @@ export function ConnectorActionSubject({
                 <bdi>{connectorActionTitle(action, t)}</bdi>
               </span>
             ) : null}
+            {action.incomplete === true ? (
+              <span {...stylex.props(styles.caption)}>{t('approval.action.unread')}</span>
+            ) : null}
             {rows.length === 0 ? (
-              titled ? null : (
+              titled || action.incomplete === true ? null : (
                 <span {...stylex.props(styles.caption)}>{t('approval.action.noFields')}</span>
               )
             ) : (

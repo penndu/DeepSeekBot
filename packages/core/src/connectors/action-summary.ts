@@ -237,7 +237,20 @@ function actionName(slug: string, service: string): string {
   return line(words.charAt(0).toUpperCase() + words.slice(1), NAME_LENGTH).value;
 }
 
-function action(slug: string, service: string, app: string, fields: Fields): ConnectorAction {
+function leaves(value: unknown): number {
+  const parts = Array.isArray(value) ? value : record(value);
+  if (parts === undefined) return 1;
+  const values: unknown[] = Object.values(parts);
+  return values.length === 0 ? 1 : values.reduce<number>((total, part) => total + leaves(part), 0);
+}
+
+function action(
+  slug: string,
+  service: string,
+  app: string,
+  fields: Fields,
+  incomplete = false,
+): ConnectorAction {
   const verb = Object.hasOwn(VERBS, slug) ? VERBS[slug] : undefined;
   return {
     service,
@@ -246,6 +259,7 @@ function action(slug: string, service: string, app: string, fields: Fields): Con
     ...(verb === undefined ? {} : { verb }),
     fields: fields.list(),
     other: fields.other,
+    ...(incomplete ? { incomplete: true } : {}),
   };
 }
 
@@ -280,8 +294,12 @@ export function composioActionSummary(
   return {
     actions: slugs.slice(0, ACTION_LIMIT).map((slug, index) => {
       const service = serviceFor(slug, context.services) ?? slug.split('_', 1)[0]!.toLowerCase();
-      const { account, ...rest } = record(record(tools[index])?.['arguments']) ?? {};
+      const entry = record(tools[index]) ?? {};
+      const input = record(entry['arguments']);
+      const incomplete = Object.hasOwn(entry, 'arguments') && input === undefined;
+      const { account, ...rest } = input ?? {};
       const fields = new Fields();
+      if (incomplete) fields.other += leaves(entry['arguments']);
       const accounts = context.accounts.filter((entry) => entry.service === service);
       const selected =
         account === undefined && accounts.length === 1
@@ -290,7 +308,7 @@ export function composioActionSummary(
       if (selected !== undefined) fields.text('account', selected.label);
       else if (typeof account === 'string') fields.text('account', account);
       fields.collect(rest);
-      return action(slug, service, context.appName(service), fields);
+      return action(slug, service, context.appName(service), fields, incomplete);
     }),
     omitted: Math.max(0, slugs.length - ACTION_LIMIT),
   };

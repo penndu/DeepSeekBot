@@ -37,6 +37,15 @@ describe('connector actions for every client', () => {
       );
   });
 
+  it('keeps the incomplete mark of an action through the reader', () => {
+    expect(
+      approvalContent({
+        ...request,
+        connectorAction: { actions: [{ ...action, incomplete: true }], omitted: 0 },
+      })?.connectorAction?.actions[0]?.incomplete,
+    ).toBe(true);
+  });
+
   it('counts a field this client cannot read instead of hiding it', () => {
     expect(
       approvalContent({
@@ -74,6 +83,7 @@ describe('connector actions for every client', () => {
   it('reports when the full call holds more than the card', () => {
     expect(connectorActionIncomplete({ actions: [action], omitted: 0 })).toBe(false);
     for (const summary of [
+      { actions: [{ ...action, incomplete: true as const }], omitted: 0 },
       { actions: [action], omitted: 1 },
       { actions: [{ ...action, other: 1 }], omitted: 0 },
       {

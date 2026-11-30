@@ -66,9 +66,14 @@ export function connectorActionShortened(summary: ConnectorActionSummary): boole
   return summary.actions.some(({ fields }) => fields.some(({ truncated }) => truncated === true));
 }
 
+export function connectorActionUnread(summary: ConnectorActionSummary): boolean {
+  return summary.actions.some(({ incomplete }) => incomplete === true);
+}
+
 export function connectorActionIncomplete(summary: ConnectorActionSummary): boolean {
   return (
     summary.omitted > 0 ||
+    connectorActionUnread(summary) ||
     connectorActionOther(summary) > 0 ||
     connectorActionShortened(summary) ||
     summary.actions.some(({ fields }) => fields.some(({ omitted }) => (omitted ?? 0) > 0))

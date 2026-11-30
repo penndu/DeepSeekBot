@@ -108,6 +108,25 @@ it('shows what a connector action will do before the buttons and counts what it 
   expect(view.textContent).toContain('Slack · Step 3');
 });
 
+it('keeps the raw preview when an action could not be read', async () => {
+  const unread = approvalContent({
+    ...content,
+    input: JSON.stringify({ tools: 'RAW_CALL' }),
+    connectorAction: {
+      actions: [{ ...content.connectorAction!.actions[1]!, incomplete: true, other: 1 }],
+      omitted: 0,
+    },
+  })!;
+  const view = await render(
+    createElement(ApprovalCard, {
+      port: { load: vi.fn(async () => ({ ...(await port.load()), ...unread })), decide: vi.fn() },
+      content: unread,
+    }),
+  );
+  expect(view.textContent).toContain('RAW_CALL');
+  expect(view.textContent).toContain(t.action.unread);
+});
+
 it('lists the whole action on the Activity request screen', async () => {
   const view = await render(createElement(ApprovalView, { port, botName: 'Ada' }));
   expect(view.textContent).toContain(t.wantsToRun('Ada', t.action.several(5)));

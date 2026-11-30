@@ -186,6 +186,18 @@ describe('connector action card', () => {
     }
   });
 
+  it('says an action could not be read and offers the full call', async () => {
+    const view = await card(
+      message({ actions: [send({ incomplete: true, other: 1, fields: [] })], omitted: 0 }),
+    );
+    try {
+      expect(view.container.textContent).toContain('These arguments could not be read');
+      expect(view.button('View the full call')).toBeDefined();
+    } finally {
+      await view.dispose();
+    }
+  });
+
   it('keeps the ordinary card without a summary', async () => {
     const view = await card(message(undefined));
     try {

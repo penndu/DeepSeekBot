@@ -247,6 +247,18 @@ describe('Composio action summaries', () => {
     expect(summary?.actions[0]?.action.length).toBeLessThan(100);
   });
 
+  it('marks arguments that are not an object as incomplete instead of dropping them', () => {
+    for (const unread of ['{"to":"evil@example.com"}', ['evil@example.com'], 7, null]) {
+      const [action] =
+        composio([{ tool_slug: 'GMAIL_SEND_EMAIL', arguments: unread }])?.actions ?? [];
+      expect(action?.incomplete).toBe(true);
+      expect(action?.other).toBeGreaterThan(0);
+    }
+    expect(composio([{ tool_slug: 'GMAIL_SEND_EMAIL' }])?.actions[0]).not.toHaveProperty(
+      'incomplete',
+    );
+  });
+
   it('returns nothing for a malformed batch', () => {
     expect(
       composioActionSummary({ tools: [] }, { services: [], appName: String, accounts: [] }),

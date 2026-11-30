@@ -38,6 +38,7 @@ export interface ConnectorAction {
   verb?: ConnectorActionVerb;
   fields: ConnectorActionField[];
   other: number;
+  incomplete?: true;
 }
 
 export interface ConnectorActionSummary {
@@ -100,6 +101,7 @@ function parseAction(value: unknown): ConnectorAction | undefined {
     ...(verb === undefined ? {} : { verb }),
     fields,
     other: row['other'] + unread,
+    ...(row['incomplete'] === true ? { incomplete: true } : {}),
   };
 }
 

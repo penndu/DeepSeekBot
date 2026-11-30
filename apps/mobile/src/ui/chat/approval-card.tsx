@@ -24,7 +24,10 @@ import { Button } from '../primitives/button';
 import { errorText } from '../request-parts';
 import { haptic } from '../haptics';
 import { useStrings, t, locale } from '../strings';
-import { visibleInput } from '@botharness/host-client/shared/connector-action';
+import {
+  connectorActionUnread,
+  visibleInput,
+} from '@botharness/host-client/shared/connector-action';
 import { ConnectorActionDetails } from './connector-action-details';
 import { connectorActionSentence } from './connector-action-lines';
 import {
@@ -504,10 +507,18 @@ function ApprovalCardContent({
             ? { error: phase.error }
             : {})}
         busy={phase.kind === 'loading' && resolution === undefined}
-        {...(action !== undefined || first === undefined || first.value === ''
+        {...((action !== undefined && !connectorActionUnread(action)) ||
+        first === undefined ||
+        first.value === ''
           ? {}
           : {
-              preview: <CardPreview text={first.value} mono maxLines={2} />,
+              preview: (
+                <CardPreview
+                  text={action === undefined ? first.value : visibleInput(first.value)}
+                  mono
+                  maxLines={2}
+                />
+              ),
             })}
         details={
           <>
