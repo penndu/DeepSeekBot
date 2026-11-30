@@ -49,7 +49,14 @@ export interface ConnectorActionSummary {
   actions: ConnectorAction[];
   omitted: number;
   other?: number;
+  unavailable?: true;
 }
+
+export const UNAVAILABLE_CONNECTOR_ACTION: ConnectorActionSummary = {
+  actions: [],
+  omitted: 0,
+  unavailable: true,
+};
 
 export function connectorActionApps(summary: ConnectorActionSummary): string[] {
   return [...new Set(summary.actions.map(({ app }) => app))];
@@ -115,7 +122,7 @@ function parseAction(value: unknown): ConnectorAction | undefined {
   };
 }
 
-export function parseConnectorActionSummary(value: unknown): ConnectorActionSummary | undefined {
+function parseSummary(value: unknown): ConnectorActionSummary | undefined {
   const row = record(value);
   if (!Array.isArray(row?.['actions']) || !count(row['omitted'])) return undefined;
   const actions = row['actions'].flatMap((entry) => parseAction(entry) ?? []);
@@ -123,4 +130,8 @@ export function parseConnectorActionSummary(value: unknown): ConnectorActionSumm
   const other = row['other'];
   if (other !== undefined && !count(other)) return undefined;
   return { actions, omitted: row['omitted'], ...(other === undefined ? {} : { other }) };
+}
+
+export function parseConnectorActionSummary(value: unknown): ConnectorActionSummary | undefined {
+  return value === undefined ? undefined : (parseSummary(value) ?? UNAVAILABLE_CONNECTOR_ACTION);
 }

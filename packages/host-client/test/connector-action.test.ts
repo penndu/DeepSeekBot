@@ -19,7 +19,7 @@ const action: ConnectorAction = {
 const request = { toolName: 'google_gmail_send', role: 'orchestrator', cwd: '/qa', input: '{}' };
 
 describe('connector actions for every client', () => {
-  it('keeps a valid summary and drops a malformed one to the ordinary card', () => {
+  it('keeps a valid summary and reads a malformed one as unavailable', () => {
     const connectorAction = { actions: [action], omitted: 0 };
     expect(
       approvalContent({ ...request, connectorAction: { ...connectorAction, extra: 1 } })
@@ -33,9 +33,12 @@ describe('connector actions for every client', () => {
       { actions: [action], omitted: -1 },
       { actions: [action], omitted: 0, other: 'x' },
     ])
-      expect(approvalContent({ ...request, connectorAction: malformed })).not.toHaveProperty(
-        'connectorAction',
-      );
+      expect(approvalContent({ ...request, connectorAction: malformed })?.connectorAction).toEqual({
+        actions: [],
+        omitted: 0,
+        unavailable: true,
+      });
+    expect(approvalContent(request)).not.toHaveProperty('connectorAction');
   });
 
   it('keeps the incomplete mark of an action through the reader', () => {
@@ -103,6 +106,12 @@ describe('connector actions for every client', () => {
     ).toHaveLength(2);
   });
 
+  it('does not read an end alone as a start', () => {
+    expect(
+      connectorActionRows({ ...action, fields: [{ key: 'end', values: ['b'] }] }, 'en')[0]?.values,
+    ).toEqual(['– b']);
+  });
+
   it('keeps every value when a start or end repeats', () => {
     expect(
       connectorActionRows(
@@ -121,6 +130,7 @@ describe('connector actions for every client', () => {
   it('reports when the full call holds more than the card', () => {
     expect(connectorActionIncomplete({ actions: [action], omitted: 0 })).toBe(false);
     for (const summary of [
+      { actions: [], omitted: 0, unavailable: true as const },
       { actions: [{ ...action, incomplete: true as const }], omitted: 0 },
       { actions: [action], omitted: 0, other: 1 },
       { actions: [action], omitted: 1 },

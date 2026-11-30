@@ -25,6 +25,7 @@ function actionTitle(action: ConnectorAction): string {
 }
 
 export function connectorActionSentence(summary: ConnectorActionSummary): string {
+  if (summary.unavailable === true) return t.action.useApp;
   const count = connectorActionCount(summary);
   const only = summary.actions[0];
   return count === 1 && only !== undefined ? actionTitle(only) : t.action.several(count);

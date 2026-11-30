@@ -48,6 +48,7 @@ export function connectorActionSentence(
   summary: ConnectorActionSummary,
   t: BotHarnessTranslate,
 ): string {
+  if (summary.unavailable === true) return t('approval.action.useApp');
   const [only, ...rest] = summary.actions;
   return only !== undefined && rest.length === 0 && summary.omitted === 0
     ? connectorActionTitle(only, t)
@@ -143,6 +144,9 @@ export function ConnectorActionSubject({
           </div>
         );
       })}
+      {summary.unavailable === true ? (
+        <span {...stylex.props(styles.caption)}>{t('approval.action.unread')}</span>
+      ) : null}
       {shown.length === summary.actions.length ? null : (
         <MoreButton
           count={summary.actions.length - shown.length}

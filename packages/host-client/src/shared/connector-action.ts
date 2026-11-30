@@ -59,14 +59,14 @@ function timeValues(
   end: readonly string[],
   locale: string | undefined,
 ): string[] {
-  if (start.length > 1 || end.length > 1)
-    return [...start, ...end.map((value) => `– ${value}`)].flatMap((value) =>
-      value === '' ? [] : [value],
-    );
-  const given = [...start, ...end];
-  const raw = given.join(' – ');
-  if (raw === '') return [];
-  const formatted = given.map((value) => formatTime(value, locale)).join(' – ');
+  if (start.length > 1 || end.length > 1) return [...start, ...end.map((value) => `– ${value}`)];
+  if (start.length + end.length === 0) return [];
+  const span = (values: (value: string) => string) =>
+    start.length === 0
+      ? `– ${end.map(values).join('')}`
+      : [...start, ...end].map(values).join(' – ');
+  const raw = span((value) => value);
+  const formatted = span((value) => formatTime(value, locale));
   return formatted === raw ? [raw] : [formatted, raw];
 }
 
@@ -100,11 +100,14 @@ export function connectorActionShortened(summary: ConnectorActionSummary): boole
 }
 
 export function connectorActionUnread(summary: ConnectorActionSummary): boolean {
-  return summary.actions.some(({ incomplete }) => incomplete === true);
+  return (
+    summary.unavailable === true || summary.actions.some(({ incomplete }) => incomplete === true)
+  );
 }
 
 export function connectorActionIncomplete(summary: ConnectorActionSummary): boolean {
   return (
+    summary.unavailable === true ||
     summary.omitted > 0 ||
     connectorActionUnread(summary) ||
     connectorActionOther(summary) > 0 ||

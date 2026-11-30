@@ -8,6 +8,7 @@ function connectorText(
   request: NonNullable<ChannelMessage['toolApprovalRequest']>,
   t: BotHarnessTranslate,
 ): string | undefined {
+  if (request.connectorAction?.unavailable === true) return t('approval.preview.useApp');
   if (request.connectorAction !== undefined)
     return t('approval.preview.use', {
       name: connectorActionApps(request.connectorAction).join(t('approval.preview.join')),

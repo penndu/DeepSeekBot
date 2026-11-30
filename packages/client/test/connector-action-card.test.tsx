@@ -213,6 +213,34 @@ describe('connector action card', () => {
     }
   });
 
+  it('keeps the approval and the full call when the summary is unavailable', async () => {
+    const unavailable = { actions: [], omitted: 0, unavailable: true as const };
+    const view = await card(message(unavailable));
+    try {
+      expect(view.container.querySelector('.bh-tool-approval-sentence')?.textContent).toBe(
+        'Use a connected app',
+      );
+      expect(view.container.textContent).not.toContain('Only reads mail');
+      expect(view.button('Allow once')?.disabled).toBe(false);
+      await act(async () => view.button('View the full call')!.click());
+      expect(view.container.querySelector('pre')?.textContent).toContain('Only reads mail');
+      expect(toolApprovalText(message(unavailable), enTranslate as never)).toBe(
+        'Asks to use an app',
+      );
+      expect(
+        parseChannelMessage({
+          ...message(unavailable),
+          toolApprovalRequest: {
+            ...message(unavailable).toolApprovalRequest,
+            connectorAction: { actions: 'x' },
+          },
+        })?.toolApprovalRequest?.connectorAction,
+      ).toEqual(unavailable);
+    } finally {
+      await view.dispose();
+    }
+  });
+
   it('keeps the ordinary card without a summary', async () => {
     const view = await card(message(undefined));
     try {

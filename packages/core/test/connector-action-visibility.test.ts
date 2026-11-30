@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it } from 'vitest';
 import { randomUUID } from 'node:crypto';
 
+import type { ConnectorActionSummary } from '@botharness/host-protocol/connector-action';
 import type { ChannelMessage } from '../src/channels/channel.js';
 import { googleActionSummary } from '../src/connectors/action-summary.js';
 import { OWNER_HUMAN_CONTEXT as owner } from '../src/humans/context.js';
@@ -19,7 +20,10 @@ const args = {
 const hidden = [...Object.values(args), 'Send email', 'connectorAction'];
 const summary = googleActionSummary('google_gmail_send', args, args.account)!;
 
-async function request(f: ReturnType<typeof fixture>) {
+async function request(
+  f: ReturnType<typeof fixture>,
+  connectorAction: ConnectorActionSummary = summary,
+) {
   const message: ChannelMessage = {
     id: randomUUID(),
     at: new Date().toISOString(),
@@ -33,7 +37,7 @@ async function request(f: ReturnType<typeof fixture>) {
       cwd: '/',
       input: JSON.stringify(args),
       externalDecision: 'each-use',
-      connectorAction: summary,
+      connectorAction,
     },
   };
   await f.channels.appendMessage(owner, f.group.id, message);
@@ -98,5 +102,19 @@ describe('connector action visibility', () => {
     ).pending(owner).items;
     expect(item).toMatchObject({ preview: 'Gmail' });
     expect(item).not.toHaveProperty('categoryId');
+  });
+
+  it('keeps the restricted notification when the summary is unavailable', async () => {
+    const f = fixture();
+    const message = await request(f, { actions: [], omitted: 0, unavailable: true });
+    const [item] = activityListPushSource(
+      f.attention,
+      () => 'Alice Bot',
+      (channel, id) => f.channels.message(channel, id)?.toolApprovalRequest,
+    ).pending(owner).items;
+    expect(item).toMatchObject({ kind: 'approval', messageId: message.id });
+    expect(item).not.toHaveProperty('categoryId');
+    expect(item).not.toHaveProperty('preview');
+    for (const value of Object.values(args)) expect(JSON.stringify(item)).not.toContain(value);
   });
 });

@@ -127,6 +127,26 @@ it('keeps the raw preview when an action could not be read', async () => {
   expect(view.textContent).toContain(t.action.unread);
 });
 
+it('keeps the approval and the raw preview when the summary is unavailable', async () => {
+  const unavailable = approvalContent({
+    ...content,
+    input: JSON.stringify({ tools: 'RAW_CALL' }),
+    connectorAction: { actions: [], omitted: 0, unavailable: true },
+  })!;
+  const view = await render(
+    createElement(ApprovalCard, {
+      port: {
+        load: vi.fn(async () => ({ ...(await port.load()), ...unavailable })),
+        decide: vi.fn(),
+      },
+      content: unavailable,
+    }),
+  );
+  expect(view.textContent).toContain(t.action.useApp);
+  expect(view.textContent).toContain('RAW_CALL');
+  expect(button(view, t.allowOnce).disabled).toBe(false);
+});
+
 it('lists the whole action on the Activity request screen', async () => {
   const view = await render(createElement(ApprovalView, { port, botName: 'Ada' }));
   expect(view.textContent).toContain(t.wantsToRun('Ada', t.action.several(5)));

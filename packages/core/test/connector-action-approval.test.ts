@@ -132,20 +132,38 @@ describe('connector action approvals', () => {
     }
   });
 
-  it('keeps the ordinary card when an action cannot be summarized', async () => {
+  it('keeps the ordinary card for a tool without a summary', async () => {
     const state = fixture();
-    const summarize = vi.fn(() => {
-      throw new Error('unreadable');
-    });
-    state.broker.track(state.execution(), 'each-use', false, undefined, undefined, {
-      requireExplicitApproval: true,
-      connectorAction: summarize,
-    });
+    state.broker.track(state.execution());
     const answer = state.broker.ask({ agent: state.agent, toolName: 'bash', callId: 'call-1' });
     await vi.waitFor(() => expect(state.messages).toHaveLength(1));
-    expect(summarize).toHaveBeenCalledExactlyOnceWith({ command: 'pwd && ls' });
     expect(state.messages[0]?.toolApprovalRequest).not.toHaveProperty('connectorAction');
     state.broker.close();
-    expect(await answer).toBe('cancelled');
+    await answer;
   });
+
+  it.each(['throws', 'returns nothing'])(
+    'keeps the restricted card when a summary %s',
+    async (mode) => {
+      const state = fixture();
+      const summarize = vi.fn(() => {
+        if (mode === 'throws') throw new Error('unreadable');
+        return undefined;
+      });
+      state.broker.track(state.execution(), 'each-use', false, undefined, undefined, {
+        requireExplicitApproval: true,
+        connectorAction: summarize,
+      });
+      const answer = state.broker.ask({ agent: state.agent, toolName: 'bash', callId: 'call-1' });
+      await vi.waitFor(() => expect(state.messages).toHaveLength(1));
+      expect(summarize).toHaveBeenCalledExactlyOnceWith({ command: 'pwd && ls' });
+      expect(state.messages[0]?.toolApprovalRequest?.connectorAction).toEqual({
+        actions: [],
+        omitted: 0,
+        unavailable: true,
+      });
+      state.broker.close();
+      expect(await answer).toBe('cancelled');
+    },
+  );
 });

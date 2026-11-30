@@ -147,7 +147,10 @@ it('pairs a Discord DM for management and decides an approval by text', async ()
   expect(f.replies.mock.calls.at(-1)![3]).toMatchObject({ standalone: true });
 });
 
-it('sends only the app name of a connector action to an external chat', async () => {
+it.each([
+  ['the app name', googleActionSummary],
+  ['no details', () => undefined],
+] as const)('sends only %s of a connector action to an external chat', async (shown, summarize) => {
   const f = await fixture();
   await f.text('/pair');
   const pairing = f.core.externalMessaging.pairing.list('ada')[0]!;
@@ -184,12 +187,16 @@ it('sends only the app name of a connector action to an external chat', async ()
     undefined,
     {
       requireExplicitApproval: true,
-      connectorAction: (approved) => googleActionSummary('google_gmail_send', approved),
+      connectorAction: (approved) => summarize('google_gmail_send', approved),
     },
   );
   const answer = owner.ask({ agent, toolName: 'google_gmail_send', callId: 'call-1' });
   await vi.waitFor(() =>
-    expect(f.replies.mock.calls.some((call) => String(call[2]).includes('Gmail'))).toBe(true),
+    expect(
+      f.replies.mock.calls.some((call) =>
+        String(call[2]).includes(shown === 'the app name' ? 'Gmail' : 'google_gmail_send'),
+      ),
+    ).toBe(true),
   );
   for (const call of f.replies.mock.calls)
     for (const value of Object.values(args)) expect(JSON.stringify(call)).not.toContain(value);
