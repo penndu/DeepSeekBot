@@ -1,4 +1,6 @@
 export const DEVICE_GATEWAY_PREFIX = '/botharness-device';
+export const UNPAIR_PATH = '/botharness-device/unpair';
+
 export function encryptedGatewayPathAllowed(path: string): boolean {
   if (
     !path.startsWith('/botharness-device/') ||
@@ -30,7 +32,7 @@ export function encryptedGatewayPathAllowed(path: string): boolean {
     name.startsWith('/botharness-device/push/') ||
     name === '/botharness-device/team/device-password' ||
     name === '/botharness-device/feed-read' ||
-    name === '/botharness-device/unpair' ||
+    name === UNPAIR_PATH ||
     name === '/botharness-device/devices/remove'
   );
 }

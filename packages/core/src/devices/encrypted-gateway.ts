@@ -34,7 +34,7 @@ import {
   type ComputerUnlockOwner,
 } from '../../../computer/src/unlock-contract.js';
 import { dispatchComputerUnlock } from './computer-unlock-channel.js';
-import { encryptedGatewayPathAllowed } from './encrypted-gateway-path.js';
+import { encryptedGatewayPathAllowed, UNPAIR_PATH } from './encrypted-gateway-path.js';
 import type { CallChannelDiagnostic, CloseTrigger } from './call-channel-diagnostic.js';
 
 export type { CallChannelDiagnostic } from './call-channel-diagnostic.js';
@@ -43,7 +43,6 @@ const BODY_LIMIT = 4 * 1024 * 1024;
 const QUEUE_LIMIT = 20 * 1024 * 1024;
 const DEADLINE = 10_000;
 const ADMISSION_DEADLINE = 30_000;
-const UNPAIR_PATH = '/botharness-device/unpair';
 const UNPAIR_DEADLINE = 2_000;
 const field = (input: Record<string, unknown>, name: string): string | undefined =>
   typeof input[name] === 'string' ? input[name] : undefined;
