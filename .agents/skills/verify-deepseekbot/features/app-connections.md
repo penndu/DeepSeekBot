@@ -9,6 +9,10 @@
 - `packages/client/src/client/bot-connectors-section.tsx`
 - `packages/client/src/client/features/connectors/*.ts`
 - `packages/client/src/client/connector-request-card.tsx`
+- `packages/client/src/client/connector-action-card.tsx`
+- `packages/host-client/src/shared/connector-action.ts`
+- `packages/host-protocol/src/connector-action.ts`
+- `apps/mobile/src/ui/chat/connector-action-*.ts*`
 - `packages/host-client/src/connectors.ts`
 - `packages/host-client/src/shared/connector-request.ts`
 - `apps/mobile/src/ui/chat/bot-connector-settings.tsx`
@@ -30,6 +34,7 @@
 - Google Workspace (Owner's own OAuth client): a **Google Workspace › OAuth client** row (Set up / Connect) and an **Own Google client** source in Connect an app. Both open the Connect Google Workspace sheet: step 1 shows the APIs to enable, the redirect URI with a copy button, the In production / Internal limits and the Client ID and Client secret fields (Save client); step 2 takes a Name and **Sign in with Google**. A Google account whose Bot holds Read and write while Google consent is still Read shows **Allow writing**, which reconnects with the write scopes.
 - Each Bot's App connections entry: one select per shared or Bot-own account (No access / Read / Read and write). An unused one-time grant shows as "Just this once (Read)"; No access revokes it. Another Bot's own accounts are hidden.
 - Chat card for `connector_request` (category **App connection**): the account label, identity, Read or Read and write, shared or the Bot's own, and the Bot's reason, then **Turn on for this Bot** / **Just this once** / **No**. The Host Owner sees and decides the routed card in the private DM. The card shows the originating conversation and a Host-set requester label: You (Owner), Member, Outside sender, Several people or Unknown sender. A member's username and self-chosen display name follow the Member label. A turn that mixed conversations shows Several conversations and no requester. When the Bot asks with a `service` and no account fits, **Connect in Settings** opens Settings › App connections. The grant buttons appear once one account of that service connects.
+- Approval card for a Google or Composio write (category **App connection**): a title such as **Gmail · Send email**, then Account, To, Cc, Bcc, Subject, Title, Time, Attendees and the opening of the Message. A Composio batch lists each action; writes first; every recipient shows, **Show N more** expands further actions, **Unusual characters** marks a non-ASCII address, **Other fields** names the remaining argument keys and **Batch settings** the batch’s own, and **View the full call** opens the exact arguments in one tap. An account that the selectors don’t settle reads “The account is unclear”, and the Host refuses such a call before it asks. The Channel row reads “Asks to use your Gmail”; a masked viewer, a notification and an external chat never get the fields.
 - iOS/Android: the same card is decided in place (`connector-turn-on`, `connector-once`, `approval-deny`); the Bot profile has an App connections section with one switch per account (on grants Read, off revokes). Adding accounts stays on the computer.
 - Bot tools `connector_catalog` (read) and `connector_request` (always a Human approval card). The `mcp__composio__*` guard refuses ungranted services, writes under a Read grant, remote workbench/bash tools and calls after revocation.
 - The Host posts a short status when the accepted events identify one live Group or external IM conversation. The card goes to the Host Owner's private DM. Both grant choices resume the original Session. **No** queues a refusal while the origin is live.

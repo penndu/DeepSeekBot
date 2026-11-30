@@ -25,7 +25,7 @@ it('accepts an older card without treating the Bot reason as an origin', () => {
 it('bounds and cleans the optional origin before using it in a card', () => {
   const group = origin({
     kind: 'group',
-    name: 'Group‮\nname',
+    name: 'Group\u202e\nname',
     requester: { kind: 'member', name: 'a'.repeat(300), username: 'lin', humanId: 'private' },
     internalId: 'not-for-display',
   });
@@ -34,23 +34,26 @@ it('bounds and cleans the optional origin before using it in a card', () => {
     name: 'Group name',
     requester: { kind: 'member', name: 'a'.repeat(128), username: 'lin' },
   });
-  expect(connectorRequestOriginText(group, 'en')).toBe('From Group · ⁨Group name⁩');
-  expect(connectorRequestOriginText(group, 'zh')).toBe('来自群聊 · ⁨Group name⁩');
+  expect(connectorRequestOriginText(group, 'en')).toBe('From Group · \u2068Group name\u2069');
+  expect(connectorRequestOriginText(group, 'zh')).toBe('来自群聊 · \u2068Group name\u2069');
   expect(
     approvalContent({ ...olderCard, toolName: 'bash', connectorRequestOrigin: group }),
   ).not.toHaveProperty('connectorRequestOrigin');
 });
 
-it.each(['​', '⁢﻿', 'ㅤ', '\u{e0041}', '⠀­', ' ⁠ '])('treats an invisible name as missing', (name) => {
-  expect(connectorOriginLabel(name)).toBeUndefined();
-  expect(
-    origin({ kind: 'group', name, requester: { kind: 'member', name, username: 'lin' } }),
-  ).toEqual({ kind: 'group', requester: { kind: 'member', username: 'lin' } });
-});
+it.each(['\u200b', '\u2062\ufeff', '\u3164', '\u{e0041}', '\u2800\u00ad', ' \u2060 '])(
+  'treats an invisible name as missing',
+  (name) => {
+    expect(connectorOriginLabel(name)).toBeUndefined();
+    expect(
+      origin({ kind: 'group', name, requester: { kind: 'member', name, username: 'lin' } }),
+    ).toEqual({ kind: 'group', requester: { kind: 'member', username: 'lin' } });
+  },
+);
 
 it('removes hidden characters and separators that could imitate another part', () => {
-  expect(connectorOriginLabel('O​w⁠ner')).toBe('Owner');
-  expect(connectorOriginLabel('Lin · You (Owner) • Direct・chat')).toBe(
+  expect(connectorOriginLabel('O\u200bw\u2060ner')).toBe('Owner');
+  expect(connectorOriginLabel('Lin · You (Owner) \u2022 Direct\u30fbchat')).toBe(
     'Lin You (Owner) Direct chat',
   );
 });
@@ -61,8 +64,10 @@ it('puts a Host label before every name', () => {
     name: 'Ada',
     requester: { kind: 'member', name: 'You (Owner)', username: 'lin' },
   });
-  expect(connectorRequesterText(member, 'en')).toBe('Asked by: Member @lin · ⁨You (Owner)⁩');
-  expect(connectorRequesterText(member, 'zh')).toBe('请求者：成员 @lin · ⁨You (Owner)⁩');
+  expect(connectorRequesterText(member, 'en')).toBe(
+    'Asked by: Member @lin · \u2068You (Owner)\u2069',
+  );
+  expect(connectorRequesterText(member, 'zh')).toBe('请求者：成员 @lin · \u2068You (Owner)\u2069');
   const owner = origin({ kind: 'dm', name: 'Ada', requester: { kind: 'owner', name: 'Member' } });
   expect(owner).toEqual({ kind: 'dm', name: 'Ada', requester: { kind: 'owner' } });
   expect(connectorRequesterText(owner, 'en')).toBe('Asked by: You (Owner)');

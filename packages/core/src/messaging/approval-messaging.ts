@@ -11,6 +11,7 @@ import type {
 import { pairedRoute, type BotPairing, type PairingRequest } from './pairing.js';
 import {
   approvalCardActions,
+  approvalOperation,
   approvalStatusLabels,
   savedShellPrefixDetails,
 } from './approval-card.js';
@@ -254,9 +255,7 @@ export function createApprovalMessaging(options: {
           ]
         : []),
       ...(!value.destination && resultText.has(value.id) ? [resultText.get(value.id)!] : []),
-      ...(notice
-        ? [notice.toolName, notice.role, ...(value.destination ? [] : [notice.cwd]), notice.input]
-        : []),
+      ...(notice ? approvalOperation(notice, value.destination !== undefined) : []),
       ...(ruleScope && !value.destination
         ? [
             `Rule scope (execution role, directory, Grant IDs/write revisions) / 规则范围（执行角色、目录、Grant ID／写入版本）:\n${ruleScope}`,

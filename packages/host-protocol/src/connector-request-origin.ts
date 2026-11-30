@@ -1,10 +1,9 @@
+import { INVISIBLE_CHARACTER } from './connector-action.js';
 import type { ConnectorRequester, ConnectorRequestOrigin } from './wire.js';
 
-const INVISIBLE_CHARACTER =
-  '[\\p{Cc}\\p{Cf}\\p{Cs}\\p{Co}\\p{Zl}\\p{Zp}\\u034f\\u115f\\u1160\\u17b4\\u17b5\\u180b-\\u180f\\u2065\\u2800\\u3164\\uffa0\\ufe00-\\ufe0f\\ufff0-\\ufff8\\u{e0000}-\\u{e0fff}]';
 const BREAK = /[\p{Cc}\p{Zl}\p{Zp}]/gu;
 const INVISIBLE = new RegExp(INVISIBLE_CHARACTER, 'gu');
-const SEPARATOR = /[··•‧∙⋅●⸱・･|]/gu;
+const SEPARATOR = /[\u00b7\u0387\u2022\u2027\u2219\u22c5\u25cf\u2e31\u30fb\uff65|]/gu;
 const USERNAME = /^[a-z0-9][a-z0-9._-]{1,31}$/u;
 
 export function connectorOriginLabel(value: unknown): string | undefined {
@@ -96,7 +95,7 @@ const copy = {
   },
 };
 
-const isolated = (name: string) => `⁨${name}⁩`;
+const isolated = (name: string) => `\u2068${name}\u2069`;
 
 export function connectorRequestOriginText(origin: ConnectorRequestOrigin, locale: 'en' | 'zh') {
   const labels = copy[locale];

@@ -14,6 +14,7 @@ import type {
 } from './approval-reviewer.js';
 import type { ToolApprovalActor } from './tool-approval-actor.js';
 import type { ToolEffects } from './tool-effects.js';
+import type { ConnectorActionSummary } from '@botharness/host-protocol/connector-action';
 import type { ConnectorRequestPreview } from '../connectors/service.js';
 import type { ConnectorRequestStatus } from './connector-request-status.js';
 
@@ -58,6 +59,7 @@ export interface ToolApprovalRequestCard {
   botCreatePreview?: BotCreatePreview;
   connectorRequest?: ConnectorRequestPreview;
   connectorRequestOrigin?: ConnectorRequestOrigin;
+  connectorAction?: ConnectorActionSummary;
   allowAlways?: boolean;
 }
 

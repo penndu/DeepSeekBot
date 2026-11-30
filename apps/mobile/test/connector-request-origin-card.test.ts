@@ -69,11 +69,11 @@ it.each([
   [{ kind: 'dm', name: 'Ada', requester: { kind: 'owner' } }, 'Asked by: You (Owner)'],
   [
     { kind: 'group', name: 'Finance', requester: { kind: 'member', name: 'Lin', username: 'lin' } },
-    'Asked by: Member @lin · ⁨Lin⁩',
+    'Asked by: Member @lin · \u2068Lin\u2069',
   ],
   [
     { kind: 'group', name: 'Finance', requester: { kind: 'member', name: 'You (Owner)' } },
-    'Asked by: Member · ⁨You (Owner)⁩',
+    'Asked by: Member · \u2068You (Owner)\u2069',
   ],
   [
     { kind: 'external', name: 'Project', requester: { kind: 'outside' } },
@@ -93,5 +93,5 @@ it('shows the requester class in Chinese', async () => {
   act(() => interfacePreferences.setLanguage('zh'));
   const view = await render({ kind: 'dm', name: 'Ada', requester: { kind: 'owner' } });
   expect(part(view, 'connector-requester')).toBe('请求者：你（Owner）');
-  expect(part(view, 'connector-request-origin')).toBe('来自私聊 · ⁨Ada⁩');
+  expect(part(view, 'connector-request-origin')).toBe('来自私聊 · \u2068Ada\u2069');
 });

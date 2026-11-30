@@ -718,6 +718,7 @@ export interface ToolApprovalRequestCard {
   allowAlways?: boolean;
   connectorRequest?: unknown;
   connectorRequestOrigin?: ConnectorRequestOrigin;
+  connectorAction?: unknown;
 }
 
 export type ToolApprovalOutcome =

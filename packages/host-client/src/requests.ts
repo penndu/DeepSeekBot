@@ -1,6 +1,10 @@
 import { parseConnectorRequestOrigin } from '@botharness/host-protocol/connector-request-origin';
 import type { ConnectorRequestOrigin } from '@botharness/host-protocol/wire';
 import {
+  parseConnectorActionSummary,
+  type ConnectorActionSummary,
+} from '@botharness/host-protocol/connector-action';
+import {
   answerUserQuestion,
   decideToolApproval,
   readToolApprovalStatus,
@@ -62,6 +66,7 @@ export interface ApprovalRequest extends RequestRef {
   canDecide?: boolean;
   connectorRequest?: ConnectorRequestView;
   connectorRequestOrigin?: ConnectorRequestOrigin;
+  connectorAction?: ConnectorActionSummary;
 }
 
 export type ApprovalContent = Pick<
@@ -74,6 +79,7 @@ export type ApprovalContent = Pick<
   | 'effects'
   | 'connectorRequest'
   | 'connectorRequestOrigin'
+  | 'connectorAction'
 >;
 
 export function approvalContent(value: unknown): ApprovalContent | undefined {
@@ -94,9 +100,12 @@ export function approvalContent(value: unknown): ApprovalContent | undefined {
     value.toolName === 'connector_request' && 'connectorRequestOrigin' in value
       ? parseConnectorRequestOrigin(value.connectorRequestOrigin)
       : undefined;
+  const connectorAction =
+    'connectorAction' in value ? parseConnectorActionSummary(value.connectorAction) : undefined;
   return {
     ...(connectorRequest === undefined ? {} : { connectorRequest }),
     ...(connectorRequestOrigin === undefined ? {} : { connectorRequestOrigin }),
+    ...(connectorAction === undefined ? {} : { connectorAction }),
     toolName: value.toolName,
     ...(effects === undefined ? {} : { effects }),
     role: value.role,
@@ -171,6 +180,7 @@ export async function loadApproval(client: HostClient, ref: RequestRef): Promise
     ...(card.connectorRequestOrigin === undefined
       ? {}
       : { connectorRequestOrigin: card.connectorRequestOrigin }),
+    ...(card.connectorAction === undefined ? {} : { connectorAction: card.connectorAction }),
     ...(approval?.masked === false && approval.canDecide === false ? { canDecide: false } : {}),
     status:
       decision !== undefined

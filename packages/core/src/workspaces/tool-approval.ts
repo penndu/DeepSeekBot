@@ -16,6 +16,7 @@ import { engineToolExecution } from './engine-tool-execution.js';
 import type { ToolExecution } from '@deepseek-ai/dsh-tools';
 import type { ApprovalOutcome } from '@deepseek-ai/dsh-user-approval';
 
+import { connectorActionOf, inputOf } from './tool-approval-input.js';
 import type { ChannelMessage } from '../channels/channel.js';
 import { dmChannelId } from '../kernel/channel-ids.js';
 import type { ChannelStore } from '../channels/store.js';
@@ -60,15 +61,6 @@ function callKey(sessionId: string, callId: string): string {
 
 function bounded(set: Set<string>, limit: number): void {
   while (set.size > limit) set.delete(set.values().next().value!);
-}
-
-function inputOf(execution: ToolExecution): string | undefined {
-  try {
-    const input = JSON.stringify(execution.arguments, null, 2);
-    return typeof input === 'string' && input.length > 0 ? input : undefined;
-  } catch {
-    return undefined;
-  }
 }
 
 export class ChannelToolApproval {
@@ -141,6 +133,7 @@ export class ChannelToolApproval {
       authorizationScope?: () => string;
       origin?: ToolApprovalOrigin;
       connectorRequest?: TrackedCall['connectorRequest'];
+      connectorAction?: (args: unknown) => TrackedCall['connectorAction'];
     },
   ): (() => void) | undefined {
     const agent = execution.agent;
@@ -160,6 +153,7 @@ export class ChannelToolApproval {
     const key = callKey(agent.session.id, execution.callId);
     const effects = toolEffects(execution.name, execution.arguments);
     const origin = options?.origin;
+    const connectorAction = connectorActionOf(input, options?.connectorAction);
     const tracked: TrackedCall = {
       ...(origin === undefined ? {} : { origin }),
       agent,
@@ -180,6 +174,7 @@ export class ChannelToolApproval {
       ...(device === undefined ? {} : { device }),
       ...(botCreatePreview === undefined ? {} : { botCreatePreview }),
       ...(options?.connectorRequest && { connectorRequest: options.connectorRequest }),
+      ...(connectorAction && { connectorAction }),
     };
     tracked.scopeKey = this.#currentScope(tracked, owner)!;
     this.#tracked.set(key, tracked);
@@ -382,6 +377,7 @@ export class ChannelToolApproval {
         allowAlways: policy.rememberable,
         ...(tracked.botCreatePreview && { botCreatePreview: tracked.botCreatePreview }),
         ...connectorCardFields(tracked, origin),
+        ...(tracked.connectorAction && { connectorAction: tracked.connectorAction }),
       },
     };
     let resolve!: (outcome: ApprovalOutcome) => void;

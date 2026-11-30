@@ -1,3 +1,4 @@
+import { approvalSummaryText } from './approval-text.js';
 import { Button } from './ds/button.js';
 import { hostLooks } from './host-looks.js';
 import { ActivityEnvironmentBadge } from './activity-environment-badge.js';
@@ -161,7 +162,7 @@ function RemoteActivityDetail({
           t={t}
         />
       ) : (
-        <p>{item.summary}</p>
+        <p>{approvalSummaryText(item, t)}</p>
       )}
       <Button variant="outline" size="sm" onClick={() => void open()}>
         {t('activityList.open')}
