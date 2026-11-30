@@ -30,6 +30,8 @@ A **Computer** is a durable resource of the profile. Every PersonaBot of the pro
 
 **Computer Access** is a per-PersonaBot preference on its record, off by default. When it is on, the Computer tools and guidance are registered only in that Bot's own Sessions. **Computer Authorization** is per Session and Human-owned: the first Computer call in a Session asks the Human, unless the `autoAllowActions` setting is on. Changing the Computer Target revokes earlier grants.
 
+The Host Computer probe owns unsupported platform and architecture evidence. The Client and `computer-status` read the same probe. The Computer Client renders the failure summary and requests the existing diagnostics dialog from the Tobs Client through a Cordis service, so the Computer bundle does not duplicate diagnostics code.
+
 **Audit** records each call's Bot, Session, role, tool, a short summary, outcome and duration. The summary never contains typed text or a screenshot: `type_text` records `chars=N`, and `verify_state` records the predicate length only.
 
 Why: a Bot's value is handing work to another Bot without repeating sign-ins or moving files. Per-Bot desktops, browser profiles, OS users or microVMs would make every Bot sign in again and still could not hide shared credentials. Per-Bot Takeover was rejected because the Human's typing would stay visible to every other Bot.
