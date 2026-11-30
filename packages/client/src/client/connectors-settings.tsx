@@ -264,10 +264,7 @@ export function ConnectorsSettings({
                   ? account.name
                   : `${account.name} · ${account.label}`;
               const signIn = links[account.accountId];
-              const broken =
-                account.status === 'expired' ||
-                account.status === 'failed' ||
-                (account.status === 'pending' && signIn === undefined);
+              const broken = account.status === 'expired' || account.status === 'failed';
               const shared = account.provider === 'mcp' && account.access !== undefined;
               const writeWaiting = googleWriteWaiting(account);
               const extra = [
@@ -309,11 +306,16 @@ export function ConnectorsSettings({
                   }
                   toggleLabel={t('connectors.accounts.details', { name: title })}
                   action={
-                    account.status === 'pending' && signIn !== undefined ? (
+                    account.status === 'pending' ? (
                       <Button
                         variant="outline"
                         size="sm"
-                        onClick={() => window.open(signIn, '_blank', 'noopener,noreferrer')}
+                        disabled={busy}
+                        data-connector-sign-in=""
+                        onClick={() => {
+                          if (signIn === undefined) void reconnect(account.accountId);
+                          else window.open(signIn, '_blank', 'noopener,noreferrer');
+                        }}
                       >
                         {t('connectors.accounts.signIn')}
                       </Button>

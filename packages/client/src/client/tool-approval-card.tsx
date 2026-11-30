@@ -30,6 +30,8 @@ import { approvalCountdown } from './approval-countdown.js';
 import { ApprovalInput } from './approval-input.js';
 import { approvalMemoryEdit, approvalSummary } from '@botharness/host-client/shared/approval-diff';
 import { InfoTip } from './ds/info-tip.js';
+import { ImConnectAction, imConnectPlatform } from './im-connect-action.js';
+import { externalPlatformLabel } from './bridge-source-label.js';
 import { BotCreateApprovalPreview, botCreateArgs } from './bot-create-approval.js';
 import { ApprovalPresetPicker } from './approval-preset-picker.js';
 import type { TemplateActions } from './approval-template-entry.js';
@@ -41,6 +43,8 @@ import type {
 import type { ConnectorRequestChoice } from '@botharness/host-client/shared/connector-request';
 import type { ConnectorActions } from './features/connectors/bridge.js';
 import { ConnectorRequestSubject, connectorRequestOf } from './connector-request-card.js';
+import { ConnectorActionSubject, connectorActionSentence } from './connector-action-card.js';
+import { visibleInput } from '@botharness/host-client/shared/connector-action';
 import { openSettingsSection } from './environment-settings-source.js';
 
 function sourceBlockSentence(
@@ -101,7 +105,8 @@ export function ToolApprovalCard({
     | 'decideToolApproval'
   > &
     TemplateActions &
-    Pick<ConnectorActions, 'connectorRequestDecide' | 'connectors' | 'connectorLogos'>;
+    Pick<ConnectorActions, 'connectorRequestDecide' | 'connectors' | 'connectorLogos'> &
+    Partial<Pick<BridgeActions, 'appSetup' | 'messagingApps' | 'messagingIdentity'>>;
   hostScoped?: boolean;
   channelId?: string | undefined;
   decision?:
@@ -118,6 +123,7 @@ export function ToolApprovalCard({
   const store = useConversationStore();
   const host = useMessageHost()?.client;
   const request = message.toolApprovalRequest!;
+  const imPlatform = imConnectPlatform(request.toolName, request.input);
   const memoryEdit = approvalMemoryEdit(request.toolName, request.input);
   const memoryBot = useClientStore((state) =>
     memoryEdit === undefined
@@ -126,6 +132,7 @@ export function ToolApprovalCard({
   );
   const secretCli = request.toolName === 'secret_cli';
   const connector = connectorRequestOf(request);
+  const { connectorAction } = request;
   const [connectorChoice, setConnectorChoice] = useState<ConnectorRequestChoice>();
   const [busyConnector, setBusyConnector] = useState<ConnectorRequestChoice>();
   const [connectorReady, setConnectorReady] = useState(connector?.account !== undefined);
@@ -409,7 +416,8 @@ export function ToolApprovalCard({
       event.stopPropagation();
       return;
     }
-    if (key === 'y' || (key === 'Enter' && onCard)) decide('allowed-once');
+    if ((key === 'y' || (key === 'Enter' && onCard)) && imPlatform === undefined)
+      decide('allowed-once');
     else if (key === 'n' || key === 'Escape') decide('rejected');
     else if (key === 'a' && canAlwaysAllow) decide('allowed-always-tool');
     else return;
@@ -424,7 +432,7 @@ export function ToolApprovalCard({
       ? botCreateArgs(request.input)
       : undefined;
   const category = t(
-    connector !== undefined
+    connector !== undefined || connectorAction !== undefined
       ? 'approval.category.connector'
       : memoryEdit !== undefined
         ? 'approval.category.memory'
@@ -439,6 +447,10 @@ export function ToolApprovalCard({
                 : 'approval.category.tool',
   );
   const sentence =
+    (connectorAction === undefined ? undefined : connectorActionSentence(connectorAction, t)) ??
+    (imPlatform === undefined
+      ? undefined
+      : t('appSetup.requestPlatform', { platform: externalPlatformLabel(imPlatform, t) })) ??
     (memoryEdit === undefined
       ? undefined
       : t('approval.summaryMemory', { name: memoryBot ?? memoryEdit.target })) ??
@@ -548,9 +560,10 @@ export function ToolApprovalCard({
       <div id={detailsId} {...hooked('bh-tool-approval-details-body', styles.group)}>
         <ApprovalInput
           toolName={request.toolName}
-          input={request.input}
+          input={connectorAction === undefined ? request.input : visibleInput(request.input)}
           t={t}
           caption={summary.description === undefined}
+          whole={connectorAction !== undefined}
           compact={compact}
         />
         <div {...stylex.props(styles.caption)}>
@@ -653,6 +666,14 @@ export function ToolApprovalCard({
               <span {...hooked('bh-tool-approval-sentence', styles.prompt)}>{sentence}</span>
               {preview}
             </Button>
+          )}
+          {connectorAction === undefined ? null : (
+            <ConnectorActionSubject
+              summary={connectorAction}
+              logos={actions.connectorLogos}
+              onShowCall={() => setOpen(true)}
+              t={t}
+            />
           )}
           {botCreate === undefined ? null : (
             <BotCreateApprovalPreview
@@ -777,31 +798,47 @@ export function ToolApprovalCard({
         ) : null
       ) : effectiveDecision !== undefined || actionable ? (
         <ActionGroup groupRef={focusMount} className="bh-tool-approval-actions" stack>
-          <ActionButton
-            pill
-            tone="primary"
-            size={size}
-            disabled={disabled}
-            aria-pressed={selectedChoice === 'allowed-once'}
-            busy={busy && busyChoice === 'allowed-once'}
-            onClick={() => decide('allowed-once')}
-          >
-            {t('approval.allowOnce')}
-          </ActionButton>
-          <ActionButton
-            pill
+          {imPlatform && botSlug && actions.messagingIdentity && actionable ? (
+            <ImConnectAction
+              actions={{ ...actions, messagingIdentity: actions.messagingIdentity }}
+              botSlug={botSlug}
+              channelId={cardChannelId}
+              messageId={message.id}
+              platform={imPlatform}
+              size={size}
+              disabled={disabled}
+              approve={() => decide('allowed-once')}
+              t={t}
+            />
+          ) : imPlatform === undefined ? (
+            <ActionButton
+              pill
+              tone="primary"
+              size={size}
+              disabled={disabled}
+              aria-pressed={selectedChoice === 'allowed-once'}
+              busy={busy && busyChoice === 'allowed-once'}
+              onClick={() => decide('allowed-once')}
+            >
+              {t('approval.allowOnce')}
+            </ActionButton>
+          ) : null}
+          {imPlatform === undefined ? (
+            <ActionButton
+              pill
 
-            size={size}
-            disabled={disabled || !canAlwaysAllow}
-            aria-pressed={selectedChoice === 'allowed-always-tool'}
-            busy={busy && busyChoice !== undefined && busyChoice.startsWith('allowed-always')}
-            {...scopeMenu.trigger}
-            onClick={() => {
-              if (!scopeMenu.consumeClick()) decide('allowed-always-tool');
-            }}
-          >
-            {t('approval.allowAlways')}
-          </ActionButton>
+              size={size}
+              disabled={disabled || !canAlwaysAllow}
+              aria-pressed={selectedChoice === 'allowed-always-tool'}
+              busy={busy && busyChoice !== undefined && busyChoice.startsWith('allowed-always')}
+              {...scopeMenu.trigger}
+              onClick={() => {
+                if (!scopeMenu.consumeClick()) decide('allowed-always-tool');
+              }}
+            >
+              {t('approval.allowAlways')}
+            </ActionButton>
+          ) : null}
           <ActionButton
             pill
 
@@ -825,7 +862,10 @@ export function ToolApprovalCard({
         </div>
       ) : null}
       {scopeMenu.overlay}
-      {actionable && botSlug !== undefined && connector === undefined ? (
+      {actionable &&
+      botSlug !== undefined &&
+      connector === undefined &&
+      imPlatform === undefined ? (
         <ApprovalPresetPicker botSlug={botSlug} actions={actions} manage={!hostScoped} t={t} />
       ) : null}
       {status === 'unavailable' ? (

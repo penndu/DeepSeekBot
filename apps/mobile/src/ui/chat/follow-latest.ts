@@ -17,6 +17,7 @@ export const CHECK_BUDGET = SETTLE_FRAMES * 4;
 export const NATIVE_GLIDE_MS = 450;
 const KEYBOARD_SETTLE_MS = 1000;
 export const MOMENTUM_WAIT_MS = 120;
+export const SHIFT_SETTLE_MS = 80;
 
 export type ListMetrics = { content: number; layout: number; offset: number; inset?: number };
 
@@ -101,6 +102,7 @@ export function useFollowLatest<Row>(
   const keyboardTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   const momentumTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   const catchUpTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  const shiftTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   useLayoutEffect(() => {
     if (!followingNow.current) onFollowingChange?.(false);
   }, [onFollowingChange]);
@@ -113,6 +115,7 @@ export function useFollowLatest<Row>(
       clearTimeout(keyboardTimer.current);
       clearTimeout(momentumTimer.current);
       clearTimeout(catchUpTimer.current);
+      clearTimeout(shiftTimer.current);
     },
     [],
   );
@@ -280,9 +283,27 @@ export function useFollowLatest<Row>(
     [scrollToLatest, follow],
   );
 
+  const repinAfterShift = useCallback(() => {
+    clearTimeout(shiftTimer.current);
+    shiftTimer.current = setTimeout(() => {
+      shiftTimer.current = undefined;
+      if (!followingNow.current || dragging.current) return;
+      if (keyboardMoving.current || catchUpTimer.current !== undefined) return;
+      if (!settled.current) {
+        attempts.current = 0;
+        checks.current = 0;
+        setCanRetry(false);
+        pin();
+        return;
+      }
+      if (distanceFromLatest(metrics.current, inverted) > 1) scrollToLatest(false);
+    }, SHIFT_SETTLE_MS);
+  }, [inverted, scrollToLatest, pin]);
+
   const onScroll = useCallback(
     (event: ScrollEvent) => {
-      measureEvent(event);
+      const distance = measureEvent(event);
+      if (!inverted && followingNow.current && distance > 1) repinAfterShift();
       if (
         !settled.current &&
         Math.abs(
@@ -293,7 +314,7 @@ export function useFollowLatest<Row>(
         confirm(sizes.current);
       }
     },
-    [measureEvent, confirm, inverted],
+    [measureEvent, confirm, inverted, repinAfterShift],
   );
 
   const onScrollBeginDrag = useCallback(() => {

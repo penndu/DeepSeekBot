@@ -24,6 +24,7 @@ import { Select } from '../../../client/src/client/ds/select.js';
 import { SettingsGroupPart, SettingsRow } from '../../../client/src/client/ds/settings-row.js';
 import { ink, space, type as text } from '../../../client/src/client/ds/tobs.stylex.js';
 import { LocalComputerStatus } from './local-computer.js';
+import type { RenderComputerSetupDiagnostics } from '../../../client/src/client/connection-diagnostics.js';
 import type { ComputerTarget } from '../target.js';
 
 import { PHASE_LABEL, type ComputerTranslate } from './locale.js';
@@ -153,6 +154,7 @@ export class ComputerSettingsPrefs {
 
 export interface ComputerSettingsFace {
   prefs: ComputerSettingsPrefs;
+  renderDiagnostics?: RenderComputerSetupDiagnostics | undefined;
   observeResource?: ObserveResource | undefined;
   pickerAvailable: boolean;
   pickDirectory: () => Promise<string | null>;
@@ -240,6 +242,7 @@ async function postAuthorized(url: string, body: Record<string, unknown> = {}): 
 
 export function createComputerSettingsFace(options: {
   prefs: ComputerSettingsPrefs;
+  renderDiagnostics?: RenderComputerSetupDiagnostics | undefined;
   observeResource?: ObserveResource | undefined;
   pickDirectory?: (() => Promise<string | null>) | undefined;
   createXhr?: (() => XMLHttpRequest) | undefined;
@@ -247,6 +250,7 @@ export function createComputerSettingsFace(options: {
   const { prefs } = options;
   return {
     prefs,
+    renderDiagnostics: options.renderDiagnostics,
     observeResource: options.observeResource,
     pickerAvailable: options.pickDirectory !== undefined,
     pickDirectory: async () =>
@@ -354,6 +358,7 @@ function Selector({
 export function ComputerSettingsRows({
   t,
   prefs,
+  renderDiagnostics,
   observeResource,
   pickerAvailable,
   pickDirectory,
@@ -680,6 +685,7 @@ export function ComputerSettingsRows({
           observeResource={observeResource}
           target={snapshot.target}
           startPending={targetSaving && snapshot.target === 'current-desktop'}
+          renderDiagnostics={renderDiagnostics}
         />
       ) : (
         <>
