@@ -426,6 +426,8 @@ describe('client apply', () => {
       { id: 'voice', order: 17 },
       { id: 'messaging', order: 57 },
       { id: 'im-apps', order: 18 },
+      { id: 'im-defaults', order: 18 },
+      { id: 'im-collaboration', order: 18 },
       { id: 'companions', order: 40 },
       { id: 'team', order: 45 },
       { id: 'devices', order: 44 },

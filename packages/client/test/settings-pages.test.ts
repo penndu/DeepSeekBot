@@ -124,6 +124,10 @@ it('leaves a member without modelSources.manage the models page without tabs', (
   expect(document.body.innerHTML).not.toContain('data-section="model-providers"');
   act(() => settings.open('model-presets'));
   expect(tabs()).toEqual([]);
+  Object.assign(viewer, { permissions: ['modelSources.manage'] });
+  const allowed = mount();
+  act(() => allowed.open('model-presets'));
+  expect(tabs().map(([label]) => label)).toEqual(['模型配置', '模型提供商']);
 });
 
 it('names real sections in every page', () => {
@@ -133,7 +137,7 @@ it('names real sections in every page', () => {
 
 it('finds collaboration settings on the IM page', () => {
   for (const query of ['跳数', '入群邀请'])
-    expect(searchSettings(ROWS, query, zhTranslate)[0]?.section, query).toBe('im-apps');
+    expect(searchSettings(ROWS, query, zhTranslate)[0]?.section, query).toBe('im-collaboration');
 });
 
 it('finds every renamed page by its old name in both languages', () => {
@@ -160,4 +164,37 @@ it('gives this Host a Usage page that a remote Host has too', () => {
   expect(SETTINGS_CATALOG.get('usage')).toMatchObject({ environment: 'host', read: 'owner' });
   expect(SETTINGS_CATALOG.get('environment-usage')?.twin).toBe('usage');
   expect(ROWS.some((row) => row.id === 'usage')).toBe(true);
+});
+
+it('shows collaboration blocks on one page, each to the people who may change it', () => {
+  const blocks = () =>
+    [...document.querySelectorAll('[data-section]')].map((node) =>
+      node.getAttribute('data-section'),
+    );
+  let settings = mount();
+  act(() => settings.open('im-apps'));
+  expect(blocks()).toEqual(['im-apps', 'im-defaults', 'im-collaboration']);
+  expect(nav().filter((id) => id?.startsWith('im-'))).toEqual(['im-apps']);
+  expect(tabs()).toEqual([]);
+  Object.assign(viewer, { owner: false, permissions: ['team.settings'] });
+  settings = mount();
+  act(() => settings.open('im-defaults'));
+  expect(blocks()).toEqual(['im-defaults']);
+  expect(document.querySelector('nav [aria-current]')?.textContent).toBe('IM 与协作');
+  expect(document.querySelector('[data-settings-readonly]')).toBeNull();
+  Object.assign(viewer, { owner: false, permissions: ['im.bind'] });
+  settings = mount();
+  act(() => settings.open('im-apps'));
+  expect(blocks()).toEqual(['im-apps']);
+  Object.assign(viewer, { owner: false, permissions: [] });
+  settings = mount();
+  act(() => settings.open('im-defaults'));
+  expect(blocks()).toEqual([]);
+});
+
+it('keeps one icon for a page of blocks, whichever block the viewer opens', () => {
+  const icons = SETTINGS_PAGES.filter((page) => page.stacked === true).map(
+    (page) => new Set(page.tabs.map((tab) => SETTINGS_CATALOG.get(tab)!.icon)).size,
+  );
+  expect(icons).toEqual([1]);
 });

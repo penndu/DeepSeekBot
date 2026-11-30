@@ -62,6 +62,8 @@ export const BOT_SETTINGS_SECTIONS = {
   voice: 'voice',
   connectors: 'connectors',
   imApps: 'im-apps',
+  imDefaults: 'im-defaults',
+  imCollaboration: 'im-collaboration',
   companions: 'companions',
   team: 'team',
   devices: 'devices',
@@ -740,8 +742,7 @@ export function BotSettingsView({
               active={active.id}
               label={navRows.find((row) => row.id === navId)?.label ?? active.label}
               onSelect={select}
-            >
-              {
+              render={(id) =>
                 renderSlot(
                   SECTION_SLOT,
                   {
@@ -749,10 +750,10 @@ export function BotSettingsView({
                     clientOnly: state.clientOnly === true,
                     pairPhone: state.pairPhone,
                   },
-                  { only: active.id },
+                  { only: id },
                 ) as unknown as ReactNode
               }
-            </SettingsTabs>
+            />
           )}
         </SettingsReadOnly.Provider>
       </div>
