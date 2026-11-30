@@ -4,6 +4,7 @@ import {
   mkdirSync,
   mkdtempSync,
   readdirSync,
+  readFileSync,
   rmSync,
   symlinkSync,
   writeFileSync,
@@ -354,4 +355,11 @@ it('runs only the dependency build scripts the workspace allows', () => {
   expect(pendingBuilds(home).map(({ name, script }) => [name, script])).toEqual([
     ['good', 'postinstall'],
   ]);
+});
+
+it('pins the job image to the repository Node version by digest', () => {
+  const root = join(import.meta.dirname, '../..');
+  const version = readFileSync(join(root, '.node-version'), 'utf8').trim().replace('v', '');
+  const dockerfile = readFileSync(join(root, 'scripts/gate/Dockerfile'), 'utf8');
+  expect(dockerfile).toMatch(new RegExp(`^FROM node:${version}-bookworm@sha256:[0-9a-f]{64}\n`));
 });

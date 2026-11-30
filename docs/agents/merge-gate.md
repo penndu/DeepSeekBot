@@ -112,14 +112,16 @@ gate status main   # last verified commit, failing jobs and the latest run; exit
 
 ```json
 "postMerge": {
-  "jobs": ["build", "tests", "docs-site"],
+  "image": "botharness-post-merge:local",
+  "jobs": ["build", "tests", "docs-site", "e2e-smoke", "mobile-export"],
   "limits": { "cpus": 4, "memory": "8g", "cpu-shares": 256 },
   "opsAlert": { "kind": "discord", "urlFile": "/srv/botharness-gate/ops-webhook" }
 }
 ```
 
 - **Jobs.** The run installs dependencies, runs the build scripts that `allowBuilds` permits, and writes the CI Plan for the range with `scripts/gate/post-merge-plan.mjs`, taken from the tested commit. Every selected job gets a ledger record. A selected job that isn't in `jobs`, or that the gate has no command for (`android-native` and `private-relay`), is recorded as skipped. **A pass says nothing about a skipped job.** `gate status main` lists the jobs a pass covers and the selected ones that weren't run. Enabling another job verifies the whole tree again.
-- **Enable a job only where it works.** The gate image has no browser, so `ui-visual`, `perf-budget` and `confinement` wait for the toolchain image (#5764).
+- **Image.** Build it after the gate image: `docker build -t botharness-post-merge:local -f scripts/gate/Dockerfile.post-merge scripts/gate`. It adds Chromium, which tests with a real browser need. Both images use the Node version in `.node-version`, pinned by digest: on Node 24.22.3 27 tests failed because `fs.cp` changed.
+- **Enable a job only where it works.** The five jobs above passed in this image. `ui-visual` waits for re-rendered baselines (#5764). `confinement` fails because a container can't create the namespaces it needs. `perf-budget` hasn't been tried.
 - **Limits.** `limits` becomes `docker run` flags. Keep `cpu-shares` low so that Merge Gate jobs win when both run.
 - **Failures.** A failing job sends one alert. The same job alerts again only after a pass. A failed install, a killed job (exit 125 or 137) or a gate error isn't a failure of `main`: the run retries after 5 and 10 minutes and alerts after the third time on the same commit.
 - **Alerts.** `kind` is `discord`, `slack` or `lark`. Keep the webhook URL in a file only the gate user can read. Without `opsAlert`, alerts go to the service log. An alert that fails to send is retried every minute, even after a later commit passes. A crash between sending and recording an alert sends it twice. Nothing is posted to GitHub.
