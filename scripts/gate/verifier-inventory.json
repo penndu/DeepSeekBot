@@ -98,6 +98,7 @@
     "scripts/table-owner-sql.mjs",
     "scripts/ui-rule-composition.mjs",
     "scripts/ui-rule-controls.mjs",
+    "scripts/ui-rule-mobile-bubble.mjs",
     "scripts/ui-rule-mobile-button-height.mjs",
     "scripts/ui-rule-mobile-capsule.mjs",
     "scripts/ui-rule-mobile-icon-scale.mjs",
