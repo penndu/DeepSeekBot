@@ -1,4 +1,4 @@
-import { projectBridgeMessage } from '../messaging/channel-target.js';
+import { projectBridgeMessage } from './bridge-message.js';
 import type { ExternalSource } from '../messaging/inbound.js';
 import { durableQuotes } from './quotes.js';
 import { isChannelMessage, type ChannelMessage } from './channel.js';

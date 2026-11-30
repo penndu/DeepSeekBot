@@ -1,3 +1,4 @@
+import { larkCardJson } from './lark-card-json.js';
 import { OWNER_HUMAN_CONTEXT } from '../src/humans/context.js';
 import { expect, it, vi } from 'vitest';
 import type { ToolExecution } from '@deepseek-ai/dsh-tools';
@@ -76,6 +77,7 @@ it('exact Lark rules require a private second confirmation, are idempotent, and 
     ruleConfirmation: { id: confirmation.id, kind: 'exact' },
   });
   expect(f.cards.mock.calls.at(-1)![2].detail).toContain(confirmation.scopeKey);
+  expect(larkCardJson(f.cards.mock.calls.at(-1)![2])).toMatchSnapshot();
   expect(await f.ruleAction(first.delivery.id, 'preview-exact')).toMatchObject({
     status: 'queued',
   });
