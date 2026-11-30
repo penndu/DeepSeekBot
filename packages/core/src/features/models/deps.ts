@@ -14,9 +14,10 @@ import type { BotRuntime } from '../../runtime/bot-runtime-types.js';
 
 export interface ModelsBridgeDeps {
   modelPresets?: ModelPresetStore;
-  subscriptionEngines?: Pick<EngineHost, 'validateChoice' | 'use' | 'fallsBack'> & {
-    store: Pick<EngineHost['store'], 'selection'>;
-  };
+  subscriptionEngines?: Pick<EngineHost, 'validateChoice' | 'use' | 'fallsBack'> &
+    Partial<Pick<EngineHost, 'assertMemberEngineAllowed'>> & {
+      store: Pick<EngineHost['store'], 'selection'>;
+    };
   engineAccounts?: EngineAccountOperations;
   engineSelection?: EngineSelectionOperations;
   localSubscriptionEngines?: boolean;

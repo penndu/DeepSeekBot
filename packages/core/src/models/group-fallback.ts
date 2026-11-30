@@ -1,6 +1,6 @@
 import type { TurnTargetSwitchReason } from '@botharness/host-protocol/turn-target';
 import { engineAccountKey } from '@botharness/host-protocol/subscription-engine';
-import type { EngineId } from '../engines/engine-session.js';
+import type { EngineId, EngineRefusal } from '../engines/engine-session.js';
 import { createMemoryFallbackOverrides, type FallbackOverrideStore } from './fallback-overrides.js';
 import type { ModelRoute, PersonaBotModelPlan } from './presets.js';
 import type { RestingRoute, RestReason, RouteRests } from './route-rest.js';
@@ -82,6 +82,7 @@ export function createGroupFallback(options: {
   routes(groupId: string): ModelRoute[];
   engines?: {
     targets(groupId: string): RoutingTarget[];
+    memberEngineFailure?(botSlug: string): EngineRefusal | undefined;
     allowed(botSlug: string, target: Extract<RoutingTarget, { kind: 'engine' }>): boolean;
     limit(engine: EngineId, accountId?: string): Omit<SubscriptionRest, 'engine'> | undefined;
   };
@@ -141,10 +142,14 @@ export function createGroupFallback(options: {
     if (engines === undefined) return undefined;
     const targets = targetsOf(groupId);
     if (!targets.some((target) => target.kind === 'engine')) return undefined;
+    const memberEngineFailure = engines.memberEngineFailure?.(botSlug);
     const permitted = new Set(
       targets.filter((target) => target.kind === 'engine' && engines.allowed(botSlug, target)),
     );
-    if (options.allowsGroup?.(botSlug, groupId) === false) return { kind: 'unavailable' };
+    if (options.allowsGroup?.(botSlug, groupId) === false) {
+      if (memberEngineFailure !== undefined) throw memberEngineFailure;
+      return { kind: 'unavailable' };
+    }
     const rests: RestingRoute[] = [];
     let unavailable = false;
     let subscription: SubscriptionRest | undefined;
@@ -152,7 +157,7 @@ export function createGroupFallback(options: {
     const restingRoutes = new Set<string>();
     for (const target of targets) {
       if (target.kind === 'engine') {
-        if (!permitted.has(target)) {
+        if (memberEngineFailure !== undefined || !permitted.has(target)) {
           unavailable = true;
           continue;
         }
@@ -193,6 +198,7 @@ export function createGroupFallback(options: {
         };
       unavailable = true;
     }
+    if (memberEngineFailure !== undefined) throw memberEngineFailure;
     return !unavailable && rests.length > 0
       ? {
           kind: 'exhausted',

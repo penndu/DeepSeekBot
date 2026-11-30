@@ -140,6 +140,20 @@ export function confineMemberCommand(
 
 export class MemberConfinement {
   #status: ConfinementStatus | undefined;
+  #policyStatus: ConfinementStatus | undefined;
+  #refreshAt = 0;
+
+  policyStatus(): ConfinementStatus | undefined {
+    if (Date.now() >= this.#refreshAt) {
+      try {
+        this.#policyStatus = this.probe();
+      } catch {
+        this.#policyStatus = undefined;
+      }
+      this.#refreshAt = Date.now() + 30_000;
+    }
+    return this.#policyStatus;
+  }
 
   constructor(
     private readonly core: ConfinementCore,

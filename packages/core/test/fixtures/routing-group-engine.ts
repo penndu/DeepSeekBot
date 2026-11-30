@@ -240,6 +240,8 @@ export function setup(options: {
   members: RoutingGroupMember[];
   allowed?: (route: typeof API) => void;
   enginesAllowed?: boolean;
+  memberEngineBlocked?: boolean;
+  engineOnly?: boolean;
   requireAccountGrant?(slug: string, id: string): void;
   codexRecording?: typeof LIMIT;
   claudeRecording?: typeof CLAUDE_REPLY;
@@ -297,6 +299,7 @@ export function setup(options: {
     root: join(root, 'engines'),
     local: true,
     gateway,
+    memberEngineBlocked: () => options.memberEngineBlocked === true,
     ...(options.requireAccountGrant === undefined
       ? {}
       : { requireAccountGrant: options.requireAccountGrant }),
@@ -327,6 +330,7 @@ export function setup(options: {
     routes: (id): (typeof API)[] => core.routingGroups.routes(id),
     engines: {
       targets: (id) => core.routingGroups.targets(id),
+      memberEngineFailure: (slug) => host.memberEngineFailure(slug),
       allowed: (slug, target) => {
         options.requireAccountGrant?.(slug, engineAccountKey(target.engine, target.accountId));
         return options.enginesAllowed ?? true;
@@ -404,7 +408,11 @@ export function setup(options: {
   const nativeMember = { kind: 'model', ...API } as const;
   const group = core.routingGroups.create({
     name: 'Fallback',
-    members: options.nativeFirst ? [nativeMember, ...members] : [...members, nativeMember],
+    members: options.engineOnly
+      ? members
+      : options.nativeFirst
+        ? [nativeMember, ...members]
+        : [...members, nativeMember],
   });
   if (options.inherited) core.modelPresets.migrateDefault({ main: API, groupId: group.id });
   else expect(core.registry.customizeModelPlan('ada', API, 0, group.id).ok).toBe(true);

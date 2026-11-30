@@ -233,6 +233,13 @@ export function createTeamBridge(
         return service.spaces.delete(human, spaceId, confirm);
       }),
     teamMode: (_payload: unknown) => call((service) => service.modeStatus(human)),
+    teamMemberEnginePolicySet: (payload: unknown) =>
+      call((service) =>
+        service.setMemberEnginePolicy(
+          human,
+          z.object({ allowed: z.boolean() }).strict().parse(payload).allowed,
+        ),
+      ),
     teamModeSet: (payload: unknown) =>
       call((service) =>
         service.setMode(human, z.object({ enabled: z.boolean() }).parse(payload).enabled),

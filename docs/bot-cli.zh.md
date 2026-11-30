@@ -2586,6 +2586,8 @@ deepseekbot team-mode insecure-http off --confirm
 deepseekbot team-mode off
 ```
 
+支持此策略的 Host 在 `deepseekbot team-mode status` 中返回 `memberEnginePolicy`。`allowed` 是保存的开关，`applies` 表示 Host 已强制隔离或 Linux 探测未能确认可用性，`blocked` 表示成员 Bot 当前会被拒绝。已登录的人类用户都可以读取该状态。只有 Host Owner 可以运行 `deepseekbot member-engine-policy-set on|off` 修改开关，命令返回相同的 JSON 对象。开关默认关闭。审计日志记录每次更改的 Owner、时间、旧值和新值。Bot 通过受管 CLI 修改时，每次都需要人类明确批准。引擎选择被拒绝时返回 `engine-member-unisolated`。
+
 Owner 密码从标准输入读取，可带一个结尾换行；修改已有密码时可输入 JSON `{ "password": "…", "current": "…" }`。成员修改密码输入 JSON `{ "current": "…", "next": "…" }`。密码至少 10 个字符。输入文件应保持私密，密码不能放入命令参数。`members create` 只创建新文件，权限为 `0600`；标准输出仅包含 `initialPasswordFile` 和成员记录，不含密码。目标文件已存在时，在创建成员之前拒绝操作。
 
 `--as <username>` 由已认证的 Owner 创建临时成员授权，通过该成员自己的 Peer 和 Gateway 策略执行命令，随后撤销授权。它要求在线适配器；不支持的 HTTP、流式和维护命令会拒绝，不会改用 Owner 权限。团队模式关闭、账号停用和首次改密限制同样生效；浏览频道前先修改初始密码。此本地验证功能仍要求 Owner 的 Host 令牌。

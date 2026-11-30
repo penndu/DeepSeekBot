@@ -52,6 +52,7 @@ export const ALWAYS_ASK_CLI_COMMANDS: ReadonlySet<string> = new Set([
   'device-revoke',
   'pairing-review',
   'messaging-revoke',
+  'member-engine-policy-set',
 ]);
 
 export function alwaysAsksHuman(command: string): boolean {
@@ -115,12 +116,19 @@ export async function approveTobCliOperation(options: {
     }),
     signal,
   };
-  const untrack = channelApproval?.track(call, 'operation', false, undefined, undefined, {
-    requireExplicitApproval,
-    ...(options.approvalChannelId === undefined
-      ? {}
-      : { origin: { kind: 'turn', channelId: options.approvalChannelId } }),
-  });
+  const untrack = channelApproval?.track(
+    call,
+    command === 'member-engine-policy-set' ? 'each-use' : 'operation',
+    false,
+    undefined,
+    undefined,
+    {
+      requireExplicitApproval,
+      ...(options.approvalChannelId === undefined
+        ? {}
+        : { origin: { kind: 'turn', channelId: options.approvalChannelId } }),
+    },
+  );
   if (!untrack || (!approval && !options.engine) || !channelApproval) {
     untrack?.();
     throw new TobError('approval-unavailable');

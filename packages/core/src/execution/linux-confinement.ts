@@ -8,6 +8,7 @@ export interface ConfinementStatus {
   filesystem: boolean;
   network: boolean;
   missing: string[];
+  probeFailed?: true;
 }
 
 export const RUNNER_FAILURE_SIGNATURE = 'bh-confine: ';
@@ -149,7 +150,10 @@ export function confinedArgv(
 
 type Spawn = typeof spawnSync;
 
-function runs(spawn: Spawn, argv: string[]): { ok: boolean; output: string } {
+function runs(
+  spawn: Spawn,
+  argv: string[],
+): { ok: boolean; output: string; absent: boolean; failed: boolean; missingExecutable: boolean } {
   const result = spawn(argv[0]!, argv.slice(1), {
     encoding: 'utf8',
     timeout: 10_000,
@@ -158,6 +162,10 @@ function runs(spawn: Spawn, argv: string[]): { ok: boolean; output: string } {
   return {
     ok: result.status === 0 && result.error === undefined,
     output: `${result.stdout ?? ''}`,
+    absent: result.status === 1 && result.error === undefined,
+    failed: result.error !== undefined || result.status === null,
+    missingExecutable:
+      result.error !== undefined && 'code' in result.error && result.error.code === 'ENOENT',
   };
 }
 
@@ -176,37 +184,48 @@ export function probeConfinement(
     env: { set: {}, unset: [], secretPattern: SECRET_ENV_PATTERN },
     network: 'filtered',
   };
-  const filesystem = runs(spawn, confinedArgv(plan, 'read-only', ['/bin/true'], false)).ok;
-  if (!filesystem)
+  const lookup = (tool: string) =>
+    runs(spawn, [
+      '/bin/sh',
+      '-c',
+      `PATH="$PATH:/usr/local/sbin:/usr/sbin:/sbin" command -v ${tool}`,
+    ]);
+  const filesystem = runs(spawn, confinedArgv(plan, 'read-only', ['/bin/true'], false));
+  if (!filesystem.ok)
     return {
       enforcement: 'unavailable',
       filesystem: false,
       network: false,
       missing: ['bwrap'],
+      ...((!filesystem.failed || filesystem.missingExecutable) && lookup('bwrap').absent
+        ? {}
+        : { probeFailed: true }),
     };
-  const tools = ['unshare', 'slirp4netns', 'nft'].filter(
-    (tool) =>
-      !runs(spawn, [
-        '/bin/sh',
-        '-c',
-        `PATH="$PATH:/usr/local/sbin:/usr/sbin:/sbin" command -v ${tool}`,
-      ]).ok,
-  );
-  const network =
-    tools.length === 0 &&
-    runs(
-      spawn,
-      confinedArgv(
-        plan,
-        'read-only',
-        ['/bin/sh', '-c', 'cat /proc/net/route | tail -n +2 | grep -q . && echo routed'],
-        true,
-      ),
-    ).output.includes('routed');
+  const missing = ['unshare', 'slirp4netns', 'nft', 'ip']
+    .map((tool) => ({ tool, result: lookup(tool) }))
+    .filter(({ result }) => !result.ok);
+  const tools = missing.map(({ tool }) => tool);
+  const networkProbe =
+    tools.length === 0
+      ? runs(
+          spawn,
+          confinedArgv(
+            plan,
+            'read-only',
+            ['/bin/sh', '-c', 'cat /proc/net/route | tail -n +2 | grep -q . && echo routed'],
+            true,
+          ),
+        )
+      : undefined;
+  const network = networkProbe?.ok === true && networkProbe.output.includes('routed');
   return {
     enforcement: network ? 'full' : 'partial',
     filesystem: true,
     network,
     missing: network ? [] : tools.length ? tools : ['network-namespace'],
+    ...(missing.some(({ result }) => result.failed) ||
+    (!network && !missing.some(({ result }) => result.absent))
+      ? { probeFailed: true }
+      : {}),
   };
 }

@@ -101,3 +101,5 @@ External IM people and Host Members resolve capabilities through one function, [
 - Team mode: each Host Role of a Host Member is a source with allows only, and the Host permission catalog is the catalog. The Owner still holds every permission without resolving.
 
 Finer Bot-level permissions for Host Members add sources to the same call, for example a per-Bot member exception with denies, rather than a second merge rule.
+
+Subscription Engine Sessions check the member engine policy before startup and before each turn on a kept process. The policy reads the current Bot owner and Host setting. The confinement probe previously cached its first result for the process lifetime. The policy refreshes the probe on demand after 30 seconds, so later success or loss is observed by the next check after the cache expires. The policy treats an inconclusive Linux result as restricted. Committed Team and Bot ownership changes close blocked engine Sessions and preserve their native resume IDs.

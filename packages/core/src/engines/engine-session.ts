@@ -210,6 +210,7 @@ export class EngineRefusal extends Error {
       | 'engine-signed-out'
       | 'engine-not-subscription'
       | 'engine-thread-gone'
+      | 'engine-member-unisolated'
       | 'engine-recovery-unavailable'
       | 'engine-failed'
       | 'unknown-engine'
@@ -224,7 +225,17 @@ export class EngineRefusal extends Error {
   }
 }
 
+export class MemberEnginePolicyRefusal extends EngineRefusal {
+  constructor(readonly interrupted = false) {
+    super(
+      'engine-member-unisolated',
+      'The Host Owner must enable Allow member Bots on subscription engines (unisolated).',
+    );
+  }
+}
+
 export function unavailableRoutingEngine(error: unknown): boolean {
+  if (error instanceof MemberEnginePolicyRefusal) return !error.interrupted;
   return (
     error instanceof EngineRefusal &&
     [

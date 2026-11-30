@@ -834,3 +834,31 @@ it('runs a saved Session API model when the Bot default engine account is no lon
     replies: [{ body: 'Native Session choice' }],
   });
 });
+
+it.each([CODEX, CLAUDE])(
+  'skips a blocked $engine group member without opening an engine',
+  async (member) => {
+    const bot = setup({
+      members: [member],
+      memberEngineBlocked: true,
+      nativeReply: 'Native reply',
+    });
+    await bot.message('blocked-engine', 'Use the Routing Group');
+    expect(bot.codex).toHaveLength(0);
+    expect(bot.claude.options).toHaveLength(0);
+    expect(bot.sendStatus('blocked-engine')).toMatchObject({
+      replies: [{ body: 'Native reply' }],
+    });
+  },
+);
+
+it('reports the policy refusal when an engine-only group cannot fall back', async () => {
+  const bot = setup({ members: [CODEX], memberEngineBlocked: true, engineOnly: true });
+  await bot.message('blocked-engine-only', 'Use the Routing Group');
+  expect(bot.codex).toHaveLength(0);
+  expect(bot.channelMessages()).toContainEqual(
+    expect.objectContaining({
+      sessionFailure: expect.objectContaining({ code: 'engine-member-unisolated' }),
+    }),
+  );
+});

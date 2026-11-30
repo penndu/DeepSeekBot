@@ -118,3 +118,13 @@ A Human Channel nickname overrides the Human display name in that Channel. The d
 Why: people can recognize each other without signing in to Tobs Connect. Fetching avatars by version keeps image bytes out of routine Channel refreshes and limits retrieval to current Channel relationships.
 
 Enforced by: [human-avatar.test.ts](../../packages/core/test/human-avatar.test.ts), [human-profile.test.ts](../../packages/host-client/test/human-profile.test.ts), [human-profile-setup.test.ts](../../packages/client/test/human-profile-setup.test.ts), [profile-setup-prompt.test.tsx](../../apps/mobile/test/profile-setup-prompt.test.tsx), [group-info.test.tsx](../../apps/mobile/test/group-info.test.tsx).
+
+## 3. The Owner controls unisolated member Subscription Engines
+
+Subscription Engine processes run with the Host account's rights. On an enforced Host, a member Bot may start or continue using an engine only when the Owner enables the Host-wide switch and the Bot owner's Role grants that engine account. The switch defaults to off. A Linux probe failure or unknown result also requires the switch. Other platforms and Linux Hosts with a confirmed missing tool keep trial behavior.
+
+The Host checks the current Bot owner and policy before process startup and before each turn on a kept process. Disabling the switch or transferring a Bot to a member closes blocked engine processes. The Host keeps the engine choice and native session ID. A subsequent start can resume the engine when the policy allows it again.
+
+The policy is stored in `team_settings`. Only the Owner can change it. The managed CLI asks the Human to decide each write explicitly. A signed-in Human can read the stored and effective state through `teamMode`. The Host records changes in the existing audit chain.
+
+See [Session decisions §18](sessions.md#adr-0353) for the engine Session boundary.

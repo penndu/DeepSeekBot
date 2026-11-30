@@ -1401,6 +1401,7 @@
       ],
       "commands": [
         "team-mode",
+        "member-engine-policy-set",
         "members",
         "channels",
         "roles",

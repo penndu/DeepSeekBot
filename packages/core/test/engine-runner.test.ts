@@ -3,6 +3,7 @@ import { memoryDsh } from './fixtures/engine-dsh.js';
 import type { CodexTransport } from '../src/engines/codex-engine.js';
 import { describe, expect, it, vi } from 'vitest';
 
+import { engineRouteFetch } from '../src/engines/engine-route.js';
 import { createEngineGateway } from '../src/engines/engine-gateway.js';
 import { EngineHost } from '../src/engines/engine-host.js';
 import { createEngineStore, engineStorePath } from '../src/engines/engine-store.js';
@@ -110,6 +111,8 @@ it('updates runner notifications and emits only one title through fake engine tu
   const dsh = memoryDsh();
   const snapshots: unknown[] = [];
   let plan = 'plus';
+  let memberEngineBlocked = false;
+  let pauseTurn = false;
   const host = new EngineHost({
     root,
     local: true,
@@ -124,6 +127,7 @@ it('updates runner notifications and emits only one title through fake engine tu
       }),
       close: async () => undefined,
     },
+    memberEngineBlocked: () => memberEngineBlocked,
     changed: () => snapshots.push(host.orchestratorRunner('ada')),
     openCodex: () => {
       const listeners: Array<(message: unknown) => void> = [];
@@ -147,10 +151,14 @@ it('updates runner notifications and emits only one title through fake engine tu
                   ? { turn: { id: 'turn' } }
                   : {};
           queueMicrotask(() => emit({ id, result }));
-          if (method === 'turn/start')
+          if (method === 'turn/start' && !pauseTurn)
             setTimeout(
               () => emit({ method: 'turn/completed', params: { turn: { status: 'completed' } } }),
               5,
+            );
+          if (method === 'turn/interrupt')
+            queueMicrotask(() =>
+              emit({ method: 'turn/completed', params: { turn: { status: 'interrupted' } } }),
             );
         },
       } satisfies CodexTransport;
@@ -179,15 +187,34 @@ it('updates runner notifications and emits only one title through fake engine tu
       { engine: 'codex', displayName: 'Codex', account: 'ChatGPT plus', model: 'gpt-6-astra' },
       { engine: 'codex', displayName: 'Codex', account: 'ChatGPT pro', model: 'gpt-6-astra' },
     ]);
-    await host.release(request.sessionId);
-    await host.runTurn({ ...request, input: 'Third message after resume' });
+    pauseTurn = true;
+    const running = host.runTurn({ ...request, input: 'Interrupted message' });
+    const refused = expect(running).rejects.toMatchObject({ code: 'engine-member-unisolated' });
+    await vi.waitFor(() => expect(host.describe(request.sessionId)?.state).toBe('running'));
+    memberEngineBlocked = true;
+    await host.releaseBlockedSessions();
+    await refused;
+    expect(host.store.nativeSession(request.sessionId)?.nativeId).toBe('native-thread');
+    const response = await engineRouteFetch(
+      new Request('http://localhost/api/botharness/engines', {
+        method: 'POST',
+        body: JSON.stringify({ action: 'use', bot: 'ada', role: 'orchestrator', engine: 'codex' }),
+      }),
+      { host, botExists: () => true, ...ownerEngineSelection(host, () => true) },
+    );
+    expect(response.status).toBe(403);
+    expect(await response.json()).toMatchObject({ error: { code: 'engine-member-unisolated' } });
+    await expect(host.runTurn(request)).rejects.toMatchObject({ code: 'engine-member-unisolated' });
+    memberEngineBlocked = false;
+    pauseTurn = false;
+    await host.runTurn({ ...request, input: 'Message after resume' });
     const events = dsh.stored.get(request.sessionId)!.events;
     expect(
       events.filter((event) => event.type === 'session/title').map((event) => event.data.title),
     ).toEqual(['Fix the build']);
     expect(
       events.filter((event) => event.type === 'turn/start').map((event) => event.data.turn),
-    ).toEqual([1, 2, 3]);
+    ).toEqual([1, 2, 3, 4]);
     expect(createEngineStore(engineStorePath(root)).account('ada', 'codex')).toBe('ChatGPT pro');
     host.use('ada', 'orchestrator', undefined);
     expect(snapshots.at(-1)).toBeUndefined();
