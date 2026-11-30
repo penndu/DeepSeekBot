@@ -121,6 +121,7 @@ const CHECKED_DATA = [
   /^\.(?:github|claude|agents)\//,
   ...SUBJECT_PATTERNS,
 ];
+const OTHER_CHECK = /execve\([^\n]*(?:oxlint|\/tsc\b|tsgolint)/;
 const GIT_REVISION_PATH = /^[\w./-]+:/;
 const IMPORT_PROBE = /\.[cm]?[jt]sx?\.(json|node)$|\.d\.[cm]?ts$/;
 const CONFIG_LIKE = /^\.|\.config\./;
@@ -132,6 +133,8 @@ export function lookupProblems({ strace, root, tracked, inventory }) {
   const problems = new Set();
   const inventoried = new Set([...inventory.executed, ...inventory.inputs, ...inventory.records]);
   const formatsEveryFile = /execve\([^\n]*oxfmt[^\n]*--check/.test(strace);
+  if (formatsEveryFile && OTHER_CHECK.test(strace))
+    return ['one log holds format:check and another check; record each check in its own log'];
   for (const line of strace.split('\n')) {
     const call = CALL_PATTERN.exec(line);
     if (!call) continue;

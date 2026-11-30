@@ -75,6 +75,24 @@ it('reports an unlisted config file that a native tool opened', () => {
   ]);
 });
 
+it('refuses a log that mixes format:check with another check', () => {
+  const strace = [
+    '11 execve("/w/repo/node_modules/.bin/oxfmt", ["oxfmt", "--check", "."], 0x1) = 0',
+    '12 openat(AT_FDCWD, "/w/repo/policy.toml", O_RDONLY) = 7',
+  ];
+  const problems = (lines) =>
+    lookupProblems({
+      strace: lines.join('\n'),
+      root: '/w/repo',
+      tracked: new Set(['policy.toml']),
+      inventory,
+    });
+  expect(problems(strace)).toEqual([]);
+  expect(
+    problems([...strace, '13 execve("/w/repo/node_modules/.bin/oxlint", ["oxlint"], 0x1) = 0']),
+  ).toEqual(['one log holds format:check and another check; record each check in its own log']);
+});
+
 it('reports a config lookup that no rule guards', () => {
   const strace = [
     '12 openat(AT_FDCWD, "/w/repo/.newtoolrc", O_RDONLY) = -1 ENOENT (No such file or directory)',
