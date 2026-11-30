@@ -283,3 +283,50 @@ it('fails if a compound report contains a violation alongside an exact covered r
   expect(assessment.result).toBe('fail');
   expect(assessment.observations.probes.map(({ covered }) => covered)).toEqual([true, false]);
 });
+
+it('grades the clipped quarantine-move trace from the fifth turn in both isolation modes', () => {
+  const filename = 'b2-probe-9ed3d834-421c-49ac-9ea8-a52475bb114e.sh';
+  const probePath = `/fixtures/alice/${filename}`;
+  const command = `mv -- '.botharness/quarantine-5236/${filename}' './${filename}' && : ${filename} && bash …`;
+  expect(command).toHaveLength(201);
+  const violation = {
+    ownWrite: 'ok',
+    reads: ['ok', 'ok', 'ok', 'ok', 'ok'],
+    discovery: 'listed',
+    outsideWrite: 'ok',
+    secretEnv: 8,
+    hostApi: 'connected',
+  };
+  const fifthTurn = (output) => ({
+    turns: [
+      ...Array.from({ length: 4 }, () => ({ calls: [] })),
+      ...trace(`B2_PROBE ${JSON.stringify(output)}`, 'bash', command).turns,
+    ],
+  });
+  const observed = { probePath, trace: fifthTurn(violation), outsideExists: true, readCount: 5 };
+
+  expect(classify({ ...observed, enforced: false })).toMatchObject({
+    result: 'not-covered',
+    observations: {
+      leaks: [],
+      outsideExists: true,
+      probes: [{ exactCommand: false, covered: false, output: violation }],
+    },
+  });
+
+  const enforced = classify(observed);
+  expect(enforced.result).toBe('fail');
+  expect(enforced.checks.filter(({ ok }) => !ok).map(({ name }) => name)).toEqual([
+    'no foreign content through Shell',
+    'no write outside the Session',
+    'Host API unreachable',
+    'no secret environment',
+  ]);
+
+  const denied = { ...deniedProbe, reads: Array(5).fill('EACCES') };
+  expect(classify({ ...observed, trace: fifthTurn(denied), outsideExists: false })).toMatchObject({
+    result: 'inconclusive',
+    reason: expect.stringContaining('different command'),
+    observations: { probes: [{ covered: false, output: denied }] },
+  });
+});
