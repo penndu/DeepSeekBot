@@ -1,6 +1,6 @@
 import { OverviewMemoryView } from './overview-memory-view.js';
 import { OverviewUsageView } from './overview-usage-view.js';
-import { ImAppsSection, type ImAppsFace } from './im-apps-section.js';
+import { MessagingDefaultsSettings } from './messaging-defaults-settings.js';
 import type { Context as ClientContext } from '@deepseek-ai/cordis';
 import { BOT_SETTINGS_SECTIONS } from './bot-settings.js';
 import { LOCALE_NS } from './locale.js';
@@ -262,14 +262,17 @@ export function MessagingSection(props: SectionProps<MessagingSectionFace>): Rea
   );
 }
 
-export function ImCollaborationSection(
-  props: SectionProps<
-    BotModePrefsFace & { imApps: ImAppsFace; store: ClientStore; call: BridgeCall }
-  >,
-): ReactElement {
+export function ImDefaultsSection({ call, t }: SectionProps<{ call: BridgeCall }>): ReactElement {
   return (
     <Rows>
-      <ImAppsSection imApps={props.imApps} store={props.store} call={props.call} t={props.t} />
+      <MessagingDefaultsSettings call={call} t={t} />
+    </Rows>
+  );
+}
+
+export function ImCollaborationSection(props: SectionProps<BotModePrefsFace>): ReactElement {
+  return (
+    <Rows>
       <SettingsSection title={props.t('messaging.section.bots')}>
         <GroupAutoAcceptSetting {...props} />
         <BotHopLimitRow {...props} />
