@@ -3,11 +3,13 @@ import {
   accessibilityLabel,
   buttonBorderShape,
   buttonStyle,
+  contentShape,
   dynamicTypeSize,
   font,
   foregroundStyle,
   disabled as disabledModifier,
   frame,
+  shapes,
 } from '@expo/ui/swift-ui/modifiers';
 import { Platform } from 'react-native';
 import { space } from '../design/tokens';
@@ -54,7 +56,12 @@ function NavigationGlassAction({ size, label, search, disabled, onPress }: Navig
           modifiers={[
             font({ textStyle: 'title2' }),
             dynamicTypeSize({ max: 'xxxLarge' }),
-            frame({ width: size - space.x5, height: size - space.x5 }),
+            frame({
+              width: glass ? size - space.x5 : size,
+              height: glass ? size - space.x5 : size,
+              alignment: 'center',
+            }),
+            ...(glass ? [] : [contentShape(shapes.circle())]),
           ]}
         />
       </Button>
