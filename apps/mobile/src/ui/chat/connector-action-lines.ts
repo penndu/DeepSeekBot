@@ -1,0 +1,65 @@
+import type {
+  ConnectorAction,
+  ConnectorActionSummary,
+} from '@botharness/host-protocol/connector-action';
+import {
+  connectorActionCount,
+  connectorActionOther,
+  connectorActionRows,
+  connectorActionShortened,
+} from '@botharness/host-client/shared/connector-action';
+
+import { locale, t } from '../strings';
+
+const ACTIONS_SHOWN = 3;
+const VALUES_SHOWN = 5;
+
+export interface ConnectorActionLine {
+  key: string;
+  label?: string;
+  value: string;
+}
+
+function actionTitle(action: ConnectorAction): string {
+  return `${action.app} · ${action.verb === undefined ? action.action : t.action.verb[action.verb]}`;
+}
+
+export function connectorActionSentence(summary: ConnectorActionSummary): string {
+  const count = connectorActionCount(summary);
+  const only = summary.actions[0];
+  return count === 1 && only !== undefined ? actionTitle(only) : t.action.several(count);
+}
+
+export function connectorActionLines(
+  summary: ConnectorActionSummary,
+  full: boolean,
+): ConnectorActionLine[] {
+  const actions = full ? summary.actions : summary.actions.slice(0, ACTIONS_SHOWN);
+  const titled = connectorActionCount(summary) > 1;
+  const folded = summary.actions.length - actions.length;
+  const other = connectorActionOther(summary);
+  return [
+    ...actions.flatMap((action, index): ConnectorActionLine[] => [
+      ...(titled ? [{ key: `${index}-title`, value: actionTitle(action) }] : []),
+      ...connectorActionRows(action, locale).map((row) => {
+        const values = full ? row.values : row.values.slice(0, VALUES_SHOWN);
+        const rest = row.values.length - values.length;
+        return {
+          key: `${index}-${row.key}`,
+          label: t.action.field[row.key],
+          value: [
+            ...values,
+            ...(rest === 0 ? [] : [t.action.moreInDetails(rest)]),
+            ...(row.omitted === 0 ? [] : [t.action.inFullCall(row.omitted)]),
+          ].join('\n'),
+        };
+      }),
+    ]),
+    ...(folded === 0 ? [] : [{ key: 'folded', value: t.action.moreInDetails(folded) }]),
+    ...(summary.omitted === 0
+      ? []
+      : [{ key: 'omitted', value: t.action.inFullCall(summary.omitted) }]),
+    ...(other === 0 ? [] : [{ key: 'other', value: t.action.other(other) }]),
+    ...(connectorActionShortened(summary) ? [{ key: 'shortened', value: t.action.shortened }] : []),
+  ];
+}

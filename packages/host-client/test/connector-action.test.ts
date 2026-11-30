@@ -1,0 +1,103 @@
+import { describe, expect, it } from 'vitest';
+import type { ConnectorAction } from '@botharness/host-protocol/connector-action';
+import { approvalContent } from '../src/requests';
+import {
+  connectorActionRows,
+  connectorActionIncomplete,
+  connectorPreviewSubject,
+  visibleInput,
+} from '../src/shared/connector-action';
+
+const action: ConnectorAction = {
+  service: 'gmail',
+  app: 'Gmail',
+  action: 'Send email',
+  verb: 'send-email',
+  other: 0,
+  fields: [{ key: 'to', values: ['ann@example.com'] }],
+};
+const request = { toolName: 'google_gmail_send', role: 'orchestrator', cwd: '/qa', input: '{}' };
+
+describe('connector actions for every client', () => {
+  it('keeps a valid summary and drops a malformed one to the ordinary card', () => {
+    const connectorAction = { actions: [action], omitted: 0 };
+    expect(
+      approvalContent({ ...request, connectorAction: { ...connectorAction, extra: 1 } })
+        ?.connectorAction,
+    ).toEqual(connectorAction);
+    for (const malformed of [
+      null,
+      {},
+      { actions: [], omitted: 0 },
+      { actions: [action, { app: 'Gmail' }], omitted: 0 },
+      { actions: [action], omitted: -1 },
+    ])
+      expect(approvalContent({ ...request, connectorAction: malformed })).not.toHaveProperty(
+        'connectorAction',
+      );
+  });
+
+  it('counts a field this client cannot read instead of hiding it', () => {
+    expect(
+      approvalContent({
+        ...request,
+        connectorAction: {
+          actions: [{ ...action, verb: 'future', fields: [...action.fields, { key: 'room' }] }],
+          omitted: 0,
+        },
+      })?.connectorAction?.actions[0],
+    ).toEqual({ ...action, verb: undefined, other: 1 });
+  });
+
+  it('joins an event start and end into one time and keeps unclear times as given', () => {
+    const time = (start: string, end: string) =>
+      connectorActionRows(
+        {
+          ...action,
+          fields: [
+            { key: 'title', values: ['Planning'] },
+            { key: 'start', values: [start] },
+            { key: 'end', values: [end] },
+          ],
+        },
+        'en',
+      ).find(({ key }) => key === 'time')?.values;
+    expect(time('2026-12-01T09:00', 'later')).toEqual(['2026-12-01T09:00 – later']);
+    const [shown] = time('2026-12-01T09:00:00+08:00', '2026-12-01T10:00:00Z') ?? [];
+    expect(shown).toContain('2026');
+    expect(shown).not.toContain('T09:00:00');
+    expect(
+      connectorActionRows({ ...action, fields: [{ key: 'start', values: ['a'] }] }, 'en'),
+    ).toEqual([{ key: 'time', values: ['a'], omitted: 0 }]);
+  });
+
+  it('reports when the full call holds more than the card', () => {
+    expect(connectorActionIncomplete({ actions: [action], omitted: 0 })).toBe(false);
+    for (const summary of [
+      { actions: [action], omitted: 1 },
+      { actions: [{ ...action, other: 1 }], omitted: 0 },
+      {
+        actions: [{ ...action, fields: [{ ...action.fields[0]!, truncated: true as const }] }],
+        omitted: 0,
+      },
+      { actions: [{ ...action, fields: [{ ...action.fields[0]!, omitted: 2 }] }], omitted: 0 },
+    ])
+      expect(connectorActionIncomplete(summary)).toBe(true);
+  });
+
+  it('names the app a stored preview asks for without any argument', () => {
+    expect(connectorPreviewSubject('google_gmail_send')).toBe('Gmail');
+    expect(connectorPreviewSubject('google_gmail_draft')).toBe('Gmail');
+    expect(connectorPreviewSubject('google_calendar_create_event')).toBe('Google Calendar');
+    expect(connectorPreviewSubject('connector_request')).toBe('');
+    expect(connectorPreviewSubject('mcp__composio__COMPOSIO_MULTI_EXECUTE_TOOL')).toBe('');
+    expect(connectorPreviewSubject('bash')).toBeUndefined();
+    expect(connectorPreviewSubject('toString')).toBeUndefined();
+  });
+
+  it('escapes characters that could reorder or hide the full call', () => {
+    expect(visibleInput('{"to":"a\u202e\u200b\u2066b"}\n')).toBe(
+      '{"to":"a\\u202e\\u200b\\u2066b"}\n',
+    );
+  });
+});

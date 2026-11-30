@@ -9,6 +9,10 @@
 - `packages/client/src/client/bot-connectors-section.tsx`
 - `packages/client/src/client/features/connectors/*.ts`
 - `packages/client/src/client/connector-request-card.tsx`
+- `packages/client/src/client/connector-action-card.tsx`
+- `packages/host-client/src/shared/connector-action.ts`
+- `packages/host-protocol/src/connector-action.ts`
+- `apps/mobile/src/ui/chat/connector-action-*.ts*`
 - `packages/host-client/src/connectors.ts`
 - `packages/host-client/src/shared/connector-request.ts`
 - `apps/mobile/src/ui/chat/bot-connector-settings.tsx`
@@ -28,6 +32,7 @@
 - Google Workspace (Owner's own OAuth client): a **Google Workspace › OAuth client** row (Set up / Connect) and an **Own Google client** source in Connect an app. Both open the Connect Google Workspace sheet: step 1 shows the APIs to enable, the redirect URI with a copy button, the In production / Internal limits and the Client ID and Client secret fields (Save client); step 2 takes a Name and **Sign in with Google**. A Google account whose Bot holds Read and write while Google consent is still Read shows **Allow writing**, which reconnects with the write scopes.
 - Each Bot's App connections entry: one select per shared or Bot-own account (No access / Read / Read and write). An unused one-time grant shows as "Just this once (Read)"; No access revokes it. Another Bot's own accounts are hidden.
 - Chat card for `connector_request` (category **App connection**): the account label, identity, Read or Read and write, shared or the Bot's own, and the Bot's reason, then **Turn on for this Bot** / **Just this once** / **No**. Non-Owners see it read-only. When the Bot asks with a `service` and no account fits, the card is a Connect card: **Connect in Settings** opens Settings › App connections; after one account of that service connects, the grant buttons appear on the same card.
+- Approval card for a Google or Composio write (category **App connection**): a title such as **Gmail · Send email**, then Account, To, Cc, Bcc, Subject, Title, Time, Attendees and the opening of the Message. A Composio batch lists each action; **Show N more** expands recipients and actions, and **View the full call** opens the exact arguments. The Channel row reads “Asks to use your Gmail”; a masked viewer, a notification and an external chat never get the fields.
 - iOS/Android: the same card is decided in place (`connector-turn-on`, `connector-once`, `approval-deny`); the Bot profile has an App connections section with one switch per account (on grants Read, off revokes). Adding accounts stays on the computer.
 - Bot tools `connector_catalog` (read) and `connector_request` (always a Human approval card). The `mcp__composio__*` guard refuses ungranted services, writes under a Read grant, remote workbench/bash tools and calls after revocation.
 - The App connection request decision supports a single tool invocation in the requesting Session. Use `deepseekbot connector request-decide <channel-id> <message-id> --choice once` on a pending App connection request. Check that the first account tool call works, a second is refused, and `bot-connectors` shows no new durable grant.

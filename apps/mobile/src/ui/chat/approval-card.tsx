@@ -24,6 +24,9 @@ import { Button } from '../primitives/button';
 import { errorText } from '../request-parts';
 import { haptic } from '../haptics';
 import { useStrings, t, locale } from '../strings';
+import { visibleInput } from '@botharness/host-client/shared/connector-action';
+import { ConnectorActionDetails } from './connector-action-details';
+import { connectorActionSentence } from './connector-action-lines';
 import {
   ActionCard,
   CardButtons,
@@ -76,6 +79,8 @@ type Line = { text: string; tone: CardLineTone };
 const LABEL_LIMIT = 80;
 
 function requestLabel(request: ApprovalContent): string {
+  if (request.connectorAction !== undefined)
+    return connectorActionSentence(request.connectorAction);
   const command = approvalCommand(request.toolName, request.input);
   if (command === undefined) return request.toolName;
   return briefCommand(command);
@@ -211,8 +216,9 @@ function ApprovalCardContent({
         : briefCommand(command)
       : requestLabel(request);
   const line = settledLine(label, phase, resolution, decidedHere);
-  const category = t.toolCategory(tool);
-  const title = t.runTool(tool);
+  const action = request?.connectorAction;
+  const category = action === undefined ? t.toolCategory(tool) : t.connector.category;
+  const title = action === undefined ? t.runTool(tool) : connectorActionSentence(action);
   if (request === undefined)
     return (
       <View ref={mount}>
@@ -498,13 +504,14 @@ function ApprovalCardContent({
             ? { error: phase.error }
             : {})}
         busy={phase.kind === 'loading' && resolution === undefined}
-        {...(first === undefined || first.value === ''
+        {...(action !== undefined || first === undefined || first.value === ''
           ? {}
           : {
               preview: <CardPreview text={first.value} mono maxLines={2} />,
             })}
         details={
           <>
+            {action === undefined ? null : <ConnectorActionDetails summary={action} full />}
             <DetailRow label={t.tool} value={request.toolName} />
             {request.cwd === '' ? null : <DetailRow label={t.workingFolder} value={request.cwd} />}
             {change !== undefined ? (
@@ -516,7 +523,7 @@ function ApprovalCardContent({
                   label={
                     Object.hasOwn(t.inputLabels, row.label) ? t.inputLabels[row.label]! : row.label
                   }
-                  value={row.value}
+                  value={action === undefined ? row.value : visibleInput(row.value)}
                 />
               ))
             )}
@@ -526,6 +533,7 @@ function ApprovalCardContent({
           </>
         }
       >
+        {action === undefined ? null : <ConnectorActionDetails summary={action} />}
         {request.effects?.changes !== 'irreversible' || effects === undefined ? null : (
           <CardNote testID="approval-effects">{effects}</CardNote>
         )}

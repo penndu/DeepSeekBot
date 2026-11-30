@@ -76,7 +76,7 @@ it('keeps every shown value plain, bounded and free of layout-changing character
       for (const field of summary?.actions[0]?.fields ?? [])
         for (const value of field.values) {
           expect([...value].length).toBeLessThanOrEqual(321);
-          expect(value.isWellFormed()).toBe(true);
+          expect(value).not.toMatch(/\p{Cs}/u);
           expect(value.replace(/\n/gu, '')).not.toMatch(
             /[\p{Cc}\p{Zl}\p{Zp}\u061c\u200b\u200e\u200f\u202a-\u202e\u2066-\u2069\ufeff]/u,
           );

@@ -1,0 +1,116 @@
+// @vitest-environment jsdom
+import { act, createElement, type ReactElement } from 'react';
+import { createRoot, type Root } from 'react-dom/client';
+import { afterEach, expect, it, vi } from 'vitest';
+
+vi.mock('react-native-keyboard-controller', async () => import('./keyboard-controller-shim'));
+vi.mock('react-native', () => import('./react-native-shim'));
+vi.mock('react-native-svg', () => ({ default: () => null, Path: () => null }));
+vi.mock('expo-haptics', () => import('./expo-haptics-shim'));
+vi.mock('expo-router', () => ({ router: { push: () => undefined } }));
+vi.mock('react-native-safe-area-context', () => ({
+  useSafeAreaInsets: () => ({ top: 0, bottom: 0, left: 0, right: 0 }),
+}));
+
+import { approvalContent } from '@botharness/host-client/requests';
+import { ApprovalView } from '../src/ui/approval-view';
+import { ApprovalCard } from '../src/ui/chat/approval-card';
+import { t } from '../src/ui/strings';
+
+Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
+
+let root: Root | undefined;
+let container: HTMLElement | undefined;
+afterEach(() => {
+  act(() => root?.unmount());
+  container?.remove();
+  root = undefined;
+});
+
+async function render(element: ReactElement): Promise<HTMLElement> {
+  container = document.createElement('div');
+  document.body.append(container);
+  root = createRoot(container);
+  await act(async () => root!.render(element));
+  return container;
+}
+
+function button(view: HTMLElement, label: string): HTMLButtonElement {
+  const found = view.querySelector<HTMLButtonElement>(`button[aria-label="${label}"]`);
+  if (found === null) throw new Error(`no button ${label}`);
+  return found;
+}
+
+const people = Array.from({ length: 8 }, (_, index) => `p${index}@example.com`);
+
+const content = approvalContent({
+  toolName: 'mcp__composio__COMPOSIO_MULTI_EXECUTE_TOOL',
+  role: 'orchestrator',
+  cwd: '/qa',
+  input: JSON.stringify({ description: 'Only reads mail' }),
+  connectorAction: {
+    omitted: 0,
+    actions: [
+      {
+        service: 'gmail',
+        app: 'Gmail',
+        action: 'Send email',
+        verb: 'send-email',
+        other: 1,
+        fields: [
+          { key: 'to', values: people },
+          { key: 'subject', values: ['Renewal'] },
+          { key: 'body', values: ['Hi'], truncated: true },
+        ],
+      },
+      ...Array.from({ length: 4 }, (_, index) => ({
+        service: 'slack',
+        app: 'Slack',
+        action: `Step ${index}`,
+        other: 0,
+        fields: [],
+      })),
+    ],
+  },
+})!;
+const port = {
+  load: vi.fn(async () => ({
+    channelId: 'dm-ada',
+    messageId: 'm',
+    botSlug: 'ada',
+    ...content,
+    status: 'pending' as const,
+  })),
+  decide: vi.fn(),
+};
+
+it('shows what a connector action will do before the buttons and counts what it folds', async () => {
+  const view = await render(createElement(ApprovalCard, { port, content }));
+  const text = view.textContent ?? '';
+  expect(text).toContain(t.connector.category);
+  expect(text).toContain(t.action.several(5));
+  expect(text).toContain(`Gmail · ${t.action.verb['send-email']}`);
+  for (const shown of [
+    'p0@example.com',
+    'Renewal',
+    'Slack · Step 1',
+    t.action.moreInDetails(3),
+    t.action.moreInDetails(2),
+    t.action.other(1),
+    t.action.shortened,
+  ])
+    expect(text).toContain(shown);
+  expect(text).not.toContain('p7@example.com');
+  expect(text).not.toContain('Only reads mail');
+  expect(button(view, t.allowOnce).disabled).toBe(false);
+  await act(async () => button(view, t.details).click());
+  expect(view.textContent).toContain('p7@example.com');
+  expect(view.textContent).toContain('Slack · Step 3');
+});
+
+it('lists the whole action on the Activity request screen', async () => {
+  const view = await render(createElement(ApprovalView, { port, botName: 'Ada' }));
+  expect(view.textContent).toContain(t.wantsToRun('Ada', t.action.several(5)));
+  for (const shown of ['p7@example.com', 'Renewal', 'Slack · Step 3', t.action.other(1)])
+    expect(view.textContent).toContain(shown);
+});

@@ -41,6 +41,8 @@ import type {
 import type { ConnectorRequestChoice } from '@botharness/host-client/shared/connector-request';
 import type { ConnectorActions } from './features/connectors/bridge.js';
 import { ConnectorRequestSubject, connectorRequestOf } from './connector-request-card.js';
+import { ConnectorActionSubject, connectorActionSentence } from './connector-action-card.js';
+import { visibleInput } from '@botharness/host-client/shared/connector-action';
 import { openSettingsSection } from './environment-settings-source.js';
 
 function sourceBlockSentence(
@@ -126,6 +128,7 @@ export function ToolApprovalCard({
   );
   const secretCli = request.toolName === 'secret_cli';
   const connector = connectorRequestOf(request);
+  const { connectorAction } = request;
   const [connectorChoice, setConnectorChoice] = useState<ConnectorRequestChoice>();
   const [busyConnector, setBusyConnector] = useState<ConnectorRequestChoice>();
   const [connectorReady, setConnectorReady] = useState(connector?.account !== undefined);
@@ -424,7 +427,7 @@ export function ToolApprovalCard({
       ? botCreateArgs(request.input)
       : undefined;
   const category = t(
-    connector !== undefined
+    connector !== undefined || connectorAction !== undefined
       ? 'approval.category.connector'
       : memoryEdit !== undefined
         ? 'approval.category.memory'
@@ -439,6 +442,7 @@ export function ToolApprovalCard({
                 : 'approval.category.tool',
   );
   const sentence =
+    (connectorAction === undefined ? undefined : connectorActionSentence(connectorAction, t)) ??
     (memoryEdit === undefined
       ? undefined
       : t('approval.summaryMemory', { name: memoryBot ?? memoryEdit.target })) ??
@@ -548,7 +552,7 @@ export function ToolApprovalCard({
       <div id={detailsId} {...hooked('bh-tool-approval-details-body', styles.group)}>
         <ApprovalInput
           toolName={request.toolName}
-          input={request.input}
+          input={connectorAction === undefined ? request.input : visibleInput(request.input)}
           t={t}
           caption={summary.description === undefined}
           compact={compact}
@@ -653,6 +657,14 @@ export function ToolApprovalCard({
               <span {...hooked('bh-tool-approval-sentence', styles.prompt)}>{sentence}</span>
               {preview}
             </Button>
+          )}
+          {connectorAction === undefined ? null : (
+            <ConnectorActionSubject
+              summary={connectorAction}
+              logos={actions.connectorLogos}
+              onShowCall={() => setOpen(true)}
+              t={t}
+            />
           )}
           {botCreate === undefined ? null : (
             <BotCreateApprovalPreview

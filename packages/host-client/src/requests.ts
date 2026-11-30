@@ -1,4 +1,8 @@
 import {
+  parseConnectorActionSummary,
+  type ConnectorActionSummary,
+} from '@botharness/host-protocol/connector-action';
+import {
   answerUserQuestion,
   decideToolApproval,
   readToolApprovalStatus,
@@ -59,11 +63,19 @@ export interface ApprovalRequest extends RequestRef {
   shellSuggestions?: WireShellApprovalSuggestions;
   canDecide?: boolean;
   connectorRequest?: ConnectorRequestView;
+  connectorAction?: ConnectorActionSummary;
 }
 
 export type ApprovalContent = Pick<
   ApprovalRequest,
-  'toolName' | 'role' | 'cwd' | 'input' | 'allowAlways' | 'effects' | 'connectorRequest'
+  | 'toolName'
+  | 'role'
+  | 'cwd'
+  | 'input'
+  | 'allowAlways'
+  | 'effects'
+  | 'connectorRequest'
+  | 'connectorAction'
 >;
 
 export function approvalContent(value: unknown): ApprovalContent | undefined {
@@ -80,8 +92,11 @@ export function approvalContent(value: unknown): ApprovalContent | undefined {
     value.toolName === 'connector_request' && 'connectorRequest' in value
       ? parseConnectorRequest(value.connectorRequest)
       : undefined;
+  const connectorAction =
+    'connectorAction' in value ? parseConnectorActionSummary(value.connectorAction) : undefined;
   return {
     ...(connectorRequest === undefined ? {} : { connectorRequest }),
+    ...(connectorAction === undefined ? {} : { connectorAction }),
     toolName: value.toolName,
     ...(effects === undefined ? {} : { effects }),
     role: value.role,
@@ -153,6 +168,7 @@ export async function loadApproval(client: HostClient, ref: RequestRef): Promise
     input: card.input,
     allowAlways: card.allowAlways === true,
     ...(card.connectorRequest === undefined ? {} : { connectorRequest: card.connectorRequest }),
+    ...(card.connectorAction === undefined ? {} : { connectorAction: card.connectorAction }),
     ...(approval?.masked === false && approval.canDecide === false ? { canDecide: false } : {}),
     status:
       decision !== undefined
