@@ -18,7 +18,7 @@ import {
   size,
   toggleable,
 } from '@expo/ui/jetpack-compose/modifiers';
-import { View } from 'react-native';
+import { View, useWindowDimensions } from 'react-native';
 
 import { settingsColors } from '../design/controls';
 import { useDesignTheme } from '../design/theme';
@@ -93,7 +93,20 @@ export function SettingsListItem(props: SettingsRowProps) {
   const fill = selected === true ? colors.selected : group.fill;
   const control: SettingsRowControl | undefined =
     props.control ?? (disclosure && trailing === undefined ? { kind: 'chevron' } : undefined);
-  const below = valueBelowTitle(control, theme.fontScale > 1) ? control : undefined;
+  const { width } = useWindowDimensions();
+  const room =
+    width -
+    space.x5 * 4 -
+    (icon === undefined && leading === undefined ? 0 : ICON + space.x5) -
+    (ICON + space.x5 + space.x2);
+  const below = valueBelowTitle(control, theme.fontScale > 1, {
+    title,
+    room,
+    titleSize: theme.type.title.size,
+    valueSize: theme.type.body.size,
+  })
+    ? control
+    : undefined;
   const end: SettingsRowControl | undefined =
     below === undefined ? control : below.chevron === true ? { kind: 'chevron' } : undefined;
   const toggle = control?.kind === 'switch' ? control : undefined;
