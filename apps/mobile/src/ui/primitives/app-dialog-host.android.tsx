@@ -200,14 +200,17 @@ export function AppDialogHost() {
           <AlertDialog.Text>
             <Column>
               {shown.message === undefined ? null : (
-                <Text color={theme.color.muted} style={{ typography: 'bodyMedium' }}>
+                <Text
+                  color={theme.color.muted}
+                  style={{ typography: 'bodyMedium', letterSpacing: 0 }}
+                >
                   {shown.message}
                 </Text>
               )}
               {shown.error === undefined ? null : (
                 <Text
                   color={theme.color.danger}
-                  style={{ typography: 'bodyMedium' }}
+                  style={{ typography: 'bodyMedium', letterSpacing: 0 }}
                 >{`${t.dialogFailed} ${shown.error}`}</Text>
               )}
             </Column>

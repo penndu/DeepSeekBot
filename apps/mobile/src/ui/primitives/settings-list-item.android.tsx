@@ -45,7 +45,11 @@ function TrailingControl({ control }: { control: SettingsRowControl }) {
     case 'value':
       return (
         <Row verticalAlignment="center" horizontalArrangement={{ spacedBy: space.x2 }}>
-          <Text style={{ typography: materialType.support }} maxLines={1} overflow="ellipsis">
+          <Text
+            style={{ typography: materialType.support, letterSpacing: 0 }}
+            maxLines={1}
+            overflow="ellipsis"
+          >
             {control.text}
           </Text>
           {control.chevron === true ? <Icon source={ROW_ICON_SOURCES.chevron} size={ICON} /> : null}
@@ -113,20 +117,24 @@ export function SettingsListItem(props: SettingsRowProps) {
     <Text
       {...(headline === undefined ? {} : { color: headline })}
       {...(below === undefined ? lines : {})}
-      style={{ typography: materialType.body, ...(strong ? { fontWeight: 'bold' } : {}) }}
+      style={{
+        typography: materialType.body,
+        letterSpacing: 0,
+        ...(strong ? { fontWeight: 'bold' } : {}),
+      }}
     >
       {title}
     </Text>
   );
   const detailLine =
     detail === undefined ? null : detailDot === undefined ? (
-      <Text style={{ typography: materialType.support }} {...lines}>
+      <Text style={{ typography: materialType.support, letterSpacing: 0 }} {...lines}>
         {detail}
       </Text>
     ) : (
       <Row verticalAlignment="center" horizontalArrangement={{ spacedBy: space.x3 }}>
         <Box modifiers={[size(space.x3, space.x3), clip(Shapes.Circle), background(detailDot)]} />
-        <Text style={{ typography: materialType.support }} {...lines}>
+        <Text style={{ typography: materialType.support, letterSpacing: 0 }} {...lines}>
           {detail}
         </Text>
       </Row>
@@ -175,7 +183,11 @@ export function SettingsListItem(props: SettingsRowProps) {
                   {titleLine}
                   <Text
                     color={theme.color.muted}
-                    style={{ typography: materialType.support, fontWeight: 'normal' }}
+                    style={{
+                      typography: materialType.support,
+                      letterSpacing: 0,
+                      fontWeight: 'normal',
+                    }}
                   >
                     {below.text}
                   </Text>
