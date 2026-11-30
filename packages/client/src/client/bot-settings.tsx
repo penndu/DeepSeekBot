@@ -65,6 +65,7 @@ export const BOT_SETTINGS_SECTIONS = {
   companions: 'companions',
   team: 'team',
   devices: 'devices',
+  usage: 'usage',
   dataPrivacy: 'data-privacy',
   advanced: 'advanced',
   plugins: 'plugins',
@@ -449,7 +450,7 @@ export function BotSettingsView({
     order: -1,
     label: t('settings.home'),
   };
-  const navRows = grouped ? [...(home ? [homeRow] : []), ...deviceRows, ...hostRows] : navSource;
+  const navRows = grouped ? [...(home ? [homeRow] : []), ...hostRows, ...deviceRows] : navSource;
   const wanted =
     state.sectionId !== undefined && Object.hasOwn(SECTION_ALIASES, state.sectionId)
       ? SECTION_ALIASES[state.sectionId]
@@ -614,11 +615,11 @@ export function BotSettingsView({
         grouped
           ? [
               { id: HOME_GROUP },
+              { id: HOST_GROUP, label: hostLabel, control: picker },
               {
                 id: DEVICE_GROUP,
                 label: t('environment.settings.deviceGroup'),
               },
-              { id: HOST_GROUP, label: hostLabel, control: picker },
             ]
           : undefined
       }

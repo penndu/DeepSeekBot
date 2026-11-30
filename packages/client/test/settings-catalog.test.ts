@@ -244,5 +244,6 @@ it('maps every remote page to a page this Host has', () => {
     expect(sectionForHost(id, true), id).toBe(id);
   }
   expect(sectionForHost('appearance', true)).toBe('appearance');
-  expect(sectionForHost('environment-usage', false)).toBe('models');
+  expect(sectionForHost('environment-usage', false)).toBe('usage');
+  expect(sectionForHost('usage', true)).toBe('environment-usage');
 });

@@ -1,3 +1,5 @@
+import { OverviewMemoryView } from './overview-memory-view.js';
+import { OverviewUsageView } from './overview-usage-view.js';
 import { ImAppsSection, type ImAppsFace } from './im-apps-section.js';
 import type { Context as ClientContext } from '@deepseek-ai/cordis';
 import { BOT_SETTINGS_SECTIONS } from './bot-settings.js';
@@ -293,6 +295,18 @@ export function DevicesSection({
   pairPhone,
 }: SectionProps<BotSettingsSectionOwnerProps & { call: BridgeCall }>): ReactElement {
   return <ConnectionsPage call={call} t={t} pairPhone={pairPhone} />;
+}
+
+export function UsageSection({
+  actions,
+  t,
+}: SectionProps<{ actions: BridgeActions }>): ReactElement {
+  return (
+    <Rows>
+      <OverviewUsageView actions={actions} t={t} />
+      <OverviewMemoryView actions={actions} t={t} />
+    </Rows>
+  );
 }
 
 export function DataPrivacySection({ call, t }: SectionProps<{ call: BridgeCall }>): ReactElement {

@@ -230,6 +230,7 @@ export const SETTINGS_INDEX: Readonly<Record<string, readonly BotHarnessKey[]>> 
     'about.section.plugins',
     'plugins.row.title',
   ],
+  usage: ['overviewUsage.title'],
   'data-privacy': [
     'backup.title',
     'telemetry.row.title',
@@ -348,9 +349,17 @@ const SECTION_LABELS: Readonly<Record<string, BotHarnessKey>> = {
   companions: 'botSettings.section.companions',
   team: 'botSettings.section.team',
   devices: 'botSettings.section.devices',
+  usage: 'botSettings.section.usage',
   'data-privacy': 'botSettings.section.dataPrivacy',
   advanced: 'botSettings.section.advanced',
   about: 'botSettings.section.about',
+};
+
+const FORMER_NAMES: Readonly<Record<string, readonly string[]>> = {
+  account: ['个人资料', 'Profile'],
+  appearance: ['界面设置'],
+  'im-apps': ['IM 应用', 'IM apps'],
+  'data-privacy': ['数据与隐私', 'Data & privacy'],
 };
 
 const SECTION_ALIASES: Readonly<Record<string, string>> = {
@@ -368,7 +377,7 @@ const SECTION_ALIASES: Readonly<Record<string, string>> = {
   connectors:
     '应用连接 连接器 邮件 日历 Composio Gmail Calendar Drive Notion Slack GitHub connector integration email',
   notifications: '提醒 alert',
-  'im-apps': 'IM 应用 协作 飞书 Lark Feishu Slack Discord IM apps collaboration',
+  'im-apps': '协作 飞书 Lark Feishu Slack Discord collaboration',
   devices: '设备 手机 配对 devices phone mobile pair',
   about: '版本 关于 插件 version about plugin plugins',
   'data-privacy': '备份 隐私 存储 空间 清理 backup privacy storage cleanup',
@@ -518,7 +527,10 @@ export function searchSettings(
       row.label,
       ...(sectionKey === undefined ? [] : [en[sectionKey], zh[sectionKey]]),
     ];
-    const aliases = (SECTION_ALIASES[row.id] ?? '').split(' ');
+    const aliases = [
+      ...(SECTION_ALIASES[row.id] ?? '').split(' '),
+      ...(FORMER_NAMES[row.id] ?? []),
+    ];
     const page = [...names, ...aliases];
     const results: (SettingsSearchResult & { score: number })[] = matches([
       ...page,

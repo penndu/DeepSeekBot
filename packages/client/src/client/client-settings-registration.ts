@@ -25,6 +25,7 @@ import {
   ConnectorsSection,
   VoiceSection,
   ImCollaborationSection,
+  UsageSection,
 } from './bot-settings-sections.js';
 import type { BridgeCall } from './bridge.js';
 import { startConnectSignIn } from './connect-sign-in.js';
@@ -104,7 +105,7 @@ export function registerClientSettings(
         {
           name: 'botharness.settings.section',
           id: BOT_SETTINGS_SECTIONS.account,
-          order: -5,
+          order: 55,
           label: () => t('botSettings.section.account'),
           locale: LOCALE_NS,
           inject: () => ({
@@ -123,7 +124,7 @@ export function registerClientSettings(
         {
           name: 'botharness.settings.section',
           id: BOT_SETTINGS_SECTIONS.general,
-          order: 0,
+          order: 56,
           label: () => t('botSettings.section.general'),
           locale: LOCALE_NS,
           inject: () => ({
@@ -206,7 +207,7 @@ export function registerClientSettings(
         {
           name: 'botharness.settings.section',
           id: BOT_SETTINGS_SECTIONS.connectors,
-          order: 18,
+          order: 19,
           label: () => t('botSettings.section.connectors'),
           locale: LOCALE_NS,
           inject: () => ({ actions, call }),
@@ -232,7 +233,7 @@ export function registerClientSettings(
         {
           name: 'botharness.settings.section',
           id: BOT_SETTINGS_SECTIONS.messaging,
-          order: 20,
+          order: 57,
           label: () => t('botSettings.section.messaging'),
           locale: LOCALE_NS,
           inject: () => ({
@@ -251,7 +252,7 @@ export function registerClientSettings(
         {
           name: 'botharness.settings.section',
           id: BOT_SETTINGS_SECTIONS.imApps,
-          order: 25,
+          order: 18,
           label: () => t('botSettings.section.imApps'),
           locale: LOCALE_NS,
           inject: () => ({ ...botModePrefsFace(prefs), imApps, store, call }),
@@ -277,7 +278,7 @@ export function registerClientSettings(
         {
           name: 'botharness.settings.section',
           id: BOT_SETTINGS_SECTIONS.team,
-          order: 44,
+          order: 45,
           label: () => t('botSettings.section.team'),
           locale: LOCALE_NS,
           inject: () => ({
@@ -299,12 +300,25 @@ export function registerClientSettings(
         {
           name: 'botharness.settings.section',
           id: BOT_SETTINGS_SECTIONS.devices,
-          order: 45,
+          order: 44,
           label: () => t('botSettings.section.devices'),
           locale: LOCALE_NS,
           inject: () => ({ call }),
         },
         DevicesSection,
+      ),
+    );
+    settingsCtx.slots.inject('botharness.settings.section', () =>
+      settingsCtx.slots.register(
+        {
+          name: 'botharness.settings.section',
+          id: BOT_SETTINGS_SECTIONS.usage,
+          order: 48,
+          label: () => t('botSettings.section.usage'),
+          locale: LOCALE_NS,
+          inject: () => ({ actions }),
+        },
+        UsageSection,
       ),
     );
     settingsCtx.slots.inject('botharness.settings.section', () =>

@@ -212,7 +212,7 @@ it('stays closed until opened and lists sections in order', () => {
   const dialog = document.querySelector('[role="dialog"]');
   expect(dialog?.getAttribute('aria-label')).toBe('Bot 设置');
   expect(dialog?.getAttribute('aria-modal')).toBe('true');
-  expect(navLabels()).toEqual(['环境外观', '通用', '模型与运行', '数据与隐私', '关于']);
+  expect(navLabels()).toEqual(['通用', '模型与运行', '数据与隐私', '关于', '环境外观']);
   expect(current()).toBe('通用');
   expect(shownSection()).toBe('general');
   expect(document.querySelector('h2')?.textContent).toBe('通用');
@@ -230,16 +230,16 @@ it('leads every sidebar section with its own glyph and keeps the label as the na
   });
   const buttons = [...document.querySelectorAll('nav button:not([data-env])')];
   expect(buttons.map((button) => button.textContent)).toEqual([
-    'appearance',
-    'notifications',
-    'shortcuts',
-    '环境外观',
-    'companions',
     ...ids
       .filter(
         (id) => !DEVICE_SETTINGS_SECTIONS.has(id) && id !== 'browser' && id !== 'model-providers',
       )
       .map((id) => (id === 'computer' ? '电脑与浏览器' : id === 'model-presets' ? '模型' : id)),
+    'appearance',
+    'notifications',
+    'shortcuts',
+    '环境外观',
+    'companions',
   ]);
   const glyphs = buttons.map((button) => {
     const icon = button.firstElementChild;
@@ -286,7 +286,7 @@ it('falls back to the first section when General is not registered', () => {
   act(() => {
     settings.open('missing');
   });
-  expect(current()).toBe('环境外观');
+  expect(current()).toBe('模型与运行');
 });
 
 it('switches sections from the sidebar and reopens at the last section viewed', () => {
@@ -399,7 +399,7 @@ it('opens a compact settings list and keeps detail editors off the list', async 
   expect(document.querySelector('[data-settings-page]')?.getAttribute('data-settings-page')).toBe(
     'list',
   );
-  expect(navLabels()).toEqual(['环境外观', '通用', '模型与运行', '数据与隐私', '关于']);
+  expect(navLabels()).toEqual(['通用', '模型与运行', '数据与隐私', '关于', '环境外观']);
   expect(shownSection()).toBeNull();
 
   await click('[data-settings-section="models"]');
@@ -559,7 +559,7 @@ it('limits App preferences navigation and section mounting to Client-local owner
   act(() => settings.open('models'));
   expect(document.querySelector('[role="dialog"]')?.getAttribute('aria-label')).toBe('Bot 设置');
   expect(navLabels()).toContain('voice');
-  expect(groupHeadings()).toEqual(['此设备', '本机']);
+  expect(groupHeadings()).toEqual(['本机', '此设备']);
   expect(shownSection()).toBe('models');
   expect(rendered.at(-1)).toMatchObject({ id: 'models', clientOnly: false });
 });
@@ -572,7 +572,7 @@ it('lists Models once, above Models and runtime', () => {
     { id: 'model-presets', order: 8, label: '模型预设' },
   ]);
   act(() => settings.open('model-presets'));
-  expect(navLabels()).toEqual(['环境外观', '模型', '模型与运行']);
+  expect(navLabels()).toEqual(['模型', '模型与运行', '环境外观']);
   expect(shownSection()).toBe('model-presets');
 });
 
@@ -615,7 +615,7 @@ it('lists device preferences under This device and Host options under the curren
     })),
   );
   act(() => settings.open('appearance'));
-  expect(groupHeadings()).toEqual(['此设备', '本机']);
+  expect(groupHeadings()).toEqual(['本机', '此设备']);
   for (const id of ['appearance', 'notifications', 'shortcuts', 'companions'])
     expect(groupOf(id)).toBe('此设备');
   for (const id of ['account', 'general', 'models', 'team', 'about'])
@@ -640,22 +640,22 @@ it('switches the Host group to a remote Host from the top-right switcher and kee
   expect(document.querySelector('[data-settings-scope]')?.textContent).toBe('保存在 本机');
   await click('[data-env="studio"]');
   expect(document.querySelector('[data-switcher]')?.getAttribute('data-switcher')).toBe('studio');
-  expect(groupHeadings()).toEqual(['此设备', 'Studio']);
+  expect(groupHeadings()).toEqual(['Studio', '此设备']);
   expect(navLabels()).toEqual([
+    '模型',
+    '自动审批',
+    '提示词',
+    '语音',
+    '聊天',
+    '用量',
+    '存储空间',
+    '连接',
     'appearance',
     'notifications',
     'shortcuts',
     '环境外观',
     'companions',
     '通知 · Studio',
-    '模型',
-    '自动审批',
-    '提示词',
-    '语音',
-    '聊天',
-    'Token 用量',
-    '存储空间',
-    '连接',
   ]);
   expect(current()).toBe('模型');
   expect(document.querySelector('[data-remote-models]')?.getAttribute('data-remote-models')).toBe(
@@ -678,7 +678,7 @@ it('switches the Host group to a remote Host from the top-right switcher and kee
 
   await click('[data-settings-section="environment-models"]');
   await click('[data-env="local"]');
-  expect(groupHeadings()).toEqual(['此设备', '本机']);
+  expect(groupHeadings()).toEqual(['本机', '此设备']);
   expect(shownSection()).toBe('models');
 });
 
@@ -691,7 +691,7 @@ it('keeps the environment selector reachable in both compact pages', async () =>
   await click('[aria-label="返回设置列表"]');
   await click('[data-env="studio"]');
   expect(document.querySelector('[data-switcher]')?.getAttribute('data-switcher')).toBe('studio');
-  expect(groupHeadings()).toEqual(['此设备', 'Studio']);
+  expect(groupHeadings()).toEqual(['Studio', '此设备']);
   expect(document.querySelector('[data-remote-section]')).toBeNull();
   await click('[data-settings-section="environment-models"]');
   expect(document.querySelector('[data-switcher]')?.getAttribute('data-switcher')).toBe('studio');
@@ -842,7 +842,7 @@ it('opens on Pinned, which leads the sidebar and opens each pinned page from its
   mount(settings, fullRows(), undefined, pins);
   act(() => settings.open());
   expect(navLabels()[0]).toBe('常用');
-  expect(groupHeadings()).toEqual(['此设备', '本机']);
+  expect(groupHeadings()).toEqual(['本机', '此设备']);
   expect(current()).toBe('常用');
   expect(
     [...document.querySelectorAll('[data-settings-pin]')].map((card) =>

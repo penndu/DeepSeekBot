@@ -135,3 +135,29 @@ it('finds collaboration settings on the IM page', () => {
   for (const query of ['跳数', '入群邀请'])
     expect(searchSettings(ROWS, query, zhTranslate)[0]?.section, query).toBe('im-apps');
 });
+
+it('finds every renamed page by its old name in both languages', () => {
+  for (const [query, section] of [
+    ['个人资料', 'account'],
+    ['Profile', 'account'],
+    ['数据与隐私', 'data-privacy'],
+    ['Data & privacy', 'data-privacy'],
+    ['界面设置', 'appearance'],
+    ['IM 应用', 'im-apps'],
+    ['IM apps', 'im-apps'],
+  ] as const)
+    expect(searchSettings(ROWS, query, zhTranslate)[0]?.section, query).toBe(section);
+});
+
+it('lists the Host before this device', () => {
+  const settings = mount();
+  act(() => settings.open('models'));
+  const order = nav();
+  expect(order.indexOf('models')).toBeLessThan(order.indexOf('appearance'));
+});
+
+it('gives this Host a Usage page that a remote Host has too', () => {
+  expect(SETTINGS_CATALOG.get('usage')).toMatchObject({ environment: 'host', read: 'owner' });
+  expect(SETTINGS_CATALOG.get('environment-usage')?.twin).toBe('usage');
+  expect(ROWS.some((row) => row.id === 'usage')).toBe(true);
+});
