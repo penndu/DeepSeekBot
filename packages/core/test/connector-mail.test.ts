@@ -285,6 +285,7 @@ describe('HTML email text', () => {
     ['<div height="0">SECRET</div>'],
     ['<div style="mso-hide:all">SECRET</div>'],
     ['<p hidden>SECRET</p>'],
+    [`<p style="${'color:#222;'.repeat(200)}display:none">SECRET</p>`],
     ['<template>SECRET</template>'],
     ['<!-- SECRET -->'],
     ['<!--[if mso]>SECRET<![endif]-->'],
@@ -365,6 +366,15 @@ describe('HTML email text', () => {
       '<a href="https://x.example/">x</a>'.repeat(30_000),
       ' '.repeat(500_000),
       '&'.repeat(500_000),
+      `<p style="${'/*'.repeat(120_000)}">${'x'.repeat(40_000)}`,
+      `<p style="font-size:${'1'.repeat(240_000)}x">${'x'.repeat(40_000)}`,
+      `<p style="color:rgb(${' '.repeat(240_000)}x">${'x'.repeat(40_000)}`,
+      `<td height="0${' '.repeat(240_000)}x">${'x'.repeat(40_000)}`,
+      `<td bgcolor="rgb(${' '.repeat(240_000)}x">${'x'.repeat(40_000)}`,
+      `<!doctype html${' '.repeat(240_000)}x>${'x'.repeat(40_000)}`,
+      `<a href="${'a'.repeat(240_000)}">${'x'.repeat(40_000)}`,
+      `<p ${'a=b '.repeat(60_000)}>${'x'.repeat(40_000)}`,
+      `${'<p>'.repeat(60_000)}${'</div>'.repeat(5_000)}${'x'.repeat(40_000)}`,
     ]) {
       const started = performance.now();
       const { body, used } = mailBody(source, 'html', MAIL_TEXT);

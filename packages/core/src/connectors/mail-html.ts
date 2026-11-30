@@ -364,7 +364,7 @@ class Writer {
       )
         continue;
       else if (key === 'width' || key === 'height') {
-        if (name !== 'img' && /^\s*[0-2]\s*(?:px)?\s*$/u.test(value)) hidden = true;
+        if (name !== 'img' && /^[0-2](?:px)?$/u.test(value.trim())) hidden = true;
       } else if (key === 'dir') this.notes.add('styles');
       else if (key === 'http-equiv') {
         if (value.trim().toLowerCase() !== 'content-type') this.notes.add('removed');

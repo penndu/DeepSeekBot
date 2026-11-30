@@ -7,6 +7,8 @@ export interface StyleVerdict {
   paper?: number;
 }
 
+const STYLE_LENGTH = 2_000;
+
 const FREE: ReadonlySet<string> = new Set([
   'font-family',
   'font-weight',
@@ -133,6 +135,7 @@ function declare(verdict: StyleVerdict, name: string, value: string): void {
 
 export function styleVerdict(css: string): StyleVerdict {
   const verdict: StyleVerdict = { hides: false, unsure: false, images: false };
+  if (css.length > STYLE_LENGTH) return { ...verdict, hides: true, unsure: true, images: true };
   if (/[\\{}]|\/\*/u.test(css)) verdict.unsure = true;
   for (const declaration of css.replace(/\/\*.*?\*\//gsu, ' ').split(';')) {
     const colon = declaration.indexOf(':');
