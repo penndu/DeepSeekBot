@@ -651,7 +651,7 @@ it('switches the Host group to a remote Host from the top-right switcher and kee
     '提示词',
     '语音',
     '聊天',
-    '连接',
+    '连接与设备',
     '团队',
     '用量',
     '存储空间',

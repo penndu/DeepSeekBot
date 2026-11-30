@@ -92,7 +92,6 @@
     "client:zh.connect.health.tls",
     "client:zh.connect.verifyHint",
     "client:zh.connections.approveOn",
-    "client:zh.connections.hosts.accountUnavailable",
     "client:zh.connections.hosts.failed",
     "client:zh.connections.invitationInvalid",
     "client:zh.connections.log.accountError",

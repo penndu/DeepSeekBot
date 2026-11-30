@@ -7,6 +7,10 @@ vi.mock('@deepseek-ai/dsh-client-ui-primitives', async () => ({
 }));
 import { fakeTeamMode } from '../../host-client/test/reader-fixtures.js';
 import type { HostClient } from '@botharness/host-client/client';
+import {
+  mountHostSettingsOpener,
+  requestedConnectionHost,
+} from '../src/client/environment-settings-source.js';
 import { zhTranslate as t } from '../src/client/locale.js';
 import { REMOTE_SETTINGS_SECTIONS } from '../src/client/remote-settings-rows.js';
 import { RemoteEnvironmentSection } from '../src/client/settings-environment.js';
@@ -14,7 +18,7 @@ import { RemoteEnvironmentSection } from '../src/client/settings-environment.js'
 afterEach(() => document.body.replaceChildren());
 
 const answers: Record<string, unknown> = {
-  teamMode: fakeTeamMode(),
+  teamMode: { ...fakeTeamMode(), ownerPasswordSet: true },
   modelProviders: { revision: 1, providers: [] },
   engineAccounts: { revision: 1, engines: [], selections: [] },
   humanIdentity: { humanId: 'owner', defaultDisplayName: 'Ada' },
@@ -79,4 +83,24 @@ it('passes a connection that may not carry secrets to the providers page', async
   expect(page.text).toContain(t('modelProviders.secretsBlocked'));
   expect(page.text).not.toContain(t('modelProviders.add'));
   page.close();
+});
+
+it('sends the connection row to its one home instead of drawing Host details', async () => {
+  const opened: string[] = [];
+  const release = mountHostSettingsOpener({
+    openHost: () => undefined,
+    open: (section) => opened.push(section),
+  });
+  const page = await open(REMOTE_SETTINGS_SECTIONS.hostConnections, false);
+  expect(page.text).toContain('Studio');
+  expect(page.text).toContain(t('team.ownerPassword.title'));
+  await act(async () =>
+    [...document.querySelectorAll('button')]
+      .find((entry) => entry.textContent === t('privateTunnel.panel.manage'))
+      ?.click(),
+  );
+  expect(opened).toEqual(['devices']);
+  expect(requestedConnectionHost()).toEqual({ hostId: 'studio' });
+  page.close();
+  release();
 });

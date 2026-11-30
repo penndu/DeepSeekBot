@@ -18,7 +18,7 @@ import { secretInputBlocked } from './secret-input.js';
 import { ModelPresetsSettings } from './model-presets-settings.js';
 import { ModelProvidersSettings } from './model-providers-settings.js';
 import { RemoteTeamSummary } from './remote-team-summary.js';
-import { HostDetails } from './connection-hosts.js';
+import { openConnectionHost } from './environment-settings-source.js';
 import { HostLookSettings } from './host-look-settings.js';
 import { OverviewMemoryView } from './overview-memory-view.js';
 import { OverviewUsageView } from './overview-usage-view.js';
@@ -163,7 +163,14 @@ export function RemoteEnvironmentSection({
       offline
     ) : (
       <>
-        <HostDetails key={hostId} remote={remote} t={t} />
+        <SettingsRow
+          title={displayName}
+          control={
+            <Button variant="outline" onClick={() => openConnectionHost(hostId)}>
+              {t('privateTunnel.panel.manage')}
+            </Button>
+          }
+        />
         {connected && client !== undefined && remote.host.member === undefined ? (
           <RemoteOwnerPassword key={hostId} client={client} t={t} />
         ) : null}
