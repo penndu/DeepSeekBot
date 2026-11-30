@@ -183,8 +183,8 @@ it('shows the content without decision buttons to someone who can see but not de
   }
 });
 
-it.each(['bound-here', 'available', 'bound-elsewhere', 'disconnected'] as const)(
-  'drives the Lark setup card with a %s fixture account',
+it.each(['bound-here', 'available', 'bound-elsewhere', 'disconnected', 'mixed'] as const)(
+  'drives the Lark setup card with %s fixture accounts',
   async (state) => {
     Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
     const container = document.createElement('div');
@@ -195,10 +195,12 @@ it.each(['bound-here', 'available', 'bound-elsewhere', 'disconnected'] as const)
     const choices: WireImConnectAccount[] = [
       state === 'bound-elsewhere'
         ? { ...account, state, botName: 'Previous Bot' }
-        : state === 'disconnected'
-          ? { ...account, state, accountRef: 'fixture' }
+        : state === 'disconnected' || state === 'mixed'
+          ? { ...account, state: 'disconnected', accountRef: 'fixture' }
           : { ...account, state },
     ];
+    if (state === 'mixed')
+      choices.push({ ...account, id: 'other-choice', name: 'Another account', state: 'available' });
     const actions = {
       appSetup: new ProviderAppSetup({ call: providerCall }),
       toolApprovalStatus: vi.fn(async () => 'pending' as const),
@@ -245,6 +247,9 @@ it.each(['bound-here', 'available', 'bound-elsewhere', 'disconnected'] as const)
       expect(connect()?.disabled).toBe(false);
       await act(async () => connect()?.click());
       if (state === 'available') {
+        expect(container.textContent).toContain(
+          '此 Bot 将通过此账号回复。解绑后，DSH 不会恢复回复。',
+        );
         expect(button('连接新账号')).toBeDefined();
         await act(async () => button('使用 Lark QA')?.click());
       }
@@ -254,7 +259,19 @@ it.each(['bound-here', 'available', 'bound-elsewhere', 'disconnected'] as const)
         expect(actions.imConnectAccount).toHaveBeenCalledTimes(1);
         await act(async () => button('确认换绑')?.click());
       }
-      if (state === 'disconnected') {
+      if (state === 'mixed') {
+        await act(async () => button('重连 Lark QA')?.click());
+        expect(button('重新授权')).toBeDefined();
+        expect(container.textContent).toContain('没能重连');
+        actions.imConnectAccount.mockRejectedValueOnce(new Error('fixture account changed'));
+        expect(button('使用 Another account')).toBeDefined();
+        await act(async () => button('使用 Another account')?.click());
+        expect(container.textContent).toContain('没能使用这个账号。重新检查连接后再试。');
+        expect(container.textContent).not.toContain('没能重连');
+        await act(async () => connect()?.click());
+        expect(button('连接新账号')).toBeDefined();
+        expect(button('重新授权')).toBeUndefined();
+      } else if (state === 'disconnected') {
         expect(button('重新授权')).toBeUndefined();
         await act(async () => button('重连 Lark QA')?.click());
         expect(actions.reconnectImConnectAccount).toHaveBeenCalledOnce();

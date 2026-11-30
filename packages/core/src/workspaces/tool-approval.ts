@@ -7,7 +7,6 @@ import type { ShellPrefixApproval } from '@botharness/host-protocol/wire';
 import { shellApprovalInput, shellApprovalSuggestions } from './shell-approval-prefix.js';
 import {
   commitShellPrefixDecision,
-  toolApprovalInput as inputOf,
   toolApprovalPolicy,
   type ToolApprovalPolicyOptions,
 } from './tool-approval-policy.js';
@@ -17,6 +16,7 @@ import { engineToolExecution } from './engine-tool-execution.js';
 import type { ToolExecution } from '@deepseek-ai/dsh-tools';
 import type { ApprovalOutcome } from '@deepseek-ai/dsh-user-approval';
 
+import { connectorActionOf, inputOf } from './tool-approval-input.js';
 import type { ChannelMessage } from '../channels/channel.js';
 import { dmChannelId } from '../kernel/channel-ids.js';
 import type { ChannelStore } from '../channels/store.js';
@@ -133,6 +133,7 @@ export class ChannelToolApproval {
       origin?: ToolApprovalOrigin;
       connectorRequest?: TrackedCall['connectorRequest'];
       beforeApprove?: TrackedCall['beforeApprove'];
+      connectorAction?: (args: unknown) => TrackedCall['connectorAction'];
     },
   ): (() => void) | undefined {
     const agent = execution.agent;
@@ -152,6 +153,7 @@ export class ChannelToolApproval {
     const key = callKey(agent.session.id, execution.callId);
     const effects = toolEffects(execution.name, execution.arguments);
     const origin = options?.origin;
+    const connectorAction = connectorActionOf(input, options?.connectorAction);
     const tracked: TrackedCall = {
       ...(origin === undefined ? {} : { origin }),
       agent,
@@ -173,6 +175,7 @@ export class ChannelToolApproval {
       ...(botCreatePreview === undefined ? {} : { botCreatePreview }),
       ...(options?.connectorRequest && { connectorRequest: options.connectorRequest }),
       ...(options?.beforeApprove && { beforeApprove: options.beforeApprove }),
+      ...(connectorAction && { connectorAction }),
     };
     tracked.scopeKey = this.#currentScope(tracked, owner)!;
     this.#tracked.set(key, tracked);
@@ -370,6 +373,7 @@ export class ChannelToolApproval {
         allowAlways: policy.rememberable,
         ...(tracked.botCreatePreview && { botCreatePreview: tracked.botCreatePreview }),
         ...(tracked.connectorRequest && { connectorRequest: tracked.connectorRequest }),
+        ...(tracked.connectorAction && { connectorAction: tracked.connectorAction }),
       },
     };
     let resolve!: (outcome: ApprovalOutcome) => void;

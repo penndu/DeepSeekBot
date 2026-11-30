@@ -5,6 +5,7 @@ import type { Agent } from '@deepseek-ai/dsh-agent';
 import * as mcpClient from '@deepseek-ai/dsh-mcp-client';
 import { defineTool, type ToolExecution } from '@deepseek-ai/dsh-tools';
 
+import { composioActionSummary } from '../../connectors/action-summary.js';
 import { CONNECTOR_CATALOG, matchesCatalog } from '../../connectors/catalog.js';
 import {
   GOOGLE_SERVICE,
@@ -241,22 +242,21 @@ export async function runComposioInvocation<T>({
 }): Promise<T> {
   const { name, agent, arguments: args, callId, signal } = execution;
   const access = authorize();
+  const composioAccounts = () =>
+    service
+      .forBot(botSlug, scope)
+      .filter((account) => account.provider === 'composio' && account.status === 'active')
+      .map((account) => ({
+        ...account,
+        externalId: service.account(account.accountId)?.externalId,
+      }));
+  const callAccounts = () => composioCallAccounts(name, args, composioAccounts());
+  callAccounts();
   const dispatchOnce = (checkApproval?: () => void) =>
     dispatch(() => {
       authorize();
       checkApproval?.();
-      const accounts = service
-        .forBot(botSlug, scope)
-        .filter((account) => account.provider === 'composio' && account.status === 'active')
-        .map((account) => ({
-          ...account,
-          externalId: service.account(account.accountId)?.externalId,
-        }));
-      return service.consumeOnce(
-        botSlug,
-        scope.sessionId,
-        composioCallAccounts(name, args, accounts),
-      );
+      return service.consumeOnce(botSlug, scope.sessionId, callAccounts());
     });
   const input = composioWriteInput(name, args, access);
   if (input === undefined) return dispatchOnce();
@@ -266,6 +266,12 @@ export async function runComposioInvocation<T>({
   const untrack = approve.track(tracked, 'each-use', false, undefined, undefined, {
     requireExplicitApproval: true,
     authorizationScope: () => composioAuthorizationScope(service, botSlug, scope),
+    connectorAction: (approved) =>
+      composioActionSummary(approved, {
+        services: Object.keys(access),
+        appName: (name) => service.appName(name),
+        accounts: composioAccounts(),
+      }),
   });
   if (untrack === undefined) throw new Error('Human Tool Approval is unavailable.');
   try {

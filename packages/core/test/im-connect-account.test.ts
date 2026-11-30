@@ -128,6 +128,12 @@ it.each(messagingPlatformIds)(
     await expect(
       f.invoke(owner, 'toolApprovalDecide', { ...first.args, outcome: 'allowed-once' }),
     ).rejects.toThrow();
+    expect(f.toolApproval.requests('move-target')[0]?.allowAlways).toBe(false);
+    for (const outcome of ['allowed-always-tool', 'allowed-always-exact', 'allowed-always-all']) {
+      await expect(
+        f.invoke(owner, 'toolApprovalDecide', { ...first.args, outcome }),
+      ).rejects.toThrow();
+    }
     await expect(f.invoke(alice, 'imConnectAccount', first.args)).rejects.toThrow();
     await expect(
       f.invoke(owner, 'imConnectAccount', { ...first.args, channelId: f.group.id }),

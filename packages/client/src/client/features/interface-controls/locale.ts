@@ -132,6 +132,7 @@ export const zh = {
   'appSetup.requestPlatform': '配置 {platform} 连接',
   'appSetup.checkConnection': '检查连接',
   'appSetup.useAccount': '使用 {account}',
+  'appSetup.existingAccountReplies': '此 Bot 将通过此账号回复。解绑后，DSH 不会恢复回复。',
   'appSetup.connectNew': '连接新账号',
   'appSetup.boundTo': '已绑定到 {bot}',
   'appSetup.moveAccount': '换绑 {account}',
@@ -300,6 +301,8 @@ export const en = {
   'appSetup.requestPlatform': 'Set up a {platform} connection',
   'appSetup.checkConnection': 'Check connection',
   'appSetup.useAccount': 'Use {account}',
+  'appSetup.existingAccountReplies':
+    'This Bot will reply on this account. DSH won’t resume replying after unbinding.',
   'appSetup.connectNew': 'Connect new account',
   'appSetup.boundTo': 'Bound to {bot}',
   'appSetup.moveAccount': 'Move {account}',

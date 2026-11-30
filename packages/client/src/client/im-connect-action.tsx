@@ -84,7 +84,9 @@ export function ImConnectAction({
   const [moving, setMoving] =
     useState<Extract<WireImConnectAccount, { state: 'bound-elsewhere' }>>();
   const [retryAuthorization, setRetryAuthorization] = useState(false);
-  const [accountError, setAccountError] = useState(false);
+  const [accountError, setAccountError] = useState<
+    'appSetup.reconnectFailed' | 'appSetup.accountChanged'
+  >();
   const working = useRef(false);
   const mount = useMountedResource<HTMLDivElement>(
     () => () => {
@@ -120,7 +122,7 @@ export function ImConnectAction({
     setBusy(true);
     setFailure(false);
     setUnbound(false);
-    setAccountError(false);
+    setAccountError(undefined);
     try {
       await requirePending();
       await work();
@@ -159,6 +161,7 @@ export function ImConnectAction({
   const useAccount = async (id: string, confirmMove?: true) => {
     const result = await request(confirmMove ? { id, confirmMove } : { id });
     if (result?.kind !== 'accepted') throw new Error('setup-request-expired');
+    setRetryAuthorization(false);
     accepted();
   };
   const begin = () =>
@@ -166,6 +169,7 @@ export function ImConnectAction({
       async () => {
         const result = await request();
         if (result?.kind === 'accounts') {
+          setRetryAuthorization(false);
           const bound = result.choices.find((account) => account.state === 'bound-here');
           if (bound && result.choices.length === 1 && !result.reuseUnavailable)
             return useAccount(bound.id);
@@ -188,10 +192,11 @@ export function ImConnectAction({
           : await actions.reconnectImConnectAccount?.(channelId, messageId, id);
         if (!result) throw new Error('setup-host-unavailable');
         setAccounts(result);
+        setRetryAuthorization(false);
       },
       () => {
         setRetryAuthorization(true);
-        setAccountError(true);
+        setAccountError('appSetup.reconnectFailed');
       },
     );
   const select = (id: string, confirmMove?: true) =>
@@ -200,10 +205,13 @@ export function ImConnectAction({
       () => {
         setMoving(undefined);
         setAccounts(undefined);
-        setAccountError(true);
+        setAccountError('appSetup.accountChanged');
       },
     );
 
+  const hasConnectedChoices = accounts?.choices.some(
+    (account) => account.state !== 'disconnected' && account.state !== 'reconnect-only',
+  );
   return (
     <div ref={mount}>
       {moving ? (
@@ -229,6 +237,7 @@ export function ImConnectAction({
         </ActionGroup>
       ) : accounts ? (
         <ActionGroup stack>
+          {hasConnectedChoices ? <Note>{t('appSetup.existingAccountReplies')}</Note> : null}
           {accounts.choices.map((account) => (
             <Fragment key={account.id}>
               {account.state === 'bound-elsewhere' ||
@@ -263,9 +272,7 @@ export function ImConnectAction({
           {retryAuthorization ||
           accounts.reuseUnavailable ||
           accounts.choices.length === 0 ||
-          accounts.choices.some(
-            (account) => account.state !== 'disconnected' && account.state !== 'reconnect-only',
-          ) ? (
+          hasConnectedChoices ? (
             <ActionButton
               pill
               size={size}
@@ -288,11 +295,7 @@ export function ImConnectAction({
           {guided ? t('appSetup.checkConnection') : title}
         </ActionButton>
       )}
-      {accountError ? (
-        <Note>
-          {t(retryAuthorization ? 'appSetup.reconnectFailed' : 'appSetup.accountChanged')}
-        </Note>
-      ) : null}
+      {accountError ? <Note>{t(accountError)}</Note> : null}
       {guided ? <Note>{t(`appSetup.guided.${platform}`)}</Note> : null}
       {unbound ? <Note>{t('appSetup.bindInSettings')}</Note> : null}
       {failure && !descriptor ? <Note>{t('appSetup.connectionFailed')}</Note> : null}
