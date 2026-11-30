@@ -189,11 +189,11 @@ it('saves the selected Bots only after an explicit save and switches to all Bots
   });
   await renderRoles(call);
 
-  expect(host.textContent).toContain('私有 Bot 只属于它的负责人，不受这里的设置影响。');
+  expect(host.textContent).toContain('私有 Bot 只有 Owner 可以使用，不受这里的设置影响。');
   expect(toggle('lobby').disabled).toBe(true);
   expect(row('lobby').textContent).toContain('对所有成员开放');
   expect(toggle('vip').disabled).toBe(true);
-  expect(row('vip').textContent).toContain('只开放给点名的成员');
+  expect(row('vip').textContent).toContain('只对点名邀请的成员开放');
   expect(save()).toBeNull();
 
   await act(async () => toggle('dispatch').click());
@@ -244,7 +244,7 @@ it('keeps the attempted selection after a stale role and reloads the scope', asy
   await act(async () => toggle('dispatch').click());
   await act(async () => save()!.click());
   expect(reads).toBe(2);
-  expect(host.textContent).toContain('Bot 访问范围已变化，已重新载入。');
+  expect(host.textContent).toContain('Bot 的使用范围已变化，已重新载入。');
   expect(row('dispatch').dataset['teamBotScopeOn']).toBe('true');
   expect(save()).not.toBeNull();
 });
@@ -255,7 +255,7 @@ it('disables all Bots for a role manager without the all-public grant', async ()
   });
   await renderRoles(call);
   expect(mode('全部 Bot').disabled).toBe(true);
-  expect(host.textContent).toContain('才能授予「全部 Bot」');
+  expect(host.textContent).toContain('才能选「全部 Bot」');
 });
 
 const access: Record<string, BotAccessRolesView> = {
@@ -330,7 +330,7 @@ it('lists who can use each Bot with the source of every role', async () => {
   expect(host.querySelector('[data-team-bot-invitee="bob"]')?.textContent).toContain('Bob');
 
   await act(async () => host.querySelector<HTMLButtonElement>('[data-team-bot="notes"]')!.click());
-  expect(host.textContent).toContain('私有 Bot 只有负责人能用，角色设置不影响它。');
+  expect(host.textContent).toContain('私有 Bot 只有 Owner 可以使用，角色设置不影响它。');
   expect(host.querySelector('[data-team-bot-role]')).toBeNull();
 });
 
@@ -360,7 +360,7 @@ it('offers a read retry when the reload after a stale role fails', async () => {
   await renderRoles(call);
   await act(async () => toggle('dispatch').click());
   await act(async () => save()!.click());
-  expect(host.textContent).toContain('没能载入这个角色能访问的 Bot。');
+  expect(host.textContent).toContain('没能载入对这个角色开放的 Bot。');
   expect(host.textContent).not.toContain('已重新载入');
   expect(save()!.disabled).toBe(true);
   const retry = [...host.querySelectorAll<HTMLButtonElement>('[data-team-bot-scope] button')].find(
@@ -473,7 +473,7 @@ it('uses the refreshed selection when the editable Bot set changes after a confl
   await act(async () => toggle('dispatch').click());
   await act(async () => save()!.click());
   expect(row('newly-editable').dataset['teamBotScopeOn']).toBe('true');
-  expect(host.textContent).toContain('Bot 访问范围已变化，已重新载入。检查选项后再保存。');
+  expect(host.textContent).toContain('Bot 的使用范围已变化，已重新载入。检查选项后再保存。');
   expect(save()).toBeNull();
 });
 

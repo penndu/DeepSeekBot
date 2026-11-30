@@ -71,8 +71,8 @@ export const HOST_ADMIN_COMMANDS = [
     description:
       '<bot> <manage-app|manage-bots> <on|off> turns an App management grant on or off for a Bot you own, as the Owner or a member with bots.manageGrants; on needs --confirm. Human-only',
   },
-  { command: 'pause', description: 'archive a Bot through the Host owner' },
-  { command: 'resume', description: 'restore an archived Bot through the Host owner' },
+  { command: 'pause', description: 'archive a Bot through the Host Owner' },
+  { command: 'resume', description: 'restore an archived Bot through the Host Owner' },
   {
     command: 'tob-home',
     description: 'prepare or read built-in Tob, its Memory, Workspace, DM and Home status',

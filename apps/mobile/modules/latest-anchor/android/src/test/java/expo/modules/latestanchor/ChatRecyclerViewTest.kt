@@ -3,6 +3,7 @@ package expo.modules.latestanchor
 import android.app.Activity
 import android.os.Looper
 import android.view.View
+import android.view.ViewGroup
 import android.widget.FrameLayout
 import androidx.recyclerview.widget.RecyclerView
 import com.facebook.react.bridge.BridgeReactContext
@@ -22,6 +23,52 @@ import org.robolectric.annotation.Config
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [35], shadows = [TargetEventBridge::class], instrumentedPackages = ["expo.modules.kotlin.viewevent"])
 class ChatRecyclerViewTest {
+  @Test fun clearingRowsDuringScreenRemovalReleasesHoldersAndCells() {
+    val controller = Robolectric.buildActivity(Activity::class.java).setup().visible()
+    val activity = controller.get()
+    val react = BridgeReactContext(activity)
+    val modules = object : ModulesProvider { override fun getModulesMap(): Map<Class<out Module>, String?> = emptyMap() }
+    val app = AppContext(modules, ModuleRegistry(emptyList(), emptyList()), WeakReference(react))
+    val root = FrameLayout(activity)
+    val list = ChatRecyclerView(react, app)
+    root.addView(list)
+    activity.setContentView(root)
+    val cell = ChatRecyclerCell(react, app).apply { rowKey = "message" }
+    val avatar = ChatRecyclerCell(react, app).apply { rowKey = "avatar:speaker" }
+    list.register(cell, 0)
+    list.register(avatar, 1)
+    list.setRows(listOf("message"))
+    list.measure(View.MeasureSpec.makeMeasureSpec(300, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(500, View.MeasureSpec.EXACTLY))
+    list.layout(0, 0, 300, 500)
+    val recycler = list.getChildAt(0) as RecyclerView
+    val box = recycler.getChildAt(0)
+    assertSame(box, cell.parent)
+    assertSame(list.getChildAt(1), avatar.parent)
+
+    // Native stack removal applies a view transition to each descendant before it is removed.
+    fun startRemoval(parent: ViewGroup) {
+      for (index in 0 until parent.childCount) {
+        val child = parent.getChildAt(index)
+        parent.startViewTransition(child)
+        if (child is ViewGroup) startRemoval(child)
+      }
+    }
+    startRemoval(root)
+    root.removeView(list)
+    assertTrue(list.isAttachedToWindow)
+    list.setRows(emptyList())
+    shadowOf(Looper.getMainLooper()).idle()
+
+    assertEquals(0, recycler.childCount)
+    assertNull(box.parent)
+    assertNull(cell.parent)
+    list.unregister(avatar)
+    assertNull(avatar.parent)
+    root.endViewTransition(list)
+    assertFalse(list.isAttachedToWindow)
+    controller.pause().stop().destroy()
+  }
+
   @Test fun longHistoryUsesBoundedNativeHoldersAndStableRowIdentities() {
     val controller = Robolectric.buildActivity(Activity::class.java).setup().visible()
     val activity = controller.get()

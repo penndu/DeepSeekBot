@@ -34,10 +34,12 @@ const event = z.object({
   end: z.object({ date: z.string().optional(), dateTime: z.string().optional() }).optional(),
   location: z.string().optional(),
 });
-const events = z.object({
-  nextPageToken: z.string().optional(),
-  items: z.array(event).default([]),
-});
+const events = z
+  .object({
+    nextPageToken: z.string().optional(),
+    items: z.array(event).default([]),
+  })
+  .prefault({});
 const timestamp = z.iso.datetime({ offset: true });
 function eventWindow(start: string, end: string) {
   if (
@@ -81,10 +83,12 @@ export function findMail(query: string, page?: string) {
   return get(
     GMAIL,
     'messages',
-    z.object({
-      nextPageToken: z.string().optional(),
-      messages: z.array(reference).default([]),
-    }),
+    z
+      .object({
+        nextPageToken: z.string().optional(),
+        messages: z.array(reference).default([]),
+      })
+      .prefault({}),
     {
       q: query,
       maxResults: PAGE_SIZE,
@@ -199,19 +203,21 @@ export function writeMail(
       };
 }
 
-const contacts = z.object({
-  results: z
-    .array(
-      z.object({
-        person: z.object({
-          names: z.array(z.object({ displayName: z.string().optional() })).optional(),
-          emailAddresses: z.array(z.object({ value: z.string().optional() })).optional(),
-          phoneNumbers: z.array(z.object({ value: z.string().optional() })).optional(),
+const contacts = z
+  .object({
+    results: z
+      .array(
+        z.object({
+          person: z.object({
+            names: z.array(z.object({ displayName: z.string().optional() })).optional(),
+            emailAddresses: z.array(z.object({ value: z.string().optional() })).optional(),
+            phoneNumbers: z.array(z.object({ value: z.string().optional() })).optional(),
+          }),
         }),
-      }),
-    )
-    .default([]),
-});
+      )
+      .default([]),
+  })
+  .prefault({});
 
 export function searchContacts(query: string) {
   return get(PEOPLE, 'people:searchContacts', contacts, {

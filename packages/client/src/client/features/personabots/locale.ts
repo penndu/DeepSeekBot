@@ -52,7 +52,7 @@ export const zh = {
   'intro.model.signIn': '登录订阅',
   'intro.model.enterKeyHint': 'DeepSeek、OpenCode Go 或兼容 OpenAI 的接口，按用量计费。',
   'intro.model.signInHint': '用 ChatGPT 或 Claude 订阅，只能在这台电脑上运行。',
-  'intro.model.ownerConnects': '所有者还没有连接模型。',
+  'intro.model.ownerConnects': 'Owner 还没有连接模型。',
   'intro.model.viewerLoadFailed': '加载账号权限失败。',
   'intro.model.tobModel': '托布的模型',
   'intro.model.subscriptionHint': '托布会使用此订阅。',

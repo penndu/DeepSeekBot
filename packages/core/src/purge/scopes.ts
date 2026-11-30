@@ -13,7 +13,7 @@ import {
 } from './contracts.js';
 import type { openPurgeLedger } from './ledger.js';
 import type { mountContentPurge } from './owner.js';
-import { managedSourceFiles, retainedManagedFiles } from './references.js';
+import { managedSourceFiles, retainedManagedFiles } from '../attachments/managed-files.js';
 
 export interface SourceRow {
   source_event_id: string;

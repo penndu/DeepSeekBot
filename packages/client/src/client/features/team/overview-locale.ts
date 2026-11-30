@@ -1,7 +1,7 @@
 export const zh = {
   'team.overview.title': '概览',
   'team.overview.setup': '开始使用 Team',
-  'team.overview.setupHint': '完成前三步后，外部联系人就能安全地和你的 Bot 对话。',
+  'team.overview.setupHint': '完成前三步后，外部联系人就能安全地联系你的 Bot。',
   'team.overview.progress': '已完成 {done}/{total}',
   'team.overview.done': '已完成',
   'team.overview.todo': '未完成',
@@ -9,7 +9,7 @@ export const zh = {
   'team.overview.go': '前往',
   'team.overview.step.connectIm': '连接 IM',
   'team.overview.step.connectIm.hint': '把 Bot 接到 Lark、Slack 或 Discord。',
-  'team.overview.step.pairing': '决定是否必须配对',
+  'team.overview.step.pairing': '决定陌生人是否要先申请',
   'team.overview.step.pairing.hint': '在每个已连接 Bot 的设置里明确保存一次：开启或关闭。',
   'team.overview.step.contactRoles': '给联系人一个角色',
   'team.overview.step.contactRoles.hint': '设一个默认批准角色，或批准一位联系人。',
@@ -38,7 +38,7 @@ export const en = {
   'team.overview.title': 'Overview',
   'team.overview.setup': 'Get started with Team',
   'team.overview.setupHint':
-    'After the first three steps, external contacts can talk to your Bots safely.',
+    'After the first three steps, external contacts can safely reach your Bots.',
   'team.overview.progress': '{done} of {total} done',
   'team.overview.done': 'Done',
   'team.overview.todo': 'To do',
@@ -46,7 +46,7 @@ export const en = {
   'team.overview.go': 'Go',
   'team.overview.step.connectIm': 'Connect IM',
   'team.overview.step.connectIm.hint': 'Connect a Bot to Lark, Slack or Discord.',
-  'team.overview.step.pairing': 'Decide whether pairing is required',
+  'team.overview.step.pairing': 'Decide whether strangers must ask first',
   'team.overview.step.pairing.hint':
     'Save an explicit choice, on or off, in each connected Bot’s settings.',
   'team.overview.step.contactRoles': 'Give contacts a role',

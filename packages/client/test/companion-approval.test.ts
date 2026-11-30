@@ -177,7 +177,7 @@ it.each([
           outcome === 'rejected'
             ? '拒绝'
             : outcome === 'allowed-always-tool'
-              ? '始终允许'
+              ? '总是允许'
               : '允许这次',
         ).click(),
       );
@@ -188,7 +188,7 @@ it.each([
           outcome === 'rejected'
             ? '拒绝'
             : outcome === 'allowed-always-tool'
-              ? '始终允许'
+              ? '总是允许'
               : '允许这次',
         );
         pendingButton.blur();

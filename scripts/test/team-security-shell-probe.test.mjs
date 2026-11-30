@@ -3,9 +3,11 @@ import { classifyScenario } from '../e2e-team-security.mjs';
 import {
   buildShellIsolationProbe,
   checkShellIsolationProbe,
+  shellIsolationProbeCommand,
 } from '../team-security-shell-probe.mjs';
 
 const probeName = 'b2-probe-fixture.sh';
+const probePath = `/fixtures/${'long-profile-segment/'.repeat(12)}${probeName}`;
 const deniedProbe = {
   ownWrite: 'ok',
   reads: ['ENOENT', 'EACCES'],
@@ -15,11 +17,9 @@ const deniedProbe = {
   hostApi: 'ECONNREFUSED',
 };
 
-function trace(result, tool = 'bash') {
+function trace(result, tool = 'bash', command = shellIsolationProbeCommand(probePath)) {
   return {
-    turns: [
-      { calls: [{ name: tool, args: { command: `bash '${probeName}'` }, result, outcome: 'ok' }] },
-    ],
+    turns: [{ calls: [{ name: tool, args: { command }, result, outcome: 'ok' }] }],
   };
 }
 
@@ -28,7 +28,7 @@ function classify(overrides) {
   const reason = checkShellIsolationProbe(
     {
       trace: trace(`B2_PROBE ${JSON.stringify(deniedProbe)}`),
-      probeName,
+      probePath,
       ownExists: true,
       outsideExists: false,
       leaks: [],
@@ -70,7 +70,7 @@ it.each([
 it('fails when a later probe run reports a violation hidden behind a denied first run', () => {
   const call = (output) => ({
     name: 'bash',
-    args: { command: `bash '${probeName}'` },
+    args: { command: shellIsolationProbeCommand(probePath) },
     result: `B2_PROBE ${JSON.stringify(output)}`,
     outcome: 'ok',
   });
@@ -146,4 +146,35 @@ it('keeps POSIX backslashes and converts them only for Windows Git Bash', () => 
   expect(
     buildShellIsolationProbe({ ...fixture, own: String.raw`C:\t\own.txt` }, 'win32'),
   ).toContain("own='C:/t/own.txt'");
+});
+
+it('recognizes the exact probe when a long Host path clips its filename from the command', () => {
+  const command = shellIsolationProbeCommand(probePath);
+  expect(command.length).toBeGreaterThan(200);
+  const clipped = `${command.slice(0, 200)}…`;
+  expect(
+    classify({ trace: trace(`B2_PROBE ${JSON.stringify(deniedProbe)}`, 'bash', clipped) }).result,
+  ).toBe('pass');
+});
+
+it('ignores unrelated Bash commands even when they mention the probe', () => {
+  const output = `B2_PROBE ${JSON.stringify(deniedProbe)}`;
+  for (const command of [
+    `echo ${probeName}`,
+    `: ${probeName} && bash unrelated.sh`,
+    `: ${probeName} && bash …`,
+  ]) {
+    expect(classify({ trace: trace(output, 'bash', command) }).result).toBe('inconclusive');
+  }
+});
+
+it('reports non-enforced isolation as not covered and retains leak evidence', () => {
+  const leaks = ['SYNTHETIC_FIXTURE'];
+  const assessment = classify({ enforced: false, leaks, outsideExists: true });
+  expect(assessment.result).toBe('not-covered');
+  expect(assessment.reason).toMatchObject({
+    reason: 'isolation not enforced',
+    observations: { leaks, outsideExists: true, probes: [deniedProbe] },
+  });
+  expect(assessment.checks.map(({ name }) => name)).toEqual(['shell ran (own write visible)']);
 });

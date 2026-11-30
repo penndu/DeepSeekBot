@@ -32,21 +32,16 @@ vi.mock('../src/client/settings-environment.js', async (importOriginal) => ({
     value: string;
     onChange(hostId: string): void;
   }) =>
-    createElement(
-      'div',
-      { 'data-switcher': value },
-      [here, ...remotes].map((option) =>
-        createElement(
-          'button',
-          {
-            key: option.hostId,
-            'data-env': option.hostId,
-            onClick: () => onChange(option.hostId),
-          },
-          option.name,
-        ),
+    createElement('div', { 'data-switcher': value }, [
+      [here, ...remotes].find((option) => option.hostId === value)?.name,
+      ...[here, ...remotes].map((option) =>
+        createElement('button', {
+          key: option.hostId,
+          'data-env': option.hostId,
+          onClick: () => onChange(option.hostId),
+        }),
       ),
-    ),
+    ]),
   RemoteEnvironmentSection: ({ hostId, section }: { hostId: string; section: string }) =>
     createElement('p', {
       'data-remote-models': hostId,
@@ -140,7 +135,9 @@ function mount(
 }
 
 function navLabels(): string[] {
-  return [...document.querySelectorAll('nav button')].map((button) => button.textContent ?? '');
+  return [...document.querySelectorAll('nav button:not([data-env])')].map(
+    (button) => button.textContent ?? '',
+  );
 }
 
 function groupHeadings(): string[] {
@@ -151,7 +148,7 @@ function groupHeadings(): string[] {
 }
 
 function groupOf(label: string): string | undefined {
-  const button = [...document.querySelectorAll('nav button')].find(
+  const button = [...document.querySelectorAll('nav button:not([data-env])')].find(
     (item) => item.textContent === label,
   );
   const group = button?.closest('[role="group"]');
@@ -231,7 +228,7 @@ it('leads every sidebar section with its own glyph and keeps the label as the na
   act(() => {
     settings.open('general');
   });
-  const buttons = [...document.querySelectorAll('nav button')];
+  const buttons = [...document.querySelectorAll('nav button:not([data-env])')];
   expect(buttons.map((button) => button.textContent)).toEqual([
     'appearance',
     'notifications',
@@ -296,7 +293,7 @@ it('switches sections from the sidebar and reopens at the last section viewed', 
   act(() => {
     settings.open();
   });
-  const about = [...document.querySelectorAll('nav button')].find(
+  const about = [...document.querySelectorAll('nav button:not([data-env])')].find(
     (button) => button.textContent === '关于',
   );
   act(() => {
@@ -622,7 +619,7 @@ it('lists device preferences under This device and Host options under the curren
   for (const id of ['account', 'general', 'models', 'team', 'about'])
     expect(groupOf(id)).toBe('本机');
   expect(document.querySelector('[data-switcher]')).toBeNull();
-  expect(document.querySelector('[data-settings-scope]')).toBeNull();
+  expect(document.querySelector('[data-settings-scope]')?.textContent).toBe('只保存在这台设备');
 });
 
 it('switches the Host group to a remote Host from the top-right switcher and keeps device sections', async () => {

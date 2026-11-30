@@ -2,7 +2,7 @@ import { decodeLarkVoice } from '../attachments/lark-audio.js';
 import { decodeQqVoice } from '../attachments/qq-audio.js';
 import { attachmentIdentity } from '../attachments/ref.js';
 import { createChannelMediaAccess } from './channel-media.js';
-import { sourceMediaUploadId } from './media-identity.js';
+import { sourceMediaUploadId } from '../kernel/media-identity.js';
 import { decodeWeChatVoice, MAX_VOICE_INPUT_BYTES } from '../attachments/wechat-audio.js';
 import { createHash, randomUUID } from 'node:crypto';
 import type { InboundMessaging } from './inbound.js';

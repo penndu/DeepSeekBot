@@ -5,7 +5,7 @@ import type { ChannelStore } from '../../channels/store.js';
 import type { OperationalDatabaseModulePort } from '../../database/owner.js';
 import type { OutboundMessaging } from '../../messaging/outbound.js';
 import type { MessagingProcessing } from '../../messaging/typing.js';
-import { requireAssignmentSource, requireSourceEffects } from '../../purge/fence.js';
+import { requireAssignmentSource, requireSourceEffects } from '../../database/source-fence.js';
 import type {
   AssignmentApprovalCapacity,
   AssignmentApprovalWaitLease,
