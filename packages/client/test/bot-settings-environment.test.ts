@@ -141,7 +141,7 @@ it('returns from a remote Host’s notifications to this device’s notification
   expect(shown()).toBe('notifications');
 });
 
-it('keeps the same page when switching Host and falls back to Models without a twin', async () => {
+it('keeps the same page when switching Host and keeps Usage in step', async () => {
   const settings = new BotSettings();
   mount(settings);
   act(() => settings.open('auto-approval'));
@@ -152,7 +152,7 @@ it('keeps the same page when switching Host and falls back to Models without a t
   await click('[data-env="studio"]');
   await click('[data-settings-section="environment-usage"]');
   await click('[data-env="local"]');
-  expect(shown()).toBe('models');
+  expect(shown()).toBe('usage');
   await click('[data-settings-section="appearance"]');
   await click('[data-env="studio"]');
   expect(shown()).toBe('appearance');
@@ -184,7 +184,7 @@ it('opens Settings for a Host on the page that matches the one last viewed', () 
   expect(shown()).toBe('prompts');
   act(() => settings.select('environment-usage'));
   act(() => settings.openHost());
-  expect(shown()).toBe('models');
+  expect(shown()).toBe('usage');
   act(() => settings.select('appearance'));
   act(() => settings.openHost({ hostId: 'studio', hostName: 'Studio' }));
   expect(shown()).toBe('appearance');
