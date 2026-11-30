@@ -97,6 +97,41 @@ async function invoke(argv: string[], url?: string, stdin = '', token = 'private
 }
 
 describe('Provider-owned IM application authorization CLI', () => {
+  it('reuses the native QQ QR attempt for start, poll and cancellation', async () => {
+    const fixture = await host((endpoint, input) => {
+      expect(endpoint).toBe('dsh-im/qq');
+      const method = input['method'];
+      const payload =
+        method === 'provision.begin' ? { locale: 'zh-CN' } : { attemptId: 'native-id' };
+      expect(input['payload']).toEqual(payload);
+      return {
+        ok: true,
+        value: {
+          provisioning: {
+            attemptId: 'native-id',
+            status: method === 'provision.cancel' ? 'cancelled' : 'pending',
+            qrCodeDataUrl: 'data:image/png;base64,AA==',
+            expiresAt: 123456,
+            appSecret: 'private-app-secret',
+          },
+        },
+      };
+    });
+    expect((await invoke(['im-authorize', 'qq'], fixture.url)).json).toMatchObject({
+      authorization: {
+        platform: 'qq',
+        attemptId: 'qq-qr-native-id',
+        status: 'pending',
+        qrDataUrl: 'data:image/png;base64,AA==',
+      },
+    });
+    expect((await invoke(['pairing-status', 'qq-qr-native-id'], fixture.url)).json).toMatchObject({
+      authorization: { status: 'pending' },
+    });
+    expect((await invoke(['im-cancel', 'qq-qr-native-id'], fixture.url)).json).toMatchObject({
+      authorization: { status: 'cancelled' },
+    });
+  });
   it.each(['pairing-status', 'im-cancel'])(
     'retains an attempt when the Host is down: %s',
     async (command) => {

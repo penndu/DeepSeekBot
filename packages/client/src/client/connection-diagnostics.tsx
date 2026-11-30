@@ -1,4 +1,5 @@
-import { useState } from 'react';
+import { useState, type ReactElement } from 'react';
+import type { Context } from '@deepseek-ai/cordis';
 import * as stylex from '@stylexjs/stylex';
 
 import { TOBS_DSH_RANGE } from '@botharness/host-protocol/host-compatibility';
@@ -32,6 +33,36 @@ import type { BotHarnessTranslate } from './locale.js';
 export type ConnectionFailure =
   | RosterHostFailure
   | { code: 'roster-unavailable' | 'activity-reconnecting' };
+
+type DiagnosticFailure =
+  | ConnectionFailure
+  | { code: 'computer-setup' | 'computer-access'; summary: string; observation: string };
+
+export type RenderComputerSetupDiagnostics = (
+  summary: string,
+  onClose: () => void,
+  step?: 'setup' | 'access',
+) => ReactElement;
+
+declare module '@deepseek-ai/cordis' {
+  interface Context {
+    botharnessComputerSetupDiagnostics: RenderComputerSetupDiagnostics;
+  }
+}
+
+export function provideComputerSetupDiagnostics(ctx: Context, t: BotHarnessTranslate): void {
+  ctx.provide('botharnessComputerSetupDiagnostics', (summary, onClose, step = 'setup') => (
+    <ConnectionDiagnostics
+      failure={{
+        code: step === 'access' ? 'computer-access' : 'computer-setup',
+        summary,
+        observation: summary,
+      }}
+      onClose={onClose}
+      t={t}
+    />
+  ));
+}
 
 const REPORT_TITLE = 'Tobs Client connection failure';
 const CLIENT_BUNDLE_NAME = 'tobs-client-diagnostics.txt';
@@ -101,7 +132,7 @@ export function connectionFailureSummary(failure: ConnectionFailure, t: BotHarne
   return { title: t(TITLES[failure.code]), possibleCause };
 }
 
-async function analysisEvidence(failure: ConnectionFailure) {
+async function analysisEvidence(failure: DiagnosticFailure) {
   const client = clientDescription(navigator);
   await readLocalHostCompatibility(AbortSignal.timeout(1500));
   const versions = {
@@ -111,7 +142,10 @@ async function analysisEvidence(failure: ConnectionFailure) {
     ...localHostVersions(),
     client,
   };
-  return { failure: OBSERVED[failure.code], versions };
+  return {
+    failure: 'observation' in failure ? failure.observation : OBSERVED[failure.code],
+    versions,
+  };
 }
 
 export function ConnectionDiagnostics({
@@ -119,7 +153,7 @@ export function ConnectionDiagnostics({
   onClose,
   t,
 }: {
-  failure: ConnectionFailure;
+  failure: DiagnosticFailure;
   onClose?: () => void;
   t: BotHarnessTranslate;
 }) {
@@ -128,7 +162,24 @@ export function ConnectionDiagnostics({
   const [notice, setNotice] = useState<string>();
   const [issueUrl, setIssueUrl] = useState(BUG_REPORT_ISSUE_BASE);
   const [uncopiedPrompt, setUncopiedPrompt] = useState<string>();
-  const { title, possibleCause } = connectionFailureSummary(failure, t);
+  const computerStep =
+    failure.code === 'computer-access'
+      ? 'access'
+      : failure.code === 'computer-setup'
+        ? 'setup'
+        : undefined;
+  const reportTitle = computerStep ? `Tobs Computer ${computerStep} failure` : REPORT_TITLE;
+  const { title, possibleCause } =
+    'summary' in failure
+      ? {
+          title: t(
+            failure.code === 'computer-access'
+              ? 'connectionDiagnostic.computerAccess'
+              : 'connectionDiagnostic.computerSetup',
+          ),
+          possibleCause: failure.summary,
+        }
+      : connectionFailureSummary(failure, t);
 
   const download = async () => {
     setBusy('bundle');
@@ -137,7 +188,7 @@ export function ConnectionDiagnostics({
       const evidence = await analysisEvidence(failure);
       const result = await submitBugReport(
         {
-          title: REPORT_TITLE,
+          title: reportTitle,
           description: evidence.failure,
           includeLogs: true,
           hours: '24',
@@ -164,7 +215,7 @@ export function ConnectionDiagnostics({
         );
         setIssueUrl(
           bugReportIssueUrl({
-            title: REPORT_TITLE,
+            title: reportTitle,
             description: evidence.failure,
             environment: [
               `Tobs ${evidence.versions.tobs ?? 'unknown'}`,
@@ -201,7 +252,11 @@ export function ConnectionDiagnostics({
           [...remote, ...local].map((row) => [`${row.ts}/${row.source}/${row.code}`, row]),
         ).values(),
       ].sort((a, b) => b.ts - a.ts);
-      const prompt = connectionAnalysisPrompt({ ...evidence, logs });
+      const prompt = connectionAnalysisPrompt({
+        ...evidence,
+        logs,
+        computerStep,
+      });
       try {
         await navigator.clipboard.writeText(prompt);
         setNotice(t('connectionDiagnostic.copied'));
