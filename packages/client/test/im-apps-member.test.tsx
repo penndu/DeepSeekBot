@@ -86,6 +86,8 @@ const button = (label: string) =>
 it('gives a member binding without the Owner’s app management', async () => {
   await render([free, mine]);
   expect(button(zhTranslate('imApps.manage'))).toBeUndefined();
+  expect(text()).toContain(zhTranslate('imApps.memberDescription'));
+  expect(text()).not.toContain(zhTranslate('imApps.description'));
   expect(button(zhTranslate('team.imConnections.openWorkbench'))).toBeUndefined();
   expect(button(zhTranslate('imApps.bindFor', { app: 'Free' }))).toBeDefined();
   expect(button(zhTranslate('imApps.unbindFor', { app: 'Mine' }))).toBeDefined();

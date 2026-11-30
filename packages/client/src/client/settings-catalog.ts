@@ -113,13 +113,15 @@ const ENTRIES: readonly SettingsCatalogEntry[] = [
   ),
   entry(
     'im-defaults',
-    'messages-square',
+    'message-square-share',
     'defaults.title',
     'host',
     ['team.settings', 'team.settings'],
     ['messaging-defaults-set'],
   ),
-  entry('im-collaboration', 'users', 'messaging.section.bots', 'host', OWNER, ['settings-set']),
+  entry('im-collaboration', 'message-square-share', 'messaging.section.bots', 'host', OWNER, [
+    'settings-set',
+  ]),
   entry('computer', 'monitor', 'botSettings.section.computer', 'host', OWNER, [
     'computer-target',
     'settings-set',

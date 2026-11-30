@@ -191,3 +191,10 @@ it('shows collaboration blocks on one page, each to the people who may change it
   act(() => settings.open('im-defaults'));
   expect(blocks()).toEqual([]);
 });
+
+it('keeps one icon for a page of blocks, whichever block the viewer opens', () => {
+  const icons = SETTINGS_PAGES.filter((page) => page.stacked === true).map(
+    (page) => new Set(page.tabs.map((tab) => SETTINGS_CATALOG.get(tab)!.icon)).size,
+  );
+  expect(icons).toEqual([1]);
+});

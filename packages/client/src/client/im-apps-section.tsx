@@ -238,7 +238,7 @@ export function ImAppsSection({
         <SettingsRow
           title={t('imApps.allApps')}
           icon={<Icon name="plug" />}
-          description={t('imApps.description')}
+          description={t(member ? 'imApps.memberDescription' : 'imApps.description')}
           control={
             <>
               {canCreate && loaded.status === 'ready' && loaded.apps.length > 0 ? (
