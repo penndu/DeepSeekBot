@@ -77,8 +77,8 @@ function approvalOf(
     item.channelId === undefined || item.messageId === undefined
       ? undefined
       : approval?.(item.channelId, item.messageId);
+  if (request === undefined) return {};
   const readOnly = item.approval?.masked === false && item.approval.canDecide === false;
-  if (request === undefined) return readOnly ? {} : { categoryId: 'tool-approval-once' };
   if (request.connectorAction !== undefined) {
     const apps = clip(connectorActionApps(request.connectorAction).join(', '));
     return apps === undefined ? {} : { preview: apps };

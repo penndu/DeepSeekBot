@@ -117,4 +117,54 @@ describe('connector action visibility', () => {
     expect(item).not.toHaveProperty('preview');
     for (const value of Object.values(args)) expect(JSON.stringify(item)).not.toContain(value);
   });
+
+  it('gives no quick decision for an approval it cannot read', async () => {
+    const f = fixture();
+    await request(f);
+    const lookups = [undefined, () => undefined];
+    for (const lookup of lookups)
+      for (const human of [owner, alice])
+        for (const item of activityListPushSource(f.attention, () => 'Alice Bot', lookup).pending(
+          human,
+        ).items) {
+          expect(item).not.toHaveProperty('categoryId');
+          expect(item).not.toHaveProperty('preview');
+        }
+  });
+
+  it.each([
+    [true, 'tool-approval'],
+    [false, 'tool-approval-once'],
+    [undefined, 'tool-approval-once'],
+  ] as const)(
+    'keeps the buttons of an ordinary approval stored by the Host (always %s)',
+    async (allowAlways, categoryId) => {
+      const f = fixture();
+      const message: ChannelMessage = {
+        id: randomUUID(),
+        at: new Date().toISOString(),
+        author: { kind: 'bot', slug: 'owner-bot' },
+        body: '请求批准执行 bash',
+        toolApprovalRequest: {
+          sessionId: 'session',
+          callId: 'call',
+          toolName: 'bash',
+          role: 'orchestrator',
+          cwd: '/',
+          input: '{"command":"date"}',
+          ...(allowAlways === undefined ? {} : { allowAlways }),
+        },
+      };
+      await f.channels.appendMessage(owner, f.group.id, message);
+      f.active.push(message.id);
+      const { items } = activityListPushSource(
+        f.attention,
+        () => 'Owner Bot',
+        (channel, id) => f.channels.message(channel, id)?.toolApprovalRequest,
+      ).pending(owner);
+      expect(items.map((item) => [item.categoryId, item.preview])).toEqual([
+        [categoryId, 'bash · date'],
+      ]);
+    },
+  );
 });
