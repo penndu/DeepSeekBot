@@ -67,8 +67,8 @@ class RequestModel extends LlmAdapter {
   }
 }
 
-it.each(['Lark', 'Group'] as const)(
-  'only shows the Owner card when a second Lark conversation steers a %s turn',
+it.each(['Lark', 'Group', 'same Lark'] as const)(
+  'routes status after a second Lark message steers a %s turn',
   async (first) => {
     const state = await fixture();
     const { bridge, core, model } = state;
@@ -98,13 +98,14 @@ it.each(['Lark', 'Group'] as const)(
         });
         core.runtime.admitGroupMessage(group.id, 'group-source');
       } else {
-        await lark.text('First conversation');
+        await lark.text('First message');
       }
       await entered.promise;
       const sessionId = core.runtime.currentOrchestratorSessionId('ada');
       if (!sessionId) throw new Error('Missing live Session');
       const earlier = core.runtime.turnSourceEventIds('ada', sessionId) ?? [];
-      await lark.text('Second conversation', undefined, 'ou_bob', 'oc_second');
+      if (first === 'same Lark') await lark.text('Second message');
+      else await lark.text('Second conversation', undefined, 'ou_bob', 'oc_second');
       await vi.waitFor(() =>
         expect(core.runtime.turnSourceEventIds('ada', sessionId)?.length).toBeGreaterThan(
           earlier.length,
@@ -123,7 +124,14 @@ it.each(['Lark', 'Group'] as const)(
       });
       await core.runtime.whenIdle();
       expectGrant(state, sessionId, 'deny');
-      expect(lark.replies).not.toHaveBeenCalled();
+      if (first === 'same Lark')
+        await vi.waitFor(() =>
+          expect(lark.replies.mock.calls.map(([, , body]) => body)).toEqual([
+            'I sent the access request to the Owner.',
+            'The Owner declined. I can’t access the account.',
+          ]),
+        );
+      else expect(lark.replies).not.toHaveBeenCalled();
       if (group)
         expect(core.channels.readMessages(group.id).map((message) => message.id)).toEqual([
           'group-source',
@@ -248,6 +256,21 @@ it.each<Choice>(['once', 'persistent', 'deny'])(
     core.team.bots.setVisibility(owner, 'ada', { kind: 'public', audience: { kind: 'everyone' } });
     const group = core.channels.createGroup(owner, { name: 'Group', members: ['ada'] });
     core.team.channelAccess.addMember(owner, group.id, member.humanId);
+    core.channels.setGroupWakePolicy(group.id, 'ada', {
+      mode: 'digest',
+      count: 20,
+      intervalSeconds: 30,
+    });
+    for (let index = 0; index < (choice === 'once' ? 1 : 8); index++) {
+      const id = `earlier-${index}`;
+      await core.channels.appendMessage(owner, group.id, {
+        id,
+        at: new Date().toISOString(),
+        author: { kind: 'human' },
+        body: 'Hello everyone',
+      });
+      core.runtime.admitGroupMessage(group.id, id);
+    }
     model.calls.push((options) => {
       const result = options.messages.find(
         (message) => message.role === 'tool' && message.toolCallId === 'request',
