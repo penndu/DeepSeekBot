@@ -1,3 +1,5 @@
+import { createBotModeSettings } from '../src/appearance/bot-mode-settings.js';
+import { createApprovalReviewerSettings } from '../src/workspaces/approval-reviewer-settings.js';
 import { join } from 'node:path';
 import { describe, expect, it, vi } from 'vitest';
 import { createBridgeMethods } from '../src/bridge/methods.js';
@@ -48,6 +50,15 @@ function fixture() {
     ownership: createTestOwnership(),
     roster: createTestRosterStore({ database: db }),
     modelPresets,
+    approvalReviewer: createApprovalReviewerSettings(rootDir),
+    botModes: {
+      settings: createBotModeSettings(rootDir),
+      productDefault: 'standard',
+      roster: async () => [
+        { id: 'standard', name: 'Standard' },
+        { id: 'alternate', name: 'Alternate' },
+      ],
+    },
     routingGroups: createRoutingGroupStore({ database: db }),
     modelCatalog: {
       list: async () => [
@@ -615,4 +626,109 @@ describe('Settings gates for Team members', () => {
     for (const name of teamSettings) expect(await refusedFor(f.methods, name), name).toBe(false);
     for (const name of configure) expect(await refusedFor(f.methods, name), name).toBe(true);
   });
+  it.each([
+    { provider: 'provider', model: 'denied', grant: 'provider/denied' },
+    { provider: 'codex', model: 'reviewer', grant: 'codex-default' },
+    {
+      provider: 'codex-12345678-1234-1234-1234-123456789abc',
+      model: 'reviewer',
+      grant: 'codex-12345678-1234-1234-1234-123456789abc',
+    },
+  ])(
+    'refuses an ungranted reviewer model or Engine account ($grant)',
+    async ({ provider, model, grant }) => {
+      const f = fixture();
+      const role = f.team.roles.create(owner, 'Restricted configurer', ['models.configure']).role;
+      f.team.roles.update(owner, role.roleId, {
+        models: {
+          kind: 'only',
+          routes: [
+            'provider/allowed',
+            'codex/reviewer',
+            'codex-12345678-1234-1234-1234-123456789abc/reviewer',
+          ],
+        },
+      });
+      f.team.roles.set(owner, f.member.humanId, [role.roleId]);
+      expect(
+        await f.methods.approvalReviewerModelSet({ model: { provider, model } }),
+      ).toMatchObject({
+        ok: false,
+        error: { code: 'model-not-allowed', details: { route: grant } },
+      });
+      expect(f.deps.approvalReviewer.model()).toEqual({ kind: 'bot' });
+    },
+  );
+
+  it('lets a member select a granted reviewer model and the Owner select any model', async () => {
+    const f = fixture();
+    const role = f.team.roles.create(owner, 'Restricted configurer', ['models.configure']).role;
+    f.team.roles.update(owner, role.roleId, {
+      models: { kind: 'only', routes: ['provider/allowed'], engineAccounts: ['codex-default'] },
+    });
+    f.team.roles.set(owner, f.member.humanId, [role.roleId]);
+    expect(await f.methods.approvalReviewerModelSet({ model: permitted })).toMatchObject({
+      ok: true,
+      value: { model: permitted },
+    });
+    const engine = { provider: 'codex', model: 'reviewer' };
+    expect(await f.methods.approvalReviewerModelSet({ model: engine })).toMatchObject({
+      ok: true,
+      value: { model: engine },
+    });
+    const ungranted = { provider: 'provider', model: 'denied' };
+    const ownerMethods = createBridgeMethods(owner, f.deps);
+    expect(await ownerMethods.approvalReviewerModelSet({ model: ungranted })).toMatchObject({
+      ok: true,
+      value: { model: ungranted },
+    });
+    expect(f.deps.approvalReviewer.model()).toEqual({ kind: 'model', route: ungranted });
+  });
+
+  it.each([
+    { method: 'botModeTemplateSave', code: 'mode-not-allowed' },
+    { method: 'botModeTemplateDelete', code: 'template-in-use' },
+  ] as const)('$method counts unreachable Bots without naming them', async ({ method, code }) => {
+    const f = fixture();
+    const role = f.team.roles.create(owner, 'Configurer', ['models.configure']).role;
+    f.team.roles.set(owner, f.member.humanId, [role.roleId]);
+    const settings = f.deps.botModes.settings;
+    const template = settings.saveTemplate({ name: 'Shared', modes: ['standard', 'alternate'] });
+    for (const slug of ['ada', 'bob']) {
+      f.registry.update(slug, { preset: 'standard' });
+      settings.setTemplateOf(slug, template.id);
+    }
+    const payload = { id: template.id, name: 'Shared', modes: ['alternate'] };
+    const memberResult = await f.methods[method](payload);
+    expect(memberResult).toMatchObject({ ok: false, error: { code, message: /ada.*1 Bot/ } });
+    expect(JSON.stringify(memberResult)).not.toContain('bob');
+    expect(await createBridgeMethods(owner, f.deps)[method](payload)).toMatchObject({
+      ok: false,
+      error: { code, message: /ada, bob/ },
+    });
+  });
+
+  it.each(['owner', 'member'] as const)(
+    'refuses S3 settings to a Bot calling as %s',
+    async (identity) => {
+      const f = fixture();
+      const role = f.team.roles.create(owner, 'Configurer', [
+        'models.configure',
+        'team.settings',
+      ]).role;
+      f.team.roles.set(owner, f.member.humanId, [role.roleId]);
+      const methods = createBridgeMethods(
+        { ...(identity === 'owner' ? owner : f.member), caller: 'bot' },
+        f.deps,
+      );
+      const results = await Promise.all(
+        [...configure, ...teamSettings].map((name) => call(methods, name)),
+      );
+      for (const [index, name] of [...configure, ...teamSettings].entries())
+        expect(results[index], name).toMatchObject({
+          ok: false,
+          error: { code: 'permission-required' },
+        });
+    },
+  );
 });

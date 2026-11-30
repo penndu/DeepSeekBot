@@ -3,6 +3,7 @@ import {
   ENGINE_DEFINITIONS,
   ENGINE_IDS,
   engineAccountKey,
+  isEngineAccountKey,
   type NamedEngineAccount,
 } from '@botharness/host-protocol/subscription-engine';
 import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
@@ -78,8 +79,7 @@ function parseAccountList(engine: EngineId, accounts: unknown): StoredEngineAcco
     if (
       row?.['engine'] !== engine ||
       typeof id !== 'string' ||
-      (id !== engineAccountKey(engine) &&
-        (!id.startsWith(`${engine}-`) || !/^[\da-f-]{36}$/u.test(id.slice(engine.length + 1)))) ||
+      !isEngineAccountKey(engine, id) ||
       typeof name !== 'string' ||
       name.trim() === '' ||
       seen.has(id)

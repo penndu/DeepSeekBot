@@ -11,15 +11,7 @@ export const MEMBER_BOT_IMPORT_METHODS = [
   'marketplaceInstall',
 ] as const;
 
-export const MODEL_CONFIGURATION_METHODS: ReadonlySet<string> = new Set([
-  'onboardingModel',
-  'modelGroupCreate',
-  'modelGroupUpdate',
-  'modelGroupDelete',
-  'modelPresetCreate',
-  'modelPresetUpdate',
-  'modelPresetSubSet',
-  'modelPresetDelete',
+export const BOT_RUNTIME_SETTINGS_METHODS: ReadonlySet<string> = new Set([
   'botModes',
   'botModeDefaultSet',
   'botModeTemplateSave',
@@ -29,6 +21,18 @@ export const MODEL_CONFIGURATION_METHODS: ReadonlySet<string> = new Set([
   'compactionThresholdSet',
   'approvalReviewerModel',
   'approvalReviewerModelSet',
+]);
+
+export const MODEL_CONFIGURATION_METHODS: ReadonlySet<string> = new Set([
+  'onboardingModel',
+  'modelGroupCreate',
+  'modelGroupUpdate',
+  'modelGroupDelete',
+  'modelPresetCreate',
+  'modelPresetUpdate',
+  'modelPresetSubSet',
+  'modelPresetDelete',
+  ...BOT_RUNTIME_SETTINGS_METHODS,
 ]);
 
 export const TEAM_SETTINGS_METHODS: ReadonlySet<string> = new Set([

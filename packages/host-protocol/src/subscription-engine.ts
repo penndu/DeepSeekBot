@@ -43,6 +43,13 @@ export function engineAccountKey(engine: EngineId, accountId?: string): string {
   return accountId ?? (engine === 'codex' ? DEFAULT_CODEX_ACCOUNT : engine);
 }
 
+export function isEngineAccountKey(engine: EngineId, id: string): boolean {
+  return (
+    id === engineAccountKey(engine) ||
+    (id.startsWith(`${engine}-`) && /^[\da-f-]{36}$/u.test(id.slice(engine.length + 1)))
+  );
+}
+
 export function enginePickerAccountKey(engine: EngineId, accountId?: string): string {
   return accountId === DEFAULT_CODEX_ACCOUNT ? engine : (accountId ?? engine);
 }
