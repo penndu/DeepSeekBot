@@ -269,7 +269,7 @@ export function createAssignmentIntake(ports: AssignmentIntakePorts) {
       } catch (error) {
         if (error instanceof EngineLimitError)
           throw new AssignmentChoiceError('assignment-choice-resting', error.message);
-        if (error instanceof EngineRefusal)
+        if (error instanceof EngineRefusal && error.code !== 'engine-member-unisolated')
           throw new AssignmentChoiceError('assignment-choice-unavailable', error.message);
         throw error;
       }

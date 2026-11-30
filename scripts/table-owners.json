@@ -147,7 +147,7 @@
   "voice_defaults": "voice",
   "voice_providers": "voice",
   "voice_settings": "voice",
-  "workspace_approval_reviewer_audit": "workspaces",
+  "workspace_approval_reviewer_host": "workspaces",
   "workspace_approval_reviewer_overrides": "workspaces",
   "workspace_file_transfers": "workspaces",
   "workspace_grants": "workspaces",

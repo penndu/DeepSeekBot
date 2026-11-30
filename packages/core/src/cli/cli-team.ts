@@ -51,6 +51,7 @@ export const TEAM_COMMANDS = [
     description:
       'list | catalog | effective [<username>] | conflicts <username> | channels <roleId> | bot-scope <roleId> | bot-scope-set <roleId> --expected-revision <revision> --set all|selected:<slugs> [--expected-editable-bots-revision <token>] | create --name --permissions [--deny] [--models] [--model-providers] [--engine-accounts] | update <roleId> [--expected-revision <revision>] [--permissions] [--deny] [--models] [--model-providers] [--engine-accounts] | delete <roleId> --confirm',
   },
+  { command: 'member-engine-policy-set', description: 'on | off (Host Owner only)' },
   {
     command: 'team-mode',
     description:
@@ -444,6 +445,10 @@ export async function runTeamCommand(
     return values.revoke === undefined
       ? rpc('memberDevices', { humanId })
       : rpc('memberDeviceRevoke', { humanId, grantId: values.revoke });
+  }
+  if (command === 'member-engine-policy-set') {
+    if (rest.length !== 1 || (action !== 'on' && action !== 'off')) return usage();
+    return rpc('teamMemberEnginePolicySet', { allowed: action === 'on' });
   }
   if (command === 'team-mode') {
     if (action === 'owner-sign-in' && rest.length === 2) {

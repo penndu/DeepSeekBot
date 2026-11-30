@@ -1,3 +1,4 @@
+import { OperationalDatabaseError } from '../../database/owner-errors.js';
 import { botAdminActionSchema } from '../../team/private-contract.js';
 import { parseSkillOwnerKey } from '../../skills/entries.js';
 import { BOT_ADMIN_READS, botMetadata, administrativeResult } from './bot-administration.js';
@@ -112,7 +113,8 @@ export function guardHumanBridge(
         ) {
           const result: Promise<unknown> = Reflect.apply(operation, target, [payload]);
           return result.catch((error: unknown) => {
-            if (error instanceof TeamError) return refuse(error.code, error.details);
+            const cause = error instanceof OperationalDatabaseError ? error.cause : error;
+            if (cause instanceof TeamError) return refuse(cause.code, cause.details);
             throw error;
           });
         }

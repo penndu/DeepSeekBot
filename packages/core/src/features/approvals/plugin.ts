@@ -1,3 +1,4 @@
+import { PrivateAudit } from '../../team/audit.js';
 import { requireBotModel } from '../../team/models.js';
 import { attachOperationalModule, type OperationalDatabaseOwner } from '../../database/owner.js';
 import { installNativeTools } from '../../runtime/native-agent-compat.js';
@@ -81,14 +82,20 @@ export function createRules(
   return { toolRules, reconcileCreators };
 }
 
-export function apply(dshHome: string, database: OperationalDatabaseOwner) {
+export function apply(
+  dshHome: string,
+  database: OperationalDatabaseOwner,
+  onLegacyWriteError: () => void,
+) {
   const approvalTemplates = createApprovalTemplateLibrary(
     join(dshHome, 'botharness', 'approval-templates'),
   );
-  const approvalReviewer = createApprovalReviewerSettings(
-    join(dshHome, 'botharness'),
-    attachOperationalModule(database, 'workspaces'),
-  );
+  const port = attachOperationalModule(database, 'workspaces');
+  const approvalReviewer = createApprovalReviewerSettings(join(dshHome, 'botharness'), {
+    database: port,
+    audit: new PrivateAudit(port),
+    onLegacyWriteError,
+  });
   return { approvalTemplates, approvalReviewer };
 }
 

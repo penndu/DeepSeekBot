@@ -1,3 +1,4 @@
+import type { PrivateAudit } from '../team/audit.js';
 import type { DatabaseSync } from 'node:sqlite';
 import { mkdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
@@ -32,7 +33,11 @@ function routeOf(route: ModelRoute): ModelRoute {
 
 export function createApprovalReviewerSettings(
   dir: string,
-  database?: OperationalDatabaseModulePort,
+  storage?: {
+    database: OperationalDatabaseModulePort;
+    audit: PrivateAudit;
+    onLegacyWriteError?: () => void;
+  },
 ): ApprovalReviewerSettings {
   const file = join(dir, APPROVAL_REVIEWER_SETTINGS_FILE);
   const legacy: ApprovalReviewerSettings = {
@@ -58,31 +63,55 @@ export function createApprovalReviewerSettings(
       );
     },
   };
-  if (database === undefined) return legacy;
-  const audit = (slug: string | null, value: WireBotApprovalReviewerOverride, humanId: string) =>
-    [new Date().toISOString(), humanId, slug, JSON.stringify(value)] as const;
-  const insertAudit = `INSERT INTO workspace_approval_reviewer_audit
-    (changed_at, human_id, slug, model_json) VALUES (?, ?, ?, ?)`;
+  if (!storage) return legacy;
+  const { database, audit, onLegacyWriteError } = storage;
+  const upsertHost = `INSERT INTO workspace_approval_reviewer_host (singleton, model_json)
+    VALUES (1, ?) ON CONFLICT(singleton) DO UPDATE SET model_json = excluded.model_json`;
+  const row = (db: DatabaseSync) =>
+    db.prepare('SELECT model_json FROM workspace_approval_reviewer_host WHERE singleton = 1').get();
   return {
     model() {
-      const row = database.read((db) =>
-        db
-          .prepare(`SELECT model_json FROM workspace_approval_reviewer_audit
-          WHERE slug IS NULL ORDER BY seq DESC LIMIT 1`)
-          .get(),
-      );
-      if (row === undefined) return legacy.model();
-      const value: unknown = JSON.parse(String(row['model_json']));
-      if (value === null) return { kind: 'bot' };
-      return isModelRoute(value) ? { kind: 'model', route: value } : { kind: 'invalid' };
+      const stored = database.read(row);
+      const model =
+        stored ??
+        database.transaction(
+          (db) => {
+            const current = row(db);
+            if (current) return current;
+            const model_json = JSON.stringify(legacy.model());
+            db.prepare(upsertHost).run(model_json);
+            return { model_json };
+          },
+          ['approvals'],
+        );
+      const value: unknown = JSON.parse(String(model.model_json));
+      if (typeof value === 'object' && value !== null && 'kind' in value) {
+        if (value.kind === 'bot') return { kind: 'bot' };
+        if (value.kind === 'model' && 'route' in value && isModelRoute(value.route))
+          return { kind: 'model', route: value.route };
+      }
+      return { kind: 'invalid' };
     },
     setModel(route, humanId = OWNER_HUMAN_CONTEXT.humanId) {
       database.transaction(
         (db) => {
-          db.prepare(insertAudit).run(...audit(null, route ?? null, humanId));
+          db.prepare(upsertHost).run(
+            JSON.stringify(route ? { kind: 'model', route } : { kind: 'bot' }),
+          );
+          audit.recordSetting(db, humanId, {
+            id: 'approval-reviewer-model',
+            name: 'Host approval reviewer model',
+            ownerHumanIds: [],
+            reason: JSON.stringify({ model: route ?? null }),
+          });
         },
-        ['approvals'],
+        ['approvals', 'private-audit'],
       );
+      try {
+        legacy.setModel(route);
+      } catch {
+        onLegacyWriteError?.();
+      }
     },
     override(slug) {
       const row = database.read((db) =>
@@ -107,27 +136,47 @@ export function createApprovalReviewerSettings(
               slug,
               JSON.stringify(value),
             );
-          db.prepare(insertAudit).run(...audit(slug, value, humanId));
+          auditBotReviewer(audit, db, humanId, slug, value);
         },
-        ['approvals'],
+        ['approvals', 'private-audit'],
       );
     },
   };
 }
 
+function auditBotReviewer(
+  audit: PrivateAudit,
+  db: DatabaseSync,
+  humanId: string,
+  slug: string,
+  value: WireBotApprovalReviewerOverride,
+  now?: number,
+): void {
+  const bot = db.prepare('SELECT owner_human_id FROM persona_bots WHERE slug = ?').get(slug);
+  const owner = bot?.['owner_human_id'];
+  audit.recordSetting(
+    db,
+    humanId,
+    {
+      id: slug,
+      name: 'Bot approval reviewer model',
+      ownerHumanIds: typeof owner === 'string' ? [owner] : [],
+      reason: JSON.stringify({ model: value }),
+    },
+    now,
+  );
+}
+
 export function resetTransferredReviewerOverrides(
   db: DatabaseSync,
+  audit: PrivateAudit,
   transferredBots: string,
   humanId: string,
   now: number,
 ): void {
-  db.prepare(`INSERT INTO workspace_approval_reviewer_audit (changed_at, human_id, slug, model_json)
-    SELECT ?, ?, slug, 'null' FROM workspace_approval_reviewer_overrides
-    WHERE slug IN (SELECT value FROM json_each(?))`).run(
-    new Date(now).toISOString(),
-    humanId,
-    transferredBots,
-  );
-  db.prepare(`DELETE FROM workspace_approval_reviewer_overrides
-    WHERE slug IN (SELECT value FROM json_each(?))`).run(transferredBots);
+  const removed = db
+    .prepare(`DELETE FROM workspace_approval_reviewer_overrides
+    WHERE slug IN (SELECT value FROM json_each(?)) RETURNING slug`)
+    .all(transferredBots);
+  for (const bot of removed) auditBotReviewer(audit, db, humanId, String(bot['slug']), null, now);
 }

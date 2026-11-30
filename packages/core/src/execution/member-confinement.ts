@@ -1,3 +1,4 @@
+import { addAbortListener } from 'node:events';
 import { mkdirSync, realpathSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 
@@ -138,18 +139,64 @@ export function confineMemberCommand(
   };
 }
 
+const CONFINEMENT_REFRESH_MS = 30_000;
+
+function confinementRank(status: ConfinementStatus): number {
+  if (status.enforcement === 'full') return 2;
+  return status.filesystem ? 1 : 0;
+}
+
 export class MemberConfinement {
   #status: ConfinementStatus | undefined;
+  #refreshing: Promise<void> | undefined;
 
   constructor(
     private readonly core: ConfinementCore,
     private readonly dshHome: string,
-    private readonly probe: () => ConfinementStatus = probeConfinement,
+    private readonly probe: (
+      signal?: AbortSignal,
+    ) => ConfinementStatus | Promise<ConfinementStatus> = (signal) =>
+      probeConfinement(undefined, process.platform, signal),
   ) {}
 
-  status(): ConfinementStatus {
-    this.#status ??= this.probe();
+  status(): ConfinementStatus | undefined {
     return this.#status;
+  }
+
+  refresh(signal?: AbortSignal): Promise<void> {
+    this.#refreshing ??= Promise.resolve()
+      .then(() => this.probe(signal))
+      .catch((): ConfinementStatus => ({
+        enforcement: 'unavailable',
+        filesystem: false,
+        network: false,
+        missing: ['probe'],
+        probeFailed: true,
+      }))
+      .then((result) => {
+        if (signal?.aborted) return;
+        const current = this.#status;
+        if (current !== undefined) {
+          if (confinementRank(result) < confinementRank(current)) return;
+          if (result.probeFailed && !current.probeFailed) return;
+        }
+        this.#status = result;
+      })
+      .finally(() => {
+        this.#refreshing = undefined;
+      });
+    return this.#refreshing;
+  }
+
+  start(): () => void {
+    const controller = new AbortController();
+    const refresh = () => void this.refresh(controller.signal);
+    refresh();
+    const timer = setInterval(refresh, CONFINEMENT_REFRESH_MS).unref();
+    return () => {
+      clearInterval(timer);
+      controller.abort();
+    };
   }
 
   async confine(
@@ -163,8 +210,32 @@ export class MemberConfinement {
     if (result.kind === 'refused') throw new SandboxUnavailableError(mode, result.reason);
     const confined = await original(argv, policy, signal);
     if (result.kind === 'unconfined') return confined;
-    const status = this.status();
-    if (!status.filesystem) return { ...confined, enforcement: 'partial' };
+    signal?.throwIfAborted();
+    if (this.#status === undefined) {
+      const refreshing = this.refresh();
+      if (signal === undefined) await refreshing;
+      else {
+        let listener: ReturnType<typeof addAbortListener> | undefined;
+        const aborted = new Promise<never>((_, reject) => {
+          listener = addAbortListener(signal, () => {
+            const reason = signal.reason;
+            reject(
+              reason instanceof Error
+                ? reason
+                : new Error('Confinement probe wait aborted', { cause: reason }),
+            );
+          });
+        });
+        try {
+          await Promise.race([refreshing, aborted]);
+        } finally {
+          listener?.[Symbol.dispose]();
+        }
+      }
+    }
+    signal?.throwIfAborted();
+    const status = this.#status;
+    if (!status?.filesystem) return { ...confined, enforcement: 'partial' };
     return confineMemberCommand(result.plan, argv, policy, status);
   }
 }

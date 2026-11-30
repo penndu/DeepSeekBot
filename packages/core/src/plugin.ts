@@ -242,7 +242,7 @@ export function apply(ctx: Context, config: BotHarnessConfig): void {
   ctx.effect(() => () => turnRefusals.clear(), 'botharness: refused Turn reasons');
   const tobCliInvocation = tobFeature.createCliInvocation();
   const sessionLive = new SessionLiveStreams();
-  const { engineHost, localEngines, followPresetEngines } = requireHostFeatureHook(
+  const { engineHost, localEngines, bindEngineHost } = requireHostFeatureHook(
     featureContributions,
     'subscriptionEngines',
   )(
@@ -357,7 +357,7 @@ export function apply(ctx: Context, config: BotHarnessConfig): void {
       { nativeSessions: () => hostNativeSessions, externalSessions },
     ),
   );
-  followPresetEngines();
+  bindEngineHost();
   const modelProviders = requireHostFeatureHook(featureContributions, 'modelProviders')(
     ctx,
     core,
@@ -514,6 +514,8 @@ export function apply(ctx: Context, config: BotHarnessConfig): void {
   const { approvalTemplates, approvalReviewer } = approvalsFeature.apply(
     dshHome,
     core.operationalDatabase,
+    () =>
+      ctx.logger.warn('Could not mirror the approval reviewer model to the legacy settings file'),
   );
   const { liveAgent, idleCompaction, compactReservedSession, compactBot } = requireHostFeatureHook(
     featureContributions,

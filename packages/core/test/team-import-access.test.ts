@@ -1,3 +1,4 @@
+import { PrivateAudit } from '../src/team/audit.js';
 import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { readFileSync, writeFileSync } from 'node:fs';
@@ -40,7 +41,10 @@ function fixture() {
   for (const id of ['alice', 'bob']) core.spaces.ensureAccount(id);
   const bridge = createBridgeMethodsForHumans({
     ...core,
-    approvalReviewer: createApprovalReviewerSettings(home, db),
+    approvalReviewer: createApprovalReviewerSettings(home, {
+      database: db,
+      audit: new PrivateAudit(db),
+    }),
   });
   const human = humanContext('alice');
   const role = core.team.roles.create(owner, 'Importer', ['bots.createPrivate']).role;

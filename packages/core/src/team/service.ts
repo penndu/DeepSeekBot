@@ -33,6 +33,7 @@ import { hashPassword, passwordHashSchema, verifyPassword } from './password.js'
 import { SignInRateLimit } from './rate-limit.js';
 import { memberUrls } from '../team-policy/member-urls.js';
 import type { MemberInvitation, MemberPairingOffer } from './device-contract.js';
+import { PrivateAudit } from './audit.js';
 import { readTeamSettings, writeTeamMemberSettings } from './settings.js';
 import type {
   TeamMemberSettings,
@@ -53,6 +54,7 @@ declare module '@deepseek-ai/dsh-typert-protocol' {
 
 export interface TeamModeView {
   isolation: 'trial' | 'enforced';
+  memberEnginePolicy?: import('@botharness/host-protocol/wire').WireMemberEnginePolicy;
   confinement?: ConfinementStatus;
   enabled: boolean;
   privateAccessNotice?: true;
@@ -426,6 +428,49 @@ export class TeamService {
     return this.confinement()?.enforcement === 'full' ? 'enforced' : 'trial';
   }
 
+  memberEnginePolicy(allowed = this.settings().allowUnisolatedMemberEngines) {
+    const confinement = this.confinement();
+    const applies =
+      process.platform === 'linux' &&
+      (confinement === undefined ||
+        confinement.enforcement === 'full' ||
+        confinement.probeFailed === true);
+    return { allowed, applies, blocked: applies && !allowed };
+  }
+
+  setMemberEnginePolicy(human: HumanContext, allowed: boolean) {
+    this.owner(human);
+    if (human.caller === 'bot')
+      throw new TeamError('permission-required', undefined, { permission: 'owner' });
+    const previous = this.settings().allowUnisolatedMemberEngines;
+    if (previous !== allowed) {
+      const audit = new PrivateAudit(this.db);
+      this.db.transaction(
+        (db) => {
+          db.prepare(
+            'UPDATE team_settings SET allow_unisolated_member_engines = ? WHERE singleton = 1',
+          ).run(Number(allowed));
+          audit.append(
+            {
+              at: new Date(this.now()).toISOString(),
+              viewerHumanId: human.humanId,
+              viewerName: this.channels.humanIdentity(human).displayName,
+              kind: 'host-setting',
+              objectId: 'allow-unisolated-member-engines',
+              objectName: 'Allow member Bots on subscription engines (unisolated)',
+              ownerHumanIds: [human.humanId],
+              reason: JSON.stringify({ previous, allowed }),
+            },
+            db,
+          );
+        },
+        ['team', 'member-engine-policy', 'private-audit'],
+      );
+      this.invalidate();
+    }
+    return this.memberEnginePolicy(allowed);
+  }
+
   private settings() {
     return readTeamSettings(this.db);
   }
@@ -525,6 +570,9 @@ export class TeamService {
     return {
       isolation: confinement?.enforcement === 'full' ? 'enforced' : 'trial',
       ...(confinement === undefined || !this.isOwner(human) ? {} : { confinement }),
+      ...(human.caller === 'bot'
+        ? {}
+        : { memberEnginePolicy: this.memberEnginePolicy(settings.allowUnisolatedMemberEngines) }),
       enabled: settings.enabled,
       ...(settings.enabled ? { privateAccessNotice: true as const } : {}),
       activeMembers: this.db.read((db) =>

@@ -1,3 +1,5 @@
+import { readFileSync, writeFileSync } from 'node:fs';
+import { PrivateAudit } from '../src/team/audit.js';
 import { createBotModeSettings } from '../src/appearance/bot-mode-settings.js';
 import { createApprovalReviewerSettings } from '../src/workspaces/approval-reviewer-settings.js';
 import { join } from 'node:path';
@@ -50,10 +52,10 @@ function fixture() {
     ownership: createTestOwnership(),
     roster: createTestRosterStore({ database: db }),
     modelPresets,
-    approvalReviewer: createApprovalReviewerSettings(
-      rootDir,
-      attachOperationalModule(db, 'approvals'),
-    ),
+    approvalReviewer: createApprovalReviewerSettings(rootDir, {
+      database,
+      audit: new PrivateAudit(database),
+    }),
     botModes: {
       settings: createBotModeSettings(rootDir),
       productDefault: 'standard',
@@ -71,6 +73,7 @@ function fixture() {
     },
   };
   return {
+    rootDir,
     registry,
     team,
     member,
@@ -640,6 +643,12 @@ describe('Settings gates for Team members', () => {
     const f = fixture();
     f.team.roles.set(owner, f.member.humanId, ['admin']);
     for (const name of ownerOnly) expect(await refusedFor(f.methods, name), name).toBe(true);
+    expect(
+      await f.methods.botApprovalReviewerModelSet({ slug: 'bob', model: 'bot' }),
+    ).toMatchObject({
+      ok: false,
+      error: { code: 'permission-required', details: { permission: 'approvals.reviewer' } },
+    });
     const role = f.team.roles.create(owner, 'Reviewer managers', [
       'approvals.reviewer',
       'models.use',
@@ -723,6 +732,22 @@ describe('Settings gates for Team members', () => {
     });
   });
 
+  it('refuses reviewer grants through role creation, copied permission lists, and updates by an Admin', () => {
+    const f = fixture();
+    const source = f.team.roles.create(owner, 'Reviewer source', ['approvals.reviewer']).role;
+    const target = f.team.roles.create(owner, 'Editable target', ['usage.view']).role;
+    f.team.roles.set(owner, f.member.humanId, ['admin']);
+    const denied = expect.objectContaining({
+      code: 'permission-not-grantable',
+      details: { permission: 'approvals.reviewer' },
+    });
+    expect(() => f.team.roles.create(f.member, 'Injected', ['approvals.reviewer'])).toThrow(denied);
+    expect(() => f.team.roles.create(f.member, 'Copied', source.permissions)).toThrow(denied);
+    expect(() =>
+      f.team.roles.update(f.member, target.roleId, { permissions: source.permissions }),
+    ).toThrow(denied);
+  });
+
   it('lets a reviewer with Bot administration change another Human’s Bot', async () => {
     const f = fixture();
     const reviewer = f.team.roles.create(owner, 'Reviewer', ['approvals.reviewer']).role;
@@ -743,6 +768,40 @@ describe('Settings gates for Team members', () => {
       error: { code: 'permission-required', details: { permission: 'models.use' } },
     });
     expect(await f.methods.approvalReviewerModelSet({ model: null })).toMatchObject({ ok: true });
+  });
+
+  it('seeds from the legacy file once, mirrors writes and keeps the default when the audit chain breaks', async () => {
+    const f = fixture();
+    const bridge = createBridgeMethods(owner, f.deps);
+    const route = { provider: 'legacy', model: 'reviewer' };
+    const file = join(f.rootDir, 'approval-reviewer.json');
+    writeFileSync(file, JSON.stringify({ model: route }));
+    expect(await bridge.approvalReviewerModel()).toMatchObject({
+      ok: true,
+      value: { model: route },
+    });
+    writeFileSync(file, JSON.stringify({ model: null }));
+    expect(await bridge.approvalReviewerModel()).toMatchObject({
+      ok: true,
+      value: { model: route },
+    });
+    f.database.transaction((db) => db.prepare('UPDATE team_settings SET enabled = 0').run());
+    expect(await bridge.approvalReviewerModelSet({ model: permitted })).toMatchObject({ ok: true });
+    expect(JSON.parse(readFileSync(file, 'utf8'))).toEqual({ model: permitted });
+    expect(f.team.privateAccess.log(owner, {}).records).toHaveLength(1);
+    f.database.transaction((db) => db.prepare('DELETE FROM private_access_audit').run());
+    expect(await bridge.approvalReviewerModel()).toMatchObject({
+      ok: true,
+      value: { model: permitted },
+    });
+    expect(await bridge.approvalReviewerModelSet({ model: null })).toMatchObject({
+      ok: false,
+      error: { code: 'audit-integrity-failed' },
+    });
+    expect(await bridge.approvalReviewerModel()).toMatchObject({
+      ok: true,
+      value: { model: permitted },
+    });
   });
 
   it('audits reviewer choices and resets the override when the Bot changes owners', async () => {
@@ -770,19 +829,17 @@ describe('Settings gates for Team members', () => {
       ok: true,
       value: { override: null, effective: { source: 'host', model: permitted } },
     });
+    const audit = f.team.privateAccess
+      .log(owner, {})
+      .records.filter(({ kind }) => kind === 'host-setting');
     expect(
-      f.database.read((db) =>
-        db
-          .prepare(
-            'SELECT human_id, slug, model_json FROM workspace_approval_reviewer_audit ORDER BY seq',
-          )
-          .all(),
-      ),
+      audit.map(({ viewerHumanId, objectId, reason }) => [viewerHumanId, objectId, reason]),
     ).toEqual([
-      { human_id: owner.humanId, slug: null, model_json: JSON.stringify(permitted) },
-      { human_id: owner.humanId, slug: bot.slug, model_json: JSON.stringify(permitted) },
-      { human_id: owner.humanId, slug: bot.slug, model_json: 'null' },
+      [owner.humanId, 'approval-reviewer-model', JSON.stringify({ model: permitted })],
+      [owner.humanId, bot.slug, JSON.stringify({ model: permitted })],
+      [owner.humanId, bot.slug, JSON.stringify({ model: null })],
     ]);
+    expect(f.team.privateAccess.verify(owner)).toEqual({ ok: true });
   });
 
   it.each([
