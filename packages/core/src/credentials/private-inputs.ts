@@ -5,7 +5,7 @@ import type { Agent } from '@deepseek-ai/dsh-agent';
 import { credentialKey, type CredentialProvider } from '@deepseek-ai/dsh-credentials';
 import type { z } from 'zod';
 
-import { dmChannelId } from '../channels/channel.js';
+import { dmChannelId } from '../kernel/channel-ids.js';
 import type { ChannelStore } from '../channels/store.js';
 import type { PersonaBotRegistry } from '../bots/registry.js';
 import type { SessionOwnership } from '../sessions/ownership.js';

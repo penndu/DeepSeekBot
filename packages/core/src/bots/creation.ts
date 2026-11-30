@@ -5,7 +5,7 @@ import { createHash, randomUUID } from 'node:crypto';
 import { existsSync } from 'node:fs';
 import type { OperationalDatabaseModulePort } from '../database/owner.js';
 import type { ChannelStore } from '../channels/store.js';
-import { dmChannelId } from '../channels/channel.js';
+import { dmChannelId } from '../kernel/channel-ids.js';
 import type { CreatePersonaBotInput, PersonaBotRecord } from './persona-bot.js';
 import type { PersonaBotRegistry } from './registry.js';
 

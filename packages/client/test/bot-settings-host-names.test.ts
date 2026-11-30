@@ -14,7 +14,8 @@ vi.mock('../src/client/host-looks.js', () => ({
     hostId === 'studio' ? { ...DEFAULT_HOST_LOOK, name: '工作站' } : DEFAULT_HOST_LOOK,
 }));
 vi.mock('../src/client/target-name.js', () => ({
-  TargetName: ({ name }: { name: string }) => name,
+  TargetName: ({ hostId, name }: { hostId: string; name: string }) =>
+    hostId === 'studio' ? '工作站' : name,
 }));
 vi.mock('../src/client/settings-environment.js', async (importOriginal) => ({
   ...(await importOriginal<object>()),
