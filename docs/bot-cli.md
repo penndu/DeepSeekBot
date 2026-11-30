@@ -2363,6 +2363,8 @@ A successful command emits one JSON document after the target Client acknowledge
 
 Refusals include `appearance-client-required`, `appearance-client-stale`, `appearance-client-unavailable`, `appearance-client-busy`, `appearance-client-timeout`, `appearance-revision-required`, `appearance-revision-conflict`, `appearance-invalid-input`, `appearance-storage-invalid` and `appearance-storage-unavailable`. A timeout after delivery has an unknown outcome: read again before retrying. There is no offline queue, broadcast, Host preference mirror or model call.
 
+After a Host update, reload any older tab before targeting it. A new tab connected to an older Host uses that Host's long poll. With the pinned DSH 0.2.2 release candidate, each loaded tab keeps one HTTP connection open for plugin events. In Chrome over plain HTTP, five loaded tabs left one slot for ordinary requests. Six loaded tabs filled the pool.
+
 Global materials (T2): the four presets are `classic-blue`, `mist-purple`, `forest-green` and `warm-amber`. Add `materials.header` and/or `materials.body` to a mode patch; each accepts optional `color` (six-digit hex), `opacity` (0–100 percent) and `blur` (0–40 CSS pixels). Fields merge independently. Choosing a preset clears known global adjustments only for that mode. The same Client acknowledgment, revision checks and storage refusals apply.
 
 ```bash

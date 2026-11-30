@@ -1,0 +1,61 @@
+const tickDelay = () => 1800 + Math.random() * 400;
+
+export function createAppearancePollTick(signal: AbortSignal): { wait(): Promise<void> } {
+  let worker: Worker | undefined;
+  let workerUnavailable = false;
+  let complete: (() => void) | undefined;
+  let timer: ReturnType<typeof setTimeout> | undefined;
+
+  const stopWorker = () => {
+    workerUnavailable = true;
+    worker?.terminate();
+    worker = undefined;
+  };
+  const abort = () => {
+    stopWorker();
+    clearTimeout(timer);
+    complete?.();
+  };
+  signal.addEventListener('abort', abort, { once: true });
+
+  return {
+    async wait() {
+      if (signal.aborted) return;
+      if (!workerUnavailable && !worker) {
+        try {
+          const url = URL.createObjectURL(
+            new Blob(['onmessage = ({data}) => setTimeout(() => postMessage(null), data);'], {
+              type: 'text/javascript',
+            }),
+          );
+          try {
+            worker = new Worker(url);
+          } finally {
+            URL.revokeObjectURL(url);
+          }
+          worker.onmessage = () => complete?.();
+          worker.onerror = () => {
+            stopWorker();
+            complete?.();
+          };
+        } catch {
+          stopWorker();
+        }
+      }
+      await new Promise<void>((resolve) => {
+        complete = resolve;
+        const delay = tickDelay();
+        try {
+          if (worker) {
+            worker.postMessage(delay, []);
+            return;
+          }
+        } catch {
+          stopWorker();
+        }
+        timer = setTimeout(resolve, delay);
+      });
+      complete = undefined;
+    },
+  };
+}

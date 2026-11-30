@@ -1,3 +1,4 @@
+import type { HostConnectionHandle } from '@deepseek-ai/dsh-client-connection';
 import type * as releaseFeature from '../release/plugin.js';
 import { OWNER_HUMAN_CONTEXT } from '../../humans/context.js';
 import { createWindowZoomControl, WINDOW_ZOOM_CONTROL_PATH } from '../../window-zoom/control.js';
@@ -147,7 +148,7 @@ export function createBotModes(
 export function mountDesktopRoutes(
   ctx: Context,
   connectionCtx: Context,
-  connection: HostFetchConnection,
+  connection: HostFetchConnection & Pick<HostConnectionHandle, 'admit'>,
   {
     team,
     presence,
@@ -204,7 +205,27 @@ export function mountDesktopRoutes(
       path: APPEARANCE_CONTROL_PATH,
       methods: ['GET', 'POST'],
       requestBody: 'buffered',
-      fetch: control.fetch,
+      fetch: async (request) => {
+        const headers = request.headers;
+        const admission = connection.admit({ headers });
+        if ('rejection' in admission) return new Response(null, { status: admission.rejection });
+        const { peer } = admission;
+        if (peer.principal.kind !== 'owner') return new Response(null, { status: 403 });
+        const key = createHash('sha256')
+          .update(peer.id)
+          .update('\0')
+          .update(headers.get('cookie') ?? '')
+          .digest('hex');
+        return control.fetch(request, {
+          key,
+          signal: peer.signal,
+          isCurrent: () => {
+            if (peer.signal.aborted) return false;
+            const current = connection.admit({ headers });
+            return 'peer' in current && current.peer === peer;
+          },
+        });
+      },
     });
     return async () => {
       control.dispose();

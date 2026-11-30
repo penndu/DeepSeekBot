@@ -110,7 +110,7 @@ it('consumes a baseline then increments through the Gateway snapshot stream', as
   expect(signals[0]!.aborted).toBe(true);
 });
 
-it('gives roster and Activity their own typed streams and leaves only the Channel on the shared source', async () => {
+it('falls back to HTTP for an interrupted feed until its typed snapshot returns', async () => {
   const sources: Events[] = [];
   class Events extends EventTarget {
     readyState = 1;
@@ -163,12 +163,23 @@ it('gives roster and Activity their own typed streams and leaves only the Channe
     expect(feed.readyState).toBe(1);
     activity!.interrupted();
     expect(feed.readyState).toBe(0);
+    expect(sources.at(-1)!.url).toBe('./api/botharness/stream?scope=activity');
+    sources
+      .at(-1)!
+      .dispatchEvent(new MessageEvent('activity/snapshot', { data: '{"revision":2}' }));
+    expect(feed.readyState).toBe(1);
 
     const live = openSharedChannel('./api/botharness/stream?channelId=c1&after=2');
-    expect(sources).toHaveLength(1);
-    expect(sources[0]!.url).toBe('./api/botharness/stream?channelId=c1&after=2');
-    live.close();
     expect(sources[0]!.closed).toBe(true);
+    expect(sources.at(-1)!.url).toBe(
+      './api/botharness/stream?channelId=c1&after=2&roster=1&activity=1',
+    );
+    activity!.snapshot('{"revision":3}');
+    expect(sources[1]!.closed).toBe(true);
+    expect(sources.at(-1)!.url).toBe('./api/botharness/stream?channelId=c1&after=2');
+    expect(snapshots).toEqual(['{"revision":1}', '{"revision":2}', '{"revision":3}']);
+    live.close();
+    expect(sources.at(-1)!.closed).toBe(true);
 
     feed.close();
     expect(stopActivity).toHaveBeenCalledTimes(1);

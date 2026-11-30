@@ -1,5 +1,5 @@
 import { expect, it, vi } from 'vitest';
-import { createAppearanceControl } from '../src/appearance/control.js';
+import { createTestAppearanceControl } from './fixtures/appearance-control.js';
 import { CLIENT_SETTINGS_COMMANDS, runClientSettings } from '../src/cli/cli-client-settings.js';
 import { CliLiveError } from '../src/cli/cli-live-error.js';
 import { CLI_EFFECTS } from '../src/kernel/cli-effects.js';
@@ -11,12 +11,13 @@ const request = (body: unknown) =>
   });
 
 it('delivers a revision-bound settings write only to the selected Client and keeps the conflict owner', async () => {
-  const host = createAppearanceControl();
-  const a = await (await host.fetch(request({ action: 'register', platform: 'web' }))).json();
-  const b = await (await host.fetch(request({ action: 'register', platform: 'desktop' }))).json();
-  const ap = host.fetch(request({ action: 'poll', ...a }));
-  const bp = host.fetch(request({ action: 'poll', ...b }));
-  await Promise.resolve();
+  const host = createTestAppearanceControl();
+  const a = await (
+    await host.fetch(request({ action: 'register', hold: false, platform: 'web' }))
+  ).json();
+  const b = await (
+    await host.fetch(request({ action: 'register', hold: false, platform: 'desktop' }))
+  ).json();
   const settings = {
     domain: 'shortcuts',
     patch: { action: 'help', reset: true },
@@ -30,7 +31,7 @@ it('delivers a revision-bound settings write only to the selected Client and kee
       expectedRevision: 'r1',
     }),
   );
-  const { command } = await (await ap).json();
+  const { command } = await (await host.fetch(request({ action: 'poll', ...a }))).json();
   expect(command).toMatchObject({ settings, expectedRevision: 'r1' });
   await host.fetch(
     request({
@@ -53,13 +54,17 @@ it('delivers a revision-bound settings write only to the selected Client and kee
       message: 'shortcut-conflict: settings',
     },
   });
+  expect(await (await host.fetch(request({ action: 'poll', ...b }))).json()).toEqual({
+    command: null,
+  });
   host.dispose();
-  expect(await (await bp).json()).toEqual({ command: null });
 });
 
 it('refuses settings writes without a revision and settings requests without a live deadline', async () => {
-  const host = createAppearanceControl();
-  const a = await (await host.fetch(request({ action: 'register', platform: 'web' }))).json();
+  const host = createTestAppearanceControl();
+  const a = await (
+    await host.fetch(request({ action: 'register', hold: false, platform: 'web' }))
+  ).json();
   const base = { action: 'request', clientId: a.clientId };
   const missingRevision = await host.fetch(
     request({

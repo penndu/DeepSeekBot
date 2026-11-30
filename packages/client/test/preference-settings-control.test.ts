@@ -1,5 +1,5 @@
 import { afterEach, expect, it, vi } from 'vitest';
-import { createAppearanceControl } from '../../core/src/appearance/control.js';
+import { createTestAppearanceControl } from '../../core/test/fixtures/appearance-control.js';
 import { Appearance } from '../src/client/appearance.js';
 import { mountAppearanceControl } from '../src/client/appearance-control.js';
 import { ClientSettings, clientSettings } from '../src/client/client-settings-control.js';
@@ -180,7 +180,7 @@ it('refuses stale revisions, invalid patches, expired deadlines and an unregiste
 });
 
 it('runs a selected-Client preference write end to end through the Host relay', async () => {
-  const host = createAppearanceControl();
+  const host = createTestAppearanceControl();
   const data = storage();
   const appearance = new Appearance(data, () => 'light');
   const language = locale();
@@ -217,15 +217,11 @@ it('runs a selected-Client preference write end to end through the Host relay', 
       ).toHaveLength(1),
     );
     const [{ id }] = (await (await host.fetch(new Request('http://localhost'))).json()).clients;
-    await vi.waitFor(async () =>
-      expect(await call({ clientId: id, settings: { domain: 'preferences' } })).toHaveProperty(
-        'revision',
-      ),
-    );
     const { revision } = await call({
       clientId: id,
       settings: { domain: 'preferences' },
     });
+    expect(revision).toBeTypeOf('string');
     expect(
       await call({
         clientId: id,
@@ -251,4 +247,4 @@ it('runs a selected-Client preference write end to end through the Host relay', 
     off();
     host.dispose();
   }
-});
+}, 10000);

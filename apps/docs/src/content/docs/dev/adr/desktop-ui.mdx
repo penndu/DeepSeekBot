@@ -230,7 +230,9 @@ Enforced by: [fixed bindings and plugin reload](https://github.com/BotHarness/Bo
 
 The browser or Desktop Client owns the versioned appearance preferences, independent of the Host and Bot identity. Tobs paints only its own surfaces. Header and Body materials resolve field by field from the functional Panel override, mode default and applicable style layer. Nested Panels resolve independently. Wallpaper lives in a separate Client-local media record. A failure after preference reset but before wallpaper removal is reported as partial success.
 
-Online CLI requests select an explicit Client and carry the observed revision for writes. The authenticated Host relay uses ephemeral leases and keeps no durable appearance mirror. A delivery timeout after dispatch requires a fresh read before retry.
+Online CLI requests select an explicit Client and carry the observed revision for writes. The Host relay uses an ephemeral registration bound to Connection admission and rechecks authority at delivery. The Client asks for one command at a time using short authenticated HTTP polls. A dedicated Worker schedules the polls in Web Clients, with a page timer when Workers are unavailable. Commands stay pending until acknowledged or expired, with one delivery attempt. A delivery timeout after dispatch requires a fresh read before retry. The relay keeps no durable appearance mirror.
+
+A new Host keeps the legacy long poll idle and returns `appearance-client-unavailable` to callers targeting an older tab. Reload that tab to accept appearance commands. A new Client uses the held poll on an older Host. On plain HTTP with DSH 0.2.2, plugin events still use one persistent connection per loaded tab. In a six-connection browser pool, five tabs leave one connection for ordinary requests. Six loaded tabs can fill the pool.
 
 Why: Appearance belongs to the device where it is viewed. Scoped paint and explicit targets prevent changes to the native shell or a different Client, while revision and storage refusals preserve the owner's accepted state.
 

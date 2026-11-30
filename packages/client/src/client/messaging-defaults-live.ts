@@ -58,9 +58,20 @@ export interface TypedLive {
   }): () => void;
   activity(handlers: { snapshot(data: string): void; interrupted(): void }): () => void;
 }
+let startupPending = false;
+export function deferLiveFallback(): (open?: boolean) => void {
+  startupPending = true;
+  return (open = true) => {
+    startupPending = false;
+    if (open && (rosterListeners() || consumers.size)) ensureSource();
+  };
+}
+
 let typed: TypedLive | undefined;
 let stopRoster: (() => void) | undefined;
 let stopActivity: (() => void) | undefined;
+let rosterFallback = false;
+let activityFallback = false;
 let source: LiveSource | undefined;
 let sourceUrl: string | undefined;
 let activityBaseline: string | undefined;
@@ -90,57 +101,106 @@ function publishLatest(value: unknown): void {
   for (const callback of [...latestListeners]) callback(value);
 }
 
+function followWithFallback(
+  start: (ready: () => void) => () => void,
+  change: (open: boolean) => void,
+) {
+  let timer: ReturnType<typeof setTimeout> | undefined = setTimeout(() => {
+    timer = undefined;
+    change(true);
+  }, 10_000);
+  const ready = () => {
+    clearTimeout(timer);
+    timer = undefined;
+    change(false);
+  };
+  const stop = start(ready);
+  return () => {
+    clearTimeout(timer);
+    stop();
+  };
+}
+
 function syncTyped(): void {
-  if (typed === undefined) return;
+  const current = typed;
+  if (current === undefined) return;
   if (rosterListeners() && stopRoster === undefined)
-    stopRoster = typed.roster({
-      baseline(placements) {
-        redactions.clear();
-        recordPurged(placements);
-        notify();
-        skillsChanged();
-        attentionHealth(true);
-        attentionChanged();
-        resourcesChanged();
+    stopRoster = followWithFallback(
+      (ready) =>
+        current.roster({
+          baseline(placements) {
+            ready();
+            redactions.clear();
+            recordPurged(placements);
+            notify();
+            skillsChanged();
+            attentionHealth(true);
+            attentionChanged();
+            resourcesChanged();
+          },
+          changed: () => {
+            notify();
+            attentionChanged();
+          },
+          attention: attentionChanged,
+          resource: (value) => {
+            const change = parseResourceChange(value);
+            if (change !== undefined) resourcesChanged(change);
+          },
+          skills: (value) => {
+            const change = parseSkillCatalogChange(value);
+            if (change !== undefined) skillsChanged(change);
+          },
+          latest: publishLatest,
+          purged: recordPurged,
+          interrupted: () => {
+            attentionHealth(false);
+            if (rosterFallback) return;
+            rosterFallback = true;
+            ensureSource();
+          },
+        }),
+      (open) => {
+        if (rosterFallback === open) return;
+        rosterFallback = open;
+        ensureSource();
       },
-      changed: () => {
-        notify();
-        attentionChanged();
-      },
-      attention: attentionChanged,
-      resource: (value) => {
-        const change = parseResourceChange(value);
-        if (change !== undefined) resourcesChanged(change);
-      },
-      skills: (value) => {
-        const change = parseSkillCatalogChange(value);
-        if (change !== undefined) skillsChanged(change);
-      },
-      latest: publishLatest,
-      purged: recordPurged,
-      interrupted: () => attentionHealth(false),
-    });
+    );
   else if (!rosterListeners() && stopRoster !== undefined) {
     stopRoster();
     stopRoster = undefined;
+    rosterFallback = false;
     rosterHealthy = false;
     redactions.clear();
   }
   const wanted = [...consumers].some((consumer) => consumer.channelUrl === undefined);
   if (wanted && stopActivity === undefined)
-    stopActivity = typed.activity({
-      snapshot(data) {
-        activityBaseline = data;
-        publishActivity('activity/snapshot', data);
+    stopActivity = followWithFallback(
+      (ready) =>
+        current.activity({
+          snapshot(data) {
+            ready();
+            activityBaseline = data;
+            publishActivity('activity/snapshot', data);
+          },
+          interrupted() {
+            activityBaseline = undefined;
+            publishActivity('error', undefined, 0);
+            if (activityFallback) return;
+            activityFallback = true;
+            ensureSource();
+          },
+        }),
+      (open) => {
+        if (activityFallback === open) return;
+        activityFallback = open;
+        ensureSource();
       },
-      interrupted() {
-        activityBaseline = undefined;
-        publishActivity('error', undefined, 0);
-      },
-    });
+    );
   else if (!wanted && stopActivity !== undefined) {
     stopActivity();
     stopActivity = undefined;
+    activityFallback = false;
     activityBaseline = undefined;
   }
 }
@@ -202,36 +262,40 @@ class SharedSource extends EventTarget implements ActivityEventSource {
 function ensureSource(): void {
   if (typed !== undefined) {
     syncTyped();
-    if (channelConsumer === undefined) {
+    if (channelConsumer === undefined && !rosterFallback && !activityFallback) {
       releaseUnusedSource();
       return;
     }
   }
-  if (typeof EventSource === 'undefined') return;
-  const shared = typed === undefined ? '&roster=1&activity=1' : '';
+  if (startupPending || typeof EventSource === 'undefined') return;
+  const roster = typed === undefined || rosterFallback;
+  const activity = typed === undefined || activityFallback;
+  const shared = (roster || activity ? '&roster=1' : '') + (activity ? '&activity=1' : '');
   const url =
     channelConsumer?.channelUrl === undefined
-      ? './api/botharness/stream?scope=roster&activity=1'
+      ? './api/botharness/stream?scope=' +
+        (roster ? 'roster' : 'activity') +
+        (roster && activity ? '&activity=1' : '')
       : channelConsumer.channelUrl + shared;
   if (source && sourceUrl === url) return;
   const next: LiveSource = new EventSource(url);
   source?.close();
   source = undefined;
   sourceUrl = undefined;
-  activityBaseline = undefined;
+  if (activity) activityBaseline = undefined;
   source = next;
   sourceUrl = url;
-  attentionHealth(false);
+  if (roster) attentionHealth(false);
   next.addEventListener('roster/changed', () => {
-    if (source === next) notify();
+    if (source === next && roster) notify();
   });
   next.addEventListener(SKILL_CATALOG_CHANGED_EVENT, (event) => {
-    if (source !== next || !(event instanceof MessageEvent)) return;
+    if (source !== next || !roster || !(event instanceof MessageEvent)) return;
     const change = parseSkillCatalogChange(event.data);
     if (change !== undefined) skillsChanged(change);
   });
   next.addEventListener('open', () => {
-    if (source === next) {
+    if (source === next && roster) {
       notify();
       skillsChanged();
       attentionHealth(true);
@@ -240,29 +304,39 @@ function ensureSource(): void {
     }
   });
   next.addEventListener(RESOURCE_CHANGED_EVENT, (event) => {
-    if (source !== next || !(event instanceof MessageEvent)) return;
+    if (source !== next || !roster || !(event instanceof MessageEvent)) return;
     const change = parseResourceChange(event.data);
     if (change !== undefined) resourcesChanged(change);
   });
   next.addEventListener('human-attention/changed', () => {
-    if (source === next) attentionChanged();
+    if (source === next && roster) attentionChanged();
   });
   next.addEventListener('roster/latest', (event) => {
-    if (source !== next || !(event instanceof MessageEvent) || typeof event.data !== 'string')
+    if (
+      source !== next ||
+      !roster ||
+      !(event instanceof MessageEvent) ||
+      typeof event.data !== 'string'
+    )
       return;
     try {
       publishLatest(JSON.parse(event.data));
     } catch {}
   });
   next.addEventListener('content/purged', (event) => {
-    if (source !== next) return;
+    if (source !== next || !roster) return;
     const placements = parseContentRedactions(event);
     for (const placement of placements)
       redactions.set(JSON.stringify([placement.channelId, placement.messageId]), placement);
     for (const callback of [...purgeListeners]) callback(placements);
   });
   next.addEventListener('activity/snapshot', (event) => {
-    if (source !== next || !(event instanceof MessageEvent) || typeof event.data !== 'string')
+    if (
+      source !== next ||
+      !activity ||
+      !(event instanceof MessageEvent) ||
+      typeof event.data !== 'string'
+    )
       return;
     activityBaseline = event.data;
     for (const consumer of [...consumers])
@@ -288,16 +362,18 @@ function ensureSource(): void {
   }
   next.addEventListener('error', () => {
     if (source !== next) return;
-    attentionHealth(false);
-    activityBaseline = undefined;
+    if (roster) attentionHealth(false);
+    if (activity) activityBaseline = undefined;
     if (next.readyState === 2) {
       source = undefined;
       sourceUrl = undefined;
     }
-    for (const consumer of [...consumers]) consumer.publish('error', undefined, next.readyState);
+    for (const consumer of [...consumers])
+      if (activity || consumer.channelUrl !== undefined)
+        consumer.publish('error', undefined, next.readyState);
   });
   queueMicrotask(() => {
-    if (source !== next || activityBaseline !== undefined) return;
+    if (source !== next || !activity || activityBaseline !== undefined) return;
     for (const consumer of [...consumers])
       if (consumer.channelUrl === undefined) consumer.publish('error', undefined, 0);
   });
@@ -309,6 +385,8 @@ export function installTypedLive(next: TypedLive): () => void {
     stopRoster = undefined;
     stopActivity?.();
     stopActivity = undefined;
+    rosterFallback = false;
+    activityFallback = false;
     typed = value;
     attentionHealth(false);
     activityBaseline = undefined;

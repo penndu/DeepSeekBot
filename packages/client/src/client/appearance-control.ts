@@ -10,11 +10,13 @@ import { remoteHosts } from './remote-hosts.js';
 import { createConnectionControl } from './connection-control.js';
 import { isConnectionManagement, manageConnections } from './connection-management.js';
 import { ClientSettingsError, clientSettings } from './client-settings-control.js';
+import { createAppearancePollTick } from './appearance-poll-tick.js';
 
 export function mountAppearanceControl(owner: Appearance, wallpaper?: Wallpaper): () => void {
   const abort = new AbortController();
   let connections: ReturnType<typeof createConnectionControl> | undefined;
   const media = wallpaper ? createWallpaperControl(wallpaper) : undefined;
+  const tick = createAppearancePollTick(abort.signal);
   let registration: { clientId: string; token: string } | undefined;
   const post = async (body: Record<string, unknown>, signal = abort.signal) => {
     const response = await fetch('./api/botharness/appearance-control', {
@@ -24,6 +26,10 @@ export function mountAppearanceControl(owner: Appearance, wallpaper?: Wallpaper)
       headers: { 'content-type': 'application/json' },
       body: JSON.stringify(body),
     });
+    if (response.status === 401) {
+      abort.abort();
+      throw new AppearanceError('appearance-unauthorized');
+    }
     const result = object(await response.json());
     if (!response.ok) throw new AppearanceError(String(object(result.error).code));
     return result;
@@ -33,13 +39,20 @@ export function mountAppearanceControl(owner: Appearance, wallpaper?: Wallpaper)
       try {
         const value = await post({
           action: 'register',
+          hold: false,
           platform: location.protocol === 'dsh-app:' ? 'desktop' : 'web',
         });
         if (typeof value.clientId !== 'string' || typeof value.token !== 'string')
           throw new Error('Invalid Client registration');
         registration = { clientId: value.clientId, token: value.token };
+        const shortPoll = value.shortPoll === true;
+        let firstPoll = true;
         while (!abort.signal.aborted) {
+          if (shortPoll && !firstPoll) await tick.wait();
+          if (abort.signal.aborted) break;
+          firstPoll = false;
           const { command: raw } = await post({ action: 'poll', ...registration });
+          if (abort.signal.aborted) return;
           if (raw === null) continue;
           const command = object(raw);
           let result: unknown;
@@ -47,7 +60,7 @@ export function mountAppearanceControl(owner: Appearance, wallpaper?: Wallpaper)
             | { abort: AbortController; timer: ReturnType<typeof setTimeout> }
             | undefined;
           try {
-            if (typeof command.expiresAt !== 'number' || Date.now() > command.expiresAt)
+            if (typeof command.expiresAt !== 'number' || Date.now() >= command.expiresAt)
               throw new AppearanceError('appearance-request-stale');
             if (command.connection !== undefined) {
               connections ??= createConnectionControl(remoteHosts(), getThisHost);
