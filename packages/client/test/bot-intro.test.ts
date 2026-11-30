@@ -472,7 +472,7 @@ describe('intro modal', () => {
     const { button, call } = await openModelStep({ owner: false });
     expect(button('填 API key')).toBeUndefined();
     expect(button('登录订阅')).toBeUndefined();
-    expect(container.textContent).toContain('所有者还没有连接模型。');
+    expect(container.textContent).toContain('Owner 还没有连接模型。');
     expect(call).not.toHaveBeenCalledWith('modelProviders', expect.anything(), expect.anything());
   });
 

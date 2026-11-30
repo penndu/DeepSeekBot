@@ -10,7 +10,7 @@ import type {
   MessagingApprovalAck,
   MessagingTypingState,
   MessagingTypingLease,
-} from '../../messaging/provider.js';
+} from './provider.js';
 
 export interface DshImTarget {
   targetId: string;
@@ -66,7 +66,7 @@ export interface DshImOutboundService {
   listReachableConversations?(
     botId: string,
     options: { expectedFingerprint: string; signal: AbortSignal; cursor?: string },
-  ): Promise<import('../../messaging/provider.js').MessagingReachablePage>;
+  ): Promise<import('./provider.js').MessagingReachablePage>;
   postConversationChecked?(
     botId: string,
     conversationId: string,

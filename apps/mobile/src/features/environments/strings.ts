@@ -74,7 +74,7 @@ export const en = {
       'This computer no longer accepts this pairing. Remove it from this phone, then pair again.',
     'sign-in-required':
       'Your password on this Host changed, or you were signed out. Sign in again.',
-    'member-suspended': 'Your account on this Host was deactivated. Ask the Host owner.',
+    'member-suspended': 'Your account on this Host was deactivated. Ask the Owner.',
   } satisfies Record<DeviceRefusal, string>,
   pairAgain: 'Pair again',
   pairFailureDetail: (detail: string) => `Error code: ${detail}`,
@@ -235,7 +235,7 @@ export const zh: typeof en = {
     'device-credential-missing': '这台手机尚未与你的电脑配对。',
     'host-key-changed': '这台电脑已不再接受这次配对。请在手机上移除它，然后重新配对。',
     'sign-in-required': '你在这个 Host 上的密码已更改，或已被退出登录。请重新登录。',
-    'member-suspended': '你在这个 Host 上的账号已停用，请联系 Host 所有者。',
+    'member-suspended': '你在这个 Host 上的账号已停用，请联系 Owner。',
   } satisfies Record<DeviceRefusal, string>,
   pairAgain: '重新配对',
   pairFailureDetail: (detail: string) => `错误代码：${detail}`,

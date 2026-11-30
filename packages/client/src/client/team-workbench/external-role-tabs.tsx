@@ -32,7 +32,7 @@ import type { PermissionChoice } from './permission-model.js';
 const BEHAVIOR_LIMIT = 4000;
 const EXTERNAL_EFFECTS = ['allow', 'ask', 'deny'] as const;
 const EXTERNAL_EFFECT_LABEL = {
-  allow: 'team.workbench.allow',
+  allow: 'team.policy.alwaysAllow',
   ask: 'team.policy.ask',
   deny: 'team.workbench.deny',
 } as const;

@@ -88,7 +88,7 @@ export const SKILL_COMMANDS = [
   {
     command: 'skills-added',
     description:
-      'list the Marketplace Skills already added to Bots you can edit, and globally for the Host owner, as the Marketplace Yours section shows them / 列出已添加的市场 Skill',
+      'list the Marketplace Skills already added to Bots you can edit, and globally for the Host Owner, as the Marketplace Yours section shows them / 列出已添加的市场 Skill',
   },
   {
     command: 'skills-diff',

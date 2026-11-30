@@ -8,7 +8,7 @@ export const zh = {
   'team.botContacts.noAccess': '你不能管理这个 Bot 的联系人。',
   'team.botContacts.noBot': '打开一个 Bot 的私聊后，这里显示它的联系人。',
   'team.botContacts.ownerOnly':
-    '只有 Host 所有者能审核申请、修改角色和个人例外。屏蔽和取消屏蔽仍然可以在这里做。',
+    '只有 Owner 能审核申请、修改角色和单独设置。屏蔽和取消屏蔽仍然可以在这里做。',
   'team.botContacts.requests': '待审核申请',
   'team.botContacts.requests.hint': '只显示这个 Bot 收到的申请。',
   'team.botContacts.requests.none': '这个 Bot 没有待审核的申请。',
@@ -17,17 +17,18 @@ export const zh = {
   'team.botContacts.review': '审核',
   'team.botContacts.roleTitle': '「{name}」在「{bot}」上的角色',
   'team.botContacts.roleBody':
-    '这里只改这个人在「{bot}」上的角色和个人例外。角色本身的能力和行为规则在 Team 里改。',
+    '这里只改这个人在「{bot}」上的角色和单独设置。角色本身的能力和行为规则在 Team 里改。',
   'team.botContacts.app': 'App',
   'team.botContacts.noRole': '没有角色',
   'team.botContacts.noRoles': '还没有覆盖「{bot}」的外部角色。',
-  'team.botContacts.exceptions': '个人例外',
-  'team.botContacts.exceptions.hint': '在角色之上，只对这个人在这个 App 上生效。拒绝优先。',
+  'team.botContacts.exceptions': '单独设置',
+  'team.botContacts.exceptions.hint':
+    '只对这个人在这个 App 上单独设置。这里、角色或分组里任何一处设了「不允许」，就以它为准。',
   'team.botContacts.choice.allow': '允许',
-  'team.botContacts.choice.unset': '未设',
-  'team.botContacts.choice.deny': '拒绝',
+  'team.botContacts.choice.unset': '跟随角色',
+  'team.botContacts.choice.deny': '不允许',
   'team.botContacts.save': '保存',
-  'team.botContacts.partial': '角色已保存，个人例外没有保存：{reason}',
+  'team.botContacts.partial': '角色已保存，单独设置没有保存：{reason}',
 } as const;
 
 export const en = {
@@ -40,7 +41,7 @@ export const en = {
   'team.botContacts.noAccess': 'You can’t manage this Bot’s contacts.',
   'team.botContacts.noBot': 'Open a Bot’s direct messages to see its contacts here.',
   'team.botContacts.ownerOnly':
-    'Only the Host owner can review requests or change roles and personal exceptions. You can still block and unblock here.',
+    'Only the Owner can review requests or change roles and individual settings. You can still block and unblock here.',
   'team.botContacts.requests': 'Pending requests',
   'team.botContacts.requests.hint': 'Only requests sent to this Bot.',
   'team.botContacts.requests.none': 'No pending requests for this Bot.',
@@ -49,16 +50,16 @@ export const en = {
   'team.botContacts.review': 'Review',
   'team.botContacts.roleTitle': '{name}’s role on {bot}',
   'team.botContacts.roleBody':
-    'This only changes this person’s role and personal exceptions on {bot}. Change what a role can do and its behavior rules in Team.',
+    'This only changes this person’s role and individual settings on {bot}. Change what a role can do and its behavior rules in Team.',
   'team.botContacts.app': 'App',
   'team.botContacts.noRole': 'No role',
   'team.botContacts.noRoles': 'No external role covers {bot} yet.',
-  'team.botContacts.exceptions': 'Personal exceptions',
+  'team.botContacts.exceptions': 'Individual settings',
   'team.botContacts.exceptions.hint':
-    'Applied on top of the role, only for this person on this App. Deny wins.',
+    'Only for this person on this App. A Don’t allow here, on the role or in a group wins over any Allow.',
   'team.botContacts.choice.allow': 'Allow',
-  'team.botContacts.choice.unset': 'Not set',
-  'team.botContacts.choice.deny': 'Deny',
+  'team.botContacts.choice.unset': 'Follow role',
+  'team.botContacts.choice.deny': 'Don’t allow',
   'team.botContacts.save': 'Save',
-  'team.botContacts.partial': 'The role was saved, but the personal exceptions were not: {reason}',
+  'team.botContacts.partial': 'The role was saved, but the individual settings were not: {reason}',
 } satisfies Record<keyof typeof zh, string>;

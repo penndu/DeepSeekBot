@@ -170,7 +170,7 @@ describe('Tool approval card layout', () => {
       [...card.querySelectorAll('.bh-tool-approval-card > .bh-tool-approval-actions button')].map(
         (button) => button.textContent,
       ),
-    ).toEqual(['允许这次', '始终允许', '拒绝']);
+    ).toEqual(['允许这次', '总是允许', '拒绝']);
     expect(card.querySelector('kbd')).toBeNull();
   });
   it('shows an engine shell request like a Terminal card, command and reason inline', async () => {
@@ -447,7 +447,7 @@ describe('Tool approval card keyboard', () => {
       [...card.querySelectorAll('.bh-tool-approval-actions button')].map(
         (button) => button.textContent,
       ),
-    ).toEqual(['允许这次', '始终允许', '拒绝']);
+    ).toEqual(['允许这次', '总是允许', '拒绝']);
     await press(card, 'a');
     expect(decisions).toEqual(['allowed-always-tool']);
     expect(card.querySelector('[role="group"]')).toBeNull();
@@ -460,12 +460,12 @@ describe('Tool approval card keyboard', () => {
     const buttons = [
       ...card.querySelectorAll<HTMLButtonElement>('.bh-tool-approval-actions button'),
     ];
-    expect(buttons.map((button) => button.textContent)).toEqual(['允许这次', '始终允许', '拒绝']);
+    expect(buttons.map((button) => button.textContent)).toEqual(['允许这次', '总是允许', '拒绝']);
     expect(buttons[1]?.disabled).toBe(true);
     await press(card, 'a');
     expect(decisions).toEqual([]);
-    expect(card.textContent).not.toContain('需要单独确认');
-    expect(await infoTip(card)).toContain('需要单独确认');
+    expect(card.textContent).not.toContain('每次都要单独确认');
+    expect(await infoTip(card)).toContain('每次都要单独确认');
   });
 
   it('ignores keys with modifiers and keys typed into fields', async () => {
@@ -729,7 +729,7 @@ describe('Tool approval file diff', () => {
     expect(tip).not.toContain('/qa');
     expect(tip).toContain('可撤销更改 · 记忆');
     expect(tip).toContain('deepseekbot memory-save');
-    expect(tip).toContain('始终允许后，此 Bot 修改你的 Bot 的记忆时不再询问。');
+    expect(tip).toContain('选「总是允许」后，这个 Bot 修改你的 Bot 的记忆时不再问你。');
     expect(card.querySelectorAll('.bh-tool-approval-actions button')).toHaveLength(3);
   });
 

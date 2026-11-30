@@ -43,7 +43,23 @@ Every Operational Database table has one Table Owner responsible for row writes 
 
 Why: One module can enforce a table's invariants and evolve its schema while the Host keeps a shared database and transaction boundary.
 
-Enforced by: The [table owner lint](../../scripts/check-table-owners.mjs) replays the schema, verifies the [manifest](../../scripts/table-owners.json), and checks that tables created, altered or row-written by new migrations belong to the migration's module. Row writes inside migration files are attributed to the migration's `module`, not to `database`. The [writer baseline](../../scripts/table-owner-write-baseline.json) records existing cross-owner write pairs and can only shrink. The lint reports cross-owner reads for information.
+Enforced by: The [table owner lint](../../scripts/check-table-owners.mjs) replays the schema, verifies the [manifest](../../scripts/table-owners.json), and checks that tables created, altered, indexed or row-written by new migrations belong to the migration's module. Row writes inside migration files are attributed to the migration's `module`. The [writer baseline](../../scripts/table-owner-write-baseline.json) records existing cross-owner write pairs and can only shrink. The lint reports cross-owner reads for information.
+
+### New tables use owner prefixes and consistent column names
+
+New tables use their Table Owner's prefix, UTC ISO-8601 strings in `TEXT` columns for `*_at`, and a `_json` suffix for JSON declared or validated by the schema. A two-column document table may keep `body` beside its primary key. Existing tables retain their names and types. The [legacy list](../../scripts/table-owner-legacy.json) identifies four singleton import markers while the Table Owner manifest remains authoritative for writes.
+
+Why: 94 of 102 existing `*_at` columns use `TEXT`. UTC ISO-8601 strings are readable and sort by time in their canonical format. Existing integer timestamps serve numeric Channel pruning, expiry and retry comparisons, backoff arithmetic, and custody writes. Those contracts keep their integer representation. The `body` exception preserves the established key-and-document pattern used by PersonaBot, model preset and routing group storage.
+
+Enforced by: The [table owner lint](../../scripts/check-table-owners.mjs) checks the names and declared types of tables created after the committed snapshot. Writers supply ISO-8601 values.
+
+### Foreign-key columns have leading indexes
+
+Table Owners add missing child-side lookup indexes using `CREATE INDEX IF NOT EXISTS` in append-only migrations. Existing rows and constraints stay in place. SQLite accepts the additional indexes with existing SQL. The schema ledger still requires a compatible Host to open a Profile that has applied the new migrations.
+
+Why: A leading child column lets SQLite find dependent rows for parent changes without scanning the child table. Mount integrity and orphan checks still validate the stored relationships.
+
+Enforced by: The [table owner lint](../../scripts/check-table-owners.mjs) checks index ownership, and the [Profile parity test](../../packages/core/test/profile-migration-parity.test.ts) compares the complete index catalog on fresh and upgraded Profiles.
 
 ## 3. Operational logs have a separate, disposable store
 
