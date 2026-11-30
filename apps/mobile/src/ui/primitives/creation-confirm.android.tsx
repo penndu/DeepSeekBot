@@ -1,8 +1,9 @@
-import { Host, Icon, IconButton, LoadingIndicator } from '@expo/ui/jetpack-compose';
-import { defaultMinSize, semantics, size, testID } from '@expo/ui/jetpack-compose/modifiers';
+import { Host, Icon, IconButton } from '@expo/ui/jetpack-compose';
+import { defaultMinSize, semantics, testID } from '@expo/ui/jetpack-compose/modifiers';
 import { hostTheme } from '../design/material-tokens';
 import { useDesignTheme } from '../design/theme';
 import type { CreationConfirmProps } from './creation-confirm';
+import { InlineLoadingIndicator } from './inline-loading-indicator.android';
 
 export function CreationConfirm(props: CreationConfirmProps) {
   const theme = useDesignTheme();
@@ -19,10 +20,7 @@ export function CreationConfirm(props: CreationConfirmProps) {
         ]}
       >
         {props.busy ? (
-          <LoadingIndicator
-            color={theme.color.accent}
-            modifiers={[size(theme.type.title.line, theme.type.title.line)]}
-          />
+          <InlineLoadingIndicator />
         ) : (
           <Icon
             source={require('../../../assets/toolbar/check.png')}

@@ -1,5 +1,4 @@
 import {
-  CircularProgressIndicator,
   Host,
   Icon,
   LazyColumn,
@@ -16,7 +15,6 @@ import {
   fillMaxWidth,
   padding,
   semantics,
-  size,
   testID as testTag,
   toggleable,
   weight,
@@ -25,7 +23,8 @@ import { StyleSheet, View } from 'react-native';
 
 import { hostTheme } from '../design/material-tokens';
 import { useDesignTheme } from '../design/theme';
-import { loadingIndicator, space } from '../design/tokens';
+import { space } from '../design/tokens';
+import { InlineLoadingIndicator } from './inline-loading-indicator.android';
 import { ROW_ICON_SOURCES } from './row-icon-source.android';
 import type { SystemListRow, SystemListSheetProps } from './system-list-sheet';
 
@@ -41,14 +40,7 @@ export function SystemListSheet({
 }: SystemListSheetProps) {
   const theme = useDesignTheme();
   if (!visible) return null;
-  const busy = (
-    <CircularProgressIndicator
-      color={theme.color.accentText}
-      strokeWidth={loadingIndicator.controlStroke}
-      strokeCap="round"
-      modifiers={[size(loadingIndicator.control, loadingIndicator.control)]}
-    />
-  );
+  const busy = <InlineLoadingIndicator />;
   const row = (item: SystemListRow) => {
     if (item.kind === 'note')
       return (

@@ -59,7 +59,7 @@ vi.mock('@expo/ui/jetpack-compose', () => {
   ListItem.LeadingContent = slot('leading');
   ListItem.TrailingContent = slot('trailing');
   return {
-    CircularProgressIndicator: () => createElement('progress'),
+    LoadingIndicator: () => createElement('progress'),
     Host: slot('host'),
     Icon: ({ source }: { source: string }) => createElement('i', { 'data-icon': source }),
     LazyColumn: slot('column'),

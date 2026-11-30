@@ -87,7 +87,7 @@ vi.mock('@expo/ui/jetpack-compose', () => {
         'data-source': String(source),
         'data-size': size,
       }),
-    CircularProgressIndicator: ({ modifiers }: { modifiers: Modifier[] }) =>
+    LoadingIndicator: ({ modifiers }: { modifiers: Modifier[] }) =>
       createElement('i', {
         'data-testid': 'busy',
         'data-modifiers': JSON.stringify(modifiers),

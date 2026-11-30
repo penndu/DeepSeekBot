@@ -8,7 +8,6 @@ import {
   IconButton,
   Icon,
   Checkbox,
-  LoadingIndicator,
 } from '@expo/ui/jetpack-compose';
 import {
   defaultMinSize,
@@ -26,6 +25,7 @@ import type { BotPickerSheetProps } from './bot-picker-sheet';
 import { hostTheme } from '../design/material-tokens';
 import { useDesignTheme } from '../design/theme';
 import { space } from '../design/tokens';
+import { InlineLoadingIndicator } from '../primitives/inline-loading-indicator.android';
 import { useStrings } from '../strings';
 import { SheetCallout, SheetNote } from './sheet';
 
@@ -77,10 +77,7 @@ export function BotPickerSheet<T extends BotPickerCandidate>(props: BotPickerShe
                   ]}
                 >
                   {props.busy ? (
-                    <LoadingIndicator
-                      color={theme.color.accent}
-                      modifiers={[size(theme.type.title.line, theme.type.title.line)]}
-                    />
+                    <InlineLoadingIndicator />
                   ) : (
                     <Icon
                       source={require('../../../assets/toolbar/check.png')}
