@@ -317,3 +317,4 @@ export async function changeSenderAccess(
 ): Promise<void> {
   await host.call('senderAccess', { slug, input });
 }
+export { readQqProvisioning, type QqProvisioning } from './qq-authorization.js';
