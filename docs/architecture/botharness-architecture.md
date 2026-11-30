@@ -1848,6 +1848,8 @@ The application-defined Devices private connection owner manages a Quick Tunnel 
 
 The [Team mode decisions](../decisions/team-mode.md) cover current member authorization and [Host-owned chat avatars](../decisions/team-mode.md#adr-0352).
 
+Linux member Shell confinement rebuilds its mount plan per command from current Workspace Grants and resolved private paths. It masks the DSH home, Bot Memory, other recorded Workspaces, attachment storage and the Host's effective temp directory. The runner restores granted folders and required tool paths and gives the member a private `/tmp`. See the [Team mode decision](../decisions/team-mode.md#workspace-roots-shared-memory-and-execution-confinement) for the behavior of paths that appear during a command.
+
 [Team Policy](../decisions/core-architecture.md#team-policy-and-administration) 持有权限目录，并依据 Team 服务提供的事实判定 Channel 访问。Team Feature 提供成员 HTTP 与设备登录、PersonaBot 元数据和 Workspace 管理入口。审计记录及跨模块数据库事务仍由 Team 服务协调。
 
 [CLI 模块和 Profile bridge](../decisions/core-architecture.md#cli-adapters-and-personabot-protection) 将命令分发与 PersonaBot 持久化操作分开。Registry 和删除服务从记录读取保护策略。Tob 创建 Owner 身份时设置策略，Owner 转移事务使该策略失效。
