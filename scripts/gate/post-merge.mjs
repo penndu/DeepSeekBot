@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto';
-import { mkdirSync, readFileSync } from 'node:fs';
+import { lstatSync, mkdirSync, readFileSync, realpathSync } from 'node:fs';
 import { join } from 'node:path';
 import {
   addWorktree,
@@ -14,6 +14,8 @@ import { reclaimRun, runJob, THIN_GATE_JOBS } from './jobs.mjs';
 const MINUTE = 60_000;
 const ERROR_LIMIT = 3;
 const ERROR_BACKOFF_MS = 5 * MINUTE;
+const INFRASTRUCTURE = 'infrastructure';
+const PLAN_BYTES = 4 * 1024 * 1024;
 const INFRASTRUCTURE_EXITS = new Set([125, 137]);
 const JOB_NAME = /^[a-z][a-z0-9-]*$/;
 const PLAN_FILE = '.humanlayer/gate-plan.json';
@@ -95,15 +97,41 @@ export const POST_MERGE_JOBS = [
   },
 ];
 
+function trackAlerts() {
+  const pending = new Map();
+  const announced = new Set();
+  return {
+    pending,
+    fail(run, names) {
+      for (const name of names) if (!announced.has(name)) pending.set(name, run);
+    },
+    sent(run, names) {
+      for (const name of names) {
+        if (pending.get(name) === run) pending.delete(name);
+        if (!run.superseded) announced.add(name);
+      }
+    },
+    clear(name) {
+      announced.delete(name);
+    },
+    reset() {
+      announced.clear();
+    },
+  };
+}
+
 export function foldPostMerge(events) {
   const runs = new Map();
-  let announced = new Set();
+  const alerts = trackAlerts();
+  const finished = [];
+  let errors = 0;
   for (const event of events) {
     if (event.kind === 'post-merge-started') {
       runs.set(event.runId, {
         runId: event.runId,
         head: event.head,
         base: event.base,
+        enabled: event.enabled ?? [],
         startedAt: event.at,
         jobs: [],
       });
@@ -113,32 +141,34 @@ export function foldPostMerge(events) {
     if (event.kind === 'post-merge-planned')
       run.plan = { tests: event.tests, reason: event.reason, jobs: event.jobs };
     if (event.kind === 'job-finished') run.jobs.push(event);
-    if (event.kind === 'ops-alerted') for (const name of event.jobs) announced.add(name);
-    if (event.kind === 'post-merge-finished') {
-      const { verdict, reason, failing, retryAt, at } = event;
-      Object.assign(run, { verdict, reason, failing, retryAt, finishedAt: at });
-      if (verdict === 'pass') announced = new Set();
-    }
+    if (event.kind === 'ops-alerted') alerts.sent(run, event.jobs);
+    if (event.kind !== 'post-merge-finished') continue;
+    const { verdict, reason, failing, retryAt, at } = event;
+    Object.assign(run, { verdict, reason, failing, retryAt, finishedAt: at });
+    if (verdict === 'interrupted') continue;
+    errors = verdict === 'error' ? (finished.at(-1)?.head === run.head ? errors + 1 : 1) : 0;
+    finished.push(run);
+    if (verdict === 'fail') alerts.fail(run, failing);
+    if (verdict === 'error' && errors >= ERROR_LIMIT) alerts.fail(run, [INFRASTRUCTURE]);
+    if (verdict === 'pass') {
+      for (const earlier of finished) earlier.superseded = true;
+      alerts.reset();
+    } else if (verdict === 'fail') alerts.clear(INFRASTRUCTURE);
   }
-  const all = [...runs.values()];
-  const ended = all.filter((run) => run.verdict && run.verdict !== 'interrupted');
-  const last = ended.at(-1);
-  const otherEnd = ended.findLastIndex((run) => run.verdict !== 'error' || run.head !== last.head);
   return {
-    unfinished: all.filter((run) => !run.verdict),
-    last,
-    lastPassed: ended.findLast((run) => run.verdict === 'pass'),
-    lastChecked: ended.findLast((run) => run.verdict !== 'error'),
-    errors: ended.length - 1 - otherEnd,
-    announced,
+    unfinished: [...runs.values()].filter((run) => !run.verdict),
+    last: finished.at(-1),
+    lastPassed: finished.findLast((run) => run.verdict === 'pass'),
+    lastChecked: finished.findLast((run) => run.verdict !== 'error'),
+    errors,
+    pending: alerts.pending,
   };
 }
 
-export function unannounced({ last, errors, announced }) {
-  let broken = [];
-  if (last?.verdict === 'fail') broken = last.failing;
-  else if (errors >= ERROR_LIMIT) broken = ['infrastructure'];
-  return broken.filter((name) => !announced.has(name));
+export function pendingAlerts({ pending }) {
+  const byRun = new Map();
+  for (const [name, run] of pending) byRun.set(run, [...(byRun.get(run) ?? []), name]);
+  return [...byRun].map(([run, jobs]) => ({ run, jobs }));
 }
 
 export function alertText(run, jobs) {
@@ -149,8 +179,12 @@ export function alertText(run, jobs) {
   return `Post-merge Verification failed on main ${commit}${since}: ${jobs.join(', ')}. Run: pnpm ci:status main`;
 }
 
-function readPlan(dir) {
-  const { tests, reason, jobs } = JSON.parse(readFileSync(join(dir, PLAN_FILE), 'utf8'));
+export function readPlan(dir) {
+  const file = join(realpathSync(dir), PLAN_FILE);
+  const stat = lstatSync(file);
+  if (realpathSync(file) !== file || !stat.isFile() || stat.size > PLAN_BYTES)
+    throw new Error('The CI Plan is not a plain file');
+  const { tests, reason, jobs } = JSON.parse(readFileSync(file, 'utf8'));
   if (!Array.isArray(jobs) || !jobs.every((name) => JOB_NAME.test(name)))
     throw new Error('The CI Plan has no valid job list');
   return { tests, reason: String(reason).slice(0, 400), jobs };
@@ -173,30 +207,32 @@ export function createPostMerge({
   onError = () => {},
   now = () => new Date(),
 }) {
+  if (enabled.length === 0) throw new Error('Post-merge Verification has no enabled jobs');
   const unknown = enabled.filter((name) => !jobs.some((job) => job.name === name));
   if (unknown.length > 0) throw new Error(`Unknown Post-merge jobs: ${unknown.join(', ')}`);
   const state = () => foldPostMerge(ledger.events());
 
   async function announce() {
-    const current = state();
-    const pending = unannounced(current);
-    if (pending.length === 0) return;
     try {
-      await alert(alertText(current.last, pending));
-      ledger.append('ops-alerted', null, { runId: current.last.runId, jobs: pending });
+      for (const { run, jobs: names } of pendingAlerts(state())) {
+        await alert(alertText(run, names));
+        ledger.append('ops-alerted', null, { runId: run.runId, jobs: names });
+      }
     } catch (error) {
       onError(error);
     }
   }
 
+  const covers = (run) => enabled.every((name) => run.enabled.includes(name));
+
   function nextTarget() {
     const head = fetchBranch(repo, { token: fetchToken });
     const { last, lastPassed, errors } = state();
-    if (last?.head === head) {
+    if (last?.head === head && covers(last)) {
       if (last.verdict !== 'error' || errors >= ERROR_LIMIT) return undefined;
       if (Date.parse(last.retryAt) > now().getTime()) return undefined;
     }
-    const usable = lastPassed && isAncestor(repo, lastPassed.head, head);
+    const usable = lastPassed && covers(lastPassed) && isAncestor(repo, lastPassed.head, head);
     return { head, base: usable ? lastPassed.head : null };
   }
 
@@ -204,7 +240,7 @@ export function createPostMerge({
     const runId = randomUUID().slice(0, 8);
     const dir = join(workDir, runId);
     const note = (kind, payload) => ledger.append(kind, null, { runId, head, ...payload });
-    note('post-merge-started', { base });
+    note('post-merge-started', { base, enabled });
     const finish = (verdict, reason, failing = []) => {
       const delay = ERROR_BACKOFF_MS * (state().errors + 1);
       const retryAt = verdict === 'error' ? new Date(now().getTime() + delay).toISOString() : null;
@@ -295,8 +331,11 @@ export function createPostMerge({
 
   function status() {
     const { unfinished, lastPassed, lastChecked, last } = state();
+    const skipped = (lastPassed?.jobs ?? []).filter((job) => job.skipped).map(({ name }) => name);
     return {
       lastVerified: lastPassed?.head ?? null,
+      verifiedJobs: lastPassed?.enabled ?? [],
+      notRun: skipped,
       lastChecked: lastChecked?.head ?? null,
       failing: lastChecked?.verdict === 'fail' ? lastChecked.failing : [],
       run: unfinished.at(-1) ?? last ?? null,

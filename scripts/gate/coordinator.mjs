@@ -13,7 +13,13 @@ import {
   pruneWorktrees,
   worktreeGitMounts,
 } from './candidate.mjs';
-import { reclaimRun, runJob, splitScriptJob, THIN_GATE_JOBS } from './jobs.mjs';
+import {
+  reclaimRun,
+  removeRunContainers,
+  runJob,
+  splitScriptJob,
+  THIN_GATE_JOBS,
+} from './jobs.mjs';
 import {
   entryFor,
   foldEntries,
@@ -113,6 +119,7 @@ export function createGate({
   fetchToken,
   storeDir,
   humanArea = () => undefined,
+  reclaimContainers = removeRunContainers,
   now = () => new Date(),
 }) {
   const entries = (pr) => foldEntries(ledger.events(pr));
@@ -341,7 +348,7 @@ export function createGate({
   function recoverInterrupted() {
     const requeued = [];
     for (const { pr, entrySeq, runId } of unfinishedRuns(ledger.events())) {
-      reclaimRun({ runner, workDir, runId });
+      reclaimRun({ runner, workDir, runId, reclaimContainers });
       const { seq } = ledger.append('recovered', pr, { entrySeq, runId });
       if (entryFor(entries(pr), pr)?.queuedSeq === seq) requeued.push(pr);
     }

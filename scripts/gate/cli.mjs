@@ -65,6 +65,7 @@ export function describeMain(state) {
   const { run } = state;
   const lines = [
     `main last verified ${state.lastVerified ?? 'never'}`,
+    `Verified jobs: ${state.verifiedJobs.join(', ') || 'none'}; selected but not run: ${state.notRun.join(', ') || 'none'}`,
     `main last checked ${state.lastChecked ?? 'never'}`,
     state.failing.length > 0 ? `Failing: ${state.failing.join(', ')}` : 'Failing: none',
     `Run ${run.runId}: ${run.verdict ?? 'running'} on ${run.head} since ${run.base ?? 'the beginning'}`,
@@ -87,7 +88,7 @@ function postMergeFrom(config, shared, onError) {
   return createPostMerge({
     ...shared,
     image: config.image ?? shared.image,
-    enabled: config.jobs,
+    enabled: config.jobs ?? [],
     limits: config.limits,
     onError,
     alert: kind

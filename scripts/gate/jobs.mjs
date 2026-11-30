@@ -229,10 +229,13 @@ export function runJob({ job, dir, runId, runner, image, logDir, gitMounts, stor
     };
     child.stdout.on('data', collect);
     child.stderr.on('data', collect);
-    const timer = setTimeout(() => {
-      timedOut = true;
+    const stop = () => {
       if (runner === 'docker') stopContainer(name);
       child.kill('SIGKILL');
+    };
+    const timer = setTimeout(() => {
+      timedOut = true;
+      stop();
     }, job.timeoutMs);
     let finished = false;
     const finish = (exit, failure) => {
@@ -250,25 +253,37 @@ export function runJob({ job, dir, runId, runner, image, logDir, gitMounts, stor
         log,
       });
     };
+    sink.on('error', (error) => {
+      stop();
+      finish(125, `The job log can't be written: ${error.message}`);
+    });
     child.once('error', (error) => finish(127, error.message));
     child.once('close', (code, signal) => finish(code ?? (signal ? 137 : 1)));
   });
 }
 
-export function reclaimRun({ runner, workDir, runId }) {
-  if (runner === 'docker') {
-    try {
-      const ids = execFileSync('docker', ['ps', '-aq', '--filter', `name=gate-${runId}-`], {
-        encoding: 'utf8',
-        windowsHide: true,
-      })
-        .split('\n')
-        .filter(Boolean);
-      if (ids.length > 0) {
-        execFileSync('docker', ['rm', '--force', ...ids], { stdio: 'ignore', windowsHide: true });
-      }
-    } catch {}
+function docker(...args) {
+  return execFileSync('docker', args, {
+    encoding: 'utf8',
+    stdio: ['ignore', 'pipe', 'pipe'],
+    windowsHide: true,
+  });
+}
+
+export function removeRunContainers(runId, run = docker) {
+  const list = () =>
+    run('ps', '-aq', '--filter', `name=gate-${runId}-`).split('\n').filter(Boolean);
+  const found = list();
+  if (found.length === 0) return;
+  try {
+    run('rm', '--force', ...found);
+  } catch (error) {
+    if (list().length > 0) throw error;
   }
+}
+
+export function reclaimRun({ runner, workDir, runId, reclaimContainers = removeRunContainers }) {
+  if (runner === 'docker') reclaimContainers(runId);
   for (const path of [join(workDir, runId), join(workDir, `${runId}-store`)]) {
     rmSync(path, { recursive: true, force: true });
   }

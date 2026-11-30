@@ -1,5 +1,13 @@
 import { execFileSync } from 'node:child_process';
-import { existsSync, mkdirSync, mkdtempSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
+import {
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readdirSync,
+  rmSync,
+  symlinkSync,
+  writeFileSync,
+} from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { afterEach, expect, it, vi } from 'vitest';
@@ -9,7 +17,7 @@ import { describeMain } from '../gate/cli.mjs';
 import { pendingBuilds } from '../gate/dependency-builds.mjs';
 import { containerArgs } from '../gate/jobs.mjs';
 import { openLedger } from '../gate/ledger.mjs';
-import { createPostMerge, POST_MERGE_JOBS } from '../gate/post-merge.mjs';
+import { createPostMerge, POST_MERGE_JOBS, readPlan } from '../gate/post-merge.mjs';
 import { foldEntries, unfinishedRuns } from '../gate/queue.mjs';
 import { createGateServer } from '../gate/server.mjs';
 
@@ -177,6 +185,55 @@ it('retries a failed alert without verifying the same commit again', async () =>
   expect(ledger.events().filter(({ kind }) => kind === 'post-merge-started')).toHaveLength(1);
 });
 
+it('still sends the alert after a later commit passes', async () => {
+  let down = true;
+  const { land, alerts, postMerge } = setup({
+    alert: async () => {
+      if (down) throw new Error('webhook down');
+    },
+  });
+  const broken = land({ 'broken.txt': 'x' });
+  await postMerge.runNext();
+  land({ 'broken.txt': null });
+  expect(await postMerge.runNext()).toMatchObject({ verdict: 'pass' });
+  expect(alerts).toEqual([]);
+  down = false;
+  await postMerge.runNext();
+  expect(alerts).toEqual([expect.stringContaining(broken.slice(0, 12))]);
+  land({ 'broken.txt': 'again' });
+  await postMerge.runNext();
+  expect(alerts).toHaveLength(2);
+});
+
+it('verifies everything again when another job is enabled', async () => {
+  const { first, ledger, postMerge, create } = setup();
+  await postMerge.runNext();
+  expect(postMerge.status()).toMatchObject({ verifiedJobs: ['tests'], notRun: ['ui-visual'] });
+  const jobs = ['tests', 'ui-visual'].map((name) => ({
+    name,
+    argv: ['node', '-e', ''],
+    timeoutMs: 60_000,
+  }));
+  const wider = create({ jobs, enabled: ['tests', 'ui-visual'] });
+  expect(await wider.runNext()).toMatchObject({ verdict: 'pass', head: first, base: null });
+  expect(wider.status().notRun).toEqual([]);
+  expect(await create({ jobs }).runNext()).toBeUndefined();
+  expect(ledger.events().filter(({ kind }) => kind === 'post-merge-started')).toHaveLength(2);
+});
+
+it('reads the CI Plan only from a plain file inside the worktree', () => {
+  const { home } = setup();
+  const dir = join(home, 'tree');
+  mkdirSync(dir);
+  mkdirSync(join(home, 'outside'));
+  writeFileSync(join(home, 'outside', 'gate-plan.json'), '{"jobs":["tests"]}');
+  symlinkSync(join(home, 'outside'), join(dir, '.humanlayer'), 'junction');
+  expect(() => readPlan(dir)).toThrow('not a plain file');
+  rmSync(join(dir, '.humanlayer'), { recursive: true });
+  mkdirSync(join(dir, '.humanlayer', 'gate-plan.json'), { recursive: true });
+  expect(() => readPlan(dir)).toThrow('not a plain file');
+});
+
 it('treats a killed job as an infrastructure error, retries it and alerts on the third', async () => {
   const { land, alerts, postMerge, wait } = setup();
   const head = land({ 'infra.txt': 'x' });
@@ -271,7 +328,16 @@ it('posts an ops alert in the channel format without exposing the webhook URL', 
   await expect(webhookAlert({ kind: 'lark', url, fetchImpl: refuse })('x')).rejects.toThrow(
     'code 19001',
   );
-  expect(() => webhookAlert({ kind: 'slack', url: 'secret' })).toThrow(/^The ops webhook URL/);
+  for (const bad of ['secret', 'http://x.invalid/secret', 'https://u:secret@x.invalid/'])
+    expect(() => webhookAlert({ kind: 'slack', url: bad })).toThrow(
+      'The ops webhook URL is not a plain https URL',
+    );
+  const broken = async (target) => {
+    throw new TypeError(`Request cannot be sent: ${target}`);
+  };
+  await expect(webhookAlert({ kind: 'slack', url, fetchImpl: broken })('x')).rejects.toThrow(
+    'The ops webhook returned TypeError',
+  );
 });
 
 it('runs only the dependency build scripts the workspace allows', () => {

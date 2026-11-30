@@ -117,10 +117,10 @@ gate status main   # last verified commit, failing jobs and the latest run; exit
 }
 ```
 
-- **Jobs.** The run installs dependencies, runs the build scripts that `allowBuilds` permits, and writes the CI Plan for the range with `scripts/gate/post-merge-plan.mjs`, taken from the tested commit. Every selected job gets a ledger record. A selected job that isn't in `jobs`, or that the gate has no command for (`android-native` and `private-relay`), is recorded as skipped. **A pass says nothing about a skipped job.**
+- **Jobs.** The run installs dependencies, runs the build scripts that `allowBuilds` permits, and writes the CI Plan for the range with `scripts/gate/post-merge-plan.mjs`, taken from the tested commit. Every selected job gets a ledger record. A selected job that isn't in `jobs`, or that the gate has no command for (`android-native` and `private-relay`), is recorded as skipped. **A pass says nothing about a skipped job.** `gate status main` lists the jobs a pass covers and the selected ones that weren't run. Enabling another job verifies the whole tree again.
 - **Enable a job only where it works.** The gate image has no browser, so `ui-visual`, `perf-budget` and `confinement` wait for the toolchain image (#5764).
 - **Limits.** `limits` becomes `docker run` flags. Keep `cpu-shares` low so that Merge Gate jobs win when both run.
 - **Failures.** A failing job sends one alert. The same job alerts again only after a pass. A failed install, a killed job (exit 125 or 137) or a gate error isn't a failure of `main`: the run retries after 5 and 10 minutes and alerts after the third time on the same commit.
-- **Alerts.** `kind` is `discord`, `slack` or `lark`. Keep the webhook URL in a file only the gate user can read. Without `opsAlert`, alerts go to the service log. An alert that fails to send is retried every minute. Nothing is posted to GitHub.
+- **Alerts.** `kind` is `discord`, `slack` or `lark`. Keep the webhook URL in a file only the gate user can read. Without `opsAlert`, alerts go to the service log. An alert that fails to send is retried every minute, even after a later commit passes. A crash between sending and recording an alert sends it twice. Nothing is posted to GitHub.
 
 Post-merge jobs run merged code with network access and a writable worktree. They mount no store, tokens or ledger. Their only environment is `CI=1` and the values in `POST_MERGE_JOBS`.
