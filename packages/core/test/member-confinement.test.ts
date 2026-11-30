@@ -102,6 +102,7 @@ function fixture(root: string, teamEnabled = true) {
     registry: {
       get: (slug: string) => bots.find((bot) => bot.slug === slug),
       list: () => bots,
+      listHistorical: () => bots,
       memoryDirFor: (slug: string) => memory[slug as keyof typeof memory],
     },
     grants: {
@@ -233,7 +234,7 @@ describe('member Bot execution plan', () => {
   });
 
   it.skipIf(process.platform !== 'linux')(
-    'masks a recorded Workspace from the next plan once it exists and resolves attachment storage',
+    'masks relocated private storage and a recorded Workspace once it exists',
     () => {
       const temp = mkdtempSync('/var/tmp/bh-private-plan-');
       try {
@@ -241,14 +242,26 @@ describe('member Bot execution plan', () => {
         const attachments = join(temp, 'relocated-attachments');
         mkdirSync(attachments);
         symlinkSync(attachments, f.core.attachments.rootDir);
+        const archivedMemory = join(temp, 'archived-memory');
+        mkdirSync(archivedMemory);
+        const registry = f.core.registry;
+        const core = {
+          ...f.core,
+          registry: {
+            ...registry,
+            list: () => registry.list().filter(({ slug }) => slug !== 'ben'),
+            memoryDirFor: (slug: string) =>
+              slug === 'ben' ? archivedMemory : registry.memoryDirFor(slug),
+          },
+        };
         rmSync(f.work.gamma, { recursive: true });
         const host = { ...nodeShellReachHost, tmpdir: '/tmp' };
-        const before = memberExecutionPlan(f.core, f.dsh, 'ada-chat', host);
+        const before = memberExecutionPlan(core, f.dsh, 'ada-chat', host);
         if (before.kind !== 'plan') throw new Error(before.kind);
-        expect(before.plan.hidden).toContain(attachments);
+        expect(before.plan.hidden).toEqual(expect.arrayContaining([attachments, archivedMemory]));
         expect(before.plan.hidden.some((path) => within(path, f.work.gamma))).toBe(false);
 
-        const covered = memberExecutionPlan(f.core, f.dsh, 'ada-chat', {
+        const covered = memberExecutionPlan(core, f.dsh, 'ada-chat', {
           ...host,
           tmpdir: '/var/tmp',
         });
@@ -256,13 +269,49 @@ describe('member Bot execution plan', () => {
         expect(covered.plan.hidden).toContain('/var/tmp');
 
         mkdirSync(f.work.gamma);
-        const after = memberExecutionPlan(f.core, f.dsh, 'ada-chat', host);
+        const after = memberExecutionPlan(core, f.dsh, 'ada-chat', host);
         if (after.kind !== 'plan') throw new Error(after.kind);
         expect(after.plan.hidden).toContain(f.work.gamma);
         expect(after.plan.readable).toContain(f.work.alpha);
       } finally {
         rmSync(temp, { recursive: true, force: true });
       }
+    },
+  );
+
+  it.each(['/home', '/var/tmp'])(
+    'keeps the DSH home mask before an ancestor grant under %s',
+    (base) => {
+      const grant = join(base, 'workspace');
+      const dsh = join(grant, 'dsh');
+      const f = fixture(root);
+      const { core } = f;
+      const host = {
+        ...nodeShellReachHost,
+        tmpdir: '/tmp',
+        exists: () => true,
+      };
+      const result = memberExecutionPlan(
+        {
+          ...core,
+          grants: {
+            ...core.grants,
+            requireActive: (slug, id) => ({
+              ...core.grants.requireActive(slug, id),
+              workspacePath: grant,
+            }),
+          },
+        },
+        dsh,
+        'ada-chat',
+        host,
+      );
+      if (result.kind !== 'plan') throw new Error(result.kind);
+      const args = bwrapArgs(result.plan, 'workspace-write');
+      const mask = base === '/home' ? base : dsh;
+      expect(args[args.indexOf(mask) - 1]).toBe('--tmpfs');
+      expect(args[args.indexOf(grant) - 1]).toBe('--bind');
+      expect(args.indexOf(mask)).toBeLessThan(args.indexOf(grant));
     },
   );
 

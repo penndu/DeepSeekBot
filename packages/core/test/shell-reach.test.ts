@@ -89,6 +89,32 @@ describe('Shell reach', () => {
     },
   );
 
+  it.each([
+    '/',
+    '/usr',
+    '/usr/bin',
+    '/sbin',
+    '/lib',
+    '/lib64',
+    '/etc',
+    '/opt',
+    '/opt/node',
+    '/opt/node/bin',
+  ])('leaves the runtime accessible when the Host temp directory resolves to %s', (staging) => {
+    const host = {
+      ...fakeHost({
+        env: { PATH: '/usr/bin' },
+        dirs: [...dirs, staging, '/opt/node'],
+        files: ['/opt/node/bin/node'],
+        links: { '/staging-link': staging, '/bin': '/usr/bin' },
+      }),
+      tmpdir: '/staging-link',
+    };
+    const plan = shellReach(request, host);
+    expect(plan.hidden).not.toContain(staging);
+    expect(plan.env.set['TMPDIR']).toBe('/tmp');
+  });
+
   it('binds a tool below the temp root without restoring the staging directory', () => {
     const temp = '/home/owner/toolchain/staging';
     const bin = `${temp}/bin`;

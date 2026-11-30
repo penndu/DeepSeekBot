@@ -100,12 +100,14 @@ export interface ShellReachRequest {
   writable: readonly string[];
   home: string;
   protected: readonly string[];
+  requiredHidden?: readonly string[];
 }
 
 export const SECRET_ENV_PATTERN =
   '(^|_)(API_?KEY|ACCESS_?KEY|PRIVATE_?KEY|TOKEN|SECRET|PASSWORD|PASSWD|CREDENTIALS?|COOKIE|AUTH)(_|$)|^DSH_|^DEEPSEEKBOT_HOST$';
 
 const SYSTEM_HIDDEN = ['/home', '/root', '/run', '/mnt', '/media', '/srv', '/tmp'];
+const SYSTEM_RUNTIME_ROOTS = ['/usr', '/bin', '/sbin', '/lib', '/lib64', '/etc'];
 const TOOL_LISTS = ['PATH', 'NODE_PATH'] as const;
 const RESOLVER = '/etc/resolv.conf';
 
@@ -159,15 +161,27 @@ export function shellReach(
     paths
       .map(real)
       .filter((path) => host.exists(path) && !allowed.some((grant) => within(grant, path)));
-  const guarded = privateRoots(request.protected);
+  const requiredHidden = (request.requiredHidden ?? []).map(real).filter(host.exists);
+  const guarded = [...requiredHidden, ...privateRoots(request.protected)];
   const ownerHome = real(host.homedir);
+  const nodeBin = dirname(host.execPath);
+  const nodeExecutable = real(host.execPath);
+  const nodeInstall = dirname(dirname(nodeExecutable));
   const hostTemp = host.tmpdir;
-  const tempRoots = hostTemp === undefined ? [] : privateRoots([hostTemp]);
-  const hidden = outermost(
-    [...guarded, ownerHome, ...SYSTEM_HIDDEN, ...tempRoots]
-      .filter((path) => host.exists(path))
-      .filter((path) => !allowed.includes(path)),
-  );
+  const tempRoots =
+    hostTemp === undefined
+      ? []
+      : privateRoots([hostTemp]).filter(
+          (path) =>
+            !within(path, nodeExecutable) &&
+            !within(path, nodeInstall) &&
+            !SYSTEM_RUNTIME_ROOTS.some((root) => within(path, root) || within(path, real(root))),
+        );
+  const hidden = outermost([
+    ...guarded,
+    ...tempRoots,
+    ...[ownerHome, ...SYSTEM_HIDDEN].filter((path) => host.exists(path) && !allowed.includes(path)),
+  ]);
   const isHidden = (path: string) => hidden.some((root) => within(root, path));
   const windowsMounts = windowsDriveMounts(host.linuxMountInfo ?? '');
   const isLinuxToolPath = (path: string) => !windowsMounts.some((root) => within(root, path));
@@ -183,7 +197,6 @@ export function shellReach(
     if (isLinuxToolPath(path) && bindable(path)) tools.push(path);
   };
 
-  const nodeBin = dirname(host.execPath);
   const lists = Object.fromEntries(
     TOOL_LISTS.flatMap((name) => {
       const value = host.env[name];

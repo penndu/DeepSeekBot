@@ -98,9 +98,7 @@ export function memberExecutionPlan(
   const home = join(dirname(memory), 'home');
   mkdirSync(home, { recursive: true, mode: 0o700 });
   const protectedPaths = [
-    dshHome,
-    core.attachments.rootDir,
-    ...core.registry.list().flatMap((record) => {
+    ...core.registry.listHistorical().flatMap((record) => {
       const dir = core.registry.memoryDirFor(record.slug);
       return dir === undefined ? [] : [dir];
     }),
@@ -109,7 +107,16 @@ export function memberExecutionPlan(
   return {
     kind: 'plan',
     botSlug: root.botSlug,
-    plan: shellReach({ readable, writable, home, protected: protectedPaths }, host),
+    plan: shellReach(
+      {
+        readable,
+        writable,
+        home,
+        protected: protectedPaths,
+        requiredHidden: [dshHome, core.attachments.rootDir],
+      },
+      host,
+    ),
   };
 }
 
