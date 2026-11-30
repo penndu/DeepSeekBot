@@ -12,6 +12,8 @@ Slack 和 Discord 同样适用：私聊应用、或在它所在的频道里 @ �
 
 ## 连接教程
 
+Host 所有者可以在私聊中请 Bot 连接外部 IM 账号。打开连接卡片，在表单或 **设置 → IM 机器人** 中完成授权，再向已连接的 Bot 发一条测试消息。连接 [QQ 群](/zh/docs/qq-connection) 时，把已授权的 QQ 机器人加入目标群并在群里 @它。
+
 点击 **+ 绑定应用**，弹窗提供官网 [Lark / 飞书](/zh/docs/lark-connection)、[Slack](/zh/docs/slack-connection) 和 [微信](/zh/docs/wechat-connection) 教程的直达链接。**更多平台** 打开本页，包含 Discord 的接入与绑定说明。每个链接末尾都有右上箭头，教程在新标签页打开，绑定弹窗保留。应用创建、权限和发布等详细步骤放在官网教程中，频道设置中不再单独提供 Lark 配置引导卡片。
 
 ## 读懂每一行
