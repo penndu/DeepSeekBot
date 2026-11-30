@@ -133,6 +133,7 @@ describe('email links', () => {
     ['ann@bank.example', 'mailto:ann@bank.example?subject=Hi'],
     ['bank.example.', 'https://bank.example./x'],
     ['Write to ann@bank.example or bo@bank.example', 'mailto:ann@bank.example,bo@bank.example'],
+    ['\uff42ank.example', 'https://bank.example'],
     ['Pay now', 'https://evil.example'],
     ['agenda.pdf', 'https://files.example/1'],
     ['https://a.example', 'https://a.example'],

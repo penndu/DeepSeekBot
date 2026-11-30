@@ -246,6 +246,7 @@ describe('HTML email text', () => {
       ['https://b\u0430nk.example', 'https://b\u0430nk.example', true],
       ['https://a.example/\u202efdp', 'https://a.example/\ufffdfdp', true],
       ['mailto:ann@example.com', 'mailto:ann@example.com', undefined],
+      ['https://a.example/?a=1&copy=2&amp;b', 'https://a.example/?a=1&copy=2&b', undefined],
     ] as const)
       expect(html(`<a href="${href}">x</a>`).parts[0]).toEqual({
         text: 'x',
@@ -272,6 +273,8 @@ describe('HTML email text', () => {
     ['an unclosed format', '<p><b hidden>x</p>We waive the fee'],
     ['a block inside an open paragraph', '<p><span hidden><div>We waive the fee</div></span></p>'],
     ['an item inside another element', '<ul><li><span hidden><li>We waive the fee</ul>'],
+    ['an unclosed item', '<ul><li><span hidden><li>We waive the fee'],
+    ['a cell without a row', '<table><td hidden>We waive the fee</table>'],
     ['a second body', '<body>x</body><body hidden>We waive the fee'],
     ['text in the head', '<html><head>We waive the fee</head><body>x</body></html>'],
     ['a heading closed by another', '<h1 hidden>x</h2>We waive the fee'],

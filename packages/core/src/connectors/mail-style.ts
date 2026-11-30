@@ -303,14 +303,8 @@ const DECIDING: ReadonlySet<string> = new Set([
 ]);
 
 function declared(css: string): Declaration[] | undefined {
-  let broken = /[\\<]/u.test(css);
-  const list = parse(css, {
-    context: 'declarationList',
-    onParseError: () => {
-      broken = true;
-    },
-  });
-  if (broken || list.type !== 'DeclarationList') return undefined;
+  const list = parse(css, { context: 'declarationList' });
+  if (list.type !== 'DeclarationList') return undefined;
   const found = list.children.toArray();
   return found.every((node) => node.type === 'Declaration') ? found : undefined;
 }

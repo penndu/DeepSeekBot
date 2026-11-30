@@ -423,7 +423,6 @@ class Writer {
   }
 
   #placeInTable(name: string): void {
-    if (!this.#open('table')) throw new Undecided();
     const leave = (...names: string[]) => {
       let at = this.#stack.length - 1;
       while (at > 0 && IMPLIED.has(this.#stack[at]!.name)) at--;
