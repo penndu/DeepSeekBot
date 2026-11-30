@@ -129,12 +129,6 @@ const EVENT_KEYS: TextKeys = {
   hours: ['event_duration_hour'],
   minutes: ['event_duration_minutes'],
 };
-const ANY_KEYS: TextKeys = {
-  ...EVENT_KEYS,
-  subject: ['subject'],
-  title: ['summary', 'title'],
-  body: ['body', 'message_body'],
-};
 const MAIL_KEYS: TextKeys = { subject: ['subject'], body: ['body'] };
 const SLUG_KEYS: Readonly<Record<string, TextKeys>> = {
   GMAIL_SEND_EMAIL: MAIL_KEYS,
@@ -175,7 +169,11 @@ class Fields {
   #minutes: number | undefined;
   other = 0;
 
-  collect(input: Record<string, unknown>, keys: TextKeys): void {
+  collect(input: Record<string, unknown>, keys: TextKeys | undefined): void {
+    if (keys === undefined) {
+      if (Object.keys(input).length > 0) this.other += leaves(input);
+      return;
+    }
     const reads = new Map<string, TextKey>();
     for (const key of ['subject', 'title', 'body', 'start', 'end', 'timezone'] as const)
       this.#claim(reads, key, input, keys[key]);
@@ -320,8 +318,8 @@ const GOOGLE_ACTIONS: Readonly<
   },
 };
 
-function textKeys(slug: string): TextKeys {
-  return (Object.hasOwn(SLUG_KEYS, slug) ? SLUG_KEYS[slug] : undefined) ?? ANY_KEYS;
+function textKeys(slug: string): TextKeys | undefined {
+  return Object.hasOwn(SLUG_KEYS, slug) ? SLUG_KEYS[slug] : undefined;
 }
 
 function actionName(slug: string, service: string): string {

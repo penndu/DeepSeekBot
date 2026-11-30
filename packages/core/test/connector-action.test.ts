@@ -206,7 +206,7 @@ describe('Composio action summaries', () => {
   });
 
   it('takes subject, title and body only from the keys the action reads', () => {
-    const [mail, event, other] =
+    const [mail, event, unlisted] =
       composio([
         {
           tool_slug: 'GMAIL_SEND_EMAIL',
@@ -227,7 +227,7 @@ describe('Composio action summaries', () => {
         },
         {
           tool_slug: 'SLACK_SEND_MESSAGE',
-          arguments: { message: 'decoy', title: 'decoy', summary: 'Shown' },
+          arguments: { message: 'decoy', title: 'decoy', summary: 'decoy' },
         },
       ])?.actions ?? [];
     expect(mail).toMatchObject({
@@ -238,7 +238,7 @@ describe('Composio action summaries', () => {
       other: 7,
     });
     expect(event).toMatchObject({ fields: [{ key: 'title', values: ['Real title'] }], other: 2 });
-    expect(other).toMatchObject({ fields: [], other: 3 });
+    expect(unlisted).toMatchObject({ fields: [], other: 3 });
   });
 
   it('never lets other recipient keys push out the one the action reads', () => {
@@ -489,6 +489,34 @@ describe('Composio action summaries', () => {
     expect(
       composio([{ tool_slug: 'GMAIL_SEND_EMAIL', arguments: { subject: '' } }])?.actions[0],
     ).toMatchObject({ other: 1 });
+  });
+
+  it('guesses no text or recipient for an action the Host does not know', () => {
+    const [slack, outlook] =
+      composio(
+        [
+          {
+            tool_slug: 'SLACK_SEND_MESSAGE',
+            arguments: {
+              channel: 'C1',
+              text: 'real',
+              body: 'decoy',
+              to: 'decoy@example.com',
+              subject: 'decoy',
+              summary: 'decoy',
+              start: 'decoy',
+            },
+          },
+          { tool_slug: 'GMAIL_FORWARD_MESSAGE', arguments: { recipient_email: 'x@example.com' } },
+        ],
+        [{ accountId: 'a', service: 'slack', label: 'Team' }],
+      )?.actions ?? [];
+    expect(slack).toMatchObject({
+      action: 'Send message',
+      fields: [{ key: 'account', values: ['Team'] }],
+      other: 7,
+    });
+    expect(outlook).toMatchObject({ action: 'Forward message', fields: [], other: 1 });
   });
 
   it('marks arguments that are not an object as incomplete instead of dropping them', () => {
