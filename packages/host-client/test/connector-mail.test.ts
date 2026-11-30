@@ -2,14 +2,10 @@ import fc from 'fast-check';
 import { describe, expect, it } from 'vitest';
 
 import type { ConnectorMailPart } from '@botharness/host-protocol/connector-action';
-import {
-  connectorMailLinks,
-  connectorMailPreview,
-  connectorMailShown,
-} from '../src/shared/connector-mail';
+import { connectorMailPreview, connectorMailWarnings } from '../src/shared/connector-mail';
 
 const misleading = (text: string, link: string) =>
-  connectorMailLinks({ parts: [{ text, link }] }).misleading;
+  connectorMailWarnings({ parts: [{ text, link }] }).notes.includes('misleading');
 
 describe('email preview', () => {
   it('shows a short message whole and collapses a long one to its opening', () => {
@@ -23,9 +19,35 @@ describe('email preview', () => {
     );
     expect(
       connectorMailPreview({
-        parts: [{ text: 'Hi ' }, { text: 'x', link: 'y'.repeat(900) }, { text: 'z' }],
+        parts: [{ text: 'Pay', link: `https://x.example/${'y'.repeat(900)}` }],
       }),
-    ).toEqual([{ text: 'Hi' }]);
+    ).toBeUndefined();
+  });
+
+  it('never starts empty and always names the host of a link', () => {
+    const text = 'z'.repeat(800);
+    for (const link of [
+      `https://x.example/${'y'.repeat(1_900)}`,
+      `https://${'u'.repeat(900)}@x.example/${'y'.repeat(900)}`,
+      `https://${'u'.repeat(900)}@x.example`,
+    ]) {
+      const [first] = connectorMailPreview({ parts: [{ text, link }] })!;
+      expect(first!.text).toHaveLength(360);
+      expect(first!.link).toContain('x.example');
+      expect(first!.link!.length).toBeLessThan(170);
+      const [flagged] = connectorMailWarnings({ parts: [{ text: 'bank.example', link }] }).links;
+      expect(flagged!.link).toContain('x.example');
+      expect(flagged!.link.length).toBeLessThan(250);
+    }
+  });
+
+  it('collapses a body of many small parts or images', () => {
+    const parts = Array.from({ length: 40 }, () => ({ text: '', image: true as const }));
+    expect(connectorMailPreview({ parts })!.length).toBeLessThanOrEqual(12);
+    expect(
+      connectorMailPreview({ parts: parts.map(() => ({ text: '', link: 'https://x.example' })) })!
+        .length,
+    ).toBeLessThanOrEqual(12);
   });
 
   it('is always an exact opening of the message', () => {
@@ -44,9 +66,11 @@ describe('email preview', () => {
         expect(parts).toEqual(before);
         if (preview === undefined) return;
         preview.forEach((shown, index) => {
-          const { text, ...rest } = shown;
-          const { text: whole, ...facts } = parts[index]!;
+          const { text, link, ...rest } = shown;
+          const { text: whole, link: target, ...facts } = parts[index]!;
           expect(rest).toEqual(facts);
+          if (target === undefined || target.length <= 160) expect(link).toBe(target);
+          else expect(link).toContain('…');
           expect(whole.startsWith(text)).toBe(true);
           expect(text).not.toMatch(/\p{Cs}/u);
         });
@@ -76,6 +100,26 @@ describe('email links', () => {
     ['https://bank.example', 'https://bank.example.evil.example'],
     ['https://bank.example', 'https://notbank.example'],
     ['bank.example', 'mailto:ann@evil.example'],
+    ['ann@bank.example', 'mailto:ann@evil.example'],
+    ['ann@bank.example', 'mailto:eve@bank.example'],
+    ['ann@bank.example', 'https://bank.example'],
+    ['Sign in to bank.example today', 'https://evil.example'],
+    ['Go to bank.example.', 'https://evil.example'],
+    ['(bank.example)', 'https://evil.example'],
+    ['\u00abbank.example\u00bb', 'https://evil.example'],
+    ['\u300cbank.example\u300d', 'https://evil.example'],
+    ['see:bank.example/login', 'https://evil.example'],
+    ['https://evil.example/bank.example', 'https://evil.example/x'],
+    ['bank\u3002example', 'https://evil.example'],
+    ['\uff42ank.example', 'https://evil.example'],
+    ['bank\ufffd.example', 'https://evil.example'],
+    ['BANK.EXAMPLE', 'https://evil.example'],
+    ['10.0.0.1', 'https://evil.example'],
+    ['bank.example', '/relative'],
+    ['bank.example', 'https://bank.example%2eevil.example'],
+    ['bank.example', 'https:evil.example'],
+    ['bank.example', 'https:///evil.example'],
+    ['bank.example', 'data:text/html,bank.example'],
   ])('warns when the text %s opens %s', (text, link) => {
     expect(misleading(text, link)).toBe(true);
   });
@@ -86,6 +130,9 @@ describe('email links', () => {
     ['https://www.bank.example', 'https://bank.example'],
     ['bank.example', 'https://login.bank.example'],
     ['https://evil.example', 'https://bank.example@evil.example'],
+    ['ann@bank.example', 'mailto:ann@bank.example?subject=Hi'],
+    ['bank.example.', 'https://bank.example./x'],
+    ['Write to ann@bank.example or bo@bank.example', 'mailto:ann@bank.example,bo@bank.example'],
     ['Pay now', 'https://evil.example'],
     ['agenda.pdf', 'https://files.example/1'],
     ['https://a.example', 'https://a.example'],
@@ -94,30 +141,55 @@ describe('email links', () => {
     expect(misleading(text, link)).toBe(false);
   });
 
-  it('reports an unusual address apart from a misleading one', () => {
-    expect(
-      connectorMailLinks({ parts: [{ text: 'x', link: 'https://а.example', marked: true }] }),
-    ).toEqual({ misleading: false, unusual: true });
+  it('reads a link as one even when marks split it', () => {
+    const warnings = connectorMailWarnings({
+      parts: [
+        { text: 'https://bank', link: 'https://evil.example' },
+        { text: '.example', link: 'https://evil.example', hidden: true },
+        { text: ' then ' },
+        { text: 'x', link: 'https://\u0430.example', marked: true },
+      ],
+    });
+    expect(warnings).toMatchObject({
+      notes: ['misleading', 'unusual'],
+      links: [
+        { text: 'https://bank.example', link: 'https://evil.example', unusual: false },
+        { text: 'x', link: 'https://\u0430.example', unusual: true },
+      ],
+      more: 0,
+    });
+    expect([...warnings.flagged]).toEqual([0, 1, 3]);
   });
-});
 
-it('never collapses a marked address or the first address of a key', () => {
-  fc.assert(
-    fc.property(
-      fc.array(fc.record({ mark: fc.boolean(), label: fc.constantFrom('to', 'cc', 'x') }), {
-        maxLength: 40,
-      }),
-      (people) => {
-        const values = people.map((_person, index) => `p${index}`);
-        const marked = people.flatMap(({ mark }, index) => (mark ? [index] : []));
-        const labels = people.map(({ label }) => label);
-        const shown = connectorMailShown({ values, marked, labels });
-        if (people.length <= 5) expect(shown).toBeUndefined();
-        if (shown === undefined) return;
-        for (const index of marked) expect(shown).toContain(index);
-        for (const label of labels) expect(shown).toContain(labels.indexOf(label));
-        expect(shown.length).toBeLessThan(values.length);
-      },
-    ),
-  );
+  it('names a few of many flagged links, counts the rest and stays fast', () => {
+    const many = connectorMailWarnings({
+      notes: ['hidden'],
+      parts: Array.from({ length: 900 }, (_, index) => ({
+        text: 'bank.example',
+        link: `https://evil${index}.example`,
+      })),
+    });
+    expect(many).toMatchObject({ notes: ['hidden', 'misleading'], more: 897 });
+    expect(many.links).toHaveLength(3);
+    const started = performance.now();
+    for (const text of [
+      '.',
+      '-',
+      ',',
+      'a.',
+      '@',
+      'a@',
+      ';.',
+      '\n',
+      ' ',
+      '\ufffd',
+      '\u3002',
+      'a',
+    ].map((unit) => unit.repeat(32_000 / unit.length))) {
+      connectorMailWarnings({ parts: [{ text, link: `https://${text}` }] });
+      connectorMailWarnings({ parts: [{ text, link: `mailto:${text}` }] });
+      connectorMailPreview({ parts: [{ text, link: `https://${text}` }] });
+    }
+    expect(performance.now() - started).toBeLessThan(600);
+  });
 });

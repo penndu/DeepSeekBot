@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 
 import { parseConnectorActionSummary } from '@botharness/host-protocol/connector-action';
 import { composioActionSummary, googleActionSummary } from '../src/connectors/action-summary.js';
-import { mailBody, MAIL_TEXT } from '../src/connectors/mail-body.js';
+import { MAIL_TEXT, MailBudget } from '../src/connectors/mail-body.js';
 
 const account = {
   accountId: 'a',
@@ -18,7 +18,7 @@ const batch = (tools: unknown[], accounts = [account]) =>
 const action = (args: Record<string, unknown>, slug = 'GMAIL_SEND_EMAIL') =>
   batch([{ tool_slug: slug, arguments: args }])!.actions[0]!;
 const mail = (args: Record<string, unknown>, slug?: string) => action(args, slug).mail!;
-const html = (source: string) => mailBody(source, 'html', MAIL_TEXT).body;
+const html = (source: string) => new MailBudget().body(source, 'html', true)!;
 const shown = (source: string) =>
   html(source)
     .parts.map(({ text }) => text)
@@ -76,13 +76,13 @@ describe('email details', () => {
   it('shows an address the call asks to send from apart from the account', () => {
     const found = mail({
       from_email: 'ceo@northwind.example',
-      sender: ['аlias@example.com', 7],
+      sender: ['\u0430lias@example.com', 7],
       user_id: 'other@example.com',
       body: 'Hi',
     });
     expect(found.identity).toBe('work@northwind.example');
     expect(found.from).toEqual({
-      values: ['ceo@northwind.example', 'аlias@example.com', 'other@example.com'],
+      values: ['ceo@northwind.example', '\u0430lias@example.com', 'other@example.com'],
       marked: [1],
       labels: ['from_email', 'sender', 'user_id'],
     });
@@ -92,18 +92,18 @@ describe('email details', () => {
       otherKeys: ['from.email'],
     });
     expect(mail({ user_id: 'me' })).toMatchObject({ other: 1, otherKeys: ['user_id'] });
-    expect(mail({ from: '​' })).toMatchObject({ other: 1, otherKeys: ['from'] });
+    expect(mail({ from: '\u200b' })).toMatchObject({ other: 1, otherKeys: ['from'] });
   });
 
   it('names attachments, keeps their extension and counts the ones without a name', () => {
     const found = mail({
       attachment: [
-        { name: `${'a'.repeat(300)}.pdf‮.exe`, mimetype: 'x', s3key: 'k' },
+        { name: `${'a'.repeat(300)}.pdf\u202e.exe`, mimetype: 'x', s3key: 'k' },
         { s3key: 'k2' },
         'notes.txt',
       ],
     });
-    expect(found.attachments?.values[0]).toMatch(/^a{120}….*\.pdf�\.exe$/u);
+    expect(found.attachments?.values[0]).toMatch(/^a{120}….*\.pdf\ufffd\.exe$/u);
     expect(found.attachments).toMatchObject({ truncated: true, unnamed: 1 });
     expect(found.attachments?.values[1]).toBe('notes.txt');
     expect(found).toMatchObject({
@@ -182,12 +182,12 @@ describe('email details', () => {
 
 describe('email text', () => {
   it('makes invisible, bidi and flooding characters visible', () => {
-    const body = mail({ body: 'a‮b​c\u0000d é́́́́́' });
+    const body = mail({ body: 'a\u202eb\u200bc\u0000d é́́́́́' });
     expect(body.bodies[0]).toEqual({
-      parts: [{ text: 'a�b�c�d é́́́�' }],
+      parts: [{ text: 'a\ufffdb\ufffdc\ufffdd é́́́\ufffd' }],
       altered: true,
     });
-    expect(mail({ body: '​⁠ㅤ' }).bodies).toEqual([{ parts: [], blank: true }]);
+    expect(mail({ body: '\u200b\u2060ㅤ' }).bodies).toEqual([{ parts: [], blank: true }]);
   });
 
   it('keeps a plain body plain and shows its source when the format is unclear', () => {
@@ -243,8 +243,8 @@ describe('HTML email text', () => {
       ['https://ev\nil.example', 'https://evil.example', undefined],
       ['https://bank.example@evil.example/', 'https://bank.example@evil.example/', true],
       ['//bank.example@evil.example', '//bank.example@evil.example', true],
-      ['https://bаnk.example', 'https://bаnk.example', true],
-      ['https://a.example/‮fdp', 'https://a.example/�fdp', true],
+      ['https://b\u0430nk.example', 'https://b\u0430nk.example', true],
+      ['https://a.example/\u202efdp', 'https://a.example/\ufffdfdp', true],
       ['mailto:ann@example.com', 'mailto:ann@example.com', undefined],
     ] as const)
       expect(html(`<a href="${href}">x</a>`).parts[0]).toEqual({
@@ -256,14 +256,57 @@ describe('HTML email text', () => {
   });
 
   it.each([
-    '<p>a</p><map><area href="https://evil.example"></map>',
-    '<form action="https://evil.example"><button formaction="https://evil.example/b">x</button></form>',
-    '<svg><a xlink:href="https://evil.example">x</a></svg>',
-    '<base href="https://evil.example">',
-  ])('keeps the target of %s', (source) => {
+    [
+      'a hidden span across a block',
+      '<span style="display:none"><div></span>We waive the fee</div>',
+    ],
+    [
+      'a link across cells',
+      '<a href="https://evil.example"><table><tr><td></a>https://bank.example',
+    ],
+    ['a nested link', '<a href="https://evil.example">x<a href="https://b.example">y</a></a>'],
+    ['text out of a table', '<table hidden><tr><td>x</td></tr>We waive the fee</table>'],
+    ['an element out of a table', '<table><div>x</div><tr><td>y</td></tr></table>'],
+    ['a table in a paragraph', '<p hidden><table><tr></tr></table>We waive the fee'],
+    ['a stray cell', '<td hidden>We waive the fee</td>'],
+    ['an unclosed format', '<p><b hidden>x</p>We waive the fee'],
+    ['a block inside an open paragraph', '<p><span hidden><div>We waive the fee</div></span></p>'],
+    ['an item inside another element', '<ul><li><span hidden><li>We waive the fee</ul>'],
+    ['a second body', '<body>x</body><body hidden>We waive the fee'],
+    ['text in the head', '<html><head>We waive the fee</head><body>x</body></html>'],
+    ['a heading closed by another', '<h1 hidden>x</h2>We waive the fee'],
+    ['a map', '<map><area href="https://evil.example"></map>'],
+    ['a form', '<form action="https://evil.example"><button>x</button></form>'],
+    ['SVG', '<svg><a xlink:href="https://evil.example">x</a></svg>'],
+    ['a base address', '<base href="https://evil.example">'],
+    ['an iframe', '<iframe src="https://evil.example">x</iframe>'],
+    ['a template', '<template>We waive the fee</template>'],
+    ['a text area', '<textarea>We waive the fee</textarea>'],
+    ['details', '<details><summary>x</summary>We waive the fee</details>'],
+    ['plain text', '<plaintext>We waive the fee'],
+    ['a bidi override', '<bdo dir="rtl">We waive the fee</bdo>'],
+    ['an unknown element', '<marquee>We waive the fee</marquee>'],
+    ['an unfinished tag', '<p>x</p><a href="https://evil.example'],
+    ['an unfinished style', '<p>x</p><style>We waive the fee'],
+    ['very deep markup', `${'<b>'.repeat(300)}We waive the fee`],
+  ])('shows the source and says so when it cannot decide the structure: %s', (_name, source) => {
     const body = html(source);
-    expect(body.notes).toContain('removed');
-    expect(body.parts.map(({ link }) => link)).toContain('https://evil.example');
+    expect(body).toMatchObject({ html: true, notes: ['broken'] });
+    expect(body.parts).toEqual([{ text: source }]);
+  });
+
+  it.each([
+    ['<p>One<p>Two', 'One\n\nTwo'],
+    ['<ul><li>One<li>Two<ul><li>In</ul></ul>', '• One\n• Two\n• In'],
+    ['<table><thead><tr><th>A<tbody><tr><td>B<td>C<tr><td>D</table>', 'A\nB C\nD'],
+    ['<dl><dt>A<dd>B<dt>C<dd>D</dl>', 'A\nB\nC\nD'],
+    ['<div>a</i></span></div>b</p>', 'a\nb'],
+    ['<html><head><title></title></head><body><p>Hi</p></body></html>after', 'Hi\n\nafter'],
+    ['<q>x</q>', '“x”'],
+    ['&ampx &copy2 &notit; &#150;', '&x ©2 ¬it; –'],
+  ])('reads the standard omissions of %s', (source, text) => {
+    expect(html(source)).not.toHaveProperty('notes');
+    expect(shown(source)).toBe(text);
   });
 
   it.each([
@@ -279,14 +322,46 @@ describe('HTML email text', () => {
     ['<span style="color:rgb(254, 254, 254)">SECRET</span>'],
     ['<font color="white">SECRET</font>'],
     ['<div style="background:#000;color:#111">SECRET</div>'],
-    ['<td bgcolor="#000000">SECRET</td>'],
+    ['<table><tr><td bgcolor="#000000">SECRET</td></tr></table>'],
     ['<div style="max-height:0;overflow:hidden">SECRET</div>'],
     ['<div style="width:1px">SECRET</div>'],
     ['<div height="0">SECRET</div>'],
     ['<div style="mso-hide:all">SECRET</div>'],
     ['<p hidden>SECRET</p>'],
+    ['<p style="display:none !important;display:block">SECRET</p>'],
+    ['<p style="display:block;display:none!important">SECRET</p>'],
+    [`<p style="font-family:'a;b',Arial;display:none">SECRET</p>`],
+    [`<p style="content:';';display:none">SECRET</p>`],
+    ['<p style="color:/*;*/white">SECRET</p>'],
+    ['<p style="dis\\70lay:none">SECRET</p>'],
+    ['<p style="color:#222;color:#fff">SECRET</p>'],
+    ['<p style="color:#fff!important;color:#222">SECRET</p>'],
+    ['<p style="margin-left:999em">SECRET</p>'],
+    ['<p style="margin-left:-999px">SECRET</p>'],
+    ['<p style="margin:0 0 0 100%">SECRET</p>'],
+    ['<p style="padding-left:200vw">SECRET</p>'],
+    ['<p style="text-indent:999em">SECRET</p>'],
+    ['<p style="letter-spacing:90em">SECRET</p>'],
+    ['<p style="min-width:9999px;text-align:right">SECRET</p>'],
+    ['<p style="position:absolute;left:-9999px">SECRET</p>'],
+    ['<p style="overflow:hidden">SECRET</p>'],
+    ['<p style="transform:scale(0)">SECRET</p>'],
+    ['<p style="float:right">SECRET</p>'],
+    ['<p style="color:var(--x)">SECRET</p>'],
+    ['<p style="color:hsl(0,0%,100%)">SECRET</p>'],
+    ['<p style="unicode-bidi:bidi-override">SECRET</p>'],
+    ['<p style="width:calc(0px)">SECRET</p>'],
+    ['<p style="{}">SECRET</p>'],
+    ['<p style="@media{};color:red">SECRET</p>'],
+    ['<p style="background:url(https://t.example/x)">SECRET</p>'],
+    ['<div style="background:#000;height:3px"><span style="color:#fff">SECRET</span></div>'],
+    ['<div style="background:#000;width:4px"><span style="color:#fff">SECRET</span></div>'],
+    ['<div style="font-size:0"><p style="font-size:100%">SECRET</p></div>'],
+    ['<font style="color:#fff" color="#000">SECRET</font>'],
+    ['<font color="nonsense">SECRET</font>'],
+    ['<font size="1">SECRET</font>'],
+    ['<table background="https://t.example/x"><tr><td>SECRET</td></tr></table>'],
     [`<p style="${'color:#222;'.repeat(200)}display:none">SECRET</p>`],
-    ['<template>SECRET</template>'],
     ['<!-- SECRET -->'],
     ['<!--[if mso]>SECRET<![endif]-->'],
     ['<!SECRET>'],
@@ -295,7 +370,6 @@ describe('HTML email text', () => {
     ['<!doctype html SECRET>'],
     ['<title>SECRET</title>'],
     ['<!--SECRET'],
-    ['<a href="SECRET'],
     ['<img alt="SECRET" style="display:none">'],
   ])('keeps and marks text that may not be visible: %s', (source) => {
     const body = html(`<p>Shown</p>${source}`);
@@ -308,28 +382,30 @@ describe('HTML email text', () => {
     ['<style>p{display:none}</style><p>SECRET</p>', 'styles'],
     ['<link rel="stylesheet" href="https://evil.example/x.css"><p>SECRET</p>', 'styles'],
     ['<p style="position:absolute;left:-9999px">SECRET</p>', 'styles'],
-    ['<p style="margin-left:-999px">SECRET</p>', 'styles'],
-    ['<p style="text-indent:9999px">SECRET</p>', 'styles'],
-    ['<p style="float:right">SECRET</p>', 'styles'],
-    ['<p style="display:flex;flex-direction:row-reverse">SECRET</p>', 'styles'],
-    ['<p style="dis\\70lay:none">SECRET</p>', 'styles'],
-    ['<p style="color:var(--x)">SECRET</p>', 'styles'],
-    ['<p style="unicode-bidi:bidi-override;direction:rtl">SECRET</p>', 'styles'],
     ['<p dir="rtl">SECRET</p>', 'styles'],
-    ['<bdo dir="rtl">SECRET</bdo>', 'removed'],
+    ['<p style="font-family:Wingdings">SECRET</p>', 'styles'],
+    ['<font face="Symbol, Arial">SECRET</font>', 'styles'],
+    [
+      '<table><tfoot><tr><td>x</td></tr></tfoot><tbody><tr><td>SECRET</td></tr></tbody></table>',
+      'styles',
+    ],
+    [
+      '<table><tbody><tr><td>x</td></tr></tbody><thead><tr><td>SECRET</td></tr></thead></table>',
+      'styles',
+    ],
+    ['<table><caption>SECRET</caption></table>', 'styles'],
+    ['<div style="display:table-footer-group">SECRET</div>', 'hidden'],
+    ['<s>SECRET</s>', 'marks'],
+    ['<strike>SECRET</strike>', 'marks'],
+    ['<del>SECRET</del>', 'marks'],
+    ['10<sup>SECRET</sup>', 'marks'],
+    ['10<sub>SECRET</sub>', 'marks'],
+    ['<p style="text-decoration:line-through">SECRET</p>', 'marks'],
+    ['10<span style="vertical-align:super">SECRET</span>', 'marks'],
     ['<p style="background:url(https://t.example/x)">SECRET</p>', 'images'],
     ['<table background="https://t.example/x"><tr><td>SECRET</td></tr></table>', 'images'],
     ['<img src="https://t.example/x">SECRET', 'images'],
     ['<script>x()</script>SECRET', 'removed'],
-    ['<iframe src="https://e.example">SECRET</iframe>', 'removed'],
-    ['<noscript>SECRET</noscript>', 'removed'],
-    ['<textarea>SECRET</textarea>', 'removed'],
-    ['<details><summary>x</summary>SECRET</details>', 'removed'],
-    ['<xmp>SECRET</xmp>', 'removed'],
-    ['<plaintext>SECRET', 'removed'],
-    ['<svg><text>SECRET</text></svg>', 'removed'],
-    ['<marquee>SECRET</marquee>', 'removed'],
-    ['<input value="Pay">SECRET', 'removed'],
     ['<p title="Pay">SECRET</p>', 'removed'],
     ['<p onclick="x()">SECRET</p>', 'removed'],
     ['<meta http-equiv="refresh" content="0;url=https://e.example">SECRET', 'removed'],
@@ -350,9 +426,8 @@ describe('HTML email text', () => {
 
   it('keeps reading past broken markup without dropping text', () => {
     expect(shown('1 < 2 and <3 <b>x</i> </b>y<')).toBe('1 < 2 and <3 x y<');
-    expect(shown('<a href=https://x.example>one<a href=https://y.example>two')).toBe('onetwo');
     expect(shown('<div title="a>b">c</div>')).toBe('c');
-    expect(shown('&#x202e;&#0;&bogus;&amp;amp;')).toBe('��&bogus;&amp;');
+    expect(shown('&#x202e;&#0;&bogus;&amp;amp;')).toBe('\ufffd\ufffd&bogus;&amp;');
   });
 
   it('stays fast and bounded on hostile markup', () => {
@@ -377,13 +452,73 @@ describe('HTML email text', () => {
       `${'<p>'.repeat(60_000)}${'</div>'.repeat(5_000)}${'x'.repeat(40_000)}`,
     ]) {
       const started = performance.now();
-      const { body, used } = mailBody(source, 'html', MAIL_TEXT);
-      expect(performance.now() - started).toBeLessThan(3_000);
-      expect(used).toBeLessThanOrEqual(MAIL_TEXT);
-      expect(body.parts.length).toBeLessThanOrEqual(1_000);
+      const body = html(source);
+      expect(performance.now() - started).toBeLessThan(1_000);
+      expect(JSON.stringify(body).length).toBeLessThanOrEqual(MAIL_TEXT * 2 + 500);
       expect(body.cut).toBe(true);
     }
   });
+});
+
+describe('the size of one call', () => {
+  const bytes = (value: unknown) => Buffer.byteLength(JSON.stringify(value) ?? '');
+  const names = [
+    'body',
+    'Body',
+    'BODY',
+    'b_ody',
+    'bo_dy',
+    'bod_y',
+    'B_ody',
+    'BO_dy',
+    'BOD_y',
+    'body_',
+  ];
+  const wide = (body: string, extra: Record<string, unknown> = {}) =>
+    Object.fromEntries([...names.map((name) => [name, body]), ...Object.entries(extra)]);
+
+  it.each([
+    ['plain Chinese', '\u4e2d'.repeat(40_000), false],
+    ['quotes', '"\\\n'.repeat(20_000), false],
+    ['empty images', '<img>'.repeat(60_000), true],
+    ['empty links', '<a href="x"></a>'.repeat(16_000), true],
+    ['long links', `<a href="${'x'.repeat(1_990)}"></a>`.repeat(130), true],
+    ['flagged parts', '<b hidden>x</b><i>y</i>'.repeat(12_000), true],
+    ['flagged images', '<img hidden alt="\u4e2d">'.repeat(12_000), true],
+  ])('stays within its bound and keeps every email for %s', (_name, body, is_html) => {
+    const tools = Array.from({ length: 50 }, () => ({
+      tool_slug: 'GMAIL_SEND_EMAIL',
+      arguments: wide(body, {
+        is_html,
+        from_email: Array(200).fill(`${'f'.repeat(250)}@example.com`),
+        attachment: Array(200).fill({ name: '\u4e2d'.repeat(180) }),
+      }),
+    }));
+    const started = performance.now();
+    const summary = batch(tools)!;
+    expect(performance.now() - started).toBeLessThan(5_000);
+    const mails = summary.actions.map((entry) => entry.mail!);
+    expect(mails.every((entry) => entry.bodies.length > 0)).toBe(true);
+    expect(mails.reduce((sum, entry) => sum + bytes(entry), 0)).toBeLessThan(360_000);
+    for (const entry of mails) {
+      const left = entry.bodies.length + entry.other;
+      expect(left).toBeGreaterThanOrEqual(names.length);
+      expect(entry.from!.values.length + (entry.from!.omitted ?? 0)).toBe(200);
+      expect(entry.attachments!.values.length + (entry.attachments!.omitted ?? 0)).toBe(200);
+    }
+  });
+});
+
+it('stops reading markup once a call has read its share', () => {
+  const body = '<b></b>'.repeat(36_000);
+  const tools = Array.from({ length: 50 }, () => ({
+    tool_slug: 'GMAIL_SEND_EMAIL',
+    arguments: { body, is_html: true },
+  }));
+  const bodies = batch(tools)!.actions.flatMap((entry) => entry.mail!.bodies);
+  expect(bodies).toHaveLength(50);
+  expect(bodies.filter(({ blank }) => blank === true).length).toBeLessThan(4);
+  expect(bodies.slice(4).every(({ cut, parts }) => cut === true && parts.length === 0)).toBe(true);
 });
 
 describe('reading email details from a Host', () => {

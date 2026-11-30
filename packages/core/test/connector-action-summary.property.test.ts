@@ -3,7 +3,7 @@ import { expect, it } from 'vitest';
 
 import { parseConnectorActionSummary } from '@botharness/host-protocol/connector-action';
 import { composioActionSummary } from '../src/connectors/action-summary.js';
-import { mailBody, MAIL_TEXT } from '../src/connectors/mail-body.js';
+import { MailBudget } from '../src/connectors/mail-body.js';
 
 const hostile = fc.string({
   unit: fc.constantFrom(
@@ -30,7 +30,7 @@ const hostile = fc.string({
     '\u115f',
     '🙂',
     '中',
-    'א',
+    '\u05d0',
     '<',
     '>',
     '"',
@@ -235,7 +235,7 @@ it('never drops text or a link target of an HTML email', () => {
     fc.property(markup.node, (source) => {
       let count = 0;
       const html = source.replace(/WORD/gu, () => `w${count++}q`);
-      const body = mailBody(html, 'html', MAIL_TEXT).body;
+      const body = new MailBudget().body(html, 'html', true)!;
       const shown = body.parts.map(({ text, link }) => `${text}\n${link ?? ''}`).join('\n');
       for (const [word] of html.matchAll(/w\d+q/gu)) expect(shown).toContain(word);
       expect(

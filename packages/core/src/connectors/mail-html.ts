@@ -1,120 +1,59 @@
-import { decodeNamedCharacterReference } from 'decode-named-character-reference';
-
 import type {
   ConnectorMailNote,
   ConnectorMailPart,
 } from '@botharness/host-protocol/connector-action';
 
-import { colorVerdict, PAPER, readable, styleVerdict } from './mail-style.js';
+import { decoded } from './mail-entities.js';
+import {
+  colorVerdict,
+  PAPER,
+  plainFont,
+  readable,
+  styleVerdict,
+  type StyleVerdict,
+} from './mail-style.js';
 
 const DEPTH_LIMIT = 256;
+const PAPERS = 8;
 
-const VOID: ReadonlySet<string> = new Set([
-  'area',
-  'base',
-  'br',
-  'col',
-  'embed',
-  'hr',
-  'img',
-  'input',
-  'link',
-  'meta',
-  'param',
-  'source',
-  'track',
-  'wbr',
-]);
-const BLOCK: ReadonlySet<string> = new Set([
-  'address',
-  'article',
-  'blockquote',
-  'body',
-  'center',
-  'dd',
-  'div',
-  'dl',
-  'dt',
-  'footer',
-  'head',
-  'header',
-  'html',
-  'li',
-  'main',
-  'ol',
-  'section',
-  'table',
-  'tbody',
-  'tfoot',
-  'thead',
-  'title',
-  'tr',
-  'ul',
-]);
-const SPACED: ReadonlySet<string> = new Set(['h1', 'h2', 'h3', 'h4', 'h5', 'h6', 'p', 'pre']);
-const PLAIN: ReadonlySet<string> = new Set([
+const words = (text: string): ReadonlySet<string> => new Set(text.split(' '));
+
+const VOID = words('br col hr img link meta wbr');
+const FORMATTING = words('a b big code em font i s small strike strong tt u');
+const INLINE = words('abbr cite del ins kbd mark q samp span sub sup var');
+const HEADINGS = words('h1 h2 h3 h4 h5 h6');
+const BLOCK = words(
+  'address article aside blockquote center dd div dl dt figcaption figure footer h1 h2 h3 h4 h5 h6 header hr li main nav ol p pre section table ul',
+);
+const SPACED = words('h1 h2 h3 h4 h5 h6 p pre');
+const ROWS = words('table thead tbody tfoot tr');
+const SECTIONS = words('thead tbody tfoot');
+const CELLS = words('td th');
+const TABLE_PARTS = words('caption col colgroup tbody td tfoot th thead tr');
+const HEAD_PARTS = words('link meta script style title');
+const LINES = words('body caption head html tbody tfoot thead title tr');
+const KNOWN: ReadonlySet<string> = new Set([
+  ...VOID,
+  ...FORMATTING,
+  ...INLINE,
   ...BLOCK,
-  ...SPACED,
-  'a',
-  'abbr',
-  'b',
-  'br',
-  'cite',
-  'code',
-  'col',
-  'colgroup',
-  'em',
-  'font',
-  'hr',
-  'i',
-  'img',
-  'kbd',
-  'meta',
-  'q',
-  's',
-  'small',
-  'span',
-  'strike',
-  'strong',
-  'style',
-  'sub',
-  'sup',
-  'td',
-  'th',
-  'tt',
-  'u',
-  'var',
-  'wbr',
+  ...TABLE_PARTS,
+  ...HEAD_PARTS,
+  'body',
+  'head',
+  'html',
 ]);
-const RAW_TEXT: ReadonlySet<string> = new Set([
-  'iframe',
-  'noembed',
-  'noframes',
-  'script',
-  'style',
-  'xmp',
-]);
-const ESCAPED_TEXT: ReadonlySet<string> = new Set(['textarea', 'title']);
-const HIDDEN_TAGS: ReadonlySet<string> = new Set(['datalist', 'template', 'title']);
-const QUIET_ATTRIBUTES: ReadonlySet<string> = new Set([
-  'align',
-  'border',
-  'cellpadding',
-  'cellspacing',
-  'charset',
-  'class',
-  'colspan',
-  'content',
-  'face',
-  'id',
-  'lang',
-  'name',
-  'rel',
-  'role',
-  'rowspan',
-  'target',
-  'valign',
-]);
+const MARKED = words('del s strike sub sup');
+const LIST_BARRIERS = words('caption ol table td th ul');
+const IMPLIED = words('dd dt li p');
+
+const QUIET_ATTRIBUTES = words(
+  'align border cellpadding cellspacing charset class colspan content id lang name rel role rowspan target valign',
+);
+const LINK_ATTRIBUTES = ['href', 'xlink:href', 'action', 'formaction'] as const;
+const DOCTYPE =
+  /^!doctype\s+html(?:\s+public\s+"-\/\/w3c\/\/dtd [\w. ]+\/\/en"(?:\s+"https?:\/\/www\.w3\.org\/[\w./-]+")?)?\s*$/iu;
+const SPACE = /[ \t\n\f\r]/u;
 
 interface Frame {
   name: string;
@@ -123,7 +62,7 @@ interface Frame {
   pre: boolean;
   tiny: boolean;
   ink: number;
-  paper: number;
+  papers: readonly number[];
   emitted: number;
   items: number;
 }
@@ -135,23 +74,7 @@ interface Tag {
   end: number;
 }
 
-const LINK_ATTRIBUTES = ['href', 'xlink:href', 'action', 'formaction'] as const;
-const DOCTYPE =
-  /^!doctype\s+html(?:\s+public\s+"-\/\/w3c\/\/dtd [\w. ]+\/\/en"(?:\s+"https?:\/\/www\.w3\.org\/[\w./-]+")?)?\s*$/iu;
-const SPACE = /[ \t\n\f\r]/u;
-
-function decoded(text: string): string {
-  return text.replace(
-    /&(?:#x([0-9a-f]{1,8});?|#(\d{1,8});?|([a-z][a-z0-9]*);)/giu,
-    (whole, hex, decimal, name) => {
-      if (typeof name === 'string') return decodeNamedCharacterReference(name) || whole;
-      const code = hex === undefined ? Number(decimal) : Number.parseInt(String(hex), 16);
-      return code > 0 && code <= 0x10ffff && (code < 0xd800 || code > 0xdfff)
-        ? String.fromCodePoint(code)
-        : '\ufffd';
-    },
-  );
-}
+class Undecided extends Error {}
 
 function readTag(html: string, start: number): Tag | undefined {
   const close = html[start + 1] === '/';
@@ -184,12 +107,18 @@ function readTag(html: string, start: number): Tag | undefined {
         value = html.slice(valueStart, at);
       }
     }
-    if (key !== '' && !attributes.has(key)) attributes.set(key, decoded(value));
+    if (key !== '' && !attributes.has(key)) attributes.set(key, decoded(value, true));
   }
   return undefined;
 }
 
 function commentEnd(html: string, start: number): { text: string; end: number } {
+  if (!html.startsWith('<!--', start)) {
+    const end = html.indexOf('>', start);
+    return end < 0
+      ? { text: html.slice(start + 1), end: html.length }
+      : { text: html.slice(start + 1, end), end: end + 1 };
+  }
   const from = start + 4;
   const short = /^-?>/u.exec(html.slice(from, from + 2));
   if (short !== null) return { text: '', end: from + short[0].length };
@@ -213,6 +142,7 @@ function same(left: ConnectorMailPart, right: ConnectorMailPart): boolean {
 class Writer {
   readonly parts: ConnectorMailPart[] = [];
   readonly notes = new Set<ConnectorMailNote>();
+  readonly #verdicts = new Map<string, StyleVerdict>();
   readonly #stack: Frame[] = [
     {
       name: '',
@@ -221,18 +151,20 @@ class Writer {
       pre: false,
       tiny: false,
       ink: 0,
-      paper: PAPER,
+      papers: [PAPER],
       emitted: 0,
       items: 0,
     },
   ];
+  readonly #seen = new Set<string>();
   #emitted = 0;
   #breaks = 0;
   #space = false;
   #started = false;
+  #begun = false;
 
   get #top(): Frame {
-    return this.#stack[this.#stack.length - 1]!;
+    return this.#stack.at(-1)!;
   }
 
   #push(part: ConnectorMailPart): void {
@@ -251,26 +183,35 @@ class Writer {
     this.#started = true;
   }
 
-  line(count: number): void {
+  #line(count: number): void {
     this.#breaks = Math.max(this.#breaks, count);
     this.#space = false;
   }
 
-  break(): void {
+  #break(): void {
     this.#breaks++;
     this.#space = false;
   }
 
-  gap(): void {
+  #gap(): void {
     if (this.#breaks === 0) this.#space = true;
   }
 
+  text(text: string): void {
+    if (text === '') return;
+    const blank = text.trim() === '' && /^[ \t\n\f\r]*$/u.test(text);
+    if (!blank) {
+      if (this.#top.name === 'head' || this.#top.name === 'colgroup' || ROWS.has(this.#top.name))
+        throw new Undecided();
+      this.#begun = true;
+    }
+    this.add(text);
+  }
+
   add(text: string, options: { hidden?: boolean; image?: boolean; pre?: boolean } = {}): void {
-    const { hidden, link, tiny, ink, paper } = this.#top;
-    const unseen =
-      hidden ||
-      options.hidden === true ||
-      (options.image !== true && (tiny || !readable(ink, paper)));
+    const { hidden, link, tiny, ink, papers } = this.#top;
+    const faint = tiny || papers.some((paper) => !readable(ink, paper));
+    const unseen = hidden || options.hidden === true || (options.image !== true && faint);
     const state = {
       ...(link === undefined ? {} : { link }),
       ...(unseen ? { hidden: true as const } : {}),
@@ -292,16 +233,16 @@ class Writer {
       return;
     }
     const flat = text.replace(/[ \t\n\f\r]+/gu, ' ');
-    const words = flat.trim() === '' && /^ *$/u.test(flat) ? '' : flat.replace(/^ | $/gu, '');
-    if (flat.startsWith(' ')) this.gap();
-    if (words === '') return;
-    this.#separate({ text: words, ...state });
+    const trimmed = flat.slice(flat.startsWith(' ') ? 1 : 0, flat.endsWith(' ') ? -1 : undefined);
+    if (flat.startsWith(' ')) this.#gap();
+    if (flat === ' ' || trimmed === '') return;
+    this.#separate({ text: trimmed, ...state });
     this.#emitted++;
-    this.#push({ text: words, ...state });
-    if (flat.endsWith(' ')) this.gap();
+    this.#push({ text: trimmed, ...state });
+    if (flat.endsWith(' ')) this.#gap();
   }
 
-  link(link: string, hidden: boolean): void {
+  #link(link: string, hidden: boolean): void {
     const part = { text: '', link, ...(hidden ? { hidden: true as const } : {}) };
     this.#separate(part);
     this.#emitted++;
@@ -312,103 +253,233 @@ class Writer {
   #pop(): void {
     const frame = this.#stack.pop()!;
     if (frame.name === 'a' && frame.link !== undefined && frame.emitted === this.#emitted)
-      this.link(frame.link, frame.hidden);
-    if (SPACED.has(frame.name)) this.line(2);
-    else if (BLOCK.has(frame.name)) this.line(1);
-    else if (frame.name === 'td' || frame.name === 'th') this.gap();
+      this.#link(frame.link, frame.hidden);
+    if (frame.name === 'q') this.add('”', { pre: true });
+    if (SPACED.has(frame.name)) this.#line(2);
+    else if (BLOCK.has(frame.name) || LINES.has(frame.name)) this.#line(1);
+    else if (CELLS.has(frame.name)) this.#gap();
+  }
+
+  #open(name: string): boolean {
+    return this.#stack.some((frame) => frame.name === name);
+  }
+
+  #implied(except: string): void {
+    while (IMPLIED.has(this.#top.name) && this.#top.name !== except) this.#pop();
   }
 
   close(name: string): void {
-    if (name === 'br') return this.break();
-    if (name === 'p' && !this.#stack.some((frame) => frame.name === 'p')) return this.line(2);
-    let at = this.#stack.length - 1;
-    while (at > 0 && this.#stack[at]!.name !== name) at--;
-    if (at === 0) return;
-    while (this.#stack.length > at) this.#pop();
+    if (name === 'br') return this.#break();
+    if (name === 'body' || name === 'html') return;
+    if (name === 'p' && !this.#open('p')) {
+      if (ROWS.has(this.#top.name) || this.#top.name === 'head') throw new Undecided();
+      return this.#line(2);
+    }
+    if (HEADINGS.has(name) && !this.#open(name)) {
+      if (this.#stack.some((frame) => HEADINGS.has(frame.name))) throw new Undecided();
+      return;
+    }
+    if (!this.#open(name)) return;
+    if (ROWS.has(name) || CELLS.has(name) || name === 'caption' || name === 'colgroup') {
+      const closes = (top: string) =>
+        IMPLIED.has(top) ||
+        (name !== 'caption' && name !== 'colgroup' && !CELLS.has(name)
+          ? CELLS.has(top) ||
+            (name !== 'tr' && top === 'tr') ||
+            (name === 'table' && (SECTIONS.has(top) || top === 'colgroup'))
+          : false);
+      while (this.#top.name !== name && closes(this.#top.name)) this.#pop();
+    } else if (BLOCK.has(name)) this.#implied(name);
+    if (this.#top.name !== name) throw new Undecided();
+    this.#pop();
   }
 
   finish(): void {
     while (this.#stack.length > 1) this.#pop();
   }
 
+  #style(css: string): StyleVerdict {
+    const known = this.#verdicts.get(css);
+    if (known !== undefined) return known;
+    const verdict = styleVerdict(css);
+    this.#verdicts.set(css, verdict);
+    return verdict;
+  }
+
   #attributes({ name, attributes }: Tag): {
     hidden: boolean;
     tiny: boolean;
     ink: number;
-    paper: number;
+    papers: readonly number[];
   } {
-    let { tiny, ink, paper } = this.#top;
+    const parent = this.#top;
+    let { tiny, ink } = parent;
+    let paper: number | undefined;
     let hidden = false;
+    let boxed = false;
     for (const [key, value] of attributes) {
-      if (key === 'style') {
-        const verdict = styleVerdict(value);
-        if (verdict.unsure) this.notes.add('styles');
-        if (verdict.images) this.notes.add('images');
-        if (verdict.hides) hidden = true;
-        tiny = verdict.tiny ?? tiny;
-        ink = verdict.ink ?? ink;
-        paper = verdict.paper ?? paper;
-      } else if (key === 'hidden') hidden = true;
+      if (key === 'style') continue;
+      if (key === 'hidden') hidden = true;
       else if (key === 'color' && name === 'font') {
-        const verdict = colorVerdict(value);
-        if (verdict.unsure) this.notes.add('styles');
-        ink = verdict.ink ?? ink;
+        const found = colorVerdict(value);
+        if (found === undefined) hidden = true;
+        else ink = found;
       } else if (key === 'bgcolor') {
-        const verdict = colorVerdict(value);
-        if (verdict.unsure) this.notes.add('styles');
-        paper = verdict.ink ?? paper;
-      } else if (key === 'size' && name === 'font') continue;
-      else if (
+        const found = colorVerdict(value);
+        if (found === undefined) hidden = true;
+        else paper = found;
+      } else if (key === 'face' && name === 'font') {
+        if (!plainFont(value.split(','))) this.notes.add('styles');
+      } else if (key === 'size' && name === 'font') {
+        if (!/^(?:[2-7]|\+[1-4])$/u.test(value.trim())) hidden = true;
+      } else if (
         (key === 'href' && name === 'a') ||
         (name === 'img' && /^(?:alt|src|srcset)$/u.test(key))
       )
         continue;
       else if (key === 'width' || key === 'height') {
-        if (name !== 'img' && /^[0-2](?:px)?$/u.test(value.trim())) hidden = true;
+        const size = /^(\d{1,4})(px|%)?$/u.exec(value.trim());
+        if (name !== 'img' && (size === null || Number(size[1]) < 3 || Number(size[1]) > 1_200))
+          hidden = true;
       } else if (key === 'dir') this.notes.add('styles');
       else if (key === 'http-equiv') {
         if (value.trim().toLowerCase() !== 'content-type') this.notes.add('removed');
-      } else if (key === 'background') this.notes.add('images');
-      else if (!QUIET_ATTRIBUTES.has(key) && !key.startsWith('data-') && !key.startsWith('xmlns'))
+      } else if (key === 'background') {
+        this.notes.add('images');
+        hidden = true;
+      } else if (!QUIET_ATTRIBUTES.has(key) && !key.startsWith('data-') && !key.startsWith('xmlns'))
         this.notes.add('removed');
     }
-    return { hidden, tiny, ink, paper };
+    const css = attributes.get('style');
+    if (css !== undefined) {
+      const verdict = this.#style(css);
+      if (verdict.loose || verdict.hides) this.notes.add('styles');
+      if (verdict.images) this.notes.add('images');
+      if (verdict.marks) this.notes.add('marks');
+      if (verdict.hides) hidden = true;
+      if (verdict.size !== undefined) tiny = !verdict.size;
+      ink = verdict.ink ?? ink;
+      paper = verdict.paper ?? paper;
+      boxed = verdict.boxed;
+    }
+    const grows = CELLS.has(name) || ROWS.has(name) || name === 'body' || name === 'html';
+    let papers = parent.papers;
+    if (paper !== undefined)
+      papers = boxed && !grows ? [...new Set([...parent.papers, paper])] : [paper];
+    if (papers.length > PAPERS) hidden = true;
+    return { hidden, tiny, ink, papers: papers.slice(0, PAPERS) };
+  }
+
+  #place(name: string): void {
+    if (!KNOWN.has(name)) throw new Undecided();
+    if (name === 'html' || name === 'head' || name === 'body') {
+      const top = this.#top.name;
+      if (this.#seen.has(name) || this.#begun || (top !== '' && top !== 'html'))
+        throw new Undecided();
+      if (name === 'html' && this.#seen.size > 0) throw new Undecided();
+      if (name === 'head' && this.#seen.has('body')) throw new Undecided();
+      this.#seen.add(name);
+      return;
+    }
+    if (this.#top.name === 'head') {
+      if (!HEAD_PARTS.has(name)) throw new Undecided();
+      return;
+    }
+    if (!HEAD_PARTS.has(name)) this.#begun = true;
+    if (TABLE_PARTS.has(name)) return this.#placeInTable(name);
+    if (ROWS.has(this.#top.name) || this.#top.name === 'colgroup') {
+      if (name === 'style' || name === 'script') return;
+      throw new Undecided();
+    }
+    if (name === 'li' || name === 'dd' || name === 'dt') this.#placeItem(name);
+    if (BLOCK.has(name)) {
+      if (name === 'table' && this.#openSince('p')) throw new Undecided();
+      if (this.#top.name === 'p') this.#pop();
+      else if (this.#openSince('p')) throw new Undecided();
+    }
+    if (HEADINGS.has(name) && HEADINGS.has(this.#top.name)) this.#pop();
+    if (name === 'a' && this.#openSince('a')) throw new Undecided();
+  }
+
+  #openSince(name: string): boolean {
+    for (let at = this.#stack.length - 1; at > 0; at--) {
+      const frame = this.#stack[at]!;
+      if (frame.name === name) return true;
+      if (CELLS.has(frame.name) || frame.name === 'caption') return false;
+    }
+    return false;
+  }
+
+  #placeItem(name: string): void {
+    const twins = name === 'li' ? ['li'] : ['dd', 'dt'];
+    let at = this.#stack.length - 1;
+    while (at > 0 && this.#stack[at]!.name === 'p') at--;
+    if (twins.includes(this.#stack[at]!.name)) {
+      while (this.#stack.length > at) this.#pop();
+      return;
+    }
+    for (; at > 0 && !LIST_BARRIERS.has(this.#stack[at]!.name); at--)
+      if (twins.includes(this.#stack[at]!.name)) throw new Undecided();
+  }
+
+  #placeInTable(name: string): void {
+    if (!this.#open('table')) throw new Undecided();
+    const leave = (...names: string[]) => {
+      let at = this.#stack.length - 1;
+      while (at > 0 && IMPLIED.has(this.#stack[at]!.name)) at--;
+      const cell = names.includes('td') && CELLS.has(this.#stack[at]!.name);
+      if (cell) while (this.#stack.length > at) this.#pop();
+      while (names.includes(this.#top.name) && !CELLS.has(this.#top.name)) this.#pop();
+    };
+    let parents: string[];
+    if (CELLS.has(name)) {
+      leave('td');
+      parents = ['tr'];
+    } else if (name === 'tr') {
+      leave('td', 'tr', 'colgroup');
+      parents = ['table', ...SECTIONS];
+    } else if (SECTIONS.has(name)) {
+      leave('td', 'tr', 'colgroup', ...SECTIONS);
+      parents = ['table'];
+    } else if (name === 'col') {
+      parents = ['table', 'colgroup'];
+    } else {
+      leave('colgroup');
+      parents = ['table'];
+    }
+    if (!parents.includes(this.#top.name)) throw new Undecided();
+    if (name === 'tfoot' || name === 'caption') this.notes.add('styles');
+    if (name === 'thead' && this.#top.items > 0) this.notes.add('styles');
+    this.#top.items++;
   }
 
   open(tag: Tag): void {
     const { name, attributes } = tag;
-    if (!PLAIN.has(name)) this.notes.add('removed');
-    if (name === 'a') this.close('a');
-    if (name === 'li' && this.#top.name === 'li') this.close('li');
-    if ((BLOCK.has(name) || SPACED.has(name)) && this.#top.name === 'p') this.close('p');
+    this.#place(name);
+    if (name === 'script') this.notes.add('removed');
+    if (MARKED.has(name)) this.notes.add('marks');
     const found = this.#attributes(tag);
-    const hidden = this.#top.hidden || found.hidden || HIDDEN_TAGS.has(name);
+    const hidden = this.#top.hidden || found.hidden || name === 'title';
     const href = attributes.get('href');
-    if (SPACED.has(name)) this.line(2);
-    else if (BLOCK.has(name)) this.line(1);
+    if (SPACED.has(name)) this.#line(2);
+    else if (BLOCK.has(name) || LINES.has(name)) this.#line(1);
     for (const key of LINK_ATTRIBUTES) {
       const target = attributes.get(key);
       if (target !== undefined && name !== 'link' && (name !== 'a' || key !== 'href'))
-        this.link(target, hidden);
+        this.#link(target, hidden);
     }
     if (VOID.has(name)) {
-      if (name === 'br') this.break();
+      if (name === 'br') this.#break();
       else if (name === 'hr') {
-        this.line(1);
         this.add('———');
-        this.line(1);
+        this.#line(1);
       } else if (name === 'img') {
         this.notes.add('images');
         this.add(attributes.get('alt') ?? '', { image: true, hidden });
       } else if (name === 'link') this.notes.add('styles');
       return;
     }
-    if (this.#stack.length >= DEPTH_LIMIT) {
-      this.notes.add('removed');
-      if (hidden) this.notes.add('hidden');
-      if (name === 'a' && href !== undefined) this.link(href, hidden);
-      return;
-    }
+    if (this.#stack.length >= DEPTH_LIMIT) throw new Undecided();
     this.#stack.push({
       name,
       hidden,
@@ -416,10 +487,11 @@ class Writer {
       pre: this.#top.pre || name === 'pre',
       tiny: found.tiny,
       ink: found.ink,
-      paper: found.paper,
+      papers: found.papers,
       emitted: this.#emitted,
       items: 0,
     });
+    if (name === 'q') this.add('“', { pre: true });
     if (name !== 'li') return;
     const list = this.#stack.at(-2)!;
     list.items++;
@@ -427,35 +499,24 @@ class Writer {
   }
 }
 
-export function htmlParts(html: string): {
-  parts: ConnectorMailPart[];
-  notes: Set<ConnectorMailNote>;
-} {
-  const writer = new Writer();
+function read(writer: Writer, html: string, whole: boolean): void {
   let at = 0;
   while (at < html.length) {
     const open = html.indexOf('<', at);
     if (open < 0) {
-      writer.add(decoded(html.slice(at)));
+      writer.text(decoded(html.slice(at)));
       break;
     }
     const next = html.slice(open + 1, open + 3);
     const tagLike = /^\/?[a-z]/iu.test(next);
     if (!tagLike && !/^[!?/]/u.test(next)) {
-      writer.add(decoded(html.slice(at, open + 1)));
+      writer.text(decoded(html.slice(at, open + 1)));
       at = open + 1;
       continue;
     }
-    writer.add(decoded(html.slice(at, open)));
+    writer.text(decoded(html.slice(at, open)));
     if (!tagLike) {
-      const comment = html.startsWith('<!--', open)
-        ? commentEnd(html, open)
-        : (() => {
-            const end = html.indexOf('>', open);
-            return end < 0
-              ? { text: html.slice(open + 1), end: html.length }
-              : { text: html.slice(open + 1, end), end: end + 1 };
-          })();
+      const comment = commentEnd(html, open);
       if (comment.text.trim() !== '' && !DOCTYPE.test(comment.text))
         writer.add(comment.text, { hidden: true });
       at = comment.end;
@@ -463,8 +524,7 @@ export function htmlParts(html: string): {
     }
     const tag = readTag(html, open);
     if (tag === undefined) {
-      writer.notes.add('removed');
-      writer.add(html.slice(open), { hidden: true });
+      if (whole) throw new Undecided();
       break;
     }
     at = tag.end;
@@ -473,20 +533,29 @@ export function htmlParts(html: string): {
       continue;
     }
     writer.open(tag);
-    const raw = RAW_TEXT.has(tag.name);
-    if (tag.name === 'plaintext') {
-      writer.add(html.slice(at), { pre: true });
-      break;
-    }
-    if (!raw && !ESCAPED_TEXT.has(tag.name)) continue;
+    if (tag.name !== 'style' && tag.name !== 'script' && tag.name !== 'title') continue;
     const pattern = new RegExp(`</${tag.name}(?=[\\s/>])`, 'giu');
     pattern.lastIndex = at;
-    const end = pattern.exec(html)?.index ?? html.length;
+    const end = pattern.exec(html)?.index;
+    if (end === undefined && whole) throw new Undecided();
     const text = html.slice(at, end);
     if (tag.name === 'style') writer.notes.add('styles');
-    else if (tag.name !== 'script') writer.add(raw ? text : decoded(text), { pre: true });
-    at = end;
+    else if (tag.name === 'title') writer.add(decoded(text), { pre: true });
+    at = end ?? html.length;
   }
   writer.finish();
+}
+
+export function htmlParts(
+  html: string,
+  whole: boolean,
+): { parts: ConnectorMailPart[]; notes: Set<ConnectorMailNote> } | undefined {
+  const writer = new Writer();
+  try {
+    read(writer, html, whole);
+  } catch (error) {
+    if (error instanceof Undecided) return undefined;
+    throw error;
+  }
   return { parts: writer.parts, notes: writer.notes };
 }

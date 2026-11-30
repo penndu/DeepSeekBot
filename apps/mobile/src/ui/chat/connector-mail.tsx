@@ -1,5 +1,5 @@
-import { useId, useState, type ReactNode } from 'react';
-import { Pressable, View } from 'react-native';
+import { useContext, useId, useMemo, useRef, useState, type ReactNode } from 'react';
+import { Pressable, View, type ViewInstance } from 'react-native';
 import Svg, { Defs, LinearGradient, Rect, Stop } from 'react-native-svg';
 
 import type {
@@ -11,44 +11,49 @@ import type {
   ConnectorMailView,
 } from '@botharness/host-client/shared/connector-action';
 import {
-  connectorMailLinks,
   connectorMailPreview,
-  connectorMailShown,
+  connectorMailWarnings,
+  type ConnectorMailWarnings,
 } from '@botharness/host-client/shared/connector-mail';
 
 import { useDesignTheme } from '../design/theme';
-import { edge, radius, space } from '../design/tokens';
+import { edge, mailSubject, radius, space } from '../design/tokens';
 import { InlineText, Text } from '../primitives/text';
 import { ChevronDownIcon } from '../shell/icons';
 import { useStrings } from '../strings';
+import { RevealContext } from './reveal-context';
 
 const AVATAR = 36;
 const LABEL_WIDTH = 84;
 const FADE = 28;
 
-const isolated = (text: string) => `⁨${text}⁩`;
+const isolated = (text: string) => `\u2068${text}\u2069`;
 
-function Toggle({
-  testID,
-  open,
-  closed,
-  onPress,
-}: {
-  testID: string;
-  open: boolean;
-  closed: string;
-  onPress(): void;
-}) {
+function Toggle({ open, onPress }: { open: boolean; onPress(): void }) {
   const t = useStrings();
   const theme = useDesignTheme();
-  const label = open ? t.action.mail.collapse : closed;
+  const node = useRef<ViewInstance>(null);
+  const target = useContext(RevealContext);
+  const label = open ? t.action.mail.collapse : t.action.mail.expand;
+  const press = () => {
+    onPress();
+    if (!open || target === undefined) return;
+    requestAnimationFrame(() =>
+      requestAnimationFrame(() =>
+        node.current?.measureInWindow((_x, y) => {
+          if (y < target.top) target.reveal(y - target.top);
+        }),
+      ),
+    );
+  };
   return (
     <Pressable
-      testID={testID}
+      ref={node}
+      testID="mail-body-toggle"
       accessibilityRole="button"
       accessibilityLabel={label}
       accessibilityState={{ expanded: open }}
-      onPress={onPress}
+      onPress={press}
       style={({ pressed }) => ({
         alignSelf: 'flex-start',
         flexDirection: 'row',
@@ -107,11 +112,22 @@ function Labelled({ label, children }: { label: string; children: ReactNode }) {
   );
 }
 
+function Named({ label, children }: { label: string | undefined; children: ReactNode }) {
+  return label === undefined ? (
+    children
+  ) : (
+    <View>
+      <Text variant="meta" tone="muted">
+        {`${label}:`}
+      </Text>
+      {children}
+    </View>
+  );
+}
+
 function Value({ row, index }: { row: ConnectorMailRow; index: number }) {
   const t = useStrings();
   const theme = useDesignTheme();
-  const label = row.labels?.[index];
-  const shown = label === undefined ? row.values[index] : `${label}: ${row.values[index]}`;
   return (
     <View
       testID="mail-value"
@@ -127,9 +143,11 @@ function Value({ row, index }: { row: ConnectorMailRow; index: number }) {
           : undefined
       }
     >
-      <Text selectable variant="meta">
-        {shown}
-      </Text>
+      <Named label={row.labels?.[index]}>
+        <Text selectable variant="meta">
+          {row.values[index]}
+        </Text>
+      </Named>
       {row.marked.includes(index) ? (
         <Text variant="meta" tone="warning" strong>
           {t.action.unusual}
@@ -141,65 +159,163 @@ function Value({ row, index }: { row: ConnectorMailRow; index: number }) {
 
 function Fact({ label, row }: { label: string; row: ConnectorMailRow }) {
   const t = useStrings();
-  const [open, setOpen] = useState(false);
-  const few = connectorMailShown(row);
-  const shown = few === undefined || open ? row.values.map((_value, index) => index) : few;
   return (
     <Labelled label={label}>
-      {shown.map((index) => (
+      {row.values.map((_value, index) => (
         <Value key={index} row={row} index={index} />
       ))}
       {row.hidden ? <Text variant="meta">{t.action.hidden}</Text> : null}
       {row.unnamed === 0 ? null : <Text variant="meta">{t.action.mail.unnamed(row.unnamed)}</Text>}
       {row.omitted === 0 ? null : <Text variant="meta">{t.action.inFullCall(row.omitted)}</Text>}
-      {few === undefined ? null : (
-        <Toggle
-          testID={`mail-${row.key}-toggle`}
-          open={open}
-          closed={t.action.mail.showAll(row.values.length)}
-          onPress={() => setOpen(!open)}
-        />
-      )}
     </Labelled>
   );
 }
 
-function Part({ part }: { part: ConnectorMailPart }) {
+function Target({ link, unusual }: { link: string; unusual: boolean }) {
+  const t = useStrings();
+  const theme = useDesignTheme();
+  return (
+    <InlineText
+      testID="mail-link"
+      style={{ color: theme.color.accentText, backgroundColor: theme.color.accentTint }}
+    >
+      {`${t.action.mail.link} ${isolated(link)}`}
+      {unusual ? ` (${t.action.unusual})` : ''}
+    </InlineText>
+  );
+}
+
+function Inline({ part }: { part: ConnectorMailPart }) {
+  const { text, link } = part;
+  if (link === undefined) return text;
+  if (text === link) return <Target link={link} unusual={false} />;
+  return (
+    <>
+      <InlineText style={{ textDecorationLine: 'underline' }}>{isolated(text)}</InlineText>
+      {text === '' ? '' : ' '}
+      <Target link={link} unusual={false} />
+    </>
+  );
+}
+
+function Run({ parts }: { parts: readonly ConnectorMailPart[] }) {
+  const t = useStrings();
+  const spoken = parts
+    .map(({ text, link }) => (link === undefined ? text : `${text} ${t.action.mail.link} ${link}`))
+    .join('');
+  return (
+    <Text selectable accessibilityLabel={`${t.action.field.body}: ${spoken}`}>
+      {parts.map((part, index) => (
+        <Inline key={index} part={part} />
+      ))}
+    </Text>
+  );
+}
+
+function Marked({ part }: { part: ConnectorMailPart }) {
   const t = useStrings();
   const theme = useDesignTheme();
   const { text, link, image, hidden, marked } = part;
-  const target = link !== undefined && text === link && image !== true;
+  const spoken = [
+    ...(hidden === true ? [t.action.mail.mark.hidden] : []),
+    ...(image === true ? [t.action.mail.mark.image] : []),
+    ...(text.trim() === '' ? [] : [text.trim()]),
+    ...(link === undefined ? [] : [`${t.action.mail.mark.link} ${link}`]),
+    ...(marked === true ? [t.action.unusual] : []),
+  ];
   return (
-    <InlineText
-      {...(hidden === true ? { style: { backgroundColor: theme.color.warningSoft } } : {})}
+    <View
+      testID="mail-mark"
+      accessible
+      accessibilityLabel={spoken.join('. ')}
+      style={{
+        borderRadius: radius.xs,
+        paddingHorizontal: space.x2,
+        backgroundColor: hidden === true ? theme.color.warningSoft : theme.layer.well.fill,
+      }}
     >
       {hidden === true ? (
-        <InlineText style={{ color: theme.color.warning, fontWeight: theme.weight.strong }}>
-          {`[${t.action.mail.hidden}] `}
-        </InlineText>
+        <Text variant="meta" tone="warning" strong>
+          {t.action.mail.hidden}
+        </Text>
       ) : null}
       {image === true ? (
-        <InlineText style={{ color: theme.color.muted }}>
-          {`[${t.action.mail.image}${text === '' ? '' : `: ${isolated(text)}`}]`}
-        </InlineText>
-      ) : target ? null : link === undefined ? (
-        text
-      ) : (
-        <InlineText style={{ textDecorationLine: 'underline' }}>{isolated(text)}</InlineText>
+        <Text variant="meta" tone="muted">
+          {t.action.mail.image}
+        </Text>
+      ) : null}
+      {text.trim() === '' || text === link ? null : (
+        <Text
+          selectable
+          {...(link === undefined ? {} : { style: { textDecorationLine: 'underline' as const } })}
+        >
+          {text.trim()}
+        </Text>
       )}
       {link === undefined ? null : (
-        <>
-          {target || (text === '' && image !== true) ? '' : ' '}
-          <InlineText
-            testID="mail-link"
-            style={{ color: theme.color.accentText, backgroundColor: theme.color.accentTint }}
-          >
-            {`${t.action.mail.link} ${isolated(link)}`}
-            {marked === true ? ` (${t.action.unusual})` : ''}
-          </InlineText>
-        </>
+        <Text selectable>
+          <Target link={link} unusual={marked === true} />
+        </Text>
       )}
-    </InlineText>
+    </View>
+  );
+}
+
+function Parts({
+  parts,
+  flagged,
+}: {
+  parts: readonly ConnectorMailPart[];
+  flagged: ReadonlySet<number>;
+}) {
+  const blocks: { run: boolean; parts: ConnectorMailPart[] }[] = [];
+  parts.forEach((part, index) => {
+    const run = part.hidden !== true && part.image !== true && !flagged.has(index);
+    const last = blocks.at(-1);
+    if (run && last?.run === true) last.parts.push(part);
+    else blocks.push({ run, parts: [part] });
+  });
+  return blocks.map((block, index) =>
+    block.run ? (
+      <Run key={index} parts={block.parts} />
+    ) : (
+      <Marked key={index} part={block.parts[0]!} />
+    ),
+  );
+}
+
+function Notes({ html, warnings }: { html: boolean; warnings: ConnectorMailWarnings }) {
+  const t = useStrings();
+  return (
+    <>
+      {html ? (
+        <Text variant="meta" tone="muted">
+          {t.action.mail.html}
+        </Text>
+      ) : null}
+      {warnings.notes.map((note) => (
+        <Text key={note} testID="mail-note" variant="meta" tone="warning">
+          {t.action.mail.note[note]}
+        </Text>
+      ))}
+      {warnings.links.map(({ text, link, unusual }, index) => (
+        <View key={index} testID="mail-flagged">
+          {text === '' ? null : (
+            <Text variant="meta" style={{ textDecorationLine: 'underline' }}>
+              {text}
+            </Text>
+          )}
+          <Text variant="meta">
+            <Target link={link} unusual={unusual} />
+          </Text>
+        </View>
+      ))}
+      {warnings.more === 0 ? null : (
+        <Text variant="meta" tone="warning">
+          {t.action.mail.moreLinks(warnings.more)}
+        </Text>
+      )}
+    </>
   );
 }
 
@@ -227,14 +343,9 @@ function Fade() {
 function Message({ body, onShowCall }: { body: ConnectorMailBody; onShowCall?(): void }) {
   const t = useStrings();
   const [open, setOpen] = useState(false);
-  const preview = connectorMailPreview(body);
+  const preview = useMemo(() => connectorMailPreview(body), [body]);
+  const warnings = useMemo(() => connectorMailWarnings(body), [body]);
   const folded = preview !== undefined && !open;
-  const links = connectorMailLinks(body);
-  const warnings = [
-    ...(body.notes ?? []),
-    ...(links.misleading ? (['misleading'] as const) : []),
-    ...(links.unusual ? (['unusual'] as const) : []),
-  ];
   return (
     <View style={{ gap: space.x2 }}>
       {body.label === undefined ? null : (
@@ -242,25 +353,14 @@ function Message({ body, onShowCall }: { body: ConnectorMailBody; onShowCall?():
           {`${t.action.field.body} (${body.label})`}
         </Text>
       )}
-      {body.html === true ? (
-        <Text variant="meta" tone="muted">
-          {t.action.mail.html}
-        </Text>
-      ) : null}
-      {warnings.map((note) => (
-        <Text key={note} testID="mail-note" variant="meta" tone="warning">
-          {t.action.mail.note[note]}
-        </Text>
-      ))}
+      <Notes html={body.html === true} warnings={warnings} />
       <View testID={folded ? 'mail-body-collapsed' : 'mail-body'}>
-        <Text selectable>
-          {body.blank === true
-            ? t.action.hidden
-            : (folded ? preview : body.parts).map((part, index) => (
-                <Part key={index} part={part} />
-              ))}
-          {folded ? '…' : ''}
-        </Text>
+        {body.blank === true ? (
+          <Text>{t.action.hidden}</Text>
+        ) : (
+          <Parts parts={folded ? preview : body.parts} flagged={warnings.flagged} />
+        )}
+        {folded ? <Text accessible={false}>…</Text> : null}
         {folded ? <Fade /> : null}
       </View>
       {body.cut === true && !folded ? (
@@ -273,14 +373,7 @@ function Message({ body, onShowCall }: { body: ConnectorMailBody; onShowCall?():
           )}
         </View>
       ) : null}
-      {preview === undefined ? null : (
-        <Toggle
-          testID="mail-body-toggle"
-          open={open}
-          closed={t.action.mail.expand}
-          onPress={() => setOpen(!open)}
-        />
-      )}
+      {preview === undefined ? null : <Toggle open={open} onPress={() => setOpen(!open)} />}
     </View>
   );
 }
@@ -320,20 +413,25 @@ export function ConnectorMail({
   const avatar = AVATAR * Math.min(theme.fontScale, 1.5);
   return (
     <View testID="mail" style={{ gap: space.x4 }}>
-      <View accessibilityRole="header" style={{ gap: space.x1 }}>
+      <View style={{ gap: space.x1 }}>
         {subject === undefined ? (
-          <Text variant="title" strong={false} tone="muted">
+          <Text
+            accessibilityRole="header"
+            variant="title"
+            strong={false}
+            tone="muted"
+            style={mailSubject}
+          >
             {t.action.mail.noSubject}
           </Text>
         ) : null}
-        {subject?.values.map((value, index) => {
-          const label = subject.labels?.[index];
-          return (
-            <Text key={index} selectable variant="title">
-              {label === undefined ? value : `${label}: ${value}`}
+        {subject?.values.map((value, index) => (
+          <Named key={index} label={subject.labels?.[index]}>
+            <Text accessibilityRole="header" selectable variant="title" style={mailSubject}>
+              {value}
             </Text>
-          );
-        })}
+          </Named>
+        ))}
         {subject?.hidden === true ? <Text tone="muted">{t.action.hidden}</Text> : null}
       </View>
       {mail.reply === true ? (
@@ -363,11 +461,16 @@ export function ConnectorMail({
             <Text selectable strong>
               {account.label}
             </Text>
-            <Text selectable variant="meta" tone="muted">
-              {account.identity === undefined
-                ? t.action.mail.account
-                : `${t.action.mail.account} · ${account.identity}`}
-            </Text>
+            <View style={{ flexDirection: 'row', flexWrap: 'wrap', columnGap: space.x2 }}>
+              <Text variant="meta" tone="muted">
+                {t.action.mail.account}
+              </Text>
+              {account.identity === undefined ? null : (
+                <Text selectable variant="meta" tone="muted" style={{ flexShrink: 1 }}>
+                  {account.identity}
+                </Text>
+              )}
+            </View>
           </View>
         </View>
       )}

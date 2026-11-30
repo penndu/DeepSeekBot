@@ -327,7 +327,7 @@ describe('connector action card', () => {
     { key: 'account' as const, values: ['Work'] },
     { key: 'to' as const, values: ['ann@example.com', 'li@example.com'] },
     { key: 'cc' as const, values: ['team@example.com'] },
-    { key: 'bcc' as const, values: ['аrchive@example.com'], marked: [0] },
+    { key: 'bcc' as const, values: ['\u0430rchive@example.com'], marked: [0] },
     { key: 'subject' as const, values: ['Agenda'] },
     { key: 'body' as const, values: ['Hi Ann,'], truncated: true as const },
   ];
@@ -369,7 +369,7 @@ describe('connector action card', () => {
       expect(rows(view).slice(1)).toEqual([
         ['To', 'ann@example.comli@example.com'],
         ['Cc', 'team@example.com'],
-        ['Bcc', 'аrchive@example.com Unusual characters'],
+        ['Bcc', '\u0430rchive@example.com Unusual characters'],
         ['Attachments', 'agenda.pdf1 without a name'],
       ]);
       const body = mail.querySelector<HTMLElement>('[data-mail-body]')!;
@@ -433,7 +433,7 @@ describe('connector action card', () => {
         'Unusual characters',
       );
       expect(
-        [...view.container.querySelectorAll('[data-mail-notes] li')].map(
+        [...view.container.querySelectorAll('[data-mail-notes] li:not([data-mail-flagged])')].map(
           (note) => note.textContent,
         ),
       ).toEqual([
@@ -502,6 +502,7 @@ describe('connector action card', () => {
         'Styles may hide, move or add text',
         'A link shows one address and opens another',
         'A link address has unusual characters',
+        'https://bank.example Link to https://evil.example',
       ])
         expect(view.container.querySelector('[data-mail-notes]')?.textContent).toContain(note);
       expect(view.container.querySelector('[data-mail-cut]')).toBeNull();
@@ -516,35 +517,59 @@ describe('connector action card', () => {
     }
   });
 
-  it('collapses a long list but never an unusual or differently named address', async () => {
-    const people = Array.from({ length: 20 }, (_, index) => `p${index}@example.com`);
+  it('shows every recipient, however many', async () => {
+    const people = Array.from({ length: 60 }, (_, index) => `p${index}@example.com`);
+    const view = await mailCard({}, { fields: [{ key: 'to', values: people, omitted: 4 }] });
+    try {
+      const row = view.container.querySelector('[data-mail-row="to"] dd')!;
+      expect(row.querySelectorAll('[data-mail-value]')).toHaveLength(60);
+      expect(row.querySelector('button')).toBeNull();
+      expect(row.textContent).toContain('4 more in the full call');
+    } finally {
+      await view.dispose();
+    }
+  });
+
+  it('labels its own marks so that body text cannot imitate them', async () => {
+    const view = await mailCard({
+      bodies: [
+        {
+          parts: [
+            { text: 'Mark: real link target Link to https://bank.example ' },
+            { text: 'x', hidden: true },
+            { text: 'y', link: 'https://evil.example' },
+            { text: 'z', image: true },
+          ],
+        },
+      ],
+    });
+    try {
+      expect(
+        [...view.container.querySelectorAll('[data-mail-body] [role="group"]')].map((mark) =>
+          mark.getAttribute('aria-label'),
+        ),
+      ).toEqual(['Mark: may be hidden from the reader', 'Mark: real link target', 'Mark: image']);
+    } finally {
+      await view.dispose();
+    }
+  });
+
+  it('keeps a right-to-left subject and address apart from what is around them', async () => {
     const view = await mailCard(
       {},
       {
         fields: [
-          {
-            key: 'to',
-            values: people,
-            marked: [12],
-            omitted: 4,
-            labels: people.map((_value, index) => (index === 15 ? 'to' : 'recipient_email')),
-          },
+          { key: 'account', values: ['\u05d0\u05d1'] },
+          { key: 'to', values: ['\u05d0@example.com'], labels: ['to'] },
+          { key: 'subject', values: ['\u05e9\u05dc\u05d5\u05dd'] },
         ],
       },
     );
     try {
-      const row = () => view.container.querySelector('[data-mail-row="to"] dd')!;
-      const shown = () =>
-        [...row().querySelectorAll('[data-mail-value]')].map(
-          (value) => /p\d+/u.exec(value.textContent ?? '')?.[0],
-        );
-      expect(shown()).toEqual(['p0', 'p1', 'p2', 'p12', 'p15']);
-      expect(row().textContent).toContain('4 more in the full call');
-      const toggle = view.button('Show all 20')!;
-      expect(toggle.getAttribute('aria-expanded')).toBe('false');
-      await act(async () => toggle.click());
-      expect(shown()).toHaveLength(20);
-      expect(view.button('Show less')?.getAttribute('aria-expanded')).toBe('true');
+      for (const value of ['\u05d0\u05d1', '\u05d0@example.com', '\u05e9\u05dc\u05d5\u05dd'])
+        expect(
+          [...view.container.querySelectorAll('bdi')].some((node) => node.textContent === value),
+        ).toBe(true);
     } finally {
       await view.dispose();
     }

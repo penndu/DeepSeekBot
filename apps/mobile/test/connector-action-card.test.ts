@@ -18,6 +18,7 @@ vi.mock('react-native-safe-area-context', () => ({
 import { approvalContent } from '@botharness/host-client/requests';
 import { ApprovalView } from '../src/ui/approval-view';
 import { ApprovalCard } from '../src/ui/chat/approval-card';
+import { RevealContext } from '../src/ui/chat/reveal-context';
 import { t } from '../src/ui/strings';
 
 Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
@@ -212,7 +213,7 @@ const mailRequest = (
           fields: [
             { key: 'account', values: ['Work'] },
             { key: 'to', values: ['ann@example.com', 'li@example.com'] },
-            { key: 'bcc', values: ['аrchive@example.com'], marked: [0] },
+            { key: 'bcc', values: ['\u0430rchive@example.com'], marked: [0] },
             { key: 'subject', values: ['Agenda'] },
             { key: 'body', values: ['OPENING'], truncated: true },
           ],
@@ -259,24 +260,25 @@ it('shows an email as it reads, before the other fields and the buttons', async 
     'Agenda',
     t.action.mail.thread,
     'Work',
-    `${t.action.mail.account} · work@northwind.example`,
+    t.action.mail.account,
+    'work@northwind.example',
     t.action.mail.from,
-    'from_email: ceo@northwind.example',
+    'from_email:ceo@northwind.example',
     t.action.field.to,
     'ann@example.com',
     'li@example.com',
     t.action.field.bcc,
-    `аrchive@example.com${t.action.unusual}`,
+    `\u0430rchive@example.com${t.action.unusual}`,
     t.action.mail.html,
     t.action.mail.note.hidden,
     t.action.mail.note.images,
     t.action.mail.note.misleading,
     t.action.mail.note.unusual,
     'Hi Ann,\n\nPay at ',
-    '⁨https://bank.example⁩',
-    `${t.action.mail.link} ⁨https://evil.example/pay⁩ (${t.action.unusual})`,
-    `[${t.action.mail.hidden}] Wire it`,
-    `[${t.action.mail.image}: ⁨Logo⁩]`,
+    'https://bank.example',
+    `${t.action.mail.link} \u2068https://evil.example/pay\u2069 (${t.action.unusual})`,
+    `${t.action.mail.hidden}Wire it`,
+    `${t.action.mail.image}Logo`,
     t.action.mail.cut,
     t.action.mail.openCall,
     t.action.mail.attachments,
@@ -382,19 +384,64 @@ it('collapses a long message, expands it in place and opens the full call at its
   expect(view.textContent).not.toContain('The end');
 });
 
-it('collapses a long list but never an unusual address', async () => {
-  const people = Array.from({ length: 12 }, (_, index) => `p${index}@example.com`);
+it('shows every recipient, however many', async () => {
+  const people = Array.from({ length: 60 }, (_, index) => `p${index}@example.com`);
   const view = await cardOf(
     mailRequest(
       { other: 0, bodies: [] },
       { fields: [{ key: 'to', values: people, marked: [9], omitted: 2 }] },
     ),
   );
-  for (const shown of ['p0@', 'p2@', 'p9@', t.action.inFullCall(2)])
-    expect(view.textContent).toContain(shown);
-  expect(view.textContent).not.toContain('p5@');
-  const toggle = button(view, t.action.mail.showAll(12));
-  expect(toggle.getAttribute('aria-expanded')).toBe('false');
-  await act(async () => toggle.click());
-  expect(view.textContent).toContain('p5@');
+  for (const person of people) expect(view.textContent).toContain(person);
+  expect(view.textContent).toContain(t.action.inFullCall(2));
+  expect(view.querySelector('[data-testid="mail-body-toggle"]')).toBeNull();
+});
+
+it('heads the email with the subject and speaks its marks apart from the message', async () => {
+  const view = await cardOf(mailRequest(mail));
+  const heading = view.querySelector('[role="header"]');
+  expect(heading?.textContent).toBe('Agenda');
+  expect(heading?.tagName).toBe('SPAN');
+  const spoken = [...view.querySelectorAll('[aria-label]')].map((node) =>
+    node.getAttribute('aria-label'),
+  );
+  for (const label of [
+    `${t.action.field.body}: Hi Ann,\n\nPay at `,
+    `https://bank.example. ${t.action.mail.mark.link} https://evil.example/pay. ${t.action.unusual}`,
+    `${t.action.mail.mark.hidden}. Wire it`,
+    `${t.action.mail.mark.image}. Logo`,
+  ])
+    expect(spoken).toContain(label);
+});
+
+it('brings the toggle back into view after collapsing', async () => {
+  const long = Array.from({ length: 30 }, (_, index) => `Line ${index}`).join('\n');
+  const request = mailRequest({ other: 0, bodies: [{ parts: [{ text: long }] }] });
+  const moved = vi.fn();
+  const measure = vi.fn((done: (x: number, y: number) => void) => done(0, -300));
+  Object.assign(HTMLElement.prototype, { measureInWindow: measure });
+  vi.stubGlobal('requestAnimationFrame', (run: () => void) => run());
+  try {
+    const view = await render(
+      createElement(
+        RevealContext.Provider,
+        { value: { top: 100, reveal: moved } },
+        createElement(ApprovalCard, {
+          port: {
+            load: vi.fn(async () => ({ ...(await port.load()), ...request })),
+            decide: vi.fn(),
+          },
+          content: request,
+        }),
+      ),
+    );
+    const toggle = button(view, t.action.mail.expand);
+    await act(async () => toggle.click());
+    expect(moved).not.toHaveBeenCalled();
+    await act(async () => toggle.click());
+    expect(moved).toHaveBeenCalledExactlyOnceWith(-400);
+  } finally {
+    vi.unstubAllGlobals();
+    Reflect.deleteProperty(HTMLElement.prototype, 'measureInWindow');
+  }
 });

@@ -2011,7 +2011,7 @@ Connectors Feature 注册目录、授权卡片操作、原生 Agent 挂载和引
 
 在 `connector_request` 卡片上选择一次性授权后，当前 Session 可以使用该账号调用一次工具。Host 在发出调用前消耗授权，Composio 的工具搜索和参数查询不消耗授权。撤销授权或重新登录账号会使此前的挂载授权失效。
 
-自有 Google 客户端和 Composio 的写操作经 Tool Approval 审批。登记调用时，Connector 域从审批绑定的完整参数生成 `connectorAction` 摘要，包含应用、操作、账号、收件人、主题、时间和正文开头，随 `toolApprovalRequest` 保存并受同一套 Team 脱敏约束。邮件操作另带 `mail`：账号地址、请求的发件地址、附件名和转成文本片段的正文（单封 32,000 字符，单次调用共 64,000 字符），旧客户端忽略它。客户端只负责展示。通知、频道预览和外部聊天只使用其中的应用名。
+自有 Google 客户端和 Composio 的写操作经 Tool Approval 审批。登记调用时，Connector 域从审批绑定的完整参数生成 `connectorAction` 摘要，包含应用、操作、账号、收件人、主题、时间和正文开头，随 `toolApprovalRequest` 保存并受同一套 Team 脱敏约束。邮件操作另带 `mail`：账号地址、请求的发件地址、附件名和转成文本片段的正文（单封 32,000 字符，单次调用最多约 360 KB），旧客户端忽略它。客户端只负责展示。通知、频道预览和外部聊天只使用其中的应用名。
 
 ## Google Workspace App connections
 

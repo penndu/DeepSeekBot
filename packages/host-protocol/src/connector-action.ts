@@ -42,7 +42,15 @@ export interface ConnectorOthers {
   otherMore?: number;
 }
 
-export const CONNECTOR_MAIL_NOTES = ['hidden', 'images', 'styles', 'removed', 'source'] as const;
+export const CONNECTOR_MAIL_NOTES = [
+  'hidden',
+  'images',
+  'styles',
+  'marks',
+  'removed',
+  'source',
+  'broken',
+] as const;
 export type ConnectorMailNote = (typeof CONNECTOR_MAIL_NOTES)[number];
 
 export interface ConnectorMailPart {

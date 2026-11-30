@@ -17,7 +17,8 @@ import {
   VISIBLE,
   type Shown,
 } from './action-text.js';
-import { MAIL_SLUGS, MailBudget, MailFields, type MailClaim } from './mail-fields.js';
+import { MailBudget } from './mail-body.js';
+import { MAIL_SLUGS, MailFields, type MailClaim } from './mail-fields.js';
 import { ActionOthers as Others, keyName } from './action-others.js';
 import { record, normalized } from './action-args.js';
 import { composioBatchSlugs } from '../kernel/composio-tool-effects.js';

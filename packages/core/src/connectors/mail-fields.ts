@@ -6,10 +6,9 @@ import type {
 
 import { normalized, record } from './action-args.js';
 import { ActionOthers, keyName } from './action-others.js';
-import { addresses, BODY_LENGTH, line, plainText, unusualAddress, VISIBLE } from './action-text.js';
-import { mailBody, MAIL_TEXT, type MailFormat } from './mail-body.js';
+import { addresses, line, NAME_LENGTH, plainText, unusualAddress, VISIBLE } from './action-text.js';
+import type { MailBudget, MailFormat } from './mail-body.js';
 
-const SUMMARY_TEXT = 64_000;
 const VALUE_LIMIT = 100;
 const BODY_LIMIT = 10;
 const FILE_HEAD = 120;
@@ -27,17 +26,6 @@ const FILE_NAMES: ReadonlySet<string> = new Set(['name', 'filename']);
 const MAILBOX_KEY = 'userid';
 const FORMAT_KEY = 'ishtml';
 const THREAD_KEY = 'threadid';
-
-export class MailBudget {
-  #left = SUMMARY_TEXT;
-
-  body(raw: string, format: MailFormat): ConnectorMailBody {
-    const limit = Math.max(BODY_LENGTH, Math.min(MAIL_TEXT, this.#left));
-    const { body, used } = mailBody(raw, format, limit);
-    this.#left -= used;
-    return body;
-  }
-}
 
 export interface MailClaim {
   inside(name: string): MailClaim | undefined;
@@ -62,11 +50,17 @@ function fileName(value: string): { value: string; truncated: boolean } {
 }
 
 function list(
+  budget: MailBudget,
   found: readonly Listed[],
   marks: (value: string) => boolean,
   label: (sources: readonly string[]) => boolean,
 ): ConnectorMailList {
-  const listed = found.slice(0, VALUE_LIMIT);
+  const named = label(found.map(({ source }) => source));
+  const listed: Listed[] = [];
+  for (const item of found.slice(0, VALUE_LIMIT)) {
+    if (!budget.listed(item.value.length + (named ? NAME_LENGTH : 0))) break;
+    listed.push(item);
+  }
   const omitted = found.length - listed.length;
   const marked = listed.flatMap(({ value }, index) => (marks(value) ? [index] : []));
   return {
@@ -74,9 +68,7 @@ function list(
     ...(omitted === 0 ? {} : { omitted }),
     ...(found.some(({ truncated }) => truncated) ? { truncated: true as const } : {}),
     ...(marked.length === 0 ? {} : { marked }),
-    ...(label(found.map(({ source }) => source))
-      ? { labels: listed.map(({ source }) => keyName(source)) }
-      : {}),
+    ...(named ? { labels: listed.map(({ source }) => keyName(source)) } : {}),
   };
 }
 
@@ -162,27 +154,34 @@ export class MailFields {
   #bodyList(): ConnectorMailBody[] {
     const format = this.#format();
     const labelled = new Set(this.#bodies.map(({ path }) => path)).size > 1;
-    return this.#bodies.map(({ raw, path }) => ({
-      ...this.#budget.body(raw, format),
-      ...(labelled || !/^(?:message_)?body$/u.test(path) ? { label: keyName(path) } : {}),
-    }));
+    return this.#bodies.flatMap(({ raw, path }, index) => {
+      const body = this.#budget.body(raw, format, index === 0);
+      if (body === undefined) {
+        this.others.add(path);
+        return [];
+      }
+      const named = labelled || !/^(?:message_)?body$/u.test(path);
+      return [{ ...body, ...(named ? { label: keyName(path) } : {}) }];
+    });
   }
 
   list(): ConnectorMail {
     const identity = this.#identity === undefined ? undefined : line(this.#identity).value;
+    const bodies = this.#bodyList();
     return {
       ...this.others.list(),
       ...(identity === undefined || !VISIBLE.test(identity) ? {} : { identity }),
       ...(this.#from.length === 0
         ? {}
         : {
-            from: list(this.#from, unusualAddress, () => true),
+            from: list(this.#budget, this.#from, unusualAddress, () => true),
           }),
       ...(this.#files.length === 0 && this.#unnamed === 0
         ? {}
         : {
             attachments: {
               ...list(
+                this.#budget,
                 this.#files,
                 () => false,
                 (sources) => new Set(sources.map((source) => source.split(/[.[]/u, 1)[0])).size > 1,
@@ -191,7 +190,7 @@ export class MailFields {
             },
           }),
       ...(this.#reply ? { reply: true as const } : {}),
-      bodies: this.#bodyList(),
+      bodies,
     };
   }
 }
