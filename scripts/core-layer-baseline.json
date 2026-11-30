@@ -13,18 +13,9 @@
     },
     "packages/core/src/messaging/permissions/senders.ts": {
       "messaging -> cloud": 1
-    },
-    "packages/core/src/workspaces/tool-approval-actor.ts": {
-      "workspaces -> messaging": 1
     }
   },
   "cyclicImports": {
-    "packages/core/src/channels/card-context-live.ts": {
-      "channels -> workspaces": 1
-    },
-    "packages/core/src/channels/channel-message-validation.ts": {
-      "channels -> workspaces": 1
-    },
     "packages/core/src/channels/sqlite-store.message-payload.ts": {
       "channels -> messaging": 1
     },
@@ -33,9 +24,6 @@
     },
     "packages/core/src/cloud/provider.ts": {
       "cloud -> messaging": 1
-    },
-    "packages/core/src/marketplace/install-review.ts": {
-      "marketplace -> workspaces": 1
     },
     "packages/core/src/messaging/approval-messaging.ts": {
       "messaging -> channels": 1
@@ -46,20 +34,11 @@
     "packages/core/src/messaging/outbound-dm-mirror.ts": {
       "messaging -> channels": 2
     },
-    "packages/core/src/messaging/outbound.ts": {
-      "messaging -> telemetry": 1
-    },
     "packages/core/src/messaging/permissions/group-reception.ts": {
       "messaging -> channels": 1
     },
     "packages/core/src/messaging/permissions/senders.ts": {
       "messaging -> cloud": 1
-    },
-    "packages/core/src/telemetry/events.ts": {
-      "telemetry -> marketplace": 1
-    },
-    "packages/core/src/workspaces/tool-approval-actor.ts": {
-      "workspaces -> messaging": 1
     }
   }
 }
