@@ -199,64 +199,64 @@ async function scanOverflow(page) {
   });
 }
 
-async function keyboardWalk(page) {
-  const expected = await page.evaluate(
-    () =>
-      [
-        ...document.querySelectorAll('[data-gallery-case] :is(button, input, [tabindex="0"])'),
-      ].filter((element) => !element.disabled && element.tabIndex >= 0).length,
-  );
+async function clearFocus(page) {
   await page.evaluate(() => document.activeElement?.blur());
+}
+
+async function captureFocusState(page, options) {
+  await page.evaluate(
+    () => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done))),
+  );
+  return page.screenshot(options);
+}
+
+async function keyboardWalk(page) {
+  const controls = await page.evaluateHandle(() =>
+    [...document.querySelectorAll('[data-gallery-case] :is(button, input, [tabindex="0"])')].filter(
+      (element) => !element.disabled && element.tabIndex >= 0,
+    ),
+  );
+  const expected = await controls.evaluate((elements) => elements.length);
   const problems = [];
-  const seen = new Set();
-  for (let step = 0; step < expected + 5; step += 1) {
-    await page.keyboard.press('Tab');
-    const info = await page.evaluate(() => {
-      const element = document.activeElement;
-      if (!element || element === document.body) return null;
-      const box = element.getBoundingClientRect();
-      const name = element.getAttribute('aria-label') ?? element.textContent?.trim().slice(0, 30);
-      const caseId = element.closest('[data-gallery-case]')?.dataset.galleryCase ?? 'page';
-      return {
-        key: `${caseId}:${name}:${Math.round(box.left)}:${Math.round(box.top)}`,
-        label: `${caseId} "${name}"`,
-        visible: element.matches(':focus-visible'),
-        box: { x: box.left, y: box.top + window.scrollY, width: box.width, height: box.height },
-      };
-    });
-    if (!info || seen.has(info.key)) break;
-    seen.add(info.key);
-    const clip = {
-      x: Math.max(0, info.box.x - 4),
-      y: Math.max(0, info.box.y - 4),
-      width: info.box.width + 8,
-      height: info.box.height + 8,
-    };
-    const focused = await page.screenshot({
-      clip,
-      encoding: 'base64',
-      captureBeyondViewport: true,
-    });
-    await page.evaluate(() => document.activeElement?.blur());
-    const resting = await page.screenshot({
-      clip,
-      encoding: 'base64',
-      captureBeyondViewport: true,
-    });
-    await page.evaluate((key) => {
-      const match = [...document.querySelectorAll('[data-gallery-case] :is(button, input)')].find(
-        (element) => {
-          const box = element.getBoundingClientRect();
-          const name =
-            element.getAttribute('aria-label') ?? element.textContent?.trim().slice(0, 30);
-          const caseId = element.closest('[data-gallery-case]')?.dataset.galleryCase ?? 'page';
-          return `${caseId}:${name}:${Math.round(box.left)}:${Math.round(box.top)}` === key;
-        },
-      );
-      match?.focus({ focusVisible: true });
-    }, info.key);
-    if (!info.visible || focused === resting)
-      problems.push(`${info.label}: keyboard focus shows no visible focus ring`);
+  const seen = new Map();
+  try {
+    await clearFocus(page);
+    for (let step = 0; step < expected + 5 && seen.size < expected; step += 1) {
+      await page.keyboard.press('Tab');
+      const { index, visible } = await controls.evaluate((elements) => ({
+        index: elements.indexOf(document.activeElement),
+        visible: document.activeElement?.matches(':focus-visible'),
+      }));
+      if (index !== -1 && !seen.has(index)) seen.set(index, visible);
+    }
+    for (const [index, visible] of seen) {
+      const { label, clip } = await controls.evaluate((elements, index) => {
+        const element = elements[index];
+        element.scrollIntoView({ block: 'center', inline: 'nearest', behavior: 'instant' });
+        element.focus({ preventScroll: true, focusVisible: true });
+        const box = element.getBoundingClientRect();
+        const name = element.getAttribute('aria-label') ?? element.textContent?.trim().slice(0, 30);
+        const caseId = element.closest('[data-gallery-case]').dataset.galleryCase;
+        return {
+          label: `${caseId} "${name}"`,
+          clip: {
+            x: Math.max(0, box.left + window.scrollX - 4),
+            y: Math.max(0, box.top + window.scrollY - 4),
+            width: box.width + 8,
+            height: box.height + 8,
+          },
+        };
+      }, index);
+      const capture = { clip, encoding: 'base64', captureBeyondViewport: true };
+      const focused = await captureFocusState(page, capture);
+      await clearFocus(page);
+      const resting = await captureFocusState(page, capture);
+      if (!visible || focused === resting)
+        problems.push(`${label}: keyboard focus shows no visible focus ring`);
+    }
+  } finally {
+    await controls.dispose();
+    await clearFocus(page);
   }
   if (seen.size < expected)
     problems.push(`keyboard: Tab reached ${seen.size} of ${expected} controls`);
@@ -290,6 +290,7 @@ export async function run({ screenshots } = {}) {
     await page.waitForSelector('[data-gallery-case]');
     if (errors.length) problems.push(...errors.map((error) => `gallery: ${error}`));
     await page.mouse.move(0, 0);
+    await clearFocus(page);
     const cases = [];
     for (const section of await page.$$('[data-gallery-case]'))
       cases.push({
@@ -330,11 +331,13 @@ export async function run({ screenshots } = {}) {
         document.documentElement.style.zoom = String(value);
       }, zoom);
       problems.push(...overflowProblems(label, await scanOverflow(page)));
-      if (screenshots)
+      if (screenshots) {
+        await clearFocus(page);
         await page.screenshot({
           path: join(screenshots, `gallery-${label.replace(/\W+/gu, '-')}.png`),
           fullPage: true,
         });
+      }
     }
   } finally {
     await browser.close();
