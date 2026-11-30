@@ -94,12 +94,30 @@ export interface ComposioAccount {
 const SELECTOR_KEY = /^(?:connected)?accounts?(?:ids?|alias(?:es)?)?$/u;
 const ARGUMENT_SELECTOR_KEY = /^(?:account|connectedaccount(?:id)?)$/u;
 
+const ENTRY_KEYS: ReadonlySet<string> = new Set(['tool_slug', 'arguments']);
+const ENTRY_KEY_SHOWN = 60;
+
+function selectorKey(name: string, pattern: RegExp): boolean {
+  return pattern.test(name.toLowerCase().replace(/[^a-z]/gu, ''));
+}
+
 function selections(value: unknown, pattern: RegExp): unknown[] {
   return typeof value !== 'object' || value === null || Array.isArray(value)
     ? []
     : Object.entries(value).flatMap(([name, selection]) =>
-        pattern.test(name.toLowerCase().replace(/[^a-z]/gu, '')) ? [selection] : [],
+        selectorKey(name, pattern) ? [selection] : [],
       );
+}
+
+function batchEntryDenial(args: unknown): string | undefined {
+  if (typeof args !== 'object' || args === null || !('tools' in args)) return undefined;
+  const tools: unknown[] = Array.isArray(args.tools) ? args.tools : [];
+  const unknown = tools
+    .flatMap((entry) => (typeof entry === 'object' && entry !== null ? Object.keys(entry) : []))
+    .find((key) => !ENTRY_KEYS.has(key) && !selectorKey(key, SELECTOR_KEY));
+  return unknown === undefined
+    ? undefined
+    : `A tools entry has the unknown key ${JSON.stringify(unknown.slice(0, ENTRY_KEY_SHOWN))}; use only tool_slug, arguments and account, and put the tool's own fields in arguments.`;
 }
 
 export function composioEntryAccount<Account extends ComposioAccount>(
@@ -166,6 +184,8 @@ function composioCalls(
     !Array.isArray(args.tools)
   )
     throw new Error('COMPOSIO_MULTI_EXECUTE_TOOL needs a tools list.');
+  const denial = batchEntryDenial(args);
+  if (denial !== undefined) throw new Error(denial);
   const { tools } = args;
   return slugs.map((slug, index) => {
     const entry: unknown = tools[index];
@@ -198,6 +218,8 @@ export function connectorToolDenial(
     return name === COMPOSIO_EXECUTE_TOOL
       ? 'COMPOSIO_MULTI_EXECUTE_TOOL needs a tools list in which every entry names a tool_slug.'
       : `${raw} is not available to Bots; use COMPOSIO_SEARCH_TOOLS and COMPOSIO_MULTI_EXECUTE_TOOL.`;
+  const entryDenial = name === COMPOSIO_EXECUTE_TOOL ? batchEntryDenial(args) : undefined;
+  if (entryDenial !== undefined) return entryDenial;
   for (const slug of names) {
     const service = serviceFor(slug, services);
     if (service === undefined)
