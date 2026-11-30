@@ -24,7 +24,11 @@ const decidable = {
 let client: HostClient | undefined;
 afterEach(() => client?.stop());
 
-function connect(card: Record<string, unknown>, approval?: Record<string, unknown>) {
+function connect(
+  card: Record<string, unknown>,
+  approval?: Record<string, unknown>,
+  status = 'pending',
+) {
   const fake = new FakeHost();
   fake.answers.set('channelTimeline', () => ({
     ok: true,
@@ -50,7 +54,7 @@ function connect(card: Record<string, unknown>, approval?: Record<string, unknow
   }));
   fake.answers.set('toolApprovalStatus', () => ({
     ok: true,
-    value: { status: 'pending', ...(approval === undefined ? {} : { approval }) },
+    value: { status, ...(approval === undefined ? {} : { approval }) },
   }));
   const decisions: Array<Record<string, unknown>> = [];
   fake.answers.set('toolApprovalDecide', (args) => {
@@ -63,7 +67,7 @@ function connect(card: Record<string, unknown>, approval?: Record<string, unknow
     carrier: fake.carrier,
     timeoutMs: 200,
   });
-  return { client, decisions };
+  return { client, fake, decisions };
 }
 
 const card = (toolName: string, extra: Record<string, unknown> = {}) => ({
@@ -135,13 +139,26 @@ describe('a button on a notification that is already posted', () => {
     'never sends %s for a connector write',
     async (outcome) => {
       const { client: target, decisions } = connect(write);
-      await expect(decideFromNotification(target, ref, outcome)).rejects.toThrow();
+      expect(await decideFromNotification(target, ref, outcome)).toBe('review');
       expect(decisions).toEqual([]);
     },
   );
 
-  it('sends nothing when the card cannot be read', async () => {
+  it.each(['expired', 'stopped'])('reports a connector write that is %s', async (status) => {
+    const { client: target, decisions } = connect(write, undefined, status);
+    expect(await decideFromNotification(target, ref, 'allowed-once')).toBe('expired');
+    expect(decisions).toEqual([]);
+  });
+
+  it('asks for a review when the Host answers without a readable card', async () => {
     const { client: target, decisions } = connect({ masked: true });
+    expect(await decideFromNotification(target, ref, 'allowed-once')).toBe('review');
+    expect(decisions).toEqual([]);
+  });
+
+  it('fails, so another route can be tried, when the Host cannot be reached', async () => {
+    const { client: target, fake, decisions } = connect(write);
+    fake.up = false;
     await expect(decideFromNotification(target, ref, 'allowed-once')).rejects.toThrow();
     expect(decisions).toEqual([]);
   });

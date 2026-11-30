@@ -23,7 +23,9 @@ import {
   resolveWorkspaceFolder,
   type WorkspaceGrant,
 } from './bot-settings';
-import { MethodRefused, type HostClient } from './client';
+import type { HostClient } from './client';
+import { CredentialRefused, MethodRefused, Unreachable } from './client-errors';
+import type { HostCall } from './host-answer';
 import { decideConnectorRequestCall } from './connectors';
 import { readChannelTimeline, wireTimelineMessage } from './channel-messages';
 import { recordFeature } from './telemetry/features';
@@ -130,7 +132,7 @@ export function requestRef(item: HumanAttentionItem): RequestRef | undefined {
 const CONTEXT_AFTER = 50;
 
 async function readRequest(
-  client: HostClient,
+  client: HostCall,
   ref: RequestRef,
 ): Promise<{ request: TimelineMessage; later: TimelineMessage[] }> {
   const { page } = await readChannelTimeline(
@@ -147,7 +149,7 @@ async function readRequest(
   };
 }
 
-export async function loadApproval(client: HostClient, ref: RequestRef): Promise<ApprovalRequest> {
+export async function loadApproval(client: HostCall, ref: RequestRef): Promise<ApprovalRequest> {
   const [{ request, later }, { status, expiresAt, execution, shellSuggestions, approval }] =
     await Promise.all([
       readRequest(client, ref),
@@ -234,10 +236,7 @@ export interface QuickApproval {
   connectorApps?: string[];
 }
 
-export async function readQuickApproval(
-  client: HostClient,
-  ref: RequestRef,
-): Promise<QuickApproval> {
+export async function readQuickApproval(client: HostCall, ref: RequestRef): Promise<QuickApproval> {
   const request = await loadApproval(client, ref);
   const connectorApps = connectorWriteApps(request);
   return connectorApps === undefined
@@ -245,13 +244,30 @@ export async function readQuickApproval(
     : { allowed: false, connectorApps };
 }
 
+export type NotificationDecision = DecisionResult | 'review';
+
 export async function decideFromNotification(
   client: HostClient,
   ref: RequestRef,
   outcome: ApprovalChoice,
-): Promise<DecisionResult> {
-  if (outcome !== 'rejected' && connectorWriteApps(await loadApproval(client, ref)) !== undefined)
-    throw new Error('A connected app action is approved on its card.');
+): Promise<NotificationDecision> {
+  if (outcome !== 'rejected') {
+    try {
+      const request = await loadApproval(client, ref);
+      if (connectorWriteApps(request) !== undefined) {
+        if (request.status === 'pending') return 'review';
+        return request.status === 'stopped' ? 'expired' : request.status;
+      }
+    } catch (error) {
+      if (
+        error instanceof Unreachable ||
+        error instanceof CredentialRefused ||
+        error instanceof MethodRefused
+      )
+        throw error;
+      return 'review';
+    }
+  }
   return decideApproval(client, ref, outcome, 'notification');
 }
 

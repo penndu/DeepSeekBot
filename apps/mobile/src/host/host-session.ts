@@ -52,8 +52,7 @@ import { createPushSession, type PushStatus } from './push-session';
 import { notificationPreferences } from './native-notification-preferences';
 import { connectionMode } from './native-connection-mode';
 import { createDeviceAlerts } from './device-alerts';
-import { createQuickApprovals } from './quick-approvals';
-import { readQuickApproval } from '@botharness/host-client/requests';
+import { readQuickApproval, type RequestRef } from '@botharness/host-client/requests';
 import { alertBanners } from './alert-banners';
 import { attentionFocus, dmChannel } from './attention-focus';
 import { createConnectionLifetime } from './connection-lifetime';
@@ -132,30 +131,8 @@ function publishFeeds(): void {
 }
 
 const localAlerts = connectionMode.supported || Platform.OS === 'ios';
-const quickApprovals = createQuickApprovals(readQuickApproval);
-const alertItems = (host: ConnectedHost) =>
-  host.attention.status === 'ready' && !host.attention.stale
-    ? host.attention.notificationItems
-    : undefined;
 const deviceAlerts = createDeviceAlerts(connectionMode, {
   ready: notificationPreferences.ready,
-  prepare: () =>
-    quickApprovals.prepare(() =>
-      connectionMode.supported &&
-      notificationPreferences.getSnapshot().preferences?.approval === true
-        ? feeds
-            .filter(
-              (host) =>
-                host.snapshot.connection.status === 'connected' &&
-                deviceAlerts.hostEnabled(host.saved.hostId),
-            )
-            .map((host) => ({
-              hostId: host.saved.hostId,
-              client: host.client,
-              items: alertItems(host),
-            }))
-        : [],
-    ),
   failed: () => connectionMode.reportAlertFailure(),
   read: () => {
     const preferences = notificationPreferences.getSnapshot().preferences;
@@ -170,14 +147,25 @@ const deviceAlerts = createDeviceAlerts(connectionMode, {
           hostName: host.saved.hostName,
           language: locale,
           connected: host.snapshot.connection.status === 'connected',
-          items: alertItems(host),
+          items:
+            host.attention.status === 'ready' && !host.attention.stale
+              ? host.attention.notificationItems
+              : undefined,
           foreground: AppState.currentState === 'active',
           approvalsEnabled: enabled,
           botName: (slug: string) =>
             host.snapshot.roster?.bots.find((bot) => bot.slug === slug)?.displayName,
           approvalText: t.localApprovalText,
           approvalAppsText: t.localApprovalAppsText,
-          quickApproval: (item) => quickApprovals.get(host.saved.hostId, item),
+          ...(connectionMode.supported && connectionMode.getSnapshot().running
+            ? {
+                readApproval: (ref: RequestRef, signal: AbortSignal) =>
+                  readQuickApproval(
+                    { call: (method, args) => host.client.call(method, args, { signal }) },
+                    ref,
+                  ),
+              }
+            : {}),
           untitledSession: t.hostSessions.untitled,
           ...(preferences ? { preferences } : {}),
           quietChannelIds: quietChannels.get(host.saved.hostId),

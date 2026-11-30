@@ -1,50 +1,61 @@
-import type { HumanAttentionItem } from '@botharness/host-protocol/wire';
-import { requestRef, type QuickApproval, type RequestRef } from '@botharness/host-client/requests';
+import type { QuickApproval } from '@botharness/host-client/requests';
 
-const WAIT_MS = 5_000;
+const WAIT_MS = 1_000;
+const CONCURRENT_READS = 4;
 
-interface QuickApprovalSource<Client> {
-  hostId: string;
-  client: Client;
-  items: readonly HumanAttentionItem[] | undefined;
+type ReadApproval = (signal: AbortSignal) => Promise<QuickApproval>;
+
+interface Entry {
+  value: QuickApproval | 'reading' | undefined;
 }
 
-export function createQuickApprovals<Client>(
-  load: (client: Client, ref: RequestRef) => Promise<QuickApproval>,
-  waitMs = WAIT_MS,
-) {
-  const known = new Map<string, QuickApproval | undefined>();
-  const key = (hostId: string, item: HumanAttentionItem) => JSON.stringify([hostId, item.id]);
-  const read = async (client: Client, item: HumanAttentionItem) => {
-    const ref = requestRef(item);
-    if (ref === undefined) return undefined;
-    let timer: ReturnType<typeof setTimeout> | undefined;
-    const late = new Promise<undefined>((resolve) => {
-      timer = setTimeout(() => resolve(undefined), waitMs);
-    });
-    return Promise.race([load(client, ref).catch(() => undefined), late]).finally(() =>
-      clearTimeout(timer),
-    );
+export function createQuickApprovals(changed: () => void) {
+  const hosts = new Map<string, Map<string, Entry>>();
+  const waiting: Array<() => void> = [];
+  let active = 0;
+  const drain = () => {
+    while (active < CONCURRENT_READS && waiting.length > 0) waiting.shift()!();
+  };
+  const start = (entry: Entry, read: ReadApproval) => {
+    const controller = new AbortController();
+    const until = Date.now() + WAIT_MS;
+    let started = false;
+    const settle = (value?: QuickApproval) => {
+      if (entry.value !== 'reading') return;
+      entry.value = value;
+      clearTimeout(deadline);
+      controller.abort();
+      if (started) active--;
+      else waiting.splice(waiting.indexOf(run), 1);
+      drain();
+      changed();
+    };
+    const run = () => {
+      if (Date.now() >= until) return settle();
+      started = true;
+      active++;
+      read(controller.signal).then(settle, () => settle());
+    };
+    const deadline = setTimeout(settle, WAIT_MS);
+    waiting.push(run);
+    drain();
   };
   return {
-    async prepare(sources: () => readonly QuickApprovalSource<Client>[]): Promise<void> {
-      for (;;) {
-        const live = sources().flatMap(({ hostId, client, items }) =>
-          (items ?? [])
-            .filter((item) => item.kind === 'tool-approval')
-            .map((item) => ({ id: key(hostId, item), client, item })),
-        );
-        const ids = new Set(live.map(({ id }) => id));
-        for (const id of known.keys()) if (!ids.has(id)) known.delete(id);
-        const missing = live.filter(({ id }) => !known.has(id));
-        if (missing.length === 0) return;
-        await Promise.all(
-          missing.map(async ({ id, client, item }) => {
-            known.set(id, await read(client, item));
-          }),
-        );
+    get(hostId: string, itemId: string, read?: ReadApproval): Entry['value'] {
+      const known = hosts.get(hostId) ?? new Map<string, Entry>();
+      hosts.set(hostId, known);
+      let entry = known.get(itemId);
+      if (entry === undefined && read !== undefined) {
+        entry = { value: 'reading' };
+        known.set(itemId, entry);
+        start(entry, read);
       }
+      return entry?.value;
     },
-    get: (hostId: string, item: HumanAttentionItem) => known.get(key(hostId, item)),
+    keep(hostId: string, itemIds: ReadonlySet<string>): void {
+      const known = hosts.get(hostId);
+      for (const id of known?.keys() ?? []) if (!itemIds.has(id)) known!.delete(id);
+    },
+    forget: (hostId: string) => void hosts.delete(hostId),
   };
 }

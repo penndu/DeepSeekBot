@@ -3,8 +3,9 @@ import {
   type HumanAttentionItem,
 } from '@botharness/host-protocol/wire';
 import type { PushKind, PushPreferences } from '@botharness/host-client/push';
-import type { QuickApproval } from '@botharness/host-client/requests';
+import { requestRef, type QuickApproval, type RequestRef } from '@botharness/host-client/requests';
 import { APPROVAL_ONCE_CATEGORY } from './push-actions';
+import { createQuickApprovals } from './quick-approvals';
 
 const kinds: Record<string, PushKind> = {
   'tool-approval': 'approval',
@@ -70,7 +71,12 @@ export interface AlertSnapshot {
 
 function clip(text: string): string {
   const flat = text.replace(/\s+/gu, ' ').trim();
-  return flat.length <= 140 ? flat : `${flat.slice(0, 139).trimEnd()}…`;
+  return flat.length <= 140
+    ? flat
+    : `${flat
+        .slice(0, 139)
+        .replace(/\p{Cs}$/u, '')
+        .trimEnd()}…`;
 }
 
 export interface DeviceAlertPort {
@@ -97,7 +103,7 @@ export interface DeviceAlertInput {
   botName(slug: string): string | undefined;
   approvalText: string;
   approvalAppsText?(apps: string): string;
-  quickApproval?(item: HumanAttentionItem): QuickApproval | undefined;
+  readApproval?(ref: RequestRef, signal: AbortSignal): Promise<QuickApproval>;
   untitledSession?: string;
   preferences?: PushPreferences;
   quietChannelIds?: readonly string[];
@@ -108,7 +114,6 @@ export interface DeviceAlertInput {
 
 interface DeviceAlertSource {
   ready: Promise<void>;
-  prepare?(): Promise<void>;
   read(): { hosts: DeviceAlertInput[]; approvalsEnabled: boolean; preferences?: PushPreferences };
   failed(): void;
 }
@@ -119,6 +124,10 @@ export function createDeviceAlerts(port: DeviceAlertPort, source?: DeviceAlertSo
   const hostEnabled = new Map<string, boolean>();
   const baselined = new Set<string>();
   const recovering = new Map<string, string>();
+  const live = new Set<string>();
+  const alerted = new Map<string, Set<string>>();
+  let invalidations = 0;
+  const quickApprovals = createQuickApprovals(() => owner.refresh());
   let batchSequence = 0;
   const nextBatch = () => `${port.recoverySession ?? 'legacy'}:${++batchSequence}`;
   let policyApplied: string | undefined;
@@ -141,7 +150,6 @@ export function createDeviceAlerts(port: DeviceAlertPort, source?: DeviceAlertSo
           await source.ready;
           while (pending) {
             pending = false;
-            await source.prepare?.();
             const snapshot = source.read();
             const hosts = snapshot.hosts.filter((host) => !removed.has(host.hostId));
             await owner.syncHosts(
@@ -203,6 +211,8 @@ export function createDeviceAlerts(port: DeviceAlertPort, source?: DeviceAlertSo
     },
     invalidate(): void {
       applied.clear();
+      live.clear();
+      invalidations++;
     },
     async update(input: DeviceAlertInput, batch = nextBatch()): Promise<void> {
       const ready = input.connected && input.items !== undefined && input.policyReady !== false;
@@ -210,6 +220,9 @@ export function createDeviceAlerts(port: DeviceAlertPort, source?: DeviceAlertSo
       const pending = (ready ? input.items! : []).filter((item) => pushKind(item) !== undefined);
       const extended = input.preferences !== undefined;
       const silent: string[] = [];
+      const ids = new Set(pending.map((item) => item.id));
+      if (ready) quickApprovals.keep(input.hostId, ids);
+      const started = invalidations;
       const snapshot: AlertSnapshot = {
         hostId: input.hostId,
         ...(port.recoverySession === undefined
@@ -276,15 +289,32 @@ export function createDeviceAlerts(port: DeviceAlertPort, source?: DeviceAlertSo
             ];
           }
           const sender = input.botName(item.botSlug) ?? item.botSlug;
-          const quick = item.kind === 'tool-approval' ? input.quickApproval?.(item) : undefined;
-          const apps = clip(quick?.connectorApps?.join(', ') ?? '');
+          const ref = item.kind === 'tool-approval' ? requestRef(item) : undefined;
+          const { readApproval } = input;
+          const holds =
+            ref !== undefined &&
+            readApproval !== undefined &&
+            live.has(input.hostId) &&
+            !input.foreground &&
+            alerted.get(input.hostId)?.has(item.id) !== true;
+          const known =
+            ref === undefined
+              ? undefined
+              : quickApprovals.get(
+                  input.hostId,
+                  item.id,
+                  holds ? (signal) => readApproval(ref, signal) : undefined,
+                );
+          if (known === 'reading' && holds) return [];
+          const quick = known === 'reading' ? undefined : known;
+          const apps = quick?.connectorApps?.join(', ') ?? '';
           const body =
             kind === 'private-input'
               ? (input.text?.[kind] ?? '')
               : kind === 'reply'
                 ? clip(item.summary)
                 : apps !== '' && input.approvalAppsText !== undefined
-                  ? input.approvalAppsText(apps)
+                  ? clip(input.approvalAppsText(apps))
                   : (input.text?.[kind] ?? input.approvalText);
           return [
             {
@@ -311,6 +341,7 @@ export function createDeviceAlerts(port: DeviceAlertPort, source?: DeviceAlertSo
       };
       await serialize(async () => {
         if (removed.has(input.hostId)) return;
+        if (!ready) live.delete(input.hostId);
         const key = JSON.stringify({
           ...snapshot,
           ...(snapshot.recovery ? { recovery: { ...snapshot.recovery, batch: undefined } } : {}),
@@ -319,6 +350,12 @@ export function createDeviceAlerts(port: DeviceAlertPort, source?: DeviceAlertSo
         await port.reconcile(snapshot);
         baselined.add(input.hostId);
         applied.set(input.hostId, key);
+        if (!ready) return;
+        const before = [...(alerted.get(input.hostId) ?? [])].filter((id) => ids.has(id));
+        const sent = snapshot.alerts.map((alert) => alert.data.itemId);
+        alerted.set(input.hostId, new Set([...before, ...sent]));
+        if (!input.approvalsEnabled) live.delete(input.hostId);
+        else if (started === invalidations) live.add(input.hostId);
       });
     },
     forget(hostId: string): Promise<void> {
@@ -327,6 +364,9 @@ export function createDeviceAlerts(port: DeviceAlertPort, source?: DeviceAlertSo
       hostEnabled.delete(hostId);
       baselined.delete(hostId);
       recovering.delete(hostId);
+      live.delete(hostId);
+      alerted.delete(hostId);
+      quickApprovals.forget(hostId);
       policyApplied = undefined;
       return serialize(() => port.forget(hostId));
     },
