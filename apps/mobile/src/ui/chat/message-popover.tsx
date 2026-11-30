@@ -1,7 +1,6 @@
 import { MessageMenuHeader } from './message-turn-targets';
 import { Pressable } from '../primitives/press';
-import { RowIcon } from '../primitives/row-icon';
-import { Fragment, useRef, useState, type ReactNode } from 'react';
+import { useRef, useState, type ReactNode } from 'react';
 import { Modal, Platform, ScrollView, View, useWindowDimensions } from 'react-native';
 import Animated, { withSpring, type EntryExitAnimationFunction } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -13,17 +12,21 @@ import {
   type MessageAttachment,
 } from '@botharness/host-client/conversation';
 import { spring } from '../design/motion';
-import { clampScaledIconSize } from '../design/scaled-icon-size';
-import { edge, radius, space } from '../design/tokens';
+import { edge, materialMenu, radius, space } from '../design/tokens';
 import { glassShadow, useDesignTheme, type DesignTheme } from '../design/theme';
 import { Text } from '../primitives/text';
-import { ChevronRightIcon, CopyIcon, ShareIcon } from '../shell/icons';
 import { useStrings } from '../strings';
 import { BubbleBody } from './message-bubble';
 import { MessageAttachmentPicker } from './message-attachment-picker';
 import { placeMenu, type Rect } from './menu-placement';
 import {
-  actionId,
+  inlineReactions,
+  MessageMenuList,
+  menuRowHeight,
+  reactionMenuWidth,
+} from './message-menu-list';
+import type { ReactionChoice } from './message-menu-list';
+import {
   dismissQueue,
   menuLabel,
   menuReactions,
@@ -31,7 +34,6 @@ import {
   messageMenuActions,
   runAction,
   type MessageActionsProps,
-  type MessageMenuAction,
   type MessageMenuTarget,
 } from './message-sheet';
 
@@ -44,10 +46,6 @@ export {
   type MessageMenuTarget,
 } from './message-sheet';
 
-function menuRowHeight(theme: DesignTheme) {
-  return Math.max(theme.touch, theme.type.body.line * theme.fontScale + space.x3 * 2);
-}
-
 export function menuSizes(theme: DesignTheme, rows: number, reactions: boolean) {
   return {
     bar: reactions ? theme.touch + space.x2 * 2 : 0,
@@ -57,7 +55,7 @@ export function menuSizes(theme: DesignTheme, rows: number, reactions: boolean) 
       space.x2 +
       rows * menuRowHeight(theme) +
       Math.max(0, rows - 1) * edge.hairline,
-    menuWidth: theme.touch * 5,
+    menuWidth: inlineReactions() ? materialMenu.width : theme.touch * 5,
     islandWidth:
       MENU_REACTIONS.length * theme.touch + (MENU_REACTIONS.length - 1) * space.x1 + space.x2 * 2,
   };
@@ -139,33 +137,6 @@ function ReactionIsland({
   );
 }
 
-function ActionIcon({
-  action,
-  color,
-  size,
-}: {
-  action: MessageMenuAction;
-  color: string;
-  size: number;
-}) {
-  return action.key === 'feedback' ||
-    action.key === 'select' ||
-    action.key === 'download' ||
-    action.key === 'attachments' ? (
-    <RowIcon
-      name={action.key === 'attachments' ? 'download' : action.key}
-      color={color}
-      size={size}
-    />
-  ) : action.key === 'open' ? (
-    <ChevronRightIcon color={color} size={size} />
-  ) : action.key === 'copy' || action.key === 'select-copy' ? (
-    <CopyIcon color={color} size={size} />
-  ) : (
-    <ShareIcon color={color} size={size} />
-  );
-}
-
 export function MessageActions({
   target,
   catalog,
@@ -221,6 +192,18 @@ export function MessageActions({
   );
 }
 
+function reactionChoices(
+  message: ConversationMessage,
+  t: ReturnType<typeof useStrings>,
+): ReactionChoice[] {
+  const mine = new Set((message.reactions ?? []).filter(reactedByMe).map((r) => r.emoji));
+  return MENU_REACTIONS.map((emoji) => ({
+    emoji,
+    checked: mine.has(emoji),
+    label: mine.has(emoji) ? t.unreact(emoji) : t.react(emoji),
+  }));
+}
+
 function MessageMenu({
   target,
   catalog,
@@ -258,6 +241,7 @@ function MessageMenu({
   const previewAnchor = activity
     ? { ...anchor, x: space.x4, width: screen - space.x4 * 2, height: previewHeight }
     : anchor;
+  const previewWidth = Math.ceil(previewAnchor.width) + 1;
   const human = message.author === 'human';
   const actions = messageMenuActions(
     message,
@@ -268,8 +252,13 @@ function MessageMenu({
   );
   const reactions = menuReactions(target, readOnly);
   const time = menuTime(message.at, new Date());
-  const hasMenu = time !== '' || actions.length > 0 || message.turnTargets !== undefined;
-  const sizes = menuSizes(theme, actions.length, reactions);
+  const listReactions = inlineReactions();
+  const hasMenu =
+    (reactions && listReactions) ||
+    time !== '' ||
+    actions.length > 0 ||
+    message.turnTargets !== undefined;
+  const sizes = menuSizes(theme, actions.length, reactions && !listReactions);
   const top = insets.top + space.x3;
   const bottom = height - insets.bottom - space.x3;
   const maxMenuHeight = Math.max(theme.touch, bottom - top - sizes.bar - space.x3 * 2);
@@ -282,10 +271,15 @@ function MessageMenu({
     gap: space.x3,
   });
   const islandWidth = Math.min(sizes.islandWidth, screen - space.x4 * 2);
+  const reactionWidth =
+    reactions && listReactions ? reactionMenuWidth(theme, screen - space.x4 * 2) : 0;
   const menuWidth = Math.min(
-    message.turnTargets === undefined
-      ? sizes.menuWidth
-      : Math.max(sizes.menuWidth, sizes.islandWidth),
+    Math.max(
+      reactionWidth,
+      message.turnTargets === undefined
+        ? sizes.menuWidth
+        : Math.max(sizes.menuWidth, listReactions ? 0 : sizes.islandWidth),
+    ),
     screen - space.x4 * 2,
   );
   const android = Platform.OS === 'android';
@@ -296,7 +290,6 @@ function MessageMenu({
       : { backgroundColor: theme.layer.sheet.fill, boxShadow: glassShadow(theme.scheme) }),
     overflow: 'hidden' as const,
   };
-  const rowFill = android ? theme.layer.raised : theme.layer.sheet;
   return (
     <View style={{ flex: 1, backgroundColor: theme.scrim }}>
       <Pressable
@@ -318,7 +311,7 @@ function MessageMenu({
         pointerEvents="box-none"
         style={{ flex: 1 }}
       >
-        {reactions ? (
+        {reactions && !listReactions ? (
           <Pop
             from="bottom"
             style={{
@@ -345,7 +338,7 @@ function MessageMenu({
             position: 'absolute',
             top: place.bubbleTop,
             left: previewAnchor.x,
-            width: previewAnchor.width,
+            width: previewWidth,
           }}
         >
           {activity ? (
@@ -364,7 +357,11 @@ function MessageMenu({
             <BubbleBody
               message={message}
               group={group}
-              fill={{ maxWidth: '100%', width: anchor.width, maxHeight: place.bubbleHeight }}
+              fill={{
+                maxWidth: '100%',
+                width: previewWidth,
+                ...(place.bubbleHeight < anchor.height ? { maxHeight: place.bubbleHeight } : {}),
+              }}
             />
           )}
         </View>
@@ -377,88 +374,45 @@ function MessageMenu({
               left: sideOffset(previewAnchor, human, menuWidth, screen),
               width: menuWidth,
               borderRadius: radius.lg,
+              ...(android ? { backgroundColor: 'transparent' } : {}),
             }}
           >
             <ScrollView
               style={{ maxHeight: maxMenuHeight }}
               onContentSizeChange={(_width, contentHeight) => setMenuHeight(contentHeight)}
             >
-              {message.turnTargets !== undefined ? (
-                <View
-                  style={{
-                    paddingHorizontal: space.x5,
-                    paddingTop: space.x4,
-                    paddingBottom: space.x2,
-                  }}
-                >
-                  <MessageMenuHeader time={time} targets={message.turnTargets} catalog={catalog} />
-                </View>
-              ) : time === '' ? null : (
-                <Text
-                  testID="message-menu-time"
-                  variant="meta"
-                  tone="muted"
-                  style={{
-                    paddingHorizontal: space.x5,
-                    paddingTop: space.x4,
-                    paddingBottom: space.x2,
-                  }}
-                >
-                  {time}
-                </Text>
-              )}
-              {actions.map((action, index) => (
-                <Fragment key={actionId(action)}>
-                  {index === 0 ? null : (
-                    <View
-                      style={{
-                        height: edge.hairline,
-                        marginLeft: space.x5,
-                        backgroundColor: rowFill.divider,
-                      }}
+              <MessageMenuList
+                width={menuWidth}
+                time={time}
+                header={
+                  message.turnTargets === undefined ? undefined : (
+                    <MessageMenuHeader
+                      time={time}
+                      targets={message.turnTargets}
+                      catalog={catalog}
                     />
-                  )}
-                  <Pressable
-                    accessibilityRole="button"
-                    accessibilityLabel={action.label}
-                    onPress={() => {
-                      runAction(action, message, {
-                        onCopy,
-                        onSelectCopy,
-                        onShareText,
-                        onShareAttachment,
-                        onChooseAttachments,
-                        onOpen,
-                        onFeedback: target.actions?.feedback,
-                        onSelect: target.actions?.select,
-                      });
-                      onClose();
-                    }}
-                    style={({ pressed }) => ({
-                      minHeight: theme.touch,
-                      paddingVertical: space.x3,
-                      flexDirection: android ? 'row-reverse' : 'row',
-                      alignItems: 'center',
-                      gap: space.x4,
-                      paddingHorizontal: space.x5,
-                      backgroundColor: pressed ? rowFill.pressed : rowFill.fill,
-                    })}
-                  >
-                    <Text numberOfLines={theme.largeText ? undefined : 1} style={{ flex: 1 }}>
-                      {action.label}
-                    </Text>
-                    <ActionIcon
-                      action={action}
-                      color={theme.color.fg}
-                      size={clampScaledIconSize(
-                        theme.type.title.line,
-                        theme.fontScale,
-                        theme.touch,
-                      )}
-                    />
-                  </Pressable>
-                </Fragment>
-              ))}
+                  )
+                }
+                actions={actions}
+                reactions={reactions ? reactionChoices(message, t) : []}
+                onAction={(action) => {
+                  runAction(action, message, {
+                    onCopy,
+                    onSelectCopy,
+                    onShareText,
+                    onShareAttachment,
+                    onChooseAttachments,
+                    onOpen,
+                    onFeedback: target.actions?.feedback,
+                    onSelect: target.actions?.select,
+                  });
+                  onClose();
+                }}
+                onReact={(emoji, active) => {
+                  onReact(message, emoji, active);
+                  onClose();
+                }}
+              />
             </ScrollView>
           </Pop>
         ) : null}

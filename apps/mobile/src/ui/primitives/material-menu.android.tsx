@@ -142,12 +142,23 @@ export function MaterialMenu({
   );
 }
 
+const headerPadding = padding(
+  materialMenu.horizontalPadding,
+  materialMenu.verticalPadding,
+  materialMenu.horizontalPadding,
+  materialMenu.verticalPadding,
+);
+
 export function MaterialMenuGroup({
   items,
   header,
+  headerTestID = 'material-menu-header',
+  children,
 }: {
   items: readonly MaterialMenuItem[];
-  header?: string | undefined;
+  header?: string | ReactElement | undefined;
+  headerTestID?: string;
+  children?: ReactNode;
 }) {
   const theme = useDesignTheme();
   return (
@@ -155,20 +166,15 @@ export function MaterialMenuGroup({
       containerColor={theme.color.elevated}
       modifiers={[fillMaxWidth(), testID('action-menu-group')]}
     >
-      {header === undefined ? null : (
+      {header === undefined ? null : typeof header !== 'string' ? (
+        <RNHostView matchContents={{ vertical: true }} modifiers={[fillMaxWidth(), headerPadding]}>
+          {header}
+        </RNHostView>
+      ) : (
         <Text
           color={theme.color.muted}
           style={{ typography: 'titleSmall' }}
-          modifiers={[
-            fillMaxWidth(),
-            testID('material-menu-header'),
-            padding(
-              materialMenu.horizontalPadding,
-              materialMenu.verticalPadding,
-              materialMenu.horizontalPadding,
-              materialMenu.verticalPadding,
-            ),
-          ]}
+          modifiers={[fillMaxWidth(), testID(headerTestID), headerPadding]}
         >
           {header}
         </Text>
@@ -267,6 +273,7 @@ export function MaterialMenuGroup({
           </SelectableDropdownMenuItem>
         );
       })}
+      {children}
     </DropdownMenuGroup>
   );
 }
