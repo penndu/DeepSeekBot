@@ -273,6 +273,24 @@ describe('connector action card', () => {
     }
   });
 
+  it('opens the whole call in one tap', async () => {
+    const long = { to: 'a@b.co', note: `${'x'.repeat(3000)} END`, list: Array(60).fill('row') };
+    const view = await card(message({ actions: [send({ other: 1 })], omitted: 0 }, long));
+    const plain = await card(message(undefined, long));
+    try {
+      await act(async () => view.button('View the full call')!.click());
+      expect(view.container.querySelector('pre')?.textContent).toBe(JSON.stringify(long));
+      expect(view.button('Show all')).toBeUndefined();
+      await act(async () =>
+        plain.container.querySelector<HTMLButtonElement>('.bh-request-summary')!.click(),
+      );
+      expect(plain.button('Show all')).toBeDefined();
+    } finally {
+      await view.dispose();
+      await plain.dispose();
+    }
+  });
+
   it('marks an address with unusual characters', async () => {
     const view = await card(
       message({
