@@ -1,4 +1,5 @@
 import {
+  connectorActionApps,
   INVISIBLE_CHARACTER,
   type ConnectorAction,
   type ConnectorActionFieldKey,
@@ -126,6 +127,16 @@ const PREVIEW_APPS: ReadonlyMap<string, string> = new Map([
 
 export function connectorPreviewSubject(toolName: string): string | undefined {
   return PREVIEW_APPS.get(toolName);
+}
+
+export function connectorWriteApps(request: {
+  toolName: string;
+  connectorAction?: ConnectorActionSummary;
+}): string[] | undefined {
+  if (request.connectorAction !== undefined) return connectorActionApps(request.connectorAction);
+  if (request.toolName === 'connector_request') return undefined;
+  const app = connectorPreviewSubject(request.toolName);
+  return app === undefined ? undefined : app === '' ? [] : [app];
 }
 
 const HIDDEN = new RegExp(`(?!\\n)${INVISIBLE_CHARACTER}`, 'gu');

@@ -62,7 +62,32 @@ vi.mock('../src/host/native-conversation-filter', async () => {
 vi.mock('@botharness/host-client/client', () => ({
   createHostClient: () => ({
     stop() {},
-    call: async () => {
+    call: async (method: string) => {
+      if (method === 'toolApprovalStatus') return { status: 'pending' };
+      if (method === 'channelTimeline')
+        return {
+          revision: 1,
+          page: {
+            entries: [
+              {
+                id: 'approval',
+                at: '2026-11-30T00:00:00Z',
+                author: { kind: 'bot', slug: 'helper' },
+                body: 'request',
+                toolApprovalRequest: {
+                  toolName: 'bash',
+                  role: 'orchestrator',
+                  cwd: '/qa',
+                  input: '{}',
+                },
+              },
+            ],
+            olderCursor: null,
+            newerCursor: null,
+            hasOlder: false,
+            hasNewer: false,
+          },
+        };
       fixture.approvals++;
       await fixture.approvalGate;
     },

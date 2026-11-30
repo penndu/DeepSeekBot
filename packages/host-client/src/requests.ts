@@ -10,6 +10,7 @@ import {
 } from './approval-readers';
 import { parseToolEffects } from '../../core/src/kernel/tool-effects-contract';
 import { approvalShellCommand } from './shared/approval-diff';
+import { connectorWriteApps } from './shared/connector-action';
 import {
   parseConnectorRequest,
   type ConnectorRequestChoice,
@@ -226,6 +227,32 @@ export async function decideApproval(
     if (now.status === 'pending') throw error;
     return now.status === 'stopped' ? 'expired' : now.status;
   }
+}
+
+export interface QuickApproval {
+  allowed: boolean;
+  connectorApps?: string[];
+}
+
+export async function readQuickApproval(
+  client: HostClient,
+  ref: RequestRef,
+): Promise<QuickApproval> {
+  const request = await loadApproval(client, ref);
+  const connectorApps = connectorWriteApps(request);
+  return connectorApps === undefined
+    ? { allowed: request.canDecide !== false }
+    : { allowed: false, connectorApps };
+}
+
+export async function decideFromNotification(
+  client: HostClient,
+  ref: RequestRef,
+  outcome: ApprovalChoice,
+): Promise<DecisionResult> {
+  if (outcome !== 'rejected' && connectorWriteApps(await loadApproval(client, ref)) !== undefined)
+    throw new Error('A connected app action is approved on its card.');
+  return decideApproval(client, ref, outcome, 'notification');
 }
 
 export async function decideConnectorRequest(

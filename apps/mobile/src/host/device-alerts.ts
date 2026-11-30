@@ -3,6 +3,8 @@ import {
   type HumanAttentionItem,
 } from '@botharness/host-protocol/wire';
 import type { PushKind, PushPreferences } from '@botharness/host-client/push';
+import type { QuickApproval } from '@botharness/host-client/requests';
+import { APPROVAL_ONCE_CATEGORY } from './push-actions';
 
 const kinds: Record<string, PushKind> = {
   'tool-approval': 'approval',
@@ -29,6 +31,7 @@ function pushKind(item: HumanAttentionItem): PushKind | undefined {
 export interface LocalApprovalAlert {
   title: string;
   body: string;
+  categoryId?: typeof APPROVAL_ONCE_CATEGORY;
   members?: string[];
   data: {
     v: 1;
@@ -65,6 +68,11 @@ export interface AlertSnapshot {
   quietChannelIds?: readonly string[];
 }
 
+function clip(text: string): string {
+  const flat = text.replace(/\s+/gu, ' ').trim();
+  return flat.length <= 140 ? flat : `${flat.slice(0, 139).trimEnd()}…`;
+}
+
 export interface DeviceAlertPort {
   recoverySession?: string | undefined;
   reconcile(snapshot: AlertSnapshot): Promise<void>;
@@ -88,6 +96,8 @@ export interface DeviceAlertInput {
   policyReady?: boolean;
   botName(slug: string): string | undefined;
   approvalText: string;
+  approvalAppsText?(apps: string): string;
+  quickApproval?(item: HumanAttentionItem): QuickApproval | undefined;
   untitledSession?: string;
   preferences?: PushPreferences;
   quietChannelIds?: readonly string[];
@@ -98,6 +108,7 @@ export interface DeviceAlertInput {
 
 interface DeviceAlertSource {
   ready: Promise<void>;
+  prepare?(): Promise<void>;
   read(): { hosts: DeviceAlertInput[]; approvalsEnabled: boolean; preferences?: PushPreferences };
   failed(): void;
 }
@@ -130,6 +141,7 @@ export function createDeviceAlerts(port: DeviceAlertPort, source?: DeviceAlertSo
           await source.ready;
           while (pending) {
             pending = false;
+            await source.prepare?.();
             const snapshot = source.read();
             const hosts = snapshot.hosts.filter((host) => !removed.has(host.hostId));
             await owner.syncHosts(
@@ -264,15 +276,16 @@ export function createDeviceAlerts(port: DeviceAlertPort, source?: DeviceAlertSo
             ];
           }
           const sender = input.botName(item.botSlug) ?? item.botSlug;
-          const preview = item.summary.replace(/\s+/gu, ' ').trim();
+          const quick = item.kind === 'tool-approval' ? input.quickApproval?.(item) : undefined;
+          const apps = clip(quick?.connectorApps?.join(', ') ?? '');
           const body =
             kind === 'private-input'
               ? (input.text?.[kind] ?? '')
               : kind === 'reply'
-                ? preview.length <= 140
-                  ? preview
-                  : `${preview.slice(0, 139).trimEnd()}…`
-                : (input.text?.[kind] ?? input.approvalText);
+                ? clip(item.summary)
+                : apps !== '' && input.approvalAppsText !== undefined
+                  ? input.approvalAppsText(apps)
+                  : (input.text?.[kind] ?? input.approvalText);
           return [
             {
               title:
@@ -280,6 +293,7 @@ export function createDeviceAlerts(port: DeviceAlertPort, source?: DeviceAlertSo
                   ? `#${item.channelName}`
                   : sender,
               body,
+              ...(quick?.allowed === true ? { categoryId: APPROVAL_ONCE_CATEGORY } : {}),
               data: {
                 v: 1,
                 hostId: input.hostId,
