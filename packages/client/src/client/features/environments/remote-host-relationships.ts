@@ -1,10 +1,10 @@
-import { pendingRelationshipEnrollmentSchema as pendingEnrollmentSchema } from '../../../../../core/src/devices/relationship-contract.js';
 import { relationshipListSchema } from '../../../../../core/src/devices/relationship-contract.js';
 import {
   enrollRelationshipClient,
   commitRelationshipEnrollment,
   cancelRelationshipEnrollment,
   updateRelationshipClientRoute,
+  relationshipClientPublicKey,
 } from '../../../../../core/src/devices/relationship-enrollment.js';
 import type { HostCarrier } from '@botharness/host-protocol/carrier';
 import type { SavedHost } from '@botharness/host-client/hosts';
@@ -15,12 +15,27 @@ import { releaseRemoteHostViewers } from '../../remote-host-viewer.js';
 import type { RemoteHosts } from '../../remote-hosts.js';
 import type { createRemoteHostEntries } from './remote-host-entries.js';
 import type { createRemoteHostRemoval } from './remote-host-removal.js';
-import { choiceSnapshot, readHosts, readAutomaticChoices } from './remote-host-saved.js';
+import {
+  choiceSnapshot,
+  readHosts,
+  readAutomaticChoices,
+  readPendingEnrollment,
+} from './remote-host-saved.js';
 import type { HostEntry, HostPairResult, HostStorage } from './remote-host-types.js';
 
 function committedHost(host: SavedHost & { relationshipEnrollment?: unknown }): SavedHost {
   const { relationshipEnrollment: _pending, ...saved } = host;
   return saved;
+}
+
+export function cancelHostEnrollment(host: SavedHost): Promise<void> | undefined {
+  const publicKey = relationshipClientPublicKey(host);
+  if (!host.relationshipId || !publicKey) return;
+  return cancelRelationshipEnrollment({
+    relationshipId: host.relationshipId,
+    publicKey,
+    request: (body) => relationshipRequest(body),
+  });
 }
 
 export function createRemoteHostRelationships(options: {
@@ -77,7 +92,7 @@ export function createRemoteHostRelationships(options: {
         const relationship = result.relationships.find(
           (item) => item.id === entry.host.relationshipId,
         );
-        const pending = pendingEnrollmentSchema.safeParse(entry.host).data?.relationshipEnrollment;
+        const pending = readPendingEnrollment(entry.host);
         if (pending && relationship?.state === 'active') {
           const state = await commitRelationshipEnrollment({
             relationshipId: entry.host.relationshipId,
@@ -181,7 +196,7 @@ export function createRemoteHostRelationships(options: {
           ...(privateRelay ? { privateRelay } : {}),
         });
         if (!updated.ok) throw new Error(updated.code);
-        const pending = pendingEnrollmentSchema.safeParse(current).data?.relationshipEnrollment;
+        const pending = readPendingEnrollment(current);
         return pending ? { ...updated.host, relationshipEnrollment: pending } : updated.host;
       }).catch((error) => {
         if (

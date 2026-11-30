@@ -1,11 +1,7 @@
-import {
-  cancelRelationshipEnrollment,
-  relationshipClientPublicKey,
-} from '../../../../../core/src/devices/relationship-enrollment.js';
 import { hostSettingsDrafts } from '../../host-settings-drafts.js';
-import { relationshipRequest } from '../../relationships.js';
 import { releaseRemoteHostViewers } from '../../remote-host-viewer.js';
 import type { RemoteHosts } from '../../remote-hosts.js';
+import { cancelHostEnrollment } from './remote-host-relationships.js';
 import type { createRemoteHostEntries } from './remote-host-entries.js';
 import type { HostEntry, HostStorage } from './remote-host-types.js';
 
@@ -53,13 +49,8 @@ export function createRemoteHostRemoval(options: {
       await forget(hostId, true);
       await releasing;
       await revoke(entry.host);
-      const publicKey = relationshipClientPublicKey(entry.host);
-      if (entry.host.relationshipId && publicKey)
-        await cancelRelationshipEnrollment({
-          relationshipId: entry.host.relationshipId,
-          publicKey,
-          request: (body) => relationshipRequest(body),
-        });
+      const cancellation = cancelHostEnrollment(entry.host);
+      if (cancellation) await cancellation;
     },
   };
 }

@@ -1,17 +1,13 @@
-import { pendingRelationshipEnrollmentSchema as pendingEnrollmentSchema } from '../../../../../core/src/devices/relationship-contract.js';
-import {
-  connectionOperationIndexSchema,
-  pendingConnectionSchema,
-} from '../../../../../core/src/devices/connection-operation.js';
 import { createHostClient, type HostClient } from '@botharness/host-client/client';
 import { isCustodyHandle, type SavedHost } from '@botharness/host-client/hosts';
 import { createInbox, type InboxSnapshot } from '@botharness/host-client/inbox';
 import type { HostCarrier } from '@botharness/host-protocol/carrier';
 import { createRemoteActivityProjection } from '../../remote-host-activity.js';
 import { createRemoteHostCredentials } from './remote-host-credentials.js';
-import { createRemoteHostOperations } from './remote-host-operations.js';
+import type { createRemoteHostOperations } from './remote-host-operations.js';
 import {
   choiceSnapshot,
+  readPendingEnrollment,
   readAutomaticChoices,
   readHosts,
   relationshipEnrollmentPending,
@@ -24,17 +20,6 @@ import type {
   RemoteHostCustody,
 } from './remote-host-types.js';
 
-const executionIndexSchema = connectionOperationIndexSchema.element
-  .extend({ record: pendingConnectionSchema.nullable().optional() })
-  .array()
-  .max(32);
-
-const { readExecutionHost, connectionOperations } = createRemoteHostOperations(
-  (value) => executionIndexSchema.parse(value),
-  (value) => pendingConnectionSchema.parse(value),
-);
-export { connectionOperations };
-
 const idleInbox: InboxSnapshot = { status: 'idle' };
 
 export function createRemoteHostEntries(options: {
@@ -43,11 +28,22 @@ export function createRemoteHostEntries(options: {
   carrier: HostCarrier;
   clients: Map<string, HostEntry>;
   listeners: ReadonlySet<() => void>;
+  readExecutionHost: ReturnType<typeof createRemoteHostOperations>['readExecutionHost'];
   publish(): void;
   onDetach(hostId: string): void;
   onRetire(hostId: string): void;
 }) {
-  const { storage, custody, carrier, clients, listeners, publish, onDetach, onRetire } = options;
+  const {
+    storage,
+    custody,
+    carrier,
+    clients,
+    listeners,
+    readExecutionHost,
+    publish,
+    onDetach,
+    onRetire,
+  } = options;
   const start = (entry: HostEntry): void => {
     if (relationshipEnrollmentPending(entry.host)) return;
     entry.client.start();
@@ -73,7 +69,7 @@ export function createRemoteHostEntries(options: {
       readAutomaticChoices,
       choiceSnapshot,
       preserveEnrollment(next, sealed) {
-        const pending = pendingEnrollmentSchema.safeParse(next).data?.relationshipEnrollment;
+        const pending = readPendingEnrollment(next);
         return pending ? Object.assign(sealed, { relationshipEnrollment: pending }) : sealed;
       },
     });

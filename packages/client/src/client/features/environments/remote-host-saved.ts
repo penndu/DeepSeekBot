@@ -28,8 +28,12 @@ export function readHosts(storage: HostStorage | undefined, strict = false): Sav
     return [];
   }
 }
+export function readPendingEnrollment(host: SavedHost) {
+  return pendingEnrollmentSchema.safeParse(host).data?.relationshipEnrollment;
+}
+
 export const relationshipEnrollmentPending = (host: SavedHost): boolean =>
-  pendingEnrollmentSchema.safeParse(host).data?.relationshipEnrollment !== undefined;
+  readPendingEnrollment(host) !== undefined;
 
 export function readAutomaticChoices(storage: HostStorage | undefined) {
   try {

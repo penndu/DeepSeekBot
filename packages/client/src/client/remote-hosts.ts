@@ -9,7 +9,11 @@ import type {
   PasswordSignInError,
 } from '@botharness/host-client/password-sign-in';
 import type { TeamResult } from '@botharness/host-protocol/team-invitation';
-import type { PendingConnection } from '../../../core/src/devices/connection-operation.js';
+import {
+  connectionOperationIndexSchema,
+  pendingConnectionSchema,
+  type PendingConnection,
+} from '../../../core/src/devices/connection-operation.js';
 import { hostLooks } from './host-looks.js';
 import { memberPage } from './member-page.js';
 import { forgetRemoteHost, sealRemoteHost } from './remote-custody.js';
@@ -44,10 +48,8 @@ import type {
   RemotePairTrust,
 } from './features/environments/remote-host-types.js';
 import { browserCarrier, browserImage } from './features/environments/remote-host-browser.js';
-import {
-  createRemoteHostEntries,
-  connectionOperations,
-} from './features/environments/remote-host-entries.js';
+import { createRemoteHostEntries } from './features/environments/remote-host-entries.js';
+import { createRemoteHostOperations } from './features/environments/remote-host-operations.js';
 import { createRemoteHostRelationships } from './features/environments/remote-host-relationships.js';
 import { createRemoteHostRemoval } from './features/environments/remote-host-removal.js';
 import {
@@ -154,6 +156,16 @@ export interface RemoteHosts {
   viewerClient(hostId: string): HostClient | undefined;
 }
 
+const executionIndexSchema = connectionOperationIndexSchema.element
+  .extend({ record: pendingConnectionSchema.nullable().optional() })
+  .array()
+  .max(32);
+
+const { readExecutionHost, connectionOperations } = createRemoteHostOperations(
+  (value) => executionIndexSchema.parse(value),
+  (value) => pendingConnectionSchema.parse(value),
+);
+
 export function createRemoteHosts(options: {
   custody?: RemoteHostCustody;
   connectionOperationLock?: <T>(name: string, run: () => Promise<T>) => Promise<T>;
@@ -246,6 +258,7 @@ export function createRemoteHosts(options: {
     clients,
     listeners,
     publish,
+    readExecutionHost,
     onDetach: conversations.detach,
     onRetire(hostId) {
       notifications.forget(hostId);
