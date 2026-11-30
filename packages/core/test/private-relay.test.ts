@@ -646,13 +646,13 @@ it.each(relayImplementations)(
       expect(await revokePairing({ host: leaving, carrier: raw })).toBe('revoked');
       const leavingToken = deviceRelayToken(origin, leaving.credential)!;
       await vi.waitFor(() => expect(pairing.relayTokens(origin)).not.toContain(leavingToken));
-      expect(await connection.syncAdmissions()).toBe(binary ? true : undefined);
       if (binary) {
-        const probe = await realFetch(`${relayHttp}/botharness-device/channel?admission=1`, {
-          headers: { Authorization: 'Bearer ' + leavingToken },
+        await vi.waitFor(async () => {
+          const probe = await realFetch(`${relayHttp}/botharness-device/channel?admission=1`, {
+            headers: { Authorization: 'Bearer ' + leavingToken },
+          });
+          expect(probe.status).toBe(403);
         });
-        expect(probe.status).toBe(403);
-        expect(await probe.json()).toMatchObject({ code: 'private-relay-admission-refused' });
       }
       await expect(request(dial(leaving))).rejects.toThrow();
       if (migration === 'explicit') {

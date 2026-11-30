@@ -53,20 +53,29 @@ it('answers an unpair on its own channel and ends every other one', async () => 
 });
 
 it('serves and answers nothing after the unpair reply', async () => {
-  const { f, connect } = await unpairFixture();
+  const { f, departures, connect } = await unpairFixture();
   try {
     const peer = await connect();
     const after: unknown[] = [];
-    peer.send(unpairRequest);
+    peer.send({ ...endpointRequest('started'), body: 'part-own' });
+    await vi.waitFor(() => expect(f.effects).toEqual(['part-own']));
+    await new Promise((resolve) => setTimeout(resolve, 100));
+    let left = false;
+    peer.send({ ...unpairRequest, path: `${unpairRequest.path}?source=settings` });
     peer.send({ type: 'ping', credit: 2 });
     peer.send(endpointRequest('after'));
     expect(await peer.next()).toMatchObject({ type: 'response', id: 'unpair' });
+    void departures[0]!.then(() => (left = true));
+    peer.socket.send('not a frame');
+    await new Promise((resolve) => setTimeout(resolve, 500));
+    expect(left).toBe(false);
     void peer.next().then((value) => after.push(value));
     const started = Date.now();
     await peer.closed;
     expect(Date.now() - started).toBeLessThan(4000);
     expect(after).toEqual([]);
-    expect(f.effects).toEqual([]);
+    expect(left).toBe(true);
+    expect(f.effects).toEqual(['part-own']);
   } finally {
     await f.close();
   }

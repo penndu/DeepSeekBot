@@ -1,5 +1,5 @@
 export const DEVICE_GATEWAY_PREFIX = '/botharness-device';
-export const UNPAIR_PATH = '/botharness-device/unpair';
+const UNPAIR_PATH = '/botharness-device/unpair';
 
 export function encryptedGatewayPathAllowed(path: string): boolean {
   if (
@@ -35,4 +35,8 @@ export function encryptedGatewayPathAllowed(path: string): boolean {
     name === UNPAIR_PATH ||
     name === '/botharness-device/devices/remove'
   );
+}
+
+export function isUnpair(path: string, method: string): boolean {
+  return method === 'POST' && path.split('?')[0] === UNPAIR_PATH;
 }

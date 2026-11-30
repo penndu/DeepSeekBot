@@ -585,10 +585,12 @@ it('updates same-route admission on the next encrypted dial and never carries it
 it.each([
   ['answers', 'revoked'],
   ['drops the channel after the request', 'unconfirmed'],
+  ['cannot take the request', 'unreachable'],
   ['refuses the channel', 'unreachable'],
 ] as const)('reports an unpair when the relay %s as %s', async (relay, outcome) => {
   const hostKey = randomBytes(32);
   let dials = 0;
+  let admitted = false;
   const raw = {
     request: vi.fn(async () => {
       throw new Error('offline');
@@ -613,12 +615,15 @@ it.each([
       queueMicrotask(events.open);
       return {
         send(wire: string) {
+          if (admitted && relay === 'cannot take the request') throw new Error('not open');
           const result = peer.receive(wire);
           if (result.reply) queueMicrotask(() => events.message(result.reply!));
           if (!result.message) return;
           const value = JSON.parse(result.message);
-          if (value.type === 'admit') reply({ type: 'admitted' });
-          else if (value.type === 'request' && relay === 'answers')
+          if (value.type === 'admit') {
+            admitted = true;
+            reply({ type: 'admitted' });
+          } else if (value.type === 'request' && relay === 'answers')
             reply({
               type: 'response',
               id: value.id,

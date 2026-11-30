@@ -24,7 +24,7 @@ import {
   type VoiceCallResult,
 } from '../voice/call-contract.js';
 import { decodeDirectOffer, DIRECT_PATH, type DirectResult } from './direct.js';
-import { APP_VERSION_HEADER } from './client-compat.js';
+import { appVersionHeader } from './client-compat.js';
 import { ADDRESS_ROUTE_SOURCE, deviceIceRoute, noisePeerHeaders } from './route-context.js';
 import { createAdmissionSlots, type AdmissionSlot } from './admission-slots.js';
 import { createPendingPairs } from './pending-pairs.js';
@@ -34,7 +34,7 @@ import {
   type ComputerUnlockOwner,
 } from '../../../computer/src/unlock-contract.js';
 import { dispatchComputerUnlock } from './computer-unlock-channel.js';
-import { encryptedGatewayPathAllowed, UNPAIR_PATH } from './encrypted-gateway-path.js';
+import { encryptedGatewayPathAllowed, isUnpair } from './encrypted-gateway-path.js';
 import type { CallChannelDiagnostic, CloseTrigger } from './call-channel-diagnostic.js';
 
 export type { CallChannelDiagnostic } from './call-channel-diagnostic.js';
@@ -51,13 +51,6 @@ function record(value: unknown): Record<string, unknown> {
     throw new Error('channel-message-invalid');
   return value as Record<string, unknown>;
 }
-function appVersionHeader(input: Record<string, unknown>): Record<string, string> {
-  const version = input['appVersion'];
-  return typeof version === 'string' && version.length <= 32 && /^[0-9A-Za-z.+-]+$/u.test(version)
-    ? { [APP_VERSION_HEADER]: version }
-    : {};
-}
-
 let nextCallChannel = 0;
 
 type DeviceSignIn = (
@@ -601,8 +594,7 @@ export function createEncryptedGateway(options: {
         /\/(?:computer|browser|voice|direct)(?:\/|$)/u.test(path)
       )
         throw new Error('remote-access/denied');
-      if (path === UNPAIR_PATH && method === 'POST' && !credential?.startsWith('member.'))
-        return unpair(id);
+      if (isUnpair(path, method) && !credential?.startsWith('member.')) return unpair(id);
       if (path === `/botharness-device${LOCAL_VIDEO_PATH}`) return video(id, input);
       if (path === `/botharness-device${VOICE_CALL_PATH}`) return call(id, input);
       if (path === `/botharness-device${DIRECT_PATH}`) return direct(id, input);
@@ -649,7 +641,7 @@ export function createEncryptedGateway(options: {
                 body: Buffer.concat(chunks).toString('base64'),
               });
           });
-          response.on('error', () => close('request-failed'));
+          response.on('error', () => sealed || close('request-failed'));
         },
       );
       const cancel = () => upstream.destroy();
@@ -896,6 +888,7 @@ export function createEncryptedGateway(options: {
     let queued = 0,
       queuedBytes = 0;
     socket.on('message', (data, binary) => {
+      if (sealed) return;
       try {
         if (binary) return close('invalid-frame');
         lastMessage = Date.now();

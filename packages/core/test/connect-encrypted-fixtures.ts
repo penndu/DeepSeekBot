@@ -45,7 +45,8 @@ export async function endpointFixture(
       let body = '';
       for await (const chunk of request) body += String(chunk);
       effects.push(body);
-      if (!body.startsWith('hold-')) response.end(body);
+      if (body.startsWith('part-')) response.write(body);
+      else if (!body.startsWith('hold-')) response.end(body);
     }),
   );
   await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
