@@ -1,6 +1,7 @@
 import { humanBubbleColors, readable } from '@botharness/host-client/shared/bot-name-color';
 import { layers, type Layer, type LayerName } from './layers';
 import { materialScheme, type MaterialRoles } from './material-scheme';
+import { THEME_COLORS, type ColorStyle, type ThemeColor } from './theme-options';
 import { mobileAccents, palette } from '@botharness/host-client/ui/design/palette.generated';
 import { mono, touch, typeScale, weight, type PlatformOS } from './tokens';
 
@@ -17,6 +18,8 @@ export type Appearance = {
   scheme?: 'system' | ColorScheme;
   accent?: string;
   surface?: string;
+  style?: ColorStyle;
+  themeColor?: ThemeColor;
 };
 
 export const TONES = [
@@ -36,6 +39,7 @@ export type DesignTheme = {
   scheme: ColorScheme;
   seed: string;
   surfaceSeed: string;
+  style: ColorStyle;
   tone: Record<ToneName, Tone>;
   fontScale: number;
   largeText: boolean;
@@ -102,10 +106,10 @@ export function headerBand(scheme: ColorScheme, color: Record<ColorRole, string>
 
 const TEXT_STEPS = Array.from({ length: 21 }, (_, step) => step / 20);
 
-function seedOf(accent: string | undefined): string {
+function seedOf(accent: string | undefined, themeColor: ThemeColor): string {
   const preset = Object.entries(mobileAccents.light).find(([name]) => name === accent);
   if (preset !== undefined) return preset[1].accent;
-  return accent !== undefined && HEX.test(accent) ? accent : palette.light.accent;
+  return accent !== undefined && HEX.test(accent) ? accent : THEME_COLORS[themeColor];
 }
 
 function materialColor(
@@ -120,9 +124,9 @@ function materialColor(
   const reach = (ink: string) => legible(ink, BODY_CONTRAST + 0.05);
   const accentText = reach(m.primary);
   const accentTint =
-    contrast(accentText, m.primaryContainer) >= BODY_CONTRAST
-      ? m.primaryContainer
-      : m.secondaryContainer;
+    [m.primaryContainer, m.secondaryContainer].find(
+      (candidate) => contrast(accentText, candidate) >= BODY_CONTRAST,
+    ) ?? m.surfaceContainerHighest;
   return {
     ...color,
     fg: m.onSurface,
@@ -145,20 +149,31 @@ function materialColor(
     accent: m.primary,
     accentText,
     accentTint,
-    onAccent: m.onPrimary,
+    onAccent: tone(m.primary, m.onPrimary).ink,
+  };
+}
+
+function tone(fill: string, ink: string): Tone {
+  const steps = TEXT_STEPS.flatMap((step) => [
+    mix(ink, '#ffffff', step),
+    mix(ink, '#000000', step),
+  ]);
+  return {
+    fill,
+    ink: steps.find((candidate) => contrast(candidate, fill) >= BODY_CONTRAST) ?? ink,
   };
 }
 
 function materialTones(m: MaterialRoles): Record<ToneName, Tone> {
   return {
-    canvas: { fill: m.surface, ink: m.onSurface },
-    chrome: { fill: m.surfaceContainer, ink: m.onSurface },
-    bubbleBot: { fill: m.surfaceContainerHigh, ink: m.onSurface },
-    bubbleMine: { fill: m.primaryContainer, ink: m.onPrimaryContainer },
-    field: { fill: m.surfaceContainerHighest, ink: m.onSurface },
-    selected: { fill: m.secondaryContainer, ink: m.onSecondaryContainer },
-    action: { fill: m.primary, ink: m.onPrimary },
-    special: { fill: m.tertiaryContainer, ink: m.onTertiaryContainer },
+    canvas: tone(m.surface, m.onSurface),
+    chrome: tone(m.surfaceContainer, m.onSurface),
+    bubbleBot: tone(m.surfaceContainerHigh, m.onSurface),
+    bubbleMine: tone(m.primaryContainer, m.onPrimaryContainer),
+    field: tone(m.surfaceContainerHighest, m.onSurface),
+    selected: tone(m.secondaryContainer, m.onSecondaryContainer),
+    action: tone(m.primary, m.onPrimary),
+    special: tone(m.tertiaryContainer, m.onTertiaryContainer),
   };
 }
 
@@ -187,9 +202,11 @@ export function resolveTheme(
     appearance.scheme === undefined || appearance.scheme === 'system' ? system : appearance.scheme;
   const base = { ...palette[scheme] };
   const preset = Object.entries(mobileAccents[scheme]).find(([name]) => name === appearance.accent);
-  const seed = seedOf(appearance.accent);
-  const surfaceSeed = seedOf(appearance.surface ?? appearance.accent);
-  const material = os === 'android' ? materialScheme(seed, scheme, surfaceSeed) : undefined;
+  const style = appearance.style ?? 'vibrant';
+  const themeColor = appearance.themeColor ?? 'brand';
+  const seed = seedOf(appearance.accent, themeColor);
+  const surfaceSeed = seedOf(appearance.surface ?? appearance.accent, themeColor);
+  const material = os === 'android' ? materialScheme(seed, scheme, surfaceSeed, style) : undefined;
   const color = material
     ? materialColor(base, material)
     : preset
@@ -200,6 +217,7 @@ export function resolveTheme(
     scheme,
     seed,
     surfaceSeed,
+    style,
     tone: material ? materialTones(material) : paletteTones(color, layer),
     fontScale: 1,
     largeText: false,

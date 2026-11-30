@@ -11,6 +11,7 @@ import {
 } from '../src/ui/design/controls';
 import { distance, LAYER_PARENT, LAYERS, SEPARATION } from '../src/ui/design/layers';
 import { materialScheme } from '../src/ui/design/material-scheme';
+import { COLOR_STYLES, THEME_COLORS, type ThemeColor } from '../src/ui/design/theme-options';
 import {
   contrast,
   headerBand,
@@ -215,6 +216,64 @@ describe.each(schemes)('Android vibrant scheme in %s mode', (scheme) => {
       expect(contrastOf(ink, fill), ink + ' on ' + fill).toBeGreaterThanOrEqual(4.5);
   });
 
+  it.each(COLOR_STYLES)('keeps every theme colour legible in the %s style', (style) => {
+    for (const themeColor of Object.keys(THEME_COLORS) as ThemeColor[])
+      for (const accent of [undefined, '#8a5a34', '#ffd60a', '#ffffff']) {
+        const theme = resolveTheme(
+          scheme,
+          { style, themeColor, ...(accent === undefined ? {} : { accent, surface: 'brand' }) },
+          'android',
+        );
+        const where = [style, themeColor, accent].join(' ');
+        for (const background of [
+          ...LAYERS.map((name) => theme.layer[name].fill),
+          theme.color.elevated,
+        ])
+          for (const role of [
+            'fg',
+            'muted',
+            'subtle',
+            'accentText',
+            'danger',
+            'warning',
+            'success',
+          ] as const)
+            expect(
+              contrastOf(theme.color[role], background),
+              where + ' ' + role,
+            ).toBeGreaterThanOrEqual(4.5);
+        for (const name of TONES)
+          expect(
+            contrastOf(theme.tone[name].ink, theme.tone[name].fill),
+            where + ' ' + name,
+          ).toBeGreaterThanOrEqual(4.5);
+        expect(contrastOf(theme.color.onAccent, theme.color.accent), where).toBeGreaterThanOrEqual(
+          4.5,
+        );
+        expect(
+          contrastOf(theme.color.accentText, theme.color.accentTint),
+          where,
+        ).toBeGreaterThanOrEqual(4.5);
+      }
+  });
+
+  it('lets a Host or Bot colour win over the theme colour', () => {
+    const host = resolveTheme(
+      scheme,
+      { themeColor: 'rose', accent: '#287454', surface: '#287454' },
+      'android',
+    );
+    expect(host.color).toEqual(resolveTheme(scheme, { accent: '#287454' }, 'android').color);
+    const bot = resolveTheme(
+      scheme,
+      { themeColor: 'rose', accent: '#8a5a34', surface: 'brand' },
+      'android',
+    );
+    expect(bot.tone.canvas).toEqual(
+      resolveTheme(scheme, { themeColor: 'rose' }, 'android').tone.canvas,
+    );
+  });
+
   it('tints accents but not surfaces inside a Bot scope', () => {
     const app = resolveTheme(scheme, {}, 'android');
     const bot = resolveTheme(scheme, { accent: '#8a5a34', surface: 'brand' }, 'android');
@@ -237,6 +296,9 @@ describe.each(schemes)('Android vibrant scheme in %s mode', (scheme) => {
 
   it('never changes iOS', () => {
     expect(resolveTheme(scheme, {}, 'ios').color).toEqual(palette[scheme]);
+    expect(resolveTheme(scheme, { style: 'monochrome', themeColor: 'rose' }, 'ios').color).toEqual(
+      palette[scheme],
+    );
   });
 });
 

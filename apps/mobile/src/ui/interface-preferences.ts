@@ -1,5 +1,11 @@
 import { useSyncExternalStore } from 'react';
 import { isHostSessionSort, type HostSessionSort } from '@botharness/host-protocol/host-sessions';
+import {
+  isColorStyle,
+  isThemeColor,
+  type ColorStyle,
+  type ThemeColor,
+} from './design/theme-options';
 import { defaultTabOrder, parseTabOrder, type TabSlot } from './shell/tab-slots';
 
 export type LanguagePreference = 'system' | 'en' | 'zh';
@@ -11,6 +17,8 @@ export type SessionReturnLanding = 'stay' | 'new' | 'list';
 export type InterfacePreferences = {
   language: LanguagePreference;
   appearance: AppearancePreference;
+  colorStyle: ColorStyle;
+  themeColor: ThemeColor;
   sessionsTab: boolean;
   hideBarsOnScroll: boolean;
   tabOrder: readonly TabSlot[];
@@ -40,6 +48,8 @@ export function createInterfacePreferences() {
   let value: InterfacePreferences = {
     language: 'system',
     appearance: 'system',
+    colorStyle: 'vibrant',
+    themeColor: 'brand',
     sessionsTab: false,
     hideBarsOnScroll: false,
     tabOrder: defaultTabOrder,
@@ -164,6 +174,10 @@ export function createInterfacePreferences() {
               saved.appearance === 'dark')
           )
             value.appearance = saved.appearance;
+          if (!touched.has('colorStyle') && 'colorStyle' in saved && isColorStyle(saved.colorStyle))
+            value.colorStyle = saved.colorStyle;
+          if (!touched.has('themeColor') && 'themeColor' in saved && isThemeColor(saved.themeColor))
+            value.themeColor = saved.themeColor;
         }
       } catch {
         snapshot = { ...snapshot, storageError: true };
@@ -178,6 +192,12 @@ export function createInterfacePreferences() {
     },
     setAppearance(appearance: AppearancePreference) {
       change('appearance', appearance);
+    },
+    setColorStyle(colorStyle: ColorStyle) {
+      change('colorStyle', colorStyle);
+    },
+    setThemeColor(themeColor: ThemeColor) {
+      change('themeColor', themeColor);
     },
     setSessionsTab(sessionsTab: boolean) {
       change('sessionsTab', sessionsTab);
