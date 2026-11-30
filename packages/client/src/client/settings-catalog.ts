@@ -107,6 +107,7 @@ const ENTRIES: readonly SettingsCatalogEntry[] = [
     'im-apps',
     'im-bind',
     'messaging-defaults-set',
+    'settings-set',
   ]),
   entry('computer', 'monitor', 'botSettings.section.computer', 'host', OWNER, [
     'computer-target',

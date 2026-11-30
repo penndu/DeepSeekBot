@@ -24,12 +24,13 @@ import {
   PromptsSection,
   ConnectorsSection,
   VoiceSection,
+  ImCollaborationSection,
 } from './bot-settings-sections.js';
 import type { BridgeCall } from './bridge.js';
 import { startConnectSignIn } from './connect-sign-in.js';
 import type { DesktopNotificationPrefs } from './desktop-notifications.js';
 import { DshBotSettingsItem } from './dsh-bot-settings-item.js';
-import { createImApps, ImAppsSection } from './im-apps-section.js';
+import { createImApps } from './im-apps-section.js';
 import { KeyboardSettings } from './keyboard-settings.js';
 import { LOCALE_NS, type BotHarnessTranslate } from './locale.js';
 import { DesktopNotificationSetting } from './notification-settings.js';
@@ -253,9 +254,9 @@ export function registerClientSettings(
           order: 25,
           label: () => t('botSettings.section.imApps'),
           locale: LOCALE_NS,
-          inject: () => ({ imApps, store, call }),
+          inject: () => ({ ...botModePrefsFace(prefs), imApps, store, call }),
         },
-        ImAppsSection,
+        ImCollaborationSection,
       ),
     );
     settingsCtx.slots.inject('botharness.settings.section', () =>

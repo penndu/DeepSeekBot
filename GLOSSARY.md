@@ -762,7 +762,7 @@ A Channel-owned, one-way connection that places every message of one external co
 _Avoid_: sync, mirror, Bridge (for this record)
 
 **App**:
-The UI name (应用) for one authenticated Provider account, such as a Lark app, a Slack app, a Discord bot or a paired WeChat Bot. An App is bound to at most one PersonaBot; a PersonaBot may bind several Apps, including several of one platform. Bot Settings → IM apps lists every App and the PersonaBot that uses it.
+The UI name (应用) for one authenticated Provider account, such as a Lark app, a Slack app, a Discord bot or a paired WeChat Bot. An App is bound to at most one PersonaBot; a PersonaBot may bind several Apps, including several of one platform. Bot Settings → IM & collaboration lists every App and the PersonaBot that uses it.
 _Avoid_: IM account (in UI copy), connector, integration
 
 **App connection**:

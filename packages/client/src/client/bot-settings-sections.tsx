@@ -1,3 +1,4 @@
+import { ImAppsSection, type ImAppsFace } from './im-apps-section.js';
 import type { Context as ClientContext } from '@deepseek-ai/cordis';
 import { BOT_SETTINGS_SECTIONS } from './bot-settings.js';
 import { LOCALE_NS } from './locale.js';
@@ -255,6 +256,18 @@ export function MessagingSection(props: SectionProps<MessagingSectionFace>): Rea
         <SessionCollapseSetting {...props} />
         <SessionFoldedRepliesSetting {...props} />
       </SettingsSection>
+    </Rows>
+  );
+}
+
+export function ImCollaborationSection(
+  props: SectionProps<
+    BotModePrefsFace & { imApps: ImAppsFace; store: ClientStore; call: BridgeCall }
+  >,
+): ReactElement {
+  return (
+    <Rows>
+      <ImAppsSection imApps={props.imApps} store={props.store} call={props.call} t={props.t} />
       <SettingsSection title={props.t('messaging.section.bots')}>
         <GroupAutoAcceptSetting {...props} />
         <BotHopLimitRow {...props} />

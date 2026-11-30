@@ -19,6 +19,7 @@ vi.mock('@deepseek-ai/dsh-client-ui-primitives', async () => ({
 import { BOT_SETTINGS_SECTIONS, BotSettings, BotSettingsView } from '../src/client/bot-settings.js';
 import { zhTranslate } from '../src/client/locale.js';
 import { SETTINGS_CATALOG } from '../src/client/settings-catalog.js';
+import { searchSettings } from '../src/client/settings-search.js';
 import { SETTINGS_PAGES } from '../src/client/settings-pages.js';
 import type { SettingsPins } from '../src/client/settings-home.js';
 
@@ -128,4 +129,9 @@ it('leaves a member without modelSources.manage the models page without tabs', (
 it('names real sections in every page', () => {
   for (const page of SETTINGS_PAGES)
     for (const tab of page.tabs) expect(SETTINGS_CATALOG.has(tab), tab).toBe(true);
+});
+
+it('finds collaboration settings on the IM page', () => {
+  for (const query of ['跳数', '入群邀请'])
+    expect(searchSettings(ROWS, query, zhTranslate)[0]?.section, query).toBe('im-apps');
 });

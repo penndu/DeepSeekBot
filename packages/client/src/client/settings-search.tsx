@@ -118,11 +118,11 @@ export const SETTINGS_INDEX: Readonly<Record<string, readonly BotHarnessKey[]>> 
     'sessions.settings.level.title',
     'sessions.settings.collapse.title',
     'sessions.settings.replies.title',
+  ],
+  'im-apps': [
     'messaging.section.bots',
     'groupAutoAccept.row.title',
     'botHopLimit.title',
-  ],
-  'im-apps': [
     'imApps.allApps',
     'team.imConnections.title',
     'defaults.title',
@@ -368,7 +368,7 @@ const SECTION_ALIASES: Readonly<Record<string, string>> = {
   connectors:
     '应用连接 连接器 邮件 日历 Composio Gmail Calendar Drive Notion Slack GitHub connector integration email',
   notifications: '提醒 alert',
-  'im-apps': '飞书 Lark Feishu Slack Discord',
+  'im-apps': 'IM 应用 协作 飞书 Lark Feishu Slack Discord IM apps collaboration',
   devices: '设备 手机 配对 devices phone mobile pair',
   about: '版本 关于 插件 version about plugin plugins',
   'data-privacy': '备份 隐私 存储 空间 清理 backup privacy storage cleanup',
