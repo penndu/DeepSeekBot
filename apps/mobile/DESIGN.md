@@ -102,6 +102,8 @@ Motion follows each platform ([ADR-0264](../../docs/decisions/mobile-ui.md#adr-0
 | `release`         | a dragged surface let go: drawer, swipe row, image or browser snap-back               | spatial default, critically damped      | spatial default, critically damped |
 | `morph`           | a control transforming into the surface it opens: the + button into the creation card | 0.28 s, bounce 0 (done within 300 ms)   | spatial default, critically damped |
 
+Corners follow the Material scale in `radius` (4, 8, 12, 16, 28 and full). The style guard rejects a corner or spring value of its own in any mobile source folder, and an unnamed one in a local Compose module (#5862).
+
 Time-driven animations (stream reveal, click ripple, long-press lift, fling-away) keep fixed durations with `decelerateCurve`. Screen pushes, sheets and menus use the system's own transitions.
 
 ## Type roles

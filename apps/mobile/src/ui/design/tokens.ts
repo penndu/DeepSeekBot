@@ -54,7 +54,7 @@ export const alertOverlay = {
   swipeStart: 12,
   swipeCommit: 48,
   swipeFlick: 800,
-  settle: 400,
+  spring: { duration: 400, dampingRatio: 0.8 },
 } as const;
 
 export const edge = {
@@ -367,7 +367,6 @@ export const swipeOpen = {
   commit: 64,
   flick: 500,
   dim: 0.4,
-  settle: 400,
   edgeShadow: {
     light: '-4px 0 12px rgba(15, 17, 21, 0.12)',
     dark: '-4px 0 12px rgba(0, 0, 0, 0.45)',

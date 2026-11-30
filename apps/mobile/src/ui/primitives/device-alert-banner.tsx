@@ -80,8 +80,8 @@ function AlertCard({
       }
     })
     .onFinalize(() => {
-      x.set(reduced ? 0 : withSpring(0, { duration: alertOverlay.settle, dampingRatio: 0.8 }));
-      y.set(reduced ? 0 : withSpring(0, { duration: alertOverlay.settle, dampingRatio: 0.8 }));
+      x.set(reduced ? 0 : withSpring(0, alertOverlay.spring));
+      y.set(reduced ? 0 : withSpring(0, alertOverlay.spring));
     });
   const dragStyle = useAnimatedStyle(() => ({
     transform: [{ translateX: x.get() }, { translateY: y.get() }],

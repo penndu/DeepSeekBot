@@ -41,6 +41,16 @@ function violations(file: string): string[] {
 }
 
 const files = [...sources(join(root, 'app')), ...sources(join(root, 'src/ui'))];
+const everyFile = [...sources(join(root, 'app')), ...sources(join(root, 'src'))];
+
+function kotlin(dir: string): string[] {
+  return readdirSync(dir).flatMap((name) => {
+    if (name === 'build' || name === 'node_modules' || name === 'ios') return [];
+    const path = join(dir, name);
+    if (statSync(path).isDirectory()) return kotlin(path);
+    return name.endsWith('.kt') && !path.includes('Test') ? [path] : [];
+  });
+}
 
 describe('mobile style guard', () => {
   it('keeps app-owned native alerts behind the platform dialog adapter', () => {
@@ -62,6 +72,39 @@ describe('mobile style guard', () => {
         .filter((file) =>
           /<(?:ActivityIndicator|RefreshControl)\b/.test(readFileSync(join(root, file), 'utf8')),
         ),
+    ).toEqual([]);
+  });
+  it('keeps every spring on the motion tokens, in every mobile source folder', () => {
+    const inline = /\bwithSpring\([^;]*?\b(?:mass|damping|dampingRatio|stiffness|duration)\s*:/s;
+    expect(
+      everyFile
+        .filter((file) => !file.startsWith('src/ui/design/') && !/\.ios\.tsx?$/.test(file))
+        .filter((file) => {
+          const source = readFileSync(join(root, file), 'utf8');
+          return [...source.matchAll(/\bwithSpring\([^;]*;/gs)].some(([call]) => inline.test(call));
+        }),
+    ).toEqual([]);
+  });
+  it('keeps every corner on the radius tokens, in every mobile source folder', () => {
+    expect(
+      everyFile
+        .filter((file) => !file.startsWith('src/ui/design/') && !LEGACY.has(file))
+        .filter((file) =>
+          /\b(?:border\w*Radius|cornerRadius)\s*:\s*[1-9]|RoundedCorner\(\s*[1-9]/.test(
+            readFileSync(join(root, file), 'utf8'),
+          ),
+        ),
+    ).toEqual([]);
+  });
+  it('keeps corners and springs in local Compose modules on named values', () => {
+    expect(
+      kotlin(join(root, 'modules'))
+        .filter((path) =>
+          /RoundedCornerShape\(\s*\d|\bspring\(\s*(?:dampingRatio\s*=\s*)?\d/.test(
+            readFileSync(path, 'utf8'),
+          ),
+        )
+        .map((path) => relative(root, path).replaceAll('\\', '/')),
     ).toEqual([]);
   });
   it('keeps Compose typography inside the seven type roles', () => {
