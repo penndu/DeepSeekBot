@@ -249,7 +249,8 @@ export function PairingScreen({ host, bot, id }: { host: HostCall; bot: RosterBo
       if (done) router.back();
     });
   const revoke = async () => {
-    if (!(await confirmAppDialog(copy.revokeTitle(name), copy.revokeBody, copy.revoke))) return;
+    const body = conversation ? copy.revokeBody : copy.revokeManagementBody;
+    if (!(await confirmAppDialog(copy.revokeTitle(name), body, copy.revoke))) return;
     const done = await run('revoke', () =>
       reviewPairing(host, bot.slug, { ...base, kind: 'revoke' }),
     );
