@@ -37,7 +37,7 @@ export function MarketplaceLink({
         backgroundColor: pressed ? theme.layer.canvas.pressed : theme.layer.canvas.fill,
       })}
     >
-      <Text tone="accent" strong>
+      <Text variant="label" tone="accent" strong>
         {label}
       </Text>
       <ChevronRightIcon

@@ -203,7 +203,7 @@ export function UsageCard({
               onPress={() => read()}
               style={{ minHeight: theme.touch, justifyContent: 'center' }}
             >
-              <Text tone="accent" strong>
+              <Text variant="label" tone="accent" strong>
                 {t.tryAgain}
               </Text>
             </Pressable>

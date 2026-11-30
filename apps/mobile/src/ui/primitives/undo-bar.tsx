@@ -72,7 +72,7 @@ export function UndoBar({
               opacity: pressed ? 0.6 : 1,
             })}
           >
-            <Text tone="accent" strong>
+            <Text variant="label" tone="accent" strong>
               {notice.undoLabel}
             </Text>
           </Pressable>

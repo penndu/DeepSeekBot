@@ -292,7 +292,7 @@ export function SettingsHeading({ children }: { children: string }) {
   const theme = useDesignTheme();
   return (
     <Text
-      variant={android ? 'body' : 'meta'}
+      variant={android ? 'label' : 'meta'}
       tone={android ? 'accent' : 'muted'}
       strong={android}
       accessibilityRole="header"

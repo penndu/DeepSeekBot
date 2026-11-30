@@ -125,7 +125,11 @@ export function Button({
           })()}
         </View>
       ) : null}
-      <Text strong style={{ color: labelColor, textAlign: 'center', flexShrink: 1 }}>
+      <Text
+        variant="label"
+        strong
+        style={{ color: labelColor, textAlign: 'center', flexShrink: 1 }}
+      >
         {controlCase(solid && selected ? `${label} · ${t.selectedChoice}` : label)}
       </Text>
     </Pressable>

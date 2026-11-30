@@ -4,8 +4,11 @@ import type { DesignTheme } from './theme';
 
 export const materialType = {
   meta: 'bodySmall',
-  body: 'bodyMedium',
+  label: 'labelLarge',
+  support: 'bodyMedium',
+  body: 'bodyLarge',
   title: 'titleMedium',
+  pageTitle: 'titleLarge',
   display: 'headlineSmall',
 } as const;
 

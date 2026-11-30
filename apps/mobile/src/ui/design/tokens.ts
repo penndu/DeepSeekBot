@@ -231,7 +231,7 @@ export const typeScale: Record<PlatformOS, Record<TypeRoleName, TypeRole>> = {
     meta: { size: 12, line: 16 },
     label: { size: 14, line: 20 },
     support: { size: 14, line: 20 },
-    body: { size: 14, line: 20 },
+    body: { size: 16, line: 24 },
     title: { size: 16, line: 24 },
     pageTitle: { size: 22, line: 28 },
     display: { size: 24, line: 32 },

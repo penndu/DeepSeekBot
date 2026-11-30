@@ -234,7 +234,7 @@ function UsageRow({
             onPress={row.retry}
             style={{ minHeight: theme.touch, justifyContent: 'center', alignSelf: 'flex-start' }}
           >
-            <Text tone="accent" strong>
+            <Text variant="label" tone="accent" strong>
               {t.tryAgain}
             </Text>
           </Pressable>

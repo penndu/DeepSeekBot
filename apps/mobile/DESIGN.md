@@ -106,7 +106,7 @@ Time-driven animations (stream reveal, click ripple, long-press lift, fling-away
 
 ## Type roles
 
-Text takes one of seven roles (#5848): `display`, `pageTitle`, `title`, `body`, `support`, `label` and `meta`. `body` is what people read: messages and main row text. `support` is previews, notes and explanations, `label` is a control or short heading in medium weight, `meta` is times and counts. No role is below 12, letter spacing is never set, and Dynamic Type and Android font scaling apply to all. On iOS `support` and `label` equal `body`, so moving text to them changes nothing there.
+Text takes one of seven roles (#5848): `display`, `pageTitle`, `title`, `body`, `support`, `label` and `meta`. `body` is what people read: messages and main row text. `support` is previews, notes and explanations, `label` is a control or short heading in medium weight, `meta` is times and counts. No role is below 12, letter spacing is never set, and Dynamic Type and Android font scaling apply to all. On Android `body` is 16/24 (#5851) with `support` and `label` at 14/20; Compose text takes the matching `materialType` role, and the style guard rejects any other Compose typography. On iOS `support` and `label` equal `body`, so moving text to them changes nothing there.
 
 ## Application dialogs
 

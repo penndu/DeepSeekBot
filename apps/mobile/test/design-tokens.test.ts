@@ -89,7 +89,7 @@ describe('resolveTheme', () => {
     expect(resolveTheme('light', {}, 'android')).toMatchObject({
       touch: 48,
       mono: 'monospace',
-      type: { body: { size: 14 } },
+      type: { body: { size: 16 } },
     });
   });
 });

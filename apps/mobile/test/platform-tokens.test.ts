@@ -47,8 +47,11 @@ describe('platform token layers', () => {
   it('name the Android type roles', () => {
     expect(materialType).toEqual({
       meta: 'bodySmall',
-      body: 'bodyMedium',
+      label: 'labelLarge',
+      support: 'bodyMedium',
+      body: 'bodyLarge',
       title: 'titleMedium',
+      pageTitle: 'titleLarge',
       display: 'headlineSmall',
     });
   });

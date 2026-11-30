@@ -224,7 +224,7 @@ function TextAction({
         opacity: pressed ? 0.6 : 1,
       })}
     >
-      <Text tone="accent" strong>
+      <Text variant="label" tone="accent" strong>
         {label}
       </Text>
     </Pressable>

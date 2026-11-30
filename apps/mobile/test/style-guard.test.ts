@@ -2,6 +2,7 @@ import { readdirSync, readFileSync, statSync } from 'node:fs';
 import { join, relative } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
+import { materialType } from '../src/ui/design/material-tokens';
 
 const root = fileURLToPath(new URL('..', import.meta.url));
 
@@ -61,6 +62,16 @@ describe('mobile style guard', () => {
         .filter((file) =>
           /<(?:ActivityIndicator|RefreshControl)\b/.test(readFileSync(join(root, file), 'utf8')),
         ),
+    ).toEqual([]);
+  });
+  it('keeps Compose typography inside the seven type roles', () => {
+    const roles = new Set([...Object.values(materialType), 'titleSmall']);
+    expect(
+      files.flatMap((file) =>
+        [...readFileSync(join(root, file), 'utf8').matchAll(/typography: '(\w+)'/g)]
+          .filter(([, name]) => !roles.has(name as never))
+          .map(([, name]) => file + ' ' + name),
+      ),
     ).toEqual([]);
   });
   it('keeps secondary text off the body role', () => {

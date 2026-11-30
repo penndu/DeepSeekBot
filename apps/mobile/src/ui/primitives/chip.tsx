@@ -51,7 +51,7 @@ export function Chip({ label, testID, count, selected, onPress, disabled = false
               : theme.layer.canvas.fill,
       })}
     >
-      <Text strong={selected} style={{ flexShrink: 1 }}>
+      <Text variant="label" strong={selected} style={{ flexShrink: 1 }}>
         {label}
       </Text>
       {count === undefined ? null : (
