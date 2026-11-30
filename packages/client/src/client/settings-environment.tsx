@@ -163,14 +163,16 @@ export function RemoteEnvironmentSection({
       offline
     ) : (
       <>
-        <SettingsRow
-          title={displayName}
-          control={
-            <Button variant="outline" onClick={() => openConnectionHost(hostId)}>
-              {t('privateTunnel.panel.manage')}
-            </Button>
-          }
-        />
+        <SettingsRows>
+          <SettingsRow
+            title={displayName}
+            control={
+              <Button variant="outline" onClick={() => openConnectionHost(hostId)}>
+                {t('privateTunnel.panel.manage')}
+              </Button>
+            }
+          />
+        </SettingsRows>
         {connected && client !== undefined && remote.host.member === undefined ? (
           <RemoteOwnerPassword key={hostId} client={client} t={t} />
         ) : null}
