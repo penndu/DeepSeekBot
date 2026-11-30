@@ -39,8 +39,9 @@ const styles = stylex.create({
     backgroundColor: style.choiceFill,
     backgroundImage: {
       default: 'none',
-      ':hover': `linear-gradient(${state.hover}, ${state.hover})`,
+      ':hover:enabled': `linear-gradient(${state.hover}, ${state.hover})`,
     },
+    opacity: { default: 1, ':disabled': 0.5 },
     color: color.muted,
     fontFamily: 'inherit',
     fontSize: text.metaSize,

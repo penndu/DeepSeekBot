@@ -24,6 +24,32 @@ import type { RepairRow } from './accepted-repository.js';
 import { unstableObservation } from './accepted-observation.js';
 import type { TurnWorktreeObservation } from './accepted-observation.js';
 
+export function sourceAuthorizesMemoryObservation(
+  database: OperationalDatabaseModulePort,
+  botSlug: string,
+  sourceEventId: string,
+): boolean {
+  return database.read(
+    (db) =>
+      db
+        .prepare(`
+        SELECT 1 FROM source_events e
+        LEFT JOIN inbox_admissions a ON a.source_event_id = e.source_event_id AND a.bot_slug = ?
+        WHERE e.source_event_id = ? AND (e.bot_slug = ? OR a.bot_slug IS NOT NULL)
+          AND (
+            e.source_kind IN ('human-message', 'assignment-report', 'assignment-lifecycle', 'schedule')
+            OR (e.source_kind IN ('bot-message', 'system-message') AND a.reason IN
+              ('bot-dm', 'group-mention', 'group-invite', 'group-join-request', 'group-join-decision'))
+            OR (e.source_kind = 'system-message' AND a.reason = 'group-ordinary'
+              AND a.attempt_state = 'running'
+              AND json_extract(e.payload_json, '$.author.kind') = 'system'
+              AND json_extract(e.payload_json, '$.memberDeparture.memberKind') = 'bot')
+          )
+      `)
+        .get(botSlug, sourceEventId, botSlug) !== undefined,
+  );
+}
+
 export function createAcceptedTurn({
   ownership,
   database,
@@ -193,48 +219,7 @@ export function createAcceptedTurn({
     if (flight?.sessionId !== input.sessionId) {
       throw new MemoryAcceptError('memory-conflict', 'Memory turn was not prepared');
     }
-    const source = database.read(
-      (db) =>
-        db
-          .prepare('SELECT bot_slug, source_kind FROM source_events WHERE source_event_id = ?')
-          .get(input.sourceEventId) as { bot_slug: string; source_kind: string } | undefined,
-    );
-    const departureAdmission =
-      source?.source_kind === 'system-message' &&
-      database.read((db) =>
-        db
-          .prepare(`
-            SELECT 1 FROM inbox_admissions a
-              JOIN source_events e ON e.source_event_id = a.source_event_id
-             WHERE a.source_event_id = ? AND a.bot_slug = ?
-               AND a.reason = 'group-ordinary' AND a.attempt_state = 'running'
-               AND json_extract(e.payload_json, '$.author.kind') = 'system'
-               AND json_extract(e.payload_json, '$.memberDeparture.memberKind') = 'bot'
-          `)
-          .get(input.sourceEventId, input.botSlug),
-      ) !== undefined;
-    if (
-      (source?.bot_slug !== input.botSlug &&
-        !database.read((db) =>
-          db
-            .prepare('SELECT 1 FROM inbox_admissions WHERE source_event_id = ? AND bot_slug = ?')
-            .get(input.sourceEventId, input.botSlug),
-        )) ||
-      (!['human-message', 'assignment-report', 'assignment-lifecycle', 'schedule'].includes(
-        source?.source_kind ?? '',
-      ) &&
-        !(
-          (source?.source_kind === 'bot-message' || source?.source_kind === 'system-message') &&
-          database.read((db) =>
-            db
-              .prepare(
-                `SELECT 1 FROM inbox_admissions WHERE source_event_id = ? AND bot_slug = ? AND reason IN ('bot-dm', 'group-mention', 'group-invite', 'group-join-request', 'group-join-decision')`,
-              )
-              .get(input.sourceEventId, input.botSlug),
-          )
-        ) &&
-        !departureAdmission)
-    ) {
+    if (!sourceAuthorizesMemoryObservation(database, input.botSlug, input.sourceEventId)) {
       throw new MemoryAcceptError(
         'memory-conflict',
         'Source Event does not authorize Memory observation',

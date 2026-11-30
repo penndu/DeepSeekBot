@@ -11,7 +11,9 @@ import { createTestNativeWorkspace, createTestWorkspaceGrants } from './workspac
 
 export type TurnHook = (run: OrchestratorAgentRun) => unknown;
 
-export async function inboxFixture(options: { triageContinuation?: boolean } = {}) {
+export async function inboxFixture(
+  options: { triageContinuation?: boolean; warn?: (message: string) => void } = {},
+) {
   const home = createTempRoot('botharness-inbox-');
   const runs: OrchestratorAgentRun[] = [];
   const hooks: TurnHook[] = [];
@@ -40,6 +42,7 @@ export async function inboxFixture(options: { triageContinuation?: boolean } = {
     dshHome: home,
     agents: adapter,
     triageContinuation: options.triageContinuation ?? false,
+    ...(options.warn === undefined ? {} : { warn: options.warn }),
     workspaces: () => workspace.lookup,
   });
   core.registry.create({ slug: 'ada', displayName: 'Ada' });

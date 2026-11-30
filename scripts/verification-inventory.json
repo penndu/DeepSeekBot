@@ -1767,8 +1767,8 @@
       "category": "mapped",
       "behaviors": ["desktop.computer.container-start-frame-stop"],
       "task": 1977,
-      "reason": "Isolated Container-only Web/CLI lifecycle journey qualified on Docker Desktop (PR #5287 records the exact-source run); requires a healthy Engine, the product default image and fresh task-owned Profile/container/volume. Tolerates only #5274 desktop-viewer churn. No Local Computer, input, import/export or phone WebRTC.",
-      "sha256": "4cb7a0eb86326619ab80c1615fe0779509740341bdee52a4f4143aeb47b3cb39"
+      "reason": "Isolated Container-only Web/CLI lifecycle journey qualified on Docker Desktop (PR #5287 records the exact-source run); requires a healthy Engine, the product default image and fresh task-owned Profile/container/volume. Checks viewer removal and rejects browser errors. Records any retryable driver-preparation refusals. No Local Computer, input, import/export or phone WebRTC.",
+      "sha256": "b46b44a0857be5aa0123524b9e46cc2444a74afaae3c97c8f4571c7528f5f445"
     },
     {
       "path": "scripts/e2e-computer-settings.mjs",

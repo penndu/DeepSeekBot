@@ -352,6 +352,32 @@ describe('Computer viewer', () => {
     expect(fake.calls[1]!.path).toBe('/api/computer/frame');
   });
 
+  it('keeps loading while the Computer prepares instead of reporting it unreachable', async () => {
+    const fake = host([
+      () => ({
+        status: 503,
+        body: { ok: false, code: 'preparing', error: 'preparing' },
+      }),
+      () => frame(3),
+    ]);
+    const viewer = createComputerViewer({
+      client: fake.client,
+      wait: async () => undefined,
+    });
+    const seen: ComputerViewerState[] = [];
+    const record = viewer.subscribe(() => seen.push(viewer.getState()));
+    const live = watch(viewer, (state) => state.status === 'live');
+    viewer.start();
+    await live;
+    viewer.stop();
+    record();
+    expect(seen.map((state) => state.status)).not.toContain('unreachable');
+    expect(seen.some((state) => state.status === 'loading' && state.notice === undefined)).toBe(
+      true,
+    );
+    expect(fake.calls[1]!.path).toBe('/api/computer/frame');
+  });
+
   it('pauses the Bot on the first input, hands back when idle and when the screen closes', async () => {
     const fake = host([
       async (call) => {

@@ -19,6 +19,7 @@ import {
   settingsAccessAllowed,
   settingsCatalogEntry,
   settingsSectionVisible,
+  settingsSectionWritable,
 } from '../src/client/settings-catalog.js';
 import { CLIENT_SETTINGS_INDEX } from '../src/client/settings-search.js';
 import { registeredSections } from './settings-rows-scan.js';
@@ -189,8 +190,8 @@ it('never lets a viewer change a section it cannot open', () => {
         expect(settingsAccessAllowed(entry.read, viewer), entry.id).toBe(true);
 });
 
-it('keeps Team members to the sections they could open before the catalog', () => {
-  const member = { member: true, team: undefined };
+it('shows Team members the sections their permissions let them read, and the Owner every one', () => {
+  const member = { member: true, team: teamViewer(false, []) };
   const owner = { member: false, team: undefined };
   const memberIds = [...SETTINGS_CATALOG.keys()].filter((id) => settingsSectionVisible(id, member));
   expect(memberIds.sort()).toEqual(
@@ -198,18 +199,29 @@ it('keeps Team members to the sections they could open before the catalog', () =
       'account',
       'appearance',
       'environment-connections',
+      'environment-models',
       'environment-notifications',
       'general',
       'model-presets',
-      'models',
       'notifications',
       'shortcuts',
       'team',
     ].sort(),
   );
+  const configurer = { member: true, team: teamViewer(false, ['models.configure']) };
+  for (const id of ['models', 'environment-models', 'model-presets']) {
+    expect(settingsSectionVisible(id, configurer), id).toBe(true);
+    expect(settingsSectionWritable(id, configurer), id).toBe(true);
+  }
+  expect(settingsSectionWritable('model-presets', member)).toBe(false);
+  expect(settingsSectionWritable('environment-models', member)).toBe(false);
+  expect(settingsSectionWritable('general', member)).toBe(false);
+  expect(settingsSectionWritable('account', member)).toBe(true);
+  for (const id of SETTINGS_CATALOG.keys()) {
+    expect(settingsSectionVisible(id, owner), id).toBe(true);
+    expect(settingsSectionWritable(id, owner), id).toBe(true);
+  }
   expect(settingsCatalogEntry(HOST_LOOKS_SECTION)).toMatchObject({ read: 'owner' });
-  expect(settingsSectionVisible(HOST_LOOKS_SECTION, owner)).toBe(true);
-  expect(settingsSectionVisible('model-providers', owner)).toBe(false);
   expect(
     settingsSectionVisible('model-providers', {
       member: true,
@@ -232,5 +244,6 @@ it('maps every remote page to a page this Host has', () => {
     expect(sectionForHost(id, true), id).toBe(id);
   }
   expect(sectionForHost('appearance', true)).toBe('appearance');
-  expect(sectionForHost('environment-usage', false)).toBe('models');
+  expect(sectionForHost('environment-usage', false)).toBe('usage');
+  expect(sectionForHost('usage', true)).toBe('environment-usage');
 });

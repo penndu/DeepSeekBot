@@ -353,33 +353,36 @@ export function TeamWorkbench({
               />
             )
           }
-          onCreate={() => setEditingRole('new')}
-          onEdit={setEditingRole}
+          {...(canManage(view.viewer, MANAGE_ROLES)
+            ? { onCreate: () => setEditingRole('new'), onEdit: setEditingRole }
+            : {})}
           onSelect={(roleId) => {
             setSelectedRole(roleId);
             setConflict(undefined);
             clearInspection();
           }}
-          resources={(role) => (
-            <>
-              <RoleBotScope
-                key={role.roleId}
-                call={call}
-                t={t}
-                roleId={role.roleId}
-                revision={role.revision}
-                onChanged={() => void reloadRoleList()}
-              />
-              <RoleChannels
-                key={`channels:${role.roleId}`}
-                call={call}
-                t={t}
-                roleId={role.roleId}
-                revision={role.revision}
-                onOpen={openChannel}
-              />
-            </>
-          )}
+          resources={(role) =>
+            view.enabled && canManage(view.viewer, MANAGE_ROLES) ? (
+              <>
+                <RoleBotScope
+                  key={role.roleId}
+                  call={call}
+                  t={t}
+                  roleId={role.roleId}
+                  revision={role.revision}
+                  onChanged={() => void reloadRoleList()}
+                />
+                <RoleChannels
+                  key={`channels:${role.roleId}`}
+                  call={call}
+                  t={t}
+                  roleId={role.roleId}
+                  revision={role.revision}
+                  onOpen={openChannel}
+                />
+              </>
+            ) : null
+          }
           onChoose={(role, id, choice) => void choose(role, id, choice)}
           onInspect={(member) => void inspect(member)}
         />

@@ -112,6 +112,10 @@ export const zh = {
   'settings.results': '搜索结果',
   'settings.noResults': '没有找到匹配的设置',
   'settings.home': '常用',
+  'settings.readOnly': '只读',
+  'settings.readOnly.owner': '只有这台 Host 的 Owner 能修改这些设置。',
+  'settings.readOnly.permission':
+    '需要「{permission}」权限。让这台 Host 的 Owner 在 Team 工作台里给你的角色加上它。',
   'settings.home.restore': '恢复默认固定',
   'settings.home.pairPhone': '连接手机',
   'settings.home.empty': '还没有固定的设置。打开任意设置页，点右上角的星标把它固定到这里。',
@@ -291,6 +295,10 @@ export const en = {
   'settings.results': 'Search results',
   'settings.noResults': 'No matching settings',
   'settings.home': 'Pinned',
+  'settings.readOnly': 'Read-only',
+  'settings.readOnly.owner': "Only this Host's Owner can change these settings.",
+  'settings.readOnly.permission':
+    'Needs the "{permission}" permission. Ask this Host\'s Owner to add it to your role in the Team workbench.',
   'settings.home.restore': 'Restore default pins',
   'settings.home.pairPhone': 'Connect phone',
   'settings.home.empty':

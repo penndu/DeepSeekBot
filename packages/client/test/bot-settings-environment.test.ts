@@ -3,9 +3,16 @@ import { act, createElement } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 
+const viewers = vi.hoisted(() => ({
+  local: { owner: true, permissions: [] as string[] },
+  remote: undefined as { owner: boolean; permissions: string[] } | undefined,
+}));
 vi.mock('../src/client/team-state.js', () => ({
-  useTeamMember: () => false,
-  useTeamMode: () => ({ viewer: { owner: true, permissions: [] } }),
+  useTeamMember: () => !viewers.local.owner,
+  useTeamMode: (call: unknown) =>
+    call === undefined ? { viewer: viewers.local } : viewers.remote && { viewer: viewers.remote },
+  currentTeamMode: () => viewers.remote && { viewer: viewers.remote },
+  isolateTeamIdentity: () => undefined,
   refreshTeamMode: async () => {},
 }));
 vi.mock('../src/client/target-name.js', () => ({
@@ -39,7 +46,7 @@ vi.mock('../src/client/settings-environment.js', async (importOriginal) => ({
         : createElement('button', { key: 'join', 'data-env': 'join', onClick: onJoin }),
     ]),
   RemoteEnvironmentSection: ({ section }: { section: string }) =>
-    createElement('p', { 'data-remote-section': section }),
+    createElement('p', { 'data-remote-section': section }, createElement(Writable)),
 }));
 vi.mock('@deepseek-ai/dsh-client-ui-primitives', async () => ({
   ...(await import('./primitive-mocks.js')).shellPrimitives(),
@@ -49,14 +56,21 @@ vi.mock('@deepseek-ai/dsh-client-ui-primitives', async () => ({
 import { BOT_SETTINGS_SECTIONS, BotSettings, BotSettingsView } from '../src/client/bot-settings.js';
 import type { SettingsEnvironments } from '../src/client/settings-environment.js';
 import { hostSettingsDrafts } from '../src/client/host-settings-drafts.js';
+import { useSettingsReadOnly } from '../src/client/settings-read-only.js';
 import { zhTranslate } from '../src/client/locale.js';
 
 const ROWS = Object.values(BOT_SETTINGS_SECTIONS).map((id, order) => ({ id, order, label: id }));
+
+function Writable() {
+  return createElement('span', { 'data-section-writable': '' }, String(!useSettingsReadOnly()));
+}
 
 let root: Root;
 let container: HTMLDivElement;
 
 beforeEach(() => {
+  viewers.local = { owner: true, permissions: [] };
+  viewers.remote = undefined;
   Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
   container = document.createElement('div');
   document.body.append(container);
@@ -68,6 +82,11 @@ afterEach(() => {
   document.body.replaceChildren();
 });
 
+const remoteClient = {
+  getSnapshot: () => ({ connection: { status: 'connected' } }),
+  subscribe: () => () => undefined,
+};
+
 function environments(paired = true): SettingsEnvironments {
   const snapshot = {
     hosts: paired ? [{ host: { hostId: 'studio', hostName: 'Studio' } }] : [],
@@ -77,9 +96,9 @@ function environments(paired = true): SettingsEnvironments {
   return {
     getSnapshot: () => snapshot,
     subscribe: () => () => undefined,
-    client: () => undefined,
+    client: () => remoteClient,
     notifications: {} as SettingsEnvironments['notifications'],
-  } as SettingsEnvironments;
+  } as unknown as SettingsEnvironments;
 }
 
 function mount(settings: BotSettings, paired = true): void {
@@ -93,7 +112,7 @@ function mount(settings: BotSettings, paired = true): void {
         environments: known,
         t: zhTranslate,
         renderSlot: ((_name: string, _owner: unknown, options?: { only?: string }) =>
-          createElement('p', { 'data-section': options?.only })) as never,
+          createElement('p', { 'data-section': options?.only }, createElement(Writable))) as never,
       }),
     ),
   );
@@ -122,7 +141,7 @@ it('returns from a remote Host’s notifications to this device’s notification
   expect(shown()).toBe('notifications');
 });
 
-it('keeps the same page when switching Host and falls back to Models without a twin', async () => {
+it('keeps the same page when switching Host and keeps Usage in step', async () => {
   const settings = new BotSettings();
   mount(settings);
   act(() => settings.open('auto-approval'));
@@ -133,7 +152,7 @@ it('keeps the same page when switching Host and falls back to Models without a t
   await click('[data-env="studio"]');
   await click('[data-settings-section="environment-usage"]');
   await click('[data-env="local"]');
-  expect(shown()).toBe('models');
+  expect(shown()).toBe('usage');
   await click('[data-settings-section="appearance"]');
   await click('[data-env="studio"]');
   expect(shown()).toBe('appearance');
@@ -165,7 +184,7 @@ it('opens Settings for a Host on the page that matches the one last viewed', () 
   expect(shown()).toBe('prompts');
   act(() => settings.select('environment-usage'));
   act(() => settings.openHost());
-  expect(shown()).toBe('models');
+  expect(shown()).toBe('usage');
   act(() => settings.select('appearance'));
   act(() => settings.openHost({ hostId: 'studio', hostName: 'Studio' }));
   expect(shown()).toBe('appearance');
@@ -273,4 +292,58 @@ it('shows where a page saves as a chip with the Host name', async () => {
   expect(document.querySelector('[data-settings-scope]')?.textContent).toBe('保存在 Studio');
   await click('[data-settings-section="appearance"]');
   expect(document.querySelector('[data-settings-scope] [data-save-target]')).toBeNull();
+});
+
+function navIds(): string[] {
+  return [...document.querySelectorAll('nav [data-settings-section]')].map(
+    (node) => node.getAttribute('data-settings-section') ?? '',
+  );
+}
+
+it('shows a page a Team member can read but not change as read-only, naming what it needs', () => {
+  viewers.local = { owner: false, permissions: [] };
+  const settings = new BotSettings();
+  mount(settings, false);
+  act(() => settings.open('model-presets'));
+  expect(navIds()).not.toContain('models');
+  expect(document.querySelector('[data-settings-content] fieldset')).toBeNull();
+  expect(document.querySelector('[data-section-writable]')?.textContent).toBe('false');
+  const readOnly = () => document.querySelector('[data-settings-readonly]');
+  expect(readOnly()?.textContent).toBe(zhTranslate('settings.readOnly'));
+  expect(readOnly()?.getAttribute('data-settings-readonly')).toBe(
+    zhTranslate('settings.readOnly.permission', {
+      permission: '模型配置',
+    }),
+  );
+  act(() => settings.open('general'));
+  expect(readOnly()?.getAttribute('data-settings-readonly')).toBe(
+    zhTranslate('settings.readOnly.owner'),
+  );
+  act(() => settings.open('account'));
+  expect(document.querySelector('[data-settings-readonly]')).toBeNull();
+  expect(document.querySelector('[data-section-writable]')?.textContent).toBe('true');
+  viewers.local = { owner: false, permissions: ['models.configure'] };
+  mount(settings, false);
+  act(() => settings.open('models'));
+  expect(navIds()).toContain('models');
+  expect(document.querySelector('[data-settings-readonly]')).toBeNull();
+});
+
+it("follows the viewer's permissions on the remote Host for its pages", async () => {
+  viewers.remote = { owner: false, permissions: [] };
+  const settings = new BotSettings();
+  mount(settings);
+  act(() => settings.open('appearance'));
+  await click('[data-env="studio"]');
+  expect(navIds()).toContain('environment-models');
+  await click('[data-settings-section="environment-models"]');
+  expect(document.querySelector('[data-settings-readonly]')).not.toBeNull();
+  expect(document.querySelector('[data-section-writable]')?.textContent).toBe('false');
+  expect(navIds()).toContain('environment-connections');
+  expect(navIds()).not.toContain('environment-storage');
+  viewers.remote = { owner: false, permissions: ['models.configure'] };
+  mount(settings);
+  expect(document.querySelector('[data-settings-readonly]')).toBeNull();
+  expect(document.querySelector('[data-section-writable]')?.textContent).toBe('true');
+  expect(navIds()).not.toContain('environment-storage');
 });

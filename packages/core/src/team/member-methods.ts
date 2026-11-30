@@ -11,6 +11,16 @@ export const MEMBER_BOT_IMPORT_METHODS = [
   'marketplaceInstall',
 ] as const;
 
+export const BOT_RUNTIME_SETTINGS_METHODS: ReadonlySet<string> = new Set([
+  'botModes',
+  'botModeDefaultSet',
+  'botModeTemplateSave',
+  'botModeTemplateDelete',
+  'idleCompaction',
+  'idleCompactionSet',
+  'compactionThresholdSet',
+]);
+
 export const MODEL_CONFIGURATION_METHODS: ReadonlySet<string> = new Set([
   'onboardingModel',
   'modelGroupCreate',
@@ -20,6 +30,12 @@ export const MODEL_CONFIGURATION_METHODS: ReadonlySet<string> = new Set([
   'modelPresetUpdate',
   'modelPresetSubSet',
   'modelPresetDelete',
+  ...BOT_RUNTIME_SETTINGS_METHODS,
+]);
+
+export const TEAM_SETTINGS_METHODS: ReadonlySet<string> = new Set([
+  'messagingDefaults',
+  'messagingDefaultsSet',
 ]);
 
 export const MEMBER_GLOBAL_METHODS = [
@@ -44,6 +60,7 @@ export const MEMBER_GLOBAL_METHODS = [
   'marketplaceSkillAdd',
   'marketplaceSkillAdded',
   ...MODEL_CONFIGURATION_METHODS,
+  ...TEAM_SETTINGS_METHODS,
   'botAccessDirectory',
   'channelWorkbenchDirectory',
   'botAccessRoles',

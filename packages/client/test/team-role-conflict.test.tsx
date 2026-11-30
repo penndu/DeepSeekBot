@@ -4,7 +4,7 @@ import { createRoot } from 'react-dom/client';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import type { BridgeCall } from '../src/client/bridge.js';
 import { zhTranslate } from '../src/client/locale.js';
-import { RolesSection } from '../src/client/team-roles.js';
+import { RoleDialog } from '../src/client/team-roles.js';
 import type { TeamRole } from '../src/client/team-roles-bridge.js';
 
 vi.mock('@deepseek-ai/dsh-client-ui-primitives', async () => ({
@@ -59,18 +59,18 @@ it('sends the revision it edited and reloads the latest role after a stale save'
   });
   await act(async () =>
     root.render(
-      <RolesSection
+      <RoleDialog
         call={call}
         t={zhTranslate}
-        roles={[leads]}
+        role={leads}
         catalog={[{ id: 'channels.create', group: 'channels' }]}
-        canEdit
         viewer={{ owner: true, permissions: [] }}
-        onChanged={onChanged}
+        onCancel={() => undefined}
+        onSaved={onChanged}
+        onReloaded={onChanged}
       />,
     ),
   );
-  await act(async () => button('编辑').click());
   await act(async () => button('保存').click());
   expect(call).toHaveBeenCalledWith(
     'roleUpdate',

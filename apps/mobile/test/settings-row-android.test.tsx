@@ -267,7 +267,7 @@ it('hosts avatars inside the item and keeps React Native buttons outside it', as
 });
 
 it('keeps native Settings text props as strings through live font and theme changes', async () => {
-  const computer = 'A very long Computer name';
+  const computer = 'Studio Mac';
   const open = vi.fn();
   const row = (
     <SettingsRow
