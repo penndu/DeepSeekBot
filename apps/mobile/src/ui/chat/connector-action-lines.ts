@@ -42,6 +42,9 @@ export function connectorActionLines(
   return [
     ...actions.flatMap((action, index): ConnectorActionLine[] => [
       ...(titled ? [{ key: `${index}-title`, value: actionTitle(action) }] : []),
+      ...(action.accountUnclear === true
+        ? [{ key: `${index}-account-unclear`, value: t.action.accountUnclear }]
+        : []),
       ...connectorActionRows(action, locale).map((row) => ({
         key: `${index}-${row.key}`,
         label: t.action.field[row.key],

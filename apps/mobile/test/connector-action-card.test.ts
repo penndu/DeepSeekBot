@@ -113,7 +113,14 @@ it('keeps the raw preview when an action could not be read', async () => {
     ...content,
     input: JSON.stringify({ tools: 'RAW_CALL' }),
     connectorAction: {
-      actions: [{ ...content.connectorAction!.actions[1]!, incomplete: true, other: 1 }],
+      actions: [
+        {
+          ...content.connectorAction!.actions[1]!,
+          incomplete: true,
+          accountUnclear: true,
+          other: 1,
+        },
+      ],
       omitted: 0,
     },
   })!;
@@ -125,6 +132,7 @@ it('keeps the raw preview when an action could not be read', async () => {
   );
   expect(view.textContent).toContain('RAW_CALL');
   expect(view.textContent).toContain(t.action.unread);
+  expect(view.textContent).toContain(t.action.accountUnclear);
 });
 
 it('keeps the approval and the raw preview when the summary is unavailable', async () => {

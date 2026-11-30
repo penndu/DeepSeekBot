@@ -127,6 +127,9 @@ export function ConnectorActionSubject({
                 <bdi>{connectorActionTitle(action, t)}</bdi>
               </span>
             ) : null}
+            {action.accountUnclear === true ? (
+              <span {...stylex.props(styles.caption)}>{t('approval.action.accountUnclear')}</span>
+            ) : null}
             {action.incomplete === true ? (
               <span {...stylex.props(styles.caption)}>{t('approval.action.unread')}</span>
             ) : null}

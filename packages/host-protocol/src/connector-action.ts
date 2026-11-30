@@ -43,6 +43,7 @@ export interface ConnectorAction {
   fields: ConnectorActionField[];
   other: number;
   incomplete?: true;
+  accountUnclear?: true;
 }
 
 export interface ConnectorActionSummary {
@@ -119,6 +120,7 @@ function parseAction(value: unknown): ConnectorAction | undefined {
     fields,
     other: row['other'] + unread,
     ...(row['incomplete'] === true ? { incomplete: true } : {}),
+    ...(row['accountUnclear'] === true ? { accountUnclear: true } : {}),
   };
 }
 

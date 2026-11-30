@@ -186,6 +186,21 @@ describe('connector action card', () => {
     }
   });
 
+  it('says the account is unclear and offers the full call', async () => {
+    const view = await card(
+      message({
+        actions: [send({ accountUnclear: true, fields: [{ key: 'to', values: ['a@b.co'] }] })],
+        omitted: 0,
+      }),
+    );
+    try {
+      expect(view.container.textContent).toContain('The account is unclear');
+      expect(view.button('View the full call')).toBeDefined();
+    } finally {
+      await view.dispose();
+    }
+  });
+
   it('marks an address with unusual characters', async () => {
     const view = await card(
       message({

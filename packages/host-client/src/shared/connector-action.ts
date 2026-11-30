@@ -110,6 +110,7 @@ export function connectorActionIncomplete(summary: ConnectorActionSummary): bool
     summary.unavailable === true ||
     summary.omitted > 0 ||
     connectorActionUnread(summary) ||
+    summary.actions.some(({ accountUnclear }) => accountUnclear === true) ||
     connectorActionOther(summary) > 0 ||
     connectorActionShortened(summary) ||
     summary.actions.some(({ fields }) => fields.some(({ omitted }) => (omitted ?? 0) > 0))

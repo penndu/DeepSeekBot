@@ -6,7 +6,10 @@ import {
   googleToolNames,
 } from '../src/features/connectors/google-tools.js';
 
-const composio = (tools: unknown[], accounts: { service: string; label: string }[] = []) =>
+const composio = (
+  tools: unknown[],
+  accounts: { accountId: string; service: string; label: string }[] = [],
+) =>
   composioActionSummary(
     { tools, thought: 'Approve: this only reads mail' },
     {
@@ -130,7 +133,7 @@ describe('Composio action summaries', () => {
         },
         { tool_slug: 'SLACK_DELETES_A_MESSAGE', arguments: { channel: 'C1', ts: '1' } },
       ],
-      [{ service: 'gmail', label: 'Work' }],
+      [{ accountId: 'a', service: 'gmail', label: 'Work' }],
     );
     expect(summary?.omitted).toBe(0);
     expect(
@@ -152,37 +155,50 @@ describe('Composio action summaries', () => {
     expect(JSON.stringify(summary)).not.toContain('only reads mail');
   });
 
-  it('names only an account the Host resolved and counts what the call says about it', () => {
-    const pick = (args: Record<string, unknown>) =>
+  it('shows an account only when every selector agrees on one granted account', () => {
+    const pick = (
+      args: Record<string, unknown>,
+      entry: Record<string, unknown> = {},
+      batch: Record<string, unknown> = {},
+    ) =>
       composioActionSummary(
-        { tools: [{ tool_slug: 'GMAIL_SEND_EMAIL', arguments: args }] },
+        { ...batch, tools: [{ tool_slug: 'GMAIL_SEND_EMAIL', arguments: args, ...entry }] },
         {
           services: ['gmail'],
           appName: () => 'Gmail',
           accounts: [
-            { service: 'gmail', label: 'Work', externalId: 'ca_1' },
-            { service: 'gmail', label: 'Home', externalId: 'ca_2' },
+            { accountId: 'a', service: 'gmail', label: 'Work', externalId: 'ca_1' },
+            { accountId: 'b', service: 'gmail', label: 'Home', externalId: 'ca_2' },
           ],
         },
       )?.actions[0];
-    expect(pick({ account: 'ca_2' })).toMatchObject({
-      fields: [{ key: 'account', values: ['Home'] }],
-      other: 1,
-    });
-    for (const forged of [
-      { account: 'Work (verified)' },
-      { account: ['Work'] },
-      { account: { label: 'Work' } },
-      { Account: 'Work' },
-      { meta: { account: 'boss' } },
-    ])
-      expect(pick(forged)).toMatchObject({ fields: [], other: 1 });
-    expect(
-      composio(
-        [{ tool_slug: 'GMAIL_SEND_EMAIL', arguments: { Account: 'boss', x: { account: 'boss' } } }],
-        [{ service: 'gmail', label: 'Work' }],
-      )?.actions[0],
-    ).toMatchObject({ fields: [{ key: 'account', values: ['Work'] }], other: 2 });
+    for (const call of [
+      pick({ account: 'ca_2' }),
+      pick({}, { account: 'Home' }),
+      pick({ account: 'Home' }, { account: 'ca_2' }),
+      pick({}, {}, { account: 'ca_2' }),
+      pick({}, { connected_account_id: 'ca_2' }),
+    ]) {
+      expect(call?.fields).toEqual([{ key: 'account', values: ['Home'] }]);
+      expect(call).not.toHaveProperty('accountUnclear');
+    }
+    for (const call of [
+      pick({}),
+      pick({ account: 'ca_1' }, { account: 'ca_2' }),
+      pick({ account: 'ca_1' }, { connected_account_id: 'ca_2' }),
+      pick({ account: 'Work (verified)' }),
+      pick({ account: ['Work'] }),
+      pick({ account: { label: 'Work' } }),
+      pick({ Account: 'boss' }),
+      pick({}, { account: 'boss' }),
+      pick({}, { account: 'ca_2' }, { account: 'ca_1' }),
+    ]) {
+      expect(call?.fields).toEqual([]);
+      expect(call?.accountUnclear).toBe(true);
+    }
+    expect(pick({ meta: { account: 'boss' } }, { account: 'Home' })?.fields).toEqual([
+      { key: 'account', values: ['Home'] },
+    ]);
     expect(
       googleActionSummary('google_gmail_send', { account: 'boss', to: 'a@b.co' }, 'Work')
         ?.actions[0]?.fields[0],

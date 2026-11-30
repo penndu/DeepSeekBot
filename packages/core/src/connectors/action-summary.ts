@@ -9,7 +9,7 @@ import {
 } from '@botharness/host-protocol/connector-action';
 
 import { composioBatchSlugs } from '../kernel/composio-tool-effects.js';
-import { readOnlyTool, serviceFor } from './policy.js';
+import { composioEntryAccount, readOnlyTool, serviceFor, type ComposioAccount } from './policy.js';
 
 const ACTION_LIMIT = 50;
 const VALUE_LIMIT = 100;
@@ -363,7 +363,7 @@ export function googleActionSummary(
 export interface ComposioActionContext {
   services: readonly string[];
   appName(service: string): string;
-  accounts: ReadonlyArray<{ service: string; label: string; externalId?: string | undefined }>;
+  accounts: readonly ComposioAccount[];
 }
 
 function writesFirst(slugs: readonly string[], services: readonly string[]) {
@@ -391,17 +391,19 @@ export function composioActionSummary(
         const incomplete = Object.hasOwn(entry, 'arguments') && input === undefined;
         const { tool_slug: _slug, arguments: raw, ...beside } = entry;
         const fields = new Fields();
-        const accounts = context.accounts.filter((account) => account.service === service);
-        const asked = input?.['account'];
-        const selected = accounts.filter(
-          ({ externalId, label }) => asked === undefined || asked === externalId || asked === label,
+        const account = composioEntryAccount(
+          { batch: args, entry, input: raw },
+          service,
+          context.accounts,
         );
-        const [account] = selected;
-        if (account !== undefined && selected.length === 1) fields.text('account', account.label);
+        if (account !== undefined) fields.text('account', account.label);
         if (incomplete) fields.other += leaves(raw);
         if (Object.keys(beside).length > 0) fields.other += leaves(beside);
         if (input !== undefined) fields.collect(input, textKeys(slug));
-        return action(slug, service, context.appName(service), fields, incomplete);
+        return {
+          ...action(slug, service, context.appName(service), fields, incomplete),
+          ...(account === undefined ? { accountUnclear: true } : {}),
+        };
       }),
     omitted: Math.max(0, slugs.length - ACTION_LIMIT),
     ...(Object.keys(beside).length === 0 ? {} : { other: leaves(beside) }),

@@ -45,9 +45,12 @@ describe('connector actions for every client', () => {
     expect(
       approvalContent({
         ...request,
-        connectorAction: { actions: [{ ...action, incomplete: true }], omitted: 0 },
-      })?.connectorAction?.actions[0]?.incomplete,
-    ).toBe(true);
+        connectorAction: {
+          actions: [{ ...action, incomplete: true, accountUnclear: true }],
+          omitted: 0,
+        },
+      })?.connectorAction?.actions[0],
+    ).toEqual({ ...action, incomplete: true, accountUnclear: true });
   });
 
   it('counts a field this client cannot read instead of hiding it', () => {
@@ -132,6 +135,7 @@ describe('connector actions for every client', () => {
     for (const summary of [
       { actions: [], omitted: 0, unavailable: true as const },
       { actions: [{ ...action, incomplete: true as const }], omitted: 0 },
+      { actions: [{ ...action, accountUnclear: true as const }], omitted: 0 },
       { actions: [action], omitted: 0, other: 1 },
       { actions: [action], omitted: 1 },
       { actions: [{ ...action, other: 1 }], omitted: 0 },
