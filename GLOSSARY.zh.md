@@ -1371,72 +1371,72 @@ _避免使用_：登录、设置向导
 
 ### 交付与验证
 
-**Authoring Check（编写期检查）**：
-编写改动的 agent 在写代码时对自己的改动运行的确定性检查，例如 lint 或 typecheck。它提供快速反馈，但从不被当作改动可以合入的证明。
+**Authoring Check**：
+编写期检查。编写改动的 agent 在写代码时对自己的改动运行的确定性检查，例如 lint 或 typecheck。它提供快速反馈，但从不被当作改动可以合入的证明。
 _避免_：pre-push hook、本地 CI
 
-**Merge Gate（合并门禁）**：
-决定一个已入队的 pull request 能否进入 `main` 的唯一权威。只有 Candidate Commit 的 Verification Run 通过才放行。它不评判审查，把 pull request 入队就是批准。GitHub 上显示的结果只是 Merge Gate 的反映，不是门禁本身。
+**Merge Gate**：
+合并门禁。决定一个已入队的 pull request 能否进入 `main` 的唯一权威。只有 Candidate Commit 的 Verification Run 通过才放行。它不评判审查，把 pull request 入队就是批准。GitHub 上显示的结果只是 Merge Gate 的反映，不是门禁本身。
 _避免_：required check（指门禁本身时）、CI 绿了
 
-**CI Plan（CI 计划）**：
-一次改动需要的 Verification Job 集合，由改动路径确定性地推导出来。
+**CI Plan**：
+CI 计划。一次改动需要的 Verification Job 集合，由改动路径确定性地推导出来。
 _避免_：测试计划、任务列表
 
-**Verification Job（验证任务）**：
-CI Plan 中的一项确定性检查，结果由它自己的退出状态和记录下的输出决定，而不是由 agent 的描述决定。
+**Verification Job**：
+验证任务。CI Plan 中的一项确定性检查，结果由它自己的退出状态和记录下的输出决定，而不是由 agent 的描述决定。
 _避免_：CI 步骤、agent 检查
 
-**Candidate Commit（候选提交）**：
-把已入队 pull request 的 head 合并到 `main` 当前 tip 得到的提交。它通过 Merge Gate 后，`main` 就变成这个提交；如果 `main` 先动了，就重新生成并检查新的 Candidate Commit。
+**Candidate Commit**：
+候选提交。把已入队 pull request 的 head 合并到 `main` 当前 tip 得到的提交。它通过 Merge Gate 后，`main` 就变成这个提交；如果 `main` 先动了，就重新生成并检查新的 Candidate Commit。
 _避免_：PR head（指被测对象时）、merge ref
 
-**Verification Run（验证运行）**：
-对一个提交执行一次 Verification Job：Merge Gate 针对 Candidate Commit，Post-merge Verification 针对 `main` 的 tip，并为每个选中的任务记录结果。
+**Verification Run**：
+验证运行。对一个提交执行一次 Verification Job：Merge Gate 针对 Candidate Commit，Post-merge Verification 针对 `main` 的 tip，并为每个选中的任务记录结果。
 _避免_：CI run（未指明被测提交时）、本地 CI 评论
 
-**Merge Queue（合并队列）**：
-已入队 pull request 的有序列表，Merge Gate 逐个检查它们的 Candidate Commit 并合入 `main`。
+**Merge Queue**：
+合并队列。已入队 pull request 的有序列表，Merge Gate 逐个检查它们的 Candidate Commit 并合入 `main`。
 _避免_：CI 队列、本地 CI 队列
 
-**Post-merge Verification（合并后验证）**：
-对已经在 `main` 上的提交做的验证，覆盖 Merge Gate 之外的所有检查。确定性失败会被定位到引起它的提交并 revert；不确定的失败只告警。它从不挡住合并。
+**Post-merge Verification**：
+合并后验证。对已经在 `main` 上的提交做的验证，覆盖 Merge Gate 之外的所有检查。确定性失败会被定位到引起它的提交并 revert；不确定的失败只告警。它从不挡住合并。
 _避免_：nightly CI（当它也在每次合入后运行时）
 
-**Pre-merge Evidence（合并前证据）**：
-改动权限的 pull request 入队前必须具备的、来自真实运行环境的记录结果。它绑定已审查的 head，在 Merge Gate 之外运行；不确定的结果不算数。
+**Pre-merge Evidence**：
+合并前证据。改动权限的 pull request 入队前必须具备的、来自真实运行环境的记录结果。它绑定已审查的 head，在 Merge Gate 之外运行；不确定的结果不算数。
 _避免_：安全门禁、手动 QA 说明
 
-**Gate Identity（门禁身份）**：
-Merge Gate 报告结果和推进 `main` 时使用的专用身份，任何人或 agent 都不使用它。
+**Gate Identity**：
+门禁身份。Merge Gate 报告结果和推进 `main` 时使用的专用身份，任何人或 agent 都不使用它。
 _避免_：管理员绕过、bot token
 
-**Delegated Landing（代为合入）**：
-在 Gate Identity 还不能自己推进 `main` 时，由 Vain 代替它推送已检查的 Candidate Commit。Run Ledger 会把它记为代为合入。
+**Delegated Landing**：
+代为合入。在 Gate Identity 还不能自己推进 `main` 时，由 Vain 代替它推送已检查的 Candidate Commit。Run Ledger 会把它记为代为合入。
 _避免_：管理员合并、手动合并
 
-**Flake Event（不稳定事件）**：
-同一个 Verification Job 中，某个测试失败后在唯一一次重跑中通过的记录。
+**Flake Event**：
+不稳定事件。同一个 Verification Job 中，某个测试失败后在唯一一次重跑中通过的记录。
 _避免_：重试、侥幸通过
 
-**Quarantined Test（隔离测试）**：
-通过一次经过审查、写明负责人的改动，从能挡住合并或触发 revert 的检查中移出的测试。它仍然继续运行并报告结果。
+**Quarantined Test**：
+隔离测试。通过一次经过审查、写明负责人的改动，从能挡住合并或触发 revert 的检查中移出的测试。它仍然继续运行并报告结果。
 _避免_：跳过的测试、禁用的测试
 
-**Capacity Pool（容量池）**：
-一台机器的算力槽位，由 CI 与开发工作共用，按规则租出而不是固定划分。
+**Capacity Pool**：
+容量池。一台机器的算力槽位，由 CI 与开发工作共用，按规则租出而不是固定划分。
 _避免_：CI 机器、heavy 槽（指池本身时）
 
-**Slot Lease（槽位租约）**：
-把容量池中的一个槽位在一段时间内授予某个 CI 任务或开发任务。正在运行的工作会一直持有租约直到结束。
+**Slot Lease**：
+槽位租约。把容量池中的一个槽位在一段时间内授予某个 CI 任务或开发任务。正在运行的工作会一直持有租约直到结束。
 _避免_：锁、预留（指算力时）
 
-**Infrastructure Failure（基础设施失败）**：
-因为机器杀掉了任务或资源耗尽而结束的 Verification Job，而不是因为改动有问题。它从不计入该 pull request 的失败。
+**Infrastructure Failure**：
+基础设施失败。因为机器杀掉了任务或资源耗尽而结束的 Verification Job，而不是因为改动有问题。它从不计入该 pull request 的失败。
 _避免_：不稳定失败、CI 失败（指这种情况时）
 
-**Run Ledger（运行账本）**：
-Verification Run 的只追加记录，是结果的事实来源。GitHub 上的 status 和评论都是它的投影。
+**Run Ledger**：
+运行账本。Verification Run 的只追加记录，是结果的事实来源。GitHub 上的 status 和评论都是它的投影。
 _避免_：CI 日志、PR 评论（作为记录时）
 
 ### 原生 UI 组件
