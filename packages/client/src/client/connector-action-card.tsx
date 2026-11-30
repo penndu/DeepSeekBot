@@ -1,5 +1,5 @@
 import * as stylex from '@stylexjs/stylex';
-import { useState, type ReactElement } from 'react';
+import { Fragment, useState, type ReactElement } from 'react';
 import type {
   ConnectorAction,
   ConnectorActionSummary,
@@ -7,7 +7,7 @@ import type {
 import {
   connectorActionCount,
   connectorActionIncomplete,
-  connectorActionOther,
+  connectorActionOthers,
   connectorActionRows,
   connectorActionShortened,
   type ConnectorActionRow,
@@ -71,6 +71,46 @@ function MoreButton({
   );
 }
 
+function Names({
+  label,
+  names,
+  more,
+  t,
+}: {
+  label: 'approval.action.other' | 'approval.action.otherBatch' | 'approval.action.settings';
+  names: readonly string[];
+  more: number;
+  t: BotHarnessTranslate;
+}): ReactElement {
+  return (
+    <span {...stylex.props(styles.caption)}>
+      {t(label)}{' '}
+      {names.map((name, index) => (
+        <Fragment key={name}>
+          {index === 0 ? '' : ', '}
+          <bdi>{name}</bdi>
+        </Fragment>
+      ))}
+      {more === 0 ? null : `${names.length === 0 ? '' : ' '}+${more}`}
+    </span>
+  );
+}
+
+function Others({
+  source,
+  label,
+  t,
+}: {
+  source: ConnectorAction | ConnectorActionSummary;
+  label: 'approval.action.other' | 'approval.action.otherBatch';
+  t: BotHarnessTranslate;
+}): ReactElement | null {
+  const { names, more } = connectorActionOthers(source);
+  return names.length === 0 && more === 0 ? null : (
+    <Names label={label} names={names} more={more} t={t} />
+  );
+}
+
 function ActionRow({ row, t }: { row: ConnectorActionRow; t: BotHarnessTranslate }): ReactElement {
   return (
     <RequestDetail label={t(`approval.action.field.${row.key}`)}>
@@ -113,11 +153,6 @@ export function ConnectorActionSubject({
   const [all, setAll] = useState(false);
   const titled = connectorActionCount(summary) > 1;
   const shown = all ? summary.actions : summary.actions.slice(0, ACTIONS_SHOWN);
-  const other = connectorActionOther(summary);
-  const notes = [
-    ...(other === 0 ? [] : [t('approval.action.other', { count: String(other) })]),
-    ...(connectorActionShortened(summary) ? [t('approval.action.shortened')] : []),
-  ].join(' · ');
   return (
     <div {...hooked('bh-connector-action', styles.group)} data-connector-action="">
       {shown.map((action, index) => {
@@ -147,6 +182,7 @@ export function ConnectorActionSubject({
                 ))}
               </RequestDetails>
             )}
+            <Others source={action} label="approval.action.other" t={t} />
           </div>
         );
       })}
@@ -165,7 +201,13 @@ export function ConnectorActionSubject({
           {t('approval.action.inFullCall', { count: String(summary.omitted) })}
         </span>
       )}
-      {notes === '' ? null : <span {...stylex.props(styles.caption)}>{notes}</span>}
+      <Others source={summary} label="approval.action.otherBatch" t={t} />
+      {summary.metadata === undefined ? null : (
+        <Names label="approval.action.settings" names={summary.metadata} more={0} t={t} />
+      )}
+      {connectorActionShortened(summary) ? (
+        <span {...stylex.props(styles.caption)}>{t('approval.action.shortened')}</span>
+      ) : null}
       {connectorActionIncomplete(summary) ? (
         <Button type="button" variant="text" xstyle={local.more} onClick={onShowCall}>
           {t('approval.action.viewCall')}

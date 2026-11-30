@@ -95,7 +95,9 @@ describe('connector action approvals', () => {
       const card = state.messages[0]!;
       expect(card.toolApprovalRequest?.connectorAction).toEqual({
         omitted: 0,
-        other: 2,
+        other: 1,
+        otherKeys: ['description'],
+        metadata: ['thought'],
         actions: [
           {
             service: 'gmail',

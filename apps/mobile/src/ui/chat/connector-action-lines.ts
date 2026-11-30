@@ -4,7 +4,7 @@ import type {
 } from '@botharness/host-protocol/connector-action';
 import {
   connectorActionCount,
-  connectorActionOther,
+  connectorActionOthers,
   connectorActionRows,
   connectorActionShortened,
   connectorActionUnread,
@@ -24,6 +24,14 @@ function actionTitle(action: ConnectorAction): string {
   return `${action.app} · ${action.verb === undefined ? action.action : t.action.verb[action.verb]}`;
 }
 
+function othersText(source: ConnectorAction | ConnectorActionSummary): string {
+  const { names, more } = connectorActionOthers(source);
+  return [
+    ...(names.length === 0 ? [] : [names.join(', ')]),
+    ...(more === 0 ? [] : [`+${more}`]),
+  ].join(' ');
+}
+
 export function connectorActionSentence(summary: ConnectorActionSummary): string {
   if (summary.unavailable === true) return t.action.useApp;
   const count = connectorActionCount(summary);
@@ -38,7 +46,7 @@ export function connectorActionLines(
   const actions = full ? summary.actions : summary.actions.slice(0, ACTIONS_SHOWN);
   const titled = connectorActionCount(summary) > 1;
   const folded = summary.actions.length - actions.length;
-  const other = connectorActionOther(summary);
+  const other = othersText(summary);
   return [
     ...actions.flatMap((action, index): ConnectorActionLine[] => [
       ...(titled ? [{ key: `${index}-title`, value: actionTitle(action) }] : []),
@@ -56,12 +64,18 @@ export function connectorActionLines(
           ...(row.omitted === 0 ? [] : [t.action.inFullCall(row.omitted)]),
         ].join('\n'),
       })),
+      ...(othersText(action) === ''
+        ? []
+        : [{ key: `${index}-other`, value: t.action.other(othersText(action)) }]),
     ]),
     ...(folded === 0 ? [] : [{ key: 'folded', value: t.action.moreInDetails(folded) }]),
     ...(summary.omitted === 0
       ? []
       : [{ key: 'omitted', value: t.action.inFullCall(summary.omitted) }]),
-    ...(other === 0 ? [] : [{ key: 'other', value: t.action.other(other) }]),
+    ...(other === '' ? [] : [{ key: 'other', value: t.action.otherBatch(other) }]),
+    ...(summary.metadata === undefined
+      ? []
+      : [{ key: 'settings', value: t.action.settings(summary.metadata.join(', ')) }]),
     ...(connectorActionUnread(summary) ? [{ key: 'unread', value: t.action.unread }] : []),
     ...(connectorActionShortened(summary) ? [{ key: 'shortened', value: t.action.shortened }] : []),
   ];

@@ -3,6 +3,7 @@ import {
   type ConnectorAction,
   type ConnectorActionFieldKey,
   type ConnectorActionSummary,
+  type ConnectorOthers,
 } from '@botharness/host-protocol/connector-action';
 
 export type ConnectorActionRowKey = Exclude<ConnectorActionFieldKey, 'start' | 'end'> | 'time';
@@ -100,6 +101,14 @@ export function connectorActionOther(summary: ConnectorActionSummary): number {
   return summary.actions.reduce((total, { other }) => total + other, summary.other ?? 0);
 }
 
+export function connectorActionOthers(source: ConnectorOthers & { other?: number }): {
+  names: string[];
+  more: number;
+} {
+  const names = source.otherKeys ?? [];
+  return { names, more: names.length === 0 ? (source.other ?? 0) : (source.otherMore ?? 0) };
+}
+
 export function connectorActionShortened(summary: ConnectorActionSummary): boolean {
   return summary.actions.some(({ fields }) => fields.some(({ truncated }) => truncated === true));
 }
@@ -117,6 +126,7 @@ export function connectorActionIncomplete(summary: ConnectorActionSummary): bool
     connectorActionUnread(summary) ||
     summary.actions.some(({ accountUnclear }) => accountUnclear === true) ||
     connectorActionOther(summary) > 0 ||
+    summary.metadata !== undefined ||
     connectorActionShortened(summary) ||
     summary.actions.some(({ fields }) =>
       fields.some(({ omitted, hidden }) => (omitted ?? 0) > 0 || hidden === true),

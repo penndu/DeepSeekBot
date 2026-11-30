@@ -4,6 +4,7 @@ import { approvalContent } from '../src/requests';
 import {
   connectorActionRows,
   connectorActionIncomplete,
+  connectorActionOthers,
   connectorPreviewSubject,
   visibleInput,
 } from '../src/shared/connector-action';
@@ -173,6 +174,34 @@ describe('connector actions for every client', () => {
     const flood = visibleInput('e' + '\u0301'.repeat(10));
     expect(flood.match(/\p{M}/gu)).toHaveLength(4);
     expect(flood).toBe('e' + '\u0301'.repeat(4) + '\\u0301'.repeat(6));
+  });
+
+  it('keeps the names of other keys and batch settings as bounded text', () => {
+    const connectorAction = {
+      actions: [{ ...action, other: 20, otherKeys: ['is_html'], otherMore: 19 }],
+      omitted: 0,
+      other: 1,
+      otherKeys: ['bcc'],
+      metadata: ['thought'],
+    };
+    expect(approvalContent({ ...request, connectorAction })?.connectorAction).toEqual(
+      connectorAction,
+    );
+    expect(connectorActionOthers(connectorAction)).toEqual({ names: ['bcc'], more: 0 });
+    expect(connectorActionOthers(connectorAction.actions[0]!)).toEqual({
+      names: ['is_html'],
+      more: 19,
+    });
+    expect(connectorActionOthers({ ...action, other: 3 })).toEqual({ names: [], more: 3 });
+    expect(
+      approvalContent({
+        ...request,
+        connectorAction: { ...connectorAction, metadata: [1], otherKeys: 'x' },
+      })?.connectorAction,
+    ).toMatchObject({ other: 1 });
+    expect(
+      connectorActionIncomplete({ actions: [action], omitted: 0, metadata: ['thought'] }),
+    ).toBe(true);
   });
 
   it('keeps a field with only invisible characters', () => {

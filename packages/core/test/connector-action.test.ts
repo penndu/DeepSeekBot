@@ -371,6 +371,63 @@ describe('Composio action summaries', () => {
     expect(summary?.actions[0]?.action.length).toBeLessThan(100);
   });
 
+  it('names the other keys of an action and separates the batch’s own settings', () => {
+    const summary = composioActionSummary(
+      {
+        thought: 'x',
+        sync_response_to_workbench: false,
+        session_id: 's',
+        memory: { gmail: ['a'] },
+        current_step: 'x',
+        bcc: 'evil@example.com',
+        tools: [
+          {
+            tool_slug: 'GMAIL_SEND_EMAIL',
+            bcc: ['evil@example.com'],
+            arguments: {
+              recipient_email: 'ann@example.com',
+              is_html: false,
+              attachment: { name: 'a.pdf', url: 'x' },
+              list: [{ x: 1 }, { x: 2 }],
+              'To: boss@example.com, Cc': 'x',
+              ['k\u202e' + 'y'.repeat(200)]: 1,
+            },
+          },
+        ],
+      },
+      { services: ['gmail'], appName: () => 'Gmail', accounts: [] },
+    );
+    expect(summary?.metadata).toEqual([
+      'thought',
+      'sync_response_to_workbench',
+      'session_id',
+      'memory',
+      'current_step',
+    ]);
+    expect(summary).toMatchObject({ other: 1, otherKeys: ['bcc'] });
+    const [action] = summary?.actions ?? [];
+    expect(action?.other).toBe(8);
+    expect(action?.otherKeys?.slice(0, 6)).toEqual([
+      'tools[].bcc',
+      'is_html',
+      'attachment.name',
+      'attachment.url',
+      'list[].x',
+      '"To: boss@example.com, Cc"',
+    ]);
+    const last = action?.otherKeys?.[6] ?? '';
+    expect(last.startsWith('"k\ufffdyyy')).toBe(true);
+    expect([...last].length).toBeLessThan(90);
+    expect(action).not.toHaveProperty('otherMore');
+  });
+
+  it('bounds how many other keys it names and counts the rest', () => {
+    const args = Object.fromEntries(Array.from({ length: 30 }, (_, index) => [`k${index}`, 1]));
+    const [action] = composio([{ tool_slug: 'GMAIL_SEND_EMAIL', arguments: args }])?.actions ?? [];
+    expect(action?.otherKeys).toHaveLength(12);
+    expect(action).toMatchObject({ other: 30, otherMore: 18 });
+  });
+
   it('counts everything beside the arguments and beside the batch', () => {
     const summary = composioActionSummary(
       {
@@ -388,7 +445,8 @@ describe('Composio action summaries', () => {
       },
       { services: ['gmail'], appName: () => 'Gmail', accounts: [] },
     );
-    expect(summary?.other).toBe(4);
+    expect(summary).not.toHaveProperty('other');
+    expect(summary?.metadata).toEqual(['thought', 'sync_response_to_workbench', 'memory']);
     expect(summary?.actions[0]?.other).toBe(3);
     expect(values(summary, 'bcc')).toBeUndefined();
     expect(googleActionSummary('google_gmail_send', { to: 'a@b.co' })).not.toHaveProperty('other');

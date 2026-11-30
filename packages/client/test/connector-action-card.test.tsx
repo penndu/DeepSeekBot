@@ -168,17 +168,29 @@ describe('connector action card', () => {
     }
   });
 
-  it('says when the full call holds more and opens it', async () => {
+  it('names what the full call also holds and opens it', async () => {
     const summary = {
-      actions: [send({ other: 2, fields: [{ key: 'to', values: ['a@b.co'], omitted: 30 }] })],
+      actions: [
+        send({
+          other: 20,
+          otherKeys: ['is_html', 'attachment.name'],
+          otherMore: 18,
+          fields: [{ key: 'to' as const, values: ['a@b.co'], omitted: 30 }],
+        }),
+      ],
       omitted: 4,
-      other: 3,
+      other: 1,
+      otherKeys: ['bcc'],
+      metadata: ['thought', 'session_id'],
     };
     const view = await card(message(summary, { to: 'a@b.co', hidden: 'x\u202ey' }));
     try {
-      expect(view.container.textContent).toContain('30 more in the full call');
-      expect(view.container.textContent).toContain('Other fields: 5');
-      expect(view.container.textContent).toContain('4 more in the full call');
+      const text = view.container.textContent ?? '';
+      expect(text).toContain('30 more in the full call');
+      expect(text).toContain('Other fields: is_html, attachment.name +18');
+      expect(text).toContain('Other batch fields: bcc');
+      expect(text).toContain('Batch settings: thought, session_id');
+      expect(text).toContain('4 more in the full call');
       await act(async () => view.button('View the full call')!.click());
       expect(view.container.querySelector('pre')?.textContent).toContain('x\\u202ey');
     } finally {

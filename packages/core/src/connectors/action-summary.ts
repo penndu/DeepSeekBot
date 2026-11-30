@@ -20,6 +20,7 @@ const BODY_LENGTH = 280;
 const BODY_LINES = 6;
 const BODY_SCAN = 8_000;
 const MARK_RUN = 4;
+const NAMES_LIMIT = 12;
 
 const INVISIBLE = new RegExp(INVISIBLE_CHARACTER, 'gu');
 const INVISIBLE_TEXT = new RegExp(`(?![\\u200c\\u200d\\ufe0f])${INVISIBLE_CHARACTER}`, 'gu');
@@ -161,17 +162,51 @@ function rootRank(name: string): number {
   return primary < 0 ? 2 : primary;
 }
 
+function keyName(path: string): string {
+  const shown = line(path.replace(/(?:\[\])+$/u, ''), NAME_LENGTH).value;
+  return /^[\w$.[\]-]+$/u.test(shown) ? shown : JSON.stringify(shown);
+}
+
+class Others {
+  readonly #names = new Set<string>();
+  #count = 0;
+
+  add(path: string): void {
+    this.#count++;
+    this.#names.add(keyName(path));
+  }
+
+  all(value: unknown, path: string): void {
+    const parts = Array.isArray(value) ? value : record(value);
+    if (parts === undefined || Object.keys(parts).length === 0) this.add(path);
+    else if (Array.isArray(parts)) for (const part of parts) this.all(part, `${path}[]`);
+    else
+      for (const [name, part] of Object.entries(parts))
+        this.all(part, path === '' ? name : `${path}.${name}`);
+  }
+
+  list(): { other: number; otherKeys?: string[]; otherMore?: number } {
+    const names = [...this.#names];
+    const more = names.length - NAMES_LIMIT;
+    return {
+      other: this.#count,
+      ...(names.length === 0 ? {} : { otherKeys: names.slice(0, NAMES_LIMIT) }),
+      ...(more > 0 ? { otherMore: more } : {}),
+    };
+  }
+}
+
 class Fields {
   readonly #text = new Map<ConnectorActionFieldKey, ConnectorActionField>();
   readonly #people = new Map<AddressKey, (Shown & { rank: number })[]>();
   readonly #zones = new Set<string>();
   #hours: number | undefined;
   #minutes: number | undefined;
-  other = 0;
+  readonly others = new Others();
 
   collect(input: Record<string, unknown>, keys: TextKeys | undefined): void {
     if (keys === undefined) {
-      if (Object.keys(input).length > 0) this.other += leaves(input);
+      if (Object.keys(input).length > 0) this.others.all(input, '');
       return;
     }
     const reads = new Map<string, TextKey>();
@@ -180,8 +215,8 @@ class Fields {
     for (const key of ['hours', 'minutes'] as const) this.#claim(reads, key, input, keys[key]);
     for (const [name, value] of Object.entries(input)) {
       const key = reads.get(name);
-      if (key === undefined || !this.#read(key, value))
-        this.#walk(name, value, undefined, rootRank(name));
+      if (key === undefined || !this.#read(key, name, value))
+        this.#walk(name, value, undefined, rootRank(name), name);
     }
   }
 
@@ -196,7 +231,7 @@ class Fields {
     if (only !== undefined && present.length === 1) reads.set(only, key);
   }
 
-  #read(key: TextKey, value: unknown): boolean {
+  #read(key: TextKey, path: string, value: unknown): boolean {
     if (key === 'hours' || key === 'minutes') {
       if (typeof value !== 'number') return false;
       if (key === 'hours') this.#hours = value;
@@ -204,29 +239,43 @@ class Fields {
       return true;
     }
     if (typeof value === 'string' || typeof value === 'number') {
-      this.text(key, String(value));
+      this.text(key, String(value), path);
       return true;
     }
     const moment = key === 'start' || key === 'end' ? record(value) : undefined;
     if (moment === undefined || Object.keys(moment).length === 0) return false;
     for (const [name, part] of Object.entries(moment))
-      if (typeof part === 'string' && MOMENT_NAMES.has(name)) this.text(key, part);
-      else if (typeof part === 'string' && ZONE_NAMES.has(name)) this.text('timezone', part);
-      else this.#walk(name, part, undefined, NESTED_RANK);
+      if (typeof part === 'string' && MOMENT_NAMES.has(name))
+        this.text(key, part, `${path}.${name}`);
+      else if (typeof part === 'string' && ZONE_NAMES.has(name))
+        this.text('timezone', part, `${path}.${name}`);
+      else this.#walk(name, part, undefined, NESTED_RANK, `${path}.${name}`);
     return true;
   }
 
-  #walk(name: string, value: unknown, context: AddressKey | undefined, rank: number): void {
+  #walk(
+    name: string,
+    value: unknown,
+    context: AddressKey | undefined,
+    rank: number,
+    path: string,
+  ): void {
     const own = addressKey(name);
     const key = own ?? context;
     const parts = Array.isArray(value) ? value : record(value);
     if (parts !== undefined) {
-      if (Object.keys(parts).length === 0) this.other++;
+      if (Object.keys(parts).length === 0) this.others.add(path);
       else if (Array.isArray(parts))
-        for (const part of parts) this.#walk(name, part, context, rank);
+        for (const part of parts) this.#walk(name, part, context, rank, `${path}[]`);
       else
         for (const [inner, part] of Object.entries(parts))
-          this.#walk(inner, part, key, (addressKey(inner) ?? key) === key ? rank : NESTED_RANK);
+          this.#walk(
+            inner,
+            part,
+            key,
+            (addressKey(inner) ?? key) === key ? rank : NESTED_RANK,
+            `${path}.${inner}`,
+          );
       return;
     }
     const direct = own !== undefined || ADDRESS_NAMES.has(normalized(name));
@@ -235,7 +284,7 @@ class Fields {
         ? addresses(value)
         : [];
     if (key === undefined || people.length === 0) {
-      this.other++;
+      this.others.add(path);
       return;
     }
     const list = this.#people.get(key) ?? [];
@@ -243,13 +292,13 @@ class Fields {
     this.#people.set(key, list);
   }
 
-  text(key: ConnectorActionFieldKey, raw: string): void {
+  text(key: ConnectorActionFieldKey, raw: string, path: string): void {
     if (key === 'timezone') {
       if (this.#zones.has(raw)) return;
       this.#zones.add(raw);
     }
     if (raw === '') {
-      this.other++;
+      this.others.add(path);
       return;
     }
     const shown = key === 'body' ? opening(raw) : line(raw);
@@ -280,7 +329,7 @@ class Fields {
       ...(this.#hours === undefined ? [] : [`${this.#hours} h`]),
       ...(this.#minutes === undefined ? [] : [`${this.#minutes} min`]),
     ].join(' ');
-    if (duration !== '') this.text('duration', duration);
+    if (duration !== '') this.text('duration', duration, 'duration');
     return CONNECTOR_ACTION_FIELDS.flatMap((key) =>
       key === 'to' || key === 'cc' || key === 'bcc' || key === 'attendees'
         ? (this.#addressField(key) ?? [])
@@ -329,13 +378,6 @@ function actionName(slug: string, service: string): string {
   return line(words.charAt(0).toUpperCase() + words.slice(1), NAME_LENGTH).value;
 }
 
-function leaves(value: unknown): number {
-  const parts = Array.isArray(value) ? value : record(value);
-  if (parts === undefined) return 1;
-  const values: unknown[] = Object.values(parts);
-  return values.length === 0 ? 1 : values.reduce<number>((total, part) => total + leaves(part), 0);
-}
-
 function action(
   slug: string,
   service: string,
@@ -350,7 +392,7 @@ function action(
     action: actionName(slug, service),
     ...(verb === undefined ? {} : { verb }),
     fields: fields.list(),
-    other: fields.other,
+    ...fields.others.list(),
     ...(incomplete ? { incomplete: true } : {}),
   };
 }
@@ -364,7 +406,7 @@ export function googleActionSummary(
   const input = record(args);
   if (known === undefined || input === undefined) return undefined;
   const fields = new Fields();
-  if (account !== undefined) fields.text('account', account);
+  if (account !== undefined) fields.text('account', account, 'account');
   fields.collect(
     Object.fromEntries(Object.entries(input).filter(([name]) => known.parameters.includes(name))),
     textKeys(known.slug),
@@ -372,6 +414,17 @@ export function googleActionSummary(
   const service = known.slug.slice(0, known.slug.indexOf('_')).toLowerCase();
   return { actions: [action(known.slug, service, known.app, fields)], omitted: 0 };
 }
+
+const BATCH_SETTINGS: ReadonlySet<string> = new Set([
+  'thought',
+  'memory',
+  'session_id',
+  'session',
+  'sync_response_to_workbench',
+  'current_step',
+  'current_step_metric',
+  'next_step',
+]);
 
 export interface ComposioActionContext {
   services: readonly string[];
@@ -395,6 +448,12 @@ export function composioActionSummary(
   const slugs = composioBatchSlugs(args);
   const { tools, ...beside } = record(args) ?? {};
   if (slugs === undefined || !Array.isArray(tools)) return undefined;
+  const others = new Others();
+  const metadata: string[] = [];
+  for (const [name, value] of Object.entries(beside))
+    if (BATCH_SETTINGS.has(name)) metadata.push(name);
+    else others.all(value, name);
+  const rest = others.list();
   return {
     actions: writesFirst(slugs, context.services)
       .slice(0, ACTION_LIMIT)
@@ -409,9 +468,9 @@ export function composioActionSummary(
           service,
           context.accounts,
         );
-        if (account !== undefined) fields.text('account', account.label);
-        if (incomplete) fields.other += leaves(raw);
-        if (Object.keys(beside).length > 0) fields.other += leaves(beside);
+        if (account !== undefined) fields.text('account', account.label, 'account');
+        if (incomplete) fields.others.all(raw, 'arguments');
+        if (Object.keys(beside).length > 0) fields.others.all(beside, 'tools[]');
         if (input !== undefined) fields.collect(input, textKeys(slug));
         return {
           ...action(slug, service, context.appName(service), fields, incomplete),
@@ -419,6 +478,7 @@ export function composioActionSummary(
         };
       }),
     omitted: Math.max(0, slugs.length - ACTION_LIMIT),
-    ...(Object.keys(beside).length === 0 ? {} : { other: leaves(beside) }),
+    ...(rest.other === 0 ? {} : rest),
+    ...(metadata.length === 0 ? {} : { metadata }),
   };
 }

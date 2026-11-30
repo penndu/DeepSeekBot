@@ -56,7 +56,9 @@ const content = approvalContent({
         app: 'Gmail',
         action: 'Send email',
         verb: 'send-email',
-        other: 1,
+        other: 2,
+        otherKeys: ['is_html'],
+        otherMore: 1,
         fields: [
           { key: 'to', values: people, marked: [2] },
           { key: 'subject', values: ['Renewal'] },
@@ -97,7 +99,7 @@ it('shows what a connector action will do before the buttons and counts what it 
     'p7@example.com',
     t.action.moreInDetails(2),
     `p2@example.com (${t.action.unusual})`,
-    t.action.other(1),
+    t.action.other('is_html +1'),
     t.action.shortened,
   ])
     expect(text).toContain(shown);
@@ -158,6 +160,6 @@ it('keeps the approval and the raw preview when the summary is unavailable', asy
 it('lists the whole action on the Activity request screen', async () => {
   const view = await render(createElement(ApprovalView, { port, botName: 'Ada' }));
   expect(view.textContent).toContain(t.wantsToRun('Ada', t.action.several(5)));
-  for (const shown of ['p7@example.com', 'Renewal', 'Slack · Step 3', t.action.other(1)])
+  for (const shown of ['p7@example.com', 'Renewal', 'Slack · Step 3', t.action.other('is_html +1')])
     expect(view.textContent).toContain(shown);
 });
