@@ -4,7 +4,7 @@ import Animated, { useAnimatedStyle } from 'react-native-reanimated';
 import Svg, { Path } from 'react-native-svg';
 
 import { useDesignTheme } from '../design/theme';
-import { island, radius } from '../design/tokens';
+import { edgeFadeShape, radius } from '../design/tokens';
 import { EdgeFade } from './header-chrome';
 import { HistoryChromeContext } from './history-chrome-context';
 
@@ -49,7 +49,7 @@ export function ChatHeaderSurface({ height, solid }: { height: number; solid: nu
         cover={solid}
         solid={0}
         color={theme.color.base}
-        shape={island.fade}
+        shape={edgeFadeShape}
       />
       <Animated.View
         style={[
