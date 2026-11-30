@@ -344,4 +344,18 @@ describe('the request budget', () => {
     expect(run.last()).toMatchObject({ at: 0 });
     expect(run.last().alerts.every(({ categoryId }) => categoryId !== undefined)).toBe(true);
   });
+
+  it('keeps a waiting read of another Host when an expired one leaves the queue', async () => {
+    const run = setup((ref) => (ref.messageId === 'm-b' ? allowed() : stalled()), ['a', 'b']);
+    await run.start();
+    await run.apply('a', { items: Array.from({ length: 5 }, (_, index) => item(`${index}`)) });
+    await vi.advanceTimersByTimeAsync(500);
+    await run.apply('b', { items: [item('b')] });
+    await vi.advanceTimersByTimeAsync(500);
+    expect(run.reads).toContain('m-b');
+    expect(run.last('b')).toMatchObject({ at: 1_000 });
+    expect(run.last('b').alerts.map(({ categoryId }) => categoryId)).toEqual([
+      'tool-approval-once',
+    ]);
+  });
 });

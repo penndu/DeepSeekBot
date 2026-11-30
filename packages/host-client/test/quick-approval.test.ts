@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it } from 'vitest';
 
 import { createHostClient, type HostClient } from '../src/client';
+import { MethodRefused } from '../src/client-errors';
 import { decideFromNotification, readQuickApproval } from '../src/requests';
 import { FakeHost } from './fake-host';
 
@@ -160,6 +161,18 @@ describe('a button on a notification that is already posted', () => {
     const { client: target, fake, decisions } = connect(write);
     fake.up = false;
     await expect(decideFromNotification(target, ref, 'allowed-once')).rejects.toThrow();
+    expect(decisions).toEqual([]);
+  });
+
+  it('fails, so another route can be tried, when the Host refuses the read', async () => {
+    const { client: target, fake, decisions } = connect(write);
+    fake.answers.set('toolApprovalStatus', () => ({
+      ok: false,
+      error: { code: 'method-unsupported', message: 'Refused.' },
+    }));
+    await expect(decideFromNotification(target, ref, 'allowed-once')).rejects.toThrow(
+      MethodRefused,
+    );
     expect(decisions).toEqual([]);
   });
 

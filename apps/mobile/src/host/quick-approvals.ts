@@ -26,7 +26,7 @@ export function createQuickApprovals(changed: () => void) {
       clearTimeout(deadline);
       controller.abort();
       if (started) active--;
-      else waiting.splice(waiting.indexOf(run), 1);
+      else if (waiting.includes(run)) waiting.splice(waiting.indexOf(run), 1);
       drain();
       changed();
     };
