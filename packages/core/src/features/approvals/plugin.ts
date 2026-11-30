@@ -1,3 +1,5 @@
+import { requireBotModel } from '../../team/models.js';
+import { attachOperationalModule, type OperationalDatabaseOwner } from '../../database/owner.js';
 import { installNativeTools } from '../../runtime/native-agent-compat.js';
 import {
   registerChannelToolApproval,
@@ -18,7 +20,6 @@ import { type ApprovalService } from '@deepseek-ai/dsh-user-approval';
 import { randomUUID } from 'node:crypto';
 import type { ModelCatalog } from '../../models/catalog.js';
 import { openLogDatabase, type LogDatabase } from '../../logs/log-db.js';
-import { attachOperationalModule } from '../../database/owner.js';
 import { resolveDshHome } from '../../im/config-store.js';
 import {
   deviceToolAuthorization,
@@ -80,11 +81,14 @@ export function createRules(
   return { toolRules, reconcileCreators };
 }
 
-export function apply(dshHome: string) {
+export function apply(dshHome: string, database: OperationalDatabaseOwner) {
   const approvalTemplates = createApprovalTemplateLibrary(
     join(dshHome, 'botharness', 'approval-templates'),
   );
-  const approvalReviewer = createApprovalReviewerSettings(join(dshHome, 'botharness'));
+  const approvalReviewer = createApprovalReviewerSettings(
+    join(dshHome, 'botharness'),
+    attachOperationalModule(database, 'workspaces'),
+  );
   return { approvalTemplates, approvalReviewer };
 }
 
@@ -151,6 +155,11 @@ export function mount(
     },
     review: createApprovalReviewRunner({
       setting: () => approvalReviewer.model(),
+      override: (slug) => approvalReviewer.override?.(slug) ?? null,
+      validateOverride: async (slug, route) => {
+        requireBotModel(core.team, core.registry.get(slug), route);
+        await modelCatalog.validate(route);
+      },
       botRoute: (slug) => {
         const own = core.registry.get(slug)?.modelPlan?.orchestrator;
         if (own !== undefined) return own;

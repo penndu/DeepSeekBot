@@ -104,6 +104,18 @@ export function guardHumanBridge(
           if (deps.team.member(human.humanId)?.status !== 'active')
             return refuse('member-suspended');
         }
+        if (
+          property === 'approvalReviewerModel' ||
+          property === 'approvalReviewerModelSet' ||
+          property === 'botApprovalReviewerModel' ||
+          property === 'botApprovalReviewerModelSet'
+        ) {
+          const result: Promise<unknown> = Reflect.apply(operation, target, [payload]);
+          return result.catch((error: unknown) => {
+            if (error instanceof TeamError) return refuse(error.code, error.details);
+            throw error;
+          });
+        }
         if (property === 'externalContacts' || property === 'externalContactBlock') {
           const permissions = deps.team?.roles.permissions(human) ?? [];
           const manageAll = owner || permissions.includes('bots.manageAll');

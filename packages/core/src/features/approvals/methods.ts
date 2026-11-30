@@ -1,4 +1,8 @@
-import type { WireShellApprovalSuggestions } from '@botharness/host-protocol/wire';
+import type {
+  WireApprovalReviewerModelView,
+  WireBotApprovalReviewerModelView,
+  WireShellApprovalSuggestions,
+} from '@botharness/host-protocol/wire';
 import {
   checkShellPrefixPatterns,
   MAX_SHELL_PREFIX_PATTERNS,
@@ -9,7 +13,6 @@ import {
   asObject,
   asSlug,
   invalidInput,
-  unavailable,
   unknownBot,
   type BridgeResult,
 } from '../../kernel/method-utils.js';
@@ -21,7 +24,7 @@ import { type HumanContext } from '../../humans/context.js';
 import type { OutboundMessaging } from '../../messaging/outbound.js';
 import { z } from 'zod';
 import type { PersonaBotRecord } from '../../bots/persona-bot.js';
-import { isModelRoute, type ModelRoute } from '../../models/presets.js';
+import type { ModelRoute } from '../../models/presets.js';
 import { readToolApprovalState } from '../../workspaces/tool-approval-state.js';
 import type { ChannelUserQuestions } from '../../channels/user-questions.js';
 import type { AskUserQuestionAnswer } from '@deepseek-ai/dsh-user-questions/types';
@@ -41,6 +44,7 @@ import {
   type ApprovalTemplateLibrary,
   type ApprovalTemplateWriteResult,
 } from '../../workspaces/approval-templates.js';
+import { createReviewerModelMethods } from './reviewer-model-methods.js';
 import type { ApprovalReviewerSettings } from '../../workspaces/approval-reviewer-settings.js';
 import type { PersonaBotDetail } from '../../bridge/methods.js';
 import type { PersonaBotRegistry } from '../../bots/registry.js';
@@ -61,6 +65,7 @@ export interface ApprovalsBridgeDeps {
   team?: TeamService;
   toolApproval?: ChannelToolApproval;
   approvalReviewer?: ApprovalReviewerSettings;
+  defaultReviewerRoute?: () => ModelRoute | undefined;
   approvalTemplates?: ApprovalTemplateLibrary;
   userQuestions?: ChannelUserQuestions;
   toolRules?: ToolApprovalRuleStore;
@@ -101,6 +106,12 @@ export interface ApprovalsBridgeMethods {
   botApprovalTemplateSet(payload: unknown): BridgeResult<{ bot: PersonaBotDetail }>;
   approvalReviewerModel(payload?: unknown): Promise<BridgeResult<ApprovalReviewerModelView>>;
   approvalReviewerModelSet(payload: unknown): Promise<BridgeResult<ApprovalReviewerModelView>>;
+  botApprovalReviewerModel(
+    payload: unknown,
+  ): Promise<BridgeResult<WireBotApprovalReviewerModelView>>;
+  botApprovalReviewerModelSet(
+    payload: unknown,
+  ): Promise<BridgeResult<WireBotApprovalReviewerModelView>>;
   toolApprovalRules(payload: unknown): BridgeResult<{ rules: ToolApprovalRule[] }>;
   toolApprovalRuleRevoke(payload: unknown): BridgeResult<{ rule: ToolApprovalRule }>;
   toolApprovalHistory(
@@ -126,12 +137,7 @@ export interface ApprovalsBridgeMethods {
 
 export type ApprovalTemplateEntry = ApprovalTemplate & { usedBy: string[] };
 
-export interface ApprovalReviewerModelView {
-  follows: 'bot' | 'model' | 'invalid';
-  model: ModelRoute | null;
-  available?: boolean;
-  unavailableReason?: string;
-}
+export type ApprovalReviewerModelView = WireApprovalReviewerModelView;
 
 function templateDeletionFailure(
   name: string,
@@ -242,23 +248,6 @@ export function createApprovalsBridgeMethods(
           : []),
       ],
     };
-  };
-  const reviewerModelView = async (
-    route: ModelRoute | undefined,
-  ): Promise<ApprovalReviewerModelView> => {
-    if (route === undefined) return { follows: 'bot', model: null };
-    if (deps.modelCatalog === undefined) return { follows: 'model', model: route };
-    try {
-      await deps.modelCatalog.validate(route);
-      return { follows: 'model', model: route, available: true };
-    } catch (error) {
-      return {
-        follows: 'model',
-        model: route,
-        available: false,
-        unavailableReason: error instanceof Error ? error.message : String(error),
-      };
-    }
   };
   const askingBot = (channelId: string, messageId: string): string | undefined => {
     const channel = deps.channels.get(channelId);
@@ -459,48 +448,7 @@ export function createApprovalsBridgeMethods(
       if (!result.ok) return unknownBot(slug);
       return { ok: true, value: detailOf(result.record) };
     },
-    async approvalReviewerModel() {
-      if (deps.approvalReviewer === undefined) return unavailable();
-      const setting = deps.approvalReviewer.model();
-      if (setting.kind === 'invalid')
-        return {
-          ok: true,
-          value: {
-            follows: 'invalid',
-            model: null,
-            available: false,
-            unavailableReason: 'The reviewer model setting cannot be read.',
-          },
-        };
-      return {
-        ok: true,
-        value: await reviewerModelView(setting.kind === 'bot' ? undefined : setting.route),
-      };
-    },
-    async approvalReviewerModelSet(payload) {
-      if (deps.approvalReviewer === undefined) return unavailable();
-      const model = asObject(payload)['model'];
-      if (model !== null && !isModelRoute(model))
-        return invalidInput(
-          'model must be {provider, model, reasoningEffort?}, or null to follow each Bot',
-        );
-      const route =
-        model === null
-          ? undefined
-          : {
-              provider: model.provider.trim(),
-              model: model.model.trim(),
-              ...(model.reasoningEffort === undefined
-                ? {}
-                : { reasoningEffort: model.reasoningEffort.trim() }),
-            };
-      try {
-        deps.approvalReviewer.setModel(route);
-      } catch (error) {
-        return invalidInput(error instanceof Error ? error.message : String(error));
-      }
-      return { ok: true, value: await reviewerModelView(route) };
-    },
+    ...createReviewerModelMethods(human, deps, globalRegistry),
     toolApprovalRules(payload) {
       const slug = asSlug(payload);
       if (slug === undefined) return invalidInput('slug is required');

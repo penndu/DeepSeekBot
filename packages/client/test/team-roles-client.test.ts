@@ -39,10 +39,14 @@ describe('Team roles bridge', () => {
         ok: true,
         value: [
           { id: 'roles.manage', group: 'members' },
+          { id: 'approvals.reviewer', group: 'oversight' },
           { id: 'x', group: 'nope' },
         ],
       })),
-    ).toEqual([{ id: 'roles.manage', group: 'members' }]);
+    ).toEqual([
+      { id: 'roles.manage', group: 'members' },
+      { id: 'approvals.reviewer', group: 'oversight' },
+    ]);
     const roles = await loadRoles(async () => ({
       ok: true,
       value: [

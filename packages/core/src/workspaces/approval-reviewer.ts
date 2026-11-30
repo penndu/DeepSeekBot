@@ -1,3 +1,4 @@
+import type { WireBotApprovalReviewerOverride } from '@botharness/host-protocol/wire';
 import { approvalTemplateReviewerText } from './approval-template-guidance.js';
 import type { Context } from '@deepseek-ai/cordis';
 import type { Agent, AgentHandle, CreateAgentOptions } from '@deepseek-ai/dsh-agent';
@@ -315,6 +316,21 @@ export async function resolveReviewerRoute(
   return setting.route;
 }
 
+export async function resolveReviewerOverride(
+  override: WireBotApprovalReviewerOverride,
+  botRoute: () => ApprovalReviewerRoute | undefined,
+  validate: (route: ApprovalReviewerRoute) => Promise<void>,
+): Promise<ApprovalReviewerRoute | undefined> {
+  const route = override === 'bot' ? botRoute() : (override ?? undefined);
+  if (route === undefined) return undefined;
+  try {
+    await validate(route);
+    return route;
+  } catch {
+    return undefined;
+  }
+}
+
 export const APPROVAL_REVIEW_SESSION_PREFIX = 'approval-review-';
 
 export function isApprovalReviewSession(sessionId: string): boolean {
@@ -471,6 +487,8 @@ export async function runApprovalReview(
 
 export function createApprovalReviewRunner(options: {
   setting: () => ApprovalReviewerModelSetting;
+  override?: (botSlug: string) => WireBotApprovalReviewerOverride;
+  validateOverride?: (botSlug: string, route: ApprovalReviewerRoute) => Promise<void>;
   botRoute: (botSlug: string) => ApprovalReviewerRoute | undefined;
   validate: (route: ApprovalReviewerRoute) => Promise<void>;
   agents: () => ApprovalReviewAgents;
@@ -478,11 +496,15 @@ export function createApprovalReviewRunner(options: {
   settle?: (sessionId: string) => void;
 }): (request: ApprovalReviewRequest) => Promise<ApprovalReviewResult> {
   return async (request) => {
-    const route = await resolveReviewerRoute(
-      options.setting(),
-      () => options.botRoute(request.botSlug),
-      options.validate,
+    const botRoute = () => options.botRoute(request.botSlug);
+    const override = options.override?.(request.botSlug) ?? null;
+    const overrideRoute = await resolveReviewerOverride(
+      override,
+      botRoute,
+      (route) => options.validateOverride?.(request.botSlug, route) ?? options.validate(route),
     );
+    const route =
+      overrideRoute ?? (await resolveReviewerRoute(options.setting(), botRoute, options.validate));
     const model = route === undefined ? undefined : routeLabel(route);
     const session = options.session(request);
     const sessionId = session.sessionId;

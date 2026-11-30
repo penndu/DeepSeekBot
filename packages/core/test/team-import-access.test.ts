@@ -10,6 +10,7 @@ import { humanContext, OWNER_HUMAN_CONTEXT as owner } from '../src/humans/contex
 import { writeZip } from '../src/bots/zip-archive.js';
 import { accountMemoryPath } from '../src/workspaces/space-memory.js';
 import { createMarketplaceInstallReviews } from '../src/marketplace/install-review.js';
+import { createApprovalReviewerSettings } from '../src/workspaces/approval-reviewer-settings.js';
 import { createTempRoot } from './helpers.js';
 
 const cores: BotHarnessCore[] = [];
@@ -37,7 +38,10 @@ function fixture() {
     db.prepare('UPDATE team_settings SET enabled = 1').run();
   });
   for (const id of ['alice', 'bob']) core.spaces.ensureAccount(id);
-  const bridge = createBridgeMethodsForHumans(core);
+  const bridge = createBridgeMethodsForHumans({
+    ...core,
+    approvalReviewer: createApprovalReviewerSettings(home, db),
+  });
   const human = humanContext('alice');
   const role = core.team.roles.create(owner, 'Importer', ['bots.createPrivate']).role;
   const grant = (id = human.humanId) => core.team.roles.set(owner, id, [role.roleId]);
@@ -53,6 +57,7 @@ function archive() {
         JSON.stringify({
           name: 'Portable',
           ownerHumanId: 'bob',
+          approvalReviewerModel: { provider: 'foreign', model: 'review' },
           public: true,
           workspaces: ['/foreign'],
           memoryDir: '/foreign',
@@ -99,6 +104,10 @@ it('imports granted ZIP Bots privately into the caller account and isolates uplo
   if (!created.ok) throw new Error(created.error.code);
   const slug = created.value.bot.slug;
   expect(created.value.bot.ownerHumanId).toBe('alice');
+  expect(await f.bridge(owner).botApprovalReviewerModel({ slug })).toMatchObject({
+    ok: true,
+    value: { override: null, effective: { source: 'host' } },
+  });
   expect(f.core.registry.memoryDirFor(slug)).toBe(accountMemoryPath(f.home, 'alice', slug));
   expect(readFileSync(join(f.core.registry.memoryDirFor(slug)!, 'SOUL.md'), 'utf8')).toBe(
     'Private imported personality.',
@@ -189,6 +198,10 @@ it.each([false, true])(
     const created = await bridge.createFromGit(request);
     if (!created.ok) throw new Error(created.error.code);
     expect(created.value.bot.ownerHumanId).toBe('alice');
+    expect(await f.bridge(owner).botApprovalReviewerModel({ slug })).toMatchObject({
+      ok: true,
+      value: { override: null, effective: { source: 'host' } },
+    });
     expect(f.core.registry.memoryDirFor(created.value.bot.slug)).toBe(
       accountMemoryPath(f.home, 'alice', created.value.bot.slug),
     );
@@ -302,6 +315,10 @@ it('allows grant-based Marketplace review and installation with the same private
   const created = await bridge.marketplaceInstall(request);
   if (!created.ok) throw new Error(created.error.code);
   expect(created.value.bot.ownerHumanId).toBe('alice');
+  expect(await f.bridge(owner).botApprovalReviewerModel({ slug })).toMatchObject({
+    ok: true,
+    value: { override: null, effective: { source: 'host' } },
+  });
   expect(f.core.registry.memoryDirFor(created.value.bot.slug)).toBe(
     accountMemoryPath(f.home, 'alice', created.value.bot.slug),
   );

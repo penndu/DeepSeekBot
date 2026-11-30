@@ -319,6 +319,9 @@
       "commands": [
         "approval-reviewer-model",
         "approval-reviewer-model-set",
+        "bot-approval-reviewer-model",
+        "bot-approval-reviewer-model-set",
+        "bot-approval-reviewer-model-reset",
         "approval-template",
         "approval-template-set",
         "approval-template-global-set"

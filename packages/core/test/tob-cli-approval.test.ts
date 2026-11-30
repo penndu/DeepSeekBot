@@ -600,7 +600,12 @@ describe('typed native Shell CLI effects under Full Access', () => {
 });
 
 describe('declared CLI management keeps caller authority separate', () => {
-  it('requires an explicit exact-command decision with zero model calls and fences revocation', async () => {
+  it.each([
+    ['grant-write-set', 'bot', '--grant', 'grant', '--enabled', '--confirm'],
+    ['approval-reviewer-model-set', 'bot'],
+    ['bot-approval-reviewer-model-set', 'other', 'bot'],
+    ['bot-approval-reviewer-model-reset', 'other'],
+  ])('requires a Human for %s even with Full Access and an allowing Reviewer', async (...argv) => {
     const review = vi.fn(async () => ({ outcome: 'allow' as const, reason: 'Allowed' }));
     const f = fixture({
       autoApproval: {
@@ -611,12 +616,12 @@ describe('declared CLI management keeps caller authority separate', () => {
     });
     f.setFullAccess(true);
     const operation: TobCliWriteProposal = {
-      command: 'grant-write-set',
-      target: 'grant-write-set',
+      command: argv[0]!,
+      target: argv[0]!,
       via: 'cli',
       previousValue: null,
       patch: {
-        argv: ['grant-write-set', 'bot', '--grant', 'grant', '--enabled', '--confirm'],
+        argv,
         stdinBytes: 2,
         stdinSha256: 'exact-stdin-digest',
       },

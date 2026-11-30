@@ -387,6 +387,8 @@ export const bridgeMethodInventory = [
   'botApprovalTemplateSet',
   'approvalReviewerModel',
   'approvalReviewerModelSet',
+  'botApprovalReviewerModel',
+  'botApprovalReviewerModelSet',
   'voiceProviders',
   'voiceCatalog',
   'voiceCatalogImport',
