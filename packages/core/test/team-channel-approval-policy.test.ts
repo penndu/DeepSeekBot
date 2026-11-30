@@ -1,4 +1,7 @@
 import { afterEach, expect, it } from 'vitest';
+import { join } from 'node:path';
+import { createSqliteChannelStore } from '../src/channels/sqlite-store.js';
+import { commitOwnerTransfer } from '../src/team/member-lifecycle.js';
 import { CHANNEL_APPROVAL_POLICY_MIGRATION } from '../src/database/migrations/channel-approval-policy.js';
 import { OWNER_HUMAN_CONTEXT as owner } from '../src/humans/context.js';
 import { activityListPushSource } from '../src/push/source.js';
@@ -289,4 +292,23 @@ it('lets only the Host Owner see and decide a member Bot’s connector request i
       'approval-not-allowed',
     );
   }
+  const memberDm = f.channels.getOrCreateDm(bob, 'alice-bot', 'Alice Bot')!;
+  expect(f.team.approvals.isHostOwnerRequestDm(memberDm, request)).toBe(false);
+  const toolApprovalRequest = request.toolApprovalRequest;
+  if (!toolApprovalRequest) throw new Error('Missing fixture request');
+  const historical = createSqliteChannelStore({
+    database: f.database,
+    rootDir: join(f.root, 'channels'),
+  });
+  await historical.appendMessage(owner, dm.id, {
+    ...request,
+    id: 'ordinary-cross-owner-approval',
+    toolApprovalRequest: { ...toolApprovalRequest, toolName: 'bash' },
+  });
+  f.active.push('ordinary-cross-owner-approval');
+  expect(activity(owner)).not.toContain('ordinary-cross-owner-approval');
+  expect(push(owner)).not.toContain('ordinary-cross-owner-approval');
+  commitOwnerTransfer(f.database, owner.humanId, bob.humanId, new Date().toISOString());
+  expect(activity(owner)).not.toContain(request.id);
+  expect(push(owner)).not.toContain(request.id);
 });

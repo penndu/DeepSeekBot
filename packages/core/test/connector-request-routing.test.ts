@@ -204,6 +204,84 @@ async function fixture() {
 type Fixture = Awaited<ReturnType<typeof fixture>>;
 type Choice = 'once' | 'persistent' | 'deny';
 
+it('presents a steered Group request with an ambiguous origin and still refuses ordinary approval routing', async () => {
+  const { core, bridge, model } = await fixture();
+  const entered = Promise.withResolvers<void>();
+  const proceed = Promise.withResolvers<void>();
+  model.beforeCall = () => {
+    entered.resolve();
+    return proceed.promise;
+  };
+  const a = core.channels.createGroup(owner, { name: 'Group A', members: ['ada'] });
+  const b = core.channels.createGroup(owner, { name: 'Group B', members: ['ada'] });
+  const mention = async (channelId: string, id: string) => {
+    await core.channels.appendMessage(owner, channelId, {
+      id,
+      at: new Date().toISOString(),
+      author: { kind: 'human' },
+      body: '@Ada check the inbox',
+      mentions: [{ botSlug: 'ada', label: 'Ada', start: 0, end: 4 }],
+    });
+    core.runtime.admitGroupMessage(channelId, id);
+  };
+  try {
+    await mention(a.id, 'first-mention');
+    await entered.promise;
+    const sessionId = core.runtime.currentOrchestratorSessionId('ada');
+    if (!sessionId) throw new Error('Missing live Session');
+    await mention(b.id, 'steered-mention');
+    await vi.waitFor(() =>
+      expect(core.runtime.turnSourceEventIds('ada', sessionId)).toHaveLength(2),
+    );
+    expect(
+      core.runtime.toolApprovalOrigin({
+        sessionId: SessionId(sessionId),
+        callId: ToolCallId('other'),
+      }),
+    ).toBeUndefined();
+    proceed.resolve();
+    const { channelId, messageId } = await ownerCard(core);
+    expect(
+      core.channels.message(channelId, messageId)?.toolApprovalRequest?.connectorRequestOrigin,
+    ).toEqual({ kind: 'ambiguous' });
+    expect(
+      await bridge(owner).connectorRequestDecide({ channelId, messageId, choice: 'deny' }),
+    ).toMatchObject({ ok: true });
+    await core.runtime.whenIdle();
+    expect(core.channels.readMessages(a.id).map((message) => message.id)).toEqual([
+      'first-mention',
+    ]);
+    expect(core.channels.readMessages(b.id).map((message) => message.id)).toEqual([
+      'steered-mention',
+    ]);
+  } finally {
+    proceed.resolve();
+    await core.runtime.stopBot?.('ada');
+  }
+});
+
+it('drops the closing status if another external conversation steers while the card is open', async () => {
+  const { core, bridge } = await fixture();
+  const lark = await connectLarkApprovalFixture(core, { ordinaryRole: true, recordReplies: true });
+  lark.allowConversation('oc_second', 'ou_bob');
+  try {
+    await lark.text('Check the inbox');
+    const { channelId, messageId, sessionId } = await ownerCard(core);
+    await vi.waitFor(() => expect(lark.replies).toHaveBeenCalledOnce());
+    await lark.text('Another request', undefined, 'ou_bob', 'oc_second');
+    await vi.waitFor(() =>
+      expect(core.runtime.turnSourceEventIds('ada', sessionId)).toHaveLength(2),
+    );
+    expect(
+      await bridge(owner).connectorRequestDecide({ channelId, messageId, choice: 'deny' }),
+    ).toMatchObject({ ok: true });
+    await core.runtime.whenIdle();
+    expect(lark.replies).toHaveBeenCalledOnce();
+  } finally {
+    await core.runtime.stopBot?.('ada');
+  }
+});
+
 it('shows the Owner card without status for a Human mention and a Bot mention in different Groups', async () => {
   const { core, bridge } = await fixture();
   expect(core.registry.create({ slug: 'bea', displayName: 'Bea' }).ok).toBe(true);
