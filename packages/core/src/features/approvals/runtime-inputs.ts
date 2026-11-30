@@ -66,7 +66,7 @@ interface RuntimeInputPorts {
     memoryObservation: 'source-event' | 'recovered-question',
   ) => Promise<void>;
   sessionArchived: (sessionId: string) => boolean | undefined;
-  team: Pick<TeamService, 'usernameOf'> | undefined;
+  team: Pick<TeamService, 'approvals'> | undefined;
   turnSources: ReadonlyMap<
     string,
     {
@@ -182,7 +182,7 @@ export function createRuntimeInputs(ports: RuntimeInputPorts) {
       ? { kind: 'owner' }
       : connectorMember(
           ports.channels.humanIdentity(human).displayName,
-          ports.team?.usernameOf(human.humanId),
+          ports.team?.approvals.username(human),
         );
   }
 

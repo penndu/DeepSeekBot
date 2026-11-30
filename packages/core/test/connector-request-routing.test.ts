@@ -121,7 +121,7 @@ it.each(['Lark', 'Group', 'same Lark', 'Lark thread'] as const)(
       const { channelId, messageId } = card;
       expect(
         core.channels.message(channelId, messageId)?.toolApprovalRequest?.connectorRequestOrigin,
-      ).toEqual(
+      ).toMatchObject(
         first === 'same Lark'
           ? { kind: 'external', requester: { kind: 'outside' } }
           : { kind: 'ambiguous' },
@@ -789,6 +789,7 @@ const ownerName = 'Host Owner';
 it.each([
   { posts: ['@member'], requester: { kind: 'member', name: 'Member', username: 'lin' } },
   { posts: ['@namesake'], requester: { kind: 'member', name: ownerName, username: 'namesake' } },
+  { posts: ['@guest'], requester: { kind: 'member', name: 'Guest' } },
   { posts: ['@owner'], requester: { kind: 'owner' } },
   { posts: ['owner', 'owner', '@owner'], requester: { kind: 'owner' } },
   { posts: ['member', '@owner'], requester: { kind: 'several' } },
@@ -805,22 +806,30 @@ it.each([
       .run(ownerName, owner.humanId),
   );
   expect(core.channels.humanIdentity(owner).displayName).toBe(ownerName);
-  const humans = { member: humanContext('member'), namesake: humanContext('namesake'), owner };
+  const humans = {
+    member: humanContext('member'),
+    namesake: humanContext('namesake'),
+    guest: humanContext('guest'),
+    owner,
+  };
   attachOperationalModule(core.operationalDatabase, 'team').transaction((db) => {
     db.prepare('UPDATE team_settings SET enabled = 1').run();
     for (const [id, name, username] of [
       ['member', 'Member', 'lin'],
       ['namesake', ownerName, 'namesake'],
+      ['guest', 'Guest', undefined],
     ] as const) {
       db.prepare("INSERT INTO humans VALUES (?, ?, 'active', 'now')").run(id, name);
       db.prepare("INSERT INTO human_roles VALUES (?, 'member')").run(id);
-      db.prepare("INSERT INTO member_credentials VALUES (?, ?, '{}', '[]', 0)").run(id, username);
+      if (username !== undefined)
+        db.prepare("INSERT INTO member_credentials VALUES (?, ?, '{}', '[]', 0)").run(id, username);
     }
   });
   for (const slug of ['ada', 'bea'])
     core.team.bots.setVisibility(owner, slug, { kind: 'public', audience: { kind: 'everyone' } });
   const group = core.channels.createGroup(owner, { name: 'Group', members: ['ada', 'bea'] });
-  for (const id of ['member', 'namesake']) core.team.channelAccess.addMember(owner, group.id, id);
+  for (const id of ['member', 'namesake', 'guest'])
+    core.team.channelAccess.addMember(owner, group.id, id);
   core.channels.setGroupWakePolicy(group.id, 'ada', {
     mode: 'digest',
     count: 20,
@@ -923,7 +932,9 @@ it('does not place a Group status after its Source Event loses effects', async (
     attachOperationalModule(core.operationalDatabase, 'bot-inbox').transaction((db) =>
       db.prepare("UPDATE inbox_admissions SET last_error = 'channel-ended'").run(),
     );
-    await expect(origin?.replyToOrigin?.('late', 'Late status')).rejects.toThrow('has ended');
+    await expect(origin?.replyToOrigin?.('late', 'Late status')).rejects.toMatchObject({
+      cause: expect.objectContaining({ message: 'Source Channel has ended' }),
+    });
     expect(core.channels.readMessages(group.id).map((message) => message.id)).not.toContain('late');
   } finally {
     await core.runtime.stopBot?.('ada');

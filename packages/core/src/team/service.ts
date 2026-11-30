@@ -486,13 +486,6 @@ export class TeamService {
     );
   }
 
-  usernameOf(humanId: string): string | undefined {
-    const row = this.db.read((db) =>
-      db.prepare('SELECT username FROM member_credentials WHERE human_id = ?').get(humanId),
-    );
-    return typeof row?.username === 'string' ? row.username : undefined;
-  }
-
   private credential(humanId: string) {
     const row = this.db.read((db) =>
       db

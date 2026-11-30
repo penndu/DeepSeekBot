@@ -161,6 +161,13 @@ export class TeamApprovals {
     };
   }
 
+  username(human: HumanContext): string | undefined {
+    const row = this.database.read((db) =>
+      db.prepare('SELECT username FROM member_credentials WHERE human_id = ?').get(human.humanId),
+    );
+    return typeof row?.username === 'string' ? row.username : undefined;
+  }
+
   request(channelId: string, messageId: string): ChannelMessage | undefined {
     const message = this.channels.message(channelId, messageId);
     return message && kinds.some((key) => message[key] !== undefined) ? message : undefined;
