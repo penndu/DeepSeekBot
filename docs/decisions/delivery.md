@@ -6,7 +6,7 @@ The direction is light CI built for a future of high-quality agent code. Determi
 
 ## Self-hosted verification is the only Merge Gate
 
-<a id="adr-0369"></a>
+<a id="adr-0398"></a>
 
 Self-hosted Verification Runs are the only Merge Gate for `main`, including after GitHub Actions is available again.
 
@@ -54,7 +54,7 @@ The CI orchestrator is BotHarness's own Node `.mjs` program on our own machines,
 
 `scripts/ci-plan.mjs` produces the CI Plan.
 
-Why: the planner already exists. Device slots, Windows and macOS workers, and a ledger we own (ADR-0369) are the parts ready-made tools handle worst. Buildkite would put the record of results with a third party, bill by active user, and add another provider that can suspend us. Woodpecker has no isolation on Windows and macOS. If the in-house orchestrator's maintenance cost gets out of hand, Buildkite is the fallback.
+Why: the planner already exists. Device slots, Windows and macOS workers, and a ledger we own (ADR-0398) are the parts ready-made tools handle worst. Buildkite would put the record of results with a third party, bill by active user, and add another provider that can suspend us. Woodpecker has no isolation on Windows and macOS. If the in-house orchestrator's maintenance cost gets out of hand, Buildkite is the fallback.
 
 Enforced by: not yet enforced.
 
@@ -311,7 +311,7 @@ Enforced by: not yet enforced.
 
 While the org is flagged, the gate posts no comments or statuses. Results are read from the Run Ledger through a repository command such as `pnpm ci:status <pr>`. Once the Gate App exists, the gate posts only statuses or check runs, never PR comments.
 
-Why: GitHub activity must stay low during review, and the ledger is the source of truth anyway (ADR-0369). With many agents opening PRs in parallel, a comment per run is noise.
+Why: GitHub activity must stay low during review, and the ledger is the source of truth anyway (ADR-0398). With many agents opening PRs in parallel, a comment per run is noise.
 
 Enforced by: not yet enforced.
 
