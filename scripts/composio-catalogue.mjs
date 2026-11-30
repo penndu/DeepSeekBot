@@ -12,9 +12,22 @@ export const SNAPSHOT = 'packages/core/test/fixtures/composio/catalogue.txt';
 const REQUEST_GAP_MS = 1000;
 const WRITE_HINT = /^(?:create|update|delete|destructive)Hint$/u;
 const CREDENTIAL =
-  /(?:^|_)(?:access|action|auth|bearer|include|oauth|payment|refresh)_tokens?$|^tokens?$|passw|passcode|passphrase|credential|api_?key$|client_?secret|selectuser|shared_link$/u;
+  /(?:^|_)(?:access|action|auth|bearer|id|include|oauth|payment|refresh|session)_?tokens?$|^tokens?$|passw|passcode|passphrase|credential|(?:^|_)(?:api|private)_?key$|(?:^|_)secret$|^jwt$|^authorization$|select_?user|shared_?link$/u;
+const REACH = /^url$|_url$|^plugin_?data$|^analytics$|domain_?admin|override/u;
 const CHANGE =
-  /update_?history|update_?viewed|mark_?(?:as_?)?read|store_and_link|create_?if|^(?:subscribe|watch|upsert|reset|delete)(?:_|$)/iu;
+  /update_?history|update_?viewed|mark_?(?:as_?)?read|create_?if|^(?:subscribe|watch|upsert|reset)(?:_|$)/u;
+const CHANGE_VALUE =
+  /(?:^|_)(?:create|delete|link|mark|send|share|store|subscribe|update|watch|write)(?:_|$)/iu;
+const CHANGE_TEXT =
+  /\brecords? (?:analytics|a view)|should record|\bmarks? (?:it|them|the|this|these|each|all)\b|'?recently viewed'?|\bcreates? (?:a|an|new)\b|\bsubscribes?\b to|temporary (?:download )?link|\bfull @odata|accepts either the full|shared link url|\bpassword\b|\bpasscode\b|\bprivate key\b|override (?:share )?permissions|domain administrator/iu;
+const REVIEWED = new Map([
+  ['AIRTABLE_LIST_RECORDS filterByFormula', 'a filter formula; it changes nothing'],
+  ['GITHUB_LOOKUP_GITHUB_RESOURCE url', 'a github.com address to look up'],
+  ['HUBSPOT_GET_ALL_MARKETING_EMAILS_FOR_A_HUBSPOT_ACCOUNT type', 'a filter on the email type'],
+  ['HUBSPOT_SEARCH_FILES file_url', 'a filter on the file record'],
+  ['JIRA_GET_ALL_PROJECTS action', 'a filter on the permission the user holds'],
+  ['NOTION_FETCH_ALL_BLOCK_CONTENTS page_url', 'a Notion page address in place of its id'],
+]);
 
 export function parsePage(markdown, html) {
   const version = /^- \*\*Version:\*\* (\S+)/mu.exec(markdown)?.[1] ?? '';
@@ -30,17 +43,26 @@ export function parsePage(markdown, html) {
     if (slug === undefined) continue;
     const [body] = part.split('#### Output');
     const [description, inputs = ''] = body.split('#### Input Parameters');
-    const params = [...inputs.matchAll(/^\| `([^`]+)` \| ([^\n]*?) \| (?:Yes|No) \|/gmu)].map(
-      ([, name, type]) => ({ name, values: [...type.matchAll(/"([^"]+)"/gu)].map((m) => m[1]) }),
-    );
+    const params = [
+      ...inputs.matchAll(/^\| `([^`]+)` \| ([^\n]*?) \| (?:Yes|No) \| ?([^\n]*)/gmu),
+    ].map(([, name, type, text]) => ({
+      name,
+      values: [...type.matchAll(/"([^"]+)"/gu)].map((match) => match[1]),
+      text: text.replace(/\|\s*$/u, '').trim(),
+    }));
     tools.set(slug, {
       hint: hints.get(slug) ?? 'none',
-      digest: createHash('sha256').update(description.trim()).digest('hex').slice(0, 8),
+      digest: digest(description),
+      inputs: digest(inputs),
       params: params.map(({ name }) => name).toSorted(),
-      values: params.flatMap(({ values }) => values),
+      details: params,
     });
   }
   return { version, declared, tools };
+}
+
+function digest(text) {
+  return createHash('sha256').update(text.trim()).digest('hex').slice(0, 8);
 }
 
 function pageHints(html) {
@@ -68,12 +90,12 @@ export function formatSnapshot(pages) {
   const lines = [];
   for (const [service, { version, tools }] of pages) {
     lines.push(`# ${service} ${version}`);
-    for (const [slug, { hint, digest, params }] of [...tools].toSorted(([a], [b]) =>
+    for (const [slug, { hint, digest: words, inputs, params }] of [...tools].toSorted(([a], [b]) =>
       a < b ? -1 : 1,
     ))
       lines.push(
         hint === 'read'
-          ? [slug, hint, digest, params.join(',')].join(' ').trimEnd()
+          ? [slug, hint, words, inputs, params.join(',')].join(' ').trimEnd()
           : `${slug} ${hint}`,
       );
   }
@@ -90,21 +112,34 @@ export function parseSnapshot(text) {
       pages.set(service, { version, tools });
       continue;
     }
-    const [slug, hint, digest = '', params = ''] = line.split(' ');
-    tools.set(slug, { hint, digest, params: params === '' ? [] : params.split(',') });
+    const [slug, hint, words = '', inputs = '', params = ''] = line.split(' ');
+    tools.set(slug, {
+      hint,
+      digest: words,
+      inputs,
+      params: params === '' ? [] : params.split(','),
+    });
   }
   return pages;
 }
 
 export function riskyParams(params) {
   return params.filter((name) => {
-    const folded = name.replace(/([a-z])([A-Z])/gu, '$1_$2').toLowerCase();
-    return (
-      CREDENTIAL.test(folded) ||
-      CREDENTIAL.test(folded.replace(/[^a-z0-9]/gu, '')) ||
-      CHANGE.test(name)
+    const spaced = name
+      .replace(/([a-z])([A-Z])/gu, '$1_$2')
+      .replace(/[^A-Za-z0-9]+/gu, '_')
+      .toLowerCase();
+    return [spaced, spaced.replaceAll('_', '')].some((form) =>
+      [CREDENTIAL, REACH, CHANGE].some((pattern) => pattern.test(form)),
     );
   });
+}
+
+function riskyInputs(slug, { params, details = [] }) {
+  const names = new Set(riskyParams(params));
+  for (const { name, values, text } of details)
+    if (values.some((value) => CHANGE_VALUE.test(value)) || CHANGE_TEXT.test(text)) names.add(name);
+  return [...names].filter((name) => !REVIEWED.has(`${slug} ${name}`));
 }
 
 export function compare(before, after, reads) {
@@ -125,9 +160,9 @@ export function compare(before, after, reads) {
       if (was.hint !== 'read' || tool.hint !== 'read') continue;
       const gained = tool.params.filter((name) => !was.params.includes(name));
       const lost = was.params.filter((name) => !tool.params.includes(name));
-      if (gained.length > 0 || lost.length > 0)
+      if (was.inputs !== tool.inputs)
         add(
-          'parameters',
+          'inputs',
           slug,
           [...gained.map((name) => `+${name}`), ...lost.map((name) => `-${name}`)].join(' '),
         );
@@ -145,10 +180,15 @@ export function unsafeReads(pages, reads, writeArguments) {
     const tool = tools.get(slug);
     if (tool === undefined) return [`${slug}: not on the page`];
     if (tool.hint !== 'read') return [`${slug}: hint ${tool.hint}`];
-    const covered = new Set((writeArguments[slug] ?? []).map(fold));
-    const risky = riskyParams(tool.params).filter((name) => !covered.has(fold(name)));
+    const covered = new Set(Object.keys(writeArguments[slug] ?? {}).map(fold));
+    const risky = riskyInputs(slug, tool).filter((name) => !covered.has(fold(name)));
     return risky.length > 0 ? [`${slug}: parameter ${risky.join(', ')}`] : [];
   });
+}
+
+export function outcome({ write, errors, unsafe, changes }) {
+  const sound = errors.length === 0 && unsafe.length === 0;
+  return { record: write && sound, failed: !sound || (changes.length > 0 && !write) };
 }
 
 async function source(path) {
@@ -197,12 +237,12 @@ async function main() {
   print(
     `${pages.size} apps, ${COMPOSIO_READS.size} reads, ${changes.length} changes, ${changes.filter(({ listed }) => listed).length} on a listed read, ${unsafe.length} unsafe`,
   );
-  if (values.write && errors.length === 0) {
+  const { record, failed } = outcome({ write: values.write, errors, unsafe, changes });
+  if (record) {
     writeFileSync(join(root, SNAPSHOT), formatSnapshot(pages));
     print(`wrote ${SNAPSHOT}`);
   }
-  if (errors.length > 0 || unsafe.length > 0 || (changes.length > 0 && !values.write))
-    process.exitCode = 1;
+  if (failed) process.exitCode = 1;
 }
 
 if (import.meta.url === pathToFileURL(process.argv[1] ?? '').href) await main();

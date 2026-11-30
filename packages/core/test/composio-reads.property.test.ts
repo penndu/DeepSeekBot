@@ -22,7 +22,7 @@ const CATALOGUE = readFileSync(new URL('fixtures/composio/catalogue.txt', import
   .split('\n')
   .filter(Boolean);
 const TOOLS = CATALOGUE.filter((line) => !line.startsWith('#')).map((line) => {
-  const [slug = '', hint = '', , params = ''] = line.split(' ');
+  const [slug = '', hint = '', , , params = ''] = line.split(' ');
   return { slug, hint, params: params.split(',').filter(Boolean) };
 });
 const WRITES = TOOLS.filter(({ hint }) => hint !== 'read').map(({ slug }) => slug);
@@ -99,8 +99,10 @@ const NOT_READS: Readonly<Record<string, readonly string[]>> = {
     'SLACK_GET_UNREAD_MESSAGES_FROM_USER',
     'GOOGLEDRIVE_DOWNLOAD_FILE_OPERATION',
     'GOOGLEDRIVE_DOWNLOAD_FILE2',
-    'GOOGLESHEETS_LIST_DRIVE_CHANGES',
     'GOOGLEDRIVE_GET_FILE_V2',
+    'TRELLO_GET_BOARDS_DELTAS_BY_ID_BOARD',
+    'TRELLO_GET_MEMBERS_DELTAS_BY_ID_MEMBER',
+    'TRELLO_GET_ORGANIZATIONS_DELTAS_BY_ID_ORG',
   ],
   'accepts a credential': [
     'GOOGLEDRIVE_GET_CHANGE',
@@ -116,6 +118,7 @@ const NOT_READS: Readonly<Record<string, readonly string[]>> = {
     'DROPBOX_GET_SHARED_LINK_METADATA',
     'DROPBOX_GET_FOLDER_CURSOR',
     'TRELLO_GET_TOKENS_BY_TOKEN',
+    'DROPBOX_GET_THUMBNAIL_V2',
   ],
   'returns a credential': [
     'HUBSPOT_LIST_GRANTED_SCOPES',
@@ -130,8 +133,34 @@ const NOT_READS: Readonly<Record<string, readonly string[]>> = {
     'TRELLO_GET_MEMBERS_TOKENS_BY_ID_MEMBER',
     'TRELLO_GET_CARDS_PLUGIN_DATA_BY_ID',
     'TRELLO_GET_ORGANIZATIONS_PLUGIN_DATA',
+    'GITHUB_GET_ORGANIZATION_AUDIT_LOG',
+    'GMAIL_LIST_CSE_KEYPAIRS',
+    'HUBSPOT_GET_WORKFLOW_BY_ID',
+    'HUBSPOT_GET_WORKFLOW_REVISION',
+    'SLACK_GET_CALL_INFO',
   ],
-  'returns a webhook target, passcode or delivery': [
+  'hands out a link that works without login': [
+    'DROPBOX_EXPORT_FILE',
+    'SLACK_DOWNLOAD_SLACK_FILE',
+    'NOTION_GET_PLUGIN',
+    'GITHUB_GET_CODEQL_DATABASE',
+    'GITHUB_LIST_CODEQL_DATABASES_FOR_A_REPOSITORY',
+    'AIRTABLE_GET_ATTACHMENT_INFO',
+    'ASANA_GET_ATTACHMENT',
+    'ASANA_GET_JOB',
+    'DROPBOX_LIST_SHARED_LINKS',
+    'DROPBOX_GET_FILE_REQUEST',
+    'DROPBOX_LIST_FILE_REQUESTS',
+    'DROPBOX_LIST_FILE_REQUESTS_CONTINUE',
+    'FIGMA_GET_IMAGE_FILLS',
+    'HUBSPOT_GET_CRM_EXPORT_STATUS',
+    'HUBSPOT_LIST_MEETING_LINKS',
+    'OUTLOOK_GET_DRIVE_ITEM',
+    'TWITTER_GET_COMPLIANCE_JOB',
+    'TWITTER_GET_COMPLIANCE_JOBS',
+    'DISCORD_GET_GUILD_WIDGET',
+  ],
+  'returns a webhook or callback target, passcode or delivery': [
     'FIGMA_GET_A_WEBHOOK',
     'FIGMA_GET_TEAM_WEBHOOKS',
     'FIGMA_GET_WEBHOOK_REQUESTS',
@@ -154,28 +183,44 @@ const NOT_READS: Readonly<Record<string, readonly string[]>> = {
     'TRELLO_GET_TOKENS_WEBHOOKS_BY_TOKEN_BY_ID_WEBHOOK',
     'OUTLOOK_LIST_NOTIFICATION_SUBSCRIPTIONS',
     'HUBSPOT_RETRIEVE_VIDEO_CONFERENCE_SETTINGS_BY_ID',
+    'HUBSPOT_FETCH_RECORDING_SETTINGS',
+    'HUBSPOT_RETRIEVE_CALLING_SETTINGS_FOR_APP',
   ],
-  'hands out a link that works without login': [
-    'DROPBOX_EXPORT_FILE',
-    'SLACK_DOWNLOAD_SLACK_FILE',
-    'NOTION_GET_PLUGIN',
-    'GITHUB_GET_CODEQL_DATABASE',
-    'GITHUB_LIST_CODEQL_DATABASES_FOR_A_REPOSITORY',
-    'AIRTABLE_GET_ATTACHMENT_INFO',
-    'ASANA_GET_ATTACHMENT',
-    'ASANA_GET_JOB',
-    'DROPBOX_LIST_SHARED_LINKS',
-    'DROPBOX_GET_FILE_REQUEST',
-    'DROPBOX_LIST_FILE_REQUESTS',
-    'DROPBOX_LIST_FILE_REQUESTS_CONTINUE',
-    'FIGMA_GET_IMAGE_FILLS',
-    'HUBSPOT_GET_CRM_EXPORT_STATUS',
-    'HUBSPOT_LIST_MEETING_LINKS',
-    'OUTLOOK_GET_DRIVE_ITEM',
-    'TWITTER_GET_COMPLIANCE_JOB',
-    'TWITTER_GET_COMPLIANCE_JOBS',
+  'reads any field the caller names': [
+    'TRELLO_GET_ACTIONS_BOARD_BY_ID_ACTION_BY_FIELD',
+    'TRELLO_GET_ACTIONS_BY_ID_ACTION_BY_FIELD',
+    'TRELLO_GET_ACTIONS_CARD_BY_ID_ACTION_BY_FIELD',
+    'TRELLO_GET_ACTIONS_LIST_BY_ID_ACTION_BY_FIELD',
+    'TRELLO_GET_ACTIONS_MEMBER_BY_ID_ACTION_BY_FIELD',
+    'TRELLO_GET_ACTIONS_MEMBER_CREATOR_BY_ID_ACTION_BY_FIELD',
+    'TRELLO_GET_ACTIONS_ORGANIZATION_BY_ID_ACTION_BY_FIELD',
+    'TRELLO_GET_BOARDS_BY_ID_BOARD_BY_FIELD',
+    'TRELLO_GET_BOARDS_MEMBERS_INVITED_BY_ID_BOARD_BY_FIELD',
+    'TRELLO_GET_BOARDS_ORGANIZATION_BY_ID_BOARD_BY_FIELD',
+    'TRELLO_GET_CARDS_BOARD_BY_ID_CARD_BY_FIELD',
+    'TRELLO_GET_CARDS_BY_ID_CARD_BY_FIELD',
+    'TRELLO_GET_CARDS_LIST_BY_ID_CARD_BY_FIELD',
+    'TRELLO_GET_CHECKLISTS_BOARD_BY_ID_CHECKLIST_BY_FIELD',
+    'TRELLO_GET_CHECKLISTS_BY_ID_CHECKLIST_BY_FIELD',
+    'TRELLO_GET_LISTS_BOARD_BY_ID_LIST_BY_FIELD',
+    'TRELLO_GET_LISTS_BY_ID_LIST_BY_FIELD',
+    'TRELLO_GET_MEMBERS_BOARDS_INVITED_BY_ID_MEMBER_BY_FIELD',
+    'TRELLO_GET_MEMBERS_BY_ID_MEMBER_BY_FIELD',
+    'TRELLO_GET_MEMBER_INVITED_ORG',
+    'TRELLO_GET_NOTIFICATIONS_BOARD_BY_ID_NOTIFICATION_BY_FIELD',
+    'TRELLO_GET_NOTIFICATIONS_BY_ID_NOTIFICATION_BY_FIELD',
+    'TRELLO_GET_NOTIFICATIONS_CARD_BY_ID_NOTIFICATION_BY_FIELD',
+    'TRELLO_GET_NOTIFICATIONS_LIST_BY_ID_NOTIFICATION_BY_FIELD',
+    'TRELLO_GET_NOTIFICATIONS_MEMBER_BY_ID_NOTIFICATION_BY_FIELD',
+    'TRELLO_GET_NOTIFICATIONS_MEMBER_CREATOR_BY_ID_NOTIFICATION_B',
+    'TRELLO_GET_NOTIFICATIONS_ORGANIZATION_BY_ID_NOTIFICATION_BY_',
+    'TRELLO_GET_ORGANIZATIONS_BY_ID_ORG_BY_FIELD',
+    'TRELLO_GET_ORGANIZATIONS_MEMBERS_INVITED_BY_ID_ORG_BY_FIELD',
   ],
-  'runs query text the caller writes': ['GITHUB_GET_GRAPHQL_NODE', 'GOOGLESHEETS_QUERY_TABLE'],
+  'runs SQL, GraphQL or code the caller writes': [
+    'GITHUB_GET_GRAPHQL_NODE',
+    'GOOGLESHEETS_QUERY_TABLE',
+  ],
 };
 
 const READ_UNLESS: ReadonlyArray<[string, Record<string, unknown>]> = [
@@ -198,6 +243,30 @@ const READ_UNLESS: ReadonlyArray<[string, Record<string, unknown>]> = [
   ['DROPBOX_SEARCH_FILE_OR_FOLDER', { 'Dropbox-API-Select-User': 'dbmid:1' }],
   ['DROPBOX_SEARCH_FILE_OR_FOLDER', { dropbox_api_select_user: 'dbmid:1' }],
   ['ASANA_GET_TASK_ATTACHMENTS', { opt_fields: ['download_url'] }],
+  ['HUBSPOT_SEARCH_CMS_CONTENT', { analytics: true }],
+  ['HUBSPOT_SEARCH_CMS_CONTENT', { Analytics: 'true' }],
+  ['FIGMA_GET_FILE_JSON', { plugin_data: '123' }],
+  ['FIGMA_GET_FILE_NODES', { pluginData: 'shared' }],
+  ['LINEAR_GET_ATTACHMENT', { upload_url: 'https://uploads.linear.app/x' }],
+  ['OUTLOOK_GET_MAIL_DELTA', { delta_token: 'https://graph.microsoft.com/v1.0/me/messages/delta' }],
+  ['OUTLOOK_GET_MAIL_DELTA', { skip_token: 'https:evil.example' }],
+  ['OUTLOOK_GET_MAIL_DELTA', { skipToken: 'a/../users' }],
+  ['OUTLOOK_GET_MAIL_DELTA', { skip_token: 'a?b' }],
+  ['OUTLOOK_GET_MAIL_DELTA', { skip_token: 'a%2Fb' }],
+  ['OUTLOOK_GET_MAIL_DELTA', { skip_token: 'a#b' }],
+  ['OUTLOOK_GET_MAIL_DELTA', { skip_token: '' }],
+  ['OUTLOOK_GET_MAIL_DELTA', { skip_token: ['abc'] }],
+  ['OUTLOOK_LIST_CALENDAR_VIEW_DELTA', { deltatoken: 'https://graph.microsoft.com/x' }],
+  ['OUTLOOK_LIST_CONTACTS_DELTA', { delta_token: 'https://graph.microsoft.com/x' }],
+  ['OUTLOOK_LIST_CONTACT_FOLDERS_DELTA', { skiptoken: 'https://graph.microsoft.com/x' }],
+  ['OUTLOOK_LIST_MAIL_FOLDERS_DELTA', { skiptoken: 'https://graph.microsoft.com/x' }],
+  ['JIRA_GET_FILTER', { overrideSharePermissions: true }],
+  ['GOOGLEDRIVE_GET_DRIVE', { use_domain_admin_access: true }],
+  ['GOOGLEDRIVE_GET_PERMISSION', { useDomainAdminAccess: true }],
+  ['GOOGLEDRIVE_GET_TEAM_DRIVE', { useDomainAdminAccess: true }],
+  ['GOOGLEDRIVE_LIST_PERMISSIONS', { useDomainAdminAccess: true }],
+  ['GOOGLEDRIVE_LIST_SHARED_DRIVES', { useDomainAdminAccess: 'true' }],
+  ['GOOGLEDOCS_LIST_DRIVE_ITEM_PERMISSIONS', { useDomainAdminAccess: true }],
 ];
 
 describe('Composio read classification', () => {
@@ -241,6 +310,21 @@ describe('Composio read classification', () => {
     expect(summary?.actions[0]?.otherKeys).not.toEqual(['id']);
   });
 
+  it('keeps paging a delta read with a bare token', () => {
+    for (const token of ['R0usmci39OQxqJrxK4', 'a-b_c.d~e+f=='])
+      for (const [slug, name] of [
+        ['OUTLOOK_GET_MAIL_DELTA', 'delta_token'],
+        ['OUTLOOK_LIST_CALENDAR_VIEW_DELTA', 'skiptoken'],
+        ['OUTLOOK_LIST_MAIL_FOLDERS_DELTA', 'deltatoken'],
+      ] as const)
+        expect(composioRead(slug, { [name]: token }), slug).toBe(true);
+    for (const slug of ['GOOGLEDRIVE_LIST_CHANGES', 'GOOGLESHEETS_LIST_DRIVE_CHANGES'])
+      expect(classify(slug)).toEqual(READ);
+    expect(composioRead('GOOGLEDRIVE_LIST_PERMISSIONS', { useDomainAdminAccess: false })).toBe(
+      true,
+    );
+  });
+
   it('reads a Jira issue that leaves the recent list alone', () => {
     for (const input of [{}, { update_history: false }, { issue_id_or_key: 'A-1' }, undefined])
       expect(composioRead('JIRA_GET_ISSUE', input)).toBe(true);
@@ -252,7 +336,7 @@ describe('Composio read classification', () => {
     for (const [slug, names] of Object.entries(COMPOSIO_WRITE_ARGUMENTS)) {
       expect(COMPOSIO_READS.has(slug), slug).toBe(true);
       const params = TOOLS.find((tool) => tool.slug === slug)?.params;
-      for (const name of names) expect(params, slug).toContain(name);
+      for (const name of Object.keys(names)) expect(params, slug).toContain(name);
     }
   });
 
@@ -285,13 +369,16 @@ describe('Composio read classification', () => {
         { accountId: 'a', service: 'stripe', label: 'Work', externalId: 'ca_a', access: 'read' },
       ]),
     ).toThrow('no reviewed reads for stripe');
-    expect(
-      connectorToolDenial(
+    for (const slug of ['GMAIL_SEND_EMAIL', 'GMAIL_LIST_CSE_KEYPAIRS']) {
+      const known = connectorToolDenial(
         BATCH,
-        { tools: [{ tool_slug: 'GMAIL_SEND_EMAIL', arguments: {} }] },
+        { tools: [{ tool_slug: slug, arguments: {} }] },
         { gmail: 'read' },
-      ),
-    ).toContain('counts as a write, and gmail is read-only');
+      );
+      expect(known).toContain('counts as a write, and gmail is read-only for this Bot.');
+      expect(known).toContain('do not request Write access unless the user chooses it');
+      expect(known).not.toMatch(/ask the Owner for write access/iu);
+    }
   });
 
   it('covers every catalogue app and keeps its common reads without a card', () => {
@@ -313,7 +400,7 @@ describe('Composio read classification', () => {
 
   it('lists each read once, in full, for a catalogue app', () => {
     const services = new Set(CONNECTOR_CATALOG.map(({ service }) => service));
-    expect(COMPOSIO_READS.size).toBe(1459);
+    expect(COMPOSIO_READS.size).toBe(1419);
     for (const slug of COMPOSIO_READS) {
       expect(slug).toMatch(/^[A-Z]+(?:_[A-Z0-9]+)+_?$/u);
       expect(services.has(serviceOf(slug)), slug).toBe(true);

@@ -84,14 +84,16 @@ function namedCalls(name: string, args: unknown): NamedCall[] | undefined {
   return slug.startsWith('COMPOSIO_') ? undefined : [{ slug, entry: undefined, input: args }];
 }
 
+const CHOOSE_WRITE = 'Tell the user; do not request Write access unless the user chooses it.';
+
 function writeDenial(slug: string, service: string, shown: string): string {
   return COMPOSIO_READ_SERVICES.has(service)
-    ? `${slug} counts as a write, and ${shown} is read-only for this Bot; ask the Owner for write access before trying again.`
+    ? `${slug} counts as a write, and ${shown} is read-only for this Bot. ${CHOOSE_WRITE}`
     : `${slug} cannot run: ${noReviewedReads(service)}`;
 }
 
 export function noReviewedReads(app: string): string {
-  return `Tobs has no reviewed reads for ${app}, so Read access runs nothing there and with Write access its calls need approval. Tell the user; do not request Write access unless the user chooses it.`;
+  return `Tobs has no reviewed reads for ${app}, so Read access runs nothing there and with Write access its calls need approval. ${CHOOSE_WRITE}`;
 }
 
 export function composioWriteInput(
