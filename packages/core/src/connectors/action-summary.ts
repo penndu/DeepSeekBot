@@ -9,7 +9,7 @@ import {
 } from '@botharness/host-protocol/connector-action';
 
 import { composioBatchSlugs } from '../kernel/composio-tool-effects.js';
-import { readOnlyTool, serviceFor } from './policy.js';
+import { composioEntryAccount, readOnlyTool, serviceFor, type ComposioAccount } from './policy.js';
 
 const ACTION_LIMIT = 50;
 const VALUE_LIMIT = 100;
@@ -20,41 +20,51 @@ const BODY_LENGTH = 280;
 const BODY_LINES = 6;
 const BODY_SCAN = 8_000;
 const MARK_RUN = 4;
+const NAMES_LIMIT = 12;
 
 const INVISIBLE = new RegExp(INVISIBLE_CHARACTER, 'gu');
 const INVISIBLE_TEXT = new RegExp(`(?![\\u200c\\u200d\\ufe0f])${INVISIBLE_CHARACTER}`, 'gu');
 const MARKS = new RegExp(`(\\p{M}{${MARK_RUN}})\\p{M}+`, 'gu');
+const VISIBLE = /[^\s\u200c\u200d\ufe0f\ufffd\p{M}]/u;
 
-function plain(value: string, pattern: RegExp): string {
-  return value
-    .replace(/[\t\n\v\f\r\u0085\u2028\u2029\p{Zs}]+/gu, ' ')
-    .replace(pattern, '\ufffd')
-    .replace(MARKS, '$1')
-    .trim();
+interface Shown {
+  value: string;
+  truncated: boolean;
 }
 
-function shorten(value: string, limit: number): { value: string; truncated: boolean } {
+function plain(value: string, pattern: RegExp): Shown {
+  const clean = value
+    .replace(/[\t\n\v\f\r\u0085\u2028\u2029\p{Zs}]+/gu, ' ')
+    .replace(pattern, '\ufffd');
+  const shown = clean.replace(MARKS, '$1\ufffd');
+  return { value: shown.trim(), truncated: shown !== clean };
+}
+
+function shorten(value: string, limit: number): Shown {
   const points = [...value];
   return points.length <= limit
     ? { value, truncated: false }
     : { value: `${points.slice(0, limit).join('').trimEnd()}…`, truncated: true };
 }
 
-function line(value: string, limit = TEXT_LENGTH) {
-  return shorten(plain(value, INVISIBLE_TEXT), limit);
+function line(value: string, limit = TEXT_LENGTH): Shown {
+  const clean = plain(value, INVISIBLE_TEXT);
+  const short = shorten(clean.value, limit);
+  return { value: short.value, truncated: clean.truncated || short.truncated };
 }
 
-function opening(value: string): { value: string; truncated: boolean } {
+function opening(value: string): Shown {
   const rows = value
     .slice(0, BODY_SCAN)
     .split(/[\n\r\u0085\u2028\u2029]/u)
     .map((row) => plain(row, INVISIBLE_TEXT))
-    .filter((row) => row !== '');
-  const short = shorten(rows.slice(0, BODY_LINES).join('\n'), BODY_LENGTH);
-  const truncated = short.truncated || rows.length > BODY_LINES || value.length > BODY_SCAN;
+    .filter((row) => row.value !== '');
+  const head = rows.slice(0, BODY_LINES);
+  const short = shorten(head.map((row) => row.value).join('\n'), BODY_LENGTH);
+  const cut = short.truncated || rows.length > BODY_LINES || value.length > BODY_SCAN;
   return {
-    value: truncated && !short.truncated ? `${short.value}…` : short.value,
-    truncated,
+    value: cut && !short.truncated ? `${short.value}…` : short.value,
+    truncated: cut || head.some((row) => row.truncated),
   };
 }
 
@@ -80,12 +90,16 @@ function splitAddresses(value: string): string[] {
   return [...parts, current];
 }
 
-function addresses(value: string): string[] {
+function addresses(value: string): Shown[] {
   return splitAddresses(value).flatMap((entry) => {
-    const points = [...plain(entry, INVISIBLE)];
-    const chunks: string[] = [];
+    const clean = plain(entry, INVISIBLE);
+    const points = [...clean.value];
+    const chunks: Shown[] = [];
     for (let at = 0; at < points.length; at += ADDRESS_LENGTH)
-      chunks.push(points.slice(at, at + ADDRESS_LENGTH).join(''));
+      chunks.push({
+        value: points.slice(at, at + ADDRESS_LENGTH).join(''),
+        truncated: clean.truncated,
+      });
     return chunks;
   });
 }
@@ -115,12 +129,6 @@ const EVENT_KEYS: TextKeys = {
   timezone: ['timezone'],
   hours: ['event_duration_hour'],
   minutes: ['event_duration_minutes'],
-};
-const ANY_KEYS: TextKeys = {
-  ...EVENT_KEYS,
-  subject: ['subject'],
-  title: ['summary', 'title'],
-  body: ['body', 'message_body'],
 };
 const MAIL_KEYS: TextKeys = { subject: ['subject'], body: ['body'] };
 const SLUG_KEYS: Readonly<Record<string, TextKeys>> = {
@@ -154,23 +162,86 @@ function rootRank(name: string): number {
   return primary < 0 ? 2 : primary;
 }
 
+function keyName(path: string): string {
+  const shown = line(path.replace(/(?:\[\])+$/u, ''), NAME_LENGTH).value;
+  return /^[\w$.[\]-]+$/u.test(shown) ? shown : JSON.stringify(shown);
+}
+
+const TEXT_SOURCES: ReadonlySet<string> = new Set([
+  'account',
+  'duration',
+  ...Object.values(SLUG_KEYS).flatMap((keys) =>
+    Object.values(keys).flatMap((names) =>
+      names.flatMap((name) => [
+        name,
+        ...[...MOMENT_NAMES, ...ZONE_NAMES].map((inner) => `${name}.${inner}`),
+      ]),
+    ),
+  ),
+]);
+
+function labels(
+  sources: readonly string[],
+  count: number,
+  plainSources?: ReadonlySet<string>,
+): { labels?: string[] } {
+  const expected =
+    plainSources === undefined || sources.every((source) => plainSources.has(source));
+  return expected && new Set(sources).size < 2
+    ? {}
+    : { labels: sources.slice(0, count).map(keyName) };
+}
+
+class Others {
+  readonly #names = new Set<string>();
+  #count = 0;
+
+  add(path: string): void {
+    this.#count++;
+    this.#names.add(keyName(path));
+  }
+
+  all(value: unknown, path: string): void {
+    const parts = Array.isArray(value) ? value : record(value);
+    if (parts === undefined || Object.keys(parts).length === 0) this.add(path);
+    else if (Array.isArray(parts)) for (const part of parts) this.all(part, `${path}[]`);
+    else
+      for (const [name, part] of Object.entries(parts))
+        this.all(part, path === '' ? name : `${path}.${name}`);
+  }
+
+  list(): { other: number; otherKeys?: string[]; otherMore?: number } {
+    const names = [...this.#names];
+    const more = names.length - NAMES_LIMIT;
+    return {
+      other: this.#count,
+      ...(names.length === 0 ? {} : { otherKeys: names.slice(0, NAMES_LIMIT) }),
+      ...(more > 0 ? { otherMore: more } : {}),
+    };
+  }
+}
+
 class Fields {
-  readonly #text = new Map<ConnectorActionFieldKey, ConnectorActionField>();
-  readonly #people = new Map<AddressKey, { rank: number; value: string }[]>();
+  readonly #text = new Map<ConnectorActionFieldKey, ConnectorActionField & { sources: string[] }>();
+  readonly #people = new Map<AddressKey, (Shown & { rank: number; source: string })[]>();
   readonly #zones = new Set<string>();
   #hours: number | undefined;
   #minutes: number | undefined;
-  other = 0;
+  readonly others = new Others();
 
-  collect(input: Record<string, unknown>, keys: TextKeys): void {
+  collect(input: Record<string, unknown>, keys: TextKeys | undefined): void {
+    if (keys === undefined) {
+      if (Object.keys(input).length > 0) this.others.all(input, '');
+      return;
+    }
     const reads = new Map<string, TextKey>();
     for (const key of ['subject', 'title', 'body', 'start', 'end', 'timezone'] as const)
       this.#claim(reads, key, input, keys[key]);
     for (const key of ['hours', 'minutes'] as const) this.#claim(reads, key, input, keys[key]);
     for (const [name, value] of Object.entries(input)) {
       const key = reads.get(name);
-      if (key === undefined || !this.#read(key, value))
-        this.#walk(name, value, undefined, rootRank(name));
+      if (key === undefined || !this.#read(key, name, value))
+        this.#walk(name, value, undefined, rootRank(name), name);
     }
   }
 
@@ -180,42 +251,56 @@ class Fields {
     input: Record<string, unknown>,
     names: readonly string[] = [],
   ): void {
-    const present = names.filter((name) => Object.hasOwn(input, name));
-    const [only] = present;
-    if (only !== undefined && present.length === 1) reads.set(only, key);
+    const read = new Set(names.map(normalized));
+    for (const name of Object.keys(input)) if (read.has(normalized(name))) reads.set(name, key);
   }
 
-  #read(key: TextKey, value: unknown): boolean {
+  #read(key: TextKey, path: string, value: unknown): boolean {
     if (key === 'hours' || key === 'minutes') {
       if (typeof value !== 'number') return false;
+      if ((key === 'hours' ? this.#hours : this.#minutes) !== undefined) return false;
       if (key === 'hours') this.#hours = value;
       else this.#minutes = value;
       return true;
     }
     if (typeof value === 'string' || typeof value === 'number') {
-      this.text(key, String(value));
+      this.text(key, String(value), path);
       return true;
     }
     const moment = key === 'start' || key === 'end' ? record(value) : undefined;
     if (moment === undefined || Object.keys(moment).length === 0) return false;
     for (const [name, part] of Object.entries(moment))
-      if (typeof part === 'string' && MOMENT_NAMES.has(name)) this.text(key, part);
-      else if (typeof part === 'string' && ZONE_NAMES.has(name)) this.text('timezone', part);
-      else this.#walk(name, part, undefined, NESTED_RANK);
+      if (typeof part === 'string' && MOMENT_NAMES.has(name))
+        this.text(key, part, `${path}.${name}`);
+      else if (typeof part === 'string' && ZONE_NAMES.has(name))
+        this.text('timezone', part, `${path}.${name}`);
+      else this.#walk(name, part, undefined, NESTED_RANK, `${path}.${name}`);
     return true;
   }
 
-  #walk(name: string, value: unknown, context: AddressKey | undefined, rank: number): void {
+  #walk(
+    name: string,
+    value: unknown,
+    context: AddressKey | undefined,
+    rank: number,
+    path: string,
+  ): void {
     const own = addressKey(name);
     const key = own ?? context;
     const parts = Array.isArray(value) ? value : record(value);
     if (parts !== undefined) {
-      if (Object.keys(parts).length === 0) this.other++;
+      if (Object.keys(parts).length === 0) this.others.add(path);
       else if (Array.isArray(parts))
-        for (const part of parts) this.#walk(name, part, context, rank);
+        for (const part of parts) this.#walk(name, part, context, rank, `${path}[]`);
       else
         for (const [inner, part] of Object.entries(parts))
-          this.#walk(inner, part, key, (addressKey(inner) ?? key) === key ? rank : NESTED_RANK);
+          this.#walk(
+            inner,
+            part,
+            key,
+            (addressKey(inner) ?? key) === key ? rank : NESTED_RANK,
+            `${path}.${inner}`,
+          );
       return;
     }
     const direct = own !== undefined || ADDRESS_NAMES.has(normalized(name));
@@ -224,26 +309,30 @@ class Fields {
         ? addresses(value)
         : [];
     if (key === undefined || people.length === 0) {
-      this.other++;
+      this.others.add(path);
       return;
     }
     const list = this.#people.get(key) ?? [];
-    for (const person of people) list.push({ rank, value: person });
+    const source = rank < NESTED_RANK ? path.replace(/[.[].*$/su, '') : path;
+    for (const person of people) list.push({ ...person, rank, source });
     this.#people.set(key, list);
   }
 
-  text(key: ConnectorActionFieldKey, raw: string): void {
+  text(key: ConnectorActionFieldKey, raw: string, path: string): void {
     if (key === 'timezone') {
       if (this.#zones.has(raw)) return;
       this.#zones.add(raw);
     }
-    const shown = key === 'body' ? opening(raw) : line(raw);
-    if (shown.value === '') {
-      this.other++;
+    if (raw === '') {
+      this.others.add(path);
       return;
     }
-    const field = this.#text.get(key) ?? { key, values: [] };
-    field.values.push(shown.value);
+    const shown = key === 'body' ? opening(raw) : line(raw);
+    const field = this.#text.get(key) ?? { key, values: [], sources: [] };
+    if (VISIBLE.test(shown.value)) {
+      field.values.push(shown.value);
+      field.sources.push(path);
+    } else field.hidden = true;
     if (shown.truncated) field.truncated = true;
     this.#text.set(key, field);
   }
@@ -251,15 +340,28 @@ class Fields {
   #addressField(key: AddressKey): ConnectorActionField | undefined {
     const people = this.#people.get(key)?.toSorted((left, right) => left.rank - right.rank);
     if (people === undefined) return undefined;
-    const values = people.slice(0, VALUE_LIMIT).map(({ value }) => value);
+    const listed = people.slice(0, VALUE_LIMIT);
+    const values = listed.map(({ value }) => value);
     const omitted = people.length - values.length;
     const marked = values.flatMap((value, index) => (unusualAddress(value) ? [index] : []));
     return {
       key,
       values,
       ...(omitted === 0 ? {} : { omitted }),
+      ...(people.some(({ truncated }) => truncated) ? { truncated: true } : {}),
       ...(marked.length === 0 ? {} : { marked }),
+      ...labels(
+        people.map(({ source }) => source),
+        values.length,
+      ),
     };
+  }
+
+  #textField(key: ConnectorActionFieldKey): ConnectorActionField[] {
+    const found = this.#text.get(key);
+    if (found === undefined) return [];
+    const { sources, ...field } = found;
+    return [{ ...field, ...labels(sources, field.values.length, TEXT_SOURCES) }];
   }
 
   list(): ConnectorActionField[] {
@@ -267,11 +369,11 @@ class Fields {
       ...(this.#hours === undefined ? [] : [`${this.#hours} h`]),
       ...(this.#minutes === undefined ? [] : [`${this.#minutes} min`]),
     ].join(' ');
-    if (duration !== '') this.text('duration', duration);
+    if (duration !== '') this.text('duration', duration, 'duration');
     return CONNECTOR_ACTION_FIELDS.flatMap((key) =>
       key === 'to' || key === 'cc' || key === 'bcc' || key === 'attendees'
         ? (this.#addressField(key) ?? [])
-        : (this.#text.get(key) ?? []),
+        : this.#textField(key),
     );
   }
 }
@@ -305,8 +407,8 @@ const GOOGLE_ACTIONS: Readonly<
   },
 };
 
-function textKeys(slug: string): TextKeys {
-  return (Object.hasOwn(SLUG_KEYS, slug) ? SLUG_KEYS[slug] : undefined) ?? ANY_KEYS;
+function textKeys(slug: string): TextKeys | undefined {
+  return Object.hasOwn(SLUG_KEYS, slug) ? SLUG_KEYS[slug] : undefined;
 }
 
 function actionName(slug: string, service: string): string {
@@ -314,13 +416,6 @@ function actionName(slug: string, service: string): string {
   if (!/^[A-Z0-9_]+$/u.test(rest)) return line(rest === '' ? slug : rest, NAME_LENGTH).value;
   const words = rest.toLowerCase().split('_').filter(Boolean).join(' ');
   return line(words.charAt(0).toUpperCase() + words.slice(1), NAME_LENGTH).value;
-}
-
-function leaves(value: unknown): number {
-  const parts = Array.isArray(value) ? value : record(value);
-  if (parts === undefined) return 1;
-  const values: unknown[] = Object.values(parts);
-  return values.length === 0 ? 1 : values.reduce<number>((total, part) => total + leaves(part), 0);
 }
 
 function action(
@@ -337,7 +432,8 @@ function action(
     action: actionName(slug, service),
     ...(verb === undefined ? {} : { verb }),
     fields: fields.list(),
-    other: fields.other,
+    ...fields.others.list(),
+    ...(textKeys(slug) === undefined ? {} : { known: true }),
     ...(incomplete ? { incomplete: true } : {}),
   };
 }
@@ -351,7 +447,7 @@ export function googleActionSummary(
   const input = record(args);
   if (known === undefined || input === undefined) return undefined;
   const fields = new Fields();
-  if (account !== undefined) fields.text('account', account);
+  if (account !== undefined) fields.text('account', account, 'account');
   fields.collect(
     Object.fromEntries(Object.entries(input).filter(([name]) => known.parameters.includes(name))),
     textKeys(known.slug),
@@ -360,10 +456,21 @@ export function googleActionSummary(
   return { actions: [action(known.slug, service, known.app, fields)], omitted: 0 };
 }
 
+const BATCH_SETTINGS: ReadonlySet<string> = new Set([
+  'thought',
+  'memory',
+  'session_id',
+  'session',
+  'sync_response_to_workbench',
+  'current_step',
+  'current_step_metric',
+  'next_step',
+]);
+
 export interface ComposioActionContext {
   services: readonly string[];
   appName(service: string): string;
-  accounts: ReadonlyArray<{ service: string; label: string; externalId?: string | undefined }>;
+  accounts: readonly ComposioAccount[];
 }
 
 function writesFirst(slugs: readonly string[], services: readonly string[]) {
@@ -382,6 +489,12 @@ export function composioActionSummary(
   const slugs = composioBatchSlugs(args);
   const { tools, ...beside } = record(args) ?? {};
   if (slugs === undefined || !Array.isArray(tools)) return undefined;
+  const others = new Others();
+  const metadata: string[] = [];
+  for (const [name, value] of Object.entries(beside))
+    if (BATCH_SETTINGS.has(name)) metadata.push(name);
+    else others.all(value, name);
+  const rest = others.list();
   return {
     actions: writesFirst(slugs, context.services)
       .slice(0, ACTION_LIMIT)
@@ -391,19 +504,22 @@ export function composioActionSummary(
         const incomplete = Object.hasOwn(entry, 'arguments') && input === undefined;
         const { tool_slug: _slug, arguments: raw, ...beside } = entry;
         const fields = new Fields();
-        const accounts = context.accounts.filter((account) => account.service === service);
-        const asked = input?.['account'];
-        const selected = accounts.filter(
-          ({ externalId, label }) => asked === undefined || asked === externalId || asked === label,
+        const account = composioEntryAccount(
+          { batch: args, entry, input: raw },
+          service,
+          context.accounts,
         );
-        const [account] = selected;
-        if (account !== undefined && selected.length === 1) fields.text('account', account.label);
-        if (incomplete) fields.other += leaves(raw);
-        if (Object.keys(beside).length > 0) fields.other += leaves(beside);
+        if (account !== undefined) fields.text('account', account.label, 'account');
+        if (incomplete) fields.others.all(raw, 'arguments');
+        if (Object.keys(beside).length > 0) fields.others.all(beside, 'tools[]');
         if (input !== undefined) fields.collect(input, textKeys(slug));
-        return action(slug, service, context.appName(service), fields, incomplete);
+        return {
+          ...action(slug, service, context.appName(service), fields, incomplete),
+          ...(account === undefined ? { accountUnclear: true } : {}),
+        };
       }),
     omitted: Math.max(0, slugs.length - ACTION_LIMIT),
-    ...(Object.keys(beside).length === 0 ? {} : { other: leaves(beside) }),
+    ...(rest.other === 0 ? {} : rest),
+    ...(metadata.length === 0 ? {} : { metadata }),
   };
 }

@@ -56,10 +56,12 @@ const content = approvalContent({
         app: 'Gmail',
         action: 'Send email',
         verb: 'send-email',
-        other: 1,
+        other: 2,
+        otherKeys: ['is_html'],
+        otherMore: 1,
         fields: [
           { key: 'to', values: people, marked: [2] },
-          { key: 'subject', values: ['Renewal'] },
+          { key: 'subject', values: ['Renewal'], labels: ['subject_line'] },
           { key: 'body', values: ['Hi'], truncated: true },
         ],
       },
@@ -92,12 +94,12 @@ it('shows what a connector action will do before the buttons and counts what it 
   expect(text).toContain(`Gmail · ${t.action.verb['send-email']}`);
   for (const shown of [
     'p0@example.com',
-    'Renewal',
+    'subject_line: Renewal',
     'Slack · Step 1',
     'p7@example.com',
     t.action.moreInDetails(2),
     `p2@example.com (${t.action.unusual})`,
-    t.action.other(1),
+    t.action.other('is_html +1'),
     t.action.shortened,
   ])
     expect(text).toContain(shown);
@@ -113,7 +115,14 @@ it('keeps the raw preview when an action could not be read', async () => {
     ...content,
     input: JSON.stringify({ tools: 'RAW_CALL' }),
     connectorAction: {
-      actions: [{ ...content.connectorAction!.actions[1]!, incomplete: true, other: 1 }],
+      actions: [
+        {
+          ...content.connectorAction!.actions[1]!,
+          incomplete: true,
+          accountUnclear: true,
+          other: 1,
+        },
+      ],
       omitted: 0,
     },
   })!;
@@ -125,6 +134,7 @@ it('keeps the raw preview when an action could not be read', async () => {
   );
   expect(view.textContent).toContain('RAW_CALL');
   expect(view.textContent).toContain(t.action.unread);
+  expect(view.textContent).toContain(t.action.accountUnclear);
 });
 
 it('keeps the approval and the raw preview when the summary is unavailable', async () => {
@@ -150,6 +160,28 @@ it('keeps the approval and the raw preview when the summary is unavailable', asy
 it('lists the whole action on the Activity request screen', async () => {
   const view = await render(createElement(ApprovalView, { port, botName: 'Ada' }));
   expect(view.textContent).toContain(t.wantsToRun('Ada', t.action.several(5)));
-  for (const shown of ['p7@example.com', 'Renewal', 'Slack · Step 3', t.action.other(1)])
+  for (const shown of ['p7@example.com', 'Renewal', 'Slack · Step 3', t.action.other('is_html +1')])
     expect(view.textContent).toContain(shown);
+});
+
+it('escapes hidden characters in the argument names of a connector call', async () => {
+  const hidden = approvalContent({
+    ...content,
+    input: JSON.stringify({ ['to\u202e']: 'x' }),
+    connectorAction: { actions: [], omitted: 0, unavailable: true },
+  })!;
+  const load = vi.fn(async () => ({ ...(await port.load()), ...hidden }));
+  for (const element of [
+    createElement(ApprovalCard, { port: { load, decide: vi.fn() }, content: hidden }),
+    createElement(ApprovalView, { port: { load, decide: vi.fn() }, botName: 'Ada' }),
+  ]) {
+    const view = await render(element);
+    const details = view.querySelector<HTMLButtonElement>(`button[aria-label="${t.details}"]`);
+    if (details !== null) await act(async () => details.click());
+    expect(view.textContent).toContain('to\\u202e');
+    expect(view.textContent).not.toContain('\u202e');
+    act(() => root?.unmount());
+    root = undefined;
+    view.remove();
+  }
 });

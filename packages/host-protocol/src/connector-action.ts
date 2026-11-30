@@ -1,5 +1,5 @@
 export const INVISIBLE_CHARACTER =
-  '[\\p{Cc}\\p{Cf}\\p{Cs}\\p{Co}\\p{Zl}\\p{Zp}\\u034f\\u115f\\u1160\\u17b4\\u17b5\\u180b-\\u180f\\u2800\\u3164\\uffa0\\ufe00-\\ufe0f\\u{e0100}-\\u{e01ef}]';
+  '[\\p{Cc}\\p{Cf}\\p{Cs}\\p{Co}\\p{Zl}\\p{Zp}\\u034f\\u115f\\u1160\\u17b4\\u17b5\\u180b-\\u180f\\u2065\\u2800\\u3164\\uffa0\\ufe00-\\ufe0f\\ufff0-\\ufff8\\u{e0000}-\\u{e0fff}]';
 
 export const CONNECTOR_ACTION_FIELDS = [
   'account',
@@ -33,9 +33,16 @@ export interface ConnectorActionField {
   omitted?: number;
   truncated?: true;
   marked?: number[];
+  hidden?: true;
+  labels?: string[];
 }
 
-export interface ConnectorAction {
+export interface ConnectorOthers {
+  otherKeys?: string[];
+  otherMore?: number;
+}
+
+export interface ConnectorAction extends ConnectorOthers {
   service: string;
   app: string;
   action: string;
@@ -43,12 +50,15 @@ export interface ConnectorAction {
   fields: ConnectorActionField[];
   other: number;
   incomplete?: true;
+  accountUnclear?: true;
+  known?: true;
 }
 
-export interface ConnectorActionSummary {
+export interface ConnectorActionSummary extends ConnectorOthers {
   actions: ConnectorAction[];
   omitted: number;
   other?: number;
+  metadata?: string[];
   unavailable?: true;
 }
 
@@ -71,6 +81,20 @@ function record(value: unknown): Record<string, unknown> | undefined {
 const count = (value: unknown): value is number =>
   typeof value === 'number' && Number.isSafeInteger(value) && value >= 0;
 
+const names = (value: unknown): string[] | undefined =>
+  Array.isArray(value) && value.length > 0 && value.every((name) => typeof name === 'string')
+    ? value
+    : undefined;
+
+function parseOthers(row: Record<string, unknown>): ConnectorOthers {
+  const otherKeys = names(row['otherKeys']);
+  const otherMore = row['otherMore'];
+  return {
+    ...(otherKeys === undefined ? {} : { otherKeys }),
+    ...(count(otherMore) ? { otherMore } : {}),
+  };
+}
+
 function parseField(value: unknown): ConnectorActionField | undefined {
   const row = record(value);
   const key = CONNECTOR_ACTION_FIELDS.find((name) => name === row?.['key']);
@@ -79,6 +103,7 @@ function parseField(value: unknown): ConnectorActionField | undefined {
   if (!values.every((entry): entry is string => typeof entry === 'string')) return undefined;
   const omitted = row['omitted'];
   if (omitted !== undefined && !count(omitted)) return undefined;
+  const labels = names(row['labels']);
   const marks = row['marked'];
   const marked = Array.isArray(marks)
     ? marks.filter((mark): mark is number => count(mark) && mark < values.length)
@@ -89,6 +114,8 @@ function parseField(value: unknown): ConnectorActionField | undefined {
     ...(omitted === undefined ? {} : { omitted }),
     ...(row['truncated'] === true ? { truncated: true } : {}),
     ...(marked.length === 0 ? {} : { marked }),
+    ...(row['hidden'] === true ? { hidden: true } : {}),
+    ...(labels?.length === values.length ? { labels } : {}),
   };
 }
 
@@ -118,7 +145,10 @@ function parseAction(value: unknown): ConnectorAction | undefined {
     ...(verb === undefined ? {} : { verb }),
     fields,
     other: row['other'] + unread,
+    ...parseOthers(row),
     ...(row['incomplete'] === true ? { incomplete: true } : {}),
+    ...(row['known'] === true ? { known: true } : {}),
+    ...(row['accountUnclear'] === true ? { accountUnclear: true } : {}),
   };
 }
 
@@ -129,7 +159,14 @@ function parseSummary(value: unknown): ConnectorActionSummary | undefined {
   if (actions.length === 0 || actions.length !== row['actions'].length) return undefined;
   const other = row['other'];
   if (other !== undefined && !count(other)) return undefined;
-  return { actions, omitted: row['omitted'], ...(other === undefined ? {} : { other }) };
+  const metadata = names(row['metadata']);
+  return {
+    actions,
+    omitted: row['omitted'],
+    ...(other === undefined ? {} : { other }),
+    ...parseOthers(row),
+    ...(metadata === undefined ? {} : { metadata }),
+  };
 }
 
 export function parseConnectorActionSummary(value: unknown): ConnectorActionSummary | undefined {

@@ -141,7 +141,7 @@ export const zh = {
   'bridge.dmForwardHint':
     '默认关闭。开启后，将本地私聊中新发送的消息和 Bot 回复转发到这个 IM 账户的已授权私聊。与镜像开关独立，受主动发送权限和每小时上限限制；附件仅转发名称。关闭后停止尚未发送的消息，已经发出的消息无法撤回。',
   'bridge.dmForwardUnavailable':
-    '需要先在「IM 应用」里为这个微信私聊设置主动发送目标，才能把网页私聊同步到微信。',
+    '需要先在「IM 与协作」里为这个微信私聊设置主动发送目标，才能把网页私聊同步到微信。',
   'bridge.mentions': '仅收 @ 接收身份',
   'bridge.all': '所有普通文字消息',
   'bridge.enableFor': '启用外部连接器：{name}',
@@ -498,7 +498,7 @@ export const en = {
   'bridge.dmForwardHint':
     'Off by default and independent of mirroring. Forward new local DM messages and Bot replies to this account’s authorized private conversation. Proactive-send permissions and hourly limits apply. Attachments appear as names only. Turning this off stops unsent messages; messages already sent cannot be recalled.',
   'bridge.dmForwardUnavailable':
-    'Set up a proactive-send target for this WeChat DM under IM apps first to send web DMs to WeChat.',
+    'Set up a proactive-send target for this WeChat DM under IM & collaboration first to send web DMs to WeChat.',
   'bridge.mentions': 'Only mentions of the receiving identity',
   'bridge.all': 'All ordinary text messages',
   'bridge.enableFor': 'Enable connector: {name}',

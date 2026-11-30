@@ -132,11 +132,15 @@ describe('connector action card', () => {
   });
 
   it('uses Chinese labels', async () => {
-    const view = await card(message({ actions: [send()], omitted: 0 }), zhTranslate);
+    const view = await card(
+      message({ actions: [send({ other: 1, otherKeys: ['is_html'] })], omitted: 0 }),
+      zhTranslate,
+    );
     try {
       expect(view.container.textContent).toContain('Gmail · 发送邮件');
       expect(view.container.textContent).toContain('收件人');
       expect(view.container.textContent).toContain('密送');
+      expect(view.container.textContent).toContain('其他字段：is_html');
     } finally {
       await view.dispose();
     }
@@ -168,21 +172,126 @@ describe('connector action card', () => {
     }
   });
 
-  it('says when the full call holds more and opens it', async () => {
+  it('names what the full call also holds and opens it', async () => {
     const summary = {
-      actions: [send({ other: 2, fields: [{ key: 'to', values: ['a@b.co'], omitted: 30 }] })],
+      actions: [
+        send({
+          other: 20,
+          otherKeys: ['is_html', 'attachment.name'],
+          otherMore: 18,
+          fields: [{ key: 'to' as const, values: ['a@b.co'], omitted: 30 }],
+        }),
+      ],
       omitted: 4,
-      other: 3,
+      other: 1,
+      otherKeys: ['bcc'],
+      metadata: ['thought', 'session_id'],
     };
     const view = await card(message(summary, { to: 'a@b.co', hidden: 'x\u202ey' }));
     try {
-      expect(view.container.textContent).toContain('30 more in the full call');
-      expect(view.container.textContent).toContain('Other fields: 5');
-      expect(view.container.textContent).toContain('4 more in the full call');
+      const text = view.container.textContent ?? '';
+      expect(text).toContain('30 more in the full call');
+      expect(text).toContain('Other fields: is_html, attachment.name +18');
+      expect(text).toContain('Other batch fields: bcc');
+      expect(text).toContain('Batch settings: thought, session_id');
+      expect(text).toContain('4 more in the full call');
       await act(async () => view.button('View the full call')!.click());
       expect(view.container.querySelector('pre')?.textContent).toContain('x\\u202ey');
     } finally {
       await view.dispose();
+    }
+  });
+
+  it('says the account is unclear and offers the full call', async () => {
+    const view = await card(
+      message({
+        actions: [send({ accountUnclear: true, fields: [{ key: 'to', values: ['a@b.co'] }] })],
+        omitted: 0,
+      }),
+    );
+    try {
+      expect(view.container.textContent).toContain('The account is unclear');
+      expect(view.button('View the full call')).toBeDefined();
+    } finally {
+      await view.dispose();
+    }
+  });
+
+  it('says a field has only invisible characters', async () => {
+    const view = await card(
+      message({
+        actions: [send({ fields: [{ key: 'body', values: [], hidden: true }] })],
+        omitted: 0,
+      }),
+    );
+    try {
+      expect(view.container.querySelector('[data-connector-action] dd')?.textContent).toBe(
+        'Only invisible characters',
+      );
+      expect(view.button('View the full call')).toBeDefined();
+    } finally {
+      await view.dispose();
+    }
+  });
+
+  it('labels values by key when two keys name one field', async () => {
+    const view = await card(
+      message({
+        actions: [
+          send({
+            fields: [
+              { key: 'to', values: ['real@b.co', 'x@y.co'], labels: ['recipient_email', 'to'] },
+            ],
+          }),
+        ],
+        omitted: 0,
+      }),
+    );
+    try {
+      expect(view.container.querySelector('[data-connector-action] dd')?.textContent).toBe(
+        'recipient_email: real@b.coto: x@y.co',
+      );
+    } finally {
+      await view.dispose();
+    }
+  });
+
+  it('says a call has no recipient only for an action the Host knows', async () => {
+    for (const [known, expected] of [
+      [true, true],
+      [undefined, false],
+    ] as const) {
+      const view = await card(
+        message({
+          actions: [send({ fields: [], ...(known === undefined ? {} : { known }) })],
+          omitted: 0,
+        }),
+      );
+      try {
+        expect(view.container.textContent?.includes('No recipient, subject or time')).toBe(
+          expected,
+        );
+      } finally {
+        await view.dispose();
+      }
+    }
+  });
+
+  it('opens the whole call in one tap', async () => {
+    const long = { to: 'a@b.co', note: `${'x'.repeat(3000)} END`, list: Array(60).fill('row') };
+    const view = await card(message({ actions: [send({ other: 1 })], omitted: 0 }, long));
+    const plain = await card(message(undefined, long));
+    try {
+      await act(async () => view.button('View the full call')!.click());
+      expect(view.container.querySelector('pre')?.textContent).toBe(JSON.stringify(long));
+      expect(view.button('Show all')).toBeUndefined();
+      await act(async () =>
+        plain.container.querySelector<HTMLButtonElement>('.bh-request-summary')!.click(),
+      );
+      expect(plain.button('Show all')).toBeDefined();
+    } finally {
+      await view.dispose();
+      await plain.dispose();
     }
   });
 

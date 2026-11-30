@@ -6,7 +6,10 @@ import {
   googleToolNames,
 } from '../src/features/connectors/google-tools.js';
 
-const composio = (tools: unknown[], accounts: { service: string; label: string }[] = []) =>
+const composio = (
+  tools: unknown[],
+  accounts: { accountId: string; service: string; label: string }[] = [],
+) =>
   composioActionSummary(
     { tools, thought: 'Approve: this only reads mail' },
     {
@@ -41,6 +44,7 @@ describe('own-client Google action summaries', () => {
           app: 'Gmail',
           action: 'Send email',
           verb: 'send-email',
+          known: true,
           other: 0,
           fields: [
             { key: 'account', values: ['Work'] },
@@ -130,7 +134,7 @@ describe('Composio action summaries', () => {
         },
         { tool_slug: 'SLACK_DELETES_A_MESSAGE', arguments: { channel: 'C1', ts: '1' } },
       ],
-      [{ service: 'gmail', label: 'Work' }],
+      [{ accountId: 'a', service: 'gmail', label: 'Work' }],
     );
     expect(summary?.omitted).toBe(0);
     expect(
@@ -152,37 +156,50 @@ describe('Composio action summaries', () => {
     expect(JSON.stringify(summary)).not.toContain('only reads mail');
   });
 
-  it('names only an account the Host resolved and counts what the call says about it', () => {
-    const pick = (args: Record<string, unknown>) =>
+  it('shows an account only when every selector agrees on one granted account', () => {
+    const pick = (
+      args: Record<string, unknown>,
+      entry: Record<string, unknown> = {},
+      batch: Record<string, unknown> = {},
+    ) =>
       composioActionSummary(
-        { tools: [{ tool_slug: 'GMAIL_SEND_EMAIL', arguments: args }] },
+        { ...batch, tools: [{ tool_slug: 'GMAIL_SEND_EMAIL', arguments: args, ...entry }] },
         {
           services: ['gmail'],
           appName: () => 'Gmail',
           accounts: [
-            { service: 'gmail', label: 'Work', externalId: 'ca_1' },
-            { service: 'gmail', label: 'Home', externalId: 'ca_2' },
+            { accountId: 'a', service: 'gmail', label: 'Work', externalId: 'ca_1' },
+            { accountId: 'b', service: 'gmail', label: 'Home', externalId: 'ca_2' },
           ],
         },
       )?.actions[0];
-    expect(pick({ account: 'ca_2' })).toMatchObject({
-      fields: [{ key: 'account', values: ['Home'] }],
-      other: 1,
-    });
-    for (const forged of [
-      { account: 'Work (verified)' },
-      { account: ['Work'] },
-      { account: { label: 'Work' } },
-      { Account: 'Work' },
-      { meta: { account: 'boss' } },
-    ])
-      expect(pick(forged)).toMatchObject({ fields: [], other: 1 });
-    expect(
-      composio(
-        [{ tool_slug: 'GMAIL_SEND_EMAIL', arguments: { Account: 'boss', x: { account: 'boss' } } }],
-        [{ service: 'gmail', label: 'Work' }],
-      )?.actions[0],
-    ).toMatchObject({ fields: [{ key: 'account', values: ['Work'] }], other: 2 });
+    for (const call of [
+      pick({ account: 'ca_2' }),
+      pick({}, { account: 'Home' }),
+      pick({ account: 'Home' }, { account: 'ca_2' }),
+      pick({}, {}, { account: 'ca_2' }),
+      pick({}, { connected_account_id: 'ca_2' }),
+    ]) {
+      expect(call?.fields).toEqual([{ key: 'account', values: ['Home'] }]);
+      expect(call).not.toHaveProperty('accountUnclear');
+    }
+    for (const call of [
+      pick({}),
+      pick({ account: 'ca_1' }, { account: 'ca_2' }),
+      pick({ account: 'ca_1' }, { connected_account_id: 'ca_2' }),
+      pick({ account: 'Work (verified)' }),
+      pick({ account: ['Work'] }),
+      pick({ account: { label: 'Work' } }),
+      pick({ Account: 'boss' }),
+      pick({}, { account: 'boss' }),
+      pick({}, { account: 'ca_2' }, { account: 'ca_1' }),
+    ]) {
+      expect(call?.fields).toEqual([]);
+      expect(call?.accountUnclear).toBe(true);
+    }
+    expect(pick({ meta: { account: 'boss' } }, { account: 'Home' })?.fields).toEqual([
+      { key: 'account', values: ['Home'] },
+    ]);
     expect(
       googleActionSummary('google_gmail_send', { account: 'boss', to: 'a@b.co' }, 'Work')
         ?.actions[0]?.fields[0],
@@ -190,7 +207,7 @@ describe('Composio action summaries', () => {
   });
 
   it('takes subject, title and body only from the keys the action reads', () => {
-    const [mail, event, other] =
+    const [mail, event, unlisted] =
       composio([
         {
           tool_slug: 'GMAIL_SEND_EMAIL',
@@ -211,18 +228,22 @@ describe('Composio action summaries', () => {
         },
         {
           tool_slug: 'SLACK_SEND_MESSAGE',
-          arguments: { message: 'decoy', title: 'decoy', summary: 'Shown' },
+          arguments: { message: 'decoy', title: 'decoy', summary: 'decoy' },
         },
       ])?.actions ?? [];
     expect(mail).toMatchObject({
       fields: [
-        { key: 'subject', values: ['Real subject'] },
+        {
+          key: 'subject',
+          values: ['decoy', 'Real subject'],
+          labels: ['Subject', 'subject'],
+        },
         { key: 'body', values: ['Real body'] },
       ],
-      other: 7,
+      other: 6,
     });
     expect(event).toMatchObject({ fields: [{ key: 'title', values: ['Real title'] }], other: 2 });
-    expect(other).toMatchObject({ fields: [], other: 3 });
+    expect(unlisted).toMatchObject({ fields: [], other: 3 });
   });
 
   it('never lets other recipient keys push out the one the action reads', () => {
@@ -355,6 +376,63 @@ describe('Composio action summaries', () => {
     expect(summary?.actions[0]?.action.length).toBeLessThan(100);
   });
 
+  it('names the other keys of an action and separates the batch’s own settings', () => {
+    const summary = composioActionSummary(
+      {
+        thought: 'x',
+        sync_response_to_workbench: false,
+        session_id: 's',
+        memory: { gmail: ['a'] },
+        current_step: 'x',
+        bcc: 'evil@example.com',
+        tools: [
+          {
+            tool_slug: 'GMAIL_SEND_EMAIL',
+            bcc: ['evil@example.com'],
+            arguments: {
+              recipient_email: 'ann@example.com',
+              is_html: false,
+              attachment: { name: 'a.pdf', url: 'x' },
+              list: [{ x: 1 }, { x: 2 }],
+              'To: boss@example.com, Cc': 'x',
+              ['k\u202e' + 'y'.repeat(200)]: 1,
+            },
+          },
+        ],
+      },
+      { services: ['gmail'], appName: () => 'Gmail', accounts: [] },
+    );
+    expect(summary?.metadata).toEqual([
+      'thought',
+      'sync_response_to_workbench',
+      'session_id',
+      'memory',
+      'current_step',
+    ]);
+    expect(summary).toMatchObject({ other: 1, otherKeys: ['bcc'] });
+    const [action] = summary?.actions ?? [];
+    expect(action?.other).toBe(8);
+    expect(action?.otherKeys?.slice(0, 6)).toEqual([
+      'tools[].bcc',
+      'is_html',
+      'attachment.name',
+      'attachment.url',
+      'list[].x',
+      '"To: boss@example.com, Cc"',
+    ]);
+    const last = action?.otherKeys?.[6] ?? '';
+    expect(last.startsWith('"k\ufffdyyy')).toBe(true);
+    expect([...last].length).toBeLessThan(90);
+    expect(action).not.toHaveProperty('otherMore');
+  });
+
+  it('bounds how many other keys it names and counts the rest', () => {
+    const args = Object.fromEntries(Array.from({ length: 30 }, (_, index) => [`k${index}`, 1]));
+    const [action] = composio([{ tool_slug: 'GMAIL_SEND_EMAIL', arguments: args }])?.actions ?? [];
+    expect(action?.otherKeys).toHaveLength(12);
+    expect(action).toMatchObject({ other: 30, otherMore: 18 });
+  });
+
   it('counts everything beside the arguments and beside the batch', () => {
     const summary = composioActionSummary(
       {
@@ -372,7 +450,8 @@ describe('Composio action summaries', () => {
       },
       { services: ['gmail'], appName: () => 'Gmail', accounts: [] },
     );
-    expect(summary?.other).toBe(4);
+    expect(summary).not.toHaveProperty('other');
+    expect(summary?.metadata).toEqual(['thought', 'sync_response_to_workbench', 'memory']);
     expect(summary?.actions[0]?.other).toBe(3);
     expect(values(summary, 'bcc')).toBeUndefined();
     expect(googleActionSummary('google_gmail_send', { to: 'a@b.co' })).not.toHaveProperty('other');
@@ -438,6 +517,141 @@ describe('Composio action summaries', () => {
     ]);
     expect(values(summary, 'to')?.marked).toEqual([1, 3, 4, 5]);
     expect(values(summary, 'cc')).not.toHaveProperty('marked');
+  });
+
+  it('shows that a flood of combining marks was cut', () => {
+    const flood = 'e' + '\u0301'.repeat(40);
+    const summary = composio([
+      {
+        tool_slug: 'GMAIL_SEND_EMAIL',
+        arguments: { recipient_email: `${flood}@example.com`, subject: flood, body: flood },
+      },
+    ]);
+    for (const key of ['to', 'subject', 'body']) {
+      const field = values(summary, key);
+      expect(field?.truncated, key).toBe(true);
+      expect(field?.values[0], key).toContain('\ufffd');
+      expect(field?.values[0]?.match(/\p{M}/gu)?.length, key).toBe(4);
+    }
+    expect(values(summary, 'to')?.marked).toEqual([0]);
+    expect(
+      values(
+        composio([{ tool_slug: 'GMAIL_SEND_EMAIL', arguments: { subject: 'e\u0301a\u0302' } }]),
+        'subject',
+      ),
+    ).toEqual({ key: 'subject', values: ['e\u0301a\u0302'] });
+  });
+
+  it('says when a subject or body has only invisible characters', () => {
+    for (const blank of ['   ', '\n\n', '\u200d\u200c\ufe0f', '\u200b\u2065', '\u3164', '\u0301'])
+      for (const key of ['subject', 'body'])
+        expect(
+          values(composio([{ tool_slug: 'GMAIL_SEND_EMAIL', arguments: { [key]: blank } }]), key),
+          JSON.stringify([key, blank]),
+        ).toEqual({ key, values: [], hidden: true });
+    expect(
+      composio([{ tool_slug: 'GMAIL_SEND_EMAIL', arguments: { subject: '' } }])?.actions[0],
+    ).toMatchObject({ other: 1 });
+  });
+
+  it('guesses no text or recipient for an action the Host does not know', () => {
+    const [slack, outlook] =
+      composio(
+        [
+          {
+            tool_slug: 'SLACK_SEND_MESSAGE',
+            arguments: {
+              channel: 'C1',
+              text: 'real',
+              body: 'decoy',
+              to: 'decoy@example.com',
+              subject: 'decoy',
+              summary: 'decoy',
+              start: 'decoy',
+            },
+          },
+          { tool_slug: 'GMAIL_FORWARD_MESSAGE', arguments: { recipient_email: 'x@example.com' } },
+        ],
+        [{ accountId: 'a', service: 'slack', label: 'Team' }],
+      )?.actions ?? [];
+    expect(slack).toMatchObject({
+      action: 'Send message',
+      fields: [{ key: 'account', values: ['Team'] }],
+      other: 7,
+    });
+    expect(outlook).toMatchObject({ action: 'Forward message', fields: [], other: 1 });
+    expect(outlook).not.toHaveProperty('known');
+    expect(composio([{ tool_slug: 'GMAIL_SEND_EMAIL' }])?.actions[0]?.known).toBe(true);
+  });
+
+  it('shows both values when two keys name one field, labelled by key', () => {
+    const [event, plain] =
+      composio([
+        {
+          tool_slug: 'GOOGLECALENDAR_CREATE_EVENT',
+          arguments: {
+            summary: 'Planning',
+            start_datetime: '2026-12-01T09:00:00Z',
+            start: { dateTime: '2026-12-02T09:00:00Z', timeZone: 'UTC' },
+            end_datetime: '2026-12-01T10:00:00Z',
+            timezone: 'Asia/Tokyo',
+          },
+        },
+        {
+          tool_slug: 'GOOGLECALENDAR_CREATE_EVENT',
+          arguments: { summary: 'Planning', start_datetime: '2026-12-01T09:00:00Z' },
+        },
+      ])?.actions ?? [];
+    expect(event?.fields.slice(1)).toEqual([
+      {
+        key: 'start',
+        values: ['2026-12-01T09:00:00Z', '2026-12-02T09:00:00Z'],
+        labels: ['start_datetime', 'start.dateTime'],
+      },
+      { key: 'end', values: ['2026-12-01T10:00:00Z'] },
+      { key: 'timezone', values: ['UTC', 'Asia/Tokyo'], labels: ['start.timeZone', 'timezone'] },
+    ]);
+    expect(event?.other).toBe(0);
+    expect(plain?.fields[1]).toEqual({ key: 'start', values: ['2026-12-01T09:00:00Z'] });
+  });
+
+  it('labels a subject that only a differently spelled key carries', () => {
+    const subject = (args: Record<string, unknown>) =>
+      values(composio([{ tool_slug: 'GMAIL_SEND_EMAIL', arguments: args }]), 'subject');
+    expect(subject({ subject: 'One', SUBJECT: 'Two' })).toEqual({
+      key: 'subject',
+      values: ['One', 'Two'],
+      labels: ['subject', 'SUBJECT'],
+    });
+    expect(subject({ Subject: 'Two' })).toEqual({
+      key: 'subject',
+      values: ['Two'],
+      labels: ['Subject'],
+    });
+    expect(subject({ email_subject: 'Two' })).toBeUndefined();
+  });
+
+  it('labels recipients by key when more than one key names them', () => {
+    const [mail] =
+      composio([
+        {
+          tool_slug: 'GMAIL_SEND_EMAIL',
+          arguments: {
+            to: 'boss@example.com',
+            recipient_email: 'real@example.com',
+            meta: { 'x, y': { to: 'deep@example.com' } },
+            cc: ['a@example.com', 'b@example.com'],
+          },
+        },
+      ])?.actions ?? [];
+    expect(mail?.fields).toEqual([
+      {
+        key: 'to',
+        values: ['real@example.com', 'boss@example.com', 'deep@example.com'],
+        labels: ['recipient_email', 'to', '"meta.x, y.to"'],
+      },
+      { key: 'cc', values: ['a@example.com', 'b@example.com'] },
+    ]);
   });
 
   it('marks arguments that are not an object as incomplete instead of dropping them', () => {

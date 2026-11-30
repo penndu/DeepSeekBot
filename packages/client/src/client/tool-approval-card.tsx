@@ -555,6 +555,7 @@ export function ToolApprovalCard({
           input={connectorAction === undefined ? request.input : visibleInput(request.input)}
           t={t}
           caption={summary.description === undefined}
+          whole={connectorAction !== undefined}
           compact={compact}
         />
         <div {...stylex.props(styles.caption)}>

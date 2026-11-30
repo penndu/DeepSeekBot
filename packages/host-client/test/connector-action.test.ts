@@ -4,6 +4,7 @@ import { approvalContent } from '../src/requests';
 import {
   connectorActionRows,
   connectorActionIncomplete,
+  connectorActionOthers,
   connectorPreviewSubject,
   visibleInput,
 } from '../src/shared/connector-action';
@@ -45,9 +46,12 @@ describe('connector actions for every client', () => {
     expect(
       approvalContent({
         ...request,
-        connectorAction: { actions: [{ ...action, incomplete: true }], omitted: 0 },
-      })?.connectorAction?.actions[0]?.incomplete,
-    ).toBe(true);
+        connectorAction: {
+          actions: [{ ...action, incomplete: true, accountUnclear: true, known: true }],
+          omitted: 0,
+        },
+      })?.connectorAction?.actions[0],
+    ).toEqual({ ...action, incomplete: true, accountUnclear: true, known: true });
   });
 
   it('counts a field this client cannot read instead of hiding it', () => {
@@ -82,7 +86,7 @@ describe('connector actions for every client', () => {
     expect(shown?.[1]).toBe('2026-12-01T09:00:00+08:00 – 2026-12-01T10:00:00Z');
     expect(
       connectorActionRows({ ...action, fields: [{ key: 'start', values: ['a'] }] }, 'en'),
-    ).toEqual([{ key: 'time', values: ['a'], omitted: 0, marked: [] }]);
+    ).toEqual([{ key: 'time', values: ['a'], omitted: 0, marked: [], hidden: false }]);
   });
 
   it('never turns an impossible date into another one', () => {
@@ -97,7 +101,7 @@ describe('connector actions for every client', () => {
     ])
       expect(
         connectorActionRows({ ...action, fields: [{ key: 'start', values: [impossible] }] }, 'en'),
-      ).toEqual([{ key: 'time', values: [impossible], omitted: 0, marked: [] }]);
+      ).toEqual([{ key: 'time', values: [impossible], omitted: 0, marked: [], hidden: false }]);
     expect(
       connectorActionRows(
         { ...action, fields: [{ key: 'start', values: ['2028-02-29T09:00:00Z'] }] },
@@ -132,6 +136,7 @@ describe('connector actions for every client', () => {
     for (const summary of [
       { actions: [], omitted: 0, unavailable: true as const },
       { actions: [{ ...action, incomplete: true as const }], omitted: 0 },
+      { actions: [{ ...action, accountUnclear: true as const }], omitted: 0 },
       { actions: [action], omitted: 0, other: 1 },
       { actions: [action], omitted: 1 },
       { actions: [{ ...action, other: 1 }], omitted: 0 },
@@ -161,6 +166,85 @@ describe('connector actions for every client', () => {
       expect(visibleInput(`a${hidden}b`)).toContain(code.toString(16));
     }
     expect(visibleInput('{\n  "to": "中文 ok"\n}')).toBe('{\n  "to": "中文 ok"\n}');
+  });
+
+  it('escapes unassigned ignorable characters and floods of combining marks', () => {
+    for (const code of [0x2065, 0xfff0, 0xe0002, 0xe0fff])
+      expect(visibleInput(String.fromCodePoint(code))).toContain(code.toString(16));
+    const flood = visibleInput('e' + '\u0301'.repeat(10));
+    expect(flood.match(/\p{M}/gu)).toHaveLength(4);
+    expect(flood).toBe('e' + '\u0301'.repeat(4) + '\\u0301'.repeat(6));
+  });
+
+  it('keeps the names of other keys and batch settings as bounded text', () => {
+    const connectorAction = {
+      actions: [{ ...action, other: 20, otherKeys: ['is_html'], otherMore: 19 }],
+      omitted: 0,
+      other: 1,
+      otherKeys: ['bcc'],
+      metadata: ['thought'],
+    };
+    expect(approvalContent({ ...request, connectorAction })?.connectorAction).toEqual(
+      connectorAction,
+    );
+    expect(connectorActionOthers(connectorAction)).toEqual({ names: ['bcc'], more: 0 });
+    expect(connectorActionOthers(connectorAction.actions[0]!)).toEqual({
+      names: ['is_html'],
+      more: 19,
+    });
+    expect(connectorActionOthers({ ...action, other: 3 })).toEqual({ names: [], more: 3 });
+    expect(
+      approvalContent({
+        ...request,
+        connectorAction: { ...connectorAction, metadata: [1], otherKeys: 'x' },
+      })?.connectorAction,
+    ).toMatchObject({ other: 1 });
+    expect(
+      connectorActionIncomplete({ actions: [action], omitted: 0, metadata: ['thought'] }),
+    ).toBe(true);
+  });
+
+  it('keeps labelled values raw and drops labels that do not fit', () => {
+    const start = {
+      key: 'start' as const,
+      values: ['2026-12-01T09:00:00Z', '2026-12-02T09:00:00Z'],
+      labels: ['start_datetime', 'start'],
+    };
+    const parsed = approvalContent({
+      ...request,
+      connectorAction: {
+        actions: [{ ...action, fields: [start, { key: 'to', values: ['a'], labels: ['x', 'y'] }] }],
+        omitted: 0,
+      },
+    })?.connectorAction?.actions[0];
+    expect(parsed?.fields).toEqual([start, { key: 'to', values: ['a'] }]);
+    expect(
+      connectorActionRows(
+        { ...action, fields: [start, { key: 'end', values: ['2026-12-01T10:00:00Z'] }] },
+        'en',
+      ),
+    ).toEqual([
+      {
+        key: 'time',
+        values: ['2026-12-01T09:00:00Z', '2026-12-02T09:00:00Z', '2026-12-01T10:00:00Z'],
+        labels: ['start_datetime', 'start', 'end'],
+        omitted: 0,
+        marked: [],
+        hidden: false,
+      },
+    ]);
+  });
+
+  it('keeps a field with only invisible characters', () => {
+    expect(
+      approvalContent({
+        ...request,
+        connectorAction: {
+          actions: [{ ...action, fields: [{ key: 'body', values: [], hidden: true }] }],
+          omitted: 0,
+        },
+      })?.connectorAction?.actions[0]?.fields,
+    ).toEqual([{ key: 'body', values: [], hidden: true }]);
   });
 
   it('keeps marks of unusual addresses and drops impossible ones', () => {

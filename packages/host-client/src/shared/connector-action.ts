@@ -4,6 +4,7 @@ import {
   type ConnectorAction,
   type ConnectorActionFieldKey,
   type ConnectorActionSummary,
+  type ConnectorOthers,
 } from '@botharness/host-protocol/connector-action';
 
 export type ConnectorActionRowKey = Exclude<ConnectorActionFieldKey, 'start' | 'end'> | 'time';
@@ -13,6 +14,8 @@ export interface ConnectorActionRow {
   values: string[];
   omitted: number;
   marked: number[];
+  hidden: boolean;
+  labels?: string[];
 }
 
 const EXACT_TIME =
@@ -75,17 +78,49 @@ export function connectorActionRows(
   action: ConnectorAction,
   locale: string | undefined,
 ): ConnectorActionRow[] {
-  const given = (key: 'start' | 'end') =>
-    action.fields.find((field) => field.key === key)?.values ?? [];
-  const time = timeValues(given('start'), given('end'), locale);
+  const given = (key: 'start' | 'end') => action.fields.find((field) => field.key === key);
+  const start = given('start');
+  const end = given('end');
+  const labelled = start?.labels !== undefined || end?.labels !== undefined;
+  const time = labelled
+    ? [...(start?.values ?? []), ...(end?.values ?? [])]
+    : timeValues(start?.values ?? [], end?.values ?? [], locale);
+  const timeLabels = labelled
+    ? [start, end].flatMap((field) =>
+        field === undefined ? [] : (field.labels ?? field.values.map(() => field.key)),
+      )
+    : undefined;
   let placed = false;
-  return action.fields.flatMap(({ key, values, omitted, marked }): ConnectorActionRow[] => {
-    if (key !== 'start' && key !== 'end')
-      return [{ key, values, omitted: omitted ?? 0, marked: marked ?? [] }];
-    if (placed) return [];
-    placed = true;
-    return time.length === 0 ? [] : [{ key: 'time', values: time, omitted: 0, marked: [] }];
-  });
+  return action.fields.flatMap(
+    ({ key, values, omitted, marked, hidden, labels }): ConnectorActionRow[] => {
+      if (key !== 'start' && key !== 'end')
+        return [
+          {
+            key,
+            values,
+            omitted: omitted ?? 0,
+            marked: marked ?? [],
+            hidden: hidden === true,
+            ...(labels === undefined ? {} : { labels }),
+          },
+        ];
+      if (placed) return [];
+      placed = true;
+      const unseen = start?.hidden === true || end?.hidden === true;
+      return time.length === 0 && !unseen
+        ? []
+        : [
+            {
+              key: 'time',
+              values: time,
+              omitted: 0,
+              marked: [],
+              hidden: unseen,
+              ...(timeLabels === undefined ? {} : { labels: timeLabels }),
+            },
+          ];
+    },
+  );
 }
 
 export function connectorActionCount(summary: ConnectorActionSummary): number {
@@ -94,6 +129,14 @@ export function connectorActionCount(summary: ConnectorActionSummary): number {
 
 export function connectorActionOther(summary: ConnectorActionSummary): number {
   return summary.actions.reduce((total, { other }) => total + other, summary.other ?? 0);
+}
+
+export function connectorActionOthers(source: ConnectorOthers & { other?: number }): {
+  names: string[];
+  more: number;
+} {
+  const names = source.otherKeys ?? [];
+  return { names, more: names.length === 0 ? (source.other ?? 0) : (source.otherMore ?? 0) };
 }
 
 export function connectorActionShortened(summary: ConnectorActionSummary): boolean {
@@ -111,9 +154,13 @@ export function connectorActionIncomplete(summary: ConnectorActionSummary): bool
     summary.unavailable === true ||
     summary.omitted > 0 ||
     connectorActionUnread(summary) ||
+    summary.actions.some(({ accountUnclear }) => accountUnclear === true) ||
     connectorActionOther(summary) > 0 ||
+    summary.metadata !== undefined ||
     connectorActionShortened(summary) ||
-    summary.actions.some(({ fields }) => fields.some(({ omitted }) => (omitted ?? 0) > 0))
+    summary.actions.some(({ fields }) =>
+      fields.some(({ omitted, hidden }) => (omitted ?? 0) > 0 || hidden === true),
+    )
   );
 }
 
@@ -141,10 +188,16 @@ export function connectorWriteApps(request: {
 
 const HIDDEN = new RegExp(`(?!\\n)${INVISIBLE_CHARACTER}`, 'gu');
 
+const FLOOD = /(\p{M}{4})(\p{M}+)/gu;
+
+function escaped(character: string): string {
+  const code = character.codePointAt(0) ?? 0;
+  const hex = code.toString(16);
+  return code > 0xffff ? `\\u{${hex}}` : `\\u${hex.padStart(4, '0')}`;
+}
+
 export function visibleInput(input: string): string {
-  return input.replace(HIDDEN, (character) => {
-    const code = character.codePointAt(0) ?? 0;
-    const hex = code.toString(16);
-    return code > 0xffff ? `\\u{${hex}}` : `\\u${hex.padStart(4, '0')}`;
-  });
+  return input
+    .replace(HIDDEN, escaped)
+    .replace(FLOOD, (_run, kept: string, rest: string) => kept + [...rest].map(escaped).join(''));
 }

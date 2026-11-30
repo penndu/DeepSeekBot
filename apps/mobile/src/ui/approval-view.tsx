@@ -213,7 +213,9 @@ export function ApprovalView({
               }}
             >
               {row.label === '' ? null : (
-                <Text style={{ color: theme.inkSoft, fontSize: 13 }}>{row.label}</Text>
+                <Text style={{ color: theme.inkSoft, fontSize: 13 }}>
+                  {request.connectorAction === undefined ? row.label : visibleInput(row.label)}
+                </Text>
               )}
               <Text selectable style={{ color: theme.ink, fontFamily: MONO, fontSize: 14 }}>
                 {request.connectorAction === undefined ? row.value : visibleInput(row.value)}

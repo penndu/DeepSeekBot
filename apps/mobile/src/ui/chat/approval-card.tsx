@@ -532,7 +532,11 @@ function ApprovalCardContent({
                 <DetailRow
                   key={`${row.label}-${index}`}
                   label={
-                    Object.hasOwn(t.inputLabels, row.label) ? t.inputLabels[row.label]! : row.label
+                    action !== undefined
+                      ? visibleInput(row.label)
+                      : Object.hasOwn(t.inputLabels, row.label)
+                        ? t.inputLabels[row.label]!
+                        : row.label
                   }
                   value={action === undefined ? row.value : visibleInput(row.value)}
                 />

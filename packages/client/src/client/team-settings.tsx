@@ -1,75 +1,35 @@
 import { Button } from './ds/button.js';
-import { Switch } from './ds/switch.js';
 import { useRef, useState, type ReactElement } from 'react';
 import * as stylex from '@stylexjs/stylex';
 import { MemberInvitationPanel } from './team-invitation.js';
 
 import type { BridgeCall } from './bridge.js';
-import { Callout } from './ds/callout.js';
 import { FieldStack, TextField } from './ds/field.js';
 import { FormDialog } from './ds/form-dialog.js';
 import { Note } from './ds/note.js';
 import { SettingsRow, SettingsRows, SettingsSection } from './ds/settings-row.js';
-import { ink, layer, space, style, type as text } from './ds/tobs.stylex.js';
+import { ink, layer, space, style } from './ds/tobs.stylex.js';
 import type { BotHarnessKey, BotHarnessTranslate } from './locale.js';
-import { TeamUsageSection } from './team-usage-section.js';
-import { USAGE_VIEW } from './team-usage.js';
 import { useMountedResource } from './mounted-resource.js';
 import { OwnerPasswordDialog } from './owner-password-dialog.js';
-import { AuditLogSection, PrivateContentSection } from './team-audit.js';
-import { AUDIT_VIEW, PRIVATE_VIEW } from './team-audit-bridge.js';
-import { SpacesSection } from './team-spaces.js';
 import {
   TEAM_ENTRY_PATH,
-  createMember,
-  loadMembers,
   loadTeamMode,
-  setInsecureHttp,
   setOwnerPassword,
   signOutMember,
   teamRefusal,
   validUsername,
   type CreatedMember,
-  type TeamMember,
   type TeamModeView,
   type TeamRefusal,
 } from './team-bridge.js';
 import { MemberPasswordDialog } from './team-password-dialog.js';
-import { DeviceList, MemberSheet, RolesSection } from './team-roles.js';
-import {
-  MANAGE_MEMBERS,
-  MANAGE_ROLES,
-  canManage,
-  loadMemberDevices,
-  loadPermissionCatalog,
-  loadRoles,
-  type MemberDevice,
-  type PermissionEntry,
-  type TeamRole,
-} from './team-roles-bridge.js';
+import { DeviceList } from './team-roles.js';
+import { loadMemberDevices, type MemberDevice } from './team-roles-bridge.js';
 import { setTeamModeSnapshot } from './team-state.js';
 import { font } from './ds/tobs.stylex.js';
 
 const styles = stylex.create({
-  members: { display: 'flex', flexDirection: 'column', minWidth: 0 },
-  memberMeta: {
-    color: ink.secondary,
-    fontSize: text.captionSize,
-    lineHeight: text.captionLine,
-  },
-  urls: {
-    display: 'flex',
-    flexDirection: 'column',
-    gap: space.x1,
-    minWidth: 0,
-  },
-  url: {
-    fontFamily: font.familyMono,
-    fontSize: text.captionSize,
-    lineHeight: text.captionLine,
-    color: ink.primary,
-    overflowWrap: 'anywhere',
-  },
   secret: {
     display: 'flex',
     alignItems: 'center',
@@ -170,20 +130,10 @@ export function teamErrorText(t: BotHarnessTranslate, error: unknown): string {
   return t(code === undefined ? 'team.error.generic' : REFUSAL_COPY[code]);
 }
 
-type Dialog =
-  | { kind: 'owner-password' }
-  | { kind: 'insecure-http' }
-  | { kind: 'add-member' }
-  | { kind: 'created'; created: CreatedMember }
-  | { kind: 'own-password' }
-  | { kind: 'member'; humanId: string }
-  | { kind: 'my-devices' };
+type Dialog = { kind: 'owner-password' } | { kind: 'own-password' } | { kind: 'my-devices' };
 
 export function TeamSection({ call, t, openTeamWorkbench }: TeamSectionProps): ReactElement {
   const [view, setView] = useState<TeamModeView>();
-  const [members, setMembers] = useState<readonly TeamMember[]>();
-  const [roles, setRoles] = useState<readonly TeamRole[]>([]);
-  const [catalog, setCatalog] = useState<readonly PermissionEntry[]>([]);
   const [loadFailed, setLoadFailed] = useState(false);
   const [busy, setBusy] = useState(false);
   const [rowError, setRowError] = useState<string>();
@@ -199,20 +149,8 @@ export function TeamSection({ call, t, openTeamWorkbench }: TeamSectionProps): R
     const version = ++request.current;
     try {
       const next = await loadTeamMode(call, signal);
-      const admin = canManage(next.viewer, MANAGE_MEMBERS) || canManage(next.viewer, MANAGE_ROLES);
-      const canMembers = canManage(next.viewer, MANAGE_MEMBERS);
-      const [list, roleList, permissions] = admin
-        ? await Promise.all([
-            canMembers ? loadMembers(call, signal) : Promise.resolve([]),
-            loadRoles(call, signal).catch(() => []),
-            loadPermissionCatalog(call, signal).catch(() => []),
-          ])
-        : [[], [], []];
       if (signal?.aborted === true || version !== request.current) return;
       publish(next);
-      setMembers(list);
-      setRoles(roleList);
-      setCatalog(permissions);
       setLoadFailed(false);
     } catch {
       if (signal?.aborted !== true && version === request.current) setLoadFailed(true);
@@ -225,24 +163,6 @@ export function TeamSection({ call, t, openTeamWorkbench }: TeamSectionProps): R
     return () => controller.abort();
   }, [call]);
 
-  const apply = async (action: () => Promise<TeamModeView>): Promise<void> => {
-    setBusy(true);
-    setRowError(undefined);
-    try {
-      publish(await action());
-      await refresh();
-    } catch (error) {
-      setRowError(teamErrorText(t, error));
-    } finally {
-      setBusy(false);
-    }
-  };
-
-  const toggleInsecureHttp = (allowed: boolean): void => {
-    if (allowed) setDialog({ kind: 'insecure-http' });
-    else void apply(() => setInsecureHttp(call, false));
-  };
-
   if (view === undefined)
     return (
       <SettingsRows rootRef={mount}>
@@ -250,121 +170,12 @@ export function TeamSection({ call, t, openTeamWorkbench }: TeamSectionProps): R
       </SettingsRows>
     );
 
-  const viewer = view.viewer;
-  const manageMembers = canManage(viewer, MANAGE_MEMBERS);
-  const manageRoles = canManage(viewer, MANAGE_ROLES);
-  const spacesView = view.enabled ? (
-    <SpacesSection
-      call={call}
-      t={t}
-      canManageShared={canManage(viewer, 'workspaces.manageShared')}
-      roles={roles}
-      members={members ?? []}
-    />
-  ) : null;
-  const usage =
-    view.enabled && canManage(viewer, USAGE_VIEW) ? <TeamUsageSection call={call} t={t} /> : null;
-  const auditView =
-    view.enabled && canManage(viewer, AUDIT_VIEW) ? <AuditLogSection call={call} t={t} /> : null;
-  const privateView =
-    view.enabled && canManage(viewer, PRIVATE_VIEW) ? (
-      <PrivateContentSection call={call} t={t} />
-    ) : null;
-  const sheetMember =
-    dialog?.kind === 'member' ? members?.find((row) => row.humanId === dialog.humanId) : undefined;
-  const admin =
-    manageMembers || manageRoles ? (
-      <>
-        {view.enabled || (members !== undefined && members.length > 1) ? (
-          <SettingsSection>
-            <SettingsRow
-              title={t('team.members.title')}
-              control={
-                manageMembers ? (
-                  <Button
-                    variant="outline"
-                    disabled={!view.enabled}
-                    onClick={() => setDialog({ kind: 'add-member' })}
-                  >
-                    {t('team.members.add')}
-                  </Button>
-                ) : undefined
-              }
-            />
-            <div {...stylex.props(styles.members)} role="list" aria-label={t('team.members.title')}>
-              {(members ?? []).map((member) => (
-                <div role="listitem" key={member.humanId} data-team-member={member.username}>
-                  <SettingsRow
-                    title={member.displayName}
-                    description={memberMeta(t, member, roles)}
-                    control={
-                      <Button
-                        variant="outline"
-                        aria-label={t('team.members.manageNamed', {
-                          name: member.displayName,
-                        })}
-                        onClick={() => setDialog({ kind: 'member', humanId: member.humanId })}
-                      >
-                        {t('team.members.manage')}
-                      </Button>
-                    }
-                  />
-                </div>
-              ))}
-            </div>
-          </SettingsSection>
-        ) : null}
-        {roles.length > 0 ? (
-          <RolesSection
-            call={call}
-            t={t}
-            roles={roles}
-            catalog={catalog}
-            canEdit={manageRoles}
-            viewer={viewer}
-            onChanged={() => void refresh()}
-          />
-        ) : null}
-        {sheetMember === undefined ? null : (
-          <MemberSheet
-            call={call}
-            t={t}
-            member={sheetMember}
-            roles={roles}
-            canManageRoles={manageRoles || manageMembers}
-            canTransfer={viewer.owner && viewer.kind === 'owner'}
-            self={sheetMember.humanId === viewer.humanId}
-            viewer={viewer}
-            members={members ?? []}
-            canOffboard={manageMembers}
-            memberUrls={view.memberUrls}
-            onClose={() => setDialog(undefined)}
-            onChanged={() => void refresh()}
-          />
-        )}
-        {dialog?.kind === 'add-member' ? (
-          <AddMemberDialog
-            t={t}
-            onCancel={() => setDialog(undefined)}
-            onCreate={async (input) => {
-              const created = await createMember(call, input);
-              setDialog({ kind: 'created', created });
-              await refresh();
-            }}
-          />
-        ) : null}
-        {dialog?.kind === 'created' ? (
-          <InitialPasswordDialog
-            call={call}
-            t={t}
-            created={dialog.created}
-            urls={view.memberUrls}
-            isolation={view.isolation}
-            onDone={() => setDialog(undefined)}
-          />
-        ) : null}
-      </>
-    ) : null;
+  const workbench =
+    openTeamWorkbench === undefined ? undefined : (
+      <Button variant="outline" data-team-open-workbench="" onClick={openTeamWorkbench}>
+        {t('team.mode.openWorkbench')}
+      </Button>
+    );
 
   if (view.viewer.kind === 'member')
     return (
@@ -375,6 +186,13 @@ export function TeamSection({ call, t, openTeamWorkbench }: TeamSectionProps): R
             {t(view.isolation === 'trial' ? 'team.isolation.trial' : 'team.isolation.enforced')}
           </Note>
           {view.enabled ? <Note>{t('team.private.memberNotice')}</Note> : null}
+          {view.enabled && workbench !== undefined ? (
+            <SettingsRow
+              title={t('team.mode.title')}
+              data={{ 'data-team-row': 'mode' }}
+              control={workbench}
+            />
+          ) : null}
           <SettingsRow
             title={t('team.account.password')}
             control={
@@ -414,11 +232,6 @@ export function TeamSection({ call, t, openTeamWorkbench }: TeamSectionProps): R
           />
           {rowError === undefined ? null : <Note tone="danger">{rowError}</Note>}
         </SettingsSection>
-        {admin}
-        {spacesView}
-        {usage}
-        {privateView}
-        {auditView}
         {dialog?.kind === 'my-devices' ? (
           <MyDevicesDialog
             call={call}
@@ -449,13 +262,7 @@ export function TeamSection({ call, t, openTeamWorkbench }: TeamSectionProps): R
           title={t('team.mode.title')}
           description={t(view.enabled ? 'team.mode.on' : 'team.workbench.membersOff')}
           data={{ 'data-team-row': 'mode' }}
-          control={
-            openTeamWorkbench === undefined ? undefined : (
-              <Button variant="outline" data-team-open-workbench="" onClick={openTeamWorkbench}>
-                {t('team.mode.openWorkbench')}
-              </Button>
-            )
-          }
+          control={workbench}
         />
         {view.enabled ? (
           <Note tone={view.isolation === 'trial' ? 'warning' : 'muted'}>
@@ -481,48 +288,6 @@ export function TeamSection({ call, t, openTeamWorkbench }: TeamSectionProps): R
         {rowError === undefined ? null : <Note tone="danger">{rowError}</Note>}
       </SettingsSection>
 
-      {view.enabled ? (
-        <SettingsSection title={t('team.access.title')}>
-          <SettingsRow title={t('team.access.address')} data={{ 'data-team-row': 'address' }}>
-            {view.memberUrls.length === 0 ? (
-              <Note>{t('team.access.noAddress')}</Note>
-            ) : (
-              <div {...stylex.props(styles.urls)}>
-                {view.memberUrls.map((url) => (
-                  <span key={url} {...stylex.props(styles.url)}>
-                    {url}
-                  </span>
-                ))}
-              </div>
-            )}
-          </SettingsRow>
-          <SettingsRow
-            title={t('team.insecureHttp.title')}
-            description={t('team.insecureHttp.description')}
-            data={{ 'data-team-row': 'insecure-http' }}
-            control={
-              <Switch
-                checked={view.insecureHttpAllowed}
-                onChange={toggleInsecureHttp}
-                disabled={busy}
-                label={t('team.insecureHttp.title')}
-              />
-            }
-          />
-          {view.insecureHttpAllowed ? (
-            <Callout tone="warning" role="alert">
-              {t('team.insecureHttp.warning')}
-            </Callout>
-          ) : null}
-        </SettingsSection>
-      ) : null}
-
-      {admin}
-      {spacesView}
-      {usage}
-      {privateView}
-      {auditView}
-
       {dialog?.kind === 'owner-password' ? (
         <TeamOwnerPasswordDialog
           t={t}
@@ -543,48 +308,8 @@ export function TeamSection({ call, t, openTeamWorkbench }: TeamSectionProps): R
           }}
         />
       ) : null}
-      {dialog?.kind === 'insecure-http' ? (
-        <FormDialog
-          title={t('team.insecureHttp.confirmTitle')}
-          description={t('team.insecureHttp.confirmBody')}
-          labels={{ close: t('common.close'), cancel: t('common.cancel') }}
-          submitLabel={t('team.insecureHttp.confirm')}
-          danger
-          busy={busy}
-          onCancel={() => setDialog(undefined)}
-          onSubmit={() => {
-            setDialog(undefined);
-            void apply(() => setInsecureHttp(call, true));
-          }}
-        />
-      ) : null}
     </SettingsRows>
   );
-}
-
-function memberMeta(
-  t: BotHarnessTranslate,
-  member: TeamMember,
-  roles: readonly TeamRole[] = [],
-): string {
-  const parts = [`@${member.username}`];
-  if (member.owner) {
-    parts.push(t('team.members.owner'));
-    return parts.join(' · ');
-  }
-  for (const role of roles)
-    if (member.roleIds.includes(role.roleId))
-      parts.push(
-        role.builtin === 'admin'
-          ? t('team.role.admin')
-          : role.builtin === 'member'
-            ? t('team.role.member')
-            : role.name,
-      );
-  if (member.status === 'suspended') parts.push(t('team.members.suspended'));
-  else if (member.status === 'deactivated') parts.push(t('team.members.deactivated'));
-  else if (member.mustChangePassword) parts.push(t('team.members.pendingPassword'));
-  return parts.join(' · ');
 }
 
 export function TeamOwnerPasswordDialog({

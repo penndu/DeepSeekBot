@@ -1,3 +1,4 @@
+import type { MessagingPlatformId } from '../../kernel/messaging-platform-ids.js';
 import type { DshImOutboundService, DshImTarget } from '../dsh-im-types.js';
 import type {
   MessagingAttachment,
@@ -5,8 +6,10 @@ import type {
   MessagingSetupVariant,
 } from '../provider.js';
 
-export const messagingPlatformIds = ['feishu', 'slack', 'discord', 'weixin', 'qq'] as const;
-export type MessagingPlatformId = (typeof messagingPlatformIds)[number];
+export {
+  messagingPlatformIds,
+  type MessagingPlatformId,
+} from '../../kernel/messaging-platform-ids.js';
 
 export type DshImDescribedBot = Awaited<ReturnType<DshImOutboundService['describeBot']>>;
 export type Capabilities = (capability: string) => boolean;
