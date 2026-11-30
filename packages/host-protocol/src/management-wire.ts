@@ -200,6 +200,7 @@ export interface WireTeamMode {
     filesystem: boolean;
     network: boolean;
     missing: string[];
+    probeFailed?: true;
   };
   enabled: boolean;
   privateAccessNotice?: true;

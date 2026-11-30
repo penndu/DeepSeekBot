@@ -113,6 +113,7 @@ it('updates runner notifications and emits only one title through fake engine tu
   let plan = 'plus';
   let memberEngineBlocked = false;
   let pauseTurn = false;
+  let finishPausedTurn: (() => void) | undefined;
   const host = new EngineHost({
     root,
     local: true,
@@ -151,11 +152,12 @@ it('updates runner notifications and emits only one title through fake engine tu
                   ? { turn: { id: 'turn' } }
                   : {};
           queueMicrotask(() => emit({ id, result }));
-          if (method === 'turn/start' && !pauseTurn)
-            setTimeout(
-              () => emit({ method: 'turn/completed', params: { turn: { status: 'completed' } } }),
-              5,
-            );
+          if (method === 'turn/start') {
+            const finish = () =>
+              emit({ method: 'turn/completed', params: { turn: { status: 'completed' } } });
+            if (pauseTurn) finishPausedTurn = finish;
+            else setTimeout(finish, 5);
+          }
           if (method === 'turn/interrupt')
             queueMicrotask(() =>
               emit({ method: 'turn/completed', params: { turn: { status: 'interrupted' } } }),
@@ -188,6 +190,14 @@ it('updates runner notifications and emits only one title through fake engine tu
       { engine: 'codex', displayName: 'Codex', account: 'ChatGPT pro', model: 'gpt-6-astra' },
     ]);
     pauseTurn = true;
+    const trialTurn = host.runTurn({ ...request, input: 'Turn started during trial' });
+    await vi.waitFor(() => expect(finishPausedTurn).toBeDefined());
+    memberEngineBlocked = true;
+    finishPausedTurn?.();
+    await trialTurn;
+    await expect(host.runTurn(request)).rejects.toMatchObject({ code: 'engine-member-unisolated' });
+    memberEngineBlocked = false;
+
     const running = host.runTurn({ ...request, input: 'Interrupted message' });
     const refused = expect(running).rejects.toMatchObject({ code: 'engine-member-unisolated' });
     await vi.waitFor(() => expect(host.describe(request.sessionId)?.state).toBe('running'));
@@ -214,7 +224,7 @@ it('updates runner notifications and emits only one title through fake engine tu
     ).toEqual(['Fix the build']);
     expect(
       events.filter((event) => event.type === 'turn/start').map((event) => event.data.turn),
-    ).toEqual([1, 2, 3, 4]);
+    ).toEqual([1, 2, 3, 4, 5]);
     expect(createEngineStore(engineStorePath(root)).account('ada', 'codex')).toBe('ChatGPT pro');
     host.use('ada', 'orchestrator', undefined);
     expect(snapshots.at(-1)).toBeUndefined();

@@ -138,32 +138,54 @@ export function confineMemberCommand(
   };
 }
 
+const CONFINEMENT_REFRESH_MS = 30_000;
+
 export class MemberConfinement {
   #status: ConfinementStatus | undefined;
-  #policyStatus: ConfinementStatus | undefined;
-  #refreshAt = 0;
-
-  policyStatus(): ConfinementStatus | undefined {
-    if (Date.now() >= this.#refreshAt) {
-      try {
-        this.#policyStatus = this.probe();
-      } catch {
-        this.#policyStatus = undefined;
-      }
-      this.#refreshAt = Date.now() + 30_000;
-    }
-    return this.#policyStatus;
-  }
+  #refreshing: Promise<void> | undefined;
 
   constructor(
     private readonly core: ConfinementCore,
     private readonly dshHome: string,
-    private readonly probe: () => ConfinementStatus = probeConfinement,
+    private readonly probe: (
+      signal?: AbortSignal,
+    ) => ConfinementStatus | Promise<ConfinementStatus> = (signal) =>
+      probeConfinement(undefined, process.platform, signal),
   ) {}
 
-  status(): ConfinementStatus {
-    this.#status ??= this.probe();
+  status(): ConfinementStatus | undefined {
     return this.#status;
+  }
+
+  refresh(signal?: AbortSignal): Promise<void> {
+    this.#refreshing ??= Promise.resolve()
+      .then(() => this.probe(signal))
+      .catch((): ConfinementStatus => ({
+        enforcement: 'unavailable',
+        filesystem: false,
+        network: false,
+        missing: ['probe'],
+        probeFailed: true,
+      }))
+      .then((result) => {
+        if (!signal?.aborted && (!result.probeFailed || this.#status?.enforcement !== 'full'))
+          this.#status = result;
+      })
+      .finally(() => {
+        this.#refreshing = undefined;
+      });
+    return this.#refreshing;
+  }
+
+  start(): () => void {
+    const controller = new AbortController();
+    const refresh = () => void this.refresh(controller.signal);
+    refresh();
+    const timer = setInterval(refresh, CONFINEMENT_REFRESH_MS).unref();
+    return () => {
+      clearInterval(timer);
+      controller.abort();
+    };
   }
 
   async confine(
@@ -178,6 +200,8 @@ export class MemberConfinement {
     const confined = await original(argv, policy, signal);
     if (result.kind === 'unconfined') return confined;
     const status = this.status();
+    if (status === undefined || status.probeFailed)
+      throw new SandboxUnavailableError(mode, 'Linux confinement has not been verified');
     if (!status.filesystem) return { ...confined, enforcement: 'partial' };
     return confineMemberCommand(result.plan, argv, policy, status);
   }

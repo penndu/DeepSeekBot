@@ -11,7 +11,7 @@ import {
 import { createServer, type Server } from 'node:net';
 import { homedir, tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 
 import { packageManager } from '../../../package.json';
 import {
@@ -146,40 +146,48 @@ const original = (argv: readonly string[]) =>
   });
 
 describe('confinement probe', () => {
-  it.each(['darwin', 'win32'] as const)('leaves confinement unavailable on %s', (platform) => {
-    expect(
-      probeConfinement(() => {
-        throw new Error('Linux runner must not be called');
-      }, platform),
-    ).toEqual({
-      enforcement: 'unavailable',
-      filesystem: false,
-      network: false,
-      missing: ['linux'],
-    });
-  });
-
-  it.skipIf(process.platform !== 'linux')(
-    'finds network tools in sbin when the Host PATH leaves it out',
-    () => {
-      const spawn = ((command: string, args: string[]) => {
-        const script = args[1] ?? '';
-        if (command === '/bin/sh' && /^(?:PATH=\S+ )?command -v \w+$/u.test(script))
-          return spawnSync(
-            '/bin/sh',
-            ['-c', script.replace(/command -v \w+$/u, 'command -v addgroup')],
-            { encoding: 'utf8', env: { PATH: '/usr/bin:/bin' }, shell: false, windowsHide: true },
-          );
-        return { status: 0, stdout: 'routed', error: undefined };
-      }) as unknown as typeof spawnSync;
-      expect(probeConfinement(spawn, 'linux')).toEqual({
-        enforcement: 'full',
-        filesystem: true,
-        network: true,
-        missing: [],
+  it.each(['darwin', 'win32'] as const)(
+    'leaves confinement unavailable on %s',
+    async (platform) => {
+      await expect(
+        probeConfinement(() => {
+          throw new Error('Linux runner must not be called');
+        }, platform),
+      ).resolves.toEqual({
+        enforcement: 'unavailable',
+        filesystem: false,
+        network: false,
+        missing: ['linux'],
       });
     },
   );
+
+  it('searches sbin for the network tools and checks that the private network routes', async () => {
+    const paths: string[] = [];
+    const status = await probeConfinement(async ([command, ...args]) => {
+      const script = args[1] ?? '';
+      if (command === '/bin/sh' && script.includes('command -v')) paths.push(script);
+      return { status: 0, output: 'routed' };
+    }, 'linux');
+    expect(paths).toHaveLength(4);
+    expect(paths.every((script) => script.includes('/usr/sbin:/sbin'))).toBe(true);
+    expect(status).toEqual({ enforcement: 'full', filesystem: true, network: true, missing: [] });
+  });
+
+  it('distinguishes a missing tool from a timeout', async () => {
+    await expect(
+      probeConfinement(
+        async ([command]) =>
+          command === 'bwrap'
+            ? { status: null, output: '', error: 'ENOENT' }
+            : { status: 1, output: '' },
+        'linux',
+      ),
+    ).resolves.not.toHaveProperty('probeFailed');
+    await expect(
+      probeConfinement(async () => ({ status: null, output: '' }), 'linux'),
+    ).resolves.toMatchObject({ probeFailed: true });
+  });
 });
 
 describe('member Bot execution plan', () => {
@@ -202,6 +210,59 @@ describe('member Bot execution plan', () => {
   it('refuses an owned Session whose Bot is gone instead of widening access', () => {
     const f = fixture(root);
     expect(memberExecutionPlan(f.core, f.dsh, 'ghost-chat').kind).toBe('refused');
+  });
+
+  it('shares a single confinement refresh between status and Shell decisions', async () => {
+    const f = fixture(root);
+    const trial: ConfinementStatus = {
+      enforcement: 'unavailable',
+      filesystem: false,
+      network: false,
+      missing: ['bwrap'],
+    };
+    const enforced: ConfinementStatus = {
+      enforcement: 'full',
+      filesystem: true,
+      network: true,
+      missing: [],
+    };
+    const first = Promise.withResolvers<ConfinementStatus>();
+    const probe = vi
+      .fn<() => Promise<ConfinementStatus>>()
+      .mockReturnValueOnce(first.promise)
+      .mockRejectedValueOnce(new Error('probe failed after trial'))
+      .mockResolvedValueOnce(enforced)
+      .mockRejectedValueOnce(new Error('probe failed after enforced'));
+    const confinement = new MemberConfinement(f.core, f.dsh, probe);
+    const confine = () =>
+      confinement.confine(original, ['true'], {
+        mode: 'workspace-write',
+        workspaceRoot: f.memory.ada,
+        sessionId: 'ada-sub',
+      });
+
+    expect(confinement.status()).toBeUndefined();
+    await expect(confine()).rejects.toMatchObject({ code: 'SANDBOX_UNAVAILABLE' });
+    expect(probe).not.toHaveBeenCalled();
+    const pending = confinement.refresh();
+    expect(confinement.refresh()).toBe(pending);
+    expect(confinement.status()).toBeUndefined();
+    first.resolve(trial);
+    await pending;
+    expect(probe).toHaveBeenCalledTimes(1);
+    expect(confinement.status()).toBe(trial);
+    await expect(confine()).resolves.toMatchObject({ enforcement: 'partial' });
+
+    await confinement.refresh();
+    expect(confinement.status()?.probeFailed).toBe(true);
+    await expect(confine()).rejects.toMatchObject({ code: 'SANDBOX_UNAVAILABLE' });
+    await confinement.refresh();
+    expect(confinement.status()).toBe(enforced);
+    await expect(confine()).resolves.toMatchObject({ enforcement: 'full' });
+    await confinement.refresh();
+    expect(confinement.status()).toBe(enforced);
+    await expect(confine()).resolves.toMatchObject({ enforcement: 'full' });
+    expect(probe).toHaveBeenCalledTimes(4);
   });
 
   it('leaves the Owner Bot and non-Bot Sessions on the DSH profile', async () => {
@@ -406,7 +467,7 @@ describe('member Bot execution plan', () => {
 
 const status: ConfinementStatus =
   process.platform === 'linux'
-    ? probeConfinement()
+    ? await probeConfinement()
     : { enforcement: 'unavailable', filesystem: false, network: false, missing: ['linux'] };
 
 it.runIf(process.env['BOTHARNESS_REQUIRE_CONFINEMENT'] === '1')(

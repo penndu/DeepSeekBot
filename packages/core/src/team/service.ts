@@ -464,7 +464,7 @@ export class TeamService {
             db,
           );
         },
-        ['team', 'private-audit'],
+        ['team', 'member-engine-policy', 'private-audit'],
       );
       this.invalidate();
     }

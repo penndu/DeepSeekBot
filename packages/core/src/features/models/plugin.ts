@@ -27,10 +27,10 @@ import { createRouteRests } from '../../models/route-rest.js';
 import {
   botModelGrants,
   botModelFilter,
+  memberEngineBlockedForBot,
   requireBotEngineAccount,
   requireBotModel,
 } from '../../team/models.js';
-import { botOwner } from '../../team-policy/bot-access.js';
 import { TeamError } from '../../team-policy/error.js';
 import { allowsEngineAccount, allowsModel } from '../../team-policy/permissions.js';
 import { createEngineGateway } from '../../engines/engine-gateway.js';
@@ -196,15 +196,8 @@ export function mountEngines(
   const engineHost = new EngineHost({
     root: join(dshHome, 'botharness', 'engines'),
     local: localEngines,
-    memberEngineBlocked: (slug) => {
-      const { team, registry } = core();
-      const bot = registry.get(slug);
-      return (
-        bot !== undefined &&
-        botOwner(bot) !== team.ownerContext().humanId &&
-        team.memberEnginePolicy().blocked
-      );
-    },
+    memberEngineBlocked: (slug) =>
+      memberEngineBlockedForBot(core().team, core().registry.get(slug)),
     requireAccountGrant: (slug, id) =>
       requireBotEngineAccount(core().team, core().registry.get(slug), id),
     gateway: engineGateway,
@@ -321,7 +314,14 @@ export function mountEngines(
       ctx.effect(
         () =>
           core().operationalDatabase.subscribe(({ topics }) => {
-            if (topics.includes('team') || topics.includes('bot-registry'))
+            if (
+              topics.some(
+                (topic) =>
+                  topic === 'member-engine-policy' ||
+                  topic === 'team-owner' ||
+                  topic === 'bot-ownership',
+              )
+            )
               void engineHost.releaseBlockedSessions().catch((error) => {
                 ctx.logger.warn(
                   'Could not release blocked Subscription Engine Sessions: %s',

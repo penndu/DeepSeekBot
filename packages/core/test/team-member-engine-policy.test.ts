@@ -1,6 +1,10 @@
 import { afterEach, expect, it } from 'vitest';
 import { OWNER_HUMAN_CONTEXT as owner } from '../src/humans/context.js';
 import { createTeamBridge } from '../src/features/team/bridge.js';
+import { createEngineGateway } from '../src/engines/engine-gateway.js';
+import { EngineHost } from '../src/engines/engine-host.js';
+import { memberEngineBlockedForBot } from '../src/team/models.js';
+import { createTempRoot } from './helpers.js';
 import { cleanup, enabledFixture } from './team-mode-fixtures.js';
 
 afterEach(cleanup);
@@ -74,3 +78,55 @@ it.skipIf(process.platform !== 'linux')('allows trial only after a conclusive pr
   }));
   expect(team.memberEnginePolicy().blocked).toBe(true);
 });
+
+it.skipIf(process.platform !== 'linux')(
+  'uses current ownership after Owner transfer, archive and restore, and Team mode off',
+  async () => {
+    const { team, registry, human, initialPassword } = await enabledFixture();
+    await team.changePassword(human, initialPassword, 'member-password-1');
+    team.bindConfinement(() => ({
+      enforcement: 'full',
+      filesystem: true,
+      network: true,
+      missing: [],
+    }));
+    for (const [slug, humanId] of [
+      ['owned-bot', owner.humanId],
+      ['member-bot', human.humanId],
+    ] as const)
+      expect(registry.create({ slug, displayName: slug, ownerHumanId: humanId }).ok).toBe(true);
+    const host = new EngineHost({
+      root: createTempRoot('engine-owner-policy-'),
+      local: true,
+      gateway: createEngineGateway(),
+      sessions: () => undefined,
+      persistence: () => undefined,
+      memberEngineBlocked: (slug) => memberEngineBlockedForBot(team, registry.get(slug)),
+    });
+    const select = (slug: string) => host.use(slug, 'orchestrator', 'codex');
+    const denied = { code: 'engine-member-unisolated' };
+    try {
+      expect(() => select('owned-bot')).not.toThrow();
+      expect(() => select('member-bot')).toThrow(expect.objectContaining(denied));
+
+      await team.transferOwner(owner, human.humanId, 'owner-password-1');
+      expect(() => select('owned-bot')).toThrow(expect.objectContaining(denied));
+      expect(() => select('member-bot')).not.toThrow();
+
+      expect(registry.setPaused('owned-bot', true).ok).toBe(true);
+      expect(registry.setPaused('owned-bot', false).ok).toBe(true);
+      expect(() => select('owned-bot')).toThrow(expect.objectContaining(denied));
+      const reset = await team.resetPassword(human, owner.humanId);
+      await team.changePassword(owner, reset.initialPassword, 'former-owner-password-2');
+      await team.transferOwner(human, owner.humanId, 'member-password-1');
+      expect(() => select('owned-bot')).not.toThrow();
+      expect(() => select('member-bot')).toThrow(expect.objectContaining(denied));
+
+      await team.setMode(owner, false);
+      expect(() => select('owned-bot')).not.toThrow();
+      expect(() => select('member-bot')).toThrow(expect.objectContaining(denied));
+    } finally {
+      await host.close();
+    }
+  },
+);
