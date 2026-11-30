@@ -174,6 +174,7 @@ interface OrchestratorTurnsPorts {
       sessionId: string;
       eventIds: Set<string>;
       acceptedEventIds: Set<string>;
+      readAdmissions: Set<string>;
       inboundChannelId: string | undefined;
       steeredChannelIds: Set<string>;
       memoryObservation: 'source-event' | 'recovered-question';
@@ -472,6 +473,7 @@ export function createOrchestratorTurns(ports: OrchestratorTurnsPorts) {
         sessionId: orchestrator.sessionId,
         eventIds: turnSources,
         acceptedEventIds: new Set(turnSources),
+        readAdmissions,
         inboundChannelId: channelId,
         steeredChannelIds: new Set(),
         memoryObservation,

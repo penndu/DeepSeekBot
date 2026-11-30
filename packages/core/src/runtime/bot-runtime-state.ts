@@ -38,6 +38,7 @@ export function createBotRuntimeState(options: BotRuntimeOptions) {
       sessionId: string;
       eventIds: Set<string>;
       acceptedEventIds: Set<string>;
+      readAdmissions: Set<string>;
       inboundChannelId: string | undefined;
       steeredChannelIds: Set<string>;
       memoryObservation: 'source-event' | 'recovered-question';

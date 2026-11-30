@@ -58,6 +58,7 @@ interface RuntimeInputPorts {
     {
       sessionId: string;
       acceptedEventIds: ReadonlySet<string>;
+      readAdmissions: ReadonlySet<string>;
       inboundChannelId: string | undefined;
       steeredChannelIds: ReadonlySet<string>;
       memoryObservation: 'source-event' | 'recovered-question';
@@ -115,7 +116,12 @@ export function createRuntimeInputs(ports: RuntimeInputPorts) {
       return undefined;
     const origin: ToolApprovalOrigin = { kind: 'turn', channelId: channel.id };
     if (connectorOwner === undefined || turn.steeredChannelIds.size > 0) return origin;
-    const source = connectorStatusSource(owner.botSlug, turn.acceptedEventIds);
+    const currentSource = () =>
+      connectorStatusSource(
+        owner.botSlug,
+        new Set([...turn.acceptedEventIds, ...turn.readAdmissions]),
+      );
+    const source = currentSource();
     const sourceEventId = source?.['source_event_id'];
     if (typeof sourceEventId !== 'string') return origin;
     const reply = connectorStatusReply(owner.botSlug, channel, sourceEventId, source);
@@ -127,8 +133,7 @@ export function createRuntimeInputs(ports: RuntimeInputPorts) {
         if (
           ports.turnSources.get(owner.botSlug) === turn &&
           turn.steeredChannelIds.size === 0 &&
-          connectorStatusSource(owner.botSlug, turn.acceptedEventIds)?.['source_event_id'] ===
-            sourceEventId
+          currentSource()?.['source_event_id'] === sourceEventId
         ) {
           const delivery = queued.then(() => reply(id, body));
           queued = delivery.catch(() => {});
@@ -143,9 +148,8 @@ export function createRuntimeInputs(ports: RuntimeInputPorts) {
     const sources = ports.database.read((db) =>
       db
         .prepare(
-          `SELECT e.source_event_id, e.source_kind, e.message_id, ${channelSql('e')} AS channel_id
-           FROM json_each(?) accepted JOIN source_events e ON e.source_event_id = accepted.value
-           WHERE source_kind IN ('human-message', 'bridge-message')
+          `SELECT e.source_event_id, e.source_kind, e.message_id, e.channel_id
+           FROM json_each(?) accepted LEFT JOIN source_events e ON e.source_event_id = accepted.value
            ORDER BY accepted.key`,
         )
         .all(JSON.stringify([...acceptedEventIds])),

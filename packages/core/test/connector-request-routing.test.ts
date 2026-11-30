@@ -201,6 +201,50 @@ async function fixture() {
 type Fixture = Awaited<ReturnType<typeof fixture>>;
 type Choice = 'once' | 'persistent' | 'deny';
 
+it('shows the Owner card without status for a Human mention and a Bot mention in different Groups', async () => {
+  const { core, bridge } = await fixture();
+  expect(core.registry.create({ slug: 'bea', displayName: 'Bea' }).ok).toBe(true);
+  const a = core.channels.createGroup(owner, { name: 'Group A', members: ['ada'] });
+  const b = core.channels.createGroup(owner, { name: 'Group B', members: ['ada', 'bea'] });
+  const at = new Date().toISOString();
+  const mentions = [{ botSlug: 'ada', label: 'Ada', start: 0, end: 4 }];
+  await core.channels.appendMessage(owner, a.id, {
+    id: 'human-mention',
+    at,
+    author: { kind: 'human' },
+    body: '@Ada look here',
+    mentions,
+  });
+  await core.channels.appendMessage(owner, b.id, {
+    id: 'bot-mention',
+    at,
+    author: { kind: 'bot', slug: 'bea' },
+    body: '@Ada check the inbox',
+    mentions,
+    botCausation: {
+      rootSourceEventId: 'fixture-root',
+      parentSourceEventId: 'fixture-root',
+      hop: 1,
+    },
+  });
+  try {
+    core.runtime.admitGroupMessage(a.id, 'human-mention');
+    core.runtime.admitGroupMessage(b.id, 'bot-mention');
+    const { channelId, messageId, sessionId } = await ownerCard(core);
+    expect(core.runtime.turnSourceEventIds('ada', sessionId)).toHaveLength(2);
+    expect(
+      await bridge(owner).connectorRequestDecide({ channelId, messageId, choice: 'deny' }),
+    ).toMatchObject({ ok: true });
+    await core.runtime.whenIdle();
+    expect(core.channels.readMessages(a.id).map((message) => message.id)).toEqual([
+      'human-mention',
+    ]);
+    expect(core.channels.readMessages(b.id).map((message) => message.id)).toEqual(['bot-mention']);
+  } finally {
+    await core.runtime.stopBot?.('ada');
+  }
+});
+
 async function ownerCard(core: Fixture['core'], human = owner) {
   return vi.waitFor(() => {
     for (const dm of core.channels.list()) {
