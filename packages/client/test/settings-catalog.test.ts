@@ -15,6 +15,7 @@ import {
   DEVICE_SETTINGS_SECTIONS,
   HOST_LOOKS_SECTION,
   SETTINGS_CATALOG,
+  sectionForHost,
   settingsAccessAllowed,
   settingsCatalogEntry,
   settingsSectionVisible,
@@ -221,4 +222,15 @@ it('keeps Team members to the sections they could open before the catalog', () =
     write: 'owner',
     icon: 'settings-2',
   });
+});
+
+it('maps every remote page to a page this Host has', () => {
+  for (const id of Object.values(REMOTE_SETTINGS_SECTIONS)) {
+    const local = sectionForHost(id, false);
+    expect(local, id).not.toBe(id);
+    expect(SETTINGS_CATALOG.has(local), id).toBe(true);
+    expect(sectionForHost(id, true), id).toBe(id);
+  }
+  expect(sectionForHost('appearance', true)).toBe('appearance');
+  expect(sectionForHost('environment-usage', false)).toBe('models');
 });
