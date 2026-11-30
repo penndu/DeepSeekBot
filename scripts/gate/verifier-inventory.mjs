@@ -1,0 +1,162 @@
+import { spawn } from 'node:child_process';
+import { mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { dirname, join, resolve } from 'node:path';
+import { fileURLToPath, pathToFileURL } from 'node:url';
+
+import {
+  INVENTORY_PATH,
+  isVerifierConfig,
+  readTree,
+  VERIFIED_SCRIPTS,
+  workspacePackage,
+} from './verifier.mjs';
+
+const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '../..');
+const PRELOAD = pathToFileURL(join(dirname(fileURLToPath(import.meta.url)), 'verifier-trace.mjs'));
+const PARALLELISM = 4;
+const TOOL_PACKAGES = { tsc: 'typescript', oxfmt: 'oxfmt', oxlint: 'oxlint' };
+const SOURCE_PATTERN = /\.(?:[cm]?[jt]sx?|css|html|mdx?|astro|py|swift|kt|java|go|c|h|rs)$/;
+
+const SUBJECT_PATTERNS = [
+  /^(?:packages|apps)\/[^/]+\/package\.json$/,
+  /^package\.json$/,
+  /^\.github\/workflows\//,
+  /^packages\/deepseekbot\/cordis[^/]*\.yml$/,
+  /^design\/tokens\//,
+];
+
+function toolScript(root, tool) {
+  const name = TOOL_PACKAGES[tool];
+  const dir = join(root, 'node_modules', name);
+  const { bin } = JSON.parse(readFileSync(join(dir, 'package.json'), 'utf8'));
+  return join(dir, typeof bin === 'string' ? bin : bin[tool]);
+}
+
+export function tracedCommands(root = ROOT) {
+  const tree = readTree(root, 'HEAD');
+  const commands = [];
+  const visit = (manifest, name) => {
+    const { scripts } = JSON.parse(readFileSync(join(root, manifest), 'utf8'));
+    for (const part of scripts[name].split('&&').map((text) => text.trim())) {
+      const [program, ...args] = part.split(' ').filter(Boolean);
+      const cwd = join(root, dirname(manifest));
+      if (program === 'node') commands.push({ argv: args, cwd });
+      else if (program === 'pnpm' && args[0] === '--filter')
+        visit(workspacePackage(tree, args[1]), args[2]);
+      else if (program === 'pnpm') visit(manifest, args.at(-1));
+      else if (TOOL_PACKAGES[program])
+        commands.push({ argv: [toolScript(root, program), ...args], cwd });
+      else throw new Error(`Cannot trace ${manifest}#${name}: ${part}`);
+    }
+  };
+  for (const name of VERIFIED_SCRIPTS) visit('package.json', name);
+  return commands;
+}
+
+function run({ argv, cwd }, env) {
+  return new Promise((done) => {
+    const child = spawn(process.execPath, argv, {
+      cwd,
+      env,
+      stdio: ['ignore', 'pipe', 'pipe'],
+      shell: false,
+      windowsHide: true,
+    });
+    const command = argv.join(' ');
+    let output = '';
+    child.stdout.on('data', (chunk) => (output += chunk));
+    child.stderr.on('data', (chunk) => (output += chunk));
+    child.on('error', (error) => done({ command, code: 1, output: String(error) }));
+    child.on('close', (code) => done({ command, code, output: output.slice(-2_000) }));
+  });
+}
+
+export async function traceCommands(commands, root = ROOT) {
+  const dir = mkdtempSync(join(tmpdir(), 'gate-trace-'));
+  const env = {
+    ...process.env,
+    GATE_TRACE_DIR: dir,
+    GATE_TRACE_ROOT: root,
+    NODE_OPTIONS: `--import=${PRELOAD.href}`,
+  };
+  try {
+    const pending = [...commands];
+    const results = [];
+    await Promise.all(
+      Array.from({ length: PARALLELISM }, async () => {
+        while (pending.length > 0) results.push(await run(pending.shift(), env));
+      }),
+    );
+    const trace = {};
+    for (const file of readdirSync(dir))
+      for (const line of readFileSync(join(dir, file), 'utf8').split('\n').filter(Boolean)) {
+        const [kind, value] = line.split('\t');
+        (trace[kind] ??= new Set()).add(value);
+      }
+    return { trace, failures: results.filter(({ code }) => code !== 0) };
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+}
+
+export function inventoryProblems({ trace, inventory, tracked }) {
+  const problems = [];
+  const executed = new Set(inventory.executed);
+  const inputs = new Set(inventory.inputs);
+  const records = new Set(inventory.records);
+  const spawns = new Set(inventory.spawns);
+  for (const path of trace.exec ?? [])
+    if (tracked.has(path) && !executed.has(path) && !isVerifierConfig(path))
+      problems.push(`executed but not listed: ${path}`);
+  for (const path of trace.read ?? []) {
+    if (!tracked.has(path) || executed.has(path) || inputs.has(path) || records.has(path)) continue;
+    if (isVerifierConfig(path) || SOURCE_PATTERN.test(path)) continue;
+    if (SUBJECT_PATTERNS.some((pattern) => pattern.test(path))) continue;
+    problems.push(`read but not listed: ${path}`);
+  }
+  for (const name of trace.spawn ?? [])
+    if (!spawns.has(name)) problems.push(`spawned but not listed: ${name}`);
+  for (const name of trace.untraced ?? [])
+    if (name !== 'git') problems.push(`child ran outside the trace: ${name}`);
+  for (const command of trace.shell ?? []) problems.push(`shell command in a check: ${command}`);
+  for (const path of [...executed, ...inputs, ...records])
+    if (!tracked.has(path)) problems.push(`listed but not tracked: ${path}`);
+  return problems.sort();
+}
+
+export function trackedFiles(root = ROOT) {
+  return readTree(root, 'HEAD').paths;
+}
+
+export function readInventoryFile(root = ROOT) {
+  return JSON.parse(readFileSync(join(root, INVENTORY_PATH), 'utf8'));
+}
+
+async function main(mode) {
+  if (!['--check', '--write'].includes(mode))
+    throw new Error('Usage: node scripts/gate/verifier-inventory.mjs --check|--write');
+  const { trace, failures } = await traceCommands(tracedCommands());
+  for (const { command, code, output } of failures)
+    process.stderr.write(`${command} exited ${String(code)}; its trace is incomplete\n${output}\n`);
+  if (failures.length > 0) {
+    process.exitCode = 1;
+    return;
+  }
+  const tracked = trackedFiles();
+  const inventory = readInventoryFile();
+  if (mode === '--write') {
+    inventory.executed = [...trace.exec]
+      .filter((path) => tracked.has(path) && !isVerifierConfig(path))
+      .sort();
+    writeFileSync(join(ROOT, INVENTORY_PATH), `${JSON.stringify(inventory, null, 2)}\n`);
+  }
+  const problems = inventoryProblems({ trace, inventory, tracked });
+  for (const problem of problems) process.stderr.write(`${problem}\n`);
+  if (problems.length > 0) process.exitCode = 1;
+  else
+    process.stdout.write(`Verifier inventory matches ${String(trace.exec.size)} executed files\n`);
+}
+
+if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href)
+  await main(process.argv[2]);

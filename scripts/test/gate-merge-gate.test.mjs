@@ -1,7 +1,7 @@
 import { execFileSync } from 'node:child_process';
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { dirname, join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import { afterEach, expect, it } from 'vitest';
 import { addWorktree, makeCandidate, tokenAuthEnv, worktreeGitMounts } from '../gate/candidate.mjs';
@@ -10,7 +10,7 @@ import { delegatedLanding } from '../gate/client.mjs';
 import { checkPull, createGate, forStore, jobStages } from '../gate/coordinator.mjs';
 import { readOnlyGitHub } from '../gate/github.mjs';
 import { exportLockInputs, lockInputsKey, storePlan } from '../gate/store.mjs';
-import { verifierChanges, verifierFiles } from '../gate/verifier.mjs';
+import { readTree, traceVerifier, verifierChanges } from '../gate/verifier.mjs';
 import { openLedger } from '../gate/ledger.mjs';
 import { foldEntries, nextEntry } from '../gate/queue.mjs';
 import { createGateServer } from '../gate/server.mjs';
@@ -38,6 +38,11 @@ function commitFile(cwd, file, text, message) {
   return git(cwd, 'rev-parse', 'HEAD');
 }
 
+const MINIMAL_PACKAGE = JSON.stringify({
+  scripts: { lint: 'oxlint', 'format:check': 'oxfmt --check .', typecheck: 'tsc --noEmit' },
+});
+const MINIMAL_INVENTORY = JSON.stringify({ executed: [], inputs: [] });
+
 function fixture() {
   const home = mkdtempSync(join(tmpdir(), 'bh-gate-'));
   homes.push(home);
@@ -45,6 +50,9 @@ function fixture() {
   git(home, 'init', '-q', '--bare', '-b', 'main', origin);
   const dev = join(home, 'dev');
   git(home, 'clone', '-q', origin, dev);
+  mkdirSync(join(dev, 'scripts/gate'), { recursive: true });
+  commitFile(dev, 'package.json', MINIMAL_PACKAGE, 'package');
+  commitFile(dev, 'scripts/gate/verifier-inventory.json', MINIMAL_INVENTORY, 'inventory');
   commitFile(dev, 'a.txt', 'one\n', 'base');
   git(dev, 'push', '-q', 'origin', 'HEAD:refs/heads/main');
   const openPr = (pr, file, text) => {
@@ -618,40 +626,51 @@ it('mounts the worktree and its git metadata read-only for check jobs', () => {
   ]);
 });
 
-function verifierWorld() {
+const VERIFIER_SCRIPTS = {
+  lint: 'node scripts/a.mjs && pnpm extra:check',
+  'extra:check': 'node scripts/c.mjs --check',
+  'format:check': 'oxfmt --check .',
+  typecheck: 'tsc --noEmit && pnpm --filter @x/mobile typecheck',
+};
+const VERIFIER_INVENTORY = {
+  executed: ['packages/core/migration.ts'],
+  inputs: ['scripts/allowlist.json'],
+  records: [],
+  dynamic: [],
+  spawns: [],
+};
+
+function verifierWorld(overrides = {}) {
   const world = setup();
   const repo = world.world.coordinatorRepo;
   const files = {
-    'package.json': JSON.stringify({
-      scripts: {
-        lint: 'node scripts/a.mjs && pnpm extra:check',
-        'extra:check': 'node scripts/c.mjs',
-      },
-      dependencies: { x: '1' },
+    'package.json': JSON.stringify({ scripts: VERIFIER_SCRIPTS, dependencies: { x: '1' } }),
+    'apps/mobile/package.json': JSON.stringify({
+      name: '@x/mobile',
+      version: '1.0.0',
+      scripts: { typecheck: 'tsc --noEmit -p tsconfig.json' },
     }),
+    'apps/mobile/tsconfig.json': '{}',
     'scripts/a.mjs': "import { b } from './b.mjs';\nb();\n",
     'scripts/b.mjs': 'export function b() {}\n',
     'scripts/c.mjs': 'process.exit(0);\n',
+    'scripts/allowlist.json': '[]',
     'scripts/unrelated.mjs': 'process.exit(0);\n',
+    'packages/core/migration.ts':
+      "import { shared } from './shared.js';\nimport type { T } from './types.js';\n",
+    'packages/core/shared.ts': 'export const shared = 1;\n',
+    'packages/core/types.ts': 'export type T = 1;\n',
+    'packages/core/product.ts': 'export const product = 1;\n',
+    'scripts/gate/verifier-inventory.json': JSON.stringify(VERIFIER_INVENTORY),
+    ...overrides,
   };
-  mkdirSync(join(repo, 'scripts'), { recursive: true });
-  for (const [path, text] of Object.entries(files)) writeFileSync(join(repo, path), text);
-  git(repo, 'add', '.');
-  git(
-    repo,
-    '-c',
-    'user.name=Dev',
-    '-c',
-    'user.email=dev@example.invalid',
-    'commit',
-    '-qm',
-    'verifier base',
-  );
-  const base = git(repo, 'rev-parse', 'HEAD');
-  const change = (path, text) => {
-    git(repo, 'checkout', '-q', '--detach', base);
-    writeFileSync(join(repo, path), text);
-    git(repo, 'add', path);
+  const commit = (message, entries) => {
+    for (const [path, text] of Object.entries(entries)) {
+      const file = join(repo, path);
+      mkdirSync(dirname(file), { recursive: true });
+      writeFileSync(file, text);
+    }
+    git(repo, 'add', '-f', ...Object.keys(entries));
     git(
       repo,
       '-c',
@@ -660,41 +679,114 @@ function verifierWorld() {
       'user.email=dev@example.invalid',
       'commit',
       '-qm',
-      `change ${path}`,
+      message,
     );
-    const head = git(repo, 'rev-parse', 'HEAD');
+    return git(repo, 'rev-parse', 'HEAD');
+  };
+  const base = commit('verifier base', files);
+  const change = (path, text) => {
+    git(repo, 'checkout', '-q', '--detach', base);
+    const head = commit(`change ${path}`, { [path]: text });
     return verifierChanges({ repo, base, candidate: head, changed: [path] });
   };
   return { repo, base, change };
 }
 
-it('traces the lint chain, its imports and nested pnpm scripts from the trusted base', () => {
+it('traces the lint chain, its imports and the inventory from the trusted base', () => {
   const { repo, base } = verifierWorld();
-  expect([...verifierFiles(repo, base)].sort()).toEqual([
+  const traced = traceVerifier(readTree(repo, base), VERIFIER_INVENTORY);
+  expect(traced.unresolved).toEqual([]);
+  expect([...traced.manifests].sort()).toEqual(['apps/mobile/package.json', 'package.json']);
+  expect([...traced.files].sort()).toEqual([
+    'packages/core/migration.ts',
+    'packages/core/shared.ts',
     'scripts/a.mjs',
     'scripts/b.mjs',
     'scripts/c.mjs',
   ]);
 });
 
-it('treats changes to the verifier as needing Vain and leaves ordinary changes alone', () => {
+it('treats changes to the verifier as needing Vain', { timeout: 60_000 }, () => {
   const { change } = verifierWorld();
-  expect(change('scripts/b.mjs', 'export function b() { process.exit(0); }\n')).toEqual([
+  for (const path of [
     'scripts/b.mjs',
+    'scripts/c.mjs',
+    'scripts/allowlist.json',
+    'packages/core/migration.ts',
+    'packages/core/shared.ts',
+    'tsconfig.json',
+    '.oxlintrc.json',
+    'packages/core/.oxlintrc.json',
+    'packages/core/oxlint.config.ts',
+    'packages/core/.oxfmtrc.jsonc',
+    'packages/core/.gitignore',
+    'packages/core/.editorconfig',
+    '.npmrc',
+    'pnpm-lock.yaml',
+    'pnpm-workspace.yaml',
+    'patches/typescript.patch',
+    'node_modules/.bin/tsc',
+    'packages/evil/package.json',
+  ])
+    expect(change(path, 'x\n'), path).toEqual([path]);
+});
+
+it('leaves ordinary changes to the gate', () => {
+  const { change } = verifierWorld();
+  for (const path of [
+    'scripts/unrelated.mjs',
+    'packages/core/product.ts',
+    'packages/core/types.ts',
+  ])
+    expect(change(path, 'x\n'), path).toEqual([]);
+});
+
+it('compares every package.json field that can change which tool a check runs', () => {
+  const { change } = verifierWorld();
+  const root = { scripts: VERIFIER_SCRIPTS, dependencies: { x: '1' } };
+  const mobile = {
+    name: '@x/mobile',
+    version: '1.0.0',
+    scripts: { typecheck: 'tsc --noEmit -p tsconfig.json' },
+  };
+  const of = (path, value) => change(path, JSON.stringify(value));
+  expect(of('package.json', { ...root, scripts: { lint: 'true' } })).toEqual(['package.json']);
+  expect(of('package.json', { ...root, dependencies: { x: '2' } })).toEqual(['package.json']);
+  expect(of('package.json', { ...root, bin: { tsc: './fake.mjs' } })).toEqual(['package.json']);
+  expect(of('package.json', { ...root, description: 'new' })).toEqual([]);
+  expect(of('apps/mobile/package.json', { ...mobile, version: '1.0.1' })).toEqual([]);
+  expect(of('apps/mobile/package.json', { ...mobile, scripts: { typecheck: 'true' } })).toEqual([
+    'apps/mobile/package.json',
   ]);
-  expect(change('scripts/c.mjs', '\n')).toEqual(['scripts/c.mjs']);
-  expect(change('tsconfig.json', '{}\n')).toEqual(['tsconfig.json']);
-  expect(change('scripts/unrelated.mjs', '\n')).toEqual([]);
-  const scripts = JSON.stringify({ scripts: { lint: 'true' }, dependencies: { x: '1' } });
-  expect(change('package.json', scripts)).toEqual(['package.json#scripts']);
-  const dependency = JSON.stringify({
-    scripts: {
-      lint: 'node scripts/a.mjs && pnpm extra:check',
-      'extra:check': 'node scripts/c.mjs',
-    },
-    dependencies: { x: '2' },
+});
+
+it.each([
+  ['a shell pipeline', 'node scripts/c.mjs | true', 'package.json#lint: node scripts/c.mjs | true'],
+  ['an unknown program', 'sh check', 'package.json#lint: sh check'],
+  ['a node flag', 'node -e 1', 'package.json#lint: node -e 1'],
+  ['a missing file', 'node scripts/gone.mjs', 'package.json#lint: node scripts/gone.mjs'],
+  ['a missing script', 'pnpm gone', 'package.json#gone (missing script)'],
+  ['an untracked config', 'oxlint -c my.json', 'package.json#lint: oxlint -c my.json'],
+])('refuses every PR when the lint chain on main contains %s', (_, lint, reason) => {
+  const { change } = verifierWorld({
+    'package.json': JSON.stringify({ scripts: { ...VERIFIER_SCRIPTS, lint } }),
   });
-  expect(change('package.json', dependency)).toEqual([]);
+  expect(change('packages/core/product.ts', 'x\n')).toEqual([
+    `unresolved verifier input: ${reason}`,
+  ]);
+});
+
+it('refuses every PR when a verifier import or the inventory cannot be resolved', () => {
+  const refusal = (overrides) => verifierWorld(overrides).change('packages/core/product.ts', 'x\n');
+  expect(refusal({ 'scripts/b.mjs': 'await import(process.argv[2]);\n' })).toEqual([
+    'unresolved verifier input: scripts/b.mjs (dynamic import)',
+  ]);
+  expect(refusal({ 'scripts/b.mjs': "import './gone.mjs';\n" })).toEqual([
+    'unresolved verifier input: scripts/b.mjs imports ./gone.mjs',
+  ]);
+  expect(refusal({ 'scripts/gate/verifier-inventory.json': '{' })).toEqual([
+    'unresolved verifier input: scripts/gate/verifier-inventory.json (unreadable)',
+  ]);
 });
 
 it('guards the paths of the Candidate Commit, including edits that a rename on main moves', async () => {
