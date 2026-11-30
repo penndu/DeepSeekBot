@@ -1490,7 +1490,7 @@ deepseekbot connector-key-clear --confirm
 
 `bot-connectors <bot-id>` 在 `connectors` 中返回 Bot 的长期授权，在 `once` 中返回尚未用掉的一次性授权（`accountId`、`access`）；`connector revoke` 会同时撤销两者。`connector list` 和 `connector revoke` 分别是 `connectors` 和 `connector-grant … --access none` 的别名。`connector request-decide` 回应 Bot 的 `connector_request` 卡片：`persistent` 为这个 Bot 开启该账号，`once` 只允许该 Session 调用一次，`deny` 拒绝。没有合适账号时，Bot 用 `service` 代替 `account_id` 发起请求；卡片会引导到设置 › 应用连接，之后的选择会使用该服务唯一的已连接账号。
 
-授权请求来自群聊或外部 IM 时，使用 Host Owner 与 Bot 私聊中卡片的 Channel ID 和消息 ID。用 `channel-messages <channel-id>` 读取卡片时，可以看到 Host 记录的来源及中英文标签。群聊中发起的 Composio 和 Google 写操作审批仍留在原群聊。
+授权请求来自群聊或外部 IM 时，使用 Host Owner 与 Bot 私聊中卡片的 Channel ID 和消息 ID。用 `channel-messages <channel-id>` 读取卡片时，可以看到 Host 记录的来源，中英文标签在 `connectorRequestOriginLabels` 和 `connectorRequesterLabels` 中。用 `connectorRequestOrigin.requester.kind`（`owner`、`member`、`outside`、`several` 或 `unknown`）判断谁发起了请求。显示名由本人设置，不能证明身份。群聊中发起的 Composio 和 Google 写操作审批仍留在原群聊。
 
 当前轮次的事件都来自同一个群聊或外部会话线程时，Host 会在那里发送不含账号详情的简短状态消息。同一会话可以包含多条消息。成员自己与 Bot 的私聊不会收到状态消息。Host Owner 转移、Host 重启或请求等待满 24 小时后，待审批请求会结束，不发送结束通知。其他调用者尝试更改授权或处理请求时，Connector 服务返回 `permission-required`。成员的 CLI 连接在命令到达 Connector 服务之前拦截时，返回 `remote-access/denied`。
 
