@@ -16,7 +16,6 @@ import { Field } from './ds/field.js';
 import { ConfirmDialog, FormDialog, type DialogLabels } from './ds/form-dialog.js';
 import { Note } from './ds/note.js';
 import { SettingsRow, SettingsRows, SettingsSection, SettingsValue } from './ds/settings-row.js';
-import { MessagingDefaultsSettings } from './messaging-defaults-settings.js';
 import { CreateAppForm } from './create-app-form.js';
 import { useMountedResource } from './mounted-resource.js';
 import type { AppSetupDescriptor, ProviderAppSetup } from './provider-app-setup.js';
@@ -400,7 +399,6 @@ export function ImAppsSection({
           </FormDialog>
         ) : null}
       </SettingsSection>
-      <MessagingDefaultsSettings call={call} t={t} />
     </SettingsRows>
   );
 }
