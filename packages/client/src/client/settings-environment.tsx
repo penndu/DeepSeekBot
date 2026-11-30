@@ -13,7 +13,11 @@ import { Select } from './ds/select.js';
 import { SettingsRow, SettingsRows } from './ds/settings-row.js';
 import { useHostLook } from './host-looks.js';
 import type { BotHarnessTranslate } from './locale.js';
-import { RemoteHostModels } from './remote-host-models.js';
+import { HostAssignmentSettings } from './host-preferences-view.js';
+import { secretInputBlocked } from './secret-input.js';
+import { ModelPresetsSettings } from './model-presets-settings.js';
+import { ModelProvidersSettings } from './model-providers-settings.js';
+import { RemoteTeamSummary } from './remote-team-summary.js';
 import { HostDetails } from './connection-hosts.js';
 import { HostLookSettings } from './host-look-settings.js';
 import { OverviewMemoryView } from './overview-memory-view.js';
@@ -21,7 +25,13 @@ import { OverviewUsageView } from './overview-usage-view.js';
 import { remoteHostSettingsSource } from './remote-host-settings-source.js';
 import { RemoteNotificationSettings } from './remote-notification-settings.js';
 import { remoteHostActions, remoteHostSettings } from './remote-host-actions.js';
-import { AutoApprovalSection, PromptsSection, VoiceSection } from './bot-settings-sections.js';
+import {
+  AutoApprovalSection,
+  PromptsSection,
+  VoiceSection,
+  BotRunSettings,
+  ChatProfileSettings,
+} from './bot-settings-sections.js';
 import { useMountedResource } from './mounted-resource.js';
 import { RemoteMessagingSettings } from './remote-messaging-settings.js';
 import { StorageSettings } from './storage-settings.js';
@@ -164,18 +174,39 @@ export function RemoteEnvironmentSection({
     return (
       <>
         {connected ? null : offline}
-        <RemoteHostModels
-          key={hostId}
-          hostId={hostId}
-          client={shownClient}
-          available={connected}
-          t={t}
-        />
+        <RemoteModelPresets key={hostId} hostId={hostId} client={shownClient} t={t} />
       </>
     );
   }
   if (!connected || client === undefined) return offline;
   return <RemoteHostData key={hostId} client={client} name={displayName} section={section} t={t} />;
+}
+
+export function RemoteModelPresets({
+  hostId,
+  client,
+  t,
+}: {
+  hostId: string;
+  client: HostClient;
+  t: BotHarnessTranslate;
+}): ReactElement | null {
+  const [access, setAccess] = useState({ client, generation: 0 });
+  if (access.client !== client) {
+    setAccess({ client, generation: access.generation + 1 });
+    return null;
+  }
+  const settings = remoteHostSettings(client);
+  return (
+    <ModelPresetsSettings
+      key={access.generation}
+      hostId={hostId}
+      call={settings.call}
+      actions={settings.actions}
+      secretsBlocked={secretInputBlocked(client)}
+      t={t}
+    />
+  );
 }
 
 function RemoteOwnerPassword({ client, t }: { client: HostClient; t: BotHarnessTranslate }) {
@@ -309,7 +340,39 @@ function RemoteHostData({
   section: RemoteSettingsSection;
   t: BotHarnessTranslate;
 }): ReactElement {
+  const settings = remoteHostSettings(client);
   const source = useMemo(() => remoteHostSettingsSource(client), [client]);
+  if (section === REMOTE_SETTINGS_SECTIONS.hostModelProviders)
+    return (
+      <ModelProvidersSettings
+        call={settings.call}
+        secretsBlocked={secretInputBlocked(client)}
+        t={t}
+      />
+    );
+  if (section === REMOTE_SETTINGS_SECTIONS.hostBotRun)
+    return (
+      <BotRunSettings
+        actions={settings.actions}
+        call={settings.call}
+        concurrency={<HostAssignmentSettings call={settings.call} t={t} />}
+        t={t}
+      />
+    );
+  if (section === REMOTE_SETTINGS_SECTIONS.hostTeam)
+    return <RemoteTeamSummary call={settings.call} t={t} />;
+  if (section === REMOTE_SETTINGS_SECTIONS.hostAccount)
+    return (
+      <SettingsRows>
+        <ChatProfileSettings
+          actions={settings.actions}
+          call={settings.call}
+          store={settings.store}
+          onSaved={async () => undefined}
+          t={t}
+        />
+      </SettingsRows>
+    );
   if (section === REMOTE_SETTINGS_SECTIONS.hostApprovals)
     return <RemoteHostApprovals client={client} t={t} />;
   if (section === REMOTE_SETTINGS_SECTIONS.hostPrompts)

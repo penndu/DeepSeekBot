@@ -4,14 +4,18 @@ import { settingsCatalogEntry, settingsSectionVisible } from './settings-catalog
 
 export const REMOTE_SETTINGS_SECTIONS = {
   hostModels: 'environment-models',
+  hostModelProviders: 'environment-model-providers',
+  hostBotRun: 'environment-bot-run',
   hostApprovals: 'environment-approvals',
   hostPrompts: 'environment-prompts',
   hostVoice: 'environment-voice',
   hostMessaging: 'environment-messaging',
   hostNotifications: 'environment-notifications',
+  hostConnections: 'environment-connections',
+  hostTeam: 'environment-team',
   hostUsage: 'environment-usage',
   hostStorage: 'environment-storage',
-  hostConnections: 'environment-connections',
+  hostAccount: 'environment-account',
 } as const;
 
 export const REMOTE_HOST_LOOK_ALIAS = 'environment-appearance';

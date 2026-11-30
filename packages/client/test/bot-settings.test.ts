@@ -646,13 +646,16 @@ it('switches the Host group to a remote Host from the top-right switcher and kee
   expect(groupHeadings()).toEqual(['Studio', '此设备']);
   expect(navLabels()).toEqual([
     '模型',
+    'Bot 运行',
     '自动审批',
     '提示词',
     '语音',
     '聊天',
+    '连接',
+    '团队',
     '用量',
     '存储空间',
-    '连接',
+    '我在这台 Host',
     'appearance',
     'notifications',
     'shortcuts',
@@ -660,7 +663,7 @@ it('switches the Host group to a remote Host from the top-right switcher and kee
     'companions',
     '通知 · Studio',
   ]);
-  expect(current()).toBe('模型');
+  expect(current()).toBe('Bot 运行');
   expect(document.querySelector('[data-remote-models]')?.getAttribute('data-remote-models')).toBe(
     'studio',
   );
@@ -682,7 +685,7 @@ it('switches the Host group to a remote Host from the top-right switcher and kee
   await click('[data-settings-section="environment-models"]');
   await click('[data-env="local"]');
   expect(groupHeadings()).toEqual(['本机', '此设备']);
-  expect(shownSection()).toBe('models');
+  expect(shownSection()).toBe('model-presets');
 });
 
 it('keeps the environment selector reachable in both compact pages', async () => {
@@ -702,7 +705,7 @@ it('keeps the environment selector reachable in both compact pages', async () =>
     'environment-models',
   );
   await click('[data-env="local"]');
-  expect(shownSection()).toBe('models');
+  expect(shownSection()).toBe('model-presets');
 });
 
 it('asks before leaving a remote Host with unsaved model changes', async () => {
@@ -817,7 +820,7 @@ it('opens a chosen Host from outside the dialog and returns to this Host when as
   act(() => settings.close());
   act(() => settings.openHost());
   expect(document.querySelector('[data-switcher]')?.getAttribute('data-switcher')).toBe('local');
-  expect(shownSection()).toBe('models');
+  expect(shownSection()).toBe('model-presets');
 });
 
 function memoryPins(initial: readonly string[]): SettingsPins & { saved: string[][] } {
@@ -891,8 +894,8 @@ it('shows pinned Host pages for the chosen remote Host and keeps one pin per pag
     [...document.querySelectorAll('[data-settings-pin]')].map((card) =>
       card.getAttribute('data-settings-pin'),
     ),
-  ).toEqual(['environment-models', 'appearance']);
-  await click('[data-settings-pin="environment-models"] button');
+  ).toEqual(['environment-bot-run', 'appearance']);
+  await click('[data-settings-pin="environment-bot-run"] button');
   expect(document.querySelector('[data-settings-pin-toggle]')?.getAttribute('aria-pressed')).toBe(
     'true',
   );

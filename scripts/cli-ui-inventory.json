@@ -566,7 +566,6 @@
       "surfaces": [
         "setting:packages/client/src/client/model-presets-settings.tsx:{name}",
         "setting:packages/client/src/client/onboarding-view.tsx:{t('onboarding.defaultTitle')}",
-        "setting:packages/client/src/client/remote-host-models.tsx:{t('remoteHosts.settings.models')}",
         "setting:packages/client/src/client/sub-choice-list.tsx:{name}"
       ],
       "commands": [
