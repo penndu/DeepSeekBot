@@ -601,14 +601,14 @@ export const en = {
   'autoApproval.reviewerModel.missing': '{model} (unavailable)',
   'autoApproval.reviewerModel.unavailable':
     'This model is unavailable now, so every approval goes to you as a card. No other model is used instead.',
-  'autoApproval.reviewerModel.bot.description': 'Answers this Bot’s tool approvals.',
+  'autoApproval.reviewerModel.bot.description': "Answers this Bot's tool approvals.",
   'autoApproval.reviewerModel.bot.follow': 'Follow Host ({model})',
-  'autoApproval.reviewerModel.bot.followEach': 'each Bot’s own model',
+  'autoApproval.reviewerModel.bot.followEach': "each Bot's own model",
   'autoApproval.reviewerModel.bot.followUnavailable': 'unavailable',
-  'autoApproval.reviewerModel.bot.own': 'Use this Bot’s own model',
-  'autoApproval.reviewerModel.bot.ownName': 'this Bot’s own model',
+  'autoApproval.reviewerModel.bot.own': "Use this Bot's own model",
+  'autoApproval.reviewerModel.bot.ownName': "this Bot's own model",
   'autoApproval.reviewerModel.bot.source.host': 'Now {model}, following the Host.',
-  'autoApproval.reviewerModel.bot.source.own': 'Now {model}, this Bot’s own model.',
+  'autoApproval.reviewerModel.bot.source.own': "Now {model}, this Bot's own model.",
   'autoApproval.reviewerModel.bot.source.picked': 'Now {model}, set for this Bot.',
   'autoApproval.reviewerModel.bot.source.fallback':
     'Your choice is unavailable now, so the Host setting is used: {model}.',
@@ -618,14 +618,14 @@ export const en = {
   'autoApproval.reviewerModel.saving': 'Saving…',
   'autoApproval.reviewerModel.saveFailed': 'Could not save. Try again.',
   'autoApproval.reviewerModel.refused.permission':
-    'You can’t manage reviewer models. Ask the Owner to turn this on.',
+    "You can't manage reviewer models. Ask the Owner to turn this on.",
   'autoApproval.reviewerModel.refused.models':
-    'You can’t use configured models. Ask the Owner to turn this on.',
-  'autoApproval.reviewerModel.refused.model': 'You can’t use this model. Choose another.',
+    "You can't use configured models. Ask the Owner to turn this on.",
+  'autoApproval.reviewerModel.refused.model': "You can't use this model. Choose another.",
   'autoApproval.reviewerModel.refused.botModel':
-    'You or this Bot’s Owner can’t use this model. Choose another.',
+    "You or this Bot's Owner can't use this model. Choose another.",
   'autoApproval.reviewerModel.refused.bot':
-    'This Bot can’t be found, or you can no longer manage it.',
+    "This Bot can't be found, or you can no longer manage it.",
   'autoApproval.title': 'Auto approval template',
   'autoApproval.off': 'Off',
   'autoApproval.none': 'No auto approval',
