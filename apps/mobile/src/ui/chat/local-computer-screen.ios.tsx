@@ -243,6 +243,7 @@ export function LocalComputerScreen({ Legacy }: { Legacy: ComponentType }) {
   const Video = NativeLocalComputerVideo;
   const screenOptions = useMemo<NonNullable<ComponentProps<typeof Stack.Screen>['options']>>(
     () => ({
+      statusBarStyle: 'light',
       headerShown: true,
       headerTransparent: true,
       headerStyle: {},
