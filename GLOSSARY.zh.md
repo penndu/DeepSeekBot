@@ -278,6 +278,15 @@ _避免使用_：project、multi-root folder、group
 一种面向单个 PersonaBot 与单个已解析 Workspace 的持久、可撤销、application-defined 授权。其 Orchestrator 可读取该 Workspace，只有 Human 明确开启 Orchestrator 写入权限后才可写入；选用此授权的 Assignment 可读写它。它既不是 DSH Workspace，也不是逐事项确认的 prompt。
 _避免使用_：Service Grant、Workspace、one-time approval、cwd inference
 
+**Connector**：
+连接器是 Host 上为外部服务提供工具的来源。一个连接器可以关联多个已登录的账号。
+
+**Connector Account**：
+连接器账号是连接器上的一个登录身份，拥有独立的标签、持有者和凭据引用。每个 Bot 只能使用单独授权给它的账号。
+
+**Account Grant**：
+账号授权允许一个 PersonaBot 使用一个连接器账号，可以撤销。读取和写入权限控制账号的使用，账号的授权权限决定谁可以授予访问权限。
+
 **Tool Approval Rule**：
 Web Human 或当前获授权的外部审核人显式保存且可撤销的规则，针对一个 PersonaBot 角色与 Workspace Grant 范围，自动回答后续 DSH 审批请求。精确规则匹配原生工具名称与完整输入；全部不透明工具规则覆盖该范围内所有无法按路径核对的原生工具。外部审核人保存的规则依赖原配对及其当前批准／保存规则能力；失去授权会停用规则，不转移到后来的配对。每次命中仍产生独立的 DSH 审批决定与审计事件。
 _避免使用_：Workspace Grant、Provider Service Grant、sandbox preset、推断的命令相似性
@@ -764,11 +773,11 @@ _避免使用_：UI 文案里单独的 connector、integration、用 App 指代�
 _避免使用_：全部消息、已授权流量、开放收件
 
 **External User Role**：
-PersonaBot 为已配对外部 IM 人员设置的角色，包含自然语言行为权限及 Host 校验的显式管理能力；管理能力可以为空。行为权限是模型策略，模型通过按需查询当前权限读取行为策略，不逐消息自动注入角色；普通聊天资格与管理权限不互相隐式授予。
+Host 级的外部 IM 联系人角色，指定覆盖的 PersonaBot、模型可按需查询的行为规则，以及由 Host 校验的显式管理能力。角色范围内的聊天配对允许同一已验证联系人与覆盖的 Bot 对话，仍受人员屏蔽约束。配对审核权限限定在原 Bot 和 App Binding。
 _避免使用_：原生 DSH 角色、资源 ACL、把所有角色称为管理员
 
 **Chat pairing**：
-Human 审核后，将外部人员与一个 PersonaBot 及其当前已认证 App Binding 下的角色关联。可在该范围内允许的会话中复用，批准后须重新提问；不继承到其他 Bot、App、平台或重新建立的 Binding。
+批准后，外部联系人与一个 External User Role 关联。Host Owner 新批准或显式重新批准后，只要 App 能识别同一位已验证联系人，联系人就能与角色覆盖的 Bot 对话。人员屏蔽优先。Slack 旧配对保留原有的跨 Bot 访问范围。其他旧配对以及配对审核人新批准或重新分配角色的配对，限定在原 Bot 和 App Binding。批准后，联系人需发送新消息。
 _避免使用_：会话成员资格、账号级管理员、待执行旧指令
 
 **Pairing Reviewer**：

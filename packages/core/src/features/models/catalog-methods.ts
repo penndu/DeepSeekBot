@@ -2,7 +2,7 @@ import { asObject, invalidInput, unavailable } from '../../kernel/method-utils.j
 import type { HumanContext } from '../../humans/context.js';
 import { modelFavorite } from '../../models/favorites.js';
 import { DEFAULT_MODEL_PRESET_ID, type ModelRoute } from '../../models/presets.js';
-import { modelFailure } from '../../models/provider-bridge.js';
+import { modelFailure } from '../../engines/model-failure.js';
 import { allowsEngineAccount, allowsModel } from '../../team-policy/permissions.js';
 import type { ModelInvocationDeps } from './deps.js';
 import type { ModelsBridgeMethods } from './methods.js';

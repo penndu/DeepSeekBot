@@ -445,6 +445,7 @@ async function assignmentHandle(
       adapter.onAgentSetup?.(agentCtx, agent, {
         botSlug: run.bot.slug,
         rootRole: 'assignment',
+        connectorCeiling: run.connectorCeiling ?? [],
       });
       if (!borrowed) {
         await adapter.composePreset(agentCtx, agent, run);

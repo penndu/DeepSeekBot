@@ -6,6 +6,8 @@
 
 新安装使用 `@botharness/tobs`，命令名为 `tobs`。已有 `deepseekbot` 用户可以继续使用 `deepseekbot` 和原命令；无需删除 Profile、配对或聊天数据。两个包使用相同产品组件。
 
+**已经在使用独立的 dsh-im？** 在同一个 Profile 安装 Tobs 前，请安排停止 Host。使用 `dsh plugin --profile <your-profile> remove @xmanrui/dsh-im` 只移除独立 Bundle，然后在 Host 停止期间按下文的 CLI 方法安装。保留 Profile、IM 设置、凭据和历史。重新启动同一个 Profile，确认 IM 可用后再恢复使用。运行中的 Host 通过插件页面添加 Tobs 时，DSH 可能移动已安装的依赖，导致 IM 中断。
+
 ## 1. 打开插件管理器
 
 启动 DSH 并打开 Web 界面。尚未安装 DSH 时，先按 [DSH 官方入门文档](https://deepseek-harness.github.io/deepseek-harness/)准备环境。先按 [API 与 Bot 模型教程](/zh/docs/model-setup) 配置 Provider；创建 Bot 后还需要在其私聊侧栏的 **模型** 中选择模型。

@@ -9,9 +9,15 @@ import type {
   MessagingReadMode,
   MessagingSnapshot,
 } from '../../core/src/messaging/outbound-types';
-import type { PairingRequest, PairingReviewInput } from '../../core/src/messaging/pairing';
+import type {
+  PairingRequest,
+  PairingRequestsResult,
+  PairingReviewInput,
+  PairingReviewResult,
+  PendingPairingRequest,
+} from '../../core/src/messaging/pairing';
 import type { SenderAccessInput } from '../../core/src/messaging/permissions/index.js';
-import { answerRecord, HostAnswerInvalid, record, type HostCall } from './host-answer';
+import { answerRecord, HostAnswerInvalid, record, strings, type HostCall } from './host-answer';
 
 export type MessagingAppSetup = NonNullable<MessagingSnapshot['appSetups']>[number];
 
@@ -226,21 +232,82 @@ export async function changeMessagingIdentity(
   return identity as unknown as MessagingIdentity;
 }
 
-export async function reviewPairingRequest(
-  host: HostCall,
-  slug: string,
-  input: PairingReviewInput,
-): Promise<PairingRequest> {
-  const pairing = record(record(await host.call('pairingReview', { slug, input }))?.['pairing']);
+function pairingAnswer(value: unknown, slug?: string): PairingRequest {
+  const pairing = record(value);
   if (
     !pairing ||
-    pairing['botSlug'] !== slug ||
+    typeof pairing['botSlug'] !== 'string' ||
+    (slug !== undefined && pairing['botSlug'] !== slug) ||
     typeof pairing['id'] !== 'string' ||
     !Array.isArray(pairing['capabilities']) ||
     typeof pairing['revision'] !== 'number'
   )
     throw new HostAnswerInvalid('Invalid pairing review');
   return pairing as unknown as PairingRequest;
+}
+
+function isPendingPairingRequest(value: unknown): value is PendingPairingRequest {
+  const row = record(value);
+  return (
+    !!row &&
+    row['status'] === 'pending' &&
+    [
+      row['id'],
+      row['reference'],
+      row['botSlug'],
+      row['bindingId'],
+      row['accountName'],
+      row['actorId'],
+      row['conversationId'],
+      row['createdAt'],
+      row['expiresAt'],
+      row['platform'],
+    ].every((field) => typeof field === 'string') &&
+    typeof row['crossApp'] === 'boolean' &&
+    (row['actorName'] === undefined || typeof row['actorName'] === 'string') &&
+    (row['conversationKind'] === undefined ||
+      row['conversationKind'] === 'dm' ||
+      row['conversationKind'] === 'group') &&
+    typeof row['revision'] === 'number' &&
+    Number.isSafeInteger(row['revision']) &&
+    row['revision'] > 0
+  );
+}
+
+export async function readPairingRequests(
+  host: HostCall,
+  query: { botSlugs?: string[] } = {},
+): Promise<PairingRequestsResult> {
+  const method = 'pairingRequests';
+  const { requests, count } = answerRecord(await host.call(method, query), method);
+  if (!Array.isArray(requests) || count !== requests.length)
+    throw new HostAnswerInvalid('Invalid pairing requests');
+  if (!requests.every(isPendingPairingRequest))
+    throw new HostAnswerInvalid('Invalid pairing requests');
+  return { requests, count };
+}
+
+export async function reviewPairingRequestWithCoverage(
+  host: HostCall,
+  slug: string,
+  input: PairingReviewInput,
+): Promise<PairingReviewResult> {
+  const method = 'pairingReview';
+  const result = answerRecord(await host.call(method, { slug, input }), method);
+  const otherBotSlugs = result['otherBotSlugs'];
+  if (!strings(otherBotSlugs)) throw new HostAnswerInvalid('Invalid pairing role coverage');
+  return { pairing: pairingAnswer(result['pairing'], slug), otherBotSlugs };
+}
+
+export async function reviewPairingRequest(
+  host: HostCall,
+  slug: string,
+  input: PairingReviewInput,
+): Promise<PairingRequest> {
+  return pairingAnswer(
+    record(await host.call('pairingReview', { slug, input }))?.['pairing'],
+    slug,
+  );
 }
 
 export async function changeSenderAccess(

@@ -4,7 +4,7 @@ import type { DiagnosticLogEnvironment, DiagnosticLogList } from './diagnostic-l
 export type DoctorStatus = 'ok' | 'warn' | 'fail' | 'skip';
 
 export interface DoctorCheck {
-  id: 'dsh-home' | 'host' | 'plugin' | 'last-update' | 'log' | 'errors-24h';
+  id: 'dsh-home' | 'host' | 'plugin' | 'im-provider' | 'last-update' | 'log' | 'errors-24h';
   status: DoctorStatus;
   code?: string;
   detail?: string;

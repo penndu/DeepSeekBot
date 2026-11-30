@@ -2,12 +2,8 @@ import type { PersonaBotRecord } from '../../bots/persona-bot.js';
 import type { PersonaBotRegistry } from '../../bots/registry.js';
 import type { ChannelRecord, SessionFailureProgress } from '../../channels/channel.js';
 import type { OperationalDatabaseModulePort } from '../../database/owner.js';
-import { isEngineId } from '../../engines/engine-session.js';
-import {
-  type ModelSwitch,
-  routingTargetRestKey,
-  unavailableRoutingEngine,
-} from '../../models/group-fallback.js';
+import { isEngineId, unavailableRoutingEngine } from '../../engines/engine-session.js';
+import { type ModelSwitch, routingTargetRestKey } from '../../models/group-fallback.js';
 import {
   assignmentGroupOptionOf,
   type ModelRoute,

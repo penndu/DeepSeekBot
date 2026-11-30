@@ -120,6 +120,8 @@ func (r *relay) ServeHTTP(w http.ResponseWriter, req *http.Request) {
 		r.release(w, req)
 	case req.Method == http.MethodPost && req.RequestURI == "/claim":
 		r.claim(w, req)
+	case req.Method == http.MethodGet && req.RequestURI == channelPath+"?admission=1":
+		r.phoneAdmissionStatus(w, req)
 	case req.Method == http.MethodGet && req.RequestURI == channelPath:
 		w.Header().Set("Access-Control-Allow-Origin", "*")
 		refusal(w, 404, "private-route")

@@ -8,48 +8,60 @@ import { parsePairingLink } from '@botharness/host-client/pairing';
 import { PRIVATE_RELAY_V3 } from '@botharness/host-protocol/private-relay';
 
 it.each([
-  [403, 'refused'],
-  [429, 'unreachable'],
-  [503, 'unreachable'],
-] as const)('handles a saved v3 pairing rejected with HTTP %i as %s', async (status, expected) => {
-  const origin = 'https://private.example';
-  const openSocket = vi.fn<import('@botharness/host-protocol/carrier').HostCarrier['openSocket']>(
-    (_url, events) => {
-      queueMicrotask(() => events.closed(`Expected HTTP 101 response but was '${status}'`));
-      return { send: vi.fn(), close: vi.fn() };
-    },
-  );
-  const client = createHostClient({
-    hostId: 'host',
-    routes: [origin],
-    credential: 'a'.repeat(22) + '.' + 'b'.repeat(43),
-    encryption: {
-      protocol: 'connect-noise-xk-v1',
-      hostKey: '11'.repeat(32),
-      deviceKey: '22'.repeat(32),
-      privateRelay: { origin, token: '33'.repeat(32), protocol: PRIVATE_RELAY_V3 },
-    },
-    carrier: { request: vi.fn(), openSocket },
-    backoff: () => 60_000,
-  });
-  client.start();
-  try {
-    await vi.waitFor(() =>
-      expect(client.getSnapshot().connection).toMatchObject({ status: expected }),
+  [403, true, 'refused', undefined],
+  [403, false, 'unreachable', 'refused'],
+  [429, false, 'unreachable', undefined],
+  [503, false, 'unreachable', 'computer-offline'],
+] as const)(
+  'handles a saved v3 pairing rejected with HTTP %i (confirmed: %s) as %s',
+  async (status, confirmed, expected, reason) => {
+    const origin = 'https://private.example';
+    const openSocket = vi.fn<import('@botharness/host-protocol/carrier').HostCarrier['openSocket']>(
+      (_url, events) => {
+        queueMicrotask(() => events.closed(`Expected HTTP 101 response but was '${status}'`));
+        return { send: vi.fn(), close: vi.fn() };
+      },
     );
-    expect(await client.testRoute!(origin)).toBe(false);
-    expect(client.getSnapshot().routes).toEqual([{ url: origin, status: expected }]);
-    if (expected === 'refused') {
-      expect(client.getSnapshot().connection).toMatchObject({ code: 'device-revoked' });
-      client.retryNow();
-      expect(client.getSnapshot().connection.status).toBe('refused');
-    } else {
-      expect(client.getSnapshot().connection).toMatchObject({ retryDelay: 60_000 });
+    const client = createHostClient({
+      hostId: 'host',
+      routes: [origin],
+      credential: 'a'.repeat(22) + '.' + 'b'.repeat(43),
+      encryption: {
+        protocol: 'connect-noise-xk-v1',
+        hostKey: '11'.repeat(32),
+        deviceKey: '22'.repeat(32),
+        privateRelay: { origin, token: '33'.repeat(32), protocol: PRIVATE_RELAY_V3 },
+      },
+      carrier: {
+        request: vi.fn(async () => ({
+          status: confirmed ? 403 : 404,
+          text: async () => (confirmed ? '{"code":"private-relay-admission-refused"}' : ''),
+        })),
+        openSocket,
+      },
+      backoff: () => 60_000,
+    });
+    client.start();
+    try {
+      await vi.waitFor(() =>
+        expect(client.getSnapshot().connection).toMatchObject({ status: expected }),
+      );
+      expect(await client.testRoute!(origin)).toBe(false);
+      expect(client.getSnapshot().routes).toEqual([
+        { url: origin, status: expected, ...(reason ? { reason } : {}) },
+      ]);
+      if (expected === 'refused') {
+        expect(client.getSnapshot().connection).toMatchObject({ code: 'device-unknown' });
+        client.retryNow();
+        expect(client.getSnapshot().connection.status).toBe('refused');
+      } else {
+        expect(client.getSnapshot().connection).toMatchObject({ retryDelay: 60_000 });
+      }
+    } finally {
+      client.stop();
     }
-  } finally {
-    client.stop();
-  }
-});
+  },
+);
 
 it('accepts only a pinned single-loopback SSH v2 pairing without legacy fallback', () => {
   const payload = {

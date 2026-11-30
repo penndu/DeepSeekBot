@@ -11,7 +11,7 @@ export interface RestoredMemoryLocator {
 }
 export function restoreProfileRegistry(
   database: OperationalDatabaseOwner,
-  registry: PersonaBotRegistry,
+  registry: Pick<PersonaBotRegistry, 'listHistorical'>,
   locators: readonly RestoredMemoryLocator[],
   stagingHome: string,
   destinationHome: string,

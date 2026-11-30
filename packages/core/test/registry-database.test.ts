@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import { afterEach, describe, expect, it } from 'vitest';
-import { createPersonaBotRegistry } from '../src/bots/registry.js';
+import { createPersonaBotRegistry } from '../src/features/personabots/registry-creation.js';
 import type { PersonaBotRecord } from '../src/bots/persona-bot.js';
 import { deriveAvatarAppearance } from '../src/bots/avatar-snapshot.js';
 import { readSoulBody } from '../src/memory/soul.js';

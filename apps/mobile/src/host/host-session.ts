@@ -305,6 +305,28 @@ connectionMode.onApproval(({ hostId, itemId }) => {
     .catch(() => connectionMode.reportAlertFailure());
 });
 
+function saveRouteChoice(
+  hostId: string,
+  client: HostClient,
+  change: (host: SavedHost) => SavedHost,
+) {
+  return serialize(async () => {
+    const owns = () => sessions.get(hostId)?.host.client === client;
+    if (
+      !owns() ||
+      !(await commit(
+        {
+          ...stored,
+          hosts: stored.hosts.map((host) => (host.hostId === hostId ? change(host) : host)),
+        },
+        'switch',
+        owns,
+      ))
+    )
+      throw new Error('connection-host-changed');
+  });
+}
+
 function connect(saved: SavedHost, trigger: ConnectionTrigger) {
   deviceAlerts.paired(saved.hostId);
   const appVersion = installedAppVersion();
@@ -312,19 +334,12 @@ function connect(saved: SavedHost, trigger: ConnectionTrigger) {
     ...(appVersion === undefined ? {} : { appVersion }),
     ...saved,
     onRoutePreferenceChanged: (routePreference) =>
-      serialize(async () => {
-        const owns = () => sessions.get(saved.hostId)?.host.client === client;
-        if (!owns()) throw new Error('connection-host-changed');
-        const next = {
-          ...stored,
-          hosts: stored.hosts.map((host) => {
-            if (host.hostId !== saved.hostId) return host;
-            const { routePreference: _previous, ...rest } = host;
-            return routePreference === undefined ? rest : { ...rest, routePreference };
-          }),
-        };
-        if (!(await commit(next, 'switch', owns))) throw new Error('connection-host-changed');
+      saveRouteChoice(saved.hostId, client, (host) => {
+        const { routePreference: _previous, ...rest } = host;
+        return routePreference === undefined ? rest : { ...rest, routePreference };
       }),
+    onRouteOrderChanged: (routeOrder) =>
+      saveRouteChoice(saved.hostId, client, (host) => ({ ...host, routeOrder })),
     onPurged: (placements) => {
       const fresh = purgeCaches.apply(saved.hostId, placements);
       if (fresh.length === 0) return;
@@ -502,7 +517,10 @@ function adopt(next: SavedHosts, trigger: ConnectionTrigger = 'open'): void {
     const existing = sessions.get(saved.hostId);
     if (existing) {
       existing.host.saved = saved;
-      existing.host.client.updateRoutes?.(saved.routes);
+      existing.host.client.updateRoutes?.(saved.routes, undefined, {
+        routePreference: saved.routePreference,
+        routeOrder: saved.routeOrder,
+      });
       continue;
     }
     const session = connect(saved, trigger);
@@ -550,6 +568,16 @@ const restoreHosts = (hosts: SavedHosts) => {
   if (AppState.currentState === 'active') void connectionMode.resume().catch(() => undefined);
 };
 const hostsReady = loadSavedHosts().then(restoreHosts, () => adopt({ hosts: [] }));
+
+if (Platform.OS !== 'web') {
+  void import('expo-network')
+    .then(({ addNetworkStateListener }) => {
+      addNetworkStateListener(() => {
+        for (const { host } of sessions.values()) host.client.networkChanged?.();
+      });
+    })
+    .catch(() => undefined);
+}
 
 AppState.addEventListener('change', (next) => {
   if (next === 'active') deviceAlerts.invalidate();

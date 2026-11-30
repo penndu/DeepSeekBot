@@ -14,7 +14,7 @@ _Formerly ADR-0164 (storage and binding; its execution boundary is retired, see 
 
 An Orchestrator calls `ask_secret` with an account, a purpose and up to eight fields. The Host opens one card in the Bot's Human DM. Only the authenticated Owner peer can submit it; a supplied actor label never establishes Owner authority. One native `CredentialKey` holds one atomic multi-field grant, bound to the requesting Bot's creation identity (slug plus birth time) and the account. The Channel keeps the declaration and terminal status; the model receives references only. A grant belongs to the Bot it was given to; the only exception is a remembered MCP server a Human switches on for another Bot (§9). Secret input works in every Profile, without Docker.
 
-Field ids, references and placeholders share one format, defined once in `credentials/references.ts`: a field id is a lowercase letter followed by up to 47 lowercase letters, digits or underscores.
+Field ids, references and placeholders share one format, defined once in `kernel/private-references.ts`: a field id is a lowercase letter followed by up to 47 lowercase letters, digits or underscores.
 
 Why: DSH's own Human-only secret prompt is scalar, and ordinary question answers are persisted as text, so neither fits a multi-field card that must never reach history. A single format keeps the declaration, the consumers, the Channel validation and the Messaging reply fence from drifting apart; a field the contract accepts but a fence does not recognise would let a reference leak into a reply.
 

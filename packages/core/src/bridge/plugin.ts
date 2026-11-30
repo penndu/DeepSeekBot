@@ -8,7 +8,7 @@ import type * as workspacesFeature from '../features/workspaces/plugin.js';
 import { readSessionTitles } from '../runtime/session-transcript.js';
 import type { SessionLiveStreams } from '../runtime/session-live.js';
 import type { NativeSessions } from '../features/sessions/host-sessions.js';
-import { contextSources } from '../runtime/context-sources.js';
+import { contextSources } from '../telemetry/context-sources.js';
 import { contextCapacity } from '../runtime/context-window.js';
 import { messageText, systemPromptFromLog } from '../prompts/prompt-inspection.js';
 import type { VoiceCalls } from '../voice/calls.js';
@@ -417,6 +417,10 @@ export function createHostBridgeDependencies(
     marketplaceSkills: {
       source: marketplaceSkillSource,
       hostSkillsDir,
+      grantedConnections: (bot) =>
+        (core.connectors?.forBot(bot) ?? [])
+          .filter((connector) => connector.status === 'active')
+          .map((connector) => connector.service),
       receipt: (skillId: string, target: string) =>
         void marketplaceReceipts.sendSkill?.(skillId, target).catch(() => undefined),
     },

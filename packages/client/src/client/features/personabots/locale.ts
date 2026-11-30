@@ -254,13 +254,6 @@ export const zh = {
   'roster.search.clear': '清除搜索',
   'roster.new.label': '新建',
   'roster.loading': '正在加载 Bot…',
-  'roster.error': '名册加载失败：{error}',
-  'roster.unsupportedDsh':
-    '此版本的 Tobs 不支持 DSH {version}（支持 {range}）。备份当前 Profile 后，回退到 DSH {recovery} 并重启。',
-  'roster.pluginNotLoaded':
-    'DSH {version} 未能加载 Tobs 频道（支持 {range}）。检查此 Profile 是否已启用 Tobs，然后重启。',
-  'roster.pluginNotLoadedUnknownDsh':
-    'Tobs 频道未加载（支持 DSH {range}）。检查此 Profile 是否已启用 Tobs，然后重启。',
   'roster.empty': '还没有 Bot。',
   'roster.empty.create': '创建第一个 Bot',
   'roster.noMatch': '没有匹配的 Bot 或频道',
@@ -369,7 +362,6 @@ export const zh = {
   'botSettings.section.voice': '语音',
   'entry.voice': '语音',
   'botSettings.section.modelPresets': '模型配置',
-  'roster.activityStale': '活动同步已中断，头像显示的是最后一次观察到的状态，正在重新连接…',
   'bot.create.httpsFallback.title': '已改用 HTTPS 导入',
   'bot.create.httpsFallback.body': '这个 SSH 地址克隆失败：',
   'bot.create.httpsFallback.now':
@@ -722,13 +714,6 @@ export const en = {
   'roster.search.clear': 'Clear search',
   'roster.new.label': 'New',
   'roster.loading': 'Loading Bots…',
-  'roster.error': 'Roster failed to load: {error}',
-  'roster.unsupportedDsh':
-    'This version of Tobs does not support DSH {version} (supported: {range}). Back up your Profile, then roll back to DSH {recovery} and restart.',
-  'roster.pluginNotLoaded':
-    'Tobs Channels did not load on DSH {version} (supported: {range}). Check that Tobs is enabled in this Profile and restart.',
-  'roster.pluginNotLoadedUnknownDsh':
-    'Tobs Channels did not load (supported: DSH {range}). Check that Tobs is enabled in this Profile and restart.',
   'roster.empty': 'No Bots yet.',
   'roster.empty.create': 'Create the first Bot',
   'roster.noMatch': 'No matching Bots or channels',
@@ -842,8 +827,6 @@ My relationship with you, established lore and topics to avoid: [fill in].
   'botSettings.section.voice': 'Voice',
   'entry.voice': 'Voice',
   'botSettings.section.modelPresets': 'Model configuration',
-  'roster.activityStale':
-    'Activity sync is interrupted. Avatars show the last observed state while reconnecting…',
   'bot.create.httpsFallback.title': 'Imported over HTTPS',
   'bot.create.httpsFallback.body': 'Cloning this SSH address failed:',
   'bot.create.httpsFallback.now':

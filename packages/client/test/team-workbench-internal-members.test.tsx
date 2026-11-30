@@ -84,9 +84,14 @@ function sent(call: ReturnType<typeof teamHost>, method: string): unknown[] {
 
 const nav = (id: string) => host.querySelector<HTMLButtonElement>(`[data-team-nav="${id}"]`);
 
+async function openMembers(call: BridgeCall): Promise<void> {
+  await act(async () => root.render(<TeamWorkbench call={call} t={zhTranslate} />));
+  await act(async () => nav('members')!.click());
+}
+
 it('shows the off state with the switch and hides internal roles and Channels', async () => {
   const call = teamHost({ enabled: false });
-  await act(async () => root.render(<TeamWorkbench call={call} t={zhTranslate} />));
+  await openMembers(call);
   expect(nav('members')?.textContent).toContain('未开启');
   expect(nav('roles')).toBeNull();
   expect(nav('channels')).toBeNull();
@@ -108,7 +113,7 @@ it('copies the invite link and shows the unset member settings defaults without 
     enabled: true,
     memberSettings: { inviteLifetimeMinutes: 10, defaultRoleId: 'member' },
   });
-  await act(async () => root.render(<TeamWorkbench call={call} t={zhTranslate} />));
+  await openMembers(call);
   const copy = host.querySelector<HTMLButtonElement>('[data-team-copy-invite]');
   expect(copy?.textContent).toBe('复制邀请链接');
   await act(async () => copy!.click());
@@ -142,7 +147,7 @@ it('copies the invite link and shows the unset member settings defaults without 
 
 it('turns internal member mode off from the settings page after confirming', async () => {
   const call = teamHost({ enabled: true });
-  await act(async () => root.render(<TeamWorkbench call={call} t={zhTranslate} />));
+  await openMembers(call);
   await act(async () =>
     host.querySelector<HTMLButtonElement>('[data-team-member-settings-open]')!.click(),
   );

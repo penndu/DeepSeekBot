@@ -1,6 +1,6 @@
 import type { createAssignmentReporting } from './reporting.js';
 import type { createAssignmentEvents } from './events.js';
-import { requireSourceEffects } from '../../purge/fence.js';
+import { requireSourceEffects } from '../../database/source-fence.js';
 import { type PersonaBotRecord } from '../../bots/persona-bot.js';
 import { type OperationalDatabaseModulePort } from '../../database/owner.js';
 import type { WorkspaceGrantStore } from '../../workspaces/grants.js';

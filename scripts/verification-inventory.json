@@ -2879,7 +2879,7 @@
       "behaviors": ["desktop.bot-call"],
       "reason": "Desktop call in Chromium with fake audio capture files: the Client's browser WebRTC (echo cancellation on) against the Host call renderer and the real Host call owner; question, long-task, camera and screen scenarios, cough discarded, reply heard, the caller's microphone level behind the call bar ripple (raised while talking, 0 when muted), second window refused, fake camera keyframes reach a sentence grid, a fake screen recording gives one keyframe per window, a system-stopped share falls back to voice, and the Host's sampled media performance (packets/s, kbps, CPU) in the call view.",
       "task": 3496,
-      "sha256": "05849debef0fdf87ed53cf13c047eb3caf875b9ed1214aa87ee953784a725552"
+      "sha256": "8c7d70920dbccc212cb28b89e632b27e59f716783365e6756c8ebd974903c950"
     },
     {
       "path": "scripts/e2e-settings-loading.mjs",

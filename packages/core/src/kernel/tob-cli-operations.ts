@@ -5,6 +5,7 @@ export interface TobManagementProposal {
   readonly patch: unknown;
   readonly expectedRevision?: number;
   readonly via?: 'cli';
+  readonly explicitApproval?: true;
 }
 
 export type PreparedTobOperation = (

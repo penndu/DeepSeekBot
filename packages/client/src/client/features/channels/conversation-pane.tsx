@@ -10,7 +10,14 @@ import type {
   ConversationState,
 } from '../../store.js';
 import { ConversationFileDropOverlay } from '../../conversation-file-drop.js';
-import type { CSSProperties, Dispatch, SetStateAction, RefCallback, MutableRefObject } from 'react';
+import type {
+  CSSProperties,
+  Dispatch,
+  SetStateAction,
+  RefCallback,
+  MutableRefObject,
+  ReactNode,
+} from 'react';
 import type { BridgeActions } from '../../actions.js';
 import type { ProfileActivity, GroupProfileActivity } from '../../bridge.js';
 import type { PersonaBotFacepileItem } from '../../avatar.js';
@@ -68,6 +75,7 @@ import type { ComposerContext } from '../../composer-shortcuts.js';
 import type { ComposerQuote } from '../../composer-draft-store.js';
 
 export function renderConversationPane({
+  connectionProgress,
   header,
   fileDrop,
   workingRows,
@@ -98,6 +106,7 @@ export function renderConversationPane({
   restoreBlocked,
   readOnlyDm,
   deletedBotDm,
+  accessNotices,
   composerDraft,
   composerEdits,
   composerSubmissions,
@@ -188,6 +197,7 @@ export function renderConversationPane({
   restoreBlocked: boolean;
   readOnlyDm: boolean;
   deletedBotDm: boolean;
+  accessNotices: boolean;
   composerDraft: ComposerTextDraft;
   composerEdits: ComposerEdits;
   composerSubmissions: ReturnType<typeof useComposerSubmissions>;
@@ -205,6 +215,7 @@ export function renderConversationPane({
   dictationPort: ReturnType<typeof useConversationDictation>;
   dictating: MutableRefObject<boolean>;
   unavailable: boolean;
+  connectionProgress: ReactNode;
   addFiles: (files: File[], selection?: { start: number; end: number }) => number | void;
   startUpload: (item: ChannelComposerUpload) => void;
   composerQuotes: ComposerQuote[];
@@ -256,6 +267,7 @@ export function renderConversationPane({
   >;
   timelineMessages: Pick<ReturnType<typeof useTimelineMessages>, 'messages' | 'displayMessages'>;
 }) {
+  const reconnectInHeader = header.channel?.type === 'dm' && !header.workspaceEnabled;
   return (
     <section ref={companionReadMount} className="bh-chat-pane" {...fileDrop.handlers}>
       <WorkingAnnouncement rows={workingRows} t={t} />
@@ -265,7 +277,11 @@ export function renderConversationPane({
           hint={t('composer.dropLimit')}
         />
       ) : null}
-      {renderConversationHeader(header)}
+      {renderConversationHeader({
+        ...header,
+        connectionProgress: reconnectInHeader ? connectionProgress : undefined,
+      })}
+      {reconnectInHeader ? null : connectionProgress}
       {profileViewOpen && channel?.type === 'group' ? (
         <GroupProfileView
           members={channelFacepile}
@@ -500,7 +516,13 @@ export function renderConversationPane({
           ) : null}
           {readOnlyDm && selectedIds === undefined ? (
             <div className="bh-bot-dm-readonly">
-              {t(deletedBotDm ? 'deletion.readOnly' : 'botDm.readOnly')}
+              {t(
+                deletedBotDm
+                  ? 'deletion.readOnly'
+                  : accessNotices
+                    ? 'privateAccess.readOnly'
+                    : 'botDm.readOnly',
+              )}
               {channel?.remoteBot === undefined
                 ? null
                 : ` · ${networkContactAvailabilityLabel(channel.remoteAvailability, t)}`}

@@ -18,7 +18,7 @@ import {
   type BridgeCall,
   type RosterBatchInput,
 } from './bridge.js';
-import { missingRosterRoute } from './host-compatibility.js';
+import { missingRosterRoute, type LocalHostCompatibility } from './host-compatibility.js';
 import {
   planSectionChannelOrder,
   sameIds,
@@ -38,7 +38,10 @@ import type { GitActions } from './actions-git.js';
 import type { ActivityActions } from './actions-activity.js';
 
 export interface RosterActions {
-  load(signal?: AbortSignal, dshVersion?: string): Promise<void | 'plugin-not-loaded'>;
+  load(
+    signal?: AbortSignal,
+    compatibility?: LocalHostCompatibility,
+  ): Promise<void | 'plugin-not-loaded'>;
   refreshRoster(signal?: AbortSignal): Promise<void>;
   createSection(name: string): Promise<RosterSection | undefined>;
   renameSection(sectionId: string, name: string): Promise<boolean>;
@@ -191,10 +194,10 @@ export function createRosterActions(
     }, scopedCall);
   };
 
-  let runningDshVersion: string | undefined;
+  let runningCompatibility: LocalHostCompatibility | undefined;
   const actions = {
-    async load(signal, dshVersion) {
-      runningDshVersion ??= dshVersion;
+    async load(signal, compatibility) {
+      runningCompatibility = compatibility ?? runningCompatibility;
       clientStore.setRosterStatus('loading', undefined);
       void refreshGit(signal);
       try {
@@ -209,9 +212,11 @@ export function createRosterActions(
         const missing = missingRosterRoute(error);
         clientStore.setRosterStatus(
           'error',
-          missing
-            ? { code: 'plugin-not-loaded', dshVersion: runningDshVersion }
-            : errorMessage(error),
+          !missing
+            ? errorMessage(error)
+            : runningCompatibility?.supported === false
+              ? { code: 'unsupported-dsh-version', dshVersion: runningCompatibility.dshVersion }
+              : { code: 'plugin-not-loaded', dshVersion: runningCompatibility?.dshVersion },
         );
         return missing ? 'plugin-not-loaded' : undefined;
       }

@@ -46,7 +46,7 @@ export function ChatTitle({
       title={name}
       subtitle={status}
       testID="bot-details-chip"
-      accessibilityLabel={[name, headerStatus.label, connectionLabel].filter(Boolean).join(', ')}
+      accessibilityLabel={[name, connectionLabel ?? headerStatus.label].filter(Boolean).join(', ')}
       accessibilityState={{ busy: connectionLabel !== undefined }}
       accessibilityHint={t.openProfile}
       disabled={bot === undefined}

@@ -1,4 +1,5 @@
 import type { HostIcon } from '@botharness/host-client/ui/design/host-look';
+import type { HostSessionProject } from '@botharness/host-protocol/host-sessions';
 
 export type SessionPlace = { hostIcon: HostIcon; hostName: string; folder?: string; path?: string };
 
@@ -11,14 +12,19 @@ export function sessionPlace({
   hostIcon,
   hostName,
   cwd,
+  project,
 }: {
   hostIcon: HostIcon;
   hostName: string;
   cwd: string | undefined;
+  project?: HostSessionProject | undefined;
 }): SessionPlace {
-  return cwd === undefined || cwd === ''
-    ? { hostIcon, hostName }
-    : { hostIcon, hostName, folder: folderName(cwd), path: cwd };
+  if (cwd === undefined || cwd === '') return { hostIcon, hostName };
+  const folder =
+    project === undefined
+      ? folderName(cwd)
+      : [project.name, project.worktree].filter(Boolean).join(' · ');
+  return { hostIcon, hostName, folder, path: cwd };
 }
 
 export function sessionPlaceLabel(title: string, place: SessionPlace | undefined): string {

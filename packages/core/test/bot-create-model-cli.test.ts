@@ -4,7 +4,7 @@ import { join } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
 import { runBotCreateCli } from '../src/cli/bot-create-cli.js';
 import { writeZip } from '../src/bots/zip-archive.js';
-import { createPersonaBotRegistry } from '../src/bots/registry.js';
+import { createPersonaBotRegistry } from '../src/features/personabots/registry-creation.js';
 import { BOT_HARNESS_SCHEMA_PLAN } from '../src/database/schema-plan.js';
 import { mountOperationalDatabase } from '../src/database/owner.js';
 import { createModelPresetStore } from '../src/models/presets.js';

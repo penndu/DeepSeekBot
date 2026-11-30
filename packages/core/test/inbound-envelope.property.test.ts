@@ -6,7 +6,7 @@ import {
   inboundEnvelopeBody,
   parseInboundEnvelope,
   inboundSessionTitle,
-} from '../src/runtime/inbound-envelope.js';
+} from '../src/prompts/inbound-envelope.js';
 import { defaultPromptText } from '../src/prompts/prompt-parts.js';
 
 const metadata = 'Source Event ID: source-1\nChannel: dm-ada\nMessage ID: message-1\n';

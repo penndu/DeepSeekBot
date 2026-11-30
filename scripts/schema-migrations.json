@@ -824,6 +824,14 @@
     "sha256": "37dd66fa4deb86f9d0f8504bbd0edb7d744d8db794ee93d5c83b095ebdfe0d79"
   },
   {
+    "id": "external-contacts",
+    "sha256": "457746381e31b643abecc76f38905d51403c961cffd7ddc2959cfee0c30c8559"
+  },
+  {
+    "id": "assignment-connector-ceiling",
+    "sha256": "504ee086deb517b0108f7e91e1fe4754dc51c1a6b93484fc9a4665dbc3dd5738"
+  },
+  {
     "id": "channels-foreign-key-indexes",
     "sha256": "dbdbd8be5bd60b5da64f81e043551db0ae50a74c0f32d29be4497b6f1bec07ba"
   },

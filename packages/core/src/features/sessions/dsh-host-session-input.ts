@@ -18,7 +18,7 @@ import type {
 import type { QuestionAnswer, QuestionItem } from '@botharness/host-protocol/wire';
 import { z } from 'zod';
 import { validQuestionAnswer } from '../../channels/user-questions.js';
-import { PRIVATE_INPUT_TOOLS } from '../../credentials/tool-contract.js';
+import { PRIVATE_INPUT_TOOLS } from '../../kernel/private-input-tools.js';
 import type { NativeSessionAttentionEntry } from '../activity/native-session-attention.js';
 import { folderName } from './workspace-sessions.js';
 

@@ -14,10 +14,6 @@ import { createPortal } from 'react-dom';
 import { Toast } from './ds/toast.js';
 import { InstantTooltipScope } from './ds/tooltip.js';
 import {
-  TOBS_DSH_RANGE,
-  TOBS_DSH_RECOVERY_VERSION,
-} from '@botharness/host-protocol/host-compatibility';
-import {
   isBotModeSortMode,
   PINNED_SORT_SCOPE_ID,
 } from '@botharness/host-client/shared/bot-mode-settings';
@@ -44,8 +40,7 @@ import {
   type CreateRequest,
 } from './bot-sidebar-types.js';
 import type { SidebarControls } from './bot-sidebar.js';
-import type { RosterHostFailure } from './host-compatibility.js';
-import type { BotHarnessTranslate } from './locale.js';
+import { ConnectionDiagnostics, type ConnectionFailure } from './connection-diagnostics.js';
 import { sidebarRoster, useVisibleChannelSelection } from './bot-sidebar-roster.js';
 import { useSidebarNavigation, renderQuickSwitcher } from './bot-sidebar-navigation.js';
 import { createSidebarRowRenderer, renderSidebarRail } from './bot-sidebar-rows.js';
@@ -72,21 +67,6 @@ import {
 const selectChannelUnread = (state: ClientState) => state.activityList.channelUnread;
 
 const fallbackShortcutBindings = new ShortcutBindings(undefined);
-
-function rosterHostFailureMessage(error: RosterHostFailure, t: BotHarnessTranslate): string {
-  return t(
-    error.code === 'unsupported-dsh-version'
-      ? 'roster.unsupportedDsh'
-      : error.dshVersion === undefined
-        ? 'roster.pluginNotLoadedUnknownDsh'
-        : 'roster.pluginNotLoaded',
-    {
-      version: error.dshVersion ?? '',
-      range: TOBS_DSH_RANGE,
-      recovery: TOBS_DSH_RECOVERY_VERSION,
-    },
-  );
-}
 
 export function useBotSidebar(
   {
@@ -386,8 +366,14 @@ export function useBotSidebar(
   });
 
   const rosterError = state.status === 'error' ? state.error : undefined;
-  const hostAlert =
-    typeof rosterError === 'object' ? rosterHostFailureMessage(rosterError, t) : undefined;
+  const failure: ConnectionFailure | undefined =
+    typeof rosterError === 'object'
+      ? rosterError
+      : rosterError !== undefined
+        ? { code: 'roster-unavailable' }
+        : state.activitySync === 'stale'
+          ? { code: 'activity-reconnecting' }
+          : undefined;
   if (!wide)
     return renderSidebarRail({
       botBySlug,
@@ -402,12 +388,10 @@ export function useBotSidebar(
       actions,
       railPinnedChannels,
       railChannels,
-      hostAlert,
+      failure,
       plainMarkdown,
     });
 
-  const rosterAlert =
-    typeof rosterError === 'string' ? t('roster.error', { error: rosterError }) : hostAlert;
   const { createSectionId, createSection } = sidebarCreationSection({ createRequest, state });
 
   const header = renderSidebarHeader({
@@ -574,11 +558,6 @@ export function useBotSidebar(
     >
       {creationDialogs}
       <span ref={publishRowCallbacks} hidden aria-hidden="true" />
-      {state.activitySync === 'stale' && typeof state.error !== 'object' ? (
-        <div className="bh-activity-stale" role="status" data-activity-stale>
-          {t('roster.activityStale')}
-        </div>
-      ) : null}
       <GitUnavailableNotice
         git={state.git}
         onInstall={() => {
@@ -599,11 +578,9 @@ export function useBotSidebar(
       {state.status === 'loading' && state.bots.length === 0 ? (
         <LoadingSkeleton kind="roster" label={t('roster.loading')} />
       ) : null}
-      {rosterAlert !== undefined ? (
-        <div className="bh-error" role="alert">
-          {rosterAlert}
-        </div>
-      ) : null}
+      {failure === undefined ? null : (
+        <ConnectionDiagnostics key={failure.code} failure={failure} t={t} />
+      )}
       {state.roster.readOnly ? <div className="bh-note">{t('roster.readOnly')}</div> : null}
       {memberFirstRun && teamMode !== undefined ? (
         <PanelEmptyState icon="hash">

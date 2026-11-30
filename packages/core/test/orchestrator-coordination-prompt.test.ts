@@ -33,6 +33,13 @@ describe('Orchestrator coordination prompt', () => {
     );
   });
 
+  it('installs Skills only through the CLI, never by writing Skill files', () => {
+    expect(role).toContain(
+      'Never write Skill files into your Memory yourself; an install only counts through deepseekbot skills add.',
+    );
+    expect(role).toContain('--review <reviewId> --confirm');
+  });
+
   it('accepts results from the report instead of redoing the work', () => {
     expect(coordination).toContain('not by rerunning or re-checking the work with your own tools');
   });

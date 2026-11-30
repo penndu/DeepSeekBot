@@ -5,11 +5,28 @@ import { createRoot } from 'react-dom/client';
 import type { ChannelListItem } from '@botharness/host-protocol/wire';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import type { RemoteHosts } from '../src/client/remote-hosts.js';
-const fixture = vi.hoisted(() => ({ sources: undefined as RemoteHosts | undefined }));
+const fixture = vi.hoisted(() => ({
+  sources: undefined as RemoteHosts | undefined,
+  workspace: false,
+}));
 vi.mock('../src/client/remote-hosts.js', async (original) => ({
   ...(await original<typeof import('../src/client/remote-hosts.js')>()),
   remoteHosts: () => fixture.sources!,
 }));
+vi.mock('../src/client/workspace.js', async (original) => {
+  const { Workspace } = await original<typeof import('../src/client/workspace.js')>();
+  const { WorkspaceContext } = await import('../src/client/workspace-context.js');
+  return {
+    Workspace: (props: import('react').ComponentProps<typeof Workspace>) =>
+      fixture.workspace ? (
+        <WorkspaceContext.Provider value={{ rail: () => null }}>
+          {props.children}
+        </WorkspaceContext.Provider>
+      ) : (
+        <Workspace {...props} />
+      ),
+  };
+});
 vi.mock('@deepseek-ai/dsh-client-ui-primitives', async () => {
   const stub = () => null;
 
@@ -34,6 +51,7 @@ vi.mock('@deepseek-ai/dsh-client-ui-primitives', async () => {
 import { FakeHost } from '../../host-client/test/fake-host.js';
 import { createActions } from '../src/client/actions.js';
 import { createDockPanelRegistry } from '../src/client/dock-panels.js';
+import { CHANNEL_BODY_PANEL } from '../src/client/channel-dock-layout.js';
 import { BotMain } from '../src/client/bot-main.js';
 import { BotModePrefs } from '../src/client/bot-mode-prefs.js';
 import { createChannelSidebarRegistry } from '../src/client/channel-sidebar.js';
@@ -60,6 +78,7 @@ beforeEach(() => {
   );
 });
 afterEach(() => {
+  fixture.workspace = false;
   vi.restoreAllMocks();
   vi.unstubAllGlobals();
   clearConversationDrafts();
@@ -72,7 +91,7 @@ async function mount(
   bots = true,
   globalProbe = false,
 ) {
-  if (globalProbe)
+  if (globalProbe || fixture.workspace)
     vi.stubGlobal('matchMedia', (query: string) => ({
       matches: query.includes('min-width'),
       media: query,
@@ -199,14 +218,24 @@ async function mount(
   const sidebar = createChannelSidebarRegistry();
   for (const entry of createChannelSidebarBuiltins(zhTranslate)) sidebar.register(entry);
   const prefs = new BotModePrefs();
-  const panels = globalProbe ? createDockPanelRegistry() : undefined;
-  panels?.register({
-    id: 'sessions',
-    title: 'Global probe',
-    icon: 'hash',
-    scope: 'global',
-    component: () => createElement('input', { 'data-global-probe': '', defaultValue: 'untouched' }),
-  });
+  const panels = globalProbe || fixture.workspace ? createDockPanelRegistry() : undefined;
+  if (fixture.workspace)
+    panels?.register({
+      id: CHANNEL_BODY_PANEL,
+      title: 'Messages',
+      icon: 'messages-circle',
+      scope: 'global',
+      component: () => null,
+    });
+  if (globalProbe)
+    panels?.register({
+      id: 'sessions',
+      title: 'Global probe',
+      icon: 'hash',
+      scope: 'global',
+      component: () =>
+        createElement('input', { 'data-global-probe': '', defaultValue: 'untouched' }),
+    });
   await act(async () =>
     root.render(
       <BotMain
@@ -519,6 +548,43 @@ it('retries hydration when reconnect happens before the earlier read settles', a
     expect(reads).toBe(2);
   } finally {
     rejectFirst(new Error('Test source closed'));
+    await view.close();
+  }
+});
+
+it.each([false, true])('shows reconnecting in the DM header (Workspace: %s)', async (workspace) => {
+  fixture.workspace = workspace;
+  const view = await mount((host) => {
+    host.channel('dm-ada').append({ id: 'retained', body: 'Retained chat content' });
+  });
+  try {
+    await view.open({ ...first, channelId: 'dm-ada', title: 'Ada b' });
+    await act(async () =>
+      vi.waitFor(() => expect(view.element.textContent).toContain('Retained chat content')),
+    );
+    await act(async () => {
+      view.hosts.b.kill();
+      await vi.waitFor(() =>
+        expect(view.sources.client('b')?.getSnapshot().connection.status).toBe('reconnecting'),
+      );
+    });
+    expect(view.element.textContent).toContain('Retained chat content');
+    expect(
+      [
+        ...view.element.querySelectorAll(
+          workspace ? '[data-dock-header] [role="status"]' : '.bh-topbar [role="status"]',
+        ),
+      ].map((status) => status.textContent),
+    ).toContain(zhTranslate('environment.reconnecting'));
+    await act(async () => {
+      view.hosts.b.restart();
+      view.sources.client('b')?.retryNow();
+      await vi.waitFor(() =>
+        expect(view.sources.client('b')?.getSnapshot().connection.status).toBe('connected'),
+      );
+    });
+    expect(view.element.textContent).not.toContain(zhTranslate('environment.reconnecting'));
+  } finally {
     await view.close();
   }
 });

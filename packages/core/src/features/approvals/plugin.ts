@@ -1,3 +1,8 @@
+import { installNativeTools } from '../../runtime/native-agent-compat.js';
+import {
+  registerChannelToolApproval,
+  requestRequiredToolApproval,
+} from './tool-approval-routing.js';
 import { toolEffects } from '../../workspaces/tool-effects.js';
 import { installNativeSearchResultGuard } from '../../workspaces/grant-native-tools.js';
 import { questionAnswerReceipts } from '../../channels/question-answer-receipts.js';
@@ -23,12 +28,7 @@ import {
   approvalTemplateInUse,
   sessionHasFullAccess,
 } from '../../workspaces/grant-execution.js';
-import {
-  ChannelToolApproval,
-  registerChannelToolApproval,
-  requestRequiredToolApproval,
-  type ToolAutoApproval,
-} from '../../workspaces/tool-approval.js';
+import { ChannelToolApproval, type ToolAutoApproval } from '../../workspaces/tool-approval.js';
 import {
   changesApprovalPolicy,
   deletesMarketplaceBot,
@@ -173,6 +173,7 @@ export function mount(
         return {
           sessionId,
           cwd,
+          installTools: installNativeTools,
           timeoutMs: core.prompts.limits(request.botSlug)['review-timeout-seconds'] * 1000,
           botName: core.registry.get(request.botSlug)?.displayName ?? request.botSlug,
           ...(typeof titles?.rename === 'function'
@@ -543,6 +544,10 @@ export function mount(
       const eachUse = execution.name === 'secret_cli' || execution.name === 'secret_mcp_connect';
       const approval = ctx.get('approval') as ApprovalService | undefined;
       const owner = core.ownership.resolve(agent.session.id);
+      const connectorRequest =
+        execution.name === 'connector_request' && owner !== undefined
+          ? core.connectors?.requestPreview(owner.botSlug, execution.arguments)
+          : undefined;
       const untrack = toolApproval.track(
         execution,
         execution.name === 'secret_mcp_connect' ? 'each-use' : 'operation',
@@ -551,6 +556,7 @@ export function mount(
         execution.name === 'bot_create' && owner !== undefined
           ? core.runtime.botCreatePreview?.(owner.botSlug, execution.arguments)
           : undefined,
+        connectorRequest === undefined ? undefined : { connectorRequest },
       );
       if (approval === undefined || untrack === undefined) {
         return {
