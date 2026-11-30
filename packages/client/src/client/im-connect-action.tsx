@@ -1,10 +1,18 @@
 import { readMessagingApps } from '@botharness/host-client/messaging';
-import { useState, type ReactElement } from 'react';
+import {
+  imConnectAccount,
+  reconnectImConnectAccount,
+} from '@botharness/host-client/im-connect-account';
+import type {
+  WireImConnectAccount,
+  WireImConnectAccountResult,
+} from '@botharness/host-protocol/wire';
+import { Fragment, useRef, useState, type ReactElement } from 'react';
 import type { BridgeActions } from './actions.js';
 import { openExternalBindingSettings } from './bot-settings-open.js';
 import { externalPlatformLabel } from './bridge-source-label.js';
 import { CreateAppForm } from './create-app-form.js';
-import { ActionButton } from './ds/action-button.js';
+import { ActionButton, ActionGroup } from './ds/action-button.js';
 import { Note } from './ds/note.js';
 import type { BotHarnessTranslate } from './locale.js';
 import { useMessageHost } from './message-host.js';
@@ -39,11 +47,18 @@ export function ImConnectAction({
   size,
   disabled,
   approve,
+  accepted,
   t,
 }: {
   actions: Pick<
     BridgeActions,
-    'appSetup' | 'messagingApps' | 'messagingIdentity' | 'requestHost' | 'toolApprovalStatus'
+    | 'appSetup'
+    | 'imConnectAccount'
+    | 'reconnectImConnectAccount'
+    | 'messagingApps'
+    | 'messagingIdentity'
+    | 'requestHost'
+    | 'toolApprovalStatus'
   >;
   botSlug: string;
   channelId: string;
@@ -52,6 +67,7 @@ export function ImConnectAction({
   size: 'sm' | 'md';
   disabled: boolean;
   approve(): void;
+  accepted(): void;
   t: BotHarnessTranslate;
 }): ReactElement {
   const messageHost = useMessageHost();
@@ -63,6 +79,13 @@ export function ImConnectAction({
   const [guided, setGuided] = useState(false);
   const [failure, setFailure] = useState(false);
   const [unbound, setUnbound] = useState(false);
+  const [accounts, setAccounts] =
+    useState<Extract<WireImConnectAccountResult, { kind: 'accounts' }>>();
+  const [moving, setMoving] =
+    useState<Extract<WireImConnectAccount, { state: 'bound-elsewhere' }>>();
+  const [retryAuthorization, setRetryAuthorization] = useState(false);
+  const [accountError, setAccountError] = useState(false);
+  const working = useRef(false);
   const mount = useMountedResource<HTMLDivElement>(
     () => () => {
       if (appSetup?.current(scope)) {
@@ -86,69 +109,190 @@ export function ImConnectAction({
       ? readMessagingApps(host)
       : (actions.messagingApps?.() ?? Promise.reject(new Error('setup-host-unavailable')));
   };
-  const begin = async () => {
+  const host = messageHost?.client ?? actions.requestHost?.();
+  const request = (selection?: { id: string; confirmMove?: true }) =>
+    host
+      ? imConnectAccount(host, channelId, messageId, selection)
+      : actions.imConnectAccount?.(channelId, messageId, selection);
+  const run = async (work: () => Promise<void>, onError: () => void) => {
+    if (working.current) return;
+    working.current = true;
     setBusy(true);
     setFailure(false);
     setUnbound(false);
+    setAccountError(false);
     try {
       await requirePending();
-      const { apps, setups } = await loadApps();
-      if (
-        apps.some(
-          (app) =>
-            app.platform === platform &&
-            app.connected &&
-            !app.unsupported &&
-            app.boundBotSlug === botSlug,
-        )
-      ) {
-        approve();
-        return;
-      }
-      if (guided) {
-        setUnbound(true);
-        return;
-      }
-      const setup = setups.find((entry) => entry.platform === platform);
-      if (dedicated && appSetup) {
-        if (setup) {
-          setDescriptor(setup);
-          return;
-        }
-        if (platform === 'qq' || platform === 'discord' || platform === 'slack') {
-          const state = await appSetup.native(platform, 'connection.status').catch(() => undefined);
-          if (state !== undefined) {
-            setNative(platform);
-            return;
-          }
-        }
-      }
-      setGuided(true);
-      if (dedicated)
-        openExternalBindingSettings(
-          document,
-          () => {},
-          () => setFailure(true),
-        );
+      await work();
     } catch {
-      setFailure(true);
+      onError();
     } finally {
+      working.current = false;
       setBusy(false);
     }
   };
+  const authorize = async () => {
+    const { setups } = await loadApps();
+    const setup = setups.find((entry) => entry.platform === platform);
+    if (dedicated && appSetup) {
+      if (setup) {
+        setDescriptor(setup);
+        return;
+      }
+      if (platform === 'qq' || platform === 'discord' || platform === 'slack') {
+        const state = await appSetup.native(platform, 'connection.status').catch(() => undefined);
+        if (state !== undefined) {
+          setNative(platform);
+          return;
+        }
+      }
+    }
+    setAccounts(undefined);
+    setGuided(true);
+    if (dedicated)
+      openExternalBindingSettings(
+        document,
+        () => {},
+        () => setFailure(true),
+      );
+  };
+  const useAccount = async (id: string, confirmMove?: true) => {
+    const result = await request(confirmMove ? { id, confirmMove } : { id });
+    if (result?.kind !== 'accepted') throw new Error('setup-request-expired');
+    accepted();
+  };
+  const begin = () =>
+    run(
+      async () => {
+        const result = await request();
+        if (result?.kind === 'accounts') {
+          const bound = result.choices.find((account) => account.state === 'bound-here');
+          if (bound && result.choices.length === 1 && !result.reuseUnavailable)
+            return useAccount(bound.id);
+          if (result.choices.length > 0 || result.reuseUnavailable) {
+            setAccounts(result);
+            return;
+          }
+        }
+        if (guided) setUnbound(true);
+        else await authorize();
+      },
+      () => setFailure(true),
+    );
+
+  const reconnect = (id: string) =>
+    run(
+      async () => {
+        const result = host
+          ? await reconnectImConnectAccount(host, channelId, messageId, id)
+          : await actions.reconnectImConnectAccount?.(channelId, messageId, id);
+        if (!result) throw new Error('setup-host-unavailable');
+        setAccounts(result);
+      },
+      () => {
+        setRetryAuthorization(true);
+        setAccountError(true);
+      },
+    );
+  const select = (id: string, confirmMove?: true) =>
+    run(
+      () => useAccount(id, confirmMove),
+      () => {
+        setMoving(undefined);
+        setAccounts(undefined);
+        setAccountError(true);
+      },
+    );
 
   return (
     <div ref={mount}>
-      <ActionButton
-        pill
-        tone="primary"
-        size={size}
-        disabled={disabled}
-        busy={busy}
-        onClick={() => void begin()}
-      >
-        {guided ? t('appSetup.checkConnection') : title}
-      </ActionButton>
+      {moving ? (
+        <ActionGroup stack>
+          <Note>{t('appSetup.moveWarning', { account: moving.name, bot: moving.botName })}</Note>
+          <ActionButton
+            pill
+            tone="danger"
+            size={size}
+            disabled={disabled || busy}
+            onClick={() => void select(moving.id, true)}
+          >
+            {t('appSetup.confirmMove')}
+          </ActionButton>
+          <ActionButton
+            pill
+            size={size}
+            disabled={disabled || busy}
+            onClick={() => setMoving(undefined)}
+          >
+            {t('common.cancel')}
+          </ActionButton>
+        </ActionGroup>
+      ) : accounts ? (
+        <ActionGroup stack>
+          {accounts.choices.map((account) => (
+            <Fragment key={account.id}>
+              {account.state === 'bound-elsewhere' ||
+              (account.state === 'disconnected' && account.botName) ? (
+                <Note>{t('appSetup.boundTo', { bot: account.botName ?? '' })}</Note>
+              ) : null}
+              <ActionButton
+                pill
+                size={size}
+                disabled={disabled || busy}
+                onClick={() => {
+                  if (account.state === 'bound-elsewhere') setMoving(account);
+                  else if (account.state === 'disconnected' || account.state === 'reconnect-only')
+                    void reconnect(account.id);
+                  else void select(account.id);
+                }}
+              >
+                {t(
+                  account.state === 'reconnect-only'
+                    ? 'appSetup.reconnectSavedAccount'
+                    : account.state === 'disconnected'
+                      ? 'appSetup.reconnectAccount'
+                      : account.state === 'bound-elsewhere'
+                        ? 'appSetup.moveAccount'
+                        : 'appSetup.useAccount',
+                  { account: account.name },
+                )}
+              </ActionButton>
+            </Fragment>
+          ))}
+          {accounts.reuseUnavailable ? <Note>{t('appSetup.reuseUnavailable')}</Note> : null}
+          {retryAuthorization ||
+          accounts.reuseUnavailable ||
+          accounts.choices.length === 0 ||
+          accounts.choices.some(
+            (account) => account.state !== 'disconnected' && account.state !== 'reconnect-only',
+          ) ? (
+            <ActionButton
+              pill
+              size={size}
+              disabled={disabled || busy}
+              onClick={() => void run(authorize, () => setFailure(true))}
+            >
+              {t(retryAuthorization ? 'appSetup.reauthorize' : 'appSetup.connectNew')}
+            </ActionButton>
+          ) : null}
+        </ActionGroup>
+      ) : (
+        <ActionButton
+          pill
+          tone="primary"
+          size={size}
+          disabled={disabled}
+          busy={busy}
+          onClick={() => void begin()}
+        >
+          {guided ? t('appSetup.checkConnection') : title}
+        </ActionButton>
+      )}
+      {accountError ? (
+        <Note>
+          {t(retryAuthorization ? 'appSetup.reconnectFailed' : 'appSetup.accountChanged')}
+        </Note>
+      ) : null}
       {guided ? <Note>{t(`appSetup.guided.${platform}`)}</Note> : null}
       {unbound ? <Note>{t('appSetup.bindInSettings')}</Note> : null}
       {failure && !descriptor ? <Note>{t('appSetup.connectionFailed')}</Note> : null}

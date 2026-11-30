@@ -7,6 +7,7 @@ import type { ShellPrefixApproval } from '@botharness/host-protocol/wire';
 import { shellApprovalInput, shellApprovalSuggestions } from './shell-approval-prefix.js';
 import {
   commitShellPrefixDecision,
+  toolApprovalInput as inputOf,
   toolApprovalPolicy,
   type ToolApprovalPolicyOptions,
 } from './tool-approval-policy.js';
@@ -60,15 +61,6 @@ function callKey(sessionId: string, callId: string): string {
 
 function bounded(set: Set<string>, limit: number): void {
   while (set.size > limit) set.delete(set.values().next().value!);
-}
-
-function inputOf(execution: ToolExecution): string | undefined {
-  try {
-    const input = JSON.stringify(execution.arguments, null, 2);
-    return typeof input === 'string' && input.length > 0 ? input : undefined;
-  } catch {
-    return undefined;
-  }
 }
 
 export class ChannelToolApproval {
@@ -140,6 +132,7 @@ export class ChannelToolApproval {
       authorizationScope?: () => string;
       origin?: ToolApprovalOrigin;
       connectorRequest?: TrackedCall['connectorRequest'];
+      beforeApprove?: TrackedCall['beforeApprove'];
     },
   ): (() => void) | undefined {
     const agent = execution.agent;
@@ -179,6 +172,7 @@ export class ChannelToolApproval {
       ...(device === undefined ? {} : { device }),
       ...(botCreatePreview === undefined ? {} : { botCreatePreview }),
       ...(options?.connectorRequest && { connectorRequest: options.connectorRequest }),
+      ...(options?.beforeApprove && { beforeApprove: options.beforeApprove }),
     };
     tracked.scopeKey = this.#currentScope(tracked, owner)!;
     this.#tracked.set(key, tracked);
@@ -604,6 +598,7 @@ export class ChannelToolApproval {
       rule?: { kind: ToolApprovalRule['kind']; scopeKey: string; authorized(): boolean };
       onRuleSaved?(rule: ToolApprovalRule): void;
     },
+    prepare?: (stillPending: () => boolean) => Promise<void>,
   ): Promise<boolean> {
     const pending = this.#pending.get(messageId);
     if (
@@ -702,6 +697,16 @@ export class ChannelToolApproval {
         return false;
       }
       if (this.#explicitRuleRequired(tracked) && outcome === 'allowed-always-all') return false;
+      const stillPending = () =>
+        this.#pending.get(messageId) === pending &&
+        Date.parse(pending.notice.expiresAt) > Date.now() &&
+        this.validAfterDecision(tracked.agent, tracked.callId);
+      if (outcome === 'allowed-once' && (prepare || tracked.beforeApprove)) {
+        if (external || !stillPending()) return false;
+        if (prepare) await prepare(stillPending);
+        else if (tracked.beforeApprove && !(await tracked.beforeApprove(human))) return false;
+        if (!stillPending()) return false;
+      }
       const kind: ToolApprovalRule['kind'] | undefined = eachUse
         ? undefined
         : outcome === 'allowed-always-tool'
@@ -772,7 +777,9 @@ export class ChannelToolApproval {
       if (
         (await this.#channels.appendMessage(human, pending.channelId, decision, undefined, () => {
           this.approvals?.requireRequest(human, pending.channelId, messageId);
-          return true;
+          return (
+            outcome !== 'allowed-once' || (!prepare && !tracked.beforeApprove) || stillPending()
+          );
         })) === undefined
       ) {
         if (rule !== undefined) this.#rules?.revoke(botSlug, rule.id);

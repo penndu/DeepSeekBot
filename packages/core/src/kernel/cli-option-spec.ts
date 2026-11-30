@@ -125,6 +125,7 @@ export const HOST_ADMIN_OPTIONS = {
 } as const;
 
 export const IM_OPTIONS = {
+  reconnect: { type: 'boolean' },
   'credentials-stdin': { type: 'boolean' },
   'verification-stdin': { type: 'boolean' },
   wait: { type: 'boolean' },

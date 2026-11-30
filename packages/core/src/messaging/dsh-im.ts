@@ -57,13 +57,14 @@ export function createDshImProvider(
       allOpaqueAccounts.set(ref, info.account.fingerprint);
     else allOpaqueAccounts.delete(ref);
   };
-  const describe = async (ref: string) => {
+  const describe = async (ref: string, onDisconnected?: () => void) => {
     let info;
     try {
       info = await host.describeBot(ref);
     } catch (error) {
       const code =
         error !== null && typeof error === 'object' && 'code' in error ? error.code : undefined;
+      if (code === 'bot-not-connected' || code === 'account-unverified') onDisconnected?.();
       throw new MessagingError(
         code === 'account-changed' ? 'rebind-required' : 'provider-unavailable',
       );
@@ -88,6 +89,12 @@ export function createDshImProvider(
         ? { contactWorkspaceId: info.account.teamId }
         : {}),
       connected: info.connected,
+      ...(typeof host.consumeInbound !== 'function' ||
+      typeof host.replyChecked !== 'function' ||
+      !has('exclusive-text-consumer') ||
+      !has('reply-text-checked')
+        ? { reuseUnsupported: true as const }
+        : {}),
       ...(features.postSupportFlag
         ? {
             postSupported:
@@ -133,6 +140,22 @@ export function createDshImProvider(
         ...(receiveScope === undefined ? {} : { receiveScope }),
       };
     });
+  const inventory = async () => {
+    const bots = (await host.listBots()).filter((bot) => bot.channel === platform);
+    const reconnectOnly: string[] = [];
+    const result = await Promise.allSettled(
+      bots.map(({ botId }) =>
+        describe(botId, () => {
+          if (typeof host.consumeInbound === 'function' && typeof host.replyChecked === 'function')
+            reconnectOnly.push(botId);
+        }),
+      ),
+    );
+    return {
+      accounts: result.flatMap((item) => (item.status === 'fulfilled' ? [item.value] : [])),
+      reconnectOnly,
+    };
+  };
   return {
     id: `dsh-im/${platform}`,
     ...(host.setupVersion === 1 && typeof host.describeSetup === 'function' && profile.setup
@@ -157,10 +180,9 @@ export function createDshImProvider(
         }
       : {}),
     async accounts() {
-      const bots = (await host.listBots()).filter((bot) => bot.channel === platform);
-      const result = await Promise.allSettled(bots.map((bot) => describe(bot.botId)));
-      return result.flatMap((item) => (item.status === 'fulfilled' ? [item.value] : []));
+      return (await inventory()).accounts;
     },
+    accountInventory: inventory,
     targets,
     ...(features.reactions &&
     host.reactionVersion === 1 &&

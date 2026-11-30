@@ -5,7 +5,7 @@ import type { ChannelToolApproval } from '../../workspaces/tool-approval.js';
 import { IM_CONFIGURATION, IM_SETTINGS, imPlatformInfo } from './im-catalog.js';
 
 const description =
-  'For an explicit request to connect an external messaging account, open the Owner’s setup card for a platform from connector_catalog. The Owner uses the existing QR, verification code or credentials form. Never ask for secrets in chat or implement a protocol.';
+  'For an explicit request to connect an external messaging account, open the Owner’s setup card for a platform from connector_catalog. The Owner can reuse a connected account or authorize a new one. Never ask for secrets in chat or implement a protocol.';
 
 const parameters = {
   platform: {
@@ -23,7 +23,8 @@ export interface ImConnectRuntime {
   channels: Pick<BotHarnessCore['channels'], 'get'>;
   registry: Pick<BotHarnessCore['registry'], 'get'>;
   team: Pick<BotHarnessCore['team'], 'ownerContext'>;
-  externalMessaging: Pick<BotHarnessCore['externalMessaging'], 'apps' | 'setups' | 'snapshot'>;
+  externalMessaging: Pick<BotHarnessCore['externalMessaging'], 'apps' | 'setups' | 'snapshot'> &
+    Partial<Pick<BotHarnessCore['externalMessaging'], 'appInventory'>>;
 }
 
 export function imConnectTool({
@@ -65,6 +66,7 @@ export function imConnectTool({
       if (
         !origin ||
         channel?.type !== 'dm' ||
+        channel.humanParticipants !== undefined ||
         channel.botSlug !== botSlug ||
         (channel.dmHumanId ?? botOwner) !== ownerId ||
         botOwner !== ownerId
@@ -86,6 +88,18 @@ export function imConnectTool({
         {
           origin,
           requireExplicitApproval: true,
+          async beforeApprove(human) {
+            if (human.caller === 'bot' || human.humanId !== core.team.ownerContext().humanId)
+              return false;
+            return (await core.externalMessaging.apps()).some(
+              (account) =>
+                account.platform === platform &&
+                account.connected &&
+                !account.unsupported &&
+                !account.bindingMismatch &&
+                account.boundBotSlug === botSlug,
+            );
+          },
         },
       );
       if (!untrack) return result('setup-unavailable', retry);
@@ -104,6 +118,7 @@ export function imConnectTool({
             app.platform === platform &&
             app.connected &&
             !app.unsupported &&
+            !app.bindingMismatch &&
             app.boundBotSlug === botSlug,
         );
         if (accounts.length === 0)
@@ -126,7 +141,7 @@ export function imConnectTool({
         return JSON.stringify({
           status: 'connected',
           ...info,
-          accounts: accounts.map(({ name }) => name),
+          accountCount: accounts.length,
           groups,
           next: info.steps[2],
         });

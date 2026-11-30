@@ -1,4 +1,5 @@
 import { randomUUID } from 'node:crypto';
+import type { ToolExecution } from '@deepseek-ai/dsh-tools';
 import type { ShellPrefixApproval } from '@botharness/host-protocol/wire';
 import type { ChannelStore } from '../channels/store.js';
 import type { HumanContext } from '../humans/context.js';
@@ -19,6 +20,15 @@ export type ToolApprovalPolicyOptions = {
   standingRule?: 'none' | 'ordinary' | 'explicit';
   reviewer?: boolean;
 };
+
+export function toolApprovalInput(execution: Pick<ToolExecution, 'arguments'>): string | undefined {
+  try {
+    const input = JSON.stringify(execution.arguments, null, 2);
+    return typeof input === 'string' && input.length > 0 ? input : undefined;
+  } catch {
+    return undefined;
+  }
+}
 
 export function toolApprovalPolicy(
   tracked: TrackedCall,

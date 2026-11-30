@@ -194,6 +194,7 @@ Usage:
   tobs im-bind <id> --app <app-id>
   tobs im-unbind <id> --app <app-id>
   tobs im-reconnect <id> --app <app-id>
+  tobs im-setup-account <channel> --message-id <card-id> [--app <selection-id> [--reconnect|--confirm]]
   tobs im-status <id> [--read-mode saved|status]
   tobs im-connections [--read-mode saved|status]
   tobs channel-connect <channel> --bot <id> --conversation <external-id> [--app <app-id>]

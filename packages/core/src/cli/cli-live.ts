@@ -225,6 +225,11 @@ export const LIVE_COMMANDS = [
     description: 'remove a token IM app from the Provider',
   },
   { command: 'im-bind', description: 'bind a connected IM app to a Bot' },
+  {
+    command: 'im-setup-account',
+    description:
+      'list or select accounts on an Owner IM setup card; --confirm moves the account from its current Bot',
+  },
   { command: 'im-unbind', description: 'unbind an IM app from a Bot' },
   {
     command: 'im-reconnect',

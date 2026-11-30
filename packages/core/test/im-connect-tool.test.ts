@@ -22,6 +22,37 @@ const account: MessagingApp = {
 };
 
 describe('external messaging search', () => {
+  it.each(['qq', 'weixin', 'feishu', 'discord', 'slack'] as const)(
+    'guides the Owner through each saved account state for %s',
+    (platform) => {
+      const app = { ...account, platform, providerId: `dsh-im/${platform}` };
+      const { boundBotSlug: _boundBotSlug, bindingId: _bindingId, ...unbound } = app;
+      const read = (apps: MessagingApp[]) =>
+        imCatalogFor({ query: 'IM', apps, setups: [], botSlug: 'tob' }).find(
+          (entry) => entry.id === platform,
+        );
+      const cases = [
+        { apps: [], state: 'none', next: /im_connect/ },
+        { apps: [app], state: 'bound-here', next: /Already connected/ },
+        {
+          apps: [unbound],
+          state: 'available',
+          next: /reuse/i,
+        },
+        {
+          apps: [{ ...app, boundBotSlug: 'another-bot' }],
+          state: 'bound-elsewhere',
+          next: /confirm/i,
+        },
+        { apps: [{ ...app, connected: false }], state: 'disconnected', next: /reconnect/i },
+      ];
+      for (const { apps, state, next } of cases) {
+        const entry = read(apps);
+        expect(entry).toMatchObject({ state, next: expect.stringMatching(next) });
+        expect(JSON.stringify(entry)).not.toMatch(/private-|QA WeChat|another-bot/);
+      }
+    },
+  );
   it('does not return platform results for unrelated app searches', () => {
     expect(
       imCatalogFor({ query: 'check my email', apps: [account], setups: [], botSlug: 'tob' }),
@@ -175,10 +206,10 @@ describe('IM setup approval', () => {
     const result = await state.execute();
     expect(JSON.parse(result)).toMatchObject({
       status: 'connected',
-      accounts: ['QA WeChat'],
+      accountCount: 1,
       groups: [],
     });
-    expect(result).not.toMatch(/private-|secret-sentinel/);
+    expect(result).not.toMatch(/private-|secret-sentinel|QA WeChat/);
     expect(state.approval.track).toHaveBeenCalledWith(
       expect.objectContaining({ arguments: { platform: 'weixin' } }),
       'each-use',

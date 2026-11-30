@@ -4,6 +4,7 @@ import { createRoot } from 'react-dom/client';
 import { describe, expect, it, vi } from 'vitest';
 import { zhTranslate } from '../src/client/locale.js';
 import { ProviderAppSetup } from '../src/client/provider-app-setup.js';
+import type { WireImConnectAccount } from '@botharness/host-protocol/wire';
 import type { ChannelMessage } from '../src/client/store.js';
 import { ToolApprovalCard } from '../src/client/tool-approval-card.js';
 import { resourceEvents } from './resource-events-fixture.js';
@@ -182,78 +183,97 @@ it('shows the content without decision buttons to someone who can see but not de
   }
 });
 
-it('finishes the pending Lark request when Connect is clicked after reopening an already bound setup', async () => {
-  Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
-  const container = document.createElement('div');
-  const root = createRoot(container);
-  const live = resourceEvents();
-  const providerCall = vi.fn();
-  const actions = {
-    appSetup: new ProviderAppSetup({ call: providerCall }),
-    toolApprovalStatus: vi.fn(async () => 'pending' as const),
-    decideToolApproval: vi.fn(async () => undefined),
-    messagingIdentity: vi.fn(),
-    messagingApps: vi.fn(async () => ({
-      apps: [
-        {
-          providerId: 'dsh-im/feishu',
-          ref: 'lark-qa',
-          platform: 'feishu',
-          name: 'Lark QA',
-          fingerprint: 'a'.repeat(64),
-          connected: true,
-          boundBotSlug: 'ada',
-        },
-      ],
-      setups: [
-        {
-          version: 1 as const,
-          platform: 'feishu' as const,
-          kind: 'credentials' as const,
-          endpoint: 'dsh-im/app-setup' as const,
-          providerId: 'dsh-im/feishu',
-        },
-      ],
-    })),
-  };
-  const message: ChannelMessage = {
-    id: 'lark-setup',
-    at: '2026-11-29T00:00:00Z',
-    author: { kind: 'bot', slug: 'ada' },
-    body: 'Connect Lark',
-    toolApprovalRequest: {
-      role: 'orchestrator',
-      sessionId: 'session',
-      callId: 'call',
-      toolName: 'im_connect',
-      cwd: '/qa',
-      input: '{"platform":"feishu"}',
-    },
-  };
-  const connect = () =>
-    [...container.querySelectorAll('button')].find(
-      (button) => button.textContent === '连接 Lark/飞书',
-    );
-  try {
-    await act(async () => {
-      root.render(
-        createElement(ToolApprovalCard, { message, actions, hostScoped: true, t: zhTranslate }),
-      );
-    });
-    expect(actions.decideToolApproval).not.toHaveBeenCalled();
-    expect(connect()?.disabled).toBe(false);
-    await act(async () => connect()?.click());
-    expect(actions.messagingApps).toHaveBeenCalledTimes(1);
-    expect(actions.decideToolApproval).toHaveBeenCalledExactlyOnceWith(
-      'dm-ada',
-      message.id,
-      'allowed-once',
-    );
-    expect(actions.messagingIdentity).not.toHaveBeenCalled();
-    expect(providerCall).not.toHaveBeenCalled();
-    expect(connect()).toBeUndefined();
-  } finally {
-    await act(async () => root.unmount());
-    live.dispose();
-  }
-});
+it.each(['bound-here', 'available', 'bound-elsewhere', 'disconnected'] as const)(
+  'drives the Lark setup card with a %s fixture account',
+  async (state) => {
+    Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
+    const container = document.createElement('div');
+    const root = createRoot(container);
+    const live = resourceEvents();
+    const providerCall = vi.fn();
+    const account = { id: 'choice-id', identity: 'identity-id', name: 'Lark QA' };
+    const choices: WireImConnectAccount[] = [
+      state === 'bound-elsewhere'
+        ? { ...account, state, botName: 'Previous Bot' }
+        : state === 'disconnected'
+          ? { ...account, state, accountRef: 'fixture' }
+          : { ...account, state },
+    ];
+    const actions = {
+      appSetup: new ProviderAppSetup({ call: providerCall }),
+      toolApprovalStatus: vi.fn(async () => 'pending' as const),
+      decideToolApproval: vi.fn(async () => undefined),
+      messagingIdentity: vi.fn(),
+      imConnectAccount: vi.fn(
+        async (
+          _channel: string,
+          _message: string,
+          selection?: { id: string; confirmMove?: true },
+        ) =>
+          selection
+            ? { kind: 'accepted' as const }
+            : { kind: 'accounts' as const, platform: 'feishu', choices, reuseUnavailable: false },
+      ),
+      reconnectImConnectAccount: vi.fn(async () => {
+        throw new Error('fixture disconnected');
+      }),
+    };
+    const message: ChannelMessage = {
+      id: 'lark-setup',
+      at: '2026-11-29T00:00:00Z',
+      author: { kind: 'bot', slug: 'ada' },
+      body: 'Connect Lark',
+      toolApprovalRequest: {
+        role: 'orchestrator',
+        sessionId: 'session',
+        callId: 'call',
+        toolName: 'im_connect',
+        cwd: '/qa',
+        input: '{"platform":"feishu"}',
+      },
+    };
+    const button = (label: string) =>
+      [...container.querySelectorAll('button')].find((button) => button.textContent === label);
+    const connect = () => button('连接 Lark/飞书');
+    try {
+      await act(async () => {
+        root.render(
+          createElement(ToolApprovalCard, { message, actions, hostScoped: true, t: zhTranslate }),
+        );
+      });
+      expect(actions.decideToolApproval).not.toHaveBeenCalled();
+      expect(connect()?.disabled).toBe(false);
+      await act(async () => connect()?.click());
+      if (state === 'available') {
+        expect(button('连接新账号')).toBeDefined();
+        await act(async () => button('使用 Lark QA')?.click());
+      }
+      if (state === 'bound-elsewhere') {
+        await act(async () => button('换绑 Lark QA')?.click());
+        expect(container.textContent).toContain('Previous Bot 将不再收到这个账号的消息');
+        expect(actions.imConnectAccount).toHaveBeenCalledTimes(1);
+        await act(async () => button('确认换绑')?.click());
+      }
+      if (state === 'disconnected') {
+        expect(button('重新授权')).toBeUndefined();
+        await act(async () => button('重连 Lark QA')?.click());
+        expect(actions.reconnectImConnectAccount).toHaveBeenCalledOnce();
+        expect(button('重新授权')).toBeDefined();
+        expect(actions.imConnectAccount).toHaveBeenCalledTimes(1);
+      } else {
+        expect(actions.imConnectAccount).toHaveBeenLastCalledWith(
+          'dm-ada',
+          message.id,
+          state === 'bound-elsewhere' ? { id: account.id, confirmMove: true } : { id: account.id },
+        );
+      }
+      expect(actions.decideToolApproval).not.toHaveBeenCalled();
+      expect(actions.messagingIdentity).not.toHaveBeenCalled();
+      expect(providerCall).not.toHaveBeenCalled();
+      expect(connect()).toBeUndefined();
+    } finally {
+      await act(async () => root.unmount());
+      live.dispose();
+    }
+  },
+);
