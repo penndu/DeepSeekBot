@@ -4,7 +4,13 @@ import { tmpdir } from 'node:os';
 import { dirname, join, posix, resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 
-import { INVENTORY_PATH, isVerifierConfig, readTree, verifierEntries } from './verifier.mjs';
+import {
+  INVENTORY_PATH,
+  isVerifierConfig,
+  readTree,
+  traceVerifier,
+  verifierEntries,
+} from './verifier.mjs';
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '../..');
 const PRELOAD = pathToFileURL(join(dirname(fileURLToPath(import.meta.url)), 'verifier-trace.mjs'));
@@ -82,9 +88,9 @@ export async function traceCommands(commands, root = ROOT) {
   }
 }
 
-export function inventoryProblems({ trace, inventory, tracked }) {
+export function inventoryProblems({ trace, inventory, tracked, traced = [] }) {
   const problems = [];
-  const executed = new Set(inventory.executed);
+  const executed = new Set([...inventory.executed, ...traced]);
   const inputs = new Set(inventory.inputs);
   const records = new Set(inventory.records);
   const spawns = new Set(inventory.spawns);
@@ -102,7 +108,7 @@ export function inventoryProblems({ trace, inventory, tracked }) {
   for (const name of trace.untraced ?? [])
     if (name !== 'git') problems.push(`child ran outside the trace: ${name}`);
   for (const command of trace.shell ?? []) problems.push(`shell command in a check: ${command}`);
-  for (const path of [...executed, ...inputs, ...records])
+  for (const path of [...inventory.executed, ...inputs, ...records])
     if (!tracked.has(path)) problems.push(`listed but not tracked: ${path}`);
   return problems.sort();
 }
@@ -153,6 +159,10 @@ export function trackedFiles(root = ROOT) {
   return readTree(root, 'HEAD').paths;
 }
 
+export function tracedFiles(inventory, root = ROOT) {
+  return traceVerifier(readTree(root, 'HEAD'), inventory).files;
+}
+
 export function readInventoryFile(root = ROOT) {
   return JSON.parse(readFileSync(join(root, INVENTORY_PATH), 'utf8'));
 }
@@ -195,7 +205,8 @@ async function main(mode, rest) {
       .sort();
     writeFileSync(join(ROOT, INVENTORY_PATH), `${JSON.stringify(inventory, null, 2)}\n`);
   }
-  const problems = inventoryProblems({ trace, inventory, tracked });
+  const traced = tracedFiles(inventory);
+  const problems = inventoryProblems({ trace, inventory, tracked, traced });
   report(problems, `Verifier inventory matches ${String(trace.exec.size)} executed files`);
 }
 

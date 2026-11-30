@@ -38,7 +38,7 @@ gate status <pr> [--json]
   The gate reads all of these rules from `main`, not from the PR.
 
 - **`unresolved verifier input` drops every PR.** A drop reason that starts this way means the gate can't trace a check on `main`. Fix `main`. Requeueing doesn't help.
-- **Keep the inventory current.** If you add or change a check, run `node scripts/gate/verifier-inventory.mjs --write` and then `--check`, with an up-to-date `origin/main`. Add new policy data files to `inputs` by hand. Add to `records` only with Vain's approval.
+- **Keep the inventory current.** A script that a check imports with a static path needs no entry: the gate traces it. If the inventory test reports an unlisted file, run `node scripts/gate/verifier-inventory.mjs --write` and then `--check`, with an up-to-date `origin/main`. Add new policy data files to `inputs` by hand. Add to `records` only with Vain's approval.
 - **After upgrading oxlint, oxfmt, TypeScript or pnpm:** run `pnpm lint`, `pnpm format:check` and `pnpm typecheck` under `strace -f -qq -s 4096 -e trace=file -o <log>` in the gate image, in a checkout at `/w/repo`. Then run `node scripts/gate/verifier-inventory.mjs --strace /w/repo <log>...`. It fails on any configuration lookup that no rule guards.
 - **Guardrail paths go through Vain.** The gate drops a PR that touches human merge guardrail paths (the `oneWayDoor` areas in `scripts/ci-plan.mjs`, including the gate itself) or carries `needs-human`. Pre-merge Evidence (#5772) will let permission changes through once it exists. Until then, Vain lands them the existing way.
 

@@ -6,6 +6,7 @@ import {
   readInventoryFile,
   traceCommands,
   tracedCommands,
+  tracedFiles,
   trackedFiles,
 } from '../gate/verifier-inventory.mjs';
 import { readTree, traceVerifier } from '../gate/verifier.mjs';
@@ -36,6 +37,15 @@ describe('inventory problems', () => {
         spawn: ['git'],
       }),
     ).toEqual([]);
+  });
+
+  it('accepts unlisted code that the static trace already guards', () => {
+    const trace = { exec: new Set(['packages/x/src/a.ts', 'scripts/a.mjs']) };
+    const traced = ['packages/x/src/a.ts'];
+    expect(inventoryProblems({ tracked, inventory: listed, trace, traced })).toEqual([]);
+    expect(inventoryProblems({ tracked, inventory: listed, trace })).toEqual([
+      'executed but not listed: packages/x/src/a.ts',
+    ]);
   });
 
   it('reports unlisted code, data, programs, shells and untraced children', () => {
@@ -84,6 +94,7 @@ it(
     const { trace, failures } = await traceCommands(tracedCommands());
     expect(failures).toEqual([]);
     expect(trace.exec.size).toBeGreaterThan(50);
-    expect(inventoryProblems({ trace, inventory, tracked: trackedFiles() })).toEqual([]);
+    const traced = tracedFiles(inventory);
+    expect(inventoryProblems({ trace, inventory, traced, tracked: trackedFiles() })).toEqual([]);
   },
 );
