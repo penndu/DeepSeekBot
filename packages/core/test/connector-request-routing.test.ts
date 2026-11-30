@@ -1,7 +1,13 @@
 import { Context } from '@deepseek-ai/cordis';
 import { AgentRegistry } from '@deepseek-ai/dsh-agent';
 import { AgentLoop } from '@deepseek-ai/dsh-agent-loop';
-import { LlmAdapter, LlmRuntime, ToolCallId, type StreamChunk } from '@deepseek-ai/dsh-llm';
+import {
+  LlmAdapter,
+  LlmRuntime,
+  ToolCallId,
+  type GenerateOptions,
+  type StreamChunk,
+} from '@deepseek-ai/dsh-llm';
 import { SandboxPolicyService } from '@deepseek-ai/dsh-sandbox-policy';
 import { SessionId, SessionStore } from '@deepseek-ai/dsh-session';
 import { SessionProjectionRegistry } from '@deepseek-ai/dsh-session-projection';
@@ -27,16 +33,18 @@ afterEach(async () => {
 });
 
 class RequestModel extends LlmAdapter {
-  calls: Array<() => { id: string; name: string; args: unknown }> = [];
+  calls: Array<
+    (options: GenerateOptions) => { id: string; name: string; args: unknown } | undefined
+  > = [];
   beforeCall?: () => Promise<void>;
 
   override async resolveModel(provider: string, id: string) {
     return { provider, id, name: id, context: { contextWindow: 200_000 } };
   }
 
-  override async *stream(): AsyncGenerator<StreamChunk> {
+  override async *stream(options: GenerateOptions): AsyncGenerator<StreamChunk> {
     await this.beforeCall?.();
-    const call = this.calls.shift()?.();
+    const call = this.calls.shift()?.(options);
     const block = call
       ? {
           type: 'tool-call' as const,
@@ -60,7 +68,7 @@ it.each(['Lark', 'Group'] as const)(
       ordinaryRole: true,
       recordReplies: true,
     });
-    lark.allowConversation('oc_second');
+    lark.allowConversation('oc_second', 'ou_bob');
     const entered = Promise.withResolvers<void>();
     const proceed = Promise.withResolvers<void>();
     model.beforeCall = () => {
@@ -88,7 +96,7 @@ it.each(['Lark', 'Group'] as const)(
       const sessionId = core.runtime.currentOrchestratorSessionId('ada');
       if (!sessionId) throw new Error('Missing live Session');
       const earlier = core.runtime.turnSourceEventIds('ada', sessionId) ?? [];
-      await lark.text('Second conversation', undefined, undefined, 'oc_second');
+      await lark.text('Second conversation', undefined, 'ou_bob', 'oc_second');
       await vi.waitFor(() =>
         expect(core.runtime.turnSourceEventIds('ada', sessionId)?.length).toBeGreaterThan(
           earlier.length,
@@ -200,8 +208,9 @@ function expectGrant(state: Fixture, sessionId: string, choice: Choice) {
   if (choice === 'deny') {
     expect(result).toMatchObject({ isError: true });
   } else {
-    const text = result.content.map((part) => (part.type === 'text' ? part.text : '')).join('');
-    expect(JSON.parse(text)).toMatchObject(
+    const first = result.content[0];
+    if (first?.type !== 'text') throw new Error('Missing App connection result');
+    expect(JSON.parse(first.text)).toMatchObject(
       choice === 'once' ? { granted: true, duration: 'once' } : { granted: true },
     );
   }
@@ -227,12 +236,27 @@ it.each<Choice>(['once', 'persistent', 'deny'])(
     core.team.bots.setVisibility(owner, 'ada', { kind: 'public', audience: { kind: 'everyone' } });
     const group = core.channels.createGroup(owner, { name: 'Group', members: ['ada'] });
     core.team.channelAccess.addMember(owner, group.id, member.humanId);
-    if (choice !== 'deny')
-      model.calls.push(() => ({
+    model.calls.push((options) => {
+      const result = options.messages.find(
+        (message) => message.role === 'tool' && message.toolCallId === 'request',
+      );
+      const statusHandled = result?.content.some(
+        (part) => part.type === 'text' && part.text.includes('Do not repeat that status.'),
+      );
+      if (statusHandled && choice === 'deny') return undefined;
+      return {
         id: 'reply',
         name: 'bot_send_message',
-        args: { channel_id: group.id, body: 'Continuing in the Group.' },
-      }));
+        args: {
+          channel_id: group.id,
+          body: statusHandled
+            ? 'Continuing in the Group.'
+            : choice === 'deny'
+              ? 'The Owner declined. I can’t access the account.'
+              : 'I sent the access request to the Owner.',
+        },
+      };
+    });
     await core.channels.appendMessage(member, group.id, {
       id: 'group-source',
       at: new Date().toISOString(),
@@ -288,7 +312,16 @@ it.each<Choice>(['once', 'persistent', 'deny'])(
       });
       await core.runtime.whenIdle();
       expectGrant(state, card.sessionId, choice);
-      expect(core.channels.readMessages(group.id)).toContainEqual(
+      const finished = core.channels.readMessages(group.id);
+      expect(
+        finished.filter((message) => message.body === 'I sent the access request to the Owner.'),
+      ).toHaveLength(1);
+      expect(
+        finished.filter(
+          (message) => message.body === 'The Owner declined. I can’t access the account.',
+        ),
+      ).toHaveLength(choice === 'deny' ? 1 : 0);
+      expect(finished).toContainEqual(
         expect.objectContaining({
           body:
             choice === 'deny'

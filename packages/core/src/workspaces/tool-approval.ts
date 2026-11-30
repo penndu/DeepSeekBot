@@ -39,6 +39,7 @@ import type {
   TrackedCall,
 } from './tool-approval-types.js';
 import { toolEffects } from './tool-effects.js';
+import { connectorRequestOriginStatus } from './connector-request-status.js';
 
 export type {
   AutoRejectionOverrideResult,
@@ -411,10 +412,7 @@ export class ChannelToolApproval {
     pending.timer.unref();
     this.#pending.set(message.id, pending);
     request.signal?.addEventListener('abort', pending.abort, { once: true });
-    const reply = (status: 'sent' | 'denied', body: string) =>
-      origin?.replyToOrigin?.(`connector-request-${message.id}-${status}`, body).catch(() => {
-        this.#attention?.warn('Connector request status could not be sent to the originating chat');
-      });
+    const reply = connectorRequestOriginStatus(tracked, origin, message.id, this.#attention?.warn);
     let wait: AssignmentApprovalWaitLease | undefined;
     try {
       if (tracked.role === 'assignment')
@@ -429,11 +427,10 @@ export class ChannelToolApproval {
         pending.committed = true;
         this.#publishAttention(pending.botSlug);
         this.#publishNotice(pending, 'pending');
-        if (origin?.replyToOrigin) await reply('sent', 'I sent the access request to the Owner.');
+        await reply('sent');
       }
       const outcome = await answer;
-      if (outcome === 'rejected' && origin?.replyToOrigin)
-        await reply('denied', 'The Owner declined. I can’t access the account.');
+      if (outcome === 'rejected') await reply('denied');
       await wait?.resume();
       return outcome;
     } catch {
@@ -922,6 +919,9 @@ export class ChannelToolApproval {
 
   takeReviewRejection(_sessionId: string, _callId: string): string | undefined {
     return undefined;
+  }
+  connectorStatus(sessionId: string, callId: string) {
+    return this.#tracked.get(callKey(sessionId, callId))?.connectorStatus;
   }
 
   rule(botSlug: string, ruleId: string): ToolApprovalRule | undefined {

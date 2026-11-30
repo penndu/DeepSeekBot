@@ -123,13 +123,14 @@ export function createRuntimeInputs(ports: RuntimeInputPorts) {
       ? origin
       : {
           ...origin,
-          async replyToOrigin(id, body) {
+          replyToOrigin(id, body) {
             if (
               ports.turnSources.get(owner.botSlug) === turn &&
               turn.steeredChannelIds.size === 0 &&
               connectorStatusSource(turn.acceptedEventIds)?.['source_event_id'] === sourceEventId
             )
-              await reply(id, body);
+              return reply(id, body);
+            return undefined;
           },
         };
   }
@@ -166,7 +167,7 @@ export function createRuntimeInputs(ports: RuntimeInputPorts) {
     )
       return undefined;
     return async (id, body) => {
-      await ports.channels.appendMessageOnce(
+      const placed = await ports.channels.appendMessageOnce(
         OWNER_HUMAN_CONTEXT,
         channel.id,
         { id, at: new Date().toISOString(), author: { kind: 'bot', slug: botSlug }, body, replyTo },
@@ -178,6 +179,8 @@ export function createRuntimeInputs(ports: RuntimeInputPorts) {
           return true;
         },
       );
+      if (placed.status !== 'appended' && placed.status !== 'existing')
+        throw new Error('Connector request status was not placed');
     };
   }
 

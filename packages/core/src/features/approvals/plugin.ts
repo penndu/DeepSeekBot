@@ -289,8 +289,15 @@ export function mount(
   );
   messaging.mountQuestions(ctx, core, userQuestions);
   const approvedCalls = new Map<symbol, (name: string, args: unknown) => boolean>();
+  const connectorStatusSent = new Set<symbol>();
   const deviceCallReleases = new Map<symbol, () => void>();
-  ctx.effect(() => () => approvedCalls.clear(), 'botharness: one-call approval execution fences');
+  ctx.effect(
+    () => () => {
+      approvedCalls.clear();
+      connectorStatusSent.clear();
+    },
+    'botharness: one-call approval execution fences',
+  );
   ctx.effect(
     () => () => {
       for (const release of deviceCallReleases.values()) release();
@@ -603,14 +610,17 @@ export function mount(
             signal: execution.signal,
           },
         });
+        const status = toolApproval.connectorStatus(agent.session.id, execution.callId);
         if (outcome !== 'allowed-once') {
           const reviewed = toolApproval.takeReviewRejection(agent.session.id, execution.callId);
           return {
             kind: 'deny',
             reason:
-              reviewed === undefined
-                ? 'Human approval was ' + outcome
-                : reviewerRejectionText(reviewed),
+              status === 'denied'
+                ? 'Human approval was rejected. The Host already notified the originating conversation of the refusal. Do not repeat that status.'
+                : reviewed === undefined
+                  ? 'Human approval was ' + outcome
+                  : reviewerRejectionText(reviewed),
           };
         }
         if (!toolApproval.validAfterDecision(agent, execution.callId))
@@ -623,6 +633,7 @@ export function mount(
             reason: 'Approval authority changed before execution',
           };
         approvedCalls.set(execution.token, guard);
+        if (status === 'sent') connectorStatusSent.add(execution.token);
         return await next();
       } catch {
         return { kind: 'deny', reason: 'Human approval is unavailable' };
@@ -641,15 +652,19 @@ export function mount(
           ? undefined
           : toolApproval.takeReviewRejection(execution.agent.session.id, execution.callId);
       const decision = await next();
-      if (reason === undefined || decision.kind !== 'accept' || decision.value !== undefined)
+      const statusSent = connectorStatusSent.delete(execution.token);
+      const text = statusSent
+        ? 'The Host already notified the originating conversation that the access request was sent. Do not repeat that status.'
+        : reason === undefined
+          ? undefined
+          : reviewerRejectionText(reason);
+      if (text === undefined || decision.kind !== 'accept' || decision.value !== undefined)
         return decision;
-      const note = {
-        type: 'text' as const,
-        text: reviewerRejectionText(reason),
-      };
+      const note = { type: 'text' as const, text };
       return {
         ...decision,
-        content: result.isError ? [note] : [...(decision.content ?? result.content), note],
+        content:
+          result.isError && !statusSent ? [note] : [...(decision.content ?? result.content), note],
       };
     },
     { global: true },
@@ -728,6 +743,7 @@ export function mount(
       deviceCallReleases.get(execution.token)?.();
       deviceCallReleases.delete(execution.token);
       approvedCalls.delete(execution.token);
+      connectorStatusSent.delete(execution.token);
       if (execution.agent !== undefined)
         core.runtime.settleAssignmentTool?.(execution.agent.session.id, execution.callId);
     },

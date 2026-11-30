@@ -14,6 +14,7 @@ import type {
 import type { ToolApprovalActor } from './tool-approval-actor.js';
 import type { ToolEffects } from './tool-effects.js';
 import type { ConnectorRequestPreview } from '../connectors/service.js';
+import type { ConnectorRequestStatus } from './connector-request-status.js';
 
 export type { ConnectorRequestPreview };
 
@@ -26,7 +27,7 @@ export type ToolApprovalOriginQuery = {
 export type ToolApprovalOrigin = {
   kind: 'turn' | 'direct';
   channelId: string;
-  replyToOrigin?: (id: string, body: string) => Promise<void>;
+  replyToOrigin?: (id: string, body: string) => Promise<void> | undefined;
 };
 
 export interface BotCreatePreview {
@@ -109,6 +110,7 @@ export type TrackedCall = ToolApprovalRequestCard &
     reviewerApproved?: boolean;
     authorizationScope?: () => string;
     origin?: ToolApprovalOrigin;
+    connectorStatus?: ConnectorRequestStatus;
     rememberable?: boolean;
     remembered?: boolean;
     execution: ToolExecution;
