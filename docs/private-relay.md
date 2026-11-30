@@ -56,7 +56,7 @@ This keeps claims and ACME state in `./relay-data`. If `tailscale serve` owns 44
 
 From outside the server, open `/health` at the public HTTPS origin. The `protocols` list contains `botharness-private-v1`, `botharness-private-v2`, and `botharness-private-v3`. Verify phone access in the pairing steps.
 
-1. On your trusted desktop, open **Bot settings → Connections**. Under **Advanced**, select **Docker relay**.
+1. On your trusted desktop, open **Bot settings → Connections & devices**. Under **Advanced**, select **Docker relay**.
 2. Copy the single line starting with `tobs-relay-v1:` from the server terminal and paste it into **Connect code**. Keep it out of chats, logs and command arguments. For an existing `bootstrap.secret` or `host-*.secret`, choose **Use a legacy setup key** and enter the HTTPS origin and key.
 3. Choose **Claim and connect** and wait for **Connected**.
 4. Scan the pairing QR at the top of **Connections**. While viewing the connected relay, you can also use **Show phone pairing code**. To reopen that view later, select **Manage Docker relay** under **Existing connections**. On your phone, verify the full Host fingerprint against the trusted desktop. On the desktop, compare and approve the exact phone key.

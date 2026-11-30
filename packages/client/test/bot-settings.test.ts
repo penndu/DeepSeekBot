@@ -652,7 +652,7 @@ it('switches the Host group to a remote Host from the top-right switcher and kee
     '聊天',
     '用量',
     '存储空间',
-    '连接',
+    '连接与设备',
     'appearance',
     'notifications',
     'shortcuts',
