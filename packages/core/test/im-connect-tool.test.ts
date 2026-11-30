@@ -29,7 +29,8 @@ describe('external messaging search', () => {
   });
   it.each([
     ['怎么接入 QQ IM', 'qq'],
-    ['帮我接群', 'qq'],
+    ['接一个 QQ 群', 'qq'],
+    ['微信接群', 'weixin'],
     ['微信', 'weixin'],
     ['飞书', 'feishu'],
     ['Lark', 'feishu'],
@@ -39,6 +40,20 @@ describe('external messaging search', () => {
     expect(imCatalogFor({ query, apps: [], setups: [], botSlug: 'tob' })).toMatchObject([
       { kind: 'im', id: platform, connected: false, settings: expect.stringContaining('Settings') },
     ]);
+  });
+
+  it.each(['接群', '帮我接群', '接入群', '帮我接一个群', '接入群聊', 'connect a group chat'])(
+    'lists every platform that can join a group for %s',
+    (query) => {
+      expect(
+        imCatalogFor({ query, apps: [], setups: [], botSlug: 'tob' }).map(({ id }) => id),
+      ).toEqual(expect.arrayContaining(['qq', 'feishu', 'discord', 'slack']));
+      expect(imCatalogFor({ query, apps: [], setups: [], botSlug: 'tob' })).toHaveLength(4);
+    },
+  );
+
+  it.each(['接口群组文档', 'group my tasks'])('does not treat %s as a group setup', (query) => {
+    expect(imCatalogFor({ query, apps: [], setups: [], botSlug: 'tob' })).toEqual([]);
   });
 
   it('lists the supported platforms and private setup or connected next steps', () => {

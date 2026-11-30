@@ -8,7 +8,8 @@ export const IM_CONFIGURATION =
 const platforms = {
   qq: {
     name: 'QQ',
-    aliases: /\bqq\b|扣扣|接群|qq群/iu,
+    aliases: /\bqq\b|扣扣|qq群/iu,
+    groups: true,
     authorize:
       'Scan the QR code with QQ to create a bot, or enter an existing Tencent App ID and App Secret in Manual setup.',
     receive:
@@ -17,6 +18,7 @@ const platforms = {
   weixin: {
     name: 'WeChat',
     aliases: /\bwechat\b|\bweixin\b|微信/iu,
+    groups: false,
     authorize:
       'Scan the QR code with WeChat, then enter the verification code in the form if prompted. Start a new scan if the code expires.',
     receive: 'Bind the account to your Bot and send it a WeChat direct message.',
@@ -24,6 +26,7 @@ const platforms = {
   feishu: {
     name: 'Feishu / Lark',
     aliases: /\bfeishu\b|\blark\b|飞书/iu,
+    groups: true,
     authorize:
       'Choose Feishu or Lark and enter the App ID and App Secret from its developer console in the form.',
     receive:
@@ -32,6 +35,7 @@ const platforms = {
   discord: {
     name: 'Discord',
     aliases: /\bdiscord\b/iu,
+    groups: true,
     authorize:
       'Enter the Bot Token from the Discord Developer Portal and invite the Discord bot to your server.',
     receive:
@@ -40,6 +44,7 @@ const platforms = {
   slack: {
     name: 'Slack',
     aliases: /\bslack\b/iu,
+    groups: true,
     authorize:
       'In the Slack app console, enable Socket Mode and install the app. Enter the Bot Token and App-level Token in Settings.',
     receive:
@@ -47,7 +52,7 @@ const platforms = {
   },
 } satisfies Record<
   MessagingPlatformId,
-  { name: string; aliases: RegExp; authorize: string; receive: string }
+  { name: string; aliases: RegExp; groups: boolean; authorize: string; receive: string }
 >;
 
 export function imPlatformInfo(platform: MessagingPlatformId) {
@@ -68,8 +73,10 @@ export function matchingImPlatforms(query: string | undefined) {
   const term = query?.trim() ?? '';
   const matches = messagingPlatformIds.filter((platform) => platforms[platform].aliases.test(term));
   if (matches.length > 0) return matches;
+  if (/接(?:入)?(?:一)?(?:个)?群|\bconnect (?:(?:a|my|the) )?group\b/iu.test(term))
+    return messagingPlatformIds.filter((platform) => platforms[platform].groups);
   return term === '' ||
-    /\bim\b|messaging|即时通讯|即时通信|聊天平台|外部聊天|接入群|接入机器人/iu.test(term)
+    /\bim\b|messaging|即时通讯|即时通信|聊天平台|外部聊天|接入机器人/iu.test(term)
     ? messagingPlatformIds
     : [];
 }
