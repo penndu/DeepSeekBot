@@ -300,6 +300,7 @@ export const bridgeMethodInventory = [
   'toolApprovalHistory',
   'toolApprovalStatus',
   'toolApprovalDecide',
+  'imConnectAccount',
   'toolAutoRejectionOverride',
   'userQuestionStatus',
   'userQuestionAnswer',
