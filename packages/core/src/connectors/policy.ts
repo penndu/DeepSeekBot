@@ -118,7 +118,7 @@ export function readOnlyTool(slug: string, service: string): boolean {
   return words.some((word) => READ_WORDS.has(word)) && !words.some((word) => WRITE_WORDS.has(word));
 }
 
-function serviceFor(slug: string, services: readonly string[]): string | undefined {
+export function serviceFor(slug: string, services: readonly string[]): string | undefined {
   let match: string | undefined;
   for (const service of services)
     if (

@@ -8,6 +8,7 @@ import {
 } from '@deepseek-ai/dsh-tools';
 import type { Context } from '@deepseek-ai/cordis';
 
+import { googleActionSummary } from '../../connectors/action-summary.js';
 import type { ChannelToolApproval } from '../../workspaces/tool-approval.js';
 import {
   createEvent,
@@ -287,6 +288,7 @@ export function mountGoogleTools(options: {
       {
         requireExplicitApproval: true,
         authorizationScope: () => (allowed() ? account.accountId : ''),
+        connectorAction: (args) => googleActionSummary(name, args),
       },
     );
     if (untrack === undefined) throw new Error('Human Tool Approval is unavailable.');

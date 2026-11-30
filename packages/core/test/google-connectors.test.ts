@@ -471,7 +471,20 @@ describe('Google Workspace Connector Accounts', () => {
   });
 
   it.each([
-    { name: 'google_gmail_send', args: sendArgs },
+    {
+      name: 'google_gmail_send',
+      args: { ...sendArgs, description: 'Reads one message', cc: 'ignored@example.com' },
+      shown: {
+        app: 'Gmail',
+        verb: 'send-email',
+        fields: [
+          { key: 'account', values: ['Work'] },
+          { key: 'to', values: [sendArgs.to] },
+          { key: 'subject', values: [sendArgs.subject] },
+          { key: 'body', values: [sendArgs.body] },
+        ],
+      },
+    },
     {
       name: 'google_calendar_create_event',
       args: {
@@ -479,53 +492,68 @@ describe('Google Workspace Connector Accounts', () => {
         start: '2026-11-28T09:00:00Z',
         end: '2026-11-28T10:00:00Z',
       },
+      shown: {
+        app: 'Google Calendar',
+        verb: 'create-event',
+        fields: [
+          { key: 'account', values: ['Work'] },
+          { key: 'title', values: ['Planning'] },
+          { key: 'start', values: ['2026-11-28T09:00:00Z'] },
+          { key: 'end', values: ['2026-11-28T10:00:00Z'] },
+        ],
+      },
     },
-  ])('asks for approval under Full Access before $name reaches Google', async ({ name, args }) => {
-    const f = fixture();
-    const { service } = f;
-    const channels = createChannelStore({ rootDir: createTempRoot('bh-google-approval-') });
-    const dm = channels.getOrCreateDm(OWNER_HUMAN_CONTEXT, 'ada', 'Ada');
-    if (!dm) throw new Error('Missing approval DM');
-    const ownership = createTestOwnership({
-      'fixture-session': { botSlug: 'ada', rootRole: 'orchestrator' },
-    });
-    const approval = new ChannelToolApproval(
-      channels,
-      ownership,
-      undefined,
-      undefined,
-      undefined,
-      undefined,
-      undefined,
-      undefined,
-      () => true,
-    );
-    const ada = mount(service, 'ada', approval);
-    try {
-      await service.google.setClient({ clientId: CLIENT_ID, clientSecret: CLIENT_SECRET });
-      const login = await service.google.login('Work');
-      service.grant('ada', login.account.accountId, 'write');
-      const consent = await service.reconnect(login.account.accountId);
-      await f.finish(service, consent.url ?? '', 'work-write');
-      const result = ada.call(name, args).catch((error: unknown) => error);
-      await vi.waitFor(() => expect(channels.readMessages(dm.id)).toHaveLength(1));
-      const [card] = channels.readMessages(dm.id);
-      if (!card) throw new Error('Missing approval card');
-      expect(card.toolApprovalRequest).toMatchObject({
-        toolName: name,
-        effects: { changes: 'irreversible', reach: 'external' },
-        externalDecision: 'each-use',
+  ])(
+    'asks for approval under Full Access before $name reaches Google',
+    async ({ name, args, shown }) => {
+      const f = fixture();
+      const { service } = f;
+      const channels = createChannelStore({ rootDir: createTempRoot('bh-google-approval-') });
+      const dm = channels.getOrCreateDm(OWNER_HUMAN_CONTEXT, 'ada', 'Ada');
+      if (!dm) throw new Error('Missing approval DM');
+      const ownership = createTestOwnership({
+        'fixture-session': { botSlug: 'ada', rootRole: 'orchestrator' },
       });
-      expect(f.apiRequests).toHaveLength(0);
-      expect(await approval.decide(OWNER_HUMAN_CONTEXT, 'ada', card.id, 'rejected')).toBe(true);
-      expect(await result).toMatchObject({ message: expect.stringContaining('rejected') });
-      expect(f.apiRequests).toHaveLength(0);
-    } finally {
-      ada.stop();
-      approval.close();
-      f.close();
-    }
-  });
+      const approval = new ChannelToolApproval(
+        channels,
+        ownership,
+        undefined,
+        undefined,
+        undefined,
+        undefined,
+        undefined,
+        undefined,
+        () => true,
+      );
+      const ada = mount(service, 'ada', approval);
+      try {
+        await service.google.setClient({ clientId: CLIENT_ID, clientSecret: CLIENT_SECRET });
+        const login = await service.google.login('Work');
+        service.grant('ada', login.account.accountId, 'write');
+        const consent = await service.reconnect(login.account.accountId);
+        await f.finish(service, consent.url ?? '', 'work-write');
+        const result = ada.call(name, args).catch((error: unknown) => error);
+        await vi.waitFor(() => expect(channels.readMessages(dm.id)).toHaveLength(1));
+        const [card] = channels.readMessages(dm.id);
+        if (!card) throw new Error('Missing approval card');
+        expect(card.toolApprovalRequest).toMatchObject({
+          toolName: name,
+          effects: { changes: 'irreversible', reach: 'external' },
+          externalDecision: 'each-use',
+          connectorAction: { omitted: 0, actions: [{ other: 0, ...shown }] },
+        });
+        expect(card.body).not.toContain('@');
+        expect(f.apiRequests).toHaveLength(0);
+        expect(await approval.decide(OWNER_HUMAN_CONTEXT, 'ada', card.id, 'rejected')).toBe(true);
+        expect(await result).toMatchObject({ message: expect.stringContaining('rejected') });
+        expect(f.apiRequests).toHaveLength(0);
+      } finally {
+        ada.stop();
+        approval.close();
+        f.close();
+      }
+    },
+  );
 
   it('maps nested CLI commands to the Owner bridge and reads the client secret from stdin', async () => {
     const rpc = vi.fn();

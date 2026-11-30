@@ -1,0 +1,112 @@
+export const CONNECTOR_ACTION_FIELDS = [
+  'account',
+  'to',
+  'cc',
+  'bcc',
+  'subject',
+  'title',
+  'start',
+  'end',
+  'duration',
+  'timezone',
+  'attendees',
+  'body',
+] as const;
+export type ConnectorActionFieldKey = (typeof CONNECTOR_ACTION_FIELDS)[number];
+
+export const CONNECTOR_ACTION_VERBS = [
+  'send-email',
+  'draft-email',
+  'reply-email',
+  'create-event',
+  'update-event',
+  'delete-event',
+] as const;
+export type ConnectorActionVerb = (typeof CONNECTOR_ACTION_VERBS)[number];
+
+export interface ConnectorActionField {
+  key: ConnectorActionFieldKey;
+  values: string[];
+  omitted?: number;
+  truncated?: true;
+}
+
+export interface ConnectorAction {
+  service: string;
+  app: string;
+  action: string;
+  verb?: ConnectorActionVerb;
+  fields: ConnectorActionField[];
+  other: number;
+}
+
+export interface ConnectorActionSummary {
+  actions: ConnectorAction[];
+  omitted: number;
+}
+
+export function connectorActionApps(summary: ConnectorActionSummary): string[] {
+  return [...new Set(summary.actions.map(({ app }) => app))];
+}
+
+function record(value: unknown): Record<string, unknown> | undefined {
+  return typeof value === 'object' && value !== null && !Array.isArray(value)
+    ? (value as Record<string, unknown>)
+    : undefined;
+}
+
+const count = (value: unknown): value is number =>
+  typeof value === 'number' && Number.isSafeInteger(value) && value >= 0;
+
+function parseField(value: unknown): ConnectorActionField | undefined {
+  const row = record(value);
+  const key = CONNECTOR_ACTION_FIELDS.find((name) => name === row?.['key']);
+  const values = row?.['values'];
+  if (row === undefined || key === undefined || !Array.isArray(values)) return undefined;
+  if (!values.every((entry): entry is string => typeof entry === 'string')) return undefined;
+  const omitted = row['omitted'];
+  if (omitted !== undefined && !count(omitted)) return undefined;
+  return {
+    key,
+    values,
+    ...(omitted === undefined ? {} : { omitted }),
+    ...(row['truncated'] === true ? { truncated: true } : {}),
+  };
+}
+
+function parseAction(value: unknown): ConnectorAction | undefined {
+  const row = record(value);
+  if (
+    row === undefined ||
+    typeof row['service'] !== 'string' ||
+    typeof row['app'] !== 'string' ||
+    typeof row['action'] !== 'string' ||
+    !Array.isArray(row['fields']) ||
+    !count(row['other'])
+  )
+    return undefined;
+  const verb = CONNECTOR_ACTION_VERBS.find((name) => name === row['verb']);
+  const fields: ConnectorActionField[] = [];
+  let unread = 0;
+  for (const entry of row['fields']) {
+    const field = parseField(entry);
+    if (field === undefined) unread++;
+    else fields.push(field);
+  }
+  return {
+    service: row['service'],
+    app: row['app'],
+    action: row['action'],
+    ...(verb === undefined ? {} : { verb }),
+    fields,
+    other: row['other'] + unread,
+  };
+}
+
+export function parseConnectorActionSummary(value: unknown): ConnectorActionSummary | undefined {
+  const row = record(value);
+  if (!Array.isArray(row?.['actions']) || !count(row['omitted'])) return undefined;
+  const actions = row['actions'].flatMap((entry) => parseAction(entry) ?? []);
+  if (actions.length === 0 || actions.length !== row['actions'].length) return undefined;
+  return { actions, omitted: row['omitted'] };
+}

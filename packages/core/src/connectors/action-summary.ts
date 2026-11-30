@@ -1,0 +1,297 @@
+import {
+  CONNECTOR_ACTION_FIELDS,
+  type ConnectorAction,
+  type ConnectorActionField,
+  type ConnectorActionFieldKey,
+  type ConnectorActionSummary,
+  type ConnectorActionVerb,
+} from '@botharness/host-protocol/connector-action';
+
+import { composioBatchSlugs } from '../kernel/composio-tool-effects.js';
+import { serviceFor } from './policy.js';
+
+const ACTION_LIMIT = 50;
+const VALUE_LIMIT = 100;
+const ADDRESS_LENGTH = 320;
+const TEXT_LENGTH = 200;
+const NAME_LENGTH = 80;
+const BODY_LENGTH = 280;
+const BODY_LINES = 6;
+const BODY_SCAN = 8_000;
+const NESTING = 3;
+const MARK_RUN = 4;
+
+const INVISIBLE =
+  /[\p{Cc}\p{Cf}\p{Cs}\p{Co}\p{Zl}\p{Zp}\u034f\u115f\u1160\u17b4\u17b5\u180b-\u180f\u2800\u3164\uffa0\ufe00-\ufe0f\u{e0100}-\u{e01ef}]/gu;
+const INVISIBLE_TEXT =
+  /(?![\u200c\u200d\ufe0f])[\p{Cc}\p{Cf}\p{Cs}\p{Co}\p{Zl}\p{Zp}\u034f\u115f\u1160\u17b4\u17b5\u180b-\u180f\u2800\u3164\uffa0\ufe00-\ufe0f\u{e0100}-\u{e01ef}]/gu;
+const MARKS = new RegExp(`(\\p{M}{${MARK_RUN}})\\p{M}+`, 'gu');
+
+function plain(value: string, pattern: RegExp): string {
+  return value
+    .replace(/[\t\n\v\f\r\u0085\u2028\u2029\p{Zs}]+/gu, ' ')
+    .replace(pattern, '\ufffd')
+    .replace(MARKS, '$1')
+    .trim();
+}
+
+function shorten(value: string, limit: number): { value: string; truncated: boolean } {
+  const points = [...value];
+  return points.length <= limit
+    ? { value, truncated: false }
+    : { value: `${points.slice(0, limit).join('').trimEnd()}…`, truncated: true };
+}
+
+function line(value: string, limit = TEXT_LENGTH) {
+  return shorten(plain(value, INVISIBLE_TEXT), limit);
+}
+
+function opening(value: string): { value: string; truncated: boolean } {
+  const rows = value
+    .slice(0, BODY_SCAN)
+    .split(/[\n\r\u0085\u2028\u2029]/u)
+    .map((row) => plain(row, INVISIBLE_TEXT))
+    .filter((row) => row !== '');
+  const short = shorten(rows.slice(0, BODY_LINES).join('\n'), BODY_LENGTH);
+  const truncated = short.truncated || rows.length > BODY_LINES || value.length > BODY_SCAN;
+  return {
+    value: truncated && !short.truncated ? `${short.value}…` : short.value,
+    truncated,
+  };
+}
+
+function record(value: unknown): Record<string, unknown> | undefined {
+  return typeof value === 'object' && value !== null && !Array.isArray(value)
+    ? Object.fromEntries(Object.entries(value))
+    : undefined;
+}
+
+function splitAddresses(value: string): string[] {
+  const parts: string[] = [];
+  let current = '';
+  let quoted = false;
+  for (const character of value) {
+    if (character === '"') quoted = !quoted;
+    if (/[\n\r]/u.test(character) || (!quoted && /[,;]/u.test(character))) {
+      parts.push(current);
+      current = '';
+      if (character === '\n' || character === '\r') quoted = false;
+    } else current += character;
+  }
+  if (quoted) return value.split(/[\n\r,;]/u);
+  return [...parts, current];
+}
+
+function addressText(value: unknown): string[] {
+  if (typeof value === 'string') return splitAddresses(value);
+  if (Array.isArray(value)) return value.flatMap(addressText);
+  const person = record(value);
+  if (person === undefined) return value === null || value === undefined ? [] : [String(value)];
+  const nested = record(person['emailAddress']) ?? person;
+  for (const key of ['email', 'address', 'emailAddress', 'email_address', 'mail']) {
+    const address = nested[key];
+    if (typeof address === 'string' && address.trim() !== '') return splitAddresses(address);
+  }
+  return [JSON.stringify(value)];
+}
+
+function addresses(value: unknown): string[] {
+  return addressText(value).flatMap((entry) => {
+    const points = [...plain(entry, INVISIBLE)];
+    const chunks: string[] = [];
+    for (let at = 0; at < points.length; at += ADDRESS_LENGTH)
+      chunks.push(points.slice(at, at + ADDRESS_LENGTH).join(''));
+    return chunks;
+  });
+}
+
+function classify(name: string): ConnectorActionFieldKey | 'hours' | 'minutes' | undefined {
+  const key = name.toLowerCase().replace(/[^a-z0-9]/gu, '');
+  if (key.includes('bcc')) return 'bcc';
+  if (/^cc|(?:emails?|recipients?|addresse?s?)cc$/u.test(key)) return 'cc';
+  if (/attendee|invitee|guest/u.test(key)) return 'attendees';
+  if (/recipient|^to$|^to(?:e?mails?|address(?:es)?|users?)$|^e?mailto$/u.test(key)) return 'to';
+  if (/^(?:e?mail)?subject(?:line)?$/u.test(key)) return 'subject';
+  if (/^(?:summary|title|eventtitle|eventname)$/u.test(key)) return 'title';
+  if (/^(?:event)?start(?:date)?(?:time)?$/u.test(key)) return 'start';
+  if (/^(?:event)?end(?:date)?(?:time)?$/u.test(key)) return 'end';
+  if (/^(?:event)?durationhours?$/u.test(key)) return 'hours';
+  if (/^(?:event)?durationminutes?$/u.test(key)) return 'minutes';
+  if (key === 'timezone') return 'timezone';
+  if (key === 'account') return 'account';
+  return /^(?:message|e?mail|text|html)?body(?:text|html)?$|^(?:message|text|content|markdowntext)$/u.test(
+    key,
+  )
+    ? 'body'
+    : undefined;
+}
+
+const ADDRESSES: ReadonlySet<string> = new Set(['to', 'cc', 'bcc', 'attendees']);
+
+class Fields {
+  readonly #found = new Map<ConnectorActionFieldKey, ConnectorActionField>();
+  #hours: number | undefined;
+  #minutes: number | undefined;
+  other = 0;
+
+  collect(input: Record<string, unknown>, depth = 0): void {
+    for (const [name, value] of Object.entries(input)) {
+      if (value === null || value === undefined || value === '') continue;
+      if (Array.isArray(value) && value.length === 0) continue;
+      if (this.#read(name, value)) continue;
+      const nested = (Array.isArray(value) ? value : [value]).map(record);
+      if (depth < NESTING && nested.every((entry) => entry !== undefined))
+        for (const entry of nested) this.collect(entry, depth + 1);
+      else this.other++;
+    }
+  }
+
+  #read(name: string, value: unknown): boolean {
+    const key = classify(name);
+    if (key === undefined || typeof value === 'boolean') return false;
+    if (key === 'hours' || key === 'minutes') {
+      if (typeof value !== 'number') return false;
+      if (key === 'hours') this.#hours = value;
+      else this.#minutes = value;
+      return true;
+    }
+    if (ADDRESSES.has(key)) {
+      if (typeof value === 'number') return false;
+      this.add(key, addresses(value));
+      return true;
+    }
+    if (typeof value === 'string' || typeof value === 'number') {
+      this.text(key, String(value));
+      return true;
+    }
+    const moment = key === 'start' || key === 'end' ? record(value) : undefined;
+    if (moment === undefined) return false;
+    const at = [moment['dateTime'], moment['date_time'], moment['date']].find(
+      (entry) => typeof entry === 'string' && entry !== '',
+    );
+    if (typeof at !== 'string') return false;
+    this.text(key, at);
+    const zone = moment['timeZone'] ?? moment['time_zone'];
+    if (typeof zone === 'string' && zone !== '') this.text('timezone', zone);
+    return true;
+  }
+
+  text(key: ConnectorActionFieldKey, raw: string): void {
+    const shown = key === 'body' ? opening(raw) : line(raw);
+    if (shown.value !== '') this.add(key, [shown.value], shown.truncated);
+  }
+
+  add(key: ConnectorActionFieldKey, values: string[], truncated = false): void {
+    const field = this.#found.get(key) ?? { key, values: [] };
+    for (const value of values)
+      if (!ADDRESSES.has(key) && field.values.includes(value)) continue;
+      else if (field.values.length < VALUE_LIMIT) field.values.push(value);
+      else field.omitted = (field.omitted ?? 0) + 1;
+    if (truncated) field.truncated = true;
+    if (field.values.length > 0) this.#found.set(key, field);
+  }
+
+  list(): ConnectorActionField[] {
+    const duration = [
+      ...(this.#hours === undefined ? [] : [`${this.#hours} h`]),
+      ...(this.#minutes === undefined ? [] : [`${this.#minutes} min`]),
+    ].join(' ');
+    if (duration !== '') this.text('duration', duration);
+    return CONNECTOR_ACTION_FIELDS.flatMap((key) => this.#found.get(key) ?? []);
+  }
+}
+
+const VERBS: Readonly<Record<string, ConnectorActionVerb>> = {
+  GMAIL_SEND_EMAIL: 'send-email',
+  GMAIL_CREATE_EMAIL_DRAFT: 'draft-email',
+  GMAIL_REPLY_TO_THREAD: 'reply-email',
+  GOOGLECALENDAR_CREATE_EVENT: 'create-event',
+  GOOGLECALENDAR_UPDATE_EVENT: 'update-event',
+  GOOGLECALENDAR_DELETE_EVENT: 'delete-event',
+};
+
+const GOOGLE_ACTIONS: Readonly<
+  Record<string, { slug: string; app: string; parameters: readonly string[] }>
+> = {
+  google_gmail_send: {
+    slug: 'GMAIL_SEND_EMAIL',
+    app: 'Gmail',
+    parameters: ['account', 'to', 'subject', 'body'],
+  },
+  google_gmail_draft: {
+    slug: 'GMAIL_CREATE_EMAIL_DRAFT',
+    app: 'Gmail',
+    parameters: ['account', 'to', 'subject', 'body'],
+  },
+  google_calendar_create_event: {
+    slug: 'GOOGLECALENDAR_CREATE_EVENT',
+    app: 'Google Calendar',
+    parameters: ['account', 'summary', 'start', 'end'],
+  },
+};
+
+function actionName(slug: string, service: string): string {
+  const rest = slug.slice(service.length + 1);
+  if (!/^[A-Z0-9_]+$/u.test(rest)) return line(rest === '' ? slug : rest, NAME_LENGTH).value;
+  const words = rest.toLowerCase().split('_').filter(Boolean).join(' ');
+  return line(words.charAt(0).toUpperCase() + words.slice(1), NAME_LENGTH).value;
+}
+
+function action(slug: string, service: string, app: string, fields: Fields): ConnectorAction {
+  const verb = Object.hasOwn(VERBS, slug) ? VERBS[slug] : undefined;
+  return {
+    service,
+    app: line(app, NAME_LENGTH).value,
+    action: actionName(slug, service),
+    ...(verb === undefined ? {} : { verb }),
+    fields: fields.list(),
+    other: fields.other,
+  };
+}
+
+export function googleActionSummary(
+  toolName: string,
+  args: unknown,
+): ConnectorActionSummary | undefined {
+  const known = Object.hasOwn(GOOGLE_ACTIONS, toolName) ? GOOGLE_ACTIONS[toolName] : undefined;
+  const input = record(args);
+  if (known === undefined || input === undefined) return undefined;
+  const fields = new Fields();
+  fields.collect(
+    Object.fromEntries(Object.entries(input).filter(([name]) => known.parameters.includes(name))),
+  );
+  const service = known.slug.slice(0, known.slug.indexOf('_')).toLowerCase();
+  return { actions: [action(known.slug, service, known.app, fields)], omitted: 0 };
+}
+
+export interface ComposioActionContext {
+  services: readonly string[];
+  appName(service: string): string;
+  accounts: ReadonlyArray<{ service: string; label: string; externalId?: string | undefined }>;
+}
+
+export function composioActionSummary(
+  args: unknown,
+  context: ComposioActionContext,
+): ConnectorActionSummary | undefined {
+  const slugs = composioBatchSlugs(args);
+  const tools = record(args)?.['tools'];
+  if (slugs === undefined || !Array.isArray(tools)) return undefined;
+  return {
+    actions: slugs.slice(0, ACTION_LIMIT).map((slug, index) => {
+      const service = serviceFor(slug, context.services) ?? slug.split('_', 1)[0]!.toLowerCase();
+      const { account, ...rest } = record(record(tools[index])?.['arguments']) ?? {};
+      const fields = new Fields();
+      const accounts = context.accounts.filter((entry) => entry.service === service);
+      const selected =
+        account === undefined && accounts.length === 1
+          ? accounts[0]
+          : accounts.find(({ externalId, label }) => account === externalId || account === label);
+      if (selected !== undefined) fields.text('account', selected.label);
+      else if (typeof account === 'string') fields.text('account', account);
+      fields.collect(rest);
+      return action(slug, service, context.appName(service), fields);
+    }),
+    omitted: Math.max(0, slugs.length - ACTION_LIMIT),
+  };
+}
