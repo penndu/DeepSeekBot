@@ -1,4 +1,15 @@
+import type { Context } from '@deepseek-ai/cordis';
+import type { TeamBridgeMethods } from '../team/bridge.js';
+import type { SessionBotCreated } from '../sessions/session-bot-methods.js';
+import {
+  asNonBlank,
+  asObject,
+  invalidInput,
+  unavailable,
+  type BridgeResult,
+} from '../../kernel/method-utils.js';
 import { unwrap, unwrapAsync } from '../../kernel/rpc-result.js';
+import type { PrivateFoldersResult } from '../../workspaces/private-folders.js';
 import type { WorkspaceGrant } from '../../workspaces/grants.js';
 import type { WorkspacesBridgeMethods } from './methods.js';
 import type { FolderListing } from '../../workspaces/folder-browse.js';
@@ -101,6 +112,55 @@ export const workspacesRpcMethods = {
 } satisfies ThisType<{ readonly methods: WorkspacesAdapterMethods }>;
 
 export const workspaceGrantRpc = {
+  async workspaceCliInvoke(ticket: string, method: string, args: unknown): Promise<unknown> {
+    return await unwrap(
+      this.methods.invokeWorkspaceCli({ ticket, method }, (approvedMethod, checkPath) => {
+        switch (approvedMethod) {
+          case 'privateFolderAdd':
+            return unwrapAsync(this.methods.privateFolderAdd(args)).then(() => ({ ok: true }));
+          case 'privateFolderRemove':
+            unwrap(this.methods.privateFolderRemove(args));
+            return { ok: true };
+          case 'workspace/create': {
+            const path = asNonBlank(asObject(asObject(args)['request']), 'path');
+            if (path === undefined)
+              return unwrap(invalidInput('An absolute folder path is required.'));
+            checkPath(path);
+            const controller = this.ctx.get('workspaceController');
+            if (!controller) return unwrap(unavailable());
+            return controller.create({ path });
+          }
+          case 'grantCreate':
+            return unwrapAsync(this.methods.grantCreate(args));
+          case 'grantRequestApprove':
+            return unwrapAsync(this.methods.grantRequestApprove(args));
+          case 'grantWriteSet':
+            return unwrap(this.methods.grantWriteSet(args));
+          case 'spaceCreate':
+            return unwrapAsync(this.methods.spaceCreate(args));
+          case 'folderCreate':
+            return unwrapAsync(this.methods.folderCreate(args));
+          case 'createFromSessions':
+            return unwrapAsync(this.methods.createFromSessions(args));
+          case 'sessionCreate':
+            return unwrapAsync(this.methods.sessionCreate(args));
+        }
+      }),
+    );
+  },
+
+  privateFoldersList(): PrivateFoldersResult {
+    return unwrap(this.methods.privateFoldersList());
+  },
+
+  privateFolderAdd(path: string): Promise<PrivateFoldersResult> {
+    return unwrapAsync(this.methods.privateFolderAdd({ path }));
+  },
+
+  privateFolderRemove(path: string): PrivateFoldersResult {
+    return unwrap(this.methods.privateFolderRemove({ path }));
+  },
+
   folderBrowse(path?: string, offset?: number): Promise<FolderListing> {
     return folderBrowse(this.methods, path, offset);
   },
@@ -154,6 +214,14 @@ export const workspaceGrantRpc = {
     return grantWriteSet(this.methods, slug, grantId, enabled);
   },
 } satisfies ThisType<{
-  readonly methods: WorkspacesAdapterMethods & WorkspacesBridgeMethods;
+  readonly ctx: Context;
+  readonly methods: WorkspacesAdapterMethods &
+    WorkspacesBridgeMethods &
+    Pick<TeamBridgeMethods, 'spaceCreate'> & {
+      createFromSessions(payload: unknown): Promise<BridgeResult<SessionBotCreated>>;
+      sessionCreate(
+        payload: unknown,
+      ): Promise<BridgeResult<{ sessionId: string; requestId: string }>>;
+    };
   invocationHuman(): HumanContext;
 }>;

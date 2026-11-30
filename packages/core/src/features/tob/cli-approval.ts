@@ -10,6 +10,8 @@ import { canonicalCliCommandName } from '../../kernel/cli-command-names.js';
 import { brokerCliEffects } from '../../kernel/cli-effects.js';
 
 export const ALWAYS_ASK_CLI_COMMANDS: ReadonlySet<string> = new Set([
+  'private-folder-add',
+  'private-folder-remove',
   'release-install',
   'release-restart',
   'pause',
@@ -115,12 +117,22 @@ export async function approveTobCliOperation(options: {
     }),
     signal,
   };
-  const untrack = channelApproval?.track(call, 'operation', false, undefined, undefined, {
-    requireExplicitApproval,
-    ...(options.approvalChannelId === undefined
-      ? {}
-      : { origin: { kind: 'turn', channelId: options.approvalChannelId } }),
-  });
+  const eachUse =
+    ['private-folder-add', 'private-folder-remove'].includes(command) ||
+    (generic && 'explicitApproval' in operation && operation.explicitApproval === true);
+  const untrack = channelApproval?.track(
+    call,
+    eachUse ? 'each-use' : 'operation',
+    false,
+    undefined,
+    undefined,
+    {
+      requireExplicitApproval,
+      ...(options.approvalChannelId === undefined
+        ? {}
+        : { origin: { kind: 'turn', channelId: options.approvalChannelId } }),
+    },
+  );
   if (!untrack || (!approval && !options.engine) || !channelApproval) {
     untrack?.();
     throw new TobError('approval-unavailable');

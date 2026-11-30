@@ -335,6 +335,18 @@ deepseekbot group-create "Skill Lab" --member <bot-id> --member <bot-id>
 
 Both `access` and `access-set` return a `warning` field when the preset grants full access. Claude Code and Codex can then run commands that change or delete files outside the workspace without approval. `access-set` refuses `danger-full-access` unless `--acknowledge-risk` is given: full access lets the Bot perform ordinary work and use the Browser and Computer without routine approval cards; permission and approval-policy management still needs an individual Human decision. `--scope chat` also applies it to the Bot's own chat; `assignments` keeps it to new Assignments. `settings` returns `{ns, revision, value}` for one namespace; `settings-set` reads a JSON object of fields from stdin and applies it against that revision, so a concurrent change fails instead of being overwritten. Only fields the Host marks as live can be changed this way. `botHopLimit` (integer 1–1000, default 128, Settings → Messaging) is the maximum depth of a Bot-to-Bot chain started by one Human message. A Bot send that would wake another Bot (an @ mention or a Bot DM) past it is refused with `collaboration-hop-limit` and nothing is committed; a Group message without Bot mentions is still posted but wakes no one. The scoped Tob CLI cannot change it. `settingsPins` is the ordered list of settings page ids shown under Settings → Pinned. It is saved on the Host, so every client of that Host shows the same pins. `workspace-create` takes an absolute path and returns the Host workspace, whose id `grant-create` uses.
 
+### Host private folders
+
+```sh
+deepseekbot private-folders
+deepseekbot private-folder-add /srv/personal/archive
+deepseekbot private-folder-remove /srv/personal/archive
+```
+
+Run these commands as the Host Owner. All three return `{folders, isolation}`. Each entry contains the supplied `path` and the resolved `realPath`. Adding the same directory again keeps the original entry. Nested entries and folders that overlap existing Grants, Session roots, or required Host paths return an error with a stable `code` and a readable `message`. Removing a folder removes the list entry and leaves the directory and its files on disk.
+
+`linux-member-shell` reports that the Host can enforce filesystem isolation for member Shells. `not-isolated` reports that the Host cannot enforce it, including on macOS and Windows. When the Owner grants a Workspace that overlaps a private folder, the grant response includes `overridesPrivateFolder: true`.
+
 ### GenUI documents in a Bot DM
 
 For new `genui-submit` continuations, `request.json.body` remains the ordinary readable Human message. The Host adds validated, bounded `genuiReplyContext` metadata to the same canonical Source Event for Bot model projection, not to the visible body. Callers cannot supply this metadata. Existing appended-body messages and their same-intent retries remain unchanged.

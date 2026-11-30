@@ -339,9 +339,14 @@ export function createHostBridgeDependencies(
     sessionLive,
     nativeSessions: deps.nativeSessions,
     externalSessions: deps.externalSessions,
-    async registerWorkspace(path) {
+    async registerWorkspace(path, human) {
+      core.privateFolders.assertWorkspace(path, human);
       const registry = ctx.get('workspaceRegistry') as unknown as
-        | { create: NonNullable<BridgeMethodsDeps['registerWorkspace']> }
+        | {
+            create: (
+              path: string,
+            ) => Promise<Awaited<ReturnType<NonNullable<BridgeMethodsDeps['registerWorkspace']>>>>;
+          }
         | undefined;
       if (!registry) throw new Error('Workspace Registry is unavailable');
       const { id, path: registeredPath, title } = await registry.create(path);
@@ -395,6 +400,7 @@ export function createHostBridgeDependencies(
     humanAttention: core.humanAttention,
     humanAttentionDecisions: core.humanAttentionDecisions,
     grants: core.grants,
+    privateFolders: core.privateFolders,
     folders,
     externalMessaging: core.externalMessaging,
     toolApproval: mountedToolApproval,

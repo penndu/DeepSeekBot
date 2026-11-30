@@ -124,6 +124,7 @@ export interface BotHarnessCore {
   humanAttention: HumanAttentionQuery;
   humanAttentionDecisions: HumanAttentionDecisions;
   grants: WorkspaceGrantStore;
+  privateFolders: import('./workspaces/private-folders.js').PrivateFolders;
   externalMessaging: OutboundMessaging;
   cloudConnections?: CloudConnections;
   voiceProviders: VoiceProviders;

@@ -1,3 +1,4 @@
+import { WORKSPACE_CLI_TICKET, isWorkspaceCliMethod } from '../kernel/workspace-cli.js';
 import { isLanAddress } from '@botharness/host-protocol/lan-address';
 import { parseFeedbackFailure } from '@botharness/host-protocol/feedback-failure';
 import { randomUUID } from 'node:crypto';
@@ -147,6 +148,12 @@ export async function connectLiveHost(values: LiveValues, io: BotCreateCliIo, si
   };
   const rpc = async <T>(method: string, args: Record<string, unknown>): Promise<T> => {
     const name = method.includes('/') ? method : `botharness/${method}`;
+    const ticket = io.env[WORKSPACE_CLI_TICKET];
+    const workspaceMethod = name.startsWith('botharness/')
+      ? name.slice('botharness/'.length)
+      : name;
+    if (ticket !== undefined && isWorkspaceCliMethod(workspaceMethod))
+      return rpc<T>('workspaceCliInvoke', { ticket, method: workspaceMethod, args });
     if (values.as !== undefined) {
       const [namespace, memberMethod, extra] = name.split('/');
       if (!namespace || !memberMethod || extra)

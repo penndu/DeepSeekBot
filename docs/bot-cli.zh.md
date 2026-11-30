@@ -321,6 +321,18 @@ deepseekbot group-create "Skill Lab" --member <bot-id> --member <bot-id>
 
 完全访问开启时，`access` 和 `access-set` 的 JSON 响应包含 `warning` 字段。Claude Code 和 Codex 可以运行命令，直接修改或删除工作区外的文件。`access-set` 设置 `danger-full-access` 时必须带 `--acknowledge-risk`：完全访问下普通工具请求不再逐次弹卡；识别出的权限／策略变更仍需 Human 本次决定，浏览器和 Computer 保留各自能力检查。`--scope chat` 同时作用于 Bot 自己的对话；`assignments` 只作用于新的 Assignment。`settings` 返回一个命名空间的 `{ns, revision, value}`；`settings-set` 从标准输入读取一个字段 JSON 对象，并基于该版本号应用，所以并发修改会失败而不是被覆盖。只有 Host 标记为可在线修改的字段才能这样改。 `botHopLimit`（1–1000 的整数，默认 128，「设置 → 消息」）是由一条 Human 消息开始的 Bot 接力链的最大层数。会唤醒其他 Bot 的发送（@ 提及或 Bot 私信）超限时以 `collaboration-hop-limit` 被拒，且不会写入任何消息；不 @ 任何 Bot 的群消息仍会发出，只是不唤醒任何 Bot。Tob 的受限 CLI 不能修改它。`settingsPins` 是「设置 → 常用」里固定的设置页 id 列表，按顺序显示，保存在 Host 上，连接同一 Host 的所有客户端看到同一组固定项。`workspace-create` 接受绝对路径并返回 Host 工作区，其 id 供 `grant-create` 使用。
 
+### Host 私有文件夹
+
+```sh
+deepseekbot private-folders
+deepseekbot private-folder-add /srv/personal/archive
+deepseekbot private-folder-remove /srv/personal/archive
+```
+
+这些命令仅限 Host 所有者使用，均返回 `{folders, isolation}`。每项包含输入的 `path` 和解析后的 `realPath`。重复添加同一目录会保留原条目。嵌套目录，或与已有授权、会话根目录、Host 必需路径重叠的目录，会返回稳定的错误 `code` 和可读的 `message`。移除条目后，磁盘上的目录和文件仍然保留。
+
+`linux-member-shell` 表示 Host 能对成员的 Shell 执行文件系统隔离。`not-isolated` 表示 Host 无法执行该隔离，包括在 macOS 和 Windows 上。所有者授权与私有文件夹重叠的 Workspace 时，授权响应包含 `overridesPrivateFolder: true`。
+
 ### Bot 私聊中的 GenUI 文档
 
 新建的 `genui-submit` 续接将 `request.json.body` 保留为普通、可读的 Human 消息正文。Host 在同一条规范 Source Event 中加入经过校验的有界 `genuiReplyContext` 元数据，供 Bot 模型投影使用，不追加到可见正文；调用方不能指定这项元数据。已有的拼接正文消息及其同意图重试保持不变。

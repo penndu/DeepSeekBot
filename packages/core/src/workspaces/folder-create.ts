@@ -17,9 +17,13 @@ export interface CreatedFolderWorkspace {
   id: string;
   path: string;
   title: string;
+  overridesPrivateFolder?: true;
 }
 
-export type RegisterFolderWorkspace = (path: string) => Promise<CreatedFolderWorkspace>;
+export type RegisterFolderWorkspace = (
+  path: string,
+  human: HumanContext,
+) => Promise<CreatedFolderWorkspace>;
 
 function refused(code: string, message: string): BridgeResult<never> {
   return { ok: false, error: { code, message } };
@@ -66,11 +70,13 @@ export async function createFolderWorkspace(
     owner,
     team,
     registerWorkspace,
+    assertWorkspace,
   }: {
     human: HumanContext;
     owner: boolean;
     team: TeamService | undefined;
     registerWorkspace: RegisterFolderWorkspace | undefined;
+    assertWorkspace?: ((path: string, human: HumanContext) => boolean) | undefined;
   },
 ): Promise<BridgeResult<CreatedFolderWorkspace>> {
   if (human.caller === 'bot' || (!owner && !team?.roles.permissions(human).includes(permission))) {
@@ -112,25 +118,33 @@ export async function createFolderWorkspace(
   let created: Stats;
   try {
     const canonical = owner ? realpathSync.native(parent) : canonicalPath(parent);
-    if (!owner) team?.spaces.assertFolderCreationParent(human, canonical);
     if (!statSync(canonical).isDirectory())
       return refused('folder-create/not-directory', 'The parent path is not a folder.');
     path = join(canonical, name);
+    assertWorkspace?.(path, human);
+    if (!owner) team?.spaces.assertFolderCreationParent(human, canonical);
     mkdirSync(path);
     created = lstatSync(path);
   } catch (error) {
     if (error instanceof WorkspaceGrantError)
-      return refused('folder-create/outside-grant', 'Choose a folder you have access to.');
+      return error.code === 'private-folder-owner-required'
+        ? refused(error.code, error.message)
+        : refused('folder-create/outside-grant', 'Choose a folder you have access to.');
     return filesystemRefusal(error);
   }
 
   try {
-    const workspace = await registerWorkspace(path);
+    const overridesPrivateFolder = assertWorkspace?.(path, human);
+    const workspace = await registerWorkspace(path, human);
     if (relative(workspace.path, path) !== '')
       throw new Error('The registered Workspace resolved to a different directory.');
-    return { ok: true, value: workspace };
-  } catch {
+    return {
+      ok: true,
+      value: { ...workspace, ...(overridesPrivateFolder ? { overridesPrivateFolder: true } : {}) },
+    };
+  } catch (error) {
     removeEmptyCreatedFolder(path, created);
+    if (error instanceof WorkspaceGrantError) return refused(error.code, error.message);
     return refused('folder-create/registration-failed', 'The Host could not register the folder.');
   }
 }

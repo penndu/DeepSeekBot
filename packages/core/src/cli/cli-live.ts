@@ -204,6 +204,9 @@ export const LIVE_COMMANDS = [
     command: 'settings-set',
     description: 'patch one live Host settings namespace with JSON from stdin',
   },
+  { command: 'private-folders', description: 'list Host private folders and isolation status' },
+  { command: 'private-folder-add', description: 'add an existing absolute private folder' },
+  { command: 'private-folder-remove', description: 'remove a Host private folder' },
   {
     command: 'workspace-create',
     description: 'register an absolute folder as a Host workspace',

@@ -1,3 +1,4 @@
+import { WorkspaceGrantError } from '../../workspaces/grants.js';
 import {
   sessionModelChoice,
   type SessionModelChoice,
@@ -486,6 +487,9 @@ export function createHostSessionsMethods(
       if (choice !== undefined && service.model === undefined) return unavailable;
       let created: string | undefined;
       try {
+        const path =
+          cwd ?? deps.grants?.availableWorkspaces().find(({ id }) => id === workspaceId)?.path;
+        if (path !== undefined) deps.grants?.assertWorkspace?.(path, human);
         const place = cwd === undefined ? { workspaceId: workspaceId! } : { cwd };
         const { sessionId } = await service.create(
           reuse === undefined ? place : { ...place, sessionId: reuse },
@@ -510,6 +514,8 @@ export function createHostSessionsMethods(
         const { requestId } = await service.send(sessionId, text);
         return { ok: true, value: { sessionId, requestId } };
       } catch (cause) {
+        if (cause instanceof WorkspaceGrantError)
+          return { ok: false, error: { code: cause.code, message: cause.message } };
         const failure = dshFailure(cause);
         if (created === undefined || failure.ok) return failure;
         return {

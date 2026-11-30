@@ -36,7 +36,7 @@ describe('folderCreate through the Host bridge', () => {
     const path = join(parent, 'New project');
     expect(readdirSync(parent)).toEqual(['New project']);
     expect(readdirSync(path)).toEqual([]);
-    expect(f.registerWorkspace).toHaveBeenCalledExactlyOnceWith(path);
+    expect(f.registerWorkspace).toHaveBeenCalledExactlyOnceWith(path, owner);
     expect(result).toEqual({
       ok: true,
       value: { id: path, path, title: 'Registered Workspace' },
@@ -150,7 +150,7 @@ describe('folderCreate through the Host bridge', () => {
       error: { code: 'folder-create/already-exists' },
     });
     expect(readdirSync(f.outside)).toEqual([]);
-    expect(f.registerWorkspace).toHaveBeenCalledExactlyOnceWith(join(inside, 'new'));
+    expect(f.registerWorkspace).toHaveBeenCalledExactlyOnceWith(join(inside, 'new'), alice);
   });
 
   it('cleans up an empty child when Workspace registration fails and allows retry', async () => {

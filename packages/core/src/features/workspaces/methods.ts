@@ -13,6 +13,9 @@ import {
   type GrantRequestApprovalResult,
 } from '../../workspaces/grant-requests.js';
 import { z } from 'zod';
+import type { WorkspaceCliMethod } from '../../kernel/workspace-cli.js';
+import type { PrivateFolders, PrivateFoldersResult } from '../../workspaces/private-folders.js';
+import type { NativeSessions } from '../sessions/host-sessions.js';
 import {
   WorkspaceGrantError,
   type WorkspaceGrant,
@@ -42,9 +45,20 @@ export interface WorkspacesBridgeDeps {
   toolApproval?: ChannelToolApproval;
   grants?: WorkspaceGrantStore;
   registerWorkspace?: RegisterFolderWorkspace;
+  privateFolders?: PrivateFolders;
+  nativeSessions?: NativeSessions | undefined;
 }
 
+type WorkspaceCliDispatch = (
+  method: WorkspaceCliMethod,
+  checkPath: (path: string) => void,
+) => unknown;
+
 export interface WorkspacesBridgeMethods {
+  invokeWorkspaceCli(payload: unknown, dispatch?: WorkspaceCliDispatch): BridgeResult<unknown>;
+  privateFoldersList(): BridgeResult<PrivateFoldersResult>;
+  privateFolderAdd(payload: unknown): Promise<BridgeResult<PrivateFoldersResult>>;
+  privateFolderRemove(payload: unknown): BridgeResult<PrivateFoldersResult>;
   grants(payload: unknown): BridgeResult<{ grants: WorkspaceGrant[] }>;
   grantCreate(
     payload: unknown,
@@ -58,7 +72,69 @@ export function createWorkspacesBridgeMethods(
   human: HumanContext,
   deps: WorkspacesBridgeDeps,
 ): WorkspacesBridgeMethods {
+  const run = <T>(operation: () => T): BridgeResult<T> => {
+    try {
+      return { ok: true, value: operation() };
+    } catch (error) {
+      if (error instanceof WorkspaceGrantError)
+        return { ok: false, error: { code: error.code, message: error.message } };
+      throw error;
+    }
+  };
   return {
+    invokeWorkspaceCli(payload, dispatch) {
+      const folders = deps.privateFolders;
+      if (!folders || !dispatch) return unavailable();
+      const fields = asObject(payload);
+      const ticket = asNonBlank(fields, 'ticket');
+      const method = asNonBlank(fields, 'method');
+      if (ticket === undefined || method === undefined)
+        return invalidInput('Invalid Workspace command authorization.');
+      return run(() =>
+        folders.invokeBroker(human, ticket, method, (approvedMethod) =>
+          dispatch(approvedMethod, (path) => {
+            folders.assertWorkspace(path, human);
+          }),
+        ),
+      );
+    },
+    privateFoldersList() {
+      const folders = deps.privateFolders;
+      return folders ? run(() => folders.list(human)) : unavailable();
+    },
+    async privateFolderAdd(payload) {
+      const folders = deps.privateFolders;
+      if (!folders) return unavailable();
+      const permitted = run(() => folders.requireOwner(human));
+      if (!permitted.ok) return permitted;
+      const path = asNonBlank(asObject(payload), 'path');
+      if (path === undefined) return invalidInput('path is required');
+      const sessions = await deps.nativeSessions?.list().catch(() => undefined);
+      if (sessions === undefined && deps.nativeSessions !== undefined)
+        return {
+          ok: false,
+          error: {
+            code: 'private-folder-session-roots-unavailable',
+            message: 'The Host could not check current Session folders.',
+          },
+        };
+      return run(() =>
+        folders.add(
+          human,
+          path,
+          sessions?.flatMap(({ cwd }) => (cwd === undefined ? [] : [cwd])),
+        ),
+      );
+    },
+    privateFolderRemove(payload) {
+      const folders = deps.privateFolders;
+      if (!folders) return unavailable();
+      const permitted = run(() => folders.requireOwner(human));
+      if (!permitted.ok) return permitted;
+      const path = asNonBlank(asObject(payload), 'path');
+      if (path === undefined) return invalidInput('path is required');
+      return run(() => folders.remove(human, path));
+    },
     grants(payload) {
       const slug = asSlug(payload);
       if (slug === undefined) return invalidInput('slug is required');
@@ -156,12 +232,17 @@ export function createWorkspacesBridgeMethods(
       try {
         validate();
         let created = false;
-        const grant = await deps.grants.create(slug, workspaceId, {
-          validate,
-          onCreated: () => {
-            created = true;
+        const grant = await deps.grants.create(
+          slug,
+          workspaceId,
+          {
+            validate,
+            onCreated: () => {
+              created = true;
+            },
           },
-        });
+          human,
+        );
         return {
           ok: true,
           value: { grant, ...(scope === undefined ? {} : { created }) },
@@ -270,7 +351,7 @@ export function createWorkspacesBridgeMethods(
           },
         };
       try {
-        const grant = deps.grants.setOrchestratorWrite(slug, grantId, enabled);
+        const grant = deps.grants.setOrchestratorWrite(slug, grantId, enabled, human);
         deps.toolApproval?.cancelInvalid();
         return { ok: true, value: { grant } };
       } catch (error) {
@@ -384,6 +465,7 @@ export function createWorkspacesAdapterMethods(
         owner: isHostOwner(),
         team: deps.team,
         registerWorkspace: deps.registerWorkspace,
+        assertWorkspace: deps.grants?.assertWorkspace,
       });
     },
     workspaceFileTarget(payload) {

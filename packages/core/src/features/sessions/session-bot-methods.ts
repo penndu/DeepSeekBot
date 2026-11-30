@@ -245,6 +245,13 @@ export function createSessionBotMethods(
           `These Sessions would grant ${resolved.join(', ')}; review the Workspaces and try again.`,
         );
 
+      try {
+        for (const path of resolved) grants.assertWorkspace?.(path, human);
+      } catch (error) {
+        if (error instanceof WorkspaceGrantError) return failure(error.code, error.message);
+        throw error;
+      }
+
       const soul = persona.value?.trim();
       const input = {
         displayName: displayName.trim(),
@@ -268,7 +275,11 @@ export function createSessionBotMethods(
       inFlight.add(operationKey);
       try {
         for (const path of outermost) {
-          const added = await deps.registerWorkspace!(path).catch(() => undefined);
+          grants.assertWorkspace?.(path, human);
+          const added = await deps.registerWorkspace!(path, human).catch((error: unknown) => {
+            if (error instanceof WorkspaceGrantError) throw error;
+            return undefined;
+          });
           if (added === undefined)
             return failure(
               'workspace-register-failed',
@@ -303,7 +314,7 @@ export function createSessionBotMethods(
             const current = grants
               .list(slug)
               .find((grant) => grant.workspaceId === workspace.id && grant.revokedAt === undefined);
-            granted.push(current ?? (await grants.create(slug, workspace.id)));
+            granted.push(current ?? (await grants.create(slug, workspace.id, undefined, human)));
           }
         } catch (error) {
           if (error instanceof WorkspaceGrantError) return failure(error.code, error.message);
@@ -336,6 +347,9 @@ export function createSessionBotMethods(
             seedMessageId: sent.value.message.id,
           },
         };
+      } catch (error) {
+        if (error instanceof WorkspaceGrantError) return failure(error.code, error.message);
+        throw error;
       } finally {
         inFlight.delete(operationKey);
       }

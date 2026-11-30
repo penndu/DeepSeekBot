@@ -139,7 +139,7 @@ function setup(
       ? {}
       : {
           registerWorkspace: async (path: string) => {
-            const added = await extra.registerWorkspace!(path);
+            const added = await extra.registerWorkspace!(path, human);
             registered.push(added);
             return added;
           },
@@ -308,7 +308,7 @@ it('creates from Claude Code sessions, adds their folder as a Workspace only whe
   });
   expect(result.ok).toBe(true);
   expect(registerWorkspace).toHaveBeenCalledTimes(1);
-  expect(registerWorkspace).toHaveBeenCalledWith(folder);
+  expect(registerWorkspace).toHaveBeenCalledWith(folder, OWNER_HUMAN_CONTEXT);
   expect(grants.map((grant) => grant.workspaceId).sort()).toEqual(['ws-app', 'ws-new']);
   const body = send.mock.calls[0]![0].body;
   expect(body).toContain('DeepSeek, Claude Code, Codex sessions of mine');
@@ -593,6 +593,6 @@ it('anchors a worktree Session on its main checkout and lists projects with othe
     workspacePaths: [main],
   });
   expect(result.ok).toBe(true);
-  expect(registerWorkspace).toHaveBeenCalledExactlyOnceWith(main);
+  expect(registerWorkspace).toHaveBeenCalledExactlyOnceWith(main, OWNER_HUMAN_CONTEXT);
   expect(grants.map((grant) => grant.workspacePath)).toEqual([main]);
 });

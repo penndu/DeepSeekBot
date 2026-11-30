@@ -42,6 +42,7 @@ export function createGrants(
   const grants = createWorkspaceGrantStore({
     database: attachOperationalModule(operationalDatabase, 'workspace-grants'),
     workspaces: () => spaces.workspaceLookup(options.workspaces?.()),
+    assertWorkspace: (path, human) => spaces.privateFolders?.assertWorkspace(path, human) ?? false,
     validateTree: (slug, path) => spaces.assertTree(slug, path),
     validatePath: (slug, path, grant) => spaces.assertPath(slug, path, grant),
   });

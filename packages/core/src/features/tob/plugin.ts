@@ -1,3 +1,4 @@
+import { parseBotCliArgs } from '../../kernel/cli-options.js';
 import { botOwner } from '../../team-policy/bot-access.js';
 import { hostLoginUrl } from '../../runtime/host-login-url.js';
 import { humanContext, type HumanContext } from '../../humans/context.js';
@@ -184,6 +185,9 @@ export function mountOperations(
     BotHarnessCore,
     | 'registry'
     | 'creations'
+    | 'grants'
+    | 'privateFolders'
+    | 'spaces'
     | 'team'
     | 'tob'
     | 'channels'
@@ -250,6 +254,55 @@ export function mountOperations(
     }, 'botharness: Tob Host CLI target');
   });
   const tobHostCliOperations = createTobHostCliOperations({
+    requiresExplicitApproval(argv, method) {
+      const { positionals, values } = parseBotCliArgs(argv);
+      const owner = core.team.ownerContext();
+      switch (method) {
+        case 'workspace/create':
+          return (
+            positionals[1] !== undefined &&
+            core.privateFolders.assertWorkspace(positionals[1].trim(), owner)
+          );
+        case 'folderCreate':
+          return (
+            values.parent !== undefined &&
+            values.name !== undefined &&
+            core.privateFolders.assertWorkspace(join(values.parent, values.name), owner)
+          );
+        case 'sessionCreate':
+        case 'grantCreate':
+        case 'grantRequestApprove': {
+          if (method === 'sessionCreate' && values.cwd !== undefined)
+            return core.privateFolders.assertWorkspace(values.cwd.trim(), owner);
+          const workspace = core.grants
+            .availableWorkspaces()
+            .find(({ id }) => id === values.workspace?.trim());
+          return (
+            workspace !== undefined && core.privateFolders.assertWorkspace(workspace.path, owner)
+          );
+        }
+        case 'grantWriteSet': {
+          const slug = positionals[1]?.trim();
+          if (!values.enabled || !slug) return false;
+          const grant = core.grants.list(slug).find(({ id }) => id === values.grant?.trim());
+          return (
+            grant !== undefined && core.privateFolders.assertWorkspace(grant.workspacePath, owner)
+          );
+        }
+        case 'spaceCreate':
+          return core.privateFolders.assertWorkspace(core.spaces.home, owner);
+        case 'createFromSessions':
+          return core.privateFolders.paths().length > 0;
+        case 'privateFolderAdd':
+        case 'privateFolderRemove':
+          return true;
+      }
+    },
+    withWorkspaceTicket: (method, reviewed, guard, run) =>
+      core.privateFolders.withBrokerTicket(
+        { method, reviewed, guard, humanId: core.team.ownerContext().humanId },
+        run,
+      ),
     authorize: (argv) =>
       authorizeTobHostCli(argv, {
         registry: core.registry,
