@@ -1,4 +1,4 @@
-import { useState, type ReactElement } from 'react';
+import { useState, useSyncExternalStore, type ReactElement } from 'react';
 import * as stylex from '@stylexjs/stylex';
 
 import { readExternalContacts } from '@botharness/host-client/external-contacts';
@@ -8,10 +8,12 @@ import { channelSettings } from '../channel-settings-state.js';
 import { Button } from '../ds/button.js';
 import { PanelEmptyState } from '../ds/empty-state.js';
 import { Icon } from '../ds/icon.js';
+import { IconButton } from '../ds/icon-button.js';
 import { Note } from '../ds/note.js';
-import { SettingsRow, SettingsSection, SettingsValue } from '../ds/settings-row.js';
+import { SettingsRow, SettingsRows, SettingsSection, SettingsValue } from '../ds/settings-row.js';
 import { Tag } from '../ds/tag.js';
 import { space } from '../ds/tobs.stylex.js';
+import { hostAcknowledgements } from '../host-acknowledgements.js';
 import type { BotHarnessKey, BotHarnessTranslate } from '../locale.js';
 import { useMountedResource } from '../mounted-resource.js';
 import { loadAuditLog, type AuditRecord } from '../team-audit-bridge.js';
@@ -21,14 +23,13 @@ import { DetailColumn } from './frame.js';
 import { BOT_IM_SETTINGS_ENTRY } from './im-connections-section.js';
 import {
   blockedContacts,
-  hasTeamData,
   openSteps,
   overviewSteps,
   pendingPairingBot,
   type OverviewState,
   type OverviewStep,
 } from './overview-model.js';
-import { readPairingPolicies } from './pairing-policy-read.js';
+import { keepKnownPolicies, readPairingPolicies } from './pairing-policy-read.js';
 import { followRosterRead } from './roster-read.js';
 import type { TeamSectionId } from './sections.js';
 
@@ -39,7 +40,29 @@ const styles = stylex.create({
   control: { display: 'inline-flex', alignItems: 'center', gap: space.x2 },
 });
 
-type Reads = Omit<OverviewState, 'requests' | 'teamMode' | 'members'>;
+export type RequestCount = number | 'failed';
+
+type Reads = Omit<OverviewState, 'teamMode'>;
+
+const CHECKLIST_ACK = 'team-setup-checklist';
+
+const noSubscription = (): (() => void) => () => undefined;
+
+function useChecklistClosed(): { readonly closed: boolean; close(): void } {
+  const acks = hostAcknowledgements();
+  const [closedHere, setClosedHere] = useState(false);
+  const closed = useSyncExternalStore(
+    acks?.subscribe ?? noSubscription,
+    () => acks !== undefined && (!acks.settled || acks.remote(CHECKLIST_ACK) !== undefined),
+  );
+  return {
+    closed: closed || closedHere,
+    close: () => {
+      setClosedHere(true);
+      acks?.record(CHECKLIST_ACK, '1');
+    },
+  };
+}
 
 async function readOverview(call: BridgeCall, signal: AbortSignal): Promise<Reads> {
   const [pairing, contacts] = await Promise.all([
@@ -53,7 +76,6 @@ export function OverviewSection({
   call,
   t,
   teamMode,
-  members,
   requests,
   actions,
   onOpen,
@@ -61,8 +83,7 @@ export function OverviewSection({
   call: BridgeCall;
   t: BotHarnessTranslate;
   teamMode: boolean;
-  members: number;
-  requests: number | undefined;
+  requests: RequestCount | undefined;
   actions?: BridgeActions | undefined;
   onOpen(section: TeamSectionId): void;
 }): ReactElement {
@@ -74,33 +95,40 @@ export function OverviewSection({
 
   const mount = useMountedResource<HTMLDivElement>(
     () =>
-      followRosterRead((signal) => {
-        void readOverview(call, signal).then(
-          (next) => {
-            if (signal.aborted) return;
-            setReads(next);
-            setFailed(false);
-          },
-          () => {
-            if (!signal.aborted) setFailed(true);
-          },
-        );
-        void loadAuditLog(call, undefined, signal).then(
-          (page) => {
-            if (signal.aborted) return;
-            setRecent(page.records.slice(0, RECENT_LIMIT));
-            setRecentFailed(false);
-          },
-          () => {
-            if (!signal.aborted) setRecentFailed(true);
-          },
-        );
-      }),
+      followRosterRead(
+        (signal) => {
+          void readOverview(call, signal).then(
+            (next) => {
+              if (signal.aborted) return;
+              setReads((previous) => keepKnownPolicies(previous, next));
+              setFailed(false);
+            },
+            () => {
+              if (!signal.aborted) setFailed(true);
+            },
+          );
+          void loadAuditLog(call, undefined, signal).then(
+            (page) => {
+              if (signal.aborted) return;
+              setRecent(page.records.slice(0, RECENT_LIMIT));
+              setRecentFailed(false);
+            },
+            () => {
+              if (!signal.aborted) setRecentFailed(true);
+            },
+          );
+        },
+        { pairing: true },
+      ),
     [call, attempt],
   );
 
-  const state: OverviewState | undefined =
-    reads === undefined ? undefined : { ...reads, requests: requests ?? 0, teamMode, members };
+  const checklist = useChecklistClosed();
+  const [reopened, setReopened] = useState(false);
+  const state: OverviewState | undefined = reads === undefined ? undefined : { ...reads, teamMode };
+  const unfinished = state !== undefined && openSteps(state).length > 0;
+  const showBanner = unfinished && (reopened || !checklist.closed);
+  const reload = (): void => setAttempt((value) => value + 1);
 
   const openStep = (step: OverviewStep): void => {
     const slug = state === undefined ? undefined : pendingPairingBot(state);
@@ -119,28 +147,35 @@ export function OverviewSection({
     failed && state === undefined ? (
       <Note tone="danger">
         {t('team.error.load')}
-        <Button
-          size="sm"
-          variant="outline"
-          data-team-overview-retry=""
-          onClick={() => setAttempt((value) => value + 1)}
-        >
+        <Button size="sm" variant="outline" data-team-overview-retry="" onClick={reload}>
           {t('team.workbench.retry')}
         </Button>
       </Note>
     ) : state === undefined ? (
       <PanelEmptyState icon="house">{t('team.workbench.loading')}</PanelEmptyState>
-    ) : hasTeamData(state) ? (
-      <Summary
-        t={t}
-        state={state}
-        recent={recent}
-        recentFailed={recentFailed}
-        onOpen={onOpen}
-        onStep={openStep}
-      />
     ) : (
-      <Onboarding t={t} steps={overviewSteps(state)} onOpen={openStep} />
+      <>
+        {showBanner ? (
+          <SetupBanner
+            t={t}
+            steps={overviewSteps(state)}
+            onOpen={openStep}
+            onRetry={reload}
+            onClose={() => {
+              setReopened(false);
+              checklist.close();
+            }}
+          />
+        ) : null}
+        <Summary
+          t={t}
+          state={state}
+          requests={requests}
+          recent={recent}
+          recentFailed={recentFailed}
+          onOpen={onOpen}
+        />
+      </>
     );
 
   return (
@@ -148,10 +183,19 @@ export function OverviewSection({
       <DetailColumn
         icon={<Icon name="house" />}
         title={t('team.overview.title')}
-        data={{
-          'data-team-overview':
-            state === undefined ? 'loading' : hasTeamData(state) ? 'summary' : 'onboarding',
-        }}
+        action={
+          unfinished && !showBanner ? (
+            <IconButton
+              aria-label={t('team.overview.reopen')}
+              title={t('team.overview.reopen')}
+              data-team-overview-reopen=""
+              onClick={() => setReopened(true)}
+            >
+              <Icon name="list-checks" />
+            </IconButton>
+          ) : undefined
+        }
+        data={{ 'data-team-overview': state === undefined ? 'loading' : 'summary' }}
       >
         {body}
       </DetailColumn>
@@ -159,95 +203,124 @@ export function OverviewSection({
   );
 }
 
-function Onboarding({
+const STEP_LABEL = {
+  done: 'team.overview.done',
+  todo: 'team.overview.todo',
+  unknown: 'team.overview.unread',
+} as const;
+
+function SetupBanner({
   t,
   steps,
   onOpen,
+  onRetry,
+  onClose,
 }: {
   t: BotHarnessTranslate;
   steps: readonly OverviewStep[];
   onOpen(step: OverviewStep): void;
+  onRetry(): void;
+  onClose(): void;
 }): ReactElement {
   const required = steps.filter((step) => !step.optional);
   return (
-    <SettingsSection
-      title={t('team.overview.setup')}
-      description={t('team.overview.setupHint')}
-      action={
-        <Tag tone="quiet">
-          {t('team.overview.progress', {
-            done: required.filter((step) => step.done).length,
-            total: required.length,
-          })}
-        </Tag>
-      }
-      data={{ 'data-team-overview-steps': '' }}
-    >
-      {steps.map((step) => (
+    <div role="region" aria-label={t('team.overview.setup')} data-team-overview-banner="">
+      <SettingsRows>
         <SettingsRow
-          key={step.id}
-          icon={<Icon name={step.done ? 'check' : step.icon} />}
-          title={t(step.title)}
-          description={t(step.hint)}
-          data={{
-            'data-team-overview-step': step.id,
-            'data-done': step.done ? 'true' : 'false',
-          }}
+          icon={<Icon name="list-checks" />}
+          title={t('team.overview.setup')}
+          description={t('team.overview.setupHint')}
           control={
             <span {...stylex.props(styles.control)}>
-              <Tag tone={step.done ? 'success' : 'quiet'}>
-                {t(
-                  step.done
-                    ? 'team.overview.done'
-                    : step.optional
-                      ? 'team.overview.optional'
-                      : 'team.overview.todo',
-                )}
+              <Tag tone="quiet">
+                {t('team.overview.progress', {
+                  done: required.filter((step) => step.state === 'done').length,
+                  total: required.length,
+                })}
               </Tag>
-              <Button
-                size="sm"
-                variant="outline"
-                data-team-overview-go={step.id}
-                onClick={() => onOpen(step)}
+              <IconButton
+                aria-label={t('team.overview.close')}
+                title={t('team.overview.close')}
+                data-team-overview-close=""
+                onClick={onClose}
               >
-                {t('team.overview.go')}
-              </Button>
+                <Icon name="x" />
+              </IconButton>
             </span>
           }
         />
-      ))}
-    </SettingsSection>
+        {steps.map((step) => (
+          <SettingsRow
+            key={step.id}
+            icon={<Icon name={step.state === 'done' ? 'check' : step.icon} />}
+            title={t(step.title)}
+            info={{ label: t(step.title), text: t(step.hint) }}
+            data={{
+              'data-team-overview-step': step.id,
+              'data-done':
+                step.state === 'unknown' ? 'unknown' : step.state === 'done' ? 'true' : 'false',
+            }}
+            control={
+              <span {...stylex.props(styles.control)}>
+                <Tag tone={step.state === 'done' ? 'success' : 'quiet'}>
+                  {t(
+                    step.optional && step.state === 'todo'
+                      ? 'team.overview.optional'
+                      : STEP_LABEL[step.state],
+                  )}
+                </Tag>
+                {step.state === 'unknown' ? (
+                  <Button size="sm" variant="outline" data-team-overview-retry="" onClick={onRetry}>
+                    {t('team.workbench.retry')}
+                  </Button>
+                ) : (
+                  <Button
+                    size="sm"
+                    variant="outline"
+                    data-team-overview-go={step.id}
+                    onClick={() => onOpen(step)}
+                  >
+                    {t('team.overview.go')}
+                  </Button>
+                )}
+              </span>
+            }
+          />
+        ))}
+      </SettingsRows>
+    </div>
   );
 }
 
 function Summary({
   t,
   state,
+  requests,
   recent,
   recentFailed,
   onOpen,
-  onStep,
 }: {
   t: BotHarnessTranslate;
   state: OverviewState;
+  requests: RequestCount | undefined;
   recent: readonly AuditRecord[] | undefined;
   recentFailed: boolean;
   onOpen(section: TeamSectionId): void;
-  onStep(step: OverviewStep): void;
 }): ReactElement {
-  const unfinished = openSteps(state);
   const figures: readonly {
     id: string;
     icon: string;
     title: BotHarnessKey;
-    value: number;
+    value: RequestCount | undefined;
+    empty?: BotHarnessKey;
+    action?: BotHarnessKey;
     target: TeamSectionId;
   }[] = [
     {
       id: 'requests',
       icon: 'user-plus',
       title: 'team.overview.requests',
-      value: state.requests,
+      value: requests,
       target: 'requests',
     },
     {
@@ -262,6 +335,7 @@ function Summary({
       icon: 'user',
       title: 'team.overview.contacts',
       value: state.contacts.length,
+      empty: 'team.overview.contacts.empty',
       target: 'externalContacts',
     },
     {
@@ -269,6 +343,7 @@ function Summary({
       icon: 'messages-square',
       title: 'team.overview.connections',
       value: state.connections.length,
+      action: 'team.overview.next.connectIm',
       target: 'imConnections',
     },
   ];
@@ -283,49 +358,41 @@ function Summary({
             key={figure.id}
             icon={<Icon name={figure.icon} />}
             title={t(figure.title)}
-            data={{ 'data-team-overview-figure': figure.id, 'data-value': String(figure.value) }}
+            description={
+              figure.value === 0 && figure.empty !== undefined ? t(figure.empty) : undefined
+            }
+            data={{
+              'data-team-overview-figure': figure.id,
+              'data-value': typeof figure.value === 'number' ? String(figure.value) : '',
+            }}
             control={
               <span {...stylex.props(styles.control)}>
-                <SettingsValue>{String(figure.value)}</SettingsValue>
+                <SettingsValue>
+                  {figure.value === undefined
+                    ? t('team.workbench.loading')
+                    : figure.value === 'failed'
+                      ? t('team.overview.unread')
+                      : figure.value === 0
+                        ? t('team.overview.none')
+                        : String(figure.value)}
+                </SettingsValue>
                 <Button
                   size="sm"
                   variant="outline"
                   data-team-overview-open={figure.id}
                   onClick={() => onOpen(figure.target)}
                 >
-                  {t('team.overview.go')}
+                  {t(
+                    figure.value === 0 && figure.action !== undefined
+                      ? figure.action
+                      : 'team.overview.go',
+                  )}
                 </Button>
               </span>
             }
           />
         ))}
       </SettingsSection>
-      {unfinished.length === 0 ? null : (
-        <SettingsSection
-          title={t('team.overview.unfinished')}
-          data={{ 'data-team-overview-unfinished': '' }}
-        >
-          {unfinished.map((step) => (
-            <SettingsRow
-              key={step.id}
-              icon={<Icon name={step.icon} />}
-              title={t(step.title)}
-              description={t(step.hint)}
-              data={{ 'data-team-overview-step': step.id, 'data-done': 'false' }}
-              control={
-                <Button
-                  size="sm"
-                  variant="outline"
-                  data-team-overview-go={step.id}
-                  onClick={() => onStep(step)}
-                >
-                  {t('team.overview.go')}
-                </Button>
-              }
-            />
-          ))}
-        </SettingsSection>
-      )}
       <SettingsSection title={t('team.overview.recent')} data={{ 'data-team-overview-recent': '' }}>
         {recentFailed ? (
           <Note tone="warning">{t('team.overview.recentFailed')}</Note>

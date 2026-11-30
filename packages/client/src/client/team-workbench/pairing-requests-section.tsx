@@ -21,7 +21,11 @@ import { useMountedResource } from '../mounted-resource.js';
 import type { BotEntry } from './external-roles-section.js';
 import { DetailColumn, EmptyDetail, ListColumn, PanelGap } from './frame.js';
 import { NextStep } from './next-step.js';
-import { readPairingPolicies } from './pairing-policy-read.js';
+import {
+  keepKnownPolicies,
+  readPairingPolicies,
+  type PairingPolicies,
+} from './pairing-policy-read.js';
 import {
   ApprovedSummary,
   ApproveRequestDialog,
@@ -37,6 +41,7 @@ import {
   type PendingPairingRequest,
   type PersonFocus,
 } from './pairing-request-model.js';
+import { followRosterRead } from './roster-read.js';
 
 const styles = stylex.create({
   contents: { display: 'contents' },
@@ -79,7 +84,7 @@ export function PairingRequestsSection({
   const [failure, setFailure] = useState<DialogFailure>();
   const [notice, setNotice] = useState<string>();
   const [approved, setApproved] = useState<Approved>();
-  const [pairingRequired, setPairingRequired] = useState<boolean>();
+  const [pairing, setPairing] = useState<PairingPolicies | 'failed'>();
 
   const loadRequests = async (signal?: AbortSignal): Promise<readonly PendingPairingRequest[]> => {
     const host = bridgeHost(call, signal);
@@ -99,15 +104,24 @@ export function PairingRequestsSection({
     return list;
   };
 
+  const loadPairing = (signal?: AbortSignal): void => {
+    void readPairingPolicies(call, signal).then(
+      (next) => {
+        if (signal?.aborted === true) return;
+        setPairing((current) =>
+          keepKnownPolicies(typeof current === 'object' ? current : undefined, next),
+        );
+      },
+      () => {
+        if (signal?.aborted !== true) setPairing((current) => current ?? 'failed');
+      },
+    );
+  };
+
   const mount = useMountedResource<HTMLDivElement>(() => {
     const controller = new AbortController();
     const { signal } = controller;
-    void readPairingPolicies(call, signal).then(
-      ({ policies }) => {
-        if (!signal.aborted) setPairingRequired(policies.some((policy) => policy.restricted));
-      },
-      () => undefined,
-    );
+    const stopPairing = followRosterRead(loadPairing, { pairing: true });
     void Promise.all([listBots(bridgeHost(call, signal)), loadRoles(signal).catch(() => [])])
       .then(([botList]) => {
         if (signal.aborted) return;
@@ -119,7 +133,10 @@ export function PairingRequestsSection({
         );
       })
       .catch(() => undefined);
-    return () => controller.abort();
+    return () => {
+      stopPairing();
+      controller.abort();
+    };
   }, [call, t]);
 
   const list = useMountedResource<HTMLDivElement>(() => {
@@ -222,6 +239,15 @@ export function PairingRequestsSection({
   };
 
   const filtered = botSlugs.length > 0;
+  const noRequests = ready && requests.length === 0 && !filtered;
+  const known = typeof pairing === 'object' ? pairing : undefined;
+  const pairingRequired = known?.policies.some((policy) => policy.restricted) === true;
+  const pairingOpen =
+    known !== undefined &&
+    !pairingRequired &&
+    (known.connections.length === 0 || known.policies.length > 0);
+  const pairingUnread =
+    !pairingRequired && (pairing === 'failed' || (known?.unread.length ?? 0) > 0);
 
   return (
     <div ref={mount} {...stylex.props(styles.contents)} data-panel-columns="">
@@ -315,13 +341,30 @@ export function PairingRequestsSection({
         <EmptyDetail
           icon="user-plus"
           action={
-            ready && requests.length === 0 && !filtered && pairingRequired === false ? (
-              <NextStep t={t} step="team.overview.next.pairing" to="imConnections" />
+            noRequests && (pairingOpen || pairingUnread) ? (
+              <>
+                {pairingOpen ? (
+                  <NextStep t={t} step="team.overview.next.pairing" to="imConnections" />
+                ) : null}
+                {pairingUnread ? (
+                  <Note tone="warning">
+                    {t('team.requests.pairingUnread')}{' '}
+                    <Button
+                      size="sm"
+                      variant="outline"
+                      data-pairing-policy-retry=""
+                      onClick={() => loadPairing()}
+                    >
+                      {t('team.workbench.retry')}
+                    </Button>
+                  </Note>
+                ) : null}
+              </>
             ) : undefined
           }
         >
-          {ready && requests.length === 0 && !filtered
-            ? t(pairingRequired === true ? 'team.requests.waiting' : 'team.requests.empty')
+          {noRequests
+            ? t(pairingRequired ? 'team.requests.waiting' : 'team.requests.empty')
             : t('team.requests.pick')}
         </EmptyDetail>
       ) : (

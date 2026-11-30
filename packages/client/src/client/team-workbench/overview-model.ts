@@ -13,11 +13,12 @@ export interface PairingPolicyState {
 export interface OverviewState {
   readonly connections: readonly MessagingConnection[];
   readonly policies: readonly PairingPolicyState[];
+  readonly unread: readonly string[];
   readonly contacts: readonly ExternalContact[];
-  readonly requests: number;
   readonly teamMode: boolean;
-  readonly members: number;
 }
+
+export type OverviewStepState = 'done' | 'todo' | 'unknown';
 
 export type OverviewStepId = 'connectIm' | 'pairing' | 'contactRoles' | 'teamMode';
 
@@ -28,7 +29,7 @@ export interface OverviewStep {
   readonly hint: BotHarnessKey;
   readonly target: TeamSectionId;
   readonly optional: boolean;
-  readonly done: boolean;
+  readonly state: OverviewStepState;
 }
 
 export function connectedBots(state: Pick<OverviewState, 'connections'>): readonly string[] {
@@ -36,15 +37,31 @@ export function connectedBots(state: Pick<OverviewState, 'connections'>): readon
 }
 
 export function pendingPairingBot(state: OverviewState): string | undefined {
-  const decided = new Set(
-    state.policies.filter((policy) => policy.revision > 0).map((policy) => policy.botSlug),
-  );
-  return connectedBots(state).find((slug) => !decided.has(slug));
+  const settled = new Set([
+    ...state.policies.filter((policy) => policy.revision > 0).map((policy) => policy.botSlug),
+    ...state.unread,
+  ]);
+  return connectedBots(state).find((slug) => !settled.has(slug));
+}
+
+function pairingState(state: OverviewState): OverviewStepState {
+  if (state.connections.length === 0 || pendingPairingBot(state) !== undefined) return 'todo';
+  return state.unread.length > 0 ? 'unknown' : 'done';
+}
+
+function contactRolesState(state: OverviewState): OverviewStepState {
+  const bots = new Set(connectedBots(state));
+  if (
+    state.policies.some(
+      (policy) => bots.has(policy.botSlug) && policy.defaultRoleId !== undefined,
+    ) ||
+    state.contacts.some((contact) => contact.bots.some((bot) => bot.roleIds.length > 0))
+  )
+    return 'done';
+  return state.unread.length > 0 ? 'unknown' : 'todo';
 }
 
 export function overviewSteps(state: OverviewState): readonly OverviewStep[] {
-  const bots = new Set(connectedBots(state));
-  const policies = state.policies.filter((policy) => bots.has(policy.botSlug));
   return [
     {
       id: 'connectIm',
@@ -53,7 +70,7 @@ export function overviewSteps(state: OverviewState): readonly OverviewStep[] {
       hint: 'team.overview.step.connectIm.hint',
       target: 'imConnections',
       optional: false,
-      done: state.connections.length > 0,
+      state: state.connections.length > 0 ? 'done' : 'todo',
     },
     {
       id: 'pairing',
@@ -62,7 +79,7 @@ export function overviewSteps(state: OverviewState): readonly OverviewStep[] {
       hint: 'team.overview.step.pairing.hint',
       target: 'imConnections',
       optional: false,
-      done: bots.size > 0 && pendingPairingBot(state) === undefined,
+      state: pairingState(state),
     },
     {
       id: 'contactRoles',
@@ -71,9 +88,7 @@ export function overviewSteps(state: OverviewState): readonly OverviewStep[] {
       hint: 'team.overview.step.contactRoles.hint',
       target: 'externalRoles',
       optional: false,
-      done:
-        policies.some((policy) => policy.defaultRoleId !== undefined) ||
-        state.contacts.some((contact) => contact.bots.some((bot) => bot.roleIds.length > 0)),
+      state: contactRolesState(state),
     },
     {
       id: 'teamMode',
@@ -82,19 +97,13 @@ export function overviewSteps(state: OverviewState): readonly OverviewStep[] {
       hint: 'team.overview.step.teamMode.hint',
       target: 'members',
       optional: true,
-      done: state.teamMode,
+      state: state.teamMode ? 'done' : 'todo',
     },
   ];
 }
 
 export function openSteps(state: OverviewState): readonly OverviewStep[] {
-  return overviewSteps(state).filter((step) => !step.optional && !step.done);
-}
-
-export function hasTeamData(state: OverviewState): boolean {
-  return (
-    state.requests > 0 || (state.teamMode && state.members > 1) || openSteps(state).length === 0
-  );
+  return overviewSteps(state).filter((step) => !step.optional && step.state !== 'done');
 }
 
 export function blockedContacts(contacts: readonly ExternalContact[]): number {

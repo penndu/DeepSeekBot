@@ -31,13 +31,12 @@ import { useMountedResource } from '../mounted-resource.js';
 import { loadTeamMode } from '../team-bridge.js';
 import { BotContactsTab } from './bot-contacts-tab.js';
 import { useBotContactsSubject } from './bot-contacts-subject.js';
-import { ContactRoleDialog, type RoleChange } from './bot-contact-role-dialog.js';
+import { ContactRoleDialog, type RoleChange, type RoleDraft } from './bot-contact-role-dialog.js';
 import {
   contactPairings,
   exceptionLists,
   type BotContactsTabId,
   type ContactPairing,
-  type ExceptionChoices,
 } from './bot-contacts-model.js';
 import { BotMembersTab } from './bot-members-tab.js';
 import { CONTACT_FILTERS, contactName } from './external-contact-model.js';
@@ -178,8 +177,7 @@ interface RoleTarget {
   readonly contact: ExternalContact;
   readonly pairings: readonly ContactPairing[];
   readonly roles: readonly HostExternalRole[];
-  readonly pairingId?: string | undefined;
-  readonly draft?: ExceptionChoices | undefined;
+  readonly draft?: RoleDraft | undefined;
 }
 
 function ExternalContactsPane({
@@ -353,7 +351,7 @@ function ExternalContactsPane({
     }
   };
 
-  const refreshRole = async (): Promise<void> => {
+  const refreshRole = async (draft: RoleDraft | undefined): Promise<void> => {
     if (target === undefined) return;
     setBusy(true);
     try {
@@ -362,9 +360,9 @@ function ExternalContactsPane({
       if (next.pairings.length === 0) {
         setTarget(undefined);
         setNotice(t('team.externalContacts.error.notFound'));
-      } else setTarget(next);
+      } else setTarget({ ...next, draft });
     } catch (error) {
-      setFailure({ text: requestErrorText(t, error), stale: false });
+      setFailure({ text: requestErrorText(t, error), stale: true });
     } finally {
       setBusy(false);
     }
@@ -406,9 +404,28 @@ function ExternalContactsPane({
         return;
       }
       const fresh = await readTarget(target.contact).catch(() => undefined);
-      if (fresh !== undefined && fresh.pairings.length > 0)
-        setTarget({ ...fresh, pairingId: change.pairing.id, draft: change.choices });
-      setFailure({ text: t('team.botContacts.partial', { reason }), stale: false });
+      const roleId = change.role?.id ?? change.pairing.roleId;
+      const draft = { ...change.draft, roleId: undefined };
+      if (fresh?.pairings.length === 0) {
+        setTarget(undefined);
+        setNotice(t('team.externalContacts.error.notFound'));
+        return;
+      }
+      setTarget({
+        ...(fresh ?? {
+          ...target,
+          pairings: target.pairings.map((item) =>
+            item.id === change.pairing.id
+              ? { ...item, ...(roleId === undefined ? {} : { roleId }), revision }
+              : item,
+          ),
+        }),
+        draft,
+      });
+      setFailure({
+        text: t('team.botContacts.partial', { reason }),
+        stale: fresh === undefined && isStaleRefusal(error),
+      });
     } finally {
       setBusy(false);
     }
@@ -557,11 +574,10 @@ function ExternalContactsPane({
           bot={botName}
           pairings={target.pairings}
           roles={target.roles}
-          pairingId={target.pairingId}
           draft={target.draft}
           busy={busy}
           failure={failure}
-          onRefresh={() => void refreshRole()}
+          onRefresh={(draft) => void refreshRole(draft)}
           onCancel={closeDialog}
           onSave={(change) => void saveRole(change)}
         />
