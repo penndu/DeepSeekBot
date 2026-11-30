@@ -472,6 +472,8 @@ describe('connector action card', () => {
         expect(event.defaultPrevented, key).toBe(false);
       }
       expect(view.button('Allow once')?.disabled).toBe(false);
+      await act(async () => body.click());
+      expect(view.container.querySelector('pre')).toBeNull();
     } finally {
       await view.dispose();
     }
