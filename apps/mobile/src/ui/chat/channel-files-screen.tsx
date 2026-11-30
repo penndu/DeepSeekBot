@@ -1,4 +1,5 @@
 import { Stack, useNavigationContainerRef } from 'expo-router';
+import { Pressable } from '../primitives/press';
 import {
   useProfileFocused,
   useProfileFocusEffect,
@@ -6,7 +7,7 @@ import {
 } from './profile-visibility';
 import { useContext } from 'react';
 import { useCallback, useMemo, useRef, useState, useSyncExternalStore } from 'react';
-import { FlatList, Pressable, View } from 'react-native';
+import { FlatList, View } from 'react-native';
 
 import { createChannelFiles, type ChannelFile } from '../../host/channel-files';
 import type { HostClient } from '@botharness/host-client/client';

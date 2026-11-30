@@ -1,7 +1,8 @@
 import { ReadFailure } from '../primitives/read-failure';
 import { useCallback, useRef, useState, type ReactNode } from 'react';
-import { Pressable, ScrollView, View, type ScrollViewInstance } from 'react-native';
+import { ScrollView, View, type ScrollViewInstance } from 'react-native';
 
+import { Pressable } from '../primitives/press';
 import {
   ACTIVITY_WINDOWS,
   activityDetail,

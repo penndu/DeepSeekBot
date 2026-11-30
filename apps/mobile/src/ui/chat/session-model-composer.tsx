@@ -1,6 +1,6 @@
 import { useQuery } from '@tanstack/react-query';
 import { useLayoutEffect, useMemo, useRef, useState } from 'react';
-import { Keyboard, Pressable } from 'react-native';
+import { Keyboard } from 'react-native';
 import type { HostCall } from '@botharness/host-client/host-answer';
 import { sessionModel } from '@botharness/host-client/session-model';
 import type {
@@ -10,6 +10,7 @@ import type {
 
 import type { TurnTarget } from '@botharness/host-protocol/turn-target';
 
+import { Pressable } from '../primitives/press';
 import { modelCatalogCache, sessionModelQueries, stateQuery } from '../../host/session-model-query';
 
 import { space } from '../design/tokens';

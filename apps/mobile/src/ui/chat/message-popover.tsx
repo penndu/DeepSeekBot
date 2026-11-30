@@ -1,7 +1,8 @@
 import { MessageMenuHeader } from './message-turn-targets';
+import { Pressable } from '../primitives/press';
 import { RowIcon } from '../primitives/row-icon';
 import { Fragment, useRef, useState, type ReactNode } from 'react';
-import { Modal, Platform, Pressable, ScrollView, View, useWindowDimensions } from 'react-native';
+import { Modal, Platform, ScrollView, View, useWindowDimensions } from 'react-native';
 import Animated, { withSpring, type EntryExitAnimationFunction } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 

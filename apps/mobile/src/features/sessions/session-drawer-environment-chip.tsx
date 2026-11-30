@@ -1,6 +1,7 @@
 import { router } from 'expo-router';
-import { Pressable } from 'react-native';
+
 import { hostColorInk } from '@botharness/host-client/ui/design/host-look';
+import { Pressable } from '../../ui/primitives/press';
 import { useHostLook } from '../../host/native-host-look';
 import { accessibilityTextSize } from '../../ui/design/large-text-fallback';
 import { clampScaledIconSize } from '../../ui/design/scaled-icon-size';

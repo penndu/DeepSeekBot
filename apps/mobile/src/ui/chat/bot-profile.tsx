@@ -1,7 +1,8 @@
 import { SheetLoading } from './sheet';
+import { Pressable } from '../primitives/press';
 import { ReadFailure } from '../primitives/read-failure';
 import { useCallback, useState, useSyncExternalStore, type ReactNode } from 'react';
-import { FlatList, Pressable, View, type ViewInstance } from 'react-native';
+import { FlatList, View, type ViewInstance } from 'react-native';
 import type { BotProfile, MemoryEntry, ProfileAssignment } from '../../host/bot-profile';
 import type { RosterBot, RosterChannel } from '@botharness/host-client/client';
 import type { SessionStopper } from '../../host/session-stop';

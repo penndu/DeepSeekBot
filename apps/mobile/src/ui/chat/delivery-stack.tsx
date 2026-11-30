@@ -1,4 +1,4 @@
-import { Pressable, View, type ViewInstance } from 'react-native';
+import { View, type ViewInstance } from 'react-native';
 import Animated, {
   cancelAnimation,
   ReduceMotion,
@@ -12,6 +12,7 @@ import Animated, {
 
 import type { RosterBot } from '@botharness/host-client/client';
 import type { ConversationMessage } from '@botharness/host-client/conversation';
+import { Pressable } from '../primitives/press';
 import {
   receiptGroups,
   receiptRecipients,

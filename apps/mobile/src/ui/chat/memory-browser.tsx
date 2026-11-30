@@ -1,7 +1,8 @@
 import { ReadFailure } from '../primitives/read-failure';
 import { useCallback, useRef, useState } from 'react';
-import { FlatList, Pressable, View, useWindowDimensions } from 'react-native';
+import { FlatList, View, useWindowDimensions } from 'react-native';
 
+import { Pressable } from '../primitives/press';
 import {
   memoryEntries,
   type MemoryEntry,

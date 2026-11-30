@@ -1,5 +1,6 @@
-import { Pressable, View } from 'react-native';
+import { View } from 'react-native';
 
+import { Pressable } from '../primitives/press';
 import { weekGlance, type TokenTotal } from '../../host/bot-activity';
 import type { RosterBot } from '@botharness/host-client/client';
 import { dayLabel, weekdayLabel } from '../../host/usage-days';

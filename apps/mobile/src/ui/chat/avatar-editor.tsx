@@ -1,6 +1,7 @@
 import { useRef, useState, type ReactNode } from 'react';
-import { Pressable, View } from 'react-native';
+import { View } from 'react-native';
 
+import { Pressable } from '../primitives/press';
 import type { AvatarRecipe } from '../../../../../packages/core/src/bots/avatar-appearance';
 import { errorText } from '@botharness/host-client/bot-settings';
 import type { LayerName } from '../design/layers';

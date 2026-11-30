@@ -1,8 +1,9 @@
 import { setAudioModeAsync, useAudioPlayer, useAudioPlayerStatus } from 'expo-audio';
 import { useRef, useState } from 'react';
-import { Pressable, View } from 'react-native';
+import { View } from 'react-native';
 
 import type { MessageVoice } from '@botharness/host-client/conversation';
+import { Pressable } from '../primitives/press';
 import { tint } from '../design/layers';
 import { radius, space, voiceRow } from '../design/tokens';
 import { bubbleTone } from '../design/resolve-theme';

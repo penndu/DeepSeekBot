@@ -1,6 +1,7 @@
 import { useCallback, useRef, useState } from 'react';
-import { Pressable, SectionList, View } from 'react-native';
+import { SectionList, View } from 'react-native';
 
+import { Pressable } from '../primitives/press';
 import type {
   MemoryChange,
   MemoryChangesPage,

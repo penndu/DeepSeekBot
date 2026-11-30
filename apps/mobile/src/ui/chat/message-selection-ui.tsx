@@ -1,8 +1,9 @@
 import { measureMessageView } from '../primitives/measure-message-view';
+import { Pressable } from '../primitives/press';
 import type { Rect } from './menu-placement';
 import type { BubbleGroup } from './bubble-shape';
 import { useRef, useState, type ReactNode } from 'react';
-import { Modal, ScrollView, Pressable, View, type ViewInstance } from 'react-native';
+import { Modal, ScrollView, View, type ViewInstance } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { captureRef, releaseCapture } from 'react-native-view-shot';
 import * as Sharing from 'expo-sharing';

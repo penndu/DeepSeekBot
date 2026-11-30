@@ -63,6 +63,29 @@ describe('mobile style guard', () => {
         ),
     ).toEqual([]);
   });
+  it('gives every chat control the shared press feedback', () => {
+    const exempt = new Set([
+      'src/ui/chat/conversation-row.tsx',
+      'src/ui/chat/hidden-chat-row.tsx',
+      'src/ui/chat/hidden-chats-entry.tsx',
+      'src/ui/chat/message-bubble.tsx',
+      'src/ui/chat/action-card.tsx',
+      'src/ui/chat/approval-preset-picker.tsx',
+      'src/ui/chat/approval-preset-picker.android.tsx',
+      'src/ui/chat/question-fields.tsx',
+      'src/ui/chat/question-options.tsx',
+    ]);
+    expect(
+      files
+        .filter((file) => file.startsWith('src/ui/chat/') && !/.(?:ios|web).tsx?$/.test(file))
+        .filter((file) => !exempt.has(file))
+        .filter((file) =>
+          /import {[^}]*Pressable[^}]*} from 'react-native'/.test(
+            readFileSync(join(root, file), 'utf8'),
+          ),
+        ),
+    ).toEqual([]);
+  });
   it('keeps Android sheet headers leading-aligned', () => {
     expect(
       [

@@ -1,9 +1,10 @@
 import { router } from 'expo-router';
 import { useMemo, useState, type ReactElement } from 'react';
-import { Keyboard, Platform, Pressable, SectionList, View, type ViewProps } from 'react-native';
+import { Keyboard, Platform, SectionList, View, type ViewProps } from 'react-native';
 import { KeyboardAvoidingView } from 'react-native-keyboard-controller';
 import Animated from 'react-native-reanimated';
 import { ScrollViewMarker } from 'react-native-screens/experimental';
+import { Pressable } from '../../ui/primitives/press';
 import { useHideChromeOnScroll } from '../../ui/shell/tab-chrome';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { HOST_SESSION_SEARCH_MAX } from '@botharness/host-protocol/host-sessions';
