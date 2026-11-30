@@ -1,3 +1,4 @@
+import { larkCardJson } from './lark-card-json.js';
 import { createBridgeMethods } from '../src/bridge/methods.js';
 import { OWNER_HUMAN_CONTEXT } from '../src/humans/context.js';
 import { expect, it, vi } from 'vitest';
@@ -11,6 +12,7 @@ it('an IM-only Bot can request native approval before anyone opens its Web DM', 
   expect(f.core.channels.get('dm-ada')).toBeUndefined();
   const call = f.repeat('im-only-first-call');
   await vi.waitFor(() => expect(f.cards).toHaveBeenCalled());
+  expect(larkCardJson(f.cards.mock.calls[0]![2])).toMatchSnapshot();
   const delivery = f.core.externalMessaging.approvals.snapshot('ada').deliveries[0]!;
   expect(f.core.channels.get('dm-ada')).toMatchObject({ botSlug: 'ada', name: 'Ada', type: 'dm' });
   await f.action(delivery.id, { action: 'rejected' });

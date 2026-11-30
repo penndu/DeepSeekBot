@@ -331,6 +331,12 @@ describe('Row status', () => {
       locale === 'zh' ? '请求批准执行 secret_cli' : 'Requests approval to run secret_cli',
     );
     expect(previewText('Sure, done')).toBe('Sure, done');
+    for (const [tool, en, zh] of [
+      ['google_gmail_send', 'Asks to use your Gmail', '请求使用你的 Gmail'],
+      ['connector_request', 'Asks to use an app', '请求使用一个应用'],
+      ['mcp__composio__COMPOSIO_MULTI_EXECUTE_TOOL', 'Asks to use an app', '请求使用一个应用'],
+    ] as const)
+      expect(previewText('请求批准执行 ' + tool)).toBe(locale === 'zh' ? zh : en);
   });
 
   it('reads the status once in the row label', () => {

@@ -1,30 +1,12 @@
 // @vitest-environment jsdom
-import { type ReactElement } from 'react';
 import { type ComputerEntryViewProps } from '../src/client/index.js';
-import { type ComputerKey } from '../src/client/locale.js';
 import { act, createElement } from 'react';
 import { createRoot } from 'react-dom/client';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { deferred } from './local-video-owner-fixture.js';
 
-vi.mock('@deepseek-ai/dsh-client-ui-primitives', async () => {
-  const { createElement } = await import('react');
-  const { shellPrimitives } = await import('../../client/test/primitive-mocks.js');
-  const glyph = () => null;
-
-  const dot = (props: { state?: string }) => createElement('span', { 'data-state': props.state });
-
-  return {
-    ...shellPrimitives(),
-    Menu: glyph,
-
-    StateDot: dot,
-
-    Tooltip: ({ children }: { children: import('react').ReactNode }) => children,
-  };
-});
-
+import { mountEntry, t } from './client-entry-fixture.js';
 import {
   apply,
   ComputerEntryView,
@@ -37,16 +19,21 @@ import {
 import { observeResource } from '../../client/src/client/messaging-defaults-live.js';
 import { resourceEvents } from '../../client/test/resource-events-fixture.js';
 import { LocalComputerStatus } from '../src/client/local-computer.js';
-import { zh, type ComputerTranslate } from '../src/client/locale.js';
+import { zh } from '../src/client/locale.js';
 
-const t = ((key: ComputerKey, params?: Record<string, unknown>): string => {
-  let text: string = zh[key];
-  if (params === undefined) return text;
-  for (const [name, value] of Object.entries(params)) {
-    text = text.replace(`{${name}}`, String(value));
-  }
-  return text;
-}) as unknown as ComputerTranslate;
+vi.mock('@deepseek-ai/dsh-client-ui-primitives', async () => {
+  const { createElement } = await import('react');
+  const { shellPrimitives } = await import('../../client/test/primitive-mocks.js');
+  const glyph = () => null;
+  const dot = (props: { state?: string }) => createElement('span', { 'data-state': props.state });
+
+  return {
+    ...shellPrimitives(),
+    Menu: glyph,
+    StateDot: dot,
+    Tooltip: ({ children }: { children: import('react').ReactNode }) => children,
+  };
+});
 
 function view(overrides: Partial<ComputerEntryViewProps> = {}): string {
   const props: ComputerEntryViewProps = {
@@ -364,294 +351,36 @@ describe('Computer authorize migration notice', () => {
   });
 });
 
-interface EntryProps {
-  readonly scope: 'channel' | 'personabot';
-  readonly channelId: string;
-  readonly botSlug: string | undefined;
-  readonly actions: unknown;
-  readonly setExpanded?: (expanded: boolean) => void;
-  readonly setExpandable?: (expandable: boolean) => void;
-}
-
-interface EntryRegistration {
-  readonly component: (props: EntryProps) => ReactElement;
-  readonly headerAction?: (props: EntryProps) => ReactElement;
-}
-
-type RpcCall = (
-  channel: string,
-  endpoint: string,
-  payload: unknown,
-) => Promise<
-  | { readonly ok: true; readonly value: unknown }
-  | { readonly ok: false; readonly error: { readonly message?: string } }
->;
-
-interface MountedView {
-  readonly container: HTMLElement;
-  render: () => Promise<void>;
-  dispose: () => Promise<void>;
-}
-
-function mountSurface(
-  which: 'body' | 'header',
-  rpcCall: RpcCall,
-  botSlug: string | undefined,
-  status: { probeAvailable?: boolean; state?: string } = {},
-): MountedView & { expandableCalls: boolean[]; expandCalls: boolean[] } {
-  Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
-  vi.stubGlobal(
-    'fetch',
-    vi.fn(async () => ({
-      ok: true,
-      json: async () => ({
-        provider: 'docker',
-        probe: { available: status.probeAvailable ?? true },
-        status: { state: status.state ?? 'stopped' },
-      }),
-    })),
-  );
-  vi.stubGlobal(
-    'ResizeObserver',
-    class {
-      observe(): void {}
-      unobserve(): void {}
-      disconnect(): void {}
-    },
-  );
-  const entries: EntryRegistration[] = [];
-  const settings = {
-    get: () => ({
-      getSnapshot: () => ({ status: 'ready' as const, value: undefined, writable: true }),
-      subscribe: () => () => {},
-      set: async () => {},
-    }),
-  };
-  const ctx = {
-    locale: { bind: () => t, register: () => () => {} },
-    inject: (deps: string[], callback: (context: unknown) => void) => {
-      if (deps.includes('configForms')) {
-        callback({ configForms: settings });
-        return;
-      }
-      if (deps.includes('uiWorkspace')) {
-        callback({
-          uiWorkspace: { pickDirectory: async () => null },
-          slots: {
-            inject: (_name: string, register: () => void) => {
-              register();
-            },
-            register: () => () => {},
-          },
-        });
-        return;
-      }
-      callback({
-        channelSidebar: {
-          register: (entry: EntryRegistration) => {
-            entries.push(entry);
-            return () => {};
-          },
-        },
-        connection: { rpc: { call: rpcCall } },
-      });
-    },
-    effect: (callback: () => unknown) => {
-      callback();
-    },
-  };
-  apply(ctx as unknown as Parameters<typeof apply>[0]);
-  const registration = entries[0];
-  if (registration === undefined) throw new Error('computer entry was not registered');
-  const container = document.createElement('div');
-  document.body.append(container);
-  const root = createRoot(container);
-  const component = which === 'header' ? registration.headerAction : registration.component;
-  if (component === undefined) throw new Error(`computer entry has no ${which}`);
-  const expandableCalls: boolean[] = [];
-  const expandCalls: boolean[] = [];
-  return {
-    container,
-    expandableCalls,
-    expandCalls,
-    async render() {
-      await act(async () => {
-        root.render(
-          createElement(component, {
-            scope: 'personabot',
-            channelId: 'dm-ada',
-            botSlug,
-            actions: undefined,
-            setExpanded: (expanded: boolean) => {
-              expandCalls.push(expanded);
-            },
-            setExpandable: (expandable: boolean) => {
-              expandableCalls.push(expandable);
-            },
-          }),
-        );
-      });
-    },
-    async dispose() {
-      await act(async () => root.unmount());
-      container.remove();
-    },
-  };
-}
-
-function mountEntry(
-  rpcCall: RpcCall,
-  botSlug: string | undefined,
-  status: { probeAvailable?: boolean; state?: string } = {},
-): MountedView {
-  return mountSurface('body', rpcCall, botSlug, status);
-}
-
-function mountHeader(
-  rpcCall: RpcCall,
-  botSlug: string | undefined,
-): ReturnType<typeof mountSurface> {
-  return mountSurface('header', rpcCall, botSlug);
-}
-
 afterEach(() => {
   vi.unstubAllGlobals();
+  vi.useRealTimers();
 });
 
-describe('Computer entry Access Power control', () => {
-  it('shows the Bot Computer Access and toggles it through the bridge', async () => {
-    const calls: { endpoint: string; payload: unknown }[] = [];
-    const rpcCall: RpcCall = async (_channel, endpoint, payload) => {
-      calls.push({ endpoint, payload });
-      if (endpoint === 'botharness/list') {
-        return {
-          ok: true,
-          value: { bots: [{ slug: 'ada', displayName: 'Ada', computerAccess: false }] },
-        };
-      }
-      if (endpoint === 'botharness/computerAccessSet') {
-        return { ok: true, value: { bot: { slug: 'ada', computerAccess: true } } };
-      }
-      return { ok: false, error: { message: `unexpected ${endpoint}` } };
-    };
-    const view = mountHeader(rpcCall, 'ada');
+describe('Local Computer setup', () => {
+  it('explains why the permission check is disabled on an unsupported Host', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async () =>
+        Response.json({
+          target: 'local',
+          probe: {
+            available: false,
+            detail: 'private technical details',
+            issue: { code: 'unsupported-host', platform: 'win32', arch: 'ia32' },
+          },
+          status: { state: 'stopped' },
+        }),
+      ),
+    );
+    const element = document.createElement('div');
+    const root = createRoot(element);
     try {
-      await view.render();
-      const toggle = view.container.querySelector<HTMLButtonElement>('.bh-computer-access-power');
-      expect(toggle).not.toBeNull();
-      expect(toggle?.getAttribute('aria-pressed')).toBe('false');
-      expect(view.expandableCalls).toContain(false);
-
-      await act(async () => {
-        toggle?.click();
-      });
-
-      expect(calls).toContainEqual({
-        endpoint: 'botharness/computerAccessSet',
-        payload: { args: { slug: 'ada', enabled: true } },
-      });
-      expect(toggle?.getAttribute('aria-pressed')).toBe('true');
-      expect(view.expandableCalls.at(-1)).toBe(true);
-      expect(view.expandCalls).toContain(true);
+      await act(async () => root.render(createElement(LocalComputerStatus, { t })));
+      expect(element.textContent).toContain('本机电脑不支持 win32（ia32）');
+      expect(element.textContent).not.toContain('private technical details');
+      expect(element.querySelector('button')?.disabled).toBe(true);
     } finally {
-      await view.dispose();
-    }
-  });
-
-  it('rolls the Power button back when the write rejects', async () => {
-    const rpcCall: RpcCall = async (_channel, endpoint) => {
-      if (endpoint === 'botharness/list') {
-        return { ok: true, value: { bots: [{ slug: 'ada', computerAccess: true }] } };
-      }
-      throw new Error('bridge down');
-    };
-    const view = mountHeader(rpcCall, 'ada');
-    try {
-      await view.render();
-      const toggle = view.container.querySelector<HTMLButtonElement>('.bh-computer-access-power');
-      expect(toggle?.getAttribute('aria-pressed')).toBe('true');
-
-      await act(async () => {
-        toggle?.click();
-      });
-
-      expect(toggle?.getAttribute('aria-pressed')).toBe('true');
-      expect(view.expandableCalls.at(-1)).toBe(true);
-      expect(view.container.querySelector('[role=alert]')?.getAttribute('title')).toContain(
-        '切换 Computer Access 失败',
-      );
-    } finally {
-      await view.dispose();
-    }
-  });
-
-  it('disables the Power button while the write is in flight', async () => {
-    let release: ((result: { ok: true; value: unknown }) => void) | undefined;
-    const rpcCall: RpcCall = (_channel, endpoint) => {
-      if (endpoint === 'botharness/list') {
-        return Promise.resolve({
-          ok: true,
-          value: { bots: [{ slug: 'ada', computerAccess: false }] },
-        });
-      }
-      return new Promise<{ ok: true; value: unknown }>((resolve) => {
-        release = resolve;
-      });
-    };
-    const view = mountHeader(rpcCall, 'ada');
-    try {
-      await view.render();
-      const toggle = view.container.querySelector<HTMLButtonElement>('.bh-computer-access-power');
-      await act(async () => {
-        toggle?.click();
-      });
-      expect(toggle?.disabled).toBe(true);
-      expect(toggle?.getAttribute('aria-pressed')).toBe('false');
-      expect(view.expandCalls).toEqual([]);
-      await act(async () => {
-        release?.({ ok: true, value: { bot: { slug: 'ada', computerAccess: true } } });
-      });
-      expect(toggle?.disabled).toBe(false);
-      expect(toggle?.getAttribute('aria-pressed')).toBe('true');
-    } finally {
-      await view.dispose();
-    }
-  });
-
-  it('disables the Power button when the sidebar entry has no PersonaBot slug', async () => {
-    const rpcCall: RpcCall = async () => ({ ok: true, value: {} });
-    const view = mountHeader(rpcCall, undefined);
-    try {
-      await view.render();
-      const toggle = view.container.querySelector<HTMLButtonElement>('.bh-computer-access-power');
-      expect(toggle?.disabled).toBe(true);
-    } finally {
-      await view.dispose();
-    }
-  });
-
-  it('keeps the Access Power control out of the body while guidance and the viewer render', async () => {
-    const rpcCall: RpcCall = async (_channel, endpoint) => {
-      if (endpoint === 'botharness/list') {
-        return { ok: true, value: { bots: [{ slug: 'ada', computerAccess: true }] } };
-      }
-      return { ok: true, value: {} };
-    };
-    const guidance = mountEntry(rpcCall, 'ada', { probeAvailable: false });
-    try {
-      await guidance.render();
-      expect(guidance.container.querySelector('.bh-computer-access-power')).toBeNull();
-      expect(guidance.container.textContent).toContain('未检测到容器运行时');
-    } finally {
-      await guidance.dispose();
-    }
-    const running = mountEntry(rpcCall, 'ada', { state: 'running' });
-    try {
-      await running.render();
-      expect(running.container.querySelector('.bh-computer-access-power')).toBeNull();
-      expect(running.container.querySelector('iframe')).not.toBeNull();
-    } finally {
-      await running.dispose();
+      await act(async () => root.unmount());
     }
   });
 });
