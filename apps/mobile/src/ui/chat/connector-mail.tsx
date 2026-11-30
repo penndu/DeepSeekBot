@@ -1,5 +1,6 @@
-import { useState, type ReactNode } from 'react';
+import { useId, useState, type ReactNode } from 'react';
 import { Pressable, View } from 'react-native';
+import Svg, { Defs, LinearGradient, Rect, Stop } from 'react-native-svg';
 
 import type {
   ConnectorMailBody,
@@ -22,7 +23,8 @@ import { ChevronDownIcon } from '../shell/icons';
 import { useStrings } from '../strings';
 
 const AVATAR = 36;
-const LABEL_WIDTH = 72;
+const LABEL_WIDTH = 84;
+const FADE = 28;
 
 const isolated = (text: string) => `⁨${text}⁩`;
 
@@ -201,6 +203,27 @@ function Part({ part }: { part: ConnectorMailPart }) {
   );
 }
 
+function Fade() {
+  const id = useId();
+  const fill = useDesignTheme().layer.raised.fill;
+  return (
+    <View
+      pointerEvents="none"
+      style={{ position: 'absolute', left: 0, right: 0, bottom: 0, height: FADE }}
+    >
+      <Svg width="100%" height="100%">
+        <Defs>
+          <LinearGradient id={id} x1="0" y1="0" x2="0" y2="1">
+            <Stop offset="0" stopColor={fill} stopOpacity="0" />
+            <Stop offset="1" stopColor={fill} stopOpacity="0.85" />
+          </LinearGradient>
+        </Defs>
+        <Rect width="100%" height="100%" fill={`url(#${id})`} />
+      </Svg>
+    </View>
+  );
+}
+
 function Message({ body, onShowCall }: { body: ConnectorMailBody; onShowCall?(): void }) {
   const t = useStrings();
   const [open, setOpen] = useState(false);
@@ -238,6 +261,7 @@ function Message({ body, onShowCall }: { body: ConnectorMailBody; onShowCall?():
               ))}
           {folded ? '…' : ''}
         </Text>
+        {folded ? <Fade /> : null}
       </View>
       {body.cut === true && !folded ? (
         <View testID="mail-cut">

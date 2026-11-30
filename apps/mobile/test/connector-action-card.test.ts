@@ -5,7 +5,10 @@ import { afterEach, expect, it, vi } from 'vitest';
 
 vi.mock('react-native-keyboard-controller', async () => import('./keyboard-controller-shim'));
 vi.mock('react-native', () => import('./react-native-shim'));
-vi.mock('react-native-svg', () => ({ default: () => null, Path: () => null }));
+vi.mock('react-native-svg', () => {
+  const none = () => null;
+  return { default: none, Path: none, Defs: none, LinearGradient: none, Rect: none, Stop: none };
+});
 vi.mock('expo-haptics', () => import('./expo-haptics-shim'));
 vi.mock('expo-router', () => ({ router: { push: () => undefined } }));
 vi.mock('react-native-safe-area-context', () => ({
