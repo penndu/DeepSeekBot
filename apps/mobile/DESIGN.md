@@ -193,7 +193,7 @@ In Drawer style, “Session list” is the New Session screen with the drawer op
 
 ## Android colour
 
-One vibrant Material scheme colours the whole Android app (#5840, Human decision, 2026-11-30). The seed is the brand colour, or the accent preset, Host colour or Bot colour in scope. The app does not follow the wallpaper. A near-grey seed gives a monochrome scheme, so a grey never turns into a hue.
+One vibrant Material scheme colours the whole Android app (#5840, Human decision, 2026-11-30). The seed is the brand colour, or the accent preset, Host colour or Bot colour in scope. The app does not follow the wallpaper. A near-grey seed gives a monochrome scheme, so a grey never turns into a hue. A Bot colour tints accents only: in its conversations the surfaces and neutral text keep the app seed, so the page matches the tab bar. A Host colour tints both.
 
 `resolveTheme()` maps the scheme onto `theme.color` and `theme.layer`, and `hostTheme(theme)` hands the same roles to every Compose `Host`. Spread it on each Host and set no colours there. iOS keeps the shared palette.
 

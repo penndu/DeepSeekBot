@@ -215,6 +215,17 @@ describe.each(schemes)('Android vibrant scheme in %s mode', (scheme) => {
       expect(contrastOf(ink, fill), ink + ' on ' + fill).toBeGreaterThanOrEqual(4.5);
   });
 
+  it('tints accents but not surfaces inside a Bot scope', () => {
+    const app = resolveTheme(scheme, {}, 'android');
+    const bot = resolveTheme(scheme, { accent: '#8a5a34', surface: 'brand' }, 'android');
+    expect(bot.tone.canvas).toEqual(app.tone.canvas);
+    expect(bot.tone.field).toEqual(app.tone.field);
+    expect(bot.color.fg).toBe(app.color.fg);
+    expect(bot.tone.action.fill).not.toBe(app.tone.action.fill);
+    for (const background of [bot.tone.canvas.fill, bot.tone.field.fill])
+      expect(contrastOf(bot.color.accentText, background)).toBeGreaterThanOrEqual(4.5);
+  });
+
   it('keeps a grey seed grey and a vivid seed vivid', () => {
     const spread = (hex: string) => {
       const channels = [1, 3, 5].map((at) => Number.parseInt(hex.slice(at, at + 2), 16));

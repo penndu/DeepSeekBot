@@ -8,10 +8,14 @@ export const materialType = {
   display: 'headlineSmall',
 } as const;
 
-export function hostTheme({ scheme, seed }: Pick<DesignTheme, 'scheme' | 'seed'>) {
+export function hostTheme({
+  scheme,
+  seed,
+  surfaceSeed,
+}: Pick<DesignTheme, 'scheme' | 'seed' | 'surfaceSeed'>) {
   return {
     colorScheme: scheme,
     seedColor: seed,
-    colorOverrides: materialScheme(seed, scheme),
+    colorOverrides: materialScheme(seed, scheme, surfaceSeed),
   };
 }

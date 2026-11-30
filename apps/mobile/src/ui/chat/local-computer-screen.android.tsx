@@ -60,9 +60,9 @@ const idle: LocalVideoClientState = {
 
 export function LocalComputerScreen({ Legacy }: { Legacy: ComponentType }) {
   const theme = useDesignTheme();
-  const fallbackAppearance = { scheme: theme.scheme, accent: theme.color.accent };
+  const fallbackAppearance = { scheme: theme.scheme, accent: theme.seed };
   return (
-    <DesignThemeProvider appearance={{ scheme: 'dark', accent: theme.color.accent }}>
+    <DesignThemeProvider appearance={{ scheme: 'dark', accent: theme.seed }}>
       <ComputerScreen Legacy={Legacy} fallbackAppearance={fallbackAppearance} />
     </DesignThemeProvider>
   );

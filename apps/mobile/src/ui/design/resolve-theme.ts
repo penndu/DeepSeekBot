@@ -1,6 +1,6 @@
 import { humanBubbleColors, readable } from '@botharness/host-client/shared/bot-name-color';
 import { layers, type Layer, type LayerName } from './layers';
-import { materialScheme } from './material-scheme';
+import { materialScheme, type MaterialRoles } from './material-scheme';
 import { mobileAccents, palette } from '@botharness/host-client/ui/design/palette.generated';
 import { mono, touch, typeScale, weight, type PlatformOS } from './tokens';
 
@@ -16,6 +16,7 @@ export type { ColorRole, ColorScheme } from '@botharness/host-client/ui/design/c
 export type Appearance = {
   scheme?: 'system' | ColorScheme;
   accent?: string;
+  surface?: string;
 };
 
 export const TONES = [
@@ -34,6 +35,7 @@ export type Tone = { fill: string; ink: string };
 export type DesignTheme = {
   scheme: ColorScheme;
   seed: string;
+  surfaceSeed: string;
   tone: Record<ToneName, Tone>;
   fontScale: number;
   largeText: boolean;
@@ -108,10 +110,8 @@ function seedOf(accent: string | undefined): string {
 
 function materialColor(
   color: Record<ColorRole, string>,
-  seed: string,
-  scheme: ColorScheme,
+  m: MaterialRoles,
 ): Record<ColorRole, string> {
-  const m = materialScheme(seed, scheme);
   const backgrounds = [m.surface, m.surfaceContainerHighest];
   const legible = (ink: string, ratio: number) =>
     TEXT_STEPS.map((step) => mix(ink, m.onSurface, step)).find((candidate) =>
@@ -137,7 +137,7 @@ function materialColor(
     success: reach(color.success),
     surface: m.surfaceContainer,
     field: m.surfaceContainerHighest,
-    sheet: m.surfaceContainerLow,
+    sheet: m.surface,
     modal: m.surfaceContainerHigh,
     elevated: m.surfaceContainerHigh,
     base: m.surface,
@@ -149,8 +149,7 @@ function materialColor(
   };
 }
 
-function materialTones(seed: string, scheme: ColorScheme): Record<ToneName, Tone> {
-  const m = materialScheme(seed, scheme);
+function materialTones(m: MaterialRoles): Record<ToneName, Tone> {
   return {
     canvas: { fill: m.surface, ink: m.onSurface },
     chrome: { fill: m.surfaceContainer, ink: m.onSurface },
@@ -189,9 +188,10 @@ export function resolveTheme(
   const base = { ...palette[scheme] };
   const preset = Object.entries(mobileAccents[scheme]).find(([name]) => name === appearance.accent);
   const seed = seedOf(appearance.accent);
-  const android = os === 'android';
-  const color = android
-    ? materialColor(base, seed, scheme)
+  const surfaceSeed = seedOf(appearance.surface ?? appearance.accent);
+  const material = os === 'android' ? materialScheme(seed, scheme, surfaceSeed) : undefined;
+  const color = material
+    ? materialColor(base, material)
     : preset
       ? { ...base, ...preset[1] }
       : withAccent(base, appearance.accent);
@@ -199,7 +199,8 @@ export function resolveTheme(
   return {
     scheme,
     seed,
-    tone: android ? materialTones(seed, scheme) : paletteTones(color, layer),
+    surfaceSeed,
+    tone: material ? materialTones(material) : paletteTones(color, layer),
     fontScale: 1,
     largeText: false,
     color,
