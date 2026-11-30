@@ -129,6 +129,7 @@ function fixture(root: string, teamEnabled = true) {
             }
           : undefined,
     },
+    attachments: { rootDir: join(dsh, 'attachments') },
     team: { ownerContext: () => ({ humanId: 'owner' }), enabled: () => teamEnabled },
   } as unknown as ConfinementCore;
   return { core, dsh, memory, work };
@@ -230,6 +231,40 @@ describe('member Bot execution plan', () => {
     }
     expect(result.plan.home).toBe(join(f.dsh, 'spaces', 'alice', 'bots', 'ada', 'home'));
   });
+
+  it.skipIf(process.platform !== 'linux')(
+    'masks a recorded Workspace from the next plan once it exists and resolves attachment storage',
+    () => {
+      const temp = mkdtempSync('/var/tmp/bh-private-plan-');
+      try {
+        const f = fixture(temp);
+        const attachments = join(temp, 'relocated-attachments');
+        mkdirSync(attachments);
+        symlinkSync(attachments, f.core.attachments.rootDir);
+        rmSync(f.work.gamma, { recursive: true });
+        const host = { ...nodeShellReachHost, tmpdir: '/tmp' };
+        const before = memberExecutionPlan(f.core, f.dsh, 'ada-chat', host);
+        if (before.kind !== 'plan') throw new Error(before.kind);
+        expect(before.plan.hidden).toContain(attachments);
+        expect(before.plan.hidden.some((path) => within(path, f.work.gamma))).toBe(false);
+
+        const covered = memberExecutionPlan(f.core, f.dsh, 'ada-chat', {
+          ...host,
+          tmpdir: '/var/tmp',
+        });
+        if (covered.kind !== 'plan') throw new Error(covered.kind);
+        expect(covered.plan.hidden).toContain('/var/tmp');
+
+        mkdirSync(f.work.gamma);
+        const after = memberExecutionPlan(f.core, f.dsh, 'ada-chat', host);
+        if (after.kind !== 'plan') throw new Error(after.kind);
+        expect(after.plan.hidden).toContain(f.work.gamma);
+        expect(after.plan.readable).toContain(f.work.alpha);
+      } finally {
+        rmSync(temp, { recursive: true, force: true });
+      }
+    },
+  );
 
   it('limits an Assignment to its primary Grant', () => {
     const f = fixture(root);
@@ -467,9 +502,9 @@ describe.skipIf(!status.filesystem)('member Bot Shell under bwrap', () => {
         const result = run(
           'ada-chat',
           f.work.alpha,
-          `set -e; hello; claude; touch '${join(f.work.alpha, 'written')}' /tmp/bh-private; cat '${join(installs, 'claude', 'versions', '2', 'neighbour.txt')}' 2>/dev/null && echo LEAK; true`,
+          `set -e; hello; claude; touch '${join(f.work.alpha, 'written')}' "$TMPDIR/bh-private" /tmp/bh-direct; mktemp >/dev/null; node -e 'require("node:fs").mkdtempSync(require("node:path").join(require("node:os").tmpdir(), "bh-node-"))'; cat '${join(installs, 'claude', 'versions', '2', 'neighbour.txt')}' 2>/dev/null && echo LEAK; true`,
           {
-            TMPDIR: temp,
+            TMPDIR: base === '/var/tmp' ? base : temp,
             PATH: `${join(multishell, 'bin')}:${localBin}:${process.env['PATH'] ?? ''}`,
           },
           temp,
@@ -483,6 +518,33 @@ describe.skipIf(!status.filesystem)('member Bot Shell under bwrap', () => {
       }
     },
   );
+
+  it('runs offline workspace setup and build commands with a relocated Host temp directory', () => {
+    const f = fixture(root);
+    const staging = join(root, 'staging');
+    mkdirSync(staging, { recursive: true });
+    writeFileSync(
+      join(f.work.alpha, 'package.json'),
+      JSON.stringify({ name: 'workspace-fixture', scripts: { build: 'node --version' } }),
+    );
+    const result = run(
+      'ada-chat',
+      f.work.alpha,
+      [
+        'set -e',
+        `cd '${f.work.alpha}'`,
+        'git init -q',
+        'npm install --offline --ignore-scripts --no-audit',
+        'npm run build',
+        'pnpm install --offline --ignore-scripts',
+        'pnpm run build',
+        'python3 -m venv --without-pip .venv',
+        '.venv/bin/python --version',
+      ].join('\n'),
+      { TMPDIR: staging },
+    );
+    expect(result.status, result.stderr).toBe(0);
+  });
 
   it('drops inherited variables that point into hidden roots and keeps the rest', () => {
     const f = fixture(root);

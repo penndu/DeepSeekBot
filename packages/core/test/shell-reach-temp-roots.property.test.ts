@@ -10,7 +10,7 @@ describe.each(['/home/owner', '/var/tmp'])('Shell reach with TMPDIR under %s', (
     fc.assert(
       fc.property(fc.uniqueArray(fc.nat(), { minLength: 1, maxLength: 12 }), (ids) => {
         const temp = `${base}/staging`;
-        const mask = base === '/var/tmp' ? '/var/tmp' : '/home';
+        const mask = base === '/var/tmp' ? temp : '/home';
         const grants = ids.map((id) => `${temp}/workspace-${id}`);
         const ungranted = `${temp}/ungranted`;
         const home = `${temp}/member-home`;
@@ -31,7 +31,7 @@ describe.each(['/home/owner', '/var/tmp'])('Shell reach with TMPDIR under %s', (
         );
 
         expect(plan.hidden).toContain(mask);
-        expect(plan.hidden).toContain('/var/tmp');
+        expect(plan.hidden).not.toContain('/var/tmp');
         expect(plan.env.set['TMPDIR']).toBe('/tmp');
 
         const args = bwrapArgs(plan, 'workspace-write');

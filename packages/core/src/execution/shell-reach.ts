@@ -154,14 +154,15 @@ export function shellReach(
   const readable = request.readable.map(real);
   const writable = request.writable.map(real);
   const home = real(request.home);
-  const allowed = [...readable, home];
-  const guarded = request.protected.map(real);
+  const allowed = [...readable, ...writable, home];
+  const privateRoots = (paths: readonly string[]) =>
+    paths
+      .map(real)
+      .filter((path) => host.exists(path) && !allowed.some((grant) => within(grant, path)));
+  const guarded = privateRoots(request.protected);
   const ownerHome = real(host.homedir);
-  const tempRoots = ['/var/tmp', host.tmpdir].flatMap((path) => {
-    if (path === undefined || !host.exists(path)) return [];
-    const root = real(path);
-    return allowed.some((grant) => within(grant, root)) ? [] : [root];
-  });
+  const hostTemp = host.tmpdir;
+  const tempRoots = hostTemp === undefined ? [] : privateRoots([hostTemp]);
   const hidden = outermost(
     [...guarded, ownerHome, ...SYSTEM_HIDDEN, ...tempRoots]
       .filter((path) => host.exists(path))
@@ -172,7 +173,7 @@ export function shellReach(
   const isLinuxToolPath = (path: string) => !windowsMounts.some((root) => within(root, path));
   const tools: string[] = [];
   const reachable = (path: string) =>
-    !isHidden(path) || [...allowed, ...writable, ...tools].some((root) => within(root, path));
+    !isHidden(path) || [...allowed, ...tools].some((root) => within(root, path));
   const bindable = (path: string) =>
     isHidden(path) &&
     !reachable(path) &&

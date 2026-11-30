@@ -26,6 +26,7 @@ export type ConfinementCore = Pick<
   BotHarnessCore,
   'ownership' | 'runtime' | 'grants' | 'registry'
 > & {
+  attachments: Pick<BotHarnessCore['attachments'], 'rootDir'>;
   team?: Pick<BotHarnessCore['team'], 'ownerContext' | 'enabled'>;
 };
 
@@ -96,18 +97,19 @@ export function memberExecutionPlan(
     return { kind: 'refused', reason: 'the Session has no authorized folder' };
   const home = join(dirname(memory), 'home');
   mkdirSync(home, { recursive: true, mode: 0o700 });
-  const allowed = [...readable, real(home)];
-  const others = [
+  const protectedPaths = [
+    dshHome,
+    core.attachments.rootDir,
     ...core.registry.list().flatMap((record) => {
       const dir = core.registry.memoryDirFor(record.slug);
-      return dir === undefined ? [] : [real(dir)];
+      return dir === undefined ? [] : [dir];
     }),
-    ...core.grants.availableWorkspaces().map((workspace) => real(workspace.path)),
-  ].filter((path) => !allowed.some((root) => within(root, path)));
+    ...core.grants.availableWorkspaces().map((workspace) => workspace.path),
+  ];
   return {
     kind: 'plan',
     botSlug: root.botSlug,
-    plan: shellReach({ readable, writable, home, protected: [dshHome, ...others] }, host),
+    plan: shellReach({ readable, writable, home, protected: protectedPaths }, host),
   };
 }
 

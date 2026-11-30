@@ -82,13 +82,7 @@ describe('Shell reach', () => {
         tmpdir: '/opt/staging-link',
       };
       const masked = shellReach(request, host);
-      expect(masked.hidden).toContain(
-        staging.startsWith('/home/')
-          ? '/home'
-          : staging.startsWith('/var/tmp/')
-            ? '/var/tmp'
-            : staging,
-      );
+      expect(masked.hidden).toContain(staging.startsWith('/home/') ? '/home' : staging);
       const granted = shellReach({ ...request, readable: [...request.readable, staging] }, host);
       expect(granted.hidden).not.toContain(staging);
       expect(granted.readable).toContain(staging);
