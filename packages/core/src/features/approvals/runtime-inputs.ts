@@ -195,6 +195,7 @@ export function createRuntimeInputs(ports: RuntimeInputPorts) {
     let display: ConnectorRequestOrigin = { kind: 'unknown' };
     let reply: ConnectorSource['reply'];
     const humans = new Set<string>();
+    let hasBotRequester = false;
     for (const source of sources) {
       const sourceId = source['source_event_id'];
       if (typeof sourceId !== 'string') return { display: { kind: 'unknown' } };
@@ -243,13 +244,15 @@ export function createRuntimeInputs(ports: RuntimeInputPorts) {
           typeof source['human_id'] === 'string'
         )
           humans.add(source['human_id']);
+        if (source['source_kind'] === 'bot-message' && source['reason'] !== 'group-ordinary')
+          hasBotRequester = true;
       }
       if (conversation !== undefined && conversation !== key)
         return { display: { kind: 'ambiguous' } };
       conversation = key;
     }
     const humanId =
-      humans.size === 1 && sources[0]?.['source_kind'] === 'human-message'
+      !hasBotRequester && humans.size === 1 && sources[0]?.['source_kind'] === 'human-message'
         ? humans.values().next().value
         : undefined;
     if (humanId !== undefined && (display.kind === 'group' || display.kind === 'dm')) {
