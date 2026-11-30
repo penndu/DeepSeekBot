@@ -8,7 +8,7 @@ import type {
   AssignmentReportState,
 } from '@botharness/host-protocol/wire';
 import { prepareAssignmentReport } from '../../runtime/assignment-report.js';
-import { requireSourceContent } from '../../purge/fence.js';
+import { requireSourceContent } from '../../database/source-fence.js';
 import type { PersonaBotRegistry } from '../../bots/registry.js';
 import type { OperationalDatabaseModulePort } from '../../database/owner.js';
 import type { SessionOwnership } from '../../sessions/ownership.js';
