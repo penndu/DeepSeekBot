@@ -411,7 +411,7 @@ export class ChannelToolApproval {
     pending.timer.unref();
     this.#pending.set(message.id, pending);
     request.signal?.addEventListener('abort', pending.abort, { once: true });
-    const replyToOrigin = (status: 'sent' | 'denied', body: string) =>
+    const reply = (status: 'sent' | 'denied', body: string) =>
       origin?.replyToOrigin?.(`connector-request-${message.id}-${status}`, body).catch(() => {
         this.#attention?.warn('Connector request status could not be sent to the originating chat');
       });
@@ -429,12 +429,11 @@ export class ChannelToolApproval {
         pending.committed = true;
         this.#publishAttention(pending.botSlug);
         this.#publishNotice(pending, 'pending');
-        if (origin?.replyToOrigin)
-          await replyToOrigin('sent', 'I sent the access request to the Owner.');
+        if (origin?.replyToOrigin) await reply('sent', 'I sent the access request to the Owner.');
       }
       const outcome = await answer;
       if (outcome === 'rejected' && origin?.replyToOrigin)
-        await replyToOrigin('denied', 'The Owner declined. I can’t access the account.');
+        await reply('denied', 'The Owner declined. I can’t access the account.');
       await wait?.resume();
       return outcome;
     } catch {
