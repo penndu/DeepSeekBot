@@ -4,6 +4,7 @@ import {
   mkdirSync,
   mkdtempSync,
   realpathSync,
+  readFileSync,
   rmSync,
   symlinkSync,
   writeFileSync,
@@ -16,6 +17,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { packageManager } from '../../../package.json';
 import {
   bwrapArgs,
+  confinedArgv,
   probeConfinement,
   type ConfinementStatus,
 } from '../src/execution/linux-confinement.js';
@@ -29,6 +31,7 @@ import {
   nodeShellReachHost,
   SECRET_ENV_PATTERN,
   secretEnvNames,
+  type ShellReach,
 } from '../src/execution/shell-reach.js';
 import { within } from '../src/workspaces/space-paths.js';
 
@@ -409,12 +412,142 @@ const status: ConfinementStatus =
     ? probeConfinement()
     : { enforcement: 'unavailable', filesystem: false, network: false, missing: ['linux'] };
 
+describe.skipIf(process.platform !== 'linux')('confined launcher environment', () => {
+  it.each([false, true])('scrubs before launch with network=%s', (network) => {
+    const root = mkdtempSync(join(homedir(), '.cache', 'bh-launch-'));
+    try {
+      const launcher = join(root, network ? 'unshare' : 'bwrap');
+      writeFileSync(
+        launcher,
+        '#!/bin/sh\n/usr/bin/env -0 | /usr/bin/cut -z -d= -f1 > "$BH_NAMES"\n',
+        { mode: 0o700 },
+      );
+      if (network) {
+        for (const tool of ['nft', 'slirp4netns']) {
+          writeFileSync(join(root, tool), '#!/bin/sh\nexit 1\n', { mode: 0o700 });
+        }
+      }
+      const namesFile = join(root, 'names');
+      const plan: ShellReach = {
+        readable: [],
+        writable: [],
+        hidden: [],
+        tools: [],
+        home: root,
+        env: { unset: ['BH_PLAN_UNSET'], set: {}, secretPattern: SECRET_ENV_PATTERN },
+        network: 'filtered',
+      };
+      const env = {
+        PATH: `${root}:/usr/bin:/bin`,
+        BH_NAMES: namesFile,
+        BH_PLAN_UNSET: 'synthetic-plan-value',
+        BH_PLAIN: 'synthetic-plain-value',
+        DEEPSEEKBOT_AGENT_TOKEN: 'synthetic-agent-value',
+        DEEPSEEKBOT_HOST: 'synthetic-host-value',
+        DEEPSEEKBOT_HOST_TOKEN: 'synthetic-host-token-value',
+        DSH_LATE: 'synthetic-dsh-value',
+      };
+      const [command = '', ...args] = confinedArgv(plan, 'read-only', ['/bin/true'], network);
+      for (const value of Object.values(env)) expect(args.join('\0')).not.toContain(value);
+      spawnSync(command, args, { env, timeout: 10_000, shell: false, windowsHide: true });
+      const names = readFileSync(namesFile, 'utf8').split('\0').filter(Boolean);
+      expect(names).toContain('BH_PLAIN');
+      expect(names).not.toContain('BH_PLAN_UNSET');
+      expect(secretEnvNames(Object.fromEntries(names.map((name) => [name, ''])))).toEqual([]);
+    } finally {
+      rmSync(root, { recursive: true, force: true });
+    }
+  });
+});
+
 it.runIf(process.env['BOTHARNESS_REQUIRE_CONFINEMENT'] === '1')(
   'has filesystem and network confinement where the run requires it',
   () => {
     expect(status).toMatchObject({ filesystem: true, network: true });
   },
 );
+
+describe.each([
+  { network: false, available: status.filesystem },
+  { network: true, available: status.network },
+])('real launcher environment with network=$network', ({ network, available }) => {
+  it.skipIf(!available)(
+    'starts bwrap with scrubbed names and preserves the Shell environment',
+    () => {
+      const root = mkdtempSync(join(homedir(), '.cache', 'bh-real-launch-'));
+      try {
+        const f = fixture(root);
+        const location = spawnSync('/bin/sh', ['-c', 'command -v bwrap'], {
+          encoding: 'utf8',
+          shell: false,
+          windowsHide: true,
+        });
+        const launcher = join(root, 'bwrap');
+        writeFileSync(
+          launcher,
+          '#!/bin/sh\n/usr/bin/env -0 | /usr/bin/cut -z -d= -f1 >&2\nexec "$BH_REAL_BWRAP" "$@"\n',
+          { mode: 0o700 },
+        );
+        const plannedEnv = {
+          PATH: `${root}:/usr/bin:/bin`,
+          LC_ALL: 'C',
+          HTTPS_PROXY: 'http://proxy.example:8080',
+          BH_PLAIN: 'two words',
+          BH_PLAN_UNSET: '/run/owner-only',
+        };
+        const plan = memberExecutionPlan(f.core, f.dsh, 'ada-chat', {
+          ...nodeShellReachHost,
+          tmpdir: '/tmp',
+          env: plannedEnv,
+        });
+        if (plan.kind !== 'plan') throw new Error(plan.kind);
+        expect(plan.plan.env.unset).toContain('BH_PLAN_UNSET');
+        const env = {
+          ...plannedEnv,
+          TMPDIR: root,
+          BH_REAL_BWRAP: location.stdout.trim(),
+          DEEPSEEKBOT_AGENT_TOKEN: 'synthetic-noncredential',
+          DEEPSEEKBOT_HOST: 'synthetic-noncredential',
+          DEEPSEEKBOT_HOST_TOKEN: 'synthetic-noncredential',
+          DSH_LATE: 'synthetic-noncredential',
+        };
+        const [command = '', ...args] = confinedArgv(
+          plan.plan,
+          'read-only',
+          [
+            '/bin/sh',
+            '-c',
+            'test "$PATH" = "$1" && test "$HOME" = "$2" && test "$TMPDIR" = /tmp && ' +
+              'test "$LC_ALL" = C && test "$HTTPS_PROXY" = http://proxy.example:8080 && ' +
+              'test "$BH_PLAIN" = "two words" && test -z "${BH_PLAN_UNSET+x}" && ' +
+              '/usr/bin/env -0 | /usr/bin/cut -z -d= -f1',
+            'check-shell',
+            plan.plan.env.set['PATH'] ?? '',
+            plan.plan.home,
+          ],
+          network,
+        );
+        const result = spawnSync(command, args, {
+          encoding: 'utf8',
+          timeout: 10_000,
+          env,
+          cwd: f.work.alpha,
+          shell: false,
+          windowsHide: true,
+        });
+        expect(result.status, result.stderr).toBe(0);
+        for (const names of [result.stderr, result.stdout]) {
+          const entries = names.split('\0').filter(Boolean);
+          expect(entries).toContain('BH_PLAIN');
+          expect(entries).not.toContain('BH_PLAN_UNSET');
+          expect(secretEnvNames(Object.fromEntries(entries.map((name) => [name, ''])))).toEqual([]);
+        }
+      } finally {
+        rmSync(root, { recursive: true, force: true });
+      }
+    },
+  );
+});
 
 describe.skipIf(!status.filesystem)('member Bot Shell under bwrap', () => {
   let root: string;

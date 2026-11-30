@@ -87,6 +87,29 @@ shift
 exec "$@"
 `;
 
+const LAUNCH_ENV_SCRUB = `set -- "$(
+  shopt -s nocasematch
+  while IFS= read -r -d '' entry; do
+    if [[ -z $entry ]]; then
+      printf '%s' ' "$@"'
+      exit
+    fi
+    name=\${entry%%=*}
+    if [[ $name =~ $1 ]]; then
+      printf ' %q' "--unset=$name"
+    fi
+  done < <(/usr/bin/env -0 && printf '\\0')
+)" "\${@:2}"
+case $1 in
+  *' "$@"')
+    eval "shift; set -- $1"
+    exec /usr/bin/env "$@"
+    ;;
+esac
+echo "bh-confine: cannot read the launch environment" >&2
+exit 125
+`;
+
 export function bwrapArgs(
   plan: ShellReach,
   mode: 'read-only' | 'workspace-write',
@@ -144,7 +167,20 @@ export function confinedArgv(
     plan.env.secretPattern,
     ...argv,
   ];
-  return network ? ['/bin/sh', '-c', NETWORK_RUNNER, 'bh-confine', NETWORK_RULES, ...inner] : inner;
+  const launcher = network
+    ? ['/bin/sh', '-c', NETWORK_RUNNER, 'bh-confine', NETWORK_RULES, ...inner]
+    : inner;
+  return [
+    '/bin/bash',
+    '-p',
+    '-c',
+    LAUNCH_ENV_SCRUB,
+    'bh-launch',
+    plan.env.secretPattern,
+    ...plan.env.unset.map((name) => `--unset=${name}`),
+    '--',
+    ...launcher,
+  ];
 }
 
 type Spawn = typeof spawnSync;
