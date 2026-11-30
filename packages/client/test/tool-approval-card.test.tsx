@@ -3,6 +3,7 @@ import { act, createElement } from 'react';
 import { createRoot } from 'react-dom/client';
 import { describe, expect, it, vi } from 'vitest';
 import { zhTranslate } from '../src/client/locale.js';
+import { ProviderAppSetup } from '../src/client/provider-app-setup.js';
 import type { ChannelMessage } from '../src/client/store.js';
 import { ToolApprovalCard } from '../src/client/tool-approval-card.js';
 import { resourceEvents } from './resource-events-fixture.js';
@@ -175,6 +176,82 @@ it('shows the content without decision buttons to someone who can see but not de
       [...container.querySelectorAll('button')].some((button) => button.textContent === '允许这次'),
     ).toBe(false);
     expect(container.textContent).not.toContain('需要你确认');
+  } finally {
+    await act(async () => root.unmount());
+    live.dispose();
+  }
+});
+
+it('finishes the pending Lark request when Connect is clicked after reopening an already bound setup', async () => {
+  Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
+  const container = document.createElement('div');
+  const root = createRoot(container);
+  const live = resourceEvents();
+  const providerCall = vi.fn();
+  const actions = {
+    appSetup: new ProviderAppSetup({ call: providerCall }),
+    toolApprovalStatus: vi.fn(async () => 'pending' as const),
+    decideToolApproval: vi.fn(async () => undefined),
+    messagingIdentity: vi.fn(),
+    messagingApps: vi.fn(async () => ({
+      apps: [
+        {
+          providerId: 'dsh-im/feishu',
+          ref: 'lark-qa',
+          platform: 'feishu',
+          name: 'Lark QA',
+          fingerprint: 'a'.repeat(64),
+          connected: true,
+          boundBotSlug: 'ada',
+        },
+      ],
+      setups: [
+        {
+          version: 1 as const,
+          platform: 'feishu' as const,
+          kind: 'credentials' as const,
+          endpoint: 'dsh-im/app-setup' as const,
+          providerId: 'dsh-im/feishu',
+        },
+      ],
+    })),
+  };
+  const message: ChannelMessage = {
+    id: 'lark-setup',
+    at: '2026-11-29T00:00:00Z',
+    author: { kind: 'bot', slug: 'ada' },
+    body: 'Connect Lark',
+    toolApprovalRequest: {
+      role: 'orchestrator',
+      sessionId: 'session',
+      callId: 'call',
+      toolName: 'im_connect',
+      cwd: '/qa',
+      input: '{"platform":"feishu"}',
+    },
+  };
+  const connect = () =>
+    [...container.querySelectorAll('button')].find(
+      (button) => button.textContent === '连接 Lark/飞书',
+    );
+  try {
+    await act(async () => {
+      root.render(
+        createElement(ToolApprovalCard, { message, actions, hostScoped: true, t: zhTranslate }),
+      );
+    });
+    expect(actions.decideToolApproval).not.toHaveBeenCalled();
+    expect(connect()?.disabled).toBe(false);
+    await act(async () => connect()?.click());
+    expect(actions.messagingApps).toHaveBeenCalledTimes(1);
+    expect(actions.decideToolApproval).toHaveBeenCalledExactlyOnceWith(
+      'dm-ada',
+      message.id,
+      'allowed-once',
+    );
+    expect(actions.messagingIdentity).not.toHaveBeenCalled();
+    expect(providerCall).not.toHaveBeenCalled();
+    expect(connect()).toBeUndefined();
   } finally {
     await act(async () => root.unmount());
     live.dispose();

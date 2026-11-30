@@ -86,7 +86,7 @@ vi.mock('@expo/ui/jetpack-compose', () => {
     Box: node('Box'),
     EnterTransition: transition,
     ExitTransition: transition,
-    CircularProgressIndicator: () => null,
+    LoadingIndicator: () => null,
     Column: node('Column'),
     DropdownMenu,
     Host: node('Host'),

@@ -71,6 +71,7 @@ export const TEAM_SETTINGS_METHODS: ReadonlySet<string> = new Set([
 ]);
 
 export const MEMBER_GLOBAL_METHODS = [
+  'messagingApps',
   'externalContacts',
   'externalContactBlock',
   'managementGrants',
