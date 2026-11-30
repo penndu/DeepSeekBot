@@ -141,6 +141,11 @@ export function confineMemberCommand(
 
 const CONFINEMENT_REFRESH_MS = 30_000;
 
+function confinementRank(status: ConfinementStatus): number {
+  if (status.enforcement === 'full') return 2;
+  return status.filesystem ? 1 : 0;
+}
+
 export class MemberConfinement {
   #status: ConfinementStatus | undefined;
   #refreshing: Promise<void> | undefined;
@@ -169,7 +174,13 @@ export class MemberConfinement {
         probeFailed: true,
       }))
       .then((result) => {
-        if (!signal?.aborted && this.#status?.enforcement !== 'full') this.#status = result;
+        if (signal?.aborted) return;
+        const current = this.#status;
+        if (current !== undefined) {
+          if (confinementRank(result) < confinementRank(current)) return;
+          if (result.probeFailed && !current.probeFailed) return;
+        }
+        this.#status = result;
       })
       .finally(() => {
         this.#refreshing = undefined;

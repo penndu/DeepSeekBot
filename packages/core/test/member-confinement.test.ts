@@ -272,7 +272,7 @@ describe('member Bot execution plan', () => {
     expect(confinement.status()).toBe(trial);
 
     await confinement.refresh();
-    expect(confinement.status()?.probeFailed).toBe(true);
+    expect(confinement.status()).toBe(trial);
     await expect(confine()).resolves.toMatchObject({ enforcement: 'partial' });
     await confinement.refresh();
     expect(confinement.status()).toBe(enforced);
@@ -283,6 +283,158 @@ describe('member Bot execution plan', () => {
       await expect(confine()).resolves.toMatchObject({ enforcement: 'full' });
     }
     expect(probe).toHaveBeenCalledTimes(5);
+  });
+
+  it('keeps verified filesystem confinement across transient failures and conclusive loss', async () => {
+    const f = fixture(root);
+    const filesystemOnly: ConfinementStatus = {
+      enforcement: 'partial',
+      filesystem: true,
+      network: false,
+      missing: ['network-namespace'],
+    };
+    const inconclusiveFilesystem: ConfinementStatus = {
+      ...filesystemOnly,
+      probeFailed: true,
+    };
+    const unavailable: ConfinementStatus = {
+      enforcement: 'unavailable',
+      filesystem: false,
+      network: false,
+      missing: ['bwrap'],
+    };
+    const probe = vi
+      .fn<() => Promise<ConfinementStatus>>()
+      .mockResolvedValueOnce(filesystemOnly)
+      .mockRejectedValueOnce(new Error('transient probe failure'))
+      .mockResolvedValueOnce(inconclusiveFilesystem)
+      .mockResolvedValueOnce(unavailable);
+    const confinement = new MemberConfinement(f.core, f.dsh, probe);
+    const policy = {
+      mode: 'workspace-write',
+      workspaceRoot: f.memory.ada,
+      sessionId: 'ada-sub',
+    };
+    const plan = memberExecutionPlan(f.core, f.dsh, policy.sessionId);
+    if (plan.kind !== 'plan') throw new Error(plan.kind);
+    const expected = confineMemberCommand(plan.plan, ['true'], policy, filesystemOnly);
+
+    await confinement.refresh();
+    expect(confinement.status()).toBe(filesystemOnly);
+    await expect(confinement.confine(original, ['true'], policy)).resolves.toEqual(expected);
+
+    for (const step of ['transient failure', 'inconclusive partial', 'conclusive loss']) {
+      await confinement.refresh();
+      expect(confinement.status(), step).toBe(filesystemOnly);
+      await expect(confinement.confine(original, ['true'], policy)).resolves.toEqual(expected);
+    }
+    expect(probe).toHaveBeenCalledTimes(4);
+  });
+
+  it('keeps inconclusive filesystem confinement over conclusive loss and replaces on equal-rank conclusive', async () => {
+    const f = fixture(root);
+    const inconclusiveFilesystem: ConfinementStatus = {
+      enforcement: 'partial',
+      filesystem: true,
+      network: false,
+      missing: ['network-namespace'],
+      probeFailed: true,
+    };
+    const unavailable: ConfinementStatus = {
+      enforcement: 'unavailable',
+      filesystem: false,
+      network: false,
+      missing: ['bwrap'],
+    };
+    const conclusiveFilesystem: ConfinementStatus = {
+      enforcement: 'partial',
+      filesystem: true,
+      network: false,
+      missing: ['network-namespace'],
+    };
+    const probe = vi
+      .fn<() => Promise<ConfinementStatus>>()
+      .mockResolvedValueOnce(inconclusiveFilesystem)
+      .mockResolvedValueOnce(unavailable)
+      .mockResolvedValueOnce(conclusiveFilesystem);
+    const confinement = new MemberConfinement(f.core, f.dsh, probe);
+    const policy = {
+      mode: 'workspace-write',
+      workspaceRoot: f.memory.ada,
+      sessionId: 'ada-sub',
+    };
+    const plan = memberExecutionPlan(f.core, f.dsh, policy.sessionId);
+    if (plan.kind !== 'plan') throw new Error(plan.kind);
+    const expected = confineMemberCommand(plan.plan, ['true'], policy, conclusiveFilesystem);
+
+    await confinement.refresh();
+    expect(confinement.status()).toBe(inconclusiveFilesystem);
+    await expect(confinement.confine(original, ['true'], policy)).resolves.toEqual(expected);
+
+    await confinement.refresh();
+    expect(confinement.status()).toBe(inconclusiveFilesystem);
+    await expect(confinement.confine(original, ['true'], policy)).resolves.toEqual(expected);
+
+    await confinement.refresh();
+    expect(confinement.status()).toBe(conclusiveFilesystem);
+    await expect(confinement.confine(original, ['true'], policy)).resolves.toEqual(expected);
+    expect(probe).toHaveBeenCalledTimes(3);
+  });
+
+  it('upgrades confinement live from none to filesystem to full', async () => {
+    const f = fixture(root);
+    const unavailable: ConfinementStatus = {
+      enforcement: 'unavailable',
+      filesystem: false,
+      network: false,
+      missing: ['bwrap'],
+    };
+    const filesystemOnly: ConfinementStatus = {
+      enforcement: 'partial',
+      filesystem: true,
+      network: false,
+      missing: ['network-namespace'],
+    };
+    const enforced: ConfinementStatus = {
+      enforcement: 'full',
+      filesystem: true,
+      network: true,
+      missing: [],
+    };
+    const probe = vi
+      .fn<() => Promise<ConfinementStatus>>()
+      .mockRejectedValueOnce(new Error('initial probe timeout'))
+      .mockResolvedValueOnce(unavailable)
+      .mockResolvedValueOnce(filesystemOnly)
+      .mockResolvedValueOnce(enforced);
+    const confinement = new MemberConfinement(f.core, f.dsh, probe);
+    const policy = {
+      mode: 'workspace-write',
+      workspaceRoot: f.memory.ada,
+      sessionId: 'ada-sub',
+    };
+    const plan = memberExecutionPlan(f.core, f.dsh, policy.sessionId);
+    if (plan.kind !== 'plan') throw new Error(plan.kind);
+    const unconfined = { ...(await original(['true'])), enforcement: 'partial' as const };
+    const partial = confineMemberCommand(plan.plan, ['true'], policy, filesystemOnly);
+    const full = confineMemberCommand(plan.plan, ['true'], policy, enforced);
+
+    await confinement.refresh();
+    expect(confinement.status()?.probeFailed).toBe(true);
+    await expect(confinement.confine(original, ['true'], policy)).resolves.toEqual(unconfined);
+
+    await confinement.refresh();
+    expect(confinement.status()).toBe(unavailable);
+    await expect(confinement.confine(original, ['true'], policy)).resolves.toEqual(unconfined);
+
+    await confinement.refresh();
+    expect(confinement.status()).toBe(filesystemOnly);
+    await expect(confinement.confine(original, ['true'], policy)).resolves.toEqual(partial);
+
+    await confinement.refresh();
+    expect(confinement.status()).toBe(enforced);
+    await expect(confinement.confine(original, ['true'], policy)).resolves.toEqual(full);
+    expect(probe).toHaveBeenCalledTimes(4);
   });
 
   it.each([false, true])(
