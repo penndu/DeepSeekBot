@@ -21,5 +21,12 @@ class MaterialExpressiveModule : Module() {
         ExpressiveCheckableMenuItemContent(props) { onMenuItemChecked(MenuItemCheckedEvent(it)) }
       }
     }
+    ExpoUIView<ExpressiveReactionGroupProps>("ExpressiveReactionGroupView") {
+      val onReaction by Event<ReactionEvent>()
+
+      Content { props ->
+        ExpressiveReactionGroupContent(props) { onReaction(it) }
+      }
+    }
   }
 }
