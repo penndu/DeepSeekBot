@@ -37,7 +37,9 @@ export function ReadFailure({
             onPress={() => setExpanded((value) => !value)}
             style={{ minHeight: theme.touch, justifyContent: 'center' }}
           >
-            <Text tone="muted">{t.details}</Text>
+            <Text variant="support" tone="muted">
+              {t.details}
+            </Text>
           </Pressable>
           {expanded ? (
             <Text selectable variant="meta">

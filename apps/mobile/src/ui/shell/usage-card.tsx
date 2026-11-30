@@ -162,7 +162,9 @@ export function UsageCard({
         </View>
         <Text variant="display">
           {amount === undefined ? '—' : amount}
-          <Text tone="muted">{t.usageUnit}</Text>
+          <Text variant="support" tone="muted">
+            {t.usageUnit}
+          </Text>
         </Text>
         {theme.largeText ? null : (
           <UsageBars

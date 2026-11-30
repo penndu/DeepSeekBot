@@ -56,7 +56,9 @@ export function MarketplaceCardCopy({
       <Text variant="title" strong>
         {title}
       </Text>
-      <Text tone="muted">{attribution}</Text>
+      <Text variant="support" tone="muted">
+        {attribution}
+      </Text>
       {children}
       <View>
         <Text variant="meta" tone="muted">

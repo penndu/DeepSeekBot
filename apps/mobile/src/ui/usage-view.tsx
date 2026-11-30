@@ -156,7 +156,9 @@ function UsageSummary({
               : day !== undefined
                 ? tokenAmount(day.tokens, day.partial === true)
                 : tokenAmount(week.total, week.partial)}
-            <Text tone="muted">{t.usageUnit}</Text>
+            <Text variant="support" tone="muted">
+              {t.usageUnit}
+            </Text>
           </Text>
         </View>
         {period !== 'today' && days !== undefined ? (

@@ -106,13 +106,18 @@ export default function BrowserScreen() {
               {message === undefined ? (
                 <>
                   <LoadingIndicator color={theme.color.muted} />
-                  <Text tone="muted" style={{ marginTop: space.x4 }}>
+                  <Text variant="support" tone="muted" style={{ marginTop: space.x4 }}>
                     {t.browserLoading}
                   </Text>
                 </>
               ) : (
                 <>
-                  <Text accessibilityRole="alert" tone="muted" style={{ textAlign: 'center' }}>
+                  <Text
+                    variant="support"
+                    accessibilityRole="alert"
+                    tone="muted"
+                    style={{ textAlign: 'center' }}
+                  >
                     {message}
                   </Text>
                   {!revoked ? null : (

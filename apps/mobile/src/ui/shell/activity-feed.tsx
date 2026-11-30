@@ -394,7 +394,11 @@ function Post({
           >
             <Text strong numberOfLines={theme.largeText ? undefined : 1} style={{ flexShrink: 1 }}>
               {localName}
-              {theme.largeText ? null : <Text tone="muted">{where}</Text>}
+              {theme.largeText ? null : (
+                <Text variant="support" tone="muted">
+                  {where}
+                </Text>
+              )}
             </Text>
             <ActivityEnvironment item={item} />
             {theme.largeText && where !== '' ? (
@@ -526,7 +530,9 @@ export const ActivityFeed = memo(function ActivityFeed(props: ActivityFeedProps)
         <DeferredContent fallback={<ListSkeleton />}>
           {props.unavailable ? (
             <View style={{ padding: space.x6 }}>
-              <Text tone="muted">{props.unavailable}</Text>
+              <Text variant="support" tone="muted">
+                {props.unavailable}
+              </Text>
             </View>
           ) : (
             <ActivityPage
@@ -925,7 +931,7 @@ const ActivityPage = memo(function ActivityPage({
                       ) : null}
                     </View>
                     {visible.status === 'ready' && rows.length === 0 && search.trim() ? (
-                      <Text tone="muted" style={{ padding: space.x5 }}>
+                      <Text variant="support" tone="muted" style={{ padding: space.x5 }}>
                         {t.activityNoResults}
                       </Text>
                     ) : null}
@@ -946,7 +952,11 @@ const ActivityPage = memo(function ActivityPage({
                 );
               if (row.kind === 'empty')
                 return (
-                  <Text tone="muted" style={{ paddingHorizontal: space.x5, paddingTop: space.x6 }}>
+                  <Text
+                    variant="support"
+                    tone="muted"
+                    style={{ paddingHorizontal: space.x5, paddingTop: space.x6 }}
+                  >
                     {row.key === 'empty-action' && filter.bot === undefined
                       ? t.inboxEmpty
                       : t.filterEmpty}

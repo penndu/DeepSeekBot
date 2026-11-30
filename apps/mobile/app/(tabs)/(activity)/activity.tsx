@@ -90,7 +90,7 @@ export default function ActivityScreen() {
         header={
           partial ? (
             <View>
-              <Text tone="muted" style={{ padding: space.x5 }}>
+              <Text variant="support" tone="muted" style={{ padding: space.x5 }}>
                 {t.activityPartialScope}
               </Text>
             </View>

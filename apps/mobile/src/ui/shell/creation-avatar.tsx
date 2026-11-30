@@ -289,7 +289,7 @@ export function CreationAvatar({
         testID="create-bot-avatar-preview"
       />
       {imported && !avatar ? (
-        <Text tone="muted" style={{ textAlign: 'center' }}>
+        <Text variant="support" tone="muted" style={{ textAlign: 'center' }}>
           {copy.sourceAvatar}
         </Text>
       ) : null}

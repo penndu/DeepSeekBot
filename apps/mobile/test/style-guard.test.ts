@@ -63,6 +63,20 @@ describe('mobile style guard', () => {
         ),
     ).toEqual([]);
   });
+  it('keeps secondary text off the body role', () => {
+    const owned =
+      /src\/ui\/(?:chat\/(?:action-card|grant-request-card|conversation-request-card|approval-|question-)|approval-view|question-view|request-parts)/;
+    expect(
+      files
+        .filter((file) => !owned.test(file))
+        .filter((file) =>
+          [...readFileSync(join(root, file), 'utf8').matchAll(/<Text\b([^<>]*)>/g)].some(
+            ([, attributes]) =>
+              /\btone="(?:muted|subtle)"/.test(attributes!) && !/\bvariant=/.test(attributes!),
+          ),
+        ),
+    ).toEqual([]);
+  });
   it('gives every control the shared press feedback', () => {
     const exempt = new Set([
       'src/ui/primitives/press.tsx',

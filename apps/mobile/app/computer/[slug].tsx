@@ -214,13 +214,18 @@ function LegacyComputerScreen() {
               {message === undefined ? (
                 <>
                   <LoadingIndicator color={theme.color.muted} />
-                  <Text tone="muted" style={{ marginTop: space.x4 }}>
+                  <Text variant="support" tone="muted" style={{ marginTop: space.x4 }}>
                     {t.computerLoading}
                   </Text>
                 </>
               ) : (
                 <>
-                  <Text accessibilityRole="alert" tone="muted" style={{ textAlign: 'center' }}>
+                  <Text
+                    variant="support"
+                    accessibilityRole="alert"
+                    tone="muted"
+                    style={{ textAlign: 'center' }}
+                  >
                     {explicit && desktopNotice !== undefined ? desktopNotice : message}
                   </Text>
                   {explicit && !revoked ? (

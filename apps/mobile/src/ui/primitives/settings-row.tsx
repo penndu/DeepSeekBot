@@ -65,6 +65,7 @@ function ControlView({
           }}
         >
           <Text
+            variant="support"
             tone="muted"
             style={{ fontVariant: ['tabular-nums'], flexShrink: 1 }}
             {...(oneLine ? { numberOfLines: 1 } : {})}

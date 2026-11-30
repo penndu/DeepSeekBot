@@ -509,7 +509,7 @@ const HomeContent = memo(function HomeContent({
           <Text variant="title" strong style={{ textAlign: 'center' }}>
             {t.pairChoice.emptyTitle}
           </Text>
-          <Text tone="muted" style={{ textAlign: 'center' }}>
+          <Text variant="support" tone="muted" style={{ textAlign: 'center' }}>
             {t.pairChoice.emptyBody}
           </Text>
           <Button
@@ -829,7 +829,7 @@ const HomeContent = memo(function HomeContent({
                   coldLoading ? (
                     <ListSkeleton />
                   ) : hostFailed || cloudFailed || refusedHost !== undefined ? undefined : (
-                    <Text tone="muted" style={{ padding: space.x6 }}>
+                    <Text variant="support" tone="muted" style={{ padding: space.x6 }}>
                       {query
                         ? t.searchNoMatch(query.trim())
                         : effectiveFilter === 'all' &&
