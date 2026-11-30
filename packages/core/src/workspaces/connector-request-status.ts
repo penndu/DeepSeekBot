@@ -1,11 +1,24 @@
 import type { ToolApprovalOrigin, TrackedCall } from './tool-approval-types.js';
 
-export type ConnectorRequestStatus = 'sent' | 'denied';
-
 const statusText = {
   sent: 'I sent the access request to the Owner.',
   denied: 'The Owner declined. I can’t access the account.',
-} satisfies Record<ConnectorRequestStatus, string>;
+};
+
+export interface ConnectorRequestStatus {
+  kind: keyof typeof statusText;
+  delivery: 'queued' | 'delivered' | 'unconfirmed';
+}
+
+export function connectorRequestStatusFeedback(status: ConnectorRequestStatus): string {
+  const subject = status.kind === 'denied' ? 'the refusal' : 'the access request';
+  const report = {
+    queued: `The Host queued a notice about ${subject} for the originating conversation.`,
+    delivered: `The Host already notified the originating conversation about ${subject}.`,
+    unconfirmed: `The Host attempted to notify the originating conversation about ${subject}. Delivery is unconfirmed.`,
+  }[status.delivery];
+  return report + ' Do not repeat that status.';
+}
 
 export function connectorRequestOriginStatus(
   tracked: Pick<TrackedCall, 'connectorStatus'>,
@@ -13,15 +26,24 @@ export function connectorRequestOriginStatus(
   messageId: string,
   warn: ((message: string) => void) | undefined,
 ) {
-  return async (status: ConnectorRequestStatus) => {
+  return (kind: ConnectorRequestStatus['kind']) => {
     try {
       const delivery = origin?.replyToOrigin?.(
-        `connector-request-${messageId}-${status}`,
-        statusText[status],
+        `connector-request-${messageId}-${kind}`,
+        statusText[kind],
       );
       if (delivery === undefined) return;
-      await delivery;
+      const status: ConnectorRequestStatus = { kind, delivery: 'queued' };
       tracked.connectorStatus = status;
+      void delivery.then(
+        () => {
+          status.delivery = 'delivered';
+        },
+        () => {
+          status.delivery = 'unconfirmed';
+          warn?.('Connector request status could not be sent to the originating chat');
+        },
+      );
     } catch {
       warn?.('Connector request status could not be sent to the originating chat');
     }

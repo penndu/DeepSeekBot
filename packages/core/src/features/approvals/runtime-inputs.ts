@@ -119,20 +119,23 @@ export function createRuntimeInputs(ports: RuntimeInputPorts) {
     const sourceEventId = source?.['source_event_id'];
     if (typeof sourceEventId !== 'string') return origin;
     const reply = connectorStatusReply(owner.botSlug, channel, sourceEventId, source);
-    return reply === undefined
-      ? origin
-      : {
-          ...origin,
-          replyToOrigin(id, body) {
-            if (
-              ports.turnSources.get(owner.botSlug) === turn &&
-              turn.steeredChannelIds.size === 0 &&
-              connectorStatusSource(turn.acceptedEventIds)?.['source_event_id'] === sourceEventId
-            )
-              return reply(id, body);
-            return undefined;
-          },
-        };
+    if (reply === undefined) return origin;
+    let queued = Promise.resolve();
+    return {
+      ...origin,
+      replyToOrigin(id, body) {
+        if (
+          ports.turnSources.get(owner.botSlug) === turn &&
+          turn.steeredChannelIds.size === 0 &&
+          connectorStatusSource(turn.acceptedEventIds)?.['source_event_id'] === sourceEventId
+        ) {
+          const delivery = queued.then(() => reply(id, body));
+          queued = delivery.catch(() => {});
+          return delivery;
+        }
+        return undefined;
+      },
+    };
   }
 
   function connectorStatusSource(acceptedEventIds: ReadonlySet<string>) {

@@ -21,7 +21,9 @@ import { runConnectorCommand } from '../src/cli/cli-connectors.js';
 import { createConnectorStore } from '../src/connectors/store.js';
 import { attachOperationalModule } from '../src/database/owner.js';
 import { humanContext, OWNER_HUMAN_CONTEXT as owner } from '../src/humans/context.js';
+import { MessagingProviderError } from '../src/messaging/provider.js';
 import { apply, type BotHarnessCore } from '../src/plugin.js';
+import { commitOwnerTransfer } from '../src/team/member-lifecycle.js';
 import { ChannelToolApproval } from '../src/workspaces/tool-approval.js';
 import { createTempRoot } from './helpers.js';
 import { connectLarkApprovalFixture } from './lark-approval-fixtures.js';
@@ -39,6 +41,10 @@ class RequestModel extends LlmAdapter {
     (options: GenerateOptions) => { id: string; name: string; args: unknown } | undefined
   > = [];
   beforeCall?: () => Promise<void>;
+
+  override async listModels(provider: string) {
+    return [primary.model, 'next'].map((id) => ({ provider, id, name: id }));
+  }
 
   override async resolveModel(provider: string, id: string) {
     return { provider, id, name: id, context: { contextWindow: 200_000 } };
@@ -410,14 +416,16 @@ it.each<Choice>(['once', 'persistent', 'deny'])(
       });
       await core.runtime.whenIdle();
       expectGrant(state, card.sessionId, choice);
-      expect(lark.replies.mock.calls.at(-1)).toMatchObject([
-        'lark-qa',
-        expectedRoute,
-        choice === 'deny'
-          ? 'The Owner declined. I can’t access the account.'
-          : 'Continuing in Lark.',
-        expect.anything(),
-      ]);
+      await vi.waitFor(() =>
+        expect(lark.replies.mock.calls.at(-1)).toMatchObject([
+          'lark-qa',
+          expectedRoute,
+          choice === 'deny'
+            ? 'The Owner declined. I can’t access the account.'
+            : 'Continuing in Lark.',
+          expect.anything(),
+        ]),
+      );
       expect(JSON.stringify(lark.replies.mock.calls)).not.toContain(account.accountId);
       expect(JSON.stringify(lark.replies.mock.calls)).not.toContain('private@example.test');
     } finally {
@@ -430,12 +438,16 @@ it('routes requests to the current Host Owner after an ownership transfer', asyn
   const state = await fixture();
   const { bridge, core } = state;
   const nextOwner = humanContext('current-owner');
-  attachOperationalModule(core.operationalDatabase, 'team').transaction((db) => {
+  const database = attachOperationalModule(core.operationalDatabase, 'team');
+  const at = new Date().toISOString();
+  database.transaction((db) => {
     db.prepare("INSERT INTO humans VALUES (?, 'Current Owner', 'active', 'now')").run(
       nextOwner.humanId,
     );
-    db.prepare('UPDATE team_settings SET enabled = 1, owner_human_id = ?').run(nextOwner.humanId);
+    db.prepare('UPDATE team_settings SET enabled = 1').run();
   });
+  core.team.bots.setVisibility(owner, 'ada', { kind: 'public', audience: { kind: 'everyone' } });
+  commitOwnerTransfer(database, owner.humanId, nextOwner.humanId, at);
   expect(core.team.ownerContext()).toEqual(nextOwner);
   const lark = await connectLarkApprovalFixture(core, { ordinaryRole: true });
   try {
@@ -516,3 +528,43 @@ it('delivers the real Lark answer after an access status and Routing Group fallb
     await core.runtime.stopBot?.('ada');
   }
 });
+
+it.each(['persistent', 'deny'] as const)(
+  'settles %s while the first Lark status is stalled and preserves status order',
+  async (choice) => {
+    const state = await fixture();
+    const { bridge, core } = state;
+    const lark = await connectLarkApprovalFixture(core, {
+      ordinaryRole: true,
+      recordReplies: true,
+    });
+    const provider = Promise.withResolvers<void>();
+    lark.replies.mockImplementationOnce(async () => {
+      await provider.promise;
+      throw new MessagingProviderError('Fixture send failed', 'not-started');
+    });
+    const replies = () => lark.replies.mock.calls.map(([, , body]) => body);
+    const sent = 'I sent the access request to the Owner.';
+    try {
+      await lark.text('Check the inbox');
+      const { channelId, messageId, sessionId } = await ownerCard(core);
+      await vi.waitFor(() => expect(replies()).toEqual([sent]));
+      expect(await bridge(owner).connectorRequestDecide({ channelId, messageId, choice })).toEqual({
+        ok: true,
+        value: { accepted: true },
+      });
+      await vi.waitFor(() => expectGrant(state, sessionId, choice));
+      expect(replies()).toEqual([sent]);
+      provider.resolve();
+      if (choice === 'deny')
+        await vi.waitFor(() =>
+          expect(replies()).toEqual([sent, 'The Owner declined. I can’t access the account.']),
+        );
+      await core.runtime.whenIdle();
+      expectGrant(state, sessionId, choice);
+    } finally {
+      provider.resolve();
+      await core.runtime.stopBot?.('ada');
+    }
+  },
+);

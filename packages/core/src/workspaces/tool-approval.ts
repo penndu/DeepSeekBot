@@ -427,10 +427,10 @@ export class ChannelToolApproval {
         pending.committed = true;
         this.#publishAttention(pending.botSlug);
         this.#publishNotice(pending, 'pending');
-        await reply('sent');
+        reply('sent');
       }
       const outcome = await answer;
-      if (outcome === 'rejected') await reply('denied');
+      if (outcome === 'rejected') reply('denied');
       await wait?.resume();
       return outcome;
     } catch {

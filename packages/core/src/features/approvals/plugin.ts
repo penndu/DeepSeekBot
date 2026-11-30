@@ -30,6 +30,10 @@ import {
 } from '../../workspaces/grant-execution.js';
 import { ChannelToolApproval, type ToolAutoApproval } from '../../workspaces/tool-approval.js';
 import {
+  connectorRequestStatusFeedback,
+  type ConnectorRequestStatus,
+} from '../../workspaces/connector-request-status.js';
+import {
   changesApprovalPolicy,
   deletesMarketplaceBot,
   deletesMarketplaceSkill,
@@ -289,7 +293,7 @@ export function mount(
   );
   messaging.mountQuestions(ctx, core, userQuestions);
   const approvedCalls = new Map<symbol, (name: string, args: unknown) => boolean>();
-  const connectorStatusSent = new Set<symbol>();
+  const connectorStatusSent = new Map<symbol, ConnectorRequestStatus>();
   const deviceCallReleases = new Map<symbol, () => void>();
   ctx.effect(
     () => () => {
@@ -616,8 +620,8 @@ export function mount(
           return {
             kind: 'deny',
             reason:
-              status === 'denied'
-                ? 'Human approval was rejected. The Host already notified the originating conversation of the refusal. Do not repeat that status.'
+              status?.kind === 'denied'
+                ? 'Human approval was rejected. ' + connectorRequestStatusFeedback(status)
                 : reviewed === undefined
                   ? 'Human approval was ' + outcome
                   : reviewerRejectionText(reviewed),
@@ -633,7 +637,7 @@ export function mount(
             reason: 'Approval authority changed before execution',
           };
         approvedCalls.set(execution.token, guard);
-        if (status === 'sent') connectorStatusSent.add(execution.token);
+        if (status?.kind === 'sent') connectorStatusSent.set(execution.token, status);
         return await next();
       } catch {
         return { kind: 'deny', reason: 'Human approval is unavailable' };
@@ -652,9 +656,10 @@ export function mount(
           ? undefined
           : toolApproval.takeReviewRejection(execution.agent.session.id, execution.callId);
       const decision = await next();
-      const statusSent = connectorStatusSent.delete(execution.token);
+      const statusSent = connectorStatusSent.get(execution.token);
+      connectorStatusSent.delete(execution.token);
       const text = statusSent
-        ? 'The Host already notified the originating conversation that the access request was sent. Do not repeat that status.'
+        ? connectorRequestStatusFeedback(statusSent)
         : reason === undefined
           ? undefined
           : reviewerRejectionText(reason);
