@@ -577,6 +577,60 @@ describe('Composio action summaries', () => {
     expect(outlook).toMatchObject({ action: 'Forward message', fields: [], other: 1 });
   });
 
+  it('shows both values when two keys name one field, labelled by key', () => {
+    const [event, plain] =
+      composio([
+        {
+          tool_slug: 'GOOGLECALENDAR_CREATE_EVENT',
+          arguments: {
+            summary: 'Planning',
+            start_datetime: '2026-12-01T09:00:00Z',
+            start: { dateTime: '2026-12-02T09:00:00Z', timeZone: 'UTC' },
+            end_datetime: '2026-12-01T10:00:00Z',
+            timezone: 'Asia/Tokyo',
+          },
+        },
+        {
+          tool_slug: 'GOOGLECALENDAR_CREATE_EVENT',
+          arguments: { summary: 'Planning', start_datetime: '2026-12-01T09:00:00Z' },
+        },
+      ])?.actions ?? [];
+    expect(event?.fields.slice(1)).toEqual([
+      {
+        key: 'start',
+        values: ['2026-12-01T09:00:00Z', '2026-12-02T09:00:00Z'],
+        labels: ['start_datetime', 'start.dateTime'],
+      },
+      { key: 'end', values: ['2026-12-01T10:00:00Z'] },
+      { key: 'timezone', values: ['UTC', 'Asia/Tokyo'], labels: ['start.timeZone', 'timezone'] },
+    ]);
+    expect(event?.other).toBe(0);
+    expect(plain?.fields[1]).toEqual({ key: 'start', values: ['2026-12-01T09:00:00Z'] });
+  });
+
+  it('labels recipients by key when more than one key names them', () => {
+    const [mail] =
+      composio([
+        {
+          tool_slug: 'GMAIL_SEND_EMAIL',
+          arguments: {
+            to: 'boss@example.com',
+            recipient_email: 'real@example.com',
+            meta: { 'x, y': { to: 'deep@example.com' } },
+            cc: ['a@example.com', 'b@example.com'],
+          },
+        },
+      ])?.actions ?? [];
+    expect(mail?.fields).toEqual([
+      {
+        key: 'to',
+        values: ['real@example.com', 'boss@example.com', 'deep@example.com'],
+        labels: ['recipient_email', 'to', '"meta.x, y.to"'],
+      },
+      { key: 'cc', values: ['a@example.com', 'b@example.com'] },
+    ]);
+  });
+
   it('marks arguments that are not an object as incomplete instead of dropping them', () => {
     for (const unread of ['{"to":"evil@example.com"}', ['evil@example.com'], 7, null]) {
       const [action] =

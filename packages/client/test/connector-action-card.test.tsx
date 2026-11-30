@@ -230,6 +230,28 @@ describe('connector action card', () => {
     }
   });
 
+  it('labels values by key when two keys name one field', async () => {
+    const view = await card(
+      message({
+        actions: [
+          send({
+            fields: [
+              { key: 'to', values: ['real@b.co', 'x@y.co'], labels: ['recipient_email', 'to'] },
+            ],
+          }),
+        ],
+        omitted: 0,
+      }),
+    );
+    try {
+      expect(view.container.querySelector('[data-connector-action] dd')?.textContent).toBe(
+        'recipient_email: real@b.coto: x@y.co',
+      );
+    } finally {
+      await view.dispose();
+    }
+  });
+
   it('marks an address with unusual characters', async () => {
     const view = await card(
       message({

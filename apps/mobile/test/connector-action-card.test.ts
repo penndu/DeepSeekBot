@@ -61,7 +61,7 @@ const content = approvalContent({
         otherMore: 1,
         fields: [
           { key: 'to', values: people, marked: [2] },
-          { key: 'subject', values: ['Renewal'] },
+          { key: 'subject', values: ['Renewal'], labels: ['subject_line'] },
           { key: 'body', values: ['Hi'], truncated: true },
         ],
       },
@@ -94,7 +94,7 @@ it('shows what a connector action will do before the buttons and counts what it 
   expect(text).toContain(`Gmail · ${t.action.verb['send-email']}`);
   for (const shown of [
     'p0@example.com',
-    'Renewal',
+    'subject_line: Renewal',
     'Slack · Step 1',
     'p7@example.com',
     t.action.moreInDetails(2),

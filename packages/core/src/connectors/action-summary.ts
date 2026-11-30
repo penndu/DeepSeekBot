@@ -167,6 +167,10 @@ function keyName(path: string): string {
   return /^[\w$.[\]-]+$/u.test(shown) ? shown : JSON.stringify(shown);
 }
 
+function labels(sources: readonly string[], count: number): { labels?: string[] } {
+  return new Set(sources).size < 2 ? {} : { labels: sources.slice(0, count).map(keyName) };
+}
+
 class Others {
   readonly #names = new Set<string>();
   #count = 0;
@@ -197,8 +201,8 @@ class Others {
 }
 
 class Fields {
-  readonly #text = new Map<ConnectorActionFieldKey, ConnectorActionField>();
-  readonly #people = new Map<AddressKey, (Shown & { rank: number })[]>();
+  readonly #text = new Map<ConnectorActionFieldKey, ConnectorActionField & { sources: string[] }>();
+  readonly #people = new Map<AddressKey, (Shown & { rank: number; source: string })[]>();
   readonly #zones = new Set<string>();
   #hours: number | undefined;
   #minutes: number | undefined;
@@ -226,9 +230,7 @@ class Fields {
     input: Record<string, unknown>,
     names: readonly string[] = [],
   ): void {
-    const present = names.filter((name) => Object.hasOwn(input, name));
-    const [only] = present;
-    if (only !== undefined && present.length === 1) reads.set(only, key);
+    for (const name of names) if (Object.hasOwn(input, name)) reads.set(name, key);
   }
 
   #read(key: TextKey, path: string, value: unknown): boolean {
@@ -288,7 +290,8 @@ class Fields {
       return;
     }
     const list = this.#people.get(key) ?? [];
-    for (const person of people) list.push({ ...person, rank });
+    const source = rank < NESTED_RANK ? path.replace(/[.[].*$/su, '') : path;
+    for (const person of people) list.push({ ...person, rank, source });
     this.#people.set(key, list);
   }
 
@@ -302,9 +305,11 @@ class Fields {
       return;
     }
     const shown = key === 'body' ? opening(raw) : line(raw);
-    const field = this.#text.get(key) ?? { key, values: [] };
-    if (VISIBLE.test(shown.value)) field.values.push(shown.value);
-    else field.hidden = true;
+    const field = this.#text.get(key) ?? { key, values: [], sources: [] };
+    if (VISIBLE.test(shown.value)) {
+      field.values.push(shown.value);
+      field.sources.push(path);
+    } else field.hidden = true;
     if (shown.truncated) field.truncated = true;
     this.#text.set(key, field);
   }
@@ -312,7 +317,8 @@ class Fields {
   #addressField(key: AddressKey): ConnectorActionField | undefined {
     const people = this.#people.get(key)?.toSorted((left, right) => left.rank - right.rank);
     if (people === undefined) return undefined;
-    const values = people.slice(0, VALUE_LIMIT).map(({ value }) => value);
+    const listed = people.slice(0, VALUE_LIMIT);
+    const values = listed.map(({ value }) => value);
     const omitted = people.length - values.length;
     const marked = values.flatMap((value, index) => (unusualAddress(value) ? [index] : []));
     return {
@@ -321,7 +327,18 @@ class Fields {
       ...(omitted === 0 ? {} : { omitted }),
       ...(people.some(({ truncated }) => truncated) ? { truncated: true } : {}),
       ...(marked.length === 0 ? {} : { marked }),
+      ...labels(
+        people.map(({ source }) => source),
+        values.length,
+      ),
     };
+  }
+
+  #textField(key: ConnectorActionFieldKey): ConnectorActionField[] {
+    const found = this.#text.get(key);
+    if (found === undefined) return [];
+    const { sources, ...field } = found;
+    return [{ ...field, ...labels(sources, field.values.length) }];
   }
 
   list(): ConnectorActionField[] {
@@ -333,7 +350,7 @@ class Fields {
     return CONNECTOR_ACTION_FIELDS.flatMap((key) =>
       key === 'to' || key === 'cc' || key === 'bcc' || key === 'attendees'
         ? (this.#addressField(key) ?? [])
-        : (this.#text.get(key) ?? []),
+        : this.#textField(key),
     );
   }
 }

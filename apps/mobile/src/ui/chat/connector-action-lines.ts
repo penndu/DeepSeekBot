@@ -57,9 +57,11 @@ export function connectorActionLines(
         key: `${index}-${row.key}`,
         label: t.action.field[row.key],
         value: [
-          ...row.values.map((value, at) =>
-            row.marked.includes(at) ? `${value} (${t.action.unusual})` : value,
-          ),
+          ...row.values.map((value, at) => {
+            const label = row.labels?.[at];
+            const shown = label === undefined ? value : `${label}: ${value}`;
+            return row.marked.includes(at) ? `${shown} (${t.action.unusual})` : shown;
+          }),
           ...(row.hidden ? [t.action.hidden] : []),
           ...(row.omitted === 0 ? [] : [t.action.inFullCall(row.omitted)]),
         ].join('\n'),

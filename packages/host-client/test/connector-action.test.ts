@@ -204,6 +204,37 @@ describe('connector actions for every client', () => {
     ).toBe(true);
   });
 
+  it('keeps labelled values raw and drops labels that do not fit', () => {
+    const start = {
+      key: 'start' as const,
+      values: ['2026-12-01T09:00:00Z', '2026-12-02T09:00:00Z'],
+      labels: ['start_datetime', 'start'],
+    };
+    const parsed = approvalContent({
+      ...request,
+      connectorAction: {
+        actions: [{ ...action, fields: [start, { key: 'to', values: ['a'], labels: ['x', 'y'] }] }],
+        omitted: 0,
+      },
+    })?.connectorAction?.actions[0];
+    expect(parsed?.fields).toEqual([start, { key: 'to', values: ['a'] }]);
+    expect(
+      connectorActionRows(
+        { ...action, fields: [start, { key: 'end', values: ['2026-12-01T10:00:00Z'] }] },
+        'en',
+      ),
+    ).toEqual([
+      {
+        key: 'time',
+        values: ['2026-12-01T09:00:00Z', '2026-12-02T09:00:00Z', '2026-12-01T10:00:00Z'],
+        labels: ['start_datetime', 'start', 'end'],
+        omitted: 0,
+        marked: [],
+        hidden: false,
+      },
+    ]);
+  });
+
   it('keeps a field with only invisible characters', () => {
     expect(
       approvalContent({

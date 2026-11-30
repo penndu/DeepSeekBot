@@ -14,6 +14,7 @@ export interface ConnectorActionRow {
   omitted: number;
   marked: number[];
   hidden: boolean;
+  labels?: string[];
 }
 
 const EXACT_TIME =
@@ -76,21 +77,49 @@ export function connectorActionRows(
   action: ConnectorAction,
   locale: string | undefined,
 ): ConnectorActionRow[] {
-  const given = (key: 'start' | 'end') =>
-    action.fields.find((field) => field.key === key)?.values ?? [];
-  const time = timeValues(given('start'), given('end'), locale);
+  const given = (key: 'start' | 'end') => action.fields.find((field) => field.key === key);
+  const start = given('start');
+  const end = given('end');
+  const labelled = start?.labels !== undefined || end?.labels !== undefined;
+  const time = labelled
+    ? [...(start?.values ?? []), ...(end?.values ?? [])]
+    : timeValues(start?.values ?? [], end?.values ?? [], locale);
+  const timeLabels = labelled
+    ? [start, end].flatMap((field) =>
+        field === undefined ? [] : (field.labels ?? field.values.map(() => field.key)),
+      )
+    : undefined;
   let placed = false;
-  return action.fields.flatMap(({ key, values, omitted, marked, hidden }): ConnectorActionRow[] => {
-    if (key !== 'start' && key !== 'end')
-      return [
-        { key, values, omitted: omitted ?? 0, marked: marked ?? [], hidden: hidden === true },
-      ];
-    if (placed) return [];
-    placed = true;
-    return time.length === 0
-      ? []
-      : [{ key: 'time', values: time, omitted: 0, marked: [], hidden: false }];
-  });
+  return action.fields.flatMap(
+    ({ key, values, omitted, marked, hidden, labels }): ConnectorActionRow[] => {
+      if (key !== 'start' && key !== 'end')
+        return [
+          {
+            key,
+            values,
+            omitted: omitted ?? 0,
+            marked: marked ?? [],
+            hidden: hidden === true,
+            ...(labels === undefined ? {} : { labels }),
+          },
+        ];
+      if (placed) return [];
+      placed = true;
+      const unseen = start?.hidden === true || end?.hidden === true;
+      return time.length === 0 && !unseen
+        ? []
+        : [
+            {
+              key: 'time',
+              values: time,
+              omitted: 0,
+              marked: [],
+              hidden: unseen,
+              ...(timeLabels === undefined ? {} : { labels: timeLabels }),
+            },
+          ];
+    },
+  );
 }
 
 export function connectorActionCount(summary: ConnectorActionSummary): number {

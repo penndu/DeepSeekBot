@@ -116,6 +116,9 @@ function ActionRow({ row, t }: { row: ConnectorActionRow; t: BotHarnessTranslate
     <RequestDetail label={t(`approval.action.field.${row.key}`)}>
       {row.values.map((value, index) => (
         <bdi key={index} {...stylex.props(styles.preview, local.value)}>
+          {row.labels?.[index] === undefined ? null : (
+            <bdi {...stylex.props(styles.caption)}>{`${row.labels[index]}: `}</bdi>
+          )}
           {value}
           {row.marked.includes(index) ? (
             <>

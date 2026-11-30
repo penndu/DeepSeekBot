@@ -34,6 +34,7 @@ export interface ConnectorActionField {
   truncated?: true;
   marked?: number[];
   hidden?: true;
+  labels?: string[];
 }
 
 export interface ConnectorOthers {
@@ -101,6 +102,7 @@ function parseField(value: unknown): ConnectorActionField | undefined {
   if (!values.every((entry): entry is string => typeof entry === 'string')) return undefined;
   const omitted = row['omitted'];
   if (omitted !== undefined && !count(omitted)) return undefined;
+  const labels = names(row['labels']);
   const marks = row['marked'];
   const marked = Array.isArray(marks)
     ? marks.filter((mark): mark is number => count(mark) && mark < values.length)
@@ -112,6 +114,7 @@ function parseField(value: unknown): ConnectorActionField | undefined {
     ...(row['truncated'] === true ? { truncated: true } : {}),
     ...(marked.length === 0 ? {} : { marked }),
     ...(row['hidden'] === true ? { hidden: true } : {}),
+    ...(labels?.length === values.length ? { labels } : {}),
   };
 }
 
