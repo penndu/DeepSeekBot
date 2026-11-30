@@ -288,7 +288,7 @@ export function mountGoogleTools(options: {
       {
         requireExplicitApproval: true,
         authorizationScope: () => (allowed() ? account.accountId : ''),
-        connectorAction: (args) => googleActionSummary(name, args),
+        connectorAction: (args) => googleActionSummary(name, args, account.label),
       },
     );
     if (untrack === undefined) throw new Error('Human Tool Approval is unavailable.');

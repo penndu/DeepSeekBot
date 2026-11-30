@@ -46,7 +46,110 @@ const context = { services: ['gmail'], appName: () => 'Gmail', accounts: [] };
 const summarize = (args: Record<string, unknown>) =>
   composioActionSummary({ tools: [{ tool_slug: 'GMAIL_SEND_EMAIL', arguments: args }] }, context);
 
-it('never drops a recipient, whatever key, shape or separator carries it', () => {
+const keyNames = [
+  'to',
+  'recipient_email',
+  'CC',
+  'bcc',
+  'bccRecipients',
+  'attendees',
+  'email',
+  'address',
+  'emailAddress',
+  'name',
+  'subject',
+  'body',
+  'message',
+  'title',
+  'summary',
+  'start',
+  'end',
+  'dateTime',
+  'timeZone',
+  'event_duration_hour',
+  'account',
+  'user_id',
+  'guests',
+  'x',
+];
+const shapes = fc.letrec((tie) => ({
+  value: fc.oneof(
+    { maxDepth: 5 },
+    fc.constant('address'),
+    fc.constant('word'),
+    fc.constant('pair'),
+    fc.constant(null),
+    fc.boolean(),
+    fc.array(tie('value'), { maxLength: 4 }),
+    fc.dictionary(fc.constantFrom(...keyNames), tie('value'), {
+      maxKeys: 5,
+      noNullPrototype: true,
+    }),
+  ),
+}));
+
+function fill(shape: unknown, tokens: string[]): unknown {
+  const token = () => {
+    const next = `t${tokens.length}q`;
+    tokens.push(next);
+    return next;
+  };
+  if (shape === 'address') return `${token()}@example.com`;
+  if (shape === 'word') return token();
+  if (shape === 'pair') {
+    const both = token();
+    return `${both}@example.com, ${both}@example.net`;
+  }
+  if (shape === null || typeof shape === 'boolean') {
+    tokens.push('never-shown');
+    return shape;
+  }
+  if (Array.isArray(shape)) {
+    if (shape.length === 0) tokens.push('never-shown');
+    return shape.map((part: unknown) => fill(part, tokens));
+  }
+  if (typeof shape !== 'object') return shape;
+  const entries = Object.entries(shape);
+  if (entries.length === 0) tokens.push('never-shown');
+  return Object.fromEntries(
+    entries.map(([key, part]: [string, unknown]) => [key, fill(part, tokens)]),
+  );
+}
+
+it('shows or counts every value of arbitrarily nested arguments', () => {
+  fc.assert(
+    fc.property(
+      fc.dictionary(fc.constantFrom(...keyNames), shapes.value, {
+        minKeys: 1,
+        maxKeys: 8,
+        noNullPrototype: true,
+      }),
+      fc.constantFrom('GMAIL_SEND_EMAIL', 'GOOGLECALENDAR_CREATE_EVENT', 'SLACK_SEND_MESSAGE'),
+      (shape, slug) => {
+        const tokens: string[] = [];
+        const args = fill(shape, tokens);
+        const summary = composioActionSummary(
+          { tools: [{ tool_slug: slug, arguments: args }] },
+          { ...context, services: ['gmail', 'googlecalendar', 'slack'] },
+        );
+        const [action] = summary?.actions ?? [];
+        const shown = (action?.fields ?? []).flatMap(({ values }) => values).join('\n');
+        const missing = tokens.filter((token) => !shown.includes(token)).length;
+        const counted =
+          (action?.other ?? 0) +
+          (action?.fields ?? []).reduce((total, { omitted }) => total + (omitted ?? 0), 0);
+        expect(counted).toBeGreaterThanOrEqual(missing);
+        expect(counted === 0).toBe(missing === 0);
+        for (const field of action?.fields ?? [])
+          if (!['to', 'cc', 'bcc', 'attendees'].includes(field.key))
+            expect(field.truncated).toBeUndefined();
+      },
+    ),
+    { numRuns: 500 },
+  );
+});
+
+it('never drops a recipient, whatever recipient key, shape or separator carries it', () => {
   fc.assert(
     fc.property(
       fc.array(address, { minLength: 1, maxLength: 140 }),

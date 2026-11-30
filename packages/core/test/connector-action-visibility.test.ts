@@ -17,7 +17,7 @@ const args = {
   body: 'PRIVATE_BODY',
 };
 const hidden = [...Object.values(args), 'Send email', 'connectorAction'];
-const summary = googleActionSummary('google_gmail_send', args)!;
+const summary = googleActionSummary('google_gmail_send', args, args.account)!;
 
 async function request(f: ReturnType<typeof fixture>) {
   const message: ChannelMessage = {

@@ -18,7 +18,6 @@ const NAME_LENGTH = 80;
 const BODY_LENGTH = 280;
 const BODY_LINES = 6;
 const BODY_SCAN = 8_000;
-const NESTING = 3;
 const MARK_RUN = 4;
 
 const INVISIBLE =
@@ -82,21 +81,8 @@ function splitAddresses(value: string): string[] {
   return [...parts, current];
 }
 
-function addressText(value: unknown): string[] {
-  if (typeof value === 'string') return splitAddresses(value);
-  if (Array.isArray(value)) return value.flatMap(addressText);
-  const person = record(value);
-  if (person === undefined) return value === null || value === undefined ? [] : [String(value)];
-  const nested = record(person['emailAddress']) ?? person;
-  for (const key of ['email', 'address', 'emailAddress', 'email_address', 'mail']) {
-    const address = nested[key];
-    if (typeof address === 'string' && address.trim() !== '') return splitAddresses(address);
-  }
-  return [JSON.stringify(value)];
-}
-
-function addresses(value: unknown): string[] {
-  return addressText(value).flatMap((entry) => {
+function addresses(value: string): string[] {
+  return splitAddresses(value).flatMap((entry) => {
     const points = [...plain(entry, INVISIBLE)];
     const chunks: string[] = [];
     for (let at = 0; at < points.length; at += ADDRESS_LENGTH)
@@ -105,59 +91,91 @@ function addresses(value: unknown): string[] {
   });
 }
 
-function classify(name: string): ConnectorActionFieldKey | 'hours' | 'minutes' | undefined {
-  const key = name.toLowerCase().replace(/[^a-z0-9]/gu, '');
+type AddressKey = 'to' | 'cc' | 'bcc' | 'attendees';
+type TextKey = 'subject' | 'title' | 'body' | 'start' | 'end' | 'timezone' | 'hours' | 'minutes';
+type TextKeys = Partial<Record<TextKey, readonly string[]>>;
+
+const PRIMARY: Readonly<Record<AddressKey, readonly string[]>> = {
+  to: ['recipient_email', 'to'],
+  cc: ['cc'],
+  bcc: ['bcc'],
+  attendees: ['attendees'],
+};
+const ADDRESS_NAMES: ReadonlySet<string> = new Set(['email', 'address', 'emailaddress', 'mail']);
+const MOMENT_NAMES: ReadonlySet<string> = new Set(['dateTime', 'date_time', 'date']);
+const ZONE_NAMES: ReadonlySet<string> = new Set(['timeZone', 'time_zone']);
+
+const EVENT_KEYS: TextKeys = {
+  start: ['start_datetime', 'start'],
+  end: ['end_datetime', 'end'],
+  timezone: ['timezone'],
+  hours: ['event_duration_hour'],
+  minutes: ['event_duration_minutes'],
+};
+const ANY_KEYS: TextKeys = {
+  ...EVENT_KEYS,
+  subject: ['subject'],
+  title: ['summary', 'title'],
+  body: ['body', 'message_body'],
+};
+const MAIL_KEYS: TextKeys = { subject: ['subject'], body: ['body'] };
+const SLUG_KEYS: Readonly<Record<string, TextKeys>> = {
+  GMAIL_SEND_EMAIL: MAIL_KEYS,
+  GMAIL_CREATE_EMAIL_DRAFT: MAIL_KEYS,
+  GMAIL_REPLY_TO_THREAD: { body: ['message_body'] },
+  GOOGLECALENDAR_CREATE_EVENT: { ...EVENT_KEYS, title: ['summary'] },
+  GOOGLECALENDAR_UPDATE_EVENT: { ...EVENT_KEYS, title: ['summary'] },
+};
+
+function normalized(name: string): string {
+  return name.toLowerCase().replace(/[^a-z0-9]/gu, '');
+}
+
+function addressKey(name: string): AddressKey | undefined {
+  const key = normalized(name);
   if (key.includes('bcc')) return 'bcc';
   if (/^cc|(?:emails?|recipients?|addresse?s?)cc$/u.test(key)) return 'cc';
   if (/attendee|invitee|guest/u.test(key)) return 'attendees';
-  if (/recipient|^to$|^to(?:e?mails?|address(?:es)?|users?)$|^e?mailto$/u.test(key)) return 'to';
-  if (/^(?:e?mail)?subject(?:line)?$/u.test(key)) return 'subject';
-  if (/^(?:summary|title|eventtitle|eventname)$/u.test(key)) return 'title';
-  if (/^(?:event)?start(?:date)?(?:time)?$/u.test(key)) return 'start';
-  if (/^(?:event)?end(?:date)?(?:time)?$/u.test(key)) return 'end';
-  if (/^(?:event)?durationhours?$/u.test(key)) return 'hours';
-  if (/^(?:event)?durationminutes?$/u.test(key)) return 'minutes';
-  if (key === 'timezone') return 'timezone';
-  if (key === 'account') return 'account';
-  return /^(?:message|e?mail|text|html)?body(?:text|html)?$|^(?:message|text|content|markdowntext)$/u.test(
-    key,
-  )
-    ? 'body'
+  return /recipient|^to$|^to(?:e?mails?|address(?:es)?|users?)$|^e?mailto$/u.test(key)
+    ? 'to'
     : undefined;
 }
 
-const ADDRESSES: ReadonlySet<string> = new Set(['to', 'cc', 'bcc', 'attendees']);
-
 class Fields {
-  readonly #found = new Map<ConnectorActionFieldKey, ConnectorActionField>();
+  readonly #text = new Map<ConnectorActionFieldKey, ConnectorActionField>();
+  readonly #people = new Map<AddressKey, { rank: number; value: string }[]>();
+  readonly #zones = new Set<string>();
   #hours: number | undefined;
   #minutes: number | undefined;
   other = 0;
 
-  collect(input: Record<string, unknown>, depth = 0): void {
+  collect(input: Record<string, unknown>, keys: TextKeys): void {
+    const reads = new Map<string, TextKey>();
+    for (const key of ['subject', 'title', 'body', 'start', 'end', 'timezone'] as const)
+      this.#claim(reads, key, input, keys[key]);
+    for (const key of ['hours', 'minutes'] as const) this.#claim(reads, key, input, keys[key]);
     for (const [name, value] of Object.entries(input)) {
-      if (value === null || value === undefined || value === '') continue;
-      if (Array.isArray(value) && value.length === 0) continue;
-      if (this.#read(name, value)) continue;
-      const nested = (Array.isArray(value) ? value : [value]).map(record);
-      if (depth < NESTING && nested.every((entry) => entry !== undefined))
-        for (const entry of nested) this.collect(entry, depth + 1);
-      else this.other++;
+      const key = reads.get(name);
+      if (key === undefined || !this.#read(key, value)) this.#walk(name, value, undefined, 0);
     }
   }
 
-  #read(name: string, value: unknown): boolean {
-    const key = classify(name);
-    if (key === undefined || typeof value === 'boolean') return false;
+  #claim(
+    reads: Map<string, TextKey>,
+    key: TextKey,
+    input: Record<string, unknown>,
+    names: readonly string[] = [],
+  ): void {
+    const present = names.filter((name) => Object.hasOwn(input, name));
+    const [only] = present;
+    if (only !== undefined && present.length === 1) reads.set(only, key);
+  }
+
+  #read(key: TextKey, value: unknown): boolean {
     if (key === 'hours' || key === 'minutes') {
       if (typeof value !== 'number') return false;
       if (key === 'hours') this.#hours = value;
       else this.#minutes = value;
-      return true;
-    }
-    if (ADDRESSES.has(key)) {
-      if (typeof value === 'number') return false;
-      this.add(key, addresses(value));
       return true;
     }
     if (typeof value === 'string' || typeof value === 'number') {
@@ -165,30 +183,64 @@ class Fields {
       return true;
     }
     const moment = key === 'start' || key === 'end' ? record(value) : undefined;
-    if (moment === undefined) return false;
-    const at = [moment['dateTime'], moment['date_time'], moment['date']].find(
-      (entry) => typeof entry === 'string' && entry !== '',
-    );
-    if (typeof at !== 'string') return false;
-    this.text(key, at);
-    const zone = moment['timeZone'] ?? moment['time_zone'];
-    if (typeof zone === 'string' && zone !== '') this.text('timezone', zone);
+    if (moment === undefined || Object.keys(moment).length === 0) return false;
+    for (const [name, part] of Object.entries(moment))
+      if (typeof part === 'string' && MOMENT_NAMES.has(name)) this.text(key, part);
+      else if (typeof part === 'string' && ZONE_NAMES.has(name)) this.text('timezone', part);
+      else this.#walk(name, part, undefined, 1);
     return true;
   }
 
-  text(key: ConnectorActionFieldKey, raw: string): void {
-    const shown = key === 'body' ? opening(raw) : line(raw);
-    if (shown.value !== '') this.add(key, [shown.value], shown.truncated);
+  #walk(name: string, value: unknown, context: AddressKey | undefined, depth: number): void {
+    const own = addressKey(name);
+    const key = own ?? context;
+    const parts = Array.isArray(value) ? value : record(value);
+    if (parts !== undefined) {
+      if (Object.keys(parts).length === 0) this.other++;
+      else if (Array.isArray(parts))
+        for (const part of parts) this.#walk(name, part, context, depth);
+      else
+        for (const [inner, part] of Object.entries(parts)) this.#walk(inner, part, key, depth + 1);
+      return;
+    }
+    const direct = own !== undefined || ADDRESS_NAMES.has(normalized(name));
+    const people =
+      key !== undefined && typeof value === 'string' && (direct || value.includes('@'))
+        ? addresses(value)
+        : [];
+    if (key === undefined || people.length === 0) {
+      this.other++;
+      return;
+    }
+    const primary = PRIMARY[key].indexOf(name);
+    const rank = depth > 0 ? 3 : primary < 0 ? 2 : primary;
+    const list = this.#people.get(key) ?? [];
+    for (const person of people) list.push({ rank, value: person });
+    this.#people.set(key, list);
   }
 
-  add(key: ConnectorActionFieldKey, values: string[], truncated = false): void {
-    const field = this.#found.get(key) ?? { key, values: [] };
-    for (const value of values)
-      if (!ADDRESSES.has(key) && field.values.includes(value)) continue;
-      else if (field.values.length < VALUE_LIMIT) field.values.push(value);
-      else field.omitted = (field.omitted ?? 0) + 1;
-    if (truncated) field.truncated = true;
-    if (field.values.length > 0) this.#found.set(key, field);
+  text(key: ConnectorActionFieldKey, raw: string): void {
+    if (key === 'timezone') {
+      if (this.#zones.has(raw)) return;
+      this.#zones.add(raw);
+    }
+    const shown = key === 'body' ? opening(raw) : line(raw);
+    if (shown.value === '') {
+      this.other++;
+      return;
+    }
+    const field = this.#text.get(key) ?? { key, values: [] };
+    field.values.push(shown.value);
+    if (shown.truncated) field.truncated = true;
+    this.#text.set(key, field);
+  }
+
+  #addressField(key: AddressKey): ConnectorActionField | undefined {
+    const people = this.#people.get(key)?.toSorted((left, right) => left.rank - right.rank);
+    if (people === undefined) return undefined;
+    const values = people.slice(0, VALUE_LIMIT).map(({ value }) => value);
+    const omitted = people.length - values.length;
+    return { key, values, ...(omitted === 0 ? {} : { omitted }) };
   }
 
   list(): ConnectorActionField[] {
@@ -197,7 +249,11 @@ class Fields {
       ...(this.#minutes === undefined ? [] : [`${this.#minutes} min`]),
     ].join(' ');
     if (duration !== '') this.text('duration', duration);
-    return CONNECTOR_ACTION_FIELDS.flatMap((key) => this.#found.get(key) ?? []);
+    return CONNECTOR_ACTION_FIELDS.flatMap((key) =>
+      key === 'to' || key === 'cc' || key === 'bcc' || key === 'attendees'
+        ? (this.#addressField(key) ?? [])
+        : (this.#text.get(key) ?? []),
+    );
   }
 }
 
@@ -216,19 +272,23 @@ const GOOGLE_ACTIONS: Readonly<
   google_gmail_send: {
     slug: 'GMAIL_SEND_EMAIL',
     app: 'Gmail',
-    parameters: ['account', 'to', 'subject', 'body'],
+    parameters: ['to', 'subject', 'body'],
   },
   google_gmail_draft: {
     slug: 'GMAIL_CREATE_EMAIL_DRAFT',
     app: 'Gmail',
-    parameters: ['account', 'to', 'subject', 'body'],
+    parameters: ['to', 'subject', 'body'],
   },
   google_calendar_create_event: {
     slug: 'GOOGLECALENDAR_CREATE_EVENT',
     app: 'Google Calendar',
-    parameters: ['account', 'summary', 'start', 'end'],
+    parameters: ['summary', 'start', 'end'],
   },
 };
+
+function textKeys(slug: string): TextKeys {
+  return (Object.hasOwn(SLUG_KEYS, slug) ? SLUG_KEYS[slug] : undefined) ?? ANY_KEYS;
+}
 
 function actionName(slug: string, service: string): string {
   const rest = slug.slice(service.length + 1);
@@ -266,13 +326,16 @@ function action(
 export function googleActionSummary(
   toolName: string,
   args: unknown,
+  account?: string,
 ): ConnectorActionSummary | undefined {
   const known = Object.hasOwn(GOOGLE_ACTIONS, toolName) ? GOOGLE_ACTIONS[toolName] : undefined;
   const input = record(args);
   if (known === undefined || input === undefined) return undefined;
   const fields = new Fields();
+  if (account !== undefined) fields.text('account', account);
   fields.collect(
     Object.fromEntries(Object.entries(input).filter(([name]) => known.parameters.includes(name))),
+    textKeys(known.slug),
   );
   const service = known.slug.slice(0, known.slug.indexOf('_')).toLowerCase();
   return { actions: [action(known.slug, service, known.app, fields)], omitted: 0 };
@@ -297,19 +360,18 @@ export function composioActionSummary(
       const entry = record(tools[index]) ?? {};
       const input = record(entry['arguments']);
       const incomplete = Object.hasOwn(entry, 'arguments') && input === undefined;
-      const { account, ...rest } = input ?? {};
-      const fields = new Fields();
       const { tool_slug: _slug, arguments: raw, ...beside } = entry;
+      const fields = new Fields();
+      const accounts = context.accounts.filter((account) => account.service === service);
+      const asked = input?.['account'];
+      const selected = accounts.filter(
+        ({ externalId, label }) => asked === undefined || asked === externalId || asked === label,
+      );
+      const [account] = selected;
+      if (account !== undefined && selected.length === 1) fields.text('account', account.label);
       if (incomplete) fields.other += leaves(raw);
       if (Object.keys(beside).length > 0) fields.other += leaves(beside);
-      const accounts = context.accounts.filter((entry) => entry.service === service);
-      const selected =
-        account === undefined && accounts.length === 1
-          ? accounts[0]
-          : accounts.find(({ externalId, label }) => account === externalId || account === label);
-      if (selected !== undefined) fields.text('account', selected.label);
-      else if (typeof account === 'string') fields.text('account', account);
-      fields.collect(rest);
+      if (input !== undefined) fields.collect(input, textKeys(slug));
       return action(slug, service, context.appName(service), fields, incomplete);
     }),
     omitted: Math.max(0, slugs.length - ACTION_LIMIT),

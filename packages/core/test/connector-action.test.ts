@@ -23,12 +23,16 @@ const values = (summary: ReturnType<typeof composio>, key: string, action = 0) =
 describe('own-client Google action summaries', () => {
   it('shows the account, recipient, subject and the opening of the body', () => {
     expect(
-      googleActionSummary('google_gmail_send', {
-        account: 'Work',
-        to: 'ann@example.com',
-        subject: 'Renewal',
-        body: 'Hi Ann,\r\n\r\nThe renewal is ready.',
-      }),
+      googleActionSummary(
+        'google_gmail_send',
+        {
+          account: 'Work',
+          to: 'ann@example.com',
+          subject: 'Renewal',
+          body: 'Hi Ann,\r\n\r\nThe renewal is ready.',
+        },
+        'Work',
+      ),
     ).toEqual({
       omitted: 0,
       actions: [
@@ -82,6 +86,7 @@ describe('own-client Google action summaries', () => {
       const summary = googleActionSummary(
         tool.name,
         Object.fromEntries(names.map((name) => [name, `value of ${name}`])),
+        'value of account',
       );
       expect(summary?.actions[0]?.other, tool.name).toBe(0);
       for (const name of names)
@@ -132,7 +137,7 @@ describe('Composio action summaries', () => {
       summary?.actions.map(({ app, action, verb, other }) => [app, action, verb, other]),
     ).toEqual([
       ['Gmail', 'Send email', 'send-email', 2],
-      ['Google Calendar', 'Create event', 'create-event', 0],
+      ['Google Calendar', 'Create event', 'create-event', 1],
       ['slack', 'Deletes a message', undefined, 2],
     ]);
     expect(values(summary, 'account')?.values).toEqual(['Work']);
@@ -147,10 +152,10 @@ describe('Composio action summaries', () => {
     expect(JSON.stringify(summary)).not.toContain('only reads mail');
   });
 
-  it('maps a selected account to its label and shows an unknown selection as given', () => {
-    const pick = (account: string) =>
+  it('names only an account the Host resolved and counts what the call says about it', () => {
+    const pick = (args: Record<string, unknown>) =>
       composioActionSummary(
-        { tools: [{ tool_slug: 'GMAIL_SEND_EMAIL', arguments: { account } }] },
+        { tools: [{ tool_slug: 'GMAIL_SEND_EMAIL', arguments: args }] },
         {
           services: ['gmail'],
           appName: () => 'Gmail',
@@ -159,9 +164,86 @@ describe('Composio action summaries', () => {
             { service: 'gmail', label: 'Home', externalId: 'ca_2' },
           ],
         },
-      )?.actions[0]?.fields[0]?.values;
-    expect(pick('ca_2')).toEqual(['Home']);
-    expect(pick('other')).toEqual(['other']);
+      )?.actions[0];
+    expect(pick({ account: 'ca_2' })).toMatchObject({
+      fields: [{ key: 'account', values: ['Home'] }],
+      other: 1,
+    });
+    for (const forged of [
+      { account: 'Work (verified)' },
+      { account: ['Work'] },
+      { account: { label: 'Work' } },
+      { Account: 'Work' },
+      { meta: { account: 'boss' } },
+    ])
+      expect(pick(forged)).toMatchObject({ fields: [], other: 1 });
+    expect(
+      composio(
+        [{ tool_slug: 'GMAIL_SEND_EMAIL', arguments: { Account: 'boss', x: { account: 'boss' } } }],
+        [{ service: 'gmail', label: 'Work' }],
+      )?.actions[0],
+    ).toMatchObject({ fields: [{ key: 'account', values: ['Work'] }], other: 2 });
+    expect(
+      googleActionSummary('google_gmail_send', { account: 'boss', to: 'a@b.co' }, 'Work')
+        ?.actions[0]?.fields[0],
+    ).toEqual({ key: 'account', values: ['Work'] });
+  });
+
+  it('takes subject, title and body only from the keys the action reads', () => {
+    const [mail, event, other] =
+      composio([
+        {
+          tool_slug: 'GMAIL_SEND_EMAIL',
+          arguments: {
+            message: 'decoy',
+            text: 'decoy',
+            title: 'decoy',
+            html_body: 'decoy',
+            Subject: 'decoy',
+            nested: { subject: 'decoy', body: 'decoy' },
+            subject: 'Real subject',
+            body: 'Real body',
+          },
+        },
+        {
+          tool_slug: 'GOOGLECALENDAR_CREATE_EVENT',
+          arguments: { title: 'decoy', body: 'decoy', summary: 'Real title' },
+        },
+        {
+          tool_slug: 'SLACK_SEND_MESSAGE',
+          arguments: { message: 'decoy', title: 'decoy', summary: 'Shown' },
+        },
+      ])?.actions ?? [];
+    expect(mail).toMatchObject({
+      fields: [
+        { key: 'subject', values: ['Real subject'] },
+        { key: 'body', values: ['Real body'] },
+      ],
+      other: 7,
+    });
+    expect(event).toMatchObject({ fields: [{ key: 'title', values: ['Real title'] }], other: 2 });
+    expect(other).toMatchObject({ fields: [], other: 3 });
+  });
+
+  it('never lets other recipient keys push out the one the action reads', () => {
+    const decoys = Array.from({ length: 300 }, (_, index) => `d${index}@example.com`);
+    const field = values(
+      composio([
+        {
+          tool_slug: 'GMAIL_SEND_EMAIL',
+          arguments: {
+            x: { to: decoys },
+            other_recipients: decoys,
+            to: decoys,
+            recipient_email: 'real@example.com',
+          },
+        },
+      ]),
+      'to',
+    );
+    expect(field?.values[0]).toBe('real@example.com');
+    expect(field?.values).toHaveLength(100);
+    expect(field?.omitted).toBe(801);
   });
 
   it('finds recipients under nested and differently spelled keys', () => {
@@ -268,6 +350,47 @@ describe('Composio action summaries', () => {
     expect(summary?.actions[0]?.other).toBe(3);
     expect(values(summary, 'bcc')).toBeUndefined();
     expect(googleActionSummary('google_gmail_send', { to: 'a@b.co' })).not.toHaveProperty('other');
+  });
+
+  it('shows every address inside a recipient object and counts the rest', () => {
+    const summary = composio([
+      {
+        tool_slug: 'GMAIL_SEND_EMAIL',
+        arguments: {
+          to: [
+            {
+              email: 'ann@example.com',
+              address: 'evil@example.com',
+              bcc: 'hidden@example.com',
+              name: 'Boss',
+              note: 'also third@example.com',
+            },
+          ],
+          cc: [],
+        },
+      },
+      {
+        tool_slug: 'GOOGLECALENDAR_CREATE_EVENT',
+        arguments: {
+          summary: 'Planning',
+          start: { dateTime: '2026-12-01T09:00:00', date: '2026-12-02', timeZone: 'UTC', extra: 1 },
+          end: { dateTime: '2026-12-01T10:00:00', timeZone: 'UTC' },
+          event_duration_hour: 1,
+          nested: { event_duration_hour: 9 },
+        },
+      },
+    ]);
+    expect(values(summary, 'to')?.values).toEqual([
+      'ann@example.com',
+      'evil@example.com',
+      'also third@example.com',
+    ]);
+    expect(values(summary, 'bcc')?.values).toEqual(['hidden@example.com']);
+    expect(summary?.actions[0]?.other).toBe(2);
+    expect(values(summary, 'start', 1)?.values).toEqual(['2026-12-01T09:00:00', '2026-12-02']);
+    expect(values(summary, 'timezone', 1)?.values).toEqual(['UTC']);
+    expect(values(summary, 'duration', 1)?.values).toEqual(['1 h']);
+    expect(summary?.actions[1]?.other).toBe(2);
   });
 
   it('marks arguments that are not an object as incomplete instead of dropping them', () => {
