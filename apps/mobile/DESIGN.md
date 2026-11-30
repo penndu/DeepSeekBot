@@ -104,6 +104,10 @@ Motion follows each platform ([ADR-0264](../../docs/decisions/mobile-ui.md#adr-0
 
 Time-driven animations (stream reveal, click ripple, long-press lift, fling-away) keep fixed durations with `decelerateCurve`. Screen pushes, sheets and menus use the system's own transitions.
 
+## Type roles
+
+Text takes one of seven roles (#5848): `display`, `pageTitle`, `title`, `body`, `support`, `label` and `meta`. `body` is what people read: messages and main row text. `support` is previews, notes and explanations, `label` is a control or short heading in medium weight, `meta` is times and counts. No role is below 12, letter spacing is never set, and Dynamic Type and Android font scaling apply to all. On iOS `support` and `label` equal `body`, so moving text to them changes nothing there.
+
 ## Application dialogs
 
 - Application-owned confirmations and choice menus use `showAppDialog` (or `confirmDestructive` / `showActionMenu`) and the root `AppDialogHost`. Do not call React Native `Alert.alert` directly from a screen or feature. Per Native first, iOS shows system alerts (menus follow [iOS menus and native controls](#ios-menus-and-native-controls)), and Android shows the Material 3 `AlertDialog` from `@expo/ui/jetpack-compose`, themed by `seedColor` = accent. Operating-system permission prompts, photo pickers and the share sheet remain system-owned.

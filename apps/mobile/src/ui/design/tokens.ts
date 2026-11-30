@@ -206,20 +206,34 @@ export const conversationType = {
   preview: { fontSize: 15, lineHeight: 20 },
 } as const;
 
-export const typeScale: Record<
-  PlatformOS,
-  Record<'meta' | 'body' | 'title' | 'display', TypeRole>
-> = {
+export const TYPE_ROLES = [
+  'meta',
+  'label',
+  'support',
+  'body',
+  'title',
+  'pageTitle',
+  'display',
+] as const;
+export type TypeRoleName = (typeof TYPE_ROLES)[number];
+
+export const typeScale: Record<PlatformOS, Record<TypeRoleName, TypeRole>> = {
   ios: {
     meta: { size: 13, line: 18 },
+    label: { size: 17, line: 22 },
+    support: { size: 17, line: 22 },
     body: { size: 17, line: 22 },
     title: { size: 17, line: 22 },
+    pageTitle: { size: 22, line: 28 },
     display: { size: 28, line: 34 },
   },
   android: {
     meta: { size: 12, line: 16 },
+    label: { size: 14, line: 20 },
+    support: { size: 14, line: 20 },
     body: { size: 14, line: 20 },
     title: { size: 16, line: 24 },
+    pageTitle: { size: 22, line: 28 },
     display: { size: 24, line: 32 },
   },
 };
