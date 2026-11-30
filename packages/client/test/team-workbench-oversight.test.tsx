@@ -137,7 +137,11 @@ const bob = {
 };
 
 function teamHost(enabled = true) {
-  let view = { ...viewOf([], true), enabled };
+  let view = {
+    ...viewOf([], true),
+    enabled,
+    memberUrls: ['https://a.test/team/', 'https://b.test/team/'],
+  };
   const answers: Record<string, (args: Record<string, unknown>) => unknown> = {
     teamMode: () => view,
     roles: () => roles,
@@ -229,4 +233,12 @@ it('lets the Owner change the Owner password from member settings', async () => 
   await click('[data-team-member-settings-open]');
   await click('[data-team-owner-password]');
   expect(document.querySelectorAll('input[type="password"]').length).toBeGreaterThan(0);
+});
+
+it('lists every address members can sign in at', async () => {
+  await open('members');
+  await click('[data-team-member-settings-open]');
+  const address = query<HTMLElement>('[data-team-row="address"]');
+  expect(address.textContent).toContain('https://a.test/team/');
+  expect(address.textContent).toContain('https://b.test/team/');
 });

@@ -1,4 +1,5 @@
 import { useState, type ReactElement } from 'react';
+import * as stylex from '@stylexjs/stylex';
 import { TEAM_INVITATION_LIFETIME } from '@botharness/host-protocol/team-member-settings';
 
 import { Button } from '../ds/button.js';
@@ -8,11 +9,23 @@ import { NumberField } from '../ds/number-field.js';
 import { Select } from '../ds/select.js';
 import { SettingsRow, SettingsSection } from '../ds/settings-row.js';
 import { Switch } from '../ds/switch.js';
+import { color, text } from '../ds/tokens.stylex.js';
 import type { BotHarnessTranslate } from '../locale.js';
 import type { TeamModeView } from '../team-bridge.js';
 import { MANAGE_MEMBERS, canManage, type TeamRole } from '../team-roles-bridge.js';
 import { roleLabel } from '../team-roles.js';
 import { DetailColumn } from './frame.js';
+
+const styles = stylex.create({
+  url: {
+    display: 'block',
+    color: color.fg,
+    fontSize: text.metaSize,
+    lineHeight: text.metaLine,
+    overflowWrap: 'anywhere',
+    userSelect: 'all',
+  },
+});
 
 const TEAM_SETTINGS = 'team.settings';
 
@@ -59,6 +72,17 @@ export function MemberSettingsPage({
     >
       {error === undefined ? null : <Note tone="danger">{error}</Note>}
       <SettingsSection title={t('team.access.title')}>
+        <SettingsRow title={t('team.access.address')} data={{ 'data-team-row': 'address' }}>
+          {view.memberUrls.length === 0 ? (
+            <Note>{t('team.access.noAddress')}</Note>
+          ) : (
+            view.memberUrls.map((url) => (
+              <span key={url} {...stylex.props(styles.url)}>
+                {url}
+              </span>
+            ))
+          )}
+        </SettingsRow>
         <SettingsRow
           title={t('team.insecureHttp.title')}
           description={t('team.insecureHttp.description')}
