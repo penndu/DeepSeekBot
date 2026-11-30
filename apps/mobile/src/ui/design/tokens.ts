@@ -117,7 +117,7 @@ export const floatingToolbar = {
   inset: 12,
   padding: 8,
 } as const;
-export const pinnedTabIcon = { captureDelays: [300, 1500] } as const;
+export const pinnedTabIcon = { captureDelays: [300, 1500], attachedLift: 6 } as const;
 export const materialIconButton = {
   target: 48,
   container: 40,
