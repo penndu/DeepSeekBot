@@ -44,6 +44,8 @@ Release contributes installer and restarter registration. Profile Storage applie
 
 Connectors contributes Host setup for the account store, OAuth callback and Agent tools. Composio calls use the current Account Grants at dispatch. A write in any part of a batch requires a Human decision on the whole call, with approval bound to the input and current account access.
 
+A Composio call names its account in `tools[].account`, the batch, `connected_account_id` or the arguments. The Host resolves every selector present to one granted account by its Composio id or its unique label, and refuses the call before any approval when one is unknown, two disagree or none is given for several accounts. The resolved account must hold the access the action needs, and it is the one a one-time grant is consumed for. Write access stays the lowest access among the Bot's accounts of that service. Enforced by `composio-account-selection.test.ts`.
+
 Connectors projects the same grants into the native Agent registration and the engine tool catalog. Both bind calls to the requesting Session and recheck account access before provider dispatch. An Assignment can use its Bot’s grants within an explicit capability ceiling supplied at creation. Existing Loadouts without such a ceiling expose no Connector tools in Assignments. The Connector service owns the temporary access for a one-time decision on a `connector_request` card. The Channel Tool Approval broker continues to own card delivery and decisions.
 
 ## Google Workspace connector custody
