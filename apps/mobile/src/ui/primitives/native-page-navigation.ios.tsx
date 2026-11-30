@@ -7,13 +7,14 @@ import {
   ScreenStackHeaderConfig,
   ScreenStackHeaderCenterView,
   ScreenStackHeaderLeftView,
+  ScreenStackHeaderRightView,
   type HeaderBarButtonItem,
 } from 'react-native-screens';
 import { useSafeAreaFrame, useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useDesignTheme } from '../design/theme';
 import { glassPress } from '../design/tokens';
 import { ChatHeaderRow } from '../chat/chat-header-row';
-import { HeaderBackButton } from '../chat/header-chrome';
+import { HeaderActionGroup, HeaderBackButton } from '../chat/header-chrome';
 import { glassHeader, headerIslands } from '../chat/header-kind';
 import { useStrings } from '../strings';
 import type { NativePageHeaderProps } from './native-page-navigation';
@@ -54,6 +55,10 @@ export function NativePageNavigation({ children }: { children: ReactNode }) {
 export function NativePageHeader({ title, onBack, backID, action, call }: NativePageHeaderProps) {
   const theme = useDesignTheme();
   const t = useStrings();
+  const actions = [
+    ...(call === undefined ? [] : [{ icon: 'call' as const, ...call }]),
+    ...(action === undefined ? [] : [{ icon: 'more' as const, ...action }]),
+  ];
   if (glassHeader)
     return (
       <ScreenStackHeaderConfig
@@ -70,10 +75,7 @@ export function NativePageHeader({ title, onBack, backID, action, call }: Native
             back={onBack && { label: t.back, testID: backID, onPress: onBack }}
             controls={{
               kind: 'actions',
-              actions: [
-                ...(call === undefined ? [] : [{ icon: 'call' as const, ...call }]),
-                ...(action === undefined ? [] : [{ icon: 'more' as const, ...action }]),
-              ],
+              actions,
             }}
           />
         </ScreenStackHeaderCenterView>
@@ -95,30 +97,6 @@ export function NativePageHeader({ title, onBack, backID, action, call }: Native
           },
         ];
   if (title !== undefined) items.push({ type: 'spacing', spacing: glassPress.gap });
-  const grouped = call !== undefined && action !== undefined;
-  const right: HeaderBarButtonItem[] = [];
-  if (action !== undefined)
-    right.push({
-      type: 'button',
-      index: right.length,
-      title: '',
-      icon: { type: 'sfSymbol', name: 'ellipsis' },
-      identifier: action.testID,
-      accessibilityLabel: action.label,
-      onPress: action.onPress,
-      sharesBackground: grouped,
-    });
-  if (call !== undefined)
-    right.push({
-      type: 'button',
-      index: right.length,
-      title: '',
-      icon: { type: 'sfSymbol', name: 'phone' },
-      identifier: call.testID,
-      accessibilityLabel: call.label,
-      onPress: call.onPress,
-      sharesBackground: grouped,
-    });
   return (
     <ScreenStackHeaderConfig
       title=""
@@ -128,7 +106,6 @@ export function NativePageHeader({ title, onBack, backID, action, call }: Native
       hideBackButton
       color={theme.color.fg}
       headerLeftBarButtonItems={items}
-      headerRightBarButtonItems={right}
     >
       {headerIslands && onBack !== undefined ? (
         <ScreenStackHeaderLeftView>
@@ -136,6 +113,11 @@ export function NativePageHeader({ title, onBack, backID, action, call }: Native
         </ScreenStackHeaderLeftView>
       ) : null}
       {title === undefined ? null : <ScreenStackHeaderLeftView>{title}</ScreenStackHeaderLeftView>}
+      {actions.length === 0 ? null : (
+        <ScreenStackHeaderRightView>
+          <HeaderActionGroup actions={actions} />
+        </ScreenStackHeaderRightView>
+      )}
     </ScreenStackHeaderConfig>
   );
 }

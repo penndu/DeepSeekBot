@@ -24,6 +24,7 @@ import { FloatingTabInset } from './floating-tab-inset';
 import { navigationLabel } from './navigation-label';
 import { useQuickActionRouting } from './quick-action-routing';
 import { sessionsStack } from './sessions-stack';
+import { systemTabBarTop } from './system-tab-bar';
 import { TabChromeContext, useChromeHidden } from './tab-chrome';
 import type { TabMenuEntry } from './tab-menu-model';
 import { tabRoute, visibleTabs, type TabRoute } from './tab-slots';
@@ -58,7 +59,7 @@ function NativeNavigation() {
   const hidden = useSharedValue(0);
   const hiddenNow = useChromeHidden(hidden);
   const drawerOpen = useSessionDrawer().open;
-  const islandTop = navigationBar.height + Math.max(insets.bottom, space.x4);
+  const islandTop = systemTabBarTop(insets.bottom);
   const chrome = useMemo(() => ({ hidden, islandTop }), [hidden, islandTop]);
   const quickActions = useQuickActionRouting();
   const profileSetup = useProfileSetupPrompt();
@@ -128,6 +129,7 @@ function NativeNavigation() {
           <View ref={quickActions} collapsable={false} style={{ flex: 1 }}>
             <NativeTabs
               tintColor={theme.color.fg}
+              disableTransparentOnScrollEdge
               hidden={hiddenNow || (drawerOpen && !uikitSessionDrawer)}
               screenListeners={({ route }) => ({
                 focus: () => setFocusedRoute(route.name),
