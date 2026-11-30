@@ -157,6 +157,10 @@ type ProbeCommand = (
   error?: string;
 }>;
 
+function inconclusive(result: Awaited<ReturnType<ProbeCommand>>): boolean {
+  return result.status === null && result.error !== 'ENOENT';
+}
+
 const runProbeCommand: ProbeCommand = ([command, ...args], signal) =>
   new Promise((resolve) => {
     execFile(
@@ -198,13 +202,12 @@ export async function probeConfinement(
     probe(['/bin/sh', '-c', `PATH="$PATH:/usr/local/sbin:/usr/sbin:/sbin" command -v ${tool}`]);
   const filesystem = await probe(confinedArgv(plan, 'read-only', ['/bin/true'], false));
   if (filesystem.status !== 0) {
-    const bwrap = await lookup('bwrap');
     return {
       enforcement: 'unavailable',
       filesystem: false,
       network: false,
       missing: ['bwrap'],
-      ...(filesystem.error === 'ENOENT' && bwrap.status === 1 ? {} : { probeFailed: true }),
+      ...(inconclusive(filesystem) ? { probeFailed: true } : {}),
     };
   }
   const results = await Promise.all(
@@ -228,7 +231,8 @@ export async function probeConfinement(
     filesystem: true,
     network: routed,
     missing: routed ? [] : tools.length ? tools : ['network-namespace'],
-    ...(missing.some(({ result }) => result.status !== 1) || (!routed && tools.length === 0)
+    ...(missing.some(({ result }) => inconclusive(result)) ||
+    (network !== undefined && inconclusive(network))
       ? { probeFailed: true }
       : {}),
   };

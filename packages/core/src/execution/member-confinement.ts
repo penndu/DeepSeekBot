@@ -1,3 +1,4 @@
+import { addAbortListener } from 'node:events';
 import { mkdirSync, realpathSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 
@@ -168,8 +169,7 @@ export class MemberConfinement {
         probeFailed: true,
       }))
       .then((result) => {
-        if (!signal?.aborted && (!result.probeFailed || this.#status?.enforcement !== 'full'))
-          this.#status = result;
+        if (!signal?.aborted && this.#status?.enforcement !== 'full') this.#status = result;
       })
       .finally(() => {
         this.#refreshing = undefined;
@@ -199,10 +199,23 @@ export class MemberConfinement {
     if (result.kind === 'refused') throw new SandboxUnavailableError(mode, result.reason);
     const confined = await original(argv, policy, signal);
     if (result.kind === 'unconfined') return confined;
-    const status = this.status();
-    if (status === undefined || status.probeFailed)
-      throw new SandboxUnavailableError(mode, 'Linux confinement has not been verified');
-    if (!status.filesystem) return { ...confined, enforcement: 'partial' };
+    signal?.throwIfAborted();
+    if (this.#status === undefined) {
+      const refreshing = this.refresh();
+      if (signal === undefined) await refreshing;
+      else {
+        const aborted = Promise.withResolvers<never>();
+        const listener = addAbortListener(signal, () => aborted.reject(signal.reason));
+        try {
+          await Promise.race([refreshing, aborted.promise]);
+        } finally {
+          listener[Symbol.dispose]();
+        }
+      }
+    }
+    signal?.throwIfAborted();
+    const status = this.#status;
+    if (!status?.filesystem) return { ...confined, enforcement: 'partial' };
     return confineMemberCommand(result.plan, argv, policy, status);
   }
 }

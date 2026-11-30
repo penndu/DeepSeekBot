@@ -232,38 +232,84 @@ describe('member Bot execution plan', () => {
       .mockReturnValueOnce(first.promise)
       .mockRejectedValueOnce(new Error('probe failed after trial'))
       .mockResolvedValueOnce(enforced)
-      .mockRejectedValueOnce(new Error('probe failed after enforced'));
+      .mockRejectedValueOnce(new Error('probe failed after enforced'))
+      .mockResolvedValueOnce(trial);
     const confinement = new MemberConfinement(f.core, f.dsh, probe);
-    const confine = () =>
-      confinement.confine(original, ['true'], {
-        mode: 'workspace-write',
-        workspaceRoot: f.memory.ada,
-        sessionId: 'ada-sub',
-      });
+    const confine = (signal?: AbortSignal) =>
+      confinement.confine(
+        original,
+        ['true'],
+        {
+          mode: 'workspace-write',
+          workspaceRoot: f.memory.ada,
+          sessionId: 'ada-sub',
+        },
+        signal,
+      );
 
     expect(confinement.status()).toBeUndefined();
-    await expect(confine()).rejects.toMatchObject({ code: 'SANDBOX_UNAVAILABLE' });
     expect(probe).not.toHaveBeenCalled();
+    const shell = confine();
+    await vi.waitFor(() => expect(probe).toHaveBeenCalledOnce());
     const pending = confinement.refresh();
     expect(confinement.refresh()).toBe(pending);
     expect(confinement.status()).toBeUndefined();
+
+    const controller = new AbortController();
+    const aborted = expect(confine(controller.signal)).rejects.toMatchObject({
+      name: 'AbortError',
+    });
+    controller.abort();
+    await aborted;
+    expect(probe).toHaveBeenCalledOnce();
     first.resolve(trial);
     await pending;
-    expect(probe).toHaveBeenCalledTimes(1);
+    await expect(shell).resolves.toMatchObject({ enforcement: 'partial' });
     expect(confinement.status()).toBe(trial);
-    await expect(confine()).resolves.toMatchObject({ enforcement: 'partial' });
 
     await confinement.refresh();
     expect(confinement.status()?.probeFailed).toBe(true);
-    await expect(confine()).rejects.toMatchObject({ code: 'SANDBOX_UNAVAILABLE' });
+    await expect(confine()).resolves.toMatchObject({ enforcement: 'partial' });
     await confinement.refresh();
     expect(confinement.status()).toBe(enforced);
     await expect(confine()).resolves.toMatchObject({ enforcement: 'full' });
-    await confinement.refresh();
-    expect(confinement.status()).toBe(enforced);
-    await expect(confine()).resolves.toMatchObject({ enforcement: 'full' });
-    expect(probe).toHaveBeenCalledTimes(4);
+    for (const failure of ['transient failure', 'conclusive loss']) {
+      await confinement.refresh();
+      expect(confinement.status(), failure).toBe(enforced);
+      await expect(confine()).resolves.toMatchObject({ enforcement: 'full' });
+    }
+    expect(probe).toHaveBeenCalledTimes(5);
   });
+
+  it.each([false, true])(
+    'keeps main’s partial Shell plan when filesystem probe succeeds: %s',
+    async (filesystem) => {
+      const f = fixture(root);
+      const status = await probeConfinement(async ([command, , script]) => {
+        if (command === 'bwrap') return { status: filesystem ? 0 : 1, output: '' };
+        if (script?.startsWith('PATH=')) return { status: 0, output: '' };
+        return { status: 125, output: '' };
+      }, 'linux');
+      expect(status).toEqual({
+        enforcement: filesystem ? 'partial' : 'unavailable',
+        filesystem,
+        network: false,
+        missing: filesystem ? ['network-namespace'] : ['bwrap'],
+      });
+      const confinement = new MemberConfinement(f.core, f.dsh, () => status);
+      const policy = {
+        mode: 'workspace-write',
+        workspaceRoot: f.memory.ada,
+        sessionId: 'ada-sub',
+      };
+      const plan = memberExecutionPlan(f.core, f.dsh, policy.sessionId);
+      if (plan.kind !== 'plan') throw new Error(plan.kind);
+      const expected = filesystem
+        ? confineMemberCommand(plan.plan, ['true'], policy, status)
+        : { ...(await original(['true'])), enforcement: 'partial' };
+      await expect(confinement.confine(original, ['true'], policy)).resolves.toEqual(expected);
+    },
+  );
 
   it('leaves the Owner Bot and non-Bot Sessions on the DSH profile', async () => {
     const f = fixture(root);
