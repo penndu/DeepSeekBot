@@ -226,10 +226,13 @@ describe('member Bot execution plan', () => {
       network: true,
       missing: [],
     };
-    const first = Promise.withResolvers<ConfinementStatus>();
+    let resolveFirst!: (status: ConfinementStatus) => void;
+    const first = new Promise<ConfinementStatus>((resolve) => {
+      resolveFirst = resolve;
+    });
     const probe = vi
       .fn<() => Promise<ConfinementStatus>>()
-      .mockReturnValueOnce(first.promise)
+      .mockReturnValueOnce(first)
       .mockRejectedValueOnce(new Error('probe failed after trial'))
       .mockResolvedValueOnce(enforced)
       .mockRejectedValueOnce(new Error('probe failed after enforced'))
@@ -263,7 +266,7 @@ describe('member Bot execution plan', () => {
     controller.abort();
     await aborted;
     expect(probe).toHaveBeenCalledOnce();
-    first.resolve(trial);
+    resolveFirst(trial);
     await pending;
     await expect(shell).resolves.toMatchObject({ enforcement: 'partial' });
     expect(confinement.status()).toBe(trial);

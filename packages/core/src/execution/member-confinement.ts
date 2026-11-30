@@ -204,12 +204,21 @@ export class MemberConfinement {
       const refreshing = this.refresh();
       if (signal === undefined) await refreshing;
       else {
-        const aborted = Promise.withResolvers<never>();
-        const listener = addAbortListener(signal, () => aborted.reject(signal.reason));
+        let listener: ReturnType<typeof addAbortListener> | undefined;
+        const aborted = new Promise<never>((_, reject) => {
+          listener = addAbortListener(signal, () => {
+            const reason = signal.reason;
+            reject(
+              reason instanceof Error
+                ? reason
+                : new Error('Confinement probe wait aborted', { cause: reason }),
+            );
+          });
+        });
         try {
-          await Promise.race([refreshing, aborted.promise]);
+          await Promise.race([refreshing, aborted]);
         } finally {
-          listener[Symbol.dispose]();
+          listener?.[Symbol.dispose]();
         }
       }
     }
