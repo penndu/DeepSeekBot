@@ -84,7 +84,8 @@ function Names({
 }): ReactElement {
   return (
     <span {...stylex.props(styles.caption)}>
-      {t(label)}{' '}
+      {t(label)}
+      {t('approval.action.gap')}
       {names.map((name, index) => (
         <Fragment key={name}>
           {index === 0 ? '' : ', '}

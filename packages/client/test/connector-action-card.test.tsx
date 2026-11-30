@@ -132,11 +132,15 @@ describe('connector action card', () => {
   });
 
   it('uses Chinese labels', async () => {
-    const view = await card(message({ actions: [send()], omitted: 0 }), zhTranslate);
+    const view = await card(
+      message({ actions: [send({ other: 1, otherKeys: ['is_html'] })], omitted: 0 }),
+      zhTranslate,
+    );
     try {
       expect(view.container.textContent).toContain('Gmail · 发送邮件');
       expect(view.container.textContent).toContain('收件人');
       expect(view.container.textContent).toContain('密送');
+      expect(view.container.textContent).toContain('其他字段：is_html');
     } finally {
       await view.dispose();
     }
