@@ -40,9 +40,10 @@ export function ComputerTile({
         padding: space.x1,
         borderRadius: radius.lg,
         borderWidth: edge.focus,
-        borderColor: current
-          ? theme.color.fg
-          : (rest ?? (glass ? 'transparent' : theme.layer.sheet.fill)),
+        borderColor:
+          current && Platform.OS !== 'android'
+            ? theme.color.fg
+            : (rest ?? (glass ? 'transparent' : theme.layer.sheet.fill)),
       }}
     >
       <HostTile

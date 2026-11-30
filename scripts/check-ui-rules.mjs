@@ -327,7 +327,7 @@ export function scan(fix = false) {
             ? [...mobileSheetSurface(file, ast), ...mobileSheetChoice(file, ast)]
             : []),
           ...(/jetpack-compose/u.test(source) ? mobileFixedButtonHeight(file, ast) : []),
-          ...(/border/u.test(source) ? mobileSurfaceBorder(file, ast) : []),
+          ...(/border|outlined/iu.test(source) ? mobileSurfaceBorder(file, ast) : []),
           ...(/\bhuman\b/u.test(source) ? mobileBubbleTone(file, ast) : []),
           ...(/@expo\/ui/u.test(source) ? mobileHostTheme(file, ast) : []),
           ...(/useMaterial|materialScheme/u.test(source) ? mobileMaterialRole(file, ast) : []),
