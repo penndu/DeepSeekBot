@@ -66,6 +66,7 @@ export class WorkspaceGrantError extends Error {
 }
 export interface WorkspaceGrantStore {
   assertWorkspace?(path: string, human?: HumanContext): boolean;
+  isConfinedBot?(slug: string): boolean;
   validateTree?(botSlug: string, path: string): void;
   validatePath?(botSlug: string, path: string, grant?: boolean): void;
   list(botSlug: string): WorkspaceGrant[];
@@ -132,6 +133,7 @@ export function createWorkspaceGrantStore(options: {
   validateTree?: (botSlug: string, path: string) => void;
   validatePath?: (botSlug: string, path: string, grant: boolean) => void;
   assertWorkspace?: (path: string, human?: HumanContext) => boolean;
+  isConfinedBot?: (slug: string) => boolean;
   now?: () => Date;
   createId?: () => string;
 }): WorkspaceGrantStore & {
@@ -159,6 +161,7 @@ export function createWorkspaceGrantStore(options: {
     return row === undefined ? undefined : toRecord(row);
   };
   return {
+    ...(options.isConfinedBot ? { isConfinedBot: options.isConfinedBot } : {}),
     ...(options.assertWorkspace ? { assertWorkspace: options.assertWorkspace } : {}),
     initializeAccount(botSlug, workspaceId, connection) {
       const workspace = lookup().get(workspaceId);
@@ -277,7 +280,9 @@ export function createWorkspaceGrantStore(options: {
       if (created) confirmation?.onCreated();
       return {
         ...toRecord(row),
-        ...(overridesPrivateFolder ? { overridesPrivateFolder: true } : {}),
+        ...(overridesPrivateFolder && options.isConfinedBot?.(botSlug)
+          ? { overridesPrivateFolder: true }
+          : {}),
       };
     },
     revoke(botSlug, grantId) {
@@ -350,7 +355,9 @@ export function createWorkspaceGrantStore(options: {
       );
       return {
         ...toRecord(row),
-        ...(overridesPrivateFolder ? { overridesPrivateFolder: true } : {}),
+        ...(overridesPrivateFolder && options.isConfinedBot?.(botSlug)
+          ? { overridesPrivateFolder: true }
+          : {}),
       };
     },
     async prepareWrite(botSlug, workspaceId, validate, human) {
@@ -441,7 +448,8 @@ export function createWorkspaceGrantStore(options: {
                 grant.createdAt,
               );
           }
-          if (overridesPrivateFolder) grant.overridesPrivateFolder = true;
+          if (overridesPrivateFolder && options.isConfinedBot?.(botSlug))
+            grant.overridesPrivateFolder = true;
           return true;
         },
       };

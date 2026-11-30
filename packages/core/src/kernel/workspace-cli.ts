@@ -15,10 +15,6 @@ const workspaceCliMethods = [
 ] as const;
 export type WorkspaceCliMethod = (typeof workspaceCliMethods)[number];
 
-export function isWorkspaceCliMethod(method: string): method is WorkspaceCliMethod {
-  return workspaceCliMethods.some((name) => name === method);
-}
-
 export function workspaceCliMethod(argv: readonly string[]): WorkspaceCliMethod | undefined {
   const command = canonicalCliCommandName(argv[0] ?? '');
   switch (command) {

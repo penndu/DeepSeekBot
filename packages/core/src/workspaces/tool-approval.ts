@@ -480,6 +480,11 @@ export class ChannelToolApproval {
     return this.executionGuard(agent, callId);
   }
 
+  wasHumanReviewed(agent: Agent, callId: string): boolean {
+    const tracked = this.#tracked.get(callKey(agent.session.id, callId));
+    return tracked?.agent === agent && tracked.humanReviewed === true;
+  }
+
   usesStandingRule(agent: Agent, callId: string): boolean {
     const tracked = this.#tracked.get(callKey(agent.session.id, callId));
     return tracked?.agent === agent && tracked.automatic === true;

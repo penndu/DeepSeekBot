@@ -1,4 +1,4 @@
-import { WORKSPACE_CLI_TICKET, isWorkspaceCliMethod } from '../kernel/workspace-cli.js';
+import { WORKSPACE_CLI_TICKET } from '../kernel/workspace-cli.js';
 import { isLanAddress } from '@botharness/host-protocol/lan-address';
 import { parseFeedbackFailure } from '@botharness/host-protocol/feedback-failure';
 import { randomUUID } from 'node:crypto';
@@ -76,7 +76,11 @@ export async function connectLiveHost(values: LiveValues, io: BotCreateCliIo, si
         );
   const request = async (url: URL, init: RequestInit = {}): Promise<Response> => {
     try {
-      return await fetch(url, { ...init, signal, redirect: 'manual' });
+      const ticket = io.env[WORKSPACE_CLI_TICKET];
+      const headers = new Headers(init.headers);
+      if (ticket !== undefined && url.origin === base.origin)
+        headers.set('x-botharness-cli-authority', ticket);
+      return await fetch(url, { ...init, headers, signal, redirect: 'manual' });
     } catch {
       throw new CliLiveError(
         'host-unreachable',
@@ -149,11 +153,12 @@ export async function connectLiveHost(values: LiveValues, io: BotCreateCliIo, si
   const rpc = async <T>(method: string, args: Record<string, unknown>): Promise<T> => {
     const name = method.includes('/') ? method : `botharness/${method}`;
     const ticket = io.env[WORKSPACE_CLI_TICKET];
-    const workspaceMethod = name.startsWith('botharness/')
-      ? name.slice('botharness/'.length)
-      : name;
-    if (ticket !== undefined && isWorkspaceCliMethod(workspaceMethod))
-      return rpc<T>('workspaceCliInvoke', { ticket, method: workspaceMethod, args });
+    if (
+      ticket !== undefined &&
+      !name.startsWith('dsh-im/') &&
+      name !== 'botharness/workspaceCliInvoke'
+    )
+      return rpc<T>('workspaceCliInvoke', { ticket, method: name, args });
     if (values.as !== undefined) {
       const [namespace, memberMethod, extra] = name.split('/');
       if (!namespace || !memberMethod || extra)

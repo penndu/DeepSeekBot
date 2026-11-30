@@ -351,18 +351,22 @@ function initializeCore(
   startup.enter('usage', 'initialize');
   usage = createHostUsage({ operationalDatabase, ownership, team, registry });
   startup.enter('workspace-grants', 'initialize');
+  const isMemberBot = (slug: string) => {
+    const owner = registry.get(slug)?.ownerHumanId;
+    return owner !== undefined && owner !== team.ownerContext().humanId;
+  };
   const privateFolders = new PrivateFolders(
     attachOperationalModule(operationalDatabase, 'workspace-spaces'),
     (human) => team.isOwner(human),
     dshHome,
-    () => [
-      ...ownership
-        .list()
-        .flatMap(({ cwdReference }) => (cwdReference === undefined ? [] : [cwdReference])),
-      ...registry.list().flatMap(({ workspaces }) => workspaces),
-    ],
+    () =>
+      (options.liveSessionFolders?.() ?? []).flatMap(({ sessionId, cwd }) => {
+        const session = ownership.resolve(sessionId);
+        return session && isMemberBot(session.botSlug) ? [cwd] : [];
+      }),
     () => team.mode(team.ownerContext()).confinement?.filesystem === true,
     memberShellToolPaths,
+    isMemberBot,
   );
   spaces.privateFolders = privateFolders;
   const grants = workspacesFeature.createGrants(operationalDatabase, spaces, options);

@@ -254,7 +254,7 @@ export function mountOperations(
     }, 'botharness: Tob Host CLI target');
   });
   const tobHostCliOperations = createTobHostCliOperations({
-    requiresExplicitApproval(argv, method) {
+    async requiresExplicitApproval(argv, method) {
       const { positionals, values } = parseBotCliArgs(argv);
       const owner = core.team.ownerContext();
       switch (method) {
@@ -291,16 +291,25 @@ export function mountOperations(
         }
         case 'spaceCreate':
           return core.privateFolders.assertWorkspace(core.spaces.home, owner);
-        case 'createFromSessions':
-          return core.privateFolders.paths().length > 0;
+        case 'createFromSessions': {
+          if (core.privateFolders.paths().length === 0) return false;
+          const preview = await bridgeMethods.sessionWorkspacePaths({
+            sessionIds: values['from-sessions']?.split(',').map((id) => id.trim()),
+            addWorkspaces: values['add-workspaces'] === true,
+          });
+          return (
+            preview.ok &&
+            preview.value.paths.some((path) => core.privateFolders.assertWorkspace(path, owner))
+          );
+        }
         case 'privateFolderAdd':
         case 'privateFolderRemove':
           return true;
       }
     },
-    withWorkspaceTicket: (method, reviewed, guard, run) =>
+    withWorkspaceTicket: (reviewed, guard, run) =>
       core.privateFolders.withBrokerTicket(
-        { method, reviewed, guard, humanId: core.team.ownerContext().humanId },
+        { reviewed, guard, humanId: core.team.ownerContext().humanId },
         run,
       ),
     authorize: (argv) =>

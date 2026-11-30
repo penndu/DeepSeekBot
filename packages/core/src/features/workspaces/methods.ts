@@ -13,9 +13,7 @@ import {
   type GrantRequestApprovalResult,
 } from '../../workspaces/grant-requests.js';
 import { z } from 'zod';
-import type { WorkspaceCliMethod } from '../../kernel/workspace-cli.js';
 import type { PrivateFolders, PrivateFoldersResult } from '../../workspaces/private-folders.js';
-import type { NativeSessions } from '../sessions/host-sessions.js';
 import {
   WorkspaceGrantError,
   type WorkspaceGrant,
@@ -46,16 +44,13 @@ export interface WorkspacesBridgeDeps {
   grants?: WorkspaceGrantStore;
   registerWorkspace?: RegisterFolderWorkspace;
   privateFolders?: PrivateFolders;
-  nativeSessions?: NativeSessions | undefined;
 }
 
-type WorkspaceCliDispatch = (
-  method: WorkspaceCliMethod,
-  checkPath: (path: string) => void,
-) => unknown;
-
 export interface WorkspacesBridgeMethods {
-  invokeWorkspaceCli(payload: unknown, dispatch?: WorkspaceCliDispatch): BridgeResult<unknown>;
+  invokeWorkspaceCli(
+    payload: unknown,
+    dispatch?: (checkPath: (path: string) => void) => unknown,
+  ): BridgeResult<unknown>;
   privateFoldersList(): BridgeResult<PrivateFoldersResult>;
   privateFolderAdd(payload: unknown): Promise<BridgeResult<PrivateFoldersResult>>;
   privateFolderRemove(payload: unknown): BridgeResult<PrivateFoldersResult>;
@@ -87,12 +82,10 @@ export function createWorkspacesBridgeMethods(
       if (!folders || !dispatch) return unavailable();
       const fields = asObject(payload);
       const ticket = asNonBlank(fields, 'ticket');
-      const method = asNonBlank(fields, 'method');
-      if (ticket === undefined || method === undefined)
-        return invalidInput('Invalid Workspace command authorization.');
+      if (ticket === undefined) return invalidInput('Invalid Workspace command authorization.');
       return run(() =>
-        folders.invokeBroker(human, ticket, method, (approvedMethod) =>
-          dispatch(approvedMethod, (path) => {
+        folders.invokeBroker(human, ticket, () =>
+          dispatch((path) => {
             folders.assertWorkspace(path, human);
           }),
         ),
@@ -109,22 +102,7 @@ export function createWorkspacesBridgeMethods(
       if (!permitted.ok) return permitted;
       const path = asNonBlank(asObject(payload), 'path');
       if (path === undefined) return invalidInput('path is required');
-      const sessions = await deps.nativeSessions?.list().catch(() => undefined);
-      if (sessions === undefined && deps.nativeSessions !== undefined)
-        return {
-          ok: false,
-          error: {
-            code: 'private-folder-session-roots-unavailable',
-            message: 'The Host could not check current Session folders.',
-          },
-        };
-      return run(() =>
-        folders.add(
-          human,
-          path,
-          sessions?.flatMap(({ cwd }) => (cwd === undefined ? [] : [cwd])),
-        ),
-      );
+      return run(() => folders.add(human, path));
     },
     privateFolderRemove(payload) {
       const folders = deps.privateFolders;

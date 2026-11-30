@@ -1,3 +1,4 @@
+import type { TobCliExecutionGuard } from '../../kernel/tob-cli-operations.js';
 import { randomUUID } from 'node:crypto';
 import { ToolCallId } from '@deepseek-ai/dsh-llm';
 import type { ToolExecution } from '@deepseek-ai/dsh-tools';
@@ -70,7 +71,7 @@ export async function approveTobCliOperation(options: {
   engine?: boolean;
   channelApproval: ChannelToolApproval | undefined;
   fullAccess: () => boolean;
-}): Promise<() => void> {
+}): Promise<TobCliExecutionGuard> {
   const { execution, operation, signal, channelApproval, approval, authorize } = options;
   const actor = execution.agent;
   const command = 'command' in operation ? operation.command : 'settings-set';
@@ -169,7 +170,10 @@ export async function approveTobCliOperation(options: {
         throw new TobError('approval-authority-changed');
     };
     check();
-    return check;
+    const reviewed: { reviewed?: true } = channelApproval.wasHumanReviewed?.(actor, call.callId)
+      ? { reviewed: true }
+      : {};
+    return Object.assign(check, reviewed);
   } finally {
     untrack();
   }

@@ -5,7 +5,6 @@ import type { Context } from '@deepseek-ai/cordis';
 import { SandboxUnavailableError } from '@deepseek-ai/dsh-sandbox';
 
 import type { BotHarnessCore } from '../plugin.js';
-import { WorkspaceGrantError } from '../workspaces/grants.js';
 import { within } from '../workspaces/space-paths.js';
 import { isMemberBot } from '../workspaces/grant-execution.js';
 import { sessionRoots } from '../workspaces/grant-native-tools.js';
@@ -28,7 +27,7 @@ export type ConfinementCore = Pick<
   'ownership' | 'runtime' | 'grants' | 'registry'
 > & {
   attachments: Pick<BotHarnessCore['attachments'], 'rootDir'>;
-  privateFolders?: Pick<BotHarnessCore['privateFolders'], 'paths' | 'assertRuntimePath'>;
+  privateFolders?: Pick<BotHarnessCore['privateFolders'], 'planPaths'>;
   team?: Pick<BotHarnessCore['team'], 'ownerContext' | 'enabled'>;
 };
 
@@ -106,16 +105,7 @@ export function memberExecutionPlan(
     }),
     ...core.grants.availableWorkspaces().map((workspace) => workspace.path),
   ];
-  const privatePaths = core.privateFolders?.paths() ?? [];
-  for (const path of privatePaths) {
-    try {
-      core.privateFolders?.assertRuntimePath(path);
-    } catch (error) {
-      if (error instanceof WorkspaceGrantError)
-        return { kind: 'refused', reason: `A saved private folder changed. ${error.message}` };
-      throw error;
-    }
-  }
+  const privatePaths = core.privateFolders?.planPaths() ?? [];
   return {
     kind: 'plan',
     botSlug: root.botSlug,

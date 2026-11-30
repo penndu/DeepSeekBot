@@ -121,13 +121,15 @@ export async function createFolderWorkspace(
     if (!statSync(canonical).isDirectory())
       return refused('folder-create/not-directory', 'The parent path is not a folder.');
     path = join(canonical, name);
-    assertWorkspace?.(path, human);
     if (!owner) team?.spaces.assertFolderCreationParent(human, canonical);
+    if (lstatSync(path, { throwIfNoEntry: false }) !== undefined)
+      return refused('folder-create/already-exists', 'That name is already in use.');
+    assertWorkspace?.(path, human);
     mkdirSync(path);
     created = lstatSync(path);
   } catch (error) {
     if (error instanceof WorkspaceGrantError)
-      return error.code === 'private-folder-owner-required'
+      return error.code.startsWith('private-folder-')
         ? refused(error.code, error.message)
         : refused('folder-create/outside-grant', 'Choose a folder you have access to.');
     return filesystemRefusal(error);

@@ -1,13 +1,6 @@
+import { statSync } from 'node:fs';
 import type { Context } from '@deepseek-ai/cordis';
-import type { TeamBridgeMethods } from '../team/bridge.js';
-import type { SessionBotCreated } from '../sessions/session-bot-methods.js';
-import {
-  asNonBlank,
-  asObject,
-  invalidInput,
-  unavailable,
-  type BridgeResult,
-} from '../../kernel/method-utils.js';
+import { asNonBlank, asObject, invalidInput, unavailable } from '../../kernel/method-utils.js';
 import { unwrap, unwrapAsync } from '../../kernel/rpc-result.js';
 import type { PrivateFoldersResult } from '../../workspaces/private-folders.js';
 import type { WorkspaceGrant } from '../../workspaces/grants.js';
@@ -113,38 +106,33 @@ export const workspacesRpcMethods = {
 
 export const workspaceGrantRpc = {
   async workspaceCliInvoke(ticket: string, method: string, args: unknown): Promise<unknown> {
+    const invocation = this.ctx.invocation;
+    const gateway = this.ctx.get('typertGateway');
+    const [namespace, name, tail] = method.split('/');
+    if (!namespace || !name || tail !== undefined || method === 'botharness/workspaceCliInvoke')
+      return unwrap(invalidInput('Invalid Host CLI endpoint.'));
+    if (!invocation || !gateway) return unwrap(unavailable());
     return await unwrap(
-      this.methods.invokeWorkspaceCli({ ticket, method }, (approvedMethod, checkPath) => {
-        switch (approvedMethod) {
-          case 'privateFolderAdd':
-            return unwrapAsync(this.methods.privateFolderAdd(args)).then(() => ({ ok: true }));
-          case 'privateFolderRemove':
-            unwrap(this.methods.privateFolderRemove(args));
-            return { ok: true };
-          case 'workspace/create': {
-            const path = asNonBlank(asObject(asObject(args)['request']), 'path');
-            if (path === undefined)
-              return unwrap(invalidInput('An absolute folder path is required.'));
-            checkPath(path);
-            const controller = this.ctx.get('workspaceController');
-            if (!controller) return unwrap(unavailable());
-            return controller.create({ path });
-          }
-          case 'grantCreate':
-            return unwrapAsync(this.methods.grantCreate(args));
-          case 'grantRequestApprove':
-            return unwrapAsync(this.methods.grantRequestApprove(args));
-          case 'grantWriteSet':
-            return unwrap(this.methods.grantWriteSet(args));
-          case 'spaceCreate':
-            return unwrapAsync(this.methods.spaceCreate(args));
-          case 'folderCreate':
-            return unwrapAsync(this.methods.folderCreate(args));
-          case 'createFromSessions':
-            return unwrapAsync(this.methods.createFromSessions(args));
-          case 'sessionCreate':
-            return unwrapAsync(this.methods.sessionCreate(args));
+      this.methods.invokeWorkspaceCli({ ticket }, (checkPath) => {
+        if (method === 'workspace/create') {
+          const path = asNonBlank(asObject(asObject(args)['request']), 'path');
+          if (path === undefined)
+            return unwrap(invalidInput('An absolute folder path is required.'));
+          if (statSync(path, { throwIfNoEntry: false })?.isDirectory()) checkPath(path);
         }
+        return gateway
+          .invoke({
+            namespace,
+            method: name,
+            args: asObject(args),
+            peer: invocation.peer,
+            signal: invocation.peer.signal,
+          })
+          .then((result) =>
+            method === 'botharness/privateFolderAdd' || method === 'botharness/privateFolderRemove'
+              ? { ok: true }
+              : result,
+          );
       }),
     );
   },
@@ -215,13 +203,6 @@ export const workspaceGrantRpc = {
   },
 } satisfies ThisType<{
   readonly ctx: Context;
-  readonly methods: WorkspacesAdapterMethods &
-    WorkspacesBridgeMethods &
-    Pick<TeamBridgeMethods, 'spaceCreate'> & {
-      createFromSessions(payload: unknown): Promise<BridgeResult<SessionBotCreated>>;
-      sessionCreate(
-        payload: unknown,
-      ): Promise<BridgeResult<{ sessionId: string; requestId: string }>>;
-    };
+  readonly methods: WorkspacesAdapterMethods & WorkspacesBridgeMethods;
   invocationHuman(): HumanContext;
 }>;

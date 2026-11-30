@@ -17,7 +17,12 @@ import { statSync } from 'node:fs';
 import { isAbsolute } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { hostNodeEnv } from '../../execution/host-node-env.js';
-import type { PrepareTobOperation, TobCliCapability } from '../../kernel/tob-cli-operations.js';
+import type {
+  PrepareTobOperation,
+  PreparedTobOperation,
+  TobCliExecutionGuard,
+  TobCliCapability,
+} from '../../kernel/tob-cli-operations.js';
 import { TobError } from '../../tob/service.js';
 
 const REFUSED_OPTIONS = ['--host', '--token-file', '--home', '--as', '--administration'];
@@ -261,9 +266,11 @@ function outcome(result: TobHostCliResult, scrub: (text: string) => string): unk
 export function createTobHostCliOperations(deps: {
   run: TobHostCliRunner;
   authorize?: (argv: readonly string[]) => void;
-  requiresExplicitApproval?: (argv: readonly string[], method: WorkspaceCliMethod) => boolean;
-  withWorkspaceTicket?: (
+  requiresExplicitApproval?: (
+    argv: readonly string[],
     method: WorkspaceCliMethod,
+  ) => boolean | Promise<boolean>;
+  withWorkspaceTicket?: (
     reviewed: boolean,
     guard: () => void,
     run: (ticket: string) => Promise<TobHostCliResult>,
@@ -277,77 +284,82 @@ export function createTobHostCliOperations(deps: {
     const { command: name, write } = classifyTobHostCli(request.argv);
     deps.authorize?.(request.argv);
     const workspaceMethod = workspaceCliMethod(request.argv);
-    const explicitApproval =
+    const requiresApproval =
       workspaceMethod !== undefined &&
       (name === 'private-folder-add' ||
         name === 'private-folder-remove' ||
-        deps.requiresExplicitApproval?.(request.argv, workspaceMethod) === true);
-    const execute = async (guard: () => void, beforeEffect?: () => void) => {
-      guard();
-      deps.authorize?.(request.argv);
-      if (write) beforeEffect?.();
-      let result: TobHostCliResult;
-      try {
-        if (workspaceMethod && deps.withWorkspaceTicket) {
-          result = await deps.withWorkspaceTicket(
-            workspaceMethod,
-            explicitApproval,
-            guard,
-            (workspaceTicket) =>
-              deps.run({
-                argv: request.argv,
-                stdin: request.stdin,
-                cwd: request.cwd,
-                signal,
-                workspaceTicket,
-              }),
+        deps.requiresExplicitApproval?.(request.argv, workspaceMethod) ||
+        false);
+    const prepare = (explicitApproval: boolean): PreparedTobOperation => {
+      const execute = async (guard: TobCliExecutionGuard, beforeEffect?: () => void) => {
+        guard();
+        deps.authorize?.(request.argv);
+        if (write) beforeEffect?.();
+        let result: TobHostCliResult;
+        try {
+          if (deps.withWorkspaceTicket) {
+            result = await deps.withWorkspaceTicket(
+              guard.reviewed === true,
+              guard,
+              (workspaceTicket) =>
+                deps.run({
+                  argv: request.argv,
+                  stdin: request.stdin,
+                  cwd: request.cwd,
+                  signal,
+                  workspaceTicket,
+                }),
+            );
+          } else {
+            result = await deps.run({
+              argv: request.argv,
+              stdin: request.stdin,
+              cwd: request.cwd,
+              signal,
+            });
+          }
+        } catch (error) {
+          if (error instanceof TobError && error.code === 'request-too-large') throw error;
+          throw new TobError(
+            signal?.aborted
+              ? write
+                ? 'operation-outcome-uncertain'
+                : 'operation-cancelled'
+              : write
+                ? 'operation-outcome-uncertain'
+                : 'operation-failed',
           );
-        } else {
-          result = await deps.run({
-            argv: request.argv,
-            stdin: request.stdin,
-            cwd: request.cwd,
-            signal,
-          });
         }
-      } catch (error) {
-        if (error instanceof TobError && error.code === 'request-too-large') throw error;
-        throw new TobError(
-          signal?.aborted
-            ? write
-              ? 'operation-outcome-uncertain'
-              : 'operation-cancelled'
-            : write
-              ? 'operation-outcome-uncertain'
-              : 'operation-failed',
-        );
-      }
-      const value = outcome(result, scrub);
-      return name === 'private-folder-add' || name === 'private-folder-remove'
-        ? { ok: true }
-        : value;
-    };
-    if (!write) return { run: (guard) => execute(guard) };
-    return {
-      proposal: {
-        command: name,
-        target: name,
-        via: 'cli',
-        ...(explicitApproval ? { explicitApproval: true } : {}),
-        previousValue: null,
-        patch: {
-          argv: request.argv,
-          ...(request.cwd === undefined ? {} : { cwd: request.cwd }),
-          ...(request.stdin === ''
-            ? {}
-            : {
-                stdinBytes: Buffer.byteLength(request.stdin),
-                stdinSha256: createHash('sha256').update(request.stdin).digest('hex'),
-              }),
+        const value = outcome(result, scrub);
+        return name === 'private-folder-add' || name === 'private-folder-remove'
+          ? { ok: true }
+          : value;
+      };
+      if (!write) return { run: (guard) => execute(guard) };
+      return {
+        proposal: {
+          command: name,
+          target: name,
+          via: 'cli',
+          ...(explicitApproval ? { explicitApproval: true } : {}),
+          previousValue: null,
+          patch: {
+            argv: request.argv,
+            ...(request.cwd === undefined ? {} : { cwd: request.cwd }),
+            ...(request.stdin === ''
+              ? {}
+              : {
+                  stdinBytes: Buffer.byteLength(request.stdin),
+                  stdinSha256: createHash('sha256').update(request.stdin).digest('hex'),
+                }),
+          },
         },
-      },
-      run: execute,
+        run: execute,
+      };
     };
+    return typeof requiresApproval === 'boolean'
+      ? prepare(requiresApproval)
+      : requiresApproval.then(prepare);
   };
 }
 

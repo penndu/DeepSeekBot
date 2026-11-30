@@ -207,6 +207,7 @@ export function shellReach(
     isHidden(path) &&
     !reachable(path) &&
     !guarded.some((root) => within(root, path)) &&
+    !privateFolders.some((root) => withinFilesystem(root, path) || withinFilesystem(path, root)) &&
     ![...guarded, ownerHome, ...hidden, ...tempRoots].some((root) => within(path, root));
   const bind = (path: string) => {
     if (isLinuxToolPath(path) && bindable(path)) tools.push(path);

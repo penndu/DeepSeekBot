@@ -1,6 +1,7 @@
 import { mkdirSync, renameSync, symlinkSync, realpathSync } from 'node:fs';
 import { delimiter, dirname, join } from 'node:path';
 import { describe, expect, it, vi } from 'vitest';
+import { memberExecutionPlan } from '../src/execution/member-confinement.js';
 import { createBridgeMethodsForHumans } from '../src/bridge/methods.js';
 import { OWNER_HUMAN_CONTEXT as owner } from '../src/humans/context.js';
 import { alice, bob, cores, fixture } from './team-spaces-fixtures.js';
@@ -26,6 +27,57 @@ describe('Host private folders', () => {
     expect(core.privateFolders.remove(owner, target).folders).toEqual([]);
   });
 
+  it('removes only an exact stored path and ignores other aliases', () => {
+    const { core } = fixture();
+    const target = realpathSync.native(createTempRoot());
+    const alias = join(createTempRoot(), 'alias');
+    symlinkSync(target, alias, 'dir');
+    core.privateFolders.add(owner, target);
+    expect(core.privateFolders.remove(owner, alias).folders).toHaveLength(1);
+    expect(core.privateFolders.remove(owner, target).folders).toEqual([]);
+  });
+
+  it('reports a replaced path that conflicts with the Host and omits its mask', () => {
+    const { core, home, createBot } = fixture();
+    const bot = createBot();
+    const root = createTempRoot();
+    const folder = join(root, 'private');
+    mkdirSync(folder);
+    core.privateFolders.add(owner, folder);
+    renameSync(folder, join(root, 'moved'));
+    symlinkSync(home, folder, 'dir');
+    core.ownership.claim({
+      sessionId: 'drift-session',
+      botSlug: bot.slug,
+      rootRole: 'orchestrator',
+      at: new Date().toISOString(),
+    });
+    expect(memberExecutionPlan(core, home, 'drift-session').kind).toBe('plan');
+    expect(core.privateFolders.planPaths()).toEqual([]);
+    expect(core.privateFolders.list(owner).folders).toMatchObject([
+      { path: folder, conflict: { code: 'private-folder-host-data' } },
+    ]);
+  });
+
+  it('checks only live member Session roots', () => {
+    const root = realpathSync.native(createTempRoot());
+    const live = { sessionId: 'live', cwd: root };
+    let active = [live];
+    const { core, createBot } = fixture(undefined, () => active);
+    core.ownership.claim({
+      sessionId: live.sessionId,
+      botSlug: createBot().slug,
+      rootRole: 'orchestrator',
+      cwdReference: root,
+      at: new Date().toISOString(),
+    });
+    expect(() => core.privateFolders.add(owner, root)).toThrow(
+      expect.objectContaining({ code: 'private-folder-session-root' }),
+    );
+    active = [];
+    expect(core.privateFolders.add(owner, root).folders).toHaveLength(1);
+  });
+
   it('checks the current target of a stored path', () => {
     const { core } = fixture();
     const root = createTempRoot();
@@ -49,7 +101,7 @@ describe('private folder conflicts', () => {
     const originalPath = process.env['PATH'];
     process.env['PATH'] = [tools, originalPath].join(delimiter);
     try {
-      const add = (path: string, roots?: string[]) => core.privateFolders.add(owner, path, roots);
+      const add = (path: string) => core.privateFolders.add(owner, path);
       expect(() => add(join(root, 'absent'))).toThrow(
         expect.objectContaining({ code: 'private-folder-not-directory' }),
       );
@@ -66,11 +118,6 @@ describe('private folder conflicts', () => {
           expect.objectContaining({ code: 'private-folder-node' }),
         );
       expect(() => add(tools)).toThrow(expect.objectContaining({ code: 'private-folder-tool' }));
-      const session = join(root, 'session');
-      mkdirSync(session);
-      expect(() => add(session, [session])).toThrow(
-        expect.objectContaining({ code: 'private-folder-session-root' }),
-      );
       expect(core.privateFolders.list(owner).folders).toEqual([]);
     } finally {
       if (originalPath === undefined) delete process.env['PATH'];
@@ -87,9 +134,8 @@ describe('private folder conflicts', () => {
     const id = f.workspace(child);
     const ownerBot = f.createBot(owner);
     const grant = await f.core.grants.create(ownerBot.slug, id, undefined, owner);
-    expect(() => f.core.privateFolders.add(owner, parent)).toThrow(
-      expect.objectContaining({ code: 'private-folder-granted' }),
-    );
+    expect(f.core.privateFolders.add(owner, parent).folders).toHaveLength(1);
+    f.core.privateFolders.remove(owner, parent);
     f.core.grants.revoke(ownerBot.slug, grant.id);
     f.core.privateFolders.add(owner, parent);
     expect(() => f.core.privateFolders.add(owner, child)).toThrow(
@@ -111,7 +157,7 @@ describe('private folder conflicts', () => {
       });
     }
     const created = await f.core.grants.create(ownerBot.slug, id, undefined, owner);
-    expect(created.overridesPrivateFolder).toBe(true);
+    expect(created.overridesPrivateFolder).toBeUndefined();
     expect(
       f.core.grants.requireActive(ownerBot.slug, created.id).overridesPrivateFolder,
     ).toBeUndefined();
@@ -149,21 +195,24 @@ describe('private folders at the Workspace boundary', () => {
       f.core.privateFolders.withBrokerTicket(
         {
           humanId: owner.humanId,
-          method: 'grantCreate',
           reviewed,
           guard() {},
         },
         async (ticket) => {
           action();
-          const result = await f.core.privateFolders.invokeBroker(
-            owner,
-            ticket,
-            'grantCreate',
-            call,
-          );
-          expect(() =>
-            f.core.privateFolders.invokeBroker(owner, ticket, 'grantCreate', call),
-          ).toThrow(expect.objectContaining({ code: 'private-folder-approval-required' }));
+          const result = await f.core.privateFolders.invokeBroker(owner, ticket, call);
+          expect(
+            f.core.privateFolders.invokeBroker(owner, ticket, () =>
+              f.bridge(owner).privateFoldersList(),
+            ),
+          ).toMatchObject({ ok: false, error: { code: 'private-folder-owner-required' } });
+          if (!reviewed) {
+            expect(
+              f.core.privateFolders.invokeBroker(owner, ticket, () =>
+                f.bridge(owner).privateFolderRemove({ path: folder }),
+              ),
+            ).toMatchObject({ ok: false, error: { code: 'private-folder-approval-required' } });
+          }
           return result;
         },
       );
@@ -173,7 +222,7 @@ describe('private folders at the Workspace boundary', () => {
     });
     expect(await invoke(true)).toMatchObject({
       ok: true,
-      value: { grant: { overridesPrivateFolder: true } },
+      value: { grant: { workspaceId } },
     });
   });
 
@@ -192,7 +241,7 @@ describe('private folders at the Workspace boundary', () => {
     const payload = { parent, name: 'work' };
     expect(await bridge(alice).folderCreate(payload)).toMatchObject({
       ok: false,
-      error: { code: 'private-folder-owner-required' },
+      error: { code: 'folder-create/outside-grant' },
     });
     expect(registerWorkspace).not.toHaveBeenCalled();
     expect(await bridge(owner).folderCreate(payload)).toMatchObject({
@@ -249,7 +298,7 @@ describe('private folders at the Workspace boundary', () => {
     };
     expect(await f.bridge(owner).grantRequestApprove(payload)).toMatchObject({
       ok: true,
-      value: { grant: { overridesPrivateFolder: true, orchestratorWrite: true } },
+      value: { grant: { orchestratorWrite: true } },
     });
   });
 });

@@ -69,7 +69,12 @@ export async function approveGrantRequest(
       fail('This request was already decided for different or no longer writable authority');
     const overridesPrivateFolder = deps.grants.assertWorkspace?.(grant.workspacePath, human);
     return {
-      grant: { ...grant, ...(overridesPrivateFolder ? { overridesPrivateFolder: true } : {}) },
+      grant: {
+        ...grant,
+        ...(overridesPrivateFolder && deps.grants.isConfinedBot?.(slug)
+          ? { overridesPrivateFolder: true }
+          : {}),
+      },
       message: resolution,
     };
   };

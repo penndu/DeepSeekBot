@@ -1,3 +1,5 @@
+import { connectLiveHost } from '../src/cli/cli-live-host.js';
+import { WORKSPACE_CLI_TICKET } from '../src/kernel/workspace-cli.js';
 import { realpathSync } from 'node:fs';
 import { expect, it } from 'vitest';
 import { runBotCreateCli } from '../src/cli/bot-create-cli.js';
@@ -58,4 +60,32 @@ it('keeps Bot reads refused and list mutations under explicit Human authority', 
     expect(cliEffects([command])?.authority).toBe('management');
     expect(alwaysAsksHuman(command)).toBe(true);
   }
+});
+
+it('carries broker scope on multiple requests outside Workspace commands', async () => {
+  const routes: string[] = [];
+  const token = 'synthetic-scoped-auth';
+  const origin = await serveHost(async (request) => {
+    const { rpcId, method, payload } = await request.json();
+    expect(method).toBe('botharness/workspaceCliInvoke');
+    expect(payload.args.ticket).toBe(token);
+    routes.push(payload.args.method);
+    return Response.json({ type: 'server-response', rpcId, result: { ok: true, value: {} } });
+  });
+  const { rpc } = await connectLiveHost(
+    {},
+    {
+      env: {
+        DEEPSEEKBOT_HOST: origin,
+        DEEPSEEKBOT_HOST_TOKEN: LAUNCH_TOKEN,
+        [WORKSPACE_CLI_TICKET]: token,
+      },
+      stdout() {},
+      stderr() {},
+    },
+    AbortSignal.timeout(5000),
+  );
+  await rpc('channels', {});
+  await rpc('settings/describe', {});
+  expect(routes).toEqual(['botharness/channels', 'settings/describe']);
 });

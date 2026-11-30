@@ -343,9 +343,9 @@ deepseekbot private-folder-add /srv/personal/archive
 deepseekbot private-folder-remove /srv/personal/archive
 ```
 
-Run these commands as the Host Owner. All three return `{folders, isolation}`. Each entry contains the supplied `path` and the resolved `realPath`. Adding the same directory again keeps the original entry. Nested entries and folders that overlap existing Grants, Session roots, or required Host paths return an error with a stable `code` and a readable `message`. Removing a folder removes the list entry and leaves the directory and its files on disk.
+Run these commands as the Host Owner. All three return `{folders, isolation}`. Each entry contains the supplied `path` and the resolved `realPath`. Adding the same directory again keeps the original entry. Nested entries and folders that overlap existing Grants, Session roots, or required Host paths return an error with a stable `code` and a readable `message`. Remove a folder using its stored `path` or `realPath`. Removing the entry leaves the directory and its files on disk. The list includes a `conflict` with a code and message when a saved path now overlaps a required Host directory and its mask is skipped.
 
-`linux-member-shell` reports that the Host can enforce filesystem isolation for member Shells. `not-isolated` reports that the Host cannot enforce it, including on macOS and Windows. When the Owner grants a Workspace that overlaps a private folder, the grant response includes `overridesPrivateFolder: true`.
+`linux-member-shell` reports that the Host can enforce filesystem isolation for member Shells. `not-isolated` reports that the Host cannot enforce it, including on macOS and Windows. When the Owner grants an overlapping Workspace to a confined member Bot, the grant response includes `overridesPrivateFolder: true`.
 
 ### GenUI documents in a Bot DM
 

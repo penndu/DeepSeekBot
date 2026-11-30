@@ -195,7 +195,7 @@ describe('member Bot execution plan', () => {
     const privatePath = join(root, 'owner-private');
     mkdirSync(privatePath, { recursive: true });
     let paths: string[] = [];
-    const core = { ...f.core, privateFolders: { paths: () => paths, assertRuntimePath() {} } };
+    const core = { ...f.core, privateFolders: { planPaths: () => paths } };
     expect(memberExecutionPlan(core, f.dsh, 'ada-sub')).toEqual(base);
     paths = [privatePath, f.work.alpha];
     const result = memberExecutionPlan(core, f.dsh, 'ada-sub');

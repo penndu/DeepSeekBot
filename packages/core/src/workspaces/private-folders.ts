@@ -1,6 +1,5 @@
 import { AsyncLocalStorage } from 'node:async_hooks';
 import { randomUUID } from 'node:crypto';
-import type { WorkspaceCliMethod } from '../kernel/workspace-cli.js';
 import { realpathSync, statSync } from 'node:fs';
 import type { DatabaseSync } from 'node:sqlite';
 import { dirname, isAbsolute, parse } from 'node:path';
@@ -13,7 +12,7 @@ import { canonicalPath, sameDirectory, withinFilesystem } from './space-paths.js
 
 const folderSchema = z.object({ path: z.string(), realPath: z.string() });
 export interface PrivateFoldersResult {
-  folders: z.infer<typeof folderSchema>[];
+  folders: (z.infer<typeof folderSchema> & { conflict?: { code: string; message: string } })[];
   isolation: 'linux-member-shell' | 'not-isolated';
 }
 
@@ -23,6 +22,14 @@ function existingDirectory(path: string): string | undefined {
     return statSync(realPath).isDirectory() ? realPath : undefined;
   } catch {
     return undefined;
+  }
+}
+
+function runtimePath(path: string): string {
+  try {
+    return canonicalPath(path);
+  } catch {
+    return path;
   }
 }
 
@@ -57,7 +64,6 @@ const systemRoots = [
 
 type BrokerAuthority = {
   humanId: string;
-  method: WorkspaceCliMethod;
   reviewed: boolean;
   guard(): void;
 };
@@ -79,22 +85,16 @@ export class PrivateFolders {
     }
   }
 
-  invokeBroker<T>(
-    human: HumanContext,
-    ticket: string,
-    method: string,
-    run: (method: WorkspaceCliMethod) => T,
-  ): T {
+  invokeBroker<T>(human: HumanContext, ticket: string, run: () => T): T {
     this.requireOwner(human);
     const authority = this.#broker.get(ticket);
-    if (!authority || authority.humanId !== human.humanId || authority.method !== method)
+    if (!authority || authority.humanId !== human.humanId)
       throw new WorkspaceGrantError(
         'private-folder-approval-required',
         'The Workspace command authorization is unavailable.',
       );
     authority.guard();
-    this.#broker.delete(ticket);
-    return this.#invocation.run(authority, () => run(authority.method));
+    return this.#invocation.run(authority, run);
   }
 
   private requireBrokerApproval(): void {
@@ -115,6 +115,7 @@ export class PrivateFolders {
     private readonly sessionRoots: () => readonly string[],
     private readonly filesystemIsolated: () => boolean,
     private readonly toolPaths: () => readonly string[],
+    private readonly isMemberBot: (slug: string) => boolean,
   ) {}
 
   requireOwner(human: HumanContext): void {
@@ -142,14 +143,21 @@ export class PrivateFolders {
         'private-folder-owner-required',
         'Only the Host Owner can list private folders.',
       );
-    return this.result(this.db.read(readFolders));
+    const folders = this.db.read(readFolders);
+    if (folders.length === 0) return this.result(folders);
+    const conflictFor = this.runtimeConflicts();
+    return this.result(
+      folders.map((folder) => {
+        const path = existingDirectory(folder.realPath);
+        const conflict = path === undefined ? undefined : conflictFor(path);
+        return conflict
+          ? { ...folder, conflict: { code: conflict.code, message: conflict.message } }
+          : folder;
+      }),
+    );
   }
 
-  add(
-    human: HumanContext,
-    path: string,
-    nativeRoots: readonly string[] = [],
-  ): PrivateFoldersResult {
+  add(human: HumanContext, path: string): PrivateFoldersResult {
     this.requireOwner(human);
     this.requireBrokerApproval();
     const realPath = isAbsolute(path) ? existingDirectory(path) : undefined;
@@ -173,11 +181,17 @@ export class PrivateFolders {
           }
           this.assertRuntimePath(realPath);
           const grants = db
-            .prepare('SELECT workspace_path AS path FROM workspace_grants WHERE revoked_at IS NULL')
+            .prepare(
+              'SELECT workspace_path AS path, bot_slug AS slug FROM workspace_grants WHERE revoked_at IS NULL',
+            )
             .all();
           if (
             grants.some(
-              ({ path }) => typeof path === 'string' && overlaps(realPath, canonicalPath(path)),
+              ({ path, slug }) =>
+                typeof slug === 'string' &&
+                this.isMemberBot(slug) &&
+                typeof path === 'string' &&
+                overlaps(realPath, canonicalPath(path)),
             )
           )
             throw new WorkspaceGrantError(
@@ -185,7 +199,7 @@ export class PrivateFolders {
               'That directory overlaps an active Workspace Grant.',
             );
           if (
-            [...this.sessionRoots(), ...nativeRoots].some(
+            this.sessionRoots().some(
               (root) => isAbsolute(root) && overlaps(realPath, canonicalPath(root)),
             )
           )
@@ -212,14 +226,7 @@ export class PrivateFolders {
     const folders = this.db.transaction(
       (db) => {
         const result = readFolders(db);
-        const resolved = isAbsolute(path) ? existingDirectory(path) : undefined;
-        const entry =
-          result.find((folder) => folder.path === path || folder.realPath === path) ??
-          (resolved === undefined
-            ? undefined
-            : result.find(({ realPath }) =>
-                sameDirectory(existingDirectory(realPath) ?? realPath, resolved),
-              ));
+        const entry = result.find((folder) => folder.path === path || folder.realPath === path);
         if (!entry) return result;
         db.prepare('DELETE FROM workspace_private_folders WHERE real_path = ?').run(entry.realPath);
         return readFolders(db);
@@ -236,6 +243,10 @@ export class PrivateFolders {
     });
   }
 
+  isConfinedBot(slug: string): boolean {
+    return process.platform === 'linux' && this.filesystemIsolated() && this.isMemberBot(slug);
+  }
+
   assertWorkspace(path: string, human?: HumanContext): boolean {
     const folders = this.paths();
     if (folders.length === 0 || !folders.some((folder) => overlaps(folder, canonicalPath(path))))
@@ -249,44 +260,63 @@ export class PrivateFolders {
     return true;
   }
 
+  planPaths(): string[] {
+    const paths = this.paths();
+    if (paths.length === 0) return paths;
+    const conflictFor = this.runtimeConflicts();
+    return paths.filter((path) => conflictFor(path) === undefined);
+  }
+
   assertRuntimePath(path: string): void {
-    const intersects = (root: string) => overlaps(path, canonicalPath(root));
-    if (intersects(this.dshHome))
+    const conflict = this.runtimeConflicts()(path);
+    if (conflict) throw conflict;
+    if (this.toolPaths().some((tool) => overlaps(path, canonicalPath(tool))))
       throw new WorkspaceGrantError(
-        'private-folder-host-data',
-        'That directory overlaps the DSH home.',
+        'private-folder-tool',
+        'That directory overlaps a tool path needed by member Shells.',
       );
+  }
+
+  private runtimeConflicts(): (path: string) => WorkspaceGrantError | undefined {
+    const dshHome = runtimePath(this.dshHome);
     const platformRoots =
       process.platform === 'win32'
         ? [process.env['SystemRoot'], process.env['ProgramFiles'], process.env['ProgramData']]
         : process.platform === 'darwin'
           ? [...systemRoots, '/System', '/Library', '/Applications']
           : systemRoots;
-    const systemDirectories = ['/home', '/root', '/mnt', '/media', '/srv', '/tmp', '/var', '/boot'];
-    if (
-      path === parse(path).root ||
-      platformRoots.some(
-        (root) => root !== undefined && (overlaps(path, root) || intersects(root)),
-      ) ||
-      (process.platform !== 'win32' &&
-        systemDirectories.some((root) => sameDirectory(path, canonicalPath(root))))
-    )
-      throw new WorkspaceGrantError(
-        'private-folder-system',
-        'That directory overlaps a system directory.',
-      );
-    const nodeRoots = [process.execPath, realpathSync.native(process.execPath)].map((executable) =>
-      dirname(dirname(executable)),
+    const runtimeRoots = platformRoots.flatMap((root) =>
+      root === undefined ? [] : [root, runtimePath(root)],
     );
-    if (nodeRoots.some((root) => overlaps(path, root) || intersects(root)))
-      throw new WorkspaceGrantError(
-        'private-folder-node',
-        'That directory overlaps the running Node installation.',
-      );
-    if (this.toolPaths().some(intersects))
-      throw new WorkspaceGrantError(
-        'private-folder-tool',
-        'That directory overlaps a tool path needed by member Shells.',
-      );
+    const systemDirectories =
+      process.platform === 'win32'
+        ? []
+        : ['/home', '/root', '/mnt', '/media', '/srv', '/tmp', '/var', '/boot'].map(runtimePath);
+    const nodeRoots = [process.execPath, runtimePath(process.execPath)].flatMap((executable) => {
+      const root = dirname(dirname(executable));
+      return [root, runtimePath(root)];
+    });
+    return (path) => {
+      if (overlaps(path, dshHome))
+        return new WorkspaceGrantError(
+          'private-folder-host-data',
+          'That directory overlaps the DSH home.',
+        );
+      if (
+        path === parse(path).root ||
+        runtimeRoots.some((root) => overlaps(path, root)) ||
+        systemDirectories.some((root) => sameDirectory(path, root))
+      )
+        return new WorkspaceGrantError(
+          'private-folder-system',
+          'That directory overlaps a system directory.',
+        );
+      if (nodeRoots.some((root) => overlaps(path, root)))
+        return new WorkspaceGrantError(
+          'private-folder-node',
+          'That directory overlaps the running Node installation.',
+        );
+      return undefined;
+    };
   }
 }

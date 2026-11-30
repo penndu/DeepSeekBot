@@ -155,6 +155,21 @@ function setup(
   return { methods, create: creations.create, lookup: creations.lookup, send, store, grants };
 }
 
+it('previews only the Workspaces used by the requested Sessions', async () => {
+  const { methods, create, store, send } = setup();
+  expect(await methods.sessionWorkspacePaths({ sessionIds: ['a1'] })).toEqual({
+    ok: true,
+    value: { paths: ['/work/app'] },
+  });
+  expect(await methods.sessionWorkspacePaths({ sessionIds: ['b1'] })).toEqual({
+    ok: true,
+    value: { paths: ['/work/docs'] },
+  });
+  expect(create).not.toHaveBeenCalled();
+  expect(store.create).not.toHaveBeenCalled();
+  expect(send).not.toHaveBeenCalled();
+});
+
 it('creates a blank Bot, grants each Session Workspace once and sends one seed message', async () => {
   const { methods, create, send, store } = setup();
   const input = {

@@ -144,6 +144,7 @@ export type BotAgentSetup = (
 ) => void;
 
 export interface CoreOptions {
+  liveSessionFolders?: () => readonly { sessionId: string; cwd: string }[];
   nativeSessions?: () => import('./features/sessions/host-sessions.js').NativeSessions | undefined;
   externalSessions?: import('./features/sessions/external-sessions.js').ExternalSessionReader;
   botNetwork?: import('./runtime/bot-network.js').BotNetworkPort;
