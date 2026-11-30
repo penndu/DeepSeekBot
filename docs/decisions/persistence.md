@@ -29,7 +29,7 @@ An append-only plan assigns Schema Generation by the position of a stable migrat
 
 A normal mount runs SQLite `PRAGMA quick_check` and `PRAGMA foreign_key_check` once each. A failed page check puts the Profile in recovery mode, and the owner reports the first findings. The startup diagnostic records each check's duration and stage.
 
-The owner runs `PRAGMA integrity_check` on the staging copy before applying a migration to an existing database and again before activating the result. Profile Backup restore runs the full check before accepting the input database and before publishing the restored Profile. A Human can also request it with `deepseekbot database-check`. The full check detects index entries that disagree with table rows, so that kind of damage can remain undetected until the next full check.
+The owner runs `PRAGMA integrity_check` on the staging copy before applying a migration to an existing database and again before activating the result. Profile Backup export runs the full check on its snapshot before publishing the archive. Restore runs it before accepting the input database and before publishing the restored Profile. A Human can also request it with `deepseekbot database-check`. The full check detects index entries that disagree with table rows, so that kind of damage can remain undetected until the next full check.
 
 Foreign key orphans left by outside writers produce a bounded diagnostic and can survive mount, backup, restore and forward migration. Operational writes enforce foreign keys. A migration compares per-edge orphan counts on the source and staged result and fails without publishing when any edge has more orphans. An equal count can still represent different orphan rows.
 

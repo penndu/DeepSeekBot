@@ -533,7 +533,7 @@ export async function exportProfileBackup(
     space(parent, archive.length, options.availableBytes);
     durableFile(packaged, archive);
     inspectProfileBackup(readFileSync(packaged));
-    if (validateOperationalSnapshot(snapshotPath, 'quick_check') !== manifest.schemaGeneration)
+    if (validateOperationalSnapshot(snapshotPath) !== manifest.schemaGeneration)
       throw new ProfileBackupError('package-invalid', 'Database schema does not match manifest');
     await setImmediate();
     options.signal?.throwIfAborted();
