@@ -862,3 +862,31 @@ it('reports the policy refusal when an engine-only group cannot fall back', asyn
     }),
   );
 });
+
+it.each([CODEX, CLAUDE])(
+  'checks policy again when a queued Schedule wakes the $engine Orchestrator',
+  async ({ engine }) => {
+    let blocked = false;
+    const bot = setup({ members: [], memberEngineBlocked: () => blocked });
+    bot.host.use('ada', 'orchestrator', engine);
+    const schedule = bot.core.schedules.create(
+      'ada',
+      {
+        title: 'Queued run',
+        prompt: 'Check the report',
+        trigger: { kind: 'every', everySeconds: 3600 },
+      },
+      'human',
+    );
+    expect(bot.core.schedules.runNow('ada', schedule.id).state).toBe('pending');
+    blocked = true;
+    await bot.core.runtime.whenIdle();
+    expect(bot.codex).toHaveLength(0);
+    expect(bot.claude.options).toHaveLength(0);
+    expect(bot.channelMessages()).toContainEqual(
+      expect.objectContaining({
+        sessionFailure: expect.objectContaining({ code: 'engine-member-unisolated' }),
+      }),
+    );
+  },
+);

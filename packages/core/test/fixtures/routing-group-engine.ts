@@ -240,7 +240,7 @@ export function setup(options: {
   members: RoutingGroupMember[];
   allowed?: (route: typeof API) => void;
   enginesAllowed?: boolean;
-  memberEngineBlocked?: boolean;
+  memberEngineBlocked?: boolean | (() => boolean);
   engineOnly?: boolean;
   requireAccountGrant?(slug: string, id: string): void;
   codexRecording?: typeof LIMIT;
@@ -299,7 +299,10 @@ export function setup(options: {
     root: join(root, 'engines'),
     local: true,
     gateway,
-    memberEngineBlocked: () => options.memberEngineBlocked === true,
+    memberEngineBlocked: () =>
+      typeof options.memberEngineBlocked === 'function'
+        ? options.memberEngineBlocked()
+        : options.memberEngineBlocked === true,
     ...(options.requireAccountGrant === undefined
       ? {}
       : { requireAccountGrant: options.requireAccountGrant }),
@@ -399,6 +402,7 @@ export function setup(options: {
     sessionRoute: (_slug, id) => groupFallback.route(id) ?? adapter.modelSelection(id) ?? API,
   });
   cleanups.push(async () => {
+    core.schedules.close();
     await core.runtime.close();
     await host.close();
     await gateway.close();
