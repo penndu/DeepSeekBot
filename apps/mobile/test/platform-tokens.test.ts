@@ -58,8 +58,11 @@ describe('platform token layers', () => {
     expect(systemColors.groupedBackground).toEqual({ semantic: ['systemGroupedBackground'] });
     expect(systemType).toEqual({
       meta: 'footnote',
+      label: 'body',
+      support: 'body',
       body: 'body',
       title: 'headline',
+      pageTitle: 'title2',
       display: 'title1',
     });
   });
