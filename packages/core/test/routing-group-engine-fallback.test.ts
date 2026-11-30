@@ -852,8 +852,14 @@ it.each([CODEX, CLAUDE])(
   },
 );
 
-it('reports the policy refusal when an engine-only group cannot fall back', async () => {
-  const bot = setup({ members: [CODEX], memberEngineBlocked: true, engineOnly: true });
+it('reports the policy refusal when the Routing Group fallback is unavailable', async () => {
+  const bot = setup({
+    members: [CODEX],
+    memberEngineBlocked: true,
+    allowed: () => {
+      throw new Error('Fallback model unavailable');
+    },
+  });
   await bot.message('blocked-engine-only', 'Use the Routing Group');
   expect(bot.codex).toHaveLength(0);
   expect(bot.channelMessages()).toContainEqual(
