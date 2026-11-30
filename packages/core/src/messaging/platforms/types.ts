@@ -1,4 +1,4 @@
-import type { DshImOutboundService, DshImTarget } from '../../features/messaging/dsh-im-types.js';
+import type { DshImOutboundService, DshImTarget } from '../dsh-im-types.js';
 import type {
   MessagingAttachment,
   MessagingInboundEvent,

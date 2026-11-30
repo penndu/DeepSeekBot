@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { mentionTags } from '../../messaging/mention-text.js';
+import { mentionTags } from './mention-text.js';
 import {
   MessagingError,
   MessagingProviderError,
@@ -9,7 +9,7 @@ import {
   type MessagingOwnEcho,
   type MessagingProvider,
   type MessagingQuestionAction,
-} from '../../messaging/provider.js';
+} from './provider.js';
 import type { DshImOutboundService } from './dsh-im-types.js';
 import { identifier, providerFailure } from './dsh-im-validation.js';
 import {
@@ -17,7 +17,7 @@ import {
   messagingPlatform,
   messagingPlatformIds,
   type DshImPlatformProfile,
-} from '../../messaging/platforms/index.js';
+} from './platforms/index.js';
 
 const inboundSchema = z
   .object({

@@ -9,22 +9,18 @@ import type { BridgeCall } from '../src/client/bridge.js';
 import { zhTranslate } from '../src/client/locale.js';
 import { TeamWorkbench } from '../src/client/team-workbench.js';
 import {
+  HostAcknowledgements,
+  installHostAcknowledgements,
+} from '../src/client/host-acknowledgements.js';
+import {
   blockedContacts,
-  hasTeamData,
+  openSteps,
   overviewSteps,
   type OverviewState,
 } from '../src/client/team-workbench/overview-model.js';
+import { OverviewSection } from '../src/client/team-workbench/overview-section.js';
 import { resolveSection, visibleSections } from '../src/client/team-workbench/sections.js';
-
-const roster = vi.hoisted(() => new Set<() => void>());
-
-vi.mock('../src/client/messaging-defaults-live.js', () => ({
-  subscribeMessagingDefaults: (listener: () => void) => {
-    roster.add(listener);
-    return () => roster.delete(listener);
-  },
-  observeHumanAttention: () => () => undefined,
-}));
+import { stubRosterWire, type RosterWire } from './roster-wire.js';
 
 vi.mock('@deepseek-ai/dsh-client-ui-primitives', async () => ({
   ...(await import('./primitive-mocks.js')).shellPrimitives(),
@@ -32,8 +28,11 @@ vi.mock('@deepseek-ai/dsh-client-ui-primitives', async () => ({
 
 let host: HTMLDivElement;
 let root: ReturnType<typeof createRoot>;
+let wire: RosterWire;
+let uninstall: (() => void) | undefined;
 
 beforeEach(() => {
+  wire = stubRosterWire();
   Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
   host = document.createElement('div');
   document.body.append(host);
@@ -43,7 +42,9 @@ beforeEach(() => {
 afterEach(async () => {
   await act(async () => root.unmount());
   host.remove();
-  roster.clear();
+  uninstall?.();
+  uninstall = undefined;
+  vi.unstubAllGlobals();
 });
 
 function connection(overrides: Partial<MessagingConnection> = {}): MessagingConnection {
@@ -90,14 +91,13 @@ function contact(
 const fresh: OverviewState = {
   connections: [],
   policies: [],
+  unread: [],
   contacts: [],
-  requests: 0,
   teamMode: false,
-  members: 0,
 };
 
 function done(state: OverviewState): Record<string, boolean> {
-  return Object.fromEntries(overviewSteps(state).map((step) => [step.id, step.done]));
+  return Object.fromEntries(overviewSteps(state).map((step) => [step.id, step.state === 'done']));
 }
 
 it('ticks each onboarding step from the Host state it reads', () => {
@@ -132,20 +132,15 @@ it('ticks each onboarding step from the Host state it reads', () => {
   expect(done({ ...fresh, teamMode: true })).toMatchObject({ teamMode: true });
 });
 
-it('treats a Host as in use once it has requests, a second member or finished setup', () => {
-  expect(hasTeamData(fresh)).toBe(false);
-  expect(hasTeamData({ ...fresh, connections: [connection()] })).toBe(false);
-  expect(hasTeamData({ ...fresh, teamMode: true, members: 1 })).toBe(false);
-  expect(hasTeamData({ ...fresh, contacts: [contact('unpaired')] })).toBe(false);
-  expect(hasTeamData({ ...fresh, requests: 1 })).toBe(true);
-  expect(hasTeamData({ ...fresh, teamMode: true, members: 2 })).toBe(true);
+it('leaves only required steps open and counts blocked people', () => {
+  expect(openSteps(fresh).map((step) => step.id)).toEqual(['connectIm', 'pairing', 'contactRoles']);
   expect(
-    hasTeamData({
+    openSteps({
       ...fresh,
       connections: [connection()],
       policies: [{ botSlug: 'support', restricted: true, revision: 1, defaultRoleId: 'guest' }],
     }),
-  ).toBe(true);
+  ).toEqual([]);
   expect(blockedContacts([contact('blocked'), contact('paired'), contact('blocked')])).toBe(2);
 });
 
@@ -184,14 +179,24 @@ interface Fixture {
   contacts: ExternalContact[];
   requests: number;
   audit: unknown[];
-  policy?: { restricted: boolean; revision: number };
+  policy?: { restricted: boolean; revision: number; defaultRoleId?: string };
+  acks?: Record<string, string>;
+  failing?: Set<string>;
 }
 
 function fakeHost(fixture: Fixture): BridgeCall {
-  return vi.fn<BridgeCall>(async (method) => {
+  return vi.fn<BridgeCall>(async (method, args) => {
     if (method === 'teamMode') return { ok: true, value: fakeTeamMode() };
-    if (method === 'messagingConnections')
+    if (fixture.failing?.has(method) !== true && method === 'messagingConnections')
       return { ok: true, value: { checks: 'complete', bindings: fixture.bindings } };
+    if (fixture.failing?.has(method) === true || fixture.failing?.has(`${method}:${args['slug']}`))
+      return { ok: false, error: { code: 'internal', message: method, details: {} } };
+    if (method === 'acknowledgements') return { ok: true, value: { items: { ...fixture.acks } } };
+    if (method === 'acknowledge') {
+      const key = String(args['key']);
+      fixture.acks = { ...fixture.acks, [key]: '1' };
+      return { ok: true, value: { key, value: '1' } };
+    }
     if (method === 'messagingSnapshot')
       return {
         ok: true,
@@ -226,84 +231,244 @@ function fakeHost(fixture: Fixture): BridgeCall {
   });
 }
 
-it('walks a new Host through setup and ticks connecting IM as soon as it lands', async () => {
-  const fixture: Fixture = { bindings: [], contacts: [], requests: 0, audit: [] };
+async function openOverview(call: BridgeCall): Promise<void> {
   await act(async () =>
-    root.render(<TeamWorkbench call={fakeHost(fixture)} t={zhTranslate} actions={{} as never} />),
+    root.render(<TeamWorkbench call={call} t={zhTranslate} actions={{} as never} />),
   );
   await settle();
+}
+
+async function reload(fixture: Fixture): Promise<void> {
+  await act(async () => root.unmount());
+  uninstall?.();
+  root = createRoot(host);
+  const call = fakeHost(fixture);
+  const acks = new HostAcknowledgements(call, undefined);
+  uninstall = installHostAcknowledgements(acks);
+  await acks.load();
+  await openOverview(call);
+}
+
+const banner = (): HTMLElement | null => host.querySelector('[data-team-overview-banner]');
+const summary = (): HTMLElement | null => host.querySelector('[data-team-overview-summary]');
+const click = async (selector: string): Promise<void> => {
+  const node = host.querySelector<HTMLButtonElement>(selector);
+  if (node === null) throw new Error(`Missing ${selector}`);
+  await act(async () => node.click());
+  await settle();
+};
+const figure = (id: string): HTMLElement | null =>
+  host.querySelector<HTMLElement>(`[data-team-overview-figure="${id}"]`);
+
+it('shows a new Host its summary with a setup banner that ticks and jumps', async () => {
+  const fixture: Fixture = { bindings: [], contacts: [], requests: 0, audit: [] };
+  await openOverview(fakeHost(fixture));
 
   expect(current()).toBe('overview');
-  expect(host.querySelector('[data-team-overview]')?.getAttribute('data-team-overview')).toBe(
-    'onboarding',
+  expect(summary()).not.toBeNull();
+  expect(figure('connections')?.textContent).toContain(zhTranslate('team.overview.none'));
+  expect(figure('contacts')?.textContent).toContain(zhTranslate('team.overview.contacts.empty'));
+  expect(host.querySelector('[data-team-overview-recent]')?.textContent).toContain(
+    zhTranslate('team.overview.recentEmpty'),
   );
-  expect(host.querySelector('[data-team-overview-summary]')).toBeNull();
+  expect(banner()?.compareDocumentPosition(summary()!)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
+  expect(banner()?.textContent).toContain(
+    zhTranslate('team.overview.progress', { done: 0, total: 3 }),
+  );
   expect(step('connectIm')?.dataset['done']).toBe('false');
   expect(step('teamMode')?.textContent).toContain(zhTranslate('team.overview.optional'));
 
   fixture.bindings = [connection()];
-  await act(async () => {
-    for (const listener of roster) listener();
-    await new Promise((resolve) => setTimeout(resolve, 40));
-  });
-  await settle();
+  await wire.changed();
 
   expect(step('connectIm')?.dataset['done']).toBe('true');
   expect(step('pairing')?.dataset['done']).toBe('false');
-
-  await act(async () =>
-    host.querySelector<HTMLButtonElement>('[data-team-overview-go="contactRoles"]')!.click(),
+  expect(banner()?.textContent).toContain(
+    zhTranslate('team.overview.progress', { done: 1, total: 3 }),
   );
-  await settle();
+  expect(figure('connections')?.dataset['value']).toBe('1');
+
+  await click('[data-team-overview-go="contactRoles"]');
   expect(current()).toBe('externalRoles');
 });
 
-it('shows a Host already in use its summary and recent changes instead of setup', async () => {
+it('keeps the summary as the page whatever else the Host is doing', async () => {
   const fixture: Fixture = {
     bindings: [connection()],
-    contacts: [contact('blocked'), contact('paired', ['guest'])],
-    requests: 3,
-    audit: [
-      {
-        auditId: 'a1',
-        at: '2026-11-20T10:00:00.000Z',
-        viewerName: 'Owner',
-        kind: 'bot',
-        objectName: 'Diary',
-        action: 'pause',
-      },
-    ],
+    contacts: [contact('unpaired')],
+    requests: 1,
+    audit: [],
   };
-  await act(async () =>
-    root.render(<TeamWorkbench call={fakeHost(fixture)} t={zhTranslate} actions={{} as never} />),
-  );
-  await settle();
+  const call = fakeHost(fixture);
+  await openOverview(call);
+  expect(summary()).not.toBeNull();
+  expect(banner()).not.toBeNull();
 
-  expect(host.querySelector('[data-team-overview]')?.getAttribute('data-team-overview')).toBe(
-    'summary',
+  fixture.requests = 0;
+  await act(async () => root.unmount());
+  root = createRoot(host);
+  await openOverview(call);
+  expect(summary()).not.toBeNull();
+  expect(banner()).not.toBeNull();
+});
+
+it('shows a Host in use its figures and recent changes under the banner', async () => {
+  await openOverview(
+    fakeHost({
+      bindings: [connection()],
+      contacts: [contact('blocked'), contact('paired', ['guest'])],
+      requests: 3,
+      audit: [
+        {
+          auditId: 'a1',
+          at: '2026-11-20T10:00:00.000Z',
+          viewerName: 'Owner',
+          kind: 'bot',
+          objectName: 'Diary',
+          action: 'pause',
+        },
+      ],
+    }),
   );
-  expect(host.querySelector('[data-team-overview-steps]')).toBeNull();
-  const figure = (id: string): string | undefined =>
-    host.querySelector<HTMLElement>(`[data-team-overview-figure="${id}"]`)?.dataset['value'];
-  expect(figure('requests')).toBe('3');
-  expect(figure('blocked')).toBe('1');
+  expect(figure('requests')?.dataset['value']).toBe('3');
+  expect(figure('blocked')?.dataset['value']).toBe('1');
   expect(host.querySelector('[data-team-overview-change="a1"]')?.textContent).toContain(
     zhTranslate('team.audit.action.paused', { viewer: 'Owner', object: 'Diary' }),
   );
+  expect(step('pairing')?.dataset['done']).toBe('false');
+  expect(step('contactRoles')?.dataset['done']).toBe('true');
 
-  expect(
-    [
-      ...host.querySelectorAll<HTMLElement>(
-        '[data-team-overview-unfinished] [data-team-overview-step]',
-      ),
-    ].map((node) => node.dataset['teamOverviewStep']),
-  ).toEqual(['pairing']);
-
-  await act(async () =>
-    host.querySelector<HTMLButtonElement>('[data-team-overview-open="requests"]')!.click(),
-  );
-  await settle();
+  await click('[data-team-overview-open="requests"]');
   expect(current()).toBe('requests');
+});
+
+it('closes the banner for good and reopens it quietly', async () => {
+  const fixture: Fixture = { bindings: [], contacts: [], requests: 0, audit: [] };
+  await reload(fixture);
+  expect(banner()).not.toBeNull();
+  expect(host.querySelector('[data-team-overview-reopen]')).toBeNull();
+
+  await click('[data-team-overview-close]');
+  expect(banner()).toBeNull();
+  expect(summary()).not.toBeNull();
+  expect(fixture.acks).toEqual({ 'team-setup-checklist': '1' });
+
+  await reload(fixture);
+  expect(banner()).toBeNull();
+  await click('[data-team-overview-reopen]');
+  expect(step('connectIm')).not.toBeNull();
+  await click('[data-team-overview-close]');
+  expect(banner()).toBeNull();
+
+  await click('[data-team-overview-reopen]');
+  await reload(fixture);
+  expect(banner()).toBeNull();
+});
+
+it('does not flash a dismissed banner before the Host answers', async () => {
+  const fixture: Fixture = {
+    bindings: [],
+    contacts: [],
+    requests: 0,
+    audit: [],
+    acks: { 'team-setup-checklist': '1' },
+  };
+  const call = fakeHost(fixture);
+  let answer: () => void = () => undefined;
+  const slow: BridgeCall = async (method, args, signal) => {
+    if (method === 'acknowledgements')
+      await new Promise<void>((resolve) => {
+        answer = resolve;
+      });
+    return call(method, args, signal);
+  };
+  const acks = new HostAcknowledgements(slow, undefined);
+  uninstall = installHostAcknowledgements(acks);
+  const loading = acks.load();
+  await openOverview(slow);
+  expect(summary()).not.toBeNull();
+  expect(banner()).toBeNull();
+  answer();
+  await act(async () => loading);
+  await settle();
+  expect(banner()).toBeNull();
+  expect(host.querySelector('[data-team-overview-reopen]')).not.toBeNull();
+});
+
+it('drops the banner by itself once the required steps are done', async () => {
+  const fixture: Fixture = {
+    bindings: [connection()],
+    contacts: [],
+    requests: 0,
+    audit: [],
+  };
+  await openOverview(fakeHost(fixture));
+  expect(banner()).not.toBeNull();
+  fixture.policy = { restricted: true, revision: 1, defaultRoleId: 'guest' };
+  await wire.attention();
+  expect(banner()).toBeNull();
+  expect(host.querySelector('[data-team-overview-reopen]')).toBeNull();
+  expect(summary()).not.toBeNull();
+});
+
+it('keeps the summary and says pairing is unread when one Bot cannot be read', async () => {
+  const fixture: Fixture = {
+    bindings: [connection(), connection({ id: 'sales-lark', botSlug: 'sales' })],
+    contacts: [contact('paired', ['guest'])],
+    requests: 0,
+    audit: [],
+    policy: { restricted: true, revision: 1 },
+    failing: new Set(['messagingSnapshot:sales']),
+  };
+  await openOverview(fakeHost(fixture));
+  expect(figure('connections')?.dataset['value']).toBe('2');
+  expect(step('pairing')?.dataset['done']).toBe('unknown');
+  expect(step('pairing')?.textContent).toContain(zhTranslate('team.overview.unread'));
+
+  fixture.failing = new Set();
+  await click('[data-team-overview-retry]');
+  expect(banner()).toBeNull();
+
+  fixture.failing = new Set(['messagingSnapshot:sales']);
+  await wire.changed();
+  expect(banner()).toBeNull();
+});
+
+it('shows requests as loading, not failed, until the count arrives', async () => {
+  const call = fakeHost({ bindings: [], contacts: [], requests: 0, audit: [] });
+  const show = async (requests: number | undefined): Promise<void> => {
+    await act(async () =>
+      root.render(
+        <OverviewSection
+          call={call}
+          t={zhTranslate}
+          teamMode={false}
+          requests={requests}
+          onOpen={() => undefined}
+        />,
+      ),
+    );
+    await settle();
+  };
+  await show(undefined);
+  expect(figure('requests')?.textContent).not.toContain(zhTranslate('team.overview.unread'));
+  expect(figure('requests')?.textContent).toContain(zhTranslate('team.workbench.loading'));
+  await show(2);
+  expect(figure('requests')?.dataset['value']).toBe('2');
+});
+
+it('does not report zero requests when the Host did not answer', async () => {
+  await openOverview(
+    fakeHost({
+      bindings: [],
+      contacts: [],
+      requests: 2,
+      audit: [],
+      failing: new Set(['pairingRequests']),
+    }),
+  );
+  expect(figure('requests')?.dataset['value']).toBe('');
+  expect(figure('requests')?.textContent).toContain(zhTranslate('team.overview.unread'));
 });
 
 it('offers a next step from an empty list that opens the right section', async () => {
@@ -327,24 +492,6 @@ it('offers a next step from an empty list that opens the right section', async (
   await settle();
   expect(current()).toBe('imConnections');
   expect(host.querySelector('[data-team-next-step="here"]')).not.toBeNull();
-});
-
-it('keeps the checklist when a stranger writes in before setup is done', async () => {
-  const fixture: Fixture = {
-    bindings: [connection()],
-    contacts: [contact('unpaired')],
-    requests: 0,
-    audit: [],
-  };
-  await act(async () =>
-    root.render(<TeamWorkbench call={fakeHost(fixture)} t={zhTranslate} actions={{} as never} />),
-  );
-  await settle();
-  expect(host.querySelector('[data-team-overview]')?.getAttribute('data-team-overview')).toBe(
-    'onboarding',
-  );
-  expect(step('connectIm')?.dataset['done']).toBe('true');
-  expect(step('pairing')?.dataset['done']).toBe('false');
 });
 
 it('says there are no requests yet, without a button, once pairing is required', async () => {
@@ -374,6 +521,98 @@ it('says there are no requests yet, without a button, once pairing is required',
   expect(host.querySelector('[data-team-next-step="imConnections"]')?.textContent).toBe(
     zhTranslate('team.overview.nextStep', { step: zhTranslate('team.overview.next.pairing') }),
   );
+});
+
+async function openRequests(fixture: Fixture): Promise<void> {
+  await openOverview(fakeHost(fixture));
+  await click('[data-team-nav="requests"]');
+}
+
+const pairingStep = (): HTMLElement | null =>
+  host.querySelector('[data-team-next-step="imConnections"]');
+
+it('follows pairing turned on elsewhere while the empty requests page is open', async () => {
+  const fixture: Fixture = { bindings: [connection()], contacts: [], requests: 0, audit: [] };
+  await openRequests(fixture);
+  expect(pairingStep()).not.toBeNull();
+
+  fixture.policy = { restricted: true, revision: 1 };
+  await wire.attention();
+  expect(host.textContent).toContain(zhTranslate('team.requests.waiting'));
+  expect(pairingStep()).toBeNull();
+
+  fixture.policy = { restricted: false, revision: 2 };
+  await wire.attention();
+  expect(pairingStep()).not.toBeNull();
+});
+
+it('keeps the next step and says so when one Bot’s pairing state cannot be read', async () => {
+  const fixture: Fixture = {
+    bindings: [connection(), connection({ id: 'sales-lark', botSlug: 'sales' })],
+    contacts: [],
+    requests: 0,
+    audit: [],
+    failing: new Set(['messagingSnapshot:sales']),
+  };
+  await openRequests(fixture);
+  expect(pairingStep()).not.toBeNull();
+  expect(host.textContent).toContain(zhTranslate('team.requests.pairingUnread'));
+
+  fixture.failing = new Set();
+  await click('[data-pairing-policy-retry]');
+  expect(host.textContent).not.toContain(zhTranslate('team.requests.pairingUnread'));
+  expect(pairingStep()).not.toBeNull();
+});
+
+it('offers a retry instead of nothing when no pairing state can be read', async () => {
+  const fixture: Fixture = {
+    bindings: [connection()],
+    contacts: [],
+    requests: 0,
+    audit: [],
+    failing: new Set(['messagingSnapshot:support']),
+  };
+  await openRequests(fixture);
+  expect(pairingStep()).toBeNull();
+  expect(host.querySelector('[data-pairing-policy-retry]')).not.toBeNull();
+
+  fixture.failing = new Set(['messagingConnections']);
+  await click('[data-pairing-policy-retry]');
+  expect(host.querySelector('[data-pairing-policy-retry]')).not.toBeNull();
+
+  fixture.failing = new Set();
+  fixture.policy = { restricted: true, revision: 1 };
+  await click('[data-pairing-policy-retry]');
+  expect(host.textContent).toContain(zhTranslate('team.requests.waiting'));
+
+  fixture.failing = new Set(['messagingSnapshot:support']);
+  await wire.changed();
+  expect(host.textContent).toContain(zhTranslate('team.requests.waiting'));
+});
+
+it('offers 新建 Bot only to members the Host lets create one', async () => {
+  const open = async (permissions: string[]): Promise<void> => {
+    const call = vi.fn<BridgeCall>(async (method) => {
+      if (method === 'teamMode')
+        return {
+          ok: true,
+          value: {
+            ...fakeTeamMode({ kind: 'member', humanId: 'ann', permissions }),
+            enabled: true,
+          },
+        };
+      return { ok: true, value: [] };
+    });
+    await act(async () => root.unmount());
+    root = createRoot(host);
+    await openOverview(call);
+    await click('[data-team-nav="bots"]');
+  };
+  await open(['bots.createPublic']);
+  expect(host.textContent).toContain(zhTranslate('team.workbench.bots.empty'));
+  expect(host.querySelector('[data-team-next-step="here"]')).toBeNull();
+  await open(['bots.createPrivate']);
+  expect(host.querySelector('[data-team-next-step="here"]')).not.toBeNull();
 });
 
 it('offers Bot creation from an empty Bot list instead of looping back to the overview', async () => {

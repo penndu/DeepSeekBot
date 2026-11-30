@@ -3,12 +3,6 @@
     "packages/core/src/messaging/defaults.ts": {
       "messaging -> runtime": 1
     },
-    "packages/core/src/messaging/dsh-im.ts": {
-      "messaging -> features/messaging": 2
-    },
-    "packages/core/src/messaging/member-admission.ts": {
-      "messaging -> runtime": 1
-    },
     "packages/core/src/messaging/outbound.ts": {
       "messaging -> runtime": 1
     }

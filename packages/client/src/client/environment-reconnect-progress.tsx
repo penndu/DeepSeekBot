@@ -38,7 +38,7 @@ export function EnvironmentReconnect({
   t: BotHarnessTranslate;
 }): ReactElement | null {
   if (connection === undefined || connection.status === 'connected') return null;
-  if (connection.status === 'refused' && connection.code === 'sign-in-required') return null;
+  if (connection.status === 'refused' || connection.status === 'stopped') return null;
   if (isHostReconnecting(connection, hasRoster)) return <EnvironmentReconnectProgress t={t} />;
   if (onRetry === undefined) return null;
   return (
