@@ -103,6 +103,7 @@ export function createLocalComputerProvider(options: {
         ? {}
         : {
             detail: unsupportedLocalHost(platform, arch),
+            issue: { code: 'unsupported-host', platform, arch },
           }),
     }),
     status: async () => state,

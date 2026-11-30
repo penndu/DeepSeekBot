@@ -146,6 +146,7 @@ export type MessagingApp = MessagingAccount & {
   providerId: string;
   boundBotSlug?: string;
   bindingId?: string;
+  bindingRevision?: number;
 };
 
 export type { MessagingReadMode } from '@botharness/host-protocol/messaging-connections';
