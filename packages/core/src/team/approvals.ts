@@ -11,7 +11,7 @@ import { isDshGovernedTool } from '../workspaces/grant-execution.js';
 
 type ApprovalGate = boolean | 'host-owner';
 
-const HOST_OWNER_TOOLS = new Set(['connector_request']);
+const HOST_OWNER_TOOLS = new Set(['connector_request', 'im_connect']);
 
 function approvalGate(toolName: string): ApprovalGate {
   return HOST_OWNER_TOOLS.has(toolName) ? 'host-owner' : isDshGovernedTool(toolName);

@@ -42,7 +42,6 @@ export const compose = {
   Button: node('FilledButton'),
   FilledTonalButton: node('FilledTonalButton'),
   Icon: node('Icon'),
-  CircularProgressIndicator: node('CircularProgressIndicator'),
   LoadingIndicator: node('LoadingIndicator'),
   Checkbox: node('Checkbox'),
   RadioButton: node('RadioButton'),

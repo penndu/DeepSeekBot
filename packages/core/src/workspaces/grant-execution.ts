@@ -400,6 +400,7 @@ const BOT_TOOL_NAMES = new Set([
   'bridge_group_policy_set',
   'connector_catalog',
   'connector_request',
+  'im_connect',
   'bridge_thread_policy_list',
   'bridge_thread_policy_set',
   'bridge_attachment_save',

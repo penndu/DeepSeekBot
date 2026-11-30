@@ -25,6 +25,11 @@ export interface ComputerRuntimeRunner {
 export interface ComputerRuntimeProbe {
   readonly available: boolean;
   readonly detail?: string;
+  readonly issue?: {
+    readonly code: 'unsupported-host';
+    readonly platform: string;
+    readonly arch: string;
+  };
 }
 
 export type ComputerState = 'absent' | 'stopped' | 'running' | 'failed';
