@@ -1,3 +1,5 @@
+import { approvalSummaryTool } from '@botharness/host-client/requests';
+import { connectorPreviewSubject } from '@botharness/host-client/shared/connector-action';
 import { connectorActionApps } from '@botharness/host-protocol/connector-action';
 import { connectorRequestView } from '@botharness/host-client/shared/connector-request';
 import { botCreateArgs } from './bot-create-approval.js';
@@ -44,6 +46,16 @@ export function toolApprovalText(
         ? 'approval.approved'
         : 'approval.ruleSaved',
   );
+}
+
+export function approvalSummaryText(
+  item: { kind: string; summary: string },
+  t: BotHarnessTranslate,
+): string {
+  const tool = item.kind === 'tool-approval' ? approvalSummaryTool(item.summary) : undefined;
+  const app = tool === undefined ? undefined : connectorPreviewSubject(tool);
+  if (app === undefined) return item.summary;
+  return app === '' ? t('approval.preview.useApp') : t('approval.preview.use', { name: app });
 }
 
 export function toolApprovalReplyPreview(
