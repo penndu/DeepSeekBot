@@ -5,6 +5,7 @@ import type { Conversation } from '../../ui/chat/conversations';
 import { useDesignTheme } from '../../ui/design/theme';
 import { navigationBar, pinnedTabIcon } from '../../ui/design/tokens';
 import { useMounted } from '../../ui/mounted';
+import { avatarIconLift } from './avatar-icon-lift';
 import { PinnedAvatar } from './pinned-avatar';
 
 export type AvatarIcon = { uri: string; scale: number };
@@ -50,7 +51,12 @@ export function useAvatarIcons(conversation: Conversation | undefined, size: num
       style={{ position: 'absolute', left: -navigationBar.height * 4, top: 0 }}
     >
       {[plain, ringed].map((ref, index) => (
-        <View key={`${key}:${index}`} ref={ref.mount} collapsable={false}>
+        <View
+          key={`${key}:${index}`}
+          ref={ref.mount}
+          collapsable={false}
+          style={{ paddingBottom: avatarIconLift() }}
+        >
           <PinnedAvatar
             conversation={conversation}
             size={size}

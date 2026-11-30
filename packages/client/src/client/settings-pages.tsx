@@ -1,4 +1,4 @@
-import { useId, type ReactElement, type ReactNode } from 'react';
+import { Fragment, useId, type ReactElement, type ReactNode } from 'react';
 import * as stylex from '@stylexjs/stylex';
 
 import { ChipTabs } from './ds/chip-tabs.js';
@@ -10,15 +10,25 @@ import { settingsSectionIcon } from './settings-catalog.js';
 export interface SettingsPage {
   readonly labelKey: BotHarnessKey;
   readonly tabs: readonly [string, ...string[]];
+  readonly stacked?: true;
 }
 
 export const SETTINGS_PAGES: readonly SettingsPage[] = [
   { labelKey: 'remoteHosts.settings.models', tabs: ['model-presets', 'model-providers'] },
+  {
+    labelKey: 'botSettings.section.imApps',
+    tabs: ['im-apps', 'im-defaults', 'im-collaboration'],
+    stacked: true,
+  },
 ];
 
 interface Row {
   readonly id: string;
   readonly label: string;
+}
+
+export function settingsPageStacked(id: string): boolean {
+  return SETTINGS_PAGES.some((page) => page.stacked === true && page.tabs.includes(id));
 }
 
 export function settingsPageTabs<T extends Row>(id: string, rows: readonly T[]): readonly T[] {
@@ -48,16 +58,24 @@ export function SettingsTabs({
   active,
   label,
   onSelect,
-  children,
+  render,
 }: {
   tabs: readonly Row[];
   active: string;
   label: string;
   onSelect(id: string): void;
-  children: ReactNode;
+  render(id: string): ReactNode;
 }): ReactElement {
   const id = useId();
-  if (tabs.length < 2) return <>{children}</>;
+  if (settingsPageStacked(active))
+    return (
+      <div {...stylex.props(styles.page)}>
+        {tabs.map((tab) => (
+          <Fragment key={tab.id}>{render(tab.id)}</Fragment>
+        ))}
+      </div>
+    );
+  if (tabs.length < 2) return <>{render(active)}</>;
   return (
     <div {...stylex.props(styles.page)}>
       <div data-settings-tabs="">
@@ -74,7 +92,7 @@ export function SettingsTabs({
         />
       </div>
       <div role="tabpanel" id={`${id}-${active}-panel`} aria-labelledby={`${id}-${active}`}>
-        {children}
+        {render(active)}
       </div>
     </div>
   );

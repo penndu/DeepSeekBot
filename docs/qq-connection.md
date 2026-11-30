@@ -1,5 +1,13 @@
 # Connect a Bot to QQ groups
 
+## Connect QQ from a conversation
+
+1. In a private chat with your Bot, ask it to connect a QQ group. Open **Connect QQ** on the card, or go to desktop **Settings → IM Bots → QQ**.
+2. Scan with QQ to create and bind a bot. To use an existing Tencent application, choose **Manual setup** in Settings, enter its App ID and App Secret in the form, and bind the connected app to your Bot.
+3. Add the QQ bot to the group and @mention it in QQ. Open **External identities**, select the received group, and choose whether to sync it to a Tobs Group Channel.
+
+If setup fails, check the account in **Settings → IM Bots → QQ**. If it still fails, export a diagnostics bundle and attach it when reporting the issue.
+
 Use a **QQ Bot application authorized through Tencent's official platform**. This path connects a PersonaBot to an application that has joined a QQ group. Start with one application, one Bot and a dedicated test group.
 
 This is the development slice tracked by [#1152](https://github.com/BotHarness/BotHarness/issues/1152). It requires the qualified Provider selected by `scripts/dev-im-provider.mjs`; an arbitrary dsh-im installation does not provide its checked contract. Public release and the remaining [QQ capabilities](https://github.com/BotHarness/BotHarness/issues/1149) have separate delivery records.

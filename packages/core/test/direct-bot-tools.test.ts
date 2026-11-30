@@ -234,7 +234,7 @@ describe('direct Bot tool runner', () => {
             !TURN_ONLY_BOT_TOOLS.has(name) &&
             !PRIVATE_INPUT_TOOLS.has(name) &&
             !TAKEOVER_TOOLS.has(name) &&
-            !CONNECTOR_TOOLS.has(name),
+            (!CONNECTOR_TOOLS.has(name) || name === 'connector_catalog' || name === 'im_connect'),
         )
         .sort(),
     );

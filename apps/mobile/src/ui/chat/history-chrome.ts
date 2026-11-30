@@ -2,7 +2,7 @@ import { useCallback, useLayoutEffect, useRef, useState, useSyncExternalStore } 
 import { AccessibilityInfo, type NativeScrollEvent } from 'react-native';
 import { useSharedValue, withTiming } from 'react-native-reanimated';
 
-import { tabChrome } from '../design/tokens';
+import { scrollChrome, tabChrome } from '../design/tokens';
 import { useSystemReducedMotion } from '../primitives/use-system-reduced-motion';
 import { chromeScroll, chromeShown, useTabChrome, type ChromeScroll } from '../shell/tab-chrome';
 import type { HistoryChrome } from './history-chrome-context';
@@ -22,6 +22,17 @@ export function historyDistance(
   const offset = event.contentOffset.y + (inverted ? 0 : top);
   const distance = inverted ? offset : end - offset;
   return { distance: Math.min(end, Math.max(0, distance)), end };
+}
+
+export function historyScroll(
+  previous: ChromeScroll,
+  distance: number,
+  end: number,
+  resized: boolean,
+): ChromeScroll {
+  return resized && distance > scrollChrome.top
+    ? { ...previous, last: distance }
+    : chromeScroll(previous, distance, end);
 }
 
 let reader = false;
@@ -64,6 +75,7 @@ export function useHistoryChrome({
   const reader = useScreenReader();
   const hidden = useSharedValue(0);
   const state = useRef<ChromeScroll>(chromeShown);
+  const viewport = useRef<number | undefined>(undefined);
   const [hiddenNow, setHiddenNow] = useState(false);
   const active = enabled && chrome !== undefined && !reader;
   const move = useCallback(
@@ -90,7 +102,13 @@ export function useHistoryChrome({
       if (!active) return;
       const { distance, end } = historyDistance(event, inverted);
       const was = state.current.hidden;
-      state.current = chromeScroll(state.current, distance, end);
+      state.current = historyScroll(
+        state.current,
+        distance,
+        end,
+        event.layoutMeasurement.height !== viewport.current,
+      );
+      viewport.current = event.layoutMeasurement.height;
       if (state.current.hidden !== was) move(state.current.hidden);
     },
     [active, inverted, move],
