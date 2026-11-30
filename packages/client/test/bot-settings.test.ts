@@ -236,8 +236,10 @@ it('leads every sidebar section with its own glyph and keeps the label as the na
     '环境外观',
     'companions',
     ...ids
-      .filter((id) => !DEVICE_SETTINGS_SECTIONS.has(id) && id !== 'browser')
-      .map((id) => (id === 'computer' ? '电脑与浏览器' : id)),
+      .filter(
+        (id) => !DEVICE_SETTINGS_SECTIONS.has(id) && id !== 'browser' && id !== 'model-providers',
+      )
+      .map((id) => (id === 'computer' ? '电脑与浏览器' : id === 'model-presets' ? '模型' : id)),
   ]);
   const glyphs = buttons.map((button) => {
     const icon = button.firstElementChild;
@@ -245,7 +247,7 @@ it('leads every sidebar section with its own glyph and keeps the label as the na
     expect(icon?.querySelector('svg')).not.toBeNull();
     return icon?.innerHTML;
   });
-  expect(new Set(glyphs).size).toBe(ids.length);
+  expect(new Set(glyphs).size).toBe(ids.length - 1);
   expect(current()).toBe('general');
 });
 
@@ -562,15 +564,15 @@ it('limits App preferences navigation and section mounting to Client-local owner
   expect(rendered.at(-1)).toMatchObject({ id: 'models', clientOnly: false });
 });
 
-it('keeps Model Presets directly below Models and runtime', () => {
+it('lists Models once, above Models and runtime', () => {
   const settings = new BotSettings();
   mount(settings, [
-    { id: 'model-presets', order: 11, label: '模型预设' },
     { id: 'models', order: 10, label: '模型与运行' },
     { id: 'model-providers', order: 9, label: '模型提供商' },
+    { id: 'model-presets', order: 8, label: '模型预设' },
   ]);
   act(() => settings.open('model-presets'));
-  expect(navLabels()).toEqual(['环境外观', '模型提供商', '模型与运行', '模型预设']);
+  expect(navLabels()).toEqual(['环境外观', '模型', '模型与运行']);
   expect(shownSection()).toBe('model-presets');
 });
 
@@ -977,19 +979,20 @@ it('opens About from the old Plugins page id', () => {
   expect(shownSection()).toBe('about');
 });
 
-it('shows Model providers above Models & execution and hides it from members without permission', () => {
-  const row = { id: 'model-providers', label: '模型提供商', order: 9 };
+it('hides Model providers from members without permission', () => {
+  const rows = [
+    ...ROWS,
+    { id: 'model-presets', label: '模型配置', order: 8 },
+    { id: 'model-providers', label: '模型提供商', order: 9 },
+  ];
   const settings = new BotSettings();
-  act(() => settings.open());
-  mount(settings, [...ROWS, row]);
-  expect(document.body.textContent?.indexOf('模型提供商')).toBeGreaterThan(-1);
-  expect(document.body.textContent?.indexOf('模型提供商')).toBeLessThan(
-    document.body.textContent?.indexOf('模型与运行') ?? -1,
-  );
+  act(() => settings.open('model-presets'));
+  mount(settings, rows);
+  expect(document.body.textContent).toContain('模型提供商');
   member = true;
-  mount(settings, [...ROWS, row]);
+  mount(settings, rows);
   expect(document.body.textContent).not.toContain('模型提供商');
   canManageProviders = true;
-  mount(settings, [...ROWS, row]);
+  mount(settings, rows);
   expect(document.body.textContent).toContain('模型提供商');
 });

@@ -386,7 +386,7 @@ export function registerModelSettingsSections(
       {
         name: 'botharness.settings.section',
         id: BOT_SETTINGS_SECTIONS.modelPresets,
-        order: 11,
+        order: 8,
         label: () => t('botSettings.section.modelPresets'),
         locale: LOCALE_NS,
         inject: () => ({ call, actions }),
