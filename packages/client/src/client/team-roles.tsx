@@ -186,7 +186,7 @@ export function RolesSection({
   );
 }
 
-function RoleDialog({
+export function RoleDialog({
   call,
   t,
   role,

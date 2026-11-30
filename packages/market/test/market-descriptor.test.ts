@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { MAX_DESCRIPTOR_BYTES, parseBotDescriptor } from '../../core/src/marketplace/descriptor.js';
+import { MAX_DESCRIPTOR_BYTES, parseBotDescriptor } from '../../core/src/bots/descriptor.js';
 import { createMarket, fakeRepository, submit } from './market-harness.js';
 
 describe('bot.json descriptor', () => {

@@ -2,7 +2,7 @@ import {
   BOT_DESCRIPTOR_PATH,
   MAX_DESCRIPTOR_BYTES,
   parseBotDescriptor,
-} from '../../core/src/marketplace/descriptor.js';
+} from '../../core/src/bots/descriptor.js';
 import { removeMarketAvatar } from './avatars.js';
 import { removeUploadedSkill } from './skill-uploads.js';
 import type { D1Database } from './d1.js';

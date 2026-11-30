@@ -11,7 +11,7 @@ import {
 } from './bot-zip.js';
 import type { PersonaBotRegistry } from './registry.js';
 import { ZipArchiveError } from './zip-archive.js';
-import { parseBotDescriptor } from '../marketplace/descriptor.js';
+import { parseBotDescriptor } from './descriptor.js';
 
 export const BOT_ZIP_EXPORT_PATH = '/api/botharness/bot-zip';
 export const BOT_ZIP_IMPORT_PATH = '/api/botharness/bot-zip/import';
