@@ -113,9 +113,8 @@ export const floatingToolbar = {
   height: 48,
   icon: 24,
   avatar: 32,
-  offset: 16,
-  inset: 12,
-  padding: 8,
+  margin: 8,
+  padding: 4,
 } as const;
 export const pinnedTabIcon = { captureDelays: [300, 1500] } as const;
 export const materialIconButton = {

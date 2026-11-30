@@ -44,6 +44,8 @@ Amended by #5255 (Human decision, 2026-11-25; supersedes the push style of #5109
 
 Amended by #5254 (Human decision, 2026-11-25): switching tabs is instant on both platforms; the iOS snapshot cross-fade and the Android fade through are removed. The Sessions tab stays opt-in behind the Settings switch, off by default, so the bar shows four tabs until it is turned on; the stored order keeps its place.
 
+Amended by #5842 (Human decision, 2026-11-30): the Android tab bar is a flat 56dp tonal pill with no strip behind it, so the list is visible around it, and no tab flashes a name. It replaces the 64dp `HorizontalFloatingToolbar` on a page-coloured strip and the Android name pill; iOS is unchanged.
+
 Why: creation has the appropriate platform control and keeps selection, Back and authority with the existing navigator and target.
 
 Enforced by: [bottom-navigation.test.tsx](../../apps/mobile/test/bottom-navigation.test.tsx), [native-tab-bar.test.tsx](../../apps/mobile/test/native-tab-bar.test.tsx), [navigation-material.test.tsx](../../apps/mobile/test/navigation-material.test.tsx), [creation-menu-items.test.tsx](../../apps/mobile/test/creation-menu-items.test.tsx), [creation-fab-menu-android.test.tsx](../../apps/mobile/test/creation-fab-menu-android.test.tsx), [channel-creation-screen.test.tsx](../../apps/mobile/test/channel-creation-screen.test.tsx), [prepare-creation.test.ts](../../apps/mobile/test/prepare-creation.test.ts) and [cloud-create-channel-screen.test.tsx](../../apps/mobile/test/cloud-create-channel-screen.test.tsx).

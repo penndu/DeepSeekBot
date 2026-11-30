@@ -2,13 +2,13 @@ import { Platform, StyleSheet } from 'react-native';
 import Animated, { useAnimatedStyle } from 'react-native-reanimated';
 import { EdgeFade } from '../chat/header-chrome';
 import { useDesignTheme } from '../design/theme';
-import { island, space } from '../design/tokens';
+import { space } from '../design/tokens';
 import { useTabChrome } from './tab-chrome';
 
 export function ListEdgeFades() {
   const theme = useDesignTheme();
   const chrome = useTabChrome();
-  const band = chrome?.islandTop ?? 0;
+  const band = Platform.OS === 'android' ? 0 : (chrome?.islandTop ?? 0);
   const bottom = useAnimatedStyle(() => ({ opacity: 1 - (chrome?.hidden.value ?? 0) }));
   return (
     <>
@@ -21,7 +21,6 @@ export function ListEdgeFades() {
             cover={band}
             solid={0}
             color={theme.color.base}
-            {...(Platform.OS === 'android' ? { shape: island.fade } : {})}
           />
         </Animated.View>
       ) : null}
