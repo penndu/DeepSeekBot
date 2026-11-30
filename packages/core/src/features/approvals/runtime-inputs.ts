@@ -157,20 +157,22 @@ export function createRuntimeInputs(ports: RuntimeInputPorts) {
     if (target === undefined) return origin;
     const reply = connectorStatusReply(owner.botSlug, channel, target);
     if (reply === undefined) return origin;
+    const current = () =>
+      !ports.closed() &&
+      ports.turnSources.get(owner.botSlug) === turn &&
+      turn.steeredChannelIds.size === 0 &&
+      currentSource().reply?.sourceEventId === target.sourceEventId;
     let queued = Promise.resolve();
     return {
       ...origin,
       replyToOrigin(id, body) {
-        if (
-          ports.turnSources.get(owner.botSlug) === turn &&
-          turn.steeredChannelIds.size === 0 &&
-          currentSource().reply?.sourceEventId === target.sourceEventId
-        ) {
-          const delivery = queued.then(() => reply(id, body));
-          queued = delivery.catch(() => {});
-          return delivery;
-        }
-        return undefined;
+        if (!current()) return undefined;
+        const delivery = queued.then(() => {
+          if (!current()) throw new Error('Connector request origin is no longer live');
+          return reply(id, body);
+        });
+        queued = delivery.catch(() => {});
+        return delivery;
       },
     };
   }

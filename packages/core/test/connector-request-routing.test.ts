@@ -720,16 +720,22 @@ it('delivers the real Lark answer after an access status and Routing Group fallb
   }
 });
 
-it.each(['persistent', 'deny'] as const)(
-  'settles %s while the first Lark status is stalled and preserves status order',
-  async (choice) => {
+it.each([
+  { choice: 'persistent', keepTurn: false },
+  { choice: 'deny', keepTurn: true },
+  { choice: 'deny', keepTurn: false },
+] as const)(
+  'settles $choice with a stalled Lark status (turn kept live: $keepTurn)',
+  async ({ choice, keepTurn }) => {
     const state = await fixture();
-    const { bridge, core } = state;
+    const { bridge, core, model } = state;
     const lark = await connectLarkApprovalFixture(core, {
       ordinaryRole: true,
       recordReplies: true,
     });
     const provider = Promise.withResolvers<void>();
+    const resumeModel = Promise.withResolvers<void>();
+    const notices = vi.spyOn(core.externalMessaging, 'replyNotice');
     lark.replies.mockImplementationOnce(async () => {
       await provider.promise;
       throw new MessagingProviderError('Fixture send failed', 'not-started');
@@ -740,21 +746,27 @@ it.each(['persistent', 'deny'] as const)(
       await lark.text('Check the inbox');
       const { channelId, messageId, sessionId } = await ownerCard(core);
       await vi.waitFor(() => expect(replies()).toEqual([sent]));
+      if (keepTurn) model.beforeCall = () => resumeModel.promise;
       expect(await bridge(owner).connectorRequestDecide({ channelId, messageId, choice })).toEqual({
         ok: true,
         value: { accepted: true },
       });
       await vi.waitFor(() => expectGrant(state, sessionId, choice));
       expect(replies()).toEqual([sent]);
+      if (!keepTurn) await core.runtime.whenIdle();
       provider.resolve();
-      if (choice === 'deny')
+      await vi.waitFor(() => expect(notices.mock.settledResults[0]?.type).toBe('rejected'));
+      if (keepTurn)
         await vi.waitFor(() =>
           expect(replies()).toEqual([sent, 'The Owner declined. I can’t access the account.']),
         );
+      else expect(replies()).toEqual([sent]);
+      resumeModel.resolve();
       await core.runtime.whenIdle();
       expectGrant(state, sessionId, choice);
     } finally {
       provider.resolve();
+      resumeModel.resolve();
       await core.runtime.stopBot?.('ada');
     }
   },
