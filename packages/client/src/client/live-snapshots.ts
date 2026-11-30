@@ -269,56 +269,40 @@ export function createCompanionSource(
     const events = new EventTarget();
     let state = 0;
     let lastEventId = '';
-    let fallback: EventSource | undefined;
-    const openFallback = () => {
-      if (state === 2 || fallback !== undefined || typeof EventSource === 'undefined') return;
-      const query = new URL(url, 'http://localhost').searchParams;
-      if (lastEventId) query.set('resume', lastEventId);
-      const source = new EventSource(url.split('?')[0] + '?' + query.toString());
-      fallback = source;
-      for (const type of ['baseline', 'selection', 'activity', 'message'] as const) {
-        source.addEventListener(`companion/${type}`, (event) => {
-          if (source !== fallback || !(event instanceof MessageEvent)) return;
-          publish({ type, value: event.data, id: event.lastEventId || lastEventId });
-        });
-      }
-      source.addEventListener('error', () => {
-        if (source !== fallback) return;
-        state = source.readyState;
-        events.dispatchEvent(new Event('error'));
-      });
-    };
-    const grace = setTimeout(openFallback, 10_000);
     const publish = (frame: CompanionLiveFrame): void => {
       if (state === 2) return;
       if (frame.id !== undefined) lastEventId = frame.id;
       state = 1;
       events.dispatchEvent(new MessageEvent(`companion/${frame.type}`, { data: frame.value }));
     };
-    const interrupted = (): void => {
+    const interrupted = (closed: boolean): void => {
       if (state === 2) return;
-      if (typeof EventSource !== 'undefined') {
-        openFallback();
-        return;
-      }
-      state = 0;
+      state = closed ? 2 : 0;
       events.dispatchEvent(new Event('error'));
     };
-    const stop = supervised<CompanionLiveFrame>(
-      remote,
-      name,
-      (signal) => namespace().followCompanion(resume, lastEventId, signal),
+    const stream = new RemoteSnapshotStream<CompanionLiveFrame, CompanionLiveFrame>(
+      remote.$stream<CompanionLiveFrame>({
+        name,
+        open: (signal) => namespace().followCompanion(resume, lastEventId, signal),
+        ended: (accepted) =>
+          accepted
+            ? new RemoteStreamCarrierError(`${name} ended without a terminal result`)
+            : new Error(`${name} ended before its baseline`),
+        carrierFailed: () => interrupted(false),
+      }),
       {
-        replace(frame) {
-          clearTimeout(grace);
-          fallback?.close();
-          fallback = undefined;
-          publish(frame);
-        },
+        name,
+        isSnapshot: (frame): frame is CompanionLiveFrame => frame.type === 'baseline',
+        replace: publish,
         update: publish,
-        interrupted,
+        failed: (error) => {
+          if (state === 2) return;
+          reportFailure('live-stream-failed', `${name} failed`, error);
+          interrupted(true);
+        },
       },
     );
+    stream.start();
     return {
       get readyState() {
         return state;
@@ -326,10 +310,7 @@ export function createCompanionSource(
       addEventListener: (type, listener) => events.addEventListener(type, listener),
       close() {
         state = 2;
-        clearTimeout(grace);
-        fallback?.close();
-        fallback = undefined;
-        stop();
+        void stream.dispose();
       },
     };
   };

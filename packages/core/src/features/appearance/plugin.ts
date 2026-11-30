@@ -22,6 +22,7 @@ import { personaBotActivitySnapshot } from '../../state/bot-state.js';
 import type { BotHarnessCore } from '../../plugin-types.js';
 import type { CoreOptions } from '../../plugin-types.js';
 import type { HostFetchConnection } from '../../plugin-types.js';
+import { isAuthenticatedOwner } from '../../humans/owner-compat.js';
 
 export function createCompanion({
   options,
@@ -145,6 +146,53 @@ export function createBotModes(
   };
 }
 
+export function mountAppearanceControlRoute(
+  ctx: Context,
+  connection: HostFetchConnection & Pick<HostConnectionHandle, 'admit'>,
+) {
+  return ctx.effect(() => {
+    const control = createAppearanceControl();
+    const lifetime = new AbortController();
+    const off = connection.fetch.register({
+      path: APPEARANCE_CONTROL_PATH,
+      methods: ['GET', 'POST'],
+      requestBody: 'buffered',
+      fetch: async (request) => {
+        const headers = request.headers;
+        const admission = connection.admit({ headers });
+        if ('rejection' in admission) return new Response(null, { status: admission.rejection });
+        const { peer } = admission;
+        const {
+          id,
+          principal,
+          signal = lifetime.signal,
+        }: { id: string; principal?: unknown; signal?: AbortSignal } = peer;
+        if (principal === undefined && !isAuthenticatedOwner(peer, connection))
+          return new Response(null, { status: 403 });
+        const key = createHash('sha256')
+          .update(id)
+          .update('\0')
+          .update(headers.get('cookie') ?? '')
+          .digest('hex');
+        return control.fetch(request, {
+          key,
+          signal,
+          isCurrent: () => {
+            if (signal.aborted) return false;
+            const current = connection.admit({ headers });
+            return 'peer' in current && current.peer === peer;
+          },
+        });
+      },
+    });
+    return async () => {
+      control.dispose();
+      lifetime.abort();
+      await off();
+    };
+  }, 'botharness: explicit Client-local appearance control');
+}
+
 export function mountDesktopRoutes(
   ctx: Context,
   connectionCtx: Context,
@@ -199,39 +247,7 @@ export function mountDesktopRoutes(
       fetch: setup.fetch,
     });
   }, 'botharness: desktop window zoom setup after quit');
-  connectionCtx.effect(() => {
-    const control = createAppearanceControl();
-    const off = connection.fetch.register({
-      path: APPEARANCE_CONTROL_PATH,
-      methods: ['GET', 'POST'],
-      requestBody: 'buffered',
-      fetch: async (request) => {
-        const headers = request.headers;
-        const admission = connection.admit({ headers });
-        if ('rejection' in admission) return new Response(null, { status: admission.rejection });
-        const { peer } = admission;
-        if (peer.principal.kind !== 'owner') return new Response(null, { status: 403 });
-        const key = createHash('sha256')
-          .update(peer.id)
-          .update('\0')
-          .update(headers.get('cookie') ?? '')
-          .digest('hex');
-        return control.fetch(request, {
-          key,
-          signal: peer.signal,
-          isCurrent: () => {
-            if (peer.signal.aborted) return false;
-            const current = connection.admit({ headers });
-            return 'peer' in current && current.peer === peer;
-          },
-        });
-      },
-    });
-    return async () => {
-      control.dispose();
-      await off();
-    };
-  }, 'botharness: explicit Client-local appearance control');
+  mountAppearanceControlRoute(connectionCtx, connection);
   connectionCtx.effect(() => {
     const desktopWindow = createDesktopWindowReveal({
       log: (phase, detail) => ctx.logger.info('desktop-window %j', { phase, ...detail }),

@@ -1,6 +1,8 @@
 const tickDelay = () => 1800 + Math.random() * 400;
 
-export function createAppearancePollTick(signal: AbortSignal): { wait(): Promise<void> } {
+export function createAppearancePollTick(signal: AbortSignal): {
+  wait(delay?: number): Promise<void>;
+} {
   let worker: Worker | undefined;
   let workerUnavailable = false;
   let complete: (() => void) | undefined;
@@ -19,7 +21,7 @@ export function createAppearancePollTick(signal: AbortSignal): { wait(): Promise
   signal.addEventListener('abort', abort, { once: true });
 
   return {
-    async wait() {
+    async wait(delay = tickDelay()) {
       if (signal.aborted) return;
       if (!workerUnavailable && !worker) {
         try {
@@ -44,7 +46,6 @@ export function createAppearancePollTick(signal: AbortSignal): { wait(): Promise
       }
       await new Promise<void>((resolve) => {
         complete = resolve;
-        const delay = tickDelay();
         try {
           if (worker) {
             worker.postMessage(delay, []);

@@ -131,6 +131,12 @@ function mountClientLive(
       .then(
         () => {
           if (disposed) return;
+          const companion = createCompanionSource(ctx.remote, () => {
+            const mounted = namespace() as Partial<CompanionNamespace>;
+            if (mounted.followCompanion === undefined)
+              throw new Error('botharness live Remote is not mounted');
+            return mounted as CompanionNamespace;
+          });
           const uninstallTyped = installTypedLive(
             createTypedLive(ctx.remote, () => {
               const mounted = namespace();
@@ -138,6 +144,7 @@ function mountClientLive(
                 throw new Error('botharness live Remote is not mounted');
               return mounted as SnapshotNamespace;
             }),
+            () => setCompanionSource(companion),
           );
           const uninstallFollow = installChannelFollow(
             createChannelFollow(
@@ -150,14 +157,6 @@ function mountClientLive(
               },
               (channelId, request, signal) => loadJournalPage(call, channelId, request, signal),
             ),
-          );
-          setCompanionSource(
-            createCompanionSource(ctx.remote, () => {
-              const mounted = namespace() as Partial<CompanionNamespace>;
-              if (mounted.followCompanion === undefined)
-                throw new Error('botharness live Remote is not mounted');
-              return mounted as CompanionNamespace;
-            }),
           );
           uninstall = () => {
             setCompanionSource(undefined);

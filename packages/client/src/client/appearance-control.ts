@@ -18,6 +18,7 @@ export function mountAppearanceControl(owner: Appearance, wallpaper?: Wallpaper)
   const media = wallpaper ? createWallpaperControl(wallpaper) : undefined;
   const tick = createAppearancePollTick(abort.signal);
   let registration: { clientId: string; token: string } | undefined;
+  let retryDelay = 3000;
   const post = async (body: Record<string, unknown>, signal = abort.signal) => {
     const response = await fetch('./api/botharness/appearance-control', {
       method: 'POST',
@@ -26,10 +27,7 @@ export function mountAppearanceControl(owner: Appearance, wallpaper?: Wallpaper)
       headers: { 'content-type': 'application/json' },
       body: JSON.stringify(body),
     });
-    if (response.status === 401) {
-      abort.abort();
-      throw new AppearanceError('appearance-unauthorized');
-    }
+    if (response.status === 401) throw new AppearanceError('appearance-unauthorized');
     const result = object(await response.json());
     if (!response.ok) throw new AppearanceError(String(object(result.error).code));
     return result;
@@ -46,13 +44,19 @@ export function mountAppearanceControl(owner: Appearance, wallpaper?: Wallpaper)
           throw new Error('Invalid Client registration');
         registration = { clientId: value.clientId, token: value.token };
         const shortPoll = value.shortPoll === true;
-        let firstPoll = true;
+        let pollsSinceAck = 0;
+        let lastAcknowledgment = -Infinity;
         while (!abort.signal.aborted) {
-          if (shortPoll && !firstPoll) await tick.wait();
+          if (shortPoll && pollsSinceAck > 0) {
+            const sinceAck = performance.now() - lastAcknowledgment;
+            if (sinceAck >= 2000) await tick.wait();
+            else await tick.wait(pollsSinceAck === 1 ? 5 : sinceAck < 100 ? 25 : 100);
+          }
           if (abort.signal.aborted) break;
-          firstPoll = false;
+          pollsSinceAck++;
           const { command: raw } = await post({ action: 'poll', ...registration });
           if (abort.signal.aborted) return;
+          retryDelay = 3000;
           if (raw === null) continue;
           const command = object(raw);
           let result: unknown;
@@ -187,6 +191,8 @@ export function mountAppearanceControl(owner: Appearance, wallpaper?: Wallpaper)
               { action: 'reply', ...registration, requestId: command.id, result },
               delivery ? AbortSignal.any([abort.signal, delivery.abort.signal]) : abort.signal,
             );
+            pollsSinceAck = 0;
+            lastAcknowledgment = performance.now();
           } catch (error) {
             delivery?.abort.abort();
             throw error;
@@ -195,18 +201,11 @@ export function mountAppearanceControl(owner: Appearance, wallpaper?: Wallpaper)
           }
         }
       } catch {
+        registration = undefined;
         connections?.dispose();
         connections = undefined;
-        if (!abort.signal.aborted)
-          await new Promise<void>((resolve) => {
-            const done = () => {
-              clearTimeout(timer);
-              abort.signal.removeEventListener('abort', done);
-              resolve();
-            };
-            const timer = setTimeout(done, 3000);
-            abort.signal.addEventListener('abort', done, { once: true });
-          });
+        await tick.wait(retryDelay);
+        retryDelay = Math.min(retryDelay * 2, 60_000);
       }
     }
   };

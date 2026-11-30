@@ -8,6 +8,7 @@ import {
   SNAPSHOT_REMOTE_DESCRIPTORS,
 } from '../src/client/live-snapshots.js';
 import {
+  deferLiveFallback,
   installTypedLive,
   openRosterActivity,
   openSharedChannel,
@@ -110,7 +111,7 @@ it('consumes a baseline then increments through the Gateway snapshot stream', as
   expect(signals[0]!.aborted).toBe(true);
 });
 
-it('falls back to HTTP for an interrupted feed until its typed snapshot returns', async () => {
+it('gives roster and Activity their own typed streams and leaves only the Channel on the shared source', async () => {
   const sources: Events[] = [];
   class Events extends EventTarget {
     readyState = 1;
@@ -163,23 +164,12 @@ it('falls back to HTTP for an interrupted feed until its typed snapshot returns'
     expect(feed.readyState).toBe(1);
     activity!.interrupted();
     expect(feed.readyState).toBe(0);
-    expect(sources.at(-1)!.url).toBe('./api/botharness/stream?scope=activity');
-    sources
-      .at(-1)!
-      .dispatchEvent(new MessageEvent('activity/snapshot', { data: '{"revision":2}' }));
-    expect(feed.readyState).toBe(1);
 
     const live = openSharedChannel('./api/botharness/stream?channelId=c1&after=2');
-    expect(sources[0]!.closed).toBe(true);
-    expect(sources.at(-1)!.url).toBe(
-      './api/botharness/stream?channelId=c1&after=2&roster=1&activity=1',
-    );
-    activity!.snapshot('{"revision":3}');
-    expect(sources[1]!.closed).toBe(true);
-    expect(sources.at(-1)!.url).toBe('./api/botharness/stream?channelId=c1&after=2');
-    expect(snapshots).toEqual(['{"revision":1}', '{"revision":2}', '{"revision":3}']);
+    expect(sources).toHaveLength(1);
+    expect(sources[0]!.url).toBe('./api/botharness/stream?channelId=c1&after=2');
     live.close();
-    expect(sources.at(-1)!.closed).toBe(true);
+    expect(sources[0]!.closed).toBe(true);
 
     feed.close();
     expect(stopActivity).toHaveBeenCalledTimes(1);
@@ -189,6 +179,50 @@ it('falls back to HTTP for an interrupted feed until its typed snapshot returns'
     feed.close();
     unsubscribe();
     uninstall();
+    vi.unstubAllGlobals();
+  }
+});
+
+it('allows startup fallback until the first typed snapshot and leaves it closed after interruption', async () => {
+  const opened = vi.fn();
+  const closed = vi.fn();
+  class Events extends EventTarget {
+    readyState = 1;
+    close = closed;
+    constructor(url: string) {
+      super();
+      opened(url);
+    }
+  }
+  vi.stubGlobal('EventSource', Events);
+  const open = deferLiveFallback();
+  const ready = vi.fn();
+  let activity: Parameters<TypedLive['activity']>[0] | undefined;
+  const uninstall = installTypedLive(
+    {
+      roster: () => () => {},
+      activity(handlers) {
+        activity = handlers;
+        return () => {};
+      },
+    },
+    ready,
+  );
+  const subscription = openRosterActivity();
+  try {
+    expect(opened).not.toHaveBeenCalled();
+    open();
+    expect(opened).toHaveBeenCalledWith('./api/botharness/stream?scope=roster&activity=1');
+    activity!.snapshot('{}');
+    await settle();
+    expect(ready).toHaveBeenCalledOnce();
+    expect(closed).toHaveBeenCalledOnce();
+    activity!.interrupted();
+    expect(opened).toHaveBeenCalledTimes(1);
+  } finally {
+    subscription?.close();
+    uninstall();
+    open(false);
     vi.unstubAllGlobals();
   }
 });

@@ -1,0 +1,123 @@
+import { afterEach, expect, it, vi } from 'vitest';
+import { Appearance } from '../src/client/appearance.js';
+import { mountAppearanceControl } from '../src/client/appearance-control.js';
+
+afterEach(() => {
+  vi.unstubAllGlobals();
+  vi.useRealTimers();
+});
+
+it('registers again after HTTP authorization recovers and ignores responses in between', async () => {
+  vi.useFakeTimers();
+  vi.stubGlobal('location', { protocol: 'http:' });
+  let registrations = 0;
+  let delivered = false;
+  const calls: string[] = [];
+  const command = () => ({
+    id: 'read',
+    expiresAt: Date.now() + 8000,
+  });
+  vi.stubGlobal('fetch', async (_path: string, init: RequestInit) => {
+    const body = JSON.parse(String(init.body));
+    calls.push(body.action === 'register' ? 'register' : body.action + '/' + body.clientId);
+    if (body.action === 'register') {
+      registrations++;
+      if (registrations === 2) return Response.json({}, { status: 401 });
+      return Response.json({
+        clientId: registrations === 1 ? 'before' : 'after',
+        token: 'lease',
+        shortPoll: true,
+      });
+    }
+    if (body.action === 'poll' && body.clientId === 'before')
+      return Response.json({ command: command() }, { status: 401 });
+    if (body.action === 'poll') {
+      const result = delivered ? null : command();
+      delivered = true;
+      return Response.json({ command: result });
+    }
+    return Response.json({});
+  });
+  const stop = mountAppearanceControl(new Appearance(undefined, () => 'light'));
+  try {
+    await vi.advanceTimersByTimeAsync(2900);
+    expect(calls).toEqual(['register', 'poll/before']);
+    await vi.advanceTimersByTimeAsync(6000);
+    expect(calls).toEqual(['register', 'poll/before', 'register']);
+    await vi.advanceTimersByTimeAsync(150);
+    expect(calls.slice(0, 7)).toEqual([
+      'register',
+      'poll/before',
+      'register',
+      'register',
+      'poll/after',
+      'reply/after',
+      'poll/after',
+    ]);
+    expect(calls.filter((call) => call.startsWith('reply/'))).toEqual(['reply/after']);
+  } finally {
+    stop();
+  }
+});
+
+it('immediately renews a held poll when the Host omits short-poll support', async () => {
+  vi.useFakeTimers();
+  vi.stubGlobal('location', { protocol: 'http:' });
+  const calls: string[] = [];
+  let endFirst!: (value: Response) => void;
+  vi.stubGlobal('fetch', async (_path: string, init: RequestInit) => {
+    const body = JSON.parse(String(init.body));
+    calls.push(body.action);
+    if (body.action === 'register') {
+      expect(body.hold).toBe(false);
+      return Response.json({ clientId: 'old-host', token: 'lease' });
+    }
+    if (body.action === 'poll' && !endFirst)
+      return new Promise<Response>((resolve) => {
+        endFirst = resolve;
+      });
+    if (body.action === 'poll')
+      return new Promise<Response>((_resolve, reject) => {
+        init.signal?.addEventListener('abort', () => reject(new Error('Poll disposed')), {
+          once: true,
+        });
+      });
+    return Response.json({});
+  });
+  const stop = mountAppearanceControl(new Appearance(undefined, () => 'light'));
+  try {
+    await vi.advanceTimersByTimeAsync(0);
+    expect(calls).toEqual(['register', 'poll']);
+    endFirst(Response.json({ command: { id: 'read', expiresAt: Date.now() + 8000 } }));
+    await vi.advanceTimersByTimeAsync(0);
+    expect(calls).toEqual(['register', 'poll', 'reply', 'poll']);
+  } finally {
+    stop();
+  }
+});
+
+it('fetches another command promptly after an acknowledgment', async () => {
+  vi.useFakeTimers();
+  vi.stubGlobal('location', { protocol: 'http:' });
+  const replies: string[] = [];
+  let sent = 0;
+  vi.stubGlobal('fetch', async (_path: string, init: RequestInit) => {
+    const body = JSON.parse(String(init.body));
+    if (body.action === 'register')
+      return Response.json({ clientId: 'client', token: 'lease', shortPoll: true });
+    if (body.action === 'poll') {
+      sent++;
+      const id = sent === 1 ? '1' : sent === 3 ? '2' : undefined;
+      return Response.json({ command: id ? { id, expiresAt: Date.now() + 8000 } : null });
+    }
+    if (body.action === 'reply') replies.push(body.requestId);
+    return Response.json({});
+  });
+  const stop = mountAppearanceControl(new Appearance(undefined, () => 'light'));
+  try {
+    await vi.advanceTimersByTimeAsync(250);
+    expect(replies).toEqual(['1', '2']);
+  } finally {
+    stop();
+  }
+});
