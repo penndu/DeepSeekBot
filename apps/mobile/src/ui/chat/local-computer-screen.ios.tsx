@@ -13,6 +13,7 @@ import { KeyboardAvoidingView, useKeyboardState } from 'react-native-keyboard-co
 import type { LocalVideoInput } from '../../../../../packages/computer/src/local-video-contract';
 import { ComputerVideoKeyboard, remoteKeyboardAvailable } from './computer-video-keyboard';
 import { StatusBar } from 'expo-status-bar';
+import { statusBarOptions } from '../shell/status-bar-options';
 import { useSharedValue } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import {
@@ -243,7 +244,7 @@ export function LocalComputerScreen({ Legacy }: { Legacy: ComponentType }) {
   const Video = NativeLocalComputerVideo;
   const screenOptions = useMemo<NonNullable<ComponentProps<typeof Stack.Screen>['options']>>(
     () => ({
-      statusBarStyle: 'light',
+      ...statusBarOptions('dark'),
       headerShown: true,
       headerTransparent: true,
       headerStyle: {},
