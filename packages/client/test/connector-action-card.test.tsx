@@ -201,6 +201,23 @@ describe('connector action card', () => {
     }
   });
 
+  it('says a field has only invisible characters', async () => {
+    const view = await card(
+      message({
+        actions: [send({ fields: [{ key: 'body', values: [], hidden: true }] })],
+        omitted: 0,
+      }),
+    );
+    try {
+      expect(view.container.querySelector('[data-connector-action] dd')?.textContent).toBe(
+        'Only invisible characters',
+      );
+      expect(view.button('View the full call')).toBeDefined();
+    } finally {
+      await view.dispose();
+    }
+  });
+
   it('marks an address with unusual characters', async () => {
     const view = await card(
       message({

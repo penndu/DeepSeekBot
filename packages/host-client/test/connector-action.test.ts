@@ -85,7 +85,7 @@ describe('connector actions for every client', () => {
     expect(shown?.[1]).toBe('2026-12-01T09:00:00+08:00 – 2026-12-01T10:00:00Z');
     expect(
       connectorActionRows({ ...action, fields: [{ key: 'start', values: ['a'] }] }, 'en'),
-    ).toEqual([{ key: 'time', values: ['a'], omitted: 0, marked: [] }]);
+    ).toEqual([{ key: 'time', values: ['a'], omitted: 0, marked: [], hidden: false }]);
   });
 
   it('never turns an impossible date into another one', () => {
@@ -100,7 +100,7 @@ describe('connector actions for every client', () => {
     ])
       expect(
         connectorActionRows({ ...action, fields: [{ key: 'start', values: [impossible] }] }, 'en'),
-      ).toEqual([{ key: 'time', values: [impossible], omitted: 0, marked: [] }]);
+      ).toEqual([{ key: 'time', values: [impossible], omitted: 0, marked: [], hidden: false }]);
     expect(
       connectorActionRows(
         { ...action, fields: [{ key: 'start', values: ['2028-02-29T09:00:00Z'] }] },
@@ -165,6 +165,26 @@ describe('connector actions for every client', () => {
       expect(visibleInput(`a${hidden}b`)).toContain(code.toString(16));
     }
     expect(visibleInput('{\n  "to": "中文 ok"\n}')).toBe('{\n  "to": "中文 ok"\n}');
+  });
+
+  it('escapes unassigned ignorable characters and floods of combining marks', () => {
+    for (const code of [0x2065, 0xfff0, 0xe0002, 0xe0fff])
+      expect(visibleInput(String.fromCodePoint(code))).toContain(code.toString(16));
+    const flood = visibleInput('e' + '\u0301'.repeat(10));
+    expect(flood.match(/\p{M}/gu)).toHaveLength(4);
+    expect(flood).toBe('e' + '\u0301'.repeat(4) + '\\u0301'.repeat(6));
+  });
+
+  it('keeps a field with only invisible characters', () => {
+    expect(
+      approvalContent({
+        ...request,
+        connectorAction: {
+          actions: [{ ...action, fields: [{ key: 'body', values: [], hidden: true }] }],
+          omitted: 0,
+        },
+      })?.connectorAction?.actions[0]?.fields,
+    ).toEqual([{ key: 'body', values: [], hidden: true }]);
   });
 
   it('keeps marks of unusual addresses and drops impossible ones', () => {

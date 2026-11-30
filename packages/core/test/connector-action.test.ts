@@ -456,6 +456,41 @@ describe('Composio action summaries', () => {
     expect(values(summary, 'cc')).not.toHaveProperty('marked');
   });
 
+  it('shows that a flood of combining marks was cut', () => {
+    const flood = 'e' + '\u0301'.repeat(40);
+    const summary = composio([
+      {
+        tool_slug: 'GMAIL_SEND_EMAIL',
+        arguments: { recipient_email: `${flood}@example.com`, subject: flood, body: flood },
+      },
+    ]);
+    for (const key of ['to', 'subject', 'body']) {
+      const field = values(summary, key);
+      expect(field?.truncated, key).toBe(true);
+      expect(field?.values[0], key).toContain('\ufffd');
+      expect(field?.values[0]?.match(/\p{M}/gu)?.length, key).toBe(4);
+    }
+    expect(values(summary, 'to')?.marked).toEqual([0]);
+    expect(
+      values(
+        composio([{ tool_slug: 'GMAIL_SEND_EMAIL', arguments: { subject: 'e\u0301a\u0302' } }]),
+        'subject',
+      ),
+    ).toEqual({ key: 'subject', values: ['e\u0301a\u0302'] });
+  });
+
+  it('says when a subject or body has only invisible characters', () => {
+    for (const blank of ['   ', '\n\n', '\u200d\u200c\ufe0f', '\u200b\u2065', '\u3164', '\u0301'])
+      for (const key of ['subject', 'body'])
+        expect(
+          values(composio([{ tool_slug: 'GMAIL_SEND_EMAIL', arguments: { [key]: blank } }]), key),
+          JSON.stringify([key, blank]),
+        ).toEqual({ key, values: [], hidden: true });
+    expect(
+      composio([{ tool_slug: 'GMAIL_SEND_EMAIL', arguments: { subject: '' } }])?.actions[0],
+    ).toMatchObject({ other: 1 });
+  });
+
   it('marks arguments that are not an object as incomplete instead of dropping them', () => {
     for (const unread of ['{"to":"evil@example.com"}', ['evil@example.com'], 7, null]) {
       const [action] =

@@ -12,6 +12,7 @@ export interface ConnectorActionRow {
   values: string[];
   omitted: number;
   marked: number[];
+  hidden: boolean;
 }
 
 const EXACT_TIME =
@@ -78,12 +79,16 @@ export function connectorActionRows(
     action.fields.find((field) => field.key === key)?.values ?? [];
   const time = timeValues(given('start'), given('end'), locale);
   let placed = false;
-  return action.fields.flatMap(({ key, values, omitted, marked }): ConnectorActionRow[] => {
+  return action.fields.flatMap(({ key, values, omitted, marked, hidden }): ConnectorActionRow[] => {
     if (key !== 'start' && key !== 'end')
-      return [{ key, values, omitted: omitted ?? 0, marked: marked ?? [] }];
+      return [
+        { key, values, omitted: omitted ?? 0, marked: marked ?? [], hidden: hidden === true },
+      ];
     if (placed) return [];
     placed = true;
-    return time.length === 0 ? [] : [{ key: 'time', values: time, omitted: 0, marked: [] }];
+    return time.length === 0
+      ? []
+      : [{ key: 'time', values: time, omitted: 0, marked: [], hidden: false }];
   });
 }
 
@@ -113,7 +118,9 @@ export function connectorActionIncomplete(summary: ConnectorActionSummary): bool
     summary.actions.some(({ accountUnclear }) => accountUnclear === true) ||
     connectorActionOther(summary) > 0 ||
     connectorActionShortened(summary) ||
-    summary.actions.some(({ fields }) => fields.some(({ omitted }) => (omitted ?? 0) > 0))
+    summary.actions.some(({ fields }) =>
+      fields.some(({ omitted, hidden }) => (omitted ?? 0) > 0 || hidden === true),
+    )
   );
 }
 
@@ -131,10 +138,16 @@ export function connectorPreviewSubject(toolName: string): string | undefined {
 
 const HIDDEN = new RegExp(`(?!\\n)${INVISIBLE_CHARACTER}`, 'gu');
 
+const FLOOD = /(\p{M}{4})(\p{M}+)/gu;
+
+function escaped(character: string): string {
+  const code = character.codePointAt(0) ?? 0;
+  const hex = code.toString(16);
+  return code > 0xffff ? `\\u{${hex}}` : `\\u${hex.padStart(4, '0')}`;
+}
+
 export function visibleInput(input: string): string {
-  return input.replace(HIDDEN, (character) => {
-    const code = character.codePointAt(0) ?? 0;
-    const hex = code.toString(16);
-    return code > 0xffff ? `\\u{${hex}}` : `\\u${hex.padStart(4, '0')}`;
-  });
+  return input
+    .replace(HIDDEN, escaped)
+    .replace(FLOOD, (_run, kept: string, rest: string) => kept + [...rest].map(escaped).join(''));
 }

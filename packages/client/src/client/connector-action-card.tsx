@@ -87,6 +87,9 @@ function ActionRow({ row, t }: { row: ConnectorActionRow; t: BotHarnessTranslate
           ) : null}
         </bdi>
       ))}
+      {row.hidden ? (
+        <span {...stylex.props(styles.preview)}>{t('approval.action.hidden')}</span>
+      ) : null}
       {row.omitted === 0 ? null : (
         <span {...stylex.props(styles.preview)}>
           {t('approval.action.inFullCall', { count: String(row.omitted) })}

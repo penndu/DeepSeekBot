@@ -52,6 +52,7 @@ export function connectorActionLines(
           ...row.values.map((value, at) =>
             row.marked.includes(at) ? `${value} (${t.action.unusual})` : value,
           ),
+          ...(row.hidden ? [t.action.hidden] : []),
           ...(row.omitted === 0 ? [] : [t.action.inFullCall(row.omitted)]),
         ].join('\n'),
       })),

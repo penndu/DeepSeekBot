@@ -24,37 +24,46 @@ const MARK_RUN = 4;
 const INVISIBLE = new RegExp(INVISIBLE_CHARACTER, 'gu');
 const INVISIBLE_TEXT = new RegExp(`(?![\\u200c\\u200d\\ufe0f])${INVISIBLE_CHARACTER}`, 'gu');
 const MARKS = new RegExp(`(\\p{M}{${MARK_RUN}})\\p{M}+`, 'gu');
+const VISIBLE = /[^\s\u200c\u200d\ufe0f\ufffd\p{M}]/u;
 
-function plain(value: string, pattern: RegExp): string {
-  return value
-    .replace(/[\t\n\v\f\r\u0085\u2028\u2029\p{Zs}]+/gu, ' ')
-    .replace(pattern, '\ufffd')
-    .replace(MARKS, '$1')
-    .trim();
+interface Shown {
+  value: string;
+  truncated: boolean;
 }
 
-function shorten(value: string, limit: number): { value: string; truncated: boolean } {
+function plain(value: string, pattern: RegExp): Shown {
+  const clean = value
+    .replace(/[\t\n\v\f\r\u0085\u2028\u2029\p{Zs}]+/gu, ' ')
+    .replace(pattern, '\ufffd');
+  const shown = clean.replace(MARKS, '$1\ufffd');
+  return { value: shown.trim(), truncated: shown !== clean };
+}
+
+function shorten(value: string, limit: number): Shown {
   const points = [...value];
   return points.length <= limit
     ? { value, truncated: false }
     : { value: `${points.slice(0, limit).join('').trimEnd()}…`, truncated: true };
 }
 
-function line(value: string, limit = TEXT_LENGTH) {
-  return shorten(plain(value, INVISIBLE_TEXT), limit);
+function line(value: string, limit = TEXT_LENGTH): Shown {
+  const clean = plain(value, INVISIBLE_TEXT);
+  const short = shorten(clean.value, limit);
+  return { value: short.value, truncated: clean.truncated || short.truncated };
 }
 
-function opening(value: string): { value: string; truncated: boolean } {
+function opening(value: string): Shown {
   const rows = value
     .slice(0, BODY_SCAN)
     .split(/[\n\r\u0085\u2028\u2029]/u)
     .map((row) => plain(row, INVISIBLE_TEXT))
-    .filter((row) => row !== '');
-  const short = shorten(rows.slice(0, BODY_LINES).join('\n'), BODY_LENGTH);
-  const truncated = short.truncated || rows.length > BODY_LINES || value.length > BODY_SCAN;
+    .filter((row) => row.value !== '');
+  const head = rows.slice(0, BODY_LINES);
+  const short = shorten(head.map((row) => row.value).join('\n'), BODY_LENGTH);
+  const cut = short.truncated || rows.length > BODY_LINES || value.length > BODY_SCAN;
   return {
-    value: truncated && !short.truncated ? `${short.value}…` : short.value,
-    truncated,
+    value: cut && !short.truncated ? `${short.value}…` : short.value,
+    truncated: cut || head.some((row) => row.truncated),
   };
 }
 
@@ -80,12 +89,16 @@ function splitAddresses(value: string): string[] {
   return [...parts, current];
 }
 
-function addresses(value: string): string[] {
+function addresses(value: string): Shown[] {
   return splitAddresses(value).flatMap((entry) => {
-    const points = [...plain(entry, INVISIBLE)];
-    const chunks: string[] = [];
+    const clean = plain(entry, INVISIBLE);
+    const points = [...clean.value];
+    const chunks: Shown[] = [];
     for (let at = 0; at < points.length; at += ADDRESS_LENGTH)
-      chunks.push(points.slice(at, at + ADDRESS_LENGTH).join(''));
+      chunks.push({
+        value: points.slice(at, at + ADDRESS_LENGTH).join(''),
+        truncated: clean.truncated,
+      });
     return chunks;
   });
 }
@@ -156,7 +169,7 @@ function rootRank(name: string): number {
 
 class Fields {
   readonly #text = new Map<ConnectorActionFieldKey, ConnectorActionField>();
-  readonly #people = new Map<AddressKey, { rank: number; value: string }[]>();
+  readonly #people = new Map<AddressKey, (Shown & { rank: number })[]>();
   readonly #zones = new Set<string>();
   #hours: number | undefined;
   #minutes: number | undefined;
@@ -228,7 +241,7 @@ class Fields {
       return;
     }
     const list = this.#people.get(key) ?? [];
-    for (const person of people) list.push({ rank, value: person });
+    for (const person of people) list.push({ ...person, rank });
     this.#people.set(key, list);
   }
 
@@ -237,13 +250,14 @@ class Fields {
       if (this.#zones.has(raw)) return;
       this.#zones.add(raw);
     }
-    const shown = key === 'body' ? opening(raw) : line(raw);
-    if (shown.value === '') {
+    if (raw === '') {
       this.other++;
       return;
     }
+    const shown = key === 'body' ? opening(raw) : line(raw);
     const field = this.#text.get(key) ?? { key, values: [] };
-    field.values.push(shown.value);
+    if (VISIBLE.test(shown.value)) field.values.push(shown.value);
+    else field.hidden = true;
     if (shown.truncated) field.truncated = true;
     this.#text.set(key, field);
   }
@@ -258,6 +272,7 @@ class Fields {
       key,
       values,
       ...(omitted === 0 ? {} : { omitted }),
+      ...(people.some(({ truncated }) => truncated) ? { truncated: true } : {}),
       ...(marked.length === 0 ? {} : { marked }),
     };
   }
