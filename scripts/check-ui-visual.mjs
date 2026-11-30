@@ -203,6 +203,13 @@ async function clearFocus(page) {
   await page.evaluate(() => document.activeElement?.blur());
 }
 
+async function captureFocusState(page, options) {
+  await page.evaluate(
+    () => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done))),
+  );
+  return page.screenshot(options);
+}
+
 async function keyboardWalk(page) {
   const controls = await page.evaluateHandle(() =>
     [...document.querySelectorAll('[data-gallery-case] :is(button, input, [tabindex="0"])')].filter(
@@ -241,9 +248,9 @@ async function keyboardWalk(page) {
         };
       }, index);
       const capture = { clip, encoding: 'base64', captureBeyondViewport: true };
-      const focused = await page.screenshot(capture);
+      const focused = await captureFocusState(page, capture);
       await clearFocus(page);
-      const resting = await page.screenshot(capture);
+      const resting = await captureFocusState(page, capture);
       if (!visible || focused === resting)
         problems.push(`${label}: keyboard focus shows no visible focus ring`);
     }
