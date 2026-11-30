@@ -14,5 +14,12 @@ class MaterialExpressiveModule : Module() {
         ExpressiveIconButtonContent(props) { onButtonPress(ButtonPressEvent()) }
       }
     }
+    ExpoUIView<ExpressiveCheckableMenuItemProps>("ExpressiveCheckableMenuItemView") {
+      val onMenuItemChecked by Event<MenuItemCheckedEvent>()
+
+      Content { props ->
+        ExpressiveCheckableMenuItemContent(props) { onMenuItemChecked(MenuItemCheckedEvent(it)) }
+      }
+    }
   }
 }
