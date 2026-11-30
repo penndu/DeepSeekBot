@@ -64,6 +64,12 @@ it('honors Connection admission and Peer lifetime on the mounted appearance rout
 
     const owner = issueCookie(false);
     const api = issueCookie(true);
+    for (const cookie of [owner, api]) {
+      const first = connection.admit({ headers: route(cookie).headers });
+      if ('rejection' in first) throw new Error('Connection did not admit the Peer');
+      const next = connection.admit({ headers: route(cookie).headers });
+      expect('peer' in next && next.peer).toBe(first.peer);
+    }
     const apiAdmission = connection.admitConnection({ headers: route(api).headers });
     if ('rejection' in apiAdmission) throw new Error('Connection did not admit the API Peer');
     const register = { action: 'register', platform: 'web', hold: false };
@@ -78,8 +84,36 @@ it('honors Connection admission and Peer lifetime on the mounted appearance rout
     const poll = { action: 'poll', ...client };
 
     expect((await call(owner, poll)).status).toBe(404);
-    expect((await call('invalid=fixture', poll)).status).toBe(401);
     expect(await (await call(api, poll)).json()).toEqual({ command: null });
+
+    const browserClient = await (await call(owner, register)).json();
+    await call(owner, { action: 'poll', ...browserClient });
+    const browserRequest = { action: 'request', clientId: browserClient.clientId };
+    const browserPending = call(owner, browserRequest);
+    expect(await (await call(owner, browserRequest)).json()).toMatchObject({
+      error: { code: 'appearance-client-busy' },
+    });
+    const otherBrowser = issueCookie(false) + '; unrelated=other-session';
+    const { clientId } = browserClient;
+    expect((await call(otherBrowser, { action: 'poll', clientId })).status).toBe(403);
+    expect((await call('invalid=fixture', { action: 'poll', ...browserClient })).status).toBe(401);
+    const changedCookie = owner + '; unrelated=changed';
+    const delivered = await call(changedCookie, { action: 'poll', ...browserClient });
+    expect(delivered.status).toBe(200);
+    const { command } = await delivered.json();
+    expect(command).toMatchObject({ id: expect.any(String) });
+    expect(
+      (
+        await call(changedCookie, {
+          action: 'reply',
+          ...browserClient,
+          requestId: command.id,
+          result: { applied: true },
+        })
+      ).status,
+    ).toBe(200);
+    expect(await (await browserPending).json()).toEqual({ applied: true });
+    await call(owner, { action: 'unregister', ...browserClient });
 
     const member = connection.createPeer({
       principal: { kind: 'botharness-member', humanId: 'member', grantId: 'fixture' },

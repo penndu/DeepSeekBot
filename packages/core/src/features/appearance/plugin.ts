@@ -164,13 +164,8 @@ export function mountAppearanceControlRoute(
         const { peer } = admission;
         if (!isAuthenticatedOwner(peer, connection)) return new Response(null, { status: 403 });
         const { id, signal = lifetime.signal }: { id: string; signal?: AbortSignal } = peer;
-        const key = createHash('sha256')
-          .update(id)
-          .update('\0')
-          .update(headers.get('cookie') ?? '')
-          .digest('hex');
         return control.fetch(request, {
-          key,
+          key: id,
           signal,
           isCurrent: () => {
             if (signal.aborted) return false;
