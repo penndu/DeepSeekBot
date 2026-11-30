@@ -4,7 +4,7 @@ import type { Agent } from '@deepseek-ai/dsh-agent';
 import type { ToolExecution } from '@deepseek-ai/dsh-tools';
 import { createCore, type BotHarnessCore } from '../src/plugin.js';
 import { createDshImProvider, type DshImOutboundService } from '../src/messaging/dsh-im.js';
-import type { ExternalUserRole } from '../src/messaging/permissions/senders.js';
+import type { ExternalUserRole } from '../src/messaging/permissions/index.js';
 import {
   MessagingProviderError,
   type MessagingApprovalAction,

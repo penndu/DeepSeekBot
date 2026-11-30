@@ -235,7 +235,7 @@ it('presents a steered Group request with an ambiguous origin and still refuses 
       expect(core.runtime.turnSourceEventIds?.('ada', sessionId)).toHaveLength(2),
     );
     expect(
-      core.runtime.toolApprovalOrigin({
+      core.runtime.toolApprovalOrigin?.({
         sessionId: SessionId(sessionId),
         callId: ToolCallId('other'),
       }),
@@ -451,7 +451,7 @@ it.each<Choice>(['once', 'persistent', 'deny'])(
       ).toEqual({ kind: 'group', name: 'Group', human: 'Member' });
       const origin =
         choice === 'once'
-          ? core.runtime.toolApprovalOrigin({
+          ? core.runtime.toolApprovalOrigin?.({
               sessionId: SessionId(card.sessionId),
               callId: ToolCallId('request'),
               connectorOwner: owner,
