@@ -1223,6 +1223,17 @@ All three return `{enabled, settingReadable, minimumIdleSeconds, scheduled, rout
 
 DSH compacts any Session automatically once its context reaches the smaller of the context window × `ratio` and the window minus the route's output limit minus `headroom-tokens`. `compaction-threshold-set` changes both for every Bot on the Host from the next step: the ratio from 0.5 to 0.95 (default 0.8) and the headroom from 8192 to 262144 tokens (default 65536). `default` restores one value and `keep` leaves it, so `compaction-threshold-set 0.7 keep` changes only the ratio. Idle compaction uses the same threshold. A headroom that leaves no room under a model's context window after its output limit is too large for that model: DSH logs a warning and skips pressure compaction for it, and a model without a declared window keeps the default headroom. `idle-compaction` reports both under `threshold` with `ratioSet`/`headroomSet` and their ranges.
 
+### Host preferences
+
+```bash
+deepseekbot host-preferences
+deepseekbot host-preferences-set --auto-accept-invites on|off --bot-hop-limit <1-1000>
+deepseekbot host-preferences-set --assignment-limit <1-32> --developer-mode on|off
+deepseekbot host-preferences-set --show-bot-sessions on|off --show-review-sessions on|off
+```
+
+`host-preferences` returns `{revision, values}` with the preferences you may change. With `team.settings` you get auto-accept Group invitations and the Bot-to-Bot hop limit; the Host Owner also gets the Assignment limit, developer mode and the two Session visibility switches. `host-preferences-set` saves all the flags in one write or none. Pass `--expected-revision` from the read to refuse a change made since; without it, the command reads the current revision first. The commands also work over Connect. A Bot that runs `host-preferences-set` with `--developer-mode`, `--show-bot-sessions` or `--show-review-sessions` needs an explicit Human answer; the other flags follow the ordinary approval policy. Refusals: `usage`, `invalid-input` (an unknown preference or a value out of range), `permission-required`, `stale-revision`, `settings-unavailable` and `settings-write-failed` (the preference may not have been saved; read it again).
+
 ### LAN Bot collaboration
 
 The separate `approval` field retains the previously approved identity even if a nearby Host advertises a different key. It is `null` without an active local approval. Revoke that old approval explicitly; a newly advertised key never replaces it automatically.
@@ -1523,7 +1534,7 @@ In a DSH-only Routing Group, a spent quota, refused credential or rate limit tha
 
 DSH Subagents start on the first usable DSH member of an authorized Routing Group. `list_bot_subagent_models` lists those members under `groups`, and `bot_subagent` and `bot_subagent_fork` accept the Routing Group ID. A running DSH Subagent keeps its selected route.
 
-Online, the Host checks `models.configure` for `home-model-set`, Routing Group writes, Model Preset writes, `loadouts` / `loadout-default-set` / `loadout-template-save` / `loadout-template-delete`, and `idle-compaction` / `idle-compaction-set` / `compaction-threshold-set`, and `team.settings` for `messaging-defaults` / `messaging-defaults-set`. `settings-set botharness-client`, `approval-reviewer-model` and `approval-reviewer-model-set` stay Owner-only. The built-in Admin has it by default. `model-presets --include-usage` reports usage counts and Bot names visible to the caller. Supply the listed preset revision and `--confirm` to delete it. Bots on that preset switch to the Default preset and keep the slots they set themselves. Applying a preset continues to require the existing Bot-management and model-use permissions.
+Online, the Host checks `models.configure` for `home-model-set`, Routing Group writes, Model Preset writes, `loadouts` / `loadout-default-set` / `loadout-template-save` / `loadout-template-delete`, and `idle-compaction` / `idle-compaction-set` / `compaction-threshold-set`, and `team.settings` for `messaging-defaults` / `messaging-defaults-set` and `host-preferences` / `host-preferences-set`. `settings-set botharness-client`, `approval-reviewer-model` and `approval-reviewer-model-set` stay Owner-only. The built-in Admin has it by default. `model-presets --include-usage` reports usage counts and Bot names visible to the caller. Supply the listed preset revision and `--confirm` to delete it. Bots on that preset switch to the Default preset and keep the slots they set themselves. Applying a preset continues to require the existing Bot-management and model-use permissions.
 
 Read the pinned preset with `deepseekbot model-default`. Run `deepseekbot model-default --migration-dry-run` against the old Host before upgrading to preview its planned initial values without writing. Against an upgraded Host it reports `already-migrated`. The migration runs once, and restoring the pre-upgrade Profile backup is the rollback path.
 

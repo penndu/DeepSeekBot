@@ -287,6 +287,14 @@ The Bot Runtime delegates Assignment creation and requests to [intake](../../pac
 - **UI and readers.** Mobile has its own app release flow. Desktop Host update reads use the shared transport without a dedicated release reader. [`packages/client/src/client/release-notes-view.tsx`](../../packages/client/src/client/release-notes-view.tsx), [`packages/client/src/client/plugin-updates-view.tsx`](../../packages/client/src/client/plugin-updates-view.tsx), [`packages/client/src/client/update-run-view.tsx`](../../packages/client/src/client/update-run-view.tsx), [`apps/mobile/src/ui/app-build.ts`](../../apps/mobile/src/ui/app-build.ts), [`packages/host-client/src/client.ts`](../../packages/host-client/src/client.ts)
 - **CLI.** [`packages/core/src/cli/cli-host-admin.ts`](../../packages/core/src/cli/cli-host-admin.ts), [`packages/core/src/cli/cli-live.ts`](../../packages/core/src/cli/cli-live.ts), [`packages/core/src/cli/cli-doctor.ts`](../../packages/core/src/cli/cli-doctor.ts)
 
+### Host preferences
+
+- **Runtime.** An allow-listed view over the native `botharness-client` settings namespace. The features that use a preference keep reading it from there. [`packages/core/src/features/host-preferences/methods.ts`](../../packages/core/src/features/host-preferences/methods.ts)
+- **Host and registration.** The [Host preferences contribution](../../packages/core/src/features/host-preferences/contribution.ts) registers `hostPreferences` and `hostPreferencesSet`. The bridge guard checks `team.settings` and refuses Bot callers.
+- **Storage.** Native settings own the values and the revision. No migration.
+- **UI and readers.** [`packages/client/src/client/host-preferences-scope.ts`](../../packages/client/src/client/host-preferences-scope.ts), [`packages/client/src/client/host-collaboration-settings.tsx`](../../packages/client/src/client/host-collaboration-settings.tsx)
+- **CLI.** [`packages/core/src/cli/cli-host-preferences.ts`](../../packages/core/src/cli/cli-host-preferences.ts)
+
 ### Diagnostics, feedback and telemetry
 
 - **Runtime.** Host diagnostics and feedback collect bounded evidence. Telemetry uses a separate consent, configuration and delivery path from usage accounting. [`packages/core/src/diagnostics/diagnostic-log.ts`](../../packages/core/src/diagnostics/diagnostic-log.ts), [`packages/core/src/diagnostics/bug-report.ts`](../../packages/core/src/diagnostics/bug-report.ts), [`packages/core/src/diagnostics/message-feedback-http.ts`](../../packages/core/src/diagnostics/message-feedback-http.ts), [`packages/core/src/telemetry/service.ts`](../../packages/core/src/telemetry/service.ts)

@@ -1,3 +1,4 @@
+import type { HostPreferenceSettings } from '../features/host-preferences/methods.js';
 import type { WorkspaceLooks } from '../workspaces/workspace-looks.js';
 import { createBotDetails } from '../features/personabots/bot-details.js';
 import { createMessagingCall } from '../features/messaging/methods.js';
@@ -249,6 +250,7 @@ export interface BridgeMethodsDeps extends ContributedBridgeDeps {
   externalMessaging?: OutboundMessaging;
   toolApproval?: ChannelToolApproval;
   developerMode?: { set(enabled: boolean): void };
+  hostPreferenceSettings?: () => HostPreferenceSettings | undefined;
   createBotId?: () => string;
   hostVersion?: () => string;
   telemetry?: {

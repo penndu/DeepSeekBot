@@ -36,6 +36,8 @@ export const MODEL_CONFIGURATION_METHODS: ReadonlySet<string> = new Set([
 export const TEAM_SETTINGS_METHODS: ReadonlySet<string> = new Set([
   'messagingDefaults',
   'messagingDefaultsSet',
+  'hostPreferences',
+  'hostPreferencesSet',
 ]);
 
 export const MEMBER_GLOBAL_METHODS = [

@@ -308,6 +308,8 @@ export const CLI_EFFECTS = {
   'home-model-set': { effects: write, brokerRead: false },
   'host-look': { effects: read, brokerRead: false },
   'host-ping': { effects: read, brokerRead: true },
+  'host-preferences': { effects: read, brokerRead: true },
+  'host-preferences-set': { effects: write, brokerRead: false },
   'human-identity': { effects: read, brokerRead: true },
   'human-avatar-set': { effects: write, brokerRead: false },
   'human-avatars': { effects: read, brokerRead: true },
@@ -841,6 +843,12 @@ function familyEffects(
       return ['list', 'account-discover', 'account-status', 'enrollments'].includes(action ?? '')
         ? externalRead
         : { ...management, reach: 'external', secrets: true };
+    case 'host-preferences-set':
+      return values['developer-mode'] === undefined &&
+        values['show-bot-sessions'] === undefined &&
+        values['show-review-sessions'] === undefined
+        ? fallback
+        : management;
     case 'connection-hosts':
       return { ...read, reach: 'external' };
     case 'connection-host': {
