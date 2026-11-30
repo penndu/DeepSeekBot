@@ -231,7 +231,10 @@ function HostDetailsSession({
           <ListCardItem
             leading={<Icon name="sliders-horizontal" />}
             title={t('connections.hosts.preference')}
-            summary={t('connections.hosts.preferenceScope')}
+            info={{
+              label: t('connections.hosts.preference'),
+              text: t('connections.hosts.preferenceScope'),
+            }}
             detail={
               observed.customRouteOrder ||
               observed.routeChangePending ||
@@ -468,7 +471,10 @@ function HostDetailsSession({
             <ListCardItem
               leading={<Icon name="plug" />}
               title={t('devices.connect.title')}
-              summary={t('connections.remote.signOutScope')}
+              info={{
+                label: t('devices.connect.title'),
+                text: t('connections.remote.signOutScope'),
+              }}
               trailing={
                 <Button
                   variant="outline"
