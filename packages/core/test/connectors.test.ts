@@ -14,7 +14,8 @@ import {
   createComposioClient,
   type ComposioClient,
 } from '../src/connectors/composio.js';
-import { connectorToolDenial, readOnlyTool } from '../src/connectors/policy.js';
+import { composioRead } from '../src/connectors/composio-reads.js';
+import { connectorToolDenial } from '../src/connectors/policy.js';
 import {
   connectorAccessMap,
   connectorCatalogFor,
@@ -637,14 +638,88 @@ describe('connector accounts and grants', () => {
   });
 });
 
+describe('Composio sessions after a failed mount', () => {
+  it('forgets only the failed session, so the next one is new', async () => {
+    let made = 0;
+    const { client } = fakeClient({
+      session: async () => ({ sessionId: 's', url: `https://backend.composio.dev/${++made}` }),
+    });
+    const { owner, store, service } = setup(client);
+    try {
+      await service.setKey('ak_test_key_1234');
+      const account = store.createAccount({
+        service: 'gmail',
+        label: 'Work',
+        externalId: 'ca_work',
+      });
+      store.updateAccount(account.accountId, { status: 'active' });
+      service.grant('ada', account.accountId, 'read');
+      service.grant('bea', account.accountId, 'read');
+      const ada = await service.session('ada');
+      const bea = await service.session('bea');
+      await service.forgetSession('https://backend.composio.dev/other');
+      expect((await service.session('ada'))?.url).toBe(ada?.url);
+      await service.forgetSession(ada!.url);
+      await service.forgetSession(ada!.url);
+      const next = await service.session('ada');
+      expect(next?.url).not.toBe(ada?.url);
+      expect(next?.signature).toBe(ada?.signature);
+      expect((await service.session('bea'))?.url).toBe(bea?.url);
+      await service.forgetSession(ada!.url);
+      expect((await service.session('ada'))?.url).toBe(next?.url);
+      expect(made).toBe(3);
+    } finally {
+      owner.close();
+    }
+  });
+});
+
+describe('apps without reviewed reads', () => {
+  it('says so in the catalog for an app to connect, to request and already granted', async () => {
+    const { client } = fakeClient();
+    const { owner, store, service } = setup(client);
+    try {
+      await service.setKey('ak_test_key_1234');
+      const add = (app: string) => {
+        const account = store.createAccount({ service: app, label: app, externalId: `ca_${app}` });
+        store.updateAccount(account.accountId, { status: 'active' });
+        return account.accountId;
+      };
+      const apps = [
+        { service: 'stripe', name: 'Stripe', summary: 'Payments', featured: false },
+        { service: 'gmail', name: 'Gmail', summary: 'Mail', featured: true },
+      ];
+      const catalog = () => connectorCatalogFor(service, 'ada', true, undefined, apps);
+      expect(catalog().catalog).toEqual([
+        {
+          service: 'stripe',
+          name: 'Stripe',
+          summary: expect.stringContaining('Payments Tobs has no reviewed reads for Stripe'),
+        },
+        { service: 'gmail', name: 'Gmail', summary: 'Mail' },
+      ]);
+      expect(catalog().next).not.toContain('reviewed reads');
+      const gmail = add('gmail');
+      expect(catalog().next).not.toContain('reviewed reads');
+      const stripe = add('stripe');
+      expect(catalog().next).toContain('no reviewed reads for');
+      service.grant('ada', gmail, 'read');
+      service.grant('ada', stripe, 'read');
+      expect(catalog().next).toContain('do not request Write access unless the user chooses it');
+    } finally {
+      owner.close();
+    }
+  });
+});
+
 describe('connector tool policy', () => {
   it('counts a Composio tool as a read only when it is on the reviewed list', () => {
-    expect(readOnlyTool('GMAIL_FETCH_EMAILS')).toBe(true);
-    expect(readOnlyTool('GOOGLECALENDAR_EVENTS_LIST')).toBe(true);
-    expect(readOnlyTool('GMAIL_SEND_EMAIL')).toBe(false);
-    expect(readOnlyTool('GMAIL_CREATE_EMAIL_DRAFT')).toBe(false);
-    expect(readOnlyTool('GITHUB_LIST_AND_DELETE')).toBe(false);
-    expect(readOnlyTool('NOTION_PAGE')).toBe(false);
+    expect(composioRead('GMAIL_FETCH_EMAILS', {})).toBe(true);
+    expect(composioRead('GOOGLECALENDAR_EVENTS_LIST', {})).toBe(true);
+    expect(composioRead('GMAIL_SEND_EMAIL', {})).toBe(false);
+    expect(composioRead('GMAIL_CREATE_EMAIL_DRAFT', {})).toBe(false);
+    expect(composioRead('GITHUB_LIST_AND_DELETE', {})).toBe(false);
+    expect(composioRead('NOTION_PAGE', {})).toBe(false);
   });
 
   it('allows discovery, gates execution by service and access, and refuses sandboxes', () => {

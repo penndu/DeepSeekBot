@@ -7,6 +7,7 @@ import { defineTool, type ToolExecution } from '@deepseek-ai/dsh-tools';
 
 import { composioActionSummary } from '../../connectors/action-summary.js';
 import { CONNECTOR_CATALOG, matchesCatalog } from '../../connectors/catalog.js';
+import { COMPOSIO_READ_SERVICES } from '../../connectors/composio-reads.js';
 import { COMPOSIO_EXECUTE_TOOL } from '../../kernel/composio-tool-effects.js';
 import type { BotHarnessCore } from '../../plugin-types.js';
 import type { ChannelToolApproval } from '../../workspaces/tool-approval.js';
@@ -20,6 +21,7 @@ import {
   connectorToolDenial,
   composioCallAccounts,
   composioWriteInput,
+  noReviewedReads,
   remoteMcpServerName,
   remoteMcpServerNames,
   remoteMcpToolDenial,
@@ -53,6 +55,7 @@ interface Mounted {
   signature: string | undefined;
   fiber: Fiber | undefined;
   mountFailures: number;
+  failedSignature: string | undefined;
   remote: Map<string, RemoteMount>;
   queue: Promise<void>;
   disposed: boolean;
@@ -311,6 +314,13 @@ export function connectorCatalogFor(
         word.toLowerCase().includes(query.trim().toLowerCase()),
     ),
   ).slice(0, 5);
+  const unreviewed = [
+    ...new Set(
+      [...granted, ...requestable].flatMap(({ provider, service: app }) =>
+        provider === 'composio' && !COMPOSIO_READ_SERVICES.has(app) ? [service.appName(app)] : [],
+      ),
+    ),
+  ];
   const steps = [
     ...(usable
       ? [
@@ -344,7 +354,9 @@ export function connectorCatalogFor(
     catalog: catalog.map((entry) => ({
       service: entry.service,
       name: entry.name,
-      summary: entry.summary,
+      summary: COMPOSIO_READ_SERVICES.has(entry.service)
+        ? entry.summary
+        : [entry.summary, noReviewedReads(entry.name)].filter(Boolean).join(' '),
     })),
     mcp_servers: mcp.map((server) => ({
       service: server.service,
@@ -352,7 +364,7 @@ export function connectorCatalogFor(
       summary: server.summary,
       sign_in: 'OAuth, no Composio key needed',
     })),
-    next:
+    next: [
       steps.length > 0
         ? steps.join(' ')
         : requestable.length > 0
@@ -360,6 +372,8 @@ export function connectorCatalogFor(
           : configured
             ? 'Tell the user which app connection would help and ask the Owner to connect it in Settings › App connections; then call connector_request.'
             : 'Ask the Owner to connect the app in Settings › App connections: many apps (for example PostHog, Notion, Linear) connect by signing in, and others need a Composio API key.',
+      ...(unreviewed.length > 0 ? [noReviewedReads(unreviewed.join(', '))] : []),
+    ].join(' '),
   };
 }
 
@@ -458,13 +472,19 @@ export function mountConnectors(
       void sync(entry);
     }, delay);
   };
-  const mountFailed = async (entry: Mounted, fiber: Fiber | undefined): Promise<void> => {
+  const mountFailed = async (
+    entry: Mounted,
+    fiber: Fiber | undefined,
+    session: { url: string; signature: string },
+  ): Promise<void> => {
     if (entry.fiber !== fiber) return;
     entry.fiber = undefined;
     entry.signature = undefined;
     entry.composioScope = undefined;
     if (fiber !== undefined) await Promise.resolve(fiber.dispose()).catch(() => undefined);
-    entry.mountFailures += 1;
+    await service.forgetSession(session.url);
+    entry.mountFailures = entry.failedSignature === session.signature ? entry.mountFailures + 1 : 1;
+    entry.failedSignature = session.signature;
     const retry = entry.mountFailures <= MOUNT_RETRIES;
     ctx.logger.warn(
       `botharness: connector mount failed ${JSON.stringify({ attempt: entry.mountFailures, retry })}`,
@@ -530,7 +550,7 @@ export function mountConnectors(
           failOnStartupError: true,
         });
       } catch {
-        await mountFailed(entry, undefined);
+        await mountFailed(entry, undefined, session);
         return;
       }
       entry.fiber = fiber;
@@ -538,18 +558,17 @@ export function mountConnectors(
       entry.composioScope = authorization;
       void Promise.resolve(fiber).then(
         () => {
-          if (entry.fiber === fiber) entry.mountFailures = 0;
+          if (entry.fiber !== fiber) return;
+          entry.mountFailures = 0;
+          entry.failedSignature = undefined;
         },
-        () => enqueue(entry, () => mountFailed(entry, fiber)),
+        () => enqueue(entry, () => mountFailed(entry, fiber, session)),
       );
     });
   ctx.effect(
     () =>
       service.onChange(() => {
-        for (const entry of mounted.values()) {
-          entry.mountFailures = 0;
-          void sync(entry);
-        }
+        for (const entry of mounted.values()) void sync(entry);
       }),
     'botharness: connector changes',
   );
@@ -725,7 +744,7 @@ export function mountConnectors(
             defineTool({
               name: 'connector_request',
               description:
-                'Ask the Owner to let you use one connected account listed as requestable by connector_catalog. The Owner approves or rejects it on a card that shows your reason. Ask for read unless the user asked you to send, create or change something there. A remote MCP account (service starting with mcp_) keeps the read or write access it was signed in with, whatever you ask for. After approval use the tool names it returns. A Google Workspace account may need the Owner to sign in again to approve Write access at Google. When no account fits, pass service from the catalog instead of account_id: the card asks the Owner to connect one first.',
+                'Ask the Owner to let you use one connected account listed as requestable by connector_catalog. The Owner approves or rejects it on a card that shows your reason. Ask for read unless the user asked you to send, create or change something there. A Composio app outside the featured ones has no reviewed reads: Read runs nothing there and Write calls need approval, so tell the user and let them choose instead of asking for write. A remote MCP account (service starting with mcp_) keeps the read or write access it was signed in with, whatever you ask for. After approval use the tool names it returns. A Google Workspace account may need the Owner to sign in again to approve Write access at Google. When no account fits, pass service from the catalog instead of account_id: the card asks the Owner to connect one first.',
               parameters: {
                 account_id: {
                   type: 'string',
@@ -784,6 +803,10 @@ export function mountConnectors(
                 return JSON.stringify({
                   granted: true,
                   ...(decision === 'once' ? { duration: 'once' } : {}),
+                  ...(account.provider === 'composio' &&
+                  !COMPOSIO_READ_SERVICES.has(account.service)
+                    ? { note: noReviewedReads(service.appName(account.service)) }
+                    : {}),
                   service: account.service,
                   access:
                     service
@@ -812,6 +835,7 @@ export function mountConnectors(
           signature: undefined,
           fiber: undefined,
           mountFailures: 0,
+          failedSignature: undefined,
           remote: new Map(),
           queue: Promise.resolve(),
           disposed: false,

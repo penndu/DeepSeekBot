@@ -754,6 +754,13 @@ export class ConnectorService {
     return [...found].map(([accountId, access]) => ({ accountId, access }));
   }
 
+  async forgetSession(url: string): Promise<void> {
+    for (const [key, cached] of [...this.#sessions]) {
+      const session = await cached.session.catch(() => undefined);
+      if (session?.url === url && this.#sessions.get(key) === cached) this.#sessions.delete(key);
+    }
+  }
+
   async session(
     botSlug: string,
     scope?: ConnectorSessionScope,

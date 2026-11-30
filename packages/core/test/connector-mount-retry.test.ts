@@ -21,15 +21,24 @@ const account = {
   access: 'write',
 };
 
-function connectors(url: () => string) {
+function connectors(url: (made: number) => string) {
   const listeners = new Set<() => void>();
   let signature = 'one';
   let revision = 1;
+  let made = 0;
+  let cached: { url: string; headers: object; signature: string } | undefined;
+  const forgetSession = vi.fn(async (url: string) => {
+    if (cached?.url === url) cached = undefined;
+  });
   const service = {
     forBot: () => [account],
     googleForBot: () => [],
     account: () => ({ revision }),
-    session: async () => ({ url: url(), headers: {}, signature }),
+    session: async () => {
+      if (cached?.signature !== signature) cached = { url: url(++made), headers: {}, signature };
+      return cached;
+    },
+    forgetSession,
     onChange: (listener: () => void) => {
       listeners.add(listener);
       return () => listeners.delete(listener);
@@ -38,6 +47,8 @@ function connectors(url: () => string) {
   } as unknown as ConnectorService;
   return {
     service,
+    forgetSession,
+    made: () => made,
     change(next: string) {
       signature = next;
       revision++;
@@ -103,7 +114,7 @@ function harness() {
     plugin,
     tools: { register: vi.fn(() => () => undefined) },
   } as unknown as Context;
-  const state = connectors(() => 'https://backend.composio.dev/mcp');
+  const state = connectors((made) => `https://backend.composio.dev/mcp/${made}`);
   const contribute = vi.fn<(setup: BotAgentSetup) => () => void>(() => () => undefined);
   mountConnectors(
     ctx,
@@ -206,22 +217,66 @@ describe('Composio MCP mount retry', () => {
     state.close();
   });
 
-  it('tries again at once when a connection changes, even after giving up', async () => {
-    const state = harness();
-    await settle();
+  const giveUp = async (state: ReturnType<typeof harness>) => {
     for (let round = 0; round < 9; round++) {
       state.mounts.at(-1)!.fail();
       await settle();
       await vi.advanceTimersByTimeAsync(300_000);
     }
+  };
+
+  it('starts over at once when the pinned accounts change after giving up', async () => {
+    const state = harness();
+    await settle();
+    await giveUp(state);
     expect(state.plugin).toHaveBeenCalledTimes(9);
-    state.touch();
+    state.change('two');
     await settle();
     expect(state.plugin).toHaveBeenCalledTimes(10);
     state.mounts.at(-1)!.fail();
     await settle();
     await vi.advanceTimersByTimeAsync(5_000);
     expect(state.plugin).toHaveBeenCalledTimes(11);
+    state.close();
+  });
+
+  it('tries once, without another round of retries, when an unrelated change follows giving up', async () => {
+    const state = harness();
+    await settle();
+    await giveUp(state);
+    for (const calls of [10, 11]) {
+      state.touch();
+      await settle();
+      expect(state.plugin).toHaveBeenCalledTimes(calls);
+      state.mounts.at(-1)!.fail();
+      await settle();
+      expect(vi.getTimerCount()).toBe(0);
+    }
+    state.close();
+  });
+
+  it('mounts each retry on a new Composio session and makes no more than one per try', async () => {
+    const state = harness();
+    await settle();
+    await giveUp(state);
+    const urls = state.plugin.mock.calls.map(
+      (call) => (call as unknown as [unknown, { url: string }])[1].url,
+    );
+    expect(new Set(urls).size).toBe(9);
+    expect(state.made()).toBe(9);
+    expect(state.forgetSession).toHaveBeenCalledTimes(9);
+    state.close();
+  });
+
+  it('keeps the session of a mount that started', async () => {
+    const state = harness();
+    await settle();
+    state.mounts[0]!.succeed();
+    await settle();
+    state.touch();
+    await settle();
+    expect(state.forgetSession).not.toHaveBeenCalled();
+    expect(state.made()).toBe(1);
     state.close();
   });
 
