@@ -265,14 +265,25 @@
         "setting:packages/client/src/client/bot-mode-setting-rows.tsx:{t('botSessions.row.title')}",
         "setting:packages/client/src/client/bot-mode-setting-rows.tsx:{t('developer.row.title')}"
       ],
-      "commands": ["settings", "settings-set"]
+      "commands": ["settings", "settings-set", "host-preferences", "host-preferences-set"]
+    },
+    {
+      "id": "host-preferences",
+      "description": "Bot collaboration preferences through the allow-listed Host pair; Owner fields stay in tob-runtime-settings.",
+      "scope": "Host",
+      "surfaces": [
+        "field:packages/host-client/src/shared/bot-mode-settings.ts:autoAcceptGroupInvites",
+        "field:packages/host-client/src/shared/bot-mode-settings.ts:botHopLimit",
+        "setting:packages/client/src/client/bot-hop-limit-setting.tsx:{t('botHopLimit.title')}",
+        "setting:packages/client/src/client/bot-mode-setting-rows.tsx:{t('groupAutoAccept.row.title')}"
+      ],
+      "commands": ["host-preferences", "host-preferences-set"]
     },
     {
       "id": "native-settings",
       "description": "Remaining native preferences reuse Human settings/settings-set; these fields are outside scoped Tob #2088 access (follow-ups #2094/#2095).",
       "scope": "Host",
       "surfaces": [
-        "field:packages/host-client/src/shared/bot-mode-settings.ts:autoAcceptGroupInvites",
         "field:packages/host-client/src/shared/bot-mode-settings.ts:autoCollapseMessages",
         "field:packages/host-client/src/shared/bot-mode-settings.ts:botIcon",
         "field:packages/host-client/src/shared/bot-mode-settings.ts:motionPreference",
@@ -286,10 +297,7 @@
         "field:packages/host-client/src/shared/bot-mode-settings.ts:sessionDetailLevel",
         "field:packages/host-client/src/shared/bot-mode-settings.ts:sessionCollapse",
         "field:packages/host-client/src/shared/bot-mode-settings.ts:sessionFoldedReplies",
-        "field:packages/host-client/src/shared/bot-mode-settings.ts:botHopLimit",
         "field:packages/host-client/src/shared/bot-mode-settings.ts:settingsPins",
-        "setting:packages/client/src/client/bot-hop-limit-setting.tsx:{t('botHopLimit.title')}",
-        "setting:packages/client/src/client/bot-mode-setting-rows.tsx:{t('groupAutoAccept.row.title')}",
         "setting:packages/client/src/client/bot-mode-setting-rows.tsx:{t('icon.row.title')}",
         "setting:packages/client/src/client/bot-mode-setting-rows.tsx:{t('motion.row.title')}",
         "setting:packages/client/src/client/bot-mode-setting-rows.tsx:{t('sendKey.row.title')}",
@@ -1320,7 +1328,6 @@
       "surfaces": [
         "setting:packages/client/src/client/connection-hosts.tsx:{device.name}",
         "setting:packages/client/src/client/connection-hosts.tsx:{t('connections.hosts.preference')}",
-        "setting:packages/client/src/client/connection-hosts.tsx:{host.name}",
         "setting:packages/client/src/client/connection-hosts.tsx:{route.address}",
         "setting:packages/client/src/client/connection-hosts.tsx:{label}",
         "setting:packages/client/src/client/connection-hosts.tsx:{t('devices.connect.title')}",

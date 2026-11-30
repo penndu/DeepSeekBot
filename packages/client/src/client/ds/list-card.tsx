@@ -2,6 +2,7 @@ import type { ReactElement, ReactNode } from 'react';
 import * as stylex from '@stylexjs/stylex';
 
 import { Button } from './button.js';
+import { InfoTip } from './info-tip.js';
 import { edge, ink, state, style, type as typeScale } from './tobs.stylex.js';
 import { space } from './tokens.stylex.js';
 
@@ -71,6 +72,8 @@ const styles = stylex.create({
     lineHeight: typeScale.captionLine,
     overflowWrap: 'anywhere',
   },
+  titleLine: { display: 'flex', alignItems: 'center', gap: space.x2, minWidth: 0 },
+  info: { position: 'relative', zIndex: 1, display: 'inline-flex' },
   trailing: {
     display: 'flex',
     alignItems: 'center',
@@ -113,6 +116,7 @@ export function ListCardItem({
   leading,
   title,
   summary,
+  info,
   trailing,
   detail,
   detailId,
@@ -123,6 +127,7 @@ export function ListCardItem({
   leading?: ReactNode;
   title: ReactNode;
   summary?: ReactNode;
+  info?: { readonly label: string; readonly text: string } | undefined;
   trailing?: ReactNode;
   detail?: ReactNode;
   detailId?: string | undefined;
@@ -152,7 +157,14 @@ export function ListCardItem({
         )}
         {leading === undefined ? null : <span {...stylex.props(styles.leading)}>{leading}</span>}
         <span {...stylex.props(styles.body)}>
-          <span {...stylex.props(styles.title)}>{title}</span>
+          <span {...stylex.props(styles.titleLine)}>
+            <span {...stylex.props(styles.title)}>{title}</span>
+            {info === undefined ? null : (
+              <span {...stylex.props(styles.info)}>
+                <InfoTip label={info.label} text={info.text} />
+              </span>
+            )}
+          </span>
           {summary === undefined ? null : <span {...stylex.props(styles.summary)}>{summary}</span>}
         </span>
         {trailing === undefined ? null : <span {...stylex.props(styles.trailing)}>{trailing}</span>}
