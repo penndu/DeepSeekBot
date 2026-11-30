@@ -1,6 +1,5 @@
 import {
   Box,
-  CircularProgressIndicator,
   Column,
   Host,
   Icon,
@@ -22,7 +21,8 @@ import { View } from 'react-native';
 
 import { settingsColors } from '../design/controls';
 import { useDesignTheme } from '../design/theme';
-import { loadingIndicator, space } from '../design/tokens';
+import { space } from '../design/tokens';
+import { InlineLoadingIndicator } from './inline-loading-indicator.android';
 import { ROW_ICON_SOURCES } from './row-icon-source.android';
 import { useSheetGroupFill } from './sheet-group-fill';
 import {
@@ -51,14 +51,7 @@ function TrailingControl({ control }: { control: SettingsRowControl }) {
         </Row>
       );
     case 'busy':
-      return (
-        <CircularProgressIndicator
-          color={theme.color.accent}
-          strokeWidth={loadingIndicator.controlStroke}
-          strokeCap="round"
-          modifiers={[size(loadingIndicator.control, loadingIndicator.control)]}
-        />
-      );
+      return <InlineLoadingIndicator />;
     case 'chevron':
       return <Icon source={ROW_ICON_SOURCES.chevron} size={ICON} />;
     case 'add':

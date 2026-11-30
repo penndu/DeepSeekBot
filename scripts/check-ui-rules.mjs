@@ -12,6 +12,7 @@ import { mobileFixedButtonHeight } from './ui-rule-mobile-button-height.mjs';
 import { mobileWrappingCapsule } from './ui-rule-mobile-capsule.mjs';
 import { mobileActionScale, mobileIconScale } from './ui-rule-mobile-icon-scale.mjs';
 import { mobileLabelIcon } from './ui-rule-mobile-label-icon.mjs';
+import { mobileLoadingIndicator } from './ui-rule-mobile-loading.mjs';
 import { mobileSheetChoice, mobileSheetSurface } from './ui-rule-mobile-sheet.mjs';
 import { desktopStyles, fixDesktopStyles } from './ui-rule-styles.mjs';
 import { desktopXstyleShorthand } from './ui-rule-xstyle.mjs';
@@ -139,6 +140,10 @@ export const RULES = {
   sheetHeader: {
     help: 'use SheetHeader for a sheet title row: close or back on the left, one action or nothing on the right',
     section: 'apps/mobile/DESIGN.md § Bottom sheets',
+  },
+  loadingIndicator: {
+    help: 'show waiting with LoadingIndicator from primitives/loading-indicator (InlineLoadingIndicator inside a Compose tree), so every wait is the Material 3 Expressive indicator on Android; a circular indicator is only for measured progress',
+    section: 'apps/mobile/DESIGN.md § Code rules 1',
   },
   wrappingCapsule: {
     help: 'shape a capsule that grows with its text through capsuleRadius(theme.fontScale) or a SwiftUI button through capsuleBorderShape(theme.fontScale), so it becomes a rounded rectangle when its label wraps at accessibility text sizes; give a fixed circle or pill a fixed height',
@@ -303,6 +308,9 @@ export function scan(fix = false) {
             ? [...mobileSheetSurface(file, ast), ...mobileSheetChoice(file, ast)]
             : []),
           ...(/jetpack-compose/u.test(source) ? mobileFixedButtonHeight(file, ast) : []),
+          ...(/Circular\w*ProgressIndicator|ActivityIndicator|RefreshControl/u.test(source)
+            ? mobileLoadingIndicator(file, ast)
+            : []),
         ];
       let styles = desktopStyles(source, file, ast, walk);
       if (fix) {
@@ -362,7 +370,12 @@ function describeFinding({ rule, file, line, text }) {
   return `${file}:${line} "${text}": ${RULES[rule].help} (${RULES[rule].section})`;
 }
 
-export const ZERO_BASELINE = new Set(['sheetSurface', 'sheetHeader', 'sheetChoice']);
+export const ZERO_BASELINE = new Set([
+  'sheetSurface',
+  'sheetHeader',
+  'sheetChoice',
+  'loadingIndicator',
+]);
 
 export function compare(found, baseline) {
   const { grown, shrunk } = compareBaselineCounts(
