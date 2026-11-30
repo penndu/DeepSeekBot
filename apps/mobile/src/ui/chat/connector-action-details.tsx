@@ -7,16 +7,18 @@ import { ConnectorMail } from './connector-mail';
 export function ConnectorActionDetails({
   summary,
   full = false,
+  onShowCall,
 }: {
   summary: ConnectorActionSummary;
   full?: boolean;
+  onShowCall?(): void;
 }) {
   return (
     <>
       {connectorActionLines(summary, full).map(({ key, label, value, mail }) =>
         mail !== undefined ? (
           <CardEmbed key={key}>
-            <ConnectorMail view={mail} />
+            <ConnectorMail view={mail} {...(onShowCall === undefined ? {} : { onShowCall })} />
           </CardEmbed>
         ) : label === undefined ? (
           <CardNote key={key} variant={key.endsWith('-title') ? 'body' : 'note'}>

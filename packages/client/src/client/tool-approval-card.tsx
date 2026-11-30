@@ -586,7 +586,7 @@ export function ToolApprovalCard({
     if (!event.currentTarget.contains(target)) return;
     if (
       target.closest(
-        'button, a, input, textarea, select, label, [role="group"], [data-approval-preset], [data-mail-body], .bh-tool-approval-details-body',
+        'button, a, input, textarea, select, label, [role="group"], [data-approval-preset], [data-mail], .bh-tool-approval-details-body',
       ) !== null
     )
       return;

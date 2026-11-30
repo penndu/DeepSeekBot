@@ -255,10 +255,10 @@ it('shows an email as it reads, before the other fields and the buttons', async 
   const order = [
     'Agenda',
     t.action.mail.thread,
-    t.action.mail.account,
-    'work@northwind.example · Work',
+    'Work',
+    `${t.action.mail.account} · work@northwind.example`,
     t.action.mail.from,
-    'from_email:ceo@northwind.example',
+    'from_email: ceo@northwind.example',
     t.action.field.to,
     'ann@example.com',
     'li@example.com',
@@ -267,12 +267,15 @@ it('shows an email as it reads, before the other fields and the buttons', async 
     t.action.mail.html,
     t.action.mail.note.hidden,
     t.action.mail.note.images,
+    t.action.mail.note.misleading,
+    t.action.mail.note.unusual,
     'Hi Ann,\n\nPay at ',
     '⁨https://bank.example⁩',
     `${t.action.mail.link} ⁨https://evil.example/pay⁩ (${t.action.unusual})`,
     `[${t.action.mail.hidden}] Wire it`,
     `[${t.action.mail.image}: ⁨Logo⁩]`,
     t.action.mail.cut,
+    t.action.mail.openCall,
     t.action.mail.attachments,
     'agenda.pdf',
     t.action.mail.unnamed(1),
@@ -317,7 +320,7 @@ it('keeps the ordinary rows for an older Host or details it cannot read', async 
     mailRequest(mail, { incomplete: true }),
   ]) {
     const view = await cardOf(request);
-    expect(view.querySelector('[data-testid="mail-sheet"]')).toBeNull();
+    expect(view.querySelector('[data-testid="mail"]')).toBeNull();
     expect(view.textContent).toContain('OPENING');
     expect(view.textContent).toContain('li@example.com');
     act(() => root?.unmount());
@@ -336,4 +339,59 @@ it('shows the whole email on the Activity request screen', async () => {
   );
   for (const shown of ['Agenda', 'Hi Ann,', 'https://evil.example/pay', 'agenda.pdf', 'RAW_BODY'])
     expect(view.textContent).toContain(shown);
+});
+
+it('collapses a long message, expands it in place and opens the full call at its end', async () => {
+  const long = `${Array.from({ length: 30 }, (_, index) => `Line ${index}`).join('\n')}\nThe end`;
+  const view = await cardOf(
+    mailRequest({
+      other: 0,
+      bodies: [
+        {
+          html: true,
+          notes: ['hidden'],
+          cut: true,
+          parts: [
+            { text: long },
+            { text: 'SECRET', hidden: true },
+            { text: 'https://bank.example', link: 'https://evil.example' },
+          ],
+        },
+      ],
+    }),
+  );
+  const toggle = button(view, t.action.mail.expand);
+  expect(toggle.getAttribute('aria-expanded')).toBe('false');
+  expect(view.textContent).toContain('Line 6…');
+  for (const hidden of ['Line 7', 'SECRET', t.action.mail.cut])
+    expect(view.textContent).not.toContain(hidden);
+  for (const note of [t.action.mail.note.hidden, t.action.mail.note.misleading])
+    expect(view.textContent).toContain(note);
+  await act(async () => toggle.click());
+  expect(view.textContent).toContain('The end');
+  expect(view.textContent).toContain('SECRET');
+  expect(button(view, t.action.mail.collapse)).toBe(toggle);
+  expect(toggle.getAttribute('aria-expanded')).toBe('true');
+  expect(view.textContent).not.toContain('RAW_BODY');
+  await act(async () => button(view, t.action.mail.openCall).click());
+  expect(view.textContent).toContain('RAW_BODY');
+  await act(async () => toggle.click());
+  expect(view.textContent).not.toContain('The end');
+});
+
+it('collapses a long list but never an unusual address', async () => {
+  const people = Array.from({ length: 12 }, (_, index) => `p${index}@example.com`);
+  const view = await cardOf(
+    mailRequest(
+      { other: 0, bodies: [] },
+      { fields: [{ key: 'to', values: people, marked: [9], omitted: 2 }] },
+    ),
+  );
+  for (const shown of ['p0@', 'p2@', 'p9@', t.action.inFullCall(2)])
+    expect(view.textContent).toContain(shown);
+  expect(view.textContent).not.toContain('p5@');
+  const toggle = button(view, t.action.mail.showAll(12));
+  expect(toggle.getAttribute('aria-expanded')).toBe('false');
+  await act(async () => toggle.click());
+  expect(view.textContent).toContain('p5@');
 });

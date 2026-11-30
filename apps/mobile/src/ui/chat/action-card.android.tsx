@@ -79,13 +79,20 @@ function StatusPill({ label }: { label: string }) {
   );
 }
 
-function Details({ children }: { children: ReactNode }) {
+function Details({
+  open,
+  onToggle,
+  children,
+}: {
+  open: boolean;
+  onToggle(): void;
+  children: ReactNode;
+}) {
   const t = useStrings();
   const theme = useDesignTheme();
-  const [open, setOpen] = useState(false);
   return (
     <Column verticalArrangement={{ spacedBy: space.x2 }} modifiers={[fillMaxWidth()]}>
-      <TextButton onClick={() => setOpen(!open)} modifiers={[composeTestID('action-card-details')]}>
+      <TextButton onClick={onToggle} modifiers={[composeTestID('action-card-details')]}>
         <Row horizontalArrangement={{ spacedBy: space.x2 }} verticalAlignment="center">
           <Text>{t.details}</Text>
           <Icon
@@ -235,12 +242,16 @@ export function ActionCard({
   title,
   preview,
   details,
+  detailsOpen,
+  onDetails,
   focused = false,
   error,
   busy = false,
   wide = false,
   children,
 }: Props<typeof SharedActionCard>) {
+  const [own, setOwn] = useState(false);
+  const open = detailsOpen ?? own;
   const theme = useDesignTheme();
   const roles = useMaterialRoles();
   return (
@@ -274,7 +285,14 @@ export function ActionCard({
                 <Text style={{ typography: 'bodyLarge' }}>{title}</Text>
               </Column>
               {preview}
-              {details === undefined ? null : <Details>{details}</Details>}
+              {details === undefined ? null : (
+                <Details
+                  open={open}
+                  onToggle={() => (onDetails === undefined ? setOwn(!open) : onDetails(!open))}
+                >
+                  {details}
+                </Details>
+              )}
               {busy ? <LoadingIndicator /> : children}
               {error === undefined ? null : (
                 <Text color={roles.error} style={{ typography: materialType.meta }}>

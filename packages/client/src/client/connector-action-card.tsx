@@ -179,7 +179,7 @@ export function ConnectorActionSubject({
               <span {...stylex.props(styles.caption)}>{t('approval.action.unread')}</span>
             ) : null}
             {mail !== undefined ? (
-              <ConnectorMail view={mail} t={t} />
+              <ConnectorMail view={mail} onShowCall={onShowCall} t={t} />
             ) : rows.length === 0 ? (
               titled || action.incomplete === true || action.known !== true ? null : (
                 <span {...stylex.props(styles.caption)}>{t('approval.action.noFields')}</span>

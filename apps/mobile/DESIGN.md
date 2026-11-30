@@ -576,7 +576,7 @@ Searchable choice sheets put `SheetSearchField` below the fixed header and above
     1. A header row: the category on the left (Terminal, Browser, Files, Tool, or the question's header), and a status pill on the right ("Needs you", `warningSoft` with `warning` text) while the request is open. There is no eyebrow, and the Bot's name is not repeated.
     2. One key sentence saying what is asked ("Run this command", or the question itself).
     3. An optional preview on the `well` layer: the command in mono, at most two lines.
-       An email keeps its sheet here instead: the subject, people as separate items, the whole message in its own scroll area with a "More below" cue, and attachment names. It is React Native on both platforms, placed in the Android Compose card with `CardEmbed`. The Activity request screen shows the message at full height.
+       An email is laid out here instead, on the card itself: the subject as heading, the sender, the address list, the message and attachment names, with `divider` hairlines between them and no well (a scoped exception to fills over lines, #5888). A long message or address list starts collapsed behind a touch-height button with expanded state, and expands in place. It is React Native on both platforms, placed in the Android Compose card with `CardEmbed`.
     4. **Details**, collapsed by default and expanded in place. It holds the tool, working folder and every argument on the `well` layer. There is no separate sheet.
     5. The buttons.
   - Card kinds:

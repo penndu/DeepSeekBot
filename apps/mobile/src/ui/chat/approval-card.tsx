@@ -177,6 +177,7 @@ function ApprovalCardContent({
   const [phase, setPhase] = useState<Phase>(
     known.current ? { kind: 'known' } : { kind: 'loading' },
   );
+  const [detailsOpen, setDetailsOpen] = useState(false);
   const [customScope, setCustomScope] = useState<CustomShellScope>();
   const [connectorChoice, setConnectorChoice] = useState<ConnectorRequestChoice>();
   const [pendingChoice, setPendingChoice] = useState<ConnectorRequestChoice>();
@@ -524,12 +525,19 @@ function ApprovalCardContent({
           ? {
               preview: (
                 <>
-                  {mailed ? <ConnectorActionDetails summary={action} /> : null}
+                  {mailed ? (
+                    <ConnectorActionDetails
+                      summary={action}
+                      onShowCall={() => setDetailsOpen(true)}
+                    />
+                  ) : null}
                   {raw === undefined ? null : <CardPreview text={raw} mono maxLines={2} />}
                 </>
               ),
             }
           : {})}
+        detailsOpen={detailsOpen}
+        onDetails={setDetailsOpen}
         details={
           <>
             {action === undefined || (mailed && !connectorActionFolded(action)) ? null : (

@@ -355,29 +355,33 @@ describe('connector action card', () => {
       row.querySelector('dd')?.textContent,
     ]);
 
-  it('shows an email as it reads: subject, people, the whole body, then attachments', async () => {
+  it('lays an email out as a letter: subject, sender, people, the body, then attachments', async () => {
     const view = await mailCard({ attachments: { values: ['agenda.pdf'], unnamed: 1 } });
     try {
-      const sheet = view.container.querySelector('[data-mail-sheet]')!;
-      expect(sheet.querySelector('h4')?.textContent).toBe('Agenda');
-      expect(rows(view)).toEqual([
-        ['From account', 'work@northwind.example · Work'],
+      const mail = view.container.querySelector('[data-mail]')!;
+      expect(mail.querySelector('h4')?.textContent).toBe('Agenda');
+      expect(mail.querySelector('[data-mail-row="account"]')?.textContent).toBe(
+        'WWorkFrom account · work@northwind.example',
+      );
+      expect(
+        mail.querySelector('[data-mail-row="account"] > [aria-hidden="true"]')?.textContent,
+      ).toBe('W');
+      expect(rows(view).slice(1)).toEqual([
         ['To', 'ann@example.comli@example.com'],
         ['Cc', 'team@example.com'],
-        ['Bcc', 'аrchive@example.comUnusual characters'],
+        ['Bcc', 'аrchive@example.com Unusual characters'],
         ['Attachments', 'agenda.pdf1 without a name'],
       ]);
-      const body = sheet.querySelector<HTMLElement>('[data-mail-body]')!;
+      const body = mail.querySelector<HTMLElement>('[data-mail-body]')!;
       expect(body.textContent).toBe('Hi Ann,\n\nThe agenda is attached.\n\nAda');
-      expect(body.tabIndex).toBe(0);
-      expect(body.getAttribute('role')).toBe('region');
       expect(body.getAttribute('aria-label')).toBe('Message');
+      expect(view.button('Show full message')).toBeUndefined();
       expect(
-        [...sheet.querySelectorAll('h4, dt, [data-mail-body]')].map(({ textContent }) =>
-          textContent?.slice(0, 12),
+        [...mail.querySelectorAll('h4, [data-mail-row="account"], dt, [data-mail-body]')].map(
+          ({ textContent }) => textContent?.slice(0, 7),
         ),
-      ).toEqual(['Agenda', 'From account', 'To', 'Cc', 'Bcc', 'Hi Ann,\n\nThe', 'Attachments']);
-      expect(sheet.querySelectorAll('[data-mail-value]').length).toBe(5);
+      ).toEqual(['Agenda', 'WWorkFr', 'To', 'Cc', 'Bcc', 'Hi Ann,', 'Attachm']);
+      expect(mail.querySelectorAll('[data-mail-value]').length).toBe(5);
       expect(view.container.textContent).not.toContain('Text shortened');
       expect(view.button('View the full call')).toBeDefined();
       expect(view.button('Allow once')?.disabled).toBe(false);
@@ -391,10 +395,10 @@ describe('connector action card', () => {
       from: { values: ['ceo@northwind.example'], labels: ['from_email'] },
     });
     try {
-      expect(rows(view).slice(0, 2)).toEqual([
-        ['From account', 'work@northwind.example · Work'],
-        ['Asks to send as', 'from_email:ceo@northwind.example'],
-      ]);
+      expect(view.container.querySelector('[data-mail-row="account"]')?.textContent).toContain(
+        'From account · work@northwind.example',
+      );
+      expect(rows(view)[1]).toEqual(['Asks to send as', 'from_email: ceo@northwind.example']);
     } finally {
       await view.dispose();
     }
@@ -438,41 +442,127 @@ describe('connector action card', () => {
         'Images aren’t loaded',
         'Styles may hide, move or add text',
         'Some parts can’t be shown as text',
+        'A link shows one address and opens another',
+        'A link address has unusual characters',
       ]);
     } finally {
       await view.dispose();
     }
   });
 
-  it('cues the rest of a long body until it is scrolled into view', async () => {
-    const heights = { scrollHeight: 900, clientHeight: 260 };
-    const spies = (['scrollHeight', 'clientHeight'] as const).map((name) =>
-      vi.spyOn(Element.prototype, name, 'get').mockReturnValue(heights[name]),
-    );
-    const view = await mailCard();
+  const long = `${Array.from({ length: 30 }, (_, index) => `Line ${index}`).join('\n')}\nThe end`;
+
+  it('collapses a long body, expands it in place and keeps focus on the button', async () => {
+    const scroll = vi.fn();
+    Element.prototype.scrollIntoView = scroll;
+    const view = await mailCard({ bodies: [{ parts: [{ text: long }] }] });
     try {
-      const body = view.container.querySelector<HTMLElement>('[data-mail-body]')!;
-      expect(view.container.querySelector('[data-mail-more]')?.textContent).toContain('More below');
-      body.scrollTop = 640;
-      await act(async () => body.dispatchEvent(new Event('scroll')));
-      expect(view.container.querySelector('[data-mail-more]')).toBeNull();
+      const body = () => view.container.querySelector<HTMLElement>('[data-mail-body]')!;
+      const toggle = view.button('Show full message')!;
+      expect(toggle.getAttribute('aria-expanded')).toBe('false');
+      expect(toggle.getAttribute('aria-controls')).toBe(body().id);
+      expect(body().dataset['mailBody']).toBe('collapsed');
+      expect(body().textContent).toBe(`${long.split('\n').slice(0, 7).join('\n')}…`);
+      toggle.focus();
+      await act(async () => toggle.click());
+      expect(body().textContent).toBe(long);
+      expect(view.button('Show less')).toBe(toggle);
+      expect(toggle.getAttribute('aria-expanded')).toBe('true');
+      expect(document.activeElement).toBe(toggle);
+      expect(view.container.querySelector('pre')).toBeNull();
+      await act(async () => toggle.click());
+      expect(body().dataset['mailBody']).toBe('collapsed');
+      expect(document.activeElement).toBe(toggle);
+      expect(toggle.getAttribute('aria-expanded')).toBe('false');
+      expect(view.container.querySelector('[data-mail-body] [tabindex]')).toBeNull();
     } finally {
       await view.dispose();
-      for (const spy of spies) spy.mockRestore();
     }
   });
 
-  it('leaves scroll keys to the message and never approves from inside it with Enter', async () => {
-    const view = await mailCard();
+  it('keeps every warning on screen while the part it is about is collapsed', async () => {
+    const view = await mailCard({
+      bodies: [
+        {
+          html: true,
+          notes: ['hidden', 'styles'],
+          cut: true,
+          parts: [
+            { text: long },
+            { text: 'SECRET', hidden: true },
+            { text: 'https://bank.example', link: 'https://evil.example', marked: true },
+          ],
+        },
+      ],
+    });
     try {
-      const body = view.container.querySelector<HTMLElement>('[data-mail-body]')!;
-      for (const key of ['ArrowDown', 'ArrowUp', 'PageDown', 'End', ' ', 'Enter']) {
-        const event = new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true });
-        await act(async () => body.dispatchEvent(event));
-        expect(event.defaultPrevented, key).toBe(false);
-      }
+      expect(view.container.textContent).not.toContain('SECRET');
+      for (const note of [
+        'The reader may not see some of this text',
+        'Styles may hide, move or add text',
+        'A link shows one address and opens another',
+        'A link address has unusual characters',
+      ])
+        expect(view.container.querySelector('[data-mail-notes]')?.textContent).toContain(note);
+      expect(view.container.querySelector('[data-mail-cut]')).toBeNull();
+      await act(async () => view.button('Show full message')!.click());
+      expect(view.container.querySelector('[data-mail-body]')?.textContent).toContain('SECRET');
+      const cut = view.container.querySelector('[data-mail-cut]')!;
+      expect(cut.textContent).toContain('The rest is in the full call');
+      await act(async () => cut.querySelector('button')!.click());
+      expect(view.container.querySelector('pre')).not.toBeNull();
+    } finally {
+      await view.dispose();
+    }
+  });
+
+  it('collapses a long list but never an unusual or differently named address', async () => {
+    const people = Array.from({ length: 20 }, (_, index) => `p${index}@example.com`);
+    const view = await mailCard(
+      {},
+      {
+        fields: [
+          {
+            key: 'to',
+            values: people,
+            marked: [12],
+            omitted: 4,
+            labels: people.map((_value, index) => (index === 15 ? 'to' : 'recipient_email')),
+          },
+        ],
+      },
+    );
+    try {
+      const row = () => view.container.querySelector('[data-mail-row="to"] dd')!;
+      const shown = () =>
+        [...row().querySelectorAll('[data-mail-value]')].map(
+          (value) => /p\d+/u.exec(value.textContent ?? '')?.[0],
+        );
+      expect(shown()).toEqual(['p0', 'p1', 'p2', 'p12', 'p15']);
+      expect(row().textContent).toContain('4 more in the full call');
+      const toggle = view.button('Show all 20')!;
+      expect(toggle.getAttribute('aria-expanded')).toBe('false');
+      await act(async () => toggle.click());
+      expect(shown()).toHaveLength(20);
+      expect(view.button('Show less')?.getAttribute('aria-expanded')).toBe('true');
+    } finally {
+      await view.dispose();
+    }
+  });
+
+  it('opens and approves nothing from keys and clicks inside the email', async () => {
+    const view = await mailCard({ bodies: [{ parts: [{ text: long }] }] });
+    try {
+      const toggle = view.button('Show full message')!;
+      for (const target of [toggle, view.container.querySelector('[data-mail-body]')!])
+        for (const key of ['ArrowDown', 'PageDown', ' ', 'Enter']) {
+          const event = new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true });
+          await act(async () => target.dispatchEvent(event));
+          expect(event.defaultPrevented, key).toBe(false);
+        }
       expect(view.button('Allow once')?.disabled).toBe(false);
-      await act(async () => body.click());
+      for (const target of view.container.querySelectorAll<HTMLElement>('[data-mail] *'))
+        if (target.closest('button') === null) await act(async () => target.click());
       expect(view.container.querySelector('pre')).toBeNull();
     } finally {
       await view.dispose();
@@ -533,13 +623,12 @@ describe('connector action card', () => {
   it('uses Chinese labels on an email', async () => {
     const view = await mailCard({ attachments: { values: ['议程.pdf'] } }, {}, zhTranslate);
     try {
-      expect(rows(view).map(([label]) => label)).toEqual([
-        '发件账号',
-        '收件人',
-        '抄送',
-        '密送',
-        '附件',
-      ]);
+      expect(view.container.textContent).toContain('发件账号');
+      expect(
+        rows(view)
+          .slice(1)
+          .map(([label]) => label),
+      ).toEqual(['收件人', '抄送', '密送', '附件']);
     } finally {
       await view.dispose();
     }
@@ -554,7 +643,7 @@ describe('connector action card', () => {
       const request = parseChannelMessage(message({ actions: [action], omitted: 0 } as never))!;
       const view = await card(request);
       try {
-        expect(view.container.querySelector('[data-mail-sheet]')).toBeNull();
+        expect(view.container.querySelector('[data-mail]')).toBeNull();
         expect(view.container.textContent).toContain('Hi Ann,');
         expect(view.container.textContent).toContain('ann@example.com');
       } finally {
