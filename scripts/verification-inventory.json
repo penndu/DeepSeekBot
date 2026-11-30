@@ -1246,9 +1246,9 @@
       "path": "scripts/e2e-mobile-shell-scope-keyboard.mjs",
       "category": "mapped",
       "behaviors": ["desktop.approval.three-actions"],
-      "reason": "On a prepared Android emulator with a real IME and a pending Shell approval, opens Custom from the scope menu and verifies keyboard visibility and prefix field focus.",
+      "reason": "On a prepared Android emulator with a real IME and a pending Shell approval, opens Custom from the scope menu and verifies keyboard visibility and prefix field focus. #5814 re-audit: the zh button label follows the approval copy; journey classification unchanged and not rerun on a device; this hash is not runtime qualification.",
       "task": 5459,
-      "sha256": "ca43c2b10fb690e7546ee5c1e84c37c143a14e1e71a53eff6aa15f862d7ddd9e"
+      "sha256": "bb8c9548967e60cd3e411d94ccce0d16b25cb2d2049caaea8884bdf4632ae38f"
     },
     {
       "path": "scripts/e2e-workspace-request-write.mjs",
@@ -2174,9 +2174,9 @@
       "path": "scripts/e2e-mobile-im-pairing-web.mjs",
       "category": "historical-regression",
       "behaviors": ["im.apps.bot-eligibility", "phone.pairing"],
-      "reason": "Own task Host and Expo Web export with a synthetic Lark provider (no real IM network); Settings IM apps bind, External contacts approve with Role, Role change and reject in browser. Confirm dialogs (unbind, revoke, move) and the native Bot profile row need native acceptance.",
+      "reason": "Own task Host and Expo Web export with a synthetic Lark provider (no real IM network); Settings IM apps bind, External contacts approve with Role, Role change and reject in browser. Confirm dialogs (unbind, revoke, move) and the native Bot profile row need native acceptance. #5814 re-audit: the approved-people heading follows the copy; rerun in Expo Web, journey classification unchanged.",
       "task": 1967,
-      "sha256": "539c9eaadef8f7ac5c51fbc3d5af03774d2b715d29e3662e188e5554210f0bfe"
+      "sha256": "40052b40199e75ae03987588af52b90823804eec951ee534b8f3d92cbaa0357a"
     },
     {
       "path": "scripts/e2e-mobile-pairing-web.mjs",

@@ -251,9 +251,9 @@ export const zh = {
   'conversation.muteHint': '消息照常进入收件箱，但不唤醒 Bot。Bot 仍可回复。',
   'conversation.unmuteHint': '恢复：新消息会再次唤醒 Bot。',
   'conversation.rulesHint': '设置这个群里哪些消息会唤醒 Bot。',
-  'conversation.openGroup': '允许未配对访客在此群向 Bot 提问',
+  'conversation.openGroup': '允许未批准的访客在此群向 Bot 提问',
   'conversation.openGroupHint':
-    '仅当前 Bot/App 的此群；访客没有管理能力。关闭后，新 @ 请求重新申请配对。独立开启普通消息采集可提供被动上下文，并在后续读取时影响回答和消耗 token；未配对普通消息不累计唤醒阈值。群回复对全群可见。',
+    '仅当前 Bot/App 的此群；访客没有管理能力。关闭后，新 @ 要重新申请。独立开启普通消息采集可提供被动上下文，并在后续读取时影响回答和消耗 token；未批准的人发的普通消息不累计唤醒阈值。群回复对全群可见。',
   'conversation.blockHint': '丢弃这个会话的所有消息，并取消尚未发出的回复。需要确认。',
   'conversation.allowHint': '放行这个会话，之后的消息会进入收件箱并唤醒 Bot。',
   'conversation.allowAgainHint': '从下一条消息开始重新接收，屏蔽期间的消息不会补收。',
@@ -384,18 +384,18 @@ export const zh = {
   'channelApprovals.seeHint': '其他人只看到「有 Bot 在等待审批」。',
   'channelApprovals.decide': '谁能做决定',
   'channelApprovals.decideHint':
-    'Bot 负责人和有「审批 Shell 等工具」权限的人也能决定；还要满足工具本身的要求。',
+    'Bot 的 Owner 和有「审批 Shell 等工具」权限的人也能决定；还要满足工具本身的要求。',
   'channelApprovals.everyone': '频道所有成员',
   'channelApprovals.tableOnly': '只有权限表里允许的角色',
-  'channelApprovals.ownersAndTable': '只有 Bot 负责人和权限表里允许的角色',
+  'channelApprovals.ownersAndTable': '只有 Bot 的 Owner 和权限表里允许的角色',
   'channelApprovals.unhandled': '没人处理时',
-  'channelApprovals.unhandledValue': '发到 Bot 负责人的动态',
+  'channelApprovals.unhandledValue': '发到 Bot Owner 的动态',
   'channelApprovals.preview': '没有权限的成员看到的样子',
   'channelApprovals.legacy':
     '启用后改按频道规则：{see}能看到内容，{decide}能做决定，之后可以再调整。',
   'channelApprovals.legacyState': '这个频道沿用原来的审批方式。',
   'channelApprovals.legacySee': '只有能做决定的人',
-  'channelApprovals.legacyDecide': 'Bot 负责人和有「审批 Shell 等工具」权限的人',
+  'channelApprovals.legacyDecide': 'Bot 的 Owner 和有「审批 Shell 等工具」权限的人',
   'channelApprovals.legacyCell': '沿用原来的审批方式，到「审批」里启用频道规则',
   'channelApprovals.enable': '使用频道审批规则',
   'channelApprovals.managersOnly': '只有频道管理员能修改审批规则。',
@@ -685,9 +685,9 @@ export const en = {
     'Messages still reach the Inbox but don’t wake the Bot. The Bot can still reply.',
   'conversation.unmuteHint': 'New messages wake the Bot again.',
   'conversation.rulesHint': 'Choose which messages in this group wake the Bot.',
-  'conversation.openGroup': 'Allow unpaired visitors to address the Bot in this group',
+  'conversation.openGroup': 'Allow unapproved visitors to address the Bot in this group',
   'conversation.openGroupHint':
-    'Only this group for the current Bot/App; visitors have no management powers. Closing makes new mentions request pairing. Separate ordinary-message collection can supply passive context that influences later replies and consumes tokens when read; unpaired ordinary messages do not count toward wake thresholds. Replies are visible to the group.',
+    'Only this group for the current Bot/App; visitors have no management powers. Closing makes new mentions ask first again. Separate ordinary-message collection can supply passive context that influences later replies and consumes tokens when read; ordinary messages from unapproved people do not count toward wake thresholds. Replies are visible to the group.',
   'conversation.blockHint':
     'Drop every message from this conversation and cancel unsent replies. Asks to confirm.',
   'conversation.allowHint':
@@ -826,20 +826,20 @@ export const en = {
   'channelApprovals.seeHint': 'Everyone else only sees “A Bot is waiting for approval”.',
   'channelApprovals.decide': 'Who can decide',
   'channelApprovals.decideHint':
-    'The Bot owner and people who can approve Shell and similar tools can also decide; the tool’s own requirements still apply.',
+    'The Bot’s Owner and people who can approve Shell and similar tools can also decide; the tool’s own requirements still apply.',
   'channelApprovals.everyone': 'All channel members',
   'channelApprovals.tableOnly': 'Only roles allowed in the Permissions table',
   'channelApprovals.ownersAndTable':
-    'Only the Bot owner and roles allowed in the Permissions table',
+    'Only the Bot’s Owner and roles allowed in the Permissions table',
   'channelApprovals.unhandled': 'When no one handles it',
-  'channelApprovals.unhandledValue': 'Goes to the Bot owner’s Activity',
+  'channelApprovals.unhandledValue': 'Goes to the Bot Owner’s Activity',
   'channelApprovals.preview': 'What members without access see',
   'channelApprovals.legacy':
     'Once enabled, channel rules apply: {see} can see the content and {decide} can decide; you can adjust them later.',
   'channelApprovals.legacyState': 'This channel follows the original approval behavior.',
   'channelApprovals.legacySee': 'Only people who can decide',
   'channelApprovals.legacyDecide':
-    'The Bot owner and people who can approve Shell and similar tools',
+    'The Bot’s Owner and people who can approve Shell and similar tools',
   'channelApprovals.legacyCell': 'Original approval behavior; enable channel rules under Approvals',
   'channelApprovals.enable': 'Use channel approval rules',
   'channelApprovals.managersOnly': 'Only channel admins can change approval rules.',
