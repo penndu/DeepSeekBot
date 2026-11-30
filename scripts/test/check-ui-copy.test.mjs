@@ -36,6 +36,7 @@ describe('check-ui-copy', () => {
       zhOwner: [],
       zhAlwaysAllow: [],
       zhUnset: [],
+      zhTeamJargon: [],
       zhTeamPrivate: [],
       zhLong: ['client:zh.a.long'],
     });
@@ -52,6 +53,11 @@ describe('check-ui-copy', () => {
   'team.unset': '未设',
   'shortcuts.unbound': '未设置',
   'modelPreset.noDefault': '未设默认模型',
+  'schedules.unset': '时区未设定',
+  'persona.greeting': '主人，早上好',
+  'pairing.groups': '授权组',
+  'team.botContacts.exceptions': '个人例外',
+  'prompts.example': '授权组的个人例外',
   'team.private': '私密内容',
   'privateAccess.channelName': '私密内容访问通知',
   'privateInput.title': '私密信息',
@@ -62,6 +68,10 @@ describe('check-ui-copy', () => {
     expect(result.zhOwner).toEqual(['client:zh.team.hostOwner', 'client:zh.team.owner']);
     expect(result.zhAlwaysAllow).toEqual(['client:zh.approval.always']);
     expect(result.zhUnset).toEqual(['client:zh.team.unset']);
+    expect(result.zhTeamJargon).toEqual([
+      'client:zh.pairing.groups',
+      'client:zh.team.botContacts.exceptions',
+    ]);
     expect(result.zhTeamPrivate).toEqual([
       'client:zh.privateAccess.channelName',
       'client:zh.team.private',

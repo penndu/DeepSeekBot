@@ -442,14 +442,11 @@
     "mobile:zh.channelApprovals.legacyDecide",
     "mobile:zh.channelApprovals.ownersAndTable",
     "mobile:zh.channelApprovals.unhandledValue",
-    "mobile:zh.deviceRefusal.member-suspended",
     "mobile:zh.teamSignIn.againHint",
     "mobile:zh.teamSignIn.errors.member-suspended",
     "mobile:zh.teamSignIn.fingerprintHint",
     "mobile:zh.teamSignIn.linkHint",
-    "mobile:zh.teamSignIn.passwordHint",
-    "mobile:zh.voiceSettings.catalog.denied",
-    "mobile:zh.voiceSettings.ownerOnly"
+    "mobile:zh.teamSignIn.passwordHint"
   ],
   "zhAlwaysAllow": [
     "client:zh.approval.allowAll",
@@ -487,6 +484,13 @@
     "mobile:zh.shellScope.title"
   ],
   "zhUnset": ["mobile:zh.externalContacts.noRole"],
+  "zhTeamJargon": [
+    "client:zh.pairing.groupHelp",
+    "client:zh.pairing.groups",
+    "client:zh.pairing.noGroups",
+    "client:zh.pairing.personExceptions",
+    "client:zh.pairing.source.group"
+  ],
   "zhTeamPrivate": [],
   "zhLong": [
     "client:zh.autoApproval.library.guidanceHint",
