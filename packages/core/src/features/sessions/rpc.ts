@@ -329,9 +329,17 @@ export const sessionDetailsRpc = {
     return unwrapAsync(this.methods.sessionTranscript({ slug, sessionId }));
   },
 
-  sessionLive(slug: string | null, sessionId: string, after?: number) {
+  sessionLive(
+    slug: string | null,
+    sessionId: string,
+    after: number | undefined,
+    signal: AbortSignal,
+  ) {
     return unwrapAsync(
-      this.methods.sessionLive({ slug, sessionId, ...(after === undefined ? {} : { after }) }),
+      this.methods.sessionLive(
+        { slug, sessionId, ...(after === undefined ? {} : { after }) },
+        signal,
+      ),
     );
   },
 
