@@ -562,8 +562,10 @@ describe('connector action card', () => {
         }
       expect(view.button('Allow once')?.disabled).toBe(false);
       for (const target of view.container.querySelectorAll<HTMLElement>('[data-mail] *'))
-        if (target.closest('button') === null) await act(async () => target.click());
-      expect(view.container.querySelector('pre')).toBeNull();
+        if (target.closest('button') === null) {
+          await act(async () => target.click());
+          expect(view.container.querySelector('pre')).toBeNull();
+        }
     } finally {
       await view.dispose();
     }
