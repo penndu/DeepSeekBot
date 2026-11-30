@@ -7,6 +7,7 @@
 - `packages/computer/src/tool/driver.ts`
 - `packages/computer/src/providers/docker.ts`
 - `packages/computer/src/client/index.tsx`
+- `packages/computer/src/client/computer-access.tsx`
 - `scripts/computer-lifecycle-report.mjs`
 - `scripts/e2e-computer-lifecycle.mjs`
 
