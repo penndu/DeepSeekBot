@@ -5,7 +5,7 @@ import { humanDmForSource } from '../../tob/dm-source.js';
 import type { ChannelStore } from '../../channels/store.js';
 import type { OperationalDatabaseModulePort } from '../../database/owner.js';
 import type { HumanContext } from '../../humans/context.js';
-import { requireSourceEffects } from '../../purge/fence.js';
+import { requireSourceEffects } from '../../database/source-fence.js';
 import type {
   BotRuntimeOptions,
   DmMessageAdmission,

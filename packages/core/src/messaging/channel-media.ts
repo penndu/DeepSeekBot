@@ -10,7 +10,7 @@ import { readMessagingIdentity } from './identity.js';
 import { bridgeAttachmentKind, bridgeChannel, humanBridgeChannel } from './channel-target.js';
 import { channelBridgeRoutes } from './channel-bridge.js';
 import { channelIngests } from './conversation-ingest.js';
-import { sourceMediaUploadId } from './media-identity.js';
+import { sourceMediaUploadId } from '../kernel/media-identity.js';
 
 interface MediaRequest {
   channelId: string;
