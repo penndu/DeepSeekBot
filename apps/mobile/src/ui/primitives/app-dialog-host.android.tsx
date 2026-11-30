@@ -64,7 +64,9 @@ export function AppDialogHost() {
         void appDialogs.choose(index, shown.id);
       }}
     >
-      <Text>{shown.busy === index ? `${action.text}…` : action.text}</Text>
+      <Text style={{ typography: 'labelLarge' }}>
+        {shown.busy === index ? `${action.text}…` : action.text}
+      </Text>
     </TextButton>
   );
   const groups = menuGroups(choices).map((group) => {
@@ -195,14 +197,21 @@ export function AppDialogHost() {
         properties={{ dismissOnBackPress: idle, dismissOnClickOutside: idle }}
       >
         <AlertDialog.Title>
-          <Text>{shown.title}</Text>
+          <Text style={{ typography: 'headlineSmall' }}>{shown.title}</Text>
         </AlertDialog.Title>
         {shown.message === undefined && shown.error === undefined ? null : (
           <AlertDialog.Text>
             <Column>
-              {shown.message === undefined ? null : <Text>{shown.message}</Text>}
+              {shown.message === undefined ? null : (
+                <Text color={theme.color.muted} style={{ typography: 'bodyMedium' }}>
+                  {shown.message}
+                </Text>
+              )}
               {shown.error === undefined ? null : (
-                <Text color={theme.color.danger}>{`${t.dialogFailed} ${shown.error}`}</Text>
+                <Text
+                  color={theme.color.danger}
+                  style={{ typography: 'bodyMedium' }}
+                >{`${t.dialogFailed} ${shown.error}`}</Text>
               )}
             </Column>
           </AlertDialog.Text>
@@ -213,7 +222,7 @@ export function AppDialogHost() {
         {cancel === undefined ? null : (
           <AlertDialog.DismissButton>
             <TextButton enabled={idle} onClick={dismiss}>
-              <Text>{cancel.text}</Text>
+              <Text style={{ typography: 'labelLarge' }}>{cancel.text}</Text>
             </TextButton>
           </AlertDialog.DismissButton>
         )}
