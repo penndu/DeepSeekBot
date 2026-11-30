@@ -68,7 +68,9 @@ With real Google:
 
 Use an isolated Host launched with `--connectors` and a Google OAuth Web client for a test account. Run `connector setup google` and check the loopback redirect URI and API list. Open the URL from `connector login google --account Work` in a browser on the Host. Run `connectors` and check that the account is active. Sign in with a second account under another label. Verify each Bot reads only its assigned account with `bot-tool <bot-id> google_gmail_search --args-stdin` and compare the account labels in `connectors`. With two eligible accounts on one Bot, pass `account` explicitly. Revoke a grant and verify the next tool call fails.
 
-Grant Write to one Bot, reconnect that account, and verify the Google consent includes Gmail draft and primary-calendar write access. Try an event creation and reject the Tool Approval, then read the calendar to confirm there is no event. Approve a second call and read back the event. Restart the same Profile and repeat a read. The fake-provider tests also cover single-use state, PKCE, concurrent refresh, provider failure, multiple Bot grants, and the Write scope gate.
+Search for a Gmail subject, calendar window, and contact name with no matches. The tools return `messages: []`, `items: []`, and `results: []`, respectively. The fake-provider tests cover omitted lists and blank successful bodies.
+
+Grant Write to one Bot while the account still has Read consent. Run `deepseekbot connector grant <bot-id> <account-id> --explain` and check for `storedAccess: "write"`, `effectiveAccess: "read"`, and `google-consent` with a reconnect reason on the denied write capability. Reconnect the account and verify the Google consent includes Gmail draft and primary-calendar write access. Run `--explain` again and check that Write is allowed. Try an event creation and reject the Tool Approval, then read the calendar to confirm there is no event. Approve a second call and read back the event. Restart the same Profile and repeat a read. The fake-provider tests also cover single-use state, PKCE, concurrent refresh, provider failure, multiple Bot grants, and the Write scope gate.
 
 ## Gotchas
 

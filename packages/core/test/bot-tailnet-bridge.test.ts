@@ -384,6 +384,39 @@ it.skipIf(!rebindAliases)(
   },
 );
 
+it('keeps a withdrawal read from the tailnet when the Bot network listener cannot bind', async () => {
+  const self = { nodeId: 'local-node', address: '192.0.2.2' };
+  const peer = { nodeId: 'peer-node', address: '192.0.2.3' };
+  let withdrawn = false;
+  const bridge = createTailnetBotBridge({
+    hostId: 'local',
+    key: async () => randomBytes(32),
+    directory: () => [],
+    async receive() {},
+    knownMemberships: () => [
+      {
+        hostId: 'peer',
+        membership: { kind: 'tailnet', localNodeId: self.nodeId, remoteNodeId: peer.nodeId },
+      },
+    ],
+    tailnet: {
+      async snapshot() {
+        return { self, peers: withdrawn ? [] : [peer] };
+      },
+      async admit() {
+        return peer;
+      },
+    },
+  });
+  try {
+    withdrawn = true;
+    await bridge.refresh?.();
+    expect(bridge.availability?.('peer', 'ios')).toBe('withdrawn');
+  } finally {
+    await bridge.close();
+  }
+});
+
 it('checks persisted membership independently of online routes after a bridge restart', async () => {
   const self = { nodeId: 'local-node', address: '127.0.0.2' };
   const peer = { nodeId: 'peer-node', address: '127.0.0.3' };
