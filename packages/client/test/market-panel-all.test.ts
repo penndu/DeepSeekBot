@@ -294,7 +294,13 @@ describe('Marketplace All tab (#5441)', () => {
       added('global'),
     ]);
     expect(grouped).toEqual([
-      { id: skill.id, name: 'tidy-notes', targets: ['helper-a', 'helper-b', 'global'] },
+      {
+        id: skill.id,
+        name: 'tidy-notes',
+        targets: ['helper-a', 'helper-b', 'global'],
+        updates: [],
+        unchecked: false,
+      },
     ]);
     const names = new Map([
       ['helper-a', 'Helper'],

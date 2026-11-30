@@ -417,6 +417,10 @@ export function createHostBridgeDependencies(
     marketplaceSkills: {
       source: marketplaceSkillSource,
       hostSkillsDir,
+      grantedConnections: (bot) =>
+        (core.connectors?.forBot(bot) ?? [])
+          .filter((connector) => connector.status === 'active')
+          .map((connector) => connector.service),
       receipt: (skillId: string, target: string) =>
         void marketplaceReceipts.sendSkill?.(skillId, target).catch(() => undefined),
     },

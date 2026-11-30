@@ -131,6 +131,7 @@ const REFUSAL_COPY: Record<TeamRefusal, BotHarnessKey> = {
   'permission-conflict': 'team.error.permissionConflict',
   'owner-transfer-target-unverified': 'team.error.ownerTransferUnverified',
   'transfer-target-invalid': 'team.error.transferTargetInvalid',
+  'member-transfer-failed': 'team.error.memberTransferFailed',
   'transfer-required': 'team.error.transferRequired',
   'member-active': 'team.error.memberActive',
   'purge-token-invalid': 'team.error.purgeTokenInvalid',

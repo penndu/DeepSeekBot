@@ -9,6 +9,16 @@ Bot summaries from `list` also include `lastActivityAt` (epoch milliseconds) whe
 
 ## Usage
 
+### External contacts
+
+```sh
+deepseekbot external-contacts --bot-slugs support,sales --contact-status requested --json
+deepseekbot external-contact-block support --contact <contact-id> --json
+deepseekbot external-contact-unblock support --contact <contact-id> --json
+```
+
+Omit `--bot-slugs` to include every Bot you can manage. Status accepts `all`, `paired`, `blocked` and `requested`. Use the contact ID returned by the list. Add `--as <member>` to run as that Team member. The Host Owner and members with `bots.manageAll` can manage all Bots. Members with `im.bind` can manage contacts of their own Bots. Person blocks apply across one Bot’s Apps where the platform gives a cross-App identity. An App-scoped identity stays on its App. Unblocking removes the person block. Existing App-scoped blocks keep their effect and must be cleared through their original controls.
+
 ### Reciprocal computer relationships
 
 `relationships cancel <id> --confirm` cancels a proposal only while the owning Host still considers it pending. If a lost sync reply hid activation, it refuses with `relationship-already-active` and leaves the approved relationship and grants intact. The browser uses this condition when cleaning up cancelled enrollment; an unavailable cleanup response never triggers an unconditional retry.
@@ -151,7 +161,7 @@ The remote Bot conversation’s existing **Profile**, composer **Model**, **Work
 
 The browser's Environment panel → **More → Settings** opens one named settings target independently of the Chats/Activity browsing filter. Select the source Host with `--host <origin>` and its private `--token-file <file>` (or the existing environment variables); never point a remote-setting command at the serving Host by default. `model-catalog`, `home-model-set`, `model-presets`, `model-preset-create` and `model-preset-update` cover models; `overview-usage` and `overview-memory` cover usage and Memory activity; `storage-usage` and both storage cleanup preview/confirm pairs cover storage. In the Chat Bot Settings section, `human-name-set`, `settings` / `settings-set botharness-client` (`autoAcceptGroupInvites`, `botHopLimit`) and `messaging-defaults` / `messaging-defaults-set` change that Host, and save only over LAN or Tailscale because the Host refuses settings writes over Connect; Send messages, collapsing and display options stay with the local Host because they only change how this Client shows chats. Destructive confirmations still require `--confirmation-stdin --confirm`, using the preview from that same Host. An unavailable or refusing Host never falls back to a local profile. These commands do not read browser pairing secrets or change device-local Host looks. App preferences, Appearance and Notifications remain Client-local. Before switching a dirty settings target, choose Save and switch, Discard or Cancel; after an uncertain save, read the changed settings back from that same Host before retrying: `model-catalog` or `model-presets` for models, `settings` or `messaging-defaults` for the Chat section.
 
-App preferences lists Client appearance, notifications, shortcuts and companion choices through their existing device-local owners. Its navigation and search exclude Host-owned controls. **More settings** keeps the existing composition with explicit scope: Host-backed motion, Bot-mode icon and native language use This Host; window zoom uses This device. These Host controls remain bound to the serving Host.
+App preferences lists Client appearance, window zoom, Host looks, notifications, shortcuts and companion choices through their existing device-local owners. Its navigation and search exclude Host-owned controls. In **More settings**, every section declares its environment in the Client settings catalog. Appearance (including window zoom) and Host looks sit under This device, and Host looks name every paired Host. Motion, the Bot-mode icon and native language are under General and use This Host. These Host controls remain bound to the serving Host. Read a Host look back with `host-look` and window zoom with `window-zoom-get`.
 
 An unconfirmed preset creation cannot be resent from the settings draft. A successful receipt retains its preset ID, and **Check saved preset** retries only that owner's readback. Without a receipt, inspect the preset list and discard the draft before choosing another action; a matching name does not confirm the request. Discarding does not undo a possible Host write.
 
@@ -232,6 +242,11 @@ deepseekbot skills-memory --bot <bot-id>
 deepseekbot skills-show <name> --owner bot:<bot-id>
 deepseekbot skills-remove <name> --bot <bot-id> --confirm
 deepseekbot market skills sections [--section hot|new|rising]
+deepseekbot market skills search <query>
+deepseekbot skills add <skill-id|github-folder-url|skills.sh-url> --bot <bot-id> [--on-conflict replace|rename]
+deepseekbot skills add <skill-id|github-folder-url|skills.sh-url> --bot <bot-id> --review <review-id> --confirm
+deepseekbot skills diff <name> (--bot <bot-id> | --global)
+deepseekbot skills update <skill-id|url> (--bot <bot-id> | --global) --review <review-id> --confirm
 deepseekbot marketplace-skill-list [--query <text>] [--cursor <n>]
 deepseekbot marketplace-skill-detail <skill-id>
 deepseekbot skills-add <skill-id> --bot <bot-id>[,<bot-id>...] [--on-conflict replace|rename] [--review <review-id> --confirm]
@@ -273,6 +288,8 @@ Trusted effect declarations describe tool calls on approval cards; they do not b
 `skills-memory --bot <bot-id>` lists the Project Skills in that PersonaBot's own Memory Repository, the same list as its profile's **Skills** card: root `.dsh/skills` before `.agents/skills`, model-only Skills included (`userInvocable: false`), Workspace Skills excluded. `skills-show <name> --owner <host|bot:<bot-id>|workspace:<workspace-id>>` returns that Skill's full text. `skills-remove <name> --bot <bot-id> --confirm` deletes the Skill folder (or flat `.md` file) from the Memory Repository and commits `skills: remove <name>`, so git history can restore it (uncommitted edits are committed first as `skills: save <name> before removal`; a folder holding git-ignored files refuses with `skill-has-ignored-files`, because history could not restore them); the open `/` menu updates through the live catalog event. Without `--confirm` it refuses. There is no disable switch. A missing Skill refuses with `skill-not-found`.
 
 `market skills sections` reads the Hot, New, and Rising Marketplace Skill rankings from the Host. Use `--section` to keep one section in the returned JSON array. The Host returns `marketplace-unavailable` when it cannot read the rankings.
+
+`market skills search <query>` searches the Tobs Marketplace Skills, the same list as the Skills section search; skills.sh search was dropped on 2026-11-30 because its API requires authentication. `skills add` also takes a GitHub folder URL (`https://github.com/<owner>/<repo>/tree/<ref>/<folder>`) or a skills.sh link (`https://skills.sh/<owner>/<repo>/<skill>`, resolved to its GitHub source): the Host fetches the folder from GitHub, scans it, and records the link as `metadata.tobs-external`. Without `--confirm` it only previews and prints the review with its `reviewId`; nothing changes. Repeat the same command with `--review <reviewId> --confirm` to add exactly that review. A Bot running these from its Shell follows the same two steps, and the install follows the Bot's approval rules: under always-allow a clean add to the Bot itself needs no card, and under the default template the owner gets one. A warning scan, `--global`, another Bot, `--on-conflict replace`, or a request from a Group or external IM always waits for the owner's approval card in their DM. `skills diff <name>` compares an added copy with its source and prints the changed files and a `reviewId`, or `skill-up-to-date`. `skills update <skill-id|url> --review <reviewId> --confirm` applies exactly that diff to that copy; nothing updates on its own. `skills added` reports `updateAvailable` for copies whose source changed and `updateCheck: "unavailable"` when the source cannot be checked.
 
 `marketplace-skill-list` searches the Skills section of the Marketplace: Indexed Skill Repositories (public GitHub repositories with the `tobs-skill` topic), one entry per `SKILL.md` folder, ordered by installs then stars. `marketplace-skill-detail <skill-id>` returns the entry's `SKILL.md`, file list, `scripts` and scan `findings`. `skills-add <skill-id>` without `--confirm` downloads the listed commit's files, scans them again on the Host, and prints the review (`verdict`, `findings`, `scripts`, `files`, `conflicts`) plus the Bots you may add to; nothing changes. Show that review to the Human, then repeat with `--review <reviewId> --confirm`; the add uses exactly the files of that review, even if the entry was refreshed since. `--bot` adds to each named Bot you own: it writes `.agents/skills/<name>/` in the Memory Repository and commits `skills: add <name> from Marketplace (<owner>/<repo>)`. `--global` adds a Host Skill under `<DSH home>/skills/<name>/`, visible to every Bot unless a Bot has its own Project Skill with that name; only the Host owner (or the owner's Bots) may. The written `SKILL.md` records `metadata.tobs-source` (the entry id), `tobs-repository` and `tobs-hash`. A name already taken refuses with `skill-exists` unless `--on-conflict replace` (overwrite the folder) or `rename` (add as `<name>-2`). A Skill whose files hold a download-and-execute pattern refuses with `skill-blocked`; a review older than 30 minutes refuses with `review-expired`. Each Bot target and the global target count one Install Receipt.
 
@@ -1377,9 +1394,13 @@ deepseekbot connection-host <host-id> sign-out --client-id <id> --confirm
 deepseekbot connection-host <host-id> read-operation --client-id <id>
 deepseekbot connection-host <host-id> read-previous-operation --client-id <id>
 deepseekbot connection-host <host-id> select-route <origin-or-automatic> --client-id <id> --confirm
+deepseekbot connection-host <host-id> order-routes <first-origin> [next-origin ...] --client-id <id> --confirm
+deepseekbot connection-host <host-id> order-routes default --client-id <id> --confirm
 ```
 
-`select-route` persists the preference in the selected browser’s existing Host record before switching after active requests finish. A manual origin must already be eligible and never silently fails over. Pass `automatic` to restore the existing policy without widening route eligibility. `connection-hosts` reports saved preference, pending switch and actual current route separately. Only this Client/Host is affected; mobile connection details use the same HostClient behavior and their own canonical persistence owner.
+`select-route` persists the preference in the selected browser’s existing Host record before switching after active requests finish. A manual origin must already be eligible and never silently fails over. Pass `automatic` to use the saved fallback order without widening route eligibility. `connection-hosts` reports saved preference, pending switch and actual current route separately. An unreachable route carries a `reason` when the probe knows why: `timeout`, `refused`, `no-route`, `host-not-found`, `tls`, `offline`, `computer-offline`, `dropped` or `host-error`. `test-route` returns the same `reason` with `verified: false`. Only this Client/Host is affected; mobile connection details use the same HostClient behavior and their own canonical persistence owner.
+
+`order-routes` saves eligible addresses in the order given, with unlisted addresses following in default order. Pass `default` to restore LAN, Tailscale, then Connect. A pinned route takes precedence until you return to automatic. Read the resulting ordered list with `connection-hosts`.
 
 `plan-*` reads the named Host before changing anything and reports whether the operation can disconnect this Client. Choose `--handover <trusted-origin>` to verify an existing alternative, explicitly save that Client’s manual route preference, wait for its active connection and read back the exact Host before writing. Without a usable alternative, `--confirm-disconnect` acknowledges loss of access; `--confirm` remains required. Stopping a private route requires its `quick` or `custom` ID and preserves other routes. Sign-out uses that Host’s account owner; relationship disconnection and individual device revocation keep their separate effects.
 
@@ -1529,13 +1550,18 @@ deepseekbot connector-search crm
 deepseekbot connector-connect gmail --label "Work Gmail"
 deepseekbot connector-refresh
 deepseekbot connector-reconnect <account-id>
-deepseekbot connectors
+deepseekbot connector list
 deepseekbot connector-grant <bot-id> <account-id> --access read
 deepseekbot bot-connectors <bot-id>
-deepseekbot connector-grant <bot-id> <account-id> --access none
+deepseekbot connector catalog --bot <slug> [--search <query>]
+deepseekbot connector grant <bot-id> <account-id> --explain
+deepseekbot connector request-decide <channel-id> <message-id> --choice once|persistent|deny
+deepseekbot connector revoke <bot-id> <account-id>
 deepseekbot connector-remove <account-id> --confirm
 deepseekbot connector-key-clear --confirm
 ```
+
+`bot-connectors <bot-id>` returns the Bot's lasting grants as `connectors` and any unused one-time grants as `once` (`accountId`, `access`); `connector revoke` removes both. `connector list` and `connector revoke` are aliases for `connectors` and `connector-grant … --access none`, respectively. `connector request-decide` answers a Bot's `connector_request` card: `persistent` turns the account on for the Bot, `once` allows one call in that Session, `deny` refuses. When no account fits, the Bot asks with a `service` instead of an `account_id`; the card points to Settings › App connections, and a later choice uses the service's only active account.
 
 `connector-search [query]` lists the apps you can connect: the featured apps that match come first, then every matching app Composio supports (about 2,000), with `next` as the `--cursor` for the following page. Chinese words match the featured apps only; English words such as `crm` or `email` search all of Composio. Without a key it returns only the featured apps. A Bot's `connector_catalog` uses the same search. `connector-reconnect <account-id>` signs an expired or failed account in again: it disconnects the old Composio account, prints a new sign-in link and keeps the account's Bot grants. `connector-connect` prints a sign-in link; open it, sign in to the service, then run `connector-refresh` until the account is `active`. `read` lets a Bot look things up; `write` also lets it send, create or change. A Bot reaches its accounts through `mcp__composio__` tools, and a read-only grant refuses any tool that would change the service. A Bot can also call `connector_catalog` to see what it can use and `connector_request` to ask the Owner for an account on an approval card.
 
@@ -2516,6 +2542,16 @@ printf '%s' '{"version":1,"session":"agent-qa-0001","entries":[{"ts":17800000000
 
 With `--host`, `doctor` reads the running DSH and Tobs versions through the independent Tobs UI Plugin. When the diagnostic log route returns HTTP 404, `unsupported-dsh-version` flags a possible mismatch and shows the supported range and suggested recovery version. `plugin-not-loaded` flags the missing route when a mismatch could not be established.
 
+If DSH lists both Tobs and standalone `@xmanrui/dsh-im` as enabled in the same Profile, `doctor` reports `standalone-im-provider-conflict`. Tobs defers to the existing receiver. To switch, schedule a restart, remove the standalone entry from that Profile and restart it. Keep the IM settings, credentials and history.
+
+Before adding Tobs to an existing Profile, run `deepseekbot install-preflight --profile <name> [--home <DSH_HOME>]` from the Tobs release you intend to install. The `tobs` entry accepts the same command. This reads the selected Profile manifest and exits nonzero if it finds a standalone IM package or cannot read the manifest. A successful check does not stop the Host. Follow the [stopped-Host installation steps](/docs/installation) when migrating an IM Profile.
+
+With the Host stopped and `DSH_HOME` set to its home, chain the check and install so DSH only runs after the check passes. Replace `VERSION` and `PROFILE` with the intended release and Profile.
+
+```bash
+npx --yes --package @botharness/tobs@VERSION tobs install-preflight --profile PROFILE && dsh plugin --profile PROFILE add @botharness/tobs@VERSION
+```
+
 Read the Host and Client logs with `diagnostic-logs` and export them with `diagnostic-logs-export`. Use `bug-report` to prepare a diagnostics ZIP and a GitHub issue link. Run `doctor` and copy its `analysisPrompt` for another assistant to review the versions and a short log excerpt. The `next` commands in the `doctor` report list the `--host`, `--token-file` and `--home` options you passed as placeholders; fill in the same values, which the report leaves out so it can be shared. When the Host is disconnected, run the `--offline` commands on the Host machine itself with that Host’s `--home`; on another machine they read that machine’s local Profile instead.
 
 `diagnostic-logs` returns newest entries first (`source`, `category`, `level`, `code`, `session`, `fields`) and `source` (`host` or `offline`); like the export it falls back to reading `logs.db` directly, with `--offline` and `--home` for the same purpose. The export ZIP holds `manifest.json` (range, versions, counts, redaction hits), `logs.jsonl` and a readable `timeline.txt`; home paths, tokens, secrets and emails are replaced, and the file is created exclusively. When the Host cannot be reached, cannot log in, or the plugin did not load, `diagnostic-logs-export` reads `$DSH_HOME/botharness/logs.db` directly and builds the same redacted ZIP; `--offline` skips the Host, `--home` points at another DSH home, and the result reports `source: "offline"` with the `fallback` reason. Besides Client entries, the log holds one `bot-turn` row per Bot turn (model, first-token and total time, steps, tool calls and errors, outcome; no message text), one `messaging-inbound` row per IM event (`handled`, `skipped` with a reason, or `refused`), and the Host's structured `{"event","phase"}` lines such as `messaging-outbox` as fielded rows. `diagnostic-log-record` writes Client entries the way the Web Client does, for agent QA; refusals are `invalid-report`, `report-too-large`, `rate-limited` (600 entries per minute) and `persistence-unavailable`.
@@ -2627,7 +2663,7 @@ Add `--wait` to include the first observed control connection result in `private
 
 `deepseekbot private-connect --relay-admission v3` lists the approved devices whose old app builds would lose access and returns a `revision`. Run `deepseekbot private-connect --relay-admission v3 --confirm --revision <revision>` with the revision you reviewed to permanently switch to per-device admission and retire the shared token. If the list changes, the Host returns `private-relay-migration-devices-changed`. List the devices again before confirming. Affected devices can reconnect after updating their app. `deepseekbot devices` reports `privateRelay.admissionMode` as `shared` or `per-device`.
 
-If the relay already uses per-device admission, preview and confirm succeed with `private-relay-already-per-device` and explain that no migration is needed. A connected v1/v2-only relay returns `private-relay-v3-unsupported` and asks for a v3 upgrade. If a relay returns HTTP 403 for the saved device bearer, `device-probe` reports `device-revoked`. A pairing saved before migration first tries the shared bearer and can report the same result when its derived device bearer is also refused.
+If the relay already uses per-device admission, preview and confirm succeed with `private-relay-already-per-device` and explain that no migration is needed. A connected v1/v2-only relay returns `private-relay-v3-unsupported` and asks for a v3 upgrade. If an updated relay confirms that the saved device bearer has no current admission, `device-probe` reports `device-unknown`. A pairing saved before migration tries the shared bearer first. A plain HTTP 403 or an offline computer leaves the pairing retryable.
 
 With a configured private relay, `device-revoke` also reports `relayAdmission`. `removed` means the v3 relay acknowledged the update. `pending` means the Host revoked the device and the relay update still needs confirmation. `legacy` means the connected relay uses v1/v2 shared admission.
 

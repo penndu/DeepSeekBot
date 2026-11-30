@@ -67,7 +67,7 @@ export function environmentChatList(
     ];
   }
   const host = hosts.find((entry) => computerEnvironmentKey(entry.saved.hostId) === environment);
-  if (!host || host.snapshot.connection.status !== 'connected') return visible;
+  if (host?.snapshot.roster === undefined) return visible;
   const byKey = new Map(
     visible.filter((row) => row.type === 'computer').map((row) => [row.conversation.key, row]),
   );

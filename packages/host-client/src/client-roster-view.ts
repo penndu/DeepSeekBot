@@ -113,8 +113,8 @@ export function arrangementOf(value: unknown): RosterArrangement | undefined {
 export function createRosterView(
   options: HostClientOptions,
   avatar: (path: string) => { avatarUrl?: string; avatarHeaders?: Record<string, string> },
+  connection: { readonly route: string },
   roster: {
-    readonly route: string;
     readonly channels: ReadonlyMap<string, ChannelListItem>;
     readonly states: ReadonlyMap<string, WireBotActivity>;
     readonly arrangement: RosterArrangement | undefined;
@@ -187,9 +187,10 @@ export function createRosterView(
             ...(bot.description === undefined ? {} : { description: bot.description }),
             computerAccess:
               bot.computerAccess === true &&
-              (!isEncryptedRoute(roster.route, options.encryption) || isLanRoute(roster.route)),
+              (!isEncryptedRoute(connection.route, options.encryption) ||
+                isLanRoute(connection.route)),
             browserAccess:
-              bot.browserAccess === true && !isEncryptedRoute(roster.route, options.encryption),
+              bot.browserAccess === true && !isEncryptedRoute(connection.route, options.encryption),
             hostAccess: {
               computer: bot.computerAccess === true,
               browser: bot.browserAccess === true,

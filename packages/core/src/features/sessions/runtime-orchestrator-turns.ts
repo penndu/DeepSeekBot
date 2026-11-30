@@ -21,7 +21,7 @@ import { humanContext } from '../../humans/context.js';
 import type { OutboundMessaging } from '../../messaging/outbound.js';
 import type { MessagingProcessing } from '../../messaging/typing.js';
 import type { PromptText } from '../../prompts/prompt-parts.js';
-import { requireSourceEffects } from '../../purge/fence.js';
+import { requireSourceEffects } from '../../database/source-fence.js';
 import type {
   OrchestratorReplacement,
   OrchestratorAgentRun,

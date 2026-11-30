@@ -80,7 +80,7 @@ import { isIdleCompactionCommand, runIdleCompactionCommand } from './cli-idle-co
 import { isBotModeCommand, runBotModeCommand } from './cli-bot-modes.js';
 import { isConnectCommand, runConnectCommand } from './cli-connect.js';
 import { isShareDraftCommand, runShareDraftCommand } from './cli-share-draft.js';
-import { PRIVATE_FIELD_ID } from '../credentials/references.js';
+import { PRIVATE_FIELD_ID } from '../kernel/private-references.js';
 import { DEVICE_COMMANDS, runDeviceCommand } from './cli-browser-computer-operations.js';
 import { CONTROL_COMMANDS, runControlCommand } from './cli-live-control.js';
 import { connectLiveHost, record } from './cli-live-host.js';

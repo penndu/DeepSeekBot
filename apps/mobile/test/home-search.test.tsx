@@ -177,6 +177,42 @@ async function home(): Promise<HTMLElement> {
   return host;
 }
 
+it('keeps the selected Computer Chats newest-first during a reconnect', async () => {
+  const originalChannels = roster.channels;
+  const oldGroup = originalChannels[0]!;
+  roster.channels = [oldGroup, { ...oldGroup, id: 'new-group', name: 'New group' }];
+  roster.activityChannels = roster.channels.map((channel, index) => ({
+    ...channel,
+    type: 'group',
+    createdAt: '2026-11-20T12:00:00.000Z',
+    updatedAt: `2026-11-${20 + index}T12:00:00.000Z`,
+  }));
+  roster.arrangement = { pins: [], hidden: [], sections: [], sectionOrder: [] };
+  roster.sorting = { sortMode: 'updated', sortModes: {} };
+  try {
+    conversationFilter.set(computerEnvironmentKey('h1'));
+    const view = await home();
+    const chatRows = () =>
+      [...view.querySelectorAll<HTMLElement>('[data-testid^="conversation-row-"]')].map(
+        (node) => node.dataset['testid'],
+      );
+    const connected = chatRows();
+    expect(connected.slice(0, 2)).toEqual([
+      'conversation-row-channel:new-group',
+      'conversation-row-channel:launch-team',
+    ]);
+    hostState.reconnecting = true;
+    await act(async () => root!.render(<HomeScreen />));
+    expect(chatRows()).toEqual(connected);
+    hostState.reconnecting = false;
+    await act(async () => root!.render(<HomeScreen />));
+    expect(chatRows()).toEqual(connected);
+  } finally {
+    roster.channels = originalChannels;
+    delete roster.activityChannels;
+  }
+});
+
 async function type(view: HTMLElement, text: string): Promise<void> {
   const open = view.querySelector<HTMLButtonElement>('[data-testid="search-button"]');
   if (open) await act(async () => open.click());

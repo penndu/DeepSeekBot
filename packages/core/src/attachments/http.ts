@@ -1,7 +1,7 @@
 import { createReadStream, statSync } from 'node:fs';
 import { Readable } from 'node:stream';
 
-import { MessagingError } from '../messaging/provider.js';
+import { MessagingError } from '../kernel/messaging-error.js';
 import type { ChannelAttachmentRef } from './ref.js';
 import { createMessageAttachmentFiles } from './message-files.js';
 import type { MediaVersions } from './media-versions.js';

@@ -18,7 +18,7 @@ import type { PurgeFact } from '../src/purge/contracts.js';
 import { createAttachmentStore } from '../src/attachments/store.js';
 import { createSqliteChannelStore } from '../src/channels/sqlite-store.js';
 import { mountContentPurge } from '../src/purge/owner.js';
-import { requireSourceContent } from '../src/purge/fence.js';
+import { requireSourceContent } from '../src/database/source-fence.js';
 import { createCore } from '../src/plugin.js';
 import { createPersonaBotDeletions } from '../src/bots/deletion.js';
 

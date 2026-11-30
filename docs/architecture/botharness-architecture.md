@@ -382,6 +382,8 @@ Devices 定义 Bot Network 的传输端口与 Connect 路由拒绝规则，Runti
 
 Prompts 拥有入站提示的解析与 Session 标题投影，Telemetry 拥有 Context Source 分类，Voice 在原注册位置向 Tob 注入方法工厂。
 
+PersonaBots 向 Registry 注入创建操作，Profile 恢复只打开所需的 Registry 接口。Workspaces 拥有审批策略和执行记录，Approvals 在现有 Host 注册点提供原生工具安装器。
+
 Operational Database 在 `bot_management_grants` 中保存每个 Bot 的 **App 管理授权**（`manage-app`、`manage-bots`），通过 RBAC 授权解析器读取。Host 创建内置 Tob 时为它打开两项授权。Owner Bridge 在同一事务中修改授权并写入该 Bot 自己 Human DM 的系统提示；Owner 变更时撤销全部授权并为新 Owner 的 Tob 打开两项。Shell broker 在捕获、准入和执行时校验授权，以及根 Orchestrator 已准入的 Owner DM 来源事件。参见 [Tob 决策 §11](../decisions/tob.md#app-management-grant)。
 
 ```mermaid
@@ -410,6 +412,10 @@ Module migrations use stable ids in an append-only list; generation is computed 
 The Operational Database Owner runs one quick page check and one foreign key check on ordinary mounts and records their durations in the startup diagnostic. Staged migrations check full integrity before applying changes to existing data and before activation. Profile Backup restore validates full integrity before publication, and `deepseekbot database-check` checks a read-only local snapshot on request. See [persistence §2](../decisions/persistence.md#2-named-schema-migrations-and-independent-integrity-checks).
 
 ## 4 · Messaging 事务与外部副作用
+
+### 外部联系人和人员屏蔽
+
+Host 从已验证的 IM 入站事件、配对记录和 Inbox Admission 建立外部联系人目录。Host Owner 和有 `bots.manageAll` 权限的成员可以管理所有 Bot 的联系人。有 `im.bind` 权限的成员可以管理自己 Bot 的联系人。Team 和 Bot 入口共用一条按联系人和 Bot 保存的人员屏蔽。原有 App 级屏蔽继续由各自的记录和入口管理。见[消息决策 §17](../decisions/messaging.md#17-the-contact-directory-and-bot-settings-share-person-blocks)。
 
 ```mermaid
 sequenceDiagram
@@ -523,6 +529,8 @@ A failed or Host-interrupted Human DM turn continues in its own orchestrator Ses
 [#1373](https://github.com/BotHarness/DeepSeekBot/issues/1373) 沿用 Messaging owner 与 Operational Database，新增普通 External User Role、默认关闭的发送者限制和 `conversation` purpose 配对；既有 `management` purpose 的 `/pair` 显式能力保持独立。普通角色先支持自然语言行为权限与空管理能力，不新增 DSH 原生 RBAC，也不宣称隔离邮件、代码或任意 Shell 资源。配对按当前 PersonaBot、App Binding/fingerprint 与 Provider 认证的 Lark open ID 限定，可跨允许的 DM/群复用，但不跨 Bot/App/平台或重新绑定继承。Host 在默认接收、显式 Bridge、会话接入、共享来源及模型消费处逐 Bot 校验资格；不同作者的角色不合并。
 
 未配对的受限 DM/群 @ 先持久提交有界审核元数据，不保存旧指令正文、不建立请求 Source Event/Inbox Admission、wake 或 Task。认证 Web Human 在 Bot DM Channel sidebar 经既有 API Gateway/Client seam 选择角色并按 revision 审核。批准先提交，再通过当前独占 Consumer 的受检查回复能力发送固定重问通知；只允许新的有效消息进入原有模型回复/Outbox 路径。通知尝试在外部调用前记录，未知结果不盲重试；接收回调先返回，避免与 Provider 账号队列死锁。撤销立即关闭后续资格及尚未执行的相关 Admission，既有历史保留。Generation 78、迁移和边界详见 [ADR-0165](../decisions/im-providers.md#adr-0165)。三个只读目录与完整首轮真人反馈仍由 #1374 交付，角色编辑/重新分配与显式开放群/被动上下文分别保留 #1375/#1376 的真人依赖。
+
+Messaging owns the pending request read and the revision-checked approval. Admission and interaction checks resolve role-wide approvals through the same verified contact identity as person blocks. Pairing Reviewer authority stays scoped to the original Bot and App Binding. See [messaging decision 18](../decisions/messaging.md#18-an-owner-approval-grants-chat-access-within-the-roles-bot-scope).
 
 The admitted Inbox context carries compact trusted sender/App/Source Event references rather than automatically injecting roles or permission snapshots. The application-defined read-only `bridge_sender_permissions` Orchestrator Tool calls the existing Messaging owner, resolves one accessible source and returns current pairing status, effective Role, policy revision and query time. It creates no authority or observation. Stable guidance calls for a fresh lookup of the actual requester before a new permission-sensitive operation, while ordinary chat need not query; unresolved lookup defers the governed operation. Historical Tool Results are dated evidence. Deterministic admission and supported management checks remain Host-owned.
 
@@ -1637,7 +1645,7 @@ The application-defined Connect Channel uses the fixed Noise XK profile and auth
 
 The Android encrypted carrier selects a platform-specific X25519 calculation adapter; NoiseXk retains protocol, transcript and key-lifecycle ownership. Host and non-Android clients retain the existing default. The adapter preserves all-zero shared-secret refusal and does not change pinning or admission. See [ADR-0278](../decisions/mobile.md#adr-0278) for the implementation choice and remaining native qualification.
 
-[Encrypted LAN phone access](lan-phone-v1.md) adds a default-off, restricted listener owned by the device-access Plugin lifecycle. It exposes only the Noise channel upgrade and reuses the same Host key, Device Pairing records and loopback gateway. DSH's operator surface remains loopback-bound. LAN has an explicit handshake context and native carrier; disabling it releases only LAN resources. The phone learns additional ready routes from the authenticated device snapshot only for its saved Host identity and pinned key. Its existing Host Session persists those routes; preference is LAN, Tailscale, then Connect. Healthy-route optimization waits for unary requests and uploads to finish and has a cooldown. Failed mutations are never replayed by route selection. Legacy key approval and native network qualification remain separate gates.
+[Encrypted LAN phone access](lan-phone-v1.md) adds a default-off, restricted listener owned by the device-access Plugin lifecycle. It exposes only the Noise channel upgrade and reuses the same Host key, Device Pairing records and loopback gateway. DSH's operator surface remains loopback-bound. LAN has an explicit handshake context and native carrier; disabling it releases only LAN resources. The phone learns additional ready routes from the authenticated device snapshot only for its saved Host identity and pinned key. Its existing Host Session persists those routes and the user's order per saved Host. The default is LAN, Tailscale, then Connect. A multi-route connection checks Host identity in parallel without device credentials. The checks have a 2.5-second deadline and share a 500 ms head start. The Client tries ready routes in order, then probes that answered late, then routes that still have no answer. A pinned route still forces that one route. While connected, the Client checks higher routes on its health interval, on phone network changes, and on resume. Silent routes back off until the next network change or their retry time. A route switch waits for unary requests and uploads to finish and has a cooldown. Failed mutations are never replayed by route selection. Legacy key approval and native network qualification remain separate gates.
 
 Managed Tailscale publishing belongs to the same device-access Plugin lifecycle. Its owned HTTPS mapping targets an ephemeral `127.0.0.1` ingress, which streams HTTP and upgrades to the existing Host origin with a process-random internal route tag distinct from Connect. Member passwords require this tag plus exact HTTPS protocol; arbitrary forwarded headers and manual mappings remain untrusted. Invitations, member pairing offers and Team status advertise only direct TLS, Connect and verified managed ingress routes ([ADR-0350](../decisions/connections.md#adr-0350)). Disable and Host disposal close the ingress and its connections. A private credential grant stores explicit enablement and the exact mapping created by this owner. Startup restores enabled publishing by updating a still-owned HTTPS mapping in place when the Host port changes; it never disables that mapping before attempting its replacement. A refused or unverifiable update retains the previous ownership record for retry. New publication on an occupied port selects a free bounded candidate without changing the DSH Host port. Disable removes only a still-matching owned mapping; existing or subsequently edited publications remain untouched. Bounded loopback probes expose unavailable Serve targets through the same status consumed by Connections and the CLI, cached for five seconds. These observations are not ownership evidence. Connect retains its independent account/tunnel owner within the unified Connections settings page. Mobile connection details are a view of the saved Host and client observations, not a second authority.
 
@@ -1844,6 +1852,8 @@ The [Team mode decisions](../decisions/team-mode.md) cover current member author
 
 Desktop and mobile share the pure `host-protocol` contracts and the framework-independent `host-client` session logic. Native storage and transports stay in the mobile app behind injected interfaces. The desktop remote-host adapter drives member sign-in without creating relationship grants; see [Desktop Team sign-in contract](team-mode-desktop-sign-in.md) for states, identity persistence and ownership boundaries.
 
+Host core and the desktop Client validate private input cards with the `host-protocol` schema. The Client preserves the position of an unreadable message in the Channel list and timeline and displays an unavailable state.
+
 The application-defined Team member owner separates durable identity, password credentials and revocable grants from the DSH-native Peer lifetime. Member page resources render for that Peer, and unary/stream operations dispatch through the API Gateway with an explicit member principal and default-deny access policy. A disconnected member HTTP open or poll releases its stream slot and iterator. When the peer closes a keep-alive socket, the Host releases all streams still bound to it, including those between polls. Existing Owner devices retain `local-human`. Group public visibility reuses canonical Channel membership. See [Team mode M1 runtime boundaries](team-mode-m1-runtime.md) for persistence, transport, CLI and performance constraints; later Team slices remain separate.
 
 On a Channel policy write, Team Channels compares the old and new rules for connected members. Team Service refreshes access views and disposes the Peers of other members who lost a Channel capability. The device gateway can deliver the save reply on the caller's existing connection.
@@ -1860,7 +1870,7 @@ The Host Default Model Choice, Routing Group writes and Model Preset writes requ
 
 The [M9 lifecycle runtime](team-mode-m9-runtime.md) adds permission-scoped password resets, other-device sign-out, reversible mode suspension, deactivation/reactivation, group ownership transfer and permanent member deletion through Content Purge. Shared messages keep anonymous deleted-Human authorship; M2 private Bots and Tob participate in transfer, stop and Content Purge Memory erasure; shared roots and member mobile carriers retain their own qualification gates.
 
-The [M11 Host/CLI runtime](team-mode-m11-runtime.md) adds Human-only, permission-checked private-object discovery and read-only views through the same Team Service and Gateway. Opens append one hash-chained SQLite audit fact before content reads; metadata-only, Human-bound views reuse that fact for bounded pagination. A durable chain head detects deleted tail records. Role revocation clears views and uses the existing Peer/device stream disposal path; Team status advertises the member notice flag. Client and mobile presentation remain separate.
+The [M11 Host/CLI runtime](team-mode-m11-runtime.md) adds Human-only, permission-checked private-object discovery and read-only views through the same Team Service and Gateway. Opens append one hash-chained SQLite audit fact before content reads; metadata-only, Human-bound views reuse that fact for bounded pagination. The Host Owner's self-add to another member's private Channel uses the same audit and notice transaction for the membership write. A durable chain head detects deleted tail records. Role revocation clears views and uses the existing Peer/device stream disposal path; Team status advertises the member notice flag. Client and mobile presentation remain separate.
 
 The [M4 Host/CLI runtime](team-mode-m4-runtime.md) adds canonical Channel visibility, ownership/admins and policy, plus two-Human DM identity. The same audience Service scopes reads, SQL search, unread lists and live delivery; revocation closes existing browser Peers and paired-device streams. Private-content auditing remains M11.
 
@@ -1987,6 +1997,19 @@ Codex 账号支持在其他设备上登录（ADR-0353）。Host 在所选账号�
 - **订阅额度**：EngineHost 按账号在 `engines.json` 记录会话与每周额度窗口。主动刷新在该账号的目录中通过 Codex App Server 的 `account/rateLimits/read` 或 Claude Agent SDK 的结构化 `/usage` 查询。邮箱来自同一引擎的账号信息。只有具有 `modelSources.manage` 权限的 Human 可以刷新或读取邮箱，成员只能读取已授权账号的缓存额度。
 - **待定挂接**：方案 A（DSH Session 不跑内部 Agent，由 Host 写入事件）或方案 B（插件自有引擎 Session，投影到现有视图），由第 0 步验证决定。
 
+## 连接器工具
+
+Connectors Feature 注册目录、授权卡片操作、原生 Agent 挂载和引擎工具来源。Connector 服务解析 Bot 的账号授权，把外部服务连接绑定到选定的账号。引擎 Session 用 `tool_search` 查找工具，用 `tool_call` 调用。Host 持有凭据，并在每次调用前核验当前账号授权。Assignment 仅能使用能力上限明确包含的 Bot 账号授权。未设置上限时，不提供连接器工具。
+
+在 `connector_request` 卡片上选择一次性授权后，当前 Session 可以使用该账号调用一次工具。Host 在发出调用前消耗授权，Composio 的工具搜索和参数查询不消耗授权。撤销授权或重新登录账号会使此前的挂载授权失效。
+
 ## Google Workspace App connections
 
 The application-defined Connectors Feature Contribution adapts Owner management through Typert, binds the existing OAuth callback through the DSH web server, and registers deferred Google tools in the current Bot Agent scope. The Connector domain owns Google authorization and API calls. The existing Operational Database account and grant tables hold identity and access facts. The DSH Credentials Provider holds the client secret and account refresh tokens. Access tokens stay in Host memory and refresh when needed, including after restart. When refresh fails, the account becomes expired and its tools are removed. The same Tool Approval and live grant checks apply to model calls and direct CLI calls. [Connector custody decision](../decisions/core-architecture.md#google-workspace-connector-custody)
+
+### 外部 Skill 链接导入与更新
+
+Skills 搜索只覆盖 Tobs Marketplace；skills.sh 搜索已于 2026-11-30 取消，外部 Skill 通过粘贴 GitHub 文件夹链接或 skills.sh 链接导入。Host 从 GitHub 读取外部 Skill 的文件，
+本地扫描后进入 Marketplace Skill 的审阅和写入流程。已添加的副本保存来源和内容哈希。
+Host 为「你的」读取更新状态，明确确认后才写入审阅过的版本。详见
+[Marketplace Skills](../decisions/marketplace.md#external-skill-sources-and-explicit-updates)。

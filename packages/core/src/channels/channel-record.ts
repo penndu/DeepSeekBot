@@ -249,14 +249,7 @@ export function isValidChannelId(id: string): boolean {
   return id.length > 0 && CHANNEL_ID_PATTERN.test(id);
 }
 
-export function dmChannelId(botSlug: string): string {
-  return `dm-${botSlug}`;
-}
-
-export function botDmChannelId(firstBotSlug: string, secondBotSlug: string): string {
-  const pair = [firstBotSlug, secondBotSlug].sort();
-  return `dm-bots-${createHash('sha256').update(JSON.stringify(pair)).digest('hex').slice(0, 32)}`;
-}
+export { botDmChannelId, dmChannelId } from '../kernel/channel-ids.js';
 
 export function isBotDmChannel(channel: ChannelRecord): boolean {
   return (

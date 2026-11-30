@@ -57,3 +57,24 @@ it('reads all Marketplace Skill rankings and can filter to one section', async (
     { method: 'marketplaceSkillSections', args: {} },
   ]);
 });
+
+it('searches Tobs Skills only and routes a GitHub folder URL through the S1 preview', async () => {
+  const source = 'https://github.com/owner/repo/tree/main/skills/pdf';
+  const page = { skills: [], nextCursor: null };
+  const live = await host((method) => ok(method === 'marketplaceSkillList' ? page : {}));
+  expect(await invoke(['market', 'skills', 'search', 'pdf'], live.url)).toMatchObject({
+    code: 0,
+    json: page,
+  });
+  expect(
+    (await invoke(['market', 'skills', 'search', 'pdf', '--source', 'all'], live.url)).code,
+  ).not.toBe(0);
+  expect((await invoke(['skills', 'add', source, '--bot', 'reader'], live.url)).code).toBe(0);
+  expect((await invoke(['skills', 'diff', 'pdf', '--host'], live.url)).code).toBe(0);
+  expect(live.calls).toEqual([
+    { method: 'marketplaceSkillList', args: { q: 'pdf' } },
+    { method: 'marketplaceSkillReview', args: { id: source } },
+    { method: 'marketplaceSkillAddCandidates', args: {} },
+    { method: 'marketplaceSkillDiff', args: { name: 'pdf', target: 'global' } },
+  ]);
+});

@@ -33,6 +33,10 @@ import * as takeoverCopy from './features/takeover/locale.js';
 import * as teamCopy from './features/team/locale.js';
 import * as teamPrivateCopy from './features/team/private-locale.js';
 import * as teamBotAccessCopy from './features/team/bot-access-locale.js';
+import * as teamExternalContactsCopy from './features/team/external-contacts-locale.js';
+import * as teamPairingRequestsCopy from './features/team/pairing-requests-locale.js';
+import * as teamOverviewCopy from './features/team/overview-locale.js';
+import * as teamBotContactsCopy from './features/team/bot-contacts-locale.js';
 import * as teamRoleChannelsCopy from './features/team/role-channels-locale.js';
 import * as teamExternalRolesCopy from './features/team/external-roles-locale.js';
 import * as teamMembersCopy from './features/team/members-locale.js';
@@ -90,6 +94,10 @@ export const zh = {
   ...teamRoleChannelsCopy.zh,
   ...teamExternalRolesCopy.zh,
   ...teamMembersCopy.zh,
+  ...teamExternalContactsCopy.zh,
+  ...teamPairingRequestsCopy.zh,
+  ...teamOverviewCopy.zh,
+  ...teamBotContactsCopy.zh,
   ...teamImConnectionsCopy.zh,
   ...tobCopy.zh,
   ...usageCopy.zh,
@@ -130,7 +138,8 @@ export const zh = {
   'panel.sidebar.open': '打开侧边栏',
   'panel.sidebar.close': '关闭侧边栏',
   'panel.sidebar.collapse': '收起侧边栏',
-  'general.section.language': '语言与缩放',
+  'general.section.language': '语言',
+  'general.section.icon': '图标',
   'general.section.motion': '动效',
   'general.section.onboarding': '新手教程',
   'advanced.section.developer': '开发者',
@@ -263,6 +272,10 @@ export const en = {
   ...teamRoleChannelsCopy.en,
   ...teamExternalRolesCopy.en,
   ...teamMembersCopy.en,
+  ...teamExternalContactsCopy.en,
+  ...teamPairingRequestsCopy.en,
+  ...teamOverviewCopy.en,
+  ...teamBotContactsCopy.en,
   ...teamImConnectionsCopy.en,
   ...tobCopy.en,
   ...usageCopy.en,
@@ -305,7 +318,8 @@ export const en = {
   'panel.sidebar.open': 'Open sidebar',
   'panel.sidebar.close': 'Close sidebar',
   'panel.sidebar.collapse': 'Collapse sidebar',
-  'general.section.language': 'Language and zoom',
+  'general.section.language': 'Language',
+  'general.section.icon': 'Icon',
   'general.section.motion': 'Motion',
   'general.section.onboarding': 'Getting started',
   'advanced.section.developer': 'Developer',

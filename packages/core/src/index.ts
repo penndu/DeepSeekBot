@@ -16,14 +16,13 @@ export {
   name,
   PERSONA_SECTION_ORDER,
 } from './plugin.js';
+export { inspectProfileBackup, profileBackupPreview } from './portability/package.js';
+export { ProfileBackupError } from './portability/files.js';
 export {
   exportProfileBackup,
-  inspectProfileBackup,
-  profileBackupPreview,
   restoreProfileBackup,
-} from './portability/package.js';
-export { ProfileBackupError } from './portability/files.js';
-export { runProfileRestoreCli } from './portability/cli.js';
+  runProfileRestoreCli,
+} from './features/profile-storage/backup.js';
 export type { BotHarnessConfig, BotHarnessCore } from './plugin.js';
 export { currentRoots } from './workspaces/grant-native-tools.js';
 export type { SpaceAudience, WorkspaceSpace } from './workspaces/spaces.js';
@@ -57,7 +56,7 @@ export type {
 } from './roster/store.js';
 export { rosterDomainSpec, rosterDomainState, rosterSectionRecord } from './roster/spec.js';
 export type { RosterDomainState, RosterSectionRecord } from './roster/spec.js';
-export { createPersonaBotRegistry } from './bots/registry.js';
+export { createPersonaBotRegistry } from './features/personabots/registry-creation.js';
 export type { PersonaBotRegistry, PersonaBotRegistryOptions } from './bots/registry.js';
 export { runBotCreateCli, BOT_CREATE_HELP } from './cli/bot-create-cli.js';
 export type {

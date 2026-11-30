@@ -232,6 +232,9 @@ export const CLI_EFFECTS = {
   'connection-hosts': { effects: write, brokerRead: false },
   connector: { effects: externalSecretManagement, brokerRead: false },
   'connector-connect': { effects: externalManagement, brokerRead: false },
+  'connector-catalog': { effects: read, brokerRead: true },
+  'connector-request-decide': { effects: management, brokerRead: false },
+  'connector-revoke': { effects: management, brokerRead: false },
   'connector-grant': { effects: management, brokerRead: false },
   'connector-key-clear': { effects: destructiveSecretManagement, brokerRead: false },
   'connector-key-set': { effects: externalSecretManagement, brokerRead: false },
@@ -428,6 +431,7 @@ export const CLI_EFFECTS = {
   'overview-memory': { effects: read, brokerRead: true },
   'overview-usage': { effects: read, brokerRead: true },
   'pairing-list': { effects: read, brokerRead: true },
+  'pairing-requests': { effects: read, brokerRead: false },
   'pairing-review': { effects: management, brokerRead: false },
   'pairing-status': { effects: write, brokerRead: false },
   pairings: { effects: read, brokerRead: true },
@@ -520,6 +524,9 @@ export const CLI_EFFECTS = {
   'external-roles': { effects: read, brokerRead: false },
   'external-role-create': { effects: management, brokerRead: false },
   'external-role-update': { effects: management, brokerRead: false },
+  'external-contacts': { effects: read, brokerRead: false },
+  'external-contact-block': { effects: management, brokerRead: false },
+  'external-contact-unblock': { effects: management, brokerRead: false },
   'external-contact-access': { effects: read, brokerRead: false },
   'sender-access': { effects: management, brokerRead: false },
   'session-answer-approval': { effects: externalIrreversibleManagement, brokerRead: false },
@@ -567,8 +574,11 @@ export const CLI_EFFECTS = {
   'skills-replace': { effects: externalIrreversibleManagement, brokerRead: false },
   'skills-delete': { effects: externalIrreversibleManagement, brokerRead: false },
   'skills-mine': { effects: externalRead, brokerRead: false },
+  'skills-diff': { effects: externalRead, brokerRead: false },
+  'skills-update': { effects: externalWrite, brokerRead: false },
   'skills-add': { effects: externalWrite, brokerRead: false },
   market: { effects: externalRead, brokerRead: false },
+  'market-skills-search': { effects: externalRead, brokerRead: true },
   'market-skills-sections': { effects: externalRead, brokerRead: true },
   'skills-added': { effects: memoryRead, brokerRead: true },
   'marketplace-skill-list': { effects: externalRead, brokerRead: true },
@@ -675,6 +685,16 @@ function familyEffects(
   fallback: ToolEffects | undefined,
 ): ToolEffects | undefined {
   switch (command) {
+    case 'connector':
+      if (action === 'catalog' || action === 'list') return read;
+      if (action === 'request-decide' || action === 'revoke') return management;
+      return action === 'grant'
+        ? values.explain && values.access === undefined
+          ? read
+          : management
+        : fallback;
+    case 'connector-grant':
+      return values.explain && values.access === undefined ? read : management;
     case 'bots': {
       switch (action) {
         case 'list':
@@ -691,11 +711,16 @@ function familyEffects(
       }
     }
     case 'market':
-      return action === 'skills' && rest[1] === 'sections' ? externalRead : undefined;
+      return action === 'skills' && ['sections', 'search', 'show'].includes(rest[1] ?? '')
+        ? externalRead
+        : undefined;
     case 'skills':
+      if (action === 'add') return values.confirm ? externalWrite : externalRead;
       if (
         action === 'mine' ||
         action === 'added' ||
+        action === 'diff' ||
+        action === 'update' ||
         action === 'publish' ||
         action === 'replace' ||
         action === 'delete'

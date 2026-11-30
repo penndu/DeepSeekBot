@@ -438,6 +438,7 @@ export function ChannelMessageBody({
   const perf = footer.hidden.includes('avg-perf') ? undefined : messagePerfView(message);
   const format =
     message.format ?? (message.author.kind === 'human' && !humanMarkdown ? 'text' : 'markdown');
+  if (message.unavailable) return <div className="bh-bubble-body">{t('message.unavailable')}</div>;
   if (message.contentPurged) return <div className="bh-bubble-body">{t('purge.purged')}</div>;
   if (requestCard !== undefined)
     return (

@@ -21,6 +21,7 @@ describe('workspace dependency boundaries', () => {
     "import type { T } from '../../../apps/mobile/src/host/types';",
     "export * from '../../../apps/mobile/src/host/types';",
     "const value = import('../../../apps/mobile/src/host/types');",
+    'const value = import(`../../../apps/mobile/src/host/types`);',
     "const value = require('../../../apps/mobile/src/host/types');",
     "import { value } from '@botharness/mobile/host/types';",
   ])('rejects app dependencies including types, exports and runtime imports: %s', (source) => {
@@ -31,6 +32,7 @@ describe('workspace dependency boundaries', () => {
   it.each([
     "import { value } from '../../client/src/example';",
     "export * from '@botharness/ui/panels';",
+    'const value = require(`@botharness/ui/panels`);',
   ])('rejects core imports of client: %s', (source) => {
     expect(packageBoundaryErrors('packages/core/src/example.ts', source, workspaces)).toHaveLength(
       1,

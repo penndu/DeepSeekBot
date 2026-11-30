@@ -10,7 +10,10 @@ const AUTHORIZE_WHERE =
 
 export function createProfileRecovery(
   database: OperationalDatabaseOwner,
-  registry: PersonaBotRegistry,
+  registry: Pick<
+    PersonaBotRegistry,
+    'listHistorical' | 'list' | 'get' | 'setPaused' | 'memoryDirFor'
+  >,
   ownership: SessionOwnership,
 ) {
   const port = attachOperationalModule(database, 'profile-portability');

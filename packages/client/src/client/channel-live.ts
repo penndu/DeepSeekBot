@@ -828,7 +828,7 @@ export function mountRosterLive(
   const applyLatest = (value: unknown): void => {
     if (typeof value !== 'object' || value === null) return;
     const { channelId, message: raw } = value as Record<string, unknown>;
-    const message = parseChannelMessage(raw);
+    const message = parseStoredChannelMessage(raw);
     if (typeof channelId !== 'string' || message === undefined) return;
     if (!store.getSnapshot().channels.some((item) => item.id === channelId)) return;
     const pending = pendingLatest.get(channelId) ?? {

@@ -4,7 +4,6 @@ import { LOCALE_NS } from './locale.js';
 import { ModelPresetsSettings } from './model-presets-settings.js';
 import { useTeamMode } from './team-state.js';
 import { ModelProvidersSettings } from './model-providers-settings.js';
-import { WindowZoomSettings } from './window-zoom-settings.js';
 import { WindowZoomSetup } from './window-zoom-setup.js';
 import type { ZoomSurface } from './window-zoom-mount.js';
 import { useSyncExternalStore, type ReactElement, type ReactNode } from 'react';
@@ -22,6 +21,7 @@ import { VoiceProviderSettings } from './voice-settings.js';
 import {
   AssignmentConcurrencyRow,
   BotHopLimitRow,
+  BotIconSetting,
   ApprovalReviewSessionsVisibilitySetting,
   BotSessionsVisibilitySetting,
   DeveloperModeSetting,
@@ -148,8 +148,10 @@ export function GeneralSection(props: SectionProps<GeneralSectionFace>): ReactEl
     <Rows>
       <SettingsSection title={props.t('general.section.language')}>
         <LanguageSetting localeSource={props.localeSource} t={props.t} />
-        <WindowZoomSettings surface={props.zoomSurface} t={props.t} />
-        <WindowZoomSetup surface={props.zoomSurface} t={props.t} />
+      </SettingsSection>
+      <WindowZoomSetup surface={props.zoomSurface} t={props.t} />
+      <SettingsSection title={props.t('general.section.icon')}>
+        <BotIconSetting {...props} />
       </SettingsSection>
       <SettingsSection title={props.t('general.section.motion')}>
         <MotionSetting {...props} />

@@ -28,12 +28,12 @@ import {
 } from '../database/owner.js';
 import { BOT_HARNESS_SCHEMA_PLAN } from '../database/schema-plan.js';
 import type { PersonaBotRegistry } from '../bots/registry.js';
-import { createPersonaBotRegistry } from '../bots/registry.js';
+import { openPersonaBotRegistry } from '../bots/registry.js';
 import type { PersonaBotDeletions } from '../bots/deletion.js';
 import { restoreProfileRegistry } from '../bots/profile-restore.js';
 import { createAttachmentStore, type AttachmentStore } from '../attachments/store.js';
-import { profileAttachmentFiles } from '../attachments/backup.js';
-import { profileMemoryFiles } from '../memory/backup.js';
+import { profileAttachmentFiles } from './attachment-files.js';
+import { profileMemoryFiles } from './memory-files.js';
 import { purgeCheckpointSchema, type ContentPurge } from '../purge/contracts.js';
 import { mountContentPurge } from '../purge/owner.js';
 import { createSessionOwnership } from '../sessions/ownership.js';
@@ -42,10 +42,6 @@ import {
   suspendRestoredMessaging,
   profileMessagingDependencies,
 } from '../messaging/profile-restore.js';
-import {
-  suspendRestoredExecution,
-  profileWorkspaceDependencies,
-} from '../runtime/profile-restore.js';
 import { createProfileRecovery } from './recovery.js';
 import {
   digest,
@@ -342,6 +338,9 @@ function removeStage(path: string, parent: string): void {
 }
 
 export async function exportProfileBackup(
+  profileWorkspaceDependencies: (
+    database: OperationalDatabaseOwner,
+  ) => ProfileBackupManifest['dependencies'],
   source: ProfileBackupSource,
   destination: string,
   options: {
@@ -557,6 +556,7 @@ export async function exportProfileBackup(
   }
 }
 export async function restoreProfileBackup(
+  suspendRestoredExecution: (database: OperationalDatabaseOwner) => void,
   archive: Buffer,
   destinationHome: string,
   options: {
@@ -615,7 +615,7 @@ export async function restoreProfileBackup(
         'Purge checkpoint is inconsistent with the database',
       );
     profileAttachmentFiles(owner, attachments, [...legacy]);
-    const registry = createPersonaBotRegistry({
+    const registry = openPersonaBotRegistry({
       rootDir: join(stage, 'botharness', 'bots'),
       database: owner,
     });

@@ -1,6 +1,10 @@
 - insert:
-    - id: xmanrui-dsh-im
+    - id: botharness-im-provider
       name: '@botharness/im-provider'
+      # A separate entry keeps DSH's live installer from unmounting the existing receiver.
+      disabled: !!js >-
+        ctx[Symbol.for('cordis.entry')].parent.data.some(row =>
+        (row.id === 'xmanrui-dsh-im' || row.name === '@xmanrui/dsh-im') && row.disabled !== true)
     - id: botharness-core
       name: '@botharness/core'
       config:

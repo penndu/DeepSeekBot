@@ -1,17 +1,17 @@
 import { randomUUID } from 'node:crypto';
 import type { ShellPrefixApproval } from '@botharness/host-protocol/wire';
-import type { ChannelStore } from '../../channels/store.js';
-import type { HumanContext } from '../../humans/context.js';
-import type { ApprovalAuthority } from '../../team/approval-contract.js';
-import { requiresHumanDecision } from '../../workspaces/approval-templates.js';
-import { decideToolApproval } from '../../workspaces/tool-effects.js';
+import type { ChannelStore } from '../channels/store.js';
+import type { HumanContext } from '../humans/context.js';
+import type { ApprovalAuthority } from '../team/approval-contract.js';
+import { requiresHumanDecision } from './approval-templates.js';
+import { decideToolApproval } from './tool-effects.js';
 import {
   checkShellPrefixPatterns,
   MAX_SHELL_PREFIX_PATTERNS,
   shellApprovalInput,
   shellPrefixScope,
-} from '../../workspaces/shell-approval-prefix.js';
-import type { ToolApprovalRuleStore } from '../../workspaces/tool-approval-rules.js';
+} from './shell-approval-prefix.js';
+import type { ToolApprovalRuleStore } from './tool-approval-rules.js';
 import type { Pending, TrackedCall } from './tool-approval-types.js';
 
 export type ToolApprovalPolicyOptions = {

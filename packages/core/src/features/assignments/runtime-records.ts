@@ -1,3 +1,4 @@
+import { z } from 'zod';
 import { isPresetSubEngineSelection, presetSubEngineTarget } from '../../models/preset-sub.js';
 import { isModelRoute, type ModelRoute } from '../../models/presets.js';
 import type { RoutingTarget } from '../../models/routing-groups.js';
@@ -10,6 +11,21 @@ import type {
 import type { AssignmentPermissionSnapshot } from '../../workspaces/grants.js';
 import type { AssignmentRow } from './events-types.js';
 import type { AssignmentActivity } from '@botharness/host-protocol/wire';
+import type { ConnectorCapability } from '../../kernel/grants.js';
+
+const connectorCeilingSchema = z.array(
+  z.templateLiteral(['connector.', z.string().min(1), '.', z.enum(['read', 'write', 'grant'])]),
+);
+
+export function connectorCeilingFromRow(row: AssignmentRow): readonly ConnectorCapability[] {
+  if (row.connector_ceiling_json == null) return [];
+  try {
+    const ceiling = connectorCeilingSchema.safeParse(JSON.parse(row.connector_ceiling_json));
+    return ceiling.success ? ceiling.data : [];
+  } catch {
+    return [];
+  }
+}
 
 export function permissionFromRow(row: AssignmentRow): AssignmentPermissionSnapshot | undefined {
   if (

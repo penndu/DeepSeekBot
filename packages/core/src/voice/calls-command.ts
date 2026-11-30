@@ -1,5 +1,5 @@
 import { randomBytes } from 'node:crypto';
-import { dmChannelId } from '../channels/channel.js';
+import { dmChannelId } from '../kernel/channel-ids.js';
 import {
   VOICE_CALL_HOST_OWNER,
   VOICE_CALL_LIMITS,

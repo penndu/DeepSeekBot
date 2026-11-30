@@ -19,6 +19,7 @@ import { humanContext, type HumanContext } from '../humans/context.js';
 import type { ChannelStore } from '../channels/store.js';
 import type { TeamRoles } from './roles.js';
 import { TeamError } from '../team-policy/error.js';
+import { privateChannelRecipients, type TeamPrivateContent } from './private-content.js';
 import {
   channelPolicySchema,
   channelBotDmEligibleSql,
@@ -83,6 +84,7 @@ export class TeamChannels {
     private readonly roles: TeamRoles,
     private readonly changed: (revoke?: boolean | ReadonlySet<string>) => void,
     private readonly connectedMembers: () => ReadonlySet<string>,
+    private readonly recordPrivateOpen: TeamPrivateContent['recordOpen'],
   ) {}
 
   private active(human: HumanContext): boolean {
@@ -444,45 +446,77 @@ export class TeamChannels {
     this.changed(outcome);
     return null;
   }
+  canAuditSelfJoin(human: HumanContext, channelId: string): boolean {
+    return (
+      human.caller !== 'bot' &&
+      this.roles.isOwner(human) &&
+      this.active(human) &&
+      this.settings(channelId).visibility.kind === 'private' &&
+      !this.joined(human, channelId)
+    );
+  }
+
   addMember(
     human: HumanContext,
     channelId: string,
     reference: string | { humanId: string; operationKey?: string },
   ): null {
-    this.requirePolicy(human, channelId, 'addMembers');
+    const auditSelfJoin = this.canAuditSelfJoin(human, channelId);
+    if (!auditSelfJoin) this.requirePolicy(human, channelId, 'addMembers');
     const humanId = typeof reference === 'string' ? this.memberId(reference) : reference.humanId;
+    if (auditSelfJoin && humanId !== human.humanId) throw new TeamError('channel-not-found');
     const operationKey = typeof reference === 'string' ? undefined : reference.operationKey;
     this.requireActiveMember(humanId);
-    const outcome = this.db.transaction(
-      (db): 'applied' | 'joined' | 'ended' | 'key-conflict' => {
-        let alreadyJoined = false;
-        if (operationKey !== undefined) {
-          const previous = db
+    const join = (db: DatabaseSync): 'applied' | 'joined' | 'ended' | 'key-conflict' => {
+      let alreadyJoined = false;
+      if (operationKey !== undefined) {
+        const previous = db
+          .prepare(
+            'SELECT channel_id, target_human_id FROM channel_human_add_receipts WHERE actor_human_id = ? AND operation_key = ?',
+          )
+          .get(human.humanId, operationKey);
+        alreadyJoined =
+          db
             .prepare(
-              'SELECT channel_id, target_human_id FROM channel_human_add_receipts WHERE actor_human_id = ? AND operation_key = ?',
+              'SELECT 1 FROM channel_human_members WHERE channel_id = ? AND human_id = ? AND left_at IS NULL',
             )
-            .get(human.humanId, operationKey);
-          alreadyJoined =
-            db
-              .prepare(
-                'SELECT 1 FROM channel_human_members WHERE channel_id = ? AND human_id = ? AND left_at IS NULL',
-              )
-              .get(channelId, humanId) !== undefined;
-          if (previous) {
-            if (previous.channel_id !== channelId || previous.target_human_id !== humanId)
-              return 'key-conflict';
-            return alreadyJoined ? 'joined' : 'ended';
-          }
+            .get(channelId, humanId) !== undefined;
+        if (previous) {
+          if (previous.channel_id !== channelId || previous.target_human_id !== humanId)
+            return 'key-conflict';
+          return alreadyJoined ? 'joined' : 'ended';
         }
-        if (!alreadyJoined) this.writeMember(db, channelId, humanId, new Date().toISOString());
-        if (operationKey !== undefined)
-          db.prepare(
-            'INSERT INTO channel_human_add_receipts (actor_human_id, operation_key, channel_id, target_human_id) VALUES (?, ?, ?, ?)',
-          ).run(human.humanId, operationKey, channelId, humanId);
-        return alreadyJoined ? 'joined' : 'applied';
-      },
-      ['channels', 'team'],
-    );
+      }
+      if (!alreadyJoined) this.writeMember(db, channelId, humanId, new Date().toISOString());
+      if (operationKey !== undefined)
+        db.prepare(
+          'INSERT INTO channel_human_add_receipts (actor_human_id, operation_key, channel_id, target_human_id) VALUES (?, ?, ?, ?)',
+        ).run(human.humanId, operationKey, channelId, humanId);
+      return alreadyJoined ? 'joined' : 'applied';
+    };
+    let outcome: ReturnType<typeof join> | undefined;
+    if (auditSelfJoin) {
+      const channel = this.channels.get(channelId);
+      if (!channel) throw new TeamError('channel-not-found');
+      this.recordPrivateOpen(
+        human,
+        {
+          kind: 'channel',
+          objectId: channelId,
+          name: channel.name,
+          ownerHumanIds: this.db.read((db) =>
+            privateChannelRecipients(db, channelId, this.settings(channelId).owner),
+          ),
+        },
+        undefined,
+        (db) => {
+          outcome = join(db);
+          return outcome === 'applied';
+        },
+      );
+    } else {
+      outcome = this.db.transaction(join, ['channels', 'team']);
+    }
     if (outcome === 'key-conflict') throw new TeamError('operation-key-conflict');
     if (outcome === 'ended') throw new TeamError('channel-membership-ended');
     if (outcome === 'applied') this.changed();

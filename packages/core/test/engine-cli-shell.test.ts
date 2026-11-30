@@ -216,7 +216,7 @@ it('applies management grant changes to a broker that is already open', async ()
   });
   const nativeAuthority = vi
     .spyOn(core.runtime, 'captureTobCliAuthority')
-    .mockReturnValue(Object.assign(vi.fn(), { sources: [], beginWrite: vi.fn() }));
+    .mockReturnValue(Object.assign(vi.fn(), { sources: [], ownerDm: true, beginWrite: vi.fn() }));
   const cliPath = vi.spyOn(cliShell, 'cliModulePath').mockReturnValue(import.meta.filename);
   const unused = vi.fn();
   const hooks = createAgentHooks(new Context(), {
@@ -225,6 +225,7 @@ it('applies management grant changes to a broker that is already open', async ()
     agentAdapter: { ownsModelFreeTobTurn: unused },
     tobSettingsOperations: { tobModelOperations: unused, tobMaintenanceOperations: unused },
     tobOperations: {
+      skillBridgeFor: unused,
       memberOperations: unused,
       tobMemoryLeases: {
         grant: unused,

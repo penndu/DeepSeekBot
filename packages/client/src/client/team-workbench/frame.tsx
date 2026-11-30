@@ -163,7 +163,7 @@ export interface ListFilter<Value extends string> {
   onChange(value: Value): void;
 }
 
-function ChipFilter<Value extends string>({
+export function ChipFilter<Value extends string>({
   id,
   filter,
 }: {
@@ -210,6 +210,7 @@ export function ListColumn<Filter extends string = never>({
   toolbar,
   search,
   filter,
+  tools,
   status,
   children,
 }: {
@@ -219,12 +220,18 @@ export function ListColumn<Filter extends string = never>({
   toolbar?: ReactNode;
   search?: { label: string; value: string; onChange(value: string): void } | undefined;
   filter?: ListFilter<Filter> | undefined;
+  tools?: ReactNode;
   status?: ReactNode;
   children: ReactNode;
 }): ReactElement {
   const filterId = useId();
   return (
-    <section aria-label={title} {...stylex.props(styles.list)} data-team-list="">
+    <section
+      aria-label={title}
+      {...stylex.props(styles.list)}
+      data-team-list=""
+      data-panel-columns=""
+    >
       <PanelHeader
         label={title}
         badge={
@@ -232,12 +239,16 @@ export function ListColumn<Filter extends string = never>({
         }
         action={action}
       />
-      {search === undefined && filter === undefined && toolbar === undefined ? null : (
+      {search === undefined &&
+      filter === undefined &&
+      toolbar === undefined &&
+      tools === undefined ? null : (
         <div {...stylex.props(styles.tools)}>
           {toolbar === undefined ? null : <div {...stylex.props(styles.toolbar)}>{toolbar}</div>}
           {search === undefined ? null : (
             <SearchField label={search.label} value={search.value} onChange={search.onChange} />
           )}
+          {tools}
           {filter === undefined ? null : <ChipFilter id={filterId} filter={filter} />}
         </div>
       )}

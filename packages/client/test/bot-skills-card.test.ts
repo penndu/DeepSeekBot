@@ -125,6 +125,28 @@ describe('Skills profile card', () => {
     expect(host.querySelector('[data-skill-row="deploy"]')).not.toBeNull();
   });
 
+  it('adds a Skill from a link with this Bot preselected only for owners', async () => {
+    const plain = await render(
+      createElement(BotSkillsCard, { source: source(['review']), botName: 'Ada', t }),
+    );
+    expect(plain.querySelector('[data-skill-add-link]')).toBeNull();
+    const actions = {
+      marketplaceSkillMine: vi.fn(async () => ({ skills: [] })),
+      marketplaceSkillReview: vi.fn(),
+      marketplaceSkillAddCandidates: vi.fn(),
+    };
+    const host = await render(
+      createElement(BotSkillsCard, {
+        source: { ...source(['review']), publish: { bot: 'ada', actions: actions as never } },
+        botName: 'Ada',
+        t,
+      }),
+    );
+    await click(host.querySelector('[data-skill-add-link]'));
+    expect(document.body.querySelector('[data-market-skill-link]')).not.toBeNull();
+    expect(actions.marketplaceSkillReview).not.toHaveBeenCalled();
+  });
+
   it('keeps a failed delete recoverable next to the action', async () => {
     const skills = source(['review']);
     skills.remove.mockRejectedValueOnce(new Error('memory busy'));

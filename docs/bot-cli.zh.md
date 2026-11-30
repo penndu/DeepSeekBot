@@ -9,6 +9,16 @@
 
 ## 用法
 
+### 外部联系人
+
+```sh
+deepseekbot external-contacts --bot-slugs support,sales --contact-status requested --json
+deepseekbot external-contact-block support --contact <contact-id> --json
+deepseekbot external-contact-unblock support --contact <contact-id> --json
+```
+
+省略 `--bot-slugs` 时包含你可以管理的所有 Bot。状态支持 `all`、`paired`、`blocked` 和 `requested`。使用列表返回的联系人 ID。添加 `--as <member>` 可用该团队成员的身份执行。Host Owner 和具有 `bots.manageAll` 权限的成员可以管理所有 Bot。具有 `im.bind` 权限的成员可以管理自己 Bot 的联系人。平台提供跨 App 身份时，人员屏蔽覆盖该 Bot 的所有相关 App。若平台身份仅在 App 内有效，屏蔽也仅在该 App 内生效。取消屏蔽只移除人员屏蔽。现有 App 级屏蔽继续生效，由原有入口解除。
+
 ### 电脑双向关系
 
 `relationships cancel <关系ID> --confirm` 仅在所属 Host 仍将关系视为待批准时取消提议。同步回复丢失但关系已激活时，返回 `relationship-already-active`，保留已批准关系及授权。浏览器取消登记时使用相同条件；清理回复不可用时不改为无条件重试。
@@ -146,7 +156,7 @@ deepseekbot search <words>
 
 远端 Bot 会话复用现有 Profile、输入区「模型」「工作区授权」与审批控件，始终绑定该频道所属 Bot 与 Host，浏览环境筛选不能改变目标。对所属 Host 使用 `--host` 和 `--token-file`，先执行 `show <bot>`，再通过 `update <bot> --name <name> --expected-profile <profileFingerprint>` 改名。模型使用 `model-plan-customize` 或 `model-preset-apply`，传入已观察的 Bot 与预设修订。文件夹使用 `workspace-options`／`workspace-create`、`grants`、`grant-create` 和带 `--confirm` 的 `grant-revoke`；审批模板使用 `approval-template list --bot <bot>` 与 `approval-template-set`。修改后从同一 Host 读回 `show`、`model-plan`、`grants` 和所选模板，回执不确定时同样如此。这些操作不启用 Bot 协作或更改网络成员关系。Client 被移除或替换后，旧设置草稿不会借新授权重放，须关闭并重新打开 Bot 设置。远端文件夹使用目标 Host 的目录列表、正式 Workspace 创建和明确的授权确认。本机系统选择器保持不可用，不会回退到提供网页的 Host。
 
-本应用偏好只列出由既有设备本地所有者保存的 Client 外观、通知、快捷键和伙伴选项，导航与搜索均不包含 Host 选项。「更多设置」保留既有组合并标明范围：动效、Bot 模式图标和原生语言设置作用于本机 Host，窗口缩放作用于当前设备。这些 Host 选项始终绑定提供当前网页的 Host。
+本应用偏好只列出由既有设备本地所有者保存的 Client 外观、窗口缩放、环境外观、通知、快捷键和伙伴选项，导航与搜索均不包含 Host 选项。「更多设置」里的每个分区都在 Client 设置目录中声明自己的环境。界面设置（含窗口缩放）和「环境外观」都在「此设备」下，「环境外观」列出每台已配对的 Host。动效、Bot 模式图标和原生语言设置在「通用」下，作用于本机 Host，这些 Host 选项始终绑定提供当前网页的 Host。用 `host-look` 读回 Host 外观，用 `window-zoom-get` 读回窗口缩放。
 
 创建预设的结果尚未确认时，设置草稿不会再次发送创建请求。收到成功回执后会保留预设 ID，「检查已创建的预设」只重读同一 Host。没有回执时，先检查预设列表并放弃草稿，再选择下一步；名称相同不能证明请求成功。放弃不会撤销可能已完成的 Host 写入。
 
@@ -231,6 +241,11 @@ deepseekbot skills-memory --bot <bot-id>
 deepseekbot skills-show <名称> --owner bot:<bot-id>
 deepseekbot skills-remove <名称> --bot <bot-id> --confirm
 deepseekbot market skills sections [--section hot|new|rising]
+deepseekbot market skills search <query>
+deepseekbot skills add <skill-id|github-folder-url|skills.sh-url> --bot <bot-id> [--on-conflict replace|rename]
+deepseekbot skills add <skill-id|github-folder-url|skills.sh-url> --bot <bot-id> --review <review-id> --confirm
+deepseekbot skills diff <name> (--bot <bot-id> | --global)
+deepseekbot skills update <skill-id|url> (--bot <bot-id> | --global) --review <review-id> --confirm
 deepseekbot marketplace-skill-list [--query <文本>] [--cursor <n>]
 deepseekbot marketplace-skill-detail <skill-id>
 deepseekbot skills-add <skill-id> --bot <bot-id>[,<bot-id>...] [--on-conflict replace|rename] [--review <review-id> --confirm]
@@ -262,6 +277,8 @@ deepseekbot grant-create <bot-id> --workspace <workspace-id>
 `skills-memory --bot <bot-id>` 列出该 PersonaBot 自己 Memory Repository 中的 Project Skill，与其资料页 **Skills** 卡片相同：根目录 `.dsh/skills` 优先于 `.agents/skills`，包含仅模型调用的 Skill（`userInvocable: false`），不含 Workspace Skill。`skills-show <名称> --owner <host|bot:<bot-id>|workspace:<workspace-id>>` 返回该 Skill 的全文。`skills-remove <名称> --bot <bot-id> --confirm` 从 Memory Repository 删除该 Skill 文件夹（或单个 `.md` 文件）并提交 `skills: remove <名称>`，可从 git 历史恢复（未提交的修改会先提交为 `skills: save <名称> before removal`；文件夹中含 git 忽略的文件时以 `skill-has-ignored-files` 拒绝，因为历史无法恢复它们）；打开中的 `/` 菜单通过实时目录事件同步更新。不带 `--confirm` 会拒绝执行。没有禁用开关。Skill 不存在时以 `skill-not-found` 拒绝。
 
 `market skills sections` 从 Host 读取市场 Skill 的热门、新上架和上升最快榜单。用 `--section` 可在返回的 JSON 数组中只保留指定榜单。Host 无法读取榜单时返回 `marketplace-unavailable`。
+
+`market skills search <查询>` 搜索 Tobs Marketplace 的 Skill，与 Skills 分区的搜索结果相同；skills.sh 搜索已于 2026-11-30 取消，因为它的搜索 API 需要鉴权。`skills add` 也接受 GitHub 文件夹链接（`https://github.com/<owner>/<repo>/tree/<ref>/<文件夹>`）或 skills.sh 链接（`https://skills.sh/<owner>/<repo>/<skill>`，会解析到它的 GitHub 来源）：Host 从 GitHub 拉取该文件夹、扫描，并把链接记录为 `metadata.tobs-external`。不带 `--confirm` 时只预览，输出审阅结果和 `reviewId`，不做任何改动。再用同一条命令加上 `--review <reviewId> --confirm`，添加的正是这次审阅。Bot 在自己的 Shell 里也按这两步执行，安装遵循该 Bot 的审批规则：设为始终允许时，把扫描干净的 Skill 添加到自己身上不弹卡片；使用默认模板时，主人会收到确认卡。扫描有警告、`--global`、目标是别的 Bot、`--on-conflict replace`，或请求来自 Group 或外部 IM 时，总会在主人的私聊里等待确认卡。`skills diff <名称>` 对比已添加的副本与其来源，输出改动的文件和 `reviewId`，或返回 `skill-up-to-date`。`skills update <skill-id|链接> --review <reviewId> --confirm` 把这次 diff 应用到该副本；不会自动更新。`skills added` 对来源有变化的副本返回 `updateAvailable`，无法检查来源时返回 `updateCheck: "unavailable"`。
 
 `marketplace-skill-list` 搜索 Marketplace 的 Skills 分区：收录带 `tobs-skill` topic 的公开 GitHub 仓库（Indexed Skill Repository），每个含 `SKILL.md` 的文件夹算一个条目，按安装数和星数排序。`marketplace-skill-detail <skill-id>` 返回条目的 `SKILL.md`、文件清单、`scripts` 和扫描 `findings`。`skills-add <skill-id>` 不带 `--confirm` 时，会下载条目收录时那个 commit 的文件，在 Host 上重新扫描，然后输出审阅结果（`verdict`、`findings`、`scripts`、`files`、`conflicts`）和你能添加到的 Bot，不做任何改动。把审阅结果给 Human 看过后，再带 `--review <reviewId> --confirm` 执行；添加的正是这次审阅的文件，即使条目之后被刷新也一样。`--bot` 添加到你拥有的每只 Bot：写入 Memory Repository 的 `.agents/skills/<名称>/` 并提交 `skills: add <名称> from Marketplace (<owner>/<repo>)`。`--global` 添加为 Host Skill，写入 `<DSH home>/skills/<名称>/`，所有 Bot 都能看到，除非某只 Bot 有同名的 Project Skill；只有 Host owner（或其 Bot）可以这样做。写入的 `SKILL.md` 在 `metadata` 中记录 `tobs-source`（条目 id）、`tobs-repository` 和 `tobs-hash`。同名已存在时以 `skill-exists` 拒绝，除非指定 `--on-conflict replace`（覆盖文件夹）或 `rename`（以 `<名称>-2` 添加）。文件中含下载即执行模式的 Skill 以 `skill-blocked` 拒绝；审阅超过 30 分钟以 `review-expired` 拒绝。每个 Bot 目标和全局目标各计一次 Install Receipt。
 
@@ -1325,6 +1342,8 @@ deepseekbot connection-host <host-id> sign-out --client-id <id> --confirm
 deepseekbot connection-host <host-id> read-operation --client-id <id>
 deepseekbot connection-host <host-id> read-previous-operation --client-id <id>
 deepseekbot connection-host <host-id> select-route <origin-or-automatic> --client-id <id> --confirm
+deepseekbot connection-host <host-id> order-routes <first-origin> [next-origin ...] --client-id <id> --confirm
+deepseekbot connection-host <host-id> order-routes default --client-id <id> --confirm
 ```
 
 `plan-*` 先读取具名 Host，报告操作是否可能断开当前 Client。`--handover <trusted-origin>` 验证已有替代路由，明确保存此 Client 的手动路由偏好，等待实际连接切换并回读同一 Host 后才提交操作。没有可用替代路由时，用 `--confirm-disconnect` 明确接受断开，仍须保留 `--confirm`。停止私有路由须指定 `quick` 或 `custom`，其他路由保留。退出登录通过目标 Host 的账号所有者执行；关系断开和单设备撤销保持独立效果。
@@ -1333,7 +1352,9 @@ deepseekbot connection-host <host-id> select-route <origin-or-automatic> --clien
 
 发送前，未知结果保护会原子写入所选 Client 已有 HostStorage 所有者下的带版本执行索引，重新加载后仍保留，不自动重放。共享 Web Lock 覆盖准备、一次写入和确认；缺少 Web Locks 时拒绝危险写入。`read-operation` 在同一锁内重新读取保护记录，通过同一已认证 Host 所有者回读，只在观察到完成后清除匹配代次；原值未变或无法读取仍视为未知。设备授权被撤销并重新登记后，用 `read-previous-operation` 通过同一固定 Host 的新授权明确读取旧操作结果；仅在确认完成后解除写入保护，Host 公钥变化时拒绝回读。旧设备授权的未确认事实独立保留，不继承或重发到新授权；最多保留 32 条未解决记录，达到上限后拒绝新增写入。通过已信任路由恢复连接后再回读。离线时保留已加载的频道和消息，不停止其他所有者的 Tailscale 映射或无关 Host 进程。
 
-`select-route` 先在所选浏览器的现有 Host 记录中保存选择，再等待进行中的请求结束后切换。手动地址必须已获准；失败不会自动换路。传入 `automatic` 恢复既有自动策略，不扩大通道资格。`connection-hosts` 分别报告保存的选择、切换是否待完成和实际当前线路。只影响这个 Client/Host；手机连接详情通过同一 HostClient 行为及手机自己的保存所有者执行。
+`select-route` 先在所选浏览器的现有 Host 记录中保存选择，再等待进行中的请求结束后切换。手动地址必须已获准；失败不会自动换路。传入 `automatic` 按已保存的顺序自动选择，不扩大通道资格。`connection-hosts` 分别报告保存的选择、切换是否待完成和实际当前线路。探测知道原因时，无法连接的线路带有 `reason`：`timeout`、`refused`、`no-route`、`host-not-found`、`tls`、`offline`、`computer-offline`、`dropped` 或 `host-error`。`test-route` 在 `verified: false` 时返回同样的 `reason`。只影响这个 Client/Host；手机连接详情通过同一 HostClient 行为及手机自己的保存所有者执行。
+
+`order-routes` 按参数顺序保存已配对的地址，未列出的地址按默认顺序排在后面。用 `default` 恢复局域网、Tailscale、Connect 的顺序。固定线路仍优先，直到切回自动。可用 `connection-hosts` 查看保存后的线路列表。
 
 新执行记录与 SavedHost 凭据分开。旧页面不能安全处理新索引格式，会拒绝更改；请重新加载目标浏览器页面，再管理连接或回读结果。回退代码前，先用当前版本处理未解决记录。不能通过删除未知记录恢复旧页面的写入。旧格式引用的操作仍可读取。
 
@@ -1448,13 +1469,18 @@ deepseekbot connector-search crm
 deepseekbot connector-connect gmail --label "Work Gmail"
 deepseekbot connector-refresh
 deepseekbot connector-reconnect <account-id>
-deepseekbot connectors
+deepseekbot connector list
 deepseekbot connector-grant <bot-id> <account-id> --access read
 deepseekbot bot-connectors <bot-id>
-deepseekbot connector-grant <bot-id> <account-id> --access none
+deepseekbot connector catalog --bot <slug> [--search <query>]
+deepseekbot connector grant <bot-id> <account-id> --explain
+deepseekbot connector request-decide <channel-id> <message-id> --choice once|persistent|deny
+deepseekbot connector revoke <bot-id> <account-id>
 deepseekbot connector-remove <account-id> --confirm
 deepseekbot connector-key-clear --confirm
 ```
+
+`bot-connectors <bot-id>` 在 `connectors` 中返回 Bot 的长期授权，在 `once` 中返回尚未用掉的一次性授权（`accountId`、`access`）；`connector revoke` 会同时撤销两者。`connector list` 和 `connector revoke` 分别是 `connectors` 和 `connector-grant … --access none` 的别名。`connector request-decide` 回应 Bot 的 `connector_request` 卡片：`persistent` 为这个 Bot 开启该账号，`once` 只允许该 Session 调用一次，`deny` 拒绝。没有合适账号时，Bot 用 `service` 代替 `account_id` 发起请求；卡片会引导到设置 › 应用连接，之后的选择会使用该服务唯一的已连接账号。
 
 `connector-search [关键词]` 列出可以连接的应用：先列出匹配的常用应用，再列出 Composio 支持的所有匹配应用（约 2000 个），返回的 `next` 可作为 `--cursor` 取下一页。中文关键词只匹配常用应用；英文词（如 `crm`、`email`）会搜索整个 Composio。没有 key 时只返回常用应用。Bot 的 `connector_catalog` 用的是同一个搜索。`connector-reconnect <account-id>` 用于重新登录已过期或失败的账号：断开旧的 Composio 账号、输出新的登录链接，并保留该账号已有的 Bot 授权。`connector-connect` 会输出登录链接；打开并登录该服务后，运行 `connector-refresh` 直到账号变为 `active`。`read` 只允许 Bot 查询；`write` 还允许发送、创建和修改。Bot 通过 `mcp__composio__` 工具使用已分配的账号，只读授权会拒绝任何会修改该服务的工具。Bot 也可以调用 `connector_catalog` 查看自己能用什么，并用 `connector_request` 在审批卡片上向 Owner 申请账号。
 
@@ -2384,6 +2410,16 @@ printf '%s' '{"version":1,"session":"agent-qa-0001","entries":[{"ts":17800000000
 
 使用 `--host` 时，`doctor` 通过独立的 Tobs UI 插件读取正在运行的 DSH 和 Tobs 版本。诊断日志路由返回 HTTP 404 时，`unsupported-dsh-version` 会将版本不匹配列为可能原因，并提供支持范围和建议的恢复版本。没有发现版本不匹配时，`plugin-not-loaded` 表示路由缺失。
 
+如果 DSH 显示同一个 Profile 同时启用了 Tobs 和独立的 `@xmanrui/dsh-im`，`doctor` 会报告 `standalone-im-provider-conflict`。Tobs 会保留现有的消息接收方。如需切换，请安排重启，从该 Profile 移除独立插件条目，再启动同一个 Profile。保留 IM 设置、凭据和历史记录。
+
+向已有 Profile 安装 Tobs 前，用目标版本运行 `deepseekbot install-preflight --profile <name> [--home <DSH_HOME>]`，也可以使用 `tobs` 入口。此命令只读取所选 Profile 的清单。发现独立 IM 包或无法读取清单时会以非零状态退出。检查通过后 Host 仍需按 [安装指南](/zh/docs/installation) 的步骤停止，再迁移 IM Profile。
+
+停止 Host 并将 `DSH_HOME` 设为该 Host 的目录后，用 `&&` 连接检查与安装。请把 `VERSION` 和 `PROFILE` 换成目标版本和 Profile。
+
+```bash
+npx --yes --package @botharness/tobs@VERSION tobs install-preflight --profile PROFILE && dsh plugin --profile PROFILE add @botharness/tobs@VERSION
+```
+
 使用 `diagnostic-logs` 查看 Host 和 Client 日志，使用 `diagnostic-logs-export` 导出日志。用 `bug-report` 生成诊断 ZIP 和 GitHub 问题链接。运行 `doctor` 并复制其中的 `analysisPrompt` 给其他助手，即可分析版本和日志摘要。`doctor` 报告里的 `next` 命令会以占位符列出你传入的 `--host`、`--token-file` 和 `--home`，请填入相同的值；报告本身不包含这些值，方便分享。Host 无法连接时，请在 Host 所在的机器上，用该 Host 的 `--home` 运行 `--offline` 命令；在其他机器上运行只会读取那台机器自己的本地 Profile。
 
 `database-check` 按需对本机 Profile 的 Operational Database 只读快照执行 SQLite 完整的 `integrity_check`，Host 未启动时也能使用。命令使用 `--home` 指定的目录或本机 DSH 目录，返回 Schema Generation 和耗时。发现完整性问题时以非零状态退出并返回 `integrity-failed`，找不到数据库时返回 `database-not-found`。启动检查的耗时可通过 `diagnostic-logs` 查看，事件来源为 `operational-database`。
@@ -2494,7 +2530,7 @@ deepseekbot private-route deny-address-sign-in custom --confirm
 
 `deepseekbot private-connect --relay-admission v3` 列出使用旧版 App 时会失去中继访问权限的已批准设备，并返回 `revision`。核对列表后，用该版本号运行 `deepseekbot private-connect --relay-admission v3 --confirm --revision <revision>`，永久切换到独立设备准入并停用共享令牌。如果列表已变化，Host 会返回 `private-relay-migration-devices-changed`。请重新查看设备列表后再确认。受影响的设备更新 App 后可重连。`deepseekbot devices` 的 `privateRelay.admissionMode` 会显示 `shared` 或 `per-device`。
 
-中继已使用独立设备准入时，预览和确认都会成功返回 `private-relay-already-per-device`，并提示无需迁移。已连接的中继若仅支持 v1/v2，会返回 `private-relay-v3-unsupported`，提示升级到 v3。中继对已保存的设备令牌返回 HTTP 403 时，`device-probe` 会报告 `device-revoked`。迁移前保存的配对会先尝试共享令牌，如果派生的设备令牌也被拒绝，同样可能报告此结果。
+中继已使用独立设备准入时，预览和确认都会成功返回 `private-relay-already-per-device`，并提示无需迁移。已连接的中继若仅支持 v1/v2，会返回 `private-relay-v3-unsupported`，提示升级到 v3。更新后的中继确认已保存的设备令牌没有有效准入时，`device-probe` 会报告 `device-unknown`。迁移前保存的配对会先尝试共享令牌。仅收到 HTTP 403 或电脑离线时，仍可重试。
 
 已配置私有中继时，`device-revoke` 还会返回 `relayAdmission`。`removed` 表示 v3 中继已确认更新。`pending` 表示 Host 已撤销此设备，中继更新仍待确认。`legacy` 表示当前使用 v1/v2 共享准入。
 

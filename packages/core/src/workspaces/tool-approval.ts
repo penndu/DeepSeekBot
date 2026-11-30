@@ -9,14 +9,15 @@ import {
   commitShellPrefixDecision,
   toolApprovalPolicy,
   type ToolApprovalPolicyOptions,
-} from '../features/approvals/tool-approval-policy.js';
+} from './tool-approval-policy.js';
 
 import type { Agent } from '@deepseek-ai/dsh-agent';
 import { engineToolExecution } from './engine-tool-execution.js';
 import type { ToolExecution } from '@deepseek-ai/dsh-tools';
 import type { ApprovalOutcome } from '@deepseek-ai/dsh-user-approval';
 
-import { dmChannelId, type ChannelMessage } from '../channels/channel.js';
+import type { ChannelMessage } from '../channels/channel.js';
+import { dmChannelId } from '../kernel/channel-ids.js';
 import type { ChannelStore } from '../channels/store.js';
 import type { SessionOwnership, SessionOwnershipRecord } from '../sessions/ownership.js';
 import {
@@ -25,10 +26,7 @@ import {
   type ToolApprovalRule,
 } from './tool-approval-rules.js';
 import type { AssignmentApprovalWaitLease } from '../runtime/assignment-approval-capacity.js';
-import {
-  approvalOverrideKey,
-  reviewToolApproval,
-} from '../features/approvals/tool-approval-review.js';
+import { approvalOverrideKey, reviewToolApproval } from './tool-approval-review.js';
 import type {
   AutoRejectionOverrideResult,
   BotCreatePreview,
@@ -39,12 +37,8 @@ import type {
   ToolApprovalOriginQuery,
   ToolAutoApproval,
   TrackedCall,
-} from '../features/approvals/tool-approval-types.js';
+} from './tool-approval-types.js';
 import { toolEffects } from './tool-effects.js';
-export {
-  registerChannelToolApproval,
-  requestRequiredToolApproval,
-} from '../features/approvals/tool-approval-routing.js';
 
 export type {
   AutoRejectionOverrideResult,
@@ -56,7 +50,7 @@ export type {
   ToolApprovalRequestCard,
   ToolApprovalReview,
   ToolAutoApproval,
-} from '../features/approvals/tool-approval-types.js';
+} from './tool-approval-types.js';
 
 const STOPPED_REQUEST_MEMORY = 500;
 
@@ -145,6 +139,7 @@ export class ChannelToolApproval {
       requireExplicitApproval?: boolean;
       authorizationScope?: () => string;
       origin?: ToolApprovalOrigin;
+      connectorRequest?: TrackedCall['connectorRequest'];
     },
   ): (() => void) | undefined {
     const agent = execution.agent;
@@ -183,6 +178,7 @@ export class ChannelToolApproval {
       ...(rememberable && !options?.requireExplicitApproval ? { rememberable } : {}),
       ...(device === undefined ? {} : { device }),
       ...(botCreatePreview === undefined ? {} : { botCreatePreview }),
+      ...(options?.connectorRequest && { connectorRequest: options.connectorRequest }),
     };
     tracked.scopeKey = this.#currentScope(tracked, owner)!;
     this.#tracked.set(key, tracked);
@@ -378,9 +374,8 @@ export class ChannelToolApproval {
         ...(tracked.approvalReview === undefined ? {} : { approvalReview: tracked.approvalReview }),
         externalDecision: tracked.externalDecision ?? 'operation',
         allowAlways: policy.rememberable,
-        ...(tracked.botCreatePreview === undefined
-          ? {}
-          : { botCreatePreview: tracked.botCreatePreview }),
+        ...(tracked.botCreatePreview && { botCreatePreview: tracked.botCreatePreview }),
+        ...(tracked.connectorRequest && { connectorRequest: tracked.connectorRequest }),
       },
     };
     let resolve!: (outcome: ApprovalOutcome) => void;

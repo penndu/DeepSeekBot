@@ -5,7 +5,7 @@ import type { Agent } from '@deepseek-ai/dsh-agent';
 import { credentialKey, type CredentialProvider } from '@deepseek-ai/dsh-credentials';
 import type { z } from 'zod';
 
-import { dmChannelId } from '../channels/channel.js';
+import { dmChannelId } from '../kernel/channel-ids.js';
 import type { ChannelStore } from '../channels/store.js';
 import type { PersonaBotRegistry } from '../bots/registry.js';
 import type { SessionOwnership } from '../sessions/ownership.js';
@@ -16,7 +16,7 @@ import {
   type PrivateReplyAuthority,
 } from './im-origin.js';
 import { PrivateAccountBindings, type PrivateAccountScope } from './account-bindings.js';
-import { privateReference } from './references.js';
+import { privateReference } from '../kernel/private-references.js';
 import {
   privateRequestSchema,
   privateSubmissionSchema,

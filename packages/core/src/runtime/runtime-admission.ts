@@ -9,7 +9,7 @@ import type { TobCliTurn } from '../kernel/tob-cli-request.js';
 import type { TeamService } from '../team/service.js';
 import { botOwner } from '../team-policy/bot-access.js';
 import type { HumanContext } from '../humans/context.js';
-import { requireSourceEffects } from '../purge/fence.js';
+import { requireSourceEffects } from '../database/source-fence.js';
 import type { createMemoryEvents } from '../features/memory/events.js';
 import type {
   callTimelineNote,

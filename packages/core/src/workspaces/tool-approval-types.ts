@@ -2,16 +2,19 @@ import type { Agent } from '@deepseek-ai/dsh-agent';
 import type { ToolExecution } from '@deepseek-ai/dsh-tools';
 import type { ApprovalOutcome } from '@deepseek-ai/dsh-user-approval';
 
-import type { ChannelMessage } from '../../channels/channel.js';
-import type { ApprovalDecider } from '../../team/approval-contract.js';
+import type { ChannelMessage } from '../channels/channel.js';
+import type { ApprovalDecider } from '../team/approval-contract.js';
 import type {
   ApprovalExcerptLimits,
   ApprovalReview,
   ApprovalReviewRequest,
   ApprovalReviewResult,
-} from '../../workspaces/approval-reviewer.js';
-import type { ToolApprovalActor } from '../../workspaces/tool-approval-actor.js';
-import type { ToolEffects } from '../../workspaces/tool-effects.js';
+} from './approval-reviewer.js';
+import type { ToolApprovalActor } from './tool-approval-actor.js';
+import type { ToolEffects } from './tool-effects.js';
+import type { ConnectorRequestPreview } from '../connectors/service.js';
+
+export type { ConnectorRequestPreview };
 
 export type ToolApprovalOriginQuery = {
   sessionId: Agent['session']['id'];
@@ -47,6 +50,7 @@ export interface ToolApprovalRequestCard {
   input: string;
   externalDecision?: 'operation' | 'web-only' | 'each-use';
   botCreatePreview?: BotCreatePreview;
+  connectorRequest?: ConnectorRequestPreview;
   allowAlways?: boolean;
 }
 

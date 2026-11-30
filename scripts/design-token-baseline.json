@@ -206,9 +206,6 @@
     "inlineStyle": 1,
     "lineBorder": 2
   },
-  "packages/client/src/client/features/approvals/styles.ts": {
-    "legacyCss": 3
-  },
   "packages/client/src/client/features/assignments/styles.ts": {
     "legacyCss": 1
   },
@@ -230,7 +227,7 @@
     "legacyCss": 63
   },
   "packages/client/src/client/features/channels/action-card-styles.ts": {
-    "legacyCss": 4
+    "legacyCss": 2
   },
   "packages/client/src/client/features/channels/bot-inbox-entry.tsx": {
     "rawControl": 1,
@@ -279,7 +276,7 @@
     "lineBorder": 1
   },
   "packages/client/src/client/features/channels/sidebar-settings-styles.ts": {
-    "legacyCss": 46,
+    "legacyCss": 45,
     "lineBorder": 2
   },
   "packages/client/src/client/features/channels/styles.ts": {
@@ -326,7 +323,7 @@
     "lineBorder": 1
   },
   "packages/client/src/client/features/private-input/styles.ts": {
-    "legacyCss": 6
+    "legacyCss": 1
   },
   "packages/client/src/client/features/release/release-notice-styles.ts": {
     "legacyCss": 7,
@@ -344,7 +341,7 @@
     "legacyCss": 5
   },
   "packages/client/src/client/features/sessions/styles.ts": {
-    "legacyCss": 11
+    "legacyCss": 10
   },
   "packages/client/src/client/features/skills/styles.ts": {
     "legacyCss": 13

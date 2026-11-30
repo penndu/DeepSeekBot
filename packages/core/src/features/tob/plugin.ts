@@ -18,6 +18,12 @@ import type { ManagementCapability } from '../../bots/management-grants.js';
 import { managementCapabilitiesFor, managementCapabilityList } from './management-scope.js';
 import { TOB_SHARE_DRAFT_CAPABILITIES } from './cli-share-draft-operations.js';
 import { TobError } from '../../tob/service.js';
+import {
+  prepareSkillCliOperation,
+  SKILL_CLI_CAPABILITIES,
+  skillCliRequest,
+  skillOnlyRefusal,
+} from './cli-skill-operations.js';
 import { managerShellAuthority } from './cli-runtime.js';
 import { TOB_MODEL_CAPABILITIES } from './cli-model-operations.js';
 import { TOB_MAINTENANCE_CAPABILITIES } from './cli-maintenance-operations.js';
@@ -292,6 +298,7 @@ export function mountOperations(
       (await shareDraft(command, args));
   };
   return {
+    skillBridgeFor: bridgeFor,
     memberOperations,
     tobMemoryLeases,
     tobBotCreationOperations,
@@ -419,7 +426,7 @@ export function createOrchestratorFileSetup(
     );
 }
 
-function captureManagementCli(
+export function captureManagementCli(
   ctx: Context,
   deps: TobShellDependencies,
   execution: ToolExecution,
@@ -427,7 +434,7 @@ function captureManagementCli(
 ): TobCliBrokerOptions | undefined {
   const actor = execution.agent;
   const slug = actor && deps.core.ownership.resolve(actor.session.id)?.botSlug;
-  if (!actor || !slug || !deps.core.tob.holdsManagementGrant(slug)) return undefined;
+  if (!actor || !slug || (engine && !deps.core.tob.holdsManagementGrant(slug))) return undefined;
   const manager = deps.core.registry.get(slug);
   if (!manager) return undefined;
   const human = humanContext(botOwner(manager));
@@ -443,8 +450,17 @@ function captureManagementCli(
       );
   };
   const source = managerShellAuthority(() =>
-    deps.core.runtime.captureTobCliAuthority?.(actor.session.id),
+    deps.core.tob.holdsManagementGrant(slug)
+      ? deps.core.runtime.captureTobCliAuthority?.(actor.session.id)
+      : undefined,
   );
+  const skillAuthority = engine
+    ? source
+    : managerShellAuthority(() =>
+        deps.core.runtime.captureTobCliAuthority?.(actor.session.id, 'skills'),
+      );
+  const skillRequest = (command: unknown, args: Record<string, unknown>) =>
+    engine || typeof command !== 'string' ? undefined : skillCliRequest(command, args);
   const requireAuthority = (requireOrigin: () => void) => {
     if (execution.signal.aborted) throw new TobError('agent-context-expired');
     requireOrigin();
@@ -461,15 +477,34 @@ function captureManagementCli(
   const started = Date.now();
   return {
     signal: execution.signal,
-    authorize: () => {
+    authorize: () => requireAuthority(skillAuthority),
+    authorizeCommand: (command, args) => {
+      if (skillRequest(command, args) !== undefined) return;
+      const granted = deps.core.tob.holdsManagementGrant(slug);
+      if (!engine && command === 'capabilities' && !granted) return;
+      if (!engine && !granted)
+        throw new TobCliCommandError('tob-authority-required', skillOnlyRefusal(slug));
       requireAuthority(source);
       if (!deps.core.tob.holdsManagementGrant(slug)) throw new TobError('tob-authority-required');
     },
-    beginWrite: () => {
-      const scope = source.beginWrite();
+    beginWrite: (proposal) => {
+      const skill =
+        !engine &&
+        'command' in proposal &&
+        proposal.command === 'skills-add' &&
+        proposal.via !== 'cli';
+      const scope = (skill ? skillAuthority : source).beginWrite();
       return { ...scope, authorize: () => requireAuthority(scope.authorize) };
     },
     prepareOperation: async (command, args, signal) => {
+      const skill = skillRequest(command, args);
+      if (skill !== undefined)
+        return prepareSkillCliOperation(skill, {
+          bot: slug,
+          authority: skillAuthority,
+          bridge: deps.tobOperations.skillBridgeFor(human),
+        });
+      requireAuthority(source);
       const checkTargets = () =>
         authorizeTobBotTargets(args, {
           registry: deps.core.registry,
@@ -492,6 +527,7 @@ function captureManagementCli(
               run: (guard, beforeEffect) => {
                 const recheck = () => {
                   guard();
+                  requireAuthority(source);
                   required.forEach(requireGrant);
                   checkTargets();
                 };
@@ -524,6 +560,7 @@ function captureManagementCli(
       if (!prepared) return prepared;
       const scopedGuard = (guard: () => void) => () => {
         guard();
+        requireAuthority(source);
         required.forEach(requireGrant);
         checkTargets();
       };
@@ -546,10 +583,13 @@ function captureManagementCli(
         },
       };
     },
-    capabilities: managementCapabilityList(
-      deps.core.tob.managementGrants(slug),
-      ownerBot ? OWNER_BOT_CAPABILITIES : MEMBER_BOT_CAPABILITIES,
-    ),
+    capabilities: [
+      ...managementCapabilityList(
+        deps.core.tob.managementGrants(slug),
+        ownerBot ? OWNER_BOT_CAPABILITIES : MEMBER_BOT_CAPABILITIES,
+      ),
+      ...(engine ? [] : SKILL_CLI_CAPABILITIES),
+    ],
     readSetting: () => deps.core.tob.readSetting(),
     writeSetting: (value, revision, guard) => deps.core.tob.writeSetting(value, revision, guard),
     approve: (operation, signal, scope) =>

@@ -383,17 +383,20 @@ it('reloads a member picked while a save is pending once the save lands', async 
   expect(effective()?.dataset['state']).toBe('denied');
 });
 
-it('derives visible sections from the viewer and defaults to the internal members section', () => {
+it('derives visible sections from the viewer and defaults the Owner to the overview', () => {
   const owner = { ...fakeTeamMode(), enabled: true } as never;
   const context = { view: owner, roles: [role()], members: [] };
   expect(visibleSections(context).map((section) => section.id)).toEqual([
+    'overview',
     'members',
+    'externalContacts',
+    'requests',
     'bots',
     'channels',
     'roles',
     'externalRoles',
   ]);
-  expect(resolveSection(context, undefined)?.id).toBe('members');
+  expect(resolveSection(context, undefined)?.id).toBe('overview');
   expect(resolveSection(context, 'channels')?.id).toBe('channels');
   const member = {
     ...fakeTeamMode({ kind: 'member', humanId: 'ann', permissions: [] }),

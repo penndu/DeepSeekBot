@@ -1,3 +1,4 @@
+import { EXTERNAL_CONTACTS_MIGRATION } from './migrations/external-contacts.js';
 import { HOST_EXTERNAL_ROLES_MIGRATION } from './migrations/external-roles.js';
 import { CHANNEL_BOT_RECEPTION_MIGRATION } from './migrations/channel-bot-reception.js';
 import { CHANNEL_APPROVAL_POLICY_MIGRATION } from './migrations/channel-approval-policy.js';
@@ -95,6 +96,7 @@ import {
   REQUEST_ASSIGNMENT_LINK_MIGRATION,
   ASSIGNMENT_MODEL_GROUP_MIGRATION,
   ASSIGNMENT_MODEL_EFFORT_MIGRATION,
+  ASSIGNMENT_CONNECTOR_CEILING_MIGRATION,
 } from './migrations/assignments.js';
 import { AVATAR_PART_LIBRARY_MIGRATION } from './migrations/avatar-part-library.js';
 import { BOT_CREATION_OPERATION_MIGRATION } from './migrations/bot-creation.js';
@@ -482,4 +484,6 @@ export const BOT_HARNESS_SCHEMA_PLAN = defineSchemaPlan([
   CONNECTOR_GOOGLE_WORKSPACE_MIGRATION,
   DEVICE_RELAY_CAPABILITY_MIGRATION,
   TEAM_MEMBER_SETTINGS_MIGRATION,
+  EXTERNAL_CONTACTS_MIGRATION,
+  ASSIGNMENT_CONNECTOR_CEILING_MIGRATION,
 ]);
