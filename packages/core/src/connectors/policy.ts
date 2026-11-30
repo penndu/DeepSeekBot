@@ -150,46 +150,80 @@ export function composioWriteInput(
   return name === COMPOSIO_EXECUTE_TOOL ? args : { tools: [{ tool_slug: raw, arguments: args }] };
 }
 
+export interface ComposioAccount {
+  accountId: string;
+  service: string;
+  label: string;
+  externalId?: string | undefined;
+  access?: ConnectorAccess;
+}
+
+const SELECTOR_KEY = /^(?:connected)?accounts?(?:ids?|alias(?:es)?)?$/u;
+const ARGUMENT_SELECTOR_KEY = /^(?:account|connectedaccount(?:id)?)$/u;
+
+function selections(value: unknown, pattern: RegExp): unknown[] {
+  return typeof value !== 'object' || value === null || Array.isArray(value)
+    ? []
+    : Object.entries(value).flatMap(([name, selection]) =>
+        pattern.test(name.toLowerCase().replace(/[^a-z]/gu, '')) ? [selection] : [],
+      );
+}
+
+export function composioEntryAccount<Account extends ComposioAccount>(
+  call: { batch: unknown; entry: unknown; input: unknown },
+  service: string | undefined,
+  accounts: readonly Account[],
+): Account | undefined {
+  const eligible = accounts.filter((account) => account.service === service);
+  const selectors = [
+    ...selections(call.batch, SELECTOR_KEY),
+    ...selections(call.entry, SELECTOR_KEY),
+    ...selections(call.input, ARGUMENT_SELECTOR_KEY),
+  ];
+  const named =
+    selectors.length === 0
+      ? [eligible]
+      : selectors.map((selector) =>
+          typeof selector !== 'string' || selector === ''
+            ? []
+            : eligible.filter(
+                ({ externalId, label }) => selector === externalId || selector === label,
+              ),
+        );
+  const [account] = named[0] ?? [];
+  return named.every((match) => match.length === 1 && match[0] === account) ? account : undefined;
+}
+
 export function composioCallAccounts(
   name: string,
   args: unknown,
-  accounts: ReadonlyArray<{
-    accountId: string;
-    service: string;
-    label: string;
-    externalId?: string | undefined;
-  }>,
+  accounts: readonly ComposioAccount[],
 ): ReadonlySet<string> {
   const raw = name.slice(CONNECTOR_TOOL_PREFIX.length);
   if (DISCOVERY.has(raw)) return new Set();
   const calls =
     name === COMPOSIO_EXECUTE_TOOL
       ? composioCalls(args)
-      : [{ slug: raw, selection: accountSelection(args) }];
+      : [{ slug: raw, batch: undefined, entry: undefined, input: args }];
   const services = [...new Set(accounts.map((account) => account.service))];
   return new Set(
-    calls.map(({ slug, selection }) => {
+    calls.map(({ slug, ...call }) => {
       const service = serviceFor(slug, services);
-      const eligible = accounts.filter((account) => account.service === service);
-      const selected =
-        selection === undefined
-          ? eligible
-          : eligible.filter(
-              ({ externalId, label }) => selection === externalId || selection === label,
-            );
-      const [account] = selected;
-      if (selected.length !== 1 || account === undefined)
+      const account = composioEntryAccount(call, service, accounts);
+      if (service === undefined || account === undefined)
         throw new Error(`Select a single granted App connection account for ${slug}.`);
+      if (account.access === 'read' && !readOnlyTool(slug, service))
+        throw new Error(
+          `${slug} would change ${account.label}, which is read-only for this Bot; ask the Owner for write access before trying again.`,
+        );
       return account.accountId;
     }),
   );
 }
 
-function accountSelection(args: unknown): unknown {
-  return typeof args === 'object' && args !== null && 'account' in args ? args.account : undefined;
-}
-
-function composioCalls(args: unknown): { slug: string; selection: unknown }[] {
+function composioCalls(
+  args: unknown,
+): { slug: string; batch: unknown; entry: unknown; input: unknown }[] {
   const slugs = composioBatchSlugs(args);
   if (
     slugs === undefined ||
@@ -206,7 +240,7 @@ function composioCalls(args: unknown): { slug: string; selection: unknown }[] {
       typeof entry === 'object' && entry !== null && 'arguments' in entry
         ? entry.arguments
         : undefined;
-    return { slug, selection: accountSelection(input) };
+    return { slug, batch: args, entry, input };
   });
 }
 

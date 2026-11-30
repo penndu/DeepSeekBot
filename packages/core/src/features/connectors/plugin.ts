@@ -230,15 +230,13 @@ export async function runComposioInvocation<T>({
         ...account,
         externalId: service.account(account.accountId)?.externalId,
       }));
+  const callAccounts = () => composioCallAccounts(name, args, composioAccounts());
+  callAccounts();
   const dispatchOnce = (checkApproval?: () => void) =>
     dispatch(() => {
       authorize();
       checkApproval?.();
-      return service.consumeOnce(
-        botSlug,
-        scope.sessionId,
-        composioCallAccounts(name, args, composioAccounts()),
-      );
+      return service.consumeOnce(botSlug, scope.sessionId, callAccounts());
     });
   const input = composioWriteInput(name, args, access);
   if (input === undefined) return dispatchOnce();
