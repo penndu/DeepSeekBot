@@ -20,6 +20,7 @@ import type { ToolApprovalRequestCard } from './store.js';
 
 const local = stylex.create({
   title: { display: 'flex', alignItems: 'center', gap: space.x2, minWidth: 0 },
+  origin: { overflowWrap: 'anywhere' },
   account: {
     display: 'flex',
     flexWrap: 'wrap',
@@ -100,7 +101,7 @@ export function ConnectorRequestSubject({
           name,
         })}
       </span>
-      <span {...hooked('bh-connector-request-origin', styles.caption)}>
+      <span {...hooked('bh-connector-request-origin', styles.caption, local.origin)}>
         {formatConnectorRequestOrigin(
           origin ?? { kind: 'unknown' },
           (key) => t(`approval.connector.origin.${key}`),
