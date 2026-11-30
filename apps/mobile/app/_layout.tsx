@@ -23,6 +23,7 @@ import { ChannelCreationNotice } from '../src/ui/shell/channel-creation-notice';
 import { cloudChannelRouteId } from '../src/ui/shell/cloud-channel-navigation';
 import { KeyboardRoot } from '../src/ui/primitives/keyboard-frame';
 import { AppDialogHost } from '../src/ui/primitives/app-dialog-host';
+import { AppNoticeHost } from '../src/ui/primitives/app-notice-host';
 import { noteTouch } from '../src/ui/primitives/touch-anchor';
 import { sheetScreenOptions } from '../src/ui/primitives/sheet-screen';
 import { useSystemReducedMotion } from '../src/ui/primitives/use-system-reduced-motion';
@@ -343,6 +344,7 @@ function RootNavigator() {
             <ChannelCreationNotice />
             <StatisticsNotice />
             <DeviceAlertBanner placement="overlay" />
+            <AppNoticeHost />
             <AppDialogHost />
           </View>
         </SafeAreaProvider>
