@@ -479,6 +479,7 @@ it('delivers the real Lark answer after an access status and Routing Group fallb
     members: [
       { kind: 'model', ...primary },
       { kind: 'model', ...fallback },
+      { kind: 'engine', engine: 'codex' },
     ],
   });
   expect(core.registry.customizeModelPlan('ada', primary, 0, group.id).ok).toBe(true);
@@ -489,7 +490,7 @@ it('delivers the real Lark answer after an access status and Routing Group fallb
   model.calls.push(
     ({ model: modelId }) => {
       expect(modelId).toBe(primary.model);
-      throw new LlmError('Fixture quota', 'QUOTA_EXHAUSTED');
+      throw new LlmError('Fixture quota', 'QUOTA_EXCEEDED');
     },
     ({ model: modelId }) => {
       expect(modelId).toBe(fallback.model);
