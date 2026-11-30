@@ -21,7 +21,7 @@ export function LoadingIndicator({
   const t = useStrings();
   const theme = useDesignTheme();
   const box = loadingIndicator[size];
-  const tint = color ?? theme.color.accent;
+  const tint = color ?? theme.color.accentText;
   const tree = useComposeTree();
   if (tree !== undefined)
     return (

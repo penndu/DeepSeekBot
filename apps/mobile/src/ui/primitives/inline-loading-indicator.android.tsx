@@ -21,7 +21,7 @@ export function InlineLoadingIndicator({
   const box = loadingIndicator[size];
   return (
     <LoadingIndicator
-      color={color ?? theme.color.accent}
+      color={color ?? theme.color.accentText}
       modifiers={[
         boxSize(box, box),
         semantics({ contentDescription: accessibilityLabel ?? t.loading }),
