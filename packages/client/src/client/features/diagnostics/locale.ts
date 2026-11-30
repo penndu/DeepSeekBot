@@ -1,6 +1,7 @@
 export const zh = {
   'connectionDiagnostic.title': '连接诊断',
   'connectionDiagnostic.unavailable': '频道暂时无法加载',
+  'connectionDiagnostic.computerSetup': '电脑设置诊断',
   'connectionDiagnostic.reconnecting': '活动同步中断，正在重连…',
   'connectionDiagnostic.possibleCause': '版本不匹配、Tobs 插件未加载或连接中断都可能导致此问题。',
   'connectionDiagnostic.versionCause':
@@ -221,6 +222,7 @@ export const zh = {
 export const en = {
   'connectionDiagnostic.title': 'Connection diagnostics',
   'connectionDiagnostic.unavailable': 'Channels couldn’t load',
+  'connectionDiagnostic.computerSetup': 'Computer setup diagnostics',
   'connectionDiagnostic.reconnecting': 'Activity sync lost. Reconnecting…',
   'connectionDiagnostic.possibleCause':
     'Possible causes include a version mismatch, a Tobs Plugin that didn’t load, or a lost connection.',

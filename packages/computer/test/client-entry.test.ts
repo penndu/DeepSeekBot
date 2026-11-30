@@ -35,6 +35,7 @@ import {
 } from '../src/client/index.js';
 import { observeResource } from '../../client/src/client/messaging-defaults-live.js';
 import { resourceEvents } from '../../client/test/resource-events-fixture.js';
+import { deferred } from '../../core/test/deferred.js';
 import { LocalComputerStatus } from '../src/client/local-computer.js';
 import { zh, type ComputerTranslate } from '../src/client/locale.js';
 
@@ -497,6 +498,30 @@ afterEach(() => {
 });
 
 describe('Computer entry Access Power control', () => {
+  it('shows loading until the Host returns the Bot Computer Access value', async () => {
+    const pending = deferred<Awaited<ReturnType<RpcCall>>>();
+    const rpcCall = vi.fn<RpcCall>(() => pending.promise);
+    const view = mountHeader(rpcCall, 'ada');
+    try {
+      await view.render();
+      expect(rpcCall).toHaveBeenCalledWith('/api', 'botharness/list', { args: {} });
+      expect(view.container.querySelector('[role=status]')?.textContent).toBe(
+        '正在读取电脑访问权限…',
+      );
+      expect(view.container.querySelector('button')).toBeNull();
+
+      await act(async () => {
+        pending.resolve({ ok: true, value: { bots: [{ slug: 'ada', computerAccess: true }] } });
+      });
+
+      expect(view.container.querySelector('[role=status]')).toBeNull();
+      expect(view.container.querySelector('button')?.getAttribute('aria-pressed')).toBe('true');
+      expect(view.container.querySelector('button')?.disabled).toBe(false);
+    } finally {
+      await view.dispose();
+    }
+  });
+
   it('shows the Bot Computer Access and toggles it through the bridge', async () => {
     const calls: { endpoint: string; payload: unknown }[] = [];
     const rpcCall: RpcCall = async (_channel, endpoint, payload) => {
@@ -596,15 +621,57 @@ describe('Computer entry Access Power control', () => {
     }
   });
 
-  it('disables the Power button when the sidebar entry has no PersonaBot slug', async () => {
+  it('explains when the sidebar entry has no PersonaBot slug', async () => {
     const rpcCall: RpcCall = async () => ({ ok: true, value: {} });
     const view = mountHeader(rpcCall, undefined);
     try {
       await view.render();
-      const toggle = view.container.querySelector<HTMLButtonElement>('.bh-computer-access-power');
-      expect(toggle?.disabled).toBe(true);
+      expect(view.container.querySelector('button')).toBeNull();
+      expect(view.container.querySelector('[role=status]')?.textContent).toBe(
+        '无法读取电脑访问权限',
+      );
     } finally {
       await view.dispose();
+    }
+  });
+
+  it('shows an unavailable state when the Bot read fails', async () => {
+    const view = mountHeader(async () => ({ ok: false, error: {} }), 'ada');
+    try {
+      await view.render();
+      expect(view.container.querySelector('button')).toBeNull();
+      expect(view.container.querySelector('[role=status]')?.textContent).toBe(
+        '无法读取电脑访问权限',
+      );
+    } finally {
+      await view.dispose();
+    }
+  });
+
+  it('explains why the permission check is disabled on an unsupported Host', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async () =>
+        Response.json({
+          target: 'local',
+          probe: {
+            available: false,
+            detail: 'private technical details',
+            issue: { code: 'unsupported-host', platform: 'win32', arch: 'ia32' },
+          },
+          status: { state: 'stopped' },
+        }),
+      ),
+    );
+    const element = document.createElement('div');
+    const root = createRoot(element);
+    try {
+      await act(async () => root.render(createElement(LocalComputerStatus, { t })));
+      expect(element.textContent).toContain('本机电脑不支持 win32（ia32）');
+      expect(element.textContent).not.toContain('private technical details');
+      expect(element.querySelector('button')?.disabled).toBe(true);
+    } finally {
+      await act(async () => root.unmount());
     }
   });
 

@@ -465,6 +465,20 @@ describe('Agent Browser and Computer commands', () => {
     ]);
   });
 
+  it('reports the unsupported Host architecture from Computer status', async () => {
+    const probe = {
+      available: false,
+      issue: { code: 'unsupported-host', platform: 'win32', arch: 'ia32' },
+    };
+    const live = await host(() => ({
+      json: { target: 'local', probe, status: { state: 'stopped' } },
+    }));
+    const result = await invoke(['computer-status'], live.url);
+    expect(result.code).toBe(0);
+    expect(result.json).toMatchObject({ probe });
+    expect(live.calls.map(({ method }) => method)).toEqual(['GET']);
+  });
+
   it('lists Browser tools and runs one directly, saving an image result to a file', async () => {
     const dir = mkdtempSync(join(tmpdir(), 'bh-tool-'));
     dirs.push(dir);

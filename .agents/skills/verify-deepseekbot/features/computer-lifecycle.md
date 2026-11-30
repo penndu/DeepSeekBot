@@ -107,6 +107,8 @@ recipe; agent visual inspection, CI, model, native-device and IM results remain 
 
 ## Gotchas
 
+- Computer Access remains a loading status while the selected Bot’s record is pending. With a simulated `unsupported-host` Local Computer probe, the subpanel names the platform and architecture, disables Check permissions and opens the existing diagnostics dialog. Compare `computer-status` with the same probe. Do not start or capture the real desktop for these checks.
+
 - A Docker socket returning HTTP 200 with an empty body is not an Engine health result;
   require a parsed server version and successful read-only inventory. The first #1977
   preflight preserved this exact failure without restarting the shared environment.
