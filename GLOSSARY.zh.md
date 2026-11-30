@@ -278,8 +278,17 @@ _避免使用_：project、multi-root folder、group
 一种面向单个 PersonaBot 与单个已解析 Workspace 的持久、可撤销、application-defined 授权。其 Orchestrator 可读取该 Workspace，只有 Human 明确开启 Orchestrator 写入权限后才可写入；选用此授权的 Assignment 可读写它。它既不是 DSH Workspace，也不是逐事项确认的 prompt。
 _避免使用_：Service Grant、Workspace、one-time approval、cwd inference
 
+**Connector**：
+连接器是 Host 上为外部服务提供工具的来源。一个连接器可以关联多个已登录的账号。
+
+**Connector Account**：
+连接器账号是连接器上的一个登录身份，拥有独立的标签、持有者和凭据引用。每个 Bot 只能使用单独授权给它的账号。
+
+**Account Grant**：
+账号授权允许一个 PersonaBot 使用一个连接器账号，可以撤销。读取和写入权限控制账号的使用，账号的授权权限决定谁可以授予访问权限。
+
 **Tool Approval Rule**：
-Web Human 或当前获授权的外部审核人显式保存且可撤销的规则，针对一个 PersonaBot 角色与 Workspace Grant 范围，自动回答后续 DSH 审批请求。精确规则匹配原生工具名称与完整输入；全部不透明工具规则覆盖该范围内所有无法按路径核对的原生工具。外部审核人保存的规则依赖原配对及其当前批准／保存规则能力；失去授权会停用规则，不转移到后来的配对。每次命中仍产生独立的 DSH 审批决定与审计事件。
+审批卡上写作「总是允许」，与「允许这次」并列。Web Human 或当前获授权的外部审核人显式保存且可撤销的规则，针对一个 PersonaBot 角色与 Workspace Grant 范围，自动回答后续 DSH 审批请求。精确规则匹配原生工具名称与完整输入；全部不透明工具规则覆盖该范围内所有无法按路径核对的原生工具。外部审核人保存的规则依赖原配对及其当前批准／保存规则能力；失去授权会停用规则，不转移到后来的配对。每次命中仍产生独立的 DSH 审批决定与审计事件。
 _避免使用_：Workspace Grant、Provider Service Grant、sandbox preset、推断的命令相似性
 
 **Approval Template**：
@@ -627,7 +636,7 @@ _避免使用_：display name、nickname、browser tab
 _避免使用_：Human ID、login name
 
 **Host Owner**：
-拥有一台 Host 的唯一 Human，无需 Host Role 即拥有全部 Host Permission。原来的本地 Human 是初始 Host Owner，所有权可以转让。本机 Desktop、loopback 与 CLI 默认以当前 Host Owner 的身份访问。见 [Team mode 决策](docs/decisions/team-mode.md#adr-0336)。
+界面中英文都写 Owner，Host Owner 和 Bot 的 Owner 同名，不写所有者、负责人或 Host 所有者（[UI copy](docs/agents/ui-copy.md#team-与权限的用户用语)）。拥有一台 Host 的唯一 Human，无需 Host Role 即拥有全部 Host Permission。原来的本地 Human 是初始 Host Owner，所有权可以转让。本机 Desktop、loopback 与 CLI 默认以当前 Host Owner 的身份访问。见 [Team mode 决策](docs/decisions/team-mode.md#adr-0336)。
 _避免使用_：admin、root、超级用户
 
 **Host Member**：
@@ -643,7 +652,7 @@ Host Member 向 Host 证明身份的一种方式，与身份本身分离；首�
 _避免使用_：session、账号、设备授权
 
 **Host Role**：
-分配给 Host Member 的一组具名 Host Permission，每项可设为允许、拒绝或未设；成员持有其各角色允许项的并集，再减去任一角色拒绝的权限。内置 Admin 与 Member。其 Role Policy 条目指导 Bot 行为。它不同于 Channel 成员角色，也不同于外部 Chat pairing 的 Role。
+界面把三种选择写作「允许／跟随其他角色／不允许」；有冲突时，「不允许」优先。分配给 Host Member 的一组具名 Host Permission，每项可设为允许、拒绝或未设；成员持有其各角色允许项的并集，再减去任一角色拒绝的权限。内置 Admin 与 Member。其 Role Policy 条目指导 Bot 行为。它不同于 Channel 成员角色，也不同于外部 Chat pairing 的 Role。
 _避免使用_：group、Channel 角色、pairing Role
 
 **Host Permission**：
@@ -764,11 +773,11 @@ _避免使用_：UI 文案里单独的 connector、integration、用 App 指代�
 _避免使用_：全部消息、已授权流量、开放收件
 
 **External User Role**：
-Host 级的外部 IM 联系人角色，指定覆盖的 PersonaBot、模型可按需查询的行为规则，以及由 Host 校验的显式管理能力。角色范围内的聊天配对允许同一已验证联系人与覆盖的 Bot 对话，仍受人员屏蔽约束。配对审核权限限定在原 Bot 和 App Binding。
+界面从 Bot 的角度描述：这个角色的联系人可以联系哪些 Bot，不写角色能访问什么。Host 级的外部 IM 联系人角色，指定覆盖的 PersonaBot、模型可按需查询的行为规则，以及由 Host 校验的显式管理能力。角色范围内的聊天配对允许同一已验证联系人与覆盖的 Bot 对话，仍受人员屏蔽约束。配对审核权限限定在原 Bot 和 App Binding。
 _避免使用_：原生 DSH 角色、资源 ACL、把所有角色称为管理员
 
 **Chat pairing**：
-批准后，外部联系人与一个 External User Role 关联。Host Owner 新批准或显式重新批准后，只要 App 能识别同一位已验证联系人，联系人就能与角色覆盖的 Bot 对话。人员屏蔽优先。Slack 旧配对保留原有的跨 Bot 访问范围。其他旧配对以及配对审核人新批准或重新分配角色的配对，限定在原 Bot 和 App Binding。批准后，联系人需发送新消息。
+界面从 Bot 的角度描述配对：「陌生人要先申请，批准后才能联系到这个 Bot」。批准后，外部联系人与一个 External User Role 关联。Host Owner 新批准或显式重新批准后，只要 App 能识别同一位已验证联系人，联系人就能与角色覆盖的 Bot 对话。人员屏蔽优先。Slack 旧配对保留原有的跨 Bot 访问范围。其他旧配对以及配对审核人新批准或重新分配角色的配对，限定在原 Bot 和 App Binding。批准后，联系人需发送新消息。
 _避免使用_：会话成员资格、账号级管理员、待执行旧指令
 
 **Pairing Reviewer**：
@@ -776,11 +785,11 @@ _避免使用_：会话成员资格、账号级管理员、待执行旧指令
 _避免使用_：所有群成员、原生执行审批人、自动首位管理员
 
 **Management Delegation Ceiling**：
-Pairing Reviewer 当前可通过 Role 授予的显式管理能力集合，包含该 Role 的再次委派能力。它与审核人可使用的能力分别解析，来源是当前 Role、授权组和个人例外；显式委派 Deny 优先。
+界面写作「可以转授给别人／不能转授」。Pairing Reviewer 当前可通过 Role 授予的显式管理能力集合，包含该 Role 的再次委派能力。它与审核人可使用的能力分别解析，来源是当前 Role、授权组和个人例外；显式委派 Deny 优先。
 _避免使用_：自身权限隐式允许委派、资源 ACL、跨 App 管理员
 
 **External Authorization Group**：
-一个 PersonaBot 与 App Binding 下，为当前已配对外部人员持续提供显式管理 Allow／Deny 及可复用行为权限项的授权组；人员可属于多个授权组，同时保留一个主行为 Role。成员关系不授予聊天资格，撤销后重新配对不继承旧成员关系。
+界面中文为「分组」，不写授权组。一个 PersonaBot 与 App Binding 下，为当前已配对外部人员持续提供显式管理 Allow／Deny 及可复用行为权限项的授权组；人员可属于多个授权组，同时保留一个主行为 Role。成员关系不授予聊天资格，撤销后重新配对不继承旧成员关系。
 _避免使用_：Channel Group、平台会话群、复制 Role、原生 DSH RBAC
 
 **Behavior permission item**：
@@ -792,7 +801,7 @@ Human 为同一 PersonaBot 的两个 Behavior permission item 明确声明的双
 _避免使用_：自动推断文字矛盾、资源隔离、按组顺序决定优先级
 
 **Person permission exception**：
-绑定一次当前 Chat pairing 的显式管理 Allow／Deny，与其 Role 及授权组贡献共同生效；任意适用的显式 Deny 优先。它不会授予已认证 Web Human 的来源身份。
+界面中文为「单独设置」，选项是「允许／跟随角色／不允许」。绑定一次当前 Chat pairing 的显式管理 Allow／Deny，与其 Role 及授权组贡献共同生效；任意适用的显式 Deny 优先。它不会授予已认证 Web Human 的来源身份。
 _避免使用_：Super Admin 配对、行为 Role 覆盖、永久平台用户授权
 
 **Conversation entry**：

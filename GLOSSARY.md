@@ -279,8 +279,17 @@ _Avoid_: project, multi-root folder, group
 A durable, revocable, application-defined authorization for one PersonaBot and one resolved Workspace. Its Orchestrator may read that Workspace and may write it only when the Human explicitly enables Orchestrator write access; an Assignment selected under the Grant may read and write it. The Grant is neither a DSH Workspace nor a per-Assignment prompt.
 _Avoid_: Service Grant, Workspace, one-time approval, cwd inference
 
+**Connector**:
+A Host-level source of tools for an external service. A Connector can have multiple signed-in accounts.
+
+**Connector Account**:
+One signed-in identity on a Connector, with its own label, holder, and reference to credentials. Each Bot receives access to specific accounts.
+
+**Account Grant**:
+A revocable authorization for one PersonaBot to use one Connector Account. Read and Write permissions govern use, and the account’s grant capability governs who can authorize it.
+
 **Tool Approval Rule**:
-A revocable instruction, explicitly saved by the Web Human or a currently authorized external reviewer, to answer future DSH approval requests automatically for one PersonaBot role and Workspace Grant scope. An exact rule matches the native tool name and complete input; an all-opaque rule covers every opaque native tool in that scope. An external reviewer's rule depends on that original pairing and current approval/rule-saving authority; loss disables it rather than transferring it to a later pairing. Each matching call still receives its own DSH approval decision and audit event.
+A revocable instruction, explicitly saved by the Web Human or a currently authorized external reviewer, to answer future DSH approval requests automatically for one PersonaBot role and Workspace Grant scope. An exact rule matches the native tool name and complete input; an all-opaque rule covers every opaque native tool in that scope. An external reviewer's rule depends on that original pairing and current approval/rule-saving authority; loss disables it rather than transferring it to a later pairing. Each matching call still receives its own DSH approval decision and audit event. Approval cards offer it as Always allow (总是允许) next to Allow once (允许这次).
 _Avoid_: Workspace Grant, provider Service Grant, sandbox preset, inferred command similarity
 
 **Approval Template**:
@@ -628,7 +637,7 @@ The editable default name of one Human within one Host (DSH Profile). A Human Ch
 _Avoid_: Human ID, login name
 
 **Host Owner**:
-The one Human who owns a Host and holds every Host Permission without a Host Role. Ownership starts with the original local Human and is transferable. Local Desktop, loopback and CLI access act as the current Host Owner by default. See [Team mode decisions](docs/decisions/team-mode.md#adr-0336).
+The one Human who owns a Host and holds every Host Permission without a Host Role. Ownership starts with the original local Human and is transferable. Local Desktop, loopback and CLI access act as the current Host Owner by default. See [Team mode decisions](docs/decisions/team-mode.md#adr-0336). The UI says Owner in both languages, for the Host Owner and a Bot's owner alike, never 所有者, 负责人 or Host 所有者 ([UI copy](docs/agents/ui-copy.md#team-与权限的用户用语)).
 _Avoid_: admin, root, super user
 
 **Host Member**:
@@ -644,7 +653,7 @@ One way a Host Member proves identity to a Host, separate from the identity itse
 _Avoid_: session, account, device grant
 
 **Host Role**:
-A named set of Host Permissions assigned to Host Members, each allowed, denied or left unset; a member holds the union of their roles' allowed permissions minus any permission one of their roles denies. Admin and Member are built in. Its Role Policy items guide Bot behavior. It is distinct from a Channel membership role and from an external Chat pairing Role.
+A named set of Host Permissions assigned to Host Members, each allowed, denied or left unset; a member holds the union of their roles' allowed permissions minus any permission one of their roles denies. Admin and Member are built in. Its Role Policy items guide Bot behavior. It is distinct from a Channel membership role and from an external Chat pairing Role. The UI shows the three choices as Allow, Follow other roles and Don't allow (允许／跟随其他角色／不允许); on conflict, Don't allow wins.
 _Avoid_: group, Channel role, pairing Role
 
 **Host Permission**:
@@ -765,11 +774,11 @@ The messages an enabled external identity Binding admits without any per-convers
 _Avoid_: all messages, authorized traffic, open intake
 
 **External User Role**:
-A Host-level policy for external IM contacts. It lists the PersonaBots the role covers, the behavior rules a model can look up, and any explicit Host-checked management capabilities. A role-wide Chat pairing lets the same verified contact speak to covered Bots, subject to person blocks. Pairing Reviewer authority stays within the pairing's original Bot and App Binding.
+A Host-level policy for external IM contacts. It lists the PersonaBots the role covers, the behavior rules a model can look up, and any explicit Host-checked management capabilities. A role-wide Chat pairing lets the same verified contact speak to covered Bots, subject to person blocks. Pairing Reviewer authority stays within the pairing's original Bot and App Binding. The UI describes it from the Bot's side: which Bots its contacts can reach (可以联系), not what the role can access.
 _Avoid_: native DSH role, resource ACL, administrator (for every role)
 
 **Chat pairing**:
-An approved association between an external contact and an External User Role. A new Host Owner approval or explicit re-approval grants chat access to the role's covered Bots where the Apps recognize the same verified contact. A person block overrides that access for its Bot. Earlier Slack pairings keep their existing cross-Bot reach. Other earlier pairings and new approvals or role assignments made by Pairing Reviewers stay within the original Bot and App Binding. After approval the contact must send a fresh message.
+An approved association between an external contact and an External User Role. A new Host Owner approval or explicit re-approval grants chat access to the role's covered Bots where the Apps recognize the same verified contact. A person block overrides that access for its Bot. Earlier Slack pairings keep their existing cross-Bot reach. Other earlier pairings and new approvals or role assignments made by Pairing Reviewers stay within the original Bot and App Binding. After approval the contact must send a fresh message. The UI phrases pairing from the Bot's side: strangers must ask first and can reach the Bot only once approved (陌生人要先申请，批准后才能联系到这个 Bot).
 _Avoid_: conversation membership, account-wide administrator, saved pending instruction
 
 **Pairing Reviewer**:
@@ -777,11 +786,11 @@ A currently paired external person with explicit authority to review ordinary Ch
 _Avoid_: every group member, native execution approver, automatic first administrator
 
 **Management Delegation Ceiling**:
-The current explicit set of management capabilities a Pairing Reviewer may grant through a Role, including that Role's onward delegation. It is resolved separately from capabilities the reviewer may use, from current Role, authorization groups and person exceptions; explicit delegation Deny takes precedence.
+The current explicit set of management capabilities a Pairing Reviewer may grant through a Role, including that Role's onward delegation. It is resolved separately from capabilities the reviewer may use, from current Role, authorization groups and person exceptions; explicit delegation Deny takes precedence. The UI says a capability can or can't be passed on to others (可以转授给别人／不能转授).
 _Avoid_: own permissions imply delegation, resource ACL, cross-App administrator
 
 **External Authorization Group**:
-A continuing source of explicit management Allow/Deny and reusable behavior permission items for currently paired external people in one PersonaBot and App Binding; a person can belong to several groups while retaining one primary behavior Role. Membership does not grant chat eligibility and does not survive revocation and a new pairing.
+A continuing source of explicit management Allow/Deny and reusable behavior permission items for currently paired external people in one PersonaBot and App Binding; a person can belong to several groups while retaining one primary behavior Role. Membership does not grant chat eligibility and does not survive revocation and a new pairing. The UI calls it a Group (分组).
 _Avoid_: Channel Group, platform conversation group, copied Role, native DSH RBAC
 
 **Behavior permission item**:
@@ -793,7 +802,7 @@ A Human-authored mutual incompatibility between two Behavior permission items in
 _Avoid_: inferred text contradiction, resource isolation, group-order precedence
 
 **Person permission exception**:
-An explicit management Allow or Deny attached to one current Chat pairing, alongside its Role and group contributions; any applicable explicit Deny takes precedence. It never grants authenticated Web Human provenance.
+An explicit management Allow or Deny attached to one current Chat pairing, alongside its Role and group contributions; any applicable explicit Deny takes precedence. It never grants authenticated Web Human provenance. The UI calls it an Individual setting (单独设置), with the choices Allow, Follow role and Don't allow (允许／跟随角色／不允许).
 _Avoid_: Super Admin pairing, behavior Role override, permanent platform-user grant
 
 **Conversation entry**:

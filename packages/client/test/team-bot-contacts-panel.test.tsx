@@ -338,7 +338,7 @@ it('shows the panel only to people who can manage that Bot', async () => {
   });
   await renderPanel(binder.call);
   expect(document.querySelector('[data-bot-contacts-denied]')).toBeNull();
-  expect(find('[data-bot-contacts-owner-only]').textContent).toContain('只有 Host 所有者');
+  expect(find('[data-bot-contacts-owner-only]').textContent).toContain('只有 Owner');
   expect(document.querySelector(`[data-bot-contact-role-open]`)).toBeNull();
   expect(binder.call.mock.calls.map(([method]) => method)).not.toContain('pairingRequests');
   expect(status(`[data-external-contact="${LARK}"]`)).toBe('paired');
@@ -414,7 +414,7 @@ it('changes the role and personal exceptions on this Bot only', async () => {
   await chooseMenu('[data-bot-contact-role]', '贵宾');
   const deny = [
     ...find('[data-bot-contact-exception="approve"]').querySelectorAll<HTMLElement>('[role="tab"]'),
-  ].find((node) => node.textContent === '拒绝');
+  ].find((node) => node.textContent === '不允许');
   await act(async () => deny?.click());
   await act(async () => find('[data-bot-contact-role-submit]').click());
   await settle();
@@ -625,16 +625,16 @@ it('keeps a saved role and says the exceptions failed when only the second write
       ...find('[data-bot-contact-exception="approve"]').querySelectorAll<HTMLElement>(
         '[role="tab"]',
       ),
-    ].find((node) => node.textContent === '拒绝');
+    ].find((node) => node.textContent === '不允许');
   await act(async () => deny()?.click());
   await act(async () => find('[data-bot-contact-role-submit]').click());
   await settle();
 
   expect(writes.map(({ method }) => method)).toEqual(['pairingReview']);
   const dialog = find('[role="dialog"]');
-  expect(dialog.textContent).toContain('角色已保存，个人例外没有保存');
+  expect(dialog.textContent).toContain('角色已保存，单独设置没有保存');
   expect(find('[data-bot-contact-exception="approve"] [aria-selected="true"]').textContent).toBe(
-    '拒绝',
+    '不允许',
   );
 
   acceptExceptions();

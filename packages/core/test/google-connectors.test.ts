@@ -29,7 +29,7 @@ const REDIRECT = 'http://127.0.0.1:3080/botharness/connectors/oauth/callback';
 const accountArgs = { query: 'in:inbox' };
 const sendArgs = { to: 'target@example.com', subject: 'Hello', body: 'World' };
 
-function fixture() {
+function fixture(googleApi?: (url: URL) => Response | undefined) {
   const home = createTempRoot('botharness-google-');
   const open = () =>
     mountOperationalDatabase({ dshHome: home, schemaPlan: BOT_HARNESS_SCHEMA_PLAN });
@@ -87,6 +87,8 @@ function fixture() {
       });
     }
     apiRequests.push({ url, bearer, method: request.method });
+    const reply = googleApi?.(url);
+    if (reply !== undefined) return reply;
     if (url.pathname.endsWith('/messages/send')) return Response.json({ id: 'sent-1' });
     if (url.pathname.endsWith('/events') && request.method === 'POST')
       return Response.json({ id: 'event-1' });
@@ -136,6 +138,7 @@ function mount(
   service: ConnectorService,
   botSlug: string,
   approval?: Pick<ChannelToolApproval, 'ask' | 'track' | 'executionGuard'>,
+  sessionId = 'fixture-session',
 ) {
   const tools = new Map<string, ToolDefinition>();
   const stop = mountGoogleTools({
@@ -150,13 +153,14 @@ function mount(
       },
     },
     botSlug,
+    scope: { sessionId },
     live: () => true,
     service,
     approval: () => approval,
   });
   const agent = {
     id: 'fixture-agent',
-    session: { id: 'fixture-session', header: { cwd: '/fixture' } },
+    session: { id: sessionId, header: { cwd: '/fixture' } },
   } as Agent;
   function call(name: string, args: Record<string, unknown>, tool = tools.get(name)) {
     if (!tool) throw new Error(`Tool unavailable: ${name}`);
@@ -177,6 +181,108 @@ function mount(
 }
 
 describe('Google Workspace Connector Accounts', () => {
+  it.each([
+    {
+      name: 'google_gmail_search',
+      path: '/gmail/v1/users/me/messages',
+      args: { query: 'subject:no-matching-fixture' },
+      body: { resultSizeEstimate: 0 },
+      expected: '{"messages":[]}',
+    },
+    {
+      name: 'google_calendar_list_events',
+      path: '/calendar/v3/calendars/primary/events',
+      args: { start: '2026-11-28T09:00:00Z', end: '2026-11-28T10:00:00Z' },
+      body: { kind: 'calendar#events', timeZone: 'UTC' },
+      expected: '{"items":[]}',
+    },
+    {
+      name: 'google_contacts_search',
+      path: '/v1/people:searchContacts',
+      args: { query: 'No Matching Contact' },
+      body: {},
+      expected: '{"results":[]}',
+    },
+  ])('$name returns an empty list for a successful no-match response', async (testCase) => {
+    const { name, path, args, body, expected } = testCase;
+    let providerBody = JSON.stringify(body);
+    const f = fixture((url) =>
+      url.pathname === path
+        ? new Response(providerBody, { headers: { 'Content-Type': 'application/json' } })
+        : undefined,
+    );
+    const ada = mount(f.service, 'ada');
+    try {
+      await f.service.google.setClient({ clientId: CLIENT_ID, clientSecret: CLIENT_SECRET });
+      const login = await f.service.google.login('Work');
+      const account = await f.finish(f.service, login.url, 'work-1');
+      f.service.grant('ada', account.accountId, 'read');
+
+      expect(await ada.call(name, args)).toBe(expected);
+      providerBody = '{';
+      await expect(ada.call(name, args)).rejects.toThrow('Google returned an invalid response.');
+      providerBody = '';
+      expect(await ada.call(name, args)).toBe(expected);
+    } finally {
+      ada.stop();
+      f.close();
+    }
+  });
+
+  it('explains that a Write grant is limited by read-only Google consent', async () => {
+    const f = fixture();
+    const { service } = f;
+    const methods = createConnectorsBridgeMethods(
+      {
+        connectors: service,
+        registry: { get: () => ({ displayName: 'Ada' }) },
+        channels: { message: () => undefined },
+      },
+      () => true,
+      OWNER_HUMAN_CONTEXT,
+    );
+    try {
+      await service.google.setClient({ clientId: CLIENT_ID, clientSecret: CLIENT_SECRET });
+      const login = await service.google.login('Work');
+      const { accountId } = await f.finish(service, login.url, 'work-1');
+      service.grant('ada', accountId, 'write');
+
+      const input = { slug: 'ada', accountId };
+      const writeCapability = `connector.${accountId}.write`;
+      expect(await methods.connectorGrantExplain(input)).toMatchObject({
+        ok: true,
+        value: {
+          storedAccess: 'write',
+          effectiveAccess: 'read',
+          permissions: expect.arrayContaining([
+            {
+              capability: writeCapability,
+              allowed: false,
+              source: 'google-consent',
+              reason:
+                'Write access was granted, but Google consent is read-only. Reconnect with write access.',
+            },
+          ]),
+        },
+      });
+
+      const reconnect = await service.reconnect(accountId);
+      await f.finish(service, reconnect.url ?? '', 'work-2');
+      expect(await methods.connectorGrantExplain(input)).toMatchObject({
+        ok: true,
+        value: {
+          storedAccess: 'write',
+          effectiveAccess: 'write',
+          permissions: expect.arrayContaining([
+            { capability: writeCapability, allowed: true, source: 'bot-grant' },
+          ]),
+        },
+      });
+    } finally {
+      f.close();
+    }
+  });
+
   it('offers loopback web client setup and keeps credentials out of every Owner result', async () => {
     const f = fixture();
     try {
@@ -188,8 +294,13 @@ describe('Google Workspace Connector Accounts', () => {
       expect(callback.googleUrl()).toBeUndefined();
 
       const methods = createConnectorsBridgeMethods(
-        { connectors: f.service, registry: { get: () => undefined } },
+        {
+          connectors: f.service,
+          registry: { get: () => undefined },
+          channels: { message: () => undefined },
+        },
         () => true,
+        OWNER_HUMAN_CONTEXT,
       );
       expect(await methods.connectorGoogleAdd({ accessToken: 'ya29.fixture' })).toMatchObject({
         ok: false,
@@ -221,8 +332,13 @@ describe('Google Workspace Connector Accounts', () => {
       });
       expect(JSON.stringify(added)).not.toContain(CLIENT_SECRET);
       const methodsForMember = createConnectorsBridgeMethods(
-        { connectors: f.service, registry: { get: () => undefined } },
+        {
+          connectors: f.service,
+          registry: { get: () => undefined },
+          channels: { message: () => undefined },
+        },
         () => false,
+        OWNER_HUMAN_CONTEXT,
       );
       expect(await methodsForMember.connectorGoogleSetup({})).toMatchObject({
         ok: false,
@@ -361,6 +477,38 @@ describe('Google Workspace Connector Accounts', () => {
       ada.stop();
       bea.stop();
     } finally {
+      f.close();
+    }
+  });
+
+  it('dispatches a Google one-time grant only once and only in its requesting Session', async () => {
+    const f = fixture();
+    const { service } = f;
+    const ada = mount(service, 'ada');
+    const other = mount(service, 'ada', undefined, 'other-session');
+    try {
+      await service.google.setClient({ clientId: CLIENT_ID, clientSecret: CLIENT_SECRET });
+      const login = await service.google.login('Work');
+      const work = await f.finish(service, login.url, 'work-1');
+      service.grantOnce('ada', 'fixture-session', work.accountId, 'read');
+      expect(other.tools.has('google_gmail_search')).toBe(false);
+      expect(
+        connectorCatalogFor(service, 'ada', false, undefined, undefined, {
+          sessionId: 'fixture-session',
+        }).granted[0]?.tools,
+      ).toContain('google_gmail_search');
+      const old = ada.tools.get('google_gmail_search');
+      expect(old).toBeDefined();
+      expect(await ada.call('google_gmail_search', accountArgs)).toContain('work-mail');
+      expect(ada.tools.has('google_gmail_search')).toBe(false);
+      await expect(ada.call('google_gmail_search', accountArgs, old)).rejects.toThrow(
+        'no longer has',
+      );
+      expect(f.apiRequests).toHaveLength(1);
+      expect(service.onceGrants('ada')).toEqual([]);
+    } finally {
+      ada.stop();
+      other.stop();
       f.close();
     }
   });

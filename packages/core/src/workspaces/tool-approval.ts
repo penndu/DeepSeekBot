@@ -16,7 +16,8 @@ import { engineToolExecution } from './engine-tool-execution.js';
 import type { ToolExecution } from '@deepseek-ai/dsh-tools';
 import type { ApprovalOutcome } from '@deepseek-ai/dsh-user-approval';
 
-import { dmChannelId, type ChannelMessage } from '../channels/channel.js';
+import type { ChannelMessage } from '../channels/channel.js';
+import { dmChannelId } from '../kernel/channel-ids.js';
 import type { ChannelStore } from '../channels/store.js';
 import type { SessionOwnership, SessionOwnershipRecord } from '../sessions/ownership.js';
 import {
@@ -138,6 +139,7 @@ export class ChannelToolApproval {
       requireExplicitApproval?: boolean;
       authorizationScope?: () => string;
       origin?: ToolApprovalOrigin;
+      connectorRequest?: TrackedCall['connectorRequest'];
     },
   ): (() => void) | undefined {
     const agent = execution.agent;
@@ -176,6 +178,7 @@ export class ChannelToolApproval {
       ...(rememberable && !options?.requireExplicitApproval ? { rememberable } : {}),
       ...(device === undefined ? {} : { device }),
       ...(botCreatePreview === undefined ? {} : { botCreatePreview }),
+      ...(options?.connectorRequest && { connectorRequest: options.connectorRequest }),
     };
     tracked.scopeKey = this.#currentScope(tracked, owner)!;
     this.#tracked.set(key, tracked);
@@ -371,9 +374,8 @@ export class ChannelToolApproval {
         ...(tracked.approvalReview === undefined ? {} : { approvalReview: tracked.approvalReview }),
         externalDecision: tracked.externalDecision ?? 'operation',
         allowAlways: policy.rememberable,
-        ...(tracked.botCreatePreview === undefined
-          ? {}
-          : { botCreatePreview: tracked.botCreatePreview }),
+        ...(tracked.botCreatePreview && { botCreatePreview: tracked.botCreatePreview }),
+        ...(tracked.connectorRequest && { connectorRequest: tracked.connectorRequest }),
       },
     };
     let resolve!: (outcome: ApprovalOutcome) => void;

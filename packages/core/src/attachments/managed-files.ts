@@ -1,6 +1,6 @@
 import type { DatabaseSync } from 'node:sqlite';
-import { isChannelAttachmentRef, attachmentIdentity } from '../attachments/ref.js';
-import { sourceMediaUploadId } from '../messaging/media-identity.js';
+import { isChannelAttachmentRef, attachmentIdentity } from './ref.js';
+import { sourceMediaUploadId } from '../kernel/media-identity.js';
 
 export function managedSourceFiles(db: DatabaseSync, id: string): Map<string, string> {
   const files = new Map<string, string>();

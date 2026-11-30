@@ -32,7 +32,7 @@ function ref(line) {
 }
 
 assert.equal(keyboard().visible, false, 'Dismiss the keyboard before opening the scope menu.');
-const alwaysAllow = ref(/^@\S+ \[button\] "(?:始终允许|Always allow)"$/);
+const alwaysAllow = ref(/^@\S+ \[button\] "(?:总是允许|Always allow)"$/);
 run('longpress', alwaysAllow, '950', '--settle');
 run('press', ref(/^@\S+ .*"(?:自定义|Custom)…/), '--settle');
 

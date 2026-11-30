@@ -800,6 +800,7 @@ function channelPreview(
   plainMarkdown: SidebarControls['plainMarkdown'],
 ): string {
   const message = channel.latestMessage;
+  if (message?.unavailable) return t('message.unavailable');
   if (message?.contentPurged) return t('purge.purged');
   if (message === undefined) return t('rail.noMessages');
   if (message.turnStop !== undefined) return turnStopText(message.turnStop, t);

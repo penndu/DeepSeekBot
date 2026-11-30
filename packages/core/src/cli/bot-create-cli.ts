@@ -269,6 +269,28 @@ export async function runBotCreateCli(
         throw usageError(
           'skills takes add, added, diff, update, publish, replace, delete or mine.',
         );
+    } else if (command === 'connector') {
+      const [action, ...targets] = rest;
+      if (action === 'list') {
+        command = 'connectors';
+        rest = targets;
+      } else if (
+        action === 'catalog' ||
+        action === 'grant' ||
+        action === 'request-decide' ||
+        action === 'revoke'
+      ) {
+        command = `connector-${action}`;
+        rest = targets;
+      } else if (
+        values.help !== true &&
+        action !== 'setup' &&
+        action !== 'add' &&
+        action !== 'login'
+      )
+        throw usageError(
+          'connector needs list, catalog, grant, revoke, request-decide, setup, add or login.',
+        );
     } else if (command === 'engine') {
       const [action, ...targets] = rest;
       if (

@@ -161,7 +161,7 @@ The remote Bot conversation’s existing **Profile**, composer **Model**, **Work
 
 The browser's Environment panel → **More → Settings** opens one named settings target independently of the Chats/Activity browsing filter. Select the source Host with `--host <origin>` and its private `--token-file <file>` (or the existing environment variables); never point a remote-setting command at the serving Host by default. `model-catalog`, `home-model-set`, `model-presets`, `model-preset-create` and `model-preset-update` cover models; `overview-usage` and `overview-memory` cover usage and Memory activity; `storage-usage` and both storage cleanup preview/confirm pairs cover storage. In the Chat Bot Settings section, `human-name-set`, `settings` / `settings-set botharness-client` (`autoAcceptGroupInvites`, `botHopLimit`) and `messaging-defaults` / `messaging-defaults-set` change that Host, and save only over LAN or Tailscale because the Host refuses settings writes over Connect; Send messages, collapsing and display options stay with the local Host because they only change how this Client shows chats. Destructive confirmations still require `--confirmation-stdin --confirm`, using the preview from that same Host. An unavailable or refusing Host never falls back to a local profile. These commands do not read browser pairing secrets or change device-local Host looks. App preferences, Appearance and Notifications remain Client-local. Before switching a dirty settings target, choose Save and switch, Discard or Cancel; after an uncertain save, read the changed settings back from that same Host before retrying: `model-catalog` or `model-presets` for models, `settings` or `messaging-defaults` for the Chat section.
 
-App preferences lists Client appearance, notifications, shortcuts and companion choices through their existing device-local owners. Its navigation and search exclude Host-owned controls. **More settings** keeps the existing composition with explicit scope: Host-backed motion, Bot-mode icon and native language use This Host; window zoom uses This device. These Host controls remain bound to the serving Host.
+App preferences lists Client appearance, window zoom, Host looks, notifications, shortcuts and companion choices through their existing device-local owners. Its navigation and search exclude Host-owned controls. In **More settings**, every section declares its environment in the Client settings catalog. Appearance (including window zoom) and Host looks sit under This device, and Host looks name every paired Host. Motion, the Bot-mode icon and native language are under General and use This Host. These Host controls remain bound to the serving Host. Read a Host look back with `host-look` and window zoom with `window-zoom-get`.
 
 An unconfirmed preset creation cannot be resent from the settings draft. A successful receipt retains its preset ID, and **Check saved preset** retries only that owner's readback. Without a receipt, inspect the preset list and discard the draft before choosing another action; a matching name does not confirm the request. Discarding does not undo a possible Host write.
 
@@ -1554,13 +1554,18 @@ deepseekbot connector-search crm
 deepseekbot connector-connect gmail --label "Work Gmail"
 deepseekbot connector-refresh
 deepseekbot connector-reconnect <account-id>
-deepseekbot connectors
+deepseekbot connector list
 deepseekbot connector-grant <bot-id> <account-id> --access read
 deepseekbot bot-connectors <bot-id>
-deepseekbot connector-grant <bot-id> <account-id> --access none
+deepseekbot connector catalog --bot <slug> [--search <query>]
+deepseekbot connector grant <bot-id> <account-id> --explain
+deepseekbot connector request-decide <channel-id> <message-id> --choice once|persistent|deny
+deepseekbot connector revoke <bot-id> <account-id>
 deepseekbot connector-remove <account-id> --confirm
 deepseekbot connector-key-clear --confirm
 ```
+
+`bot-connectors <bot-id>` returns the Bot's lasting grants as `connectors` and any unused one-time grants as `once` (`accountId`, `access`); `connector revoke` removes both. `connector list` and `connector revoke` are aliases for `connectors` and `connector-grant … --access none`, respectively. `connector request-decide` answers a Bot's `connector_request` card: `persistent` turns the account on for the Bot, `once` allows one call in that Session, `deny` refuses. When no account fits, the Bot asks with a `service` instead of an `account_id`; the card points to Settings › App connections, and a later choice uses the service's only active account.
 
 `connector-search [query]` lists the apps you can connect: the featured apps that match come first, then every matching app Composio supports (about 2,000), with `next` as the `--cursor` for the following page. Chinese words match the featured apps only; English words such as `crm` or `email` search all of Composio. Without a key it returns only the featured apps. A Bot's `connector_catalog` uses the same search. `connector-reconnect <account-id>` signs an expired or failed account in again: it disconnects the old Composio account, prints a new sign-in link and keeps the account's Bot grants. `connector-connect` prints a sign-in link; open it, sign in to the service, then run `connector-refresh` until the account is `active`. `read` lets a Bot look things up; `write` also lets it send, create or change. A Bot reaches its accounts through `mcp__composio__` tools, and a read-only grant refuses any tool that would change the service. A Bot can also call `connector_catalog` to see what it can use and `connector_request` to ask the Owner for an account on an approval card.
 

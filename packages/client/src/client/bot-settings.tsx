@@ -1,36 +1,45 @@
-import { CLIENT_SETTINGS_INDEX, SettingsSearch, searchSettings } from './settings-search.js';
+import { SettingsSearch, searchSettings } from './settings-search.js';
 import { useMountedResource } from './mounted-resource.js';
 import { useState, useSyncExternalStore, type ReactElement, type ReactNode } from 'react';
 
 import type { SettingsSectionSlots } from './bot-settings-slot.js';
 import * as stylex from '@stylexjs/stylex';
-import { MEMBER_SETTINGS_SECTIONS } from './member-settings.js';
 import type { BridgeCall } from './bridge.js';
-import { canManageModelProviders } from './team-bridge.js';
 import { refreshTeamMode, useTeamMember, useTeamMode } from './team-state.js';
 import { Icon } from './ds/icon.js';
 import { SettingsDialog } from './ds/settings-dialog.js';
 import { Note } from './ds/note.js';
 import { NavItem } from './ds/nav-item.js';
-import { edge, line, radius, space } from './ds/tobs.stylex.js';
+import { edge, ink, line, radius, space, state } from './ds/tobs.stylex.js';
 import { SettingsSection } from './ds/settings-row.js';
 import { useHostDraftGuard } from './host-draft-guard.js';
 import { hostSettingsDrafts } from './host-settings-drafts.js';
 import {
   EnvironmentSwitcher,
-  LocalHostAppearance,
-  REMOTE_DEVICE_SECTIONS,
-  REMOTE_SECTION_ICONS,
+  HostLooksSection,
+  REMOTE_HOST_LOOK_ALIAS,
   REMOTE_SETTINGS_SECTIONS,
   RemoteEnvironmentSection,
   isRemoteSettingsSection,
   remoteSettingsRows,
   type SettingsEnvironments,
 } from './settings-environment.js';
+import {
+  DEVICE_SETTINGS_SECTIONS,
+  HOST_LOOKS_SECTION,
+  isLocalHostSection,
+  remoteTwinOf,
+  sectionForHost,
+  settingsCatalogEntry,
+  settingsSectionIcon,
+  settingsSectionVisible,
+} from './settings-catalog.js';
 import { THIS_HOST } from './remote-hosts.js';
 import { TargetName } from './target-name.js';
 import { PinToggle, SETTINGS_HOME, SettingsHome, type SettingsPins } from './settings-home.js';
 import { useThisHost } from './this-host.js';
+import { useHostLook } from './host-looks.js';
+import { shownHostName } from '@botharness/host-client/ui/design/host-look';
 import type { BotHarnessTranslate } from './locale.js';
 
 export const BOT_SETTINGS_SECTIONS = {
@@ -59,42 +68,14 @@ export const BOT_SETTINGS_SECTIONS = {
 
 export const BOT_SETTINGS_DEFAULT_SECTION = BOT_SETTINGS_SECTIONS.general;
 
-export const DEVICE_SETTINGS_SECTIONS: ReadonlySet<string> = new Set(
-  Object.keys(CLIENT_SETTINGS_INDEX),
-);
+export { DEVICE_SETTINGS_SECTIONS };
 
 const HOME_GROUP = 'home';
 const DEVICE_GROUP = 'device';
 const HOST_GROUP = 'host';
 
-const SECTION_ICONS: Readonly<Record<string, string>> = {
-  [BOT_SETTINGS_SECTIONS.account]: 'user',
-  [BOT_SETTINGS_SECTIONS.general]: 'settings',
-  [BOT_SETTINGS_SECTIONS.appearance]: 'palette',
-  [BOT_SETTINGS_SECTIONS.modelProviders]: 'server',
-  [BOT_SETTINGS_SECTIONS.models]: 'cpu',
-  [BOT_SETTINGS_SECTIONS.modelPresets]: 'list',
-  [BOT_SETTINGS_SECTIONS.autoApproval]: 'shield-check',
-  [BOT_SETTINGS_SECTIONS.prompts]: 'file-text',
-  [BOT_SETTINGS_SECTIONS.voice]: 'audio-lines',
-  [BOT_SETTINGS_SECTIONS.connectors]: 'cable',
-  [BOT_SETTINGS_SECTIONS.messaging]: 'message-square',
-  [BOT_SETTINGS_SECTIONS.notifications]: 'bell',
-  [BOT_SETTINGS_SECTIONS.shortcuts]: 'keyboard',
-  [BOT_SETTINGS_SECTIONS.imApps]: 'message-square-share',
-  computer: 'monitor',
-  browser: 'globe',
-  [BOT_SETTINGS_SECTIONS.companions]: 'bot',
-  [BOT_SETTINGS_SECTIONS.team]: 'users',
-  [BOT_SETTINGS_SECTIONS.devices]: 'smartphone',
-  [BOT_SETTINGS_SECTIONS.dataPrivacy]: 'lock',
-  [BOT_SETTINGS_SECTIONS.advanced]: 'sliders-horizontal',
-  [BOT_SETTINGS_SECTIONS.plugins]: 'puzzle',
-  [BOT_SETTINGS_SECTIONS.about]: 'info',
-};
-
 export function botSettingsSectionIcon(id: string): string {
-  return Object.hasOwn(SECTION_ICONS, id) ? SECTION_ICONS[id]! : 'settings-2';
+  return settingsSectionIcon(id);
 }
 
 const CONNECT_ACTIONS = [
@@ -105,11 +86,20 @@ function rowIcon(id: string): string {
   if (id === SETTINGS_HOME) return 'house';
   const action = CONNECT_ACTIONS.find((candidate) => candidate.id === id);
   if (action !== undefined) return action.icon;
-  return isRemoteSettingsSection(id) ? REMOTE_SECTION_ICONS[id] : botSettingsSectionIcon(id);
+  return settingsSectionIcon(id);
 }
 
 const styles = stylex.create({
   searchResults: { display: 'flex', flexDirection: 'column', gap: space.x1 },
+  saveTarget: {
+    display: 'inline-flex',
+    alignItems: 'center',
+    gap: space.x1,
+    paddingInline: space.x2,
+    borderRadius: radius.full,
+    backgroundColor: state.hover,
+    color: ink.primary,
+  },
   searchResultTarget: {
     outline: `${edge.focus} solid ${line.focus}`,
     outlineOffset: edge.focusOffset,
@@ -124,6 +114,7 @@ const COMPUTER_SECTION = 'computer';
 const BROWSER_SECTION = 'browser';
 const SECTION_ALIASES: Readonly<Record<string, string>> = {
   [BROWSER_SECTION]: COMPUTER_SECTION,
+  [REMOTE_HOST_LOOK_ALIAS]: HOST_LOOKS_SECTION,
   plugins: 'about',
 };
 
@@ -181,20 +172,28 @@ export class BotSettings {
       this.openEnvironmentJoin?.();
       return;
     }
+    const next =
+      sectionId === 'connect' || sectionId === 'pair-phone'
+        ? BOT_SETTINGS_SECTIONS.devices
+        : sectionId;
+    const resolved = next === undefined ? undefined : (SECTION_ALIASES[next] ?? next);
     this.#set({
       open: true,
-      sectionId:
-        sectionId === 'connect' || sectionId === 'pair-phone'
-          ? BOT_SETTINGS_SECTIONS.devices
-          : (sectionId ?? this.#snapshot.sectionId),
+      sectionId: next ?? this.#snapshot.sectionId,
       compactList: sectionId === undefined,
       pairPhone: sectionId === 'pair-phone',
       target: this.#target(target),
+      host:
+        resolved === undefined || resolved === SETTINGS_HOME || !isLocalHostSection(resolved)
+          ? undefined
+          : this.#snapshot.open && this.#snapshot.sectionId === next
+            ? this.#snapshot.host
+            : { remote: undefined, nonce: Date.now() },
     });
   };
 
   readonly select = (sectionId: string, target?: string, compactList = false): void => {
-    if (this.#snapshot.clientOnly && !Object.hasOwn(CLIENT_SETTINGS_INDEX, sectionId)) return;
+    if (this.#snapshot.clientOnly && !DEVICE_SETTINGS_SECTIONS.has(sectionId)) return;
     this.#set({
       ...this.#snapshot,
       sectionId,
@@ -218,15 +217,22 @@ export class BotSettings {
   };
 
   readonly openHost = (host?: { hostId: string; hostName: string }): void => {
+    const current = this.#snapshot.sectionId;
     this.#set({
       open: true,
-      sectionId:
-        host === undefined ? BOT_SETTINGS_SECTIONS.models : REMOTE_SETTINGS_SECTIONS.hostModels,
+      sectionId: sectionForHost(
+        current === SETTINGS_HOME ? undefined : current,
+        host !== undefined,
+      ),
       host: {
         remote: host && { hostId: host.hostId, hostName: host.hostName },
         nonce: Date.now(),
       },
     });
+  };
+
+  readonly restore = (snapshot: BotSettingsSnapshot): void => {
+    this.#set(snapshot);
   };
 
   readonly openClientPreferences = (): void => {
@@ -281,6 +287,18 @@ const EMPTY_ENVIRONMENTS = {
   tab: '',
 } as ReturnType<SettingsEnvironments['getSnapshot']>;
 
+function leavesPage(
+  from: BotSettingsSnapshot,
+  to: BotSettingsSnapshot,
+  hostId: string | undefined,
+): boolean {
+  return (
+    from.sectionId !== to.sectionId ||
+    from.clientOnly !== to.clientOnly ||
+    (to.host !== undefined && to.host.remote?.hostId !== hostId)
+  );
+}
+
 export function BotSettingsView({
   botSettings,
   call,
@@ -290,37 +308,49 @@ export function BotSettingsView({
   renderSlot,
   t,
 }: BotSettingsViewProps): ReactElement | null {
-  const state = useSyncExternalStore(botSettings.subscribe, botSettings.getSnapshot);
+  const requested = useSyncExternalStore(botSettings.subscribe, botSettings.getSnapshot);
   const registered = useSyncExternalStore(sections.subscribe, sections.getSnapshot);
   const known = environments ?? NO_ENVIRONMENTS;
   const remotes = useSyncExternalStore(known.subscribe, known.getSnapshot, known.getSnapshot).hosts;
   const member = useTeamMember();
-  const canManageProviders = canManageModelProviders(useTeamMode(call)?.viewer);
+  const team = useTeamMode(call)?.viewer;
   const thisHost = useThisHost();
   const [query, setQuery] = useState('');
   const [chosenHost, setChosenHost] = useState<{
     hostId: string;
     hostName: string;
   }>();
-  const [appliedHost, setAppliedHost] = useState(state.host);
-  if (state.host !== appliedHost) {
-    setAppliedHost(state.host);
-    if (state.host !== undefined) setChosenHost(state.host.remote);
-  }
-  const grouped = state.clientOnly !== true;
-  const localRequest =
+  const [applied, setApplied] = useState(requested);
+  const held =
+    requested !== applied &&
+    requested.open &&
+    applied.open &&
     chosenHost !== undefined &&
-    state.sectionId !== undefined &&
-    !DEVICE_SETTINGS_SECTIONS.has(state.sectionId) &&
-    registered.some((row) => row.id === state.sectionId) &&
-    !hostSettingsDrafts.hasDirty(chosenHost.hostId);
-  if (localRequest) setChosenHost(undefined);
-  const chosen = localRequest ? undefined : chosenHost;
+    leavesPage(applied, requested, chosenHost.hostId) &&
+    hostSettingsDrafts.hasDirty(chosenHost.hostId);
+  if (requested !== applied && !held) {
+    setApplied(requested);
+    if (requested.host !== undefined && requested.host !== applied.host)
+      setChosenHost(requested.host.remote);
+  }
+  const state = held ? applied : requested;
+  const grouped = state.clientOnly !== true;
+  const chosen = chosenHost;
   const remote =
     grouped && chosen
       ? (remotes.find((entry) => entry.host.hostId === chosen.hostId)?.host ?? chosen)
       : undefined;
   const guard = useHostDraftGuard(remote?.hostId, t);
+  const heldRequest = useMountedResource<HTMLSpanElement>(() => {
+    if (!held) return;
+    botSettings.restore(applied);
+    void guard.leave(() => {
+      setQuery('');
+      botSettings.restore(requested);
+    }, 'switch');
+  }, [held, requested]);
+  const hereLook = useHostLook(thisHost.id);
+  const remoteLook = useHostLook(remote?.hostId);
   const target = state.target;
   const locate = useMountedResource<HTMLDivElement>(
     (root) => {
@@ -363,13 +393,16 @@ export function BotSettingsView({
     [call, state.sectionId, target],
   );
   if (!state.open) return null;
-  const rows = [...registered]
+  const hostLooksRow: BotSettingsSectionRow = {
+    id: HOST_LOOKS_SECTION,
+    order: 6,
+    label: t(settingsCatalogEntry(HOST_LOOKS_SECTION).labelKey),
+  };
+  const rows = [...registered, hostLooksRow]
     .filter(
       (row) =>
-        (row.id === BOT_SETTINGS_SECTIONS.modelProviders
-          ? canManageProviders
-          : !member || MEMBER_SETTINGS_SECTIONS.has(row.id)) &&
-        (!state.clientOnly || Object.hasOwn(CLIENT_SETTINGS_INDEX, row.id)),
+        settingsSectionVisible(row.id, { member, team }) &&
+        (!state.clientOnly || DEVICE_SETTINGS_SECTIONS.has(row.id)),
     )
     .sort((a, b) => a.order - b.order);
   const merged = rows.some((row) => row.id === COMPUTER_SECTION);
@@ -382,12 +415,20 @@ export function BotSettingsView({
             : row,
         )
     : rows;
-  const deviceRows = rows.filter((row) => DEVICE_SETTINGS_SECTIONS.has(row.id));
   const hereName = thisHost.name ?? t('remoteHosts.this');
-  const hostRows: readonly BotSettingsSectionRow[] = remote
-    ? remoteSettingsRows(t, { member: 'member' in remote && remote.member !== undefined })
+  const hereShown = shownHostName(hereLook, hereName);
+  const remoteShown = remote && shownHostName(remoteLook, remote.hostName);
+  const remoteViewer = remote && {
+    member: 'member' in remote && remote.member !== undefined,
+    name: remoteShown ?? remote.hostName,
+  };
+  const deviceRows: readonly BotSettingsSectionRow[] = [
+    ...rows.filter((row) => DEVICE_SETTINGS_SECTIONS.has(row.id)),
+    ...(remoteViewer ? remoteSettingsRows(t, { ...remoteViewer, environment: 'device' }) : []),
+  ];
+  const hostRows: readonly BotSettingsSectionRow[] = remoteViewer
+    ? remoteSettingsRows(t, remoteViewer)
     : navSource.filter((row) => !DEVICE_SETTINGS_SECTIONS.has(row.id));
-  const hostLookOnAccount = grouped && !member && !remote;
   const home = grouped && pins !== undefined;
   const homeRow: BotSettingsSectionRow = {
     id: SETTINGS_HOME,
@@ -396,11 +437,9 @@ export function BotSettingsView({
   };
   const navRows = grouped ? [...(home ? [homeRow] : []), ...deviceRows, ...hostRows] : navSource;
   const wanted =
-    hostLookOnAccount && state.sectionId === REMOTE_SETTINGS_SECTIONS.hostAppearance
-      ? BOT_SETTINGS_SECTIONS.account
-      : state.sectionId !== undefined && Object.hasOwn(SECTION_ALIASES, state.sectionId)
-        ? SECTION_ALIASES[state.sectionId]
-        : state.sectionId;
+    state.sectionId !== undefined && Object.hasOwn(SECTION_ALIASES, state.sectionId)
+      ? SECTION_ALIASES[state.sectionId]
+      : state.sectionId;
   const active =
     navRows.find((row) => row.id === wanted) ??
     (home
@@ -426,21 +465,34 @@ export function BotSettingsView({
       botSettings.showList();
     });
   };
+  const equivalentSection = (
+    from: string | undefined,
+    next: { hostId: string; member?: unknown } | undefined,
+  ): string | undefined => {
+    if (from === undefined || from === SETTINGS_HOME) return undefined;
+    const fromRemote = isRemoteSettingsSection(from);
+    if (!fromRemote && DEVICE_SETTINGS_SECTIONS.has(from)) return undefined;
+    if (next === undefined) {
+      const twin = fromRemote ? settingsCatalogEntry(from).twin : from;
+      return twin !== undefined && rows.some((row) => row.id === twin)
+        ? twin
+        : BOT_SETTINGS_SECTIONS.models;
+    }
+    const member = next.member !== undefined;
+    const offered = (['host', 'device'] as const).flatMap((environment) =>
+      remoteSettingsRows(t, { member, environment }).map((row) => row.id as string),
+    );
+    const wanted = fromRemote ? from : remoteTwinOf(from);
+    return wanted !== undefined && offered.includes(wanted)
+      ? wanted
+      : REMOTE_SETTINGS_SECTIONS.hostModels;
+  };
   const switchHost = (hostId: string): void => {
     void guard.leave(() => {
       const next = remotes.find((entry) => entry.host.hostId === hostId)?.host;
       setChosenHost(next && { hostId: next.hostId, hostName: next.hostName });
-      if (
-        active === undefined ||
-        active.id === SETTINGS_HOME ||
-        DEVICE_SETTINGS_SECTIONS.has(active.id)
-      )
-        return;
-      botSettings.select(
-        next === undefined ? BOT_SETTINGS_SECTIONS.models : REMOTE_SETTINGS_SECTIONS.hostModels,
-        undefined,
-        state.compactList,
-      );
+      const section = equivalentSection(active?.id, next);
+      if (section !== undefined) botSettings.select(section, undefined, state.compactList);
     }, 'switch');
   };
   const multi = grouped && (remotes.length > 0 || remote !== undefined);
@@ -451,16 +503,52 @@ export function BotSettingsView({
       glyph={false}
     />
   ) : (
-    hereName
+    hereShown
   );
-  const scope =
-    !multi || active === undefined || active.id === SETTINGS_HOME
-      ? undefined
-      : DEVICE_SETTINGS_SECTIONS.has(active.id) || REMOTE_DEVICE_SECTIONS.has(active.id)
-        ? t('environment.settings.deviceScope')
-        : t('environment.settings.hostScope', {
-            name: remote?.hostName ?? hereName,
+  const picker =
+    grouped && environments !== undefined ? (
+      <EnvironmentSwitcher
+        here={{ hostId: thisHost.id ?? THIS_HOST, name: hereName }}
+        remotes={[
+          ...remotes.map(({ host }) => ({
+            hostId: host.hostId,
+            name: host.hostName,
+          })),
+          ...(remote && !remotes.some((entry) => entry.host.hostId === remote.hostId)
+            ? [{ hostId: remote.hostId, name: remote.hostName }]
+            : []),
+        ]}
+        value={remote?.hostId ?? thisHost.id ?? THIS_HOST}
+        onChange={switchHost}
+        onJoin={() => {
+          void guard.leave(() => {
+            setQuery('');
+            botSettings.open('join-computer');
           });
+        }}
+        t={t}
+      />
+    ) : undefined;
+  const scope =
+    !grouped ||
+    active === undefined ||
+    active.id === SETTINGS_HOME ? undefined : settingsCatalogEntry(active.id).environment ===
+      'device' ? (
+      t('environment.settings.deviceScope')
+    ) : (
+      <>
+        {t('environment.settings.savedOn')}{' '}
+        <span
+          data-save-target={remote?.hostId ?? thisHost.id ?? THIS_HOST}
+          {...stylex.props(styles.saveTarget)}
+        >
+          <TargetName
+            hostId={remote?.hostId ?? thisHost.id ?? THIS_HOST}
+            name={remote?.hostName ?? hereName}
+          />
+        </span>
+      </>
+    );
   const results = searchSettings(remote ? deviceRows : rows, query, t, state.clientOnly);
   return (
     <SettingsDialog
@@ -473,7 +561,7 @@ export function BotSettingsView({
         group:
           row.id === SETTINGS_HOME
             ? HOME_GROUP
-            : DEVICE_SETTINGS_SECTIONS.has(row.id)
+            : settingsCatalogEntry(row.id).environment === 'device'
               ? DEVICE_GROUP
               : HOST_GROUP,
         icon: <Icon name={rowIcon(row.id)} />,
@@ -486,7 +574,7 @@ export function BotSettingsView({
                 id: DEVICE_GROUP,
                 label: t('environment.settings.deviceGroup'),
               },
-              { id: HOST_GROUP, label: hostLabel },
+              { id: HOST_GROUP, label: hostLabel, control: picker },
             ]
           : undefined
       }
@@ -496,25 +584,7 @@ export function BotSettingsView({
           <PinToggle sectionId={active.id} pins={pins} t={t} />
         ) : null
       }
-      environmentAction={
-        multi ? (
-          <EnvironmentSwitcher
-            here={{ hostId: thisHost.id ?? THIS_HOST, name: hereName }}
-            remotes={[
-              ...remotes.map(({ host }) => ({
-                hostId: host.hostId,
-                name: host.hostName,
-              })),
-              ...(remote && !remotes.some((entry) => entry.host.hostId === remote.hostId)
-                ? [{ hostId: remote.hostId, name: remote.hostName }]
-                : []),
-            ]}
-            value={remote?.hostId ?? thisHost.id ?? THIS_HOST}
-            onChange={switchHost}
-            t={t}
-          />
-        ) : null
-      }
+      environmentAction={picker}
       overlay={guard.view}
       compactNavigation={{
         showList: state.compactList === true,
@@ -554,6 +624,7 @@ export function BotSettingsView({
         close: t('common.close'),
       }}
     >
+      <span ref={heldRequest} hidden />
       <div ref={locate} data-settings-content={active?.id}>
         {active === undefined ? null : pins !== undefined && active.id === SETTINGS_HOME ? (
           <SettingsHome
@@ -585,24 +656,12 @@ export function BotSettingsView({
             section={active.id}
             t={t}
           />
-        ) : active.id === REMOTE_SETTINGS_SECTIONS.hostAppearance ? (
-          <LocalHostAppearance hostId={thisHost.id} name={hereName} t={t} />
-        ) : active.id === BOT_SETTINGS_SECTIONS.account && hostLookOnAccount ? (
-          <>
-            {
-              renderSlot(
-                SECTION_SLOT,
-                { close, clientOnly: false },
-                { only: active.id },
-              ) as unknown as ReactNode
-            }
-            <LocalHostAppearance
-              hostId={thisHost.id}
-              name={hereName}
-              title={t('account.section.hostLook')}
-              t={t}
-            />
-          </>
+        ) : active.id === HOST_LOOKS_SECTION ? (
+          <HostLooksSection
+            here={{ hostId: thisHost.id, name: hereName }}
+            remotes={remotes.map(({ host }) => ({ hostId: host.hostId, name: host.hostName }))}
+            t={t}
+          />
         ) : active.id === COMPUTER_SECTION && merged ? (
           <>
             <SettingsSection title={t('botSettings.section.computer')}>

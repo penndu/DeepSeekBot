@@ -112,9 +112,15 @@ export async function googleJson<T>(
     await response.body?.cancel().catch(() => undefined);
     throw new ConnectorError('upstream', `Google rejected the request (HTTP ${response.status}).`);
   }
-  const value: unknown = await response.json().catch(() => undefined);
-  const parsed = schema.safeParse(value);
-  if (!parsed.success) throw new ConnectorError('upstream', 'Google returned an invalid response.');
+  const parsed = await response
+    .text()
+    .then((body) => {
+      const value: unknown = body.trim() === '' ? undefined : JSON.parse(body);
+      return schema.safeParse(value);
+    })
+    .catch(() => undefined);
+  if (!parsed?.success)
+    throw new ConnectorError('upstream', 'Google returned an invalid response.');
   return parsed.data;
 }
 
