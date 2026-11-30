@@ -114,6 +114,7 @@ const local = stylex.create({
     color: accent.ink,
     fontSize: type.captionSize,
   },
+  together: { whiteSpace: 'nowrap' },
   unseen: { backgroundColor: status.warningTint },
 });
 
@@ -250,7 +251,7 @@ function MailPart({ part, t }: { part: ConnectorMailPart; t: BotHarnessTranslate
         <>
           {shown === null || (text === '' && image !== true) ? '' : ' '}
           <span data-mail-link="" {...stylex.props(local.target)}>
-            {`${t('approval.mail.link')} `}
+            <span {...stylex.props(local.together)}>{t('approval.mail.link')}</span>{' '}
             <bdi>{link}</bdi>
           </span>
           {marked === true ? (
