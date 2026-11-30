@@ -18,7 +18,6 @@ const HOST_WRITES: Readonly<Record<string, readonly string[]>> = {
     'botModeTemplateDelete',
     'idleCompactionSet',
     'compactionThresholdSet',
-    'approvalReviewerModelSet',
   ],
   'model-presets': [
     'modelPresetCreate',

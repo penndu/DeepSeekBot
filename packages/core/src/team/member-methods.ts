@@ -19,8 +19,6 @@ export const BOT_RUNTIME_SETTINGS_METHODS: ReadonlySet<string> = new Set([
   'idleCompaction',
   'idleCompactionSet',
   'compactionThresholdSet',
-  'approvalReviewerModel',
-  'approvalReviewerModelSet',
 ]);
 
 export const MODEL_CONFIGURATION_METHODS: ReadonlySet<string> = new Set([

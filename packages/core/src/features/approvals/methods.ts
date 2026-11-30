@@ -1,11 +1,3 @@
-import {
-  ENGINE_IDS,
-  engineAccountKey,
-  isEngineAccountKey,
-  isEngineId,
-} from '@botharness/host-protocol/subscription-engine';
-import { requireEngineAccountGrant } from '../../team/roles.js';
-import { TeamError, teamFailure } from '../../team-policy/error.js';
 import type { WireShellApprovalSuggestions } from '@botharness/host-protocol/wire';
 import {
   checkShellPrefixPatterns,
@@ -503,19 +495,8 @@ export function createApprovalsBridgeMethods(
                 : { reasoningEffort: model.reasoningEffort.trim() }),
             };
       try {
-        if (route !== undefined && deps.team && !deps.team.isOwner(human)) {
-          const { provider } = route;
-          const account = isEngineId(provider)
-            ? engineAccountKey(provider)
-            : ENGINE_IDS.some((engine) => isEngineAccountKey(engine, provider))
-              ? provider
-              : undefined;
-          if (account === undefined) deps.team.roles.requireModel(human, route);
-          else requireEngineAccountGrant(deps.team.roles.modelsAllowed(human), account);
-        }
         deps.approvalReviewer.setModel(route);
       } catch (error) {
-        if (error instanceof TeamError) return teamFailure(error);
         return invalidInput(error instanceof Error ? error.message : String(error));
       }
       return { ok: true, value: await reviewerModelView(route) };

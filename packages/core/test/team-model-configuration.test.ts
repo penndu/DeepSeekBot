@@ -14,6 +14,7 @@ import {
 } from '../src/models/presets.js';
 import { createRoutingGroupStore, type RoutingGroupInput } from '../src/models/routing-groups.js';
 import { createBotStateTracker } from '../src/state/bot-state.js';
+import { ALL_PERMISSIONS } from '../src/team-policy/permissions.js';
 import { TeamService } from '../src/team/service.js';
 import { createTempRoot, createTestOwnership } from './helpers.js';
 import { createTestRegistry, registryDatabase } from './registry-fixture.js';
@@ -595,9 +596,8 @@ describe('Settings gates for Team members', () => {
     'idleCompaction',
     'idleCompactionSet',
     'compactionThresholdSet',
-    'approvalReviewerModel',
-    'approvalReviewerModelSet',
   ] as const;
+  const ownerOnly = ['approvalReviewerModel', 'approvalReviewerModelSet'] as const;
   const teamSettings = ['messagingDefaults', 'messagingDefaultsSet'] as const;
   const call = async (methods: object, name: string) => {
     const method = (methods as Record<string, (input: object) => unknown>)[name];
@@ -611,7 +611,7 @@ describe('Settings gates for Team members', () => {
     ((await call(methods, name)) as { ok?: boolean; error?: { code?: string } }).error?.code ===
     'permission-required';
 
-  it('opens Bot runtime and reviewer-model settings with models.configure and platform defaults with team.settings', async () => {
+  it('opens Bot runtime settings with models.configure and platform defaults with team.settings', async () => {
     const f = fixture();
     const user = f.team.roles.create(owner, 'Users', ['models.use']).role;
     f.team.roles.set(owner, f.member.humanId, [user.roleId]);
@@ -626,63 +626,24 @@ describe('Settings gates for Team members', () => {
     for (const name of teamSettings) expect(await refusedFor(f.methods, name), name).toBe(false);
     for (const name of configure) expect(await refusedFor(f.methods, name), name).toBe(true);
   });
-  it.each([
-    { provider: 'provider', model: 'denied', grant: 'provider/denied' },
-    { provider: 'codex', model: 'reviewer', grant: 'codex-default' },
-    {
-      provider: 'codex-12345678-1234-1234-1234-123456789abc',
-      model: 'reviewer',
-      grant: 'codex-12345678-1234-1234-1234-123456789abc',
-    },
-  ])(
-    'refuses an ungranted reviewer model or Engine account ($grant)',
-    async ({ provider, model, grant }) => {
-      const f = fixture();
-      const role = f.team.roles.create(owner, 'Restricted configurer', ['models.configure']).role;
-      f.team.roles.update(owner, role.roleId, {
-        models: {
-          kind: 'only',
-          routes: [
-            'provider/allowed',
-            'codex/reviewer',
-            'codex-12345678-1234-1234-1234-123456789abc/reviewer',
-          ],
-        },
-      });
-      f.team.roles.set(owner, f.member.humanId, [role.roleId]);
-      expect(
-        await f.methods.approvalReviewerModelSet({ model: { provider, model } }),
-      ).toMatchObject({
-        ok: false,
-        error: { code: 'model-not-allowed', details: { route: grant } },
-      });
-      expect(f.deps.approvalReviewer.model()).toEqual({ kind: 'bot' });
-    },
-  );
-
-  it('lets a member select a granted reviewer model and the Owner select any model', async () => {
+  it('keeps the Host-wide reviewer model with the Owner', async () => {
     const f = fixture();
-    const role = f.team.roles.create(owner, 'Restricted configurer', ['models.configure']).role;
-    f.team.roles.update(owner, role.roleId, {
-      models: { kind: 'only', routes: ['provider/allowed'], engineAccounts: ['codex-default'] },
-    });
+    const role = f.team.roles.create(owner, 'Configurer', [...ALL_PERMISSIONS]).role;
     f.team.roles.set(owner, f.member.humanId, [role.roleId]);
+    const memberBot = createBridgeMethods({ ...f.member, caller: 'bot' }, f.deps);
+    for (const methods of [f.methods, memberBot])
+      for (const name of ownerOnly) expect(await refusedFor(methods, name), name).toBe(true);
     expect(await f.methods.approvalReviewerModelSet({ model: permitted })).toMatchObject({
+      ok: false,
+      error: { code: 'permission-required' },
+    });
+    expect(f.deps.approvalReviewer.model()).toEqual({ kind: 'bot' });
+    const ownerMethods = createBridgeMethods(owner, f.deps);
+    expect(await ownerMethods.approvalReviewerModelSet({ model: permitted })).toMatchObject({
       ok: true,
       value: { model: permitted },
     });
-    const engine = { provider: 'codex', model: 'reviewer' };
-    expect(await f.methods.approvalReviewerModelSet({ model: engine })).toMatchObject({
-      ok: true,
-      value: { model: engine },
-    });
-    const ungranted = { provider: 'provider', model: 'denied' };
-    const ownerMethods = createBridgeMethods(owner, f.deps);
-    expect(await ownerMethods.approvalReviewerModelSet({ model: ungranted })).toMatchObject({
-      ok: true,
-      value: { model: ungranted },
-    });
-    expect(f.deps.approvalReviewer.model()).toEqual({ kind: 'model', route: ungranted });
+    expect(f.deps.approvalReviewer.model()).toEqual({ kind: 'model', route: permitted });
   });
 
   it.each([
