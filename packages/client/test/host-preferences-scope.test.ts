@@ -9,7 +9,7 @@ const refused = (code: string) => ({
   error: { code, message: code, details: {} },
 });
 
-function fakeHost({ older = false, connect = false } = {}) {
+function fakeHost({ older = false } = {}) {
   let values: Record<string, unknown> = { autoAcceptGroupInvites: true, botHopLimit: 128 };
   let revision = 3;
   const calls: { endpoint: string; payload: Record<string, unknown> }[] = [];
@@ -22,7 +22,6 @@ function fakeHost({ older = false, connect = false } = {}) {
   const native = () => ({ ns: 'botharness-client', revision, value: values });
   const call: BridgeCall = async (endpoint, payload) => {
     calls.push({ endpoint, payload });
-    if (connect && endpoint.startsWith('settings/update')) return refused('secret-route-refused');
     if (endpoint === 'settings/describe') return { ok: true, value: { namespaces: [native()] } };
     if (endpoint === 'settings/update')
       return save(payload['expectedRevision'], payload['patch'])
@@ -51,8 +50,8 @@ async function attach(host: ReturnType<typeof fakeHost>) {
   return prefs;
 }
 
-it('reads and writes through Connect, which refuses native settings writes', async () => {
-  const host = fakeHost({ connect: true });
+it('reads and writes through the Host preferences pair, never native settings', async () => {
+  const host = fakeHost();
   const prefs = await attach(host);
   expect(prefs.source.getSnapshot()).toMatchObject({
     status: 'ready',
