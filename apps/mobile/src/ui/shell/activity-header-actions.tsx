@@ -1,6 +1,7 @@
 import type { ActivityFilter, ActivitySort } from './activity-filters';
 import { useStrings } from '../strings';
 import { showActionMenu } from '../primitives/app-dialog';
+import { ActivityFilterButton } from './activity-filter-button';
 import { HeaderAction } from './header-action';
 import { ArchiveIcon, CheckIcon } from './icons';
 
@@ -37,6 +38,7 @@ export type ActivityHeaderActionsProps = {
 export function ActivityHeaderActions({
   filtered,
   searching,
+  options,
   onFilter,
   onSearch,
   manage,
@@ -62,13 +64,7 @@ export function ActivityHeaderActions({
           }
         />
       ) : null}
-      <HeaderAction
-        icon="filter"
-        label={t.activityOptions}
-        testID="activity-filter-button"
-        active={filtered}
-        onPress={onFilter}
-      />
+      <ActivityFilterButton filtered={filtered} options={options} onFilter={onFilter} />
       <HeaderAction
         icon="search"
         label={t.activitySearch}

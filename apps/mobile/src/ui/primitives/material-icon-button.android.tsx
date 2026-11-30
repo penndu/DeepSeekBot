@@ -5,12 +5,12 @@ import {
   type PrimitiveBaseProps,
 } from '@expo/ui/jetpack-compose';
 import { semantics, size as nativeSize, testID } from '@expo/ui/jetpack-compose/modifiers';
-import { requireNativeView, requireOptionalNativeModule } from 'expo';
-import type { ComponentType, ReactNode } from 'react';
+import type { ReactNode } from 'react';
 import { useReducedMotion } from 'react-native-reanimated';
 
 import { useDesignTheme } from '../design/theme';
 import { materialIconButton } from '../design/tokens';
+import { expressiveView } from './expressive-view';
 
 export type MaterialIconButtonStyle = 'filled' | 'tonal' | 'field' | 'standard';
 
@@ -23,10 +23,7 @@ type ExpressiveProps = PrimitiveBaseProps & {
   onButtonPress(): void;
 };
 
-const Expressive: ComponentType<ExpressiveProps> | undefined =
-  requireOptionalNativeModule('MaterialExpressive') === null
-    ? undefined
-    : requireNativeView<ExpressiveProps>('MaterialExpressive', 'ExpressiveIconButtonView');
+const Expressive = expressiveView<ExpressiveProps>('ExpressiveIconButtonView');
 
 const tones = { filled: 'action', tonal: 'selected', field: 'field' } as const;
 

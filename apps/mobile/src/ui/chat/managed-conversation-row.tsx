@@ -17,6 +17,7 @@ import {
   runConversationAction,
 } from './conversation-actions';
 import { conversationMenu } from './conversation-menu';
+import { conversationMenuEntries } from './conversation-menu-entries';
 import { ConversationRow } from './conversation-row';
 import { titleOf, type Conversation } from './conversations';
 
@@ -96,12 +97,12 @@ export function ManagedConversationRow({
   const openMenu = () =>
     showActionMenu(
       titleOf(row),
-      actions.map((action) => ({
-        text: action.label,
-        icon: action.glyph,
-        style: action.destructive ? 'destructive' : 'default',
-        onPress: action.run,
-      })),
+      conversationMenuEntries(
+        actions,
+        Platform.OS === 'android',
+        arrangement?.sections?.find((section) => section.channelIds.includes(channelId ?? ''))
+          ?.id ?? null,
+      ),
     );
   if (conversationPeek || Platform.OS === 'android')
     return (

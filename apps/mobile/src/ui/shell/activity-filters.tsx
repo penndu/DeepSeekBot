@@ -61,6 +61,15 @@ export function withActivitySource(
     : { ...filter, source };
 }
 
+export function toggleActivitySource(
+  filter: ActivityFilter,
+  source: ActivityItemSource,
+): ActivityFilter {
+  const other = source === 'bot' ? 'native' : 'bot';
+  if (filter.source === undefined) return withActivitySource(filter, other);
+  return filter.source === other ? withActivitySource(filter, undefined) : filter;
+}
+
 export function withActivityBot(filter: ActivityFilter, bot: string | undefined): ActivityFilter {
   return { ...filter, bot, ...(bot === undefined ? {} : fromBots(filter)) };
 }

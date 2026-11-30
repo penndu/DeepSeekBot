@@ -1,18 +1,27 @@
 import {
   Box,
+  Column,
   DropdownMenuGroup,
   DropdownMenuItem,
   DropdownMenuPopup,
   type DropdownMenuPopupProps,
+  type PrimitiveBaseProps,
   RNHostView,
   SelectableDropdownMenuItem,
   Text,
 } from '@expo/ui/jetpack-compose';
-import { fillMaxWidth, padding, semantics, testID } from '@expo/ui/jetpack-compose/modifiers';
-import type { ComponentProps, ReactElement, ReactNode } from 'react';
+import {
+  fillMaxWidth,
+  padding,
+  semantics,
+  testID,
+  width,
+} from '@expo/ui/jetpack-compose/modifiers';
+import { useState, type ComponentProps, type ReactElement, type ReactNode } from 'react';
 
 import { useDesignTheme } from '../design/theme';
 import { materialMenu } from '../design/tokens';
+import { expressiveView } from './expressive-view';
 import { SystemSymbol } from './system-symbol';
 
 export type MaterialMenuItem = {
@@ -23,8 +32,88 @@ export type MaterialMenuItem = {
   disabled?: boolean;
   destructive?: boolean;
   selected?: boolean;
+  checked?: boolean;
+  submenu?: readonly MaterialMenuItem[];
   testID?: string;
 };
+
+type CheckableProps = PrimitiveBaseProps & {
+  children?: ReactNode;
+  label: string;
+  checked: boolean;
+  enabled: boolean;
+  index: number;
+  count: number;
+  containerColor: string;
+  checkedContainerColor: string;
+  checkedContentColor: string;
+  onMenuItemChecked(): void;
+};
+
+const Checkable = expressiveView<CheckableProps>('ExpressiveCheckableMenuItemView');
+
+function SubmenuItem({
+  item,
+  submenu,
+  position,
+}: {
+  item: MaterialMenuItem;
+  submenu: readonly MaterialMenuItem[];
+  position: { index: number; count: number };
+}) {
+  const theme = useDesignTheme();
+  const [open, setOpen] = useState(false);
+  return (
+    <Box modifiers={[fillMaxWidth()]}>
+      <DropdownMenuItem
+        shape={position}
+        enabled={item.disabled !== true}
+        onClick={() => setOpen(true)}
+        modifiers={[
+          fillMaxWidth(),
+          ...(item.testID ? [testID(item.testID)] : []),
+          semantics({ contentDescription: item.label }),
+        ]}
+      >
+        <DropdownMenuItem.Text>
+          <Text style={{ typography: 'labelLarge' }}>{item.label}</Text>
+        </DropdownMenuItem.Text>
+        {item.icon === undefined ? null : (
+          <DropdownMenuItem.LeadingIcon>
+            <RNHostView matchContents>{item.icon}</RNHostView>
+          </DropdownMenuItem.LeadingIcon>
+        )}
+        <DropdownMenuItem.TrailingIcon>
+          <RNHostView matchContents>
+            <SystemSymbol
+              name={{ ios: 'chevron.right', android: 'chevron_right' }}
+              color={theme.color.muted}
+              size={materialMenu.iconSize}
+            />
+          </RNHostView>
+        </DropdownMenuItem.TrailingIcon>
+      </DropdownMenuItem>
+      <DropdownMenuPopup
+        expanded={open}
+        anchorPosition="end"
+        onDismissRequest={() => setOpen(false)}
+      >
+        <Column modifiers={[width(materialMenu.width)]}>
+          <MaterialMenuGroup
+            header={item.label}
+            items={submenu.map((child) => ({
+              ...child,
+              onPress: () => {
+                setOpen(false);
+                child.onPress();
+              },
+            }))}
+          />
+        </Column>
+      </DropdownMenuPopup>
+    </Box>
+  );
+}
 
 export function MaterialMenu({
   expanded,
@@ -94,7 +183,38 @@ export function MaterialMenuGroup({
         const label = <Text style={{ typography: 'labelLarge' }}>{item.label}</Text>;
         const icon =
           item.icon === undefined ? null : <RNHostView matchContents>{item.icon}</RNHostView>;
-        if (item.selected === undefined)
+        if (item.submenu !== undefined)
+          return (
+            <SubmenuItem key={item.key} item={item} submenu={item.submenu} position={position} />
+          );
+        const mark = (
+          <RNHostView matchContents>
+            <SystemSymbol
+              name={{ ios: 'checkmark', android: 'check' }}
+              color={theme.tone.special.ink}
+              size={materialMenu.iconSize}
+            />
+          </RNHostView>
+        );
+        if (item.checked !== undefined && Checkable !== undefined)
+          return (
+            <Checkable
+              key={item.key}
+              label={item.label}
+              checked={item.checked}
+              enabled={item.disabled !== true}
+              {...position}
+              containerColor={theme.color.elevated}
+              checkedContainerColor={theme.tone.special.fill}
+              checkedContentColor={theme.tone.special.ink}
+              modifiers={modifiers}
+              onMenuItemChecked={item.onPress}
+            >
+              {mark}
+            </Checkable>
+          );
+        const selected = item.checked ?? item.selected;
+        if (selected === undefined)
           return (
             <DropdownMenuItem
               key={item.key}
@@ -120,7 +240,7 @@ export function MaterialMenuGroup({
         return (
           <SelectableDropdownMenuItem
             key={item.key}
-            selected={item.selected}
+            selected={selected}
             shapes={position}
             enabled={item.disabled !== true}
             onClick={item.onPress}
@@ -139,15 +259,9 @@ export function MaterialMenuGroup({
                 {icon}
               </SelectableDropdownMenuItem.LeadingIcon>
             )}
-            {item.selected ? (
+            {selected ? (
               <SelectableDropdownMenuItem.TrailingContent>
-                <RNHostView matchContents>
-                  <SystemSymbol
-                    name={{ ios: 'checkmark', android: 'check' }}
-                    color={theme.tone.special.ink}
-                    size={materialMenu.iconSize}
-                  />
-                </RNHostView>
+                {mark}
               </SelectableDropdownMenuItem.TrailingContent>
             ) : null}
           </SelectableDropdownMenuItem>
