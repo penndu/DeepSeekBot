@@ -651,6 +651,7 @@ function verifierWorld(overrides = {}) {
       scripts: { typecheck: 'tsc --noEmit -p tsconfig.json' },
     }),
     'apps/mobile/tsconfig.json': '{}',
+    'pnpm-workspace.yaml': 'packages:\n  - packages/*\n  - apps/*\n  - deploy/relay\n',
     'scripts/a.mjs': "import { b } from './b.mjs';\nb();\n",
     'scripts/b.mjs': 'export function b() {}\n',
     'scripts/c.mjs': 'process.exit(0);\n',
@@ -726,6 +727,12 @@ it('treats changes to the verifier as needing Vain', { timeout: 60_000 }, () => 
     'pnpm-workspace.yaml',
     'patches/typescript.patch',
     'node_modules/.bin/tsc',
+    'oxlint-suppressions.json',
+    '.pnp.cjs',
+    'packages/core/package.yaml',
+    'packages/core/shared.js',
+    'packages/core/migration.js',
+    'packages/core/shared/index.js',
     'packages/evil/package.json',
   ])
     expect(change(path, 'x\n'), path).toEqual([path]);
@@ -739,6 +746,22 @@ it('leaves ordinary changes to the gate', () => {
     'packages/core/types.ts',
   ])
     expect(change(path, 'x\n'), path).toEqual([]);
+});
+
+it.each([
+  ['pnpm -r typecheck', ['apps/mobile/package.json', 'package.json']],
+  ['pnpm --filter @x/relay run typecheck', ['deploy/relay/package.json', 'package.json']],
+])('follows %s into the workspace packages it runs', (typecheck, manifests) => {
+  const { repo, base } = verifierWorld({
+    'package.json': JSON.stringify({ scripts: { ...VERIFIER_SCRIPTS, typecheck } }),
+    'deploy/relay/package.json': JSON.stringify({
+      name: '@x/relay',
+      scripts: typecheck.includes('relay') ? { typecheck: 'tsc --noEmit' } : {},
+    }),
+  });
+  const traced = traceVerifier(readTree(repo, base), VERIFIER_INVENTORY);
+  expect(traced.unresolved).toEqual([]);
+  expect([...traced.manifests].sort()).toEqual(manifests);
 });
 
 it('compares every package.json field that can change which tool a check runs', () => {

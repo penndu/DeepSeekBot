@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 
 import {
   inventoryProblems,
+  lookupProblems,
   readInventoryFile,
   traceCommands,
   tracedCommands,
@@ -56,11 +57,24 @@ describe('inventory problems', () => {
   });
 });
 
+it('reports a config lookup that no rule guards', () => {
+  const strace = [
+    '12 openat(AT_FDCWD, "/w/repo/.newtoolrc", O_RDONLY) = -1 ENOENT (No such file or directory)',
+    '12 access("/w/repo/packages/x/.oxlintrc.json", F_OK) = -1 ENOENT (No such file or directory)',
+    '12 openat(AT_FDCWD, "/w/repo/oxlint-suppressions.json", O_RDONLY) = -1 ENOENT (No such file)',
+    '12 openat(AT_FDCWD, "/etc/other.json", O_RDONLY) = -1 ENOENT (No such file or directory)',
+  ].join('\n');
+  expect(lookupProblems({ strace, root: '/w/repo', tracked: new Set(), inventory })).toEqual([
+    'looked up but not guarded: .newtoolrc',
+  ]);
+});
+
 it(
   'lists everything a real lint, format and typecheck run uses',
   { timeout: 600_000 },
   async () => {
-    const { trace } = await traceCommands(tracedCommands());
+    const { trace, failures } = await traceCommands(tracedCommands());
+    expect(failures).toEqual([]);
     expect(trace.exec.size).toBeGreaterThan(50);
     expect(inventoryProblems({ trace, inventory, tracked: trackedFiles() })).toEqual([]);
   },

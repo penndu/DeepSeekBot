@@ -1,16 +1,10 @@
 import { spawn } from 'node:child_process';
 import { mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { dirname, join, resolve } from 'node:path';
+import { dirname, join, posix, resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 
-import {
-  INVENTORY_PATH,
-  isVerifierConfig,
-  readTree,
-  VERIFIED_SCRIPTS,
-  workspacePackage,
-} from './verifier.mjs';
+import { INVENTORY_PATH, isVerifierConfig, readTree, verifierEntries } from './verifier.mjs';
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '../..');
 const PRELOAD = pathToFileURL(join(dirname(fileURLToPath(import.meta.url)), 'verifier-trace.mjs'));
@@ -34,24 +28,12 @@ function toolScript(root, tool) {
 }
 
 export function tracedCommands(root = ROOT) {
-  const tree = readTree(root, 'HEAD');
-  const commands = [];
-  const visit = (manifest, name) => {
-    const { scripts } = JSON.parse(readFileSync(join(root, manifest), 'utf8'));
-    for (const part of scripts[name].split('&&').map((text) => text.trim())) {
-      const [program, ...args] = part.split(' ').filter(Boolean);
-      const cwd = join(root, dirname(manifest));
-      if (program === 'node') commands.push({ argv: args, cwd });
-      else if (program === 'pnpm' && args[0] === '--filter')
-        visit(workspacePackage(tree, args[1]), args[2]);
-      else if (program === 'pnpm') visit(manifest, args.at(-1));
-      else if (TOOL_PACKAGES[program])
-        commands.push({ argv: [toolScript(root, program), ...args], cwd });
-      else throw new Error(`Cannot trace ${manifest}#${name}: ${part}`);
-    }
-  };
-  for (const name of VERIFIED_SCRIPTS) visit('package.json', name);
-  return commands;
+  const { commands, unresolved } = verifierEntries(readTree(root, 'HEAD'));
+  if (unresolved.length > 0) throw new Error(`Cannot trace ${unresolved.join(', ')}`);
+  return commands.map(({ program, args, dir }) => ({
+    argv: program === 'node' ? args : [toolScript(root, program), ...args],
+    cwd: join(root, dir),
+  }));
 }
 
 function run({ argv, cwd }, env) {
@@ -125,6 +107,30 @@ export function inventoryProblems({ trace, inventory, tracked }) {
   return problems.sort();
 }
 
+const LOOKUP_PATTERN = /\b\w+\((?:AT_FDCWD(?:<[^>]*>)?, )?"([^"]*)".*= -1 ENOENT/;
+const GIT_REVISION_PATH = /^[\w./-]+:/;
+const IMPORT_PROBE = /\.[cm]?[jt]sx?\.(json|node)$|\.d\.[cm]?ts$/;
+const CONFIG_LIKE = /^\.|\.config\./;
+const HARMLESS_LOOKUPS = new Set(['package.json', '.mailmap']);
+
+export function lookupProblems({ strace, root, tracked, inventory }) {
+  const listed = [...inventory.inputs, ...inventory.records].map((path) => posix.basename(path));
+  const known = new Set([...HARMLESS_LOOKUPS, ...listed]);
+  const problems = new Set();
+  for (const line of strace.split('\n')) {
+    const target = LOOKUP_PATTERN.exec(line)?.[1];
+    if (!target) continue;
+    const path = target.startsWith(`${root}/`) ? target.slice(root.length + 1) : target;
+    const name = posix.basename(path);
+    if (path.startsWith('/') || GIT_REVISION_PATH.test(path) || path.startsWith('.git/')) continue;
+    if (path.split('/').includes('node_modules') || IMPORT_PROBE.test(name)) continue;
+    if (tracked.has(path) || known.has(name) || isVerifierConfig(path)) continue;
+    if (!CONFIG_LIKE.test(name) && (!name.includes('.') || SOURCE_PATTERN.test(name))) continue;
+    problems.add(`looked up but not guarded: ${path}`);
+  }
+  return [...problems].sort();
+}
+
 export function trackedFiles(root = ROOT) {
   return readTree(root, 'HEAD').paths;
 }
@@ -133,9 +139,29 @@ export function readInventoryFile(root = ROOT) {
   return JSON.parse(readFileSync(join(root, INVENTORY_PATH), 'utf8'));
 }
 
-async function main(mode) {
+function report(problems, message) {
+  for (const problem of problems) process.stderr.write(`${problem}\n`);
+  if (problems.length > 0) process.exitCode = 1;
+  else process.stdout.write(`${message}\n`);
+}
+
+async function main(mode, rest) {
+  if (mode === '--strace' && rest.length > 1) {
+    const [root, ...files] = rest;
+    const tracked = trackedFiles();
+    const inventory = readInventoryFile();
+    report(
+      files.flatMap((file) =>
+        lookupProblems({ strace: readFileSync(file, 'utf8'), root, tracked, inventory }),
+      ),
+      'Every config lookup is guarded',
+    );
+    return;
+  }
   if (!['--check', '--write'].includes(mode))
-    throw new Error('Usage: node scripts/gate/verifier-inventory.mjs --check|--write');
+    throw new Error(
+      'Usage: node scripts/gate/verifier-inventory.mjs --check|--write|--strace <traced root> <strace log>...',
+    );
   const { trace, failures } = await traceCommands(tracedCommands());
   for (const { command, code, output } of failures)
     process.stderr.write(`${command} exited ${String(code)}; its trace is incomplete\n${output}\n`);
@@ -152,11 +178,8 @@ async function main(mode) {
     writeFileSync(join(ROOT, INVENTORY_PATH), `${JSON.stringify(inventory, null, 2)}\n`);
   }
   const problems = inventoryProblems({ trace, inventory, tracked });
-  for (const problem of problems) process.stderr.write(`${problem}\n`);
-  if (problems.length > 0) process.exitCode = 1;
-  else
-    process.stdout.write(`Verifier inventory matches ${String(trace.exec.size)} executed files\n`);
+  report(problems, `Verifier inventory matches ${String(trace.exec.size)} executed files`);
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href)
-  await main(process.argv[2]);
+  await main(process.argv[2], process.argv.slice(3));

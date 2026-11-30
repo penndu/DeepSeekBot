@@ -12,6 +12,7 @@ const CONFIG_PATTERNS = [
   /(^|\/)\.(gitattributes|gitmodules|editorconfig)$/,
   /(^|\/)[tj]sconfig[^/]*\.json$/,
   /(^|\/)(\.npmrc|\.pnpmrc|\.pnpmfile\.[cm]?js|pnpm-workspace\.yaml|pnpm-lock\.yaml)$/,
+  /(^|\/)(\.pnp\.[cm]?js|package\.(yaml|json5)|[^/]*-suppressions\.json)$/,
   /(^|\/)node_modules(\/|$)/,
   /^scripts\/[^/]*baseline[^/]*\.(json|mjs)$/,
   /^scripts\/lint-rules\//,
@@ -101,23 +102,34 @@ export function readInventory(tree) {
   }
 }
 
-export function workspacePackage(tree, name) {
-  const manifests = [...tree.paths].filter((path) =>
-    /^(packages|apps)\/[^/]+\/package\.json$/.test(path),
+function workspaceManifests(tree) {
+  const text = tree.read('pnpm-workspace.yaml') ?? '';
+  const block = /^packages:\n((?:[ \t]*-[^\n]*\n?|[ \t]*\n)*)/m.exec(text)?.[1] ?? '';
+  const globs = [...block.matchAll(/^[ \t]*-[ \t]*['"]?([^'"\s#]+)['"]?/gm)].map(
+    (match) => match[1],
   );
+  if (globs.some((glob) => !/^[\w./-]+(?:\/\*)?$/.test(glob))) return undefined;
+  const dirs = new Set(globs);
+  const manifests = [...tree.paths].filter((path) => {
+    if (posix.basename(path) !== 'package.json') return false;
+    const dir = posix.dirname(path);
+    return dirs.has(dir) || dirs.has(`${posix.dirname(dir)}/*`);
+  });
   tree.load(manifests);
-  return manifests.find((path) => parsePackage(tree.read(path))?.name === name);
+  return manifests;
 }
 
 export function verifierEntries(tree) {
   const files = new Set();
   const manifests = new Set(['package.json']);
+  const commands = [];
   const unresolved = [];
   const seen = new Set();
   const visit = (manifest, name) => {
     const key = `${manifest}#${name}`;
     if (seen.has(key)) return;
     seen.add(key);
+    manifests.add(manifest);
     const command = parsePackage(tree.read(manifest))?.scripts?.[name];
     if (typeof command !== 'string') {
       unresolved.push(`${key} (missing script)`);
@@ -130,43 +142,54 @@ export function verifierEntries(tree) {
         refuse();
         continue;
       }
-      const words = part.split(/\s+/);
-      if (words[0] === 'node') {
-        const file = words[1] && posix.normalize(posix.join(dir, words[1]));
-        if (!file || words[1].startsWith('-') || !tree.paths.has(file)) refuse();
+      const [program, ...args] = part.split(/\s+/);
+      if (program === 'pnpm') {
+        const targets = pnpmTargets(tree, manifest, args);
+        if (!targets) refuse();
+        for (const [target, script] of targets ?? []) visit(target, script);
+        continue;
+      }
+      commands.push({ program, args, dir });
+      if (program === 'node') {
+        const file = args[0] && posix.normalize(posix.join(dir, args[0]));
+        if (!file || args[0].startsWith('-') || !tree.paths.has(file)) refuse();
         else files.add(file);
-      } else if (words[0] === 'pnpm') {
-        let rest = words.slice(1);
-        let target = manifest;
-        if (rest[0] === '--filter') {
-          target = workspacePackage(tree, rest[1]);
-          rest = rest.slice(2);
-        }
-        if (rest[0] === 'run') rest = rest.slice(1);
-        if (!target || rest.length !== 1 || !/^[\w:-]+$/.test(rest[0])) {
-          refuse();
-          continue;
-        }
-        manifests.add(target);
-        visit(target, rest[0]);
-      } else if (TOOLS.has(words[0])) {
-        for (let index = 1; index < words.length; index += 1) {
-          if (!/^(-p|--project|-c|--config)$/.test(words[index])) continue;
-          const config = words[index + 1] && posix.normalize(posix.join(dir, words[index + 1]));
-          if (!config || !tree.paths.has(config) || !isVerifierConfig(config)) refuse();
-        }
-        if (words.some((word) => /^--?[\w-]+=.*(config|json|rc)/.test(word))) refuse();
+      } else if (TOOLS.has(program)) {
+        const configs = args.flatMap((arg, index) =>
+          /^(-p|--project|-c|--config)$/.test(arg) ? [args[index + 1]] : [],
+        );
+        const known = configs.every((config) => {
+          const path = config && posix.normalize(posix.join(dir, config));
+          return path && tree.paths.has(path) && isVerifierConfig(path);
+        });
+        if (!known || args.some((arg) => /^--?[\w-]+=.*(config|json|rc)/.test(arg))) refuse();
       } else {
         refuse();
       }
     }
   };
-  for (const name of VERIFIED_SCRIPTS) {
-    if (typeof parsePackage(tree.read('package.json'))?.scripts?.[name] === 'string')
-      visit('package.json', name);
-    else unresolved.push(`package.json#${name} (missing script)`);
+  for (const name of VERIFIED_SCRIPTS) visit('package.json', name);
+  return { files, manifests, commands, unresolved };
+}
+
+function pnpmTargets(tree, manifest, words) {
+  let rest = [...words];
+  let select = () => [manifest];
+  if (rest[0] === '-r' || rest[0] === '--recursive') {
+    rest = rest.slice(1);
+    select = (script) =>
+      workspaceManifests(tree)?.filter((path) => parsePackage(tree.read(path))?.scripts?.[script]);
+  } else if (rest[0] === '--filter') {
+    const name = rest[1];
+    rest = rest.slice(2);
+    select = () =>
+      workspaceManifests(tree)?.filter((path) => parsePackage(tree.read(path))?.name === name);
   }
-  return { files, manifests, unresolved };
+  if (rest[0] === 'run') rest = rest.slice(1);
+  if (rest.length !== 1 || !/^[\w:-]+$/.test(rest[0])) return undefined;
+  const targets = select(rest[0]);
+  if (!targets || targets.length === 0) return undefined;
+  return targets.map((target) => [target, rest[0]]);
 }
 
 function importCandidates(from, specifier) {
@@ -228,6 +251,23 @@ export function packageChange(before, after) {
   );
 }
 
+function stem(path) {
+  return path.replace(/\.[^./]+$/, '');
+}
+
+export function shadowsVerifierFile(files) {
+  const stems = new Set([...files].filter((path) => CODE_PATTERN.test(path)).map(stem));
+  const indexed = new Set(
+    [...stems]
+      .filter((path) => posix.basename(path) === 'index')
+      .map((path) => posix.dirname(path)),
+  );
+  return (path) => {
+    if (stems.has(path) || stems.has(stem(path)) || indexed.has(stem(path))) return true;
+    return posix.basename(stem(path)) === 'index' && stems.has(posix.dirname(path));
+  };
+}
+
 export function verifierChanges({ repo, base, candidate, changed }) {
   const tree = readTree(repo, base);
   const inventory = readInventory(tree);
@@ -236,8 +276,10 @@ export function verifierChanges({ repo, base, candidate, changed }) {
   const refused = unresolved.map((reason) => `unresolved verifier input: ${reason}`);
   if (!inventory) refused.unshift(`unresolved verifier input: ${INVENTORY_PATH} (unreadable)`);
   const after = readTree(repo, candidate);
+  const shadows = shadowsVerifierFile(files);
   const touched = changed.filter((path) => {
     if (files.has(path) || inputs.has(path) || isVerifierConfig(path)) return true;
+    if (!tree.paths.has(path) && shadows(path)) return true;
     return (
       posix.basename(path) === 'package.json' && packageChange(tree.read(path), after.read(path))
     );
