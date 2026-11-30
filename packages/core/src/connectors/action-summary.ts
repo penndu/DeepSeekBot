@@ -477,7 +477,7 @@ function writesFirst(slugs: readonly string[], services: readonly string[]) {
   return slugs
     .map((slug, index) => {
       const service = serviceFor(slug, services) ?? slug.split('_', 1)[0]!.toLowerCase();
-      return { slug, index, service, read: readOnlyTool(slug, service) };
+      return { slug, index, service, read: readOnlyTool(slug) };
     })
     .toSorted((left, right) => Number(left.read) - Number(right.read));
 }

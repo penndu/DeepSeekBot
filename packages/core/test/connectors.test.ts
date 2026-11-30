@@ -290,14 +290,16 @@ describe('connector accounts and grants', () => {
           },
         });
       await expect(
-        invoke({ tools: [{ tool_slug: 'GMAIL_LIST_EMAILS', arguments: {} }] }),
+        invoke({ tools: [{ tool_slug: 'GMAIL_LIST_THREADS', arguments: {} }] }),
       ).rejects.toThrow('Select');
       expect(dispatched).not.toHaveBeenCalled();
       await invoke({
-        tools: [{ tool_slug: 'GMAIL_LIST_EMAILS', arguments: { account: 'ca_personal' } }],
+        tools: [{ tool_slug: 'GMAIL_LIST_THREADS', arguments: { account: 'ca_personal' } }],
       });
       expect(service.forBot('ada', scope)).toMatchObject([{ label: 'Work' }]);
-      await invoke({ tools: [{ tool_slug: 'GMAIL_LIST_EMAILS', arguments: { account: 'Work' } }] });
+      await invoke({
+        tools: [{ tool_slug: 'GMAIL_LIST_THREADS', arguments: { account: 'Work' } }],
+      });
       expect(service.forBot('ada', scope)).toEqual([]);
       expect(dispatched).toHaveBeenCalledTimes(2);
     } finally {
@@ -404,7 +406,7 @@ describe('connector accounts and grants', () => {
         agent,
         name: 'mcp__composio__COMPOSIO_MULTI_EXECUTE_TOOL',
         arguments: {
-          tools: [{ tool_slug: 'GMAIL_LIST_EMAILS' }],
+          tools: [{ tool_slug: 'GMAIL_LIST_THREADS' }],
         },
       } as Parameters<Parameters<Context['tools']['guard']>[0]>[0];
       const dispatchGuard = guard.mock.calls[1]?.[0];
@@ -636,13 +638,13 @@ describe('connector accounts and grants', () => {
 });
 
 describe('connector tool policy', () => {
-  it('classifies Composio tool slugs as read-only only when they only read', () => {
-    expect(readOnlyTool('GMAIL_FETCH_EMAILS', 'gmail')).toBe(true);
-    expect(readOnlyTool('GOOGLECALENDAR_EVENTS_LIST', 'googlecalendar')).toBe(true);
-    expect(readOnlyTool('GMAIL_SEND_EMAIL', 'gmail')).toBe(false);
-    expect(readOnlyTool('GMAIL_CREATE_EMAIL_DRAFT', 'gmail')).toBe(false);
-    expect(readOnlyTool('GITHUB_LIST_AND_DELETE', 'github')).toBe(false);
-    expect(readOnlyTool('NOTION_PAGE', 'notion')).toBe(false);
+  it('counts a Composio tool as a read only when it is on the reviewed list', () => {
+    expect(readOnlyTool('GMAIL_FETCH_EMAILS')).toBe(true);
+    expect(readOnlyTool('GOOGLECALENDAR_EVENTS_LIST')).toBe(true);
+    expect(readOnlyTool('GMAIL_SEND_EMAIL')).toBe(false);
+    expect(readOnlyTool('GMAIL_CREATE_EMAIL_DRAFT')).toBe(false);
+    expect(readOnlyTool('GITHUB_LIST_AND_DELETE')).toBe(false);
+    expect(readOnlyTool('NOTION_PAGE')).toBe(false);
   });
 
   it('allows discovery, gates execution by service and access, and refuses sandboxes', () => {

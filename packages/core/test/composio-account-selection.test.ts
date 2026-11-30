@@ -104,12 +104,15 @@ describe('Composio account selection', () => {
     expect([
       ...batch(
         { tool_slug: 'GMAIL_SEND_EMAIL', account: 'Home' },
-        { tool_slug: 'GMAIL_LIST_EMAILS', arguments: { account: 'ca_a' } },
+        { tool_slug: 'GMAIL_LIST_THREADS', arguments: { account: 'ca_a' } },
         { tool_slug: 'GOOGLECALENDAR_CREATE_EVENT' },
       ),
     ]).toEqual(['b', 'a', 'c']);
     expect(() =>
-      batch({ tool_slug: 'GMAIL_SEND_EMAIL', account: 'Home' }, { tool_slug: 'GMAIL_LIST_EMAILS' }),
+      batch(
+        { tool_slug: 'GMAIL_SEND_EMAIL', account: 'Home' },
+        { tool_slug: 'GMAIL_LIST_THREADS' },
+      ),
     ).toThrow('Select');
   });
 
@@ -233,8 +236,8 @@ describe('Composio one-time grants and write access', () => {
         ])
           await expect(call('GMAIL_SEND_EMAIL', entry)).rejects.toThrow();
         expect(f.dispatched).not.toHaveBeenCalled();
-        await call('GMAIL_LIST_EMAILS', { account: 'ca_b' });
-        await call('GMAIL_LIST_EMAILS', { account: 'A' });
+        await call('GMAIL_LIST_THREADS', { account: 'ca_b' });
+        await call('GMAIL_LIST_THREADS', { account: 'A' });
         expect(f.dispatched).toHaveBeenCalledTimes(2);
       } finally {
         f.close();
@@ -262,7 +265,7 @@ describe('Composio one-time grants and write access', () => {
             f.invoke({ tools: [{ tool_slug: 'GMAIL_SEND_EMAIL', arguments: {}, ...entry }] }),
           ).rejects.toThrow();
         expect(f.dispatched).not.toHaveBeenCalled();
-        await f.invoke({ tools: [{ tool_slug: 'GMAIL_LIST_EMAILS', account: 'ca_home' }] });
+        await f.invoke({ tools: [{ tool_slug: 'GMAIL_LIST_THREADS', account: 'ca_home' }] });
         expect(f.dispatched).toHaveBeenCalledOnce();
         expect(f.service.onceGrants('ada')).toHaveLength(1);
       } finally {

@@ -1,6 +1,7 @@
 import { createHash } from 'node:crypto';
 
 import { COMPOSIO_EXECUTE_TOOL, composioBatchSlugs } from '../kernel/composio-tool-effects.js';
+import { COMPOSIO_READS } from './composio-reads.js';
 import type { ConnectorAccess } from './store.js';
 
 export const CONNECTOR_TOOLS: ReadonlySet<string> = new Set([
@@ -45,77 +46,9 @@ export function remoteMcpToolDenial(
 }
 
 const DISCOVERY = new Set(['COMPOSIO_SEARCH_TOOLS', 'COMPOSIO_GET_TOOL_SCHEMAS']);
-const READ_WORDS = new Set([
-  'GET',
-  'LIST',
-  'SEARCH',
-  'FETCH',
-  'FIND',
-  'READ',
-  'QUERY',
-  'RETRIEVE',
-  'DOWNLOAD',
-  'VIEW',
-  'DESCRIBE',
-  'COUNT',
-  'LOOKUP',
-  'EXPORT',
-]);
-const WRITE_WORDS = new Set([
-  'ACCEPT',
-  'ADD',
-  'APPEND',
-  'ARCHIVE',
-  'ASSIGN',
-  'BATCH',
-  'CANCEL',
-  'CLEAR',
-  'CLOSE',
-  'COPY',
-  'CREATE',
-  'DECLINE',
-  'DELETE',
-  'DRAFT',
-  'EDIT',
-  'EMPTY',
-  'EXECUTE',
-  'FORWARD',
-  'IMPORT',
-  'INSERT',
-  'INVITE',
-  'LABEL',
-  'MARK',
-  'MERGE',
-  'MODIFY',
-  'MOVE',
-  'PATCH',
-  'POST',
-  'PUBLISH',
-  'PUT',
-  'REMOVE',
-  'RENAME',
-  'REOPEN',
-  'REPLY',
-  'RESTORE',
-  'RUN',
-  'SEND',
-  'SET',
-  'SHARE',
-  'STAR',
-  'TRASH',
-  'UNSTAR',
-  'UPDATE',
-  'UPLOAD',
-  'UPSERT',
-  'WRITE',
-]);
 
-export function readOnlyTool(slug: string, service: string): boolean {
-  const words = slug
-    .slice(service.length + 1)
-    .split('_')
-    .filter(Boolean);
-  return words.some((word) => READ_WORDS.has(word)) && !words.some((word) => WRITE_WORDS.has(word));
+export function readOnlyTool(slug: string): boolean {
+  return COMPOSIO_READS.has(slug);
 }
 
 export function serviceFor(slug: string, services: readonly string[]): string | undefined {
@@ -144,7 +77,7 @@ export function composioWriteInput(
   const services = Object.keys(access);
   const writes = names?.some((slug) => {
     const service = serviceFor(slug, services);
-    return service !== undefined && !readOnlyTool(slug, service);
+    return service !== undefined && !readOnlyTool(slug);
   });
   if (!writes) return undefined;
   return name === COMPOSIO_EXECUTE_TOOL ? args : { tools: [{ tool_slug: raw, arguments: args }] };
@@ -212,9 +145,9 @@ export function composioCallAccounts(
       const account = composioEntryAccount(call, service, accounts);
       if (service === undefined || account === undefined)
         throw new Error(`Select a single granted App connection account for ${slug}.`);
-      if (account.access === 'read' && !readOnlyTool(slug, service))
+      if (account.access === 'read' && !readOnlyTool(slug))
         throw new Error(
-          `${slug} would change ${account.label}, which is read-only for this Bot; ask the Owner for write access before trying again.`,
+          `${slug} counts as a write, and ${account.label} is read-only for this Bot; ask the Owner for write access before trying again.`,
         );
       return account.accountId;
     }),
@@ -269,8 +202,8 @@ export function connectorToolDenial(
     const service = serviceFor(slug, services);
     if (service === undefined)
       return `${slug} belongs to an App connection this Bot was not granted; ask the Owner to grant it in the Bot settings.`;
-    if (access[service] === 'read' && !readOnlyTool(slug, service))
-      return `${slug} would change ${service}, which is read-only for this Bot; ask the Owner for write access before trying again.`;
+    if (access[service] === 'read' && !readOnlyTool(slug))
+      return `${slug} counts as a write, and ${service} is read-only for this Bot; ask the Owner for write access before trying again.`;
   }
   return undefined;
 }

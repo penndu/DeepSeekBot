@@ -53,7 +53,7 @@ describe('connector action approvals', () => {
           tool_slug: 'GMAIL_SEND_EMAIL',
           arguments: { recipient_email: 'ann@example.com', subject: 'Renewal', body: 'Hi' },
         },
-        { tool_slug: 'GMAIL_LIST_EMAILS', arguments: {} },
+        { tool_slug: 'GMAIL_LIST_THREADS', arguments: {} },
       ],
     };
     const dispatch = vi.fn(async () => 'sent');
@@ -116,7 +116,7 @@ describe('connector action approvals', () => {
           {
             service: 'gmail',
             app: 'Gmail',
-            action: 'List emails',
+            action: 'List threads',
             other: 0,
             fields: [{ key: 'account', values: ['Work'] }],
           },
