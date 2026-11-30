@@ -4,16 +4,16 @@ import { mkdirSync, readFileSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
 import {
   addWorktree,
+  discardWorktree,
   treePaths,
   fetchBranch,
   fetchPullRequest,
   isAncestor,
   makeCandidate,
   pruneWorktrees,
-  removeWorktree,
   worktreeGitMounts,
 } from './candidate.mjs';
-import { runJob, splitScriptJob, THIN_GATE_JOBS } from './jobs.mjs';
+import { reclaimRun, runJob, splitScriptJob, THIN_GATE_JOBS } from './jobs.mjs';
 import {
   entryFor,
   foldEntries,
@@ -234,12 +234,7 @@ export function createGate({
       return finish('fail', `error: ${error.message.split('\n')[0]}`);
     } finally {
       store?.cleanup();
-      try {
-        removeWorktree(repo, dir);
-      } catch {
-        rmSync(dir, { recursive: true, force: true });
-        pruneWorktrees(repo);
-      }
+      discardWorktree(repo, dir);
     }
   }
 
@@ -343,29 +338,10 @@ export function createGate({
     return landed;
   }
 
-  function reclaimRun(runId) {
-    if (runner === 'docker') {
-      try {
-        const ids = execFileSync('docker', ['ps', '-aq', '--filter', `name=gate-${runId}-`], {
-          encoding: 'utf8',
-          windowsHide: true,
-        })
-          .split('\n')
-          .filter(Boolean);
-        if (ids.length > 0) {
-          execFileSync('docker', ['rm', '--force', ...ids], { stdio: 'ignore', windowsHide: true });
-        }
-      } catch {}
-    }
-    for (const path of [join(workDir, runId), join(workDir, `${runId}-store`)]) {
-      rmSync(path, { recursive: true, force: true });
-    }
-  }
-
   function recoverInterrupted() {
     const requeued = [];
     for (const { pr, entrySeq, runId } of unfinishedRuns(ledger.events())) {
-      reclaimRun(runId);
+      reclaimRun({ runner, workDir, runId });
       const { seq } = ledger.append('recovered', pr, { entrySeq, runId });
       if (entryFor(entries(pr), pr)?.queuedSeq === seq) requeued.push(pr);
     }

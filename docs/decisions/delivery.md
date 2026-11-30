@@ -277,7 +277,7 @@ CI caching has three layers:
    - **Later jobs:** lint, format and typecheck run the Candidate Commit's code, but mount no store at all.
    - **Shared store:** a Candidate Commit whose dependency inputs match its base's uses the shared store. The inputs are the lockfile, the workspace file, `patches/`, `.npmrc`, `.pnpmfile.cjs`, `.corepack.env` and the `packageManager` field.
    - **Changed dependencies:** a Candidate Commit that changes any input gets a private store for that run, deleted afterwards.
-   - **Lifecycle scripts:** dependency build scripts don't run in the Merge Gate. Post-merge Verification runs them on `main`.
+   - **Lifecycle scripts:** dependency build scripts don't run in the Merge Gate. Post-merge Verification runs the ones `allowBuilds` permits on `main`, directly and without a store. `pnpm rebuild` isn't used: without the store it reinstalls everything, which took over six minutes where the scripts take five seconds.
 3. **Task-output cache:** content-addressed and signed, and self-hosted on the CI machine. A signature mismatch counts as a miss.
 
 Only a code-free install writes the shared store, and only with `main`'s dependency set. Only Post-merge Verification on `main` writes the task-output cache. Adopting a task runner for the task-output cache, and choosing which one, is a separate change that must show measured savings. Test selection stays with the CI Plan.
@@ -361,7 +361,7 @@ When a deterministic check fails, the gate bisects between the last passing comm
 
 Why: verifying the tip in batches keeps compute proportional to the number of runs, not to the number of landings, so landing more PRs doesn't multiply CI load. Bisection restores the per-commit attribution that batching gives up.
 
-Enforced by: not yet enforced.
+Enforced by: `scripts/gate/post-merge.mjs` and `scripts/test/gate-post-merge.test.mjs`. Bisection isn't enforced yet (#5760).
 
 ## Permission changes need Pre-merge Evidence
 

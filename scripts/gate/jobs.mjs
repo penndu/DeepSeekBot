@@ -1,5 +1,5 @@
 import { execFileSync, spawn } from 'node:child_process';
-import { createWriteStream, mkdirSync } from 'node:fs';
+import { createWriteStream, mkdirSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
 
 export const STORE_PATH = '/pnpm-store';
@@ -98,6 +98,7 @@ export function containerArgs({
   network,
   readOnly = false,
   gitReadOnly = false,
+  limits = {},
 }) {
   if (store && !storeDir) throw new Error(`Job ${name} needs a pnpm store directory`);
   const volumes = [
@@ -117,6 +118,7 @@ export function containerArgs({
     ...volumes.flatMap((volume) => ['--volume', volume]),
     ...(user ? ['--user', user, '--env', 'HOME=/tmp'] : []),
     ...(network ? ['--network', network] : []),
+    ...Object.entries(limits).flatMap(([name, value]) => [`--${name}`, String(value)]),
     ...Object.entries(env).flatMap(([key, value]) => ['--env', `${key}=${value}`]),
     '--workdir',
     dir,
@@ -141,6 +143,7 @@ function command({
   network,
   readOnly,
   gitReadOnly,
+  limits,
 }) {
   if (runner === 'host') {
     return { file: argv[0], args: argv.slice(1), cwd: dir, env };
@@ -161,6 +164,7 @@ function command({
         network,
         readOnly,
         gitReadOnly,
+        limits,
       }),
       cwd: dir,
     };
@@ -204,6 +208,7 @@ export function runJob({ job, dir, runId, runner, image, logDir, gitMounts, stor
     network: job.network,
     readOnly: job.readOnly,
     gitReadOnly: job.gitReadOnly,
+    limits: job.limits,
   });
   mkdirSync(logDir, { recursive: true });
   const log = join(logDir, `${runId}-${job.name}.log`);
@@ -248,4 +253,23 @@ export function runJob({ job, dir, runId, runner, image, logDir, gitMounts, stor
     child.once('error', (error) => finish(127, error.message));
     child.once('close', (code, signal) => finish(code ?? (signal ? 137 : 1)));
   });
+}
+
+export function reclaimRun({ runner, workDir, runId }) {
+  if (runner === 'docker') {
+    try {
+      const ids = execFileSync('docker', ['ps', '-aq', '--filter', `name=gate-${runId}-`], {
+        encoding: 'utf8',
+        windowsHide: true,
+      })
+        .split('\n')
+        .filter(Boolean);
+      if (ids.length > 0) {
+        execFileSync('docker', ['rm', '--force', ...ids], { stdio: 'ignore', windowsHide: true });
+      }
+    } catch {}
+  }
+  for (const path of [join(workDir, runId), join(workDir, `${runId}-store`)]) {
+    rmSync(path, { recursive: true, force: true });
+  }
 }
