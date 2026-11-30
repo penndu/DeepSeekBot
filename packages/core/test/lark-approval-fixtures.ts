@@ -4,6 +4,7 @@ import type { Agent } from '@deepseek-ai/dsh-agent';
 import type { ToolExecution } from '@deepseek-ai/dsh-tools';
 import { createCore, type BotHarnessCore } from '../src/plugin.js';
 import { createDshImProvider, type DshImOutboundService } from '../src/messaging/dsh-im.js';
+import type { ExternalUserRole } from '../src/messaging/permissions/senders.js';
 import {
   MessagingProviderError,
   type MessagingApprovalAction,
@@ -126,7 +127,7 @@ export async function connectLarkApprovalFixture(
     reply: { messageId: 'om_pair', conversationId: 'oc_private', actorId: 'ou_alice' },
     replay: { kind: 'provider-redelivery', resumeCursor: false, gapPossible: true },
   };
-  let role;
+  let role: ExternalUserRole | undefined;
   if (ordinaryRole) {
     core.externalMessaging.senderAccess('ada', {
       kind: 'create-role',

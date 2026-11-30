@@ -25,6 +25,7 @@ import { MessagingProviderError } from '../src/messaging/provider.js';
 import { apply, type BotHarnessCore } from '../src/plugin.js';
 import { commitOwnerTransfer } from '../src/team/member-lifecycle.js';
 import { ChannelToolApproval } from '../src/workspaces/tool-approval.js';
+import { deferred } from './deferred.js';
 import { createTempRoot } from './helpers.js';
 import { connectLarkApprovalFixture } from './lark-approval-fixtures.js';
 
@@ -77,8 +78,8 @@ it.each(['Lark', 'Group', 'same Lark'] as const)(
       recordReplies: true,
     });
     lark.allowConversation('oc_second', 'ou_bob');
-    const entered = Promise.withResolvers<void>();
-    const proceed = Promise.withResolvers<void>();
+    const entered = deferred<void>();
+    const proceed = deferred<void>();
     model.beforeCall = () => {
       entered.resolve();
       return proceed.promise;
@@ -101,13 +102,13 @@ it.each(['Lark', 'Group', 'same Lark'] as const)(
         await lark.text('First message');
       }
       await entered.promise;
-      const sessionId = core.runtime.currentOrchestratorSessionId('ada');
+      const sessionId = core.runtime.currentOrchestratorSessionId?.('ada');
       if (!sessionId) throw new Error('Missing live Session');
-      const earlier = core.runtime.turnSourceEventIds('ada', sessionId) ?? [];
+      const earlier = core.runtime.turnSourceEventIds?.('ada', sessionId) ?? [];
       if (first === 'same Lark') await lark.text('Second message');
       else await lark.text('Second conversation', undefined, 'ou_bob', 'oc_second');
       await vi.waitFor(() =>
-        expect(core.runtime.turnSourceEventIds('ada', sessionId)?.length).toBeGreaterThan(
+        expect(core.runtime.turnSourceEventIds?.('ada', sessionId)?.length).toBeGreaterThan(
           earlier.length,
         ),
       );
@@ -206,8 +207,8 @@ type Choice = 'once' | 'persistent' | 'deny';
 
 it('presents a steered Group request with an ambiguous origin and still refuses ordinary approval routing', async () => {
   const { core, bridge, model } = await fixture();
-  const entered = Promise.withResolvers<void>();
-  const proceed = Promise.withResolvers<void>();
+  const entered = deferred<void>();
+  const proceed = deferred<void>();
   model.beforeCall = () => {
     entered.resolve();
     return proceed.promise;
@@ -227,11 +228,11 @@ it('presents a steered Group request with an ambiguous origin and still refuses 
   try {
     await mention(a.id, 'first-mention');
     await entered.promise;
-    const sessionId = core.runtime.currentOrchestratorSessionId('ada');
+    const sessionId = core.runtime.currentOrchestratorSessionId?.('ada');
     if (!sessionId) throw new Error('Missing live Session');
     await mention(b.id, 'steered-mention');
     await vi.waitFor(() =>
-      expect(core.runtime.turnSourceEventIds('ada', sessionId)).toHaveLength(2),
+      expect(core.runtime.turnSourceEventIds?.('ada', sessionId)).toHaveLength(2),
     );
     expect(
       core.runtime.toolApprovalOrigin({
@@ -270,7 +271,7 @@ it('drops the closing status if another external conversation steers while the c
     await vi.waitFor(() => expect(lark.replies).toHaveBeenCalledOnce());
     await lark.text('Another request', undefined, 'ou_bob', 'oc_second');
     await vi.waitFor(() =>
-      expect(core.runtime.turnSourceEventIds('ada', sessionId)).toHaveLength(2),
+      expect(core.runtime.turnSourceEventIds?.('ada', sessionId)).toHaveLength(2),
     );
     expect(
       await bridge(owner).connectorRequestDecide({ channelId, messageId, choice: 'deny' }),
@@ -312,7 +313,7 @@ it('shows the Owner card without status for a Human mention and a Bot mention in
     core.runtime.admitGroupMessage(a.id, 'human-mention');
     core.runtime.admitGroupMessage(b.id, 'bot-mention');
     const { channelId, messageId, sessionId } = await ownerCard(core);
-    expect(core.runtime.turnSourceEventIds('ada', sessionId)).toHaveLength(2);
+    expect(core.runtime.turnSourceEventIds?.('ada', sessionId)).toHaveLength(2);
     expect(
       core.channels.message(channelId, messageId)?.toolApprovalRequest?.connectorRequestOrigin,
     ).toEqual({ kind: 'ambiguous' });
@@ -733,8 +734,8 @@ it.each([
       ordinaryRole: true,
       recordReplies: true,
     });
-    const provider = Promise.withResolvers<void>();
-    const resumeModel = Promise.withResolvers<void>();
+    const provider = deferred<void>();
+    const resumeModel = deferred<void>();
     const notices = vi.spyOn(core.externalMessaging, 'replyNotice');
     lark.replies.mockImplementationOnce(async () => {
       await provider.promise;
