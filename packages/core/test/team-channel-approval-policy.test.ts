@@ -268,12 +268,22 @@ it('lets only the Host Owner see and decide a member Bot’s connector request i
     }),
   ).rejects.toThrow('bot-channel-access-denied');
   const request = await seed(f, 'tool', 'alice-bot', dm.id, 'connector_request');
+  const activity = (human: typeof owner) =>
+    f.attention.list(human, { category: 'action' }).items.map((item) => item.messageId);
+  const push = (human: typeof owner) =>
+    activityListPushSource(f.attention, () => undefined)
+      .pending(human)
+      .items.map((item) => item.messageId);
+  expect(activity(owner)).toContain(request.id);
+  expect(push(owner)).toContain(request.id);
   expect(JSON.stringify(await f.invoke(owner, 'channelMessages', { channelId: dm.id }))).toContain(
     '"toolName":"connector_request"',
   );
   expect(f.team.approvals.card(owner, dm.id, request)).toMatchObject({ masked: false });
   expect(() => f.team.approvals.requireRequest(owner, dm.id, request.id)).not.toThrow();
   for (const member of [alice, bob, admin]) {
+    expect(activity(member)).not.toContain(request.id);
+    expect(push(member)).not.toContain(request.id);
     expect(f.team.approvals.card(member, dm.id, request)).toMatchObject({ masked: true });
     expect(() => f.team.approvals.requireRequest(member, dm.id, request.id)).toThrow(
       'approval-not-allowed',
