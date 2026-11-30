@@ -50,14 +50,12 @@ type Load =
 export function SpacesSection({
   call,
   t,
-  titled = true,
   canManageShared,
   roles,
   members,
 }: {
   call: BridgeCall;
   t: BotHarnessTranslate;
-  titled?: boolean;
   canManageShared: boolean;
   roles: readonly TeamRole[];
   members: readonly TeamMember[];
@@ -92,7 +90,7 @@ export function SpacesSection({
   const own = spaces.find((item) => item.kind === 'account');
   const shared = spaces.filter((item) => item.kind === 'shared');
   return (
-    <SettingsSection title={titled ? t('team.spaces.title') : undefined}>
+    <SettingsSection>
       <div ref={mount}>
         {load.state === 'failed' ? <Note tone="danger">{t('team.spaces.loadFailed')}</Note> : null}
         {own === undefined ? null : (

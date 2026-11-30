@@ -34,15 +34,14 @@ export function OversightPage({
       <SpacesSection
         call={call}
         t={t}
-        titled={false}
         canManageShared={canManage(view.viewer, 'workspaces.manageShared')}
         roles={roles}
         members={members}
       />
     ),
-    usage: () => <TeamUsageSection call={call} t={t} titled={false} />,
-    audit: () => <AuditLogSection call={call} t={t} titled={false} />,
-    privateContent: () => <PrivateContentSection call={call} t={t} titled={false} />,
+    usage: () => <TeamUsageSection call={call} t={t} />,
+    audit: () => <AuditLogSection call={call} t={t} />,
+    privateContent: () => <PrivateContentSection call={call} t={t} />,
   };
   return (
     <DetailColumn

@@ -242,3 +242,54 @@ it('lists every address members can sign in at', async () => {
   expect(address.textContent).toContain('https://a.test/team/');
   expect(address.textContent).toContain('https://b.test/team/');
 });
+
+it('creates and edits internal roles while Team mode is off, without live resources', async () => {
+  const call = await open('roles', false);
+  await click('[data-team-role-new]');
+  expect(document.body.textContent).toContain(zhTranslate('team.roles.newTitle'));
+  await act(async () =>
+    [...document.querySelectorAll('button')]
+      .find((node) => node.textContent === zhTranslate('common.cancel'))!
+      .click(),
+  );
+  await click('[data-team-role="leads"]');
+  expect(document.querySelector('[data-team-role-edit="leads"]')).not.toBeNull();
+  const called = call.mock.calls.map(([method]) => method);
+  expect(called).not.toContain('roleChannels');
+  expect(called).not.toContain('roleBotScope');
+});
+
+it.each([true, false])(
+  'shows internal roles to the people Settings showed them to, Team mode on: %s',
+  (enabled) => {
+    const seen = (permissions: readonly string[]) =>
+      visibleSections({
+        view: { ...viewOf(permissions), enabled },
+        roles: roles as never,
+        members: [],
+      }).some((section) => section.id === 'roles');
+    expect(seen(['roles.manage'])).toBe(true);
+    expect(seen(['members.manage'])).toBe(true);
+    expect(seen(['bots.manageAll'])).toBe(false);
+  },
+);
+
+it('keeps roles read-only for someone who manages members but not roles', async () => {
+  const call = teamHost(true);
+  const base = call.getMockImplementation()!;
+  call.mockImplementation(async (method, args, signal) =>
+    method === 'teamMode'
+      ? { ok: true, value: viewOf(['members.manage']) }
+      : base(method, args, signal),
+  );
+  await act(async () => root.render(<TeamWorkbench call={call} t={zhTranslate} />));
+  await click('[data-team-nav="roles"]');
+  await click('[data-team-role="leads"]');
+  expect(document.querySelector('[data-team-role-new]')).toBeNull();
+  expect(document.querySelector('[data-team-role-edit]')).toBeNull();
+  const choices = document.querySelectorAll<HTMLButtonElement>(
+    '[data-team-capability] [role="tab"]',
+  );
+  expect(choices.length).toBeGreaterThan(0);
+  expect([...choices].every((choice) => choice.disabled)).toBe(true);
+});

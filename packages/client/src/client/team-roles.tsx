@@ -7,7 +7,7 @@ import type { BridgeCall } from './bridge.js';
 import { FieldStack, TextField } from './ds/field.js';
 import { ConfirmDialog, FormDialog } from './ds/form-dialog.js';
 import { Note } from './ds/note.js';
-import { SettingsGroupPart, SettingsRow, SettingsSection } from './ds/settings-row.js';
+import { SettingsRow } from './ds/settings-row.js';
 import { color, space, text } from './ds/tokens.stylex.js';
 import type { BotHarnessKey, BotHarnessTranslate } from './locale.js';
 import { RoleModelsField } from './team-role-models.js';
@@ -102,88 +102,6 @@ export function roleLabel(t: BotHarnessTranslate, role: TeamRole): string {
   if (role.builtin === 'admin') return t('team.role.admin');
   if (role.builtin === 'member') return t('team.role.member');
   return role.name;
-}
-
-export function RolesSection({
-  call,
-  t,
-  roles,
-  catalog,
-  canEdit,
-  viewer,
-  onChanged,
-}: {
-  call: BridgeCall;
-  t: BotHarnessTranslate;
-  roles: readonly TeamRole[];
-  catalog: readonly PermissionEntry[];
-  canEdit: boolean;
-  viewer: GrantingViewer;
-  onChanged(): void;
-}): ReactElement {
-  const [editing, setEditing] = useState<TeamRole | 'new'>();
-  return (
-    <SettingsSection
-      title={t('team.roles.title')}
-      data={{ 'data-team-row': 'roles' }}
-      action={
-        canEdit ? (
-          <Button variant="ghost" size="sm" onClick={() => setEditing('new')}>
-            {t('team.roles.new')}
-          </Button>
-        ) : undefined
-      }
-    >
-      <SettingsGroupPart role="list" label={t('team.roles.title')}>
-        {roles.map((role) => (
-          <SettingsGroupPart
-            role="listitem"
-            key={role.roleId}
-            data={{ 'data-team-role': role.roleId }}
-          >
-            <SettingsRow
-              title={roleLabel(t, role)}
-              description={t(
-                role.memberCount === 1 ? 'team.roles.summaryOne' : 'team.roles.summary',
-                {
-                  people: String(role.memberCount),
-                  permissions: String(role.permissions.length),
-                },
-              )}
-              control={
-                canEdit && canGrantAll(viewer, role.permissions) ? (
-                  <Button
-                    variant="outline"
-                    aria-label={t('team.roles.editNamed', {
-                      name: roleLabel(t, role),
-                    })}
-                    onClick={() => setEditing(role)}
-                  >
-                    {t('team.roles.edit')}
-                  </Button>
-                ) : undefined
-              }
-            />
-          </SettingsGroupPart>
-        ))}
-      </SettingsGroupPart>
-      {editing === undefined ? null : (
-        <RoleDialog
-          call={call}
-          t={t}
-          role={editing === 'new' ? undefined : editing}
-          catalog={catalog}
-          viewer={viewer}
-          onCancel={() => setEditing(undefined)}
-          onSaved={() => {
-            setEditing(undefined);
-            onChanged();
-          }}
-          onReloaded={onChanged}
-        />
-      )}
-    </SettingsSection>
-  );
 }
 
 export function RoleDialog({

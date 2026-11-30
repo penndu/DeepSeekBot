@@ -152,9 +152,9 @@ export const overlaySidebar = {
   shadow: { radius: 16, opacity: { light: 0.12, dark: 0.4 } },
 } as const;
 export const loadingIndicator = {
-  size: 48,
-  control: 20,
-  controlStroke: 2.5,
+  page: 48,
+  control: 24,
+  label: 20,
 } as const;
 export const materialButton = { icon: 18, iconGap: space.x3 } as const;
 export const stepBar = { height: { ios: 52, android: 56 }, gap: space.x3 } as const;

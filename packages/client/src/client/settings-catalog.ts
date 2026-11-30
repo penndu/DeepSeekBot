@@ -107,6 +107,7 @@ const ENTRIES: readonly SettingsCatalogEntry[] = [
     'im-apps',
     'im-bind',
     'messaging-defaults-set',
+    'settings-set',
   ]),
   entry('computer', 'monitor', 'botSettings.section.computer', 'host', OWNER, [
     'computer-target',
@@ -123,7 +124,11 @@ const ENTRIES: readonly SettingsCatalogEntry[] = [
     'device-offer',
     'relationships',
   ]),
-  entry('data-privacy', 'lock', 'botSettings.section.dataPrivacy', 'host', OWNER, [
+  entry('usage', 'gauge', 'botSettings.section.usage', 'host', OWNER, [
+    'overview-usage',
+    'overview-memory',
+  ]),
+  entry('data-privacy', 'archive', 'botSettings.section.dataPrivacy', 'host', OWNER, [
     'profile-backup-export',
     'telemetry-set',
     'storage-usage',
@@ -167,7 +172,7 @@ const ENTRIES: readonly SettingsCatalogEntry[] = [
     'settings-set',
     'messaging-defaults-set',
   ]),
-  entry('environment-usage', 'gauge', 'overviewUsage.title', 'host', OWNER, [
+  entry('environment-usage', 'gauge', 'botSettings.section.usage', 'host', OWNER, [
     'overview-usage',
     'overview-memory',
   ]),
@@ -195,6 +200,7 @@ const TWINS: Readonly<Record<string, string>> = {
   'environment-prompts': 'prompts',
   'environment-voice': 'voice',
   'environment-messaging': 'messaging',
+  'environment-usage': 'usage',
   'environment-storage': 'data-privacy',
   'environment-connections': 'devices',
   'environment-notifications': 'notifications',
@@ -208,19 +214,16 @@ export function remoteTwinOf(localId: string): string | undefined {
   return Object.keys(TWINS).find((remoteId) => TWINS[remoteId] === localId);
 }
 
-const REMOTE_ONLY: ReadonlySet<string> = new Set(['environment-usage']);
-
 export function sectionForHost(current: string | undefined, remote: boolean): string {
   const fallback = remote ? 'environment-models' : 'models';
   if (current === undefined) return fallback;
   if (Object.hasOwn(TWINS, current)) return remote ? current : (TWINS[current] ?? fallback);
-  if (REMOTE_ONLY.has(current)) return remote ? current : fallback;
   if (DEVICE_SETTINGS_SECTIONS.has(current)) return current;
   return remote ? (remoteTwinOf(current) ?? fallback) : current;
 }
 
 export function isLocalHostSection(id: string): boolean {
-  return !Object.hasOwn(TWINS, id) && !REMOTE_ONLY.has(id) && !DEVICE_SETTINGS_SECTIONS.has(id);
+  return !Object.hasOwn(TWINS, id) && !DEVICE_SETTINGS_SECTIONS.has(id);
 }
 
 const UNLISTED: Omit<SettingsCatalogEntry, 'id'> = {
