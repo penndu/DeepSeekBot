@@ -73,6 +73,17 @@ describe('Composio account selection', () => {
       expect(() => one(entry, {}, 'GOOGLECALENDAR_CREATE_EVENT')).toThrow('Select');
   });
 
+  it('reads a blank selector as none, so it never picks between two accounts', () => {
+    for (const blank of [null, '']) {
+      for (const entry of [{ account: blank }, { arguments: { account: blank } }]) {
+        expect(one(entry, {}, 'GOOGLECALENDAR_CREATE_EVENT')).toEqual(['c']);
+        expect(() => one(entry)).toThrow('Select');
+      }
+      expect(() => one({ account: blank, arguments: { account: 'Home' } })).toThrow('Select');
+      expect(() => one({ account: 'Home', arguments: { account: blank } })).toThrow('Select');
+    }
+  });
+
   it('refuses a name shared by two accounts', () => {
     const twins = [accounts[0]!, { ...accounts[1]!, label: 'Work' }];
     const call = (account: string) =>

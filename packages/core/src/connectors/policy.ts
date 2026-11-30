@@ -184,8 +184,8 @@ export function composioEntryAccount<Account extends ComposioAccount>(
     selectors.length === 0
       ? [eligible]
       : selectors.map((selector) =>
-          typeof selector !== 'string' || selector === ''
-            ? []
+          selector === null || selector === ''
+            ? eligible
             : eligible.filter(
                 ({ externalId, label }) => selector === externalId || selector === label,
               ),
