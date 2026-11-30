@@ -67,6 +67,8 @@ const keyNames = [
   'dateTime',
   'timeZone',
   'event_duration_hour',
+  'EVENT_DURATION_HOUR',
+  'Subject',
   'account',
   'user_id',
   'guests',
@@ -78,6 +80,7 @@ const shapes = fc.letrec((tie) => ({
     fc.constant('address'),
     fc.constant('word'),
     fc.constant('pair'),
+    fc.constant('number'),
     fc.constant(null),
     fc.boolean(),
     fc.array(tie('value'), { maxLength: 4 }),
@@ -95,6 +98,11 @@ function fill(shape: unknown, tokens: string[]): unknown {
     return next;
   };
   if (shape === 'address') return `${token()}@example.com`;
+  if (shape === 'number') {
+    const next = 9_000_000 + tokens.length;
+    tokens.push(String(next));
+    return next;
+  }
   if (shape === 'word') return token();
   if (shape === 'pair') {
     const both = token();

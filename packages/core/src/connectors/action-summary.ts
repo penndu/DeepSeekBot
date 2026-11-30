@@ -167,8 +167,29 @@ function keyName(path: string): string {
   return /^[\w$.[\]-]+$/u.test(shown) ? shown : JSON.stringify(shown);
 }
 
-function labels(sources: readonly string[], count: number): { labels?: string[] } {
-  return new Set(sources).size < 2 ? {} : { labels: sources.slice(0, count).map(keyName) };
+const TEXT_SOURCES: ReadonlySet<string> = new Set([
+  'account',
+  'duration',
+  ...Object.values(SLUG_KEYS).flatMap((keys) =>
+    Object.values(keys).flatMap((names) =>
+      names.flatMap((name) => [
+        name,
+        ...[...MOMENT_NAMES, ...ZONE_NAMES].map((inner) => `${name}.${inner}`),
+      ]),
+    ),
+  ),
+]);
+
+function labels(
+  sources: readonly string[],
+  count: number,
+  plainSources?: ReadonlySet<string>,
+): { labels?: string[] } {
+  const expected =
+    plainSources === undefined || sources.every((source) => plainSources.has(source));
+  return expected && new Set(sources).size < 2
+    ? {}
+    : { labels: sources.slice(0, count).map(keyName) };
 }
 
 class Others {
@@ -230,12 +251,14 @@ class Fields {
     input: Record<string, unknown>,
     names: readonly string[] = [],
   ): void {
-    for (const name of names) if (Object.hasOwn(input, name)) reads.set(name, key);
+    const read = new Set(names.map(normalized));
+    for (const name of Object.keys(input)) if (read.has(normalized(name))) reads.set(name, key);
   }
 
   #read(key: TextKey, path: string, value: unknown): boolean {
     if (key === 'hours' || key === 'minutes') {
       if (typeof value !== 'number') return false;
+      if ((key === 'hours' ? this.#hours : this.#minutes) !== undefined) return false;
       if (key === 'hours') this.#hours = value;
       else this.#minutes = value;
       return true;
@@ -338,7 +361,7 @@ class Fields {
     const found = this.#text.get(key);
     if (found === undefined) return [];
     const { sources, ...field } = found;
-    return [{ ...field, ...labels(sources, field.values.length) }];
+    return [{ ...field, ...labels(sources, field.values.length, TEXT_SOURCES) }];
   }
 
   list(): ConnectorActionField[] {

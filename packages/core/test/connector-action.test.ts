@@ -233,10 +233,14 @@ describe('Composio action summaries', () => {
       ])?.actions ?? [];
     expect(mail).toMatchObject({
       fields: [
-        { key: 'subject', values: ['Real subject'] },
+        {
+          key: 'subject',
+          values: ['decoy', 'Real subject'],
+          labels: ['Subject', 'subject'],
+        },
         { key: 'body', values: ['Real body'] },
       ],
-      other: 7,
+      other: 6,
     });
     expect(event).toMatchObject({ fields: [{ key: 'title', values: ['Real title'] }], other: 2 });
     expect(unlisted).toMatchObject({ fields: [], other: 3 });
@@ -609,6 +613,22 @@ describe('Composio action summaries', () => {
     ]);
     expect(event?.other).toBe(0);
     expect(plain?.fields[1]).toEqual({ key: 'start', values: ['2026-12-01T09:00:00Z'] });
+  });
+
+  it('labels a subject that only a differently spelled key carries', () => {
+    const subject = (args: Record<string, unknown>) =>
+      values(composio([{ tool_slug: 'GMAIL_SEND_EMAIL', arguments: args }]), 'subject');
+    expect(subject({ subject: 'One', SUBJECT: 'Two' })).toEqual({
+      key: 'subject',
+      values: ['One', 'Two'],
+      labels: ['subject', 'SUBJECT'],
+    });
+    expect(subject({ Subject: 'Two' })).toEqual({
+      key: 'subject',
+      values: ['Two'],
+      labels: ['Subject'],
+    });
+    expect(subject({ email_subject: 'Two' })).toBeUndefined();
   });
 
   it('labels recipients by key when more than one key names them', () => {

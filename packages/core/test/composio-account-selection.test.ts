@@ -113,7 +113,7 @@ describe('Composio account selection', () => {
   });
 });
 
-function host() {
+function host(gate = true) {
   const home = createTempRoot('botharness-composio-accounts-');
   const owner = mountOperationalDatabase({ dshHome: home, schemaPlan: BOT_HARNESS_SCHEMA_PLAN });
   const store = createConnectorStore(attachOperationalModule(owner, 'connectors'));
@@ -147,7 +147,7 @@ function host() {
       authorize: () => {
         const access = connectorAccessMap(service, 'ada', scope);
         const denial = connectorToolDenial(BATCH, args, access);
-        if (denial !== undefined) throw new Error(denial);
+        if (gate && denial !== undefined) throw new Error(denial);
         return access;
       },
       dispatch: async (claim) => {
@@ -200,6 +200,36 @@ describe('Composio one-time grants and write access', () => {
       f.close();
     }
   });
+
+  it.each([true, false])(
+    'never runs a write on read-only B for a Bot with write on A (service gate %s)',
+    async (gate) => {
+      const f = host(gate);
+      try {
+        const a = f.add('A', 'ca_a');
+        const b = f.add('B', 'ca_b');
+        f.service.grant('ada', a, 'write');
+        f.service.grant('ada', b, 'read');
+        const call = (slug: string, entry: Record<string, unknown>) =>
+          f.invoke({ tools: [{ tool_slug: slug, arguments: {}, ...entry }] });
+        for (const entry of [
+          { account: 'ca_b', arguments: { account: 'ca_a' } },
+          { account: 'ca_a', arguments: { account: 'ca_b' } },
+          { account: 'B', arguments: { account: 'A' } },
+          { account: 'ca_b' },
+          { arguments: { account: 'B' } },
+          { connected_account_id: 'ca_b', arguments: { account: 'ca_a' } },
+        ])
+          await expect(call('GMAIL_SEND_EMAIL', entry)).rejects.toThrow();
+        expect(f.dispatched).not.toHaveBeenCalled();
+        await call('GMAIL_LIST_EMAILS', { account: 'ca_b' });
+        await call('GMAIL_LIST_EMAILS', { account: 'A' });
+        expect(f.dispatched).toHaveBeenCalledTimes(2);
+      } finally {
+        f.close();
+      }
+    },
+  );
 
   it.each(['write', 'read'] satisfies ConnectorAccess[])(
     'never writes through a read-only account with a one-time %s account beside it',
