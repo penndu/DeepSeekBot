@@ -311,6 +311,7 @@ describe('DSH Bot Agent adapter', () => {
         ['botharness:orchestrator-role', 10_350],
         ['botharness:reply-delivery', 10_450],
         ['botharness:genui-authoring', 10_451],
+        ['botharness:external-connection-setup', 10_352],
       ];
       const bridgeToolNames = [
         'bridge_sender_permissions',

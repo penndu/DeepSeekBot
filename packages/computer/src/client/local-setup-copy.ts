@@ -1,4 +1,18 @@
 import type { ComputerTranslate } from './locale.js';
+import type { ComputerRuntimeProbe } from '../provider.js';
+
+export function unsupportedHost(probe: ComputerRuntimeProbe | undefined) {
+  const issue = probe?.issue;
+  if (
+    probe?.available === false &&
+    issue?.code === 'unsupported-host' &&
+    typeof issue.platform === 'string' &&
+    typeof issue.arch === 'string' &&
+    /^[a-z0-9-]{1,24}$/u.test(issue.platform) &&
+    /^[a-z0-9-]{1,24}$/u.test(issue.arch)
+  )
+    return issue;
+}
 
 export function localSetupFailure(code: string | undefined, t: ComputerTranslate): string {
   switch (code) {

@@ -87,6 +87,7 @@ export const sheetHandle = { width: 32, height: 4 } as const;
 export const headerBarItem = { top: 0, margin: 16, size: 44, glyph: 20 } as const;
 export const navigationBar = {
   height: 64,
+  attachedHeight: 49,
   itemWidth: 80,
   radius: 20,
   indicatorWidth: 40,
@@ -116,7 +117,7 @@ export const floatingToolbar = {
   margin: 8,
   padding: 4,
 } as const;
-export const pinnedTabIcon = { captureDelays: [300, 1500] } as const;
+export const pinnedTabIcon = { captureDelays: [300, 1500], attachedLift: 6 } as const;
 export const materialIconButton = {
   target: 48,
   container: 40,

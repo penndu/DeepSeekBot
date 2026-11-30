@@ -11,6 +11,7 @@ import { View } from 'react-native';
 
 import { useDesignTheme } from '../design/theme';
 import { useFloatingTabInset } from '../shell/floating-tab-inset';
+import { floatingTabBar } from '../shell/system-tab-bar';
 import { SettingsFormContext, useSettingsFormPlace } from './settings-form-context';
 import { SystemSheet } from './system-sheet';
 import type { SettingsFormProps } from './settings-form';
@@ -31,7 +32,7 @@ export function SettingsForm({ header, testID, reordering, children }: SettingsF
       >
         <SettingsFormContext.Provider value="form">
           {children}
-          {tabInset > 0 ? (
+          {tabInset > 0 && floatingTabBar() ? (
             <SettingsFormItem>
               <View style={{ height: tabInset }} />
             </SettingsFormItem>
