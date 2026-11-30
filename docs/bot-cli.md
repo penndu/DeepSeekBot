@@ -2494,6 +2494,8 @@ printf '%s' '{}' | deepseekbot bot-tool <slug> list_bot_subagent_models --sessio
 
 `computer-open-permission-settings` opens the selected macOS privacy pane on the Local Computer Host; it does not grant permission. The Human enables access in System Settings, restarts the app running DSH when required, then checks again. `computer-status` retains coded setup refusals and individual missing macOS permissions; technical details remain in diagnostics.
 
+When Local Computer has no driver for the Host, `computer-status` reports `probe.available: false` and `probe.issue` with code `unsupported-host`, `platform` and `arch`. The Computer panel shows those same values and disables **Check permissions**.
+
 ## Complete environment backup and restore
 
 The `profile-backup-*` commands use the same Profile Backup owner as Settings. Online commands use `--host` / `DEEPSEEKBOT_HOST` and the existing private token-file or environment authority. They print one JSON document; credential stores are excluded, but chats and Memory can contain secrets.

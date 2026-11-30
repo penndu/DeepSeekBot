@@ -2364,6 +2364,8 @@ printf '%s' '{}' | deepseekbot bot-tool <slug> list_bot_subagent_models --sessio
 
 `computer-open-permission-settings` 在本机 Computer 所在的 macOS Host 上打开指定隐私设置页，不会自动授权。用户在系统设置里开启权限，必要时重启运行 DSH 的应用，再重新检查。`computer-status` 返回稳定的安装失败原因与各项缺失的 macOS 权限；技术细节保留在诊断信息中。
 
+本机电脑没有适用的 Host 驱动时，`computer-status` 返回 `probe.available: false`，以及含有 `unsupported-host` 错误码、`platform` 和 `arch` 的 `probe.issue`。电脑面板会显示同样的平台和架构，并禁用**检查权限**按钮。
+
 ## 完整环境备份与恢复
 
 `profile-backup-*` 命令与 Settings 使用同一个 Profile Backup owner。在线命令沿用 `--host` / `DEEPSEEKBOT_HOST` 和私有 token 文件或环境凭证，每次在 stdout 输出一份 JSON；不导出凭证存储，但聊天和 Memory 中仍可能含有秘密。

@@ -1631,6 +1631,8 @@ The iOS workspace presentation keeps Workspaces, the complete existing Chats tab
 
 The mobile Channel navigation owner (`apps/mobile/src/ui/shell/channel-navigation.ts`) resolves notification and interrupted-processing destinations from the Host Roster, including Bot-to-Bot DMs. It dispatches into the existing Expo root stack: new destinations preserve their origin, while an existing Host-scoped destination unwinds to its retained route. Message focus does not create a second page. Notification routing owns serialized Host switching, cancellable readiness and latest-intent selection; the screen owns unavailable-message feedback. Opening does not mutate Activity or retry interrupted execution. See the [ADR-0211 amendment](../decisions/mobile-ui.md#adr-0211) and [#2798](https://github.com/BotHarness/DeepSeekBot/issues/2798).
 
+The Local Computer setup panel and the CLI read the same Host status probe. The Computer Client uses the Tobs Client’s diagnostics dialog through a Cordis service for setup failures.
+
 ### Local Computer video first slice (#2558)
 
 The Windows-to-Android source implementation narrows the ADR-0245 target above to one primary display and one viewer. It uses a Computer-owned Electron/VP8 helper supervised by a Windows Job launcher and an Android WebRTC/EGL surface. The Computer owner persists pause before draining Bot work and granting input; input generations, caller identity and runtime/display geometry are checked at execution. A stalled viewer retains its own grant for Release while input stays disabled. Reconnect closes the prior attempt before observing again. This source state is not native compilation, performance or Human acceptance evidence.
