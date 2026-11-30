@@ -297,7 +297,9 @@ export function ConnectorMail({
         ))}
         {view.addressed ? null : (
           <Labelled label={t.action.field.to}>
-            <Text variant="meta">{t.action.mail.noRecipient}</Text>
+            <Text variant="meta" style={{ paddingVertical: space.x1 }}>
+              {t.action.mail.noRecipient}
+            </Text>
           </Labelled>
         )}
       </View>
