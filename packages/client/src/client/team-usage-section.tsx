@@ -54,11 +54,9 @@ function tokens(t: BotHarnessTranslate, totals: UsageTotals): string {
 export function TeamUsageSection({
   call,
   t,
-  titled = true,
 }: {
   call: BridgeCall;
   t: BotHarnessTranslate;
-  titled?: boolean;
 }): ReactElement {
   const [period, setPeriod] = useState<UsagePeriod>('week');
   const [load, setLoad] = useState<Load>({ state: 'loading' });
@@ -75,7 +73,7 @@ export function TeamUsageSection({
     return () => controller.abort();
   }, [call, period]);
   return (
-    <SettingsSection title={titled ? t('team.usage.title') : undefined}>
+    <SettingsSection>
       <SettingsRow
         rootRef={mount}
         title={t('team.usage.period')}

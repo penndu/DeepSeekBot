@@ -1,4 +1,4 @@
-import { isMessagingPlatform, type MessagingPlatformId } from '../messaging/platforms/index.js';
+import { isMessagingPlatform, type MessagingPlatformId } from '../kernel/messaging-platform-ids.js';
 
 export interface ToolApprovalActor {
   platform: MessagingPlatformId;

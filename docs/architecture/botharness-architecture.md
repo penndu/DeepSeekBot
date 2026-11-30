@@ -1,5 +1,7 @@
 # BotHarness 架构与数据流
 
+#5789 通过同一个 `connector_catalog` 查找外部 IM、应用连接和 MCP 服务。`im_connect` 复用 Host 所有者私聊中的 Tool Approval 卡片。Client 调用现有 Provider 授权和绑定接口，二维码与凭据只经过 Provider 和私有表单。审批完成后，Host 从 Messaging owner 读回已绑定账号和已同步群组，沿用既有账号、绑定及群聊记录。
+
 首次 Tob 准备仅对 Owner 开放，沿用同一 Registry、Memory 和 Channel owners。Registry 在本地预留创建中的 Bot ID，异步完成 Memory 的 Git 初始化与资料提交后，才通过原有数据库事务发布 Bot；准备期间其他设置查询继续响应。每次异步准备返回后重新检查当前 Owner 的 Tob 身份与 Human 的活跃状态；成员停用先撤销身份的可用性，再等待该成员的准备退出，之后才能清理账号目录。Tob owner 合并同一 Human 的并发准备请求，Plugin 关闭时先等准备结束再关闭 Operational Database。此路径不改变审批模板和提示词预设的文件权威；其 SQLite 迁移单独由 #4227 跟踪（#4226）。
 
 Tobs Connect 本机自检由现有 Devices owner 管理临时观察：账号、连接组件、relay 在线状态及公网设备通道的 TLS 与本机身份绑定 Noise 握手。它不创建 Device grant 或持久在线权威；结果五分钟后过期，账号或连接变化时失效，登录及组件恢复自动触发，手动检查走同一个已认证 Host API 与 CLI。并发合并、整体 20 秒及公网 8 秒上限，无新增后台轮询。检查通过仅证明本机当时可经公网连回自己，不能保证手机网络可达（#4170）。
@@ -409,6 +411,8 @@ flowchart TD
 
 Module migrations use stable ids in an append-only list; generation is computed from position. The Operational Database Owner writes `schema_migrations(generation, id)` alongside each staged migration and verifies the complete applied prefix on every open. Pre-ledger Profiles through generation 153 are backfilled once by the historical execution order. Divergent or unknown history fails with `upgrade-required` without repair. The committed id/body-hash snapshot protects merged migrations; append conflicts retain both entries in merge order ([ADR-0341](../decisions/persistence.md#adr-0341), [workflow](../agents/schema-migrations.md)).
 
+The Operational Database Owner runs one quick page check and one foreign key check on ordinary mounts and records their durations in the startup diagnostic. Staged migrations check full integrity before applying changes to existing data and before activation. Profile Backup export and restore validate full integrity before publication, and `deepseekbot database-check` checks a read-only local snapshot on request. See [persistence §2](../decisions/persistence.md#2-named-schema-migrations-and-independent-integrity-checks).
+
 ## 4 · Messaging 事务与外部副作用
 
 ### 外部联系人和人员屏蔽
@@ -793,6 +797,8 @@ DM composer 的固定 `/` 快捷动作与模型／工作区 chips 仅消费既�
 模型配置目标在 Profile 顶部提供紧凑的预设切换，详细的单 Bot 快照编辑置于活动图表下方的折叠区或弹窗；用量图表默认显示最近 7 天，可在现有 26 周查询范围内切换时间范围（#592）；独立的长期累计与筛选查询由 #507 提供。Profile 的实际模型用量与配置的可用模型分开呈现，后者不冒充已经发生的调用（#488、#39）。
 
 Computer 是 profile 级共享资源（ADR-0051、ADR-0082）：Profile 的 **Computer Target** 在 Bot settings 中选择本机或容器，新 Bundle 默认本机，旧的无 target 配置保留 Docker 行为。Computer Provider 管理内部目标策略，官方 `ctx.computerUse` 的单一 Provider 注册不变（ADR-0079）。本机目标在 macOS、Windows 和 Linux 上都使用 Host 上按平台校验固定版本与 SHA-256 的 `cua-driver mcp --direct --embedded`，完全不探测 Docker；Human 显式点「检查权限」完成安装与就绪检查：macOS 读取辅助功能/屏幕录制权限（继承运行 DSH 的应用的 TCC 身份），Linux 需要可达的 X11/Wayland 显示（没有 DISPLAY 的服务器由本机目标启动私有的 Xvfb、D-Bus 会话和窗口管理器；DISPLAY 指向无桌面的裸 X 服务器（例如与 Bot Browser 共用的 Xvfb）时复用该显示，只补上窗口管理器和缺失的 D-Bus 会话；关闭驱动时一并停止），Windows 无需授权。Human 直接在自己的屏幕上完成登录。本机没有 Selkies viewer、归档迁移或空闲停机，手机通过 Host 的截图流查看并接管本机桌面（`/api/computer/frame` 长轮询驱动的 `get_desktop_state`，画面不变不重发；`/api/computer/input` 走桌面范围的点击、滚动、输入和按键；接管时先通过 `/api/computer/takeover` 暂停 Bot（拒绝所有 Bot 的 Computer 工具调用，包括截图；帧轮询和输入续租，手机离开 30 秒后自动失效），ADR-0210）；容器仍使用 `docker exec` stdio MCP、Selkies viewer、持久卷与导出/导入。目标通过原生 configForms 持久化，volatile 更新关闭旧驱动并停止旧目标，清空工具目录与会话授权；等待 Human 的审批绑定目标版本，不能批准另一个目标的桌面操作。
+
+Container Computer 的 Host 先确认 Selkies 的 `/api/status` 已就绪，Web Client 才挂载查看器。面板发出停止请求前先卸载 iframe。截图与已接管的输入走独立的 Cua 驱动连接，驱动安装或连接尚在进行时返回可重试的 `preparing`，由 Host 状态公开驱动准备阶段。
 
 **Local Computer 视频（[ADR-0245](../decisions/computer.md#adr-0245)）**：Windows 和 macOS 的 Local target 已改用视频。Computer owner 通过受监管的 Electron helper 提供 WebRTC 视频，没有 JPEG 或 PNG 回退；视频失败时，viewer 显示不可用或重连状态，并给出重试和 TURN 指引。默认尝试直连，Human 可以自配 TURN，Hosted Connect 只承载认证信令和控制，不承载视频。观察不暂停 Bot，也不授予输入；控制权同一时刻最多属于一个 viewer，每次授予都有新的 generation，迟到的旧输入会被拒绝；控制连接失联最多保留 30 秒，之后释放控制权，但 Bot 仍保持暂停。接管先把暂停原子写入持久记录并排空在途 Bot 调用，任一步失败都不授予控制；暂停跨控制释放、helper 故障和 Host 重启保留，只有明确恢复才会结束。在这个 target 上，旧的 frame、takeover 和 input 路由一律拒绝。Linux Local target 仍走上段 ADR-0210 的截图流，暂停是 30 秒租约，手机停止轮询后自动失效。详见 [Computer 决策](../decisions/computer.md#adr-0245)和 [Local Computer 指南](../local-computer-video.md)。
 
@@ -1627,6 +1633,8 @@ The iOS workspace presentation keeps Workspaces, the complete existing Chats tab
 
 The mobile Channel navigation owner (`apps/mobile/src/ui/shell/channel-navigation.ts`) resolves notification and interrupted-processing destinations from the Host Roster, including Bot-to-Bot DMs. It dispatches into the existing Expo root stack: new destinations preserve their origin, while an existing Host-scoped destination unwinds to its retained route. Message focus does not create a second page. Notification routing owns serialized Host switching, cancellable readiness and latest-intent selection; the screen owns unavailable-message feedback. Opening does not mutate Activity or retry interrupted execution. See the [ADR-0211 amendment](../decisions/mobile-ui.md#adr-0211) and [#2798](https://github.com/BotHarness/DeepSeekBot/issues/2798).
 
+The Local Computer setup panel and the CLI read the same Host status probe. The Computer Client uses the Tobs Client’s diagnostics dialog through a Cordis service for setup failures.
+
 ### Local Computer video first slice (#2558)
 
 The Windows-to-Android source implementation narrows the ADR-0245 target above to one primary display and one viewer. It uses a Computer-owned Electron/VP8 helper supervised by a Windows Job launcher and an Android WebRTC/EGL surface. The Computer owner persists pause before draining Bot work and granting input; input generations, caller identity and runtime/display geometry are checked at execution. A stalled viewer retains its own grant for Release while input stays disabled. Reconnect closes the prior attempt before observing again. This source state is not native compilation, performance or Human acceptance evidence.
@@ -1844,6 +1852,8 @@ The application-defined Devices private connection owner manages a Quick Tunnel 
 
 The [Team mode decisions](../decisions/team-mode.md) cover current member authorization and [Host-owned chat avatars](../decisions/team-mode.md#adr-0352).
 
+Linux member Shell confinement rebuilds its mount plan per command from current Workspace Grants and resolved private paths. It masks the DSH home, Bot Memory, other recorded Workspaces, attachment storage and the Host's effective temp directory. The runner restores granted folders and required tool paths and gives the member a private `/tmp`. See the [Team mode decision](../decisions/team-mode.md#workspace-roots-shared-memory-and-execution-confinement) for the behavior of paths that appear during a command.
+
 [Team Policy](../decisions/core-architecture.md#team-policy-and-administration) 持有权限目录，并依据 Team 服务提供的事实判定 Channel 访问。Team Feature 提供成员 HTTP 与设备登录、PersonaBot 元数据和 Workspace 管理入口。审计记录及跨模块数据库事务仍由 Team 服务协调。
 
 [CLI 模块和 Profile bridge](../decisions/core-architecture.md#cli-adapters-and-personabot-protection) 将命令分发与 PersonaBot 持久化操作分开。Registry 和删除服务从记录读取保护策略。Tob 创建 Owner 身份时设置策略，Owner 转移事务使该策略失效。
@@ -1862,7 +1872,7 @@ The [M3 Host/CLI runtime](team-mode-m3-runtime.md) adds persistent Host Roles, u
 
 The Model providers section and CLI share application-defined Typert operations guarded by the Host Owner or an explicit `modelSources.manage` grant. The built-in Admin role excludes that permission, and only the Owner can grant it through a custom role ([team-mode ADR](../decisions/team-mode.md)). Native DSH Settings owns provider routes and their revisions. Native Credentials owns the key under a route-specific reference. The Client observes a permission-scoped Cordis Event projection and re-reads the provider snapshot. The existing model catalog and unified picker resolve the same DSH route IDs.
 
-The Host Default Model Choice, Routing Group writes and Model Preset writes require `models.configure`. These shared choices affect every Bot and can incur provider charges. The built-in Admin includes this permission by default. The Bot Settings sections, Typert calls and online CLI share the Host permission check. Members can read shared choices, and applying a preset still follows the Bot's management and model-use rules. Deleting a user preset removes the Host entry and leaves each Bot's applied Model Plan in place. The Host refuses to delete the pinned Default preset.
+The Host Default Model Choice, Routing Group writes, Model Preset writes, and the Bot runtime settings (default Loadout, Loadout templates, idle and threshold context compaction) require `models.configure`; members need it to read the Loadout and compaction settings too. The Host-wide approval reviewer model is Owner-only, to read and to set. Reading or changing external platform defaults requires `team.settings`. Shared native `botharness-client` settings (`settings/update`, `settings/mutate`) stay Owner-only: the Team gateway grants members only `botharness/*` actions. These shared choices affect every Bot and can incur provider charges. The built-in Admin includes this permission by default. The Bot Settings sections, Typert calls and online CLI share the Host permission check. Members can read shared choices, and applying a preset still follows the Bot's management and model-use rules. Deleting a user preset removes the Host entry and leaves each Bot's applied Model Plan in place. The Host refuses to delete the pinned Default preset.
 
 根 Session 的模型选择覆盖项存储在 Host 运行数据库。会话输入框和在线 CLI 使用相同的 Host 方法，检查 API 模型、订阅引擎账号及路由组成员的授权。执行时在每轮开始读取覆盖项，本轮继续使用已读取的选择。清除覆盖项后恢复配置的路由。会话记录根据实际执行的 TurnTarget 记录标记模型切换。
 

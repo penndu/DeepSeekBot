@@ -1,8 +1,12 @@
+import { OverviewMemoryView } from './overview-memory-view.js';
+import { OverviewUsageView } from './overview-usage-view.js';
+import { MessagingDefaultsSettings } from './messaging-defaults-settings.js';
 import type { Context as ClientContext } from '@deepseek-ai/cordis';
 import { BOT_SETTINGS_SECTIONS } from './bot-settings.js';
 import { LOCALE_NS } from './locale.js';
 import { ModelPresetsSettings } from './model-presets-settings.js';
 import { useTeamMode } from './team-state.js';
+import { canConfigureModels } from './team-bridge.js';
 import { ModelProvidersSettings } from './model-providers-settings.js';
 import { WindowZoomSetup } from './window-zoom-setup.js';
 import type { ZoomSurface } from './window-zoom-mount.js';
@@ -47,6 +51,7 @@ import { StorageSettings } from './storage-settings.js';
 import { botModePrefsFace, type BotModePrefs, type BotModePrefsFace } from './bot-mode-prefs.js';
 import type { BridgeCall } from './bridge.js';
 import { Note } from './ds/note.js';
+import { useSettingsReadOnly } from './settings-read-only.js';
 import { SettingsRow, SettingsRows, SettingsSection } from './ds/settings-row.js';
 import { GitSettings } from './git-settings.js';
 import { HumanNameSettings } from './human-name-settings.js';
@@ -89,6 +94,7 @@ function LanguageSetting({
   t: SectionProps<object>['t'];
 }): ReactElement {
   const locale = useSyncExternalStore(localeSource.subscribe, localeSource.getSnapshot);
+  const readOnly = useSettingsReadOnly();
   return (
     <SettingsRow
       title={t('settings.language')}
@@ -96,6 +102,7 @@ function LanguageSetting({
         <Select
           label={t('settings.language')}
           value={locale.active}
+          disabled={readOnly}
           options={locale.locales.map((item) => ({ value: item.id, label: item.label }))}
           onChange={localeSource.setLocale}
         />
@@ -118,6 +125,7 @@ export function AccountSection(
     onSaved(): Promise<void>;
   }>,
 ): ReactElement {
+  const viewer = useTeamMode(props.call)?.viewer;
   return (
     <Rows>
       <SettingsSection
@@ -133,12 +141,14 @@ export function AccountSection(
           t={props.t}
         />
       </SettingsSection>
-      <AccountProfileSettings
-        actions={props.actions}
-        startSignIn={props.startSignIn}
-        uploads={<MyUploadsSettingsRow actions={props.actions} t={props.t} />}
-        t={props.t}
-      />
+      {viewer?.owner === false ? null : (
+        <AccountProfileSettings
+          actions={props.actions}
+          startSignIn={props.startSignIn}
+          uploads={<MyUploadsSettingsRow actions={props.actions} t={props.t} />}
+          t={props.t}
+        />
+      )}
     </Rows>
   );
 }
@@ -171,27 +181,22 @@ export function ModelsSection(
   props: SectionProps<BotModePrefsFace & { actions: BridgeActions; call: BridgeCall }>,
 ): ReactElement {
   const viewer = useTeamMode(props.call)?.viewer;
+  if (!canConfigureModels(viewer)) return <Rows>{null}</Rows>;
   return (
     <Rows>
+      <SettingsSection title={props.t('models.section.mode')}>
+        <BotModeDefaultSetting actions={props.actions} t={props.t} />
+      </SettingsSection>
+      <BotModeTemplateSettings actions={props.actions} t={props.t} />
+      <SettingsSection title={props.t('models.section.context')}>
+        <IdleCompactionSetting call={props.call} t={props.t} />
+        <CompactionThresholdSetting call={props.call} t={props.t} />
+      </SettingsSection>
       {viewer?.owner === true ? (
-        <>
-          <SettingsSection title={props.t('models.section.mode')}>
-            <BotModeDefaultSetting actions={props.actions} t={props.t} />
-          </SettingsSection>
-          <BotModeTemplateSettings actions={props.actions} t={props.t} />
-          <SettingsSection title={props.t('models.section.context')}>
-            <IdleCompactionSetting call={props.call} t={props.t} />
-            <CompactionThresholdSetting call={props.call} t={props.t} />
-          </SettingsSection>
-          <SettingsSection title={props.t('models.section.run')}>
-            <AssignmentConcurrencyRow {...props} />
-          </SettingsSection>
-        </>
-      ) : viewer === undefined ? null : (
-        <SettingsSection>
-          <Note>{props.t('models.runtimeOwnerOnly')}</Note>
+        <SettingsSection title={props.t('models.section.run')}>
+          <AssignmentConcurrencyRow {...props} />
         </SettingsSection>
-      )}
+      ) : null}
     </Rows>
   );
 }
@@ -220,16 +225,9 @@ export function PromptsSection(props: SectionProps<{ actions: BridgeActions }>):
 export function ConnectorsSection(
   props: SectionProps<{ actions: BridgeActions; call: BridgeCall }>,
 ): ReactElement {
-  const viewer = useTeamMode(props.call)?.viewer;
   return (
     <Rows>
-      {viewer?.owner === false ? (
-        <SettingsSection>
-          <Note>{props.t('connectors.bot.ownerOnly')}</Note>
-        </SettingsSection>
-      ) : (
-        <ConnectorsSettings actions={props.actions} t={props.t} />
-      )}
+      <ConnectorsSettings actions={props.actions} t={props.t} />
     </Rows>
   );
 }
@@ -260,6 +258,21 @@ export function MessagingSection(props: SectionProps<MessagingSectionFace>): Rea
         <SessionCollapseSetting {...props} />
         <SessionFoldedRepliesSetting {...props} />
       </SettingsSection>
+    </Rows>
+  );
+}
+
+export function ImDefaultsSection({ call, t }: SectionProps<{ call: BridgeCall }>): ReactElement {
+  return (
+    <Rows>
+      <MessagingDefaultsSettings call={call} t={t} />
+    </Rows>
+  );
+}
+
+export function ImCollaborationSection(props: SectionProps<BotModePrefsFace>): ReactElement {
+  return (
+    <Rows>
       <SettingsSection title={props.t('messaging.section.bots')}>
         <GroupAutoAcceptSetting {...props} />
         <BotHopLimitRow {...props} />
@@ -285,6 +298,18 @@ export function DevicesSection({
   pairPhone,
 }: SectionProps<BotSettingsSectionOwnerProps & { call: BridgeCall }>): ReactElement {
   return <ConnectionsPage call={call} t={t} pairPhone={pairPhone} />;
+}
+
+export function UsageSection({
+  actions,
+  t,
+}: SectionProps<{ actions: BridgeActions }>): ReactElement {
+  return (
+    <Rows>
+      <OverviewUsageView actions={actions} t={t} />
+      <OverviewMemoryView actions={actions} t={t} />
+    </Rows>
+  );
 }
 
 export function DataPrivacySection({ call, t }: SectionProps<{ call: BridgeCall }>): ReactElement {
@@ -391,7 +416,7 @@ export function registerModelSettingsSections(
       {
         name: 'botharness.settings.section',
         id: BOT_SETTINGS_SECTIONS.modelPresets,
-        order: 11,
+        order: 8,
         label: () => t('botSettings.section.modelPresets'),
         locale: LOCALE_NS,
         inject: () => ({ call, actions }),

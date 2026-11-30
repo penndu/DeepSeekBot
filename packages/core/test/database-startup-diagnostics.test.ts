@@ -233,12 +233,17 @@ it('exports correlated migration causes through both report paths without exposi
 });
 
 it('records successful startup and close, and diagnostic observer failures do not block the owner', () => {
+  const entries: unknown[] = [];
   const snapshots: unknown[] = [];
   const owner = trackTestOwner(
     mountOperationalDatabase({
       dshHome: createTempRoot('database-startup-diagnostics-'),
       onDiagnostic: (snapshot) => {
         snapshots.push(snapshot);
+        recordDatabaseStartup(
+          { record: (source, phase, fields) => entries.push({ source, phase, fields }) },
+          snapshot,
+        );
         throw new Error('observer unavailable');
       },
       onObserverError: () => {
@@ -255,6 +260,16 @@ it('records successful startup and close, and diagnostic observer failures do no
     }),
   );
   expect(snapshots).toContainEqual(expect.objectContaining({ mode: 'closed' }));
+  expect(entries).toContainEqual(
+    expect.objectContaining({
+      source: 'operational-database',
+      phase: 'ready',
+      fields: expect.objectContaining({
+        'staged-validation.integrity_check.ms': expect.any(Number),
+        'staged-validation.foreign_key_check.ms': expect.any(Number),
+      }),
+    }),
+  );
 });
 
 it('bounds long cyclic cause chains without losing the refusal code', () => {

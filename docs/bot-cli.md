@@ -548,6 +548,10 @@ Images are read from a file path: an avatar is a PNG, JPEG or WebP; a banner is 
 
 ### IM apps from the CLI
 
+Search the same catalog that Bots use with `printf '{"query":"接群"}' | deepseekbot bot-tool <bot-id> connector_catalog --args-stdin`. It lists matching messaging platforms, App connections and MCP servers. `printf '{"platform":"weixin"}' | deepseekbot bot-tool <bot-id> im_connect --args-stdin` opens the Owner's setup approval card. In a second terminal, use the existing `im-authorize` flow or the token commands below, bind the connected app, then acknowledge the pending card with `tool-approval-decide <channel-id> --message-id <card-id> --outcome allowed-once`. The tool reports a connection only once the Host confirms the binding. Group and non-Owner DMs return `owner-dm-required`; an approval without a connected binding returns `account-not-bound` and a Settings path.
+
+`im-authorize qq` starts the native QQ scan, returning a private `qrDataUrl` and a `qq-qr-…` attempt ID. After the Owner scans, pass the ID unchanged to `pairing-status <attempt-id> --wait` or `im-cancel <attempt-id>`. A connected attempt returns the app reference for `im-bind`. Use `im-app-add qq --credentials-stdin` to authorize an existing QQ app manually.
+
 ```bash
 printf '{"token":"…"}' | deepseekbot im-app-add discord --credentials-stdin
 deepseekbot im-app-status discord
@@ -656,6 +660,11 @@ Human needs to enable the helper in macOS System Settings. Open Computer on the
 paired iPhone to unlock it.
 
 For Computer targets that use the legacy frame viewer, `computer-frame` saves the desktop picture to an absolute path and reports its size, `mimeType` (`image/jpeg`, or `image/png` when the Host cannot encode JPEG), `seq` and target. It is the same frame a paired phone polls from `GET /api/computer/frame?after=<seq>`, which waits for the screen to change and answers 204 when it stays the same. `computer-input --args-stdin` sends one Human action to that desktop: `{"kind":"click","x":10,"y":20}` (optional `"button":"right"`, `"count":2`), `{"kind":"scroll","direction":"down","amount":3}`, `{"kind":"type","text":"hi"}` or `{"kind":"key","key":"return","modifiers":["meta"]}`. Coordinates are pixels of the last frame. Both refuse with `not-running` while the Computer is stopped. Input needs `computer-takeover --enabled` first, or it is refused with `not-paused`. `computer-frame` answers `no-frame` when the Computer has not produced a picture yet. `computer-takeover --enabled` returns once any Bot Computer call already in progress has finished (at most 10 seconds), and a result that finishes after the pause starts is withheld from the Bot. While paused, every Bot Computer tool call is refused, screenshots included, so the Bot cannot move focus or see the screen while you type a password. The pause lasts while the phone keeps polling frames or sending input and lapses 30 seconds after the last one; `computer-takeover --disabled` hands the desktop back at once.
+
+For Container Computer, both commands can return the retryable code `preparing` while
+the desktop driver installs or connects. Retry after a second. Input is not sent when
+this refusal is returned. `computer-status` exposes the driver's state as `driverPreparation`
+while the container is running.
 
 ### Use the current Linux desktop
 
@@ -1518,7 +1527,7 @@ In a DSH-only Routing Group, a spent quota, refused credential or rate limit tha
 
 DSH Subagents start on the first usable DSH member of an authorized Routing Group. `list_bot_subagent_models` lists those members under `groups`, and `bot_subagent` and `bot_subagent_fork` accept the Routing Group ID. A running DSH Subagent keeps its selected route.
 
-Online, the Host checks `models.configure` for `home-model-set`, Routing Group writes and Model Preset writes. The built-in Admin has it by default. `model-presets --include-usage` reports usage counts and Bot names visible to the caller. Supply the listed preset revision and `--confirm` to delete it. Bots on that preset switch to the Default preset and keep the slots they set themselves. Applying a preset continues to require the existing Bot-management and model-use permissions.
+Online, the Host checks `models.configure` for `home-model-set`, Routing Group writes, Model Preset writes, `loadouts` / `loadout-default-set` / `loadout-template-save` / `loadout-template-delete`, and `idle-compaction` / `idle-compaction-set` / `compaction-threshold-set`, and `team.settings` for `messaging-defaults` / `messaging-defaults-set`. `settings-set botharness-client`, `approval-reviewer-model` and `approval-reviewer-model-set` stay Owner-only. The built-in Admin has it by default. `model-presets --include-usage` reports usage counts and Bot names visible to the caller. Supply the listed preset revision and `--confirm` to delete it. Bots on that preset switch to the Default preset and keep the slots they set themselves. Applying a preset continues to require the existing Bot-management and model-use permissions.
 
 Read the pinned preset with `deepseekbot model-default`. Run `deepseekbot model-default --migration-dry-run` against the old Host before upgrading to preview its planned initial values without writing. Against an upgraded Host it reports `already-migrated`. The migration runs once, and restoring the pre-upgrade Profile backup is the rollback path.
 
@@ -1706,7 +1715,7 @@ deepseekbot data-reset-preview
 printf '%s' '{"token":"<preview.token>"}' | deepseekbot data-reset-confirm --confirmation-stdin --confirm
 ```
 
-This is the CLI form of **Settings → Data & privacy → Clear all BotHarness data**. `data-reset-preview` lists exactly what a reset removes: `targets` names each existing folder (`data` is `$DSH_HOME/botharness`, with the database, Bots, Memory in its default place, attachments, channel files and workspaces; `im-settings` is each bundled IM Provider folder under `$DSH_HOME/integrations`; `local-tools` is `~/.botharness`, such as the computer driver), with its size and file count. `kept` lists what stays: DSH's own `$DSH_HOME/.credentials.yaml`, every Memory folder a Human chose for a Bot (kept even when it sits inside a removed folder) and the `BotHarness Exports` folder. The token lasts ten minutes and only for that exact scope; a new Bot, a moved Memory folder or an expired token refuses with `data-reset-preview-stale`, so preview again.
+This is the CLI form of **Settings → Data & storage → Clear all BotHarness data**. `data-reset-preview` lists exactly what a reset removes: `targets` names each existing folder (`data` is `$DSH_HOME/botharness`, with the database, Bots, Memory in its default place, attachments, channel files and workspaces; `im-settings` is each bundled IM Provider folder under `$DSH_HOME/integrations`; `local-tools` is `~/.botharness`, such as the computer driver), with its size and file count. `kept` lists what stays: DSH's own `$DSH_HOME/.credentials.yaml`, every Memory folder a Human chose for a Bot (kept even when it sits inside a removed folder) and the `BotHarness Exports` folder. The token lasts ten minutes and only for that exact scope; a new Bot, a moved Memory folder or an expired token refuses with `data-reset-preview-stale`, so preview again.
 
 `data-reset-confirm` needs `--confirmation-stdin --confirm`. It stops BotHarness writing, records the reset in `$DSH_HOME/botharness-reset.json` and returns `{reset:{status:"restarting"}}`: the folders are removed when the old Host exits, before it starts again. When the Host cannot restart itself it returns `restart-required`; Bots stay stopped and the removal finishes at the next Host start, including after the plugin is reinstalled. DSH sessions, DSH settings and other plugins stay. Only the Host owner can run it; it is not a Bot tool.
 
@@ -1720,7 +1729,7 @@ deepseekbot storage-cleanup-preview --older-than-days 90 [--chat <channel-id> �
 
 For remote storage, use the selected owning Host’s explicit `--host` and private `--token-file` on **every** read, preview and confirmation. Keep a preview with that Host; changing Host requires a new preview. After a lost or timed-out confirmation response, run `storage-usage` on the same Host and inspect the affected Channel before requesting a fresh preview. Do not resend the old confirmation. The Environment settings UI follows the same rule: changing target or losing access discards the open preview, and an uncertain cleanup first reads that same Host again. A failed read blocks another preview until Reload succeeds. Disconnecting a relationship does not delete stored data. These authority-cookie CLI commands do not impersonate a browser’s enrolled Client.
 
-This is the CLI form of **Settings → Data & privacy → Storage space**. `storage-usage` returns `totalBytes`, `parts` (`media` is the attachment folder, `messages` the operational database, `memory` every Bot's Memory folder, `other` the rest of `$DSH_HOME/botharness`) and `chats`, largest media first, with each chat's `messages`, `oldestAt`, `mediaBytes` and per-kind `media` totals.
+This is the CLI form of **Settings → Data & storage → Storage space**. `storage-usage` returns `totalBytes`, `parts` (`media` is the attachment folder, `messages` the operational database, `memory` every Bot's Memory folder, `other` the rest of `$DSH_HOME/botharness`) and `chats`, largest media first, with each chat's `messages`, `oldestAt`, `mediaBytes` and per-kind `media` totals.
 
 `storage-cleanup-preview` takes exactly one of `--before <ISO time>` or `--older-than-days <n>`, optional repeated `--chat` (default: every chat) and `--media` (default: all four kinds). It returns the files and bytes it would clear, `freedBytes` (files nothing else still uses), per-chat and per-kind totals, `kept` counts (`bot-working`, `delivery-pending`, `memory`, `migration`) and a ten-minute `token` with its normalized `scope`. Pipe that JSON into `storage-cleanup-confirm --confirmation-stdin --confirm`; a changed selection or an expired token refuses with `storage-preview-stale`, so preview again.
 
@@ -2489,6 +2498,8 @@ printf '%s' '{}' | deepseekbot bot-tool <slug> list_bot_subagent_models --sessio
 
 `computer-open-permission-settings` opens the selected macOS privacy pane on the Local Computer Host; it does not grant permission. The Human enables access in System Settings, restarts the app running DSH when required, then checks again. `computer-status` retains coded setup refusals and individual missing macOS permissions; technical details remain in diagnostics.
 
+When Local Computer has no driver for the Host, `computer-status` reports `probe.available: false` and `probe.issue` with code `unsupported-host`, `platform` and `arch`. The Computer panel shows those same values and disables **Check permissions**.
+
 ## Complete environment backup and restore
 
 The `profile-backup-*` commands use the same Profile Backup owner as Settings. Online commands use `--host` / `DEEPSEEKBOT_HOST` and the existing private token-file or environment authority. They print one JSON document; credential stores are excluded, but chats and Memory can contain secrets.
@@ -2528,12 +2539,15 @@ Retained attachment migration writes `attachment-migration` entries correlated b
 
 ```bash
 deepseekbot doctor [--offline] [--home <DSH_HOME>]
+deepseekbot database-check [--home <DSH_HOME>]
 deepseekbot diagnostic-logs [--kind all|error|perf|action] [--since <ms>] [--limit 1-1000] [--offline] [--home <DSH_HOME>]
 deepseekbot diagnostic-logs-export --out logs.zip [--hours 1-168] [--offline] [--home <DSH_HOME>]
 printf '%s' '{"version":1,"session":"agent-qa-0001","entries":[{"ts":1780000000000,"category":"action","level":"info","code":"click","fields":{"label":"Send"}}]}' | deepseekbot diagnostic-log-record
 ```
 
 `doctor` is the first command to run when something is wrong. It returns one report: `ok`, `versions` (Tobs, DSH, Node, OS), and `checks` with `ok`, `warn`, `fail` or `skip` for the DSH home, the Host, the Tobs plugin (a Host that answers without the plugin's routes reports `plugin-not-loaded`), the last release or plugin update (phase, failure reason, diagnostic and `logPath`; needs the Host), the log itself, and the errors of the last 24 hours grouped by code with counts. It also returns `next` commands and a `guide` for coding agents: read the failing checks first, never delete or edit DSH home data, ask the Human before restarting or reinstalling, and export the log for a prefilled bug report when a fix is out of reach. When the Host is down, not configured, or the plugin did not load, `doctor` reads `$DSH_HOME/botharness/logs.db` directly and reports `source: "offline"` with the `fallback` reason, so it also works when the app will not open: give a coding agent such as Codex or Claude Code the line `npx -y @botharness/tobs doctor`. Tob runs it when the Human reports a problem.
+
+`database-check` explicitly runs SQLite's full `integrity_check` on a read-only snapshot of the local Profile's Operational Database, including when the Host is unavailable. It uses `--home` or the local DSH home and returns the schema generation and duration. An integrity finding exits nonzero with `integrity-failed`; a missing database reports `database-not-found`. Startup check durations are available through `diagnostic-logs` in the `operational-database` events.
 
 `doctor` also consumes diagnostic completeness: an unavailable primary warns with `log-unavailable` and skips the error count; a missing home retains `not-found`. A readable log with known evidence gaps warns with `partial-evidence`, and any displayed count is only the observed count, with the same completeness metadata.
 

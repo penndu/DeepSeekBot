@@ -74,8 +74,8 @@ export function RolesSection({
   inspected: Inspection | undefined;
   resources?(role: TeamRole): ReactNode;
   onSelect(roleId: string): void;
-  onCreate(): void;
-  onEdit(role: TeamRole): void;
+  onCreate?(): void;
+  onEdit?(role: TeamRole): void;
   onChoose(role: TeamRole, id: string, choice: PermissionChoice): void;
   onInspect(member: TeamMember): void;
 }): ReactElement {
@@ -91,15 +91,17 @@ export function RolesSection({
         title={t('team.workbench.internalRoles')}
         count={roles.length}
         toolbar={
-          <Button
-            variant="outline"
-            size="sm"
-            icon={<Icon name="plus" />}
-            data-team-role-new=""
-            onClick={onCreate}
-          >
-            {t('team.roles.new')}
-          </Button>
+          onCreate === undefined ? undefined : (
+            <Button
+              variant="outline"
+              size="sm"
+              icon={<Icon name="plus" />}
+              data-team-role-new=""
+              onClick={onCreate}
+            >
+              {t('team.roles.new')}
+            </Button>
+          )
         }
         search={{ label: t('team.workbench.searchRoles'), value: query, onChange: setQuery }}
         status={
@@ -140,7 +142,7 @@ export function RolesSection({
             </>
           }
           action={
-            canGrantAll(view.viewer, role.permissions) ? (
+            onEdit !== undefined && canGrantAll(view.viewer, role.permissions) ? (
               <Button
                 variant="outline"
                 size="sm"

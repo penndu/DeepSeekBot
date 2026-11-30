@@ -316,7 +316,7 @@ Usage:
   tobs part-library-import-image --file <png> --slot <slot> --colors <n> [--name <text>]
   tobs part-library-export --out <absolute-file> [--part-id <id> | --part-stdin]
   tobs im-apps
-  tobs im-authorize <feishu|weixin>
+  tobs im-authorize <feishu|weixin|qq>
   tobs im-credentials <attempt-id> --credentials-stdin
   tobs im-verify <attempt-id> --verification-stdin
   tobs pairing-status <attempt-id> [--wait] [--timeout <seconds>]
@@ -351,7 +351,8 @@ Machine contract:
   unknown-bot, unknown-channel, duplicate-preset, git-not-found, git-clone-failed, git-clone-timeout,
   memory-unavailable, lease-unavailable, bad-credentials, invalid-input, invalid-avatar,
   file-unreadable). Human-readable lines go to stderr only.
-  Stop the Host before offline database commands: the writer lease is exclusive.
+  Stop the Host before offline database commands that require the writer lease.
+  database-check [--home <DSH_HOME>] checks a read-only snapshot on this machine.
 
 Live Host:
   Require --host <loopback-origin|tailnet-HTTPS-origin> or DEEPSEEKBOT_HOST.

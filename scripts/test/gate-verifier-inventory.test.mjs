@@ -1,0 +1,89 @@
+import { describe, expect, it } from 'vitest';
+
+import {
+  inventoryProblems,
+  lookupProblems,
+  readInventoryFile,
+  traceCommands,
+  tracedCommands,
+  trackedFiles,
+} from '../gate/verifier-inventory.mjs';
+import { readTree, traceVerifier } from '../gate/verifier.mjs';
+
+const inventory = readInventoryFile();
+
+it('resolves every verifier entry point and import in this checkout', () => {
+  const { files, unresolved } = traceVerifier(readTree(process.cwd(), 'HEAD'), inventory);
+  expect(unresolved).toEqual([]);
+  for (const path of inventory.executed) expect(files).toContain(path);
+});
+
+describe('inventory problems', () => {
+  const tracked = new Set(['scripts/a.mjs', 'scripts/a.json', 'packages/x/src/a.ts']);
+  const listed = { executed: ['scripts/a.mjs'], inputs: [], records: [], spawns: ['git'] };
+  const problems = (trace) =>
+    inventoryProblems({
+      tracked,
+      inventory: listed,
+      trace: Object.fromEntries(Object.entries(trace).map(([kind, list]) => [kind, new Set(list)])),
+    });
+
+  it('accepts listed code, checked sources and untracked files', () => {
+    expect(
+      problems({
+        exec: ['scripts/a.mjs'],
+        read: ['packages/x/src/a.ts', 'lib/out.json'],
+        spawn: ['git'],
+      }),
+    ).toEqual([]);
+  });
+
+  it('reports unlisted code, data, programs, shells and untraced children', () => {
+    expect(
+      problems({
+        exec: ['packages/x/src/a.ts'],
+        read: ['scripts/a.json'],
+        spawn: ['curl'],
+        shell: ['true'],
+        untraced: ['node'],
+      }),
+    ).toEqual([
+      'child ran outside the trace: node',
+      'executed but not listed: packages/x/src/a.ts',
+      'read but not listed: scripts/a.json',
+      'shell command in a check: true',
+      'spawned but not listed: curl',
+    ]);
+  });
+});
+
+it('reports an unlisted config file that a native tool opened', () => {
+  const strace = '12 openat(AT_FDCWD, "/w/repo/policy.toml", O_RDONLY) = 7';
+  const tracked = new Set(['policy.toml']);
+  expect(lookupProblems({ strace, root: '/w/repo', tracked, inventory })).toEqual([
+    'opened but not listed: policy.toml',
+  ]);
+});
+
+it('reports a config lookup that no rule guards', () => {
+  const strace = [
+    '12 openat(AT_FDCWD, "/w/repo/.newtoolrc", O_RDONLY) = -1 ENOENT (No such file or directory)',
+    '12 access("/w/repo/packages/x/.oxlintrc.json", F_OK) = -1 ENOENT (No such file or directory)',
+    '12 openat(AT_FDCWD, "/w/repo/oxlint-suppressions.json", O_RDONLY) = -1 ENOENT (No such file)',
+    '12 openat(AT_FDCWD, "/etc/other.json", O_RDONLY) = -1 ENOENT (No such file or directory)',
+  ].join('\n');
+  expect(lookupProblems({ strace, root: '/w/repo', tracked: new Set(), inventory })).toEqual([
+    'looked up but not guarded: .newtoolrc',
+  ]);
+});
+
+it(
+  'lists everything a real lint, format and typecheck run uses',
+  { timeout: 600_000 },
+  async () => {
+    const { trace, failures } = await traceCommands(tracedCommands());
+    expect(failures).toEqual([]);
+    expect(trace.exec.size).toBeGreaterThan(50);
+    expect(inventoryProblems({ trace, inventory, tracked: trackedFiles() })).toEqual([]);
+  },
+);

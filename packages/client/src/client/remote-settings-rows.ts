@@ -1,4 +1,5 @@
 import type { BotHarnessTranslate } from './locale.js';
+import type { TeamViewer } from './team-bridge.js';
 import { settingsCatalogEntry, settingsSectionVisible } from './settings-catalog.js';
 
 export const REMOTE_SETTINGS_SECTIONS = {
@@ -28,9 +29,14 @@ export interface RemoteSettingsRow {
 
 export function remoteSettingsRows(
   t: BotHarnessTranslate,
-  options: { member?: boolean; name?: string; environment?: 'device' | 'host' } = {},
+  options: {
+    member?: boolean;
+    team?: TeamViewer | undefined;
+    name?: string;
+    environment?: 'device' | 'host';
+  } = {},
 ): readonly RemoteSettingsRow[] {
-  const viewer = { member: options.member === true, team: undefined };
+  const viewer = { member: options.member === true, team: options.team };
   const environment = options.environment ?? 'host';
   return REMOTE_IDS.map((id) => settingsCatalogEntry(id))
     .filter((item) => item.environment === environment && settingsSectionVisible(item.id, viewer))

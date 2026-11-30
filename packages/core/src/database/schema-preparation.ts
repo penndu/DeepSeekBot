@@ -48,6 +48,21 @@ const SCHEMA_TABLE = '_botharness_schema';
 const MIGRATIONS_TABLE = 'schema_migrations';
 const INTEGRITY_FINDINGS_SHOWN = 5;
 
+export type PageIntegrityCheck = 'quick_check' | 'integrity_check';
+
+export function measureDatabaseCheck<T>(
+  startup: OperationalDatabaseStartup,
+  check: OperationalDatabaseStartup['checks'][number]['check'],
+  run: () => T,
+): T {
+  const startedAt = performance.now();
+  try {
+    return run();
+  } finally {
+    startup.checks.push({ stage: startup.stage, check, durationMs: performance.now() - startedAt });
+  }
+}
+
 export function migrateInStaging(
   databasePath: string,
   sourceGeneration: number,
@@ -55,17 +70,26 @@ export function migrateInStaging(
   plan: SchemaPlan,
   internal: MigrationContext,
   { openDatabase, closeDatabase }: DatabaseConnections,
-): void {
+): Map<string, number> {
   internal.startup.stage = 'migration';
   const stagingPath = `${databasePath}.${internal.leaseMetadata.instanceId}.migrating`;
   cleanupDatabaseFiles(stagingPath);
   try {
-    if (existsSync(databasePath)) copyFileSync(databasePath, stagingPath);
+    const hasSource = existsSync(databasePath);
+    if (hasSource) copyFileSync(databasePath, stagingPath);
     injectFault(internal, 'after-staged-copy', stagingPath);
 
     let staging: DatabaseSync | undefined;
     try {
-      staging = openDatabase(stagingPath);
+      const stagedSource = openDatabase(stagingPath);
+      staging = stagedSource;
+      if (hasSource) {
+        internal.startup.stage = 'staged-source-validation';
+        measureDatabaseCheck(internal.startup, 'integrity_check', () =>
+          assertPageIntegrity(stagedSource, 'integrity_check'),
+        );
+        internal.startup.stage = 'migration';
+      }
 
       if (
         plan.migrations.some(
@@ -112,6 +136,9 @@ export function migrateInStaging(
           staging.exec('ROLLBACK');
         } catch {}
       }
+      if (internal.startup.stage === 'staged-source-validation') {
+        throw toOperationalError('integrity-failed', 'Staged source validation failed', error);
+      }
       throw toOperationalError('migration-failed', 'Staged schema migration failed', error);
     } finally {
       closeDatabase(staging);
@@ -120,10 +147,17 @@ export function migrateInStaging(
     internal.startup.stage = 'staged-validation';
     injectFault(internal, 'before-integrity-validation', stagingPath);
     let validation: DatabaseSync | undefined;
+    let orphans: Map<string, number>;
     try {
       validation = openDatabase(stagingPath);
-      assertPageIntegrity(validation);
-      assertNoNewOrphans(foreignKeyOrphans(validation), sourceOrphans);
+      const staged = validation;
+      measureDatabaseCheck(internal.startup, 'integrity_check', () =>
+        assertPageIntegrity(staged, 'integrity_check'),
+      );
+      orphans = measureDatabaseCheck(internal.startup, 'foreign_key_check', () =>
+        foreignKeyOrphans(staged),
+      );
+      assertNoNewOrphans(orphans, sourceOrphans);
       const generation = readSchemaGeneration(validation);
       verifyMigrationLedger(validation, generation, plan, false);
       if (generation !== plan.targetGeneration) {
@@ -144,6 +178,7 @@ export function migrateInStaging(
     renameSync(stagingPath, databasePath);
     fsyncDirectory(dirname(databasePath));
     injectFault(internal, 'after-activation', stagingPath);
+    return orphans;
   } finally {
     cleanupDatabaseFiles(stagingPath);
   }
@@ -229,13 +264,13 @@ function writeSchemaGeneration(database: DatabaseSync, generation: number): void
   database.prepare(`UPDATE ${SCHEMA_TABLE} SET generation = ? WHERE singleton = 1`).run(generation);
 }
 
-export function assertPageIntegrity(database: DatabaseSync): void {
-  const rows = database.prepare('PRAGMA integrity_check').all() as Array<Record<string, unknown>>;
+export function assertPageIntegrity(database: DatabaseSync, check: PageIntegrityCheck): void {
+  const rows = database.prepare(`PRAGMA ${check}`).all();
   const values = rows.flatMap((row) => Object.values(row)).map(String);
   if (values.length !== 1 || values[0] !== 'ok') {
     throw new OperationalDatabaseError(
       'integrity-failed',
-      `SQLite integrity check failed: ${summarizeFindings(values)}`,
+      `SQLite ${check === 'quick_check' ? 'quick' : 'integrity'} check failed: ${summarizeFindings(values)}`,
     );
   }
 }

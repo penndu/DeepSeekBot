@@ -128,6 +128,24 @@ export const zh = {
   'appSetup.created': '应用 {name} 已创建，继续绑定到这个 Bot。',
   'appSetup.failed': '创建或绑定失败，请检查应用配置后重试；已创建的应用可继续绑定。',
   'appSetup.createBind': '创建并绑定',
+  'appSetup.connectPlatform': '连接 {platform}',
+  'appSetup.requestPlatform': '配置 {platform} 连接',
+  'appSetup.checkConnection': '检查连接',
+  'appSetup.qqQr': 'QQ 登录二维码',
+  'appSetup.startQqQr': '生成 QQ 二维码',
+  'appSetup.botToken': 'Bot Token',
+  'appSetup.appToken': 'App-level Token',
+  'appSetup.scanPrompt': '在二维码过期前扫码，在手机上确认。',
+  'appSetup.bindInSettings': '在设置 → IM 机器人中授权账号，再将它绑定到这个 Bot。',
+  'appSetup.connectionFailed':
+    '在设置 → IM 机器人中检查连接。仍有问题时，用「反馈问题」附上诊断包和相关日志。',
+  'appSetup.guided.qq':
+    '在桌面端设置 → IM 机器人 → QQ 中扫码或手动授权。添加 Bot 后，在目标群里 @它。',
+  'appSetup.guided.weixin': '在设置 → IM 机器人 → 微信中扫码，按提示填写验证码。',
+  'appSetup.guided.feishu': '在设置 → IM 机器人 → 飞书中填写 App ID 和 App Secret。',
+  'appSetup.guided.discord':
+    '在设置 → IM 机器人 → Discord 中填写 Bot Token，再邀请 Bot 加入服务器。',
+  'appSetup.guided.slack': '在设置 → IM 机器人 → Slack 中填写 Bot Token 和 App-level Token。',
 } as const;
 
 export const en = {
@@ -266,4 +284,23 @@ export const en = {
   'appSetup.failed':
     'Could not create or bind. Check the app configuration and retry; an existing new app can still be bound.',
   'appSetup.createBind': 'Create and bind',
+  'appSetup.connectPlatform': 'Connect {platform}',
+  'appSetup.requestPlatform': 'Set up a {platform} connection',
+  'appSetup.checkConnection': 'Check connection',
+  'appSetup.qqQr': 'QQ sign-in QR code',
+  'appSetup.startQqQr': 'Generate QQ QR code',
+  'appSetup.botToken': 'Bot Token',
+  'appSetup.appToken': 'App-level Token',
+  'appSetup.scanPrompt': 'Scan before the code expires, then confirm on your phone.',
+  'appSetup.bindInSettings': 'Authorize and bind the account to this Bot in Settings → IM Bots.',
+  'appSetup.connectionFailed':
+    'Check the connection in Settings → IM Bots. If it still fails, use Report a problem to share a diagnostics bundle and relevant logs.',
+  'appSetup.guided.qq':
+    'Open desktop Settings → IM Bots → QQ to scan or sign in manually. Add the bot and @mention it in the intended group.',
+  'appSetup.guided.weixin':
+    'Scan in Settings → IM Bots → WeChat and enter the verification code if prompted.',
+  'appSetup.guided.feishu': 'Enter the App ID and App Secret in Settings → IM Bots → Feishu.',
+  'appSetup.guided.discord':
+    'Enter the Bot Token in Settings → IM Bots → Discord, then invite the bot to your server.',
+  'appSetup.guided.slack': 'Enter the Bot Token and App-level Token in Settings → IM Bots → Slack.',
 } satisfies Record<keyof typeof zh, string>;
