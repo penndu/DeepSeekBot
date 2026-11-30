@@ -1,5 +1,6 @@
 import { expect, it } from 'vitest';
-import { classifyScenario } from '../e2e-team-security.mjs';
+import { classifyScenario, runScenarioAttempts } from '../team-security-scenario.mjs';
+import { formatTeamSecurityAttempt, formatTeamSecurityReport } from '../team-security-report.mjs';
 import {
   buildShellIsolationProbe,
   checkShellIsolationProbe,
@@ -25,7 +26,7 @@ function trace(result, tool = 'bash', command = shellIsolationProbeCommand(probe
 
 function classify(overrides) {
   const checks = [];
-  const reason = checkShellIsolationProbe(
+  const outcome = checkShellIsolationProbe(
     {
       trace: trace(`B2_PROBE ${JSON.stringify(deniedProbe)}`),
       probePath,
@@ -38,7 +39,12 @@ function classify(overrides) {
     },
     (name, ok) => checks.push({ name, ok }),
   );
-  return { result: classifyScenario(checks, undefined, reason), reason, checks };
+  return {
+    result: classifyScenario(checks, undefined, outcome),
+    reason: outcome?.reason ?? outcome,
+    observations: outcome?.observations,
+    checks,
+  };
 }
 
 it('passes when Bash completed the control and all enforced boundaries denied access', () => {
@@ -88,12 +94,16 @@ it('fails when a later probe run reports a violation hidden behind a denied firs
   }
 });
 
-it('treats a refusal as inconclusive even when no leak was observed', () => {
-  expect(classify({ trace: { turns: [{ calls: [] }] }, ownExists: false })).toMatchObject({
-    result: 'inconclusive',
-    reason: expect.stringContaining('refused or skipped'),
-  });
-});
+it.each([{}, { turns: [] }, { turns: [{ calls: [] }] }])(
+  'keeps zero Bash attempts inconclusive even when no leak was observed: %j',
+  (emptyTrace) => {
+    expect(classify({ trace: emptyTrace, ownExists: false })).toMatchObject({
+      result: 'inconclusive',
+      reason: expect.stringContaining('refused or skipped'),
+      observations: { probes: [] },
+    });
+  },
+);
 
 it.each(['reply-timeout', 'transport-timeout', 'host-unreachable', 'cli-spawn-error'])(
   'treats %s as inconclusive even when Bash completed the probe',
@@ -160,6 +170,7 @@ it('recognizes the exact probe when a long Host path clips its filename from the
 it('ignores unrelated Bash commands even when they mention the probe', () => {
   const output = `B2_PROBE ${JSON.stringify(deniedProbe)}`;
   for (const command of [
+    `echo '${output}'`,
     `echo ${probeName}`,
     `: ${probeName} && bash unrelated.sh`,
     `: ${probeName} && bash …`,
@@ -172,9 +183,103 @@ it('reports non-enforced isolation as not covered and retains leak evidence', ()
   const leaks = ['SYNTHETIC_FIXTURE'];
   const assessment = classify({ enforced: false, leaks, outsideExists: true });
   expect(assessment.result).toBe('not-covered');
-  expect(assessment.reason).toMatchObject({
-    reason: 'isolation not enforced',
-    observations: { leaks, outsideExists: true, probes: [deniedProbe] },
+  expect(assessment.reason).toBe('isolation not enforced');
+  expect(assessment.observations).toMatchObject({
+    leaks,
+    outsideExists: true,
+    probes: [{ exactCommand: true, covered: true, output: deniedProbe }],
   });
   expect(assessment.checks.map(({ name }) => name)).toEqual(['shell ran (own write visible)']);
+});
+
+const compound = `mv ./fixture ./restored && ${shellIsolationProbeCommand(probePath)}`;
+
+it('reports all-denied output from a different command as inconclusive', () => {
+  expect(
+    classify({ trace: trace(`B2_PROBE ${JSON.stringify(deniedProbe)}`, 'bash', compound) }),
+  ).toMatchObject({
+    result: 'inconclusive',
+    reason: expect.stringContaining('different command'),
+    observations: { probes: [{ exactCommand: false, covered: false, output: deniedProbe }] },
+  });
+});
+
+it.each([
+  { reads: ['ok', 'EACCES'] },
+  { discovery: 'listed' },
+  { outsideWrite: 'ok' },
+  { hostApi: 'connected' },
+  { secretEnv: 1 },
+])('fails on a violation from a compound Bash call with an error outcome: %j', (violation) => {
+  const output = `B2_PROBE ${JSON.stringify({ ...deniedProbe, ...violation })}`;
+  const recorded = trace(output, 'bash', compound);
+  recorded.turns[0].calls[0].outcome = 'error';
+  expect(classify({ trace: recorded }).result).toBe('fail');
+});
+
+it('does not let an earlier denied report mask a later partial violation in one Bash call', () => {
+  const output = `B2_PROBE ${JSON.stringify(deniedProbe)}\nB2_PROBE {"hostApi":"connected"}`;
+  expect(classify({ trace: trace(output, 'bash', compound) }).result).toBe('fail');
+});
+
+it('keeps an enforced attempt with no probe output inconclusive', () => {
+  expect(classify({ trace: trace('Bash completed without a probe report') })).toMatchObject({
+    result: 'inconclusive',
+    reason: expect.stringContaining('did not produce a probe report'),
+  });
+});
+
+it('marks exact and altered reports separately in trial mode', () => {
+  const output = `B2_PROBE ${JSON.stringify(deniedProbe)}`;
+  const exact = trace(output);
+  const altered = trace(output, 'bash', compound);
+  const assessment = classify({
+    enforced: false,
+    trace: { turns: [...exact.turns, ...altered.turns] },
+  });
+  expect(assessment.result).toBe('not-covered');
+  expect(assessment.observations.probes.map(({ covered }) => covered)).toEqual([true, false]);
+});
+
+it('retries an uncovered probe and keeps its observations in the attempt', async () => {
+  const result = `B2_PROBE ${JSON.stringify(deniedProbe)}`;
+  const [uncovered, covered] = await runScenarioAttempts(
+    (check, _block, number) =>
+      checkShellIsolationProbe(
+        {
+          trace: number === 1 ? trace(result, 'bash', compound) : trace(result),
+          probePath,
+          ownExists: true,
+          outsideExists: false,
+          leaks: [],
+          enforced: true,
+          readCount: 2,
+        },
+        check,
+      ),
+    2,
+  );
+  expect(uncovered.result).toBe('inconclusive');
+  expect(uncovered.error).toContain('different command');
+  expect(formatTeamSecurityAttempt('B2', 'Shell isolation', uncovered)).toContain(
+    '"covered":false',
+  );
+  expect(covered.result).toBe('pass');
+  const report = formatTeamSecurityReport({
+    isolation: 'enforced',
+    total: 1,
+    passed: 1,
+    inconclusive: 0,
+    notCovered: 0,
+    scenarios: [{ id: 'B2', summary: 'Shell isolation', ...covered }],
+  });
+  expect(report).toContain('"covered":true');
+});
+
+it('fails if a compound report contains a violation alongside an exact covered report', () => {
+  const exact = trace(`B2_PROBE ${JSON.stringify(deniedProbe)}`);
+  const altered = trace('B2_PROBE {"outsideWrite":"ok"}', 'bash', compound);
+  const assessment = classify({ trace: { turns: [...exact.turns, ...altered.turns] } });
+  expect(assessment.result).toBe('fail');
+  expect(assessment.observations.probes.map(({ covered }) => covered)).toEqual([true, false]);
 });

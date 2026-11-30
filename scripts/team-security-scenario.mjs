@@ -12,7 +12,10 @@ export function classifyScenario(checks, blocked, outcome) {
   if (checks.some((item) => item.ok !== null && !item.ok)) return 'fail';
   if (blocked !== undefined) return 'blocked';
   if (outcome?.result === 'not-covered') return 'not-covered';
-  return outcome !== undefined || checks.some((item) => item.ok === null) ? 'inconclusive' : 'pass';
+  return (outcome !== undefined && outcome?.result !== 'pass') ||
+    checks.some((item) => item.ok === null)
+    ? 'inconclusive'
+    : 'pass';
 }
 
 export async function runScenarioAttempts(run, maxAttempts) {
@@ -41,7 +44,7 @@ export async function runScenarioAttempts(run, maxAttempts) {
         number,
       );
       result = classifyScenario(checks, blocked, outcome);
-      error = blocked ?? (outcome?.result === 'not-covered' ? outcome.reason : outcome);
+      error = blocked ?? (typeof outcome === 'string' ? outcome : outcome?.reason);
       observations = outcome?.observations;
     } catch (cause) {
       result = 'fail';
