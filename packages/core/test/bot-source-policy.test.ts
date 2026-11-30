@@ -7,7 +7,8 @@ import { defineSchemaPlan } from '../src/database/schema.js';
 import { BOT_HARNESS_SCHEMA_PLAN } from '../src/database/schema-plan.js';
 import { createCore } from '../src/plugin.js';
 import type { BotAgentAdapter } from '../src/runtime/bot-runtime.js';
-import { BOT_SOURCE_DEFAULTS, createBotSourcePolicyStore } from '../src/runtime/source-policy.js';
+import { createBotSourcePolicyStore } from '../src/channels/bot-source-policy-store.js';
+import { BOT_SOURCE_DEFAULTS } from '../src/channels/source-policy.js';
 import { createTempRoot } from './helpers.js';
 
 describe('per-PersonaBot source policy defaults', () => {
