@@ -4,7 +4,16 @@ import * as memberAuth from './member-auth.js';
 import type { MemberAuthHost } from './member-auth.js';
 import * as memberLifecycle from './member-lifecycle.js';
 import type { MemberLifecycleHost } from './member-lifecycle.js';
-import { credentialPasswordJson, fields, memberSchema, type TeamMember } from './member-auth.js';
+import {
+  credentialPasswordJson,
+  credentialPasswordSchema,
+  credentialSchema,
+  fields,
+  memberSchema,
+  type TeamMember,
+} from './member-auth.js';
+import type { TeamModeView } from './mode-view.js';
+export type { TeamModeView } from './mode-view.js';
 export type { TeamMember } from './member-auth.js';
 import { audienceContains, type BotVisibility } from '../team-policy/bot-contract.js';
 import { TeamBots, type ReplaceBotMemory } from './bots.js';
@@ -33,7 +42,7 @@ import { hashPassword, passwordHashSchema, verifyPassword } from './password.js'
 import { SignInRateLimit } from './rate-limit.js';
 import { memberUrls } from '../team-policy/member-urls.js';
 import type { MemberInvitation, MemberPairingOffer } from './device-contract.js';
-import { PrivateAudit } from './audit.js';
+import { memberEnginePolicy, writeMemberEnginePolicy } from './member-engine-policy.js';
 import { readTeamSettings, writeTeamMemberSettings } from './settings.js';
 import type {
   TeamMemberSettings,
@@ -51,41 +60,6 @@ declare module '@deepseek-ai/dsh-typert-protocol' {
     'botharness-member': MemberPrincipal;
   }
 }
-
-export interface TeamModeView {
-  isolation: 'trial' | 'enforced';
-  memberEnginePolicy?: import('@botharness/host-protocol/wire').WireMemberEnginePolicy;
-  confinement?: ConfinementStatus;
-  enabled: boolean;
-  privateAccessNotice?: true;
-  activeMembers: number;
-  suspendedMembers?: number;
-  ownerPasswordSet: boolean;
-  insecureHttpAllowed: boolean;
-  memberUrls: string[];
-  memberSettings: TeamMemberSettings;
-  viewer: {
-    humanId: string;
-    kind: 'owner' | 'member';
-    displayName: string;
-    mustChangePassword: boolean;
-    models: import('../team-policy/permissions.js').ModelsAllowed;
-    permissions: string[];
-    roleIds: string[];
-    owner: boolean;
-  };
-}
-
-const credentialPasswordSchema = passwordHashSchema.extend({
-  ownerIssuerHumanId: z.string().min(1).optional(),
-});
-
-const credentialSchema = z.object({
-  username: z.string(),
-  password_json: z.string(),
-  history_json: z.string(),
-  must_change: z.coerce.boolean(),
-});
 
 export class TeamService {
   readonly bots: TeamBots;
@@ -429,13 +403,7 @@ export class TeamService {
   }
 
   memberEnginePolicy(allowed = this.settings().allowUnisolatedMemberEngines) {
-    const confinement = this.confinement();
-    const applies =
-      process.platform === 'linux' &&
-      (confinement === undefined ||
-        confinement.enforcement === 'full' ||
-        confinement.probeFailed === true);
-    return { allowed, applies, blocked: applies && !allowed };
+    return memberEnginePolicy(this.confinement(), allowed);
   }
 
   setMemberEnginePolicy(human: HumanContext, allowed: boolean) {
@@ -444,28 +412,13 @@ export class TeamService {
       throw new TeamError('permission-required', undefined, { permission: 'owner' });
     const previous = this.settings().allowUnisolatedMemberEngines;
     if (previous !== allowed) {
-      const audit = new PrivateAudit(this.db);
-      this.db.transaction(
-        (db) => {
-          db.prepare(
-            'UPDATE team_settings SET allow_unisolated_member_engines = ? WHERE singleton = 1',
-          ).run(Number(allowed));
-          audit.append(
-            {
-              at: new Date(this.now()).toISOString(),
-              viewerHumanId: human.humanId,
-              viewerName: this.channels.humanIdentity(human).displayName,
-              kind: 'host-setting',
-              objectId: 'allow-unisolated-member-engines',
-              objectName: 'Allow member Bots on subscription engines (unisolated)',
-              ownerHumanIds: [human.humanId],
-              reason: JSON.stringify({ previous, allowed }),
-            },
-            db,
-          );
-        },
-        ['team', 'member-engine-policy', 'private-audit'],
-      );
+      writeMemberEnginePolicy(this.db, {
+        at: new Date(this.now()).toISOString(),
+        humanId: human.humanId,
+        viewerName: this.channels.humanIdentity(human).displayName,
+        previous,
+        allowed,
+      });
       this.invalidate();
     }
     return this.memberEnginePolicy(allowed);

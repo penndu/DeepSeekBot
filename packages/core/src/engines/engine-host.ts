@@ -2,7 +2,6 @@ import type { TurnTarget } from '@botharness/host-protocol/turn-target';
 import type { OrchestratorRunner } from '@botharness/host-protocol/wire';
 import {
   engineAccountKey,
-  type NamedEngineAccount,
   type RoutingGroupEngineMember,
 } from '@botharness/host-protocol/subscription-engine';
 
@@ -13,6 +12,7 @@ import { join } from 'node:path';
 import type { ApprovalOutcome } from '@deepseek-ai/dsh-user-approval';
 
 import { EngineHostAccounts } from './engine-host-accounts.js';
+import { EngineHostOperations } from './engine-host-operations.js';
 import { EngineSteering, type SteeringInput } from './assignment-steering.js';
 import { readEngineAccount, requireSubscription } from './engine-account.js';
 import {
@@ -87,7 +87,7 @@ export {
 
 const ORCHESTRATOR_IDLE_MS = 30_000;
 
-export class EngineHost {
+export class EngineHost extends EngineHostOperations {
   readonly store: EngineStore;
   readonly #options: EngineHostOptions;
   readonly #live = new Map<string, LiveEngineSession>();
@@ -106,6 +106,7 @@ export class EngineHost {
   readonly #cancels = new Map<string, () => void>();
 
   constructor(options: EngineHostOptions) {
+    super();
     this.#options = options;
     this.store = createEngineStore(engineStorePath(options.root));
     this.#accounts = new EngineHostAccounts(
@@ -118,55 +119,12 @@ export class EngineHost {
     );
   }
 
-  accounts(includeEmail = false) {
-    return this.#accounts.accounts(includeEmail);
-  }
-  refreshQuota(id: string) {
-    return this.#accounts.refreshQuota(id);
-  }
-  resolveAccount(engine: EngineId, id?: string): NamedEngineAccount {
-    return this.#accounts.resolveAccount(engine, id);
-  }
-  target(id: string): NamedEngineAccount {
-    return this.#accounts.target(id);
-  }
-  addAccount(engine: EngineId, name: string, revision: number) {
-    return this.#accounts.addAccount(engine, name, revision);
-  }
-  renameAccount(id: string, name: string, revision: number) {
-    return this.#accounts.renameAccount(id, name, revision);
-  }
-  removeAccount(id: string, revision: number) {
-    return this.#accounts.removeAccount(id, revision);
-  }
-  status(target?: string, allowed?: (accountId: string) => boolean) {
-    return this.#accounts.status(target, allowed);
-  }
-  login(engine: EngineId, id?: string, mode?: 'device-auth') {
-    return this.#accounts.login(engine, id, mode);
+  protected accountOperations(): EngineHostAccounts {
+    return this.#accounts;
   }
 
-  deviceLoginStatus(id: string, attemptId: string) {
-    return this.#accounts.deviceLoginStatus(id, attemptId);
-  }
-
-  cancelLogin(id: string, attemptId?: string) {
-    return this.#accounts.cancelLogin(id, attemptId);
-  }
-  submitClaudeCode(id: string, code: string) {
-    return this.#accounts.submitClaudeCode(id, code);
-  }
-  models(engine: EngineId, id?: string) {
-    return this.#accounts.models(engine, id);
-  }
-  validateChoice(engine: EngineId, choice: EngineChoice) {
-    return this.#accounts.validateChoice(engine, choice);
-  }
-  limit(engine: EngineId, id?: string) {
-    return this.#accounts.limit(engine, id);
-  }
-  quota(engine: EngineId, id?: string) {
-    return this.#accounts.quota(engine, id);
+  protected memberEngineBlocked(botSlug: string): boolean {
+    return this.#options.memberEngineBlocked?.(botSlug) === true;
   }
 
   engineFor(botSlug: string, role: EngineRole = 'orchestrator'): EngineId | undefined {
@@ -319,17 +277,6 @@ export class EngineHost {
     if (base === undefined) return undefined;
     const quota = this.quota(base.engine, base.accountId);
     return quota === undefined ? base : { ...base, quota };
-  }
-
-  memberEngineFailure(botSlug: string): EngineRefusal | undefined {
-    return this.#options.memberEngineBlocked?.(botSlug)
-      ? new MemberEnginePolicyRefusal()
-      : undefined;
-  }
-
-  assertMemberEngineAllowed(botSlug: string): void {
-    const refusal = this.memberEngineFailure(botSlug);
-    if (refusal !== undefined) throw refusal;
   }
 
   async releaseBlockedSessions(): Promise<void> {
