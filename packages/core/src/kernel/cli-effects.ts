@@ -257,7 +257,7 @@ export const CLI_EFFECTS = {
   'data-reset-confirm': { effects: destructive, brokerRead: false },
   'data-reset-preview': { effects: read, brokerRead: true },
   'desktop-window-reveal': { effects: write, brokerRead: false },
-  'developer-mode-set': { effects: write, brokerRead: false },
+  'developer-mode-set': { effects: management, brokerRead: false },
   'device-account-pair': { effects: externalSecretManagement, brokerRead: false },
   'device-activity': { effects: write, brokerRead: false },
   'device-approve-key': { effects: management, brokerRead: false },

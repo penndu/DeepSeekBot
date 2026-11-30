@@ -157,6 +157,7 @@ describe('Tob CLI operations use existing Channel approval', () => {
         patch: { assignmentConcurrencyLimit: 3, showApprovalReviewSessions: true },
       },
     ],
+    [{ command: 'developer-mode-set', patch: { argv: ['developer-mode-set', '--enabled'] } }],
     [{ patch: { argv: ['settings-set', 'botharness-client', '--patch-stdin'] } }],
     [{ patch: { argv: ['settings-set', '--patch-stdin', ' botharness-client'] } }],
   ])('asks the Human for %j even with Full Access and a Reviewer', async (change) => {
