@@ -2528,12 +2528,15 @@ Retained attachment migration writes `attachment-migration` entries correlated b
 
 ```bash
 deepseekbot doctor [--offline] [--home <DSH_HOME>]
+deepseekbot database-check [--home <DSH_HOME>]
 deepseekbot diagnostic-logs [--kind all|error|perf|action] [--since <ms>] [--limit 1-1000] [--offline] [--home <DSH_HOME>]
 deepseekbot diagnostic-logs-export --out logs.zip [--hours 1-168] [--offline] [--home <DSH_HOME>]
 printf '%s' '{"version":1,"session":"agent-qa-0001","entries":[{"ts":1780000000000,"category":"action","level":"info","code":"click","fields":{"label":"Send"}}]}' | deepseekbot diagnostic-log-record
 ```
 
 `doctor` is the first command to run when something is wrong. It returns one report: `ok`, `versions` (Tobs, DSH, Node, OS), and `checks` with `ok`, `warn`, `fail` or `skip` for the DSH home, the Host, the Tobs plugin (a Host that answers without the plugin's routes reports `plugin-not-loaded`), the last release or plugin update (phase, failure reason, diagnostic and `logPath`; needs the Host), the log itself, and the errors of the last 24 hours grouped by code with counts. It also returns `next` commands and a `guide` for coding agents: read the failing checks first, never delete or edit DSH home data, ask the Human before restarting or reinstalling, and export the log for a prefilled bug report when a fix is out of reach. When the Host is down, not configured, or the plugin did not load, `doctor` reads `$DSH_HOME/botharness/logs.db` directly and reports `source: "offline"` with the `fallback` reason, so it also works when the app will not open: give a coding agent such as Codex or Claude Code the line `npx -y @botharness/tobs doctor`. Tob runs it when the Human reports a problem.
+
+`database-check` explicitly runs SQLite's full `integrity_check` on a read-only snapshot of the local Profile's Operational Database, including when the Host is unavailable. It uses `--home` or the local DSH home and returns the schema generation and duration. An integrity finding exits nonzero with `integrity-failed`; a missing database reports `database-not-found`. Startup check durations are available through `diagnostic-logs` in the `operational-database` events.
 
 `doctor` also consumes diagnostic completeness: an unavailable primary warns with `log-unavailable` and skips the error count; a missing home retains `not-found`. A readable log with known evidence gaps warns with `partial-evidence`, and any displayed count is only the observed count, with the same completeness metadata.
 

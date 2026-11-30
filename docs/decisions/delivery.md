@@ -123,9 +123,14 @@ Every Candidate Commit is treated as untrusted, including commits written by our
 - Linux jobs run in a fresh container that is discarded afterwards. Jobs after install also run without network. They run as the gate's own unprivileged user. The gate clone's refs and objects are mounted read-only.
 - Windows and macOS jobs run as a dedicated CI user, separate from development lanes.
 - The checks a Candidate Commit runs come from the Candidate Commit, as in any CI. A PR could weaken its own lint or test scripts. That is why changes to the verification definitions are human merge guardrail paths: the gate itself, the CI Plan, and merge policy (the `oneWayDoor` areas in `scripts/ci-plan.mjs`). A PR that touches them never passes the gate and lands only through Vain. The verification definitions themselves are guardrail paths too:
-  - the `scripts` field of `package.json` (dependency changes don't count);
-  - lint, format and typecheck configuration (`.oxlintrc*`, `.oxfmtrc*`, `tsconfig*.json`, check baselines, `scripts/lint-rules/**`, `scripts/guardrails.json`);
-  - every script the lint, format and typecheck chains run, with its relative imports, traced from `main`'s `package.json`.
+  - every `package.json`, at any depth, except for descriptive fields such as `version` and `description`;
+  - every dependency input (lockfile, workspace file, `patches/`, `.npmrc`). A dependency can replace a check's tool, for example by shipping a command named `tsc`;
+  - lint, format and typecheck configuration and ignore files at any depth, check baselines, `scripts/lint-rules/**` and `scripts/guardrails.json`;
+  - every file the lint, format and typecheck chains execute, and every policy data file they read. These come from a checked-in inventory, `scripts/gate/verifier-inventory.json`, plus a static trace of the chains and their imports. The gate reads both from `main`. The inventory includes product code that a check executes, such as the migrations that the table-owner check replays.
+
+  Two files are records rather than policy: `scripts/cli-ui-inventory.json` and `scripts/verification-inventory.json`. Ordinary feature work must edit them, so the gate lets them through and review judges them.
+
+  The trace fails closed. If the chains on `main` contain a command, import or dynamic import the gate can't resolve, or the inventory can't be read, the gate drops every PR until `main` is fixed. `node scripts/gate/verifier-inventory.mjs --check` runs the real chains with file reads, module loads and child processes recorded, and fails if they use anything the inventory doesn't list. The same check runs as a test. It can't see inside the native `oxlint`, `oxfmt` and `tsc` programs, so their configuration is covered by file-name patterns. Those patterns come from running the gate's own jobs under `strace` in the gate image. That run showed that the tools also look for `oxlint-suppressions.json`, `.pnp.cjs` and `package.yaml`. A new file that would be loaded in place of an executed one, such as a `.js` file next to an executed `.ts` file, is guarded too.
 
   Without this, a PR could relax a check and then pass the relaxed check. The gate classifies those paths with its own trusted copy of the rules, not the Candidate Commit's copy.
 
@@ -135,9 +140,9 @@ Every Candidate Commit is treated as untrusted, including commits written by our
 - The coordinator records a landing only after it confirms that GitHub's `main` contains the Candidate Commit. A lost receipt is reconciled the same way. Delegated Landing pushes with a lease on the verified base, so it fails if `main` moved.
 - Checks that need credentials, such as live-model scenarios, run only on commits already on `main`, in Post-merge Verification. The exception is Pre-merge Evidence (ADR-0392): it runs a reviewed PR head in a separate trusted environment with a budget-capped key, never inside a Merge Gate container.
 
-Why: agents can be prompt-injected, so the boundary belongs around access and actions, not around a model's instructions. Under the stopgap, PR code ran on a developer machine next to a live model key and other lanes' Hosts.
+Why: agents can be prompt-injected, so the boundary belongs around access and actions, not around a model's instructions. Under the stopgap, PR code ran on a developer machine next to a live model key and other lanes' Hosts. In a sample of 250 merges, guarding dependency changes added 2 PRs to the ones only Vain can land.
 
-Enforced by: not yet enforced.
+Enforced by: `scripts/gate/verifier.mjs`, `scripts/test/gate-merge-gate.test.mjs` and `scripts/test/gate-verifier-inventory.test.mjs`.
 
 ## A dedicated GitHub App is the Gate Identity
 
