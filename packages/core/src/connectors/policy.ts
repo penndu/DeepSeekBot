@@ -1,7 +1,12 @@
 import { createHash } from 'node:crypto';
 
 import { COMPOSIO_EXECUTE_TOOL, composioBatchSlugs } from '../kernel/composio-tool-effects.js';
-import { COMPOSIO_READ_SERVICES, composioRead } from './composio-reads.js';
+import {
+  COMPOSIO_READS,
+  COMPOSIO_READ_SERVICES,
+  composioRead,
+  composioWriteArgument,
+} from './composio-reads.js';
 import type { ConnectorAccess } from './store.js';
 
 export const CONNECTOR_TOOLS: ReadonlySet<string> = new Set([
@@ -86,10 +91,15 @@ function namedCalls(name: string, args: unknown): NamedCall[] | undefined {
 
 const CHOOSE_WRITE = 'Tell the user; do not request Write access unless the user chooses it.';
 
-function writeDenial(slug: string, service: string, shown: string): string {
-  return COMPOSIO_READ_SERVICES.has(service)
-    ? `${slug} counts as a write, and ${shown} is read-only for this Bot. ${CHOOSE_WRITE}`
-    : `${slug} cannot run: ${noReviewedReads(service)}`;
+function writeDenial(slug: string, input: unknown, service: string, shown: string): string {
+  if (!COMPOSIO_READ_SERVICES.has(service))
+    return `${slug} cannot run: ${noReviewedReads(service)}`;
+  const argument = COMPOSIO_READS.has(slug) ? composioWriteArgument(slug, input) : undefined;
+  const because =
+    argument === undefined
+      ? ''
+      : ` with its argument ${JSON.stringify(argument.slice(0, ENTRY_KEY_SHOWN))}`;
+  return `${slug} counts as a write${because}, and ${shown} is read-only for this Bot. ${CHOOSE_WRITE}`;
 }
 
 export function noReviewedReads(app: string): string {
@@ -192,7 +202,7 @@ export function composioCallAccounts(
       if (service === undefined || account === undefined)
         throw new Error(`Select a single granted App connection account for ${slug}.`);
       if (account.access === 'read' && !composioRead(slug, input))
-        throw new Error(writeDenial(slug, service, account.label));
+        throw new Error(writeDenial(slug, input, service, account.label));
       return account.accountId;
     }),
   );
@@ -221,7 +231,7 @@ export function connectorToolDenial(
     if (service === undefined)
       return `${slug} belongs to an App connection this Bot was not granted; ask the Owner to grant it in the Bot settings.`;
     if (access[service] === 'read' && !composioRead(slug, input))
-      return writeDenial(slug, service, service);
+      return writeDenial(slug, input, service, service);
   }
   return undefined;
 }

@@ -325,6 +325,47 @@ describe('Composio read classification', () => {
     );
   });
 
+  it('reads the off values Trello documents as text', () => {
+    for (const [slug, name, off] of [
+      ['TRELLO_GET_BOARDS_BY_ID_BOARD', 'myPrefs', 'false'],
+      ['TRELLO_GET_MEMBERS_BY_ID_MEMBER', 'tokens', 'none'],
+    ] as const) {
+      expect(composioRead(slug, { [name]: off })).toBe(true);
+      expect(composioRead(slug, { [name]: false })).toBe(true);
+      for (const value of [off.toUpperCase(), ` ${off}`, [off], 'true', 'all', '', null, 0])
+        expect(composioRead(slug, { [name]: value }), JSON.stringify(value)).toBe(false);
+    }
+  });
+
+  it('names the argument that made a read a write', () => {
+    const refusal = (slug: string, input: unknown) => {
+      const service = serviceOf(slug);
+      const batch = { tools: [{ tool_slug: slug, arguments: input }] };
+      const text = connectorToolDenial(BATCH, batch, { [service]: 'read' });
+      const account = { accountId: 'a', service, label: 'Work', externalId: 'ca_a' };
+      const named = text?.match(/argument ("[^"]*")/u)?.[1];
+      if (named !== undefined)
+        expect(() => composioCallAccounts(BATCH, batch, [{ ...account, access: 'read' }])).toThrow(
+          named,
+        );
+      return text;
+    };
+    expect(refusal('JIRA_GET_ISSUE', { issue_id_or_key: 'A-1', updateHistory: true })).toContain(
+      'JIRA_GET_ISSUE counts as a write with its argument "updateHistory", and jira is read-only',
+    );
+    expect(refusal('TRELLO_GET_BOARDS_BY_ID_BOARD', { idBoard: 'a/b' })).toContain(
+      'with its argument "idBoard"',
+    );
+    expect(refusal('TRELLO_GET_BOARDS_BY_ID_BOARD', '{}')).toContain(
+      'with its argument "arguments"',
+    );
+    expect(
+      refusal('JIRA_GET_ISSUE', { [`update_history${'_'.repeat(500)}`]: 1 })!.length,
+    ).toBeLessThan(300);
+    for (const slug of ['JIRA_CREATE_ISSUE', 'JIRA_LIST_WEBHOOKS'])
+      expect(refusal(slug, { update_history: true })).toContain(`${slug} counts as a write, and`);
+  });
+
   it('reads a Jira issue that leaves the recent list alone', () => {
     for (const input of [{}, { update_history: false }, { issue_id_or_key: 'A-1' }, undefined])
       expect(composioRead('JIRA_GET_ISSUE', input)).toBe(true);

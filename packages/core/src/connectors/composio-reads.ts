@@ -511,7 +511,7 @@ const ANY = 'any';
 const LINK = 'link';
 
 export const COMPOSIO_WRITE_ARGUMENTS: Readonly<
-  Record<string, Readonly<Record<string, typeof ANY | typeof LINK>>>
+  Record<string, Readonly<Record<string, typeof ANY | typeof LINK | readonly string[]>>>
 > = {
   ASANA_GET_TASK_ATTACHMENTS: { opt_fields: ANY },
   DROPBOX_SEARCH_FILE_OR_FOLDER: { 'Dropbox-API-Select-User': ANY },
@@ -532,26 +532,30 @@ export const COMPOSIO_WRITE_ARGUMENTS: Readonly<
   OUTLOOK_LIST_CONTACTS_DELTA: { skip_token: LINK, delta_token: LINK },
   OUTLOOK_LIST_CONTACT_FOLDERS_DELTA: { skiptoken: LINK, deltatoken: LINK },
   OUTLOOK_LIST_MAIL_FOLDERS_DELTA: { skiptoken: LINK, deltatoken: LINK },
-  TRELLO_GET_BOARDS_BY_ID_BOARD: { myPrefs: ANY },
-  TRELLO_GET_MEMBERS_BY_ID_MEMBER: { tokens: ANY },
+  TRELLO_GET_BOARDS_BY_ID_BOARD: { myPrefs: ['false'] },
+  TRELLO_GET_MEMBERS_BY_ID_MEMBER: { tokens: ['none'] },
 };
 
 const BARE_TOKEN = /^[\w.~+=-]+$/u;
 
-export function composioRead(slug: string, input: unknown): boolean {
-  if (!COMPOSIO_READS.has(slug)) return false;
+export function composioWriteArgument(slug: string, input: unknown): string | undefined {
   const named = Object.hasOwn(COMPOSIO_WRITE_ARGUMENTS, slug)
     ? COMPOSIO_WRITE_ARGUMENTS[slug]
     : undefined;
-  if (input === undefined) return true;
+  if (input === undefined) return undefined;
   if (typeof input !== 'object' || input === null || Array.isArray(input))
-    return named === undefined && !hasPathRule(slug);
-  if (pathArgument(slug, input) !== undefined) return false;
-  if (named === undefined) return true;
+    return named === undefined && !hasPathRule(slug) ? undefined : 'arguments';
+  const path = pathArgument(slug, input);
+  if (path !== undefined || named === undefined) return path;
   const kinds = new Map(Object.entries(named).map(([name, kind]) => [foldedName(name), kind]));
-  return Object.entries(input).every(([name, value]) => {
+  return Object.entries(input).find(([name, value]) => {
     const kind = kinds.get(foldedName(name));
-    if (kind === undefined || value === false) return true;
-    return kind === LINK && typeof value === 'string' && BARE_TOKEN.test(value);
-  });
+    if (kind === undefined || value === false) return false;
+    if (kind === ANY || typeof value !== 'string') return true;
+    return kind === LINK ? !BARE_TOKEN.test(value) : !kind.includes(value);
+  })?.[0];
+}
+
+export function composioRead(slug: string, input: unknown): boolean {
+  return COMPOSIO_READS.has(slug) && composioWriteArgument(slug, input) === undefined;
 }
