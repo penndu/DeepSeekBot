@@ -1,6 +1,5 @@
 import {
   Box,
-  CircularProgressIndicator,
   Column,
   Host,
   Icon,
@@ -18,11 +17,12 @@ import {
   size,
   toggleable,
 } from '@expo/ui/jetpack-compose/modifiers';
-import { View } from 'react-native';
+import { View, useWindowDimensions } from 'react-native';
 
 import { settingsColors } from '../design/controls';
 import { useDesignTheme } from '../design/theme';
-import { loadingIndicator, space } from '../design/tokens';
+import { space } from '../design/tokens';
+import { InlineLoadingIndicator } from './inline-loading-indicator.android';
 import { ROW_ICON_SOURCES } from './row-icon-source.android';
 import { useSheetGroupFill } from './sheet-group-fill';
 import {
@@ -51,14 +51,7 @@ function TrailingControl({ control }: { control: SettingsRowControl }) {
         </Row>
       );
     case 'busy':
-      return (
-        <CircularProgressIndicator
-          color={theme.color.accent}
-          strokeWidth={loadingIndicator.controlStroke}
-          strokeCap="round"
-          modifiers={[size(loadingIndicator.control, loadingIndicator.control)]}
-        />
-      );
+      return <InlineLoadingIndicator />;
     case 'chevron':
       return <Icon source={ROW_ICON_SOURCES.chevron} size={ICON} />;
     case 'add':
@@ -93,7 +86,20 @@ export function SettingsListItem(props: SettingsRowProps) {
   const fill = selected === true ? colors.selected : group.fill;
   const control: SettingsRowControl | undefined =
     props.control ?? (disclosure && trailing === undefined ? { kind: 'chevron' } : undefined);
-  const below = valueBelowTitle(control, theme.fontScale > 1) ? control : undefined;
+  const { width } = useWindowDimensions();
+  const room =
+    width -
+    space.x5 * 4 -
+    (icon === undefined && leading === undefined ? 0 : ICON + space.x5) -
+    (ICON + space.x5 + space.x2);
+  const below = valueBelowTitle(control, theme.fontScale > 1, {
+    title,
+    room,
+    titleSize: theme.type.title.size,
+    valueSize: theme.type.body.size,
+  })
+    ? control
+    : undefined;
   const end: SettingsRowControl | undefined =
     below === undefined ? control : below.chevron === true ? { kind: 'chevron' } : undefined;
   const toggle = control?.kind === 'switch' ? control : undefined;
