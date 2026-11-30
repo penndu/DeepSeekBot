@@ -224,10 +224,13 @@ export function runJob({ job, dir, runId, runner, image, logDir, gitMounts, stor
     };
     child.stdout.on('data', collect);
     child.stderr.on('data', collect);
-    const timer = setTimeout(() => {
-      timedOut = true;
+    const stop = () => {
       if (runner === 'docker') stopContainer(name);
       child.kill('SIGKILL');
+    };
+    const timer = setTimeout(() => {
+      timedOut = true;
+      stop();
     }, job.timeoutMs);
     let finished = false;
     const finish = (exit, failure) => {
@@ -245,7 +248,31 @@ export function runJob({ job, dir, runId, runner, image, logDir, gitMounts, stor
         log,
       });
     };
+    sink.on('error', (error) => {
+      stop();
+      finish(125, `The job log can't be written: ${error.message}`);
+    });
     child.once('error', (error) => finish(127, error.message));
     child.once('close', (code, signal) => finish(code ?? (signal ? 137 : 1)));
   });
+}
+
+function docker(...args) {
+  return execFileSync('docker', args, {
+    encoding: 'utf8',
+    stdio: ['ignore', 'pipe', 'pipe'],
+    windowsHide: true,
+  });
+}
+
+export function removeRunContainers(runId, run = docker) {
+  const list = () =>
+    run('ps', '-aq', '--filter', `name=gate-${runId}-`).split('\n').filter(Boolean);
+  const found = list();
+  if (found.length === 0) return;
+  try {
+    run('rm', '--force', ...found);
+  } catch (error) {
+    if (list().length > 0) throw error;
+  }
 }

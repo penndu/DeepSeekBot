@@ -13,7 +13,7 @@ import {
   removeWorktree,
   worktreeGitMounts,
 } from './candidate.mjs';
-import { runJob, splitScriptJob, THIN_GATE_JOBS } from './jobs.mjs';
+import { removeRunContainers, runJob, splitScriptJob, THIN_GATE_JOBS } from './jobs.mjs';
 import {
   entryFor,
   foldEntries,
@@ -113,6 +113,7 @@ export function createGate({
   fetchToken,
   storeDir,
   humanArea = () => undefined,
+  reclaimContainers = removeRunContainers,
   now = () => new Date(),
 }) {
   const entries = (pr) => foldEntries(ledger.events(pr));
@@ -344,19 +345,7 @@ export function createGate({
   }
 
   function reclaimRun(runId) {
-    if (runner === 'docker') {
-      try {
-        const ids = execFileSync('docker', ['ps', '-aq', '--filter', `name=gate-${runId}-`], {
-          encoding: 'utf8',
-          windowsHide: true,
-        })
-          .split('\n')
-          .filter(Boolean);
-        if (ids.length > 0) {
-          execFileSync('docker', ['rm', '--force', ...ids], { stdio: 'ignore', windowsHide: true });
-        }
-      } catch {}
-    }
+    if (runner === 'docker') reclaimContainers(runId);
     for (const path of [join(workDir, runId), join(workDir, `${runId}-store`)]) {
       rmSync(path, { recursive: true, force: true });
     }

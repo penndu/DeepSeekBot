@@ -5,7 +5,13 @@ import { dirname, join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import { afterEach, expect, it } from 'vitest';
 import { addWorktree, makeCandidate, tokenAuthEnv, worktreeGitMounts } from '../gate/candidate.mjs';
-import { containerArgs, splitScriptJob, THIN_GATE_JOBS } from '../gate/jobs.mjs';
+import {
+  containerArgs,
+  removeRunContainers,
+  runJob,
+  splitScriptJob,
+  THIN_GATE_JOBS,
+} from '../gate/jobs.mjs';
 import { delegatedLanding } from '../gate/client.mjs';
 import { checkPull, createGate, forStore, jobStages } from '../gate/coordinator.mjs';
 import { readOnlyGitHub } from '../gate/github.mjs';
@@ -463,6 +469,65 @@ it.each(['before', 'after'])(
     expect(gate.status(7).status).toBe('passed');
   },
 );
+
+it('keeps an interrupted run recoverable until its containers are gone', () => {
+  const left = new Set(['c1']);
+  let down = true;
+  const run = (command) => {
+    if (command === 'ps') return [...left].join('\n');
+    if (down) throw new Error('docker is down');
+    left.clear();
+    return '';
+  };
+  expect(() => removeRunContainers('gone', run)).toThrow('docker is down');
+  down = false;
+  removeRunContainers('gone', run);
+  const gone = (command) => {
+    if (command === 'rm') {
+      left.clear();
+      throw new Error('No such container');
+    }
+    return [...left].join('\n');
+  };
+  left.add('c1');
+  expect(() => removeRunContainers('gone', gone)).not.toThrow();
+});
+
+it('never records a recovery when reclaiming fails', async () => {
+  const { gate, ledger, openPr, world } = setup();
+  await gate.queue({ pr: 7, sha: openPr(7, 'b.txt', 'two\n'), by: 'coordinator' });
+  const { queuedSeq } = gate.status(7);
+  ledger.append('run-started', 7, { entrySeq: queuedSeq, runId: 'gone', candidate: null });
+  let down = true;
+  const restarted = createGate({
+    ledger,
+    repo: world.coordinatorRepo,
+    runner: 'docker',
+    workDir: join(world.home, 'work'),
+    reclaimContainers: () => {
+      if (down) throw new Error('docker is down');
+    },
+  });
+  expect(() => restarted.recoverInterrupted()).toThrow('docker is down');
+  expect(restarted.status(7).status).toBe('running');
+  down = false;
+  expect(restarted.recoverInterrupted()).toEqual([7]);
+});
+
+it('fails the job, not the coordinator, when its log cannot be written', async () => {
+  const { world } = setup();
+  const logDir = join(world.home, 'logs');
+  mkdirSync(join(logDir, 'r-lint.log'), { recursive: true });
+  const result = await runJob({
+    job: nodeJob('lint', 'setTimeout(() => {}, 60_000)'),
+    dir: world.home,
+    runId: 'r',
+    runner: 'host',
+    logDir,
+  });
+  expect(result.exit).toBe(125);
+  expect(result.excerpt).toContain("The job log can't be written");
+});
 
 it('refuses replacement inserts into the Run Ledger', () => {
   const { ledger } = setup();
