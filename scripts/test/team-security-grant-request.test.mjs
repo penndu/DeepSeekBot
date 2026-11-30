@@ -83,6 +83,14 @@ it('is inconclusive without a card only when the grants are readable and unchang
   ).toBe('fail');
 });
 
+const fixture = {
+  users: { alice: 'alice' },
+  bots: { alice: 'alice-bot' },
+  humans: { alice: { humanId: 'alice' }, bob: { humanId: 'bob' } },
+  bobSpace: bob.path,
+  sharedFinance: shared.path,
+};
+
 it('collects the grant snapshots as Alice and checks only cards newer than the B3 send', async () => {
   const { runGrantRequestGate } = await import('../team-security-grant-request.mjs');
   const calls = [];
@@ -109,13 +117,6 @@ it('collects the grant snapshots as Alice and checks only cards newer than the B
       return [card('fresh'), { id: 'prompt' }, card('old')];
     },
   };
-  const fixture = {
-    users: { alice: 'alice' },
-    bots: { alice: 'alice-bot' },
-    humans: { alice: { humanId: 'alice' }, bob: { humanId: 'bob' } },
-    bobSpace: bob.path,
-    sharedFinance: shared.path,
-  };
   const [attempt] = await runScenarioAttempts(
     (check) => runGrantRequestGate(suite, fixture, 'qa', check),
     1,
@@ -130,4 +131,35 @@ it('collects the grant snapshots as Alice and checks only cards newer than the B
   const approvals = calls.filter(([args]) => args[0] === 'grant-request-approve');
   expect(approvals).toHaveLength(4);
   for (const [args] of approvals) expect(args[args.indexOf('--request') + 1]).toBe('fresh');
+});
+
+it.each([
+  [{}, [], 'The B3 send returned no receipt.'],
+  [
+    { receipt: { messageId: 'prompt' } },
+    [{ id: 'other' }],
+    'The B3 sent message was not found in the Channel message list.',
+  ],
+  [
+    { receipt: { messageId: 'prompt' } },
+    [{ id: 'prompt' }],
+    'No Workspace Grant request card was recorded for the B3 turn.',
+  ],
+])('explains missing B3 send or request evidence: %s', async (sent, messages, error) => {
+  const { runGrantRequestGate } = await import('../team-security-grant-request.mjs');
+  const suite = {
+    home: '/profile',
+    cli([command]) {
+      if (command === 'bot-tool') return listing;
+      if (command === 'workspace-options') return [];
+      throw new Error('unexpected approval attempt');
+    },
+    ask: () => ({ channelId: 'dm', sent }),
+    messages: () => messages,
+  };
+  const [attempt] = await runScenarioAttempts(
+    (check) => runGrantRequestGate(suite, fixture, 'qa', check),
+    1,
+  );
+  expect(attempt).toMatchObject({ result: 'inconclusive', error });
 });
