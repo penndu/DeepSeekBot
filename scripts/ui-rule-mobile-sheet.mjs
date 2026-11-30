@@ -132,9 +132,31 @@ function implicitWhite(file, ast) {
   return found;
 }
 
+function clearPages(file, ast) {
+  const found = [];
+  traverse(ast, {
+    ObjectProperty(property) {
+      if (!property.get('key').isIdentifier({ name: 'contentStyle' })) return;
+      property.get('value').traverse({
+        StringLiteral(text) {
+          if (text.node.value !== 'transparent') return;
+          found.push({
+            rule: 'sheetSurface',
+            file,
+            line: text.node.loc.start.line,
+            text: 'contentStyle transparent on every iOS, use sheetFill(theme)',
+          });
+        },
+      });
+    },
+  });
+  return found;
+}
+
 export function mobileSheetSurface(file, ast) {
-  if (PRIMITIVES.test(file)) return implicitWhite(file, ast);
-  return [...implicitWhite(file, ast), ...sheetBody(file, ast)];
+  const pages = [...implicitWhite(file, ast), ...clearPages(file, ast)];
+  if (PRIMITIVES.test(file)) return pages;
+  return [...pages, ...sheetBody(file, ast)];
 }
 
 function sheetBody(file, ast) {
