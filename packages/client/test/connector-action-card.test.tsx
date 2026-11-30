@@ -142,7 +142,7 @@ describe('connector action card', () => {
     }
   });
 
-  it('counts hidden recipients and actions and expands them', async () => {
+  it('shows every recipient and counts folded actions', async () => {
     const people = Array.from({ length: 8 }, (_, index) => `p${index}@example.com`);
     const summary: ConnectorActionSummary = {
       actions: [
@@ -158,10 +158,9 @@ describe('connector action card', () => {
       expect(view.container.querySelector('.bh-tool-approval-sentence')?.textContent).toBe(
         'Run 6 app actions',
       );
-      expect(view.container.textContent).not.toContain('p7@example.com');
-      expect(view.container.textContent).not.toContain('Step 4');
-      await act(async () => view.button('Show 3 more')!.click());
       expect(view.container.textContent).toContain('p7@example.com');
+      expect(view.container.textContent).not.toContain('Step 4');
+      expect(view.button('Show 3 more')).toBeUndefined();
       await act(async () => view.button('Show 2 more')!.click());
       expect(view.container.textContent).toContain('Step 4');
     } finally {

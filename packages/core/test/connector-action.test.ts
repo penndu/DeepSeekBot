@@ -241,6 +241,17 @@ describe('Composio action summaries', () => {
       ]),
       'to',
     );
+    expect(
+      values(
+        composio([
+          {
+            tool_slug: 'GMAIL_SEND_EMAIL',
+            arguments: { recipient_email: { bcc: decoys }, bcc: 'real@example.com' },
+          },
+        ]),
+        'bcc',
+      )?.values[0],
+    ).toBe('real@example.com');
     expect(field?.values[0]).toBe('real@example.com');
     expect(field?.values).toHaveLength(100);
     expect(field?.omitted).toBe(801);
@@ -262,6 +273,21 @@ describe('Composio action summaries', () => {
     expect(values(summary, 'to')?.values).toEqual(['ann@example.com']);
     expect(values(summary, 'bcc')?.values).toEqual(['hidden@example.com', 'second@example.com']);
     expect(values(summary, 'cc')?.values).toEqual(['third@example.com']);
+  });
+
+  it('puts writes before reads, so a read never takes the place of a write', () => {
+    const summary = composio([
+      ...Array.from({ length: 49 }, () => ({ tool_slug: 'GMAIL_LIST_LABELS' })),
+      { tool_slug: 'GMAIL_DELETE_DRAFT' },
+      { tool_slug: 'GMAIL_FETCH_EMAILS' },
+      { tool_slug: 'GOOGLECALENDAR_CREATE_EVENT' },
+    ]);
+    expect(summary?.actions.map(({ action }) => action).slice(0, 3)).toEqual([
+      'Delete draft',
+      'Create event',
+      'List labels',
+    ]);
+    expect(summary?.omitted).toBe(2);
   });
 
   it('lists every action up to the cap and counts the rest', () => {

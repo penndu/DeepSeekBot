@@ -8,7 +8,7 @@ import {
 } from '@botharness/host-protocol/connector-action';
 
 import { composioBatchSlugs } from '../kernel/composio-tool-effects.js';
-import { serviceFor } from './policy.js';
+import { readOnlyTool, serviceFor } from './policy.js';
 
 const ACTION_LIMIT = 50;
 const VALUE_LIMIT = 100;
@@ -141,6 +141,15 @@ function addressKey(name: string): AddressKey | undefined {
     : undefined;
 }
 
+const NESTED_RANK = 3;
+
+function rootRank(name: string): number {
+  const key = addressKey(name);
+  if (key === undefined) return NESTED_RANK;
+  const primary = PRIMARY[key].indexOf(name);
+  return primary < 0 ? 2 : primary;
+}
+
 class Fields {
   readonly #text = new Map<ConnectorActionFieldKey, ConnectorActionField>();
   readonly #people = new Map<AddressKey, { rank: number; value: string }[]>();
@@ -156,7 +165,8 @@ class Fields {
     for (const key of ['hours', 'minutes'] as const) this.#claim(reads, key, input, keys[key]);
     for (const [name, value] of Object.entries(input)) {
       const key = reads.get(name);
-      if (key === undefined || !this.#read(key, value)) this.#walk(name, value, undefined, 0);
+      if (key === undefined || !this.#read(key, value))
+        this.#walk(name, value, undefined, rootRank(name));
     }
   }
 
@@ -187,20 +197,21 @@ class Fields {
     for (const [name, part] of Object.entries(moment))
       if (typeof part === 'string' && MOMENT_NAMES.has(name)) this.text(key, part);
       else if (typeof part === 'string' && ZONE_NAMES.has(name)) this.text('timezone', part);
-      else this.#walk(name, part, undefined, 1);
+      else this.#walk(name, part, undefined, NESTED_RANK);
     return true;
   }
 
-  #walk(name: string, value: unknown, context: AddressKey | undefined, depth: number): void {
+  #walk(name: string, value: unknown, context: AddressKey | undefined, rank: number): void {
     const own = addressKey(name);
     const key = own ?? context;
     const parts = Array.isArray(value) ? value : record(value);
     if (parts !== undefined) {
       if (Object.keys(parts).length === 0) this.other++;
       else if (Array.isArray(parts))
-        for (const part of parts) this.#walk(name, part, context, depth);
+        for (const part of parts) this.#walk(name, part, context, rank);
       else
-        for (const [inner, part] of Object.entries(parts)) this.#walk(inner, part, key, depth + 1);
+        for (const [inner, part] of Object.entries(parts))
+          this.#walk(inner, part, key, (addressKey(inner) ?? key) === key ? rank : NESTED_RANK);
       return;
     }
     const direct = own !== undefined || ADDRESS_NAMES.has(normalized(name));
@@ -212,8 +223,6 @@ class Fields {
       this.other++;
       return;
     }
-    const primary = PRIMARY[key].indexOf(name);
-    const rank = depth > 0 ? 3 : primary < 0 ? 2 : primary;
     const list = this.#people.get(key) ?? [];
     for (const person of people) list.push({ rank, value: person });
     this.#people.set(key, list);
@@ -347,6 +356,15 @@ export interface ComposioActionContext {
   accounts: ReadonlyArray<{ service: string; label: string; externalId?: string | undefined }>;
 }
 
+function writesFirst(slugs: readonly string[], services: readonly string[]) {
+  return slugs
+    .map((slug, index) => {
+      const service = serviceFor(slug, services) ?? slug.split('_', 1)[0]!.toLowerCase();
+      return { slug, index, service, read: readOnlyTool(slug, service) };
+    })
+    .toSorted((left, right) => Number(left.read) - Number(right.read));
+}
+
 export function composioActionSummary(
   args: unknown,
   context: ComposioActionContext,
@@ -355,25 +373,26 @@ export function composioActionSummary(
   const { tools, ...beside } = record(args) ?? {};
   if (slugs === undefined || !Array.isArray(tools)) return undefined;
   return {
-    actions: slugs.slice(0, ACTION_LIMIT).map((slug, index) => {
-      const service = serviceFor(slug, context.services) ?? slug.split('_', 1)[0]!.toLowerCase();
-      const entry = record(tools[index]) ?? {};
-      const input = record(entry['arguments']);
-      const incomplete = Object.hasOwn(entry, 'arguments') && input === undefined;
-      const { tool_slug: _slug, arguments: raw, ...beside } = entry;
-      const fields = new Fields();
-      const accounts = context.accounts.filter((account) => account.service === service);
-      const asked = input?.['account'];
-      const selected = accounts.filter(
-        ({ externalId, label }) => asked === undefined || asked === externalId || asked === label,
-      );
-      const [account] = selected;
-      if (account !== undefined && selected.length === 1) fields.text('account', account.label);
-      if (incomplete) fields.other += leaves(raw);
-      if (Object.keys(beside).length > 0) fields.other += leaves(beside);
-      if (input !== undefined) fields.collect(input, textKeys(slug));
-      return action(slug, service, context.appName(service), fields, incomplete);
-    }),
+    actions: writesFirst(slugs, context.services)
+      .slice(0, ACTION_LIMIT)
+      .map(({ slug, index, service }) => {
+        const entry = record(tools[index]) ?? {};
+        const input = record(entry['arguments']);
+        const incomplete = Object.hasOwn(entry, 'arguments') && input === undefined;
+        const { tool_slug: _slug, arguments: raw, ...beside } = entry;
+        const fields = new Fields();
+        const accounts = context.accounts.filter((account) => account.service === service);
+        const asked = input?.['account'];
+        const selected = accounts.filter(
+          ({ externalId, label }) => asked === undefined || asked === externalId || asked === label,
+        );
+        const [account] = selected;
+        if (account !== undefined && selected.length === 1) fields.text('account', account.label);
+        if (incomplete) fields.other += leaves(raw);
+        if (Object.keys(beside).length > 0) fields.other += leaves(beside);
+        if (input !== undefined) fields.collect(input, textKeys(slug));
+        return action(slug, service, context.appName(service), fields, incomplete);
+      }),
     omitted: Math.max(0, slugs.length - ACTION_LIMIT),
     ...(Object.keys(beside).length === 0 ? {} : { other: leaves(beside) }),
   };

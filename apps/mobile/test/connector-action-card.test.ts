@@ -94,13 +94,12 @@ it('shows what a connector action will do before the buttons and counts what it 
     'p0@example.com',
     'Renewal',
     'Slack · Step 1',
-    t.action.moreInDetails(3),
+    'p7@example.com',
     t.action.moreInDetails(2),
     t.action.other(1),
     t.action.shortened,
   ])
     expect(text).toContain(shown);
-  expect(text).not.toContain('p7@example.com');
   expect(text).not.toContain('Only reads mail');
   expect(button(view, t.allowOnce).disabled).toBe(false);
   await act(async () => button(view, t.details).click());

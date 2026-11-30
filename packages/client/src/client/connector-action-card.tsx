@@ -22,7 +22,6 @@ import { ConnectorLogo } from './features/connectors/logos.js';
 import type { BotHarnessTranslate } from './locale.js';
 
 const ACTIONS_SHOWN = 4;
-const VALUES_SHOWN = 5;
 
 const local = stylex.create({
   title: { display: 'flex', alignItems: 'center', gap: space.x2, minWidth: 0 },
@@ -71,18 +70,13 @@ function MoreButton({
 }
 
 function ActionRow({ row, t }: { row: ConnectorActionRow; t: BotHarnessTranslate }): ReactElement {
-  const [all, setAll] = useState(false);
-  const shown = all ? row.values : row.values.slice(0, VALUES_SHOWN);
   return (
     <RequestDetail label={t(`approval.action.field.${row.key}`)}>
-      {shown.map((value, index) => (
+      {row.values.map((value, index) => (
         <bdi key={index} {...stylex.props(styles.preview, local.value)}>
           {value}
         </bdi>
       ))}
-      {shown.length === row.values.length ? null : (
-        <MoreButton count={row.values.length - shown.length} onClick={() => setAll(true)} t={t} />
-      )}
       {row.omitted === 0 ? null : (
         <span {...stylex.props(styles.preview)}>
           {t('approval.action.inFullCall', { count: String(row.omitted) })}

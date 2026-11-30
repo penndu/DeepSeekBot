@@ -13,7 +13,6 @@ import {
 import { locale, t } from '../strings';
 
 const ACTIONS_SHOWN = 3;
-const VALUES_SHOWN = 5;
 
 export interface ConnectorActionLine {
   key: string;
@@ -42,19 +41,14 @@ export function connectorActionLines(
   return [
     ...actions.flatMap((action, index): ConnectorActionLine[] => [
       ...(titled ? [{ key: `${index}-title`, value: actionTitle(action) }] : []),
-      ...connectorActionRows(action, locale).map((row) => {
-        const values = full ? row.values : row.values.slice(0, VALUES_SHOWN);
-        const rest = row.values.length - values.length;
-        return {
-          key: `${index}-${row.key}`,
-          label: t.action.field[row.key],
-          value: [
-            ...values,
-            ...(rest === 0 ? [] : [t.action.moreInDetails(rest)]),
-            ...(row.omitted === 0 ? [] : [t.action.inFullCall(row.omitted)]),
-          ].join('\n'),
-        };
-      }),
+      ...connectorActionRows(action, locale).map((row) => ({
+        key: `${index}-${row.key}`,
+        label: t.action.field[row.key],
+        value: [
+          ...row.values,
+          ...(row.omitted === 0 ? [] : [t.action.inFullCall(row.omitted)]),
+        ].join('\n'),
+      })),
     ]),
     ...(folded === 0 ? [] : [{ key: 'folded', value: t.action.moreInDetails(folded) }]),
     ...(summary.omitted === 0
