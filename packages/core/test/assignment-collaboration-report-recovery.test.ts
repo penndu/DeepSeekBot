@@ -6,7 +6,7 @@ import { createChannelStore } from '../src/channels/store.js';
 import { attachOperationalModule, mountOperationalDatabase } from '../src/database/owner.js';
 import { BOT_HARNESS_SCHEMA_PLAN } from '../src/database/schema-plan.js';
 import { createBotAttentionQuery } from '../src/runtime/attention.js';
-import { createBotSourcePolicyStore } from '../src/runtime/source-policy.js';
+import { createBotSourcePolicyStore } from '../src/channels/bot-source-policy-store.js';
 import { createHumanAttentionDecisions } from '../src/features/activity/human-attention-decisions.js';
 import { createHumanAttentionQuery } from '../src/features/activity/human-attention-query.js';
 import { createBotRuntime } from '../src/core.js';

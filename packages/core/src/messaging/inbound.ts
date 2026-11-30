@@ -7,7 +7,7 @@ import { createImCommandExecutor, type ImCommandServices } from './im-commands.j
 import type { ChannelMessageCommit, ChannelStore } from '../channels/store.js';
 import type { DatabaseSync } from 'node:sqlite';
 import { OperationalDatabaseError, type OperationalDatabaseModulePort } from '../database/owner.js';
-import type { BotSourcePolicyStore } from '../runtime/source-policy.js';
+import type { BotSourcePolicyStore } from '../channels/bot-source-policy-store.js';
 import type { MessagingGrant } from './outbound.js';
 import { MessagingError, type MessagingInboundEvent, type MessagingProvider } from './provider.js';
 import type { InboundMessaging } from './inbound-types.js';
