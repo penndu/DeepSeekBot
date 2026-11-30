@@ -7,6 +7,7 @@ import { delegatedLanding, gateClient, GateClientError, waitFor } from './client
 import { classify } from '../ci-plan.mjs';
 import { createGate } from './coordinator.mjs';
 import { readOnlyGitHub } from './github.mjs';
+import { removeStrayContainers } from './jobs.mjs';
 import { openLedger } from './ledger.mjs';
 import { latestRun } from './queue.mjs';
 import { createGateServer, workLoop } from './server.mjs';
@@ -75,6 +76,7 @@ async function serve(configFile) {
     humanArea: (path) => classify(path)?.oneWayDoor,
   });
   const report = (error) => process.stderr.write(`${error.stack}\n`);
+  if ((config.runner ?? 'docker') === 'docker') removeStrayContainers();
   const recovered = gate.recoverInterrupted();
   if (recovered.length > 0)
     process.stdout.write(`Re-queued interrupted runs: ${recovered.join(', ')}\n`);

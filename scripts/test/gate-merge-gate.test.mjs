@@ -8,6 +8,7 @@ import { addWorktree, makeCandidate, tokenAuthEnv, worktreeGitMounts } from '../
 import {
   containerArgs,
   removeRunContainers,
+  removeStrayContainers,
   runJob,
   splitScriptJob,
   THIN_GATE_JOBS,
@@ -490,6 +491,20 @@ it('keeps an interrupted run recoverable until its containers are gone', () => {
   };
   left.add('c1');
   expect(() => removeRunContainers('gone', gone)).not.toThrow();
+});
+
+it('removes containers of any earlier run on start, finished or not', () => {
+  const calls = [];
+  const left = new Set(['orphan']);
+  removeStrayContainers((...args) => {
+    calls.push(args);
+    if (args[0] === 'rm') left.clear();
+    return [...left].join('\n');
+  });
+  expect(calls).toEqual([
+    ['ps', '-aq', '--filter', 'name=^/?gate-[0-9a-f]{8}-'],
+    ['rm', '--force', 'orphan'],
+  ]);
 });
 
 it('never records a recovery when reclaiming fails', async () => {

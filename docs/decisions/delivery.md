@@ -409,7 +409,7 @@ Each machine's `heavy` guard and device reservation ask the coordinator for a Sl
 
 When the coordinator comes back, clients rejoin on their next request, with no manual step.
 
-While the coordinator is down, the Merge Gate stops. On restart, the coordinator reclaims every interrupted run, including one hidden behind a newer queue entry, and re-queues the PR in the same ledger event (ADR-0382). Until then, landing falls back to Vain's admin bypass.
+While the coordinator is down, the Merge Gate stops. On restart, the coordinator reclaims every interrupted run, including one hidden behind a newer queue entry, and re-queues the PR in the same ledger event (ADR-0382). It first removes every job container left by an earlier run, even a finished one. Until then, landing falls back to Vain's admin bypass.
 
 Why:
 
