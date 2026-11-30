@@ -1,7 +1,6 @@
 import { useState, type ComponentProps } from 'react';
 import {
   Button as FilledButton,
-  CircularProgressIndicator,
   FilledTonalButton,
   Host,
   Icon,
@@ -14,16 +13,16 @@ import {
   defaultMinSize,
   fillMaxWidth,
   semantics,
-  size,
   testID,
 } from '@expo/ui/jetpack-compose/modifiers';
 import { useMaterialRoles } from '../design/material-tokens';
 import { useDesignTheme } from '../design/theme';
-import { loadingIndicator, materialButton } from '../design/tokens';
+import { materialButton } from '../design/tokens';
 import { controlCase } from '../platform-copy';
 import { useStrings } from '../strings';
 import type { Button as SharedButton, ButtonSymbol } from './button';
 import { ComposeTreeContext, useComposeTree } from './compose-tree';
+import { InlineLoadingIndicator } from './inline-loading-indicator.android';
 import { Button as PressableButton } from './pressable-button';
 
 export type { ButtonTone } from '../design/controls';
@@ -126,14 +125,7 @@ function NativeButton({
     >
       <Row horizontalArrangement={{ spacedBy: materialButton.iconGap }} verticalAlignment="center">
         {busy ? (
-          <CircularProgressIndicator
-            strokeWidth={loadingIndicator.controlStroke}
-            strokeCap="round"
-            modifiers={[
-              size(materialButton.icon, materialButton.icon),
-              semantics({ contentDescription: t.loading }),
-            ]}
-          />
+          <InlineLoadingIndicator size="label" />
         ) : symbol ? (
           <Icon source={symbols[symbol]} size={materialButton.icon} />
         ) : null}

@@ -1,5 +1,4 @@
 import {
-  CircularProgressIndicator,
   Column,
   DropdownMenu,
   Host,
@@ -32,6 +31,7 @@ import { clampScaledIconSize } from '../design/scaled-icon-size';
 import { cappedTextSize, headerLabelScaleCeiling } from '../design/capped-text';
 import { composeIsland } from '../design/island-compose.android';
 import { materialIconButton, materialMenu, radius, space } from '../design/tokens';
+import { InlineLoadingIndicator } from '../primitives/inline-loading-indicator.android';
 import { MaterialMenuGroup } from '../primitives/material-menu.android';
 import { MenuIcon } from '../primitives/menu-icon';
 import { MorphTitle } from './morph-title.android';
@@ -238,13 +238,7 @@ export function ConversationTopBar({
           )}
         </Column>
         {connectionLabel === undefined ? null : (
-          <CircularProgressIndicator
-            color={theme.color.accent}
-            modifiers={[
-              size(materialIconButton.iconSize, materialIconButton.iconSize),
-              semantics({ contentDescription: connectionLabel }),
-            ]}
-          />
+          <InlineLoadingIndicator accessibilityLabel={connectionLabel} />
         )}
       </Row>
     </Surface>

@@ -1,4 +1,4 @@
-import { Pressable, View } from 'react-native';
+import { Platform, Pressable, View } from 'react-native';
 
 import type { ColorRole } from '../design/resolve-theme';
 import { capsuleRadius } from '../design/large-text-fallback';
@@ -40,7 +40,10 @@ export function StatusChip({
     >
       <DrawerMaterial />
       {busy ? (
-        <LoadingIndicator size="control" color={theme.color.fg} />
+        <LoadingIndicator
+          size="control"
+          color={Platform.OS === 'android' ? theme.color.accentText : theme.color.fg}
+        />
       ) : (
         <View
           accessibilityElementsHidden
