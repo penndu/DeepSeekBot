@@ -194,7 +194,7 @@ export const zh = {
   'approval.ruleActive': '有效',
   'approval.ruleInactive': '已停用',
   'approval.externalCreator':
-    'Lark 创建人：{actor}。每次调用前都会确认对方还在配对中、仍能批准和保存规则；失效后不会自动恢复。',
+    'Lark 创建人：{actor}。每次调用前都会确认对方仍获批准、仍能批准和保存规则；失效后不会自动恢复。',
   'approval.ruleDetails': '查看适用范围',
   'autoApproval.reviewerModel.title': '审批员模型',
   'autoApproval.reviewerModel.description': '替你回答工具审批的模型，默认跟随每个 Bot。',
@@ -407,7 +407,7 @@ export const en = {
   'approvalIm.disabled': 'Off',
   'approvalIm.unavailable': 'Unavailable',
   'approvalIm.hint':
-    'Choose a paired private user authorized to handle approvals. Each tool approval goes here automatically; ordinary conversation reception is configured separately.',
+    'Choose an approved private user allowed to handle approvals. Each tool approval goes here automatically; ordinary conversation reception is configured separately.',
   'approvalIm.refresh': 'Refresh notifications',
   'approvalIm.destination': 'Management DM',
   'approvalIm.off': 'Automatic notifications off',
@@ -571,7 +571,7 @@ export const en = {
   'approval.ruleActive': 'Active',
   'approval.ruleInactive': 'Disabled',
   'approval.externalCreator':
-    'Lark creator: {actor}. Before each call we check they’re still paired and can still approve and save rules; once disabled, the rule doesn’t come back on its own.',
+    'Lark creator: {actor}. Before each call we check they’re still approved and can still approve and save rules; once disabled, the rule doesn’t come back on its own.',
   'approval.ruleDetails': 'View scope',
   'autoApproval.reviewerModel.title': 'Reviewer model',
   'autoApproval.reviewerModel.description':
