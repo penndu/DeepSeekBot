@@ -87,7 +87,7 @@ describe('private content audit client', () => {
     }));
     const page = await loadAuditLog(call, 'a50');
     expect(call).toHaveBeenCalledWith('auditLog', { limit: 50, after: 'a50' }, undefined);
-    expect(page.records.map((row) => row.auditId)).toEqual(['a51']);
+    expect(page.records.map((row) => row.auditId)).toEqual(['a51', 'a52']);
     expect(page.next).toBe('a52');
   });
 
