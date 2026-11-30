@@ -1,3 +1,4 @@
+import { flushSync } from 'react-dom';
 import { setComputerAccess, type ConnectionRpcLike } from './bridge.js';
 import type { ObserveResource } from '../../../core/src/channels/resource-events.js';
 import { cancelled, watchComputerStatus } from './status-live.js';
@@ -20,6 +21,7 @@ import {
   type ReactElement,
   type ReactNode,
 } from 'react';
+import * as stylex from '@stylexjs/stylex';
 import { isExitReport } from './viewer-state.js';
 import { reportViewerEvent, viewerEventText } from './viewer-events.js';
 import {
@@ -38,6 +40,7 @@ import type {} from '@deepseek-ai/dsh-client-ui-settings/client';
 
 import { COMPUTER_SETTINGS_NAMESPACE, type ComputerSettings } from '../settings.js';
 import type { ComputerStorage } from '../provider.js';
+import type { DesktopDriverPreparation } from '../tool/driver.js';
 import {
   ComputerSettingsPrefs,
   ComputerSettingsRows,
@@ -99,6 +102,7 @@ interface ComputerStatusPayload {
   readonly target?: 'local' | 'container' | 'current-desktop';
   resolution?: string;
   readonly provider: string | null;
+  readonly driverPreparation?: DesktopDriverPreparation;
   readonly probe: { readonly available: boolean; readonly detail?: string };
   readonly exportDir?: string;
   readonly status: {
@@ -169,6 +173,12 @@ const terminalStyle: CSSProperties = {
   whiteSpace: 'pre-wrap',
   wordBreak: 'break-all',
 };
+
+const progressStyles = stylex.create({
+  body: { display: 'flex', flexDirection: 'column', gap: space.x3, minWidth: 0 },
+  bar: { width: '100%', height: '6px', margin: 0, accentColor: color.accent },
+  note: { color: color.muted, fontSize: text.metaSize, lineHeight: text.metaLine },
+});
 
 const DESIGN_WIDTH = 1280;
 const DESIGN_HEIGHT = 800;
@@ -252,14 +262,12 @@ function RunningCard({
   t,
   botSlug,
   busy,
-  stopping,
   resolution,
   onStop,
 }: {
   readonly t: ComputerTranslate;
   readonly botSlug: string | undefined;
   readonly busy: boolean;
-  readonly stopping: boolean;
   readonly resolution?: string;
   readonly onStop: () => void;
 }): ReactElement {
@@ -273,7 +281,7 @@ function RunningCard({
       src={VIEWER_SRC}
       design={designOf(resolution)}
       busy={busy}
-      stopping={stopping}
+      stopping={false}
       onStop={onStop}
       footer={<RecentLogs t={t} />}
       onEvent={onEvent}
@@ -285,6 +293,7 @@ export interface ComputerEntryViewProps {
   readonly t: ComputerTranslate;
   readonly state: ComputerState;
   readonly phase?: ComputerPhase;
+  readonly driverPreparation?: DesktopDriverPreparation;
   readonly detail?: string;
   readonly progress?: ComputerProgress;
   readonly runtimeAvailable: boolean;
@@ -308,6 +317,7 @@ export function ComputerEntryView(props: ComputerEntryViewProps): ReactElement {
     t,
     state,
     phase,
+    driverPreparation,
     detail,
     progress,
     runtimeAvailable,
@@ -388,17 +398,26 @@ export function ComputerEntryView(props: ComputerEntryViewProps): ReactElement {
     phase === 'exporting' ||
     phase === 'importing';
 
-  if (state === 'running') {
+  if (state === 'running' && !inProgress) {
+    const preparing = driverPreparation === 'preparing';
     return (
       <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
-        {card(<Tag tone="success">{t('entry.chip.running')}</Tag>, {
-          meta: t('entry.screen.title', { name: botSlug ?? 'PersonaBot' }),
-        })}
+        {card(
+          preparing ? (
+            <Tag tone="info">{t('entry.chip.preparing')}</Tag>
+          ) : (
+            <Tag tone="success">{t('entry.chip.running')}</Tag>
+          ),
+          {
+            meta: preparing
+              ? t('entry.preparing')
+              : t('entry.screen.title', { name: botSlug ?? 'PersonaBot' }),
+          },
+        )}
         <RunningCard
           t={t}
           botSlug={botSlug}
           busy={busy}
-          stopping={phase === 'stopping'}
           {...(resolution === undefined ? {} : { resolution })}
           onStop={onStop}
         />
@@ -407,7 +426,10 @@ export function ComputerEntryView(props: ComputerEntryViewProps): ReactElement {
   }
 
   if (inProgress) {
-    return card(<Tag tone="info">{t(PHASE_LABEL[phase] ?? 'entry.phase.working')}</Tag>, {
+    const stopping = phase === 'stopping';
+    const label = stopping ? t('entry.stopping') : t(PHASE_LABEL[phase] ?? 'entry.phase.working');
+    const output = progress?.text ?? (stopping ? undefined : detail);
+    return card(<Tag tone="info">{label}</Tag>, {
       meta: (
         <span>
           {t('entry.elapsed', { seconds: elapsed })}
@@ -419,36 +441,20 @@ export function ComputerEntryView(props: ComputerEntryViewProps): ReactElement {
         </span>
       ),
       detail: (
-        <div style={{ display: 'flex', flexDirection: 'column', gap: 8, fontSize: 12 }}>
-          <div
-            style={{
-              position: 'relative',
-              overflow: 'hidden',
-              height: 6,
-              borderRadius: 3,
-              background: BH.borderL4,
-            }}
-          >
-            <div
-              style={
-                progress?.percent === undefined
-                  ? {
-                      position: 'absolute',
-                      inset: 0,
-                      background: BH.businessPrimary,
-                    }
-                  : {
-                      position: 'absolute',
-                      left: 0,
-                      top: 0,
-                      bottom: 0,
-                      width: `${String(progress.percent)}%`,
-                      background: BH.businessPrimary,
-                    }
-              }
-            />
-          </div>
-          <div style={terminalStyle}>{progress?.text ?? detail ?? t('entry.wait')}</div>
+        <div {...stylex.props(progressStyles.body)}>
+          <progress
+            {...stylex.props(progressStyles.bar)}
+            aria-label={label}
+            max={100}
+            {...(progress?.percent === undefined ? {} : { value: progress.percent })}
+          />
+          {output === undefined ? (
+            <div {...stylex.props(progressStyles.note)}>
+              {stopping ? t('entry.stopping.detail') : t('entry.wait')}
+            </div>
+          ) : (
+            <div style={terminalStyle}>{output}</div>
+          )}
         </div>
       ),
     });
@@ -684,6 +690,8 @@ function ComputerEntry({
   const [payload, setPayload] = useState<ComputerStatusPayload | undefined>();
   const [error, setError] = useState<string | undefined>();
   const [busy, setBusy] = useState(false);
+  const [stopping, setStopping] = useState(false);
+  const statusReads = useRef({ requested: 0, applied: 0 });
   const [confirming, setConfirming] = useState(false);
   const [approved, setApproved] = useState(
     () => globalThis.sessionStorage?.getItem(APPROVED_KEY) === '1',
@@ -691,25 +699,32 @@ function ComputerEntry({
   const [elapsed, setElapsed] = useState(0);
   const [nowTs, setNowTs] = useState(() => Date.now());
   const refresh = useCallback(async (signal?: AbortSignal) => {
+    const reads = statusReads.current;
+    const revision = ++reads.requested;
     try {
       const next = await requestJson<ComputerStatusPayload>(
         STATUS_ENDPOINT,
         signal === undefined ? undefined : { signal },
       );
-      if (signal?.aborted) return;
+      if (signal?.aborted || revision < reads.applied) return;
+      reads.applied = revision;
       setPayload(next);
       setError(undefined);
     } catch (cause) {
-      if (!cancelled(signal)) setError(String(cause));
+      if (!cancelled(signal) && revision >= reads.applied) setError(String(cause));
     }
   }, []);
 
   const statusResource = useMountedResource<HTMLDivElement>(() => {
     recordViewerOpen(connectionRpc, 'computer');
-    return watchComputerStatus(observeResource, refresh);
-  }, [observeResource, refresh]);
+  }, []);
 
-  const phase = payload?.status.phase;
+  const phase = stopping ? 'stopping' : payload?.status.phase;
+  const waitingForViewer = payload?.status.state === 'running' && phase === 'starting';
+  const statusWatch = useMountedResource<HTMLSpanElement>(
+    () => watchComputerStatus(observeResource, refresh, waitingForViewer),
+    [observeResource, refresh, waitingForViewer],
+  );
   const inProgress =
     phase === 'pulling' ||
     phase === 'starting' ||
@@ -729,7 +744,14 @@ function ComputerEntry({
 
   const act = useCallback(
     async (endpoint: string) => {
+      const stopsViewer = endpoint === STOP_ENDPOINT;
+      const reads = statusReads.current;
+      if (stopsViewer) {
+        reads.applied = reads.requested + 1;
+        flushSync(() => setStopping(true));
+      }
       setBusy(true);
+      let actionError: string | undefined;
       try {
         await requestJson(endpoint, {
           method: 'POST',
@@ -741,12 +763,21 @@ function ComputerEntry({
               : {}),
           }),
         });
-        await refresh();
       } catch (cause) {
-        setError(String(cause));
-      } finally {
-        setBusy(false);
+        actionError = String(cause);
       }
+      if (stopsViewer) {
+        reads.applied = reads.requested + 1;
+        setPayload((current) => {
+          if (current === undefined || actionError !== undefined) return undefined;
+          const { driverPreparation: _driverPreparation, ...rest } = current;
+          return { ...rest, status: { state: 'stopped' } };
+        });
+      }
+      if (stopsViewer || actionError === undefined) await refresh(AbortSignal.timeout(10_000));
+      if (actionError !== undefined) setError(actionError);
+      setBusy(false);
+      setStopping(false);
     },
     [refresh],
   );
@@ -773,6 +804,7 @@ function ComputerEntry({
 
   return (
     <div ref={statusResource} style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+      <span hidden ref={statusWatch} />
       {inProgress ? <span hidden ref={progressResource} /> : null}
       {payload?.target === 'local' || payload?.target === 'current-desktop' ? (
         <LocalComputerStatus
@@ -786,6 +818,9 @@ function ComputerEntry({
           t={t}
           state={payload?.status.state ?? 'absent'}
           {...(phase === undefined ? {} : { phase })}
+          {...(payload?.driverPreparation === undefined
+            ? {}
+            : { driverPreparation: payload.driverPreparation })}
           {...(payload?.status.detail === undefined ? {} : { detail: payload.status.detail })}
           {...(payload?.status.progress === undefined ? {} : { progress: payload.status.progress })}
           runtimeAvailable={payload?.probe.available ?? true}

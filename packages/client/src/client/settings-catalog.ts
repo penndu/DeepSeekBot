@@ -52,12 +52,14 @@ const ENTRIES: readonly SettingsCatalogEntry[] = [
     'human-avatar-set',
     'marketplace-author',
   ]),
-  entry('general', 'settings', 'botSettings.section.general', 'host', ANYONE, [
-    'client-preferences-set',
-    'settings-set',
-    'window-zoom-setup-enable',
-    'onboarding',
-  ]),
+  entry(
+    'general',
+    'settings',
+    'botSettings.section.general',
+    'host',
+    ['any', 'owner'],
+    ['client-preferences-set', 'settings-set', 'window-zoom-setup-enable', 'onboarding'],
+  ),
   entry(
     'model-providers',
     'server',
@@ -71,7 +73,7 @@ const ENTRIES: readonly SettingsCatalogEntry[] = [
     'cpu',
     'botSettings.section.models',
     'host',
-    ['any', 'owner'],
+    ['models.configure', 'models.configure'],
     ['loadout-default-set', 'idle-compaction-set', 'compaction-threshold-set', 'settings-set'],
   ),
   entry(
@@ -105,6 +107,7 @@ const ENTRIES: readonly SettingsCatalogEntry[] = [
     'im-apps',
     'im-bind',
     'messaging-defaults-set',
+    'settings-set',
   ]),
   entry('computer', 'monitor', 'botSettings.section.computer', 'host', OWNER, [
     'computer-target',
@@ -121,7 +124,11 @@ const ENTRIES: readonly SettingsCatalogEntry[] = [
     'device-offer',
     'relationships',
   ]),
-  entry('data-privacy', 'lock', 'botSettings.section.dataPrivacy', 'host', OWNER, [
+  entry('usage', 'gauge', 'botSettings.section.usage', 'host', OWNER, [
+    'overview-usage',
+    'overview-memory',
+  ]),
+  entry('data-privacy', 'archive', 'botSettings.section.dataPrivacy', 'host', OWNER, [
     'profile-backup-export',
     'telemetry-set',
     'storage-usage',
@@ -136,11 +143,14 @@ const ENTRIES: readonly SettingsCatalogEntry[] = [
     'release-check',
     'plugin-check',
   ]),
-  entry('environment-models', 'cpu', 'remoteHosts.settings.models', 'host', OWNER, [
-    'model-catalog',
-    'home-model-set',
-    'model-presets',
-  ]),
+  entry(
+    'environment-models',
+    'cpu',
+    'remoteHosts.settings.models',
+    'host',
+    ['any', 'models.configure'],
+    ['model-catalog', 'home-model-set', 'model-presets'],
+  ),
   entry(
     'environment-approvals',
     'shield-check',
@@ -162,7 +172,7 @@ const ENTRIES: readonly SettingsCatalogEntry[] = [
     'settings-set',
     'messaging-defaults-set',
   ]),
-  entry('environment-usage', 'gauge', 'overviewUsage.title', 'host', OWNER, [
+  entry('environment-usage', 'gauge', 'botSettings.section.usage', 'host', OWNER, [
     'overview-usage',
     'overview-memory',
   ]),
@@ -190,6 +200,7 @@ const TWINS: Readonly<Record<string, string>> = {
   'environment-prompts': 'prompts',
   'environment-voice': 'voice',
   'environment-messaging': 'messaging',
+  'environment-usage': 'usage',
   'environment-storage': 'data-privacy',
   'environment-connections': 'devices',
   'environment-notifications': 'notifications',
@@ -203,19 +214,16 @@ export function remoteTwinOf(localId: string): string | undefined {
   return Object.keys(TWINS).find((remoteId) => TWINS[remoteId] === localId);
 }
 
-const REMOTE_ONLY: ReadonlySet<string> = new Set(['environment-usage']);
-
 export function sectionForHost(current: string | undefined, remote: boolean): string {
   const fallback = remote ? 'environment-models' : 'models';
   if (current === undefined) return fallback;
   if (Object.hasOwn(TWINS, current)) return remote ? current : (TWINS[current] ?? fallback);
-  if (REMOTE_ONLY.has(current)) return remote ? current : fallback;
   if (DEVICE_SETTINGS_SECTIONS.has(current)) return current;
   return remote ? (remoteTwinOf(current) ?? fallback) : current;
 }
 
 export function isLocalHostSection(id: string): boolean {
-  return !Object.hasOwn(TWINS, id) && !REMOTE_ONLY.has(id) && !DEVICE_SETTINGS_SECTIONS.has(id);
+  return !Object.hasOwn(TWINS, id) && !DEVICE_SETTINGS_SECTIONS.has(id);
 }
 
 const UNLISTED: Omit<SettingsCatalogEntry, 'id'> = {
@@ -245,13 +253,15 @@ export interface SettingsViewer {
 }
 
 export function settingsAccessAllowed(access: SettingsAccess, viewer: SettingsViewer): boolean {
-  if (access === 'any') return true;
-  if (access === 'owner') return !viewer.member;
-  return (
-    viewer.team !== undefined && (viewer.team.owner || viewer.team.permissions.includes(access))
-  );
+  if (access === 'any' || !viewer.member) return true;
+  if (access === 'owner') return false;
+  return viewer.team?.permissions.includes(access) === true;
 }
 
 export function settingsSectionVisible(id: string, viewer: SettingsViewer): boolean {
   return settingsAccessAllowed(settingsCatalogEntry(id).read, viewer);
+}
+
+export function settingsSectionWritable(id: string, viewer: SettingsViewer): boolean {
+  return settingsAccessAllowed(settingsCatalogEntry(id).write, viewer);
 }

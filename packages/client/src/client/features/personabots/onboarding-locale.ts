@@ -55,7 +55,7 @@ export const zh = {
   'onboarding.short.configure': '配置模型',
   'onboarding.short.layout': '调整页面布局',
   'onboarding.short.layoutHint': '了解移动、缩放、关闭与重新打开面板。',
-  'onboarding.short.layoutChoose': '先选一种布局模式，之后可以随时在 Bot 设置 › 界面设置里切换。',
+  'onboarding.short.layoutChoose': '先选一种布局模式，之后可以随时在 Bot 设置 › 外观里切换。',
   'onboarding.short.layoutSimpleHint':
     '简单：消息始终显示，左侧栏决定旁边的侧列显示频道列表、「活动」等。适合大多数人。',
   'onboarding.short.layoutAdvancedHint': '高级：面板可以自由拖拽、停靠和缩放，适合同时看很多内容。',
@@ -69,8 +69,7 @@ export const zh = {
   'onboarding.short.columnHint':
     '在对话标题栏点子面板按钮，右侧会打开会话、记忆、浏览器等子面板。每一项都能折叠，也能拖动调整高度；折叠不会停止 Bot 的工作。',
   'onboarding.short.switchMode': '切换模式',
-  'onboarding.short.switchModeHint':
-    '想自由拖拽面板？随时可以在 Bot 设置 › 界面设置里切换到高级模式。',
+  'onboarding.short.switchModeHint': '想自由拖拽面板？随时可以在 Bot 设置 › 外观里切换到高级模式。',
   'onboarding.short.suggest': '填入示例问题',
   'onboarding.short.draft': '输入框里有草稿，可以继续编辑后发送。',
   'onboarding.short.tour': '看看怎么操作',

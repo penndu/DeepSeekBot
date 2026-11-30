@@ -1,6 +1,5 @@
 export const zh = {
   'models.section.default': '默认模型',
-  'models.runtimeOwnerOnly': 'Bot 运行设置由 Owner 管理。模型选择在「模型配置」里。',
   'modelConfig.section.default': '默认',
   'modelConfig.section.presets': '预设',
   'modelConfig.defaultHint': '新建 Bot 和未单独设置模型的 Bot 使用它',
@@ -134,8 +133,6 @@ export const zh = {
 
 export const en = {
   'models.section.default': 'Default model',
-  'models.runtimeOwnerOnly':
-    'The Owner manages Bot runtime settings. Model choices are in Model configuration.',
   'modelConfig.section.default': 'Default',
   'modelConfig.section.presets': 'Presets',
   'modelConfig.defaultHint': 'Used by new Bots and Bots without their own models',

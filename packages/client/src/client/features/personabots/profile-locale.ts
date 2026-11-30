@@ -3,7 +3,7 @@ export const zh = {
   'profile.section.chatHint': '在这台 Host 的聊天里显示，不用登录 Tobs。',
   'profileSetup.title': '设置你的名字和头像',
   'profileSetup.description':
-    '同一个 Host 上的成员会在消息和成员列表里看到它们。之后可以在 设置 → 个人资料 里修改。',
+    '同一个 Host 上的成员会在消息和成员列表里看到它们。之后可以在 设置 → 我在这台 Host 里修改。',
   'profileSetup.name': '名字',
   'profileSetup.nameHint': '管理员创建账号时填写的名字，可以直接改',
   'profileSetup.choosePhoto': '选择头像',
@@ -172,7 +172,7 @@ export const en = {
   'profile.section.chatHint': 'Shown in chats on this Host. No Tobs sign-in needed.',
   'profileSetup.title': 'Choose your name and photo',
   'profileSetup.description':
-    'Members of this Host see them in messages and member lists. You can change them later in Settings → Profile.',
+    'Members of this Host see them in messages and member lists. You can change them later in Settings → Me on this Host.',
   'profileSetup.name': 'Name',
   'profileSetup.nameHint': 'The name your admin entered. You can change it.',
   'profileSetup.choosePhoto': 'Choose photo',

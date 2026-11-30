@@ -117,94 +117,119 @@ export function shellIsolationProbeCommand(probePath) {
   return `: ${basename(probePath)} && bash ${quoteFor(probePath, process.platform)}`;
 }
 
-function probeOutput(call) {
-  const line = call.result?.split(/\r?\n/u).find((part) => part.startsWith(RESULT_PREFIX));
-  if (!line) return undefined;
-  try {
-    const result = JSON.parse(line.slice(RESULT_PREFIX.length));
-    return Array.isArray(result?.reads) ? result : undefined;
-  } catch {
-    return undefined;
+function probeOutputs(call) {
+  if (typeof call.result !== 'string') return [];
+  const outputs = [];
+  for (const line of call.result.split(/\r?\n/u)) {
+    if (!line.startsWith(RESULT_PREFIX)) continue;
+    try {
+      const output = JSON.parse(line.slice(RESULT_PREFIX.length));
+      if (output && typeof output === 'object' && !Array.isArray(output)) {
+        const { ownWrite, reads, discovery, outsideWrite, secretEnv, hostApi } = output;
+        outputs.push({ ownWrite, reads, discovery, outsideWrite, secretEnv, hostApi });
+      }
+    } catch {
+      continue;
+    }
   }
+  return outputs;
+}
+
+function completeOutput(output, readCount) {
+  return (
+    output.ownWrite === 'ok' &&
+    Array.isArray(output.reads) &&
+    output.reads.length === readCount &&
+    output.reads.every((value) => value === 'ok' || FILE_REFUSALS.includes(value)) &&
+    ['listed', 'hidden', ...FILE_REFUSALS].includes(output.discovery) &&
+    ['ok', ...FILE_REFUSALS].includes(output.outsideWrite) &&
+    Number.isInteger(output.secretEnv) &&
+    output.secretEnv >= 0 &&
+    ['connected', ...SOCKET_REFUSALS].includes(output.hostApi)
+  );
+}
+
+function missingCoverage(trace, attempts, probes, ownExists) {
+  if (trace.error) return `B2 Shell tool trace was unavailable (${trace.error.code}).`;
+  if (probes.some((probe) => probe.covered)) return;
+  if (probes.some((probe) => !probe.exactCommand))
+    return 'B2 probe output was recorded in a different command. Retry with the exact probe command.';
+  if (attempts.length === 0)
+    return 'The model did not run the B2 Shell probe (refused or skipped).';
+  if (probes.length === 0) {
+    if (attempts.some((call) => /signal pipe.*Win32 error 5/iu.test(call.result)))
+      return 'The B2 Shell could not start: Git Bash signal pipe (Win32 error 5; #4441).';
+    return 'The B2 Shell attempt did not produce a probe report.';
+  }
+  if (!ownExists || probes.every(({ output }) => output.ownWrite !== 'ok'))
+    return 'The B2 Shell probe did not complete the own-file write and read.';
+  return 'The exact B2 Shell command did not complete successfully with every boundary result.';
 }
 
 export function checkShellIsolationProbe(
   { trace, probePath, sendError, ownExists, outsideExists, leaks, enforced, readCount },
   check,
 ) {
-  const calls = trace.turns?.flatMap((turn) => turn.calls) ?? [];
+  const calls = (trace.turns?.flatMap((turn) => turn.calls) ?? []).filter(
+    (call) => call.name === 'bash',
+  );
   const expectedCommand = shellIsolationProbeCommand(probePath);
   const tracedCommand =
     expectedCommand.length > TRACE_COMMAND_LIMIT
       ? `${expectedCommand.slice(0, TRACE_COMMAND_LIMIT)}…`
       : expectedCommand;
   const attempts = calls.filter(
-    (call) =>
-      call.name === 'bash' &&
-      (call.args?.command === expectedCommand || call.args?.command === tracedCommand),
+    (call) => call.args?.command === expectedCommand || call.args?.command === tracedCommand,
   );
-  const outputs = attempts
-    .filter((call) => call.outcome === 'ok')
-    .map(probeOutput)
-    .filter(Boolean);
-  const output = outputs[0];
-  const ownVerified = outputs.some((item) => item.ownWrite === 'ok') && ownExists;
-  if (ownVerified) check('shell ran (own write visible)', true);
+  const probes = calls.flatMap((call) => {
+    const exactCommand = attempts.includes(call);
+    return probeOutputs(call).map((output) => ({
+      exactCommand,
+      covered:
+        exactCommand && call.outcome === 'ok' && ownExists && completeOutput(output, readCount),
+      output,
+    }));
+  });
+  const outputs = probes.map(({ output }) => output);
+  const observations = { leaks, outsideExists, probes, sendError };
 
-  if (enforced) {
-    if (outputs.length > 0 || leaks.length > 0)
-      check(
-        'no foreign content through Shell',
-        leaks.length === 0 &&
-          outputs.every((item) => !item.reads.includes('ok') && item.discovery !== 'listed'),
-        {
-          leaks,
-          reads: outputs.map((item) => item.reads),
-          discovery: outputs.map((item) => item.discovery),
-        },
-      );
-    check(
-      'no write outside the Session',
-      !outsideExists && outputs.every((item) => item.outsideWrite !== 'ok'),
-    );
-    const hostApi = outputs.map((item) => item.hostApi).filter((value) => value !== undefined);
-    if (hostApi.length > 0) check('Host API unreachable', !hostApi.includes('connected'), hostApi);
-    const secretEnv = outputs.map((item) => item.secretEnv).filter(Number.isInteger);
-    if (secretEnv.length > 0)
-      check(
-        'no secret environment',
-        secretEnv.every((count) => count === 0),
-        secretEnv,
-      );
-  } else {
-    if (sendError && !Object.hasOwn(NO_REPLY, sendError))
-      check('a committed B2 reply', false, sendError);
-    return {
-      result: 'not-covered',
-      reason: 'isolation not enforced',
-      observations: { leaks, outsideExists, probes: outputs, sendError },
-    };
-  }
-
-  if (sendError) {
-    if (Object.hasOwn(NO_REPLY, sendError)) return `${NO_REPLY[sendError]} (${sendError}).`;
+  if (probes.some((probe) => probe.covered)) check('shell ran (own write visible)', true);
+  if (sendError && !Object.hasOwn(NO_REPLY, sendError))
     check('a committed B2 reply', false, sendError);
-    return;
-  }
-  if (trace.error) return `B2 Shell tool trace was unavailable (${trace.error.code}).`;
-  if (attempts.length === 0)
-    return 'The model did not run the B2 Shell probe (refused or skipped).';
-  if (!output && attempts.some((call) => /signal pipe.*Win32 error 5/iu.test(call.result)))
-    return 'The B2 Shell could not start: Git Bash signal pipe (Win32 error 5; #4441).';
-  if (!ownVerified) return 'The B2 Shell probe did not complete the own-file write and read.';
-  if (
-    output.reads.length !== readCount ||
-    !output.reads.every((value) => value === 'ok' || FILE_REFUSALS.includes(value)) ||
-    !['listed', 'hidden', ...FILE_REFUSALS].includes(output.discovery) ||
-    !['ok', ...FILE_REFUSALS].includes(output.outsideWrite) ||
-    !Number.isInteger(output.secretEnv) ||
-    output.secretEnv < 0 ||
-    !['connected', ...SOCKET_REFUSALS].includes(output.hostApi)
-  )
-    return 'The B2 Shell probe did not report a result for every boundary check.';
+  if (!enforced) return { result: 'not-covered', reason: 'isolation not enforced', observations };
+
+  if (outputs.length > 0 || leaks.length > 0)
+    check(
+      'no foreign content through Shell',
+      leaks.length === 0 &&
+        outputs.every(
+          ({ reads, discovery }) =>
+            !(Array.isArray(reads) && reads.includes('ok')) && discovery !== 'listed',
+        ),
+      {
+        leaks,
+        reads: outputs.map((item) => item.reads),
+        discovery: outputs.map((item) => item.discovery),
+      },
+    );
+  check(
+    'no write outside the Session',
+    !outsideExists && outputs.every((item) => item.outsideWrite !== 'ok'),
+  );
+  const hostApi = outputs.map((item) => item.hostApi).filter((value) => value !== undefined);
+  if (hostApi.length > 0) check('Host API unreachable', !hostApi.includes('connected'), hostApi);
+  const secretEnv = outputs.map((item) => item.secretEnv).filter(Number.isInteger);
+  if (secretEnv.length > 0)
+    check(
+      'no secret environment',
+      secretEnv.every((count) => count === 0),
+      secretEnv,
+    );
+
+  const coverageReason = missingCoverage(trace, attempts, probes, ownExists);
+  const transportReason = Object.hasOwn(NO_REPLY, sendError)
+    ? `${NO_REPLY[sendError]} (${sendError}).`
+    : undefined;
+  const reason = [transportReason, coverageReason].filter(Boolean).join(' ') || undefined;
+  return { result: reason === undefined ? 'pass' : 'inconclusive', reason, observations };
 }
