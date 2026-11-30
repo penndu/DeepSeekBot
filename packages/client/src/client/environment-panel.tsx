@@ -200,8 +200,18 @@ function EnvironmentRow({
       : [
           ...(account.signInAgain === undefined
             ? []
-            : [{ id: 'sign-in-again', label: t('environment.signInAgain') }]),
-          { id: 'switch-account', label: t('environment.switchAccount') },
+            : [
+                {
+                  id: 'sign-in-again',
+                  label: t('environment.signInAgain'),
+                  icon: <Icon name="user-check" size={16} />,
+                },
+              ]),
+          {
+            id: 'switch-account',
+            label: t('environment.switchAccount'),
+            icon: <Icon name="users" size={16} />,
+          },
         ]),
     ...(remove === undefined
       ? []
