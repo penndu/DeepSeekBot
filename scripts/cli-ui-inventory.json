@@ -1371,6 +1371,7 @@
         "setting:packages/client/src/client/team-workbench/member-settings-page.tsx:{t('team.memberSettings.defaultRole')}",
         "setting:packages/client/src/client/team-workbench/member-settings-page.tsx:{t('team.memberSettings.lifetime')}",
         "setting:packages/client/src/client/team-workbench/member-settings-page.tsx:{t('team.memberSettings.turnOff')}",
+        "setting:packages/client/src/client/team-workbench/member-settings-page.tsx:{t('team.ownerPassword.title')}",
         "setting:packages/client/src/client/team-settings.tsx:{t('team.ownerPassword.title')}",
         "setting:packages/client/src/client/settings-environment.tsx:{t('team.ownerPassword.title')}",
         "setting:packages/client/src/client/team-settings.tsx:{view.viewer.displayName}",

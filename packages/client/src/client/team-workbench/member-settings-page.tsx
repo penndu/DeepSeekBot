@@ -29,6 +29,7 @@ export function MemberSettingsPage({
   error,
   onBack,
   onInsecureHttp,
+  onOwnerPassword,
   onSave,
   onTurnOff,
 }: {
@@ -39,6 +40,7 @@ export function MemberSettingsPage({
   error: string | undefined;
   onBack(): void;
   onInsecureHttp(allowed: boolean): void;
+  onOwnerPassword(): void;
   onSave(patch: MemberSettingsPatch): void;
   onTurnOff(): void;
 }): ReactElement {
@@ -76,6 +78,29 @@ export function MemberSettingsPage({
           </Callout>
         ) : null}
       </SettingsSection>
+      {owner ? (
+        <SettingsSection>
+          <SettingsRow
+            title={t('team.ownerPassword.title')}
+            description={t(
+              view.ownerPasswordSet ? 'team.ownerPassword.set' : 'team.ownerPassword.unset',
+            )}
+            data={{ 'data-team-row': 'owner-password' }}
+            control={
+              <Button
+                variant="outline"
+                disabled={busy}
+                data-team-owner-password=""
+                onClick={onOwnerPassword}
+              >
+                {t(
+                  view.ownerPasswordSet ? 'team.ownerPassword.change' : 'team.ownerPassword.setup',
+                )}
+              </Button>
+            }
+          />
+        </SettingsSection>
+      ) : null}
       <SettingsSection title={t('team.memberSettings.invite')}>
         {settings === undefined ? (
           <Note>{t('team.memberSettings.unavailable')}</Note>

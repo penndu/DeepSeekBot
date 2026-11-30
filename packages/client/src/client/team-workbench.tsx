@@ -28,6 +28,7 @@ import {
   type PermissionEntry,
   type TeamRole,
 } from './team-roles-bridge.js';
+import { RoleDialog } from './team-roles.js';
 import { teamErrorText } from './team-settings.js';
 import { BotsSection } from './team-workbench/bots-section.js';
 import { ChannelsSection } from './team-workbench/channels-section.js';
@@ -39,6 +40,7 @@ import { DetailNotice, EmptyDetail, WorkbenchFrame } from './team-workbench/fram
 import { ImConnectionsSection } from './team-workbench/im-connections-section.js';
 import { InternalMembersSection } from './team-workbench/internal-members-section.js';
 import { TeamNavigationContext, type TeamNavigation } from './team-workbench/next-step.js';
+import { OversightPage, type OversightPageId } from './team-workbench/oversight-pages.js';
 import { OverviewSection } from './team-workbench/overview-section.js';
 import { withChoice, type PermissionChoice } from './team-workbench/permission-model.js';
 import { RoleBotScope } from './team-workbench/role-bot-scope.js';
@@ -84,6 +86,7 @@ export function TeamWorkbench({
   const [catalog, setCatalog] = useState<readonly PermissionEntry[]>([]);
   const [members, setMembers] = useState<readonly TeamMember[]>([]);
   const [requested, setRequested] = useState(pendingTeamSection);
+  const [editingRole, setEditingRole] = useState<TeamRole | 'new'>();
   const [selectedRole, setSelectedRole] = useState<string>();
   const [channelFocus, setChannelFocus] = useState<ChannelFocus>();
   const [personFocus, setPersonFocus] = useState<PersonFocus>();
@@ -289,6 +292,7 @@ export function TeamWorkbench({
     members,
     imConnections: actions !== undefined,
     requests: requestCount,
+    focused: botFocus !== undefined ? 'bots' : channelFocus !== undefined ? 'channels' : undefined,
   };
   const sections = visibleSections(context);
   const section = view === undefined ? undefined : resolveSection(context, requested);
@@ -305,6 +309,11 @@ export function TeamWorkbench({
     canOpen: (id) => sections.some((item) => item.id === id),
     open: openSection,
   };
+
+  const oversight = (id: OversightPageId): ReactNode =>
+    view === undefined ? null : (
+      <OversightPage id={id} call={call} t={t} view={view} roles={roles} members={members} />
+    );
 
   const views: Record<TeamSectionId, () => ReactNode> = {
     overview: () =>
@@ -343,6 +352,8 @@ export function TeamWorkbench({
               />
             )
           }
+          onCreate={() => setEditingRole('new')}
+          onEdit={setEditingRole}
           onSelect={(roleId) => {
             setSelectedRole(roleId);
             setConflict(undefined);
@@ -441,6 +452,10 @@ export function TeamWorkbench({
         focus={channelFocus}
       />
     ),
+    spaces: () => oversight('spaces'),
+    usage: () => oversight('usage'),
+    audit: () => oversight('audit'),
+    privateContent: () => oversight('privateContent'),
     externalRoles: () => <ExternalRolesSection call={call} t={t} />,
     imConnections: () =>
       actions === undefined ? null : <ImConnectionsSection call={call} t={t} actions={actions} />,
@@ -485,6 +500,22 @@ export function TeamWorkbench({
       ) : (
         <TeamNavigationContext.Provider value={navigation}>
           {views[section.id]()}
+          {editingRole === undefined || view === undefined ? null : (
+            <RoleDialog
+              call={call}
+              t={t}
+              role={editingRole === 'new' ? undefined : editingRole}
+              catalog={catalog}
+              viewer={view.viewer}
+              onCancel={() => setEditingRole(undefined)}
+              onSaved={() => {
+                setEditingRole(undefined);
+                clearInspection();
+                void refresh();
+              }}
+              onReloaded={() => void refresh()}
+            />
+          )}
         </TeamNavigationContext.Provider>
       )}
     </WorkbenchFrame>
