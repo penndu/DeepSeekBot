@@ -1,8 +1,11 @@
+import { Peer } from '@deepseek-ai/dsh-client-connection';
 import { once } from 'node:events';
 import { fetch } from 'undici';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { humanContext, OWNER_HUMAN_CONTEXT as owner } from '../src/humans/context.js';
 import { TEAM_PATH } from '../src/features/team/http.js';
+import { createPersonaBotDeletions } from '../src/bots/deletion.js';
+import { WorkspaceSpaces } from '../src/workspaces/spaces.js';
 import { deferred } from './deferred.js';
 import { cleanup, memberHttp } from './team-mode-fixtures.js';
 import { CARRIERS, pause, revocationFixture } from './team-revocation-fixtures.js';
@@ -256,7 +259,6 @@ describe('member calls pending across a revocation', { timeout: 60_000 }, () => 
 
   it('still answers the change that ends the caller’s own access', async () => {
     const f = await revocationFixture();
-    const http = await memberHttp(f);
     const { role } = f.team.roles.create(owner, 'Manager', ['roles.manage', 'members.manage']);
     f.team.roles.set(owner, f.human.humanId, [role.roleId, f.role.roleId, 'admin']);
     const bob = await f.open('bob', 'browser');
@@ -267,19 +269,142 @@ describe('member calls pending across a revocation', { timeout: 60_000 }, () => 
     });
     expect(lowered.status).toBe(200);
     expect(lowered.body).toContain('"ok":true');
-    const own = f.channels.createGroup(f.human, { name: 'Bob room', members: [] });
-    const narrowed = await bob.call('channelVisibilitySet', {
-      channelId: own.id,
-      visibility: { kind: 'private' },
-    });
-    expect(narrowed.body).toContain('"ok":');
-    const removed = await bob.call('deletionConfirm', { slug: 'bobbot' });
-    expect(removed.status).toBe(200);
     const off = await bob.call('teamModeSet', { enabled: false });
     expect(off.status).toBe(200);
     expect(off.body).toContain('"ok":true');
     expect((await bob.call('teamMode', {})).status).toBe(401);
-    expect(http.origin).toBeTruthy();
+  });
+
+  const accepted = (answer: { status: number; body: string }) => {
+    expect(answer.status).toBe(200);
+    expect(answer.body).toContain('"ok":true');
+  };
+
+  describe.each(['browser', 'device'] as const)('own changes over %s', (carrier) => {
+    it('answers a member who removes their own access to a Channel', async () => {
+      const f = await revocationFixture();
+      const { role } = f.team.roles.create(owner, 'Channel manager', ['channels.manageAll']);
+      f.team.roles.set(owner, f.human.humanId, [role.roleId, 'member']);
+      const room = f.channels.createGroup(owner, { name: 'Open room', members: [] });
+      f.team.channelAccess.visibilitySet(owner, room.id, { kind: 'public' });
+      const bob = await f.open('bob', carrier);
+      expect(f.team.channelAccess.canRead(f.human, room.id, true)).toBe(true);
+      accepted(
+        await bob.call('channelVisibilitySet', {
+          channelId: room.id,
+          visibility: { kind: 'private' },
+        }),
+      );
+      expect(f.team.channelAccess.canRead(f.human, room.id)).toBe(false);
+    });
+
+    it('answers a member who deletes their own Bot and offers no Group deletion', async () => {
+      let deletions: ReturnType<typeof createPersonaBotDeletions> | undefined;
+      const f = await revocationFixture({
+        bridge: {
+          deletions: {
+            confirm: (slug: string, token: string, eraseMemory: boolean) =>
+              deletions!.confirm(slug, token, eraseMemory),
+          } as never,
+        },
+      });
+      deletions = createPersonaBotDeletions({
+        database: f.db,
+        registry: f.registry,
+        dependencies: () => ({
+          sessions: [],
+          workspaces: [],
+          grants: [],
+          identities: [],
+          channels: [],
+        }),
+        allWorkspacePaths: () => [],
+        stop: async () => {},
+      });
+      const bob = await f.open('bob', carrier);
+      accepted(
+        await bob.call('deletionConfirm', {
+          slug: 'bobbot',
+          token: deletions.preview('bobbot').token,
+          eraseMemory: false,
+        }),
+      );
+      expect(f.registry.get('bobbot')).toBeUndefined();
+      const group = await bob.call('channelGroupDelete', { channelId: f.group.id });
+      expect(group.body).toContain('remote-access/denied');
+    });
+
+    it('answers role, visibility, archive, Grant and shared folder changes', async () => {
+      const archived: boolean[] = [];
+      const revoked: string[] = [];
+      const f = await revocationFixture({
+        bridge: {
+          runtime: {
+            getAssignment: () => ({ sessionId: 's-bob' }),
+            async setAssignmentArchived(_slug: string, _id: string, value: boolean) {
+              archived.push(value);
+              return { outcome: 'archived' };
+            },
+          } as never,
+          grants: {
+            revoke(_slug: string, id: string) {
+              revoked.push(id);
+              return { id };
+            },
+          } as never,
+        },
+      });
+      const { role } = f.team.roles.create(owner, 'Manager', [
+        'members.manage',
+        'roles.manage',
+        'workspaces.manageShared',
+        'bots.createPublic',
+        'dm.humans',
+      ]);
+      f.team.roles.set(owner, f.human.humanId, [role.roleId, f.role.roleId, 'member']);
+      const spaces = new WorkspaceSpaces(f.database, f.root, f.team.roles);
+      vi.spyOn(f.team, 'spaces', 'get').mockReturnValue(spaces);
+      const space = spaces.create(f.human, 'Shared files', { kind: 'everyone' });
+      const bob = await f.open('bob', carrier);
+
+      const self = await bob.call('memberRolesSet', {
+        humanId: f.human.humanId,
+        roleIds: ['member'],
+      });
+      expect(self.body).toContain('permission-required');
+      expect(f.team.member(f.human.humanId)?.roleIds).toContain(role.roleId);
+      accepted(
+        await bob.call('memberRolesSet', { humanId: f.keeper.humanId, roleIds: ['member'] }),
+      );
+      expect(f.team.member(f.keeper.humanId)?.roleIds).toEqual(['member']);
+      accepted(
+        await bob.call('botVisibilitySet', {
+          slug: 'bobbot',
+          visibility: { kind: 'public', audience: { kind: 'everyone' } },
+          confirm: true,
+        }),
+      );
+      accepted(
+        await bob.call('botVisibilitySet', {
+          slug: 'bobbot',
+          visibility: { kind: 'private' },
+          confirm: true,
+        }),
+      );
+      expect(f.team.bots.view(f.human, 'bobbot').visibility).toEqual({ kind: 'private' });
+      accepted(
+        await bob.call('sessionArchiveSet', {
+          slug: 'bobbot',
+          sessionId: 's-bob',
+          archived: true,
+        }),
+      );
+      expect(archived).toEqual([true]);
+      accepted(await bob.call('grantRevoke', { slug: 'bobbot', grantId: 'grant-1' }));
+      expect(revoked).toEqual(['grant-1']);
+      accepted(await bob.call('spaceDelete', { spaceId: space.spaceId, confirm: true }));
+      expect(spaces.list(owner).some(({ spaceId }) => spaceId === space.spaceId)).toBe(false);
+    });
   });
 
   it('answers a member who revokes their own device', async () => {
@@ -361,5 +486,54 @@ describe('member calls pending across a revocation', { timeout: 60_000 }, () => 
     abort.abort();
     await aborted;
     await waiting;
+  });
+});
+
+describe('a Host Owner Session read pending while its Peer ends', () => {
+  it.each([false, true])('answers only a live Peer, ended=%s', async (ended) => {
+    const f = await revocationFixture();
+    f.ownership.claim({
+      sessionId: 's-owner',
+      botSlug: 'ownerbot',
+      rootRole: 'orchestrator',
+      at: '2026-11-14T00:00:00.000Z',
+    });
+    const peer = new Peer(f.ctx, { principal: { kind: 'owner' } });
+    const other = new Peer(f.ctx, { principal: { kind: 'owner' } });
+    const read = (from: Peer) =>
+      f.gateway
+        .invoke({
+          namespace: 'botharness',
+          method: 'sessionLive',
+          args: {
+            slug: 'ownerbot',
+            sessionId: 's-owner',
+            after: f.sessionLive.snapshot('s-owner').revision,
+          },
+          peer: from,
+          signal: new AbortController().signal,
+        })
+        .then(
+          (value) => JSON.stringify(value),
+          (error: unknown) => JSON.stringify(f.gateway.wireStream.failure(error)),
+        );
+    const started = Date.now();
+    const pending = read(peer);
+    const kept = read(other);
+    await pause(100);
+    if (ended) {
+      await peer.dispose();
+      f.speak('s-owner', MARKER);
+      const answer = await pending;
+      expect(answer).not.toContain(MARKER);
+      expect(Date.now() - started).toBeLessThan(5_000);
+      expect(answer).toBe(await read(peer));
+      expect(answer).toContain('gateway/peer-disposed');
+      expect(answer).not.toContain('items');
+    } else {
+      f.speak('s-owner', MARKER);
+      expect(await pending).toContain(MARKER);
+    }
+    expect(await kept).toContain(MARKER);
   });
 });
