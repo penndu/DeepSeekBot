@@ -44,8 +44,8 @@ export const en = {
       pending > 0
         ? `${pending} waiting for you`
         : approved > 0
-          ? `${approved} can reach it`
-          : 'No one can reach it yet',
+          ? `${approved} approved`
+          : 'No one approved yet',
     identities: 'IM accounts',
     identitiesHint: 'People reach this Bot by messaging these accounts.',
     noIdentities: 'This Bot isn’t bound to an IM app yet.',
@@ -59,8 +59,8 @@ export const en = {
     pending: 'Waiting for you',
     pendingHint: 'People who messaged this Bot and asked to reach it.',
     noPending: 'No one is waiting.',
-    approved: 'People who can reach it',
-    noApproved: 'No one can reach it yet.',
+    approved: 'Approved people',
+    noApproved: 'No one is approved yet.',
     history: 'Earlier requests',
     loadFailed: 'Couldn’t load external contacts.',
     unknownPerson: 'Unknown person',
@@ -103,7 +103,8 @@ export const en = {
     reject: 'Reject',
     revoke: 'Remove pairing',
     revokeTitle: (name: string) => `Remove ${name}?`,
-    revokeBody: 'They can’t reach this Bot until they ask again.',
+    revokeBody:
+      'When strangers must ask first, they can’t reach this Bot until they ask again and are approved.',
     changed: 'This request changed. It was reloaded, so check it again.',
     failed: 'Couldn’t save the change.',
     gone: 'This request is no longer here.',
@@ -155,8 +156,8 @@ export const zh: typeof en = {
       pending > 0
         ? `${pending} 人等你审批`
         : approved > 0
-          ? `${approved} 人可以联系它`
-          : '还没有人可以联系它',
+          ? `已批准 ${approved} 人`
+          : '还没有批准任何人',
     identities: 'IM 账号',
     identitiesHint: '别人给这些账号发消息，就能找到这个 Bot。',
     noIdentities: '这个 Bot 还没有绑定 IM 应用。',
@@ -170,8 +171,8 @@ export const zh: typeof en = {
     pending: '等你审批',
     pendingHint: '想联系这个 Bot、提交了申请的人。',
     noPending: '没有待审批的人。',
-    approved: '可以联系它的人',
-    noApproved: '还没有人可以联系它。',
+    approved: '已批准的人',
+    noApproved: '还没有批准任何人。',
     history: '以前的申请',
     loadFailed: '读取外部联系人失败。',
     unknownPerson: '未知用户',
@@ -214,7 +215,7 @@ export const zh: typeof en = {
     reject: '拒绝',
     revoke: '移除配对',
     revokeTitle: (name: string) => `移除 ${name}？`,
-    revokeBody: '移除后，对方联系不到这个 Bot，要重新申请。',
+    revokeBody: '陌生人要先申请时，对方要重新申请并获批准，才能再联系到这个 Bot。',
     changed: '这个申请已经变了，已重新读取，再确认一次。',
     failed: '没有保存成功。',
     gone: '这个申请已经不在了。',

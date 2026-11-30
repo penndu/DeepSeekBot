@@ -69,7 +69,7 @@ export const en = {
   alwaysServiceScope:
     'Allow and remember this service, keeping its independent access restrictions.',
   alwaysKindScope:
-    'Always allow lets this program run with any arguments, without asking, for the same account and environment variable names.',
+    'With Always allow, this program runs with any arguments, without asking, for the same account and environment variable names.',
   alwaysUnavailable: 'This operation needs individual confirmation and cannot be always allowed.',
   riskTool:
     'This tool may access files outside authorized folders. Review the full input and approval scope.',

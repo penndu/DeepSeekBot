@@ -14,7 +14,7 @@ export const zh = {
   'pairing.allow': '允许',
   'pairing.deny': '不允许',
   'pairing.groupHelp':
-    '一个人的管理能力来自角色、分组和单独设置，任何一处设了「不允许」就以它为准。加入分组不会让人联系到 Bot，分组只对这次配对和这个 App 有效。',
+    '一个人的管理能力来自角色、分组和单独设置，任何一处设了「不允许」就以它为准，主角色的限制也仍然有效。加入分组不会让人联系到 Bot，分组只对这次配对和这个 App 有效。',
   'pairing.effectivePermissions': '当前有效权限',
   'pairing.permissionSources': '权限来源',
   'pairing.personExceptions': '单独设置',
@@ -55,9 +55,9 @@ export const zh = {
   'pairing.timeUnknown': '未记录',
   'pairing.previous': '上一页',
   'pairing.next': '下一页',
-  'pairing.role': '普通聊天角色',
+  'pairing.role': '外部角色',
   'pairing.selectRole': '选择一个角色',
-  'pairing.createRole': '创建普通角色',
+  'pairing.createRole': '创建外部角色',
   'pairing.roleName': '角色名称',
   'pairing.behavior': '自然语言行为权限',
   'pairing.ordinary': '普通聊天 · 无管理能力',
@@ -79,9 +79,9 @@ export const zh = {
   'pairing.roleCapabilities': '管理能力',
   'pairing.privateRoleApproval':
     '「允许这次」和「拒绝」用于私聊里的执行审批，「审核聊天配对」用于配对卡片。行为说明不会给对方任何管理能力。',
-  'pairing.restricted': '陌生人要先申请，批准后才能联系到这个 Bot',
+  'pairing.restricted': '陌生人要先申请，批准后才能联系到这个 Bot（Lark、Slack、Discord）',
   'pairing.restrictedHelp':
-    '适用于 Lark、Slack、Discord 的私聊和群里 @ Bot。没批准的人发消息只会生成一条申请等你审核；默认关闭。',
+    '包括私聊和群里 @ Bot。没批准的人发消息只会生成一条申请等你审核；默认关闭。',
   'pairing.policyLimit':
     '行为权限只是给模型的提示，不会隔离邮件、代码或 Shell。群里的回复全群可见；能不能联系 Bot 和管理能力是分开的。',
   'pairing.conversationAccess': '申请联系 Bot',
@@ -90,7 +90,7 @@ export const zh = {
   'pairing.noticeUnconfirmed':
     '配对已批准，但重问通知未确认送达。请申请人发送新问题；旧请求不会执行。',
   'pairing.pendingCount': '{count} 个待处理',
-  'pairing.approvedCount': '已配对 {count} 人',
+  'pairing.approvedCount': '已批准 {count} 人',
   'pairing.hint':
     '开启后，陌生人在 Lark、Slack、Discord 私聊或群里 @ Bot 会自动提交申请；要管理能力，在私聊里发送 /pair。申请 10 分钟后过期，批准后对方要发一条新消息。',
   'pairing.empty':
@@ -113,7 +113,7 @@ export const zh = {
   'pairing.delegateAllow': '可以转授给别人',
   'pairing.delegateDeny': '不能转授',
   'pairing.delegationHelp':
-    '自己能用和能转授给别人是两回事。审核人只能批准不超出自己可转授范围的角色，设了「不能转授」就以它为准。',
+    '自己能用和能转授给别人是两回事。审核人只能批准不超出自己可转授范围的角色，这个角色能再转授的部分也不能超出；设了「不能转授」就以它为准。',
   'pairing.answerCapability': '回答正式提问',
   'pairing.behaviorPermissions': '行为权限',
   'pairing.groupConfiguration': '组设置',
@@ -365,7 +365,7 @@ export const en = {
   'pairing.allow': 'Allow',
   'pairing.deny': 'Don’t allow',
   'pairing.groupHelp':
-    'A person’s management capabilities come from their role, groups and individual settings; any Don’t allow wins. Joining a group doesn’t let anyone reach the Bot, and it lasts only for this pairing and App.',
+    'A person’s management capabilities come from their role, groups and individual settings; any Don’t allow wins, and the primary role’s limits still apply. Joining a group doesn’t let anyone reach the Bot, and it lasts only for this pairing and App.',
   'pairing.effectivePermissions': 'Current effective permissions',
   'pairing.permissionSources': 'Permission sources',
   'pairing.personExceptions': 'Individual settings',
@@ -406,9 +406,9 @@ export const en = {
   'pairing.timeUnknown': 'Not recorded',
   'pairing.previous': 'Previous',
   'pairing.next': 'Next',
-  'pairing.role': 'Conversation role',
+  'pairing.role': 'External role',
   'pairing.selectRole': 'Select one role',
-  'pairing.createRole': 'Create ordinary role',
+  'pairing.createRole': 'Create external role',
   'pairing.roleName': 'Role name',
   'pairing.behavior': 'Behavior permissions',
   'pairing.ordinary': 'Ordinary chat · no management capabilities',
@@ -430,9 +430,10 @@ export const en = {
   'pairing.roleCapabilities': 'Management capabilities',
   'pairing.privateRoleApproval':
     'Allow once and Reject cover execution approvals in DMs; Review chat pairing covers pairing cards. Behavior text never grants management capabilities.',
-  'pairing.restricted': 'Strangers must ask first and can reach this Bot only once approved',
+  'pairing.restricted':
+    'Strangers must ask first and can reach this Bot only once approved (Lark, Slack, Discord)',
   'pairing.restrictedHelp':
-    'Applies to Lark, Slack and Discord DMs and group mentions. A message from someone not yet approved only creates a request for you to review; off by default.',
+    'Covers DMs and group mentions. A message from someone not yet approved only creates a request for you to review; off by default.',
   'pairing.policyLimit':
     'Behavior permissions only guide the model; they don’t isolate email, code or Shell. Group replies are visible to the whole group, and reaching the Bot is separate from management capabilities.',
   'pairing.conversationAccess': 'Request to reach the Bot',
@@ -441,7 +442,7 @@ export const en = {
   'pairing.noticeUnconfirmed':
     'Pairing is approved, but the re-ask notice is unconfirmed. Ask the applicant to send a new question; the old request will not run.',
   'pairing.pendingCount': '{count} pending',
-  'pairing.approvedCount': '{count} paired',
+  'pairing.approvedCount': '{count} approved',
   'pairing.hint':
     'When on, strangers who DM or mention the Bot in Lark, Slack or Discord send a request automatically; for management capabilities they send /pair in a DM. Requests expire after 10 minutes, and they send a new message once approved.',
   'pairing.empty':
@@ -464,7 +465,7 @@ export const en = {
   'pairing.delegateAllow': 'Can pass on to others',
   'pairing.delegateDeny': 'Can’t pass on',
   'pairing.delegationHelp':
-    'Using a capability and passing it on are separate. A reviewer can approve only roles within what they can pass on themselves, and Can’t pass on wins.',
+    'Using a capability and passing it on are separate. A reviewer can approve only roles within what they can pass on themselves, including what that role can pass on further, and Can’t pass on wins.',
   'pairing.answerCapability': 'Answer formal questions',
   'pairing.behaviorPermissions': 'Behavior permissions',
   'pairing.groupConfiguration': 'Group configuration',

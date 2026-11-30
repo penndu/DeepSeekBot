@@ -253,7 +253,7 @@ export const zh = {
   'autoApproval.library.freeText': '补充说明',
   'autoApproval.library.freeTextHint': '旧版 Markdown 完整保留在这里。',
   'autoApproval.library.guidanceHint':
-    '这些是给审批员的说明，不保证模型判断。「总是询问」优先，有冲突、没写到或拿不准时都交给你。',
+    '这些是给审批员的说明，不保证模型判断，修改只影响之后的审批。「总是询问」优先，有冲突、没写到或拿不准时都交给你。',
   'autoApproval.library.removeRow': '移除此行',
   'autoApproval.library.add': '添加',
   'autoApproval.library.addRow': '添加{section}项',
@@ -635,7 +635,7 @@ export const en = {
   'autoApproval.library.freeText': 'Free text',
   'autoApproval.library.freeTextHint': 'Legacy Markdown is preserved here in full.',
   'autoApproval.library.guidanceHint':
-    'This guides the Reviewer and can’t guarantee its decisions. Always ask wins; conflicts, gaps and doubts go to you.',
+    'This guides the Reviewer and can’t guarantee its decisions; edits affect only later reviews. Always ask wins, and conflicts, gaps and doubts go to you.',
   'autoApproval.library.removeRow': 'Remove row',
   'autoApproval.library.add': 'Add',
   'autoApproval.library.addRow': 'Add {section} row',
