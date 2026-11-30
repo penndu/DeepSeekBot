@@ -83,6 +83,7 @@ const LOCAL_MEMORY_COMMANDS: ReadonlySet<string> = new Set([
 
 const LOCAL_LOG_COMMANDS = new Set([
   'doctor',
+  'database-check',
   'diagnostic-logs',
   'diagnostic-logs-export',
   'bug-report',

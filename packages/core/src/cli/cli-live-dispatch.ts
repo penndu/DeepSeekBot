@@ -33,6 +33,7 @@ import { isClientSettingsCommand, runClientSettings } from './cli-client-setting
 import { FEEDBACK_COMMANDS, runFeedbackCommand } from './cli-feedback.js';
 import { DIAGNOSTIC_LOG_COMMANDS, runDiagnosticLogCommand } from './cli-diagnostic-logs.js';
 import { runDoctor } from './cli-doctor.js';
+import { runDatabaseCheck } from './cli-database-check.js';
 import { runBugReport } from './cli-bug-report.js';
 import { APPEARANCE_COMMANDS, runAppearanceCommand } from './cli-appearance.js';
 import { prepareCloud, prepareCloudWork } from './cli-cloud.js';
@@ -173,6 +174,7 @@ export async function runLiveCli(
     return runDoctor(values, io, () =>
       connectLiveHost(values, io, AbortSignal.timeout(timeoutMs(values.timeout))),
     );
+  if (command === 'database-check') return runDatabaseCheck(rest, values, io);
   if (DIAGNOSTIC_LOG_COMMANDS.some((entry) => entry.command === command))
     return runDiagnosticLogCommand(command, values, io, () =>
       connectLiveHost(values, io, AbortSignal.timeout(timeoutMs(values.timeout))),
