@@ -4,8 +4,8 @@ section: Added
 
 ## en
 
-- Members whose role has `team.settings` can change auto-accept Group invitations and the Bot-to-Bot hop limit in **Settings → IM & collaboration**. `deepseekbot host-preferences` and `host-preferences-set` read and change Host preferences ([#4198](https://github.com/BotHarness/DeepSeekBot/issues/4198)).
+- `deepseekbot host-preferences` and `host-preferences-set` let the Host Owner read and change auto-accept Group invitations, the Bot-to-Bot hop limit, the Assignment limit, developer mode and Session visibility in one write ([#4198](https://github.com/BotHarness/DeepSeekBot/issues/4198)).
 
 ## zh
 
-- 角色有 `team.settings` 的成员可以在「设置 → IM 与协作」修改自动接受群邀请和 Bot 间协作跳数上限。`deepseekbot host-preferences` 和 `host-preferences-set` 用来读取和修改 Host 偏好（[#4198](https://github.com/BotHarness/DeepSeekBot/issues/4198)）。
+- Host Owner 可以用 `deepseekbot host-preferences` 和 `host-preferences-set` 读取和一次修改自动接受群邀请、Bot 间协作跳数上限、事项并发上限、开发者模式和会话可见性（[#4198](https://github.com/BotHarness/DeepSeekBot/issues/4198)）。

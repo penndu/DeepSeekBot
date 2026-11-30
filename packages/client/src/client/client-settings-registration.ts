@@ -282,7 +282,7 @@ export function registerClientSettings(
           order: 18,
           label: () => t('messaging.section.bots'),
           locale: LOCALE_NS,
-          inject: () => ({ ...botModePrefsFace(prefs), call }),
+          inject: () => botModePrefsFace(prefs),
         },
         ImCollaborationSection,
       ),

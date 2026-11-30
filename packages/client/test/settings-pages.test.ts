@@ -179,7 +179,7 @@ it('shows collaboration blocks on one page, each to the people who may change it
   Object.assign(viewer, { owner: false, permissions: ['team.settings'] });
   settings = mount();
   act(() => settings.open('im-defaults'));
-  expect(blocks()).toEqual(['im-defaults', 'im-collaboration']);
+  expect(blocks()).toEqual(['im-defaults']);
   expect(document.querySelector('nav [aria-current]')?.textContent).toBe('IM 与协作');
   expect(document.querySelector('[data-settings-readonly]')).toBeNull();
   Object.assign(viewer, { owner: false, permissions: ['im.bind'] });

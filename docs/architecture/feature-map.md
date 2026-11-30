@@ -290,7 +290,7 @@ The Bot Runtime delegates Assignment creation and requests to [intake](../../pac
 ### Host preferences
 
 - **Runtime.** An allow-listed view over the native `botharness-client` settings namespace. The features that use a preference keep reading it from there. [`packages/core/src/features/host-preferences/methods.ts`](../../packages/core/src/features/host-preferences/methods.ts)
-- **Host and registration.** The [Host preferences contribution](../../packages/core/src/features/host-preferences/contribution.ts) registers `hostPreferences` and `hostPreferencesSet`. The bridge guard checks `team.settings` and refuses Bot callers.
+- **Host and registration.** The [Host preferences contribution](../../packages/core/src/features/host-preferences/contribution.ts) registers `hostPreferences` and `hostPreferencesSet`. They answer the Owner only and refuse Bot callers.
 - **Storage.** Native settings own the values and the revision. No migration.
 - **UI and readers.** [`packages/client/src/client/host-preferences-scope.ts`](../../packages/client/src/client/host-preferences-scope.ts), [`packages/client/src/client/host-collaboration-settings.tsx`](../../packages/client/src/client/host-collaboration-settings.tsx)
 - **CLI.** [`packages/core/src/cli/cli-host-preferences.ts`](../../packages/core/src/cli/cli-host-preferences.ts)

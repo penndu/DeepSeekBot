@@ -5,12 +5,14 @@ import { runHostPreferenceCommand } from '../src/cli/cli-host-preferences.js';
 import { CliLiveError } from '../src/cli/cli-live-error.js';
 import { OWNER_HUMAN_CONTEXT as owner } from '../src/humans/context.js';
 import { cliEffects } from '../src/kernel/cli-effects.js';
+import { MEMBER_METHODS } from '../src/team/member-methods.js';
 import { ALL_PERMISSIONS } from '../src/team-policy/permissions.js';
 import { toolApprovalRequired } from '../src/workspaces/tool-effects.js';
 import { teamModelFixture } from './team-model-fixture.js';
 
-const SHARED = { autoAcceptGroupInvites: true, botHopLimit: 128 };
-const OWNER_ONLY = {
+const PREFERENCES = {
+  autoAcceptGroupInvites: true,
+  botHopLimit: 128,
   assignmentConcurrencyLimit: 8,
   developerMode: false,
   showBotSessions: true,
@@ -53,39 +55,34 @@ function fixture(permissions: readonly string[] = []) {
   };
 }
 
-it('gives a team.settings member the two collaboration preferences and the Owner all six', async () => {
-  const f = fixture(['team.settings']);
-  expect(await f.as(f.member).hostPreferences({})).toEqual({
-    ok: true,
-    value: { revision: 3, values: SHARED },
-  });
+it('gives the Owner all six preferences and nothing else from native settings', async () => {
+  const f = fixture();
   expect(await f.as(owner).hostPreferences({})).toEqual({
     ok: true,
-    value: { revision: 3, values: { ...SHARED, ...OWNER_ONLY } },
+    value: { revision: 3, values: PREFERENCES },
   });
 });
 
-it('refuses members without team.settings and every Bot caller', async () => {
-  const without = fixture(ALL_PERMISSIONS.filter((permission) => permission !== 'team.settings'));
+it('refuses every member and every Bot caller, whatever their permissions', async () => {
+  const f = fixture([...ALL_PERMISSIONS]);
   const write = { expectedRevision: 3, patch: { botHopLimit: 9 } };
-  const all = fixture([...ALL_PERMISSIONS]);
-  for (const [f, methods] of [
-    [without, without.as(without.member)],
-    [all, all.as({ ...all.member, caller: 'bot' })],
-    [all, all.as({ ...owner, caller: 'bot' })],
-  ] as const) {
+  for (const methods of [
+    f.as(f.member),
+    f.as({ ...f.member, caller: 'bot' }),
+    f.as({ ...owner, caller: 'bot' }),
+  ])
     for (const result of [
       await methods.hostPreferences({}),
       await methods.hostPreferencesSet(write),
     ])
       expect(result).toMatchObject({ ok: false, error: { code: 'permission-required' } });
-    expect(f.update).not.toHaveBeenCalled();
-  }
+  for (const name of ['hostPreferences', 'hostPreferencesSet'])
+    expect(MEMBER_METHODS.has(name), name).toBe(false);
+  expect(f.update).not.toHaveBeenCalled();
 });
 
 it('writes every field of a patch or none, whoever calls and whatever the patch holds', async () => {
   const f = fixture();
-  const known = { ...SHARED, ...OWNER_ONLY };
   const value = fc.oneof(
     fc.boolean(),
     fc.integer({ min: -2, max: 1200 }),
@@ -95,7 +92,7 @@ it('writes every field of a patch or none, whoever calls and whatever the patch 
   );
   const patch = fc.dictionary(
     fc.oneof(
-      fc.constantFrom(...Object.keys(known)),
+      fc.constantFrom(...Object.keys(PREFERENCES)),
       fc.constantFrom('sendKey', 'settingsPins', 'nativeSessionAttention', '__proto__', 'x'),
     ),
     value,
@@ -106,7 +103,7 @@ it('writes every field of a patch or none, whoever calls and whatever the patch 
       return Number.isInteger(entry) && Number(entry) >= 1 && Number(entry) <= 1000;
     if (key === 'assignmentConcurrencyLimit')
       return Number.isInteger(entry) && Number(entry) >= 1 && Number(entry) <= 32;
-    return Object.hasOwn(known, key) && typeof entry === 'boolean';
+    return Object.hasOwn(PREFERENCES, key) && typeof entry === 'boolean';
   };
   await fc.assert(
     fc.asyncProperty(
@@ -125,11 +122,8 @@ it('writes every field of a patch or none, whoever calls and whatever the patch 
         const accepted =
           !stale &&
           entries.length > 0 &&
-          entries.every(
-            ([key, entry]) =>
-              valid(key, entry) &&
-              (asOwner || (Object.hasOwn(SHARED, key) && permissions.includes('team.settings'))),
-          );
+          asOwner &&
+          entries.every(([key, entry]) => valid(key, entry));
         expect(result.ok).toBe(accepted);
         expect(f.stored()).toEqual(accepted ? { ...before, ...changes } : before);
       },
@@ -138,17 +132,8 @@ it('writes every field of a patch or none, whoever calls and whatever the patch 
 });
 
 it('names the refusal and never overwrites a newer value', async () => {
-  const f = fixture(['team.settings']);
-  const methods = f.as(f.member);
-  expect(
-    await methods.hostPreferencesSet({
-      expectedRevision: 3,
-      patch: { botHopLimit: 9, developerMode: true },
-    }),
-  ).toMatchObject({
-    ok: false,
-    error: { code: 'permission-required', details: { permission: 'owner' } },
-  });
+  const f = fixture();
+  const methods = f.as(owner);
   for (const payload of [
     { expectedRevision: 3, patch: {} },
     { expectedRevision: 3, patch: { sendKey: 'enter' } },
@@ -179,7 +164,7 @@ it('names the refusal and never overwrites a newer value', async () => {
     await methods.hostPreferencesSet({ expectedRevision: 4, patch: { botHopLimit: 9 } }),
   ).toEqual({
     ok: true,
-    value: { revision: 5, values: { autoAcceptGroupInvites: true, botHopLimit: 9 } },
+    value: { revision: 5, values: { ...PREFERENCES, botHopLimit: 9 } },
   });
 });
 

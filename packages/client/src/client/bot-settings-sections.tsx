@@ -1,6 +1,5 @@
 import { OverviewMemoryView } from './overview-memory-view.js';
 import { OverviewUsageView } from './overview-usage-view.js';
-import { HostCollaborationSettings } from './host-collaboration-settings.js';
 import { MessagingDefaultsSettings } from './messaging-defaults-settings.js';
 import type { Context as ClientContext } from '@deepseek-ai/cordis';
 import { BOT_SETTINGS_SECTIONS } from './bot-settings.js';
@@ -271,16 +270,7 @@ export function ImDefaultsSection({ call, t }: SectionProps<{ call: BridgeCall }
   );
 }
 
-export function ImCollaborationSection(
-  props: SectionProps<BotModePrefsFace & { call: BridgeCall }>,
-): ReactElement {
-  const viewer = useTeamMode(props.call)?.viewer;
-  if (viewer !== undefined && !viewer.owner)
-    return (
-      <Rows>
-        <HostCollaborationSettings call={props.call} t={props.t} />
-      </Rows>
-    );
+export function ImCollaborationSection(props: SectionProps<BotModePrefsFace>): ReactElement {
   return (
     <Rows>
       <SettingsSection title={props.t('messaging.section.bots')}>
