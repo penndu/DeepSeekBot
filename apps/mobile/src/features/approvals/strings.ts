@@ -115,6 +115,7 @@ export const en = {
     inFullCall: (count: number) => `${count} more in the full call`,
     other: (count: number) => `Other fields: ${count}`,
     shortened: 'Text shortened',
+    unusual: 'unusual characters',
     unread: 'These arguments could not be read. Check Details.',
     verb: {
       'send-email': 'Send email',
@@ -346,6 +347,7 @@ export const zh: typeof en = {
     inFullCall: (count: number) => `完整调用中还有 ${count} 项`,
     other: (count: number) => `其他字段：${count}`,
     shortened: '内容已截短',
+    unusual: '含特殊字符',
     unread: '无法读取这些参数，查看详情。',
     verb: {
       'send-email': '发送邮件',

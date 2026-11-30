@@ -1,3 +1,6 @@
+export const INVISIBLE_CHARACTER =
+  '[\\p{Cc}\\p{Cf}\\p{Cs}\\p{Co}\\p{Zl}\\p{Zp}\\u034f\\u115f\\u1160\\u17b4\\u17b5\\u180b-\\u180f\\u2800\\u3164\\uffa0\\ufe00-\\ufe0f\\u{e0100}-\\u{e01ef}]';
+
 export const CONNECTOR_ACTION_FIELDS = [
   'account',
   'to',
@@ -29,6 +32,7 @@ export interface ConnectorActionField {
   values: string[];
   omitted?: number;
   truncated?: true;
+  marked?: number[];
 }
 
 export interface ConnectorAction {
@@ -68,11 +72,16 @@ function parseField(value: unknown): ConnectorActionField | undefined {
   if (!values.every((entry): entry is string => typeof entry === 'string')) return undefined;
   const omitted = row['omitted'];
   if (omitted !== undefined && !count(omitted)) return undefined;
+  const marks = row['marked'];
+  const marked = Array.isArray(marks)
+    ? marks.filter((mark): mark is number => count(mark) && mark < values.length)
+    : [];
   return {
     key,
     values,
     ...(omitted === undefined ? {} : { omitted }),
     ...(row['truncated'] === true ? { truncated: true } : {}),
+    ...(marked.length === 0 ? {} : { marked }),
   };
 }
 

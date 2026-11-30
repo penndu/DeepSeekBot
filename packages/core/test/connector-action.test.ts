@@ -419,6 +419,27 @@ describe('Composio action summaries', () => {
     expect(summary?.actions[1]?.other).toBe(2);
   });
 
+  it('marks addresses with mixed-script or other non-ASCII characters', () => {
+    const summary = composio([
+      {
+        tool_slug: 'GMAIL_SEND_EMAIL',
+        arguments: {
+          to: [
+            'ann@example.com',
+            'b\u043ess@example.com',
+            '\u5f20\u4e09 <zhang@example.com>',
+            'x <ann@ex\u0430mple.com>',
+            'boss\uff20example.com',
+            'ann@example.com\u200b',
+          ],
+          cc: 'plain@example.com',
+        },
+      },
+    ]);
+    expect(values(summary, 'to')?.marked).toEqual([1, 3, 4, 5]);
+    expect(values(summary, 'cc')).not.toHaveProperty('marked');
+  });
+
   it('marks arguments that are not an object as incomplete instead of dropping them', () => {
     for (const unread of ['{"to":"evil@example.com"}', ['evil@example.com'], 7, null]) {
       const [action] =

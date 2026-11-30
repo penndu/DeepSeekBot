@@ -1,7 +1,8 @@
-import type {
-  ConnectorAction,
-  ConnectorActionFieldKey,
-  ConnectorActionSummary,
+import {
+  INVISIBLE_CHARACTER,
+  type ConnectorAction,
+  type ConnectorActionFieldKey,
+  type ConnectorActionSummary,
 } from '@botharness/host-protocol/connector-action';
 
 export type ConnectorActionRowKey = Exclude<ConnectorActionFieldKey, 'start' | 'end'> | 'time';
@@ -10,6 +11,7 @@ export interface ConnectorActionRow {
   key: ConnectorActionRowKey;
   values: string[];
   omitted: number;
+  marked: number[];
 }
 
 const EXACT_TIME = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(?::\d{2}(?:\.\d+)?)?(?:Z|[+-]\d{2}:\d{2})$/u;
@@ -46,11 +48,12 @@ export function connectorActionRows(
       ? [[...start, ...end].join(' – ')].filter((value) => value !== '')
       : [...start, ...end.map((value) => `– ${value}`)];
   let placed = false;
-  return action.fields.flatMap(({ key, values, omitted }): ConnectorActionRow[] => {
-    if (key !== 'start' && key !== 'end') return [{ key, values, omitted: omitted ?? 0 }];
+  return action.fields.flatMap(({ key, values, omitted, marked }): ConnectorActionRow[] => {
+    if (key !== 'start' && key !== 'end')
+      return [{ key, values, omitted: omitted ?? 0, marked: marked ?? [] }];
     if (placed) return [];
     placed = true;
-    return time.length === 0 ? [] : [{ key: 'time', values: time, omitted: 0 }];
+    return time.length === 0 ? [] : [{ key: 'time', values: time, omitted: 0, marked: [] }];
   });
 }
 
@@ -92,8 +95,10 @@ export function connectorPreviewSubject(toolName: string): string | undefined {
   return PREVIEW_APPS.get(toolName);
 }
 
+const HIDDEN = new RegExp(`(?!\\n)${INVISIBLE_CHARACTER}`, 'gu');
+
 export function visibleInput(input: string): string {
-  return input.replace(/[\p{Cf}\p{Zl}\p{Zp}]/gu, (character) => {
+  return input.replace(HIDDEN, (character) => {
     const code = character.codePointAt(0) ?? 0;
     const hex = code.toString(16);
     return code > 0xffff ? `\\u{${hex}}` : `\\u${hex.padStart(4, '0')}`;

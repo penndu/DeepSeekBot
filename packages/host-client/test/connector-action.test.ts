@@ -78,7 +78,7 @@ describe('connector actions for every client', () => {
     expect(shown).not.toContain('T09:00:00');
     expect(
       connectorActionRows({ ...action, fields: [{ key: 'start', values: ['a'] }] }, 'en'),
-    ).toEqual([{ key: 'time', values: ['a'], omitted: 0 }]);
+    ).toEqual([{ key: 'time', values: ['a'], omitted: 0, marked: [] }]);
   });
 
   it('reports when the full call holds more than the card', () => {
@@ -105,6 +105,29 @@ describe('connector actions for every client', () => {
     expect(connectorPreviewSubject('mcp__composio__COMPOSIO_MULTI_EXECUTE_TOOL')).toBe('');
     expect(connectorPreviewSubject('bash')).toBeUndefined();
     expect(connectorPreviewSubject('toString')).toBeUndefined();
+  });
+
+  it('escapes the invisible letters and selectors the summary replaces', () => {
+    for (const code of [0x3164, 0x115f, 0x1160, 0x2800, 0xffa0, 0x34f, 0xfe0f, 0xe0100, 0x180e]) {
+      const hidden = String.fromCodePoint(code);
+      expect(visibleInput(`a${hidden}b`)).not.toContain(hidden);
+      expect(visibleInput(`a${hidden}b`)).toContain(code.toString(16));
+    }
+    expect(visibleInput('{\n  "to": "中文 ok"\n}')).toBe('{\n  "to": "中文 ok"\n}');
+  });
+
+  it('keeps marks of unusual addresses and drops impossible ones', () => {
+    const marked = (value: unknown) =>
+      approvalContent({
+        ...request,
+        connectorAction: {
+          actions: [{ ...action, fields: [{ key: 'to', values: ['a', 'b'], marked: value }] }],
+          omitted: 0,
+        },
+      })?.connectorAction?.actions[0]?.fields[0]?.marked;
+    expect(marked([1])).toEqual([1]);
+    expect(marked([5, -1, 'x', 0])).toEqual([0]);
+    expect(marked('x')).toBeUndefined();
   });
 
   it('escapes characters that could reorder or hide the full call', () => {

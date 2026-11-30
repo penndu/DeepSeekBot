@@ -186,6 +186,21 @@ describe('connector action card', () => {
     }
   });
 
+  it('marks an address with unusual characters', async () => {
+    const view = await card(
+      message({
+        actions: [send({ fields: [{ key: 'to', values: ['a@b.co', 'x@y.co'], marked: [1] }] })],
+        omitted: 0,
+      }),
+    );
+    try {
+      const marks = view.container.querySelectorAll('[data-address-mark]');
+      expect([...marks].map((mark) => mark.textContent)).toEqual(['Unusual characters']);
+    } finally {
+      await view.dispose();
+    }
+  });
+
   it('says an action could not be read and offers the full call', async () => {
     const view = await card(
       message({ actions: [send({ incomplete: true, other: 1, fields: [] })], omitted: 0 }),

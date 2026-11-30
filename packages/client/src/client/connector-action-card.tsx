@@ -14,6 +14,7 @@ import {
 } from '@botharness/host-client/shared/connector-action';
 
 import { Button } from './ds/button.js';
+import { Tag } from './ds/tag.js';
 import { hooked } from './ds/hooked.js';
 import { RequestDetail, RequestDetails, requestCardStyles as styles } from './ds/request-card.js';
 import { accent, space, style, type } from './ds/tobs.stylex.js';
@@ -75,6 +76,14 @@ function ActionRow({ row, t }: { row: ConnectorActionRow; t: BotHarnessTranslate
       {row.values.map((value, index) => (
         <bdi key={index} {...stylex.props(styles.preview, local.value)}>
           {value}
+          {row.marked.includes(index) ? (
+            <>
+              {' '}
+              <span data-address-mark="">
+                <Tag tone="warning">{t('approval.action.unusual')}</Tag>
+              </span>
+            </>
+          ) : null}
         </bdi>
       ))}
       {row.omitted === 0 ? null : (

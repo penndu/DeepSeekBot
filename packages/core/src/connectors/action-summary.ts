@@ -1,5 +1,6 @@
 import {
   CONNECTOR_ACTION_FIELDS,
+  INVISIBLE_CHARACTER,
   type ConnectorAction,
   type ConnectorActionField,
   type ConnectorActionFieldKey,
@@ -20,10 +21,8 @@ const BODY_LINES = 6;
 const BODY_SCAN = 8_000;
 const MARK_RUN = 4;
 
-const INVISIBLE =
-  /[\p{Cc}\p{Cf}\p{Cs}\p{Co}\p{Zl}\p{Zp}\u034f\u115f\u1160\u17b4\u17b5\u180b-\u180f\u2800\u3164\uffa0\ufe00-\ufe0f\u{e0100}-\u{e01ef}]/gu;
-const INVISIBLE_TEXT =
-  /(?![\u200c\u200d\ufe0f])[\p{Cc}\p{Cf}\p{Cs}\p{Co}\p{Zl}\p{Zp}\u034f\u115f\u1160\u17b4\u17b5\u180b-\u180f\u2800\u3164\uffa0\ufe00-\ufe0f\u{e0100}-\u{e01ef}]/gu;
+const INVISIBLE = new RegExp(INVISIBLE_CHARACTER, 'gu');
+const INVISIBLE_TEXT = new RegExp(`(?![\\u200c\\u200d\\ufe0f])${INVISIBLE_CHARACTER}`, 'gu');
 const MARKS = new RegExp(`(\\p{M}{${MARK_RUN}})\\p{M}+`, 'gu');
 
 function plain(value: string, pattern: RegExp): string {
@@ -89,6 +88,11 @@ function addresses(value: string): string[] {
       chunks.push(points.slice(at, at + ADDRESS_LENGTH).join(''));
     return chunks;
   });
+}
+
+function unusualAddress(value: string): boolean {
+  const parts = value.split(/[\s<>"]+/u).filter((part) => part.includes('@'));
+  return (parts.length === 0 ? [value] : parts).some((part) => /[^ -~]/u.test(part));
 }
 
 type AddressKey = 'to' | 'cc' | 'bcc' | 'attendees';
@@ -249,7 +253,13 @@ class Fields {
     if (people === undefined) return undefined;
     const values = people.slice(0, VALUE_LIMIT).map(({ value }) => value);
     const omitted = people.length - values.length;
-    return { key, values, ...(omitted === 0 ? {} : { omitted }) };
+    const marked = values.flatMap((value, index) => (unusualAddress(value) ? [index] : []));
+    return {
+      key,
+      values,
+      ...(omitted === 0 ? {} : { omitted }),
+      ...(marked.length === 0 ? {} : { marked }),
+    };
   }
 
   list(): ConnectorActionField[] {

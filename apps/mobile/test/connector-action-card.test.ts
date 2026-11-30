@@ -58,7 +58,7 @@ const content = approvalContent({
         verb: 'send-email',
         other: 1,
         fields: [
-          { key: 'to', values: people },
+          { key: 'to', values: people, marked: [2] },
           { key: 'subject', values: ['Renewal'] },
           { key: 'body', values: ['Hi'], truncated: true },
         ],
@@ -96,6 +96,7 @@ it('shows what a connector action will do before the buttons and counts what it 
     'Slack · Step 1',
     'p7@example.com',
     t.action.moreInDetails(2),
+    `p2@example.com (${t.action.unusual})`,
     t.action.other(1),
     t.action.shortened,
   ])

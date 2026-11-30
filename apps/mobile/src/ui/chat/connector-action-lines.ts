@@ -45,7 +45,9 @@ export function connectorActionLines(
         key: `${index}-${row.key}`,
         label: t.action.field[row.key],
         value: [
-          ...row.values,
+          ...row.values.map((value, at) =>
+            row.marked.includes(at) ? `${value} (${t.action.unusual})` : value,
+          ),
           ...(row.omitted === 0 ? [] : [t.action.inFullCall(row.omitted)]),
         ].join('\n'),
       })),
