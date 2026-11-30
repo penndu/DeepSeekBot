@@ -1,6 +1,7 @@
 export const zh = {
-  'team.permission.models.configure':
-    '管理默认模型、路由组、模型预设、配装、上下文压缩和审批员模型',
+  'team.permission.models.configure': '模型配置',
+  'team.permission.models.configure.hint':
+    '默认模型、路由组、模型预设、配装、上下文压缩和审批员模型。',
   'ownerSignIn.title': '以 Host Owner 身份登录',
   'ownerSignIn.hint': '使用 Host Owner 提供的可信 HTTPS 地址。',
   'ownerSignIn.error.disabled': '远程 Host 的 Owner 账密登录已关闭。',
@@ -461,8 +462,9 @@ export const zh = {
 } as const;
 
 export const en = {
-  'team.permission.models.configure':
-    'Manage default model, Routing Groups, Model Presets, Loadouts, context compaction and the reviewer model',
+  'team.permission.models.configure': 'Model configuration',
+  'team.permission.models.configure.hint':
+    'Default model, Routing Groups, Model Presets, Loadouts, context compaction and the reviewer model.',
   'ownerSignIn.title': 'Sign in as Host Owner',
   'ownerSignIn.hint': 'Use a trusted HTTPS address from the Host Owner.',
   'ownerSignIn.error.disabled': 'Owner password sign-in is off on this Host.',

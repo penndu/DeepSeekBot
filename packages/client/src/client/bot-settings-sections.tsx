@@ -48,6 +48,7 @@ import { StorageSettings } from './storage-settings.js';
 import { botModePrefsFace, type BotModePrefs, type BotModePrefsFace } from './bot-mode-prefs.js';
 import type { BridgeCall } from './bridge.js';
 import { Note } from './ds/note.js';
+import { useSettingsReadOnly } from './settings-read-only.js';
 import { SettingsRow, SettingsRows, SettingsSection } from './ds/settings-row.js';
 import { GitSettings } from './git-settings.js';
 import { HumanNameSettings } from './human-name-settings.js';
@@ -90,6 +91,7 @@ function LanguageSetting({
   t: SectionProps<object>['t'];
 }): ReactElement {
   const locale = useSyncExternalStore(localeSource.subscribe, localeSource.getSnapshot);
+  const readOnly = useSettingsReadOnly();
   return (
     <SettingsRow
       title={t('settings.language')}
@@ -97,6 +99,7 @@ function LanguageSetting({
         <Select
           label={t('settings.language')}
           value={locale.active}
+          disabled={readOnly}
           options={locale.locales.map((item) => ({ value: item.id, label: item.label }))}
           onChange={localeSource.setLocale}
         />

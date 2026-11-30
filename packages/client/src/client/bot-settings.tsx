@@ -1,4 +1,5 @@
 import { SettingsSearch, searchSettings } from './settings-search.js';
+import { SettingsReadOnly } from './settings-read-only.js';
 import { useMountedResource } from './mounted-resource.js';
 import { useState, useSyncExternalStore, type ReactElement, type ReactNode } from 'react';
 
@@ -94,15 +95,6 @@ function rowIcon(id: string): string {
 
 const styles = stylex.create({
   searchResults: { display: 'flex', flexDirection: 'column', gap: space.x1 },
-  readOnly: {
-    display: 'contents',
-    minWidth: 0,
-    marginBlock: 0,
-    marginInline: 0,
-    paddingBlock: 0,
-    paddingInline: 0,
-    borderWidth: 0,
-  },
   saveTarget: {
     display: 'inline-flex',
     alignItems: 'center',
@@ -662,7 +654,7 @@ export function BotSettingsView({
     >
       <span ref={hostRequest} hidden />
       <div ref={locate} data-settings-content={active?.id}>
-        <fieldset disabled={readOnly} {...stylex.props(styles.readOnly)}>
+        <SettingsReadOnly.Provider value={readOnly}>
           {active === undefined ? null : pins !== undefined && active.id === SETTINGS_HOME ? (
             <SettingsHome
               rows={[
@@ -733,7 +725,7 @@ export function BotSettingsView({
               { only: active.id },
             ) as unknown as ReactNode)
           )}
-        </fieldset>
+        </SettingsReadOnly.Provider>
       </div>
     </SettingsDialog>
   );

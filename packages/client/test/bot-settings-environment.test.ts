@@ -46,7 +46,7 @@ vi.mock('../src/client/settings-environment.js', async (importOriginal) => ({
         : createElement('button', { key: 'join', 'data-env': 'join', onClick: onJoin }),
     ]),
   RemoteEnvironmentSection: ({ section }: { section: string }) =>
-    createElement('p', { 'data-remote-section': section }),
+    createElement('p', { 'data-remote-section': section }, createElement(Writable)),
 }));
 vi.mock('@deepseek-ai/dsh-client-ui-primitives', async () => ({
   ...(await import('./primitive-mocks.js')).shellPrimitives(),
@@ -56,9 +56,14 @@ vi.mock('@deepseek-ai/dsh-client-ui-primitives', async () => ({
 import { BOT_SETTINGS_SECTIONS, BotSettings, BotSettingsView } from '../src/client/bot-settings.js';
 import type { SettingsEnvironments } from '../src/client/settings-environment.js';
 import { hostSettingsDrafts } from '../src/client/host-settings-drafts.js';
+import { useSettingsReadOnly } from '../src/client/settings-read-only.js';
 import { zhTranslate } from '../src/client/locale.js';
 
 const ROWS = Object.values(BOT_SETTINGS_SECTIONS).map((id, order) => ({ id, order, label: id }));
+
+function Writable() {
+  return createElement('span', { 'data-section-writable': '' }, String(!useSettingsReadOnly()));
+}
 
 let root: Root;
 let container: HTMLDivElement;
@@ -107,7 +112,7 @@ function mount(settings: BotSettings, paired = true): void {
         environments: known,
         t: zhTranslate,
         renderSlot: ((_name: string, _owner: unknown, options?: { only?: string }) =>
-          createElement('p', { 'data-section': options?.only })) as never,
+          createElement('p', { 'data-section': options?.only }, createElement(Writable))) as never,
       }),
     ),
   );
@@ -296,14 +301,13 @@ it('shows a page a Team member can read but not change as read-only, naming what
   mount(settings, false);
   act(() => settings.open('model-presets'));
   expect(navIds()).not.toContain('models');
-  expect(document.querySelector('[data-settings-content] fieldset')?.hasAttribute('disabled')).toBe(
-    true,
-  );
+  expect(document.querySelector('[data-settings-content] fieldset')).toBeNull();
+  expect(document.querySelector('[data-section-writable]')?.textContent).toBe('false');
   const readOnly = () => document.querySelector('[data-settings-readonly]');
   expect(readOnly()?.textContent).toBe(zhTranslate('settings.readOnly'));
   expect(readOnly()?.getAttribute('data-settings-readonly')).toBe(
     zhTranslate('settings.readOnly.permission', {
-      permission: zhTranslate('team.permission.models.configure'),
+      permission: '模型配置',
     }),
   );
   act(() => settings.open('general'));
@@ -312,9 +316,7 @@ it('shows a page a Team member can read but not change as read-only, naming what
   );
   act(() => settings.open('account'));
   expect(document.querySelector('[data-settings-readonly]')).toBeNull();
-  expect(document.querySelector('[data-settings-content] fieldset')?.hasAttribute('disabled')).toBe(
-    false,
-  );
+  expect(document.querySelector('[data-section-writable]')?.textContent).toBe('true');
   viewers.local = { owner: false, permissions: ['models.configure'] };
   mount(settings, false);
   act(() => settings.open('models'));
@@ -328,11 +330,15 @@ it("follows the viewer's permissions on the remote Host for its pages", async ()
   mount(settings);
   act(() => settings.open('appearance'));
   await click('[data-env="studio"]');
-  expect(navIds()).not.toContain('environment-models');
+  expect(navIds()).toContain('environment-models');
+  await click('[data-settings-section="environment-models"]');
+  expect(document.querySelector('[data-settings-readonly]')).not.toBeNull();
+  expect(document.querySelector('[data-section-writable]')?.textContent).toBe('false');
   expect(navIds()).toContain('environment-connections');
   expect(navIds()).not.toContain('environment-storage');
   viewers.remote = { owner: false, permissions: ['models.configure'] };
   mount(settings);
-  expect(navIds()).toContain('environment-models');
+  expect(document.querySelector('[data-settings-readonly]')).toBeNull();
+  expect(document.querySelector('[data-section-writable]')?.textContent).toBe('true');
   expect(navIds()).not.toContain('environment-storage');
 });

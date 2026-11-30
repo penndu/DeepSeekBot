@@ -143,7 +143,7 @@ const ENTRIES: readonly SettingsCatalogEntry[] = [
     'cpu',
     'remoteHosts.settings.models',
     'host',
-    ['models.configure', 'models.configure'],
+    ['any', 'models.configure'],
     ['model-catalog', 'home-model-set', 'model-presets'],
   ),
   entry(

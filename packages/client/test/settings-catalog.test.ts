@@ -199,6 +199,7 @@ it('shows Team members the sections their permissions let them read, and the Own
       'account',
       'appearance',
       'environment-connections',
+      'environment-models',
       'environment-notifications',
       'general',
       'model-presets',
@@ -213,6 +214,7 @@ it('shows Team members the sections their permissions let them read, and the Own
     expect(settingsSectionWritable(id, configurer), id).toBe(true);
   }
   expect(settingsSectionWritable('model-presets', member)).toBe(false);
+  expect(settingsSectionWritable('environment-models', member)).toBe(false);
   expect(settingsSectionWritable('general', member)).toBe(false);
   expect(settingsSectionWritable('account', member)).toBe(true);
   for (const id of SETTINGS_CATALOG.keys()) {
