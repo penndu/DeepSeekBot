@@ -104,7 +104,7 @@ export const zh = {
   'modelProviders.signedOut': '未登录',
   'modelProviders.signInFailed': '登录未开始，再试一次。',
   'modelProviders.secretsBlocked':
-    '这条连接没有端到端加密，不能登录或修改密钥。请在那台 Host 上操作，或换一条加密的连接。',
+    '这条连接没有端到端加密，不能登录或修改密钥。在那台 Host 上操作，或换一条加密的连接。',
   'modelProviders.subscriptions': '订阅',
   'modelProviders.template': '模板',
   'modelProviders.unavailable': '不可用',
