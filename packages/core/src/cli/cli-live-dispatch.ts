@@ -8,6 +8,7 @@ import {
 } from '@botharness/host-client/approval-readers';
 import type { QuestionAnswer } from '@botharness/host-protocol/wire';
 import {
+  connectorRequesterText,
   connectorRequestOriginText,
   parseConnectorRequestOrigin,
 } from '@botharness/host-protocol/connector-request-origin';
@@ -819,6 +820,12 @@ export async function runLiveCli(
                   en: connectorRequestOriginText(origin, 'en'),
                   zh: connectorRequestOriginText(origin, 'zh'),
                 },
+                ...('requester' in origin && {
+                  connectorRequesterLabels: {
+                    en: connectorRequesterText(origin, 'en'),
+                    zh: connectorRequesterText(origin, 'zh'),
+                  },
+                }),
               }
             : {}),
         };

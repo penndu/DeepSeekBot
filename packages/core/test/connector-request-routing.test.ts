@@ -68,7 +68,7 @@ class RequestModel extends LlmAdapter {
   }
 }
 
-it.each(['Lark', 'Group', 'same Lark'] as const)(
+it.each(['Lark', 'Group', 'same Lark', 'Lark thread'] as const)(
   'routes status after a second Lark message steers a %s turn',
   async (first) => {
     const state = await fixture();
@@ -106,6 +106,8 @@ it.each(['Lark', 'Group', 'same Lark'] as const)(
       if (!sessionId) throw new Error('Missing live Session');
       const earlier = core.runtime.turnSourceEventIds?.('ada', sessionId) ?? [];
       if (first === 'same Lark') await lark.text('Second message');
+      else if (first === 'Lark thread')
+        await lark.text('Second thread', undefined, 'ou_alice', 'oc_private', 'omt_second');
       else await lark.text('Second conversation', undefined, 'ou_bob', 'oc_second');
       await vi.waitFor(() =>
         expect(core.runtime.turnSourceEventIds?.('ada', sessionId)?.length).toBeGreaterThan(
@@ -119,7 +121,11 @@ it.each(['Lark', 'Group', 'same Lark'] as const)(
       const { channelId, messageId } = card;
       expect(
         core.channels.message(channelId, messageId)?.toolApprovalRequest?.connectorRequestOrigin,
-      ).toMatchObject({ kind: first === 'same Lark' ? 'external' : 'ambiguous' });
+      ).toEqual(
+        first === 'same Lark'
+          ? { kind: 'external', requester: { kind: 'outside' } }
+          : { kind: 'ambiguous' },
+      );
       expect(
         await bridge(owner).connectorRequestDecide({ channelId, messageId, choice: 'deny' }),
       ).toEqual({
@@ -405,7 +411,13 @@ it.each<Choice>(['once', 'persistent', 'deny'])(
         (message) => message.role === 'tool' && message.toolCallId === 'request',
       );
       const statusHandled = result?.content.some(
-        (part) => part.type === 'text' && part.text.includes('Do not repeat that status.'),
+        (part) =>
+          part.type === 'text' &&
+          part.text.includes(
+            choice === 'deny'
+              ? 'If the conversation was not told, you can tell it.'
+              : 'Do not repeat that status.',
+          ),
       );
       if (statusHandled && choice === 'deny') return undefined;
       return {
@@ -448,7 +460,7 @@ it.each<Choice>(['once', 'persistent', 'deny'])(
       const { channelId, messageId } = card;
       expect(
         core.channels.message(channelId, messageId)?.toolApprovalRequest?.connectorRequestOrigin,
-      ).toEqual({ kind: 'group', name: 'Group', human: 'Member' });
+      ).toEqual({ kind: 'group', name: 'Group', requester: { kind: 'several' } });
       const origin =
         choice === 'once'
           ? core.runtime.toolApprovalOrigin?.({
@@ -772,3 +784,170 @@ it.each([
     }
   },
 );
+
+const ownerName = 'Host Owner';
+it.each([
+  { posts: ['@member'], requester: { kind: 'member', name: 'Member', username: 'lin' } },
+  { posts: ['@namesake'], requester: { kind: 'member', name: ownerName, username: 'namesake' } },
+  { posts: ['@owner'], requester: { kind: 'owner' } },
+  { posts: ['owner', 'owner', '@owner'], requester: { kind: 'owner' } },
+  { posts: ['member', '@owner'], requester: { kind: 'several' } },
+  { posts: ['@member', '@namesake'], requester: { kind: 'several' } },
+  { posts: ['bea', '@member'], requester: { kind: 'several' } },
+  { posts: ['@member', '@bea'], requester: { kind: 'several' } },
+  { posts: ['@bea'], requester: { kind: 'unknown' } },
+] as const)('names the requester of a Group turn with $posts', async ({ posts, requester }) => {
+  const { core } = await fixture();
+  expect(core.registry.create({ slug: 'bea', displayName: 'Bea' }).ok).toBe(true);
+  attachOperationalModule(core.operationalDatabase, 'humans').transaction((db) =>
+    db
+      .prepare('UPDATE humans SET display_name = ? WHERE human_id = ?')
+      .run(ownerName, owner.humanId),
+  );
+  expect(core.channels.humanIdentity(owner).displayName).toBe(ownerName);
+  const humans = { member: humanContext('member'), namesake: humanContext('namesake'), owner };
+  attachOperationalModule(core.operationalDatabase, 'team').transaction((db) => {
+    db.prepare('UPDATE team_settings SET enabled = 1').run();
+    for (const [id, name, username] of [
+      ['member', 'Member', 'lin'],
+      ['namesake', ownerName, 'namesake'],
+    ] as const) {
+      db.prepare("INSERT INTO humans VALUES (?, ?, 'active', 'now')").run(id, name);
+      db.prepare("INSERT INTO human_roles VALUES (?, 'member')").run(id);
+      db.prepare("INSERT INTO member_credentials VALUES (?, ?, '{}', '[]', 0)").run(id, username);
+    }
+  });
+  for (const slug of ['ada', 'bea'])
+    core.team.bots.setVisibility(owner, slug, { kind: 'public', audience: { kind: 'everyone' } });
+  const group = core.channels.createGroup(owner, { name: 'Group', members: ['ada', 'bea'] });
+  for (const id of ['member', 'namesake']) core.team.channelAccess.addMember(owner, group.id, id);
+  core.channels.setGroupWakePolicy(group.id, 'ada', {
+    mode: 'digest',
+    count: 20,
+    intervalSeconds: 30,
+  });
+  for (const [index, post] of posts.entries()) {
+    const author = post.replace('@', '');
+    const human = author === 'bea' ? undefined : humans[author as keyof typeof humans];
+    await core.channels.appendMessage(human ?? owner, group.id, {
+      id: `post-${index}`,
+      at: new Date().toISOString(),
+      author: human ? { kind: 'human' } : { kind: 'bot', slug: 'bea' },
+      body: post.startsWith('@') ? '@Ada hello' : 'Ada, ask for access to the inbox',
+      ...(post.startsWith('@') && {
+        mentions: [{ botSlug: 'ada', label: 'Ada', start: 0, end: 4 }],
+      }),
+      ...(!human && {
+        botCausation: {
+          rootSourceEventId: 'fixture-root',
+          parentSourceEventId: 'fixture-root',
+          hop: 1,
+        },
+      }),
+    });
+  }
+  try {
+    for (const index of posts.keys()) core.runtime.admitGroupMessage(group.id, `post-${index}`);
+    const { channelId, messageId, sessionId } = await ownerCard(core);
+    expect(core.runtime.turnSourceEventIds?.('ada', sessionId)).toHaveLength(posts.length);
+    expect(
+      core.channels.message(channelId, messageId)?.toolApprovalRequest?.connectorRequestOrigin,
+    ).toEqual({ kind: 'group', name: 'Group', requester });
+  } finally {
+    await core.runtime.stopBot?.('ada');
+  }
+});
+
+it('counts a conversation the Bot only read during the turn', async () => {
+  const { core, model } = await fixture();
+  const a = core.channels.createGroup(owner, { name: 'Group A', members: ['ada'] });
+  const b = core.channels.createGroup(owner, { name: 'Group B', members: ['ada'] });
+  core.channels.setGroupWakePolicy(b.id, 'ada', {
+    mode: 'digest',
+    count: 20,
+    intervalSeconds: 30,
+  });
+  const entered = deferred<void>();
+  const proceed = deferred<void>();
+  model.beforeCall = () => {
+    entered.resolve();
+    return proceed.promise;
+  };
+  model.calls.unshift(() => ({ id: 'read', name: 'channel_read', args: { channel_id: b.id } }));
+  const post = async (channelId: string, id: string, mention: boolean) => {
+    await core.channels.appendMessage(owner, channelId, {
+      id,
+      at: new Date().toISOString(),
+      author: { kind: 'human' },
+      body: '@Ada check the inbox',
+      ...(mention && { mentions: [{ botSlug: 'ada', label: 'Ada', start: 0, end: 4 }] }),
+    });
+    core.runtime.admitGroupMessage(channelId, id);
+  };
+  try {
+    await post(a.id, 'asked', true);
+    await entered.promise;
+    await post(b.id, 'only-read', false);
+    proceed.resolve();
+    const { channelId, messageId, sessionId } = await ownerCard(core);
+    expect(core.runtime.turnSourceEventIds?.('ada', sessionId)).toHaveLength(1);
+    expect(
+      core.channels.message(channelId, messageId)?.toolApprovalRequest?.connectorRequestOrigin,
+    ).toEqual({ kind: 'ambiguous' });
+    expect(core.channels.readMessages(a.id).map((message) => message.id)).toEqual(['asked']);
+  } finally {
+    proceed.resolve();
+    await core.runtime.stopBot?.('ada');
+  }
+});
+
+it('does not place a Group status after its Source Event loses effects', async () => {
+  const { core } = await fixture();
+  const group = core.channels.createGroup(owner, { name: 'Group', members: ['ada'] });
+  await core.channels.appendMessage(owner, group.id, {
+    id: 'asked',
+    at: new Date().toISOString(),
+    author: { kind: 'human' },
+    body: '@Ada check the inbox',
+    mentions: [{ botSlug: 'ada', label: 'Ada', start: 0, end: 4 }],
+  });
+  core.runtime.admitGroupMessage(group.id, 'asked');
+  try {
+    const { sessionId } = await ownerCard(core);
+    const origin = core.runtime.toolApprovalOrigin?.({
+      sessionId: SessionId(sessionId),
+      callId: ToolCallId('request'),
+      connectorOwner: owner,
+    });
+    expect(origin?.replyToOrigin).toBeTypeOf('function');
+    attachOperationalModule(core.operationalDatabase, 'bot-inbox').transaction((db) =>
+      db.prepare("UPDATE inbox_admissions SET last_error = 'channel-ended'").run(),
+    );
+    await expect(origin?.replyToOrigin?.('late', 'Late status')).rejects.toThrow('has ended');
+    expect(core.channels.readMessages(group.id).map((message) => message.id)).not.toContain('late');
+  } finally {
+    await core.runtime.stopBot?.('ada');
+  }
+});
+
+it('marks a request in the Owner own DM without using a display name', async () => {
+  const { core } = await fixture();
+  const dm = core.channels.getOrCreateDm(owner, 'ada', 'Ada');
+  if (!dm) throw new Error('Missing Owner DM');
+  try {
+    expect(
+      core.runtime.admitDmMessage(owner, {
+        channelId: dm.id,
+        messageId: 'asked',
+        body: 'Check the inbox',
+      }).admitted,
+    ).toBe(true);
+    const { channelId, messageId } = await ownerCard(core);
+    expect(channelId).toBe(dm.id);
+    expect(
+      core.channels.message(channelId, messageId)?.toolApprovalRequest?.connectorRequestOrigin,
+    ).toEqual({ kind: 'dm', name: 'Ada', requester: { kind: 'owner' } });
+  } finally {
+    await core.runtime.stopBot?.('ada');
+  }
+});

@@ -205,7 +205,13 @@ export async function connectLarkApprovalFixture(
         expectedRoleRevision: role.revision,
       });
     },
-    text(body: string, parentId?: string, actorId = 'ou_alice', conversationId = 'oc_private') {
+    text(
+      body: string,
+      parentId?: string,
+      actorId = 'ou_alice',
+      conversationId = 'oc_private',
+      threadId?: string,
+    ) {
       const messageId = `om_text_in_${++inbound}`;
       return receiver!.onEvent(
         {
@@ -220,6 +226,7 @@ export async function connectLarkApprovalFixture(
             conversationId,
             actorId,
             ...(parentId ? { parentId } : {}),
+            ...(threadId ? { threadId } : {}),
           },
         },
         { signal: receiver!.signal },

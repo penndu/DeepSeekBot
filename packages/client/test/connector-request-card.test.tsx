@@ -46,7 +46,11 @@ const request = (
     toolName: 'connector_request',
     cwd: '/qa',
     input: '{}',
-    connectorRequestOrigin: { kind: 'group', name: '<Team & Friends>', human: 'Member' },
+    connectorRequestOrigin: {
+      kind: 'group',
+      name: '<Team & Friends>',
+      requester: { kind: 'member', name: 'You (Owner)', username: 'lin' },
+    },
     ...(connectorRequest === undefined ? {} : { connectorRequest }),
   },
 });
@@ -105,7 +109,11 @@ describe('connector request card', () => {
         expect(view.container.textContent).toContain('Read');
         expect(view.container.textContent).toContain('Shared account');
         expect(view.container.textContent).toContain('Find the March invoice');
-        expect(view.container.textContent).toContain('From Group · <Team & Friends> · Member');
+        expect(view.container.textContent).toContain('From Group · <Team & Friends>');
+        const requester = view.container.querySelector('.bh-connector-requester');
+        expect(requester?.querySelector('[data-tone]')?.textContent).toBe('Member');
+        expect(requester?.querySelector('bdi')?.textContent).toBe('You (Owner)');
+        expect(requester?.textContent).toContain('@lin');
         expect(view.container.querySelector('team')).toBeNull();
         expect(view.button('Allow once')).toBeUndefined();
         await act(async () => view.button(label)!.click());
@@ -120,6 +128,48 @@ describe('connector request card', () => {
       } finally {
         await view.dispose();
       }
+    }
+  });
+
+  it.each([
+    ['owner', 'dm', 'You (Owner)'],
+    ['outside', 'external', 'Outside sender'],
+    ['several', 'group', 'Several people'],
+    ['unknown', 'group', 'Unknown sender'],
+  ] as const)('labels a request by %s with the Host requester class', async (kind, from, label) => {
+    const message = request(account);
+    message.toolApprovalRequest!.connectorRequestOrigin = {
+      kind: from,
+      name: 'Member',
+      requester: { kind },
+    };
+    const view = await render(message, {
+      toolApprovalStatus: vi.fn(async () => 'pending' as const),
+      decideToolApproval: vi.fn(),
+      connectorRequestDecide: vi.fn(),
+    });
+    try {
+      const requester = view.container.querySelector('.bh-connector-requester');
+      expect(requester?.querySelector('[data-tone]')?.textContent).toBe(label);
+      expect(requester?.querySelector('bdi')).toBeNull();
+    } finally {
+      await view.dispose();
+    }
+  });
+
+  it('shows no requester when the turn mixed conversations', async () => {
+    const message = request(account);
+    message.toolApprovalRequest!.connectorRequestOrigin = { kind: 'ambiguous' };
+    const view = await render(message, {
+      toolApprovalStatus: vi.fn(async () => 'pending' as const),
+      decideToolApproval: vi.fn(),
+      connectorRequestDecide: vi.fn(),
+    });
+    try {
+      expect(view.container.textContent).toContain('From Several conversations');
+      expect(view.container.querySelector('.bh-connector-requester')).toBeNull();
+    } finally {
+      await view.dispose();
     }
   });
 

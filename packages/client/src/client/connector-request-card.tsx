@@ -1,7 +1,6 @@
 import * as stylex from '@stylexjs/stylex';
 import { useState, type ReactElement } from 'react';
-import { formatConnectorRequestOrigin } from '@botharness/host-protocol/connector-request-origin';
-import type { ConnectorRequestOrigin } from '@botharness/host-protocol/wire';
+import type { ConnectorRequester, ConnectorRequestOrigin } from '@botharness/host-protocol/wire';
 
 import {
   connectorRequestView,
@@ -10,7 +9,7 @@ import {
 import { MaskedEmail } from './account-quota.js';
 import { hooked } from './ds/hooked.js';
 import { requestCardStyles as styles } from './ds/request-card.js';
-import { Tag } from './ds/tag.js';
+import { Tag, type TagTone } from './ds/tag.js';
 import { space } from './ds/tobs.stylex.js';
 import type { ConnectorActions } from './features/connectors/bridge.js';
 import { ConnectorLogo } from './features/connectors/logos.js';
@@ -21,6 +20,14 @@ import type { ToolApprovalRequestCard } from './store.js';
 const local = stylex.create({
   title: { display: 'flex', alignItems: 'center', gap: space.x2, minWidth: 0 },
   origin: { overflowWrap: 'anywhere' },
+  requester: {
+    display: 'flex',
+    flexWrap: 'wrap',
+    alignItems: 'center',
+    gap: space.x2,
+    overflowWrap: 'anywhere',
+  },
+  requesterName: { minWidth: 0 },
   account: {
     display: 'flex',
     flexWrap: 'wrap',
@@ -32,12 +39,62 @@ const local = stylex.create({
   tags: { display: 'flex', flexWrap: 'wrap', gap: space.x1 },
 });
 
+const requesterTone: Record<ConnectorRequester['kind'], TagTone> = {
+  owner: 'info',
+  member: 'neutral',
+  outside: 'warning',
+  several: 'warning',
+  unknown: 'warning',
+};
+
 type Account = NonNullable<ConnectorRequestView['account']>;
 
 export function connectorRequestOf(
   request: Pick<ToolApprovalRequestCard, 'toolName' | 'input' | 'connectorRequest'>,
 ): ConnectorRequestView | undefined {
   return connectorRequestView(request);
+}
+
+function ConnectorRequestSource({
+  origin = { kind: 'unknown' },
+  t,
+}: {
+  origin: ConnectorRequestOrigin | undefined;
+  t: BotHarnessTranslate;
+}): ReactElement {
+  return (
+    <>
+      <span {...hooked('bh-connector-request-origin', styles.caption, local.origin)}>
+        {t('approval.connector.origin.from', {
+          detail: t(`approval.connector.origin.${origin.kind}`),
+        })}
+        {!('name' in origin) ? null : (
+          <>
+            {' · '}
+            <bdi>{origin.name}</bdi>
+          </>
+        )}
+      </span>
+      {!('requester' in origin) ? null : (
+        <span {...hooked('bh-connector-requester', styles.caption, local.requester)}>
+          {t('approval.connector.requester.by')}
+          <Tag tone={requesterTone[origin.requester.kind]}>
+            {t(`approval.connector.requester.${origin.requester.kind}`)}
+          </Tag>
+          {origin.requester.kind !== 'member' ? null : (
+            <>
+              {origin.requester.username === undefined ? null : (
+                <span>@{origin.requester.username}</span>
+              )}
+              {origin.requester.name === undefined ? null : (
+                <bdi {...stylex.props(local.requesterName)}>{origin.requester.name}</bdi>
+              )}
+            </>
+          )}
+        </span>
+      )}
+    </>
+  );
 }
 
 export function ConnectorRequestSubject({
@@ -101,13 +158,7 @@ export function ConnectorRequestSubject({
           name,
         })}
       </span>
-      <span {...hooked('bh-connector-request-origin', styles.caption, local.origin)}>
-        {formatConnectorRequestOrigin(
-          origin ?? { kind: 'unknown' },
-          (key) => t(`approval.connector.origin.${key}`),
-          (detail) => t('approval.connector.origin.from', { detail }),
-        )}
-      </span>
+      <ConnectorRequestSource origin={origin} t={t} />
       {account === undefined || account.label === '' ? null : (
         <div {...hooked('bh-connector-request-account', styles.well, local.account)}>
           <span {...stylex.props(local.who)}>

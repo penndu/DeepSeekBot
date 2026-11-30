@@ -701,9 +701,12 @@ export interface HumanAttentionPage {
   nextCursor?: string;
 }
 
+export type ConnectorRequester =
+  | { kind: 'owner' | 'outside' | 'several' | 'unknown' }
+  | { kind: 'member'; name?: string; username?: string };
+
 export type ConnectorRequestOrigin =
-  | { kind: 'group' | 'dm'; name: string; human?: string }
-  | { kind: 'external'; name?: string }
+  | { kind: 'group' | 'dm' | 'external'; name?: string; requester: ConnectorRequester }
   | { kind: 'ambiguous' | 'unknown' };
 
 export interface ToolApprovalRequestCard {

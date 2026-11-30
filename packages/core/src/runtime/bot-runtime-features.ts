@@ -538,6 +538,7 @@ export function createBotRuntimeFeatures(
     registry,
     runOrchestratorTurn: (...args) => orchestratorTurns.runOrchestratorTurn(...args),
     sessionArchived: (...args) => sessionArchived?.call(runtime, ...args),
+    team,
     turnSources,
     warn,
   });

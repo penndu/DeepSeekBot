@@ -1,5 +1,9 @@
 import { expect, it } from 'vitest';
-import { connectorRequestOriginText } from '@botharness/host-protocol/connector-request-origin';
+import {
+  connectorOriginLabel,
+  connectorRequesterText,
+  connectorRequestOriginText,
+} from '@botharness/host-protocol/connector-request-origin';
 import { approvalContent } from '../src/requests.js';
 
 const olderCard = {
@@ -8,26 +12,79 @@ const olderCard = {
   cwd: '/fixture',
   input: '{"reason":"Host Owner asked"}',
 };
+const origin = (connectorRequestOrigin: unknown) => {
+  const value = approvalContent({ ...olderCard, connectorRequestOrigin })?.connectorRequestOrigin;
+  if (value === undefined) throw new Error('Missing fixture origin');
+  return value;
+};
 
 it('accepts an older card without treating the Bot reason as an origin', () => {
   expect(approvalContent(olderCard)).not.toHaveProperty('connectorRequestOrigin');
 });
 
 it('bounds and cleans the optional origin before using it in a card', () => {
-  const origin = approvalContent({
-    ...olderCard,
-    connectorRequestOrigin: {
-      kind: 'group',
-      name: 'Group\u202e name',
-      human: 'a'.repeat(300),
-      internalId: 'not-for-display',
-    },
-  })?.connectorRequestOrigin;
-  expect(origin).toEqual({ kind: 'group', name: 'Group name', human: 'a'.repeat(128) });
-  if (origin === undefined) throw new Error('Missing fixture origin');
-  expect(connectorRequestOriginText(origin, 'en')).toContain('From Group');
-  expect(connectorRequestOriginText(origin, 'zh')).toContain('来自群聊');
+  const group = origin({
+    kind: 'group',
+    name: 'Group‮\nname',
+    requester: { kind: 'member', name: 'a'.repeat(300), username: 'lin', humanId: 'private' },
+    internalId: 'not-for-display',
+  });
+  expect(group).toEqual({
+    kind: 'group',
+    name: 'Group name',
+    requester: { kind: 'member', name: 'a'.repeat(128), username: 'lin' },
+  });
+  expect(connectorRequestOriginText(group, 'en')).toBe('From Group · ⁨Group name⁩');
+  expect(connectorRequestOriginText(group, 'zh')).toBe('来自群聊 · ⁨Group name⁩');
   expect(
-    approvalContent({ ...olderCard, toolName: 'bash', connectorRequestOrigin: origin }),
+    approvalContent({ ...olderCard, toolName: 'bash', connectorRequestOrigin: group }),
   ).not.toHaveProperty('connectorRequestOrigin');
+});
+
+it.each(['​', '⁢﻿', 'ㅤ', '\u{e0041}', '⠀­', ' ⁠ '])('treats an invisible name as missing', (name) => {
+  expect(connectorOriginLabel(name)).toBeUndefined();
+  expect(
+    origin({ kind: 'group', name, requester: { kind: 'member', name, username: 'lin' } }),
+  ).toEqual({ kind: 'group', requester: { kind: 'member', username: 'lin' } });
+});
+
+it('removes hidden characters and separators that could imitate another part', () => {
+  expect(connectorOriginLabel('O​w⁠ner')).toBe('Owner');
+  expect(connectorOriginLabel('Lin · You (Owner) • Direct・chat')).toBe(
+    'Lin You (Owner) Direct chat',
+  );
+});
+
+it('puts a Host label before every name', () => {
+  const member = origin({
+    kind: 'dm',
+    name: 'Ada',
+    requester: { kind: 'member', name: 'You (Owner)', username: 'lin' },
+  });
+  expect(connectorRequesterText(member, 'en')).toBe('Asked by: Member @lin · ⁨You (Owner)⁩');
+  expect(connectorRequesterText(member, 'zh')).toBe('请求者：成员 @lin · ⁨You (Owner)⁩');
+  const owner = origin({ kind: 'dm', name: 'Ada', requester: { kind: 'owner', name: 'Member' } });
+  expect(owner).toEqual({ kind: 'dm', name: 'Ada', requester: { kind: 'owner' } });
+  expect(connectorRequesterText(owner, 'en')).toBe('Asked by: You (Owner)');
+  expect(connectorRequesterText(owner, 'zh')).toBe('请求者：你（Owner）');
+});
+
+it.each([
+  [{ kind: 'external', requester: { kind: 'owner' } }, 'unknown'],
+  [{ kind: 'external', requester: { kind: 'outside' } }, 'outside'],
+  [{ kind: 'group', requester: { kind: 'outside' } }, 'unknown'],
+  [{ kind: 'group', requester: { kind: 'several', name: 'Lin' } }, 'several'],
+  [{ kind: 'group', name: 'Older Host' }, 'unknown'],
+])('reads the requester class of %o as %s', (value, kind) => {
+  expect(origin(value)).toMatchObject({ requester: { kind } });
+});
+
+it('drops a username the Host could not have issued and shows no sender for mixed origins', () => {
+  expect(origin({ kind: 'group', requester: { kind: 'member', username: 'lin · You' } })).toEqual({
+    kind: 'group',
+    requester: { kind: 'member' },
+  });
+  const mixed = origin({ kind: 'ambiguous', name: 'Group', requester: { kind: 'owner' } });
+  expect(mixed).toEqual({ kind: 'ambiguous' });
+  expect(connectorRequesterText(mixed, 'en')).toBeUndefined();
 });

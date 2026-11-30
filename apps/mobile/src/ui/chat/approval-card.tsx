@@ -24,7 +24,10 @@ import { Button } from '../primitives/button';
 import { errorText } from '../request-parts';
 import { haptic } from '../haptics';
 import { useStrings, t, locale } from '../strings';
-import { connectorRequestOriginText } from '@botharness/host-protocol/connector-request-origin';
+import {
+  connectorRequesterText,
+  connectorRequestOriginText,
+} from '@botharness/host-protocol/connector-request-origin';
 import {
   ActionCard,
   CardButtons,
@@ -365,6 +368,8 @@ function ApprovalCardContent({
   if (connector !== undefined) {
     const name = connector.name === '' ? t.connector.category : connector.name;
     const account = connector.account;
+    const origin = request.connectorRequestOrigin ?? { kind: 'unknown' };
+    const requester = connectorRequesterText(origin, locale);
     const decideConnector = (choice: ConnectorRequestChoice) => {
       setPendingChoice(choice);
       void decide(choice === 'deny' ? 'rejected' : 'allowed-once', undefined, false, choice);
@@ -408,11 +413,11 @@ function ApprovalCardContent({
               })}
         >
           <CardNote testID="connector-request-origin">
-            {connectorRequestOriginText(
-              request.connectorRequestOrigin ?? { kind: 'unknown' },
-              locale,
-            )}
+            {connectorRequestOriginText(origin, locale)}
           </CardNote>
+          {requester === undefined ? null : (
+            <CardNote testID="connector-requester">{requester}</CardNote>
+          )}
           {connector.reason === '' ? null : (
             <CardNote testID="connector-request-reason">{connector.reason}</CardNote>
           )}
