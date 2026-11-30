@@ -372,6 +372,7 @@ export function LocalComputerScreen({ Legacy }: { Legacy: ComponentType }) {
             >
               {message ? (
                 <Text
+                  variant="support"
                   testID="computer-video-recovery-message"
                   tone="muted"
                   accessibilityLiveRegion="polite"
@@ -382,6 +383,7 @@ export function LocalComputerScreen({ Legacy }: { Legacy: ComponentType }) {
               {unlockNotice ? <Text accessibilityLiveRegion="polite">{unlockNotice}</Text> : null}
               {keyboardIncomplete ? (
                 <Text
+                  variant="support"
                   tone="muted"
                   accessibilityLiveRegion="polite"
                   testID="computer-video-keyboard-error"

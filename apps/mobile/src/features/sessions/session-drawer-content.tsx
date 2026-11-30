@@ -111,7 +111,9 @@ export function SessionDrawerNotice({ title, message }: { title: string; message
       <Text variant="title" strong accessibilityRole="header">
         {title}
       </Text>
-      <Text tone="muted">{message}</Text>
+      <Text variant="support" tone="muted">
+        {message}
+      </Text>
     </View>
   );
 }

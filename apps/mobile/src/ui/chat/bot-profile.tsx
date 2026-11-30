@@ -190,6 +190,7 @@ function BotIdentity({
       </Text>
       {bot.description === undefined || bot.description.trim() === '' ? null : (
         <Text
+          variant="support"
           pointerEvents="none"
           tone="muted"
           numberOfLines={accessibilityTextSize(theme.fontScale) ? undefined : 3}
@@ -507,7 +508,9 @@ export function WorkListRow({
   if (row.kind === 'note')
     return (
       <View style={shape}>
-        <Text tone="muted">{row.text}</Text>
+        <Text variant="support" tone="muted">
+          {row.text}
+        </Text>
       </View>
     );
   return null;
@@ -938,7 +941,7 @@ export function BotProfilePage({
         ? shell({
             rows: [
               node('files:none', () => (
-                <Text testID="profile-files-none" tone="muted">
+                <Text variant="support" testID="profile-files-none" tone="muted">
                   {t.channelFiles.empty}
                 </Text>
               )),

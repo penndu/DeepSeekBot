@@ -153,7 +153,7 @@ export function MemoryPreviewImage({
         </Pressable>
       ) : error ? (
         <View style={{ gap: space.x2 }}>
-          <Text selectable tone="muted">
+          <Text variant="support" selectable tone="muted">
             {t.memoryImageError(error)}
           </Text>
           {enabled ? (

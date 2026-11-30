@@ -78,7 +78,7 @@ export function MentionSuggestions({
                   backgroundColor: theme.color.surface,
                 }}
               >
-                <Text strong tone="muted">
+                <Text variant="support" strong tone="muted">
                   @
                 </Text>
               </View>

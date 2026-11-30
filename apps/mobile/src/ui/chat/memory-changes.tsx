@@ -193,7 +193,11 @@ function FileHeader({
   const status = file.kind === 'modified' ? '' : t.memoryFileChange[file.kind];
   const path = (
     <Text {...(theme.largeText ? {} : { numberOfLines: 1, style: { flex: 1 } })}>
-      {folder === '' ? null : <Text tone="muted">{folder}</Text>}
+      {folder === '' ? null : (
+        <Text variant="support" tone="muted">
+          {folder}
+        </Text>
+      )}
       <Text strong>{name}</Text>
     </Text>
   );
@@ -363,7 +367,7 @@ export function MemoryCommitView({ load }: { load: () => Promise<MemoryCommit> }
       }
       ListEmptyComponent={
         state.status === 'ready' ? (
-          <Text tone="muted" style={{ padding: space.x5 }}>
+          <Text variant="support" tone="muted" style={{ padding: space.x5 }}>
             {t.memoryChangeNoFiles}
           </Text>
         ) : (

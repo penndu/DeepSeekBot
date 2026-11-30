@@ -327,7 +327,7 @@ export function useChannelFilesList(
     header:
       notice === undefined ? undefined : (
         <View style={{ gap: space.x3, paddingBottom: space.x5 }}>
-          <Text accessibilityRole="alert" tone="muted">
+          <Text variant="support" accessibilityRole="alert" tone="muted">
             {notice}
           </Text>
           {snapshot.status === 'interrupted' ? (
@@ -346,7 +346,7 @@ export function useChannelFilesList(
       snapshot.status === 'opening' && !snapshot.loaded ? (
         <LoadingIndicator />
       ) : snapshot.status === 'ready' || snapshot.loaded ? (
-        <Text tone="muted">
+        <Text variant="support" tone="muted">
           {snapshot.hasOlder ? t.channelFiles.noRecent : t.channelFiles.empty}
         </Text>
       ) : (
@@ -355,7 +355,7 @@ export function useChannelFilesList(
     footer: snapshot.hasOlder ? (
       <View style={{ paddingTop: space.x5, gap: space.x3 }}>
         {snapshot.pageFailed ? (
-          <Text accessibilityRole="alert" tone="muted">
+          <Text variant="support" accessibilityRole="alert" tone="muted">
             {t.channelFiles.pageFailed}
           </Text>
         ) : null}

@@ -94,7 +94,7 @@ export function NewSessionScreen({ stacked = false }: { stacked?: boolean }) {
             <NewSessionLeading stacked={stacked} />
           </View>
           <View style={{ flex: 1, justifyContent: 'center', padding: space.x5 }}>
-            <Text tone="muted" style={{ textAlign: 'center' }}>
+            <Text variant="support" tone="muted" style={{ textAlign: 'center' }}>
               {saved != null && !canCreateNativeSession(saved) ? t.ownerOnly : t.noComputer}
             </Text>
           </View>

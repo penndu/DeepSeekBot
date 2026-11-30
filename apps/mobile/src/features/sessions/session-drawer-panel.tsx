@@ -233,7 +233,7 @@ export function SessionDrawerPanel({
           }
           ListEmptyComponent={
             !query.online ? (
-              <Text tone="muted" style={{ padding: space.x3 }}>
+              <Text variant="support" tone="muted" style={{ padding: space.x3 }}>
                 {t.offline}
               </Text>
             ) : query.failed && query.searchReady ? (
@@ -241,7 +241,7 @@ export function SessionDrawerPanel({
             ) : query.rows === undefined ? (
               <SheetLoading />
             ) : (
-              <Text tone="muted" style={{ padding: space.x3 }}>
+              <Text variant="support" tone="muted" style={{ padding: space.x3 }}>
                 {query.search || query.source !== 'all' ? t.noMatches : t.empty}
               </Text>
             )
