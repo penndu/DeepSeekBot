@@ -82,10 +82,10 @@ function Names({
   more: number;
   t: BotHarnessTranslate;
 }): ReactElement {
+  const text = t(label);
   return (
     <span {...stylex.props(styles.caption)}>
-      {t(label)}
-      {t('approval.action.gap')}
+      {text.endsWith('：') ? text : `${text} `}
       {names.map((name, index) => (
         <Fragment key={name}>
           {index === 0 ? '' : ', '}
