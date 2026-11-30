@@ -52,22 +52,24 @@ Team management, Bot permissions, pairing and approval cards share one vocabular
 
 **One tri-state.** Choices and status use the same words:
 
-| Where                                                      | Choices                    | Status shown           |
-| ---------------------------------------------------------- | -------------------------- | ---------------------- |
-| Behavior rules, approval templates, approval cards         | 总是允许／总是询问／不允许 | 允许／总是询问／不允许 |
-| A setting with no ask option, such as a role's permissions | 允许／跟随其他角色／不允许 | 允许／不允许           |
-| One person, or one Channel, on top of their role           | 允许／跟随角色／不允许     | 允许／不允许／跟随角色 |
+| Where                                                      | Choices                    | Status shown               |
+| ---------------------------------------------------------- | -------------------------- | -------------------------- |
+| Behavior rules, approval templates, approval cards         | 总是允许／总是询问／不允许 | 允许／总是询问／不允许     |
+| A setting with no ask option, such as a role's permissions | 允许／跟随其他角色／不允许 | 允许／不允许               |
+| One person, or one Channel, on top of their role           | 允许／跟随角色／不允许     | 允许／不允许／跟随角色     |
+| A member's effective permission, summed over their roles   | —                          | 允许／不允许／没有角色允许 |
 
 - Say 「总是允许」 only where 「总是询问」 is also a choice. A role permission can still lose to another role's 「不允许」, so it says 「允许」.
 - Conflict rule: 「有冲突时，『不允许』优先，其次『总是询问』」, "On conflict, Don't allow wins, then Always ask." Drop the second half where there is no ask option.
 - Approval cards say 「允许这次／总是允许」 and never 始终, matching the 审批模板's 「总是询问／总是允许」.
 - 跟随角色 replaces 未设 and 继承.
+- Say 「联系不到」 only about what this approval, role or block does: 「这次批准不会让对方联系到其他 Bot」. Another approval, another Bot or a Bot that doesn't ask strangers first may still let them in. Counts of approved people say 「已批准」, not 「可以联系」.
 
 **Plain words instead of implementation terms.** Leave 授权范围, Grant ID and 授权组 out of the copy and name the concrete thing: 「这个文件夹里」. State a leftover effect and where to clear it, not a double negative: 「这个人在某个 App 上还有一条旧屏蔽。要让对方重新联系到 Bot，还需要去……解除」.
 
 | Before                                                                      | After                                                                       |
 | --------------------------------------------------------------------------- | --------------------------------------------------------------------------- |
-| 在角色之上，只对这个人在这个 App 上生效。拒绝优先。                         | 只对这个人单独设置，设了「不允许」就以它为准。                              |
+| 在角色之上，只对这个人在这个 App 上生效。拒绝优先。                         | 只对这个人在这个 App 上单独设置，设了「不允许」就以它为准。                 |
 | 选择“始终允许”后，此 Bot 在当前授权范围使用 {tool} 不再询问，换参数也一样。 | 选「总是允许」后，这个 Bot 在这个文件夹里用 {tool} 不再问你，换参数也一样。 |
 | 这个人在某个 App 上还有旧的屏蔽。取消这里的屏蔽后它仍然生效，要到……里清除。 | 这个人在某个 App 上还有一条旧屏蔽。要让对方重新联系到 Bot，还需要去……解除。 |
 

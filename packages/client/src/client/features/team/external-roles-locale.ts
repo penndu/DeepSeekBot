@@ -26,7 +26,7 @@ export const zh = {
   'team.externalRoles.scope.allShort': '全部 Bot',
   'team.externalRoles.scope.allHint': '包括以后新建的 Bot。',
   'team.externalRoles.scope.none': '没有 Bot',
-  'team.externalRoles.scope.noneHint': '没有选中 Bot，有这个角色的人联系不到任何 Bot。',
+  'team.externalRoles.scope.noneHint': '没有选中 Bot，这个角色不会让人联系到任何 Bot。',
   'team.externalRoles.scope.count': '{count} 个 Bot',
   'team.externalRoles.listSeparator': '、',
   'team.externalRoles.capabilities': '配对能力',
@@ -82,8 +82,7 @@ export const en = {
   'team.externalRoles.scope.allShort': 'All Bots',
   'team.externalRoles.scope.allHint': 'Includes Bots created later.',
   'team.externalRoles.scope.none': 'No Bots',
-  'team.externalRoles.scope.noneHint':
-    'No Bot selected. People with this role can’t reach any Bot.',
+  'team.externalRoles.scope.noneHint': 'No Bot selected. This role doesn’t let anyone reach a Bot.',
   'team.externalRoles.scope.count': '{count} Bots',
   'team.externalRoles.listSeparator': ', ',
   'team.externalRoles.capabilities': 'Pairing capabilities',

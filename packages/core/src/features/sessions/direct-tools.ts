@@ -8,7 +8,7 @@ import type { ChannelStore } from '../../channels/store.js';
 import { PRIVATE_INPUT_TOOLS } from '../../kernel/private-input-tools.js';
 import type { OperationalDatabaseModulePort } from '../../database/owner.js';
 import type { HumanContext } from '../../humans/context.js';
-import { requireSourceEffects } from '../../purge/fence.js';
+import { requireSourceEffects } from '../../database/source-fence.js';
 import type {
   BotAgentAdapter,
   BotRuntime,

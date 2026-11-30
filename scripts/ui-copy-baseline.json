@@ -433,6 +433,7 @@
   "zhOwner": [],
   "zhAlwaysAllow": [],
   "zhUnset": [],
+  "zhTeamJargon": [],
   "zhTeamPrivate": [],
   "zhLong": [
     "client:zh.bot.create.persona.colleague.seed",

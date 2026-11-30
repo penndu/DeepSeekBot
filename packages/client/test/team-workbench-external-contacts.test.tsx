@@ -278,7 +278,9 @@ it('keeps a legacy App block visible after the person block is cleared', async (
       'externalContactStatus'
     ],
   ).toBe('blocked');
-  expect(find('[data-external-contact-detail]').textContent).toContain('还需要去 Bot 的「IM 角色与配对」→「已屏蔽」解除');
+  expect(find('[data-external-contact-detail]').textContent).toContain(
+    '还需要去 Bot 的「IM 角色与配对」→「已屏蔽」解除',
+  );
 });
 
 it('explains a refused block inside the dialog', async () => {

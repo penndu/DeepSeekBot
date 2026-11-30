@@ -9,7 +9,7 @@ import type { OperationalDatabaseModulePort } from '../../database/owner.js';
 import { externalMemberWake } from '../../messaging/defaults.js';
 import type { ExternalContextQuery } from '../../messaging/inbound.js';
 import type { OutboundMessaging } from '../../messaging/outbound.js';
-import { requireSourceEffects } from '../../purge/fence.js';
+import { requireSourceEffects } from '../../database/source-fence.js';
 import { BotMessageError } from '../../runtime/bot-message-tool.js';
 import type {
   OrchestratorAssignmentAccess,

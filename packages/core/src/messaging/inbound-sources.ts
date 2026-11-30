@@ -1,7 +1,7 @@
 import { OWNER_HUMAN_CONTEXT } from '../humans/context.js';
 import { pendingExternalReception } from './external-reception.js';
 import { effectiveDmControls } from './dm-controls.js';
-import { sourceContentPurged } from '../purge/fence.js';
+import { sourceContentPurged } from '../database/source-fence.js';
 import type { ConversationIngest } from './conversation-ingest.js';
 import {
   trustedSenderReference,

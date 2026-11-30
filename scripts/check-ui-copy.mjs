@@ -32,6 +32,8 @@ const PLEASE_FREE = new RegExp(`${OUTSIDE_APP.source}|邀请|申请|请求|请�
 const RISK_KEY = /confirm|warning|risk|danger|consent/iu;
 const SENTENCE_END = /[。！？](?=.)/gu;
 const TEAM_TERMS = 'Team 与权限的用户用语';
+const PERMISSION_COPY =
+  /^\w+:zh\.(?:team|teamSignIn|ownerSignIn|pairing|pairingRequest|externalContacts|approval|autoApproval|channelApprovals|channelAccess|groupMembers|botAccess|botManagement|privateAccess)\./u;
 
 export const RULES = {
   zhPunctuation: {
@@ -62,7 +64,7 @@ export const RULES = {
   },
   zhOwner: {
     locale: 'zh',
-    test: (text) => /负责人|Host 所有者|主人/u.test(text),
+    test: (text, id) => /负责人|Host 所有者|主人/u.test(text) && PERMISSION_COPY.test(id),
     help: 'call the Host Owner and a Bot’s owner 「Owner」, not 负责人, Host 所有者 or 主人',
     section: TEAM_TERMS,
   },
@@ -74,8 +76,14 @@ export const RULES = {
   },
   zhUnset: {
     locale: 'zh',
-    test: (text) => /未设(?!置|默认)/u.test(text),
+    test: (text) => /未设(?!置|默认|定)/u.test(text),
     help: 'say 「跟随角色」 (or 「跟随其他角色」 on a role) instead of 未设',
+    section: TEAM_TERMS,
+  },
+  zhTeamJargon: {
+    locale: 'zh',
+    test: (text, id) => /授权组|个人(?:权限)?例外/u.test(text) && PERMISSION_COPY.test(id),
+    help: 'say 「分组」 and 「单独设置」, not 授权组 or 个人例外',
     section: TEAM_TERMS,
   },
   zhTeamPrivate: {
