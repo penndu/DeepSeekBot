@@ -6,6 +6,7 @@ import type { DesignTheme } from '../design/theme';
 import { useDesignTheme } from '../design/theme';
 import { radius, space } from '../design/tokens';
 import { useStrings } from '../strings';
+import { sheetFill } from './sheet-backdrop';
 import { SheetGrabber } from './sheet-grabber';
 import { SystemSheet } from './system-sheet';
 
@@ -15,9 +16,7 @@ export function sheetScreenOptions(theme: DesignTheme, full = false) {
     presentation: 'formSheet' as const,
     sheetAllowedDetents: full || Platform.OS === 'android' ? [1] : [0.75, 1],
     sheetGrabberVisible: true,
-    contentStyle: {
-      backgroundColor: Platform.OS === 'ios' ? 'transparent' : theme.overlay.fill,
-    },
+    contentStyle: { backgroundColor: sheetFill(theme) },
     ...(Platform.OS === 'android' ? { sheetCornerRadius: radius.xl } : {}),
   };
 }
@@ -40,7 +39,7 @@ export function SheetScreen({
       ref={onMount}
       collapsable={false}
       onAccessibilityEscape={close}
-      style={{ flex: 1, backgroundColor: Platform.OS === 'ios' ? undefined : theme.overlay.fill }}
+      style={{ flex: 1, backgroundColor: sheetFill(theme) }}
     >
       {Platform.OS === 'android' ? (
         <Pressable
