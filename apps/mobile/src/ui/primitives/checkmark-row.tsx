@@ -1,5 +1,6 @@
-import { Pressable, View } from 'react-native';
+import { View } from 'react-native';
 
+import { Pressable } from './press';
 import { useDesignTheme } from '../design/theme';
 import { space } from '../design/tokens';
 import { CheckIcon } from '../shell/icons';

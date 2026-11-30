@@ -1,4 +1,4 @@
-import { Pressable, View, useWindowDimensions } from 'react-native';
+import { View, useWindowDimensions } from 'react-native';
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 import Animated, {
   SlideInUp,
@@ -8,6 +8,7 @@ import Animated, {
 } from 'react-native-reanimated';
 import { Gesture, GestureDetector } from 'react-native-gesture-handler';
 import { scheduleOnRN } from 'react-native-worklets';
+import { Pressable } from './press';
 import type { LocalApprovalAlert } from '../../host/device-alerts';
 import { useKeyboardState } from 'react-native-keyboard-controller';
 import { alertBanners } from '../../host/alert-banners';

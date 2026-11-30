@@ -1,6 +1,7 @@
 import { useCallback, useRef, useState } from 'react';
-import { Platform, Pressable, View, type ViewInstance } from 'react-native';
+import { Platform, View, type ViewInstance } from 'react-native';
 
+import { Pressable } from '../primitives/press';
 import { compactTokenCount, weekdayLabel } from '../../host/usage-days';
 import { usageWeek, type OverviewUsage } from '@botharness/host-client/usage';
 import { useDesignTheme } from '../design/theme';

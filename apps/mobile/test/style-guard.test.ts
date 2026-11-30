@@ -63,8 +63,13 @@ describe('mobile style guard', () => {
         ),
     ).toEqual([]);
   });
-  it('gives every chat control the shared press feedback', () => {
+  it('gives every control the shared press feedback', () => {
     const exempt = new Set([
+      'src/ui/primitives/press.tsx',
+      'src/ui/shell/activity-feed.tsx',
+      'src/ui/approval-view.tsx',
+      'src/ui/question-view.tsx',
+      'src/ui/request-parts.tsx',
       'src/ui/chat/conversation-row.tsx',
       'src/ui/chat/hidden-chat-row.tsx',
       'src/ui/chat/hidden-chats-entry.tsx',
@@ -77,10 +82,9 @@ describe('mobile style guard', () => {
     ]);
     expect(
       files
-        .filter((file) => file.startsWith('src/ui/chat/') && !/.(?:ios|web).tsx?$/.test(file))
-        .filter((file) => !exempt.has(file))
+        .filter((file) => !/\.(?:ios|web)\.tsx?$/.test(file) && !exempt.has(file))
         .filter((file) =>
-          /import {[^}]*Pressable[^}]*} from 'react-native'/.test(
+          /import \{[^}]*\bPressable\b[^}]*\} from 'react-native'/.test(
             readFileSync(join(root, file), 'utf8'),
           ),
         ),

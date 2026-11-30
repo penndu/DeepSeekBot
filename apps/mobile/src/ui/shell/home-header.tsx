@@ -1,17 +1,12 @@
 import { isHostReconnecting, type ConnectionState } from '@botharness/host-client/client-contract';
+import { Pressable } from '../primitives/press';
 import { ConnectionProgress, useConnectionPresence } from '../primitives/connection-progress';
 import { useIsFocused, useRouter } from 'expo-router';
 import { useHeaderHeight } from 'expo-router/react-navigation';
 import { StatusBar } from 'expo-status-bar';
 import { useState, type ReactNode } from 'react';
 import type { NativeStackHeaderItem } from 'expo-router';
-import {
-  Platform,
-  Pressable,
-  View,
-  useWindowDimensions,
-  type LayoutChangeEvent,
-} from 'react-native';
+import { Platform, View, useWindowDimensions, type LayoutChangeEvent } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import type { ConversationEnvironment } from '../../host/conversation-environments';
 import { hostColorInk } from '@botharness/host-client/ui/design/host-look';

@@ -1,6 +1,7 @@
 import { Children, isValidElement, useContext, type ReactNode } from 'react';
-import { Platform, Pressable, View } from 'react-native';
+import { Platform, View } from 'react-native';
 
+import { Pressable } from './press';
 import type { LayerName } from '../design/layers';
 import { settingsColors } from '../design/controls';
 import { androidSettings, edge, radius, space } from '../design/tokens';

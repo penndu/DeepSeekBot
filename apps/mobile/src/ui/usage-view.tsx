@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react';
-import { Pressable, SectionList, View, type ViewInstance } from 'react-native';
+import { SectionList, View, type ViewInstance } from 'react-native';
 
 import type { RosterBot } from '@botharness/host-client/client';
 import { MethodRefused } from '@botharness/host-client/client';
@@ -14,6 +14,7 @@ import {
   type UsagePeriod,
 } from '@botharness/host-client/usage';
 import type { MemoryActivityBot, UsageBot } from '@botharness/host-protocol/wire';
+import { Pressable } from './primitives/press';
 import { BotAvatar } from './bot-avatar';
 import { useDesignTheme } from './design/theme';
 import { chart } from './design/chart';

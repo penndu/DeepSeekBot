@@ -1,5 +1,6 @@
-import { Platform, Pressable, View } from 'react-native';
+import { Platform, View } from 'react-native';
 import type { ConnectHost } from '@botharness/host-client/connect-account';
+import { Pressable } from '../primitives/press';
 import type { HostStatus } from '../../host/host-glance';
 import {
   hostColorInk,

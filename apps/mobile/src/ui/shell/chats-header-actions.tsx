@@ -1,6 +1,7 @@
 import { useState } from 'react';
-import { Modal, Pressable, View } from 'react-native';
+import { Modal, View } from 'react-native';
 
+import { Pressable } from '../primitives/press';
 import { useDesignTheme } from '../design/theme';
 import { radius, space } from '../design/tokens';
 import { haptic } from '../haptics';

@@ -1,4 +1,5 @@
 import type { ActionSymbol } from '../../../../../packages/client/src/shared/action-presentation';
+import { Pressable } from './press';
 import {
   ArchiveIcon,
   TrashIcon,
@@ -15,7 +16,7 @@ import {
   RefreshIcon,
   PhotoIcon,
 } from '../shell/icons';
-import { Pressable, View } from 'react-native';
+import { View } from 'react-native';
 import { controlCase } from '../platform-copy';
 
 import { buttonColors, cardChoiceColors, type ButtonTone } from '../design/controls';

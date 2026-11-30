@@ -1,5 +1,5 @@
 import { useCallback, useRef, useState, type ReactNode } from 'react';
-import { Pressable, View, type ColorValue } from 'react-native';
+import { View, type ColorValue } from 'react-native';
 import { Gesture, GestureDetector } from 'react-native-gesture-handler';
 import Animated, {
   runOnJS,
@@ -10,6 +10,7 @@ import Animated, {
   withTiming,
 } from 'react-native-reanimated';
 
+import { Pressable } from './press';
 import { haptic } from '../haptics';
 import { useDesignTheme, type DesignTheme } from '../design/theme';
 import { spring } from '../design/motion';
