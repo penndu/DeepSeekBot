@@ -166,7 +166,7 @@ describe('confinement probe', () => {
     const paths: string[] = [];
     const status = await probeConfinement(async ([command, ...args]) => {
       const script = args[1] ?? '';
-      if (command === '/bin/sh' && script.includes('command -v')) paths.push(script);
+      if (command === '/bin/sh' && script.startsWith('PATH=')) paths.push(script);
       return { status: 0, output: 'routed' };
     }, 'linux');
     expect(paths).toHaveLength(4);
