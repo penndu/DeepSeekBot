@@ -87,12 +87,12 @@ it('opens a flagged Bot only after the audit confirmation and shows the read-onl
   const opens: Record<string, unknown>[] = [];
   await act(async () => root.render(<TeamWorkbench call={workbench(opens)} t={zhTranslate} />));
   await select('[data-team-nav="bots"]');
-  expect(host.querySelector('[data-team-bot="diary"]')?.textContent).toContain('需审计');
+  expect(host.querySelector('[data-team-bot="diary"]')?.textContent).toContain('有查看记录');
   await select('[data-team-bot="diary"]');
   const detail = host.querySelector('[data-team-audited-detail="bot:diary"]');
-  expect(detail?.textContent).toContain('此操作会记入审计');
+  expect(detail?.textContent).toContain('这次操作会留下查看记录');
   await act(async () => buttonNamed('查看Diary', host).click());
-  expect(dialog().textContent).toContain('此操作会记入审计');
+  expect(dialog().textContent).toContain('这次操作会留下查看记录');
   expect(opens).toEqual([]);
   await typeInto(fieldNamed('原因（可选）', dialog()), 'incident review');
   await act(async () => dialog().querySelector('form')!.requestSubmit());
@@ -109,7 +109,7 @@ it('lists a flagged Channel without reading its details and cancels without an a
   const call = workbench(opens);
   await act(async () => root.render(<TeamWorkbench call={call} t={zhTranslate} />));
   await select('[data-team-nav="channels"]');
-  expect(host.querySelector('[data-team-channel="g9"]')?.textContent).toContain('需审计');
+  expect(host.querySelector('[data-team-channel="g9"]')?.textContent).toContain('有查看记录');
   expect(host.querySelector('[data-team-audited-detail="channel:g9"]')).not.toBeNull();
   expect(call.mock.calls.map(([method]) => method)).not.toContain('channelGet');
   await act(async () => buttonNamed('查看Board', host).click());
