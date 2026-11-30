@@ -14,10 +14,6 @@
     }
   },
   "feedbackEdges": {
-    "packages/core/src/attachments/backup.ts": {
-      "attachments -> portability": 1,
-      "attachments -> purge": 1
-    },
     "packages/core/src/channels/sqlite-store.message-payload.ts": {
       "channels -> messaging": 1
     },
@@ -34,47 +30,19 @@
     "packages/core/src/messaging/permissions/senders.ts": {
       "messaging -> cloud": 1
     },
-    "packages/core/src/purge/owner.ts": {
-      "purge -> channels": 1
-    },
-    "packages/core/src/purge/references.ts": {
-      "purge -> messaging": 1
-    },
-    "packages/core/src/purge/scopes.ts": {
-      "purge -> channels": 1
-    },
     "packages/core/src/workspaces/tool-approval-actor.ts": {
       "workspaces -> messaging": 1
     }
   },
   "cyclicImports": {
-    "packages/core/src/attachments/backup.ts": {
-      "attachments -> portability": 1,
-      "attachments -> purge": 1
-    },
     "packages/core/src/bots/bot-descriptor-sync.ts": {
-      "bots -> marketplace": 1,
-      "bots -> memory": 1
+      "bots -> marketplace": 1
     },
     "packages/core/src/bots/bot-zip-http.ts": {
-      "bots -> attachments": 1,
       "bots -> marketplace": 1
     },
     "packages/core/src/bots/bot-zip.ts": {
-      "bots -> marketplace": 1,
-      "bots -> memory": 1
-    },
-    "packages/core/src/bots/imports.ts": {
-      "bots -> memory": 1
-    },
-    "packages/core/src/bots/memory-move.ts": {
-      "bots -> memory": 1
-    },
-    "packages/core/src/bots/persona-bot.ts": {
-      "bots -> memory": 1
-    },
-    "packages/core/src/bots/registry.ts": {
-      "bots -> memory": 1
+      "bots -> marketplace": 1
     },
     "packages/core/src/bots/shared-presentation.ts": {
       "bots -> marketplace": 1
@@ -90,16 +58,13 @@
     },
     "packages/core/src/channels/causal-sending.ts": {
       "channels -> bots": 1,
-      "channels -> purge": 1,
       "channels -> tob": 2
     },
     "packages/core/src/channels/channel-message-types.ts": {
       "channels -> bots": 1,
-      "channels -> skills": 1,
-      "channels -> voice": 1
+      "channels -> skills": 1
     },
     "packages/core/src/channels/channel-message-validation.ts": {
-      "channels -> attachments": 1,
       "channels -> bots": 1,
       "channels -> workspaces": 1
     },
@@ -112,12 +77,6 @@
     "packages/core/src/channels/management.ts": {
       "channels -> bots": 1
     },
-    "packages/core/src/channels/reply-preview.ts": {
-      "channels -> attachments": 1
-    },
-    "packages/core/src/channels/send-review.ts": {
-      "channels -> purge": 1
-    },
     "packages/core/src/channels/sqlite-store.activity.ts": {
       "channels -> bots": 1
     },
@@ -125,36 +84,19 @@
       "channels -> bots": 1
     },
     "packages/core/src/channels/sqlite-store.append.ts": {
-      "channels -> attachments": 1,
       "channels -> skills": 1
-    },
-    "packages/core/src/channels/sqlite-store.attachments.ts": {
-      "channels -> attachments": 4
     },
     "packages/core/src/channels/sqlite-store.invitations.ts": {
       "channels -> bots": 1
     },
-    "packages/core/src/channels/sqlite-store.message-metadata.ts": {
-      "channels -> attachments": 1
-    },
     "packages/core/src/channels/sqlite-store.message-payload.ts": {
       "channels -> messaging": 1
-    },
-    "packages/core/src/channels/sqlite-store.placements.ts": {
-      "channels -> attachments": 1
     },
     "packages/core/src/channels/sqlite-store.records.ts": {
       "channels -> bots": 1
     },
-    "packages/core/src/channels/sqlite-store.search.ts": {
-      "channels -> attachments": 1
-    },
     "packages/core/src/channels/store.ts": {
-      "channels -> attachments": 3,
       "channels -> bots": 1
-    },
-    "packages/core/src/channels/voice-call-record.ts": {
-      "channels -> voice": 2
     },
     "packages/core/src/cloud/admission.ts": {
       "cloud -> messaging": 1
@@ -165,45 +107,21 @@
     "packages/core/src/marketplace/client.ts": {
       "marketplace -> bots": 1
     },
-    "packages/core/src/marketplace/descriptor.ts": {
-      "marketplace -> memory": 1
-    },
     "packages/core/src/marketplace/install-review.ts": {
       "marketplace -> bots": 2,
-      "marketplace -> memory": 2,
       "marketplace -> workspaces": 1
     },
     "packages/core/src/marketplace/uploaded-bots.ts": {
-      "marketplace -> bots": 1,
-      "marketplace -> memory": 1
-    },
-    "packages/core/src/memory/file-http.ts": {
-      "memory -> attachments": 1
+      "marketplace -> bots": 1
     },
     "packages/core/src/messaging/approval-messaging.ts": {
       "messaging -> channels": 1
     },
-    "packages/core/src/messaging/channel-media.ts": {
-      "messaging -> attachments": 1
-    },
     "packages/core/src/messaging/channel-target.ts": {
       "messaging -> channels": 1
     },
-    "packages/core/src/messaging/inbound-command-intake.ts": {
-      "messaging -> purge": 1
-    },
-    "packages/core/src/messaging/inbound-sources.ts": {
-      "messaging -> purge": 1
-    },
-    "packages/core/src/messaging/outbound-delivery.ts": {
-      "messaging -> attachments": 1
-    },
     "packages/core/src/messaging/outbound-dm-mirror.ts": {
-      "messaging -> channels": 2,
-      "messaging -> purge": 1
-    },
-    "packages/core/src/messaging/outbound-media.ts": {
-      "messaging -> attachments": 4
+      "messaging -> channels": 2
     },
     "packages/core/src/messaging/outbound.ts": {
       "messaging -> telemetry": 1
@@ -214,45 +132,14 @@
     "packages/core/src/messaging/permissions/senders.ts": {
       "messaging -> cloud": 1
     },
-    "packages/core/src/portability/package.ts": {
-      "portability -> attachments": 2,
-      "portability -> bots": 3,
-      "portability -> messaging": 1,
-      "portability -> purge": 2
-    },
-    "packages/core/src/purge/contracts.ts": {
-      "purge -> attachments": 1
-    },
-    "packages/core/src/purge/owner.ts": {
-      "purge -> attachments": 1,
-      "purge -> bots": 1,
-      "purge -> channels": 1,
-      "purge -> workspaces": 1
-    },
-    "packages/core/src/purge/references.ts": {
-      "purge -> attachments": 1,
-      "purge -> messaging": 1
-    },
-    "packages/core/src/purge/scopes.ts": {
-      "purge -> channels": 1
-    },
-    "packages/core/src/skills/bot-skills.ts": {
-      "skills -> memory": 1
-    },
     "packages/core/src/skills/entries.ts": {
       "skills -> bots": 1
     },
     "packages/core/src/telemetry/events.ts": {
       "telemetry -> marketplace": 1
     },
-    "packages/core/src/tob/memory-lease.ts": {
-      "tob -> purge": 1
-    },
     "packages/core/src/tob/service.ts": {
       "tob -> bots": 1
-    },
-    "packages/core/src/voice/messages.ts": {
-      "voice -> attachments": 1
     },
     "packages/core/src/workspaces/space-lifecycle.ts": {
       "workspaces -> bots": 1

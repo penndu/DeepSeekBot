@@ -13,7 +13,7 @@ import type { OperationalDatabaseModulePort } from '../../database/owner.js';
 import { OWNER_HUMAN_CONTEXT } from '../../humans/context.js';
 import { MemoryAcceptError } from '../../memory/accepted.js';
 import type { OutboundMessaging } from '../../messaging/outbound.js';
-import { requireSourceEffects, SourceUnavailableError } from '../../purge/fence.js';
+import { requireSourceEffects, SourceUnavailableError } from '../../database/source-fence.js';
 import { channelSql } from '../../runtime/attention.js';
 import type { BotRuntime, BotRuntimeOptions } from '../../runtime/bot-runtime.js';
 import type { InboxUnit } from '../../runtime/inbox-render.js';

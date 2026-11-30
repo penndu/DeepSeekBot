@@ -32,7 +32,7 @@ import { openPersonaBotRegistry } from '../bots/registry.js';
 import type { PersonaBotDeletions } from '../bots/deletion.js';
 import { restoreProfileRegistry } from '../bots/profile-restore.js';
 import { createAttachmentStore, type AttachmentStore } from '../attachments/store.js';
-import { profileAttachmentFiles } from '../attachments/backup.js';
+import { profileAttachmentFiles } from './attachment-files.js';
 import { profileMemoryFiles } from './memory-files.js';
 import { purgeCheckpointSchema, type ContentPurge } from '../purge/contracts.js';
 import { mountContentPurge } from '../purge/owner.js';

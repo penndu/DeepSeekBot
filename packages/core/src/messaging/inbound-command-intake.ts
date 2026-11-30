@@ -1,4 +1,4 @@
-import { sourceContentPurged } from '../purge/fence.js';
+import { sourceContentPurged } from '../database/source-fence.js';
 import { admissionBound, readBlock } from './conversations.js';
 import type { MessagingIdentity } from './identity.js';
 import { senderAdmission } from './permissions/index.js';

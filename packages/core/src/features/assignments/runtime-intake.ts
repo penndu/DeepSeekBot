@@ -13,7 +13,7 @@ import {
   selectAssignmentRoute,
 } from '../../models/presets.js';
 import type { RoutingTarget } from '../../models/routing-groups.js';
-import { requireAssignmentSource } from '../../purge/fence.js';
+import { requireAssignmentSource } from '../../database/source-fence.js';
 import {
   ASSIGNMENT_DESCRIPTION_MAX_LENGTH,
   ASSIGNMENT_TITLE_MAX_LENGTH,
