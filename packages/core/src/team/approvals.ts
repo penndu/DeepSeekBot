@@ -17,6 +17,10 @@ function approvalGate(toolName: string): ApprovalGate {
   return HOST_OWNER_TOOLS.has(toolName) ? 'host-owner' : isDshGovernedTool(toolName);
 }
 
+function isConnectorRequest(message: ChannelMessage): boolean {
+  return message.toolApprovalRequest?.toolName === 'connector_request';
+}
+
 function gateFor(message: ChannelMessage): ApprovalGate {
   return message.toolApprovalRequest === undefined
     ? false
@@ -164,7 +168,7 @@ export class TeamApprovals {
 
   isHostOwnerRequestDm(channel: ChannelRecord, message: ChannelMessage): boolean {
     return (
-      gateFor(message) === 'host-owner' &&
+      isConnectorRequest(message) &&
       channel.type === 'dm' &&
       channel.dmHumanId === this.roles.ownerContext().humanId &&
       message.author.kind === 'bot' &&
@@ -242,13 +246,11 @@ export class TeamApprovals {
     channelPolicy: boolean,
   ): boolean {
     if (message.author.kind !== 'bot') return false;
-    if (!channelPolicy) {
-      const gate = gateFor(message);
+    if (!channelPolicy)
       return (
-        this.canApprove(human, message.author.slug, gate) &&
-        this.decisionAudience(human, channelId, message.author.slug, gate)
+        this.canApprove(human, message.author.slug, gateFor(message)) &&
+        this.decisionAudience(human, channelId, message.author.slug, message)
       );
-    }
     try {
       this.requireMessageDecision(human, channelId, message, channelPolicy);
       return true;
@@ -275,15 +277,14 @@ export class TeamApprovals {
     channelPolicy = this.usesChannelPolicy(channelId, message),
   ): void {
     if (message.author.kind !== 'bot') throw new TeamError('approval-not-allowed');
-    const gate = gateFor(message);
     const inAudience = channelPolicy
       ? this.access.canRead(human, channelId, true)
-      : this.decisionAudience(human, channelId, message.author.slug, gate);
+      : this.decisionAudience(human, channelId, message.author.slug, message);
     if (!inAudience) throw new TeamError('approval-not-allowed');
     this.require(
       human,
       message.author.slug,
-      gate,
+      gateFor(message),
       channelPolicy && this.access.allowsAction(human, channelId, 'decideApprovals'),
     );
   }
@@ -292,13 +293,13 @@ export class TeamApprovals {
     human: HumanContext,
     channelId: string,
     botSlug: string,
-    gate: ApprovalGate,
+    message: ChannelMessage,
   ): boolean {
     if (!this.audience(human, channelId)) return false;
     const channel = this.channels.get(channelId);
     return (
       this.botOwner(botSlug) === human.humanId ||
-      (gate === 'host-owner' && channel?.dmHumanId === human.humanId) ||
+      (channel?.dmHumanId === human.humanId && isConnectorRequest(message)) ||
       channel?.humanParticipants?.includes(human.humanId) === true ||
       (channel?.type === 'group' &&
         this.channels
