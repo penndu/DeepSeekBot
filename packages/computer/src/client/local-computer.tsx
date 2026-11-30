@@ -2,7 +2,9 @@ import type { ObserveResource } from '../../../core/src/channels/resource-events
 import { cancelled, watchComputerStatus } from './status-live.js';
 import { Button } from '../../../client/src/client/ds/button.js';
 import { Tag } from '../../../client/src/client/ds/tag.js';
-import { localSetupFailure } from './local-setup-copy.js';
+import { localSetupFailure, unsupportedHost } from './local-setup-copy.js';
+import type { RenderComputerSetupDiagnostics } from '../../../client/src/client/connection-diagnostics.js';
+import type { ComputerRuntimeProbe } from '../provider.js';
 import { useCallback, useState, type ReactElement } from 'react';
 import * as stylex from '@stylexjs/stylex';
 
@@ -33,7 +35,7 @@ interface LocalMissing {
 
 interface LocalStatus {
   target?: string;
-  probe?: { available?: boolean; detail?: string };
+  probe?: ComputerRuntimeProbe;
   status?: {
     refusal?: string;
     permissions?: { accessibility: boolean; screenRecording: boolean };
@@ -51,11 +53,13 @@ export function LocalComputerStatus({
   observeResource,
   target = 'local',
   startPending = false,
+  renderDiagnostics,
 }: {
   t: ComputerTranslate;
   observeResource?: ObserveResource | undefined;
   target?: 'local' | 'current-desktop';
   startPending?: boolean;
+  renderDiagnostics?: RenderComputerSetupDiagnostics | undefined;
 }): ReactElement {
   const current = target === 'current-desktop';
   const [received, setPayload] = useState<LocalStatus>();
@@ -63,6 +67,7 @@ export function LocalComputerStatus({
     received?.target === undefined || received.target === target ? received : undefined;
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string>();
+  const [diagnosticsOpen, setDiagnosticsOpen] = useState(false);
   const refresh = useCallback(async (signal?: AbortSignal) => {
     const response = await fetch('./api/computer/status', {
       credentials: 'same-origin',
@@ -89,15 +94,21 @@ export function LocalComputerStatus({
   const installing = payload?.install?.state === 'installing';
   const preparing = startPending || busy || installing || payload?.status?.phase === 'starting';
   const missing = payload?.status?.missing;
+  const unsupported = unsupportedHost(payload?.probe);
   const failureDetail =
     error ??
     (payload?.install?.state === 'failed' ? payload.install.text : undefined) ??
     (missing === undefined ? payload?.status?.detail : undefined) ??
     payload?.probe?.detail;
-  const failure =
-    failureDetail === undefined
-      ? undefined
-      : localSetupFailure(error ?? payload?.status?.refusal, t);
+  const failed =
+    failureDetail !== undefined ||
+    payload?.probe?.available === false ||
+    (missing === undefined && payload?.status?.state === 'failed');
+  const failure = unsupported
+    ? t('local.error.unsupported', { platform: unsupported.platform, arch: unsupported.arch })
+    : failed
+      ? localSetupFailure(error ?? payload?.status?.refusal, t)
+      : undefined;
   const waitingForGnome = preparing && current && failure !== undefined;
   const permissions =
     payload?.status?.refusal === 'permissions-required' ? payload.status.permissions : undefined;
@@ -253,6 +264,16 @@ export function LocalComputerStatus({
                 <Note tone="danger">{failure}</Note>
               )}
               {body}
+              {failure !== undefined && !waitingForGnome && renderDiagnostics ? (
+                <>
+                  <Button size="sm" variant="outline" onClick={() => setDiagnosticsOpen(true)}>
+                    {t('local.diagnostics')}
+                  </Button>
+                  {diagnosticsOpen
+                    ? renderDiagnostics(failure, () => setDiagnosticsOpen(false))
+                    : null}
+                </>
+              ) : null}
             </div>
           }
         />
