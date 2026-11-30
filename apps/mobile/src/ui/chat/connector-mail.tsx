@@ -284,11 +284,11 @@ function Parts({
   );
 }
 
-function Notes({ html, warnings }: { html: boolean; warnings: ConnectorMailWarnings }) {
+function Notes({ warnings }: { warnings: ConnectorMailWarnings }) {
   const t = useStrings();
   return (
     <>
-      {html ? (
+      {warnings.asText ? (
         <Text variant="meta" tone="muted">
           {t.action.mail.html}
         </Text>
@@ -353,7 +353,7 @@ function Message({ body, onShowCall }: { body: ConnectorMailBody; onShowCall?():
           {`${t.action.field.body} (${body.label})`}
         </Text>
       )}
-      <Notes html={body.html === true} warnings={warnings} />
+      <Notes warnings={warnings} />
       <View testID={folded ? 'mail-body-collapsed' : 'mail-body'}>
         {body.blank === true ? (
           <Text>{t.action.hidden}</Text>

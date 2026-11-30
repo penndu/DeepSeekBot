@@ -93,7 +93,7 @@ const local = stylex.create({
     color: accent.ink,
     fontWeight: type.labelWeight,
   },
-  region: { display: 'grid', gap: space.x2, minWidth: 0 },
+  region: { display: 'grid', gap: space.x3, minWidth: 0 },
   body: {
     color: ink.primary,
     fontSize: type.bodySize,
@@ -219,18 +219,16 @@ function MailTarget({ link, t }: { link: string; t: BotHarnessTranslate }): Reac
 }
 
 function MailNotes({
-  html,
   warnings,
   t,
 }: {
-  html: boolean;
   warnings: ConnectorMailWarnings;
   t: BotHarnessTranslate;
 }): ReactElement | null {
-  if (!html && warnings.notes.length === 0) return null;
+  if (!warnings.asText && warnings.notes.length === 0) return null;
   return (
     <ul data-mail-notes="" {...stylex.props(styles.caption, local.notes)}>
-      {html ? <li>{t('approval.mail.html')}</li> : null}
+      {warnings.asText ? <li>{t('approval.mail.html')}</li> : null}
       {warnings.notes.map((note) => (
         <li key={note} {...stylex.props(local.warning)}>
           {t(`approval.mail.note.${note}`)}
@@ -321,7 +319,7 @@ function MailMessage({
           {label} (<bdi>{body.label}</bdi>)
         </span>
       )}
-      <MailNotes html={body.html === true} warnings={warnings} t={t} />
+      <MailNotes warnings={warnings} t={t} />
       <div
         id={id}
         role="group"

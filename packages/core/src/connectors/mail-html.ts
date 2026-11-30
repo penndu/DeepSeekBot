@@ -353,7 +353,7 @@ class Writer {
     const css = attributes.get('style');
     if (css !== undefined) {
       const verdict = this.#style(css);
-      if (verdict.loose || verdict.hides) this.notes.add('styles');
+      if (verdict.loose) this.notes.add('styles');
       if (verdict.images) this.notes.add('images');
       if (verdict.marks) this.notes.add('marks');
       if (verdict.hides) hidden = true;

@@ -179,6 +179,7 @@ export interface ConnectorMailWarnings {
   links: ConnectorMailLink[];
   more: number;
   flagged: ReadonlySet<number>;
+  asText: boolean;
 }
 
 export function connectorMailWarnings(body: ConnectorMailBody): ConnectorMailWarnings {
@@ -215,5 +216,6 @@ export function connectorMailWarnings(body: ConnectorMailBody): ConnectorMailWar
     links: found.slice(0, FLAGGED).map(({ text, link, unusual }) => ({ text, link, unusual })),
     more: Math.max(0, found.length - FLAGGED),
     flagged,
+    asText: body.html === true && body.notes?.includes('broken') !== true,
   };
 }
