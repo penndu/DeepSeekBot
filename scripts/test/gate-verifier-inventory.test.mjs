@@ -68,11 +68,17 @@ describe('inventory problems', () => {
 });
 
 it('reports an unlisted config file that a native tool opened', () => {
-  const strace = '12 openat(AT_FDCWD, "/w/repo/policy.toml", O_RDONLY) = 7';
+  const whole = '12 openat(AT_FDCWD, "/w/repo/policy.toml", O_RDONLY) = 7';
+  const split = [
+    '12 openat(AT_FDCWD, "/w/repo/policy.toml", O_RDONLY <unfinished ...>',
+    '13 access("/etc/x", F_OK) = 0',
+    '12 <... openat resumed>) = 7',
+  ].join('\n');
   const tracked = new Set(['policy.toml']);
-  expect(lookupProblems({ strace, root: '/w/repo', tracked, inventory })).toEqual([
-    'opened but not listed: policy.toml',
-  ]);
+  for (const strace of [whole, split])
+    expect(lookupProblems({ strace, root: '/w/repo', tracked, inventory })).toEqual([
+      'opened but not listed: policy.toml',
+    ]);
 });
 
 it('refuses a log that mixes format:check with another check', () => {
@@ -88,9 +94,13 @@ it('refuses a log that mixes format:check with another check', () => {
       inventory,
     });
   expect(problems(strace)).toEqual([]);
-  expect(
-    problems([...strace, '13 execve("/w/repo/node_modules/.bin/oxlint", ["oxlint"], 0x1) = 0']),
-  ).toEqual(['one log holds format:check and another check; record each check in its own log']);
+  for (const other of [
+    '13 execve("/w/repo/node_modules/.bin/oxlint", ["oxlint"], 0x1) = 0',
+    '13 execve("/usr/local/bin/node", ["node", "scripts/health.mjs"], 0x1) = 0',
+  ])
+    expect(problems([...strace, other])).toEqual([
+      'one log holds format:check and another check; record each check in its own log',
+    ]);
 });
 
 it('reports a config lookup that no rule guards', () => {
