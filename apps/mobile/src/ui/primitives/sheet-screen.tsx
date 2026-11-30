@@ -5,18 +5,21 @@ import { Platform, Pressable, View, type ViewInstance } from 'react-native';
 import type { DesignTheme } from '../design/theme';
 import { useDesignTheme } from '../design/theme';
 import { radius, space } from '../design/tokens';
+import { iosMajor } from '../platform-version';
 import { useStrings } from '../strings';
 import { sheetFill } from './sheet-backdrop';
 import { SheetGrabber } from './sheet-grabber';
 import { SystemSheet } from './system-sheet';
 
 export function sheetScreenOptions(theme: DesignTheme, full = false) {
+  const opaque = Platform.OS === 'ios' && iosMajor() < 26;
   return {
     headerShown: false,
     presentation: 'formSheet' as const,
     sheetAllowedDetents: full || Platform.OS === 'android' ? [1] : [0.75, 1],
     sheetGrabberVisible: true,
     contentStyle: { backgroundColor: sheetFill(theme) },
+    ...(opaque ? { headerStyle: { backgroundColor: sheetFill(theme) } } : {}),
     ...(Platform.OS === 'android' ? { sheetCornerRadius: radius.xl } : {}),
   };
 }
