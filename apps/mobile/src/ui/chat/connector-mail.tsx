@@ -148,13 +148,16 @@ function Part({ part }: { part: ConnectorMailPart }) {
         <InlineText style={{ textDecorationLine: 'underline' }}>{isolated(text)}</InlineText>
       )}
       {link === undefined ? null : (
-        <InlineText
-          testID="mail-link"
-          style={{ color: theme.color.accentText, backgroundColor: theme.color.accentTint }}
-        >
-          {`${target || text === '' ? '' : ' '}${t.action.mail.link} ${isolated(link)}`}
-          {marked === true ? ` (${t.action.unusual})` : ''}
-        </InlineText>
+        <>
+          {target || (text === '' && image !== true) ? '' : ' '}
+          <InlineText
+            testID="mail-link"
+            style={{ color: theme.color.accentText, backgroundColor: theme.color.accentTint }}
+          >
+            {`${t.action.mail.link} ${isolated(link)}`}
+            {marked === true ? ` (${t.action.unusual})` : ''}
+          </InlineText>
+        </>
       )}
     </InlineText>
   );
@@ -274,7 +277,7 @@ export function ConnectorMail({
       <View style={{ gap: space.x2 }}>
         {account === undefined ? null : (
           <Labelled label={t.action.mail.account}>
-            <Text selectable variant="meta" style={{ flexShrink: 1 }}>
+            <Text selectable variant="meta" style={{ flexShrink: 1, paddingVertical: space.x1 }}>
               {account.identity === undefined
                 ? account.label
                 : `${account.identity} · ${account.label}`}

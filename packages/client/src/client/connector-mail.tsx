@@ -196,7 +196,7 @@ function MailPart({ part, t }: { part: ConnectorMailPart; t: BotHarnessTranslate
       {shown}
       {link === undefined ? null : (
         <>
-          {shown === null || text === '' ? '' : ' '}
+          {shown === null || (text === '' && image !== true) ? '' : ' '}
           <span data-mail-link="" {...stylex.props(local.target)}>
             {`${t('approval.mail.link')} `}
             <bdi>{link}</bdi>
