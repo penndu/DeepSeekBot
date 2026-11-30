@@ -26,6 +26,7 @@ export const EVENT_KINDS = new Set([
   'run-started',
   'job-finished',
   'run-finished',
+  'recovered',
   'landed',
 ]);
 

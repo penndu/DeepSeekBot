@@ -78,14 +78,19 @@ function nodeJob(name, source) {
   return { name, argv: [process.execPath, '-e', source], timeoutMs: 30_000 };
 }
 
-function setup({ jobs = [nodeJob('lint', 'process.exit(0)')], humanArea, pull } = {}) {
+function setup({
+  jobs = [nodeJob('lint', 'process.exit(0)')],
+  humanArea,
+  pull,
+  wrapLedger = (ledger) => ledger,
+} = {}) {
   const world = fixture();
   const pulls = new Map();
   const ledger = openLedger(join(world.home, 'ledger.db'));
   ledgers.push(ledger);
   let tick = Date.parse('2026-11-29T10:00:00Z');
   const gate = createGate({
-    ledger,
+    ledger: wrapLedger(ledger),
     repo: world.coordinatorRepo,
     github: { pull: async (pr) => (pull ? pull(pulls, pr) : pulls.get(pr)) },
     runner: 'host',
@@ -122,7 +127,13 @@ function setup({ jobs = [nodeJob('lint', 'process.exit(0)')], humanArea, pull } 
     landed: async (request) => gate.recordLanding(request),
     eligible: (request) => gate.eligibility(request),
   };
-  return { world, gate, ledger, openPr, push, client, pulls };
+  const clock = {
+    now: () => tick,
+    set: (ms) => {
+      tick = ms;
+    },
+  };
+  return { world, gate, ledger, openPr, push, client, pulls, clock };
 }
 
 async function drain(gate) {
@@ -404,6 +415,55 @@ it('re-queues runs interrupted by a restart', async () => {
   expect(gate.status(7)).toMatchObject({ status: 'queued', sha: head, by: 'recovered' });
 });
 
+it('reclaims an interrupted run that a requeue hides', async () => {
+  const { world, gate, ledger, openPr } = setup();
+  const first = openPr(7, 'b.txt', 'two\n');
+  await gate.queue({ pr: 7, sha: first, by: 'coordinator' });
+  const { queuedSeq } = gate.status(7);
+  ledger.append('run-started', 7, { entrySeq: queuedSeq, runId: 'hidden', candidate: null });
+  const second = openPr(7, 'b.txt', 'three\n');
+  await gate.queue({ pr: 7, sha: second, by: 'coordinator' });
+  const leftovers = ['hidden', 'hidden-store'].map((name) => join(world.home, 'work', name));
+  for (const dir of leftovers) mkdirSync(dir, { recursive: true });
+  expect(gate.recoverInterrupted()).toEqual([]);
+  expect(leftovers.filter((dir) => existsSync(dir))).toEqual([]);
+  expect(gate.status(7)).toMatchObject({ status: 'queued', sha: second, by: 'coordinator' });
+  const before = ledger.events().length;
+  gate.recoverInterrupted();
+  expect(ledger.events()).toHaveLength(before);
+  await drain(gate);
+  expect(gate.status(7)).toMatchObject({ status: 'passed', sha: second });
+});
+
+it.each(['before', 'after'])(
+  're-queues the PR after a crash %s a recovery write',
+  async (moment) => {
+    let crashing = false;
+    const { gate, ledger, openPr } = setup({
+      wrapLedger: (real) => ({
+        ...real,
+        append: (...args) => {
+          if (crashing && moment === 'before') throw new Error('crash');
+          const event = real.append(...args);
+          if (crashing) throw new Error('crash');
+          return event;
+        },
+      }),
+    });
+    const head = openPr(7, 'b.txt', 'two\n');
+    await gate.queue({ pr: 7, sha: head, by: 'coordinator' });
+    const { queuedSeq } = gate.status(7);
+    ledger.append('run-started', 7, { entrySeq: queuedSeq, runId: 'gone', candidate: null });
+    crashing = true;
+    expect(() => gate.recoverInterrupted()).toThrow('crash');
+    crashing = false;
+    gate.recoverInterrupted();
+    expect(gate.status(7)).toMatchObject({ status: 'queued', sha: head, by: 'recovered' });
+    await drain(gate);
+    expect(gate.status(7).status).toBe('passed');
+  },
+);
+
 it('refuses replacement inserts into the Run Ledger', () => {
   const { ledger } = setup();
   ledger.append('queued', 1, { sha: 'a'.repeat(40), lane: 'normal' });
@@ -588,7 +648,7 @@ it('authorizes a landing only for the exact passing run and Candidate Commit', a
 
 it('backs off a failing entry so healthy work proceeds, then drops it', async () => {
   let failing = false;
-  const { gate, openPr } = setup({
+  const { gate, openPr, clock } = setup({
     pull: (pulls, pr) => {
       if (failing && pr === 7) throw new Error('GitHub unavailable');
       return pulls.get(pr);
@@ -599,9 +659,25 @@ it('backs off a failing entry so healthy work proceeds, then drops it', async ()
   failing = true;
   await gate.runNext();
   expect(gate.status(7)).toMatchObject({ status: 'queued', failures: 1 });
+  expect(Date.parse(gate.status(7).retryAt) - clock.now()).toBe(30_000);
   await drain(gate);
   expect(gate.status(8).status).toBe('passed');
-  expect(gate.status(7).status).toBe('queued');
+  expect(gate.status(7)).toMatchObject({ status: 'queued', failures: 1 });
+  const retryWhenDue = async () => {
+    const due = Date.parse(gate.status(7).retryAt);
+    clock.set(due - 2_000);
+    expect(await gate.runNext()).toBeUndefined();
+    return gate.runNext();
+  };
+  expect(await retryWhenDue()).toMatchObject({ pr: 7, status: 'queued', failures: 2 });
+  expect(Date.parse(gate.status(7).retryAt) - clock.now()).toBe(60_000);
+  expect(await retryWhenDue()).toMatchObject({
+    pr: 7,
+    status: 'dropped',
+    reason: 'error: GitHub unavailable',
+  });
+  clock.set(clock.now() + 600_000);
+  expect(await gate.runNext()).toBeUndefined();
 });
 
 it('mounts the worktree and its git metadata read-only for check jobs', () => {

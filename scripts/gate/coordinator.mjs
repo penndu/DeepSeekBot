@@ -14,7 +14,14 @@ import {
   worktreeGitMounts,
 } from './candidate.mjs';
 import { runJob, splitScriptJob, THIN_GATE_JOBS } from './jobs.mjs';
-import { entryFor, foldEntries, latestRun, nextEntry, validLane } from './queue.mjs';
+import {
+  entryFor,
+  foldEntries,
+  latestRun,
+  nextEntry,
+  unfinishedRuns,
+  validLane,
+} from './queue.mjs';
 import { lockInputsKey, storePlan } from './store.mjs';
 import { verifierChanges } from './verifier.mjs';
 
@@ -356,19 +363,14 @@ export function createGate({
   }
 
   function recoverInterrupted() {
-    const stranded = foldEntries(ledger.events()).filter((entry) => entry.status === 'running');
-    for (const entry of stranded) {
-      reclaimRun(latestRun(entry).runId);
-      ledger.append('run-finished', entry.pr, {
-        entrySeq: entry.queuedSeq,
-        runId: latestRun(entry).runId,
-        verdict: 'fail',
-        reason: 'interrupted',
-      });
-      ledger.append('queued', entry.pr, { sha: entry.sha, lane: entry.lane, by: 'recovered' });
+    const requeued = [];
+    for (const { pr, entrySeq, runId } of unfinishedRuns(ledger.events())) {
+      reclaimRun(runId);
+      const { seq } = ledger.append('recovered', pr, { entrySeq, runId });
+      if (entryFor(entries(pr), pr)?.queuedSeq === seq) requeued.push(pr);
     }
     pruneWorktrees(repo);
-    return stranded.map((entry) => entry.pr);
+    return requeued;
   }
 
   return {
