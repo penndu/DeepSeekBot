@@ -1,6 +1,6 @@
 import { expect, it } from 'vitest';
 import { isChannelMessage } from '../src/channels/channel.js';
-import { projectBridgeMessage } from '../src/messaging/channel-target.js';
+import { projectBridgeMessage } from '../src/channels/bridge-message.js';
 import type { ExternalSource } from '../src/messaging/inbound.js';
 
 const platforms: ExternalSource['event']['channel'][] = ['discord', 'feishu'];

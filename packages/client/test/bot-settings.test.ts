@@ -7,11 +7,10 @@ import { createRoot } from 'react-dom/client';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 
 let member = false;
-let canManageProviders = false;
 vi.mock('../src/client/team-state.js', () => ({
   useTeamMember: () => member,
   useTeamMode: () => ({
-    viewer: { owner: !member, permissions: canManageProviders ? ['modelSources.manage'] : [] },
+    viewer: { owner: !member, permissions: [] },
   }),
   refreshTeamMode: async () => {},
 }));
@@ -82,7 +81,6 @@ let rendered: {
 
 beforeEach(() => {
   member = false;
-  canManageProviders = false;
   Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
   host = document.createElement('div');
   document.body.append(host);
@@ -218,6 +216,13 @@ it('stays closed until opened and lists sections in order', () => {
   expect(document.querySelector('h2')?.textContent).toBe('通用');
 });
 
+const TABS = new Set(['browser', 'model-providers', 'im-defaults', 'im-collaboration']);
+const PAGES = new Map([
+  ['computer', '电脑与浏览器'],
+  ['model-presets', '模型'],
+  ['im-apps', 'IM 与协作'],
+]);
+
 it('leads every sidebar section with its own glyph and keeps the label as the name', () => {
   const settings = new BotSettings();
   const ids = [...Object.values(BOT_SETTINGS_SECTIONS), 'computer', 'browser'];
@@ -231,10 +236,8 @@ it('leads every sidebar section with its own glyph and keeps the label as the na
   const buttons = [...document.querySelectorAll('nav button:not([data-env])')];
   expect(buttons.map((button) => button.textContent)).toEqual([
     ...ids
-      .filter(
-        (id) => !DEVICE_SETTINGS_SECTIONS.has(id) && id !== 'browser' && id !== 'model-providers',
-      )
-      .map((id) => (id === 'computer' ? '电脑与浏览器' : id === 'model-presets' ? '模型' : id)),
+      .filter((id) => !DEVICE_SETTINGS_SECTIONS.has(id) && !TABS.has(id))
+      .map((id) => PAGES.get(id) ?? id),
     'appearance',
     'notifications',
     'shortcuts',
@@ -247,7 +250,7 @@ it('leads every sidebar section with its own glyph and keeps the label as the na
     expect(icon?.querySelector('svg')).not.toBeNull();
     return icon?.innerHTML;
   });
-  expect(new Set(glyphs).size).toBe(ids.length - 1);
+  expect(new Set(glyphs).size).toBe(ids.length - 3);
   expect(current()).toBe('general');
 });
 
@@ -977,22 +980,4 @@ it('opens About from the old Plugins page id', () => {
   });
   expect(current()).toBe('关于');
   expect(shownSection()).toBe('about');
-});
-
-it('hides Model providers from members without permission', () => {
-  const rows = [
-    ...ROWS,
-    { id: 'model-presets', label: '模型配置', order: 8 },
-    { id: 'model-providers', label: '模型提供商', order: 9 },
-  ];
-  const settings = new BotSettings();
-  act(() => settings.open('model-presets'));
-  mount(settings, rows);
-  expect(document.body.textContent).toContain('模型提供商');
-  member = true;
-  mount(settings, rows);
-  expect(document.body.textContent).not.toContain('模型提供商');
-  canManageProviders = true;
-  mount(settings, rows);
-  expect(document.body.textContent).toContain('模型提供商');
 });

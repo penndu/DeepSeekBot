@@ -12,6 +12,7 @@ import {
   manageChannelBridge,
   loadChannelIngests,
   manageChannelIngest,
+  loadMessagingApps,
   loadMessagingSnapshot,
   loadMessagingReachable,
   postMessagingConversation,
@@ -78,6 +79,7 @@ export function createMessagingActions(call: BridgeCall) {
     senderAccess: (slug, input) => changeExternalSenderAccess(call, slug, input),
     messagingIdentity: (slug, input) => manageMessagingIdentity(call, slug, input),
     messagingConversation: (slug, input) => manageMessagingConversation(call, slug, input),
+    messagingApps: () => loadMessagingApps(call),
     messagingSnapshot: (slug, mode) => loadMessagingSnapshot(call, slug, mode),
     messagingReachable: (slug, bindingId, cursor) =>
       loadMessagingReachable(call, slug, bindingId, cursor),
@@ -107,6 +109,7 @@ export function createMessagingActions(call: BridgeCall) {
       | 'senderAccess'
       | 'messagingIdentity'
       | 'messagingConversation'
+      | 'messagingApps'
       | 'messagingSnapshot'
       | 'messagingReachable'
       | 'messagingPostConversation'
