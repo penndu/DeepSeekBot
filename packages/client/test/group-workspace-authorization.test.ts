@@ -4,7 +4,9 @@ import {
   authorizeGroupMembers,
   type GroupGrantResult,
 } from '../src/client/group-workspace-authorization.js';
-import type { WorkspaceGrantView } from '../src/client/bridge.js';
+import { BridgeCallError, type WorkspaceGrantView } from '../src/client/bridge.js';
+import { zhTranslate } from '../src/client/locale.js';
+import { grantErrorText } from '../src/client/private-folder-text.js';
 
 const grant: WorkspaceGrantView = {
   id: 'grant',
@@ -89,4 +91,28 @@ it('reads back a committed mutation whose response was lost before reporting suc
     onResult,
   });
   expect(onResult).toHaveBeenCalledWith({ slug: 'ada', status: 'confirmed', grant });
+});
+
+it('explains a private folder refusal for each member', async () => {
+  const results: GroupGrantResult[] = [];
+  await authorizeGroupMembers({
+    actions: {
+      readGroupWorkspaceGrant: vi.fn(async () => undefined),
+      authorizeGroupWorkspacePath: vi.fn(async () => {
+        throw new BridgeCallError('private-folder-owner-required', 'Host English text');
+      }),
+    },
+    channelId: 'group',
+    path: '/srv/finance',
+    slugs: ['ada'],
+    errorText: (cause) => grantErrorText(zhTranslate, cause),
+    onResult: (row) => results.push(row),
+  });
+  expect(results).toEqual([
+    {
+      slug: 'ada',
+      status: 'failed',
+      error: '这是 Owner 的私有文件夹，只有 Owner 能授权。',
+    },
+  ]);
 });

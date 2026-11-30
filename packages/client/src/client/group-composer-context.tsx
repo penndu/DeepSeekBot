@@ -15,6 +15,7 @@ import { ChannelSidebarIcon } from './channel-sidebar-icon.js';
 import { Note } from './ds/note.js';
 import { PanelDialog } from './ds/panel-dialog.js';
 import { SidebarCardList, SidebarCardRow } from './sidebar-card.js';
+import { grantErrorText } from './private-folder-text.js';
 import { useMountedResource } from './mounted-resource.js';
 import {
   WorkspaceFolderPicker,
@@ -191,7 +192,7 @@ export function GroupComposerContextView({
       t('grant.loadTimeout'),
     )
       .catch((cause: unknown) => {
-        if (current.current === generation) setError(errorMessage(cause));
+        if (current.current === generation) setError(grantErrorText(t, cause));
       })
       .finally(() => {
         if (current.current === generation) setBusy(false);
@@ -203,6 +204,7 @@ export function GroupComposerContextView({
     setBusy(true);
     setError(undefined);
     void authorizeGroupMembers({
+      errorText: (cause) => grantErrorText(t, cause),
       actions,
       channelId,
       path: preview.path,
@@ -351,9 +353,16 @@ export function GroupComposerContextView({
                         mode: bot.access.mode,
                       })}
                       detail={
-                        result?.error === undefined ? undefined : (
+                        result?.error !== undefined ? (
                           <div className="bh-error">{result.error}</div>
-                        )
+                        ) : (result?.grant ?? bot.grant)?.overridesPrivateFolder === true ? (
+                          <Note tone="warning">
+                            {t('privateFolders.override', {
+                              bot: bot.displayName,
+                              path: (result?.grant ?? bot.grant)!.workspacePath,
+                            })}
+                          </Note>
+                        ) : undefined
                       }
                     />
                   );
