@@ -1,6 +1,5 @@
 import { useDesignTheme, type DesignTheme } from '../design/theme';
-import { iosMajor } from '../platform-version';
-import { SystemSymbol } from '../primitives/system-symbol';
+import { BarSymbol, hasBarSymbol } from './bar-symbol';
 import {
   ActivityFilterIcon,
   ArchiveIcon,
@@ -53,15 +52,11 @@ const glyphs = {
   call: { Glyph: PhoneIcon, size: (theme) => theme.type.title.line },
 } satisfies Record<HeaderIcon, { Glyph: typeof CloseIcon; size(theme: DesignTheme): number }>;
 
-const barSymbols = { more: 'ellipsis', call: 'phone' } as const;
-
 export function HeaderIconGlyph({ icon, selected }: { icon: HeaderIcon; selected?: boolean }) {
   const theme = useDesignTheme();
   const { Glyph, size } = glyphs[icon];
   const color =
     selected === true ? theme.color.accent : icon === 'clear' ? theme.color.muted : theme.color.fg;
-  const native = iosMajor();
-  if (native > 0 && native < 26 && (icon === 'more' || icon === 'call'))
-    return <SystemSymbol name={barSymbols[icon]} color={color} size={theme.type.title.size} />;
+  if (hasBarSymbol(icon)) return <BarSymbol icon={icon} color={color} />;
   return <Glyph color={color} size={size(theme)} />;
 }
