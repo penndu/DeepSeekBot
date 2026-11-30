@@ -541,6 +541,10 @@ deepseekbot im-unbind <bot-id> --app <app-id>
 deepseekbot im-app-remove discord --app <app-id>
 ```
 
+`printf '{"query":"接群"}' | deepseekbot bot-tool <bot-id> connector_catalog --args-stdin` 查询 Bot 使用的统一目录，返回匹配的 IM 平台、应用连接和 MCP 服务器。`printf '{"platform":"weixin"}' | deepseekbot bot-tool <bot-id> im_connect --args-stdin` 打开所有者的连接卡片。在另一个终端用 `im-authorize` 或下面的 token 命令授权并绑定账号，再运行 `tool-approval-decide <channel-id> --message-id <card-id> --outcome allowed-once` 确认。只有 Host 查到账号已连接并绑定时，工具才会报告成功。群聊及非所有者私聊返回 `owner-dm-required`，确认后仍未绑定则返回 `account-not-bound` 及设置路径。
+
+`im-authorize qq` 启动原生 QQ 扫码，返回私有 `qrDataUrl` 和 `qq-qr-…` 尝试 ID。扫码后将该 ID 原样传给 `pairing-status <attempt-id> --wait` 查询，或传给 `im-cancel <attempt-id>` 取消。显示已连接后，使用返回的应用引用执行 `im-bind`。授权已有的 QQ 应用时，用 `im-app-add qq --credentials-stdin`。
+
 `im-app-add` 适用于基于 token 的平台（Discord、Slack、QQ、钉钉、企业微信、Matrix）；飞书和微信仍用 `im-authorize`。凭证只从标准输入读取，绝不打印；输出列出每个应用的 id、名称、连接状态和错误码。`im-bind` 把已连接的应用（`im-app-status` 里的 `id`，即 `im-status` 里的 `ref`）绑定到 Bot，`im-status` 显示每个绑定的 `reception`。`channel-connect` 通过该 Bot 的绑定，把外部群聊作为上下文接入 Channel；这个会话必须已被该绑定知晓，所以先在那里 @ 一次应用，再从 `channel-ingests` 的 `candidates` 里选 id。否则 Host 会以 `conversation-unavailable` 拒绝。
 
 `im-status` 和 `messaging-grants` 返回进程内的 `recovery` 状态：`retrying` 包含 `reason`、`attempt`、`nextRetryAt`；`action-required` 包含 `reason`。Provider 暂未就绪时从 250 毫秒开始指数退避，上限 30 秒，持续重试直至恢复。Host 重启后从启用的绑定和授权重建接收器。`im-reconnect` 通过现有 Owner 和当前修订号重连，不改变会话权限。失败的修改会返回错误，不会自动重放。
@@ -1178,7 +1182,7 @@ deepseekbot host-preferences-set --assignment-limit <1-32> --developer-mode on|o
 deepseekbot host-preferences-set --show-bot-sessions on|off --show-review-sessions on|off
 ```
 
-`host-preferences` 返回 `{revision, values}`，只包含你能修改的偏好。有 `team.settings` 时是自动接受群邀请和 Bot 间协作跳数上限；Host Owner 还有事项并发上限、开发者模式和两个会话可见性开关。`host-preferences-set` 一次保存所有参数，要么全部生效，要么都不生效。传入读到的 `--expected-revision`，期间有人改过就会被拒绝；不传时，命令先读取当前版本。Bot 运行带 `--developer-mode`、`--show-bot-sessions` 或 `--show-review-sessions` 的 `host-preferences-set` 时，必须由 Human 明确回答；其他参数遵循普通审批策略。`settings-set botharness-client` 的补丁修改开发者模式或会话可见性时，同样要由 Human 明确回答。拒绝码：`usage`、`invalid-input`（未知偏好或值超出范围）、`permission-required`、`stale-revision`、`settings-unavailable` 和 `settings-write-failed`（偏好可能没有保存，请重新读取）。
+`host-preferences` 只供 Host Owner 使用，返回 `{revision, values}`：自动接受群邀请、Bot 间协作跳数上限、事项并发上限、开发者模式和两个会话可见性开关。`host-preferences-set` 一次保存所有参数，要么全部生效，要么都不生效。传入读到的 `--expected-revision`，期间有人改过就会被拒绝；不传时，命令先读取当前版本。Bot 运行带 `--developer-mode`、`--show-bot-sessions` 或 `--show-review-sessions` 的 `host-preferences-set` 时，必须由 Human 明确回答；其他参数遵循普通审批策略。`settings-set botharness-client` 的补丁修改开发者模式或会话可见性时，同样要由 Human 明确回答。拒绝码：`usage`、`invalid-input`（未知偏好或值超出范围）、`permission-required`、`stale-revision`、`settings-unavailable` 和 `settings-write-failed`（偏好可能没有保存，请重新读取）。
 
 ### 局域网 Bot 协作
 
@@ -1450,7 +1454,7 @@ printf '%s\n' '{"members":[{"kind":"engine","engine":"codex","model":"gpt-5.4","
 
 DSH Subagent 从已授权组内的第一个可用 DSH 成员启动。`list_bot_subagent_models` 在 `groups` 中列出这些成员，`bot_subagent` 和 `bot_subagent_fork` 接受组 ID。Subagent 在运行期间保留选中的路由。
 
-在线模式下，`home-model-set`、路由组和模型预设的写入、`loadouts` / `loadout-default-set` / `loadout-template-save` / `loadout-template-delete` 以及 `idle-compaction` / `idle-compaction-set` / `compaction-threshold-set` 均由 Host 校验 `models.configure`；`messaging-defaults` / `messaging-defaults-set` 和 `host-preferences` / `host-preferences-set` 校验 `team.settings`。`settings-set botharness-client`、`approval-reviewer-model` 和 `approval-reviewer-model-set` 仍只有 Owner 能用。内置 Admin 默认拥有此权限。`model-presets --include-usage` 返回使用数量以及调用者可见的 Bot 名称。删除时请提供列表中的预设版本和 `--confirm`。使用该预设的 Bot 改用默认预设，单独设置的位置保留。应用预设仍遵循既有 Bot 管理和模型使用权限。
+在线模式下，`home-model-set`、路由组和模型预设的写入、`loadouts` / `loadout-default-set` / `loadout-template-save` / `loadout-template-delete` 以及 `idle-compaction` / `idle-compaction-set` / `compaction-threshold-set` 均由 Host 校验 `models.configure`；`messaging-defaults` / `messaging-defaults-set` 校验 `team.settings`。`host-preferences`、`host-preferences-set`、`settings-set botharness-client`、`approval-reviewer-model` 和 `approval-reviewer-model-set` 仍只有 Owner 能用。内置 Admin 默认拥有此权限。`model-presets --include-usage` 返回使用数量以及调用者可见的 Bot 名称。删除时请提供列表中的预设版本和 `--confirm`。使用该预设的 Bot 改用默认预设，单独设置的位置保留。应用预设仍遵循既有 Bot 管理和模型使用权限。
 
 用 `deepseekbot model-default` 查看置顶的「默认」预设。升级前对旧 Host 运行 `deepseekbot model-default --migration-dry-run`，可预览迁移且不会写入。升级后返回 `already-migrated`。迁移仅执行一次，回退需恢复升级前的 Profile 备份。
 
@@ -2374,6 +2378,8 @@ printf '%s' '{}' | deepseekbot bot-tool <slug> list_bot_subagent_models --sessio
 ```
 
 `computer-open-permission-settings` 在本机 Computer 所在的 macOS Host 上打开指定隐私设置页，不会自动授权。用户在系统设置里开启权限，必要时重启运行 DSH 的应用，再重新检查。`computer-status` 返回稳定的安装失败原因与各项缺失的 macOS 权限；技术细节保留在诊断信息中。
+
+本机电脑没有适用的 Host 驱动时，`computer-status` 返回 `probe.available: false`，以及含有 `unsupported-host` 错误码、`platform` 和 `arch` 的 `probe.issue`。电脑面板会显示同样的平台和架构，并禁用**检查权限**按钮。
 
 ## 完整环境备份与恢复
 

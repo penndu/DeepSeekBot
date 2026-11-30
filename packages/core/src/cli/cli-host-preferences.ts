@@ -6,12 +6,12 @@ type Rpc = (method: string, payload: Record<string, unknown>) => Promise<unknown
 export const HOST_PREFERENCE_COMMANDS = [
   {
     command: 'host-preferences',
-    description: 'read the Host preferences you may change, with their revision',
+    description: 'read the Host preferences with their revision (Host Owner)',
   },
   {
     command: 'host-preferences-set',
     description:
-      'change Host preferences in one write (--auto-accept-invites, --bot-hop-limit; Owner: --assignment-limit, --developer-mode, --show-bot-sessions, --show-review-sessions)',
+      'change Host preferences in one write (--auto-accept-invites, --bot-hop-limit, --assignment-limit, --developer-mode, --show-bot-sessions, --show-review-sessions)',
   },
 ] as const;
 

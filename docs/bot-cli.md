@@ -548,6 +548,10 @@ Images are read from a file path: an avatar is a PNG, JPEG or WebP; a banner is 
 
 ### IM apps from the CLI
 
+Search the same catalog that Bots use with `printf '{"query":"接群"}' | deepseekbot bot-tool <bot-id> connector_catalog --args-stdin`. It lists matching messaging platforms, App connections and MCP servers. `printf '{"platform":"weixin"}' | deepseekbot bot-tool <bot-id> im_connect --args-stdin` opens the Owner's setup approval card. In a second terminal, use the existing `im-authorize` flow or the token commands below, bind the connected app, then acknowledge the pending card with `tool-approval-decide <channel-id> --message-id <card-id> --outcome allowed-once`. The tool reports a connection only once the Host confirms the binding. Group and non-Owner DMs return `owner-dm-required`; an approval without a connected binding returns `account-not-bound` and a Settings path.
+
+`im-authorize qq` starts the native QQ scan, returning a private `qrDataUrl` and a `qq-qr-…` attempt ID. After the Owner scans, pass the ID unchanged to `pairing-status <attempt-id> --wait` or `im-cancel <attempt-id>`. A connected attempt returns the app reference for `im-bind`. Use `im-app-add qq --credentials-stdin` to authorize an existing QQ app manually.
+
 ```bash
 printf '{"token":"…"}' | deepseekbot im-app-add discord --credentials-stdin
 deepseekbot im-app-status discord
@@ -1232,7 +1236,7 @@ deepseekbot host-preferences-set --assignment-limit <1-32> --developer-mode on|o
 deepseekbot host-preferences-set --show-bot-sessions on|off --show-review-sessions on|off
 ```
 
-`host-preferences` returns `{revision, values}` with the preferences you may change. With `team.settings` you get auto-accept Group invitations and the Bot-to-Bot hop limit; the Host Owner also gets the Assignment limit, developer mode and the two Session visibility switches. `host-preferences-set` saves all the flags in one write or none. Pass `--expected-revision` from the read to refuse a change made since; without it, the command reads the current revision first. A Bot that runs `host-preferences-set` with `--developer-mode`, `--show-bot-sessions` or `--show-review-sessions` needs an explicit Human answer; the other flags follow the ordinary approval policy. `settings-set botharness-client` asks in the same way when its patch changes developer mode or Session visibility. Refusals: `usage`, `invalid-input` (an unknown preference or a value out of range), `permission-required`, `stale-revision`, `settings-unavailable` and `settings-write-failed` (the preference may not have been saved; read it again).
+`host-preferences` is for the Host Owner. It returns `{revision, values}`: auto-accept Group invitations, the Bot-to-Bot hop limit, the Assignment limit, developer mode and the two Session visibility switches. `host-preferences-set` saves all the flags in one write or none. Pass `--expected-revision` from the read to refuse a change made since; without it, the command reads the current revision first. A Bot that runs `host-preferences-set` with `--developer-mode`, `--show-bot-sessions` or `--show-review-sessions` needs an explicit Human answer; the other flags follow the ordinary approval policy. `settings-set botharness-client` asks in the same way when its patch changes developer mode or Session visibility. Refusals: `usage`, `invalid-input` (an unknown preference or a value out of range), `permission-required`, `stale-revision`, `settings-unavailable` and `settings-write-failed` (the preference may not have been saved; read it again).
 
 ### LAN Bot collaboration
 
@@ -1534,7 +1538,7 @@ In a DSH-only Routing Group, a spent quota, refused credential or rate limit tha
 
 DSH Subagents start on the first usable DSH member of an authorized Routing Group. `list_bot_subagent_models` lists those members under `groups`, and `bot_subagent` and `bot_subagent_fork` accept the Routing Group ID. A running DSH Subagent keeps its selected route.
 
-Online, the Host checks `models.configure` for `home-model-set`, Routing Group writes, Model Preset writes, `loadouts` / `loadout-default-set` / `loadout-template-save` / `loadout-template-delete`, and `idle-compaction` / `idle-compaction-set` / `compaction-threshold-set`, and `team.settings` for `messaging-defaults` / `messaging-defaults-set` and `host-preferences` / `host-preferences-set`. `settings-set botharness-client`, `approval-reviewer-model` and `approval-reviewer-model-set` stay Owner-only. The built-in Admin has it by default. `model-presets --include-usage` reports usage counts and Bot names visible to the caller. Supply the listed preset revision and `--confirm` to delete it. Bots on that preset switch to the Default preset and keep the slots they set themselves. Applying a preset continues to require the existing Bot-management and model-use permissions.
+Online, the Host checks `models.configure` for `home-model-set`, Routing Group writes, Model Preset writes, `loadouts` / `loadout-default-set` / `loadout-template-save` / `loadout-template-delete`, and `idle-compaction` / `idle-compaction-set` / `compaction-threshold-set`, and `team.settings` for `messaging-defaults` / `messaging-defaults-set`. `host-preferences`, `host-preferences-set`, `settings-set botharness-client`, `approval-reviewer-model` and `approval-reviewer-model-set` stay Owner-only. The built-in Admin has it by default. `model-presets --include-usage` reports usage counts and Bot names visible to the caller. Supply the listed preset revision and `--confirm` to delete it. Bots on that preset switch to the Default preset and keep the slots they set themselves. Applying a preset continues to require the existing Bot-management and model-use permissions.
 
 Read the pinned preset with `deepseekbot model-default`. Run `deepseekbot model-default --migration-dry-run` against the old Host before upgrading to preview its planned initial values without writing. Against an upgraded Host it reports `already-migrated`. The migration runs once, and restoring the pre-upgrade Profile backup is the rollback path.
 
@@ -2504,6 +2508,8 @@ printf '%s' '{}' | deepseekbot bot-tool <slug> list_bot_subagent_models --sessio
 ```
 
 `computer-open-permission-settings` opens the selected macOS privacy pane on the Local Computer Host; it does not grant permission. The Human enables access in System Settings, restarts the app running DSH when required, then checks again. `computer-status` retains coded setup refusals and individual missing macOS permissions; technical details remain in diagnostics.
+
+When Local Computer has no driver for the Host, `computer-status` reports `probe.available: false` and `probe.issue` with code `unsupported-host`, `platform` and `arch`. The Computer panel shows those same values and disables **Check permissions**.
 
 ## Complete environment backup and restore
 
