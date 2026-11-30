@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { MessagingProviderError } from '../../messaging/provider.js';
+import { MessagingProviderError } from './provider.js';
 
 export const identifier = z.string().min(1).max(512);
 

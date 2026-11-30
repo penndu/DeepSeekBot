@@ -26,7 +26,7 @@ import {
   syncBotDescriptor,
 } from '../src/bots/bot-descriptor-sync.js';
 import { readSharedPresentation } from '../src/bots/shared-presentation.js';
-import { MAX_DESCRIPTOR_BYTES, parseBotDescriptor } from '../src/marketplace/descriptor.js';
+import { MAX_DESCRIPTOR_BYTES, parseBotDescriptor } from '../src/bots/descriptor.js';
 import { ensureMemoryRepository } from '../src/memory/repository.js';
 import { createTestRegistry } from './registry-fixture.js';
 import { createTempRoot } from './helpers.js';

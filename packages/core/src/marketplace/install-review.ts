@@ -14,7 +14,7 @@ import { cloneMemoryRepository } from '../memory/clone.js';
 import { STANDING_FILES, standingUsageFromFiles, type StandingUsage } from '../memory/soul.js';
 import { ApprovalReviewError } from '../workspaces/approval-reviewer.js';
 import type { MarketplaceEntry } from './client.js';
-import { BOT_DESCRIPTOR_PATH, parseBotDescriptor } from './descriptor.js';
+import { BOT_DESCRIPTOR_PATH, parseBotDescriptor } from '../bots/descriptor.js';
 import type { MarketplaceUploads } from './uploaded-bots.js';
 
 const execFileAsync = promisify(execFile);

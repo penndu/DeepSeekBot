@@ -1,12 +1,12 @@
 import { createHash } from 'node:crypto';
 import { z } from 'zod';
-import { dshImInbound } from '../features/messaging/dsh-im-inbound.js';
-import type { DshImOutboundService, DshImTarget } from '../features/messaging/dsh-im-types.js';
-import { identifier, providerFailure } from '../features/messaging/dsh-im-validation.js';
+import { dshImInbound } from './dsh-im-inbound.js';
+import type { DshImOutboundService, DshImTarget } from './dsh-im-types.js';
+import { identifier, providerFailure } from './dsh-im-validation.js';
 import { MessagingError, MessagingProviderError, type MessagingProvider } from './provider.js';
 import { messagingPlatform, type MessagingPlatformId } from './platforms/index.js';
 
-export type { DshImOutboundService } from '../features/messaging/dsh-im-types.js';
+export type { DshImOutboundService } from './dsh-im-types.js';
 
 function targetDigest(target: DshImTarget): string {
   return createHash('sha256')
