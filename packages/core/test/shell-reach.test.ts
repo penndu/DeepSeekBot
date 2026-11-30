@@ -70,6 +70,47 @@ const dirs = [
 ];
 
 describe('Shell reach', () => {
+  it.each(['/home/owner/staging', '/var/tmp/staging', '/opt/staging'])(
+    'preserves a grant covering the resolved Host temp directory %s',
+    (staging) => {
+      const host = {
+        ...fakeHost({
+          env: { PATH: '/usr/bin' },
+          dirs: [...dirs, '/var/tmp', staging],
+          links: { '/opt/staging-link': staging },
+        }),
+        tmpdir: '/opt/staging-link',
+      };
+      const masked = shellReach(request, host);
+      expect(masked.hidden).toContain(
+        staging.startsWith('/home/')
+          ? '/home'
+          : staging.startsWith('/var/tmp/')
+            ? '/var/tmp'
+            : staging,
+      );
+      const granted = shellReach({ ...request, readable: [...request.readable, staging] }, host);
+      expect(granted.hidden).not.toContain(staging);
+      expect(granted.readable).toContain(staging);
+    },
+  );
+
+  it('binds a tool below the temp root without restoring the staging directory', () => {
+    const temp = '/home/owner/toolchain/staging';
+    const bin = `${temp}/bin`;
+    const tool = `${temp}/tool`;
+    const host = {
+      ...fakeHost({
+        env: { PATH: `/home/owner/toolchain:${bin}:/usr/bin` },
+        dirs: [...dirs, '/home/owner/toolchain', temp, bin],
+        files: [tool],
+        links: { '/usr/bin/tool': '/opt/tool-link', '/opt/tool-link': tool },
+      }),
+      tmpdir: temp,
+    };
+    expect(shellReach(request, host).tools).toEqual([bin, tool]);
+  });
+
   it('hides the Owner home, the Host data, other spaces and /tmp but not the Session roots', () => {
     const reach = shellReach(request, fakeHost({ env: { PATH: '/usr/bin' }, dirs }));
     expect(reach.hidden).toEqual(expect.arrayContaining(['/home', '/run', '/srv', '/tmp']));

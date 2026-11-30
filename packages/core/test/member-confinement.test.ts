@@ -9,7 +9,7 @@ import {
   writeFileSync,
 } from 'node:fs';
 import { createServer, type Server } from 'node:net';
-import { tmpdir } from 'node:os';
+import { homedir, tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 
@@ -143,6 +143,19 @@ const original = (argv: readonly string[]) =>
   });
 
 describe('confinement probe', () => {
+  it.each(['darwin', 'win32'] as const)('leaves confinement unavailable on %s', (platform) => {
+    expect(
+      probeConfinement(() => {
+        throw new Error('Linux runner must not be called');
+      }, platform),
+    ).toEqual({
+      enforcement: 'unavailable',
+      filesystem: false,
+      network: false,
+      missing: ['linux'],
+    });
+  });
+
   it.skipIf(process.platform !== 'linux')(
     'finds network tools in sbin when the Host PATH leaves it out',
     () => {
@@ -338,10 +351,15 @@ describe.skipIf(!status.filesystem)('member Bot Shell under bwrap', () => {
     workspaceRoot: string,
     script: string,
     extra: Record<string, string> = {},
+    fixtureRoot = root,
   ) => {
-    const f = fixture(root);
+    const f = fixture(fixtureRoot);
     const env = { ...process.env, OPENCODE_GO_API_KEY: 'sk-test', DSH_HOME: f.dsh, ...extra };
-    const plan = memberExecutionPlan(f.core, f.dsh, sessionId, { ...nodeShellReachHost, env });
+    const plan = memberExecutionPlan(f.core, f.dsh, sessionId, {
+      ...nodeShellReachHost,
+      env,
+      tmpdir: extra['TMPDIR'] ?? tmpdir(),
+    });
     if (plan.kind !== 'plan') throw new Error(plan.kind);
     const confined = confineMemberCommand(
       plan.plan,
@@ -424,33 +442,47 @@ describe.skipIf(!status.filesystem)('member Bot Shell under bwrap', () => {
     expect(result.stdout).not.toContain('DSH_HOME');
   });
 
-  it('finds tools through a symlinked PATH entry and a single-file link under hidden roots', () => {
-    const f = fixture(root);
-    const tool = (path: string, text: string) => {
-      mkdirSync(join(path, '..'), { recursive: true });
-      writeFileSync(path, `#!/bin/sh\necho ${text}\n`);
-      chmodSync(path, 0o755);
-    };
-    const installs = join(root, 'tools');
-    tool(join(installs, 'fnm', 'v1', 'bin', 'hello'), 'hello-ok');
-    tool(join(installs, 'claude', 'versions', '2', 'claude'), 'claude-ok');
-    writeFileSync(join(installs, 'claude', 'versions', '2', 'neighbour.txt'), 'neighbour');
-    const multishell = join(root, 'run', 'fnm_multishells', '42');
-    mkdirSync(join(multishell, '..'), { recursive: true });
-    symlinkSync(join(installs, 'fnm', 'v1'), multishell);
-    const localBin = join(root, 'local', 'bin');
-    mkdirSync(localBin, { recursive: true });
-    symlinkSync(join(installs, 'claude', 'versions', '2', 'claude'), join(localBin, 'claude'));
-    const result = run(
-      'ada-chat',
-      f.memory.ada,
-      `hello; claude; cat '${join(installs, 'claude', 'versions', '2', 'neighbour.txt')}' 2>/dev/null && echo LEAK`,
-      { PATH: `${join(multishell, 'bin')}:${localBin}:${process.env['PATH'] ?? ''}` },
-    );
-    expect(result.stdout).toContain('hello-ok');
-    expect(result.stdout).toContain('claude-ok');
-    expect(result.stdout).not.toContain('LEAK');
-  });
+  it.each([join(homedir(), '.cache'), '/var/tmp'])(
+    'finds tools through a symlinked PATH entry and a single-file link under hidden roots (%s)',
+    (base) => {
+      mkdirSync(base, { recursive: true });
+      const temp = realpathSync(mkdtempSync(join(base, 'bh-tools-')));
+      try {
+        const f = fixture(temp);
+        const tool = (path: string, text: string) => {
+          mkdirSync(join(path, '..'), { recursive: true });
+          writeFileSync(path, `#!/bin/sh\necho ${text}\n`);
+          chmodSync(path, 0o755);
+        };
+        const installs = join(temp, 'tools');
+        tool(join(installs, 'fnm', 'v1', 'bin', 'hello'), 'hello-ok');
+        tool(join(installs, 'claude', 'versions', '2', 'claude'), 'claude-ok');
+        writeFileSync(join(installs, 'claude', 'versions', '2', 'neighbour.txt'), 'neighbour');
+        const multishell = join(temp, 'run', 'fnm_multishells', '42');
+        mkdirSync(join(multishell, '..'), { recursive: true });
+        symlinkSync(join(installs, 'fnm', 'v1'), multishell);
+        const localBin = join(temp, 'local', 'bin');
+        mkdirSync(localBin, { recursive: true });
+        symlinkSync(join(installs, 'claude', 'versions', '2', 'claude'), join(localBin, 'claude'));
+        const result = run(
+          'ada-chat',
+          f.work.alpha,
+          `set -e; hello; claude; touch '${join(f.work.alpha, 'written')}' /tmp/bh-private; cat '${join(installs, 'claude', 'versions', '2', 'neighbour.txt')}' 2>/dev/null && echo LEAK; true`,
+          {
+            TMPDIR: temp,
+            PATH: `${join(multishell, 'bin')}:${localBin}:${process.env['PATH'] ?? ''}`,
+          },
+          temp,
+        );
+        expect(result.status, result.stderr).toBe(0);
+        expect(result.stdout).toContain('hello-ok');
+        expect(result.stdout).toContain('claude-ok');
+        expect(result.stdout).not.toContain('LEAK');
+      } finally {
+        rmSync(temp, { recursive: true, force: true });
+      }
+    },
+  );
 
   it('drops inherited variables that point into hidden roots and keeps the rest', () => {
     const f = fixture(root);
