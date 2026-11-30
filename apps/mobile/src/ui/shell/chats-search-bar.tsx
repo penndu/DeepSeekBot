@@ -10,7 +10,7 @@ export type ChatsSearchResult = {
 };
 
 export type ChatsSearchBarProps = {
-  autoExpand?: boolean;
+  open: boolean;
   placeholder: string;
   busy: boolean;
   results: ChatsSearchResult[];

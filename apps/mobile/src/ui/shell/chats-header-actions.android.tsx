@@ -29,12 +29,15 @@ export function ChatsHeaderActions({ search, create }: ChatsHeaderActionsProps) 
   const opened = useRef(false);
   if (create === undefined)
     return (
-      <HeaderAction
-        icon="search"
-        label={search.label}
-        testID="search-button"
-        onPress={search.onPress}
-      />
+      <View collapsable={false}>
+        {search.bar}
+        <HeaderAction
+          icon="search"
+          label={search.label}
+          testID="search-button"
+          onPress={search.onPress}
+        />
+      </View>
     );
   const colors = {
     containerColor: theme.tone.selected.fill,
@@ -60,6 +63,7 @@ export function ChatsHeaderActions({ search, create }: ChatsHeaderActionsProps) 
       collapsable={false}
       style={{ minHeight: materialIconButton.target, justifyContent: 'center' }}
     >
+      {search.bar}
       <Host {...hostTheme(theme)} matchContents>
         <SplitButtonLayout>
           <SplitButtonLayout.LeadingButton>

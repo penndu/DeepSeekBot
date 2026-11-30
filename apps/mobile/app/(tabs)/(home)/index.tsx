@@ -60,7 +60,7 @@ import { HomeHeader, useGlassHomeHeader } from '../../../src/ui/shell/home-heade
 import { ChatsHeaderActions } from '../../../src/ui/shell/chats-header-actions';
 import { useChatsCreate } from '../../../src/ui/shell/chats-create';
 import { hostDrawer } from '../../../src/ui/shell/host-drawer-state';
-import { ChatsSearchBar } from '../../../src/ui/shell/chats-search-bar';
+import { ChatsSearchBar, type ChatsSearchResult } from '../../../src/ui/shell/chats-search-bar';
 import { LastChatPreview, LastChatSwipe } from '../../../src/ui/shell/last-chat-swipe';
 import { recordFeature } from '@botharness/host-client/telemetry/features';
 import {
@@ -104,6 +104,8 @@ const firstAttemptFailed = ({ snapshot: { connection } }: ConnectedHost) =>
   connection.status === 'unreachable' &&
   connection.attempt < 2 &&
   (connection.retryDelay ?? Infinity) <= quickRetryMs;
+
+const NO_RESULTS: ChatsSearchResult[] = [];
 
 export default function HomeScreen() {
   const focused = useIsFocused();
@@ -308,7 +310,6 @@ const HomeContent = memo(function HomeContent({
         conversation,
         pinned: false,
       }));
-    const needle = searchKey(query);
     const title = (r: Row) =>
       searchKey(
         r.type === 'cloud'
@@ -317,25 +318,36 @@ const HomeContent = memo(function HomeContent({
             ? r.conversation.bot.displayName
             : r.conversation.channel.name,
       );
-    return [...hostRows, ...cloudRows]
-      .filter((r) => !needle || title(r).includes(needle))
-      .sort(
-        (a, b) =>
-          (needle
-            ? Number(title(b).startsWith(needle)) - Number(title(a).startsWith(needle))
-            : 0) ||
-          Number(b.pinned) - Number(a.pinned) ||
-          (Date.parse(b.at ?? '') || 0) - (Date.parse(a.at ?? '') || 0) ||
-          a.key.localeCompare(b.key),
-      );
+    const all = [...hostRows, ...cloudRows];
+    const ordered = (needle: string) =>
+      all
+        .filter((r) => !needle || title(r).includes(needle))
+        .sort(
+          (a, b) =>
+            (needle
+              ? Number(title(b).startsWith(needle)) - Number(title(a).startsWith(needle))
+              : 0) ||
+            Number(b.pinned) - Number(a.pinned) ||
+            (Date.parse(b.at ?? '') || 0) - (Date.parse(a.at ?? '') || 0) ||
+            a.key.localeCompare(b.key),
+        );
+    const matched = ordered(searchKey(query));
+    return {
+      matched,
+      resting: Platform.OS === 'android' && searchKey(query) ? ordered('') : matched,
+    };
   }, [hosts, directory.rows, cloud.rows, selectedHost, query, quiet]);
   const displayed = environmentChatList(
-    rows,
+    rows.matched,
     effectiveFilter,
     hosts,
     collapsed,
     query.trim() !== '',
   );
+  const resting =
+    rows.resting === rows.matched
+      ? displayed
+      : environmentChatList(rows.resting, effectiveFilter, hosts, collapsed, false);
   const searchHosts = (selectedHost ? [selectedHost] : effectiveFilter === 'all' ? hosts : []).map(
     (host) => ({
       hostId: host.saved.hostId,
@@ -389,7 +401,9 @@ const HomeContent = memo(function HomeContent({
   const listItems: HomeItem[] =
     Platform.OS !== 'android' && messagesShown
       ? [...displayed, { type: 'message-heading', key: 'message-heading' }, ...messageItems]
-      : displayed;
+      : Platform.OS === 'android'
+        ? resting
+        : displayed;
   const openMessage = ({ hit, host, conversation }: MessageItem) => {
     recordFeature('search:result_open', { kind: 'message' });
     if (
@@ -462,7 +476,7 @@ const HomeContent = memo(function HomeContent({
   const cloudFailed = includesCloud && Boolean(directory.errors.length || cloud.error);
   const loadingHosts = selectedHost ? [selectedHost] : effectiveFilter === 'all' ? hosts : [];
   const hiddenEntries =
-    query.trim() === ''
+    Platform.OS === 'android' || query.trim() === ''
       ? loadingHosts.flatMap((host) => {
           const count =
             host.snapshot.connection.status === 'connected'
@@ -602,25 +616,6 @@ const HomeContent = memo(function HomeContent({
         connection={selectedConnection}
         disruptedSince={selectedHost?.snapshot.disruptedSince}
         hasRoster={selectedHost?.snapshot.roster !== undefined}
-        bar={
-          Platform.OS === 'android' && searching ? (
-            <ChatsSearchBar
-              autoExpand
-              placeholder={t.searchIn(environment.title)}
-              busy={connecting || messages.loading}
-              results={searchResults}
-              onQuery={onQuery}
-              onExpanded={(expanded) => {
-                setSearchFocused(expanded);
-                if (!expanded) {
-                  setQuery('');
-                  setSearching(false);
-                }
-              }}
-              onPick={pickSearch}
-            />
-          ) : undefined
-        }
         nativeSearch={{
           placeholder: t.searchPlaceholder,
           label: t.openSearch,
@@ -656,7 +651,28 @@ const HomeContent = memo(function HomeContent({
         nativeItems={create.nativeItem ? [create.nativeItem] : undefined}
         actions={
           <ChatsHeaderActions
-            search={{ label: t.openSearch, onPress: () => setSearching(true) }}
+            search={{
+              label: t.openSearch,
+              onPress: () => setSearching(true),
+              bar:
+                Platform.OS === 'android' ? (
+                  <ChatsSearchBar
+                    open={searching}
+                    placeholder={t.searchIn(environment.title)}
+                    busy={connecting || messages.loading}
+                    results={searching ? searchResults : NO_RESULTS}
+                    onQuery={onQuery}
+                    onExpanded={(expanded) => {
+                      setSearchFocused(expanded);
+                      if (!expanded) {
+                        setQuery('');
+                        setSearching(false);
+                      }
+                    }}
+                    onPick={pickSearch}
+                  />
+                ) : undefined,
+            }}
             create={create.button}
           />
         }

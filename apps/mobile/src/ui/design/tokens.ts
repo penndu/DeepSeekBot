@@ -18,7 +18,7 @@ export const groupUnavailable = { icon: 48 } as const;
 export const materialSearch = { height: 56, lineHeight: 24 } as const;
 
 export const splitButton = { initial: { width: 160, height: 40 } } as const;
-export const searchAppBar = { verticalPadding: 4, recent: 8 } as const;
+export const searchAppBar = { recent: 8, anchor: 56 } as const;
 
 export const materialMenu = {
   containerRadius: 16,
