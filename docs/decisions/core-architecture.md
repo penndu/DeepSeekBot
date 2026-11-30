@@ -50,6 +50,8 @@ A Composio call is a read only when its exact slug is on the reviewed list in `c
 
 An entry of a Composio batch may hold only `tool_slug`, `arguments` and the account selector keys the Host resolves; any other key refuses the whole call. Composio documents `tool_slug` and `arguments`, plus `account` for several accounts, and its Python SDK (0.35.0) reads only the first two. Enforced by `composio-account-selection.test.ts`.
 
+A Composio MCP mount that fails to start clears its signature and is tried again after 5 seconds, then at doubling waits of at most 5 minutes, 8 times in all. A connection change starts over at once. Until a mount succeeds the guard refuses its tools. Enforced by `connector-mount-retry.test.ts`.
+
 Connectors projects the same grants into the native Agent registration and the engine tool catalog. Both bind calls to the requesting Session and recheck account access before provider dispatch. An Assignment can use its Bot’s grants within an explicit capability ceiling supplied at creation. Existing Loadouts without such a ceiling expose no Connector tools in Assignments. The Connector service owns the temporary access for a one-time decision on a `connector_request` card. The Channel Tool Approval broker continues to own card delivery and decisions.
 
 ## Google Workspace connector custody

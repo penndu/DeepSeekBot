@@ -52,6 +52,7 @@ interface Mounted {
   composioScope: string | undefined;
   signature: string | undefined;
   fiber: Fiber | undefined;
+  mountFailures: number;
   remote: Map<string, RemoteMount>;
   queue: Promise<void>;
   disposed: boolean;
@@ -60,6 +61,9 @@ interface Mounted {
 }
 
 const SESSION_RETRY_MS = 30_000;
+const MOUNT_RETRY_MS = 5_000;
+const MOUNT_RETRY_MAX_MS = 300_000;
+const MOUNT_RETRIES = 8;
 const RENEW_EARLY_MS = 60_000;
 const LOOKUP_RETRY_MS = 30_000;
 export const CONNECTOR_CALLBACK_PATH = '/botharness/connectors/oauth/callback';
@@ -435,8 +439,44 @@ export function mountConnectors(
         Math.max(5_000, renewAt - Date.now()),
       );
   };
-  const sync = (entry: Mounted): Promise<void> => {
-    entry.queue = entry.queue.then(async () => {
+  const enqueue = (entry: Mounted, task: () => Promise<void>): Promise<void> => {
+    entry.queue = entry.queue
+      .then(task)
+      .catch((error: unknown) =>
+        ctx.logger.warn(
+          'botharness: connector sync failed %j',
+          error instanceof Error ? error.name : 'error',
+        ),
+      );
+    return entry.queue;
+  };
+  const retryLater = (entry: Mounted, delay: number): void => {
+    if (entry.disposed) return;
+    if (entry.retry !== undefined) clearTimeout(entry.retry);
+    entry.retry = setTimeout(() => {
+      entry.retry = undefined;
+      void sync(entry);
+    }, delay);
+  };
+  const mountFailed = async (entry: Mounted, fiber: Fiber | undefined): Promise<void> => {
+    if (entry.fiber !== fiber) return;
+    entry.fiber = undefined;
+    entry.signature = undefined;
+    entry.composioScope = undefined;
+    if (fiber !== undefined) await Promise.resolve(fiber.dispose()).catch(() => undefined);
+    entry.mountFailures += 1;
+    const retry = entry.mountFailures <= MOUNT_RETRIES;
+    ctx.logger.warn(
+      `botharness: connector mount failed ${JSON.stringify({ attempt: entry.mountFailures, retry })}`,
+    );
+    if (retry)
+      retryLater(
+        entry,
+        Math.min(MOUNT_RETRY_MAX_MS, MOUNT_RETRY_MS * 2 ** (entry.mountFailures - 1)),
+      );
+  };
+  const sync = (entry: Mounted): Promise<void> =>
+    enqueue(entry, async () => {
       if (entry.disposed) return;
       await remote(entry).catch((error: unknown) =>
         ctx.logger.warn(
@@ -456,11 +496,7 @@ export function mountConnectors(
           'botharness: connector session unavailable %j',
           error instanceof ConnectorError ? error.code : 'error',
         );
-        if (!entry.disposed)
-          entry.retry = setTimeout(() => {
-            entry.retry = undefined;
-            void sync(entry);
-          }, SESSION_RETRY_MS);
+        retryLater(entry, SESSION_RETRY_MS);
         return;
       }
       if (
@@ -483,22 +519,37 @@ export function mountConnectors(
         authorization !== composioAuthorizationScope(service, entry.botSlug, entry.scope)
       )
         return;
-      entry.fiber = entry.agentCtx.plugin(mcpClient, {
-        transport: 'streamable-http',
-        serverName: CONNECTOR_MCP_SERVER,
-        url: session.url,
-        headers: session.headers,
-        toolCallTimeoutMs: 120_000,
-      });
+      let fiber: Fiber;
+      try {
+        fiber = entry.agentCtx.plugin(mcpClient, {
+          transport: 'streamable-http',
+          serverName: CONNECTOR_MCP_SERVER,
+          url: session.url,
+          headers: session.headers,
+          toolCallTimeoutMs: 120_000,
+          failOnStartupError: true,
+        });
+      } catch {
+        await mountFailed(entry, undefined);
+        return;
+      }
+      entry.fiber = fiber;
       entry.signature = session.signature;
       entry.composioScope = authorization;
+      void Promise.resolve(fiber).then(
+        () => {
+          if (entry.fiber === fiber) entry.mountFailures = 0;
+        },
+        () => enqueue(entry, () => mountFailed(entry, fiber)),
+      );
     });
-    return entry.queue;
-  };
   ctx.effect(
     () =>
       service.onChange(() => {
-        for (const entry of mounted.values()) void sync(entry);
+        for (const entry of mounted.values()) {
+          entry.mountFailures = 0;
+          void sync(entry);
+        }
       }),
     'botharness: connector changes',
   );
@@ -760,6 +811,7 @@ export function mountConnectors(
           composioScope: undefined,
           signature: undefined,
           fiber: undefined,
+          mountFailures: 0,
           remote: new Map(),
           queue: Promise.resolve(),
           disposed: false,
