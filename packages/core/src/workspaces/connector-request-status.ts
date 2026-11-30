@@ -1,3 +1,4 @@
+import { MessagingError } from '../kernel/messaging-error.js';
 import type { ToolApprovalOrigin, TrackedCall } from './tool-approval-types.js';
 
 export function connectorCardFields(tracked: TrackedCall, origin: ToolApprovalOrigin | undefined) {
@@ -16,7 +17,7 @@ const statusText = {
 
 export interface ConnectorRequestStatus {
   kind: keyof typeof statusText;
-  delivery: 'queued' | 'delivered' | 'unconfirmed';
+  delivery: 'queued' | 'delivered' | 'failed' | 'unconfirmed';
 }
 
 export function connectorRequestStatusFeedback(status: ConnectorRequestStatus): string {
@@ -24,9 +25,22 @@ export function connectorRequestStatusFeedback(status: ConnectorRequestStatus): 
   const report = {
     queued: `The Host queued a notice about ${subject} for the originating conversation.`,
     delivered: `The Host already notified the originating conversation about ${subject}.`,
+    failed: `The Host could not notify the originating conversation about ${subject}.`,
     unconfirmed: `The Host attempted to notify the originating conversation about ${subject}. Delivery is unconfirmed.`,
   }[status.delivery];
-  return report + ' Do not repeat that status.';
+  return (
+    report +
+    (status.delivery === 'failed' || (status.kind === 'denied' && status.delivery === 'unconfirmed')
+      ? ' You can tell the originating conversation.'
+      : ' Do not repeat that status.')
+  );
+}
+
+function unconfirmed(error: unknown): boolean {
+  return (
+    error instanceof MessagingError &&
+    ['pending', 'in-flight', 'unknown-outcome'].includes(error.code)
+  );
 }
 
 export function connectorOriginStatus(
@@ -48,8 +62,8 @@ export function connectorOriginStatus(
         () => {
           status.delivery = 'delivered';
         },
-        () => {
-          status.delivery = 'unconfirmed';
+        (error: unknown) => {
+          status.delivery = unconfirmed(error) ? 'unconfirmed' : 'failed';
           warn?.('Connector request status could not be sent to the originating chat');
         },
       );
