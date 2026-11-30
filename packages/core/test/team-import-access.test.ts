@@ -198,7 +198,9 @@ it.each([false, true])(
     const created = await bridge.createFromGit(request);
     if (!created.ok) throw new Error(created.error.code);
     expect(created.value.bot.ownerHumanId).toBe('alice');
-    expect(await f.bridge(owner).botApprovalReviewerModel({ slug })).toMatchObject({
+    expect(
+      await f.bridge(owner).botApprovalReviewerModel({ slug: created.value.bot.slug }),
+    ).toMatchObject({
       ok: true,
       value: { override: null, effective: { source: 'host' } },
     });
@@ -315,7 +317,9 @@ it('allows grant-based Marketplace review and installation with the same private
   const created = await bridge.marketplaceInstall(request);
   if (!created.ok) throw new Error(created.error.code);
   expect(created.value.bot.ownerHumanId).toBe('alice');
-  expect(await f.bridge(owner).botApprovalReviewerModel({ slug })).toMatchObject({
+  expect(
+    await f.bridge(owner).botApprovalReviewerModel({ slug: created.value.bot.slug }),
+  ).toMatchObject({
     ok: true,
     value: { override: null, effective: { source: 'host' } },
   });
