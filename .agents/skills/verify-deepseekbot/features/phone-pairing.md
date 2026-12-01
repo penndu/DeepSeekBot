@@ -124,6 +124,8 @@ Use the existing pairing → fingerprint comparison → exact-device approval �
 
 ## Encrypted LAN (#2599)
 
+In a disposable Host Profile, enable and disable LAN three times through `device-lan` and compare the returned ports. Restart once while enabled and once while off. While off, occupy the saved port with a task-owned listener. In Connections → Same Wi-Fi and in the LAN management card, enable and check that the port-in-use message explains the phone route update before offering **Use a different port**. Retry after freeing the port, and repeat with explicit replacement while it is still occupied. Exercise `device-lan enable --confirm --allow-new-port` against the same Host. Close every owned listener and confirm that disabling LAN closes a currently paired phone connection while retaining its grant.
+
 Reserve the native QA lane before starting a Host, build or device. New native builds are required for `LanChannel`; record iOS and Android separately.
 
 1. Connections → Manage starts with local access off. `device-lan enable` without `--confirm` refuses. Capture the matched base/candidate Devices states.

@@ -217,6 +217,8 @@ export const zh = {
     '电脑可接网线，手机连同一路由器的 Wi-Fi。若连不上，请检查访客网络隔离和防火墙。',
   'devices.lan.noAddress': '已开启，但没有可用的局域网地址。请连接网络后重试。',
   'devices.lan.failed': '局域网连接未能开启，请检查网络后重试。',
+  'devices.lan.portInUse': '上次使用的端口已被占用。换用其他端口后，需要在手机上更新线路。',
+  'devices.lan.useNewPort': '换用其他端口',
   'devices.lan.enable': '开启局域网连接',
   'devices.lan.disable': '关闭局域网连接',
   'devices.pair.title': '连接设备',
@@ -582,6 +584,9 @@ export const en = {
   'devices.lan.noAddress':
     'On, but no local address is available. Connect to a network and try again.',
   'devices.lan.failed': 'Could not enable local access. Check the network and try again.',
+  'devices.lan.portInUse':
+    'The saved port is in use. If you use a different port, update the route on your phones.',
+  'devices.lan.useNewPort': 'Use a different port',
   'devices.lan.enable': 'Enable local access',
   'devices.lan.disable': 'Disable local access',
   'devices.pair.title': 'Connect a device',

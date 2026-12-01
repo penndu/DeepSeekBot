@@ -51,6 +51,8 @@ let privateRelay: Record<string, unknown> | undefined;
 let relayClaimFailure: string | undefined;
 let lanState: 'off' | 'listening' | 'error';
 let failEnable: boolean;
+let occupiedLanPort: boolean;
+let lanIssue: string | undefined;
 let expiresAt: string;
 let offerState: string;
 let pairedDevices: {
@@ -74,6 +76,8 @@ beforeEach(() => {
   relayClaimFailure = undefined;
   lanState = 'off';
   failEnable = false;
+  occupiedLanPort = false;
+  lanIssue = undefined;
   expiresAt = new Date(Date.now() + 600_000).toISOString();
   posts = [];
   offerState = 'pending';
@@ -113,6 +117,12 @@ beforeEach(() => {
         }
         if (url.endsWith('/lan')) {
           if (failEnable) return Response.json({ code: 'lan-listen-failed' }, { status: 409 });
+          if (body.action === 'enable' && occupiedLanPort && body.allowNewPort !== true) {
+            lanState = 'error';
+            lanIssue = 'lan-port-in-use';
+            return Response.json({ code: lanIssue }, { status: 409 });
+          }
+          lanIssue = undefined;
           lanState = body.action === 'enable' ? 'listening' : 'off';
           routes = body.action === 'enable' ? [lan, loopback] : [loopback];
           return Response.json({ ok: true });
@@ -133,7 +143,7 @@ beforeEach(() => {
         privateRelay,
         host: { id: 'h', name: 'QA computer' },
         devices: pairedDevices,
-        lan: { state: lanState },
+        lan: { state: lanState, issue: lanIssue },
         routes: { routes, tailscale: 'missing', serveCommand: 'tailscale serve --bg 4100' },
       });
     }),
@@ -171,6 +181,26 @@ it('prepares LAN only after choosing it in Add connection, then shows the invita
     './api/botharness/devices/offer',
   ]);
 });
+
+it.each([false, true])(
+  'offers another LAN port only after a conflict (manage=%s)',
+  async (manage) => {
+    occupiedLanPort = true;
+    await render(manage);
+    if (!manage) {
+      await click(t('connections.add'));
+      await click(t('connections.lan'));
+    }
+    expect(button(t('devices.lan.useNewPort'))).toBeUndefined();
+    await click(t(manage ? 'devices.lan.enable' : 'connections.enableContinue'));
+    expect(host.textContent).toContain(t('devices.lan.portInUse'));
+    expect(posts.map((item) => item.body)).toEqual([{ action: 'enable', confirm: true }]);
+    await click(t('devices.lan.useNewPort'));
+    expect(posts[1]?.body).toEqual({ action: 'enable', confirm: true, allowNewPort: true });
+    expect(button(t('devices.lan.useNewPort'))).toBeUndefined();
+    if (!manage) expect(host.querySelector('[data-pair-qr]')).not.toBeNull();
+  },
+);
 
 it('prepares an approved relationship return route without phone onboarding or another invitation', async () => {
   relationships = [
