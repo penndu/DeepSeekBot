@@ -291,6 +291,15 @@ describe('chat card', () => {
     }
   });
 
+  it('gives a Discord message the Discord logo', async () => {
+    const view = await card(connector({ ...chat, service: 'discordbot', app: 'Discord' }));
+    try {
+      expect(view.scene().querySelector('img')?.getAttribute('src')).toMatch(/^data:image\/svg/u);
+    } finally {
+      await view.dispose();
+    }
+  });
+
   it('never takes the logo from the call', async () => {
     const view = await card(connector({ ...chat, service: 'unknown-app', app: 'Slack' }));
     try {

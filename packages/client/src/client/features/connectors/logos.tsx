@@ -67,7 +67,10 @@ export function useConnectorLogo(
   return useSyncExternalStore(subscribe, read, read);
 }
 
-const ALIASES: Readonly<Record<string, string>> = { google_workspace: 'gmail' };
+const ALIASES: Readonly<Record<string, string>> = {
+  google_workspace: 'gmail',
+  discordbot: 'discord',
+};
 
 export function ConnectorLogo({
   service,
