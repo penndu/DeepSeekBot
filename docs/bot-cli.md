@@ -335,6 +335,18 @@ deepseekbot group-create "Skill Lab" --member <bot-id> --member <bot-id>
 
 Both `access` and `access-set` return a `warning` field when the preset grants full access. Claude Code and Codex can then run commands that change or delete files outside the workspace without approval. `access-set` refuses `danger-full-access` unless `--acknowledge-risk` is given: full access lets the Bot perform ordinary work and use the Browser and Computer without routine approval cards; permission and approval-policy management still needs an individual Human decision. `--scope chat` also applies it to the Bot's own chat; `assignments` keeps it to new Assignments. `settings` returns `{ns, revision, value}` for one namespace; `settings-set` reads a JSON object of fields from stdin and applies it against that revision, so a concurrent change fails instead of being overwritten. Only fields the Host marks as live can be changed this way. `botHopLimit` (integer 1–1000, default 128, Settings → Messaging) is the maximum depth of a Bot-to-Bot chain started by one Human message. A Bot send that would wake another Bot (an @ mention or a Bot DM) past it is refused with `collaboration-hop-limit` and nothing is committed; a Group message without Bot mentions is still posted but wakes no one. The scoped Tob CLI cannot change it. `settingsPins` is the ordered list of settings page ids shown under Settings → Pinned. It is saved on the Host, so every client of that Host shows the same pins. `workspace-create` takes an absolute path and returns the Host workspace, whose id `grant-create` uses.
 
+### Host private folders
+
+```sh
+deepseekbot private-folders
+deepseekbot private-folder-add /srv/personal/archive
+deepseekbot private-folder-remove /srv/personal/archive
+```
+
+Run these commands as the Host Owner. All three return `{folders, isolation}`. Each entry contains the supplied `path` and the resolved `realPath`. Adding the same directory again keeps the original entry. Nested entries and folders that overlap existing Grants, Session roots, or required Host paths return an error with a stable `code` and a readable `message`. Remove a folder using its stored `path` or `realPath`. Removing the entry leaves the directory and its files on disk. The list includes a `conflict` with a code and message when a saved path now overlaps a required Host directory and its mask is skipped.
+
+`linux-member-shell` reports that the Host can enforce filesystem isolation for member Shells. `not-isolated` reports that the Host cannot enforce it, including on macOS and Windows. When the Owner grants an overlapping Workspace to a confined member Bot, the grant response includes `overridesPrivateFolder: true`.
+
 ### GenUI documents in a Bot DM
 
 For new `genui-submit` continuations, `request.json.body` remains the ordinary readable Human message. The Host adds validated, bounded `genuiReplyContext` metadata to the same canonical Source Event for Bot model projection, not to the visible body. Callers cannot supply this metadata. Existing appended-body messages and their same-intent retries remain unchanged.
@@ -1237,6 +1249,14 @@ deepseekbot host-preferences-set --show-bot-sessions on|off --show-review-sessio
 ```
 
 `host-preferences` is for the Host Owner. It returns `{revision, values}`: auto-accept Group invitations, the Bot-to-Bot hop limit, the Assignment limit, developer mode and the two Session visibility switches. `host-preferences-set` saves all the flags in one write or none. Pass `--expected-revision` from the read to refuse a change made since; without it, the command reads the current revision first. A Bot that runs `host-preferences-set` with `--developer-mode`, `--show-bot-sessions` or `--show-review-sessions` needs an explicit Human answer; the other flags follow the ordinary approval policy. `settings-set botharness-client` asks in the same way when its patch changes developer mode or Session visibility. Refusals: `usage`, `invalid-input` (an unknown preference or a value out of range), `permission-required`, `stale-revision`, `settings-unavailable` and `settings-write-failed` (the preference may not have been saved; read it again).
+
+### Bots with their own setting
+
+```bash
+deepseekbot bot-overrides approvals|prompts|voice|connectors|loadouts
+```
+
+Returns `{section, bots: [{slug, displayName}]}`: your own Bots that do not follow the Host default, the same list as **Bots with their own setting** on the Host settings pages. Bots of other Humans never appear. `approvals` includes a Bot turned off explicitly, and `connectors` lists Bots with a lasting grant, because App connections have no Host default. Host Owner only, except `loadouts`, which also accepts a member with `models.configure`. Others get `permission-required`; an unknown section is `invalid-input`. Read one Bot's value with `approval-template list --bot`, `bot-prompt`, `voice-providers`, `bot-connectors` or `loadouts <bot-id>`.
 
 ### LAN Bot collaboration
 

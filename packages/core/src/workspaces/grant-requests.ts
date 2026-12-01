@@ -67,13 +67,22 @@ export async function approveGrantRequest(
     const workspace = deps.grants.availableWorkspaces().find((entry) => entry.id === workspaceId);
     if (workspace?.path !== grant.workspacePath || grant.orchestratorWrite !== true)
       fail('This request was already decided for different or no longer writable authority');
-    return { grant, message: resolution };
+    const overridesPrivateFolder = deps.grants.assertWorkspace?.(grant.workspacePath, human);
+    return {
+      grant: {
+        ...grant,
+        ...(overridesPrivateFolder && deps.grants.isConfinedBot?.(slug)
+          ? { overridesPrivateFolder: true }
+          : {}),
+      },
+      message: resolution,
+    };
   };
   validate();
   const previous = decided();
   if (previous) return previous;
   if (!deps.grants.prepareWrite) fail('Writable Workspace authorization is unavailable');
-  const prepared = await deps.grants.prepareWrite!(slug, workspaceId, validate);
+  const prepared = await deps.grants.prepareWrite!(slug, workspaceId, validate, human);
   validate();
   const winner = decided();
   if (winner) return winner;
@@ -107,5 +116,11 @@ export async function approveGrantRequest(
         body: result.message.body,
       });
   }
-  return { grant, message: result.message };
+  return {
+    grant: {
+      ...grant,
+      ...(prepared.grant.overridesPrivateFolder ? { overridesPrivateFolder: true } : {}),
+    },
+    message: result.message,
+  };
 }

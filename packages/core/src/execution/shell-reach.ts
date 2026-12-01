@@ -8,9 +8,9 @@ import {
   statSync,
 } from 'node:fs';
 import { homedir, tmpdir } from 'node:os';
-import { dirname, join, resolve } from 'node:path';
+import { delimiter, dirname, isAbsolute, join, resolve } from 'node:path';
 
-import { within } from '../workspaces/space-paths.js';
+import { within, withinFilesystem } from '../workspaces/space-paths.js';
 
 export interface ShellReachHost {
   readonly env: Readonly<Record<string, string | undefined>>;
@@ -101,6 +101,7 @@ export interface ShellReachRequest {
   home: string;
   protected: readonly string[];
   requiredHidden?: readonly string[];
+  privateFolders?: readonly string[];
 }
 
 export const SECRET_ENV_PATTERN =
@@ -142,6 +143,15 @@ function windowsDriveMounts(mountInfo: string): string[] {
   });
 }
 
+export function memberShellToolPaths(host: ShellReachHost = nodeShellReachHost): string[] {
+  return TOOL_LISTS.flatMap((name) =>
+    (host.env[name] ?? '').split(delimiter).flatMap((path) => {
+      if (!isAbsolute(path) || !host.exists(path)) return [];
+      return [path, ...host.links(path).filter(host.isExecutable)];
+    }),
+  );
+}
+
 export function shellReach(
   request: ShellReachRequest,
   host: ShellReachHost = nodeShellReachHost,
@@ -162,7 +172,10 @@ export function shellReach(
       .map(real)
       .filter((path) => host.exists(path) && !allowed.some((grant) => within(grant, path)));
   const requiredHidden = (request.requiredHidden ?? []).map(real).filter(host.exists);
-  const guarded = [...requiredHidden, ...privateRoots(request.protected)];
+  const privateFolders = (request.privateFolders ?? [])
+    .map(real)
+    .filter((path) => host.exists(path) && !allowed.some((grant) => withinFilesystem(grant, path)));
+  const guarded = [...requiredHidden, ...privateRoots(request.protected), ...privateFolders];
   const ownerHome = real(host.homedir);
   const nodeBin = dirname(host.execPath);
   const nodeExecutable = real(host.execPath);
@@ -182,7 +195,9 @@ export function shellReach(
     ...tempRoots,
     ...[ownerHome, ...SYSTEM_HIDDEN].filter((path) => host.exists(path) && !allowed.includes(path)),
   ]);
-  const isHidden = (path: string) => hidden.some((root) => within(root, path));
+  const isHidden = (path: string) =>
+    hidden.some((root) => within(root, path)) ||
+    privateFolders.some((root) => withinFilesystem(root, path));
   const windowsMounts = windowsDriveMounts(host.linuxMountInfo ?? '');
   const isLinuxToolPath = (path: string) => !windowsMounts.some((root) => within(root, path));
   const tools: string[] = [];
@@ -192,6 +207,7 @@ export function shellReach(
     isHidden(path) &&
     !reachable(path) &&
     !guarded.some((root) => within(root, path)) &&
+    !privateFolders.some((root) => withinFilesystem(root, path) || withinFilesystem(path, root)) &&
     ![...guarded, ownerHome, ...hidden, ...tempRoots].some((root) => within(path, root));
   const bind = (path: string) => {
     if (isLinuxToolPath(path) && bindable(path)) tools.push(path);

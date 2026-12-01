@@ -107,6 +107,7 @@ export const CLI_EFFECTS = {
   'loadout-template-set': { effects: management, brokerRead: false },
   loadouts: { effects: read, brokerRead: true },
   'bot-new-session': { effects: write, brokerRead: false },
+  'bot-overrides': { effects: read, brokerRead: true },
   'bot-primary-color-set': { effects: write, brokerRead: false },
   'bot-connectors': { effects: read, brokerRead: true },
   'bot-prompt': { effects: read, brokerRead: true },
@@ -653,6 +654,9 @@ export const CLI_EFFECTS = {
   'window-zoom-setup-disable': { effects: write, brokerRead: false },
   'window-zoom-setup-enable': { effects: write, brokerRead: false },
   'window-zoom-setup-status': { effects: read, brokerRead: true },
+  'private-folders': { effects: read, brokerRead: false },
+  'private-folder-add': { effects: management, brokerRead: false },
+  'private-folder-remove': { effects: management, brokerRead: false },
   'workspace-create': { effects: write, brokerRead: false },
   'workspace-options': { effects: read, brokerRead: true },
 } satisfies Record<string, { effects: ToolEffects | undefined; brokerRead: boolean }>;
