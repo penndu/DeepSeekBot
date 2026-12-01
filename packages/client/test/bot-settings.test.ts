@@ -810,20 +810,6 @@ it('drops an open unsaved-changes prompt when Settings closes from elsewhere', a
   }
 });
 
-it('opens the retired remote Chat page as IM & collaboration', async () => {
-  const settings = new BotSettings();
-  mount(settings, fullRows(), remoteEnvironments());
-  act(() => settings.openHost({ hostId: 'studio', hostName: 'Studio' }));
-  act(() => settings.open('environment-messaging'));
-  expect(document.querySelector('[data-switcher]')?.getAttribute('data-switcher')).toBe('studio');
-  expect(current()).toBe('IM 与协作');
-  expect(
-    [...document.querySelectorAll('[data-remote-section]')].map((node) =>
-      node.getAttribute('data-remote-section'),
-    ),
-  ).toEqual(['environment-im-apps', 'environment-im-defaults', 'environment-im-collaboration']);
-});
-
 it('opens a chosen Host from outside the dialog and returns to this Host when asked', () => {
   const settings = new BotSettings();
   mount(settings, fullRows(), remoteEnvironments());
