@@ -1,7 +1,7 @@
 import type {
   WireBotApprovalReviewerModelView,
   WireBotApprovalReviewerOverride,
-} from '@botharness/host-protocol/wire';
+} from '@botharness/host-protocol/approval-reviewer-wire';
 import type {
   ShellPrefixApproval,
   WireImConnectAccountResult,

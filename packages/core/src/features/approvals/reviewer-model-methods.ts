@@ -2,7 +2,7 @@ import type {
   WireApprovalReviewerModelView,
   WireBotApprovalReviewerModelView,
   WireBotApprovalReviewerOverride,
-} from '@botharness/host-protocol/wire';
+} from '@botharness/host-protocol/approval-reviewer-wire';
 import { isModelRoute, type ModelRoute } from '../../models/presets.js';
 import { OWNER_HUMAN_CONTEXT, type HumanContext } from '../../humans/context.js';
 import { asObject, asSlug, invalidInput, unavailable } from '../../kernel/method-utils.js';

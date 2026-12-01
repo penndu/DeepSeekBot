@@ -1,9 +1,11 @@
 import type {
-  WireApprovalReviewerModelView,
-  WireBotApprovalReviewerModelView,
   WireImConnectAccountResult,
   WireShellApprovalSuggestions,
 } from '@botharness/host-protocol/wire';
+import type {
+  WireApprovalReviewerModelView,
+  WireBotApprovalReviewerModelView,
+} from '@botharness/host-protocol/approval-reviewer-wire';
 import { imConnectAccount } from './im-connect-account.js';
 import {
   checkShellPrefixPatterns,

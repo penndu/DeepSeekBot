@@ -3,7 +3,7 @@ import type { DatabaseSync } from 'node:sqlite';
 import { mkdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 
-import type { WireBotApprovalReviewerOverride } from '@botharness/host-protocol/wire';
+import type { WireBotApprovalReviewerOverride } from '@botharness/host-protocol/approval-reviewer-wire';
 import type { OperationalDatabaseModulePort } from '../database/owner.js';
 import { OWNER_HUMAN_CONTEXT } from '../humans/context.js';
 import { atomicWriteFile } from '../fs/atomic-write.js';

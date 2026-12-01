@@ -3,7 +3,7 @@ import type {
   WireApprovalReviewerRoute,
   WireBotApprovalReviewerModelView,
   WireBotApprovalReviewerOverride,
-} from '@botharness/host-protocol/wire';
+} from '@botharness/host-protocol/approval-reviewer-wire';
 import { answer, optional, record, text, type HostCall } from './host-answer';
 import type { ModelCatalogEntry } from './model-catalog';
 import { loadModelCatalog } from './model-plans';

@@ -997,11 +997,4 @@ export type {
   QuestionOption,
   UserQuestionStatus,
 } from './user-question';
-
-export type {
-  WireApprovalReviewerModelView,
-  WireApprovalReviewerRoute,
-  WireBotApprovalReviewerModelView,
-  WireBotApprovalReviewerOverride,
-} from './approval-reviewer-wire';
 export type { WireImConnectAccount, WireImConnectAccountResult } from './im-connect-account';

@@ -1,4 +1,4 @@
-import type { WireBotApprovalReviewerOverride } from '@botharness/host-protocol/wire';
+import type { WireBotApprovalReviewerOverride } from '@botharness/host-protocol/approval-reviewer-wire';
 import { approvalTemplateReviewerText } from './approval-template-guidance.js';
 import type { Context } from '@deepseek-ai/cordis';
 import type { Agent, AgentHandle, CreateAgentOptions } from '@deepseek-ai/dsh-agent';
