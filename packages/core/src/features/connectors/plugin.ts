@@ -787,10 +787,16 @@ export function mountConnectors(
               execute: async (args, call) => {
                 if (!live(call)) throw new Error('connector_catalog: this Session ended');
                 const imForQuery = matchingImPlatforms(args.query).length > 0 ? im : undefined;
-                const [view, found, apps, setups] = await Promise.all([
+                const [view, found, inventory, setups] = await Promise.all([
                   service.view(),
                   service.searchApps(args.query ?? '').catch(() => undefined),
-                  imForQuery?.externalMessaging.apps() ?? [],
+                  imForQuery?.externalMessaging.appInventory?.() ??
+                    imForQuery?.externalMessaging
+                      .apps()
+                      .then((apps) => ({ apps, reconnectOnly: [] })) ?? {
+                      apps: [],
+                      reconnectOnly: [],
+                    },
                   imForQuery?.externalMessaging.setups() ?? [],
                 ]);
                 return JSON.stringify({
@@ -805,7 +811,7 @@ export function mountConnectors(
                   messaging: imCatalogFor({
                     botSlug: info.botSlug,
                     query: args.query,
-                    apps,
+                    ...inventory,
                     setups,
                   }),
                   messaging_setup: IM_CONFIGURATION,

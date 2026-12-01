@@ -266,6 +266,21 @@ it('binds the Pinned tab to a chosen conversation and back to the default', asyn
   }
 });
 
+it('turns the tab bar in pushed chats off and on for this device', async () => {
+  const view = await mount(<TabBarSettings />);
+  try {
+    expect(view.host.textContent).toContain(t.tabBarSettings.chatTabBarFooter);
+    expect(interfacePreferences.getSnapshot().chatTabBar).toBe(true);
+    await view.press('chat-tab-bar-toggle');
+    expect(interfacePreferences.getSnapshot().chatTabBar).toBe(false);
+    expect(saved).toMatchObject({ chatTabBar: false });
+    await view.press('chat-tab-bar-toggle');
+    expect(interfacePreferences.getSnapshot().chatTabBar).toBe(true);
+  } finally {
+    await view.unmount();
+  }
+});
+
 it('offers a roster retry after an unreachable Environment and shows choices once loaded', async () => {
   fixture.connection = { status: 'connecting', route: 'studio' };
   const view = await mount(<PinnedConversationSettings />);

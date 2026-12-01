@@ -104,6 +104,8 @@ export function ToolApprovalCard({
     BridgeActions,
     | 'requestHost'
     | 'toolApprovalStatus'
+    | 'imConnectAccount'
+    | 'reconnectImConnectAccount'
     | 'toolApprovalState'
     | 'toolApprovalExecutionState'
     | 'decideToolApproval'
@@ -823,6 +825,10 @@ export function ToolApprovalCard({
               size={size}
               disabled={disabled}
               approve={() => decide('allowed-once')}
+              accepted={() => {
+                setAcceptedDecision('allowed-once');
+                setStatus('decided');
+              }}
               t={t}
             />
           ) : imPlatform === undefined ? (

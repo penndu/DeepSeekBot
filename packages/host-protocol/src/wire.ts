@@ -988,3 +988,4 @@ export type {
   QuestionOption,
   UserQuestionStatus,
 } from './user-question';
+export type { WireImConnectAccount, WireImConnectAccountResult } from './im-connect-account';

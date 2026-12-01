@@ -143,17 +143,3 @@ export function decidedRuleKind(
   if (outcome === 'allowed-always-exact') return secretCli ? 'secret-cli' : 'exact';
   return outcome === 'allowed-always-all' ? 'all-opaque' : undefined;
 }
-
-export function toolDecisionBody(
-  outcome: SavedOutcome,
-  kind: Exclude<ToolRuleKind, 'prefix'> | undefined,
-  remember: boolean,
-): string {
-  if (outcome === 'rejected') return '已拒绝这一次工具调用';
-  if (remember) return '已批准并记住这个服务';
-  if (kind === undefined) return '已批准这一次工具调用';
-  if (kind === 'tool') return '已始终允许此工具并批准这一次调用';
-  return kind === 'secret-cli'
-    ? '已总是允许此类命令并批准这一次调用'
-    : '已保存自动批准规则并批准这一次调用';
-}
