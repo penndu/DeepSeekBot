@@ -3,6 +3,7 @@ import type { ConnectorActionSummary } from '@botharness/host-protocol/connector
 import { CardEmbed, CardNote, DetailRow } from './action-card';
 import { connectorActionLines } from './connector-action-lines';
 import { ConnectorMail } from './connector-mail';
+import { ConnectorScene } from './connector-scene';
 
 export function ConnectorActionDetails({
   summary,
@@ -15,10 +16,14 @@ export function ConnectorActionDetails({
 }) {
   return (
     <>
-      {connectorActionLines(summary, full).map(({ key, label, value, mail }) =>
+      {connectorActionLines(summary, full).map(({ key, label, value, mail, scene }) =>
         mail !== undefined ? (
           <CardEmbed key={key}>
             <ConnectorMail view={mail} {...(onShowCall === undefined ? {} : { onShowCall })} />
+          </CardEmbed>
+        ) : scene !== undefined ? (
+          <CardEmbed key={key}>
+            <ConnectorScene {...scene} {...(onShowCall === undefined ? {} : { onShowCall })} />
           </CardEmbed>
         ) : label === undefined ? (
           <CardNote key={key} variant={key.endsWith('-title') ? 'body' : 'note'}>

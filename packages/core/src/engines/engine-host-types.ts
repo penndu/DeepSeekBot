@@ -5,6 +5,7 @@ import type { RoutingGroupEngineMember } from '@botharness/host-protocol/subscri
 import type { Session } from '@deepseek-ai/dsh-session';
 import type { ApprovalOutcome } from '@deepseek-ai/dsh-user-approval';
 
+import type { BrowserAccessFacts } from '../kernel/browser-access.js';
 import type { ClaudeQueryFactory } from './claude-engine.js';
 import type { CodexProcessOptions, CodexTransport } from './codex-engine.js';
 import type {
@@ -157,7 +158,11 @@ export interface EngineToolApproval {
   toolName: string;
   input: Record<string, unknown>;
   reason?: string;
-  device?: { kind: 'computer' | 'browser'; authorizationScope?: () => string };
+  device?: {
+    kind: 'computer' | 'browser';
+    authorizationScope?: () => string;
+    browserAccess?: BrowserAccessFacts | undefined;
+  };
 }
 
 export interface EngineToolContext {

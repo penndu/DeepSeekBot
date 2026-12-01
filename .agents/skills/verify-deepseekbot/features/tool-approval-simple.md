@@ -8,7 +8,9 @@
 - `packages/core/src/workspaces/connector-approval-rules.ts`
 - `packages/core/src/features/connectors/approval-rules.ts`
 - `packages/core/src/workspaces/tool-approval-{review,types}.ts`
-- `packages/client/src/client/{tool-approval-card,approval-settings}.tsx`
+- `packages/client/src/client/{tool-approval-card,approval-settings,request-scene}.tsx`
+- `packages/core/src/workspaces/browser-approval.ts`
+- `packages/host-client/src/shared/{skill-install,browser-site}.ts`
 
 ## Terms
 
@@ -88,3 +90,7 @@ With a visible floating companion, scroll to the latest approval and reply and v
 ## Effect labels (#4210)
 
 Effect declarations label cards; they do not require approval. With Full Access, a declared irreversible external tool such as `bot_send_message` runs without a card. On a card that does appear, such as `secret_cli` without Full Access, correlate the captured `effects` with the Web card labels and the CLI bilingual `effectLabels`. Input or result text claiming approval has no authority.
+
+## Request scenes (#5902)
+
+Ask for `skills add <url> --bot <slug> --review <id> --confirm`: the card names the Skill, its source, files, scripts, findings and who gets it, with **View the full call**. With Browser Access on and no Session authority, ask for `browser_open`: the card shows an address bar with the real host, the Browser Target and profile, and that Allow once covers the Session. `browser_click` shows the general card with the browser.

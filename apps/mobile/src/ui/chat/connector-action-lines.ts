@@ -13,8 +13,13 @@ import {
   connectorActionShortened,
   connectorActionUnread,
   connectorMailView,
+  connectorSceneUsed,
   type ConnectorMailView,
 } from '@botharness/host-client/shared/connector-action';
+import {
+  connectorSceneView,
+  type ConnectorSceneView,
+} from '@botharness/host-client/shared/connector-scene';
 
 import { locale, t } from '../strings';
 
@@ -25,10 +30,13 @@ export interface ConnectorActionLine {
   label?: string;
   value: string;
   mail?: ConnectorMailView;
+  scene?: { view: ConnectorSceneView; service: string; app: string };
 }
 
 function actionTitle(action: ConnectorAction): string {
-  return connectorRuleTitle({ ...action, account: '' });
+  return action.verb === undefined && connectorSceneUsed(action)?.kind === 'chat'
+    ? `${action.app} · ${t.scene.sendMessage}`
+    : connectorRuleTitle({ ...action, account: '' });
 }
 
 export function connectorRuleTitle(rule: ConnectorRuleName): string {
@@ -57,6 +65,15 @@ export function connectorActionSentence(summary: ConnectorActionSummary): string
 function actionLines(action: ConnectorAction, index: number): ConnectorActionLine[] {
   const mail = connectorMailView(action, locale);
   if (mail !== undefined) return [{ key: `${index}-mail`, value: '', mail }];
+  const scene = connectorSceneView(action, locale);
+  if (scene !== undefined)
+    return [
+      {
+        key: `${index}-scene`,
+        value: '',
+        scene: { view: scene, service: action.service, app: action.app },
+      },
+    ];
   return connectorActionRows(action, locale).map((row) => ({
     key: `${index}-${row.key}`,
     label: t.action.field[row.key],
@@ -73,7 +90,10 @@ function actionLines(action: ConnectorAction, index: number): ConnectorActionLin
 }
 
 export function connectorActionMail(summary: ConnectorActionSummary): boolean {
-  return summary.actions.some((action) => connectorMailView(action, locale) !== undefined);
+  return summary.actions.some(
+    (action) =>
+      connectorMailView(action, locale) !== undefined || connectorSceneUsed(action) !== undefined,
+  );
 }
 
 export function connectorActionFolded(summary: ConnectorActionSummary): boolean {

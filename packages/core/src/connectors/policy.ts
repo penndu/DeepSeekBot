@@ -139,6 +139,14 @@ function selectorKey(name: string, pattern: RegExp): boolean {
   return pattern.test(name.toLowerCase().replace(/[^a-z]/gu, ''));
 }
 
+export function argumentSelector(name: string): boolean {
+  return selectorKey(name, ARGUMENT_SELECTOR_KEY);
+}
+
+export function entrySelector(name: string): boolean {
+  return selectorKey(name, SELECTOR_KEY);
+}
+
 function selections(value: unknown, pattern: RegExp): unknown[] {
   return typeof value !== 'object' || value === null || Array.isArray(value)
     ? []
