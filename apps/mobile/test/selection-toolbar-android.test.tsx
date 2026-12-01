@@ -16,6 +16,8 @@ await vi.hoisted(async () => {
 
 vi.mock('react-native', async () => ({
   ...(await import('./react-native-shim')),
+  View: ({ style, children }: { style: object; children: ReactNode }) =>
+    createElement('div', { style }, children),
   Platform: { OS: 'android', select: (options: { android?: unknown }) => options.android },
 }));
 vi.mock('react-native-safe-area-context', () => ({
@@ -80,4 +82,17 @@ it('disables copy and screenshot with nothing selected and leaves out missing ac
     [t.copy, true],
     [t.feedback.screenshot, true],
   ]);
+});
+
+it('stays inside its parent, because Compose gets no touches outside it', () => {
+  const view = document.createElement('div');
+  const other = createRoot(view);
+  act(() =>
+    other.render(
+      createElement(SelectionToolbar, { count: 1, onCopy: vi.fn(), onScreenshot: vi.fn() }),
+    ),
+  );
+  const { style } = view.firstElementChild as HTMLElement;
+  expect([style.position, style.bottom, style.marginBottom]).toEqual(['absolute', '32px', '']);
+  act(() => other.unmount());
 });

@@ -19,6 +19,15 @@ const icons = {
   feedback: require('../../../assets/row-icons/feedback.xml'),
 };
 
+function useRest(): number {
+  return useSafeAreaInsets().bottom + floatingToolbar.margin;
+}
+
+export function SelectionToolbarSpace() {
+  const band = materialIconButton.target + space.x3 * 2 + useRest();
+  return <View style={{ height: Math.max(0, band - use(ChatIslandInset)) + space.x3 }} />;
+}
+
 export function SelectionToolbar({
   count,
   onCopy,
@@ -28,9 +37,7 @@ export function SelectionToolbar({
 }: SelectionToolbarProps) {
   const t = useStrings();
   const theme = useDesignTheme();
-  const insets = useSafeAreaInsets();
-  const island = use(ChatIslandInset);
-  const rest = insets.bottom + floatingToolbar.margin;
+  const rest = useRest();
   const actions = [
     ...(reply === undefined
       ? []
@@ -55,11 +62,8 @@ export function SelectionToolbar({
   ];
   return (
     <View
-      style={{
-        alignItems: 'center',
-        paddingTop: space.x3,
-        ...(island > rest ? { marginBottom: rest - island } : { paddingBottom: rest }),
-      }}
+      pointerEvents="box-none"
+      style={{ position: 'absolute', left: 0, right: 0, bottom: rest, alignItems: 'center' }}
     >
       <Host matchContents {...hostTheme(theme)} ignoreSafeAreaKeyboardInsets>
         <HorizontalFloatingToolbar
