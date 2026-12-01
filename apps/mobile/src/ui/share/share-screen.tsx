@@ -102,7 +102,9 @@ export default function ShareScreen() {
               {incoming.isResolving ? (
                 <LoadingIndicator />
               ) : empty ? (
-                <Text tone="muted">{t.share.nothing}</Text>
+                <Text variant="support" tone="muted">
+                  {t.share.nothing}
+                </Text>
               ) : (
                 <>
                   {share.text !== '' && <Text numberOfLines={4}>{share.text}</Text>}
@@ -168,7 +170,9 @@ export default function ShareScreen() {
         ListEmptyComponent={
           saved === null ? (
             <View style={{ paddingHorizontal: space.x5, gap: space.x4 }}>
-              <Text tone="muted">{t.share.pairFirst}</Text>
+              <Text variant="support" tone="muted">
+                {t.share.pairFirst}
+              </Text>
               <Button
                 label={t.pairTitle}
                 tone="primary"

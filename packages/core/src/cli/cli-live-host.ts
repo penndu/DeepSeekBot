@@ -141,12 +141,13 @@ export async function connectLiveHost(values: LiveValues, io: BotCreateCliIo, si
       failure.details = { route: scrub(details['route']) };
     if (typeof details['sessionId'] === 'string')
       failure.details = { ...failure.details, sessionId: scrub(details['sessionId']) };
-    const { path, spaceId } = details;
-    if (typeof path === 'string' || typeof spaceId === 'string')
+    const { path, spaceId, botSlug } = details;
+    if (typeof path === 'string' || typeof spaceId === 'string' || typeof botSlug === 'string')
       failure.details = {
         ...failure.details,
         ...(typeof path === 'string' ? { path: scrub(path) } : {}),
         ...(typeof spaceId === 'string' ? { spaceId: scrub(spaceId) } : {}),
+        ...(typeof botSlug === 'string' ? { botSlug: scrub(botSlug) } : {}),
       };
     return failure;
   };

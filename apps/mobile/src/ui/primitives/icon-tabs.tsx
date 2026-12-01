@@ -1,6 +1,7 @@
 import type { ReactNode } from 'react';
-import { Pressable, View } from 'react-native';
+import { View } from 'react-native';
 
+import { Pressable } from './press';
 import type { LayerName } from '../design/layers';
 import { capsuleRadius } from '../design/large-text-fallback';
 import { useDesignTheme } from '../design/theme';

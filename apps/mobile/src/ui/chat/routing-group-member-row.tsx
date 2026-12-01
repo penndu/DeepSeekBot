@@ -1,7 +1,8 @@
 import type { routingGroupEngineMemberRow } from '@botharness/host-client/model-catalog';
 import type { ModelBrand } from '@botharness/host-client/shared/model-brand';
-import { Pressable, View } from 'react-native';
+import { View } from 'react-native';
 
+import { Pressable } from '../primitives/press';
 import { pressTint, useDesignTheme } from '../design/theme';
 import { radius, space } from '../design/tokens';
 import { SettingsRow } from '../primitives/settings-row';

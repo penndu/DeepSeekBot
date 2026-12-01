@@ -6,7 +6,6 @@ import { KeyboardAvoidingView } from 'react-native-keyboard-controller';
 import {
   applyModelPreset,
   currentModel,
-  errorText,
   sameModel,
   type ModelChoice,
   type ModelPreset,
@@ -64,7 +63,9 @@ import { dismissSheetSearchKeyboard, SheetSearchField } from '../primitives/shee
 import { SettingsGroupItem, SettingsRow, SettingsSection } from '../primitives/settings-row';
 import { SheetPage } from '../primitives/sheet-page';
 import { TextField } from '../primitives/text-field';
+import { useMemberEngines, type MemberEngines } from '../../host/member-permissions';
 import { useStrings, t } from '../strings';
+import { modelErrorText } from './member-engine-text';
 import { SHEET_GROUP, SheetCallout, SheetFailed, SheetLoading, SheetNote } from './sheet';
 import { LoadingIndicator } from '../primitives/loading-indicator';
 import { RowIcon } from '../primitives/row-icon';
@@ -80,6 +81,8 @@ type PickerRow =
   | { kind: 'preset'; preset: ModelPreset };
 
 export function useModels(client: HostClient, scope: ModelScope) {
+  const memberEngines = useRef<MemberEngines>(undefined);
+  memberEngines.current = useMemberEngines(client);
   const key = modelScopeKey(scope);
   const resource = useMemo(() => modelSettingsResource(client, scope), [client, key]);
   const [value, setValue] = useState(resource.peek);
@@ -98,7 +101,7 @@ export function useModels(client: HostClient, scope: ModelScope) {
         }
       },
       (cause: unknown) => {
-        if (generation.current === request) setError(errorText(cause));
+        if (generation.current === request) setError(modelErrorText(cause, memberEngines.current));
       },
     );
   }, [resource]);
@@ -127,11 +130,13 @@ export function useModels(client: HostClient, scope: ModelScope) {
               done?.();
             }
           } catch (cause) {
-            if (generation.current === request) setError(errorText(cause));
+            if (generation.current === request)
+              setError(modelErrorText(cause, memberEngines.current));
           }
         },
         (cause: unknown) => {
-          if (generation.current === request) setError(errorText(cause));
+          if (generation.current === request)
+            setError(modelErrorText(cause, memberEngines.current));
         },
       )
       .finally(() => {
@@ -153,7 +158,7 @@ export function useModels(client: HostClient, scope: ModelScope) {
       },
       (cause: unknown) => {
         settle();
-        setError(errorText(cause));
+        setError(modelErrorText(cause, memberEngines.current));
       },
     );
   };

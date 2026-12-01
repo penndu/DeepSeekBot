@@ -9,6 +9,7 @@ const { native, mockGestureHandler, mockReactNative, mockEnrichedMarkdown, reset
   await vi.hoisted(() => import('./message-bubble-mocks'));
 
 import { MessageBubble, human, replyable, secondTap, t } from './message-bubble-fixtures';
+import { appNotices } from '../src/ui/primitives/app-notice';
 import { dateLocale } from '../src/ui/strings';
 
 const { MessageActions, dismissQueue, menuTime, messageMenuActions } =
@@ -183,13 +184,18 @@ describe('copying a message', () => {
     expect(native.copied).toEqual([]);
   });
 
-  it('copies at once on Android and confirms with a toast', async () => {
+  it('copies at once on Android and confirms with a snackbar where the system shows nothing', async () => {
     native.os = 'android';
     openMessageMenu('hello');
     await flush();
     expect(native.sheets).toEqual([]);
     expect(native.copied).toEqual(['hello']);
-    expect(native.toasts).toEqual([t.copied]);
+    expect(appNotices.getSnapshot()?.message).toBe(t.copied);
+    const shown = appNotices.getSnapshot()?.id;
+    native.androidVersion = 33;
+    openMessageMenu('again');
+    await flush();
+    expect(appNotices.getSnapshot()?.id).toBe(shown);
   });
 });
 

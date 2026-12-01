@@ -257,9 +257,9 @@ export function useConversationRowRendering({
     () =>
       nativeTextStyle(
         {
-          accent: theme.color.accent,
-          surface: theme.color.surface,
-          onAccent: theme.color.onAccent,
+          accent: theme.tone.bubbleMine.fill,
+          surface: theme.tone.bubbleBot.fill,
+          onAccent: theme.tone.bubbleMine.ink,
           fg: theme.color.fg,
           muted: theme.color.muted,
         },
@@ -268,7 +268,7 @@ export function useConversationRowRendering({
         nativeMarkdownStyle(theme),
         nativeTouchStyle(
           {
-            pressHuman: pressTint(theme.color.onAccent),
+            pressHuman: pressTint(theme.tone.bubbleMine.ink),
             pressBot: pressTint(theme.color.fg),
             hintFill: theme.layer.raised.fill,
             hintInk: theme.color.muted,

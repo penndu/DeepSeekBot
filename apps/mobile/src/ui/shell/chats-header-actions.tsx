@@ -1,6 +1,7 @@
-import { useState } from 'react';
-import { Modal, Pressable, View } from 'react-native';
+import { useState, type ReactNode } from 'react';
+import { Modal, View } from 'react-native';
 
+import { Pressable } from '../primitives/press';
 import { useDesignTheme } from '../design/theme';
 import { radius, space } from '../design/tokens';
 import { haptic } from '../haptics';
@@ -12,7 +13,7 @@ import { HeaderAction } from './header-action';
 import { PlusIcon } from './icons';
 
 export type ChatsHeaderActionsProps = {
-  search: { label: string; onPress(): void };
+  search: { label: string; onPress(): void; bar?: ReactNode };
   create: ChatsCreateButton | undefined;
 };
 

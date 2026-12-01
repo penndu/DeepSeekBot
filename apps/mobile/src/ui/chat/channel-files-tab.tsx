@@ -43,7 +43,7 @@ export function ChannelFilesTab({
     list.status === 'opening' && !list.loaded ? (
       <LoadingIndicator />
     ) : list.status === 'ready' || list.loaded ? (
-      <Text testID={`channel-${segment}-empty`} tone="muted">
+      <Text variant="support" testID={`channel-${segment}-empty`} tone="muted">
         {media
           ? list.hasOlder
             ? t.channelFiles.mediaNoRecent

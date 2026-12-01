@@ -4,6 +4,7 @@ import type {
   WireHumanAssignmentContext,
   WireHumanAttentionItem,
   WireHumanAttentionPage,
+  WireMemberEnginePolicy,
   WireTeamMode,
 } from '@botharness/host-protocol/wire';
 import { NATIVE_SESSION_ATTENTION_KIND } from '@botharness/host-protocol/wire';
@@ -381,6 +382,13 @@ function isTeamMemberSettings(value: unknown): value is TeamMemberSettings {
   );
 }
 
+export function isMemberEnginePolicy(value: unknown): value is WireMemberEnginePolicy {
+  const policy = record(value);
+  return (
+    policy !== undefined && ['allowed', 'applies', 'blocked'].every((key) => isBoolean(policy[key]))
+  );
+}
+
 function isTeamMode(value: unknown): value is WireTeamMode {
   const row = record(value);
   const viewer = record(row?.['viewer']);
@@ -395,6 +403,7 @@ function isTeamMode(value: unknown): value is WireTeamMode {
     optional(row['privateAccessNotice'], (value) => value === true) &&
     strings(row['memberUrls']) &&
     optional(row['memberSettings'], isTeamMemberSettings) &&
+    optional(row['memberEnginePolicy'], isMemberEnginePolicy) &&
     optional(row['confinement'], (value) => {
       const confinement = record(value);
       const enforcement = confinement?.['enforcement'];
@@ -403,7 +412,8 @@ function isTeamMode(value: unknown): value is WireTeamMode {
         (enforcement === 'full' || enforcement === 'partial' || enforcement === 'unavailable') &&
         isBoolean(confinement['filesystem']) &&
         isBoolean(confinement['network']) &&
-        strings(confinement['missing'])
+        strings(confinement['missing']) &&
+        optional(confinement['probeFailed'], (failure) => failure === true)
       );
     }) &&
     (viewer['kind'] === 'owner' || viewer['kind'] === 'member') &&
@@ -419,6 +429,17 @@ function isTeamMode(value: unknown): value is WireTeamMode {
 
 export async function readTeamMode(host: HostCall): Promise<WireTeamMode> {
   return answer(await host.call('teamMode', {}), isTeamMode, 'teamMode');
+}
+
+export async function setMemberEnginePolicy(
+  host: HostCall,
+  allowed: boolean,
+): Promise<WireMemberEnginePolicy> {
+  return answer(
+    await host.call('teamMemberEnginePolicySet', { allowed }),
+    isMemberEnginePolicy,
+    'teamMemberEnginePolicySet',
+  );
 }
 
 export async function setTeamMemberSettings(

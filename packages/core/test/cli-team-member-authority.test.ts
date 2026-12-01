@@ -399,6 +399,26 @@ describe('Team CLI', () => {
       expect(f.calls).toHaveLength(0);
     },
   );
+  it('prints the subscription limit before saving a grant and with an open status', async () => {
+    const f = await host();
+    const grant = ['roles', 'create', '--name', 'Work', '--permissions', 'models.use'];
+    const granted = await run(f.url, [...grant, '--engine-accounts', 'codex-default']);
+    expect(granted.errorText).toContain("aren't isolated");
+    expect((await run(f.url, grant)).errorText).toBe('');
+    const status = async (memberEnginePolicy?: object) => {
+      const mode = await host(undefined, undefined, undefined, {
+        ...fakeTeamMode({ kind: 'member' }),
+        enabled: true,
+        ...(memberEnginePolicy === undefined ? {} : { memberEnginePolicy }),
+      });
+      return (await run(mode.url, ['--as', 'bob', 'team-mode', 'status'])).errorText;
+    };
+    expect(await status({ allowed: true, applies: true, blocked: false })).toContain(
+      "aren't isolated",
+    );
+    expect(await status({ allowed: false, applies: true, blocked: true })).toBe('');
+    expect(await status()).toBe('');
+  });
   it.each([
     [['team-mode', 'status'], 'teamMode', {}],
     [['team-mode', 'on'], 'teamModeSet', { enabled: true }],

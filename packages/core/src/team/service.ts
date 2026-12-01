@@ -4,7 +4,16 @@ import * as memberAuth from './member-auth.js';
 import type { MemberAuthHost } from './member-auth.js';
 import * as memberLifecycle from './member-lifecycle.js';
 import type { MemberLifecycleHost } from './member-lifecycle.js';
-import { credentialPasswordJson, fields, memberSchema, type TeamMember } from './member-auth.js';
+import {
+  credentialPasswordJson,
+  credentialPasswordSchema,
+  credentialSchema,
+  fields,
+  memberSchema,
+  type TeamMember,
+} from './member-auth.js';
+import type { TeamModeView } from './mode-view.js';
+export type { TeamModeView } from './mode-view.js';
 export type { TeamMember } from './member-auth.js';
 import { audienceContains, type BotVisibility } from '../team-policy/bot-contract.js';
 import { TeamBots, type ReplaceBotMemory } from './bots.js';
@@ -33,7 +42,8 @@ import { hashPassword, passwordHashSchema, verifyPassword } from './password.js'
 import { SignInRateLimit } from './rate-limit.js';
 import { memberUrls } from '../team-policy/member-urls.js';
 import type { MemberInvitation, MemberPairingOffer } from './device-contract.js';
-import { readTeamSettings, writeTeamMemberSettings } from './settings.js';
+import { memberEnginePolicy, writeMemberEnginePolicy } from './member-engine-policy.js';
+import { readActiveMemberCount, readTeamSettings, writeTeamMemberSettings } from './settings.js';
 import type {
   TeamMemberSettings,
   TeamMemberSettingsPatch,
@@ -50,40 +60,6 @@ declare module '@deepseek-ai/dsh-typert-protocol' {
     'botharness-member': MemberPrincipal;
   }
 }
-
-export interface TeamModeView {
-  isolation: 'trial' | 'enforced';
-  confinement?: ConfinementStatus;
-  enabled: boolean;
-  privateAccessNotice?: true;
-  activeMembers: number;
-  suspendedMembers?: number;
-  ownerPasswordSet: boolean;
-  insecureHttpAllowed: boolean;
-  memberUrls: string[];
-  memberSettings: TeamMemberSettings;
-  viewer: {
-    humanId: string;
-    kind: 'owner' | 'member';
-    displayName: string;
-    mustChangePassword: boolean;
-    models: import('../team-policy/permissions.js').ModelsAllowed;
-    permissions: string[];
-    roleIds: string[];
-    owner: boolean;
-  };
-}
-
-const credentialPasswordSchema = passwordHashSchema.extend({
-  ownerIssuerHumanId: z.string().min(1).optional(),
-});
-
-const credentialSchema = z.object({
-  username: z.string(),
-  password_json: z.string(),
-  history_json: z.string(),
-  must_change: z.coerce.boolean(),
-});
 
 export class TeamService {
   readonly bots: TeamBots;
@@ -209,6 +185,7 @@ export class TeamService {
     | undefined;
   private urls: () => string[] = () => [];
   private confinement: () => ConfinementStatus | undefined = () => undefined;
+  private waitForConfinement: (() => Promise<void>) | undefined;
   private readonly ensureTob: ((human: HumanContext) => Promise<unknown>) | undefined;
   private readonly now: () => number;
   private readonly log: (phase: string, facts: Record<string, string | number | boolean>) => void;
@@ -380,6 +357,8 @@ export class TeamService {
   }
 
   async modeStatus(human: HumanContext): Promise<TeamModeView> {
+    if (human.caller !== 'bot' && this.waitForConfinement && this.isOwner(human))
+      await this.waitForConfinement();
     const view = this.mode(human);
     if (!this.devices) return view;
     return {
@@ -414,8 +393,12 @@ export class TeamService {
     return this.devices.pairingOffer(human.humanId);
   }
 
-  bindConfinement(status: () => ConfinementStatus | undefined): void {
+  bindConfinement(
+    status: () => ConfinementStatus | undefined,
+    waitForStatus?: () => Promise<void>,
+  ): void {
     this.confinement = status;
+    this.waitForConfinement = waitForStatus;
   }
 
   enabled(): boolean {
@@ -424,6 +407,28 @@ export class TeamService {
 
   isolation(): 'trial' | 'enforced' {
     return this.confinement()?.enforcement === 'full' ? 'enforced' : 'trial';
+  }
+
+  memberEnginePolicy(allowed = this.settings().allowUnisolatedMemberEngines) {
+    return memberEnginePolicy(this.confinement(), allowed);
+  }
+
+  setMemberEnginePolicy(human: HumanContext, allowed: boolean) {
+    this.owner(human);
+    if (human.caller === 'bot')
+      throw new TeamError('permission-required', undefined, { permission: 'owner' });
+    const previous = this.settings().allowUnisolatedMemberEngines;
+    if (previous !== allowed) {
+      writeMemberEnginePolicy(this.db, {
+        at: new Date(this.now()).toISOString(),
+        humanId: human.humanId,
+        viewerName: this.channels.humanIdentity(human).displayName,
+        previous,
+        allowed,
+      });
+      this.invalidate();
+    }
+    return this.memberEnginePolicy(allowed);
   }
 
   private settings() {
@@ -525,17 +530,12 @@ export class TeamService {
     return {
       isolation: confinement?.enforcement === 'full' ? 'enforced' : 'trial',
       ...(confinement === undefined || !this.isOwner(human) ? {} : { confinement }),
+      ...(human.caller === 'bot'
+        ? {}
+        : { memberEnginePolicy: this.memberEnginePolicy(settings.allowUnisolatedMemberEngines) }),
       enabled: settings.enabled,
       ...(settings.enabled ? { privateAccessNotice: true as const } : {}),
-      activeMembers: this.db.read((db) =>
-        Number(
-          db
-            .prepare(
-              "SELECT COUNT(*) AS n FROM humans WHERE status = 'active' AND human_id <> (SELECT owner_human_id FROM team_settings)",
-            )
-            .get()?.n ?? 0,
-        ),
-      ),
+      activeMembers: readActiveMemberCount(this.db),
       insecureHttpAllowed: settings.insecureHttpAllowed,
       ownerPasswordSet: this.hasCredential(this.ownerContext().humanId),
       memberUrls: memberUrls(this.urls()),

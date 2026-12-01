@@ -1,5 +1,6 @@
-import { Platform, Pressable, View } from 'react-native';
+import { Platform, View } from 'react-native';
 import type { ConnectHost } from '@botharness/host-client/connect-account';
+import { Pressable } from '../primitives/press';
 import type { HostStatus } from '../../host/host-glance';
 import {
   hostColorInk,
@@ -39,9 +40,10 @@ export function ComputerTile({
         padding: space.x1,
         borderRadius: radius.lg,
         borderWidth: edge.focus,
-        borderColor: current
-          ? theme.color.fg
-          : (rest ?? (glass ? 'transparent' : theme.layer.sheet.fill)),
+        borderColor:
+          current && Platform.OS !== 'android'
+            ? theme.color.fg
+            : (rest ?? (glass ? 'transparent' : theme.layer.sheet.fill)),
       }}
     >
       <HostTile

@@ -3,6 +3,7 @@ import { requireNativeView } from 'expo';
 import { View, type ViewInstance, type ViewProps } from 'react-native';
 import type { Ref } from 'react';
 
+import { hostTheme } from '../design/material-tokens';
 import { useDesignTheme } from '../design/theme';
 
 export type PrimaryTab<T extends string> = {
@@ -42,12 +43,7 @@ export function PrimaryTabRow<T extends string>({
   const theme = useDesignTheme();
   return (
     <View ref={rowRef} testID={testID} style={{ minHeight: theme.touch }}>
-      <Host
-        colorScheme={theme.scheme}
-        seedColor={theme.color.accent}
-        matchContents={{ vertical: true }}
-        style={{ width: '100%' }}
-      >
+      <Host {...hostTheme(theme)} matchContents={{ vertical: true }} style={{ width: '100%' }}>
         <NativePrimaryTabRow
           tabs={tabs.map((tab) => ({
             value: tab.value,

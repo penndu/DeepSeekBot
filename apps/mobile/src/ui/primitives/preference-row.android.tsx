@@ -1,10 +1,11 @@
-import { Box, Column, DropdownMenu, Host } from '@expo/ui/jetpack-compose';
+import { Box, Column, Host } from '@expo/ui/jetpack-compose';
 import { fillMaxSize, width } from '@expo/ui/jetpack-compose/modifiers';
 import { useState } from 'react';
 import { StyleSheet, View } from 'react-native';
+import { hostTheme } from '../design/material-tokens';
 import { useDesignTheme } from '../design/theme';
-import { materialMenu } from '../design/tokens';
-import { MaterialMenuGroup } from './material-menu.android';
+import { materialMenu, radius } from '../design/tokens';
+import { MaterialMenu, MaterialMenuGroup } from './material-menu.android';
 import { SettingsRow } from './settings-row';
 import { RowIcon } from './row-icon';
 import type { PreferenceRowProps } from './preference-row';
@@ -22,46 +23,53 @@ export function PreferenceRow<T extends string>({
   const [open, setOpen] = useState(false);
   return (
     <View>
-      <Host
-        colorScheme={theme.scheme}
-        seedColor={theme.color.accent}
-        pointerEvents="none"
-        style={StyleSheet.absoluteFill}
-      >
-        <DropdownMenu
+      <Host {...hostTheme(theme)} pointerEvents="none" style={StyleSheet.absoluteFill}>
+        <MaterialMenu
           expanded={open}
           onDismissRequest={() => setOpen(false)}
-          color="transparent"
-          shadowElevation={0}
+          trigger={
+            <>
+              <Box modifiers={[fillMaxSize()]} />
+            </>
+          }
         >
-          <DropdownMenu.Trigger>
-            <Box modifiers={[fillMaxSize()]} />
-          </DropdownMenu.Trigger>
-          <DropdownMenu.Items>
-            <Column modifiers={[width(materialMenu.width)]}>
-              <MaterialMenuGroup
-                items={options.map((option) => ({
-                  key: option.value,
-                  label: option.label,
-                  selected: option.value === value,
-                  testID: `${testID}-${option.value}`,
-                  icon:
-                    option.icon === undefined ? undefined : (
-                      <RowIcon
-                        name={option.icon}
-                        color={option.value === value ? theme.color.accent : theme.color.fg}
-                        size={materialMenu.iconSize}
-                      />
-                    ),
-                  onPress: () => {
-                    setOpen(false);
-                    onChange(option.value);
-                  },
-                }))}
-              />
-            </Column>
-          </DropdownMenu.Items>
-        </DropdownMenu>
+          <Column modifiers={[width(materialMenu.width)]}>
+            <MaterialMenuGroup
+              items={options.map((option) => ({
+                key: option.value,
+                label: option.label,
+                selected: option.value === value,
+                testID: `${testID}-${option.value}`,
+                icon:
+                  option.swatch !== undefined ? (
+                    <View
+                      style={{
+                        width: materialMenu.iconSize,
+                        height: materialMenu.iconSize,
+                        borderRadius: radius.round,
+                        overflow: 'hidden',
+                        flexDirection: 'row',
+                      }}
+                    >
+                      {option.swatch.map((color) => (
+                        <View key={color} style={{ flex: 1, backgroundColor: color }} />
+                      ))}
+                    </View>
+                  ) : option.icon === undefined ? undefined : (
+                    <RowIcon
+                      name={option.icon}
+                      color={option.value === value ? theme.color.accent : theme.color.fg}
+                      size={materialMenu.iconSize}
+                    />
+                  ),
+                onPress: () => {
+                  setOpen(false);
+                  onChange(option.value);
+                },
+              }))}
+            />
+          </Column>
+        </MaterialMenu>
       </Host>
       <SettingsRow
         on={on}

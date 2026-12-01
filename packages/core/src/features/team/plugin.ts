@@ -52,7 +52,20 @@ export function apply({
 export function mountConfinement(ctx: Context, core: BotHarnessCore, dshHome: string) {
   const memberConfinement = new MemberConfinement(core, dshHome);
   installMemberConfinement(ctx, memberConfinement);
-  core.team.bindConfinement(() =>
-    process.platform === 'linux' ? memberConfinement.status() : undefined,
-  );
+  if (process.platform === 'linux') {
+    core.team.bindConfinement(
+      () => memberConfinement.status(),
+      () => memberConfinement.waitForStatus(),
+    );
+    if (core.operationalDatabase.mode !== 'ready') return;
+    ctx.effect(
+      () =>
+        memberConfinement.start((update) =>
+          core.operationalDatabase.subscribe(({ topics }) => {
+            if (topics.includes('team')) update();
+          }),
+        ),
+      'botharness: Linux confinement probe',
+    );
+  }
 }

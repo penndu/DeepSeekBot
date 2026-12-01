@@ -1,7 +1,8 @@
-import { Pressable, View } from 'react-native';
+import { View } from 'react-native';
 import Svg, { Path } from 'react-native-svg';
 
 import type { SocialProvider } from '@botharness/host-client/connect-account';
+import { Pressable } from '../primitives/press';
 import { capsuleRadius } from '../design/large-text-fallback';
 import { useDesignTheme } from '../design/theme';
 import { edge, signInBrand, space } from '../design/tokens';

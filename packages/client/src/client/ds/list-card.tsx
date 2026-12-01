@@ -78,6 +78,7 @@ const styles = stylex.create({
     display: 'flex',
     alignItems: 'center',
     gap: space.x2,
+    flexShrink: 0,
     minWidth: 0,
     maxWidth: '60%',
     flexWrap: 'wrap',

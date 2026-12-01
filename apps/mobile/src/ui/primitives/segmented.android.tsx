@@ -6,8 +6,10 @@ import {
   testID,
   weight,
 } from '@expo/ui/jetpack-compose/modifiers';
-import { Pressable, View, useWindowDimensions } from 'react-native';
+import { View, useWindowDimensions } from 'react-native';
 
+import { Pressable } from './press';
+import { hostTheme } from '../design/material-tokens';
 import { pressTint, useDesignTheme } from '../design/theme';
 import { androidSettings, space } from '../design/tokens';
 import { RadioMark } from './radio-mark';
@@ -93,12 +95,7 @@ export function Segmented<T extends string>({
     );
   return (
     <View accessibilityRole="radiogroup" accessibilityLabel={label}>
-      <Host
-        colorScheme={theme.scheme}
-        seedColor={theme.color.accent}
-        matchContents={{ vertical: true }}
-        style={{ width: '100%' }}
-      >
+      <Host {...hostTheme(theme)} matchContents={{ vertical: true }} style={{ width: '100%' }}>
         <Row
           horizontalArrangement={{ spacedBy: space.x4 }}
           verticalAlignment="center"

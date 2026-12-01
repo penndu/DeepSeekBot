@@ -16,21 +16,18 @@ import {
   HOST_LOOKS_SECTION,
   SETTINGS_CATALOG,
   sectionForHost,
-  settingsAccessAllowed,
   settingsCatalogEntry,
   settingsSectionVisible,
   settingsSectionWritable,
 } from '../src/client/settings-catalog.js';
 import { CLIENT_SETTINGS_INDEX } from '../src/client/settings-search.js';
+import { settingsAccessAllowed } from '@botharness/host-client/shared/settings-catalog';
 import { registeredSections } from './settings-rows-scan.js';
 
 type Node = { type: string; [key: string]: unknown };
 
 const REPO = resolve(import.meta.dirname, '../../..');
 const HOST_WRITERS = new Set(['call', 'actions', 'store', 'botModePrefsFace']);
-const HOST_READS_UNTIL_DEVICE_PREFS: Readonly<Record<string, readonly string[]>> = {
-  shortcuts: ['botModePrefsFace'],
-};
 
 function cliCommands(): Set<string> {
   const directory = resolve(REPO, 'packages/core/src/cli');
@@ -126,7 +123,14 @@ it('declares an environment, glyph, label and audience for every Settings sectio
 
 it('derives the App preferences search from the device-local sections', () => {
   expect(Object.keys(CLIENT_SETTINGS_INDEX).sort()).toEqual(
-    ['appearance', 'companions', HOST_LOOKS_SECTION, 'notifications', 'shortcuts'].sort(),
+    [
+      'appearance',
+      'companions',
+      HOST_LOOKS_SECTION,
+      'messaging',
+      'notifications',
+      'shortcuts',
+    ].sort(),
   );
   for (const id of Object.keys(CLIENT_SETTINGS_INDEX))
     expect(DEVICE_SETTINGS_SECTIONS.has(id)).toBe(true);
@@ -136,7 +140,7 @@ it('derives the App preferences search from the device-local sections', () => {
 it('names only real deepseekbot commands', () => {
   const commands = cliCommands();
   const unknown = [...SETTINGS_CATALOG.values()].flatMap((entry) =>
-    entry.cli
+    [...entry.readWith, ...entry.writeWith]
       .filter((command) => !commands.has(command))
       .map((command) => `${entry.id}: ${command}`),
   );
@@ -148,14 +152,13 @@ it('never hands Host writers to a device-local section', () => {
     DEVICE_SETTINGS_SECTIONS.has(section.id),
   );
   expect(sections.map((section) => section.id).sort()).toEqual(
-    ['appearance', 'companions', 'notifications', 'shortcuts'].sort(),
+    ['appearance', 'companions', 'messaging', 'notifications', 'shortcuts'].sort(),
   );
   for (const section of sections) {
     const names = registration(section.entry, section.id)?.inject;
     expect(names, section.id).toBeDefined();
-    const allowed = new Set(HOST_READS_UNTIL_DEVICE_PREFS[section.id] ?? []);
     expect(
-      names!.filter((name) => HOST_WRITERS.has(name) && !allowed.has(name)),
+      names!.filter((name) => HOST_WRITERS.has(name)),
       section.id,
     ).toEqual([]);
   }
@@ -204,6 +207,7 @@ it('shows Team members the sections their permissions let them read, and the Own
       'environment-notifications',
       'environment-team',
       'general',
+      'messaging',
       'model-presets',
       'notifications',
       'shortcuts',

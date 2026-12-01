@@ -2,7 +2,11 @@ import type { PersonaBotRecord } from '../../bots/persona-bot.js';
 import type { PersonaBotRegistry } from '../../bots/registry.js';
 import type { ChannelRecord, SessionFailureProgress } from '../../channels/channel.js';
 import type { OperationalDatabaseModulePort } from '../../database/owner.js';
-import { isEngineId, unavailableRoutingEngine } from '../../engines/engine-session.js';
+import {
+  EngineRefusal,
+  isEngineId,
+  unavailableRoutingEngine,
+} from '../../engines/engine-session.js';
 import { type ModelSwitch, routingTargetRestKey } from '../../models/group-fallback.js';
 import {
   assignmentGroupOptionOf,
@@ -217,8 +221,11 @@ export function createAssignmentRouting(ports: AssignmentRoutingPorts) {
                   next.kind !== 'target' ||
                   attempted.size >= MAX_MIXED_GROUP_ATTEMPTS ||
                   attempted.has(routingTargetRestKey(next.target))
-                )
+                ) {
+                  if (error instanceof EngineRefusal && error.code === 'engine-member-unisolated')
+                    throw error;
                   throw new RoutingGroupUnavailableError(error);
+                }
                 current = next.target;
                 reason =
                   next.switchReason ??
@@ -291,8 +298,11 @@ export function createAssignmentRouting(ports: AssignmentRoutingPorts) {
               }
             : mixed;
         if (next?.kind === 'exhausted') throw new RouteRestingError(next.rests, next.subscription);
-        if (next?.kind !== 'target' || attempted.size >= MAX_MIXED_GROUP_ATTEMPTS)
+        if (next?.kind !== 'target' || attempted.size >= MAX_MIXED_GROUP_ATTEMPTS) {
+          if (error instanceof EngineRefusal && error.code === 'engine-member-unisolated')
+            throw error;
           throw new RoutingGroupUnavailableError(error);
+        }
         const target = next.target;
         reason =
           next.switchReason ?? rest?.reason ?? (error === undefined ? undefined : 'credential');
