@@ -145,6 +145,7 @@ export function createTobService(options: {
       );
     }
     if (options.ensureWorkspace) {
+      options.grants.assertWorkspace?.(workspacePath);
       const workspace = await options.ensureWorkspace(workspacePath);
       const current = registry.get(slug);
       if (!current || current.ownerHumanId !== human.humanId || human.humanId !== ownerId())

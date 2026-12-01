@@ -1206,9 +1206,9 @@
       "path": "scripts/e2e-connect-account-recovery.mjs",
       "category": "mapped",
       "behaviors": ["connect.account-recovery"],
-      "reason": "Read the real isolated Host account status and capture the actual Connect recovery UI using synthetic account failure preconditions.",
+      "reason": "Read the real isolated Host account status and capture the actual Connect recovery UI using synthetic account failure preconditions. #4198: re-audited the Connections & devices page name; classification and fault boundaries unchanged.",
       "task": 3567,
-      "sha256": "fc7032d9c6045cdc8135d21af99520b64cc0862d11764885bc4d4f3578a80529"
+      "sha256": "df8b2474112290222e06b6fddb667dffbc98d75a3409a607c5b006d9e138ef20"
     },
     {
       "path": "scripts/e2e-genui-documents.mjs",
@@ -2741,9 +2741,9 @@
       "path": "scripts/e2e-client-settings.mjs",
       "category": "mapped",
       "behaviors": ["desktop.client-settings"],
-      "reason": "Two isolated browser Clients on a real Host: preference, shortcut (pressed) and layout writes on one, refusals, reload read-back under a new id, stale/missing targets, and the other Client unchanged; light and dark screenshots. No model call.",
+      "reason": "Two isolated browser Clients on a real Host: preference, shortcut (pressed), layout reset, Companion and Bot action writes on one, refusals, reload read-back under a new id, stale/missing targets, and the other Client unchanged; light and dark screenshots. No model call.",
       "task": 4831,
-      "sha256": "7177b476b48c6cbe7f17b6aa0a3682b68dbf91545878511aff9eb8d4da51a940"
+      "sha256": "00485cb38b28a8aeb60daa5d96078a4e0449e3513cd8db144957cf67d46d6e8a"
     },
     {
       "path": "scripts/e2e-client-settings-tob.mjs",
@@ -2837,9 +2837,9 @@
       "path": "scripts/e2e-phone-recovery.mjs",
       "category": "mapped",
       "behaviors": ["phone.pairing"],
-      "reason": "Real isolated Host and LAN offer; browser-scoped status/offer faults and route-set invalidation with cropped light/dark base/candidate evidence. OS VPN and physical-phone switching remain native QA. #2793: re-audited Connections → Manage selectors and generic Connect a device label; fault-injection boundaries unchanged.",
+      "reason": "Real isolated Host and LAN offer; browser-scoped status/offer faults and route-set invalidation with cropped light/dark base/candidate evidence. OS VPN and physical-phone switching remain native QA. #2793: re-audited Connections → Manage selectors and generic Connect a device label; fault-injection boundaries unchanged. #4198: re-audited the Connections & devices page name; classification and fault boundaries unchanged.",
       "task": 2731,
-      "sha256": "df679869173191f5bd7381e2fbed2135c077bb191675786e62dc29a372d686d9"
+      "sha256": "05e7b60009fd34c32aea014fb9525afee4bee9f737eb79bdb65ce35ed699ee0d"
     },
     {
       "path": "scripts/e2e-timeline-navigation.mjs",

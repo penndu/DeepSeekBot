@@ -7,6 +7,7 @@ import { accent, elevation, ink, layer, style } from './tobs.stylex.js';
 const styles = stylex.create({
   wrap: { position: 'relative', display: 'inline-flex', flexShrink: 0 },
   button: {
+    position: 'relative',
     display: 'inline-flex',
     alignItems: 'center',
     justifyContent: 'center',
@@ -19,6 +20,11 @@ const styles = stylex.create({
     color: { default: ink.tertiary, ':hover': ink.secondary },
     cursor: 'help',
     outline: { default: 'none', ':focus-visible': `${border.focus} solid ${accent.focus}` },
+    '::after': {
+      content: '""',
+      position: 'absolute',
+      inset: `calc(-1 * ${space.x2})`,
+    },
   },
   bubble: {
     position: 'fixed',
@@ -26,7 +32,10 @@ const styles = stylex.create({
     top: 0,
     zIndex: 1100,
     width: 'max-content',
-    maxWidth: '280px',
+    boxSizing: 'border-box',
+    maxWidth: `min(304px, calc(100vw - 2 * ${space.x3}))`,
+    maxHeight: `calc(100vh - 2 * ${space.x3})`,
+    overflowY: 'auto',
     paddingBlock: space.x3,
     paddingInline: space.x4,
     borderRadius: style.radiusMenu,
@@ -69,7 +78,9 @@ export function InfoTip({ label, text }: InfoTipProps): ReactElement {
       node.style.left = `${left - origin.left}px`;
       const below = target.bottom + gap;
       const above = target.top - gap - origin.height;
-      const top = below + origin.height > window.innerHeight && above >= 0 ? above : below;
+      const bottom = Math.max(0, window.innerHeight - origin.height);
+      const top =
+        below + origin.height > window.innerHeight && above >= 0 ? above : Math.min(below, bottom);
       node.style.top = `${top - origin.top}px`;
     };
     place();

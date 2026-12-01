@@ -174,6 +174,16 @@ export class TeamBots {
       throw e;
     }
   }
+  ownedSlugs(human: HumanContext): Set<string> {
+    return new Set(
+      this.db.read((db) =>
+        db
+          .prepare('SELECT slug FROM persona_bots WHERE owner_human_id = ?')
+          .all(human.humanId)
+          .map((row) => String(row.slug)),
+      ),
+    );
+  }
   requireReach(human: HumanContext, slug: string): void {
     if (!this.canReach(human, slug)) throw new TeamError('bot-not-found');
   }
