@@ -42,6 +42,13 @@ vi.mock('../src/ui/chat/group-mark', () => ({ GroupMark: () => null }));
 vi.mock('../src/ui/chat/header-bot-stack', () => ({ HeaderBotStack: () => null }));
 vi.mock('../src/ui/chat/chat-header-surface.android', () => ({ ChatHeaderSurface: () => null }));
 vi.mock('../src/ui/primitives/material-menu.android', () => ({
+  MaterialMenu: ({ trigger, children }: { trigger: ReactNode; children?: ReactNode }) =>
+    createElement(
+      'div',
+      { 'data-node': 'Menu' },
+      createElement('div', { 'data-node': 'Trigger' }, trigger),
+      createElement('div', { 'data-node': 'Items' }, children),
+    ),
   MaterialMenuGroup: ({ header }: { header?: string }) =>
     createElement('div', { 'data-node': 'MaterialMenuGroup', 'data-header': header }),
 }));
@@ -81,10 +88,6 @@ vi.mock('@expo/ui/jetpack-compose', () => {
         },
         children,
       );
-  const DropdownMenu = Object.assign(node('DropdownMenu'), {
-    Trigger: node('Trigger'),
-    Items: node('Items'),
-  });
   const transition = { fadeIn: () => ({}), fadeOut: () => ({}) };
   return {
     AnimatedVisibility: ({ visible, children }: { visible: boolean; children?: ReactNode }) =>
@@ -94,7 +97,6 @@ vi.mock('@expo/ui/jetpack-compose', () => {
     ExitTransition: transition,
     LoadingIndicator: () => null,
     Column: node('Column'),
-    DropdownMenu,
     Host: node('Host'),
     Icon: () => null,
     IconButton: node('IconButton'),
@@ -254,7 +256,7 @@ describe('Android Session header', () => {
         }}
       />,
     );
-    const menus = view.querySelectorAll('[data-node="DropdownMenu"]');
+    const menus = view.querySelectorAll('[data-node="Menu"]');
     expect(menus).toHaveLength(1);
     expect(
       menus[0]!.querySelector('[data-node="Trigger"] [data-test-id="chat-identity"]'),

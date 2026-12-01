@@ -65,7 +65,7 @@ vi.mock('@expo/ui/jetpack-compose', async () => {
       children,
     );
   ListItem.HeadlineContent = pass;
-  const DropdownMenu = ({
+  const DropdownMenuPopup = ({
     children,
     expanded,
     onDismissRequest,
@@ -79,15 +79,13 @@ vi.mock('@expo/ui/jetpack-compose', async () => {
       { role: 'listbox', 'data-expanded': String(expanded), onKeyDown: onDismissRequest },
       children,
     );
-  DropdownMenu.Trigger = pass;
-  DropdownMenu.Items = pass;
   return {
     ...nativeMenu,
     AlertDialog,
     Column: ({ children, modifiers }: { children?: ReactNode; modifiers?: { id?: string }[] }) =>
       createElement('section', { 'data-testid': modifiers?.find((m) => m.id)?.id }, children),
-    Box: () => null,
-    DropdownMenu,
+    Box: pass,
+    DropdownMenuPopup,
     HorizontalDivider: () => createElement('hr'),
     Host: ({
       children,

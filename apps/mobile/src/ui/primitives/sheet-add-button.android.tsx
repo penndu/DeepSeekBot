@@ -1,4 +1,4 @@
-import { Box, Column, DropdownMenu, FilledIconButton, Host, Icon } from '@expo/ui/jetpack-compose';
+import { Box, Column, FilledIconButton, Host, Icon } from '@expo/ui/jetpack-compose';
 import {
   defaultMinSize,
   fillMaxSize,
@@ -11,7 +11,7 @@ import { StyleSheet, View } from 'react-native';
 import { hostTheme } from '../design/material-tokens';
 import { useDesignTheme } from '../design/theme';
 import { materialMenu } from '../design/tokens';
-import { MaterialMenuGroup } from './material-menu.android';
+import { MaterialMenu, MaterialMenuGroup } from './material-menu.android';
 import { MenuIcon } from './menu-icon';
 import type { SheetAddButtonProps } from './sheet-add-button';
 
@@ -28,39 +28,37 @@ export function SheetAddButton({ label, actions, testID }: SheetAddButtonProps) 
           pointerEvents="none"
           style={StyleSheet.absoluteFill}
         >
-          <DropdownMenu
+          <MaterialMenu
             expanded={open}
             onDismissRequest={() => setOpen(false)}
-            color="transparent"
-            shadowElevation={0}
+            trigger={
+              <>
+                <Box modifiers={[fillMaxSize()]} />
+              </>
+            }
           >
-            <DropdownMenu.Trigger>
-              <Box modifiers={[fillMaxSize()]} />
-            </DropdownMenu.Trigger>
-            <DropdownMenu.Items>
-              <Column modifiers={[width(materialMenu.width)]}>
-                <MaterialMenuGroup
-                  items={actions.map((action) => ({
-                    key: action.label,
-                    label: action.label,
-                    destructive: false,
-                    ...(action.testID === undefined ? {} : { testID: action.testID }),
-                    icon: (
-                      <MenuIcon
-                        icon={action.icon}
-                        color={theme.color.fg}
-                        size={materialMenu.iconSize}
-                      />
-                    ),
-                    onPress: () => {
-                      setOpen(false);
-                      action.run();
-                    },
-                  }))}
-                />
-              </Column>
-            </DropdownMenu.Items>
-          </DropdownMenu>
+            <Column modifiers={[width(materialMenu.width)]}>
+              <MaterialMenuGroup
+                items={actions.map((action) => ({
+                  key: action.label,
+                  label: action.label,
+                  destructive: false,
+                  ...(action.testID === undefined ? {} : { testID: action.testID }),
+                  icon: (
+                    <MenuIcon
+                      icon={action.icon}
+                      color={theme.color.fg}
+                      size={materialMenu.iconSize}
+                    />
+                  ),
+                  onPress: () => {
+                    setOpen(false);
+                    action.run();
+                  },
+                }))}
+              />
+            </Column>
+          </MaterialMenu>
         </Host>
       )}
       <Host matchContents {...hostTheme(theme)}>

@@ -1,6 +1,5 @@
 import {
   Column,
-  DropdownMenu,
   Host,
   Icon,
   IconButton,
@@ -33,7 +32,7 @@ import { cappedTextSize, headerLabelScaleCeiling } from '../design/capped-text';
 import { tonalPill } from '../design/tonal-pill.android';
 import { materialIconButton, materialMenu, radius, space } from '../design/tokens';
 import { InlineLoadingIndicator } from '../primitives/inline-loading-indicator.android';
-import { MaterialMenuGroup } from '../primitives/material-menu.android';
+import { MaterialMenu, MaterialMenuGroup } from '../primitives/material-menu.android';
 import { MenuIcon } from '../primitives/menu-icon';
 import { MorphTitle } from './morph-title.android';
 import { sessionMenuHeader, sessionPlaceLabel } from './session-place';
@@ -347,42 +346,36 @@ export function ConversationTopBar({
               {titleMenu === undefined ? (
                 identity(weight(1), onProfile)
               ) : (
-                <DropdownMenu
+                <MaterialMenu
                   expanded={titleMenuOpen}
                   onDismissRequest={() => setTitleMenuOpen(false)}
-                  color="transparent"
-                  shadowElevation={0}
                   modifiers={[weight(1)]}
+                  trigger={<>{identity(fillMaxWidth(), () => setTitleMenuOpen(true))}</>}
                 >
-                  <DropdownMenu.Trigger>
-                    {identity(fillMaxWidth(), () => setTitleMenuOpen(true))}
-                  </DropdownMenu.Trigger>
-                  <DropdownMenu.Items>
-                    <Column modifiers={[width(materialMenu.width)]}>
-                      <MaterialMenuGroup
-                        header={sessionMenuHeader(title, place)}
-                        items={titleMenu.items.map((item) => ({
-                          key: item.testID,
-                          testID: item.testID,
-                          label: item.label,
-                          disabled: item.disabled === true,
-                          destructive: item.destructive === true,
-                          icon: (
-                            <MenuIcon
-                              icon={item.icon}
-                              color={item.destructive ? theme.color.danger : theme.color.fg}
-                              size={materialMenu.iconSize}
-                            />
-                          ),
-                          onPress: () => {
-                            setTitleMenuOpen(false);
-                            item.run();
-                          },
-                        }))}
-                      />
-                    </Column>
-                  </DropdownMenu.Items>
-                </DropdownMenu>
+                  <Column modifiers={[width(materialMenu.width)]}>
+                    <MaterialMenuGroup
+                      header={sessionMenuHeader(title, place)}
+                      items={titleMenu.items.map((item) => ({
+                        key: item.testID,
+                        testID: item.testID,
+                        label: item.label,
+                        disabled: item.disabled === true,
+                        destructive: item.destructive === true,
+                        icon: (
+                          <MenuIcon
+                            icon={item.icon}
+                            color={item.destructive ? theme.color.danger : theme.color.fg}
+                            size={materialMenu.iconSize}
+                          />
+                        ),
+                        onPress: () => {
+                          setTitleMenuOpen(false);
+                          item.run();
+                        },
+                      }))}
+                    />
+                  </Column>
+                </MaterialMenu>
               )}
               {onCompose === undefined ? null : (
                 <Surface {...actionIsland} modifiers={actionLook}>
@@ -395,47 +388,45 @@ export function ConversationTopBar({
                 </Surface>
               )}
               {menu !== undefined ? (
-                <DropdownMenu
+                <MaterialMenu
                   expanded={menuOpen}
                   onDismissRequest={() => setMenuOpen(false)}
-                  color="transparent"
-                  shadowElevation={0}
+                  trigger={
+                    <>
+                      <Surface {...actionIsland} modifiers={actionLook}>
+                        {action(
+                          menu.testID,
+                          menu.label,
+                          require('../../../assets/header/more-vert.xml'),
+                          () => setMenuOpen(true),
+                        )}
+                      </Surface>
+                    </>
+                  }
                 >
-                  <DropdownMenu.Trigger>
-                    <Surface {...actionIsland} modifiers={actionLook}>
-                      {action(
-                        menu.testID,
-                        menu.label,
-                        require('../../../assets/header/more-vert.xml'),
-                        () => setMenuOpen(true),
-                      )}
-                    </Surface>
-                  </DropdownMenu.Trigger>
-                  <DropdownMenu.Items>
-                    <Column modifiers={[width(materialMenu.width)]}>
-                      <MaterialMenuGroup
-                        items={menu.items.map((item) => ({
-                          key: item.testID,
-                          testID: item.testID,
-                          label: item.label,
-                          disabled: item.disabled === true,
-                          destructive: item.destructive === true,
-                          icon: (
-                            <MenuIcon
-                              icon={item.icon}
-                              color={item.destructive ? theme.color.danger : theme.color.fg}
-                              size={materialMenu.iconSize}
-                            />
-                          ),
-                          onPress: () => {
-                            setMenuOpen(false);
-                            item.run();
-                          },
-                        }))}
-                      />
-                    </Column>
-                  </DropdownMenu.Items>
-                </DropdownMenu>
+                  <Column modifiers={[width(materialMenu.width)]}>
+                    <MaterialMenuGroup
+                      items={menu.items.map((item) => ({
+                        key: item.testID,
+                        testID: item.testID,
+                        label: item.label,
+                        disabled: item.disabled === true,
+                        destructive: item.destructive === true,
+                        icon: (
+                          <MenuIcon
+                            icon={item.icon}
+                            color={item.destructive ? theme.color.danger : theme.color.fg}
+                            size={materialMenu.iconSize}
+                          />
+                        ),
+                        onPress: () => {
+                          setMenuOpen(false);
+                          item.run();
+                        },
+                      }))}
+                    />
+                  </Column>
+                </MaterialMenu>
               ) : onCall === undefined && onProfile === undefined ? null : (
                 <Surface
                   {...actionIsland}

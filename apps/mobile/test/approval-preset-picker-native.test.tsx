@@ -65,7 +65,7 @@ vi.mock('@expo/ui/jetpack-compose', async () => {
   return {
     ...base,
     Box: pass,
-    DropdownMenu: Object.assign(pass, { Trigger: pass, Items: pass }),
+    DropdownMenuPopup: pass,
     useMaterialColors: () => ({ ...base.useMaterialColors(), surfaceContainer: '#f3edf7' }),
   };
 });

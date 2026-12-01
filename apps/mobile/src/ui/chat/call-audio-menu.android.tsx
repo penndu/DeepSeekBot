@@ -1,4 +1,4 @@
-import { Box, Column, DropdownMenu, Host } from '@expo/ui/jetpack-compose';
+import { Box, Column, Host } from '@expo/ui/jetpack-compose';
 import { fillMaxSize, width } from '@expo/ui/jetpack-compose/modifiers';
 import { useState } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
@@ -6,7 +6,7 @@ import { Pressable, StyleSheet, View } from 'react-native';
 import { hostTheme } from '../design/material-tokens';
 import { useDesignTheme } from '../design/theme';
 import { materialMenu, radius } from '../design/tokens';
-import { MaterialMenuGroup } from '../primitives/material-menu.android';
+import { MaterialMenu, MaterialMenuGroup } from '../primitives/material-menu.android';
 import { SystemSymbol } from '../primitives/system-symbol';
 import { useStrings } from '../strings';
 import type { CallAudioMenuProps } from './call-audio-menu';
@@ -51,66 +51,90 @@ export function CallAudioMenu({
         pointerEvents="none"
         style={StyleSheet.absoluteFill}
       >
-        <DropdownMenu
+        <MaterialMenu
           expanded={open && !disabled}
           onDismissRequest={() => setOpen(false)}
-          color="transparent"
-          shadowElevation={0}
+          trigger={
+            <>
+              <Box modifiers={[fillMaxSize()]} />
+            </>
+          }
         >
-          <DropdownMenu.Trigger>
-            <Box modifiers={[fillMaxSize()]} />
-          </DropdownMenu.Trigger>
-          <DropdownMenu.Items>
-            <Column
-              modifiers={[width(materialMenu.width)]}
-              verticalArrangement={{ spacedBy: materialMenu.groupGap }}
-            >
+          <Column
+            modifiers={[width(materialMenu.width)]}
+            verticalArrangement={{ spacedBy: materialMenu.groupGap }}
+          >
+            <MaterialMenuGroup
+              items={route.outputs.map((device) => ({
+                key: device.id,
+                label: callAudioDeviceName(t, device),
+                selected: device.id === route.output,
+                testID: `call-audio-output-${device.id}`,
+                icon: (
+                  <SystemSymbol name={symbol(device)} color={ink} size={materialMenu.iconSize} />
+                ),
+                onPress: () => {
+                  setOpen(false);
+                  if (device.id !== route.output) onOutput(device.id);
+                },
+              }))}
+            />
+            <MaterialMenuGroup
+              items={route.microphones.map((device) => ({
+                key: device.id,
+                label: `${t.call.audioMicrophone} · ${callAudioDeviceName(t, device)}`,
+                selected: route.microphoneConfirmed !== false && device.id === route.microphone,
+                testID: `call-audio-microphone-${device.id}`,
+                icon: (
+                  <SystemSymbol
+                    name={{ ios: 'mic.fill', android: 'mic' }}
+                    color={ink}
+                    size={materialMenu.iconSize}
+                  />
+                ),
+                onPress: () => {
+                  setOpen(false);
+                  onMicrophone(device.id);
+                },
+              }))}
+            />
+            {onMode ? (
               <MaterialMenuGroup
-                items={route.outputs.map((device) => ({
-                  key: device.id,
-                  label: callAudioDeviceName(t, device),
-                  selected: device.id === route.output,
-                  testID: `call-audio-output-${device.id}`,
-                  icon: (
-                    <SystemSymbol name={symbol(device)} color={ink} size={materialMenu.iconSize} />
-                  ),
-                  onPress: () => {
-                    setOpen(false);
-                    if (device.id !== route.output) onOutput(device.id);
-                  },
-                }))}
-              />
-              <MaterialMenuGroup
-                items={route.microphones.map((device) => ({
-                  key: device.id,
-                  label: `${t.call.audioMicrophone} · ${callAudioDeviceName(t, device)}`,
-                  selected: route.microphoneConfirmed !== false && device.id === route.microphone,
-                  testID: `call-audio-microphone-${device.id}`,
+                items={[false, true].map((music) => ({
+                  key: String(music),
+                  label: music ? t.call.audioMediaMode : t.call.audioCallMode,
+                  selected: route.music === music,
+                  testID: `call-audio-mode-${music ? 'media' : 'communication'}`,
                   icon: (
                     <SystemSymbol
-                      name={{ ios: 'mic.fill', android: 'mic' }}
+                      name={{
+                        ios: 'speaker.wave.2.fill',
+                        android: music ? 'music_note' : 'call',
+                      }}
                       color={ink}
                       size={materialMenu.iconSize}
                     />
                   ),
                   onPress: () => {
                     setOpen(false);
-                    onMicrophone(device.id);
+                    if (music !== route.music) onMode(music);
                   },
                 }))}
               />
-              {onMode ? (
-                <MaterialMenuGroup
-                  items={[false, true].map((music) => ({
-                    key: String(music),
-                    label: music ? t.call.audioMediaMode : t.call.audioCallMode,
-                    selected: route.music === music,
-                    testID: `call-audio-mode-${music ? 'media' : 'communication'}`,
+            ) : null}
+            {onVoiceVolume === undefined || voiceVolume === undefined ? null : (
+              <MaterialMenuGroup
+                items={[
+                  {
+                    key: 'voice-volume',
+                    label: `${t.call.voiceVolume} · ${t.call.voiceVolumeValue(Math.round(voiceVolume * 100))}`,
+                    selected: false,
+                    testID: 'call-audio-voice-volume',
                     icon: (
                       <SystemSymbol
                         name={{
-                          ios: 'speaker.wave.2.fill',
-                          android: music ? 'music_note' : 'call',
+                          ios: 'speaker.wave.2',
+                          android: 'graphic_eq',
                         }}
                         color={ink}
                         size={materialMenu.iconSize}
@@ -118,40 +142,14 @@ export function CallAudioMenu({
                     ),
                     onPress: () => {
                       setOpen(false);
-                      if (music !== route.music) onMode(music);
+                      onVoiceVolume();
                     },
-                  }))}
-                />
-              ) : null}
-              {onVoiceVolume === undefined || voiceVolume === undefined ? null : (
-                <MaterialMenuGroup
-                  items={[
-                    {
-                      key: 'voice-volume',
-                      label: `${t.call.voiceVolume} · ${t.call.voiceVolumeValue(Math.round(voiceVolume * 100))}`,
-                      selected: false,
-                      testID: 'call-audio-voice-volume',
-                      icon: (
-                        <SystemSymbol
-                          name={{
-                            ios: 'speaker.wave.2',
-                            android: 'graphic_eq',
-                          }}
-                          color={ink}
-                          size={materialMenu.iconSize}
-                        />
-                      ),
-                      onPress: () => {
-                        setOpen(false);
-                        onVoiceVolume();
-                      },
-                    },
-                  ]}
-                />
-              )}
-            </Column>
-          </DropdownMenu.Items>
-        </DropdownMenu>
+                  },
+                ]}
+              />
+            )}
+          </Column>
+        </MaterialMenu>
       </Host>
       <Pressable
         testID="call-audio"
