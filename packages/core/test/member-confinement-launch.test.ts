@@ -94,7 +94,7 @@ function linkTools(dir: string, names: readonly string[]) {
 
 const status: ConfinementStatus =
   process.platform === 'linux'
-    ? probeConfinement()
+    ? await probeConfinement()
     : { enforcement: 'unavailable', filesystem: false, network: false, missing: ['linux'] };
 
 describe('confinedArgv shape', () => {
@@ -408,17 +408,16 @@ describe.skipIf(process.platform !== 'linux')('confined launcher environment', (
           false,
         );
 
-        const probeMissing = probeConfinement(
-          ((command: string, args?: readonly string[]) =>
-            spawnSync(command, args ?? [], {
-              encoding: 'utf8',
-              env: missingEnv,
-              timeout: 10_000,
-              shell: false,
-              windowsHide: true,
-            })) as typeof spawnSync,
-          'linux',
-        );
+        const probeMissing = await probeConfinement(async ([command, ...args]) => {
+          const result = spawnSync(command, args, {
+            encoding: 'utf8',
+            env: missingEnv,
+            timeout: 10_000,
+            shell: false,
+            windowsHide: true,
+          });
+          return { status: result.status, output: result.stdout };
+        }, 'linux');
         expect(probeMissing).toEqual({
           enforcement: 'unavailable',
           filesystem: false,

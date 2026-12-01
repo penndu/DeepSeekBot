@@ -12,6 +12,7 @@ import { Switch } from '../ds/switch.js';
 import { color, text } from '../ds/tokens.stylex.js';
 import type { BridgeCall } from '../bridge.js';
 import type { BotHarnessTranslate } from '../locale.js';
+import { IsolationNotes } from '../member-engine-policy.js';
 import type { TeamModeView } from '../team-bridge.js';
 import { MANAGE_MEMBERS, canManage, type TeamRole } from '../team-roles-bridge.js';
 import { roleLabel } from '../team-roles.js';
@@ -45,6 +46,7 @@ export function MemberSettingsPage({
   error,
   onBack,
   onInsecureHttp,
+  onMemberEngines,
   onOwnerPassword,
   onSave,
   onTurnOff,
@@ -57,12 +59,14 @@ export function MemberSettingsPage({
   error: string | undefined;
   onBack(): void;
   onInsecureHttp(allowed: boolean): void;
+  onMemberEngines(allowed: boolean): void;
   onOwnerPassword(): void;
   onSave(patch: MemberSettingsPatch): void;
   onTurnOff(): void;
 }): ReactElement {
   const owner = view.viewer.kind === 'owner';
   const settings = view.memberSettings;
+  const enginePolicy = view.memberEnginePolicy;
   const canEdit = canManage(view.viewer, TEAM_SETTINGS);
   const canPickRole = canEdit && canManage(view.viewer, MANAGE_MEMBERS);
   const roleOptions = roles.map((role) => ({ value: role.roleId, label: roleLabel(t, role) }));
@@ -171,9 +175,24 @@ export function MemberSettingsPage({
         )}
       </SettingsSection>
       <SettingsSection title={t('team.memberSettings.isolation')}>
-        <Note tone={view.isolation === 'trial' ? 'warning' : 'muted'}>
-          {t(view.isolation === 'trial' ? 'team.isolation.trial' : 'team.isolation.enforced')}
-        </Note>
+        <IsolationNotes view={view} t={t} />
+        {owner && enginePolicy?.applies === true ? (
+          <>
+            <SettingsRow
+              title={t('team.memberSettings.engines')}
+              data={{ 'data-team-row': 'member-engines' }}
+              control={
+                <Switch
+                  checked={enginePolicy.allowed}
+                  onChange={onMemberEngines}
+                  disabled={busy}
+                  label={t('team.memberSettings.engines')}
+                />
+              }
+            />
+            <Note>{t('team.memberSettings.enginesHint')}</Note>
+          </>
+        ) : null}
       </SettingsSection>
       <PrivateFoldersSection call={call} t={t} view={view} />
       <SettingsSection title={t('team.mode.title')}>

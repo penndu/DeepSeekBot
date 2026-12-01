@@ -1,0 +1,141 @@
+// Vitest Snapshot v1, https://vitest.dev/guide/snapshot.html
+
+exports[`Cloud admission > actor is not the requester 1`] = `
+{
+  "sender": "context",
+  "source": "context",
+}
+`;
+
+exports[`Cloud admission > allowed requester 1`] = `
+{
+  "sender": "wake",
+  "source": "wake",
+}
+`;
+
+exports[`Cloud admission > another Bot 1`] = `
+{
+  "sender": "context",
+  "source": "context",
+}
+`;
+
+exports[`Cloud admission > binding revoked 1`] = `
+{
+  "sender": "refused",
+  "source": "refused",
+}
+`;
+
+exports[`Cloud admission > connection inactive 1`] = `
+{
+  "sender": "refused",
+  "source": "refused",
+}
+`;
+
+exports[`Cloud admission > conversation mismatch 1`] = `
+{
+  "sender": "refused",
+  "source": "refused",
+}
+`;
+
+exports[`Cloud admission > delegated agent 1`] = `
+{
+  "sender": "wake",
+  "source": "wake",
+}
+`;
+
+exports[`Cloud admission > delegated work from another agent 1`] = `
+{
+  "sender": "context",
+  "source": "context",
+}
+`;
+
+exports[`Cloud admission > direct message 1`] = `
+{
+  "sender": "refused",
+  "source": "refused",
+}
+`;
+
+exports[`Cloud admission > expired work 1`] = `
+{
+  "sender": "context",
+  "source": "context",
+}
+`;
+
+exports[`Cloud admission > fingerprint mismatch 1`] = `
+{
+  "sender": "refused",
+  "source": "refused",
+}
+`;
+
+exports[`Cloud admission > identity disabled 1`] = `
+{
+  "sender": "refused",
+  "source": "refused",
+}
+`;
+
+exports[`Cloud admission > leaves ordinary platforms to their own sender policy 1`] = `
+{
+  "sender": "wake",
+  "source": "wake",
+}
+`;
+
+exports[`Cloud admission > no mention 1`] = `
+{
+  "sender": "context",
+  "source": "context",
+}
+`;
+
+exports[`Cloud admission > no work 1`] = `
+{
+  "sender": "context",
+  "source": "context",
+}
+`;
+
+exports[`Cloud admission > policy withdrawn 1`] = `
+{
+  "sender": "context",
+  "source": "context",
+}
+`;
+
+exports[`Cloud admission > requester not in allowedUsers 1`] = `
+{
+  "sender": "context",
+  "source": "context",
+}
+`;
+
+exports[`Cloud admission > unknown connection 1`] = `
+{
+  "sender": "refused",
+  "source": "refused",
+}
+`;
+
+exports[`Cloud admission > work for another actor 1`] = `
+{
+  "sender": "context",
+  "source": "context",
+}
+`;
+
+exports[`Cloud admission > work for another channel 1`] = `
+{
+  "sender": "context",
+  "source": "context",
+}
+`;

@@ -187,13 +187,21 @@ export interface WireProfileActivity extends Omit<
   }[];
 }
 
+export interface WireMemberEnginePolicy {
+  allowed: boolean;
+  applies: boolean;
+  blocked: boolean;
+}
+
 export interface WireTeamMode {
+  memberEnginePolicy?: WireMemberEnginePolicy;
   isolation: 'trial' | 'enforced';
   confinement?: {
     enforcement: 'full' | 'partial' | 'unavailable';
     filesystem: boolean;
     network: boolean;
     missing: string[];
+    probeFailed?: true;
   };
   enabled: boolean;
   privateAccessNotice?: true;

@@ -16,7 +16,10 @@ import { EngineRefusal } from './engine-session.js';
 export type EngineSelectionOperations = Pick<
   EngineHost,
   'target' | 'status' | 'models' | 'use' | 'validateChoice'
-> & { store: Pick<EngineHost['store'], 'selections'> };
+> &
+  Partial<Pick<EngineHost, 'assertMemberEngineAllowed'>> & {
+    store: Pick<EngineHost['store'], 'selections'>;
+  };
 
 const nonempty = z.string().min(1);
 const selectionRequest = z.discriminatedUnion('action', [
@@ -145,6 +148,7 @@ export function createEngineSelectionBridge(
           const id = engineAccountKey(engine, accountId);
           const authorize = () => {
             team?.roles.require(human, 'models.use');
+            host.assertMemberEngineAllowed?.(bot);
             requireGrant(id);
             requireBotEngineAccount(team, matchingBot(bot), id);
           };

@@ -494,3 +494,13 @@ export const TEAM_MEMBER_SETTINGS_MIGRATION: SchemaMigration = {
     `);
   },
 };
+
+export const MEMBER_ENGINE_POLICY_MIGRATION: SchemaMigration = {
+  id: 'member-engine-policy',
+  module: 'team',
+  description: 'Owner opt-in for unisolated member Subscription Engines',
+  migrate(database) {
+    database.exec(`ALTER TABLE team_settings ADD COLUMN allow_unisolated_member_engines INTEGER
+      NOT NULL DEFAULT 0 CHECK (allow_unisolated_member_engines IN (0, 1));`);
+  },
+};
