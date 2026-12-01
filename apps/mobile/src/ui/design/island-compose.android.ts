@@ -1,19 +1,13 @@
 import { Shape } from '@expo/ui/jetpack-compose';
 import { background, clip } from '@expo/ui/jetpack-compose/modifiers';
 
-import { islandRim } from './island';
-import type { DesignTheme } from './theme';
+import type { DesignTheme, ToneName } from './resolve-theme';
 
-export function composeIsland(theme: DesignTheme, height: number) {
-  const rim = islandRim(theme.scheme);
+export function composeIsland(theme: DesignTheme, height: number, name: ToneName = 'field') {
+  const { fill, ink } = theme.tone[name];
   const pill = { type: 'roundedCorner', radius: height / 2 } as const;
   return {
-    surface: {
-      color: 'transparent',
-      contentColor: theme.color.fg,
-      shape: Shape.Pill({}),
-      border: { width: rim.borderWidth, color: rim.borderColor },
-    },
-    modifiers: [clip(pill), background(theme.layer.raised.fill)],
+    surface: { color: 'transparent', contentColor: ink, shape: Shape.Pill({}) },
+    modifiers: [clip(pill), background(fill)],
   };
 }
