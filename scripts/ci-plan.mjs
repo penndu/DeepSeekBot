@@ -617,6 +617,41 @@ export async function check(root = ROOT) {
   return problems;
 }
 
+export function privateRelay({ event, labels = [], changes = [], truncated = false }) {
+  return (
+    !SELECTIVE_EVENTS.has(event) ||
+    truncated ||
+    labels.includes(FULL_LABEL) ||
+    changes.some(({ path, previous }) =>
+      [path, previous].some(
+        (file) =>
+          file?.startsWith('deploy/private-relay/') ||
+          file === WORKFLOW ||
+          file === 'scripts/ci-plan.mjs',
+      ),
+    )
+  );
+}
+
+export function planJobs(input) {
+  const result = plan(input);
+  const { changes = [] } = input;
+  const tested = result.tests !== 'none';
+  const selected = {
+    build: true,
+    tests: tested,
+    'docs-site': result.docsSite,
+    'e2e-smoke': tested,
+    'ui-visual': tested && uiVisual(result.tests, changes),
+    confinement: tested && memberConfinement(result.tests, changes),
+    'mobile-export': mobileVerification(input).run,
+    'perf-budget': tested && timelinePerf(result.tests, changes),
+    'android-native': androidNativeTests(result.tests, changes),
+    'private-relay': privateRelay(input),
+  };
+  return { ...result, jobs: Object.keys(selected).filter((name) => selected[name]) };
+}
+
 export function androidNativeTests(tests, changes) {
   return (
     tests === 'full' ||
@@ -817,18 +852,7 @@ function githubPlan(changesFile) {
   const index = createIndex(files, (file) => readFileSync(join(ROOT, file), 'utf8'));
   const input = { event, labels, changes, truncated: changedCount > changes.length, index };
   const result = { ...plan(input), mobile: mobileVerification(input) };
-  const relay =
-    !SELECTIVE_EVENTS.has(event) ||
-    input.truncated ||
-    labels.includes(FULL_LABEL) ||
-    changes.some(({ path, previous }) =>
-      [path, previous].some(
-        (file) =>
-          file?.startsWith('deploy/private-relay/') ||
-          file === WORKFLOW ||
-          file === 'scripts/ci-plan.mjs',
-      ),
-    );
+  const relay = privateRelay(input);
   appendFileSync(
     process.env.GITHUB_OUTPUT,
     `tests=${result.tests}\ndocs-site=${result.docsSite}\nmobile=${result.mobile.run}\nandroid-native=${androidNativeTests(result.tests, changes)}\nperf=${result.tests !== 'none' && timelinePerf(result.tests, changes)}\nui-visual=${result.tests !== 'none' && uiVisual(result.tests, changes)}\nconfinement=${result.tests !== 'none' && memberConfinement(result.tests, changes)}\nprivate-relay=${relay}\nrelated=${JSON.stringify(result.related)}\n`,

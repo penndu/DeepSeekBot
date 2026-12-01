@@ -1,21 +1,25 @@
 const LANES = ['priority', 'normal'];
 const OPEN = new Set(['queued', 'running', 'passed']);
 
+function queuedEntry({ pr, sha, lane, by, seq }) {
+  return {
+    pr,
+    sha,
+    lane,
+    by,
+    queuedSeq: seq,
+    status: 'queued',
+    runs: [],
+    failures: 0,
+    retryAt: null,
+  };
+}
+
 export function foldEntries(events) {
   const entries = new Map();
   for (const event of events) {
     if (event.kind === 'queued') {
-      entries.set(event.pr, {
-        pr: event.pr,
-        sha: event.sha,
-        lane: event.lane,
-        by: event.by,
-        queuedSeq: event.seq,
-        status: 'queued',
-        runs: [],
-        failures: 0,
-        retryAt: null,
-      });
+      entries.set(event.pr, queuedEntry(event));
       continue;
     }
     const entry = entries.get(event.pr);
@@ -31,6 +35,11 @@ export function foldEntries(events) {
       entry.status = 'running';
       entry.runs.push({ ...event, jobs: [] });
     }
+    if (event.kind === 'recovered') {
+      if (entry.status === 'running' && latestRun(entry).runId === event.runId)
+        entries.set(event.pr, queuedEntry({ ...entry, by: 'recovered', seq: event.seq }));
+      continue;
+    }
     const run = entry.runs.find((candidate) => candidate.runId === event.runId);
     if (event.kind === 'job-finished' && run) run.jobs.push(event);
     if (event.kind === 'run-finished' && run) {
@@ -41,6 +50,15 @@ export function foldEntries(events) {
     if (event.kind === 'landed') Object.assign(entry, { status: 'landed', landed: event });
   }
   return [...entries.values()];
+}
+
+export function unfinishedRuns(events) {
+  const runs = new Map();
+  for (const event of events) {
+    if (event.kind === 'run-started') runs.set(event.runId, event);
+    if (event.kind === 'run-finished' || event.kind === 'recovered') runs.delete(event.runId);
+  }
+  return [...runs.values()];
 }
 
 export function nextEntry(entries, now = new Date()) {
