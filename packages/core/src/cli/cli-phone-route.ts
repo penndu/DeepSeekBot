@@ -12,7 +12,7 @@ export const PHONE_ROUTE_COMMANDS = [
   {
     command: 'phone-route-disable',
     description:
-      'disable managed Tailscale publishing while keeping other routes (needs --confirm)',
+      'disable managed Tailscale publishing while keeping other routes (needs --confirm); use device-revoke to disconnect a device on every route',
   },
 ] as const;
 
