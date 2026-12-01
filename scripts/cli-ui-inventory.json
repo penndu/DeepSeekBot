@@ -268,6 +268,24 @@
       "commands": ["settings", "settings-set", "host-preferences", "host-preferences-set"]
     },
     {
+      "id": "bot-overrides",
+      "description": "Bot settings show the Host default with a link to the owning Host page; Host pages list the viewer's own Bots that set their own value. Read the list with bot-overrides and one Bot with its feature's read.",
+      "scope": "Host / Human",
+      "surfaces": [
+        "setting:packages/client/src/client/bot-default-row.tsx:{t('botDefault.title', { value })}",
+        "setting:packages/client/src/client/bot-overrides.tsx:{bot.displayName}",
+        "setting:packages/client/src/client/bot-overrides.tsx:{title}"
+      ],
+      "commands": [
+        "bot-overrides",
+        "approval-template",
+        "bot-prompt",
+        "voice-providers",
+        "bot-connectors",
+        "loadouts"
+      ]
+    },
+    {
       "id": "host-preferences",
       "description": "Bot collaboration preferences through the allow-listed Host pair; Owner fields stay in tob-runtime-settings.",
       "scope": "Host",
