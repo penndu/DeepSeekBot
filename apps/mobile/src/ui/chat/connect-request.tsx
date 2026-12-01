@@ -117,7 +117,9 @@ export function ConnectorAccountBlock({
         </View>
         <Text variant="meta" tone="muted" style={{ flexShrink: 1 }}>
           {access === undefined
-            ? t.connector.signInDetail(asked)
+            ? account === undefined
+              ? t.connector.signInDetail(asked)
+              : t.connector.signInKnown
             : write
               ? t.connector.writeDetail
               : t.connector.readDetail}

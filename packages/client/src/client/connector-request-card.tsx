@@ -241,9 +241,11 @@ export function ConnectorRequestSubject({
         </Tag>
         <span {...stylex.props(local.wrap)}>
           {access === undefined
-            ? t('connectors.request.signInDetail', {
-                access: t(`approval.connector.${request.access}`),
-              })
+            ? request.account === undefined
+              ? t('connectors.request.signInDetail', {
+                  access: t(`approval.connector.${request.access}`),
+                })
+              : t('connectors.request.signInKnown')
             : t(`connectors.request.${access}`)}
         </span>
       </div>

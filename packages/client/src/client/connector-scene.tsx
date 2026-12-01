@@ -139,9 +139,9 @@ function EventTime({
           {until === undefined ? when.time : `${when.time} – ${until}`}
         </span>
       )}
-      {when.early === true ? (
+      {when.early === true || when.none === true ? (
         <span role="note" {...stylex.props(styles.caption, local.warning)}>
-          {t('approval.scene.early')}
+          {t(when.early === true ? 'approval.scene.early' : 'approval.scene.none')}
         </span>
       ) : null}
       {when.allDay === true ? (
