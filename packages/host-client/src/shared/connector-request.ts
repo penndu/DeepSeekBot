@@ -1,3 +1,4 @@
+import { connectorOriginLabel } from '@botharness/host-protocol/connector-request-origin';
 import { visibleInput } from './connector-action';
 
 export interface ConnectorRequestView {
@@ -80,6 +81,27 @@ export function connectorRequestLogo(request: {
   const asked = request.connectorRequest;
   if (asked === undefined || asked.service === '') return undefined;
   return asked.account === undefined && asked.name === asked.service ? undefined : asked.service;
+}
+
+const BOT_NAME_LIMIT = 64;
+
+export function connectorRequestBotName(name: string | undefined): string | undefined {
+  const label = connectorOriginLabel(name);
+  if (label === undefined) return undefined;
+  const shown = [...visibleInput(label)];
+  return shown.length <= BOT_NAME_LIMIT
+    ? shown.join('')
+    : `${shown.slice(0, BOT_NAME_LIMIT).join('').trimEnd()}…`;
+}
+
+export function connectorRequestAccess(
+  request: ConnectorRequestView,
+  found?: { provider: string; access?: 'read' | 'write' | undefined } | undefined,
+): 'read' | 'write' | undefined {
+  if (request.account !== undefined) return request.access;
+  if (found !== undefined)
+    return found.provider === 'mcp' ? (found.access ?? request.access) : request.access;
+  return request.service.startsWith('mcp_') ? undefined : request.access;
 }
 
 export function connectorRequestText(text: string): string {

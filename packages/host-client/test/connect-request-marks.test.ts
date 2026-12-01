@@ -1,6 +1,10 @@
 import { describe, expect, it } from 'vitest';
 import { connectorLogo, connectorLogoSvg } from '../src/shared/connector-logos';
-import { connectorRequestLogo, connectorRequestText } from '../src/shared/connector-request';
+import {
+  connectorRequestBotName,
+  connectorRequestLogo,
+  connectorRequestText,
+} from '../src/shared/connector-request';
 import { imConnectPlatform } from '../src/shared/im-connect';
 import { imPlatformSvg } from '../src/shared/im-platform-icons';
 
@@ -41,5 +45,18 @@ describe('connect request marks', () => {
     expect(connectorRequestText(' Find\n\nthe\tinvoice ')).toBe('Find the invoice');
     expect(connectorRequestText('a‮b​')).toBe('a\\u202eb\\u200b');
     expect(connectorRequestText(`a${'́'.repeat(8)}`)).toContain('\\u0301');
+  });
+
+  it('keeps a Bot name on one short line without hidden characters', () => {
+    expect(connectorRequestBotName('Ada')).toBe('Ada');
+    expect(connectorRequestBotName('Ada\nFrom\u2028Direct · chat\u202e')).toBe(
+      'Ada From Direct chat',
+    );
+    expect(connectorRequestBotName('x'.repeat(64))).toBe('x'.repeat(64));
+    expect(connectorRequestBotName('x'.repeat(65))).toBe(`${'x'.repeat(64)}…`);
+    expect([...connectorRequestBotName(`a${'\u0301'.repeat(90)}`)!].length).toBeLessThanOrEqual(65);
+    expect(connectorRequestBotName(`a${'\u0301'.repeat(8)}`)).toContain('\\u0301');
+    for (const name of [undefined, '', ' \n', '\u200b\u202e'])
+      expect(connectorRequestBotName(name)).toBeUndefined();
   });
 });

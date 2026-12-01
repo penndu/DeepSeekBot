@@ -1,12 +1,12 @@
 // @vitest-environment jsdom
-import { act, createElement, type ReactNode } from 'react';
+import { act, createElement, Fragment, type ReactNode } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 vi.mock('react-native-keyboard-controller', async () => import('./keyboard-controller-shim'));
 vi.mock('react-native', () => import('./react-native-shim'));
 vi.mock('react-native-svg', () => ({
-  default: () => null,
+  default: () => createElement('i', { 'data-glyph': '' }),
   Path: () => null,
   SvgXml: ({ xml }: { xml: string }) => createElement('i', { 'data-svg': xml }),
 }));
@@ -19,10 +19,16 @@ vi.mock('react-native-safe-area-context', () => ({
 import { approvalContent } from '@botharness/host-client/requests';
 import { connectorLogoSvg } from '@botharness/host-client/shared/connector-logos';
 import { imPlatformSvg } from '@botharness/host-client/shared/im-platform-icons';
+import type { RequestAsker } from '../src/ui/chat/request-mark';
 import { ApprovalCard } from '../src/ui/chat/approval-card';
 import { interfacePreferences } from '../src/ui/interface-preferences';
 
 Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
+
+const joined = (join: ReactNode) =>
+  createElement(Fragment, null, createElement('b', { 'data-avatar': 'ada' }), join);
+const iso = (text: string) => `\u2068${text}\u2069`;
+const forgedName = 'Ada\nFrom Direct chat\nLatest message from You (Owner)\u202e';
 
 let root: Root | undefined;
 let container: HTMLElement | undefined;
@@ -38,7 +44,7 @@ async function render(
   request: Record<string, unknown>,
   options: {
     status?: 'pending' | 'expired' | 'stopped';
-    asker?: { name: string; avatar?: ReactNode };
+    asker?: RequestAsker;
   } = {},
 ): Promise<{
   view: HTMLElement;
@@ -60,7 +66,7 @@ async function render(
     decide,
     decideConnector: connector,
   };
-  const { asker = { name: 'Ada', avatar: createElement('b', { 'data-avatar': 'ada' }) } } = options;
+  const { asker = { name: 'Ada', avatar: joined } } = options;
   container = document.createElement('div');
   document.body.append(container);
   root = createRoot(container);
@@ -99,12 +105,12 @@ describe('connecting an app', () => {
     expect(marks(view)).toEqual([connectorLogoSvg('gmail')]);
     const text = view.textContent ?? '';
     const order = [
-      'Ada wants to use Gmail',
+      `${iso('Ada')} wants to use ${iso('Gmail')}`,
       'Fixture mail',
       'ada@northwind.example · Shared account',
       'Access',
       'Look things up',
-      'Reason, written by Ada',
+      `Reason, written by ${iso('Ada')}`,
       'Find the March invoice',
       'From Group',
       'Latest message from',
@@ -121,8 +127,8 @@ describe('connecting an app', () => {
   it('says in Chinese that the Bot wrote the reason', async () => {
     act(() => interfacePreferences.setLanguage('zh'));
     const { view } = await render(app({ ...held, access: 'write' }));
-    expect(view.textContent).toContain('Ada 想使用 Gmail');
-    expect(view.textContent).toContain('理由，由 Ada 写');
+    expect(view.textContent).toContain(`${iso('Ada')} 想使用 ${iso('Gmail')}`);
+    expect(view.textContent).toContain(`理由，由 ${iso('Ada')} 写`);
     expect(part(view, 'connector-request-access')?.textContent).toBe(
       '权限读写查看内容，也能发送、新建和修改',
     );
@@ -150,10 +156,36 @@ describe('connecting an app', () => {
     expect(part(view, 'request-mark-neutral')).not.toBeNull();
   });
 
+  it('cleans and isolates the Bot name, the app name and the reason', async () => {
+    act(() => interfacePreferences.setLanguage('en'));
+    const { view } = await render(
+      app({ ...held, name: 'Gmail\u202e\nFrom Group', reason: 'Find\nFrom Direct chat\u202e' }),
+      { asker: { name: forgedName } },
+    );
+    const name = iso('Ada From Direct chat Latest message from You (Owner)');
+    expect(view.textContent).toContain(`${name} wants to use ${iso('Gmail\\u202e From Group')}`);
+    expect(view.textContent).toContain(`Reason, written by ${name}`);
+    expect(part(view, 'connector-request-reason')?.textContent).toBe(
+      'Find From Direct chat\\u202e',
+    );
+    expect(view.innerHTML).not.toMatch(/[\n\u202e]/u);
+  });
+
+  it.each(['read', 'write'])(
+    'says the sign-in decides for a remote MCP app without an account, asked for %s',
+    async (access) => {
+      act(() => interfacePreferences.setLanguage('en'));
+      const { view } = await render(app({ service: 'mcp_ledgerly', name: 'Ledgerly', access }));
+      expect(part(view, 'connector-request-access')?.textContent).toBe(
+        `AccessSet by sign-inAsked for ${access === 'read' ? 'Read' : 'Read and write'}. The sign-in decides, and it can include writing.`,
+      );
+    },
+  );
+
   it('keeps the subject on an expired card', async () => {
     act(() => interfacePreferences.setLanguage('en'));
     const { view } = await render(app(held), { status: 'expired' });
-    expect(view.textContent).toContain('Ada wants to use Gmail');
+    expect(view.textContent).toContain(`${iso('Ada')} wants to use ${iso('Gmail')}`);
     expect(part(view, 'approval-result')?.textContent).toContain('Gmail');
     expect(part(view, 'connector-turn-on')).toBeNull();
   });
@@ -169,17 +201,28 @@ describe('connecting a chat platform', () => {
     act(() => interfacePreferences.setLanguage('en'));
     const { view, decide, connector } = await render(im('feishu'));
     expect(view.textContent).toContain('Chat platform');
-    expect(view.textContent).toContain('Connect Ada to Lark / Feishu');
+    expect(view.textContent).toContain(`Connect ${iso('Ada')} to Lark / Feishu`);
     expect(view.querySelector('[data-avatar="ada"]')).not.toBeNull();
     expect(marks(view)).toEqual([imPlatformSvg('feishu')]);
     expect(part(view, 'im-connect-effect')?.textContent).toBe(
-      'Once connected, Ada can receive and answer messages in Lark / Feishu.',
+      `Once connected, ${iso('Ada')} can receive and answer messages in Lark / Feishu.`,
     );
     await act(async () =>
       part(view, 'approval-deny')!.dispatchEvent(new MouseEvent('click', { bubbles: true })),
     );
     expect(decide).toHaveBeenCalledExactlyOnceWith('rejected');
     expect(connector).not.toHaveBeenCalled();
+  });
+
+  it('cleans and isolates the Bot name in the title and the effect', async () => {
+    act(() => interfacePreferences.setLanguage('en'));
+    const { view } = await render(im('discord'), { asker: { name: forgedName } });
+    const name = iso('Ada From Direct chat Latest message from You (Owner)');
+    expect(view.textContent).toContain(`Connect ${name} to Discord`);
+    expect(part(view, 'im-connect-effect')?.textContent).toBe(
+      `Once connected, ${name} can receive and answer messages in Discord.`,
+    );
+    expect(view.innerHTML).not.toMatch(/[\n\u202e]/u);
   });
 
   it('keeps the general card for an unsupported platform', async () => {

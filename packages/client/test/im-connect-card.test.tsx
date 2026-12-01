@@ -133,6 +133,26 @@ it('says it in Chinese', async () => {
   }
 });
 
+it('cleans and isolates the Bot name in the title and the effect', async () => {
+  const view = await render(
+    { platform: 'discord' },
+    { bot: { slug: 'ada', displayName: 'Ada\nFrom Direct chat\u202e' } },
+  );
+  try {
+    const subject = view.container.querySelector('.bh-im-connect-subject');
+    expect(subject?.querySelector('h4')?.textContent).toBe(
+      'Connect Ada From Direct chat to Discord',
+    );
+    expect(subject?.querySelector('h4 bdi')?.textContent).toBe('Ada From Direct chat');
+    expect(subject?.querySelector('.bh-im-connect-effect bdi')?.textContent).toBe(
+      'Ada From Direct chat',
+    );
+    expect(subject?.outerHTML).not.toMatch(/[\n\u202e]/u);
+  } finally {
+    await view.dispose();
+  }
+});
+
 it('stays readable without a Bot name', async () => {
   const view = await render({ platform: 'discord' });
   try {

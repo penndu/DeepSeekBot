@@ -3,6 +3,8 @@ import { useState, type ReactElement, type Ref } from 'react';
 import type { ConnectorRequestOrigin, ConnectorSender } from '@botharness/host-protocol/wire';
 
 import {
+  connectorRequestAccess,
+  connectorRequestBotName,
   connectorRequestLogo,
   connectorRequestText,
   connectorRequestView,
@@ -19,6 +21,7 @@ import { space } from './ds/tobs.stylex.js';
 import { openSettingsSection } from './environment-settings-source.js';
 import type { ConnectorActions } from './features/connectors/bridge.js';
 import { ConnectorLogo } from './features/connectors/logos.js';
+import { IsolatedCopy } from './isolated-copy.js';
 import type { BotHarnessTranslate } from './locale.js';
 import { useMountedResource } from './mounted-resource.js';
 import type { ToolApprovalRequestCard } from './store.js';
@@ -146,7 +149,7 @@ function ConnectorAccount({
 export function ConnectorRequestSubject({
   request,
   source,
-  bot,
+  bot: botName,
   live,
   actions,
   onReady,
@@ -160,7 +163,11 @@ export function ConnectorRequestSubject({
   onReady: (ready: boolean) => void;
   t: BotHarnessTranslate;
 }): ReactElement {
-  const [found, setFound] = useState<Account | undefined>();
+  const [found, setFound] = useState<
+    (Account & { provider: string; access?: 'read' | 'write' | undefined }) | undefined
+  >();
+  const bot = connectorRequestBotName(botName);
+  const access = connectorRequestAccess(request, found);
   const account = request.account ?? found;
   const watch = useMountedResource<HTMLDivElement>(() => {
     if (request.account !== undefined || !live || actions.connectors === undefined) return;
@@ -181,6 +188,8 @@ export function ConnectorRequestSubject({
                   label: only.label,
                   ...(only.identity === undefined ? {} : { identity: only.identity }),
                   holder: 'shared',
+                  provider: only.provider,
+                  access: only.access,
                 },
           );
           onReady(only !== undefined);
@@ -197,11 +206,7 @@ export function ConnectorRequestSubject({
   }, [actions, live, request.account, request.service]);
   const logo = connectorRequestLogo(source);
   const name =
-    request.name === ''
-      ? t('approval.category.connector')
-      : logo === undefined
-        ? connectorRequestText(request.name)
-        : request.name;
+    request.name === '' ? t('approval.category.connector') : connectorRequestText(request.name);
   return (
     <div ref={watch} {...hooked('bh-request-summary', styles.group)} data-connector-request="">
       <div {...stylex.props(local.head)}>
@@ -212,28 +217,47 @@ export function ConnectorRequestSubject({
         )}
         <div {...stylex.props(local.who)}>
           <h4 {...hooked('bh-tool-approval-sentence', styles.prompt, local.title)}>
-            {bot === undefined
-              ? t('approval.connector.use', { name })
-              : t('connectors.request.use', { bot, name })}
+            {bot === undefined ? (
+              <IsolatedCopy
+                copy={(slot) => t('approval.connector.use', { name: slot })}
+                values={[name]}
+              />
+            ) : (
+              <IsolatedCopy
+                copy={(slot, app) => t('connectors.request.use', { bot: slot, name: app })}
+                values={[bot, name]}
+              />
+            )}
           </h4>
           <ConnectorAccount account={account} t={t} />
         </div>
       </div>
       <div {...hooked('bh-connector-access', styles.caption, local.line)}>
         <span>{t('connectors.request.access')}</span>
-        <Tag tone={request.access === 'write' ? 'warning' : 'neutral'}>
-          {t(request.access === 'write' ? 'approval.connector.write' : 'approval.connector.read')}
+        <Tag tone={access === 'read' ? 'neutral' : 'warning'}>
+          {access === undefined
+            ? t('connectors.request.signIn')
+            : t(`approval.connector.${access}`)}
         </Tag>
-        <span>
-          {t(request.access === 'write' ? 'connectors.request.write' : 'connectors.request.read')}
+        <span {...stylex.props(local.wrap)}>
+          {access === undefined
+            ? t('connectors.request.signInDetail', {
+                access: t(`approval.connector.${request.access}`),
+              })
+            : t(`connectors.request.${access}`)}
         </span>
       </div>
       {request.reason === '' ? null : (
         <figure {...stylex.props(local.reason)}>
           <figcaption {...stylex.props(styles.caption)}>
-            {bot === undefined
-              ? t('connectors.request.reasonUnnamed')
-              : t('connectors.request.reason', { bot })}
+            {bot === undefined ? (
+              t('connectors.request.reasonUnnamed')
+            ) : (
+              <IsolatedCopy
+                copy={(slot) => t('connectors.request.reason', { bot: slot })}
+                values={[bot]}
+              />
+            )}
           </figcaption>
           <blockquote {...hooked('bh-connector-request-reason', styles.preview, local.quote)}>
             {connectorRequestText(request.reason)}

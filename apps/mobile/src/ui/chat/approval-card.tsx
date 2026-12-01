@@ -46,6 +46,7 @@ import {
   ConnectorSourceBlock,
   ImConnectBlock,
   connectorRequestName,
+  requestBotName,
 } from './connect-request';
 import type { RequestAsker } from './request-mark';
 import { FileDiff } from './approval-diff';
@@ -94,8 +95,7 @@ function requestLabel(request: ApprovalContent): string {
   if (request.connectorAction !== undefined)
     return connectorActionSentence(request.connectorAction);
   const connector = connectorRequestView(request);
-  if (connector !== undefined && connector.name !== '')
-    return connectorRequestName(connector, request);
+  if (connector !== undefined && connector.name !== '') return connectorRequestName(connector);
   const platform = imConnectPlatform(request.toolName, request.input);
   if (platform !== undefined) return t.imApps.platform(platform);
   const command = approvalCommand(request.toolName, request.input);
@@ -245,7 +245,7 @@ function ApprovalCardContent({
         : t.connector.category;
   const title =
     platform !== undefined
-      ? t.chatPlatform.join(asker?.name, t.imApps.platform(platform))
+      ? t.chatPlatform.join(requestBotName(asker), t.imApps.platform(platform))
       : action === undefined
         ? t.runTool(tool)
         : connectorActionSentence(action);
@@ -398,9 +398,9 @@ function ApprovalCardContent({
   );
   const connector = connectorRequestView(request);
   if (connector !== undefined) {
-    const name =
-      connector.name === '' ? t.connector.category : connectorRequestName(connector, request);
+    const name = connector.name === '' ? t.connector.category : connectorRequestName(connector);
     const account = connector.account;
+    const bot = requestBotName(asker);
     const decideConnector = (choice: ConnectorRequestChoice) => {
       setPendingChoice(choice);
       void decide(choice === 'deny' ? 'rejected' : 'allowed-once', undefined, false, choice);
@@ -417,7 +417,7 @@ function ApprovalCardContent({
           {...(actionable
             ? { status: expiryLabel(live?.expiresAt, Date.now()) ?? t.needsYou }
             : {})}
-          title={asker === undefined ? t.connector.use(name) : t.connector.asks(asker.name, name)}
+          title={bot === undefined ? t.connector.use(name) : t.connector.asks(bot, name)}
           focused={focused}
           wide={wide}
           {...(phase.kind === 'failed'

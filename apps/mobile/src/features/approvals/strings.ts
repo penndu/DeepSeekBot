@@ -173,6 +173,9 @@ export const en = {
     onceDetail: (access: string) => `Just this once · ${access}`,
     asks: (bot: string, name: string) => `${bot} wants to use ${name}`,
     noAccount: 'No account connected yet',
+    signIn: 'Set by sign-in',
+    signInDetail: (access: string) =>
+      `Asked for ${access}. The sign-in decides, and it can include writing.`,
     readDetail: 'Look things up',
     writeDetail: 'Look things up, send, create and change',
     reasonBy: (bot: string | undefined) => `Reason, written by ${bot ?? 'the Bot'}`,
@@ -421,6 +424,8 @@ export const zh: typeof en = {
     onceDetail: (access: string) => `仅这一次 · ${access}`,
     asks: (bot: string, name: string) => `${bot} 想使用 ${name}`,
     noAccount: '还没有连接账号',
+    signIn: '由登录决定',
+    signInDetail: (access: string) => `请求的是${access}，实际以登录时的授权为准，可能包含写入。`,
     readDetail: '查看内容',
     writeDetail: '查看内容，也能发送、新建和修改',
     reasonBy: (bot: string | undefined) => `理由，由 ${bot ?? 'Bot'} 写`,

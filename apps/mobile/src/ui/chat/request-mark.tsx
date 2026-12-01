@@ -14,7 +14,7 @@ const JOIN = 20;
 
 export interface RequestAsker {
   name: string;
-  avatar?: ReactNode;
+  avatar?(join: ReactNode): ReactNode;
 }
 
 export function useMarkSize(): number {
@@ -77,7 +77,13 @@ export function PlatformMark({ platform }: { platform: string }) {
   );
 }
 
-export function JoinedMarks({ platform, avatar }: { platform: string; avatar: ReactNode }) {
+export function JoinedMarks({
+  platform,
+  avatar,
+}: {
+  platform: string;
+  avatar: RequestAsker['avatar'];
+}) {
   const theme = useDesignTheme();
   return (
     <View
@@ -91,10 +97,7 @@ export function JoinedMarks({ platform, avatar }: { platform: string; avatar: Re
         gap: space.x4,
       }}
     >
-      {avatar}
-      {avatar === undefined ? null : (
-        <LinkIcon color={theme.color.muted} size={JOIN * theme.fontScale} />
-      )}
+      {avatar?.(<LinkIcon color={theme.color.muted} size={JOIN * theme.fontScale} />)}
       <PlatformMark platform={platform} />
     </View>
   );

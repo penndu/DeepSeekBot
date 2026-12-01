@@ -1,6 +1,7 @@
 import * as stylex from '@stylexjs/stylex';
 import type { ReactElement } from 'react';
 import { svgImage } from '@botharness/host-client/shared/connector-logos';
+import { connectorRequestBotName } from '@botharness/host-client/shared/connector-request';
 import type { ImConnectPlatform } from '@botharness/host-client/shared/im-connect';
 import { imPlatformSvg } from '@botharness/host-client/shared/im-platform-icons';
 
@@ -12,6 +13,7 @@ import { hooked } from './ds/hooked.js';
 import { Icon } from './ds/icon.js';
 import { requestCardStyles as styles } from './ds/request-card.js';
 import { ink, space } from './ds/tobs.stylex.js';
+import { IsolatedCopy } from './isolated-copy.js';
 import type { BotHarnessTranslate } from './locale.js';
 import type { BotSummary } from './store.js';
 
@@ -52,6 +54,7 @@ export function ImConnectSubject({
 }): ReactElement {
   const svg = imPlatformSvg(platform);
   const name = externalPlatformLabel(platform, t);
+  const botName = connectorRequestBotName(bot?.displayName);
   return (
     <div {...hooked('bh-im-connect-subject', styles.group, local.subject)}>
       <span aria-hidden="true" {...stylex.props(local.pair)}>
@@ -60,7 +63,7 @@ export function ImConnectSubject({
         ) : (
           <PersonaBotAvatar
             personaBotId={bot.slug}
-            name={bot.displayName}
+            name={botName ?? bot.slug}
             src={bot.avatar}
             appearance={bot.appearance}
             avatarSeed={bot.avatarSeed}
@@ -89,16 +92,26 @@ export function ImConnectSubject({
           onClick={onToggle}
         >
           <span {...hooked('bh-tool-approval-sentence', styles.prompt)}>
-            {bot === undefined
-              ? t('appSetup.requestPlatform', { platform: name })
-              : t('appSetup.join', { bot: bot.displayName, platform: name })}
+            {botName === undefined ? (
+              t('appSetup.requestPlatform', { platform: name })
+            ) : (
+              <IsolatedCopy
+                copy={(slot) => t('appSetup.join', { bot: slot, platform: name })}
+                values={[botName]}
+              />
+            )}
           </span>
         </Button>
       </h4>
       <span {...hooked('bh-im-connect-effect', styles.caption)}>
-        {bot === undefined
-          ? t('appSetup.joinEffectUnnamed', { platform: name })
-          : t('appSetup.joinEffect', { bot: bot.displayName, platform: name })}
+        {botName === undefined ? (
+          t('appSetup.joinEffectUnnamed', { platform: name })
+        ) : (
+          <IsolatedCopy
+            copy={(slot) => t('appSetup.joinEffect', { bot: slot, platform: name })}
+            values={[botName]}
+          />
+        )}
       </span>
     </div>
   );

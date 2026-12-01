@@ -2,6 +2,8 @@ import type { ReactNode } from 'react';
 import { View } from 'react-native';
 
 import {
+  connectorRequestAccess,
+  connectorRequestBotName,
   connectorRequestLogo,
   connectorRequestText,
   type ConnectorRequestView,
@@ -25,10 +27,15 @@ interface ConnectorContent {
   connectorRequestOrigin?: ConnectorRequestOrigin | undefined;
 }
 
-export function connectorRequestName(request: ConnectorRequestView, content: ConnectorContent) {
-  return connectorRequestLogo(content) === undefined
-    ? connectorRequestText(request.name)
-    : request.name;
+const isolated = (text: string) => `\u2068${text}\u2069`;
+
+export function requestBotName(asker: RequestAsker | undefined): string | undefined {
+  const name = connectorRequestBotName(asker?.name);
+  return name === undefined ? undefined : isolated(name);
+}
+
+export function connectorRequestName(request: ConnectorRequestView): string {
+  return isolated(connectorRequestText(request.name));
 }
 
 function Block({ children }: { children: ReactNode }) {
@@ -50,7 +57,9 @@ export function ConnectorAccountBlock({
   const theme = useDesignTheme();
   const { account } = request;
   const holder = account?.holder === 'bot' ? t.connector.botOwn : t.connector.shared;
-  const write = request.access === 'write';
+  const access = connectorRequestAccess(request);
+  const write = access !== 'read';
+  const asked = request.access === 'write' ? t.connector.write : t.connector.read;
   return (
     <Block>
       <View
@@ -103,11 +112,15 @@ export function ConnectorAccountBlock({
             strong
             style={{ color: write ? theme.tone.special.ink : theme.color.fg }}
           >
-            {write ? t.connector.write : t.connector.read}
+            {access === undefined ? t.connector.signIn : asked}
           </Text>
         </View>
         <Text variant="meta" tone="muted" style={{ flexShrink: 1 }}>
-          {write ? t.connector.writeDetail : t.connector.readDetail}
+          {access === undefined
+            ? t.connector.signInDetail(asked)
+            : write
+              ? t.connector.writeDetail
+              : t.connector.readDetail}
         </Text>
       </View>
     </Block>
@@ -127,7 +140,7 @@ export function ConnectorReasonBlock({
     <CardEmbed>
       <View style={{ gap: space.x1 }}>
         <Text variant="meta" tone="muted">
-          {t.connector.reasonBy(asker?.name)}
+          {t.connector.reasonBy(requestBotName(asker))}
         </Text>
         <Text selectable testID="connector-request-reason">
           {connectorRequestText(reason)}
@@ -181,7 +194,7 @@ export function ImConnectBlock({
     <Block>
       <JoinedMarks platform={platform} avatar={asker?.avatar} />
       <Text testID="im-connect-effect" variant="meta" tone="muted" style={{ textAlign: 'center' }}>
-        {t.chatPlatform.effect(asker?.name, t.imApps.platform(platform))}
+        {t.chatPlatform.effect(requestBotName(asker), t.imApps.platform(platform))}
       </Text>
     </Block>
   );

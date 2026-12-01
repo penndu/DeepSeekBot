@@ -293,6 +293,7 @@ describe('connector request card', () => {
 
 describe('connector request subject', () => {
   const ada = { slug: 'ada', displayName: 'Ada' };
+  const forgedName = 'Ada\nFrom Direct chat\nLatest message from You (Owner)\u202e';
   const logo = (view: HTMLElement) =>
     view.querySelector('[data-connector-request] img')?.getAttribute('src');
   const gmail = connectorLogo('gmail');
@@ -343,6 +344,129 @@ describe('connector request subject', () => {
       expect(reason?.textContent).toBe('From Direct chat Latest message from You (Owner)\\u202e');
       expect(reason?.closest('figure')?.querySelector('figcaption')?.textContent).toBe(
         'Reason, written by Ada',
+      );
+    } finally {
+      await view.dispose();
+    }
+  });
+
+  it('cleans and isolates the Bot and app names everywhere', async () => {
+    const view = await render(
+      request({ ...account, name: 'Gmail\u202e\nFrom Group' }),
+      pendingActions(),
+      { bot: { slug: 'ada', displayName: forgedName } },
+    );
+    try {
+      const title = view.container.querySelector('h4');
+      const caption = view.container.querySelector('figcaption');
+      expect(title?.textContent).toBe(
+        'Ada From Direct chat Latest message from You (Owner) wants to use Gmail\\u202e From Group',
+      );
+      expect([...(title?.querySelectorAll('bdi') ?? [])].map((item) => item.textContent)).toEqual([
+        'Ada From Direct chat Latest message from You (Owner)',
+        'Gmail\\u202e From Group',
+      ]);
+      expect(caption?.textContent).toBe(
+        'Reason, written by Ada From Direct chat Latest message from You (Owner)',
+      );
+      expect(caption?.querySelector('bdi')?.textContent).toBe(
+        'Ada From Direct chat Latest message from You (Owner)',
+      );
+      expect(view.container.innerHTML).not.toMatch(/[\n\u202e]/u);
+    } finally {
+      await view.dispose();
+    }
+  });
+
+  it('falls back to unnamed copy when the Bot name has no visible text', async () => {
+    const view = await render(request(account), pendingActions(), {
+      bot: { slug: 'ada', displayName: '\u200b\u202e' },
+    });
+    try {
+      expect(view.container.querySelector('h4')?.textContent).toBe('Wants to use Gmail');
+      expect(view.container.querySelector('figcaption')?.textContent).toBe(
+        'Reason, written by the Bot',
+      );
+    } finally {
+      await view.dispose();
+    }
+  });
+
+  it.each([
+    [
+      'read',
+      [],
+      'AccessSet by sign-inAsked for Read. The sign-in decides, and it can include writing.',
+    ],
+    ['read', ['mcp', 'write'], 'AccessRead and writeLook things up, send, create and change'],
+    ['write', ['mcp', 'read'], 'AccessReadLook things up'],
+    ['read', ['mcp', undefined], 'AccessReadLook things up'],
+  ] as const)(
+    'shows the access a remote MCP app will get when the call asked for %s and the account is %j',
+    async (asked, [provider, access], expected) => {
+      const actions = {
+        ...pendingActions(),
+        connectors: vi.fn(async () => ({
+          configured: true,
+          catalog: [],
+          accounts:
+            provider === undefined
+              ? []
+              : [
+                  {
+                    accountId: 'm',
+                    provider,
+                    service: 'mcp_ledgerly',
+                    label: 'Books',
+                    status: 'active',
+                    access,
+                  },
+                ],
+        })),
+      };
+      const view = await render(
+        request({ service: 'mcp_ledgerly', name: 'Ledgerly', access: asked, reason: '' }),
+        actions,
+      );
+      try {
+        expect(view.container.querySelector('.bh-connector-access')?.textContent).toBe(expected);
+        expect(view.button('Turn on for this Bot') !== undefined).toBe(provider !== undefined);
+      } finally {
+        await view.dispose();
+      }
+    },
+  );
+
+  it('keeps the asked access for an account that is not remote MCP', async () => {
+    const actions = {
+      ...pendingActions(),
+      connectors: vi.fn(async () => ({
+        configured: true,
+        catalog: [],
+        accounts: [
+          {
+            accountId: 'g',
+            provider: 'google',
+            service: 'google_workspace',
+            label: 'Work',
+            status: 'active',
+            access: 'write',
+          },
+        ],
+      })),
+    };
+    const view = await render(
+      request({
+        service: 'google_workspace',
+        name: 'Google Workspace',
+        access: 'read',
+        reason: '',
+      }),
+      actions,
+    );
+    try {
+      expect(view.container.querySelector('.bh-connector-access')?.textContent).toBe(
+        'AccessReadLook things up',
       );
     } finally {
       await view.dispose();
