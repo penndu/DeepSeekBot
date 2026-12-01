@@ -103,6 +103,8 @@ export const zh = {
   'modelProviders.signedIn': '已登录',
   'modelProviders.signedOut': '未登录',
   'modelProviders.signInFailed': '登录未开始，再试一次。',
+  'modelProviders.secretsBlocked':
+    '这条连接没有端到端加密，不能登录或修改密钥。在那台 Host 上操作，或换一条加密的连接。',
   'modelProviders.subscriptions': '订阅',
   'modelProviders.template': '模板',
   'modelProviders.unavailable': '不可用',
@@ -239,6 +241,8 @@ export const en = {
   'modelProviders.signedIn': 'Signed in',
   'modelProviders.signedOut': 'Signed out',
   'modelProviders.signInFailed': 'Couldn’t start sign-in. Try again.',
+  'modelProviders.secretsBlocked':
+    'This connection is not end-to-end encrypted, so you can’t sign in or change keys here. Use that Host, or an encrypted connection.',
   'modelProviders.subscriptions': 'Subscriptions',
   'modelProviders.template': 'Template',
   'modelProviders.unavailable': 'Unavailable',

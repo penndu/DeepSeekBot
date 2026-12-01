@@ -9,18 +9,15 @@ import { useRef, useState, useSyncExternalStore, type ReactElement } from 'react
 import * as stylex from '@stylexjs/stylex';
 
 import type { RemoteHost, RemoteConversationTarget } from './remote-hosts.js';
-import { ALL_HOSTS, remoteHosts, THIS_HOST } from './remote-hosts.js';
+import { remoteHosts, THIS_HOST } from './remote-hosts.js';
 import { UnreadCount } from './unread-count.js';
 import { HostLookSettings } from './host-look-settings.js';
 import { readQrImage } from './qr-image.js';
-import { openHostSettings } from './environment-settings-source.js';
 import { ChannelSidebarIcon } from './channel-sidebar-icon.js';
 import { RemoteAvatar } from './remote-avatar.js';
-import { ConfirmDialog, FormDialog } from './ds/form-dialog.js';
-import { PointerMenu, type MenuPoint } from './ds/pointer-menu.js';
+import { FormDialog } from './ds/form-dialog.js';
 import { TextField } from './ds/field.js';
-import { Tooltip } from './ds/tooltip.js';
-import { border, color, radius, size, space, text } from './ds/tokens.stylex.js';
+import { space } from './ds/tokens.stylex.js';
 import type { BotHarnessKey, BotHarnessTranslate } from './locale.js';
 import { useThisHost, getThisHost } from './this-host.js';
 import { useMountedResource } from './mounted-resource.js';
@@ -41,78 +38,11 @@ import type { TeamSignInTarget } from '@botharness/host-client/team-sign-in';
 export { useThisHost } from './this-host.js';
 import { HostGlyph } from './host-glyph.js';
 export { HostGlyph } from './host-glyph.js';
-import {
-  DEFAULT_HOST_LOOK,
-  shownHostName,
-  type HostLook,
-} from '@botharness/host-client/ui/design/host-look';
+import { DEFAULT_HOST_LOOK } from '@botharness/host-client/ui/design/host-look';
 import { hostLooks, unusedHostLook, useHostLook, useHostName } from './host-looks.js';
 
-const focusRing = {
-  default: 'none',
-  ':focus-visible': `${border.focus} solid ${color.accent}`,
-};
-
 const styles = stylex.create({
-  strip: {
-    display: 'flex',
-    alignItems: 'center',
-    gap: space.x1,
-    minWidth: 0,
-    overflowX: 'auto',
-    scrollbarWidth: 'none',
-    paddingBlock: space.x2,
-    paddingInline: space.x3,
-  },
-  tab: {
-    position: 'relative',
-    display: 'inline-flex',
-    alignItems: 'center',
-    justifyContent: 'center',
-    flexShrink: 0,
-    width: size.icon,
-    height: size.icon,
-    padding: 0,
-    borderWidth: 0,
-    borderStyle: 'none',
-    borderRadius: radius.sm,
-    backgroundColor: { default: 'transparent', ':hover': color.hover },
-    color: { default: color.subtle, ':hover': color.fg },
-    fontFamily: 'inherit',
-    cursor: 'pointer',
-    outline: focusRing,
-    outlineOffset: '-2px',
-  },
-  selected: {
-    backgroundColor: { default: color.selected, ':hover': color.selected },
-    color: { default: color.fg, ':hover': color.fg },
-  },
-  offline: { filter: 'grayscale(1)', opacity: 0.5 },
-  badge: {
-    position: 'absolute',
-    top: 0,
-    insetInlineEnd: 0,
-    minWidth: text.metaLine,
-    height: text.metaLine,
-    paddingInline: space.x1,
-    boxSizing: 'border-box',
-    borderRadius: radius.round,
-    backgroundColor: color.accent,
-    color: color.onAccent,
-    fontSize: text.metaSize,
-    lineHeight: text.metaLine,
-    fontWeight: text.strong,
-    textAlign: 'center',
-  },
   entry: { display: 'flex', flexDirection: 'column', gap: space.x3 },
-  status: {
-    margin: 0,
-    paddingBlock: space.x2,
-    paddingInline: space.x3,
-    color: color.subtle,
-    fontSize: text.metaSize,
-    lineHeight: text.metaLine,
-  },
 });
 
 export function useRemoteHosts() {
@@ -127,208 +57,6 @@ export function HostMark({ hostId }: { hostId?: string | undefined }): ReactElem
     <span className="bh-muted-mark" data-remote-host-mark={hostId ?? 'local'}>
       <HostGlyph look={look} size={12} />
     </span>
-  );
-}
-
-function online(remote: RemoteHost): boolean {
-  return remote.snapshot.connection.status === 'connected';
-}
-
-function unreadCount(remote: RemoteHost): number {
-  if (remote.inbox.status !== 'ready') return 0;
-  return Object.values(remote.inbox.unread ?? {}).reduce((sum, count) => sum + count, 0);
-}
-
-function HostTab({
-  id,
-  label,
-  look,
-  selected,
-  offline,
-  unread,
-  onMenu,
-}: {
-  id: string;
-  label: string;
-  look: HostLook | undefined;
-  selected: boolean;
-  offline: boolean;
-  unread: number;
-  onMenu?: ((point: MenuPoint) => void) | undefined;
-}): ReactElement {
-  return (
-    <Tooltip label={label} side="bottom" delayMs={300}>
-      <button
-        type="button"
-        role="tab"
-        aria-selected={selected}
-        aria-label={label}
-        data-host-tab={id}
-        {...stylex.props(styles.tab, selected && styles.selected, offline && styles.offline)}
-        onClick={() => remoteHosts().select(id)}
-        onContextMenu={(event) => {
-          if (onMenu === undefined) return;
-          event.preventDefault();
-          onMenu({ x: event.clientX, y: event.clientY });
-        }}
-      >
-        {look === undefined ? (
-          <ChannelSidebarIcon name="messages-square" />
-        ) : (
-          <HostGlyph look={look} />
-        )}
-        {unread > 0 ? (
-          <span aria-hidden="true" {...stylex.props(styles.badge)}>
-            {unread > 99 ? '99+' : unread}
-          </span>
-        ) : null}
-      </button>
-    </Tooltip>
-  );
-}
-
-function RemoteHostTab({
-  remote,
-  selected,
-  onMenu,
-  t,
-}: {
-  remote: RemoteHost;
-  selected: boolean;
-  onMenu: (point: MenuPoint) => void;
-  t: BotHarnessTranslate;
-}) {
-  const look = useHostLook(remote.host.hostId);
-  const name = shownHostName(look, remote.host.hostName);
-  const unread = unreadCount(remote);
-  return (
-    <HostTab
-      id={remote.host.hostId}
-      label={
-        !online(remote)
-          ? t('remoteHosts.offline', { name })
-          : unread > 0
-            ? t('remoteHosts.unreadNamed', { name, count: unread })
-            : name
-      }
-      look={look}
-      selected={selected}
-      offline={!online(remote)}
-      unread={unread}
-      onMenu={onMenu}
-    />
-  );
-}
-
-export function HostTabs({ t }: { t: BotHarnessTranslate }): ReactElement | null {
-  const sources = remoteHosts();
-  const snapshot = useRemoteHosts();
-  const thisHost = useThisHost();
-  const localLook = useHostLook(thisHost.id ?? THIS_HOST);
-  const [menu, setMenu] = useState<{ hostId: string; point: MenuPoint } | undefined>(undefined);
-  const [removing, setRemoving] = useState<RemoteHost | undefined>(undefined);
-  const proxy = useRef<HTMLSpanElement | null>(null);
-
-  const thisId = thisHost.id ?? THIS_HOST;
-  const thisName = shownHostName(localLook, thisHost.name ?? t('remoteHosts.this'));
-  const selectedRemote = snapshot.hosts.find((remote) => remote.host.hostId === snapshot.tab);
-  const menuRemote = snapshot.hosts.find((remote) => remote.host.hostId === menu?.hostId);
-  const selectedName = useHostName(
-    selectedRemote?.host.hostId,
-    selectedRemote?.host.hostName ?? '',
-  );
-  const removingName = useHostName(removing?.host.hostId, removing?.host.hostName ?? '');
-  if (snapshot.hosts.length === 0) return null;
-  return (
-    <>
-      <div
-        role="tablist"
-        aria-label={t('remoteHosts.tabs')}
-        {...stylex.props(styles.strip)}
-        data-host-tabs=""
-      >
-        <HostTab
-          id={ALL_HOSTS}
-          label={t('remoteHosts.all')}
-          look={undefined}
-          selected={snapshot.tab === ALL_HOSTS}
-          offline={false}
-          unread={0}
-        />
-        <HostTab
-          id={THIS_HOST}
-          label={t('remoteHosts.thisNamed', { name: thisName })}
-          look={localLook}
-          selected={snapshot.tab === THIS_HOST}
-          offline={false}
-          unread={0}
-          onMenu={(point) => setMenu({ hostId: thisId, point })}
-        />
-        {snapshot.hosts.map((remote) => (
-          <RemoteHostTab
-            key={remote.host.hostId}
-            remote={remote}
-            selected={snapshot.tab === remote.host.hostId}
-            onMenu={(point) => setMenu({ hostId: remote.host.hostId, point })}
-            t={t}
-          />
-        ))}
-      </div>
-      {selectedRemote !== undefined && !online(selectedRemote) ? (
-        <p role="status" {...stylex.props(styles.status)}>
-          {selectedRemote.snapshot.connection.status === 'refused'
-            ? t('remoteHosts.refused', { name: selectedName })
-            : t('remoteHosts.offline', { name: selectedName })}
-        </p>
-      ) : null}
-      {menu === undefined ? null : (
-        <span hidden>
-          <PointerMenu
-            point={menu.point}
-            dense
-            autoFocus
-            anchor={<span ref={proxy} aria-hidden="true" />}
-            items={[
-              { id: 'settings', label: t('remoteHosts.settings') },
-              ...(menuRemote === undefined
-                ? []
-                : [
-                    {
-                      id: 'remove',
-                      label: t('remoteHosts.remove.confirm'),
-                      danger: true,
-                    },
-                  ]),
-            ]}
-            onSelect={(id) => {
-              setMenu(undefined);
-              if (id === 'settings' && (menuRemote !== undefined || menu.hostId === thisId))
-                openHostSettings(
-                  menuRemote && {
-                    hostId: menuRemote.host.hostId,
-                    hostName: menuRemote.host.hostName,
-                  },
-                );
-              if (id === 'remove' && menuRemote !== undefined) setRemoving(menuRemote);
-            }}
-            onClose={() => setMenu(undefined)}
-          />
-        </span>
-      )}
-      {removing === undefined ? null : (
-        <ConfirmDialog
-          title={t('remoteHosts.remove.title', { name: removingName })}
-          description={t('remoteHosts.remove.description')}
-          labels={{ close: t('common.close'), cancel: t('common.cancel') }}
-          confirmLabel={t('remoteHosts.remove.confirm')}
-          onCancel={() => setRemoving(undefined)}
-          onConfirm={() => {
-            void sources.remove(removing.host.hostId);
-            setRemoving(undefined);
-          }}
-        />
-      )}
-    </>
   );
 }
 
