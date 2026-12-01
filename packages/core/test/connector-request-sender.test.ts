@@ -2,9 +2,11 @@ import { ToolCallId, type GenerateOptions } from '@deepseek-ai/dsh-llm';
 import { SessionId } from '@deepseek-ai/dsh-session';
 import { expect, it, vi } from 'vitest';
 import { attachOperationalModule } from '../src/database/owner.js';
+import { createConnectorSources } from '../src/features/approvals/connector-request-source.js';
 import { humanContext, OWNER_HUMAN_CONTEXT as owner } from '../src/humans/context.js';
 import type { ExternalSource } from '../src/messaging/inbound.js';
 import { createCore, type BotHarnessCore } from '../src/plugin.js';
+import { turnShown } from '../src/runtime/turn-sources.js';
 import { commitOwnerTransfer } from '../src/team/member-lifecycle.js';
 import { fixture, ownerCard, requestedOrigin, type Fixture } from './connector-request-fixture.js';
 import { deferred } from './deferred.js';
@@ -385,6 +387,72 @@ it('counts a person who answered a question during the turn', async () => {
   }
 });
 
+it('does not count the Bot own message as another writer', async () => {
+  const { core, model } = await fixture();
+  const { group, say } = team(core);
+  await core.channels.appendMessage(owner, group.id, {
+    id: 'own',
+    at: new Date().toISOString(),
+    author: { kind: 'bot', slug: 'ada' },
+    body: 'Earlier answer',
+    botCausation: {
+      rootSourceEventId: 'fixture-root',
+      parentSourceEventId: 'fixture-root',
+      hop: 1,
+    },
+  });
+  model.calls.unshift(() => ({
+    id: 'look',
+    name: 'channel_read',
+    args: { channel_id: group.id, message_id: 'own' },
+  }));
+  try {
+    await say('owner', 'asked');
+    expect(requestedOrigin(core, await ownerCard(core))).toEqual({
+      kind: 'group',
+      name: 'Group',
+      sender: { kind: 'owner' },
+    });
+  } finally {
+    await core.runtime.stopBot?.('ada');
+  }
+});
+
+it.each([false, true])('reads a turn steered to another Channel: %s', async (steered) => {
+  const { core } = await fixture();
+  const { group, post } = team(core);
+  await post('owner', 'asked');
+  const database = attachOperationalModule(core.operationalDatabase, 'channels');
+  const source = database.read((db) =>
+    db.prepare("SELECT source_event_id AS id FROM source_events WHERE message_id = 'asked'").get(),
+  );
+  const asked = String(source?.['id']);
+  const read = createConnectorSources({
+    channels: core.channels,
+    database,
+    externalMessaging: undefined,
+    team: core.team,
+  })(
+    'ada',
+    {
+      sessionId: 'session',
+      eventIds: new Set([asked]),
+      acceptedEventIds: new Set([asked]),
+      readAdmissions: new Set(),
+      shown: turnShown(),
+      revisited: false,
+      inboundChannelId: group.id,
+      steeredChannelIds: new Set(steered ? ['elsewhere'] : []),
+      memoryObservation: 'source-event',
+    },
+    owner,
+  );
+  expect(read.display).toEqual(
+    steered ? { kind: 'ambiguous' } : { kind: 'group', name: 'Group', sender: { kind: 'owner' } },
+  );
+  expect(read.reply?.sourceEventId).toBe(steered ? undefined : asked);
+});
+
 type SourceEvent = ExternalSource['event'];
 it.each([
   { second: {}, origin: { kind: 'external', sender: { kind: 'outside' } } },
@@ -443,6 +511,44 @@ it.each([
     }
   },
 );
+
+it('claims neither conversation nor sender when one Lark message is unreadable', async () => {
+  const { core, model } = await fixture();
+  const lark = await connectLarkApprovalFixture(core, { ordinaryRole: true, recordReplies: true });
+  const entered = deferred<void>();
+  const proceed = deferred<void>();
+  model.beforeCall = () => {
+    entered.resolve();
+    return proceed.promise;
+  };
+  try {
+    await lark.text('First message');
+    await entered.promise;
+    const sessionId = core.runtime.currentOrchestratorSessionId?.('ada');
+    if (!sessionId) throw new Error('Missing live Session');
+    const earlier = core.runtime.turnSourceEventIds?.('ada', sessionId) ?? [];
+    await lark.text('Second message');
+    await vi.waitFor(() =>
+      expect(core.runtime.turnSourceEventIds?.('ada', sessionId)?.length).toBeGreaterThan(
+        earlier.length,
+      ),
+    );
+    const { inbound } = core.externalMessaging;
+    const read = inbound.readShared.bind(inbound);
+    vi.spyOn(inbound, 'readShared').mockImplementation((botSlug, id) => {
+      if (!earlier.includes(id)) throw new Error('Fixture source is unavailable');
+      return read(botSlug, id);
+    });
+    proceed.resolve();
+    const card = await ownerCard(core);
+    expect(requestedOrigin(core, card)).toEqual({ kind: 'unknown' });
+    expect(core.runtime.toolApprovalOrigin?.(query(card.sessionId))?.replyToOrigin).toBe(undefined);
+    expect(lark.replies).not.toHaveBeenCalled();
+  } finally {
+    proceed.resolve();
+    await core.runtime.stopBot?.('ada');
+  }
+});
 
 it('marks a Lark group as a conversation that others share', async () => {
   const { core } = await fixture();

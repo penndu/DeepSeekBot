@@ -3,7 +3,8 @@ import type { ConnectorRequestOrigin, ConnectorSender } from './wire.js';
 
 const BREAK = /[\p{Cc}\p{Zl}\p{Zp}]/gu;
 const INVISIBLE = new RegExp(INVISIBLE_CHARACTER, 'gu');
-const SEPARATOR = /[|¦·ǀǁ·ᐧ᛫‖•-․‧⁃⁌⁍∙∣∥⋅⏐─-┃▪▫○●◦❘-❚⦁⸱⸳・ꞏ｜･￨\u{10101}]/gu;
+const SEPARATOR =
+  /[|\u00a6\u00b7\u01c0\u01c1\u0387\u1427\u16eb\u2016\u2022-\u2024\u2027\u2043\u204c\u204d\u2219\u2223\u2225\u22c5\u23d0\u2500-\u2503\u25aa\u25ab\u25cb\u25cf\u25e6\u2758-\u275a\u2981\u2e31\u2e33\u30fb\ua78f\uff5c\uff65\uffe8\u{10101}]/gu;
 const USERNAME = /^[a-z0-9][a-z0-9._-]{1,31}$/u;
 
 export function connectorOriginLabel(value: unknown): string | undefined {
