@@ -1,8 +1,7 @@
 import { OWNER_HUMAN_CONTEXT } from '../humans/context.js';
 import { createHash } from 'node:crypto';
 import type { AskUserQuestionAnswer } from '@deepseek-ai/dsh-user-questions/types';
-import type { ChannelStore } from '../channels/store.js';
-import type { ChannelQuestionNotice, ChannelUserQuestions } from '../channels/user-questions.js';
+import type { ChannelQuestionNotice } from '../channels/user-questions.js';
 import type { OperationalDatabaseModulePort } from '../database/owner.js';
 import type { ApprovalMessaging, ApprovalRoute } from './approval-messaging.js';
 import {
@@ -18,6 +17,7 @@ import {
   parseQuestionReply,
   renderQuestionText,
 } from './interactions/text-answers.js';
+import type { QuestionSettlement, RequestMessages } from './interactions/settlement.js';
 import { questionSurface } from './interactions/surface.js';
 import { pairedRoute, type BotPairing } from './pairing.js';
 import {
@@ -52,7 +52,7 @@ export interface QuestionDelivery {
 }
 
 export interface QuestionMessaging {
-  attach(owner: ChannelUserQuestions, channels: ChannelStore): () => void;
+  attach(owner: QuestionSettlement, channels: RequestMessages): () => void;
   refresh(): void;
   snapshot(botSlug: string): QuestionDelivery[];
   retry(botSlug: string, id: string): Promise<void>;
@@ -77,8 +77,8 @@ export function createQuestionMessaging(options: {
 }): QuestionMessaging {
   const { database } = options;
   const authority = createInteractionAuthority(options);
-  let owner: ChannelUserQuestions | undefined;
-  let channels: ChannelStore | undefined;
+  let owner: QuestionSettlement | undefined;
+  let channels: RequestMessages | undefined;
   let detach: (() => void) | undefined;
   let closed = false;
   const controller = new AbortController();

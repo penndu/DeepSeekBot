@@ -19,7 +19,6 @@ import type { ApprovalOutcome } from '@deepseek-ai/dsh-user-approval';
 import { connectorActionOf, inputOf } from './tool-approval-input.js';
 import type { ChannelMessage } from '../channels/channel.js';
 import { dmChannelId } from '../kernel/channel-ids.js';
-import type { ChannelStore } from '../channels/store.js';
 import type { SessionOwnership, SessionOwnershipRecord } from '../sessions/ownership.js';
 import {
   secretCliKind,
@@ -29,6 +28,7 @@ import {
 import type { AssignmentApprovalWaitLease } from '../runtime/assignment-approval-capacity.js';
 import { approvalOverrideKey, reviewToolApproval } from './tool-approval-review.js';
 import type {
+  ApprovalChannels,
   AutoRejectionOverrideResult,
   BotCreatePreview,
   Pending,
@@ -64,7 +64,7 @@ function bounded(set: Set<string>, limit: number): void {
 }
 
 export class ChannelToolApproval {
-  readonly #channels: ChannelStore;
+  readonly #channels: ApprovalChannels;
   readonly #ownership: SessionOwnership;
   readonly #rules: ToolApprovalRuleStore | undefined;
   readonly #beginWait:
@@ -93,7 +93,7 @@ export class ChannelToolApproval {
   readonly #overridden = new Set<string>();
 
   constructor(
-    channels: ChannelStore,
+    channels: ApprovalChannels,
     ownership: SessionOwnership,
     rules?: ToolApprovalRuleStore,
     scope?: (agent: Agent, owner: SessionOwnershipRecord) => string | undefined,

@@ -4,6 +4,7 @@ import type { ApprovalOutcome } from '@deepseek-ai/dsh-user-approval';
 import type { ConnectorRequestOrigin } from '@botharness/host-protocol/wire';
 
 import type { ChannelMessage } from '../channels/channel.js';
+import type { ChannelStore } from '../channels/store.js';
 import type { HumanContext } from '../humans/context.js';
 import type { ApprovalDecider } from '../team/approval-contract.js';
 import type {
@@ -19,6 +20,11 @@ import type { ConnectorRequestPreview } from '../connectors/service.js';
 import type { ConnectorRequestStatus } from './connector-request-status.js';
 
 export type { ConnectorRequestPreview };
+
+export type ApprovalChannels = Pick<
+  ChannelStore,
+  'appendMessage' | 'appendMessageOnce' | 'get' | 'getOrCreateDm' | 'message'
+>;
 
 export type ToolApprovalOriginQuery = {
   sessionId: Agent['session']['id'];
