@@ -8,7 +8,7 @@ Tobs Connect 本机自检由现有 Devices owner 管理临时观察：账号、�
 
 自建私有中继 v3 的准入由现有 Device Pairing 授权派生。Host 通过已认证控制连接同步令牌哈希集合，relay 持久化后确认，并拒绝已删除令牌的升级请求。等待控制连接首次同步期间，relay 不接受手机连接。手机在本地用原配对凭据派生重连令牌，仍需通过固定密钥的 Noise 通道验证。参见 [连接决策](../decisions/connections.md) 和 [私有中继标准](../private-relay-standard.zh.md#v3-设备准入)（#5689）。
 
-Device Pairing 保存配对路由及设备在加密通道内报告的 v3 能力。Host 从中继的所有者状态接口读取已持久化的准入模式。共享准入自动迁移前检查该路由上的有效设备授权，无法确定路由的旧授权也纳入检查。显式迁移通过同一 Host 接口预览并确认受影响的设备。
+Device Pairing 保存配对路由及设备在加密通道内报告的 v3 能力。Host 从中继的所有者状态接口读取已持久化的准入模式。共享准入自动迁移前检查该路由上的有效设备授权，无法确定路由的旧授权也纳入检查。显式迁移通过同一 Host 接口预览并确认受影响的设备。设备自行解除配对时，Host 先提交撤销并断开其他连接，只保留当前加密通道送达确认（最多两秒），再撤下中继准入（#5896）。
 
 E7 的创建目标也限定“与人私聊”。既有 Team 联系人目录和 Human DM owner 执行权限检查，并复用该 Host 上两位参与者之间的唯一 DM。联系人查询、创建、频道刷新和打开会话使用固定的 HostClient；离线或被替换的来源不会回退到本机。关闭弹窗会取消待完成的打开动作。成员页面沿用自己的认证 Host，不接入 Owner 环境选择。Human DM 复用原聊天界面、普通消息气泡与频道文件，隐藏 Bot 专属面板和控件。
 
@@ -414,6 +414,8 @@ Module migrations use stable ids in an append-only list; generation is computed 
 The Operational Database Owner runs one quick page check and one foreign key check on ordinary mounts and records their durations in the startup diagnostic. Staged migrations check full integrity before applying changes to existing data and before activation. Profile Backup export and restore validate full integrity before publication, and `deepseekbot database-check` checks a read-only local snapshot on request. See [persistence §2](../decisions/persistence.md#2-named-schema-migrations-and-independent-integrity-checks).
 
 ## 4 · Messaging 事务与外部副作用
+
+私聊中的 IM 设置卡片通过现有审批 Broker 复用 Provider 已连接的账号。Host 校验 Owner、账号指纹和当前 Binding 版本后才绑定，然后批准该次工具调用。换绑在同一事务中撤销旧 Binding 及其 Grants，并创建目标 Bot 的新 Binding。Provider 仍负责连接与独占接收。详见 [IM Provider 决策](../decisions/im-providers.md#4-a-binding-is-an-authenticated-app-identity)。
 
 ### 外部联系人和人员屏蔽
 

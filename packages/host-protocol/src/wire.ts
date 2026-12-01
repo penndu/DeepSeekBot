@@ -992,3 +992,4 @@ export type {
   WireBotApprovalReviewerModelView,
   WireBotApprovalReviewerOverride,
 } from './approval-reviewer-wire';
+export type { WireImConnectAccount, WireImConnectAccountResult } from './im-connect-account';

@@ -13,6 +13,54 @@ import {
 
 afterEach(cleanup);
 
+it.each(['qq', 'weixin', 'feishu', 'discord', 'slack'] as const)(
+  'delivers new %s traffic only to the Bot that acquired the binding',
+  async (platform) => {
+    const fx = await fixture(
+      platform,
+      platform === 'weixin'
+        ? [
+            {
+              targetId: 'owner',
+              name: 'Fixture owner',
+              kind: 'user',
+              route: { toUserId: 'oc_owner' },
+            },
+          ]
+        : [],
+    );
+    const before = platform === 'qq' ? qqMention('old-binding') : fresh(dm('old-binding'));
+    await fx.receive(before);
+    expect(fx.core.registry.create({ slug: 'next', displayName: 'Next' }).ok).toBe(true);
+    const previous = fx.identity;
+    const after = await fx.core.externalMessaging.identity(
+      'next',
+      {
+        kind: 'bind',
+        providerId: previous.providerId,
+        accountRef: previous.accountRef,
+        fingerprint: previous.fingerprint,
+      },
+      { expected: { id: previous.id, revision: previous.revision }, validate() {} },
+    );
+    expect(fx.subscriptions).toBe(1);
+    expect(fx.core.externalMessaging.inbound.pairingReception(after.id)).toBe('receiving');
+    const freshEvent = platform === 'qq' ? qqMention('new-binding') : fresh(dm('new-binding'));
+    await fx.receive(freshEvent);
+    expect(fx.admissions()).toEqual([
+      { reason: expect.any(String), messageId: before.messageId },
+      { reason: expect.any(String), messageId: freshEvent.messageId },
+    ]);
+    const oldView = await fx.core.externalMessaging.snapshot('ada', 'saved');
+    expect(oldView.grants.every((grant) => grant.revokedAt !== undefined)).toBe(true);
+    const sourceId = fx.sourceId(freshEvent.messageId);
+    expect(fx.core.externalMessaging.inbound.read('next', sourceId).reception).toMatchObject({
+      kind: 'grant',
+    });
+    expect(() => fx.core.externalMessaging.inbound.read('ada', sourceId)).toThrow();
+  },
+);
+
 it('ordinary group text creates no pairing request or wake contribution for a restricted Bot', async () => {
   const fx = await fixture();
   await ordinaryRole(fx);

@@ -22,6 +22,7 @@ import {
 } from './codex-engine.js';
 import {
   buildEngineContextSeed,
+  engineCheckpointDisposition,
   type EngineContextRecord,
   savedAssignmentRequest,
 } from './engine-context.js';
@@ -876,18 +877,14 @@ export class EngineHost extends EngineHostOperations {
       };
       if (resume !== undefined && stored?.lastTurn !== undefined) {
         dsh ??= await openEngineDshSession(sessions, persistence, sessionId, sessionCwd);
-        const lastTurn = dsh.session
-          .snapshotEvents()
-          .findLast((event) => event.type === 'turn/start')?.data.turn;
-        if (lastTurn !== stored.lastTurn) {
-          resume = undefined;
-          const nativeContinuation =
-            request.continuingFromNativeRoute &&
-            releasedNative &&
-            lastTurn !== undefined &&
-            lastTurn > stored.lastTurn;
-          if (!nativeContinuation) recovery = await restore();
-        }
+        const disposition = engineCheckpointDisposition({
+          session: dsh.session,
+          lastEngineTurn: stored.lastTurn,
+          continuingFromNative:
+            request.continuingFromNativeRoute === true && releasedNative === true,
+        });
+        if (disposition !== 'resume') resume = undefined;
+        if (disposition === 'recover') recovery = await restore();
       }
       const gatewayEndpoint = { url: grant.url, token: grant.token };
       cli = await this.#options.openCli?.({
@@ -939,14 +936,18 @@ export class EngineHost extends EngineHostOperations {
       const account = await readEngineAccount(opened);
       const label = requireSubscription(account, accountId);
       this.#save('account', botSlug, opened.engine, label);
+      const start = (thread?: string) => {
+        this.#requireAccountGrant(botSlug, engineId, accountId);
+        return opened.start(thread);
+      };
       let nativeId: string;
       try {
-        nativeId = await opened.start(resume);
+        nativeId = await start(resume);
       } catch (error) {
         if (!(error instanceof EngineRefusal && error.code === 'engine-thread-gone')) throw error;
         resume = undefined;
         recovery = await restore();
-        nativeId = await opened.start();
+        nativeId = await start();
       }
       this.#save('model', botSlug, opened.engine, opened.model);
       dsh ??= await openEngineDshSession(sessions, persistence, sessionId, sessionCwd);

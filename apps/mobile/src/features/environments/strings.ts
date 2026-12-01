@@ -120,6 +120,8 @@ export const en = {
   unpairHostDetail: 'Its chats and notifications leave this phone. You can pair again anytime.',
   unpairHostKept: (host: string) => `${host} may still list this phone`,
   unpairHostKeptDetail: 'Couldn’t reach it. Remove this phone in its Settings › Devices.',
+  unpairHostUnconfirmedDetail:
+    'The request was sent but not confirmed. Check for this phone in its Settings › Devices.',
   connectionRoutes: {
     preference: 'Route selection',
     preferenceScope: 'Only affects this app’s connection to this computer.',
@@ -280,6 +282,7 @@ export const zh: typeof en = {
   unpairHostDetail: '这台手机将不再显示它的聊天和通知，之后可重新配对。',
   unpairHostKept: (host: string) => `${host} 可能仍保留这台手机`,
   unpairHostKeptDetail: '没连上这台电脑。请在它的 设置 › 设备 里移除这台手机。',
+  unpairHostUnconfirmedDetail: '请求已发出，但没有收到确认。请在它的 设置 › 设备 里查看这台手机。',
   connectionRoutes: {
     preference: '连接选择',
     preferenceScope: '只影响此 App 与这台电脑的连接。',

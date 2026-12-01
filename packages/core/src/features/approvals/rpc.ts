@@ -4,6 +4,7 @@ import type {
 } from '@botharness/host-protocol/wire';
 import type {
   ShellPrefixApproval,
+  WireImConnectAccountResult,
   WireShellApprovalSuggestions,
 } from '@botharness/host-protocol/wire';
 import { toRemoteError } from '../../kernel/rpc-result.js';
@@ -469,6 +470,19 @@ export const approvalReviewerRpc = {
 } satisfies ThisType<{ readonly methods: ApprovalsBridgeMethods }>;
 
 export const toolApprovalRpc = {
+  imConnectAccount(
+    channelId: string,
+    messageId: string,
+    selection?: { id: string; confirmMove?: true },
+  ): Promise<WireImConnectAccountResult> {
+    return unwrapAsync(
+      this.methods.imConnectAccount({
+        channelId,
+        messageId,
+        ...(selection === undefined ? {} : { selection }),
+      }),
+    );
+  },
   toolApprovalRules(slug: string): { rules: ToolApprovalRule[] } {
     return toolApprovalRules(this.methods, slug);
   },

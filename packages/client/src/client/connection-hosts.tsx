@@ -145,7 +145,7 @@ function HostDetailsSession({
           if (source.client(remote.host.hostId) === client) throw error;
           outcome = 'unreachable';
         }
-        if (outcome === 'unreachable') onUnconfirmedRemoval?.(name);
+        if (outcome !== undefined && outcome !== 'revoked') onUnconfirmedRemoval?.(name);
         if (live.current) setConfirm(undefined);
         return;
       }

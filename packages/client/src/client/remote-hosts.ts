@@ -21,6 +21,7 @@ import type { ClientRelationship } from './relationships.js';
 import { shownHostName } from '@botharness/host-client/ui/design/host-look';
 import type { HostCarrier } from '@botharness/host-protocol/carrier';
 import type { HostClient } from '@botharness/host-client/client';
+import type { Unpairing } from '@botharness/host-client/pairing';
 import type { Conversation } from '@botharness/host-client/conversation';
 import type { SavedHost, PrivateAdmission } from '@botharness/host-client/hosts';
 import {
@@ -148,7 +149,7 @@ export interface RemoteHosts {
     localHostId?: string,
     trust?: RemotePairTrust,
   ): Promise<HostPairResult>;
-  remove(hostId: string): Promise<'revoked' | 'unreachable' | void>;
+  remove(hostId: string): Promise<Unpairing | void>;
   forgetLocal(hostId: string): Promise<void>;
   select(tab: string): void;
   open(target: RemoteConversationTarget): void;
