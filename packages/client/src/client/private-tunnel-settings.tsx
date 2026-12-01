@@ -383,7 +383,7 @@ function PrivateTunnelRouteSettings({
               </Button>
             }
           >
-            {t('connections.privateStopHint')}
+            {t('privateTunnel.panel.turnOffHint')} {t('connections.privateStopHint')}
           </StatusFact>
         </StatusDisclosure>
       </StatusStack>

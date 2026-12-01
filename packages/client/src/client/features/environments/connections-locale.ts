@@ -26,13 +26,13 @@ export const zh = {
   'privateTunnel.routes.error': '暂时无法连接',
   'privateTunnel.routes.stop': '停止',
   'connections.privateStopHint':
-    '已建立的点对点连接可能继续使用，撤销设备授权可断开该设备的所有连接。',
+    '已建立的点对点连接可能继续使用。撤销设备授权可断开该设备的所有连接。',
   'connections.lanStopHint': '关闭此线路会断开设备的局域网连接。',
   'connections.tailscaleStopHint':
-    '关闭托管 Tailscale 线路后，仍可撤销设备授权以断开该设备的所有连接。',
+    '关闭托管 Tailscale 线路会断开通过此线路建立的连接。设备授权仍可在其他线路上使用。',
   'privateTunnel.routes.start': '恢复连接',
   'privateTunnel.routes.remove': '移除连接方式',
-  'privateTunnel.routes.removeHint': '移除后需重新配置。',
+  'privateTunnel.routes.removeHint': '移除后需重新配置。已配对手机的授权不会撤销。',
   'privateTunnel.routes.removeConfirm': '确认移除',
   'privateTunnel.routes.cancel': '取消',
   'privateTunnel.routes.replaceHint': '保存将替换现有固定地址的配置；Quick Tunnel 不受影响。',
@@ -116,6 +116,7 @@ export const zh = {
   'privateTunnel.panel.address': '地址',
   'privateTunnel.panel.lastCheck': '最近一次检查',
   'privateTunnel.panel.turnOff': '关闭',
+  'privateTunnel.panel.turnOffHint': '关闭后，手机不能再通过此线路从外网新建连接。',
   'privateTunnel.addressSignIn': '允许凭地址登录',
   'privateTunnel.addressSignInHint':
     '公网上的任何人都能发现此地址并尝试密码。多次猜错会让该用户名短时间内无法登录。',
@@ -381,13 +382,14 @@ export const en = {
   'privateTunnel.routes.error': 'Unavailable',
   'privateTunnel.routes.stop': 'Stop',
   'connections.privateStopHint':
-    'Peer connections may stay open, so revoke a device to disconnect it on every route.',
+    'Existing peer connections may stay open. Revoke a device to disconnect it on every route.',
   'connections.lanStopHint': 'Stopping this route disconnects devices using it.',
   'connections.tailscaleStopHint':
-    'Revoke a device to disconnect it on every route after stopping managed Tailscale access.',
+    'Turning off the managed Tailscale route ends connections through it. Device authorizations still work on other routes.',
   'privateTunnel.routes.start': 'Resume',
   'privateTunnel.routes.remove': 'Remove method',
-  'privateTunnel.routes.removeHint': 'Setup is required to add it again.',
+  'privateTunnel.routes.removeHint':
+    'Setup is required to add it again. Paired phone access is not revoked.',
   'privateTunnel.routes.removeConfirm': 'Remove method',
   'privateTunnel.routes.cancel': 'Cancel',
   'privateTunnel.routes.replaceHint':
@@ -485,6 +487,8 @@ export const en = {
   'privateTunnel.panel.address': 'Address',
   'privateTunnel.panel.lastCheck': 'Last check',
   'privateTunnel.panel.turnOff': 'Turn off',
+  'privateTunnel.panel.turnOffHint':
+    'Phones can’t start new connections from outside your network through this route.',
   'privateTunnel.addressSignIn': 'Allow sign-in by address',
   'privateTunnel.addressSignInHint':
     'Anyone online can find this address and try passwords. Repeated misses briefly block the username.',
