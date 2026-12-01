@@ -168,7 +168,7 @@ deepseekbot search <words>
 
 CLI 在读取 stdin 和连接前记录绝对期限；Host 将期限限制为 relay 接收后最多八秒。Client 在加载后、获得锁后和实际 `localStorage.setItem` 前复核墙上时间，即使定时回调尚未运行，越期命令也不能开始写入。Client 释放与 Host 移除也在写入前复核。这不代表远端取消已确认：期限前杀掉 CLI 或断开 HTTP，已送达命令仍可能在期限内执行。写入回执丢失或 relay 超时，在 CLI 仍能输出时报告 `host-look-outcome-unknown`；重试前须读回相同 Client/Host。期限内已完成的写入可能成功而回执丢失。Host 设置统一包含外观、通知、模型、用量和存储；离线时仍可进入外观和通知。通知继续使用 `browser-notifications`，保留权限、激活基线和取消语义。
 
-浏览器环境面板的「更多操作 → 设置」打开一个具名设置目标，独立于聊天／事项的浏览筛选。通过 `--host <origin>` 和私有的 `--token-file <file>`（或已有环境变量）指定来源 Host，不要默认指向提供当前网页的本机。预设和路由组使用 `model-presets`、`model-preset-create`、`model-preset-update`、`model-preset-delete` 和 `model-group-*`；API key 提供商和订阅账号使用 `model-providers`、`model-provider-*` 和 `engine-account-*`；Bot 运行使用 `loadouts`、`loadout-default-set`、`loadout-template-*`、`idle-compaction-set`、`compaction-threshold-set` 和 `host-preferences-set --assignment-limit`；团队摘要使用 `team-mode status`；在那台 Host 上的名字和头像使用 `human-name-set`、`human-avatar-set`；用量与 Memory 活动使用 `overview-usage`、`overview-memory`；存储使用 `storage-usage` 及两组清理预览／确认命令。「聊天」分区使用 `host-preferences` / `host-preferences-set`（`--auto-accept-invites`、`--bot-hop-limit`）和 `messaging-defaults` / `messaging-defaults-set`，改的是该 Host；发送键、折叠和显示类选项只影响这个 Client 怎么显示聊天，所以仍在本机 Host 上设置。删除仍须传入 `--confirmation-stdin --confirm`，且预览必须来自同一 Host。连接失败或被拒绝时，不会改用本地 Profile。这些命令不读取浏览器的配对密钥，也不修改本设备保存的 Host 外观。本应用偏好、外观和通知仍保存在 Client 本地。切换含未保存修改的设置目标前，可选择保存并切换、放弃或取消；保存结果不确定时，先从同一 Host 读回改过的设置再决定是否重试：模型读 `model-catalog` 或 `model-presets`，「聊天」分区读 `host-preferences` 或 `messaging-defaults`。
+浏览器环境面板的「更多操作 → 设置」打开一个具名设置目标，独立于聊天／事项的浏览筛选。通过 `--host <origin>` 和私有的 `--token-file <file>`（或已有环境变量）指定来源 Host，不要默认指向提供当前网页的本机。预设和路由组使用 `model-presets`、`model-preset-create`、`model-preset-update`、`model-preset-delete` 和 `model-group-*`；API key 提供商和订阅账号使用 `model-providers`、`model-provider-*` 和 `engine-account-*`；Bot 运行使用 `loadouts`、`loadout-default-set`、`loadout-template-*`、`idle-compaction-set`、`compaction-threshold-set` 和 `host-preferences-set --assignment-limit`；团队摘要使用 `team-mode status`；在那台 Host 上的名字和头像使用 `human-name-set`、`human-avatar-set`；用量与 Memory 活动使用 `overview-usage`、`overview-memory`；存储使用 `storage-usage` 及两组清理预览／确认命令。「IM 与协作」使用 `im-apps`、`im-bind`、`host-preferences` / `host-preferences-set`（`--auto-accept-invites`、`--bot-hop-limit`）和 `messaging-defaults` / `messaging-defaults-set`，改的是该 Host；发送键、折叠和显示类选项只影响这个 Client 怎么显示聊天，所以仍在本机 Host 上设置。删除仍须传入 `--confirmation-stdin --confirm`，且预览必须来自同一 Host。连接失败或被拒绝时，不会改用本地 Profile。这些命令不读取浏览器的配对密钥，也不修改本设备保存的 Host 外观。本应用偏好、外观和通知仍保存在 Client 本地。切换含未保存修改的设置目标前，可选择保存并切换、放弃或取消；保存结果不确定时，先从同一 Host 读回改过的设置再决定是否重试：模型读 `model-catalog` 或 `model-presets`，「IM 与协作」读 `im-apps`、`host-preferences` 或 `messaging-defaults`。「高级」使用 `host-preferences` 和 `git-status`。
 
 将 `DEEPSEEKBOT_HOST` 设为运行中 Host 的 loopback origin 或 tailnet HTTPS origin。使用 tailnet origin（例如 loopback Host 前面的 `tailscale serve`）时，Host 必须以 `--trusted-host <machine>.<tailnet>.ts.net` 启动；否则登录能成功，但 DSH 的 `/api` Host 校验会拒绝每个请求，CLI 返回 `host-untrusted`。`--host <origin>` 可覆盖它。当前启动令牌通过 `DEEPSEEKBOT_HOST_TOKEN` 或 `--token-file <私有文件>` 提供，不得把令牌值放入参数。每次调用重新登录，cookie 只留在内存；Host 重启后须使用新令牌。在线命令不打开 Profile 数据库。参见 [ADR-0159](decisions/release.md#adr-0159)。
 
@@ -320,6 +320,18 @@ deepseekbot group-create "Skill Lab" --member <bot-id> --member <bot-id>
 ```
 
 完全访问开启时，`access` 和 `access-set` 的 JSON 响应包含 `warning` 字段。Claude Code 和 Codex 可以运行命令，直接修改或删除工作区外的文件。`access-set` 设置 `danger-full-access` 时必须带 `--acknowledge-risk`：完全访问下普通工具请求不再逐次弹卡；识别出的权限／策略变更仍需 Human 本次决定，浏览器和 Computer 保留各自能力检查。`--scope chat` 同时作用于 Bot 自己的对话；`assignments` 只作用于新的 Assignment。`settings` 返回一个命名空间的 `{ns, revision, value}`；`settings-set` 从标准输入读取一个字段 JSON 对象，并基于该版本号应用，所以并发修改会失败而不是被覆盖。只有 Host 标记为可在线修改的字段才能这样改。 `botHopLimit`（1–1000 的整数，默认 128，「设置 → 消息」）是由一条 Human 消息开始的 Bot 接力链的最大层数。会唤醒其他 Bot 的发送（@ 提及或 Bot 私信）超限时以 `collaboration-hop-limit` 被拒，且不会写入任何消息；不 @ 任何 Bot 的群消息仍会发出，只是不唤醒任何 Bot。Tob 的受限 CLI 不能修改它。`settingsPins` 是「设置 → 常用」里固定的设置页 id 列表，按顺序显示，保存在 Host 上，连接同一 Host 的所有客户端看到同一组固定项。`workspace-create` 接受绝对路径并返回 Host 工作区，其 id 供 `grant-create` 使用。
+
+### Host 私有文件夹
+
+```sh
+deepseekbot private-folders
+deepseekbot private-folder-add /srv/personal/archive
+deepseekbot private-folder-remove /srv/personal/archive
+```
+
+这些命令仅限 Host 所有者使用，均返回 `{folders, isolation}`。每项包含输入的 `path` 和解析后的 `realPath`。重复添加同一目录会保留原条目。嵌套目录，或与已有授权、会话根目录、Host 必需路径重叠的目录，会返回稳定的错误 `code` 和可读的 `message`。使用已保存的 `path` 或 `realPath` 移除条目。磁盘上的目录和文件仍然保留。保存的路径后来与 Host 的必需目录重叠时，Host 会跳过遮盖，并在列表的 `conflict` 字段返回错误码和说明。
+
+`linux-member-shell` 表示 Host 能对成员的 Shell 执行文件系统隔离。`not-isolated` 表示 Host 无法执行该隔离，包括在 macOS 和 Windows 上。所有者向受隔离的成员 Bot 授权与私有文件夹重叠的 Workspace 时，授权响应包含 `overridesPrivateFolder: true`。
 
 ### Bot 私聊中的 GenUI 文档
 

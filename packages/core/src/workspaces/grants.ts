@@ -3,7 +3,10 @@ import { randomUUID } from 'node:crypto';
 import { realpathSync, statSync } from 'node:fs';
 import type { OperationalDatabaseModulePort } from '../database/owner.js';
 
+import type { HumanContext } from '../humans/context.js';
+
 export interface WorkspaceGrant {
+  overridesPrivateFolder?: true;
   id: string;
   botSlug: string;
   workspaceId: string;
@@ -43,7 +46,17 @@ export class WorkspaceGrantError extends Error {
       | 'invalid-grant'
       | 'grant-foreign-space'
       | 'grant-protected-path'
-      | 'grant-outside-audience',
+      | 'grant-outside-audience'
+      | 'private-folder-owner-required'
+      | 'private-folder-approval-required'
+      | 'private-folder-not-directory'
+      | 'private-folder-overlap'
+      | 'private-folder-host-data'
+      | 'private-folder-system'
+      | 'private-folder-node'
+      | 'private-folder-tool'
+      | 'private-folder-granted'
+      | 'private-folder-session-root',
     message: string,
     readonly details?: { path: string; spaceId?: string },
   ) {
@@ -52,6 +65,8 @@ export class WorkspaceGrantError extends Error {
   }
 }
 export interface WorkspaceGrantStore {
+  assertWorkspace?(path: string, human?: HumanContext): boolean;
+  isConfinedBot?(slug: string): boolean;
   validateTree?(botSlug: string, path: string): void;
   validatePath?(botSlug: string, path: string, grant?: boolean): void;
   list(botSlug: string): WorkspaceGrant[];
@@ -62,14 +77,21 @@ export interface WorkspaceGrantStore {
       validate(): void;
       onCreated(): void;
     },
+    human?: HumanContext,
   ): Promise<WorkspaceGrant>;
   revoke(botSlug: string, grantId: string): WorkspaceGrant;
   requireActive(botSlug: string, grantId: string): WorkspaceGrant;
-  setOrchestratorWrite(botSlug: string, grantId: string, enabled: boolean): WorkspaceGrant;
+  setOrchestratorWrite(
+    botSlug: string,
+    grantId: string,
+    enabled: boolean,
+    human?: HumanContext,
+  ): WorkspaceGrant;
   prepareWrite?(
     botSlug: string,
     workspaceId: string,
     validate: () => void,
+    human?: HumanContext,
   ): Promise<{ grant: WorkspaceGrant; commit(database?: DatabaseSync): boolean }>;
   availableWorkspaces(): { id: string; path: string; title: string }[];
 }
@@ -110,6 +132,8 @@ export function createWorkspaceGrantStore(options: {
   workspaces: () => DshWorkspaceLookup | undefined;
   validateTree?: (botSlug: string, path: string) => void;
   validatePath?: (botSlug: string, path: string, grant: boolean) => void;
+  assertWorkspace?: (path: string, human?: HumanContext) => boolean;
+  isConfinedBot?: (slug: string) => boolean;
   now?: () => Date;
   createId?: () => string;
 }): WorkspaceGrantStore & {
@@ -137,11 +161,14 @@ export function createWorkspaceGrantStore(options: {
     return row === undefined ? undefined : toRecord(row);
   };
   return {
+    ...(options.isConfinedBot ? { isConfinedBot: options.isConfinedBot } : {}),
+    ...(options.assertWorkspace ? { assertWorkspace: options.assertWorkspace } : {}),
     initializeAccount(botSlug, workspaceId, connection) {
       const workspace = lookup().get(workspaceId);
       if (!workspace || !isCurrentDirectory(workspace.path))
         throw new WorkspaceGrantError('unavailable-workspace', 'unavailable-workspace');
       options.validatePath?.(botSlug, workspace.path, true);
+      options.assertWorkspace?.(workspace.path);
       connection
         .prepare(`INSERT INTO workspace_grants
         (id, bot_slug, workspace_id, workspace_path, workspace_title, created_at, orchestrator_write, write_revision)
@@ -165,12 +192,13 @@ export function createWorkspaceGrantStore(options: {
       ) as unknown as GrantRow[];
       return rows.map(toRecord);
     },
-    async create(botSlug, workspaceId, confirmation) {
+    async create(botSlug, workspaceId, confirmation, human) {
       const workspace = lookup().get(workspaceId);
       if (workspace === undefined) {
         throw new WorkspaceGrantError('unknown-workspace', 'Unknown DSH Workspace: ' + workspaceId);
       }
       options.validatePath?.(botSlug, workspace.path, true);
+      options.assertWorkspace?.(workspace.path, human);
       const activeAtStart = database.read(
         (connection) =>
           connection
@@ -198,6 +226,7 @@ export function createWorkspaceGrantStore(options: {
       let refusal = 'Workspace Grant was revoked while authorization was pending';
       confirmation?.validate();
       options.validatePath?.(botSlug, workspace.path, true);
+      const overridesPrivateFolder = options.assertWorkspace?.(workspace.path, human);
       const current = lookup().get(workspaceId);
       if (current?.path !== workspace.path || !isCurrentDirectory(workspace.path)) {
         throw new WorkspaceGrantError(
@@ -249,7 +278,12 @@ export function createWorkspaceGrantStore(options: {
         throw new WorkspaceGrantError('invalid-grant', refusal);
       }
       if (created) confirmation?.onCreated();
-      return toRecord(row);
+      return {
+        ...toRecord(row),
+        ...(overridesPrivateFolder && options.isConfinedBot?.(botSlug)
+          ? { overridesPrivateFolder: true }
+          : {}),
+      };
     },
     revoke(botSlug, grantId) {
       const at = now().toISOString();
@@ -296,8 +330,10 @@ export function createWorkspaceGrantStore(options: {
       }
       return grant;
     },
-    setOrchestratorWrite(botSlug, grantId, enabled) {
-      this.requireActive(botSlug, grantId);
+    setOrchestratorWrite(botSlug, grantId, enabled, human) {
+      const grant = this.requireActive(botSlug, grantId);
+      const overridesPrivateFolder =
+        enabled && options.assertWorkspace?.(grant.workspacePath, human);
       const row = database.transaction(
         (connection) => {
           connection
@@ -317,14 +353,20 @@ export function createWorkspaceGrantStore(options: {
         },
         ['workspace-grants'],
       );
-      return toRecord(row);
+      return {
+        ...toRecord(row),
+        ...(overridesPrivateFolder && options.isConfinedBot?.(botSlug)
+          ? { overridesPrivateFolder: true }
+          : {}),
+      };
     },
-    async prepareWrite(botSlug, workspaceId, validate) {
+    async prepareWrite(botSlug, workspaceId, validate, human) {
       validate();
       const workspace = lookup().get(workspaceId);
       if (!workspace)
         throw new WorkspaceGrantError('unavailable-workspace', 'Workspace is unavailable');
       options.validatePath?.(botSlug, workspace.path, true);
+      options.assertWorkspace?.(workspace.path, human);
       const existing = this.list(botSlug).find(
         (grant) =>
           (grant.workspaceId === workspaceId || grant.workspacePath === workspace.path) &&
@@ -359,6 +401,7 @@ export function createWorkspaceGrantStore(options: {
             );
           validate();
           options.validatePath?.(botSlug, workspace.path, true);
+          const overridesPrivateFolder = options.assertWorkspace?.(workspace.path, human);
           const current = read(botSlug, grant.id);
           if (
             revokedCount() !== generation ||
@@ -405,6 +448,8 @@ export function createWorkspaceGrantStore(options: {
                 grant.createdAt,
               );
           }
+          if (overridesPrivateFolder && options.isConfinedBot?.(botSlug))
+            grant.overridesPrivateFolder = true;
           return true;
         },
       };
