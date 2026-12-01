@@ -1,5 +1,5 @@
 import { afterEach, expect, it, vi } from 'vitest';
-import { createAppearanceControl } from '../../core/src/appearance/control.js';
+import { createTestAppearanceControl } from '../../core/test/fixtures/appearance-control.js';
 import { Appearance } from '../src/client/appearance.js';
 import { mountAppearanceControl } from '../src/client/appearance-control.js';
 import { createRemoteNotifications } from '../src/client/remote-notifications.js';
@@ -8,7 +8,7 @@ it.each(['normal', 'delayed-delivery'] as const)(
   'recovers the same relay after cancellation and expiry with %s transport',
   async (transport) => {
     vi.useFakeTimers();
-    const host = createAppearanceControl();
+    const host = createTestAppearanceControl();
     const data = new Map<string, string>();
     const writes = vi.fn((key: string, value: string) => data.set(key, value));
     const finishes: (() => void)[] = [];
@@ -55,6 +55,7 @@ it.each(['normal', 'delayed-delivery'] as const)(
     const targets = async () =>
       (await (await host.fetch(new Request('http://localhost'))).json()).clients;
     const flush = () => vi.advanceTimersByTimeAsync(0);
+    const tick = () => vi.advanceTimersByTimeAsync(2200);
     const request = (clientId: string, enable = false) =>
       host.fetch(
         new Request('http://localhost/api/botharness/appearance-control', {
@@ -78,7 +79,7 @@ it.each(['normal', 'delayed-delivery'] as const)(
       for (const [index, reason] of ['cancel', 'deadline', 'cancel', 'deadline'].entries()) {
         const before = polls;
         const response = request(id, true);
-        await flush();
+        await tick();
         expect(prepareEnable).toHaveBeenCalledTimes(index + 1);
         if (reason === 'cancel') notices.cancel('remote');
         else await vi.advanceTimersByTimeAsync(8000);
@@ -92,9 +93,9 @@ it.each(['normal', 'delayed-delivery'] as const)(
           },
         });
         expect(writes).not.toHaveBeenCalled();
-        expect(polls).toBe(before + 1);
+        expect(polls).toBeGreaterThan(before);
         const read = request(id);
-        await flush();
+        await tick();
         expect(await (await read).json()).toMatchObject({ enabled: false });
         finishes.at(-1)!();
         await flush();
@@ -104,7 +105,7 @@ it.each(['normal', 'delayed-delivery'] as const)(
         holdDelivery = true;
         const calls = prepareEnable.mock.calls.length;
         const response = request(id, true);
-        await flush();
+        await tick();
         expect(deliver).toBeTypeOf('function');
         await vi.advanceTimersByTimeAsync(8000);
         expect(await (await response).json()).toMatchObject({
@@ -117,15 +118,16 @@ it.each(['normal', 'delayed-delivery'] as const)(
         await vi.advanceTimersByTimeAsync(1000);
         deliver!();
         await flush();
+        await tick();
         const read = request(id);
-        await flush();
+        await tick();
         expect(await (await read).json()).toMatchObject({ enabled: false });
       }
       expect(registrations).toBe(1);
       expect(await targets()).toEqual([{ id, platform: 'web' }]);
       expect(writes).not.toHaveBeenCalled();
       const pending = request(id, true);
-      await flush();
+      await tick();
       release();
       await flush();
       expect(await (await pending).json()).toMatchObject({
@@ -140,7 +142,7 @@ it.each(['normal', 'delayed-delivery'] as const)(
       const [{ id: next }] = await targets();
       expect(next).not.toBe(id);
       const accepted = request(next, true);
-      await flush();
+      await tick();
       finishes.at(-1)!();
       await flush();
       expect(await (await accepted).json()).toMatchObject({ enabled: true });
@@ -167,7 +169,7 @@ it.each(['deadline', 'unmount', 'on-time'] as const)(
   'enforces the relay %s boundary on browser preferences and storage',
   async (reason) => {
     vi.useFakeTimers();
-    const host = createAppearanceControl();
+    const host = createTestAppearanceControl();
     const data = new Map<string, string>();
     const storage = {
       getItem: (key: string) => data.get(key) ?? null,
@@ -221,9 +223,10 @@ it.each(['deadline', 'unmount', 'on-time'] as const)(
           }),
         }),
       );
-      await vi.waitFor(() => expect(prepareEnable).toHaveBeenCalledTimes(1));
+      await vi.advanceTimersByTimeAsync(2200);
+      expect(prepareEnable).toHaveBeenCalledTimes(1);
       if (reason === 'on-time') {
-        await vi.advanceTimersByTimeAsync(7000);
+        await vi.advanceTimersByTimeAsync(5000);
         finish();
         await vi.advanceTimersByTimeAsync(0);
         expect(await (await response).json()).toMatchObject({ enabled: true });

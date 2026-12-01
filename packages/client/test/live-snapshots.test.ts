@@ -8,6 +8,7 @@ import {
   SNAPSHOT_REMOTE_DESCRIPTORS,
 } from '../src/client/live-snapshots.js';
 import {
+  deferRosterActivity,
   installTypedLive,
   openRosterActivity,
   openSharedChannel,
@@ -108,6 +109,44 @@ it('consumes a baseline then increments through the Gateway snapshot stream', as
   stop();
   await settle();
   expect(signals[0]!.aborted).toBe(true);
+});
+
+it('defers the startup roster and Activity source while allowing an early Channel', () => {
+  const opened: string[] = [];
+  const closed = vi.fn();
+  vi.stubGlobal(
+    'EventSource',
+    class extends EventTarget {
+      readyState = 1;
+      close = closed;
+      constructor(url: string) {
+        super();
+        opened.push(url);
+      }
+    },
+  );
+  const finish = deferRosterActivity();
+  const feed = openRosterActivity()!;
+  const unsubscribe = subscribeMessagingDefaults(vi.fn());
+  try {
+    expect(opened).toEqual([]);
+    const live = openSharedChannel('./api/botharness/stream?channelId=early&after=0');
+    try {
+      expect(opened).toEqual([
+        './api/botharness/stream?channelId=early&after=0&roster=1&activity=1',
+      ]);
+    } finally {
+      live.close();
+    }
+    expect(closed).toHaveBeenCalledTimes(1);
+    finish();
+    expect(opened.at(-1)).toBe('./api/botharness/stream?scope=roster&activity=1');
+  } finally {
+    finish(false);
+    feed.close();
+    unsubscribe();
+    vi.unstubAllGlobals();
+  }
 });
 
 it('gives roster and Activity their own typed streams and leaves only the Channel on the shared source', async () => {
