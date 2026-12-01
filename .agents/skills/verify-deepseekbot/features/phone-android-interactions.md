@@ -5,7 +5,7 @@
 - `apps/mobile/src/ui/chat/{chat-header-surface.android,chat-header-row,dictation,dictation-problem,zoom-math}.{ts,tsx}`
 - `apps/mobile/src/ui/primitives/environment-picker.android.tsx`
 - `apps/mobile/src/ui/primitives/settings-list-item.android.tsx`
-- `apps/mobile/src/ui/shell/{chats-sheet-root.android,chats-search-bar.android}.tsx`
+- `apps/mobile/src/ui/shell/chats-search-bar.android.tsx`
 
 ## Terms
 
