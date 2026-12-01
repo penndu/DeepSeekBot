@@ -33,6 +33,7 @@ export const zh = {
   'imApps.manage': '在 DSH 设置中管理',
   'imApps.allApps': '应用',
   'imApps.empty': '还没有应用',
+  'imApps.remoteEmptyHint': '在那台 Host 上创建应用后，就能在这里绑定。',
   'imApps.memberEmptyHint': '让这台 Host 的 Owner 添加 IM 应用，然后就能绑定到你的 Bot。',
   'imApps.emptyHint': '创建一个 IM 应用并绑定到 Bot，就能在飞书、Slack 等平台和它对话。',
   'imApps.loadFailed': '无法加载应用列表。',
@@ -383,6 +384,7 @@ export const en = {
   'imApps.manage': 'Manage in DSH settings',
   'imApps.allApps': 'Apps',
   'imApps.empty': 'No apps yet',
+  'imApps.remoteEmptyHint': 'Create the app on that Host, then bind it here.',
   'imApps.memberEmptyHint': "Ask this Host's Owner to add an IM app, then bind it to your Bot.",
   'imApps.emptyHint':
     'Create an IM app and bind it to a Bot to talk with it on Lark, Slack and other platforms.',
