@@ -51,6 +51,7 @@ import {
   connectorRequestOf,
 } from './connector-request-card.js';
 import { ConnectorActionSubject, connectorActionSentence } from './connector-action-card.js';
+import { RequestSceneSubject, requestSceneSentence, useRequestScene } from './request-scene.js';
 import { visibleInput } from '@botharness/host-client/shared/connector-action';
 
 function sourceBlockSentence(
@@ -143,6 +144,7 @@ export function ToolApprovalCard({
       ? undefined
       : state.bots.find((bot) => bot.slug === memoryEdit.target)?.displayName,
   );
+  const scene = useRequestScene(request);
   const secretCli = request.toolName === 'secret_cli';
   const connector = connectorRequestOf(request);
   const { connectorAction, connectorRule } = request;
@@ -463,7 +465,9 @@ export function ToolApprovalCard({
                 ? 'approval.category.file'
                 : request.toolName.startsWith('browser')
                   ? 'approval.category.browser'
-                  : 'approval.category.tool',
+                  : scene?.kind === 'skill'
+                    ? 'approval.skill.category'
+                    : 'approval.category.tool',
   );
   const sentence =
     (connectorAction === undefined ? undefined : connectorActionSentence(connectorAction, t)) ??
@@ -473,6 +477,7 @@ export function ToolApprovalCard({
     (botCreate === undefined
       ? undefined
       : t('approval.botCreate.summary', { name: botCreate.displayName })) ??
+    (scene === undefined ? undefined : requestSceneSentence(scene, t)) ??
     sourceBlockSentence(request.toolName, request.input, t) ??
     summary.description ??
     (summary.command !== undefined
@@ -582,10 +587,14 @@ export function ToolApprovalCard({
       <div id={detailsId} {...hooked('bh-tool-approval-details-body', styles.group)}>
         <ApprovalInput
           toolName={request.toolName}
-          input={connectorAction === undefined ? request.input : visibleInput(request.input)}
+          input={
+            connectorAction === undefined && scene === undefined
+              ? request.input
+              : visibleInput(request.input)
+          }
           t={t}
           caption={summary.description === undefined}
-          whole={connectorAction !== undefined}
+          whole={connectorAction !== undefined || scene !== undefined}
           compact={compact}
         />
         {scope === undefined || connectorAction === undefined ? null : (
@@ -613,7 +622,7 @@ export function ToolApprovalCard({
     if (!event.currentTarget.contains(target)) return;
     if (
       target.closest(
-        'button, a, input, textarea, select, label, [role="group"], [data-approval-preset], [data-mail], .bh-tool-approval-details-body',
+        'button, a, input, textarea, select, label, [role="group"], [data-approval-preset], [data-mail], [data-scene], .bh-tool-approval-details-body',
       ) !== null
     )
       return;
@@ -712,6 +721,9 @@ export function ToolApprovalCard({
               onShowCall={() => setOpen(true)}
               t={t}
             />
+          )}
+          {scene === undefined ? null : (
+            <RequestSceneSubject scene={scene} onShowCall={() => setOpen(true)} t={t} />
           )}
           {botCreate === undefined ? null : (
             <BotCreateApprovalPreview

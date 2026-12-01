@@ -8,6 +8,7 @@ import {
   THIS_HOST,
   remoteHosts,
   relationshipEnrollmentPending,
+  type RemoteHost,
 } from './remote-hosts.js';
 import { useRemoteHosts } from './host-tabs.js';
 import { EnvironmentReconnect } from './environment-reconnect-progress.js';
@@ -18,6 +19,7 @@ import { openConnectionHost, openHostSettings } from './environment-settings-sou
 import { ConnectionsDialog } from './connections-dialog.js';
 import { ChannelSidebarIcon } from './channel-sidebar-icon.js';
 import { Select } from './ds/select.js';
+import { GroupHeading } from './ds/group-heading.js';
 import { IconButton } from './ds/icon-button.js';
 import { Tooltip } from './ds/tooltip.js';
 import { PointerMenu, type MenuPoint } from './ds/pointer-menu.js';
@@ -439,6 +441,17 @@ function memberRoute(host: SavedHost): string | undefined {
   return host.routes.find((route) => teamHttpsRoute(route));
 }
 
+function offlineHosts(hosts: readonly RemoteHost[]): ReadonlySet<string> {
+  return new Set(
+    hosts
+      .filter(({ snapshot }) => {
+        const { status } = snapshot.connection;
+        return status === 'unreachable' || status === 'refused' || status === 'stopped';
+      })
+      .map(({ host }) => host.hostId),
+  );
+}
+
 function OwnerEnvironmentPanel({ t }: { t: BotHarnessTranslate }): ReactElement {
   const snapshot = useRemoteHosts();
   const [team, setTeam] = useState<TeamSignInTarget>();
@@ -465,9 +478,60 @@ function OwnerEnvironmentPanel({ t }: { t: BotHarnessTranslate }): ReactElement 
       : undefined,
   );
   const localStatus = useClientStore((state) => state.activityList.attentionStatus);
+  const [held, setHeld] = useState<ReadonlySet<string>>();
+  const unavailable = held ?? offlineHosts(snapshot.hosts);
+  const online = snapshot.hosts.filter((remote) => !unavailable.has(remote.host.hostId));
+  const offline = snapshot.hosts.filter((remote) => unavailable.has(remote.host.hostId));
+  const split = offline.length > 0;
+  const remoteRow = (remote: RemoteHost) => (
+    <EnvironmentRow
+      key={remote.host.hostId}
+      id={remote.host.hostId}
+      hostId={remote.host.hostId}
+      name={remote.host.hostName}
+      unread={
+        remote.snapshot.connection.status === 'connected'
+          ? environmentUnread(remote.inbox)
+          : undefined
+      }
+      reconnect={remote.snapshot.connection.status !== 'connected'}
+      account={actions(remote.host, remote.snapshot.connection)}
+      remove={remote.host.member === undefined ? 'remove' : 'sign-out'}
+      selected={snapshot.tab === remote.host.hostId}
+      status={
+        memberStatus(remote.host, remote.snapshot.connection, t) ??
+        (relationshipEnrollmentPending(remote.host)
+          ? t('environment.confirming')
+          : remote.snapshot.connection.status === 'connected'
+            ? remote.inbox.status === 'ready'
+              ? environmentUnread(remote.inbox) === undefined
+                ? t('environment.partial')
+                : remote.host.member === undefined
+                  ? undefined
+                  : t('environment.signedInAs', { name: remote.host.member.displayName })
+              : t(
+                  remote.inbox.status === 'error'
+                    ? 'environment.unavailable'
+                    : 'environment.loading',
+                )
+            : t('environment.offline'))
+      }
+      onManage={() => {
+        openHostSettings({
+          hostId: remote.host.hostId,
+          hostName: remote.host.hostName,
+        });
+      }}
+      t={t}
+    />
+  );
   return (
     <div {...stylex.props(styles.root)} data-environment-panel="">
-      <div {...stylex.props(styles.list)}>
+      <div
+        {...stylex.props(styles.list)}
+        onPointerEnter={() => setHeld(offlineHosts(snapshot.hosts))}
+        onPointerLeave={() => setHeld(undefined)}
+      >
         <div {...stylex.props(styles.row, snapshot.tab === ALL_HOSTS && styles.selected)}>
           <button
             type="button"
@@ -479,6 +543,7 @@ function OwnerEnvironmentPanel({ t }: { t: BotHarnessTranslate }): ReactElement 
             <span {...stylex.props(styles.name)}>{t('remoteHosts.all')}</span>
           </button>
         </div>
+        {split ? <GroupHeading label={t('environment.online')} count={online.length + 1} /> : null}
         <EnvironmentRow
           id={THIS_HOST}
           hostId={local.id ?? THIS_HOST}
@@ -495,48 +560,17 @@ function OwnerEnvironmentPanel({ t }: { t: BotHarnessTranslate }): ReactElement 
           }}
           t={t}
         />
-        {snapshot.hosts.map((remote) => (
-          <EnvironmentRow
-            key={remote.host.hostId}
-            id={remote.host.hostId}
-            hostId={remote.host.hostId}
-            name={remote.host.hostName}
-            unread={
-              remote.snapshot.connection.status === 'connected'
-                ? environmentUnread(remote.inbox)
-                : undefined
-            }
-            reconnect={remote.snapshot.connection.status !== 'connected'}
-            account={actions(remote.host, remote.snapshot.connection)}
-            remove={remote.host.member === undefined ? 'remove' : 'sign-out'}
-            selected={snapshot.tab === remote.host.hostId}
-            status={
-              memberStatus(remote.host, remote.snapshot.connection, t) ??
-              (relationshipEnrollmentPending(remote.host)
-                ? t('environment.confirming')
-                : remote.snapshot.connection.status === 'connected'
-                  ? remote.inbox.status === 'ready'
-                    ? environmentUnread(remote.inbox) === undefined
-                      ? t('environment.partial')
-                      : remote.host.member === undefined
-                        ? undefined
-                        : t('environment.signedInAs', { name: remote.host.member.displayName })
-                    : t(
-                        remote.inbox.status === 'error'
-                          ? 'environment.unavailable'
-                          : 'environment.loading',
-                      )
-                  : t('environment.offline'))
-            }
-            onManage={() => {
-              openHostSettings({
-                hostId: remote.host.hostId,
-                hostName: remote.host.hostName,
-              });
-            }}
-            t={t}
-          />
-        ))}
+        {[
+          ...online.map(remoteRow),
+          split ? (
+            <GroupHeading
+              key="offline-heading"
+              label={t('environment.offline')}
+              count={offline.length}
+            />
+          ) : null,
+          ...offline.map(remoteRow),
+        ]}
       </div>
       {team === undefined ? null : (
         <TeamSignInDialog

@@ -3,6 +3,24 @@ import Svg, { Circle, Path } from 'react-native-svg';
 
 type IconProps = { color: ColorValue; size: number; focused?: boolean };
 
+export function BookIcon(props: IconProps) {
+  return (
+    <Glyph
+      {...props}
+      d="M12 7v14M3 4h6a3 3 0 0 1 3 3 3 3 0 0 1 3-3h6v14h-6a3 3 0 0 0-3 3 3 3 0 0 0-3-3H3Z"
+    />
+  );
+}
+
+export function GlobeIcon(props: IconProps) {
+  return (
+    <Glyph
+      {...props}
+      d="M21 12a9 9 0 1 1-18 0 9 9 0 0 1 18 0ZM3 12h18M12 3a14 14 0 0 1 0 18M12 3a14 14 0 0 0 0 18"
+    />
+  );
+}
+
 export function ActivitySearchIcon(props: IconProps) {
   return <Glyph {...props} d="M16 16l5 5M18 10a8 8 0 1 1-16 0 8 8 0 0 1 16 0Z" />;
 }

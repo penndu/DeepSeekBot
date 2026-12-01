@@ -7,6 +7,7 @@ export const dimension = stylex.defineConsts({
   mailAvatar: '36px',
   mailLabelWidth: '72px',
   mailValueMinWidth: '160px',
+  sceneDay: '56px',
   mailFade: '32px',
   profileBannerMaxHeight: '200px',
   profileAvatarSize: '80px',

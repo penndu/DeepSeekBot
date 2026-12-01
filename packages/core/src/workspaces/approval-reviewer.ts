@@ -208,11 +208,17 @@ export function reviewerSeesWhole(
   return (
     fits(reviewerCallInput(toolName, input)) &&
     fits(JSON.stringify(summary)) &&
-    !summary.actions.some(({ fields }) =>
-      fields.some(
-        ({ omitted, truncated, hidden }) =>
-          (omitted ?? 0) > 0 || truncated === true || hidden === true,
-      ),
+    !summary.actions.some(
+      ({ fields, scene }) =>
+        fields.some(
+          ({ omitted, truncated, hidden }) =>
+            (omitted ?? 0) > 0 || truncated === true || hidden === true,
+        ) ||
+        scene?.facts.some(({ omitted, truncated }) => (omitted ?? 0) > 0 || truncated === true) ===
+          true ||
+        scene?.bodies.some(
+          ({ altered, blank, cut }) => altered === true || blank === true || cut === true,
+        ) === true,
     )
   );
 }

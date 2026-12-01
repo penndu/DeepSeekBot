@@ -10,7 +10,7 @@ export const CONNECT_COMMANDS = [
   {
     command: 'private-route',
     description:
-      'list, add/replace <quick|custom>, start/stop/remove <quick|custom>, or allow-address-sign-in/deny-address-sign-in custom; mutations require --confirm; stop supports --expected-route-revision',
+      'list, add/replace/start/stop/remove <quick|custom|direct>, or allow-address-sign-in/deny-address-sign-in custom; mutations require --confirm; stop supports --expected-route-revision. Peer connections may stay open after stop; use device-revoke to disconnect a device on every route.',
   },
   {
     command: 'private-connect',
@@ -30,7 +30,7 @@ export const CONNECT_COMMANDS = [
   {
     command: 'private-tunnel-disable',
     description:
-      'stop the private tunnel and forget its connector token and phone admission (--confirm)',
+      'stop the private tunnel and forget its connector token and phone admission (--confirm). Peer connections may stay open; use device-revoke to disconnect a device on every route.',
   },
   {
     command: 'private-ingress-enable',
@@ -39,7 +39,8 @@ export const CONNECT_COMMANDS = [
   },
   {
     command: 'private-ingress-disable',
-    description: 'stop accepting the custom ingress and forget its phone admission (--confirm)',
+    description:
+      'stop accepting the custom ingress and forget its phone admission (--confirm). Peer connections may stay open; use device-revoke to disconnect a device on every route.',
   },
   {
     command: 'private-direct-enable',
@@ -48,7 +49,8 @@ export const CONNECT_COMMANDS = [
   },
   {
     command: 'private-direct-disable',
-    description: 'stop the public direct route and remove its configuration (--confirm)',
+    description:
+      'stop the public direct route and remove its configuration (--confirm). Peer connections may stay open; use device-revoke to disconnect a device on every route.',
   },
   {
     command: 'connect-status',

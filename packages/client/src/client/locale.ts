@@ -2,6 +2,7 @@ import * as activityCopy from './features/activity/locale.js';
 import * as appearanceCopy from './features/appearance/locale.js';
 import * as approvalsCopy from './features/approvals/locale.js';
 import * as approvalReviewerCopy from './features/approvals/reviewer-locale.js';
+import * as approvalsSceneCopy from './features/approvals/scene-locale.js';
 import * as assignmentsCopy from './features/assignments/locale.js';
 import * as avatarsCopy from './features/avatars/locale.js';
 import * as channelFilesCopy from './features/channel-files/locale.js';
@@ -62,6 +63,7 @@ export const zh = {
   ...appearanceCopy.zh,
   ...approvalsCopy.zh,
   ...approvalReviewerCopy.zh,
+  ...approvalsSceneCopy.zh,
   ...assignmentsCopy.zh,
   ...avatarsCopy.zh,
   ...channelFilesCopy.zh,
@@ -247,6 +249,7 @@ export const en = {
   ...appearanceCopy.en,
   ...approvalsCopy.en,
   ...approvalReviewerCopy.en,
+  ...approvalsSceneCopy.en,
   ...assignmentsCopy.en,
   ...avatarsCopy.en,
   ...channelFilesCopy.en,

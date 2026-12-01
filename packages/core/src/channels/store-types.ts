@@ -76,6 +76,7 @@ export interface ChannelSendStatus {
   state: string;
   progress: ChannelRequestProgress;
   replies: ChannelMessage[];
+  triagePending?: true;
   assignmentId?: string;
 }
 

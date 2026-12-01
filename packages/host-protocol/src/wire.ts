@@ -4,7 +4,7 @@ import type {
   HostSessionProject,
 } from './host-sessions';
 import type { TurnTarget, SessionTurnModelSwitch } from './turn-target';
-import type { ToolEffects } from '../../core/src/workspaces/tool-effects';
+import type { ToolApprovalRequestCard } from './tool-approval-card';
 import type { BotPrimaryColor } from '../../core/src/bots/primary-color';
 import type { ChannelReplyPreviewMedia } from '../../core/src/channels/reply-preview';
 import type { SkillOwner } from '../../core/src/skills/entries';
@@ -709,20 +709,6 @@ export type ConnectorRequestOrigin =
   | { kind: 'group' | 'dm' | 'external'; name?: string; sender?: ConnectorSender }
   | { kind: 'ambiguous' | 'unknown'; sender?: ConnectorSender };
 
-export interface ToolApprovalRequestCard {
-  effects?: ToolEffects;
-  toolName: string;
-  role: 'orchestrator' | 'assignment';
-  cwd: string;
-  input: string;
-  allowAlways?: boolean;
-  connectorRequest?: unknown;
-  connectorRequestOrigin?: ConnectorRequestOrigin;
-  connectorAction?: unknown;
-  connectorRule?: unknown;
-  connectorRuleOff?: unknown;
-}
-
 export type ToolApprovalOutcome =
   | 'allowed-once'
   | 'allowed-always-tool'
@@ -997,4 +983,5 @@ export type {
   QuestionOption,
   UserQuestionStatus,
 } from './user-question';
+export type { ToolApprovalRequestCard } from './tool-approval-card';
 export type { WireImConnectAccount, WireImConnectAccountResult } from './im-connect-account';
