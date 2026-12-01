@@ -142,6 +142,14 @@ export const zh = {
   'connectors.google.allowWrite': '重新登录后才能写入',
   'connectors.google.allowWriteAction': '允许写入',
   'connectors.google.writeInSettings': '在设置里重新登录后才能写入',
+  'connectors.request.use': '{bot} 想使用 {name}',
+  'connectors.request.noAccount': '还没有连接账号',
+  'connectors.request.access': '权限',
+  'connectors.request.read': '查看内容',
+  'connectors.request.write': '查看内容，也能发送、新建和修改',
+  'connectors.request.origin': '请求从哪里来',
+  'connectors.request.reason': '理由，由 {bot} 写',
+  'connectors.request.reasonUnnamed': '理由，由 Bot 写',
   'connectors.error': '操作失败：{message}',
 } as const;
 
@@ -297,5 +305,13 @@ export const en = {
   'connectors.google.allowWrite': 'Sign in again to allow writing',
   'connectors.google.allowWriteAction': 'Allow writing',
   'connectors.google.writeInSettings': 'Sign in again in Settings to allow writing',
+  'connectors.request.use': '{bot} wants to use {name}',
+  'connectors.request.noAccount': 'No account connected yet',
+  'connectors.request.access': 'Access',
+  'connectors.request.read': 'Look things up',
+  'connectors.request.write': 'Look things up, send, create and change',
+  'connectors.request.origin': 'Where this request comes from',
+  'connectors.request.reason': 'Reason, written by {bot}',
+  'connectors.request.reasonUnnamed': 'Reason, written by the Bot',
   'connectors.error': 'That did not work: {message}',
 } satisfies Record<keyof typeof zh, string>;

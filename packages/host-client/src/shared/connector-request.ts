@@ -1,3 +1,5 @@
+import { visibleInput } from './connector-action';
+
 export interface ConnectorRequestView {
   service: string;
   name: string;
@@ -70,4 +72,16 @@ export function connectorRequestView(request: {
     reason: typeof args['reason'] === 'string' ? args['reason'] : '',
     ...(accountId === undefined ? {} : { account: { accountId, label: '', holder: 'shared' } }),
   };
+}
+
+export function connectorRequestLogo(request: {
+  connectorRequest?: ConnectorRequestView | undefined;
+}): string | undefined {
+  const asked = request.connectorRequest;
+  if (asked === undefined || asked.service === '') return undefined;
+  return asked.account === undefined && asked.name === asked.service ? undefined : asked.service;
+}
+
+export function connectorRequestText(text: string): string {
+  return visibleInput(text.replace(/\s+/gu, ' ').trim());
 }

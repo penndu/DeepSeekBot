@@ -529,4 +529,6 @@ export const signInBrand = {
   appIcon: 64,
 } as const;
 
+export const logoTile = '#ffffff';
+
 export const qrCode = { ink: '#000000', paper: '#ffffff' } as const;

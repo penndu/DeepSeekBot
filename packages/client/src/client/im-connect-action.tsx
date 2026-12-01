@@ -1,4 +1,5 @@
 import { readMessagingApps } from '@botharness/host-client/messaging';
+import type { ImConnectPlatform } from '@botharness/host-client/shared/im-connect';
 import { useState, type ReactElement } from 'react';
 import type { BridgeActions } from './actions.js';
 import { openExternalBindingSettings } from './bot-settings-open.js';
@@ -11,24 +12,6 @@ import { useMessageHost } from './message-host.js';
 import { useMountedResource } from './mounted-resource.js';
 import { NativeImSetupDialog } from './native-im-setup-dialog.js';
 import type { AppSetupDescriptor, NativeImSetupPlatform } from './provider-app-setup.js';
-
-export function imConnectPlatform(tool: string, input: string) {
-  if (tool !== 'im_connect') return undefined;
-  try {
-    const args: unknown = JSON.parse(input);
-    if (typeof args !== 'object' || args === null || !('platform' in args)) return undefined;
-    switch (args.platform) {
-      case 'qq':
-      case 'weixin':
-      case 'feishu':
-      case 'discord':
-      case 'slack':
-        return args.platform;
-    }
-  } catch {
-    return undefined;
-  }
-}
 
 export function ImConnectAction({
   actions,
@@ -48,7 +31,7 @@ export function ImConnectAction({
   botSlug: string;
   channelId: string;
   messageId: string;
-  platform: NonNullable<ReturnType<typeof imConnectPlatform>>;
+  platform: ImConnectPlatform;
   size: 'sm' | 'md';
   disabled: boolean;
   approve(): void;
