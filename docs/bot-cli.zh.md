@@ -1145,7 +1145,18 @@ deepseekbot approval-reviewer-model-set deepseek/<model> [--effort <effort>]
 deepseekbot approval-reviewer-model-set bot
 ```
 
-两个命令都返回 `{follows, model}`：`follows` 为 `bot`（跟随每个 Bot 自己的模型，`model` 为 `null`）、`model`（所有审批都用指定模型）或 `invalid`（设置文件读不出来）。指定模型时还会返回 `available`，为 `false` 时附带 `unavailableReason`。不在模型目录里、或服务商没有可用密钥的模型仍会保存，但之后每次审批都会改发普通的人类审批卡片，并在 `logs.db` 里写入 `fallback=model-unavailable` 和原因；审批员绝不会自己换用别的模型。`logs.db` 里每条 `approval-review` 记录都写明这次用的 `model` 和 `reviewSession`。Bot 在自己的 Shell 里运行 `approval-reviewer-model-set` 时，这次调用需要人类决定，或在独立管理范围中显式保存的授权规则；模型审批员不能代答。拒绝时带错误码：`usage`（没有 `<provider>/<model>`，或对 `bot` 加了 `--effort`）和 `invalid-input`。
+Host 命令要求 Owner 身份或 `approvals.reviewer` 权限。返回 `{ follows, model, available?, unavailableReason? }`。当 Host 选择的模型不可用时，审批回到人类确认卡片。
+
+有同一权限且能管理目标 Bot 的人类，也可以使用以下命令。
+
+```sh
+deepseekbot bot-approval-reviewer-model <bot>
+deepseekbot bot-approval-reviewer-model-set <bot> <provider>/<model> [--effort <effort>]
+deepseekbot bot-approval-reviewer-model-set <bot> bot
+deepseekbot bot-approval-reviewer-model-reset <bot>
+```
+
+Bot 命令返回 `{ override, effective }`。覆盖项可为模型路由、代表 Bot 自身模型的 `"bot"`，或代表跟随 Host 的 `null`。生效值的 `source` 为 `host` 或 `bot`。覆盖项不可用时回退到 Host 设置。转移 Bot 时清除覆盖项。Bot Shell 发起的写入需要人类决定，或人类显式保存的管理授权规则。
 
 ### 配装（Loadout）
 
@@ -1209,7 +1220,7 @@ deepseekbot settings-catalog [--as <member>] [--client-id <id>]
 deepseekbot bot-overrides approvals|prompts|voice|connectors|loadouts
 ```
 
-返回 `{section, bots: [{slug, displayName}]}`：你自己的 Bot 中没有跟随 Host 默认值的那些，与 Host 设置页的「单独设置的 Bot」是同一份列表，不会出现其他人的 Bot。`approvals` 包含明确关闭的 Bot；应用连接没有 Host 默认值，`connectors` 列出有长期授权的 Bot。仅 Host Owner 可用，`loadouts` 也接受有 `models.configure` 的成员。其他调用者得到 `permission-required`，未知分区得到 `invalid-input`。单个 Bot 的值用 `approval-template list --bot`、`bot-prompt`、`voice-providers`、`bot-connectors` 或 `loadouts <bot-id>` 读取。
+返回 `{section, bots: [{slug, displayName}]}`：你自己的 Bot 中没有跟随 Host 默认值的那些，与 Host 设置页的「单独设置的 Bot」是同一份列表，不会出现其他人的 Bot。`approvals` 包含明确关闭的 Bot 和单独设了审批模型的 Bot；应用连接没有 Host 默认值，`connectors` 列出有长期授权的 Bot。仅 Host Owner 可用，`loadouts` 也接受有 `models.configure` 的成员。其他调用者得到 `permission-required`，未知分区得到 `invalid-input`。单个 Bot 的值用 `approval-template list --bot`、`bot-prompt`、`voice-providers`、`bot-connectors` 或 `loadouts <bot-id>` 读取。
 
 ### 局域网 Bot 协作
 
@@ -1485,7 +1496,7 @@ printf '%s\n' '{"members":[{"kind":"engine","engine":"codex","model":"gpt-5.4","
 
 DSH Subagent 从已授权组内的第一个可用 DSH 成员启动。`list_bot_subagent_models` 在 `groups` 中列出这些成员，`bot_subagent` 和 `bot_subagent_fork` 接受组 ID。Subagent 在运行期间保留选中的路由。
 
-在线模式下，`home-model-set`、路由组和模型预设的写入、`loadouts` / `loadout-default-set` / `loadout-template-save` / `loadout-template-delete` 以及 `idle-compaction` / `idle-compaction-set` / `compaction-threshold-set` 均由 Host 校验 `models.configure`；`messaging-defaults` / `messaging-defaults-set` 校验 `team.settings`。`host-preferences`、`host-preferences-set`、`settings-set botharness-client`、`approval-reviewer-model` 和 `approval-reviewer-model-set` 仍只有 Owner 能用。内置 Admin 默认拥有此权限。`model-presets --include-usage` 返回使用数量以及调用者可见的 Bot 名称。删除时请提供列表中的预设版本和 `--confirm`。使用该预设的 Bot 改用默认预设，单独设置的位置保留。应用预设仍遵循既有 Bot 管理和模型使用权限。
+在线模式下，`home-model-set`、路由组和模型预设的写入、`loadouts` / `loadout-default-set` / `loadout-template-save` / `loadout-template-delete` 以及 `idle-compaction` / `idle-compaction-set` / `compaction-threshold-set` 均由 Host 校验 `models.configure`；`messaging-defaults` / `messaging-defaults-set` 校验 `team.settings`。内置 Admin 默认拥有这两项权限。`host-preferences`、`host-preferences-set` 和 `settings-set botharness-client` 仍只有 Owner 能用。审批员模型命令需要 `approvals.reviewer` 权限，只有 Owner 能授予，内置 Admin 不能拥有。`model-presets --include-usage` 返回使用数量以及调用者可见的 Bot 名称。删除时请提供列表中的预设版本和 `--confirm`。使用该预设的 Bot 改用默认预设，单独设置的位置保留。应用预设仍遵循既有 Bot 管理和模型使用权限。
 
 用 `deepseekbot model-default` 查看置顶的「默认」预设。升级前对旧 Host 运行 `deepseekbot model-default --migration-dry-run`，可预览迁移且不会写入。升级后返回 `already-migrated`。迁移仅执行一次，回退需恢复升级前的 Profile 备份。
 

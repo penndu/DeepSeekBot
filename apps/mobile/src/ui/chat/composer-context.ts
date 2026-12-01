@@ -8,6 +8,7 @@ import {
   type BotSettings,
   type Loadable,
 } from '@botharness/host-client/bot-settings';
+import type { BotReviewer } from '@botharness/host-client/approval-reviewer';
 import { useMounted } from '../mounted';
 
 function useLoadable<T>(load: (() => Promise<T>) | undefined) {
@@ -44,6 +45,7 @@ export function useComposerContext(settings: BotSettings | undefined) {
   const grants = useLoadable(settings?.loadGrants);
   const access = useLoadable(settings?.loadAccess);
   const templates = useLoadable(settings?.loadTemplates);
+  const reviewer = useLoadable(settings?.loadReviewer);
   const mount = useMounted<ViewInstance>(() => {
     model.reset();
     grants.reset();
@@ -58,14 +60,18 @@ export function useComposerContext(settings: BotSettings | undefined) {
     grants: grants.state,
     access: access.state,
     templates: templates.state,
+    reviewer: reviewer.state,
+    reloadReviewer: reviewer.reload,
     reloadModel: model.reload,
     reloadGrants: grants.reload,
     openWorkspace: () => {
       grants.reload();
       access.reset();
       templates.reset();
+      reviewer.reset();
     },
     setAccess: (value: AssignmentAccess) => access.set(value),
     setTemplates: (value: ApprovalTemplates) => templates.set(value),
+    setReviewer: (value: BotReviewer) => reviewer.set(value),
   };
 }

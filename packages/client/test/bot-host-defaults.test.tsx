@@ -25,6 +25,8 @@ import { BotSettings } from '../src/client/bot-settings.js';
 import type { BridgeCall } from '../src/client/bridge-transport.js';
 import { mountHostSettingsOpener } from '../src/client/environment-settings-source.js';
 import { zhTranslate as t } from '../src/client/locale.js';
+import { refreshTeamMode } from '../src/client/team-state.js';
+import { fakeTeamMode } from '../../host-client/test/reader-fixtures.js';
 import { MessageHostContext, type MessageHost } from '../src/client/message-host.js';
 
 const remote = { hostId: 'studio', hostName: 'Studio' };
@@ -93,6 +95,17 @@ it('never falls back to the local page when the owning Host has none or is gone'
 it('hides the link from a Team member who cannot open that Host page', async () => {
   fixture.hosts = [{ host: { ...remote, member: { humanId: 'm' } } }];
   await render(row('prompts'), messageHost);
+  expect(change()).toBeUndefined();
+});
+
+it('hides the template default link from a member who can only change the reviewer model', async () => {
+  const teamCall: BridgeCall = vi.fn(async () => ({
+    ok: true as const,
+    value: fakeTeamMode({ kind: 'member', permissions: ['approvals.reviewer'] }),
+  }));
+  await refreshTeamMode(teamCall);
+  await render(<BotDefaultRow section="auto-approval" value="谨慎" actions={{ teamCall }} t={t} />);
+  expect(host.textContent).toContain(t('botDefault.title', { value: '谨慎' }));
   expect(change()).toBeUndefined();
 });
 

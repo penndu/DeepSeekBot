@@ -1199,7 +1199,20 @@ deepseekbot approval-reviewer-model-set deepseek/<model> [--effort <effort>]
 deepseekbot approval-reviewer-model-set bot
 ```
 
-Both commands return `{follows, model}`: `follows` is `bot` (each Bot's own model, `model` is `null`), `model` (the named model is used for every review) or `invalid` (the setting file cannot be read). For a named model they also return `available` and, when it is `false`, `unavailableReason`. A model that is not in the catalog, or whose provider has no working key, is still saved, but every review then posts the ordinary Human card and writes `fallback=model-unavailable` with the reason to `logs.db`; the reviewer never switches to another model on its own. Each review's `approval-review` line in `logs.db` names the `model` and the `reviewSession` it used. When a Bot runs `approval-reviewer-model-set` from its own Shell, the call requires a Human decision or an explicit management-scope saved rule; the model Approval Reviewer cannot answer it. Refusals carry a code: `usage` (no `<provider>/<model>`, or `--effort` with `bot`) and `invalid-input`.
+The Host commands require the Owner or `approvals.reviewer`. They return `{ follows, model, available?, unavailableReason? }`. The `follows` value is `bot`, `model`, or `invalid`. A named Host route can be saved while unavailable. Requests use the ordinary Human card when the Host route cannot run.
+
+Use the Bot commands with the same permission and management access to the target Bot.
+
+```sh
+deepseekbot bot-approval-reviewer-model <bot>
+deepseekbot bot-approval-reviewer-model-set <bot> <provider>/<model> [--effort <effort>]
+deepseekbot bot-approval-reviewer-model-set <bot> bot
+deepseekbot bot-approval-reviewer-model-reset <bot>
+```
+
+The Bot commands return `{ override, effective }`. An override is a route, `"bot"` for the Bot's own model, or `null` to follow the Host. The effective value includes the Host response fields and `source` set to `host` or `bot`. An unavailable override returns the Host setting as effective. A transfer clears the override.
+
+Refusal codes include `usage` for malformed CLI arguments, `invalid-input` for malformed bridge input, `permission-required` for missing reviewer or model-use authority, `bot-not-found` for an absent or unmanaged Bot, and `model-not-allowed` for a route beyond the caller's or Bot owner's model grants. Bot Shell writes are management operations. The broker requires a Human decision or an explicit management-scope saved rule and retains its self-escalation refusal.
 
 ### Loadouts
 
@@ -1263,7 +1276,7 @@ Returns `{viewer, sections}`, one row for each Settings page this identity can o
 deepseekbot bot-overrides approvals|prompts|voice|connectors|loadouts
 ```
 
-Returns `{section, bots: [{slug, displayName}]}`: your own Bots that do not follow the Host default, the same list as **Bots with their own setting** on the Host settings pages. Bots of other Humans never appear. `approvals` includes a Bot turned off explicitly, and `connectors` lists Bots with a lasting grant, because App connections have no Host default. Host Owner only, except `loadouts`, which also accepts a member with `models.configure`. Others get `permission-required`; an unknown section is `invalid-input`. Read one Bot's value with `approval-template list --bot`, `bot-prompt`, `voice-providers`, `bot-connectors` or `loadouts <bot-id>`.
+Returns `{section, bots: [{slug, displayName}]}`: your own Bots that do not follow the Host default, the same list as **Bots with their own setting** on the Host settings pages. Bots of other Humans never appear. `approvals` includes a Bot turned off explicitly or with its own reviewer model, and `connectors` lists Bots with a lasting grant, because App connections have no Host default. Host Owner only, except `loadouts`, which also accepts a member with `models.configure`. Others get `permission-required`; an unknown section is `invalid-input`. Read one Bot's value with `approval-template list --bot`, `bot-prompt`, `voice-providers`, `bot-connectors` or `loadouts <bot-id>`.
 
 ### LAN Bot collaboration
 
@@ -1569,7 +1582,7 @@ In a DSH-only Routing Group, a spent quota, refused credential or rate limit tha
 
 DSH Subagents start on the first usable DSH member of an authorized Routing Group. `list_bot_subagent_models` lists those members under `groups`, and `bot_subagent` and `bot_subagent_fork` accept the Routing Group ID. A running DSH Subagent keeps its selected route.
 
-Online, the Host checks `models.configure` for `home-model-set`, Routing Group writes, Model Preset writes, `loadouts` / `loadout-default-set` / `loadout-template-save` / `loadout-template-delete`, and `idle-compaction` / `idle-compaction-set` / `compaction-threshold-set`, and `team.settings` for `messaging-defaults` / `messaging-defaults-set`. `host-preferences`, `host-preferences-set`, `settings-set botharness-client`, `approval-reviewer-model` and `approval-reviewer-model-set` stay Owner-only. The built-in Admin has it by default. `model-presets --include-usage` reports usage counts and Bot names visible to the caller. Supply the listed preset revision and `--confirm` to delete it. Bots on that preset switch to the Default preset and keep the slots they set themselves. Applying a preset continues to require the existing Bot-management and model-use permissions.
+Online, the Host checks `models.configure` for `home-model-set`, Routing Group writes, Model Preset writes, `loadouts` / `loadout-default-set` / `loadout-template-save` / `loadout-template-delete`, and `idle-compaction` / `idle-compaction-set` / `compaction-threshold-set`, and `team.settings` for `messaging-defaults` / `messaging-defaults-set`. The built-in Admin has both by default. `host-preferences`, `host-preferences-set` and `settings-set botharness-client` stay Owner-only. The approval reviewer commands require `approvals.reviewer`, which only the Owner can grant and the built-in Admin cannot hold. `model-presets --include-usage` reports usage counts and Bot names visible to the caller. Supply the listed preset revision and `--confirm` to delete it. Bots on that preset switch to the Default preset and keep the slots they set themselves. Applying a preset continues to require the existing Bot-management and model-use permissions.
 
 Read the pinned preset with `deepseekbot model-default`. Run `deepseekbot model-default --migration-dry-run` against the old Host before upgrading to preview its planned initial values without writing. Against an upgraded Host it reports `already-migrated`. The migration runs once, and restoring the pre-upgrade Profile backup is the rollback path.
 

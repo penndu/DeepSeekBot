@@ -333,6 +333,7 @@
       "scope": "Host",
       "surfaces": [
         "setting:packages/client/src/client/approval-reviewer-model-setting.tsx:{t('autoApproval.reviewerModel.title')}",
+        "setting:packages/client/src/client/bot-approval-reviewer-setting.tsx:{t('autoApproval.reviewerModel.title')}",
         "setting:packages/client/src/client/approval-template-entry.tsx:{t('autoApproval.title')}",
         "setting:packages/client/src/client/approval-template-library.tsx:{t('autoApproval.library.new')}",
         "setting:packages/client/src/client/approval-template-library.tsx:{t('autoApproval.globalDefault')}",
@@ -341,6 +342,9 @@
       "commands": [
         "approval-reviewer-model",
         "approval-reviewer-model-set",
+        "bot-approval-reviewer-model",
+        "bot-approval-reviewer-model-set",
+        "bot-approval-reviewer-model-reset",
         "approval-template",
         "approval-template-set",
         "approval-template-global-set"

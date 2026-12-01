@@ -13,6 +13,18 @@ export const APPROVAL_REVIEWER_COMMANDS = [
     description:
       "set one reviewer model for every Bot (<provider>/<model>), or `bot`; from a Bot's Shell this always asks the Human",
   },
+  {
+    command: 'bot-approval-reviewer-model',
+    description: 'show the reviewer override and effective reviewer for <bot>',
+  },
+  {
+    command: 'bot-approval-reviewer-model-set',
+    description: 'set the reviewer for <bot> to <provider>/<model> or bot',
+  },
+  {
+    command: 'bot-approval-reviewer-model-reset',
+    description: 'reset the reviewer for <bot> to follow the Host',
+  },
 ] as const;
 
 export interface ApprovalReviewerValues {
@@ -57,9 +69,26 @@ export async function runApprovalReviewerCommand(
     const rpc = await connect();
     return rpc('approvalReviewerModel', {});
   }
-  if (rest.length !== 1 || !rest[0]!.trim())
-    usage('approval-reviewer-model-set needs exactly one <provider>/<model>, or bot.');
-  const model = modelArgument(rest[0]!.trim(), values.effort);
+  if (command === 'approval-reviewer-model-set') {
+    if (rest.length !== 1 || !rest[0]?.trim())
+      usage('approval-reviewer-model-set needs exactly one <provider>/<model>, or bot.');
+    const model = modelArgument(rest[0].trim(), values.effort);
+    const rpc = await connect();
+    return rpc('approvalReviewerModelSet', { model });
+  }
+  const [target, choice] = rest;
+  const slug = target?.trim();
+  if (!slug) usage(`${command} needs a Bot slug.`);
+  if (command === 'bot-approval-reviewer-model-set') {
+    if (rest.length !== 2 || !choice?.trim())
+      usage(`${command} needs <bot> and <provider>/<model>, or bot.`);
+    const model = modelArgument(choice.trim(), values.effort) ?? 'bot';
+    const rpc = await connect();
+    return rpc('botApprovalReviewerModelSet', { slug, model });
+  }
+  if (rest.length !== 1 || values.effort !== undefined) usage(`${command} needs only a Bot slug.`);
   const rpc = await connect();
-  return rpc('approvalReviewerModelSet', { model });
+  return command === 'bot-approval-reviewer-model'
+    ? rpc('botApprovalReviewerModel', { slug })
+    : rpc('botApprovalReviewerModelSet', { slug, model: null });
 }

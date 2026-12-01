@@ -34,6 +34,7 @@ const catalog = [
   { id: 'channels.create', group: 'channels' },
   { id: 'bots.createPrivate', group: 'bots' },
   { id: 'approvals.opaqueTools', group: 'oversight' },
+  { id: 'approvals.reviewer', group: 'oversight' },
   { id: 'privateContent.view', group: 'oversight' },
 ];
 
@@ -81,7 +82,7 @@ it('groups the catalog the way the workbench presents it and keeps unknown ids',
   ).toEqual([
     ['membersRoles', ['members.manage', 'roles.manage']],
     ['create', ['bots.createPrivate', 'channels.create']],
-    ['oversight', ['approvals.opaqueTools', 'privateContent.view']],
+    ['oversight', ['approvals.opaqueTools', 'approvals.reviewer', 'privateContent.view']],
     ['other', ['future.permission']],
   ]);
 });
@@ -196,6 +197,9 @@ it('keeps Owner-only permissions locked for a delegated role manager', async () 
   await showRoles();
   expect(segment('privateContent.view', '允许').disabled).toBe(true);
   expect(capability('privateContent.view').textContent).toContain('只有 Owner 能授予');
+  expect(segment('approvals.reviewer', '允许').disabled).toBe(true);
+  expect(capability('approvals.reviewer').textContent).toContain('管理审批模型');
+  expect(capability('approvals.reviewer').textContent).toContain('只有 Owner 能授予');
   expect(segment('bots.createPrivate', '允许').disabled).toBe(true);
   expect(segment('channels.create', '不允许').disabled).toBe(false);
 });
