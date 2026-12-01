@@ -7,7 +7,7 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { MEMBER_METHODS } from '../../core/src/team/member-methods.js';
 import { teamModelFixture } from '../../core/test/team-model-fixture.js';
 import { GeneralSection } from '../src/client/bot-settings-sections.js';
-import { RemoteHostModels } from '../src/client/remote-host-models.js';
+import { RemoteModelPresets } from '../src/client/settings-environment.js';
 import { SettingsReadOnly } from '../src/client/settings-read-only.js';
 import { SETTINGS_CATALOG } from '../src/client/settings-catalog.js';
 import type { BotHarnessTranslate } from '../src/client/locale.js';
@@ -34,6 +34,17 @@ async function render(readOnly: boolean, page: ReactElement): Promise<void> {
   );
 }
 
+function online(client: ReturnType<typeof createHostClient>): typeof client {
+  const snapshot = client.getSnapshot();
+  return {
+    ...client,
+    getSnapshot: () => ({
+      ...snapshot,
+      connection: { ...snapshot.connection, status: 'connected' as const },
+    }),
+  };
+}
+
 function remoteMember() {
   const fixture = teamModelFixture();
   const route = { provider: 'provider', model: 'allowed' };
@@ -53,8 +64,8 @@ function remoteMember() {
         expect(MEMBER_METHODS.has(method), method).toBe(true);
         const operation: unknown = Reflect.get(fixture.methods, method);
         if (typeof operation !== 'function') throw new Error(`Unexpected method ${method}`);
-        const { payload } = JSON.parse(String(init.body)) as { payload: { args: unknown[] } };
-        const result: unknown = await Reflect.apply(operation, fixture.methods, payload.args);
+        const { payload } = JSON.parse(String(init.body)) as { payload: { args: unknown } };
+        const result: unknown = await Reflect.apply(operation, fixture.methods, [payload.args]);
         return {
           status: 200,
           text: async () => JSON.stringify({ type: 'server-response', result }),
@@ -65,7 +76,7 @@ function remoteMember() {
       },
     },
   });
-  return { called, client, fixture };
+  return { called, client: online(client), fixture };
 }
 
 const disabledOf = (name: string): boolean =>
@@ -73,24 +84,14 @@ const disabledOf = (name: string): boolean =>
 
 it('shows a member without 模型配置 the remote Models page the Host lets them read', async () => {
   const { called, client } = remoteMember();
-  await render(true, createElement(RemoteHostModels, { hostId: 'remote', client, t }));
+  await render(true, createElement(RemoteModelPresets, { hostId: 'remote', client, t }));
+  await act(async () => new Promise((resolve) => setTimeout(resolve, 20)));
   expect(document.querySelector('[role="alert"]')).toBeNull();
-  expect(called).toEqual(expect.arrayContaining(['modelCatalog', 'modelPresets']));
-  expect(button(t('onboarding.refreshModels')).disabled).toBe(false);
-  expect(disabledOf(t('remoteHosts.settings.models'))).toBe(false);
-  expect(disabledOf(t('onboarding.defaultTitle'))).toBe(true);
-  expect(document.querySelector('input')).toBeNull();
-  expect(() => button(t('modelPreset.saveAs'))).toThrow();
-  await act(async () =>
-    document
-      .querySelector<HTMLButtonElement>(`button[aria-label="${t('remoteHosts.settings.models')}"]`)!
-      .click(),
-  );
-  await act(async () => button('Shared').click());
-  expect(disabledOf(t('modelPreset.orchestrator'))).toBe(true);
-  expect(disabledOf(t('modelPreset.addAllowed'))).toBe(true);
-  expect(document.querySelector('input')?.disabled).toBe(true);
-  expect(() => button(t('relationships.save'))).toThrow();
+  expect(called).toEqual(expect.arrayContaining(['modelCatalog', 'modelPresets', 'teamMode']));
+  expect(document.body.textContent).toContain('Shared');
+  expect(() => button(t('modelPreset.create'))).toThrow();
+  expect(() => button(t('modelPreset.edit'))).toThrow();
+  expect(() => button(t('modelPreset.delete'))).toThrow();
 });
 
 it('refuses a member without 模型配置 the same page’s writes on the Host', async () => {

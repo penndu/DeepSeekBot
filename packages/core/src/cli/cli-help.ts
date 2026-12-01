@@ -176,6 +176,9 @@ Usage:
   tobs settings <namespace>
   tobs settings-set <namespace> --patch-stdin [--expected-revision <n> --previous-value <json>]
   tobs workspace-create <absolute-path>
+  tobs private-folders
+  tobs private-folder-add <absolute-path>
+  tobs private-folder-remove <absolute-path>
   tobs channel <channel-id>
   tobs group-create <name> [--member <bot-id> ...] [--human <human-id> ...] [--operation-key <key>]
   tobs group-member-picker [channel-id] [--query <text>]

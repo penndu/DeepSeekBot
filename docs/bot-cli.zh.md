@@ -168,7 +168,7 @@ deepseekbot search <words>
 
 CLI 在读取 stdin 和连接前记录绝对期限；Host 将期限限制为 relay 接收后最多八秒。Client 在加载后、获得锁后和实际 `localStorage.setItem` 前复核墙上时间，即使定时回调尚未运行，越期命令也不能开始写入。Client 释放与 Host 移除也在写入前复核。这不代表远端取消已确认：期限前杀掉 CLI 或断开 HTTP，已送达命令仍可能在期限内执行。写入回执丢失或 relay 超时，在 CLI 仍能输出时报告 `host-look-outcome-unknown`；重试前须读回相同 Client/Host。期限内已完成的写入可能成功而回执丢失。Host 设置统一包含外观、通知、模型、用量和存储；离线时仍可进入外观和通知。通知继续使用 `browser-notifications`，保留权限、激活基线和取消语义。
 
-浏览器环境面板的「更多操作 → 设置」打开一个具名设置目标，独立于聊天／事项的浏览筛选。通过 `--host <origin>` 和私有的 `--token-file <file>`（或已有环境变量）指定来源 Host，不要默认指向提供当前网页的本机。模型使用 `model-catalog`、`home-model-set`、`model-presets`、`model-preset-create` 和 `model-preset-update`；用量与 Memory 活动使用 `overview-usage`、`overview-memory`；存储使用 `storage-usage` 及两组清理预览／确认命令。「聊天」分区使用 `human-name-set`、`settings` / `settings-set botharness-client`（`autoAcceptGroupInvites`、`botHopLimit`）和 `messaging-defaults` / `messaging-defaults-set`，改的是该 Host，并且只能经局域网或 Tailscale 保存，因为 Host 拒绝经 Connect 写入设置；发送键、折叠和显示类选项只影响这个 Client 怎么显示聊天，所以仍在本机 Host 上设置。删除仍须传入 `--confirmation-stdin --confirm`，且预览必须来自同一 Host。连接失败或被拒绝时，不会改用本地 Profile。这些命令不读取浏览器的配对密钥，也不修改本设备保存的 Host 外观。本应用偏好、外观和通知仍保存在 Client 本地。切换含未保存修改的设置目标前，可选择保存并切换、放弃或取消；保存结果不确定时，先从同一 Host 读回改过的设置再决定是否重试：模型读 `model-catalog` 或 `model-presets`，「聊天」分区读 `settings` 或 `messaging-defaults`。
+浏览器环境面板的「更多操作 → 设置」打开一个具名设置目标，独立于聊天／事项的浏览筛选。通过 `--host <origin>` 和私有的 `--token-file <file>`（或已有环境变量）指定来源 Host，不要默认指向提供当前网页的本机。预设和路由组使用 `model-presets`、`model-preset-create`、`model-preset-update`、`model-preset-delete` 和 `model-group-*`；API key 提供商和订阅账号使用 `model-providers`、`model-provider-*` 和 `engine-account-*`；Bot 运行使用 `loadouts`、`loadout-default-set`、`loadout-template-*`、`idle-compaction-set`、`compaction-threshold-set` 和 `host-preferences-set --assignment-limit`；团队摘要使用 `team-mode status`；在那台 Host 上的名字和头像使用 `human-name-set`、`human-avatar-set`；用量与 Memory 活动使用 `overview-usage`、`overview-memory`；存储使用 `storage-usage` 及两组清理预览／确认命令。「IM 与协作」使用 `im-apps`、`im-bind`、`host-preferences` / `host-preferences-set`（`--auto-accept-invites`、`--bot-hop-limit`）和 `messaging-defaults` / `messaging-defaults-set`，改的是该 Host；发送键、折叠和显示类选项只影响这个 Client 怎么显示聊天，所以仍在本机 Host 上设置。删除仍须传入 `--confirmation-stdin --confirm`，且预览必须来自同一 Host。连接失败或被拒绝时，不会改用本地 Profile。这些命令不读取浏览器的配对密钥，也不修改本设备保存的 Host 外观。本应用偏好、外观和通知仍保存在 Client 本地。切换含未保存修改的设置目标前，可选择保存并切换、放弃或取消；保存结果不确定时，先从同一 Host 读回改过的设置再决定是否重试：模型读 `model-catalog` 或 `model-presets`，「IM 与协作」读 `im-apps`、`host-preferences` 或 `messaging-defaults`。「高级」使用 `host-preferences` 和 `git-status`。
 
 将 `DEEPSEEKBOT_HOST` 设为运行中 Host 的 loopback origin 或 tailnet HTTPS origin。使用 tailnet origin（例如 loopback Host 前面的 `tailscale serve`）时，Host 必须以 `--trusted-host <machine>.<tailnet>.ts.net` 启动；否则登录能成功，但 DSH 的 `/api` Host 校验会拒绝每个请求，CLI 返回 `host-untrusted`。`--host <origin>` 可覆盖它。当前启动令牌通过 `DEEPSEEKBOT_HOST_TOKEN` 或 `--token-file <私有文件>` 提供，不得把令牌值放入参数。每次调用重新登录，cookie 只留在内存；Host 重启后须使用新令牌。在线命令不打开 Profile 数据库。参见 [ADR-0159](decisions/release.md#adr-0159)。
 
@@ -320,6 +320,18 @@ deepseekbot group-create "Skill Lab" --member <bot-id> --member <bot-id>
 ```
 
 完全访问开启时，`access` 和 `access-set` 的 JSON 响应包含 `warning` 字段。Claude Code 和 Codex 可以运行命令，直接修改或删除工作区外的文件。`access-set` 设置 `danger-full-access` 时必须带 `--acknowledge-risk`：完全访问下普通工具请求不再逐次弹卡；识别出的权限／策略变更仍需 Human 本次决定，浏览器和 Computer 保留各自能力检查。`--scope chat` 同时作用于 Bot 自己的对话；`assignments` 只作用于新的 Assignment。`settings` 返回一个命名空间的 `{ns, revision, value}`；`settings-set` 从标准输入读取一个字段 JSON 对象，并基于该版本号应用，所以并发修改会失败而不是被覆盖。只有 Host 标记为可在线修改的字段才能这样改。 `botHopLimit`（1–1000 的整数，默认 128，「设置 → 消息」）是由一条 Human 消息开始的 Bot 接力链的最大层数。会唤醒其他 Bot 的发送（@ 提及或 Bot 私信）超限时以 `collaboration-hop-limit` 被拒，且不会写入任何消息；不 @ 任何 Bot 的群消息仍会发出，只是不唤醒任何 Bot。Tob 的受限 CLI 不能修改它。`settingsPins` 是「设置 → 常用」里固定的设置页 id 列表，按顺序显示，保存在 Host 上，连接同一 Host 的所有客户端看到同一组固定项。`workspace-create` 接受绝对路径并返回 Host 工作区，其 id 供 `grant-create` 使用。
+
+### Host 私有文件夹
+
+```sh
+deepseekbot private-folders
+deepseekbot private-folder-add /srv/personal/archive
+deepseekbot private-folder-remove /srv/personal/archive
+```
+
+这些命令仅限 Host 所有者使用，均返回 `{folders, isolation}`。每项包含输入的 `path` 和解析后的 `realPath`。重复添加同一目录会保留原条目。嵌套目录，或与已有授权、会话根目录、Host 必需路径重叠的目录，会返回稳定的错误 `code`、可读的 `message` 以及仅面向所有者的 `details`（包含 `path`，`private-folder-granted` 额外包含 `botSlug`，`private-folder-session-root` 额外包含 `sessionId`）；CLI 会为所有者输出冲突项。使用已保存的 `path` 或 `realPath` 移除条目。磁盘上的目录和文件仍然保留。保存的路径后来与 Host 的必需目录重叠时，Host 会跳过遮盖，并在列表的 `conflict` 字段返回 `code`、`message` 和 `details: {path}`。成员、Bot 或经由代理执行的 Bot CLI 收到的拒绝响应绝不泄露私有文件夹路径或冲突详情。
+
+`linux-member-shell` 表示 Host 能对成员的 Shell 执行文件系统隔离。`not-isolated` 表示 Host 无法执行该隔离，包括在 macOS 和 Windows 上。当有效 Workspace 授权向受隔离的成员 Bot 打开私有文件夹时，所有者读取的授权列表（`grants`）与所有者的授权响应包含 `overridesPrivateFolder: true`；成员和 Bot 视图不包含该字段。
 
 ### Bot 私聊中的 GenUI 文档
 
@@ -1176,6 +1188,25 @@ deepseekbot compaction-threshold-set <ratio|default|keep> <headroom-tokens|defau
 
 DSH 在 Session 上下文达到“上下文窗口 × `ratio`”与“窗口 − 线路输出上限 − `headroom-tokens`”中较小者时自动压缩。`compaction-threshold-set` 修改这两个值，对本机所有 Bot 从下一步开始生效：比例 0.5–0.95（默认 0.8），余量 8192–262144 token（默认 65536）。`default` 恢复某一项默认值，`keep` 保持不变，例如 `compaction-threshold-set 0.7 keep` 只改比例。空闲压缩使用同一阈值。如果余量加上输出上限超过某个模型的上下文窗口，这个余量对该模型过大：DSH 会记录警告并跳过它的压力压缩，没有声明窗口的模型则继续使用默认余量。`idle-compaction` 在 `threshold` 下返回两者，以及 `ratioSet`/`headroomSet` 和取值范围。
 
+### Host 偏好
+
+```bash
+deepseekbot host-preferences
+deepseekbot host-preferences-set --auto-accept-invites on|off --bot-hop-limit <1-1000>
+deepseekbot host-preferences-set --assignment-limit <1-32> --developer-mode on|off
+deepseekbot host-preferences-set --show-bot-sessions on|off --show-review-sessions on|off
+```
+
+`host-preferences` 只供 Host Owner 使用，返回 `{revision, values}`：自动接受群邀请、Bot 间协作跳数上限、事项并发上限、开发者模式和两个会话可见性开关。`host-preferences-set` 一次保存所有参数，要么全部生效，要么都不生效。传入读到的 `--expected-revision`，期间有人改过就会被拒绝；不传时，命令先读取当前版本。Bot 运行带 `--developer-mode`、`--show-bot-sessions` 或 `--show-review-sessions` 的 `host-preferences-set` 时，必须由 Human 明确回答；其他参数遵循普通审批策略。`settings-set botharness-client` 的补丁修改开发者模式或会话可见性时，同样要由 Human 明确回答。拒绝码：`usage`、`invalid-input`（未知偏好或值超出范围）、`permission-required`、`stale-revision`、`settings-unavailable` 和 `settings-write-failed`（偏好可能没有保存，请重新读取）。
+
+### 单独设置的 Bot
+
+```bash
+deepseekbot bot-overrides approvals|prompts|voice|connectors|loadouts
+```
+
+返回 `{section, bots: [{slug, displayName}]}`：你自己的 Bot 中没有跟随 Host 默认值的那些，与 Host 设置页的「单独设置的 Bot」是同一份列表，不会出现其他人的 Bot。`approvals` 包含明确关闭的 Bot；应用连接没有 Host 默认值，`connectors` 列出有长期授权的 Bot。仅 Host Owner 可用，`loadouts` 也接受有 `models.configure` 的成员。其他调用者得到 `permission-required`，未知分区得到 `invalid-input`。单个 Bot 的值用 `approval-template list --bot`、`bot-prompt`、`voice-providers`、`bot-connectors` 或 `loadouts <bot-id>` 读取。
+
 ### 局域网 Bot 协作
 
 独立的 `approval` 字段保留之前批准的身份，即使附近 Host 广播了不同公钥；没有有效本机批准时为 `null`。旧批准仍可明确撤销，新广播的公钥不会自动替换它。
@@ -1369,7 +1400,7 @@ deepseekbot connection-host <host-id> order-routes default --client-id <id> --co
 
 新执行记录与 SavedHost 凭据分开。旧页面不能安全处理新索引格式，会拒绝更改；请重新加载目标浏览器页面，再管理连接或回读结果。回退代码前，先用当前版本处理未解决记录。不能通过删除未知记录恢复旧页面的写入。旧格式引用的操作仍可读取。
 
-通过现有 Client 控制通道执行，与连接对话框复用同一管理适配器。列表只返回 Host 标识、名称及实际线路观察，不返回设备凭据或私钥。`inspect` 使用该浏览器对目标 Host 的配对授权读取设备与可停止线路。`remove` 仅删除此浏览器的本地连接，保留 Host 数据和设备授权；`revoke-device` 在目标 Host 撤销指定设备；`stop-route` 只关闭指定目标的局域网监听或私有 Tunnel。停止当前线路或撤销当前设备可能令响应中断，未收到确认不能视为成功，需重新检查。未知 Host、线路、设备、过期请求和未确认写入均拒绝。账号分组不改变连接的登录/退出来源或授予管理权限。
+通过现有 Client 控制通道执行，与连接对话框复用同一管理适配器。列表只返回 Host 标识、名称及实际线路观察，不返回设备凭据或私钥。`inspect` 使用该浏览器对目标 Host 的配对授权读取设备与可停止线路。`remove` 仅删除此浏览器的本地连接，保留 Host 数据和设备授权（「连接与设备」中的「从此浏览器移除」还会撤销此浏览器自己的授权；要得到相同结果，先运行 `revoke-device`）；`revoke-device` 在目标 Host 撤销指定设备；`stop-route` 只关闭指定目标的局域网监听或私有 Tunnel。停止当前线路或撤销当前设备可能令响应中断，未收到确认不能视为成功，需重新检查。未知 Host、线路、设备、过期请求和未确认写入均拒绝。账号分组不改变连接的登录/退出来源或授予管理权限。
 
 ### 模型、用量与活动
 
@@ -1446,7 +1477,7 @@ printf '%s\n' '{"members":[{"kind":"engine","engine":"codex","model":"gpt-5.4","
 
 DSH Subagent 从已授权组内的第一个可用 DSH 成员启动。`list_bot_subagent_models` 在 `groups` 中列出这些成员，`bot_subagent` 和 `bot_subagent_fork` 接受组 ID。Subagent 在运行期间保留选中的路由。
 
-在线模式下，`home-model-set`、路由组和模型预设的写入、`loadouts` / `loadout-default-set` / `loadout-template-save` / `loadout-template-delete` 以及 `idle-compaction` / `idle-compaction-set` / `compaction-threshold-set` 均由 Host 校验 `models.configure`；`messaging-defaults` / `messaging-defaults-set` 校验 `team.settings`。`settings-set botharness-client`、`approval-reviewer-model` 和 `approval-reviewer-model-set` 仍只有 Owner 能用。内置 Admin 默认拥有此权限。`model-presets --include-usage` 返回使用数量以及调用者可见的 Bot 名称。删除时请提供列表中的预设版本和 `--confirm`。使用该预设的 Bot 改用默认预设，单独设置的位置保留。应用预设仍遵循既有 Bot 管理和模型使用权限。
+在线模式下，`home-model-set`、路由组和模型预设的写入、`loadouts` / `loadout-default-set` / `loadout-template-save` / `loadout-template-delete` 以及 `idle-compaction` / `idle-compaction-set` / `compaction-threshold-set` 均由 Host 校验 `models.configure`；`messaging-defaults` / `messaging-defaults-set` 校验 `team.settings`。`host-preferences`、`host-preferences-set`、`settings-set botharness-client`、`approval-reviewer-model` 和 `approval-reviewer-model-set` 仍只有 Owner 能用。内置 Admin 默认拥有此权限。`model-presets --include-usage` 返回使用数量以及调用者可见的 Bot 名称。删除时请提供列表中的预设版本和 `--confirm`。使用该预设的 Bot 改用默认预设，单独设置的位置保留。应用预设仍遵循既有 Bot 管理和模型使用权限。
 
 用 `deepseekbot model-default` 查看置顶的「默认」预设。升级前对旧 Host 运行 `deepseekbot model-default --migration-dry-run`，可预览迁移且不会写入。升级后返回 `already-migrated`。迁移仅执行一次，回退需恢复升级前的 Profile 备份。
 
@@ -2298,7 +2329,7 @@ Connect 使用 Noise XK 加密通道。`deepseekbot connect-status` 的 `connect
 
 ## 指定 Client 的设置
 
-`client-preferences-*`、`client-layout-*` 和 `client-shortcuts-*` 通过与界面相同的设置来源，修改一个指定 Web 或桌面 Client 自己的设置。先运行 `appearance-clients`，再传入一个 `--client-id`；刷新或重启后 Client 会换新 id，请重新列出，不要沿用旧 id。每个 `-get` 返回设置和 `revision`。每个 `-set` 需要这个 `--expected-revision`，并从标准输入读取 JSON 补丁（`--patch-stdin`），成功后返回最新读取结果：
+指定 Client 的命令通过与界面相同的设置来源，修改指定 Web 或桌面 Client 的设置。先运行 `appearance-clients`，再传入一个 `--client-id`；刷新或重启后 Client 会换新 id，请重新列出，不要沿用旧 id。每个 `-get` 返回设置和 `revision`。每个 `-set` 需要这个 `--expected-revision`，并从标准输入读取 JSON 补丁（`--patch-stdin`），成功后返回最新读取结果：
 
 ```sh
 deepseekbot appearance-clients
@@ -2315,7 +2346,19 @@ echo '{"channel":{"id":"<channel-id>","move":{"panel":"schedules","target":"mess
 - **快捷键。** 读取结果列出每个稳定的操作 id，以及它当前的 `binding`（已停用时为 `null`）、`default`、是否 `custom`、显示用的 `text`、Client 的 `platform` 和 `reserved` 按键。补丁只改一个操作：`{"action","binding":{code,mod,alt,shift}}` 设置，`{"action","binding":null}` 停用，`{"action","reset":true}` 恢复默认。按键已被其他操作占用时返回 `shortcut-conflict`，并在消息中写出占用者，绝不会从对方那里抢走。其他情况分别返回 `shortcut-reserved`、`shortcut-needs-modifier` 和 `shortcut-action-unknown`。停用快速切换后不会退回旧的 Cmd/Ctrl+K。
 - **布局。** Client 处于 Bot 模式时可用。读取结果包含 `activeChannelId`、`gap`、`members`（`open`、`ratio`）、`global`（`mode`、`sideColumn`、`channelsWidth`，以及含 `heights` 的 `column`）、`rail`（`order`、`hidden`）和各 Channel 的布局 `channels`。每个 Channel 显示 `open`、`direction`、`ratio`、分屏树 `split` 和 `splitSaved`。补丁可包含 `global`（`column.heights` 把面板 id 设为 120–4000 像素，其他面板保持不变；`null` 删除该项）、`rail`、`gap`（0–16 的整数像素）、`members`（`open`、`ratio` 0.2–0.6；在群聊 Channel 中打开时会像界面一样关闭文件和收件箱）和一个 `channel`（`id`，以及 `open`、`direction`（`left`/`right`/`above`/`below`）、`ratio`（0.2–0.8）中的任意项）。`direction` 和 `ratio` 只用于没有已保存分屏的 Channel。`move`、`resize` 和 `split` 作用于读取结果中的 `split` 并保存它；Channel 有已保存的分屏后（`splitSaved: true`），只能用这三者之一修改：`move: {"panel","target","direction"}`（与拖动面板相同；`messages` 不动）、`resize: {"path","ratio"}`（`path` 是从根到某个分屏的 `0`/`1` 步骤，根为 `""`）或 `split`（面板相同的完整分屏树）。`split: null` 会删除已保存的分屏树，之后 `direction` 和 `ratio` 重新生效。修改非当前 Channel 不会切换过去，也不会改动其他 Channel 和已收起的面板。未知 Channel 返回 `layout-channel-unknown`。
 
-版本号不同时返回 `client-settings-revision-conflict`，请重新读取后再试。Client 没有挂载对应设置来源时（例如不在 Bot 模式下改布局）返回 `client-settings-unavailable`。目标相关的拒绝沿用中继的：`appearance-client-stale`、`appearance-client-unavailable`、`appearance-client-busy` 和 `appearance-client-timeout`。写入回复丢失时，CLI 返回 `client-settings-outcome-unknown`：请先读取同一个 Client 再决定是否重试。三个 `-get` 命令在 Tob 的只读清单中；每个 `-set` 都会先给 Human 显示审批卡。参见[指定 Client 控制](decisions/client-control.md)。
+- **重置布局。** `client-layout-reset` 需要 `client-layout-get` 返回的版本号及 `--confirm`。简单模式恢复侧栏默认值。高级模式恢复默认布局，包括控制栏、间距、成员面板和已保存的 Channel 布局。Client 保持当前布局模式。
+- **桌面伙伴。** `client-companions-get` 返回 `speechSound` 和 `retention`。用 `client-companions-set` 修改其中一项或两项。每个伙伴的保留数量为 1 至 100 的整数。降低保留数量可能清除较早的本地卡片。
+- **Bot 在别处的动作。** `client-dm-actions-get` 返回 `hiddenByBot`，按 Bot slug 列出隐藏的动作种类。未列出的种类默认显示。`client-dm-actions-set` 可以修改一个 Bot 的一类动作，即 `posts` 或 `memory`。偏好只影响指定 Client 的显示。
+
+```sh
+deepseekbot client-layout-reset --client-id <id> --expected-revision <layout-rev> --confirm
+deepseekbot client-companions-get --client-id <id>
+echo '{"speechSound":true,"retention":30}' | deepseekbot client-companions-set --client-id <id> --expected-revision <companions-rev> --patch-stdin
+deepseekbot client-dm-actions-get --client-id <id>
+echo '{"botSlug":"<bot-slug>","kind":"posts","visible":false}' | deepseekbot client-dm-actions-set --client-id <id> --expected-revision <dm-actions-rev> --patch-stdin
+```
+
+版本号不同时返回 `client-settings-revision-conflict`，请重新读取后再试。Client 没有挂载对应设置来源时（例如不在 Bot 模式下改布局）返回 `client-settings-unavailable`。目标相关的拒绝沿用中继的：`appearance-client-stale`、`appearance-client-unavailable`、`appearance-client-busy` 和 `appearance-client-timeout`。写入回复丢失时，CLI 返回 `client-settings-outcome-unknown`：请先读取同一个 Client 再决定是否重试。Tob 无需审批即可运行 `-get`。写入需等待 Human 审批。重置布局、伙伴偏好和 Bot 动作显示的写入属于管理操作，必须由 Human 明确批准。参见[指定 Client 控制](decisions/client-control.md)。
 
 ## 从电脑建立 SSH 隧道
 

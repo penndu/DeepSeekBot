@@ -17,9 +17,9 @@ import type { ToolExecution } from '@deepseek-ai/dsh-tools';
 import type { ApprovalOutcome } from '@deepseek-ai/dsh-user-approval';
 
 import { connectorActionOf, inputOf } from './tool-approval-input.js';
+import { toolApprovalDecisionBody, toolApprovalRequestMessage } from './tool-approval-messages.js';
 import type { ChannelMessage } from '../channels/channel.js';
 import { dmChannelId } from '../kernel/channel-ids.js';
-import type { ChannelStore } from '../channels/store.js';
 import type { SessionOwnership, SessionOwnershipRecord } from '../sessions/ownership.js';
 import {
   secretCliKind,
@@ -29,6 +29,7 @@ import {
 import type { AssignmentApprovalWaitLease } from '../runtime/assignment-approval-capacity.js';
 import { approvalOverrideKey, reviewToolApproval } from './tool-approval-review.js';
 import type {
+  ApprovalChannels,
   AutoRejectionOverrideResult,
   BotCreatePreview,
   Pending,
@@ -64,7 +65,7 @@ function bounded(set: Set<string>, limit: number): void {
 }
 
 export class ChannelToolApproval {
-  readonly #channels: ChannelStore;
+  readonly #channels: ApprovalChannels;
   readonly #ownership: SessionOwnership;
   readonly #rules: ToolApprovalRuleStore | undefined;
   readonly #beginWait:
@@ -93,7 +94,7 @@ export class ChannelToolApproval {
   readonly #overridden = new Set<string>();
 
   constructor(
-    channels: ChannelStore,
+    channels: ApprovalChannels,
     ownership: SessionOwnership,
     rules?: ToolApprovalRuleStore,
     scope?: (agent: Agent, owner: SessionOwnershipRecord) => string | undefined,
@@ -355,27 +356,12 @@ export class ChannelToolApproval {
       }
       if (request.signal?.aborted) return 'cancelled';
     }
-    const message: ChannelMessage = {
-      id: randomUUID(),
-      at: new Date().toISOString(),
-      author: { kind: 'bot', slug: tracked.botSlug },
-      body: '请求批准执行 ' + tracked.toolName,
-      toolApprovalRequest: {
-        sessionId: tracked.sessionId,
-        callId: tracked.callId,
-        toolName: tracked.toolName,
-        role: tracked.role,
-        cwd: tracked.cwd,
-        input: tracked.input,
-        ...(tracked.effects === undefined ? {} : { effects: tracked.effects }),
-        ...(tracked.approvalReview === undefined ? {} : { approvalReview: tracked.approvalReview }),
-        externalDecision: tracked.externalDecision ?? 'operation',
-        allowAlways: policy.rememberable,
-        ...(tracked.botCreatePreview && { botCreatePreview: tracked.botCreatePreview }),
-        ...(tracked.connectorRequest && { connectorRequest: tracked.connectorRequest }),
-        ...(tracked.connectorAction && { connectorAction: tracked.connectorAction }),
-      },
-    };
+    const message = toolApprovalRequestMessage(
+      randomUUID(),
+      new Date().toISOString(),
+      tracked,
+      policy.rememberable,
+    );
     let resolve!: (outcome: ApprovalOutcome) => void;
     const answer = new Promise<ApprovalOutcome>((done) => {
       resolve = done;
@@ -391,7 +377,7 @@ export class ChannelToolApproval {
       deciding: false,
       committed: false,
       notice: {
-        ...message.toolApprovalRequest!,
+        ...message.toolApprovalRequest,
         botSlug: tracked.botSlug,
         channelId,
         ...(channel.type === 'group' ? { groupName: channel.name } : {}),
@@ -476,6 +462,11 @@ export class ChannelToolApproval {
     )
       return;
     return this.executionGuard(agent, callId);
+  }
+
+  wasHumanReviewed(agent: Agent, callId: string): boolean {
+    const tracked = this.#tracked.get(callKey(agent.session.id, callId));
+    return tracked?.agent === agent && tracked.humanReviewed === true;
   }
 
   usesStandingRule(agent: Agent, callId: string): boolean {
@@ -758,18 +749,7 @@ export class ChannelToolApproval {
         id: randomUUID(),
         at: new Date().toISOString(),
         author: { kind: 'human' },
-        body:
-          outcome === 'rejected'
-            ? '已拒绝这一次工具调用'
-            : remember
-              ? '已批准并记住这个服务'
-              : kind === undefined
-                ? '已批准这一次工具调用'
-                : kind === 'tool'
-                  ? '已始终允许此工具并批准这一次调用'
-                  : kind === 'secret-cli'
-                    ? '已总是允许此类命令并批准这一次调用'
-                    : '已保存自动批准规则并批准这一次调用',
+        body: toolApprovalDecisionBody(outcome, remember, kind),
         replyTo: messageId,
         toolApprovalDecision: {
           requestMessageId: messageId,

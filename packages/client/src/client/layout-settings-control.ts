@@ -68,6 +68,7 @@ export interface LayoutSettingsChange {
 export interface LayoutSettingsHost {
   snapshot(): LayoutSnapshot;
   apply(change: LayoutSettingsChange): void;
+  reset(): void;
 }
 
 const invalid = (message: string): ClientSettingsError =>
@@ -432,7 +433,9 @@ export function applyLayoutSettings(
   };
 }
 
-export function layoutSettingsDomain(host: LayoutSettingsHost): ClientSettingsDomain {
+export function layoutSettingsDomain(
+  host: Pick<LayoutSettingsHost, 'snapshot' | 'apply'>,
+): ClientSettingsDomain {
   return {
     read: () => readLayoutSettings(host.snapshot()),
     write: (patch, { expectedRevision, assertLive }) => {
@@ -444,23 +447,41 @@ export function layoutSettingsDomain(host: LayoutSettingsHost): ClientSettingsDo
   };
 }
 
+export function layoutResetDomain(
+  host: Pick<LayoutSettingsHost, 'snapshot' | 'reset'>,
+): ClientSettingsDomain {
+  const read = () => readLayoutSettings(host.snapshot());
+  return {
+    read,
+    write(patch, { expectedRevision, assertLive }) {
+      record(patch, 'reset', []);
+      if (read().revision !== expectedRevision)
+        throw new ClientSettingsError('client-settings-revision-conflict');
+      assertLive();
+      host.reset();
+      return read();
+    },
+  };
+}
+
 export function useLayoutSettingsControl(
   enabled: boolean,
   host: LayoutSettingsHost,
 ): RefCallback<HTMLSpanElement> {
   const current = useRef(host);
   current.current = host;
-  return useMountedResource<HTMLSpanElement>(
-    () =>
-      enabled
-        ? clientSettings.register(
-            'layout',
-            layoutSettingsDomain({
-              snapshot: () => current.current.snapshot(),
-              apply: (change) => current.current.apply(change),
-            }),
-          )
-        : undefined,
-    [enabled],
-  );
+  return useMountedResource<HTMLSpanElement>(() => {
+    if (!enabled) return;
+    const target: LayoutSettingsHost = {
+      snapshot: () => current.current.snapshot(),
+      apply: (change) => current.current.apply(change),
+      reset: () => current.current.reset(),
+    };
+    const offLayout = clientSettings.register('layout', layoutSettingsDomain(target));
+    const offReset = clientSettings.register('layout-reset', layoutResetDomain(target));
+    return () => {
+      offReset();
+      offLayout();
+    };
+  }, [enabled]);
 }

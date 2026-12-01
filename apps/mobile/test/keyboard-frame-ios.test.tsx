@@ -5,6 +5,10 @@ import { describe, expect, it, vi } from 'vitest';
 
 const keyboard = vi.hoisted(() => ({ visible: false }));
 vi.mock('react-native', () => import('./react-native-shim'));
+vi.mock('react-native-reanimated', async () => {
+  const { View } = await import('./react-native-shim');
+  return { default: { View }, useAnimatedStyle: (style: () => unknown) => style() };
+});
 vi.mock('react-native-keyboard-controller', () => ({
   KeyboardProvider: () => null,
   KeyboardAvoidingView: ({ children }: { children: ReactNode }) => (
@@ -28,6 +32,7 @@ vi.mock('react-native-safe-area-context', () => ({
   useSafeAreaInsets: () => ({ top: 59, bottom: 34, left: 0, right: 0 }),
 }));
 
+import { HistoryChromeContext, type HistoryChrome } from '../src/ui/chat/history-chrome-context';
 import { space } from '../src/ui/design/tokens';
 import { ChatIslandInset } from '../src/ui/primitives/chat-keyboard';
 import { KeyboardChatFrame, useListBottomSafeArea } from '../src/ui/primitives/keyboard-frame.ios';
@@ -97,6 +102,34 @@ describe('iOS chat keyboard frame', () => {
     expect(JSON.parse(sticky.parentElement?.dataset['style'] ?? '{}')).toMatchObject({
       marginBottom: 90,
     });
+    act(() => root.unmount());
+  });
+
+  it('lowers the composer to the home indicator once the history hides the tab bar', () => {
+    const container = document.createElement('div');
+    const root = createRoot(container);
+    const history = { hidden: { value: 1 }, hiddenNow: true } as HistoryChrome;
+    act(() =>
+      root.render(
+        <HistoryChromeContext value={history}>
+          <ChatIslandInset value={90}>
+            <KeyboardChatFrame
+              composer={<span data-testid="composer" />}
+              backgroundColor="white"
+              onMount={() => {}}
+              onComposerLayout={() => {}}
+            >
+              <span data-testid="list" />
+            </KeyboardChatFrame>
+          </ChatIslandInset>
+        </HistoryChromeContext>,
+      ),
+    );
+    const sticky = container.querySelector<HTMLElement>('[data-testid="sticky"]')!;
+    expect(JSON.parse(sticky.parentElement?.dataset['style'] ?? '{}')).toMatchObject({
+      marginBottom: 34,
+    });
+    expect(sticky.dataset['opened']).toBe('34');
     act(() => root.unmount());
   });
 
