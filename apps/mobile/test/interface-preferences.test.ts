@@ -9,6 +9,28 @@ describe('phone interface preferences', () => {
     });
   });
 
+  it('remembers the colour style and theme colour and ignores unknown values', async () => {
+    let stored: unknown = { colorStyle: 'neon', themeColor: 'constructor' };
+    const storage = {
+      read: async () => stored,
+      write: (value: unknown) => {
+        stored = value;
+      },
+    };
+    const preferences = createInterfacePreferences();
+    await preferences.restore(storage);
+    expect(preferences.getSnapshot()).toMatchObject({
+      colorStyle: 'vibrant',
+      themeColor: 'brand',
+      accentDepth: 'medium',
+    });
+    preferences.setColorStyle('plain');
+    preferences.setThemeColor('rose');
+    const restarted = createInterfacePreferences();
+    await restarted.restore(storage);
+    expect(restarted.getSnapshot()).toMatchObject({ colorStyle: 'plain', themeColor: 'rose' });
+  });
+
   it('remembers Session sort across device preference restores', async () => {
     let stored: unknown = { sessionsTab: true };
     const storage = {
@@ -177,6 +199,9 @@ describe('phone interface preferences', () => {
     expect(write).toHaveBeenLastCalledWith({
       language: 'system',
       appearance: 'system',
+      colorStyle: 'vibrant',
+      themeColor: 'brand',
+      accentDepth: 'medium',
       inAppAlerts: true,
       inAppAlertStyle: 'overlay',
       sessionsTab: false,
@@ -248,6 +273,9 @@ describe('phone interface preferences', () => {
     expect(write).toHaveBeenCalledWith({
       language: 'zh',
       appearance: 'dark',
+      colorStyle: 'vibrant',
+      themeColor: 'brand',
+      accentDepth: 'medium',
       inAppAlerts: true,
       inAppAlertStyle: 'overlay',
       sessionsTab: false,

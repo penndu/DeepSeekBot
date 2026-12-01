@@ -1,10 +1,12 @@
 import { useContext, type ReactNode } from 'react';
-import { Pressable, View } from 'react-native';
+import { View } from 'react-native';
 
 import { botNameColor } from '@botharness/host-client/shared/bot-name-color';
 import type { RosterBot } from '@botharness/host-client/client';
 import type { WireReplyPreview } from '@botharness/host-protocol/wire';
+import { Pressable } from '../primitives/press';
 import { botColor } from '../bot-color';
+import { bubbleTone } from '../design/resolve-theme';
 import { pressTint, quoteFill, useDesignTheme, type DesignTheme } from '../design/theme';
 import { radius, space, swipeReply } from '../design/tokens';
 import { Text } from '../primitives/text';
@@ -75,8 +77,9 @@ export function ReplyQuote({
   const people = useContext(ReplyPeopleContext);
   const author = replyAuthor(preview, t.reply.you, botName, t.reply.member, people);
   const text = replyText(preview, t);
-  const background = onAccent ? theme.color.accent : theme.color.surface;
-  const ink = onAccent ? theme.color.onAccent : authorInk(preview, bots, theme, background);
+  const bubble = bubbleTone(theme, onAccent);
+  const background = bubble.fill;
+  const ink = onAccent ? bubble.ink : authorInk(preview, bots, theme, background);
   const lines = theme.largeText ? 3 : 1;
   const block = {
     flexDirection: 'row',
@@ -118,7 +121,7 @@ export function ReplyQuote({
         <Text
           testID="reply-quote-text"
           variant="meta"
-          tone={onAccent ? 'onAccent' : 'fg'}
+          tone={onAccent ? 'mine' : 'fg'}
           numberOfLines={lines}
         >
           {text}

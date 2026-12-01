@@ -44,7 +44,11 @@ vi.mock('react-native', async () => ({
   },
 }));
 vi.mock('react-native-svg', () => ({ default: () => null, Path: () => null, Rect: () => null }));
-vi.mock('react-native-reanimated', () => import('./reanimated-shim'));
+vi.mock('react-native-reanimated', async () => {
+  const shim = await import('./reanimated-shim');
+  const { View } = await import('./react-native-shim');
+  return { ...shim, default: { ...shim.default, View } };
+});
 vi.mock('react-native-safe-area-context', () => ({
   useSafeAreaInsets: () => ({ top: 0, bottom: 0, left: 0, right: 0 }),
 }));
@@ -203,7 +207,7 @@ it.each(['ios', 'android'])(
       const pinned = host.querySelectorAll<HTMLButtonElement>('[role="tab"]')[1]!;
       await act(async () => pinned.click());
       expect(fixture.navigateToTab).toHaveBeenCalledExactlyOnceWith('pinned');
-      expect(host.textContent).toContain('Launch');
+      expect(host.textContent).toBe('3');
       await act(async () =>
         interfacePreferences.setTabOrder(['chats', 'activity', 'sessions', 'settings', 'pinned']),
       );
@@ -245,3 +249,17 @@ it.each(['ios', 'android'])(
     }
   },
 );
+
+it('draws no strip behind the Android tab bar', async () => {
+  fixture.platform = 'android';
+  const host = document.createElement('div');
+  const root = createRoot(host);
+  try {
+    await act(async () => root.render(<BottomNavigation />));
+    let node = host.querySelector<HTMLElement>('[role="tab"]')!.parentElement;
+    for (; node !== null && node !== host; node = node.parentElement)
+      expect(node.dataset['style'] ?? '').not.toContain('backgroundColor');
+  } finally {
+    act(() => root.unmount());
+  }
+});

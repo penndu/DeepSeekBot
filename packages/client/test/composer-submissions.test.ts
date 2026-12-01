@@ -383,6 +383,47 @@ describe('submission snapshots in the send flow', () => {
     expect(view.bubbles()).toEqual(['never arrived:failed']);
     expect(view.host.committed).toEqual([]);
   });
+  it.each(['remote-access/denied', 'channel-post-restricted', 'credentials-invalid'])(
+    'a %s answer is matched to the Host message before the input can be sent again',
+    async (code) => {
+      const committed = await open(memoryStorage());
+      const accept = committed.host.send;
+      let sends = 0;
+      committed.host.send = (payload) => {
+        sends += 1;
+        accept(payload);
+        throw new BridgeCallError(code, code);
+      };
+      await expect(committed.actions.send('saved once')).resolves.toBe(true);
+      expect(committed.bubbles()).toEqual(['saved once:sent']);
+      expect(committed.history()).toEqual(['saved once:sent']);
+      expect([sends, committed.host.committed.length]).toEqual([1, 1]);
+
+      const absent = await open(memoryStorage());
+      absent.host.send = () => {
+        throw new BridgeCallError(code, code);
+      };
+      await expect(absent.actions.send('not saved')).resolves.toBe(false);
+      expect(absent.bubbles()).toEqual(['not saved:failed']);
+
+      const closed = await open(memoryStorage());
+      const read = closed.handlers['channelTimeline']!;
+      const save = closed.host.send;
+      closed.host.send = (payload) => {
+        save(payload);
+        throw new BridgeCallError(code, code);
+      };
+      closed.handlers['channelTimeline'] = () => {
+        throw new BridgeCallError(code, code);
+      };
+      await expect(closed.actions.send('saved, then closed')).resolves.toBe(false);
+      expect(closed.bubbles()).toEqual(['saved, then closed:unconfirmed']);
+      closed.handlers['channelTimeline'] = read;
+      await closed.actions.submissions.reconcile('dm-ada');
+      expect(closed.bubbles()).toEqual(['saved, then closed:sent']);
+      expect(closed.host.committed).toHaveLength(1);
+    },
+  );
   it('a page closed mid-send reopens with an unconfirmed entry and never resends by itself', async () => {
     const storage = memoryStorage();
     const first = await open(storage);

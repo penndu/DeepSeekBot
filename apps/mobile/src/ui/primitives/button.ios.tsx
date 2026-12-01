@@ -27,6 +27,7 @@ import {
 } from '@expo/ui/swift-ui/modifiers';
 import { controlCase } from '../platform-copy';
 import { accessibilityTextSize, capsuleBorderShape } from '../design/large-text-fallback';
+import { hostTheme } from '../design/material-tokens';
 import { useDesignTheme } from '../design/theme';
 import { space } from '../design/tokens';
 import { useStrings } from '../strings';
@@ -94,8 +95,7 @@ function SwiftUIButton({
     <Host
       matchContents={{ vertical: true }}
       ignoreSafeArea="all"
-      colorScheme={theme.scheme}
-      seedColor={theme.color.accent}
+      {...hostTheme(theme)}
       style={{ alignSelf: 'stretch', flexGrow: 1, maxHeight: height }}
       onLayoutContent={(event) => setHeight(event.nativeEvent.height)}
     >

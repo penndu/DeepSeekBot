@@ -57,11 +57,6 @@ vi.mock('@expo/ui/jetpack-compose', () => ({
     ),
   Icon: ({ source, size }: { source: string; size: number }) =>
     createElement('i', { 'data-source': source, 'data-size': size }),
-  useMaterialColors: () => ({
-    onSurface: 'on-surface',
-    onSurfaceVariant: 'on-surface-variant',
-    primary: 'primary',
-  }),
 }));
 vi.mock('@expo/ui/jetpack-compose/modifiers', () => ({
   semantics: ({ contentDescription }: { contentDescription: string }) => ({
@@ -101,6 +96,10 @@ for (const name of [
 const { HeaderIconButton } = await import('../src/ui/shell/header-icon-button.android');
 const { HeaderAction } = await import('../src/ui/shell/header-action');
 const { materialIconButton } = await import('../src/ui/design/tokens');
+import { resolveTheme } from '../src/ui/design/resolve-theme';
+
+const colors = resolveTheme('light').color;
+
 Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
 
 async function render(node: ReactNode) {
@@ -161,11 +160,7 @@ it('colours navigation icons onSurface and actions onSurfaceVariant', async () =
     </>,
   );
   const buttons = [...view.host.querySelectorAll('button')];
-  expect(buttons.map((b) => b.dataset['content'])).toEqual([
-    'on-surface',
-    'on-surface',
-    'on-surface-variant',
-  ]);
+  expect(buttons.map((b) => b.dataset['content'])).toEqual([colors.fg, colors.fg, colors.muted]);
   expect(buttons.map((b) => b.querySelector('i')!.dataset['source'])).toEqual([
     'arrow-back',
     'close',
@@ -189,7 +184,7 @@ it('shows a selectable header action as a Material icon toggle button', async ()
   let button = view.button();
   expect(button.dataset['kind']).toBe('icon-toggle-button');
   expect(button.getAttribute('aria-pressed')).toBe('false');
-  expect(button.dataset['checkedContent']).toBe('primary');
+  expect(button.dataset['checkedContent']).toBe(colors.accentText);
   expect(button.querySelector('i')!.dataset['source']).toBe('filter-list');
   await view.rerender(action(true));
   button = view.button();

@@ -96,7 +96,7 @@ describe.each(['light', 'dark'] as const)('%s pressed visual tokens', (scheme) =
     expect(button.dataset.fill).toBe('transparent');
     expect(button.dataset.ripple).toBe(pressTint(theme.color.fg));
     press(button, 'mousedown');
-    expect(button.dataset.fill).toBe(theme.layer.raised.pressed);
+    expect(button.dataset.fill).toBe('transparent');
     expect(onPress).not.toHaveBeenCalled();
     press(button, 'mouseout');
     expect(button.dataset.fill).toBe('transparent');
@@ -144,7 +144,7 @@ describe.each(['light', 'dark'] as const)('%s pressed visual tokens', (scheme) =
     expect(button.dataset.fill).toBe(theme.color.fg);
     expect(button.dataset.ripple).toBe(pressTint(theme.color.base));
     press(button, 'mousedown');
-    expect(button.dataset.fill).toBe(theme.color.muted);
+    expect(button.dataset.fill).toBe(theme.color.fg);
     expect(onRemove).not.toHaveBeenCalled();
     press(button, 'mouseout');
     expect(button.dataset.fill).toBe(theme.color.fg);

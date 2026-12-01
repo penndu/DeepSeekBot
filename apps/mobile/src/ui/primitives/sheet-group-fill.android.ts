@@ -1,19 +1,18 @@
 import { useContext } from 'react';
 
 import type { LayerName } from '../design/layers';
-import { useMaterialRoles } from '../design/material-tokens';
 import { useDesignTheme } from '../design/theme';
 import { SystemSheet } from './system-sheet';
 
 export function useSheetGroupFill(on: LayerName) {
-  const layer = useDesignTheme().layer[on];
-  const roles = useMaterialRoles();
+  const theme = useDesignTheme();
+  const layer = theme.layer[on];
   const system = useContext(SystemSheet);
   return system
     ? {
-        fill: roles.surfaceContainerHigh,
-        pressed: roles.surfaceContainerHighest,
-        divider: roles.outlineVariant,
+        fill: theme.color.elevated,
+        pressed: theme.color.field,
+        divider: theme.layer.sheet.divider,
       }
     : { fill: layer.fill, pressed: layer.pressed, divider: layer.divider };
 }

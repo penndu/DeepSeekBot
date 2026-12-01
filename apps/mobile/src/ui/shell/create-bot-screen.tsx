@@ -590,7 +590,9 @@ function CreationStepContent({ index }: { index: number }) {
               <CreationItem>
                 <View style={{ gap: space.x3 }}>
                   <Text strong>{copy.noEnvironments}</Text>
-                  <Text tone="muted">{copy.noEnvironmentsHint}</Text>
+                  <Text variant="support" tone="muted">
+                    {copy.noEnvironmentsHint}
+                  </Text>
                   <Button
                     label={copy.addEnvironment}
                     testID="create-bot-pair"
@@ -655,7 +657,9 @@ function CreationStepContent({ index }: { index: number }) {
                 <View style={{ gap: space.x2 }}>
                   <Text strong>{copy.zipFile}</Text>
                   <Text selectable>{draft.source.fileName}</Text>
-                  <Text tone="muted">{copy.zipSize(draft.source.sizeBytes)}</Text>
+                  <Text variant="support" tone="muted">
+                    {copy.zipSize(draft.source.sizeBytes)}
+                  </Text>
                 </View>
               ) : null}
               <Button
@@ -720,7 +724,9 @@ function CreationStepContent({ index }: { index: number }) {
             <>
               <CreationItem>
                 <Text strong>{copy.personaSystemLabel}</Text>
-                <Text tone="muted">{copy.personaSystemHint}</Text>
+                <Text variant="support" tone="muted">
+                  {copy.personaSystemHint}
+                </Text>
               </CreationItem>
               <CardField
                 testID="create-bot-persona"
@@ -736,8 +742,14 @@ function CreationStepContent({ index }: { index: number }) {
           {step === 'details' ? (
             <>
               <CreationItem>
-                <Text tone="muted">{copy.profileHint}</Text>
-                {importing ? <Text tone="muted">{copy.prompt.importDetails}</Text> : null}
+                <Text variant="support" tone="muted">
+                  {copy.profileHint}
+                </Text>
+                {importing ? (
+                  <Text variant="support" tone="muted">
+                    {copy.prompt.importDetails}
+                  </Text>
+                ) : null}
               </CreationItem>
               <CardField
                 testID="create-bot-bio"
@@ -758,7 +770,9 @@ function CreationStepContent({ index }: { index: number }) {
                 disabled={state.busy}
               />
               <CreationItem>
-                <Text tone="muted">{copy.model}</Text>
+                <Text variant="support" tone="muted">
+                  {copy.model}
+                </Text>
               </CreationItem>
             </>
           ) : null}
@@ -786,7 +800,7 @@ function CreationStepContent({ index }: { index: number }) {
           <Text
             selectable
           >{`${copy.destination}: ${target ? hostName(target.hostId) : copy.targetUnavailable}`}</Text>
-          <Text tone="muted">
+          <Text variant="support" tone="muted">
             {state.record.mutationStarted ? copy.targetFixed : copy.beforeSend}
           </Text>
           {state.receipt || state.record.mutationStarted ? (

@@ -20,7 +20,7 @@ import {
   useInbox,
 } from '../../host/host-session';
 import { connectAccount } from '../../host/native-connect-account';
-import { useConversationFilter } from '../../host/native-conversation-filter';
+import { useEnvironmentScope, useOnlyEnvironment } from '../../host/environment-scope';
 import { watchAccountHosts } from '../../host/watch-account-hosts';
 import { SHEET_GROUP } from '../chat/sheet';
 import { useDesignTheme } from '../design/theme';
@@ -54,7 +54,8 @@ export function EnvironmentSheetScreen() {
   const theme = useDesignTheme();
   const router = useRouter();
   const { saved, hosts, client, inbox } = useHostSession();
-  const [filter] = useConversationFilter();
+  const [filter] = useEnvironmentScope();
+  const only = useOnlyEnvironment();
   const connection = useHostSnapshot(client, true).connection;
   const list = useInbox(inbox, true);
   const feeds = useHostSessions(true);
@@ -172,21 +173,23 @@ export function EnvironmentSheetScreen() {
               on={SHEET_GROUP}
               footer={rows.length === 0 ? t.workspaceAdd.noComputers : undefined}
             >
-              <SettingsRow
-                on={SHEET_GROUP}
-                testID="environment-all"
-                title={t.allEnvironmentsRow}
-                leading={
-                  rows.length > 0 ? (
-                    <StackedHostTiles rows={rows} />
-                  ) : (
-                    <ChatsIcon color={theme.color.accent} size={workspaceStack.tile} />
-                  )
-                }
-                {...(allSelected ? { control: { kind: 'check' as const } } : {})}
-                selected={allSelected}
-                onPress={() => closeThen(() => hostDrawer.selectAll())}
-              />
+              {only === undefined ? (
+                <SettingsRow
+                  on={SHEET_GROUP}
+                  testID="environment-all"
+                  title={t.allEnvironmentsRow}
+                  leading={
+                    rows.length > 0 ? (
+                      <StackedHostTiles rows={rows} />
+                    ) : (
+                      <ChatsIcon color={theme.color.accent} size={workspaceStack.tile} />
+                    )
+                  }
+                  {...(allSelected ? { control: { kind: 'check' as const } } : {})}
+                  selected={allSelected}
+                  onPress={() => closeThen(() => hostDrawer.selectAll())}
+                />
+              ) : null}
               {rows.map((row) => (
                 <HostFormRow
                   key={row.hostId}

@@ -29,6 +29,30 @@ afterEach(() => {
 });
 
 describe('app dialogs', () => {
+  it('closes at once on an action without work, never through a busy state', async () => {
+    const dialogs = createDialogState();
+    dialogs.open('Removed on this phone only', undefined, [{ text: 'Done' }]);
+    const seen: (number | undefined)[] = [];
+    dialogs.subscribe(() => seen.push(dialogs.getSnapshot()?.busy));
+    await dialogs.choose(0, dialogs.getSnapshot()!.id);
+    expect(dialogs.getSnapshot()).toBeUndefined();
+    expect(seen).toEqual([undefined]);
+  });
+
+  it('keeps a notice opened by a running action until its own button closes it', async () => {
+    const dialogs = createDialogState();
+    dialogs.open('Remove?', undefined, [
+      {
+        text: 'Remove',
+        onPress: () => dialogs.open('Removed here only', undefined, [{ text: 'Done' }]),
+      },
+    ]);
+    await dialogs.choose(0, dialogs.getSnapshot()!.id);
+    const notice = dialogs.getSnapshot()!;
+    expect(notice.title).toBe('Removed here only');
+    await dialogs.choose(0, notice.id);
+    expect(dialogs.getSnapshot()).toBeUndefined();
+  });
   it('keeps a single Android command in a menu and preserves its icon', () => {
     showActionMenu('Ada', [{ text: 'Open profile', icon: 'person' }]);
     expect(appDialogs.getSnapshot()).toMatchObject({ presentation: 'menu' });

@@ -28,7 +28,9 @@ import { Note } from './ds/note.js';
 import { PanelDialog } from './ds/panel-dialog.js';
 import { border, color, space } from './ds/tokens.stylex.js';
 import type { BotHarnessTranslate } from './locale.js';
+import { memberEngineChoice, memberEngineItems, modelErrorText } from './member-engine-policy.js';
 import { engineMenuItems, groupMenuId } from './model-menu.js';
+import { refreshTeamMode, useTeamMode } from './team-state.js';
 import { ModelPlanEditor } from './model-plan-editor.js';
 import { draftOf, mainParts, modelKey, routeLabel, type ModelDraft } from './model-preset-draft.js';
 import { matchesPresetSubChoice } from '@botharness/host-protocol/preset-sub';
@@ -161,13 +163,18 @@ export function ModelPresetProfile({
   const [engineDraft, setEngineDraft] = useState<
     Partial<Record<EngineRole, SubscriptionModel | null>>
   >({});
-  const engineItems = engineMenuItems(
-    engines.view?.engines ?? [],
-    engines.models,
-    engines.signingIn,
+  const team = useTeamMode(actions.teamCall);
+  const engineItems = memberEngineItems(
+    engineMenuItems(
+      engines.view?.engines ?? [],
+      engines.models,
+      engines.signingIn,
+      t,
+      origin,
+      engines.supportsDeviceSignIn,
+    ),
+    memberEngineChoice(team, t),
     t,
-    origin,
-    engines.supportsDeviceSignIn,
   );
   const liveEngine = (role: EngineRole) =>
     engines.view !== undefined
@@ -287,6 +294,7 @@ export function ModelPresetProfile({
     setError(undefined);
     setSelectionMode('models');
     setEditorOpen(true);
+    if (actions.teamCall !== undefined) void refreshTeamMode(actions.teamCall);
     void load();
   };
 
@@ -402,7 +410,7 @@ export function ModelPresetProfile({
         onClose?.();
       } else finish(applied);
     } catch (failure) {
-      setError(errorMessage(failure));
+      setError(modelErrorText(t, failure, team?.viewer.kind === 'owner'));
     } finally {
       setBusy(false);
     }

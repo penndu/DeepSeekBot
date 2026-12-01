@@ -80,3 +80,10 @@ export function conversationEnvironments(
 export function includesComputerActivity(scope: string, hostId: string | undefined): boolean {
   return hostId !== undefined && (scope === 'all' || scope === computerEnvironmentKey(hostId));
 }
+
+export function onlyEnvironment(hostIds: readonly string[], cloud: boolean): string | undefined {
+  const [hostId, ...more] = hostIds;
+  return hostId === undefined || more.length > 0 || cloud
+    ? undefined
+    : computerEnvironmentKey(hostId);
+}

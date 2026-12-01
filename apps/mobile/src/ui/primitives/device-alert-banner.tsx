@@ -1,4 +1,4 @@
-import { Pressable, View, useWindowDimensions } from 'react-native';
+import { View, useWindowDimensions } from 'react-native';
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 import Animated, {
   SlideInUp,
@@ -8,6 +8,7 @@ import Animated, {
 } from 'react-native-reanimated';
 import { Gesture, GestureDetector } from 'react-native-gesture-handler';
 import { scheduleOnRN } from 'react-native-worklets';
+import { Pressable } from './press';
 import type { LocalApprovalAlert } from '../../host/device-alerts';
 import { useKeyboardState } from 'react-native-keyboard-controller';
 import { alertBanners } from '../../host/alert-banners';
@@ -79,8 +80,8 @@ function AlertCard({
       }
     })
     .onFinalize(() => {
-      x.set(reduced ? 0 : withSpring(0, { duration: alertOverlay.settle, dampingRatio: 0.8 }));
-      y.set(reduced ? 0 : withSpring(0, { duration: alertOverlay.settle, dampingRatio: 0.8 }));
+      x.set(reduced ? 0 : withSpring(0, alertOverlay.spring));
+      y.set(reduced ? 0 : withSpring(0, alertOverlay.spring));
     });
   const dragStyle = useAnimatedStyle(() => ({
     transform: [{ translateX: x.get() }, { translateY: y.get() }],

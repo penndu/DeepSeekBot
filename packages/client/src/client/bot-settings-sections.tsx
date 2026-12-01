@@ -49,7 +49,12 @@ import { BotModeDefaultSetting, BotModeTemplateSettings } from './bot-mode-setti
 import { buildLabel, clientBuild } from './build-id.js';
 import { DataResetSettings } from './data-reset-settings.js';
 import { StorageSettings } from './storage-settings.js';
-import { botModePrefsFace, type BotModePrefs, type BotModePrefsFace } from './bot-mode-prefs.js';
+import {
+  botModePrefsFace,
+  type BotModePrefs,
+  type BotModePrefsFace,
+  type DevicePreferencesFace,
+} from './bot-mode-prefs.js';
 import type { BridgeCall } from './bridge.js';
 import { Note } from './ds/note.js';
 import { useSettingsReadOnly } from './settings-read-only.js';
@@ -80,7 +85,7 @@ function Rows({ children }: { children: ReactNode }): ReactElement {
 
 export type LocaleSource = Pick<LocaleRuntime, 'getSnapshot' | 'subscribe' | 'setLocale'>;
 
-export type GeneralSectionFace = BotModePrefsFace & {
+export type GeneralSectionFace = {
   zoomSurface: ZoomSurface;
   actions: BridgeActions;
   closeBotSettings(): void;
@@ -111,11 +116,6 @@ function LanguageSetting({
     />
   );
 }
-export type MessagingSectionFace = BotModePrefsFace & {
-  call: BridgeCall;
-  store: ClientStore;
-  onSaved(): Promise<void>;
-};
 
 export function ChatProfileSettings({
   actions,
@@ -174,12 +174,6 @@ export function GeneralSection(props: SectionProps<GeneralSectionFace>): ReactEl
         <LanguageSetting localeSource={props.localeSource} t={props.t} />
       </SettingsSection>
       <WindowZoomSetup surface={props.zoomSurface} t={props.t} />
-      <SettingsSection title={props.t('general.section.icon')}>
-        <BotIconSetting {...props} />
-      </SettingsSection>
-      <SettingsSection title={props.t('general.section.motion')}>
-        <MotionSetting {...props} />
-      </SettingsSection>
       <SettingsSection title={props.t('general.section.onboarding')}>
         <OnboardingSetting
           actions={props.actions}
@@ -280,7 +274,7 @@ export function VoiceSection(props: SectionProps<{ actions: BridgeActions }>): R
   );
 }
 
-export function MessagingSection(props: SectionProps<MessagingSectionFace>): ReactElement {
+export function MessagingSection(props: SectionProps<DevicePreferencesFace>): ReactElement {
   return (
     <Rows>
       <SettingsSection title={props.t('messaging.section.input')}>
@@ -297,6 +291,9 @@ export function MessagingSection(props: SectionProps<MessagingSectionFace>): Rea
         <SessionDetailLevelSetting {...props} />
         <SessionCollapseSetting {...props} />
         <SessionFoldedRepliesSetting {...props} />
+      </SettingsSection>
+      <SettingsSection title={props.t('general.section.motion')}>
+        <MotionSetting {...props} />
       </SettingsSection>
     </Rows>
   );

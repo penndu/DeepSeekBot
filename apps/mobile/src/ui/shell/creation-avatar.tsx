@@ -1,7 +1,8 @@
 import { Image as CachedImage } from 'expo-image';
 import { memo, useMemo, useState, type ReactNode } from 'react';
-import { Platform, PlatformColor, Pressable, View, type ColorValue } from 'react-native';
+import { Platform, PlatformColor, View, type ColorValue } from 'react-native';
 
+import { Pressable } from '../primitives/press';
 import {
   avatarSvg,
   type AvatarRecipe,
@@ -288,7 +289,7 @@ export function CreationAvatar({
         testID="create-bot-avatar-preview"
       />
       {imported && !avatar ? (
-        <Text tone="muted" style={{ textAlign: 'center' }}>
+        <Text variant="support" tone="muted" style={{ textAlign: 'center' }}>
           {copy.sourceAvatar}
         </Text>
       ) : null}
