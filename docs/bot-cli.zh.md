@@ -329,9 +329,9 @@ deepseekbot private-folder-add /srv/personal/archive
 deepseekbot private-folder-remove /srv/personal/archive
 ```
 
-这些命令仅限 Host 所有者使用，均返回 `{folders, isolation}`。每项包含输入的 `path` 和解析后的 `realPath`。重复添加同一目录会保留原条目。嵌套目录，或与已有授权、会话根目录、Host 必需路径重叠的目录，会返回稳定的错误 `code` 和可读的 `message`。使用已保存的 `path` 或 `realPath` 移除条目。磁盘上的目录和文件仍然保留。保存的路径后来与 Host 的必需目录重叠时，Host 会跳过遮盖，并在列表的 `conflict` 字段返回错误码和说明。
+这些命令仅限 Host 所有者使用，均返回 `{folders, isolation}`。每项包含输入的 `path` 和解析后的 `realPath`。重复添加同一目录会保留原条目。嵌套目录，或与已有授权、会话根目录、Host 必需路径重叠的目录，会返回稳定的错误 `code`、可读的 `message` 以及仅面向所有者的 `details`（包含 `path`，`private-folder-granted` 额外包含 `botSlug`，`private-folder-session-root` 额外包含 `sessionId`）；CLI 会为所有者输出冲突项。使用已保存的 `path` 或 `realPath` 移除条目。磁盘上的目录和文件仍然保留。保存的路径后来与 Host 的必需目录重叠时，Host 会跳过遮盖，并在列表的 `conflict` 字段返回 `code`、`message` 和 `details: {path}`。成员、Bot 或经由代理执行的 Bot CLI 收到的拒绝响应绝不泄露私有文件夹路径或冲突详情。
 
-`linux-member-shell` 表示 Host 能对成员的 Shell 执行文件系统隔离。`not-isolated` 表示 Host 无法执行该隔离，包括在 macOS 和 Windows 上。所有者向受隔离的成员 Bot 授权与私有文件夹重叠的 Workspace 时，授权响应包含 `overridesPrivateFolder: true`。
+`linux-member-shell` 表示 Host 能对成员的 Shell 执行文件系统隔离。`not-isolated` 表示 Host 无法执行该隔离，包括在 macOS 和 Windows 上。当有效 Workspace 授权向受隔离的成员 Bot 打开私有文件夹时，所有者读取的授权列表（`grants`）与所有者的授权响应包含 `overridesPrivateFolder: true`；成员和 Bot 视图不包含该字段。
 
 ### Bot 私聊中的 GenUI 文档
 
