@@ -1,8 +1,7 @@
-import { iosMajor } from '../platform-version';
+import { attachedBars } from '../surface/system-surface';
 
 export function statusBarOptions(scheme: 'light' | 'dark') {
-  const ios = iosMajor();
-  return ios > 0 && ios < 26
+  return attachedBars()
     ? { statusBarStyle: scheme === 'dark' ? ('light' as const) : ('dark' as const) }
     : {};
 }

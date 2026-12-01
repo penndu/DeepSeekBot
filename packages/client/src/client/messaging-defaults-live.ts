@@ -66,6 +66,16 @@ let sourceUrl: string | undefined;
 let activityBaseline: string | undefined;
 const consumers = new Set<SharedSource>();
 let channelConsumer: SharedSource | undefined;
+let startupPending = false;
+
+export function deferRosterActivity(): (open?: boolean) => void {
+  startupPending = true;
+  return (open = true) => {
+    startupPending = false;
+    if (open && (rosterListeners() || consumers.size)) ensureSource();
+  };
+}
+
 export type ActivityEventSource = Pick<EventTarget, 'addEventListener'> & {
   readonly readyState: number;
   close(): void;
@@ -147,7 +157,11 @@ function syncTyped(): void {
 
 function releaseUnusedSource(): void {
   syncTyped();
-  if (typed === undefined ? rosterListeners() || consumers.size : channelConsumer !== undefined)
+  if (
+    typed === undefined && !startupPending
+      ? rosterListeners() || consumers.size
+      : channelConsumer !== undefined
+  )
     return;
   source?.close();
   source = undefined;
@@ -207,6 +221,7 @@ function ensureSource(): void {
       return;
     }
   }
+  if (startupPending && channelConsumer === undefined) return;
   if (typeof EventSource === 'undefined') return;
   const shared = typed === undefined ? '&roster=1&activity=1' : '';
   const url =

@@ -32,6 +32,10 @@ import {
 } from '../../workspaces/grant-execution.js';
 import { ChannelToolApproval, type ToolAutoApproval } from '../../workspaces/tool-approval.js';
 import {
+  connectorRequestStatusFeedback,
+  type ConnectorRequestStatus,
+} from '../../workspaces/connector-request-status.js';
+import {
   changesApprovalPolicy,
   deletesMarketplaceBot,
   deletesMarketplaceSkill,
@@ -254,11 +258,23 @@ export function mount(
     (sessionId) => sessionHasFullAccess(core, sessionId),
     core.team.approvals,
     (query) => core.runtime.hasDirectToolInvocation?.(query) === true,
+    () => core.team.ownerContext(),
   );
   publishToolApproval(toolApproval);
+  ctx.effect(
+    () => core.team.onOwnerTransferred(() => Promise.resolve(toolApproval.cancelInvalid())),
+    'botharness: cancel connector approvals after Owner transfer',
+  );
   messaging.mountApprovals(ctx, core, toolApproval);
   ctx.effect(
-    () => core.companions.attachApprovals(toolApproval),
+    () =>
+      core.companions.attachApprovals({
+        requests: (slug) =>
+          toolApproval
+            .requests(slug)
+            .map((notice) => core.team.approvals.offeredTo(core.team.ownerContext(), notice)),
+        subscribe: (listener) => toolApproval.subscribe(listener),
+      }),
     'botharness: companion approval observation',
   );
   const userQuestions = new ChannelUserQuestions(
@@ -304,8 +320,15 @@ export function mount(
   );
   messaging.mountQuestions(ctx, core, userQuestions);
   const approvedCalls = new Map<symbol, (name: string, args: unknown) => boolean>();
+  const connectorStatusSent = new Map<symbol, ConnectorRequestStatus>();
   const deviceCallReleases = new Map<symbol, () => void>();
-  ctx.effect(() => () => approvedCalls.clear(), 'botharness: one-call approval execution fences');
+  ctx.effect(
+    () => () => {
+      approvedCalls.clear();
+      connectorStatusSent.clear();
+    },
+    'botharness: one-call approval execution fences',
+  );
   ctx.effect(
     () => () => {
       for (const release of deviceCallReleases.values()) release();
@@ -557,7 +580,8 @@ export function mount(
         return { kind: 'deny', reason: 'The owned CLI invocation authority is unavailable' };
       if (!requiresHumanToolApproval(execution.name, execution.arguments, templateInUse))
         return next();
-      const eachUse = execution.name === 'secret_cli' || execution.name === 'secret_mcp_connect';
+      const eachUse =
+        execution.name === 'secret_mcp_connect' || execution.name === 'connector_request';
       const approval = ctx.get('approval') as ApprovalService | undefined;
       const owner = core.ownership.resolve(agent.session.id);
       const connectorRequest =
@@ -566,7 +590,7 @@ export function mount(
           : undefined;
       const untrack = toolApproval.track(
         execution,
-        execution.name === 'secret_mcp_connect' ? 'each-use' : 'operation',
+        eachUse ? 'each-use' : 'operation',
         execution.name === 'secret_mcp_connect',
         undefined,
         execution.name === 'bot_create' && owner !== undefined
@@ -588,6 +612,7 @@ export function mount(
           ownership: core.ownership,
           forceChannel:
             eachUse ||
+            execution.name === 'secret_cli' ||
             toolEffects(execution.name, execution.arguments)?.authority === 'management' ||
             core.runtime.hasDirectToolInvocation?.({
               sessionId: agent.session.id,
@@ -616,14 +641,17 @@ export function mount(
             signal: execution.signal,
           },
         });
+        const status = toolApproval.connectorStatus(agent.session.id, execution.callId);
         if (outcome !== 'allowed-once') {
           const reviewed = toolApproval.takeReviewRejection(agent.session.id, execution.callId);
           return {
             kind: 'deny',
             reason:
-              reviewed === undefined
-                ? 'Human approval was ' + outcome
-                : reviewerRejectionText(reviewed),
+              status?.kind === 'denied'
+                ? 'Human approval was rejected. ' + connectorRequestStatusFeedback(status)
+                : reviewed === undefined
+                  ? 'Human approval was ' + outcome
+                  : reviewerRejectionText(reviewed),
           };
         }
         if (!toolApproval.validAfterDecision(agent, execution.callId))
@@ -636,6 +664,7 @@ export function mount(
             reason: 'Approval authority changed before execution',
           };
         approvedCalls.set(execution.token, guard);
+        if (status?.kind === 'sent') connectorStatusSent.set(execution.token, status);
         return await next();
       } catch {
         return { kind: 'deny', reason: 'Human approval is unavailable' };
@@ -654,15 +683,20 @@ export function mount(
           ? undefined
           : toolApproval.takeReviewRejection(execution.agent.session.id, execution.callId);
       const decision = await next();
-      if (reason === undefined || decision.kind !== 'accept' || decision.value !== undefined)
+      const statusSent = connectorStatusSent.get(execution.token);
+      connectorStatusSent.delete(execution.token);
+      const text = statusSent
+        ? connectorRequestStatusFeedback(statusSent)
+        : reason === undefined
+          ? undefined
+          : reviewerRejectionText(reason);
+      if (text === undefined || decision.kind !== 'accept' || decision.value !== undefined)
         return decision;
-      const note = {
-        type: 'text' as const,
-        text: reviewerRejectionText(reason),
-      };
+      const note = { type: 'text' as const, text };
       return {
         ...decision,
-        content: result.isError ? [note] : [...(decision.content ?? result.content), note],
+        content:
+          result.isError && !statusSent ? [note] : [...(decision.content ?? result.content), note],
       };
     },
     { global: true },
@@ -741,6 +775,7 @@ export function mount(
       deviceCallReleases.get(execution.token)?.();
       deviceCallReleases.delete(execution.token);
       approvedCalls.delete(execution.token);
+      connectorStatusSent.delete(execution.token);
       if (execution.agent !== undefined)
         core.runtime.settleAssignmentTool?.(execution.agent.session.id, execution.callId);
     },

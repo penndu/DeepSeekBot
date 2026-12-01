@@ -33,6 +33,8 @@ Bot profile Session rows, Session chips inside Bot messages, and the Group Assig
 
 Enable **Sessions** in Settings → Interface, then open the **Sessions** tab and tap a Session. You can also open a Session from a Bot profile’s **Work** tab, a Session chip inside a Bot message, or an Assignment in a Group profile.
 
+In a Bot DM, expand a message linked to two Assignment Sessions with different model brands. Compare each chip to the destination Session’s model picker. Save another model for one idle Session and return to the DM. Its chip should show the new brand. A link whose target has no model metadata shows the generic Session icon and still opens the Session.
+
 ## Driving it with verify-app
 
 On each platform, open a group Channel and a Session on the same device at default, intermediate and maximum text sizes, in both themes. Compare the floating row, the round action sizes, and the title capsule over scrolled messages. The Session capsule shows the Computer and folder, and tapping it opens the full Session information and options. In Drawer style, ☰ opens the Sessions drawer and ✎ starts a new Session for the Host Owner. In Stacked style, Back returns to the list and ✎ starts a new Session. Open a Session from Chats and verify that Back returns there.

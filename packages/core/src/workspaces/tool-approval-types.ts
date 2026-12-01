@@ -1,9 +1,11 @@
 import type { Agent } from '@deepseek-ai/dsh-agent';
 import type { ToolExecution } from '@deepseek-ai/dsh-tools';
 import type { ApprovalOutcome } from '@deepseek-ai/dsh-user-approval';
+import type { ConnectorRequestOrigin } from '@botharness/host-protocol/wire';
 
 import type { ChannelMessage } from '../channels/channel.js';
 import type { ChannelStore } from '../channels/store.js';
+import type { HumanContext } from '../humans/context.js';
 import type { ApprovalDecider } from '../team/approval-contract.js';
 import type {
   ApprovalExcerptLimits,
@@ -14,7 +16,13 @@ import type {
 import type { ToolApprovalActor } from './tool-approval-actor.js';
 import type { ToolEffects } from './tool-effects.js';
 import type { ConnectorActionSummary } from '@botharness/host-protocol/connector-action';
+import type {
+  ConnectorRuleOff,
+  ConnectorRuleOffer,
+} from '@botharness/host-protocol/connector-rule';
+import type { ConnectorCallActions } from '../kernel/connector-call-action.js';
 import type { ConnectorRequestPreview } from '../connectors/service.js';
+import type { ConnectorRequestStatus } from './connector-request-status.js';
 
 export type { ConnectorRequestPreview };
 
@@ -26,11 +34,14 @@ export type ApprovalChannels = Pick<
 export type ToolApprovalOriginQuery = {
   sessionId: Agent['session']['id'];
   callId: ToolExecution['callId'];
+  connectorOwner?: HumanContext;
 };
 
 export type ToolApprovalOrigin = {
   kind: 'turn' | 'direct';
   channelId: string;
+  connectorRequestOrigin?: ConnectorRequestOrigin;
+  replyToOrigin?: (id: string, body: string) => Promise<void> | undefined;
 };
 
 export interface BotCreatePreview {
@@ -58,7 +69,10 @@ export interface ToolApprovalRequestCard {
   externalDecision?: 'operation' | 'web-only' | 'each-use';
   botCreatePreview?: BotCreatePreview;
   connectorRequest?: ConnectorRequestPreview;
+  connectorRequestOrigin?: ConnectorRequestOrigin;
   connectorAction?: ConnectorActionSummary;
+  connectorRule?: ConnectorRuleOffer;
+  connectorRuleOff?: ConnectorRuleOff;
   allowAlways?: boolean;
 }
 
@@ -115,6 +129,9 @@ export type TrackedCall = ToolApprovalRequestCard &
     reviewerApproved?: boolean;
     authorizationScope?: () => string;
     origin?: ToolApprovalOrigin;
+    connectorActions?: ConnectorCallActions;
+    delegated?: true;
+    connectorStatus?: ConnectorRequestStatus;
     rememberable?: boolean;
     remembered?: boolean;
     execution: ToolExecution;
@@ -129,6 +146,7 @@ export type Pending = {
   signal?: AbortSignal;
   sessionId: string;
   callId: string;
+  connectorOwnerId?: string;
   abort(): void;
   deciding: boolean;
   committed: boolean;

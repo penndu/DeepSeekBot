@@ -1,3 +1,4 @@
+import type { ConnectorRuleName } from '@botharness/host-protocol/connector-rule';
 import type { PrivateAccessNoticeDetails } from '@botharness/host-protocol/private-access-notice';
 import type { SessionTurnModelSwitch, TurnTarget } from '@botharness/host-protocol/turn-target';
 import type { ApprovalCard } from '../team/approval-contract.js';
@@ -136,6 +137,7 @@ export interface ChannelToolAutoApproval {
   templateVersion?: string;
   outcome: 'allowed' | 'rejected' | 'ask-human';
   reason: string;
+  connector?: ConnectorRuleName[];
 }
 
 export interface ChannelToolAutoApprovalPause {

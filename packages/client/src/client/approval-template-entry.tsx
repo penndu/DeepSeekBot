@@ -17,6 +17,7 @@ import {
   announceApprovalTemplateChange,
   onApprovalTemplateChange,
 } from './approval-template-changes.js';
+import { connectorRuleText } from './connector-rule-text.js';
 import type { BotHarnessTranslate } from './locale.js';
 import type { BotSummary, ChannelMessage } from './store.js';
 
@@ -276,6 +277,7 @@ export function ApprovalTemplateEntry({
           rootRef={state.mount}
           data={{ 'data-approval-template': '' }}
           title={t('autoApproval.title')}
+          info={{ label: t('autoApproval.title'), text: t('autoApproval.providerInfo') }}
           description={
             !state.loaded
               ? t(
@@ -396,6 +398,7 @@ export function AutoApprovalLine({
   const bot = bots.find((candidate) => candidate.slug === record.botSlug);
   const name = bot?.displayName ?? record.botSlug;
   const template = templateTitle(t, record.template, undefined);
+  const actions = record.connector?.map((rule) => connectorRuleText(rule, t));
   return (
     <div className="bh-memory-commit-row" data-auto-approval={record.outcome}>
       <button
@@ -403,7 +406,11 @@ export function AutoApprovalLine({
         className="bh-memory-commit-line bh-dm-trace-line"
         data-message-id={messageId}
         aria-expanded={open}
-        title={t('autoApproval.tool', { tool: record.toolName })}
+        title={
+          actions === undefined
+            ? t('autoApproval.tool', { tool: record.toolName })
+            : actions.join('\n')
+        }
         onClick={() => setOpen((previous) => !previous)}
       >
         <ChannelSidebarIcon name="shield-check" size={14} />
@@ -435,10 +442,16 @@ export function AutoApprovalLine({
             },
           )}
         </span>
-        <span className="bh-memory-commit-subject">{record.reason}</span>
-        <span className="bh-memory-commit-files">{record.toolName}</span>
+        <span className="bh-memory-commit-subject">
+          {[...(actions ?? []), record.reason].join(' · ')}
+        </span>
+        {actions === undefined ? (
+          <span className="bh-memory-commit-files">{record.toolName}</span>
+        ) : null}
       </button>
-      {open ? <pre className="bh-tool-approval-input">{record.input}</pre> : null}
+      {open ? (
+        <pre className="bh-tool-approval-input">{actions?.join('\n') ?? record.input}</pre>
+      ) : null}
     </div>
   );
 }

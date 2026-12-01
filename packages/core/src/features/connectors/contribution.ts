@@ -10,6 +10,7 @@ import { engineConnectorTools } from './engine-tools.js';
 import { googleDirectToolDefinitions } from './google-tools.js';
 import { connectorCallback, connectorCatalogDirectTool, mountConnectors } from './plugin.js';
 import { imConnectDirectTool } from './im-connect-tool.js';
+import { installConnectorRules } from './approval-rules.js';
 import { connectorsRpc } from './rpc.js';
 
 export interface ConnectorsBridgeContext {
@@ -33,6 +34,7 @@ function mountHostResources(
     google: { redirectUri: callback.googleUrl },
   });
   core.connectors = connectors;
+  ctx.effect(() => installConnectorRules(core, connectors), 'botharness: connector approval rules');
   mountConnectors(ctx, core, connectors, callback, toolApproval, core);
   ctx.effect(
     () => core.contributeEngineTools(engineConnectorTools(connectors, toolApproval)),

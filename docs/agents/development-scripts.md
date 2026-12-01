@@ -333,6 +333,8 @@ Lint rules with an existing backlog run through `scripts/lint-ratchet.mjs` (type
 
 Repository helpers use Node `.mjs` and run as `node scripts/<name>.mjs`. Keep CLI action and flag names, exit codes and JSON shapes stable when porting a helper. Resolve Windows `.cmd` shims through [the package-manager helper](../../scripts/dev-package-manager.mjs). [The guardrail registry](../../scripts/guardrails.json) records the shell-script and spawn checks.
 
+Resolve paths inside a script from the script or workspace. Commands and file references given to a user to run or open use complete absolute paths, quoted when they contain spaces. Don't assume the user's terminal is in the repository, and name the shell when shells read paths differently, such as Git Bash and WSL. Use PowerShell only for a Windows capability with no portable alternative, and say why.
+
 `node scripts/health.mjs --report` shows the combined UTF-8 size of the always-loaded guides. After slimming them or changing the [guardrail registry](../../scripts/guardrails.json), run `node scripts/health.mjs --update` to regenerate the rule table and lower the cap when the prose shrinks. The CI base comparison rejects cap increases.
 
 ## Presentation workspace

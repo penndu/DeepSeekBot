@@ -26,9 +26,15 @@ public final class NativeTabMenusModule: Module {
       Prop("tabs") { (view: NativeTabMenusView, tabs: [NativeTabMenuSpec]) in view.update(tabs) }
       Prop("pill") { (view: NativeTabMenusView, pill: Bool) in view.pillEnabled = pill }
       Prop("pillFade") { (view: NativeTabMenusView, ms: Double) in view.pillFade = ms / 1000 }
+      Prop("iconDrop") { (view: NativeTabMenusView, points: Double) in view.iconDrop = points }
       Prop("pillHold") { (view: NativeTabMenusView, ms: Double) in view.pillHold = ms / 1000 }
     }
+    View(TabBarSwipeBackView.self) {}
   }
+}
+
+func tabIconInsets(drop: Double) -> UIEdgeInsets {
+  UIEdgeInsets(top: drop, left: 0, bottom: -drop, right: 0)
 }
 
 final class NativeTabMenusView: ExpoView, UIContextMenuInteractionDelegate, UIGestureRecognizerDelegate {
@@ -37,6 +43,9 @@ final class NativeTabMenusView: ExpoView, UIContextMenuInteractionDelegate, UIGe
   var pillEnabled = false
   var pillFade = 0.16
   var pillHold = 0.7
+  var iconDrop = 0.0 {
+    didSet { if iconDrop != oldValue { dropIcons() } }
+  }
   private var specs: [NativeTabMenuSpec] = []
   private weak var controller: UITabBarController?
   private weak var attachedBar: UITabBar?
@@ -50,6 +59,10 @@ final class NativeTabMenusView: ExpoView, UIContextMenuInteractionDelegate, UIGe
   }()
   private weak var pill: UIView?
   private var attempts = 0
+  private var placing = false
+  private var placedItems: [ObjectIdentifier] = []
+  private var imageObservers: [NSKeyValueObservation] = []
+  private let flattened = NSHashTable<UITabBarItem>.weakObjects()
 
   required init(appContext: AppContext? = nil) {
     super.init(appContext: appContext)
@@ -84,10 +97,44 @@ final class NativeTabMenusView: ExpoView, UIContextMenuInteractionDelegate, UIGe
         found.tabBar.addInteraction(interaction)
         found.tabBar.addGestureRecognizer(tap)
       }
+      dropIcons()
     }
     guard attempts < 12 else { return }
     attempts += 1
     DispatchQueue.main.asyncAfter(deadline: .now() + 0.25) { [weak self] in self?.attach() }
+  }
+
+  private func dropIcons() {
+    if #available(iOS 26.0, *) { return }
+    guard let controller, controller.traitCollection.userInterfaceIdiom == .phone else { return }
+    let items = controller.tabBar.items ?? []
+    items.forEach { place($0, replaced: false) }
+    let ids = items.map(ObjectIdentifier.init)
+    guard ids != placedItems else { return }
+    placedItems = ids
+    imageObservers = items.flatMap { item in
+      [
+        item.observe(\.image) { [weak self] item, _ in self?.place(item, replaced: true) },
+        item.observe(\.selectedImage) { [weak self] item, _ in self?.place(item, replaced: false) },
+      ]
+    }
+  }
+
+  private func place(_ item: UITabBarItem, replaced: Bool) {
+    guard !placing else { return }
+    placing = true
+    defer { placing = false }
+    if let image = item.image, image.baselineOffsetFromBottom != nil {
+      item.image = image.imageWithoutBaseline()
+      flattened.add(item)
+    } else if replaced {
+      flattened.remove(item)
+    }
+    if let image = item.selectedImage, image.baselineOffsetFromBottom != nil {
+      item.selectedImage = image.imageWithoutBaseline()
+    }
+    let insets = flattened.contains(item) ? .zero : tabIconInsets(drop: iconDrop)
+    if item.imageInsets != insets { item.imageInsets = insets }
   }
 
   private func detach() {
@@ -95,6 +142,8 @@ final class NativeTabMenusView: ExpoView, UIContextMenuInteractionDelegate, UIGe
     attachedBar?.removeGestureRecognizer(tap)
     attachedBar = nil
     controller = nil
+    imageObservers = []
+    placedItems = []
   }
 
   private static func tabBarController(from root: UIViewController) -> UITabBarController? {

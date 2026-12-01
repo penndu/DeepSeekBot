@@ -10,6 +10,7 @@ import type {
 import { GroupChannelIcon } from '../../group-avatar-stack.js';
 import {
   useMemo,
+  useState,
   useSyncExternalStore,
   type ReactElement,
   type ReactNode,
@@ -20,7 +21,14 @@ import { Tooltip } from '../../ds/tooltip.js';
 import type { BridgeActions } from '../../actions.js';
 import { PersonaBotAvatar, PersonaBotFacepile, type PersonaBotFacepileItem } from '../../avatar.js';
 import type { MessageHost } from '../../message-host.js';
-import { SessionOpenContext } from '../../session-links.js';
+import {
+  hasSessionMentions,
+  SessionLinkBrandContext,
+  sessionMentions,
+  SessionOpenContext,
+} from '../../session-links.js';
+import { watchSessionLinkBrands } from '@botharness/host-client/session-model';
+import type { ModelBrand } from '@botharness/host-client/shared/model-brand';
 import type { ChannelComposerUpload } from '../../channel-composer.js';
 import {
   ConversationSessionStop,
@@ -322,13 +330,60 @@ export function renderConversationShell({
 }) {
   const inboxAvailable =
     dockBotSlug !== undefined && dockEntryProps !== undefined && inboxEntry !== undefined;
+  const modelOwners = useMemo(() => {
+    const slugs = new Set<string>();
+    for (const message of conversation.messages) {
+      if (message.author.kind === 'bot' && (message.sessionLinks?.length ?? 0) > 0)
+        slugs.add(message.author.slug);
+      if (hasSessionMentions(message.body)) {
+        if (channel?.type === 'group') channel.members.forEach((slug) => slugs.add(slug));
+        if (channel?.botSlug !== undefined) slugs.add(channel.botSlug);
+        if (message.author.kind === 'bot') slugs.add(message.author.slug);
+      }
+    }
+    return [...slugs].sort().join(',');
+  }, [channel, conversation.messages]);
+  const linkedSessions = useMemo(
+    () =>
+      conversation.messages
+        .flatMap(({ body, sessionLinks }) => [
+          ...(sessionLinks ?? []).map(({ sessionId }) => sessionId),
+          ...sessionMentions(body),
+        ])
+        .join(','),
+    [conversation.messages],
+  );
+  const [linkModels, setLinkModels] = useState<{
+    channelId: string;
+    actions: BridgeActions;
+    owners: string;
+    brands: ReadonlyMap<string, ModelBrand>;
+  }>();
+  const linkModelMount = useMountedResource<HTMLSpanElement>(() => {
+    if (channelId === undefined || modelOwners === '') return;
+    return watchSessionLinkBrands(
+      modelOwners.split(','),
+      actions.readSessions,
+      (brands) => setLinkModels({ channelId, actions, owners: modelOwners, brands }),
+      () => document.hidden,
+    );
+  }, [channelId, actions, modelOwners, linkedSessions]);
+  const linkBrands =
+    linkModels !== undefined &&
+    linkModels.channelId === channelId &&
+    linkModels.actions === actions &&
+    linkModels.owners === modelOwners
+      ? linkModels.brands
+      : undefined;
   const chatPane =
     state.selection === undefined ? (
       <Welcome state={state} t={t} />
     ) : state.selection.kind === 'inbox' ? (
       renderActivityCenter(actions, t, dockPanels)
     ) : (
-      conversationPane
+      <SessionLinkBrandContext.Provider value={linkBrands}>
+        {conversationPane}
+      </SessionLinkBrandContext.Provider>
     );
   const openSession = (botSlug: string | undefined, sessionId: string, title: string): void => {
     const show = (owner: string): void =>
@@ -365,6 +420,7 @@ export function renderConversationShell({
   return (
     <SessionOpenContext.Provider value={openSession}>
       <div ref={conversationMount} className="bh-root bh-main">
+        <span ref={linkModelMount} hidden />
         <span ref={allBotPreviewMount} hidden />
         <span ref={skillCatalogMount} hidden />
         <span ref={searchShortcutMount} hidden />
