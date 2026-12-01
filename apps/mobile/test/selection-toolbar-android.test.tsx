@@ -3,6 +3,17 @@ import { act, createElement, type ReactNode } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, expect, it, vi } from 'vitest';
 
+await vi.hoisted(async () => {
+  const { createRequire, Module } = await import('node:module');
+  const local = createRequire(import.meta.url);
+  for (const name of ['copy', 'share', 'reply', 'feedback']) {
+    const path = local.resolve(`../assets/row-icons/${name}.xml`);
+    const asset = new Module(path);
+    asset.exports = name;
+    local.cache[path] = asset;
+  }
+});
+
 vi.mock('react-native', async () => ({
   ...(await import('./react-native-shim')),
   Platform: { OS: 'android', select: (options: { android?: unknown }) => options.android },
