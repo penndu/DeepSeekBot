@@ -675,6 +675,20 @@ describe('rules stop applying', () => {
     expect(await result).toBeInstanceOf(Error);
   });
 
+  it('does not save a list that reads differently from the card', async () => {
+    const f = granted();
+    const result = f.invoke(one());
+    const request = await f.card();
+    expect(request.connectorRule?.actions[0]?.app).toBe('Gmail');
+    vi.spyOn(f.service, 'appName').mockReturnValue('Other app');
+    expect(
+      await f.broker.decide(OWNER_HUMAN_CONTEXT, 'ada', request.messageId, 'allowed-always-tool'),
+    ).toBe(false);
+    expect(f.rules()).toEqual([]);
+    await f.decide('rejected');
+    expect(await result).toBeInstanceOf(Error);
+  });
+
   it('saves once when two answers arrive together', async () => {
     const f = granted();
     const result = f.invoke(one());
