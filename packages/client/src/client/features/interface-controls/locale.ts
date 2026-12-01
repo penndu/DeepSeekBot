@@ -130,6 +130,10 @@ export const zh = {
   'appSetup.createBind': '创建并绑定',
   'appSetup.connectPlatform': '连接 {platform}',
   'appSetup.requestPlatform': '配置 {platform} 连接',
+  'appSetup.category': '聊天平台',
+  'appSetup.join': '把 {bot} 接入 {platform}',
+  'appSetup.joinEffect': '接入后，{bot} 可以在 {platform} 收消息和回复。',
+  'appSetup.joinEffectUnnamed': '接入后，这个 Bot 可以在 {platform} 收消息和回复。',
   'appSetup.checkConnection': '检查连接',
   'appSetup.useAccount': '使用 {account}',
   'appSetup.existingAccountReplies': '此 Bot 将通过此账号回复。解绑后，DSH 不会恢复回复。',
@@ -299,6 +303,11 @@ export const en = {
   'appSetup.createBind': 'Create and bind',
   'appSetup.connectPlatform': 'Connect {platform}',
   'appSetup.requestPlatform': 'Set up a {platform} connection',
+  'appSetup.category': 'Chat platform',
+  'appSetup.join': 'Connect {bot} to {platform}',
+  'appSetup.joinEffect': 'Once connected, {bot} can receive and answer messages in {platform}.',
+  'appSetup.joinEffectUnnamed':
+    'Once connected, this Bot can receive and answer messages in {platform}.',
   'appSetup.checkConnection': 'Check connection',
   'appSetup.useAccount': 'Use {account}',
   'appSetup.existingAccountReplies':

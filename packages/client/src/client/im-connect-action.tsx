@@ -1,4 +1,6 @@
+import * as stylex from '@stylexjs/stylex';
 import { readMessagingApps } from '@botharness/host-client/messaging';
+import type { ImConnectPlatform } from '@botharness/host-client/shared/im-connect';
 import {
   imConnectAccount,
   reconnectImConnectAccount,
@@ -14,29 +16,16 @@ import { externalPlatformLabel } from './bridge-source-label.js';
 import { CreateAppForm } from './create-app-form.js';
 import { ActionButton, ActionGroup } from './ds/action-button.js';
 import { Note } from './ds/note.js';
+import { space } from './ds/tobs.stylex.js';
 import type { BotHarnessTranslate } from './locale.js';
 import { useMessageHost } from './message-host.js';
 import { useMountedResource } from './mounted-resource.js';
 import { NativeImSetupDialog } from './native-im-setup-dialog.js';
 import type { AppSetupDescriptor, NativeImSetupPlatform } from './provider-app-setup.js';
 
-export function imConnectPlatform(tool: string, input: string) {
-  if (tool !== 'im_connect') return undefined;
-  try {
-    const args: unknown = JSON.parse(input);
-    if (typeof args !== 'object' || args === null || !('platform' in args)) return undefined;
-    switch (args.platform) {
-      case 'qq':
-      case 'weixin':
-      case 'feishu':
-      case 'discord':
-      case 'slack':
-        return args.platform;
-    }
-  } catch {
-    return undefined;
-  }
-}
+const styles = stylex.create({
+  setup: { display: 'grid', gridTemplateColumns: 'minmax(0, 1fr)', gap: space.x2 },
+});
 
 export function ImConnectAction({
   actions,
@@ -63,7 +52,7 @@ export function ImConnectAction({
   botSlug: string;
   channelId: string;
   messageId: string;
-  platform: NonNullable<ReturnType<typeof imConnectPlatform>>;
+  platform: ImConnectPlatform;
   size: 'sm' | 'md';
   disabled: boolean;
   approve(): void;
@@ -213,7 +202,7 @@ export function ImConnectAction({
     (account) => account.state !== 'disconnected' && account.state !== 'reconnect-only',
   );
   return (
-    <div ref={mount}>
+    <div ref={mount} {...stylex.props(styles.setup)}>
       {moving ? (
         <ActionGroup stack>
           <Note>{t('appSetup.moveWarning', { account: moving.name, bot: moving.botName })}</Note>
