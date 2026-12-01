@@ -25,6 +25,11 @@ import { errorText } from '../request-parts';
 import { haptic } from '../haptics';
 import { useStrings, t, locale } from '../strings';
 import {
+  connectorCaveatText,
+  connectorRequestOriginText,
+  connectorSenderText,
+} from '@botharness/host-protocol/connector-request-origin';
+import {
   connectorActionUnread,
   visibleInput,
 } from '@botharness/host-client/shared/connector-action';
@@ -373,6 +378,8 @@ function ApprovalCardContent({
   if (connector !== undefined) {
     const name = connector.name === '' ? t.connector.category : connector.name;
     const account = connector.account;
+    const origin = request.connectorRequestOrigin ?? { kind: 'unknown' };
+    const sender = connectorSenderText(origin, locale);
     const decideConnector = (choice: ConnectorRequestChoice) => {
       setPendingChoice(choice);
       void decide(choice === 'deny' ? 'rejected' : 'allowed-once', undefined, false, choice);
@@ -415,6 +422,11 @@ function ApprovalCardContent({
                 ),
               })}
         >
+          <CardNote testID="connector-request-origin">
+            {connectorRequestOriginText(origin, locale)}
+          </CardNote>
+          {sender === undefined ? null : <CardNote testID="connector-sender">{sender}</CardNote>}
+          <CardNote testID="connector-caveat">{connectorCaveatText(locale)}</CardNote>
           {connector.reason === '' ? null : (
             <CardNote testID="connector-request-reason">{connector.reason}</CardNote>
           )}

@@ -15,7 +15,8 @@ import { ComposerFollower, ComposerPillContext, ComposerSpacer } from './compose
 import { EdgeFade, useChatHeaderHeight } from './header-chrome';
 import { JumpToLatest } from './jump-to-latest';
 import { LatestAnchor } from './latest-anchor';
-import { floatingHeader, glassHeader, useHeaderOverlap, useHeaderPadding } from './native-header';
+import { floatingHeader, useHeaderOverlap, useHeaderPadding } from './native-header';
+import { systemGlass } from '../surface/system-surface';
 
 export function chatStackOptions(backgroundColor: string) {
   const transparent = Platform.OS === 'ios' || floatingHeader;
@@ -25,7 +26,7 @@ export function chatStackOptions(backgroundColor: string) {
     headerStyle: transparent ? {} : { backgroundColor },
     headerShadowVisible: false,
     headerBackButtonDisplayMode: 'minimal' as const,
-    ...(glassHeader
+    ...(systemGlass()
       ? { scrollEdgeEffects: { top: 'automatic' as const, bottom: 'hidden' as const } }
       : {}),
   };
@@ -208,8 +209,8 @@ export function ChatTimelineOverlays({
       {topFade > 0 ? (
         <EdgeFade
           edge="top"
-          height={topFade + (glassHeader ? space.x6 : edgeFade.reach)}
-          cover={glassHeader ? 0 : topFade}
+          height={topFade + (systemGlass() ? space.x6 : edgeFade.reach)}
+          cover={systemGlass() ? 0 : topFade}
           color={color}
         />
       ) : null}

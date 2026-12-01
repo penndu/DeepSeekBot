@@ -2,7 +2,6 @@ import type { ChannelMessage, ChannelRecord } from '../channels/channel.js';
 import type { ChannelStore } from '../channels/store.js';
 import { MAX_MESSAGE_PAGE } from '../channels/timeline.js';
 import { writeZip } from '../bots/zip-archive.js';
-import type { InboxHistoryItem, InboxHistoryQuery } from '../runtime/inbox-history.js';
 import type { SessionOwnership, SessionOwnershipRecord } from '../sessions/ownership.js';
 import type { DshSessionEvent } from '../sessions/source.js';
 import type { OutboxIntent } from '../messaging/outbound.js';
@@ -50,9 +49,26 @@ export interface DiagnosticBundleSelection {
   paddingMinutes?: number;
 }
 
+interface DiagnosticAdmission {
+  sourceEventId: string;
+  at: string;
+  kind: string;
+  sourceKind: string;
+  state: string;
+  channelId?: string;
+  causeSourceEventId?: string;
+}
+
+interface DiagnosticAdmissionReader {
+  list(
+    botSlug: string,
+    input: { since?: string; until?: string; limit?: number; cursor?: string },
+  ): { items: DiagnosticAdmission[]; nextCursor?: string };
+}
+
 export interface DiagnosticBundleSource {
   channels: Pick<ChannelStore, 'get' | 'list' | 'message' | 'queryMessages'>;
-  inboxHistory: Pick<InboxHistoryQuery, 'list'>;
+  inboxHistory: DiagnosticAdmissionReader;
   ownership: Pick<SessionOwnership, 'rootsFor' | 'descendantsOf'>;
   botName(slug: string): string | undefined;
   readSession(sessionId: string): Promise<readonly DshSessionEvent[] | undefined>;
@@ -201,8 +217,8 @@ function readAdmissions(
   end: number,
   channels: ReadonlySet<string>,
   omissions: DiagnosticBundleOmission[],
-): InboxHistoryItem[] {
-  const items: InboxHistoryItem[] = [];
+): DiagnosticAdmission[] {
+  const items: DiagnosticAdmission[] = [];
   let cursor: string | undefined;
   do {
     const page = source.inboxHistory.list(botSlug, {

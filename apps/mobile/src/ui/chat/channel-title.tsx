@@ -15,10 +15,10 @@ import {
   barLabelProps,
   headerContentScale,
   headerControlHeight,
-  glassHeader,
 } from './native-header';
 import { GroupMark } from './group-mark';
 import { humanInitial } from '../shell/human-avatar-initial';
+import { systemGlass } from '../surface/system-surface';
 
 const MARK = 28;
 
@@ -41,7 +41,7 @@ export function ChannelTitle({
 }) {
   const t = useStrings();
   const theme = useDesignTheme();
-  const contentScale = glassHeader ? headerContentScale(theme) : 1;
+  const contentScale = systemGlass() ? headerContentScale(theme) : 1;
   const avatarSize = MARK * contentScale;
   const headerStatus = useHeaderStatus(undefined, channel, bots);
   const name = channel?.name ?? fallback;
@@ -72,7 +72,7 @@ export function ChannelTitle({
         alignItems: 'center',
         gap: space.x3,
         minHeight: headerControlHeight(theme),
-        paddingLeft: ((glassHeader ? headerControlHeight(theme) : theme.touch) - avatarSize) / 2,
+        paddingLeft: ((systemGlass() ? headerControlHeight(theme) : theme.touch) - avatarSize) / 2,
         paddingRight: theme.touch / 2,
         borderRadius: radius.round,
         ...titleChipFill(theme, pressed),

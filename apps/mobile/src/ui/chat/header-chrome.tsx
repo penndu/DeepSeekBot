@@ -6,13 +6,15 @@ import Svg, { Defs, LinearGradient, Rect, Stop } from 'react-native-svg';
 import { Pressable } from '../primitives/press';
 import { pressTint, useDesignTheme, type DesignTheme } from '../design/theme';
 import { glassPress, radius, space } from '../design/tokens';
-import { DrawerMaterial, EdgeMaterial, useLiquidGlass } from '../primitives/drawer-material';
+import { DrawerMaterial, EdgeMaterial } from '../primitives/drawer-material';
 import { BackIcon } from '../shell/back-icon';
 import { HeaderIconGlyph, type HeaderIcon } from '../shell/header-icon-glyph';
-import { glassHeader, headerIslands } from './header-kind';
+import { headerIslands } from './header-kind';
 import { useStrings } from '../strings';
 import { surfaceEdge } from '../design/surface-edge';
 import { edgeFadeStops, type EdgeFadeShape } from './edge-fade';
+import { systemGlass } from '../surface/system-surface';
+import { useLiquidGlass } from '../surface/liquid-glass';
 
 const ICON = 22;
 
@@ -131,7 +133,7 @@ export function headerGlassFill(theme: DesignTheme, glass: boolean, pressed: boo
 
 export function titleChipFill(theme: DesignTheme, pressed: boolean) {
   if (headerIslands) return headerGlassFill(theme, false, pressed);
-  if (glassHeader) return { opacity: pressed ? glassPress.dim : 1 };
+  if (systemGlass()) return { opacity: pressed ? glassPress.dim : 1 };
   return { backgroundColor: pressed ? theme.layer.raised.pressed : undefined };
 }
 

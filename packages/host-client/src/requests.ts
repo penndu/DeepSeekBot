@@ -1,3 +1,5 @@
+import { parseConnectorRequestOrigin } from '@botharness/host-protocol/connector-request-origin';
+import type { ConnectorRequestOrigin } from '@botharness/host-protocol/wire';
 import {
   parseConnectorActionSummary,
   type ConnectorActionSummary,
@@ -66,6 +68,7 @@ export interface ApprovalRequest extends RequestRef {
   shellSuggestions?: WireShellApprovalSuggestions;
   canDecide?: boolean;
   connectorRequest?: ConnectorRequestView;
+  connectorRequestOrigin?: ConnectorRequestOrigin;
   connectorAction?: ConnectorActionSummary;
 }
 
@@ -78,6 +81,7 @@ export type ApprovalContent = Pick<
   | 'allowAlways'
   | 'effects'
   | 'connectorRequest'
+  | 'connectorRequestOrigin'
   | 'connectorAction'
 >;
 
@@ -95,10 +99,15 @@ export function approvalContent(value: unknown): ApprovalContent | undefined {
     value.toolName === 'connector_request' && 'connectorRequest' in value
       ? parseConnectorRequest(value.connectorRequest)
       : undefined;
+  const connectorRequestOrigin =
+    value.toolName === 'connector_request' && 'connectorRequestOrigin' in value
+      ? parseConnectorRequestOrigin(value.connectorRequestOrigin)
+      : undefined;
   const connectorAction =
     'connectorAction' in value ? parseConnectorActionSummary(value.connectorAction) : undefined;
   return {
     ...(connectorRequest === undefined ? {} : { connectorRequest }),
+    ...(connectorRequestOrigin === undefined ? {} : { connectorRequestOrigin }),
     ...(connectorAction === undefined ? {} : { connectorAction }),
     toolName: value.toolName,
     ...(effects === undefined ? {} : { effects }),
@@ -171,6 +180,9 @@ export async function loadApproval(client: HostCall, ref: RequestRef): Promise<A
     input: card.input,
     allowAlways: card.allowAlways === true,
     ...(card.connectorRequest === undefined ? {} : { connectorRequest: card.connectorRequest }),
+    ...(card.connectorRequestOrigin === undefined
+      ? {}
+      : { connectorRequestOrigin: card.connectorRequestOrigin }),
     ...(card.connectorAction === undefined ? {} : { connectorAction: card.connectorAction }),
     ...(approval?.masked === false && approval.canDecide === false ? { canDecide: false } : {}),
     status:
