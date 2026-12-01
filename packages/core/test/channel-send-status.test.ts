@@ -16,8 +16,18 @@ describe('Human DM send receipt', () => {
       const f = await inboxFixture({ triageContinuation: true });
       const triageStarted = deferred<void>();
       const releaseTriage = deferred<void>();
+      const methods = createBridgeMethods(OWNER_HUMAN_CONTEXT, f.core);
+      const receipt = { channelId: f.dm.id, messageId: 'human-1' };
+      const readStatus = () => methods.channelSendStatus({ ...receipt, waitForReply: true });
+      const handledBeforeTriage: Array<ReturnType<typeof readStatus>> = [];
+      const unsubscribe = f.core.operationalDatabase.subscribe(({ topics }) => {
+        if (!topics.includes('bot-inbox') || f.core.runtime.triageOpenCount?.('ada') !== undefined)
+          return;
+        const status = readStatus();
+        if (status.ok && status.value.state === 'handled') handledBeforeTriage.push(status);
+      });
       try {
-        const messageId = await f.admit(
+        await f.admit(
           'Check this request',
           () => undefined,
           async (run) => {
@@ -27,10 +37,13 @@ describe('Human DM send receipt', () => {
           },
         );
         await triageStarted.promise;
-        const methods = createBridgeMethods(OWNER_HUMAN_CONTEXT, f.core);
-        const receipt = { channelId: f.dm.id, messageId };
+        unsubscribe();
+        expect(handledBeforeTriage[0]).toMatchObject({
+          ok: true,
+          value: { state: 'handled', replies: [], triagePending: true },
+        });
         expect(methods.channelSendStatus(receipt)).not.toHaveProperty('value.triagePending');
-        expect(methods.channelSendStatus({ ...receipt, waitForReply: true })).toMatchObject({
+        expect(readStatus()).toMatchObject({
           ok: true,
           value: { state: 'handled', replies: [], triagePending: true },
         });
@@ -38,13 +51,14 @@ describe('Human DM send receipt', () => {
         releaseTriage.resolve();
         await f.core.runtime.whenIdle();
 
-        const settled = methods.channelSendStatus({ ...receipt, waitForReply: true });
+        const settled = readStatus();
         expect(settled).toMatchObject({
           ok: true,
           value: { state: 'handled', replies: reply ? [{ body: 'Reply from triage' }] : [] },
         });
         expect(settled).not.toHaveProperty('value.triagePending');
       } finally {
+        unsubscribe();
         releaseTriage.resolve();
         await f.close();
       }

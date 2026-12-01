@@ -79,38 +79,45 @@ describe('live CLI send receipts', () => {
     ).toEqual([{ ...result.json.receipt, waitForReply: true }, result.json.receipt]);
   });
 
-  it('retains the receipt when triage reaches the deadline and never retries the send', async () => {
-    const started = Date.now();
-    const clock = vi.spyOn(Date, 'now').mockReturnValue(started);
-    const live = await host((method) => {
-      if (method === 'channelSendStatus') clock.mockReturnValue(started + 60_001);
-      return {
-        ok: true,
-        value:
-          method === 'get'
-            ? { bot: { displayName: 'Ada' } }
-            : method === 'channelSend'
-              ? {}
-              : { state: 'handled', triagePending: true, replies: [] },
+  it.each(['running', 'triage pending', 'older Host'])(
+    'retains the receipt on timeout and never retries the mutating RPC (%s)',
+    async (scenario) => {
+      const started = Date.now();
+      const clock = vi.spyOn(Date, 'now').mockReturnValue(started);
+      const receipt = {
+        channelId: 'dm-ada',
+        messageId: 'human-22222222-2222-4222-8222-222222222222',
       };
-    });
-    const result = await invoke(
-      [
-        'send',
-        'ada',
-        '--body',
-        'slow',
-        '--message-id',
-        'human-22222222-2222-4222-8222-222222222222',
-        '--timeout',
-        '60',
-      ],
-      live.url,
-    );
-    expect(result.code).toBe(1);
-    expect(result.json.error.code).toBe('reply-timeout');
-    expect(result.json.receipt.messageId).toBe('human-22222222-2222-4222-8222-222222222222');
-    expect(live.calls.filter((call) => call.method === 'channelSend')).toHaveLength(1);
-    expect(live.calls.filter((call) => call.method === 'channelSendStatus')).toHaveLength(1);
-  });
+      let acceptedReads = 0;
+      const live = await host((method, args) => {
+        if (method !== 'channelSendStatus') return { ok: true, value: {} };
+        if (scenario === 'older Host' && args['waitForReply'] === true)
+          return {
+            ok: false,
+            error: { code: 'gateway/arguments-invalid', message: 'unexpected "waitForReply"' },
+          };
+        if (++acceptedReads === 2) clock.mockReturnValue(started + 60_001);
+        return {
+          ok: true,
+          value:
+            scenario === 'triage pending'
+              ? { state: 'handled', triagePending: true, replies: [] }
+              : { state: 'running', replies: [] },
+        };
+      });
+      const result = await invoke(
+        ['send', 'ada', '--body', 'slow', '--message-id', receipt.messageId, '--timeout', '60'],
+        live.url,
+      );
+      expect(result.code).toBe(1);
+      expect(result.json).toMatchObject({ error: { code: 'reply-timeout' }, receipt });
+      expect(live.calls.filter((call) => call.method === 'channelSend')).toHaveLength(1);
+      const withTriage = { ...receipt, waitForReply: true };
+      expect(
+        live.calls.filter((call) => call.method === 'channelSendStatus').map((call) => call.args),
+      ).toEqual(
+        scenario === 'older Host' ? [withTriage, receipt, receipt] : [withTriage, withTriage],
+      );
+    },
+  );
 });
