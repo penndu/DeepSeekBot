@@ -81,6 +81,35 @@ it('reports an unlisted config file that a native tool opened', () => {
     ]);
 });
 
+it('resolves native lookups from the working directory and directory descriptors', () => {
+  const problems = (...lines) =>
+    lookupProblems({
+      strace: lines.join('\n'),
+      root: '/w/repo',
+      tracked: new Set(['packages/x/policy.toml']),
+      inventory,
+    });
+  const listed = ['opened but not listed: packages/x/policy.toml'];
+  const unknown = ['looked up from an unknown directory: openat policy.toml'];
+  const start = '10 execve("/usr/bin/tool", ["tool"], 0x1) = 0';
+  const spawned = '10 clone(child_stack=NULL, flags=CLONE_CHILD_SETTID|SIGCHLD) = 12';
+  const thread = '10 clone(child_stack=0x1, flags=CLONE_VM|CLONE_FS) = 12';
+  const enter = (pid) => `${pid} chdir("packages/x") = 0`;
+  const open = (pid, dirfd = 'AT_FDCWD') =>
+    `${pid} openat(${dirfd}, "policy.toml", O_RDONLY) = 7</w/repo/packages/x/policy.toml>`;
+
+  expect(problems(start, open(10))).toEqual([]);
+  expect(problems(start, enter(10), open(10))).toEqual(listed);
+  expect(problems(start, '10 fchdir(5</w/repo/packages/x>) = 0', open(10))).toEqual(listed);
+  expect(problems(start, open(10, '5</w/repo/packages/x>'))).toEqual(listed);
+  expect(problems(start, enter(10), open(12), spawned)).toEqual(listed);
+  expect(problems(start, thread, enter(12), open(10))).toEqual(listed);
+  expect(problems(start, spawned, enter(12), open(10))).toEqual([]);
+  expect(problems(start, open(10, '5'))).toEqual(unknown);
+  expect(problems(start, '10 fchdir(5) = 0', open(10))).toEqual(unknown);
+  expect(problems(start, open(12))).toEqual(unknown);
+});
+
 it('refuses a log that mixes format:check with another check', () => {
   const strace = [
     '11 execve("/w/repo/node_modules/.bin/oxfmt", ["oxfmt", "--check", "."], 0x1) = 0',
