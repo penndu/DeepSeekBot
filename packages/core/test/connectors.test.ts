@@ -1,4 +1,8 @@
 import { describe, expect, it, vi } from 'vitest';
+import {
+  connectorRequestAccess,
+  parseConnectorRequest,
+} from '@botharness/host-client/shared/connector-request';
 import type { Context } from '@deepseek-ai/cordis';
 import type { Agent } from '@deepseek-ai/dsh-agent';
 import { ToolCallId } from '@deepseek-ai/dsh-llm';
@@ -316,6 +320,57 @@ describe('connector accounts and grants', () => {
       });
       expect(service.forBot('ada', scope)).toEqual([]);
       expect(dispatched).toHaveBeenCalledTimes(2);
+    } finally {
+      owner.close();
+    }
+  });
+
+  it('leaves the access of a remote MCP account to its sign-in unless it is active with write', () => {
+    const { client } = fakeClient();
+    const { owner, store, service } = setup(client);
+    try {
+      const { accountId } = store.createAccount({
+        provider: 'mcp',
+        service: 'mcp_ledgerly',
+        label: 'Books',
+        externalId: 'https://ledger.example/mcp',
+      });
+      const preview = (access: 'read' | 'write') =>
+        service.requestPreview('ada', { account_id: accountId, access, reason: '' });
+      for (const [status, access, asked, shown] of [
+        ['active', 'write', 'read', 'write'],
+        ['active', 'read', 'write', undefined],
+        ['expired', 'write', 'write', undefined],
+        ['expired', 'read', 'read', undefined],
+      ] as const) {
+        store.updateAccount(accountId, { status, access });
+        const request = preview(asked);
+        expect(request?.accessBySignIn).toBe(shown === undefined ? true : undefined);
+        expect(connectorRequestAccess(parseConnectorRequest(request)!)).toBe(shown);
+      }
+    } finally {
+      owner.close();
+    }
+  });
+
+  it('never claims the access of a remote MCP account the Host does not know', () => {
+    const { client } = fakeClient();
+    const { owner, store, service } = setup(client);
+    try {
+      const { accountId } = store.createAccount({
+        provider: 'mcp',
+        service: 'mcp_ledgerly',
+        label: 'Books',
+        externalId: 'https://ledger.example/mcp',
+      });
+      store.updateAccount(accountId, { status: 'active' });
+      const request = service.requestPreview('ada', {
+        account_id: accountId,
+        access: 'write',
+        reason: '',
+      });
+      expect(request).toMatchObject({ access: 'write', accessBySignIn: true });
+      expect(connectorRequestAccess(parseConnectorRequest(request)!)).toBeUndefined();
     } finally {
       owner.close();
     }
