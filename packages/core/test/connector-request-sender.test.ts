@@ -2,6 +2,7 @@ import { DatabaseSync } from 'node:sqlite';
 import { ToolCallId, type GenerateOptions } from '@deepseek-ai/dsh-llm';
 import { SessionId } from '@deepseek-ai/dsh-session';
 import { expect, it, vi } from 'vitest';
+import type { NativeDelivery } from '../src/channels/user-questions.js';
 import { attachOperationalModule } from '../src/database/owner.js';
 import {
   CONNECTOR_TURN_SOURCES_SQL,
@@ -9,10 +10,11 @@ import {
 } from '../src/features/approvals/connector-request-source.js';
 import { humanContext, OWNER_HUMAN_CONTEXT as owner } from '../src/humans/context.js';
 import type { ExternalSource } from '../src/messaging/inbound.js';
-import type { BotHarnessCore } from '../src/plugin.js';
+import { createCore, type BotHarnessCore } from '../src/plugin.js';
 import { commitOwnerTransfer } from '../src/team/member-lifecycle.js';
 import { fixture, ownerCard, requestedOrigin, type Fixture } from './connector-request-fixture.js';
 import { deferred } from './deferred.js';
+import { createTempRoot } from './helpers.js';
 import { connectLarkApprovalFixture, fingerprint } from './lark-approval-fixtures.js';
 
 const ownerName = 'Host Owner';
@@ -227,6 +229,47 @@ it('claims no latest message and sends no status in a triage turn', async () => 
     expect(core.channels.readMessages(group.id)).toHaveLength(1);
   } finally {
     await core.runtime.stopBot?.('ada');
+  }
+});
+
+it('claims no latest message and sends no status in a late-answer turn', async () => {
+  const origins: ReturnType<NonNullable<BotHarnessCore['runtime']['toolApprovalOrigin']>>[] = [];
+  let deliver: NativeDelivery | undefined;
+  let channelId = '';
+  const core: BotHarnessCore = createCore({
+    dshHome: createTempRoot('connector-request-sender-'),
+    triageContinuation: false,
+    agents: {
+      async runOrchestrator(run) {
+        if (run.acceptNativeInput === undefined)
+          deliver = core.runtime.bindNativeQuestionInput?.(run.sessionId, channelId);
+        else expect(run.acceptNativeInput()).toBe(true);
+        origins.push(core.runtime.toolApprovalOrigin?.(query(run.sessionId)));
+      },
+      async runAssignment() {},
+      requestAssignment() {
+        throw new Error('Unexpected Assignment');
+      },
+      async close() {},
+    },
+  });
+  try {
+    core.registry.create({ slug: 'ada', displayName: 'Ada' });
+    const { group, say } = team(core);
+    channelId = group.id;
+    await say('owner', 'asked');
+    await core.runtime.whenIdle();
+    expect(await deliver?.(() => 'accepted')).toBe('accepted');
+    await core.runtime.whenIdle();
+    const [asked, answered] = origins;
+    expect(origins).toHaveLength(2);
+    expect(asked?.connectorRequestOrigin).toMatchObject({ sender: { kind: 'owner' } });
+    expect(asked?.replyToOrigin).toBeTypeOf('function');
+    expect(answered?.connectorRequestOrigin).toEqual({ kind: 'group', name: 'Group' });
+    expect(answered?.replyToOrigin).toBe(undefined);
+  } finally {
+    await core.runtime.close();
+    core.operationalDatabase.close();
   }
 });
 

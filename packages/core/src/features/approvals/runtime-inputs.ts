@@ -54,6 +54,8 @@ interface RuntimeInputPorts {
     acceptNativeInput: () => boolean,
     nativeSourceIds: readonly string[],
     memoryObservation: 'source-event' | 'recovered-question',
+    tobCliTurn: undefined,
+    revisited: boolean,
   ) => Promise<void>;
   sessionArchived: (sessionId: string) => boolean | undefined;
   team: Pick<TeamService, 'approvals'> | undefined;
@@ -490,6 +492,8 @@ export function createRuntimeInputs(ports: RuntimeInputPorts) {
             },
             sourceIds,
             input.kind,
+            undefined,
+            true,
           );
           phase = 'completed';
         } catch (error) {
