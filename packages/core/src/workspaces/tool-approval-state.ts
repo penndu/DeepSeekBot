@@ -1,4 +1,4 @@
-import type { AssignmentExecutionWait } from '../runtime/assignment-approval-capacity.js';
+import type { AssignmentExecutionWait } from './assignment-wait.js';
 import type { BotRuntime } from '../runtime/bot-runtime.js';
 import type { ChannelToolApproval, ToolApprovalNotice } from './tool-approval.js';
 
