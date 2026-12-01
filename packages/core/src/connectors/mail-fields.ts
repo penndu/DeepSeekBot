@@ -173,7 +173,6 @@ export class MailFields {
     const bodies: ConnectorMailBody[] = [];
     for (const { raw, path } of this.#bodies) {
       const body = budget.body(raw, format);
-      if (body === undefined && bodies.length === 0) return undefined;
       if (body === undefined) this.others.add(path);
       else if (labelled || !/^(?:message_)?body$/u.test(path))
         bodies.push({ ...body, label: keyName(path) });
