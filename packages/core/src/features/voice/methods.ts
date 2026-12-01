@@ -7,7 +7,6 @@ import {
 import type { BridgeResult } from '../../kernel/method-utils.js';
 import type { PersonaBotRegistry } from '../../bots/registry.js';
 import type { PersonaBotAsr, PersonaBotVoice } from '../../bots/persona-bot.js';
-import type { AsrPreset, TtsPreset } from '../../voice/presets.js';
 import {
   voiceCatalogImportInput,
   voiceCatalogInput,
@@ -18,9 +17,7 @@ import {
   MAX_ASR_AUDIO_BYTES,
   MAX_TTS_INPUT_CHARS,
   VoiceError,
-  type AsrProviderView,
   type ProviderHealth,
-  type TtsProviderView,
   type VoiceDefaults,
   type VoiceSpeechThreshold,
   type VoiceProviderView,
@@ -36,33 +33,17 @@ import {
   type VoiceDictations,
   type VoiceDictationView,
 } from '../../voice/dictation.js';
+import type {
+  VoiceProvidersView,
+  VoiceSynthesisView,
+  VoiceTranscriptionView,
+} from '../../voice/bridge.js';
 
-export interface VoiceProvidersView {
-  presets: readonly TtsPreset[];
-  providers: TtsProviderView[];
-  asrPresets: readonly AsrPreset[];
-  asrProviders: AsrProviderView[];
-  defaults: VoiceDefaults;
-  speechThreshold: VoiceSpeechThreshold;
-  bot?: { slug: string; selected: PersonaBotVoice | null; asr: PersonaBotAsr | null };
-}
-
-export interface VoiceTranscriptionView {
-  providerId: string;
-  language: string | null;
-  text: string;
-  latencyMs: number;
-}
-
-export interface VoiceSynthesisView {
-  providerId: string;
-  voiceId: string | null;
-  mime: string;
-  bytes: number;
-  latencyMs: number;
-  text: string;
-  audio: string;
-}
+export type {
+  VoiceProvidersView,
+  VoiceSynthesisView,
+  VoiceTranscriptionView,
+} from '../../voice/bridge.js';
 
 export interface VoiceBridgeDeps {
   voiceProviders?: VoiceProviders;
