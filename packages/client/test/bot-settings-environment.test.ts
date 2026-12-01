@@ -347,3 +347,18 @@ it("follows the viewer's permissions on the remote Host for its pages", async ()
   expect(document.querySelector('[data-section-writable]')?.textContent).toBe('true');
   expect(navIds()).not.toContain('environment-storage');
 });
+
+it('opens the retired remote Chat page as the IM & collaboration blocks', async () => {
+  const settings = new BotSettings();
+  mount(settings);
+  act(() => settings.openHost({ hostId: 'studio', hostName: 'Studio' }));
+  act(() => settings.open('environment-messaging'));
+  const shownSections = [...document.querySelectorAll('[data-remote-section]')].map((node) =>
+    node.getAttribute('data-remote-section'),
+  );
+  expect(shownSections).toEqual([
+    'environment-im-apps',
+    'environment-im-defaults',
+    'environment-im-collaboration',
+  ]);
+});

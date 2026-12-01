@@ -11,7 +11,13 @@ export function newFolderNameProblem(name: string): NewFolderNameProblem | undef
   return undefined;
 }
 
-export type NewFolderRefusal = 'exists' | 'outside-grant' | 'denied' | 'permission' | 'invalid';
+export type NewFolderRefusal =
+  | 'exists'
+  | 'outside-grant'
+  | 'denied'
+  | 'permission'
+  | 'invalid'
+  | 'private-folder';
 
 const REFUSALS: Record<string, NewFolderRefusal> = {
   'folder-create/already-exists': 'exists',
@@ -19,6 +25,8 @@ const REFUSALS: Record<string, NewFolderRefusal> = {
   'folder-create/denied': 'denied',
   'permission-required': 'permission',
   'invalid-input': 'invalid',
+  'private-folder-owner-required': 'private-folder',
+  'private-folder-approval-required': 'private-folder',
 };
 
 export function newFolderRefusal(error: unknown): NewFolderRefusal | undefined {

@@ -187,7 +187,7 @@ describe('Host Feed lifecycle', () => {
         };
       }
       try {
-        await expect(sources.remove(host.hostId)).resolves.toBeUndefined();
+        await expect(sources.remove(host.hostId)).resolves.toBe('unreachable');
         await cancelled;
         expect(host.requests).toContain('POST http://127.0.0.1:47001/botharness-device/unpair');
         expect(client.getSnapshot().connection.status).toBe('stopped');
