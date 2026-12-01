@@ -355,7 +355,7 @@ export function StreamRepliesSetting({
   return (
     <SettingsRow
       title={t('message.stream.row.title')}
-      description={t('message.stream.row.description')}
+      info={{ label: t('message.stream.row.title'), text: t('message.stream.row.description') }}
       control={
         <Switch
           checked={enabled}

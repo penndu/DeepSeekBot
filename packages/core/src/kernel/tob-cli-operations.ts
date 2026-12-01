@@ -8,11 +8,13 @@ export interface TobManagementProposal {
   readonly explicitApproval?: true;
 }
 
+export type TobCliExecutionGuard = (() => void) & { readonly reviewed?: true };
+
 export type PreparedTobOperation = (
   | { readonly proposal: TobManagementProposal; readonly completed?: never }
   | { readonly proposal?: undefined; readonly completed?: true }
 ) & {
-  run(guard: () => void, beforeEffect?: () => void): unknown | Promise<unknown>;
+  run(guard: TobCliExecutionGuard, beforeEffect?: () => void): unknown | Promise<unknown>;
 };
 
 export interface TobCliCapability {

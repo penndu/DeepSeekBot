@@ -35,6 +35,7 @@ import { roleLabel } from './team-roles.js';
 import { canManage, loadRoles, roleAllowsProvider, type TeamRole } from './team-roles-bridge.js';
 import { canManageModelProviders } from './team-bridge.js';
 import { useTeamMode } from './team-state.js';
+import { secretRouteRefused } from './secret-input.js';
 
 type Template = 'opencode-go' | 'deepseek' | 'custom';
 
@@ -58,6 +59,7 @@ function blankDraft(): Draft {
 }
 
 function errorText(error: unknown, t: BotHarnessTranslate): string {
+  if (secretRouteRefused(error)) return error.message;
   switch (error instanceof BridgeCallError ? error.code : undefined) {
     case 'provider-conflict':
       return t('modelProviders.conflict');
@@ -288,6 +290,7 @@ export function AddModelProvider({
   onConflict,
   onSavingChange,
   inline = false,
+  blocked = false,
   t,
 }: {
   call: BridgeCall;
@@ -297,12 +300,16 @@ export function AddModelProvider({
   onConflict?(): void;
   onSavingChange?(saving: boolean): void;
   inline?: boolean;
+  blocked?: boolean;
   t: BotHarnessTranslate;
 }): ReactElement {
   const [draft, setDraft] = useState(blankDraft);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string>();
   const [receipt, setReceipt] = useState<ModelProviderSave>();
+  const [refused, setRefused] = useState(false);
+  const locked = blocked || refused;
+  if (locked && draft.key !== '') setDraft((previous) => ({ ...previous, key: '' }));
   const name = draft.name.trim();
   const endpoint = draft.endpoint.trim();
   const model = draft.model.trim();
@@ -312,7 +319,7 @@ export function AddModelProvider({
     setError(undefined);
   };
   const save = async () => {
-    if (busy || revision === undefined) return;
+    if (busy || revision === undefined || locked) return;
     setBusy(true);
     onSavingChange?.(true);
     setError(undefined);
@@ -328,6 +335,7 @@ export function AddModelProvider({
       setReceipt(result);
     } catch (cause) {
       setError(errorText(cause, t));
+      if (secretRouteRefused(cause)) setRefused(true);
       if (cause instanceof BridgeCallError && cause.code === 'provider-conflict') onConflict?.();
     } finally {
       setBusy(false);
@@ -352,9 +360,13 @@ export function AddModelProvider({
       submitLabel={t('modelProviders.save')}
       busy={busy}
       submitDisabled={
-        revision === undefined || !name || !draft.key.trim() || (custom && (!endpoint || !model))
+        locked ||
+        revision === undefined ||
+        !name ||
+        !draft.key.trim() ||
+        (custom && (!endpoint || !model))
       }
-      error={error}
+      error={error ?? (blocked ? t('modelProviders.secretsBlocked') : undefined)}
       onCancel={onClose}
       onClose={() => {
         if (!busy) onClose();
@@ -427,7 +439,7 @@ export function AddModelProvider({
         ) : null}
         <ProviderKeyField
           value={draft.key}
-          busy={busy}
+          busy={busy || locked}
           onChange={(key) => changeDraft({ key })}
           t={t}
         />
@@ -438,9 +450,11 @@ export function AddModelProvider({
 
 export function ModelProvidersSettings({
   call,
+  secretsBlocked = false,
   t,
 }: {
   call: BridgeCall;
+  secretsBlocked?: boolean;
   t: BotHarnessTranslate;
 }): ReactElement {
   const [view, setView] = useState<ModelProvidersView>();
@@ -451,6 +465,9 @@ export function ModelProvidersSettings({
   const [draft, setDraft] = useState(blankDraft);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string>();
+  const [refused, setRefused] = useState(false);
+  const locked = secretsBlocked || refused;
+  if (locked && draft.key !== '') setDraft((current) => ({ ...current, key: '' }));
   const [refresh, setRefresh] = useState(0);
   const team = useTeamMode(call);
   const readRoles =
@@ -512,6 +529,7 @@ export function ModelProvidersSettings({
       reload();
     } catch (cause: unknown) {
       setError(errorText(cause, t));
+      if (secretRouteRefused(cause)) setRefused(true);
       if (cause instanceof BridgeCallError && cause.code === 'provider-conflict') reload();
     } finally {
       setBusy(false);
@@ -525,6 +543,7 @@ export function ModelProvidersSettings({
         <AddModelProvider
           call={call}
           revision={dialog.revision}
+          blocked={secretsBlocked}
           onConflict={reload}
           onClose={close}
           onAdded={() => {
@@ -566,8 +585,8 @@ export function ModelProvidersSettings({
         labels={labels}
         submitLabel={t('modelProviders.save')}
         busy={busy}
-        submitDisabled={(!nameChanged && !hasKey) || (nameChanged && !name)}
-        error={error}
+        submitDisabled={locked || (!nameChanged && !hasKey) || (nameChanged && !name)}
+        error={error ?? (locked ? t('modelProviders.secretsBlocked') : undefined)}
         onCancel={close}
         onSubmit={() =>
           void run(
@@ -614,7 +633,7 @@ export function ModelProvidersSettings({
           {provider.canReplaceKey ? (
             <ProviderKeyField
               value={draft.key}
-              busy={busy}
+              busy={busy || locked}
               replace
               onChange={(key) => field('key', key)}
               t={t}
@@ -631,7 +650,7 @@ export function ModelProvidersSettings({
         rootRef={mount}
         title={t('modelProviders.apiKey')}
         action={
-          view?.revision === undefined ? undefined : (
+          view?.revision === undefined || secretsBlocked ? undefined : (
             <Button
               variant="primary"
               onClick={() => {
@@ -679,11 +698,26 @@ export function ModelProvidersSettings({
                         ]),
                   ].join(' · ')}
                   trailing={
-                    provider.canRename || provider.canReplaceKey ? (
+                    secretsBlocked ? (
+                      provider.canRemove ? (
+                        <Button
+                          variant="outline"
+                          aria-label={t('modelProviders.removeTitle', { name: provider.name })}
+                          onClick={() => {
+                            setError(undefined);
+                            setDialog({ kind: 'remove', provider });
+                          }}
+                        >
+                          {t('modelProviders.remove')}
+                        </Button>
+                      ) : undefined
+                    ) : provider.canRename || provider.canReplaceKey ? (
                       <Button
                         variant="outline"
                         aria-label={t('modelProviders.editTitle', { name: provider.name })}
                         onClick={() => {
+                          setRefused(false);
+                          setError(undefined);
                           setDraft({ ...blankDraft(), name: provider.name });
                           setDialog({ kind: 'edit', provider });
                         }}
@@ -697,10 +731,11 @@ export function ModelProvidersSettings({
             })}
           </ListCard>
         )}
+        {secretsBlocked ? <Note>{t('modelProviders.secretsBlocked')}</Note> : null}
         {notice === undefined ? null : <Note tone="warning">{notice}</Note>}
       </SettingsSection>
       {canManageModelProviders(team?.viewer) ? (
-        <SubscriptionAccounts call={call} roles={roles} t={t} />
+        <SubscriptionAccounts call={call} roles={roles} secretsBlocked={secretsBlocked} t={t} />
       ) : null}
       {editor}
     </>

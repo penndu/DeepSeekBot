@@ -109,7 +109,95 @@ export function createSessionBotMethods(
   detailOf: (record: PersonaBotRecord) => { bot: PersonaBotDetail },
   send: Send,
 ) {
+  async function resolveSessionWorkspaces(sessionIds: string[], addFolders: boolean) {
+    const { nativeSessions, grants } = deps;
+    if (!nativeSessions || !grants)
+      return failure('creation-unavailable', 'Session Workspaces are unavailable.');
+    const rows = sessionIds.every(isExternalSessionId)
+      ? []
+      : await nativeSessions.list().catch(() => undefined);
+    if (rows === undefined) return failure('unavailable', 'Host Sessions are unavailable');
+    const byId = new Map(rows.map((row) => [row.sessionId, row]));
+    const seeds: { sessionId: string; title?: string; cwd: string }[] = [];
+    const others = sessionIds.some(isExternalSessionId)
+      ? await (deps.externalSessions?.list() ?? Promise.resolve([])).catch(() => [])
+      : [];
+    const otherById = new Map(others.map((row) => [row.sessionId, row]));
+    for (const id of sessionIds) {
+      if (isExternalSessionId(id)) {
+        const other = otherById.get(id);
+        if (other === undefined)
+          return failure('session-not-found', `Unknown imported session: ${id}`);
+        seeds.push({
+          sessionId: id,
+          ...(other.title === undefined ? {} : { title: other.title }),
+          cwd: other.cwd,
+        });
+        continue;
+      }
+      const row = byId.get(id);
+      if (
+        row === undefined ||
+        row.parentSessionId !== undefined ||
+        deps.ownership.resolve(id) !== undefined
+      )
+        return failure('session-not-found', `Unknown DeepSeek Session: ${id}`);
+      if (row.cwd === undefined)
+        return failure('session-without-workspace', `Session ${id} has no Workspace`);
+      seeds.push({
+        sessionId: id,
+        ...(row.title === undefined ? {} : { title: row.title }),
+        cwd: row.cwd,
+      });
+    }
+    const available = grants.availableWorkspaces();
+    const containing = (path: string) =>
+      available
+        .filter((workspace) => pathWithin(workspace.path, path))
+        .sort((a, b) => b.path.length - a.path.length)[0];
+    const uncovered = seeds.filter((seed) => containing(seed.cwd) === undefined);
+    const folders =
+      uncovered.length === 0
+        ? undefined
+        : await deps.workspaceLooks
+            ?.sessionFolders(uncovered.map((seed) => seed.cwd))
+            .catch(() => undefined);
+    const workspaces = new Map<string, { id: string; path: string }>();
+    const missing = new Set<string>();
+    for (const seed of seeds) {
+      const anchor = folders?.get(seed.cwd)?.project?.root ?? seed.cwd;
+      const match = containing(seed.cwd) ?? containing(anchor);
+      if (match !== undefined) workspaces.set(match.id, match);
+      else if (addFolders && tooBroadToAdd(anchor))
+        return failure(
+          'workspace-too-broad',
+          `${anchor} is too broad to add as a Workspace; add a narrower folder as a Workspace in DSH first.`,
+        );
+      else if (addFolders && deps.registerWorkspace !== undefined && isFolder(anchor))
+        missing.add(anchor);
+      else return failure('workspace-unavailable', `No DSH Workspace contains ${seed.cwd}`);
+    }
+    const outermost = [...missing].filter(
+      (path) => ![...missing].some((other) => other !== path && pathWithin(other, path)),
+    );
+    const resolved = [
+      ...new Set([...[...workspaces.values()].map((workspace) => workspace.path), ...outermost]),
+    ].sort();
+    return { ok: true, value: { seeds, resolved, workspaces, outermost } } as const;
+  }
+
   return {
+    async sessionWorkspacePaths(
+      payload: unknown,
+    ): Promise<BridgeResult<{ paths: readonly string[] }>> {
+      if (human.caller === 'bot' || !isHostOwner())
+        return failure('permission-required', 'Host Owner permission is required');
+      const source = asObject(payload);
+      const sessionIds = sessionSeedIds(source['sessionIds']);
+      if (!sessionIds) return invalidInput('Session IDs are required.');
+      const plan = await resolveSessionWorkspaces(sessionIds, source['addWorkspaces'] === true);
+      return plan.ok ? { ok: true, value: { paths: plan.value.resolved } } : plan;
+    },
     async externalSessions(): Promise<BridgeResult<{ sessions: ExternalSessionRow[] }>> {
       if (human.caller === 'bot' || !isHostOwner())
         return failure('permission-required', 'Host Owner permission is required');
@@ -166,76 +254,9 @@ export function createSessionBotMethods(
           'Creating from Sessions is unavailable on this Host.',
         );
 
-      const rows = sessionIds.every(isExternalSessionId)
-        ? []
-        : await nativeSessions.list().catch(() => undefined);
-      if (rows === undefined) return failure('unavailable', 'Host Sessions are unavailable');
-      const byId = new Map(rows.map((row) => [row.sessionId, row]));
-      const seeds: { sessionId: string; title?: string; cwd: string }[] = [];
-      const others = sessionIds.some(isExternalSessionId)
-        ? await (deps.externalSessions?.list() ?? Promise.resolve([])).catch(() => [])
-        : [];
-      const otherById = new Map(others.map((row) => [row.sessionId, row]));
-      for (const id of sessionIds) {
-        if (isExternalSessionId(id)) {
-          const other = otherById.get(id);
-          if (other === undefined)
-            return failure('session-not-found', `Unknown imported session: ${id}`);
-          seeds.push({
-            sessionId: id,
-            ...(other.title === undefined ? {} : { title: other.title }),
-            cwd: other.cwd,
-          });
-          continue;
-        }
-        const row = byId.get(id);
-        if (
-          row === undefined ||
-          row.parentSessionId !== undefined ||
-          deps.ownership.resolve(id) !== undefined
-        )
-          return failure('session-not-found', `Unknown DeepSeek Session: ${id}`);
-        if (row.cwd === undefined)
-          return failure('session-without-workspace', `Session ${id} has no Workspace`);
-        seeds.push({
-          sessionId: id,
-          ...(row.title === undefined ? {} : { title: row.title }),
-          cwd: row.cwd,
-        });
-      }
-      const available = grants.availableWorkspaces();
-      const containing = (path: string) =>
-        available
-          .filter((workspace) => pathWithin(workspace.path, path))
-          .sort((a, b) => b.path.length - a.path.length)[0];
-      const uncovered = seeds.filter((seed) => containing(seed.cwd) === undefined);
-      const folders =
-        uncovered.length === 0
-          ? undefined
-          : await deps.workspaceLooks
-              ?.sessionFolders(uncovered.map((seed) => seed.cwd))
-              .catch(() => undefined);
-      const workspaces = new Map<string, { id: string; path: string }>();
-      const missing = new Set<string>();
-      for (const seed of seeds) {
-        const anchor = folders?.get(seed.cwd)?.project?.root ?? seed.cwd;
-        const match = containing(seed.cwd) ?? containing(anchor);
-        if (match !== undefined) workspaces.set(match.id, match);
-        else if (addFolders && tooBroadToAdd(anchor))
-          return failure(
-            'workspace-too-broad',
-            `${anchor} is too broad to add as a Workspace; add a narrower folder as a Workspace in DSH first.`,
-          );
-        else if (addFolders && deps.registerWorkspace !== undefined && isFolder(anchor))
-          missing.add(anchor);
-        else return failure('workspace-unavailable', `No DSH Workspace contains ${seed.cwd}`);
-      }
-      const outermost = [...missing].filter(
-        (path) => ![...missing].some((other) => other !== path && pathWithin(other, path)),
-      );
-      const resolved = [
-        ...new Set([...[...workspaces.values()].map((workspace) => workspace.path), ...outermost]),
-      ].sort();
+      const workspacePlan = await resolveSessionWorkspaces(sessionIds, addFolders);
+      if (!workspacePlan.ok) return workspacePlan;
+      const { seeds, resolved, workspaces, outermost } = workspacePlan.value;
       if (
         previewed !== undefined &&
         JSON.stringify([...new Set(previewed as string[])].sort()) !== JSON.stringify(resolved)
@@ -244,6 +265,13 @@ export function createSessionBotMethods(
           'workspace-preview-changed',
           `These Sessions would grant ${resolved.join(', ')}; review the Workspaces and try again.`,
         );
+
+      try {
+        for (const path of resolved) grants.assertWorkspace?.(path, human);
+      } catch (error) {
+        if (error instanceof WorkspaceGrantError) return failure(error.code, error.message);
+        throw error;
+      }
 
       const soul = persona.value?.trim();
       const input = {
@@ -268,7 +296,11 @@ export function createSessionBotMethods(
       inFlight.add(operationKey);
       try {
         for (const path of outermost) {
-          const added = await deps.registerWorkspace!(path).catch(() => undefined);
+          grants.assertWorkspace?.(path, human);
+          const added = await deps.registerWorkspace!(path, human).catch((error: unknown) => {
+            if (error instanceof WorkspaceGrantError) throw error;
+            return undefined;
+          });
           if (added === undefined)
             return failure(
               'workspace-register-failed',
@@ -303,7 +335,7 @@ export function createSessionBotMethods(
             const current = grants
               .list(slug)
               .find((grant) => grant.workspaceId === workspace.id && grant.revokedAt === undefined);
-            granted.push(current ?? (await grants.create(slug, workspace.id)));
+            granted.push(current ?? (await grants.create(slug, workspace.id, undefined, human)));
           }
         } catch (error) {
           if (error instanceof WorkspaceGrantError) return failure(error.code, error.message);
@@ -336,6 +368,9 @@ export function createSessionBotMethods(
             seedMessageId: sent.value.message.id,
           },
         };
+      } catch (error) {
+        if (error instanceof WorkspaceGrantError) return failure(error.code, error.message);
+        throw error;
       } finally {
         inFlight.delete(operationKey);
       }

@@ -1,3 +1,8 @@
+import {
+  WORKSPACE_CLI_TICKET,
+  workspaceCliMethod,
+  type WorkspaceCliMethod,
+} from '../../kernel/workspace-cli.js';
 import { BROKER_CLI_READS, cliEffects } from '../../kernel/cli-effects.js';
 import { canonicalCliCommandName } from '../../kernel/cli-command-names.js';
 export { BROKER_CLI_READS as TOB_HOST_CLI_READS } from '../../kernel/cli-effects.js';
@@ -12,7 +17,12 @@ import { statSync } from 'node:fs';
 import { isAbsolute } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { hostNodeEnv } from '../../execution/host-node-env.js';
-import type { PrepareTobOperation, TobCliCapability } from '../../kernel/tob-cli-operations.js';
+import type {
+  PrepareTobOperation,
+  PreparedTobOperation,
+  TobCliExecutionGuard,
+  TobCliCapability,
+} from '../../kernel/tob-cli-operations.js';
 import { TobError } from '../../tob/service.js';
 
 const REFUSED_OPTIONS = ['--host', '--token-file', '--home', '--as', '--administration'];
@@ -21,6 +31,7 @@ const REFUSED_COMMANDS = new Set([
   'voice-local-kit',
   'audit',
   'private',
+  'private-folders',
   'tob-cli',
   'bot-grant',
   'browser-profile-pair',
@@ -82,6 +93,7 @@ export interface TobHostCliRunner {
     stdin: string;
     cwd: string | undefined;
     signal: AbortSignal | undefined;
+    workspaceTicket?: string;
   }): Promise<TobHostCliResult>;
 }
 
@@ -254,6 +266,15 @@ function outcome(result: TobHostCliResult, scrub: (text: string) => string): unk
 export function createTobHostCliOperations(deps: {
   run: TobHostCliRunner;
   authorize?: (argv: readonly string[]) => void;
+  requiresExplicitApproval?: (
+    argv: readonly string[],
+    method: WorkspaceCliMethod,
+  ) => boolean | Promise<boolean>;
+  withWorkspaceTicket?: (
+    reviewed: boolean,
+    guard: () => void,
+    run: (ticket: string) => Promise<TobHostCliResult>,
+  ) => Promise<TobHostCliResult>;
   scrub?: (text: string) => string;
 }): PrepareTobOperation {
   const scrub = deps.scrub ?? ((text: string) => text);
@@ -262,52 +283,83 @@ export function createTobHostCliOperations(deps: {
     const request = input(args);
     const { command: name, write } = classifyTobHostCli(request.argv);
     deps.authorize?.(request.argv);
-    const execute = async (guard: () => void, beforeEffect?: () => void) => {
-      guard();
-      deps.authorize?.(request.argv);
-      if (write) beforeEffect?.();
-      let result: TobHostCliResult;
-      try {
-        result = await deps.run({
-          argv: request.argv,
-          stdin: request.stdin,
-          cwd: request.cwd,
-          signal,
-        });
-      } catch (error) {
-        if (error instanceof TobError && error.code === 'request-too-large') throw error;
-        throw new TobError(
-          signal?.aborted
-            ? write
-              ? 'operation-outcome-uncertain'
-              : 'operation-cancelled'
-            : write
-              ? 'operation-outcome-uncertain'
-              : 'operation-failed',
-        );
-      }
-      return outcome(result, scrub);
-    };
-    if (!write) return { run: (guard) => execute(guard) };
-    return {
-      proposal: {
-        command: name,
-        target: name,
-        via: 'cli',
-        previousValue: null,
-        patch: {
-          argv: request.argv,
-          ...(request.cwd === undefined ? {} : { cwd: request.cwd }),
-          ...(request.stdin === ''
-            ? {}
-            : {
-                stdinBytes: Buffer.byteLength(request.stdin),
-                stdinSha256: createHash('sha256').update(request.stdin).digest('hex'),
-              }),
+    const workspaceMethod = workspaceCliMethod(request.argv);
+    const requiresApproval =
+      workspaceMethod !== undefined &&
+      (name === 'private-folder-add' ||
+        name === 'private-folder-remove' ||
+        deps.requiresExplicitApproval?.(request.argv, workspaceMethod) ||
+        false);
+    const prepare = (explicitApproval: boolean): PreparedTobOperation => {
+      const execute = async (guard: TobCliExecutionGuard, beforeEffect?: () => void) => {
+        guard();
+        deps.authorize?.(request.argv);
+        if (write) beforeEffect?.();
+        let result: TobHostCliResult;
+        try {
+          if (deps.withWorkspaceTicket) {
+            result = await deps.withWorkspaceTicket(
+              guard.reviewed === true,
+              guard,
+              (workspaceTicket) =>
+                deps.run({
+                  argv: request.argv,
+                  stdin: request.stdin,
+                  cwd: request.cwd,
+                  signal,
+                  workspaceTicket,
+                }),
+            );
+          } else {
+            result = await deps.run({
+              argv: request.argv,
+              stdin: request.stdin,
+              cwd: request.cwd,
+              signal,
+            });
+          }
+        } catch (error) {
+          if (error instanceof TobError && error.code === 'request-too-large') throw error;
+          throw new TobError(
+            signal?.aborted
+              ? write
+                ? 'operation-outcome-uncertain'
+                : 'operation-cancelled'
+              : write
+                ? 'operation-outcome-uncertain'
+                : 'operation-failed',
+          );
+        }
+        const value = outcome(result, scrub);
+        return name === 'private-folder-add' || name === 'private-folder-remove'
+          ? { ok: true }
+          : value;
+      };
+      if (!write) return { run: (guard) => execute(guard) };
+      return {
+        proposal: {
+          command: name,
+          target: name,
+          via: 'cli',
+          ...(explicitApproval ? { explicitApproval: true } : {}),
+          previousValue: null,
+          patch: {
+            argv: request.argv,
+            ...(request.cwd === undefined ? {} : { cwd: request.cwd }),
+            ...(request.stdin === ''
+              ? {}
+              : {
+                  stdinBytes: Buffer.byteLength(request.stdin),
+                  stdinSha256: createHash('sha256').update(request.stdin).digest('hex'),
+                }),
+          },
         },
-      },
-      run: execute,
+        run: execute,
+      };
     };
+    return typeof requiresApproval === 'boolean'
+      ? prepare(requiresApproval)
+      : requiresApproval.then(prepare);
   };
 }
 
@@ -315,7 +367,7 @@ export function spawnHostCli(options: {
   modulePath: () => string;
   host: () => { origin: string; token: string } | undefined;
 }): TobHostCliRunner {
-  return ({ argv, stdin, cwd, signal }) =>
+  return ({ argv, stdin, cwd, signal, workspaceTicket }) =>
     new Promise((resolve, reject) => {
       let target: { origin: string; token: string } | undefined;
       let modulePath: string;
@@ -336,6 +388,7 @@ export function spawnHostCli(options: {
         if (key.startsWith('DEEPSEEKBOT_') || key === 'DSH_HOME') delete env[key];
       env['DEEPSEEKBOT_HOST'] = target.origin;
       env['DEEPSEEKBOT_HOST_TOKEN'] = target.token;
+      if (workspaceTicket !== undefined) env[WORKSPACE_CLI_TICKET] = workspaceTicket;
       const code = `import { runBotCreateCli } from ${JSON.stringify(
         pathToFileURL(modulePath).href,
       )};\nprocess.exitCode = await runBotCreateCli(process.argv.slice(1), { env: process.env, stdout: (text) => process.stdout.write(text + '\\n'), stderr: () => {}, readStdin: async () => { const chunks = []; for await (const chunk of process.stdin) chunks.push(chunk); return Buffer.concat(chunks).toString('utf8'); } });\n`;
