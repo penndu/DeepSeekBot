@@ -136,7 +136,7 @@ function Value({ row, index }: { row: ConnectorMailRow; index: number }) {
           ? {
               alignSelf: 'flex-start',
               borderRadius: radius.sm,
-              backgroundColor: theme.layer.well.fill,
+              backgroundColor: theme.tone.canvas.fill,
               paddingHorizontal: space.x3,
               paddingVertical: space.x1,
             }
@@ -235,7 +235,7 @@ function Marked({ part }: { part: ConnectorMailPart }) {
       style={{
         borderRadius: radius.xs,
         paddingHorizontal: space.x2,
-        backgroundColor: theme.layer.well.fill,
+        backgroundColor: theme.tone.canvas.fill,
       }}
     >
       {chip === undefined ? null : (
@@ -494,7 +494,7 @@ export function ConnectorMail({
               alignItems: 'center',
               justifyContent: 'center',
               borderRadius: radius.round,
-              backgroundColor: theme.layer.well.fill,
+              backgroundColor: theme.tone.canvas.fill,
             }}
           >
             <Text variant="meta" strong maxFontSizeMultiplier={1.5}>

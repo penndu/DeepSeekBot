@@ -1,5 +1,5 @@
 import { useRef, useState } from 'react';
-import { FlatList, Pressable, View, type ViewInstance } from 'react-native';
+import { FlatList, View, type ViewInstance } from 'react-native';
 
 import type { ModelBrand } from '@botharness/host-client/shared/model-brand';
 import {
@@ -16,6 +16,7 @@ import type {
   VoiceCatalogPage,
 } from '@botharness/host-protocol/voice-catalog';
 
+import { Pressable } from '../primitives/press';
 import { ModelBrandIcon } from '../chat/model-brand-icon';
 import { ModelPickerFilters } from '../chat/model-picker-filters';
 import { SHEET_GROUP, SheetActions, SheetNote } from '../chat/sheet';

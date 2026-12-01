@@ -16,6 +16,8 @@ export const en = {
       trueColor: 'True colour',
       monochrome: 'Monochrome',
     },
+    accentDepth: 'Accent depth',
+    accentDepths: { light: 'Light', medium: 'Medium', deep: 'Deep' },
     themeColor: 'Theme colour',
     themeColors: {
       brand: 'Tobs blue',
@@ -83,6 +85,8 @@ export const zh: typeof en = {
       trueColor: '忠于主题色',
       monochrome: '黑白',
     },
+    accentDepth: '强调色深浅',
+    accentDepths: { light: '浅', medium: '中', deep: '深' },
     themeColor: '主题色',
     themeColors: {
       brand: 'Tobs 蓝',

@@ -1,6 +1,7 @@
 import type { ReactNode, Ref } from 'react';
-import { Platform, Pressable, View, type ViewInstance } from 'react-native';
+import { Platform, View, type ViewInstance } from 'react-native';
 
+import { Pressable } from './press';
 import { headerLabelScaleCeiling } from '../design/capped-text';
 import { radius, space } from '../design/tokens';
 import { useDesignTheme } from '../design/theme';

@@ -42,6 +42,7 @@ import { CALL_COMMANDS } from './cli-call.js';
 import { SKILL_COMMANDS } from './cli-skills.js';
 import { STORAGE_COMMANDS } from './cli-storage.js';
 import { BOT_OVERRIDE_COMMANDS } from './cli-bot-overrides.js';
+import { SETTINGS_CATALOG_COMMANDS } from './cli-settings-catalog.js';
 import { HOST_PREFERENCE_COMMANDS } from './cli-host-preferences.js';
 import { IDLE_COMPACTION_COMMANDS } from './cli-idle-compaction.js';
 import { BOT_MODE_COMMANDS } from './cli-bot-modes.js';
@@ -107,6 +108,7 @@ export const LIVE_COMMANDS = [
   ...CALL_TIMELINE_COMMANDS,
   ...HOST_PREFERENCE_COMMANDS,
   ...BOT_OVERRIDE_COMMANDS,
+  ...SETTINGS_CATALOG_COMMANDS,
   ...IDLE_COMPACTION_COMMANDS,
   ...BOT_MODE_COMMANDS,
   ...STORAGE_COMMANDS,

@@ -1,4 +1,5 @@
-import { Platform, Pressable, ScrollView, View, type ViewInstance } from 'react-native';
+import { Platform, ScrollView, View, type ViewInstance } from 'react-native';
+import { Pressable } from '../primitives/press';
 import type { MarketplaceSort } from '../../../../../packages/core/src/marketplace/client';
 import { marketplace, useCatalogueResource } from '../../marketplace/native-catalogue';
 import { marketplaceDiscovery, space } from '../design/tokens';

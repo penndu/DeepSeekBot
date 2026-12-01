@@ -1,6 +1,7 @@
 import type { ReactNode } from 'react';
-import { Pressable, View } from 'react-native';
+import { View } from 'react-native';
 
+import { Pressable } from './press';
 import { radius, space } from '../design/tokens';
 import { pressTint, useDesignTheme } from '../design/theme';
 import { controlCase } from '../platform-copy';

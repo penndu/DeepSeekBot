@@ -1,15 +1,20 @@
 import { Host, type PrimitiveBaseProps } from '@expo/ui/jetpack-compose';
 import { testID } from '@expo/ui/jetpack-compose/modifiers';
 import { requireNativeView } from 'expo';
+import { useReducedMotion } from 'react-native-reanimated';
 
-import { searchAppBarHeight } from '../design/material-search';
+import { materialSearchHeight } from '../design/material-search';
 import { hostTheme } from '../design/material-tokens';
 import { useDesignTheme } from '../design/theme';
+import { searchAppBar } from '../design/tokens';
 import { useStrings } from '../strings';
 import type { ChatsSearchBarProps, ChatsSearchResult } from './chats-search-bar';
 
 type NativeSearchBarProps = PrimitiveBaseProps & {
-  autoExpand?: boolean;
+  open: boolean;
+  anchorWidth: number;
+  anchorHeight: number;
+  reduceMotion: boolean;
   placeholder: string;
   closeLabel: string;
   clearLabel: string;
@@ -29,11 +34,27 @@ const NativeSearchBar = requireNativeView<NativeSearchBarProps>(
 export function ChatsSearchBar(props: ChatsSearchBarProps) {
   const t = useStrings();
   const theme = useDesignTheme();
+  const reduced = useReducedMotion();
+  const anchorHeight = materialSearchHeight(theme.fontScale);
   return (
-    <Host {...hostTheme(theme)} style={{ flex: 1, height: searchAppBarHeight(theme.fontScale) }}>
+    <Host
+      {...hostTheme(theme)}
+      pointerEvents="none"
+      style={{
+        position: 'absolute',
+        left: 0,
+        width: searchAppBar.anchor,
+        height: anchorHeight,
+        top: '50%',
+        marginTop: -anchorHeight / 2,
+      }}
+    >
       <NativeSearchBar
         modifiers={[testID('chats-search-bar')]}
-        autoExpand={props.autoExpand ?? false}
+        open={props.open}
+        anchorWidth={searchAppBar.anchor}
+        anchorHeight={anchorHeight}
+        reduceMotion={reduced}
         placeholder={props.placeholder}
         closeLabel={t.closeSearch}
         clearLabel={t.activityClearSearch}

@@ -54,7 +54,9 @@ export function MemoryFileView({
     state.status !== 'ready' ? (
       <Status state={state} onRetry={read} />
     ) : file === undefined ? (
-      <Text tone="muted">{t.memoryMissing}</Text>
+      <Text variant="support" tone="muted">
+        {t.memoryMissing}
+      </Text>
     ) : file.image && preview ? (
       <MemoryPreviewImage
         key={`${file.path}:${file.image.source}:${file.image.revision}`}
@@ -63,11 +65,17 @@ export function MemoryFileView({
         onRefresh={read}
       />
     ) : rendered && preview && markdown ? null : markdown && markdown.status !== 'ready' ? (
-      <Text tone="muted">{t.memoryImageError(`memory-image-${markdown.status}`)}</Text>
+      <Text variant="support" tone="muted">
+        {t.memoryImageError(`memory-image-${markdown.status}`)}
+      </Text>
     ) : file.binary === true ? (
-      <Text tone="muted">{t.memoryBinary}</Text>
+      <Text variant="support" tone="muted">
+        {t.memoryBinary}
+      </Text>
     ) : file.body.trim() === '' ? (
-      <Text tone="muted">{t.memoryEmptyFile}</Text>
+      <Text variant="support" tone="muted">
+        {t.memoryEmptyFile}
+      </Text>
     ) : (
       <Text selectable>{file.body}</Text>
     );
@@ -98,7 +106,13 @@ export function MemoryFileView({
             )
           }
           ListEmptyComponent={
-            content === null ? <Text tone="muted">{t.memoryEmptyFile}</Text> : content
+            content === null ? (
+              <Text variant="support" tone="muted">
+                {t.memoryEmptyFile}
+              </Text>
+            ) : (
+              content
+            )
           }
           renderItem={({ item, index }) =>
             preview && markdown ? (

@@ -16,12 +16,12 @@ import {
   HOST_LOOKS_SECTION,
   SETTINGS_CATALOG,
   sectionForHost,
-  settingsAccessAllowed,
   settingsCatalogEntry,
   settingsSectionVisible,
   settingsSectionWritable,
 } from '../src/client/settings-catalog.js';
 import { CLIENT_SETTINGS_INDEX } from '../src/client/settings-search.js';
+import { settingsAccessAllowed } from '@botharness/host-client/shared/settings-catalog';
 import { registeredSections } from './settings-rows-scan.js';
 
 type Node = { type: string; [key: string]: unknown };
@@ -140,7 +140,7 @@ it('derives the App preferences search from the device-local sections', () => {
 it('names only real deepseekbot commands', () => {
   const commands = cliCommands();
   const unknown = [...SETTINGS_CATALOG.values()].flatMap((entry) =>
-    entry.cli
+    [...entry.readWith, ...entry.writeWith]
       .filter((command) => !commands.has(command))
       .map((command) => `${entry.id}: ${command}`),
   );

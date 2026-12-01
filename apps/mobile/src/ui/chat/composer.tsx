@@ -11,13 +11,13 @@ import {
 import {
   Image,
   Platform,
-  Pressable,
   ScrollView,
   View,
   useWindowDimensions,
   type ViewStyle,
 } from 'react-native';
 import Animated, { useAnimatedStyle, useSharedValue, withSpring } from 'react-native-reanimated';
+import { Pressable } from '../primitives/press';
 import { useChatBottom } from '../primitives/chat-keyboard';
 
 import type { PickSource, PickedFile } from '../../host/pick-files';

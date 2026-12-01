@@ -324,13 +324,14 @@ function ComputerScreen({
             style={{ flexShrink: 1 }}
             contentInsetAdjustmentBehavior="never"
           >
-            <Text accessibilityLiveRegion="polite" tone="muted">
+            <Text variant="support" accessibilityLiveRegion="polite" tone="muted">
               {message}
             </Text>
           </ScrollView>
         )}
         {keyboardIncomplete ? (
           <Text
+            variant="support"
             accessibilityLiveRegion="polite"
             tone="muted"
             testID="computer-video-keyboard-error"
