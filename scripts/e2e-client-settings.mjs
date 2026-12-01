@@ -358,6 +358,65 @@ try {
     (await refusal('client-shortcuts-get', ['--client-id', 'missing-client'])).code,
     'appearance-client-stale',
   );
+  const target = () => ['--client-id', a];
+  const edit = (domain, revision, patch) =>
+    ok(
+      `client-${domain}-set`,
+      [...target(), '--expected-revision', revision, '--patch-stdin'],
+      patch,
+    );
+  const read = (domain, client = a) => ok(`client-${domain}-get`, ['--client-id', client]);
+  const companionsB = await read('companions', b);
+  const actionsB = await read('dm-actions', b);
+  const companions = await read('companions');
+  const actions = await read('dm-actions');
+  const speechSound = !companions.speechSound;
+  const companionWrite = await edit('companions', companions.revision, {
+    speechSound,
+    retention: 31,
+  });
+  assert.equal(companionWrite.speechSound, speechSound);
+  assert.equal(companionWrite.retention, 31);
+  const actionWrite = await edit('dm-actions', actions.revision, {
+    botSlug: 'tob',
+    kind: 'posts',
+    visible: false,
+  });
+  assert.deepEqual(actionWrite.hiddenByBot.tob, ['posts']);
+  assert.equal(
+    (
+      await refusal('client-layout-reset', [
+        ...target(),
+        '--expected-revision',
+        final.layout.revision,
+      ])
+    ).code,
+    'usage',
+  );
+  const resetLayout = await ok('client-layout-reset', [
+    ...target(),
+    '--expected-revision',
+    final.layout.revision,
+    '--confirm',
+  ]);
+  assert.equal(resetLayout.global.mode, 'advanced');
+  assert.equal(resetLayout.activeChannelId, active);
+  assert.notEqual(resetLayout.gap, final.layout.gap);
+  assert.notEqual(resetLayout.channels[active]?.splitSaved, true);
+  assert.deepEqual(await read('layout'), resetLayout);
+  const beforeReload = await clients();
+  await pageA.reload({ waitUntil: 'networkidle2' });
+  await settle(pageA);
+  a = await newClient(pageA, beforeReload);
+  await openTob(pageA);
+  await sleep(800);
+  assert.deepEqual(await read('companions'), companionWrite);
+  assert.deepEqual(await read('dm-actions'), actionWrite);
+  assert.equal((await read('layout')).gap, resetLayout.gap);
+  assert.notEqual((await read('layout')).channels[active]?.splitSaved, true);
+  assert.deepEqual(await read('companions', b), companionsB);
+  assert.deepEqual(await read('dm-actions', b), actionsB);
+
   assert.deepEqual(await ok('client-layout-get', ['--client-id', b]), layoutB);
   await shot(pageB, '07-second-client-unchanged');
   assert.deepEqual(errors, []);

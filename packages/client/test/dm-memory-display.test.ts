@@ -43,3 +43,29 @@ it('keeps the selected display for this page when browser storage refuses writes
   expect(actions.dmMemoryDisplaySnapshot('memory-private-window')).toBe('compact');
   expect(actions.hiddenDmActionsSnapshot('memory-private-window')).toEqual([]);
 });
+
+it('preserves other Bots and Memory display when setting a visible action through the Client relay', async () => {
+  const { ClientSettings } = await import('../src/client/client-settings-control.js');
+  const { dmActionsSettingsDomain } =
+    await import('../src/client/local-preference-settings-control.js');
+  const owner = await import('../src/client/dm-actions.js');
+  owner.toggleHiddenDmAction('one', 'memory');
+  owner.toggleHiddenDmAction('two', 'posts');
+  owner.setDmMemoryDisplay('one', 'compact');
+  const control = new ClientSettings(() => 10);
+  control.register('dm-actions', dmActionsSettingsDomain());
+  const live = { expiresAt: 11, signal: new AbortController().signal };
+  const get = { domain: 'dm-actions' };
+  const before = await control.execute(get, undefined, live);
+  if (!before || typeof before !== 'object' || !('revision' in before))
+    throw new Error('Missing read revision');
+  const hidePosts = { ...get, patch: { botSlug: 'one', kind: 'posts', visible: false } };
+  await expect(control.execute(hidePosts, 'stale', live)).rejects.toMatchObject({
+    code: 'client-settings-revision-conflict',
+  });
+  await expect(control.execute(hidePosts, before.revision, live)).resolves.toMatchObject({
+    hiddenByBot: { one: ['posts', 'memory'], two: ['posts'] },
+  });
+  expect(owner.hiddenDmActionsSnapshot('one')).toEqual(expect.arrayContaining(['memory', 'posts']));
+  expect(owner.dmMemoryDisplaySnapshot('one')).toBe('compact');
+});
