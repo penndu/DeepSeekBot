@@ -1,3 +1,4 @@
+import type { HostPreferenceSettings } from '../features/host-preferences/methods.js';
 import type { WorkspaceLooks } from '../workspaces/workspace-looks.js';
 import { createBotDetails } from '../features/personabots/bot-details.js';
 import { createMessagingCall } from '../features/messaging/methods.js';
@@ -58,7 +59,7 @@ import { type StandingLimits } from '../memory/soul.js';
 import { type FolderBrowser } from '../workspaces/folder-browse.js';
 import type { ChannelToolApproval } from '../workspaces/tool-approval.js';
 import type { BotAttentionQuery } from '../runtime/attention.js';
-import type { BotSourcePolicyStore } from '../runtime/source-policy.js';
+import type { BotSourcePolicyStore } from '../channels/bot-source-policy-store.js';
 import type { GitService } from '../memory/managed-git.js';
 import {
   type HumanAttentionQuery,
@@ -249,6 +250,7 @@ export interface BridgeMethodsDeps extends ContributedBridgeDeps {
   externalMessaging?: OutboundMessaging;
   toolApproval?: ChannelToolApproval;
   developerMode?: { set(enabled: boolean): void };
+  hostPreferenceSettings?: () => HostPreferenceSettings | undefined;
   createBotId?: () => string;
   hostVersion?: () => string;
   telemetry?: {

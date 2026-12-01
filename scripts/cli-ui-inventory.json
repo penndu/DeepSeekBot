@@ -260,14 +260,25 @@
         "setting:packages/client/src/client/bot-mode-setting-rows.tsx:{t('botSessions.row.title')}",
         "setting:packages/client/src/client/bot-mode-setting-rows.tsx:{t('developer.row.title')}"
       ],
-      "commands": ["settings", "settings-set"]
+      "commands": ["settings", "settings-set", "host-preferences", "host-preferences-set"]
+    },
+    {
+      "id": "host-preferences",
+      "description": "Bot collaboration preferences through the allow-listed Host pair; Owner fields stay in tob-runtime-settings.",
+      "scope": "Host",
+      "surfaces": [
+        "field:packages/host-client/src/shared/bot-mode-settings.ts:autoAcceptGroupInvites",
+        "field:packages/host-client/src/shared/bot-mode-settings.ts:botHopLimit",
+        "setting:packages/client/src/client/bot-hop-limit-setting.tsx:{t('botHopLimit.title')}",
+        "setting:packages/client/src/client/bot-mode-setting-rows.tsx:{t('groupAutoAccept.row.title')}"
+      ],
+      "commands": ["host-preferences", "host-preferences-set"]
     },
     {
       "id": "native-settings",
       "description": "Remaining native preferences reuse Human settings/settings-set; these fields are outside scoped Tob #2088 access (follow-ups #2094/#2095).",
       "scope": "Host",
       "surfaces": [
-        "field:packages/host-client/src/shared/bot-mode-settings.ts:autoAcceptGroupInvites",
         "field:packages/host-client/src/shared/bot-mode-settings.ts:autoCollapseMessages",
         "field:packages/host-client/src/shared/bot-mode-settings.ts:botIcon",
         "field:packages/host-client/src/shared/bot-mode-settings.ts:motionPreference",
@@ -281,10 +292,7 @@
         "field:packages/host-client/src/shared/bot-mode-settings.ts:sessionDetailLevel",
         "field:packages/host-client/src/shared/bot-mode-settings.ts:sessionCollapse",
         "field:packages/host-client/src/shared/bot-mode-settings.ts:sessionFoldedReplies",
-        "field:packages/host-client/src/shared/bot-mode-settings.ts:botHopLimit",
         "field:packages/host-client/src/shared/bot-mode-settings.ts:settingsPins",
-        "setting:packages/client/src/client/bot-hop-limit-setting.tsx:{t('botHopLimit.title')}",
-        "setting:packages/client/src/client/bot-mode-setting-rows.tsx:{t('groupAutoAccept.row.title')}",
         "setting:packages/client/src/client/bot-mode-setting-rows.tsx:{t('icon.row.title')}",
         "setting:packages/client/src/client/bot-mode-setting-rows.tsx:{t('motion.row.title')}",
         "setting:packages/client/src/client/bot-mode-setting-rows.tsx:{t('sendKey.row.title')}",
@@ -567,7 +575,6 @@
       "surfaces": [
         "setting:packages/client/src/client/model-presets-settings.tsx:{name}",
         "setting:packages/client/src/client/onboarding-view.tsx:{t('onboarding.defaultTitle')}",
-        "setting:packages/client/src/client/remote-host-models.tsx:{t('remoteHosts.settings.models')}",
         "setting:packages/client/src/client/sub-choice-list.tsx:{name}"
       ],
       "commands": [
@@ -1335,9 +1342,9 @@
       "description": "One selected Client observes routes and uses its exact Host owner for device revocation, individual route stop and account sign-out; Web-Locked execution guards and owner readback prevent unknown writes being replayed.",
       "scope": "Client",
       "surfaces": [
+        "setting:packages/client/src/client/settings-environment.tsx:{displayName}",
         "setting:packages/client/src/client/connection-hosts.tsx:{device.name}",
         "setting:packages/client/src/client/connection-hosts.tsx:{t('connections.hosts.preference')}",
-        "setting:packages/client/src/client/connection-hosts.tsx:{host.name}",
         "setting:packages/client/src/client/connection-hosts.tsx:{route.address}",
         "setting:packages/client/src/client/connection-hosts.tsx:{label}",
         "setting:packages/client/src/client/connection-hosts.tsx:{t('devices.connect.title')}",
@@ -1389,6 +1396,9 @@
         "setting:packages/client/src/client/team-settings.tsx:{t('team.ownerPassword.title')}",
         "setting:packages/client/src/client/settings-environment.tsx:{t('team.ownerPassword.title')}",
         "setting:packages/client/src/client/team-settings.tsx:{view.viewer.displayName}",
+        "setting:packages/client/src/client/remote-team-summary.tsx:{t('team.mode.title')}",
+        "setting:packages/client/src/client/remote-team-summary.tsx:{t('team.ownerPassword.title')}",
+        "setting:packages/client/src/client/remote-team-summary.tsx:{view.viewer.displayName}",
         "setting:packages/client/src/client/channel-access-settings.tsx:{t('channelAccess.admins')}",
         "setting:packages/client/src/client/channel-access-settings.tsx:{t('channelAccess.visibility')}",
         "setting:packages/client/src/client/channel-bot-settings.tsx:{t('channelBots.audience')}",

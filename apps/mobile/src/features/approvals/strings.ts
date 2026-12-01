@@ -1,5 +1,7 @@
 import { tapVerb } from '../../ui/platform-copy';
 
+import { connectorPreviewSubject } from '@botharness/host-client/shared/connector-action';
+
 type ToolGroup = 'shell' | 'browser' | 'files' | 'other';
 
 function toolGroup(tool: string): ToolGroup {
@@ -102,7 +104,46 @@ export const en = {
   toolCategory: (tool: string) =>
     ({ shell: 'Terminal', browser: 'Browser', files: 'Files', other: 'Tool' })[toolGroup(tool)],
   runTool: (tool: string) => (toolGroup(tool) === 'shell' ? 'Run this command' : `Use ${tool}`),
-  approvalPreview: (tool: string) => `Requests approval to run ${tool}`,
+  approvalPreview: (tool: string) => {
+    const app = connectorPreviewSubject(tool);
+    if (app === undefined) return `Requests approval to run ${tool}`;
+    return app === '' ? 'Asks to use an app' : `Asks to use your ${app}`;
+  },
+  action: {
+    several: (count: number) => `Run ${count} app actions`,
+    moreInDetails: (count: number) => `${count} more in Details`,
+    inFullCall: (count: number) => `${count} more in the full call`,
+    other: (names: string) => `Other fields: ${names}`,
+    otherBatch: (names: string) => `Other batch fields: ${names}`,
+    settings: (names: string) => `Batch settings: ${names}`,
+    shortened: 'Text shortened',
+    accountUnclear: 'The account is unclear. Check Details.',
+    hidden: 'Only invisible characters',
+    useApp: 'Use a connected app',
+    unusual: 'unusual characters',
+    unread: 'These arguments could not be read. Check Details.',
+    verb: {
+      'send-email': 'Send email',
+      'draft-email': 'Save email draft',
+      'reply-email': 'Reply to email',
+      'create-event': 'Create event',
+      'update-event': 'Update event',
+      'delete-event': 'Delete event',
+    },
+    field: {
+      account: 'Account',
+      to: 'To',
+      cc: 'Cc',
+      bcc: 'Bcc',
+      subject: 'Subject',
+      title: 'Title',
+      time: 'Time',
+      duration: 'Duration',
+      timezone: 'Time zone',
+      attendees: 'Attendees',
+      body: 'Message',
+    },
+  },
   replyInChat: 'Or reply in the chat below.',
   option: (letter: string, label: string) => `${letter}. ${label}`,
   connector: {
@@ -300,7 +341,46 @@ export const zh: typeof en = {
   toolCategory: (tool: string) =>
     ({ shell: '终端', browser: '浏览器', files: '文件', other: '工具' })[toolGroup(tool)],
   runTool: (tool: string) => (toolGroup(tool) === 'shell' ? '运行这条命令' : `使用 ${tool}`),
-  approvalPreview: (tool: string) => `请求批准执行 ${tool}`,
+  approvalPreview: (tool: string) => {
+    const app = connectorPreviewSubject(tool);
+    if (app === undefined) return `请求批准执行 ${tool}`;
+    return app === '' ? '请求使用一个应用' : `请求使用你的 ${app}`;
+  },
+  action: {
+    several: (count: number) => `执行 ${count} 项应用操作`,
+    moreInDetails: (count: number) => `详情里还有 ${count} 项`,
+    inFullCall: (count: number) => `完整调用中还有 ${count} 项`,
+    other: (names: string) => `其他字段：${names}`,
+    otherBatch: (names: string) => `批次里的其他字段：${names}`,
+    settings: (names: string) => `批次设置：${names}`,
+    shortened: '内容已截短',
+    accountUnclear: '无法确定账号，查看详情。',
+    hidden: '只有不可见字符',
+    useApp: '使用已连接的应用',
+    unusual: '含特殊字符',
+    unread: '无法读取这些参数，查看详情。',
+    verb: {
+      'send-email': '发送邮件',
+      'draft-email': '保存邮件草稿',
+      'reply-email': '回复邮件',
+      'create-event': '创建日程',
+      'update-event': '修改日程',
+      'delete-event': '删除日程',
+    },
+    field: {
+      account: '账号',
+      to: '收件人',
+      cc: '抄送',
+      bcc: '密送',
+      subject: '主题',
+      title: '标题',
+      time: '时间',
+      duration: '时长',
+      timezone: '时区',
+      attendees: '参加者',
+      body: '正文',
+    },
+  },
   replyInChat: '或者在下方聊天中回复。',
   option: (letter: string, label: string) => `${letter}. ${label}`,
   connector: {

@@ -4,7 +4,7 @@ import type { ChannelBridgeRoute } from './channel-bridge.js';
 import { messagingDefaults, externalMemberWake } from './defaults.js';
 import type { DatabaseSync } from 'node:sqlite';
 import type { ChannelRecord } from '../channels/channel.js';
-import type { BotSourcePolicyStore } from '../runtime/source-policy.js';
+import type { BotSourcePolicyStore } from '../channels/bot-source-policy-store.js';
 import { type ThreadReceptionPolicy, sourceAdmission } from './permissions/index.js';
 
 export function admitBridgeMembers(
