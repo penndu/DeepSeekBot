@@ -6,7 +6,7 @@ import type { MessagingProcessing } from '../../messaging/typing.js';
 import { type PersonaBotRecord } from '../../bots/persona-bot.js';
 import { type OperationalDatabaseModulePort } from '../../database/owner.js';
 import { type SessionOwnership } from '../../sessions/ownership.js';
-import { type BotSourcePolicyStore } from '../../runtime/source-policy.js';
+import type { BotSourcePolicyStore } from '../../channels/bot-source-policy-store.js';
 import type { createAssignmentExecution } from './runtime-execution.js';
 import type { BotRuntimeOptions } from '../../runtime/bot-runtime-types.js';
 import type { BotAgentAdapter } from '../sessions/agent-run-types.js';
