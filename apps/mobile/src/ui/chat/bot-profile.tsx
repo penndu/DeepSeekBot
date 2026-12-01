@@ -13,24 +13,13 @@ import { BotAvatar } from '../bot-avatar';
 import { accessibilityTextSize } from '../design/large-text-fallback';
 import { useDesignTheme } from '../design/theme';
 import { edge, memoryGrid, profileShell, radius, rowGlyph, space } from '../design/tokens';
-import { profileTabPaths, profileTabSymbols } from '../design/profile-tab-icons';
 import { useProfileFocusEffect } from './profile-visibility';
 import { SettingsHeading, SettingsRow, SettingsSection } from '../primitives/settings-row';
 import { Text } from '../primitives/text';
 import { useMounted } from '../mounted';
-import type { IconTabOption } from '../primitives/icon-tabs';
 import { useSheetContent } from '../primitives/sheet-content';
 import { HeaderIconButton, type HeaderIcon } from '../shell/header-icon-button';
-import {
-  ChevronRightIcon,
-  ClockIcon,
-  FolderIcon,
-  MembersIcon,
-  MentionIcon,
-  MemoryIcon,
-  SettingsIcon,
-  WorkIcon,
-} from '../shell/icons';
+import { ChevronRightIcon } from '../shell/icons';
 import { useStrings, t } from '../strings';
 import { ActivityGlance } from './activity-glance';
 import { AssignmentActivityIcon } from './assignment-marks';
@@ -62,6 +51,7 @@ import {
 import { RenameBotSheet } from './bot-name-setting';
 import { BannerEditor, type BannerActions } from './banner-editor';
 import { ProfileHero } from './profile-hero';
+import { profileTabOptions } from './profile-tab-options';
 import {
   type Row,
   sessionTitle,
@@ -112,29 +102,6 @@ export function workingGap<T>(
       )}
     </View>
   ));
-}
-
-const TAB_GLYPHS: Record<ProfileTab, typeof WorkIcon> = {
-  work: WorkIcon,
-  memory: MemoryIcon,
-  files: FolderIcon,
-  routines: ClockIcon,
-  settings: SettingsIcon,
-  members: MembersIcon,
-  bots: MentionIcon,
-};
-
-export function profileTabOptions(tabs: readonly ProfileTab[]): IconTabOption<ProfileTab>[] {
-  return tabs.map((tab) => {
-    const Glyph = TAB_GLYPHS[tab];
-    return {
-      value: tab,
-      label: t.profileTabs[tab],
-      symbol: profileTabSymbols[tab],
-      path: profileTabPaths[tab],
-      glyph: (color, size) => <Glyph color={color} size={size} />,
-    };
-  });
 }
 
 function RoundAction({

@@ -1,7 +1,6 @@
-import { HostGlyph } from './host-tile';
 import { useIsFocused } from 'expo-router';
 import { ActivitySheetRegistration } from './activity-sheet-root';
-import { DEFAULT_HOST_LOOK, hostColorInk } from '@botharness/host-client/ui/design/host-look';
+import { DEFAULT_HOST_LOOK } from '@botharness/host-client/ui/design/host-look';
 import { KeyboardAvoidingView } from 'react-native-keyboard-controller';
 import { KeyboardFormScroll } from '../primitives/keyboard-form';
 import { PullToRefresh } from '../primitives/pull-to-refresh';
@@ -44,8 +43,6 @@ import {
   markAllAttentionRead,
 } from '@botharness/host-client/attention-actions';
 import { useFocusedSnapshot } from '../../host/use-focused-snapshot';
-import { BotAvatar } from '../bot-avatar';
-import { GroupMark } from '../chat/group-mark';
 import { AvatarSlot, CONVERSATION_AVATAR, CONVERSATION_RING } from '../chat/avatar-slot';
 import { shortTime } from '../chat/conversations';
 import { SourceName } from '../chat/source-name';
@@ -54,7 +51,7 @@ import { approvalPresetPort } from '../chat/approval-preset-port';
 import { QuestionCard } from '../chat/question-card';
 import { useDesignTheme } from '../design/theme';
 import { spring, springy } from '../design/motion';
-import { chatList, conversationType, radius, space, undoBar } from '../design/tokens';
+import { chatList, conversationType, space, undoBar } from '../design/tokens';
 import { Text } from '../primitives/text';
 import { Notice } from '../request-parts';
 import { useChatHeaderHeight } from '../chat/header-chrome';
@@ -70,7 +67,6 @@ import type {
   ActivityOptions,
 } from './activity-header-actions';
 import { ActivityToolbar, type ActivityToolbarHandle } from './activity-toolbar';
-import { activityAvatar } from './activity-avatar';
 import { useFloatingTabInset } from './floating-tab-inset';
 import { FixedToolbar } from './fixed-toolbar';
 import { useHideChromeOnScroll } from './tab-chrome';
@@ -84,13 +80,9 @@ import {
   type ActivitySort,
 } from './activity-filters';
 import { feedRows, type HiddenItems } from './activity-feed-rows';
-import {
-  NativeSessionMark,
-  nativeSessionName,
-  nativeSessionOf,
-  nativeSessionPreview,
-} from './activity-native';
+import { nativeSessionName, nativeSessionOf, nativeSessionPreview } from './activity-native';
 import { activityItemActions } from './activity-item-actions';
+import { ActivityAvatar, ActivityEnvironment } from './activity-row-marks';
 import { NativeApproval, NativeQuestion } from '../../features/sessions/native-session-input-cards';
 import type { SessionTranscriptItem } from '@botharness/host-client/session-detail';
 export { type HiddenItems, feedRows } from './activity-feed-rows';
@@ -116,67 +108,6 @@ function summaryPreview(summary: string): string {
 
 function minutesSince(at: string, now: number): number {
   return Math.max(0, Math.floor((now - Date.parse(at)) / 60_000));
-}
-
-function ActivityEnvironment({ item }: { item: HumanAttentionItem }) {
-  const theme = useDesignTheme();
-  const source = item.activitySource;
-  if (!source) return null;
-  const look = source.look ?? DEFAULT_HOST_LOOK;
-  return (
-    <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.x1, flexShrink: 1 }}>
-      <View accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
-        <HostGlyph
-          icon={look.icon}
-          size={theme.type.meta.size * theme.fontScale}
-          color={hostColorInk(theme.scheme, theme.color, look.color)}
-        />
-      </View>
-      <Text
-        variant="meta"
-        tone="muted"
-        numberOfLines={theme.largeText ? undefined : 1}
-        style={{ flexShrink: 1 }}
-      >
-        {source.label}
-      </Text>
-    </View>
-  );
-}
-
-function ActivityAvatar({
-  item,
-  bot,
-  size,
-}: {
-  item: HumanAttentionItem;
-  bot: RosterBot | undefined;
-  size: number;
-}) {
-  const corner = size >= CONVERSATION_AVATAR ? radius.md : radius.sm;
-  const native = nativeSessionOf(item);
-  if (native !== undefined)
-    return (
-      <NativeSessionMark
-        native={native}
-        client={item.activitySource?.client}
-        size={size}
-        corner={corner}
-      />
-    );
-  const avatar = activityAvatar(item, bot);
-  if (avatar.kind === 'bot')
-    return <BotAvatar bot={avatar.bot} size={size} corner={corner} ring={false} />;
-  return (
-    <GroupMark
-      avatar={avatar.kind === 'group' ? avatar.avatar : undefined}
-      initial={avatar.kind === 'initial' ? avatar.initial : '#'}
-      size={size}
-      corner={corner}
-      variant={size >= CONVERSATION_AVATAR ? 'title' : 'body'}
-      strong={false}
-    />
-  );
 }
 
 const Row = memo(function Row({
