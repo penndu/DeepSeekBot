@@ -1196,6 +1196,14 @@ deepseekbot host-preferences-set --show-bot-sessions on|off --show-review-sessio
 
 `host-preferences` 只供 Host Owner 使用，返回 `{revision, values}`：自动接受群邀请、Bot 间协作跳数上限、事项并发上限、开发者模式和两个会话可见性开关。`host-preferences-set` 一次保存所有参数，要么全部生效，要么都不生效。传入读到的 `--expected-revision`，期间有人改过就会被拒绝；不传时，命令先读取当前版本。Bot 运行带 `--developer-mode`、`--show-bot-sessions` 或 `--show-review-sessions` 的 `host-preferences-set` 时，必须由 Human 明确回答；其他参数遵循普通审批策略。`settings-set botharness-client` 的补丁修改开发者模式或会话可见性时，同样要由 Human 明确回答。拒绝码：`usage`、`invalid-input`（未知偏好或值超出范围）、`permission-required`、`stale-revision`、`settings-unavailable` 和 `settings-write-failed`（偏好可能没有保存，请重新读取）。
 
+### 单独设置的 Bot
+
+```bash
+deepseekbot bot-overrides approvals|prompts|voice|connectors|loadouts
+```
+
+返回 `{section, bots: [{slug, displayName}]}`：你自己的 Bot 中没有跟随 Host 默认值的那些，与 Host 设置页的「单独设置的 Bot」是同一份列表，不会出现其他人的 Bot。`approvals` 包含明确关闭的 Bot；应用连接没有 Host 默认值，`connectors` 列出有长期授权的 Bot。仅 Host Owner 可用，`loadouts` 也接受有 `models.configure` 的成员。其他调用者得到 `permission-required`，未知分区得到 `invalid-input`。单个 Bot 的值用 `approval-template list --bot`、`bot-prompt`、`voice-providers`、`bot-connectors` 或 `loadouts <bot-id>` 读取。
+
 ### 局域网 Bot 协作
 
 独立的 `approval` 字段保留之前批准的身份，即使附近 Host 广播了不同公钥；没有有效本机批准时为 `null`。旧批准仍可明确撤销，新广播的公钥不会自动替换它。

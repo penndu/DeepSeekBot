@@ -233,8 +233,8 @@ export class BotSettings {
     this.#set({ ...this.#snapshot, compactList: false });
   };
 
-  readonly openHost = (host?: { hostId: string; hostName: string }): void => {
-    const current = this.#snapshot.sectionId;
+  readonly openHost = (host?: { hostId: string; hostName: string }, section?: string): void => {
+    const current = section ?? this.#snapshot.sectionId;
     this.#set({
       open: true,
       sectionId: sectionForHost(
