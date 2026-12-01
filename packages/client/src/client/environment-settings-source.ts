@@ -3,7 +3,7 @@ export interface SettingsHostChoice {
   readonly hostName: string;
 }
 
-type OpenHostSettings = (host?: SettingsHostChoice) => void;
+type OpenHostSettings = (host?: SettingsHostChoice, section?: string) => void;
 
 let opener: OpenHostSettings | undefined;
 let sectionOpener: ((sectionId: string) => void) | undefined;
@@ -25,6 +25,16 @@ export function mountHostSettingsOpener(settings: {
 export function openHostSettings(host?: SettingsHostChoice): boolean {
   if (opener === undefined) return false;
   opener(host);
+  return true;
+}
+
+export function canOpenHostSection(): boolean {
+  return opener !== undefined;
+}
+
+export function openHostSection(section: string, host?: SettingsHostChoice): boolean {
+  if (opener === undefined) return false;
+  opener(host, section);
   return true;
 }
 

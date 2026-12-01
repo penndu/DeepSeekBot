@@ -31,9 +31,11 @@ function storage(): Storage | undefined {
   }
 }
 
-function readAll(): Record<string, DmActionKind[]> {
+function readAll(requireStorage = false): Record<string, DmActionKind[]> {
   try {
-    const parsed: unknown = JSON.parse(storage()?.getItem(STORAGE_KEY) ?? '{}');
+    const target = storage();
+    if (requireStorage && !target) throw new Error('Client storage unavailable');
+    const parsed: unknown = JSON.parse(target?.getItem(STORAGE_KEY) ?? '{}');
     if (typeof parsed !== 'object' || parsed === null || Array.isArray(parsed)) return {};
     return Object.fromEntries(
       Object.entries(parsed).flatMap(([slug, kinds]) =>
@@ -42,7 +44,8 @@ function readAll(): Record<string, DmActionKind[]> {
           : [],
       ),
     );
-  } catch {
+  } catch (error) {
+    if (requireStorage) throw error;
     return {};
   }
 }
@@ -60,22 +63,49 @@ export function hiddenDmActionsSnapshot(botSlug: string | undefined): readonly D
   if (botSlug === undefined) return NONE;
   const cached = snapshots.get(botSlug);
   if (cached !== undefined) return cached;
-  const loaded = readAll()[botSlug] ?? NONE;
+  const all = readAll();
+  const loaded = Object.hasOwn(all, botSlug) ? (all[botSlug] ?? NONE) : NONE;
   snapshots.set(botSlug, loaded);
   return loaded;
 }
 
+export function readHiddenDmActions(): Record<string, DmActionKind[]> {
+  return readAll(true);
+}
+
+export function setDmActionVisible(botSlug: string, kind: DmActionKind, visible: boolean): void {
+  changeHiddenDmAction(botSlug, kind, !visible, true);
+}
+
 export function toggleHiddenDmAction(botSlug: string, kind: DmActionKind): void {
-  const current = hiddenDmActionsSnapshot(botSlug);
+  changeHiddenDmAction(botSlug, kind, !hiddenDmActionsSnapshot(botSlug).includes(kind), false);
+}
+
+function changeHiddenDmAction(
+  botSlug: string,
+  kind: DmActionKind,
+  hide: boolean,
+  requireStorage: boolean,
+): void {
+  const all = readAll(requireStorage);
+  const current = requireStorage
+    ? Object.hasOwn(all, botSlug)
+      ? (all[botSlug] ?? NONE)
+      : NONE
+    : hiddenDmActionsSnapshot(botSlug);
+  if (current.includes(kind) === hide) return;
   const hidden = current.includes(kind)
     ? current.filter((entry) => entry !== kind)
     : [...current, kind];
-  const all = readAll();
   if (hidden.length === 0) delete all[botSlug];
-  else all[botSlug] = hidden;
+  const next = hidden.length === 0 ? all : { ...all, [botSlug]: hidden };
   try {
-    storage()?.setItem(STORAGE_KEY, JSON.stringify(all));
-  } catch {}
+    const target = storage();
+    if (requireStorage && !target) throw new Error('Client storage unavailable');
+    target?.setItem(STORAGE_KEY, JSON.stringify(next));
+  } catch (error) {
+    if (requireStorage) throw error;
+  }
   snapshots.set(botSlug, hidden);
   for (const listener of listeners) listener();
 }

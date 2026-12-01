@@ -23,6 +23,7 @@ export function gateClient({ url, token, fetchImpl = fetch }) {
   return {
     queue: (request) => call('POST', '/queue', request),
     status: (pr) => call('GET', `/status?pr=${pr}`),
+    main: () => call('GET', '/main'),
     entries: () => call('GET', '/entries'),
     eligible: ({ pr, runId, sha }) =>
       call('GET', `/eligible?pr=${pr}&run=${encodeURIComponent(runId)}&sha=${sha}`),

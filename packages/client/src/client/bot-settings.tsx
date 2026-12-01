@@ -18,13 +18,16 @@ import { hostSettingsDrafts } from './host-settings-drafts.js';
 import {
   EnvironmentSwitcher,
   HostLooksSection,
-  REMOTE_HOST_LOOK_ALIAS,
-  REMOTE_SETTINGS_SECTIONS,
   RemoteEnvironmentSection,
-  isRemoteSettingsSection,
-  remoteSettingsRows,
   type SettingsEnvironments,
 } from './settings-environment.js';
+import {
+  REMOTE_HOST_LOOK_ALIAS,
+  REMOTE_MESSAGING_ALIAS,
+  REMOTE_SETTINGS_SECTIONS,
+  isRemoteSettingsSection,
+  remoteSettingsRows,
+} from './remote-settings-rows.js';
 import {
   DEVICE_SETTINGS_SECTIONS,
   HOST_LOOKS_SECTION,
@@ -36,7 +39,12 @@ import {
   settingsSectionIcon,
   settingsSectionVisible,
 } from './settings-catalog.js';
-import { SettingsTabs, settingsNavRows, settingsPageTabs } from './settings-pages.js';
+import {
+  SettingsTabs,
+  settingsNavRows,
+  settingsPageTabs,
+  settingsPageStacked,
+} from './settings-pages.js';
 import { THIS_HOST } from './remote-hosts.js';
 import { TargetName } from './target-name.js';
 import { PinToggle, SETTINGS_HOME, SettingsHome, type SettingsPins } from './settings-home.js';
@@ -123,6 +131,7 @@ const BROWSER_SECTION = 'browser';
 const SECTION_ALIASES: Readonly<Record<string, string>> = {
   [BROWSER_SECTION]: COMPUTER_SECTION,
   [REMOTE_HOST_LOOK_ALIAS]: HOST_LOOKS_SECTION,
+  [REMOTE_MESSAGING_ALIAS]: REMOTE_SETTINGS_SECTIONS.hostImApps,
   plugins: 'about',
 };
 
@@ -224,8 +233,8 @@ export class BotSettings {
     this.#set({ ...this.#snapshot, compactList: false });
   };
 
-  readonly openHost = (host?: { hostId: string; hostName: string }): void => {
-    const current = this.#snapshot.sectionId;
+  readonly openHost = (host?: { hostId: string; hostName: string }, section?: string): void => {
+    const current = section ?? this.#snapshot.sectionId;
     this.#set({
       open: true,
       sectionId: sectionForHost(
@@ -716,6 +725,7 @@ export function BotSettingsView({
                     hostId={remote.hostId}
                     name={remote.hostName}
                     section={id}
+                    quiet={settingsPageStacked(id) && id !== tabs[0]?.id}
                     t={t}
                   />
                 ) : null

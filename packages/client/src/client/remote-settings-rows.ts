@@ -9,15 +9,19 @@ export const REMOTE_SETTINGS_SECTIONS = {
   hostApprovals: 'environment-approvals',
   hostPrompts: 'environment-prompts',
   hostVoice: 'environment-voice',
-  hostMessaging: 'environment-messaging',
+  hostImApps: 'environment-im-apps',
+  hostImDefaults: 'environment-im-defaults',
+  hostImCollaboration: 'environment-im-collaboration',
   hostNotifications: 'environment-notifications',
   hostConnections: 'environment-connections',
   hostTeam: 'environment-team',
   hostUsage: 'environment-usage',
   hostStorage: 'environment-storage',
   hostAccount: 'environment-account',
+  hostAdvanced: 'environment-advanced',
 } as const;
 
+export const REMOTE_MESSAGING_ALIAS = 'environment-messaging';
 export const REMOTE_HOST_LOOK_ALIAS = 'environment-appearance';
 
 export type RemoteSettingsSection =
