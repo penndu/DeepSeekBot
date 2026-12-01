@@ -25,6 +25,7 @@ const names = await vi.hoisted(async () => {
   }
   return paths;
 });
+vi.mock('react-native-reanimated', () => import('./reanimated-shim'));
 vi.mock('react-native', async () => {
   const shim = await import('./react-native-shim');
   return { ...shim, Platform: { ...shim.Platform, OS: 'android' } };

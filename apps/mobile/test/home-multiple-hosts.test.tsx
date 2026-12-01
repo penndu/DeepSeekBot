@@ -6,6 +6,9 @@ import { CONNECTION_OFFLINE_MS } from '../src/ui/connection-presence';
 
 import { secure, remotes } from './host-session-fixture';
 import { FakeHost } from '../../../packages/host-client/test/fake-host.js';
+vi.mock('../src/ui/chat/native-profile-tab-memory', () => ({
+  profileTabMemory: { remember: () => undefined },
+}));
 vi.mock('react-native-keyboard-controller', async () => import('./keyboard-controller-shim'));
 vi.mock('react-native-tab-view', () => import('./tab-view-shim'));
 vi.mock('react-native', () => import('./react-native-shim'));
@@ -325,11 +328,3 @@ it('All renders both real Host feeds and opens the tapped row on its own Host', 
 });
 
 vi.mock('react-native-gesture-handler', () => import('./gesture-handler-shim'));
-vi.mock('../src/ui/shell/last-chat-swipe', () => ({
-  LastChatPreview: () => null,
-  LastChatSwipe: ({ enabled, children }: { enabled: boolean; children: ReactNode }) => (
-    <div data-testid="last-chat-swipe" data-enabled={String(enabled)}>
-      {children}
-    </div>
-  ),
-}));

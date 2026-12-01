@@ -2,8 +2,10 @@ import { humanBubbleColors, readable } from '@botharness/host-client/shared/bot-
 import { layers, type Layer, type LayerName } from './layers';
 import { materialScheme, type MaterialRoles } from './material-scheme';
 import {
+  DEFAULT_ACCENT_DEPTH,
   DEFAULT_THEME_COLOR,
   THEME_COLORS,
+  type AccentDepth,
   type ColorStyle,
   type ThemeColor,
 } from './theme-options';
@@ -25,6 +27,7 @@ export type Appearance = {
   surface?: string;
   style?: ColorStyle;
   themeColor?: ThemeColor;
+  depth?: AccentDepth;
 };
 
 export const TONES = [
@@ -34,6 +37,8 @@ export const TONES = [
   'bubbleMine',
   'field',
   'selected',
+  'emphasis',
+  'header',
   'action',
   'special',
 ] as const;
@@ -173,14 +178,25 @@ export function bubbleTone(theme: Pick<DesignTheme, 'tone'>, human: boolean): To
   return human ? theme.tone.bubbleMine : theme.tone.bubbleBot;
 }
 
-function materialTones(m: MaterialRoles): Record<ToneName, Tone> {
+const DEPTH_MIX = { light: 0.15, medium: 0.35 } as const;
+
+export function emphasisTone(m: MaterialRoles, depth: AccentDepth): Tone {
+  if (depth === 'deep') return tone(m.primary, m.onPrimary);
+  return tone(mix(m.secondaryContainer, m.primary, DEPTH_MIX[depth]), m.onSecondaryContainer);
+}
+
+function materialTones(m: MaterialRoles, depth: AccentDepth): Record<ToneName, Tone> {
+  const selected = tone(m.secondaryContainer, m.onSecondaryContainer);
+  const emphasis = emphasisTone(m, depth);
   return {
     canvas: tone(m.surface, m.onSurface),
     chrome: tone(m.surfaceContainer, m.onSurface),
     bubbleBot: tone(m.surfaceContainerHigh, m.onSurface),
     bubbleMine: tone(m.primaryContainer, m.onPrimaryContainer),
     field: tone(m.surfaceContainerHighest, m.onSurface),
-    selected: tone(m.secondaryContainer, m.onSecondaryContainer),
+    selected,
+    emphasis,
+    header: depth === 'deep' ? selected : emphasis,
     action: tone(m.primary, m.onPrimary),
     special: tone(m.tertiaryContainer, m.onTertiaryContainer),
   };
@@ -197,6 +213,8 @@ function paletteTones(
     bubbleMine: { fill: color.accent, ink: color.onAccent },
     field: { fill: color.surface, ink: color.fg },
     selected: { fill: layer.raised.chosen, ink: color.fg },
+    emphasis: { fill: color.accent, ink: color.onAccent },
+    header: { fill: layer.raised.chosen, ink: color.fg },
     action: { fill: color.accent, ink: color.onAccent },
     special: { fill: color.warningSoft, ink: color.fg },
   };
@@ -227,7 +245,9 @@ export function resolveTheme(
     seed,
     surfaceSeed,
     style,
-    tone: material ? materialTones(material) : paletteTones(color, layer),
+    tone: material
+      ? materialTones(material, appearance.depth ?? DEFAULT_ACCENT_DEPTH)
+      : paletteTones(color, layer),
     fontScale: 1,
     largeText: false,
     color,

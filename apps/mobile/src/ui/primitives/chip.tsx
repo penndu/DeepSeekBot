@@ -1,4 +1,5 @@
-import { Platform, Pressable } from 'react-native';
+import { Platform } from 'react-native';
+import { Pressable } from './press';
 import { capsuleRadius } from '../design/large-text-fallback';
 import { useDesignTheme } from '../design/theme';
 import { surfaceEdge } from '../design/surface-edge';
@@ -50,7 +51,7 @@ export function Chip({ label, testID, count, selected, onPress, disabled = false
               : theme.layer.canvas.fill,
       })}
     >
-      <Text strong={selected} style={{ flexShrink: 1 }}>
+      <Text variant="label" strong={selected} style={{ flexShrink: 1 }}>
         {label}
       </Text>
       {count === undefined ? null : (

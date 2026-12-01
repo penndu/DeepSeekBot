@@ -118,9 +118,13 @@ export function GroupProfileScreen({
     return (
       <View style={{ flex: 1, padding: space.x6, backgroundColor: theme.overlay.fill }}>
         {sourceChanged ? (
-          <Text tone="muted">{t.sourceChanged}</Text>
+          <Text variant="support" tone="muted">
+            {t.sourceChanged}
+          </Text>
         ) : roster === undefined ? null : (
-          <Text tone="muted">{t.groupGone}</Text>
+          <Text variant="support" tone="muted">
+            {t.groupGone}
+          </Text>
         )}
       </View>
     );

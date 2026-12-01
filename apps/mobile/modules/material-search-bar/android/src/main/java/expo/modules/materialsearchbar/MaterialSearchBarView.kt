@@ -3,14 +3,13 @@
 package expo.modules.materialsearchbar
 
 import android.view.View
-import androidx.compose.foundation.layout.WindowInsets
-import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.requiredSize
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.text.input.clearText
 import androidx.compose.foundation.text.input.rememberTextFieldState
-import androidx.compose.material3.AppBarWithSearch
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExpandedFullScreenSearchBar
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -20,6 +19,7 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.ListItem
 import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.SearchBar
 import androidx.compose.material3.SearchBarDefaults
 import androidx.compose.material3.SearchBarValue
 import androidx.compose.material3.Text
@@ -35,15 +35,18 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.graphics.vector.addPathNodes
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.testTagsAsResourceId
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import expo.modules.kotlin.records.Field
 import expo.modules.kotlin.records.Record
 import expo.modules.kotlin.types.OptimizedRecord
@@ -67,7 +70,10 @@ class SearchResult : Record {
 
 @OptimizedComposeProps
 data class SearchBarProps(
-  val autoExpand: Boolean = false,
+  val open: Boolean = false,
+  val anchorWidth: Float = 0f,
+  val anchorHeight: Float = 0f,
+  val reduceMotion: Boolean = false,
   val placeholder: String = "",
   val closeLabel: String = "",
   val clearLabel: String = "",
@@ -93,8 +99,9 @@ private const val CLEAR =
   "M19 6.41L17.59 5 12 10.59 6.41 5 5 6.41 10.59 12 5 17.59 6.41 19 12 13.41 17.59 19 19 17.59 13.41 12z"
 
 /**
- * The M3 search app bar and its full-screen search, placed inside `Host` so the pill, the search
- * window and the result rows paint with the Host's seeded Material theme.
+ * The M3 full-screen search. It grows from an invisible bar the size of the button that opens it,
+ * so the button stays in place underneath. Placed inside `Host` so the search window and the result
+ * rows paint with the Host's seeded Material theme.
  */
 @Composable
 fun FunctionalComposableScope.SearchBarContent(
@@ -116,8 +123,12 @@ fun FunctionalComposableScope.SearchBarContent(
   LaunchedEffect(text) {
     snapshotFlow { text.text.toString() }.collect { queryChanged(it) }
   }
+  LaunchedEffect(props.open) {
+    if (props.reduceMotion) bar.snapTo(if (props.open) 1f else 0f)
+    else if (props.open) bar.animateToExpanded()
+    else bar.animateToCollapsed()
+  }
   LaunchedEffect(bar) {
-    if (props.autoExpand) bar.animateToExpanded()
     snapshotFlow { bar.currentValue == SearchBarValue.Expanded }.collect { open ->
       expandedChanged(open)
       if (clearsOnCollapse(open, text.text.toString())) text.clearText()
@@ -126,17 +137,27 @@ fun FunctionalComposableScope.SearchBarContent(
   // Host keeps its composition while React Native Screens detaches an inactive screen, so the
   // full-screen search window closes with its screen instead of staying over the next one.
   LaunchedEffect(attached) { if (!attached) bar.snapTo(0f) }
+  val collapse: suspend () -> Unit = {
+    if (props.reduceMotion) bar.snapTo(0f) else bar.animateToCollapsed()
+  }
   val inputField = @Composable {
     SearchBarDefaults.InputField(
       textFieldState = text,
       searchBarState = bar,
       onSearch = {},
       modifier = Modifier.testTag("search-input"),
-      placeholder = { Text(props.placeholder, maxLines = 1, overflow = TextOverflow.Ellipsis) },
+      placeholder = {
+        Text(
+          props.placeholder,
+          letterSpacing = 0.sp,
+          maxLines = 1,
+          overflow = TextOverflow.Ellipsis,
+        )
+      },
       leadingIcon = {
         if (expanded) {
           IconButton(
-            onClick = { scope.launch { bar.animateToCollapsed() } },
+            onClick = { scope.launch { collapse() } },
             modifier = Modifier.testTag("search-close"),
           ) { Icon(back, props.closeLabel) }
         } else Icon(search, null)
@@ -152,20 +173,25 @@ fun FunctionalComposableScope.SearchBarContent(
       },
     )
   }
-  AppBarWithSearch(
-    state = bar,
-    inputField = inputField,
+  Box(
     modifier = ModifierRegistry.applyModifiers(props.modifiers, appContext, composableScope, globalEventDispatcher)
-      .fillMaxWidth()
-      .semantics { testTagsAsResourceId = true },
-    colors = SearchBarDefaults.appBarWithSearchColors(
-      appBarContainerColor = Color.Transparent,
-      scrolledAppBarContainerColor = Color.Transparent,
-    ),
-    windowInsets = WindowInsets(0, 0, 0, 0),
-  )
+      .requiredSize(props.anchorWidth.dp, props.anchorHeight.dp)
+      .alpha(0f)
+      .clearAndSetSemantics {},
+  ) {
+    SearchBar(
+      state = bar,
+      inputField = {},
+      modifier = Modifier.requiredSize(props.anchorWidth.dp, props.anchorHeight.dp),
+      colors = SearchBarDefaults.colors(containerColor = Color.Transparent),
+    )
+  }
   if (attached) {
-    ExpandedFullScreenSearchBar(state = bar, inputField = inputField) {
+    ExpandedFullScreenSearchBar(
+      state = bar,
+      inputField = inputField,
+      colors = SearchBarDefaults.colors(dividerColor = Color.Transparent),
+    ) {
       if (showsEmpty(text.text.toString(), props.results.size)) {
         Text(
           props.emptyText,
@@ -188,7 +214,7 @@ fun FunctionalComposableScope.SearchBarContent(
           item(key = result.key) {
             SearchResultItem(result) {
               onPick(result.key)
-              scope.launch { bar.animateToCollapsed() }
+              scope.launch { collapse() }
             }
           }
         }
@@ -227,7 +253,7 @@ private fun SearchResultItem(result: SearchResult, onPick: () -> Unit) {
       contentColor = MaterialTheme.colorScheme.onSurface,
     ),
   ) {
-    Text(result.title, maxLines = 1, overflow = TextOverflow.Ellipsis)
+    Text(result.title, letterSpacing = 0.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
   }
 }
 

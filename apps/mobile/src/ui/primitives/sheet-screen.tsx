@@ -1,7 +1,8 @@
 import type { ReactNode, RefCallback } from 'react';
 import { useRouter } from 'expo-router';
-import { Platform, Pressable, View, type ViewInstance } from 'react-native';
+import { Platform, View, type ViewInstance } from 'react-native';
 
+import { Pressable } from './press';
 import type { DesignTheme } from '../design/theme';
 import { useDesignTheme } from '../design/theme';
 import { radius, space } from '../design/tokens';

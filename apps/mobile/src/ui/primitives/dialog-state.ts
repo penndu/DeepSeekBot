@@ -7,6 +7,8 @@ export type DialogAction = {
   style?: 'default' | 'cancel' | 'destructive';
   icon?: MenuGlyph;
   group?: number;
+  selected?: boolean;
+  submenu?: { key: string; text: string; icon: MenuGlyph };
   onPress?: () => unknown;
 };
 

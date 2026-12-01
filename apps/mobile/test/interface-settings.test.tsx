@@ -95,6 +95,7 @@ it('updates mounted settings and theme immediately and preserves unrelated state
       appearance: 'dark',
       colorStyle: 'vibrant',
       themeColor: 'brand',
+      accentDepth: 'medium',
       sessionsTab: false,
       hideBarsOnScroll: false,
       tabOrder: ['chats', 'pinned', 'activity', 'sessions', 'settings'],

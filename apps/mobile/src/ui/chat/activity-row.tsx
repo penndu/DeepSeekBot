@@ -1,10 +1,11 @@
 import { measureMessageView } from '../primitives/measure-message-view';
 import { useRef } from 'react';
-import { Pressable, View, type ViewInstance } from 'react-native';
+import { View, type ViewInstance } from 'react-native';
 
 import type { ChannelActivity } from '@botharness/host-client/channel-activity';
 import type { RosterView } from '@botharness/host-client/client';
 import type { ConversationMessage } from '@botharness/host-client/conversation';
+import { Pressable } from '../primitives/press';
 import { BotAvatar } from '../bot-avatar';
 import { clampScaledIconSize } from '../design/scaled-icon-size';
 import { useDesignTheme } from '../design/theme';

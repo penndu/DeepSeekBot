@@ -14,6 +14,7 @@ await vi.hoisted(async () => {
   asset.exports = 'add.xml';
   local.cache[path] = asset;
 });
+vi.mock('react-native-reanimated', () => import('./reanimated-shim'));
 vi.mock('../src/cloud/available', () => ({ cloudAvailable: true }));
 vi.mock('../src/ui/shell/icons', async () => ({
   ...(await import('./shell-icons-shim')),
@@ -46,7 +47,7 @@ vi.mock('@expo/ui/jetpack-compose', async () => {
           children,
         )
       : null;
-  const FilledTonalIconButton = ({
+  const FilledIconButton = ({
     onClick,
     enabled,
     modifiers,
@@ -67,8 +68,7 @@ vi.mock('@expo/ui/jetpack-compose', async () => {
     Icon: () => null,
     Text: pass,
     DropdownMenuPopup,
-    FilledIconButton: pass,
-    FilledTonalIconButton,
+    FilledIconButton,
     IconButton: pass,
   };
 });

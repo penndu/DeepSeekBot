@@ -6,6 +6,7 @@ import { describe, expect, it } from 'vitest';
 const mobileRoot = fileURLToPath(new URL('..', import.meta.url));
 const modules = [
   'material-button-group',
+  'material-expressive',
   'material-fab-menu',
   'material-search',
   'material-search-bar',

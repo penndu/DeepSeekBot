@@ -18,6 +18,12 @@ describe('mobileSurfaceBorder', () => {
     expect(found('const a = [border(edge.hairline, color)];')).toEqual(['border']);
   });
 
+  it('rejects an outlined button', () => {
+    expect(found('const a = <OutlinedButton />;')).toEqual(['OutlinedButton']);
+    expect(found('const a = <Button variant="outlined" />;')).toEqual(['outlined']);
+    expect(found('const a = <Button variant="text" />;')).toEqual([]);
+  });
+
   it('allows focus lines, dividers, shared edges and iOS files', () => {
     expect(found('const a = { borderWidth: edge.focus };')).toEqual([]);
     expect(found('const a = { borderWidth: 0 };')).toEqual([]);

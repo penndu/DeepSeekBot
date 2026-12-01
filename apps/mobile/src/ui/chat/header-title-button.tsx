@@ -1,5 +1,6 @@
 import type { ReactNode } from 'react';
-import { Pressable, View, type PressableProps } from 'react-native';
+import { Pressable } from '../primitives/press';
+import { View, type PressableProps } from 'react-native';
 
 export type HeaderTitleControl = Pick<PressableProps, 'testID'> &
   (

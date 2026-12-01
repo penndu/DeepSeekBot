@@ -5,8 +5,11 @@ import { Text as NativeText } from './system-text';
 import { variantRamp } from '../design/system-type';
 import type { ColorRole } from '../design/resolve-theme';
 import { useDesignTheme } from '../design/theme';
+import type { TypeRoleName } from '../design/tokens';
 
-export type TextVariant = 'meta' | 'body' | 'title' | 'display';
+export type TextVariant = TypeRoleName;
+
+const STRONG: ReadonlySet<TextVariant> = new Set(['label', 'title', 'pageTitle', 'display']);
 
 export type TextTone = ColorRole | 'mine';
 
@@ -17,7 +20,7 @@ export function InlineText(props: TextProps & RefAttributes<TextInstance>) {
 export function Text({
   variant = 'body',
   tone = 'fg',
-  strong = variant === 'title' || variant === 'display',
+  strong = STRONG.has(variant),
   style,
   ...props
 }: TextProps & { variant?: TextVariant; tone?: TextTone; strong?: boolean }) {

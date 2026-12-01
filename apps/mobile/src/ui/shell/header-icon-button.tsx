@@ -1,5 +1,4 @@
-import { Pressable } from 'react-native';
-
+import { Pressable } from '../primitives/press';
 import { useDesignTheme } from '../design/theme';
 import { radius } from '../design/tokens';
 import { HeaderIconGlyph, type HeaderIcon } from './header-icon-glyph';

@@ -1,9 +1,8 @@
-import { Host, Icon, IconButton, RNHostView, TopAppBar } from '@expo/ui/jetpack-compose';
+import { Host, Icon, IconButton, Text, TopAppBar } from '@expo/ui/jetpack-compose';
 import { defaultMinSize, semantics, testID } from '@expo/ui/jetpack-compose/modifiers';
 
 import { hostTheme } from '../design/material-tokens';
 import { useDesignTheme } from '../design/theme';
-import { Text } from '../primitives/text';
 import type {
   ConversationSectionHeaderProps,
   SectionHeaderAction,
@@ -46,11 +45,14 @@ export function ConversationSectionHeader({
         }}
       >
         <TopAppBar.Title>
-          <RNHostView>
-            <Text variant="title" accessibilityRole="header">
-              {title}
-            </Text>
-          </RNHostView>
+          <Text
+            color={theme.color.fg}
+            style={{ typography: 'titleLarge' }}
+            maxLines={1}
+            overflow="ellipsis"
+          >
+            {title}
+          </Text>
         </TopAppBar.Title>
         <TopAppBar.NavigationIcon>{action(leading, 'section-close')}</TopAppBar.NavigationIcon>
         <TopAppBar.Actions>{action(trailing, 'section-action')}</TopAppBar.Actions>
