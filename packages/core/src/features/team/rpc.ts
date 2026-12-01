@@ -126,6 +126,10 @@ export function teamMode(methods: TeamBridgeMethods) {
   return unwrapAsync(methods.teamMode({}));
 }
 
+export function teamMemberEnginePolicySet(methods: TeamBridgeMethods, allowed: boolean) {
+  return unwrapAsync(methods.teamMemberEnginePolicySet({ allowed }));
+}
+
 export function teamModeSet(methods: TeamBridgeMethods, enabled: boolean) {
   return unwrapAsync(methods.teamModeSet({ enabled }));
 }
@@ -493,6 +497,10 @@ export const teamServiceRpc = {
 
   teamMode() {
     return teamMode(this.methods);
+  },
+
+  teamMemberEnginePolicySet(allowed: boolean) {
+    return teamMemberEnginePolicySet(this.methods, allowed);
   },
 
   teamModeSet(enabled: boolean) {

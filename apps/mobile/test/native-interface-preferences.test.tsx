@@ -94,6 +94,8 @@ it('restores before showing content, updates native appearance and refreshes sys
     expect(JSON.parse(native.saved)).toEqual({
       language: 'en',
       appearance: 'system',
+      colorStyle: 'vibrant',
+      themeColor: 'brand',
       sessionsTab: false,
       hideBarsOnScroll: false,
       tabOrder: ['chats', 'pinned', 'activity', 'sessions', 'settings'],

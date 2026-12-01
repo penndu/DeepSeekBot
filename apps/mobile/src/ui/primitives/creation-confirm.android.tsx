@@ -1,5 +1,6 @@
 import { Host, Icon, IconButton } from '@expo/ui/jetpack-compose';
 import { defaultMinSize, semantics, testID } from '@expo/ui/jetpack-compose/modifiers';
+import { hostTheme } from '../design/material-tokens';
 import { useDesignTheme } from '../design/theme';
 import type { CreationConfirmProps } from './creation-confirm';
 import { InlineLoadingIndicator } from './inline-loading-indicator.android';
@@ -7,7 +8,7 @@ import { InlineLoadingIndicator } from './inline-loading-indicator.android';
 export function CreationConfirm(props: CreationConfirmProps) {
   const theme = useDesignTheme();
   return (
-    <Host matchContents colorScheme={theme.scheme} seedColor={theme.color.accent}>
+    <Host matchContents {...hostTheme(theme)}>
       <IconButton
         enabled={!props.disabled && !props.busy}
         onClick={props.onPress}

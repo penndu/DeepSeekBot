@@ -1,19 +1,5 @@
 {
   "upward": {},
-  "feedbackEdges": {
-    "packages/core/src/messaging/permissions/senders.ts": {
-      "messaging -> cloud": 1
-    }
-  },
-  "cyclicImports": {
-    "packages/core/src/cloud/admission.ts": {
-      "cloud -> messaging": 1
-    },
-    "packages/core/src/cloud/provider.ts": {
-      "cloud -> messaging": 1
-    },
-    "packages/core/src/messaging/permissions/senders.ts": {
-      "messaging -> cloud": 1
-    }
-  }
+  "feedbackEdges": {},
+  "cyclicImports": {}
 }

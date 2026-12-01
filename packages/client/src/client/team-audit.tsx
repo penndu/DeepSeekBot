@@ -38,6 +38,14 @@ const styles = stylex.create({
 });
 
 export function auditLabel(t: BotHarnessTranslate, row: AuditRecord): string {
+  if (row.kind === 'host-setting') {
+    if (row.memberEnginesAllowed !== undefined)
+      return t(
+        row.memberEnginesAllowed ? 'team.audit.memberEnginesOn' : 'team.audit.memberEnginesOff',
+        { viewer: row.viewerName },
+      );
+    return t('team.audit.hostSetting', { viewer: row.viewerName, object: row.objectName });
+  }
   return row.action === undefined
     ? t('team.audit.entry', {
         viewer: row.viewerName,

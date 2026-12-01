@@ -10,6 +10,7 @@ import {
 import { View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
+import { hostTheme } from '../design/material-tokens';
 import { useDesignTheme } from '../design/theme';
 import { materialIconButton, space, stepBar } from '../design/tokens';
 import { useStrings } from '../strings';
@@ -44,12 +45,7 @@ export function StepBar({ primary, back, step, note, error }: StepBarProps) {
           {note}
         </BodyText>
       ) : null}
-      <Host
-        matchContents={{ vertical: true }}
-        colorScheme={theme.scheme}
-        seedColor={theme.color.accent}
-        ignoreSafeAreaKeyboardInsets
-      >
+      <Host matchContents={{ vertical: true }} {...hostTheme(theme)} ignoreSafeAreaKeyboardInsets>
         <Row
           horizontalArrangement={{ spacedBy: stepBar.gap }}
           verticalAlignment="center"

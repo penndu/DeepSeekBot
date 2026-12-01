@@ -1,7 +1,8 @@
-import { Pressable } from 'react-native';
+import { Platform, Pressable } from 'react-native';
 import { capsuleRadius } from '../design/large-text-fallback';
 import { useDesignTheme } from '../design/theme';
-import { edge, space } from '../design/tokens';
+import { surfaceEdge } from '../design/surface-edge';
+import { space } from '../design/tokens';
 import { Text } from './text';
 import { useStrings } from '../strings';
 
@@ -17,6 +18,7 @@ export interface ChipProps {
 export function Chip({ label, testID, count, selected, onPress, disabled = false }: ChipProps) {
   const t = useStrings();
   const theme = useDesignTheme();
+  const android = Platform.OS === 'android';
   const height = theme.type.body.line + space.x3 * 2;
   const slop = Math.max(0, (theme.touch - height) / 2);
   return (
@@ -36,13 +38,16 @@ export function Chip({ label, testID, count, selected, onPress, disabled = false
         gap: space.x2,
         paddingHorizontal: space.x4,
         borderRadius: capsuleRadius(theme.fontScale),
-        borderWidth: edge.hairline,
-        borderColor: selected ? theme.color.accent : theme.layer.canvas.edge,
+        ...surfaceEdge(selected ? theme.color.accent : theme.layer.canvas.edge),
         backgroundColor: selected
-          ? theme.layer.canvas.chosen
+          ? android
+            ? theme.tone.selected.fill
+            : theme.layer.canvas.chosen
           : pressed
             ? theme.layer.canvas.pressed
-            : theme.layer.canvas.fill,
+            : android
+              ? theme.tone.chrome.fill
+              : theme.layer.canvas.fill,
       })}
     >
       <Text strong={selected} style={{ flexShrink: 1 }}>

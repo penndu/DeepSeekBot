@@ -3,6 +3,7 @@ import { testID } from '@expo/ui/jetpack-compose/modifiers';
 import { requireNativeView } from 'expo';
 import { useState } from 'react';
 
+import { hostTheme } from '../design/material-tokens';
 import { useDesignTheme } from '../design/theme';
 import { splitButton } from '../design/tokens';
 import type { SplitButtonItem, SplitButtonProps } from './split-button';
@@ -28,7 +29,7 @@ export function SplitButton(props: SplitButtonProps) {
   const theme = useDesignTheme();
   const [size, setSize] = useState<{ width: number; height: number }>(splitButton.initial);
   return (
-    <Host colorScheme={theme.scheme} seedColor={theme.color.accent} style={size}>
+    <Host {...hostTheme(theme)} style={size}>
       <NativeSplitButton
         modifiers={[testID(props.testID)]}
         label={props.label}

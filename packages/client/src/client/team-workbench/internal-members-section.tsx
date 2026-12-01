@@ -12,6 +12,7 @@ import { Tooltip } from '../ds/tooltip.js';
 import type { BotHarnessTranslate } from '../locale.js';
 import {
   createMember,
+  saveMemberEnginePolicy,
   saveMemberSettings,
   setInsecureHttp,
   setOwnerPassword,
@@ -206,7 +207,7 @@ export function InternalMembersSection({
           t={t}
           created={dialog.created}
           urls={view.memberUrls}
-          isolation={view.isolation}
+          view={view}
           onDone={() => setDialog(undefined)}
         />
       ) : null}
@@ -325,6 +326,12 @@ export function InternalMembersSection({
                 if (allowed) setDialog({ kind: 'insecure-http' });
                 else void run(() => setInsecureHttp(call, false));
               }}
+              onMemberEngines={(allowed) =>
+                void run(async () => ({
+                  ...view,
+                  memberEnginePolicy: await saveMemberEnginePolicy(call, allowed),
+                }))
+              }
               onOwnerPassword={() => setDialog({ kind: 'owner-password', enable: false })}
               onSave={(patch: MemberSettingsPatch) =>
                 void run(async () => {

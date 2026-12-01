@@ -14,30 +14,32 @@ vi.mock('@expo/ui/jetpack-compose', () => {
     ({
       children,
       modifiers = [],
+      containerColor,
     }: {
       children?: ReactNode;
       modifiers?: { name: string; args: unknown[] }[];
+      containerColor?: string;
     }) =>
       createElement(
         'div',
         {
           'data-node': name,
-          'data-surface': modifiers.find((modifier) => modifier.name === 'background')?.args[0],
+          'data-surface': containerColor,
           'data-test-id': modifiers.find((modifier) => modifier.name === 'testID')?.args[0],
         },
         children,
       );
+  const item = Object.assign(node('Item'), {
+    Text: node('ItemText'),
+    LeadingIcon: node('LeadingIcon'),
+    TrailingContent: node('TrailingContent'),
+  });
   return {
-    Column: node('Column'),
-    Row: node('Row'),
+    DropdownMenuGroup: node('Group'),
+    DropdownMenuItem: item,
+    SelectableDropdownMenuItem: item,
     Text: node('Text'),
     RNHostView: ({ children }: { children?: ReactNode }) => children ?? null,
-    useMaterialColors: () => ({
-      surfaceContainer: '#211f26',
-      surfaceContainerHigh: '#2b2930',
-      onSurface: '#e6e0e9',
-      onSurfaceVariant: '#cac4d0',
-    }),
   };
 });
 vi.mock('@expo/ui/jetpack-compose/modifiers', () => {
@@ -66,6 +68,7 @@ vi.mock('@expo/ui/jetpack-compose/modifiers', () => {
 });
 
 import { MaterialMenuGroup } from '../src/ui/primitives/material-menu.android';
+import { resolveTheme } from '../src/ui/design/resolve-theme';
 
 it('draws the menu header inside the menu surface, above the items', () => {
   const view = document.createElement('div');
@@ -75,8 +78,8 @@ it('draws the menu header inside the menu surface, above the items', () => {
       items={[{ key: 'model', label: 'Model choice', icon: <span />, onPress() {} }]}
     />,
   );
-  const surface = view.querySelector<HTMLElement>('[data-node="Column"][data-surface]')!;
-  expect(surface.dataset['surface']).toBe('#211f26');
+  const surface = view.querySelector<HTMLElement>('[data-node="Group"][data-surface]')!;
+  expect(surface.dataset['surface']).toBe(resolveTheme('light', {}, 'android').color.elevated);
   const first = surface.firstElementChild as HTMLElement;
   expect(first.dataset['testId']).toBe('material-menu-header');
   expect(first.textContent).toBe('Investigate the flaky release build on the staging computer');
