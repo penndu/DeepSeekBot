@@ -1,11 +1,17 @@
 import { resolveGrants } from '../kernel/grants.js';
 import type { ChannelBotAudience } from '@botharness/host-protocol/channel-bots';
-import { CHANNEL_ACTIONS, type ChannelAction, type ChannelPolicy } from './channel-contract.js';
+import {
+  CHANNEL_ACTIONS,
+  type ChannelAction,
+  type ChannelPolicy,
+  type ChannelVisibility,
+} from './channel-contract.js';
 import { TeamError } from './error.js';
 
 type ChannelRole = 'owner' | 'admin' | 'member';
 interface ChannelSettings {
   owner: string | null;
+  visibility: ChannelVisibility;
   policy: ChannelPolicy;
 }
 export interface ChannelAccessFacts {
@@ -15,6 +21,7 @@ export interface ChannelAccessFacts {
   settings(): ChannelSettings;
   role(owner: string | null): ChannelRole;
   managesAll(): boolean;
+  hostOwner(): boolean;
   roleIds(): ReadonlySet<string>;
 }
 
@@ -36,6 +43,10 @@ export function mergeChannelAction(
   );
 }
 
+function managesChannel(facts: ChannelAccessFacts, settings: ChannelSettings): boolean {
+  return settings.visibility.kind === 'private' ? facts.hostOwner() : facts.managesAll();
+}
+
 export function allowsGroupAction(
   action: ChannelAction,
   facts: ChannelAccessFacts,
@@ -53,8 +64,9 @@ export function allowsGroupAction(
       )
     );
   }
-  const manages = action !== 'seeApprovals' && action !== 'decideApprovals' && facts.managesAll();
-  if (action === 'addMembers' && manages) return true;
+  const manages =
+    action !== 'seeApprovals' && action !== 'decideApprovals' && managesChannel(facts, settings);
+  if (action === 'addMembers' && manages && settings.visibility.kind !== 'private') return true;
   if (!(joined ?? facts.joined())) return false;
   const { owner, policy } = settings;
   return (
@@ -92,15 +104,22 @@ export function requireChannelAccess(
 ): void {
   if (action === 'manage') {
     if (!facts.active()) throw new TeamError('permission-required');
-    const { owner } = facts.settings();
-    if (facts.managesAll()) return;
+    const settings = facts.settings();
+    const manages = managesChannel(facts, settings);
+    if (manages && settings.visibility.kind !== 'private') return;
     if (!facts.joined()) throw new TeamError('channel-not-found');
-    if (facts.role(owner) === 'member') throw new TeamError('permission-required');
+    if (!manages && facts.role(settings.owner) === 'member')
+      throw new TeamError('permission-required');
     return;
   }
 
   if (action === 'addMembers') {
-    if (allowsChannelAction(action, facts)) return;
+    if (facts.active()) {
+      const settings = facts.settings();
+      if (allowsGroupAction(action, facts, settings)) return;
+      if (settings.visibility.kind === 'private' && facts.managesAll() && !facts.joined())
+        throw new TeamError('channel-not-found');
+    }
   } else {
     if (!facts.joined()) throw new TeamError('channel-not-found');
     if (!facts.group()) {

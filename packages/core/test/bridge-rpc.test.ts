@@ -4,13 +4,18 @@ import { registryDatabase } from './registry-fixture.js';
 import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { Context } from '@deepseek-ai/cordis';
 import { remoteMethods } from '@deepseek-ai/dsh-typert-protocol';
 import { defineTool } from '@deepseek-ai/dsh-tools';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { BRIDGE_NAMESPACE, BRIDGE_SERVICE_KEY } from '../src/bridge/rpc.js';
+import {
+  BRIDGE_NAMESPACE,
+  BRIDGE_SERVICE_KEY,
+  BotharnessBridgeService,
+} from '../src/bridge/rpc.js';
 import { attachOperationalModule, mountOperationalDatabase } from '../src/database/owner.js';
 import { BOT_HARNESS_SCHEMA_PLAN } from '../src/database/schema-plan.js';
-import { createBotSourcePolicyStore } from '../src/runtime/source-policy.js';
+import { createBotSourcePolicyStore } from '../src/channels/bot-source-policy-store.js';
 import { roots, setup, parameterNames } from './support/bridge-rpc.js';
 import {
   featureContributions,
@@ -196,6 +201,29 @@ describe('bridge typert service', () => {
     expect(service.typertRemote.namespace).toBe(BRIDGE_NAMESPACE);
   });
 
+  it('registers the bridge when Cordis exposes the root only through its symbol', () => {
+    const root = new Context();
+    const ctx = new Proxy(root, {
+      get(target, key) {
+        if (key === Symbol.for('cordis.root')) return root;
+        if (key === 'root') throw new Error('Cordis 4.2 has no string root property');
+        return Reflect.get(target, key, target);
+      },
+    });
+
+    const service = new BotharnessBridgeService(ctx, () => {
+      throw new Error('No invocation expected during registration');
+    });
+
+    expect(root.get(BRIDGE_SERVICE_KEY)).toBeDefined();
+    expect(root.invocation).toBeUndefined();
+    expect(service.typertRemote).toEqual({
+      service,
+      serviceKey: BRIDGE_SERVICE_KEY,
+      namespace: BRIDGE_NAMESPACE,
+    });
+  });
+
   it('marks every bridge endpoint for typert claims', () => {
     const { service } = setup();
 
@@ -204,6 +232,13 @@ describe('bridge typert service', () => {
         .map((marker) => marker.exportName ?? marker.method)
         .sort(),
     ).toEqual([...bridgeMethodInventory].sort());
+  });
+
+  it('marks the external role and contact methods with their public argument names', () => {
+    const { service } = setup();
+    expect(parameterNames(service.externalRoles)).toEqual([]);
+    expect(parameterNames(service.externalRoleChange)).toEqual(['input']);
+    expect(parameterNames(service.externalContactAccess)).toEqual(['slug', 'bindingId', 'actorId']);
   });
 
   it('marks the live stream methods whose final parameter is the injected signal', () => {

@@ -9,7 +9,7 @@ export const CONNECTION_COMMANDS = [
   {
     command: 'connection-host',
     description:
-      '<host-id> inspect/read-operation/read-previous-operation/remove/revoke-device/stop-route/sign-out/test-route/select-route on --client-id; plan-* previews writes; mutations require --confirm; private stop requires --expected-route-revision from plan-stop-route; self-disconnection requires --handover <origin> or --confirm-disconnect',
+      '<host-id> inspect/read-operation/read-previous-operation/remove/revoke-device/stop-route/sign-out/test-route/select-route/order-routes on --client-id; plan-* previews writes; mutations require --confirm; private stop requires --expected-route-revision from plan-stop-route; self-disconnection requires --handover <origin> or --confirm-disconnect',
   },
   { command: 'connection-clients', description: 'list online Clients for Remote Host connection' },
   {
@@ -48,6 +48,7 @@ export async function runConnectionCommand(
       'stop-route': 'stop-route',
       'test-route': 'test-route',
       'select-route': 'select-route',
+      'order-routes': 'order-routes',
       'sign-out': 'sign-out',
       'read-operation': 'read-operation',
       'read-previous-operation': 'read-previous-operation',
@@ -63,9 +64,14 @@ export async function runConnectionCommand(
     const planning = operation?.startsWith('plan-') === true;
     const mutating =
       !planning &&
-      ['forget-host', 'revoke-device', 'stop-route', 'select-route', 'sign-out'].includes(
-        action ?? '',
-      );
+      [
+        'forget-host',
+        'revoke-device',
+        'stop-route',
+        'select-route',
+        'order-routes',
+        'sign-out',
+      ].includes(action ?? '');
     const extra = ['revoke-device', 'stop-route', 'test-route', 'select-route'].includes(
       action ?? '',
     );
@@ -86,7 +92,10 @@ export async function runConnectionCommand(
       values['link-file'] ||
       values.fingerprint ||
       !action ||
-      (listHosts ? rest.length !== 0 : !hostId || rest.length !== (extra ? 3 : 2)) ||
+      (listHosts
+        ? rest.length !== 0
+        : !hostId ||
+          (action === 'order-routes' ? rest.length < 3 : rest.length !== (extra ? 3 : 2))) ||
       (mutating ? values.confirm !== true : values.confirm === true) ||
       ((!mutating || !['stop-route', 'revoke-device', 'sign-out'].includes(action ?? '')) &&
         (values.handover !== undefined || values['confirm-disconnect'])) ||
@@ -94,7 +103,7 @@ export async function runConnectionCommand(
       (values['connection-route-id'] !== undefined &&
         (action !== 'stop-route' ||
           argument !== 'private-tunnel' ||
-          !['quick', 'custom'].includes(values['connection-route-id'])))
+          !['quick', 'custom', 'direct'].includes(values['connection-route-id'])))
     )
       throw new CliLiveError(
         'usage',
@@ -105,7 +114,7 @@ export async function runConnectionCommand(
     if (action === 'stop-route' && argument === 'private-tunnel' && !values['connection-route-id'])
       throw new CliLiveError(
         'usage',
-        'Select one owned private route with --connection-route-id quick or custom.',
+        'Select one owned private route with --connection-route-id quick, custom, or direct.',
       );
     const target = {
       action,
@@ -129,6 +138,9 @@ export async function runConnectionCommand(
         ...(values.handover === undefined ? {} : { handover: values.handover }),
         ...(values['confirm-disconnect'] ? { confirmDisconnect: true } : {}),
         ...(['test-route', 'select-route'].includes(action) ? { route: argument } : {}),
+        ...(action === 'order-routes'
+          ? { routes: rest.length === 3 && argument === 'default' ? [] : rest.slice(2) }
+          : {}),
       },
     });
     return JSON.parse(new TextDecoder().decode(result.bytes)) as unknown;

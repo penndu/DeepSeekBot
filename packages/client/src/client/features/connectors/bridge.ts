@@ -1,14 +1,31 @@
 export type ConnectorAccess = 'read' | 'write';
 export type ConnectorStatus = 'pending' | 'active' | 'expired' | 'failed';
+export type ConnectorProvider = 'composio' | 'mcp' | 'google';
+
+export const GOOGLE_SERVICE = 'google_workspace';
+
+export interface GoogleSetup {
+  configured: boolean;
+  redirectUri?: string;
+  oauthClientType: 'web';
+  browserLocation: 'host';
+  apis: ReadonlyArray<{ id: string; name: string }>;
+  limits: {
+    testingRefreshTokenDays: number;
+    unverifiedExternalUserCap: number;
+    internalWorkspaceOnly: boolean;
+  };
+}
 
 export interface ConnectorAccountRecord {
   accountId: string;
-  provider: 'composio' | 'mcp';
+  provider: ConnectorProvider;
   service: string;
   label: string;
   identity?: string;
   status: ConnectorStatus;
   access?: ConnectorAccess;
+  holderSlug?: string;
   revision: number;
   createdAt: string;
   updatedAt: string;
@@ -62,7 +79,7 @@ export interface McpAppSearch {
 
 export interface BotConnector {
   accountId: string;
-  provider?: 'composio' | 'mcp';
+  provider?: ConnectorProvider;
   service: string;
   label: string;
   identity?: string;
@@ -71,9 +88,24 @@ export interface BotConnector {
 }
 
 import type { InvokeAction } from '../../actions.js';
+import type { ConnectorRequestChoice } from '@botharness/host-client/shared/connector-request';
+import {
+  decideConnectorRequestCall,
+  readBotConnectors,
+  readConnectors,
+  writeConnectorGrant,
+} from '@botharness/host-client/connectors';
+
+export interface OnceGrant {
+  accountId: string;
+  access: ConnectorAccess;
+}
 
 export interface ConnectorActions {
   connectors?(): Promise<ConnectorsView>;
+  connectorGoogleSetup?(): Promise<GoogleSetup>;
+  connectorGoogleAdd?(input: { clientId: string; clientSecret: string }): Promise<GoogleSetup>;
+  connectorGoogleLogin?(label: string): Promise<{ account: ConnectorAccountRecord; url: string }>;
   connectorKeySet?(apiKey: string): Promise<ConnectorsView>;
   connectorKeyClear?(): Promise<ConnectorsView>;
   connectorConnect?(
@@ -96,14 +128,25 @@ export interface ConnectorActions {
     slug: string,
     accountId: string,
     access: ConnectorAccess | null,
-  ): Promise<{ changed: boolean; connectors: BotConnector[] }>;
+  ): Promise<{ changed: boolean; connectors: BotConnector[]; once?: OnceGrant[] }>;
   connectorAccountRemove?(accountId: string): Promise<{ removed: boolean }>;
-  botConnectors?(slug: string): Promise<{ connectors: BotConnector[] }>;
+  botConnectors?(slug: string): Promise<{ connectors: BotConnector[]; once?: OnceGrant[] }>;
+  connectorRequestDecide?(
+    channelId: string,
+    messageId: string,
+    choice: ConnectorRequestChoice,
+  ): Promise<{ accepted: boolean }>;
 }
 
 export function createConnectorActions(invoke: InvokeAction) {
+  const host = {
+    call: (method: string, args?: Record<string, unknown>) => invoke(method, args ?? {}),
+  };
   return {
-    connectors: () => invoke('connectors', {}),
+    connectors: () => readConnectors(host) as Promise<ConnectorsView>,
+    connectorGoogleSetup: () => invoke('connectorGoogleSetup', {}),
+    connectorGoogleAdd: (input) => invoke('connectorGoogleAdd', { input }),
+    connectorGoogleLogin: (label) => invoke('connectorGoogleLogin', { label }),
     connectorKeySet: (apiKey) => invoke('connectorKeySet', { apiKey }),
     connectorKeyClear: () => invoke('connectorKeyClear', {}),
     connectorConnect: (service, label) =>
@@ -117,8 +160,15 @@ export function createConnectorActions(invoke: InvokeAction) {
       invoke('connectorMcpSearch', cursor === undefined ? { query } : { query, cursor }),
     connectorMcpAdd: (input) => invoke('connectorMcpAdd', input),
     connectorGrantSet: (slug, accountId, access) =>
-      invoke('connectorGrantSet', { slug, accountId, access }),
+      writeConnectorGrant(host, slug, accountId, access) as Promise<{
+        changed: boolean;
+        connectors: BotConnector[];
+        once?: OnceGrant[];
+      }>,
     connectorAccountRemove: (accountId) => invoke('connectorAccountRemove', { accountId }),
-    botConnectors: (slug) => invoke('botConnectors', { slug }),
+    botConnectors: (slug) =>
+      readBotConnectors(host, slug) as Promise<{ connectors: BotConnector[]; once?: OnceGrant[] }>,
+    connectorRequestDecide: (channelId, messageId, choice) =>
+      decideConnectorRequestCall(host, channelId, messageId, choice),
   } satisfies Required<ConnectorActions>;
 }

@@ -73,7 +73,9 @@ export function MarketplacePastPicksScreen() {
               state.status === 'idle' || state.status === 'loading' ? (
                 <LoadingIndicator accessibilityLabel={t.marketplace.loadingPicks} />
               ) : state.status === 'ready' ? (
-                <Text tone="muted">{t.marketplace.noPastPicks}</Text>
+                <Text variant="support" tone="muted">
+                  {t.marketplace.noPastPicks}
+                </Text>
               ) : (
                 <></>
               )

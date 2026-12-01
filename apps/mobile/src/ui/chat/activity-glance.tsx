@@ -1,5 +1,6 @@
-import { Pressable, View } from 'react-native';
+import { View } from 'react-native';
 
+import { Pressable } from '../primitives/press';
 import { weekGlance, type TokenTotal } from '../../host/bot-activity';
 import type { RosterBot } from '@botharness/host-client/client';
 import { dayLabel, weekdayLabel } from '../../host/usage-days';
@@ -53,7 +54,9 @@ function Glance({ activity, onOpen }: { activity: ProfileActivity; onOpen(): voi
       </View>
       <Text variant="display" numberOfLines={1}>
         {tokenTotalText(glance.total)}
-        <Text tone="muted">{t.usageUnit}</Text>
+        <Text variant="support" tone="muted">
+          {t.usageUnit}
+        </Text>
       </Text>
       <DayBars
         bars={glance.days.map((day, index) => ({

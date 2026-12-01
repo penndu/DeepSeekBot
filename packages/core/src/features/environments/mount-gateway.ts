@@ -1,5 +1,6 @@
 import { DEVICE_GATEWAY_PREFIX } from '../../devices/encrypted-gateway-path.js';
 import type { Context } from '@deepseek-ai/cordis';
+import { hostLoginUrl } from '../../runtime/host-login-url.js';
 import { CONNECT_CHANNEL_PATH } from '@botharness/host-protocol/noise/channel';
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import type { LocalVideoOwner } from '../../../../computer/src/local-video-contract.js';
@@ -14,7 +15,7 @@ import type { TeamService } from '../../team/service.js';
 import type { VoiceCallResult } from '../../voice/call-contract.js';
 import type { createConnectBotBridge } from '../../devices/bot-connect-bridge.js';
 import { BOT_CONNECT_PATH } from '../../devices/bot-connect-channel.js';
-import type { ConnectAccount } from '../../devices/connect-account.js';
+import type { ConnectAccount } from './connect-account-types.js';
 import type { createDevicesHttp } from '../../devices/http.js';
 import { createChannelDiscovery } from '../../devices/channel-discovery.js';
 import type { createDevicePairing } from '../../devices/pairing.js';
@@ -129,7 +130,7 @@ export function mountDeviceGateway(
     ...(team ? { team } : {}),
     pairing,
     port: () => webServer.port,
-    authenticatedUrl: (base) => connection.authenticatedUrl(base),
+    authenticatedUrl: (base) => hostLoginUrl(webCtx, base),
     log: (message) => ctx.logger.info(message),
     localVideo: ({ deviceId, command, signal }) =>
       localVideoCommand(videoOwner(), { deviceId }, command, signal),
@@ -143,6 +144,7 @@ export function mountDeviceGateway(
       webServer.register({
         kind: 'prefix',
         path: DEVICE_GATEWAY_PREFIX,
+        auth: 'anonymous',
         handler: async (request, response) => {
           if (request.url?.startsWith(`${BOT_CONNECT_PATH}/`)) {
             if (connectBots === undefined) {
@@ -164,6 +166,7 @@ export function mountDeviceGateway(
       () =>
         webServer.registerUpgrade({
           path,
+          auth: 'anonymous',
           handler: (request, socket, head) => void gateway.upgrade(request, socket, head),
         }),
       `botharness: device gateway stream ${path}`,

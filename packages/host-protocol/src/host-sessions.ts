@@ -103,6 +103,13 @@ export interface HostSessionFolderLook extends WorkspaceLook {
   favicon?: string;
 }
 
+export interface HostSessionProject {
+  key: string;
+  name: string;
+  root?: string;
+  worktree?: string;
+}
+
 export interface WorkspaceLookResult {
   path: string;
   look: WorkspaceLook | null;
@@ -114,6 +121,7 @@ export interface HostSessionRow {
   title?: string;
   folderName?: string;
   folderLook?: HostSessionFolderLook;
+  project?: HostSessionProject;
   cwd?: string;
   running: boolean;
   waiting?: true;

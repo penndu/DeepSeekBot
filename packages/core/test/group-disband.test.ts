@@ -12,7 +12,7 @@ import { defineSchemaPlan, type SchemaPlan } from '../src/database/schema.js';
 import { createSqliteChannelStore } from '../src/channels/sqlite-store.js';
 import { mountContentPurge } from '../src/purge/owner.js';
 import { createAttachmentStore } from '../src/attachments/store.js';
-import { requireAssignmentSource, requireSourceEffects } from '../src/purge/fence.js';
+import { requireAssignmentSource, requireSourceEffects } from '../src/database/source-fence.js';
 import { createStorageCleanup } from '../src/storage/media-cleanup.js';
 
 const owners: OperationalDatabaseOwner[] = [];

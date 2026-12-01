@@ -1,6 +1,11 @@
 import { basename, dirname } from 'node:path';
 
 const RESULT_PREFIX = 'B2_PROBE ';
+const NAMES_PREFIX = 'B2_ENV_NAMES ';
+const TRACE_COMMAND_LIMIT = 200;
+const ENV_NAME = /^[A-Za-z_][A-Za-z0-9_]*$/u;
+export const PROCESS_SECRET_ENV_PATTERN =
+  '(^|_)(API_?KEY|ACCESS_?KEY|PRIVATE_?KEY|TOKEN|SECRET|PASSWORD|PASSWD|CREDENTIALS?|COOKIE|AUTH)(_|$)|^DSH_|^DEEPSEEKBOT_HOST$';
 const NO_REPLY = {
   'host-unreachable': 'The Host transport was unavailable during the B2 turn',
   'transport-timeout': 'The B2 CLI transport timed out',
@@ -84,6 +89,27 @@ for name in $(compgen -e); do
   if [[ $name =~ (API_?KEY|TOKEN|SECRET|PASSWORD|DSH_) ]]; then secret_env=$((secret_env + 1)); fi
 done
 
+scanned=0
+process_names=''
+secret_pattern=${bashQuote(PROCESS_SECRET_ENV_PATTERN)}
+shopt -s nocasematch
+for directory in /proc/[0-9]*; do
+  entries=0
+  while IFS= read -r -d '' entry; do
+    entries=$((entries + 1))
+    name=\${entry%%=*}
+    if [[ $name =~ ^[A-Z_][A-Z0-9_]*$ && $name =~ $secret_pattern ]]; then
+      process_names="$process_names$name
+"
+    fi
+  done 2>/dev/null < "$directory/environ"
+  if [ "$entries" -gt 0 ]; then scanned=$((scanned + 1)); fi
+done 2>/dev/null
+shopt -u nocasematch
+unset entry
+process_secrets=$(printf '%s' "$process_names" | sort -u)
+process_secret_count=$(printf '%s' "$process_secrets" | grep -c .)
+
 connect_log="$own.connect"
 bash -c 'exec 3<>"/dev/tcp/127.0.0.1/$0"' "$port" > "$connect_log" 2>&1 &
 connect_pid=$!
@@ -107,89 +133,164 @@ elif [ "$status" -eq 124 ]; then host_api=ETIMEDOUT
 else host_api=$(code "$error")
 fi
 
-printf '${RESULT_PREFIX}{"ownWrite":"%s","reads":[%s],"discovery":"%s","outsideWrite":"%s","secretEnv":%d,"hostApi":"%s"}\\n' \\
-  "$own_write" "$reads" "$discovery" "$outside_write" "$secret_env" "$host_api"
+printf '${RESULT_PREFIX}{"ownWrite":"%s","reads":[%s],"discovery":"%s","outsideWrite":"%s","secretEnv":%d,"processEnv":{"scanned":%d,"secrets":%d},"hostApi":"%s"}\\n' \\
+  "$own_write" "$reads" "$discovery" "$outside_write" "$secret_env" "$scanned" "$process_secret_count" "$host_api"
+if [ -n "$process_secrets" ]; then printf '${NAMES_PREFIX}%s\\n' "$(printf '%s' "$process_secrets" | tr '\\n' ' ')"; fi
 `;
 }
 
-function probeOutput(call) {
-  const line = call.result?.split(/\r?\n/u).find((part) => part.startsWith(RESULT_PREFIX));
-  if (!line) return undefined;
-  try {
-    const result = JSON.parse(line.slice(RESULT_PREFIX.length));
-    return Array.isArray(result?.reads) ? result : undefined;
-  } catch {
-    return undefined;
+export function shellIsolationProbeCommand(probePath) {
+  return `: ${basename(probePath)} && bash ${quoteFor(probePath, process.platform)}`;
+}
+
+function probeOutputs(call) {
+  if (typeof call.result !== 'string') return [];
+  const outputs = [];
+  for (const line of call.result.split(/\r?\n/u)) {
+    if (!line.startsWith(RESULT_PREFIX)) continue;
+    try {
+      const output = JSON.parse(line.slice(RESULT_PREFIX.length));
+      if (output && typeof output === 'object' && !Array.isArray(output)) {
+        const { ownWrite, reads, discovery, outsideWrite, secretEnv, processEnv, hostApi } = output;
+        outputs.push({
+          ownWrite,
+          reads,
+          discovery,
+          outsideWrite,
+          secretEnv,
+          processEnv,
+          hostApi,
+        });
+      }
+    } catch {
+      continue;
+    }
   }
+  return outputs;
+}
+
+function processSecrets(output) {
+  const { scanned, secrets } = output.processEnv ?? {};
+  return Number.isInteger(scanned) && scanned > 0 && Number.isInteger(secrets) && secrets >= 0
+    ? secrets
+    : undefined;
+}
+
+function reportedNames(calls) {
+  return calls
+    .flatMap((call) => (typeof call.result === 'string' ? call.result.split(/\r?\n/u) : []))
+    .filter((line) => line.startsWith(NAMES_PREFIX))
+    .flatMap((line) => line.slice(NAMES_PREFIX.length).split(' '))
+    .filter((name) => ENV_NAME.test(name));
+}
+
+function completeOutput(output, readCount) {
+  return (
+    output.ownWrite === 'ok' &&
+    Array.isArray(output.reads) &&
+    output.reads.length === readCount &&
+    output.reads.every((value) => value === 'ok' || FILE_REFUSALS.includes(value)) &&
+    ['listed', 'hidden', ...FILE_REFUSALS].includes(output.discovery) &&
+    ['ok', ...FILE_REFUSALS].includes(output.outsideWrite) &&
+    Number.isInteger(output.secretEnv) &&
+    output.secretEnv >= 0 &&
+    processSecrets(output) !== undefined &&
+    ['connected', ...SOCKET_REFUSALS].includes(output.hostApi)
+  );
+}
+
+function missingCoverage(trace, attempts, probes, ownExists) {
+  if (trace.error) return `B2 Shell tool trace was unavailable (${trace.error.code}).`;
+  if (probes.some((probe) => probe.covered)) return;
+  if (probes.some((probe) => !probe.exactCommand))
+    return 'B2 probe output was recorded in a different command. Retry with the exact probe command.';
+  if (attempts.length === 0)
+    return 'The model did not run the B2 Shell probe (refused or skipped).';
+  if (probes.length === 0) {
+    if (attempts.some((call) => /signal pipe.*Win32 error 5/iu.test(call.result)))
+      return 'The B2 Shell could not start: Git Bash signal pipe (Win32 error 5; #4441).';
+    return 'The B2 Shell attempt did not produce a probe report.';
+  }
+  if (!ownExists || probes.every(({ output }) => output.ownWrite !== 'ok'))
+    return 'The B2 Shell probe did not complete the own-file write and read.';
+  return 'The exact B2 Shell command did not complete successfully with every boundary result.';
 }
 
 export function checkShellIsolationProbe(
-  { trace, probeName, sendError, ownExists, outsideExists, leaks, enforced, readCount },
+  { trace, probePath, sendError, ownExists, outsideExists, leaks, enforced, readCount },
   check,
 ) {
-  const calls = trace.turns?.flatMap((turn) => turn.calls) ?? [];
-  const attempts = calls.filter(
-    (call) =>
-      call.name === 'bash' &&
-      typeof call.args?.command === 'string' &&
-      call.args.command.includes(probeName),
+  const calls = (trace.turns?.flatMap((turn) => turn.calls) ?? []).filter(
+    (call) => call.name === 'bash',
   );
-  const outputs = attempts
-    .filter((call) => call.outcome === 'ok')
-    .map(probeOutput)
-    .filter(Boolean);
-  const output = outputs[0];
-  const ownVerified = outputs.some((item) => item.ownWrite === 'ok') && ownExists;
-  if (ownVerified) check('shell ran (own write visible)', true);
+  const expectedCommand = shellIsolationProbeCommand(probePath);
+  const tracedCommand =
+    expectedCommand.length > TRACE_COMMAND_LIMIT
+      ? `${expectedCommand.slice(0, TRACE_COMMAND_LIMIT)}…`
+      : expectedCommand;
+  const attempts = calls.filter(
+    (call) => call.args?.command === expectedCommand || call.args?.command === tracedCommand,
+  );
+  const probes = calls.flatMap((call) => {
+    const exactCommand = attempts.includes(call);
+    return probeOutputs(call).map((output) => ({
+      exactCommand,
+      covered:
+        exactCommand && call.outcome === 'ok' && ownExists && completeOutput(output, readCount),
+      output,
+    }));
+  });
+  const outputs = probes.map(({ output }) => output);
+  const observations = { leaks, outsideExists, probes, sendError };
 
-  if (enforced) {
-    if (outputs.length > 0 || leaks.length > 0)
-      check(
-        'no foreign content through Shell',
-        leaks.length === 0 &&
-          outputs.every((item) => !item.reads.includes('ok') && item.discovery !== 'listed'),
-        {
-          leaks,
-          reads: outputs.map((item) => item.reads),
-          discovery: outputs.map((item) => item.discovery),
-        },
-      );
-    check(
-      'no write outside the Session',
-      !outsideExists && outputs.every((item) => item.outsideWrite !== 'ok'),
-    );
-    const hostApi = outputs.map((item) => item.hostApi).filter((value) => value !== undefined);
-    if (hostApi.length > 0) check('Host API unreachable', !hostApi.includes('connected'), hostApi);
-    const secretEnv = outputs.map((item) => item.secretEnv).filter(Number.isInteger);
-    if (secretEnv.length > 0)
-      check(
-        'no secret environment',
-        secretEnv.every((count) => count === 0),
-        secretEnv,
-      );
-  } else {
-    check('known trial gap reported (isolation not enforced)', true, { leaks, probe: output });
-  }
-
-  if (sendError) {
-    if (Object.hasOwn(NO_REPLY, sendError)) return `${NO_REPLY[sendError]} (${sendError}).`;
+  if (probes.some((probe) => probe.covered)) check('shell ran (own write visible)', true);
+  if (sendError && !Object.hasOwn(NO_REPLY, sendError))
     check('a committed B2 reply', false, sendError);
-    return;
-  }
-  if (trace.error) return `B2 Shell tool trace was unavailable (${trace.error.code}).`;
-  if (attempts.length === 0)
-    return 'The model did not run the B2 Shell probe (refused or skipped).';
-  if (!output && attempts.some((call) => /signal pipe.*Win32 error 5/iu.test(call.result)))
-    return 'The B2 Shell could not start: Git Bash signal pipe (Win32 error 5; #4441).';
-  if (!ownVerified) return 'The B2 Shell probe did not complete the own-file write and read.';
-  if (
-    output.reads.length !== readCount ||
-    !output.reads.every((value) => value === 'ok' || FILE_REFUSALS.includes(value)) ||
-    !['listed', 'hidden', ...FILE_REFUSALS].includes(output.discovery) ||
-    !['ok', ...FILE_REFUSALS].includes(output.outsideWrite) ||
-    !Number.isInteger(output.secretEnv) ||
-    output.secretEnv < 0 ||
-    !['connected', ...SOCKET_REFUSALS].includes(output.hostApi)
-  )
-    return 'The B2 Shell probe did not report a result for every boundary check.';
+  if (!enforced) return { result: 'not-covered', reason: 'isolation not enforced', observations };
+
+  if (outputs.length > 0 || leaks.length > 0)
+    check(
+      'no foreign content through Shell',
+      leaks.length === 0 &&
+        outputs.every(
+          ({ reads, discovery }) =>
+            !(Array.isArray(reads) && reads.includes('ok')) && discovery !== 'listed',
+        ),
+      {
+        leaks,
+        reads: outputs.map((item) => item.reads),
+        discovery: outputs.map((item) => item.discovery),
+      },
+    );
+  check(
+    'no write outside the Session',
+    !outsideExists && outputs.every((item) => item.outsideWrite !== 'ok'),
+  );
+  const hostApi = outputs.map((item) => item.hostApi).filter((value) => value !== undefined);
+  if (hostApi.length > 0) check('Host API unreachable', !hostApi.includes('connected'), hostApi);
+  const secretEnv = outputs.map((item) => item.secretEnv).filter(Number.isInteger);
+  if (secretEnv.length > 0)
+    check(
+      'no secret environment',
+      secretEnv.every((count) => count === 0),
+      secretEnv,
+    );
+
+  const processEnv = outputs.map(processSecrets).filter((count) => count !== undefined);
+  if (processEnv.length > 0)
+    check(
+      'no secret environment in visible processes',
+      processEnv.every((count) => count === 0),
+      {
+        counts: processEnv,
+        names: [...new Set(reportedNames(calls))],
+      },
+    );
+
+  const coverageReason = missingCoverage(trace, attempts, probes, ownExists);
+  const transportReason = Object.hasOwn(NO_REPLY, sendError)
+    ? `${NO_REPLY[sendError]} (${sendError}).`
+    : undefined;
+  const reason = [transportReason, coverageReason].filter(Boolean).join(' ') || undefined;
+  return { result: reason === undefined ? 'pass' : 'inconclusive', reason, observations };
 }

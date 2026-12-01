@@ -1,5 +1,5 @@
 import { useRef, useState, type ReactNode } from 'react';
-import { Pressable, View } from 'react-native';
+import { View } from 'react-native';
 
 import {
   DEFAULT_HOST_LOOK,
@@ -18,8 +18,10 @@ import {
   type HostIcon,
   type HostLook,
 } from '@botharness/host-client/ui/design/host-look';
+import { Pressable } from '../primitives/press';
 import { contrast } from '../design/resolve-theme';
 import { useDesignTheme } from '../design/theme';
+import { surfaceEdge } from '../design/surface-edge';
 import { edge, radius, space } from '../design/tokens';
 import type { LayerName } from '../design/layers';
 import { confirmDestructive } from '../primitives/app-dialog';
@@ -90,8 +92,7 @@ function Preview({ hostName, look }: { hostName: string; look: HostLook }) {
         overflow: 'hidden',
         borderRadius: radius.md,
         backgroundColor: theme.color.base,
-        borderWidth: edge.hairline,
-        borderColor: theme.layer[SHEET_GROUP].divider,
+        ...surfaceEdge(theme.layer[SHEET_GROUP].divider),
       }}
     >
       {tab(t.allEnvironments, false)}
@@ -113,6 +114,7 @@ export function LookSwatch({
   selected,
   ring,
   fill,
+  insetSelection = false,
   testID,
   onPress,
   children,
@@ -121,12 +123,14 @@ export function LookSwatch({
   selected: boolean;
   ring: string;
   fill: string;
+  insetSelection?: boolean;
   testID?: string;
   onPress(): void;
   children?: ReactNode;
 }) {
   const theme = useDesignTheme();
-  const size = theme.touch;
+  const cellSize = theme.touch + space.x2;
+  const selectionSize = insetSelection ? theme.touch : cellSize;
   return (
     <Pressable
       onPress={onPress}
@@ -135,40 +139,64 @@ export function LookSwatch({
       accessibilityLabel={label}
       accessibilityState={{ selected }}
       style={({ pressed }) => ({
-        width: size + space.x2,
-        height: size + space.x2,
-        padding: space.x1 / 2,
-        borderRadius: radius.round,
-        borderWidth: edge.focus,
-        borderColor: selected ? ring : 'transparent',
+        width: cellSize,
+        height: cellSize,
+        alignItems: 'center',
+        justifyContent: 'center',
         opacity: pressed ? 0.7 : 1,
       })}
     >
       <View
         style={{
-          flex: 1,
-          borderRadius: radius.round,
-          alignItems: 'center',
-          justifyContent: 'center',
-          backgroundColor: fill,
+          width: selectionSize,
+          height: selectionSize,
+          padding: space.x1 / 2,
+          borderRadius: selectionSize / 2,
+          borderWidth: edge.focus,
+          borderColor: selected ? ring : 'transparent',
+          overflow: 'hidden',
         }}
       >
-        {children}
+        <View
+          style={{
+            flex: 1,
+            borderRadius: selectionSize / 2,
+            overflow: 'hidden',
+            alignItems: 'center',
+            justifyContent: 'center',
+            backgroundColor: fill,
+          }}
+        >
+          {children}
+        </View>
       </View>
     </Pressable>
   );
 }
 
-export function LookCard({ children }: { children: ReactNode }) {
+export function LookCard({
+  children,
+  alignStart = false,
+}: {
+  children: ReactNode;
+  alignStart?: boolean;
+}) {
   const theme = useDesignTheme();
+  const [width, setWidth] = useState(0);
+  const cell = theme.touch + space.x2;
+  const columns = Math.max(1, Math.floor((width - 2 * space.x3 + space.x2) / (cell + space.x2)));
+  const rowWidth = columns * cell + (columns - 1) * space.x2;
+  const inset = alignStart ? Math.max(space.x3, Math.floor((width - rowWidth) / 2)) : space.x3;
   return (
     <View
+      onLayout={alignStart ? (event) => setWidth(event.nativeEvent.layout.width) : undefined}
       style={{
         flexDirection: 'row',
         flexWrap: 'wrap',
-        justifyContent: 'center',
+        justifyContent: alignStart ? 'flex-start' : 'center',
         gap: space.x2,
-        padding: space.x3,
+        paddingVertical: space.x3,
+        paddingHorizontal: inset,
         borderRadius: radius.md,
         backgroundColor: theme.layer[SHEET_GROUP].fill,
       }}
@@ -299,7 +327,7 @@ export function HostLookEditor({
               { value: 'emoji', label: t.hostIconEmoji },
             ]}
           />
-          <LookCard>
+          <LookCard alignStart={set === 'symbol'}>
             {set === 'symbol'
               ? HOST_SYMBOL_IDS.map((id) => {
                   const icon: HostIcon = { kind: 'symbol', id };
@@ -312,6 +340,7 @@ export function HostLookEditor({
                       selected={selected}
                       ring={ring}
                       fill={selected ? tile : 'transparent'}
+                      insetSelection
                       onPress={() => setIcon(icon)}
                     >
                       <HostGlyph

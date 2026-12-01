@@ -9,9 +9,10 @@ import { Context } from '@deepseek-ai/cordis';
 import { ToolRuntime } from '@deepseek-ai/dsh-tools';
 import { executeNativeTool, installNativeTools } from '../src/runtime/native-agent-compat.js';
 import { createBotSubagentModelTools } from '../src/runtime/subagent-model-tools.js';
-import { PRIVATE_INPUT_TOOLS } from '../src/credentials/tool-contract.js';
+import { PRIVATE_INPUT_TOOLS } from '../src/kernel/private-input-tools.js';
 import { TAKEOVER_TOOLS } from '../src/takeover/contracts.js';
 import { CONNECTOR_TOOLS } from '../src/connectors/policy.js';
+import { createConnectorsContribution } from '../src/features/connectors/contribution.js';
 
 import { createChannelStore } from '../src/channels/store.js';
 import { attachOperationalModule, mountOperationalDatabase } from '../src/database/owner.js';
@@ -233,11 +234,15 @@ describe('direct Bot tool runner', () => {
             !TURN_ONLY_BOT_TOOLS.has(name) &&
             !PRIVATE_INPUT_TOOLS.has(name) &&
             !TAKEOVER_TOOLS.has(name) &&
-            !CONNECTOR_TOOLS.has(name),
+            (!CONNECTOR_TOOLS.has(name) || name === 'connector_catalog' || name === 'im_connect'),
         )
         .sort(),
     );
-    expect(listed.every((name) => botTools.includes(name))).toBe(true);
+    const contributed = createConnectorsContribution().directTools.map((tool) => tool.name);
+    expect(listed.filter((name) => contributed.includes(name))).toEqual(contributed);
+    expect(listed.every((name) => botTools.includes(name) || contributed.includes(name))).toBe(
+      true,
+    );
     expect(listed).not.toContain('deepseekbot_cli');
     await expect(
       runtime.runDirectBotTool!(

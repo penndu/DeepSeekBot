@@ -28,6 +28,20 @@ describe('bridge typert service', () => {
     });
   });
 
+  it('declares pairing request filters as a plain Gateway parameter and forwards them', async () => {
+    const { service, methods } = setup();
+    const value = { requests: [], count: 0 };
+    const read = vi.spyOn(methods, 'pairingRequests').mockResolvedValue({ ok: true, value });
+    expect(parameterNames(service.pairingRequests)).toEqual(['botSlugs']);
+    expect(Function.prototype.toString.call(service.pairingRequests)).toMatch(
+      /^pairingRequests\(botSlugs\)/,
+    );
+    await expect(service.pairingRequests(['ada'])).resolves.toEqual(value);
+    expect(read).toHaveBeenLastCalledWith({ botSlugs: ['ada'] });
+    await expect(service.pairingRequests()).resolves.toEqual(value);
+    expect(read).toHaveBeenLastCalledWith({});
+  });
+
   it('refuses workspace authorization without an authenticated Human invocation', () => {
     const { service, methods } = setup();
     Object.defineProperty(service, 'ctx', { value: new Context() });

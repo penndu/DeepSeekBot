@@ -133,7 +133,13 @@ export function BotInboxScreen({
           )
         }
         ListEmptyComponent={
-          snapshot.status === 'ready' ? <Text tone="muted">{t.delivery.empty}</Text> : <></>
+          snapshot.status === 'ready' ? (
+            <Text variant="support" tone="muted">
+              {t.delivery.empty}
+            </Text>
+          ) : (
+            <></>
+          )
         }
         ListFooterComponent={
           <View style={{ paddingTop: space.x5, gap: space.x3 }}>

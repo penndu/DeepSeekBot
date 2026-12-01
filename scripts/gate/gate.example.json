@@ -1,0 +1,13 @@
+{
+  "repository": "BotHarness/DeepSeekBot",
+  "repo": "/srv/botharness-gate/repo",
+  "ledger": "/srv/botharness-gate/ledger.db",
+  "workDir": "/srv/botharness-gate/work",
+  "logDir": "/srv/botharness-gate/logs",
+  "tokenFile": "/srv/botharness-gate/token",
+  "githubTokenFile": "/srv/botharness-gate/github-token",
+  "runner": "docker",
+  "image": "botharness-gate:local",
+  "pnpmStoreDir": "/srv/botharness-gate/pnpm-store",
+  "listen": { "host": "127.0.0.1", "port": 7468 }
+}

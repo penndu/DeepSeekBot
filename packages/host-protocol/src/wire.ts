@@ -1,9 +1,15 @@
-import type { HostSessionFolderLook, HostSessionPendingInput } from './host-sessions';
+import type {
+  HostSessionFolderLook,
+  HostSessionPendingInput,
+  HostSessionProject,
+} from './host-sessions';
 import type { TurnTarget, SessionTurnModelSwitch } from './turn-target';
 import type { ToolEffects } from '../../core/src/workspaces/tool-effects';
 import type { BotPrimaryColor } from '../../core/src/bots/primary-color';
 import type { ChannelReplyPreviewMedia } from '../../core/src/channels/reply-preview';
 import type { SkillOwner } from '../../core/src/skills/entries';
+import type { PrivateAccessNoticeDetails } from './private-access-notice';
+import type { QuestionItem, UserQuestionStatus } from './user-question';
 
 export interface PromptSectionView {
   name: string;
@@ -114,6 +120,8 @@ export interface WireSessionLink {
 }
 
 export interface ChannelWireMessage extends WireMessage {
+  privateAccessNotice?: true;
+  privateAccessNoticeDetails?: PrivateAccessNoticeDetails;
   sessionLinks?: readonly WireSessionLink[];
   turnTargets?: TurnTarget[];
   turnModelSwitch?: SessionTurnModelSwitch;
@@ -477,6 +485,17 @@ export interface ChannelAssignmentSummary {
   updatedAt: string;
 }
 
+export const PRIVATE_ACCESS_NOTICE_CHANNEL_PREFIX = 'private-access-notices-';
+
+export function isPrivateAccessNoticeChannel(
+  channel: Pick<ChannelListItem, 'id' | 'humanParticipants'>,
+): boolean {
+  return (
+    channel.id.startsWith(PRIVATE_ACCESS_NOTICE_CHANNEL_PREFIX) &&
+    channel.humanParticipants?.length === 1
+  );
+}
+
 export interface ChannelListItem {
   id: string;
   createdAt?: string;
@@ -594,6 +613,7 @@ export interface NativeSessionAttention {
   folderName?: string;
   folderLook?: HostSessionFolderLook;
   cwd?: string;
+  project?: HostSessionProject;
   input: 'approval' | 'question';
   request?: HostSessionPendingInput;
 }
@@ -688,6 +708,8 @@ export interface ToolApprovalRequestCard {
   cwd: string;
   input: string;
   allowAlways?: boolean;
+  connectorRequest?: unknown;
+  connectorAction?: unknown;
 }
 
 export type ToolApprovalOutcome =
@@ -698,31 +720,9 @@ export type ToolApprovalOutcome =
   | 'allowed-always-all'
   | 'rejected';
 
-export interface QuestionOption {
-  label: string;
-  description?: string;
-}
-
-export interface QuestionItem {
-  id: string;
-  question: string;
-  detail?: string;
-  header?: string;
-  options?: QuestionOption[];
-  multiSelect?: boolean;
-}
-
-export interface QuestionAnswerItem {
-  id: string;
-  selected: string[];
-  custom?: string;
-}
-
-export interface QuestionAnswer {
-  answers: QuestionAnswerItem[];
-}
-
 export interface TimelineMessage {
+  privateAccessNotice?: true;
+  privateAccessNoticeDetails?: PrivateAccessNoticeDetails;
   contentPurge?: unknown;
   id: string;
   body: string;
@@ -747,7 +747,6 @@ export interface TimelinePage {
 }
 
 export type ToolApprovalStatus = 'pending' | 'expired' | 'stopped';
-export type UserQuestionStatus = 'pending' | 'submitted' | 'answered' | 'expired';
 
 export type UsagePeriod = 'today' | 'week' | 'month' | 'quarter';
 
@@ -975,5 +974,15 @@ export type {
   WireProfileActivity,
   WireRosterSnapshot,
   WireTeamMode,
+  WireMemberEnginePolicy,
   WireWorkspaceGrant,
 } from './management-wire';
+
+export type {
+  QuestionAnswer,
+  QuestionAnswerItem,
+  QuestionItem,
+  QuestionOption,
+  UserQuestionStatus,
+} from './user-question';
+export type { WireImConnectAccount, WireImConnectAccountResult } from './im-connect-account';

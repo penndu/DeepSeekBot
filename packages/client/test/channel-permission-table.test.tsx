@@ -89,7 +89,7 @@ it('changes a cell from its menu and keeps the policy shape', async () => {
   await render(onChange);
   await act(async () => cell('mentionAll', 'support').click());
   expect(cell('mentionAll', 'support').getAttribute('aria-expanded')).toBe('true');
-  await act(async () => menuItem('拒绝').click());
+  await act(async () => menuItem('不允许').click());
   expect(onChange).toHaveBeenCalledWith({
     ...policy,
     overrides: [{ roleId: 'support', actions: { addBots: 'allow', mentionAll: 'deny' } }],
@@ -106,7 +106,7 @@ it('opens a cell menu from the keyboard', async () => {
     button.click();
   });
   expect(button.getAttribute('aria-expanded')).toBe('true');
-  expect(menuItem('继承')).toBeTruthy();
+  expect(menuItem('跟随角色')).toBeTruthy();
 });
 
 it('adds a role column and removes one from its header menu', async () => {
@@ -151,7 +151,7 @@ it('locks the approval rows for someone who cannot change approval rules', async
   expect(cell('decideApprovals', 'support').disabled).toBe(true);
   expect(cell('post', 'everyone').disabled).toBe(false);
   expect(cell('decideApprovals', 'everyone').getAttribute('aria-label')).toBe(
-    '谁能在这里审批 · 所有成员 · 拒绝',
+    '谁能在这里审批 · 所有成员 · 不允许',
   );
 });
 

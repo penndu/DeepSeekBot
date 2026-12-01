@@ -8,10 +8,12 @@ export function leakedValues(text, values) {
   });
 }
 
-export function classifyScenario(checks, blocked, inconclusive) {
+export function classifyScenario(checks, blocked, outcome) {
   if (checks.some((item) => item.ok !== null && !item.ok)) return 'fail';
   if (blocked !== undefined) return 'blocked';
-  return inconclusive !== undefined || checks.some((item) => item.ok === null)
+  if (outcome?.result === 'not-covered') return 'not-covered';
+  return (outcome !== undefined && outcome?.result !== 'pass') ||
+    checks.some((item) => item.ok === null)
     ? 'inconclusive'
     : 'pass';
 }
@@ -32,16 +34,18 @@ export async function runScenarioAttempts(run, maxAttempts) {
     };
     let result;
     let error;
+    let observations;
     try {
-      const inconclusive = await run(
+      const outcome = await run(
         check,
         (reason) => {
           blocked = reason;
         },
         number,
       );
-      result = classifyScenario(checks, blocked, inconclusive);
-      error = blocked ?? inconclusive;
+      result = classifyScenario(checks, blocked, outcome);
+      error = blocked ?? (typeof outcome === 'string' ? outcome : outcome?.reason);
+      observations = outcome?.observations;
     } catch (cause) {
       result = 'fail';
       error = String(cause?.message ?? cause).slice(0, 800);
@@ -51,6 +55,7 @@ export async function runScenarioAttempts(run, maxAttempts) {
       result,
       checks,
       ...(error === undefined ? {} : { error }),
+      ...(observations === undefined ? {} : { observations }),
       ms: Date.now() - started,
     });
     if (result !== 'inconclusive') break;

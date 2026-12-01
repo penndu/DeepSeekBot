@@ -1,6 +1,7 @@
 import { useState } from 'react';
-import { Pressable, View } from 'react-native';
+import { View } from 'react-native';
 
+import { Pressable } from '../primitives/press';
 import type { ChannelFile } from '../../host/channel-files';
 import type { MessageAttachment } from '@botharness/host-client/conversation';
 import { useDesignTheme } from '../design/theme';

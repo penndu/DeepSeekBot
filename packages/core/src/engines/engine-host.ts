@@ -2,7 +2,6 @@ import type { TurnTarget } from '@botharness/host-protocol/turn-target';
 import type { OrchestratorRunner } from '@botharness/host-protocol/wire';
 import {
   engineAccountKey,
-  type NamedEngineAccount,
   type RoutingGroupEngineMember,
 } from '@botharness/host-protocol/subscription-engine';
 
@@ -13,6 +12,7 @@ import { join } from 'node:path';
 import type { ApprovalOutcome } from '@deepseek-ai/dsh-user-approval';
 
 import { EngineHostAccounts } from './engine-host-accounts.js';
+import { EngineHostOperations } from './engine-host-operations.js';
 import { EngineSteering, type SteeringInput } from './assignment-steering.js';
 import { readEngineAccount, requireSubscription } from './engine-account.js';
 import {
@@ -22,6 +22,7 @@ import {
 } from './codex-engine.js';
 import {
   buildEngineContextSeed,
+  engineCheckpointDisposition,
   type EngineContextRecord,
   savedAssignmentRequest,
 } from './engine-context.js';
@@ -34,6 +35,7 @@ import {
   type EngineToolApproval,
   type EngineSessionState,
   type EngineHostOptions,
+  type LiveEngineSession,
   type EngineSessionDescription,
 } from './engine-host-types.js';
 import { EngineTurnLog } from './engine-log.js';
@@ -47,6 +49,7 @@ import {
   workspaceModeFor,
 } from './engine-session-keys.js';
 import { executeEngineTurnTool, type TurnScope } from './engine-turn-scope.js';
+import { EngineCliScope, redactEngineCliOutput } from './engine-cli-scope.js';
 import {
   ENGINE_DEFINITIONS,
   type EngineChoice,
@@ -56,6 +59,7 @@ import {
   type EngineWorkspaceMode,
   EngineLimitError,
   EngineRefusal,
+  MemberEnginePolicyRefusal,
   routingGroupEngineChoice,
 } from './engine-session.js';
 import {
@@ -82,32 +86,9 @@ export {
   type EngineStatusReport,
 } from './engine-host-types.js';
 
-interface LiveEngineSession {
-  botSlug: string;
-  configuration: string;
-  choice: EngineChoice;
-  workspaceMode: EngineWorkspaceMode;
-  engine: EngineSession;
-  account: string;
-  accountId: string;
-  grant: EngineGrant;
-  dsh: OpenedEngineDshSession;
-  nativeId: string;
-  seed: string | undefined;
-  rebuilt: boolean;
-  turn: TurnScope | undefined;
-  stop: AbortController | undefined;
-  closing: boolean;
-  approvals: number;
-  recover: boolean;
-  accountChecked: boolean;
-  running: Promise<void>;
-  idleTimer?: NodeJS.Timeout | undefined;
-}
-
 const ORCHESTRATOR_IDLE_MS = 30_000;
 
-export class EngineHost {
+export class EngineHost extends EngineHostOperations {
   readonly store: EngineStore;
   readonly #options: EngineHostOptions;
   readonly #live = new Map<string, LiveEngineSession>();
@@ -117,6 +98,7 @@ export class EngineHost {
   readonly #assignmentSteering = new Map<string, EngineSteering>();
   readonly #accounts: EngineHostAccounts;
   readonly #openingAccounts = new Map<string, string>();
+  readonly #sessionBots = new Map<string, string>();
   readonly #states = new Map<string, EngineSessionDescription>();
   readonly #legacyAccounts = new Map<string, { engine: EngineId; account: string | undefined }>();
   #closed = false;
@@ -125,6 +107,7 @@ export class EngineHost {
   readonly #cancels = new Map<string, () => void>();
 
   constructor(options: EngineHostOptions) {
+    super();
     this.#options = options;
     this.store = createEngineStore(engineStorePath(options.root));
     this.#accounts = new EngineHostAccounts(
@@ -137,55 +120,12 @@ export class EngineHost {
     );
   }
 
-  accounts(includeEmail = false) {
-    return this.#accounts.accounts(includeEmail);
-  }
-  refreshQuota(id: string) {
-    return this.#accounts.refreshQuota(id);
-  }
-  resolveAccount(engine: EngineId, id?: string): NamedEngineAccount {
-    return this.#accounts.resolveAccount(engine, id);
-  }
-  target(id: string): NamedEngineAccount {
-    return this.#accounts.target(id);
-  }
-  addAccount(engine: EngineId, name: string, revision: number) {
-    return this.#accounts.addAccount(engine, name, revision);
-  }
-  renameAccount(id: string, name: string, revision: number) {
-    return this.#accounts.renameAccount(id, name, revision);
-  }
-  removeAccount(id: string, revision: number) {
-    return this.#accounts.removeAccount(id, revision);
-  }
-  status(target?: string, allowed?: (accountId: string) => boolean) {
-    return this.#accounts.status(target, allowed);
-  }
-  login(engine: EngineId, id?: string, mode?: 'device-auth') {
-    return this.#accounts.login(engine, id, mode);
+  protected accountOperations(): EngineHostAccounts {
+    return this.#accounts;
   }
 
-  deviceLoginStatus(id: string, attemptId: string) {
-    return this.#accounts.deviceLoginStatus(id, attemptId);
-  }
-
-  cancelLogin(id: string, attemptId?: string) {
-    return this.#accounts.cancelLogin(id, attemptId);
-  }
-  submitClaudeCode(id: string, code: string) {
-    return this.#accounts.submitClaudeCode(id, code);
-  }
-  models(engine: EngineId, id?: string) {
-    return this.#accounts.models(engine, id);
-  }
-  validateChoice(engine: EngineId, choice: EngineChoice) {
-    return this.#accounts.validateChoice(engine, choice);
-  }
-  limit(engine: EngineId, id?: string) {
-    return this.#accounts.limit(engine, id);
-  }
-  quota(engine: EngineId, id?: string) {
-    return this.#accounts.quota(engine, id);
+  protected memberEngineBlocked(botSlug: string): boolean {
+    return this.#options.memberEngineBlocked?.(botSlug) === true;
   }
 
   engineFor(botSlug: string, role: EngineRole = 'orchestrator'): EngineId | undefined {
@@ -297,6 +237,7 @@ export class EngineHost {
     const engine = this.engineFor(botSlug, role);
     if (engine === undefined) return false;
     const { accountId } = this.#choice(botSlug, role);
+    if (this.fallsBack(botSlug, role) && this.#options.memberEngineBlocked?.(botSlug)) return false;
     this.#requireAccountGrant(botSlug, engine, accountId);
     return !(this.fallsBack(botSlug, role) && this.limit(engine, accountId) !== undefined);
   }
@@ -339,7 +280,21 @@ export class EngineHost {
     return quota === undefined ? base : { ...base, quota };
   }
 
+  async releaseBlockedSessions(): Promise<void> {
+    await Promise.all(
+      [...this.#sessionBots]
+        .filter(([, botSlug]) => this.#options.memberEngineBlocked?.(botSlug))
+        .map(([id]) => {
+          const live = this.#live.get(id);
+          if (live !== undefined) live.policyRevoked = true;
+          this.#cancels.get(id)?.();
+          return this.release(id);
+        }),
+    );
+  }
+
   #requireAccountGrant(botSlug: string, engine: EngineId, accountId: string | undefined) {
+    this.assertMemberEngineAllowed(botSlug);
     const account = this.store.resolveAccount(engine, accountId);
     this.#options.requireAccountGrant?.(botSlug, account.id);
     return account;
@@ -419,6 +374,7 @@ export class EngineHost {
     const outcome: EngineTurnOutcome = {};
     try {
       await previous;
+      if (live.policyRevoked) throw new MemberEnginePolicyRefusal(true);
       if (!current()) {
         reopen = live.recover && !this.#closed;
         if (!reopen)
@@ -426,6 +382,7 @@ export class EngineHost {
       } else if (!request.signal.aborted) {
         if (!accountChecked)
           live.account = requireSubscription(await live.engine.account(), live.accountId);
+        if (live.policyRevoked) throw new MemberEnginePolicyRefusal(true);
         if (!current())
           throw new EngineRefusal('engine-unavailable', 'This engine Session was released');
         if (request.signal.aborted) return outcome;
@@ -437,6 +394,7 @@ export class EngineHost {
           throw error;
         }
         if (live.workspaceMode !== mode) return this.#runTurn(request, steering, updates);
+        this.assertMemberEngineAllowed(request.botSlug);
         this.#options.requireAccountGrant?.(request.botSlug, live.accountId);
         if (role === 'orchestrator') this.#save('account', request.botSlug, engine, live.account);
         const priorReplies = continuation ? request.priorReplies?.() : undefined;
@@ -455,6 +413,9 @@ export class EngineHost {
             return request.execute(...args);
           },
           signal,
+          ...(live.cli?.env.broker === undefined
+            ? {}
+            : { cli: new EngineCliScope(live.dsh.session, signal) }),
         };
         live.turn = scope;
         this.#setState(
@@ -517,26 +478,31 @@ export class EngineHost {
           observeTarget();
           if (role === 'orchestrator')
             scope.steer = (text, requireAccess) => steering.steer(text, requireAccess);
-          const sending = live.engine.send(input, {
-            signal,
-            verbatimInput: continuation,
-            onInputAccepted: () => {
-              for (const update of prepared.updates) update.settle?.(true);
-            },
-            onEvent: (event) => {
-              observeTarget();
-              log.accept(event);
-              subagents.accept(event);
-              if (event.kind === 'text') outcome.text = event.text;
-              if (event.kind === 'tool-call') delete outcome.text;
-              if (event.kind === 'approval')
-                void this.#approve(live, scope, log, event, request.sessionId, signal);
-              if (event.kind === 'rate-limit') {
-                limitedNow = event.limited;
-                this.#accounts.record(engine, live.accountId, event);
-              }
-            },
-          });
+          const sending = live.engine
+            .send(input, {
+              signal,
+              verbatimInput: continuation,
+              onInputAccepted: () => {
+                for (const update of prepared.updates) update.settle?.(true);
+              },
+              onEvent: (raw) => {
+                scope.cli?.observe(raw);
+                const broker = live.cli?.env.broker;
+                const event = broker === undefined ? raw : redactEngineCliOutput(raw, broker);
+                observeTarget();
+                log.accept(event);
+                subagents.accept(event);
+                if (event.kind === 'text') outcome.text = event.text;
+                if (event.kind === 'tool-call') delete outcome.text;
+                if (event.kind === 'approval')
+                  void this.#approve(live, scope, log, event, request.sessionId, signal);
+                if (event.kind === 'rate-limit') {
+                  limitedNow = event.limited;
+                  this.#accounts.record(engine, live.accountId, event);
+                }
+              },
+            })
+            .finally(() => scope.cli?.close());
           const steered = await steering.duringTurn({
             sending,
             engine: live.engine,
@@ -544,7 +510,9 @@ export class EngineHost {
             stop,
             log,
           });
-          const end = steered.end;
+          const end = live.policyRevoked
+            ? { status: 'failed' as const, message: new MemberEnginePolicyRefusal().message }
+            : steered.end;
           if (steered.replacing) await Promise.allSettled(scope.pendingReplies);
           observeTarget();
           if (role === 'orchestrator')
@@ -557,7 +525,11 @@ export class EngineHost {
               steered.replacing &&
               end.status === 'interrupted' &&
               !live.engine.ended;
-            broken = live.seed !== undefined && end.status !== 'completed' && !interruptedForSteer;
+            broken =
+              !live.policyRevoked &&
+              live.seed !== undefined &&
+              end.status !== 'completed' &&
+              !interruptedForSteer;
             if (!broken) {
               this.store.rememberNativeSession(
                 request.sessionId,
@@ -573,6 +545,7 @@ export class EngineHost {
             broken = true;
             throw error;
           }
+          if (live.policyRevoked) throw new MemberEnginePolicyRefusal(true);
           if (steered.failure !== undefined) throw steered.failure.error;
           const last = live.dsh.session.snapshotEvents().at(-1);
           if (last !== undefined) outcome.endSeq = Number(last.seq);
@@ -584,12 +557,16 @@ export class EngineHost {
               throw new EngineRefusal('engine-failed', end.message);
           }
         } finally {
+          scope.cli?.close();
           await subagents.end({ status: 'interrupted' });
           if (!current()) steering.discard();
           if (live.turn === scope) live.turn = undefined;
           if (live.stop === stop) live.stop = undefined;
         }
       }
+    } catch (error) {
+      if (live.policyRevoked) throw new MemberEnginePolicyRefusal(true);
+      throw error;
     } finally {
       if (current() && live.running === running)
         this.#setState(
@@ -731,6 +708,7 @@ export class EngineHost {
     live.closing = true;
     clearTimeout(live.idleTimer);
     this.#live.delete(sessionId);
+    this.#sessionBots.delete(sessionId);
     this.#states.delete(sessionId);
     this.#options.observe?.(live.botSlug, sessionId, 'idle', this.#role(sessionId));
     this.#roles.delete(sessionId);
@@ -741,7 +719,7 @@ export class EngineHost {
       await live.engine.close().catch(() => undefined);
       await settlesWithin(live.running, grace);
     }
-    await Promise.allSettled([live.engine.close(), live.dsh.close()]);
+    await Promise.allSettled([live.engine.close(), live.dsh.close(), live.cli?.close()]);
   }
 
   async close(): Promise<void> {
@@ -834,6 +812,7 @@ export class EngineHost {
     const selectedAccount = this.#requireAccountGrant(botSlug, engineId, choice.accountId);
     const accountId = selectedAccount.id;
     this.#openingAccounts.set(sessionId, accountId);
+    this.#sessionBots.set(sessionId, botSlug);
     this.#roles.set(sessionId, request.role ?? 'orchestrator');
     this.#setState(
       sessionId,
@@ -842,6 +821,7 @@ export class EngineHost {
     );
     const holder: { live?: LiveEngineSession } = {};
     let grant: EngineGrant | undefined;
+    let cli: LiveEngineSession['cli'];
     let engine: EngineSession | undefined;
     let dsh: OpenedEngineDshSession | undefined;
     try {
@@ -897,27 +877,32 @@ export class EngineHost {
       };
       if (resume !== undefined && stored?.lastTurn !== undefined) {
         dsh ??= await openEngineDshSession(sessions, persistence, sessionId, sessionCwd);
-        const lastTurn = dsh.session
-          .snapshotEvents()
-          .findLast((event) => event.type === 'turn/start')?.data.turn;
-        if (lastTurn !== stored.lastTurn) {
-          resume = undefined;
-          const nativeContinuation =
-            request.continuingFromNativeRoute &&
-            releasedNative &&
-            lastTurn !== undefined &&
-            lastTurn > stored.lastTurn;
-          if (!nativeContinuation) recovery = await restore();
-        }
+        const disposition = engineCheckpointDisposition({
+          session: dsh.session,
+          lastEngineTurn: stored.lastTurn,
+          continuingFromNative:
+            request.continuingFromNativeRoute === true && releasedNative === true,
+        });
+        if (disposition !== 'resume') resume = undefined;
+        if (disposition === 'recover') recovery = await restore();
       }
       const gatewayEndpoint = { url: grant.url, token: grant.token };
+      cli = await this.#options.openCli?.({
+        engine: engineId,
+        sessionId,
+        role: request.role ?? 'orchestrator',
+        mode,
+        capture: (callId) => holder.live?.turn?.cli?.capture(callId),
+      });
       const contextSeed = () => holder.live?.seed;
       let opened: EngineSession;
+      this.#requireAccountGrant(botSlug, engineId, accountId);
       if (engineId === 'codex') {
         const options: CodexProcessOptions = {
           ...this.#accounts.codex(selectedAccount),
           cwd,
           gateway: gatewayEndpoint,
+          ...(cli === undefined ? {} : { cli: cli.env }),
         };
         const transport = (this.#options.openCodex ?? spawnCodexTransport)(options);
         opened = new CodexEngineSession(transport, {
@@ -933,7 +918,9 @@ export class EngineHost {
           instructions: request.instructions,
           contextSeed,
           gateway: gatewayEndpoint,
+          ...(cli === undefined ? {} : { cli: cli.env }),
           workspaceMode: mode,
+          requireStart: () => this.#requireAccountGrant(botSlug, engineId, accountId),
           ...(request.role === 'assignment' && mode === 'workspace-write'
             ? { permissionMode: 'acceptEdits' as const }
             : {}),
@@ -945,21 +932,27 @@ export class EngineHost {
       const started = opened;
       this.#cancels.set(sessionId, () => void started.close());
       if (this.#closed) throw new EngineRefusal('engine-unavailable', 'The Host is shutting down');
+      this.assertMemberEngineAllowed(botSlug);
       const account = await readEngineAccount(opened);
       const label = requireSubscription(account, accountId);
       this.#save('account', botSlug, opened.engine, label);
+      const start = (thread?: string) => {
+        this.#requireAccountGrant(botSlug, engineId, accountId);
+        return opened.start(thread);
+      };
       let nativeId: string;
       try {
-        nativeId = await opened.start(resume);
+        nativeId = await start(resume);
       } catch (error) {
         if (!(error instanceof EngineRefusal && error.code === 'engine-thread-gone')) throw error;
         resume = undefined;
         recovery = await restore();
-        nativeId = await opened.start();
+        nativeId = await start();
       }
       this.#save('model', botSlug, opened.engine, opened.model);
       dsh ??= await openEngineDshSession(sessions, persistence, sessionId, sessionCwd);
       if (this.#closed) throw new EngineRefusal('engine-unavailable', 'The Host is shutting down');
+      this.assertMemberEngineAllowed(botSlug);
       const live: LiveEngineSession = {
         botSlug,
         configuration: key,
@@ -969,6 +962,7 @@ export class EngineHost {
         account: label,
         accountId,
         grant,
+        ...(cli === undefined ? {} : { cli }),
         dsh,
         nativeId,
         seed:
@@ -991,9 +985,11 @@ export class EngineHost {
     } catch (error) {
       this.#cancels.delete(sessionId);
       grant?.revoke();
+      this.#sessionBots.delete(sessionId);
       this.#states.delete(sessionId);
       this.#options.observe?.(botSlug, sessionId, 'idle', this.#role(sessionId));
-      await Promise.allSettled([engine?.close(), dsh?.close()]);
+      await Promise.allSettled([engine?.close(), dsh?.close(), cli?.close()]);
+      this.assertMemberEngineAllowed(botSlug);
       throw error;
     }
   }

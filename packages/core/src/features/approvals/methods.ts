@@ -1,4 +1,8 @@
-import type { WireShellApprovalSuggestions } from '@botharness/host-protocol/wire';
+import type {
+  WireImConnectAccountResult,
+  WireShellApprovalSuggestions,
+} from '@botharness/host-protocol/wire';
+import { imConnectAccount } from './im-connect-account.js';
 import {
   checkShellPrefixPatterns,
   MAX_SHELL_PREFIX_PATTERNS,
@@ -114,6 +118,7 @@ export interface ApprovalsBridgeMethods {
     execution?: 'waiting-human' | 'waiting-capacity' | 'running' | 'settled' | 'needs-repair';
   }>;
   toolApprovalDecide(payload: unknown): Promise<BridgeResult<{ accepted: boolean }>>;
+  imConnectAccount(payload: unknown): Promise<BridgeResult<WireImConnectAccountResult>>;
   toolAutoRejectionOverride(
     payload: unknown,
   ): Promise<BridgeResult<{ accepted: true; channelId: string; messageId: string }>>;
@@ -271,6 +276,9 @@ export function createApprovalsBridgeMethods(
       : undefined;
   };
   return {
+    imConnectAccount(payload) {
+      return imConnectAccount(human, deps, payload, messagingCall);
+    },
     approvalRoute(payload) {
       const input = z
         .object({
@@ -762,14 +770,33 @@ export function createApprovalsBridgeMethods(
       const channel = { botSlug: asker };
       if (deps.channels.message(channelId, messageId)?.userQuestionRequest === undefined)
         return invalidInput('Unknown user question');
-      const accepted = await deps.userQuestions?.answer(
+      const result = await deps.userQuestions?.answer(
         channel.botSlug,
         messageId,
         answer as unknown as AskUserQuestionAnswer,
         human,
       );
-      if (accepted !== true)
+      if (result !== true) {
+        const status =
+          deps.userQuestions?.status(channel.botSlug, messageId, channelId) ?? 'expired';
+        if (status === 'expired')
+          return {
+            ok: false,
+            error: {
+              code: 'question-expired',
+              message: 'This question has expired. Ask the Bot again.',
+            },
+          };
+        if (result === 'retry' && status === 'pending')
+          return {
+            ok: false,
+            error: {
+              code: 'question-delivery-retry',
+              message: 'Could not send your answer. Try again.',
+            },
+          };
         return invalidInput('Question is no longer pending or answer is invalid');
+      }
       return { ok: true, value: { accepted: true } };
     },
   };

@@ -1,5 +1,5 @@
 import { type BridgeResult } from '../../kernel/method-utils.js';
-import { modelFailure } from '../../models/provider-bridge.js';
+import { modelFailure } from '../../engines/model-failure.js';
 import {
   engineAccountKey,
   type EngineId,
@@ -144,16 +144,26 @@ export function createModelRoutingHelpers(
       if (botGrants !== undefined) requireEngineAccountGrant(botGrants, id);
     }
   };
-  const requireEngineChoices = (choices: readonly EngineChoice[], slug?: string): void => {
+  const requireEngineChoices = (
+    choices: readonly EngineChoice[],
+    slug?: string,
+    allowBlockedEngines = false,
+  ): void => {
     if (choices.length > 0 && deps.localSubscriptionEngines === false)
       throw new EngineRefusal(
         'engine-unavailable',
         'Subscription Engines run only on a local Host',
       );
+    if (choices.length > 0 && slug !== undefined && !allowBlockedEngines)
+      deps.subscriptionEngines?.assertMemberEngineAllowed?.(slug);
     requireEngineChoiceGrants(choices, slug);
   };
   const requireGroupEngines = (id: string, slug?: string): void =>
-    requireEngineChoices(groupEngineChoices(id), slug);
+    requireEngineChoices(
+      groupEngineChoices(id),
+      slug,
+      (deps.routingGroups?.routes(id).length ?? 0) > 0,
+    );
   const validateGroupMembers = async (
     members: RoutingGroupMember[],
     previous: readonly RoutingGroupMember[] = [],

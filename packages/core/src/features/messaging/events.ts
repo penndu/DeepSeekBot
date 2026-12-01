@@ -8,7 +8,7 @@ import type { OutboundMessaging } from '../../messaging/outbound.js';
 import type { MessagingProcessing } from '../../messaging/typing.js';
 import type { DatabaseSync } from 'node:sqlite';
 import type { OperationalDatabaseModulePort } from '../../database/owner.js';
-import { requireSourceEffects } from '../../purge/fence.js';
+import { requireSourceEffects } from '../../database/source-fence.js';
 import type { PromptText } from '../../prompts/prompt-parts.js';
 import type { PromptLimits } from '../../prompts/prompt-limits.js';
 import type {

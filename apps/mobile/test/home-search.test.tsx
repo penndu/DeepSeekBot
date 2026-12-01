@@ -38,6 +38,9 @@ import {
 
 let channelHistory = channelNavigationHarness();
 
+vi.mock('../src/ui/chat/native-profile-tab-memory', () => ({
+  profileTabMemory: { remember: () => undefined },
+}));
 vi.mock('../src/ui/primitives/app-dialog', () => ({
   showActionMenu: (_title: string, actions: { text: string; onPress?: () => unknown }[]) =>
     menus.push(actions),
@@ -62,15 +65,6 @@ vi.mock('expo-secure-store', () => ({
 vi.mock('expo-quick-actions', () => ({ setItems: async () => undefined }));
 
 vi.mock('react-native-gesture-handler', () => import('./gesture-handler-shim'));
-
-vi.mock('../src/ui/shell/last-chat-swipe', () => ({
-  LastChatPreview: () => null,
-  LastChatSwipe: ({ enabled, children }: { enabled: boolean; children: ReactNode }) => (
-    <div data-testid="last-chat-swipe" data-enabled={String(enabled)}>
-      {children}
-    </div>
-  ),
-}));
 
 vi.mock('react-native-keyboard-controller', async () => import('./keyboard-controller-shim'));
 
@@ -177,6 +171,42 @@ async function home(): Promise<HTMLElement> {
   return host;
 }
 
+it('keeps the selected Computer Chats newest-first during a reconnect', async () => {
+  const originalChannels = roster.channels;
+  const oldGroup = originalChannels[0]!;
+  roster.channels = [oldGroup, { ...oldGroup, id: 'new-group', name: 'New group' }];
+  roster.activityChannels = roster.channels.map((channel, index) => ({
+    ...channel,
+    type: 'group',
+    createdAt: '2026-11-20T12:00:00.000Z',
+    updatedAt: `2026-11-${20 + index}T12:00:00.000Z`,
+  }));
+  roster.arrangement = { pins: [], hidden: [], sections: [], sectionOrder: [] };
+  roster.sorting = { sortMode: 'updated', sortModes: {} };
+  try {
+    conversationFilter.set(computerEnvironmentKey('h1'));
+    const view = await home();
+    const chatRows = () =>
+      [...view.querySelectorAll<HTMLElement>('[data-testid^="conversation-row-"]')].map(
+        (node) => node.dataset['testid'],
+      );
+    const connected = chatRows();
+    expect(connected.slice(0, 2)).toEqual([
+      'conversation-row-channel:new-group',
+      'conversation-row-channel:launch-team',
+    ]);
+    hostState.reconnecting = true;
+    await act(async () => root!.render(<HomeScreen />));
+    expect(chatRows()).toEqual(connected);
+    hostState.reconnecting = false;
+    await act(async () => root!.render(<HomeScreen />));
+    expect(chatRows()).toEqual(connected);
+  } finally {
+    roster.channels = originalChannels;
+    delete roster.activityChannels;
+  }
+});
+
 async function type(view: HTMLElement, text: string): Promise<void> {
   const open = view.querySelector<HTMLButtonElement>('[data-testid="search-button"]');
   if (open) await act(async () => open.click());
@@ -222,9 +252,9 @@ describe('Search in the Chats header', () => {
     expect(rows(view)).toHaveLength(3);
 
     await type(view, 'ＡＤ');
-    expect(rows(view)).toEqual(['Ada, Done, studio']);
+    expect(rows(view)).toEqual(['Ada, Done']);
     await act(async () =>
-      view.querySelector<HTMLButtonElement>('button[aria-label="Ada, Done, studio"]')!.click(),
+      view.querySelector<HTMLButtonElement>('button[aria-label="Ada, Done"]')!.click(),
     );
     expect(channelHistory.visible).toMatchObject({
       name: 'dm/[slug]',
@@ -232,10 +262,10 @@ describe('Search in the Chats header', () => {
     });
 
     await type(view, '小明');
-    expect(rows(view)).toEqual([`小明, ${t.noMessagesYet}, studio`]);
+    expect(rows(view)).toEqual([`小明, ${t.noMessagesYet}`]);
 
     await type(view, 'launch');
-    expect(rows(view)).toEqual([`Launch team, ${t.noMessagesYet}, studio`]);
+    expect(rows(view)).toEqual([`Launch team, ${t.noMessagesYet}`]);
     expect(view.textContent).toContain(t.noMessagesYet);
     await act(async () =>
       [...view.querySelectorAll('button')]
@@ -319,18 +349,6 @@ describe('Search in the Chats header', () => {
       vi.useRealTimers();
     }
   });
-  it('wraps the list in the last-chat swipe, off while searching', async () => {
-    const view = await home();
-    const swipe = () => view.querySelector<HTMLElement>('[data-testid="last-chat-swipe"]')!;
-    expect(swipe().dataset.enabled).toBe('true');
-    expect(swipe().querySelector('[data-testid="conversation-row-bot:ada"]')).not.toBeNull();
-    await type(view, 'ada');
-    expect(swipe().dataset.enabled).toBe('false');
-    await act(async () =>
-      view.querySelector<HTMLButtonElement>(`button[aria-label="${t.closeSearch}"]`)!.click(),
-    );
-    expect(swipe().dataset.enabled).toBe('true');
-  });
   it('closes search, clearing the query, from the button beside the field', async () => {
     const view = await home();
     expect(view.querySelector(`button[aria-label="${t.closeSearch}"]`)).toBeNull();
@@ -360,7 +378,7 @@ describe('Search in the Chats header', () => {
     )!;
     await act(async () => field.dispatchEvent(new FocusEvent('focusout', { bubbles: true })));
     expect(field.isConnected).toBe(true);
-    expect(rows(view)).toEqual(['Ada, Done, studio']);
+    expect(rows(view)).toEqual(['Ada, Done']);
     await type(view, '');
     await act(async () => field.dispatchEvent(new FocusEvent('focusout', { bubbles: true })));
     expect(view.querySelector(`textarea[aria-label="${t.searchPlaceholder}"]`)).toBeNull();
@@ -376,7 +394,7 @@ describe('Remote Host section and Pinned presentation', () => {
       view.querySelector('[data-testid="conversation-row-channel:launch-team"]'),
     ).not.toBeNull();
     await type(view, 'a');
-    expect(rows(view)[0]).toBe('Ada, Done, studio');
+    expect(rows(view)[0]).toBe('Ada, Done');
     expect(rows(view)[1]).toContain('Launch team');
     expect(view.querySelector('[data-testid="chat-section-pinned"]')).toBeNull();
   });

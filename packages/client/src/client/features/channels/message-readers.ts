@@ -1,3 +1,6 @@
+import { parseConnectorActionSummary } from '@botharness/host-protocol/connector-action';
+import { parseConnectorRequest } from '@botharness/host-client/shared/connector-request';
+import { readPrivateAccessNoticeDetails } from '@botharness/host-protocol/private-access-notice';
 import { parseAuthor } from '../../bridge-channel-author.js';
 import { parseApprovalCard } from '../approvals/bridge.js';
 
@@ -143,6 +146,8 @@ export function parseChannelMessage(value: unknown): ChannelMessage | undefined 
               : {}),
           }
         : undefined;
+    const connectorAction = parseConnectorActionSummary(request['connectorAction']);
+    const connectorRequest = parseConnectorRequest(request['connectorRequest']);
     const effects = parseToolEffects(request['effects']);
     const review = asRecord(request['approvalReview']);
     let approvalReview: import('../../bridge.js').ToolApprovalReview | undefined;
@@ -177,6 +182,8 @@ export function parseChannelMessage(value: unknown): ChannelMessage | undefined 
       cwd: request['cwd'],
       input: request['input'],
       ...(botCreatePreview === undefined ? {} : { botCreatePreview }),
+      ...(connectorRequest === undefined ? {} : { connectorRequest }),
+      ...(connectorAction === undefined ? {} : { connectorAction }),
     };
   }
   let userQuestionRequest: ChannelMessage['userQuestionRequest'];
@@ -266,6 +273,8 @@ export function parseChannelMessage(value: unknown): ChannelMessage | undefined 
   let turnStop: ChannelMessage['turnStop'];
   let managementGrant: ChannelMessage['managementGrant'];
   let modelSwitch: ChannelMessage['modelSwitch'];
+  let privateAccessNotice: true | undefined;
+  let noticeDetails: ReturnType<typeof readPrivateAccessNoticeDetails>;
   let toolAutoApproval: ChannelMessage['toolAutoApproval'];
   let toolAutoApprovalPause: ChannelMessage['toolAutoApprovalPause'];
   let voiceCallRecord: ChannelMessage['voiceCallRecord'];
@@ -392,6 +401,10 @@ export function parseChannelMessage(value: unknown): ChannelMessage | undefined 
         ? { botSlug: stop['botSlug'] }
         : {}),
     };
+  } else if (record['privateAccessNotice'] !== undefined) {
+    if (author.kind !== 'system' || record['privateAccessNotice'] !== true) return undefined;
+    privateAccessNotice = true;
+    noticeDetails = readPrivateAccessNoticeDetails(record['privateAccessNoticeDetails']);
   } else if (author.kind === 'system' && asRecord(record['onboardingWelcome'])?.['version'] !== 1) {
     return undefined;
   }
@@ -694,6 +707,13 @@ export function parseChannelMessage(value: unknown): ChannelMessage | undefined 
       };
     }
   }
+  const rawPrivateInput = record['privateInputRequest'];
+  let privateInputRequest: ChannelMessage['privateInputRequest'];
+  if (rawPrivateInput !== undefined && !isMaskedRequest(rawPrivateInput)) {
+    if (author.kind !== 'bot') return undefined;
+    privateInputRequest = parsePrivateInputCard(rawPrivateInput);
+    if (privateInputRequest === undefined) return undefined;
+  }
   const quotes = parseMessageQuotes(record['quotes']);
   if (quotes === false) return undefined;
   const rawPreview = record['replyToPreview'];
@@ -887,6 +907,8 @@ export function parseChannelMessage(value: unknown): ChannelMessage | undefined 
     ...(memberDeparture === undefined ? {} : { memberDeparture }),
     ...(turnStop === undefined ? {} : { turnStop }),
     ...(modelSwitch === undefined ? {} : { modelSwitch }),
+    ...(privateAccessNotice === undefined ? {} : { privateAccessNotice }),
+    ...(noticeDetails === undefined ? {} : { privateAccessNoticeDetails: noticeDetails }),
     ...(managementGrant === undefined ? {} : { managementGrant }),
     ...(voiceCallRecord === undefined ? {} : { voiceCallRecord }),
     ...(toolAutoApproval === undefined ? {} : { toolAutoApproval }),
@@ -895,12 +917,7 @@ export function parseChannelMessage(value: unknown): ChannelMessage | undefined 
     ...(approval === undefined ? {} : { approval }),
     ...(sessionFailure === undefined ? {} : { sessionFailure }),
     ...(toolApprovalDecision === undefined ? {} : { toolApprovalDecision }),
-    ...(record['privateInputRequest'] === undefined ||
-    isMaskedRequest(record['privateInputRequest'])
-      ? {}
-      : {
-          privateInputRequest: parsePrivateInputCard(record['privateInputRequest']),
-        }),
+    ...(privateInputRequest === undefined ? {} : { privateInputRequest }),
     ...(userQuestionRequest === undefined ? {} : { userQuestionRequest }),
     ...(userQuestionResolution === undefined ? {} : { userQuestionResolution }),
     ...(isTakeoverRequestCard(record['takeoverRequest']) && author.kind === 'bot'

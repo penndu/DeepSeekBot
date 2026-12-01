@@ -68,7 +68,9 @@ export const Pressable = (props: Props) =>
       'data-rest-style':
         typeof props['style'] === 'function'
           ? JSON.stringify(props['style']({ pressed: false }))
-          : undefined,
+          : props['style'] === undefined
+            ? undefined
+            : JSON.stringify(StyleSheet.flatten(props['style'])),
       'data-pressed-style':
         typeof props['style'] === 'function'
           ? JSON.stringify(props['style']({ pressed: true }))

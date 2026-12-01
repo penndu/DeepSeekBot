@@ -12,7 +12,9 @@ import {
 } from '../../turn-continuation.js';
 import { autoContinueSeconds } from '@botharness/host-client/shared/turn-continuation';
 import { MessageFeedbackDialog } from '../../message-feedback.js';
+import { ENGINE_MEMBER_UNISOLATED } from '../../member-engine-policy.js';
 import { useMessageHost } from '../../message-host.js';
+import { useTeamMode } from '../../team-state.js';
 import { BridgeAudio } from '../../bridge-audio.js';
 import { BridgeFile } from '../../bridge-file.js';
 import { BridgeVideo } from '../../bridge-video.js';
@@ -158,6 +160,7 @@ const REFUSAL_TEXT: Record<string, readonly [BotHarnessKey, BotHarnessKey?]> = {
   ],
   BOT_UNAVAILABLE: ['failure.refused.bot'],
   'model-not-allowed': ['failure.refused.modelNotAllowed', 'failure.refused.modelNotAllowedHint'],
+  [ENGINE_MEMBER_UNISOLATED]: ['failure.refused.memberEngine', 'failure.refused.memberEngineHint'],
   SESSION_OWNER_MISSING: ['failure.refused.owner', 'failure.refused.ownerHint'],
   SESSION_REFUSED: ['failure.refused.generic'],
   HOST_INCOMPATIBLE: ['failure.hostIncompatible', 'failure.hostIncompatibleHint'],
@@ -240,7 +243,15 @@ function SessionFailureNotice({
   const canRecover = maintenance.available;
   const recover = maintenance.run;
   const title = nativeChatT?.('message.turnError') ?? t('failure.title');
-  const refusalHint = failure.code === undefined ? undefined : REFUSAL_TEXT[failure.code]?.[1];
+  const memberEngine = failure.code === ENGINE_MEMBER_UNISOLATED;
+  const teamOwner =
+    useTeamMode(memberEngine ? actions?.teamCall : undefined)?.viewer.kind === 'owner';
+  const refusalHint =
+    failure.code === undefined
+      ? undefined
+      : memberEngine && teamOwner
+        ? 'failure.refused.memberEngineOwnerHint'
+        : REFUSAL_TEXT[failure.code]?.[1];
   const needsModels =
     host === undefined &&
     ['AUTH', 'MISSING_CREDENTIAL', 'INVALID_CREDENTIAL', 'QUOTA'].includes(failure.code ?? '');
@@ -438,6 +449,7 @@ export function ChannelMessageBody({
   const perf = footer.hidden.includes('avg-perf') ? undefined : messagePerfView(message);
   const format =
     message.format ?? (message.author.kind === 'human' && !humanMarkdown ? 'text' : 'markdown');
+  if (message.unavailable) return <div className="bh-bubble-body">{t('message.unavailable')}</div>;
   if (message.contentPurged) return <div className="bh-bubble-body">{t('purge.purged')}</div>;
   if (requestCard !== undefined)
     return (

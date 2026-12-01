@@ -2,12 +2,13 @@ export { IM_OPTIONS } from '../kernel/cli-option-spec.js';
 import { setTimeout as delay } from 'node:timers/promises';
 import type { BotCreateCliIo } from './bot-create-cli.js';
 import { CliLiveError } from './cli-live-error.js';
+import { isQqAuthorizationCommand, runQqAuthorization } from './cli-im-qq.js';
 
 export const IM_COMMANDS = [
   { command: 'im-apps', description: 'list live Provider IM application authorization flows' },
   {
     command: 'im-authorize',
-    description: 'start IM application authorization for feishu or weixin',
+    description: 'start IM application authorization for feishu, weixin or qq',
   },
   { command: 'im-credentials', description: 'submit IM application credentials from JSON stdin' },
   { command: 'im-verify', description: 'submit an IM application verification code from stdin' },
@@ -85,7 +86,7 @@ export async function prepareImAuthorization(
   }
   const target = rest[0]?.trim() ?? '';
   if (command === 'im-authorize') {
-    if (!['feishu', 'weixin'].includes(target)) usage('Choose feishu or weixin.');
+    if (!['feishu', 'weixin', 'qq'].includes(target)) usage('Choose feishu, weixin or qq.');
   } else if (count === 1 && !/^[A-Za-z0-9_-]{1,128}$/u.test(target)) {
     usage('Use the attemptId returned by im-authorize.');
   }
@@ -202,6 +203,8 @@ export async function runImAuthorization(
   rpc: Rpc,
   signal: AbortSignal,
 ): Promise<unknown> {
+  if (isQqAuthorizationCommand(operation.command, operation.target))
+    return runQqAuthorization(operation, rpc, signal);
   if (operation.command === 'im-apps' || operation.command === 'im-authorize') {
     const apps = record(await rpc('messagingApps', {}));
     if (!Array.isArray(apps['setups'])) invalidResponse();

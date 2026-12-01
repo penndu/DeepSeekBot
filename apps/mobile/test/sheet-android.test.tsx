@@ -56,6 +56,7 @@ vi.mock('@expo/ui/jetpack-compose', () => ({
 vi.mock('../src/ui/design/theme', () => ({
   useDesignTheme: () => ({
     scheme: 'light',
+    seed: '#3466db',
     touch: 48,
     color: { accent: 'seed', fg: 'ink' },
     layer: { sheet: { fill: 'sheet-surface' } },

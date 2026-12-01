@@ -1,7 +1,18 @@
 import * as stylex from '@stylexjs/stylex';
 
 import { dimension } from './dimensions.stylex.js';
-import { accent, ink, layer, radius, size, space, state, style, type } from './tobs.stylex.js';
+import {
+  accent,
+  ink,
+  layer,
+  radius,
+  size,
+  space,
+  state,
+  status,
+  style,
+  type,
+} from './tobs.stylex.js';
 
 export const CHANNEL_LIST_AVATAR_SIZE = Number.parseInt(size.rowMedium, 10);
 
@@ -13,6 +24,10 @@ export const rosterStyles = stylex.create({
     gap: space.x3,
   },
   railUnpinned: { marginBlockStart: space.x4 },
+  railWarning: {
+    backgroundColor: status.warningTint,
+    color: { default: status.warningInk, ':hover': status.warningInk },
+  },
   railRow: {
     position: 'relative',
     width: size.rowMedium,

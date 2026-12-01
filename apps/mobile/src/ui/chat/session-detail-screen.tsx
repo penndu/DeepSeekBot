@@ -1,6 +1,7 @@
+import type { HostSessionProject } from '@botharness/host-protocol/host-sessions';
 import { Stack, useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router';
 import { useCallback, useMemo, useRef, useState, type ReactNode } from 'react';
-import { Platform, Pressable, View } from 'react-native';
+import { Platform, View } from 'react-native';
 import Animated from 'react-native-reanimated';
 import { stopSession } from '@botharness/host-client/bot-control';
 import { archiveHostSession, stopHostSession } from '@botharness/host-client/host-sessions';
@@ -13,6 +14,7 @@ import {
   sessionOwner,
   setSessionArchived,
 } from '@botharness/host-client/session-detail';
+import { Pressable } from '../primitives/press';
 import { useHostSession, useHostSnapshot } from '../../host/host-session';
 import { useHostLook } from '../../host/native-host-look';
 import { shownHostName } from '@botharness/host-client/ui/design/host-look';
@@ -76,12 +78,14 @@ function SessionHeader({
   title,
   pending = false,
   cwd,
+  project,
   menu,
   onHeight,
 }: {
   title: string;
   pending?: boolean;
   cwd?: string | undefined;
+  project?: HostSessionProject | undefined;
   menu?: ChatHeaderMenu | undefined;
   onHeight(height: number): void;
 }) {
@@ -97,7 +101,12 @@ function SessionHeader({
   const place =
     saved == null
       ? undefined
-      : sessionPlace({ hostIcon: look.icon, hostName: shownHostName(look, saved.hostName), cwd });
+      : sessionPlace({
+          hostIcon: look.icon,
+          hostName: shownHostName(look, saved.hostName),
+          cwd,
+          project,
+        });
   const compose =
     inSessions && canCreateNativeSession(saved)
       ? () =>
@@ -750,6 +759,7 @@ export function SessionDetailBody({
         title={sessionTitle}
         pending={header.pending}
         cwd={transcript?.cwd}
+        project={transcript?.project}
         menu={menu}
         onHeight={setMeasuredHeaderHeight}
       />

@@ -152,7 +152,7 @@ describe('M7 Bot principal and participant authority', () => {
     const manager = f.team.roles.create(owner, 'Channel manager', ['channels.manageAll']).role;
     f.team.roles.set(owner, alice.humanId, ['member', manager.roleId]);
     const group = f.channels.createGroup(owner, { name: 'Announcements', members: ['alice-bot'] });
-    f.team.channelAccess.addMember(owner, group.id, alice.humanId);
+    f.team.channelAccess.visibilitySet(owner, group.id, { kind: 'public' });
     f.team.channelAccess.policySet(owner, group.id, {
       ...f.team.channelAccess.view(owner, group.id).policy,
       everyone: { ...f.team.channelAccess.view(owner, group.id).policy.everyone, post: 'deny' },

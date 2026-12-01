@@ -10,7 +10,7 @@ vi.mock('react-native-reanimated', () => ({
   runOnJS: (fn: unknown) => fn,
 }));
 
-const { historyDistance } = await import('../src/ui/chat/history-chrome');
+const { historyDistance, historyScroll } = await import('../src/ui/chat/history-chrome');
 const { chromeScroll, chromeShown } = await import('../src/ui/shell/tab-chrome');
 
 const frame = { contentSize: { height: 3000 }, layoutMeasurement: { height: 800 } };
@@ -57,4 +57,20 @@ it('hides while reading toward older messages and returns toward the latest on b
 it('ignores jitter below the threshold and shows again at the latest message', () => {
   expect(drive([2200, 2000, 2005, 1998], false)).toBe(true);
   expect(drive([0, 300, 1], true)).toBe(false);
+});
+
+it('does not read the room freed by the Composer as a scroll', () => {
+  const hidden = historyScroll(historyScroll(chromeShown, 300, 2200, false), 500, 2200, false);
+  expect(hidden.hidden).toBe(true);
+  const lowered = historyScroll(hidden, 436, 2136, true);
+  expect(lowered.hidden).toBe(true);
+  expect(historyScroll(lowered, 430, 2136, false).hidden).toBe(true);
+  const shown = historyScroll(lowered, 330, 2136, false);
+  expect(shown.hidden).toBe(false);
+  expect(historyScroll(shown, 394, 2200, true).hidden).toBe(false);
+});
+
+it('shows the chrome when a resize lands on the latest message', () => {
+  const hidden = historyScroll(historyScroll(chromeShown, 300, 2200, false), 500, 2200, false);
+  expect(historyScroll(hidden, 0, 2136, true).hidden).toBe(false);
 });

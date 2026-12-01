@@ -15,6 +15,7 @@ import { BROWSER_NOTIFICATION_COMMANDS } from './cli-browser-notifications.js';
 import { CLIENT_SETTINGS_COMMANDS } from './cli-client-settings.js';
 import { FEEDBACK_COMMANDS } from './cli-feedback.js';
 import { DIAGNOSTIC_LOG_COMMANDS } from './cli-diagnostic-logs.js';
+import { DATABASE_CHECK_COMMAND } from './cli-database-check.js';
 import { DOCTOR_COMMANDS } from './cli-doctor.js';
 import { BUG_REPORT_COMMANDS } from './cli-bug-report.js';
 import { APPEARANCE_COMMANDS } from './cli-appearance.js';
@@ -40,6 +41,9 @@ import { VOICE_COMMANDS } from './cli-voice.js';
 import { CALL_COMMANDS } from './cli-call.js';
 import { SKILL_COMMANDS } from './cli-skills.js';
 import { STORAGE_COMMANDS } from './cli-storage.js';
+import { BOT_OVERRIDE_COMMANDS } from './cli-bot-overrides.js';
+import { SETTINGS_CATALOG_COMMANDS } from './cli-settings-catalog.js';
+import { HOST_PREFERENCE_COMMANDS } from './cli-host-preferences.js';
 import { IDLE_COMPACTION_COMMANDS } from './cli-idle-compaction.js';
 import { BOT_MODE_COMMANDS } from './cli-bot-modes.js';
 import { CONNECT_COMMANDS } from './cli-connect.js';
@@ -61,6 +65,7 @@ export const LIVE_COMMANDS = [
   },
   ...FEEDBACK_COMMANDS,
   ...DIAGNOSTIC_LOG_COMMANDS,
+  DATABASE_CHECK_COMMAND,
   ...DOCTOR_COMMANDS,
   ...BUG_REPORT_COMMANDS,
   ...WINDOW_ZOOM_COMMANDS,
@@ -101,6 +106,9 @@ export const LIVE_COMMANDS = [
   ...VOICE_COMMANDS,
   ...CALL_COMMANDS,
   ...CALL_TIMELINE_COMMANDS,
+  ...HOST_PREFERENCE_COMMANDS,
+  ...BOT_OVERRIDE_COMMANDS,
+  ...SETTINGS_CATALOG_COMMANDS,
   ...IDLE_COMPACTION_COMMANDS,
   ...BOT_MODE_COMMANDS,
   ...STORAGE_COMMANDS,
@@ -202,6 +210,9 @@ export const LIVE_COMMANDS = [
     command: 'settings-set',
     description: 'patch one live Host settings namespace with JSON from stdin',
   },
+  { command: 'private-folders', description: 'list Host private folders and isolation status' },
+  { command: 'private-folder-add', description: 'add an existing absolute private folder' },
+  { command: 'private-folder-remove', description: 'remove a Host private folder' },
   {
     command: 'workspace-create',
     description: 'register an absolute folder as a Host workspace',
@@ -223,6 +234,11 @@ export const LIVE_COMMANDS = [
     description: 'remove a token IM app from the Provider',
   },
   { command: 'im-bind', description: 'bind a connected IM app to a Bot' },
+  {
+    command: 'im-setup-account',
+    description:
+      'list or select accounts on an Owner IM setup card; --confirm moves the account from its current Bot',
+  },
   { command: 'im-unbind', description: 'unbind an IM app from a Bot' },
   {
     command: 'im-reconnect',
@@ -231,6 +247,10 @@ export const LIVE_COMMANDS = [
   {
     command: 'im-status',
     description: "read a Bot's IM apps and bindings with reception state",
+  },
+  {
+    command: 'im-connections',
+    description: 'list every Bot IM app binding with reception state (Host Owner)',
   },
   {
     command: 'channel-connect',

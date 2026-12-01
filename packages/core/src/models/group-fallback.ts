@@ -1,6 +1,6 @@
 import type { TurnTargetSwitchReason } from '@botharness/host-protocol/turn-target';
 import { engineAccountKey } from '@botharness/host-protocol/subscription-engine';
-import { EngineRefusal, type EngineId } from '../engines/engine-session.js';
+import type { EngineId, EngineRefusal } from '../engines/engine-session.js';
 import { createMemoryFallbackOverrides, type FallbackOverrideStore } from './fallback-overrides.js';
 import type { ModelRoute, PersonaBotModelPlan } from './presets.js';
 import type { RestingRoute, RestReason, RouteRests } from './route-rest.js';
@@ -70,20 +70,6 @@ export function routingTargetRestKey(target: RoutingTarget): string {
     : JSON.stringify(['route', target.route.provider, target.route.model]);
 }
 
-export function unavailableRoutingEngine(error: unknown): boolean {
-  return (
-    error instanceof EngineRefusal &&
-    [
-      'engine-not-installed',
-      'engine-account-not-found',
-      'engine-signed-out',
-      'engine-not-subscription',
-      'unknown-model',
-      'unknown-effort',
-    ].includes(error.code)
-  );
-}
-
 function groupSwitchReason(rests: readonly RestingRoute[]) {
   const reason = rests.find((rest) => rest.reason === 'quota')?.reason ?? rests[0]?.reason;
   return reason === undefined ? {} : { switchReason: reason };
@@ -96,6 +82,7 @@ export function createGroupFallback(options: {
   routes(groupId: string): ModelRoute[];
   engines?: {
     targets(groupId: string): RoutingTarget[];
+    memberEngineFailure?(botSlug: string): EngineRefusal | undefined;
     allowed(botSlug: string, target: Extract<RoutingTarget, { kind: 'engine' }>): boolean;
     limit(engine: EngineId, accountId?: string): Omit<SubscriptionRest, 'engine'> | undefined;
   };
@@ -155,10 +142,16 @@ export function createGroupFallback(options: {
     if (engines === undefined) return undefined;
     const targets = targetsOf(groupId);
     if (!targets.some((target) => target.kind === 'engine')) return undefined;
+    const memberEngineFailure = engines.memberEngineFailure?.(botSlug);
     const permitted = new Set(
-      targets.filter((target) => target.kind === 'engine' && engines.allowed(botSlug, target)),
+      memberEngineFailure === undefined
+        ? targets.filter((target) => target.kind === 'engine' && engines.allowed(botSlug, target))
+        : [],
     );
-    if (options.allowsGroup?.(botSlug, groupId) === false) return { kind: 'unavailable' };
+    if (options.allowsGroup?.(botSlug, groupId) === false) {
+      if (memberEngineFailure !== undefined) throw memberEngineFailure;
+      return { kind: 'unavailable' };
+    }
     const rests: RestingRoute[] = [];
     let unavailable = false;
     let subscription: SubscriptionRest | undefined;
@@ -207,6 +200,7 @@ export function createGroupFallback(options: {
         };
       unavailable = true;
     }
+    if (memberEngineFailure !== undefined) throw memberEngineFailure;
     return !unavailable && rests.length > 0
       ? {
           kind: 'exhausted',

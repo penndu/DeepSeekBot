@@ -182,8 +182,8 @@ export function createPrivateRelay({ directory, bootstrap, hostKeys = () => new 
     socket.send(text);
     return true;
   };
-  const refuse = (socket) =>
-    socket.end('HTTP/1.1 403 Forbidden\r\nConnection: close\r\nContent-Length: 0\r\n\r\n');
+  const refuse = (socket, status = '403 Forbidden') =>
+    socket.end(`HTTP/1.1 ${status}\r\nConnection: close\r\nContent-Length: 0\r\n\r\n`);
   server.on('upgrade', (request, socket, head) => {
     const hosting = request.url === '/host';
     const phone = request.url === '/botharness-device/channel';
@@ -204,12 +204,10 @@ export function createPrivateRelay({ directory, bootstrap, hostKeys = () => new 
     const token = hosting ? bearer(request) : admission?.token;
     const name = find(hosting ? 'owner' : 'phone', token);
     const runtime = name && live.get(name);
-    if (
-      !name ||
-      (hosting && runtime?.control) ||
-      (phone && (runtime?.control?.readyState !== WebSocket.OPEN || runtime.phones.size >= PHONES))
-    )
-      return refuse(socket);
+    if (!name || (hosting && runtime?.control)) return refuse(socket);
+    if (phone && runtime?.control?.readyState !== WebSocket.OPEN)
+      return refuse(socket, '503 Service Unavailable');
+    if (phone && runtime.phones.size >= PHONES) return refuse(socket, '429 Too Many Requests');
     if (admission?.protocol) request.headers['sec-websocket-protocol'] = admission.protocol;
     delete request.headers.authorization;
     delete request.headers['x-botharness-admission'];

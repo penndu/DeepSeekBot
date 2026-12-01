@@ -1,7 +1,7 @@
 import { hasIrreversibleExternalEffect, toolEffects } from '../workspaces/tool-effects.js';
 import { createChannelActionTool } from './channel-action-tool.js';
 import { executeNativeTool } from './native-agent-compat.js';
-import { PRIVATE_INPUT_TOOLS } from '../credentials/tool-contract.js';
+import { PRIVATE_INPUT_TOOLS } from '../kernel/private-input-tools.js';
 import { createBotMessageTool } from './bot-message-tool.js';
 import { agentFeatureContext } from './agent-feature-context.js';
 import type { FeatureToolPlacement, FeatureToolRegistrar } from '../kernel/feature-contribution.js';
@@ -28,6 +28,7 @@ type OrchestratorToolsContext = Pick<
   DshBotAgentAdapterState,
   | 'assignmentGroups'
   | 'assignmentModes'
+  | 'botMessageDiagnostics'
   | 'drafts'
   | 'engineChannels'
   | 'featureContributions'
@@ -142,6 +143,8 @@ export function orchestratorTools(
         const active = adapter.runs.get(run.sessionId);
         if (active?.role === 'orchestrator') (active.dmMessageIds ??= []).push(messageId);
       },
+      undefined,
+      adapter.botMessageDiagnostics,
     ),
   );
   registerPlacedFeatureTools('before-assignment-tools');
@@ -299,11 +302,22 @@ export function directTools(adapter: DirectToolsContext): DirectBotToolSpec[] {
     ...directToolDefinitions(adapter, CATALOG_RUN),
     ...(adapter.subagentTools?.(CATALOG_RUN.bot.slug) ?? []),
     ...privateTools.values(),
-  ].map((tool) => ({
-    name: tool.name,
-    description: tool.description,
-    inputSchema: tool.parameters,
-  }));
+  ]
+    .map<DirectBotToolSpec>((tool) => ({
+      name: tool.name,
+      description: tool.description,
+      inputSchema: tool.parameters,
+    }))
+    .concat(adapter.featureContributions.flatMap((feature) => feature.directTools ?? []));
+}
+
+export function isNativeDirectTool(
+  adapter: Pick<DirectToolsContext, 'featureContributions'>,
+  name: string,
+): boolean {
+  return adapter.featureContributions.some((feature) =>
+    feature.directTools?.some((tool) => tool.name === name),
+  );
 }
 
 export async function runDirectTool(
@@ -322,7 +336,7 @@ export async function runDirectTool(
     (adapter.subagentTools !== undefined && isBotSubagentModelTool(name))
       ? name
       : directToolDefinitions(adapter, run).find((entry) => entry.name === name);
-  if (tool === undefined)
+  if (tool === undefined && !isNativeDirectTool(adapter, name))
     throw new DirectBotToolError('tool-not-direct', `${name} cannot run outside a Bot turn`);
   if (adapter.runs.has(run.sessionId)) throw new Error('Direct run session is already active');
   adapter.runs.set(run.sessionId, { role: 'orchestrator', run, direct: true });
@@ -362,6 +376,7 @@ export async function runDirectTool(
         );
       value = result.value;
     } else if (
+      tool === undefined ||
       hasIrreversibleExternalEffect(toolEffects(name, args)) ||
       toolEffects(name, args)?.authority === 'management'
     ) {
@@ -371,6 +386,11 @@ export async function runDirectTool(
         signal,
       );
       signal.throwIfAborted();
+      if (tool === undefined && handle.agent.ctx.tools.get(name, handle.agent) === undefined)
+        throw new DirectBotToolError(
+          'tool-not-direct',
+          'This tool is unavailable to the Bot. Check its current grants.',
+        );
       const result = await executeNativeTool(handle.agent.ctx, {
         callId: ToolCallId(run.sessionId),
         name,

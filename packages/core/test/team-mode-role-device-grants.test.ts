@@ -16,6 +16,32 @@ class NativeProviderKeys extends TypertRemoteService {
   }
 }
 
+class NativeHostSettings extends TypertRemoteService {
+  constructor(ctx: Context) {
+    super(ctx, 'nativeHostSettings', { namespace: 'settings' });
+  }
+  update() {
+    return { revision: 1 };
+  }
+  mutate() {
+    return { revision: 2 };
+  }
+}
+
+Object.defineProperty(
+  NativeHostSettings.prototype,
+  '@deepseek-ai/dsh-typert-protocol/remote-methods',
+  {
+    value: {
+      version: 1,
+      methods: [
+        { method: 'update', invocation: { kind: 'direct' } },
+        { method: 'mutate', invocation: { kind: 'direct' } },
+      ],
+    },
+  },
+);
+
 Object.defineProperty(
   NativeProviderKeys.prototype,
   '@deepseek-ai/dsh-typert-protocol/remote-methods',
@@ -104,6 +130,21 @@ describe('M3 Host Roles and devices', { timeout: 60_000 }, () => {
         f.gateway.invoke({ namespace: 'settings', method: 'describe', args: {}, peer }),
       ).rejects.toMatchObject({ code: 'remote-access/denied' });
     }
+  });
+
+  it('refuses member writes to the shared native Host settings', async () => {
+    const f = await actors();
+    new NativeHostSettings(f.ctx);
+    const ownerPeer = new Peer(f.ctx, { principal: { kind: 'owner' } });
+    const patch = {};
+    await expect(
+      f.gateway.invoke({ namespace: 'settings', method: 'update', args: patch, peer: ownerPeer }),
+    ).resolves.toEqual({ revision: 1 });
+    for (const method of ['update', 'mutate'])
+      await expect(
+        f.gateway.invoke({ namespace: 'settings', method, args: patch, peer: f.bobLogin.peer }),
+        method,
+      ).rejects.toMatchObject({ code: 'remote-access/denied' });
   });
 
   it('lists only the target grants, marks the authenticated grant, and revokes its Peer immediately', async () => {

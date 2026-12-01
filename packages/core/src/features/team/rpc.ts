@@ -1,4 +1,5 @@
 import type { ChannelBotChange } from '@botharness/host-protocol/channel-bots';
+import type { RoleBotScope } from '@botharness/host-protocol/team-roles';
 import { unwrap, unwrapAsync } from '../../kernel/rpc-result.js';
 import type { PrivateKind } from '../../team-policy/private-content.js';
 import type { SpaceAudience } from '../../workspaces/spaces.js';
@@ -125,8 +126,20 @@ export function teamMode(methods: TeamBridgeMethods) {
   return unwrapAsync(methods.teamMode({}));
 }
 
+export function teamMemberEnginePolicySet(methods: TeamBridgeMethods, allowed: boolean) {
+  return unwrapAsync(methods.teamMemberEnginePolicySet({ allowed }));
+}
+
 export function teamModeSet(methods: TeamBridgeMethods, enabled: boolean) {
   return unwrapAsync(methods.teamModeSet({ enabled }));
+}
+
+export function teamMemberSettingsSet(
+  methods: TeamBridgeMethods,
+  inviteLifetimeMinutes?: number,
+  defaultRoleId?: string,
+) {
+  return unwrapAsync(methods.teamMemberSettingsSet({ inviteLifetimeMinutes, defaultRoleId }));
 }
 
 export function ownerPasswordSignIn(methods: TeamBridgeMethods) {
@@ -365,6 +378,34 @@ export function channelPublicSet(
 }
 
 export const teamServiceRpc = {
+  channelWorkbenchDirectory() {
+    return unwrapAsync(this.methods.channelWorkbenchDirectory({}));
+  },
+
+  botAccessDirectory() {
+    return unwrapAsync(this.methods.botAccessDirectory({}));
+  },
+
+  botAccessRoles(slug: string) {
+    return unwrapAsync(this.methods.botAccessRoles({ slug }));
+  },
+
+  roleChannels(roleId: string) {
+    return unwrapAsync(this.methods.roleChannels({ roleId }));
+  },
+
+  botInternalMembers(slug: string) {
+    return unwrapAsync(this.methods.botInternalMembers({ slug }));
+  },
+
+  roleBotScope(roleId: string) {
+    return unwrapAsync(this.methods.roleBotScope({ roleId }));
+  },
+
+  roleBotScopeSet(roleId: string, expectedRevision: number, scope: RoleBotScope) {
+    return unwrapAsync(this.methods.roleBotScopeSet({ roleId, expectedRevision, scope }));
+  },
+
   spaceAudienceDirectory() {
     return spaceAudienceDirectory(this.methods);
   },
@@ -458,8 +499,16 @@ export const teamServiceRpc = {
     return teamMode(this.methods);
   },
 
+  teamMemberEnginePolicySet(allowed: boolean) {
+    return teamMemberEnginePolicySet(this.methods, allowed);
+  },
+
   teamModeSet(enabled: boolean) {
     return teamModeSet(this.methods, enabled);
+  },
+
+  teamMemberSettingsSet(inviteLifetimeMinutes?: number, defaultRoleId?: string) {
+    return teamMemberSettingsSet(this.methods, inviteLifetimeMinutes, defaultRoleId);
   },
 
   ownerPasswordSignIn() {

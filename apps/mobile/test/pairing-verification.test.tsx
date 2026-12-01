@@ -1,18 +1,19 @@
 // @vitest-environment jsdom
-import { act, type ReactNode } from 'react';
+import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, expect, it, vi } from 'vitest';
 import { channelNavigationHarness } from './channel-navigation-harness';
 const history = channelNavigationHarness(true);
 
 vi.mock('react-native', () => import('./react-native-shim'));
+vi.mock('react-native-safe-area-context', () => ({
+  useSafeAreaInsets: () => ({ top: 0, right: 0, bottom: 0, left: 0 }),
+}));
 vi.mock('expo-constants', () => ({ default: { deviceName: 'Test phone' } }));
 vi.mock('expo-clipboard', () => ({ setStringAsync: vi.fn(async () => true) }));
 vi.mock('expo-haptics', () => import('./expo-haptics-shim'));
 vi.mock('../src/ui/primitives/row-icon', () => ({ RowIcon: () => null }));
-vi.mock('@expo/ui', () => ({
-  Host: ({ children }: { children: ReactNode }) => <div>{children}</div>,
-  Column: ({ children }: { children: ReactNode }) => <div>{children}</div>,
+vi.mock('../src/ui/primitives/button', () => ({
   Button: ({ label, testID, onPress }: { label: string; testID: string; onPress(): void }) => (
     <button data-testid={testID} onClick={onPress}>
       {label}

@@ -1,9 +1,20 @@
 import { readFileSync, statSync } from 'node:fs';
 import { resolve } from 'node:path';
-import { inspectProfileBackup, restoreProfileBackup, PROFILE_BACKUP_LIMITS } from './package.js';
+import {
+  inspectProfileBackup,
+  type restoreProfileBackup,
+  PROFILE_BACKUP_LIMITS,
+} from './package.js';
 import { ProfileBackupError } from './files.js';
 
-export async function runProfileRestoreCli(argv: readonly string[]): Promise<void> {
+export async function runProfileRestoreCli(
+  restoreBackup: (
+    archive: Buffer,
+    destination: string,
+    options: { signal: AbortSignal },
+  ) => ReturnType<typeof restoreProfileBackup>,
+  argv: readonly string[],
+): Promise<void> {
   const [action, ...args] = argv;
   const options = new Map<string, string>();
   for (let index = 0; index < args.length; index += 2) {
@@ -45,7 +56,7 @@ export async function runProfileRestoreCli(argv: readonly string[]): Promise<voi
     } else {
       if (!options.has('--new-home'))
         throw new Error('Restore requires --new-home pointing to a directory that does not exist');
-      const receipt = await restoreProfileBackup(archive, resolve(options.get('--new-home')!), {
+      const receipt = await restoreBackup(archive, resolve(options.get('--new-home')!), {
         signal: controller.signal,
       });
       process.stdout.write(

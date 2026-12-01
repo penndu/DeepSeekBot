@@ -1,5 +1,5 @@
 import { Icon } from './ds/icon.js';
-import { Button } from './ds/button.js';
+import { ExitIcon } from './exit-icon.js';
 import { useRef, useState, useSyncExternalStore, type ReactElement } from 'react';
 import * as stylex from '@stylexjs/stylex';
 
@@ -10,10 +10,11 @@ import {
   relationshipEnrollmentPending,
 } from './remote-hosts.js';
 import { useRemoteHosts } from './host-tabs.js';
+import { EnvironmentReconnect } from './environment-reconnect-progress.js';
 import { useThisHost } from './this-host.js';
 import { useHostLook, useHostName } from './host-looks.js';
 import { HostGlyph } from './host-glyph.js';
-import { openHostSettings } from './environment-settings-source.js';
+import { openConnectionHost, openHostSettings } from './environment-settings-source.js';
 import { ConnectionsDialog } from './connections-dialog.js';
 import { ChannelSidebarIcon } from './channel-sidebar-icon.js';
 import { Select } from './ds/select.js';
@@ -29,12 +30,12 @@ import { environmentUnread } from './environment-activity.js';
 import { WORKSPACE_CHANNELS } from './workspace-context.js';
 import { memberPage } from './member-page.js';
 import { memberStatus } from './environment-member.js';
-import { ConfirmDialog, FormDialog } from './ds/form-dialog.js';
+import { FormDialog } from './ds/form-dialog.js';
 import { TextField } from './ds/field.js';
 import { TeamSignInDialog } from './team-sign-in-dialog.js';
 import type { TeamSignInTarget } from '@botharness/host-client/team-sign-in';
 import type { SavedHost } from '@botharness/host-client/hosts';
-import type { ConnectionState } from '@botharness/host-client/client';
+import { isHostReconnecting, type ConnectionState } from '@botharness/host-client/client-contract';
 import { teamHttpsRoute } from '@botharness/host-protocol/team-invitation';
 
 export const ENVIRONMENT_PANEL = 'environments';
@@ -49,16 +50,20 @@ export function EnvironmentOffline({
   const snapshot = useRemoteHosts();
   const remote = snapshot.hosts.find(({ host }) => host.hostId === hostId);
   if (!remote || remote.snapshot.connection.status === 'connected') return null;
+  const hasRoster = remote.snapshot.roster !== undefined;
+  const action = (
+    <EnvironmentReconnect
+      connection={remote.snapshot.connection}
+      hasRoster={hasRoster}
+      onRetry={() => remoteHosts().client(hostId)?.retryNow('manual_retry')}
+      variant="ghost"
+      t={t}
+    />
+  );
+  if (isHostReconnecting(remote.snapshot.connection, hasRoster)) return action;
   return (
     <div role="status" {...stylex.props(styles.status)}>
-      {t('environment.offline')}{' '}
-      <Button
-        size="sm"
-        variant="ghost"
-        onClick={() => remoteHosts().client(hostId)?.retryNow('manual_retry')}
-      >
-        {t('environment.reconnect')}
-      </Button>
+      {t('environment.offline')} {action}
     </div>
   );
 }
@@ -155,6 +160,7 @@ function EnvironmentRow({
   onManage,
   reconnect = false,
   account,
+  remove,
   t,
 }: {
   id: string;
@@ -166,6 +172,7 @@ function EnvironmentRow({
   onManage: () => void;
   reconnect?: boolean;
   account?: MemberActions | undefined;
+  remove?: 'remove' | 'sign-out' | undefined;
   t: BotHarnessTranslate;
 }): ReactElement {
   const look = useHostLook(hostId);
@@ -193,9 +200,27 @@ function EnvironmentRow({
       : [
           ...(account.signInAgain === undefined
             ? []
-            : [{ id: 'sign-in-again', label: t('environment.signInAgain') }]),
-          { id: 'switch-account', label: t('environment.switchAccount') },
-          { id: 'sign-out', label: t('environment.signOut'), danger: true },
+            : [
+                {
+                  id: 'sign-in-again',
+                  label: t('environment.signInAgain'),
+                  icon: <Icon name="user-check" size={16} />,
+                },
+              ]),
+          {
+            id: 'switch-account',
+            label: t('environment.switchAccount'),
+            icon: <Icon name="users" size={16} />,
+          },
+        ]),
+    ...(remove === undefined
+      ? []
+      : [
+          {
+            id: 'remove',
+            label: t(remove === 'sign-out' ? 'environment.signOutMenu' : 'environment.removeMenu'),
+            icon: remove === 'sign-out' ? <ExitIcon size={16} /> : <Icon name="trash" size={16} />,
+          },
         ]),
   ];
   const closeMenu = (): void => {
@@ -207,7 +232,7 @@ function EnvironmentRow({
     if (action === 'reconnect') remoteHosts().client(id)?.retryNow('manual_retry');
     if (action === 'sign-in-again') account?.signInAgain?.();
     if (action === 'switch-account') account?.switchAccount();
-    if (action === 'sign-out') account?.signOut();
+    if (action === 'remove') openConnectionHost(id);
   };
   return (
     <div
@@ -408,7 +433,6 @@ interface MemberActions {
   signInRequired: boolean;
   signInAgain?: (() => void) | undefined;
   switchAccount(): void;
-  signOut(): void;
 }
 
 function memberRoute(host: SavedHost): string | undefined {
@@ -423,7 +447,6 @@ function OwnerEnvironmentPanel({ t }: { t: BotHarnessTranslate }): ReactElement 
     username: string;
     error?: string;
   }>();
-  const [signingOut, setSigningOut] = useState<SavedHost>();
   const actions = (host: SavedHost, connection: ConnectionState): MemberActions | undefined => {
     const route = memberRoute(host);
     if (host.member === undefined || route === undefined) return undefined;
@@ -433,7 +456,6 @@ function OwnerEnvironmentPanel({ t }: { t: BotHarnessTranslate }): ReactElement 
       signInAgain:
         username === '' ? undefined : () => setTeam({ kind: 'address', route, username }),
       switchAccount: () => setSwitching({ route, username: '' }),
-      signOut: () => setSigningOut(host),
     };
   };
   const local = useThisHost();
@@ -486,6 +508,7 @@ function OwnerEnvironmentPanel({ t }: { t: BotHarnessTranslate }): ReactElement 
             }
             reconnect={remote.snapshot.connection.status !== 'connected'}
             account={actions(remote.host, remote.snapshot.connection)}
+            remove={remote.host.member === undefined ? 'remove' : 'sign-out'}
             selected={snapshot.tab === remote.host.hostId}
             status={
               memberStatus(remote.host, remote.snapshot.connection, t) ??
@@ -562,19 +585,6 @@ function OwnerEnvironmentPanel({ t }: { t: BotHarnessTranslate }): ReactElement 
             initialFocus
           />
         </FormDialog>
-      )}
-      {signingOut === undefined ? null : (
-        <ConfirmDialog
-          title={t('environment.signOut.title', { name: signingOut.hostName })}
-          description={t('environment.signOut.description')}
-          labels={{ close: t('common.close'), cancel: t('common.cancel') }}
-          confirmLabel={t('environment.signOut')}
-          onCancel={() => setSigningOut(undefined)}
-          onConfirm={() => {
-            void remoteHosts().remove(signingOut.hostId);
-            setSigningOut(undefined);
-          }}
-        />
       )}
     </div>
   );

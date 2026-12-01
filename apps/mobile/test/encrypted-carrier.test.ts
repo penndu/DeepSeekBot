@@ -5,6 +5,63 @@ import { decideApproval } from '@botharness/host-client/requests';
 import { redeemPairing } from '@botharness/host-client/pairing';
 import { encryptedCarrier } from '@botharness/host-client/encrypted-carrier';
 import { parsePairingLink } from '@botharness/host-client/pairing';
+import { PRIVATE_RELAY_V3 } from '@botharness/host-protocol/private-relay';
+
+it.each([
+  [403, true, 'refused', undefined],
+  [403, false, 'unreachable', 'refused'],
+  [429, false, 'unreachable', undefined],
+  [503, false, 'unreachable', 'computer-offline'],
+] as const)(
+  'handles a saved v3 pairing rejected with HTTP %i (confirmed: %s) as %s',
+  async (status, confirmed, expected, reason) => {
+    const origin = 'https://private.example';
+    const openSocket = vi.fn<import('@botharness/host-protocol/carrier').HostCarrier['openSocket']>(
+      (_url, events) => {
+        queueMicrotask(() => events.closed(`Expected HTTP 101 response but was '${status}'`));
+        return { send: vi.fn(), close: vi.fn() };
+      },
+    );
+    const client = createHostClient({
+      hostId: 'host',
+      routes: [origin],
+      credential: 'a'.repeat(22) + '.' + 'b'.repeat(43),
+      encryption: {
+        protocol: 'connect-noise-xk-v1',
+        hostKey: '11'.repeat(32),
+        deviceKey: '22'.repeat(32),
+        privateRelay: { origin, token: '33'.repeat(32), protocol: PRIVATE_RELAY_V3 },
+      },
+      carrier: {
+        request: vi.fn(async () => ({
+          status: confirmed ? 403 : 404,
+          text: async () => (confirmed ? '{"code":"private-relay-admission-refused"}' : ''),
+        })),
+        openSocket,
+      },
+      backoff: () => 60_000,
+    });
+    client.start();
+    try {
+      await vi.waitFor(() =>
+        expect(client.getSnapshot().connection).toMatchObject({ status: expected }),
+      );
+      expect(await client.testRoute!(origin)).toBe(false);
+      expect(client.getSnapshot().routes).toEqual([
+        { url: origin, status: expected, ...(reason ? { reason } : {}) },
+      ]);
+      if (expected === 'refused') {
+        expect(client.getSnapshot().connection).toMatchObject({ code: 'device-unknown' });
+        client.retryNow();
+        expect(client.getSnapshot().connection.status).toBe('refused');
+      } else {
+        expect(client.getSnapshot().connection).toMatchObject({ retryDelay: 60_000 });
+      }
+    } finally {
+      client.stop();
+    }
+  },
+);
 
 it('accepts only a pinned single-loopback SSH v2 pairing without legacy fallback', () => {
   const payload = {
@@ -466,7 +523,7 @@ it('names why the first handshake frame could not be sent', async () => {
     },
   });
   await expect(socket.ready).rejects.toThrow('channel-handshake-failed:channel-frame-invalid');
-  expect(closed).toHaveBeenCalledWith('channel-handshake-failed:channel-frame-invalid');
+  expect(closed).toHaveBeenCalledWith('channel-handshake-failed:channel-frame-invalid', true);
 });
 
 it('updates same-route admission on the next encrypted dial and never carries its header to a public route', async () => {
@@ -523,4 +580,79 @@ it('updates same-route admission on the next encrypted dial and never carries it
   } finally {
     client.stop();
   }
+});
+
+it.each([
+  ['answers', 'revoked'],
+  ['drops the channel after the request', 'unconfirmed'],
+  ['cannot take the request', 'unreachable'],
+  ['refuses the channel', 'unreachable'],
+] as const)('reports an unpair when the relay %s as %s', async (relay, outcome) => {
+  const hostKey = randomBytes(32);
+  let dials = 0;
+  let admitted = false;
+  const raw = {
+    request: vi.fn(async () => {
+      throw new Error('offline');
+    }),
+    openSocket(_url: string, events: import('@botharness/host-protocol/carrier').HostSocketEvents) {
+      dials += 1;
+      if (relay === 'refuses the channel' || dials > 1) {
+        queueMicrotask(() => events.closed('http-403'));
+        return { send: () => {}, close: () => {} };
+      }
+      const peer = new ConnectChannel({
+        role: 'responder',
+        hostId: 'host',
+        staticKey: hostKey,
+        ephemeralKey: randomBytes(32),
+        hostKey: noisePublicKey(hostKey),
+      });
+      const reply = (value: unknown) => {
+        for (const frame of peer.send(JSON.stringify(value)))
+          queueMicrotask(() => events.message(frame));
+      };
+      queueMicrotask(events.open);
+      return {
+        send(wire: string) {
+          if (admitted && relay === 'cannot take the request') throw new Error('not open');
+          const result = peer.receive(wire);
+          if (result.reply) queueMicrotask(() => events.message(result.reply!));
+          if (!result.message) return;
+          const value = JSON.parse(result.message);
+          if (value.type === 'admit') {
+            admitted = true;
+            reply({ type: 'admitted' });
+          } else if (value.type === 'request' && relay === 'answers')
+            reply({
+              type: 'response',
+              id: value.id,
+              status: 200,
+              body: btoa(JSON.stringify({ revoked: true })),
+            });
+          else if (value.type === 'request') queueMicrotask(() => events.closed('closed'));
+        },
+        close: () => peer.close(),
+      };
+    },
+  };
+  const origin = 'https://relay.example.com';
+  expect(
+    await revokePairing({
+      host: {
+        hostId: 'host',
+        hostName: 'Host',
+        deviceId: 'device',
+        credential: 'device.' + 'a'.repeat(64),
+        routes: [origin],
+        encryption: {
+          protocol: 'connect-noise-xk-v1' as const,
+          hostKey: Buffer.from(noisePublicKey(hostKey)).toString('hex'),
+          deviceKey: randomBytes(32).toString('hex'),
+          privateRelay: { origin, token: 'b'.repeat(64) },
+        },
+      },
+      carrier: raw,
+    }),
+  ).toBe(outcome);
 });

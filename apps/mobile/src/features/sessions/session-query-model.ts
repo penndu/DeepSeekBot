@@ -1,4 +1,5 @@
-import { HOST_COLOR_IDS, type HostColorId } from '@botharness/host-client/ui/design/host-look';
+import type { HostColorId } from '@botharness/host-client/ui/design/host-look';
+import { assignFolderColorNames } from '@botharness/host-client/ui/design/folder-look';
 import type {
   HostSessionRow,
   HostSessionSourceOption,
@@ -46,35 +47,6 @@ export function mergeSessionSources(
   });
 }
 
-const LATIN = /^[\p{Script=Latin}\p{Nd}]/u;
-
-export function folderMonogram(name: string | undefined): string {
-  const text = (name ?? '').trim();
-  if (text === '') return '·';
-  const first = [...text][0]!;
-  if (!LATIN.test(first)) return first;
-  const words = text.split(/[\s._\-/]+|(?<=\p{Ll})(?=\p{Lu})/u).filter((word) => word !== '');
-  const letters =
-    words.length > 1 ? [...words[0]!][0]! + [...words[1]!][0]! : [...text].slice(0, 2).join('');
-  return letters.toUpperCase();
-}
-
-export const FOLDER_COLOR_IDS = HOST_COLOR_IDS.filter((id) => id !== 'graphite');
-const FOLDER_COLOR_STEP = 4;
-
-function fnv1a(text: string): number {
-  let hash = 0x811c9dc5;
-  for (const char of text) {
-    hash ^= char.codePointAt(0) ?? 0;
-    hash = Math.imul(hash, 0x01000193) >>> 0;
-  }
-  return hash;
-}
-
-export function folderColor(name: string | undefined): HostColorId {
-  return FOLDER_COLOR_IDS[fnv1a(name ?? '') % FOLDER_COLOR_IDS.length]!;
-}
-
 export function folderColorKey(hostId: string, folderName: string | undefined): string {
   return `${hostId}\u0000${folderName ?? ''}`;
 }
@@ -89,18 +61,9 @@ export function assignFolderColors(
     names.add(folderName);
     byHost.set(hostId, names);
   }
-  const count = FOLDER_COLOR_IDS.length;
   const colors = new Map<string, HostColorId>();
-  for (const [hostId, names] of byHost) {
-    const used = new Set<number>();
-    for (const name of [...names].sort()) {
-      let index = fnv1a(name) % count;
-      if (used.size < count)
-        for (let probe = 0; probe < count && used.has(index); probe += 1)
-          index = (index + FOLDER_COLOR_STEP) % count;
-      used.add(index);
-      colors.set(folderColorKey(hostId, name), FOLDER_COLOR_IDS[index]!);
-    }
-  }
+  for (const [hostId, names] of byHost)
+    for (const [name, color] of assignFolderColorNames(names))
+      colors.set(folderColorKey(hostId, name), color);
   return colors;
 }

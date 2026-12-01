@@ -5,7 +5,7 @@ import { SessionId } from '@deepseek-ai/dsh-session';
 import type { SessionQueryEngine } from '@deepseek-ai/dsh-session-query';
 import type { ToolCallKind } from '@deepseek-ai/dsh-tools';
 
-import { PRIVATE_INPUT_TOOLS } from '../credentials/tool-contract.js';
+import { PRIVATE_INPUT_TOOLS } from '../kernel/private-input-tools.js';
 import type { DshSessionEvent } from '../sessions/source.js';
 import {
   inboundEnvelopeBody,
@@ -13,7 +13,7 @@ import {
   sessionTitleFromBody,
   type InboundEnvelope,
   parseInboundEnvelope,
-} from './inbound-envelope.js';
+} from '../prompts/inbound-envelope.js';
 import { isPublicToolDetail, isSessionActivityName } from '../state/tool-activity.js';
 import { sessionDirectBody } from './session-direct-message.js';
 import {

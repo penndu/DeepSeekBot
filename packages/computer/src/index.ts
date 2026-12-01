@@ -1,5 +1,5 @@
 import type {} from '../../core/src/channels/resource-events.js';
-import { coalesce } from '../../core/src/runtime/coalesce.js';
+import { coalesce } from '../../core/src/kernel/coalesce.js';
 import { openComputerPermissionSettings } from './permission-settings.js';
 import ComputerUseRegistry from './native-registry.js';
 import { createDeviceApprovalScope } from '../../core/src/workspaces/device-approval.js';
@@ -53,6 +53,7 @@ import { createCuaDriver } from './tool/driver.js';
 import { createLocalCuaDriver } from './tool/local-driver.js';
 import { openCurrentDesktop } from './tool/local-display.js';
 import { detectTailnetAddress } from '../../core/src/devices/routes.js';
+import { injectViewerAdmission } from '../../core/src/http/viewer-admission.js';
 import { createSelkiesWebRtc } from '../../core/src/http/selkies-webrtc.js';
 import { createLocalComputerProvider } from './providers/local.js';
 import { createWaylandDesktop } from './providers/wayland.js';
@@ -92,7 +93,6 @@ interface HostConnectionLike {
       readonly fetch: (request: Request) => Promise<Response>;
     }): () => Promise<void>;
   };
-  readonly requestRejection: (request: { readonly headers: Headers }) => number | undefined;
 }
 
 interface HostWebServerLike {
@@ -221,6 +221,7 @@ export function apply(ctx: Context, config: ComputerRuntimeConfig): void {
       const driver = createCuaDriver({
         runner,
         containerName: config.containerName,
+        onPreparationChanged: onStatusChanged,
         onEvent: (detail) => diagnostics.record('lifecycle', `target=container ${detail}`),
       });
       return { provider, driver };
@@ -503,6 +504,7 @@ export function apply(ctx: Context, config: ComputerRuntimeConfig): void {
       log,
       toolProvider,
       target,
+      desktopPreparation: () => driver.desktopPreparation?.(),
       resolveExportDir,
       onStart(language) {
         requestedLanguage =
@@ -881,23 +883,21 @@ export function apply(ctx: Context, config: ComputerRuntimeConfig): void {
     );
   });
 
-  ctx.inject(['connection', 'webServer'], (viewerCtx) => {
+  injectViewerAdmission(ctx, (viewerCtx, rejectionFor) => {
     let webServer: HostWebServerLike | undefined;
-    let connection: HostConnectionLike | undefined;
     try {
       webServer = (viewerCtx as unknown as { webServer?: HostWebServerLike }).webServer;
-      connection = (viewerCtx as unknown as { connection?: HostConnectionLike }).connection;
     } catch (error) {
       log(`viewer registration failed: ${String(error)}`);
       return;
     }
-    if (webServer === undefined || connection === undefined) {
-      log('viewer registration skipped: connection or webServer service is missing');
+    if (webServer === undefined) {
+      log('viewer registration skipped: webServer service is missing');
       return;
     }
     const proxy = new ViewerProxy({ prefix: VIEWER_PREFIX, upstream: () => service.upstream() });
 
-    ctx.effect(
+    viewerCtx.effect(
       () =>
         webServer.register({
           kind: 'prefix',
@@ -913,7 +913,7 @@ export function apply(ctx: Context, config: ComputerRuntimeConfig): void {
               if (Array.isArray(value)) for (const item of value) requestHeaders.append(key, item);
               else if (value !== undefined) requestHeaders.set(key, value);
             }
-            const rejection = connection.requestRejection({ headers: requestHeaders });
+            const rejection = rejectionFor(requestHeaders);
             if (rejection !== undefined) {
               nodeResponse.writeHead(rejection);
               nodeResponse.end();
@@ -945,14 +945,14 @@ export function apply(ctx: Context, config: ComputerRuntimeConfig): void {
     );
 
     if (webServer.registerUpgrade !== undefined) {
-      ctx.effect(
+      viewerCtx.effect(
         () =>
           webServer.registerUpgrade?.({
             path: '/api/computer/webrtc/signaling',
             handler: (request, socket, head) => {
-              const rejection = connection.requestRejection({
-                headers: new Headers(request.headers as Record<string, string>),
-              });
+              const rejection = rejectionFor(
+                new Headers(request.headers as Record<string, string>),
+              );
               if (rejection !== undefined) {
                 socket.destroy();
                 return;
@@ -966,14 +966,12 @@ export function apply(ctx: Context, config: ComputerRuntimeConfig): void {
         'botharness-computer: WebRTC signaling',
       );
       for (const socketPath of viewerUpgradePaths(VIEWER_PREFIX)) {
-        ctx.effect(
+        viewerCtx.effect(
           () =>
             webServer.registerUpgrade?.({
               path: socketPath,
               handler: (request, socket, head) => {
-                const rejection = connection.requestRejection({
-                  headers: request.headers as unknown as Headers,
-                });
+                const rejection = rejectionFor(request.headers);
                 if (rejection !== undefined) {
                   socket.destroy();
                   return;

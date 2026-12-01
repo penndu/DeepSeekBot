@@ -35,7 +35,6 @@ import type { useConversationMessageState } from './conversation-message-actions
 import type { useConversationRowRendering } from './conversation-rows';
 import type { useConversationDraft } from './conversation-composition';
 import type { useConversationTimelineRows } from './conversation-timeline';
-import type { ConversationPresentation } from './conversation-screen';
 
 export function useConversationProfile({
   focused,
@@ -48,7 +47,6 @@ export function useConversationProfile({
   setProfileOpen,
   prepareProfile,
   stackRoot,
-  closePresentation,
   source,
   messageState,
   rowRendering,
@@ -63,7 +61,6 @@ export function useConversationProfile({
   setProfileOpen: Dispatch<SetStateAction<boolean>>;
   prepareProfile: () => void;
   stackRoot: boolean;
-  closePresentation: ConversationPresentation['onClose'] | undefined;
   source: ReturnType<typeof useConversationSource>;
   messageState: Pick<
     ReturnType<typeof useConversationMessageState>,
@@ -94,9 +91,10 @@ export function useConversationProfile({
   const hostRefused = host.connection.status === 'refused';
   const hostRefusal = host.connection.status === 'refused' ? host.connection.code : undefined;
   const presence = useConnectionPresence(
-    host.connection.status,
+    host.connection,
     snapshot.status === 'interrupted',
     host.disruptedSince,
+    host.roster !== undefined,
   );
   const connectionLabel = presence.label;
   const missing =
@@ -106,7 +104,7 @@ export function useConversationProfile({
   useLayoutEffect(() => {
     if (missingGroup && focused) Keyboard.dismiss();
   }, [missingGroup, focused]);
-  const backToChats = () => (closePresentation ? closePresentation() : router.dismissTo('/'));
+  const backToChats = () => router.dismissTo('/');
   const profileTravel = useSharedValue(0);
   const canGoBack = !stackRoot && router.canGoBack();
   const botDmName =

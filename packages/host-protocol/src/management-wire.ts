@@ -81,6 +81,7 @@ export interface WireAssignmentAccessPreset {
 }
 
 export interface WireWorkspaceGrant {
+  overridesPrivateFolder?: true;
   id: string;
   botSlug: string;
   workspaceId: string;
@@ -186,13 +187,21 @@ export interface WireProfileActivity extends Omit<
   }[];
 }
 
+export interface WireMemberEnginePolicy {
+  allowed: boolean;
+  applies: boolean;
+  blocked: boolean;
+}
+
 export interface WireTeamMode {
+  memberEnginePolicy?: WireMemberEnginePolicy;
   isolation: 'trial' | 'enforced';
   confinement?: {
     enforcement: 'full' | 'partial' | 'unavailable';
     filesystem: boolean;
     network: boolean;
     missing: string[];
+    probeFailed?: true;
   };
   enabled: boolean;
   privateAccessNotice?: true;
@@ -201,6 +210,7 @@ export interface WireTeamMode {
   ownerPasswordSet: boolean;
   insecureHttpAllowed: boolean;
   memberUrls: string[];
+  memberSettings?: import('./team-member-settings.js').TeamMemberSettings;
   viewer: {
     humanId: string;
     kind: 'owner' | 'member';
@@ -239,6 +249,7 @@ export interface WireBotDeletionPreview {
     grants: string[];
     identities: string[];
     channels: string[];
+    dmChannelsToArchive?: string[];
   };
   deletion?: WireBotDeletion;
 }

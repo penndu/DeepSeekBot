@@ -12,3 +12,10 @@ export function belowMinimum(version: string | undefined, minimum: string): bool
     compareVersions(version, minimum) < 0
   );
 }
+
+export function appVersionHeader(input: Record<string, unknown>): Record<string, string> {
+  const version = input['appVersion'];
+  return typeof version === 'string' && version.length <= 32 && /^[0-9A-Za-z.+-]+$/u.test(version)
+    ? { [APP_VERSION_HEADER]: version }
+    : {};
+}

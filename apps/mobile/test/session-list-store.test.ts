@@ -120,6 +120,20 @@ it('has nothing stored before the first sync', async () => {
 
 it('drops a Session list cached by an app that did not keep folder looks, so it is read again', async () => {
   const connection = nodeSqlConnection();
+  const old = await openLocalStore(connection, LOCAL_STORE_MIGRATIONS.slice(0, -2));
+  await replaceSessionList(old, {
+    sessions: [row('cached')],
+    sources: [{ kind: 'native' }],
+    cursor: { epoch: 'e1', seq: 4 },
+  });
+  expect(await readSessionList(old)).toBeDefined();
+  const upgraded = await openLocalStore(connection, LOCAL_STORE_MIGRATIONS.slice(0, -1));
+  opened.push(upgraded);
+  expect(await readSessionList(upgraded)).toBeUndefined();
+});
+
+it('drops a Session list cached by an app that did not keep git projects, so it is read again', async () => {
+  const connection = nodeSqlConnection();
   const old = await openLocalStore(connection, LOCAL_STORE_MIGRATIONS.slice(0, -1));
   await replaceSessionList(old, {
     sessions: [row('cached')],

@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest';
 
 import { DEFAULT_PROMPT_TEXT, defaultPromptText } from '../src/prompts/prompt-parts.js';
-import { hostWorkContext, onlyActiveGrant } from '../src/runtime/dsh-bot-agent-adapter.js';
+import { hostWorkContext } from '../src/runtime/dsh-bot-agent-adapter.js';
+import { onlyActiveGrant } from '../src/features/assignments/tools.js';
 import { orchestratorPromptSections } from './fixtures/orchestrator-prompt.js';
 
 const coordination = defaultPromptText('coordination');
@@ -30,6 +31,13 @@ describe('Orchestrator coordination prompt', () => {
     expect(role).toContain(
       'Only when you cannot continue without its next report in this turn, use wait_for_assignment',
     );
+  });
+
+  it('installs Skills only through the CLI, never by writing Skill files', () => {
+    expect(role).toContain(
+      'Never write Skill files into your Memory yourself; an install only counts through deepseekbot skills add.',
+    );
+    expect(role).toContain('--review <reviewId> --confirm');
   });
 
   it('accepts results from the report instead of redoing the work', () => {

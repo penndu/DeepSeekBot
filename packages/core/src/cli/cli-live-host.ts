@@ -1,4 +1,6 @@
+import { WORKSPACE_CLI_TICKET } from '../kernel/workspace-cli.js';
 import { isLanAddress } from '@botharness/host-protocol/lan-address';
+import { parseFeedbackFailure } from '@botharness/host-protocol/feedback-failure';
 import { randomUUID } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import type { BotCreateCliIo } from './bot-create-cli.js';
@@ -74,7 +76,11 @@ export async function connectLiveHost(values: LiveValues, io: BotCreateCliIo, si
         );
   const request = async (url: URL, init: RequestInit = {}): Promise<Response> => {
     try {
-      return await fetch(url, { ...init, signal, redirect: 'manual' });
+      const ticket = io.env[WORKSPACE_CLI_TICKET];
+      const headers = new Headers(init.headers);
+      if (ticket !== undefined && url.origin === base.origin)
+        headers.set('x-botharness-cli-authority', ticket);
+      return await fetch(url, { ...init, headers, signal, redirect: 'manual' });
     } catch {
       throw new CliLiveError(
         'host-unreachable',
@@ -135,17 +141,25 @@ export async function connectLiveHost(values: LiveValues, io: BotCreateCliIo, si
       failure.details = { route: scrub(details['route']) };
     if (typeof details['sessionId'] === 'string')
       failure.details = { ...failure.details, sessionId: scrub(details['sessionId']) };
-    const { path, spaceId } = details;
-    if (typeof path === 'string' || typeof spaceId === 'string')
+    const { path, spaceId, botSlug } = details;
+    if (typeof path === 'string' || typeof spaceId === 'string' || typeof botSlug === 'string')
       failure.details = {
         ...failure.details,
         ...(typeof path === 'string' ? { path: scrub(path) } : {}),
         ...(typeof spaceId === 'string' ? { spaceId: scrub(spaceId) } : {}),
+        ...(typeof botSlug === 'string' ? { botSlug: scrub(botSlug) } : {}),
       };
     return failure;
   };
   const rpc = async <T>(method: string, args: Record<string, unknown>): Promise<T> => {
     const name = method.includes('/') ? method : `botharness/${method}`;
+    const ticket = io.env[WORKSPACE_CLI_TICKET];
+    if (
+      ticket !== undefined &&
+      !name.startsWith('dsh-im/') &&
+      name !== 'botharness/workspaceCliInvoke'
+    )
+      return rpc<T>('workspaceCliInvoke', { ticket, method: name, args });
     if (values.as !== undefined) {
       const [namespace, memberMethod, extra] = name.split('/');
       if (!namespace || !memberMethod || extra)
@@ -233,6 +247,22 @@ export async function connectLiveHost(values: LiveValues, io: BotCreateCliIo, si
       detail = record(JSON.parse(new TextDecoder().decode(bytes)));
     } catch {
       detail = { error: new TextDecoder().decode(bytes).slice(0, 200) };
+    }
+    if (path === '/api/botharness/message-feedback/submit') {
+      const failure = parseFeedbackFailure(detail);
+      if (failure) {
+        const message = {
+          network: 'Could not reach the feedback service. Check the network and try again.',
+          timeout: 'The feedback service timed out. Try again later.',
+          auth: 'The feedback service denied access. Check your sign-in and try again.',
+          'receiver-error':
+            'The feedback service could not accept the submission. Try again later.',
+        }[failure.reason];
+        const error = new CliLiveError('feedback-failed', message);
+        error.details = failure;
+        error.status = status;
+        throw error;
+      }
     }
     const nested = record(detail['error']);
     const code =

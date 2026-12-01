@@ -5,11 +5,13 @@ import { isAbsolute, join, relative, resolve } from 'node:path';
 import { HOST_COLOR_IDS, HOST_SYMBOL_IDS } from '@botharness/host-client/ui/design/host-look';
 import type {
   HostSessionFolderLook,
+  HostSessionProject,
   WorkspaceLook,
   WorkspaceLookIcon,
 } from '@botharness/host-protocol/host-sessions';
 
 import type { OperationalDatabaseModulePort } from '../database/owner.js';
+import { createSessionProjects, type SessionProjects } from './project-identity.js';
 
 export const WORKSPACE_FAVICON_PATH = '/api/botharness/workspace-favicon';
 
@@ -173,9 +175,16 @@ export interface WorkspaceLooks {
   set(path: string, look: WorkspaceLook): WorkspaceLook;
   clear(path: string): boolean;
   folderLooks(paths: readonly string[]): Promise<Map<string, HostSessionFolderLook>>;
+  sessionFolders(cwds: readonly string[]): Promise<Map<string, SessionFolder>>;
   favicon(key: string): WorkspaceFavicon | undefined;
   cached(path: string): HostSessionFolderLook | undefined;
+  cachedFolder(cwd: string): SessionFolder;
   subscribe(changed: () => void): () => void;
+}
+
+export interface SessionFolder {
+  project?: HostSessionProject;
+  look?: HostSessionFolderLook;
 }
 
 function faviconUrl(path: string, favicon: WorkspaceFavicon): string {
@@ -186,8 +195,10 @@ export function createWorkspaceLooks(options: {
   database: OperationalDatabaseModulePort;
   now?: () => number;
   find?: (cwd: string) => Promise<WorkspaceFavicon | undefined>;
+  projects?: SessionProjects;
 }): WorkspaceLooks {
   const { database } = options;
+  const projects = options.projects ?? createSessionProjects();
   const now = options.now ?? Date.now;
   const find = options.find ?? findWorkspaceFavicon;
   const cache = new Map<string, { at: number; favicon: WorkspaceFavicon | undefined }>();
@@ -233,7 +244,7 @@ export function createWorkspaceLooks(options: {
       if (--discovery.pending === 0) discoveries.delete(path);
     }
   };
-  return {
+  const api: WorkspaceLooks = {
     get: stored,
     set(path, look) {
       const normalized = normalizeWorkspaceLook(look);
@@ -282,6 +293,21 @@ export function createWorkspaceLooks(options: {
       );
       return looks;
     },
+    async sessionFolders(cwds) {
+      const found = await projects.resolve(cwds);
+      const anchors = cwds.map((cwd) => found.get(cwd)?.root ?? cwd);
+      const folderLooks = await api.folderLooks([...cwds, ...anchors]);
+      const folders = new Map<string, SessionFolder>();
+      for (const cwd of new Set(cwds)) {
+        const project = found.get(cwd);
+        const look = folderLooks.get(project?.root ?? cwd) ?? folderLooks.get(cwd);
+        folders.set(cwd, {
+          ...(project === undefined ? {} : { project }),
+          ...(look === undefined ? {} : { look }),
+        });
+      }
+      return folders;
+    },
     favicon: (key) => issued.get(key),
     cached(path) {
       const favicon = issued.get(workspaceKey(path));
@@ -291,11 +317,23 @@ export function createWorkspaceLooks(options: {
       };
       return Object.keys(look).length === 0 ? undefined : look;
     },
+    cachedFolder(cwd) {
+      const known = projects.known(cwd);
+      if (known === undefined) void api.sessionFolders([cwd]).then(notify, () => undefined);
+      const project = known?.project;
+      const look =
+        (project?.root === undefined ? undefined : api.cached(project.root)) ?? api.cached(cwd);
+      return {
+        ...(project === undefined ? {} : { project }),
+        ...(look === undefined ? {} : { look }),
+      };
+    },
     subscribe(changed) {
       listeners.add(changed);
       return () => listeners.delete(changed);
     },
   };
+  return api;
 }
 
 export function createWorkspaceFaviconHttp(

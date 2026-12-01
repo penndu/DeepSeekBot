@@ -5,6 +5,7 @@ import type { ConnectAccount } from './connect-account.js';
 import { EnrollmentRefused } from './relationship-enrollments.js';
 import {
   relationshipObservationSchema,
+  relationshipRouteAdmissionSchema,
   relationshipTransportPeerSchema,
   type RelationshipTransportPeer,
 } from './relationship-contract.js';
@@ -16,6 +17,7 @@ import type { PrivateAdmission } from '@botharness/host-client/hosts';
 import { openNoiseSocket } from '@botharness/host-client/encrypted-carrier';
 import { checkRoute, isPrivateRoute } from '@botharness/host-protocol/route';
 import { parsePairingLink } from '@botharness/host-client/pairing';
+import { relationshipRelayToken } from '@botharness/host-protocol/private-relay';
 import { nodeDeviceCarrier } from './node-carrier.js';
 import type { DevicePairing } from './pairing.js';
 import type { EncryptionIdentity } from './noise-identity.js';
@@ -86,8 +88,10 @@ export function createRelationshipControl(options: {
   pairing: DevicePairing;
   identity: { key(): Promise<Uint8Array>; publicIdentity(): Promise<EncryptionIdentity> };
   routes(): Promise<string[]>;
+  managedPrivateAdmissions?: () => readonly Pick<PrivateAdmission, 'origin' | 'token'>[];
   account?(): Pick<ConnectAccount, 'relationshipSession' | 'verifyOffer'> | undefined;
-  privateAdmission?: () => PrivateAdmission | undefined;
+  privateAdmission?: (id: string, publicKey: string) => PrivateAdmission | undefined;
+  privatePairingAdmission?: (expiresAt: string) => Promise<PrivateAdmission | undefined>;
   credentials?: () => RelationshipCredentialProvider | undefined;
   now?: () => number;
   record?: (event: {
@@ -149,15 +153,30 @@ export function createRelationshipControl(options: {
     if (closed || readRelationship(id).state === 'disconnected') return;
     observations.set(id, { ...reachability(id), [direction]: value });
   };
-  const ownPeer = async (): Promise<RelationshipPeer> => ({
-    ...pairing.host(),
-    publicKey: (await options.identity.publicIdentity()).publicKey,
-    routes: await options.routes(),
-  });
-  const wirePeer = async (): Promise<RelationshipTransportPeer> => {
-    const privateRelay = options.privateAdmission?.();
+  const ownTransportPeer = async (): Promise<RelationshipTransportPeer> => {
+    const publicKey = (await options.identity.publicIdentity()).publicKey;
+    const [primary, fallback] = options.managedPrivateAdmissions?.() ?? [];
+    return {
+      ...pairing.host(),
+      publicKey,
+      ...(primary
+        ? {
+            routes: fallback ? [primary.origin, fallback.origin] : [primary.origin],
+            privateRelay: {
+              origin: primary.origin,
+              token: primary.token,
+              ...(fallback ? { additionalOrigins: [fallback.origin] } : {}),
+            },
+          }
+        : { routes: await options.routes() }),
+    };
+  };
+  const ownPeer = async () => publicPeer(await ownTransportPeer());
+  const wirePeer = async (id: string, publicKey: string): Promise<RelationshipTransportPeer> => {
+    const peer = await ownTransportPeer();
+    const privateRelay = peer.privateRelay ?? options.privateAdmission?.(id, publicKey);
     const parsed = peerSchema.safeParse({
-      ...(await ownPeer()),
+      ...peer,
       ...(privateRelay ? { privateRelay } : {}),
     });
     if (!parsed.success) throw new RelationshipRefused('relationship-route-secret-unavailable');
@@ -191,6 +210,14 @@ export function createRelationshipControl(options: {
     try {
       secret = await options.identity.key();
       if (abort.signal.aborted || closed) throw new RelationshipRefused('relationship-cancelled');
+      const scopedToken =
+        privateRelay && command.action !== 'propose' && command.action !== 'account-propose'
+          ? relationshipRelayToken(origin, commandId(command), secret, peer.publicKey)
+          : undefined;
+      const admissionTokens =
+        privateRelay && scopedToken && scopedToken !== privateRelay.token
+          ? [privateRelay.token, scopedToken]
+          : undefined;
       return await new Promise<Record<string, unknown>>((resolve, reject) => {
         const stop = (reason?: unknown) =>
           reject(
@@ -202,6 +229,7 @@ export function createRelationshipControl(options: {
           );
         abort.signal.addEventListener('abort', () => stop(), { once: true });
         channel = openNoiseSocket({
+          ...(admissionTokens ? { admissionTokens } : {}),
           origin,
           hostId: peer.id,
           encryption: {
@@ -325,7 +353,7 @@ export function createRelationshipControl(options: {
       const response = await request(relationship.peer, {
         action: 'status',
         id: relationshipId,
-        peer: await wirePeer(),
+        peer: await wirePeer(relationship.id, relationship.peer.publicKey),
       });
       if (response['state'] === 'disconnected') {
         checkOpen();
@@ -579,7 +607,7 @@ export function createRelationshipControl(options: {
           }
           if (relationship.state === 'disconnected')
             return { ok: true, state: 'disconnected', peer: { ...(await ownPeer()), routes: [] } };
-          const peer = await wirePeer();
+          const peer = await wirePeer(command.id, peerKey);
           return { ok: true, state: checkRelationship(command.id, peerKey).state, peer };
         }
         if (command.action === 'verify-return') {
@@ -596,13 +624,15 @@ export function createRelationshipControl(options: {
           return { ok: true, state: relationships.activate(command.id, peerKey).state };
         }
         if (command.action === 'disconnect') {
+          const prior = relationships.read(command.id);
+          const settled = prior.state === 'disconnected' && !prior.peerRevocationPending;
           const disconnected = relationships.disconnect(
             command.id,
             peerKey,
             command.suppressAutomaticEnrollment ?? true,
           );
           observations.delete(command.id);
-          if (!disconnected.peerRevocationPending) await admissions.forget(command.id);
+          if (!settled && !disconnected.peerRevocationPending) await admissions.forget(command.id);
           return { ok: true, state: disconnected.state };
         }
         if (command.action === 'cancel-enrollment')
@@ -619,7 +649,13 @@ export function createRelationshipControl(options: {
           authorization.check();
         }
         const offer = relationships.enrollment(command.id, peerKey, command);
-        return { ok: true, offer: offer.offer, expiresAt: offer.expiresAt };
+        const relayPairing = await options.privatePairingAdmission?.(offer.expiresAt);
+        return {
+          ok: true,
+          offer: offer.offer,
+          expiresAt: offer.expiresAt,
+          ...(relayPairing ? { relayPairing } : {}),
+        };
       } catch (error) {
         if (error instanceof EnrollmentRefused) return { ok: false, code: error.code };
         if (error instanceof RelationshipRefused) return { ok: false, code: error.code };
@@ -650,7 +686,7 @@ export function createRelationshipControl(options: {
         await request(peer, {
           action: 'propose',
           id: relationship.id,
-          peer: await wirePeer(),
+          peer: await wirePeer(relationship.id, peer.publicKey),
           offer: parsed.payload.offer,
           expiresAt: relationship.expiresAt,
         });
@@ -683,7 +719,7 @@ export function createRelationshipControl(options: {
           remote = await request(relationship.peer, {
             action: 'status',
             id: relationshipId,
-            peer: await wirePeer(),
+            peer: await wirePeer(relationship.id, relationship.peer.publicKey),
           });
           observe(relationshipId, 'outgoing', { state: 'reachable', observedAt: now() });
         } catch (error) {
@@ -773,7 +809,7 @@ export function createRelationshipControl(options: {
           {
             action: 'status',
             id: relationshipId,
-            peer: await wirePeer(),
+            peer: await wirePeer(relationship.id, relationship.peer.publicKey),
           },
           undefined,
           undefined,
@@ -828,7 +864,10 @@ export function createRelationshipControl(options: {
           throw new RelationshipRefused('relationship-inactive');
         if (typeof response['offer'] !== 'string' || typeof response['expiresAt'] !== 'string')
           throw new RelationshipRefused('relationship-response-invalid');
-        const privateRelay = await admissions.read(relationshipId);
+        const relayPairing = relationshipRouteAdmissionSchema
+          .optional()
+          .parse(response['relayPairing']);
+        const privateRelay = relayPairing ?? (await admissions.read(relationshipId));
         const current = activeRelationship(relationshipId, relationship.peer.publicKey);
         authorization?.check();
         return {

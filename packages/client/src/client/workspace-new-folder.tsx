@@ -25,6 +25,7 @@ const REFUSAL_KEYS = {
   denied: 'grant.newFolder.denied',
   permission: 'grant.newFolder.permission',
   invalid: 'grant.newFolder.segment',
+  'private-folder': 'privateFolders.refused',
 } as const satisfies Record<NewFolderRefusal, string>;
 
 const styles = stylex.create({

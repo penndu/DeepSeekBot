@@ -1,8 +1,13 @@
+import {
+  pairingCapabilities,
+  type PairingCapability,
+} from '@botharness/host-protocol/external-roles';
 import { randomBytes, randomUUID } from 'node:crypto';
 import type { DatabaseSync } from 'node:sqlite';
 import { z } from 'zod';
 import type { OperationalDatabaseModulePort } from '../database/owner.js';
 import { OperationalDatabaseError } from '../database/owner.js';
+import { reachesOtherApps } from './contact-identity.js';
 import { assertMessagingIdentity, readMessagingIdentity } from './identity.js';
 import {
   MessagingError,
@@ -10,7 +15,9 @@ import {
   type MessagingReplyRoute,
 } from './provider.js';
 import {
-  externalUserRoles,
+  canDelegateExternalRole,
+  externalContactRoles,
+  readExternalRoleForBot,
   chatSenderIdentity,
   platformPeople,
   effectivePairingPermissions,
@@ -18,18 +25,14 @@ import {
   type EffectivePermissions,
 } from './permissions/index.js';
 
-export const pairingCapabilities = [
-  'approve',
-  'reject',
-  'answer',
-  'save-rules',
-  'review-pairing',
-] as const;
-export type PairingCapability = (typeof pairingCapabilities)[number];
+export {
+  pairingCapabilities,
+  type PairingCapability,
+} from '@botharness/host-protocol/external-roles';
 export const pairingReviewInput = z.discriminatedUnion('kind', [
   z
     .object({
-      kind: z.literal('approve'),
+      kind: z.enum(['approve', 'reapprove']),
       id: z.string().uuid(),
       expectedRevision: z.number().int().positive(),
       capabilities: z.array(z.enum(pairingCapabilities)).min(1).max(5).optional(),
@@ -43,7 +46,9 @@ export const pairingReviewInput = z.discriminatedUnion('kind', [
         ? value.capabilities === undefined &&
           value.delegable === undefined &&
           value.expectedRoleRevision !== undefined
-        : value.capabilities !== undefined && value.expectedRoleRevision === undefined,
+        : value.kind === 'approve' &&
+          value.capabilities !== undefined &&
+          value.expectedRoleRevision === undefined,
     ),
   z
     .object({
@@ -81,6 +86,7 @@ export interface PairingRequest {
   purpose?: 'management' | 'conversation';
   roleId?: string;
   roleRevision?: number;
+  chatScope?: 'binding' | 'role';
   permissionExceptions?: PermissionChoices;
   effectivePermissions?: EffectivePermissions;
   reply?: MessagingInboundEvent['reply'];
@@ -91,12 +97,37 @@ export interface PairingRequest {
     receipt?: { messageId: string; conversationId: string };
   }[];
 }
+export type PendingPairingRequest = Pick<
+  PairingRequest,
+  | 'id'
+  | 'reference'
+  | 'botSlug'
+  | 'bindingId'
+  | 'accountName'
+  | 'actorId'
+  | 'actorName'
+  | 'conversationId'
+  | 'conversationKind'
+  | 'createdAt'
+  | 'expiresAt'
+  | 'revision'
+> & { status: 'pending'; platform: string; crossApp: boolean };
+export interface PairingRequestsResult {
+  requests: PendingPairingRequest[];
+  count: number;
+}
+export interface PairingReviewResult {
+  pairing: PairingRequest;
+  otherBotSlugs: string[];
+}
 export interface BotPairing {
   request(
     bindingId: string,
     event: MessagingInboundEvent,
     purpose?: 'management' | 'conversation',
   ): PairingRequest;
+  requests(botSlug: string): PendingPairingRequest[];
+  reachesOtherApps(bindingId: string): boolean;
   list(botSlug: string): PairingRequest[];
   review(botSlug: string, input: PairingReviewInput, reviewer?: PairingReviewer): PairingRequest;
   observePrivate(bindingId: string, event: MessagingInboundEvent): void;
@@ -162,9 +193,7 @@ export function createBotPairing(
         return { ...value, status: 'revoked' };
     }
     if (value.status === 'approved' && value.purpose === 'conversation') {
-      const role = database.read((db) =>
-        externalUserRoles(db, value.botSlug).find((item) => item.id === value.roleId),
-      );
+      const role = database.read((db) => readExternalRoleForBot(db, value.botSlug, value.roleId));
       if (!role) return { ...value, status: 'unavailable', capabilities: [] };
       const effectivePermissions = database.read((db) =>
         effectivePairingPermissions(db, value.botSlug, value.bindingId, value.actorId),
@@ -290,6 +319,57 @@ export function createBotPairing(
         return value;
       });
     },
+    requests(botSlug) {
+      return database.read((db) =>
+        db
+          .prepare(`SELECT body FROM messaging_pairings
+          WHERE bot_slug = ? AND purpose = 'conversation' AND status = 'pending'
+          ORDER BY rowid DESC`)
+          .all(botSlug)
+          .map((row) => current(read({ body: String(row.body) })))
+          .flatMap((request): PendingPairingRequest[] => {
+            if (request.status !== 'pending') return [];
+            const binding = readMessagingIdentity(db, request.bindingId);
+            const {
+              id,
+              reference,
+              botSlug,
+              bindingId,
+              accountName,
+              actorId,
+              actorName,
+              conversationId,
+              conversationKind,
+              createdAt,
+              expiresAt,
+              revision,
+              status,
+            } = request;
+            return [
+              {
+                id,
+                reference,
+                botSlug,
+                bindingId,
+                accountName,
+                actorId,
+                ...(actorName === undefined ? {} : { actorName }),
+                conversationId,
+                ...(conversationKind === undefined ? {} : { conversationKind }),
+                createdAt,
+                expiresAt,
+                revision,
+                status,
+                platform: binding.platform,
+                crossApp: reachesOtherApps(binding),
+              },
+            ];
+          }),
+      );
+    },
+    reachesOtherApps(bindingId) {
+      return database.read((db) => reachesOtherApps(readMessagingIdentity(db, bindingId)));
+    },
     list(botSlug) {
       return database
         .read((db) =>
@@ -338,6 +418,7 @@ export function createBotPairing(
     },
     review(botSlug, raw, reviewer) {
       const input = pairingReviewInput.parse(raw);
+      const approving = input.kind === 'approve' || input.kind === 'reapprove';
       const reviewed = transaction<PairingRequest>((db) => {
         const row = db
           .prepare('SELECT body FROM messaging_pairings WHERE id = ? AND bot_slug = ?')
@@ -347,7 +428,11 @@ export function createBotPairing(
         const value = current(stored);
         if (
           value.revision !== input.expectedRevision ||
-          (input.kind === 'revoke' ? stored.status !== 'approved' : value.status !== 'pending')
+          (input.kind === 'revoke'
+            ? stored.status !== 'approved'
+            : input.kind === 'reapprove'
+              ? value.status !== 'approved' || value.purpose !== 'conversation'
+              : value.status !== 'pending')
         )
           throw new MessagingError('pairing-stale');
         if (reviewer) {
@@ -359,27 +444,25 @@ export function createBotPairing(
           );
           if (
             value.purpose !== 'conversation' ||
-            (reviewer.approvalRoute
-              ? !approvalRouteHolder(db, botSlug, reviewer)
-              : value.bindingId !== reviewer.bindingId) ||
+            value.bindingId !== reviewer.bindingId ||
+            (reviewer.approvalRoute && !approvalRouteHolder(db, botSlug, reviewer)) ||
             input.kind === 'revoke' ||
+            input.kind === 'reapprove' ||
             !permissions.capabilities.includes('review-pairing')
           )
             throw new MessagingError('pairing-unauthorized');
           if (input.kind === 'approve') {
-            const role = externalUserRoles(db, botSlug).find((item) => item.id === input.roleId);
+            const role = readExternalRoleForBot(db, botSlug, input.roleId);
             if (
               !role ||
-              [...role.capabilities, ...(role.delegableCapabilities ?? [])].some(
-                (cap) => !(permissions.delegableCapabilities ?? []).includes(cap),
-              )
+              !canDelegateExternalRole(role, botSlug, permissions.delegableCapabilities ?? [])
             )
               throw new MessagingError('pairing-delegation-denied');
           }
         }
-        if (input.kind === 'approve') {
+        if (approving) {
           if (value.purpose === 'conversation') {
-            const role = externalUserRoles(db, botSlug).find((role) => role.id === input.roleId);
+            const role = readExternalRoleForBot(db, botSlug, input.roleId);
             if (
               !role ||
               role.revision !== input.expectedRoleRevision ||
@@ -392,21 +475,15 @@ export function createBotPairing(
               "SELECT count(*) AS n FROM messaging_pairings AS p JOIN messaging_bindings AS b ON b.id = p.binding_id WHERE p.bot_slug = ? AND p.status = 'approved' AND b.revoked_at IS NULL",
             )
             .get(botSlug) as { n: number };
-          if (approved.n >= pairingDefaults.maxApprovedPerBot)
+          if (input.kind === 'approve' && approved.n >= pairingDefaults.maxApprovedPerBot)
             throw new MessagingError('pairing-capacity');
         }
         const reviewedAt = now().toISOString();
         const next: PairingRequest = {
           ...stored,
-          status:
-            input.kind === 'approve'
-              ? 'approved'
-              : input.kind === 'revoke'
-                ? 'revoked'
-                : 'rejected',
-          capabilities:
-            input.kind === 'approve' && input.capabilities ? [...new Set(input.capabilities)] : [],
-          ...(input.kind === 'approve' && input.roleId
+          status: approving ? 'approved' : input.kind === 'revoke' ? 'revoked' : 'rejected',
+          capabilities: approving && input.capabilities ? [...new Set(input.capabilities)] : [],
+          ...(approving && input.roleId
             ? { roleId: input.roleId, roleRevision: input.expectedRoleRevision! }
             : {}),
           revision: value.revision + 1,
@@ -415,7 +492,10 @@ export function createBotPairing(
           reviewedBy: reviewer ? 'paired-reviewer' : 'authenticated-web',
           ...(reviewer ? { reviewerActorId: reviewer.actorId } : {}),
         };
-        if (input.kind === 'approve' && input.delegable && input.capabilities)
+        if (!reviewer) delete next.reviewerActorId;
+        if (approving && value.purpose === 'conversation')
+          next.chatScope = reviewer ? 'binding' : 'role';
+        if (approving && input.delegable && input.capabilities)
           next.delegableCapabilities = next.capabilities;
         else delete next.delegableCapabilities;
         db.prepare('UPDATE messaging_pairings SET status = ?, body = ? WHERE id = ?').run(
@@ -494,14 +574,21 @@ export function createBotPairing(
             .sort(
               (a, b) => Number(a.purpose === 'conversation') - Number(b.purpose === 'conversation'),
             );
-          if (
-            !rows.length ||
-            !effectivePairingPermissions(db, botSlug, bindingId, actorId).capabilities.includes(
-              capability,
-            )
-          )
-            return undefined;
-          return rows[0];
+          const permissions = effectivePairingPermissions(db, botSlug, bindingId, actorId);
+          if (!permissions.capabilities.includes(capability)) return undefined;
+          if (rows[0]) return rows[0];
+          const binding = readMessagingIdentity(db, bindingId);
+          const grant = externalContactRoles(db, binding, actorId, undefined).find(({ role }) =>
+            role.capabilities.includes(capability),
+          );
+          return (
+            grant && {
+              ...grant.pairing,
+              capabilities: permissions.capabilities,
+              effectivePermissions: permissions,
+              roleRevision: grant.role.revision,
+            }
+          );
         });
         if (!shared) throw new MessagingError('pairing-unauthorized');
         return shared;

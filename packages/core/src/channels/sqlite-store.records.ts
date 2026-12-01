@@ -1,3 +1,4 @@
+import { isPrivateAccessNoticeChannel } from '@botharness/host-protocol/wire';
 import { createHash } from 'node:crypto';
 import { TeamError } from '../team-policy/error.js';
 import type { HumanContext } from '../humans/context.js';
@@ -29,6 +30,21 @@ export function parseRecord(value: string, id: string): ChannelRecord | undefine
   }
 }
 
+export function archiveBotDmsIn(db: DatabaseSync, slug: string, timestamp: string): boolean {
+  return (
+    db
+      .prepare(`
+    UPDATE channel_records
+    SET record_json = json_set(record_json, '$.deletedAt', ?, '$.updatedAt', ?)
+    WHERE json_extract(record_json, '$.type') = 'dm'
+      AND json_extract(record_json, '$.deletedAt') IS NULL
+      AND (json_extract(record_json, '$.botSlug') = ?
+        OR EXISTS (SELECT 1 FROM json_each(record_json, '$.members') WHERE value = ?))
+  `)
+      .run(timestamp, timestamp, slug, slug).changes !== 0
+  );
+}
+
 export function createChannelRecords({
   database,
   options,
@@ -58,6 +74,44 @@ export function createChannelRecords({
     } catch (error) {
       options.warn?.('Channel record notification failed: ' + String(error));
     }
+  };
+  const ensureHumanDm = (
+    human: HumanContext,
+    id: string,
+    participants: string[],
+    transaction?: { db: DatabaseSync; onCreated: () => void },
+  ): ChannelRecord => {
+    if (!hasChannelAccessSchema()) throw new TeamError('unavailable');
+    const existing = readRecord(id);
+    if (existing) return existing;
+    const timestamp = now().toISOString();
+    const record: ChannelRecord = {
+      id,
+      type: 'dm',
+      name: '',
+      members: [],
+      humanParticipants: participants,
+      createdAt: timestamp,
+      updatedAt: timestamp,
+    };
+    if (isPrivateAccessNoticeChannel(record)) record.name = 'Private access notices';
+    const insert = (db: DatabaseSync) => {
+      db.prepare(
+        'INSERT INTO channel_records(channel_id,record_json,owner_human_id) VALUES (?, ?, ?)',
+      ).run(id, JSON.stringify(record), human.humanId);
+      for (const participant of participants)
+        db.prepare(
+          `INSERT INTO channel_human_members(channel_id,human_id,display_name,visible_from_revision,joined_at) SELECT ?,human_id,display_name,1,? FROM humans WHERE human_id = ?`,
+        ).run(id, timestamp, participant);
+    };
+    if (transaction) {
+      insert(transaction.db);
+      transaction.onCreated();
+    } else {
+      database.transaction(insert, ['channels']);
+      publishRecordChanged();
+    }
+    return record;
   };
 
   const remoteHostKey = (db: DatabaseSync, host: string): string | undefined => {
@@ -151,36 +205,14 @@ export function createChannelRecords({
     publishRecordChanged();
   };
 
+  const botWasDeleted = (slug: string): boolean =>
+    database.read(
+      (db) =>
+        db.prepare('SELECT 1 FROM persona_bot_deletions WHERE slug = ?').get(slug) !== undefined,
+    );
+
   const methods = {
-    getOrCreateHumanDm(human, id, participants) {
-      if (!hasChannelAccessSchema()) throw new TeamError('unavailable');
-      const existing = readRecord(id);
-      if (existing) return existing;
-      const timestamp = now().toISOString();
-      const record: ChannelRecord = {
-        id,
-        type: 'dm',
-        name: '',
-        members: [],
-        humanParticipants: participants,
-        createdAt: timestamp,
-        updatedAt: timestamp,
-      };
-      database.transaction(
-        (db) => {
-          db.prepare(
-            'INSERT INTO channel_records(channel_id,record_json,owner_human_id) VALUES (?, ?, ?)',
-          ).run(id, JSON.stringify(record), human.humanId);
-          for (const participant of participants)
-            db.prepare(
-              `INSERT INTO channel_human_members(channel_id,human_id,display_name,visible_from_revision,joined_at) SELECT ?,human_id,display_name,1,? FROM humans WHERE human_id = ?`,
-            ).run(id, timestamp, participant);
-        },
-        ['channels'],
-      );
-      publishRecordChanged();
-      return record;
-    },
+    getOrCreateHumanDm: (human, id, participants) => ensureHumanDm(human, id, participants),
     get: readRecord,
     list() {
       const rows = database.read((db) =>
@@ -235,7 +267,7 @@ export function createChannelRecords({
         id = `${base}-${attempt}`;
       }
       const displayName = botName ?? options.botDisplayName?.(botSlug);
-      if (displayName === undefined) return undefined;
+      if (displayName === undefined || botWasDeleted(botSlug)) return undefined;
       const timestamp = now().toISOString();
       const record: ChannelRecord = {
         id,
@@ -362,6 +394,7 @@ export function createChannelRecords({
           throw new Error(`Bot DM identity collision: ${id}`);
         return existing;
       }
+      if (members.some(botWasDeleted)) return undefined;
       const timestamp = now().toISOString();
       const record: ChannelRecord = {
         id,
@@ -466,5 +499,12 @@ export function createChannelRecords({
     | 'rename'
   >;
 
-  return { readRecord, humanBotDm, hasChannelAccessSchema, publishRecordChanged, methods };
+  return {
+    readRecord,
+    humanBotDm,
+    hasChannelAccessSchema,
+    publishRecordChanged,
+    ensureHumanDm,
+    methods,
+  };
 }

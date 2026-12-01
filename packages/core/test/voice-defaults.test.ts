@@ -9,7 +9,7 @@ import { afterEach, describe, expect, it } from 'vitest';
 import type { PersonaBotRegistry } from '../src/bots/registry.js';
 import { attachOperationalModule, mountOperationalDatabase } from '../src/database/owner.js';
 import { BOT_HARNESS_SCHEMA_PLAN } from '../src/database/schema-plan.js';
-import { createVoiceBridgeMethods } from '../src/voice/bridge.js';
+import { createVoiceBridgeMethods } from '../src/features/voice/methods.js';
 import { createVoiceDictations } from '../src/voice/dictation.js';
 import { ASR_PRESETS, TTS_PRESETS, uniqueProviderName } from '../src/voice/presets.js';
 import { VoiceProviders } from '../src/voice/providers.js';

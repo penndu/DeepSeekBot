@@ -5,7 +5,7 @@ import type { ChannelStore } from '../../channels/store.js';
 import type { OperationalDatabaseModulePort } from '../../database/owner.js';
 import type { OutboundMessaging } from '../../messaging/outbound.js';
 import type { MessagingProcessing } from '../../messaging/typing.js';
-import { requireAssignmentSource, requireSourceEffects } from '../../purge/fence.js';
+import { requireAssignmentSource, requireSourceEffects } from '../../database/source-fence.js';
 import type {
   AssignmentApprovalCapacity,
   AssignmentApprovalWaitLease,
@@ -31,6 +31,7 @@ import type { AssignmentRow } from './events-types.js';
 import type { createAssignmentReporting } from './reporting.js';
 import {
   assignmentFromRow,
+  connectorCeilingFromRow,
   isArchivedRow,
   modelRouteFromRow,
   permissionFromRow,
@@ -401,6 +402,7 @@ export function createAssignmentExecution(ports: AssignmentExecutionPorts) {
               text: '',
               resume: true,
               permission,
+              connectorCeiling: connectorCeilingFromRow(row),
               recoveryEntry: () => ports.getAssignment(bot.slug, sessionId),
               failEngineRecovery: (summary) =>
                 ports.assignmentReporting.recordEngineRecoveryFailure(bot.slug, sessionId, summary),

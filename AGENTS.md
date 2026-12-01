@@ -25,7 +25,7 @@ Use `pnpm test:changed` for CI-selected tests against `origin/main` and `pnpm te
 - Keep TS/JS tests comment-free. [Source policy](docs/agents/source-policy.md) covers the lint gate.
 - Use TypeScript ESM and Vitest in `packages/*/test/`. Universal invariants get a fast-check `*.property.test.ts` named for the decision. Replay failures with the printed seed and path.
 - Use stable migration IDs and preserve ledger order when resolving collisions. Follow [named schema migrations](docs/agents/schema-migrations.md).
-- Use Node `.mjs` for repo scripts. [Lint and toolchain](docs/agents/development-scripts.md#lint-backlog-and-toolchain) covers the shell and spawn checks.
+- Use Node `.mjs` for repo scripts. [Lint and toolchain](docs/agents/development-scripts.md#lint-backlog-and-toolchain) covers shells, spawn checks and user command paths.
 - Record new decisions in `docs/decisions/<topic>.md` and update the [living architecture](docs/architecture/botharness-architecture.md) for changes to modules, data flow or boundaries.
 - Edit docs site sources and regenerate. Follow [docs site maintenance](docs/agents/docs-site-maintenance.md) for Markdown, diagrams, OG cards and local previews.
 - Follow [vendored skills](docs/agents/vendored-skills.md) before adding or syncing skills. Edit first-party skills in place and update third-party skills through their pinned upstream.
@@ -42,8 +42,8 @@ For Discord and Lark message and reaction tests, use the signed-in Codex in-app 
 ## Pull requests
 
 - Follow [issue trace](docs/agents/agent-work-trace.md) for claims, commit trailers and handoffs. Record every contributing harness and served model in provenance labels.
-- Use the [`visual-pr` skill](.agents/skills/visual-pr/SKILL.md), record [merge risk](docs/agents/pr-merge-risk.md), and use [issue closing and stack rules](docs/agents/pr-merge-risk.md#issue-closing-and-stacked-prs). Use `Closes #N` for completed scope and `Refs #N` for partial work.
-- Follow the [merge gate](docs/agents/model-tiers.md#merge-gate-by-task-tier). Leave `needs-human` PRs for the Human to merge.
+- Use [visual-pr](.agents/skills/visual-pr/SKILL.md) and [merge risk](docs/agents/pr-merge-risk.md). Use `Closes #N` for done, `Refs #N` for partial work. Follow the linked stack rules.
+- [Merge gate](docs/agents/model-tiers.md#merge-gate-by-task-tier). Once enabled, queue via `gh pr merge <n> --merge --match-head-commit <sha>`. Confirm `MERGED`. Agents never queue or merge `needs-human` PRs.
 - [CI plan](docs/agents/development-scripts.md#ci-test-plan). PRs default to affected tests. Add `ci:full` only for known gaps. Classify new inputs in `scripts/ci-plan.mjs`.
 - For a visible UI change, follow [PR visual evidence](docs/agents/pr-ui-visual-evidence.md) and publish new review artifacts through `pnpm evidence:publish` to R2.
 - For Team mode authority changes, run the [head-bound security suite](docs/agents/development-scripts.md#team-mode-security-suite).
@@ -57,7 +57,7 @@ For Discord and Lark message and reaction tests, use the signed-in Codex in-app 
 ## Task runbooks
 
 - **Issue tracker and labels** — [issues](docs/agents/issue-tracker.md) and [triage roles](docs/agents/triage-labels.md).
-- **Live DSH Host** — Follow [local DSH Hosts](docs/agents/dev-instance.md), [AX model setup](docs/agents/ax-model.md), and [dsh-dev](.agents/skills/dsh-dev/SKILL.md) for isolation, reloads and credential reuse. Verify a real DM reply before declaring a model key missing.
+- **Live DSH Host** — [Setup and reload](docs/agents/dev-instance.md), [AX model](docs/agents/ax-model.md), [Composio and Google QA](docs/agents/ax-connectors.md), and [dsh-dev](.agents/skills/dsh-dev/SKILL.md). Verify a real DM reply before declaring a model key missing.
 - **DSH/Cordis plans and implementation** — Start with [`dsh-plugin-dev`](.agents/skills/dsh-plugin-dev/SKILL.md), its Context and Decision Tree. Use DSH terms for platform seams and the product glossary for BotHarness concepts. Verify the chosen API against upstream and a running Host. Record diagnosed traps in [`dsh-dev`](.agents/skills/dsh-dev/SKILL.md).
 - **DSH upgrade or compatibility qualification** — Follow [the DSH upgrade workflow](docs/agents/dsh-upgrade.md) for the admission floor, runtime and platform matrix, and release handoff.
 - **Running behavior and PR captures** — Use [`verify-deepseekbot`](.agents/skills/verify-deepseekbot/SKILL.md). Update affected feature-map journeys and run them. Use `verify-app observe` for failed or surprising drives.

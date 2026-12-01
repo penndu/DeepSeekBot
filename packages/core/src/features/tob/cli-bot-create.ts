@@ -14,7 +14,7 @@ import {
   MAX_DESCRIPTOR_BIO_LENGTH,
   MAX_DESCRIPTOR_TAG_LENGTH,
   MAX_DESCRIPTOR_TAGS,
-} from '../../marketplace/descriptor.js';
+} from '../../bots/descriptor.js';
 import type { PrepareTobOperation, TobCliCapability } from '../../kernel/tob-cli-operations.js';
 import { TobError } from '../../tob/service.js';
 

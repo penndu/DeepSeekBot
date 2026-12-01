@@ -2,7 +2,7 @@ import { createSqliteSourcePolicyResolver } from './sqlite-source-policy.js';
 import type { ChannelStore } from './store.js';
 import { DEFAULT_BOT_HOP_LIMIT } from './channel.js';
 import type { SqliteChannelAccess, SqliteChannelStoreOptions } from './sqlite-store.types.js';
-import { createChannelRecords } from './sqlite-store.records.js';
+import { archiveBotDmsIn, createChannelRecords } from './sqlite-store.records.js';
 import { createChannelAdmissions } from './sqlite-store.admissions.js';
 import { createChannelAttachments } from './sqlite-store.attachments.js';
 import { createChannelHumans } from './sqlite-store.humans.js';
@@ -417,6 +417,8 @@ export function createSqliteChannelStore(options: SqliteChannelStoreOptions): Ch
   const notices = createChannelNotices({
     causeChannel: admissions.causeChannel,
     humanBotDm: records.humanBotDm,
+    ensureHumanDm: records.ensureHumanDm,
+    publishRecordChanged: records.publishRecordChanged,
     database,
     now,
     revisionOf: placements.revisionOf,
@@ -468,6 +470,7 @@ export function createSqliteChannelStore(options: SqliteChannelStoreOptions): Ch
   invitations.settleDecidedInvitations();
 
   return {
+    publishRecordChanged: records.publishRecordChanged,
     requireHumanPolicy(human, id, key) {
       humanAccess.current?.requirePolicy(human, id, key);
     },
@@ -499,10 +502,25 @@ export function createSqliteChannelStore(options: SqliteChannelStoreOptions): Ch
     decideGroupJoin: invitations.methods.decideGroupJoin,
     cancelGroupInvite: invitations.methods.cancelGroupInvite,
     removeBotFromGroups: groupMembership.removeBotFromGroups,
+    acceptBotDeletion(slug, commit) {
+      groupMembership.removeBotFromGroups(slug, (db, timestamp) => {
+        const archived = archiveBotDmsIn(db, slug, timestamp);
+        commit(db);
+        return archived;
+      });
+    },
+    archiveBotDms(slug) {
+      const archived = database.transaction(
+        (db) => archiveBotDmsIn(db, slug, now().toISOString()),
+        ['channel'],
+      );
+      if (archived) records.publishRecordChanged();
+    },
     cancelInvitationsForBot: invitations.methods.cancelInvitationsForBot,
     getGroupWakePolicy: groupMembership.getGroupWakePolicy,
     setGroupWakePolicy: groupMembership.setGroupWakePolicy,
     removeGroupMember: groupMembership.removeGroupMember,
+    removeGroupMemberIn: groupMembership.removeGroupMemberIn,
     appendMemoryCommits: notices.appendMemoryCommits,
     appendBotCreateAction: notices.appendBotCreateAction,
     appendSystemNotices: notices.appendSystemNotices,

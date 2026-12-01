@@ -1,3 +1,4 @@
+import type { PrivateAccessNoticeDetails } from '@botharness/host-protocol/private-access-notice';
 import type { SessionTurnModelSwitch, TurnTarget } from '@botharness/host-protocol/turn-target';
 import type { ApprovalCard } from '../team/approval-contract.js';
 import { isSkillWorkspaceId, type SkillOwner } from '../skills/entries.js';
@@ -19,7 +20,8 @@ import type { GenuiContent, GenuiMessageReply } from './genui.js';
 import type { ChannelAttachmentRef, ChannelClearedAttachment } from '../attachments/ref.js';
 import type { ToolApprovalDecision, ToolApprovalRequestCard } from '../workspaces/tool-approval.js';
 import type { ChannelQuestionRequest, ChannelQuestionResolution } from './user-questions.js';
-import type { PrivateInputCard, PrivateInputResolution } from '../credentials/contracts.js';
+import type { PrivateInputCard } from '@botharness/host-protocol/private-input';
+import type { PrivateInputResolution } from '../credentials/contracts.js';
 import type { TakeoverRequestCard, TakeoverResolution } from '../takeover/contracts.js';
 
 export type { ChannelMessageAuthor };
@@ -328,6 +330,8 @@ export interface ChannelMessage {
   turnStop?: ChannelTurnStop;
   modelSwitch?: ChannelModelSwitch;
   managementGrant?: ChannelManagementGrant;
+  privateAccessNotice?: true;
+  privateAccessNoticeDetails?: PrivateAccessNoticeDetails;
   turnTargets?: TurnTarget[];
   turnModelSwitch?: SessionTurnModelSwitch;
   toolAutoApproval?: ChannelToolAutoApproval;

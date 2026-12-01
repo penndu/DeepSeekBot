@@ -51,7 +51,12 @@ vi.mock('@expo/ui/jetpack-compose/modifiers', () => ({
   weight: (value: number) => ({ weight: value }),
 }));
 vi.mock('../src/ui/design/theme', () => ({
-  useDesignTheme: () => ({ scheme: 'light', touch: 48, color: { accent: 'seed' } }),
+  useDesignTheme: () => ({
+    scheme: 'light',
+    seed: '#3466db',
+    touch: 48,
+    color: { accent: 'seed' },
+  }),
 }));
 
 const requireAsset = createRequire(import.meta.url);

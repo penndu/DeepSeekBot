@@ -361,8 +361,12 @@ it('reports an unconfirmed outcome when stopping the active route loses the repl
   expect(sources.getSnapshot().hosts).toHaveLength(2);
 });
 
-it('stops only one explicitly selected private route and keeps the other owner and devices', async () => {
+it.each([
+  ['quick', 'https://test.trycloudflare.com'],
+  ['direct', 'https://direct.example.com'],
+])('plans and stops only the selected %s route with its revision', async (routeId, origin) => {
   const { sources } = fixture();
+  const expectedRevision = `${routeId}-revision`;
   const api = vi.spyOn(sources.client('a')!, 'api').mockImplementation(async (path, init) => ({
     status: 200,
     body:
@@ -372,9 +376,9 @@ it('stops only one explicitly selected private route and keeps the other owner a
             devices: [{ id: 'phone', name: 'Independent phone' }],
             privateRoutes: [
               {
-                id: 'quick',
-                revision: 'quick-revision',
-                origin: 'https://test.trycloudflare.com',
+                id: routeId,
+                revision: expectedRevision,
+                origin,
                 state: 'connected',
               },
               { id: 'custom', origin: 'https://private.example.com', state: 'connected' },
@@ -389,14 +393,16 @@ it('stops only one explicitly selected private route and keeps the other owner a
       request(),
     ),
   ).rejects.toThrow('connection-route-unknown');
+  const operation = { action: 'stop-route', kind: 'private-tunnel', routeId };
+  await expect(
+    manageConnections(sources, { action: 'plan-operation', hostId: 'a', operation }, request()),
+  ).resolves.toMatchObject({ expectedRevision, disconnects: false });
   await manageConnections(
     sources,
     {
-      action: 'stop-route',
+      ...operation,
       hostId: 'a',
-      kind: 'private-tunnel',
-      routeId: 'quick',
-      expectedRevision: 'quick-revision',
+      expectedRevision,
       confirm: true,
     },
     request(),
@@ -404,7 +410,7 @@ it('stops only one explicitly selected private route and keeps the other owner a
   expect(api).toHaveBeenLastCalledWith(
     '/api/botharness/devices/private-tunnel',
     expect.objectContaining({
-      body: { action: 'stop', routeId: 'quick', expectedRevision: 'quick-revision', confirm: true },
+      body: { action: 'stop', routeId, expectedRevision, confirm: true },
     }),
   );
   expect(api.mock.calls.filter(([, init]) => init?.body)).toHaveLength(1);

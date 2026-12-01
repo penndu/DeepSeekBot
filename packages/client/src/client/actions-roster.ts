@@ -18,6 +18,7 @@ import {
   type BridgeCall,
   type RosterBatchInput,
 } from './bridge.js';
+import { missingRosterRoute, type LocalHostCompatibility } from './host-compatibility.js';
 import {
   planSectionChannelOrder,
   sameIds,
@@ -37,7 +38,10 @@ import type { GitActions } from './actions-git.js';
 import type { ActivityActions } from './actions-activity.js';
 
 export interface RosterActions {
-  load(signal?: AbortSignal): Promise<void>;
+  load(
+    signal?: AbortSignal,
+    compatibility?: LocalHostCompatibility,
+  ): Promise<void | 'plugin-not-loaded'>;
   refreshRoster(signal?: AbortSignal): Promise<void>;
   createSection(name: string): Promise<RosterSection | undefined>;
   renameSection(sectionId: string, name: string): Promise<boolean>;
@@ -190,8 +194,10 @@ export function createRosterActions(
     }, scopedCall);
   };
 
+  let runningCompatibility: LocalHostCompatibility | undefined;
   const actions = {
-    async load(signal) {
+    async load(signal, compatibility) {
+      runningCompatibility = compatibility ?? runningCompatibility;
       clientStore.setRosterStatus('loading', undefined);
       void refreshGit(signal);
       try {
@@ -203,8 +209,16 @@ export function createRosterActions(
         clientStore.setRoster(bots, channels);
       } catch (error) {
         if (signal?.aborted === true) return;
-        clientStore.setRosterStatus('error', errorMessage(error));
-        return;
+        const missing = missingRosterRoute(error);
+        clientStore.setRosterStatus(
+          'error',
+          !missing
+            ? errorMessage(error)
+            : runningCompatibility?.supported === false
+              ? { code: 'unsupported-dsh-version', dshVersion: runningCompatibility.dshVersion }
+              : { code: 'plugin-not-loaded', dshVersion: runningCompatibility?.dshVersion },
+        );
+        return missing ? 'plugin-not-loaded' : undefined;
       }
       await refreshRoster(signal);
     },

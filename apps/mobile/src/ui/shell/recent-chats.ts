@@ -109,16 +109,6 @@ export function forgetRecentChats(hostId: string): Promise<RecentChat[]> {
   return removal;
 }
 
-export function lastChat(
-  list: readonly RecentChat[],
-  hostIds: readonly string[],
-): RecentChat | undefined {
-  return list.find((chat) => {
-    const hostId = chatHostId(chat.href);
-    return hostId !== undefined && hostIds.includes(hostId);
-  });
-}
-
 export function recentHostIds(list: readonly RecentChat[]): string[] {
   return list.flatMap((chat) => {
     const hostId = chatHostId(chat.href);

@@ -1,3 +1,4 @@
+import { installNativeTools } from '../src/runtime/native-agent-compat.js';
 import { OWNER_HUMAN_CONTEXT } from '../src/humans/context.js';
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -114,7 +115,11 @@ function gate(settings: ApprovalReviewerSettings) {
         botRoute: () => botRoute,
         validate,
         agents: () => agents,
-        session: () => ({ sessionId: `review-${++reviewSessions}`, cwd: '/reviews' }),
+        session: () => ({
+          sessionId: `review-${++reviewSessions}`,
+          cwd: '/reviews',
+          installTools: installNativeTools,
+        }),
       }),
       log,
     },

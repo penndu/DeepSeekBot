@@ -1,7 +1,6 @@
-export {
-  createVoiceBridgeMethods,
-  type VoiceBridgeMethods,
-  type VoiceProvidersView,
-  type VoiceSynthesisView,
-  type VoiceTranscriptionView,
+export type {
+  VoiceBridgeMethods,
+  VoiceProvidersView,
+  VoiceSynthesisView,
+  VoiceTranscriptionView,
 } from '../features/voice/methods.js';

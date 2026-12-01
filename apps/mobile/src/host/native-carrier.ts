@@ -40,13 +40,14 @@ export function nativeCarrier(): HostCarrier {
     transportFailure,
     ...(directSupported && directNative
       ? {
-          openDirect: (signal) =>
+          openDirect: (signal, iceServers) =>
             openDirectChannel({
               native: directNative,
               id: Array.from(getRandomBytes(8), (byte) => byte.toString(16).padStart(2, '0')).join(
                 '',
               ),
               signal,
+              iceServers,
             }),
         }
       : {}),
@@ -78,6 +79,7 @@ export function nativeCarrier(): HostCarrier {
       }
       const socket = openWebSocket(url, headers);
       let done = false;
+      let errorReason = '';
       const closed = (reason: string): void => {
         if (done) return;
         done = true;
@@ -85,8 +87,10 @@ export function nativeCarrier(): HostCarrier {
       };
       socket.onopen = () => events.open();
       socket.onmessage = (event) => events.message(String(event.data));
-      socket.onerror = (event) => closed((event as { message?: string }).message ?? 'socket error');
-      socket.onclose = (event) => closed(event.reason);
+      socket.onerror = (event) => {
+        errorReason = (event as { message?: string }).message || 'socket error';
+      };
+      socket.onclose = (event) => closed(event.reason || errorReason);
       return {
         get bufferedAmount() {
           return socket.bufferedAmount;

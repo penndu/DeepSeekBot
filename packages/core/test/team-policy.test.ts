@@ -14,6 +14,7 @@ function facts(overrides: Partial<ChannelAccessFacts> = {}): ChannelAccessFacts 
     group: () => true,
     settings: () => ({
       owner: 'owner',
+      visibility: { kind: 'public' },
       policy: {
         ...DEFAULT_CHANNEL_POLICY,
         everyone: {
@@ -27,6 +28,7 @@ function facts(overrides: Partial<ChannelAccessFacts> = {}): ChannelAccessFacts 
     roleIds: () => new Set(),
     role: () => 'member',
     managesAll: () => false,
+    hostOwner: () => false,
     ...overrides,
   };
 }

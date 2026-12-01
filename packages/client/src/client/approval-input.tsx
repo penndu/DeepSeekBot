@@ -43,6 +43,7 @@ export function ApprovalInput({
   caption = true,
   label = true,
   compact = false,
+  whole = false,
 }: {
   toolName: string;
   input: string;
@@ -50,6 +51,7 @@ export function ApprovalInput({
   caption?: boolean;
   label?: boolean;
   compact?: boolean;
+  whole?: boolean;
 }): ReactElement {
   const [expanded, setExpanded] = useState(false);
   const fileChange = approvalFileChange(toolName, input);
@@ -57,8 +59,9 @@ export function ApprovalInput({
   const shown = shell?.command ?? input;
   const lineCount = fileChange?.lines.length ?? shown.split('\n').length;
   const foldable =
-    lineCount > APPROVAL_INPUT_PREVIEW_LINES ||
-    (fileChange === undefined && shown.length > APPROVAL_INPUT_PREVIEW_CHARS);
+    !whole &&
+    (lineCount > APPROVAL_INPUT_PREVIEW_LINES ||
+      (fileChange === undefined && shown.length > APPROVAL_INPUT_PREVIEW_CHARS));
   const folded = foldable && !expanded;
   const inputStyles = [
     card.well,

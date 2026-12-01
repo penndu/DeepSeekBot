@@ -66,7 +66,8 @@ function isGrant(value: unknown): value is WireWorkspaceGrant {
     ) &&
     optional(row['revokedAt'], text) &&
     optional(row['orchestratorWrite'], (enabled) => typeof enabled === 'boolean') &&
-    optional(row['writeRevision'], count)
+    optional(row['writeRevision'], count) &&
+    optional(row['overridesPrivateFolder'], (overrides) => overrides === true)
   );
 }
 

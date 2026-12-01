@@ -8,11 +8,11 @@ import type {
   AssignmentReportState,
 } from '@botharness/host-protocol/wire';
 import { prepareAssignmentReport } from '../../runtime/assignment-report.js';
-import { requireSourceContent } from '../../purge/fence.js';
+import { requireSourceContent } from '../../database/source-fence.js';
 import type { PersonaBotRegistry } from '../../bots/registry.js';
 import type { OperationalDatabaseModulePort } from '../../database/owner.js';
 import type { SessionOwnership } from '../../sessions/ownership.js';
-import type { BotSourcePolicyStore } from '../../runtime/source-policy.js';
+import type { BotSourcePolicyStore } from '../../channels/bot-source-policy-store.js';
 import type { BotRuntimeOptions, AssignmentDetail } from '../../runtime/bot-runtime.js';
 import { requireNonBlank } from '../../runtime/require-non-blank.js';
 const DIRECT_NOTICE_TEXT_LIMIT = 2_000;

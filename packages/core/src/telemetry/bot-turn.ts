@@ -3,7 +3,7 @@ import {
   contextSources,
   textShares,
   type ContextSourceSurface,
-} from '../runtime/context-sources.js';
+} from './context-sources.js';
 import {
   BOT_TURN_OUTCOMES,
   BOT_TURN_ROLES,

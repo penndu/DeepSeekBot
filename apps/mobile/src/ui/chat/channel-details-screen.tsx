@@ -72,7 +72,9 @@ export function ChannelDetailsScreen({
   if (unavailable !== undefined)
     return note(
       <View style={{ gap: space.x3 }}>
-        <Text tone="muted">{unavailable}</Text>
+        <Text variant="support" tone="muted">
+          {unavailable}
+        </Text>
         {unavailable === t.channelFiles.disconnected ? (
           <Button
             testID="channel-details-retry"

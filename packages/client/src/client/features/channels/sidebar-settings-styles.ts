@@ -344,7 +344,5 @@ export const CHANNEL_SIDEBAR_SETTINGS_CSS = [
     padding-right: 0;
   }
 }
-/* Human approval in a Channel message uses the same Host folder browser as sidebar access. */
-.bh-grant-request-card { --bh-message-card-gap: ${space.x4}; display: grid; gap: var(--bh-message-card-gap); min-width: min(340px, 100%); }
 `,
 ].join('');

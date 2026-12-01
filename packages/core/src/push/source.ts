@@ -2,7 +2,11 @@ import { OWNER_HUMAN_CONTEXT, type HumanContext } from '../humans/context.js';
 import { dmChannelId } from '../channels/channel.js';
 import type { HumanAttentionItem, HumanAttentionQuery } from '../runtime/human-attention.js';
 import type { PushCandidate, PushKind, PushSource } from './delivery.js';
-import { toolInputPreview } from '../runtime/tool-input-preview.js';
+import { toolInputPreview } from '../state/tool-input-preview.js';
+import {
+  connectorActionApps,
+  type ConnectorActionSummary,
+} from '@botharness/host-protocol/connector-action';
 import { NATIVE_SESSION_ATTENTION_KIND } from '@botharness/host-protocol/wire';
 
 const KIND: Partial<Record<HumanAttentionItem['kind'], PushKind>> = {
@@ -49,7 +53,14 @@ export interface PushApprovalLookup {
   (
     channelId: string,
     messageId: string,
-  ): { toolName: string; input: string; allowAlways?: boolean } | undefined;
+  ):
+    | {
+        toolName: string;
+        input: string;
+        allowAlways?: boolean;
+        connectorAction?: ConnectorActionSummary;
+      }
+    | undefined;
 }
 
 function clip(text: string): string | undefined {
@@ -66,8 +77,12 @@ function approvalOf(
     item.channelId === undefined || item.messageId === undefined
       ? undefined
       : approval?.(item.channelId, item.messageId);
+  if (request === undefined) return {};
   const readOnly = item.approval?.masked === false && item.approval.canDecide === false;
-  if (request === undefined) return readOnly ? {} : { categoryId: 'tool-approval-once' };
+  if (request.connectorAction !== undefined) {
+    const apps = clip(connectorActionApps(request.connectorAction).join(', '));
+    return apps === undefined ? {} : { preview: apps };
+  }
   const shown = toolInputPreview(request.input);
   const preview = clip(shown.trim() === '' ? request.toolName : `${request.toolName} · ${shown}`);
   return {
