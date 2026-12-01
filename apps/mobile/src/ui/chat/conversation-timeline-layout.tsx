@@ -17,7 +17,7 @@ import { PullToComposeHint } from './pull-to-compose-hint';
 import { HumanAvatarClientContext } from '../../host/human-profile';
 import { SpeakerAnchor } from './speaker-anchor';
 import { SPEAKER_VIEWPORT } from './speaker-span';
-import { RevealContext, type RevealTarget } from './reveal-context';
+import { RevealScope } from './reveal-scope';
 import { SpeakerStageContext } from './speaker-row';
 import { SendFlightsContext } from './send-fly';
 import { space } from '../design/tokens';
@@ -25,7 +25,7 @@ import { Text } from '../primitives/text';
 import { MarkdownViewportContext } from '../markdown-viewport';
 import type { useStrings } from '../strings';
 import { Button } from '../primitives/button';
-import { useMemo, type ContextType } from 'react';
+import type { ContextType } from 'react';
 import type { useConversationSource } from './conversation-source';
 import type { useConversationScrollState, useConversationFocusJump } from './conversation-focus';
 import type { useConversationTimeline, useConversationTimelineRows } from './conversation-timeline';
@@ -124,13 +124,7 @@ export function renderConversationTimeline({
     renderItem,
   } = rowRendering;
   const { missing, profileTravel, canSwipeProfile, swipeProfile } = profile;
-  const { reveal } = latest;
-  const revealTop = headerOverlap + headerPadding + space.x3;
-  const revealTarget = useMemo<RevealTarget>(
-    () => ({ top: revealTop, reveal: (delta) => reveal(android ? -delta : delta) }),
-    [android, reveal, revealTop],
-  );
-  return (
+  const layout = (
     <SwipeOpen
       testID="chat-profile-swipe"
       enabled={!android && paging === undefined && canSwipeProfile}
@@ -139,142 +133,140 @@ export function renderConversationTimeline({
     >
       <Animated.View style={{ flex: 1 }} onLayout={latest.onViewportLayout}>
         <MarkdownViewportContext.Provider value={markdownViewport}>
-          <RevealContext.Provider value={revealTarget}>
-            <SpeakerStageContext.Provider value={dm ? undefined : stage}>
-              <HumanAvatarClientContext.Provider value={client}>
-                <SendFlightsContext.Provider value={flights}>
-                  <ChatList
-                    key={key}
-                    {...initialScrollProps}
-                    ref={attachList}
-                    renderScrollComponent={latest.renderScrollComponent}
-                    CellRendererComponentStyle={cellLayer}
-                    {...chatTimelineListLayout({
-                      headerOverlap,
-                      headerPadding,
-                      listSafeArea,
-                      nativeSpacer,
-                      viewportHeight,
-                      composerHeight,
-                      islandFloor,
-                      ready: latest.ready || rows.length === 0,
-                    })}
-                    data={rows}
-                    keyExtractor={(row) => row.key}
-                    {...((nativeRows
-                      ? {
-                          nativeRow,
-                          nativeStyle,
-                          nativeSwipe,
-                          onNativeRow,
-                          speakerRow,
-                          speakerAvatar,
-                        }
-                      : {}) as object)}
-                    renderItem={renderItem}
-                    onViewableItemsChanged={onFocusViewabilityChange}
-                    onScrollToIndexFailed={(info) => {
-                      const attempt = focusAttempt.current;
-                      if (
-                        focusCancelled.current ||
-                        attempt === undefined ||
-                        attempt.index !== info.index ||
-                        attempt.message !== focusIntent.current.message ||
-                        attempt.request !== focusIntent.current.request
-                      )
-                        return;
-                      focusNeedsLayout.current = true;
-                      jumped.current = undefined;
-                      focusAttempt.current = undefined;
-                      const estimate = `${info.index}:${info.highestMeasuredFrameIndex}:${info.averageItemLength}`;
-                      if (focusEstimate.current === estimate) return;
-                      focusEstimate.current = estimate;
-                      list.current?.scrollToOffset({
-                        offset: info.averageItemLength * info.index,
-                        animated: false,
-                      });
-                    }}
-                    {...(latest.ready && latest.browsed && !snapshot.olderError
-                      ? {
-                          [android ? 'onEndReached' : 'onStartReached']: () =>
-                            void conversation?.loadOlder(),
-                        }
-                      : {})}
-                    onStartReachedThreshold={0.5}
-                    onEndReachedThreshold={0.5}
-                    {...latest.listProps}
-                    maintainVisibleContentPosition={
-                      positioningFocus ? undefined : latest.listProps.maintainVisibleContentPosition
-                    }
-                    onScrollBeginDrag={(event: ScrollEvent) => {
-                      focusCancelled.current = true;
-                      focusAttempt.current = undefined;
-                      if (android) setAnchoredFocus({ message: focus, request: focusRequest });
-                      pull.onScrollBeginDrag(event);
-                      latest.listProps.onScrollBeginDrag();
-                    }}
-                    onScroll={(event: ScrollEvent) => {
-                      latest.listProps.onScroll(event);
-                      pull.onScroll(event);
-                      history.onScroll(event.nativeEvent);
-                    }}
-                    onScrollToTop={history.onScrollToTop}
-                    onScrollEndDrag={(event: ScrollEvent) => {
-                      latest.listProps.onScrollEndDrag(event);
-                      pull.onScrollEndDrag(event);
-                    }}
-                    onContentSizeChange={(width: number, height: number) => {
-                      latest.listProps.onContentSizeChange(width, height);
-                      focusNeedsLayout.current = false;
-                      if (positioningFocus && !focusCancelled.current) {
-                        focusHasLiveLayout.current =
-                          snapshot.status === 'live' && !snapshot.fromCache;
-                        jumped.current = undefined;
+          <SpeakerStageContext.Provider value={dm ? undefined : stage}>
+            <HumanAvatarClientContext.Provider value={client}>
+              <SendFlightsContext.Provider value={flights}>
+                <ChatList
+                  key={key}
+                  {...initialScrollProps}
+                  ref={attachList}
+                  renderScrollComponent={latest.renderScrollComponent}
+                  CellRendererComponentStyle={cellLayer}
+                  {...chatTimelineListLayout({
+                    headerOverlap,
+                    headerPadding,
+                    listSafeArea,
+                    nativeSpacer,
+                    viewportHeight,
+                    composerHeight,
+                    islandFloor,
+                    ready: latest.ready || rows.length === 0,
+                  })}
+                  data={rows}
+                  keyExtractor={(row) => row.key}
+                  {...((nativeRows
+                    ? {
+                        nativeRow,
+                        nativeStyle,
+                        nativeSwipe,
+                        onNativeRow,
+                        speakerRow,
+                        speakerAvatar,
                       }
-                      jump();
-                    }}
-                    scrollEventThrottle={
-                      (!dm && SpeakerAnchor === undefined) ||
-                      (Platform.OS === 'android' && !latest.ready)
-                        ? 16
-                        : 32
+                    : {}) as object)}
+                  renderItem={renderItem}
+                  onViewableItemsChanged={onFocusViewabilityChange}
+                  onScrollToIndexFailed={(info) => {
+                    const attempt = focusAttempt.current;
+                    if (
+                      focusCancelled.current ||
+                      attempt === undefined ||
+                      attempt.index !== info.index ||
+                      attempt.message !== focusIntent.current.message ||
+                      attempt.request !== focusIntent.current.request
+                    )
+                      return;
+                    focusNeedsLayout.current = true;
+                    jumped.current = undefined;
+                    focusAttempt.current = undefined;
+                    const estimate = `${info.index}:${info.highestMeasuredFrameIndex}:${info.averageItemLength}`;
+                    if (focusEstimate.current === estimate) return;
+                    focusEstimate.current = estimate;
+                    list.current?.scrollToOffset({
+                      offset: info.averageItemLength * info.index,
+                      animated: false,
+                    });
+                  }}
+                  {...(latest.ready && latest.browsed && !snapshot.olderError
+                    ? {
+                        [android ? 'onEndReached' : 'onStartReached']: () =>
+                          void conversation?.loadOlder(),
+                      }
+                    : {})}
+                  onStartReachedThreshold={0.5}
+                  onEndReachedThreshold={0.5}
+                  {...latest.listProps}
+                  maintainVisibleContentPosition={
+                    positioningFocus ? undefined : latest.listProps.maintainVisibleContentPosition
+                  }
+                  onScrollBeginDrag={(event: ScrollEvent) => {
+                    focusCancelled.current = true;
+                    focusAttempt.current = undefined;
+                    if (android) setAnchoredFocus({ message: focus, request: focusRequest });
+                    pull.onScrollBeginDrag(event);
+                    latest.listProps.onScrollBeginDrag();
+                  }}
+                  onScroll={(event: ScrollEvent) => {
+                    latest.listProps.onScroll(event);
+                    pull.onScroll(event);
+                    history.onScroll(event.nativeEvent);
+                  }}
+                  onScrollToTop={history.onScrollToTop}
+                  onScrollEndDrag={(event: ScrollEvent) => {
+                    latest.listProps.onScrollEndDrag(event);
+                    pull.onScrollEndDrag(event);
+                  }}
+                  onContentSizeChange={(width: number, height: number) => {
+                    latest.listProps.onContentSizeChange(width, height);
+                    focusNeedsLayout.current = false;
+                    if (positioningFocus && !focusCancelled.current) {
+                      focusHasLiveLayout.current =
+                        snapshot.status === 'live' && !snapshot.fromCache;
+                      jumped.current = undefined;
                     }
-                    {...{
-                      [android ? 'ListHeaderComponent' : 'ListFooterComponent']: chatLatestSpacer(
-                        latest,
-                        nativeSpacer,
-                      ),
-                    }}
-                    {...{
-                      [android ? 'ListFooterComponent' : 'ListHeaderComponent']:
-                        snapshot.loadingOlder || snapshot.olderError ? (
-                          <View style={{ padding: space.x4, gap: space.x2 }}>
-                            <Text variant="meta" tone="muted" accessibilityLiveRegion="polite">
-                              {snapshot.loadingOlder ? t.olderLoading : t.olderLoadFailed}
-                            </Text>
-                            <Button
-                              label={t.retry}
-                              variant="text"
-                              busy={snapshot.loadingOlder}
-                              testID="history-retry"
-                              onPress={() => void conversation?.loadOlder()}
-                            />
-                          </View>
-                        ) : !snapshot.hasOlder && snapshot.status === 'live' ? (
-                          <Text
-                            variant="meta"
-                            tone="muted"
-                            style={{ textAlign: 'center', padding: space.x5 }}
-                          >
-                            {dm || person !== undefined ? t.beginning : t.beginningChannel}
+                    jump();
+                  }}
+                  scrollEventThrottle={
+                    (!dm && SpeakerAnchor === undefined) ||
+                    (Platform.OS === 'android' && !latest.ready)
+                      ? 16
+                      : 32
+                  }
+                  {...{
+                    [android ? 'ListHeaderComponent' : 'ListFooterComponent']: chatLatestSpacer(
+                      latest,
+                      nativeSpacer,
+                    ),
+                  }}
+                  {...{
+                    [android ? 'ListFooterComponent' : 'ListHeaderComponent']:
+                      snapshot.loadingOlder || snapshot.olderError ? (
+                        <View style={{ padding: space.x4, gap: space.x2 }}>
+                          <Text variant="meta" tone="muted" accessibilityLiveRegion="polite">
+                            {snapshot.loadingOlder ? t.olderLoading : t.olderLoadFailed}
                           </Text>
-                        ) : undefined,
-                    }}
-                  />
-                </SendFlightsContext.Provider>
-              </HumanAvatarClientContext.Provider>
-            </SpeakerStageContext.Provider>
-          </RevealContext.Provider>
+                          <Button
+                            label={t.retry}
+                            variant="text"
+                            busy={snapshot.loadingOlder}
+                            testID="history-retry"
+                            onPress={() => void conversation?.loadOlder()}
+                          />
+                        </View>
+                      ) : !snapshot.hasOlder && snapshot.status === 'live' ? (
+                        <Text
+                          variant="meta"
+                          tone="muted"
+                          style={{ textAlign: 'center', padding: space.x5 }}
+                        >
+                          {dm || person !== undefined ? t.beginning : t.beginningChannel}
+                        </Text>
+                      ) : undefined,
+                  }}
+                />
+              </SendFlightsContext.Provider>
+            </HumanAvatarClientContext.Provider>
+          </SpeakerStageContext.Provider>
         </MarkdownViewportContext.Provider>
         <Animated.View
           ref={viewport}
@@ -318,5 +310,14 @@ export function renderConversationTimeline({
         </Animated.View>
       </Animated.View>
     </SwipeOpen>
+  );
+  return (
+    <RevealScope
+      top={headerOverlap + headerPadding + space.x3}
+      inverted={android}
+      reveal={latest.reveal}
+    >
+      {layout}
+    </RevealScope>
   );
 }

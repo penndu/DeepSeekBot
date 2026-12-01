@@ -18,7 +18,7 @@ vi.mock('react-native-safe-area-context', () => ({
 import { approvalContent } from '@botharness/host-client/requests';
 import { ApprovalView } from '../src/ui/approval-view';
 import { ApprovalCard } from '../src/ui/chat/approval-card';
-import { RevealContext } from '../src/ui/chat/reveal-context';
+import { RevealScope } from '../src/ui/chat/reveal-scope';
 import { t } from '../src/ui/strings';
 
 Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
@@ -414,7 +414,10 @@ it('heads the email with the subject and speaks its marks apart from the message
     expect(spoken).toContain(label);
 });
 
-it('brings the toggle back into view after collapsing', async () => {
+it.each([
+  [false, -400],
+  [true, 400],
+])('brings the toggle back into view after collapsing (inverted %s)', async (inverted, moves) => {
   const long = Array.from({ length: 30 }, (_, index) => `Line ${index}`).join('\n');
   const request = mailRequest({ other: 0, bodies: [{ parts: [{ text: long }] }] });
   const moved = vi.fn();
@@ -423,23 +426,24 @@ it('brings the toggle back into view after collapsing', async () => {
   vi.stubGlobal('requestAnimationFrame', (run: () => void) => run());
   try {
     const view = await render(
-      createElement(
-        RevealContext.Provider,
-        { value: { top: 100, reveal: moved } },
-        createElement(ApprovalCard, {
+      createElement(RevealScope, {
+        top: 100,
+        inverted,
+        reveal: moved,
+        children: createElement(ApprovalCard, {
           port: {
             load: vi.fn(async () => ({ ...(await port.load()), ...request })),
             decide: vi.fn(),
           },
           content: request,
         }),
-      ),
+      }),
     );
     const toggle = button(view, t.action.mail.expand);
     await act(async () => toggle.click());
     expect(moved).not.toHaveBeenCalled();
     await act(async () => toggle.click());
-    expect(moved).toHaveBeenCalledExactlyOnceWith(-400);
+    expect(moved).toHaveBeenCalledExactlyOnceWith(moves);
   } finally {
     vi.unstubAllGlobals();
     Reflect.deleteProperty(HTMLElement.prototype, 'measureInWindow');
