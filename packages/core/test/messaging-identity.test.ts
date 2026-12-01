@@ -7,7 +7,7 @@ import { createTempRoot } from './helpers.js';
 
 const cleanup: (() => void)[] = [];
 afterEach(() => cleanup.splice(0).forEach((f) => f()));
-function fixture(platform: 'feishu' | 'slack' | 'discord' = 'feishu') {
+function fixture(platform = 'feishu') {
   const home = createTempRoot('bh-identity-');
   let owner = mountOperationalDatabase({ dshHome: home, schemaPlan: BOT_HARNESS_SCHEMA_PLAN });
   let fingerprint = 'a'.repeat(64),
@@ -92,6 +92,9 @@ function fixture(platform: 'feishu' | 'slack' | 'discord' = 'feishu') {
     setConnected: (value: boolean) => {
       connected = value;
     },
+    changeIdentity: () => {
+      fingerprint = 'c'.repeat(64);
+    },
     setDigest: (value: string) => {
       digest = value;
     },
@@ -129,6 +132,40 @@ function fixture(platform: 'feishu' | 'slack' | 'discord' = 'feishu') {
     },
   };
 }
+
+it.each(['qq', 'weixin', 'feishu', 'discord', 'slack'])(
+  'moves only the exact listed %s binding and revokes its old conversation authority',
+  async (platform) => {
+    const f = fixture(platform);
+    const original = await f.bind();
+    const grant = await f.authorize();
+    const input = {
+      kind: 'bind' as const,
+      providerId: original.providerId,
+      accountRef: original.accountRef,
+      fingerprint: original.fingerprint,
+    };
+    const validate = () => {};
+    await expect(f.service.identity('other', input, { expected: null, validate })).rejects.toThrow(
+      'binding-conflict',
+    );
+    const move = { expected: { id: original.id, revision: original.revision }, validate };
+    f.setConnected(false);
+    await expect(f.service.identity('other', input, move)).rejects.toThrow('provider-unavailable');
+    f.setConnected(true);
+    const decisions = await Promise.allSettled([
+      f.service.identity('new', input, move),
+      f.service.identity('other', input, move),
+    ]);
+    expect(decisions.filter(({ status }) => status === 'fulfilled')).toHaveLength(1);
+    const [app] = await f.service.apps();
+    expect(app?.boundBotSlug).toBe('new');
+    expect(app?.bindingId).not.toBe(original.id);
+    await expect(f.service.send('ada', grant.id, 'stale', 'old authority')).rejects.toThrow();
+    f.changeIdentity();
+    await expect(f.service.identity('other', input, move)).rejects.toThrow('rebind-required');
+  },
+);
 
 it('binds only an account; no grant, listener or outbound effect and ownership remains exclusive', async () => {
   const f = fixture();

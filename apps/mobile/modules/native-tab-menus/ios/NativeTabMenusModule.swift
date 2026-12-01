@@ -29,6 +29,7 @@ public final class NativeTabMenusModule: Module {
       Prop("iconDrop") { (view: NativeTabMenusView, points: Double) in view.iconDrop = points }
       Prop("pillHold") { (view: NativeTabMenusView, ms: Double) in view.pillHold = ms / 1000 }
     }
+    View(TabBarSwipeBackView.self) {}
   }
 }
 

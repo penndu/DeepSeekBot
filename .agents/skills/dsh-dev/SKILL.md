@@ -5,6 +5,15 @@ description: Use when developing, running, or debugging BotHarness against a loc
 
 # DSH development & debugging
 
+### Viewer request admission on DSH 0.2.3-alpha.3 (#5900)
+
+DSH 0.2.3-alpha.3 removed `connection.requestRejection`. Raw Browser and Computer viewer requests
+can return an empty HTTP 400 while the authenticated API is healthy. The `admit` fallback resolves
+`connection.authentication` through the calling Cordis Fiber. Inject that Service into the same
+Fiber that reads Connection, and check the owner Peer before serving viewer content or input.
+Probe the HTTP handlers and upgrades with a valid owner cookie, a wrong or missing cookie, and an
+untrusted Origin. Freeze the Host artifacts separately for Before and After.
+
 ### Core activation on DSH 0.2.3-alpha.3 (#5720)
 
 On the published `0.2.3-alpha.3` Web Profile, the Tobs UI Plugin activates while `@botharness/core` fails at `provideInvocationAccessor`. The bundled rc-era Typert code uses `ctx.root`; Cordis 4.2 requires `ctx[Context.root]`, which upstream Typert now uses. Best-effort Web startup still serves the native UI, so the missing Client bridge export returns HTTP 404. Preserve the activation error and inspect the Host Plugin before tracing a route rename. The standard launcher stops on an unready Tobs API. For verification of this degraded UI, retain the prepared, isolated Profile and launch only that Profile with the same CLI and a free port. Use the task-owned Host record for capture and cleanup. The independent Tobs UI Plugin Owner route can report the running release while the core bridge is unavailable.

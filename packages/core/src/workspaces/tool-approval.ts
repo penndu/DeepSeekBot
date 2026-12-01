@@ -17,6 +17,7 @@ import type { ToolExecution } from '@deepseek-ai/dsh-tools';
 import type { ApprovalOutcome } from '@deepseek-ai/dsh-user-approval';
 
 import { connectorActionOf, inputOf } from './tool-approval-input.js';
+import { toolApprovalDecisionBody, toolApprovalRequestMessage } from './tool-approval-messages.js';
 import type { ChannelMessage } from '../channels/channel.js';
 import { dmChannelId } from '../kernel/channel-ids.js';
 import type { SessionOwnership, SessionOwnershipRecord } from '../sessions/ownership.js';
@@ -132,6 +133,7 @@ export class ChannelToolApproval {
       authorizationScope?: () => string;
       origin?: ToolApprovalOrigin;
       connectorRequest?: TrackedCall['connectorRequest'];
+      beforeApprove?: TrackedCall['beforeApprove'];
       connectorAction?: (args: unknown) => TrackedCall['connectorAction'];
     },
   ): (() => void) | undefined {
@@ -173,6 +175,7 @@ export class ChannelToolApproval {
       ...(device === undefined ? {} : { device }),
       ...(botCreatePreview === undefined ? {} : { botCreatePreview }),
       ...(options?.connectorRequest && { connectorRequest: options.connectorRequest }),
+      ...(options?.beforeApprove && { beforeApprove: options.beforeApprove }),
       ...(connectorAction && { connectorAction }),
     };
     tracked.scopeKey = this.#currentScope(tracked, owner)!;
@@ -353,27 +356,12 @@ export class ChannelToolApproval {
       }
       if (request.signal?.aborted) return 'cancelled';
     }
-    const message: ChannelMessage = {
-      id: randomUUID(),
-      at: new Date().toISOString(),
-      author: { kind: 'bot', slug: tracked.botSlug },
-      body: '请求批准执行 ' + tracked.toolName,
-      toolApprovalRequest: {
-        sessionId: tracked.sessionId,
-        callId: tracked.callId,
-        toolName: tracked.toolName,
-        role: tracked.role,
-        cwd: tracked.cwd,
-        input: tracked.input,
-        ...(tracked.effects === undefined ? {} : { effects: tracked.effects }),
-        ...(tracked.approvalReview === undefined ? {} : { approvalReview: tracked.approvalReview }),
-        externalDecision: tracked.externalDecision ?? 'operation',
-        allowAlways: policy.rememberable,
-        ...(tracked.botCreatePreview && { botCreatePreview: tracked.botCreatePreview }),
-        ...(tracked.connectorRequest && { connectorRequest: tracked.connectorRequest }),
-        ...(tracked.connectorAction && { connectorAction: tracked.connectorAction }),
-      },
-    };
+    const message = toolApprovalRequestMessage(
+      randomUUID(),
+      new Date().toISOString(),
+      tracked,
+      policy.rememberable,
+    );
     let resolve!: (outcome: ApprovalOutcome) => void;
     const answer = new Promise<ApprovalOutcome>((done) => {
       resolve = done;
@@ -389,7 +377,7 @@ export class ChannelToolApproval {
       deciding: false,
       committed: false,
       notice: {
-        ...message.toolApprovalRequest!,
+        ...message.toolApprovalRequest,
         botSlug: tracked.botSlug,
         channelId,
         ...(channel.type === 'group' ? { groupName: channel.name } : {}),
@@ -605,6 +593,7 @@ export class ChannelToolApproval {
       rule?: { kind: ToolApprovalRule['kind']; scopeKey: string; authorized(): boolean };
       onRuleSaved?(rule: ToolApprovalRule): void;
     },
+    prepare?: (stillPending: () => boolean) => Promise<void>,
   ): Promise<boolean> {
     const pending = this.#pending.get(messageId);
     if (
@@ -703,6 +692,16 @@ export class ChannelToolApproval {
         return false;
       }
       if (this.#explicitRuleRequired(tracked) && outcome === 'allowed-always-all') return false;
+      const stillPending = () =>
+        this.#pending.get(messageId) === pending &&
+        Date.parse(pending.notice.expiresAt) > Date.now() &&
+        this.validAfterDecision(tracked.agent, tracked.callId);
+      if (outcome === 'allowed-once' && (prepare || tracked.beforeApprove)) {
+        if (external || !stillPending()) return false;
+        if (prepare) await prepare(stillPending);
+        else if (tracked.beforeApprove && !(await tracked.beforeApprove(human))) return false;
+        if (!stillPending()) return false;
+      }
       const kind: ToolApprovalRule['kind'] | undefined = eachUse
         ? undefined
         : outcome === 'allowed-always-tool'
@@ -750,18 +749,7 @@ export class ChannelToolApproval {
         id: randomUUID(),
         at: new Date().toISOString(),
         author: { kind: 'human' },
-        body:
-          outcome === 'rejected'
-            ? '已拒绝这一次工具调用'
-            : remember
-              ? '已批准并记住这个服务'
-              : kind === undefined
-                ? '已批准这一次工具调用'
-                : kind === 'tool'
-                  ? '已始终允许此工具并批准这一次调用'
-                  : kind === 'secret-cli'
-                    ? '已总是允许此类命令并批准这一次调用'
-                    : '已保存自动批准规则并批准这一次调用',
+        body: toolApprovalDecisionBody(outcome, remember, kind),
         replyTo: messageId,
         toolApprovalDecision: {
           requestMessageId: messageId,
@@ -773,7 +761,9 @@ export class ChannelToolApproval {
       if (
         (await this.#channels.appendMessage(human, pending.channelId, decision, undefined, () => {
           this.approvals?.requireRequest(human, pending.channelId, messageId);
-          return true;
+          return (
+            outcome !== 'allowed-once' || (!prepare && !tracked.beforeApprove) || stillPending()
+          );
         })) === undefined
       ) {
         if (rule !== undefined) this.#rules?.revoke(botSlug, rule.id);

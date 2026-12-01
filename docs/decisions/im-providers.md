@@ -51,6 +51,10 @@ Why: an opaque Provider bot ID is local configuration, and a saved target ID is 
 
 Enforced by: `messaging-identity.test.ts`, `messaging-several-apps.test.ts`, `messaging-several-apps-migration.test.ts`, "changed account or target and an archived bot fail closed" in `messaging-outbound.test.ts`.
 
+The Owner can reuse a checked account in a pending IM setup card in their private DM. The Host signs the choice with the request, Provider identity, connection state and current Binding revision. A move requires explicit confirmation and atomically revokes the old Binding and its conversation grants when creating the new Binding. Existing conversation history stays with the previous Bot. The approval broker admits one attempt at a time and checks the binding before approving. If approval was interrupted after the bind, opening the same pending card shows the current binding and continues without repeating the write.
+
+The application-defined Host Service uses the Provider's existing checked discovery and exclusive Consumer capabilities. The Client and CLI use the Provider's native reconnect RPC for disconnected configurations. If the Provider can only identify the saved configuration, reconnect only restores connectivity. The Owner must select a newly verified account before binding. A Provider without the checked capabilities continues through the existing setup path. The Provider may restart its receiver on first claim or on a move. Provider redelivery differs by platform, so a move does not guarantee gapless handover. An already accepted provider send can finish during the handover.
+
 ## 5. A bound app admits its DMs and mentions; conversations are entries
 
 <a id="adr-0142"></a>

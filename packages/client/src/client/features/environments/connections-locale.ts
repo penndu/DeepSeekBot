@@ -248,7 +248,7 @@ export const zh = {
   'connections.hosts.removeOfflineHint':
     '现在连不上 {name}。此浏览器会移除它并停用自己的凭据，但那台电脑上的授权记录可能保留，需要在那台电脑上撤销。',
   'connections.hosts.removeUnconfirmed':
-    '已从此浏览器移除 {name}。没能连上它，无法确认此浏览器在那里的授权已撤销。请在那台电脑上撤销此浏览器。',
+    '已从此浏览器移除 {name}。它没有确认已撤销此浏览器的授权。请在那台电脑上撤销此浏览器。',
   'connections.hosts.targetHint':
     '操作目标：{name}。可能断开当前管理连接；其他线路和电脑数据保留。',
   'connections.quick': '快速连接',
@@ -625,7 +625,7 @@ export const en = {
   'connections.hosts.removeOfflineHint':
     '{name} can’t be reached. This browser removes it and drops its own credential, but the authorization may stay listed on that computer until you revoke it there.',
   'connections.hosts.removeUnconfirmed':
-    '{name} was removed from this browser. It couldn’t be reached, so revoking this browser’s authorization there is not confirmed. Revoke this browser on that computer.',
+    '{name} was removed from this browser. It didn’t confirm that this browser’s authorization was revoked there. Revoke this browser on that computer.',
   'connections.hosts.targetHint':
     'Target: {name}. This may disconnect your management connection. Other routes and computer data stay in place.',
   'connections.quick': 'Quick connect',

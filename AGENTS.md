@@ -25,7 +25,7 @@ Use `pnpm test:changed` for CI-selected tests against `origin/main` and `pnpm te
 - Keep TS/JS tests comment-free. [Source policy](docs/agents/source-policy.md) covers the lint gate.
 - Use TypeScript ESM and Vitest in `packages/*/test/`. Universal invariants get a fast-check `*.property.test.ts` named for the decision. Replay failures with the printed seed and path.
 - Use stable migration IDs and preserve ledger order when resolving collisions. Follow [named schema migrations](docs/agents/schema-migrations.md).
-- Use Node `.mjs` for repo scripts. [Lint and toolchain](docs/agents/development-scripts.md#lint-backlog-and-toolchain) covers the shell and spawn checks.
+- Use Node `.mjs` for repo scripts. [Lint and toolchain](docs/agents/development-scripts.md#lint-backlog-and-toolchain) covers shells, spawn checks and user command paths.
 - Record new decisions in `docs/decisions/<topic>.md` and update the [living architecture](docs/architecture/botharness-architecture.md) for changes to modules, data flow or boundaries.
 - Edit docs site sources and regenerate. Follow [docs site maintenance](docs/agents/docs-site-maintenance.md) for Markdown, diagrams, OG cards and local previews.
 - Follow [vendored skills](docs/agents/vendored-skills.md) before adding or syncing skills. Edit first-party skills in place and update third-party skills through their pinned upstream.

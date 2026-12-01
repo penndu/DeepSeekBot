@@ -41,7 +41,7 @@ import { nativeCarrier } from './native-carrier';
 import { nativeNotifications } from './native-notifications';
 import { notificationAvatars } from './native-notification-avatars';
 import { avatarInputs } from './notification-avatars';
-import { revokePairing } from '@botharness/host-client/pairing';
+import { revokePairing, type Unpairing } from '@botharness/host-client/pairing';
 import type { OwnerSignInOptions } from '@botharness/host-client/owner-sign-in';
 import {
   signInWithPassword,
@@ -52,6 +52,7 @@ import { createPushSession, type PushStatus } from './push-session';
 import { notificationPreferences } from './native-notification-preferences';
 import { connectionMode } from './native-connection-mode';
 import { createDeviceAlerts } from './device-alerts';
+import { readQuickApproval, type RequestRef } from '@botharness/host-client/requests';
 import { alertBanners } from './alert-banners';
 import { attentionFocus, dmChannel } from './attention-focus';
 import { createConnectionLifetime } from './connection-lifetime';
@@ -155,6 +156,16 @@ const deviceAlerts = createDeviceAlerts(connectionMode, {
           botName: (slug: string) =>
             host.snapshot.roster?.bots.find((bot) => bot.slug === slug)?.displayName,
           approvalText: t.localApprovalText,
+          approvalAppsText: t.localApprovalAppsText,
+          ...(connectionMode.supported && connectionMode.getSnapshot().running
+            ? {
+                readApproval: (ref: RequestRef, signal: AbortSignal) =>
+                  readQuickApproval(
+                    { call: (method, args) => host.client.call(method, args, { signal }) },
+                    ref,
+                  ),
+              }
+            : {}),
           untitledSession: t.hostSessions.untitled,
           ...(preferences ? { preferences } : {}),
           quietChannelIds: quietChannels.get(host.saved.hostId),
@@ -840,7 +851,7 @@ export const hostSession = {
   },
   async unpair(
     hostId?: string,
-  ): Promise<{ current: boolean; revoked: Promise<boolean> } | undefined> {
+  ): Promise<{ current: boolean; outcome: Promise<Unpairing> } | undefined> {
     selectionIntent++;
     return serialize(async () => {
       const host =
@@ -867,11 +878,10 @@ export const hostSession = {
         if (conversationFilter.getSnapshot() === computerEnvironmentKey(host.hostId))
           conversationFilter.set('all');
       });
-      const revoked = pushSession
+      const outcome = pushSession
         .forget(host)
-        .then(() => revokePairing({ host, carrier: nativeCarrier() }))
-        .then((result) => result === 'revoked');
-      return { current, revoked };
+        .then(() => revokePairing({ host, carrier: nativeCarrier() }));
+      return { current, outcome };
     });
   },
 };

@@ -17,7 +17,7 @@ import { noisePublicKey } from '@botharness/host-protocol/noise/xk';
 import { attachOperationalModule, mountOperationalDatabase } from '../src/database/owner.js';
 import { BOT_HARNESS_SCHEMA_PLAN } from '../src/database/schema-plan.js';
 import { createTempRoot, trackTestOwner } from './helpers.js';
-import { redeemPairing } from '@botharness/host-client/pairing';
+import { redeemPairing, revokePairing } from '@botharness/host-client/pairing';
 import { encryptedCarrier } from '@botharness/host-client/encrypted-carrier';
 import type { HostCarrier } from '@botharness/host-protocol/carrier';
 import { requestListener } from './async-listener.js';
@@ -328,7 +328,10 @@ it.each(relayImplementations)(
       database: attachOperationalModule(owner, 'device-pairing'),
       hostName: 'Private Host',
       onPaired: () => void connection?.syncAdmissions(),
-      onRevoked: () => void connection?.invalidateInvites(),
+      onRevoked: (_deviceId, departed) => {
+        if (departed) void departed.then(() => connection?.invalidateInvites());
+        else void connection?.invalidateInvites();
+      },
       onRelayCapabilityChanged: () => void connection?.syncAdmissions(),
     });
     const relay = await testRelay(binary, useCode);
@@ -639,6 +642,19 @@ it.each(relayImplementations)(
           }
         }
       }
+      const leaving = await register('Phone C');
+      expect(await revokePairing({ host: leaving, carrier: raw })).toBe('revoked');
+      const leavingToken = deviceRelayToken(origin, leaving.credential)!;
+      await vi.waitFor(() => expect(pairing.relayTokens(origin)).not.toContain(leavingToken));
+      if (binary) {
+        await vi.waitFor(async () => {
+          const probe = await realFetch(`${relayHttp}/botharness-device/channel?admission=1`, {
+            headers: { Authorization: 'Bearer ' + leavingToken },
+          });
+          expect(probe.status).toBe(403);
+        });
+      }
+      await expect(request(dial(leaving))).rejects.toThrow();
       if (migration === 'explicit') {
         connection.close();
         connection = createConnection();
