@@ -268,33 +268,47 @@ export class TeamChannels {
   }
   memberCandidates(human: HumanContext, channelId: string, query: string) {
     this.requirePolicy(human, channelId, 'addMembers');
-    return this.searchMemberCandidates(channelId, null, query, this.canManage(human, channelId));
+    const found = this.searchMemberCandidates(channelId, null, query);
+    const candidates =
+      found.some(({ removed }) => removed) && !this.canManage(human, channelId)
+        ? this.searchMemberCandidates(channelId, null, query, false)
+        : found;
+    return candidates.map(({ removed: _removed, ...candidate }) => candidate);
   }
   createMemberCandidates(human: HumanContext, query: string) {
     this.roles.require(human, 'channels.create');
-    return this.searchMemberCandidates(null, human.humanId, query);
+    return this.searchMemberCandidates(null, human.humanId, query).map(
+      ({ removed: _removed, ...candidate }) => candidate,
+    );
   }
   private searchMemberCandidates(
     channelId: string | null,
     excludeHumanId: string | null,
     query: string,
-    withRemoved = false,
+    withRemoved = true,
   ) {
     return z
       .array(
-        z.object({ humanId: z.string(), displayName: z.string(), username: z.string().nullable() }),
+        z.object({
+          humanId: z.string(),
+          displayName: z.string(),
+          username: z.string().nullable(),
+          removed: z.number().transform(Boolean),
+        }),
       )
       .parse(
         this.db.read((db) =>
           db
-            .prepare(`SELECT h.human_id AS humanId, h.display_name AS displayName, c.username
+            .prepare(`SELECT h.human_id AS humanId, h.display_name AS displayName, c.username,
+          EXISTS (SELECT 1 FROM channel_human_members r WHERE r.channel_id = ? AND r.human_id = h.human_id
+            AND r.removed_at IS NOT NULL) AS removed
         FROM humans h LEFT JOIN member_credentials c ON c.human_id = h.human_id
         WHERE h.status = 'active' AND h.human_id IS NOT ?
           AND NOT EXISTS (SELECT 1 FROM channel_human_members m WHERE m.channel_id = ? AND m.human_id = h.human_id
             AND (m.left_at IS NULL OR (m.removed_at IS NOT NULL AND ? = 0)))
           AND (instr(lower(h.display_name), lower(?)) > 0 OR instr(lower(COALESCE(c.username, '')), lower(?)) > 0)
         ORDER BY h.display_name, h.human_id LIMIT 100`)
-            .all(excludeHumanId, channelId, Number(withRemoved), query, query),
+            .all(channelId, excludeHumanId, channelId, Number(withRemoved), query, query),
         ),
       );
   }

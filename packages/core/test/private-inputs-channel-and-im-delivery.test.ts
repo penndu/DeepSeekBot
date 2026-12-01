@@ -94,6 +94,32 @@ describe('private input card in the Channel the task came from', () => {
       await f.close();
     }
   });
+
+  it('refuses a submission after the Bot left the Group with its Owner', async () => {
+    let group = '';
+    const f = await fixture(true, undefined, { askChannel: () => group });
+    try {
+      group = f.channels.createGroup(OWNER_HUMAN_CONTEXT, {
+        name: 'Team',
+        members: ['ada', 'bea'],
+      }).id;
+      const result = f.owner.ask(f.agent, declaration, new AbortController().signal);
+      await vi.waitFor(() =>
+        expect(f.channels.readMessages(group).some((message) => message.privateInputRequest)).toBe(
+          true,
+        ),
+      );
+      const id = f.channels.readMessages(group).find((message) => message.privateInputRequest)!.id;
+      expect(f.owner.status(group, id)).toBe('pending');
+      f.channels.removeGroupMember(group, 'ada');
+      expect(await f.owner.submit(true, { channelId: group, messageId: id, values })).toBe(false);
+      expect(await result).toMatchObject({ status: 'expired', references: {} });
+      expect(f.owner.status(group, id)).not.toBe('pending');
+      expect(JSON.stringify(f.channels.readMessages(group))).not.toContain(values.api_key);
+    } finally {
+      await f.close();
+    }
+  });
 });
 
 describe('IM private input origin leases', () => {
