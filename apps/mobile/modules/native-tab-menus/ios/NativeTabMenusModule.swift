@@ -59,6 +59,10 @@ final class NativeTabMenusView: ExpoView, UIContextMenuInteractionDelegate, UIGe
   }()
   private weak var pill: UIView?
   private var attempts = 0
+  private var placing = false
+  private var placedItems: [ObjectIdentifier] = []
+  private var imageObservers: [NSKeyValueObservation] = []
+  private let flattened = NSHashTable<UITabBarItem>.weakObjects()
 
   required init(appContext: AppContext? = nil) {
     super.init(appContext: appContext)
@@ -103,10 +107,34 @@ final class NativeTabMenusView: ExpoView, UIContextMenuInteractionDelegate, UIGe
   private func dropIcons() {
     if #available(iOS 26.0, *) { return }
     guard let controller, controller.traitCollection.userInterfaceIdiom == .phone else { return }
-    let insets = tabIconInsets(drop: iconDrop)
-    for item in controller.tabBar.items ?? [] where item.imageInsets != insets {
-      item.imageInsets = insets
+    let items = controller.tabBar.items ?? []
+    items.forEach { place($0, replaced: false) }
+    let ids = items.map(ObjectIdentifier.init)
+    guard ids != placedItems else { return }
+    placedItems = ids
+    imageObservers = items.flatMap { item in
+      [
+        item.observe(\.image) { [weak self] item, _ in self?.place(item, replaced: true) },
+        item.observe(\.selectedImage) { [weak self] item, _ in self?.place(item, replaced: false) },
+      ]
     }
+  }
+
+  private func place(_ item: UITabBarItem, replaced: Bool) {
+    guard !placing else { return }
+    placing = true
+    defer { placing = false }
+    if let image = item.image, image.baselineOffsetFromBottom != nil {
+      item.image = image.imageWithoutBaseline()
+      flattened.add(item)
+    } else if replaced {
+      flattened.remove(item)
+    }
+    if let image = item.selectedImage, image.baselineOffsetFromBottom != nil {
+      item.selectedImage = image.imageWithoutBaseline()
+    }
+    let insets = flattened.contains(item) ? .zero : tabIconInsets(drop: iconDrop)
+    if item.imageInsets != insets { item.imageInsets = insets }
   }
 
   private func detach() {
@@ -114,6 +142,8 @@ final class NativeTabMenusView: ExpoView, UIContextMenuInteractionDelegate, UIGe
     attachedBar?.removeGestureRecognizer(tap)
     attachedBar = nil
     controller = nil
+    imageObservers = []
+    placedItems = []
   }
 
   private static func tabBarController(from root: UIViewController) -> UITabBarController? {
