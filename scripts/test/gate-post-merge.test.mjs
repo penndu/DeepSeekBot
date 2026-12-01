@@ -317,6 +317,13 @@ it('reads the CI Plan only from a plain file inside the worktree', () => {
   rmSync(join(dir, '.humanlayer'), { recursive: true });
   mkdirSync(join(dir, '.humanlayer', 'gate-plan.json'), { recursive: true });
   expect(() => readPlan(dir)).toThrow('not a plain file');
+  rmSync(join(dir, '.humanlayer'), { recursive: true });
+  mkdirSync(join(dir, '.humanlayer'));
+  for (const tests of [['full'], 'most', undefined]) {
+    const plan = JSON.stringify({ tests, reason: 'x', jobs: ['build'] });
+    writeFileSync(join(dir, '.humanlayer', 'gate-plan.json'), plan);
+    expect(() => readPlan(dir)).toThrow('no valid test mode');
+  }
 });
 
 it('treats a killed job as an infrastructure error, retries it and alerts on the third', async () => {

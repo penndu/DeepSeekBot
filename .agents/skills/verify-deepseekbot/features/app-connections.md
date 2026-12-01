@@ -24,6 +24,9 @@
 - `packages/client/src/client/features/connectors/*.tsx`
 - `packages/client/src/client/{im-connect-action,native-im-setup-dialog,create-app-form}.tsx`
 - `packages/client/src/client/provider-app-setup.ts`
+- `packages/core/src/features/approvals/im-connect-account.ts`
+- `packages/core/src/cli/cli-live-im-control.ts`
+- `packages/host-client/src/im-connect-account.ts`
 - `packages/client/src/client/app-connections-catalog.tsx`
 
 ## Terms
@@ -55,6 +58,8 @@ Bot mode → rail gear (**Bot settings** / **Bot 设置**) → **App connections
 ## Driving it with verify-app
 
 In an Owner's private chat with Tob, ask how to connect QQ. Verify `connector_catalog` finds QQ and Tob gives the settings, authorization and group steps. Ask Tob to connect QQ and open **Connect QQ**. In a qualified IM Provider Profile, verify the native scan form, handle the QR privately, and confirm the connected app binds to Tob. Repeat using WeChat scan and optional verification, Feishu/Lark credentials, Discord Bot Token, and Slack Bot Token plus App-level Token. Use only authorized test receivers. For each platform, send a uniquely marked message and check the Source Event, accepted binding, and actual reply in the original IM conversation. For group-capable platforms, select the received conversation in **External identities** and verify sync. The Host Owner can exercise the same start through `bot-tool <bot-id> im_connect --args-stdin` and use the matching `im-*` commands. A non-Owner or Group request must not open a setup form.
+
+For account reuse, seed an isolated Profile with connected unbound, bound, and disconnected accounts from a fixture Provider. In the Owner’s DM, open the IM setup card and choose **Use** for an unbound account. Confirm the request settles after one binding and compare with `im-status <bot-id>`. For an account bound to another Bot, check the previous Bot’s name, cancel one confirmation, then confirm a move and check both Bots’ bindings. For a disconnected account, try **Reconnect** and check that the card offers authorization if reconnect fails. For CLI parity, run `im-setup-account <channel-id> --message-id <card-id>`, then pass a listed ID with `--app`. Capture the card in both locales and themes.
 
 Grant-card journey (no provider key needed: a remote MCP account or a store-seeded active account is enough): grant nothing, ask the Bot to use the account so it calls `connector_request`, choose **Just this once**, and check the first account tool call works and the next call asks again. Then choose **Turn on for this Bot** and check `bot-connectors` lists the grant; set **No access** in the Tools tab and check the next call is refused.
 

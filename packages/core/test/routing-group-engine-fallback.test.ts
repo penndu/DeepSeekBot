@@ -24,6 +24,47 @@ import {
   setup,
 } from './fixtures/routing-group-engine.js';
 
+function claudeChannelReply(text: string): typeof CLAUDE_REPLY {
+  return [
+    ...CLAUDE_REPLY.slice(0, -1),
+    {
+      kind: 'message',
+      msg: {
+        type: 'assistant',
+        message: {
+          id: 'attributed-claude',
+          model: CLAUDE.model,
+          content: [
+            { type: 'text', text },
+            {
+              type: 'tool_use',
+              id: 'attributed-send',
+              name: 'mcp__deepseekbot__bot_send_message',
+              input: { channel_id: dmChannelId('ada'), body: text },
+            },
+          ],
+        },
+      },
+    },
+    {
+      kind: 'message',
+      msg: {
+        type: 'user',
+        message: {
+          content: [
+            {
+              type: 'tool_result',
+              tool_use_id: 'attributed-send',
+              content: [{ type: 'text', text: '<gateway>' }],
+            },
+          ],
+        },
+      },
+    },
+    CLAUDE_REPLY.at(-1)!,
+  ];
+}
+
 it('keeps a running Turn on its captured model and persists the next Turn choice on the same Session', async () => {
   let start!: () => void;
   let release!: () => void;
@@ -166,35 +207,76 @@ it('continues a native quota turn on an engine, then resumes DSH on the same Ses
   ).toEqual([1, 2, 3]);
 });
 
-it('keeps the manual engine use switch working after a native turn', async () => {
-  const model = new NativeReplay(false);
-  const runtime = await nativeRuntime(model);
-  const { ctx } = runtime;
-  const bot = setup({ members: [], codexRecording: CODEX_REPLY, nativeRuntime: runtime });
-  await bot.message('first', 'Remember orchid');
-  const id = bot.sessionId();
-  expect(ctx.agents.get(SessionId(id))).toBeDefined();
+it.each(['codex', 'claude'] as const)(
+  'switches back to %s without announcing a rebuild',
+  async (engine) => {
+    const model = new NativeReplay(false);
+    const runtime = await nativeRuntime(model);
+    const { ctx } = runtime;
+    const bot = setup({
+      members: [],
+      codexRecording: CODEX_REPLY,
+      claudeRecording: claudeChannelReply('Hello from Claude'),
+      nativeRuntime: runtime,
+    });
+    const reply = engine === 'codex' ? 'Hello from Codex' : 'Hello from Claude';
+    await bot.message('first', 'Remember orchid');
+    const id = bot.sessionId();
+    expect(ctx.agents.get(SessionId(id))).toBeDefined();
 
-  bot.host.use('ada', 'orchestrator', 'codex');
-  await bot.message('second', 'Use the selected engine');
-  expect(bot.sessionId()).toBe(id);
-  expect(bot.sendStatus('second')).toMatchObject({
-    state: 'handled',
-    replies: [{ body: 'Hello from Codex' }],
-  });
-  expect(ctx.agents.get(SessionId(id))).toBeUndefined();
+    bot.host.use('ada', 'orchestrator', engine, { fallback: false });
+    await bot.message('second', 'Use the selected engine');
+    expect(bot.sessionId()).toBe(id);
+    expect(bot.sendStatus('second')).toMatchObject({
+      state: 'handled',
+      replies: [{ body: reply }],
+    });
+    expect(ctx.agents.get(SessionId(id))).toBeUndefined();
 
-  bot.host.use('ada', 'orchestrator', undefined);
-  await bot.message('third', 'Return to DSH');
-  expect(bot.sessionId()).toBe(id);
-  expect(ctx.agents.get(SessionId(id))).toBeDefined();
-  expect(model.requests[2]?.messages).toContainEqual(
-    expect.objectContaining({
-      role: 'assistant',
-      content: expect.arrayContaining([{ type: 'text', text: 'I replied in the DM.' }]),
-    }),
-  );
-});
+    bot.host.use('ada', 'orchestrator', null);
+    await bot.message('third', 'Back on DSH, remember cobalt');
+    expect(bot.sessionId()).toBe(id);
+    const engineText = engine === 'codex' ? 'I replied in the DM.' : reply;
+    expect(model.requests[2]?.messages).toContainEqual(
+      expect.objectContaining({
+        role: 'assistant',
+        content: expect.arrayContaining([{ type: 'text', text: engineText }]),
+      }),
+    );
+    const nativeAgent = ctx.agents.get(SessionId(id));
+    if (nativeAgent === undefined) throw new Error('Expected a live DSH Agent');
+    if (engine === 'claude') expect(await runtime.releaseNativeAgent(nativeAgent)).toBe(true);
+
+    bot.host.use('ada', 'orchestrator', engine, { fallback: false });
+    await bot.message('fourth', 'Recall the two words');
+    expect(bot.sessionId()).toBe(id);
+    expect(bot.sendStatus('fourth')).toMatchObject({
+      state: 'handled',
+      replies: [{ body: reply }],
+    });
+    const seededInput = expect.stringMatching(/orchid[\s\S]+cobalt[\s\S]+Recall the two words/u);
+    if (engine === 'codex') {
+      expect(bot.codex).toHaveLength(2);
+      expect(
+        bot.codex[1]?.sent.filter(({ method }) => String(method).startsWith('thread/')),
+      ).toEqual([expect.objectContaining({ method: 'thread/start' })]);
+      expect(bot.codex[1]?.sent.filter(({ method }) => method === 'turn/start')).toMatchObject([
+        { params: { input: [{ text: seededInput }] } },
+      ]);
+    } else {
+      expect(bot.claude.options).toHaveLength(2);
+      expect(bot.claude.options[1]?.resume).toBeUndefined();
+      expect(bot.claude.prompts.slice(1)).toEqual([seededInput]);
+    }
+    const { transcript } = await bot.reopen(id);
+    expect(
+      transcript.filter(
+        (item) =>
+          item.kind === 'input' && item.text === 'Engine session rebuilt from saved context.',
+      ),
+    ).toEqual([]);
+  },
+);
 
 it('seeds a returning engine after a native quota turn without logging a rebuild', async () => {
   const model = new NativeReplay(true);
@@ -655,44 +737,7 @@ it.each([
   'records the executing engine after reopening: %s',
   async (_name, codexRecording, members, engine) => {
     const text = 'Hello from Claude';
-    const claudeRecording: typeof CLAUDE_REPLY = [
-      ...CLAUDE_REPLY.slice(0, -1),
-      {
-        kind: 'message',
-        msg: {
-          type: 'assistant',
-          message: {
-            id: 'attributed-claude',
-            model: CLAUDE.model,
-            content: [
-              { type: 'text', text },
-              {
-                type: 'tool_use',
-                id: 'attributed-send',
-                name: 'mcp__deepseekbot__bot_send_message',
-                input: { channel_id: dmChannelId('ada'), body: text },
-              },
-            ],
-          },
-        },
-      },
-      {
-        kind: 'message',
-        msg: {
-          type: 'user',
-          message: {
-            content: [
-              {
-                type: 'tool_result',
-                tool_use_id: 'attributed-send',
-                content: [{ type: 'text', text: '<gateway>' }],
-              },
-            ],
-          },
-        },
-      },
-      CLAUDE_REPLY.at(-1)!,
-    ];
+    const claudeRecording = claudeChannelReply(text);
     const bot = setup({ members: [...members], codexRecording, claudeRecording });
     await bot.message('attributed', 'Please answer.');
     const sessionId = bot.sessionId();

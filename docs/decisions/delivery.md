@@ -142,7 +142,7 @@ Every Candidate Commit is treated as untrusted, including commits written by our
 
 Why: agents can be prompt-injected, so the boundary belongs around access and actions, not around a model's instructions. Under the stopgap, PR code ran on a developer machine next to a live model key and other lanes' Hosts. In a sample of 250 merges, guarding dependency changes added 2 PRs to the ones only Vain can land.
 
-Limit: type escapes inside checked source, such as `any`, `@ts-expect-error` or a `declare module` augmentation in a `.ts` file, are ordinary code. Lint and code review cover them, not the inventory.
+Limit: type escapes inside checked source, such as `any`, `@ts-expect-error` or a `declare module` augmentation in a `.ts` file, are ordinary code. Lint and code review cover them, not the inventory. The same goes for prose that a check compares other files with, such as `GLOSSARY.md` terms or the changelogs: contributors are meant to edit it, and 35 of the last 250 merges changed the glossary.
 
 Enforced by: `scripts/gate/verifier.mjs`, `scripts/test/gate-verifier.test.mjs` and `scripts/test/gate-verifier-inventory.test.mjs`.
 

@@ -506,34 +506,37 @@ it('offers a Team member sign-out without reading the Host device list', async (
   expect(remove).toHaveBeenCalledExactlyOnceWith('target');
 });
 
-it('forgets an unreachable Host locally and says its grant was not confirmed revoked', async () => {
-  const client = sources.client('target')!;
-  const snapshot = client.getSnapshot();
-  vi.mocked(client.getSnapshot).mockReturnValue({
-    ...snapshot,
-    connection: {
-      status: 'unreachable',
-      route: 'http://127.0.0.1:47001',
-      attempt: 1,
-      reason: 'timeout',
-    },
-  });
-  await act(async () => sources.setPendingConnection('target', client, undefined));
-  await open();
-  await click(t('connections.hosts.remove'));
-  expect(document.querySelector('[role="dialog"]')?.textContent).toContain(
-    t('connections.hosts.removeOfflineHint', { name: 'Studio' }),
-  );
-  const remove = sources.remove.bind(sources);
-  vi.spyOn(sources, 'remove').mockImplementation(async (hostId) => {
-    await remove(hostId);
-    return 'unreachable';
-  });
-  await click(t('connections.hosts.remove'));
-  expect(sources.getSnapshot().hosts).toHaveLength(0);
-  await vi.waitFor(() =>
-    expect(document.querySelector('[role="status"]')?.textContent).toContain(
-      t('connections.hosts.removeUnconfirmed', { name: 'Studio' }),
-    ),
-  );
-});
+it.each(['unreachable', 'unconfirmed'] as const)(
+  'says the grant was not confirmed revoked when removal is %s',
+  async (outcome) => {
+    const client = sources.client('target')!;
+    const snapshot = client.getSnapshot();
+    vi.mocked(client.getSnapshot).mockReturnValue({
+      ...snapshot,
+      connection: {
+        status: 'unreachable',
+        route: 'http://127.0.0.1:47001',
+        attempt: 1,
+        reason: 'timeout',
+      },
+    });
+    await act(async () => sources.setPendingConnection('target', client, undefined));
+    await open();
+    await click(t('connections.hosts.remove'));
+    expect(document.querySelector('[role="dialog"]')?.textContent).toContain(
+      t('connections.hosts.removeOfflineHint', { name: 'Studio' }),
+    );
+    const remove = sources.remove.bind(sources);
+    vi.spyOn(sources, 'remove').mockImplementation(async (hostId) => {
+      await remove(hostId);
+      return outcome;
+    });
+    await click(t('connections.hosts.remove'));
+    expect(sources.getSnapshot().hosts).toHaveLength(0);
+    await vi.waitFor(() =>
+      expect(document.querySelector('[role="status"]')?.textContent).toContain(
+        t('connections.hosts.removeUnconfirmed', { name: 'Studio' }),
+      ),
+    );
+  },
+);

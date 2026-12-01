@@ -106,7 +106,7 @@ afterEach(async () => {
 
 function hostWith(
   next: () => FakeCodex,
-  options: Pick<EngineHostOptions, 'idleMs' | 'routingGroupEffort'> = {},
+  options: Pick<EngineHostOptions, 'idleMs' | 'memberEngineBlocked' | 'routingGroupEffort'> = {},
 ) {
   const dsh = memoryDsh();
   const gateway = createEngineGateway();
@@ -457,6 +457,33 @@ describe('Engine Host recovery', () => {
           text: 'Engine session rebuilt from saved context.',
         }),
       );
+    } finally {
+      await host.close();
+    }
+  });
+
+  it('rechecks the member engine policy before starting a replacement thread', async () => {
+    let blocked = false;
+    const { host, opened, request } = hostWith(
+      () => fakeCodex({ 'thread/resume': () => ({ error: 'thread not found' }) }),
+      { memberEngineBlocked: () => blocked },
+    );
+    try {
+      const run = request();
+      await host.runTurn(run);
+      await host.release(run.sessionId);
+      await expect(
+        host.runTurn({
+          ...run,
+          readRecoveryContext: () => {
+            blocked = true;
+            return [];
+          },
+        }),
+      ).rejects.toMatchObject({ code: 'engine-member-unisolated' });
+      expect(opened[1]?.methods().filter((method) => method.startsWith('thread/'))).toEqual([
+        'thread/resume',
+      ]);
     } finally {
       await host.close();
     }

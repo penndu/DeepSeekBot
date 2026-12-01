@@ -242,7 +242,7 @@ it('calls a granted Composio tool through the engine gateway and fences the next
     consumeOnce: () => () => undefined,
   } as unknown as ConnectorService;
   const name = `mcp__composio__${rawName}`;
-  const args = { name, arguments: { tools: [{ tool_slug: 'GMAIL_LIST_EMAILS' }] } };
+  const args = { name, arguments: { tools: [{ tool_slug: 'GMAIL_LIST_THREADS' }] } };
   try {
     const source = engineConnectorTools(service, () => undefined);
     await expect(source({ botSlug: 'another-bot', sessionId: 'another-session' })).resolves.toEqual(
