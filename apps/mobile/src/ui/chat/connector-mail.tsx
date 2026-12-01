@@ -1,5 +1,5 @@
 import { useContext, useId, useMemo, useRef, useState, type ReactNode } from 'react';
-import { Pressable, View, type ViewInstance } from 'react-native';
+import { View, type ViewInstance } from 'react-native';
 import Svg, { Defs, LinearGradient, Rect, Stop } from 'react-native-svg';
 
 import type {
@@ -18,6 +18,7 @@ import {
 
 import { useDesignTheme } from '../design/theme';
 import { edge, mailSubject, radius, space } from '../design/tokens';
+import { Pressable } from '../primitives/press';
 import { InlineText, Text } from '../primitives/text';
 import { ChevronDownIcon } from '../shell/icons';
 import { useStrings } from '../strings';
@@ -476,7 +477,11 @@ export function ConnectorMail({
             </Text>
           </Named>
         ))}
-        {subject?.hidden === true ? <Text tone="muted">{t.action.hidden}</Text> : null}
+        {subject?.hidden === true ? (
+          <Text variant="support" tone="muted">
+            {t.action.hidden}
+          </Text>
+        ) : null}
       </View>
       {mail.reply === true ? (
         <Text variant="meta" tone="muted">
