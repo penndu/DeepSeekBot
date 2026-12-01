@@ -1,4 +1,4 @@
-import { SETTINGS_SECTIONS } from '@botharness/host-protocol/settings-catalog';
+import { SETTINGS_SECTIONS } from '../src/kernel/settings-catalog.js';
 import { expect, it } from 'vitest';
 import { runSettingsCatalogCommand } from '../src/cli/cli-settings-catalog.js';
 import { OWNER_HUMAN_CONTEXT as owner } from '../src/humans/context.js';

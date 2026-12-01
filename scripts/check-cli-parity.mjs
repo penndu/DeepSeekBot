@@ -225,7 +225,7 @@ function sourceFiles(directory) {
 
 async function main(root) {
   const { SETTINGS_SECTIONS } = await import(
-    pathToFileURL(join(root, 'packages/host-protocol/src/settings-catalog.ts')).href
+    pathToFileURL(join(root, 'packages/core/src/kernel/settings-catalog.ts')).href
   );
   const read = (path) => readFileSync(join(root, path), 'utf8');
   const packages = readdirSync(join(root, 'packages')).map((name) =>

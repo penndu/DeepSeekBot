@@ -21,7 +21,7 @@ import {
   settingsSectionWritable,
 } from '../src/client/settings-catalog.js';
 import { CLIENT_SETTINGS_INDEX } from '../src/client/settings-search.js';
-import { settingsAccessAllowed } from '@botharness/host-protocol/settings-catalog';
+import { settingsAccessAllowed } from '../../core/src/kernel/settings-catalog.js';
 import { registeredSections } from './settings-rows-scan.js';
 
 type Node = { type: string; [key: string]: unknown };

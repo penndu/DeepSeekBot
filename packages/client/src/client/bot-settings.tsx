@@ -1,4 +1,4 @@
-import { settingsAccessAllowed } from '@botharness/host-protocol/settings-catalog';
+import { settingsAccessAllowed } from '../../../core/src/kernel/settings-catalog.js';
 import { SettingsSearch, searchSettings } from './settings-search.js';
 import { SettingsReadOnly } from './settings-read-only.js';
 import { useMountedResource } from './mounted-resource.js';
