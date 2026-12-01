@@ -1,7 +1,7 @@
 import type { Agent } from '@deepseek-ai/dsh-agent';
 import { ToolCallId } from '@deepseek-ai/dsh-llm';
 import type { ToolExecution, ToolRunContext } from '@deepseek-ai/dsh-tools';
-import { vi } from 'vitest';
+import { expect, vi } from 'vitest';
 
 import { createBridgeMethods } from '../src/bridge/methods.js';
 import { ConnectorService, type ConnectorSessionScope } from '../src/connectors/service.js';
@@ -213,4 +213,27 @@ export function connectorFixture(options: ConnectorFixtureOptions = {}) {
       core.operationalDatabase.close();
     },
   };
+}
+
+export type ConnectorFixture = ReturnType<typeof connectorFixture>;
+
+export async function asks(f: ConnectorFixture, args: unknown, call = {}) {
+  const before = f.dispatched.mock.calls.length;
+  const result = f.invoke(args, call);
+  const request = await f.card();
+  expect(f.dispatched).toHaveBeenCalledTimes(before);
+  await f.broker.decide(
+    OWNER_HUMAN_CONTEXT,
+    f.core.ownership.resolve(request.sessionId)!.botSlug,
+    request.messageId,
+    'rejected',
+  );
+  expect(await result).toBeInstanceOf(Error);
+  expect(f.dispatched).toHaveBeenCalledTimes(before);
+  return request;
+}
+
+export async function runs(f: ConnectorFixture, args: unknown, call = {}) {
+  expect(await f.invoke(args, call)).toBe('ran');
+  expect(f.pending()).toEqual([]);
 }
