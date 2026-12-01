@@ -32,7 +32,7 @@ Material 3 (with its Expressive update) decides **which** control an Android sur
 
 The app replaces the navigation bar with a floating tonal pill of icons only (ADR-0235, amended by #5842): `theme.tone.field`, the selected tab on `theme.tone.action`, no strip, border, shadow or name tooltip. Follow `DESIGN.md`; do not bring back `NavigationBar` or `HorizontalFloatingToolbar` there.
 
-The chat header is tonal (#5843): `chrome` band with rounded message-area corners, `field` icon buttons, `selected` identity, no rim, highlight or shadow. Use `composeIsland(theme, height, tone)` for a Compose pill. Bubbles use `bubbleTone(theme, human)` (#5844). Icon buttons use `MaterialIconButton` (filled, tonal or standard); the composer is `field` without an outline (#5846).
+The chat header is tonal (#5843): `chrome` band with rounded message-area corners, `field` icon buttons, `selected` identity, no rim, highlight or shadow. Use `composeIsland(theme, height, tone)` for a Compose pill. Bubbles use `bubbleTone(theme, human)` (#5844). Icon buttons use `MaterialIconButton` (filled, tonal or standard); the composer is `field` without an outline (#5846). Draw no hairline around a surface: use `surfaceEdge` and `floatingFill` (#5841).
 
 For inline peer choices, use Material 3 button groups instead of legacy segmented buttons. SDK 58 exposes `ToggleButton` and `Row`, but no connected button-group API: use a standard group with 12dp spacing, controlled single selection and the existing large-text radio-list fallback. Marketplace topic tags use borderless `FilterChip`s with inset/chosen fills for unselected/selected states. See [Material button groups](https://m3.material.io/components/button-groups/overview).
 

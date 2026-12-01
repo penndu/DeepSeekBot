@@ -52,6 +52,7 @@ import { DraftEditor } from './draft-editor';
 import { haptic } from '../haptics';
 import { PlusMenuButton } from '../primitives/plus-menu-button';
 import { useStrings } from '../strings';
+import { surfaceEdge } from '../design/surface-edge';
 import {
   composerActions,
   composerFieldHeight,
@@ -158,8 +159,7 @@ function LockHint({ style }: { style: ViewStyle }) {
           gap: space.x2,
           alignItems: 'center',
           borderRadius: radius.round,
-          borderWidth: edge.hairline,
-          borderColor: theme.color.borderStrong,
+          ...surfaceEdge(theme.color.borderStrong),
           backgroundColor: theme.color.surface,
         },
       ]}
