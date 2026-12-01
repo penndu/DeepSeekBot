@@ -123,7 +123,12 @@ export function useGroupBotSettings(
       />
     ));
   if (!view && !readFailed) add('loading', () => <LoadingIndicator />);
-  if (view?.bots.length === 0) add('empty', () => <Text tone="muted">{t.channelBots.empty}</Text>);
+  if (view?.bots.length === 0)
+    add('empty', () => (
+      <Text variant="support" tone="muted">
+        {t.channelBots.empty}
+      </Text>
+    ));
   const heading = (key: string, title: string) =>
     add(key, () => (
       <View style={{ paddingTop: space.x4, paddingBottom: space.x2 }}>

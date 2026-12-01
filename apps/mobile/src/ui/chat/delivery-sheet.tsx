@@ -1,6 +1,7 @@
-import { FlatList, Pressable, View } from 'react-native';
+import { FlatList, View } from 'react-native';
 
 import type { ConversationMessage } from '@botharness/host-client/conversation';
+import { Pressable } from '../primitives/press';
 import { receiptGroups, receiptRecipients } from '../../host/delivery-receipt';
 import { useDesignTheme } from '../design/theme';
 import { radius, rowGlyph, space } from '../design/tokens';

@@ -14,7 +14,10 @@ export function textRamp(size = 17): TextProps['dynamicTypeRamp'] {
 
 export const variantRamp = {
   meta: 'footnote',
+  label: 'body',
+  support: 'body',
   body: 'body',
   title: 'headline',
+  pageTitle: 'title2',
   display: 'title1',
 } as const;

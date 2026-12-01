@@ -23,7 +23,3 @@ export function swipeEntryListeners<A extends string>(animation: A) {
     },
   });
 }
-
-export function swipeHref(href: string): string {
-  return `${href}${href.includes('?') ? '&' : '?'}entry=${swipeEntry}`;
-}

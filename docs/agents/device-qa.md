@@ -226,6 +226,10 @@ Some steps only the Human can do. Ask once, with the exact command or action and
   Hosts or accounts.
 - Topping up a model quota.
 
+## Android capture set
+
+`node scripts/android-captures.mjs --serial <serial> --owner <task> --batch <batch> --agent-device <command>` captures Chats, a DM, a Group, Settings, a menu and a sheet in light and dark, with fixed data from an isolated Host that it starts and pairs, and lists the captures that differ from `apps/mobile/captures/android` (#5867). It needs a claimed lane, a running Metro with this worktree, and `adb reverse` for the Host port. Times, dates, the account and this computer's name are masked. Captures and difference images are in `.humanlayer/android-captures`. Look at every difference. Run it again with `--update` only for a change that is meant, and commit the new baselines in the same pull request. Afterwards unpair **Captures** in the app and run `node scripts/verify-app.mjs stop --name android-captures`.
+
 ## Reporting results
 
 Save and index captures using [local QA evidence and release archives](qa-evidence.md).

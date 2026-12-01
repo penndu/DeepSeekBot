@@ -148,7 +148,11 @@ function Lane({ lane }: { lane: AssignmentTimelineLane }) {
           </Text>
         )}
         {lane.entries.length === 0 ? (
-          <Text tone="muted" style={{ paddingHorizontal: space.x5, paddingVertical: space.x4 }}>
+          <Text
+            variant="support"
+            tone="muted"
+            style={{ paddingHorizontal: space.x5, paddingVertical: space.x4 }}
+          >
             {t.assignmentDetail.noSteps}
           </Text>
         ) : (
@@ -262,7 +266,7 @@ export function AssignmentDetail({
         </Text>
       ) : null}
       {assignment.description === undefined || assignment.description.trim() === '' ? null : (
-        <Text tone="muted" selectable style={{ paddingTop: space.x2 }}>
+        <Text variant="support" tone="muted" selectable style={{ paddingTop: space.x2 }}>
           {assignment.description}
         </Text>
       )}

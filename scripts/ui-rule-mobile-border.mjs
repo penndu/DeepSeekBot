@@ -33,6 +33,13 @@ export function mobileSurfaceBorder(file, ast) {
       const key = node.key.name ?? node.key.value;
       if (key === 'borderWidth' && hairline(node.value)) add(node, 'borderWidth');
     },
+    JSXOpeningElement({ node }) {
+      if (node.name.name === 'OutlinedButton' || node.name.name === 'OutlinedIconButton')
+        add(node, node.name.name);
+    },
+    JSXAttribute({ node }) {
+      if (node.name.name === 'variant' && node.value?.value === 'outlined') add(node, 'outlined');
+    },
     CallExpression({ node }) {
       if (node.callee.name === 'border' && node.arguments[0] && hairline(node.arguments[0]))
         add(node, 'border');

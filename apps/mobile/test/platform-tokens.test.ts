@@ -47,8 +47,11 @@ describe('platform token layers', () => {
   it('name the Android type roles', () => {
     expect(materialType).toEqual({
       meta: 'bodySmall',
-      body: 'bodyMedium',
+      label: 'labelLarge',
+      support: 'bodyMedium',
+      body: 'bodyLarge',
       title: 'titleMedium',
+      pageTitle: 'titleLarge',
       display: 'headlineSmall',
     });
   });
@@ -58,8 +61,11 @@ describe('platform token layers', () => {
     expect(systemColors.groupedBackground).toEqual({ semantic: ['systemGroupedBackground'] });
     expect(systemType).toEqual({
       meta: 'footnote',
+      label: 'body',
+      support: 'body',
       body: 'body',
       title: 'headline',
+      pageTitle: 'title2',
       display: 'title1',
     });
   });

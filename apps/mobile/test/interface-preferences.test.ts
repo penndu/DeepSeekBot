@@ -19,7 +19,11 @@ describe('phone interface preferences', () => {
     };
     const preferences = createInterfacePreferences();
     await preferences.restore(storage);
-    expect(preferences.getSnapshot()).toMatchObject({ colorStyle: 'vibrant', themeColor: 'brand' });
+    expect(preferences.getSnapshot()).toMatchObject({
+      colorStyle: 'vibrant',
+      themeColor: 'brand',
+      accentDepth: 'medium',
+    });
     preferences.setColorStyle('plain');
     preferences.setThemeColor('rose');
     const restarted = createInterfacePreferences();
@@ -197,6 +201,7 @@ describe('phone interface preferences', () => {
       appearance: 'system',
       colorStyle: 'vibrant',
       themeColor: 'brand',
+      accentDepth: 'medium',
       inAppAlerts: true,
       inAppAlertStyle: 'overlay',
       sessionsTab: false,
@@ -270,6 +275,7 @@ describe('phone interface preferences', () => {
       appearance: 'dark',
       colorStyle: 'vibrant',
       themeColor: 'brand',
+      accentDepth: 'medium',
       inAppAlerts: true,
       inAppAlertStyle: 'overlay',
       sessionsTab: false,

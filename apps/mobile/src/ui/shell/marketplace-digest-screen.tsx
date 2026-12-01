@@ -79,7 +79,7 @@ export function MarketplaceDigestScreen() {
                   <Text variant="title" strong accessibilityRole="header" selectable>
                     {digest.title}
                   </Text>
-                  <Text tone="muted" selectable>
+                  <Text variant="support" tone="muted" selectable>
                     {digest.lede}
                   </Text>
                 </View>

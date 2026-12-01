@@ -71,9 +71,13 @@ export function BotProfileScreen({
         }}
       >
         {sourceChanged ? (
-          <Text tone="muted">{t.sourceChanged}</Text>
+          <Text variant="support" tone="muted">
+            {t.sourceChanged}
+          </Text>
         ) : roster === undefined ? null : (
-          <Text tone="muted">{t.noBot}</Text>
+          <Text variant="support" tone="muted">
+            {t.noBot}
+          </Text>
         )}
       </View>
     );

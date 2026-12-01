@@ -1,5 +1,6 @@
 import type { ReactNode } from 'react';
-import { Pressable } from 'react-native';
+
+import { Pressable } from '../primitives/press';
 import { pressTint, useDesignTheme } from '../design/theme';
 import { radius, space } from '../design/tokens';
 import { composerControl, composerPrimary, rippleFeedback } from './composer-chrome';

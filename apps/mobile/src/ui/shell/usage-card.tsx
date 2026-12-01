@@ -1,6 +1,7 @@
 import { useCallback, useRef, useState } from 'react';
-import { Platform, Pressable, View, type ViewInstance } from 'react-native';
+import { Platform, View, type ViewInstance } from 'react-native';
 
+import { Pressable } from '../primitives/press';
 import { compactTokenCount, weekdayLabel } from '../../host/usage-days';
 import { usageWeek, type OverviewUsage } from '@botharness/host-client/usage';
 import { useDesignTheme } from '../design/theme';
@@ -161,7 +162,9 @@ export function UsageCard({
         </View>
         <Text variant="display">
           {amount === undefined ? '—' : amount}
-          <Text tone="muted">{t.usageUnit}</Text>
+          <Text variant="support" tone="muted">
+            {t.usageUnit}
+          </Text>
         </Text>
         {theme.largeText ? null : (
           <UsageBars
@@ -200,7 +203,7 @@ export function UsageCard({
               onPress={() => read()}
               style={{ minHeight: theme.touch, justifyContent: 'center' }}
             >
-              <Text tone="accent" strong>
+              <Text variant="label" tone="accent" strong>
                 {t.tryAgain}
               </Text>
             </Pressable>
