@@ -1269,7 +1269,7 @@ deepseekbot host-preferences-set --show-bot-sessions on|off --show-review-sessio
 deepseekbot bot-overrides approvals|prompts|voice|connectors|loadouts
 ```
 
-Returns `{section, bots: [{slug, displayName}]}`: your own Bots that do not follow the Host default, the same list as **Bots with their own setting** on the Host settings pages. Bots of other Humans never appear. `approvals` includes a Bot turned off explicitly, and `connectors` lists Bots with a lasting grant, because App connections have no Host default. Host Owner only, except `loadouts`, which also accepts a member with `models.configure`. Others get `permission-required`; an unknown section is `invalid-input`. Read one Bot's value with `approval-template list --bot`, `bot-prompt`, `voice-providers`, `bot-connectors` or `loadouts <bot-id>`.
+Returns `{section, bots: [{slug, displayName}]}`: your own Bots that do not follow the Host default, the same list as **Bots with their own setting** on the Host settings pages. Bots of other Humans never appear. `approvals` includes a Bot turned off explicitly or with its own reviewer model, and `connectors` lists Bots with a lasting grant, because App connections have no Host default. Host Owner only, except `loadouts`, which also accepts a member with `models.configure`. Others get `permission-required`; an unknown section is `invalid-input`. Read one Bot's value with `approval-template list --bot`, `bot-prompt`, `voice-providers`, `bot-connectors` or `loadouts <bot-id>`.
 
 ### LAN Bot collaboration
 
