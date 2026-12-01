@@ -42,6 +42,8 @@ const HOST_WRITES: Readonly<Record<string, readonly string[]>> = {
   ],
   'environment-model-providers': ['modelProviderRemove', 'engineAccounts'],
   'environment-bot-run': ['botModeDefaultSet', 'idleCompactionSet', 'compactionThresholdSet'],
+  'environment-im-apps': ['messagingApps', 'messagingIdentity'],
+  'environment-im-defaults': ['messagingDefaultsSet'],
   'environment-team': ['teamMode'],
   'environment-account': ['humanNameSet', 'humanAvatarSet'],
   'environment-connections': [],

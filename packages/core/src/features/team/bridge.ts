@@ -1,5 +1,6 @@
 import { botVisibilitySchema, rolePolicySchema } from '../../team-policy/bot-contract.js';
 import { channelBotChangeSchema } from '../../team-policy/channel-contract.js';
+import { WorkspaceGrantError } from '../../workspaces/grants.js';
 import { spaceAudienceSchema } from '../../workspaces/spaces.js';
 import {
   roleModelsSchema,
@@ -47,7 +48,9 @@ export function createTeamBridge(
       return { ok: true, value };
     } catch (error) {
       const code =
-        error instanceof TeamError || error instanceof ContentPurgeError
+        error instanceof TeamError ||
+        error instanceof ContentPurgeError ||
+        error instanceof WorkspaceGrantError
           ? error.code
           : error instanceof z.ZodError
             ? 'invalid-input'
@@ -56,7 +59,7 @@ export function createTeamBridge(
         ok: false,
         error: {
           code,
-          message: code,
+          message: error instanceof WorkspaceGrantError ? error.message : code,
           ...(error instanceof TeamError && error.details ? { details: error.details } : {}),
         },
       };
