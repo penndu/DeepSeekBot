@@ -68,7 +68,7 @@ export function commitOwnerTransfer(
       `).run(from, to);
       return roleAccessEnded;
     },
-    ['team'],
+    ['team', 'team-owner'],
   );
 }
 

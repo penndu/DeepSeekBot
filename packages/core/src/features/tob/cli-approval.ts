@@ -55,6 +55,7 @@ export const ALWAYS_ASK_CLI_COMMANDS: ReadonlySet<string> = new Set([
   'device-revoke',
   'pairing-review',
   'messaging-revoke',
+  'member-engine-policy-set',
 ]);
 
 export function alwaysAsksHuman(command: string): boolean {
@@ -119,7 +120,7 @@ export async function approveTobCliOperation(options: {
     signal,
   };
   const eachUse =
-    ['private-folder-add', 'private-folder-remove'].includes(command) ||
+    ['private-folder-add', 'private-folder-remove', 'member-engine-policy-set'].includes(command) ||
     (generic && 'explicitApproval' in operation && operation.explicitApproval === true);
   const untrack = channelApproval?.track(
     call,
