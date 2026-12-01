@@ -93,9 +93,9 @@ function EventTime({ view }: { view: ConnectorEventView }) {
           {until === undefined ? when.time : `${when.time} – ${until}`}
         </Text>
       )}
-      {when.early === true ? (
+      {when.early === true || when.none === true ? (
         <Text testID="scene-early" variant="meta" tone="warning">
-          {t.scene.early}
+          {when.early === true ? t.scene.early : t.scene.none}
         </Text>
       ) : null}
       {when.allDay === true ? (
@@ -155,10 +155,12 @@ function EventDay({ view, service }: { view: ConnectorEventView; service: string
 function EventScene({
   view,
   service,
+  surface,
   onShowCall,
 }: {
   view: ConnectorEventView;
   service: string;
+  surface: string | undefined;
   onShowCall?(): void;
 }) {
   const t = useStrings();
@@ -209,7 +211,11 @@ function EventScene({
           <Text variant="meta" tone="muted">
             {t.scene.field.description}
           </Text>
-          <Message body={body} {...(onShowCall === undefined ? {} : { onShowCall })} />
+          <Message
+            body={body}
+            {...(surface === undefined ? {} : { surface })}
+            {...(onShowCall === undefined ? {} : { onShowCall })}
+          />
         </View>
       )}
     </View>
@@ -271,16 +277,18 @@ export function ConnectorScene({
   view,
   service,
   app,
+  surface,
   onShowCall,
 }: {
   view: ConnectorSceneView;
   service: string;
   app: string;
+  surface?: string;
   onShowCall?(): void;
 }) {
   const open = onShowCall === undefined ? {} : { onShowCall };
   return view.kind === 'event' ? (
-    <EventScene view={view} service={service} {...open} />
+    <EventScene view={view} service={service} surface={surface} {...open} />
   ) : (
     <ChatScene view={view} service={service} app={app} {...open} />
   );

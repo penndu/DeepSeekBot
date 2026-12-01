@@ -23,6 +23,11 @@ const TIMES: ReadonlySet<string> = new Set([
   'timezone',
 ]);
 
+const ONCE: readonly (readonly string[])[] = [
+  ['start', 'start_datetime', 'start_date'],
+  ['end', 'end_datetime', 'end_date'],
+];
+
 const empty = (value: unknown): boolean =>
   value === undefined ||
   value === null ||
@@ -79,12 +84,14 @@ class EventFields implements ActionExtra {
 
   input(input: Record<string, unknown>): void {
     const { body, facts, plain, read } = this.spec;
-    this.#unknown = Object.entries(input).some(([name, value]) => {
+    const twice = ONCE.some((names) => names.filter((name) => !empty(input[name])).length > 1);
+    const unknown = Object.entries(input).some(([name, value]) => {
       if (TIMES.has(normalized(name)) && typeof value === 'object' && value !== null) return true;
       if (empty(value) || read.includes(name) || name === body || Object.hasOwn(facts, name))
         return false;
       return !allowed(plain, name, value);
     });
+    this.#unknown = twice || unknown;
   }
 
   claim(name: string): MailClaim | undefined {

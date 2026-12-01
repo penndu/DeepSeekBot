@@ -148,6 +148,7 @@ export const zh = {
   'connectors.request.read': '查看内容',
   'connectors.request.write': '查看内容，也能发送、新建和修改',
   'connectors.request.signIn': '由登录决定',
+  'connectors.request.signInKnown': '以登录时的授权为准，可能包含写入。',
   'connectors.request.signInDetail': '请求的是{access}，实际以登录时的授权为准，可能包含写入。',
   'connectors.request.origin': '请求从哪里来',
   'connectors.request.reason': '理由，由 {bot} 写',
@@ -313,6 +314,7 @@ export const en = {
   'connectors.request.read': 'Look things up',
   'connectors.request.write': 'Look things up, send, create and change',
   'connectors.request.signIn': 'Set by sign-in',
+  'connectors.request.signInKnown': 'The sign-in decides, and it can include writing.',
   'connectors.request.signInDetail':
     'Asked for {access}. The sign-in decides, and it can include writing.',
   'connectors.request.origin': 'Where this request comes from',

@@ -399,8 +399,16 @@ describe('connector request subject', () => {
       'AccessSet by sign-inAsked for Read. The sign-in decides, and it can include writing.',
     ],
     ['read', ['mcp', 'write'], 'AccessRead and writeLook things up, send, create and change'],
-    ['write', ['mcp', 'read'], 'AccessReadLook things up'],
-    ['read', ['mcp', undefined], 'AccessReadLook things up'],
+    [
+      'write',
+      ['mcp', 'read'],
+      'AccessSet by sign-inAsked for Read and write. The sign-in decides, and it can include writing.',
+    ],
+    [
+      'read',
+      ['mcp', undefined],
+      'AccessSet by sign-inAsked for Read. The sign-in decides, and it can include writing.',
+    ],
   ] as const)(
     'shows the access a remote MCP app will get when the call asked for %s and the account is %j',
     async (asked, [provider, access], expected) => {
@@ -431,6 +439,31 @@ describe('connector request subject', () => {
       try {
         expect(view.container.querySelector('.bh-connector-access')?.textContent).toBe(expected);
         expect(view.button('Turn on for this Bot') !== undefined).toBe(provider !== undefined);
+      } finally {
+        await view.dispose();
+      }
+    },
+  );
+
+  it.each(['read', 'write'] as const)(
+    'never reads as Read only for a remote MCP account the card names, signed in with %s',
+    async (access) => {
+      const view = await render(
+        request({
+          service: 'mcp_ledgerly',
+          name: 'Ledgerly',
+          access,
+          reason: '',
+          account: { accountId: 'm', label: 'Books', holder: 'shared' },
+        }),
+        pendingActions(),
+      );
+      try {
+        expect(view.container.querySelector('.bh-connector-access')?.textContent).toBe(
+          access === 'write'
+            ? 'AccessRead and writeLook things up, send, create and change'
+            : 'AccessSet by sign-inThe sign-in decides, and it can include writing.',
+        );
       } finally {
         await view.dispose();
       }

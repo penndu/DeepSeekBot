@@ -118,6 +118,11 @@ describe('calendar scene', () => {
       { description: 7 },
       { description: ['One', 'Two'] },
       { visibility: 'public' },
+      { visibility: 'private' },
+      { eventType: 'birthday' },
+      { exclude_organizer: true },
+      { start: '2026-12-03T10:00:00' },
+      { end: '2026-12-03T10:00:00', end_datetime: '2026-12-03T10:00:00' },
       { guestsCanModify: true },
       { eventType: 'focusTime' },
       { invented_key: 'x' },
@@ -132,6 +137,28 @@ describe('calendar scene', () => {
       expect([args, scene(args)]).toEqual([args, undefined]);
     expect(scene({}, 'GOOGLECALENDAR_CREATE_EVENT')).toBeUndefined();
     expect(scene({}, 'GOOGLECALENDAR_DELETE_EVENT')).toBeUndefined();
+  });
+
+  it('keeps the event card for the plain defaults of an event', () => {
+    const args = {
+      summary: 'Sync',
+      start_datetime: '2026-12-03T10:00:00',
+      visibility: 'default',
+      eventType: 'default',
+      exclude_organizer: false,
+      guestsCanModify: false,
+    };
+    expect(action('GOOGLECALENDAR_CREATE_EVENT', args).scene).toBeDefined();
+    for (const [key, value] of [
+      ['visibility', 'Default'],
+      ['eventType', ['default']],
+      ['exclude_organizer', 'false'],
+      ['guestsCanModify', 0],
+      ['start_date', '2026-12-03'],
+    ] as const)
+      expect(
+        action('GOOGLECALENDAR_CREATE_EVENT', { ...args, [key]: value }).scene,
+      ).toBeUndefined();
   });
 
   it('keeps the general card for a time or zone given as an object', () => {
@@ -314,12 +341,64 @@ describe('chat scene', () => {
       { message_id: '9', type: 1 },
       { message_id: '9', channel_id: '2' },
       { message_id: { id: 1 } },
+      {},
+      { message_id: ' ' },
+      { fail_if_not_exists: true },
       '9',
     ])
       expect(discord(reference)).toBeUndefined();
     expect(
       slack({ channel: 'design', markdown_text: 'Hi', thread_ts: '1.2', reply_broadcast: false }),
     ).toMatchObject({ reply: true });
+    for (const thread_ts of [' ', false, true, {}])
+      expect(slack({ channel: 'design', markdown_text: 'Hi', thread_ts })).toBeUndefined();
+    expect(slack({ channel: 'design', markdown_text: 'Hi', thread_ts: '' })).not.toHaveProperty(
+      'reply',
+    );
+  });
+
+  it('accepts only the four keys of allowed mentions', () => {
+    const scene = (allowed_mentions: unknown) =>
+      action('DISCORDBOT_CREATE_MESSAGE', { channel_id: '1', content: 'Hi', allowed_mentions })
+        .scene;
+    for (const value of [
+      { parse: ['users'], roles: ['1'], users: [2], replied_user: false },
+      { parse: [] },
+    ])
+      expect(scene(value)).toBeDefined();
+    for (const value of [
+      'everyone',
+      7,
+      true,
+      { parse: 'everyone' },
+      { parse: [{ deep: 1 }] },
+      { replied_user: 'yes' },
+      { everyone: true },
+    ])
+      expect(scene(value)).toBeUndefined();
+  });
+
+  it('reads an account selector of the entry only as one of the entry', () => {
+    const args = { channel: 'design', markdown_text: 'Hi' };
+    for (const key of ['accounts', 'account_alias', 'connected_accounts'])
+      expect(slack({ ...args, [key]: 'Work' })).toBeUndefined();
+  });
+
+  it('never draws a message without its destination when the budget runs out', () => {
+    for (let length = 220; length < 280; length += 2) {
+      const actions = batch([
+        ...Array.from({ length: 2 }, () => ({
+          tool_slug: 'SLACK_SEND_MESSAGE',
+          arguments: { channel: 'design', markdown_text: 'y'.repeat(MAIL_TEXT - 200) },
+        })),
+        ...Array.from({ length: 20 }, () => ({
+          tool_slug: 'SLACK_SEND_MESSAGE',
+          arguments: { channel: 'c'.repeat(150), markdown_text: 'x'.repeat(length * 10) },
+        })),
+      ]).actions;
+      for (const { scene } of actions)
+        if (scene !== undefined) expect(scene.facts[0]?.values).toHaveLength(1);
+    }
   });
 
   it('only reads listed actions of the app the action belongs to', () => {
