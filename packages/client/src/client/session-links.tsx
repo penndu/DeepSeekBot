@@ -30,6 +30,10 @@ export function hasSessionMentions(body: string): boolean {
   return /\]\(session:[A-Za-z0-9_.:-]/u.test(body);
 }
 
+export function sessionMentions(body: string): string[] {
+  return [...body.matchAll(MENTION)].map((match) => match[1] ?? '');
+}
+
 export function withSessionMentionLinks(
   body: string,
   brands?: ReadonlyMap<string, ModelBrand>,

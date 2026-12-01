@@ -169,14 +169,16 @@ export function useConversationRowRendering({
     [people, personFallback, groupOf, t],
   );
 
-  const { switchMessages, hasSessionLinks, linkOwners } = useMemo(() => {
+  const { switchMessages, hasSessionLinks, linkOwners, linkedSessions } = useMemo(() => {
     const seen = new Set<string>();
     const switchMessages = new Set<string>();
     const owners = new Set<string>();
+    const linked: string[] = [];
     let hasSessionLinks = false;
     for (const { id, bot, turnModelSwitch, sessionLinks } of snapshot.messages) {
       if ((sessionLinks?.length ?? 0) > 0) {
         hasSessionLinks = true;
+        linked.push(...(sessionLinks ?? []).map(({ sessionId }) => sessionId));
         const owner = bot ?? slug;
         if (owner !== undefined) owners.add(owner);
       }
@@ -186,7 +188,12 @@ export function useConversationRowRendering({
       seen.add(turn);
       switchMessages.add(id);
     }
-    return { switchMessages, hasSessionLinks, linkOwners: [...owners].sort().join(',') };
+    return {
+      switchMessages,
+      hasSessionLinks,
+      linkOwners: [...owners].sort().join(','),
+      linkedSessions: linked.join(','),
+    };
   }, [snapshot.messages, slug]);
   const [linkModels, setLinkModels] = useState<{
     client: HostClient;
@@ -201,7 +208,7 @@ export function useConversationRowRendering({
       (owner) => ownedSessions(client, owner),
       (brands) => setLinkModels({ client, channel: activeChannel, owners: linkOwners, brands }),
     );
-  }, [activeChannel, client, focused, linkOwners, newestMessageId, online]);
+  }, [activeChannel, client, focused, linkOwners, linkedSessions, online]);
   const sessionLinkBrands =
     linkModels !== undefined &&
     linkModels.client === client &&

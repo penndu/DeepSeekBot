@@ -782,11 +782,7 @@ export function createSessionsBridgeMethods(
         const latestRoute = deps.usage?.latestRoute(root.sessionId);
         const active = deps.runtime?.activeSessionModel?.(root.sessionId);
         const linkModel = sessionLinkModel(
-          active === undefined
-            ? deps.sessionModels?.get(root.sessionId)
-            : currentTarget === undefined
-              ? active
-              : undefined,
+          active === undefined ? deps.sessionModels?.get(root.sessionId) : active,
           currentTarget,
           latestRoute ?? assignment?.modelRoute,
         );

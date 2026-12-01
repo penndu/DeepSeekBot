@@ -45,42 +45,65 @@ function ownedSessionRow(value: unknown): OwnedSessionRow | undefined {
   };
 }
 
-async function readSessionLinkBrands(
-  slugs: readonly string[],
-  read: (slug: string) => Promise<readonly { sessionId: string; linkModel?: TurnTarget }[]>,
-): Promise<ReadonlyMap<string, ModelBrand>> {
-  const results = await Promise.allSettled(slugs.map((slug) => read(slug)));
+const LINK_BRAND_POLL = 60_000;
+const LINK_BRAND_FAILURES = 3;
+
+type LinkedSession = { sessionId: string; linkModel?: TurnTarget };
+
+function linkBrands(sessions: readonly LinkedSession[]): ReadonlyMap<string, ModelBrand> {
   const brands = new Map<string, ModelBrand>();
-  for (const result of results) {
-    if (result.status !== 'fulfilled') continue;
-    for (const { sessionId, linkModel } of result.value) {
-      if (linkModel === undefined) continue;
-      const { brand } = turnTargetLabel(linkModel);
-      if (brand !== undefined) brands.set(sessionId, brand);
-    }
+  for (const { sessionId, linkModel } of sessions) {
+    if (linkModel === undefined) continue;
+    const { brand } = turnTargetLabel(linkModel);
+    if (brand !== undefined) brands.set(sessionId, brand);
   }
   return brands;
 }
 
 export function watchSessionLinkBrands(
   slugs: readonly string[],
-  read: Parameters<typeof readSessionLinkBrands>[1],
+  read: (slug: string) => Promise<readonly LinkedSession[]>,
   publish: (brands: ReadonlyMap<string, ModelBrand>) => void,
+  hidden: () => boolean = () => false,
 ): () => void {
   let observing = true;
   let timer: ReturnType<typeof setTimeout> | undefined;
-  let previous: ReadonlyMap<string, ModelBrand> | undefined;
+  let previous: ReadonlyMap<string, ModelBrand> = new Map();
+  const owners = new Map(
+    slugs.map((slug) => [
+      slug,
+      { failures: 0, brands: new Map() as ReadonlyMap<string, ModelBrand> },
+    ]),
+  );
   const refresh = async () => {
-    const brands = await readSessionLinkBrands(slugs, read);
+    if (!hidden())
+      await Promise.all(
+        [...owners].map(async ([slug, owner]) => {
+          if (owner.failures >= LINK_BRAND_FAILURES) return;
+          try {
+            const sessions = await read(slug);
+            owner.brands = linkBrands(sessions);
+            owner.failures =
+              sessions.length > 0 && sessions.every(({ linkModel }) => linkModel === undefined)
+                ? owner.failures + 1
+                : 0;
+          } catch {
+            owner.failures += 1;
+            if (owner.failures >= LINK_BRAND_FAILURES) owner.brands = new Map();
+          }
+        }),
+      );
     if (!observing) return;
+    const brands = new Map([...owners.values()].flatMap((owner) => [...owner.brands]));
     if (
-      previous?.size !== brands.size ||
-      [...brands].some(([id, brand]) => previous?.get(id) !== brand)
+      previous.size !== brands.size ||
+      [...brands].some(([id, brand]) => previous.get(id) !== brand)
     ) {
       previous = brands;
       publish(brands);
     }
-    timer = setTimeout(() => void refresh(), 15_000);
+    if ([...owners.values()].every((owner) => owner.failures >= LINK_BRAND_FAILURES)) return;
+    timer = setTimeout(() => void refresh(), LINK_BRAND_POLL);
   };
   void refresh();
   return () => {

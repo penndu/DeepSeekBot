@@ -24,6 +24,7 @@ import type { MessageHost } from '../../message-host.js';
 import {
   hasSessionMentions,
   SessionLinkBrandContext,
+  sessionMentions,
   SessionOpenContext,
 } from '../../session-links.js';
 import { watchSessionLinkBrands } from '@botharness/host-client/session-model';
@@ -342,6 +343,16 @@ export function renderConversationShell({
     }
     return [...slugs].sort().join(',');
   }, [channel, conversation.messages]);
+  const linkedSessions = useMemo(
+    () =>
+      conversation.messages
+        .flatMap(({ body, sessionLinks }) => [
+          ...(sessionLinks ?? []).map(({ sessionId }) => sessionId),
+          ...sessionMentions(body),
+        ])
+        .join(','),
+    [conversation.messages],
+  );
   const [linkModels, setLinkModels] = useState<{
     channelId: string;
     actions: BridgeActions;
@@ -350,10 +361,13 @@ export function renderConversationShell({
   }>();
   const linkModelMount = useMountedResource<HTMLSpanElement>(() => {
     if (channelId === undefined || modelOwners === '') return;
-    return watchSessionLinkBrands(modelOwners.split(','), actions.readSessions, (brands) =>
-      setLinkModels({ channelId, actions, owners: modelOwners, brands }),
+    return watchSessionLinkBrands(
+      modelOwners.split(','),
+      actions.readSessions,
+      (brands) => setLinkModels({ channelId, actions, owners: modelOwners, brands }),
+      () => document.hidden,
     );
-  }, [channelId, actions, modelOwners, conversation.revision]);
+  }, [channelId, actions, modelOwners, linkedSessions]);
   const linkBrands =
     linkModels !== undefined &&
     linkModels.channelId === channelId &&
