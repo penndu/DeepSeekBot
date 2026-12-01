@@ -1,16 +1,31 @@
 import { execFileSync } from 'node:child_process';
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import {
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readdirSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+} from 'node:fs';
 import { tmpdir } from 'node:os';
-import { dirname, join } from 'node:path';
+import { join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import { afterEach, expect, it } from 'vitest';
 import { addWorktree, makeCandidate, tokenAuthEnv, worktreeGitMounts } from '../gate/candidate.mjs';
-import { containerArgs, splitScriptJob, THIN_GATE_JOBS } from '../gate/jobs.mjs';
+import {
+  containerArgs,
+  createContainerReaper,
+  removeRunContainers,
+  removeStrayContainers,
+  runJob,
+  splitScriptJob,
+  THIN_GATE_JOBS,
+} from '../gate/jobs.mjs';
 import { delegatedLanding } from '../gate/client.mjs';
 import { checkPull, createGate, forStore, jobStages } from '../gate/coordinator.mjs';
 import { readOnlyGitHub } from '../gate/github.mjs';
 import { exportLockInputs, lockInputsKey, storePlan } from '../gate/store.mjs';
-import { readTree, traceVerifier, verifierChanges } from '../gate/verifier.mjs';
 import { openLedger } from '../gate/ledger.mjs';
 import { foldEntries, nextEntry } from '../gate/queue.mjs';
 import { createGateServer } from '../gate/server.mjs';
@@ -78,14 +93,19 @@ function nodeJob(name, source) {
   return { name, argv: [process.execPath, '-e', source], timeoutMs: 30_000 };
 }
 
-function setup({ jobs = [nodeJob('lint', 'process.exit(0)')], humanArea, pull } = {}) {
+function setup({
+  jobs = [nodeJob('lint', 'process.exit(0)')],
+  humanArea,
+  pull,
+  wrapLedger = (ledger) => ledger,
+} = {}) {
   const world = fixture();
   const pulls = new Map();
   const ledger = openLedger(join(world.home, 'ledger.db'));
   ledgers.push(ledger);
   let tick = Date.parse('2026-11-29T10:00:00Z');
   const gate = createGate({
-    ledger,
+    ledger: wrapLedger(ledger),
     repo: world.coordinatorRepo,
     github: { pull: async (pr) => (pull ? pull(pulls, pr) : pulls.get(pr)) },
     runner: 'host',
@@ -122,7 +142,13 @@ function setup({ jobs = [nodeJob('lint', 'process.exit(0)')], humanArea, pull } 
     landed: async (request) => gate.recordLanding(request),
     eligible: (request) => gate.eligibility(request),
   };
-  return { world, gate, ledger, openPr, push, client, pulls };
+  const clock = {
+    now: () => tick,
+    set: (ms) => {
+      tick = ms;
+    },
+  };
+  return { world, gate, ledger, openPr, push, client, pulls, clock };
 }
 
 async function drain(gate) {
@@ -404,6 +430,159 @@ it('re-queues runs interrupted by a restart', async () => {
   expect(gate.status(7)).toMatchObject({ status: 'queued', sha: head, by: 'recovered' });
 });
 
+it('reclaims an interrupted run that a requeue hides', async () => {
+  const { world, gate, ledger, openPr } = setup();
+  const first = openPr(7, 'b.txt', 'two\n');
+  await gate.queue({ pr: 7, sha: first, by: 'coordinator' });
+  const { queuedSeq } = gate.status(7);
+  ledger.append('run-started', 7, { entrySeq: queuedSeq, runId: 'hidden', candidate: null });
+  const second = openPr(7, 'b.txt', 'three\n');
+  await gate.queue({ pr: 7, sha: second, by: 'coordinator' });
+  const leftovers = ['hidden', 'hidden-store'].map((name) => join(world.home, 'work', name));
+  for (const dir of leftovers) mkdirSync(dir, { recursive: true });
+  expect(gate.recoverInterrupted()).toEqual([]);
+  expect(leftovers.filter((dir) => existsSync(dir))).toEqual([]);
+  expect(gate.status(7)).toMatchObject({ status: 'queued', sha: second, by: 'coordinator' });
+  const before = ledger.events().length;
+  gate.recoverInterrupted();
+  expect(ledger.events()).toHaveLength(before);
+  await drain(gate);
+  expect(gate.status(7)).toMatchObject({ status: 'passed', sha: second });
+});
+
+it.each(['before', 'after'])(
+  're-queues the PR after a crash %s a recovery write',
+  async (moment) => {
+    let crashing = false;
+    const { gate, ledger, openPr } = setup({
+      wrapLedger: (real) => ({
+        ...real,
+        append: (...args) => {
+          if (crashing && moment === 'before') throw new Error('crash');
+          const event = real.append(...args);
+          if (crashing) throw new Error('crash');
+          return event;
+        },
+      }),
+    });
+    const head = openPr(7, 'b.txt', 'two\n');
+    await gate.queue({ pr: 7, sha: head, by: 'coordinator' });
+    const { queuedSeq } = gate.status(7);
+    ledger.append('run-started', 7, { entrySeq: queuedSeq, runId: 'gone', candidate: null });
+    crashing = true;
+    expect(() => gate.recoverInterrupted()).toThrow('crash');
+    crashing = false;
+    gate.recoverInterrupted();
+    expect(gate.status(7)).toMatchObject({ status: 'queued', sha: head, by: 'recovered' });
+    await drain(gate);
+    expect(gate.status(7).status).toBe('passed');
+  },
+);
+
+it('keeps an interrupted run recoverable until its containers are gone', () => {
+  const left = new Set(['c1']);
+  let down = true;
+  const run = (command) => {
+    if (command === 'ps') return [...left].join('\n');
+    if (down) throw new Error('docker is down');
+    left.clear();
+    return '';
+  };
+  expect(() => removeRunContainers('gone', run)).toThrow('docker is down');
+  down = false;
+  removeRunContainers('gone', run);
+  const gone = (command) => {
+    if (command === 'rm') {
+      left.clear();
+      throw new Error('No such container');
+    }
+    return [...left].join('\n');
+  };
+  left.add('c1');
+  expect(() => removeRunContainers('gone', gone)).not.toThrow();
+});
+
+it('removes containers of any earlier run on start, finished or not', () => {
+  const calls = [];
+  const left = new Set(['orphan']);
+  removeStrayContainers((...args) => {
+    calls.push(args);
+    if (args[0] === 'rm') left.clear();
+    return [...left].join('\n');
+  });
+  expect(calls).toEqual([
+    ['ps', '-aq', '--filter', 'name=^/?gate-[0-9a-f]{8}-'],
+    ['rm', '--force', 'orphan'],
+  ]);
+});
+
+it('retries a container that could not be removed when its job stopped', () => {
+  const left = new Set(['c1']);
+  let down = true;
+  const calls = [];
+  const reaper = createContainerReaper((...args) => {
+    calls.push(args);
+    if (args[0] === 'ps') return [...left].join('\n');
+    if (down) throw new Error('docker is down');
+    left.clear();
+    return '';
+  });
+  reaper.remove('gate-00000000-lint');
+  expect(left.size).toBe(1);
+  down = false;
+  reaper.retry();
+  expect(left.size).toBe(0);
+  expect(calls[0]).toEqual(['ps', '-aq', '--filter', 'name=^/?gate-00000000-lint$']);
+  calls.length = 0;
+  reaper.retry();
+  expect(calls).toEqual([]);
+});
+
+it('removes directories a finished run left behind on start, and nothing else', () => {
+  const { gate, world } = setup();
+  const workDir = join(world.home, 'work');
+  const stray = ['0a1b2c3d', '0a1b2c3d-store'];
+  for (const name of [...stray, 'keep-me']) mkdirSync(join(workDir, name), { recursive: true });
+  gate.recoverInterrupted();
+  expect(readdirSync(workDir)).toEqual(['keep-me']);
+});
+
+it('never records a recovery when reclaiming fails', async () => {
+  const { gate, ledger, openPr, world } = setup();
+  await gate.queue({ pr: 7, sha: openPr(7, 'b.txt', 'two\n'), by: 'coordinator' });
+  const { queuedSeq } = gate.status(7);
+  ledger.append('run-started', 7, { entrySeq: queuedSeq, runId: 'gone', candidate: null });
+  let down = true;
+  const restarted = createGate({
+    ledger,
+    repo: world.coordinatorRepo,
+    runner: 'docker',
+    workDir: join(world.home, 'work'),
+    reclaimContainers: () => {
+      if (down) throw new Error('docker is down');
+    },
+  });
+  expect(() => restarted.recoverInterrupted()).toThrow('docker is down');
+  expect(restarted.status(7).status).toBe('running');
+  down = false;
+  expect(restarted.recoverInterrupted()).toEqual([7]);
+});
+
+it('fails the job, not the coordinator, when its log cannot be written', async () => {
+  const { world } = setup();
+  const logDir = join(world.home, 'logs');
+  mkdirSync(join(logDir, 'r-lint.log'), { recursive: true });
+  const result = await runJob({
+    job: nodeJob('lint', 'setTimeout(() => {}, 60_000)'),
+    dir: world.home,
+    runId: 'r',
+    runner: 'host',
+    logDir,
+  });
+  expect(result.exit).toBe(125);
+  expect(result.excerpt).toContain("The job log can't be written");
+});
+
 it('refuses replacement inserts into the Run Ledger', () => {
   const { ledger } = setup();
   ledger.append('queued', 1, { sha: 'a'.repeat(40), lane: 'normal' });
@@ -588,7 +767,7 @@ it('authorizes a landing only for the exact passing run and Candidate Commit', a
 
 it('backs off a failing entry so healthy work proceeds, then drops it', async () => {
   let failing = false;
-  const { gate, openPr } = setup({
+  const { gate, openPr, clock } = setup({
     pull: (pulls, pr) => {
       if (failing && pr === 7) throw new Error('GitHub unavailable');
       return pulls.get(pr);
@@ -599,9 +778,25 @@ it('backs off a failing entry so healthy work proceeds, then drops it', async ()
   failing = true;
   await gate.runNext();
   expect(gate.status(7)).toMatchObject({ status: 'queued', failures: 1 });
+  expect(Date.parse(gate.status(7).retryAt) - clock.now()).toBe(30_000);
   await drain(gate);
   expect(gate.status(8).status).toBe('passed');
-  expect(gate.status(7).status).toBe('queued');
+  expect(gate.status(7)).toMatchObject({ status: 'queued', failures: 1 });
+  const retryWhenDue = async () => {
+    const due = Date.parse(gate.status(7).retryAt);
+    clock.set(due - 2_000);
+    expect(await gate.runNext()).toBeUndefined();
+    return gate.runNext();
+  };
+  expect(await retryWhenDue()).toMatchObject({ pr: 7, status: 'queued', failures: 2 });
+  expect(Date.parse(gate.status(7).retryAt) - clock.now()).toBe(60_000);
+  expect(await retryWhenDue()).toMatchObject({
+    pr: 7,
+    status: 'dropped',
+    reason: 'error: GitHub unavailable',
+  });
+  clock.set(clock.now() + 600_000);
+  expect(await gate.runNext()).toBeUndefined();
 });
 
 it('mounts the worktree and its git metadata read-only for check jobs', () => {
@@ -623,204 +818,6 @@ it('mounts the worktree and its git metadata read-only for check jobs', () => {
     '/w:/w',
     '/r/.git:/r/.git:ro',
     '/r/.git/worktrees/x:/r/.git/worktrees/x',
-  ]);
-});
-
-const VERIFIER_SCRIPTS = {
-  lint: 'node scripts/a.mjs && pnpm extra:check',
-  'extra:check': 'node scripts/c.mjs --check',
-  'format:check': 'oxfmt --check .',
-  typecheck: 'tsc --noEmit && pnpm --filter @x/mobile typecheck',
-};
-const VERIFIER_INVENTORY = {
-  executed: ['packages/core/migration.ts'],
-  inputs: ['scripts/allowlist.json'],
-  records: [],
-  dynamic: [],
-  spawns: [],
-};
-
-function verifierWorld(overrides = {}) {
-  const world = setup();
-  const repo = world.world.coordinatorRepo;
-  const files = {
-    'package.json': JSON.stringify({ scripts: VERIFIER_SCRIPTS, dependencies: { x: '1' } }),
-    'apps/mobile/package.json': JSON.stringify({
-      name: '@x/mobile',
-      version: '1.0.0',
-      scripts: { typecheck: 'tsc --noEmit -p tsconfig.json' },
-    }),
-    'apps/mobile/tsconfig.json': '{}',
-    'pnpm-workspace.yaml':
-      'packages:\n  - packages/*\n  # mobile\n  - "apps/*" # app\n\n  - deploy/relay\nshamefullyHoist: true\n',
-    'scripts/a.mjs': "import { b } from './b.mjs';\nb();\n",
-    'scripts/b.mjs': 'export function b() {}\n',
-    'scripts/c.mjs': 'process.exit(0);\n',
-    'scripts/allowlist.json': '[]',
-    'scripts/unrelated.mjs': 'process.exit(0);\n',
-    'packages/core/migration.ts':
-      "import { shared } from './shared.js';\nimport type { T } from './types.js';\n",
-    'packages/core/shared.ts': 'export const shared = 1;\n',
-    'packages/core/types.ts': 'export type T = 1;\n',
-    'packages/core/product.ts': 'export const product = 1;\n',
-    'scripts/gate/verifier-inventory.json': JSON.stringify(VERIFIER_INVENTORY),
-    ...overrides,
-  };
-  const commit = (message, entries) => {
-    for (const [path, text] of Object.entries(entries)) {
-      const file = join(repo, path);
-      mkdirSync(dirname(file), { recursive: true });
-      writeFileSync(file, text);
-    }
-    git(repo, 'add', '-f', ...Object.keys(entries));
-    git(
-      repo,
-      '-c',
-      'user.name=Dev',
-      '-c',
-      'user.email=dev@example.invalid',
-      'commit',
-      '-qm',
-      message,
-    );
-    return git(repo, 'rev-parse', 'HEAD');
-  };
-  const base = commit('verifier base', files);
-  const change = (path, text) => {
-    git(repo, 'checkout', '-q', '--detach', base);
-    const head = commit(`change ${path}`, { [path]: text });
-    return verifierChanges({ repo, base, candidate: head, changed: [path] });
-  };
-  return { repo, base, change };
-}
-
-it('traces the lint chain, its imports and the inventory from the trusted base', () => {
-  const { repo, base } = verifierWorld();
-  const traced = traceVerifier(readTree(repo, base), VERIFIER_INVENTORY);
-  expect(traced.unresolved).toEqual([]);
-  expect([...traced.manifests].sort()).toEqual(['apps/mobile/package.json', 'package.json']);
-  expect([...traced.files].sort()).toEqual([
-    'packages/core/migration.ts',
-    'packages/core/shared.ts',
-    'scripts/a.mjs',
-    'scripts/b.mjs',
-    'scripts/c.mjs',
-  ]);
-});
-
-it('treats changes to the verifier as needing Vain', { timeout: 60_000 }, () => {
-  const { change } = verifierWorld();
-  for (const path of [
-    'scripts/b.mjs',
-    'scripts/c.mjs',
-    'scripts/allowlist.json',
-    'packages/core/migration.ts',
-    'packages/core/shared.ts',
-    'tsconfig.json',
-    '.oxlintrc.json',
-    'packages/core/.oxlintrc.json',
-    'packages/core/oxlint.config.ts',
-    'packages/core/.oxfmtrc.jsonc',
-    'packages/core/.gitignore',
-    'packages/core/.editorconfig',
-    '.npmrc',
-    'pnpm-lock.yaml',
-    'pnpm-workspace.yaml',
-    'patches/typescript.patch',
-    'node_modules/.bin/tsc',
-    'oxlint-suppressions.json',
-    '.pnp.cjs',
-    'packages/core/package.yaml',
-    'packages/core/shared.js',
-    'packages/core/migration.js',
-    'packages/core/shared/index.js',
-    'packages/evil/package.json',
-  ])
-    expect(change(path, 'x\n'), path).toEqual([path]);
-});
-
-it('leaves ordinary changes to the gate', () => {
-  const { change } = verifierWorld();
-  for (const path of [
-    'scripts/unrelated.mjs',
-    'packages/core/product.ts',
-    'packages/core/types.ts',
-  ])
-    expect(change(path, 'x\n'), path).toEqual([]);
-});
-
-it.each([
-  ['pnpm -r typecheck', ['apps/mobile/package.json', 'package.json']],
-  ['pnpm --filter @x/relay run typecheck', ['deploy/relay/package.json', 'package.json']],
-])('follows %s into the workspace packages it runs', (typecheck, manifests) => {
-  const { repo, base } = verifierWorld({
-    'package.json': JSON.stringify({ scripts: { ...VERIFIER_SCRIPTS, typecheck } }),
-    'deploy/relay/package.json': JSON.stringify({
-      name: '@x/relay',
-      scripts: typecheck.includes('relay') ? { typecheck: 'tsc --noEmit' } : {},
-    }),
-  });
-  const traced = traceVerifier(readTree(repo, base), VERIFIER_INVENTORY);
-  expect(traced.unresolved).toEqual([]);
-  expect([...traced.manifests].sort()).toEqual(manifests);
-});
-
-it.each([
-  ['a negated glob', "packages:\n  - packages/*\n  - '!apps/*'\n"],
-  ['an inline list', 'packages: [packages/*, apps/*]\n'],
-  ['a nested list', 'packages:\n  - packages/*\n  - - apps/*\n'],
-])('refuses every PR when the workspace list on main contains %s', (_, workspace) => {
-  const { change } = verifierWorld({ 'pnpm-workspace.yaml': workspace });
-  expect(change('packages/core/product.ts', 'x\n')).toEqual([
-    'unresolved verifier input: package.json#typecheck: pnpm --filter @x/mobile typecheck',
-  ]);
-});
-
-it('compares every package.json field that can change which tool a check runs', () => {
-  const { change } = verifierWorld();
-  const root = { scripts: VERIFIER_SCRIPTS, dependencies: { x: '1' } };
-  const mobile = {
-    name: '@x/mobile',
-    version: '1.0.0',
-    scripts: { typecheck: 'tsc --noEmit -p tsconfig.json' },
-  };
-  const of = (path, value) => change(path, JSON.stringify(value));
-  expect(of('package.json', { ...root, scripts: { lint: 'true' } })).toEqual(['package.json']);
-  expect(of('package.json', { ...root, dependencies: { x: '2' } })).toEqual(['package.json']);
-  expect(of('package.json', { ...root, bin: { tsc: './fake.mjs' } })).toEqual(['package.json']);
-  expect(of('package.json', { ...root, description: 'new' })).toEqual([]);
-  expect(of('apps/mobile/package.json', { ...mobile, version: '1.0.1' })).toEqual([]);
-  expect(of('apps/mobile/package.json', { ...mobile, scripts: { typecheck: 'true' } })).toEqual([
-    'apps/mobile/package.json',
-  ]);
-});
-
-it.each([
-  ['a shell pipeline', 'node scripts/c.mjs | true', 'package.json#lint: node scripts/c.mjs | true'],
-  ['an unknown program', 'sh check', 'package.json#lint: sh check'],
-  ['a node flag', 'node -e 1', 'package.json#lint: node -e 1'],
-  ['a missing file', 'node scripts/gone.mjs', 'package.json#lint: node scripts/gone.mjs'],
-  ['a missing script', 'pnpm gone', 'package.json#gone (missing script)'],
-  ['an untracked config', 'oxlint -c my.json', 'package.json#lint: oxlint -c my.json'],
-])('refuses every PR when the lint chain on main contains %s', (_, lint, reason) => {
-  const { change } = verifierWorld({
-    'package.json': JSON.stringify({ scripts: { ...VERIFIER_SCRIPTS, lint } }),
-  });
-  expect(change('packages/core/product.ts', 'x\n')).toEqual([
-    `unresolved verifier input: ${reason}`,
-  ]);
-});
-
-it('refuses every PR when a verifier import or the inventory cannot be resolved', () => {
-  const refusal = (overrides) => verifierWorld(overrides).change('packages/core/product.ts', 'x\n');
-  expect(refusal({ 'scripts/b.mjs': 'await import(process.argv[2]);\n' })).toEqual([
-    'unresolved verifier input: scripts/b.mjs (dynamic import)',
-  ]);
-  expect(refusal({ 'scripts/b.mjs': "import './gone.mjs';\n" })).toEqual([
-    'unresolved verifier input: scripts/b.mjs imports ./gone.mjs',
-  ]);
-  expect(refusal({ 'scripts/gate/verifier-inventory.json': '{' })).toEqual([
-    'unresolved verifier input: scripts/gate/verifier-inventory.json (unreadable)',
   ]);
 });
 

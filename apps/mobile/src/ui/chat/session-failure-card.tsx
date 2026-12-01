@@ -12,7 +12,9 @@ import {
   subscribeSeconds,
 } from '@botharness/host-client/shared/turn-continuation';
 import { Button } from '../primitives/button';
+import { useMemberEngines } from '../../host/member-permissions';
 import { t } from '../strings';
+import { ENGINE_MEMBER_UNISOLATED } from './member-engine-text';
 import { failureReason } from './failure-reason';
 import { ActionCard, CardButtons, CardNote, CardPreview, DetailRow } from './action-card';
 
@@ -79,14 +81,19 @@ export function SessionFailureCard({
     unsaved: t.sessionRecovery.unsaved,
     unavailable: t.sessionRecovery.failed,
   };
+  const memberEngines = useMemberEngines(client);
   const refusal = failure.code === undefined ? undefined : t.sessionRecovery.refused[failure.code];
+  const refusalHint =
+    failure.code === ENGINE_MEMBER_UNISOLATED && memberEngines === 'owner'
+      ? t.sessionRecovery.memberEngineOwnerHint
+      : refusal?.[1];
   return (
     <ActionCard
       category={t.sessionRecovery.failed}
       title={failureReason(failure)}
       preview={
-        refusal?.[1] !== undefined ? (
-          <CardPreview text={refusal[1]} well={false} variant="body" />
+        refusalHint !== undefined ? (
+          <CardPreview text={refusalHint} well={false} variant="body" />
         ) : progress !== undefined && (progress.completedSteps > 0 || progress.lastTool) ? (
           <CardPreview
             text={[

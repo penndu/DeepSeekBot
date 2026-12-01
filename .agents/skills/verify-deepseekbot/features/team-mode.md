@@ -8,6 +8,8 @@
 - `packages/host-protocol/src/team-member-settings.ts`
 - `packages/client/src/client/team-*`
 - `packages/client/src/client/team-workbench/**`
+- `packages/host-client/src/private-folders.ts`
+- `packages/client/src/client/private-folder-text.ts`
 - `packages/client/src/client/role-policy-field.tsx`
 - `packages/host-client/src/external-roles.ts`
 - `packages/host-client/src/external-contacts.ts`
@@ -37,6 +39,7 @@
 
 - S1: Owner turns on internal member mode (formerly Team mode) in the Team workbench › People › Internal members; with no Owner password the switch first asks for one ("Save and turn on"). Bot settings › Team keeps only a "Manage in Team workbench" link. The Owner can allow plain HTTP only through a warned confirmation in Internal member settings.
 - S14 (#5489): Off, the Internal members nav item reads "Off", the page is an empty state with the switch, and Internal roles and Channels are hidden. On, the list shows "Copy invite link" (copies the first `memberUrls` entry) and "Invite member" (the add-member dialog). The gear opens Internal member settings in the detail column (back arrow returns): HTTP sign-in, invite link expiry, default role for new members, execution isolation and Turn off. Opening the page never writes settings; unset values show 10 minutes and `member`. Canonical state: `team-mode status` → `memberSettings`, `team-mode member-settings --invite-lifetime-minutes <m> --default-role <roleId>`; after Turn off, `members list` shows members `suspended`.
+- S15 (#5786): On a Linux Host, the Owner opens Internal member settings › Private folders (under execution isolation). Add folder opens the Host folder browser; a clash stays in the dialog with its reason. Remove asks first. Without isolation the section says it isn't in effect. Admins, members and Hosts on other systems never see the section or call `privateFoldersList`. Canonical state: `private-folders`. A grant, new folder, folder request or shared folder that overlaps one is refused for everyone else with the same sentence; an Owner grant that opens one to a confined Bot shows a warning under the Bot's folders.
 - S2: Owner adds a member (name + username); the one-time password is shown once with a Copy button and is never shown again. A group's settings show a "Public channel" switch to the Owner.
 - S3: A member opens `/botharness-device/team/` over Host-known HTTPS in another browser, signs in, and must replace the one-time password before anything else (the dialog cannot be dismissed; the Host refuses other calls with `password-change-required`).
 - S4: A member sees only Tobs: the page enters Bot mode with no exit to the native shell; Bot settings lists Profile, General, Appearance, Notifications, Keyboard shortcuts and Team; the New menu offers channel and channel section, with no Browse channels entry. DSH-native calls are refused (`remote-access/denied`). Team › Account offers Sign out, which ends only that grant.

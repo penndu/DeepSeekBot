@@ -67,14 +67,27 @@ export function createWorkspacesBridgeMethods(
   human: HumanContext,
   deps: WorkspacesBridgeDeps,
 ): WorkspacesBridgeMethods {
-  const run = <T>(operation: () => T): BridgeResult<T> => {
+  const run = <T>(operation: () => T, keepDetails = false): BridgeResult<T> => {
     try {
       return { ok: true, value: operation() };
     } catch (error) {
       if (error instanceof WorkspaceGrantError)
-        return { ok: false, error: { code: error.code, message: error.message } };
+        return {
+          ok: false,
+          error: {
+            code: error.code,
+            message: error.message,
+            ...(keepDetails && error.details ? { details: error.details } : {}),
+          },
+        };
       throw error;
     }
+  };
+  const sanitizeGrant = (grant: WorkspaceGrant): WorkspaceGrant => {
+    if (!grant.overridesPrivateFolder || !deps.privateFolders) return grant;
+    if (deps.privateFolders.isDirectOwner(human)) return grant;
+    const { overridesPrivateFolder: _, ...rest } = grant;
+    return rest;
   };
   return {
     invokeWorkspaceCli(payload, dispatch) {
@@ -93,7 +106,7 @@ export function createWorkspacesBridgeMethods(
     },
     privateFoldersList() {
       const folders = deps.privateFolders;
-      return folders ? run(() => folders.list(human)) : unavailable();
+      return folders ? run(() => folders.list(human), true) : unavailable();
     },
     async privateFolderAdd(payload) {
       const folders = deps.privateFolders;
@@ -102,7 +115,7 @@ export function createWorkspacesBridgeMethods(
       if (!permitted.ok) return permitted;
       const path = asNonBlank(asObject(payload), 'path');
       if (path === undefined) return invalidInput('path is required');
-      return run(() => folders.add(human, path));
+      return run(() => folders.add(human, path), true);
     },
     privateFolderRemove(payload) {
       const folders = deps.privateFolders;
@@ -111,12 +124,17 @@ export function createWorkspacesBridgeMethods(
       if (!permitted.ok) return permitted;
       const path = asNonBlank(asObject(payload), 'path');
       if (path === undefined) return invalidInput('path is required');
-      return run(() => folders.remove(human, path));
+      return run(() => folders.remove(human, path), true);
     },
     grants(payload) {
       const slug = asSlug(payload);
       if (slug === undefined) return invalidInput('slug is required');
       if (deps.registry.get(slug) === undefined) return unknownBot(slug);
+      const markOverride = (grant: WorkspaceGrant): WorkspaceGrant =>
+        grant.revokedAt === undefined &&
+        deps.privateFolders?.grantOverrides(slug, grant.workspacePath, human)
+          ? { ...grant, overridesPrivateFolder: true }
+          : grant;
       const source = asObject(payload);
       if (source?.['scope'] !== undefined) {
         const parsed = z
@@ -135,7 +153,7 @@ export function createWorkspacesBridgeMethods(
             .filter(
               (grant) => grant.revokedAt === undefined && grant.workspacePath === parsed.data.path,
             )
-            .map((grant) => deps.grants!.requireActive(slug, grant.id));
+            .map((grant) => markOverride(deps.grants!.requireActive(slug, grant.id)));
           return { ok: true, value: { grants } };
         } catch (error) {
           if (error instanceof WorkspaceGrantError)
@@ -152,7 +170,7 @@ export function createWorkspacesBridgeMethods(
           throw error;
         }
       }
-      return { ok: true, value: { grants: deps.grants?.list(slug) ?? [] } };
+      return { ok: true, value: { grants: (deps.grants?.list(slug) ?? []).map(markOverride) } };
     },
     async grantCreate(payload) {
       const source = asObject(payload);
@@ -223,7 +241,7 @@ export function createWorkspacesBridgeMethods(
         );
         return {
           ok: true,
-          value: { grant, ...(scope === undefined ? {} : { created }) },
+          value: { grant: sanitizeGrant(grant), ...(scope === undefined ? {} : { created }) },
         };
       } catch (error) {
         if (error instanceof WorkspaceGrantError) {
@@ -293,9 +311,14 @@ export function createWorkspacesBridgeMethods(
         );
       if (!deps.grants) return unavailable();
       try {
+        const approved = await approveGrantRequest(
+          human,
+          { ...deps, grants: deps.grants },
+          parsed.data,
+        );
         return {
           ok: true,
-          value: await approveGrantRequest(human, { ...deps, grants: deps.grants }, parsed.data),
+          value: { ...approved, grant: sanitizeGrant(approved.grant) },
         };
       } catch (error) {
         if (error instanceof WorkspaceGrantError)
@@ -331,7 +354,7 @@ export function createWorkspacesBridgeMethods(
       try {
         const grant = deps.grants.setOrchestratorWrite(slug, grantId, enabled, human);
         deps.toolApproval?.cancelInvalid();
-        return { ok: true, value: { grant } };
+        return { ok: true, value: { grant: sanitizeGrant(grant) } };
       } catch (error) {
         if (error instanceof WorkspaceGrantError)
           return {
