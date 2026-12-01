@@ -260,7 +260,11 @@ export function createQuestionMessaging(options: {
       if (latest) {
         trace('update', latest, startedAt);
         const queued = again.delete(id);
-        if (render(latest).status !== card.status || (queued && latest.submission === 'refused'))
+        const next = render(latest);
+        if (
+          next.status !== card.status ||
+          (queued && (latest.submission === 'refused' || next.detail !== card.detail))
+        )
           void update(id);
       }
     }
