@@ -14,7 +14,7 @@ import {
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '../..');
 const PRELOAD = pathToFileURL(join(dirname(fileURLToPath(import.meta.url)), 'verifier-trace.mjs'));
-const PARALLELISM = 4;
+const PARALLELISM = process.constrainedMemory() < 10 * 1024 ** 3 ? 1 : 4;
 const TOOL_PACKAGES = { tsc: 'typescript', oxfmt: 'oxfmt', oxlint: 'oxlint' };
 const SOURCE_PATTERN = /\.(?:[cm]?[jt]sx?|css|html|mdx?|astro|py|swift|kt|java|go|c|h|rs)$/;
 

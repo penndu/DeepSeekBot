@@ -1,11 +1,13 @@
 import { execFileSync, spawnSync } from 'node:child_process';
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { homedir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 
 import { createIndex, localCommands, planJobs, ROOT, trackedFiles } from '../ci-plan.mjs';
 import { pnpmCommand } from '../dev-package-manager.mjs';
 
 export const PLAN_FILE = '.humanlayer/gate-plan.json';
+const MEMORY_HEAVY_TEST = 'scripts/test/gate-verifier-inventory.test.mjs';
 
 export function changesSince(base, root = ROOT) {
   const fields = execFileSync(
@@ -30,9 +32,19 @@ function write(base) {
   return 0;
 }
 
+export function testCommands(plan) {
+  const commands = localCommands({ ...plan, docsSite: false });
+  if (commands.length === 0) return [];
+  return [
+    ...commands.map((args) => [...args, '--exclude', MEMORY_HEAVY_TEST]),
+    ['vitest', 'run', MEMORY_HEAVY_TEST],
+  ];
+}
+
 function test() {
   const result = JSON.parse(readFileSync(join(ROOT, PLAN_FILE), 'utf8'));
-  for (const args of localCommands({ ...result, docsSite: false })) {
+  mkdirSync(join(homedir(), '.cache'), { recursive: true });
+  for (const args of testCommands(result)) {
     const [command, commandArgs] = pnpmCommand(args);
     const child = spawnSync(command, commandArgs, {
       cwd: ROOT,
