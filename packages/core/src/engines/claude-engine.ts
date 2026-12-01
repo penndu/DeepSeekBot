@@ -187,6 +187,7 @@ export function spawnClaudeProcess(
 }
 
 export interface ClaudeProcessOptions extends EngineChoice {
+  requireStart?(): void;
   executable: string;
   home: string;
   cwd: string;
@@ -254,7 +255,10 @@ export function claudeQueryOptions(
     },
     ...session,
     ...handlers,
-    spawnClaudeCodeProcess: (spawnOptions) => spawnClaudeProcess(spawnOptions, handlers.stderr),
+    spawnClaudeCodeProcess: (spawnOptions) => {
+      options.requireStart?.();
+      return spawnClaudeProcess(spawnOptions, handlers.stderr);
+    },
   };
 }
 
@@ -643,6 +647,7 @@ export class ClaudeEngineSession implements EngineSession {
     const attempt = async (id: string | undefined): Promise<OpenQuery> => {
       const sessionId = id ?? this.#options.newSessionId?.() ?? randomUUID();
       const input = new InputQueue();
+      this.#options.requireStart?.();
       const query = await this.#options.query({
         prompt: input,
         options: claudeQueryOptions(

@@ -26,6 +26,7 @@ export const bridgeMethodInventory = [
   'usageByMember',
   'teamModeSet',
   'teamMemberSettingsSet',
+  'teamMemberEnginePolicySet',
   'ownerPasswordSignIn',
   'ownerPasswordSignInSet',
   'teamOwnerPasswordSet',

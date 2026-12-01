@@ -43,7 +43,6 @@ import type {} from '@deepseek-ai/dsh-api-workspace-controller/client';
 import type {} from '@deepseek-ai/dsh-api-session-controller/client';
 import type { SessionId } from '@deepseek-ai/dsh-session/types';
 
-import { DEFAULT_SETTINGS_PINS } from '@botharness/host-client/shared/bot-mode-settings';
 import {
   fullClientLocator,
   privateInputLocator,
@@ -55,7 +54,6 @@ import { createFileOpenPreferences } from './file-open-preferences.js';
 import { createActions, type BridgeActions } from './actions.js';
 import { ProviderAppSetup } from './provider-app-setup.js';
 import { BotModePrefs } from './bot-mode-prefs.js';
-import type { SettingsPins } from './settings-home.js';
 import {
   BotSessionFolders,
   mountBotFolderProjection,
@@ -368,6 +366,7 @@ export function apply(ctx: ClientContext): void {
             ctx.locale,
             desktopNotifications,
             shortcutBindings,
+            prefs.device,
             companion,
           ),
     'botharness: selected-Client settings control',
@@ -404,13 +403,6 @@ export function apply(ctx: ClientContext): void {
     ),
   );
   const botSettingsSections = botSettingsSectionSource(ctx);
-  const settingsPins: SettingsPins = {
-    getSnapshot: () => prefs.source.getSnapshot().settingsPins ?? DEFAULT_SETTINGS_PINS,
-    subscribe: (listener) => prefs.source.subscribe(listener),
-    set: (pins) => {
-      prefs.setSettingsPins(pins);
-    },
-  };
   const quickSwitcherSettings: QuickSwitcherSettings = {
     search: (query) =>
       searchSettings(
@@ -438,7 +430,7 @@ export function apply(ctx: ClientContext): void {
           call,
           sections: botSettingsSections,
           environments: member ? undefined : remoteHosts(t),
-          pins: member ? undefined : settingsPins,
+          pins: member ? undefined : prefs.pins,
         }),
         children: {
           'botharness.settings.section': { kind: 'list', scope: 'root' },

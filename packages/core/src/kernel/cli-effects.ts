@@ -606,6 +606,7 @@ export const CLI_EFFECTS = {
   'takeover-status': { effects: read, brokerRead: true },
   takeovers: { effects: read, brokerRead: true },
   'team-directory': { effects: read, brokerRead: false },
+  'member-engine-policy-set': { effects: management, brokerRead: false },
   'team-mode': { effects: management, brokerRead: false },
   'telemetry-set': { effects: write, brokerRead: false },
   'telemetry-status': { effects: read, brokerRead: true },

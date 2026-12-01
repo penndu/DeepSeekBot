@@ -57,7 +57,7 @@ export const auditRecordSchema = z
     at: z.string(),
     viewerHumanId: z.string(),
     viewerName: z.string(),
-    kind: privateKindSchema,
+    kind: z.union([privateKindSchema, z.literal('host-setting')]),
     objectId: z.string(),
     objectName: z.string(),
     ownerHumanIds: z.array(z.string()),
