@@ -23,10 +23,7 @@ function platformOS(): PlatformOS {
 
 const AppearanceContext = createContext<Appearance>({});
 
-const resolvedAppearances = new WeakMap<
-  Appearance,
-  { scheme: ColorScheme; accent: string | undefined; os: PlatformOS; theme: DesignTheme }
->();
+const resolvedAppearances = new WeakMap<Appearance, { key: string; theme: DesignTheme }>();
 
 function sharedTheme(
   owner: Appearance,
@@ -36,10 +33,17 @@ function sharedTheme(
 ): DesignTheme {
   const scheme = effective.scheme === 'system' ? system : (effective.scheme ?? system);
   const previous = resolvedAppearances.get(owner);
-  if (previous?.scheme === scheme && previous.accent === effective.accent && previous.os === os)
-    return previous.theme;
+  const key = [
+    scheme,
+    os,
+    effective.accent,
+    effective.surface,
+    effective.style,
+    effective.themeColor,
+  ].join('|');
+  if (previous?.key === key) return previous.theme;
   const theme = resolveTheme(system, effective, os);
-  resolvedAppearances.set(owner, { scheme, accent: effective.accent, os, theme });
+  resolvedAppearances.set(owner, { key, theme });
   return theme;
 }
 const subscribeFontScale = (changed: () => void) => {
@@ -90,8 +94,13 @@ export function useDesignTheme(): DesignTheme {
     interfacePreferences.getSnapshot,
   );
   const effective = useMemo(
-    () => ({ scheme: preferences.appearance, ...appearance }),
-    [preferences.appearance, appearance],
+    () => ({
+      scheme: preferences.appearance,
+      style: preferences.colorStyle,
+      themeColor: preferences.themeColor,
+      ...appearance,
+    }),
+    [preferences.appearance, preferences.colorStyle, preferences.themeColor, appearance],
   );
   const system: ColorScheme = useColorScheme() === 'dark' ? 'dark' : 'light';
   const fontScale = useSyncExternalStore(subscribeFontScale, fontScaleSnapshot, fontScaleSnapshot);

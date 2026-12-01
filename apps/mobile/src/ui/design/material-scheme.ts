@@ -3,12 +3,17 @@ import {
   type DynamicScheme,
   Hct,
   hexFromArgb,
+  MaterialDynamicColors,
+  SchemeFidelity,
   SchemeMonochrome,
+  SchemeTonalSpot,
   SchemeVibrant,
   type TonalPalette,
 } from '@material/material-color-utilities';
 
-import type { ColorScheme } from '@botharness/host-client/ui/design/color-math';
+import { mix, type ColorScheme } from '@botharness/host-client/ui/design/color-math';
+import { palette } from '@botharness/host-client/ui/design/palette.generated';
+import type { ColorStyle } from './theme-options';
 
 const NEUTRAL_CHROMA = 8;
 
@@ -97,22 +102,64 @@ function paletteOf(dynamic: DynamicScheme, family: Family): TonalPalette {
   return dynamic[`${family}Palette`];
 }
 
+function plainSurfaces(scheme: ColorScheme): Partial<MaterialRoles> {
+  const { base, surface, fg, muted, borderStrong } = palette[scheme];
+  const step = (amount: number) => mix(surface, fg, amount) as `#${string}`;
+  const highest = step(0.06);
+  return {
+    background: base,
+    onBackground: fg,
+    surface: base,
+    onSurface: fg,
+    surfaceVariant: highest,
+    onSurfaceVariant: muted,
+    inverseSurface: fg,
+    inverseOnSurface: base,
+    outline: borderStrong,
+    outlineVariant: mix(base, fg, 0.18) as `#${string}`,
+    surfaceBright: scheme === 'dark' ? highest : base,
+    surfaceDim: scheme === 'dark' ? base : highest,
+    surfaceContainerLowest: base,
+    surfaceContainerLow: mix(base, surface, 0.5) as `#${string}`,
+    surfaceContainer: surface,
+    surfaceContainerHigh: step(0.03),
+    surfaceContainerHighest: highest,
+  };
+}
+
 function build(
   seed: string,
   scheme: ColorScheme,
+  style: ColorStyle,
   inherited: Partial<MaterialRoles>,
 ): MaterialRoles {
   const source = Hct.fromInt(argbFromHex(seed));
-  const grey = source.chroma < NEUTRAL_CHROMA;
-  const Variant = grey ? SchemeMonochrome : SchemeVibrant;
   const dark = scheme === 'dark';
+  const grey = style === 'monochrome' || source.chroma < NEUTRAL_CHROMA;
+  const Variant = grey
+    ? SchemeMonochrome
+    : style === 'soft'
+      ? SchemeTonalSpot
+      : style === 'trueColor'
+        ? SchemeFidelity
+        : SchemeVibrant;
   const dynamic = new Variant(source, dark, 0);
   const index = dark ? 1 : 0;
+  const fixed = style !== 'trueColor' || grey;
   return Object.fromEntries(
     (Object.keys(ROLES) as MaterialRole[]).map((role) => {
-      const [family, vibrant] = ROLES[role];
-      const tones = (grey ? MONOCHROME[role] : undefined) ?? vibrant;
-      return [role, inherited[role] ?? hexFromArgb(paletteOf(dynamic, family).tone(tones[index]))];
+      const known = inherited[role];
+      if (known !== undefined) return [role, known];
+      const [family, standard] = ROLES[role];
+      const tones = (grey ? MONOCHROME[role] : undefined) ?? standard;
+      return [
+        role,
+        hexFromArgb(
+          fixed
+            ? paletteOf(dynamic, family).tone(tones[index])
+            : MaterialDynamicColors[role].getArgb(dynamic),
+        ),
+      ];
     }),
   ) as MaterialRoles;
 }
@@ -121,16 +168,18 @@ export function materialScheme(
   seed: string,
   scheme: ColorScheme,
   surfaceSeed = seed,
+  style: ColorStyle = 'vibrant',
 ): MaterialRoles {
-  const key = `${scheme}:${seed.toLowerCase()}:${surfaceSeed.toLowerCase()}`;
+  const key = `${style}:${scheme}:${seed.toLowerCase()}:${surfaceSeed.toLowerCase()}`;
   const known = schemes.get(key);
   if (known !== undefined) return known;
-  const inherited: Partial<Record<MaterialRole, `#${string}`>> = {};
-  if (surfaceSeed.toLowerCase() !== seed.toLowerCase()) {
-    const surfaces = materialScheme(surfaceSeed, scheme);
-    for (const role of SURFACE_ROLES) inherited[role] = surfaces[role];
+  let inherited: Partial<MaterialRoles> = {};
+  if (style === 'plain') inherited = plainSurfaces(scheme);
+  else if (surfaceSeed.toLowerCase() !== seed.toLowerCase()) {
+    const surfaces = materialScheme(surfaceSeed, scheme, surfaceSeed, style);
+    inherited = Object.fromEntries(SURFACE_ROLES.map((role) => [role, surfaces[role]]));
   }
-  const roles = build(seed, scheme, inherited);
+  const roles = build(seed, scheme, style, inherited);
   schemes.set(key, roles);
   return roles;
 }

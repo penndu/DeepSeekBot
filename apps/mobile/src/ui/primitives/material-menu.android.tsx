@@ -48,7 +48,7 @@ export function MaterialMenuGroup({
           shape: Shapes.RoundedCorner(materialMenu.containerRadius),
         }),
         clip(Shapes.RoundedCorner(materialMenu.containerRadius)),
-        background(theme.scheme === 'dark' ? theme.color.elevated : theme.color.surface),
+        background(theme.color.elevated),
         paddingAll(materialMenu.groupPadding),
         testID('action-menu-group'),
       ]}

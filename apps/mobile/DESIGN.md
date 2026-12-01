@@ -197,6 +197,8 @@ One vibrant Material scheme colours the whole Android app (#5840, Human decision
 
 `resolveTheme()` maps the scheme onto `theme.color` and `theme.layer`, and `hostTheme(theme)` hands the same roles to every Compose `Host`. Spread it on each Host and set no colours there. iOS keeps the shared palette.
 
+The Human picks a **colour style** and a **theme colour** in Settings (#5884, Human decision, 2026-12-01), beside System / Light / Dark: Vibrant (default), Soft (tonal spot), Plain (the shared white and dark grey surfaces with vibrant accents), True colour (fidelity) and Monochrome, each with twelve preset theme colours. A Host colour wins over the theme colour. Both choices stay on the phone and Android only. `theme-options.ts` lists them; every combination has to pass the contrast tests.
+
 Pick a surface by its purpose from `theme.tone`; each tone has a `fill` and a readable `ink`:
 
 | Tone         | Material role           | Use                                   |
