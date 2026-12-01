@@ -43,7 +43,7 @@ import { SignInRateLimit } from './rate-limit.js';
 import { memberUrls } from '../team-policy/member-urls.js';
 import type { MemberInvitation, MemberPairingOffer } from './device-contract.js';
 import { memberEnginePolicy, writeMemberEnginePolicy } from './member-engine-policy.js';
-import { readTeamSettings, writeTeamMemberSettings } from './settings.js';
+import { readActiveMemberCount, readTeamSettings, writeTeamMemberSettings } from './settings.js';
 import type {
   TeamMemberSettings,
   TeamMemberSettingsPatch,
@@ -185,6 +185,7 @@ export class TeamService {
     | undefined;
   private urls: () => string[] = () => [];
   private confinement: () => ConfinementStatus | undefined = () => undefined;
+  private waitForConfinement: (() => Promise<void>) | undefined;
   private readonly ensureTob: ((human: HumanContext) => Promise<unknown>) | undefined;
   private readonly now: () => number;
   private readonly log: (phase: string, facts: Record<string, string | number | boolean>) => void;
@@ -356,6 +357,8 @@ export class TeamService {
   }
 
   async modeStatus(human: HumanContext): Promise<TeamModeView> {
+    if (human.caller !== 'bot' && this.waitForConfinement && this.isOwner(human))
+      await this.waitForConfinement();
     const view = this.mode(human);
     if (!this.devices) return view;
     return {
@@ -390,8 +393,12 @@ export class TeamService {
     return this.devices.pairingOffer(human.humanId);
   }
 
-  bindConfinement(status: () => ConfinementStatus | undefined): void {
+  bindConfinement(
+    status: () => ConfinementStatus | undefined,
+    waitForStatus?: () => Promise<void>,
+  ): void {
     this.confinement = status;
+    this.waitForConfinement = waitForStatus;
   }
 
   enabled(): boolean {
@@ -528,15 +535,7 @@ export class TeamService {
         : { memberEnginePolicy: this.memberEnginePolicy(settings.allowUnisolatedMemberEngines) }),
       enabled: settings.enabled,
       ...(settings.enabled ? { privateAccessNotice: true as const } : {}),
-      activeMembers: this.db.read((db) =>
-        Number(
-          db
-            .prepare(
-              "SELECT COUNT(*) AS n FROM humans WHERE status = 'active' AND human_id <> (SELECT owner_human_id FROM team_settings)",
-            )
-            .get()?.n ?? 0,
-        ),
-      ),
+      activeMembers: readActiveMemberCount(this.db),
       insecureHttpAllowed: settings.insecureHttpAllowed,
       ownerPasswordSet: this.hasCredential(this.ownerContext().humanId),
       memberUrls: memberUrls(this.urls()),

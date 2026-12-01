@@ -53,7 +53,10 @@ export function mountConfinement(ctx: Context, core: BotHarnessCore, dshHome: st
   const memberConfinement = new MemberConfinement(core, dshHome);
   installMemberConfinement(ctx, memberConfinement);
   if (process.platform === 'linux') {
-    core.team.bindConfinement(() => memberConfinement.status());
+    core.team.bindConfinement(
+      () => memberConfinement.status(),
+      () => memberConfinement.waitForStatus(),
+    );
     ctx.effect(
       () =>
         memberConfinement.start((update) =>

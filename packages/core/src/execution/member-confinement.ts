@@ -140,6 +140,7 @@ export function confineMemberCommand(
   };
 }
 
+const CONFINEMENT_STATUS_WAIT_MS = 10_000;
 const CONFINEMENT_REFRESH_MS = 30_000;
 const CONFINEMENT_MAX_REFRESH_MS = 300_000;
 
@@ -191,6 +192,24 @@ export class MemberConfinement {
         this.#refreshing = undefined;
       });
     return this.#refreshing;
+  }
+
+  async #refreshInitialStatus(signal?: AbortSignal): Promise<void> {
+    await this.refresh();
+    if (this.#status === undefined && !signal?.aborted) await this.refresh();
+  }
+
+  async waitForStatus(): Promise<void> {
+    if (this.#status !== undefined) return;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const timeout = new Promise<void>((resolve) => {
+      timer = setTimeout(resolve, CONFINEMENT_STATUS_WAIT_MS).unref();
+    });
+    try {
+      await Promise.race([this.#refreshInitialStatus(), timeout]);
+    } finally {
+      clearTimeout(timer);
+    }
   }
 
   start(subscribe: (onModeChange: () => void) => () => void): () => void {
@@ -247,9 +266,7 @@ export class MemberConfinement {
     if (result.kind === 'unconfined') return confined;
     signal?.throwIfAborted();
     if (this.#status === undefined) {
-      const refreshing = this.refresh().then(() => {
-        if (this.#status === undefined && !signal?.aborted) return this.refresh();
-      });
+      const refreshing = this.#refreshInitialStatus(signal);
       if (signal === undefined) await refreshing;
       else {
         let listener: ReturnType<typeof addAbortListener> | undefined;
