@@ -17,6 +17,7 @@ import {
   type WorkspaceOption,
 } from '@botharness/host-client/bot-settings';
 import type { BotReviewer, BotReviewerOverride } from '@botharness/host-client/approval-reviewer';
+import { privateFolderRefused } from '@botharness/host-client/private-folders';
 import { useDesignTheme } from '../design/theme';
 import { radius, space } from '../design/tokens';
 import { Button } from '../primitives/button';
@@ -295,7 +296,12 @@ export function WorkspaceSheet({
     void work()
       .then(
         () => after?.(),
-        (cause: unknown) => setError(`${t.settingFailed} ${errorText(cause)}`),
+        (cause: unknown) =>
+          setError(
+            privateFolderRefused(cause)
+              ? t.newFolderRefusal['private-folder']
+              : `${t.settingFailed} ${errorText(cause)}`,
+          ),
       )
       .finally(() => setBusy(undefined));
   };

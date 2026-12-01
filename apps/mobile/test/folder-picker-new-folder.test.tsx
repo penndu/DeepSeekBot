@@ -177,6 +177,7 @@ describe('New folder in the shared folder picker', () => {
     ['folder-create/outside-grant', t.newFolderRefusal['outside-grant']],
     ['folder-create/denied', t.newFolderRefusal.denied],
     ['permission-required', t.newFolderRefusal.permission],
+    ['private-folder-owner-required', t.newFolderRefusal['private-folder']],
   ])('shows the Host refusal %s inline and keeps the name', async (code, message) => {
     const fake = host();
     fake.methods.delete('folderCreate');
@@ -268,5 +269,72 @@ describe('New folder in the shared folder picker', () => {
       expect.objectContaining({ args: expect.objectContaining({ workspaceId: REPORTS.id }) }),
     ]);
     expect(changed).toHaveBeenCalledOnce();
+  });
+
+  const refuse = (fake: FakeHost, method: string) =>
+    fake.answers.set(method, () => ({
+      ok: false,
+      error: { code: 'private-folder-owner-required', message: 'Host English text' },
+    }));
+  const REFUSED = t.newFolderRefusal['private-folder'];
+
+  it('explains a private folder refused in Bot Workspace grants', async () => {
+    const fake = host();
+    refuse(fake, 'grantCreate');
+    const target = connect(fake);
+    const changed = vi.fn();
+    await render(
+      <WorkspaceSheet
+        visible
+        botName="Ada"
+        settings={botSettings(target, 'ada')}
+        grants={{ status: 'ready', value: [] }}
+        access={{ status: 'ready', value: { mode: 'workspace-write', scope: 'chat', revision: 1 } }}
+        templates={{ status: 'ready', value: { templates: [], selected: null } }}
+        reviewer={{
+          status: 'ready',
+          value: {
+            host: { follows: 'bot', model: null },
+            bot: { override: null, effective: { follows: 'bot', model: null, source: 'host' } },
+            models: [],
+          },
+        }}
+        onRetryGrants={() => {}}
+        onGrantsChanged={changed}
+        onAccess={() => {}}
+        onTemplates={() => {}}
+        onClose={() => {}}
+        createFolder={create(target)}
+      />,
+    );
+    for (const text of [t.reviewerModel.title, t.reviewerModel.own, t.reviewerModel.pick])
+      expect(view!.textContent).toContain(text);
+    await press(t.addFolder);
+    await press(t.newFolder);
+    await typeName('Reports');
+    await press(t.newFolderCreate);
+    await press(t.authorize);
+    expect(view!.textContent).toContain(REFUSED);
+    expect(view!.textContent).not.toContain('Host English text');
+    expect(changed).not.toHaveBeenCalled();
+  });
+
+  it('explains a private folder refused from a Bot folder-request card', async () => {
+    const fake = host();
+    refuse(fake, 'grantRequestApprove');
+    const target = connect(fake);
+    await render(
+      <GrantRequestCard
+        port={{ ...grantRequestPort(target, REF), createFolder: create(target) }}
+        botName="Ada"
+      />,
+    );
+    await press(t.grantChoose);
+    await press(t.newFolder);
+    await typeName('Reports');
+    await press(t.newFolderCreate);
+    await press(t.grantAllow);
+    expect(view!.textContent).toContain(REFUSED);
+    expect(view!.textContent).not.toContain('Host English text');
   });
 });

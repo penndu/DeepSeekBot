@@ -18,6 +18,7 @@ export interface WorkspaceGrantView extends WorkspaceOption {
   revokedAt?: string;
   orchestratorWrite?: boolean;
   writeRevision?: number;
+  overridesPrivateFolder?: true;
 }
 
 function workspaceGrantView(grant: WireWorkspaceGrant): WorkspaceGrantView {

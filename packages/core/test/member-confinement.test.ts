@@ -16,6 +16,7 @@ import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { packageManager } from '../../../package.json';
 import {
   bwrapArgs,
+  NETWORK_RUNNER,
   probeConfinement,
   type ConfinementStatus,
 } from '../src/execution/linux-confinement.js';
@@ -376,10 +377,10 @@ describe('member Bot execution plan', () => {
     'keeps main’s partial Shell plan when filesystem probe succeeds: %s',
     async (filesystem) => {
       const f = fixture(root);
-      const status = await probeConfinement(async ([command, , script]) => {
-        if (command === 'bwrap') return { status: filesystem ? 0 : 1, output: '' };
-        if (script?.startsWith('PATH=')) return { status: 0, output: '' };
-        return { status: 125, output: '' };
+      const status = await probeConfinement(async (argv) => {
+        if (argv[2]?.startsWith('PATH=')) return { status: 0, output: '' };
+        if (argv.includes(NETWORK_RUNNER)) return { status: 125, output: '' };
+        return { status: filesystem ? 0 : 1, output: '' };
       }, 'linux');
       expect(status).toEqual({
         enforcement: filesystem ? 'partial' : 'unavailable',

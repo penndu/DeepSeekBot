@@ -10,12 +10,14 @@ import { Select } from '../ds/select.js';
 import { SettingsRow, SettingsSection } from '../ds/settings-row.js';
 import { Switch } from '../ds/switch.js';
 import { color, text } from '../ds/tokens.stylex.js';
+import type { BridgeCall } from '../bridge.js';
 import type { BotHarnessTranslate } from '../locale.js';
 import { IsolationNotes } from '../member-engine-policy.js';
 import type { TeamModeView } from '../team-bridge.js';
 import { MANAGE_MEMBERS, canManage, type TeamRole } from '../team-roles-bridge.js';
 import { roleLabel } from '../team-roles.js';
 import { DetailColumn } from './frame.js';
+import { PrivateFoldersSection } from './private-folders-section.js';
 
 const styles = stylex.create({
   url: {
@@ -36,6 +38,7 @@ export interface MemberSettingsPatch {
 }
 
 export function MemberSettingsPage({
+  call,
   t,
   view,
   roles,
@@ -48,6 +51,7 @@ export function MemberSettingsPage({
   onSave,
   onTurnOff,
 }: {
+  call: BridgeCall;
   t: BotHarnessTranslate;
   view: TeamModeView;
   roles: readonly TeamRole[];
@@ -190,6 +194,7 @@ export function MemberSettingsPage({
           </>
         ) : null}
       </SettingsSection>
+      <PrivateFoldersSection call={call} t={t} view={view} />
       <SettingsSection title={t('team.mode.title')}>
         <SettingsRow
           title={t('team.memberSettings.turnOff')}
