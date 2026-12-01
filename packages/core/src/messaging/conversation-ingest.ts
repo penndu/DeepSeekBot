@@ -1,7 +1,7 @@
 import { z } from 'zod';
 import type { DatabaseSync } from 'node:sqlite';
 import type { ChannelRecord } from '../channels/channel.js';
-import type { BotSourcePolicyStore } from '../runtime/source-policy.js';
+import type { BotSourcePolicyStore } from '../channels/bot-source-policy-store.js';
 import type { ConversationRef } from './conversations.js';
 import { MessagingError } from './provider.js';
 import { sourceAdmission } from './permissions/index.js';

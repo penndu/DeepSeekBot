@@ -198,9 +198,11 @@ it('shows Team members the sections their permissions let them read, and the Own
     [
       'account',
       'appearance',
+      'environment-account',
       'environment-connections',
       'environment-models',
       'environment-notifications',
+      'environment-team',
       'general',
       'model-presets',
       'notifications',

@@ -241,17 +241,30 @@ export class WindowCompanions {
     this.save();
   }
   configureCapacity(value: CompanionCapacity): void {
-    this.revision++;
-    this.state = { ...this.state, capacity: capacity(value) };
-    for (const child of this.children.values()) child.setCapacity(this.state.capacity);
-    this.schedule();
+    this.applyCapacity(capacity(value));
     this.save();
     this.notify();
+  }
+  private applyCapacity(value: CompanionCapacity): void {
+    this.revision++;
+    this.state = { ...this.state, capacity: value };
+    for (const child of this.children.values()) child.setCapacity(value);
+    this.schedule();
   }
   configureSpeechSound(enabled: boolean): void {
     if (!this.state.ready || this.disposed || this.state.speechSound === enabled) return;
     this.state = { ...this.state, speechSound: enabled };
     this.save();
+    this.notify();
+  }
+  setPreferences(patch: { speechSound?: boolean; retention?: number }): void {
+    if (!this.profileId || !this.state.ready || this.disposed || !this.deps.storage)
+      throw new Error('Companion preferences unavailable');
+    const nextCapacity = capacity({ ...this.state.capacity, ...patch });
+    const speechSound = patch.speechSound ?? this.state.speechSound;
+    this.persistPreferences(this.deps.storage, nextCapacity, speechSound);
+    if (patch.retention !== undefined) this.applyCapacity(nextCapacity);
+    this.state = { ...this.state, speechSound };
     this.notify();
   }
   private get key(): string {
@@ -260,15 +273,19 @@ export class WindowCompanions {
   private save(): void {
     if (!this.profileId || this.disposed) return;
     try {
-      this.deps.storage?.setItem(
-        this.key,
-        JSON.stringify({
-          selections: [...this.preferences.values()],
-          capacity: this.state.capacity,
-          speechSound: this.state.speechSound,
-        }),
-      );
+      if (this.deps.storage)
+        this.persistPreferences(this.deps.storage, this.state.capacity, this.state.speechSound);
     } catch {}
+  }
+  private persistPreferences(
+    storage: Pick<Storage, 'setItem'>,
+    capacity: CompanionCapacity,
+    speechSound: boolean,
+  ): void {
+    storage.setItem(
+      this.key,
+      JSON.stringify({ selections: [...this.preferences.values()], capacity, speechSound }),
+    );
   }
   private open(url: string): CompanionStream {
     const query = new URL(url, 'http://localhost').searchParams;

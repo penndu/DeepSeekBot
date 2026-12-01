@@ -9,6 +9,7 @@ import type {
 } from './bridge.js';
 import { BridgeCallError, errorMessage } from './bridge.js';
 import { useMountedResource } from './mounted-resource.js';
+import { grantErrorText } from './private-folder-text.js';
 import {
   publishWorkspaceGrantChange,
   subscribeWorkspaceGrantChanges,
@@ -220,13 +221,13 @@ export function useWorkspaceGrants({
         await withWorkspaceActionDeadline(operation, t('grant.operationTimeout'));
       } catch (cause) {
         if (activeSlug.current === botSlug) {
-          setError(errorMessage(cause));
+          setError(grantErrorText(t, cause));
           if (composerOnly) {
             try {
               await refresh(botSlug);
             } catch (readback) {
               if (activeSlug.current === botSlug)
-                setError(`${errorMessage(cause)} · ${errorMessage(readback)}`);
+                setError(`${grantErrorText(t, cause)} · ${errorMessage(readback)}`);
             }
           }
         }
@@ -292,7 +293,7 @@ export function useWorkspaceGrants({
           await refresh(botSlug);
         }
       } catch (nativeCause) {
-        if (activeSlug.current === botSlug) setError(errorMessage(nativeCause));
+        if (activeSlug.current === botSlug) setError(grantErrorText(t, nativeCause));
       }
     };
     void (async () => {
