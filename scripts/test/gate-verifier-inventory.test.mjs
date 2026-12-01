@@ -6,12 +6,22 @@ import {
   readInventoryFile,
   traceCommands,
   tracedCommands,
+  traceBudget,
   tracedFiles,
   trackedFiles,
 } from '../gate/verifier-inventory.mjs';
 import { readTree, traceVerifier } from '../gate/verifier.mjs';
 
 const inventory = readInventoryFile();
+
+it('limits the memory of the traced commands only when the memory is limited', () => {
+  for (const unlimited of [0, 2 ** 64])
+    expect(traceBudget(unlimited)).toEqual({ parallelism: 4, env: {} });
+  expect(traceBudget(6 * 1024 ** 3)).toEqual({
+    parallelism: 1,
+    env: { GOMEMLIMIT: String(3 * 1024 ** 3) },
+  });
+});
 
 it('resolves every verifier entry point and import in this checkout', () => {
   const { files, unresolved } = traceVerifier(readTree(process.cwd(), 'HEAD'), inventory);
@@ -186,7 +196,7 @@ it('reports a config lookup that no rule guards', () => {
   ]);
 });
 
-it(
+it.skipIf(process.env['GATE_DEFER_TRACE'])(
   'lists everything a real lint, format and typecheck run uses',
   { timeout: 1_500_000 },
   async () => {

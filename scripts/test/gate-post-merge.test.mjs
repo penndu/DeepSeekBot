@@ -456,13 +456,13 @@ it('pins the job image to the repository Node version by digest', () => {
   expect(dockerfile).toMatch(new RegExp(`^FROM node:${version}-bookworm@sha256:[0-9a-f]{64}\n`));
 });
 
-it('runs the verifier inventory test apart from the other tests', () => {
+it('defers the memory-heavy inventory trace to a run of its own', () => {
   const heavy = 'scripts/test/gate-verifier-inventory.test.mjs';
   expect(testCommands({ tests: 'none' })).toEqual([]);
   for (const plan of [{ tests: 'full' }, { tests: 'affected', related: ['a.ts'] }]) {
     const [others, alone, ...more] = testCommands(plan);
-    expect(others.slice(-2)).toEqual(['--exclude', heavy]);
-    expect(alone).toEqual(['vitest', 'run', heavy]);
+    expect(others.env).toEqual({ GATE_DEFER_TRACE: '1' });
+    expect(alone).toEqual({ args: ['vitest', 'run', heavy], env: {} });
     expect(more).toEqual([]);
   }
 });

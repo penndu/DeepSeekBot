@@ -36,18 +36,19 @@ export function testCommands(plan) {
   const commands = localCommands({ ...plan, docsSite: false });
   if (commands.length === 0) return [];
   return [
-    ...commands.map((args) => [...args, '--exclude', MEMORY_HEAVY_TEST]),
-    ['vitest', 'run', MEMORY_HEAVY_TEST],
+    ...commands.map((args) => ({ args, env: { GATE_DEFER_TRACE: '1' } })),
+    { args: ['vitest', 'run', MEMORY_HEAVY_TEST], env: {} },
   ];
 }
 
 function test() {
   const result = JSON.parse(readFileSync(join(ROOT, PLAN_FILE), 'utf8'));
   mkdirSync(join(homedir(), '.cache'), { recursive: true });
-  for (const args of testCommands(result)) {
+  for (const { args, env } of testCommands(result)) {
     const [command, commandArgs] = pnpmCommand(args);
     const child = spawnSync(command, commandArgs, {
       cwd: ROOT,
+      env: { ...process.env, ...env },
       stdio: 'inherit',
       shell: false,
       windowsHide: true,
