@@ -154,24 +154,20 @@ function BrowserScene({ view }: { view: BrowserSiteView }) {
           <View>
             <GlobeIcon size={theme.type.body.line * theme.fontScale} color={theme.color.muted} />
           </View>
-          <Text
-            testID="scene-address"
-            selectable
-            variant="support"
-            tone="muted"
-            style={{ flex: 1 }}
-          >
-            {`\u2066${address.scheme}`}
-            <InlineText style={{ color: theme.color.fg }}>{address.before}</InlineText>
-            <InlineText
-              testID="scene-host"
-              style={{ color: theme.color.fg, fontWeight: theme.weight.strong }}
-            >
-              {address.strong}
-            </InlineText>
-            <InlineText style={{ color: theme.color.fg }}>{address.after}</InlineText>
-            {`${address.rest}\u2069`}
-          </Text>
+          <View style={{ flex: 1 }}>
+            <Text testID="scene-address" selectable variant="support" tone="muted">
+              {`\u2066${address.scheme}`}
+              <InlineText style={{ color: theme.color.fg }}>{address.before}</InlineText>
+              <InlineText
+                testID="scene-host"
+                style={{ color: theme.color.fg, fontWeight: theme.weight.strong }}
+              >
+                {address.strong}
+              </InlineText>
+              <InlineText style={{ color: theme.color.fg }}>{address.after}</InlineText>
+              {`${address.rest}\u2069`}
+            </Text>
+          </View>
         </View>
       )}
       {address?.insecure === true ? (
