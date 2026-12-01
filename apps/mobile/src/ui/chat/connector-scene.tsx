@@ -59,10 +59,12 @@ function EventTime({ view }: { view: ConnectorEventView }) {
   if (when === undefined)
     return (
       <>
-        {raw.map((value, index) => (
-          <Text key={index} testID="scene-raw" selectable>
-            {isolated(value)}
-          </Text>
+        {raw.map(({ label, value }, index) => (
+          <Named key={index} label={label}>
+            <Text testID="scene-raw" selectable>
+              {isolated(value)}
+            </Text>
+          </Named>
         ))}
         {issue !== undefined ? (
           <Text testID="scene-issue" variant="meta" tone="warning">
@@ -91,6 +93,11 @@ function EventTime({ view }: { view: ConnectorEventView }) {
           {until === undefined ? when.time : `${when.time} – ${until}`}
         </Text>
       )}
+      {when.early === true ? (
+        <Text testID="scene-early" variant="meta" tone="warning">
+          {t.scene.early}
+        </Text>
+      ) : null}
       {when.allDay === true ? (
         <Text variant="meta" tone="muted">
           {t.scene.allDay}

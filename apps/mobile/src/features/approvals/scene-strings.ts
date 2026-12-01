@@ -8,6 +8,7 @@ export const en = {
     noZone: 'No time zone in this call',
     allDay: 'All day',
     exclusive: (date: string) => `${date} (not included)`,
+    early: 'Ends before it starts',
     local: (time: string) => `Your time: ${time}`,
     issue: {
       date: 'Not readable as a date, so the source is shown.',
@@ -80,6 +81,7 @@ export const zh: typeof en = {
     noZone: '调用里没有时区',
     allDay: '全天',
     exclusive: (date: string) => `${date}（不含当天）`,
+    early: '结束早于开始',
     local: (time: string) => `你的时间：${time}`,
     issue: {
       date: '无法读成日期，显示原文。',

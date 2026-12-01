@@ -38,6 +38,7 @@ describe('browser approval facts', () => {
       rest: '/bank.example',
     });
     expect(JSON.stringify(spoof)).not.toContain('pw');
+    expect(open('https://:pw@evil.test/')).toMatchObject({ host: 'evil.test', credentials: true });
     expect(open('https://bank.example\\@evil.test/')?.host).toBe('bank.example');
     expect(open('https://\u0430pple.com/')).toMatchObject({
       host: 'xn--pple-43d.com',
@@ -102,6 +103,7 @@ describe('browser approval facts', () => {
     expect(parseBrowserApproval(JSON.parse(JSON.stringify(good)))).toEqual(good);
     expect(parseBrowserApproval({ target: 'other' })).toBeUndefined();
     expect(parseBrowserApproval({ target: 'local', profile: 7 })).toBeUndefined();
+    expect(parseBrowserApproval({ target: 'local', profile: 'x'.repeat(65) })).toBeUndefined();
     for (const patch of [
       { host: 'b\u0430nk.example' },
       { host: 'bank.example evil' },

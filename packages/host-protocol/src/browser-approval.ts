@@ -40,6 +40,7 @@ const row = (value: unknown): Record<string, unknown> | undefined =>
     ? (value as Record<string, unknown>)
     : undefined;
 
+const PROFILE = 64;
 const HOST = /^(?:[a-z0-9_-]+(?:\.[a-z0-9_-]+)*\.?|\[[0-9a-f:.]+\])$/u;
 const PRINTED = /^[!-~]*$/u;
 const optional = (value: unknown, test: (value: string) => boolean): boolean =>
@@ -71,7 +72,8 @@ export function parseBrowserApproval(value: unknown): BrowserApproval | undefine
   const profile = given?.['profile'];
   const address = given?.['address'];
   if (given === undefined || target === undefined) return undefined;
-  if (profile !== undefined && typeof profile !== 'string') return undefined;
+  if (profile !== undefined && (typeof profile !== 'string' || profile.length > PROFILE))
+    return undefined;
   return {
     target,
     ...(profile === undefined ? {} : { profile }),

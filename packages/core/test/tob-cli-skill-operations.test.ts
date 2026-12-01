@@ -28,6 +28,7 @@ function setup(verdict: 'clean' | 'warning' | 'blocked', ownerDm = true) {
     ok: true,
     value: {
       reviewId: 'fixture-review',
+      name: 'pdf-tools',
       skill: {
         id,
         name: 'pdf',
@@ -175,7 +176,7 @@ it.each([
       );
       const [proposal] = approve.mock.calls[0] as unknown as [{ explicitApproval?: true }];
       expect(skillInstallView('deepseekbot skills-add', JSON.stringify(proposal))).toMatchObject({
-        name: 'pdf',
+        name: 'pdf-tools',
         target: target === 'global' ? { kind: 'all' } : { kind: 'bot', slug: target },
         files: ['SKILL.md'],
         other: [],

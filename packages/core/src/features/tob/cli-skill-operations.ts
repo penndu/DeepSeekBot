@@ -195,7 +195,7 @@ export async function prepareSkillCliOperation(
       previousValue: null,
       patch: {
         source,
-        name: review.skill.name,
+        name: review.name ?? review.skill.name,
         hash: review.hash,
         verdict: review.verdict,
         findings: review.findings,

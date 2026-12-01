@@ -1,6 +1,6 @@
 import type { MarketplaceSkillFindingKind } from '@botharness/host-protocol/marketplace-skill';
 
-import { shownLine } from './shown-line';
+import { shownLine, shownPath } from './shown-line';
 
 const NAME = 80;
 const SOURCE = 200;
@@ -72,7 +72,7 @@ function finding(value: unknown): SkillInstallFinding | undefined {
     return undefined;
   return {
     kind: row['kind'] as MarketplaceSkillFindingKind,
-    path: shownLine(row['path'], PATH),
+    path: shownPath(row['path'], PATH),
     line: row['line'],
     severity: row['severity'],
   };
@@ -85,7 +85,7 @@ function all<T>(value: unknown, read: (entry: unknown) => T | undefined): T[] | 
 }
 
 const path = (value: unknown): string | undefined =>
-  text(value) ? shownLine(value, PATH) : undefined;
+  text(value) ? shownPath(value, PATH) : undefined;
 
 export function skillInstallView(toolName: string, input: string): SkillInstallView | undefined {
   if (toolName !== 'deepseekbot skills-add') return undefined;

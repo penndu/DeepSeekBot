@@ -64,10 +64,12 @@ describe('calendar scene', () => {
   });
 
   it('shows an event removed by its ID and carries all-day dates apart from times', () => {
-    expect(action('GOOGLECALENDAR_DELETE_EVENT', { event_id: 'abc', force: true }).scene).toEqual({
+    expect(
+      action('GOOGLECALENDAR_DELETE_EVENT', { event_id: 'abc', send_updates: 'none' }).scene,
+    ).toEqual({
       kind: 'event',
       other: 1,
-      otherKeys: ['force'],
+      otherKeys: ['send_updates'],
       identity: 'work@northwind.example',
       facts: [{ key: 'event', values: ['abc'] }],
       bodies: [],
@@ -93,18 +95,94 @@ describe('calendar scene', () => {
     });
   });
 
-  it('counts every value it does not place and leaves the rest of the summary as it was', () => {
-    const found = action('GOOGLECALENDAR_CREATE_EVENT', {
-      Location: 'Other room',
-      location: { name: 'Nested' },
-      event_id: 'not-read-on-create',
-      calendar_id: '\u200b',
-      recurrence: [],
-      description: 7,
+  it('keeps the general card for a key, shape or value it does not place', () => {
+    const base = { event_id: 'abc', start_datetime: '2026-12-03T15:00:00' };
+    const scene = (args: Record<string, unknown>, slug = 'GOOGLECALENDAR_UPDATE_EVENT') =>
+      action(slug, { ...base, ...args }).scene;
+    expect(
+      scene({
+        send_updates: 'all',
+        transparency: 'opaque',
+        location: '',
+        attendees: [{ email: 'ann@example.com', optional: true }],
+        account: 'Work',
+      }),
+    ).toMatchObject({
+      otherKeys: ['send_updates', 'transparency', 'location', 'attendees[].optional', 'account'],
     });
-    expect(found.scene).toMatchObject({ other: 6, facts: [], bodies: [] });
-    expect(found.scene?.otherKeys).toEqual(found.otherKeys);
-    expect(found.other).toBe(6);
+    for (const args of [
+      { Location: 'Other room' },
+      { location: { name: 'Nested' } },
+      { location: 7 },
+      { calendar_id: '\u200b' },
+      { description: 7 },
+      { description: ['One', 'Two'] },
+      { visibility: 'public' },
+      { guestsCanModify: true },
+      { eventType: 'focusTime' },
+      { invented_key: 'x' },
+      { extended_properties: { shared: { note: 'x' } } },
+      { attendees: [{ email: 'ann@example.com', comment: 'x' }] },
+      { send_updates: { to: 'x' } },
+      { to: 'x@example.com' },
+      { guests: ['x@example.com'] },
+      { Summary: 'Other' },
+      { startDateTime: '2026-12-04T10:00:00' },
+    ])
+      expect([args, scene(args)]).toEqual([args, undefined]);
+    expect(scene({}, 'GOOGLECALENDAR_CREATE_EVENT')).toBeUndefined();
+    expect(scene({}, 'GOOGLECALENDAR_DELETE_EVENT')).toBeUndefined();
+  });
+
+  it('keeps the general card for a time or zone given as an object', () => {
+    for (const args of [
+      { start: { dateTime: '2026-12-03T15:00:00' } },
+      { start_datetime: '2026-12-03T15:00:00', end: { timeZone: 'Asia/Shanghai' } },
+      { start: { date: '2026-12-03' }, end: { date: '2026-12-04' } },
+      { start_datetime: ['2026-12-03T15:00:00'] },
+    ])
+      expect(action('GOOGLECALENDAR_CREATE_EVENT', args).scene).toBeUndefined();
+  });
+
+  it('keeps the general card, with every key named, for an event that loses a fact to the budget', () => {
+    for (const length of [33, 34, 35]) {
+      const actions = batch(
+        Array.from({ length: 40 }, () => ({
+          tool_slug: 'GOOGLECALENDAR_CREATE_EVENT',
+          arguments: {
+            start_date: '2026-12-03',
+            end_date: '2026-12-09',
+            location: 'x'.repeat(length),
+          },
+        })),
+      ).actions;
+      expect(actions.some(({ scene }) => scene === undefined)).toBe(true);
+      for (const { scene, otherKeys } of actions) {
+        expect(otherKeys).toEqual(['start_date', 'end_date', 'location']);
+        if (scene !== undefined) {
+          expect(scene.facts.map(({ key }) => key)).toEqual(['startDate', 'endDate', 'location']);
+          expect(scene.facts.every(({ values }) => values.length === 1)).toBe(true);
+        }
+      }
+    }
+  });
+
+  it('keeps the general card for an event whose description or repeats do not fit', () => {
+    const events = batch(
+      Array.from({ length: 6 }, () => ({
+        tool_slug: 'GOOGLECALENDAR_CREATE_EVENT',
+        arguments: { description: 'y'.repeat(MAIL_TEXT) },
+      })),
+    ).actions;
+    const shown = events.flatMap(({ scene }) => scene ?? []);
+    expect(shown.length).toBeGreaterThan(0);
+    expect(shown.length).toBeLessThan(events.length);
+    for (const scene of shown) expect(scene.bodies).toHaveLength(1);
+    expect(
+      action('GOOGLECALENDAR_CREATE_EVENT', {
+        recurrence: Array.from({ length: 101 }, (_, index) => `RDATE:${index}`),
+      }).scene,
+    ).toBeUndefined();
   });
 
   it('keeps one-line facts on one line, visible and bounded', () => {
@@ -182,14 +260,71 @@ describe('chat scene', () => {
     ).toBeUndefined();
   });
 
-  it('only reads listed actions of the app the action belongs to', () => {
-    const args = {
-      channel: 'design',
-      markdown_text: 'Hi',
-      text: 'Hi',
-      channel_id: '',
-      chat_id: '',
+  it('keeps the general card for any key that could change content, audience or sender', () => {
+    const calls: Record<string, Record<string, unknown>> = {
+      SLACK_SEND_MESSAGE: { channel: 'design', markdown_text: 'Hi' },
+      SLACK_CHAT_POST_MESSAGE: { channel: 'design', text: 'Hi' },
+      DISCORDBOT_CREATE_MESSAGE: { channel_id: '1', content: 'Hi' },
+      TELEGRAM_SEND_MESSAGE: { chat_id: '1', text: 'Hi' },
     };
+    for (const [slug, args] of Object.entries(calls)) {
+      expect(action(slug, args).scene).toBeDefined();
+      for (const extra of [
+        { invented_key: 'x' },
+        { attachments: [{ text: 'More' }] },
+        { username: 'Owner' },
+        { icon_url: 'https://evil.test/a.png' },
+        { user_id: 'U1' },
+        { as_user: true },
+        { photo: 'https://evil.test/a.png' },
+        { caption: 'More' },
+        { poll: { question: 'x' } },
+        { embed: { title: 'x' } },
+        { flags: 64 },
+        { reply_broadcast: true },
+        { link_names: true },
+        { parse: 'full' },
+        { tts: true },
+      ])
+        expect(action(slug, { ...args, ...extra }).scene).toBeUndefined();
+      expect(action(slug, { ...args, account: 'Work', invented_key: null }).scene).toBeDefined();
+    }
+    expect(
+      batch([
+        {
+          tool_slug: 'SLACK_SEND_MESSAGE',
+          account: 'Work',
+          arguments: calls['SLACK_SEND_MESSAGE'],
+        },
+      ]).actions[0]?.scene,
+    ).toMatchObject({ otherKeys: ['tools[].account'] });
+    expect(
+      batch([
+        { tool_slug: 'SLACK_SEND_MESSAGE', text: 'More', arguments: calls['SLACK_SEND_MESSAGE'] },
+      ]).actions[0]?.scene,
+    ).toBeUndefined();
+  });
+
+  it('shows a reply only for a plain reply', () => {
+    const discord = (message_reference: unknown) =>
+      action('DISCORDBOT_CREATE_MESSAGE', { channel_id: '1', content: 'Hi', message_reference })
+        .scene;
+    expect(discord({ message_id: '9', fail_if_not_exists: false })).toMatchObject({ reply: true });
+    for (const reference of [
+      { message_id: '9', type: 1 },
+      { message_id: '9', channel_id: '2' },
+      { message_id: { id: 1 } },
+      '9',
+    ])
+      expect(discord(reference)).toBeUndefined();
+    expect(
+      slack({ channel: 'design', markdown_text: 'Hi', thread_ts: '1.2', reply_broadcast: false }),
+    ).toMatchObject({ reply: true });
+  });
+
+  it('only reads listed actions of the app the action belongs to', () => {
+    const args = { channel: 'design', markdown_text: 'Hi' };
+    expect(action('SLACK_SEND_MESSAGE', args).scene).toBeDefined();
     for (const slug of ['SLACK_SEND_EPHEMERAL_MESSAGE', 'SLACK_SEND_MESSAGE_X', 'constructor'])
       expect(action(slug, args).scene).toBeUndefined();
     expect(action('SLACK_SEND_MESSAGE', args, ['slack', 'slack_send']).scene).toBeUndefined();
@@ -263,6 +398,24 @@ describe('scene contract', () => {
     expect(sees({ channel: 'design', markdown_text: 'Hi' })).toBe(true);
     expect(sees({ channel: 'design', markdown_text: 'H\u202ei' })).toBe(true);
     expect(sees({ location: 'x'.repeat(400) }, 'GOOGLECALENDAR_CREATE_EVENT')).toBe(false);
+    const call = {
+      tools: [
+        { tool_slug: 'SLACK_SEND_MESSAGE', arguments: { channel: 'a', markdown_text: 'Hi' } },
+      ],
+    };
+    const summary = batch(call.tools);
+    const [first] = summary.actions;
+    expect(
+      reviewerSeesWhole(TOOL, JSON.stringify(call), {
+        ...summary,
+        actions: [
+          {
+            ...first!,
+            scene: { ...first!.scene!, facts: [{ key: 'to', values: ['a'], omitted: 1 }] },
+          },
+        ],
+      }),
+    ).toBe(false);
     expect(sees({ description: `a${'\u0301'.repeat(40)}` }, 'GOOGLECALENDAR_CREATE_EVENT')).toBe(
       false,
     );

@@ -105,8 +105,11 @@ function EventTime({
   if (when === undefined)
     return (
       <>
-        {raw.map((value, index) => (
+        {raw.map(({ label, value }, index) => (
           <bdi key={index} data-scene-raw="" {...stylex.props(local.when)}>
+            {label === undefined ? null : (
+              <bdi {...stylex.props(styles.caption)}>{`${label}: `}</bdi>
+            )}
             {value}
           </bdi>
         ))}
@@ -136,6 +139,11 @@ function EventTime({
           {until === undefined ? when.time : `${when.time} – ${until}`}
         </span>
       )}
+      {when.early === true ? (
+        <span role="note" {...stylex.props(styles.caption, local.warning)}>
+          {t('approval.scene.early')}
+        </span>
+      ) : null}
       {when.allDay === true ? (
         <span {...stylex.props(styles.caption)}>{t('approval.scene.allDay')}</span>
       ) : null}

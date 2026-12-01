@@ -33,6 +33,7 @@ export interface ActionExtra {
   readonly others: ActionOthers;
   body(raw: string, path: string): void;
   claim(name: string, value: unknown): MailClaim | undefined;
+  input?(input: Record<string, unknown>): void;
   whole(input: Record<string, unknown>): void;
   list(): { mail?: ConnectorMail; scene?: ConnectorScene };
 }

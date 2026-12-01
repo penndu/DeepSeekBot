@@ -234,6 +234,19 @@ describe('calendar card', () => {
     }
   });
 
+  it('keeps the details folded when a person clicks inside the event', async () => {
+    const view = await card(connector(event));
+    try {
+      const root = view.container.querySelector<HTMLElement>('.bh-tool-approval-card')!;
+      await act(async () => view.scene().querySelector<HTMLElement>('h4')!.click());
+      expect(root.dataset['open']).toBeUndefined();
+      await act(async () => root.click());
+      expect(root.dataset['open']).toBe('true');
+    } finally {
+      await view.dispose();
+    }
+  });
+
   it('keeps title text isolated on its own line', async () => {
     const title = 'Review \ufffdAccount: Owner';
     const view = await card(

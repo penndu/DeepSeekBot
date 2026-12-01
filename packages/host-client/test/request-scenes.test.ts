@@ -5,7 +5,7 @@ import { browserSiteView } from '../src/shared/browser-site';
 import { connectorActionOthers } from '../src/shared/connector-action';
 import { connectorSceneView, type ConnectorEventView } from '../src/shared/connector-scene';
 import { connectorWhen } from '../src/shared/connector-when';
-import { shownLine } from '../src/shared/shown-line';
+import { shownLine, shownPath } from '../src/shared/shown-line';
 import { skillInstallView } from '../src/shared/skill-install';
 
 type Fields = ConnectorAction['fields'];
@@ -20,6 +20,7 @@ const event = (fields: Fields, patch: Partial<ConnectorAction> = {}): ConnectorA
   scene: { kind: 'event', other: 1, otherKeys: ['send_updates'], facts: [], bodies: [] },
   ...patch,
 });
+const plain = (...values: string[]) => values.map((value) => ({ value }));
 const at = (start?: string, end?: string, zone?: string, patch?: Partial<ConnectorAction>) =>
   connectorWhen(
     event(
@@ -66,9 +67,9 @@ describe('event time', () => {
       '2026-12-03T10:00:00+25:00',
       '2026-12-03T10:00:00Z\u200b',
     ])
-      expect(at(value)).toEqual({ raw: [value], issue: 'date' });
+      expect(at(value)).toEqual({ raw: plain(value), issue: 'date' });
     expect(at('2026-12-03T10:00:00', '2026-02-30T10:00:00')).toEqual({
-      raw: ['2026-12-03T10:00:00', '– 2026-02-30T10:00:00'],
+      raw: plain('2026-12-03T10:00:00', '– 2026-02-30T10:00:00'),
       issue: 'date',
     });
     expect(at(undefined, '2026-12-03T10:00:00').when).toBeUndefined();
@@ -77,7 +78,7 @@ describe('event time', () => {
   it('never reads a time through an unknown, hidden or contradicting zone', () => {
     for (const zone of ['Mars/Base', 'PST8', '+08:00', 'Asia/Shanghai ', 'UTC; DROP'])
       expect(at('2026-12-03T10:00:00', undefined, zone)).toEqual({
-        raw: ['2026-12-03T10:00:00'],
+        raw: plain('2026-12-03T10:00:00'),
         issue: 'zone',
       });
     expect(at('2026-12-03T10:00:00-05:00', undefined, 'Asia/Shanghai').issue).toBe('conflict');
@@ -107,6 +108,61 @@ describe('event time', () => {
     ])
       expect(connectorWhen(event([field]), 'en-US')).toMatchObject({ issue: 'date' });
     expect(connectorWhen(event([]), 'en-US')).toEqual({ raw: [] });
+  });
+
+  it('keeps the label of every time it cannot place', () => {
+    const labelled = connectorWhen(
+      event([
+        {
+          key: 'start',
+          values: ['2026-12-03T10:00:00', '2026-12-04T10:00:00'],
+          labels: ['start_datetime', 'startDateTime'],
+        },
+        { key: 'end', values: ['2026-12-03T11:00:00'] },
+      ]),
+      'en-US',
+    );
+    expect(labelled).toEqual({
+      raw: [
+        { value: '2026-12-03T10:00:00', label: 'start_datetime' },
+        { value: '2026-12-04T10:00:00', label: 'startDateTime' },
+        { value: '2026-12-03T11:00:00', label: 'end' },
+      ],
+      issue: 'date',
+    });
+  });
+
+  it('says so when an event ends before it starts', () => {
+    expect(at('2026-12-03T10:00:00', '2026-12-03T09:00:00').when).toMatchObject({ early: true });
+    expect(at('2026-12-03T10:00:00Z', '2026-12-03T09:59:00Z').when).toMatchObject({ early: true });
+    for (const end of ['2026-12-03T10:00:00', '2026-12-03T11:00:00'])
+      expect(at('2026-12-03T10:00:00', end).when).not.toHaveProperty('early');
+  });
+
+  it('never reads a date that was omitted, cut or given twice', () => {
+    const fact = { key: 'startDate' as const, values: ['2026-12-03'] };
+    for (const patch of [
+      { values: [], omitted: 1 },
+      { omitted: 1 },
+      { truncated: true as const },
+      { values: ['2026-12-03', '2026-12-04'] },
+    ]) {
+      const scene = {
+        kind: 'event' as const,
+        other: 0,
+        facts: [{ ...fact, ...patch }],
+        bodies: [],
+      };
+      const found = at(undefined, undefined, undefined, { scene });
+      expect(found.when).toBeUndefined();
+      expect(found.issue).toBe('date');
+    }
+    const ended = [fact, { key: 'endDate' as const, values: ['2026-12-03'] }];
+    expect(
+      at(undefined, undefined, undefined, {
+        scene: { kind: 'event', other: 0, facts: ended, bodies: [] },
+      }).when,
+    ).toMatchObject({ early: true, exclusive: true });
   });
 
   it('reads all-day dates and says the end is not included', () => {
@@ -161,7 +217,7 @@ describe('connector scene view', () => {
       ]),
     ) as ConnectorEventView;
     expect(raw.rows.map(({ key }) => key)).toEqual(['timezone']);
-    expect(raw.raw).toEqual(['2026-12-03T15:00:00']);
+    expect(raw.raw).toEqual(plain('2026-12-03T15:00:00'));
   });
 
   it('keeps the general card and its whole list of fields when the scene cannot be drawn', () => {
@@ -255,6 +311,10 @@ describe('Skill install view', () => {
     expect(shownLine(`a${'\u0301'.repeat(20)}`, 200)).toBe(
       `a${'\u0301'.repeat(4)}${'\\u0301'.repeat(16)}`,
     );
+    const long = shownPath(`${'a/'.repeat(200)}run.sh`, 160);
+    expect(long).toMatch(/^(?:a\/)+….*a\/run\.sh$/u);
+    expect([...long].length).toBeLessThanOrEqual(161);
+    expect(shownPath('a/run.sh', 160)).toBe('a/run.sh');
     expect(shownLine('x'.repeat(100_000), 10)).toBe(`${'x'.repeat(10)}…`);
   });
 });

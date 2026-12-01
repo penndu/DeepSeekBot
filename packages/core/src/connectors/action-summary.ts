@@ -136,6 +136,7 @@ class Fields {
   }
 
   collect(input: Record<string, unknown>, keys: TextKeys | undefined): void {
+    this.#extra?.input?.(input);
     if (keys === undefined) {
       if (Object.keys(input).length > 0) {
         this.others.all(input, '');
@@ -221,7 +222,7 @@ class Fields {
         : [];
     if (key === undefined || people.length === 0) {
       this.others.add(path);
-      if (claim?.take(value, path) !== true) this.#extra?.others.add(path);
+      if (claim?.take(value, path) !== true) this.#extra?.others.all(value, path);
       return;
     }
     const list = this.#people.get(key) ?? [];

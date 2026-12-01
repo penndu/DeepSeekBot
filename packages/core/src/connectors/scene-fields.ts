@@ -10,90 +10,51 @@ import { ActionOthers } from './action-others.js';
 import { line, unusualAddress, VISIBLE } from './action-text.js';
 import type { MailBudget } from './mail-body.js';
 import { mailList, type ActionExtra, type Listed, type MailClaim } from './mail-fields.js';
+import { argumentSelector, entrySelector } from './policy.js';
+import { SCENES, type ChatSpec, type EventSpec, type ScenePlain } from './scene-specs.js';
 
 const COLLECTED = 400;
+const ENTRY = 'tools[]';
+const TIMES: ReadonlySet<string> = new Set([
+  'start',
+  'end',
+  'startdatetime',
+  'enddatetime',
+  'timezone',
+]);
 
-interface EventSpec {
-  kind: 'event';
-  service: string;
-  facts: Readonly<Partial<Record<string, ConnectorSceneFactKey>>>;
-  body?: string;
+const empty = (value: unknown): boolean =>
+  value === undefined ||
+  value === null ||
+  value === '' ||
+  (Array.isArray(value) && value.length === 0);
+
+function allowed(plain: ScenePlain, name: string, value: unknown): boolean {
+  if (empty(value) || argumentSelector(name)) return true;
+  return Object.hasOwn(plain, name) && plain[name]!(value);
 }
 
-interface ChatSpec {
-  kind: 'chat';
-  service: string;
-  to: readonly string[];
-  text: readonly string[];
-  content: readonly string[];
-  reply?: string;
-  id: RegExp;
+class SceneOthers extends ActionOthers {
+  readonly #plain: ScenePlain;
+  complete = true;
+
+  constructor(plain: ScenePlain) {
+    super();
+    this.#plain = plain;
+  }
+
+  override all(value: unknown, path: string): void {
+    const nested = Array.isArray(value) || record(value) !== undefined;
+    if (!nested && !this.#known(value, path.replaceAll('[]', ''))) this.complete = false;
+    super.all(value, path);
+  }
+
+  #known(value: unknown, path: string): boolean {
+    const entry = `${ENTRY.replace('[]', '')}.`;
+    if (path.startsWith(entry) && entrySelector(path.slice(entry.length))) return true;
+    return allowed(this.#plain, path, value);
+  }
 }
-
-const ANY = /^/u;
-const SLACK_ID = /^[CDGUW][A-Z0-9]{7,}$/u;
-
-const EVENT_FACTS = {
-  calendar_id: 'calendar',
-  location: 'location',
-  recurrence: 'recurrence',
-} as const;
-
-const SCENES: Readonly<Record<string, EventSpec | ChatSpec>> = {
-  GOOGLECALENDAR_CREATE_EVENT: {
-    kind: 'event',
-    service: 'googlecalendar',
-    facts: { ...EVENT_FACTS, start_date: 'startDate', end_date: 'endDate' },
-    body: 'description',
-  },
-  GOOGLECALENDAR_UPDATE_EVENT: {
-    kind: 'event',
-    service: 'googlecalendar',
-    facts: { ...EVENT_FACTS, event_id: 'event' },
-    body: 'description',
-  },
-  GOOGLECALENDAR_DELETE_EVENT: {
-    kind: 'event',
-    service: 'googlecalendar',
-    facts: { event_id: 'event', calendar_id: 'calendar' },
-  },
-  SLACK_SEND_MESSAGE: {
-    kind: 'chat',
-    service: 'slack',
-    to: ['channel', 'channel_id'],
-    text: ['markdown_text'],
-    content: ['blocks', 'fallback_text'],
-    reply: 'thread_ts',
-    id: SLACK_ID,
-  },
-  SLACK_CHAT_POST_MESSAGE: {
-    kind: 'chat',
-    service: 'slack',
-    to: ['channel', 'channel_id'],
-    text: ['markdown_text', 'text'],
-    content: ['blocks', 'attachments'],
-    reply: 'thread_ts',
-    id: SLACK_ID,
-  },
-  DISCORDBOT_CREATE_MESSAGE: {
-    kind: 'chat',
-    service: 'discordbot',
-    to: ['channel_id'],
-    text: ['content'],
-    content: ['embeds', 'components', 'sticker_ids'],
-    reply: 'message_reference',
-    id: ANY,
-  },
-  TELEGRAM_SEND_MESSAGE: {
-    kind: 'chat',
-    service: 'telegram',
-    to: ['chat_id'],
-    text: ['text'],
-    content: ['reply_markup'],
-    reply: 'reply_to_message_id',
-    id: /^(?!@)/u,
-  },
-};
 
 function identityOf(identity: string | undefined): { identity?: string } {
   const shown = identity === undefined ? '' : line(identity).value;
@@ -101,25 +62,38 @@ function identityOf(identity: string | undefined): { identity?: string } {
 }
 
 class EventFields implements ActionExtra {
-  readonly others = new ActionOthers();
+  readonly others: SceneOthers;
   readonly #found = new Map<ConnectorSceneFactKey, Listed[]>();
-  readonly #bodies: string[] = [];
+  #body: string | undefined;
+  #unknown = false;
 
   constructor(
     private readonly spec: EventSpec,
     private readonly budget: MailBudget,
     private readonly identity: string | undefined,
-  ) {}
+  ) {
+    this.others = new SceneOthers(spec.plain);
+  }
 
   body(): void {}
+
+  input(input: Record<string, unknown>): void {
+    const { body, facts, plain, read } = this.spec;
+    this.#unknown = Object.entries(input).some(([name, value]) => {
+      if (TIMES.has(normalized(name)) && typeof value === 'object' && value !== null) return true;
+      if (empty(value) || read.includes(name) || name === body || Object.hasOwn(facts, name))
+        return false;
+      return !allowed(plain, name, value);
+    });
+  }
 
   claim(name: string): MailClaim | undefined {
     if (name === this.spec.body)
       return {
         inside: () => undefined,
         take: (value) => {
-          if (typeof value !== 'string' || value === '' || this.#bodies.length > 0) return false;
-          this.#bodies.push(value);
+          if (typeof value !== 'string' || value === '' || this.#body !== undefined) return false;
+          this.#body = value;
           return true;
         },
       };
@@ -140,53 +114,46 @@ class EventFields implements ActionExtra {
 
   whole(input: Record<string, unknown>): void {
     for (const [name, value] of Object.entries(input)) {
-      const claim = record(value) === undefined ? this.claim(name) : undefined;
+      const claim = this.claim(name);
       for (const part of Array.isArray(value) && value.length > 0 ? value : [value])
-        if (record(part) !== undefined || Array.isArray(part) || claim?.take(part, name) !== true)
-          this.others.all(part, name);
+        if (claim?.take(part, name) !== true) this.others.all(part, name);
     }
   }
 
   list(): { scene?: ConnectorScene } {
-    if (!this.budget.mail()) return {};
+    if (this.#unknown || !this.others.complete || !this.budget.mail()) return {};
     const facts = CONNECTOR_SCENE_FACTS.flatMap((key): ConnectorSceneFact[] => {
       const found = this.#found.get(key);
       if (found === undefined) return [];
       const marks = key === 'event' || key === 'calendar' ? unusualAddress : () => false;
       return [{ key, ...mailList(this.budget, found, marks, false) }];
     });
-    const bodies = this.#bodies.flatMap((raw) => {
-      const body = this.budget.body(raw, 'text');
-      if (body === undefined) this.others.add(this.spec.body ?? '');
-      return body ?? [];
-    });
+    if (facts.some(({ omitted }) => omitted !== undefined)) return {};
+    const body = this.#body === undefined ? undefined : this.budget.body(this.#body, 'text');
+    if (this.#body !== undefined && body === undefined) return {};
     return {
       scene: {
         kind: 'event',
         ...this.others.list(),
         ...identityOf(this.identity),
         facts,
-        bodies,
+        bodies: body === undefined ? [] : [body],
       },
     };
   }
 }
 
-const empty = (value: unknown): boolean =>
-  value === undefined ||
-  value === null ||
-  value === '' ||
-  (Array.isArray(value) && value.length === 0);
-
 class ChatFields implements ActionExtra {
-  readonly others = new ActionOthers();
+  readonly others: SceneOthers;
   #input: Record<string, unknown> | undefined;
 
   constructor(
     private readonly spec: ChatSpec,
     private readonly budget: MailBudget,
     private readonly identity: string | undefined,
-  ) {}
+  ) {
+    this.others = new SceneOthers(spec.plain);
+  }
 
   body(): void {}
 
@@ -198,55 +165,42 @@ class ChatFields implements ActionExtra {
     this.#input = input;
   }
 
-  #only(input: Record<string, unknown>, names: readonly string[]): string | undefined {
-    const held = names.filter((name) => !empty(input[name]));
-    const value = held.length === 1 ? input[held[0]!] : undefined;
-    if (typeof value === 'number' && Number.isSafeInteger(value)) return String(value);
-    return typeof value === 'string' ? value : undefined;
+  #only(
+    input: Record<string, unknown>,
+    names: readonly string[],
+  ): { name: string; value: unknown } | undefined {
+    const [name, ...more] = names.filter((entry) => !empty(input[entry]));
+    return name === undefined || more.length > 0 ? undefined : { name, value: input[name] };
   }
 
   list(): { scene?: ConnectorScene } {
     const { spec, budget } = this;
     const input = this.#input;
-    if (input === undefined) return {};
-    const named = [...spec.to, ...spec.text, ...spec.content];
-    const alike = new Set(named.map(normalized));
-    const unclear = Object.keys(input).some(
-      (name) => !named.includes(name) && alike.has(normalized(name)),
+    if (input === undefined || !this.others.complete) return {};
+    const target = this.#only(input, spec.to);
+    const message = this.#only(input, spec.text);
+    if (target === undefined || typeof message?.value !== 'string') return {};
+    const to = Number.isSafeInteger(target.value) ? String(target.value) : target.value;
+    if (typeof to !== 'string') return {};
+    const rest = Object.entries(input).filter(
+      ([name]) => name !== target.name && name !== message.name,
     );
-    if (unclear || spec.content.some((name) => !empty(input[name]))) return {};
-    const to = this.#only(input, spec.to);
-    const textName = spec.text.find((name) => !empty(input[name]));
-    const text = this.#only(input, spec.text);
-    if (to === undefined || textName === undefined || text === undefined) return {};
-    if (typeof input[textName] !== 'string') return {};
+    if (!rest.every(([name, value]) => allowed(spec.plain, name, value))) return {};
     const shown = line(to);
     if (shown.truncated || shown.value !== to || !VISIBLE.test(to) || !budget.mail()) return {};
-    const facts = [
-      {
-        key: 'to' as const,
-        ...mailList(
-          budget,
-          [{ ...shown, source: spec.to[0]! }],
-          (value) => /[^ -~]/u.test(value),
-          false,
-        ),
-      },
-    ];
-    const body = budget.body(text, 'text');
-    if (body === undefined || body.blank === true || facts[0]?.values.length !== 1) return {};
-    const toName = spec.to.find((name) => !empty(input[name]));
-    for (const [name, value] of Object.entries(input))
-      if (name !== toName && name !== textName) this.others.all(value, name);
-    const replied = spec.reply !== undefined && !empty(input[spec.reply]);
+    const marks = (value: string) => /[^ -~]/u.test(value);
+    const listed = mailList(budget, [{ ...shown, source: target.name }], marks, false);
+    const body = budget.body(message.value, 'text');
+    if (body === undefined || body.blank === true || listed.values.length !== 1) return {};
+    for (const [name, value] of rest) this.others.all(value, name);
     return {
       scene: {
         kind: 'chat',
         ...this.others.list(),
         ...identityOf(this.identity),
-        ...(replied ? { reply: true as const } : {}),
+        ...(empty(input[spec.reply]) ? {} : { reply: true as const }),
         destination: spec.id.test(to) ? 'id' : 'name',
-        facts,
+        facts: [{ key: 'to', ...listed }],
         bodies: [body],
       },
     };

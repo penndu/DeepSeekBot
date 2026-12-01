@@ -17,6 +17,12 @@ export interface ConnectorEventWhen {
   allDay?: true;
   zone?: string;
   local?: string;
+  early?: true;
+}
+
+export interface ConnectorWhenSource {
+  value: string;
+  label?: string;
 }
 
 export type ConnectorWhenIssue = 'date' | 'zone' | 'conflict';
@@ -24,7 +30,7 @@ export type ConnectorWhenIssue = 'date' | 'zone' | 'conflict';
 export interface ConnectorWhen {
   when?: ConnectorEventWhen;
   issue?: ConnectorWhenIssue;
-  raw: string[];
+  raw: ConnectorWhenSource[];
 }
 
 interface Written {
@@ -123,13 +129,17 @@ function localTime(value: Written, locale: string | undefined): string | undefin
   return here === value.raw.slice(0, 16) ? undefined : formatTime(value.raw, locale);
 }
 
-function single(
-  action: ConnectorAction,
-  key: 'start' | 'end' | 'timezone',
-): { values: string[]; clear: boolean } {
+interface Part {
+  values: string[];
+  labels?: string[];
+  clear: boolean;
+}
+
+function single(action: ConnectorAction, key: 'start' | 'end' | 'timezone'): Part {
   const field = action.fields.find((entry) => entry.key === key);
   return {
     values: field?.values ?? [],
+    ...(field?.labels === undefined ? {} : { labels: field.labels }),
     clear:
       field === undefined ||
       (field.values.length === 1 &&
@@ -139,9 +149,31 @@ function single(
   };
 }
 
-function sceneDate(action: ConnectorAction, key: 'startDate' | 'endDate') {
+function sceneDate(action: ConnectorAction, key: 'startDate' | 'endDate'): Part {
   const fact = action.scene?.facts.find((entry) => entry.key === key);
-  return { values: fact?.values ?? [], clear: fact === undefined || fact.values.length === 1 };
+  return {
+    values: fact?.values ?? [],
+    clear:
+      fact === undefined ||
+      (fact.values.length === 1 && (fact.omitted ?? 0) === 0 && fact.truncated !== true),
+  };
+}
+
+function sources(parts: readonly (readonly [string, Part, boolean])[]): ConnectorWhenSource[] {
+  const labelled = parts.some(([, { labels }]) => labels !== undefined);
+  return parts.flatMap(([name, { labels, values }, last]) =>
+    values.map((value, index) =>
+      labelled ? { value, label: labels?.[index] ?? name } : { value: last ? `– ${value}` : value },
+    ),
+  );
+}
+
+function ends(first: Written, last: Written, exclusive: boolean): boolean {
+  const [from, to] =
+    first.offset === undefined || last.offset === undefined
+      ? [first.raw.slice(0, 16), last.raw.slice(0, 16)]
+      : [Date.parse(first.raw), Date.parse(last.raw)];
+  return exclusive ? to <= from : to < from;
 }
 
 export function connectorWhen(action: ConnectorAction, locale: string | undefined): ConnectorWhen {
@@ -150,19 +182,21 @@ export function connectorWhen(action: ConnectorAction, locale: string | undefine
   const zone = single(action, 'timezone');
   const startDate = sceneDate(action, 'startDate');
   const endDate = sceneDate(action, 'endDate');
-  const raw = [
-    ...start.values,
-    ...startDate.values,
-    ...[...end.values, ...endDate.values].map((value) => `– ${value}`),
-  ];
+  const raw = sources([
+    ['start', start, false],
+    ['start_date', startDate, false],
+    ['end', end, true],
+    ['end_date', endDate, true],
+  ]);
   const timed = start.values.length + end.values.length > 0;
   const dates = startDate.values.length + endDate.values.length > 0;
   const hidden = action.fields.some(
     (field) => (field.key === 'start' || field.key === 'end') && field.hidden === true,
   );
-  if (hidden) return { raw, issue: 'date' };
-  if (!timed && !dates) return { raw };
   const clear = [start, end, zone, startDate, endDate].every((part) => part.clear);
+  if (hidden || (!timed && !dates && !(startDate.clear && endDate.clear)))
+    return { raw, issue: 'date' };
+  if (!timed && !dates) return { raw };
   const from = timed ? start.values[0] : startDate.values[0];
   if (!clear || (timed && dates) || from === undefined) return { raw, issue: 'date' };
   const to = timed ? end.values[0] : endDate.values[0];
@@ -209,6 +243,7 @@ export function connectorWhen(action: ConnectorAction, locale: string | undefine
       ...(dates ? { allDay: true as const } : {}),
       ...(zones === '' ? {} : { zone: zones }),
       ...(local === undefined ? {} : { local }),
+      ...(last !== undefined && ends(first, last, !timed) ? { early: true as const } : {}),
     },
   };
 }
