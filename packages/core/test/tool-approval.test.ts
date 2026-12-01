@@ -74,10 +74,10 @@ describe('Channel tool approval', () => {
   });
 
   it.each([
-    ['write', ['GMAIL_LIST_EMAILS', 'GMAIL_SEND_EMAIL'], 'allowed-once', 1, 'irreversible'],
+    ['write', ['GMAIL_LIST_THREADS', 'GMAIL_SEND_EMAIL'], 'allowed-once', 1, 'irreversible'],
     ['write', ['GOOGLECALENDAR_CREATE_EVENT'], 'rejected', 0, 'reversible'],
     ['write', ['GMAIL_SEND_EMAIL'], 'expired', 0, 'irreversible'],
-    ['read', ['GMAIL_LIST_EMAILS'], undefined, 1, undefined],
+    ['read', ['GMAIL_LIST_THREADS'], undefined, 1, undefined],
   ] as const)(
     'gates Composio %s calls for %j before dispatch (%s)',
     async (access, slugs, decision, dispatched, changes) => {

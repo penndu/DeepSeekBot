@@ -37,6 +37,8 @@ export class ConnectRefused extends Error {
   }
 }
 
+export class ReplyLost extends Error {}
+
 function requestUrl(
   input: string,
   encryption?: HostEncryption,
@@ -676,12 +678,13 @@ export function encryptedCarrier(options: {
     if (current.requests.size >= 32) throw new Error('channel-busy');
     const id = String(++next);
     return new Promise<HostResponse>((resolve, reject) => {
+      let sent = false;
       const abort = () => {
         current.requests.delete(id);
         try {
           current.send({ type: 'cancel', id });
         } catch {}
-        reject(new Error('request-cancelled'));
+        reject(new ReplyLost('request-cancelled'));
       };
       const cleanup = () => init.signal.removeEventListener('abort', abort);
       init.signal.addEventListener('abort', abort, { once: true });
@@ -692,7 +695,7 @@ export function encryptedCarrier(options: {
         },
         reject: (error) => {
           cleanup();
-          reject(error);
+          reject(sent && !(error instanceof ConnectRefused) ? new ReplyLost(error.message) : error);
         },
       });
       try {
@@ -708,6 +711,7 @@ export function encryptedCarrier(options: {
             ? {}
             : { appVersion: init.headers[APP_VERSION_HEADER] }),
         });
+        sent = true;
       } catch (error) {
         cleanup();
         current.requests.delete(id);

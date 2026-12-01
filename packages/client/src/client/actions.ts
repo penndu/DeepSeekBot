@@ -256,6 +256,8 @@ export interface BridgeActions
   messagingIdentity(slug: string, input: MessagingIdentityInput): Promise<MessagingIdentity>;
   messagingConversation(slug: string, input: MessagingConversationInput): Promise<void>;
   messagingApps?(): ReturnType<typeof import('./bridge.js').loadMessagingApps>;
+  imConnectAccount?: import('./actions-messaging.js').ImConnectActions['imConnectAccount'];
+  reconnectImConnectAccount?: import('./actions-messaging.js').ImConnectActions['reconnectImConnectAccount'];
   appSetup?: ProviderAppSetup;
   messagingSnapshot(slug: string, mode?: MessagingReadMode): Promise<MessagingSnapshot>;
   messagingReachable?(

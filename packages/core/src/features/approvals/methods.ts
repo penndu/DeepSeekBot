@@ -1,4 +1,8 @@
-import type { WireShellApprovalSuggestions } from '@botharness/host-protocol/wire';
+import type {
+  WireImConnectAccountResult,
+  WireShellApprovalSuggestions,
+} from '@botharness/host-protocol/wire';
+import { imConnectAccount } from './im-connect-account.js';
 import {
   checkShellPrefixPatterns,
   MAX_SHELL_PREFIX_PATTERNS,
@@ -114,6 +118,7 @@ export interface ApprovalsBridgeMethods {
     execution?: 'waiting-human' | 'waiting-capacity' | 'running' | 'settled' | 'needs-repair';
   }>;
   toolApprovalDecide(payload: unknown): Promise<BridgeResult<{ accepted: boolean }>>;
+  imConnectAccount(payload: unknown): Promise<BridgeResult<WireImConnectAccountResult>>;
   toolAutoRejectionOverride(
     payload: unknown,
   ): Promise<BridgeResult<{ accepted: true; channelId: string; messageId: string }>>;
@@ -271,6 +276,9 @@ export function createApprovalsBridgeMethods(
       : undefined;
   };
   return {
+    imConnectAccount(payload) {
+      return imConnectAccount(human, deps, payload, messagingCall);
+    },
     approvalRoute(payload) {
       const input = z
         .object({
