@@ -1,15 +1,19 @@
 import { expect, it, vi } from 'vitest';
-import { createInbox, prepareNotificationBaseline } from '../src/host/inbox';
-import type { HostClient } from '../src/host/client';
-import type { HumanAttentionItem } from '../src/host/wire';
+import { createInbox, prepareNotificationBaseline } from '@botharness/host-client/inbox';
+import type { HostClient } from '@botharness/host-client/client';
+import type { WireHumanAttentionItem } from '@botharness/host-protocol/wire';
 
-const item = (id: string): HumanAttentionItem => ({
+const item = (id: string): WireHumanAttentionItem => ({
   id,
   kind: 'channel-reply',
   category: 'replies',
   botSlug: 'ada',
   summary: id,
   createdAt: '2026-10-01T00:00:00Z',
+  channelId: 'dm-ada',
+  messageId: 'message-' + id,
+  sourceEventId: 'event-' + id,
+  isUnread: true,
 });
 
 it('publishes only complete notification discovery and restarts a scan invalidated between pages', async () => {
@@ -94,6 +98,40 @@ it('publishes only complete notification discovery and restarts a scan invalidat
         .filter(([, args]) => args?.notifications)
         .every(([, args]) => args?.sort === undefined && args?.category === undefined),
     ).toBe(true);
+  } finally {
+    inbox.stop();
+  }
+});
+
+it('asks notification discovery for the same Activity source as the feed', async () => {
+  const call = vi.fn(async (method: string, args?: Record<string, unknown>) => {
+    if (method === 'channelUnreadCounts') return { channels: [] };
+    if (!args?.notifications) return { queryVersion: 1, items: [], source: args?.source };
+    return { notificationVersion: 1, items: [], source: args.source };
+  });
+  const unavailable = () => {
+    throw Error('unused client operation');
+  };
+  const client: HostClient = {
+    start: unavailable,
+    stop: unavailable,
+    retryNow: unavailable,
+    refresh: unavailable,
+    upload: unavailable,
+    api: unavailable,
+    resource: unavailable,
+    follow: unavailable,
+    getSnapshot: () => ({ connection: { status: 'connected', route: '' } }),
+    subscribe: () => () => {},
+    onLive: () => () => {},
+    call: call as HostClient['call'],
+  };
+  const inbox = createInbox(client, { activity: true, notifications: true, source: 'all' });
+  try {
+    await inbox.refresh();
+    const reads = call.mock.calls.filter(([, args]) => args?.notifications);
+    expect(reads.length).toBeGreaterThan(0);
+    expect(reads.every(([, args]) => args?.source === 'all')).toBe(true);
   } finally {
     inbox.stop();
   }

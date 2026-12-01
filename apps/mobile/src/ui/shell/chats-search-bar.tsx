@@ -10,13 +10,13 @@ export type ChatsSearchResult = {
 };
 
 export type ChatsSearchBarProps = {
+  open: boolean;
   placeholder: string;
   busy: boolean;
   results: ChatsSearchResult[];
   onQuery(value: string): void;
   onExpanded(expanded: boolean): void;
   onPick(key: string): void;
-  onNavigation(): void;
 };
 
 export function ChatsSearchBar(_: ChatsSearchBarProps): null {

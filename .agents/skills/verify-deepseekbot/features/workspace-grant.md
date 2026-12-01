@@ -1,5 +1,19 @@
 # Temporary Workspace Grant: authorize, read and revoke
 
+## Sources
+
+- `packages/core/src/features/workspaces/plugin.ts`
+- `packages/core/src/workspaces/grant*.ts`
+- `packages/client/src/client/workspace-grant*`
+- `packages/client/src/client/folder-browser.tsx`
+- `scripts/workspace-grant-report.mjs`
+
+## Terms
+
+- Workspace Grant
+- Workspace
+- Workspace root
+
 ## Sub-features
 
 - Behavior ID: `desktop.grants.temporary-read-revoke`.

@@ -1,15 +1,18 @@
-import { useCallback, useRef, useState, type ReactElement } from 'react';
-import { Button } from '@deepseek-ai/dsh-client-ui-primitives';
+import { Button } from './ds/button.js';
+import { useCallback, useRef, useState, type ReactElement, type ReactNode } from 'react';
 import type { PropsLocale } from '@deepseek-ai/dsh-client-ui-slots';
 import type { ConnectedHost } from '../../../core/src/devices/connect-account.js';
-import { SettingsRow, SettingsSection } from './ds/settings-row.js';
+import { SettingsRow } from './ds/settings-row.js';
+import { StatusStack } from './ds/status-block.js';
+import { Icon } from './ds/icon.js';
+import { ListCard, ListCardItem } from './ds/list-card.js';
 import { PanelDialog } from './ds/panel-dialog.js';
 import { Note } from './ds/note.js';
 import { useMountedResource } from './mounted-resource.js';
 
 const PATH = './api/botharness/devices/account-hosts';
 
-function parseHosts(value: unknown): ConnectedHost[] {
+export function parseConnectedHosts(value: unknown): ConnectedHost[] {
   if (
     typeof value !== 'object' ||
     value === null ||
@@ -32,7 +35,26 @@ function parseHosts(value: unknown): ConnectedHost[] {
       (host.connected !== undefined && typeof host.connected !== 'boolean')
     )
       throw new Error('invalid-host-list');
+    const identity = host.botNetwork;
+    if (
+      identity !== undefined &&
+      (typeof identity !== 'object' ||
+        identity === null ||
+        typeof identity.hostId !== 'string' ||
+        !identity.hostId ||
+        typeof identity.publicKey !== 'string' ||
+        !/^[a-f0-9]{64}$/u.test(identity.publicKey))
+    )
+      throw new Error('invalid-host-list');
     hosts.push({
+      ...(identity === undefined
+        ? {}
+        : {
+            botNetwork: {
+              hostId: identity.hostId,
+              publicKey: identity.publicKey,
+            },
+          }),
       id: host.id,
       name: host.name,
       hostname: host.hostname,
@@ -49,13 +71,21 @@ export function ConnectAccountHosts({
   t,
   account,
   reloadSnapshot,
+  allowCurrentSignOut = false,
+  onHostsChanged,
+  details,
+  refreshOn,
 }: PropsLocale<'botharness'> & {
   account: { state: string; issue?: string; hostId?: string };
   reloadSnapshot: () => Promise<unknown>;
+  allowCurrentSignOut?: boolean;
+  onHostsChanged?: (hosts: ConnectedHost[]) => void;
+  details?: ((host: ConnectedHost) => ReactNode) | undefined;
+  refreshOn?: string | undefined;
 }): ReactElement | null {
   const [hosts, setHosts] = useState<ConnectedHost[]>();
   const [listState, setListState] = useState<'loading' | 'fresh' | 'stale'>('loading');
-  const [confirm, setConfirm] = useState<ConnectedHost>();
+  const [confirm, setConfirm] = useState<ConnectedHost | 'current-account'>();
   const [busy, setBusy] = useState<string>();
   const [actionError, setActionError] = useState(false);
   const busyRef = useRef(false);
@@ -72,33 +102,55 @@ export function ConnectAccountHosts({
         signal: AbortSignal.any([controller.signal, AbortSignal.timeout(12_000)]),
       });
       if (!response.ok) throw new Error('host-list-unavailable');
-      const next = parseHosts(await response.json());
+      const next = parseConnectedHosts(await response.json());
       if (!mounted.current || controller.signal.aborted) return;
       setHosts(next);
+      onHostsChanged?.(next);
       setListState('fresh');
     } catch {
       if (mounted.current && !controller.signal.aborted) setListState('stale');
     }
-  }, []);
+  }, [onHostsChanged]);
 
-  const mount = useMountedResource<HTMLDivElement>(() => {
-    mounted.current = true;
-    setHosts(undefined);
-    setConfirm(undefined);
-    setActionError(false);
-    if (eligible) void load();
-    return () => {
-      mounted.current = false;
-      request.current?.abort();
-    };
-  }, [eligible, account.state, account.issue, account.hostId, load]);
+  const previousMount = useRef<{ node: HTMLDivElement; accountKey: string }>();
+  const accountKey = `${account.state}|${account.issue ?? ''}|${account.hostId ?? ''}`;
+  const mount = useMountedResource<HTMLDivElement>(
+    (node) => {
+      mounted.current = true;
+      if (previousMount.current?.node !== node || previousMount.current.accountKey !== accountKey) {
+        setHosts(undefined);
+        setConfirm(undefined);
+        setActionError(false);
+      }
+      previousMount.current = { node, accountKey };
+      if (eligible) void load();
+      return () => {
+        mounted.current = false;
+        request.current?.abort();
+      };
+    },
+    [eligible, accountKey, load, refreshOn],
+  );
 
-  const revoke = async (host: ConnectedHost) => {
-    if (busyRef.current || host.current) return;
+  const revoke = async (host: ConnectedHost | 'current-account') => {
+    if (busyRef.current || ((host === 'current-account' || host.current) && !allowCurrentSignOut))
+      return;
     busyRef.current = true;
-    setBusy(host.id);
+    setBusy(host === 'current-account' ? host : host.id);
     setActionError(false);
     try {
+      if (host === 'current-account' || host.current) {
+        const result = await fetch('./api/botharness/devices/connect', {
+          method: 'POST',
+          headers: { 'content-type': 'application/json' },
+          body: JSON.stringify({ action: 'sign-out' }),
+          signal: AbortSignal.timeout(30_000),
+        });
+        if (!result.ok) throw new Error('sign-out-unavailable');
+        if (mounted.current) setConfirm(undefined);
+        await reloadSnapshot();
+        return;
+      }
       const response = await fetch(`${PATH}/revoke`, {
         method: 'POST',
         headers: { 'content-type': 'application/json' },
@@ -126,10 +178,13 @@ export function ConnectAccountHosts({
     }
   };
 
+  const confirmSignOut = confirm === 'current-account' || confirm?.sessionKnown === true;
+  const confirmName =
+    confirm === 'current-account' ? t('devices.connect.thisComputer') : (confirm?.name ?? '');
   if (!eligible) return null;
   return (
     <div ref={mount}>
-      <SettingsSection title={t('devices.connect.computers')}>
+      <StatusStack title={t('devices.connect.computers')}>
         {account.issue === 'host-limit' ? (
           <Note tone="warning">{t('devices.connect.notLinked')}</Note>
         ) : null}
@@ -153,60 +208,91 @@ export function ConnectAccountHosts({
             <Note>{t('devices.connect.noComputers')}</Note>
           ) : null}
         </SettingsRow>
-        {hosts?.map((host) => (
-          <SettingsRow
-            key={host.id}
-            title={host.name}
-            description={host.hostname}
-            data={{ 'data-account-host-current': String(host.current) }}
-            control={
-              host.current ? (
-                <span>{t('devices.connect.thisComputer')}</span>
-              ) : (
-                <Button
-                  variant="outline"
-                  disabled={busy !== undefined || listState !== 'fresh'}
-                  aria-label={t(
-                    host.sessionKnown
-                      ? 'devices.connect.signOutNamed'
-                      : 'devices.connect.removeNamed',
-                    { name: host.name },
-                  )}
-                  onClick={() => {
-                    setActionError(false);
-                    setConfirm(host);
-                  }}
-                >
-                  {busy === host.id
-                    ? t('devices.connect.computerBusy')
-                    : t(
+        {hosts?.length ? (
+          <ListCard label={t('devices.connect.computers')}>
+            {hosts.map((host) => (
+              <ListCardItem
+                key={host.id}
+                title={
+                  host.current ? `${host.name} · ${t('devices.connect.thisComputer')}` : host.name
+                }
+                leading={<Icon name={host.current ? 'monitor' : 'server'} />}
+                summary={host.hostname}
+                data={{ 'data-account-host-current': String(host.current) }}
+                trailing={
+                  host.current && !allowCurrentSignOut ? (
+                    <span>{t('devices.connect.thisComputer')}</span>
+                  ) : (
+                    <Button
+                      variant="outline"
+                      disabled={busy !== undefined || listState !== 'fresh'}
+                      aria-label={t(
                         host.sessionKnown
-                          ? 'devices.connect.signOut'
-                          : 'devices.connect.removeComputer',
+                          ? 'devices.connect.signOutNamed'
+                          : 'devices.connect.removeNamed',
+                        { name: host.name },
                       )}
-                </Button>
-              )
+                      onClick={() => {
+                        setActionError(false);
+                        setConfirm(host);
+                      }}
+                    >
+                      {busy === host.id
+                        ? t('devices.connect.computerBusy')
+                        : t(
+                            host.sessionKnown
+                              ? 'devices.connect.signOut'
+                              : 'devices.connect.removeComputer',
+                          )}
+                    </Button>
+                  )
+                }
+                detail={
+                  <>
+                    <Note>
+                      {t(
+                        host.connected === undefined
+                          ? 'devices.connect.computerUnknown'
+                          : host.connected
+                            ? 'devices.connect.computerOnline'
+                            : 'devices.connect.computerOffline',
+                      )}
+                    </Note>
+                    <Note>
+                      {t('devices.connect.computerLinked', {
+                        when: new Date(host.createdAt).toLocaleString(),
+                      })}
+                    </Note>
+                    {details?.(host)}
+                    {!host.sessionKnown ? (
+                      <Note tone="warning">{t('devices.connect.legacyComputer')}</Note>
+                    ) : null}
+                  </>
+                }
+              />
+            ))}
+          </ListCard>
+        ) : null}
+        {allowCurrentSignOut && (listState !== 'fresh' || !hosts?.some((host) => host.current)) ? (
+          <SettingsRow
+            title={t('devices.connect.thisComputer')}
+            control={
+              <Button
+                variant="outline"
+                disabled={busy !== undefined}
+                aria-label={t('devices.connect.signOutNamed', {
+                  name: t('devices.connect.thisComputer'),
+                })}
+                onClick={() => {
+                  setActionError(false);
+                  setConfirm('current-account');
+                }}
+              >
+                {t('devices.connect.signOut')}
+              </Button>
             }
-          >
-            <Note>
-              {t(
-                host.connected === undefined
-                  ? 'devices.connect.computerUnknown'
-                  : host.connected
-                    ? 'devices.connect.computerOnline'
-                    : 'devices.connect.computerOffline',
-              )}
-            </Note>
-            <Note>
-              {t('devices.connect.computerLinked', {
-                when: new Date(host.createdAt).toLocaleString(),
-              })}
-            </Note>
-            {!host.sessionKnown ? (
-              <Note tone="warning">{t('devices.connect.legacyComputer')}</Note>
-            ) : null}
-          </SettingsRow>
-        ))}
+          />
+        ) : null}
         {actionError ? (
           <Note tone="danger">{t('devices.connect.computerActionFailed')}</Note>
         ) : null}
@@ -215,8 +301,8 @@ export function ConnectAccountHosts({
             size="small"
             scroll
             title={t(
-              confirm.sessionKnown ? 'devices.connect.signOutNamed' : 'devices.connect.removeNamed',
-              { name: confirm.name },
+              confirmSignOut ? 'devices.connect.signOutNamed' : 'devices.connect.removeNamed',
+              { name: confirmName },
             )}
             closeLabel={t('common.close')}
             onClose={() => {
@@ -232,26 +318,22 @@ export function ConnectAccountHosts({
                   {t('common.cancel')}
                 </Button>
                 <Button disabled={busy !== undefined} onClick={() => void revoke(confirm)}>
-                  {t(
-                    confirm.sessionKnown
-                      ? 'devices.connect.signOut'
-                      : 'devices.connect.removeComputer',
-                  )}
+                  {t(confirmSignOut ? 'devices.connect.signOut' : 'devices.connect.removeComputer')}
                 </Button>
               </>
             }
           >
             <Note>
               {t(
-                confirm.sessionKnown
+                confirmSignOut
                   ? 'devices.connect.signOutComputerConfirm'
                   : 'devices.connect.legacyComputer',
               )}
             </Note>
-            <Note>{confirm.hostname}</Note>
+            {confirm === 'current-account' ? null : <Note>{confirm.hostname}</Note>}
           </PanelDialog>
         ) : null}
-      </SettingsSection>
+      </StatusStack>
     </div>
   );
 }

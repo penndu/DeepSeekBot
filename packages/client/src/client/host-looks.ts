@@ -1,17 +1,18 @@
 import { useSyncExternalStore } from 'react';
 
-import { createHostLooks, type HostLooks } from '../../../../apps/mobile/src/host/host-look.js';
+import { createHostLooks, type HostLooks } from '@botharness/host-client/host-look';
 import {
   DEFAULT_HOST_LOOK,
   shownHostName,
   HOST_COLOR_IDS,
   HOST_SYMBOL_IDS,
   hostColorInk,
+  hostTileFill,
   type HostColorId,
   type HostLook,
   type HostSymbolId,
-} from '../../../../apps/mobile/src/ui/design/host-look.js';
-import type { ColorRole } from '../../../../apps/mobile/src/ui/design/resolve-theme.js';
+} from '@botharness/host-client/ui/design/host-look';
+import type { ColorRole } from '@botharness/host-client/ui/design/color-math';
 import { useBotColorScheme } from './bot-color-scheme.js';
 
 export const HOST_LOOKS_STORAGE_KEY = 'botharness.hostLooks.v1';
@@ -99,7 +100,7 @@ export function browserHostLooks(
         await work();
       });
     } catch (error) {
-      if (!acquired) throw new Error('host-look-lock-unavailable');
+      if (!acquired) throw new Error('host-look-lock-unavailable', { cause: error });
       throw error;
     }
   },
@@ -164,6 +165,15 @@ export function useHostInk(color: HostColorId | undefined): string | undefined {
   const scheme = useBotColorScheme();
   if (color === undefined) return undefined;
   return hostColorInk(scheme, INK_ROLES[scheme] as unknown as Record<ColorRole, string>, color);
+}
+
+export function useHostTile(color: HostColorId): { ink: string; fill: string } {
+  const scheme = useBotColorScheme();
+  const roles = INK_ROLES[scheme] as unknown as Record<ColorRole, string>;
+  return {
+    ink: hostColorInk(scheme, roles, color),
+    fill: hostTileFill(scheme, roles, color, INK_ROLES[scheme].base),
+  };
 }
 
 export function useHostName(hostId: string | undefined, name: string): string {

@@ -1,38 +1,58 @@
 import { TextInput } from '../primitives/system-text';
-import { useState, type ComponentRef, type ReactNode, type Ref } from 'react';
+import {
+  useCallback,
+  useContext,
+  useRef,
+  useState,
+  type ComponentRef,
+  type ReactNode,
+  type Ref,
+} from 'react';
 import {
   Image,
   Platform,
-  Pressable,
   ScrollView,
   View,
   useWindowDimensions,
   type ViewStyle,
 } from 'react-native';
 import Animated, { useAnimatedStyle, useSharedValue, withSpring } from 'react-native-reanimated';
-import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { Pressable } from '../primitives/press';
+import { useChatBottom } from '../primitives/chat-keyboard';
 
 import type { PickSource, PickedFile } from '../../host/pick-files';
 import { pressTint, useDesignTheme } from '../design/theme';
 import { spring } from '../design/motion';
+import { clampScaledIconSize } from '../design/scaled-icon-size';
 import { edge, radius, space } from '../design/tokens';
 import { HardwareSend } from '../primitives/hardware-send';
 import { Text } from '../primitives/text';
-import { ArrowUpIcon, ChevronUpIcon, CloseIcon, FileIcon, LockIcon } from '../shell/icons';
+import {
+  ArrowUpIcon,
+  ChevronUpIcon,
+  CloseIcon,
+  FileIcon,
+  LockIcon,
+  RecordingStopIcon,
+} from '../shell/icons';
 import {
   ComposerCircleButton,
   ComposerFieldMaterial,
   composerBar,
+  composerPillShadow,
   composerControl,
   composerPrimary,
 } from './composer-chrome';
+import { composerSlots } from './composer-layout';
 import { ComposerActionButton } from './composer-action';
+import { ComposerPillContext } from './composer-pill';
 import { VoiceButton } from './voice-button';
 import { ComposerHold } from './composer-hold';
 import { DraftEditor } from './draft-editor';
 import { haptic } from '../haptics';
 import { PlusMenuButton } from '../primitives/plus-menu-button';
 import { useStrings } from '../strings';
+import { surfaceEdge } from '../design/surface-edge';
 import {
   composerActions,
   composerFieldHeight,
@@ -46,6 +66,7 @@ function AttachmentTile({ file, onRemove }: { file: PickedFile; onRemove(): void
   const theme = useDesignTheme();
   const tile = theme.touch + space.x5;
   const badge = theme.type.meta.line + space.x1;
+  const tileFill = Platform.OS === 'android' ? theme.tone.canvas.fill : theme.layer.raised.inset;
   return (
     <View style={{ paddingTop: space.x2, paddingRight: space.x2 }}>
       {file.kind === 'image' ? (
@@ -56,7 +77,7 @@ function AttachmentTile({ file, onRemove }: { file: PickedFile; onRemove(): void
             width: tile,
             height: tile,
             borderRadius: radius.md,
-            backgroundColor: theme.layer.raised.inset,
+            backgroundColor: tileFill,
           }}
         />
       ) : (
@@ -70,10 +91,13 @@ function AttachmentTile({ file, onRemove }: { file: PickedFile; onRemove(): void
             gap: space.x2,
             paddingHorizontal: space.x3,
             borderRadius: radius.md,
-            backgroundColor: theme.layer.raised.inset,
+            backgroundColor: tileFill,
           }}
         >
-          <FileIcon color={theme.color.muted} size={theme.type.title.line} />
+          <FileIcon
+            color={theme.color.muted}
+            size={clampScaledIconSize(theme.type.title.line, theme.fontScale, tile - space.x3 * 2)}
+          />
           <Text variant="meta" numberOfLines={2} style={{ flexShrink: 1 }}>
             {file.name}
           </Text>
@@ -135,8 +159,7 @@ function LockHint({ style }: { style: ViewStyle }) {
           gap: space.x2,
           alignItems: 'center',
           borderRadius: radius.round,
-          borderWidth: edge.hairline,
-          borderColor: theme.color.borderStrong,
+          ...surfaceEdge(theme.color.borderStrong),
           backgroundColor: theme.color.surface,
         },
       ]}
@@ -165,10 +188,12 @@ export function Composer({
   onCancelDictation,
   footer,
   above,
+  inside,
   selection,
   onSelection,
   inputRef,
   onFocusChange,
+  sessionControls,
 }: {
   value: string;
   disabled: boolean;
@@ -185,14 +210,23 @@ export function Composer({
   onCancelDictation(): void;
   footer?: ReactNode;
   above?: ReactNode;
+  inside?: ReactNode;
   selection?: { start: number; end: number } | undefined;
   onSelection?(caret: number): void;
   inputRef?: Ref<ComposerInput>;
   onFocusChange?(focused: boolean): void;
+  sessionControls?:
+    | {
+        model: ReactNode;
+        blocksSend: boolean;
+        onStop?: (() => void) | undefined;
+        stopping: boolean;
+      }
+    | undefined;
 }) {
   const t = useStrings();
   const theme = useDesignTheme();
-  const insets = useSafeAreaInsets();
+  const bottomInset = useChatBottom().safe;
   const [footerHeight, setFooterHeight] = useState(0);
   const [held, setHeld] = useState(false);
   const [editing, setEditing] = useState(false);
@@ -213,8 +247,25 @@ export function Composer({
   const button = composerControl(theme);
   const inset = (bar - button) / 2;
   const corner = bar / 2;
-  const pillHeight = useSharedValue(lineHeight + 2 * inset);
+  const expanded = theme.largeText || (wraps && value !== '');
+  const restingHeight = lineHeight + 2 * inset;
+  const ownPill = useSharedValue(restingHeight);
+  const sharedPill = useContext(ComposerPillContext);
+  const pillHeight = sharedPill?.height ?? ownPill;
+  const pillRest = useRef(restingHeight);
+  pillRest.current = restingHeight;
   const pillStyle = useAnimatedStyle(() => ({ height: pillHeight.value }));
+  const holdPill = useCallback(
+    (node: unknown) => {
+      if (node !== null && sharedPill !== undefined && sharedPill.height.value === 0)
+        sharedPill.height.value = pillRest.current;
+      return () => {
+        sharedPill?.layout(0);
+        if (sharedPill !== undefined) sharedPill.height.value = 0;
+      };
+    },
+    [sharedPill],
+  );
   const settlePill = (next: number) => {
     if (pill.height === 0) pillHeight.value = next;
     else pillHeight.value = withSpring(next, spring.spatial.default);
@@ -227,14 +278,14 @@ export function Composer({
     disabled,
     dictation,
     canDictate,
+    keepDisabledMic: Platform.OS === 'android',
   });
-  const canSend = actions.includes('send') && !disabled;
+  const canSend = actions.includes('send') && !disabled && sessionControls?.blocksSend !== true;
   const send = () => {
     if (!canSend) return;
     haptic('send');
     onSend();
   };
-  const expanded = theme.largeText || wraps;
   const stacked = composerStacked(actions, files.length, expanded);
   const icon = theme.type.title.line;
   const leading = held ? (
@@ -251,13 +302,14 @@ export function Composer({
     >
       <CloseIcon color={theme.color.fg} size={icon} />
     </ComposerCircleButton>
-  ) : canAttach ? (
+  ) : canAttach || sessionControls !== undefined ? (
     <PlusMenuButton
       key="lead"
       label={t.attach}
       testID="composer-attach"
       size={integratedLeading ? button : bar}
       embedded={integratedLeading}
+      disabled={!canAttach}
       items={[
         {
           id: 'composer-attach-photos',
@@ -280,6 +332,15 @@ export function Composer({
       ]}
     />
   ) : null;
+  const placeholder = held
+    ? Platform.OS === 'android' || Platform.OS === 'ios'
+      ? t.dictationReleaseHint
+      : t.dictationHoldHint
+    : dictation === 'starting'
+      ? t.dictationStarting
+      : listening
+        ? t.dictationListening
+        : '';
   const field = (
     <TextInput
       key="field"
@@ -298,18 +359,11 @@ export function Composer({
         onFocusChange?.(true);
       }}
       onBlur={() => onFocusChange?.(false)}
-      placeholder={
-        held
-          ? Platform.OS === 'android' || Platform.OS === 'ios'
-            ? t.dictationReleaseHint
-            : t.dictationHoldHint
-          : dictation === 'starting'
-            ? t.dictationStarting
-            : listening
-              ? t.dictationListening
-              : ''
-      }
+      placeholder={placeholder}
       placeholderTextColor={theme.color.subtle}
+      {...(Platform.OS === 'android'
+        ? { cursorColor: theme.color.accent, selectionHandleColor: theme.color.accent }
+        : {})}
       accessibilityLabel={t.messagePlaceholder}
       accessibilityHint={
         integratedLeading && canDictate && !disabled ? t.composerInputHint : undefined
@@ -319,7 +373,7 @@ export function Composer({
       onContentSizeChange={(event) => setContentHeight(event.nativeEvent.contentSize.height)}
       style={{
         flex: 1,
-        ...(expanded
+        ...(expanded && (value !== '' || placeholder !== '')
           ? {
               minHeight: composerFieldHeight(
                 value === '' ? 0 : contentHeight,
@@ -338,7 +392,11 @@ export function Composer({
       }}
     />
   );
-  const trailing = actions.map((action) =>
+  const trailingActions =
+    sessionControls !== undefined && actions.length === 0 && sessionControls.onStop === undefined
+      ? ['send' as const]
+      : actions;
+  const trailing = trailingActions.map((action) =>
     action === 'send' ? (
       <ComposerActionButton
         key={action}
@@ -355,6 +413,7 @@ export function Composer({
       <VoiceButton
         key="voice"
         active={listening}
+        disabled={disabled && !listening}
         onStart={() => {
           onDictate();
         }}
@@ -364,12 +423,32 @@ export function Composer({
       />
     ),
   );
-  const leadingWidth = integratedLeading && leading !== null ? button + space.x2 : 0;
-  const compactWidth =
-    pill.width -
-    2 * (inset + space.x3) -
-    leadingWidth -
-    (trailing.length === 0 ? 0 : button + space.x2);
+  const slot = button + space.x2;
+  const leadingWidth = integratedLeading && leading !== null ? slot : 0;
+  const stop =
+    sessionControls?.onStop === undefined ? null : (
+      <ComposerActionButton
+        label={sessionControls.stopping ? t.sessionStopping : t.sessionStop}
+        symbol="stop.fill"
+        testID="composer-session-stop"
+        filled={trailing.length === 0}
+        disabled={sessionControls.stopping}
+        onPress={sessionControls.onStop}
+      >
+        <RecordingStopIcon
+          color={trailing.length === 0 ? composerPrimary(theme).ink : theme.color.fg}
+          size={icon}
+        />
+      </ComposerActionButton>
+    );
+  const slots = composerSlots({
+    model: sessionControls !== undefined,
+    slot,
+    leading: leadingWidth,
+    trailing: trailing.length,
+    stop: stop !== null,
+  });
+  const compactWidth = pill.width - 2 * (inset + space.x3) - slots.left - slots.right;
   const expand =
     expanded && !listening ? (
       <ComposerActionButton
@@ -387,7 +466,7 @@ export function Composer({
       style={{
         paddingHorizontal: space.x4,
         paddingTop: space.x3,
-        paddingBottom: Math.max(insets.bottom, space.x3),
+        paddingBottom: Math.max(bottomInset, space.x3),
       }}
     >
       {editing ? (
@@ -395,6 +474,7 @@ export function Composer({
           value={value}
           canSend={canSend}
           showSend={actions.includes('send')}
+          pinned={inside}
           above={above}
           selection={selection}
           onSelection={onSelection}
@@ -427,7 +507,19 @@ export function Composer({
       </Text>
       <View style={{ flexDirection: 'row', alignItems: 'flex-end', gap: space.x3 }}>
         {integratedLeading ? null : leading}
-        <Animated.View style={[{ flex: 1, borderRadius: corner, overflow: 'hidden' }, pillStyle]}>
+        <Animated.View
+          ref={holdPill}
+          onLayout={(event) => sharedPill?.layout(event.nativeEvent.layout.height)}
+          style={[
+            {
+              flex: 1,
+              borderRadius: corner,
+              overflow: 'hidden',
+              boxShadow: composerPillShadow(theme),
+            },
+            pillStyle,
+          ]}
+        >
           <ComposerFieldMaterial cornerRadius={corner} />
           <View
             style={{ position: 'absolute', left: 0, right: 0, bottom: 0 }}
@@ -437,6 +529,9 @@ export function Composer({
               setPill({ width, height });
             }}
           >
+            {inside === undefined || editing ? null : (
+              <View style={{ paddingTop: space.x2 }}>{inside}</View>
+            )}
             {files.length > 0 ? (
               <ScrollView
                 horizontal
@@ -456,8 +551,8 @@ export function Composer({
                 onSend={send}
                 style={{
                   flexDirection: 'row',
-                  paddingLeft: stacked ? 0 : leadingWidth,
-                  paddingRight: stacked || trailing.length === 0 ? 0 : button + space.x2,
+                  paddingLeft: stacked ? 0 : slots.left,
+                  paddingRight: stacked ? 0 : slots.right,
                 }}
               >
                 <ComposerHold
@@ -474,7 +569,11 @@ export function Composer({
                   {field}
                 </ComposerHold>
               </HardwareSend>
-              {stacked && expand === null && trailing.length === 0 && leadingWidth === 0 ? null : (
+              {sessionControls === undefined &&
+              stacked &&
+              expand === null &&
+              trailing.length === 0 &&
+              leadingWidth === 0 ? null : (
                 <View
                   pointerEvents="box-none"
                   style={{
@@ -488,8 +587,10 @@ export function Composer({
                 >
                   {integratedLeading ? leading : null}
                   {expand}
+                  {trailing.length === 0 ? null : stop}
                   <View pointerEvents="none" style={{ flex: 1 }} />
-                  {trailing}
+                  {sessionControls?.model}
+                  {trailing.length === 0 ? stop : trailing}
                 </View>
               )}
             </View>
@@ -525,7 +626,7 @@ export function Composer({
             position: 'absolute',
             right: space.x4 + inset,
             bottom:
-              Math.max(insets.bottom, space.x3) +
+              Math.max(bottomInset, space.x3) +
               (footer === undefined ? 0 : footerHeight) +
               pill.height +
               space.x3,

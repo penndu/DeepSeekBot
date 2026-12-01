@@ -8,7 +8,10 @@ vi.mock('../src/ui/shell/icons', () => import('./shell-icons-shim'));
 vi.mock('../src/ui/primitives/drawer-material', () => ({ useLiquidGlass: () => false }));
 vi.mock('../src/ui/design/theme', async () => {
   const { resolveTheme } = await import('../src/ui/design/resolve-theme');
-  return { useDesignTheme: () => ({ ...resolveTheme('light'), largeText: true, fontScale: 3 }) };
+  return {
+    pressTint: (ink: string) => ink,
+    useDesignTheme: () => ({ ...resolveTheme('light'), largeText: true, fontScale: 3 }),
+  };
 });
 vi.mock('../src/ui/primitives/text', () => ({
   Text: (props: { children: ReactNode; numberOfLines?: number; ellipsizeMode?: string }) => (
@@ -80,11 +83,11 @@ function mount(content: ReactNode) {
 }
 
 describe('computer identity rows', () => {
-  it('keeps the shared title to one ellipsized line without dropping the full text', () => {
+  it('wraps the shared title at accessibility text sizes without dropping the full text', () => {
     const name = '非常长的电脑名称 — studio '.repeat(20);
     const node = mount(<ComputerRowLabel name={name} status="Online" dot="green" />);
     expect(node.querySelector('[data-ellipsis="tail"]')?.textContent).toBe(name);
-    expect(node.querySelector('[data-ellipsis="tail"]')?.getAttribute('data-lines')).toBe('1');
+    expect(node.querySelector('[data-ellipsis="tail"]')?.getAttribute('data-lines')).toBeNull();
     expect(node.querySelectorAll('span')).toHaveLength(2);
     expect(node.textContent).toContain('Online');
   });
@@ -99,7 +102,7 @@ describe('computer identity rows', () => {
           const customize = vi.fn();
           const name = 'My long local studio name '.repeat(8);
           const icon = { kind: 'emoji' as const, emoji: '🏠' };
-          const status = online ? t.pairAccount.online : t.pairAccount.offline;
+          const status = t.pairAccount.tryConnection;
           const node = mount(
             <AccountComputerRow
               host={{ id: 'remote', hostname: 'remote.example', name: 'Remote name', online }}
@@ -118,9 +121,7 @@ describe('computer identity rows', () => {
           expect(node.querySelector('i')?.getAttribute('data-icon')).toBe(JSON.stringify(icon));
           if (form || os === 'android') {
             expect(row.getAttribute('data-single-line')).toBe('true');
-            expect(row.getAttribute('data-dot')).toBe(
-              online ? resolveTheme('light').color.success : resolveTheme('light').color.danger,
-            );
+            expect(row.getAttribute('data-dot')).toBe(resolveTheme('light').color.muted);
           } else expect(node.querySelector('[data-ellipsis="tail"]')).not.toBeNull();
           act(() => row.click());
           expect(pair).toHaveBeenCalledOnce();

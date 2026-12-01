@@ -1,3 +1,4 @@
+import type { TurnTarget } from '@botharness/host-protocol/turn-target';
 import type { PersonaBotRegistry } from '../bots/registry.js';
 import type { ModelCatalog } from './catalog.js';
 import type { ModelRoute, PersonaBotModelPlan } from './presets.js';
@@ -9,8 +10,12 @@ export interface ModelRouteRepair {
 }
 
 export interface ModelPlanState {
+  currentTarget?: TurnTarget;
   revision?: number;
   plan?: PersonaBotModelPlan;
+  inheritedPresetId?: string;
+  presetId?: string;
+  overrides?: ('main' | 'sub')[];
   repair?: ModelRouteRepair;
 }
 
@@ -20,6 +25,7 @@ export interface ModelRouteReadiness {
     slug: string,
     role: 'orchestrator' | 'assignment',
     retainedRoute?: ModelRoute,
+    signal?: AbortSignal,
   ): Promise<void>;
 }
 
@@ -31,14 +37,18 @@ function repairMessage(route: ModelRoute, failure: unknown): string {
 export function createModelRouteReadiness(
   registry: Pick<PersonaBotRegistry, 'get' | 'migrateLegacyModel'>,
   catalog: ModelCatalog,
+  requireRoute?: (slug: string, route: ModelRoute) => void,
+  defaultAssignmentRoute?: () => ModelRoute | undefined,
 ): ModelRouteReadiness {
-  const migrate = async (slug: string): Promise<ModelPlanState> => {
+  const migrate = async (slug: string, signal?: AbortSignal): Promise<ModelPlanState> => {
+    signal?.throwIfAborted();
     const bot = registry.get(slug);
     if (bot === undefined) throw new Error('PersonaBot was not found');
     if (bot.modelPlan !== undefined) return { plan: bot.modelPlan };
     if (bot.model === undefined) return {};
     const legacyModel = bot.model;
     const matches = (await catalog.list()).filter((entry) => entry.model === legacyModel);
+    signal?.throwIfAborted();
     if (matches.length !== 1) {
       return {
         repair: {
@@ -56,6 +66,7 @@ export function createModelRouteReadiness(
         repair: { code: 'route-unavailable', legacyModel, message: repairMessage(route, failure) },
       };
     }
+    signal?.throwIfAborted();
     const result = registry.migrateLegacyModel(slug, legacyModel, route);
     if (!result.ok) throw new Error('PersonaBot model changed; reopen Profile before retrying');
     return result.record.modelPlan === undefined ? {} : { plan: result.record.modelPlan };
@@ -77,11 +88,19 @@ export function createModelRouteReadiness(
       }
       return state;
     },
-    async prepare(slug, role, retainedRoute) {
-      const state = await migrate(slug);
+    async prepare(slug, role, retainedRoute, signal) {
+      const state = await migrate(slug, signal);
+      signal?.throwIfAborted();
       if (state.repair !== undefined) throw new Error(state.repair.message);
-      const route = role === 'assignment' ? retainedRoute : state.plan?.orchestrator;
+      const selected =
+        retainedRoute ??
+        (role === 'assignment'
+          ? (state.plan?.assignmentDefault ?? defaultAssignmentRoute?.())
+          : state.plan?.orchestrator);
+      const route = selected ?? catalog.defaultRoute?.();
       if (route === undefined) return;
+      requireRoute?.(slug, route);
+      if (selected === undefined) return;
       try {
         await catalog.validate(route);
       } catch (failure) {

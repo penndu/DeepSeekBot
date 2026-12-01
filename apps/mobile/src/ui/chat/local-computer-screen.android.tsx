@@ -32,10 +32,11 @@ import {
 } from '../../../../../packages/computer/src/local-video-client';
 import { videoPointerClick, videoPointerScroll } from '../../host/local-video-pointer';
 import type { DesktopInput } from '../../../../../packages/computer/src/desktop-view';
-import type { StageZoom } from '../../host/browser-viewer';
+import type { StageZoom } from '@botharness/host-client/browser-viewer';
 import { useHostSession, useHostSnapshot } from '../../host/host-session';
 import { localVideoActions, watchLocalVideoForeground } from '../../host/local-video-actions';
 import { computerCanvas, space } from '../design/tokens';
+import { hostTheme } from '../design/material-tokens';
 import { DesignThemeProvider, useDesignTheme, type Appearance } from '../design/theme';
 import { LoadingIndicator } from '../primitives/loading-indicator';
 import { Text } from '../primitives/text';
@@ -59,9 +60,9 @@ const idle: LocalVideoClientState = {
 
 export function LocalComputerScreen({ Legacy }: { Legacy: ComponentType }) {
   const theme = useDesignTheme();
-  const fallbackAppearance = { scheme: theme.scheme, accent: theme.color.accent };
+  const fallbackAppearance = { scheme: theme.scheme, accent: theme.seed };
   return (
-    <DesignThemeProvider appearance={{ scheme: 'dark', accent: theme.color.accent }}>
+    <DesignThemeProvider appearance={{ scheme: 'dark', accent: theme.seed }}>
       <ComputerScreen Legacy={Legacy} fallbackAppearance={fallbackAppearance} />
     </DesignThemeProvider>
   );
@@ -98,6 +99,7 @@ function ComputerScreen({
         ? undefined
         : createLocalVideoClient(client, {
             mediaAvailable: NativeLocalComputerVideo !== undefined,
+            desktopFrameFallback: true,
           }),
     [client, slug],
   );
@@ -185,25 +187,28 @@ function ComputerScreen({
       ? Promise.resolve(false)
       : (viewer?.input(input) ?? Promise.resolve(false));
   };
-  const click = async (point: { x: number; y: number }, button: 'left' | 'right') => {
+  const click = (point: { x: number; y: number }, button: 'left' | 'right') => {
     const input = videoPointerClick({ point, frame, button, driving });
-    if (input === undefined) return false;
-    const delivered = await send(input);
-    const current = viewer?.getState();
-    if (
-      delivered &&
-      binding !== undefined &&
-      current?.status === 'controlling' &&
-      current.host?.binding?.attemptId === binding.attemptId &&
-      current.host?.grant?.generation === host?.grant?.generation
-    )
-      clickFeedback.set({
-        sequence: ++clickSequence.current,
-        attemptId: binding.attemptId,
-        point: { x: input.x, y: input.y },
-        button,
-      });
-    return delivered;
+    if (input === undefined) return;
+    send(input).then(
+      (delivered) => {
+        const current = viewer?.getState();
+        if (
+          delivered &&
+          binding !== undefined &&
+          current?.status === 'controlling' &&
+          current.host?.binding?.attemptId === binding.attemptId &&
+          current.host?.grant?.generation === host?.grant?.generation
+        )
+          clickFeedback.set({
+            sequence: ++clickSequence.current,
+            attemptId: binding.attemptId,
+            point: { x: input.x, y: input.y },
+            button,
+          });
+      },
+      () => undefined,
+    );
   };
   const scroll = (axis: 'horizontal' | 'vertical', steps: number) =>
     send(videoPointerScroll({ point: cursor.get(), frame, axis, steps, driving }));
@@ -224,6 +229,8 @@ function ComputerScreen({
         break;
       case 'video':
         void viewer?.reconnect();
+        break;
+      case undefined:
         break;
     }
   };
@@ -317,13 +324,14 @@ function ComputerScreen({
             style={{ flexShrink: 1 }}
             contentInsetAdjustmentBehavior="never"
           >
-            <Text accessibilityLiveRegion="polite" tone="muted">
+            <Text variant="support" accessibilityLiveRegion="polite" tone="muted">
               {message}
             </Text>
           </ScrollView>
         )}
         {keyboardIncomplete ? (
           <Text
+            variant="support"
             accessibilityLiveRegion="polite"
             tone="muted"
             testID="computer-video-keyboard-error"
@@ -345,7 +353,7 @@ function ComputerScreen({
               side="left"
               enabled={driving}
               compact={landscape}
-              onClick={() => void click(cursor.get(), 'left')}
+              onClick={() => click(cursor.get(), 'left')}
             />
             <ComputerScrollPad
               key={host?.grant?.generation}
@@ -358,7 +366,7 @@ function ComputerScreen({
               side="right"
               enabled={driving}
               compact={landscape}
-              onClick={() => void click(cursor.get(), 'right')}
+              onClick={() => click(cursor.get(), 'right')}
             />
           </View>
         ) : null}
@@ -381,12 +389,7 @@ function ComputerScreen({
             keyboardShouldPersistTaps="always"
             contentContainerStyle={{ flexGrow: 1 }}
           >
-            <Host
-              matchContents
-              colorScheme={theme.scheme}
-              seedColor={theme.color.accent}
-              ignoreSafeAreaKeyboardInsets
-            >
+            <Host matchContents {...hostTheme(theme)} ignoreSafeAreaKeyboardInsets>
               <HorizontalFloatingToolbar
                 colors={{
                   toolbarContainerColor: theme.layer.raised.fill,

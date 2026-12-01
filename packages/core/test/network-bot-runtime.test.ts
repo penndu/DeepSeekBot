@@ -1,3 +1,4 @@
+import { OWNER_HUMAN_CONTEXT } from '../src/humans/context.js';
 import { ToolCallId } from '@deepseek-ai/dsh-llm';
 import type { ToolRunContext } from '@deepseek-ai/dsh-tools';
 import { createBotMessageTool } from '../src/runtime/bot-message-tool.js';
@@ -10,6 +11,7 @@ import {
 } from '../src/runtime/bot-network.js';
 import type { BotAgentAdapter, OrchestratorAgentRun } from '../src/runtime/bot-runtime.js';
 import { createTempRoot } from './helpers.js';
+import { deferred } from './deferred.js';
 
 function agents(run: (turn: OrchestratorAgentRun) => Promise<void>): BotAgentAdapter {
   return {
@@ -139,14 +141,14 @@ it.each(['withdrawn', 'unavailable', 'returned-before-start', 'legacy-unverified
     let core = open();
     try {
       core.registry.create({ slug: 'receiver', displayName: 'Receiver' });
-      const dm = core.channels.getOrCreateDm('receiver', 'Receiver')!;
-      await core.channels.appendMessage(dm.id, {
+      const dm = core.channels.getOrCreateDm(OWNER_HUMAN_CONTEXT, 'receiver', 'Receiver')!;
+      await core.channels.appendMessage(OWNER_HUMAN_CONTEXT, dm.id, {
         id: 'local-work',
         at: new Date().toISOString(),
         author: { kind: 'human' },
         body: 'Local work',
       });
-      core.runtime.admitDmMessage({
+      core.runtime.admitDmMessage(OWNER_HUMAN_CONTEXT, {
         channelId: dm.id,
         messageId: 'local-work',
         body: 'Local work',
@@ -223,6 +225,91 @@ it.each(['withdrawn', 'unavailable', 'returned-before-start', 'legacy-unverified
   },
   60_000,
 );
+
+it('recovers a later remote DM after its Host rejoins during the harvest sweep', async () => {
+  const localStarted = deferred<void>();
+  const finishLocal = deferred<void>();
+  const turns: string[] = [];
+  let rejoined = false;
+  const core = createCore({
+    dshHome: createTempRoot('network-rejoin-sweep-'),
+    botNetwork: {
+      contacts: () => [],
+      membership: async (hostId) => {
+        if (hostId === 'other') {
+          await Promise.resolve();
+          rejoined = true;
+          return 'withdrawn';
+        }
+        return rejoined ? 'member' : 'withdrawn';
+      },
+      async send() {
+        throw new Error('Unexpected send');
+      },
+    },
+    agents: agents(async (run) => {
+      turns.push(run.message);
+      if (turns.length === 1) {
+        localStarted.resolve();
+        await finishLocal.promise;
+      }
+    }),
+  });
+  try {
+    core.registry.create({ slug: 'receiver', displayName: 'Receiver' });
+    const dm = core.channels.getOrCreateDm(OWNER_HUMAN_CONTEXT, 'receiver')!;
+    const admission = core.runtime.admitDmMessage(OWNER_HUMAN_CONTEXT, {
+      channelId: dm.id,
+      messageId: 'local-work',
+      body: 'Local work',
+    });
+    if (!admission.admitted) throw new Error(admission.reason);
+    await localStarted.promise;
+    for (const [hostId, id] of [
+      ['returning', 'remote-first'],
+      ['other', 'remote-other'],
+      ['returning', 'remote-later'],
+    ] as const) {
+      await receiveNetworkBotDm(
+        {
+          registry: core.registry,
+          channels: core.channels,
+          admitBotDmMessage: (channel, message) => core.runtime.admitBotDmMessage(channel, message),
+        },
+        {
+          hostId,
+          hostKey: (hostId === 'other' ? 'b' : 'a').repeat(64),
+          botSlug: 'sender',
+          displayName: 'Sender',
+          membership: { kind: 'tailnet', localNodeId: 'local', remoteNodeId: hostId },
+          device: { model: null, platform: 'linux' },
+          capabilities: [],
+        },
+        {
+          id,
+          at: new Date().toISOString(),
+          senderBotSlug: 'sender',
+          recipientBotSlug: 'receiver',
+          body: id,
+          causation: { rootSourceEventId: 'root', parentSourceEventId: 'parent', hop: 1 },
+        },
+      );
+    }
+    finishLocal.resolve();
+    await admission.settled;
+    await core.runtime.whenIdle();
+    expect(turns).toEqual([
+      expect.stringContaining('Local work'),
+      expect.stringContaining('remote-later'),
+    ]);
+    expect(turns[1]).not.toContain('remote-first');
+    expect(turns[1]).not.toContain('remote-other');
+  } finally {
+    finishLocal.resolve();
+    await core.runtime.close();
+    core.operationalDatabase.close();
+  }
+});
 
 it('uses normal Bot tools and Inbox to exchange a DM between two Host owners', async () => {
   const contact = (hostId: string, botSlug: string) => ({
@@ -308,14 +395,14 @@ it('uses normal Bot tools and Inbox to exchange a DM between two Host owners', a
   try {
     left.registry.create({ slug: 'caller', displayName: 'Caller' });
     right.registry.create({ slug: 'ios', displayName: 'iOS' });
-    const dm = left.channels.getOrCreateDm('caller', 'Caller')!;
-    await left.channels.appendMessage(dm.id, {
+    const dm = left.channels.getOrCreateDm(OWNER_HUMAN_CONTEXT, 'caller', 'Caller')!;
+    await left.channels.appendMessage(OWNER_HUMAN_CONTEXT, dm.id, {
       id: 'human-start',
       at: new Date().toISOString(),
       author: { kind: 'human' },
       body: 'Find iOS colleague',
     });
-    left.runtime.admitDmMessage({
+    left.runtime.admitDmMessage(OWNER_HUMAN_CONTEXT, {
       channelId: dm.id,
       messageId: 'human-start',
       body: 'Find iOS colleague',
@@ -326,12 +413,16 @@ it('uses normal Bot tools and Inbox to exchange a DM between two Host owners', a
     expect(failures).toEqual([]);
     expect(turns).toEqual(['left', 'right', 'left']);
     const outgoing = left.channels.list().find((item) => item.remoteBot !== undefined)!;
+    const sent = left.channels
+      .readMessages(outgoing.id)
+      .find((message) => message.body === 'Investigate iOS bug');
+    expect(sent?.author).toEqual({ kind: 'bot', slug: 'caller' });
     expect(left.channels.readMessages('dm-caller')).toEqual(
       expect.arrayContaining([
         expect.objectContaining({
           botChannelPost: {
             channelId: outgoing.id,
-            messageId: left.channels.readMessages(outgoing.id)[0]!.id,
+            messageId: sent!.id,
           },
         }),
       ]),

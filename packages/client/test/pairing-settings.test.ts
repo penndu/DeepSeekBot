@@ -1,71 +1,12 @@
 // @vitest-environment jsdom
-import {
-  act,
-  createElement,
-  type ButtonHTMLAttributes,
-  type PropsWithChildren,
-  type InputHTMLAttributes,
-  type ReactNode,
-} from 'react';
+import { type PropsWithChildren } from 'react';
+import { type ReactNode } from 'react';
+import { type PairingRequest } from '../../core/src/messaging/pairing.js';
+import { act, createElement } from 'react';
 import { createRoot } from 'react-dom/client';
 import { expect, it, vi } from 'vitest';
-vi.mock('@deepseek-ai/dsh-client-ui-primitives', () => ({
-  Input: (props: InputHTMLAttributes<HTMLInputElement>) => createElement('input', props),
-  Button: ({
-    size: _size,
-    variant: _variant,
-    ...props
-  }: ButtonHTMLAttributes<HTMLButtonElement> & { size?: string; variant?: string }) =>
-    createElement('button', props),
-  Tag: ({ children }: PropsWithChildren) => createElement('span', null, children),
-  IconChevronDownOutlineRegular: () => createElement('svg', { 'aria-hidden': true }),
-  SegmentedTabs: ({
-    items,
-    value,
-    onChange,
-  }: {
-    items: { value: string; label: string; id: string; panelId: string }[];
-    value: string;
-    onChange(value: string): void;
-  }) =>
-    createElement(
-      'div',
-      { role: 'tablist' },
-      items.map((item) =>
-        createElement(
-          'button',
-          {
-            key: item.value,
-            role: 'tab',
-            'aria-selected': item.value === value,
-            onClick: () => onChange(item.value),
-          },
-          item.label,
-        ),
-      ),
-    ),
-  Checkbox: ({
-    checked,
-    label,
-    disabled,
-    onChange,
-  }: {
-    checked: boolean;
-    label: string;
-    disabled?: boolean;
-    onChange(value: boolean): void;
-  }) =>
-    createElement(
-      'label',
-      null,
-      createElement('input', {
-        type: 'checkbox',
-        checked,
-        disabled,
-        onChange: (event: { target: { checked: boolean } }) => onChange(event.target.checked),
-      }),
-      label,
-    ),
+vi.mock('@deepseek-ai/dsh-client-ui-primitives', async () => ({
+  ...(await import('./primitive-mocks.js')).shellPrimitives(),
 }));
 vi.mock('../src/client/messaging-help.js', () => ({
   MessagingHelp: ({ title }: { title: string }) =>
@@ -120,7 +61,7 @@ import {
   BehaviorPermissionsPanel,
 } from '../src/client/behavior-permission-settings.js';
 import { zhTranslate } from '../src/client/locale.js';
-import type { PairingRequest } from '../../core/src/messaging/pairing.js';
+
 Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
 const request: PairingRequest = {
   id: 'qa-request',
@@ -197,7 +138,7 @@ it('refuses an incompatible Group grant in the UI and enables save only after ex
     await act(async () => save.click());
     expect(change).not.toHaveBeenCalled();
     const deny = Array.from(host.querySelectorAll('label'))
-      .find((label) => label.textContent === '拒绝 · Public')!
+      .find((label) => label.textContent === '不允许 · Public')!
       .querySelector('input')!;
     await act(async () => deny.click());
     expect(save.disabled).toBe(false);
@@ -380,7 +321,7 @@ it('previews a cross-group behavior Deny conflict and saves stable item IDs with
     expect(table.querySelector('.bh-pairing-name')).toBeNull();
     expect(table.querySelectorAll('label')[0]!.textContent).toBe('允许 · Pricing');
     const deny = Array.from(host.querySelectorAll('label'))
-      .find((label) => label.textContent === '拒绝 · Pricing')!
+      .find((label) => label.textContent === '不允许 · Pricing')!
       .querySelector('input')!;
     await act(async () => deny.click());
     expect(table.querySelectorAll<HTMLInputElement>('input')[0]!.checked).toBe(false);
@@ -492,7 +433,7 @@ it('group member selection is scoped to approved people and personal exceptions 
       }),
     ),
   );
-  await act(async () => button('授权组 (0)').click());
+  await act(async () => button('分组 (0)').click());
   await act(async () => button('创建组').click());
   const dialog = host.querySelector('[role="dialog"]')!;
   await act(async () => button('组成员 (0)').click());
@@ -526,15 +467,15 @@ it('group member selection is scoped to approved people and personal exceptions 
     memberIds: [person.id],
   });
   await act(async () => button('人员 (2)').click());
-  await act(async () => button('个人权限例外').click());
+  await act(async () => button('单独设置').click());
   const exception = host.querySelector('[role="dialog"]')!;
   await act(async () =>
     Array.from(exception.querySelectorAll('label'))
-      .find((item) => item.textContent?.includes('拒绝 · 批准'))!
+      .find((item) => item.textContent?.includes('不允许 · 批准'))!
       .querySelector('input')!
       .click(),
   );
-  await act(async () => button('保存例外').click());
+  await act(async () => button('保存单独设置').click());
   expect(change).toHaveBeenLastCalledWith({
     kind: 'person-permissions',
     id: person.id,
@@ -603,7 +544,7 @@ it('separate role editing and selected-person reassignment retain exact authorit
         .querySelector('input')!;
     await act(async () => permission('批准本次操作').click());
     await act(async () => permission('审核聊天配对').click());
-    await act(async () => permission('允许委派 · 拒绝操作').click());
+    await act(async () => permission('可以转授给别人 · 拒绝操作').click());
     await act(async () => button('pairing.saveRole').click());
     expect(change).toHaveBeenLastCalledWith({
       kind: 'edit-role',

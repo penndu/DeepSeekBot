@@ -2,6 +2,20 @@
 
 A Human sends a message in a Bot's DM, the Bot runs a session on its configured model, and its reply lands in the same DM.
 
+## Sources
+
+- `packages/core/src/devices/{bot-lan-*,bot-network-*,bot-tailnet*,bot-connect-bridge,connect-bot-network}.ts`
+- `packages/core/src/runtime/{bot-network,bot-message-tool}.ts`
+- `packages/core/src/channels/{runtime-admission,causal-sending}.ts`
+- `apps/mobile/src/host/native-lan-socket.ts`
+
+## Terms
+
+- DM
+- Bot Collaboration Network
+- Reply
+- Bot Inbox
+
 ## Sub-features
 
 - `send` posts the Human message from the composer.
@@ -47,7 +61,7 @@ Use two isolated Profiles with distinct Host identities. Two Profiles on one mac
 
 Isolate other authorized Bot routes in the test processes before asserting that an unapproved LAN peer has no contacts. Existing Tailnet or Connect approval legitimately permits contacts independently of LAN. Confirm the accepted Channel records `membership.kind: lan` rather than inferring the route from a successful reply.
 
-1. Run `device-lan enable --confirm` on both Hosts, or use Bot settings → Connections → Manage → Enable local access. In LAN Bot collaboration, verify nearby Host names are marked not allowed. `bot-lan list` must show `discovered: true`, `admitted: false`; neither a discovery advertisement nor Human device pairing can reveal private Bot contacts or send a Bot DM.
+1. Run `device-lan enable --confirm` on both Hosts, or use Bot settings → Connections & devices → Manage → Enable local access. In LAN Bot collaboration, verify nearby Host names are marked not allowed. `bot-lan list` must show `discovered: true`, `admitted: false`; neither a discovery advertisement nor Human device pairing can reveal private Bot contacts or send a Bot DM.
 2. Open **Show identity fingerprint** on each Host. Compare full Host IDs and fingerprints, then choose **Review and allow** for the intended peer and confirm the matching identity. Repeat on the other Host; one-sided approval is insufficient. CLI parity is `bot-lan admit <host-id> <public-key> --confirm`. A wrong key or a candidate changed during review must refuse without granting access. The `approval` projection preserves the old approved identity when a different key is advertised, so its access remains revocable.
 3. Query `bot-tool <caller> list_bot_contacts`, then drive the existing Human DM request → explicit Bot send → receiving Inbox → Bot reply path described below. Require the remote Channel's membership provenance to be `lan`, both real transcripts and Inbox facts, the stable colleague identity, and a read-only Human conversation. Do not count a Tailnet or Connect route as LAN proof.
 4. From Connections, revoke the peer and require its local approval to disappear in `bot-lan list`. A new send must refuse; old accepted history stays visible. An offline previously approved Host must still offer revocation. If its advertised key changes, show the old approved fingerprint when revoking. Use `bot-lan revoke <host-id> --confirm` for the equivalent CLI operation. Confirm an independent still-valid network scope continues to authorize its own route.
@@ -75,7 +89,7 @@ Discovery refresh is asynchronous. If a newly created colleague is not yet liste
 1. Create a new uniquely named Bot on the owned recipient Host. The next `list_bot_contacts` query must show its new identity. Update its public description and confirm the next query and author card show the new facts. Preserve `null` for unknown device facts; do not infer a capability from its description.
 2. Archive that Bot after obtaining its contact result. A send using the stale identifier must be refused. Unarchive, query again, then delete through the existing confirmed Bot deletion path. The old identifier must still refuse sends. Create a same-name replacement and verify that its new identity and DM have no inherited messages or receipts; the original conversation remains inspectable.
 3. In the remote DM, inspect the read-only footer and author card in light and dark themes. Correlate their availability label with `channels[].remoteAvailability`: available, unavailable, withdrawn, or bot-unavailable. Stop only the owned recipient Host to prove temporary unavailability; no local work may be canceled merely because the route disappeared. Restart it and confirm no failed-send marker appears later.
-4. Use an isolated membership authority for removal tests. Never remove a shared production device from its tailnet to simulate this state. The regression in `packages/core/test/bot-tailnet-bridge.test.ts` injects removal/rejoin events into the actual bridge, while `network-bot-runtime.test.ts` verifies the existing Inbox owner: accepted/unstarted work is canceled, started work can finish but cannot reply, and reopening the same database does not resurrect canceled work. Keep this injected evidence distinct from real-device route-loss evidence. The native subscription must also successfully observe the installed daemon's initial status and close on disposal.
+4. Use an isolated membership authority for removal tests. Never remove a shared production device from its tailnet to simulate this state. The regression in `packages/core/test/bot-tailnet-bridge.test.ts` injects removal/rejoin events into the actual bridge, while `network-bot-runtime.test.ts` verifies the existing Inbox owner: accepted/unstarted work is canceled, started work can finish but cannot reply, and reopening the same database does not resurrect canceled work. Keep this injected evidence distinct from real-device route-loss evidence. The native subscription must also successfully observe the installed daemon's initial status and close on disposal. For a failed revocation followed by rejoin, check that a missing or unavailable snapshot preserves withdrawal, and that a present Host becomes eligible only after cleanup succeeds. While cleanup fails, look for `withdrawal-refused` with the affected Host in Diagnostic Logs or `deepseekbot diagnostic-logs --kind all`.
 5. Run `packages/core/test/network-lifecycle.test.ts` for the model-free public tool path across three real HTTP/Noise bridges and separate Core owners. Require explicit third-colleague contact, unchanged root/parent/hop facts, no transitive admission across the injected network scopes, and no recipient wake at hop 33. This qualifies the owner/transport integration, not a three-physical-device deployment.
 6. Correlate the live journey with `watch-started`, any coded watcher failures, discovery and send lifecycle records. Native notification payloads, keys, addresses and unrelated device data must stay out of published evidence. A failed watcher or an unavailable query is not proof of membership withdrawal.
 

@@ -1,16 +1,19 @@
 // @vitest-environment jsdom
-import { act, type ReactNode } from 'react';
+import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, expect, it, vi } from 'vitest';
 import { channelNavigationHarness } from './channel-navigation-harness';
 const history = channelNavigationHarness(true);
 
 vi.mock('react-native', () => import('./react-native-shim'));
+vi.mock('react-native-safe-area-context', () => ({
+  useSafeAreaInsets: () => ({ top: 0, right: 0, bottom: 0, left: 0 }),
+}));
 vi.mock('expo-constants', () => ({ default: { deviceName: 'Test phone' } }));
+vi.mock('expo-clipboard', () => ({ setStringAsync: vi.fn(async () => true) }));
+vi.mock('expo-haptics', () => import('./expo-haptics-shim'));
 vi.mock('../src/ui/primitives/row-icon', () => ({ RowIcon: () => null }));
-vi.mock('@expo/ui', () => ({
-  Host: ({ children }: { children: ReactNode }) => <div>{children}</div>,
-  Column: ({ children }: { children: ReactNode }) => <div>{children}</div>,
+vi.mock('../src/ui/primitives/button', () => ({
   Button: ({ label, testID, onPress }: { label: string; testID: string; onPress(): void }) => (
     <button data-testid={testID} onClick={onPress}>
       {label}
@@ -45,10 +48,13 @@ vi.mock('../src/host/native-conversation-filter', () => ({
 vi.mock('../src/telemetry/native', () => ({
   mobileTelemetry: { pairing: () => ({ finish: () => {} }) },
 }));
-vi.mock('../src/host/pairing', () => ({ pairHost: mocks.pairHost }));
+vi.mock('@botharness/host-client/pairing', () => ({
+  pairHost: mocks.pairHost,
+  pairingDeviceKey: () => '11'.repeat(32),
+}));
 
-import type { pairHost } from '../src/host/pairing';
-import type { SavedHost } from '../src/host/hosts';
+import type { pairHost } from '@botharness/host-client/pairing';
+import type { SavedHost } from '@botharness/host-client/hosts';
 import { computerEnvironmentKey } from '../src/host/conversation-environments';
 import { PairingVerification } from '../src/ui/shell/pairing-verification';
 import { usePairing } from '../src/ui/shell/use-pairing';
@@ -104,12 +110,16 @@ async function setup() {
   });
   return { confirmed, approve: async () => act(async () => resolvePair!({ ok: true })) };
 }
+function shownFingerprint() {
+  const rows = view.querySelector('[data-testid="pairing-fingerprint-rows"]')!;
+  return Array.from(rows.children, (row) => row.textContent).join(' ');
+}
 async function click(id: string) {
   await act(async () => view.querySelector<HTMLButtonElement>(`[data-testid="${id}"]`)!.click());
 }
 it('shows the complete fingerprint and optional explanation without granting trust', async () => {
   const { confirmed, approve } = await setup();
-  expect(view.querySelector('[data-testid="pairing-fingerprint"]')!.textContent).toBe(fingerprint);
+  expect(shownFingerprint()).toBe(fingerprint);
   expect(view.textContent).toContain('Studio');
   expect(view.textContent).not.toContain(t.pairingVerification.explanation);
   await click('pairing-fingerprint-details');
@@ -122,6 +132,23 @@ it('shows the complete fingerprint and optional explanation without granting tru
   expect(mocks.dismissTo).not.toHaveBeenCalled();
   await approve();
   expect(mocks.dismissTo).toHaveBeenCalledWith('/');
+  expect(pairing.busy).toBe(true);
+  expect(view.textContent).toContain(t.pairingVerification.paired);
+});
+it('stops asking for approval once the computer approved, even when the page is still open', async () => {
+  const { approve } = await setup();
+  await click('pairing-fingerprint-match');
+  expect(view.textContent).toContain(t.pairingVerification.waiting);
+  const spinner = '[role="progressbar"]';
+  expect(view.querySelector(spinner)).not.toBeNull();
+  await approve();
+  expect(mocks.dismissTo).toHaveBeenCalledTimes(1);
+  expect(view.textContent).toContain(t.pairingVerification.paired);
+  expect(view.textContent).not.toContain(t.pairingVerification.waiting);
+  expect(view.querySelector(spinner)).toBeNull();
+  expect(view.querySelector('[data-testid="pairing-fingerprint-cancel"]')).toBeNull();
+  await click('pairing-done');
+  expect(mocks.dismissTo).toHaveBeenCalledTimes(2);
 });
 it('refuses a mismatch without proceeding to device approval', async () => {
   const { confirmed } = await setup();
@@ -164,6 +191,24 @@ it('keeps the account list open after a successful single ceremony', async () =>
   await approve();
   expect(pairing.busy).toBe(false);
   expect(mocks.dismissTo).not.toHaveBeenCalled();
+});
+
+it('keeps the sheet open after approval when another link arrived during pairing', async () => {
+  let queued = false;
+  pairingOptions = { deferLeave: () => queued };
+  const { approve } = await setup();
+  await click('pairing-fingerprint-match');
+  queued = true;
+  await approve();
+  expect(pairing.busy).toBe(false);
+  expect(mocks.dismissTo).not.toHaveBeenCalled();
+
+  queued = false;
+  mocks.pairHost.mockResolvedValueOnce({ ok: true });
+  await act(async () => {
+    await pairing.pair('next link', 'deep_link');
+  });
+  expect(mocks.dismissTo).toHaveBeenCalledExactlyOnceWith('/');
 });
 
 it.each([false, true])(
@@ -235,7 +280,10 @@ it.each([false, true])(
     await act(async () => {
       await pairing.pair('new-link', 'paste');
     });
-    if (batch) act(() => pairing.finishSetup());
+    if (batch)
+      act(() => {
+        pairing.finishSetup();
+      });
     expect(history.state.routes.map((route) => route.name)).toEqual([
       '(tabs)',
       '(bot-creation)',
@@ -293,7 +341,7 @@ it('seeds the verified paired identity from the account computer appearance only
     'verified-host',
     ['verified-host'],
     undefined,
-    'connect-host:studio.connect.example',
+    'connect-host:registration',
   );
   expect(mocks.save.mock.invocationCallOrder.at(-1)).toBeLessThan(
     mocks.initialize.mock.invocationCallOrder.at(-1)!,
@@ -313,7 +361,9 @@ it('refuses an alternate registration of an already saved Host before opening a 
   mocks.getState.mockReturnValue({
     hosts: [{ hostId: 'already-saved', encryption: { hostKey: '11'.repeat(32) } }],
   });
-  const actual = await vi.importActual<typeof import('../src/host/pairing')>('../src/host/pairing');
+  const actual = await vi.importActual<typeof import('@botharness/host-client/pairing')>(
+    '@botharness/host-client/pairing',
+  );
   mocks.pairHost.mockImplementation(actual.pairHost);
   await act(async () => {
     expect(

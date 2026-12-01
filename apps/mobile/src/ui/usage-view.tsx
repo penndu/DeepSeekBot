@@ -1,8 +1,8 @@
 import { useMemo, useState } from 'react';
-import { Pressable, SectionList, View, type ViewInstance } from 'react-native';
+import { SectionList, View, type ViewInstance } from 'react-native';
 
-import type { RosterBot } from '../host/client';
-import { MethodRefused } from '../host/client';
+import type { RosterBot } from '@botharness/host-client/client';
+import { MethodRefused } from '@botharness/host-client/client';
 import {
   USAGE_SPLIT,
   usageIsPartial,
@@ -12,8 +12,9 @@ import {
   type OverviewMemory,
   type OverviewUsage,
   type UsagePeriod,
-} from '../host/usage';
-import type { MemoryActivityBot, UsageBot } from '../host/wire';
+} from '@botharness/host-client/usage';
+import type { MemoryActivityBot, UsageBot } from '@botharness/host-protocol/wire';
+import { Pressable } from './primitives/press';
 import { BotAvatar } from './bot-avatar';
 import { useDesignTheme } from './design/theme';
 import { chart } from './design/chart';
@@ -26,7 +27,7 @@ import { Text } from './primitives/text';
 import { DayBars } from './primitives/day-bars';
 import { dayLabel } from '../host/usage-days';
 import { tokenAmount, UsageBars, useLoaded, type Loaded } from './shell/usage-card';
-import { useStrings, t } from './strings';
+import { dateLocale, useStrings, t } from './strings';
 import { LoadingIndicator } from './primitives/loading-indicator';
 
 const AVATAR = 28;
@@ -97,7 +98,8 @@ function UsageSummary({
   extended: boolean;
 }) {
   const t = useStrings();
-  const usage = forPeriod(state, period).value;
+  const shown = forPeriod(state, period);
+  const usage = shown.value;
   const week = usage === undefined ? undefined : usageWeek(usage);
   const [picked, setPicked] = useState<number>();
   const days = usage === undefined ? undefined : usageChartDays(usage);
@@ -137,11 +139,13 @@ function UsageSummary({
         <View style={{ gap: space.x1 }}>
           <Text variant="meta" tone="muted">
             {usage === undefined
-              ? t.usageLoading
+              ? shown.status === 'failed'
+                ? t.usageUnavailable
+                : t.usageLoading
               : day !== undefined
                 ? day.end === undefined
-                  ? dayLabel(day.day)
-                  : `${dayLabel(day.day)} – ${dayLabel(day.end)}`
+                  ? dayLabel(day.day, dateLocale())
+                  : `${dayLabel(day.day, dateLocale())} – ${dayLabel(day.end, dateLocale())}`
                 : usage.start === usage.end
                   ? usage.end
                   : `${usage.start} – ${usage.end}`}
@@ -152,7 +156,9 @@ function UsageSummary({
               : day !== undefined
                 ? tokenAmount(day.tokens, day.partial === true)
                 : tokenAmount(week.total, week.partial)}
-            <Text tone="muted">{t.usageUnit}</Text>
+            <Text variant="support" tone="muted">
+              {t.usageUnit}
+            </Text>
           </Text>
         </View>
         {period !== 'today' && days !== undefined ? (
@@ -228,7 +234,7 @@ function UsageRow({
             onPress={row.retry}
             style={{ minHeight: theme.touch, justifyContent: 'center', alignSelf: 'flex-start' }}
           >
-            <Text tone="accent" strong>
+            <Text variant="label" tone="accent" strong>
               {t.tryAgain}
             </Text>
           </Pressable>

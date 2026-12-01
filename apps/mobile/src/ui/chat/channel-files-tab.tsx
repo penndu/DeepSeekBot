@@ -1,7 +1,7 @@
 import { useState, type ReactNode } from 'react';
 import { View } from 'react-native';
 
-import type { HostClient } from '../../host/client';
+import type { HostClient } from '@botharness/host-client/client';
 import { space } from '../design/tokens';
 import { LoadingIndicator } from '../primitives/loading-indicator';
 import { Segmented } from '../primitives/segmented';
@@ -43,7 +43,7 @@ export function ChannelFilesTab({
     list.status === 'opening' && !list.loaded ? (
       <LoadingIndicator />
     ) : list.status === 'ready' || list.loaded ? (
-      <Text testID={`channel-${segment}-empty`} tone="muted">
+      <Text variant="support" testID={`channel-${segment}-empty`} tone="muted">
         {media
           ? list.hasOlder
             ? t.channelFiles.mediaNoRecent

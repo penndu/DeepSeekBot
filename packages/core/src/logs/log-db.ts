@@ -47,7 +47,12 @@ export interface LogMigration {
 }
 
 export interface OpenLogDatabaseOptions {
+  readonly onEvidenceGap?: (
+    phase: 'open-failed' | 'write-failed' | 'read-failed' | 'primary-reset',
+    error: unknown,
+  ) => void;
   readonly dir: string;
+  readonly strictReads?: boolean;
   readonly now?: () => number;
 
   readonly maxRows?: number;
@@ -209,11 +214,17 @@ export function openLogDatabase(options: OpenLogDatabaseOptions): LogDatabase {
     );
   };
 
+  let openedBefore = false;
   const openOrRebuild = (): DatabaseSync => {
     if (options.readOnly === true) return openReadOnly();
     try {
-      if (!existsSync(path)) return rebuildEmpty();
+      if (!existsSync(path)) {
+        if (openedBefore)
+          evidenceGap('primary-reset', new LogDatabaseUnreadableError('logs.db disappeared'));
+        return rebuildEmpty();
+      }
       const database = new DatabaseSync(path);
+      let failure: unknown;
       try {
         database.exec('PRAGMA journal_mode = WAL;');
         const version = readVersion(database);
@@ -225,13 +236,32 @@ export function openLogDatabase(options: OpenLogDatabaseOptions): LogDatabase {
           ensureIndexes(database);
           return database;
         }
-      } catch {}
+      } catch (error) {
+        failure = error;
+      }
       database.close();
-    } catch {}
+      evidenceGap(
+        'open-failed',
+        failure ?? new LogDatabaseUnreadableError('logs.db schema cannot be retained'),
+      );
+    } catch (error) {
+      evidenceGap('open-failed', error);
+    }
+    evidenceGap('primary-reset', new LogDatabaseUnreadableError('logs.db reset attempted'));
     return rebuildEmpty();
   };
 
+  function evidenceGap(
+    phase: 'open-failed' | 'write-failed' | 'read-failed' | 'primary-reset',
+    error: unknown,
+  ): void {
+    try {
+      options.onEvidenceGap?.(phase, error);
+    } catch {}
+  }
+
   let database = openOrRebuild();
+  openedBefore = true;
 
   const swap = (next: DatabaseSync): void => {
     try {
@@ -266,7 +296,9 @@ export function openLogDatabase(options: OpenLogDatabaseOptions): LogDatabase {
     database.prepare('DELETE FROM log_entries WHERE ts < ?').run(at - maxAgeMs);
     database
       .prepare(
-        'DELETE FROM log_entries WHERE id NOT IN (SELECT id FROM log_entries ORDER BY id DESC LIMIT ?)',
+        maxRows > 0
+          ? 'DELETE FROM log_entries WHERE id <= (SELECT id FROM log_entries ORDER BY id DESC LIMIT 1 OFFSET ?)'
+          : 'DELETE FROM log_entries WHERE id NOT IN (SELECT id FROM log_entries ORDER BY id DESC LIMIT ?)',
       )
       .run(maxRows);
   };
@@ -293,7 +325,8 @@ export function openLogDatabase(options: OpenLogDatabaseOptions): LogDatabase {
       try {
         if (!existsSync(path)) swap(openOrRebuild());
         writeRow(entry);
-      } catch {
+      } catch (error) {
+        evidenceGap('write-failed', error);
         swap(openOrRebuild());
         writeRow(entry);
       }
@@ -304,7 +337,8 @@ export function openLogDatabase(options: OpenLogDatabaseOptions): LogDatabase {
       try {
         if (!existsSync(path)) swap(openOrRebuild());
         writeRows(entries);
-      } catch {
+      } catch (error) {
+        evidenceGap('write-failed', error);
         swap(openOrRebuild());
         writeRows(entries);
       }
@@ -390,6 +424,8 @@ export function openLogDatabase(options: OpenLogDatabaseOptions): LogDatabase {
         ...(row.payload === null ? {} : { payload: row.payload }),
       }));
     } catch (error) {
+      evidenceGap('read-failed', error);
+      if (options.strictReads === true) throw error;
       if (options.readOnly === true)
         throw new LogDatabaseUnreadableError('logs.db entries are unreadable', { cause: error });
       return [];

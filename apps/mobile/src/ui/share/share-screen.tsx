@@ -9,13 +9,14 @@ import { useHostLook } from '../../host/native-host-look';
 import { hostDraftKey } from '../../host/source-drafts';
 import { ConversationRow } from '../chat/conversation-row';
 import { conversations, type Conversation } from '../chat/conversations';
+import { clampScaledIconSize } from '../design/scaled-icon-size';
 import { useDesignTheme } from '../design/theme';
 import { radius, space } from '../design/tokens';
 import { Button } from '../primitives/button';
 import { SheetHeader } from '../primitives/sheet-header';
 import { Text } from '../primitives/text';
 import { useMounted } from '../mounted';
-import { recordFeature } from '../../telemetry/features';
+import { recordFeature } from '@botharness/host-client/telemetry/features';
 import { FileIcon } from '../shell/icons';
 import { conversationHref } from '../shell/open-conversation';
 import { useStrings } from '../strings';
@@ -101,7 +102,9 @@ export default function ShareScreen() {
               {incoming.isResolving ? (
                 <LoadingIndicator />
               ) : empty ? (
-                <Text tone="muted">{t.share.nothing}</Text>
+                <Text variant="support" tone="muted">
+                  {t.share.nothing}
+                </Text>
               ) : (
                 <>
                   {share.text !== '' && <Text numberOfLines={4}>{share.text}</Text>}
@@ -138,7 +141,14 @@ export default function ShareScreen() {
                               backgroundColor: theme.layer.raised.inset,
                             }}
                           >
-                            <FileIcon color={theme.color.muted} size={theme.type.title.line} />
+                            <FileIcon
+                              color={theme.color.muted}
+                              size={clampScaledIconSize(
+                                theme.type.title.line,
+                                theme.fontScale,
+                                thumb - space.x3 * 2,
+                              )}
+                            />
                             <Text variant="meta" numberOfLines={2} style={{ flexShrink: 1 }}>
                               {file.name}
                             </Text>
@@ -160,7 +170,9 @@ export default function ShareScreen() {
         ListEmptyComponent={
           saved === null ? (
             <View style={{ paddingHorizontal: space.x5, gap: space.x4 }}>
-              <Text tone="muted">{t.share.pairFirst}</Text>
+              <Text variant="support" tone="muted">
+                {t.share.pairFirst}
+              </Text>
               <Button
                 label={t.pairTitle}
                 tone="primary"

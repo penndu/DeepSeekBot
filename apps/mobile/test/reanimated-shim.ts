@@ -13,15 +13,18 @@ const FlatList = (props: {
   ListHeaderComponent?: ReactNode;
   ListFooterComponent?: ReactNode;
   ListEmptyComponent?: ReactNode;
+  testID?: string;
   contentInset?: { bottom?: number };
   keyboardDismissMode?: string;
+  keyboardShouldPersistTaps?: string;
 }) =>
   createElement(
     'div',
     {
-      'data-testid': 'chat-list',
+      'data-testid': props.testID ?? 'chat-list',
       'data-inset-bottom': props.contentInset?.bottom,
       'data-dismiss': props.keyboardDismissMode,
+      'data-persist-taps': props.keyboardShouldPersistTaps,
     },
     props.ListHeaderComponent ?? null,
     props.data.length === 0 ? (props.ListEmptyComponent ?? null) : null,
@@ -86,6 +89,7 @@ export const Easing = {
   out: (curve: unknown) => curve,
   in: (curve: unknown) => curve,
   bezier: () => (t: number) => t,
+  bezierFn: () => (t: number) => t,
   quad: (t: number) => t * t,
 };
 export class Keyframe {
@@ -110,3 +114,5 @@ export function useComposedEventHandler(handlers: unknown[]) {
     ]),
   );
 }
+export const withSequence = <T>(...values: T[]) => values.at(-1);
+export const withDelay = <T>(_delay: number, value: T) => value;

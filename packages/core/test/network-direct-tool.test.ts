@@ -1,6 +1,7 @@
+import { OWNER_HUMAN_CONTEXT } from '../src/humans/context.js';
 import { expect, it } from 'vitest';
 import { createCore } from '../src/plugin.js';
-import { createDshBotAgentAdapter } from '../src/runtime/dsh-bot-agent-adapter.js';
+import { createDshBotAgentAdapter } from '../src/agent-adapter.js';
 import type { NetworkBotMessage } from '../src/runtime/bot-network.js';
 import { FakeAgentHost } from './dsh-agent-host-fixture.js';
 import { createTempRoot } from './helpers.js';
@@ -90,8 +91,8 @@ it('requires an owned admitted Source Event for a model-free remote Bot send', a
   try {
     for (const slug of ['caller', 'foreign']) {
       core.registry.create({ slug, displayName: slug });
-      const dm = core.channels.getOrCreateDm(slug, slug)!;
-      await core.channels.appendMessage(dm.id, {
+      const dm = core.channels.getOrCreateDm(OWNER_HUMAN_CONTEXT, slug, slug)!;
+      await core.channels.appendMessage(OWNER_HUMAN_CONTEXT, dm.id, {
         id: 'human-start',
         at: new Date().toISOString(),
         author: { kind: 'human' },
@@ -128,7 +129,15 @@ it('requires an owned admitted Source Event for a model-free remote Bot send', a
     expect(core.runtime.botContacts?.('caller', { botId: 'remote:remote:ios' }).contacts).toEqual(
       [],
     );
-    expect(host.sessions).toHaveLength(0);
+    expect(host.createOptions).toHaveLength(3);
+    const sessions = host.sessions.map((session) => session.id);
+    expect(new Set(sessions).size).toBe(3);
+    expect(sessions.every((id) => id.startsWith('direct-'))).toBe(true);
+    expect(host.disposed).toEqual(sessions);
+    for (const id of sessions) {
+      expect(host.scopes.get(id)?.tools.map((tool) => tool.name)).toContain('bot_send_message');
+    }
+    expect(host.received.size).toBe(0);
   } finally {
     await core.runtime.close();
     core.operationalDatabase.close();

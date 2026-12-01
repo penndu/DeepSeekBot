@@ -1,34 +1,48 @@
 import type { NativeStackHeaderProps } from 'expo-router/native-stack';
+import { createContext, useContext } from 'react';
 import { Platform, View } from 'react-native';
 
 import { useDesignTheme } from '../design/theme';
 import { space } from '../design/tokens';
 import { DrawerHeader, type DrawerHeaderProps } from './drawer-header';
+import { sheetFill } from './sheet-backdrop';
+import { SystemSheet } from './system-sheet';
 
-export function SheetHeader(props: DrawerHeaderProps) {
+export const SheetFramed = createContext(false);
+
+export function SheetHeader({ fill, ...props }: DrawerHeaderProps & { fill?: string }) {
   const theme = useDesignTheme();
+  const framed = useContext(SheetFramed);
+  const system = useContext(SystemSheet);
   return (
     <View
       testID="sheet-header"
       collapsable={false}
       style={{
         paddingHorizontal: space.x5,
-        paddingTop: Platform.OS === 'ios' ? space.x4 : space.x3,
+        paddingTop: framed ? 0 : Platform.OS === 'ios' ? space.x4 : space.x3,
         paddingBottom: space.x3,
-        backgroundColor: theme.overlay.fill,
+        backgroundColor: fill ?? (system ? undefined : theme.overlay.fill),
       }}
     >
-      <DrawerHeader titleLines={1} {...props} />
+      <DrawerHeader
+        {...(Platform.OS === 'android' && theme.largeText ? {} : { titleLines: 1 })}
+        {...props}
+      />
     </View>
   );
 }
 
 export function sheetStackHeader(close: () => void) {
   return function SheetStackHeader({ navigation, options, route }: NativeStackHeaderProps) {
+    const theme = useDesignTheme();
     const root = navigation.getState().routes[0]?.key === route.key;
+    const trailing = options.headerRight?.({ canGoBack: !root });
     return (
       <SheetHeader
+        fill={sheetFill(theme)}
         title={typeof options.title === 'string' ? options.title : route.name}
+        {...(trailing === undefined || trailing === null ? {} : { trailing })}
         {...(!root
           ? { onBack: () => navigation.goBack() }
           : Platform.OS === 'ios'

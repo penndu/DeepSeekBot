@@ -1,4 +1,7 @@
+import { botOwner } from '../team-policy/bot-access.js';
 import { createHash } from 'node:crypto';
+import type { NetworkBotContact } from '../devices/bot-network-port.js';
+export type { NetworkBotContact } from '../devices/bot-network-port.js';
 
 import type { PersonaBotRegistry } from '../bots/registry.js';
 import type { PersonaBotRecord } from '../bots/persona-bot.js';
@@ -23,17 +26,6 @@ export interface BotContact {
   botSlug?: string;
   device?: { model: string | null; platform: string | null };
   capabilities?: string[];
-}
-
-export interface NetworkBotContact {
-  membership?: import('../channels/channel.js').BotNetworkMembership;
-  hostKey?: string;
-  hostId: string;
-  botSlug: string;
-  displayName: string;
-  description?: string;
-  device: { model: string | null; platform: string | null };
-  capabilities: readonly string[];
 }
 
 export function networkBotId(hostId: string, botSlug: string): string {
@@ -97,7 +89,12 @@ export function discoverBotContacts(
   ownerBotId: string,
   input: BotContactQuery = {},
   networkContacts: readonly NetworkBotContact[] = [],
+  reachable?: (bot: PersonaBotRecord) => boolean,
 ): BotContactPage {
+  const owner = registry.get(ownerBotId);
+  const visible = (bot: PersonaBotRecord) =>
+    owner !== undefined && (reachable ? reachable(bot) : botOwner(bot) === botOwner(owner));
+  if (owner && botOwner(owner) !== 'local-human') networkContacts = [];
   if (input.botId !== undefined) {
     if (input.query !== undefined || input.cursor !== undefined || input.limit !== undefined)
       throw new Error('list_bot_contacts: bot_id detail cannot be combined with page arguments');
@@ -107,6 +104,11 @@ export function discoverBotContacts(
     if (remote !== undefined)
       return { outputLimit: BOT_CONTACT_OUTPUT_LIMIT, contacts: [projectNetwork(remote, 1_000)] };
     const bot = registry.get(input.botId);
+    if (
+      (bot !== undefined && !visible(bot)) ||
+      (owner && botOwner(owner) !== 'local-human' && bot === undefined)
+    )
+      throw new Error('bot-not-found');
     if (bot === undefined || bot.slug === ownerBotId || bot.paused === true)
       throw new Error('list_bot_contacts: bot_id must identify an active colleague');
     return { outputLimit: BOT_CONTACT_OUTPUT_LIMIT, contacts: [project(bot, 1_000)] };
@@ -143,6 +145,7 @@ export function discoverBotContacts(
   }
   const local = registry
     .list()
+    .filter(visible)
     .filter((bot) => bot.slug !== ownerBotId && bot.paused !== true)
     .filter(
       (bot) =>

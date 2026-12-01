@@ -1,6 +1,8 @@
+import { defineSchemaPlan } from '../src/database/schema.js';
+import { OWNER_HUMAN_CONTEXT } from '../src/humans/context.js';
 import { createHash } from 'node:crypto';
 import { createServer } from 'node:http';
-import { runBotCreateCli } from '../src/bots/bot-create-cli.js';
+import { runBotCreateCli } from '../src/cli/bot-create-cli.js';
 import { BOT_HARNESS_SCHEMA_PLAN } from '../src/database/schema-plan.js';
 import {
   existsSync,
@@ -23,10 +25,8 @@ import {
   withOperationalBackup,
 } from '../src/database/owner.js';
 import {
-  exportProfileBackup,
   inspectProfileBackup,
   profileBackupPreview,
-  restoreProfileBackup,
   type ProfileBackupSource,
 } from '../src/portability/package.js';
 import { physicalDirectory } from '../src/portability/files.js';
@@ -35,7 +35,13 @@ import type { ModelCatalog } from '../src/models/catalog.js';
 import { selectAssignmentRoute, type ModelRoute } from '../src/models/presets.js';
 import { createModelRouteReadiness } from '../src/models/readiness.js';
 import type { MessagingProvider } from '../src/messaging/provider.js';
-import { createProfileBackupHttp, PROFILE_BACKUP_PATH } from '../src/portability/http.js';
+import { PROFILE_BACKUP_PATH } from '../src/portability/http.js';
+import {
+  createProfileBackupHttp,
+  exportProfileBackup,
+  restoreProfileBackup,
+} from '../src/features/profile-storage/backup.js';
+import { requestListener } from './async-listener.js';
 
 const roots: string[] = [];
 const cores: BotHarnessCore[] = [];
@@ -77,32 +83,34 @@ function source(core: BotHarnessCore): ProfileBackupSource {
 it('runs online preview, download and inspection through the CLI and the same Profile Backup owner', async () => {
   const core = mount();
   const handler = createProfileBackupHttp(source(core), root(), core.profileRecovery, catalog);
-  const server = createServer(async (request, response) => {
-    const url = new URL(request.url ?? '/', 'http://localhost');
-    if (url.pathname === '/') {
-      if (url.searchParams.get('token') !== 'synthetic-private-token') {
+  const server = createServer(
+    requestListener(async (request, response) => {
+      const url = new URL(request.url ?? '/', 'http://localhost');
+      if (url.pathname === '/') {
+        if (url.searchParams.get('token') !== 'synthetic-private-token') {
+          response.writeHead(401).end();
+          return;
+        }
+        response.setHeader('set-cookie', 'authority=synthetic; HttpOnly');
+        response.writeHead(302, { location: '/' }).end();
+        return;
+      }
+      if (request.headers.cookie !== 'authority=synthetic') {
         response.writeHead(401).end();
         return;
       }
-      response.setHeader('set-cookie', 'authority=synthetic; HttpOnly');
-      response.writeHead(302, { location: '/' }).end();
-      return;
-    }
-    if (request.headers.cookie !== 'authority=synthetic') {
-      response.writeHead(401).end();
-      return;
-    }
-    const chunks: Buffer[] = [];
-    for await (const chunk of request) chunks.push(Buffer.from(chunk));
-    const reply = await handler(
-      new Request(url, {
-        method: request.method ?? 'GET',
-        ...(request.method === 'POST' ? { body: new Uint8Array(Buffer.concat(chunks)) } : {}),
-      }),
-    );
-    response.writeHead(reply.status, Object.fromEntries(reply.headers));
-    response.end(Buffer.from(await reply.arrayBuffer()));
-  });
+      const chunks: Buffer[] = [];
+      for await (const chunk of request) chunks.push(Buffer.from(chunk));
+      const reply = await handler(
+        new Request(url, {
+          method: request.method ?? 'GET',
+          ...(request.method === 'POST' ? { body: new Uint8Array(Buffer.concat(chunks)) } : {}),
+        }),
+      );
+      response.writeHead(reply.status, Object.fromEntries(reply.headers));
+      response.end(Buffer.from(await reply.arrayBuffer()));
+    }),
+  );
   await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
   try {
     const address = server.address();
@@ -137,18 +145,26 @@ it('runs online preview, download and inspection through the CLI and the same Pr
     }
     expect((await invoke(['profile-backup-recovery'])).value).toMatchObject({ restored: false });
     expect(preview.code).toBe(0);
-    expect(preview.value).toMatchObject({ bots: 0, token: expect.any(String) });
+    expect(preview.value).toMatchObject({ bots: 0, confirmation: null });
+    expect(preview.value).not.toHaveProperty('token');
+    const confirmation = join(root(), 'confirmation.json');
+    const saved = await invoke(['profile-backup-preview', '--out', confirmation]);
+    expect(saved.value).toMatchObject({ bots: 0, confirmation: { path: confirmation } });
+    expect(saved.value).not.toHaveProperty('token');
     const path = join(root(), 'download.botharness-backup');
     const unwritable = await invoke(
       ['profile-backup-export', '--out', join(root(), 'missing', 'backup'), '--confirmation-stdin'],
-      JSON.stringify(preview.value),
+      readFileSync(confirmation, 'utf8'),
     );
     expect(unwritable.code).not.toBe(0);
     expect(unwritable.value).toMatchObject({ error: { code: 'backup-io-failed' } });
-    const downloaded = await invoke(
-      ['profile-backup-export', '--out', path, '--confirmation-stdin'],
-      JSON.stringify(preview.value),
-    );
+    const downloaded = await invoke([
+      'profile-backup-export',
+      '--out',
+      path,
+      '--confirmation-file',
+      confirmation,
+    ]);
     expect(downloaded.code).toBe(0);
     expect(downloaded.value).toMatchObject({ bytes: readFileSync(path).length });
     const inspected = await invoke(['profile-backup-inspect', '--file', path]);
@@ -268,12 +284,9 @@ it('delegates an older operational Schema Generation to the existing staged migr
   const core = mount();
   const older = mountOperationalDatabase({
     dshHome: root(),
-    schemaPlan: {
-      targetGeneration: 105,
-      migrations: BOT_HARNESS_SCHEMA_PLAN.migrations.filter(
-        (migration) => migration.generation <= 105,
-      ),
-    },
+    schemaPlan: defineSchemaPlan(
+      BOT_HARNESS_SCHEMA_PLAN.migrations.filter((migration) => migration.generation <= 105),
+    ),
   });
   try {
     expect(older.mode).toBe('ready');
@@ -373,14 +386,17 @@ async function scene() {
   const erased = core.deletions.preview('deleted-erased');
   expect(erased.eraseAvailable).toBe(true);
   await core.deletions.confirm(erased.slug, erased.token, true);
-  const channel = core.channels.createGroup({ name: 'Synthetic history', members: [] });
+  const channel = core.channels.createGroup(OWNER_HUMAN_CONTEXT, {
+    name: 'Synthetic history',
+    members: [],
+  });
   const file = await core.attachments.upload({
     name: 'editable.txt',
     data: (async function* () {
       yield Buffer.from('original');
     })(),
   });
-  await core.channels.appendMessage(channel.id, {
+  await core.channels.appendMessage(OWNER_HUMAN_CONTEXT, channel.id, {
     id: 'kept',
     at: '2026-10-08T00:00:00Z',
     body: 'Sensitive synthetic history',
@@ -388,7 +404,7 @@ async function scene() {
     attachments: [file],
   });
   writeFileSync(core.attachments.fileTarget(file.fileId!).path, 'current editable bytes');
-  await core.channels.appendMessage(channel.id, {
+  await core.channels.appendMessage(OWNER_HUMAN_CONTEXT, channel.id, {
     id: 'purged',
     at: '2026-10-08T00:00:01Z',
     body: 'Synthetic erased body',
@@ -396,10 +412,17 @@ async function scene() {
   });
   core.channels.deleteGroup(channel.id);
   const selected = core.contentPurge
-    .sources(channel.id)
+    .sources(OWNER_HUMAN_CONTEXT, channel.id)
     .sources.find((item) => item.messageId === 'purged')!;
-  const preview = core.contentPurge.preview(channel.id, [selected.sourceEventId]);
-  core.contentPurge.confirm(channel.id, [selected.sourceEventId], preview.token);
+  const preview = core.contentPurge.preview(OWNER_HUMAN_CONTEXT, channel.id, [
+    selected.sourceEventId,
+  ]);
+  core.contentPurge.confirm(
+    OWNER_HUMAN_CONTEXT,
+    channel.id,
+    [selected.sourceEventId],
+    preview.token,
+  );
   return { core, home, custom, file, channel };
 }
 
@@ -516,12 +539,19 @@ it('preserves independent model snapshots, Assignment choices and template revis
   expect(editedTemplate?.revision).toBe(2);
   const customized = core.registry.get('customized')!.modelPlan!;
   const applied = core.registry.get('applied')!.modelPlan!;
-  expect(customized).toMatchObject({ revision: 3, sourcePresetId: '', assignmentDefault: route });
+  expect(customized).toMatchObject({
+    revision: 3,
+    sourcePresetId: template.id,
+    orchestrator: reasoning,
+    assignmentDefault: route,
+    overrides: ['main', 'sub'],
+  });
   expect(applied).toMatchObject({
     revision: 1,
     sourcePresetId: template.id,
-    sourcePresetName: template.name,
-    assignmentDefault: reasoning,
+    sourcePresetName: 'Edited after applying',
+    orchestrator: { ...route, model: 'template-only-model' },
+    assignmentDefault: route,
   });
   const credential = 'SYNTHETIC-EXCLUDED-PROFILE-CREDENTIAL';
   writeFileSync(join(home, '.credentials.yaml'), 'deepseek: ' + credential);
@@ -566,7 +596,7 @@ it('preserves independent model snapshots, Assignment choices and template revis
   restored.profileRecovery.activate('customized', true);
   const readiness = createModelRouteReadiness(restored.registry, targetCatalog);
   expect(selectAssignmentRoute(restoredCustomized)).toEqual(route);
-  expect(selectAssignmentRoute(restoredApplied)).toEqual(reasoning);
+  expect(selectAssignmentRoute(restoredApplied)).toEqual(route);
   const selected = selectAssignmentRoute(restoredCustomized, {
     provider: reasoning.provider,
     model: reasoning.model,
@@ -597,8 +627,14 @@ it('preserves independent model snapshots, Assignment choices and template revis
   restored.operationalDatabase.close();
   restored = mount(destination);
   expect(restored.modelPresets.get(template.id)?.revision).toBe(3);
-  expect(restored.registry.get('customized')?.modelPlan).toEqual(customized);
-  expect(restored.registry.get('applied')?.modelPlan).toEqual(applied);
+  expect(restored.registry.get('customized')?.modelPlan).toEqual({
+    ...customized,
+    sourcePresetName: 'Target-local template edit',
+  });
+  expect(restored.registry.get('applied')?.modelPlan).toMatchObject({
+    sourcePresetName: 'Target-local template edit',
+    orchestrator: route,
+  });
   expect(() => restored.profileRecovery.requireExecution('customized')).not.toThrow();
   expect(() => restored.profileRecovery.requireExecution('applied')).toThrow();
 });

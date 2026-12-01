@@ -1,6 +1,7 @@
 import { useState, type ReactNode } from 'react';
+import { Pressable } from '../primitives/press';
 import { ResourceImage as Image } from '../primitives/resource-image';
-import { Modal, Pressable, useWindowDimensions, View } from 'react-native';
+import { Modal, useWindowDimensions, View } from 'react-native';
 import { Gesture, GestureDetector, GestureHandlerRootView } from 'react-native-gesture-handler';
 import Animated, {
   Easing,
@@ -13,7 +14,7 @@ import Animated, {
 } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
-import type { MessageAttachment } from '../../host/conversation';
+import type { MessageAttachment } from '@botharness/host-client/conversation';
 import { decelerateCurve, spring } from '../design/motion';
 import { radius, space } from '../design/tokens';
 import { useDesignTheme } from '../design/theme';

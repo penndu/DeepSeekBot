@@ -1,11 +1,13 @@
 import type { ReactElement } from 'react';
-import type { RosterBot, RosterView } from '../../../../apps/mobile/src/host/client.js';
+import type { RosterBot, RosterView } from '@botharness/host-client/client';
 import { isAvatarAppearance } from '../../../core/src/bots/avatar-appearance.js';
 import { PersonaBotAvatar } from './avatar.js';
 import { GroupChannelIcon, type GroupAvatarBot } from './group-avatar-stack.js';
 import type { BotHarnessTranslate } from './locale.js';
 import type { RemoteConversationTarget } from './remote-hosts.js';
 import type { RemoteBotActivity } from './remote-host-activity.js';
+import { remoteHumanDmChannels } from './environment-channels.js';
+import { ChannelSidebarIcon } from './channel-sidebar-icon.js';
 
 function avatarBot(bot: RosterBot, avatars: ReadonlyMap<string, string>): GroupAvatarBot {
   const avatar = bot.avatarUrl === undefined ? undefined : avatars.get(bot.avatarUrl);
@@ -23,6 +25,7 @@ export function RemoteAvatar({
   avatars,
   target,
   size,
+  squareBackdrop,
   activity,
   t,
 }: {
@@ -30,10 +33,17 @@ export function RemoteAvatar({
   avatars: ReadonlyMap<string, string>;
   target: Pick<RemoteConversationTarget, 'botSlug' | 'channelId' | 'title'>;
   size: number;
+  squareBackdrop?: boolean | undefined;
   activity?: RemoteBotActivity | undefined;
   t: BotHarnessTranslate;
 }): ReactElement | null {
   if (target.channelId !== undefined) {
+    if (remoteHumanDmChannels(roster).some((channel) => channel.id === target.channelId))
+      return (
+        <span className="bh-channel-slot" aria-hidden="true">
+          <ChannelSidebarIcon name="user" size={18} />
+        </span>
+      );
     const channel = roster?.channels.find((entry) => entry.id === target.channelId);
     if (channel === undefined) return null;
     return (
@@ -61,6 +71,7 @@ export function RemoteAvatar({
       appearance={portrait?.appearance}
       avatarSeed={portrait?.avatarSeed}
       size={size}
+      squareBackdrop={squareBackdrop}
       state={activity?.state}
       activity={activity?.activity}
       indicator={activity !== undefined}

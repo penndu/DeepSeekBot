@@ -1,3 +1,4 @@
+import { createBrowserUuid } from '@botharness/host-protocol/browser-uuid';
 import {
   genuiDocumentIdentity,
   initialGenuiDocumentState,
@@ -7,7 +8,8 @@ import {
   type GenuiDocumentReply,
 } from '../../../core/src/channels/genui-document.js';
 import type { BridgeActions } from './actions.js';
-import { PrivateViewController } from './genui-view.js';
+import { PrivateViewController } from '@botharness/host-client/shared/genui-view';
+import type { PurgedPlacement } from '../../../core/src/purge/contracts.js';
 
 export type GenuiDocumentActions = Pick<
   BridgeActions,
@@ -15,6 +17,21 @@ export type GenuiDocumentActions = Pick<
 >;
 
 const retained = new WeakMap<GenuiDocumentActions, Map<string, GenuiDocumentView>>();
+
+export function purgeGenuiDocumentViews(
+  actions: GenuiDocumentActions,
+  placements: readonly PurgedPlacement[],
+): void {
+  const cache = retained.get(actions);
+  if (!cache) return;
+  for (const [key, view] of cache)
+    if (
+      placements.some((placement) => view.matchesMessage(placement.channelId, placement.messageId))
+    ) {
+      cache.delete(key);
+      view.revoke();
+    }
+}
 
 export function getGenuiDocumentView(
   document: GenuiDocument,
@@ -39,7 +56,7 @@ export function getGenuiDocumentView(
 }
 
 export class GenuiDocumentView extends PrivateViewController<GenuiDocumentState> {
-  readonly scopeId = crypto.randomUUID();
+  readonly scopeId = createBrowserUuid();
   constructor(
     readonly document: GenuiDocument,
     private documentChannelId: string,
@@ -91,7 +108,7 @@ export class GenuiDocumentView extends PrivateViewController<GenuiDocumentState>
     const attempt =
       previous?.payload === payload
         ? previous
-        : { payload, id: `human-${crypto.randomUUID()}`, sent: false };
+        : { payload, id: `human-${createBrowserUuid()}`, sent: false };
     this.attempts[intent] = attempt;
     if (attempt.sent) return;
     this.setSendStatus('sending');

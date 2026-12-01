@@ -1,18 +1,56 @@
 import { Logger, type Context, type Message } from '@deepseek-ai/cordis';
-import { existsSync } from 'node:fs';
 import { join } from 'node:path';
 
-import { writeZip } from '../bots/zip-archive.js';
 import {
-  LOG_DB_FILENAME,
   LOG_DETAIL_MAX_CHARS,
   openLogDatabase,
   type LogDatabase,
-  type LogEntry,
   type LogEntryInput,
 } from '../logs/log-db.js';
 import { scrubHomePaths } from '../telemetry/exceptions.js';
-import { createDiagnosticRedactor } from './redaction.js';
+import { BUG_REPORT_PATH, createBugReportHttp } from './bug-report.js';
+import { createLogHealth, type LogHealth, type LogHealthSnapshot } from './log-health.js';
+import {
+  CLIENT_PLUGIN,
+  DIAGNOSTIC_LOG_LIMITS,
+  DiagnosticLogError,
+  HOST_PLUGIN,
+  record,
+  type DiagnosticFieldValue,
+} from './diagnostic-log-contract.js';
+import {
+  buildDiagnosticExport,
+  diagnosticExportSummary,
+  listDiagnosticLogs,
+  type DiagnosticLogEnvironment,
+  type DiagnosticLogList,
+} from './diagnostic-log-reader.js';
+
+export {
+  DIAGNOSTIC_LOG_FORMAT,
+  DIAGNOSTIC_LOG_LIMITS,
+  DIAGNOSTIC_LOG_VERSION,
+  DiagnosticLogError,
+  type DiagnosticFieldValue,
+  type DiagnosticLogErrorCode,
+} from './diagnostic-log-contract.js';
+export {
+  availableDiagnosticRows,
+  buildDiagnosticExport,
+  diagnosticCompleteness,
+  diagnosticExportSummary,
+  diagnosticLogArchive,
+  diagnosticLogFiles,
+  diagnosticLogRows,
+  diagnosticLogView,
+  exportDiagnosticLogOffline,
+  listDiagnosticLogs,
+  readDiagnosticLogOffline,
+  type DiagnosticLogArchiveOptions,
+  type DiagnosticLogEnvironment,
+  type DiagnosticLogList,
+  type DiagnosticLogView,
+} from './diagnostic-log-reader.js';
 
 export const CLIENT_LOG_PATH = '/api/botharness/client-log';
 export const DIAGNOSTIC_LOGS_PATH = '/api/botharness/diagnostic-logs';
@@ -23,9 +61,6 @@ const DIAGNOSTIC_LOG_ROUTES = [
   [DIAGNOSTIC_LOGS_PATH, ['GET']],
   [DIAGNOSTIC_LOGS_EXPORT_PATH, ['GET']],
 ] as const;
-
-export const DIAGNOSTIC_LOG_FORMAT = 'deepseekbot-diagnostic-logs';
-export const DIAGNOSTIC_LOG_VERSION = 1;
 
 export const CLIENT_LOG_CATEGORIES = [
   'action',
@@ -40,30 +75,9 @@ export type ClientLogCategory = (typeof CLIENT_LOG_CATEGORIES)[number];
 export const CLIENT_LOG_LEVELS = ['debug', 'info', 'warn', 'error'] as const;
 export type ClientLogLevel = (typeof CLIENT_LOG_LEVELS)[number];
 
-export const DIAGNOSTIC_LOG_LIMITS = {
-  bodyBytes: 64 * 1024,
-  entriesPerBatch: 200,
-  clockSkewMs: 24 * 60 * 60 * 1000,
-  fieldsPerEntry: 24,
-  fieldText: 300,
-  hostText: 1000,
-  entriesPerMinute: 600,
-  hostEntriesPerMinute: 300,
-  eventEntriesPerMinute: 600,
-  listDefault: 300,
-  listMax: 1000,
-  exportDefaultHours: 24,
-  exportMaxHours: 7 * 24,
-  exportMaxRows: 50_000,
-} as const;
-
 const CODE = /^[a-z0-9][a-z0-9._-]{0,63}$/u;
 const KEY = /^[A-Za-z][\w.-]{0,47}$/u;
 const SESSION = /^[A-Za-z0-9-]{8,64}$/u;
-const CLIENT_PLUGIN = 'client';
-const HOST_PLUGIN = 'host';
-
-export type DiagnosticFieldValue = string | number | boolean | null;
 
 export interface ClientLogEntry {
   ts: number;
@@ -78,29 +92,6 @@ export interface ClientLogBatch {
   session: string;
   dropped: number;
   entries: ClientLogEntry[];
-}
-
-export type DiagnosticLogErrorCode =
-  | 'invalid-report'
-  | 'report-too-large'
-  | 'rate-limited'
-  | 'persistence-unavailable'
-  | 'invalid-input';
-
-export class DiagnosticLogError extends Error {
-  constructor(
-    readonly code: DiagnosticLogErrorCode,
-    message: string,
-  ) {
-    super(message);
-    this.name = 'DiagnosticLogError';
-  }
-}
-
-function record(value: unknown): Record<string, unknown> | undefined {
-  return typeof value === 'object' && value !== null && !Array.isArray(value)
-    ? (value as Record<string, unknown>)
-    : undefined;
 }
 
 function cleanText(value: string, max: number): string {
@@ -212,7 +203,12 @@ function minuteBudget(perMinute: number, now: () => number) {
 
 export function createDiagnosticLogWriter(
   database: Pick<LogDatabase, 'writeMany'>,
-  options: { flushMs?: number; maxPending?: number; onError?: (error: unknown) => void } = {},
+  options: {
+    flushMs?: number;
+    maxPending?: number;
+    onError?: (error: unknown) => void;
+    health?: LogHealth;
+  } = {},
 ) {
   const flushMs = options.flushMs ?? 1000;
   const maxPending = options.maxPending ?? 2000;
@@ -224,8 +220,10 @@ export function createDiagnosticLogWriter(
     timer = undefined;
     if (pending.length === 0 && overflow === 0) return;
     const rows = pending;
+    const attemptedEvents = rows.length;
     pending = [];
     if (overflow > 0) {
+      options.health?.loss('queue-loss', overflow);
       rows.push({
         plugin: HOST_PLUGIN,
         owner: 'profile-shared',
@@ -237,7 +235,9 @@ export function createDiagnosticLogWriter(
     }
     try {
       database.writeMany(rows);
+      options.health?.success();
     } catch (error) {
+      options.health?.failure('write-failed', error, attemptedEvents);
       options.onError?.(error);
     }
   };
@@ -263,13 +263,23 @@ const EVENT_TROUBLE =
 
 export type DiagnosticEventFields = Record<string, string | number | boolean | null | undefined>;
 
+interface DiagnosticEventOptions {
+  bot?: string;
+  level?: 'info' | 'warn';
+  includeInErrors?: true;
+}
+
 export interface DiagnosticEvents {
   record(
     source: string,
     phase: string,
     fields: DiagnosticEventFields,
-    options?: { bot?: string; level?: 'info' | 'warn' },
+    options?: DiagnosticEventOptions,
   ): void;
+}
+
+export interface MountedDiagnosticLog extends DiagnosticEvents {
+  list(query: { filter: string; since: number; limit: number }): DiagnosticLogList | undefined;
 }
 
 function eventLevel(phase: string, fields: Record<string, DiagnosticFieldValue>): 'info' | 'warn' {
@@ -283,7 +293,7 @@ export function diagnosticEventRow(
   source: string,
   phase: string,
   fields: DiagnosticEventFields,
-  options: { bot?: string; level?: 'info' | 'warn'; ts?: number; home?: string } = {},
+  options: DiagnosticEventOptions & { ts?: number; home?: string } = {},
 ): LogEntryInput | undefined {
   if (!EVENT_SOURCE.test(source) || !EVENT_PHASE.test(phase)) return;
   const clean: Record<string, DiagnosticFieldValue> = {};
@@ -323,9 +333,13 @@ export function diagnosticEventRow(
     ...(options.ts === undefined ? {} : { ts: options.ts }),
     plugin: source,
     owner: bot === undefined ? 'profile-shared' : `bot:${bot}`,
-    kind: phase,
+    kind: options.includeInErrors ? 'host.warn' : phase,
     detail,
-    payload: JSON.stringify({ level: options.level ?? eventLevel(phase, clean) }),
+    payload: JSON.stringify(
+      options.includeInErrors
+        ? { level: 'warn', phase }
+        : { level: options.level ?? eventLevel(phase, clean) },
+    ),
     ...(bot === undefined ? {} : { bot }),
   };
 }
@@ -361,7 +375,7 @@ function structuredEvent(message: Message, home: string | undefined): LogEntryIn
 
 export function hostLogExporter(
   write: (rows: LogEntryInput[]) => void,
-  options: { now?: () => number; home?: string } = {},
+  options: { now?: () => number; home?: string; onLoss?: (count: number) => void } = {},
 ) {
   const budget = minuteBudget(DIAGNOSTIC_LOG_LIMITS.hostEntriesPerMinute, options.now ?? Date.now);
   let busy = false;
@@ -372,7 +386,10 @@ export function hostLogExporter(
     export(message: Message): void {
       if (busy) return;
       if (message.type !== 'warn' && message.type !== 'error') return;
-      if (budget.take(1) === 0) return;
+      if (budget.take(1) === 0) {
+        options.onLoss?.(1);
+        return;
+      }
       busy = true;
       try {
         const structured = structuredEvent(message, options.home);
@@ -406,86 +423,9 @@ export function hostLogExporter(
   return exporter;
 }
 
-export interface DiagnosticLogView {
-  id: number;
-  ts: number;
-  source: 'client' | 'host' | string;
-  category: string;
-  level: string;
-  code: string;
-  session?: string;
-  fields: Record<string, DiagnosticFieldValue>;
-}
-
-export function diagnosticLogView(entry: LogEntry): DiagnosticLogView {
-  let payload: Record<string, unknown> = {};
-  try {
-    payload = record(entry.payload === undefined ? undefined : JSON.parse(entry.payload)) ?? {};
-  } catch {}
-  const { level, ...rest } = payload;
-  const fields: Record<string, DiagnosticFieldValue> = {};
-  for (const [key, value] of Object.entries(rest))
-    if (
-      typeof value === 'string' ||
-      typeof value === 'number' ||
-      typeof value === 'boolean' ||
-      value === null
-    )
-      fields[key] = value;
-  const own = entry.plugin === CLIENT_PLUGIN || entry.plugin === HOST_PLUGIN;
-  let code = entry.detail;
-  if (!own) {
-    try {
-      const detail = record(JSON.parse(entry.detail));
-      if (detail !== undefined) {
-        for (const [key, value] of Object.entries(detail))
-          if (
-            typeof value === 'string' ||
-            typeof value === 'number' ||
-            typeof value === 'boolean' ||
-            value === null
-          )
-            fields[key] = value;
-        code = entry.kind;
-      }
-    } catch {}
-  }
-  const dot = entry.kind.indexOf('.');
-  const category = !own ? 'module' : dot < 0 ? entry.kind : entry.kind.slice(dot + 1);
-  return {
-    id: entry.id,
-    ts: entry.ts,
-    source: entry.plugin,
-    category,
-    level:
-      typeof level === 'string'
-        ? level
-        : category === 'error' || category === 'warn'
-          ? category
-          : !own && /refused|failed|error|unavailable/u.test(`${entry.kind} ${entry.detail}`)
-            ? 'warn'
-            : 'info',
-    code,
-    ...(entry.traceId === undefined ? {} : { session: entry.traceId }),
-    fields,
-  };
-}
-
-const LEVEL_FILTERS: Record<string, readonly string[]> = {
-  error: ['client.error', 'client.invariant', 'host.error', 'host.warn'],
-  perf: ['client.perf'],
-  action: ['client.action', 'client.navigation'],
-};
-
-export interface DiagnosticLogEnvironment {
-  version: string;
-  dshVersion?: string;
-  platform: string;
-  arch: string;
-  node: string;
-}
-
 export interface DiagnosticLogHttpOptions {
+  writable?: () => boolean;
+  health?: () => LogHealthSnapshot;
   database(): LogDatabase | undefined;
   writer(): DiagnosticLogWriter | undefined;
   environment: DiagnosticLogEnvironment;
@@ -530,122 +470,6 @@ function hoursOf(raw: string | null): number {
   return hours;
 }
 
-function timelineLine(view: DiagnosticLogView): string {
-  const fields = Object.entries(view.fields)
-    .map(([key, value]) => `${key}=${typeof value === 'string' ? JSON.stringify(value) : value}`)
-    .join(' ');
-  return [
-    new Date(view.ts).toISOString(),
-    view.level.toUpperCase().padEnd(5),
-    `${view.source}.${view.category}`.padEnd(18),
-    view.code,
-    fields,
-  ]
-    .filter((part) => part !== '')
-    .join('  ');
-}
-
-export function buildDiagnosticExport(
-  database: Pick<LogDatabase, 'range'>,
-  options: {
-    hours: number;
-    now: () => number;
-    environment: DiagnosticLogEnvironment;
-    homes: ReadonlyArray<{ path: string; label: string }>;
-    exportedBy?: 'host' | 'cli-offline';
-  },
-): { archive: Buffer; manifest: Record<string, unknown>; until: number } {
-  const until = options.now();
-  const since = until - options.hours * 3_600_000;
-  const rows = database
-    .range(since, DIAGNOSTIC_LOG_LIMITS.exportMaxRows + 1)
-    .filter((row) => row.ts <= until);
-  const truncated = rows.length > DIAGNOSTIC_LOG_LIMITS.exportMaxRows;
-  const built = diagnosticLogArchive(truncated ? rows.slice(1) : rows, {
-    since,
-    until,
-    environment: options.environment,
-    homes: options.homes,
-    truncated,
-    exportedBy: options.exportedBy ?? 'host',
-  });
-  return { ...built, until };
-}
-
-export function exportDiagnosticLogOffline(options: {
-  dshHome: string;
-  hours: number;
-  environment: DiagnosticLogEnvironment;
-  homes: ReadonlyArray<{ path: string; label: string }>;
-  now?: () => number;
-}): { archive: Buffer; manifest: Record<string, unknown> } | undefined {
-  const dir = join(options.dshHome, 'botharness');
-  if (!existsSync(join(dir, LOG_DB_FILENAME))) return;
-  const database = openLogDatabase({ dir, readOnly: true });
-  try {
-    return buildDiagnosticExport(database, {
-      hours: options.hours,
-      now: options.now ?? Date.now,
-      environment: options.environment,
-      homes: options.homes,
-      exportedBy: 'cli-offline',
-    });
-  } finally {
-    database.close();
-  }
-}
-
-export function diagnosticLogArchive(
-  rows: readonly LogEntry[],
-  options: {
-    since: number;
-    until: number;
-    environment: DiagnosticLogEnvironment;
-    homes: ReadonlyArray<{ path: string; label: string }>;
-    truncated: boolean;
-    exportedBy?: 'host' | 'cli-offline';
-  },
-): { archive: Buffer; manifest: Record<string, unknown> } {
-  const redactor = createDiagnosticRedactor({ homes: options.homes });
-  const views = rows.map((row) => redactor.value(diagnosticLogView(row)));
-  const counts: Record<string, number> = {};
-  const sessions = new Set<string>();
-  for (const view of views) {
-    const key = `${view.source}.${view.category}`;
-    counts[key] = (counts[key] ?? 0) + 1;
-    if (view.source === CLIENT_PLUGIN && view.session !== undefined) sessions.add(view.session);
-  }
-  const manifest = {
-    format: DIAGNOSTIC_LOG_FORMAT,
-    version: DIAGNOSTIC_LOG_VERSION,
-    exportedAt: new Date(options.until).toISOString(),
-    exportedBy: options.exportedBy ?? 'host',
-    range: {
-      start: new Date(options.since).toISOString(),
-      end: new Date(options.until).toISOString(),
-    },
-    environment: options.environment,
-    entries: views.length,
-    truncated: options.truncated,
-    clientSessions: sessions.size,
-    counts,
-    redaction: { level: redactor.level, hits: redactor.report() },
-  };
-  const encoder = new TextEncoder();
-  const archive = writeZip([
-    { path: 'manifest.json', data: encoder.encode(JSON.stringify(manifest, null, 2) + '\n') },
-    {
-      path: 'logs.jsonl',
-      data: encoder.encode(views.map((view) => JSON.stringify(view)).join('\n') + '\n'),
-    },
-    {
-      path: 'timeline.txt',
-      data: encoder.encode(views.map(timelineLine).join('\n') + '\n'),
-    },
-  ]);
-  return { archive, manifest };
-}
-
 export function createDiagnosticLogHttp(options: DiagnosticLogHttpOptions) {
   const now = options.now ?? Date.now;
   const budget = minuteBudget(DIAGNOSTIC_LOG_LIMITS.entriesPerMinute, now);
@@ -655,7 +479,7 @@ export function createDiagnosticLogHttp(options: DiagnosticLogHttpOptions) {
       if (url.pathname === CLIENT_LOG_PATH) {
         if (request.method !== 'POST') return new Response(null, { status: 405, headers: HEADERS });
         const writer = options.writer();
-        if (writer === undefined)
+        if (writer === undefined || options.writable?.() === false)
           throw new DiagnosticLogError('persistence-unavailable', 'Diagnostic log is unavailable.');
         const body = await request.text();
         if (body.length > DIAGNOSTIC_LOG_LIMITS.bodyBytes)
@@ -691,33 +515,19 @@ export function createDiagnosticLogHttp(options: DiagnosticLogHttpOptions) {
         return Response.json({ ok: true, accepted: granted }, { headers: HEADERS });
       }
       if (request.method !== 'GET') return new Response(null, { status: 405, headers: HEADERS });
-      const database = options.database();
-      if (database === undefined)
-        throw new DiagnosticLogError('persistence-unavailable', 'Diagnostic log is unavailable.');
       options.writer()?.flush();
+      const database = options.database();
       if (url.pathname === DIAGNOSTIC_LOGS_PATH) {
-        const filter = url.searchParams.get('filter') ?? 'all';
-        if (filter !== 'all' && LEVEL_FILTERS[filter] === undefined)
-          throw new DiagnosticLogError(
-            'invalid-input',
-            'filter must be all, error, perf or action.',
-          );
         const sinceRaw = url.searchParams.get('since');
-        const since = sinceRaw === null ? now() - 24 * 3_600_000 : Number(sinceRaw);
-        const limitRaw = Number(url.searchParams.get('limit') ?? DIAGNOSTIC_LOG_LIMITS.listDefault);
-        if (!Number.isFinite(since) || !Number.isInteger(limitRaw) || limitRaw < 1)
-          throw new DiagnosticLogError('invalid-input', 'since and limit must be numbers.');
-        const limit = Math.min(limitRaw, DIAGNOSTIC_LOG_LIMITS.listMax);
-        const kinds = filter === 'all' ? undefined : LEVEL_FILTERS[filter];
-        const rows = database.query({ since, limit, ...(kinds === undefined ? {} : { kinds }) });
-        const redactor = createDiagnosticRedactor({ homes: options.homes });
+        const limitRaw = url.searchParams.get('limit');
         return Response.json(
-          {
-            version: DIAGNOSTIC_LOG_VERSION,
-            since,
-            filter,
-            entries: rows.map((row) => redactor.value(diagnosticLogView(row))),
-          },
+          listDiagnosticLogs(database, {
+            filter: url.searchParams.get('filter') ?? 'all',
+            since: sinceRaw === null ? now() - 24 * 3_600_000 : Number(sinceRaw),
+            limit: limitRaw === null ? DIAGNOSTIC_LOG_LIMITS.listDefault : Number(limitRaw),
+            homes: options.homes,
+            ...(options.health === undefined ? {} : { health: options.health() }),
+          }),
           { headers: HEADERS },
         );
       }
@@ -729,6 +539,7 @@ export function createDiagnosticLogHttp(options: DiagnosticLogHttpOptions) {
         now,
         environment: options.environment,
         homes: options.homes,
+        ...(options.health === undefined ? {} : { health: options.health() }),
       });
       const stamp = new Date(until).toISOString().replace(/[:.]/gu, '-').slice(0, 19);
       options.log?.(
@@ -741,6 +552,7 @@ export function createDiagnosticLogHttp(options: DiagnosticLogHttpOptions) {
           'content-length': String(archive.length),
           'content-disposition': `attachment; filename="deepseekbot-logs-${stamp}.zip"`,
           'x-diagnostic-log-entries': String(manifest['entries']),
+          'x-diagnostic-log-completeness': JSON.stringify(diagnosticExportSummary(manifest)),
         },
       });
     } catch (error) {
@@ -757,34 +569,65 @@ export function mountDiagnosticLog(
     environment: () => DiagnosticLogEnvironment;
     onClientEntries?: (session: string, entries: readonly ClientLogEntry[]) => void;
   },
-): DiagnosticEvents {
+): MountedDiagnosticLog {
   let database: LogDatabase | undefined;
   let writer: DiagnosticLogWriter | undefined;
+  let writable = () => false;
   const home = options.homes.find((entry) => entry.label === '~')?.path;
-  const events = diagnosticEventRecorder((rows) => writer?.write(rows), { home });
+  const dir = join(options.dshHome, 'botharness');
+  const health = createLogHealth(dir);
+  const events = diagnosticEventRecorder((rows) => writer?.write(rows), {
+    home,
+    onLoss: (count) => health.loss('rate-loss', count),
+  });
   ctx.effect(() => {
+    const open = () => {
+      if (database !== undefined) return database;
+      try {
+        database = openLogDatabase({
+          dir,
+          strictReads: true,
+          onEvidenceGap: (phase, error) => health.failure(phase, error),
+        });
+      } catch (error) {
+        health.failure('open-failed', error);
+        throw error;
+      }
+      return database;
+    };
     try {
-      database = openLogDatabase({ dir: join(options.dshHome, 'botharness') });
-    } catch {
-      database = undefined;
-      ctx.logger.warn('diagnostic-logs phase=persistence-unavailable');
-      return () => {};
-    }
-    let failed = false;
-    writer = createDiagnosticLogWriter(database, {
-      onError: () => {
-        if (failed) return;
-        failed = true;
-        console.warn('botharness: diagnostic-logs phase=write-failed');
+      open();
+    } catch {}
+    writable = () => {
+      try {
+        open();
+        return true;
+      } catch {
+        return false;
+      }
+    };
+    writer = createDiagnosticLogWriter(
+      {
+        writeMany(rows) {
+          open().writeMany(rows);
+        },
       },
-    });
+      { health },
+    );
     const offExporter = (
       ctx.logger as unknown as { exporter(exporter: unknown): () => void }
-    ).exporter(hostLogExporter((rows) => writer?.write(rows), home === undefined ? {} : { home }));
+    ).exporter(
+      hostLogExporter((rows) => writer?.write(rows), {
+        ...(home === undefined ? {} : { home }),
+        onLoss: (count) => health.loss('rate-loss', count),
+      }),
+    );
     return () => {
       offExporter();
       writer?.flush();
+      health.snapshot();
       writer = undefined;
+      writable = () => false;
       database?.close();
       database = undefined;
     };
@@ -806,6 +649,8 @@ export function mountDiagnosticLog(
     ).connection;
     const http = createDiagnosticLogHttp({
       database: () => database,
+      writable: () => writable(),
+      health: () => health.snapshot(),
       writer: () => writer,
       environment: options.environment(),
       homes: options.homes,
@@ -819,13 +664,41 @@ export function mountDiagnosticLog(
         () => connection.fetch.register({ path, methods, requestBody: 'buffered', fetch: http }),
         'botharness: diagnostic log ' + path,
       );
+    const bugReport = createBugReportHttp({
+      database: () => database,
+      health: () => health.snapshot(),
+      flush: () => writer?.flush(),
+      environment: options.environment(),
+      homes: options.homes,
+      log: (message) => child.logger.info(message),
+    });
+    child.effect(
+      () =>
+        connection.fetch.register({
+          path: BUG_REPORT_PATH,
+          methods: ['POST'],
+          requestBody: 'buffered',
+          fetch: bugReport,
+        }),
+      'botharness: bug report ' + BUG_REPORT_PATH,
+    );
   });
-  return events;
+  return {
+    ...events,
+    list(query) {
+      writer?.flush();
+      return listDiagnosticLogs(database, {
+        ...query,
+        homes: options.homes,
+        health: health.snapshot(),
+      });
+    },
+  };
 }
 
 export function diagnosticEventRecorder(
   write: (rows: LogEntryInput[]) => void,
-  options: { home?: string | undefined; now?: () => number } = {},
+  options: { home?: string | undefined; now?: () => number; onLoss?: (count: number) => void } = {},
 ): DiagnosticEvents {
   const budget = minuteBudget(DIAGNOSTIC_LOG_LIMITS.eventEntriesPerMinute, options.now ?? Date.now);
   return {
@@ -836,7 +709,10 @@ export function diagnosticEventRecorder(
           ts: (options.now ?? Date.now)(),
           ...(options.home === undefined ? {} : { home: options.home }),
         });
-        if (row !== undefined && budget.take(1) > 0) write([row]);
+        if (row !== undefined) {
+          if (budget.take(1) > 0) write([row]);
+          else options.onLoss?.(1);
+        }
       } catch {}
     },
   };

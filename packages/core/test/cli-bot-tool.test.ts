@@ -1,7 +1,8 @@
 import { createServer, type IncomingMessage, type ServerResponse } from 'node:http';
 import { afterEach, describe, expect, it } from 'vitest';
 
-import { runBotCreateCli } from '../src/bots/bot-create-cli.js';
+import { runBotCreateCli } from '../src/cli/bot-create-cli.js';
+import { requestListener } from './async-listener.js';
 
 const servers: ReturnType<typeof createServer>[] = [];
 afterEach(async () => {
@@ -20,22 +21,26 @@ type Call = { method: string; args: unknown };
 
 async function host(answer: (call: Call) => unknown) {
   const calls: Call[] = [];
-  const server = createServer(async (req: IncomingMessage, res: ServerResponse) => {
-    const url = new URL(req.url!, 'http://localhost');
-    if (req.method === 'GET' && url.searchParams.has('token')) {
-      res.setHeader('set-cookie', 'authority=signed; HttpOnly');
-      res.writeHead(302, { location: '/' }).end();
-      return;
-    }
-    expect(req.headers.cookie).toBe('authority=signed');
-    const chunks: Buffer[] = [];
-    for await (const chunk of req) chunks.push(chunk);
-    const parsed = JSON.parse(Buffer.concat(chunks).toString());
-    const call = { method: parsed.method.replace('botharness/', ''), args: parsed.payload.args };
-    calls.push(call);
-    res.setHeader('content-type', 'application/json');
-    res.end(JSON.stringify({ type: 'server-response', rpcId: parsed.rpcId, result: answer(call) }));
-  });
+  const server = createServer(
+    requestListener(async (req: IncomingMessage, res: ServerResponse) => {
+      const url = new URL(req.url!, 'http://localhost');
+      if (req.method === 'GET' && url.searchParams.has('token')) {
+        res.setHeader('set-cookie', 'authority=signed; HttpOnly');
+        res.writeHead(302, { location: '/' }).end();
+        return;
+      }
+      expect(req.headers.cookie).toBe('authority=signed');
+      const chunks: Buffer[] = [];
+      for await (const chunk of req) chunks.push(chunk);
+      const parsed = JSON.parse(Buffer.concat(chunks).toString());
+      const call = { method: parsed.method.replace('botharness/', ''), args: parsed.payload.args };
+      calls.push(call);
+      res.setHeader('content-type', 'application/json');
+      res.end(
+        JSON.stringify({ type: 'server-response', rpcId: parsed.rpcId, result: answer(call) }),
+      );
+    }),
+  );
   servers.push(server);
   await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
   const address = server.address();
@@ -57,6 +62,24 @@ async function invoke(argv: string[], url: string, stdin = '') {
 }
 
 describe('Harness Bot tool runner commands', () => {
+  it('runs the live Bot credential inventory without supplying another Bot or account', async () => {
+    const value = {
+      tool: 'list_secret_accounts',
+      sessionId: 'direct',
+      result: JSON.stringify({ accounts: ['Synthetic DNS'] }),
+    };
+    const live = await host(() => ({ ok: true, value }));
+    const result = await invoke(
+      ['bot-tool', 'ada', 'list_secret_accounts', '--args-stdin'],
+      live.url,
+      '{}',
+    );
+    expect(result).toEqual({ code: 0, json: value });
+    expect(live.calls).toEqual([
+      { method: 'botToolRun', args: { slug: 'ada', tool: 'list_secret_accounts', args: {} } },
+    ]);
+  });
+
   it('passes explicit Source Event causation separately from Bot tool arguments', async () => {
     const live = await host(() => ({ ok: true, value: { result: 'accepted' } }));
     const result = await invoke(
@@ -88,8 +111,7 @@ describe('Harness Bot tool runner commands', () => {
         activity: 'stopped',
         delivery: 'refused',
         code: 'request-not-delivered',
-        message:
-          'Assignment Session assignment-1 was unarchived, but the request was not delivered',
+        message: 'Assignment Session assignment-1 is active, but the request was not delivered',
       },
     };
     const live = await host(() => ({ ok: true, value }));
@@ -274,4 +296,32 @@ describe('Harness Bot tool runner commands', () => {
     }
     expect(live.calls).toEqual([]);
   });
+});
+
+it('starts a model-free typed Tob CLI request without accepting actor or source authority', async () => {
+  const live = await host(() => ({ ok: true, value: { id: 'lease-1', state: 'running' } }));
+  const result = await invoke(
+    ['tob-cli', 'start', '--args-stdin'],
+    live.url,
+    JSON.stringify({ argv: ['approval-templates'], stdin: '' }),
+  );
+  expect(result.code).toBe(0);
+  expect(result.json).toMatchObject({ id: 'lease-1', state: 'running' });
+  expect(live.calls).toEqual([
+    {
+      method: 'tobCli',
+      args: { action: 'start', command: { argv: ['approval-templates'], stdin: '' } },
+    },
+  ]);
+});
+
+it('refuses authority-selection flags on a typed Tob request before connecting', async () => {
+  const live = await host(() => ({ ok: true, value: { state: 'running' } }));
+  const result = await invoke(
+    ['tob-cli', 'start', '--cause-event', 'historical-source', '--args-stdin'],
+    live.url,
+    JSON.stringify({ argv: ['approval-templates'] }),
+  );
+  expect(result.json).toMatchObject({ error: { code: 'agent-scope-denied' } });
+  expect(live.calls).toHaveLength(0);
 });

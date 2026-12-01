@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 
 import { attachOperationalModule, mountOperationalDatabase } from '../src/database/owner.js';
 import { BOT_HARNESS_SCHEMA_PLAN } from '../src/database/schema-plan.js';
@@ -8,7 +8,10 @@ import {
   type DevicePairingEvent,
 } from '../src/devices/pairing.js';
 import { createDevicesHttp, offeredRoutes, type PairingOfferView } from '../src/devices/http.js';
-import type { AccountResult, ConnectedHostsResult } from '../src/devices/connect-account.js';
+import type {
+  AccountResult,
+  ConnectedHostsResult,
+} from '../src/features/environments/connect-account-types.js';
 import { detectPhoneRoutes, type RunCommand } from '../src/devices/routes.js';
 import { createTempRoot, trackTestOwner } from './helpers.js';
 
@@ -16,7 +19,7 @@ function fixture() {
   const home = createTempRoot('botharness-device-pairing-');
   let clock = Date.parse('2026-10-14T08:00:00.000Z');
   const events: DevicePairingEvent[] = [];
-  const open = () => {
+  const open = (onRevoked?: (deviceId: string) => void) => {
     const owner = trackTestOwner(
       mountOperationalDatabase({ dshHome: home, schemaPlan: BOT_HARNESS_SCHEMA_PLAN }),
     );
@@ -27,6 +30,7 @@ function fixture() {
         hostName: 'studio',
         now: () => clock,
         record: (event) => events.push(event),
+        ...(onRevoked ? { onRevoked } : {}),
       }),
     };
   };
@@ -40,6 +44,159 @@ function fixture() {
 }
 
 describe('Device Pairing', () => {
+  it('watches only the exact pending key and notifies approval once, including a registration race', () => {
+    const { pairing } = fixture().open();
+    const offer = pairing.createOffer();
+    const publicKey = '11'.repeat(32);
+    pairing.requestKey({ offer: offer.offer, publicKey });
+    const approved = vi.fn(),
+      wrong = vi.fn(),
+      late = vi.fn();
+    pairing.watchKey(offer.receipt, publicKey, approved);
+    pairing.watchKey(offer.receipt, '22'.repeat(32), wrong);
+    expect(wrong).toHaveBeenCalledExactlyOnceWith({ receipt: offer.receipt, state: 'unknown' });
+    expect(pairing.approveKey(offer.receipt, '22'.repeat(32))).toBe(false);
+    expect(approved).not.toHaveBeenCalled();
+    expect(pairing.approveKey(offer.receipt, publicKey)).toBe(true);
+    pairing.approveKey(offer.receipt, publicKey);
+    expect(approved).toHaveBeenCalledExactlyOnceWith({ state: 'approved' });
+    pairing.watchKey(offer.receipt, publicKey, late);
+    expect(late).toHaveBeenCalledExactlyOnceWith({ state: 'approved' });
+    pairing.clearOffers();
+    expect(approved).toHaveBeenCalledTimes(1);
+  });
+
+  it.each(['superseded', 'refused', 'redeemed'] as const)(
+    'pushes %s to a watcher and replays a settlement that races registration',
+    (state) => {
+      const { pairing } = fixture().open();
+      const publicKey = '11'.repeat(32);
+      const offer = pairing.createOffer(
+        state === 'refused' ? { relationshipId: 'cancel-me' } : undefined,
+      );
+      pairing.requestKey({ offer: offer.offer, publicKey });
+      const listener = vi.fn(),
+        late = vi.fn();
+      if (state === 'redeemed') {
+        pairing.watchKey(offer.receipt, publicKey, () => {
+          pairing.redeem({ offer: offer.offer, publicKey });
+        });
+      }
+      pairing.watchKey(offer.receipt, publicKey, listener);
+      if (state === 'superseded') pairing.clearOffers();
+      else if (state === 'refused') pairing.cancelRelationshipOffers('cancel-me', publicKey);
+      else pairing.approveKey(offer.receipt, publicKey);
+      const status = pairing.offerStatus(offer.receipt);
+      expect(status.state).toBe(state);
+      expect(listener).toHaveBeenCalledExactlyOnceWith(status);
+      pairing.watchKey(offer.receipt, publicKey, late);
+      expect(late).toHaveBeenCalledExactlyOnceWith(status);
+      pairing.clearOffers();
+      expect(listener).toHaveBeenCalledTimes(1);
+    },
+  );
+
+  it('expires a watched offer without polling and releases timers on unsubscribe or settle', () => {
+    vi.useFakeTimers();
+    try {
+      const f = fixture();
+      const { pairing } = f.open();
+      const publicKey = '11'.repeat(32);
+      const offer = pairing.createOffer();
+      pairing.requestKey({ offer: offer.offer, publicKey });
+      const listener = vi.fn();
+      const stop = pairing.watchKey(offer.receipt, publicKey, listener);
+      const other = pairing.watchKey(offer.receipt, publicKey, vi.fn());
+      expect(vi.getTimerCount()).toBe(1);
+      other();
+      expect(vi.getTimerCount()).toBe(1);
+      f.advance(PAIRING_OFFER_TTL_MS);
+      vi.advanceTimersByTime(PAIRING_OFFER_TTL_MS);
+      expect(listener).toHaveBeenCalledExactlyOnceWith(pairing.offerStatus(offer.receipt));
+      expect(listener.mock.calls[0]?.[0].state).toBe('expired');
+      expect(vi.getTimerCount()).toBe(0);
+      stop();
+      const next = pairing.createOffer();
+      pairing.requestKey({ offer: next.offer, publicKey });
+      const cancelled = vi.fn();
+      const unsubscribe = pairing.watchKey(next.receipt, publicKey, cancelled);
+      unsubscribe();
+      unsubscribe();
+      expect(vi.getTimerCount()).toBe(0);
+      pairing.approveKey(next.receipt, publicKey);
+      pairing.clearOffers();
+      expect(cancelled).not.toHaveBeenCalled();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('runs the same bounded Connect health owner from HTTP and snapshots without accepting a caller target', async () => {
+    const host = fixture().open();
+    let checks = 0;
+    const observed = {
+      state: 'failed' as const,
+      stage: 'public' as const,
+      code: 'dns' as const,
+      checkedAt: '2026-11-14T00:00:00.000Z',
+      elapsedMs: 10,
+    };
+    const common = {
+      pairing: host.pairing,
+      routes: () => detectPhoneRoutes({ port: 4100, run: async () => '' }),
+    };
+    const missing = createDevicesHttp(common);
+    const request = () =>
+      new Request('http://h/api/botharness/devices/connect-health', {
+        method: 'POST',
+        body: JSON.stringify({ origin: 'https://attacker.invalid' }),
+      });
+    expect((await missing(request())).status).toBe(409);
+    const http = createDevicesHttp({
+      ...common,
+      connectHealth: {
+        status: () => observed,
+        check: async () => {
+          checks++;
+          return observed;
+        },
+      },
+    });
+    const snapshot = await (await http(new Request('http://h/api/botharness/devices'))).json();
+    expect(snapshot.connect.health).toEqual(observed);
+    expect(checks).toBe(0);
+    const response = await http(request());
+    expect(response.headers.get('cache-control')).toBe('no-store');
+    expect(await response.json()).toEqual({ health: observed });
+    expect(checks).toBe(1);
+    host.owner.close();
+  });
+
+  it('persists only an explicit device Feed acknowledgement and keeps revocation authoritative', () => {
+    const test = fixture();
+    const first = test.open();
+    const result = first.pairing.redeem({ offer: first.pairing.createOffer().offer });
+    if (!result.ok) throw new Error(result.code);
+    expect(first.pairing.check(result.device.id)).toMatchObject({ ok: true });
+    expect(first.pairing.list()[0]?.feedReadAt).toBeUndefined();
+    const receipt = first.pairing.acknowledgeFeed(result.device.id);
+    expect(receipt).toMatchObject({ ok: true, device: { feedReadAt: '2026-10-14T08:00:00.000Z' } });
+    test.advance(1000);
+    expect(first.pairing.acknowledgeFeed(result.device.id)).toEqual(receipt);
+    first.owner.close();
+    const reopened = test.open();
+    expect(reopened.pairing.list()[0]?.feedReadAt).toBe('2026-10-14T08:00:00.000Z');
+    reopened.pairing.revoke(result.device.id);
+    expect(reopened.pairing.acknowledgeFeed(result.device.id)).toEqual({
+      ok: false,
+      code: 'device-revoked',
+    });
+    expect(reopened.pairing.acknowledgeFeed('unknown')).toEqual({
+      ok: false,
+      code: 'device-unknown',
+    });
+  });
+
   it('exposes account-host management only on demand and requires confirmation before owner calls', async () => {
     const host = fixture().open();
     let listCalls = 0;
@@ -99,6 +256,57 @@ describe('Device Pairing', () => {
     expect(revokes).toEqual(['hother']);
     host.owner.close();
   });
+
+  it.each([
+    { state: 'signed-in' as const },
+    {
+      state: 'error' as const,
+      issue: 'relay-unavailable' as const,
+      recovery: 'automatic' as const,
+    },
+    { state: 'signing-in' as const },
+  ])(
+    'keeps a %o Host on its account tunnel instead of a disable the account would undo',
+    async (state) => {
+      const host = fixture().open();
+      let disabled = 0;
+      const http = createDevicesHttp({
+        pairing: host.pairing,
+        routes: () => detectPhoneRoutes({ port: 4100, run: async () => '' }),
+        connect: {
+          status: () => ({ state: 'connected' }),
+          route: () => undefined,
+          start: async () => {},
+          enable: async () => ({ ok: true, status: { state: 'connected' } }),
+          disable: async () => {
+            disabled += 1;
+            return { ok: true, status: { state: 'off' } };
+          },
+          close: async () => {},
+        },
+        account: {
+          status: () => state,
+          signIn: async () => ({ ok: true, status: state }),
+          signOut: async () => ({ ok: true, status: state }),
+          connectedHosts: async (): Promise<ConnectedHostsResult> => ({ ok: true, hosts: [] }),
+          revokeConnectedHost: async (): Promise<AccountResult> => ({ ok: true, status: state }),
+        },
+      });
+      const response = await http(
+        new Request('http://h/api/botharness/devices/connect', {
+          method: 'POST',
+          body: JSON.stringify({ action: 'disable' }),
+        }),
+      );
+      expect(response.status).toBe(409);
+      expect(await response.json()).toMatchObject({
+        code: 'connect-signed-in',
+        error: expect.stringContaining('connect-sign-out'),
+      });
+      expect(disabled).toBe(0);
+      host.owner.close();
+    },
+  );
 
   it('returns a coded signed-out refusal for account management without an owner', async () => {
     const host = fixture().open();
@@ -169,6 +377,43 @@ describe('Device Pairing', () => {
     expect(host.pairing.revoke(paired.device.id)).toEqual({ revoked: false, closedStreams: 0 });
   });
 
+  it('tears down a known already-revoked device without a stream', () => {
+    const notified: string[] = [];
+    const host = fixture().open((id) => notified.push(id));
+    const paired = host.pairing.redeem({ offer: host.pairing.createOffer().offer });
+    if (!paired.ok) throw new Error('pairing failed');
+    attachOperationalModule(host.owner, 'device-pairing').transaction((db) =>
+      db
+        .prepare('UPDATE paired_devices SET revoked_at = paired_at WHERE device_id = ?')
+        .run(paired.device.id),
+    );
+    expect(host.pairing.list()).toMatchObject([
+      { id: paired.device.id, revokedAt: expect.any(String) },
+    ]);
+    expect(host.pairing.revoke(paired.device.id)).toEqual({ revoked: false, closedStreams: 0 });
+    expect(notified).toEqual([paired.device.id]);
+  });
+
+  it('tears down an owned stream after its canonical device row has been purged', () => {
+    const notified: string[] = [];
+    const host = fixture().open((id) => notified.push(id));
+    const paired = host.pairing.redeem({ offer: host.pairing.createOffer().offer });
+    if (!paired.ok) throw new Error('pairing failed');
+    let closed = 0;
+    host.pairing.attachStream(paired.device.id, () => {
+      closed++;
+    });
+    attachOperationalModule(host.owner, 'device-pairing').transaction((db) =>
+      db.prepare('DELETE FROM paired_devices WHERE device_id = ?').run(paired.device.id),
+    );
+    expect(host.pairing.revoke(paired.device.id)).toEqual({ revoked: true, closedStreams: 1 });
+    expect(closed).toBe(1);
+    expect(notified).toEqual([paired.device.id]);
+    expect(host.pairing.revoke(paired.device.id)).toEqual({ revoked: false, closedStreams: 0 });
+    expect(host.pairing.revoke('unknown')).toEqual({ revoked: false, closedStreams: 0 });
+    expect(notified).toEqual([paired.device.id]);
+  });
+
   it('tells a missing, unknown and forged credential apart from a revoked one', () => {
     const host = fixture().open();
     const paired = host.pairing.redeem({ offer: host.pairing.createOffer().offer });
@@ -206,6 +451,17 @@ describe('Device Pairing', () => {
       ok: false,
       code: 'offer-invalid',
     });
+  });
+
+  it('never issues a receipt or device id that a CLI would read as an option', () => {
+    const host = fixture().open();
+    for (let index = 0; index < 1000; index += 1)
+      expect(host.pairing.createOffer().receipt).not.toMatch(/^-/u);
+    for (let index = 0; index < 300; index += 1) {
+      const paired = host.pairing.redeem({ offer: host.pairing.createOffer().offer });
+      if (!paired.ok) throw new Error('pairing failed');
+      expect(paired.device.id).not.toMatch(/^-/u);
+    }
   });
 
   it('reports what became of an offer by its receipt without the offer itself', () => {

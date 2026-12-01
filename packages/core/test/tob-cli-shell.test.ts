@@ -13,8 +13,8 @@ import {
 } from '@deepseek-ai/dsh-shell';
 import type { ToolExecution } from '@deepseek-ai/dsh-tools';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { installTobCliShell } from '../src/tob/cli-shell.js';
-import type { TobCliBrokerOptions } from '../src/tob/cli-broker.js';
+import { installTobCliShell } from '../src/features/tob/cli-shell.js';
+import type { TobCliBrokerOptions } from '../src/features/tob/cli-broker.js';
 
 const cleanup: Array<() => Promise<void> | void> = [];
 afterEach(async () => {
@@ -222,13 +222,15 @@ describe('Tob native Shell scoped CLI leases', () => {
         supplied.env!['DEEPSEEKBOT_AGENT_TOKEN'],
       );
       const child = await (process.platform === 'win32'
-        ? promisify(execFile)(
-            process.env['ComSpec'] ?? 'cmd.exe',
-            ['/d', '/s', '/c', spec.command],
-            { env: { ...process.env, ...supplied.env }, windowsHide: true },
-          )
+        ? promisify(execFile)(process.execPath, [join(directory, 'entry.mjs'), 'capabilities'], {
+            env: { ...process.env, ...supplied.env },
+            shell: false,
+            windowsHide: true,
+          })
         : promisify(execFile)('/bin/sh', ['-c', spec.command], {
             env: { ...process.env, ...supplied.env },
+            shell: false,
+            windowsHide: true,
           }));
       expect(JSON.parse(child.stdout)).toMatchObject({
         ok: true,

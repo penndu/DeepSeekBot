@@ -1,3 +1,4 @@
+import { OWNER_HUMAN_CONTEXT } from '../src/humans/context.js';
 import {
   assertSupportedJsonSchema,
   type ToolDefinition,
@@ -7,7 +8,7 @@ import { describe, expect, it } from 'vitest';
 
 import { createBridgeMethods } from '../src/bridge/methods.js';
 import { createCore } from '../src/plugin.js';
-import { createDshBotAgentAdapter } from '../src/runtime/dsh-bot-agent-adapter.js';
+import { createDshBotAgentAdapter } from '../src/agent-adapter.js';
 import { FakeAgentHost } from './dsh-agent-host-fixture.js';
 import { createTempRoot } from './helpers.js';
 
@@ -45,15 +46,18 @@ async function fixture(
   try {
     core.registry.create({ slug: 'ada', displayName: 'Ada' });
     core.registry.create({ slug: 'bea', displayName: 'Bea' });
-    groupId = core.channels.createGroup({ name: 'Shared', members: ['ada', 'bea'] }).id;
-    const dm = core.channels.getOrCreateDm('ada', 'Ada')!;
-    await core.channels.appendMessageOnce(dm.id, {
+    groupId = core.channels.createGroup(OWNER_HUMAN_CONTEXT, {
+      name: 'Shared',
+      members: ['ada', 'bea'],
+    }).id;
+    const dm = core.channels.getOrCreateDm(OWNER_HUMAN_CONTEXT, 'ada', 'Ada')!;
+    await core.channels.appendMessageOnce(OWNER_HUMAN_CONTEXT, dm.id, {
       id: 'trigger',
       at: new Date().toISOString(),
       author: { kind: 'human' },
       body: 'Check attention',
     });
-    core.runtime.admitDmMessage({
+    core.runtime.admitDmMessage(OWNER_HUMAN_CONTEXT, {
       channelId: dm.id,
       messageId: 'trigger',
       body: 'Check attention',
@@ -151,7 +155,7 @@ describe('attention Tool contracts through the owning Host', () => {
       for (const wake of ['immediate', 'digest', 'mentions', 'silent']) {
         expect(
           await call(tools, 'source_attention_set', { sourceClass: 'group-ordinary', wake }),
-        ).toMatchObject({ wake, digestCount: 5, digestIntervalSeconds: 30 });
+        ).toMatchObject({ wake, digestCount: 10, digestIntervalSeconds: 30 });
       }
       expect(
         await call(tools, 'source_attention_set', {
@@ -184,7 +188,7 @@ describe('attention Tool contracts through the owning Host', () => {
         await call(tools, 'source_attention_reset', { sourceClass: 'group-ordinary' }),
       ).toMatchObject({
         wake: 'digest',
-        digestCount: 5,
+        digestCount: 10,
         digestIntervalSeconds: 30,
         overrideActive: false,
       });
@@ -315,7 +319,7 @@ describe('attention Tool contracts through the owning Host', () => {
       }
       const prior = core.channels.getGroupWakePolicy(groupId, 'ada');
       expect(
-        createBridgeMethods({ ...core }).channelGroupWakeSet({
+        createBridgeMethods(OWNER_HUMAN_CONTEXT, { ...core }).channelGroupWakeSet({
           channelId: groupId,
           botSlug: 'ada',
           mode: 'mentions',
@@ -336,7 +340,10 @@ describe('attention Tool contracts through the owning Host', () => {
         revision: prior.revision + 1,
       });
       expect(core.channels.getGroupWakePolicy(groupId, 'bea')).toEqual(bea);
-      const privateGroup = core.channels.createGroup({ name: 'Private', members: ['bea'] });
+      const privateGroup = core.channels.createGroup(OWNER_HUMAN_CONTEXT, {
+        name: 'Private',
+        members: ['bea'],
+      });
       await expect(
         call(tools, 'group_attention_set', { channel_id: privateGroup.id, mode: 'silent' }),
       ).rejects.toThrow();

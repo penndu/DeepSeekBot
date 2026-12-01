@@ -1,82 +1,13 @@
-import { createServer, type IncomingMessage, type ServerResponse } from 'node:http';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { runBotCreateCli } from '../src/bots/bot-create-cli.js';
+import { brokerCliEffects, cliEffects } from '../src/kernel/cli-effects.js';
+import { decideToolApproval } from '../src/workspaces/tool-effects.js';
+import { classifyTobHostCli } from '../src/features/tob/cli-host-commands.js';
+import { closeServers, host, invoke } from './cli-inbox-fixture.js';
 
-const servers: ReturnType<typeof createServer>[] = [];
 afterEach(async () => {
   vi.restoreAllMocks();
-  await Promise.all(
-    servers.splice(0).map(
-      (server) =>
-        new Promise<void>((resolve) => {
-          server.closeAllConnections();
-          server.close(() => resolve());
-        }),
-    ),
-  );
+  await closeServers();
 });
-
-async function host(
-  handler: (method: string, args: Record<string, unknown>) => unknown,
-  stallBody = false,
-) {
-  const calls: Array<{ method: string; args: Record<string, unknown> }> = [];
-  let logins = 0;
-  const server = createServer(async (req: IncomingMessage, res: ServerResponse) => {
-    if (req.method === 'GET') {
-      logins += 1;
-      if (
-        new URL(req.url!, 'http://localhost').searchParams.get('token') !== 'private-test-token'
-      ) {
-        res.writeHead(403).end();
-        return;
-      }
-      if (logins % 2 === 0) res.setHeader('set-cookie', 'authority=signed; HttpOnly');
-      res.writeHead(302, { location: '/' }).end();
-      return;
-    }
-    expect(req.headers.cookie).toBe('authority=signed');
-    const chunks: Buffer[] = [];
-    for await (const chunk of req) chunks.push(chunk);
-    const body = JSON.parse(Buffer.concat(chunks).toString());
-    expect(body.type).toBe('client-request');
-    expect(req.url).toBe(`/api/${body.method}`);
-    const method = body.method.replace('botharness/', '');
-    calls.push({ method, args: body.payload.args });
-    res.setHeader('content-type', 'application/json');
-    if (stallBody) {
-      res.write('{');
-      return;
-    }
-    res.end(
-      JSON.stringify({
-        type: 'server-response',
-        rpcId: body.rpcId,
-        result: handler(method, body.payload.args),
-      }),
-    );
-  });
-  servers.push(server);
-  await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
-  const address = server.address();
-  if (!address || typeof address === 'string') throw new Error('missing address');
-  return { url: `http://127.0.0.1:${address.port}`, calls };
-}
-
-async function invoke(argv: string[], url?: string, stdin = '', token = 'private-test-token') {
-  const stdout: string[] = [];
-  const stderr: string[] = [];
-  const code = await runBotCreateCli(argv, {
-    env: { DEEPSEEKBOT_HOST: url, DEEPSEEKBOT_HOST_TOKEN: token },
-    stdout: (text) => stdout.push(text),
-    stderr: (text) => stderr.push(text),
-    readStdin: async () => stdin,
-  });
-  expect(stdout).toHaveLength(1);
-  const out = stdout.join('');
-  expect(out + stderr.join('')).not.toContain('private-test-token');
-  return { code, text: out, json: JSON.parse(out) };
-}
 
 const echo = (method: string, args: Record<string, unknown>) => ({
   ok: true,
@@ -98,8 +29,225 @@ describe('Human Inbox, assignment, Session and approval-rule commands', () => {
     expect(result.text).toContain('host-query-unsupported');
   });
 
-  it('searches and orders personal Activity through the same Host query', async () => {
+  it('passes Session search, sort and source together and checks that the Host applied them', async () => {
     const live = await host(echo);
+    const argv = [
+      'session-list',
+      '--search',
+      'budget',
+      '--sort',
+      'created',
+      '--source',
+      'bot:alpha',
+    ];
+    expect((await invoke(argv, live.url)).code).toBe(0);
+    expect(live.calls).toEqual([
+      {
+        method: 'sessionList',
+        args: { search: 'budget', sort: 'created', source: 'bot:alpha', queryVersion: 1 },
+      },
+    ]);
+    const older = await host(() => ({ ok: true, value: { sessions: [] } }));
+    const result = await invoke(argv, older.url);
+    expect(result.code).not.toBe(0);
+    expect(result.text).toContain('host-query-unsupported');
+    expect((await invoke(['session-list', '--sort', 'wrong'], live.url)).text).toContain('usage');
+  });
+
+  it('pages the Session list with --limit and --cursor', async () => {
+    const live = await host(echo);
+    const argv = ['session-list', '--limit', '50', '--cursor', '[10,20,"s-1"]'];
+    expect((await invoke(argv, live.url)).code).toBe(0);
+    expect(live.calls).toEqual([
+      { method: 'sessionList', args: { limit: 50, cursor: '[10,20,"s-1"]' } },
+    ]);
+    for (const limit of ['0', '201', '2.5'])
+      expect((await invoke(['session-list', '--limit', limit], live.url)).text).toContain('usage');
+  });
+
+  it('reads the Session change cursor, then the changes since it', async () => {
+    const live = await host(echo);
+    expect((await invoke(['session-list-changes'], live.url)).code).toBe(0);
+    expect(
+      (await invoke(['session-list-changes', '--since', '12', '--epoch', 'e1'], live.url)).code,
+    ).toBe(0);
+    expect(live.calls).toEqual([
+      { method: 'sessionListChanges', args: {} },
+      { method: 'sessionListChanges', args: { sinceSeq: 12, epoch: 'e1' } },
+    ]);
+    for (const argv of [
+      ['session-list-changes', '--since', '-1'],
+      ['session-list-changes', '--since', 'x'],
+      ['session-list-changes', '--epoch', 'e1'],
+    ])
+      expect((await invoke(argv, live.url)).text).toContain('usage');
+  });
+
+  it('lists Host Sessions and uses the existing commands for a native Session', async () => {
+    const live = await host(echo);
+    for (const argv of [
+      ['session-list'],
+      ['session-transcript', '--session', 'native-1'],
+      ['session-live', '--session', 'native-1', '--after', '3'],
+      ['session-send', 'native-1', '  Continue from here.  '],
+    ]) {
+      expect((await invoke(argv, live.url)).code).toBe(0);
+    }
+    expect(live.calls).toEqual([
+      { method: 'sessionList', args: {} },
+      { method: 'sessionTranscript', args: { slug: null, sessionId: 'native-1' } },
+      { method: 'sessionLive', args: { slug: null, sessionId: 'native-1', after: 3 } },
+      {
+        method: 'sessionMessageSend',
+        args: { botSlug: null, sessionId: 'native-1', text: '  Continue from here.  ' },
+      },
+    ]);
+  });
+
+  it('maps native Session actions and archived inventory to the authenticated Host', async () => {
+    const live = await host((method, args) =>
+      method === 'sessionList'
+        ? { ok: true, value: { sessions: [], includeArchived: true } }
+        : echo(method, args),
+    );
+    const target = ['--session', 'native-1'];
+    const request = ['--request', 'request-1'];
+    const answer = { answers: [{ id: 'style', selected: ['Compact'] }] };
+
+    for (const argv of [
+      ['session-answer-approval', ...target, ...request, '--decision', 'rejected'],
+      ['session-answer-question', ...target, ...request, '--answer-stdin'],
+      ['session-stop', ...target],
+      ['session-archive', ...target, '--confirm'],
+      ['session-list', '--include-archived'],
+    ]) {
+      const result = await invoke(argv, live.url, JSON.stringify(answer));
+      expect(result.code, `${argv[0]}: ${result.text}`).toBe(0);
+    }
+
+    for (const argv of [
+      ['session-answer-approval', ...target, ...request, '--decision', 'always'],
+      ['session-answer-question', ...target, ...request],
+      ['session-archive', ...target],
+      ['session-stop', ...target, '--channel', 'dm-1'],
+    ])
+      expect((await invoke(argv, live.url)).code).toBe(2);
+
+    expect(live.calls).toEqual([
+      {
+        method: 'sessionAnswerApproval',
+        args: { sessionId: 'native-1', requestId: 'request-1', decision: 'rejected' },
+      },
+      {
+        method: 'sessionAnswerQuestion',
+        args: { sessionId: 'native-1', requestId: 'request-1', answer },
+      },
+      { method: 'sessionNativeStop', args: { sessionId: 'native-1' } },
+      { method: 'sessionNativeArchive', args: { sessionId: 'native-1' } },
+      { method: 'sessionList', args: { includeArchived: true } },
+    ]);
+  });
+
+  it('creates a native Session in a folder or Workspace with session-create', async () => {
+    const live = await host(echo);
+    for (const argv of [
+      ['session-create', '--cwd', '/work/research', '--message', 'Map the repository'],
+      ['session-create', '--cwd', '/work/research', '--session', 'blank', '--message', 'Retry'],
+      [
+        'session-create',
+        '--workspace',
+        'ws-1',
+        '--model',
+        '{"kind":"model","provider":"opencode-go","model":"kimi-k2"}',
+        '--message',
+        'Continue',
+      ],
+    ])
+      expect((await invoke(argv, live.url)).code).toBe(0);
+    expect(live.calls).toEqual([
+      { method: 'sessionCreate', args: { cwd: '/work/research', text: 'Map the repository' } },
+      {
+        method: 'sessionCreate',
+        args: { cwd: '/work/research', text: 'Retry', sessionId: 'blank' },
+      },
+      {
+        method: 'sessionCreate',
+        args: {
+          workspaceId: 'ws-1',
+          text: 'Continue',
+          choice: { kind: 'model', provider: 'opencode-go', model: 'kimi-k2' },
+        },
+      },
+    ]);
+    for (const argv of [
+      ['session-create', '--message', 'Map'],
+      ['session-create', '--cwd', '/a', '--workspace', 'ws-1', '--message', 'Map'],
+      ['session-create', '--cwd', '/a'],
+      ['session-create', '--cwd', '/a', '--message', 'Map', '--model', '{"kind":"group","id":"g"}'],
+    ])
+      expect((await invoke(argv, live.url)).text).toContain('usage');
+    expect(live.calls).toHaveLength(3);
+  });
+
+  it('prints the created Session id when session-create fails after DSH created it', async () => {
+    const live = await host(() => ({
+      ok: false,
+      error: {
+        code: 'session/model-unavailable',
+        message: 'model x is not configured',
+        details: { sessionId: 'blank-1' },
+      },
+    }));
+    const result = await invoke(
+      [
+        'session-create',
+        '--cwd',
+        '/work/app',
+        '--model',
+        '{"kind":"model","provider":"p","model":"x"}',
+        '--message',
+        'Map',
+      ],
+      live.url,
+    );
+    expect(result.code).not.toBe(0);
+    expect(result.text).toContain('session/model-unavailable');
+    expect(result.text).toContain('blank-1');
+  });
+
+  it('sends raw text straight into the Orchestrator Session with session-send', async () => {
+    const live = await host(() => ({ ok: true, value: { sourceEventId: 'evt-1' } }));
+    const result = await invoke(
+      ['session-send', ' ada ', 'bot-1', '    keep\n  this indent  '],
+      live.url,
+    );
+    expect(result.code).toBe(0);
+    expect(result.json).toEqual({ sourceEventId: 'evt-1' });
+    expect(live.calls).toEqual([
+      {
+        method: 'sessionMessageSend',
+        args: { botSlug: 'ada', sessionId: 'bot-1', text: '    keep\n  this indent  ' },
+      },
+    ]);
+  });
+
+  it('sends text that starts with a dash after --', async () => {
+    const live = await host(() => ({ ok: true, value: { sourceEventId: 'evt-2' } }));
+    const result = await invoke(
+      ['session-send', 'ada', 'bot-1', '--', '-1 is the answer'],
+      live.url,
+    );
+    expect(result.code).toBe(0);
+    expect(live.calls).toEqual([
+      {
+        method: 'sessionMessageSend',
+        args: { botSlug: 'ada', sessionId: 'bot-1', text: '-1 is the answer' },
+      },
+    ]);
+  });
+
+  it('searches and orders personal Activity through the same Host query', async () => {
+    const live = await host(() => ({ ok: true, value: { items: [], queryVersion: 1 } }));
     const result = await invoke(
       [
         'inbox',
@@ -128,7 +276,9 @@ describe('Human Inbox, assignment, Session and approval-rule commands', () => {
     ]);
   });
   it('lists, counts, dismisses and ignores Human Inbox items through the live Host', async () => {
-    const live = await host(echo);
+    const live = await host((method, args) =>
+      method === 'humanAttention' ? { ok: true, value: { items: [] } } : echo(method, args),
+    );
     const listed = await invoke(
       [
         'inbox',
@@ -229,9 +379,16 @@ describe('Human Inbox, assignment, Session and approval-rule commands', () => {
   });
 
   it('lists auto-rejected calls and allows one once anyway', async () => {
-    const live = await host(echo);
+    const receipt = { accepted: true, channelId: 'dm-ada', messageId: 'request-1' };
+    const live = await host((method) =>
+      method === 'toolAutoRejectionOverride'
+        ? { ok: true, value: receipt }
+        : { ok: true, value: { items: [] } },
+    );
     await invoke(['inbox', '--category', 'action', '--kind', 'auto-rejection'], live.url);
-    await invoke(['inbox-allow-once', 'autoreject:src-1'], live.url);
+    expect((await invoke(['inbox-allow-once', 'autoreject:src-1'], live.url)).json).toEqual(
+      receipt,
+    );
     for (const argv of [
       ['inbox', '--kind', 'tool-approval'],
       ['inbox-allow-once'],
@@ -247,11 +404,11 @@ describe('Human Inbox, assignment, Session and approval-rule commands', () => {
   it('dismisses every Inbox item, or every item of one kind, only with --confirm', async () => {
     const live = await host(() => ({
       ok: true,
-      value: { accepted: true, dismissed: 3, more: false },
+      value: { accepted: true, dismissed: 3, read: 0, more: false },
     }));
     const all = await invoke(['inbox-dismiss-all', '--confirm'], live.url);
     expect(all.code).toBe(0);
-    expect(all.json).toEqual({ accepted: true, dismissed: 3, more: false });
+    expect(all.json).toEqual({ accepted: true, dismissed: 3, read: 0, more: false });
     await invoke(
       [
         'inbox-dismiss-all',
@@ -339,6 +496,53 @@ describe('Human Inbox, assignment, Session and approval-rule commands', () => {
     ]);
   });
 
+  it('reads, sets and clears a Session Model Choice through the Host', async () => {
+    const live = await host(echo);
+    const choice = { kind: 'engine', engine: 'codex', model: 'gpt-test' };
+    const args = ['session-model', 'ada', '--session', 'orch-1'];
+    expect((await invoke(args, live.url)).json).toMatchObject({
+      method: 'sessionModel',
+      args: { slug: 'ada', sessionId: 'orch-1' },
+    });
+    expect((await invoke([...args, '--set', JSON.stringify(choice)], live.url)).json).toMatchObject(
+      { method: 'sessionModel', args: { choice } },
+    );
+    expect((await invoke([...args, '--clear'], live.url)).json).toMatchObject({
+      method: 'sessionModel',
+      args: { choice: null },
+    });
+    expect((await invoke(['session-model', 'ada'], live.url)).json).toEqual({
+      method: 'sessionModel',
+      args: { slug: 'ada' },
+    });
+  });
+
+  it('prints the Host’s ordered reply targets in the Session transcript', async () => {
+    const currentTarget = {
+      kind: 'engine',
+      engine: 'codex',
+      account: 'ChatGPT Pro',
+      model: 'gpt-6-astra',
+    };
+    const turnTargets = [
+      { kind: 'engine', engine: 'codex', model: 'gpt-6-astra', reasoningEffort: 'high' },
+      { kind: 'dsh', provider: 'opencode-go', model: 'deepseek-v4.1-flash' },
+    ];
+    const live = await host(() => ({
+      ok: true,
+      value: {
+        currentTarget,
+        items: [{ kind: 'reply', text: 'Done', turnTargets }],
+        omitted: 0,
+        running: false,
+      },
+    }));
+    const result = await invoke(['session-transcript', 'ada', '--session', 'orch-1'], live.url);
+    expect(result.code).toBe(0);
+    expect(result.json.currentTarget).toEqual(currentTarget);
+    expect(result.json.items).toEqual([{ kind: 'reply', text: 'Done', turnTargets }]);
+  });
+
   it("lists, searches and inspects a Bot's Assignments by Title and Description", async () => {
     const live = await host(echo);
     await invoke(['assignments', 'ada'], live.url);
@@ -361,6 +565,8 @@ describe('Human Inbox, assignment, Session and approval-rule commands', () => {
     await invoke(['assignment', 'ada', '--session', 'sess-1'], live.url);
     await invoke(['assignment-timeline', 'ada', '--session', 'sess-1'], live.url);
     await invoke(['session-subagents', 'ada', '--session', 'orch-1'], live.url);
+    await invoke(['session-progress', 'ada', '--session', 'orch-1, asg-1'], live.url);
+    await invoke(['session-transcript', 'ada', '--session', 'asg-1'], live.url);
     for (const argv of [
       ['assignments'],
       ['assignments', 'ada', '--activity', 'busy'],
@@ -369,6 +575,9 @@ describe('Human Inbox, assignment, Session and approval-rule commands', () => {
       ['assignment-timeline', 'ada'],
       ['session-subagents', 'ada'],
       ['session-subagents', '--session', 'orch-1'],
+      ['session-progress', 'ada'],
+      ['session-progress', 'ada', '--session', ','],
+      ['session-transcript', 'ada'],
     ])
       expect((await invoke(argv, live.url)).json.error.code).toBe('usage');
     expect(live.calls).toEqual([
@@ -387,6 +596,8 @@ describe('Human Inbox, assignment, Session and approval-rule commands', () => {
       { method: 'assignment', args: { slug: 'ada', sessionId: 'sess-1' } },
       { method: 'assignmentTimeline', args: { slug: 'ada', sessionId: 'sess-1' } },
       { method: 'sessionSubagents', args: { slug: 'ada', sessionId: 'orch-1' } },
+      { method: 'sessionProgress', args: { slug: 'ada', sessionIds: ['orch-1', 'asg-1'] } },
+      { method: 'sessionTranscript', args: { slug: 'ada', sessionId: 'asg-1' } },
     ]);
   });
 
@@ -509,9 +720,53 @@ describe('Human Inbox, assignment, Session and approval-rule commands', () => {
     ]);
   });
 
+  it('adds Shell prefix rules through the existing approval decision RPC', async () => {
+    const live = await host((method, args) => {
+      if (method === 'toolApprovalDecide') return { ok: true, value: { accepted: true } };
+      return echo(method, args);
+    });
+    const argv = ['approval-rule-add', 'dm-ada', '--message-id', 'card'];
+    expect((await invoke(argv, live.url)).json.error.code).toBe('usage');
+    const result = await invoke(
+      [...argv, '--prefix', 'git status *', '--prefix', 'git log *'],
+      live.url,
+    );
+    expect(result.json).toEqual({ accepted: true });
+    expect(live.calls).toEqual([
+      {
+        method: 'toolApprovalDecide',
+        args: {
+          channelId: 'dm-ada',
+          messageId: 'card',
+          outcome: 'allowed-always-prefix',
+          rule: { kind: 'prefix', patterns: ['git status *', 'git log *'] },
+        },
+      },
+    ]);
+    expect(cliEffects(argv)).toMatchObject({ authority: 'management' });
+  });
+
   it('lists and revokes always-allow rules, and revokes grants online, only with --confirm', async () => {
-    const live = await host(echo);
-    await invoke(['tool-approval-rules', 'ada'], live.url);
+    const rule = {
+      id: 'r1',
+      botSlug: 'ada',
+      role: 'orchestrator',
+      scopeKey: 'host',
+      kind: 'prefix',
+      toolName: 'bash',
+      input: 'git status *',
+      createdAt: '2026-11-20T00:00:00Z',
+      autoApprovedCount: 0,
+    };
+    const live = await host((method, args) => {
+      if (method === 'toolApprovalRules') return { ok: true, value: { rules: [rule] } };
+      if (method === 'toolApprovalRuleRevoke')
+        return { ok: true, value: { rule: { ...rule, revokedAt: '2026-11-20T01:00:00Z' } } };
+      return echo(method, args);
+    });
+    expect((await invoke(['tool-approval-rules', 'ada'], live.url)).json).toEqual({
+      rules: [rule],
+    });
     for (const argv of [
       ['tool-approval-rule-revoke', 'ada', '--rule', 'r1'],
       ['grant-revoke', 'ada', '--grant', 'g1'],
@@ -590,7 +845,7 @@ describe('Human Inbox, assignment, Session and approval-rule commands', () => {
 });
 
 it('CLI requests Host notification discovery and refuses unsupported Hosts', async () => {
-  const { runInboxCommand } = await import('../src/bots/cli-inbox.js');
+  const { runInboxCommand } = await import('../src/cli/cli-inbox.js');
   const rpc = vi.fn(async () => ({ notificationVersion: 1, items: [], nextCursor: 'next' }));
   const connect = async () => ({
     rpc: rpc as <T>(method: string, args: Record<string, unknown>) => Promise<T>,
@@ -607,4 +862,54 @@ it('CLI requests Host notification discovery and refuses unsupported Hosts', asy
   await expect(runInboxCommand('inbox', [], { notifications: true }, connect)).rejects.toThrow(
     'Update the Host',
   );
+});
+
+describe('legacy Inbox CLI effect compatibility', () => {
+  it.each([
+    ['inbox', 'activity', 'none', 'local'],
+    ['inbox-watch', 'activity-watch', 'none', 'local'],
+    ['inbox-status', 'activity-status', 'none', 'local'],
+    ['inbox-dismiss', 'activity-dismiss', 'reversible', 'local'],
+    ['inbox-restore', 'activity-restore', 'reversible', 'local'],
+    ['inbox-dismiss-all', 'activity-dismiss-all', 'reversible', 'local'],
+    ['inbox-allow-once', 'activity-allow-once', 'irreversible', 'external'],
+    ['inbox-ignore', 'activity-ignore', 'reversible', 'local'],
+    ['inbox-snooze', 'activity-snooze', 'reversible', 'local'],
+  ] as const)(
+    'keeps %s and %s on the same direct and broker policy',
+    (legacy, current, changes, reach) => {
+      const effects = { changes, reach, personalData: true };
+      expect(classifyTobHostCli([legacy])).toEqual({ command: legacy, write: changes !== 'none' });
+      expect(classifyTobHostCli([current])).toEqual({
+        command: current,
+        write: changes !== 'none',
+      });
+      expect(cliEffects([legacy])).toEqual(effects);
+      expect(cliEffects([current])).toEqual(effects);
+      expect(brokerCliEffects('deepseekbot ' + legacy, { patch: { argv: [legacy] } })).toEqual(
+        effects,
+      );
+      expect(brokerCliEffects('deepseekbot ' + current, { patch: { argv: [current] } })).toEqual(
+        effects,
+      );
+    },
+  );
+
+  it('lets Full Access admit legacy allow-once like other existing effects', () => {
+    const effects = cliEffects(['inbox-allow-once', 'autoreject:src-1']);
+    expect(effects).toEqual({ changes: 'irreversible', reach: 'external', personalData: true });
+    expect(
+      decideToolApproval(effects, {
+        stage: 'request',
+        fullAccess: true,
+        eachUse: false,
+        explicitApproval: false,
+        legacyProtected: false,
+        device: false,
+        standingRule: 'none',
+        reviewer: false,
+        rememberable: true,
+      }).path,
+    ).toBe('full-access');
+  });
 });

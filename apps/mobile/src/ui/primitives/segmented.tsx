@@ -1,19 +1,22 @@
-import { Pressable, View } from 'react-native';
+import { View } from 'react-native';
 
+import { Pressable } from './press';
 import type { LayerName } from '../design/layers';
 import { useDesignTheme } from '../design/theme';
 import { radius, space } from '../design/tokens';
 import { Text } from './text';
 import { useSelectionFeedback } from '../selection-feedback';
+import { segmentTestID } from './segment-test-id';
 
 export type SegmentedProps<T extends string> = {
   label: string;
   options: readonly { value: T; label: string }[];
   value: T;
   on?: LayerName;
-  onChange(value: T): void;
+  onChange(value: T): void | PromiseLike<void>;
   compact?: boolean;
   disabled?: boolean;
+  testID?: string;
 };
 
 export function Segmented<T extends string>({
@@ -24,6 +27,7 @@ export function Segmented<T extends string>({
   onChange,
   disabled = false,
   compact = false,
+  testID,
 }: SegmentedProps<T>) {
   const theme = useDesignTheme();
   const layer = theme.layer[on];
@@ -45,6 +49,7 @@ export function Segmented<T extends string>({
         return (
           <Pressable
             key={option.value}
+            testID={segmentTestID(testID, option.value)}
             accessibilityRole="tab"
             accessibilityLabel={option.label}
             accessibilityState={{ selected, disabled }}

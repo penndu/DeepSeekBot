@@ -8,11 +8,11 @@ This guide starts with **Lark international, an application bot and a test group
 
 ## Understand the three settings
 
-| Setting                   | Location                                                      | Purpose                                                                                        |
-| ------------------------- | ------------------------------------------------------------- | ---------------------------------------------------------------------------------------------- |
-| IM application connection | Settings → IM Bots → Feishu (overview: Settings → IM apps)    | Connect this Host to a Lark / Feishu application bot                                           |
-| External identity         | Bot DM → Channel sidebar → External identities → **Bind app** | Bind the app to this Bot, then manage its conversations: mute, rules, block, sync to a Channel |
-| External connector        | Bot DM → Channel sidebar → External connectors                | Advanced: edit Channel syncs and save send targets for apps that can’t address conversations   |
+| Setting                   | Location                                                              | Purpose                                                                                        |
+| ------------------------- | --------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------- |
+| IM application connection | Settings → IM Bots → Feishu (overview: Settings → IM & collaboration) | Connect this Host to a Lark / Feishu application bot                                           |
+| External identity         | Bot DM → Channel sidebar → External identities → **Bind app**         | Bind the app to this Bot, then manage its conversations: mute, rules, block, sync to a Channel |
+| External connector        | Bot DM → Channel sidebar → External connectors                        | Advanced: edit Channel syncs and save send targets for apps that can’t address conversations   |
 
 Where the Bot can speak is decided by the platform: the groups the app was added to and the permissions you published. An app belongs to one Bot; binding it does not lend it to other Bots.
 
@@ -287,7 +287,7 @@ Behavior permissions are instructions the Bot reads through its sender-permissio
 | Symptom                                              | Check first                                                                                                                                                                                      |
 | ---------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
 | Application missing or connection fails              | Lark / Feishu selection, organization, App ID / Secret and running Host                                                                                                                          |
-| Connected but the app is missing from Bind app       | Qualified Provider, online account; an app already bound to another Bot is not offered (see Settings → IM apps)                                                                                  |
+| Connected but the app is missing from Bind app       | Qualified Provider, online account; an app already bound to another Bot is not offered (see Settings → IM & collaboration)                                                                       |
 | Group missing from the conversation list             | The app was added to the group, a first message @mentioned it, and the conversation isn't waiting (Ask me first or the hourly limit) or blocked                                                  |
 | Mention does not enter Inbox                         | Application bot in the group; application permissions, long-connection `im.message.receive_v1` subscription, published version and approval; identity enabled, conversation not muted or blocked |
 | Ordinary or unmentioned topic messages do not arrive | `im:message.group_msg`, genuine event delivery verification, group intake condition and explicit topic following                                                                                 |
@@ -362,7 +362,7 @@ private-origin check is retained; a group pairing does not create a management d
 Removing a capability or revoking/reassigning the person refuses delayed decisions. If
 reassignment invalidates the route, explicitly select/save its new current destination again.
 Legacy `/pair` management grants remain independent and do not enable ordinary chat by themselves.
-Group execution-approval destinations and pairing-code issuance are separate work. A management DM with the **Answer formal questions** capability receives native questions as a private form and can also answer with a quoted reply or `/answer <reference> <text>`; the original session accepts one answer, and an unconfirmed submission is never replayed ([#1031](https://github.com/BotHarness/DeepSeekBot/issues/1031)). Qualification is recorded in [the verification note](dev/verification/lark-1031-native-questions.md).
+Group execution-approval destinations and pairing-code issuance are separate work. A management DM with the **Answer formal questions** capability receives native questions as a private form and can also answer in text, either quoting the form or starting with `#<reference>` (`/answer <reference>` still works). Letters pick options (`A`, or `A C` for multiple choice; `全部` and `都不选` select all or none), digits and exact option labels work too, and other text becomes a custom answer. Several questions take one answer per line or `1A 2AC 3 text`. When only one question waits for that person, a reply made only of options needs no quote or reference; ordinary chat never answers. An unreadable reply, such as an option that does not exist, is refused with the reason and the question text, and nothing is submitted ([#5240](https://github.com/BotHarness/DeepSeekBot/issues/5240)). The original session accepts one answer, and an unconfirmed submission is never replayed ([#1031](https://github.com/BotHarness/DeepSeekBot/issues/1031)). Qualification is recorded in [the verification note](dev/verification/lark-1031-native-questions.md).
 
 This slice supports Lark private **Allow once** and **Reject** cards through a qualified Provider. The #1033 source candidate adds the separately confirmed exact-rule path below. Group execution approvals, native question forms and non-blocking native waits are separate slices. The released dsh-im package number alone does not imply card capability; an unavailable Provider remains unavailable.
 

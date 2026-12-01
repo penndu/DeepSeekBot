@@ -9,12 +9,13 @@ import { channelDestination, navigateChannel } from '../../src/ui/shell/channel-
 import {
   answerQuestion,
   decideApproval,
+  decideConnectorRequest,
   grantRequestPort,
   loadApproval,
   loadQuestion,
   type ApprovalChoice,
   type RequestRef,
-} from '../../src/host/requests';
+} from '@botharness/host-client/requests';
 import { ApprovalView } from '../../src/ui/approval-view';
 import { ATTENTION_KINDS, AttentionItemView } from '../../src/ui/attention-item';
 import { GrantRequestCard } from '../../src/ui/chat/grant-request-card';
@@ -72,6 +73,11 @@ export default function InboxItemScreen() {
             load: () => loadApproval(client, ref),
             decide: async (outcome: ApprovalChoice) => {
               const result = await decideApproval(client, ref, outcome);
+              void inbox?.refresh();
+              return result;
+            },
+            decideConnector: async (choice: Parameters<typeof decideConnectorRequest>[2]) => {
+              const result = await decideConnectorRequest(client, ref, choice);
               void inbox?.refresh();
               return result;
             },

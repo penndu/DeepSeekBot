@@ -23,8 +23,8 @@ import {
   loadAssignmentTimeline,
   parseAssignmentTimeline,
 } from '../src/host/assignment-timeline';
-import { MethodRefused, type HostClient } from '../src/host/client';
-import { AssignmentDetail, AssignmentScreenBody } from '../src/ui/chat/assignment-screen';
+import { type HostClient } from '@botharness/host-client/client';
+import { AssignmentDetail } from '../src/ui/chat/assignment-screen';
 import { t } from '../src/ui/strings';
 
 Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
@@ -66,10 +66,10 @@ const wire = {
       index: 0,
       sessionId: 'asg-1',
       omitted: 3,
+      state: 'running',
       entries: [
         { status: 'done', kind: 'fetch', tool: 'browser_open', detail: 'play.google.com', at: now },
         { status: 'failed', kind: 'execute', tool: 'bash', at: now },
-        { status: 'bogus', kind: 'read', tool: 'read', at: now },
       ],
     },
     {
@@ -77,15 +77,15 @@ const wire = {
       index: 1,
       sessionId: 'sub-1',
       title: 'Check App Store',
+      state: 'running',
       omitted: 0,
-      entries: [{ status: 'running', kind: 'unknown', tool: 'grep', at: now }],
+      entries: [{ status: 'running', kind: 'other', tool: 'grep', at: now }],
     },
-    { role: 'someone', index: 2, sessionId: 'sub-2', entries: [] },
   ],
 };
 
 describe('Assignment detail', () => {
-  it('reads the timeline from the Host and drops unreadable parts', async () => {
+  it('reads the timeline from the Host and refuses unreadable answers', async () => {
     const call = vi.fn(async () => wire);
     const timeline = await loadAssignmentTimeline(
       { call } as unknown as HostClient,
@@ -127,7 +127,6 @@ describe('Assignment detail', () => {
           rounds: [
             { index: 1, kind: 'created', at: now, instruction: 'Check the stores' },
             { index: 2, kind: 'continued', at: now, instruction: 'Now check Play too' },
-            { index: 'x', kind: 'continued', at: now },
           ],
           omittedRounds: 1,
           lanes: [
@@ -135,6 +134,7 @@ describe('Assignment detail', () => {
               role: 'main',
               index: 0,
               sessionId: 'asg-1',
+              state: 'running',
               omitted: 0,
               entries: [
                 {
@@ -160,6 +160,7 @@ describe('Assignment detail', () => {
               index: 1,
               sessionId: 'sub-1',
               title: 'Check App Store',
+              state: 'running',
               round: 1,
               omitted: 0,
               entries: [],
@@ -169,6 +170,7 @@ describe('Assignment detail', () => {
               index: 2,
               sessionId: 'sub-2',
               title: 'Check Play',
+              state: 'running',
               round: 2,
               omitted: 0,
               entries: [],
@@ -191,17 +193,5 @@ describe('Assignment detail', () => {
     expect(second).toContain('play.google.com');
     expect(second).toContain('Check Play');
     expect(view.textContent).toContain(t.assignmentDetail.olderRounds(1));
-  });
-
-  it('explains when the Assignment is gone', async () => {
-    const client = {
-      call: vi.fn(async () => {
-        throw new MethodRefused('not-found', 'unknown Assignment: asg-1');
-      }),
-    } as unknown as HostClient;
-    const view = await render(
-      <AssignmentScreenBody client={client} slug="ada" sessionId="asg-1" />,
-    );
-    expect(view.textContent).toContain(t.assignmentDetail.notFound);
   });
 });

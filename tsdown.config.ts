@@ -7,10 +7,22 @@ import { defineConfig, type UserConfig } from 'tsdown';
 import { preparePackagedDesktopZoomTheme } from './scripts/desktop-zoom-compat.mjs';
 import { dockviewCssPlugin } from './scripts/dockview-css-plugin.mjs';
 import { stylexPlugin } from './scripts/stylex-plugin.mjs';
+import { genuiRuntimeAssetsPlugin } from './scripts/genui-runtime-assets.mjs';
+import { removeShared } from './scripts/tsgo-once.mjs';
 
 const ROOT_DIR = fileURLToPath(new URL('.', import.meta.url));
 
+function declarationOptions(): UserConfig['dts'] {
+  const watch = process.argv.some((arg) => arg === '-w' || arg.startsWith('--watch'));
+  if (process.platform === 'win32' || watch) return true;
+  process.once('exit', () => removeShared(process.pid));
+  return { tsgo: { path: join(ROOT_DIR, 'scripts', 'tsgo-once.mjs') } };
+}
+
+const DTS = declarationOptions();
+
 const CLIENT_ID = '@botharness/ui';
+const SHARED_HOST_PACKAGES = /^@botharness\/host-(?:client|protocol)(?:\/|$)/;
 
 const PLATFORM_MODULES = [
   /^react$/,
@@ -38,6 +50,7 @@ function clientBundle(id: string, entry: string[], outDir: string): UserConfig {
     clean: true,
     sourcemap: true,
     external: PLATFORM_MODULES,
+    deps: { alwaysBundle: [SHARED_HOST_PACKAGES] },
     plugins: [
       {
         name: 'botharness:vfile-browser-imports',
@@ -52,6 +65,7 @@ function clientBundle(id: string, entry: string[], outDir: string): UserConfig {
       },
       stylexPlugin({ rootDir: ROOT_DIR }),
       dockviewCssPlugin({ rootDir: ROOT_DIR }),
+      ...(id === CLIENT_ID ? [genuiRuntimeAssetsPlugin('client')] : []),
     ],
     outputOptions: {
       entryFileNames: 'client.js',
@@ -75,6 +89,8 @@ export function buildStamp(env: NodeJS.ProcessEnv = process.env): { sha: string;
     try {
       sha = execFileSync('git', ['rev-parse', '--short=9', 'HEAD'], {
         cwd: ROOT_DIR,
+        shell: false,
+        windowsHide: true,
         stdio: ['ignore', 'pipe', 'ignore'],
       })
         .toString()
@@ -113,14 +129,14 @@ export const browserClientBundleOptions: UserConfig = clientBundle(
 );
 
 export const coreCliBundleOptions: UserConfig = {
-  entry: { index: 'packages/core/src/bots/bot-create-cli.ts' },
+  entry: { index: 'packages/core/src/cli/bot-create-cli.ts' },
   outDir: 'packages/core/cli',
   format: ['esm'],
   platform: 'node',
   dts: false,
   clean: true,
   external: ['@resvg/resvg-js', 'silk-wasm', 'opus-decoder', 'css-tree', 'sharp'],
-  deps: { alwaysBundle: [/^@deepseek-ai\//] },
+  deps: { alwaysBundle: [/^@deepseek-ai\//, SHARED_HOST_PACKAGES] },
 };
 
 function sourceBuildStamp(): { revision: string; dirty: boolean } | null {
@@ -132,6 +148,8 @@ function sourceBuildStamp(): { revision: string; dirty: boolean } | null {
         timeout: 2_000,
         maxBuffer: 1024 * 1024,
         stdio: ['ignore', 'pipe', 'ignore'],
+        shell: false,
+        windowsHide: true,
       }).trim();
     return {
       revision: git(['rev-parse', 'HEAD']),
@@ -214,11 +232,12 @@ export default defineConfig([
     },
     outDir: 'packages/core/dist',
     define: { __BOTHARNESS_SOURCE__: JSON.stringify(sourceBuildStamp()) },
+    plugins: [genuiRuntimeAssetsPlugin('core')],
     format: ['esm'],
     platform: 'node',
-    dts: true,
+    dts: DTS,
     clean: true,
-    noExternal: [/^pele(?:\/|$)/],
+    deps: { alwaysBundle: [/^pele(?:\/|$)/, SHARED_HOST_PACKAGES] },
     external: [
       '@resvg/resvg-js',
       'silk-wasm',
@@ -242,7 +261,7 @@ export default defineConfig([
     outDir: 'packages/client/dist',
     format: ['esm'],
     platform: 'node',
-    dts: true,
+    dts: DTS,
     clean: true,
   },
   {
@@ -250,7 +269,7 @@ export default defineConfig([
     outDir: 'packages/computer/dist',
     format: ['esm'],
     platform: 'node',
-    dts: true,
+    dts: DTS,
     clean: true,
     external: ['sharp'],
   },
@@ -262,7 +281,7 @@ export default defineConfig([
     outDir: 'packages/browser/dist',
     format: ['esm'],
     platform: 'node',
-    dts: true,
+    dts: DTS,
     clean: true,
   },
   {
@@ -270,7 +289,7 @@ export default defineConfig([
     outDir: 'packages/todo/dist',
     format: ['esm'],
     platform: 'node',
-    dts: true,
+    dts: DTS,
     clean: true,
     external: ['@deepseek-ai/dsh-tools'],
   },
@@ -296,6 +315,10 @@ export default defineConfig([
     deps: { alwaysBundle: ['@deepseek-ai/schemastery'] },
     onSuccess: () => {
       preparePackagedDesktopZoomTheme({
+        source: join(ROOT_DIR, 'packages/client/vendor/dsh-ui-theme-022-rc2'),
+        target: join(ROOT_DIR, 'packages/deepseekbot/desktop-theme-0.2.2-rc.2'),
+      });
+      preparePackagedDesktopZoomTheme({
         source: join(ROOT_DIR, 'packages/client/node_modules/@deepseek-ai/dsh-client-ui-theme'),
         target: join(ROOT_DIR, 'packages/deepseekbot/desktop-theme'),
       });
@@ -319,7 +342,7 @@ export default defineConfig([
     outDir: 'packages/vrm-companion/dist',
     format: ['esm'],
     platform: 'node',
-    dts: true,
+    dts: DTS,
     clean: true,
   },
   vrmCompanionClientBundleOptions,

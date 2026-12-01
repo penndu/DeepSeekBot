@@ -1,14 +1,26 @@
+import { Button } from './ds/button.js';
+import {
+  FEEDBACK_RECEIVER_TIMEOUT_MS,
+  parseFeedbackFailure,
+  type FeedbackFailure,
+} from '@botharness/host-protocol/feedback-failure';
 import { useRef, useState, type ReactElement } from 'react';
 import * as stylex from '@stylexjs/stylex';
-import { Button } from '@deepseek-ai/dsh-client-ui-primitives';
 import { FormDialog } from './ds/form-dialog.js';
 import { NumberStepper } from './ds/number-stepper.js';
 import { TextAreaField } from './ds/field.js';
 import { color, space, text } from './ds/tokens.stylex.js';
 import { useMountedResource } from './mounted-resource.js';
 import type { BotHarnessTranslate } from './locale.js';
+import { useMessageHost } from './message-host.js';
 
 const PATH = './api/botharness/message-feedback/';
+const FAILURE_LABEL = {
+  network: 'feedback.networkFailed',
+  timeout: 'feedback.timedOut',
+  auth: 'feedback.accessDenied',
+  'receiver-error': 'feedback.serviceFailed',
+} as const;
 const TAGS = {
   good: ['accurate', 'completed', 'understood', 'fast'],
   bad: [
@@ -44,8 +56,18 @@ type Preview = {
   uploadEvidence?: string;
 };
 const styles = stylex.create({
-  body: { display: 'flex', flexDirection: 'column', gap: space.x4, minWidth: 0 },
-  row: { display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: space.x3 },
+  body: {
+    display: 'flex',
+    flexDirection: 'column',
+    gap: space.x4,
+    minWidth: 0,
+  },
+  row: {
+    display: 'flex',
+    flexWrap: 'wrap',
+    alignItems: 'center',
+    gap: space.x3,
+  },
   choices: {
     display: 'flex',
     flexDirection: 'column',
@@ -54,7 +76,11 @@ const styles = stylex.create({
     borderWidth: 0,
     margin: 0,
   },
-  note: { color: color.muted, fontSize: text.metaSize, lineHeight: text.metaLine },
+  note: {
+    color: color.muted,
+    fontSize: text.metaSize,
+    lineHeight: text.metaLine,
+  },
   content: {
     whiteSpace: 'pre-wrap',
     overflowWrap: 'anywhere',
@@ -137,34 +163,52 @@ export function MessageFeedbackDialog({
   const [preview, setPreview] = useState<Preview>();
   const [dirty, setDirty] = useState(false);
   const [busy, setBusy] = useState(true);
-  const [error, setError] = useState(false);
+  const [error, setError] = useState<FeedbackFailure['reason'] | 'generic'>();
   const [receipt, setReceipt] = useState<string>();
   const [submitted, setSubmitted] = useState(false);
   const [expanded, setExpanded] = useState<ReadonlySet<string>>(new Set());
   const active = useRef<AbortController | undefined>(undefined);
+  const host = useMessageHost();
   const mounted = useRef(false);
   const run = async (work: (signal: AbortSignal) => Promise<void>) => {
     active.current?.abort();
     const controller = new AbortController();
     active.current = controller;
     setBusy(true);
-    setError(false);
+    setError(undefined);
     try {
       await work(controller.signal);
     } catch {
-      if (mounted.current && !controller.signal.aborted) setError(true);
+      if (mounted.current && !controller.signal.aborted) setError('generic');
     } finally {
       if (mounted.current && active.current === controller) setBusy(false);
     }
   };
   const post = async (action: string, body: unknown, signal: AbortSignal) => {
+    if (host !== undefined) {
+      if (!host.current(channelId)) throw new Error('conversation-changed');
+      const answer = await host.client.api('/api/botharness/message-feedback/' + action, {
+        body: record(body),
+        signal,
+        ...(action === 'submit' ? { timeoutMs: FEEDBACK_RECEIVER_TIMEOUT_MS + 5_000 } : {}),
+        ...(action === 'download' ? { response: 'bytes' } : {}),
+      });
+      if (action !== 'submit' && (answer.status < 200 || answer.status >= 300))
+        throw new Error('feedback-failed');
+      return new Response(
+        answer.body instanceof Uint8Array
+          ? Uint8Array.from(answer.body)
+          : JSON.stringify(answer.body),
+        { status: answer.status },
+      );
+    }
     const response = await fetch(PATH + action, {
       method: 'POST',
       headers: { 'content-type': 'application/json' },
       body: JSON.stringify(body),
       signal,
     });
-    if (!response.ok) throw new Error('feedback-failed');
+    if (action !== 'submit' && !response.ok) throw new Error('feedback-failed');
     return response;
   };
   const prepare = () =>
@@ -190,9 +234,17 @@ export function MessageFeedbackDialog({
     if (!preview || !rating || dirty) return;
     setSubmitted(true);
     void run(async (signal) => {
-      const result: unknown = await (
-        await post('submit', { token: preview.token, feedback: { rating, tags, comment } }, signal)
-      ).json();
+      const response = await post(
+        'submit',
+        { token: preview.token, feedback: { rating, tags, comment } },
+        signal,
+      );
+      if (!response.ok) {
+        const failure = parseFeedbackFailure(await response.json().catch(() => undefined));
+        if (!signal.aborted) setError(failure?.reason ?? 'generic');
+        return;
+      }
+      const result: unknown = await response.json();
       if (!signal.aborted) setReceipt(string(record(result)['reportId']));
     });
   };
@@ -221,7 +273,7 @@ export function MessageFeedbackDialog({
       onSubmit={receipt ? onClose : submit}
       busy={busy}
       submitDisabled={!receipt && (!rating || !preview?.canSubmit || dirty)}
-      error={error ? t('feedback.failed') : undefined}
+      error={error ? t(error === 'generic' ? 'feedback.failed' : FAILURE_LABEL[error]) : undefined}
       secondary={
         <Button type="button" disabled={!preview || dirty || busy} onClick={download}>
           {t('feedback.download')}
@@ -310,7 +362,10 @@ export function MessageFeedbackDialog({
                     type="checkbox"
                     checked={scope[category]}
                     onChange={(event) => {
-                      setScope((current) => ({ ...current, [category]: event.target.checked }));
+                      setScope((current) => ({
+                        ...current,
+                        [category]: event.target.checked,
+                      }));
                       setDirty(true);
                     }}
                   />

@@ -1,8 +1,8 @@
 import { afterEach, expect, it, vi } from 'vitest';
 
 import { createPushSession, type NotificationsPort } from '../src/host/push-session';
-import type { HostPush, PushSettings } from '../src/host/push';
-import type { SavedHost } from '../src/host/hosts';
+import type { HostPush, PushSettings } from '@botharness/host-client/push';
+import type { SavedHost } from '@botharness/host-client/hosts';
 
 const host: SavedHost = {
   hostId: 'host',
@@ -14,6 +14,7 @@ const host: SavedHost = {
 const settings: PushSettings = {
   registered: true,
   enabled: true,
+  delivery: 'push',
   preferences: { approval: true, question: true, 'private-input': true, reply: true },
   quietChannelIds: [],
 };
@@ -52,6 +53,7 @@ function fixture(token: () => Promise<string> = async () => 'A') {
     settings: vi.fn(),
     setPreferences: vi.fn(),
     setEnabled: vi.fn(),
+    setDelivery: vi.fn(),
     setQuiet: vi.fn(),
     test: vi.fn(),
     unregister: vi.fn(),

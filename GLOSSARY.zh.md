@@ -7,7 +7,7 @@
 ### 产品命名
 
 **Tobs / 托布**：
-原名 DeepSeekBot 的应用产品；英文名为 Tobs，中文名为托布。名称意为 Team of bots，也寓意 Thousands of Bots，与内置总管 Bot「Tob」区分。
+原名 DeepSeekBot 的应用产品；英文名为 Tobs，中文名为托布。名称意为 Team of bots，也寓意 Thousands of Bots，与内置 Bot「Tob」区分。
 _避免使用_：拖布、Tob（指代产品时）
 
 **BotHarness**：
@@ -24,23 +24,49 @@ _避免使用_：独立桌面版本、独立 npm 版本、未限定的 Version
 未发布 DeepSeekBot 构建的身份及源码状态。它不是 Product Release Version，也不证明发布产物已通过资格验证。
 _避免使用_：已安装发布版、latest 版本、0.0.0 发布版
 
+### 语音
+
+**Voice Provider**：
+Host 配置的语音服务，用于语音合成（TTS）或语音识别（ASR）。每个服务选择一个语音模型，TTS 服务还可以指定默认音色。
+
+**Speech Model**：
+供应商用来合成语音或将音频转成文字的模型。
+
+**TTS Voice**：
+兼容的语音模型用来朗读的音色。音色可以由供应商内置、由账户使用，或在公开库中共享。
+
+**Speech Catalog**：
+供应商可供选择的语音模型和音色。部分公开音色需要先添加到账户才能使用。
+
+**Meeting**：
+外部会议平台上的一场会，例如一场 Zoom 或 Google Meet 会议，以会议链接区分。
+_避免使用_：通话（通话是 Human 和 Bot 之间的）、会话
+
+**Meeting Attendance**：
+一个 Bot 参加一场 Meeting，作为一通远端是会议的通话来运行。状态有等候中、在会、已离开和失败，结束后在 Bot 记忆里留下转写和纪要，不进任何对话。
+_避免使用_：会议机器人、会议 Session、录音
+
 ### PersonaBot（持久机器人身份）
 
-**Steward Bot**：
-一种持久的本地 PersonaBot，拥有自己的 Memory，可读取 Human 的所有 Bot 与 Channel 内容，并沿用现有审批规则帮助 Human 管理这些身份与应用设置。它是 Human 的唯一对接人：创建和管理其他 Bot，通过 Bot-to-Bot DM 把请求交给最合适的同事，调取工作进展、汇总待处理事项，并在 Human DM 中回报结果。总管身份本身不授予代批其他 Bot 操作的权限。通过对话处理待审批事项属于后续有明确范围的能力，应由原有审批 owner 接收 Human 的明确决定，而不是赋予总管自行批准一切操作的权限。
-_避免使用_：全局 Orchestrator、Home 面板、Dashboard
-
 **Tob**：
-为 Human 提供的内置本地总管 Bot，拥有独立于普通 DeepSeek Bot 的持久身份；名称是 Bot 的倒写，也寓意 Thousands of Bot。Tob 不可删除或归档，但其 Soul 与 Memory 可以编辑和迁移，且不携带本地管理权限。管理操作通过原生 Shell 调用 DeepSeekBot CLI；Host 只为当前已准入的 Human DM 执行授予明确支持的操作，保留身份、审批和 revision 校验。总管身份不等于无限制 CLI 或管理员权限。
+每个 Profile 首先创建的内置本地 PersonaBot；名称是 Bot 的倒写，也寓意 Thousands of Bot。它是普通 Bot：Human 可以改名、归档、删除或分享它，其 Soul 与 Memory 可以编辑和迁移。它默认打开 **App 管理授权** 的两个开关，因此由它帮助 Human 配置 App 的其余部分；能管理什么由授权决定，与名字无关（[Tob 决策](docs/decisions/tob.md#app-management-grant)）。
 _避免使用_：Home 面板、全局 Orchestrator
 
 **Tob Mode**：
-Tob 模式。手机端在聊天列表下拉并按住后，从顶部滑入的 Tob DM 普通聊天详情页。与点击 Tob 行相比只是入口和入场动画不同；它就是同一个 Tob DM 与同一份历史，不是第二个对话或页面。下拉的目标总是 Tob，必要时使用最近使用的电脑环境的 Tob。桌面端没有 Tob 模式：原来的 Home 面板已移除，在 Simple 布局模式下隐藏 Side column 即可专注于任意频道的对话。
+已停用（Tob 决策 §2，#5198）。从 Tob 入口栏打开 Tob DM 的手机入口已由 **Pinned tab** 取代；Tob DM 与其他对话一样，从 Chats 行或 Pinned tab 打开。
 _避免使用_：Home、Home 面板、拖布模式、personal agent 模式
 
 **Tob Delegation**：
 Tob 委派。Tob 把 Human 的请求交给它判断最合适的同事 PersonaBot：在双方的 Bot-to-Bot DM 中发一条普通消息，再把对方的结果回报到 Human DM。Tob 不先征求 Human 同意，Human 通过每次发送产生的活动提示看到它。委派不带审批权限：同事自己的审批仍交给 Human。
 _避免使用_：分发、路由、Assignment（Assignment 是 Bot 自己的 Session，不是另一个 Bot）
+
+**Steward**：
+已停用（Tob 决策 §11）。ADR-0365 的单例主管角色已由 **App 管理授权** 取代。
+_避免使用_：主管角色、主管转移、Steward Bot、总管
+
+**App management grant**：
+App 管理授权。让 Bot 在自己的 Human DM 回合中通过 Human 的 scoped CLI 管理 App 的授权（[Tob decisions §11](docs/decisions/tob.md#app-management-grant)）。分两个开关：「管理 App」（设置、模型、诊断、创建 Bot 等）和「管理其他 Bot」（其他 Bot 的资料与 Memory）。Owner 可以给自己的任意 Bot 打开，可以多个，也可以一个都没有；内置 Tob 默认两个都开。写操作跟随该 Bot 的审批模板。它不等于管理员权限。
+_避免使用_：主管、Steward、Admin、管理员
 
 **PersonaBot**：
 由 Host 拥有的一等 bot 实体：一种带 Git-backed Memory Repository、跨越 Session、Chat 与 Workspace，并可同时持有多个 Session 的持久身份。它的 Soul 是 Memory 中的 optional 内容，而不是身份本身。
@@ -123,12 +149,40 @@ _避免使用_：desktop pet、Channel pin、另一个 bot
 _避免使用_：Channel pin、Channel membership、Agent Scope
 
 **Model Preset**：
-模型预设。Human 创建的可复用、仅对当前部署有效的 PersonaBot 模型方案：一个 Orchestrator provider、model 和 reasoning effort，以及 Assignment 可选的模型与 effort 集合和默认值。应用时将方案复制给 PersonaBot；之后修改预设不会更新已应用的副本。
+模型预设。Human 创建的可复用、仅对当前部署有效的 PersonaBot 模型方案：一个主模型（Orchestrator），以及一组有序的副模型选项（Assignment），其中一项为默认。每项可以有自己的默认推理强度。副模型列表为空时跟随主模型，主模型可以是单个模型或 Routing Group。旧预设仍可使用 Open Assignment Models。应用时将方案复制给 PersonaBot；之后编辑预设不会更新已应用的副本。预设按身份引用 Routing Group。
 _避免使用_：DSH Agent preset、SoulSnapshot
 
 **PersonaBot Model Plan**：
-PersonaBot 模型方案。某个 PersonaBot 持有的模型预设快照或 Human 自定义选择，决定其 Orchestrator 路由与后续 Assignment 的模型选择。其 Assignment 策略可继续继承全局模型，而 Orchestrator 独立定制。它属于运行配置，不属于 Soul 或 Memory。
+PersonaBot 模型方案。某个 PersonaBot 持有的模型预设快照或 Human 自定义选择，决定其 Orchestrator 路由与后续 Assignment 的模型选择。其 Assignment 策略可继续继承 Default Model Choice，而 Orchestrator 独立定制。它属于运行配置，不属于 Soul 或 Memory。
 _避免使用_：Soul、DSH Agent preset、model usage
+
+**Default Model Choice**：
+默认模型。Profile 中置顶的「默认」模型预设提供实际的 Model Choice。未保存独立方案的 PersonaBot 继承该预设；未单独设置副模型时，副模型跟随主模型。界面上 Orchestrator 的模型叫「主模型」，Assignment 的模型叫「副模型」。
+_避免使用_：全局预设、默认预设、裸用全局模型
+
+**Model Choice**：
+模型选择。Human 或 Orchestrator 在任何选模型的地方选中的东西：要么是一条 provider、model 和 reasoning effort 路由，要么是一个 Routing Group。
+_避免使用_：裸用 model（可能是 Routing Group 时）、template
+
+**Routing Group**：
+路由组。Host 范围内有名字、有顺序的一组模型路由和其他 Routing Group，作为一个 Model Choice 整体被选中。用它的 Session 使用第一个不是 Resting Route 的成员，只通过 Model Fallback 沿顺序往后移动。
+_避免使用_：模型池、fallback 链、template、Model Preset、裸用 group
+
+**Model Fallback**：
+模型回退。Session 因当前路由额度或余额用完、凭据缺失或失效、或限流超过等待时间，而移到其 Routing Group 中下一个可用成员。上下文超长永远不会触发它。
+_避免使用_：failover、retry、reroute
+
+**Resting Route**：
+休息中的路由。额度或余额用完后，Host 让所有 Session 跳过的路由，直到其 provider 给出的重置时间或默认休息时间结束。已经回退的 Session 在休息结束后的下一个 Turn 回到首选路由。
+_避免使用_：禁用模型、封禁模型、cooldown
+
+**Model Switch Notice**：
+换模型记录。Session 历史中记录一次 Model Fallback 或一次回到首选路由的那一行：从哪条路由、到哪条、原因，以及离开的路由休息到何时。它只做记录，不唤醒也不通知任何人。
+_避免使用_：error、失败通知、裸用 system message
+
+**Open Assignment Models**：
+开放 Assignment 模型。一种 Assignment 策略：Orchestrator 可以选择其 PersonaBot 主人被允许使用、且已配置凭据的任意路由，而不限于列出的集合。仍需指定 Assignment 默认值。
+_避免使用_：不设限模式、any model、无预设
 
 ### 支撑与执行
 
@@ -144,8 +198,12 @@ _避免使用_：server、instance、node、worker
 一个 Session 内部的 DSH executor。绝不指 PersonaBot。
 _避免使用_：用这个词指代 PersonaBot
 
+**Subscription Engine**：
+Human 本机上未修改的官方 agent CLI（Claude Code 或 Codex），使用 Human 自己的订阅登录，由 Host 驱动，代替 DSH Agent 作为 Orchestrator Session 或 Assignment Session 的执行者。仅限本地 Host。
+_避免使用_：driver、provider（DSH Provider 调用模型 API）、ACP agent（ACP 只是引擎可能使用的一种协议）
+
 **Subagent**：
-由某个 Session 为有界工作启动的 DSH child agent 和 child Session；它继承父 Session 的 PersonaBot ownership，但属于该父级工作，绝不会成为独立 Assignment Session。
+由某个 Session 为有界工作启动的 DSH child agent 和 child Session；它继承父 Session 的 PersonaBot ownership，但属于该父级工作，绝不会成为独立 Assignment Session。Subscription Engine 自带的 sub-agent 也这样显示：一个只读的 child Session，不能以 Bot 身份行动。
 _避免使用_：sub-bot、worker、helper
 
 **Session**：
@@ -169,7 +227,7 @@ _避免使用_：purpose、task name、prompt、Continuity Key
 _避免使用_：purpose（历史用法）、prompt、Assignment Request、Assignment Report
 
 **Assignment Session**：
-执行且只执行一个 Assignment、由 PersonaBot 拥有的独立 root Session；v1 中它只有一个 working directory。它由 Orchestrator 创建和管理，不要求 Human 另开 Conversation；一个 PersonaBot 可以同时拥有多个 Assignment Session，而 DSH Subagent 永远不算 Assignment Session。
+执行且只执行一个 Assignment、由 PersonaBot 拥有的独立 root Session；v1 中它只有一个 working directory。它由 Orchestrator 创建，或由 Human 通过直调 CLI 代其创建，始终由 Orchestrator 管理，不要求 Human 另开 Conversation；一个 PersonaBot 可以同时拥有多个 Assignment Session，而 DSH Subagent 永远不算 Assignment Session。
 _避免使用_：Work Session、Worker Session、Executor Session、task Session、child Session
 
 **Assignment Agent**：
@@ -189,7 +247,7 @@ _避免使用_：deleted Assignment、stopped Assignment、auto-archive、hidden
 _避免使用_：title similarity、cwd、most-recent Session、global id
 
 **Assignment Request**：
-Orchestrator 向其拥有的某个 Assignment Session 发送的持久、定向、可审计消息，可选择关联到一个 Inbox Admission 或先前报告。其语义模式为 `context-update`、`next-step` 或 `next-turn`；Assignment Runtime 将它映射为 DSH injection、steer 或 follow-up，且不打断当前 step。
+Orchestrator（或由 Human 通过直调 CLI 代其）向其拥有的某个 Assignment Session 发送的持久、定向、可审计消息，可选择关联到一个 Inbox Admission 或先前报告。其语义模式为 `context-update`、`next-step` 或 `next-turn`；Assignment Runtime 将它映射为 DSH injection、steer 或 follow-up，且不打断当前 step。
 _避免使用_：Channel message、Subagent prompt、broadcast、inferred Session
 
 **Assignment Delivery Intent**：
@@ -220,16 +278,25 @@ _避免使用_：project、multi-root folder、group
 一种面向单个 PersonaBot 与单个已解析 Workspace 的持久、可撤销、application-defined 授权。其 Orchestrator 可读取该 Workspace，只有 Human 明确开启 Orchestrator 写入权限后才可写入；选用此授权的 Assignment 可读写它。它既不是 DSH Workspace，也不是逐事项确认的 prompt。
 _避免使用_：Service Grant、Workspace、one-time approval、cwd inference
 
+**Connector**：
+连接器是 Host 上为外部服务提供工具的来源。一个连接器可以关联多个已登录的账号。
+
+**Connector Account**：
+连接器账号是连接器上的一个登录身份，拥有独立的标签、持有者和凭据引用。每个 Bot 只能使用单独授权给它的账号。
+
+**Account Grant**：
+账号授权允许一个 PersonaBot 使用一个连接器账号，可以撤销。读取和写入权限控制账号的使用，账号的授权权限决定谁可以授予访问权限。
+
 **Tool Approval Rule**：
-Web Human 或当前获授权的外部审核人显式保存且可撤销的规则，针对一个 PersonaBot 角色与 Workspace Grant 范围，自动回答后续 DSH 审批请求。精确规则匹配原生工具名称与完整输入；全部不透明工具规则覆盖该范围内所有无法按路径核对的原生工具。外部审核人保存的规则依赖原配对及其当前批准／保存规则能力；失去授权会停用规则，不转移到后来的配对。每次命中仍产生独立的 DSH 审批决定与审计事件。
+审批卡上写作「总是允许」，与「允许这次」并列。Web Human 或当前获授权的外部审核人显式保存且可撤销的规则，针对一个 PersonaBot 角色与 Workspace Grant 范围，自动回答后续 DSH 审批请求。精确规则匹配原生工具名称与完整输入；全部不透明工具规则覆盖该范围内所有无法按路径核对的原生工具。外部审核人保存的规则依赖原配对及其当前批准／保存规则能力；失去授权会停用规则，不转移到后来的配对。每次命中仍产生独立的 DSH 审批决定与审计事件。
 _避免使用_：Workspace Grant、Provider Service Grant、sandbox preset、推断的命令相似性
 
 **Approval Template**：
-Profile 级、由 Human 用 Markdown 写成的审批规范，说明哪些工具审批可以允许、拒绝或交给 Human。每个 PersonaBot 选用一份或不选；选用、取消或修改正在使用的模板，需要 Human 决定，或在独立管理范围中显式保存的 Tool Approval Rule（ADR-0249）。
+由 Human 编写、供 Approval Reviewer 使用的共享自然语言审批策略，包含 Always ask、Always allow 与 free text。PersonaBot 通过继承全局或选择特定模板，至多使用一份有效模板，也可关闭 Reviewer（[ADR-0342](docs/decisions/approvals.md#adr-0342)）。
 _避免使用_：approval mode、auto mode、Tool Approval Rule
 
 **Approval Reviewer**：
-在 Approval Review Session 里按 PersonaBot 的 Approval Template 判断一条待审批请求的模型；上下文不含工具结果；结论是允许、拒绝并附理由，或交给 Human。它出错时一律退回 Human 审批卡。
+在 Approval Review Session 中按 PersonaBot 的有效 Approval Template 判断一条待审批请求的模型，上下文不含工具结果，结果为仅放行本次或交给 Human。它的理解可能出错；发生故障时退回 Human 审批卡。
 _避免使用_：classifier、guardian、auto-approver
 
 **Approval Review Session**：
@@ -239,6 +306,10 @@ _避免使用_：reviewer Session、auto-approval Session、Orchestrator Session
 **Assignment Access Preset**：
 Human 为单个 PersonaBot 选择、在新建 Assignment 时应用的权限预设。默认是 DSH workspace-write 与 ask；危险完全访问需要明确开启 DSH danger-full-access 与 never。所选模式固化在每个 Assignment 的权限快照中，仍须选择有效 Workspace Grant。
 _避免使用_：Workspace Grant、就地切换 Session 模式、Orchestrator 权限
+
+**Loadout**：
+Session 运行时使用的一套具名 system prompt 加有限工具集（中文称「配装」），Session 开始后即固定。Tobs 和 Tobs 场景 Loadout（调研、编程、脚本）是内置的；精简 Loadout 让简单任务只带短 prompt 和少量工具，每一步发送的内容少得多，Orchestrator 还可以给它搭配更便宜的 Model Choice。PersonaBot 自己的 Loadout、Orchestrator 为每个 Assignment 的选择以及模式模板见 [Session 决策 §15](docs/decisions/sessions.md#bot-modes)。界面、`create_assignment` 和 CLI 都叫配装 / Loadout；DSH 里仍叫模式。
+_避免使用_：Session 模式、单独的 mode / 模式（与 Team mode、Developer Mode、Tob Mode 混淆）、DSH 接缝以外的 agent preset、指令集
 
 **Delegation**：
 从 Chat 或 Roster 把责任交给 PersonaBot。其 Orchestrator 可以直接回答，也可以创建或复用一个或多个 Assignment Session。
@@ -271,6 +342,22 @@ _避免使用_：auto-compact、后台摘要、cache warming
 **Developer Mode**：
 Human 拥有的 Bot-mode 偏好，用于揭示默认隐藏的诊断表面（operational log 视图、verbose 状态）。它只控制 Human 的可见性——绝不是 agent 能力的门：有 shell 通道的 agent 总能触及同一份底层数据，因此绝不能把 Developer Mode 描述或依赖为读取边界。
 _避免使用_：debug flag、admin mode、agent permission、read boundary
+
+### Skills（技能）
+
+**Host Skill**：
+安装在 Host 用户级的 Skill，所有 Session、所有 PersonaBot 都可见。
+_避免使用_：全局 skill、system skill、built-in skill
+
+**Project Skill**：
+属于某个目录的 Skill。这个目录可以是 PersonaBot 的 Memory Repository，也可以是 Workspace Grant 覆盖的文件夹，对该目录的访问权限决定哪些 PersonaBot 能发现这个 Skill、读取它的文件；但它不限制谁能通过 Skill Invocation 收到它的文本。PersonaBot 的 Skill 就是其 Memory Repository 下的 Project Skill，并不是另一种 Skill。
+_避免使用_：Bot Skill、workspace skill、私有 skill
+
+**Skill Invocation**：
+Human 在消息中对某个 Skill 的显式引用。它携带该 Skill 在消息发送时的文本，但不指向任何对象：由哪个 PersonaBot 阅读并执行，取决于消息里的 mention 和正常路由，与 Skill 归属于谁无关。
+_避免使用_：skill command、slash command、skill call
+
+### Computer
 
 **Computer**：
 一个 profile 级共享的 Linux 桌面，由该 profile 的所有 PersonaBot 共用；它拥有一个持久卷，保存其文件、浏览器 profile（Cookie 与登录态）与 CLI 凭据。它的隔离边界是 profile，绝不是某个 PersonaBot。
@@ -392,6 +479,10 @@ _避免使用_：Memory tool、filesystem watcher、Git event source、generic r
 Memory Repository 中的普通 Git commit。Git 作者和拓扑保持原样；BotHarness 可以另记一次可信操作结束时的 HEAD、actor 与 cause，作为审计/恢复检查点，而不是文件成为记忆的许可。
 _避免使用_：accepted commit、file save、filesystem event、auto-save
 
+**Memory Lease**：
+让一个 Tob 所有的 Assignment 为 Tob 私聊中的一次 Human 请求只读选定 Bot 已接受 Memory 的授权。它绑定该请求的 Source Event、这个 Assignment 和每个 Bot 的身份代次，记录每次读取及其 revision；被撤销、Assignment 归档或请求被清除时结束。它从不允许写入。
+_避免使用_：Memory share、cross-Bot access、Memory permission、borrowed Memory
+
 **Memory Observation**：
 Host 看到的仓库状态的可信记录，可关联受信任的 Orchestrator Session 与 Source Event。它说明状态何时被看到，不推断 Git 内容的作者；观察不会暂存、提交、拒绝或隐藏当前工作树文件。
 _避免使用_：commit acceptance、filesystem watch、background distillation
@@ -426,13 +517,33 @@ _避免使用_：Channel authority、database backup、live inbox
 一种 inactive 的导入 reference，用来描述 Human 可以在本地重新连接并授权的 provider account 或 authority；在此之前，它不能 admit event、wake PersonaBot 或执行 Service Action。
 _避免使用_：credential、Service Grant、automatic reconnect
 
-**Bot Marketplace**：
-harness 中打开、用于浏览、搜索和安装可分享 Bot 的 hosted catalog。同时列出两种条目：Indexed Repository 和 Uploaded Bot（ADR-0131、ADR-0267）。
+**Marketplace**：
+harness 中打开的 hosted catalog，用于浏览、搜索和取用可分享的内容：安装 Bot、应用 Marketplace Avatar，以后还有 Skill。每类内容有自己的搜索结果和动作，导航、作者身份和举报是共用的。
 _避免使用_：store、hub、Soul registry
+
+**Bot Marketplace**：
+Marketplace 中的 Bots 分区，用于浏览、搜索和安装可分享的 Bot。同时列出两种条目：Indexed Repository 和 Uploaded Bot（ADR-0131、ADR-0267）。
+_避免使用_：store、hub、Soul registry
+
+**Marketplace Avatar**：
+已登录的作者发布到 Marketplace 的一张静态图片，带名称、标签和简介，供 Human 应用到自己有权编辑的 Bot。图片来自文件，或来自作者有权编辑的某只 PersonaBot 已存的 Avatar 图片；自动生成的 Blobatar 不能发布。文字可以编辑，图片不能修改；换一张图就是一个新的 Marketplace Avatar。作者删除、账号注销或平台下架后，它不能再被找到或应用，但已经应用出去的副本不受影响。
+_避免使用_：Avatar（指市场条目时）、Listing、sticker、skin、Avatar Appearance
+
+**Apply (a Marketplace Avatar)**：
+把 Marketplace Avatar 图片的一份副本设为某只 PersonaBot 的 Avatar，并替换它原有的 Avatar Appearance。副本归这只 PersonaBot 所有，之后 Marketplace Avatar 被删除也会保留。
+_避免使用_：install、download、subscribe
 
 **Indexed Repository**：
 带有 `botharness-bot` topic、被 Bot Marketplace 以引用方式列出并定期刷新的公开 GitHub 仓库。安装它即以其 Git URL 创建新的 PersonaBot；它不是 SoulSnapshot、Listing 或 Version。
 _避免使用_：submission、Listing、SoulSnapshot、mirror
+
+**Indexed Skill Repository**：
+带有 `tobs-skill` topic 的公开 GitHub 仓库，或由管理员手动收录的仓库；Marketplace 把其中每个 `SKILL.md` 文件夹列为 Marketplace Skill，并定期刷新。
+_避免使用_：skill pack、skill source、plugin repository
+
+**Marketplace Skill**：
+Indexed Skill Repository 中的一个 `SKILL.md` 文件夹，以 Marketplace 最近读取的 commit 上架，附带其脚本和安全扫描结果。添加时把该文件夹复制到所选 PersonaBot 的 Memory Repository 作为 Project Skill，或复制到 Host 作为 Host Skill；上游之后的改动不会影响这份副本。
+_避免使用_：plugin、connector、应用连接、extension、Skill install
 
 **Uploaded Bot**：
 已登录的作者上传 Memory 文件（不含 Git 历史）而形成的 Bot Marketplace 条目。作者可以整体替换它的文件，或彻底删除它；没有版本。安装时创建新的 PersonaBot，并做一次初始提交；之后的替换不会影响已安装的副本。
@@ -445,6 +556,10 @@ _避免使用_：export、snapshot、redacted Memory
 **Install Receipt**：
 安装完成后 Host 向 Bot Marketplace 上报的一次计数，以只用于市场的随机 Host 标识去重，因此每台 Host 对每个条目只计一次。
 _避免使用_：download、clone count、Telemetry event
+
+**Apply Count**：
+一个 Marketplace Avatar 曾被应用到的不同 PersonaBot 的数量。同一只 PersonaBot 重复应用、换走再换回都不会增加计数；删除这只 PersonaBot 或给它换头像也不会减少计数。
+_避免使用_：download count、install count、uses
 
 **Marketplace Digest**：
 Bot Marketplace 每天一篇、按日期保存的文章，介绍近期的 Bot，内嵌可一键安装的 Bot 卡片；往期仍可查看。
@@ -459,7 +574,7 @@ _避免使用_：featured Bot、编辑推荐、推广 Bot
 _避免使用_：缩略图、hero 图、生成图片
 
 **Marketplace Ranking**：
-榜单：Bot Marketplace 每天生成的三个在架 Bot 列表：热门（最近 7 天安装最多）、新上架（最近 7 天首次收录）和上升最快（比前一周安装增长最多）。三个榜单每天重算一次，读取当天的快照。
+榜单：Marketplace 每个分区每天为在架条目生成的三个列表：热门（最近 7 天安装或应用最多）、新上架（最近 7 天首次收录）和上升最快（比前一周安装或应用增长最多）。Bot 按安装数排名，Marketplace Avatar 按应用数排名。榜单每天重算一次，读取当天的快照。
 _避免使用_：section、货架、排行榜
 
 **Bot Zip**：
@@ -513,12 +628,48 @@ _避免使用_：upload、push、submit
 _避免使用_：client、connector、bridge identity、caller-supplied sender
 
 **Human ID**：
-本地 Human 在一个 DSH Profile 内的稳定身份，跨 Channel、改名和 Human Channel nickname 保持不变。
+一个 Human 在一台 Host（DSH Profile）内的稳定身份，跨 Channel、改名和 Human Channel nickname 保持不变。初始 Host Owner 沿用原有的 `local-human` ID。转让 Host 所有权不改变 Host Member 的 ID。见 [Team mode 决策](docs/decisions/team-mode.md#adr-0336)。
 _避免使用_：display name、nickname、browser tab
 
 **Human display name**：
-本地 Human 在一个 DSH Profile 内可修改的默认名称。Human Channel nickname 可覆盖该名称，用于对应 Channel 的消息作者、成员列表与提及展示。
+一个 Human 在一台 Host（DSH Profile）内可修改的默认名称。Human Channel nickname 可覆盖该名称，用于对应 Channel 的消息作者、成员列表与提及展示。
 _避免使用_：Human ID、login name
+
+**Host Owner**：
+界面中英文都写 Owner，Host Owner 和 Bot 的 Owner 同名，不写所有者、负责人或 Host 所有者（[UI copy](docs/agents/ui-copy.md#team-与权限的用户用语)）。拥有一台 Host 的唯一 Human，无需 Host Role 即拥有全部 Host Permission。原来的本地 Human 是初始 Host Owner，所有权可以转让。本机 Desktop、loopback 与 CLI 默认以当前 Host Owner 的身份访问。见 [Team mode 决策](docs/decisions/team-mode.md#adr-0336)。
+_避免使用_：admin、root、超级用户
+
+**Host Member**：
+在某台 Host 上拥有身份的 Human，凭 Member Credential 登录并持有 Host Role。团队模式开启前，Host Owner 是唯一的 Host Member。成员不会因 Host Relationship 成为另一台 Host 的成员。
+_避免使用_：user、用户账号、租户、外部联系人
+
+**Team mode**：
+界面中文为"团队模式"。允许 Host Owner 以外的 Host Member、并要求所有非本机 Client 登录的 Host 策略开关。关闭时停用其他成员并保留其数据，不会切换数据模型。
+_避免使用_：多用户模式、企业模式、服务器模式
+
+**Member Credential**：
+Host Member 向 Host 证明身份的一种方式，与身份本身分离；首先是本地用户名和密码，以后可能接入 OIDC。登录成功后得到绑定该成员的 Paired Device 凭据。
+_避免使用_：session、账号、设备授权
+
+**Host Role**：
+界面把三种选择写作「允许／跟随其他角色／不允许」；有冲突时，「不允许」优先。分配给 Host Member 的一组具名 Host Permission，每项可设为允许、拒绝或未设；成员持有其各角色允许项的并集，再减去任一角色拒绝的权限。内置 Admin 与 Member。其 Role Policy 条目指导 Bot 行为。它不同于 Channel 成员角色，也不同于外部 Chat pairing 的 Role。
+_避免使用_：group、Channel 角色、pairing Role
+
+**Host Permission**：
+团队模式权限目录中一项固定的、由 Host 强制执行的能力，例如创建 Bot、共享 Bot、授予 Workspace 根目录、批准不透明工具、查看他人私有内容。
+_避免使用_：Behavior permission item、自然语言权限、scope
+
+**Role Policy**：
+挂在 Host Role 上的 Behavior permission item，在 Bot 回应持有该角色的成员时提供给 Bot。它指导模型行为，永远不是访问控制。
+_避免使用_：权限、ACL、强制规则
+
+**Audience containment**：
+中文为"受众包含"。团队模式规则：内容只能流向受众为其自身受众的子集的 Bot、Channel 或 Workspace Grant。
+_避免使用_：尽力过滤、提示词规则
+
+**Workspace root**：
+团队模式下可在其中创建 Workspace Grant 的 Host 文件夹：成员的个人根目录只能授予本人的私有 Bot；管理员创建的共享根目录授予角色或成员。
+_避免使用_：home 目录（指共享根目录时）、Workspace Grant、沙箱
 
 **Human Channel nickname**：
 本地 Human 在一个 Channel 内选择的名称，包括 DM 或 Group Channel；它在该 Channel 内覆盖 Human display name。它标记同一个 Human ID，不创建独立 Activity 或角色扮演 Persona。
@@ -534,7 +685,7 @@ _避免使用_：inbox message、mailbox copy、notification payload、stimulus
 
 **GenUI content**：
 普通 Channel 消息中的交互式可视化信息，按该消息的读取权限共享。每个 Human 的探索状态保持私有，直到其显式通过普通消息发布相关上下文。
-丰富内容的目标采用隔离 HTML 文档，而不是固定的报告组件 catalog；生成的展示内容不获得 Host 或业务执行权限（[ADR-0301](docs/adr/0301-genui-rich-documents-use-isolated-html.md)）。
+丰富内容的目标采用隔离 HTML 文档，而不是固定的报告组件 catalog；生成的展示内容不获得 Host 或业务执行权限（[ADR-0301](docs/decisions/genui.md#adr-0301)）。
 _避免使用_：独立 GenUI 会话、绑定发布者的回调通道
 
 **Provider Echo**：
@@ -593,6 +744,14 @@ _避免使用_：ordering、sort preference、sorter
 Channel 不属于任何 Channel section 时的 membership state。未分组 Channel 以松散顶层行呈现，可位于 section 之间；它没有 bucket header 或折叠状态。
 _避免使用_：default folder、inbox、fixed bottom bucket
 
+**External conversation**：
+界面名称为「外部会话」，指外部 IM 平台上的一个会话，例如私信、群、Slack 或 Discord 频道；由平台、工作区和会话确定，与有哪些 App 或 PersonaBot 参与无关。它是 Host 级资源；每个接收它的 App 在其中各有一条 Conversation entry，所以同一个群里的两个 App 各自接收、唤醒和回复。
+_避免使用_：external channel、外部频道、IM channel、Channel（指这条记录时）
+
+**External sub-conversation**：
+界面名称为「外部子会话」，指在某个 External conversation 里开出的回复链，例如 Slack 或 Discord 的 thread、Discord 论坛帖、Lark 话题回复。默认沿用父会话的设置，也可以单独设为跟随或排除。
+_避免使用_：Thread（指这条记录时）、topic、外部话题、sub-thread
+
 **Bridge**：
 从 external source（如 IM 会话，未来还有 webhook）到某个显式 Channel 或 PersonaBot Inbox target 的已配置连接；它承载 inbound delivery 并暴露 outbound capability，但不会成为 Actor。对于 IM 会话，它列在「外部连接器 / External connector」中；PersonaBot 自己的外部身份是另一回事。
 _避免使用_：integration、adapter、裸用 connector
@@ -602,19 +761,23 @@ _避免使用_：integration、adapter、裸用 connector
 _避免使用_：sync、mirror、用 Bridge 指代这条记录
 
 **App**：
-UI 上叫「应用」：一个已认证 Provider account 的名称，例如 Lark 应用、Slack 应用、Discord bot 或已配对的微信 Bot。一个应用最多绑定到一个 PersonaBot；一个 PersonaBot 可以绑定多个应用，包括同一平台的多个应用。「设置 → IM 应用」列出每个应用及使用它的 Bot。
+UI 上叫「应用」：一个已认证 Provider account 的名称，例如 Lark 应用、Slack 应用、Discord bot 或已配对的微信 Bot。一个应用最多绑定到一个 PersonaBot；一个 PersonaBot 可以绑定多个应用，包括同一平台的多个应用。「设置 → IM 与协作」列出每个应用及使用它的 Bot。
 _避免使用_：UI 文案里的「IM账号」、connector、integration
+
+**App connection**：
+UI 上叫「应用连接」：外部数据应用中的一个账号，例如 Gmail、Google 日历、Drive、Notion 或 GitHub。Host Owner 通过自己的 Composio 项目在 Host 上连接一次。Owner 为每个 PersonaBot 在每个应用连接上设置「不可用」「只读」或「读写」；Bot 只能通过 Host 守护的 `mcp__composio__` 工具使用它，看不到 Composio key。它与 IM 应用和 External connectors 无关。
+_避免使用_：UI 文案里单独的 connector、integration、用 App 指代这条记录、plugin
 
 **Default traffic**：
 启用的外部身份 Binding 无需逐会话同意即可接收的消息：发给应用的私聊，以及合格 Provider 报告为 @ 该应用的群消息。谁能触达应用由平台决定；群里的普通文字、跟进的话题和 Channel 同步仍需显式开启。
 _避免使用_：全部消息、已授权流量、开放收件
 
 **External User Role**：
-PersonaBot 为已配对外部 IM 人员设置的角色，包含自然语言行为权限及 Host 校验的显式管理能力；管理能力可以为空。行为权限是模型策略，模型通过按需查询当前权限读取行为策略，不逐消息自动注入角色；普通聊天资格与管理权限不互相隐式授予。
+界面从 Bot 的角度描述：这个角色的联系人可以联系哪些 Bot，不写角色能访问什么。Host 级的外部 IM 联系人角色，指定覆盖的 PersonaBot、模型可按需查询的行为规则，以及由 Host 校验的显式管理能力。角色范围内的聊天配对允许同一已验证联系人与覆盖的 Bot 对话，仍受人员屏蔽约束。配对审核权限限定在原 Bot 和 App Binding。
 _避免使用_：原生 DSH 角色、资源 ACL、把所有角色称为管理员
 
 **Chat pairing**：
-Human 审核后，将外部人员与一个 PersonaBot 及其当前已认证 App Binding 下的角色关联。可在该范围内允许的会话中复用，批准后须重新提问；不继承到其他 Bot、App、平台或重新建立的 Binding。
+界面从 Bot 的角度描述配对：「陌生人要先申请，批准后才能联系到这个 Bot」。批准后，外部联系人与一个 External User Role 关联。Host Owner 新批准或显式重新批准后，只要 App 能识别同一位已验证联系人，联系人就能与角色覆盖的 Bot 对话。人员屏蔽优先。Slack 旧配对保留原有的跨 Bot 访问范围。其他旧配对以及配对审核人新批准或重新分配角色的配对，限定在原 Bot 和 App Binding。批准后，联系人需发送新消息。
 _避免使用_：会话成员资格、账号级管理员、待执行旧指令
 
 **Pairing Reviewer**：
@@ -622,11 +785,11 @@ _避免使用_：会话成员资格、账号级管理员、待执行旧指令
 _避免使用_：所有群成员、原生执行审批人、自动首位管理员
 
 **Management Delegation Ceiling**：
-Pairing Reviewer 当前可通过 Role 授予的显式管理能力集合，包含该 Role 的再次委派能力。它与审核人可使用的能力分别解析，来源是当前 Role、授权组和个人例外；显式委派 Deny 优先。
+界面写作「可以转授给别人／不能转授」。Pairing Reviewer 当前可通过 Role 授予的显式管理能力集合，包含该 Role 的再次委派能力。它与审核人可使用的能力分别解析，来源是当前 Role、授权组和个人例外；显式委派 Deny 优先。
 _避免使用_：自身权限隐式允许委派、资源 ACL、跨 App 管理员
 
 **External Authorization Group**：
-一个 PersonaBot 与 App Binding 下，为当前已配对外部人员持续提供显式管理 Allow／Deny 及可复用行为权限项的授权组；人员可属于多个授权组，同时保留一个主行为 Role。成员关系不授予聊天资格，撤销后重新配对不继承旧成员关系。
+界面中文为「分组」，不写授权组。一个 PersonaBot 与 App Binding 下，为当前已配对外部人员持续提供显式管理 Allow／Deny 及可复用行为权限项的授权组；人员可属于多个授权组，同时保留一个主行为 Role。成员关系不授予聊天资格，撤销后重新配对不继承旧成员关系。
 _避免使用_：Channel Group、平台会话群、复制 Role、原生 DSH RBAC
 
 **Behavior permission item**：
@@ -638,7 +801,7 @@ Human 为同一 PersonaBot 的两个 Behavior permission item 明确声明的双
 _避免使用_：自动推断文字矛盾、资源隔离、按组顺序决定优先级
 
 **Person permission exception**：
-绑定一次当前 Chat pairing 的显式管理 Allow／Deny，与其 Role 及授权组贡献共同生效；任意适用的显式 Deny 优先。它不会授予已认证 Web Human 的来源身份。
+界面中文为「单独设置」，选项是「允许／跟随角色／不允许」。绑定一次当前 Chat pairing 的显式管理 Allow／Deny，与其 Role 及授权组贡献共同生效；任意适用的显式 Deny 优先。它不会授予已认证 Web Human 的来源身份。
 _避免使用_：Super Admin 配对、行为 Role 覆盖、永久平台用户授权
 
 **Conversation entry**：
@@ -742,7 +905,7 @@ _避免使用_：wake policy、inferred step state、message priority
 _避免使用_：per-event queue、wake storm、batch（单独使用）
 
 **Activity**：
-「活动」是 Human 在桌面和手机上唯一的跨 PersonaBot、跨 Channel 注意力入口：未解决的 Human 行动、提及与回复、未读 Channel 活动、信息更新及已处理历史。它引用所属权威事实，不复制 Channel 内容，也不会把每条 Bot Inbox 事件都摊成 Human 工作。桌面完整页面与 Dock 共用原位工具审批卡，运行统计不再属于此入口（#2026）。它汇总已有权威事实，不成为消息、用量或 Session 活动的另一份权威。已读、清理和延后状态存在 Host 上，任何一台设备处理过都算处理（#3321）。Human 设置免打扰的 Channel 不贡献消息注意力（含提及、回复）或全局未读提醒；真实已读位置和明确 Human 行动请求保持不变。代码中列表视图叫 `ActivityList`；Host 方法保留 `humanAttention*` 的接口名。
+「活动」是 Human 在桌面和手机上唯一的跨 PersonaBot、跨 Channel 注意力入口：未解决的 Human 行动、提及与回复、未读 Channel 活动、信息更新及已处理历史。它引用所属权威事实，不复制 Channel 内容，也不会把每条 Bot Inbox 事件都摊成 Human 工作。桌面完整页面与 Dock 共用原位工具审批卡，运行统计不再属于此入口（#2026）。它汇总已有权威事实，不成为消息、用量或 Session 活动的另一份权威。已读、清理和延后状态按 Human ID 存在 Host 上，该 Human 的任何一台设备处理过都算处理（#3321）；每个 Host Member 有自己的 Activity。Human 设置免打扰的 Channel 不贡献消息注意力（含提及、回复）或全局未读提醒；真实已读位置和明确 Human 行动请求保持不变。代码中列表视图叫 `ActivityList`；Host 方法保留 `humanAttention*` 的接口名。
 _避免使用_：活动中心、Activity Center、Human Inbox、收件箱（指此入口时）、notifications（推送通知是手机对「活动」条目的送达方式）、Bot Inbox、dashboard list
 
 Activity control rail 红点有独立的浏览器／Host 本地显示范围；隐藏或缩小红点范围不改变「活动」查询、实际未读状态或待处理 Human 请求。
@@ -785,10 +948,10 @@ _避免使用_：caller-supplied author、transport metadata（单独使用）
 
 **Chat**：
 PersonaBot 参与的 Feishu/Lark conversation——group 或 p2p——通过 `chat_id` 识别。
-_避免使用_：room、channel、group（当含义也包括 p2p 时）
+_避免使用_：room、channel、group（当含义也包括 p2p 时）；指移动端页面时说 Conversation screen
 
 **DM**：
-两位 Actor 之间的一对一 conversation——即 `dm` 类型的 Channel，或它的 bridged equivalent。Human–PersonaBot DM 是 Human 与一个 Bot 的直接对话；Bot-to-Bot DM 有两个 PersonaBot 参与者，Human 可以只读查看而不成为参与者。
+两位 Actor 之间的一对一 conversation——即 `dm` 类型的 Channel，或它的 bridged equivalent。Human–PersonaBot DM 是 Human 与一个 Bot 的直接对话；Human–Human DM 属于对应 Host 上的两位 Human 参与者，没有 Bot 参与者。Bot-to-Bot DM 有两个 PersonaBot 参与者，Human 可以只读查看而不成为参与者。
 _避免使用_：private chat、PM
 
 **Bot-to-Bot DM**：
@@ -810,8 +973,16 @@ _避免使用_：reply mode、answer position、visibility
 ### Host（宿主）与设置
 
 **Environment**：
-移动端列出、添加和选择一个已配对 Host 时，面向用户的名称（中文为「环境」）；一个 PersonaBot 只在一个 Environment 中创建。
+桌面、Web 或移动 Client 列出和选择 Channels 与 Activity 来源时的用户概念（中文为「环境」）。一个电脑环境对应一个 Host，不因连接线路不同而改变；一个 PersonaBot 只属于一个 Environment。
 _避免使用_：computer、电脑、machine、device（Computer 已指 PersonaBot 的工作界面）
+
+**Environment Scope**：
+Client 的 Channels 与 Activity 共用的 All 或单环境筛选范围，独立于已打开的聊天及正在编辑设置的 Host。
+_避免使用_：账号归属、连接线路、Settings Target
+
+**Settings Target**：
+一次设置操作读取或修改配置的精确 Host，独立于 Client 的 Environment Scope。
+_避免使用_：未明确目标的“当前环境”、默认 Host
 
 **PersonaBot registry**：
 拥有 PersonaBot definition、archive state、binding 与 Session ownership 的 Host module；其 operational record 存储在 BotHarness operational database 中，而 Soul content 仍保存在文件中。
@@ -820,6 +991,9 @@ _避免使用_：config file、database、fleet
 **BotHarness operational database**：
 整个 Profile 共用的单一 `botharness.db`，物理存储全部 BotHarness operational record，同时各 deep module 保持独立 interface 与 table ownership。它保存对 Soul file、attachment content、DSH Session log、credential 与 DSH-native setting 的引用，但绝不取代这些对象。
 _避免使用_：Messaging database、DSH storage domain、Soul store、generic repository
+
+**Table Owner**：
+表所有者是唯一有权写入 Operational Database 中某张表的记录，并创建或修改该表结构的代码模块。Operational Database Owner 管理共享数据库、提供事务，并验证和执行迁移。
 
 **Profile Backup**：
 一种自包含、带版本、压缩的 `.botharness-backup` 文件，包含完整 operational-database snapshot、所有 Soul/Memory file、所有 reachable CAS object、integrity manifest，并可选择包含通过 SessionPersistence 生成的 DSH Session facet；它仅由 Human 显式 export 创建，绝不会由 scheduler 或 dangerous-operation hook 自动创建。
@@ -1038,8 +1212,20 @@ _避免使用_：local computer、this computer、本地电脑
 _避免使用_：Computer、其它电脑、machine、server、peer
 
 **Paired Device**：
-持有某台 Host 发放的独立、可撤销凭据的客户端：一个手机 App，或一个 origin 上的一个浏览器 profile。它读取并操作那台 Host，但从不承载 PersonaBot，也不中转其它 Host。
+持有某台 Host 发放的独立、可撤销凭据的客户端：一个手机 App，或一个 origin 上的一个浏览器 profile。它以唯一一个 Human ID 的身份读取并操作那台 Host，但从不承载 PersonaBot，也不中转其它 Host。
 _避免使用_：phone（指所有设备时）、session、Host
+
+**Host sign-in link**：
+界面中文为“Host 登录链接”。由 Host 生成的链接或二维码，提供账密登录所需的 Host 线路和身份指纹。Human 使用自己的 Member Credential 登录。
+_避免使用_：配对邀请、设备授权
+
+**Host Relationship**：
+两个 Host 之间持久且明确授权的双向关系，支持的 Client 据此取得各自独立的设备授权。它不同于账号注册、连接线路、单个设备授权或 Bot Collaboration Network 成员资格。
+_避免使用_：共享远程凭据、Host Feed 镜像、Bot 协作准入
+
+**Host Connection Route**：
+Client 到达 Host 的一种方式，例如 LAN、Tailscale 或 Tunnel；多条线路保留同一 Host 身份，不授予账号归属或设备权限。
+_避免使用_：Environment、以 Host 指代地址、设备授权
 
 **Host Feed**：
 一台 Host 向一个已认证客户端提供的全部实时状态：名单、头像、activity、未读、Activity 和会话。每个客户端都通过同一个 Host Feed 读取每一台 Host，包括 This Host；新增要同步的状态，就是给 Host Feed 加一项。
@@ -1054,8 +1240,8 @@ BotHarness 自有的 modal（Bot 设置），承载 profile 级的 BotHarness �
 _避免使用_：Settings UI、settings page、preferences、admin panel、dashboard、web console
 
 **Bot Settings section**：
-Bot Settings 的一个 sidebar 目的地：稳定的 id、label、order，以及渲染一组内聚的 profile 级设置的 renderer。
-_避免使用_：tab、page、settings item、Panel
+Bot Settings 的一个 sidebar 目的地：稳定的 id、label、order，以及渲染一组内聚的 profile 级设置的 renderer。sidebar 的一页可以用标签页放几个 section；每个 section 仍有自己的 id、权限和 deep link。
+_避免使用_：page、settings item、Panel
 
 **Prompt Part**：
 Bot 的 System Prompt 或每轮模板里一段有名字的行为文字，例如怎样汇报进度，Human 可以改写。它周围的工具、投递和 Inbox 契约不是 Prompt Part，保持固定（ADR-0263）。
@@ -1080,7 +1266,7 @@ _避免使用_：secret、API key、token
 _避免使用_：Telemetry、多选消息导出、自动错误上报
 
 **Mobile Telemetry**：
-Expo 手机应用内默认开启、可在设置底部关闭的粗粒度统计，独立于 Host 统计。只观察配对、实时连接和首次聊天结果，不拥有产品权威，不包含聊天内容或领域标识（ADR-0214）。
+Expo 手机应用内默认开启、可在设置底部关闭的粗粒度统计，独立于 Host 统计。只观察配对、实时连接和首次聊天结果，不拥有产品权威，不包含聊天内容或领域标识（[ADR-0214](docs/decisions/mobile.md#adr-0214)）。
 
 **Mobile Install ID**：
 启用统计时保存在手机上的随机统计 UUID，与 Host Install ID、配对设备身份、Human 账号及网站访客均独立。关闭统计会清除标识和待发队列，再开启生成新标识；系统恢复应用数据可能恢复已保存的选择与标识。
@@ -1111,11 +1297,153 @@ _避免使用_：短网址、UTM 链接、邀请链接
 
 会话面板默认跟随当前频道时不重复显示范围标签；群聊范围选择收进视图选项菜单，仅显式指定 Bot 时在标题栏显示 `Bot · 名称`。
 
+### 移动端页面
+
+手机上能导航到的页面。页面按它的职能命名，iOS 和 Android 用同一个名字；各平台怎么画由 `apps/mobile/DESIGN.md` 决定。页面里更深的子页（如 Bot 的 Memory、Settings 的子页）直接用它们的标题，不算术语。上文的 PersonaBot Profile 和 Group Profile 也是移动端页面，从 Conversation screen 的 header 进入。
+
+**Chats**：
+列出 DM 和 Channel 的 tab：来自当前 Computer 或云端工作区，选 All 时来自所有在线的已配对 Computer 和可用的云端工作区；Human 从这里打开 Conversation screen。
+_避免使用_：首页、会话列表、Chat list
+
+**Activity tab**：
+显示 Activity 的 tab。
+_避免使用_：通知 tab、收件箱
+
+**Sessions tab**：
+手机上可选开启的 Host Session tab。根页面取决于 Session navigation style：Drawer 样式是 New Session screen，已有 Session 列在 Session drawer 里；Stacked 样式是 Session 列表。每台手机的落点设置决定启动时和从其他 tab 回来时打开哪里。
+_避免使用_：Session 列表 tab、Sessions 页
+
+**New Session screen**：
+Sessions tab 的空白状态：Human 在这里选电脑环境和工作目录，并写下新 Session 的第一句话。第一句话发出之前，这个 Session 并不存在。
+_避免使用_：创建 Session 表单、空白 Session
+
+**Session drawer**：
+Session 抽屉。Sessions tab 的左侧模态导航抽屉（Android `ModalNavigationDrawer` ↔ iOS 原生复刻），在抽屉式 Session 根页面任意位置右滑或点 header 按钮打开，列出当前 Environment Scope 下的 Session，带搜索、排序和筛选。选中一行会替换 Sessions tab 的当前内容。
+_避免使用_：Session 侧边栏、Session 列表页、Host drawer
+
+**Session navigation style**：
+Session 导航方式。手机本地偏好，决定 Sessions tab 怎样在 Session 间移动：抽屉式（默认；New Session screen 是根页面，Session drawer 列出 Session，选中后替换内容、没有返回）或列表式（Session 列表是根页面，选中后 push 进入、有返回）。两种方式下进入 Session 后 tab island 都常驻。
+_避免使用_：Session 模式、布局模式
+
+**Tob entry bar**：
+已停用（Tob 决策 §2，#5198）。Chats 上长得像 Composer 的点击区域已由 **Pinned tab** 取代；Chats 不再有 Composer 形状的栏。
+_避免使用_：Tob 输入框、快捷输入框、下拉进 Tob
+
+**Pinned tab**：
+固定对话 tab（#5191、#5195）。手机端 tab 栏中的一个位置，每个 Environment 绑定一个对话（Bot DM、Channel 或真人 DM），显示其头像和未读数，点击作为独立 tab 打开。默认绑定内置 Tob 的 DM（没有时用最近的对话），跟随 Environment Scope，取代 Tob 入口栏与 Tob 模式。在 设置 → 标签栏 中可拖动调整 tab 顺序，并为当前 Environment 选择绑定的对话（#5196）。
+_避免使用_：Tob tab、收藏、快捷 tab
+
+**Settings**：
+手机本地偏好，以及 Human 的账号、模型、用量和存储所在的 tab。
+_避免使用_：偏好页、齿轮菜单
+
+**Environment sheet**：
+环境选择 sheet。从 Settings 的「环境设定」分组或 Chats header 的环境名打开的底部 sheet，列出 All、已配对的 Computer 和云端工作区，同时为 Chats、Activity 和 Sessions 设置 Environment Scope（ADR-0364）。
+_避免使用_：Workspace panel、Workspace drawer、Host drawer、Host chip、侧边栏
+
+**Conversation screen**：
+会话页。显示一个 DM 或 Channel 的页面：顶部 header、Conversation Timeline，以及 Human 能发言时的 Composer（只读的 Bot-to-Bot DM 没有）。Tob Mode 打开的也是这个页面。
+_避免使用_：Chat、聊天页、聊天详情
+
+**Conversation Timeline**：
+会话时间线。Conversation screen 里按顺序滚动显示一个会话的消息和活动行的呈现层。它只显示 Messaging 的事实，只持有可丢弃的缓存，从不是消息存储。
+_避免使用_：聊天列表、消息列表（单独使用）、FlatList、Recycler
+
+**Composer**：
+输入栏。Conversation screen 底部 Human 写消息、发送消息的输入区域。
+_避免使用_：输入框、文本框（单独使用）
+
+**Computer viewer**：
+以实时视频显示 Bot 的 Computer，并让 Human 观看或接管的页面。
+_避免使用_：远程桌面、屏幕共享
+
+**Browser viewer**：
+实时显示 Bot 的 Browser，并让 Human 观看或接管的页面。
+_避免使用_：web view、内置浏览器
+
+**Call screen**：
+与 Bot 进行语音或视频通话的全屏页面。
+_避免使用_：通话页、通话浮层
+
+**Pairing**：
+把手机与 Computer 配对，或加入云端工作区的流程。
+_避免使用_：登录、设置向导
+
+### 交付与验证
+
+**Authoring Check**：
+编写期检查。编写改动的 agent 在写代码时对自己的改动运行的确定性检查，例如 lint 或 typecheck。它提供快速反馈，但从不被当作改动可以合入的证明。
+_避免_：pre-push hook、本地 CI
+
+**Merge Gate**：
+合并门禁。决定一个已入队的 pull request 能否进入 `main` 的唯一权威。只有 Candidate Commit 的 Verification Run 通过才放行。它不评判审查，把 pull request 入队就是批准。GitHub 上显示的结果只是 Merge Gate 的反映，不是门禁本身。
+_避免_：required check（指门禁本身时）、CI 绿了
+
+**CI Plan**：
+CI 计划。一次改动需要的 Verification Job 集合，由改动路径确定性地推导出来。
+_避免_：测试计划、任务列表
+
+**Verification Job**：
+验证任务。CI Plan 中的一项确定性检查，结果由它自己的退出状态和记录下的输出决定，而不是由 agent 的描述决定。
+_避免_：CI 步骤、agent 检查
+
+**Candidate Commit**：
+候选提交。把已入队 pull request 的 head 合并到 `main` 当前 tip 得到的提交。它通过 Merge Gate 后，`main` 就变成这个提交；如果 `main` 先动了，就重新生成并检查新的 Candidate Commit。
+_避免_：PR head（指被测对象时）、merge ref
+
+**Verification Run**：
+验证运行。对一个提交执行一次 Verification Job：Merge Gate 针对 Candidate Commit，Post-merge Verification 针对 `main` 的 tip，并为每个选中的任务记录结果。
+_避免_：CI run（未指明被测提交时）、本地 CI 评论
+
+**Merge Queue**：
+合并队列。已入队 pull request 的有序列表，Merge Gate 逐个检查它们的 Candidate Commit 并合入 `main`。
+_避免_：CI 队列、本地 CI 队列
+
+**Post-merge Verification**：
+合并后验证。对已经在 `main` 上的提交做的验证，覆盖 Merge Gate 之外的所有检查。确定性失败会被定位到引起它的提交并 revert；不确定的失败只告警。它从不挡住合并。
+_避免_：nightly CI（当它也在每次合入后运行时）
+
+**Pre-merge Evidence**：
+合并前证据。改动权限的 pull request 入队前必须具备的、来自真实运行环境的记录结果。它绑定已审查的 head，在 Merge Gate 之外运行；不确定的结果不算数。
+_避免_：安全门禁、手动 QA 说明
+
+**Gate Identity**：
+门禁身份。Merge Gate 报告结果和推进 `main` 时使用的专用身份，任何人或 agent 都不使用它。
+_避免_：管理员绕过、bot token
+
+**Delegated Landing**：
+代为合入。在 Gate Identity 还不能自己推进 `main` 时，由 Vain 代替它推送已检查的 Candidate Commit。Run Ledger 会把它记为代为合入。
+_避免_：管理员合并、手动合并
+
+**Flake Event**：
+不稳定事件。同一个 Verification Job 中，某个测试失败后在唯一一次重跑中通过的记录。
+_避免_：重试、侥幸通过
+
+**Quarantined Test**：
+隔离测试。通过一次经过审查、写明负责人的改动，从能挡住合并或触发 revert 的检查中移出的测试。它仍然继续运行并报告结果。
+_避免_：跳过的测试、禁用的测试
+
+**Capacity Pool**：
+容量池。一台机器的算力槽位，由 CI 与开发工作共用，按规则租出而不是固定划分。
+_避免_：CI 机器、heavy 槽（指池本身时）
+
+**Slot Lease**：
+槽位租约。把容量池中的一个槽位在一段时间内授予某个 CI 任务或开发任务。正在运行的工作会一直持有租约直到结束。
+_避免_：锁、预留（指算力时）
+
+**Infrastructure Failure**：
+基础设施失败。因为机器杀掉了任务或资源耗尽而结束的 Verification Job，而不是因为改动有问题。它从不计入该 pull request 的失败。
+_避免_：不稳定失败、CI 失败（指这种情况时）
+
+**Run Ledger**：
+运行账本。Verification Run 的只追加记录，是结果的事实来源。GitHub 上的 status 和评论都是它的投影。
+_避免_：CI 日志、PR 评论（作为记录时）
+
 ### 原生 UI 组件
 
 iOS 工作区切换采用应用自定义的常驻导航页面，由 `PagerView` 的显式后端连接原生 UIKit `UIPageViewController`：工作区在左，之后依次为完整聊天列表与底部导航、上次聊天、资料页。Android 保留原导航抽屉。详见 `apps/mobile/DESIGN.md` 的 iOS workspace panel。
 
-讨论界面时说出平台自己的组件名，而不是描述它长什么样。Android 的名称来自 [Material 3 glossary](https://m3.material.io/foundations/glossary) 与 [Material 3 components](https://m3.material.io/components) 索引，代码名来自 [Compose Material 3](https://developer.android.com/reference/kotlin/androidx/compose/material3/package-summary)。Apple 没有单独的 glossary 页面；与之对应的是 [HIG Components](https://developer.apple.com/design/human-interface-guidelines/components) 索引（Content、Layout and organization、Menus and actions、Navigation and search、Presentation、Selection and input、Status、System experiences 八类），代码名来自 [SwiftUI](https://developer.apple.com/documentation/swiftui) 与 [UIKit](https://developer.apple.com/documentation/uikit)，行文拼写以 [Apple Style Guide](https://support.apple.com/guide/applestyleguide/welcome/web) 为准。某个界面用哪个组件、读哪一层 token，由 `apps/mobile/DESIGN.md`、[#3002](https://github.com/BotHarness/DeepSeekBot/issues/3002) 与 ADR-0266 决定。
+讨论界面时说出平台自己的组件名，而不是描述它长什么样。Android 的名称来自 [Material 3 glossary](https://m3.material.io/foundations/glossary) 与 [Material 3 components](https://m3.material.io/components) 索引，代码名来自 [Compose Material 3](https://developer.android.com/reference/kotlin/androidx/compose/material3/package-summary)。Apple 没有单独的 glossary 页面；与之对应的是 [HIG Components](https://developer.apple.com/design/human-interface-guidelines/components) 索引（Content、Layout and organization、Menus and actions、Navigation and search、Presentation、Selection and input、Status、System experiences 八类），代码名来自 [SwiftUI](https://developer.apple.com/documentation/swiftui) 与 [UIKit](https://developer.apple.com/documentation/uikit)，行文拼写以 [Apple Style Guide](https://support.apple.com/guide/applestyleguide/welcome/web) 为准。某个界面用哪个组件、读哪一层 token，由 `apps/mobile/DESIGN.md`、[#3002](https://github.com/BotHarness/DeepSeekBot/issues/3002) 与 [ADR-0266](docs/decisions/mobile-ui.md#adr-0266) 决定。
 
 **Component term**：
 平台设计系统给组件起的确切名称：Android 用 Material 3 名称，iOS 用 HIG 名称；中英文术语表里都写英文原名。代码中用 API 名（`ModalBottomSheet`、`.sheet`），行文中用设计名（modal bottom sheet、sheet）。
@@ -1134,7 +1462,7 @@ _避免使用_：看起来像原生的 view、RN 仿制品（指原生组件时�
 _避免使用_：原生组件、自定义组件
 
 **Custom surface**：
-没有原生组件能承担其职能、由应用自绘的界面，必须在 `DESIGN.md` 写明理由才保留：消息气泡、流式文本显现、Computer 视频画布及其远程键盘，以及 iOS tab island（ADR-0235）。
+没有原生组件能承担其职能、由应用自绘的界面，必须在 `DESIGN.md` 写明理由才保留：消息气泡、流式文本显现、Computer 视频画布及其远程键盘，以及 iOS tab island（[ADR-0235](docs/decisions/mobile-ui.md#adr-0235)）。
 _避免使用_：仿制品（指已记录的自定义界面时）
 
 **Navigation bar**：
@@ -1146,7 +1474,7 @@ _避免使用_：底栏、顶栏 / header（平台讨论中）、不带平台的
 _避免使用_：单独的 Host（指 Expo UI view 时）
 
 **Platform design language**：
-Android 上是 Material 3 及其 Expressive 更新；iOS 26 及以后是 Liquid Glass。它们的 token 词汇就是 ADR-0266 的平台层：Android 的 Material colour roles（`useMaterialRoles()`）与 type styles（`materialType`）；iOS 的 semantic system colours（`systemColors`）、Dynamic Type text styles（`systemType`）与 tint。图标在 Android 用 Material Symbols，在 iOS 用 SF Symbols。
+Android 上是 Material 3 及其 Expressive 更新；iOS 26 及以后是 Liquid Glass。它们的 token 词汇就是 [ADR-0266](docs/decisions/mobile-ui.md#adr-0266) 的平台层：Android 的 Material colour roles（`useMaterialRoles()`）与 type styles（`materialType`）；iOS 的 semantic system colours（`systemColors`）、Dynamic Type text styles（`systemType`）与 tint。图标在 Android 用 Material Symbols，在 iOS 用 SF Symbols。
 _避免使用_：Material You（动态取色以外）、毛玻璃、玻璃拟态、Android 上的 iOS 风格、iOS 上的 Material 风格
 
 按职能列出的对应组件。Android 列用 Material 3 名称，iOS 列用 HIG 名称，API 列给出代码名。「—」表示该平台没有承担此职能的组件。
@@ -1195,12 +1523,14 @@ _避免使用_：Material You（动态取色以外）、毛玻璃、玻璃拟态
 | 元素的标签或提示                  | Tooltip                                                       | `TooltipBox`, `PlainTooltip`                                                    | iPhone 上没有（help tag 属于 macOS 与 iPadOS 指针）                                    | —                                                                                                                  |
 | 横向滚动浏览一组项目              | Carousel                                                      | `HorizontalMultiBrowseCarousel`                                                 | Collection；有序页面用 page control                                                    | `ScrollView(.horizontal)`, `TabView` + `.tabViewStyle(.page)` · `UICollectionView`, `UIPageControl`                |
 | 返回                              | 系统 Back 与 predictive back；top app bar 的 navigation icon  | `BackHandler`, `PredictiveBackHandler`                                          | Back button 与 interactive pop（边缘或内容区滑动）                                     | `NavigationStack` · `UINavigationController`                                                                       |
+| 应用外仍在进行的通话              | Ongoing call notification (of a foreground service)           | `Notification.CallStyle.forOngoingCall`                                         | Live Activity (Lock Screen and Dynamic Island)                                         | ActivityKit `Activity` · `expo-widgets`                                                                            |
 
 本应用当前的配对（`apps/mobile/DESIGN.md`、#3002）：
 
 - 按钮：主要 → filled ↔ bordered prominent（iOS 26 为 glass prominent）；次要与 tonal → filled tonal ↔ bordered（glass）；文本 → text button ↔ borderless；危险 → 使用 Material error 颜色的 filled ↔ destructive role。
 - Sheet：Android `ModalBottomSheet` ↔ iOS 带 detents 的 form sheet（经 Expo Router 的 `presentation: 'formSheet'`，或 `@expo/ui` 的 SwiftUI `BottomSheet`）。
+- 应用外的 Bot 通话：Android ongoing call notification（`Notification.CallStyle`）加上显示在其他应用上层的自定义通话悬浮球 ↔ iOS Live Activity（ADR-0305）。
 - Chats 的「-1 屏」：Android `DismissibleNavigationDrawer` ↔ iOS 相邻的常驻导航页面：工作区、完整聊天列表及底部导航、上次聊天与资料页，通过 `PagerView` 的显式 UIKit `UIPageViewController` 后端连接。
-- 顶级导航：Android navigation bar 加创建 FAB ↔ iOS tab island 及其 **+**（自定义界面，ADR-0235）。
+- 顶级导航：Android navigation bar 加创建 FAB ↔ iOS tab island 及其 **+**（自定义界面，[ADR-0235](docs/decisions/mobile-ui.md#adr-0235)）。
 - 活动与工作区标签页：Android primary tabs（`PrimaryTabRow`）。
 - 设置页：Android 分段列表的 list item ↔ iOS inset grouped list（SwiftUI `Form`，配 `Section`、`Label`、`Toggle`、menu 样式 `Picker`、`LabeledContent`），统一经由 `SettingsForm`。

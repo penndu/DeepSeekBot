@@ -12,9 +12,9 @@ import {
   unpinnedEntries,
 } from '../src/host/bot-profile';
 import { parseProfileActivity, weekGlance } from '../src/host/bot-activity';
-import { createHostClient } from '../src/host/client';
-import { FakeHost } from './fake-host';
-import hostWire from './fixtures/host-wire.json';
+import { createHostClient } from '@botharness/host-client/client';
+import { FakeHost } from '../../../packages/host-client/test/fake-host.js';
+import hostWire from '../../../packages/host-client/test/fixtures/host-wire.json';
 import profileWire from './fixtures/profile-wire.json';
 
 const recordedActivity = hostWire.rpc.profileActivity[0]!.body.result.value;
@@ -94,6 +94,43 @@ describe('Bot profile', () => {
     expect(next.memory).toEqual({ ...first.memory, staleError: 'offline' });
     fake.methods.set('memorySnapshot', recorded('memorySnapshot'));
     expect((await resource.refresh()).memory).toEqual(first.memory);
+  });
+
+  it('keeps cached Sessions on a failed refresh and replaces them with an empty successful list', async () => {
+    const fake = host();
+    const resource = botProfileResource(client(fake), { slug, dmChannelId: dm });
+    fake.methods.set('sessions', () => ({
+      sessions: [
+        {
+          sessionId: 'session-1',
+          createdAt: '2026-11-22T00:00:00Z',
+          role: 'orchestrator',
+          displayTitle: 'Review the release',
+          currentOrchestrator: true,
+        },
+      ],
+    }));
+    const first = await resource.refresh();
+    expect(first.orchestrators).toEqual({
+      status: 'ready',
+      value: [
+        {
+          id: 'session-1',
+          createdAt: '2026-11-22T00:00:00Z',
+          title: 'Review the release',
+          current: true,
+        },
+      ],
+    });
+    fake.methods.set('sessions', () => {
+      throw new Error('Session read unavailable');
+    });
+    expect((await resource.refresh()).orchestrators).toEqual({
+      ...first.orchestrators,
+      staleError: 'Session read unavailable',
+    });
+    fake.methods.set('sessions', () => ({ sessions: [] }));
+    expect((await resource.refresh()).orchestrators).toEqual({ status: 'ready', value: [] });
   });
 
   it('reads the pinned Soul and Core Memory, Memory files, routines and shared folders through the DM', async () => {
@@ -182,6 +219,7 @@ describe('Bot profile', () => {
     fake.methods.set('scheduleList', () => ({ schedules: [] }));
     fake.methods.set('grants', () => ({ grants: [] }));
     fake.methods.set('assignments', () => ({ assignments: [] }));
+    fake.methods.set('sessions', () => ({ sessions: [] }));
 
     const profile = await loadBotProfile(client(fake), {
       slug: 'quiet',
@@ -203,6 +241,7 @@ describe('Bot profile', () => {
       routines: { status: 'ready', value: [] },
       files: { status: 'ready', value: [] },
       work: { status: 'ready', value: [] },
+      orchestrators: { status: 'ready', value: [] },
       activity: {
         status: 'ready',
         value: parseProfileActivity(recordedActivity),

@@ -1,3 +1,12 @@
+export { isMaskedApprovalCard, maskedApprovalCardSchema } from './team/approval-contract.js';
+export type {
+  ApprovalCard,
+  ApprovalDecider,
+  MaskedApprovalCard,
+  ProjectedApprovalMessage,
+} from './team/approval-contract.js';
+export { humanContext, OWNER_HUMAN_CONTEXT } from './humans/context.js';
+export type { HumanId, HumanContext } from './humans/context.js';
 export {
   apply,
   Config,
@@ -7,15 +16,16 @@ export {
   name,
   PERSONA_SECTION_ORDER,
 } from './plugin.js';
+export { inspectProfileBackup, profileBackupPreview } from './portability/package.js';
+export { ProfileBackupError } from './portability/files.js';
 export {
   exportProfileBackup,
-  inspectProfileBackup,
-  profileBackupPreview,
   restoreProfileBackup,
-} from './portability/package.js';
-export { ProfileBackupError } from './portability/files.js';
-export { runProfileRestoreCli } from './portability/cli.js';
+  runProfileRestoreCli,
+} from './features/profile-storage/backup.js';
 export type { BotHarnessConfig, BotHarnessCore } from './plugin.js';
+export { currentRoots } from './workspaces/grant-native-tools.js';
+export type { SpaceAudience, WorkspaceSpace } from './workspaces/spaces.js';
 export { createBridgeMethods } from './bridge/methods.js';
 export type {
   BridgeError,
@@ -24,6 +34,7 @@ export type {
   BridgeResult,
   PersonaBotDetail,
   PersonaBotSummary,
+  SharedBotSummary,
 } from './bridge/methods.js';
 export {
   BRIDGE_NAMESPACE,
@@ -45,15 +56,15 @@ export type {
 } from './roster/store.js';
 export { rosterDomainSpec, rosterDomainState, rosterSectionRecord } from './roster/spec.js';
 export type { RosterDomainState, RosterSectionRecord } from './roster/spec.js';
-export { createPersonaBotRegistry } from './bots/registry.js';
+export { createPersonaBotRegistry } from './features/personabots/registry-creation.js';
 export type { PersonaBotRegistry, PersonaBotRegistryOptions } from './bots/registry.js';
-export { runBotCreateCli, BOT_CREATE_HELP } from './bots/bot-create-cli.js';
+export { runBotCreateCli, BOT_CREATE_HELP } from './cli/bot-create-cli.js';
 export type {
   BotCreateCliIo,
   BotCreateFailure,
   BotCreateResult,
   BotCreateStep,
-} from './bots/bot-create-cli.js';
+} from './cli/bot-create-cli.js';
 export {
   dmChannelId,
   groupChannelIdBase,
@@ -183,7 +194,7 @@ export type {
   ProfileWriterLeaseMetadata,
 } from './database/owner.js';
 export { BOT_HARNESS_SCHEMA_PLAN } from './database/schema-plan.js';
-export { createBotRuntime } from './runtime/bot-runtime.js';
+export { createBotRuntime } from './core.js';
 export type {
   AssignmentAgentRun,
   AssignmentActivity,
@@ -200,7 +211,7 @@ export type {
   OrchestratorAgentRun,
   OrchestratorChannelAccess,
 } from './runtime/bot-runtime.js';
-export { createDshBotAgentAdapter } from './runtime/dsh-bot-agent-adapter.js';
+export { createDshBotAgentAdapter } from './agent-adapter.js';
 export type { DshAgentHost, DshBotAgentAdapterOptions } from './runtime/dsh-bot-agent-adapter.js';
 export {
   defineSchemaPlan,
@@ -249,3 +260,17 @@ export type { ToolDetail, ToolDetailRead, ToolDetailRefusal } from './state/tool
 export { PERSONABOT_OUTPUT_COMMITTED, personaBotOutputCommitted } from './channels/output.js';
 export type { PersonaBotOutputCommitted } from './channels/output.js';
 export type { ChannelMessageOrigin } from './channels/store.js';
+
+export {
+  FIRST_PARTY_TOOL_EFFECTS,
+  toolEffects,
+  toolApprovalRequired,
+  decideToolApproval,
+} from './workspaces/tool-effects.js';
+export type {
+  ToolEffects,
+  ToolApprovalContext,
+  ToolApprovalPath,
+} from './workspaces/tool-effects.js';
+
+export { parseInboundEnvelope, type InboundEnvelope } from './prompts/inbound-envelope.js';

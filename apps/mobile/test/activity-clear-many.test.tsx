@@ -5,6 +5,7 @@ import { act, createElement, useLayoutEffect, type ReactNode } from 'react';
 import { createRoot } from 'react-dom/client';
 import { expect, it, vi } from 'vitest';
 
+vi.mock('../src/ui/primitives/resource-image', () => ({ ResourceImage: () => null }));
 vi.mock('expo-status-bar', () => ({ StatusBar: () => null }));
 vi.mock('react-native-keyboard-controller', async () => import('./keyboard-controller-shim'));
 vi.mock('react-native', () => import('./react-native-shim'));
@@ -51,17 +52,14 @@ vi.mock('../src/ui/primitives/app-dialog', async (importOriginal) => ({
 }));
 
 import { secure, remotes } from './host-session-fixture';
-import { FakeHost } from './fake-host';
-import { createHostLooks } from '../src/host/host-look';
+import { FakeHost } from '../../../packages/host-client/test/fake-host.js';
+import { createHostLooks } from '@botharness/host-client/host-look';
 
 const push = vi.fn();
 const looks = createHostLooks({ read: async () => undefined, write() {} });
 vi.mock('../src/host/native-host-look', () => ({ hostLooks: looks }));
 vi.mock('../src/cloud/native', () => ({
   useCloudSnapshot: () => ({ ready: true, rows: [] }),
-}));
-vi.mock('../src/ui/shell/host-drawer', () => ({
-  HostDrawerEdge: ({ children }: { children: ReactNode }) => children,
 }));
 Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
 
@@ -119,7 +117,7 @@ it('marks everything read from the ⋯ menu, then clears one kind, then everythi
       .filter((item) => !cleared.has(item.kind))
       .map((item) => item.kind);
     for (const kind of kinds) cleared.add(kind);
-    return { accepted: true, dismissed: kinds.length, more: false };
+    return { accepted: true, dismissed: kinds.length, read: 0, more: false };
   });
   secure.set(
     'deepseekbot.hosts.v3',

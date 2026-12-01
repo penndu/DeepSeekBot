@@ -1,14 +1,18 @@
 import { randomBytes } from 'node:crypto';
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import { z } from 'zod';
-import { BotNetworkDeliveryError } from '../runtime/bot-network.js';
+import { BotNetworkDeliveryError } from '../kernel/bot-network-error.js';
 import {
   botNetworkHandshake,
   finishBotHandshake,
   encodeBotPayload,
   decodeBotPayload,
 } from './bot-network-noise.js';
-import { noisePublicKey, type NoiseXk, type NoiseTransport } from './noise/xk.js';
+import {
+  noisePublicKey,
+  type NoiseXk,
+  type NoiseTransport,
+} from '@botharness/host-protocol/noise/xk';
 export interface BotPeerIdentity {
   hostId: string;
   publicKey: string;

@@ -1,5 +1,5 @@
-import { connect } from '../../../packages/core/src/bots/development-inspector.mjs';
-export { connect, targetSocket } from '../../../packages/core/src/bots/development-inspector.mjs';
+import { connect } from '../../../packages/core/src/cli/development-inspector.mjs';
+export { connect, targetSocket } from '../../../packages/core/src/cli/development-inspector.mjs';
 import { writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { execFileSync } from 'node:child_process';
@@ -48,7 +48,11 @@ export function fixtureExpression(mode, state) {
 export async function main(mode, args) {
   const state = JSON.parse(privateFile(args.session));
   const sims = JSON.parse(
-    execFileSync('xcrun', ['simctl', 'list', 'devices', 'booted', '-j'], { encoding: 'utf8' }),
+    execFileSync('xcrun', ['simctl', 'list', 'devices', 'booted', '-j'], {
+      encoding: 'utf8',
+      shell: false,
+      windowsHide: true,
+    }),
   );
   const simulator = Object.values(sims.devices)
     .flat()

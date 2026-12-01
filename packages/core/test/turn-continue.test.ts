@@ -1,9 +1,14 @@
-import { afterEach, expect, it } from 'vitest';
+import { OWNER_HUMAN_CONTEXT } from '../src/humans/context.js';
+import { DatabaseSync } from 'node:sqlite';
+import { afterEach, expect, it, vi } from 'vitest';
 import { createCore, type BotHarnessCore } from '../src/plugin.js';
+import type { CoreOptions } from '../src/plugin-types.js';
 import { createBridgeMethods } from '../src/bridge/methods.js';
 import type { OrchestratorAgentRun } from '../src/runtime/bot-runtime.js';
 import { attachOperationalModule } from '../src/database/owner.js';
+import { sessionDirectBody } from '../src/runtime/session-direct-message.js';
 import { createTempRoot } from './helpers.js';
+import { deferred } from './deferred.js';
 
 const cores: BotHarnessCore[] = [];
 afterEach(async () => {
@@ -26,17 +31,18 @@ async function until(check: () => boolean, ms = 5_000): Promise<void> {
 async function fixture(
   orchestrate: (run: OrchestratorAgentRun, index: number) => Promise<void>,
   autoContinueDelaysMs: readonly number[] = [60_000, 180_000],
+  readTurnProgress: CoreOptions['readTurnProgress'] = async () => ({
+    completedSteps: 3,
+    lastTool: 'bash',
+    unknownTools: ['bash'],
+  }),
 ) {
   const runs: OrchestratorAgentRun[] = [];
   const archived = new Set<string>();
   const core = createCore({
     dshHome: createTempRoot('bh-turn-continue-'),
     autoContinueDelaysMs,
-    readTurnProgress: async () => ({
-      completedSteps: 3,
-      lastTool: 'bash',
-      unknownTools: ['bash'],
-    }),
+    readTurnProgress,
     agents: {
       runOrchestrator: async (run) => {
         runs.push(run);
@@ -63,22 +69,23 @@ async function fixture(
   });
   cores.push(core);
   core.registry.create({ slug: 'ada', displayName: 'Ada' });
-  const dm = core.channels.getOrCreateDm('ada', 'Ada')!;
+  const dm = core.channels.getOrCreateDm(OWNER_HUMAN_CONTEXT, 'ada', 'Ada')!;
   const send = async (id: string, body: string) => {
-    await core.channels.appendMessage(dm.id, {
+    await core.channels.appendMessage(OWNER_HUMAN_CONTEXT, dm.id, {
       id,
       at: new Date().toISOString(),
       author: { kind: 'human' },
       body,
     });
-    const admission = core.runtime.admitDmMessage({
+    const admission = core.runtime.admitDmMessage(OWNER_HUMAN_CONTEXT, {
       channelId: dm.id,
       messageId: id,
       body,
     });
     if (!admission.admitted) throw new Error(admission.reason);
-    await admission.settled.catch(() => undefined);
+    const error = await admission.settled.catch((error: unknown) => error);
     await core.runtime.whenIdle();
+    return error;
   };
   await send('human-request', 'Migrate the whole repo');
   const failures = () =>
@@ -89,7 +96,7 @@ async function fixture(
     runs,
     send,
     failures,
-    methods: createBridgeMethods({ ...core }),
+    methods: createBridgeMethods(OWNER_HUMAN_CONTEXT, { ...core }),
   };
 }
 
@@ -165,6 +172,28 @@ it('continues a transient failure by itself, twice at most, then waits for the H
   expect(attemptState(fx.core, 'human-request')).toBe('retryable');
 });
 
+it('continues a transient failure of a message sent from Session detail', async () => {
+  const fx = await fixture(
+    async (_run, index) => {
+      if (index === 2) throw new Error('TRANSPORT: socket hang up');
+    },
+    [5, 5],
+  );
+  const sessionId = fx.core.runtime.currentOrchestratorSessionId?.('ada');
+  const sent = await fx.methods.sessionMessageSend({
+    botSlug: 'ada',
+    sessionId,
+    text: 'Skip the charts.',
+  });
+  expect(sent).toMatchObject({ ok: true });
+  await until(() => fx.runs.length === 3);
+  await fx.core.runtime.whenIdle();
+  expect(fx.runs[2]!.sessionId).toBe(sessionId);
+  expect(fx.runs[2]!.message).toContain('because it failed with TRANSPORT');
+  expect(fx.runs[2]!.message).toContain('Skip the charts.');
+  expect(sessionDirectBody(fx.runs[2]!.message)).toBe('Skip the charts.');
+});
+
 it('does not continue by itself after errors that would fail the same way again', async () => {
   const fx = await fixture(async () => {
     throw new Error('AUTH: invalid api key');
@@ -224,6 +253,102 @@ it('refuses to continue in a Session that was replaced', async () => {
   expect(fx.runs).toHaveLength(1);
 });
 
+it('preserves the turn error and retries when the failure card cannot be written', async () => {
+  const failure = new Error('TIMEOUT: provider did not answer');
+  const fx = await fixture(
+    async (_run, index) => {
+      if (index === 2) throw failure;
+    },
+    [20],
+  );
+  const appendMessage = fx.core.channels.appendMessage;
+  const append = vi
+    .spyOn(fx.core.channels, 'appendMessage')
+    .mockImplementation((human, channelId, message) => {
+      if (message.sessionFailure) return Promise.reject(new Error('Failure card unavailable'));
+      return appendMessage(human, channelId, message);
+    });
+  try {
+    expect(await fx.send('failed', 'Please retry this')).toBe(failure);
+    await until(() => fx.runs.length === 3);
+    expect(fx.runs[2]?.message).toContain('Please retry this');
+  } finally {
+    append.mockRestore();
+  }
+});
+
+it('cancels an older automatic continuation when a newer DM is admitted during failure reporting', async () => {
+  const readingProgress = deferred<void>();
+  const finishProgress = deferred<void>();
+  const fx = await fixture(
+    async (_run, index) => {
+      if (index === 2) throw new Error('TIMEOUT: provider did not answer');
+    },
+    [5_000],
+    async () => {
+      readingProgress.resolve();
+      await finishProgress.promise;
+      return undefined;
+    },
+  );
+  const failed = fx.send('failed', 'Old request');
+  try {
+    await readingProgress.promise;
+    const message = {
+      id: 'newer',
+      at: new Date().toISOString(),
+      author: { kind: 'human' as const },
+      body: 'New request',
+    };
+    await fx.core.channels.appendMessage(OWNER_HUMAN_CONTEXT, fx.dm.id, message);
+    const newer = fx.core.runtime.admitDmMessage(OWNER_HUMAN_CONTEXT, {
+      channelId: fx.dm.id,
+      messageId: message.id,
+      body: message.body,
+    });
+    if (!newer.admitted) throw new Error(newer.reason);
+    finishProgress.resolve();
+    const [error] = await Promise.all([failed, newer.settled]);
+    await fx.core.runtime.whenIdle();
+    expect(error).toMatchObject({ message: 'TIMEOUT: provider did not answer' });
+    await expect(
+      fx.core.runtime.stopTurn!('ada', {
+        channelId: fx.dm.id,
+        autoContinueFor: 'failed',
+      }),
+    ).resolves.toBeUndefined();
+    expect(fx.failures()[0]?.sessionFailure?.autoContinue).toBeUndefined();
+    expect(fx.runs).toHaveLength(3);
+    expect(fx.runs[2]?.message).toContain('New request');
+  } finally {
+    finishProgress.resolve();
+    await failed;
+  }
+});
+
+it('clears active Orchestrator metadata when the Memory source lookup fails', async () => {
+  const fx = await fixture(async () => {});
+  const sessionId = fx.runs[0]!.sessionId;
+  const prepare = DatabaseSync.prototype.prepare;
+  const failure = new Error('Memory source lookup failed');
+  const sql = vi.spyOn(DatabaseSync.prototype, 'prepare').mockImplementation(function (
+    this: DatabaseSync,
+    query,
+  ) {
+    if (query.includes('SELECT e.source_kind, EXISTS (') && query.includes('AS ordinary'))
+      throw failure;
+    return prepare.call(this, query);
+  });
+  try {
+    expect(await fx.send('failed-before-run', 'Remember this')).toBe(failure);
+    expect(fx.core.runtime.activeSessionModel!(sessionId)).toBeUndefined();
+    expect(fx.core.runtime.askChannel?.(sessionId)).toBeUndefined();
+    expect(fx.runs).toHaveLength(1);
+  } finally {
+    sql.mockRestore();
+  }
+});
+
 it('re-arms a waiting automatic continuation after the Host restarts', async () => {
   const home = createTempRoot('bh-turn-continue-restart-');
   const sessions: string[] = [];
@@ -244,14 +369,14 @@ it('re-arms a waiting automatic continuation after the Host restarts', async () 
     agents: agents(true),
   });
   first.registry.create({ slug: 'ada', displayName: 'Ada' });
-  const dm = first.channels.getOrCreateDm('ada', 'Ada')!;
-  await first.channels.appendMessage(dm.id, {
+  const dm = first.channels.getOrCreateDm(OWNER_HUMAN_CONTEXT, 'ada', 'Ada')!;
+  await first.channels.appendMessage(OWNER_HUMAN_CONTEXT, dm.id, {
     id: 'human-request',
     at: new Date().toISOString(),
     author: { kind: 'human' },
     body: 'Long job',
   });
-  const admission = first.runtime.admitDmMessage({
+  const admission = first.runtime.admitDmMessage(OWNER_HUMAN_CONTEXT, {
     channelId: dm.id,
     messageId: 'human-request',
     body: 'Long job',

@@ -1,32 +1,32 @@
-import { createTestRosterStore } from './roster-fixture.js';
-import { createTestRegistry, registryDatabase } from './registry-fixture.js';
+import { bridgeMethodInventory } from './bridge-method-inventory.js';
+import { OWNER_HUMAN_CONTEXT, humanContext } from '../src/humans/context.js';
+import { registryDatabase } from './registry-fixture.js';
 import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-
 import { Context } from '@deepseek-ai/cordis';
 import { remoteMethods } from '@deepseek-ai/dsh-typert-protocol';
+import { defineTool } from '@deepseek-ai/dsh-tools';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-
 import {
-  createBridgeMethods,
-  type BridgeMethods,
-  type BridgeMethodsDeps,
-} from '../src/bridge/methods.js';
-import { BRIDGE_NAMESPACE, BRIDGE_SERVICE_KEY, registerBridge } from '../src/bridge/rpc.js';
-
-import { createSqliteChannelStore } from '../src/channels/sqlite-store.js';
-import { createChannelStore } from '../src/channels/store.js';
-import { createBotStateTracker } from '../src/state/bot-state.js';
+  BRIDGE_NAMESPACE,
+  BRIDGE_SERVICE_KEY,
+  BotharnessBridgeService,
+} from '../src/bridge/rpc.js';
 import { attachOperationalModule, mountOperationalDatabase } from '../src/database/owner.js';
 import { BOT_HARNESS_SCHEMA_PLAN } from '../src/database/schema-plan.js';
+import { createBotSourcePolicyStore } from '../src/channels/bot-source-policy-store.js';
+import { roots, setup, parameterNames } from './support/bridge-rpc.js';
 import {
-  createBotSourcePolicyStore,
-  type BotSourcePolicyStore,
-} from '../src/runtime/source-policy.js';
-import { createTestOwnership } from './helpers.js';
-
-const roots: string[] = [];
+  featureContributions,
+  type AdditionalFeature,
+  type RegisteredFeatures,
+} from '../src/feature-contributions.js';
+import { createBotRuntime } from '../src/core.js';
+import { createDshBotAgentAdapter } from '../src/agent-adapter.js';
+import { FakeAgentHost } from './dsh-agent-host-fixture.js';
+import { reportRun } from './support/dsh-bot-agent-adapter.js';
+import { DeterministicAgentAdapter } from './support/bot-runtime.js';
 
 afterEach(() => {
   for (const root of roots.splice(0)) {
@@ -35,47 +35,142 @@ afterEach(() => {
   }
 });
 
-function setup(
-  sourcePolicy?: BotSourcePolicyStore,
-  extras: Pick<BridgeMethodsDeps, 'channelManagement' | 'tob'> = {},
-  operational = false,
-) {
-  const root = mkdtempSync(join(tmpdir(), 'botharness-bridge-rpc-'));
-  roots.push(root);
-  const registry = createTestRegistry({ rootDir: root });
-  const channels = (operational ? createSqliteChannelStore : createChannelStore)({
-    database: attachOperationalModule(registryDatabase(root), 'channels'),
-    rootDir: join(root, 'channels'),
-    now: () => new Date('2026-09-19T00:00:00.000Z'),
-  });
-  const methods: BridgeMethods = createBridgeMethods({
-    registry,
-    states: createBotStateTracker(),
-    channels,
-    ownership: createTestOwnership(),
-    roster: createTestRosterStore({ database: registryDatabase(root) }),
-    createBotId: () => 'ada',
-    ...extras,
-    ...(sourcePolicy === undefined ? {} : { sourcePolicy }),
-  });
-  const ctx = new Context();
-  const service = registerBridge(ctx, methods);
-  return { root, registry, channels, methods, service };
-}
-
-function parameterNames(method: (...args: never[]) => unknown): string[] {
-  const source = Function.prototype.toString.call(method);
-  const open = source.indexOf('(');
-  const close = open === -1 ? -1 : source.indexOf(')', open + 1);
-  const parameters = open === -1 || close === -1 ? '' : source.slice(open + 1, close);
-  return parameters
-    .split(',')
-    .map((part) => part.trim().replace(/^\.\.\./, ''))
-    .map((part) => part.split('=')[0]?.trim() ?? '')
-    .filter((part) => part.length > 0);
-}
-
 describe('bridge typert service', () => {
+  it('composes a synthetic feature by adding only its descriptor to the feature list', async () => {
+    const disposeWakeSource = vi.fn();
+    const subscribe = vi.fn(() => disposeWakeSource);
+    const tools: string[] = [];
+    const host = new FakeAgentHost(
+      { kind: 'completed' },
+      {
+        onTurn: async (_session, admitted) => {
+          tools.push(...admitted.map((tool) => tool.name));
+        },
+      },
+    );
+    const synthetic: AdditionalFeature = {
+      id: 'synthetic',
+      bridgeMethods: ({ human }) => ({
+        syntheticEcho: (payload) => ({ caller: human.humanId, payload }),
+      }),
+      rpc: {
+        syntheticEcho(
+          this: { methods: { syntheticEcho(payload: unknown): unknown } },
+          value: string,
+        ) {
+          return this.methods.syntheticEcho({ value });
+        },
+      },
+      runtime: (runtime) => runtime.registerInboxWakeSource({ hasPending: () => false, subscribe }),
+      promptSections: () => [
+        {
+          placement: 'system',
+          name: 'botharness:synthetic',
+          order: 10_499,
+          text: 'Synthetic feature guidance',
+        },
+      ],
+      tools: (_context, { register }) =>
+        register(
+          defineTool({
+            name: 'synthetic_echo',
+            description: 'Echo the synthetic value',
+            parameters: {},
+            output: {
+              schema: { type: 'string' },
+              render: (_args, value) => [{ type: 'text', text: value }],
+            },
+            execute: async () => 'synthetic',
+          }),
+        ),
+    };
+    const features: RegisteredFeatures = [...featureContributions, synthetic];
+    const { root, registry, channels, methods, service } = setup(undefined, {
+      featureContributions: features,
+    });
+    const runtime = createBotRuntime({
+      database: registryDatabase(root),
+      registry,
+      channels,
+      agents: new DeterministicAgentAdapter(),
+      runtimeFeatures: features,
+    });
+    const adapter = createDshBotAgentAdapter({
+      agents: host,
+      defaultModel: { currentSelection: () => ({ provider: 'test', model: 'test' }) },
+      orchestratorCwd: () => '/memory/ada',
+      ensureWorkspace: () => undefined,
+      featureContributions: features,
+    });
+    try {
+      const bridge: unknown = Reflect.get(methods, 'syntheticEcho');
+      const rpc: unknown = Reflect.get(service, 'syntheticEcho');
+      expect(typeof bridge).toBe('function');
+      expect(typeof rpc).toBe('function');
+      if (typeof bridge !== 'function' || typeof rpc !== 'function')
+        throw new Error('Synthetic method missing');
+      const caller = OWNER_HUMAN_CONTEXT.humanId;
+      expect(Reflect.apply(bridge, methods, [{ value: 'bridge' }])).toEqual({
+        caller,
+        payload: { value: 'bridge' },
+      });
+      expect(Reflect.apply(rpc, service, ['rpc'])).toEqual({ caller, payload: { value: 'rpc' } });
+      expect(remoteMethods(service).some((marker) => marker.method === 'syntheticEcho')).toBe(true);
+      expect(subscribe).toHaveBeenCalledOnce();
+      await adapter.runOrchestrator(reportRun);
+      expect(tools).toContain('synthetic_echo');
+      expect(host.scopes.get(reportRun.sessionId)?.sections).toContainEqual({
+        name: 'botharness:synthetic',
+        order: 10_499,
+        text: 'Synthetic feature guidance',
+      });
+    } finally {
+      await adapter.close();
+      await runtime.close();
+    }
+    expect(disposeWakeSource).toHaveBeenCalledOnce();
+  });
+
+  it.each([true, false])(
+    'forwards the Owner password sign-out choice %s',
+    async (signOutOthers) => {
+      const { service, methods } = setup();
+      const set = vi.spyOn(methods, 'teamOwnerPasswordSet');
+      await expect(
+        service.teamOwnerPasswordSet(
+          'next-owner-password',
+          'current-owner-password',
+          signOutOthers,
+        ),
+      ).rejects.toMatchObject({ code: 'unavailable' });
+      expect(set).toHaveBeenCalledWith({
+        password: 'next-owner-password',
+        current: 'current-owner-password',
+        signOutOthers,
+      });
+    },
+  );
+
+  it('reuses one method table per Human across RPC calls', () => {
+    const { service, methods, methodsForHuman } = setup();
+    const identity = vi.spyOn(methods, 'humanIdentity');
+    expect(service.humanIdentity().humanId).toBe(OWNER_HUMAN_CONTEXT.humanId);
+    expect(service.humanIdentity().humanId).toBe(OWNER_HUMAN_CONTEXT.humanId);
+    expect(identity).toHaveBeenCalledTimes(2);
+    const ownerAgain = methodsForHuman(humanContext(OWNER_HUMAN_CONTEXT.humanId));
+    expect(ownerAgain).toBe(methods);
+    expect(ownerAgain.voiceDictation).toBe(methods.voiceDictation);
+    const second = humanContext('human-test-b');
+    const secondMethods = methodsForHuman(second);
+    expect(secondMethods).not.toBe(methods);
+    expect(secondMethods.voiceDictation).not.toBe(methods.voiceDictation);
+    expect(methodsForHuman(humanContext(second.humanId))).toBe(secondMethods);
+    expect(secondMethods.humanIdentity({})).toMatchObject({
+      ok: true,
+      value: { humanId: second.humanId },
+    });
+  });
+
   it('declares every remote method with plain identifier parameters', () => {
     const { service } = setup();
     const prototype = Object.getPrototypeOf(service) as Record<string, unknown>;
@@ -97,534 +192,6 @@ describe('bridge typert service', () => {
     expect(offenders).toEqual([]);
   });
 
-  it('refuses workspace authorization without an authenticated Owner invocation', () => {
-    const { service, methods } = setup();
-    const approve = vi.spyOn(methods, 'grantRequestApprove');
-    expect(() => service.grantRequestApprove('ada', 'dm-ada', 'request', 'project', true)).toThrow(
-      /authenticated Owner/,
-    );
-    const guest = Object.create(service) as typeof service;
-    Object.defineProperty(guest, 'ctx', {
-      value: new Context().extend({ invocation: { peer: { principal: { kind: 'guest' } } } }),
-    });
-    expect(() => guest.grantRequestApprove('ada', 'dm-ada', 'request', 'project', true)).toThrow(
-      /authenticated Owner/,
-    );
-    expect(approve).not.toHaveBeenCalled();
-  });
-
-  it('refuses reviewed or keyed Channel writes when the durable owner is unavailable', () => {
-    const { service, channels } = setup();
-    service.create('Ada');
-    const group = service.channelCreate('Legacy', []).channel;
-    const before = channels.list();
-    expect(() => service.channelCreate('Keyed', [], 'keyed-create-1')).toThrow(
-      expect.objectContaining({ code: 'unavailable' }),
-    );
-    expect(() => service.channelGroupInvite(group.id, 'ada', 'keyed-invite-1')).toThrow(
-      expect.objectContaining({ code: 'unavailable' }),
-    );
-    expect(() => service.channelGroupInvite(group.id, 'ada', undefined, 'observed')).toThrow(
-      expect.objectContaining({ code: 'unavailable' }),
-    );
-    expect(() => service.channelGet(group.id)).toThrow(
-      expect.objectContaining({ code: 'unavailable' }),
-    );
-    expect(channels.list()).toEqual(before);
-  });
-
-  it('refuses admitting protected Tob through legacy group creation, invitation or join acceptance', () => {
-    const { service, channels } = setup(
-      undefined,
-      {
-        tob: {
-          ensure: async () => {
-            throw new Error('unused');
-          },
-          isTob: (slug) => slug === 'ada',
-          slug: () => 'ada',
-          readSetting: () => ({ scope: 'global', value: 8, revision: 0 }),
-          writeSetting: async () => {
-            throw new Error('unused');
-          },
-        },
-      },
-      true,
-    );
-    const bot = service.create('Ada').bot;
-    const group = service.channelCreate('Group', []).channel;
-    expect(() => service.channelCreate('Protected', ['ada'])).toThrow(
-      expect.objectContaining({ code: 'protected-bot' }),
-    );
-    expect(() => service.channelGroupInvite(group.id, 'ada')).toThrow(
-      expect.objectContaining({ code: 'protected-bot' }),
-    );
-    const request = channels.requestGroupJoin({
-      channelId: group.id,
-      requesterBotSlug: 'ada',
-      requesterBotCreatedAt: bot.createdAt,
-    });
-    expect(() => service.channelGroupJoinDecide(group.id, request.id, true)).toThrow(
-      expect.objectContaining({ code: 'protected-bot' }),
-    );
-    expect(channels.get(group.id)?.members).toEqual([]);
-    expect(
-      channels.get(group.id)?.joinRequests?.find((entry) => entry.id === request.id)?.status,
-    ).toBe('pending');
-    service.channelGroupJoinDecide(group.id, request.id, false);
-    expect(
-      channels.get(group.id)?.joinRequests?.find((entry) => entry.id === request.id)?.status,
-    ).toBe('declined');
-  });
-
-  it('forwards optional reviewed fingerprints for Group name, avatar, wake and member edits', () => {
-    const { service, methods } = setup();
-    const channel = service.channelCreate('Team', []).channel;
-    const response = { ok: true as const, value: { channel } };
-    const rename = vi.spyOn(methods, 'channelRename').mockReturnValue(response);
-    const avatar = vi.spyOn(methods, 'channelGroupAvatarSet').mockReturnValue(response);
-    const wake = vi.spyOn(methods, 'channelGroupWakeSet').mockReturnValue(response);
-    const remove = vi.spyOn(methods, 'channelGroupMemberRemove').mockReturnValue(response);
-    service.channelRename(channel.id, 'New name', 'reviewed');
-    expect(rename).toHaveBeenCalledWith({
-      channelId: channel.id,
-      name: 'New name',
-      expectedChannel: 'reviewed',
-    });
-    service.channelGroupAvatarSet(channel.id, null, 'reviewed');
-    expect(avatar).toHaveBeenCalledWith({
-      channelId: channel.id,
-      avatar: null,
-      expectedChannel: 'reviewed',
-    });
-    service.channelGroupWakeSet(channel.id, 'ada', 'silent', 5, 30, true, 'reviewed');
-    expect(wake).toHaveBeenCalledWith({
-      channelId: channel.id,
-      botSlug: 'ada',
-      mode: 'silent',
-      count: 5,
-      intervalSeconds: 30,
-      inherit: true,
-      expectedChannel: 'reviewed',
-    });
-    service.channelGroupMemberRemove(channel.id, 'ada', 'reviewed');
-    expect(remove).toHaveBeenCalledWith({
-      channelId: channel.id,
-      botSlug: 'ada',
-      expectedChannel: 'reviewed',
-    });
-  });
-
-  it('forwards optional fingerprints for invitation cancellation and join decisions', () => {
-    const { service, methods } = setup();
-    const channel = service.channelCreate('Team', []).channel;
-    const cancel = vi
-      .spyOn(methods, 'channelGroupInviteCancel')
-      .mockReturnValue({ ok: true, value: { channel } });
-    const decide = vi
-      .spyOn(methods, 'channelGroupJoinDecide')
-      .mockReturnValue({ ok: true, value: { channel } });
-    service.channelGroupInviteCancel(channel.id, 'invitation', 'observed');
-    expect(cancel).toHaveBeenCalledWith({
-      channelId: channel.id,
-      invitationId: 'invitation',
-      expectedChannel: 'observed',
-    });
-    service.channelGroupJoinDecide(channel.id, 'request', false, 'observed');
-    expect(decide).toHaveBeenCalledWith({
-      channelId: channel.id,
-      requestId: 'request',
-      accept: false,
-      expectedChannel: 'observed',
-    });
-    service.channelGroupJoinDecide(channel.id, 'request', true);
-    expect(decide).toHaveBeenLastCalledWith({
-      channelId: channel.id,
-      requestId: 'request',
-      accept: true,
-    });
-    service.channelGroupInviteCancel(channel.id, 'invitation');
-    expect(cancel).toHaveBeenLastCalledWith({ channelId: channel.id, invitationId: 'invitation' });
-  });
-
-  it('forwards Channel fingerprints and stable operation keys through the named RPC facade', () => {
-    const { service, methods } = setup();
-    const channel = service.channelCreate('Team', []).channel;
-    const snapshot = {
-      channel,
-      channelFingerprint: 'observed',
-      invitationPolicy: { autoAccept: false },
-      wakePolicies: [],
-    };
-    const get = vi.spyOn(methods, 'channelGet').mockReturnValue({ ok: true, value: snapshot });
-    expect(service.channelGet(channel.id)).toEqual(snapshot);
-    expect(get).toHaveBeenCalledWith({ channelId: channel.id });
-    const create = vi
-      .spyOn(methods, 'channelCreate')
-      .mockReturnValue({ ok: true, value: snapshot });
-    expect(service.channelCreate('Team', [], 'create-team-1')).toEqual(snapshot);
-    expect(create).toHaveBeenCalledWith({
-      name: 'Team',
-      members: [],
-      operationKey: 'create-team-1',
-    });
-    const invite = vi
-      .spyOn(methods, 'channelGroupInvite')
-      .mockReturnValue({ ok: true, value: snapshot });
-    expect(service.channelGroupInvite(channel.id, 'ada', 'invite-team-1', 'observed')).toEqual(
-      snapshot,
-    );
-    expect(invite).toHaveBeenCalledWith({
-      channelId: channel.id,
-      botSlug: 'ada',
-      operationKey: 'invite-team-1',
-      expectedChannel: 'observed',
-    });
-    invite.mockReturnValue({
-      ok: false,
-      error: { code: 'stale-channel', message: 'Channel changed' },
-    });
-    expect(() => service.channelGroupInvite(channel.id, 'ada', 'invite-team-1', 'old')).toThrow(
-      expect.objectContaining({ code: 'stale-channel' }),
-    );
-  });
-
-  it('forwards Bot creation identity and Core Memory through the named RPC facade', () => {
-    const { service, methods } = setup();
-    const bot = service.create('Ada').bot;
-    const receipt = {
-      operationKey: 'create-ada-1',
-      botSlug: bot.slug,
-      status: 'created' as const,
-      channelId: 'dm-ada',
-    };
-    const create = vi
-      .spyOn(methods, 'create')
-      .mockReturnValue({ ok: true, value: { bot, receipt, channelId: 'dm-ada' } });
-    const result = service.create(
-      'Ada',
-      ['research'],
-      'Soul',
-      'Bio',
-      undefined,
-      undefined,
-      undefined,
-      undefined,
-      undefined,
-      'Remember this',
-      'create-ada-1',
-    );
-    expect(create).toHaveBeenCalledWith({
-      displayName: 'Ada',
-      roles: ['research'],
-      persona: 'Soul',
-      description: 'Bio',
-      model: undefined,
-      preset: undefined,
-      workspaces: undefined,
-      avatar: undefined,
-      memoryLocation: undefined,
-      coreMemory: 'Remember this',
-      operationKey: 'create-ada-1',
-    });
-    expect(result.receipt).toEqual(receipt);
-    expect(result.channelId).toBe('dm-ada');
-  });
-
-  it('forwards every lookup field and preserves receipt refusals through the RPC facade', () => {
-    const { service, methods } = setup();
-    const lookup = vi
-      .spyOn(methods, 'createLookup')
-      .mockReturnValue({ ok: true, value: { receipt: null } });
-    expect(
-      service.createLookup(
-        'lookup-ada-01',
-        'Ada',
-        ['research'],
-        'Soul',
-        'Bio',
-        'model',
-        'preset',
-        ['workspace'],
-        'avatar',
-        'memory',
-        'Remember',
-      ),
-    ).toEqual({ receipt: null });
-    expect(lookup).toHaveBeenCalledWith({
-      operationKey: 'lookup-ada-01',
-      displayName: 'Ada',
-      roles: ['research'],
-      persona: 'Soul',
-      description: 'Bio',
-      model: 'model',
-      preset: 'preset',
-      workspaces: ['workspace'],
-      avatar: 'avatar',
-      memoryLocation: 'memory',
-      coreMemory: 'Remember',
-    });
-    lookup.mockReturnValue({
-      ok: false,
-      error: { code: 'creation-key-conflict', message: 'Different input' },
-    });
-    expect(() => service.createLookup('lookup-ada-01', 'Changed')).toThrow('Different input');
-  });
-
-  it('forwards the Marketplace origin of a Git install through the named RPC facade', async () => {
-    const { service, methods } = setup();
-    const createFromGit = vi
-      .spyOn(methods, 'createFromGit')
-      .mockResolvedValue({ ok: false, error: { code: 'git-clone-failed', message: 'offline' } });
-    await expect(
-      service.createFromGit(
-        'Mascot',
-        'https://github.com/alice/mascot.git',
-        ['helper'],
-        'Bio',
-        'marketplace',
-      ),
-    ).rejects.toThrow();
-    expect(createFromGit).toHaveBeenCalledWith({
-      displayName: 'Mascot',
-      gitUrl: 'https://github.com/alice/mascot.git',
-      roles: ['helper'],
-      description: 'Bio',
-      origin: 'marketplace',
-      operationKey: undefined,
-      expectedCommit: undefined,
-    });
-  });
-
-  it('forwards the Marketplace install source through the named RPC facade (#3342)', async () => {
-    const { service, methods } = setup();
-    const install = vi
-      .spyOn(methods, 'marketplaceInstall')
-      .mockResolvedValue({ ok: false, error: { code: 'not-found', message: 'gone' } });
-    await expect(
-      service.marketplaceInstall('R_doubao', 'review-1', undefined, 'digest'),
-    ).rejects.toThrow('gone');
-    expect(install).toHaveBeenCalledWith({
-      id: 'R_doubao',
-      reviewId: 'review-1',
-      operationKey: undefined,
-      source: 'digest',
-    });
-  });
-
-  it('round-trips profile fingerprint and preserves stale profile refusal through the RPC facade', () => {
-    const { service } = setup();
-    service.create('Ada');
-    const fingerprint = service.get('ada').profileFingerprint;
-    expect(fingerprint).toMatch(/^[a-f0-9]{64}$/u);
-    service.update('ada', { displayName: 'Updated' }, fingerprint);
-    expect(() => service.update('ada', { displayName: 'Stale' }, fingerprint)).toThrow(
-      expect.objectContaining({ code: 'stale-profile' }),
-    );
-    expect(service.get('ada').bot.displayName).toBe('Updated');
-    expect(service.get('ada').profileFingerprint).not.toBe(fingerprint);
-    expect(service.update('ada', { description: 'Existing UI' }).bot.description).toBe(
-      'Existing UI',
-    );
-  });
-
-  it('exposes and forwards complete Assignment choices through preset creation and updates', async () => {
-    const { service, methods } = setup();
-    const route = { provider: 'test', model: 'model' };
-    const assignmentModels = [
-      { ...route, allowedEfforts: ['', 'high'], defaultEffort: '', note: 'Preserve this note' },
-    ];
-    const preset = {
-      id: 'p',
-      name: 'Daily',
-      revision: 1,
-      orchestrator: route,
-      assignmentDefault: route,
-      assignmentModels,
-      createdAt: '2026-10-18T00:00:00Z',
-    };
-    const create = vi
-      .spyOn(methods, 'modelPresetCreate')
-      .mockResolvedValue({ ok: true, value: { preset } });
-    const update = vi
-      .spyOn(methods, 'modelPresetUpdate')
-      .mockResolvedValue({ ok: true, value: { preset } });
-    expect(parameterNames(service.modelPresetCreate)).toEqual([
-      'name',
-      'orchestrator',
-      'assignmentDefault',
-      'assignmentModels',
-    ]);
-    expect(parameterNames(service.modelPresetUpdate)).toEqual([
-      'id',
-      'expectedRevision',
-      'name',
-      'orchestrator',
-      'assignmentDefault',
-      'assignmentModels',
-    ]);
-    await service.modelPresetCreate('Daily', route, route, assignmentModels);
-    expect(create).toHaveBeenCalledWith({
-      name: 'Daily',
-      orchestrator: route,
-      assignmentDefault: route,
-      assignmentModels,
-    });
-    await service.modelPresetUpdate('p', 1, 'Daily', route, route, assignmentModels);
-    expect(update).toHaveBeenCalledWith({
-      id: 'p',
-      expectedRevision: 1,
-      name: 'Daily',
-      orchestrator: route,
-      assignmentDefault: route,
-      assignmentModels,
-    });
-  });
-  it('exposes Activity and notification query arguments and refuses an unavailable owner', () => {
-    const { service, methods } = setup();
-    const query = vi.spyOn(methods, 'humanAttention');
-    expect(parameterNames(service.humanAttention)).toEqual([
-      'category',
-      'botSlug',
-      'channelId',
-      'limit',
-      'cursor',
-      'sort',
-      'snoozed',
-      'kind',
-      'search',
-      'unreadOnly',
-      'queryVersion',
-      'dismissed',
-      'notifications',
-    ]);
-    expect(parameterNames(service.humanAttentionRestore)).toEqual(['itemId', 'sourceKey']);
-    expect(() =>
-      service.humanAttention(
-        'replies',
-        undefined,
-        undefined,
-        30,
-        undefined,
-        'mentions-first',
-        undefined,
-        undefined,
-        'budget',
-        true,
-        1,
-      ),
-    ).toThrow('Activity queries are unavailable');
-    expect(() =>
-      service.humanAttention(
-        undefined,
-        undefined,
-        undefined,
-        100,
-        'notification-cursor',
-        undefined,
-        undefined,
-        undefined,
-        undefined,
-        undefined,
-        undefined,
-        undefined,
-        true,
-      ),
-    ).toThrow('notification queries are unavailable');
-    expect(query).toHaveBeenLastCalledWith({
-      category: undefined,
-      botSlug: undefined,
-      channelId: undefined,
-      limit: 100,
-      cursor: 'notification-cursor',
-      sort: undefined,
-      snoozed: undefined,
-      kind: undefined,
-      search: undefined,
-      unreadOnly: undefined,
-      queryVersion: undefined,
-      dismissed: undefined,
-      notifications: true,
-    });
-  });
-
-  it('exposes and forwards model revision and advanced preset arguments through the gateway façade', async () => {
-    const { service, methods } = setup();
-    expect(parameterNames(service.onboardingModel)).toEqual([
-      'slug',
-      'expectedRevision',
-      'route',
-      'globalDefault',
-      'expectedDefaultRevision',
-    ]);
-    expect(parameterNames(service.modelPresetApply)).toEqual([
-      'slug',
-      'presetId',
-      'expectedRevision',
-      'expectedPresetRevision',
-    ]);
-    expect(parameterNames(service.modelPresetCreate)).toEqual([
-      'name',
-      'orchestrator',
-      'assignmentDefault',
-      'assignmentModels',
-    ]);
-    expect(parameterNames(service.modelPresetUpdate)).toEqual([
-      'id',
-      'expectedRevision',
-      'name',
-      'orchestrator',
-      'assignmentDefault',
-      'assignmentModels',
-    ]);
-    const route = { provider: 'official', model: 'fast', reasoningEffort: 'high' };
-    const assignmentModels = [
-      { provider: 'official', model: 'fast', allowedEfforts: ['high'], defaultEffort: 'high' },
-    ];
-    const refusal = { ok: false as const, error: { code: 'stale-setting', message: 'stale test' } };
-    const defaultCall = vi.spyOn(methods, 'onboardingModel').mockResolvedValue(refusal);
-    const applyCall = vi.spyOn(methods, 'modelPresetApply').mockResolvedValue(refusal);
-    const createCall = vi.spyOn(methods, 'modelPresetCreate').mockResolvedValue(refusal);
-    const updateCall = vi.spyOn(methods, 'modelPresetUpdate').mockResolvedValue(refusal);
-    await expect(service.onboardingModel(undefined, 0, route, true, 7)).rejects.toThrow(
-      'stale test',
-    );
-    expect(defaultCall).toHaveBeenCalledWith({
-      slug: undefined,
-      expectedRevision: 0,
-      route,
-      globalDefault: true,
-      expectedDefaultRevision: 7,
-    });
-    await expect(service.modelPresetApply('one', 'preset', 2, 3)).rejects.toThrow('stale test');
-    expect(applyCall).toHaveBeenCalledWith({
-      slug: 'one',
-      presetId: 'preset',
-      expectedRevision: 2,
-      expectedPresetRevision: 3,
-    });
-    await expect(service.modelPresetCreate('New', route, route, assignmentModels)).rejects.toThrow(
-      'stale test',
-    );
-    expect(createCall).toHaveBeenCalledWith({
-      name: 'New',
-      orchestrator: route,
-      assignmentDefault: route,
-      assignmentModels,
-    });
-    await expect(
-      service.modelPresetUpdate('preset', 3, 'New', route, route, assignmentModels),
-    ).rejects.toThrow('stale test');
-    expect(updateCall).toHaveBeenCalledWith({
-      id: 'preset',
-      expectedRevision: 3,
-      name: 'New',
-      orchestrator: route,
-      assignmentDefault: route,
-      assignmentModels,
-    });
-  });
-
   it('registers under the gateway service key with the botharness namespace', () => {
     const { service } = setup();
 
@@ -634,325 +201,44 @@ describe('bridge typert service', () => {
     expect(service.typertRemote.namespace).toBe(BRIDGE_NAMESPACE);
   });
 
+  it('registers the bridge when Cordis exposes the root only through its symbol', () => {
+    const root = new Context();
+    const ctx = new Proxy(root, {
+      get(target, key) {
+        if (key === Symbol.for('cordis.root')) return root;
+        if (key === 'root') throw new Error('Cordis 4.2 has no string root property');
+        return Reflect.get(target, key, target);
+      },
+    });
+
+    const service = new BotharnessBridgeService(ctx, () => {
+      throw new Error('No invocation expected during registration');
+    });
+
+    expect(root.get(BRIDGE_SERVICE_KEY)).toBeDefined();
+    expect(root.invocation).toBeUndefined();
+    expect(service.typertRemote).toEqual({
+      service,
+      serviceKey: BRIDGE_SERVICE_KEY,
+      namespace: BRIDGE_NAMESPACE,
+    });
+  });
+
   it('marks every bridge endpoint for typert claims', () => {
     const { service } = setup();
 
-    expect(remoteMethods(service).map((marker) => marker.exportName ?? marker.method)).toEqual([
-      'privateInputStatus',
-      'privateInputSubmit',
-      'privateInputCancel',
-      'privateAccountStatus',
-      'privateInputReplace',
-      'privateAccountRevoke',
-      'privateAccounts',
-      'privateMcpServerRemove',
-      'privateMcpServerEnable',
-      'messagingDefaults',
-      'messagingDefaultsSet',
-      'channelBridges',
-      'channelBridge',
-      'channelIngests',
-      'channelIngest',
-      'messagingChannelTarget',
-      'messagingReceive',
-      'messagingGroupPolicy',
-      'messagingThreadPolicy',
-      'messagingSource',
-      'messagingIdentity',
-      'approvalRoute',
-      'approvalTest',
-      'approvalRetry',
-      'questionRetry',
-      'failureAlertsSet',
-      'failureAlertsTest',
-      'failureAlertsRetry',
-      'pairingReview',
-      'senderAccess',
-      'cloudConnections',
-      'cloudWork',
-      'messagingApps',
-      'messagingSnapshot',
-      'messagingTargets',
-      'messagingReachable',
-      'messagingPostConversation',
-      'messagingPostRequest',
-      'messagingPostLimit',
-      'messagingAuthorize',
-      'messagingRevoke',
-      'messagingConversation',
-      'messagingSend',
-      'tobHome',
-      'onboarding',
-      'onboardingModel',
-      'telemetryEvent',
-      'modelPlanInherit',
-      'channelRetry',
-      'botNewSession',
-      'botCompact',
-      'botContext',
-      'botSystemPrompt',
-      'botTurnInput',
-      'channelBotStop',
-      'sessionStop',
-      'botStop',
-      'modelCatalog',
-      'modelPresets',
-      'modelPresetCreate',
-      'modelPresetUpdate',
-      'modelPresetApply',
-      'modelPlan',
-      'modelPlanCustomize',
-      'modelPlanAssignmentsSet',
-      'modelPlanSet',
-      'list',
-      'activitySnapshot',
-      'get',
-      'create',
-      'createLookup',
-      'zipUploadBegin',
-      'zipUploadChunk',
-      'zipUploadPreview',
-      'zipImportLookup',
-      'zipImport',
-      'botImportPreview',
-      'botImportLookup',
-      'createFromGit',
-      'update',
-      'dataResetPreview',
-      'dataResetConfirm',
-      'deletionPreview',
-      'deletionConfirm',
-      'deletionRetry',
-      'deletionMemoryFolder',
-      'pause',
-      'resume',
-      'channels',
-      'ping',
-      'humanIdentity',
-      'composerIdentity',
-      'composerValidate',
-      'humanNameSet',
-      'channelHumanNameSet',
-      'channelDm',
-      'channelGet',
-      'channelCreate',
-      'channelRename',
-      'channelGroupAvatarSet',
-      'channelGroupInvite',
-      'channelGroupInviteCancel',
-      'channelGroupMemberRemove',
-      'channelGroupJoinDecide',
-      'channelGroupSendReview',
-      'channelGroupWakeSet',
-      'channelGroupWakePolicies',
-      'channelGroupDelete',
-      'channelHistory',
-      'channelHistorySources',
-      'channelPurgePreview',
-      'channelPurgeConfirm',
-      'storageUsage',
-      'storageCleanupPreview',
-      'storageCleanupConfirm',
-      'storageMessagesCleanupPreview',
-      'storageMessagesCleanupConfirm',
-      'channelMessages',
-      'channelTimeline',
-      'channelReadPosition',
-      'channelMarkRead',
-      'channelMarkAllRead',
-      'channelReact',
-      'channelSearch',
-      'messageSearch',
-      'channelUnreadCounts',
-      'channelAllBotPreview',
-      'channelSend',
-      'channelSendStatus',
-      'channelGenuiView',
-      'channelGenuiViewSave',
-      'botAttention',
-      'botSourcePolicies',
-      'botSourcePolicySet',
-      'botSourcePolicyReset',
-      'activityOverview',
-      'channelActivityToday',
-      'humanAttention',
-      'humanAssignmentContext',
-      'humanAttentionStatus',
-      'humanAttentionIgnore',
-      'humanAttentionDismiss',
-      'humanAttentionRestore',
-      'humanAttentionDismissAll',
-      'humanAttentionSnooze',
-      'assignments',
-      'channelAssignments',
-      'assignment',
-      'assignmentTimeline',
-      'sessionSubagents',
-      'workspaceOptions',
-      'messageAttachmentTarget',
-      'channelMediaTarget',
-      'workspaceFileTarget',
-      'folderBrowse',
-      'grants',
-      'grantCreate',
-      'grantRevoke',
-      'grantWriteSet',
-      'grantRequestApprove',
-      'assignmentAccessGet',
-      'assignmentAccessSet',
-      'toolApprovalRules',
-      'toolApprovalRuleRevoke',
-      'toolApprovalHistory',
-      'toolApprovalStatus',
-      'toolApprovalDecide',
-      'toolAutoRejectionOverride',
-      'userQuestionStatus',
-      'userQuestionAnswer',
-      'sessions',
-      'botToolTrace',
-      'botTools',
-      'botToolRun',
-      'sessionArchiveSet',
-      'memoryMove',
-      'sessionOwner',
-      'botSessionIds',
-      'memoryFileTarget',
-      'memorySnapshot',
-      'memoryFile',
-      'memoryHistory',
-      'memoryDiff',
-      'memoryGitGraph',
-      'memoryGitCommitDiff',
-      'memoryWorkingChanges',
-      'memoryWorkingDiff',
-      'memoryRecoveryHistory',
-      'memoryRestore',
-      'memorySave',
-      'memoryRestoreCommit',
-      'memoryNameVersion',
-      'memoryRemoveVersionName',
-      'memoryVersions',
-      'memoryRepair',
-      'profileActivity',
-      'profileSessionUsage',
-      'overviewMemory',
-      'overviewUsage',
-      'profileUsage',
-      'groupProfileActivity',
-      'rosterGet',
-      'sectionCreate',
-      'sectionRename',
-      'sectionRemove',
-      'channelAssign',
-      'sectionReorder',
-      'topReorder',
-      'pinsSet',
-      'hiddenSet',
-      'channelMuteSet',
-      'rosterBatch',
-      'developerModeSet',
-      'computerAccessSet',
-      'browserAccessSet',
-      'browserProfileSet',
-      'approvalTemplates',
-      'promptParts',
-      'promptPresets',
-      'promptPresetCreate',
-      'promptPresetUpdate',
-      'promptPresetDelete',
-      'promptGlobalSet',
-      'botPrompt',
-      'botPromptSet',
-      'approvalTemplateCreate',
-      'approvalTemplateUpdate',
-      'approvalTemplateDelete',
-      'botApprovalTemplateSet',
-      'approvalReviewerModel',
-      'approvalReviewerModelSet',
-      'voiceProviders',
-      'voiceProviderAdd',
-      'voiceProviderRemove',
-      'voiceProviderTest',
-      'voiceSynthesize',
-      'botVoiceSet',
-      'voiceTranscribe',
-      'botAsrSet',
-      'voiceDefaultSet',
-      'voiceSpeechThresholdSet',
-      'voiceDictation',
-      'idleCompaction',
-      'idleCompactionSet',
-      'idleCompactionCacheLifetimeSet',
-      'compactionThresholdSet',
-      'standingLimitsSet',
-      'botAvatarSet',
-      'botAppearanceSet',
-      'botPrimaryColorSet',
-      'partLibraryList',
-      'partLibraryAdd',
-      'partLibraryExport',
-      'partLibraryImport',
-      'partLibraryImportImage',
-      'botBannerSet',
-      'marketplaceList',
-      'marketplaceSubmit',
-      'marketplaceTopics',
-      'marketplaceSections',
-      'marketplaceDigests',
-      'marketplaceDigest',
-      'marketplaceDetail',
-      'marketplaceFileView',
-      'marketplaceChallenge',
-      'marketplaceReport',
-      'marketplaceAccount',
-      'marketplaceAuthorSave',
-      'marketplaceAuthorAvatarSet',
-      'marketplaceUploadPlan',
-      'marketplaceUpload',
-      'marketplaceInstallReview',
-      'marketplaceMine',
-      'marketplaceDelete',
-      'shareDraftStart',
-      'shareDraftGet',
-      'shareDraftFile',
-      'shareDraftDecide',
-      'shareDraftFinish',
-      'shareDraftDiscard',
-      'shareDraftExport',
-      'marketplaceInstall',
-      'releaseInfo',
-      'releaseUpdate',
-      'releaseInstall',
-      'releaseRestart',
-      'pluginUpdates',
-      'pluginInstall',
-      'pluginRestart',
-      'telemetryStatus',
-      'telemetrySet',
-      'gitStatus',
-      'gitInstall',
-      'scheduleList',
-      'takeoverList',
-      'takeoverStatus',
-      'takeoverRequest',
-      'takeoverComplete',
-      'takeoverCancel',
-      'scheduleCreate',
-      'scheduleUpdate',
-      'scheduleDelete',
-      'scheduleHistory',
-      'scheduleRunNow',
-      'schedulePreview',
-      'channelJournalPage',
-      'channelFilesPage',
-      'channelChanges',
-      'channelChangeCursor',
-      'channelListChanges',
-      'followRoster',
-      'followActivity',
-      'followChannel',
-      'followCompanion',
-    ]);
+    expect(
+      remoteMethods(service)
+        .map((marker) => marker.exportName ?? marker.method)
+        .sort(),
+    ).toEqual([...bridgeMethodInventory].sort());
+  });
+
+  it('marks the external role and contact methods with their public argument names', () => {
+    const { service } = setup();
+    expect(parameterNames(service.externalRoles)).toEqual([]);
+    expect(parameterNames(service.externalRoleChange)).toEqual(['input']);
+    expect(parameterNames(service.externalContactAccess)).toEqual(['slug', 'bindingId', 'actorId']);
   });
 
   it('marks the live stream methods whose final parameter is the injected signal', () => {
@@ -1002,10 +288,16 @@ describe('bridge typert service', () => {
     expect(parameterNames(function (alpha = 1, beta = 2) {})).toEqual(['alpha', 'beta']);
   });
 
+  it('returns a coded refusal when the Window Companion stream is unavailable', async () => {
+    const { service } = setup();
+    const stream = service.followCompanion('resume', 'last', new AbortController().signal);
+    await expect(stream.next()).rejects.toMatchObject({ code: 'unavailable' });
+  });
+
   it('keeps every method signature parseable by the gateway SRC resolver', () => {
     const { service } = setup();
 
-    expect(parameterNames(service.list)).toEqual(['query']);
+    expect(parameterNames(service.list)).toEqual(['query', 'administration']);
     expect(parameterNames(service.get)).toEqual(['slug']);
     expect(parameterNames(service.create)).toEqual([
       'displayName',
@@ -1081,15 +373,23 @@ describe('bridge typert service', () => {
     ]);
     expect(parameterNames(service.channelSearch)).toEqual(['channelId', 'text', 'cursor', 'limit']);
     expect(parameterNames(service.messageSearch)).toEqual(['text', 'cursor', 'limit']);
-    expect(parameterNames(service.releaseInstall)).toEqual(['version']);
+    expect(parameterNames(service.releaseInstall)).toEqual(['version', 'requestId']);
+    expect(parameterNames(service.pluginInstall)).toEqual(['name', 'version', 'requestId']);
+    expect(parameterNames(service.updateRun)).toEqual(['id']);
+    expect(parameterNames(service.updateCancel)).toEqual(['id']);
     expect(parameterNames(service.releaseRestart)).toEqual([]);
     expect(parameterNames(service.telemetryStatus)).toEqual([]);
     expect(parameterNames(service.telemetrySet)).toEqual(['enabled']);
     expect(parameterNames(service.gitStatus)).toEqual([]);
     expect(parameterNames(service.scheduleList)).toEqual(['slug']);
-    expect(parameterNames(service.scheduleCreate)).toEqual(['slug', 'input']);
-    expect(parameterNames(service.scheduleUpdate)).toEqual(['slug', 'id', 'change']);
-    expect(parameterNames(service.scheduleDelete)).toEqual(['slug', 'id']);
+    expect(parameterNames(service.scheduleCreate)).toEqual(['slug', 'input', 'operationKey']);
+    expect(parameterNames(service.scheduleUpdate)).toEqual([
+      'slug',
+      'id',
+      'change',
+      'expectedRevision',
+    ]);
+    expect(parameterNames(service.scheduleDelete)).toEqual(['slug', 'id', 'expectedRevision']);
     expect(parameterNames(service.scheduleHistory)).toEqual(['slug', 'id']);
     expect(parameterNames(service.scheduleRunNow)).toEqual(['slug', 'id']);
     expect(parameterNames(service.schedulePreview)).toEqual(['trigger']);
@@ -1097,7 +397,12 @@ describe('bridge typert service', () => {
     expect(parameterNames(service.channels)).toEqual([]);
     expect(parameterNames(service.channelDm)).toEqual(['slug', 'displayName']);
     expect(parameterNames(service.channelGet)).toEqual(['channelId']);
-    expect(parameterNames(service.channelCreate)).toEqual(['name', 'members', 'operationKey']);
+    expect(parameterNames(service.channelCreate)).toEqual([
+      'name',
+      'members',
+      'operationKey',
+      'humanIds',
+    ]);
     expect(parameterNames(service.channelGroupInvite)).toEqual([
       'channelId',
       'botSlug',
@@ -1105,7 +410,12 @@ describe('bridge typert service', () => {
       'expectedChannel',
     ]);
     expect(parameterNames(service.channelRename)).toEqual(['channelId', 'name', 'expectedChannel']);
-    expect(parameterNames(service.channelMessages)).toEqual(['channelId', 'before', 'limit']);
+    expect(parameterNames(service.channelMessages)).toEqual([
+      'channelId',
+      'before',
+      'limit',
+      'cursor',
+    ]);
     expect(parameterNames(service.channelTimeline)).toEqual([
       'channelId',
       'direction',
@@ -1128,7 +438,10 @@ describe('bridge typert service', () => {
       'assignmentReply',
       'allBotMention',
       'genuiReply',
+      'skillInvocations',
+      'quotes',
     ]);
+    expect(parameterNames(service.channelSkillCatalog)).toEqual(['channelId']);
     expect(parameterNames(service.botAttention)).toEqual(['slug', 'limit', 'cursor', 'state']);
     expect(parameterNames(service.humanAssignmentContext)).toEqual([
       'slug',
@@ -1144,7 +457,17 @@ describe('bridge typert service', () => {
       'cursor',
     ]);
     expect(parameterNames(service.assignment)).toEqual(['slug', 'sessionId']);
-    expect(parameterNames(service.sessions)).toEqual(['slug']);
+    expect(parameterNames(service.sessions)).toEqual(['slug', 'includeTitles']);
+    expect(parameterNames(service.sessionListChanges)).toEqual(['sinceSeq', 'epoch']);
+    expect(parameterNames(service.sessionList)).toEqual([
+      'search',
+      'sort',
+      'source',
+      'queryVersion',
+      'includeArchived',
+      'limit',
+      'cursor',
+    ]);
     expect(parameterNames(service.sessionOwner)).toEqual(['sessionId']);
     expect(parameterNames(service.rosterGet)).toEqual([]);
     expect(parameterNames(service.sectionCreate)).toEqual(['name']);
@@ -1250,12 +573,4 @@ describe('bridge typert service', () => {
       });
     }
   });
-});
-
-it('exports the named Overview period and cursor through the existing Typert service', async () => {
-  const { service } = setup();
-  expect(parameterNames(service.overviewMemory)).toEqual(['after']);
-  await expect(service.overviewMemory()).rejects.toThrow('Memory statistics unavailable');
-  expect(parameterNames(service.overviewUsage)).toEqual(['period', 'after']);
-  expect(() => service.overviewUsage('week')).toThrow('Usage statistics unavailable');
 });

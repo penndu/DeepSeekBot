@@ -1,3 +1,4 @@
+import { OWNER_HUMAN_CONTEXT } from '../src/humans/context.js';
 import { describe, expect, it, vi } from 'vitest';
 
 import { createBridgeMethods } from '../src/bridge/methods.js';
@@ -8,7 +9,11 @@ import type {
   OrchestratorAssignmentAccess,
 } from '../src/runtime/bot-runtime.js';
 import { createTempRoot } from './helpers.js';
-import { createTestWorkspaceGrants, TEST_GRANT_ID } from './workspace-grant-fixture.js';
+import {
+  createTestNativeWorkspace,
+  createTestWorkspaceGrants,
+  TEST_GRANT_ID,
+} from './workspace-grant-fixture.js';
 
 function agents() {
   const orchestratorRuns: string[] = [];
@@ -71,28 +76,27 @@ function agents() {
 
 async function fixture(home = createTempRoot('bh-orchestrator-stop-')) {
   const live = agents();
+  const workspace = createTestNativeWorkspace(home);
   const core = createCore({
     dshHome: home,
     agents: live.adapter,
-    workspaces: () => ({
-      get: (id) =>
-        id === 'test-workspace'
-          ? { id, path: home, title: 'Test Workspace', status: async () => 'ok' }
-          : undefined,
-      list: () => [],
-    }),
+    workspaces: () => workspace.lookup,
   });
-  const bridge = createBridgeMethods({ ...core });
+  const bridge = createBridgeMethods(OWNER_HUMAN_CONTEXT, { ...core });
   if (core.registry.get('ada') === undefined) {
     core.registry.create({ slug: 'ada', displayName: 'Ada' });
-    createTestWorkspaceGrants(core.operationalDatabase, home);
+    createTestWorkspaceGrants(core.operationalDatabase, workspace.path);
   }
-  const dm = core.channels.getOrCreateDm('ada', 'Ada')!;
+  const dm = core.channels.getOrCreateDm(OWNER_HUMAN_CONTEXT, 'ada', 'Ada')!;
   let sent = 0;
   function send(body: string) {
     sent += 1;
     const messageId = `human-${Date.now()}-${sent}`;
-    const admission = core.runtime.admitDmMessage({ channelId: dm.id, messageId, body });
+    const admission = core.runtime.admitDmMessage(OWNER_HUMAN_CONTEXT, {
+      channelId: dm.id,
+      messageId,
+      body,
+    });
     if (!admission.admitted) throw new Error('Not admitted');
     return admission.settled;
   }
@@ -241,10 +245,6 @@ describe('Bot Stop', () => {
       expect(f.core.runtime.heldCause?.('ada')).toBeUndefined();
 
       const access = f.live.access()!;
-      expect(() =>
-        access.request({ sessionId: first, mode: 'next-turn', text: 'Continue' }),
-      ).toThrow(/stopped by the Human/);
-      await expect(access.unarchive!(first)).resolves.toMatchObject({ outcome: 'unarchived' });
       const resumed = access.request({
         sessionId: first,
         mode: 'next-turn',
@@ -280,7 +280,10 @@ describe('Stop notices', () => {
     const f = await fixture();
     try {
       const assignment = await f.create('Crawl every page');
-      const elsewhere = f.core.channels.createGroup({ name: 'Elsewhere', members: ['ada'] }).id;
+      const elsewhere = f.core.channels.createGroup(OWNER_HUMAN_CONTEXT, {
+        name: 'Elsewhere',
+        members: ['ada'],
+      }).id;
       const unrelated = await f.bridge.sessionStop({
         botSlug: 'ada',
         sessionId: assignment,

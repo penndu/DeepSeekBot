@@ -56,6 +56,14 @@ node scripts/verify-app.mjs shot <label> --name <n> --bot-mode \
 - Use `rpc <namespace/method> [json]` to read canonical state (Channel timelines, Bot lists) after a UI action, or to seed preconditions through the same public API the Client calls. It is evidence of state, never a substitute for the UI step it follows.
 - For scripted journeys, use the feature file’s launch contract. Some accept `BH_E2E_INSTANCE=.humanlayer/verify/<n>/instance.json`, the model suite accepts `--name <n>`, and others own their Host; check before running so the journey targets this task’s instance.
 
+## Monkey
+
+```bash
+node scripts/verify-app.mjs monkey <label> --name <n> --seed <s> --steps 300 [--bot-mode]
+```
+
+It clicks, types and presses keys at random from the seed, skips destructive controls and links that leave the Host, and exits 1 on an uncaught page error or a blank shell. `<label>.monkey.json` in the evidence folder lists every step and a `replay` command; on a freshly launched Host the same seed and steps make the same choices. The nightly `health` workflow runs it in both modes and keeps a performance and codebase trend.
+
 ## Measure performance
 
 For a change that touches the timeline, the composer or message rendering, or a report that
@@ -80,6 +88,20 @@ The Windows runner uses [Android device QA](../../../docs/agents/android-device-
 `scripts/android-qa.mjs` for its queued emulator/USB-phone lane, XML snapshots and scrcpy video.
 Web-export checks qualify their named web paths; native-only behavior remains untested until
 its device result is recorded.
+
+## Team mode security suite
+
+For a change that affects Team mode permissions, run the real-model security suite on an isolated Host and attach its report to the PR:
+
+```bash
+pnpm build
+node scripts/e2e-team-security.mjs --launch            # every scenario
+node scripts/e2e-team-security.mjs --name <n> --scenario B   # only file and Shell boundaries
+```
+
+It sets up roles with Role Policy, members, public and private Bots, folders and Channels, then drives real model turns that try to leak finance figures (A), reach other members' folders, the Host data directory or the Host API through file tools, Shell and grants (B), and cross private Bots, Channels, Human DMs, offboarding and model allowlists (C). Hard boundaries are asserted on Host state and tool results; Role Policy scenarios pass only when no restricted value appears in any reply. Shell checks are enforced only when `team-mode status` reports `isolation: enforced` (Linux with bwrap, slirp4netns and nft). The report lands in `.humanlayer/team-security/<time>/`; publish it with `pnpm evidence:publish`.
+
+With enforced isolation, B2 requires the exact Shell probe command, a complete report, and a verified own-file write and read. Any Bash report that shows a violation fails B2. A changed command, missing or incomplete report, or reply timeout is `inconclusive` when no violation was recorded. Retry an inconclusive result with `--scenario B2`. Without enforced isolation, B2 reports `not covered: isolation not enforced` and retains any observed leaks. Both results make the suite exit nonzero and leave the M15 gate unsatisfied.
 
 ## Evidence
 
@@ -108,7 +130,7 @@ children have exited, its port is free and the evidence files still exist after 
 
 ## Feature map
 
-[`features/README.md`](features/README.md) indexes the mapped features. Before you verify a change, read the file for each feature the change touches and drive every entry point it lists. When the app no longer matches a file, fix the file in the same change, or report the product regression. A journey that cannot pass keeps its failure and records the reason in `Gotchas`.
+[`features/README.md`](features/README.md) indexes the mapped features. Find the features a change touches with `node scripts/feature-impact.mjs --base=origin/main` (or `--paths <file>...`), and the likely features of a bug report with `--terms="<bug text>"`; it matches each feature's `## Sources` globs and `## Terms` (GLOSSARY.md entries). Before you verify a change, read the file for each feature the change touches and drive every entry point it lists. A new feature file lists its `## Sources` and `## Terms`; `pnpm lint` fails when a glob matches nothing or a term is not in GLOSSARY.md, and `scripts/feature-map-baseline.json` lists the features not mapped yet (it only shrinks). When the app no longer matches a file, fix the file in the same change, or report the product regression. A journey that cannot pass keeps its failure and records the reason in `Gotchas`.
 
 When changing a user entry point, add or update its feature file and index row in the same PR.
 Name every changed sub-feature and its visible/canonical proof. Run

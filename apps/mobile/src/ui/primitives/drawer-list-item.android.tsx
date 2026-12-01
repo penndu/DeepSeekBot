@@ -9,6 +9,7 @@ import {
 } from '@expo/ui/jetpack-compose/modifiers';
 import { View } from 'react-native';
 
+import { hostTheme } from '../design/material-tokens';
 import { useDesignTheme } from '../design/theme';
 import { radius, space } from '../design/tokens';
 import type { DrawerListItemProps } from './drawer-list-item';
@@ -28,7 +29,8 @@ export function DrawerListItem({
   onLongPress,
 }: DrawerListItemProps) {
   const theme = useDesignTheme();
-  const lines = singleLine ? { maxLines: 1, overflow: 'ellipsis' as const } : {};
+  const lines =
+    singleLine && !theme.largeText ? { maxLines: 1, overflow: 'ellipsis' as const } : {};
   return (
     <View
       accessible
@@ -47,11 +49,7 @@ export function DrawerListItem({
       style={{ minWidth: 0 }}
     >
       <View importantForAccessibility="no-hide-descendants">
-        <Host
-          matchContents={{ vertical: true }}
-          colorScheme={theme.scheme}
-          seedColor={theme.color.accent}
-        >
+        <Host matchContents={{ vertical: true }} {...hostTheme(theme)}>
           <ListItem
             colors={{ containerColor: selected ? theme.layer.sheet.chosen : theme.overlay.fill }}
             modifiers={[

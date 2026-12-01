@@ -1,31 +1,12 @@
+import type { ApprovalDecider } from '../team/approval-contract.js';
 import { z } from 'zod';
 
-export const privateRequestSchema = z
-  .strictObject({
-    account: z.string().min(1).max(120),
-    purpose: z.string().min(1).max(1000),
-    fields: z
-      .array(
-        z.strictObject({
-          id: z.string().regex(/^[a-z][a-z0-9_]{0,47}$/),
-          label: z.string().min(1).max(120),
-          required: z.boolean(),
-        }),
-      )
-      .min(1)
-      .max(8),
-  })
-  .refine(
-    (request) => new Set(request.fields.map((field) => field.id)).size === request.fields.length,
-  );
+export {
+  privateRequestSchema,
+  type PrivateInputDeclaration,
+} from '@botharness/host-protocol/private-input';
 
-export type PrivateInputDeclaration = z.infer<typeof privateRequestSchema>;
 export type PrivateInputStatus = 'pending' | 'configured' | 'cancelled' | 'expired';
-export interface PrivateInputCard extends PrivateInputDeclaration {
-  sessionId?: string;
-  expiresAt?: string;
-  replacesMessageId?: string;
-}
 export interface PrivateAccountStatus {
   status: 'configured' | 'revoked' | 'superseded' | 'unavailable';
   references: Record<string, string>;
@@ -68,6 +49,7 @@ export interface PrivateInputResult {
   references: Record<string, string>;
 }
 export interface PrivateInputResolution {
+  decidedBy?: ApprovalDecider;
   requestMessageId: string;
   state: 'configured' | 'cancelled' | 'expired';
   references: Record<string, string>;

@@ -6,7 +6,7 @@ export type AppSetupDescriptor = MessagingSetup & { providerId: string };
 export interface AppSetupAttempt {
   version: 1;
   attemptId: string;
-  platform: 'feishu' | 'weixin';
+  platform: MessagingSetup['platform'];
   state:
     | 'credentials'
     | 'creating'
@@ -35,10 +35,26 @@ const record = (value: unknown): Record<string, unknown> | undefined =>
     : undefined;
 const failure = () => new Error('app-setup-unavailable');
 
+export type NativeImSetupPlatform = 'qq' | 'discord' | 'slack';
+
 export class ProviderAppSetup {
   #sessions = new Map<string, SetupSession>();
   #pending = new Map<string, Promise<AppSetupAttempt>>();
   constructor(private readonly rpc: BridgeRpc) {}
+  async native(
+    platform: NativeImSetupPlatform,
+    method:
+      | 'connection.status'
+      | 'bot.bind-credentials'
+      | 'provision.begin'
+      | 'provision.poll'
+      | 'provision.cancel',
+    payload: Record<string, unknown> = {},
+  ): Promise<unknown> {
+    const result = await this.rpc.call('/api', `dsh-im/${platform}`, { method, payload });
+    if (!result.ok) throw failure();
+    return result.value;
+  }
   current(scope: string): AppSetupAttempt | undefined {
     const attempt = this.#sessions.get(scope)?.attempt;
     return attempt ? structuredClone(attempt) : undefined;

@@ -3,9 +3,9 @@ import type { AddressInfo } from 'node:net';
 import WebSocket, { WebSocketServer } from 'ws';
 import { afterEach, describe, expect, it } from 'vitest';
 
-import { SECRET_ROUTE_METHODS } from '../src/bridge/secret-route.js';
+import { SECRET_ROUTE_METHODS } from '../src/devices/secret-route.js';
 import { createGatewayOrigin } from '../src/devices/connect.js';
-import { createDeviceGateway } from '../src/devices/gateway.js';
+import { createDeviceGateway } from '../src/features/environments/gateway.js';
 import { createDevicePairing } from '../src/devices/pairing.js';
 import { DEVICE_ROUTE_HEADER, stampConnectRoute } from '../src/devices/route-context.js';
 import { attachOperationalModule, mountOperationalDatabase } from '../src/database/owner.js';
@@ -176,6 +176,8 @@ describe('Unencrypted Connect route guard behind the origin', () => {
       'botharness/privateInputSubmit',
       'botharness/privateInputReplace',
       'botharness/cloudConnections',
+      'botharness/modelProviderAdd',
+      'botharness/modelProviderEdit',
       'credentials/set',
       'settings/update',
       'settings/replace',

@@ -1,36 +1,43 @@
+import { Icon } from './ds/icon.js';
+import { Tag } from './ds/tag.js';
+import { Button } from './ds/button.js';
 import { PointerMenu } from './ds/pointer-menu.js';
 import { useRef, useState, type ReactElement } from 'react';
 import * as stylex from '@stylexjs/stylex';
 
-import {
-  Button,
-  IconEllipsisOutlineRegular,
-  IconNewChatOutlineRegular,
-  IconPlusOutlineRegular,
-  IconTrashOutlineRegular,
-  Tag,
-  type MenuEntry,
-} from '@deepseek-ai/dsh-client-ui-primitives';
+import { type MenuEntry } from './ds/menu.js';
 import { Tooltip } from './ds/tooltip.js';
 
 import type { BridgeActions } from './actions.js';
+import { HumanAvatarImage } from './human-avatar.js';
 import { PersonaBotAvatar } from './avatar.js';
 import { AtSignIcon } from './at-sign-icon.js';
 import { useClientStore } from './use-client-store.js';
 import { shallowEqual } from '@deepseek-ai/dsh-client-store';
 import type { ChannelSidebarEntryProps } from './channel-sidebar.js';
-import { useDelayedSearch } from './delayed-search.js';
 import { Field, TextField } from './ds/field.js';
 import { FormDialog } from './ds/form-dialog.js';
 import { Note } from './ds/note.js';
 import { PanelDialog } from './ds/panel-dialog.js';
 import { border, color, radius, size, space, text } from './ds/tokens.stylex.js';
 import { humanLabel } from './actor-names.js';
+import { OWNER_HUMAN_ID, useSelfHumanId } from './self-human.js';
+import type { ChannelHumanMember } from './store.js';
 import type { BotHarnessTranslate } from './locale.js';
 import { personaBotActivity } from './persona-activity.js';
 import { store, type BotSummary, type ChannelSummary } from './store.js';
 import { useSubmission } from './submission.js';
 import { IconButton } from './ds/icon-button.js';
+import type { BridgeCall } from './bridge.js';
+import { loadGroupMemberPicker } from './group-member-bridge.js';
+import {
+  GroupMemberPicker,
+  GroupMemberResults,
+  groupSelectionNeedsOwner,
+  useGroupMemberBatch,
+  type PickedGroupMember,
+} from './group-member-picker.js';
+import { useMountedResource } from './mounted-resource.js';
 
 const styles = stylex.create({
   attentionHeading: {
@@ -60,43 +67,6 @@ const styles = stylex.create({
     gap: space.x3,
     width: '100%',
   },
-  results: {
-    display: 'flex',
-    flexDirection: 'column',
-    gap: space.x1,
-    minWidth: 0,
-    maxHeight: '280px',
-    overflowY: 'auto',
-  },
-  option: {
-    display: 'flex',
-    alignItems: 'center',
-    gap: space.x3,
-    width: '100%',
-    minWidth: 0,
-    minHeight: size.nav,
-    paddingInline: space.x3,
-    borderWidth: 0,
-    borderRadius: radius.sm,
-    backgroundColor: { default: 'transparent', ':hover': color.hover },
-    color: color.fg,
-    fontFamily: 'inherit',
-    fontSize: text.bodySize,
-    lineHeight: text.bodyLine,
-    textAlign: 'start',
-    cursor: 'pointer',
-    outline: { default: 'none', ':focus-visible': `${border.focus} solid ${color.accent}` },
-    outlineOffset: '-2px',
-  },
-  optionOn: {
-    backgroundColor: { default: color.selected, ':hover': color.selected },
-  },
-  optionName: {
-    minWidth: 0,
-    overflow: 'hidden',
-    textOverflow: 'ellipsis',
-    whiteSpace: 'nowrap',
-  },
   choices: {
     display: 'grid',
     gridTemplateColumns: 'repeat(2, minmax(0, 1fr))',
@@ -115,7 +85,10 @@ const styles = stylex.create({
     fontSize: text.bodySize,
     lineHeight: text.bodyLine,
     cursor: 'pointer',
-    outline: { default: 'none', ':focus-visible': `${border.focus} solid ${color.accent}` },
+    outline: {
+      default: 'none',
+      ':focus-visible': `${border.focus} solid ${color.accent}`,
+    },
     outlineOffset: '1px',
   },
   choiceOn: {
@@ -148,97 +121,77 @@ function BellIcon(): ReactElement {
   );
 }
 
-function InviteMemberModal({
-  group,
-  bots,
+function AddGroupMembersDialog({
+  channelId,
+  call,
   actions,
   t,
   onClose,
 }: {
-  group: ChannelSummary;
-  bots: readonly BotSummary[];
+  channelId: string;
+  call: BridgeCall;
   actions: BridgeActions;
   t: BotHarnessTranslate;
   onClose: () => void;
 }): ReactElement {
-  const { query, delayedQuery, updateQuery, cancelOnUnmount } = useDelayedSearch(250, (value) =>
-    value.trim().toLocaleLowerCase(),
-  );
-  const [selected, setSelected] = useState('');
-  const submission = useSubmission();
-  const available = bots.filter(
-    (bot) =>
-      bot.tob === undefined &&
-      !bot.paused &&
-      !bot.deleted &&
-      !group.members.includes(bot.slug) &&
-      !group.invitations?.some(
-        (invitation) => invitation.targetBotSlug === bot.slug && invitation.status === 'pending',
-      ),
-  );
-  const selectedAvailable = available.some((bot) => bot.slug === selected);
-  const filtered = available.filter(
-    (bot) =>
-      bot.displayName.toLocaleLowerCase().includes(delayedQuery) ||
-      bot.slug.toLocaleLowerCase().includes(delayedQuery),
-  );
-  const invite = async (): Promise<void> => {
-    if (!selectedAvailable) return;
-    if (await submission.run(() => actions.inviteGroupBot(group.id, selected))) onClose();
+  const [selected, setSelected] = useState<PickedGroupMember[]>([]);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState(false);
+  const inFlight = useRef(false);
+  const batch = useGroupMemberBatch();
+  const apply = async () => {
+    if (inFlight.current || (!batch.items && groupSelectionNeedsOwner(selected))) return;
+    inFlight.current = true;
+    setBusy(true);
+    setError(false);
+    try {
+      await batch.apply(call, channelId, selected);
+      void actions.openChannel(channelId, { scopedCall: call }).catch(() => undefined);
+    } catch {
+      setError(true);
+    } finally {
+      setBusy(false);
+      inFlight.current = false;
+    }
   };
   return (
     <FormDialog
-      title={t('group.invite')}
-      labels={{ close: t('common.close'), cancel: t('common.cancel') }}
-      submitLabel={t('group.invite')}
-      submitDisabled={!selectedAvailable}
-      busy={submission.state === 'busy'}
-      error={submission.state === 'failed' ? t('members.error') : undefined}
-      onCancel={onClose}
-      onSubmit={() => void invite()}
+      title={t('groupMembers.add')}
+      labels={{
+        close: t('common.close'),
+        cancel: t(batch.items ? 'common.close' : 'common.cancel'),
+      }}
+      submitLabel={t(
+        batch.complete
+          ? 'common.close'
+          : batch.items
+            ? 'groupMembers.retry'
+            : 'groupMembers.submit',
+      )}
+      submitDisabled={selected.length === 0 || (!batch.items && groupSelectionNeedsOwner(selected))}
+      busy={busy}
+      showCancel={!batch.complete}
+      scroll
+      error={error ? t('groupMembers.unconfirmed') : undefined}
+      onCancel={() => {
+        if (!inFlight.current) onClose();
+      }}
+      onSubmit={() => (batch.complete ? onClose() : void apply())}
     >
-      <TextField
-        label={t('group.inviteSearch')}
-        data-group-invite-search=""
-        value={query}
-        placeholder={t('group.inviteSearch')}
-        onChange={updateQuery}
-        initialFocus
-      />
-      {bots.some((bot) => bot.tob !== undefined) ? <Note>{t('group.tobPrivateOnly')}</Note> : null}
-      <div
-        ref={cancelOnUnmount}
-        role="group"
-        aria-label={t('group.inviteSelect')}
-        data-group-invite=""
-        {...stylex.props(styles.results)}
-      >
-        {filtered.length === 0 ? (
-          <Note>{t('group.inviteEmpty')}</Note>
-        ) : (
-          filtered.map((bot) => (
-            <button
-              type="button"
-              key={bot.slug}
-              data-group-invite-option={bot.slug}
-              aria-pressed={selected === bot.slug}
-              onClick={() => setSelected(bot.slug)}
-              {...stylex.props(styles.option, selected === bot.slug && styles.optionOn)}
-            >
-              <PersonaBotAvatar
-                t={t}
-                personaBotId={bot.slug}
-                name={bot.displayName}
-                src={bot.avatar}
-                appearance={bot.appearance}
-                avatarSeed={bot.avatarSeed}
-                size={28}
-              />
-              <span {...stylex.props(styles.optionName)}>{bot.displayName}</span>
-            </button>
-          ))
-        )}
-      </div>
+      {batch.items ? (
+        <GroupMemberResults items={batch.items} busy={busy} t={t} />
+      ) : (
+        <>
+          <GroupMemberPicker
+            call={call}
+            channelId={channelId}
+            selected={selected}
+            onChange={setSelected}
+            disabled={busy}
+            t={t}
+          />
+        </>
+      )}
     </FormDialog>
   );
 }
@@ -378,25 +331,66 @@ function MembersHeaderActionForChannel({
 }: ChannelSidebarEntryProps): ReactElement {
   const group = useClientStore((state) => state.conversation.channel);
   const bots = useClientStore((state) => state.bots, shallowEqual);
-  const [inviteOpen, setInviteOpen] = useState(false);
+  const [inviteCall, setInviteCall] = useState<BridgeCall>();
   const [attentionOpen, setAttentionOpen] = useState(false);
+  const [capability, setCapability] = useState<'allowed' | 'denied' | 'failed' | 'retrying'>();
+  const [attempt, setAttempt] = useState(0);
+  const call = actions.teamCall;
+  const discover = useMountedResource<HTMLSpanElement>(() => {
+    if (call === undefined) return;
+    const controller = new AbortController();
+    void loadGroupMemberPicker(call, channelId, '', controller.signal).then(
+      (picker) => {
+        if (!controller.signal.aborted)
+          setCapability(picker.canAddPeople || picker.canAddBots ? 'allowed' : 'denied');
+      },
+      () => {
+        if (!controller.signal.aborted) setCapability('failed');
+      },
+    );
+    return () => controller.abort();
+  }, [call, channelId, group?.updatedAt, attempt]);
   if (group?.id !== channelId || group.type !== 'group') return <></>;
   const pending =
     (group.invitations?.filter((item) => item.status === 'pending').length ?? 0) +
     (group.joinRequests?.filter((item) => item.status === 'pending').length ?? 0);
   return (
     <>
-      <Tooltip label={t('group.invite')} side="bottom" delayMs={500}>
-        <IconButton
-          size="row"
-          tone="subtle"
-          aria-label={t('group.invite')}
-          aria-haspopup="dialog"
-          onClick={() => setInviteOpen(true)}
-        >
-          <IconPlusOutlineRegular size={16} />
-        </IconButton>
-      </Tooltip>
+      <span ref={discover} hidden />
+      {call && capability === 'allowed' ? (
+        <Tooltip label={t('groupMembers.add')} side="bottom" delayMs={500}>
+          <IconButton
+            size="row"
+            tone="subtle"
+            aria-label={t('groupMembers.add')}
+            aria-haspopup="dialog"
+            onClick={() => {
+              const bound = call.bindConnection ? call.bindConnection() : call;
+              if (bound) setInviteCall(() => bound);
+              else setCapability('failed');
+            }}
+          >
+            <Icon name="plus" size={16} />
+          </IconButton>
+        </Tooltip>
+      ) : null}
+      {call && (capability === 'failed' || capability === 'retrying') ? (
+        <Tooltip label={t('groupMembers.retryLoad')} side="bottom" delayMs={500}>
+          <IconButton
+            size="row"
+            tone="subtle"
+            aria-label={t('groupMembers.retryLoad')}
+            aria-busy={capability === 'retrying'}
+            disabled={capability === 'retrying'}
+            onClick={() => {
+              setCapability('retrying');
+              setAttempt((value) => value + 1);
+            }}
+          >
+            <Icon name="refresh-cw" size={16} />
+          </IconButton>
+        </Tooltip>
+      ) : null}
       <Tooltip label={t('members.attention.title')} side="bottom" delayMs={500}>
         <IconButton
           size="row"
@@ -413,13 +407,13 @@ function MembersHeaderActionForChannel({
           ) : null}
         </IconButton>
       </Tooltip>
-      {inviteOpen ? (
-        <InviteMemberModal
-          group={group}
-          bots={bots}
+      {inviteCall && call ? (
+        <AddGroupMembersDialog
+          channelId={channelId}
+          call={inviteCall}
           actions={actions}
           t={t}
-          onClose={() => setInviteOpen(false)}
+          onClose={() => setInviteCall(undefined)}
         />
       ) : null}
       {attentionOpen ? (
@@ -454,7 +448,7 @@ export function MemberWakePolicyModal({
   const [mode, setMode] = useState<'all' | 'mentions' | 'digest' | 'silent'>(
     saved?.mode ?? 'digest',
   );
-  const [count, setCount] = useState(saved?.count ?? 5);
+  const [count, setCount] = useState(saved?.count ?? 10);
   const [seconds, setSeconds] = useState(saved?.intervalSeconds ?? 30);
   const submission = useSubmission();
   const busy = submission.state === 'busy';
@@ -470,7 +464,7 @@ export function MemberWakePolicyModal({
       await submission.run(() =>
         actions.setGroupWakePolicy(group.id, slug, {
           mode: inherit ? (saved?.mode ?? 'digest') : mode,
-          count: inherit ? (saved?.count ?? 5) : count,
+          count: inherit ? (saved?.count ?? 10) : count,
           intervalSeconds: inherit ? (saved?.intervalSeconds ?? 30) : seconds,
           ...(inherit ? { inherit } : {}),
         }),
@@ -536,6 +530,17 @@ export function MemberWakePolicyModal({
   );
 }
 
+export function memberHumanName(
+  member: Pick<ChannelHumanMember, 'humanId' | 'displayName'>,
+  self: string,
+  t: BotHarnessTranslate,
+): string {
+  if (member.humanId === self) return humanLabel(member.displayName, t);
+  if (member.humanId === OWNER_HUMAN_ID && member.displayName === 'Human')
+    return t('team.members.owner');
+  return member.displayName;
+}
+
 export function MembersEntry(props: ChannelSidebarEntryProps): ReactElement {
   return <MembersEntryForChannel key={props.channelId} {...props} />;
 }
@@ -554,6 +559,8 @@ function MembersEntryForChannel({
   const removal = useSubmission();
   const proxy = useRef<HTMLSpanElement | null>(null);
   const members = group?.members ?? [];
+  const humans = group?.humanMembers ?? [];
+  const self = useSelfHumanId();
   const selectedMember = menu?.slug;
   const canMention =
     onMentionBot !== undefined &&
@@ -561,35 +568,59 @@ function MembersEntryForChannel({
       (bot) => bot.slug === selectedMember && bot.deleted !== true && members.includes(bot.slug),
     );
   const menuItems: readonly MenuEntry[] = [
-    { id: 'dm', label: t('members.openDm'), icon: <IconNewChatOutlineRegular size={16} /> },
+    {
+      id: 'dm',
+      label: t('members.openDm'),
+      icon: <Icon name="message-square-plus" size={16} />,
+    },
     ...(canMention
-      ? [{ id: 'mention', label: t('message.avatar.mention'), icon: <AtSignIcon /> }]
+      ? [
+          {
+            id: 'mention',
+            label: t('message.avatar.mention'),
+            icon: <AtSignIcon />,
+          },
+        ]
       : []),
     { id: 'policy', label: t('members.policy'), icon: <BellIcon /> },
     { type: 'separator', id: 'member-separator' },
-    { id: 'remove', label: t('members.remove'), icon: <IconTrashOutlineRegular size={16} /> },
+    {
+      id: 'remove',
+      label: t('members.remove'),
+      icon: <Icon name="trash" size={16} />,
+    },
   ];
   return (
     <>
-      {group?.ownerBotSlug === undefined && group !== undefined ? (
+      {group?.ownerBotSlug === undefined && group !== undefined && self === OWNER_HUMAN_ID ? (
         <div className="bh-note">{t('members.humanManaged')}</div>
       ) : null}
-      {members.length === 0 ? <div className="bh-note">{t('members.empty')}</div> : null}
-      {(group?.humanMembers ?? []).map((member) => (
-        <div
-          className="bh-member-row"
-          key={'human:' + member.humanId}
-          data-human-id={member.humanId}
-        >
-          <span className="bh-delivery-human-avatar" aria-hidden="true">
-            {humanLabel(member.displayName, t).slice(0, 1)}
-          </span>
-          <span className="bh-name">{humanLabel(member.displayName, t)}</span>
-          {member.displayName === 'Human' ? null : (
-            <Tag tone="neutral">{t('message.mention.humanType')}</Tag>
-          )}
-        </div>
-      ))}
+      {members.length === 0 && humans.length === 0 ? (
+        <div className="bh-note">{t('members.empty')}</div>
+      ) : null}
+      {humans.map((member) => {
+        const name = memberHumanName(member, self, t);
+        return (
+          <div
+            className="bh-member-row"
+            key={'human:' + member.humanId}
+            data-human-id={member.humanId}
+          >
+            <span className="bh-delivery-human-avatar" aria-hidden="true">
+              <HumanAvatarImage
+                cache={actions.humanAvatars}
+                humanId={member.humanId}
+                version={member.avatarVersion}
+                fallback={name.slice(0, 1)}
+              />
+            </span>
+            <span className="bh-name">{name}</span>
+            {member.humanId === self && name !== t('channelActivity.human') ? (
+              <Tag tone="neutral">{t('message.mention.humanType')}</Tag>
+            ) : null}
+          </div>
+        );
+      })}
       {members.map((slug) => {
         const member = bots.find((candidate) => candidate.slug === slug);
         return (
@@ -610,7 +641,9 @@ function MembersEntryForChannel({
             <button
               type="button"
               className="bh-member-open-dm"
-              aria-label={t('message.mention.openDm', { bot: memberName(bots, slug) })}
+              aria-label={t('message.mention.openDm', {
+                bot: memberName(bots, slug),
+              })}
               onClick={() => void actions.openBot(slug)}
             >
               <PersonaBotAvatar
@@ -640,7 +673,7 @@ function MembersEntryForChannel({
                 setMenu({ slug, x: rect.left, y: rect.bottom });
               }}
             >
-              <IconEllipsisOutlineRegular size={16} />
+              <Icon name="ellipsis" size={16} />
             </button>
           </div>
         );
@@ -661,7 +694,9 @@ function MembersEntryForChannel({
               else if (
                 id === 'remove' &&
                 window.confirm(
-                  t('members.removeConfirm', { bot: memberName(bots, selectedMember) }),
+                  t('members.removeConfirm', {
+                    bot: memberName(bots, selectedMember),
+                  }),
                 )
               ) {
                 void removal.run(() => actions.removeGroupMember(group.id, selectedMember));

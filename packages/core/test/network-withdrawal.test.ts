@@ -1,3 +1,4 @@
+import { OWNER_HUMAN_CONTEXT } from '../src/humans/context.js';
 import { randomBytes } from 'node:crypto';
 import { createServer } from 'node:http';
 import { expect, it } from 'vitest';
@@ -5,12 +6,12 @@ import { createCore } from '../src/plugin.js';
 import { createBotNetworkRoutes } from '../src/devices/bot-network-routes.js';
 import { createTailnetBotBridge } from '../src/devices/bot-tailnet-bridge.js';
 import { createConnectBotBridge } from '../src/devices/bot-connect-bridge.js';
-import { noisePublicKey } from '../src/devices/noise/xk.js';
+import { noisePublicKey } from '@botharness/host-protocol/noise/xk';
 import type { AuthenticatedConnectBotPeer } from '../src/devices/connect-bot-network.js';
 import type { TailnetChange } from '../src/devices/bot-tailnet-watch.js';
 import { attachOperationalModule } from '../src/database/owner.js';
 import { receiveNetworkBotDm } from '../src/runtime/bot-network.js';
-import { createDshBotAgentAdapter } from '../src/runtime/dsh-bot-agent-adapter.js';
+import { createDshBotAgentAdapter } from '../src/agent-adapter.js';
 import { FakeAgentHost } from './dsh-agent-host-fixture.js';
 import { createTempRoot } from './helpers.js';
 import { loopbackAliasesAvailable } from './loopback-aliases.js';
@@ -48,6 +49,24 @@ it.skipIf(!aliases).each(['pending', 'started', 'alternate-network', 'connect-ro
     const notifications: Array<(change: TailnetChange) => void> = [];
     let eligible = true;
     let entered = 0;
+    let signalEntered: () => void = () => undefined;
+    const runEntered = new Promise<void>((resolve) => {
+      signalEntered = resolve;
+    });
+    const waitForEntered = async () => {
+      const core = cores[1]!;
+      await Promise.race([
+        runEntered,
+        core.runtime.whenIdle().then(() => {
+          if (entered === 0)
+            throw new Error(
+              'Orchestrator ended before the held fixture run entered: ' +
+                JSON.stringify(core.channels.readMessages('dm-bot')),
+            );
+        }),
+      ]);
+      expect(entered).toBe(1);
+    };
     let finished = false;
     let release!: () => void;
     const held = new Promise<void>((resolve) => {
@@ -72,6 +91,7 @@ it.skipIf(!aliases).each(['pending', 'started', 'alternate-network', 'connect-ro
       adapter.runOrchestrator = async () => {
         if (index !== 1) return;
         entered++;
+        signalEntered();
         await held;
         if (phase === 'started') {
           try {
@@ -160,19 +180,23 @@ it.skipIf(!aliases).each(['pending', 'started', 'alternate-network', 'connect-ro
       }
       const appendHuman = async (index: number, body: string) => {
         const core = cores[index]!;
-        const dm = core.channels.getOrCreateDm('bot', nodes[index]!.nodeId)!;
-        await core.channels.appendMessage(dm.id, {
+        const dm = core.channels.getOrCreateDm(OWNER_HUMAN_CONTEXT, 'bot', nodes[index]!.nodeId)!;
+        await core.channels.appendMessage(OWNER_HUMAN_CONTEXT, dm.id, {
           id: body,
           at: new Date().toISOString(),
           author: { kind: 'human' },
           body,
         });
-        core.runtime.admitDmMessage({ channelId: dm.id, messageId: body, body });
+        core.runtime.admitDmMessage(OWNER_HUMAN_CONTEXT, {
+          channelId: dm.id,
+          messageId: body,
+          body,
+        });
         return core.channels.humanSendStatus!(dm.id, body)!.sourceEventId;
       };
       if (phase !== 'started') {
         await appendHuman(1, 'LOCAL_WORK');
-        await expect.poll(() => entered).toBe(1);
+        await waitForEntered();
       }
       const root = await appendHuman(0, 'ROOT');
       const contacts = await cores[0]!.runtime.runDirectBotTool!(
@@ -190,7 +214,7 @@ it.skipIf(!aliases).each(['pending', 'started', 'alternate-network', 'connect-ro
         undefined,
         root,
       );
-      if (phase === 'started') await expect.poll(() => entered).toBe(1);
+      if (phase === 'started') await waitForEntered();
       expect(inbound()).toMatchObject({ ignored_at: null });
       if (phase === 'connect-route') {
         const peers: AuthenticatedConnectBotPeer[] = nodes.map((node, index) => ({

@@ -13,12 +13,27 @@ function a11y(props: Props): Record<string, unknown> {
       : { 'aria-label': props['accessibilityLabel'] }),
     ...(state['checked'] === undefined ? {} : { 'aria-checked': String(state['checked']) }),
     ...(state['selected'] === undefined ? {} : { 'aria-selected': String(state['selected']) }),
+    ...(state['expanded'] === undefined ? {} : { 'aria-expanded': String(state['expanded']) }),
   };
 }
 
 export const View = (props: Props) =>
-  createElement('div', { ...a11y(props), ref: props['ref'] }, props.children);
-export const Text = (props: Props) => createElement('span', a11y(props), props.children);
+  createElement(
+    'div',
+    { ...a11y(props), ref: props['ref'], 'data-style': JSON.stringify(props['style']) },
+    props.children,
+  );
+export const Text = (props: Props) =>
+  createElement(
+    'span',
+    {
+      ...a11y(props),
+      ...(props['numberOfLines'] === undefined
+        ? {}
+        : { 'data-lines': String(props['numberOfLines']) }),
+    },
+    props.children,
+  );
 export const ScrollView = View;
 export const Animated = {
   View,
@@ -48,8 +63,20 @@ export const Pressable = (props: Props) =>
     {
       ...a11y(props),
       type: 'button',
+      ref: props['ref'],
       disabled: props['disabled'] === true,
+      'data-rest-style':
+        typeof props['style'] === 'function'
+          ? JSON.stringify(props['style']({ pressed: false }))
+          : props['style'] === undefined
+            ? undefined
+            : JSON.stringify(StyleSheet.flatten(props['style'])),
+      'data-pressed-style':
+        typeof props['style'] === 'function'
+          ? JSON.stringify(props['style']({ pressed: true }))
+          : undefined,
       onClick: () => (props['onPress'] as (() => void) | undefined)?.(),
+      onContextMenu: () => (props['onLongPress'] as (() => void) | undefined)?.(),
     },
     typeof props.children === 'function'
       ? (props.children as (state: { pressed: boolean }) => ReactNode)({ pressed: false })
@@ -59,6 +86,10 @@ export const Pressable = (props: Props) =>
 export const TextInput = (props: Props) =>
   createElement('textarea', {
     ...a11y(props),
+    ref: props['ref'],
+    onKeyDown: (event: { key: string }) => {
+      if (event.key === 'Enter') (props['onSubmitEditing'] as (() => void) | undefined)?.();
+    },
     value: props['value'] as string,
     placeholder: props['placeholder'] as string,
     onBlur: props['onBlur'] as (() => void) | undefined,
@@ -170,3 +201,4 @@ export const AccessibilityInfo = {
   isReduceMotionEnabled: async () => false,
   addEventListener: (_event: string, _listener: (enabled: boolean) => void) => ({ remove() {} }),
 };
+export const Easing = { bezier: (...points: number[]) => ({ points }) };

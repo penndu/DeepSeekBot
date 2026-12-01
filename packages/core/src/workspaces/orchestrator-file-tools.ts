@@ -9,18 +9,29 @@ import * as pwshTools from '@deepseek-ai/dsh-tool-pwsh';
 import type { DshAgentPresetHost } from '../runtime/dsh-bot-agent-adapter.js';
 import { NATIVE_FILE_TOOL_NAMES } from './grant-native-tools.js';
 
+import { ACTIVE_FIBER_STATE } from '../kernel/cordis-fiber-state.js';
+
 type Policy = ReturnType<SandboxPolicyService['resolve']>;
 
 const NATIVE_SHELL_TOOLS = { bash: bashTools, pwsh: pwshTools } as const;
 type NativeShellToolName = keyof typeof NATIVE_SHELL_TOOLS;
 
-function presetShells(agentCtx: Context, agent: Agent): NativeShellToolName[] {
+export function presetShells(agentCtx: Context, agent: Agent): NativeShellToolName[] {
   const tools = agentCtx.get('tools') as
     | { schemas(agent: Agent): Array<{ name: string }> }
     | undefined;
   const visible = new Set((tools?.schemas(agent) ?? []).map((tool) => tool.name));
   return (Object.keys(NATIVE_SHELL_TOOLS) as NativeShellToolName[]).filter((name) =>
     visible.has(name),
+  );
+}
+
+export function pluginShellTools(ctx: Context, shells: readonly NativeShellToolName[]) {
+  return shells.map((name) =>
+    ctx.plugin(NATIVE_SHELL_TOOLS[name], {
+      enableRunInBackground: false,
+      promoteOnTimeout: false,
+    }),
   );
 }
 
@@ -86,15 +97,13 @@ export async function installOrchestratorFileTools(
   try {
     await fiber.await();
     const files = fiber.ctx.plugin(fileTools, {});
-    const shellFibers = shells.map((name) =>
-      fiber.ctx.plugin(NATIVE_SHELL_TOOLS[name], {
-        enableRunInBackground: false,
-        promoteOnTimeout: false,
-      }),
-    );
+    const shellFibers = pluginShellTools(fiber.ctx, shells);
     await files.await();
     for (const shellFiber of shellFibers) await shellFiber.await();
-    if (files.state !== 2 || shellFibers.some((shellFiber) => shellFiber.state !== 2))
+    if (
+      files.state !== ACTIVE_FIBER_STATE ||
+      shellFibers.some((shellFiber) => shellFiber.state !== ACTIVE_FIBER_STATE)
+    )
       throw new Error('Orchestrator native Tools failed to activate');
   } catch (error) {
     await fiber.dispose();

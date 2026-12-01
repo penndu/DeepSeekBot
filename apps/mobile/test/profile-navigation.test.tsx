@@ -4,15 +4,20 @@ import { act, use, useLayoutEffect } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, expect, it, vi } from 'vitest';
 import { StackRouter } from '../node_modules/expo-router/build/react-navigation/routers/StackRouter.js';
-import type { ConversationSnapshot } from '../src/host/conversation';
-import { createHostClient, type HostClient, type HostSnapshot } from '../src/host/client';
+import type { ConversationSnapshot } from '@botharness/host-client/conversation';
+import {
+  createHostClient,
+  type HostClient,
+  type HostSnapshot,
+} from '@botharness/host-client/client';
 import {
   channelRouteId,
   channelStackRouter,
   navigateChannel,
 } from '../src/ui/shell/channel-navigation';
 import { t } from '../src/ui/strings';
-import { FakeHost } from './fake-host';
+import { channelNavigationHarness } from './channel-navigation-harness';
+import { FakeHost } from '../../../packages/host-client/test/fake-host.js';
 import { ChannelFilesScreen } from '../src/ui/chat/channel-files-screen';
 import { ChannelFilesTab } from '../src/ui/chat/channel-files-tab';
 import { HostScope } from '../src/host/host-scope';
@@ -55,7 +60,7 @@ const fixture = vi.hoisted(() => {
     hostId: 'host-a',
     pairedSourceAvailable: false,
     client: {
-      call: async () => ({}),
+      call: async (_method?: string) => ({}),
       subscribe: () => () => {},
       follow: () => () => {},
       getSnapshot: () => snapshot,
@@ -132,6 +137,7 @@ vi.mock('../src/ui/chat/native-profile-tab-memory', async () => {
 });
 vi.mock('../src/host/pick-avatar-image', () => ({
   pickAvatarImage: async () => undefined,
+  pickBannerImage: async () => undefined,
 }));
 vi.mock('../src/host/host-session', () => ({
   useConversation: () => ({
@@ -201,6 +207,13 @@ vi.mock('expo-router', () => ({
         type: 'PUSH',
         payload: { name: href.pathname.slice(1), params: href.params },
       }),
+    dismissTo: (href: { pathname: string; params?: object }) => {
+      navigation.dispatch({ type: 'POP_TO', payload: { name: '(tabs)' } });
+      navigation.dispatch({
+        type: 'PUSH',
+        payload: { name: href.pathname.slice(1), params: href.params },
+      });
+    },
   }),
 }));
 import BotProfileScreen from '../app/bot/[slug]/index';
@@ -223,6 +236,7 @@ const options = {
     'channel/[id]',
     'channel-files',
     'channel-details',
+    'session/[id]',
   ],
   routeParamList: {},
   routeGetIdList: {
@@ -298,30 +312,18 @@ it('an old Host Profile cannot open a same-named Bot after the source changes', 
   expect(state.routes[state.index]?.key).toBe('profile');
 });
 
-it('a notification opened over Profile preserves that Profile as its Back destination', () => {
-  state = {
-    stale: false,
-    type: 'stack',
-    key: 'root',
-    routeKeySeq: 2,
-    index: 1,
-    routeNames: options.routeNames,
-    routes: [
-      { key: 'tabs', name: '(tabs)' },
-      {
-        key: 'profile',
-        name: 'bot/[slug]',
-        params: { slug: 'ada', hostId: 'host-a' },
-      },
-    ],
-  };
-  navigateChannel(navigation, {
+it('a notification opened over Profile shows its conversation in Chats', () => {
+  const history = channelNavigationHarness(false, {
+    root: [{ name: 'bot/[slug]', params: { slug: 'ada', hostId: 'host-a' } }],
+  });
+  navigateChannel(history.navigation, {
     pathname: '/dm/[slug]',
     params: { slug: 'bob', hostId: 'host-b' },
   });
-  expect(state.routes.map((route) => route.name)).toEqual(['(tabs)', 'bot/[slug]', 'dm/[slug]']);
-  navigation.dispatch({ type: 'GO_BACK' });
-  expect(state.routes[state.index]?.key).toBe('profile');
+  expect(history.state.routes.map((route) => route.name)).toEqual(['(tabs)']);
+  expect(history.visible).toMatchObject({ name: 'dm/[slug]', params: { slug: 'bob' } });
+  history.back();
+  expect(history.visible.name).toBe('index');
 });
 
 it('a retained Group Profile refuses a colliding group on a different Host', async () => {
@@ -841,4 +843,73 @@ it('splits the profile Files tab into Media and Files segments with their own em
   expect(node.querySelector('[data-testid="channel-media-empty"]')?.textContent).toBe(
     t.channelFiles.mediaEmpty,
   );
+});
+
+it('retries the Bot Profile Session list and opens the selected Orchestrator', async () => {
+  let reads = 0;
+  vi.spyOn(fixture.client, 'call').mockImplementation(async (method?: string) => {
+    if (method === 'sessions') {
+      if (++reads === 1) throw new Error('Session read unavailable');
+      return {
+        sessions: [
+          {
+            sessionId: 'current-root',
+            role: 'orchestrator',
+            currentOrchestrator: true,
+            createdAt: '2026-11-22T00:00:00Z',
+          },
+          {
+            sessionId: 'older-root',
+            displayTitle: 'Review the release',
+            role: 'orchestrator',
+            currentOrchestrator: false,
+            createdAt: '2026-11-21T00:00:00Z',
+          },
+        ],
+      };
+    }
+    return {};
+  });
+  state = {
+    stale: false,
+    type: 'stack',
+    key: 'root',
+    routeKeySeq: 2,
+    index: 1,
+    routeNames: options.routeNames,
+    routes: [
+      { key: 'tabs', name: '(tabs)' },
+      { key: 'profile', name: 'bot/[slug]', params: { slug: 'ada', hostId: 'host-a' } },
+    ],
+  };
+  node = document.createElement('div');
+  document.body.append(node);
+  root = createRoot(node);
+  await act(async () => root!.render(<BotProfileScreen />));
+  const alert = [...node.querySelectorAll('[role="alert"]')].find(
+    (element) => element.textContent === t.sessionDetail.listFailed,
+  );
+  expect(alert).toBeDefined();
+  const retry = [...alert!.parentElement!.querySelectorAll('button')].find(
+    (button) => button.textContent === t.tryAgain,
+  );
+  expect(retry).toBeDefined();
+  await act(async () => retry!.click());
+  expect(reads).toBe(2);
+  expect(node.textContent).not.toContain(t.sessionDetail.listFailed);
+  const rows = [...node.querySelectorAll<HTMLButtonElement>('[data-testid^="profile-session-"]')];
+  expect(rows.map((row) => row.dataset['testid'])).toEqual([
+    'profile-session-current-root',
+    'profile-session-older-root',
+  ]);
+  expect(rows[0]?.textContent).toContain('current-root');
+  expect(rows[1]?.textContent).toContain('Review the release');
+  await act(async () => rows[1]!.click());
+  expect(state.routes[state.index]).toMatchObject({
+    name: 'session/[id]',
+    params: { id: 'older-root', slug: 'ada', hostId: 'host-a', title: 'Review the release' },
+  });
+  expect(state.routes.map((route) => route.key)).not.toContain('profile');
+  navigation.dispatch({ type: 'GO_BACK' });
+  expect(state.routes[state.index]?.key).toBe('tabs');
 });

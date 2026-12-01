@@ -10,11 +10,13 @@ import {
   type ChannelSidebarRegistry,
 } from './channel-sidebar.js';
 import { channelSidebarPrefs, type ChannelSidebarPrefs } from './channel-sidebar-prefs.js';
+import { ChannelSidebarIcon } from './channel-sidebar-icon.js';
+import { BotOwningHost } from './bot-settings-host.js';
 import { SettingsDialog } from './ds/settings-dialog.js';
 import type { BotHarnessTranslate } from './locale.js';
 import { useMountedResource } from './mounted-resource.js';
 import {
-  channelSettings,
+  useChannelSettings,
   channelSettingsSectionKey,
   channelSettingsSections,
   type ChannelSettings,
@@ -27,7 +29,7 @@ export function ChannelSettingsDialog({
   state,
   actions,
   t,
-  controller = channelSettings,
+  controller: providedController,
   prefs = channelSidebarPrefs,
 }: {
   registry: ChannelSidebarRegistry;
@@ -37,6 +39,8 @@ export function ChannelSettingsDialog({
   controller?: ChannelSettings;
   prefs?: ChannelSidebarPrefs;
 }): ReactElement | null {
+  const inheritedController = useChannelSettings();
+  const controller = providedController ?? inheritedController;
   const snapshot = useSyncExternalStore(
     controller.subscribe,
     controller.getSnapshot,
@@ -125,6 +129,11 @@ export function ChannelSettingsDialog({
             ? t('channelSettings.captionBot')
             : t('channelSettings.captionGroup')}
         </span>
+        {scope === 'personabot' ? (
+          <span className="bh-channel-settings-caption-kind" data-bot-owning-host="">
+            <BotOwningHost t={t} />
+          </span>
+        ) : null}
       </span>
     </div>
   );
@@ -137,6 +146,7 @@ export function ChannelSettingsDialog({
       sections={sections.map((section) => ({
         id: section.id,
         label: section.label,
+        icon: <ChannelSidebarIcon name={section.icon} />,
         attention: attention.includes(section.id),
       }))}
       activeId={active.id}
@@ -184,7 +194,7 @@ export function ChannelSettingsAttention({
   state,
   actions,
   t,
-  controller = channelSettings,
+  controller: providedController,
 }: {
   registry: ChannelSidebarRegistry;
   state: ConversationStateView;
@@ -192,6 +202,8 @@ export function ChannelSettingsAttention({
   t: BotHarnessTranslate;
   controller?: ChannelSettings;
 }): ReactElement | null {
+  const inheritedController = useChannelSettings();
+  const controller = providedController ?? inheritedController;
   const context = resolveChannelSidebarContext(state);
   const scope = context?.scope ?? 'channel';
   const entries = useSyncExternalStore(

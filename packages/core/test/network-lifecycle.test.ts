@@ -1,10 +1,11 @@
+import { OWNER_HUMAN_CONTEXT } from '../src/humans/context.js';
 import { randomBytes } from 'node:crypto';
 import { expect, it } from 'vitest';
 import { createCore } from '../src/plugin.js';
 import { createTailnetBotBridge } from '../src/devices/bot-tailnet-bridge.js';
 import { attachOperationalModule } from '../src/database/owner.js';
 import { receiveNetworkBotDm } from '../src/runtime/bot-network.js';
-import { createDshBotAgentAdapter } from '../src/runtime/dsh-bot-agent-adapter.js';
+import { createDshBotAgentAdapter } from '../src/agent-adapter.js';
 import { FakeAgentHost } from './dsh-agent-host-fixture.js';
 import { createTempRoot } from './helpers.js';
 import { loopbackAliasesAvailable } from './loopback-aliases.js';
@@ -118,8 +119,8 @@ it.skipIf(!aliases)(
         expect(row).toBeDefined();
         return row!.source_event_id;
       };
-      const dm = a!.channels.getOrCreateDm('bot', 'Colleague')!;
-      await a!.channels.appendMessage(dm.id, {
+      const dm = a!.channels.getOrCreateDm(OWNER_HUMAN_CONTEXT, 'bot', 'Colleague')!;
+      await a!.channels.appendMessage(OWNER_HUMAN_CONTEXT, dm.id, {
         id: 'root',
         at: new Date().toISOString(),
         author: { kind: 'human' },

@@ -2,6 +2,7 @@
 import { act, createElement, type ReactNode } from 'react';
 import { createRoot } from 'react-dom/client';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
+import { radius } from '../src/ui/design/tokens';
 import { interfacePreferences } from '../src/ui/interface-preferences';
 
 type Modifier = Record<string, unknown>;
@@ -54,10 +55,12 @@ vi.mock('@expo/ui/swift-ui', () => ({
         'data-testid': testID,
         'data-role': role,
         'data-style': find('buttonStyle'),
+        'data-border-shape': find('borderShape'),
         'data-size': find('controlSize'),
         'data-tint': find('tint'),
         'aria-label': find('label'),
         'aria-valuetext': find('value'),
+        'data-traits': JSON.stringify(find('traits')),
         disabled: find('disabled'),
         onClick: onPress,
       },
@@ -95,9 +98,13 @@ vi.mock('@expo/ui/swift-ui', () => ({
     createElement('span', { 'data-font': JSON.stringify(modifiers[0]!.font) }, children),
 }));
 vi.mock('@expo/ui/swift-ui/modifiers', () => ({
+  accessibilityAddTraits: (traits: string[]) => ({ traits }),
   accessibilityHidden: () => ({ hidden: true }),
   accessibilityLabel: (label: string) => ({ label }),
   accessibilityValue: (value: string) => ({ value }),
+  buttonBorderShape: (shape: string, cornerRadius?: number) => ({
+    borderShape: cornerRadius === undefined ? shape : `${shape}:${cornerRadius}`,
+  }),
   buttonStyle: (buttonStyle: string) => ({ buttonStyle }),
   contentShape: (contentShape: string) => ({ contentShape }),
   controlSize: (controlSize: string) => ({ controlSize }),
@@ -263,3 +270,68 @@ it.each([
     expect(content.querySelector('i')?.dataset.symbol).toBe('arrow.clockwise');
   },
 );
+
+it.each([
+  [1, 'capsule', 'glassProminent'],
+  [1.353, 'capsule', 'glassProminent'],
+  [1.647, 'roundedRectangle:16', 'borderedProminent'],
+  [3.571, 'roundedRectangle:16', 'borderedProminent'],
+] as const)(
+  'at text scale %s shapes a filled button as %s with the %s style',
+  async (fontScale, shape, style) => {
+    glass.on = true;
+    vi.spyOn(Dimensions, 'get').mockReturnValue({ width: 390, height: 844, scale: 3, fontScale });
+    const host = await render(<Button label="Continue" tone="primary" onPress={() => {}} />);
+    const button = host.querySelector('button')!;
+    expect(button.dataset.borderShape).toBe(shape);
+    expect(button.dataset.style).toBe(style);
+  },
+);
+
+it('keeps a borderless text button without a border shape at accessibility sizes', async () => {
+  vi.spyOn(Dimensions, 'get').mockReturnValue({
+    width: 390,
+    height: 844,
+    scale: 3,
+    fontScale: 3.571,
+  });
+  const host = await render(<Button label="Skip" variant="text" onPress={() => {}} />);
+  expect(host.querySelector('button')!.dataset.borderShape).toBeUndefined();
+});
+
+it('keeps a disabled selected result visible and exposes the native selected trait', async () => {
+  const onPress = vi.fn();
+  const host = await render(<Button label="Reject" selected disabled onPress={onPress} />);
+  const button = host.querySelector('button')!;
+  expect(button.disabled).toBe(true);
+  expect(button.textContent).toBe('Reject · Selected');
+  expect(JSON.parse(button.getAttribute('data-traits')!)).toEqual(['isSelected']);
+  await act(async () => button.click());
+  expect(onPress).not.toHaveBeenCalled();
+});
+
+it('renders a flat card choice with the same accessible action when Liquid Glass is available', async () => {
+  glass.on = true;
+  const onPress = vi.fn();
+  const host = await render(
+    <Button
+      label="Allow once"
+      testID="allow"
+      variant="card-solid"
+      tone="primary"
+      onPress={onPress}
+    />,
+  );
+  const button = host.querySelector<HTMLButtonElement>('[data-testid="allow"]')!;
+  expect(button.getAttribute('aria-label')).toBe('Allow once');
+  for (const state of ['rest', 'pressed']) {
+    const style = JSON.parse(button.getAttribute(`data-${state}-style`) ?? '{}');
+    expect(style).toMatchObject({ borderRadius: radius.round, minHeight: 44, minWidth: 44 });
+    expect(Object.keys(style).filter((name) => /^(border|outline)/.test(name))).toEqual([
+      'borderRadius',
+    ]);
+  }
+  expect(host.querySelector('[data-host]')).toBeNull();
+  await act(async () => button.click());
+  expect(onPress).toHaveBeenCalledOnce();
+});

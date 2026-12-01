@@ -1,21 +1,56 @@
+import { humanBubbleColors, readable } from '@botharness/host-client/shared/bot-name-color';
+import { layers, type Layer, type LayerName } from './layers';
+import { materialScheme, type MaterialRoles } from './material-scheme';
 import {
-  humanBubbleColors,
-  readable,
-} from '../../../../../packages/client/src/client/bot-name-color';
-import { layers, tint, type Layer, type LayerName } from './layers';
-import { palette } from './palette.generated';
+  DEFAULT_ACCENT_DEPTH,
+  DEFAULT_THEME_COLOR,
+  THEME_COLORS,
+  type AccentDepth,
+  type ColorStyle,
+  type ThemeColor,
+} from './theme-options';
+import { mobileAccents, palette } from '@botharness/host-client/ui/design/palette.generated';
 import { mono, touch, typeScale, weight, type PlatformOS } from './tokens';
 
-export type ColorRole = keyof typeof palette.light;
-export type ColorScheme = 'light' | 'dark';
+import {
+  contrast,
+  mix,
+  type ColorRole,
+  type ColorScheme,
+} from '@botharness/host-client/ui/design/color-math';
+export { contrast, mix } from '@botharness/host-client/ui/design/color-math';
+export type { ColorRole, ColorScheme } from '@botharness/host-client/ui/design/color-math';
 
 export type Appearance = {
   scheme?: 'system' | ColorScheme;
   accent?: string;
+  surface?: string;
+  style?: ColorStyle;
+  themeColor?: ThemeColor;
+  depth?: AccentDepth;
 };
+
+export const TONES = [
+  'canvas',
+  'chrome',
+  'bubbleBot',
+  'bubbleMine',
+  'field',
+  'selected',
+  'emphasis',
+  'header',
+  'action',
+  'special',
+] as const;
+export type ToneName = (typeof TONES)[number];
+export type Tone = { fill: string; ink: string };
 
 export type DesignTheme = {
   scheme: ColorScheme;
+  seed: string;
+  surfaceSeed: string;
+  style: ColorStyle;
+  tone: Record<ToneName, Tone>;
   fontScale: number;
   largeText: boolean;
   color: Record<ColorRole, string>;
@@ -30,45 +65,8 @@ export type DesignTheme = {
 
 const HEX = /^#([0-9a-f]{6})$/i;
 
-function rgb(hex: string): number {
-  const digits = hex.slice(1);
-  return Number.parseInt(
-    digits.length === 3 ? [...digits].map((digit) => digit + digit).join('') : digits,
-    16,
-  );
-}
-
-function luminance(hex: string): number {
-  const value = rgb(hex);
-  const channel = (shift: number) => {
-    const c = ((value >> shift) & 0xff) / 255;
-    return c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4;
-  };
-  return 0.2126 * channel(16) + 0.7152 * channel(8) + 0.0722 * channel(0);
-}
-
-export function contrast(a: string, b: string): number {
-  const [hi, lo] = [luminance(a), luminance(b)].sort((x, y) => y - x) as [number, number];
-  return (hi + 0.05) / (lo + 0.05);
-}
-
 const INK_LIGHT = '#ffffff';
-const SCRIM: Record<ColorScheme, string> = { light: '#0f111566', dark: '#00000099' };
 const BODY_CONTRAST = 4.5;
-
-export function mix(from: string, to: string, amount: number): string {
-  const a = rgb(from);
-  const b = rgb(to);
-  return `#${[16, 8, 0]
-    .map((shift) => {
-      const start = (a >> shift) & 0xff;
-      const end = (b >> shift) & 0xff;
-      return Math.round(start + (end - start) * amount)
-        .toString(16)
-        .padStart(2, '0');
-    })
-    .join('')}`;
-}
 
 export function withAccent(
   color: Record<ColorRole, string>,
@@ -116,6 +114,112 @@ export function headerBand(scheme: ColorScheme, color: Record<ColorRole, string>
   };
 }
 
+const TEXT_STEPS = Array.from({ length: 21 }, (_, step) => step / 20);
+
+function seedOf(accent: string | undefined, themeColor: ThemeColor): string {
+  const preset = Object.entries(mobileAccents.light).find(([name]) => name === accent);
+  if (preset !== undefined) return preset[1].accent;
+  return accent !== undefined && HEX.test(accent) ? accent : THEME_COLORS[themeColor];
+}
+
+function materialColor(
+  color: Record<ColorRole, string>,
+  m: MaterialRoles,
+): Record<ColorRole, string> {
+  const backgrounds = [m.surface, m.surfaceContainerHighest];
+  const legible = (ink: string, ratio: number) =>
+    TEXT_STEPS.map((step) => mix(ink, m.onSurface, step)).find((candidate) =>
+      backgrounds.every((background) => contrast(candidate, background) >= ratio),
+    ) ?? m.onSurface;
+  const reach = (ink: string) => legible(ink, BODY_CONTRAST + 0.05);
+  const accentText = reach(m.primary);
+  const accentTint =
+    [m.primaryContainer, m.secondaryContainer].find(
+      (candidate) => contrast(accentText, candidate) >= BODY_CONTRAST,
+    ) ?? m.surfaceContainerHighest;
+  return {
+    ...color,
+    fg: m.onSurface,
+    muted: reach(m.onSurfaceVariant),
+    subtle: reach(mix(m.onSurfaceVariant, m.surface, 0.15)),
+    borderStrong: legible(m.outline, 3),
+    borderField: legible(m.outline, 3),
+    danger: reach(color.danger),
+    dangerEdge: legible(color.dangerEdge, 3),
+    warning: reach(color.warning),
+    warningEdge: legible(color.warningEdge, 3),
+    success: reach(color.success),
+    surface: m.surfaceContainer,
+    field: m.surfaceContainerHighest,
+    sheet: m.surface,
+    modal: m.surfaceContainerHigh,
+    elevated: m.surfaceContainerHigh,
+    base: m.surface,
+    well: m.surface,
+    accent: m.primary,
+    accentText,
+    accentTint,
+    onAccent: tone(m.primary, m.onPrimary).ink,
+  };
+}
+
+function tone(fill: string, ink: string): Tone {
+  const steps = TEXT_STEPS.flatMap((step) => [
+    mix(ink, '#ffffff', step),
+    mix(ink, '#000000', step),
+  ]);
+  return {
+    fill,
+    ink: steps.find((candidate) => contrast(candidate, fill) >= BODY_CONTRAST) ?? ink,
+  };
+}
+
+export function bubbleTone(theme: Pick<DesignTheme, 'tone'>, human: boolean): Tone {
+  return human ? theme.tone.bubbleMine : theme.tone.bubbleBot;
+}
+
+const DEPTH_MIX = { light: 0.15, medium: 0.35 } as const;
+
+export function emphasisTone(m: MaterialRoles, depth: AccentDepth): Tone {
+  if (depth === 'deep') return tone(m.primary, m.onPrimary);
+  return tone(mix(m.secondaryContainer, m.primary, DEPTH_MIX[depth]), m.onSecondaryContainer);
+}
+
+function materialTones(m: MaterialRoles, depth: AccentDepth): Record<ToneName, Tone> {
+  const selected = tone(m.secondaryContainer, m.onSecondaryContainer);
+  const emphasis = emphasisTone(m, depth);
+  return {
+    canvas: tone(m.surface, m.onSurface),
+    chrome: tone(m.surfaceContainer, m.onSurface),
+    bubbleBot: tone(m.surfaceContainerHigh, m.onSurface),
+    bubbleMine: tone(m.primaryContainer, m.onPrimaryContainer),
+    field: tone(m.surfaceContainerHighest, m.onSurface),
+    selected,
+    emphasis,
+    header: depth === 'deep' ? selected : emphasis,
+    action: tone(m.primary, m.onPrimary),
+    special: tone(m.tertiaryContainer, m.onTertiaryContainer),
+  };
+}
+
+function paletteTones(
+  color: Record<ColorRole, string>,
+  layer: Record<LayerName, Layer>,
+): Record<ToneName, Tone> {
+  return {
+    canvas: { fill: color.base, ink: color.fg },
+    chrome: { fill: color.base, ink: color.fg },
+    bubbleBot: { fill: color.surface, ink: color.fg },
+    bubbleMine: { fill: color.accent, ink: color.onAccent },
+    field: { fill: color.surface, ink: color.fg },
+    selected: { fill: layer.raised.chosen, ink: color.fg },
+    emphasis: { fill: color.accent, ink: color.onAccent },
+    header: { fill: layer.raised.chosen, ink: color.fg },
+    action: { fill: color.accent, ink: color.onAccent },
+    special: { fill: color.warningSoft, ink: color.fg },
+  };
+}
+
 export function resolveTheme(
   system: ColorScheme,
   appearance: Appearance = {},
@@ -123,15 +227,33 @@ export function resolveTheme(
 ): DesignTheme {
   const scheme =
     appearance.scheme === undefined || appearance.scheme === 'system' ? system : appearance.scheme;
-  const color = withAccent({ ...palette[scheme] }, appearance.accent ?? palette[scheme].accent);
+  const base = { ...palette[scheme] };
+  const preset = Object.entries(mobileAccents[scheme]).find(([name]) => name === appearance.accent);
+  const style = appearance.style ?? 'vibrant';
+  const themeColor = appearance.themeColor ?? DEFAULT_THEME_COLOR;
+  const seed = seedOf(appearance.accent, themeColor);
+  const surfaceSeed = seedOf(appearance.surface ?? appearance.accent, themeColor);
+  const material = os === 'android' ? materialScheme(seed, scheme, surfaceSeed, style) : undefined;
+  const color = material
+    ? materialColor(base, material)
+    : preset
+      ? { ...base, ...preset[1] }
+      : withAccent(base, appearance.accent);
+  const layer = layers(scheme, color);
   return {
     scheme,
+    seed,
+    surfaceSeed,
+    style,
+    tone: material
+      ? materialTones(material, appearance.depth ?? DEFAULT_ACCENT_DEPTH)
+      : paletteTones(color, layer),
     fontScale: 1,
     largeText: false,
     color,
-    layer: layers(scheme, color),
-    overlay: { fill: color.sheet, handle: tint(color.sheet, color.fg, 0.38) },
-    scrim: SCRIM[scheme],
+    layer,
+    overlay: { fill: color.sheet, handle: color.borderStrong },
+    scrim: color.scrim,
     type: typeScale[os],
     weight: weight[os],
     touch: touch[os],

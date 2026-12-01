@@ -1,38 +1,11 @@
 // @vitest-environment jsdom
-import { act, createElement, type ButtonHTMLAttributes, type PropsWithChildren } from 'react';
+import { act, createElement } from 'react';
 import { createRoot } from 'react-dom/client';
 import { expect, it, vi } from 'vitest';
 import type { MessagingSnapshot } from '../../core/src/messaging/outbound.js';
 vi.mock('@deepseek-ai/dsh-client-ui-primitives', async () => ({
+  ...(await import('./primitive-mocks.js')).shellPrimitives(),
   ...(await import('./primitive-mocks.js')).comboboxPrimitives(),
-  IconInfoOutlineRegular: () => null,
-  Tooltip: ({ children }: PropsWithChildren) => children,
-  Button: (props: ButtonHTMLAttributes<HTMLButtonElement>) => createElement('button', props),
-  Input: (props: Record<string, unknown>) => createElement('input', props),
-  Checkbox: ({
-    label,
-    checked,
-    disabled,
-    onChange,
-  }: {
-    label: string;
-    checked: boolean;
-    disabled: boolean;
-    onChange(checked: boolean): void;
-  }) =>
-    createElement(
-      'label',
-      null,
-      label,
-      createElement('input', {
-        type: 'checkbox',
-        checked,
-        disabled,
-        onChange: (event: { target: { checked: boolean } }) => onChange(event.target.checked),
-      }),
-    ),
-  Tag: ({ children }: PropsWithChildren) => createElement('span', null, children),
-  Modal: () => null,
 }));
 import { ExternalConversations } from '../src/client/external-conversations.js';
 import { zhTranslate } from '../src/client/locale.js';
@@ -51,6 +24,9 @@ const identity = {
   availability: 'available' as const,
   newConversations: 'ask' as const,
   grantCount: 2,
+  groupInteractions: true,
+  groupInteractionsInheritance: 'inherit' as const,
+  groupInteractionsRevision: 1,
   scopes: [],
 };
 
@@ -133,7 +109,7 @@ it('opens only the selected Lark group through an explicit revision-checked cont
         .find((x) => x.textContent === zhTranslate('conversation.rules'))!
         .click(),
     );
-    expect(host.textContent).toContain('未配对普通消息不累计唤醒阈值');
+    expect(host.textContent).toContain('未批准的人发的普通消息不累计唤醒阈值');
     await act(async () => (host.querySelector('input[type=checkbox]') as HTMLInputElement).click());
     expect(change).toHaveBeenLastCalledWith({
       kind: 'open-group',

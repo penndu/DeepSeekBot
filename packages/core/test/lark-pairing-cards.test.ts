@@ -1,3 +1,6 @@
+import { larkCardJson } from './lark-card-json.js';
+import { createBridgeMethods } from '../src/bridge/methods.js';
+import { OWNER_HUMAN_CONTEXT } from '../src/humans/context.js';
 import { afterEach, expect, it, vi } from 'vitest';
 import { createCore, type BotHarnessCore } from '../src/plugin.js';
 import { createDshImProvider, type DshImOutboundService } from '../src/messaging/dsh-im.js';
@@ -42,7 +45,7 @@ async function fixture() {
   let core = createCore({ dshHome: home });
   cores.push(core);
   core.registry.create({ slug: 'ada', displayName: 'Ada' });
-  core.channels.getOrCreateDm('ada', 'Ada');
+  core.channels.getOrCreateDm(OWNER_HUMAN_CONTEXT, 'ada', 'Ada');
   let receiver: Parameters<NonNullable<DshImOutboundService['consumeInbound']>>[1] | undefined;
   let uncertainSend = false;
   const deliveries: { card: MessagingPairingCard; messageId: string; conversationId: string }[] =
@@ -210,6 +213,7 @@ it('pairs a group-only applicant through a public card, refusing non-reviewers a
   await vi.waitFor(() => expect(f.deliveries).toHaveLength(1));
   const card = f.deliveries[0]!;
   expect(card.conversationId).toBe('oc_group');
+  expect(larkCardJson(card.card)).toMatchSnapshot();
   expect(card.card.detail).not.toContain('17 times 19');
   const pending = f.core.externalMessaging.pairing
     .list('ada')
@@ -557,5 +561,29 @@ it('refuses a stale Role revision and a changed receipt conversation before any 
   );
   expect(
     f.core.externalMessaging.pairing.list('ada').find((p) => p.actorId === 'ou_applicant')?.status,
+  ).toBe('pending');
+});
+
+it('refuses a pairing card decision from a person-blocked reviewer', async () => {
+  const f = await fixture();
+  await f.receiver.onEvent(event('ou_applicant', 'om_block_test'), { signal: f.receiver.signal });
+  await vi.waitFor(() => expect(f.deliveries).toHaveLength(1));
+  const bridge = createBridgeMethods(OWNER_HUMAN_CONTEXT, f.core);
+  const result = await bridge.externalContacts({});
+  if (!result.ok) throw new Error(result.error.code);
+  const reviewer = result.value.contacts.find(({ actorId }) => actorId === 'ou_reviewer');
+  if (!reviewer) throw new Error('Reviewer missing');
+  expect(
+    await bridge.externalContactBlock({
+      slug: 'ada',
+      contactId: reviewer.id,
+      blocked: true,
+    }),
+  ).toMatchObject({ ok: true });
+  const card = f.deliveries[0]!;
+  expect((await f.apply(card, 'ou_reviewer', 'reject-pairing')).status).toBe('refused');
+  expect(
+    f.core.externalMessaging.pairing.list('ada').find(({ actorId }) => actorId === 'ou_applicant')
+      ?.status,
   ).toBe('pending');
 });

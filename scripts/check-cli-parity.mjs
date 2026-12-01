@@ -1,20 +1,139 @@
 #!/usr/bin/env node
 
 import { readdirSync, readFileSync, statSync } from 'node:fs';
-import { join, resolve } from 'node:path';
+import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
+import { parse } from '@babel/parser';
+
+import { hostMethods } from './check-host-readers.mjs';
 
 import { checkUiInventory, INVENTORY_PATH, readUiSurfaces } from './cli-ui-inventory.mjs';
 
 const BASELINE = 'scripts/cli-parity-baseline.json';
 const LABELS = { bridge: 'bridge method', routes: 'Host route', tools: 'Bot tool' };
 
-export function bridgeMethodsFrom(rpcSource) {
-  for (const match of rpcSource.matchAll(/\[\s*\n((?:\s*'[A-Za-z]+',\s*\n)+)\s*\]/g)) {
-    const names = [...match[1].matchAll(/'([A-Za-z]+)'/g)].map((name) => name[1]);
-    if (names.includes('sessions')) return names;
+export function featureRpcMethodsFrom(read, registryPath) {
+  const modules = new Map();
+  const statements = (path) => {
+    if (!modules.has(path)) {
+      modules.set(
+        path,
+        parse(read(path), { sourceType: 'module', plugins: ['typescript'] }).program.body,
+      );
+    }
+    return modules.get(path);
+  };
+  const binding = (path, name) => {
+    for (const statement of statements(path)) {
+      if (statement.type === 'ImportDeclaration') {
+        const specifier = statement.specifiers.find((item) => item.local.name === name);
+        if (specifier?.type === 'ImportSpecifier' && specifier.imported.type === 'Identifier') {
+          const target = join(dirname(path), statement.source.value).replace(/\.js$/u, '.ts');
+          return binding(target, specifier.imported.name);
+        }
+      }
+      const declaration =
+        statement.type === 'ExportNamedDeclaration' ? statement.declaration : statement;
+      if (declaration?.type === 'FunctionDeclaration' && declaration.id?.name === name) {
+        return {
+          path,
+          node: declaration.body.body.find((item) => item.type === 'ReturnStatement')?.argument,
+        };
+      }
+      if (declaration?.type === 'VariableDeclaration') {
+        const variable = declaration.declarations.find(
+          (item) => item.id.type === 'Identifier' && item.id.name === name,
+        );
+        if (variable) return { path, node: variable.init };
+      }
+    }
+    throw new Error(`Cannot read feature RPC declarations for ${name} in ${path}`);
+  };
+  const expression = (node) =>
+    node?.type === 'TSAsExpression' || node?.type === 'TSSatisfiesExpression'
+      ? expression(node.expression)
+      : node;
+  const methodsFromTable = (path, node) => {
+    const table = expression(node);
+    if (table?.type === 'Identifier') {
+      const declaration = binding(path, table.name);
+      return methodsFromTable(declaration.path, declaration.node);
+    }
+    if (table?.type !== 'ObjectExpression') throw new Error(`Expected an RPC table in ${path}`);
+    return table.properties.flatMap((property) => {
+      if (property.type === 'SpreadElement') return methodsFromTable(path, property.argument);
+      if (
+        (property.type !== 'ObjectMethod' && property.type !== 'ObjectProperty') ||
+        property.computed ||
+        property.key.type !== 'Identifier'
+      )
+        throw new Error(`Expected a named RPC method in ${path}`);
+      return [property.key.name];
+    });
+  };
+  const featureList = expression(binding(registryPath, 'createFeatureContributions').node);
+  if (featureList?.type !== 'ArrayExpression') throw new Error('Expected a static feature list');
+  return featureList.elements.flatMap((entry) => {
+    const name = entry?.type === 'CallExpression' ? entry.callee : entry;
+    if (name?.type !== 'Identifier')
+      throw new Error('Expected a named feature descriptor or factory');
+    const { path: featurePath, node } = binding(registryPath, name.name);
+    const feature = expression(node);
+    if (feature?.type !== 'ObjectExpression')
+      throw new Error(`Expected a descriptor in ${featurePath}`);
+    const rpc = feature.properties.find(
+      (property) =>
+        property.type === 'ObjectProperty' &&
+        property.key.type === 'Identifier' &&
+        property.key.name === 'rpc',
+    )?.value;
+    return rpc ? methodsFromTable(featurePath, rpc) : [];
+  });
+}
+
+export function bridgeMethodsFromSharedReaders(cliSources, readReader) {
+  const prefix = '@botharness/host-client/';
+  const exportsByModule = new Map();
+  const methods = new Set();
+  const statements = (source) =>
+    parse(source, { sourceType: 'module', plugins: ['typescript'] }).program.body;
+
+  for (const source of cliSources) {
+    for (const statement of statements(source)) {
+      if (
+        statement.type !== 'ImportDeclaration' ||
+        statement.importKind === 'type' ||
+        !statement.source.value.startsWith(prefix)
+      )
+        continue;
+      const module = statement.source.value.slice(prefix.length);
+      if (!exportsByModule.has(module)) {
+        const reader = readReader(module);
+        exportsByModule.set(
+          module,
+          new Map(
+            statements(reader).flatMap((node) => {
+              const fn = node.type === 'ExportNamedDeclaration' ? node.declaration : undefined;
+              return fn?.type === 'FunctionDeclaration' && fn.id !== null
+                ? [[fn.id.name, hostMethods(reader.slice(fn.start, fn.end), module + '.ts')]]
+                : [];
+            }),
+          ),
+        );
+      }
+      const readers = exportsByModule.get(module);
+      for (const specifier of statement.specifiers) {
+        if (
+          specifier.type !== 'ImportSpecifier' ||
+          specifier.importKind === 'type' ||
+          specifier.imported.type !== 'Identifier'
+        )
+          continue;
+        for (const method of readers.get(specifier.imported.name) ?? []) methods.add(method);
+      }
+    }
   }
-  return [];
+  return methods;
 }
 
 export function routePathsFrom(sources) {
@@ -52,14 +171,16 @@ function runnerExemption(kind, surface, reason, cliSource) {
   );
 }
 
-export function checkCliParity({ surfaces, cliSource, baseline }) {
+export function checkCliParity({ surfaces, cliSource, baseline, readerMethods = new Set() }) {
   const errors = [];
   for (const kind of ['bridge', 'routes', 'tools']) {
     const label = LABELS[kind];
     const recorded = baseline[kind] ?? {};
     const present = new Set(surfaces[kind]);
+    const hasCommand = (surface) =>
+      covered(kind, surface, cliSource) || (kind === 'bridge' && readerMethods.has(surface));
     for (const surface of surfaces[kind]) {
-      if (covered(kind, surface, cliSource) || Object.hasOwn(recorded, surface)) continue;
+      if (hasCommand(surface) || Object.hasOwn(recorded, surface)) continue;
       errors.push(
         `${label} ${surface} has no deepseekbot command; add one, or record an exemption with a reason in ${BASELINE}`,
       );
@@ -67,16 +188,27 @@ export function checkCliParity({ surfaces, cliSource, baseline }) {
     for (const surface of Object.keys(recorded).sort()) {
       if (!present.has(surface))
         errors.push(`${label} ${surface} no longer exists; remove it from ${BASELINE}`);
-      else if (
-        covered(kind, surface, cliSource) &&
-        !runnerExemption(kind, surface, recorded[surface], cliSource)
-      )
+      else if (hasCommand(surface) && !runnerExemption(kind, surface, recorded[surface], cliSource))
         errors.push(`${label} ${surface} is covered by the CLI now; remove it from ${BASELINE}`);
       else if (typeof recorded[surface] !== 'string' || recorded[surface].trim() === '')
         errors.push(
           `${label} ${surface} needs an issue reference or exemption reason in ${BASELINE}`,
         );
     }
+  }
+  return errors;
+}
+
+export function checkSettingsCatalog(sections, cliSource, inventory) {
+  const errors = [];
+  const listed = new Set(inventory.groups.flatMap((group) => group.commands ?? []));
+  for (const section of sections) {
+    const commands = [...section.readWith, ...section.writeWith];
+    if (commands.length === 0 && !/^#\d+$/.test(section.issue ?? ''))
+      errors.push(`settings section ${section.id} needs a command or an issue reference`);
+    for (const command of commands)
+      if (!listed.has(command) && !cliSource.includes(`command: '${command}'`))
+        errors.push(`settings section ${section.id} references missing command ${command}`);
   }
   return errors;
 }
@@ -91,7 +223,9 @@ function sourceFiles(directory) {
   return files;
 }
 
-function main(root) {
+async function main(root) {
+  const { SETTINGS_SECTIONS } =
+    await import('../packages/host-client/src/shared/settings-catalog.ts');
   const read = (path) => readFileSync(join(root, path), 'utf8');
   const packages = readdirSync(join(root, 'packages')).map((name) =>
     join(root, 'packages', name, 'src'),
@@ -106,13 +240,20 @@ function main(root) {
     })
     .flatMap(sourceFiles)
     .map((file) => readFileSync(file, 'utf8'));
-  const cliDirectory = join(root, 'packages/core/src/bots');
-  const cliSource = readdirSync(cliDirectory)
+  const cliDirectory = join(root, 'packages/core/src/cli');
+  const cliSources = readdirSync(cliDirectory)
     .filter((name) => /^(cli.*|bot-create-cli)\.ts$/.test(name))
-    .map((name) => readFileSync(join(cliDirectory, name), 'utf8'))
-    .join('\n');
+    .map((name) => readFileSync(join(cliDirectory, name), 'utf8'));
+  const cliSource = [
+    ...cliSources,
+    read('packages/core/src/kernel/cli-command-names.ts'),
+    read('packages/core/src/kernel/cli-effects.ts'),
+  ].join('\n');
+  const readerMethods = bridgeMethodsFromSharedReaders(cliSources, (module) =>
+    read(`packages/host-client/src/${module}.ts`),
+  );
   const surfaces = {
-    bridge: bridgeMethodsFrom(read('packages/core/src/bridge/rpc.ts')),
+    bridge: [...featureRpcMethodsFrom(read, 'packages/core/src/feature-contributions.ts')],
     routes: routePathsFrom(hostSources),
     tools: botToolNamesFrom(read('packages/core/src/workspaces/grant-execution.ts')),
   };
@@ -120,8 +261,9 @@ function main(root) {
   const uiSurfaces = readUiSurfaces(root);
   const inventory = JSON.parse(read(INVENTORY_PATH));
   const errors = [
-    ...checkCliParity({ surfaces, cliSource, baseline }),
+    ...checkCliParity({ surfaces, cliSource, baseline, readerMethods }),
     ...checkUiInventory(uiSurfaces, inventory, cliSource),
+    ...checkSettingsCatalog(SETTINGS_SECTIONS, cliSource, inventory),
   ];
   if (errors.length > 0) {
     for (const error of errors) process.stderr.write(`cli-parity ${error}\n`);
@@ -139,4 +281,4 @@ function main(root) {
 }
 
 if (import.meta.url === pathToFileURL(process.argv[1] ?? '').href)
-  main(resolve(fileURLToPath(new URL('..', import.meta.url))));
+  await main(resolve(fileURLToPath(new URL('..', import.meta.url))));

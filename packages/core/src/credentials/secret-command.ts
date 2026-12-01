@@ -1,5 +1,7 @@
 import { spawn } from 'node:child_process';
-import { PrivateInputFailure } from './diagnostics.js';
+import { hostNodeEnv } from '../execution/host-node-env.js';
+import { PrivateInputFailure, type PrivateInputLog } from './diagnostics.js';
+import { SECRET_PLACEHOLDER } from '../kernel/private-references.js';
 
 export class SecretCommandRefusal extends Error {}
 
@@ -87,8 +89,6 @@ export function secretCommandEnvName(name: string): string {
   return name;
 }
 
-const PLACEHOLDER = /\{\{[a-z][a-z0-9_]{0,47}\}\}/;
-
 export function secretCommandPlan(input: {
   program: string;
   args: readonly string[];
@@ -100,12 +100,12 @@ export function secretCommandPlan(input: {
     input.env.length === 0 ||
     input.env.length > 16 ||
     new Set(names).size !== names.length ||
-    !input.env.some((entry) => PLACEHOLDER.test(entry.value))
+    !input.env.some((entry) => SECRET_PLACEHOLDER.test(entry.value))
   )
     throw new SecretCommandRefusal(
       'env must hold 1–16 distinct variables and at least one {{field_id}} placeholder',
     );
-  if (command.some((part) => PLACEHOLDER.test(part)))
+  if (command.some((part) => SECRET_PLACEHOLDER.test(part)))
     throw new SecretCommandRefusal(
       'a secret placeholder is allowed only in env values, never in arguments',
     );
@@ -171,7 +171,10 @@ export function runSecretCommand(
   cwd: string,
   secrets: readonly string[],
   signal: AbortSignal,
-  timeoutMs = SECRET_COMMAND_TIMEOUT_MS,
+  {
+    timeoutMs = SECRET_COMMAND_TIMEOUT_MS,
+    log,
+  }: { timeoutMs?: number; log?: PrivateInputLog } = {},
 ): Promise<SecretCommandResult> {
   return new Promise((resolve, reject) => {
     if (signal.aborted || argv[0] === undefined) {
@@ -180,9 +183,10 @@ export function runSecretCommand(
     }
     const child = spawn(argv[0], argv.slice(1), {
       cwd,
-      env,
+      env: hostNodeEnv(env, argv[0]),
       windowsHide: true,
       stdio: ['ignore', 'pipe', 'pipe'],
+      shell: false,
     });
     const output = { stdout: '', stderr: '' };
     let truncated = false;
@@ -206,9 +210,15 @@ export function runSecretCommand(
     child.on('error', (error: NodeJS.ErrnoException) => {
       clearTimeout(timer);
       signal.removeEventListener('abort', abort);
+      const errorCode = error.code ?? error.name;
+      log?.('execution-spawn-failed', {
+        consumer: 'command-v1',
+        program: maskSecrets(child.spawnfile, secrets),
+        errorCode,
+      });
       reject(
         new SecretCommandRefusal(
-          `the program could not be started (${typeof error.code === 'string' ? error.code : error.name}); is it installed and allowed by the Shell sandbox?`,
+          `the program could not be started (${errorCode}); is it installed and allowed by the Shell sandbox?`,
         ),
       );
     });

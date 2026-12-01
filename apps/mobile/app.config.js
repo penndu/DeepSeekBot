@@ -4,6 +4,7 @@ const path = require('node:path');
 const withSharingPlugin = require('expo-sharing/app.plugin').default;
 const withIosBrand = require('./with-ios-brand');
 const withAndroidBrand = require('./with-android-brand');
+const withDistinctGroupFiles = require('./with-distinct-group-files');
 const release = require('../../scripts/install-release.json');
 
 const mainCheckout = () => {
@@ -11,7 +12,13 @@ const mainCheckout = () => {
     const commonDir = execFileSync(
       'git',
       ['rev-parse', '--path-format=absolute', '--git-common-dir'],
-      { cwd: __dirname, encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] },
+      {
+        cwd: __dirname,
+        encoding: 'utf8',
+        stdio: ['ignore', 'pipe', 'ignore'],
+        shell: false,
+        windowsHide: true,
+      },
     ).trim();
     return path.dirname(commonDir);
   } catch {
@@ -60,6 +67,8 @@ module.exports = ({ config }) => {
       './modules/local-computer-video/app.plugin.js',
       './modules/hardware-send/app.plugin.js',
       './modules/stream-reveal/app.plugin.js',
+      './modules/speaker-anchor/app.plugin.js',
+      './modules/latest-anchor/app.plugin.js',
       [
         'expo-widgets',
         { enablePushNotifications: true, groupIdentifier: `group.${bundleIdentifier}` },
@@ -75,6 +84,7 @@ module.exports = ({ config }) => {
       infoPlist: {
         ...config.ios.infoPlist,
         NSAppTransportSecurity: { NSAllowsLocalNetworking: true },
+        NSFaceIDUsageDescription: 'Use Face ID to protect the saved password for your Mac.',
         ITSAppUsesNonExemptEncryption: false,
         NSUserActivityTypes: ['INSendMessageIntent'],
       },
@@ -91,5 +101,5 @@ module.exports = ({ config }) => {
     },
     ...(store ? { name: 'DeepSeekBot', scheme: ['deepseekbot', 'app.deepseekbot.mobile'] } : {}),
   });
-  return withAndroidBrand(withIosBrand(resolved));
+  return withDistinctGroupFiles(withAndroidBrand(withIosBrand(resolved)));
 };

@@ -1,0 +1,5 @@
+{
+  "long-files": ["prototype/avatar-hair/app.js", "prototype/dot-matrix/dotmatrix.js"],
+  "tsc-exclude": [],
+  "agent-prose-bytes": 20303
+}

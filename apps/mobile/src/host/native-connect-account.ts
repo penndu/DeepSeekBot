@@ -6,9 +6,14 @@ import * as WebBrowser from 'expo-web-browser';
 import { fetch } from 'expo/fetch';
 import { router } from 'expo-router';
 
+import { AppState } from 'react-native';
+import { isConnectRoute } from '@botharness/host-protocol/route';
 import { MOBILE_REDIRECT_URI } from '../cloud/instance-contract';
 import { hostSession } from './host-session';
-import { authorizeWithLateRedirect, createConnectAccount } from './connect-account';
+import {
+  authorizeWithLateRedirect,
+  createConnectAccount,
+} from '@botharness/host-client/connect-account';
 import { startEmailCodeSignIn } from './email-code-bridge';
 
 const KEY = 'botharness.connect-account.v1';
@@ -20,6 +25,7 @@ const devRelay = __DEV__ ? process.env.EXPO_PUBLIC_CONNECT_RELAY : undefined;
 export const connectAccount = createConnectAccount({
   ...(devRelay ? { relay: devRelay } : {}),
   removeConnections: (owner) => hostSession.removeAccount(owner),
+  listedHosts: (hosts) => hostSession.followConnectHosts(hosts),
   redirectUri: Application.applicationId
     ? `${Application.applicationId}:/oauth2redirect`
     : MOBILE_REDIRECT_URI,
@@ -39,7 +45,8 @@ export const connectAccount = createConnectAccount({
         }),
       ),
     now: () => Date.now(),
-    request: (url, init) => fetch(url, { ...init, signal: AbortSignal.timeout(15000) }),
+    request: (url, init) =>
+      fetch(url, { ...init, signal: init?.signal ?? AbortSignal.timeout(15000) }),
     authorize: (url, callback) => {
       let ended: string | undefined;
       return authorizeWithLateRedirect(
@@ -63,4 +70,15 @@ export const connectAccount = createConnectAccount({
     },
     collectEmailCode: (flow) => startEmailCodeSignIn(flow, () => router.push('/sign-in')),
   },
+});
+
+AppState.addEventListener('change', (next) => {
+  if (next !== 'active') return;
+  if (
+    !hostSession
+      .getState()
+      .hosts.some((host) => host.accountOwner && host.routes.some(isConnectRoute))
+  )
+    return;
+  void connectAccount.hosts();
 });

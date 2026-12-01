@@ -1,3 +1,4 @@
+import { OWNER_HUMAN_CONTEXT } from '../src/humans/context.js';
 import { describe, expect, it } from 'vitest';
 import { attachOperationalModule, mountOperationalDatabase } from '../src/database/owner.js';
 import { BOT_HARNESS_SCHEMA_PLAN } from '../src/database/schema-plan.js';
@@ -7,11 +8,8 @@ import { createBridgeMethods } from '../src/bridge/methods.js';
 import type { BotAgentAdapter, OrchestratorAgentRun } from '../src/runtime/bot-runtime.js';
 import { createTempRoot } from './helpers.js';
 import { DEEPSEEKBOT_RECIPE } from '../src/onboarding/service.js';
-import { createHostClient } from '../../../apps/mobile/src/host/client.js';
-import {
-  modelSettingsResource,
-  setModelRoute,
-} from '../../../apps/mobile/src/host/model-settings.js';
+import { createHostClient } from '@botharness/host-client/client';
+import { modelSettingsResource, setModelRoute } from '@botharness/host-client/model-settings';
 
 function adapter(
   run: (input: OrchestratorAgentRun) => Promise<void> = async () => {},
@@ -41,7 +39,7 @@ describe('Bot onboarding through the public Host bridge', () => {
   it('starts only on deliberate entry and prepares one durable Bot, Appearance, Memory without welcome messages across concurrent calls', async () => {
     await withCore(async (core) => {
       expect(core.registry.list()).toHaveLength(0);
-      const bridge = createBridgeMethods({ ...core });
+      const bridge = createBridgeMethods(OWNER_HUMAN_CONTEXT, { ...core });
       const calls = await Promise.all(Array.from({ length: 5 }, () => bridge.onboarding({})));
       expect(calls.every((result) => result.ok)).toBe(true);
       const first = calls[0]!;
@@ -76,7 +74,7 @@ describe('Bot onboarding through the public Host bridge', () => {
     await withCore(async (core) => {
       core.registry.create({ slug: 'ada', displayName: 'Ada' });
       core.registry.create({ slug: 'bea', displayName: 'Bea' });
-      const bridge = createBridgeMethods({ ...core });
+      const bridge = createBridgeMethods(OWNER_HUMAN_CONTEXT, { ...core });
       const initial = await bridge.onboarding({});
       expect(initial).toMatchObject({ ok: true, value: { completed: false } });
       if (!initial.ok) throw new Error(initial.error.message);
@@ -91,7 +89,7 @@ describe('Bot onboarding through the public Host bridge', () => {
     });
     await withCore(async (core) => {
       const first = await core.onboarding.enter();
-      expect(() => core.deletions.preview(first.defaultBotSlug!)).toThrow('protected-bot');
+      expect(core.deletions.preview(first.defaultBotSlug!)).toMatchObject({ lastAppManager: true });
       await core.onboarding.enter();
       expect(core.registry.list()).toHaveLength(1);
     });
@@ -107,11 +105,11 @@ describe('Bot onboarding through the public Host bridge', () => {
     let channelId: string;
     let profileId: string;
     try {
-      const bridge = createBridgeMethods({ ...core });
+      const bridge = createBridgeMethods(OWNER_HUMAN_CONTEXT, { ...core });
       const first = await core.onboarding.enter(undefined, 'skip');
       channelId = first.channelId!;
       profileId = first.profileId;
-      await core.channels.appendMessage(channelId, {
+      await core.channels.appendMessage(OWNER_HUMAN_CONTEXT, channelId, {
         id: 'untrusted-notice',
         at: new Date().toISOString(),
         author: { kind: 'bot', slug: first.defaultBotSlug! },
@@ -153,7 +151,7 @@ describe('Bot onboarding through the public Host bridge', () => {
     let repaired = false;
     await withCore(
       async (core) => {
-        const bridge = createBridgeMethods({ ...core });
+        const bridge = createBridgeMethods(OWNER_HUMAN_CONTEXT, { ...core });
         const first = await core.onboarding.enter();
         const channelId = first.channelId!;
         const sent = await bridge.channelSend({
@@ -201,7 +199,7 @@ describe('Bot onboarding through the public Host bridge', () => {
     await withCore(
       async (core) => {
         const first = await core.onboarding.enter();
-        const bridge = createBridgeMethods({ ...core });
+        const bridge = createBridgeMethods(OWNER_HUMAN_CONTEXT, { ...core });
         expect(
           await bridge.channelSend({
             channelId: first.channelId!,
@@ -223,58 +221,37 @@ describe('Bot onboarding through the public Host bridge', () => {
       }),
     );
   });
-  it('saves native Profile defaults with readback, keeps fixed Bots fixed, and checks revisions when returning to inheritance', async () => {
+  it('updates Default, preserves its explicit Assignment model, and checks Bot revisions when returning to inheritance', async () => {
     await withCore(async (core) => {
       const first = await core.onboarding.enter();
       const slug = first.defaultBotSlug!;
-      let current = { provider: 'deepseek', model: 'old' };
-      const bridge = createBridgeMethods({
+      const old = { provider: 'deepseek', model: 'old' };
+      const pinned = core.modelPresets.migrateDefault({ main: old, sub: old }).preset;
+      const bridge = createBridgeMethods(OWNER_HUMAN_CONTEXT, {
         ...core,
         modelCatalog: {
           async list() {
             return [];
           },
           async validate() {},
-        },
-        defaultModel: {
-          currentSelection: () => current,
-          async saveSelection(route) {
-            current = { ...route };
-          },
         },
       });
       const route = { provider: 'deepseek', model: 'new' };
       expect(
         await bridge.onboardingModel({ slug, expectedRevision: 0, route, globalDefault: false }),
       ).toMatchObject({ ok: true });
-      expect(current.model).toBe('old');
+      expect(core.modelPresets.get(pinned.id)).toEqual(pinned);
       expect(core.registry.get(slug)?.modelPlan?.orchestrator).toEqual(route);
       expect(
         await bridge.onboardingModel({ slug, expectedRevision: 1, route, globalDefault: true }),
       ).toMatchObject({ ok: true });
-      expect(current.model).toBe('new');
+      const updated = core.modelPresets.get(pinned.id);
+      expect(updated).toMatchObject({ orchestrator: route, assignmentDefault: old });
+      expect(updated?.assignmentFollowsMain).toBeUndefined();
       expect(core.registry.get(slug)?.modelPlan).toBeUndefined();
       expect(core.registry.get(slug)?.modelPlanRevision).toBe(2);
       expect(
         await bridge.onboardingModel({ slug, expectedRevision: 0, route, globalDefault: false }),
-      ).toMatchObject({ ok: false });
-      const noWriter = createBridgeMethods({
-        ...core,
-        modelCatalog: {
-          async list() {
-            return [];
-          },
-          async validate() {},
-        },
-        defaultModel: { currentSelection: () => current, async saveSelection() {} },
-      });
-      expect(
-        await noWriter.onboardingModel({
-          slug,
-          expectedRevision: 2,
-          route: { provider: 'other', model: 'unsaved' },
-          globalDefault: true,
-        }),
       ).toMatchObject({ ok: false });
     });
   });
@@ -289,7 +266,7 @@ it('upgrades main generation 70 without changing qualified defaults or purge fen
     ),
   });
   try {
-    expect(prior.generation).toBe(70);
+    expect(prior.generation).toBe(BOT_HARNESS_SCHEMA_PLAN.generationOf('complete-content-purge'));
     attachOperationalModule(prior, 'messaging').transaction((db) => {
       db.prepare(
         'INSERT INTO messaging_default_revisions (platform, revision, body) VALUES (?, ?, ?)',
@@ -333,7 +310,10 @@ it('upgrades main generation 70 without changing qualified defaults or purge fen
 it('projects current search readiness through onboarding without persisting it as completion', async () => {
   await withCore(async (core) => {
     let available = false;
-    const bridge = createBridgeMethods({ ...core, onboardingNews: async () => available });
+    const bridge = createBridgeMethods(OWNER_HUMAN_CONTEXT, {
+      ...core,
+      onboardingNews: async () => available,
+    });
     const first = await bridge.onboarding({});
     expect(first).toMatchObject({ ok: true, value: { newsAvailable: false, completed: false } });
     available = true;
@@ -341,7 +321,7 @@ it('projects current search readiness through onboarding without persisting it a
       ok: true,
       value: { newsAvailable: true, completed: false },
     });
-    const failed = createBridgeMethods({
+    const failed = createBridgeMethods(OWNER_HUMAN_CONTEXT, {
       ...core,
       onboardingNews: async () => {
         throw Error('query unavailable');
@@ -354,60 +334,34 @@ it('projects current search readiness through onboarding without persisting it a
   });
 });
 
-it('guards the native default owner revision without modifying independent Bot plans', async () => {
+it('checks the Default preset revision again after validating the model', async () => {
   await withCore(async (core) => {
-    core.registry.create({ slug: 'fixed', displayName: 'Fixed' });
-    const fixed = { provider: 'official', model: 'fixed' };
-    core.registry.customizeModelPlan('fixed', fixed, 0);
-    let current = { provider: 'official', model: 'old' };
-    let revision = 5;
-    let duringValidate = () => {};
-    const bridge = createBridgeMethods({
+    const old = { provider: 'official', model: 'old' };
+    const route = { provider: 'official', model: 'new', reasoningEffort: 'high' };
+    const competing = { provider: 'official', model: 'competing' };
+    const preset = core.modelPresets.migrateDefault({ main: old }).preset;
+    const bridge = createBridgeMethods(OWNER_HUMAN_CONTEXT, {
       ...core,
-      modelCatalog: { list: async () => [], validate: async () => duringValidate() },
-      defaultModel: {
-        currentSelection: () => current,
-        saveSelection: async () => {
-          throw new Error('unguarded owner must not run');
+      modelCatalog: {
+        list: async () => [],
+        validate: async () => {
+          core.modelPresets.setDefaultMain({ expectedRevision: preset.revision, route: competing });
         },
       },
-      defaultModelSettings: () => ({
-        describe: () => [{ ns: 'agent-default-model', value: current, revision }],
-        replace: async (_ns, value, expected) => {
-          if (revision !== expected)
-            throw Object.assign(new Error('conflict'), { code: 'SETTINGS_CONFLICT' });
-          current = value as typeof current;
-          revision++;
-        },
-      }),
     });
     expect(await bridge.modelCatalog({})).toMatchObject({
       ok: true,
-      value: { defaultRevision: 5, default: current },
+      value: { defaultRevision: preset.revision, default: old },
     });
-    const route = { provider: 'official', model: 'new', reasoningEffort: 'high' };
     expect(
       await bridge.onboardingModel({
         route,
         globalDefault: true,
         expectedRevision: 0,
-        expectedDefaultRevision: 5,
-      }),
-    ).toEqual({ ok: true, value: { revision: 6 } });
-    expect(current).toEqual(route);
-    expect(core.registry.get('fixed')!.modelPlan!.orchestrator).toEqual(fixed);
-    duringValidate = () => {
-      revision++;
-    };
-    expect(
-      await bridge.onboardingModel({
-        route: fixed,
-        globalDefault: true,
-        expectedRevision: 0,
-        expectedDefaultRevision: 6,
+        expectedDefaultRevision: preset.revision,
       }),
     ).toMatchObject({ ok: false, error: { code: 'stale-setting' } });
-    expect(current).toEqual(route);
+    expect(core.modelPresets.get(preset.id)).toMatchObject({ orchestrator: competing });
   });
 });
 
@@ -417,9 +371,9 @@ it.each(['stale', 'missing'] as const)(
     await withCore(async (core) => {
       const old = { provider: 'official', model: 'old' };
       const other = { provider: 'official', model: 'other' };
-      let current = old;
-      let revision = 5;
-      const bridge = createBridgeMethods({
+      if (condition === 'stale') core.modelPresets.migrateDefault({ main: old });
+      const pinned = () => core.modelPresets.get('default');
+      const bridge = createBridgeMethods(OWNER_HUMAN_CONTEXT, {
         ...core,
         modelCatalog: {
           list: async () =>
@@ -431,25 +385,6 @@ it.each(['stale', 'missing'] as const)(
             })),
           validate: async () => {},
         },
-        defaultModel: {
-          currentSelection: () => current,
-          saveSelection: async (route) => {
-            current = route;
-            revision++;
-          },
-        },
-        ...(condition === 'missing'
-          ? {}
-          : {
-              defaultModelSettings: () => ({
-                describe: () => [{ ns: 'agent-default-model', value: current, revision }],
-                replace: async (_ns: string, value: unknown, expected?: number) => {
-                  if (expected !== revision) throw new Error('SETTINGS_CONFLICT');
-                  current = value as typeof current;
-                  revision++;
-                },
-              }),
-            }),
       });
       const client = createHostClient({
         routes: ['https://source.example.ts.net'],
@@ -483,30 +418,26 @@ it.each(['stale', 'missing'] as const)(
             route: other,
             globalDefault: true,
             expectedRevision: 0,
-            expectedDefaultRevision: 5,
+            expectedDefaultRevision: 1,
           }),
         ).toMatchObject({ ok: true });
       }
       await expect(
-        setModelRoute(
-          client,
-          { kind: 'global' },
-          observed,
-          'orchestrator',
-          condition === 'stale' ? old : other,
-        ),
+        setModelRoute(client, { kind: 'global' }, observed, condition === 'stale' ? old : other),
       ).rejects.toMatchObject(
         condition === 'stale'
           ? { code: 'stale-setting' }
           : { message: 'MODEL_DEFAULT_REVISION_REQUIRED' },
       );
-      expect(current).toEqual(condition === 'stale' ? other : old);
-      expect(revision).toBe(condition === 'stale' ? 6 : 5);
+      if (condition === 'stale') {
+        expect(pinned()).toMatchObject({ orchestrator: other, revision: 2 });
+      } else {
+        expect(pinned()).toBeUndefined();
+      }
       if (condition === 'stale') {
         const refreshed = await resource.refresh();
-        await setModelRoute(client, { kind: 'global' }, refreshed, 'orchestrator', old);
-        expect(current).toEqual(old);
-        expect(revision).toBe(7);
+        await setModelRoute(client, { kind: 'global' }, refreshed, old);
+        expect(pinned()).toMatchObject({ orchestrator: old, revision: 3 });
       }
     });
   },
@@ -522,7 +453,7 @@ it('rechecks both model preset and Bot revisions after asynchronous catalog vali
       assignmentDefault: route,
     });
     let changed = false;
-    const bridge = createBridgeMethods({
+    const bridge = createBridgeMethods(OWNER_HUMAN_CONTEXT, {
       ...core,
       modelCatalog: {
         list: async () => [],
@@ -590,6 +521,7 @@ it('records only successful new scoped creation results and retains them through
     );
     await core.onboarding.enter(undefined, 'pause');
     const group = core.channelManagement.create(
+      OWNER_HUMAN_CONTEXT,
       { name: 'Study group', members: [created.record.slug] },
       'group-operation',
     );
@@ -644,7 +576,7 @@ it.each(['active', 'paused', 'not-started', 'skipped', 'completed'] as const)(
     const core = createCore({ dshHome, agents: adapter() });
     try {
       const home = await core.tob.ensure();
-      await core.channels.appendMessage(home.channelId, {
+      await core.channels.appendMessage(OWNER_HUMAN_CONTEXT, home.channelId, {
         id: 'tob-welcome-v1',
         at: new Date().toISOString(),
         author: { kind: 'system' },
@@ -677,6 +609,7 @@ it('recovers committed operations after a missed callback and waits for real gro
     expect((await core.onboarding.enter()).journey?.botSlug).toBe(created.record.slug);
     core.onboarding.trackCreation('group-create', 'recover-group', 'tob-session', Date.now());
     const group = core.channelManagement.create(
+      OWNER_HUMAN_CONTEXT,
       { name: 'Recovered group', members: [] },
       'recover-group',
     );

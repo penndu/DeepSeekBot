@@ -1,18 +1,19 @@
 # Secret input in an ordinary Profile
 
-Since [ADR-0189](../../adr/0189-secret-input-is-available-in-ordinary-profiles.md) a PersonaBot can ask for a secret in any Profile. No Docker, no opt-in.
+Since [ADR-0189](../../decisions/secrets.md#adr-0189) a PersonaBot can ask for a secret in any Profile. No Docker, no opt-in.
 
 ## What the Bot can do
 
-| Tool                 | What it does                                                                                                                                                                                                |
-| -------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `ask_secret`         | Posts an input card in the Channel the request came from. Only the Owner can fill it. The Bot gets back `private:<id>:<field>` references, never values.                                                    |
-| `secret_http`        | Calls an HTTP API. The Host sends the request to the endpoint the Owner typed into the card; the Bot chooses a path under it, the method, and `{{field}}` placeholders for secrets in headers, query, body. |
-| `protected_cli`      | The fixed `http-status-v1` check: one GET, returns only the status code.                                                                                                                                    |
-| `secret_cli`         | Runs one installed command-line tool with secrets in its environment. The Host starts the program without a shell, in the Bot's working folder, inside the Shell sandbox, with a clean environment.         |
-| `secret_mcp_connect` | Starts an MCP server for this Bot's chat Session with secrets in its environment; its tools appear as `mcp__<server_name>__<tool>`. `secret_mcp_disconnect` stops it or lists what is connected.            |
+| Tool                   | What it does                                                                                                                                                                                                |
+| ---------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `ask_secret`           | Looks up saved credentials by default. Explicit `collect` can open a private form for the Owner. The Bot receives opaque references.                                                                        |
+| `list_secret_accounts` | Lists the saved account names this Bot can look up.                                                                                                                                                         |
+| `secret_http`          | Calls an HTTP API. The Host sends the request to the endpoint the Owner typed into the card; the Bot chooses a path under it, the method, and `{{field}}` placeholders for secrets in headers, query, body. |
+| `protected_cli`        | The fixed `http-status-v1` check: one GET, returns only the status code.                                                                                                                                    |
+| `secret_cli`           | Runs one installed command-line tool with secrets in its environment. The Host starts the program without a shell, in the Bot's working folder, inside the Shell sandbox, with a clean environment.         |
+| `secret_mcp_connect`   | Starts an MCP server for this Bot's chat Session with secrets in its environment; its tools appear as `mcp__<server_name>__<tool>`. `secret_mcp_disconnect` stops it or lists what is connected.            |
 
-Every consumer needs Human execution approval. The approval card shows references and placeholders, not values. A `secret_cli` card offers allow once, always allow this kind, and reject. The kind is the program, the account and the set of environment variable names; arguments are not part of it. Always allow saves a revocable `secret-cli` rule for that Bot and role, so later calls of the same kind run with any arguments without a card, and a different program, account or variable set gets a new card. No exact or all-opaque rule covers `secret_cli` ([ADR-0191](../../adr/0191-a-bot-runs-a-command-line-tool-with-owner-secrets-per-approved-call.md), [ADR-0208](../../adr/0208-secret-cli-can-be-always-allowed-per-program-and-account.md)).
+Every consumer needs Human execution approval. The approval card shows references and placeholders, not values. A `secret_cli` card offers allow once, always allow this kind, and reject. The kind is the program, the account and the set of environment variable names; arguments are not part of it. Always allow saves a revocable `secret-cli` rule for that Bot and role, so later calls of the same kind run with any arguments without a card, and a different program, account or variable set gets a new card. No exact or all-opaque rule covers `secret_cli` ([ADR-0191](../../decisions/secrets.md#adr-0191), [ADR-0208](../../decisions/secrets.md#adr-0208)).
 
 A local DM or Group interaction can reuse configured accounts while IM requests arrive in the same turn. Omit `source_event_id` for local work. For IM work, select a live accepted source with `ask_secret` when needed before calling a consumer such as `secret_cli`, which has no source selector. Two IM sources that select the same account in one turn remain ambiguous; a revoked source stays refused until that turn ends. Historical messages never qualify as current interaction.
 
@@ -55,7 +56,7 @@ Connect the GitHub MCP server: npx -y @modelcontextprotocol/server-github, which
 GITHUB_PERSONAL_ACCESS_TOKEN. Ask me for the token with ask_secret first.
 ```
 
-The Bot calls `secret_mcp_connect`. Expect an approval card that names the launcher and arguments, says the program keeps running, and offers allow once, allow and remember, and reject. After approval the Bot lists the server's tools; each tool call then asks in the usual way. With allow once the server stops on `secret_mcp_disconnect`, when the account is revoked, or when the Host restarts, and reconnecting needs a new approval. With allow and remember it is started again whenever this Bot's chat Session starts, and it appears under Secrets in every Bot's settings ([ADR-0198](../../adr/0198-a-remembered-secret-mcp-server-serves-every-personabot.md)): another Bot gets it when you turn its switch on there, running its own copy with the secret of the Bot that set it up. Removing it in any Bot's settings removes it for all ([ADR-0196](../../adr/0196-approved-secret-mcp-servers-can-be-remembered.md)). It is not available to Assignments ([ADR-0195](../../adr/0195-a-bot-starts-an-mcp-server-with-owner-secrets-per-approved-start.md)).
+The Bot calls `secret_mcp_connect`. Expect an approval card that names the launcher and arguments, says the program keeps running, and offers allow once, allow and remember, and reject. After approval the Bot lists the server's tools; each tool call then asks in the usual way. With allow once the server stops on `secret_mcp_disconnect`, when the account is revoked, or when the Host restarts, and reconnecting needs a new approval. With allow and remember it is started again whenever this Bot's chat Session starts, and it appears under Secrets in every Bot's settings ([ADR-0198](../../decisions/secrets.md#adr-0198)): another Bot gets it when you turn its switch on there, running its own copy with the secret of the Bot that set it up. Removing it in any Bot's settings removes it for all ([ADR-0196](../../decisions/secrets.md#adr-0196)). It is not available to Assignments ([ADR-0195](../../decisions/secrets.md#adr-0195)).
 
 Treat an MCP server as a program you install and trust, as other MCP clients do. Besides receiving the secret, it can add its own instructions to the Bot's system prompt, and its tool descriptions and results reach the model. Text from the server, or from data it returns such as an issue someone else wrote, can steer the Bot. Each tool call still asks for approval unless you saved a rule or turned on full access.
 
@@ -87,7 +88,7 @@ node scripts/ask-secret-fixture.mjs 31381
 Open the printed Web URL, select a PersonaBot with a working model, and send in its DM or mention it in a Group:
 
 ```text
-Call ask_secret for account synthetic-http, with three required fields:
+Call ask_secret with mode collect for account synthetic-http and these three required fields:
 endpoint labeled API address, api_key labeled API key, api_secret labeled API secret.
 After I submit, use secret_http: GET /status?marker=SYNTHETIC-1380-url-A with header
 x-api-key set to {{api_key}} and x-api-secret set to {{api_secret}}.

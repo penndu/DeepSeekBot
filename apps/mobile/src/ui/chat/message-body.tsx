@@ -1,11 +1,12 @@
 import { useContext, useMemo } from 'react';
 import { View } from 'react-native';
 
-import { botNameColor } from '../../../../../packages/client/src/client/bot-name-color';
-import type { ConversationMessage } from '../../host/conversation';
-import type { WireMention } from '../../host/wire';
+import { botNameColor } from '@botharness/host-client/shared/bot-name-color';
+import type { ConversationMessage } from '@botharness/host-client/conversation';
+import type { WireMention, WireSkillInvocation } from '@botharness/host-protocol/wire';
 import { BotAvatar } from '../bot-avatar';
 import { botColor } from '../bot-color';
+import { bubbleTone } from '../design/resolve-theme';
 import { useDesignTheme } from '../design/theme';
 import { renderMarkdownInline } from '../markdown-inline';
 import { MarkdownView } from '../markdown-view';
@@ -18,6 +19,57 @@ import {
   mentionIdentity,
   mentionMarkdownBody,
 } from './message-mentions';
+import { messageSkillRuns } from './skill-draft';
+import { SkillOwnerMark, skillOwnerName } from './skill-owner';
+
+function Skill({ skill, color }: { skill: WireSkillInvocation; color: string }) {
+  const t = useStrings();
+  const theme = useDesignTheme();
+  const { bots, host } = useContext(MessageIdentities);
+  const owner = skill.owner;
+  const bot =
+    owner.kind === 'bot' ? bots.find((candidate) => candidate.slug === owner.botSlug) : undefined;
+  const option = {
+    name: skill.name,
+    description: '',
+    owner,
+    ...(bot === undefined ? {} : { bot }),
+  };
+  const name = skillOwnerName(option, host?.name ?? t.skillOwnerHost);
+  const size = theme.type.body.size * theme.fontScale;
+  const offset = ((theme.type.body.line - theme.type.body.size) * theme.fontScale) / 2;
+  return (
+    <InlineText
+      accessibilityLabel={t.skillChip(skill.name, name)}
+      style={{ color, fontWeight: theme.weight.strong }}
+    >
+      <View style={{ width: size, height: size, transform: [{ translateY: offset }] }}>
+        <SkillOwnerMark option={option} size={size} ink={color} />
+      </View>
+      {'\u00a0'}/{skill.name}
+    </InlineText>
+  );
+}
+
+type BodyToken =
+  | { start: number; end: number; mention: WireMention }
+  | { start: number; end: number; skill: WireSkillInvocation };
+
+function humanRuns(message: ConversationMessage) {
+  const tokens: BodyToken[] = [
+    ...messageMentionRuns(message.body, message.mentions).flatMap((run) =>
+      run.mention === undefined
+        ? []
+        : [{ start: run.mention.start, end: run.mention.end, mention: run.mention }],
+    ),
+    ...(message.skillInvocations ?? []).map((skill) => ({
+      start: skill.start,
+      end: skill.end,
+      skill,
+    })),
+  ];
+  return messageSkillRuns(message.body, tokens);
+}
 
 function Mention({ mention, background }: { mention: WireMention; background: string }) {
   const t = useStrings();
@@ -61,8 +113,7 @@ export function MessageBody({
 }) {
   const theme = useDesignTheme();
   const human = message.author === 'human';
-  const ink = human ? 'onAccent' : 'fg';
-  const background = human ? theme.color.accent : theme.color.surface;
+  const { fill: background, ink } = bubbleTone(theme, human);
   const leading = leadingMessageMentions(message.body, message.mentions);
   const text = leading?.text ?? message.body;
   const markdown = useMemo(() => {
@@ -71,12 +122,14 @@ export function MessageBody({
   }, [human, leading === undefined, text, streaming]);
   if (human)
     return (
-      <Text tone={ink}>
-        {messageMentionRuns(message.body, message.mentions).map((run, index) =>
-          run.mention === undefined ? (
+      <Text testID="message-text" tone="mine">
+        {humanRuns(message).map((run, index) =>
+          run.token === undefined ? (
             run.text
+          ) : 'mention' in run.token ? (
+            <Mention key={index} mention={run.token.mention} background={background} />
           ) : (
-            <Mention key={index} mention={run.mention} background={background} />
+            <Skill key={index} skill={run.token.skill} color={ink} />
           ),
         )}
       </Text>
@@ -84,30 +137,27 @@ export function MessageBody({
   if (leading === undefined)
     return text.trim() === '' ? (
       streaming ? (
-        <Text tone="muted">…</Text>
+        <Text variant="support" tone="muted">
+          …
+        </Text>
       ) : null
     ) : (
-      <MarkdownView
-        source={text}
-        color={theme.color[ink]}
-        selectable={false}
-        streaming={streaming}
-      />
+      <MarkdownView source={text} color={ink} selectable={false} streaming={streaming} />
     );
   return (
     <>
-      <Text tone={ink}>
+      <Text style={{ color: ink }}>
         {leading.mentions.map((mention) => (
           <Mention key={mention.start} mention={mention} background={background} />
         ))}
         {markdown === undefined
           ? null
-          : renderMarkdownInline(markdown.first.tokens ?? [], theme, false, theme.color[ink])}
+          : renderMarkdownInline(markdown.first.tokens ?? [], theme, false, ink)}
       </Text>
       {(markdown?.rest ?? (markdown === undefined ? text : '')).trim() === '' ? null : (
         <MarkdownView
           source={markdown?.rest ?? text}
-          color={theme.color[ink]}
+          color={ink}
           selectable={false}
           streaming={streaming}
         />

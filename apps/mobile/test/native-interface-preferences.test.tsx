@@ -28,6 +28,7 @@ vi.mock('expo-localization', () => ({
 }));
 vi.mock('react-native', () => ({
   Appearance: { setColorScheme: native.appearance },
+  Platform: { OS: 'ios' },
   AppState: {
     addEventListener: (_event: string, callback: (state: string) => void) => {
       native.foreground = callback;
@@ -93,6 +94,17 @@ it('restores before showing content, updates native appearance and refreshes sys
     expect(JSON.parse(native.saved)).toEqual({
       language: 'en',
       appearance: 'system',
+      colorStyle: 'vibrant',
+      themeColor: 'brand',
+      accentDepth: 'medium',
+      sessionsTab: false,
+      hideBarsOnScroll: false,
+      tabOrder: ['chats', 'pinned', 'activity', 'sessions', 'settings'],
+      sessionSort: 'last-human-turn',
+      hideBotSessions: false,
+      sessionNavigation: 'drawer',
+      sessionLaunch: 'new',
+      sessionReturn: 'stay',
       inAppAlerts: true,
       inAppAlertStyle: 'overlay',
     });

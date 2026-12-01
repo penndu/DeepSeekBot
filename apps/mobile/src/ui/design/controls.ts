@@ -1,5 +1,5 @@
-import type { DesignTheme } from './resolve-theme';
-import { readable as readableColor } from '../../../../../packages/client/src/client/bot-name-color';
+import { contrast, type DesignTheme } from './resolve-theme';
+import { readable as readableColor } from '@botharness/host-client/shared/bot-name-color';
 import { distance, over, SEPARATION, tint, type LayerName } from './layers';
 
 export const BUTTON_TONES = ['primary', 'secondary', 'tonal', 'danger'] as const;
@@ -26,7 +26,7 @@ function readable(paint: string, against: string): string {
 }
 
 export function messageColors(theme: DesignTheme) {
-  const background = theme.color.surface;
+  const background = theme.tone.bubbleBot.fill;
   return {
     link: readableColor(theme.color.accent, background, LABEL_CONTRAST),
     muted: readableColor(theme.color.muted, background, LABEL_CONTRAST),
@@ -81,6 +81,40 @@ export function buttonColors(theme: DesignTheme, tone: ButtonTone, on: LayerName
     pressed: over(theme.color.dangerSoft, behind.danger, 2),
     label: readable(theme.color.danger, behind.danger),
   };
+}
+
+export function cardChoiceColors(
+  theme: DesignTheme,
+  tone: ButtonTone,
+  state: 'rest' | 'pressed' | 'disabled' | 'selected-disabled' = 'rest',
+): { fill: string; ink: string } {
+  const { color, layer } = theme;
+  const primary = tone === 'primary';
+  const danger = tone === 'danger';
+  const disabled = state === 'disabled';
+  const solid = disabled
+    ? layer.raised.inset
+    : primary
+      ? color.accent
+      : danger
+        ? layer.raised.danger
+        : layer.raised.selected;
+  const preferred = disabled
+    ? color.muted
+    : primary
+      ? color.onAccent
+      : danger
+        ? color.danger
+        : color.fg;
+  const pressToward =
+    contrast(preferred, color.base) > contrast(preferred, color.fg) ? color.base : color.fg;
+  const fill =
+    state === 'pressed'
+      ? tint(solid, pressToward, 0.16)
+      : state === 'selected-disabled'
+        ? tint(solid, layer.raised.inset, 0.35)
+        : solid;
+  return { fill, ink: readable(preferred, fill) };
 }
 
 export type SwitchColors = {

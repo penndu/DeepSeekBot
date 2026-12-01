@@ -5,6 +5,7 @@ import { act, createElement, useLayoutEffect, type ReactNode } from 'react';
 import { createRoot } from 'react-dom/client';
 import { expect, it, vi } from 'vitest';
 
+vi.mock('../src/ui/primitives/resource-image', () => ({ ResourceImage: () => null }));
 vi.mock('expo-status-bar', () => ({ StatusBar: () => null }));
 vi.mock('react-native-keyboard-controller', async () => import('./keyboard-controller-shim'));
 vi.mock('react-native', () => import('./react-native-shim'));
@@ -42,17 +43,14 @@ vi.mock('../src/ui/bot-avatar', () => ({
 vi.mock('expo-symbols', () => ({ SymbolView: () => null }));
 
 import { secure, remotes } from './host-session-fixture';
-import { FakeHost } from './fake-host';
-import { createHostLooks } from '../src/host/host-look';
+import { FakeHost } from '../../../packages/host-client/test/fake-host.js';
+import { createHostLooks } from '@botharness/host-client/host-look';
 
 const push = vi.fn();
 const looks = createHostLooks({ read: async () => undefined, write() {} });
 vi.mock('../src/host/native-host-look', () => ({ hostLooks: looks }));
 vi.mock('../src/cloud/native', () => ({
   useCloudSnapshot: () => ({ ready: true, rows: [] }),
-}));
-vi.mock('../src/ui/shell/host-drawer', () => ({
-  HostDrawerEdge: ({ children }: { children: ReactNode }) => children,
 }));
 Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
 
@@ -153,7 +151,7 @@ it('opening an unread reply from Activity opens its Channel and marks it read, b
     await act(async () => row!.click());
     await settle();
     expect(push).not.toHaveBeenCalled();
-    expect(channelHistory.state.routes.at(-1)).toMatchObject({
+    expect(channelHistory.visible).toMatchObject({
       name: 'channel/[id]',
       params: { hostId: 'a', id: 'group', focus: 'message-1' },
     });

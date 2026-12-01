@@ -27,11 +27,12 @@ vi.mock('react-native-svg', () => ({
 }));
 vi.mock('react-native-reanimated', () => import('./reanimated-shim'));
 
-import type { OverviewMemory, OverviewUsage, UsagePeriod } from '../src/host/usage';
-import { MethodRefused } from '../src/host/client';
+import type { OverviewMemory, OverviewUsage, UsagePeriod } from '@botharness/host-client/usage';
+import { MethodRefused } from '@botharness/host-client/client';
 import { dayLabel, trailingDays } from '../src/host/usage-days';
 import { SettingsView, type SettingsActions } from '../src/ui/settings-view';
-import { daysLabel, tokenAmount } from '../src/ui/shell/usage-card';
+import { dayBars, daysLabel, tokenAmount } from '../src/ui/shell/usage-card';
+import { interfacePreferences } from '../src/ui/interface-preferences';
 import { t } from '../src/ui/strings';
 import { UsageView, type UsageSources } from '../src/ui/usage-view';
 import usageWire from './fixtures/usage-wire.json';
@@ -82,13 +83,27 @@ function actions(overrides: Partial<SettingsActions> = {}): SettingsActions {
     onAppIcon: vi.fn(),
     onNotifications: vi.fn(),
     onStorage: vi.fn(),
+    onModelProviders: vi.fn(),
     onModels: vi.fn(),
+    onPrompts: vi.fn(),
     onCopyVersion: vi.fn(),
     ...overrides,
   };
 }
 
 describe('Usage card in Settings', () => {
+  it('names the weekdays in the app language, not the phone language', () => {
+    const week = [{ day: '2026-11-09', tokens: 1 }];
+    try {
+      interfacePreferences.setLanguage('en');
+      expect(dayBars(week)[0]!.label).toBe('M');
+      interfacePreferences.setLanguage('zh');
+      expect(dayBars(week)[0]!.label).toBe('一');
+    } finally {
+      interfacePreferences.setLanguage('system');
+    }
+  });
+
   it("shows the Host's 7-day total over a bar per day, and opens the Usage screen", async () => {
     const handlers = actions();
     const load = vi.fn(async () => week());
@@ -145,10 +160,21 @@ describe('Usage card in Settings', () => {
       <SettingsView version="0.0.1" loadUsage={load} actions={actions()} />,
     );
     expect(view.textContent).toContain(`${t.usageFailed} Usage statistics unavailable`);
+    expect(view.querySelector(`[aria-label="${t.usageUnavailable}"]`)).not.toBeNull();
+    expect(view.querySelector(`[aria-label="${t.usageLoading}"]`)).toBeNull();
     await act(async () => button(view, t.tryAgain)!.click());
     await act(async () => undefined);
     expect(load).toHaveBeenCalledTimes(2);
     expect(view.textContent).not.toContain(t.usageFailed);
+  });
+  it('says usage is unavailable instead of loading when there is no Host client', async () => {
+    const view = await render(
+      <SettingsView version="0.0.1" loadUsage={undefined} actions={actions()} />,
+    );
+    expect(view.textContent).toContain(t.usageUnavailable);
+    expect(view.textContent).not.toContain(t.usageLoading);
+    expect(view.querySelector(`[aria-label="${t.usageLoading}"]`)).toBeNull();
+    expect(button(view, t.tryAgain)).toBeNull();
   });
 });
 
@@ -186,6 +212,23 @@ describe('Usage screen', () => {
     expect(onOpenBot).toHaveBeenCalledWith(mika.slug);
     for (const bot of active.overviewMemory.bots)
       if (bot.state === 'ready') expect(view.textContent).toContain(t.memoryChanges(bot.total));
+  });
+
+  it('stops saying it is reading usage once the Host cannot be reached', async () => {
+    const view = await render(
+      <UsageView
+        sources={sources({
+          loadUsage: vi.fn(async () => {
+            throw new Error('The Host could not be reached.');
+          }),
+        })}
+        roster={[]}
+        onOpenBot={vi.fn()}
+      />,
+    );
+    expect(view.textContent).toContain(`${t.usageFailed} The Host could not be reached.`);
+    expect(view.textContent).toContain(t.usageUnavailable);
+    expect(view.textContent).not.toContain(t.usageLoading);
   });
 
   it('reads Today when the switch moves, and back', async () => {

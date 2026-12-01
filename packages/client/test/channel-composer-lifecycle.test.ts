@@ -1,27 +1,16 @@
 // @vitest-environment jsdom
-import { act, createElement, useState, type ButtonHTMLAttributes } from 'react';
-import { createRoot, type Root } from 'react-dom/client';
+import { type Root } from 'react-dom/client';
+import { type BotSummary } from '../src/client/store.js';
+import { act, createElement, useState } from 'react';
+import { createRoot } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-vi.mock('@deepseek-ai/dsh-client-ui-primitives', () => ({
-  IconAgentPresetOutlineRegular: () => null,
-  IconCodeOutlineRegular: () => null,
-  IconBranchOutlineRegular: () => null,
-  Button: ({
-    icon: _icon,
-    variant: _variant,
-    size: _size,
-    ...props
-  }: ButtonHTMLAttributes<HTMLButtonElement> & {
-    icon?: unknown;
-    variant?: string;
-    size?: string;
-  }) => createElement('button', props),
+vi.mock('@deepseek-ai/dsh-client-ui-primitives', async () => ({
+  ...(await import('./primitive-mocks.js')).shellPrimitives(),
+
   FileTypeIcon: () => null,
   fileSizeText: (size: number) => `${size} B`,
-  IconCloseOutlineRegular: () => null,
-  IconPaperclipOutlineRegular: () => null,
-  IconSendOutlineRegular: () => null,
+
   ImageLightbox: () => null,
 }));
 
@@ -32,7 +21,6 @@ import {
   renderRichMentionDraft,
   setRichSelection,
 } from '../src/client/rich-mention-editor.js';
-import type { BotSummary } from '../src/client/store.js';
 
 const ada: BotSummary = {
   slug: 'ada',
@@ -110,7 +98,7 @@ describe('mounted Channel composer', () => {
         new KeyboardEvent('keydown', { key: 'Backspace', bubbles: true, cancelable: true }),
       ),
     );
-    expect(onChange).toHaveBeenLastCalledWith('before after', [], []);
+    expect(onChange).toHaveBeenLastCalledWith('before after', [], [], []);
     expect(onRemoveAttachment).not.toHaveBeenCalled();
   });
 

@@ -15,6 +15,7 @@ export interface SessionOwnershipRecord {
   parentSessionId: string | undefined;
 
   cwdReference: string | undefined;
+  agentPreset?: string;
   createdAt: string;
 }
 
@@ -61,10 +62,23 @@ export class SessionOwnershipConflictError extends SessionOwnershipError {
   }
 }
 
+export interface PendingOrchestratorReplacement {
+  sessionId: string;
+  botSlug: string;
+  cwdReference: string | undefined;
+  previousCwdReference: string | undefined;
+  createdAt: string;
+}
+
 export interface SessionOwnership {
   contentAvailable(sessionId: string): boolean;
   markContentUnavailable(): void;
   claim(input: SessionOwnershipClaim): SessionOwnershipRecord;
+  reserveOrchestratorReplacement(input: PendingOrchestratorReplacement): void;
+  commitOrchestratorReplacement(sessionId: string): void;
+  discardOrchestratorReplacement(sessionId: string): void;
+  discardOrchestratorReplacements(botSlug: string): void;
+  pendingOrchestratorReplacements(botSlug?: string): PendingOrchestratorReplacement[];
 
   claimWithin(connection: DatabaseSync, input: SessionOwnershipClaim): SessionOwnershipRecord;
   resolve(sessionId: string): SessionOwnershipRecord | undefined;
@@ -81,6 +95,7 @@ export interface SessionOwnership {
   personaSnapshot(sessionId: string): SessionPersonaSnapshot | undefined;
 
   recordPersonaSnapshot(sessionId: string, body: string, at: string): SessionPersonaSnapshot;
+  recordAgentPreset(sessionId: string, agentPreset: string): void;
 
   refreshPersonaSnapshot(sessionId: string, body: string, at: string): SessionPersonaSnapshot;
 
@@ -98,6 +113,7 @@ interface OwnershipRow {
   provenance: string;
   parent_session_id: string | null;
   cwd_reference: string | null;
+  agent_preset: string | null;
   created_at: string;
 }
 
@@ -109,12 +125,13 @@ function toRecord(row: OwnershipRow): SessionOwnershipRecord {
     provenance: row.provenance as SessionOwnershipProvenance,
     parentSessionId: row.parent_session_id ?? undefined,
     cwdReference: row.cwd_reference ?? undefined,
+    ...(row.agent_preset === null ? {} : { agentPreset: row.agent_preset }),
     createdAt: row.created_at,
   };
 }
 
 const COLUMNS =
-  'session_id, bot_slug, root_role, provenance, parent_session_id, cwd_reference, created_at';
+  'session_id, bot_slug, root_role, provenance, parent_session_id, cwd_reference, agent_preset, created_at';
 
 function readRow(connection: DatabaseSync, sessionId: string): OwnershipRow | undefined {
   return connection
@@ -231,6 +248,88 @@ export function createSessionOwnership(database: OperationalDatabaseModulePort):
         return rethrowDomainError(error);
       }
     },
+    reserveOrchestratorReplacement(input) {
+      try {
+        database.transaction((db) => {
+          if (readRow(db, input.sessionId) !== undefined)
+            throw new SessionOwnershipError(
+              `Replacement Orchestrator Session ID is already claimed: ${input.sessionId}`,
+            );
+          db.prepare(
+            'DELETE FROM pending_orchestrator_replacements WHERE bot_slug = ? AND session_id <> ?',
+          ).run(input.botSlug, input.sessionId);
+          db.prepare(
+            `INSERT INTO pending_orchestrator_replacements
+               (session_id, bot_slug, cwd_reference, previous_cwd_reference, created_at)
+             VALUES (?, ?, ?, ?, ?)`,
+          ).run(
+            input.sessionId,
+            input.botSlug,
+            input.cwdReference ?? null,
+            input.previousCwdReference ?? null,
+            input.createdAt,
+          );
+        });
+      } catch (error) {
+        rethrowDomainError(error);
+      }
+    },
+    commitOrchestratorReplacement(sessionId) {
+      database.transaction(
+        (db) => {
+          const inserted = db
+            .prepare(
+              `INSERT INTO session_ownership
+               (session_id, bot_slug, root_role, provenance, cwd_reference, created_at)
+             SELECT session_id, bot_slug, 'orchestrator', 'created', cwd_reference, created_at
+               FROM pending_orchestrator_replacements WHERE session_id = ?`,
+            )
+            .run(sessionId);
+          if (inserted.changes !== 1)
+            throw new SessionOwnershipError(
+              `Unknown pending Orchestrator replacement: ${sessionId}`,
+            );
+          db.prepare('DELETE FROM pending_orchestrator_replacements WHERE session_id = ?').run(
+            sessionId,
+          );
+        },
+        ['session-ownership'],
+      );
+    },
+    discardOrchestratorReplacement(sessionId) {
+      database.transaction((db) =>
+        db
+          .prepare('DELETE FROM pending_orchestrator_replacements WHERE session_id = ?')
+          .run(sessionId),
+      );
+    },
+    discardOrchestratorReplacements(botSlug) {
+      database.transaction((db) =>
+        db.prepare('DELETE FROM pending_orchestrator_replacements WHERE bot_slug = ?').run(botSlug),
+      );
+    },
+    pendingOrchestratorReplacements(botSlug) {
+      return database.read((db) =>
+        db
+          .prepare(
+            `SELECT session_id, bot_slug, cwd_reference, previous_cwd_reference, created_at
+             FROM pending_orchestrator_replacements
+             ${botSlug === undefined ? '' : 'WHERE bot_slug = ?'}
+             ORDER BY created_at DESC, session_id ASC`,
+          )
+          .all(...(botSlug === undefined ? [] : [botSlug]))
+          .map((row) => ({
+            sessionId: String(row.session_id),
+            botSlug: String(row.bot_slug),
+            cwdReference: typeof row.cwd_reference === 'string' ? row.cwd_reference : undefined,
+            previousCwdReference:
+              typeof row.previous_cwd_reference === 'string'
+                ? row.previous_cwd_reference
+                : undefined,
+            createdAt: String(row.created_at),
+          })),
+      );
+    },
     claimWithin(connection, input) {
       return claimRow(connection, input);
     },
@@ -241,6 +340,7 @@ export function createSessionOwnership(database: OperationalDatabaseModulePort):
           .prepare(
             `SELECT ${COLUMNS} FROM session_ownership
               WHERE bot_slug = ? AND parent_session_id IS NULL
+                AND session_id NOT LIKE 'direct-%'
                 ${rootRole === undefined ? '' : 'AND root_role = ?'}
               ORDER BY created_at DESC, session_id ASC`,
           )
@@ -404,6 +504,18 @@ export function createSessionOwnership(database: OperationalDatabaseModulePort):
       } catch (error) {
         return rethrowDomainError(error);
       }
+    },
+    recordAgentPreset(sessionId, agentPreset) {
+      database.transaction(
+        (connection) =>
+          connection
+            .prepare(
+              `UPDATE session_ownership SET agent_preset = ?
+                WHERE session_id = ? AND agent_preset IS NOT ?`,
+            )
+            .run(agentPreset, sessionId, agentPreset),
+        ['session-ownership'],
+      );
     },
     refreshPersonaSnapshot(sessionId, body, at) {
       try {

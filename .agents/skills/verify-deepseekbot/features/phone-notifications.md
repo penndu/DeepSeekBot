@@ -1,6 +1,24 @@
 # Phone notifications and paired computers
 
-The phone app keeps every paired computer and shows one. A push notification is titled with the Channel (`#name`, or the PersonaBot's name for its DM) and its body says what the PersonaBot needs plus a short preview of the command, question or message; private input requests show no content ([ADR-0213](../../../../docs/adr/0213-phone-push-shows-the-channel-and-a-short-preview.md)). Tapping it switches to its computer and opens the request. A Tool approval notification also has Always allow, Allow once and Reject buttons (no Always allow for `secret_cli`) (long-press on iOS, expand on Android); either one unlocks the phone, opens the app, sends the decision and shows the card already decided. The app icon badge mirrors the unresolved requests of the shown computer, and banners for requests resolved elsewhere are removed ([ADR-0202](../../../../docs/adr/0202-phone-push-is-a-content-free-projection-of-the-human-inbox.md), [#1655](https://github.com/BotHarness/DeepSeekBot/issues/1655)).
+- `cold-notification-navigation` (#2798): with a different paired computer selected, terminate only the development app and verify its process is absent. Send one uniquely marked real reply, tap its actual system notification, and verify the intended computer, conversation and message after cold startup. Initial navigator hydration must not discard the tap. A later manual page/tab/workspace choice must cancel the pending destination, including a tab round trip. Preserve the original pairings and compare with a Home-background entry. Automated: `apps/mobile/test/push-navigation.test.tsx`; provider delivery and physical display/navigation remain separate gates.
+
+- `cold-notification-offline-computer` (#3771): show a different paired computer that is offline (its Chats shows the stale-list notice), terminate the development app, then tap a real reply, question, approval and private-input notification for an online computer. Each cold start must switch to the target computer and open its destination; startup hydration, preloads and the offline computer's failed refresh must not cancel it, and a target that cannot open must show an error instead of staying silent. Automated: `apps/mobile/test/push-navigation.test.tsx`; physical iPhone verification is a separate gate.
+
+The phone app keeps every paired computer and shows one. A push notification is titled with the Channel (`#name`, or the PersonaBot's name for its DM) and its body says what the PersonaBot needs plus a short preview of the command, question or message; private input requests show no content ([ADR-0213](../../../../docs/decisions/mobile.md#adr-0213)). Tapping it switches to its computer and opens the request. A Tool approval notification also has Always allow, Allow once and Reject buttons (no Always allow for `secret_cli`) (long-press on iOS, expand on Android); either one unlocks the phone, opens the app, sends the decision and shows the card already decided. The app icon badge mirrors the unresolved requests of the shown computer, and banners for requests resolved elsewhere are removed ([ADR-0202](../../../../docs/decisions/mobile.md#adr-0202), [#1655](https://github.com/BotHarness/DeepSeekBot/issues/1655)).
+
+## Sources
+
+- `apps/mobile/modules/conversation-notifications/**`
+- `apps/mobile/app/notifications.tsx`
+- `apps/mobile/app/settings/notifications.tsx`
+- `apps/mobile/src/ui/shell/notification-screen.tsx`
+- `apps/mobile/app/*/*/notifications.tsx`
+- `apps/mobile/src/host/{notification-avatars,native-notification-avatars}.ts`
+
+## Terms
+
+- Device Notification Preference
+- Paired Device
 
 ## Sub-features
 
@@ -45,7 +63,7 @@ The phone app keeps every paired computer and shows one. A push notification is 
 Native steps belong to the designated [shared device QA runner](../../../../docs/agents/device-qa.md). Submit them to the queue before starting a Simulator, Metro, native build or Host. The commands below describe the runner’s tools.
 
 - **Native app (Mac, queued runner).** `node scripts/e2e-mobile-sim.mjs` erases its own `BotHarness e2e` Simulator (creating it once), starts Metro on a free port, installs the development build cached under `~/Library/Caches/botharness/mobile-sim/` (building it only when the strict native fingerprint of `apps/mobile` changes, including native version fields under SDK 58), launches two isolated Hosts (Mac A with Ada, Mac B with Bea), pairs with both by `deepseekbot-dev://` deep link, checks Settings → Notifications, switches computers both ways, makes Ada ask for a real Tool approval, taps its notification while Mac B is shown, taps Allow once and checks the command ran, then taps a test and a badge-only notification. It prints JSON with `"result":"pass"`; screenshots and Maestro output go to `.humanlayer/verify/mobile-sim/evidence/`. `--app <path.app>` installs a specific build, `--no-approval` skips the model step, `--keep` leaves the Simulator, Metro and Hosts running, `--device <name>` picks another iPhone. The flows are in `apps/mobile/.maestro/sim/`.
-- **Host side.** `apps/mobile/test/push.test.ts` and `packages/core/test/push-delivery.test.ts` cover registration, preferences, the title and preview payload, receipts and revoke. By hand: redeem an offer at `/botharness-device/pair`, `POST /botharness-device/push/register` with `{"token":"ExponentPushToken[…]","platform":"ios","locale":"en"}` and the `Authorization: Device …` header, revoke the device, then check `push_devices` in `<home>/botharness/botharness.db` and the `push` rows in `<home>/botharness/logs.db`.
+- **Host side.** `apps/mobile/test/push.test.ts` covers mobile registration. `packages/core/test/push-delivery-notifications.test.ts` covers preferences, title and preview payload, receipts and revocation. `packages/core/test/push-delivery-device-gateway.test.ts` covers device registration and settings endpoints. By hand: redeem an offer at `/botharness-device/pair`, `POST /botharness-device/push/register` with `{"token":"ExponentPushToken[…]","platform":"ios","locale":"en"}` and the `Authorization: Device …` header, revoke the device, then check `push_devices` in `<home>/botharness/botharness.db` and the `push` rows in `<home>/botharness/logs.db`.
 
 Notifications opened from Settings or a Bot profile stay inside that parent drawer with back navigation. On iOS, Settings uses a modal that supports its nested navigation stack; its fixed root header has only the title. The handle in the native downward-swipe area is also an accessible Close button (tap, accessibility activation and escape); handle activation or a downward swipe dismisses it without undoing preferences. Run `apps/mobile/.maestro/sim/settings-sheet.yaml` on an assigned, paired English iOS device to check Settings content, Notifications → Settings, Close and reopen without enabling permissions or sending a push. Delivery has its own prerequisites.
 

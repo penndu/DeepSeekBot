@@ -1,10 +1,11 @@
+import { OWNER_HUMAN_CONTEXT } from '../src/humans/context.js';
 import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { createBridgeMethods } from '../src/bridge/methods.js';
 import { createCore } from '../src/plugin.js';
-import { createTobBotCreationOperations } from '../src/tob/cli-bot-create.js';
-import { startTobCliBroker, type TobCliBroker } from '../src/tob/cli-broker.js';
+import { createTobBotCreationOperations } from '../src/features/tob/cli-bot-create.js';
+import { startTobCliBroker, type TobCliBroker } from '../src/features/tob/cli-broker.js';
 import { TobError } from '../src/tob/service.js';
 import { createTempRoot } from './helpers.js';
 
@@ -20,7 +21,7 @@ function fixture() {
     core.externalMessaging.close();
     core.operationalDatabase.close();
   });
-  const bridge = createBridgeMethods({ ...core });
+  const bridge = createBridgeMethods(OWNER_HUMAN_CONTEXT, { ...core });
   const prepare = createTobBotCreationOperations({
     creations: core.creations,
     bridge,
@@ -42,7 +43,7 @@ async function broker(f: ReturnType<typeof fixture>, approve = vi.fn(async () =>
     signal: new AbortController().signal,
     authorize() {},
     approve,
-    beforeWrite,
+    beginWrite: () => ({ authorize: () => {}, markSideEffect: beforeWrite }),
     readSetting: () => ({ scope: 'global', value: 8, revision: 0 }),
     writeSetting: async () => {
       throw new Error('unexpected settings write');
@@ -133,6 +134,10 @@ describe('Tob creation through the existing Host owner', () => {
     expect(f.core.grants.list(bot.slug)).toEqual([]);
     expect(b.approve).toHaveBeenCalledOnce();
     expect(b.beforeWrite).toHaveBeenCalledOnce();
+    const tob = await f.core.tob.ensure();
+    expect(tob.botSlug).not.toBe(bot.slug);
+    expect(f.core.tob.isTob(tob.botSlug)).toBe(true);
+    expect(f.core.tob.isTob(bot.slug)).toBe(false);
   });
 
   it('recovers a lost post-commit response through its receipt without another approval or mutation', async () => {

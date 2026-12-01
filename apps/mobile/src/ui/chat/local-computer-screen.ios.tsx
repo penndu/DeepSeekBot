@@ -13,6 +13,7 @@ import { KeyboardAvoidingView, useKeyboardState } from 'react-native-keyboard-co
 import type { LocalVideoInput } from '../../../../../packages/computer/src/local-video-contract';
 import { ComputerVideoKeyboard, remoteKeyboardAvailable } from './computer-video-keyboard';
 import { StatusBar } from 'expo-status-bar';
+import { statusBarOptions } from '../shell/status-bar-options';
 import { useSharedValue } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import {
@@ -20,15 +21,17 @@ import {
   type LocalVideoClientState,
 } from '../../../../../packages/computer/src/local-video-client';
 import { videoPointerClick, videoPointerScroll } from '../../host/local-video-pointer';
-import type { StageZoom } from '../../host/browser-viewer';
+import type { StageZoom } from '@botharness/host-client/browser-viewer';
 import { useHostSession, useHostSnapshot } from '../../host/host-session';
 import { localVideoActions, watchLocalVideoForeground } from '../../host/local-video-actions';
 import { computerCanvas, space } from '../design/tokens';
 import { DesignThemeProvider, resolveTheme, useDesignTheme } from '../design/theme';
 import { useHostLook } from '../../host/native-host-look';
-import { shownHostName } from '../design/host-look';
+import { shownHostName } from '@botharness/host-client/ui/design/host-look';
 import type { ComputerClickFeedback } from './computer-click-ripple';
 import { ComputerPointerControls } from './computer-pointer-controls.ios';
+import { ComputerSecurity, computerUnlockMessage, useComputerUnlock } from './computer-unlock.ios';
+import { Button } from '../primitives/button';
 import { ComputerVideoControls } from './computer-video-controls.ios';
 import { ComputerVideoHeader } from './computer-video-header.ios';
 import { computerVideoStatus } from './computer-video-status';
@@ -101,6 +104,16 @@ export function LocalComputerScreen({ Legacy }: { Legacy: ComponentType }) {
       });
     }, [viewer, connected]),
   );
+  const afterUnlock = useCallback(() => {
+    void viewer?.reconnect();
+  }, [viewer]);
+  const unlock = useComputerUnlock({
+    ...(client === undefined ? {} : { api: client.api }),
+    ...(saved && !saved.member ? { host: saved.hostId, device: saved.deviceId } : {}),
+    route: connected ? snapshot.connection.route : '',
+    onUnlocked: afterUnlock,
+  });
+  const unlockNotice = unlock.security ? undefined : computerUnlockMessage(t, unlock.message);
   const host = state.host;
   const binding = host?.binding;
   const actions = localVideoActions({ state, connection: snapshot.connection });
@@ -111,7 +124,13 @@ export function LocalComputerScreen({ Legacy }: { Legacy: ComponentType }) {
     host?.offer !== undefined &&
     (state.status === 'observing' || state.status === 'controlling');
   const controlling = mediaMounted && state.status === 'controlling';
-  const driving = controlling && state.presenting && host?.media.status === 'live' && !state.busy;
+  const driving =
+    controlling &&
+    !unlock.locked &&
+    !unlock.busy &&
+    state.presenting &&
+    host?.media.status === 'live' &&
+    !state.busy;
   const frame = { width: host?.media.width ?? 0, height: host?.media.height ?? 0 };
   const keyboardOpen =
     driving &&
@@ -154,28 +173,32 @@ export function LocalComputerScreen({ Legacy }: { Legacy: ComponentType }) {
       ? Promise.resolve(false)
       : (viewer?.input(input) ?? Promise.resolve(false));
   };
-  const click = async (point: { x: number; y: number }, button: 'left' | 'right') => {
+  const click = (point: { x: number; y: number }, button: 'left' | 'right') => {
     const input = videoPointerClick({ point, frame, button, driving });
     if (input === undefined) return;
-    const delivered = await send(input);
-    const accepted = viewer?.getState();
-    if (
-      delivered &&
-      binding !== undefined &&
-      accepted?.status === 'controlling' &&
-      accepted.host?.binding?.runtimeId === binding.runtimeId &&
-      accepted.host.binding.viewerId === binding.viewerId &&
-      accepted.host.binding.attemptId === binding.attemptId &&
-      accepted.host.grant?.generation === host?.grant?.generation
-    ) {
-      haptic('selection');
-      clickFeedback.set({
-        sequence: ++clickSequence.current,
-        attemptId: binding.attemptId,
-        point: { x: input.x, y: input.y },
-        button,
-      });
-    }
+    send(input).then(
+      (delivered) => {
+        const accepted = viewer?.getState();
+        if (
+          delivered &&
+          binding !== undefined &&
+          accepted?.status === 'controlling' &&
+          accepted.host?.binding?.runtimeId === binding.runtimeId &&
+          accepted.host.binding.viewerId === binding.viewerId &&
+          accepted.host.binding.attemptId === binding.attemptId &&
+          accepted.host.grant?.generation === host?.grant?.generation
+        ) {
+          haptic('selection');
+          clickFeedback.set({
+            sequence: ++clickSequence.current,
+            attemptId: binding.attemptId,
+            point: { x: input.x, y: input.y },
+            button,
+          });
+        }
+      },
+      () => undefined,
+    );
   };
   const scroll = (axis: 'horizontal' | 'vertical', steps: number) =>
     send(videoPointerScroll({ point: cursor.get(), frame, axis, steps, driving }));
@@ -221,6 +244,7 @@ export function LocalComputerScreen({ Legacy }: { Legacy: ComponentType }) {
   const Video = NativeLocalComputerVideo;
   const screenOptions = useMemo<NonNullable<ComponentProps<typeof Stack.Screen>['options']>>(
     () => ({
+      ...statusBarOptions('dark'),
       headerShown: true,
       headerTransparent: true,
       headerStyle: {},
@@ -245,7 +269,7 @@ export function LocalComputerScreen({ Legacy }: { Legacy: ComponentType }) {
     [t, name, status, theme, close],
   );
   if (state.status === 'unsupported') return <Legacy />;
-  return (
+  const videoScreen = (
     <DesignThemeProvider appearance={{ scheme: 'dark' }}>
       <KeyboardAvoidingView
         behavior="padding"
@@ -342,7 +366,7 @@ export function LocalComputerScreen({ Legacy }: { Legacy: ComponentType }) {
             gap: space.x2,
           }}
         >
-          {message || keyboardIncomplete ? (
+          {message || keyboardIncomplete || unlockNotice ? (
             <ScrollView
               keyboardShouldPersistTaps="always"
               style={{ flexShrink: 1, flexGrow: 0 }}
@@ -350,6 +374,7 @@ export function LocalComputerScreen({ Legacy }: { Legacy: ComponentType }) {
             >
               {message ? (
                 <Text
+                  variant="support"
                   testID="computer-video-recovery-message"
                   tone="muted"
                   accessibilityLiveRegion="polite"
@@ -357,8 +382,10 @@ export function LocalComputerScreen({ Legacy }: { Legacy: ComponentType }) {
                   {message}
                 </Text>
               ) : null}
+              {unlockNotice ? <Text accessibilityLiveRegion="polite">{unlockNotice}</Text> : null}
               {keyboardIncomplete ? (
                 <Text
+                  variant="support"
                   tone="muted"
                   accessibilityLiveRegion="polite"
                   testID="computer-video-keyboard-error"
@@ -372,7 +399,7 @@ export function LocalComputerScreen({ Legacy }: { Legacy: ComponentType }) {
             <ComputerPointerControls
               key={`${binding.attemptId}:${host?.grant?.generation}:${driving}`}
               enabled={driving}
-              onClick={(button) => void click(cursor.get(), button)}
+              onClick={(button) => click(cursor.get(), button)}
               onScroll={scroll}
               onMotion={
                 host?.continuousScroll === true
@@ -397,10 +424,19 @@ export function LocalComputerScreen({ Legacy }: { Legacy: ComponentType }) {
               }
             />
           ) : null}
+          {unlock.unlockAllowed ? (
+            <Button
+              label={t.computerUnlockAction}
+              testID="computer-unlock"
+              busy={unlock.busy}
+              onPress={() => void unlock.manual()}
+            />
+          ) : null}
           <ComputerVideoControls
+            {...(unlock.securityAction ? { security: unlock.securityAction } : {})}
             control={{
               label: actions.handBack ? t.computerVideoHandBack : t.computerVideoTakeover,
-              disabled: toggleDisabled,
+              disabled: toggleDisabled || unlock.locked || unlock.busy,
               onPress: () => void (actions.handBack ? viewer?.resume() : viewer?.takeover()),
             }}
             controlling={controlling}
@@ -437,5 +473,11 @@ export function LocalComputerScreen({ Legacy }: { Legacy: ComponentType }) {
         </View>
       </KeyboardAvoidingView>
     </DesignThemeProvider>
+  );
+  return (
+    <>
+      {videoScreen}
+      <ComputerSecurity unlock={unlock} />
+    </>
   );
 }

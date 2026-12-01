@@ -1,9 +1,12 @@
-import { ScrollView, View } from 'react-native';
-import type { PairingFailure } from '../../host/pairing';
-import { useDesignTheme } from '../design/theme';
+import { Fragment } from 'react';
+import type { ConnectionDiagnostic } from '@botharness/host-client/connection-diagnostic';
+import { ConnectionFailureActions } from './connection-failure-actions';
+import { ScrollView } from 'react-native';
+import type { PairingFailure } from '@botharness/host-client/pairing';
 import { space } from '../design/tokens';
 import { useStrings } from '../strings';
 import { SettingsRow, SettingsSection } from './settings-row';
+import { SheetPage } from './sheet-page';
 import { StepBar } from './step-bar';
 import { Text } from './text';
 
@@ -11,6 +14,7 @@ export interface AccountComputerRow {
   id: string;
   name: string;
   detail: string;
+  failure?: ConnectionDiagnostic;
   added: boolean;
   selected: boolean;
   pairing: boolean;
@@ -23,6 +27,12 @@ export interface AccountPanelProps {
   busy: boolean;
   rows: AccountComputerRow[] | undefined;
   error?: string | undefined;
+  failure?: ConnectionDiagnostic | undefined;
+  notice?: string | undefined;
+  managing?: boolean;
+  managementDisabled?: boolean;
+  onManage(): void;
+  onRevoke(id: string): void;
   selectedCount: number;
   onToggle(id: string): void;
   onAdd(): void;
@@ -35,13 +45,26 @@ export type AccountPairResult = PairingFailure | 'added';
 
 export function AccountPanel(props: AccountPanelProps) {
   const t = useStrings();
-  const theme = useDesignTheme();
   const locked = props.loading || props.busy;
   const signedIn = props.email !== null && props.email !== false;
   const act = (action: () => void) => (locked ? undefined : action);
   const status = (row: AccountComputerRow) => (row.pairing ? t.pairAccount.pairing : row.detail);
+  const footer =
+    !props.managing && props.rows?.length ? (
+      <StepBar
+        primary={{
+          testID: 'account-add-selected',
+          label: props.selectedCount
+            ? t.pairAccount.addSelected(props.selectedCount)
+            : t.pairAccount.choose,
+          disabled: props.loading || !props.selectedCount,
+          busy: props.busy,
+          onPress: props.onAdd,
+        }}
+      />
+    ) : undefined;
   return (
-    <View style={{ flex: 1, backgroundColor: theme.layer.canvas.fill }}>
+    <SheetPage safeAreaFooter={footer}>
       <ScrollView
         testID="account-hosts"
         contentInsetAdjustmentBehavior="automatic"
@@ -82,21 +105,45 @@ export function AccountPanel(props: AccountPanelProps) {
         </SettingsSection>
         {signedIn ? (
           <SettingsSection title={t.pairAccount.computers} on="raised">
+            <SettingsRow
+              on="raised"
+              testID="account-manage-computers"
+              title={props.managing ? t.pairAccount.doneManaging : t.pairAccount.manage}
+              tone="accent"
+              onPress={locked || props.pendingDeletion ? undefined : props.onManage}
+            />
             {props.rows?.map((row) => (
-              <SettingsRow
-                key={row.id}
-                on="raised"
-                testID={`account-computer-${row.id}`}
-                title={row.name}
-                detail={status(row)}
-                tone={row.disabled ? 'muted' : 'fg'}
-                selected={row.selected}
-                accessibilityLabel={`${row.name}, ${status(row)}${row.selected ? `, ${t.pairAccount.selected}` : ''}`}
-                control={
-                  row.pairing ? { kind: 'busy' } : row.selected ? { kind: 'check' } : undefined
-                }
-                onPress={row.disabled || locked ? undefined : () => props.onToggle(row.id)}
-              />
+              <Fragment key={row.id}>
+                <SettingsRow
+                  key={row.id}
+                  on="raised"
+                  testID={`account-computer-${row.id}`}
+                  title={row.name}
+                  detail={props.managing ? `${status(row)} · ${t.pairAccount.unlink}` : status(row)}
+                  tone={props.managing ? 'danger' : row.disabled ? 'muted' : 'fg'}
+                  selected={row.selected}
+                  accessibilityLabel={
+                    props.managing
+                      ? `${t.pairAccount.unlinkTitle(row.name)}, ${status(row)}`
+                      : `${row.name}, ${status(row)}${row.selected ? `, ${t.pairAccount.selected}` : ''}`
+                  }
+                  control={
+                    row.pairing ? { kind: 'busy' } : row.selected ? { kind: 'check' } : undefined
+                  }
+                  onPress={
+                    locked || props.pendingDeletion || (props.managing && props.managementDisabled)
+                      ? undefined
+                      : props.managing
+                        ? () => props.onRevoke(row.id)
+                        : row.disabled
+                          ? undefined
+                          : () => props.onToggle(row.id)
+                  }
+                />
+                {row.failure && !row.pairing && !props.managing ? (
+                  <ConnectionFailureActions failure={row.failure} id={row.id} />
+                ) : null}
+              </Fragment>
             ))}
             {props.rows?.length ? null : (
               <SettingsRow
@@ -119,25 +166,18 @@ export function AccountPanel(props: AccountPanelProps) {
             />
           </SettingsSection>
         ) : null}
+        {props.notice ? (
+          <Text accessibilityRole="alert" style={{ paddingHorizontal: space.x5 }}>
+            {props.notice}
+          </Text>
+        ) : null}
+        {props.failure ? <ConnectionFailureActions failure={props.failure} id="account" /> : null}
         {props.error ? (
           <Text accessibilityRole="alert" tone="danger" style={{ paddingHorizontal: space.x5 }}>
             {props.error}
           </Text>
         ) : null}
       </ScrollView>
-      {props.rows?.length ? (
-        <StepBar
-          primary={{
-            testID: 'account-add-selected',
-            label: props.selectedCount
-              ? t.pairAccount.addSelected(props.selectedCount)
-              : t.pairAccount.choose,
-            disabled: props.loading || !props.selectedCount,
-            busy: props.busy,
-            onPress: props.onAdd,
-          }}
-        />
-      ) : null}
-    </View>
+    </SheetPage>
   );
 }

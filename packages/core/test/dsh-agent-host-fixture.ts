@@ -11,6 +11,9 @@ import { createAssistantMessage, type Message, type UserMessage } from '@deepsee
 import type { TurnEndReason } from '@deepseek-ai/dsh-session';
 import type { ToolDefinition, ToolRunContext } from '@deepseek-ai/dsh-tools';
 
+import { executeFixtureNativeTool } from './fixtures/native-tools.js';
+import type { DirectNativeCall } from '../src/runtime/native-agent-compat.js';
+
 import type { PersonaBotRecord } from '../src/bots/persona-bot.js';
 import type { DshAgentHost } from '../src/runtime/dsh-bot-agent-adapter.js';
 
@@ -31,6 +34,7 @@ export interface FakeSession {
 }
 
 export interface FakeAgentHostHooks {
+  restoreSession?(sessionId: string): readonly FakeEvent[];
   sendMessage?: boolean;
   messageChannel?: string;
   assignmentTurnEnd?: TurnEndReason;
@@ -47,7 +51,8 @@ interface FakeScope {
   tools: ToolDefinition[];
   restrictions: Array<{ allow?: readonly string[]; deny?: readonly string[] }>;
   guards: Array<(execution: { name: string }) => string | undefined>;
-  sections: Array<{ name: string; text: string }>;
+  sections: Array<{ name: string; order: number; text: string }>;
+  skillProviders: Array<{ name: string; list(options: { cwd?: string }): Promise<unknown> }>;
   listeners: Map<string, (...args: unknown[]) => unknown>;
 }
 
@@ -114,23 +119,31 @@ export class FakeAgentHost implements DshAgentHost {
   async resume(options: ResumeAgentOptions): Promise<AgentHandle> {
     this.resumeOptions.push(options);
     const sessionId = String(options.resumeSessionId);
-    return this.#start(sessionId, this.#cwdBySession.get(sessionId), options.setup);
+    return this.#start(
+      sessionId,
+      this.#cwdBySession.get(sessionId),
+      options.setup,
+      this.hooks.restoreSession?.(sessionId),
+    );
   }
 
   async #start(
     sessionId: string,
     cwd: string | undefined,
     setup: CreateAgentOptions['setup'] | ResumeAgentOptions['setup'],
+    history: readonly FakeEvent[] = [],
   ): Promise<AgentHandle> {
     const scope: FakeScope = {
       tools: [],
       restrictions: [],
       guards: [],
       sections: [],
+      skillProviders: [],
       listeners: new Map(),
     };
     const messages: Message[] = [];
-    const events: FakeEvent[] = [];
+    const events = [...history];
+    const enabled = new Map<ToolDefinition, () => boolean>();
     const effects = new Set<() => void>();
     const session: FakeSession = {
       id: sessionId,
@@ -153,7 +166,7 @@ export class FakeAgentHost implements DshAgentHost {
     };
     let pending = Promise.resolve();
     let selected: ModelSelection | undefined;
-    let turn = 0;
+    let turn = events.filter((event) => event.type === 'turn/start').length;
     const fakeAgent = {
       id: sessionId,
       session,
@@ -179,7 +192,10 @@ export class FakeAgentHost implements DshAgentHost {
             ? Promise.resolve()
             : this.hooks.onTurn === undefined
               ? this.#drive(scope, messages)
-              : this.hooks.onTurn(session, scope.tools)
+              : this.hooks.onTurn(
+                  session,
+                  scope.tools.filter((tool) => enabled.get(tool)?.() !== false),
+                )
         ).then(() => {
           this.#emit(session, events, {
             type: 'turn/end',
@@ -199,8 +215,17 @@ export class FakeAgentHost implements DshAgentHost {
       },
       whenIdle: () => pending,
     };
+    const skills = {
+      list: async () => [],
+      get: async () => undefined,
+      registerProvider: (create: () => FakeScope['skillProviders'][number]) => {
+        const provider = create();
+        scope.skillProviders.push(provider);
+        return () => void scope.skillProviders.splice(scope.skillProviders.indexOf(provider), 1);
+      },
+    };
     const fakeContext = {
-      get: (_name: string) => undefined,
+      get: (name: string) => (name === 'skills' ? skills : undefined),
       effect: (setup: () => () => void) => {
         const dispose = setup();
         effects.add(dispose);
@@ -213,6 +238,8 @@ export class FakeAgentHost implements DshAgentHost {
         return () => void scope.listeners.delete(event);
       },
       tools: {
+        execute: (input: DirectNativeCall) =>
+          executeFixtureNativeTool(input, scope.tools, scope.guards),
         get: (name: string) => scope.tools.find((tool) => tool.name === name),
         schemas: (viewingAgent: unknown) =>
           viewingAgent === undefined
@@ -236,15 +263,21 @@ export class FakeAgentHost implements DshAgentHost {
           scope.restrictions.push(filter);
           return () => void scope.restrictions.splice(scope.restrictions.indexOf(filter), 1);
         },
-        register: (tool: ToolDefinition) => {
+        register: (tool: ToolDefinition, options?: { when?: () => boolean }) => {
+          if (options?.when) enabled.set(tool, options.when);
           scope.tools.push(tool);
           return () => void scope.tools.splice(scope.tools.indexOf(tool), 1);
         },
       },
       systemPrompt: {
-        section: (section: { name: string; text: string | ((context: object) => string) }) => {
+        section: (section: {
+          name: string;
+          order: number;
+          text: string | ((context: object) => string);
+        }) => {
           const entry = {
             name: section.name,
+            order: section.order,
             get text() {
               return typeof section.text === 'function' ? section.text({}) : section.text;
             },

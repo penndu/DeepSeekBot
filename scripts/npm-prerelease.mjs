@@ -21,6 +21,7 @@ import {
 } from './packaged-profile.mjs';
 import { verifyProviderArchive } from './npm-provider-release.mjs';
 import { cloudflaredPackages, fetchCloudflaredAssets } from './cloudflared-packages.mjs';
+import { directEdgePackages } from './direct-edge-packages.mjs';
 
 export const publishedProductProvider = Object.freeze(
   JSON.parse(readFileSync(new URL('./published-product-provider.json', import.meta.url), 'utf8')),
@@ -34,10 +35,13 @@ export const publicationOrder = [
   '@botharness/browser',
   '@botharness/computer',
   ...cloudflaredPackages.map((entry) => entry.name),
+  ...directEdgePackages.map((entry) => entry.name),
   'deepseekbot',
   '@botharness/tobs',
 ];
-const platformPackages = new Map(cloudflaredPackages.map((entry) => [entry.name, entry]));
+const platformPackages = new Map(
+  [...cloudflaredPackages, ...directEdgePackages].map((entry) => [entry.name, entry]),
+);
 const registry = 'https://registry.npmjs.org';
 const digest = (bytes) => createHash('sha256').update(bytes).digest('hex');
 
@@ -62,7 +66,7 @@ export function readReleaseSourceState(directory) {
       '--porcelain=v1',
       '--untracked-files=all',
     ],
-    { cwd: directory, encoding: 'utf8' },
+    { cwd: directory, encoding: 'utf8', shell: false, windowsHide: true },
   )
     .split('\n')
     .filter(Boolean);
@@ -98,6 +102,8 @@ export function assertCleanReleaseSource(plan) {
 function tarText(directory, artifact, path) {
   return execFileSync('tar', ['-xOf', join(directory, artifact.filename), `package/${path}`], {
     encoding: 'utf8',
+    shell: false,
+    windowsHide: true,
   });
 }
 
@@ -107,7 +113,7 @@ export function checkPackage(manifest, artifact, files, inventory) {
     manifest.name !== artifact.name ||
     manifest.version !== artifact.version ||
     manifest.private ||
-    manifest.license !== (platform ? 'Apache-2.0' : 'MIT')
+    manifest.license !== (platform ? (platform.license ?? 'Apache-2.0') : 'MIT')
   )
     throw new Error(`Invalid public manifest: ${artifact.name}`);
   if (
@@ -117,6 +123,10 @@ export function checkPackage(manifest, artifact, files, inventory) {
       !files.includes(`package/bin/${platform.executable}`))
   )
     throw new Error(`Invalid platform package: ${artifact.name}`);
+  for (const name of Object.keys({ ...manifest.dependencies, ...manifest.optionalDependencies })) {
+    if (name.startsWith('@deepseek-ai/'))
+      throw new Error(`Packed ${artifact.name} would install ${name} into the DSH Profile`);
+  }
   for (const [name, spec] of Object.entries({
     ...manifest.dependencies,
     ...manifest.optionalDependencies,
@@ -196,6 +206,8 @@ export function verifyRelease(directory, expected = {}) {
     if (!artifact) throw new Error(`Missing release artifact: ${name}`);
     const files = execFileSync('tar', ['-tzf', join(directory, artifact.filename)], {
       encoding: 'utf8',
+      shell: false,
+      windowsHide: true,
     })
       .trim()
       .split(/\r?\n/);
@@ -253,13 +265,17 @@ export function verifyPackedCli(
       if (!entry) throw new Error(`Missing CLI package: ${name}`);
       const destination = join(modules, name);
       mkdirSync(destination, { recursive: true });
-      execFileSync('tar', [
-        '-xzf',
-        join(directory, entry.artifact.filename),
-        '-C',
-        destination,
-        '--strip-components=1',
-      ]);
+      execFileSync(
+        'tar',
+        [
+          '-xzf',
+          join(directory, entry.artifact.filename),
+          '-C',
+          destination,
+          '--strip-components=1',
+        ],
+        { shell: false, windowsHide: true },
+      );
     }
     const core = packages.find(({ artifact }) => artifact.name === '@botharness/core');
     for (const name of Object.keys(core.manifest.dependencies ?? {})) {
@@ -287,6 +303,8 @@ export function verifyPackedCli(
         timeout: 15_000,
         maxBuffer: 1024 * 1024,
         stdio: ['ignore', 'pipe', 'pipe'],
+        shell: false,
+        windowsHide: true,
       },
     );
     if (!output.includes('tobs:')) throw new Error('Packed CLI did not return its help');
@@ -304,6 +322,8 @@ export function verifyPackedCli(
         encoding: 'utf8',
         timeout: 15_000,
         stdio: ['ignore', 'pipe', 'pipe'],
+        shell: false,
+        windowsHide: true,
       },
     );
     if (aliasOutput !== output) throw new Error('Tobs CLI differs from the legacy implementation');
@@ -389,7 +409,13 @@ export async function reusePublishedProvider(
   try {
     writeFileSync(temporary, bytes);
     const entry = (path) =>
-      JSON.parse(execFileSync('tar', ['-xOf', temporary, `package/${path}`], { encoding: 'utf8' }));
+      JSON.parse(
+        execFileSync('tar', ['-xOf', temporary, `package/${path}`], {
+          encoding: 'utf8',
+          shell: false,
+          windowsHide: true,
+        }),
+      );
     verifyProviderArchive(
       { bytes, manifest: entry('package.json'), provenance: entry('PROVENANCE.json') },
       plan,
@@ -499,6 +525,8 @@ async function main() {
           sourceSha: execFileSync('git', ['rev-parse', 'HEAD'], {
             cwd: root,
             encoding: 'utf8',
+            shell: false,
+            windowsHide: true,
           }).trim(),
           ...sourceState,
           providerSource: productImProvider.upstream.source,
@@ -564,6 +592,8 @@ async function main() {
           cwd: directory,
           env,
           stdio: ['ignore', 'pipe', 'pipe'],
+          shell: false,
+          windowsHide: true,
         },
       );
       let stdout = '';

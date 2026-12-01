@@ -1,8 +1,6 @@
-import { ActivityInspector } from './activity-inspector';
-import { HostGlyph } from './host-tile';
 import { useIsFocused } from 'expo-router';
 import { ActivitySheetRegistration } from './activity-sheet-root';
-import { DEFAULT_HOST_LOOK, hostColorInk } from '../design/host-look';
+import { DEFAULT_HOST_LOOK } from '@botharness/host-client/ui/design/host-look';
 import { KeyboardAvoidingView } from 'react-native-keyboard-controller';
 import { KeyboardFormScroll } from '../primitives/keyboard-form';
 import { PullToRefresh } from '../primitives/pull-to-refresh';
@@ -19,25 +17,18 @@ import {
 } from 'react';
 import { AccessibilityInfo, Platform, Pressable, View } from 'react-native';
 import Animated, { FadeOut, LinearTransition } from 'react-native-reanimated';
-
-import type { HostClient, RosterBot } from '../../host/client';
-import {
-  INBOX_SECTIONS,
-  observeInbox,
-  type Inbox,
-  type InboxSection,
-  type InboxSnapshot,
-} from '../../host/inbox';
+import type { HostClient, RosterBot } from '@botharness/host-client/client';
+import { observeInbox, type Inbox, type InboxSnapshot } from '@botharness/host-client/inbox';
 import {
   answerQuestion,
   approvalSummaryTool,
   decideApproval,
+  decideConnectorRequest,
   loadApproval,
   loadQuestion,
-  requestRef,
   type DecisionResult,
   type RequestRef,
-} from '../../host/requests';
+} from '@botharness/host-client/requests';
 import {
   activityKey,
   activityBotKey,
@@ -49,55 +40,55 @@ import {
 import {
   attentionItemUnread,
   clearAllAttention,
-  clearAttentionItem,
   markAllAttentionRead,
-  markAttentionItemRead,
-  restoreAttentionItem,
-  SNOOZE_CHOICES,
-  snoozeAttentionItem,
-  snoozeUntil,
-  type SnoozeChoice,
-} from '../../host/attention-actions';
+} from '@botharness/host-client/attention-actions';
 import { useFocusedSnapshot } from '../../host/use-focused-snapshot';
-import { BotAvatar } from '../bot-avatar';
-import { GroupMark } from '../chat/group-mark';
 import { AvatarSlot, CONVERSATION_AVATAR, CONVERSATION_RING } from '../chat/avatar-slot';
 import { shortTime } from '../chat/conversations';
 import { SourceName } from '../chat/source-name';
 import { ApprovalCard } from '../chat/approval-card';
+import { approvalPresetPort } from '../chat/approval-preset-port';
 import { QuestionCard } from '../chat/question-card';
 import { useDesignTheme } from '../design/theme';
 import { spring, springy } from '../design/motion';
-import { chatList, conversationType, radius, space, undoBar } from '../design/tokens';
+import { chatList, conversationType, space, undoBar } from '../design/tokens';
 import { Text } from '../primitives/text';
 import { Notice } from '../request-parts';
 import { useChatHeaderHeight } from '../chat/header-chrome';
 import { Button } from '../primitives/button';
 import { DeferredContent } from '../primitives/deferred-content';
 import { ListSkeleton } from '../primitives/list-skeleton';
-import { confirmDestructive, showActionMenu } from '../primitives/app-dialog';
+import { confirmDestructive } from '../primitives/app-dialog';
 import { SwipeRow, swipeActionProps, type SwipeAction } from '../primitives/swipe-row';
 import { UndoBar, type UndoNotice } from '../primitives/undo-bar';
-import { ArchiveIcon, CheckIcon, ClockIcon, UndoIcon } from './icons';
 import type {
   ActivityManage,
   ActivityManageItem,
   ActivityOptions,
 } from './activity-header-actions';
 import { ActivityToolbar, type ActivityToolbarHandle } from './activity-toolbar';
-import { activityAvatar } from './activity-avatar';
 import { useFloatingTabInset } from './floating-tab-inset';
 import { FixedToolbar } from './fixed-toolbar';
+import { useHideChromeOnScroll } from './tab-chrome';
 import { useStrings } from '../strings';
 import {
   DEFAULT_ACTIVITY,
+  activityQuerySource,
   ActivityFilters,
   ActivityFilterContent,
   type ActivityFilter,
   type ActivitySort,
 } from './activity-filters';
+import { feedRows, type HiddenItems } from './activity-feed-rows';
+import { nativeSessionName, nativeSessionOf, nativeSessionPreview } from './activity-native';
+import { activityItemActions } from './activity-item-actions';
+import { ActivityAvatar, ActivityEnvironment } from './activity-row-marks';
+import { NativeApproval, NativeQuestion } from '../../features/sessions/native-session-input-cards';
+import type { SessionTranscriptItem } from '@botharness/host-client/session-detail';
+export { type HiddenItems, feedRows } from './activity-feed-rows';
 
 const AVATAR = 32;
+const NO_TRANSCRIPT: readonly SessionTranscriptItem[] = [];
 const LOADING: InboxSnapshot = { status: 'loading' };
 const EMPTY_SOURCE = { getSnapshot: () => LOADING, subscribe: () => () => {} };
 const SUMMARY_PREVIEW_LIMIT = 512;
@@ -115,157 +106,14 @@ function summaryPreview(summary: string): string {
     : `${summary.slice(0, SUMMARY_PREVIEW_LIMIT).replace(/[\uD800-\uDBFF]$/, '')}…`;
 }
 
-type FeedRow =
-  | { kind: 'empty'; key: string }
-  | { kind: 'more'; key: string; section: InboxSection }
-  | { kind: 'post'; key: string; item: HumanAttentionItem; ref: RequestRef; section: InboxSection }
-  | {
-      kind: 'row';
-      key: string;
-      item: HumanAttentionItem;
-      settled: boolean;
-      section: InboxSection;
-    };
-
-export type HiddenItems = ReadonlyMap<string, string>;
-
-function setAside(section: ActivityFilter['section']): boolean {
-  return section === 'cleared' || section === 'snoozed';
-}
-
-function decidable(item: HumanAttentionItem): RequestRef | undefined {
-  if (item.kind !== 'user-question' && item.kind !== 'tool-approval') return undefined;
-  return requestRef(item);
-}
-
-function sectionItems(
-  snapshot: Extract<InboxSnapshot, { status: 'ready' }>,
-  section: InboxSection,
-  gone: ReadonlySet<string>,
-  held: readonly HumanAttentionItem[],
-  bot: string | undefined,
-  hidden: HiddenItems,
-): HumanAttentionItem[] {
-  const listed = snapshot.sections[section].filter(
-    (item) =>
-      (section !== 'action' || !gone.has(activityKey(item))) &&
-      hidden.get(activityKey(item)) !== (item.sourceEventId ?? ''),
-  );
-  const items =
-    section === 'action'
-      ? [
-          ...listed,
-          ...held.filter(
-            (kept) =>
-              (bot === undefined || activityBotKey(kept) === bot) &&
-              !listed.some((item) => activityKey(item) === activityKey(kept)),
-          ),
-        ]
-      : listed;
-  return bot === undefined || snapshot.botSlug === bot
-    ? items
-    : items.filter((item) => activityBotKey(item) === bot);
-}
-
-export function feedRows(
-  snapshot: InboxSnapshot,
-  gone: ReadonlySet<string>,
-  held: readonly HumanAttentionItem[],
-  filter: ActivityFilter = DEFAULT_ACTIVITY,
-  search = '',
-  hidden: HiddenItems = new Map(),
-  sort: ActivitySort = 'default',
-): FeedRow[] {
-  if (snapshot.status !== 'ready') return [];
-  const rows: FeedRow[] = [];
-  const aside = setAside(filter.section);
-  for (const section of INBOX_SECTIONS) {
-    if ((filter.section === 'all' || aside) && section === 'handled') continue;
-    if (filter.section !== 'all' && !aside && filter.section !== section) continue;
-    const items = sectionItems(snapshot, section, gone, aside ? [] : held, filter.bot, hidden);
-    if (search.trim() && items.length === 0 && !snapshot.cursors?.[section]) continue;
-    for (const item of items) {
-      const ref = section === 'action' && !aside ? decidable(item) : undefined;
-      rows.push(
-        ref === undefined
-          ? { kind: 'row', key: activityKey(item), item, settled: section === 'handled', section }
-          : { kind: 'post', key: activityKey(item), item, ref, section },
-      );
-    }
-    if (snapshot.cursors?.[section]) rows.push({ kind: 'more', key: `more-${section}`, section });
-  }
-  if (sort !== 'default') {
-    rows.sort((a, b) => {
-      if (a.kind === 'more') return b.kind === 'more' ? 0 : 1;
-      if (b.kind === 'more') return -1;
-      if (a.kind === 'empty' || b.kind === 'empty') return 0;
-      const delta = Date.parse(a.item.createdAt) - Date.parse(b.item.createdAt);
-      return sort === 'oldest' ? delta : -delta;
-    });
-  }
-  if (rows.length === 0 && !search.trim())
-    rows.push({ kind: 'empty', key: `empty-${filter.section}` });
-  return rows;
-}
-
 function minutesSince(at: string, now: number): number {
   return Math.max(0, Math.floor((now - Date.parse(at)) / 60_000));
-}
-
-function ActivityEnvironment({ item }: { item: HumanAttentionItem }) {
-  const theme = useDesignTheme();
-  const source = item.activitySource;
-  if (!source) return null;
-  const look = source.look ?? DEFAULT_HOST_LOOK;
-  return (
-    <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.x1, flexShrink: 1 }}>
-      <View accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
-        <HostGlyph
-          icon={look.icon}
-          size={theme.type.meta.size * theme.fontScale}
-          color={hostColorInk(theme.scheme, theme.color, look.color)}
-        />
-      </View>
-      <Text
-        variant="meta"
-        tone="muted"
-        numberOfLines={theme.largeText ? undefined : 1}
-        style={{ flexShrink: 1 }}
-      >
-        {source.label}
-      </Text>
-    </View>
-  );
-}
-
-function ActivityAvatar({
-  item,
-  bot,
-  size,
-}: {
-  item: HumanAttentionItem;
-  bot: RosterBot | undefined;
-  size: number;
-}) {
-  const corner = size >= CONVERSATION_AVATAR ? radius.md : radius.sm;
-  const avatar = activityAvatar(item, bot);
-  if (avatar.kind === 'bot')
-    return <BotAvatar bot={avatar.bot} size={size} corner={corner} ring={false} />;
-  return (
-    <GroupMark
-      avatar={avatar.kind === 'group' ? avatar.avatar : undefined}
-      initial={avatar.kind === 'initial' ? avatar.initial : '#'}
-      size={size}
-      corner={corner}
-      variant={size >= CONVERSATION_AVATAR ? 'title' : 'body'}
-      strong={false}
-    />
-  );
 }
 
 const Row = memo(function Row({
   item,
   settled,
+  mixed,
   bot,
   now,
   onOpen,
@@ -273,6 +121,7 @@ const Row = memo(function Row({
 }: {
   item: HumanAttentionItem;
   settled: boolean;
+  mixed: boolean;
   bot: RosterBot | undefined;
   now: number;
   onOpen(item: HumanAttentionItem): void;
@@ -281,13 +130,21 @@ const Row = memo(function Row({
   const t = useStrings();
   const theme = useDesignTheme();
   const kind = t.kind[item.kind] ?? t.otherKind;
+  const native = nativeSessionOf(item);
   const localName =
-    item.kind === 'channel-unread'
-      ? (item.channelName ?? t.otherKind)
-      : (bot?.displayName ?? item.botSlug);
+    native !== undefined
+      ? nativeSessionName(native, t)
+      : item.kind === 'channel-unread'
+        ? (item.channelName ?? t.otherKind)
+        : (bot?.displayName ?? item.botSlug);
   const name = item.activitySource ? `${localName} · ${item.activitySource.label}` : localName;
   const summary = summaryPreview(itemSummary(item));
-  const preview = summary.length > 0 ? `${kind} · ${summary}` : kind;
+  const preview =
+    native !== undefined
+      ? nativeSessionPreview(native, summary, t)
+      : summary.length > 0
+        ? `${kind} · ${summary}`
+        : kind;
   const time = shortTime(item.createdAt, new Date(now));
   return (
     <SwipeRow actions={actions} testID={`inbox-swipe-${activityKey(item)}`}>
@@ -296,7 +153,10 @@ const Row = memo(function Row({
         accessibilityLabel={t.openPost(
           kind,
           name,
-          [(item.unreadCount ?? 0) > 0 ? t.unreadCount(item.unreadCount!) : '', summary]
+          [
+            (item.unreadCount ?? 0) > 0 ? t.unreadCount(item.unreadCount!) : '',
+            native !== undefined ? preview : summary,
+          ]
             .filter((part) => part !== '')
             .join(', '),
         )}
@@ -329,13 +189,20 @@ const Row = memo(function Row({
                 item.activitySource ? (item.activitySource.look ?? DEFAULT_HOST_LOOK) : undefined
               }
               sourceLabel={item.activitySource?.label}
+              lines={theme.largeText ? 2 : 1}
+              glyph={mixed && item.activitySource !== undefined}
             />
-            {time === '' ? null : (
+            {time === '' || theme.largeText ? null : (
               <Text variant="meta" tone="subtle" style={{ flexShrink: 0 }}>
                 {time}
               </Text>
             )}
           </View>
+          {theme.largeText && time !== '' ? (
+            <Text variant="meta" tone="subtle">
+              {time}
+            </Text>
+          ) : null}
           <Text
             variant="meta"
             dynamicTypeRamp="subheadline"
@@ -361,10 +228,12 @@ function Post({
   onOpen,
   onSettled,
   actions,
+  decided = false,
 }: {
   client: HostClient;
   item: HumanAttentionItem;
-  requestRef: RequestRef;
+  requestRef: RequestRef | undefined;
+  decided?: boolean;
   bot: RosterBot | undefined;
   now: number;
   onOpen(item: HumanAttentionItem): void;
@@ -373,13 +242,15 @@ function Post({
 }) {
   const t = useStrings();
   const theme = useDesignTheme();
-  const localName = bot?.displayName ?? item.botSlug;
+  const native = nativeSessionOf(item);
+  const localName =
+    native !== undefined ? nativeSessionName(native, t) : (bot?.displayName ?? item.botSlug);
   const name = item.activitySource ? `${localName} · ${item.activitySource.label}` : localName;
   const where =
     item.channelName !== undefined && !item.channelId?.startsWith('dm-')
       ? ` · ${t.inChannel(item.channelName)}`
       : '';
-  const { channelId, messageId, botSlug } = ref;
+  const { channelId, messageId, botSlug } = ref ?? { channelId: '', messageId: '', botSlug: '' };
   const ports = useMemo(() => {
     const stableRef = { channelId, messageId, botSlug };
     const connected = () => {
@@ -389,11 +260,19 @@ function Post({
     return {
       approval: {
         load: () => loadApproval(client, stableRef),
-        decide: (outcome: Parameters<typeof decideApproval>[2]) => {
+        decide: (
+          outcome: Parameters<typeof decideApproval>[2],
+          rule?: Parameters<typeof decideApproval>[4],
+        ) => {
           connected();
-          return decideApproval(client, stableRef, outcome);
+          return decideApproval(client, stableRef, outcome, 'app', rule);
+        },
+        decideConnector: (choice: Parameters<typeof decideConnectorRequest>[2]) => {
+          connected();
+          return decideConnectorRequest(client, stableRef, choice);
         },
       },
+      preset: approvalPresetPort(client, botSlug, false),
       question: {
         load: () => loadQuestion(client, stableRef),
         answer: (answer: Parameters<typeof answerQuestion>[2]) => {
@@ -406,6 +285,10 @@ function Post({
   const settled = (result: DecisionResult) => {
     onSettled(item, result);
   };
+  const nativeSettled = useCallback(
+    (_requestId: string, result: DecisionResult) => onSettled(item, result),
+    [item, onSettled],
+  );
   return (
     <SwipeRow actions={actions} contextMenu={false} testID={`inbox-swipe-${activityKey(item)}`}>
       <View
@@ -442,7 +325,11 @@ function Post({
           >
             <Text strong numberOfLines={theme.largeText ? undefined : 1} style={{ flexShrink: 1 }}>
               {localName}
-              {theme.largeText ? null : <Text tone="muted">{where}</Text>}
+              {theme.largeText ? null : (
+                <Text variant="support" tone="muted">
+                  {where}
+                </Text>
+              )}
             </Text>
             <ActivityEnvironment item={item} />
             {theme.largeText && where !== '' ? (
@@ -455,8 +342,29 @@ function Post({
             </Text>
           </View>
         </Pressable>
-        {item.kind === 'tool-approval' ? (
-          <ApprovalCard port={ports.approval} wide onSettled={settled} />
+        {native?.request !== undefined ? (
+          native.request.kind === 'approval' ? (
+            <NativeApproval
+              client={client}
+              sessionId={native.sessionId}
+              input={native.request}
+              cwd={native.cwd}
+              items={NO_TRANSCRIPT}
+              onSettled={nativeSettled}
+              decided={decided}
+            />
+          ) : (
+            <NativeQuestion
+              client={client}
+              sessionId={native.sessionId}
+              input={native.request}
+              asker={name}
+              onSettled={nativeSettled}
+              decided={decided}
+            />
+          )
+        ) : item.kind === 'tool-approval' ? (
+          <ApprovalCard port={ports.approval} preset={ports.preset} wide onSettled={settled} />
         ) : (
           <QuestionCard port={ports.question} botName={name} wide onSettled={settled} />
         )}
@@ -553,7 +461,9 @@ export const ActivityFeed = memo(function ActivityFeed(props: ActivityFeedProps)
         <DeferredContent fallback={<ListSkeleton />}>
           {props.unavailable ? (
             <View style={{ padding: space.x6 }}>
-              <Text tone="muted">{props.unavailable}</Text>
+              <Text variant="support" tone="muted">
+                {props.unavailable}
+              </Text>
             </View>
           ) : (
             <ActivityPage
@@ -565,6 +475,7 @@ export const ActivityFeed = memo(function ActivityFeed(props: ActivityFeedProps)
               filterBot={filter.bot}
               filterChannel={filter.channel}
               filterUnread={filter.unreadOnly}
+              filterSource={filter.source}
               search={search}
               sort={sort}
               active={focused}
@@ -585,7 +496,8 @@ export const ActivityFeed = memo(function ActivityFeed(props: ActivityFeedProps)
             filter.section !== 'all' ||
             filter.bot !== undefined ||
             filter.channel !== undefined ||
-            filter.unreadOnly === true
+            filter.unreadOnly === true ||
+            filter.source !== undefined
           }
           options={filterOptions}
           onSearch={setSearch}
@@ -606,9 +518,9 @@ export const ActivityFeed = memo(function ActivityFeed(props: ActivityFeedProps)
         }}
       />
       <UndoBar notice={notice} bottom={tabInset} onDone={noticeDone} />
-      {Platform.OS === 'web' ? (
+      {Platform.OS !== 'android' ? (
         <ActivityFilters
-          visible={filtering}
+          visible={filtering && focused}
           {...filterOptions}
           onClose={() => setFiltering(false)}
         />
@@ -637,13 +549,7 @@ export const ActivityFeed = memo(function ActivityFeed(props: ActivityFeedProps)
       {content}
     </>
   ) : (
-    <ActivityInspector
-      visible={filtering && focused}
-      {...filterOptions}
-      onClose={() => setFiltering(false)}
-    >
-      {content}
-    </ActivityInspector>
+    content
   );
 });
 
@@ -661,6 +567,7 @@ const ActivityPage = memo(function ActivityPage({
   filterBot,
   filterChannel,
   filterUnread,
+  filterSource,
   search,
   sort,
   active,
@@ -676,6 +583,7 @@ const ActivityPage = memo(function ActivityPage({
   filterBot: ActivityFilter['bot'];
   filterChannel: ActivityFilter['channel'];
   filterUnread: ActivityFilter['unreadOnly'];
+  filterSource: ActivityFilter['source'];
   search: string;
   sort: ActivitySort;
   active: boolean;
@@ -685,14 +593,16 @@ const ActivityPage = memo(function ActivityPage({
   const t = useStrings();
   const theme = useDesignTheme();
   const bottom = useFloatingTabInset();
+  const hideChrome = useHideChromeOnScroll(!searchFocused && search === '');
   const filter = useMemo<ActivityFilter>(
     () => ({
       section,
       bot: filterBot,
       channel: filterChannel,
       ...(filterUnread === undefined ? {} : { unreadOnly: filterUnread }),
+      ...(filterSource === undefined ? {} : { source: filterSource }),
     }),
-    [section, filterBot, filterChannel, filterUnread],
+    [section, filterBot, filterChannel, filterUnread, filterSource],
   );
   const [refreshing, setRefreshing] = useState(false);
   const [gone, setGone] = useState<ReadonlySet<string>>(() => new Set());
@@ -713,6 +623,7 @@ const ActivityPage = memo(function ActivityPage({
             unreadOnly: filter.unreadOnly,
             search,
             sort,
+            source: activityQuerySource(filter),
           })
         : client === undefined
           ? undefined
@@ -724,8 +635,9 @@ const ActivityPage = memo(function ActivityPage({
               unreadOnly: filter.unreadOnly,
               search,
               sort,
+              source: activityQuerySource(filter),
             }),
-    [sources, client, filter.section, filter.bot, filter.channel, filter.unreadOnly, search, sort],
+    [sources, client, filter, search, sort],
   );
   const settlementScope = useMemo(() => ({}), [hostId, scoped, filter, search, sort, active]);
   const activeSettlementScope = useRef<object | undefined>(undefined);
@@ -745,172 +657,16 @@ const ActivityPage = memo(function ActivityPage({
           sources.some((source) => source.client === item.activitySource?.client),
         );
   const rows = feedRows(visible, gone, retained, filter, search, hidden, sort);
-  const hide = (item: HumanAttentionItem, on: boolean) =>
-    setHidden((current) => {
-      const next = new Map(current);
-      if (on) next.set(activityKey(item), item.sourceEventId ?? '');
-      else if (next.get(activityKey(item)) === (item.sourceEventId ?? ''))
-        next.delete(activityKey(item));
-      return next;
-    });
-  const change = async (
-    item: HumanAttentionItem,
-    apply: () => Promise<void>,
-    message: string,
-    undo?: () => Promise<void>,
-  ) => {
-    hide(item, true);
-    try {
-      if (clientFor(item)?.getSnapshot().connection.status !== 'connected')
-        throw new Error('activity-source-unavailable');
-      await apply();
-      onNotice?.({
-        message,
-        ...(undo === undefined
-          ? {}
-          : {
-              undoLabel: t.activityUndo,
-              undo: () =>
-                void Promise.resolve()
-                  .then(() => {
-                    if (clientFor(item)?.getSnapshot().connection.status !== 'connected')
-                      throw new Error('activity-source-unavailable');
-                    return undo();
-                  })
-                  .catch(() => onNotice?.({ message: t.activityChangeFailed }))
-                  .finally(() => void currentInbox()?.refresh()),
-            }),
-      });
-      await currentInbox()?.refresh();
-    } catch {
-      onNotice?.({ message: t.activityChangeFailed });
-    } finally {
-      hide(item, false);
-    }
-  };
-  const clientFor = (item: HumanAttentionItem) =>
-    sources === undefined
-      ? client
-      : sources.find((source) => source.client === item.activitySource?.client)?.client;
-  const snoozeTo = (item: HumanAttentionItem, choice: SnoozeChoice) => {
-    const client = clientFor(item);
-    if (client === undefined) return;
-    const until = snoozeUntil(choice, new Date());
-    if (until === undefined) return;
-    const time = until.toLocaleString(undefined, {
-      weekday: choice === 'week' ? 'short' : undefined,
-      hour: '2-digit',
-      minute: '2-digit',
-    });
-    void change(
-      item,
-      () => snoozeAttentionItem(client, item, until),
-      t.activitySnoozedNotice(t.activitySnoozeChoice[choice](time)),
-      () => snoozeAttentionItem(client, item, null),
-    );
-  };
-  const actionsFor = (item: HumanAttentionItem, section: InboxSection): SwipeAction[] => {
-    const client = clientFor(item);
-    if (client === undefined || section === 'handled') return [];
-    if (filter.section === 'cleared')
-      return [
-        {
-          key: 'restore',
-          label: t.activityRestore,
-          tone: 'accent',
-          icon: UndoIcon,
-          run: () =>
-            void change(
-              item,
-              () => restoreAttentionItem(client, item),
-              t.activityRestoredNotice,
-              () => clearAttentionItem(client, item),
-            ),
-        },
-      ];
-    if (filter.section === 'snoozed') {
-      const until = item.snoozedUntil === undefined ? undefined : new Date(item.snoozedUntil);
-      return [
-        {
-          key: 'unsnooze',
-          label: t.activityUnsnooze,
-          tone: 'accent',
-          icon: UndoIcon,
-          run: () =>
-            void change(
-              item,
-              () => snoozeAttentionItem(client, item, null),
-              t.activityRestoredNotice,
-              until === undefined || until.getTime() <= Date.now()
-                ? undefined
-                : () => snoozeAttentionItem(client, item, until),
-            ),
-        },
-      ];
-    }
-    const clear: SwipeAction = {
-      key: 'clear',
-      label: t.activityClear,
-      tone: 'accent',
-      icon: ArchiveIcon,
-      run: () =>
-        void change(
-          item,
-          () => clearAttentionItem(client, item),
-          t.activityClearedNotice,
-          () => restoreAttentionItem(client, item),
-        ),
-    };
-    const later: SwipeAction = {
-      key: 'snooze',
-      label: t.activitySnooze,
-      tone: 'neutral',
-      icon: ClockIcon,
-      run: () =>
-        showActionMenu(
-          t.activitySnoozeTitle,
-          SNOOZE_CHOICES.flatMap((choice) => {
-            const until = snoozeUntil(choice, new Date());
-            if (until === undefined) return [];
-            const time = until.toLocaleString(undefined, {
-              weekday: choice === 'week' ? 'short' : undefined,
-              hour: '2-digit',
-              minute: '2-digit',
-            });
-            return [
-              {
-                text: t.activitySnoozeChoice[choice](time),
-                icon: 'clock' as const,
-                onPress: () => snoozeTo(item, choice),
-              },
-            ];
-          }),
-        ),
-    };
-    const read: SwipeAction = {
-      key: 'read',
-      label: t.activityMarkRead,
-      tone: 'accent',
-      icon: CheckIcon,
-      run: () =>
-        void markAttentionItemRead(client, item)
-          .catch(() => onNotice?.({ message: t.activityChangeFailed }))
-          .finally(() => void currentInbox()?.refresh()),
-    };
-    if (section === 'action' && item.kind === 'bot-message-needs-repair') return [clear, later];
-    if (section === 'action')
-      return [
-        {
-          key: 'snooze-tomorrow',
-          label: t.activitySnoozeTomorrow,
-          tone: 'warning',
-          icon: ClockIcon,
-          run: () => snoozeTo(item, 'tomorrow'),
-        },
-        later,
-      ];
-    return attentionItemUnread(item) ? [read, { ...clear, tone: 'neutral' }] : [clear];
-  };
+  const { actionsFor, clientFor } = activityItemActions({
+    setHidden,
+    sources,
+    client,
+    filter,
+    t,
+    onNotice,
+    currentInbox,
+  });
+
   const settled = (item: HumanAttentionItem, result: DecisionResult) => {
     if (activeSettlementScope.current !== settlementScope) return;
     if (result === 'accepted') setGone((current) => new Set(current).add(activityKey(item)));
@@ -931,6 +687,7 @@ const ActivityPage = memo(function ActivityPage({
     ...new Set(
       rows.flatMap((row) =>
         (row.kind === 'row' || row.kind === 'post') &&
+        nativeSessionOf(row.item) === undefined &&
         clearSections.some((section) => section === row.section)
           ? [row.item.kind]
           : [],
@@ -1066,6 +823,7 @@ const ActivityPage = memo(function ActivityPage({
             )}
             keyboardShouldPersistTaps="handled"
             keyboardDismissMode="interactive"
+            onScroll={hideChrome}
             scrollEventThrottle={1}
             style={{
               backgroundColor: theme.color.base,
@@ -1104,7 +862,7 @@ const ActivityPage = memo(function ActivityPage({
                       ) : null}
                     </View>
                     {visible.status === 'ready' && rows.length === 0 && search.trim() ? (
-                      <Text tone="muted" style={{ padding: space.x5 }}>
+                      <Text variant="support" tone="muted" style={{ padding: space.x5 }}>
                         {t.activityNoResults}
                       </Text>
                     ) : null}
@@ -1125,7 +883,11 @@ const ActivityPage = memo(function ActivityPage({
                 );
               if (row.kind === 'empty')
                 return (
-                  <Text tone="muted" style={{ paddingHorizontal: space.x5, paddingTop: space.x6 }}>
+                  <Text
+                    variant="support"
+                    tone="muted"
+                    style={{ paddingHorizontal: space.x5, paddingTop: space.x6 }}
+                  >
                     {row.key === 'empty-action' && filter.bot === undefined
                       ? t.inboxEmpty
                       : t.filterEmpty}
@@ -1137,6 +899,7 @@ const ActivityPage = memo(function ActivityPage({
                   <Row
                     item={row.item}
                     settled={row.settled}
+                    mixed={hostId === 'all'}
                     bot={
                       row.item.activitySource?.roster?.bots.find(
                         (entry) => entry.slug === row.item.botSlug,
@@ -1163,6 +926,7 @@ const ActivityPage = memo(function ActivityPage({
                       onOpen={onOpen}
                       onSettled={settled}
                       actions={actionsFor(row.item, row.section)}
+                      decided={held.some((kept) => activityKey(kept) === row.key)}
                     />
                   )}
                 </Animated.View>

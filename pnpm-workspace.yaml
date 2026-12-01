@@ -1,6 +1,7 @@
 packages:
   - packages/*
   - apps/*
+  - deploy/private-relay
 
 linkWorkspacePackages: true
 
@@ -15,6 +16,9 @@ allowBuilds:
   protobufjs: false
   agent-browser: false
   react-native-enriched-markdown: false
+
+ignoredOptionalDependencies:
+  - '@anthropic-ai/claude-agent-sdk-*'
 
 overrides:
   dockview: 8.4.1
@@ -322,34 +326,34 @@ minimumReleaseAgeExclude:
   - '@botharness/pixel-avatar@0.1.0 || 0.2.0 || 0.3.0 || 0.4.0 || 0.5.0 || 0.6.0 || 0.7.0 || 0.8.0 || 0.9.0 || 0.10.0 || 0.10.1'
   - '@botharness/pixel-banner@0.1.0'
   - '@botharness/pixel-morph@0.1.0 || 0.2.0'
-  - '@expo/cli@57.0.30 || 57.0.31 || 58.1.10 || 58.1.11 || 58.1.12 || 58.1.13 || 58.1.14 || 58.1.15 || 58.1.16 || 58.1.17 || 58.1.18 || 58.1.19'
+  - '@expo/cli@57.0.30 || 57.0.31 || 58.1.10 || 58.1.11 || 58.1.12 || 58.1.13 || 58.1.14 || 58.1.15 || 58.1.16 || 58.1.17 || 58.1.18 || 58.1.19 || 58.1.20 || 58.1.21'
   - '@expo/metro-runtime@57.0.17 || 58.0.15 || 58.0.16 || 58.0.17'
-  - '@expo/prebuild-config@57.0.19 || 58.0.14 || 58.0.15 || 58.0.16 || 58.0.17 || 58.0.18 || 58.0.19'
-  - '@expo/ui@57.0.24 || 57.0.25 || 58.0.20 || 58.0.21 || 58.0.22 || 58.0.23 || 58.0.24 || 58.0.25 || 58.0.26 || 58.0.27'
-  - expo-asset@57.0.20 || 58.0.16 || 58.0.17 || 58.0.18 || 58.0.19 || 58.0.20
-  - expo-constants@57.0.22 || 58.0.13 || 58.0.14 || 58.0.15
-  - expo-linking@57.0.13 || 58.0.14 || 58.0.15 || 58.0.16
-  - expo-modules-autolinking@57.0.16 || 58.0.14 || 58.0.15 || 58.0.16 || 58.0.17
-  - expo-modules-core@57.0.23 || 58.0.21 || 58.0.22 || 58.0.23 || 58.0.24 || 58.0.26 || 58.0.27 || 58.0.28 || 58.0.29 || 58.0.30
-  - expo-notifications@57.0.23 || 58.1.5 || 58.1.6 || 58.1.7 || 58.1.8
-  - expo-router@57.0.27 || 57.0.28 || 58.0.22 || 58.0.23 || 58.0.24 || 58.0.25 || 58.0.26 || 58.0.27 || 58.0.28 || 58.0.29 || 58.0.30
-  - expo@57.0.29 || 57.0.30 || 58.0.13 || 58.0.14 || 58.0.15 || 58.0.16 || 58.0.17 || 58.0.19 || 58.0.20 || 58.0.21 || 58.0.22 || 58.0.23
-  - '@expo/router-server@57.0.13 || 58.0.14 || 58.0.15 || 58.0.16 || 58.0.17 || 58.0.18 || 58.0.19 || 58.0.20 || 58.0.21'
-  - babel-preset-expo@57.0.16 || 58.0.17 || 58.0.18 || 58.0.19 || 58.0.20 || 58.0.21 || 58.0.22 || 58.0.23 || 58.0.24
+  - '@expo/prebuild-config@57.0.19 || 58.0.14 || 58.0.15 || 58.0.16 || 58.0.17 || 58.0.18 || 58.0.19 || 58.0.20'
+  - '@expo/ui@57.0.24 || 57.0.25 || 58.0.20 || 58.0.21 || 58.0.22 || 58.0.23 || 58.0.24 || 58.0.25 || 58.0.26 || 58.0.27 || 58.0.28 || 58.0.29'
+  - expo-asset@57.0.20 || 58.0.16 || 58.0.17 || 58.0.18 || 58.0.19 || 58.0.20 || 58.0.21
+  - expo-constants@57.0.22 || 58.0.13 || 58.0.14 || 58.0.15 || 58.0.16
+  - expo-linking@57.0.13 || 58.0.14 || 58.0.15 || 58.0.16 || 58.0.17
+  - expo-modules-autolinking@57.0.16 || 58.0.14 || 58.0.15 || 58.0.16 || 58.0.17 || 58.1.0
+  - expo-modules-core@57.0.23 || 58.0.21 || 58.0.22 || 58.0.23 || 58.0.24 || 58.0.26 || 58.0.27 || 58.0.28 || 58.0.29 || 58.0.30 || 58.1.0
+  - expo-notifications@57.0.23 || 58.1.5 || 58.1.6 || 58.1.7 || 58.1.8 || 58.1.9
+  - expo-router@57.0.27 || 57.0.28 || 58.0.22 || 58.0.23 || 58.0.24 || 58.0.25 || 58.0.26 || 58.0.27 || 58.0.28 || 58.0.29 || 58.0.30 || 58.0.31 || 58.0.32
+  - expo@57.0.29 || 57.0.30 || 58.0.13 || 58.0.14 || 58.0.15 || 58.0.16 || 58.0.17 || 58.0.19 || 58.0.20 || 58.0.21 || 58.0.22 || 58.0.23 || 58.0.24 || 58.0.25 || 58.0.26
+  - '@expo/router-server@57.0.13 || 58.0.14 || 58.0.15 || 58.0.16 || 58.0.17 || 58.0.18 || 58.0.19 || 58.0.20 || 58.0.21 || 58.0.22 || 58.0.23'
+  - babel-preset-expo@57.0.16 || 58.0.17 || 58.0.18 || 58.0.19 || 58.0.20 || 58.0.21 || 58.0.22 || 58.0.23 || 58.0.24 || 58.0.25 || 58.0.26
   - posthog-react-native@4.81.2
-  - '@expo/metro-config@58.0.14 || 58.0.15 || 58.0.16 || 58.0.17 || 58.0.18 || 58.0.19 || 58.0.20 || 58.0.21'
+  - '@expo/metro-config@58.0.14 || 58.0.15 || 58.0.16 || 58.0.17 || 58.0.18 || 58.0.19 || 58.0.20 || 58.0.21 || 58.0.22 || 58.0.23'
   - '@expo/package-manager@1.14.2'
-  - expo-modules-jsi@58.0.14 || 58.0.15 || 58.0.16 || 58.0.17 || 58.0.19 || 58.0.20 || 58.0.21 || 58.0.22
+  - expo-modules-jsi@58.0.14 || 58.0.15 || 58.0.16 || 58.0.17 || 58.0.19 || 58.0.20 || 58.0.21 || 58.0.22 || 58.0.23
   - expo-application@58.1.2
   - expo-glass-effect@58.0.4 || 58.0.5
-  - expo-haptics@58.0.7
+  - expo-haptics@58.0.7 || 58.0.8
   - expo-image@58.0.15 || 58.0.16 || 58.0.17 || 58.0.18
-  - expo-sharing@58.0.19 || 58.0.20 || 58.0.21 || 58.0.22
+  - expo-sharing@58.0.19 || 58.0.20 || 58.0.21 || 58.0.22 || 58.0.23
   - expo-system-ui@58.0.6 || 58.0.7
   - expo-speech-recognition@58.0.0
   - '@expo/schema-utils@58.0.2 || 58.0.3'
-  - expo-dev-client@58.0.14 || 58.0.15 || 58.0.16 || 58.0.17 || 58.0.18
-  - expo-dev-launcher@58.0.14 || 58.0.15 || 58.0.16 || 58.0.17 || 58.0.18
+  - expo-dev-client@58.0.14 || 58.0.15 || 58.0.16 || 58.0.17 || 58.0.18 || 58.0.19 || 58.0.20 || 58.0.21
+  - expo-dev-launcher@58.0.14 || 58.0.15 || 58.0.16 || 58.0.17 || 58.0.18 || 58.0.19 || 58.0.20 || 58.0.21
   - '@deepseek-ai/dsh-api-remote-access@0.2.2-rc.1'
   - '@deepseek-ai/dsh-client-ui-deepseek-model-label-1017@0.2.2-rc.1'
   - '@deepseek-ai/dsh-client-ui-plugin-market@0.2.2-rc.1'
@@ -378,42 +382,42 @@ minimumReleaseAgeExclude:
   - '@deepseek-ai/dsh-tool-working-directory@0.2.2-rc.1'
   - '@deepseek-ai/dsh-web-deepseek-api@0.2.2-rc.1'
   - '@deepseek-ai/dsh-working-directory@0.2.2-rc.1'
-  - expo-modules-cli@0.3.1 || 0.3.2 || 0.3.3 || 0.4.0
-  - expo-file-system@58.0.10 || 58.0.11 || 58.0.12 || 58.0.13
-  - expo-font@58.0.9 || 58.0.10 || 58.0.11
+  - expo-modules-cli@0.3.1 || 0.3.2 || 0.3.3 || 0.4.0 || 0.5.0
+  - expo-file-system@58.0.10 || 58.0.11 || 58.0.12 || 58.0.13 || 58.0.14
+  - expo-font@58.0.9 || 58.0.10 || 58.0.11 || 58.0.12
   - expo-camera@58.0.11 || 58.0.12 || 58.0.13 || 58.0.14
   - expo-image-manipulator@58.0.15 || 58.0.16
   - 'expo-clipboard@58.0.4'
-  - 'expo-status-bar@58.0.4'
-  - '@expo/config@58.0.7 || 58.0.8 || 58.0.9 || 58.0.10 || 58.0.11'
+  - expo-status-bar@58.0.4 || 58.0.5
+  - '@expo/config@58.0.7 || 58.0.8 || 58.0.9 || 58.0.10 || 58.0.11 || 58.0.12'
   - expo-modules-macros@0.22.0 || 0.27.1
-  - '@expo/config-plugins@58.0.10 || 58.0.11 || 58.0.12'
-  - '@expo/env@2.5.3 || 2.5.4'
-  - '@expo/fingerprint@0.21.6 || 0.21.7 || 0.21.8 || 0.21.9'
-  - '@expo/inline-modules@0.2.7 || 0.2.8 || 0.2.9'
-  - '@expo/local-build-cache-provider@58.0.7 || 58.0.8 || 58.0.9 || 58.0.10 || 58.0.11'
+  - '@expo/config-plugins@58.0.10 || 58.0.11 || 58.0.12 || 58.0.13'
+  - '@expo/env@2.5.3 || 2.5.4 || 2.6.0'
+  - '@expo/fingerprint@0.21.6 || 0.21.7 || 0.21.8 || 0.21.9 || 0.21.10'
+  - '@expo/inline-modules@0.2.7 || 0.2.8 || 0.2.9 || 0.2.10'
+  - '@expo/local-build-cache-provider@58.0.7 || 58.0.8 || 58.0.9 || 58.0.10 || 58.0.11 || 58.0.12'
   - '@expo/log-box@58.0.13 || 58.0.14 || 58.0.15'
-  - '@noxcturnal/noxcturnal-darwin-arm64@0.1.8 || 0.1.11'
-  - '@noxcturnal/noxcturnal-darwin-x64@0.1.8 || 0.1.11'
-  - '@noxcturnal/noxcturnal-linux-arm64-gnu@0.1.8 || 0.1.11'
-  - '@noxcturnal/noxcturnal-linux-arm64-musl@0.1.8 || 0.1.11'
-  - '@noxcturnal/noxcturnal-linux-x64-gnu@0.1.8 || 0.1.11'
-  - '@noxcturnal/noxcturnal-linux-x64-musl@0.1.8 || 0.1.11'
-  - '@noxcturnal/noxcturnal-win32-arm64-msvc@0.1.8 || 0.1.11'
-  - '@noxcturnal/noxcturnal-win32-x64-msvc@0.1.8 || 0.1.11'
-  - noxcturnal@0.1.8 || 0.1.11
-  - expo-splash-screen@58.0.11 || 58.0.12 || 58.0.13
-  - expo-server@58.0.6
+  - '@noxcturnal/noxcturnal-darwin-arm64@0.1.8 || 0.1.11 || 0.1.14'
+  - '@noxcturnal/noxcturnal-darwin-x64@0.1.8 || 0.1.11 || 0.1.14'
+  - '@noxcturnal/noxcturnal-linux-arm64-gnu@0.1.8 || 0.1.11 || 0.1.14'
+  - '@noxcturnal/noxcturnal-linux-arm64-musl@0.1.8 || 0.1.11 || 0.1.14'
+  - '@noxcturnal/noxcturnal-linux-x64-gnu@0.1.8 || 0.1.11 || 0.1.14'
+  - '@noxcturnal/noxcturnal-linux-x64-musl@0.1.8 || 0.1.11 || 0.1.14'
+  - '@noxcturnal/noxcturnal-win32-arm64-msvc@0.1.8 || 0.1.11 || 0.1.14'
+  - '@noxcturnal/noxcturnal-win32-x64-msvc@0.1.8 || 0.1.11 || 0.1.14'
+  - noxcturnal@0.1.8 || 0.1.11 || 0.1.14
+  - expo-splash-screen@58.0.11 || 58.0.12 || 58.0.13 || 58.0.14
+  - expo-server@58.0.6 || 58.1.0
   - '@deepseek-ai/dsh-client-ui-entry-customization@0.2.2-rc.1'
-  - expo-dev-menu@58.0.12
-  - expo-web-browser@58.0.7
-  - expo-widgets@58.0.24 || 58.0.25 || 58.0.26 || 58.0.27
-  - '@expo/image-utils@0.12.6'
+  - expo-dev-menu@58.0.12 || 58.0.13
+  - expo-web-browser@58.0.7 || 58.0.8 || 58.1.0
+  - expo-widgets@58.0.24 || 58.0.25 || 58.0.26 || 58.0.27 || 58.0.28 || 58.0.29
+  - '@expo/image-utils@0.12.6 || 0.12.7'
   - '@expo/modules-macros-linux-arm64@0.27.1'
   - '@expo/modules-macros-linux-x64@0.27.1'
   - '@expo/modules-macros-win32-arm64@0.27.1'
   - '@expo/modules-macros-win32-x64@0.27.1'
-  - '@expo/require-utils@58.0.5'
+  - '@expo/require-utils@58.0.5 || 58.0.6'
   - react-native-safe-area-context@5.11.1
   - '@deepseek-ai/cordis-plugin-group@1.1.0'
   - '@deepseek-ai/cordis-plugin-include@1.1.0'
@@ -447,10 +451,24 @@ minimumReleaseAgeExclude:
   - '@deepseek-ai/dsh-tool-executor-native@0.2.2-rc.1'
   - '@deepseek-ai/dsh-tool-executor-ptc@0.2.2-rc.1'
   - '@deepseek-ai/schemastery@3.19.0'
+  - '@expo/metro-file-map@58.0.6'
+  - '@expo/plist@0.10.2'
+  - expo-audio@58.0.12
+  - expo-background-task@58.0.13
+  - expo-battery@58.0.4
+  - expo-crypto@58.0.8
+  - expo-dev-menu-interface@58.0.2
+  - expo-document-picker@58.0.5
+  - expo-keep-awake@58.0.4
+  - expo-secure-store@58.0.3
+  - expo-sqlite@58.0.16 || 58.0.17 || 58.0.18
+  - expo-symbols@58.0.5
+  - expo-task-manager@58.0.14
 
 patchedDependencies:
-  '@react-native-masked-view/masked-view@0.3.2': patches/@react-native-masked-view__masked-view@0.3.2.patch
-  expo@58.0.23: patches/expo@58.0.23.patch
+  '@deepseek-ai/dsh-agent-loop@0.2.2-rc.1': patches/@deepseek-ai__dsh-agent-loop@0.2.2-rc.1.patch
+  '@deepseek-ai/dsh-file-reference-local@0.2.2-rc.1': patches/@deepseek-ai__dsh-file-reference-local@0.2.2-rc.1.patch
+  expo@58.0.26: patches/expo@58.0.26.patch
   react-native-collapsible-tab-view@8.0.1: patches/react-native-collapsible-tab-view@8.0.1.patch
   '@deepseek-ai/dsh-tool-fs@0.2.2-rc.1': patches/@deepseek-ai__dsh-tool-fs@0.2.2-rc.1.patch
   '@deepseek-ai/dsh-llm-pi-ai@0.2.2-rc.1': patches/@deepseek-ai__dsh-llm-pi-ai@0.2.2-rc.1.patch
@@ -458,5 +476,9 @@ patchedDependencies:
   expo-quick-actions@6.0.2: patches/expo-quick-actions@6.0.2.patch
   react-native-view-shot@6.1.1: patches/react-native-view-shot@6.1.1.patch
   react-native-pager-view@9.0.7: patches/react-native-pager-view@9.0.7.patch
-  expo-router@58.0.30: patches/expo-router@58.0.30.patch
+  expo-router@58.0.32: patches/expo-router@58.0.32.patch
   react-native@0.88.1: patches/react-native@0.88.1.patch
+  react-native-enriched-markdown@1.1.1: patches/react-native-enriched-markdown@1.1.1.patch
+  expo-dev-launcher@58.0.21: patches/expo-dev-launcher@58.0.21.patch
+  react-native-screens@4.30.1: patches/react-native-screens@4.30.1.patch
+  react-native-keyboard-controller@1.22.7: patches/react-native-keyboard-controller@1.22.7.patch

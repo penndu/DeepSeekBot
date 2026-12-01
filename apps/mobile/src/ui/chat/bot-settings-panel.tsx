@@ -3,11 +3,12 @@ import { useProfileFocusEffect } from './profile-visibility';
 import { useMemo, useCallback, useRef, useState, type ReactNode } from 'react';
 import { Platform, View } from 'react-native';
 
-import { botSettings, errorText } from '../../host/bot-settings';
+import { botSettings, errorText } from '@botharness/host-client/bot-settings';
 import { dmChannel } from '../../host/bot-profile';
 import { renameBot } from '../../host/bot-name';
-import type { HostClient, RosterBot } from '../../host/client';
+import type { HostClient, RosterBot } from '@botharness/host-client/client';
 import { useHostSession } from '../../host/host-session';
+import { marketplaceAvatarsAvailable } from '../../marketplace/available';
 import { useDesignTheme } from '../design/theme';
 import { edge, space } from '../design/tokens';
 import { SettingsRow, SettingsSection } from '../primitives/settings-row';
@@ -17,8 +18,17 @@ import { useComposerContext } from './composer-context';
 import { modelLabel } from './composer-labels';
 import { DmActivitySettings } from './dm-activity-settings';
 import { BotNameSetting } from './bot-name-setting';
+import { BotConnectorSettings } from './bot-connector-settings';
 
-export function BotSettingsPanel({ client, bot }: { client: HostClient; bot: RosterBot }) {
+export function BotSettingsPanel({
+  client,
+  bot,
+  onRename,
+}: {
+  client: HostClient;
+  bot: RosterBot;
+  onRename?: (() => void) | undefined;
+}) {
   const t = useStrings();
   const theme = useDesignTheme();
   const { saved } = useHostSession();
@@ -73,6 +83,7 @@ export function BotSettingsPanel({ client, bot }: { client: HostClient; bot: Ros
             on="raised"
             icon="account"
             name={bot.displayName}
+            onOpen={onRename}
             onSave={(name) => renameBot(client, bot.slug, name)}
           />,
           true,
@@ -125,11 +136,29 @@ export function BotSettingsPanel({ client, bot }: { client: HostClient; bot: Ros
                 }
               />,
             )}
+        {marketplaceAvatarsAvailable &&
+        saved &&
+        saved.member === undefined &&
+        (bot.avatarUrl || bot.appearance) ? (
+          <SettingsRow
+            title={t.marketplaceAvatars.fromBot}
+            testID="marketplace-avatar-publish-from-bot"
+            onPress={() =>
+              router.push({
+                pathname: '/marketplace-avatar-editor',
+                params: { hostId: saved.hostId, bot: bot.slug },
+              })
+            }
+          />
+        ) : null}
       </SettingsSection>
       {backgroundError === undefined ? null : (
         <Text accessibilityRole="alert" tone="danger">
           {backgroundError}
         </Text>
+      )}
+      {saved == null || saved.member !== undefined ? null : (
+        <BotConnectorSettings client={client} botSlug={bot.slug} on="raised" />
       )}
       {saved == null ? null : (
         <DmActivitySettings

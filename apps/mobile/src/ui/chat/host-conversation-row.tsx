@@ -1,7 +1,8 @@
+import { canDisbandGroup } from '../../host/group-channel';
 import { useHostLook } from '../../host/native-host-look';
 import type { DeletionTarget } from '../../host/deletion';
 import { ManagedConversationRow } from './managed-conversation-row';
-import { shownHostName } from '../design/host-look';
+import { shownHostName } from '@botharness/host-client/ui/design/host-look';
 import type { EnvironmentChatRow as Row } from './environment-chat-list';
 
 export function HostRow({
@@ -27,6 +28,7 @@ export function HostRow({
       look={look}
       {...(showSourceLabel ? { sourceLabel: shownHostName(look, saved.hostName) } : {})}
       arrangement={snapshot.roster?.arrangement}
+      canDisband={canDisbandGroup(saved)}
       onDelete={onDelete}
       onError={onError}
     />

@@ -1,0 +1,597 @@
+{
+  "packages/client/src/client/activity-center-view.tsx": {
+    "rawControl": 1
+  },
+  "packages/client/src/client/activity-inbox-menu.tsx": {
+    "rawControl": 3
+  },
+  "packages/client/src/client/activity-inbox-styles.ts": {
+    "legacyCss": 41
+  },
+  "packages/client/src/client/activity-list-controls.tsx": {
+    "rawControl": 1
+  },
+  "packages/client/src/client/activity-list-detail-controls.tsx": {
+    "rawControl": 2
+  },
+  "packages/client/src/client/anchored-panel.ts": {
+    "dshImport": 1
+  },
+  "packages/client/src/client/appearance-scope.ts": {
+    "legacyCss": 8
+  },
+  "packages/client/src/client/approval-template-entry.tsx": {
+    "rawControl": 1
+  },
+  "packages/client/src/client/assignment-work.tsx": {
+    "lineBorder": 3
+  },
+  "packages/client/src/client/behavior-permission-settings.tsx": {
+    "rawControl": 1
+  },
+  "packages/client/src/client/bot-channel-post-line.tsx": {
+    "rawControl": 1
+  },
+  "packages/client/src/client/bot-create-source.tsx": {
+    "rawControl": 1
+  },
+  "packages/client/src/client/bot-inbox-dialog.tsx": {
+    "rawControl": 1
+  },
+  "packages/client/src/client/bot-intro.tsx": {
+    "rawControl": 5,
+    "lineBorder": 2
+  },
+  "packages/client/src/client/bot-mode-setting-rows.tsx": {
+    "dshImport": 1
+  },
+  "packages/client/src/client/bot-prompt-viewer.tsx": {
+    "rawControl": 1,
+    "lineBorder": 1
+  },
+  "packages/client/src/client/bot-session-folders.tsx": {
+    "dshImport": 1,
+    "rawControl": 1
+  },
+  "packages/client/src/client/bot-settings-sections.tsx": {
+    "dshImport": 1
+  },
+  "packages/client/src/client/bot-sidebar.tsx": {
+    "rawControl": 5,
+    "legacyCss": 1
+  },
+  "packages/client/src/client/bot-skills-card.tsx": {
+    "rawControl": 1
+  },
+  "packages/client/src/client/bot-zip.tsx": {
+    "rawControl": 2,
+    "lineBorder": 1
+  },
+  "packages/client/src/client/bridge-file.tsx": {
+    "rawControl": 3
+  },
+  "packages/client/src/client/bridge-image.tsx": {
+    "rawControl": 2
+  },
+  "packages/client/src/client/bridge-source-author.tsx": {
+    "rawControl": 1
+  },
+  "packages/client/src/client/bug-report-annotate-dialog.tsx": {
+    "rawControl": 2,
+    "literalColor": 1,
+    "lineBorder": 2
+  },
+  "packages/client/src/client/bug-report-dialog.tsx": {
+    "rawControl": 6,
+    "lineBorder": 1
+  },
+  "packages/client/src/client/bug-report-dock.tsx": {
+    "rawControl": 2,
+    "literalColor": 1,
+    "lineBorder": 1
+  },
+  "packages/client/src/client/call-rail-button.tsx": {
+    "rawControl": 1
+  },
+  "packages/client/src/client/call-styles.ts": {
+    "legacyCss": 43,
+    "lineBorder": 4
+  },
+  "packages/client/src/client/channel-activity-view.tsx": {
+    "rawControl": 2
+  },
+  "packages/client/src/client/channel-delivery-receipt.tsx": {
+    "rawControl": 2,
+    "inlineStyle": 1
+  },
+  "packages/client/src/client/channel-dock-styles.ts": {
+    "legacyCss": 20,
+    "lineBorder": 2
+  },
+  "packages/client/src/client/channel-dock/dock-context.tsx": {
+    "rawControl": 1
+  },
+  "packages/client/src/client/channel-history.tsx": {
+    "rawControl": 1,
+    "lineBorder": 1
+  },
+  "packages/client/src/client/channel-sidebar-settings.tsx": {
+    "rawControl": 2
+  },
+  "packages/client/src/client/channel-sidebar-tabs.tsx": {
+    "rawControl": 2,
+    "literalColor": 1,
+    "lineBorder": 1
+  },
+  "packages/client/src/client/channel-sidebar-view.tsx": {
+    "rawControl": 2
+  },
+  "packages/client/src/client/combobox.tsx": {
+    "dshImport": 1,
+    "rawControl": 2,
+    "legacyCss": 16,
+    "lineBorder": 1
+  },
+  "packages/client/src/client/compaction-threshold-setting.tsx": {
+    "dshImport": 1
+  },
+  "packages/client/src/client/companion-requests-view.tsx": {
+    "rawControl": 2
+  },
+  "packages/client/src/client/companion-surface.ts": {
+    "lineBorder": 1
+  },
+  "packages/client/src/client/composer-context-styles.ts": {
+    "legacyCss": 43,
+    "lineBorder": 5
+  },
+  "packages/client/src/client/connect-account-hosts.tsx": {
+    "dshImport": 1
+  },
+  "packages/client/src/client/connect-health-card.tsx": {
+    "dshImport": 1
+  },
+  "packages/client/src/client/connect-panel.tsx": {
+    "dshImport": 1
+  },
+  "packages/client/src/client/connect-sign-in-block.tsx": {
+    "dshImport": 1
+  },
+  "packages/client/src/client/connection-progress-log.tsx": {
+    "dshImport": 1
+  },
+  "packages/client/src/client/conversation-search.tsx": {
+    "rawControl": 1,
+    "literalColor": 1,
+    "lineBorder": 2
+  },
+  "packages/client/src/client/custom-part-editor.tsx": {
+    "rawControl": 4
+  },
+  "packages/client/src/client/diagnostic-bundle.tsx": {
+    "rawControl": 1
+  },
+  "packages/client/src/client/diagnostic-logs-dialog.tsx": {
+    "lineBorder": 1
+  },
+  "packages/client/src/client/dm-call.tsx": {
+    "rawControl": 3
+  },
+  "packages/client/src/client/dm-composer-usage.tsx": {
+    "rawControl": 1
+  },
+  "packages/client/src/client/dsh-bot-settings-item.tsx": {
+    "dshImport": 1
+  },
+  "packages/client/src/client/environment-panel.tsx": {
+    "rawControl": 2
+  },
+  "packages/client/src/client/features/activity/activity-list-view.tsx": {
+    "rawControl": 4
+  },
+  "packages/client/src/client/features/activity/activity-panel-styles.ts": {
+    "legacyCss": 36,
+    "lineBorder": 5
+  },
+  "packages/client/src/client/features/activity/styles.ts": {
+    "legacyCss": 131,
+    "lineBorder": 9
+  },
+  "packages/client/src/client/features/appearance/styles.ts": {
+    "legacyCss": 26,
+    "lineBorder": 1
+  },
+  "packages/client/src/client/features/appearance/window-companion-view.tsx": {
+    "rawControl": 5,
+    "inlineStyle": 1,
+    "lineBorder": 2
+  },
+  "packages/client/src/client/features/assignments/styles.ts": {
+    "legacyCss": 1
+  },
+  "packages/client/src/client/features/avatars/avatar-appearance-editor.tsx": {
+    "rawControl": 10
+  },
+  "packages/client/src/client/features/avatars/avatar-editor-options.tsx": {
+    "rawControl": 1
+  },
+  "packages/client/src/client/features/avatars/editor-styles.ts": {
+    "legacyCss": 25,
+    "lineBorder": 9
+  },
+  "packages/client/src/client/features/avatars/styles.ts": {
+    "legacyCss": 46,
+    "lineBorder": 3
+  },
+  "packages/client/src/client/features/channel-files/styles.ts": {
+    "legacyCss": 63
+  },
+  "packages/client/src/client/features/channels/action-card-styles.ts": {
+    "legacyCss": 2
+  },
+  "packages/client/src/client/features/channels/bot-inbox-entry.tsx": {
+    "rawControl": 1,
+    "lineBorder": 1
+  },
+  "packages/client/src/client/features/channels/channel-composer.tsx": {
+    "rawControl": 1
+  },
+  "packages/client/src/client/features/channels/channel-message-body.tsx": {
+    "dshImport": 1,
+    "rawControl": 2
+  },
+  "packages/client/src/client/features/channels/channel-sidebar-builtins.tsx": {
+    "rawControl": 1
+  },
+  "packages/client/src/client/features/channels/composer-attachments.tsx": {
+    "dshImport": 1,
+    "rawControl": 6
+  },
+  "packages/client/src/client/features/channels/composer-mention-options.tsx": {
+    "rawControl": 3
+  },
+  "packages/client/src/client/features/channels/conversation-composer-styles.ts": {
+    "legacyCss": 27,
+    "lineBorder": 4
+  },
+  "packages/client/src/client/features/channels/conversation-header-styles.ts": {
+    "legacyCss": 8,
+    "lineBorder": 1
+  },
+  "packages/client/src/client/features/channels/conversation-pane.tsx": {
+    "rawControl": 1
+  },
+  "packages/client/src/client/features/channels/conversation-shell.tsx": {
+    "rawControl": 3
+  },
+  "packages/client/src/client/features/channels/conversation-timeline.tsx": {
+    "rawControl": 4
+  },
+  "packages/client/src/client/features/channels/message-timeline-styles.ts": {
+    "legacyCss": 58,
+    "lineBorder": 2
+  },
+  "packages/client/src/client/features/channels/roster-styles.ts": {
+    "legacyCss": 19,
+    "lineBorder": 1
+  },
+  "packages/client/src/client/features/channels/sidebar-settings-styles.ts": {
+    "legacyCss": 45,
+    "lineBorder": 2
+  },
+  "packages/client/src/client/features/channels/styles.ts": {
+    "legacyCss": 152,
+    "lineBorder": 2
+  },
+  "packages/client/src/client/features/channels/timeline-styles.ts": {
+    "legacyCss": 65
+  },
+  "packages/client/src/client/features/interface-controls/card-list-styles.ts": {
+    "legacyCss": 7
+  },
+  "packages/client/src/client/features/interface-controls/loading-styles.ts": {
+    "legacyCss": 4
+  },
+  "packages/client/src/client/features/marketplace/catalog-styles.ts": {
+    "legacyCss": 25,
+    "lineBorder": 3
+  },
+  "packages/client/src/client/features/marketplace/styles.ts": {
+    "legacyCss": 122,
+    "lineBorder": 3
+  },
+  "packages/client/src/client/features/memory/conversation-memory-styles.ts": {
+    "legacyCss": 42,
+    "lineBorder": 5
+  },
+  "packages/client/src/client/features/memory/styles.ts": {
+    "legacyCss": 155,
+    "lineBorder": 5
+  },
+  "packages/client/src/client/features/messaging/administration-styles.ts": {
+    "legacyCss": 37
+  },
+  "packages/client/src/client/features/messaging/styles.ts": {
+    "legacyCss": 93,
+    "lineBorder": 10
+  },
+  "packages/client/src/client/features/models/styles.ts": {
+    "legacyCss": 14
+  },
+  "packages/client/src/client/features/personabots/styles.ts": {
+    "legacyCss": 55,
+    "lineBorder": 1
+  },
+  "packages/client/src/client/features/private-input/styles.ts": {
+    "legacyCss": 1
+  },
+  "packages/client/src/client/features/release/release-notice-styles.ts": {
+    "legacyCss": 7,
+    "lineBorder": 2
+  },
+  "packages/client/src/client/features/release/styles.ts": {
+    "legacyCss": 16,
+    "lineBorder": 1
+  },
+  "packages/client/src/client/features/schedules/schedules-entry.tsx": {
+    "rawControl": 2,
+    "lineBorder": 2
+  },
+  "packages/client/src/client/features/schedules/styles.ts": {
+    "legacyCss": 5
+  },
+  "packages/client/src/client/features/sessions/styles.ts": {
+    "legacyCss": 10
+  },
+  "packages/client/src/client/features/skills/styles.ts": {
+    "legacyCss": 13
+  },
+  "packages/client/src/client/features/usage/profile-usage-styles.ts": {
+    "legacyCss": 10,
+    "lineBorder": 2
+  },
+  "packages/client/src/client/features/usage/styles.ts": {
+    "legacyCss": 91,
+    "lineBorder": 3
+  },
+  "packages/client/src/client/features/workspaces/styles.ts": {
+    "legacyCss": 16,
+    "lineBorder": 2
+  },
+  "packages/client/src/client/generated-files-styles.ts": {
+    "legacyCss": 19
+  },
+  "packages/client/src/client/genui-report.tsx": {
+    "rawControl": 2,
+    "lineBorder": 1
+  },
+  "packages/client/src/client/group-channel-header.tsx": {
+    "rawControl": 2
+  },
+  "packages/client/src/client/group-management-settings.tsx": {
+    "rawControl": 1
+  },
+  "packages/client/src/client/group-member-controls.tsx": {
+    "rawControl": 6,
+    "lineBorder": 1
+  },
+  "packages/client/src/client/header-session-stop.tsx": {
+    "rawControl": 4,
+    "literalColor": 1,
+    "lineBorder": 1
+  },
+  "packages/client/src/client/host-file-menu.tsx": {
+    "dshImport": 1,
+    "rawControl": 3
+  },
+  "packages/client/src/client/idle-compaction-setting.tsx": {
+    "dshImport": 1
+  },
+  "packages/client/src/client/internal-tour-styles.ts": {
+    "legacyCss": 13,
+    "lineBorder": 2
+  },
+  "packages/client/src/client/labels.ts": {
+    "dshImport": 1
+  },
+  "packages/client/src/client/lan-bot-settings.tsx": {
+    "dshImport": 1
+  },
+  "packages/client/src/client/locale.ts": {
+    "dshImport": 1
+  },
+  "packages/client/src/client/market-digest.tsx": {
+    "rawControl": 3
+  },
+  "packages/client/src/client/market-files.tsx": {
+    "rawControl": 1
+  },
+  "packages/client/src/client/market-page.tsx": {
+    "lineBorder": 2
+  },
+  "packages/client/src/client/market-rankings.tsx": {
+    "rawControl": 4
+  },
+  "packages/client/src/client/marketplace.tsx": {
+    "dshImport": 1,
+    "rawControl": 3
+  },
+  "packages/client/src/client/memory-commit-line.tsx": {
+    "rawControl": 1
+  },
+  "packages/client/src/client/memory-entry.tsx": {
+    "rawControl": 5
+  },
+  "packages/client/src/client/memory-file-tree.tsx": {
+    "rawControl": 2,
+    "lineBorder": 1
+  },
+  "packages/client/src/client/memory-image-view.tsx": {
+    "rawControl": 1
+  },
+  "packages/client/src/client/memory-load-feedback.tsx": {
+    "rawControl": 1
+  },
+  "packages/client/src/client/memory-markdown-view.tsx": {
+    "rawControl": 4
+  },
+  "packages/client/src/client/memory-reader-parts.tsx": {
+    "rawControl": 2
+  },
+  "packages/client/src/client/memory-recovery.tsx": {
+    "rawControl": 1
+  },
+  "packages/client/src/client/memory-working-groups.tsx": {
+    "rawControl": 2
+  },
+  "packages/client/src/client/message-album.tsx": {
+    "rawControl": 2
+  },
+  "packages/client/src/client/message-attachment.tsx": {
+    "dshImport": 1,
+    "rawControl": 4
+  },
+  "packages/client/src/client/message-audio.tsx": {
+    "rawControl": 1
+  },
+  "packages/client/src/client/message-bot-dialog.tsx": {
+    "rawControl": 1
+  },
+  "packages/client/src/client/message-fold.tsx": {
+    "rawControl": 1
+  },
+  "packages/client/src/client/message-image-gallery.tsx": {
+    "rawControl": 3,
+    "literalColor": 5,
+    "lineBorder": 1
+  },
+  "packages/client/src/client/message-person-dialog.tsx": {
+    "rawControl": 1
+  },
+  "packages/client/src/client/message-reactions.tsx": {
+    "rawControl": 2,
+    "literalColor": 2,
+    "inlineStyle": 1,
+    "lineBorder": 1
+  },
+  "packages/client/src/client/message-snapshot.ts": {
+    "legacyCss": 1
+  },
+  "packages/client/src/client/messaging-help.tsx": {
+    "rawControl": 1
+  },
+  "packages/client/src/client/mobile-apps-styles.ts": {
+    "legacyCss": 21,
+    "lineBorder": 3
+  },
+  "packages/client/src/client/mobile-bot-styles.ts": {
+    "legacyCss": 10
+  },
+  "packages/client/src/client/model-preset-profile.tsx": {
+    "lineBorder": 1
+  },
+  "packages/client/src/client/model-usage-breakdown.tsx": {
+    "rawControl": 4
+  },
+  "packages/client/src/client/name-input.tsx": {
+    "rawControl": 1
+  },
+  "packages/client/src/client/onboarding-checklist-view.tsx": {
+    "rawControl": 3
+  },
+  "packages/client/src/client/overview-memory-view.tsx": {
+    "rawControl": 3
+  },
+  "packages/client/src/client/overview-usage-view.tsx": {
+    "rawControl": 3
+  },
+  "packages/client/src/client/paired-devices.tsx": {
+    "dshImport": 1
+  },
+  "packages/client/src/client/pairing-table.tsx": {
+    "rawControl": 2
+  },
+  "packages/client/src/client/panel-menu.tsx": {
+    "lineBorder": 1
+  },
+  "packages/client/src/client/phone-route-steps.tsx": {
+    "dshImport": 1
+  },
+  "packages/client/src/client/primary-color-editor.tsx": {
+    "rawControl": 3,
+    "literalColor": 9,
+    "lineBorder": 3
+  },
+  "packages/client/src/client/private-relay-settings.tsx": {
+    "dshImport": 1
+  },
+  "packages/client/src/client/private-tunnel-settings.tsx": {
+    "dshImport": 1
+  },
+  "packages/client/src/client/profile-cards-builtins.tsx": {
+    "rawControl": 1
+  },
+  "packages/client/src/client/reachable-post.tsx": {
+    "rawControl": 1
+  },
+  "packages/client/src/client/release-notes-view.tsx": {
+    "dshImport": 1
+  },
+  "packages/client/src/client/remote-viewer/index.tsx": {
+    "dshImport": 1,
+    "inlineStyle": 15
+  },
+  "packages/client/src/client/session-return-action.tsx": {
+    "dshImport": 1
+  },
+  "packages/client/src/client/shared-styles.ts": {
+    "legacyCss": 63,
+    "lineBorder": 5
+  },
+  "packages/client/src/client/shell-and-roster-styles.ts": {
+    "legacyCss": 199,
+    "lineBorder": 13
+  },
+  "packages/client/src/client/sidebar-card.tsx": {
+    "rawControl": 2
+  },
+  "packages/client/src/client/telemetry-notice-view.tsx": {
+    "dshImport": 1
+  },
+  "packages/client/src/client/timeline-unread-divider.tsx": {
+    "lineBorder": 1
+  },
+  "packages/client/src/client/tool-approval-card.tsx": {
+    "legacyCss": 1
+  },
+  "packages/client/src/client/update-run-view.tsx": {
+    "lineBorder": 1
+  },
+  "packages/client/src/client/voice-ripple-styles.ts": {
+    "legacyCss": 4
+  },
+  "packages/client/src/client/wake-policy-entry.tsx": {
+    "rawControl": 1
+  },
+  "packages/client/src/client/wallpaper-layer.ts": {
+    "legacyCss": 4
+  },
+  "packages/client/src/client/window-companion-styles.ts": {
+    "legacyCss": 27,
+    "lineBorder": 1
+  },
+  "packages/client/src/client/window-companions-view.tsx": {
+    "rawControl": 1
+  },
+  "packages/client/src/client/workspace-grants-entry.tsx": {
+    "rawControl": 4,
+    "lineBorder": 1
+  },
+  "packages/client/src/client/workspace-styles.ts": {
+    "legacyCss": 86,
+    "lineBorder": 4
+  },
+  "packages/client/src/client/workspace.tsx": {
+    "rawControl": 3
+  }
+}

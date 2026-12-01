@@ -25,6 +25,13 @@ export function watchClientLogState(store: {
     const before = previous;
     previous = next;
     if (next.mode !== before.mode) logClient('navigation', 'mode', { mode: next.mode });
+    if (next.activitySync !== before.activitySync)
+      logClient(
+        next.activitySync === 'stale' ? 'error' : 'lifecycle',
+        next.activitySync === 'stale' ? 'activity-reconnecting' : 'activity-reconnected',
+        undefined,
+        next.activitySync === 'stale' ? 'warn' : 'info',
+      );
     if (selectionKey(next.selection) !== selectionKey(before.selection))
       logClient('navigation', 'select', selectionFields(next.selection));
     const conversation = next.conversation;
@@ -62,7 +69,11 @@ export function watchClientLogState(store: {
       logClient('error', 'timeline-older-failed', { message: timeline.olderError }, 'warn');
     if (timeline.newerError !== undefined && timeline.newerError !== prior.timeline.newerError)
       logClient('error', 'timeline-newer-failed', { message: timeline.newerError }, 'warn');
-    if (next.status !== before.status && next.status === 'error')
-      logClient('error', 'client-status-error', { message: next.error ?? '' });
+    if (next.status !== before.status && next.status === 'error') {
+      const error = next.error;
+      if (typeof error === 'object')
+        logClient('error', error.code, { dshVersion: error.dshVersion ?? null });
+      else logClient('error', 'client-status-error', { message: error ?? '' });
+    }
   });
 }

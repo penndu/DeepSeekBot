@@ -93,6 +93,17 @@ it('updates mounted settings and theme immediately and preserves unrelated state
     expect(saved).toEqual({
       language: 'zh',
       appearance: 'dark',
+      colorStyle: 'vibrant',
+      themeColor: 'brand',
+      accentDepth: 'medium',
+      sessionsTab: false,
+      hideBarsOnScroll: false,
+      tabOrder: ['chats', 'pinned', 'activity', 'sessions', 'settings'],
+      sessionSort: 'last-human-turn',
+      hideBotSessions: false,
+      sessionNavigation: 'drawer',
+      sessionLaunch: 'new',
+      sessionReturn: 'stay',
       inAppAlerts: true,
       inAppAlertStyle: 'overlay',
     });

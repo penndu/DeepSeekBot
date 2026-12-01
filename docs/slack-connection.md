@@ -4,11 +4,11 @@ Connect a PersonaBot to Slack: configure an application, connect it locally and 
 
 ## Understand the three settings
 
-| Setting                   | Location                                                      | Purpose                                                                                        |
-| ------------------------- | ------------------------------------------------------------- | ---------------------------------------------------------------------------------------------- |
-| IM application connection | Settings → IM bots → Slack (overview: Settings → IM apps)     | Connect this Host to a Slack application bot                                                   |
-| External identity         | Bot DM → Channel sidebar → External identities → **Bind app** | Bind the app to this Bot, then manage its conversations: mute, rules, block, sync to a Channel |
-| External connector        | Bot DM → Channel sidebar → External connectors                | Advanced: edit Channel syncs and saved send targets                                            |
+| Setting                   | Location                                                             | Purpose                                                                                        |
+| ------------------------- | -------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------- |
+| IM application connection | Settings → IM bots → Slack (overview: Settings → IM & collaboration) | Connect this Host to a Slack application bot                                                   |
+| External identity         | Bot DM → Channel sidebar → External identities → **Bind app**        | Bind the app to this Bot, then manage its conversations: mute, rules, block, sync to a Channel |
+| External connector        | Bot DM → Channel sidebar → External connectors                       | Advanced: edit Channel syncs and saved send targets                                            |
 
 Where the Bot can speak is decided by Slack: the channels the app was invited to and the scopes you installed. Binding an app does not mirror messages into a local DM, and an app belongs to one Bot.
 
@@ -20,7 +20,7 @@ The #1415 source candidate reuses **Bot DM → Channel sidebar → IM roles and 
 
 The switch is Bot-wide and remains off by default. If it was already enabled for Lark, this candidate also restricts Slack DMs. Pairing belongs to one current Bot/App/Binding and verified workspace actor, survives restart and does not transfer on rebinding. Role/group behavior is prompt policy, not a hard mail, filesystem or Shell permission. Slack group pairing and native management controls are separate; `/pair` does not create a Slack management grant in this preview.
 
-The isolated source candidate completed real Slack pending → Web Role approval → ask-again → fresh same-App answer → revocation → restart checks, with matching Source Event, Admission and Outbox facts; the Human accepted this interaction. Existing Provider messaging/reaction screenshots below qualify their own earlier scope. Use an independent App and an explicitly coordinated exclusive receiver window. Before reverting to older code, disable the Slack Binding if it relies on the new restriction. See [ADR-0174](adr/0174-slack-dm-chat-pairing-reuses-current-binding-authority.md).
+The isolated source candidate completed real Slack pending → Web Role approval → ask-again → fresh same-App answer → revocation → restart checks, with matching Source Event, Admission and Outbox facts; the Human accepted this interaction. Existing Provider messaging/reaction screenshots below qualify their own earlier scope. Use an independent App and an explicitly coordinated exclusive receiver window. Before reverting to older code, disable the Slack Binding if it relies on the new restriction. See [ADR-0174](decisions/im-providers.md#adr-0174).
 
 ![Actual unknown Slack DM receiving the fixed waiting-for-review notice](/guides/slack/16-dm-pending-notice.png)
 

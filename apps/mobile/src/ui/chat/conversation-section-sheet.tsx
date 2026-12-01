@@ -2,7 +2,7 @@ import { Stack } from 'expo-router';
 import { useRef, useState, useSyncExternalStore } from 'react';
 import { FlatList, Platform, View, type ViewInstance } from 'react-native';
 
-import type { HostClient } from '../../host/client';
+import type { HostClient } from '@botharness/host-client/client';
 import { useHostSnapshot } from '../../host/host-session';
 import { space } from '../design/tokens';
 import { Button } from '../primitives/button';
@@ -222,7 +222,9 @@ export function ConversationSectionSheet({
                     {sections === undefined ? (
                       <LoadingIndicator accessibilityLabel={t.loading} />
                     ) : (
-                      <Text tone="muted">{t.conversationSection.empty}</Text>
+                      <Text variant="support" tone="muted">
+                        {t.conversationSection.empty}
+                      </Text>
                     )}
                   </View>
                 )

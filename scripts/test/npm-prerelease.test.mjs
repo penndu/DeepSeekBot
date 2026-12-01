@@ -24,8 +24,11 @@ import {
 import { providerReleasePlan } from '../npm-provider-release.mjs';
 import { productDsh, productImProvider } from '../product-artifacts.mjs';
 import { cloudflaredPackages } from '../cloudflared-packages.mjs';
+import { directEdgePackages } from '../direct-edge-packages.mjs';
 
-const platformPackages = new Map(cloudflaredPackages.map((entry) => [entry.name, entry]));
+const platformPackages = new Map(
+  [...cloudflaredPackages, ...directEdgePackages].map((entry) => [entry.name, entry]),
+);
 
 const roots = [];
 afterEach(() => roots.splice(0).forEach((r) => rmSync(r, { recursive: true, force: true })));
@@ -57,7 +60,11 @@ function fixture(productVersion = '0.1.0-alpha.1') {
     }
     const platform = platformPackages.get(name);
     if (platform) {
-      Object.assign(manifest, { license: 'Apache-2.0', os: [platform.os], cpu: [platform.cpu] });
+      Object.assign(manifest, {
+        license: platform.license ?? 'Apache-2.0',
+        os: [platform.os],
+        cpu: [platform.cpu],
+      });
       mkdirSync(join(dir, 'package/bin'));
       writeFileSync(join(dir, `package/bin/${platform.executable}`), 'binary');
     }
@@ -88,7 +95,7 @@ function fixture(productVersion = '0.1.0-alpha.1') {
       manifest.dsh = { bundle: { patch: './cordis.im.patch.yml' } };
       writeFileSync(
         join(dir, 'package/cordis.im.patch.yml'),
-        "- insert:\n    - id: xmanrui-dsh-im\n      name: '@botharness/im-provider'\n    - id: botharness-core\n      name: '@botharness/core'\n    - id: botharness-client\n      name: '@botharness/ui'\n    - id: botharness-browser\n      name: '@botharness/browser'\n    - id: botharness-computer\n      name: '@botharness/computer'\n",
+        "- insert:\n    - id: botharness-im-provider\n      name: '@botharness/im-provider'\n    - id: botharness-core\n      name: '@botharness/core'\n    - id: botharness-client\n      name: '@botharness/ui'\n    - id: botharness-browser\n      name: '@botharness/browser'\n    - id: botharness-computer\n      name: '@botharness/computer'\n",
       );
       if (name === '@botharness/tobs') {
         manifest.bin = { tobs: './src/tobs.mjs' };
@@ -111,7 +118,10 @@ function fixture(productVersion = '0.1.0-alpha.1') {
     writeFileSync(join(dir, 'package/index.js'), 'export const apply = () => {};');
     writeFileSync(join(dir, 'package/LICENSE'), 'MIT');
     const filename = `${index}.tgz`;
-    execFileSync('tar', ['-czf', join(root, filename), '-C', dir, 'package']);
+    execFileSync('tar', ['-czf', join(root, filename), '-C', dir, 'package'], {
+      shell: false,
+      windowsHide: true,
+    });
     return {
       name,
       version,
@@ -146,6 +156,21 @@ function fixture(productVersion = '0.1.0-alpha.1') {
 }
 
 describe('reviewed npm prerelease', () => {
+  it.each(['dependencies', 'optionalDependencies'])(
+    'rejects DSH packages in packed %s that pnpm would install into the Profile',
+    (field) => {
+      const artifact = { name: '@botharness/browser', version: '1.8.0-rc.1' };
+      const manifest = {
+        ...artifact,
+        license: 'MIT',
+        [field]: { '@deepseek-ai/dsh-mcp-client': productDsh },
+      };
+      expect(() => checkPackage(manifest, artifact, ['package/LICENSE'], [])).toThrow(
+        'Packed @botharness/browser would install @deepseek-ai/dsh-mcp-client into the DSH Profile',
+      );
+    },
+  );
+
   it('pins the published product Provider separately from historical standalone publication', () => {
     expect(publishedProductProvider).toMatchObject({
       name: productImProvider.name,
@@ -412,13 +437,17 @@ describe('reviewed npm prerelease', () => {
       join(root, String(productIndex), 'package/dist/deepseekbot.mjs'),
       'import "../src/unpublished.mjs";',
     );
-    execFileSync('tar', [
-      '-czf',
-      join(root, `${productIndex}.tgz`),
-      '-C',
-      join(root, String(productIndex)),
-      'package',
-    ]);
+    execFileSync(
+      'tar',
+      [
+        '-czf',
+        join(root, `${productIndex}.tgz`),
+        '-C',
+        join(root, String(productIndex)),
+        'package',
+      ],
+      { shell: false, windowsHide: true },
+    );
     expect(() => verifyPackedCli(root, packages, '/unused-no-dependencies')).toThrow();
   });
   it('recovers a partial publication only when the existing version has identical bytes', () => {
@@ -489,7 +518,13 @@ describe('release source diagnostics', () => {
   function checkout(files = {}) {
     const directory = mkdtempSync(join(tmpdir(), 'release-source-test-'));
     roots.push(directory);
-    const git = (...args) => execFileSync('git', args, { cwd: directory, encoding: 'utf8' });
+    const git = (...args) =>
+      execFileSync('git', args, {
+        cwd: directory,
+        encoding: 'utf8',
+        shell: false,
+        windowsHide: true,
+      });
     git('init', '--quiet');
     git('config', 'core.autocrlf', 'false');
     git('config', 'core.hooksPath', join(directory, 'no-hooks'));

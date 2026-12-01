@@ -2,9 +2,11 @@
 
 Install the **Tobs** plugin in DeepSeek Harness (DSH), enable it and create your first PersonaBot. You install one product package; Core, Client and the qualified IM Provider arrive with it.
 
-Install the stable npm package **`@botharness/tobs@1.6.1`**. Use **DSH `0.2.1-rc.3`**; the same released packages passed installation, Host startup, Bot/DM creation and restart persistence on **0.2.0-rc.2, 0.2.1-rc.2 and 0.2.1-rc.3**. Declared admission is `>=0.2.0-0`, not runtime qualification of every version. The screenshots below are historical UI records; follow the current text. Back up the Profile before upgrading; returning to an older binary may require the pre-upgrade backup.
+Install the stable npm package **`@botharness/tobs@1.7.0`**. Use **DSH `0.2.1-rc.3`**; the same released packages passed installation, Host startup, Bot/DM creation and restart persistence on **0.2.0-rc.2, 0.2.1-rc.2, 0.2.1-rc.3 and 0.2.2-rc.1**. Declared admission is `>=0.2.0-0`, not runtime qualification of every version. The screenshots below are historical UI records; follow the current text. Back up the Profile before upgrading; returning to an older binary may require the pre-upgrade backup.
 
 New installations use `@botharness/tobs` and the `tobs` command. Existing `deepseekbot` users can keep `deepseekbot` and their original command; do not delete Profiles, pairings or chats. Both packages use the same product components.
+
+**Already using standalone dsh-im?** Schedule a stop of the Host before installing Tobs in that Profile. Remove only the standalone `@xmanrui/dsh-im` Bundle with `dsh plugin --profile <your-profile> remove @xmanrui/dsh-im`, then use the CLI installation below while the Host is stopped. Keep the Profile, IM settings, credentials and history. Restart the same Profile and check IM before resuming use. Adding Tobs through the running Host's Plugins page can interrupt IM when DSH relocates installed dependencies.
 
 ## 1. Open Plugins
 
@@ -19,7 +21,7 @@ Click **Plugins (插件)** in the left sidebar, then **Add plugin (添加插件)
 Paste this exact value into **Package name or address (包名或地址)**:
 
 ```text
-@botharness/tobs@1.6.1
+@botharness/tobs@1.7.0
 ```
 
 Keep **npm official registry (npm 官方源)** as the installation source and click **Install (安装)**. Wait for the installation task to finish.
@@ -32,7 +34,7 @@ _This field imports the package source, not an uploaded file. Screenshots are hi
 
 Do not replace the exact spec with `deepseekbot` or `deepseekbot@latest`. With pnpm 11.7 defaults, both selected 1.2.0 during 1.2.1's 24-hour release-age window, even though DSH's preview displayed 1.2.1. Core 1.2.0 requires DSH 0.2.0-rc.1 exactly; Core 1.2.1 declares `>=0.1.7-0`. These are different installed packages, not a remaining version ceiling in 1.2.1.
 
-Retry using the exact spec above. For an existing Desktop Profile, fully quit Desktop before running `dsh plugin --profile desktop add @botharness/tobs@1.6.1`; restart afterwards and check the actual installed Product/Core versions. Preserve the Profile and its data; do not delete it to retry.
+Retry using the exact spec above. For an existing Desktop Profile, fully quit Desktop before running `dsh plugin --profile desktop add @botharness/tobs@1.7.0`; restart afterwards and check the actual installed Product/Core versions. Preserve the Profile and its data; do not delete it to retry.
 
 Explicit versions can record exact `minimumReleaseAgeExclude` entries under pnpm defaults. If strict policy prompts or refuses, obtain approval for only the verified package versions or wait for the policy window; do not globally disable supply-chain protection or use DSH version exemptions. These instructions do not claim native Windows Desktop verification or compatibility with every future DSH release.
 
@@ -79,21 +81,21 @@ When you import a Bot from an SSH address such as `git@github.com:owner/repo.git
 The [official DSH packaging reference](https://deepseek-harness.github.io/deepseek-harness/develop/basic/publish) also supports CLI installation into a named Profile:
 
 ```bash
-dsh plugin --profile <your-profile> add @botharness/tobs@1.6.1
+dsh plugin --profile <your-profile> add @botharness/tobs@1.7.0
 ```
 
 Use the Profile you actually start. Enable the plugin in that Profile's Plugins page afterward.
 
-To import the same precompiled archive, download the public npm tarball with `npm pack @botharness/tobs@1.6.1`, which saves `botharness-tobs-<version>.tgz` in the current directory. In the Web interface, enter its **absolute path on the machine running DSH** in Package name or address; a path on a different browser machine is not a Host path. With the CLI you can instead use `dsh plugin --profile <your-profile> add ./botharness-tobs-<version>.tgz` from the download directory.
+To import the same precompiled archive, download the public npm tarball with `npm pack @botharness/tobs@1.7.0`, which saves `botharness-tobs-1.7.0.tgz` in the current directory. In the Web interface, enter its **absolute path on the machine running DSH** in Package name or address; a path on a different browser machine is not a Host path. With the CLI you can instead use `dsh plugin --profile <your-profile> add ./botharness-tobs-1.7.0.tgz` from the download directory.
 
 ## If installation does not finish
 
-| What you see                              | Next check                                                                                                                |
-| ----------------------------------------- | ------------------------------------------------------------------------------------------------------------------------- |
-| deepseekbot is incompatible with this DSH | Use qualified DSH 0.2.0-rc.2, 0.2.1-rc.2 or 0.2.1-rc.3 and confirm the exact `@botharness/tobs@1.6.1` package.            |
-| Package or version not found              | Check the exact package spelling and version, choose npm official registry and retry once registry metadata is available. |
-| Installed but no Bot mode                 | Enable @botharness/tobs in the current Profile; follow any DSH restart notice, then reload the Web page.                  |
-| Bot mode works but the Bot cannot reply   | Check the selected model and DSH credentials; installation and model access are separate.                                 |
-| IM settings are empty                     | Add the app account through the connection guide; an empty account list is expected on first installation.                |
+| What you see                              | Next check                                                                                                                 |
+| ----------------------------------------- | -------------------------------------------------------------------------------------------------------------------------- |
+| deepseekbot is incompatible with this DSH | Use qualified DSH 0.2.0-rc.2, 0.2.1-rc.2, 0.2.1-rc.3 or 0.2.2-rc.1 and confirm the exact `@botharness/tobs@1.7.0` package. |
+| Package or version not found              | Check the exact package spelling and version, choose npm official registry and retry once registry metadata is available.  |
+| Installed but no Bot mode                 | Enable @botharness/tobs in the current Profile; follow any DSH restart notice, then reload the Web page.                   |
+| Bot mode works but the Bot cannot reply   | Check the selected model and DSH credentials; installation and model access are separate.                                  |
+| IM settings are empty                     | Add the app account through the connection guide; an empty account list is expected on first installation.                 |
 
 For source development rather than installation, see the [repository README](https://github.com/BotHarness/BotHarness#readme) and [local development guide](/dev/guides/client-bridge).

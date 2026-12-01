@@ -1,3 +1,4 @@
+import { OWNER_HUMAN_CONTEXT } from '../src/humans/context.js';
 import { describe, expect, it } from 'vitest';
 
 import { attachOperationalModule } from '../src/database/owner.js';
@@ -17,7 +18,7 @@ function adapter(onRun: (run: OrchestratorAgentRun) => Promise<void>): BotAgentA
 }
 
 async function ordinary(core: ReturnType<typeof createCore>, channelId: string, id: string) {
-  await core.channels.appendMessage(channelId, {
+  await core.channels.appendMessage(OWNER_HUMAN_CONTEXT, channelId, {
     id,
     at: new Date().toISOString(),
     author: { kind: 'human' },
@@ -27,6 +28,50 @@ async function ordinary(core: ReturnType<typeof createCore>, channelId: string, 
 }
 
 describe('explicit Bot Inbox ignore decision', () => {
+  it('settles an ignored queued Human DM Source Event so replay is a no-op', async () => {
+    const human = OWNER_HUMAN_CONTEXT;
+    const turns: string[] = [];
+    let channelId = '';
+    const queued = { messageId: 'queued', body: 'Queued request' };
+    const core = createCore({
+      dshHome: createTempRoot('ignore-queued-dm-'),
+      agents: adapter(async (run) => {
+        turns.push(run.message);
+        if (!run.message.includes('First request')) return;
+        const admission = core.runtime.admitDmMessage(human, { channelId, ...queued });
+        expect(admission.admitted).toBe(true);
+        run.channels.ignore({ channelId, messageId: queued.messageId });
+      }),
+    });
+    try {
+      core.registry.create({ slug: 'ada', displayName: 'Ada' });
+      channelId = core.channels.getOrCreateDm(human, 'ada', 'Ada')!.id;
+      const first = { messageId: 'first', body: 'First request' };
+      for (const message of [first, queued]) {
+        await core.channels.appendMessage(human, channelId, {
+          id: message.messageId,
+          at: new Date().toISOString(),
+          author: { kind: 'human' },
+          body: message.body,
+        });
+      }
+      const start = core.runtime.admitDmMessage(human, { channelId, ...first });
+      if (!start.admitted) throw new Error(start.reason);
+      await start.settled;
+      await core.runtime.whenIdle();
+      expect(core.channels.message(channelId, queued.messageId)?.deliveries).toEqual([
+        { botSlug: 'ada', state: 'ignored' },
+      ]);
+      const replay = core.runtime.admitDmMessage(human, { channelId, ...queued });
+      if (!replay.admitted) throw new Error(replay.reason);
+      await expect(replay.settled).resolves.toBeUndefined();
+      expect(turns).toHaveLength(1);
+    } finally {
+      await core.runtime.close();
+      core.operationalDatabase.close();
+    }
+  });
+
   it('distinguishes one explicit ignore from a handled no-reply digest, including restart', async () => {
     const home = createTempRoot('botharness-inbox-ignore-');
     let groupId = '';
@@ -48,7 +93,10 @@ describe('explicit Bot Inbox ignore decision', () => {
     });
     try {
       core.registry.create({ slug: 'ada', displayName: 'Ada' });
-      groupId = core.channels.createGroup({ name: 'Team', members: ['ada'] }).id;
+      groupId = core.channels.createGroup(OWNER_HUMAN_CONTEXT, {
+        name: 'Team',
+        members: ['ada'],
+      }).id;
       core.channels.setGroupWakePolicy(groupId, 'ada', {
         mode: 'digest',
         count: 2,
@@ -120,7 +168,10 @@ describe('explicit Bot Inbox ignore decision', () => {
     });
     try {
       core.registry.create({ slug: 'ada', displayName: 'Ada' });
-      groupId = core.channels.createGroup({ name: 'Team', members: ['ada'] }).id;
+      groupId = core.channels.createGroup(OWNER_HUMAN_CONTEXT, {
+        name: 'Team',
+        members: ['ada'],
+      }).id;
       core.channels.setGroupWakePolicy(groupId, 'ada', {
         mode: 'silent',
         count: 2,
@@ -128,14 +179,18 @@ describe('explicit Bot Inbox ignore decision', () => {
       });
       await ordinary(core, groupId, 'one');
       await ordinary(core, groupId, 'two');
-      const dm = core.channels.getOrCreateDm('ada', 'Ada')!;
-      await core.channels.appendMessage(dm.id, {
+      const dm = core.channels.getOrCreateDm(OWNER_HUMAN_CONTEXT, 'ada', 'Ada')!;
+      await core.channels.appendMessage(OWNER_HUMAN_CONTEXT, dm.id, {
         id: 'review',
         at: new Date().toISOString(),
         author: { kind: 'human' },
         body: 'Review Group',
       });
-      core.runtime.admitDmMessage({ channelId: dm.id, messageId: 'review', body: 'Review Group' });
+      core.runtime.admitDmMessage(OWNER_HUMAN_CONTEXT, {
+        channelId: dm.id,
+        messageId: 'review',
+        body: 'Review Group',
+      });
       await core.runtime.whenIdle();
       const groupItems = core.attention
         .list({ botSlug: 'ada' })
@@ -168,22 +223,29 @@ describe('explicit Bot Inbox ignore decision', () => {
     });
     try {
       core.registry.create({ slug: 'ada', displayName: 'Ada' });
-      groupId = core.channels.createGroup({ name: 'Team', members: ['ada'] }).id;
-      await core.channels.appendMessage(groupId, {
+      groupId = core.channels.createGroup(OWNER_HUMAN_CONTEXT, {
+        name: 'Team',
+        members: ['ada'],
+      }).id;
+      await core.channels.appendMessage(OWNER_HUMAN_CONTEXT, groupId, {
         id: 'mention',
         at: new Date().toISOString(),
         author: { kind: 'human' },
         body: '@Ada please check',
         mentions: [{ botSlug: 'ada', label: 'Ada', start: 0, end: 4 }],
       });
-      const dm = core.channels.getOrCreateDm('ada', 'Ada')!;
-      await core.channels.appendMessage(dm.id, {
+      const dm = core.channels.getOrCreateDm(OWNER_HUMAN_CONTEXT, 'ada', 'Ada')!;
+      await core.channels.appendMessage(OWNER_HUMAN_CONTEXT, dm.id, {
         id: 'review',
         at: new Date().toISOString(),
         author: { kind: 'human' },
         body: 'Review Group',
       });
-      core.runtime.admitDmMessage({ channelId: dm.id, messageId: 'review', body: 'Review Group' });
+      core.runtime.admitDmMessage(OWNER_HUMAN_CONTEXT, {
+        channelId: dm.id,
+        messageId: 'review',
+        body: 'Review Group',
+      });
       await core.runtime.whenIdle();
       expect(core.attention.list({ botSlug: 'ada', state: 'ignored' }).items).toMatchObject([
         { reason: 'group-mention', sourceMessageId: 'mention', observedAt: expect.any(String) },
@@ -206,8 +268,11 @@ describe('explicit Bot Inbox ignore decision', () => {
     });
     try {
       core.registry.create({ slug: 'ada', displayName: 'Ada' });
-      groupId = core.channels.createGroup({ name: 'Team', members: ['ada'] }).id;
-      await core.channels.appendMessage(groupId, {
+      groupId = core.channels.createGroup(OWNER_HUMAN_CONTEXT, {
+        name: 'Team',
+        members: ['ada'],
+      }).id;
+      await core.channels.appendMessage(OWNER_HUMAN_CONTEXT, groupId, {
         id: 'mention',
         at: new Date().toISOString(),
         author: { kind: 'human' },

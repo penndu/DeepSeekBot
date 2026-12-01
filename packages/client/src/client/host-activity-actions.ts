@@ -5,14 +5,14 @@ import {
   clearAttentionItem,
   decideJoinRequest,
   snoozeAttentionItem,
-} from '../../../../apps/mobile/src/host/attention-actions.js';
-import type { HostClient } from '../../../../apps/mobile/src/host/client.js';
+} from '@botharness/host-client/attention-actions';
+import type { HostClient } from '@botharness/host-client/client';
 import {
   loadApproval,
   loadQuestion,
   type DecisionResult,
   type RequestRef,
-} from '../../../../apps/mobile/src/host/requests.js';
+} from '@botharness/host-client/requests';
 import type { BridgeActions } from './actions.js';
 import {
   ignoreHumanAssignmentReport,
@@ -25,6 +25,7 @@ import type { ChannelMessage, HumanAttentionItem } from './store.js';
 
 export type HostRequestActions = Pick<
   BridgeActions,
+  | 'requestHost'
   | 'toolApprovalStatus'
   | 'toolApprovalState'
   | 'toolApprovalExecutionState'
@@ -58,6 +59,7 @@ export function createHostRequestActions(options: {
   const approval = (channelId: string, messageId: string) =>
     request(() => loadApproval(options.client(), options.ref(channelId, messageId)));
   return {
+    requestHost: options.client,
     async toolApprovalStatus(channelId, messageId) {
       const { status } = await approval(channelId, messageId);
       return status === 'pending' || status === 'stopped' ? status : 'expired';
@@ -67,14 +69,24 @@ export function createHostRequestActions(options: {
       return {
         status: value.status === 'pending' || value.status === 'stopped' ? value.status : 'expired',
         ...(value.expiresAt === undefined ? {} : { expiresAt: value.expiresAt }),
+        ...(value.execution === undefined ? {} : { execution: value.execution }),
+        ...(value.shellSuggestions === undefined
+          ? {}
+          : { shellSuggestions: value.shellSuggestions }),
       };
     },
     async toolApprovalExecutionState(channelId, messageId) {
       return (await approval(channelId, messageId)).execution;
     },
-    async decideToolApproval(channelId, messageId, outcome) {
+    async decideToolApproval(channelId, messageId, outcome, rule) {
       await decided(() =>
-        decideApproval(options.client(), options.ref(channelId, messageId, false), outcome),
+        decideApproval(
+          options.client(),
+          options.ref(channelId, messageId, false),
+          outcome,
+          'app',
+          rule,
+        ),
       );
     },
     async userQuestionStatus(channelId, messageId) {
@@ -152,10 +164,9 @@ export function createHostActivityActions(options: {
         throw new Error('Activity request author changed');
       return message;
     },
-    async decideToolApproval(channelId, messageId, outcome) {
-      if (outcome === 'allowed-always-exact' || outcome === 'allowed-always-all')
-        throw new Error('This approval choice is unavailable');
-      await requests.decideToolApproval(channelId, messageId, outcome);
+    async decideToolApproval(channelId, messageId, outcome, rule) {
+      if (outcome === 'allowed-always-all') throw new Error('This approval choice is unavailable');
+      await requests.decideToolApproval(channelId, messageId, outcome, rule);
     },
   };
 }

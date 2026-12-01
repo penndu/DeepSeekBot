@@ -1,9 +1,11 @@
+import { OWNER_HUMAN_CONTEXT } from '../src/humans/context.js';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 
 import { createAttachmentStore } from '../src/attachments/store.js';
 import { isChannelMessage, type ChannelMessage } from '../src/channels/channel.js';
 import { CHANNEL_NOTICE_FIELDS } from '../src/channels/channel-notice.js';
+import { createChannelLiveHub, type ChannelLiveFrame } from '../src/channels/live.js';
 import { createSqliteChannelStore } from '../src/channels/sqlite-store.js';
 import { pageChannelTimeline, type ChannelTimelineRequest } from '../src/channels/timeline.js';
 import {
@@ -60,7 +62,10 @@ function fixture() {
     rootDir: join(root, 'channels'),
     attachments: files,
   });
-  const channel = channels.createGroup({ name: 'Bounded timeline', members: ['ada'] });
+  const channel = channels.createGroup(OWNER_HUMAN_CONTEXT, {
+    name: 'Bounded timeline',
+    members: ['ada'],
+  });
   let revision = 0;
   const seed = (...entries: ChannelMessage[]) => {
     revision = channels.revision(channel.id);
@@ -128,7 +133,10 @@ describe('SQLite bounded timeline hydration', () => {
   it('keeps existence tied to placement even for fallback and shared source messages', () => {
     const current = fixture();
     current.seed(message('shared'));
-    const other = current.channels.createGroup({ name: 'Other', members: ['ada'] });
+    const other = current.channels.createGroup(OWNER_HUMAN_CONTEXT, {
+      name: 'Other',
+      members: ['ada'],
+    });
     current.database.transaction((db) => {
       db.prepare('UPDATE source_events SET payload_json = ? WHERE message_id = ?').run(
         'null',
@@ -164,7 +172,11 @@ describe('SQLite bounded timeline hydration', () => {
       ] satisfies ChannelTimelineRequest[]) {
         current.metrics.reads = 0;
         current.metrics.rows = 0;
-        const page = current.channels.readHumanTimeline(current.channel.id, request);
+        const page = current.channels.readHumanTimeline(
+          OWNER_HUMAN_CONTEXT,
+          current.channel.id,
+          request,
+        );
         expect(page?.entries).toHaveLength(request.direction === 'around' ? 41 : 50);
         expect(current.metrics.reads).toBeLessThanOrEqual(65);
         expect(current.metrics.rows).toBeLessThanOrEqual(180);
@@ -232,7 +244,9 @@ describe('SQLite bounded timeline hydration', () => {
     for (const request of requests) {
       const expected = pageChannelTimeline(current.channel.id, all, request);
       expect(current.channels.readTimeline(current.channel.id, request)).toEqual(expected);
-      expect(current.channels.readHumanTimeline(current.channel.id, request)).toEqual(expected);
+      expect(
+        current.channels.readHumanTimeline(OWNER_HUMAN_CONTEXT, current.channel.id, request),
+      ).toEqual(expected);
     }
     const collected: ChannelMessage[] = [];
     let page = current.channels.readTimeline(current.channel.id)!;
@@ -247,7 +261,36 @@ describe('SQLite bounded timeline hydration', () => {
     expect(collected).toEqual(all);
   });
 
-  it('keeps off-page dependencies inside the Human visibility boundary', () => {
+  it('compares a retried quote with its stored excerpt after the target is removed', async () => {
+    const current = fixture();
+    current.seed(message('target', { body: 'Ship on Friday' }));
+    const quoting = message('quoting', {
+      author: { kind: 'human' },
+      body: 'Still on?',
+      quotes: [{ messageId: 'target', text: 'Ship on Friday' }],
+    });
+    const append = (candidate: ChannelMessage) =>
+      current.channels.appendMessageOnce(OWNER_HUMAN_CONTEXT, current.channel.id, candidate);
+    expect((await append(quoting)).status).toBe('appended');
+    current.database.transaction((db) =>
+      db
+        .prepare("DELETE FROM channel_placements WHERE channel_id = ? AND message_id = 'target'")
+        .run(current.channel.id),
+    );
+    expect(current.channels.message(current.channel.id, 'quoting')?.quotes).toEqual([
+      { messageId: 'target', preview: null },
+    ]);
+    expect(current.channels.storedQuotes(current.channel.id, 'quoting')).toEqual([
+      { messageId: 'target', text: 'Ship on Friday' },
+    ]);
+    expect((await append(quoting)).status).toBe('existing');
+    expect(
+      (await append({ ...quoting, quotes: [{ messageId: 'target', text: 'Ship on Monday' }] }))
+        .status,
+    ).toBe('conflict');
+  });
+
+  it('keeps off-page dependencies inside the Human visibility boundary', async () => {
     const current = fixture();
     current.seed(
       message('hidden-target', { body: 'Never reveal this earlier body' }),
@@ -259,7 +302,10 @@ describe('SQLite bounded timeline hydration', () => {
       message('before-3'),
       message('before-4'),
       message('before-5'),
-      message('visible-reply', { replyTo: 'hidden-target' }),
+      message('visible-reply', {
+        replyTo: 'hidden-target',
+        quotes: [{ messageId: 'hidden-target', text: 'earlier body' }],
+      }),
       message('visible-grant', { grantRequest: true }),
       message('resolved-grant', { grantRequest: true }),
       ...Array.from({ length: 250 }, (_, index) => message(`middle-${index}`)),
@@ -280,10 +326,61 @@ describe('SQLite bounded timeline hydration', () => {
       olderLimit: 0,
       newerLimit: 2,
     } as const;
-    const page = current.channels.readHumanTimeline(current.channel.id, request)!;
+    const page = current.channels.readHumanTimeline(
+      OWNER_HUMAN_CONTEXT,
+      current.channel.id,
+      request,
+    )!;
     expect(page.hasOlder).toBe(false);
     expect(page.hasNewer).toBe(true);
     expect(page.entries[0]?.replyToPreview).toBeNull();
+    expect(page.entries[0]?.quotes).toEqual([{ messageId: 'hidden-target', preview: null }]);
+    const journal = current.channels.readHumanJournalPage(OWNER_HUMAN_CONTEXT, current.channel.id, {
+      through: page.entries[0]!.channelRevision!,
+      limit: 1,
+    })!;
+    const journalReply = journal.entries.find((entry) => entry.message.id === 'visible-reply')!;
+    expect(journalReply.message.replyToPreview).toBeNull();
+    expect(journalReply.message.quotes).toEqual([{ messageId: 'hidden-target', preview: null }]);
+    const hub = createChannelLiveHub(current.channels);
+    const abort = new AbortController();
+    const frames = hub
+      .followChannel(OWNER_HUMAN_CONTEXT, current.channel.id, 0, abort.signal)
+      [Symbol.asyncIterator]();
+    expect((await frames.next()).value).toMatchObject({ type: 'opened' });
+    const before = current.channels.revision(current.channel.id);
+    current.seed(
+      message('late-quote', {
+        replyTo: 'hidden-target',
+        quotes: [{ messageId: 'hidden-target' }],
+      }),
+    );
+    const [committed] = current.channels.messagesAfter(current.channel.id, before)!;
+    expect(committed!.message.quotes?.[0]?.preview?.body).toBe('Never reveal this earlier body');
+    hub.publishCommitted(committed!);
+    let live = (await frames.next()).value;
+    while (live?.type !== 'entry') live = (await frames.next()).value;
+    abort.abort();
+    hub.close();
+    expect(live).toMatchObject({ type: 'entry' });
+    expect(live!.type === 'entry' && live!.entry.message.quotes).toEqual([
+      { messageId: 'hidden-target', preview: null },
+    ]);
+    const reopened = new AbortController();
+    const baselineHub = createChannelLiveHub(current.channels);
+    const opened: ChannelLiveFrame | void = (
+      await baselineHub
+        .followChannel(OWNER_HUMAN_CONTEXT, current.channel.id, 1, reopened.signal)
+        [Symbol.asyncIterator]()
+        .next()
+    ).value;
+    reopened.abort();
+    baselineHub.close();
+    expect(opened).toMatchObject({ type: 'opened' });
+    const baseline = opened?.type === 'opened' ? opened.page?.entries : undefined;
+    expect(baseline?.map((entry) => entry.message.id)).toEqual(['late-quote']);
+    expect(baseline?.[0]?.message.replyToPreview).toBeNull();
+    expect(baseline?.[0]?.message.quotes).toEqual([{ messageId: 'hidden-target', preview: null }]);
     expect(page.entries[1]?.grantRequestResolved).toBe(false);
     expect(page.entries[2]?.grantRequestResolved).toBe(true);
     const plain = current.channels.readTimeline(current.channel.id, request)!;
@@ -294,13 +391,13 @@ describe('SQLite bounded timeline hydration', () => {
       around: 'hidden-target',
     })!;
     expect(
-      current.channels.readHumanTimeline(current.channel.id, {
+      current.channels.readHumanTimeline(OWNER_HUMAN_CONTEXT, current.channel.id, {
         direction: 'newer',
         cursor: hidden.olderCursor!,
       }),
     ).toBeUndefined();
     expect(
-      current.channels.readHumanTimeline(current.channel.id, {
+      current.channels.readHumanTimeline(OWNER_HUMAN_CONTEXT, current.channel.id, {
         direction: 'around',
         around: 'hidden-target',
       }),
@@ -308,7 +405,9 @@ describe('SQLite bounded timeline hydration', () => {
     current.database.transaction((db) =>
       db.prepare('DELETE FROM channel_human_members WHERE channel_id = ?').run(current.channel.id),
     );
-    expect(current.channels.readHumanTimeline(current.channel.id)).toBeUndefined();
+    expect(
+      current.channels.readHumanTimeline(OWNER_HUMAN_CONTEXT, current.channel.id),
+    ).toBeUndefined();
   });
 
   it('keeps cursor positions stable across sparse revisions and later appends', () => {
@@ -397,7 +496,9 @@ describe('SQLite bounded timeline hydration', () => {
     });
     current.metrics.reads = 0;
     current.metrics.rows = 0;
-    const page = current.channels.readHumanTimeline(current.channel.id, { limit: 2 })!;
+    const page = current.channels.readHumanTimeline(OWNER_HUMAN_CONTEXT, current.channel.id, {
+      limit: 2,
+    })!;
     expect(page).toEqual(expected);
     expect(current.metrics.reads).toBeLessThanOrEqual(15);
     expect(current.metrics.rows).toBeLessThanOrEqual(25);
@@ -409,11 +510,45 @@ describe('SQLite bounded timeline hydration', () => {
     });
     expect(page.entries[0]?.replyToPreview?.body).toContain('...');
     expect(retained()).toEqual(envelope);
-    await current.channels.markRead(current.channel.id, 'with-file');
+    await current.channels.markRead(OWNER_HUMAN_CONTEXT, current.channel.id, 'with-file');
     expect(
-      current.channels.readHumanTimeline(current.channel.id, { limit: 2 })?.entries[0]
-        ?.humanReceipts?.[0]?.state,
+      current.channels.readHumanTimeline(OWNER_HUMAN_CONTEXT, current.channel.id, { limit: 2 })
+        ?.entries[0]?.humanReceipts?.[0]?.state,
     ).toBe('read');
+  });
+
+  it('adds a media hint with a current thumbnail to reply previews in every read path', async () => {
+    const current = fixture();
+    const png = await current.files.upload({
+      data: (async function* () {
+        yield new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0, 0, 0, 0]);
+      })(),
+      name: 'photo.png',
+    });
+    current.seed(
+      message('album', { body: '', attachments: [png, png] }),
+      message('spoken', { voice: { state: 'ready', attachment: 'voice', durationMs: 7000 } }),
+      message('reply-album', { author: { kind: 'human' }, replyTo: 'album' }),
+      message('reply-spoken', { author: { kind: 'human' }, replyTo: 'spoken' }),
+    );
+    const expected = [
+      {
+        author: { kind: 'bot', slug: 'ada' },
+        body: '',
+        media: { kind: 'image', count: 2, thumbnail: current.files.current(png) },
+      },
+      {
+        author: { kind: 'bot', slug: 'ada' },
+        body: 'spoken',
+        media: { kind: 'voice', durationMs: 7000 },
+      },
+    ];
+    const previews = (entries: readonly ChannelMessage[] | undefined) =>
+      entries?.filter((entry) => entry.replyTo !== undefined).map((entry) => entry.replyToPreview);
+    expect(previews(current.channels.readTimeline(current.channel.id)?.entries)).toEqual(expected);
+    expect(previews(current.channels.readMessages(current.channel.id).toReversed())).toEqual(
+      expected,
+    );
   });
 
   it('refuses NaN window sizes instead of loading all history', () => {
@@ -436,7 +571,7 @@ describe('SQLite bounded timeline hydration', () => {
     expect(current.channels.readTimeline(current.channel.id)).toEqual(
       pageChannelTimeline(current.channel.id, []),
     );
-    expect(current.channels.readHumanTimeline('dm-missing')).toBeUndefined();
+    expect(current.channels.readHumanTimeline(OWNER_HUMAN_CONTEXT, 'dm-missing')).toBeUndefined();
     expect(current.channels.readTimeline('../invalid')).toEqual(
       pageChannelTimeline('../invalid', []),
     );
@@ -484,7 +619,7 @@ describe('SQLite bounded timeline hydration', () => {
         ),
         measure(() =>
           expect(
-            current.channels.readHumanJournalPage(current.channel.id, {
+            current.channels.readHumanJournalPage(OWNER_HUMAN_CONTEXT, current.channel.id, {
               through: revision,
               limit: 50,
             })?.entries,
@@ -496,7 +631,7 @@ describe('SQLite bounded timeline hydration', () => {
       ]);
       current.metrics.reads = 0;
       current.metrics.rows = 0;
-      await current.channels.appendMessage(current.channel.id, {
+      await current.channels.appendMessage(OWNER_HUMAN_CONTEXT, current.channel.id, {
         id: `append-${count}`,
         at: timestamp,
         author: { kind: 'bot', slug: 'ada' },
@@ -559,11 +694,15 @@ describe('SQLite bounded timeline hydration', () => {
     const journal: ChannelMessage[] = [];
     let before: number | undefined;
     for (;;) {
-      const entries = current.channels.readHumanJournalPage(current.channel.id, {
-        through: revision,
-        limit: 37,
-        ...(before === undefined ? {} : { before }),
-      })!;
+      const entries = current.channels.readHumanJournalPage(
+        OWNER_HUMAN_CONTEXT,
+        current.channel.id,
+        {
+          through: revision,
+          limit: 37,
+          ...(before === undefined ? {} : { before }),
+        },
+      )!;
       for (const entry of entries.entries)
         expect(entry.revision).toBe(entry.message.channelRevision);
       journal.unshift(...entries.entries.map((entry) => entry.message));
@@ -577,7 +716,9 @@ describe('SQLite bounded timeline hydration', () => {
     expect(current.channels.messagesAfter(current.channel.id, revision)).toEqual([]);
     expect(current.channels.messagesAfter(current.channel.id, revision + 1)).toBeUndefined();
     expect(
-      current.channels.readHumanJournalPage(current.channel.id, { through: revision + 1 }),
+      current.channels.readHumanJournalPage(OWNER_HUMAN_CONTEXT, current.channel.id, {
+        through: revision + 1,
+      }),
     ).toBeUndefined();
     expect(current.channels.readMessages(current.channel.id, { before: 'missing' })).toEqual([]);
     expect(current.channels.message(current.channel.id, 'missing')).toBeUndefined();
@@ -589,7 +730,10 @@ describe('SQLite bounded timeline hydration', () => {
   it('resolves grant requests only from resolutions placed in the same Channel', () => {
     const current = fixture();
     current.seed(message('grant', { grantRequest: true }));
-    const other = current.channels.createGroup({ name: 'Other', members: ['ada'] });
+    const other = current.channels.createGroup(OWNER_HUMAN_CONTEXT, {
+      name: 'Other',
+      members: ['ada'],
+    });
     const resolution = (id: string) =>
       message(id, {
         author: { kind: 'human' },
@@ -652,6 +796,8 @@ describe('SQLite bounded timeline hydration', () => {
       memoryCommit: { botSlug: 'ada', sha: 'a'.repeat(40), message: 'm', files: [] },
       toolAutoApproval: { outcome: 'approved' },
       toolAutoApprovalPause: { until: timestamp },
+      modelSwitch: { botSlug: 'ada', from: {}, to: {} },
+      managementGrant: { botSlug: 'ada', botName: 'Ada', capability: 'manage-app', enabled: true },
     } satisfies Record<(typeof CHANNEL_NOTICE_FIELDS)[number], object>;
     expect(Object.keys(notices).sort()).toEqual([...CHANNEL_NOTICE_FIELDS].sort());
     const flags = () =>

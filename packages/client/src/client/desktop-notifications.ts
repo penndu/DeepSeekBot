@@ -1,3 +1,4 @@
+import { revealDesktopWindow } from './desktop-window.js';
 import type { ConfigStorage } from './roster-config.js';
 import type { ChannelSummary, HumanAttentionItem } from './store.js';
 
@@ -133,7 +134,14 @@ export function desktopNoticeKind(
       const channel = channels.find((candidate) => candidate.id === item.channelId);
       return channel?.type === 'dm' && channel.botSlug !== undefined ? 'bot-reply' : undefined;
     }
-    default:
+    case 'assignment-blocked':
+    case 'assignment-report':
+    case 'auto-rejection':
+    case 'bot-dm-message':
+    case 'bot-message-needs-repair':
+    case 'group-join-request':
+    case 'pairing-request':
+    case 'takeover-request':
       return undefined;
   }
 }
@@ -163,7 +171,7 @@ export function mountDesktopNotifications(deps: DesktopNotifierDeps): () => void
   let running = false;
   let again = false;
   let disposed = false;
-  const shown = new Set<DesktopNotificationHandle>();
+  const shown = new Map<DesktopNotificationHandle, string>();
 
   const check = async (): Promise<void> => {
     if (running) {
@@ -191,6 +199,14 @@ export function mountDesktopNotifications(deps: DesktopNotifierDeps): () => void
           seen = new Set(keys);
           continue;
         }
+        const open = new Set(
+          items.filter((item) => item.isUnread !== false).map((item) => item.id),
+        );
+        for (const [handle, id] of shown)
+          if (!open.has(id)) {
+            handle.close();
+            shown.delete(handle);
+          }
         const channels = deps.channels();
         for (const item of items) {
           const key = desktopNoticeKey(item);
@@ -218,10 +234,10 @@ export function mountDesktopNotifications(deps: DesktopNotifierDeps): () => void
     } catch {
       return;
     }
-    shown.add(handle);
+    shown.set(handle, item.id);
     handle.onclick = (event) => {
       event.preventDefault();
-      if (typeof window !== 'undefined') window.focus();
+      revealDesktopWindow();
       handle.close();
       shown.delete(handle);
       deps.open(item);
@@ -229,7 +245,7 @@ export function mountDesktopNotifications(deps: DesktopNotifierDeps): () => void
   };
 
   const closeAll = (): void => {
-    for (const handle of shown) handle.close();
+    for (const handle of shown.keys()) handle.close();
     shown.clear();
   };
 

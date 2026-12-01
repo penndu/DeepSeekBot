@@ -1,16 +1,19 @@
 import { setAudioModeAsync, useAudioPlayer, useAudioPlayerStatus } from 'expo-audio';
 import { useRef, useState } from 'react';
-import { Pressable, View } from 'react-native';
+import { View } from 'react-native';
 
-import type { MessageVoice } from '../../host/conversation';
-import { radius, space } from '../design/tokens';
+import type { MessageVoice } from '@botharness/host-client/conversation';
+import { Pressable } from '../primitives/press';
+import { tint } from '../design/layers';
+import { radius, space, voiceRow } from '../design/tokens';
+import { bubbleTone } from '../design/resolve-theme';
 import { useDesignTheme } from '../design/theme';
 import { LoadingIndicator } from '../primitives/loading-indicator';
 import { Text } from '../primitives/text';
 import { PauseIcon, PlayIcon } from '../shell/icons';
 import { useStrings } from '../strings';
-
-const BARS = 28;
+import { useMediaLongPress } from './media-long-press';
+import { VoiceProgress } from './voice-progress';
 
 export function voiceTime(seconds: number): string {
   if (!Number.isFinite(seconds) || seconds < 0) return '0:00';
@@ -18,27 +21,14 @@ export function voiceTime(seconds: number): string {
   return `${Math.floor(total / 60)}:${String(total % 60).padStart(2, '0')}`;
 }
 
-export function voiceBars(key: string): number[] {
-  let state = 2166136261;
-  for (let index = 0; index < key.length; index += 1) {
-    state ^= key.charCodeAt(index);
-    state = Math.imul(state, 16777619) >>> 0;
-  }
-  const bars: number[] = [];
-  for (let index = 0; index < BARS; index += 1) {
-    state = (Math.imul(state, 1664525) + 1013904223) >>> 0;
-    bars.push(0.25 + ((state % 100) / 100) * 0.75);
-  }
-  return bars;
-}
-
 let silentModeReady: Promise<void> | undefined;
 
-export function VoiceBar({ voice }: { voice: MessageVoice }) {
+export function VoiceBar({ voice, human = false }: { voice: MessageVoice; human?: boolean }) {
   const t = useStrings();
   const theme = useDesignTheme();
   const player = useAudioPlayer(null, { updateInterval: 250 });
   const status = useAudioPlayerStatus(player);
+  const longPress = useMediaLongPress();
   const [loading, setLoading] = useState(false);
   const [failed, setFailed] = useState(false);
   const loaded = useRef(false);
@@ -74,85 +64,80 @@ export function VoiceBar({ voice }: { voice: MessageVoice }) {
       await player.seekTo(0);
     player.play();
   };
-  const duration = status.duration > 0 ? status.duration : undefined;
+  const duration =
+    status.duration > 0
+      ? status.duration
+      : voice.durationMs === undefined
+        ? undefined
+        : voice.durationMs / 1000;
   const progress = duration === undefined ? 0 : Math.min(1, status.currentTime / duration);
-  const bars = voiceBars(audio.key);
   const label = status.playing ? t.pauseVoice : t.playVoice;
+  const bubble = bubbleTone(theme, human);
+  const ink = human ? bubble.ink : theme.color.accent;
+  const glyph = human ? bubble.fill : theme.color.onAccent;
+  const background = bubble.fill;
+  const unplayed = tint(background, bubble.ink, voiceRow.unplayed);
+  const elapsed = voiceTime(status.currentTime);
   return (
     <Pressable
+      testID="voice-bar"
       accessibilityRole="button"
       accessibilityLabel={label}
       accessibilityState={{ busy: loading, disabled: audio.source === undefined }}
       accessibilityValue={
-        duration === undefined
-          ? undefined
-          : { text: `${voiceTime(status.currentTime)} / ${voiceTime(duration)}` }
+        duration === undefined ? undefined : { text: `${elapsed} / ${voiceTime(duration)}` }
       }
       disabled={loading || audio.source === undefined}
       onPress={() => void toggle()}
+      {...longPress}
       style={{
         minHeight: theme.touch,
+        minWidth: theme.touch * 4,
         flexDirection: 'row',
         alignItems: 'center',
-        gap: space.x3,
-        paddingHorizontal: space.x3,
-        paddingVertical: space.x2,
-        borderRadius: radius.md,
-        backgroundColor: theme.layer.raised.inset,
+        gap: space.x4,
       }}
     >
       <View
         style={{
-          width: theme.type.title.line + space.x2,
-          height: theme.type.title.line + space.x2,
+          width: voiceRow.play,
+          height: voiceRow.play,
           borderRadius: radius.round,
           alignItems: 'center',
           justifyContent: 'center',
-          backgroundColor: theme.color.accent,
+          backgroundColor: ink,
         }}
       >
         {loading ? (
-          <LoadingIndicator size="control" color={theme.color.onAccent} />
+          <LoadingIndicator size="control" color={glyph} />
         ) : status.playing ? (
-          <PauseIcon color={theme.color.onAccent} size={theme.type.meta.line} />
+          <PauseIcon color={glyph} size={theme.type.meta.line} />
         ) : (
-          <PlayIcon color={theme.color.onAccent} size={theme.type.meta.line} />
+          <PlayIcon color={glyph} size={theme.type.meta.line} />
         )}
       </View>
-      <View
-        style={{
-          flex: 1,
-          flexDirection: 'row',
-          alignItems: 'center',
-          gap: space.x1,
-          height: space.x5,
-        }}
-      >
-        {bars.map((height, index) => (
-          <View
-            key={index}
-            style={{
-              flex: 1,
-              maxWidth: space.x2,
-              height: `${Math.round(height * 100)}%`,
-              borderRadius: radius.round,
-              backgroundColor:
-                index / bars.length < progress ? theme.color.accent : theme.color.border,
-            }}
-          />
-        ))}
+      <View style={{ flex: 1, gap: space.x1 }}>
+        <VoiceProgress
+          seed={audio.key}
+          progress={progress}
+          playing={status.playing}
+          played={ink}
+          unplayed={unplayed}
+        />
+        <Text
+          testID="voice-time"
+          variant="meta"
+          tone={failed ? 'danger' : human ? 'mine' : 'muted'}
+          numberOfLines={1}
+          style={{ fontVariant: ['tabular-nums'] }}
+        >
+          {failed
+            ? t.voiceUnavailable
+            : duration === undefined
+              ? elapsed
+              : `${elapsed} / ${voiceTime(duration)}`}
+        </Text>
       </View>
-      <Text
-        variant="meta"
-        tone={failed ? 'danger' : 'muted'}
-        style={{ fontVariant: ['tabular-nums'] }}
-      >
-        {failed
-          ? t.voiceUnavailable
-          : duration === undefined
-            ? t.voiceLabel
-            : voiceTime(status.playing || status.currentTime > 0 ? status.currentTime : duration)}
-      </Text>
     </Pressable>
   );
 }

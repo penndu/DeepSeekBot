@@ -1,28 +1,27 @@
+import type { BridgeActions } from './actions.js';
+import { Tag } from './ds/tag.js';
 import { useRef, useState, type ReactElement } from 'react';
-import { IconCheckOutlineRegular, Tag } from '@deepseek-ai/dsh-client-ui-primitives';
-import * as stylex from '@stylexjs/stylex';
+
 import { PersonaBotAvatar } from './avatar.js';
 import { ChannelSidebarIcon } from './channel-sidebar-icon.js';
-import { GroupHeading } from './ds/group-heading.js';
 import { Note } from './ds/note.js';
 import { Select } from './ds/select.js';
-import { space, color } from './ds/tokens.stylex.js';
-import { LoadingSkeleton } from './loading-skeleton.js';
 import { useMountedResource } from './mounted-resource.js';
-import { SidebarCardList, SidebarCardRow } from './sidebar-card.js';
+import { BotDefaultRow } from './bot-default-row.js';
 import type { ChannelSidebarEntryProps } from './channel-sidebar.js';
 import { SettingsRow, SettingsSection } from './ds/settings-row.js';
 import type { ApprovalTemplateView } from './bridge.js';
 import { errorMessage } from './bridge.js';
+import {
+  announceApprovalTemplateChange,
+  onApprovalTemplateChange,
+} from './approval-template-changes.js';
 import type { BotHarnessTranslate } from './locale.js';
 import type { BotSummary, ChannelMessage } from './store.js';
 
 const OFF = 'off';
-
-const pageStyles = stylex.create({
-  page: { display: 'flex', flexDirection: 'column', gap: space.x4, minWidth: 0 },
-  check: { display: 'inline-flex', color: color.fg },
-});
+const INHERIT = '@global';
+const UNKNOWN = '@unknown';
 
 export function templateTitle(
   t: BotHarnessTranslate,
@@ -47,75 +46,226 @@ export function templateDescription(
   return template.description;
 }
 
-type TemplateActions = {
-  approvalTemplates?(
-    slug: string,
-  ): Promise<{ templates: ApprovalTemplateView[]; selected: string | null }>;
+export type TemplateActions = {
+  approvalTemplates?(slug: string): Promise<{
+    templates: ApprovalTemplateView[];
+    selected: string | null;
+    globalDefault?: string | null;
+  }>;
   setBotApprovalTemplate?(slug: string, template: string | null): Promise<void>;
 };
 
-function useApprovalTemplates<E extends HTMLElement>(botSlug: string, actions: TemplateActions) {
+export interface TemplateChoice {
+  readonly selection: string | null;
+  readonly label: string;
+  readonly detail?: string | undefined;
+  readonly disabled?: boolean;
+}
+
+export function globalTemplateTitle(
+  t: BotHarnessTranslate,
+  templates: readonly ApprovalTemplateView[],
+  globalDefault: string | null | undefined,
+): string | undefined {
+  if (globalDefault === undefined) return undefined;
+  if (globalDefault === null) return t('autoApproval.off');
+  return namedTemplateTitle(t, templates, globalDefault);
+}
+
+function namedTemplateTitle(
+  t: BotHarnessTranslate,
+  templates: readonly ApprovalTemplateView[],
+  name: string,
+): string {
+  const template = templates.find((item) => item.name === name);
+  return template === undefined
+    ? t('autoApproval.templateMissing', { name })
+    : templateTitle(t, template.name, template.title);
+}
+
+export function effectiveTemplateTitle(
+  t: BotHarnessTranslate,
+  state: {
+    readonly templates: readonly ApprovalTemplateView[];
+    readonly selected: string | null;
+    readonly globalDefault: string | null | undefined;
+  },
+): string {
+  const name = state.selected === INHERIT ? state.globalDefault : state.selected;
+  if (name === undefined) return t('autoApproval.preset.followGlobal');
+  if (name === null) return t('autoApproval.none');
+  return namedTemplateTitle(t, state.templates, name);
+}
+
+export function templateChoices(
+  t: BotHarnessTranslate,
+  state: {
+    readonly templates: readonly ApprovalTemplateView[];
+    readonly selected: string | null;
+    readonly globalDefault: string | null | undefined;
+  },
+  inheritLabel: string,
+): {
+  inherit: TemplateChoice;
+  off: TemplateChoice;
+  templates: TemplateChoice[];
+  missing: TemplateChoice | undefined;
+} {
+  const selected = state.selected;
+  return {
+    inherit: {
+      selection: INHERIT,
+      label: inheritLabel,
+      detail: globalTemplateTitle(t, state.templates, state.globalDefault),
+    },
+    off: { selection: null, label: t('autoApproval.off') },
+    templates: state.templates.map((template) => ({
+      selection: template.name,
+      label: templateTitle(t, template.name, template.title),
+    })),
+    missing:
+      selected !== null &&
+      selected !== INHERIT &&
+      !state.templates.some((template) => template.name === selected)
+        ? {
+            selection: selected,
+            label: t('autoApproval.templateMissing', { name: selected }),
+            disabled: true,
+          }
+        : undefined,
+  };
+}
+
+export function useApprovalTemplates<E extends HTMLElement>(
+  botSlug: string,
+  actions: TemplateActions,
+  keepReadable = false,
+) {
   const [templates, setTemplates] = useState<ApprovalTemplateView[]>([]);
   const [selected, setSelected] = useState<string | null>(null);
+  const [globalDefault, setGlobalDefault] = useState<string | null | undefined>(null);
   const [loaded, setLoaded] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | undefined>();
-  const current = useRef(botSlug);
-  current.current = botSlug;
+  const generation = useRef(0);
+  const reads = useRef(0);
+  const changed = useRef<() => void>(() => {});
   const mount = useMountedResource<E>(() => {
+    const run = ++generation.current;
     setTemplates([]);
     setSelected(null);
     setLoaded(false);
+    setBusy(false);
     setError(undefined);
-    if (actions.approvalTemplates === undefined) return;
-    void actions
-      .approvalTemplates(botSlug)
-      .then((next) => {
-        if (current.current !== botSlug) return;
-        setTemplates(next.templates);
-        setSelected(next.selected);
-        setLoaded(true);
-      })
-      .catch((cause: unknown) => {
-        if (current.current === botSlug) setError(errorMessage(cause));
-      });
+    const read = actions.approvalTemplates;
+    if (read === undefined) return;
+    const latest = (): (() => boolean) => {
+      const seq = ++reads.current;
+      return () => generation.current === run && reads.current === seq;
+    };
+    const apply = (next: Awaited<ReturnType<typeof read>>): void => {
+      setTemplates(next.templates);
+      setSelected(next.selected);
+      setGlobalDefault(next.globalDefault);
+      setLoaded(true);
+    };
+    const first = latest();
+    void read(botSlug).then(
+      (next) => {
+        if (first()) apply(next);
+      },
+      (cause: unknown) => {
+        if (first()) setError(errorMessage(cause));
+      },
+    );
+    const listener = (): void => {
+      const current = latest();
+      void read(botSlug).then(
+        (next) => {
+          if (current()) apply(next);
+        },
+        () => undefined,
+      );
+    };
+    changed.current = listener;
+    const stop = onApprovalTemplateChange(read, botSlug, listener);
+    return () => {
+      stop();
+      if (generation.current === run) generation.current++;
+    };
   }, [actions, botSlug]);
-  const choose = (name: string | null): void => {
-    if (actions.setBotApprovalTemplate === undefined || busy) return;
+  const choose = async (name: string | null): Promise<boolean> => {
+    if (actions.setBotApprovalTemplate === undefined || !loaded || busy) return false;
+    const run = generation.current;
+    const self = changed.current;
+    let seq = ++reads.current;
     const previous = selected;
     setSelected(name);
     setBusy(true);
     setError(undefined);
-    void actions
-      .setBotApprovalTemplate(botSlug, name)
-      .catch((cause: unknown) => {
-        if (current.current !== botSlug) return;
-        setSelected(previous);
+    let saved = false;
+    try {
+      await actions.setBotApprovalTemplate(botSlug, name);
+      saved = true;
+      if (actions.approvalTemplates !== undefined)
+        announceApprovalTemplateChange(actions.approvalTemplates, botSlug, self);
+      if (generation.current !== run) return saved;
+      seq = ++reads.current;
+      const next = await actions.approvalTemplates?.(botSlug);
+      if (next !== undefined && generation.current === run && reads.current === seq) {
+        setSelected(next.selected);
+        setGlobalDefault(next.globalDefault);
+        setTemplates(next.templates);
+        setLoaded(true);
+      }
+    } catch (cause) {
+      if (generation.current === run && !(saved && keepReadable)) {
+        if (reads.current === seq) setSelected(previous);
+        if (!keepReadable) setLoaded(false);
         setError(errorMessage(cause));
-      })
-      .finally(() => {
-        if (current.current === botSlug) setBusy(false);
-      });
+      }
+    } finally {
+      if (generation.current === run) setBusy(false);
+    }
+    return saved;
   };
   const available =
     actions.approvalTemplates !== undefined && actions.setBotApprovalTemplate !== undefined;
-  return { mount, templates, selected, loaded, busy, error, choose, available };
+  return {
+    mount,
+    templates,
+    selected,
+    globalDefault,
+    effective: selected === INHERIT ? (globalDefault ?? null) : selected,
+    loaded,
+    busy,
+    error,
+    choose,
+    available,
+  };
 }
 
 export function ApprovalTemplateEntry({
   botSlug,
   actions,
   disabled,
+  hostDefault = false,
   t,
 }: {
   botSlug: string;
-  actions: TemplateActions;
+  actions: TemplateActions & Pick<BridgeActions, 'teamCall'>;
   disabled: boolean;
+  hostDefault?: boolean;
   t: BotHarnessTranslate;
 }): ReactElement | null {
   const state = useApprovalTemplates<HTMLDivElement>(botSlug, actions);
   if (!state.available) return null;
-  const chosen = state.templates.find((template) => template.name === state.selected);
+  const chosen = state.templates.find((template) => template.name === state.effective);
+  const choices = templateChoices(t, state, t('autoApproval.inherit'));
+  const option = (choice: TemplateChoice) => ({
+    value: choice.selection ?? OFF,
+    label: choice.label,
+  });
   return (
     <>
       <SettingsSection title={t('autoApproval.section')}>
@@ -124,26 +274,57 @@ export function ApprovalTemplateEntry({
           data={{ 'data-approval-template': '' }}
           title={t('autoApproval.title')}
           description={
-            chosen === undefined
-              ? t('autoApproval.hintOff')
-              : t('autoApproval.hintOn', { description: templateDescription(t, chosen) })
+            !state.loaded
+              ? t(
+                  state.error === undefined
+                    ? 'autoApproval.selectionLoading'
+                    : 'autoApproval.selectionUnreadable',
+                )
+              : state.effective !== null && chosen === undefined
+                ? t('autoApproval.unavailable')
+                : state.selected === INHERIT
+                  ? t('autoApproval.inherited', {
+                      template: choices.inherit.detail ?? t('autoApproval.off'),
+                    })
+                  : chosen === undefined
+                    ? t('autoApproval.hintOff')
+                    : t('autoApproval.hintOn', { description: templateDescription(t, chosen) })
           }
           control={
             <Select
               label={t('autoApproval.title')}
-              value={state.selected ?? OFF}
-              disabled={disabled || state.busy || state.templates.length === 0}
+              value={state.loaded ? (state.selected ?? OFF) : UNKNOWN}
+              disabled={disabled || !state.loaded || state.busy || state.templates.length === 0}
               options={[
-                { value: OFF, label: t('autoApproval.off') },
-                ...state.templates.map((template) => ({
-                  value: template.name,
-                  label: templateTitle(t, template.name, template.title),
-                })),
+                ...(!state.loaded
+                  ? [
+                      {
+                        value: UNKNOWN,
+                        label: t(
+                          state.error === undefined
+                            ? 'autoApproval.loading'
+                            : 'autoApproval.unreadable',
+                        ),
+                      },
+                    ]
+                  : []),
+                ...(state.loaded && choices.missing !== undefined ? [option(choices.missing)] : []),
+                option(choices.inherit),
+                option(choices.off),
+                ...choices.templates.map(option),
               ]}
-              onChange={(value) => state.choose(value === OFF ? null : value)}
+              onChange={(value) => void state.choose(value === OFF ? null : value)}
             />
           }
         />
+        {hostDefault ? (
+          <BotDefaultRow
+            section="auto-approval"
+            value={state.loaded ? (choices.inherit.detail ?? t('autoApproval.off')) : undefined}
+            actions={actions}
+            t={t}
+          />
+        ) : null}
       </SettingsSection>
       {state.error === undefined ? null : (
         <Note tone="danger" inset>
@@ -154,89 +335,26 @@ export function ApprovalTemplateEntry({
   );
 }
 
-type TemplateCard = { name: string | null; title: string; description: string };
-
 export function AutoApprovalSettingsEntry({
   botSlug,
   actions,
   t,
 }: ChannelSidebarEntryProps): ReactElement | null {
-  const state = useApprovalTemplates<HTMLDivElement>(botSlug ?? '', actions);
-  if (botSlug === undefined || !state.available) return null;
-  const cards: TemplateCard[] = [
-    { name: null, title: t('autoApproval.off'), description: t('autoApproval.offHint') },
-    ...state.templates.map((template) => ({
-      name: template.name,
-      title: templateTitle(t, template.name, template.title),
-      description: templateDescription(t, template),
-    })),
-  ];
-  const active = cards.find((card) => card.name === state.selected) ?? cards[0]!;
+  if (botSlug === undefined) return null;
   return (
-    <div ref={state.mount} data-auto-approval-settings="" {...stylex.props(pageStyles.page)}>
-      <Note>{t('autoApproval.hintOff')}</Note>
-      {state.loaded ? (
-        <>
-          <section aria-label={t('autoApproval.activeSection')}>
-            <GroupHeading quiet label={t('autoApproval.activeSection')} count="" />
-            <SidebarCardList label={t('autoApproval.activeSection')}>
-              <SidebarCardRow
-                icon="shield-check"
-                title={active.title}
-                badge={<Tag tone="success">{t('autoApproval.activeTag')}</Tag>}
-                meta={active.description}
-                state="active"
-              />
-            </SidebarCardList>
-          </section>
-          <section aria-label={t('autoApproval.templatesSection')}>
-            <GroupHeading
-              quiet
-              label={t('autoApproval.templatesSection')}
-              count={<Tag tone="neutral">{cards.length}</Tag>}
-            />
-            <SidebarCardList label={t('autoApproval.templatesSection')}>
-              {cards.map((card) => {
-                const chosen = card.name === state.selected;
-                return (
-                  <SidebarCardRow
-                    key={card.name ?? OFF}
-                    icon={card.name === null ? 'eye-off' : 'shield-check'}
-                    title={card.title}
-                    meta={card.description}
-                    selection={{ checked: chosen }}
-                    disabled={state.busy}
-                    trailing={
-                      chosen ? (
-                        <span {...stylex.props(pageStyles.check)}>
-                          <IconCheckOutlineRegular size={16} />
-                        </span>
-                      ) : undefined
-                    }
-                    {...(chosen ? {} : { onClick: () => state.choose(card.name) })}
-                  />
-                );
-              })}
-            </SidebarCardList>
-          </section>
-        </>
-      ) : state.error === undefined ? (
-        <LoadingSkeleton kind="sidebar" label={t('autoApproval.title')} />
-      ) : null}
-      {state.error === undefined ? null : <Note tone="danger">{state.error}</Note>}
-    </div>
+    <ApprovalTemplateEntry botSlug={botSlug} actions={actions} disabled={false} hostDefault t={t} />
   );
 }
 
 export function AutoApprovalBadge({ botSlug, actions, t }: ChannelSidebarEntryProps): ReactElement {
   const state = useApprovalTemplates<HTMLSpanElement>(botSlug ?? '', actions);
-  const chosen = state.templates.find((template) => template.name === state.selected);
+  const chosen = state.templates.find((template) => template.name === state.effective);
   return (
     <span ref={state.mount} className="bh-channel-sidebar-summary">
       {state.loaded ? (
         <Tag tone="neutral">
           {chosen === undefined
-            ? t('autoApproval.off')
+            ? t(state.effective === null ? 'autoApproval.off' : 'autoApproval.unreadable')
             : templateTitle(t, chosen.name, chosen.title)}
         </Tag>
       ) : null}
@@ -287,9 +405,16 @@ export function AutoApprovalLine({
           <span className="bh-bot-dm-action-name">{name}</span>
         </span>
         <span>
-          {t(record.outcome === 'allowed' ? 'autoApproval.allowed' : 'autoApproval.rejected', {
-            template,
-          })}
+          {t(
+            record.outcome === 'allowed'
+              ? 'autoApproval.allowed'
+              : record.outcome === 'ask-human'
+                ? 'autoApproval.askHuman'
+                : 'autoApproval.rejected',
+            {
+              template,
+            },
+          )}
         </span>
         <span className="bh-memory-commit-subject">{record.reason}</span>
         <span className="bh-memory-commit-files">{record.toolName}</span>

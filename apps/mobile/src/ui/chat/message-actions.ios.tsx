@@ -1,43 +1,46 @@
+import { MessageMenuHeader } from './message-turn-targets';
 import {
   BottomSheet,
   Button,
-  Divider,
   Group,
   HStack,
   Host,
-  Image,
+  Label,
+  List,
   RNHostView,
   ScrollView,
-  Spacer,
+  Section,
   Text,
-  VStack,
 } from '@expo/ui/swift-ui';
 import {
   accessibilityAddTraits,
   accessibilityElement,
   accessibilityLabel,
-  background,
+  buttonBorderShape,
   buttonStyle,
-  contentShape,
-  fixedSize,
   font,
   foregroundStyle,
   frame,
-  imageScale,
-  padding,
-  presentationBackground,
+  listRowBackground,
+  listRowInsets,
+  listRowSeparator,
+  listSectionMargins,
+  listStyle,
+  presentationDetents,
   presentationDragIndicator,
-  shapes,
+  padding,
+  scrollContentBackground,
 } from '@expo/ui/swift-ui/modifiers';
-import { Fragment, useRef, useState } from 'react';
-import { Platform } from 'react-native';
+import { useRef, useState } from 'react';
+import { Platform, PlatformColor, View } from 'react-native';
 
-import { MENU_REACTIONS, reactedByMe } from '../../host/conversation';
-import { radius, space } from '../design/tokens';
+import { MENU_REACTIONS, reactedByMe } from '@botharness/host-client/conversation';
+import { space } from '../design/tokens';
 import { useDesignTheme } from '../design/theme';
 import { rowSymbol } from '../primitives/row-icon';
 import { useStrings } from '../strings';
 import {
+  actionId,
   dismissQueue,
   menuGroups,
   menuLabel,
@@ -59,14 +62,18 @@ export {
   type MessageMenuAction,
   type MessageMenuTarget,
 } from './message-sheet';
+import { iosMajor } from '../platform-version';
 
 export function MessageActions({
   target,
+  catalog,
   readOnly = false,
   onClose,
   onReact,
   onCopy,
+  onSelectCopy,
   onShareText,
+  onShareAttachment,
 }: MessageActionsProps) {
   const theme = useDesignTheme();
   const queue = useRef(dismissQueue(Platform.OS)).current;
@@ -87,19 +94,18 @@ export function MessageActions({
           if (!presented) onClose();
         }}
         onDismiss={queue.flush}
-        fitToContents
       >
         <Group
           modifiers={[
-            frame({ maxWidth: Infinity, alignment: 'topLeading' }),
-            padding({ top: space.x6, bottom: space.x4, horizontal: space.x5 }),
+            presentationDetents(['medium', 'large']),
             presentationDragIndicator('visible'),
-            presentationBackground(theme.overlay.fill),
           ]}
         >
           <SheetContent
             target={shown}
+            catalog={catalog}
             readOnly={readOnly}
+            selectCopy={onSelectCopy !== undefined}
             onReact={(emoji, active) => {
               onReact(shown.message, emoji, active);
               onClose();
@@ -109,7 +115,10 @@ export function MessageActions({
                 onFeedback: () => queue.after(() => shown.actions?.feedback()),
                 onSelect: () => queue.after(() => shown.actions?.select()),
                 onCopy,
+                onSelectCopy: (message) => queue.after(() => onSelectCopy?.(message)),
                 onShareText: (text) => queue.after(() => onShareText(text)),
+                onShareAttachment: (attachment) =>
+                  queue.after(() => onShareAttachment?.(attachment)),
                 onOpen: () => queue.after(() => shown.activity?.onOpen?.()),
               });
               onClose();
@@ -123,131 +132,136 @@ export function MessageActions({
 
 function SheetContent({
   target,
+  catalog,
   readOnly,
+  selectCopy,
   onReact,
   onAction,
 }: {
   target: MessageMenuTarget;
+  catalog: MessageActionsProps['catalog'];
   readOnly: boolean;
+  selectCopy: boolean;
   onReact(emoji: string, active: boolean): void;
   onAction(action: MessageMenuAction): void;
 }) {
   const t = useStrings();
-  const theme = useDesignTheme();
   const { message } = target;
+  const time = menuTime(message.at, new Date());
+  const theme = useDesignTheme();
+  const glass = iosMajor() >= 26;
   const mine = new Set((message.reactions ?? []).filter(reactedByMe).map((r) => r.emoji));
-  const icon = theme.type.title.line;
   return (
-    <VStack
-      alignment="leading"
-      spacing={space.x5}
+    <List
       modifiers={[
-        fixedSize({ horizontal: false, vertical: true }),
+        listStyle('insetGrouped'),
+        scrollContentBackground('hidden'),
         accessibilityElement('contain'),
         accessibilityLabel(menuLabel(target)),
       ]}
     >
-      <Text modifiers={[font({ textStyle: 'footnote' }), foregroundStyle(theme.color.muted)]}>
-        {menuTime(message.at, new Date())}
-      </Text>
-      {menuReactions(target, readOnly) ? (
-        <ScrollView
-          axes="horizontal"
-          showsIndicators={false}
-          modifiers={[accessibilityElement('contain'), accessibilityLabel(t.reactions)]}
-        >
-          <HStack spacing={space.x3}>
-            {MENU_REACTIONS.map((emoji) => {
-              const picked = mine.has(emoji);
-              return (
-                <Button
-                  key={emoji}
-                  onPress={() => onReact(emoji, !picked)}
-                  modifiers={[
-                    buttonStyle('plain'),
-                    accessibilityLabel(picked ? t.unreact(emoji) : t.react(emoji)),
-                    accessibilityAddTraits(picked ? ['isSelected'] : []),
-                  ]}
-                >
-                  <Text
-                    modifiers={[
-                      font({ textStyle: 'title2' }),
-                      padding({ all: space.x3 }),
-                      frame({ minWidth: theme.touch, minHeight: theme.touch }),
-                      background(
-                        picked ? theme.layer.raised.chosen : theme.layer.raised.fill,
-                        shapes.circle(),
-                      ),
-                      contentShape(shapes.circle()),
-                    ]}
-                  >
-                    {emoji}
-                  </Text>
-                </Button>
-              );
-            })}
-          </HStack>
-        </ScrollView>
-      ) : null}
-      {target.activity === undefined ? null : (
-        <RNHostView matchContents={{ vertical: true }}>
-          <MessageSheetText body={message.body} />
-        </RNHostView>
-      )}
-      {menuGroups(messageMenuActions(message, target.activity, target.actions !== undefined)).map(
-        (group) => (
-          <VStack
-            key={group.map((action) => action.key).join()}
-            spacing={0}
+      <Section
+        header={
+          message.turnTargets === undefined ? (
+            <Text
+              testID="message-menu-time"
+              modifiers={[padding({ top: space.x5, horizontal: space.x5 })]}
+            >
+              {time}
+            </Text>
+          ) : (
+            <RNHostView matchContents={{ vertical: true }}>
+              <View style={{ paddingTop: space.x5, paddingHorizontal: space.x5 }}>
+                <MessageMenuHeader time={time} targets={message.turnTargets} catalog={catalog} />
+              </View>
+            </RNHostView>
+          )
+        }
+        modifiers={[listSectionMargins({ edges: 'horizontal', length: 0 })]}
+      >
+        {menuReactions(target, readOnly) ? (
+          <ScrollView
+            axes="horizontal"
+            showsIndicators={false}
             modifiers={[
-              background(
-                theme.layer.raised.fill,
-                shapes.roundedRectangle({
-                  cornerRadius: radius.lg,
-                  roundedCornerStyle: 'continuous',
-                }),
-              ),
+              listRowInsets({ top: 0, bottom: 0, leading: 0, trailing: 0 }),
+              listRowBackground('transparent'),
+              listRowSeparator('hidden'),
+              accessibilityElement('contain'),
+              accessibilityLabel(t.reactions),
             ]}
           >
-            {group.map((action, index) => (
-              <Fragment key={action.key}>
-                {index === 0 ? null : (
-                  <Divider modifiers={[padding({ leading: space.x5 + icon + space.x4 })]} />
-                )}
-                <Button
-                  onPress={() => onAction(action)}
-                  modifiers={[buttonStyle('plain'), accessibilityLabel(action.label)]}
-                >
-                  <HStack
-                    spacing={space.x4}
+            <HStack spacing={space.x3} modifiers={[padding({ horizontal: space.x5 })]}>
+              {MENU_REACTIONS.map((emoji) => {
+                const picked = mine.has(emoji);
+                return (
+                  <Button
+                    key={emoji}
+                    onPress={() => onReact(emoji, !picked)}
                     modifiers={[
-                      padding({ horizontal: space.x5, vertical: space.x4 }),
-                      frame({ minHeight: theme.touch }),
-                      contentShape(shapes.rectangle()),
+                      buttonStyle(
+                        glass
+                          ? picked
+                            ? 'glassProminent'
+                            : 'glass'
+                          : picked
+                            ? 'borderedProminent'
+                            : 'bordered',
+                      ),
+                      buttonBorderShape('circle'),
+                      accessibilityLabel(picked ? t.unreact(emoji) : t.react(emoji)),
+                      accessibilityAddTraits(picked ? ['isSelected'] : []),
                     ]}
                   >
-                    <Image
-                      systemName={rowSymbol(action.key).ios}
-                      modifiers={[
-                        font({ textStyle: 'body' }),
-                        foregroundStyle(theme.color.fg),
-                        imageScale('medium'),
-                        frame({ minWidth: icon }),
-                      ]}
-                    />
                     <Text
-                      modifiers={[font({ textStyle: 'body' }), foregroundStyle(theme.color.fg)]}
+                      modifiers={[
+                        font({ textStyle: 'title2' }),
+                        frame({ width: theme.touch - space.x4, height: theme.touch - space.x4 }),
+                      ]}
                     >
-                      {action.label}
+                      {emoji}
                     </Text>
-                    <Spacer />
-                  </HStack>
-                </Button>
-              </Fragment>
-            ))}
-          </VStack>
-        ),
+                  </Button>
+                );
+              })}
+            </HStack>
+          </ScrollView>
+        ) : null}
+      </Section>
+      {target.activity === undefined ? null : (
+        <Section>
+          <RNHostView matchContents={{ vertical: true }}>
+            <MessageSheetText body={message.body} />
+          </RNHostView>
+        </Section>
       )}
-    </VStack>
+      {menuGroups(
+        messageMenuActions(message, target.activity, target.actions !== undefined, selectCopy),
+      ).map((group) => (
+        <Section key={group.map(actionId).join()}>
+          {group.map((action) => (
+            <Button
+              key={actionId(action)}
+              onPress={() => onAction(action)}
+              modifiers={[accessibilityLabel(action.label)]}
+            >
+              <Label
+                title={action.label}
+                systemImage={
+                  rowSymbol(
+                    action.key === 'select-copy'
+                      ? 'copy'
+                      : action.key === 'attachments'
+                        ? 'download'
+                        : action.key,
+                  ).ios
+                }
+                modifiers={[foregroundStyle(PlatformColor('label'))]}
+              />
+            </Button>
+          ))}
+        </Section>
+      ))}
+    </List>
   );
 }

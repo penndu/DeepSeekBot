@@ -1,193 +1,65 @@
-import { useHeaderStatus } from './use-header-status';
 import type { ChatPlace } from './chat-place';
-export type { ChatPlace } from './chat-place';
-import { HeaderTitleButton } from './header-title-button';
 import { useProfilePaging } from './profile-paging';
 import { NativePageHeader } from '../primitives/native-page-navigation';
-import type { InitiatedActivityRequest } from '../../host/live-activity-routing';
-import { ConnectionProgress, useConnectionProgress } from '../primitives/connection-progress';
-import { SelectionBar, SelectionScreenshot, MessageSelectionRow } from './message-selection-ui';
-import { selectionText, toggleMessageSelection } from './message-selection';
 import { HostScope } from '../../host/host-scope';
-import { useSourceDraft } from '../../host/native-source-drafts';
-import { SessionFailureCard } from './session-failure-card';
-import { hostDraftKey } from '../../host/source-drafts';
 import { takeSharedFiles } from '../share/incoming-share';
-import { Stack, useIsFocused, useRouter, useNavigationContainerRef } from 'expo-router';
-import { memo, useCallback, useLayoutEffect, useMemo, useRef, useState } from 'react';
-import {
-  FlatList,
-  Keyboard,
-  Platform,
-  type NativeScrollEvent,
-  type NativeSyntheticEvent,
-  Pressable,
-  useWindowDimensions,
-  View,
-  type ViewInstance,
-} from 'react-native';
-import Animated, { useAnimatedRef, useScrollOffset, useSharedValue } from 'react-native-reanimated';
+import { useFocusEffect, useIsFocused, useRouter, useNavigationContainerRef } from 'expo-router';
+import { use, useCallback, useMemo, useRef, useState } from 'react';
+import { Keyboard, Platform, useWindowDimensions } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { EndSheet } from '../primitives/end-sheet';
-import { BotProfileScreen } from './bot-profile-screen';
-import { GroupProfileScreen } from './group-profile-screen';
-import { ChannelDetailsScreen } from './channel-details-screen';
-import { ProfileVisibility, RevealProfileConversation } from './profile-visibility';
-
-import {
-  chatBackgrounds,
-  useChatBackgrounds,
-  backgroundImageUri,
-} from '../../host/native-chat-background';
-import { ChatBackground } from './chat-background';
-import type { HostClient, RosterBot } from '../../host/client';
-import { visibleDmActivity } from '../../host/dm-activity';
-import { latestTurnMessageId } from '../../host/session-failure';
-import { useHiddenDmActivity } from '../../host/native-dm-activity';
-import { useMessageDisplay } from '../../host/native-message-display';
-import { useDeliveryReceiptPreferences } from '../../host/native-delivery-receipts';
-import { readingBots } from '../../host/delivery-receipt';
-import {
-  shownInChat,
-  type CardResolution,
-  type ConversationDraftReference,
-  type ConversationMessage,
-  type MessageAttachment,
-  type MessageCard,
-} from '../../host/conversation';
-import type { Inbox } from '../../host/inbox';
-import type { WireAllBotPreview } from '../../host/wire';
-import { shareAttachment } from '../../host/share-attachment';
-import {
-  MAX_PICKED,
-  fromClipboardImage,
-  pickFiles,
-  type PickSource,
-  type PickedFile,
-} from '../../host/pick-files';
-import {
-  useChannelConversation,
-  useConversation,
-  useConversationTimelineSnapshot,
-  useStreamPlayback,
-  useHostSession,
-  useHostSnapshot,
-} from '../../host/host-session';
-import {
-  answerInChat,
-  answerQuestion,
-  decideApproval,
-  handledHere,
-  grantRequestPort,
-  loadApproval,
-  loadQuestion,
-  type RequestRef,
-} from '../../host/requests';
-import { useDictation } from '../../host/speech';
+import { MAX_PICKED } from '../../host/pick-files';
+import { useHostSession, useHostSnapshot } from '../../host/host-session';
 import { botColor } from '../bot-color';
-import { ApprovalCard } from './approval-card';
-import { GrantRequestCard } from './grant-request-card';
-import { PrivateInputCard } from './private-input-card';
-import { TakeoverCard } from './takeover-card';
-import { ActivityRow } from './activity-row';
-import { CallRecordBubble } from './call-record';
-import type { BubbleGroup } from './bubble-shape';
-import { botBusy } from './bot-tone';
-import { ChannelTitle } from './channel-title';
-import { ChatHeaderRow } from './chat-header-row';
-import { WorkingStatus } from './working-status';
-import { ChatTitle } from './chat-title';
-import { runningSessionCount } from '../../host/session-stop';
-import { ConversationTopBar } from './conversation-top-bar';
-import { ChatBackdrop } from './chat-backdrop';
-import { Composer, type ComposerInput } from './composer';
-import { GroupUnavailable } from './group-unavailable';
-import { DraftSaveNotice } from './draft-save-notice';
-import { ClipboardImageOffer, useClipboardImage } from './clipboard-image';
-import {
-  EdgeFade,
-  HeaderActionGroup,
-  HeaderBackButton,
-  titleChipFill,
-  useChatHeaderHeight,
-} from './header-chrome';
-import { useStackRoot } from '../shell/stack-root';
-import {
-  barLabelStyle,
-  barLabelProps,
-  floatingHeader,
-  glassHeader,
-  headerIslands,
-  headerControlHeight,
-  useHeaderOverlap,
-  useHeaderPadding,
-} from './native-header';
-import { useChannelViewport } from './channel-viewport';
+import { useChatInitialScroll, useChatTimelineChrome } from './chat-timeline-chrome';
+import { useStackRoot, useTabRoot } from '../shell/stack-root';
+import { HideChromeWhile } from '../shell/tab-chrome';
+import { ChatIslandInset } from '../primitives/chat-keyboard';
+import { useHistoryChrome } from './history-chrome';
+import { HistoryChromeContext } from './history-chrome-context';
+import { nativeChatRecycler } from '../primitives/chat-list';
 import { usePullToCompose } from './pull-to-compose';
 import { chatHref, useRecentChat } from '../shell/recent-chats';
-import { SwipeOpen } from '../shell/swipe-open';
-import { swipeEntry } from '../shell/swipe-entry';
-import { ProfileSwipePreview } from './profile-swipe-preview';
-import { ReplyBar } from './reply-bar';
-import { PullToComposeHint } from './pull-to-compose-hint';
 import { useMarkRead } from './mark-read';
-import { useBotNames } from './use-bot-names';
-import { ImageViewer } from './image-viewer';
-import { JumpToLatest } from './jump-to-latest';
-import { DeliverySheet } from './delivery-sheet';
-import { ChatOffline } from './chat-offline';
-import { MessageActions, type MessageMenuTarget } from './message-actions';
-import {
-  activeMentionQuery,
-  chooseMention,
-  mentionCandidates,
-  quoteMention,
-  rebaseMentions,
-  submittedMessage,
-  type MentionCandidate,
-  type SelectedMention,
-} from './mention-draft';
-import { MentionSuggestions } from './mention-suggestions';
-import { PlaybackBubble, type Speaker } from './message-bubble';
-import { useArrivals } from './arrivals';
 import { MessageIdentities } from './message-identities';
-import { copyMessage, shareText } from './message-menu';
-import type { Rect } from './menu-placement';
-import { chatRows, messageGroups, type ChatRow } from './message-groups';
-import { createSpeakerRegistry, SpeakerStageContext } from './speaker-row';
-import { QuestionCard } from './question-card';
-import { TimeSeparator } from './time-separator';
-import { AccentProvider, pressTint, useDesignTheme } from '../design/theme';
-import { edge, edgeFade, glassPress, pullToCompose, radius, space } from '../design/tokens';
+import { useHostLook } from '../../host/native-host-look';
+import { shownHostName } from '@botharness/host-client/ui/design/host-look';
+import { AccentProvider, useDesignTheme } from '../design/theme';
+import { pullToCompose } from '../design/tokens';
 import { navigateChannel } from '../shell/channel-navigation';
 import { leaveScreen } from '../shell/leave-screen';
 import { Text } from '../primitives/text';
-import { MarkdownViewportContext } from '../markdown-viewport';
-import { KeyboardChatFrame, useListBottomSafeArea } from '../primitives/keyboard-frame';
 import { useStrings } from '../strings';
-import { LoadingIndicator } from '../primitives/loading-indicator';
-import { ListSkeleton } from '../primitives/list-skeleton';
-import { Button } from '../primitives/button';
-import { useBotCall } from './call-button';
+import { useConversationSource } from './conversation-source';
+import {
+  useConversationDraft,
+  useConversationComposer,
+  useConversationDraftActions,
+} from './conversation-composition';
+import {
+  useConversationMessageState,
+  useConversationMessageActions,
+} from './conversation-message-actions';
+import { useConversationScrollState, useConversationFocusJump } from './conversation-focus';
+import { useConversationTimeline, useConversationTimelineRows } from './conversation-timeline';
+import { useConversationRowRendering, useIdentityBots } from './conversation-rows';
+import {
+  useConversationProfile,
+  conversationHeader,
+  conversationNotice,
+} from './conversation-header';
+import { renderConversation } from './conversation-layout';
+import { useTimelineIslandFloor } from '../primitives/chat-scroll';
+import { useChatBottom } from '../primitives/chat-keyboard';
+import { useOverlaySettle } from '../primitives/composer-drop';
 
-type Row = ChatRow | { kind: 'draft'; key: string; draft: ConversationDraftReference };
-const NO_DRAFTS: ConversationDraftReference[] = [];
-const cellLayer = ({ index }: { index: number }) => ({ zIndex: -index });
+export type { ChatPlace } from './chat-place';
 
-type ScrollEvent = NativeSyntheticEvent<NativeScrollEvent>;
-
-type ConversationPresentation = {
-  active: boolean;
-  onClose(): void;
-  onNestedChange(open: boolean): void;
-};
 export function ConversationScreen({
   expectedHostId,
   place,
   focus,
   focusRequest,
   latestWindowOnly = false,
-  presentation,
   active = true,
 }: {
   place: ChatPlace;
@@ -195,7 +67,6 @@ export function ConversationScreen({
   focus: string | undefined;
   focusRequest?: string | undefined;
   latestWindowOnly?: boolean;
-  presentation?: ConversationPresentation;
   active?: boolean;
 }) {
   const t = useStrings();
@@ -208,13 +79,15 @@ export function ConversationScreen({
   const { client, saved } = useHostSession(expectedHostId ?? openedOn);
 
   const routeFocused = useIsFocused();
-  const focused = routeFocused && active && (presentation?.active ?? true);
+  const focused = routeFocused && active;
   const roster = useHostSnapshot(client, focused).roster;
   const navigation = useNavigationContainerRef();
   const identityBots = useIdentityBots(roster?.bots);
+  const hostLook = useHostLook(saved?.hostId);
   const identities = useMemo(
     () => ({
       bots: identityBots ?? [],
+      ...(saved ? { host: { name: shownHostName(hostLook, saved.hostName), look: hostLook } } : {}),
       openBot: (slug: string) =>
         saved &&
         navigateChannel(navigation, {
@@ -222,7 +95,7 @@ export function ConversationScreen({
           params: { slug, hostId: saved.hostId },
         }),
     }),
-    [identityBots, navigation, saved],
+    [identityBots, hostLook, navigation, saved],
   );
   const bot =
     place.kind === 'dm' ? roster?.bots.find((entry) => entry.slug === place.slug) : undefined;
@@ -247,7 +120,6 @@ export function ConversationScreen({
             focusRequest={focusRequest}
             latestWindowOnly={latestWindowOnly}
             focused={focused}
-            presentation={presentation}
           />
         </MessageIdentities.Provider>
       </AccentProvider>
@@ -255,479 +127,107 @@ export function ConversationScreen({
   );
 }
 
-const RequestCard = memo(function RequestCard({
-  client,
-  inbox,
-  message,
-  card,
-  botSlug,
-  botName,
-  resolution,
-  focused,
-  replyInChat,
-  answeredHere,
-  group,
-}: {
-  client: HostClient;
-  inbox: Inbox | undefined;
-  message: ConversationMessage;
-  card: MessageCard;
-  botSlug: string;
-  botName: string;
-  resolution: CardResolution | undefined;
-  focused: boolean;
-  replyInChat: boolean;
-  answeredHere: boolean;
-  group: BubbleGroup;
-}) {
-  const ref = useMemo<RequestRef>(
-    () => ({ channelId: card.channelId, messageId: message.id, botSlug }),
-    [card.channelId, message.id, botSlug],
-  );
-  const approval = useMemo(
-    () => ({
-      load: () => loadApproval(client, ref),
-      decide: async (outcome: Parameters<typeof decideApproval>[2]) => {
-        const result = await decideApproval(client, ref, outcome);
-        void inbox?.refresh();
-        return result;
-      },
-    }),
-    [client, inbox, ref],
-  );
-  const question = useMemo(
-    () => ({
-      load: () => loadQuestion(client, ref),
-      answer: async (answer: Parameters<typeof answerQuestion>[2]) => {
-        const result = await answerQuestion(client, ref, answer);
-        void inbox?.refresh();
-        return result;
-      },
-    }),
-    [client, inbox, ref],
-  );
-  const grant = useMemo(
-    () => grantRequestPort(client, ref, () => void inbox?.refresh()),
-    [client, inbox, ref],
-  );
-
-  const subject = card.subject === undefined ? {} : { subject: card.subject };
-  if (card.kind === 'takeover' && card.takeover !== undefined)
-    return (
-      <TakeoverCard
-        client={client}
-        target={ref}
-        takeover={card.takeover}
-        sentence={card.subject ?? message.body}
-        outcome={resolution?.kind === 'takeover' ? resolution.outcome : undefined}
-        focused={focused}
-        group={group}
-      />
-    );
-  if (card.kind === 'private-input')
-    return (
-      <PrivateInputCard
-        target={ref}
-        botName={botName}
-        purpose={card.subject}
-        resolved={resolution?.kind === 'private-input'}
-        focused={focused}
-        group={group}
-      />
-    );
-  if (card.kind === 'grant')
-    return (
-      <GrantRequestCard
-        port={grant}
-        botName={botName}
-        resolved={card.resolved === true || resolution?.kind === 'grant'}
-        decidedHere={handledHere(ref)}
-        focused={focused}
-        group={group}
-      />
-    );
-  if (card.kind === 'tool-approval')
-    return (
-      <ApprovalCard
-        port={approval}
-        {...subject}
-        {...(card.command === undefined ? {} : { command: card.command })}
-        {...(resolution?.kind === 'tool-approval' ? { resolution } : {})}
-        decidedHere={handledHere(ref)}
-        focused={focused}
-        group={group}
-      />
-    );
-  return (
-    <QuestionCard
-      port={question}
-      botName={botName}
-      {...subject}
-      {...(resolution?.kind === 'user-question' ? { resolution } : {})}
-      focused={focused}
-      group={group}
-      replyInChat={replyInChat}
-      expandInput
-      answeredHere={answeredHere || handledHere(ref)}
-    />
-  );
-});
-
 function ChatConversation({
   place,
-  focus,
-  focusRequest,
+  focus: routeFocus,
+  focusRequest: routeFocusRequest,
   latestWindowOnly,
   focused,
-  presentation,
 }: {
   focused: boolean;
   place: ChatPlace;
   focus: string | undefined;
   focusRequest: string | undefined;
   latestWindowOnly: boolean;
-  presentation: ConversationPresentation | undefined;
 }) {
   const t = useStrings();
   const theme = useDesignTheme();
   const router = useRouter();
   const paging = useProfilePaging();
+  const routeFocusKey = `${routeFocus ?? ''}\n${routeFocusRequest ?? ''}`;
+  const [replyFocus, setReplyFocus] = useState<
+    { message: string; request: string; route: string } | undefined
+  >(undefined);
+  const replyFocused = replyFocus !== undefined && replyFocus.route === routeFocusKey;
+  const focus = replyFocused ? replyFocus.message : routeFocus;
+  const focusRequest = replyFocused ? replyFocus.request : routeFocusRequest;
+  const replySequence = useRef(0);
+  const openReply = useCallback(
+    (message: string) => {
+      replySequence.current += 1;
+      setReplyFocus({ message, request: `reply-${replySequence.current}`, route: routeFocusKey });
+    },
+    [routeFocusKey],
+  );
   const navigation = useNavigationContainerRef();
-  const headerOverlap = useHeaderOverlap();
-  const nativeHeaderPadding = useHeaderPadding();
-  const inlineHeaderHeight = useChatHeaderHeight();
-  const [measuredHeaderHeight, setMeasuredHeaderHeight] = useState(0);
-  const blurTarget = useRef<ViewInstance>(null);
+  const { headerOverlap, headerPadding, nativeSpacer, setMeasuredHeaderHeight, listSafeArea } =
+    useChatTimelineChrome();
   const insets = useSafeAreaInsets();
   const android = Platform.OS === 'android';
-  const headerPadding = android ? measuredHeaderHeight || inlineHeaderHeight : nativeHeaderPadding;
   const [profileOpen, setProfileOpen] = useState(false);
-  const nestedChange = presentation?.onNestedChange;
-  useLayoutEffect(() => {
-    nestedChange?.(profileOpen);
-    return () => nestedChange?.(false);
-  }, [nestedChange, profileOpen]);
   const [profileVisited, setProfileVisited] = useState(false);
   const [profileOpening, setProfileOpening] = useState(false);
+  const island = use(ChatIslandInset) > 0;
   const prepareProfile = () => {
     setProfileVisited(true);
     setProfileOpening(true);
     Keyboard.dismiss();
   };
   const { width: windowWidth } = useWindowDimensions();
-  const listSafeArea = useListBottomSafeArea();
-  const { client, inbox, saved } = useHostSession();
-  const host = useHostSnapshot(client, focused);
-  const dm = place.kind === 'dm';
-  const slug = dm ? place.slug : undefined;
-  const hiddenActivity = useHiddenDmActivity(saved?.hostId, slug);
-  const channelId = dm ? undefined : place.channelId;
-  const bot = dm ? host.roster?.bots.find((entry) => entry.slug === slug) : undefined;
-  const channel = dm ? undefined : host.roster?.channels.find((entry) => entry.id === channelId);
-  const channelDetails = dm
-    ? undefined
-    : host.roster?.activityChannels?.find((entry) => entry.id === channelId);
-  const botDm = channelDetails?.type === 'dm' && channelDetails.botSlug === undefined;
-  const [lastChannelName, setLastChannelName] = useState({
-    hostId: saved?.hostId,
-    channelId,
-    name: channel?.name,
-  });
-  useLayoutEffect(() => {
-    if (channel !== undefined) {
-      setLastChannelName((previous) =>
-        previous.hostId === saved?.hostId &&
-        previous.channelId === channelId &&
-        previous.name === channel.name
-          ? previous
-          : { hostId: saved?.hostId, channelId, name: channel.name },
-      );
-    }
-  }, [saved?.hostId, channelId, channel?.name]);
-  const channelName =
-    lastChannelName.hostId === saved?.hostId && lastChannelName.channelId === channelId
-      ? lastChannelName.name
-      : undefined;
-
-  const target = useMemo(
-    () =>
-      slug === undefined
-        ? undefined
-        : {
-            slug,
-            ...(bot === undefined ? {} : { displayName: bot.displayName }),
-            ...(bot?.dmChannelId === undefined ? {} : { dmChannelId: bot.dmChannelId }),
-          },
-    [slug, bot !== undefined],
-  );
-  const dmConversation = useConversation(client, target);
-  const channelConversation = useChannelConversation(client, channelId);
-  const conversation = dm ? dmConversation : channelConversation;
-  const members = useMemo(
-    () =>
-      channel === undefined
-        ? []
-        : (host.roster?.bots ?? []).filter((entry) => channel.members.includes(entry.slug)),
-    [channel, host.roster],
-  );
-  const working = dm ? (bot !== undefined && botBusy(bot) ? [bot] : []) : members.filter(botBusy);
-  const activeChannel = dm ? bot?.dmChannelId : channelId;
-  useChatBackgrounds();
-  const background = chatBackgrounds.resolve(
-    saved && activeChannel ? { hostId: saved.hostId, channelId: activeChannel } : undefined,
-  );
-  const display = useMessageDisplay();
-  const receiptPreference = useDeliveryReceiptPreferences();
-  const receipts = receiptPreference.loaded && receiptPreference.enabled;
-  const playback = useStreamPlayback(conversation, display.loaded && display.mode === 'streaming');
-  const snapshot = useConversationTimelineSnapshot(conversation, playback, focused);
-  const shownDrafts = useDraftSlots(
-    display.loaded && display.mode === 'streaming' ? snapshot.drafts : NO_DRAFTS,
-  );
-  const draftKey = hostDraftKey(
-    saved?.hostId ?? '',
-    place.kind,
-    (place.kind === 'dm' ? place.slug : place.channelId) ?? '',
-  );
-  const [draft, setDraft, draftPersistence] = useSourceDraft(draftKey);
-  const [retryingDraft, setRetryingDraft] = useState(false);
-  const draftRetryPending = useRef(false);
-  const retryDraft = async () => {
-    if (draftRetryPending.current) return;
-    draftRetryPending.current = true;
-    setRetryingDraft(true);
-    try {
-      await draftPersistence.retry();
-    } finally {
-      draftRetryPending.current = false;
-      setRetryingDraft(false);
-    }
-  };
-  const [mentions, setMentions] = useState<SelectedMention[]>([]);
-  const [caret, setCaret] = useState(0);
-  const [selection, setSelection] = useState<{ start: number; end: number }>();
-  const [allPreview, setAllPreview] = useState<{
-    key: string;
-    preview: WireAllBotPreview;
-  }>();
-  const [files, setFiles] = useState<PickedFile[]>([]);
-  const [attachError, setAttachError] = useState(false);
-  const dictation = useDictation((text, nextCaret) => {
-    setDraft(text);
-    if (nextCaret !== undefined) {
-      setCaret(nextCaret);
-      setSelection({ start: nextCaret, end: nextCaret });
-    }
-  });
-  const [shareError, setShareError] = useState(false);
-  const [viewing, setViewing] = useState<MessageAttachment>();
-  const [actionsFor, setActionsFor] = useState<MessageMenuTarget>();
-  const [initiatedRequest, setInitiatedRequest] = useState<InitiatedActivityRequest>();
-  const selectionScope = (saved?.hostId ?? '') + ':' + (activeChannel ?? '');
-  const [picked, setPicked] = useState<{
-    scope: string;
-    ids: readonly string[];
-  }>();
-  const selected = picked?.scope === selectionScope ? picked.ids : undefined;
-  const [replying, setReplying] = useState<{ scope: string; message: ConversationMessage }>();
-  const replyTarget = replying?.scope === selectionScope ? replying.message : undefined;
-  const [imageSelection, setImageSelection] = useState<{
-    scope: string;
-    messages: ConversationMessage[];
-  }>();
-  useLayoutEffect(() => {
-    setPicked(undefined);
-    setImageSelection(undefined);
-    setActionsFor(undefined);
-  }, [selectionScope, focused]);
-  const togglePicked = useCallback(
-    (message: ConversationMessage) => {
-      setPicked((current) => ({
-        scope: selectionScope,
-        ids: toggleMessageSelection(current?.scope === selectionScope ? current.ids : [], message),
-      }));
-    },
-    [selectionScope],
-  );
-
-  const [reactError, setReactError] = useState(false);
-  const list = useAnimatedRef<FlatList<Row>>();
-  const jumped = useRef<string | undefined>(undefined);
-  const focusPage = useRef<string | undefined>(undefined);
-  const focusCancelled = useRef(false);
-  const focusNeedsLayout = useRef(false);
-  const focusHasLiveLayout = useRef(false);
-  const focusEstimate = useRef<string | undefined>(undefined);
-  const focusAttempt = useRef<
-    { message: string; request: string | undefined; index: number } | undefined
-  >(undefined);
-  const [anchoredFocus, setAnchoredFocus] = useState<{
-    message: string | undefined;
-    request: string | undefined;
-  }>();
-  const positioningFocus =
-    android &&
-    focus !== undefined &&
-    (anchoredFocus?.message !== focus || anchoredFocus?.request !== focusRequest);
-  const retryFocus = useRef<() => void>(() => undefined);
-  const onFocusViewabilityChange = useCallback(
-    (info?: { viewableItems: Array<{ item: Row; isViewable: boolean }> }) => {
-      const attempt = focusAttempt.current;
-      if (
-        android &&
-        focusHasLiveLayout.current &&
-        attempt !== undefined &&
-        !focusCancelled.current &&
-        attempt.message === focusIntent.current.message &&
-        attempt.request === focusIntent.current.request &&
-        info?.viewableItems.some(
-          ({ item, isViewable }) =>
-            isViewable && item.kind === 'message' && item.message.id === attempt.message,
-        )
-      ) {
-        setAnchoredFocus({ message: attempt.message, request: attempt.request });
-        focusAttempt.current = undefined;
-      }
-      focusNeedsLayout.current = false;
-      retryFocus.current();
-    },
-    [android],
-  );
-  const focusIntent = useRef<{
-    request: string | undefined;
-    message: string | undefined;
-  }>({
-    request: undefined,
-    message: undefined,
-  });
-  const [answered, setAnswered] = useState<ReadonlySet<string>>(new Set());
-
-  const resolutions = useMemo(
-    () =>
-      new Map(
-        snapshot.messages.flatMap((message) =>
-          message.resolves === undefined
-            ? []
-            : [[message.resolves.requestId, message.resolves.resolution] as const],
-        ),
-      ),
-    [snapshot.messages],
-  );
-
-  const visible = useMemo(() => {
-    const shown = snapshot.messages.filter(shownInChat);
-    return dm ? visibleDmActivity(shown, hiddenActivity) : shown;
-  }, [snapshot.messages, dm, hiddenActivity]);
-  const latestMessageId = latestTurnMessageId(snapshot.messages);
-  const chronological = useMemo(
-    () =>
-      chatRows(
-        visible,
-        (message) => message.card !== undefined && (!dm || !resolutions.has(message.id)),
-      ).map((row) =>
-        row.kind === 'message' ? { ...row, key: playback?.rowKey(row.message.id) ?? row.key } : row,
-      ),
-    [visible, resolutions, dm, playback],
-  );
-  const [speakers] = useState(createSpeakerRegistry);
-  const groups = useMemo(() => messageGroups(chronological), [chronological]);
-  const groupOf = useMemo(() => new Map(groups.map((entry) => [entry.key, entry.group])), [groups]);
-  useLayoutEffect(() => {
-    speakers.setGroups([
-      ...groups,
-      ...shownDrafts.map((entry) => {
-        const key = `draft:${entry.draftId}`;
-        return { key, group: key };
-      }),
-    ]);
-  }, [speakers, groups, shownDrafts]);
-  const scroll = useScrollOffset(list);
-  const viewport = useAnimatedRef<ViewInstance>();
-  const content = useAnimatedRef<ViewInstance>();
-  const attachList = useCallback(
-    (node: FlatList<Row> | null) => {
-      list(node);
-      const scroll = node?.getNativeScrollRef?.();
-      content(
-        scroll !== null && scroll !== undefined && 'getInnerViewRef' in scroll
-          ? scroll.getInnerViewRef()
-          : null,
-      );
-    },
-    [list, content],
-  );
-  const latest = useChannelViewport(
-    list,
-    visible,
-    playback?.setFollowing,
+  const source = useConversationSource({ place, focused });
+  const {
+    client,
+    inbox,
+    saved,
+    bot,
+    channel,
+    pendingPerson,
+    botDm,
+    conversation,
+    activeChannel,
+    snapshot,
+  } = source;
+  const draftState = useConversationDraft({ place, source });
+  const { draftKey, setFiles, dictation } = draftState;
+  const messageState = useConversationMessageState({ focused, source });
+  const scrollState = useConversationScrollState({ focus, focusRequest, android });
+  const timeline = useConversationTimeline({ focus, headerOverlap, android, source, scrollState });
+  const { scroll, viewport, content, latest, resolutions } = timeline;
+  const composer = useConversationComposer({
+    focused,
     headerOverlap,
-    snapshot.status === 'live' && visible.length === 0,
-    android ? 0 : chronological[0]?.kind === 'separator' ? 1 : 0,
     android,
-  );
-  const { composerHeight, viewportHeight, viewportLayout } = latest;
-  const stage = useMemo(
-    () => ({
-      registry: speakers,
-      scroll,
-      viewport,
-      viewportLayout,
-      floor: composerHeight + edgeFade.bottom,
-    }),
-    [speakers, scroll, viewport, viewportLayout, composerHeight],
-  );
-  const composerInput = useRef<ComposerInput>(null);
-  const [typing, setTyping] = useState(false);
-  const clipboard = useClipboardImage(typing && files.length < MAX_PICKED);
-  const online = host.connection.status === 'connected';
-  const composable = !botDm && conversation !== undefined && online;
-  const { jumpToLatest } = latest;
-  const compose = useCallback(() => {
-    jumpToLatest();
-    composerInput.current?.focus();
-  }, [jumpToLatest]);
-  const quoteDraft = useRef({ draft, mentions, members, dm });
-  useLayoutEffect(() => {
-    quoteDraft.current = { draft, mentions, members, dm };
-  }, [draft, mentions, members, dm]);
-  const startReply = useCallback(
-    (message: ConversationMessage) => {
-      setReplying({ scope: selectionScope, message });
-      const current = quoteDraft.current;
-      const member =
-        current.dm || message.author !== 'bot'
-          ? undefined
-          : current.members.find((entry) => entry.slug === message.bot && !entry.paused);
-      if (member !== undefined) {
-        const next = quoteMention(current.draft, current.mentions, member.slug, member.displayName);
-        if (next.value !== current.draft) setDraft(next.value);
-        setMentions(next.mentions);
-        setCaret(next.caret);
-        setSelection({ start: next.caret, end: next.caret });
-      }
-      composerInput.current?.focus();
-    },
-    [selectionScope, setDraft],
-  );
+    headerPadding,
+    profileOpen,
+    profileOpening,
+    source,
+    draftState,
+    messageState,
+    timeline,
+  });
+  const { viewportLayout, composable, compose } = composer;
+  const history = useHistoryChrome({
+    enabled: island && focused && !composer.typing,
+    inverted: Platform.OS === 'android',
+  });
   const stackRoot = useStackRoot();
-  const closePresentation = presentation?.onClose;
+  const tabRoot = useTabRoot();
   const leave = useCallback(() => {
-    if (closePresentation) closePresentation();
-    else if (paging) paging.leaveChat();
+    if (paging) paging.leaveChat();
     else leaveScreen(router);
-  }, [router, closePresentation, paging]);
+  }, [router, paging]);
   const pull = usePullToCompose({
     inverted: android,
-    enabled: composable || stackRoot,
+    enabled: composable,
     threshold: pullToCompose.threshold,
     flick: Platform.OS === 'android' ? pullToCompose.flick : undefined,
-    onCompose: stackRoot ? leave : compose,
+    onCompose: compose,
   });
   const markdownViewport = useMemo(
     () => ({
       scroll,
       viewport,
-      content,
+      content: nativeChatRecycler ? undefined : content,
       layout: viewportLayout,
       active: focused,
       inverted: android,
@@ -750,7 +250,7 @@ function ChatConversation({
             title: bot.displayName,
             href: chatHref(`/dm/${encodeURIComponent(bot.slug)}`, saved?.hostId),
           }
-        : channel !== undefined
+        : channel !== undefined && !pendingPerson
           ? {
               id: `channel:${saved?.hostId ?? ''}:${channel.id}`,
               title: channel.name,
@@ -777,1377 +277,144 @@ function ChatConversation({
     },
     [mountRef, readMount, recentMount, sharedMount, focused],
   );
-
   const asking = snapshot.messages.findLast(
     (message) => message.card?.kind === 'user-question' && !resolutions.has(message.id),
   );
-
-  const rows = useMemo<Row[]>(() => {
-    const ordered: Row[] = [
-      ...chronological,
-      ...shownDrafts.map((entry): Row => ({
-        kind: 'draft',
-        key: `draft:${entry.draftId}`,
-        draft: entry,
-      })),
-    ];
-    return android ? ordered.toReversed() : ordered;
-  }, [shownDrafts, chronological, android]);
-  const rowKeys = useMemo(
-    () => (android ? rows.toReversed() : rows).map((row) => row.key),
-    [rows, android],
-  );
-  const arrivals = useArrivals(rowKeys, latest.ready);
-
-  const firstMessageId = snapshot.messages[0]?.id ?? '';
-  const jump = useCallback(() => {
-    if (
-      !focused ||
-      focus === undefined ||
-      focusCancelled.current ||
-      focusNeedsLayout.current ||
-      jumped.current === focus ||
-      focusIntent.current.message !== focus ||
-      focusIntent.current.request !== focusRequest
-    )
-      return;
-    const index = rows.findIndex((row) => row.kind === 'message' && row.message.id === focus);
-    if (index >= 0) {
-      if (!list.current) return;
-      jumped.current = focus;
-      focusAttempt.current = { message: focus, request: focusRequest, index };
-      latest.hold();
-      list.current.scrollToIndex({ index, viewPosition: 0.5, animated: true });
-    } else if (latestWindowOnly && snapshot.status === 'live') jumped.current = focus;
-    else if (
-      snapshot.status === 'live' &&
-      snapshot.hasOlder &&
-      !snapshot.loadingOlder &&
-      !snapshot.olderError &&
-      conversation !== undefined &&
-      !snapshot.fromCache &&
-      focusPage.current !== firstMessageId
-    ) {
-      focusPage.current = firstMessageId;
-      void conversation.loadOlder();
-    }
-  }, [
+  const timelineRows = useConversationTimelineRows({ android, source, timeline });
+  const { rows } = timelineRows;
+  const focusJump = useConversationFocusJump({
+    latestWindowOnly,
     focused,
     focus,
     focusRequest,
-    rows,
-    list,
-    latest.hold,
-    latestWindowOnly,
-    snapshot.status,
-    snapshot.hasOlder,
-    snapshot.loadingOlder,
-    snapshot.olderError,
-    snapshot.fromCache,
-    firstMessageId,
-    conversation,
-  ]);
-
-  useLayoutEffect(() => {
-    retryFocus.current = jump;
-    if (!focused) return;
-    const previous = focusIntent.current;
-    if (previous.message !== focus || previous.request !== focusRequest) {
-      focusIntent.current = { request: focusRequest, message: focus };
-      jumped.current = undefined;
-      focusPage.current = undefined;
-      focusCancelled.current = false;
-      focusNeedsLayout.current = false;
-      focusHasLiveLayout.current = false;
-      focusEstimate.current = undefined;
-      focusAttempt.current = undefined;
-    }
-    jump();
-  }, [focused, focus, focusRequest, jump]);
-
-  const membersKey = channel === undefined ? undefined : `${channel.id}:${channel.members.join()}`;
-  const mentionQuery = dm ? undefined : activeMentionQuery(draft, caret, mentions);
-  const candidates = mentionCandidates(members, mentionQuery, mentions, {
-    label: t.mentionAll,
-    preview: allPreview?.key === membersKey ? allPreview?.preview : undefined,
+    source,
+    scrollState,
+    timeline,
+    timelineRows,
   });
-
-  const loadAllPreview = () => {
-    const key = membersKey;
-    if (client === undefined || channelId === undefined || key === undefined) return;
-    if (allPreview?.key === key) return;
-    client
-      .call<WireAllBotPreview>('channelAllBotPreview', { channelId })
-      .then((preview) => setAllPreview({ key, preview }))
-      .catch(() => undefined);
-  };
-
-  const edit = (next: string) => {
-    setMentions((current) => rebaseMentions(draft, next, current));
-    setDraft(next);
-    if (!dm && next.includes('@')) loadAllPreview();
-  };
-
-  const mention = (candidate: MentionCandidate) => {
-    if (mentionQuery === undefined) return;
-    const chosen = chooseMention(draft, mentions, mentionQuery, candidate);
-    setDraft(chosen.value);
-    setMentions(chosen.mentions);
-    setCaret(chosen.caret);
-    setSelection({ start: chosen.caret, end: chosen.caret });
-  };
-
-  const send = () => {
-    if (host.connection.status !== 'connected') return;
-    if (!draftPersistence.loaded || draftPersistence.failed) return;
-    const submitted = submittedMessage(draft, mentions);
-    const body = submitted.body;
-    const tags =
-      replyTarget === undefined ? submitted.tags : { ...submitted.tags, replyTo: replyTarget.id };
-    if ((body === '' && files.length === 0) || conversation === undefined) return;
-    if (tags.allBotMention?.preview.recipients.length === 0) return;
-    if (dictation.state.status !== 'idle') dictation.cancel();
-    setDraft('');
-    setMentions([]);
-    setFiles([]);
-    setReplying(undefined);
-    latest.jumpToLatest();
-    if (
-      replyTarget !== undefined ||
-      !dm ||
-      asking?.card === undefined ||
-      client === undefined ||
-      slug === undefined ||
-      files.length > 0
-    ) {
-      const messageId = conversation.send(body, files, tags);
-      if (dm && saved && slug)
-        setInitiatedRequest({
-          hostId: saved.hostId,
-          ...(activeChannel === undefined ? {} : { channelId: activeChannel }),
-          messageId,
-          botSlug: slug,
-        });
-      return;
-    }
-    const ref = {
-      channelId: asking.card.channelId,
-      messageId: asking.id,
-      botSlug: slug,
-    };
-    void answerInChat(client, ref, body)
-      .catch(() => false)
-      .then((done) => {
-        if (!done) {
-          const messageId = conversation.send(body, files);
-          if (saved && slug)
-            setInitiatedRequest({
-              hostId: saved.hostId,
-              ...(activeChannel === undefined ? {} : { channelId: activeChannel }),
-              messageId,
-              botSlug: slug,
-            });
-          return;
-        }
-        setAnswered((current) => new Set([...current, asking.id]));
-        void inbox?.refresh();
-      });
-  };
-
-  const pick = (source: PickSource) => {
-    setAttachError(false);
-    pickFiles(source, MAX_PICKED - files.length)
-      .then((more) => setFiles((current) => [...current, ...more].slice(0, MAX_PICKED)))
-      .catch(() => setAttachError(true));
-  };
-
-  const share = useCallback((attachment: MessageAttachment): Promise<void> => {
-    setShareError(false);
-    return shareAttachment(attachment).catch(() => setShareError(true));
-  }, []);
-
-  const retry = useCallback((id: string) => conversation?.retry(id), [conversation]);
-
-  const reportingActions = useCallback(
-    (message: ConversationMessage) =>
-      activeChannel && saved
-        ? {
-            feedback: () =>
-              router.push({
-                pathname: '/message-feedback',
-                params: {
-                  hostId: saved.hostId,
-                  channelId: activeChannel,
-                  messageId: message.id,
-                },
-              }),
-            select: () => setPicked({ scope: selectionScope, ids: [message.id] }),
-          }
-        : undefined,
-    [activeChannel, saved, router, selectionScope],
-  );
-  const openActions = useCallback(
-    (message: ConversationMessage, anchor: Rect, group: BubbleGroup) => {
-      if (selected !== undefined) {
-        togglePicked(message);
-        return;
-      }
-      const actions = reportingActions(message);
-      setActionsFor({
-        message,
-        anchor,
-        group,
-        ...(actions ? { actions } : {}),
-      });
-    },
-    [selected, togglePicked, reportingActions],
-  );
-
-  const react = useCallback(
-    (messageId: string, emoji: string, active: boolean): void => {
-      setReactError(false);
-      void conversation?.react(messageId, emoji, active).catch(() => setReactError(true));
-    },
-    [conversation],
-  );
-
-  const liveRoster = host.roster;
-  const identityBots = useIdentityBots(liveRoster?.bots);
-  const roster = useMemo(
-    () => (liveRoster === undefined ? undefined : { ...liveRoster, bots: identityBots ?? [] }),
-    [identityBots, liveRoster?.channels, liveRoster?.activityChannels],
-  );
-  const botName = useBotNames(identityBots);
-  const reading = useMemo(() => readingBots(snapshot.messages), [snapshot.messages]);
-  const [deliveryFor, setDeliveryFor] = useState<string>();
-  const openDelivery = useCallback(
-    (message: ConversationMessage) => setDeliveryFor(message.id),
-    [],
-  );
-  const openInbox = (target: { botSlug: string; missing: boolean }) => {
-    const messageId = deliveryFor;
-    setDeliveryFor(undefined);
-    if (!saved || messageId === undefined) return;
-    router.push({
-      pathname: '/bot/[slug]/inbox',
-      params: {
-        slug: target.botSlug,
-        hostId: saved.hostId,
-        messageId,
-        missing: target.missing ? '1' : '0',
-      },
-    });
-  };
-
-  const speakerOf = useCallback(
-    (id: string, row: { key: string; first: boolean; last: boolean }): Speaker => ({
-      name: botName(id),
-      bot: roster?.bots.find((entry) => entry.slug === id),
-      group: groupOf.get(row.key) ?? row.key,
-      first: row.first,
-      last: row.last,
-    }),
-    [roster, botName, groupOf],
-  );
-
-  const renderItem = useCallback(
-    ({ item }: { item: Row }) => {
-      if (item.kind === 'draft')
-        return conversation === undefined ? null : (
-          <PlaybackBubble
-            playback={playback}
-            focused={focused}
-            queueKey={item.key}
-            entering={arrivals.has(item.key)}
-            speaker={
-              dm
-                ? undefined
-                : speakerOf(item.draft.botSlug, {
-                    key: item.key,
-                    first: true,
-                    last: true,
-                  })
-            }
-          />
-        );
-      if (item.kind === 'separator') return <TimeSeparator at={item.at} />;
-      const wrap = (children: React.ReactNode) => (
-        <MessageSelectionRow
-          message={item.message}
-          selected={selected === undefined ? undefined : selected.includes(item.message.id)}
-          onToggle={() => togglePicked(item.message)}
-          onOpen={item.message.card === undefined ? undefined : openActions}
-        >
-          {children}
-        </MessageSelectionRow>
-      );
-
-      if (item.message.activity?.kind === 'voice-call')
-        return wrap(<CallRecordBubble record={item.message.activity.record} />);
-      if (item.message.activity !== undefined)
-        return wrap(
-          <ActivityRow
-            message={item.message}
-            activity={item.message.activity}
-            roster={roster}
-            count={item.activityCount ?? 1}
-            dmSlug={slug}
-            lifted={Platform.OS === 'web' && item.message.id === actionsFor?.message.id}
-            onLongPress={(anchor, label, target) =>
-              setActionsFor({
-                message: { ...item.message, body: label },
-                ...(reportingActions(item.message)
-                  ? { actions: reportingActions(item.message)! }
-                  : {}),
-                anchor,
-                group: { first: true, last: true },
-                activity:
-                  target === undefined
-                    ? {}
-                    : {
-                        label:
-                          item.message.activity?.kind === 'memory'
-                            ? t.activityRow.openMemory
-                            : item.message.activity?.kind === 'bot-create'
-                              ? t.activityRow.openBot
-                              : t.activityRow.openChat,
-                        onOpen: () => {
-                          if (target.pathname === '/dm/[slug]') {
-                            if (saved)
-                              navigateChannel(navigation, {
-                                ...target,
-                                params: {
-                                  ...target.params,
-                                  hostId: saved.hostId,
-                                },
-                              });
-                          } else if (target.pathname === '/channel/[id]') {
-                            if (saved)
-                              navigateChannel(navigation, {
-                                ...target,
-                                params: {
-                                  ...target.params,
-                                  hostId: saved.hostId,
-                                },
-                              });
-                          } else
-                            router.push({
-                              ...target,
-                              params: {
-                                ...target.params,
-                                hostId: saved?.hostId,
-                              },
-                            });
-                        },
-                      },
-              })
-            }
-          />,
-        );
-      const author = item.message.bot ?? slug;
-      if (client && activeChannel && item.message.sessionFailure)
-        return (
-          <SessionFailureCard
-            client={client}
-            channelId={activeChannel}
-            messageId={item.message.id}
-            failure={item.message.sessionFailure}
-            latest={item.message.id === latestMessageId}
-            onReport={
-              saved
-                ? () =>
-                    router.push({
-                      pathname: '/message-feedback',
-                      params: {
-                        hostId: saved.hostId,
-                        channelId: activeChannel,
-                        messageId: item.message.id,
-                        failureTurn: '1',
-                      },
-                    })
-                : undefined
-            }
-          />
-        );
-      if (
-        client !== undefined &&
-        author !== undefined &&
-        (item.message.card?.kind === 'tool-approval' ||
-          item.message.card?.kind === 'user-question' ||
-          item.message.card?.kind === 'grant' ||
-          item.message.card?.kind === 'takeover' ||
-          item.message.card?.kind === 'private-input')
-      )
-        return wrap(
-          <RequestCard
-            client={client}
-            inbox={inbox}
-            message={item.message}
-            card={item.message.card}
-            botSlug={author}
-            botName={botName(author)}
-            resolution={resolutions.get(item.message.id)}
-            focused={item.message.id === focus}
-            replyInChat={dm}
-            answeredHere={answered.has(item.message.id)}
-            group={item}
-          />,
-        );
-      return wrap(
-        <PlaybackBubble
-          playback={playback}
-          focused={focused}
-          queueKey={item.key}
-          entering={arrivals.has(item.key)}
-          message={item.message}
-          first={item.first}
-          last={item.last}
-          onRetry={retry}
-          onOpenImage={setViewing}
-          onShare={share}
-          onLongPress={openActions}
-          lifted={Platform.OS === 'web' && item.message.id === actionsFor?.message.id}
-          {...(botDm || !online ? {} : { onReact: react })}
-          {...(composable && selected === undefined ? { onReply: startReply } : {})}
-          {...(receipts ? { onOpenDelivery: openDelivery } : {})}
-          readers={reading.get(item.message.id)}
-          bots={roster?.bots}
-          botName={botName}
-          speaker={
-            !dm && item.message.bot !== undefined ? speakerOf(item.message.bot, item) : undefined
-          }
-        />,
-      );
-    },
-    [
-      t,
-      dm,
-      playback,
-      focused,
-      conversation,
-      latestMessageId,
-      client,
-      slug,
-      inbox,
-      resolutions,
-      focus,
-      answered,
-      retry,
-      openActions,
-      reportingActions,
-      selected,
-      togglePicked,
-      theme,
-      actionsFor,
-      share,
-      react,
-      online,
-      botName,
-      speakerOf,
-      roster,
-      botDm,
-      router,
-      receipts,
-      reading,
-      arrivals,
-      composable,
-      startReply,
-    ],
-  );
-
-  const hostRefused = host.connection.status === 'refused';
-  const connectionLabel = useConnectionProgress(
-    host.connection.status,
-    snapshot.status === 'interrupted',
-  );
-  const missing =
-    host.roster !== undefined && (dm ? bot === undefined : channel === undefined && !botDm);
-  const missingGroup = missing && !dm && !hostRefused && snapshot.status !== 'refused';
-  useLayoutEffect(() => {
-    if (missingGroup && focused) Keyboard.dismiss();
-  }, [missingGroup, focused]);
-  const backToChats = () => (closePresentation ? closePresentation() : router.dismissTo('/'));
-  const profileTravel = useSharedValue(0);
-  const canGoBack = !stackRoot && router.canGoBack();
-  const botDmName =
-    channelDetails?.members
-      .map(
-        (member) =>
-          roster?.bots.find((entry) => entry.slug === member)?.displayName ??
-          t.activityRow.unavailableBot,
-      )
-      .join('、') ?? '';
-  const profileHref = {
-    pathname: '/bot/[slug]' as const,
-    params: {
-      slug: bot?.slug ?? slug ?? '',
-      ...(saved?.hostId === undefined ? {} : { hostId: saved.hostId }),
-      ...(activeChannel ? { channelId: activeChannel } : {}),
-      ...(initiatedRequest?.hostId === saved?.hostId &&
-      initiatedRequest?.botSlug === slug &&
-      initiatedRequest?.messageId !== undefined
-        ? { activityMessageId: initiatedRequest.messageId }
-        : {}),
-    },
-  };
-  const pairHref = {
-    pathname: '/channel-details' as const,
-    params: {
-      channelId: channelDetails?.id ?? '',
-      ...(saved?.hostId === undefined ? {} : { hostId: saved.hostId }),
-    },
-  };
-  const groupHref = {
-    pathname: '/group/[id]' as const,
-    params: {
-      id: channel?.id ?? channelId ?? '',
-      ...(saved?.hostId === undefined ? {} : { hostId: saved.hostId }),
-    },
-  };
-  const pairChip = (press: (() => void) | undefined) => (
-    <HeaderTitleButton
-      testID="channel-details-chip"
-      accessibilityRole="button"
-      accessibilityLabel={[botDmName, connectionLabel].filter(Boolean).join(', ')}
-      android_ripple={{ color: pressTint(theme.color.fg), borderless: false }}
-      accessibilityState={{ busy: connectionLabel !== undefined }}
-      disabled={!saved || hostRefused}
-      onPress={press}
-      style={({ pressed }) => ({
-        minHeight: glassHeader ? headerControlHeight(theme) : theme.touch,
-        flexShrink: 1,
-        flexDirection: 'row',
-        alignItems: 'center',
-        gap: space.x3,
-        paddingHorizontal: theme.touch / 2,
-        borderRadius: radius.round,
-        ...titleChipFill(theme, pressed),
-        overflow: 'hidden',
-      })}
-    >
-      <Text {...barLabelProps} strong numberOfLines={1} style={[{ flexShrink: 1 }, barLabelStyle]}>
-        {botDmName}
-      </Text>
-      <ConnectionProgress active={connectionLabel !== undefined} label={connectionLabel} />
-      <WorkingStatus bots={working} />
-    </HeaderTitleButton>
-  );
-  const profileActivity = useMemo(
-    () => ({
-      channelId: activeChannel,
-      messageId:
-        initiatedRequest !== undefined &&
-        initiatedRequest.hostId === saved?.hostId &&
-        initiatedRequest.botSlug === slug
-          ? initiatedRequest.messageId
-          : undefined,
-    }),
-    [activeChannel, initiatedRequest, saved?.hostId, slug],
-  );
-  useLayoutEffect(() => {
-    paging?.setActivity(profileActivity);
-  }, [paging?.setActivity, profileActivity]);
-  const canSwipeProfile = saved !== undefined && !hostRefused && !missing && selected === undefined;
-  useLayoutEffect(() => {
-    paging?.setEnabled(canSwipeProfile);
-  }, [paging?.setEnabled, canSwipeProfile]);
-  const pushProfile = dm
-    ? () => router.push(profileHref)
-    : botDm
-      ? () => router.push(pairHref)
-      : () => router.push(groupHref);
-  const openProfile = android
-    ? () => {
-        prepareProfile();
-        setProfileOpen(true);
-      }
-    : (paging?.open ?? pushProfile);
-  const swipeProfile = dm
-    ? () => router.push({ ...profileHref, params: { ...profileHref.params, entry: swipeEntry } })
-    : botDm
-      ? () => router.push({ ...pairHref, params: { ...pairHref.params, entry: swipeEntry } })
-      : () => router.push({ ...groupHref, params: { ...groupHref.params, entry: swipeEntry } });
-  const headerStatus = useHeaderStatus(dm ? bot : undefined, channel, members);
-  const title = dm ? (
-    <ChatTitle
-      bot={bot}
-      connectionLabel={connectionLabel}
-      fallback={slug ?? ''}
-      onPress={openProfile}
-    />
-  ) : botDm ? (
-    pairChip(saved && !hostRefused ? openProfile : undefined)
-  ) : (
-    <ChannelTitle
-      channel={channel}
-      bots={members}
-      sessions={runningSessionCount(members)}
-      connectionLabel={connectionLabel}
-      fallback={channelName ?? t.groupInfo}
-      onPress={openProfile}
-    />
-  );
-  const canOpenProfile = saved !== undefined && !hostRefused && !missing && selected === undefined;
-  const placeCall = useBotCall(
-    canOpenProfile && dm && bot !== undefined ? client : undefined,
-    slug,
-    saved?.hostId,
-    host.connection.status === 'connected',
+  const draftActions = useConversationDraftActions({
+    t,
+    asking,
+    source,
+    draftState,
+    messageState,
+    timeline,
+    composer,
+  });
+  const messageActions = useConversationMessageActions({ router, source, messageState });
+  const rowRendering = useConversationRowRendering({
     focused,
-  );
+    t,
+    theme,
+    router,
+    focus,
+    openReply,
+    navigation,
+    android,
+    source,
+    messageState,
+    timeline,
+    composer,
+    timelineRows,
+    messageActions,
+  });
+  const profile = useConversationProfile({
+    focused,
+    t,
+    theme,
+    router,
+    paging,
+    android,
+    profileOpen,
+    setProfileOpen,
+    prepareProfile,
+    stackRoot,
+    source,
+    messageState,
+    rowRendering,
+  });
   const ios = Platform.OS === 'ios';
-  const headerGap = glassPress.gap;
-  const headerActions = canOpenProfile ? (
-    <HeaderActionGroup
-      actions={[
-        ...(placeCall === undefined
-          ? []
-          : [
-              {
-                icon: 'call' as const,
-                label: t.call.button,
-                testID: 'chat-call-button',
-                onPress: placeCall,
-              },
-            ]),
-        { icon: 'more', label: t.openProfile, testID: 'chat-profile-button', onPress: openProfile },
-      ]}
-    />
-  ) : null;
-  const titleWidth = Math.max(
-    0,
-    windowWidth -
-      insets.left -
-      insets.right -
-      space.x5 * 2 -
-      theme.touch -
-      headerGap * 2 -
-      (ios && glassHeader && canOpenProfile && placeCall !== undefined
-        ? theme.touch * 2
-        : (theme.touch +
-            (ios ? Math.min(space.x3, Math.max(0, (theme.fontScale - 1) * space.x3)) : 0)) *
-          (canOpenProfile && placeCall !== undefined ? 2 : 1)) -
-      (ios && glassHeader ? space.x4 * 2 : 0),
-  );
-  const nativeHeaderRow =
-    ios && glassHeader ? (
-      <ChatHeaderRow
-        title={title}
-        back={{ label: t.back, testID: 'chat-back-button', onPress: leave }}
-        actions={[
-          ...(placeCall === undefined
-            ? []
-            : [
-                {
-                  icon: 'call' as const,
-                  label: t.call.button,
-                  testID: 'chat-call-button',
-                  onPress: placeCall,
-                },
-              ]),
-          ...(canOpenProfile
-            ? [
-                {
-                  icon: 'more' as const,
-                  label: t.openProfile,
-                  testID: 'chat-profile-button',
-                  onPress: openProfile,
-                },
-              ]
-            : []),
-        ]}
-      />
-    ) : null;
-  const back = <HeaderBackButton plain={!headerIslands} onPress={leave} />;
-  const titleItem = (
-    <View
-      style={{
-        width: titleWidth,
-        maxWidth: titleWidth,
-      }}
-    >
-      {title}
-    </View>
-  );
-  const notice = missingGroup
-    ? undefined
-    : hostRefused
-      ? t.refused
-      : snapshot.status === 'refused'
-        ? dm
-          ? t.dmRefused
-          : t.channelRefused
-        : missing
-          ? dm
-            ? t.noBot
-            : t.noChannel
-          : host.connection.status === 'unreachable' ||
-              (snapshot.fromCache && host.connection.status === 'stopped')
-            ? t.offline
-            : snapshot.status === 'interrupted' && connectionLabel === undefined
-              ? t.liveInterrupted
-              : attachError
-                ? t.attachFailed
-                : shareError
-                  ? t.shareFailed
-                  : reactError
-                    ? t.reactFailed
-                    : dictation.state.status === 'denied'
-                      ? t.dictationDenied
-                      : dictation.state.status === 'unavailable'
-                        ? t.dictationUnavailable
-                        : dictation.state.status === 'failed'
-                          ? t.dictationFailed
-                          : focus !== undefined &&
-                              !latestWindowOnly &&
-                              snapshot.status === 'live' &&
-                              !snapshot.hasOlder &&
-                              !snapshot.loadingOlder &&
-                              !rows.some(
-                                (row) => row.kind === 'message' && row.message.id === focus,
-                              )
-                            ? t.messageFocusUnavailable
-                            : undefined;
-
-  const noticeView =
-    notice === undefined ? null : (
-      <View
-        style={{
-          marginTop: android ? 0 : headerOverlap + headerPadding,
-          backgroundColor: theme.color.warningSoft,
-          paddingHorizontal: space.x5,
-          paddingVertical: space.x3,
-          flexDirection: 'row',
-          alignItems: 'center',
-          gap: space.x4,
-        }}
-      >
-        <Text accessibilityLiveRegion="polite" variant="meta" tone="warning" style={{ flex: 1 }}>
-          {notice}
-        </Text>
-        {hostRefused ? (
-          <Pressable
-            accessibilityRole="button"
-            onPress={() => router.push('/pair')}
-            hitSlop={space.x3}
-          >
-            <Text variant="meta" tone="accent" strong>
-              {t.pairAgain}
-            </Text>
-          </Pressable>
-        ) : host.connection.status === 'unreachable' ? (
-          <Pressable
-            testID="chat-connection-retry"
-            accessibilityRole="button"
-            accessibilityLabel={t.retry}
-            onPress={() => client?.retryNow()}
-            hitSlop={space.x3}
-          >
-            <Text variant="meta" tone="accent" strong>
-              {t.retry}
-            </Text>
-          </Pressable>
-        ) : notice === t.noBot || notice === t.noChannel ? (
-          <Pressable accessibilityRole="button" onPress={backToChats} hitSlop={space.x3}>
-            <Text variant="meta" tone="accent" strong>
-              {t.backToChats}
-            </Text>
-          </Pressable>
-        ) : null}
-      </View>
-    );
-
-  const listTop = !android && notice === undefined ? headerPadding : 0;
-  const topFade =
-    android || notice !== undefined ? 0 : floatingHeader ? headerPadding : headerOverlap;
-  const composerCover = Math.max(0, composerHeight - space.x3 - space.x2);
-  const fadeColor = background.kind === 'color' ? background.color : theme.color.base;
-
+  const initialScroll = useChatInitialScroll(focus === undefined, rows.length);
+  const header = conversationHeader({
+    t,
+    theme,
+    insets,
+    windowWidth,
+    leave,
+    tabRoot,
+    ios,
+    profile,
+  });
+  const notice = conversationNotice({
+    latestWindowOnly,
+    t,
+    router,
+    focus,
+    headerOverlap,
+    android,
+    headerPadding,
+    source,
+    draftState,
+    messageState,
+    timelineRows,
+    profile,
+  });
+  const islandFloor = useTimelineIslandFloor();
+  const overlaySettle = useOverlaySettle(useChatBottom().island, history.hiddenNow);
+  const screenTree = renderConversation({
+    focused,
+    islandFloor,
+    overlaySettle,
+    t,
+    theme,
+    paging,
+    focus,
+    focusRequest,
+    headerOverlap,
+    setMeasuredHeaderHeight,
+    insets,
+    android,
+    nativeSpacer,
+    headerPadding,
+    profileOpen,
+    setProfileOpen,
+    profileVisited,
+    profileOpening,
+    setProfileOpening,
+    prepareProfile,
+    windowWidth,
+    listSafeArea,
+    tabRoot,
+    leave,
+    pull,
+    markdownViewport,
+    screenRef,
+    ios,
+    initialScroll,
+    source,
+    draftState,
+    messageState,
+    scrollState,
+    timeline,
+    composer,
+    timelineRows,
+    focusJump,
+    draftActions,
+    messageActions,
+    rowRendering,
+    profile,
+    header,
+    notice,
+    history,
+  });
   return (
-    <ChatOffline value={!online}>
-      {paging === undefined && presentation === undefined ? (
-        <Stack.Screen
-          options={{
-            headerShown: !android,
-            headerTransparent: ios || floatingHeader,
-            headerStyle: ios || floatingHeader ? {} : { backgroundColor: theme.color.base },
-            headerShadowVisible: false,
-            headerBackButtonDisplayMode: 'minimal',
-            ...(glassHeader
-              ? {
-                  scrollEdgeEffects: {
-                    top: 'automatic' as const,
-                    bottom: 'hidden' as const,
-                  },
-                }
-              : {}),
-            ...(ios
-              ? {
-                  title: '',
-                  headerTitle: glassHeader ? () => nativeHeaderRow : '',
-                  headerBackVisible: canGoBack && !headerIslands && !glassHeader,
-                  unstable_headerRightItems: () =>
-                    !canOpenProfile || glassHeader
-                      ? []
-                      : [
-                          {
-                            type: 'button' as const,
-                            label: t.openProfile,
-                            identifier: 'chat-profile-button',
-                            icon: { type: 'sfSymbol' as const, name: 'ellipsis' as const },
-                            sharesBackground: placeCall !== undefined,
-                            onPress: openProfile,
-                          },
-                          ...(placeCall === undefined
-                            ? []
-                            : [
-                                {
-                                  type: 'button' as const,
-                                  label: t.call.button,
-                                  identifier: 'chat-call-button',
-                                  icon: { type: 'sfSymbol' as const, name: 'phone' as const },
-                                  sharesBackground: true,
-                                  onPress: placeCall,
-                                },
-                              ]),
-                        ],
-                  unstable_headerLeftItems: () =>
-                    glassHeader
-                      ? []
-                      : [
-                          ...(headerIslands
-                            ? [{ type: 'custom' as const, element: back }]
-                            : canGoBack
-                              ? []
-                              : [
-                                  {
-                                    type: 'button' as const,
-                                    label: t.back,
-                                    icon: {
-                                      type: 'sfSymbol' as const,
-                                      name: 'chevron.left' as const,
-                                    },
-                                    onPress: leave,
-                                  },
-                                ]),
-                          { type: 'spacing' as const, spacing: headerGap },
-                          { type: 'custom' as const, element: titleItem },
-                        ],
-                }
-              : android
-                ? {
-                    headerLeft: () => null,
-                    headerRight: () => null,
-                    headerTitle: () => null,
-                  }
-                : {
-                    headerTitleAlign: 'left' as const,
-                    headerRight: () => headerActions,
-                    headerTitle: () => (
-                      <View
-                        key={`${theme.scheme}:${theme.fontScale}:${bot?.displayName ?? channel?.name ?? ''}`}
-                        style={{
-                          width:
-                            dm || botDm ? undefined : windowWidth - (theme.touch + space.x5) * 2,
-                          maxWidth:
-                            windowWidth -
-                            (theme.touch + space.x5) * 2 -
-                            (placeCall === undefined || !canOpenProfile ? 0 : theme.touch),
-                          marginHorizontal: space.x3,
-                        }}
-                      >
-                        {title}
-                      </View>
-                    ),
-                    ...(canGoBack && !floatingHeader ? {} : { headerLeft: () => back }),
-                  }),
-          }}
+    <HistoryChromeContext value={history}>
+      {screenTree}
+      {android && island ? (
+        <HideChromeWhile
+          hidden={profileOpen || profileOpening || messageState.selected !== undefined}
         />
       ) : null}
-      <EndSheet
-        open={profileOpen}
-        active={focused}
-        enabled={saved !== undefined && !hostRefused && !missing && selected === undefined}
-        fullWidth
-        onOpening={prepareProfile}
-        onOpenChange={(open) => {
-          setProfileOpen(open);
-          setProfileOpening(false);
-        }}
-        panel={
-          android && profileVisited && saved != null ? (
-            <ProfileVisibility value={focused && (profileOpen || profileOpening)}>
-              <RevealProfileConversation value={() => setProfileOpen(false)}>
-                {dm ? (
-                  <BotProfileScreen {...profileHref.params} onClose={() => setProfileOpen(false)} />
-                ) : botDm ? (
-                  <ChannelDetailsScreen
-                    hostId={saved.hostId}
-                    channelId={pairHref.params.channelId}
-                    onClose={() => setProfileOpen(false)}
-                  />
-                ) : (
-                  <GroupProfileScreen {...groupHref.params} onClose={() => setProfileOpen(false)} />
-                )}
-              </RevealProfileConversation>
-            </ProfileVisibility>
-          ) : null
-        }
-      >
-        <ChatBackdrop ref={blurTarget} style={{ flex: 1 }}>
-          <KeyboardChatFrame
-            onMount={screenRef}
-            backgroundColor={background.kind === 'color' ? background.color : theme.color.base}
-            background={
-              background.kind === 'image' ? (
-                <ChatBackground choice={background} imageUri={backgroundImageUri} />
-              ) : undefined
-            }
-            onComposerLayout={latest.onComposerLayout}
-            composer={
-              <>
-                {android ? noticeView : null}
-                {missingGroup ? null : selected !== undefined ? (
-                  <SelectionBar
-                    count={selected.length}
-                    onCancel={() => setPicked(undefined)}
-                    onCopy={() => copyMessage(selectionText(selected, visible))}
-                    onScreenshot={() =>
-                      setImageSelection({
-                        scope: selectionScope,
-                        messages: visible.filter((m) => selected.includes(m.id)),
-                      })
-                    }
-                  />
-                ) : botDm ? (
-                  <View style={{ padding: space.x5, alignItems: 'center' }}>
-                    <Text variant="meta" tone="muted">
-                      {t.activityRow.botDm}
-                    </Text>
-                  </View>
-                ) : (
-                  <Composer
-                    value={draft}
-                    disabled={
-                      conversation === undefined ||
-                      host.connection.status !== 'connected' ||
-                      !draftPersistence.loaded ||
-                      draftPersistence.failed
-                    }
-                    files={files}
-                    canAttach={files.length < MAX_PICKED}
-                    dictation={dictation.state.status}
-                    canDictate={conversation !== undefined}
-                    onChange={edit}
-                    selection={selection}
-                    onSelection={(next) => {
-                      setSelection(undefined);
-                      setCaret(next);
-                    }}
-                    above={
-                      <>
-                        {replyTarget === undefined ? null : (
-                          <ReplyBar
-                            message={replyTarget}
-                            botName={botName}
-                            onCancel={() => setReplying(undefined)}
-                          />
-                        )}
-                        {draftPersistence.failed ? (
-                          <DraftSaveNotice busy={retryingDraft} onRetry={() => void retryDraft()} />
-                        ) : null}
-                        {candidates.length > 0 ? (
-                          <MentionSuggestions candidates={candidates} onChoose={mention} />
-                        ) : clipboard.offered ? (
-                          <ClipboardImageOffer
-                            onUnreadable={clipboard.used}
-                            onPaste={(data) => {
-                              clipboard.used();
-                              setAttachError(false);
-                              setFiles((current) =>
-                                [...current, fromClipboardImage(data)].slice(0, MAX_PICKED),
-                              );
-                            }}
-                          />
-                        ) : null}
-                      </>
-                    }
-                    onSend={send}
-                    onPick={pick}
-                    onRemove={(id) =>
-                      setFiles((current) => current.filter((file) => file.id !== id))
-                    }
-                    onDictate={() => {
-                      setAttachError(false);
-                      dictation.start({ text: draft, ...(typing ? { caret } : {}) });
-                    }}
-                    onStopDictation={dictation.stop}
-                    onCancelDictation={dictation.cancel}
-                    inputRef={composerInput}
-                    onFocusChange={setTyping}
-                  />
-                )}
-              </>
-            }
-          >
-            {android ? null : noticeView}
-            {missingGroup ? (
-              <View
-                style={{
-                  flex: 1,
-                  paddingTop: headerOverlap + headerPadding,
-                  paddingBottom: insets.bottom,
-                }}
-              >
-                <GroupUnavailable onBack={backToChats} />
-              </View>
-            ) : (
-              <SwipeOpen
-                testID="chat-profile-swipe"
-                enabled={!android && paging === undefined && canSwipeProfile}
-                travel={profileTravel}
-                onOpen={swipeProfile}
-              >
-                <Animated.View style={{ flex: 1 }} onLayout={latest.onViewportLayout}>
-                  <MarkdownViewportContext.Provider value={markdownViewport}>
-                    <SpeakerStageContext.Provider value={dm ? undefined : stage}>
-                      <Animated.FlatList
-                        inverted={android}
-                        {...(android
-                          ? { initialNumToRender: 6, maxToRenderPerBatch: 6, windowSize: 5 }
-                          : {})}
-                        ref={attachList}
-                        renderScrollComponent={latest.renderScrollComponent}
-                        removeClippedSubviews={false}
-                        CellRendererComponentStyle={cellLayer}
-                        style={{
-                          flex: 1,
-                          opacity: latest.ready || rows.length === 0 ? 1 : 0,
-                        }}
-                        pointerEvents={!latest.ready && rows.length > 0 ? 'none' : 'auto'}
-                        accessibilityElementsHidden={!latest.ready && rows.length > 0}
-                        importantForAccessibility={
-                          !latest.ready && rows.length > 0 ? 'no-hide-descendants' : 'auto'
-                        }
-                        contentInsetAdjustmentBehavior="automatic"
-                        contentInset={{ bottom: -listSafeArea }}
-                        automaticallyAdjustsScrollIndicatorInsets
-                        scrollToOverflowEnabled
-                        contentContainerStyle={{
-                          minHeight: Math.max(
-                            0,
-                            viewportHeight -
-                              (notice === undefined ? headerOverlap : 0) +
-                              (Platform.OS === 'android' ? edge.hairline : 0),
-                          ),
-                          justifyContent: android ? 'flex-start' : 'flex-end',
-                          paddingTop: android
-                            ? composerHeight + edgeFade.bottom
-                            : space.x3 + listTop,
-                          paddingBottom: android
-                            ? space.x3 + headerPadding
-                            : composerHeight + edgeFade.bottom,
-                        }}
-                        data={rows}
-                        keyExtractor={(row) => row.key}
-                        renderItem={renderItem}
-                        onViewableItemsChanged={onFocusViewabilityChange}
-                        onScrollToIndexFailed={(info) => {
-                          const attempt = focusAttempt.current;
-                          if (
-                            focusCancelled.current ||
-                            attempt === undefined ||
-                            attempt.index !== info.index ||
-                            attempt.message !== focusIntent.current.message ||
-                            attempt.request !== focusIntent.current.request
-                          )
-                            return;
-                          focusNeedsLayout.current = true;
-                          jumped.current = undefined;
-                          focusAttempt.current = undefined;
-                          const estimate = `${info.index}:${info.highestMeasuredFrameIndex}:${info.averageItemLength}`;
-                          if (focusEstimate.current === estimate) return;
-                          focusEstimate.current = estimate;
-                          list.current?.scrollToOffset({
-                            offset: info.averageItemLength * info.index,
-                            animated: false,
-                          });
-                        }}
-                        {...(latest.ready && latest.browsed && !snapshot.olderError
-                          ? {
-                              [android ? 'onEndReached' : 'onStartReached']: () =>
-                                void conversation?.loadOlder(),
-                            }
-                          : {})}
-                        onStartReachedThreshold={0.5}
-                        onEndReachedThreshold={0.5}
-                        {...latest.listProps}
-                        maintainVisibleContentPosition={
-                          positioningFocus
-                            ? undefined
-                            : latest.listProps.maintainVisibleContentPosition
-                        }
-                        onScrollBeginDrag={(event: ScrollEvent) => {
-                          focusCancelled.current = true;
-                          focusAttempt.current = undefined;
-                          if (android) setAnchoredFocus({ message: focus, request: focusRequest });
-                          pull.onScrollBeginDrag(event);
-                          latest.listProps.onScrollBeginDrag();
-                        }}
-                        onScroll={(event: ScrollEvent) => {
-                          latest.listProps.onScroll(event);
-                          pull.onScroll(event);
-                        }}
-                        onScrollEndDrag={(event: ScrollEvent) => {
-                          latest.listProps.onScrollEndDrag(event);
-                          pull.onScrollEndDrag(event);
-                        }}
-                        onContentSizeChange={(width: number, height: number) => {
-                          latest.listProps.onContentSizeChange(width, height);
-                          focusNeedsLayout.current = false;
-                          if (positioningFocus && !focusCancelled.current) {
-                            focusHasLiveLayout.current =
-                              snapshot.status === 'live' && !snapshot.fromCache;
-                            jumped.current = undefined;
-                          }
-                          jump();
-                        }}
-                        scrollEventThrottle={Platform.OS === 'android' && !latest.ready ? 16 : 32}
-                        keyboardDismissMode={ios ? 'interactive' : 'on-drag'}
-                        keyboardShouldPersistTaps="handled"
-                        {...{
-                          [android ? 'ListFooterComponent' : 'ListHeaderComponent']:
-                            snapshot.loadingOlder || snapshot.olderError ? (
-                              <View style={{ padding: space.x4, gap: space.x2 }}>
-                                <Text variant="meta" tone="muted" accessibilityLiveRegion="polite">
-                                  {snapshot.loadingOlder ? t.olderLoading : t.olderLoadFailed}
-                                </Text>
-                                <Button
-                                  label={t.retry}
-                                  variant="text"
-                                  busy={snapshot.loadingOlder}
-                                  testID="history-retry"
-                                  onPress={() => void conversation?.loadOlder()}
-                                />
-                              </View>
-                            ) : !snapshot.hasOlder && snapshot.status === 'live' ? (
-                              <Text
-                                variant="meta"
-                                tone="muted"
-                                style={{ textAlign: 'center', padding: space.x5 }}
-                              >
-                                {dm ? t.beginning : t.beginningChannel}
-                              </Text>
-                            ) : undefined,
-                        }}
-                      />
-                    </SpeakerStageContext.Provider>
-                  </MarkdownViewportContext.Provider>
-                  <Animated.View
-                    ref={viewport}
-                    collapsable={false}
-                    pointerEvents="box-none"
-                    style={[
-                      { position: 'absolute', top: 0, left: 0, right: 0, bottom: 0 },
-                      latest.overlayStyle,
-                    ]}
-                    onLayout={() => {
-                      viewportLayout.value += 1;
-                    }}
-                  >
-                    {!missing &&
-                    ((!latest.ready && rows.length > 0) ||
-                      (snapshot.status === 'opening' && rows.length === 0)) ? (
-                      <View
-                        pointerEvents={latest.canRetry ? 'auto' : 'none'}
-                        style={{
-                          position: 'absolute',
-                          top: listTop,
-                          bottom: composerHeight + edgeFade.bottom,
-                          left: 0,
-                          right: 0,
-                          justifyContent: 'flex-end',
-                        }}
-                      >
-                        <ListSkeleton layout="messages" />
-                        {latest.canRetry ? (
-                          <Button
-                            label={t.retry}
-                            variant="text"
-                            testID="history-loading-retry"
-                            onPress={latest.retry}
-                          />
-                        ) : null}
-                      </View>
-                    ) : null}
-                    {topFade > 0 ? (
-                      <EdgeFade
-                        edge="top"
-                        height={topFade + (glassHeader ? space.x6 : edgeFade.reach)}
-                        cover={glassHeader ? 0 : topFade}
-                        color={fadeColor}
-                      />
-                    ) : null}
-                    <EdgeFade
-                      edge="bottom"
-                      height={composerCover + edgeFade.bottom}
-                      cover={composerCover}
-                      solid={composerCover}
-                      color={fadeColor}
-                    />
-                    {(composable || stackRoot) && Platform.OS === 'ios' ? (
-                      <PullToComposeHint
-                        progress={pull.progress}
-                        ready={pull.ready}
-                        bottom={composerHeight + space.x3}
-                        leaves={stackRoot}
-                      />
-                    ) : null}
-                    {latest.away ? (
-                      <View
-                        pointerEvents="box-none"
-                        style={{
-                          position: 'absolute',
-                          bottom: composerHeight + space.x2,
-                          left: 0,
-                          right: space.x4,
-                          alignItems: 'flex-end',
-                        }}
-                      >
-                        <JumpToLatest unseen={latest.unseen} onPress={latest.jumpToLatest} />
-                      </View>
-                    ) : null}
-                  </Animated.View>
-                </Animated.View>
-              </SwipeOpen>
-            )}
-          </KeyboardChatFrame>
-        </ChatBackdrop>
-        {android ? (
-          <ConversationTopBar
-            blurTarget={blurTarget}
-            title={
-              dm
-                ? (bot?.displayName ?? slug ?? '')
-                : botDm
-                  ? botDmName
-                  : (channel?.name ?? channelName ?? t.groupInfo)
-            }
-            bot={dm ? bot : undefined}
-            avatar={channel?.avatar}
-            subtitle={headerStatus.label}
-            activeBots={headerStatus.bots}
-            connectionLabel={connectionLabel}
-            onBack={leave}
-            onProfile={canOpenProfile ? openProfile : undefined}
-            onCall={canOpenProfile ? placeCall : undefined}
-            onHeight={setMeasuredHeaderHeight}
-          />
-        ) : null}
-      </EndSheet>
-      {!android && paging === undefined ? (
-        <ProfileSwipePreview
-          travel={profileTravel}
-          name={dm ? (bot?.displayName ?? slug ?? '') : botDm ? botDmName : (channel?.name ?? '')}
-          bot={dm ? bot : undefined}
-          groupAvatar={channel?.avatar}
-        />
-      ) : null}
-      {imageSelection?.scope === selectionScope ? (
-        <SelectionScreenshot
-          messages={imageSelection.messages}
-          renderCard={(message) => {
-            const author = message.bot ?? slug;
-            return client && author && message.card ? (
-              <RequestCard
-                client={client}
-                inbox={inbox}
-                message={message}
-                card={message.card}
-                botSlug={author}
-                botName={botName(author)}
-                resolution={resolutions.get(message.id)}
-                focused={false}
-                replyInChat={dm}
-                answeredHere={answered.has(message.id)}
-                group={{ first: true, last: true }}
-              />
-            ) : (
-              <Text>{message.body}</Text>
-            );
-          }}
-          botName={botName}
-          onClose={() => setImageSelection(undefined)}
-        />
-      ) : null}
-      {viewing === undefined ? null : (
-        <ImageViewer attachment={viewing} onClose={() => setViewing(undefined)} onShare={share} />
-      )}
-      <DeliverySheet
-        message={
-          deliveryFor === undefined
-            ? undefined
-            : snapshot.messages.find((message) => message.id === deliveryFor)
-        }
-        botName={botName}
-        onClose={() => setDeliveryFor(undefined)}
-        onOpenInbox={openInbox}
-      />
-      <MessageActions
-        target={actionsFor}
-        readOnly={botDm || !online}
-        onClose={() => setActionsFor(undefined)}
-        onReact={(message, emoji, active) => react(message.id, emoji, active)}
-        onCopy={copyMessage}
-        onShareText={shareText}
-      />
-      {paging === undefined ? null : (
-        <NativePageHeader
-          title={ios && glassHeader ? title : titleItem}
-          onBack={leave}
-          backID="chat-page-back"
-          action={
-            canOpenProfile
-              ? { label: t.openProfile, testID: 'chat-profile-button', onPress: openProfile }
-              : undefined
-          }
-          call={
-            placeCall === undefined
-              ? undefined
-              : { label: t.call.button, testID: 'chat-call-button', onPress: placeCall }
-          }
-        />
-      )}
-    </ChatOffline>
+    </HistoryChromeContext>
   );
-}
-
-function useIdentityBots(bots: readonly RosterBot[] | undefined): RosterBot[] | undefined {
-  const last = useRef<{ key: string; bots: RosterBot[] | undefined }>(undefined);
-  const key = JSON.stringify(
-    bots?.map(
-      ({
-        state: _state,
-        activity: _activity,
-        sessions: _sessions,
-        preview: _preview,
-        previewAt: _previewAt,
-        previewAuthor: _previewAuthor,
-        latestMessageId: _latestMessageId,
-        ...identity
-      }) => identity,
-    ),
-  );
-  if (last.current === undefined || last.current.key !== key)
-    last.current = { key, bots: bots === undefined ? undefined : [...bots] };
-  return last.current.bots;
-}
-
-function useDraftSlots<T extends { draftId: string; botSlug: string }>(
-  drafts: readonly T[],
-): readonly T[] {
-  const last = useRef<{ key: string; drafts: readonly T[] }>(undefined);
-  const key = drafts.map((draft) => `${draft.draftId}\u0000${draft.botSlug}`).join('\u0001');
-  if (last.current?.key !== key) last.current = { key, drafts };
-  return last.current.drafts;
 }

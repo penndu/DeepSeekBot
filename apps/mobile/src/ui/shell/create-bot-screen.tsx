@@ -6,12 +6,13 @@ import {
   useNavigation,
   useIsFocused,
 } from 'expo-router';
-import { createContext, useCallback, useContext, useRef, useState } from 'react';
-import { AppState, Platform, View, type ViewInstance } from 'react-native';
+import { createContext, useCallback, useContext, useRef, useState, type ReactNode } from 'react';
+import { AppState, Platform, PlatformColor, View, type ViewInstance } from 'react-native';
 import { useHostSession, useHostAvailability } from '../../host/host-session';
 import { botCreation, useBotCreation } from '../../host/native-bot-creation';
 import { enterBotCreation, type CreationEntrySource } from '../../host/bot-creation-entry';
-import type { BotCreationDraft } from '../../host/bot-creation';
+import { hostUnavailable } from '../../host/host-glance';
+import type { BotCreationDraft } from '@botharness/host-client/bot-creation';
 import {
   creationStepReady,
   creationSteps,
@@ -23,16 +24,20 @@ import {
 import { botCreationTargets } from '../../host/bot-creation-targets';
 import { createCreationVisibility } from '../../host/bot-creation-visibility';
 import { hostLooks } from '../../host/native-host-look';
-import { shownHostName } from '../design/host-look';
+import { shownHostName } from '@botharness/host-client/ui/design/host-look';
 import { space } from '../design/tokens';
 import { useSheetContent } from '../primitives/sheet-content';
 import { KeyboardFormScroll } from '../primitives/keyboard-form';
+import { KeyboardFormFooterSpace } from '../primitives/keyboard-form-context';
+import { GroupFill } from '../primitives/group-fill';
+import { SettingsForm, SettingsFormItem } from '../primitives/settings-form';
+import { useSettingsFormPlace } from '../primitives/settings-form-context';
 import { KeyboardFormFooter } from '../primitives/keyboard-form-footer';
 import { Button } from '../primitives/creation-button';
 import { Text } from '../primitives/text';
-import { CreationField as TextField } from '../primitives/creation-field';
+import { CardField } from '../primitives/card-field';
 import { CreationTagsField } from '../primitives/creation-tags-field';
-import { editCreationTags } from '../../host/bot-creation-tags';
+import { editCreationTags } from '@botharness/host-client/bot-creation-tags';
 import { EnvironmentList } from '../primitives/environment-list';
 import { StepBar, type StepBarProps } from '../primitives/step-bar';
 import { creationCopy as copy, creationError } from './bot-creation-copy';
@@ -61,6 +66,10 @@ function flowTitle(flow: CreationFlow) {
 
 export const CreationContext = createContext<ReturnType<typeof useCreationModel> | undefined>(
   undefined,
+);
+
+export const CreationLeaveContext = createContext<(action: () => void) => void>((action) =>
+  action(),
 );
 
 export function CreateBotScreen(props: { initialSource?: CreationEntrySource } = {}) {
@@ -482,8 +491,62 @@ function CreationStep(props: Parameters<typeof useCreationModel>[0]) {
   );
 }
 
+const TEXT_STEPS = new Set(['git', 'identity', 'persona', 'details']);
+
+function CreationForm({
+  focused,
+  native,
+  children,
+}: {
+  focused: boolean;
+  native: boolean;
+  children: ReactNode;
+}) {
+  const footer = useContext(KeyboardFormFooterSpace);
+  if (native)
+    return (
+      <SettingsForm testID="create-bot-form">
+        {children}
+        {footer > 0 ? (
+          <SettingsFormItem>
+            <View style={{ height: footer }} />
+          </SettingsFormItem>
+        ) : null}
+      </SettingsForm>
+    );
+  const scroll = (
+    <KeyboardFormScroll
+      enabled={focused}
+      mode={Platform.OS === 'ios' ? 'layout' : 'insets'}
+      contentInsetAdjustmentBehavior="automatic"
+      contentContainerStyle={{ padding: space.x5, gap: space.x5 }}
+    >
+      {children}
+    </KeyboardFormScroll>
+  );
+  if (Platform.OS !== 'ios') return scroll;
+  return (
+    <GroupFill.Provider value={PlatformColor('tertiarySystemFill')}>{scroll}</GroupFill.Provider>
+  );
+}
+
+function CreationItem({ children, gap }: { children: ReactNode; gap?: number }) {
+  const form = useSettingsFormPlace() !== false;
+  if (!form) return gap === undefined ? <>{children}</> : <View style={{ gap }}>{children}</View>;
+  return (
+    <SettingsFormItem>
+      <View
+        style={{ gap: gap ?? space.x2, paddingHorizontal: space.x5, paddingVertical: space.x2 }}
+      >
+        {children}
+      </View>
+    </SettingsFormItem>
+  );
+}
+
 function CreationStepContent({ index }: { index: number }) {
   const focused = useIsFocused();
+  const leave = useContext(CreationLeaveContext);
   const model = useContext(CreationContext);
   if (!model) throw new Error('Creation step requires its flow owner');
   const {
@@ -507,31 +570,37 @@ function CreationStepContent({ index }: { index: number }) {
   const step = steps[position]!;
   const last = position === steps.length - 1;
   return (
-    <KeyboardFormScroll
-      enabled={focused}
-      mode={Platform.OS === 'ios' ? 'layout' : 'insets'}
-      contentInsetAdjustmentBehavior="automatic"
-      contentContainerStyle={{ padding: space.x5, gap: space.x5 }}
+    <CreationForm
+      focused={focused}
+      native={Platform.OS === 'ios' && !(draft && TEXT_STEPS.has(step))}
     >
       {!state.loaded || !entryReady ? (
-        <Text>{copy.working}</Text>
+        <CreationItem>
+          <Text>{copy.working}</Text>
+        </CreationItem>
       ) : draft ? (
         <>
-          <Text variant="title" strong>
-            {copy.prompt[step]}
-          </Text>
+          <CreationItem>
+            <Text variant="title" strong>
+              {copy.prompt[step]}
+            </Text>
+          </CreationItem>
           {step === 'environment' ? (
             hosts.length === 0 ? (
-              <View style={{ gap: space.x3 }}>
-                <Text strong>{copy.noEnvironments}</Text>
-                <Text tone="muted">{copy.noEnvironmentsHint}</Text>
-                <Button
-                  label={copy.addEnvironment}
-                  testID="create-bot-pair"
-                  tone="primary"
-                  onPress={() => router.push('/pair')}
-                />
-              </View>
+              <CreationItem>
+                <View style={{ gap: space.x3 }}>
+                  <Text strong>{copy.noEnvironments}</Text>
+                  <Text variant="support" tone="muted">
+                    {copy.noEnvironmentsHint}
+                  </Text>
+                  <Button
+                    label={copy.addEnvironment}
+                    testID="create-bot-pair"
+                    tone="primary"
+                    onPress={() => router.push('/pair')}
+                  />
+                </View>
+              </CreationItem>
             ) : (
               <>
                 <EnvironmentList
@@ -551,23 +620,27 @@ function CreationStepContent({ index }: { index: number }) {
                           ? t.hostOnline
                           : status === 'offline'
                             ? t.hostOffline
-                            : t.hostChecking,
-                      disabled: status === 'offline',
+                            : status === 'refused'
+                              ? t.hostRefused
+                              : t.hostChecking,
+                      disabled: hostUnavailable(status),
                     };
                   })}
                   onChange={(hostId) => edit({ hostId })}
                 />
-                <Button
-                  label={copy.addEnvironment}
-                  variant="text"
-                  testID="create-bot-pair"
-                  onPress={() => router.push('/pair')}
-                />
+                <CreationItem>
+                  <Button
+                    label={copy.addEnvironment}
+                    variant="text"
+                    testID="create-bot-pair"
+                    onPress={() => router.push('/pair')}
+                  />
+                </CreationItem>
               </>
             )
           ) : null}
           {step === 'git' && gitSource ? (
-            <TextField
+            <CardField
               testID="import-bot-git-url"
               accessibilityLabel={copy.gitUrl}
               value={gitSource.gitUrl}
@@ -579,12 +652,14 @@ function CreationStepContent({ index }: { index: number }) {
             />
           ) : null}
           {step === 'zip' ? (
-            <>
+            <CreationItem>
               {draft.source?.kind === 'zip' ? (
                 <View style={{ gap: space.x2 }}>
                   <Text strong>{copy.zipFile}</Text>
                   <Text selectable>{draft.source.fileName}</Text>
-                  <Text tone="muted">{copy.zipSize(draft.source.sizeBytes)}</Text>
+                  <Text variant="support" tone="muted">
+                    {copy.zipSize(draft.source.sizeBytes)}
+                  </Text>
                 </View>
               ) : null}
               <Button
@@ -599,7 +674,7 @@ function CreationStepContent({ index }: { index: number }) {
                   {copy.zipProgress(state.transfer.bytes, state.transfer.total)}
                 </Text>
               ) : null}
-            </>
+            </CreationItem>
           ) : null}
           {step === 'identity' ? (
             <CreationAvatar
@@ -608,20 +683,19 @@ function CreationStepContent({ index }: { index: number }) {
               imported={importing}
               disabled={state.busy}
               onChange={(avatar) => edit({ avatar })}
-            />
-          ) : null}
-          {step === 'identity' ? (
-            <TextField
-              testID="create-bot-name"
-              accessibilityLabel={copy.name}
-              value={draft.displayName}
-              onChangeText={(displayName) => edit({ displayName })}
-              editable={!state.busy}
-              maxLength={120}
-            />
+            >
+              <CardField
+                testID="create-bot-name"
+                accessibilityLabel={copy.name}
+                value={draft.displayName}
+                onChangeText={(displayName) => edit({ displayName })}
+                editable={!state.busy}
+                maxLength={120}
+              />
+            </CreationAvatar>
           ) : null}
           {step === 'confirm' ? (
-            <View style={{ gap: space.x2 }}>
+            <CreationItem gap={space.x2}>
               <Text strong>{copy.source}</Text>
               <Text selectable>{gitSource?.gitUrl}</Text>
               {gitSource?.listingId ? (
@@ -630,9 +704,12 @@ function CreationStepContent({ index }: { index: number }) {
                   testID="import-bot-refresh-listing"
                   disabled={state.busy}
                   onPress={() =>
-                    router.push({
-                      pathname: '/marketplace-bot',
-                      params: { id: gitSource.listingId!, entry: 'refresh' },
+                    leave(() => {
+                      model.exit();
+                      router.push({
+                        pathname: '/marketplace-bot',
+                        params: { id: gitSource.listingId!, entry: 'refresh' },
+                      });
                     })
                   }
                 />
@@ -641,13 +718,17 @@ function CreationStepContent({ index }: { index: number }) {
               <Text selectable>{hostName(draft.hostId)}</Text>
               <Text strong>{copy.name}</Text>
               <Text selectable>{draft.displayName}</Text>
-            </View>
+            </CreationItem>
           ) : null}
           {step === 'persona' && flow === 'blank' ? (
             <>
-              <Text strong>{copy.personaSystemLabel}</Text>
-              <Text tone="muted">{copy.personaSystemHint}</Text>
-              <TextField
+              <CreationItem>
+                <Text strong>{copy.personaSystemLabel}</Text>
+                <Text variant="support" tone="muted">
+                  {copy.personaSystemHint}
+                </Text>
+              </CreationItem>
+              <CardField
                 testID="create-bot-persona"
                 accessibilityLabel={copy.persona}
                 placeholder={copy.personaHint}
@@ -660,9 +741,17 @@ function CreationStepContent({ index }: { index: number }) {
           ) : null}
           {step === 'details' ? (
             <>
-              <Text tone="muted">{copy.profileHint}</Text>
-              {importing ? <Text tone="muted">{copy.prompt.importDetails}</Text> : null}
-              <TextField
+              <CreationItem>
+                <Text variant="support" tone="muted">
+                  {copy.profileHint}
+                </Text>
+                {importing ? (
+                  <Text variant="support" tone="muted">
+                    {copy.prompt.importDetails}
+                  </Text>
+                ) : null}
+              </CreationItem>
+              <CardField
                 testID="create-bot-bio"
                 accessibilityLabel={copy.bio}
                 value={draft.description}
@@ -680,17 +769,23 @@ function CreationStepContent({ index }: { index: number }) {
                 }
                 disabled={state.busy}
               />
-              <Text tone="muted">{copy.model}</Text>
+              <CreationItem>
+                <Text variant="support" tone="muted">
+                  {copy.model}
+                </Text>
+              </CreationItem>
             </>
           ) : null}
           {last && state.transfer ? (
-            <Text accessibilityLiveRegion="polite">
-              {copy.zipProgress(state.transfer.bytes, state.transfer.total)}
-            </Text>
+            <CreationItem>
+              <Text accessibilityLiveRegion="polite">
+                {copy.zipProgress(state.transfer.bytes, state.transfer.total)}
+              </Text>
+            </CreationItem>
           ) : null}
         </>
       ) : state.record.kind === 'submitted' ? (
-        <View style={{ gap: space.x5 }}>
+        <CreationItem gap={space.x5}>
           <Text variant="title" strong>
             {state.record.operation.input.displayName}
           </Text>
@@ -705,7 +800,7 @@ function CreationStepContent({ index }: { index: number }) {
           <Text
             selectable
           >{`${copy.destination}: ${target ? hostName(target.hostId) : copy.targetUnavailable}`}</Text>
-          <Text tone="muted">
+          <Text variant="support" tone="muted">
             {state.record.mutationStarted ? copy.targetFixed : copy.beforeSend}
           </Text>
           {state.receipt || state.record.mutationStarted ? (
@@ -750,8 +845,8 @@ function CreationStepContent({ index }: { index: number }) {
               onPress={() => void botCreation.editBeforeSend()}
             />
           ) : null}
-        </View>
+        </CreationItem>
       ) : null}
-    </KeyboardFormScroll>
+    </CreationForm>
   );
 }

@@ -1,11 +1,13 @@
+import { measureMessageView } from '../primitives/measure-message-view';
+import { Pressable } from '../primitives/press';
 import type { Rect } from './menu-placement';
 import type { BubbleGroup } from './bubble-shape';
 import { useRef, useState, type ReactNode } from 'react';
-import { Modal, ScrollView, Pressable, View, type ViewInstance } from 'react-native';
+import { Modal, ScrollView, View, type ViewInstance } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { captureRef, releaseCapture } from 'react-native-view-shot';
 import * as Sharing from 'expo-sharing';
-import type { ConversationMessage } from '../../host/conversation';
+import type { ConversationMessage } from '@botharness/host-client/conversation';
 import { useDesignTheme } from '../design/theme';
 import { space } from '../design/tokens';
 import { Text } from '../primitives/text';
@@ -118,7 +120,9 @@ export function SelectionScreenshot({
                       : 'Bot'
                     : message.author === 'human'
                       ? t.activityRow.human
-                      : t.feedback.system}{' '}
+                      : message.person !== undefined
+                        ? message.person.name || t.reply.member
+                        : t.feedback.system}{' '}
                   · {new Date(message.at).toLocaleString()}
                 </Text>
                 <View pointerEvents="none" key={attempt}>
@@ -206,8 +210,11 @@ export function MessageSelectionRow({
         onOpen === undefined || selecting
           ? undefined
           : () => {
-              ref.current?.measureInWindow((x, y, width, height) =>
-                onOpen(message, { x, y, width, height }, { first: true, last: true }),
+              measureMessageView(
+                ref.current,
+                (x, y, width, height) =>
+                  onOpen(message, { x, y, width, height }, { first: true, last: true }),
+                () => undefined,
               );
             }
       }

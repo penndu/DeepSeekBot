@@ -37,6 +37,7 @@ export interface RepositoryNode extends GitHubRepository {
 export interface TopicSearchPage {
   totalCount: number;
   repositories: GitHubRepository[];
+  incomplete?: boolean;
 }
 
 export interface CreatedRange {
@@ -49,11 +50,47 @@ export const SEARCH_PAGE_SIZE = 100;
 export interface GitHubClient {
   repository(locator: RepositoryLocator): Promise<GitHubLookup<GitHubRepository>>;
   headCommit(locator: RepositoryLocator, ref: string): Promise<GitHubLookup<GitHubCommit>>;
-  searchTopic(range: CreatedRange, page: number): Promise<GitHubLookup<TopicSearchPage>>;
+  searchTopic(
+    topic: string,
+    range: CreatedRange,
+    page: number,
+  ): Promise<GitHubLookup<TopicSearchPage>>;
   nodes(ids: readonly string[]): Promise<GitHubLookup<(RepositoryNode | null)[]>>;
   readme(locator: RepositoryLocator): Promise<GitHubLookup<string | null>>;
   file(locator: RepositoryLocator, path: string): Promise<GitHubLookup<string | null>>;
   rootFiles(locator: RepositoryLocator): Promise<GitHubLookup<string[]>>;
+  tree(locator: RepositoryLocator, sha: string): Promise<GitHubLookup<GitHubTree>>;
+  fileAt(
+    locator: RepositoryLocator,
+    path: string,
+    ref: string,
+  ): Promise<GitHubLookup<string | null>>;
+}
+
+export interface GitHubTreeBlob {
+  path: string;
+  size: number;
+}
+
+export interface GitHubTree {
+  blobs: GitHubTreeBlob[];
+  truncated: boolean;
+}
+
+function parseTree(value: unknown): GitHubTree | undefined {
+  const source = record(value);
+  const items = source?.['tree'];
+  if (!Array.isArray(items)) return undefined;
+  const blobs = items
+    .map(record)
+    .filter((item) => item?.['type'] === 'blob')
+    .flatMap((item) => {
+      if (item?.['mode'] === '120000') return [];
+      const path = text(item?.['path']);
+      const size = item?.['size'];
+      return path === undefined ? [] : [{ path, size: typeof size === 'number' ? size : 0 }];
+    });
+  return { blobs, truncated: source?.['truncated'] === true };
 }
 
 const repositoryUrl =
@@ -145,7 +182,7 @@ function parseSearchPage(value: unknown): TopicSearchPage | undefined {
   if (typeof totalCount !== 'number' || !Array.isArray(items)) return undefined;
   const repositories = items.map(parseRepository);
   if (!repositories.every((item): item is GitHubRepository => item !== undefined)) return undefined;
-  return { totalCount, repositories };
+  return { totalCount, repositories, incomplete: source?.['incomplete_results'] === true };
 }
 
 const NODES_QUERY = `query($ids: [ID!]!) {
@@ -265,6 +302,9 @@ export function createGitHubClient(options: {
   const repoPath = (locator: RepositoryLocator): string =>
     `/repos/${encodeURIComponent(locator.owner)}/${encodeURIComponent(locator.name)}`;
 
+  const contentsPath = (locator: RepositoryLocator, path: string): string =>
+    `${repoPath(locator)}/contents/${path.split('/').map(encodeURIComponent).join('/')}`;
+
   const raw = async (path: string): Promise<GitHubLookup<string | null>> => {
     let response: Response;
     try {
@@ -286,8 +326,8 @@ export function createGitHubClient(options: {
     repository: (locator) => get(repoPath(locator), parseRepository),
     headCommit: (locator, ref) =>
       get(`${repoPath(locator)}/commits/${encodeURIComponent(ref)}`, parseCommit),
-    searchTopic: (range, page) => {
-      const query = `topic:${BOT_TOPIC} created:${range.from}..${range.to}`;
+    searchTopic: (topic, range, page) => {
+      const query = `topic:${topic} created:${range.from}..${range.to}`;
       return get(
         `/search/repositories?q=${encodeURIComponent(query)}&sort=updated&order=desc&per_page=${SEARCH_PAGE_SIZE}&page=${page}`,
         parseSearchPage,
@@ -306,7 +346,10 @@ export function createGitHubClient(options: {
       const listing = await get(`${repoPath(locator)}/contents/`, parseRootFiles);
       return !listing.ok && listing.reason === 'not-found' ? { ok: true, value: [] } : listing;
     },
-    file: (locator, path) =>
-      raw(`${repoPath(locator)}/contents/${path.split('/').map(encodeURIComponent).join('/')}`),
+    file: (locator, path) => raw(contentsPath(locator, path)),
+    fileAt: (locator, path, ref) =>
+      raw(`${contentsPath(locator, path)}?ref=${encodeURIComponent(ref)}`),
+    tree: (locator, sha) =>
+      get(`${repoPath(locator)}/git/trees/${encodeURIComponent(sha)}?recursive=1`, parseTree),
   };
 }

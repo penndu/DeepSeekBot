@@ -1,169 +1,43 @@
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { createComputerPauseStore } from '../src/local-video-owner.js';
+import { LocalVideoError, type LocalVideoMedia } from '../src/local-video-contract.js';
 import {
-  createComputerPauseStore,
-  createLocalVideoOwner,
-  type ComputerPauseStore,
-} from '../src/local-video-owner.js';
-import type {
-  LocalVideoBinding,
-  LocalVideoMedia,
-  LocalVideoMediaStatus,
-  LocalVideoOwner,
-  LocalVideoState,
-} from '../src/local-video-contract.js';
-import { LocalVideoError } from '../src/local-video-contract.js';
+  caller,
+  cleanup,
+  click,
+  deferred,
+  dirs,
+  harness,
+  other,
+} from './local-video-owner-fixture.js';
 
-const caller = { deviceId: 'phone-a' };
-const other = { deviceId: 'phone-b' };
-const click = { kind: 'click', x: 20, y: 30, button: 'left', count: 1 } as const;
-const owners: LocalVideoOwner[] = [];
-const dirs: string[] = [];
-afterEach(async () => {
-  for (const owner of owners.splice(0)) await owner.dispose().catch(() => undefined);
-  for (const dir of dirs.splice(0)) rmSync(dir, { recursive: true, force: true });
-});
-
-function deferred<T>() {
-  let resolve!: (value: T) => void;
-  let reject!: (error: unknown) => void;
-  const promise = new Promise<T>((yes, no) => {
-    resolve = yes;
-    reject = no;
-  });
-  return { promise, resolve, reject };
-}
-
-function harness(
-  options: {
-    store?: ComputerPauseStore;
-    media?: LocalVideoMedia;
-    timeout?: number;
-    points?: boolean;
-    scrollMotion?: import('../src/macos-scroll.js').ScrollMotion;
-  } = {},
-) {
-  let time = 10_000;
-  let savedPause = false;
-  let report: ((status: LocalVideoMediaStatus) => void) | undefined;
-  const writes: boolean[] = [];
-  const events: string[] = [];
-  const driver = {
-    call: vi.fn(async (_tool: string, _args: Record<string, unknown>, _signal?: AbortSignal) => ({
-      content: [],
-    })),
-  };
-  const cursorState = vi.fn(async (args: Record<string, unknown>) => ({
-    structuredContent: { session: args['session'], enabled: false },
-  }));
-  const cursorSetup = vi.fn<(args: Record<string, unknown>) => Promise<unknown>>(async () => ({
-    content: [],
-  }));
-  const geometry = { width: 1920, height: 1080, scale_factor: 1.5 };
-  const probe = vi.fn(async () => ({ structuredContent: { ...geometry } }));
-  const peer = {
-    offer: { type: 'offer' as const, sdp: 'offer' },
-    display: { width: 1920, height: 1080 },
-    answer: vi.fn(async () => undefined),
-    close: vi.fn(async () => undefined),
-  };
-  const media =
-    options.media ??
-    ({
-      open: vi.fn(async (input) => {
-        report = input.onStatus;
-        return peer;
-      }),
-    } satisfies LocalVideoMedia);
-  const owner = createLocalVideoOwner({
-    pause: options.store ?? {
-      read: () => savedPause,
-      write: (value) => {
-        savedPause = value;
-        writes.push(value);
-      },
-    },
-    driver: {
-      call: (tool, args, signal) =>
-        tool === 'get_screen_size'
-          ? probe()
-          : tool === 'set_agent_cursor_enabled'
-            ? cursorSetup(args)
-            : tool === 'get_agent_cursor_state'
-              ? cursorState(args)
-              : driver.call(tool, args, signal),
-    },
-    media,
-    ...(options.scrollMotion === undefined ? {} : { scrollMotion: options.scrollMotion }),
-    isRunning: () => true,
-    driverPlatform: options.points ? 'darwin' : 'win32',
-    now: () => time,
-    onEvent: (detail) => events.push(detail),
-    operationTimeoutMs: options.timeout ?? 1_000,
-    cleanupTimeoutMs: 100,
-  });
-  owners.push(owner);
-  const capture = (alive = true): void =>
-    report?.({
-      status: 'live',
-      captureAlive: alive,
-      width: 1920,
-      height: 1080,
-      framesEncoded: 100,
-    });
-  const connect = async (): Promise<LocalVideoBinding> => {
-    const opened = await owner.handle(caller, { kind: 'open' });
-    const binding = opened.binding!;
-    await owner.handle(caller, {
-      kind: 'signal',
-      binding,
-      answer: { type: 'answer', sdp: 'answer' },
-    });
-    capture();
-    await owner.handle(caller, {
-      kind: 'heartbeat',
-      binding,
-      playback: { presenting: true, presentedFrames: 1 },
-    });
-    return binding;
-  };
-  const take = (binding: LocalVideoBinding): Promise<LocalVideoState> =>
-    owner.handle(caller, { kind: 'takeover', binding });
-  const input = (binding: LocalVideoBinding, generation: number, sequence = 1) =>
-    owner.handle(caller, {
-      kind: 'input',
-      binding,
-      generation,
-      sequence,
-      input: click,
-    });
-  const failMedia = (): void =>
-    report?.({ status: 'failed', captureAlive: false, width: 1920, height: 1080 });
-  return {
-    owner,
-    peer,
-    media,
-    driver,
-    geometry,
-    cursorSetup,
-    cursorState,
-    probe,
-    writes,
-    events,
-    capture,
-    failMedia,
-    connect,
-    take,
-    input,
-    advance: (ms: number) => {
-      time += ms;
-    },
-  };
-}
+afterEach(cleanup);
 
 describe('Local Computer owner authority', () => {
+  it('exposes the current runtime for explicit Resume after switching to Linux Local Computer', async () => {
+    let video = true;
+    const { owner } = harness({ supported: () => video, pauseRecovery: () => !video });
+    const initial = await owner.handle(caller, { kind: 'status' });
+    await owner.pauseUnavailable();
+    video = false;
+    await owner.resetRuntime();
+    const recovery = await owner.handle(caller, { kind: 'status' });
+    expect(recovery.paused).toBe(true);
+    expect(recovery.runtimeId).not.toBe(initial.runtimeId);
+    await expect(owner.handle(caller, { kind: 'open' })).rejects.toMatchObject({
+      code: 'unsupported-platform',
+    });
+    await expect(
+      owner.handle(caller, { kind: 'resume', runtimeId: initial.runtimeId }),
+    ).rejects.toMatchObject({ code: 'stale-attempt' });
+    await expect(
+      owner.handle(caller, { kind: 'resume', runtimeId: recovery.runtimeId }),
+    ).resolves.toMatchObject({ paused: false });
+  });
+
   it('advances the control epoch on takeover and hand-back so the Bot Browser re-observes (#3378)', async () => {
     const h = harness({});
     const binding = await h.connect();
@@ -957,150 +831,29 @@ describe('Local Computer owner authority', () => {
   });
 });
 
-describe('continuous scroll authority', () => {
-  it('converts Retina coordinates and stops on handback; native frames recheck authority', async () => {
-    let allowed: () => void = () => {};
-    const motion = {
-      update: vi.fn(async (_input: unknown, guard: () => void) => {
-        allowed = guard;
-      }),
-      stop: vi.fn(async () => {}),
-    };
-    const h = harness({ points: true, scrollMotion: motion });
-    h.geometry.width = 960;
-    h.geometry.height = 540;
-    h.geometry.scale_factor = 2;
-    const binding = await h.connect();
-    const { grant } = await h.take(binding);
-    const command = {
-      kind: 'input',
-      binding,
-      generation: grant!.generation,
-      sequence: 1,
-      input: { kind: 'scroll-motion', x: 200, y: 400, vx: 0, vy: -200 },
-    } as const;
-    const state = await h.owner.handle(caller, command);
-    expect(state.continuousScroll).toBe(true);
-    expect(motion.update).toHaveBeenCalledWith(
-      { x: 100, y: 200, vx: 0, vy: -200 },
-      expect.any(Function),
-    );
-    expect(() => allowed()).not.toThrow();
-    const count = motion.stop.mock.calls.length;
-    await h.owner.handle(caller, { kind: 'release', binding, generation: grant!.generation });
-    expect(motion.stop.mock.calls.length).toBeGreaterThan(count);
-    expect(() => allowed()).toThrow();
-    await expect(h.owner.handle(caller, { ...command, sequence: 2 })).rejects.toMatchObject({
-      code: 'control-required',
-    });
-  });
-
-  it('zero velocity stops without a new geometry probe; revoked control cannot continue', async () => {
-    const motion = { update: vi.fn(async () => {}), stop: vi.fn(async () => {}) };
-    const h = harness({ scrollMotion: motion });
-    const binding = await h.connect();
-    const { grant } = await h.take(binding);
-    await h.owner.handle(caller, {
-      kind: 'input',
-      binding,
-      generation: grant!.generation,
-      sequence: 1,
-      input: { kind: 'scroll-motion', x: 20, y: 30, vx: 100, vy: 0 },
-    });
-    const probes = h.probe.mock.calls.length;
-    await h.owner.handle(caller, {
-      kind: 'input',
-      binding,
-      generation: grant!.generation,
-      sequence: 2,
-      input: { kind: 'scroll-motion', x: 20, y: 30, vx: 0, vy: 0 },
-    });
-    expect(h.probe.mock.calls.length).toBe(probes);
-    expect(motion.update).toHaveBeenCalledTimes(1);
-    await h.owner.revoke(caller.deviceId);
-    expect(motion.stop).toHaveBeenCalled();
-  });
-
-  it('rejects unsupported Hosts and invalid velocity without calling the driver', async () => {
-    const h = harness();
-    const binding = await h.connect();
-    const { grant } = await h.take(binding);
-    await expect(
-      h.owner.handle(caller, {
-        kind: 'input',
-        binding,
-        generation: grant!.generation,
-        sequence: 1,
-        input: { kind: 'scroll-motion', x: 20, y: 30, vx: 201, vy: 0 },
-      }),
-    ).rejects.toMatchObject({ code: 'invalid-input' });
-    await expect(
-      h.owner.handle(caller, {
-        kind: 'input',
-        binding,
-        generation: grant!.generation,
-        sequence: 2,
-        input: { kind: 'scroll-motion', x: 20, y: 30, vx: 100, vy: 0 },
-      }),
-    ).rejects.toMatchObject({ code: 'update-required' });
-    expect(h.driver.call).not.toHaveBeenCalled();
-  });
+it('drains and durably pauses the Computer across unlock and requires an explicit resume', async () => {
+  const h = harness();
+  const binding = await h.connect();
+  const bot = deferred<string>();
+  const active = h.owner.runBotOperation(() => bot.promise);
+  const withheld = expect(active).rejects.toMatchObject({ code: 'control-required' });
+  const native = deferred<void>();
+  const dispatch = vi.fn(() => native.promise);
+  const unlock = h.owner.runUnlock(dispatch, new AbortController().signal);
+  expect(h.owner.isPaused()).toBe(true);
+  expect(dispatch).not.toHaveBeenCalled();
+  bot.resolve('desktop');
+  await withheld;
+  await vi.waitFor(() => expect(dispatch).toHaveBeenCalledOnce());
+  expect(h.writes).toEqual([true]);
+  await expect(
+    h.owner.handle(caller, { kind: 'resume', runtimeId: binding.runtimeId, binding }),
+  ).rejects.toMatchObject({ code: 'control-required' });
+  const attempted = h.owner.runBotOperation(async () => 'desktop');
+  await expect(attempted).rejects.toMatchObject({ code: 'control-required' });
+  native.resolve();
+  await unlock;
+  expect(h.owner.isPaused()).toBe(true);
+  await h.owner.handle(caller, { kind: 'resume', runtimeId: binding.runtimeId, binding });
+  expect(h.writes).toEqual([true, false]);
 });
-
-it.each(['dispose', 'resetRuntime', 'revoke', 'close'] as const)(
-  'waits for native process exit during %s',
-  async (action) => {
-    const stopped = deferred<void>();
-    const motion = { update: vi.fn(async () => {}), stop: vi.fn(async () => {}) };
-    const h = harness({ scrollMotion: motion });
-    const binding = await h.connect();
-    await h.take(binding);
-    motion.stop.mockImplementation(() => stopped.promise);
-    let finished = false;
-    const operation =
-      action === 'revoke'
-        ? h.owner.revoke(caller.deviceId)
-        : action === 'close'
-          ? h.owner.handle(caller, { kind: 'close', binding })
-          : h.owner[action]();
-    const waiting = operation.then(() => {
-      finished = true;
-    });
-    await new Promise((r) => setTimeout(r, 0));
-    expect(finished).toBe(false);
-    stopped.resolve();
-    await waiting;
-    expect(finished).toBe(true);
-  },
-);
-
-it.each(['resume', 'takeover', 'close', 'revoke'] as const)(
-  'fails closed if native exit times out during %s',
-  async (action) => {
-    const stopped = deferred<void>();
-    const motion = { update: vi.fn(async () => {}), stop: vi.fn(async () => {}) };
-    const h = harness({ scrollMotion: motion, timeout: 200 });
-    const binding = await h.connect();
-    const { grant } = await h.take(binding);
-    motion.stop.mockImplementation(() => stopped.promise);
-    const operation =
-      action === 'revoke'
-        ? h.owner.revoke(caller.deviceId)
-        : action === 'resume'
-          ? h.owner.handle(caller, {
-              kind: 'resume',
-              runtimeId: binding.runtimeId,
-              binding,
-              generation: grant!.generation,
-            })
-          : action === 'close'
-            ? h.owner.handle(caller, { kind: 'close', binding })
-            : (async () => {
-                await h.owner.handle(caller, { kind: 'release', binding });
-                await h.take(binding);
-              })();
-    await expect(operation).rejects.toMatchObject({ code: 'operation-timeout' });
-    expect(h.writes.at(-1)).toBe(true);
-    stopped.resolve();
-  },
-);

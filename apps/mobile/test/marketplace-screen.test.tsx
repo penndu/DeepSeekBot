@@ -3,7 +3,12 @@ import { act, createElement, useLayoutEffect, type ReactNode } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import type { ScrollViewProps } from 'react-native';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
-import { createBotCreationController, type CreationRecord } from '../src/host/bot-creation';
+import {
+  createBotCreationController,
+  type CreationRecord,
+} from '@botharness/host-client/bot-creation';
+import { createHostClient, type HostClient } from '@botharness/host-client/client';
+import { FakeHost } from '../../../packages/host-client/test/fake-host';
 
 const fixture = vi.hoisted(() => {
   const fetch = vi.fn<typeof globalThis.fetch>();
@@ -11,6 +16,7 @@ const fixture = vi.hoisted(() => {
   return {
     fetch,
     fontScale: 1,
+    avatarsAvailable: false,
     platform: 'web',
     params: {} as Record<string, string>,
     push: vi.fn(),
@@ -83,6 +89,37 @@ vi.mock('expo-image', () => ({
     return createElement('img', { 'data-testid': testID, src: source.uri, alt: '' });
   },
 }));
+let avatarClient: HostClient | undefined;
+let member = false;
+vi.mock('../src/host/host-session', () => ({
+  useHostSession: () => ({
+    client: avatarClient,
+    saved: { hostId: 'A', ...(member ? { member: {} } : {}) },
+  }),
+}));
+vi.mock('expo-crypto', () => ({ randomUUID: () => 'draft-key' }));
+vi.mock('../src/marketplace/available', () => ({
+  get marketplaceAvatarsAvailable() {
+    return fixture.avatarsAvailable;
+  },
+}));
+vi.mock('../src/host/pick-avatar-image', () => ({
+  MarketplaceAvatarTooSmall: Error,
+  pickMarketplaceAvatarImage: async () => undefined,
+  prepareMarketplaceAvatarImage: async () => undefined,
+}));
+vi.mock('../src/ui/bot-avatar', () => ({
+  BotPortrait: ({
+    bot,
+  }: {
+    bot: { slug: string; avatarSource?: { uri: string }; avatarUrl?: string };
+  }) =>
+    createElement('img', {
+      'data-testid': `candidate-portrait-${bot.slug}`,
+      src: bot.avatarSource?.uri ?? bot.avatarUrl,
+    }),
+}));
+vi.mock('expo-symbols', () => ({ SymbolView: () => null }));
 vi.mock('expo-haptics', () => import('./expo-haptics-shim'));
 vi.mock('react-native-safe-area-context', () => ({
   useSafeAreaInsets: () => ({ top: 0, bottom: 34 }),
@@ -133,6 +170,7 @@ vi.mock('expo-router', () => ({
         ),
       ) ?? null,
   },
+  Redirect: ({ href }: { href: string }) => createElement('a', { href }),
   router: { push: fixture.push },
   useLocalSearchParams: () => fixture.params,
   useFocusEffect: (callback: () => () => void) => useLayoutEffect(callback, [callback]),
@@ -145,6 +183,11 @@ vi.mock('../src/host/native-bot-creation', () => ({
 }));
 
 import { MarketplaceScreen } from '../src/ui/shell/marketplace-screen';
+import { BotAvatarChooser } from '../src/ui/chat/bot-avatar-chooser';
+import MarketplaceAvatarScreen from '../app/marketplace-avatars';
+import MarketplaceAvatarDetailScreen from '../app/marketplace-avatar';
+import MarketplaceAvatarEditorScreen from '../app/marketplace-avatar-editor';
+import MarketplaceAvatarMineScreen from '../app/marketplace-avatar-mine';
 import { MarketplaceBotScreen } from '../src/ui/shell/marketplace-bot-screen';
 import { t } from '../src/ui/strings';
 
@@ -170,6 +213,7 @@ let element: HTMLElement;
 beforeEach(() => {
   vi.clearAllMocks();
   fixture.fontScale = 1;
+  fixture.avatarsAvailable = false;
   fixture.platform = 'web';
   fixture.params = { entry: 'all' };
   fixture.listEvents = {};
@@ -213,6 +257,9 @@ beforeEach(() => {
 afterEach(() => {
   act(() => root.unmount());
   element.remove();
+  avatarClient?.stop();
+  avatarClient = undefined;
+  member = false;
 });
 const button = (name: string) =>
   [...element.querySelectorAll('button')].find(
@@ -506,4 +553,239 @@ it('loads another page through the accessible action without a touch scroll', as
   expect(element.querySelector('[data-testid="marketplace-bot-accessible-first"]')).not.toBeNull();
   expect(element.querySelector('[data-testid="marketplace-bot-accessible-second"]')).not.toBeNull();
   expect(element.querySelector('[data-testid="marketplace-more"]')).toBeNull();
+});
+
+function avatarHost() {
+  const host = new FakeHost();
+  avatarClient = createHostClient({
+    routes: ['https://studio.tailnet-example.ts.net'],
+    credential: host.credential,
+    carrier: host.carrier,
+  });
+  avatarClient.start();
+  const avatar = {
+    id: 'blue',
+    imageUrl: 'https://market.example.test/blue.webp',
+    name: 'Ocean Blue',
+    description: 'A test Avatar',
+    tags: ['ocean'],
+    author: { name: 'Ada', id: 'abc234' },
+    applyCount: 2,
+  };
+  host.methods.set('marketplaceAvatarList', () => ({ avatars: [avatar], nextCursor: null }));
+  host.methods.set('marketplaceAvatarDetail', () => avatar);
+  return host;
+}
+
+it('opens Avatars from Bots on the same paired Host and hides owner controls from members', async () => {
+  fixture.avatarsAvailable = true;
+  fixture.params = { entry: 'host', hostId: 'A' };
+  const host = avatarHost();
+  await act(async () => root.render(<MarketplaceScreen />));
+  expect(host.calls.some(({ method }) => method.startsWith('marketplaceAvatar'))).toBe(false);
+  await act(async () => button(t.marketplaceAvatars.title).click());
+  expect(fixture.push).toHaveBeenCalledWith({
+    pathname: '/marketplace-avatars',
+    params: { hostId: 'A' },
+  });
+
+  await act(async () => root.render(<MarketplaceAvatarScreen />));
+  expect(element.textContent).toContain('Ocean Blue');
+  expect(element.querySelector('[role="header"]')?.textContent).toBe(t.marketplaceAvatars.browse);
+  expect(element.querySelector('[data-testid="marketplace-avatar-more"]')).not.toBeNull();
+  await act(async () => button(t.marketplaceAvatars.moreActions).click());
+  expect(button(t.marketplaceAvatars.mine)).toBeDefined();
+  await act(async () => button(t.marketplaceAvatars.publish).click());
+  expect(fixture.push).toHaveBeenLastCalledWith({
+    pathname: '/marketplace-avatar-editor',
+    params: { hostId: 'A' },
+  });
+  member = true;
+  await act(async () => root.render(<MarketplaceAvatarScreen />));
+  expect(element.querySelector('[data-testid="marketplace-avatar-more"]')).toBeNull();
+  expect(element.textContent).toContain('Ocean Blue');
+});
+
+it('offers the full built-in Bot Avatar galleries and saves a preset without Photos', async () => {
+  const pick = vi.fn(async () => undefined);
+  const save = vi
+    .fn<(_image: string | null) => Promise<void>>()
+    .mockRejectedValueOnce(new Error('unlocalized backend error'))
+    .mockResolvedValue(undefined);
+  const saveRecipe = vi.fn(async () => undefined);
+  const onClose = vi.fn();
+  const onMarketplace = vi.fn();
+  await act(async () =>
+    root.render(
+      <BotAvatarChooser
+        actions={{ pick, save, saveRecipe }}
+        onClose={onClose}
+        onMarketplace={onMarketplace}
+      />,
+    ),
+  );
+  expect(element.querySelectorAll('[data-testid^="illustrated-avatar-"]').length).toBeGreaterThan(
+    24,
+  );
+  await act(async () => button(t.avatarEditor.line).click());
+  expect(element.querySelector('[data-testid="line-avatar-1"]')).not.toBeNull();
+  await act(async () => button(t.avatarEditor.tilties).click());
+  expect(element.querySelectorAll('[data-testid^="tilties-avatar-"]')).toHaveLength(36);
+  await act(async () => button(t.marketplaceAvatars.choose).click());
+  expect(onMarketplace).toHaveBeenCalledOnce();
+  await act(async () =>
+    element
+      .querySelector<HTMLButtonElement>('[data-testid="tilties-avatar-frost-archivist"]')!
+      .click(),
+  );
+  expect(save).toHaveBeenCalledWith(expect.stringMatching(/^data:image\/webp;base64,/u));
+  expect(onClose).not.toHaveBeenCalled();
+  expect(element.textContent).toContain(t.avatarEditor.saveFailed);
+  expect(element.textContent).not.toContain('unlocalized backend error');
+  await act(async () => button(t.retry).click());
+  expect(save).toHaveBeenCalledTimes(2);
+  expect(save.mock.calls[0]).toEqual(save.mock.calls[1]);
+  expect(onClose).toHaveBeenCalledOnce();
+  expect(pick).not.toHaveBeenCalled();
+});
+
+it('confirms and applies a Marketplace Avatar to the originating Bot instead of showing the candidate picker', async () => {
+  fixture.avatarsAvailable = true;
+  fixture.params = { hostId: 'A', targetBot: 'ada' };
+  const host = avatarHost();
+  host.methods.set('marketplaceAvatarApplyCandidates', () => ({
+    bots: [
+      { slug: 'plain', displayName: 'Plain Bot', hasAppearance: false },
+      { slug: 'ada', displayName: 'Ada Bot', hasAppearance: true },
+    ],
+  }));
+  host.methods.set('marketplaceAvatarApply', () => ({ applied: true }));
+  await act(async () => root.render(<MarketplaceAvatarScreen />));
+  await act(async () =>
+    element.querySelector<HTMLButtonElement>('[data-testid="marketplace-avatar-blue"]')!.click(),
+  );
+  expect(fixture.push).toHaveBeenCalledWith({
+    pathname: '/marketplace-avatar',
+    params: { id: 'blue', hostId: 'A', targetBot: 'ada' },
+  });
+  fixture.params = fixture.push.mock.lastCall?.[0].params;
+  await act(async () => root.render(<MarketplaceAvatarDetailScreen />));
+  await act(async () => button(t.marketplaceAvatars.apply).click());
+  expect(element.textContent).toContain(t.marketplaceAvatars.applyTo('Ada Bot'));
+  expect(element.textContent).toContain(t.marketplaceAvatars.applyWarning);
+  expect(element.querySelectorAll('[data-testid^="marketplace-avatar-target-"]')).toHaveLength(0);
+  expect(host.calls.some(({ method }) => method === 'marketplaceAvatarApply')).toBe(false);
+  await act(async () => button(t.marketplaceAvatars.apply).click());
+  expect(host.calls.find(({ method }) => method === 'marketplaceAvatarApply')?.args).toEqual({
+    id: 'blue',
+    bot: 'ada',
+  });
+});
+
+it('does not load a scoped Marketplace catalogue without its source Host', async () => {
+  fixture.avatarsAvailable = true;
+  fixture.params = { targetBot: 'ada' };
+  const host = avatarHost();
+  await act(async () => root.render(<MarketplaceAvatarScreen />));
+  expect(host.calls.some(({ method }) => method === 'marketplaceAvatarList')).toBe(false);
+  expect(element.querySelector('[data-testid="marketplace-avatar-grid"]')).toBeNull();
+});
+
+it('shows the Appearance warning before confirming the chosen Bot', async () => {
+  fixture.avatarsAvailable = true;
+  fixture.params = { id: 'blue', hostId: 'A' };
+  const host = avatarHost();
+  host.methods.set('marketplaceAvatarApplyCandidates', () => ({
+    bots: [
+      {
+        slug: 'ada',
+        displayName: 'Ada Bot',
+        avatar: '/api/botharness/bot-avatar?slug=ada',
+        hasAppearance: true,
+      },
+      { slug: 'plain', displayName: 'Plain Bot', hasAppearance: false },
+    ],
+  }));
+  host.methods.set('marketplaceAvatarApply', () => ({ applied: true }));
+  await act(async () => root.render(<MarketplaceAvatarDetailScreen />));
+  expect(element.textContent).toContain('Ada #abc234');
+  await act(async () => button(t.marketplaceAvatars.apply).click());
+  expect(button(t.marketplaceAvatars.apply).disabled).toBe(true);
+  expect(element.textContent).not.toContain(t.marketplaceAvatars.applyWarning);
+  expect(
+    element.querySelector('[data-testid="candidate-portrait-ada"]')?.getAttribute('src'),
+  ).toContain('/botharness-device/api/botharness/bot-avatar?slug=ada');
+  expect(element.querySelector('[data-testid="candidate-portrait-plain"]')).not.toBeNull();
+  await act(async () => button('Plain Bot').click());
+  expect(button('Plain Bot').getAttribute('aria-selected')).toBe('true');
+  expect(button(t.marketplaceAvatars.apply).disabled).toBe(false);
+  expect(element.textContent).not.toContain(t.marketplaceAvatars.applyWarning);
+  await act(async () => button('Ada Bot').click());
+  expect(button('Ada Bot').getAttribute('aria-selected')).toBe('true');
+  expect(button('Plain Bot').getAttribute('aria-selected')).toBe('false');
+  expect(element.textContent).toContain(t.marketplaceAvatars.applyWarning);
+  expect(host.calls.some(({ method }) => method === 'marketplaceAvatarApply')).toBe(false);
+  await act(async () => button(t.marketplaceAvatars.apply).click());
+  expect(host.calls.find(({ method }) => method === 'marketplaceAvatarApply')?.args).toEqual({
+    id: 'blue',
+    bot: 'ada',
+  });
+  expect(element.textContent).toContain(t.marketplaceAvatars.applied('Ada Bot'));
+});
+
+it('keeps the Bots catalogue and redirects every direct Avatar route while disabled', async () => {
+  const host = avatarHost();
+  fixture.params = { id: 'blue', hostId: 'A', bot: 'ada' };
+  await act(async () => root.render(<MarketplaceScreen />));
+  expect(element.textContent).toContain('Writer');
+  expect(element.querySelector('[role="tablist"][aria-label="Marketplace"]')).toBeNull();
+
+  for (const Route of [
+    MarketplaceAvatarScreen,
+    MarketplaceAvatarDetailScreen,
+    MarketplaceAvatarEditorScreen,
+    MarketplaceAvatarMineScreen,
+  ]) {
+    await act(async () => root.render(<Route />));
+    expect(element.firstElementChild?.getAttribute('href')).toBe('/marketplace');
+  }
+  expect(host.calls.some(({ method }) => method.startsWith('marketplace'))).toBe(false);
+});
+
+it('opens the owner editor and My Avatars routes while enabled', async () => {
+  fixture.avatarsAvailable = true;
+  fixture.params = { hostId: 'A' };
+  const host = avatarHost();
+  host.methods.set('marketplaceAccount', () => ({
+    signedIn: true,
+    author: { name: 'Ada', id: 'abc234', avatar: null, termsAcceptedAt: '2026-11-21' },
+  }));
+  host.methods.set('marketplaceAvatarMine', () => ({ avatars: [] }));
+  await act(async () => root.render(<MarketplaceAvatarEditorScreen />));
+  expect(element.textContent).toContain(t.marketplaceAvatars.publishAs('Ada', 'abc234'));
+  expect(element.querySelector('[data-testid="marketplace-avatar-choose-image"]')).not.toBeNull();
+  await act(async () => root.render(<MarketplaceAvatarMineScreen />));
+  expect(element.textContent).toContain(t.marketplaceAvatars.mineEmpty);
+});
+
+it('uses the header to search Avatars and open the tag sheet', async () => {
+  fixture.avatarsAvailable = true;
+  const host = avatarHost();
+  host.methods.set('marketplaceAvatarTags', () => [{ tag: 'ocean', count: 1 }]);
+  await act(async () => root.render(<MarketplaceAvatarScreen />));
+  await act(async () => button(t.marketplaceAvatars.search).click());
+  const search = element.querySelector<HTMLTextAreaElement>(
+    '[data-testid="marketplace-avatar-search"]',
+  );
+  expect(search).not.toBeNull();
+  search!.value = 'ocean';
+  await act(async () =>
+    search!.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true })),
+  );
+  expect(host.calls).toContainEqual({ method: 'marketplaceAvatarList', args: { q: 'ocean' } });
+  await act(async () => button(t.closeSearch).click());
+  await act(async () => button(t.marketplaceAvatars.tags).click());
+  expect(
+    element.querySelector('[data-testid="marketplace-avatar-tag-ocean"]')?.textContent,
+  ).toContain('ocean (1)');
 });

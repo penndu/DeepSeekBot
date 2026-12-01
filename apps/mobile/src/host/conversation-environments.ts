@@ -1,5 +1,5 @@
 import type { ConversationWorkspace } from '../cloud/conversations';
-import type { HostColorId, HostIcon } from '../ui/design/host-look';
+import type { HostColorId, HostIcon } from '@botharness/host-client/ui/design/host-look';
 
 export type ConversationEnvironment = {
   key: string;
@@ -79,4 +79,11 @@ export function conversationEnvironments(
 
 export function includesComputerActivity(scope: string, hostId: string | undefined): boolean {
   return hostId !== undefined && (scope === 'all' || scope === computerEnvironmentKey(hostId));
+}
+
+export function onlyEnvironment(hostIds: readonly string[], cloud: boolean): string | undefined {
+  const [hostId, ...more] = hostIds;
+  return hostId === undefined || more.length > 0 || cloud
+    ? undefined
+    : computerEnvironmentKey(hostId);
 }

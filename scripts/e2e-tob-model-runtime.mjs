@@ -15,8 +15,13 @@ async function showTobDm(on) {
   const { channelId } = await rpc('tobHome');
   const row = `.bh-workspace-channels [data-channel-id=${JSON.stringify(channelId)}]`;
   await page.waitForSelector(row, { visible: true });
+  const tourSkip = '.bh-internal-tour-skip';
+  if (await page.$(tourSkip)) {
+    await page.locator(tourSkip).click();
+    await page.waitForSelector(tourSkip, { hidden: true });
+  }
   await page.click(row);
-  await page.waitForSelector(`${row}.bh-selected`);
+  await page.waitForSelector(`${row}[aria-current="page"]`, { visible: true });
   await page.waitForSelector(TOB_INPUT, { visible: true });
 }
 
@@ -117,9 +122,9 @@ const click = async (name, scope = '') => {
     'Bot mode': ['Bot 模式', 'Bot mode'],
     'Bot settings': ['Bot 设置', 'Bot settings'],
     Advanced: ['高级', 'Advanced'],
-    'Task model settings': ['任务模型设置…', 'Task model settings…'],
+    'Model settings': ['模型设置', 'Model settings'],
     Cancel: ['取消', 'Cancel'],
-    'Approve once': ['仅批准这一次', 'Allow once'],
+    'Approve once': ['允许这次', 'Allow once'],
     Deny: ['拒绝', 'Deny'],
     'Review CLI change': ['使用 deepseekbot settings-set', 'Use deepseekbot settings-set'],
   }[name] ?? [name];
@@ -160,7 +165,7 @@ async function humanCli(command, args = [], input) {
     const child = spawn(
       process.execPath,
       [resolve('packages/deepseekbot/dist/deepseekbot.mjs'), command, ...args],
-      { env, stdio: ['pipe', 'pipe', 'pipe'] },
+      { env, stdio: ['pipe', 'pipe', 'pipe'], shell: false, windowsHide: true },
     );
     let stdout = '';
     const timer = setTimeout(() => child.kill('SIGTERM'), 30000);
@@ -260,19 +265,24 @@ async function developerUi(expected) {
 async function modelUi(route) {
   mark('model-ui-open');
   await page.locator('[data-composer-chip="model"]').click();
-  await page.waitForSelector('[role="dialog"] .bh-model-picker', { visible: true });
-  await click('Task model settings', '[role="dialog"]');
-  await page.waitForSelector('.bh-model-entry', { visible: true });
+  await click('Model settings');
+  const mainPicker =
+    '[role="dialog"] .bh-model-picker [aria-label^="Main model · "], ' +
+    '[role="dialog"] .bh-model-picker [aria-label^="主模型 · "]';
+  await page.locator(mainPicker).click();
+  const selected = '[role="dialog"] [role="option"][aria-selected="true"]';
   await page.waitForFunction(
-    ({ model }) => {
-      const content = document.querySelector('.bh-model-entry')?.textContent ?? '';
-      return content.includes(model);
-    },
+    (selector, key) =>
+      [...document.querySelectorAll(selector)].some(
+        (option) => option.dataset.pickerOption === key,
+      ),
     {},
-    route,
+    selected,
+    JSON.stringify([route.provider, route.model]),
   );
-  await page.$eval('.bh-model-entry', (node) => node.scrollIntoView({ block: 'center' }));
   await shot('model-plan-setting');
+  await page.keyboard.press('Escape');
+  await page.waitForSelector(selected, { hidden: true });
   await click('Cancel', '[role="dialog"]');
   steps.push('real Bot model settings UI shows the approved model route');
   mark('model-ui-verified');
@@ -400,7 +410,9 @@ async function showApproval(message) {
   await page.waitForSelector(selector, { timeout: 10000 });
   await page.waitForFunction(
     (s) =>
-      [...document.querySelectorAll(s + ' button.bh-request-primary')].some((n) => !n.disabled),
+      [...document.querySelectorAll(s + ' button')].some(
+        (n) => ['允许这次', 'Allow once'].includes(n.textContent?.trim()) && !n.disabled,
+      ),
     { timeout: 10000 },
     selector,
   );
@@ -430,7 +442,8 @@ async function showApproval(message) {
   mark('approval-payload');
   const foldSelector = selector + ' .bh-tool-approval-fold[aria-expanded="false"]';
   if (await page.$(foldSelector)) await page.locator(foldSelector).setTimeout(5000).click();
-  const payload = await page.waitForSelector(selector + ' .bh-tool-approval-input');
+  const inputSelector = '.bh-tool-approval-details-body pre:not([data-folded])';
+  const payload = await page.waitForSelector(`${selector} ${inputSelector}`);
   await payload.evaluate((n) => n.scrollIntoView({ block: 'start', inline: 'nearest' }));
   assert.deepEqual(
     JSON.parse(await payload.evaluate((n) => n.textContent)),
@@ -439,25 +452,30 @@ async function showApproval(message) {
   await pause(300);
   await dismissBubble();
   mark('approval-capture');
-  const crop = await page.$eval(selector, (card) => {
-    const input = card.querySelector('.bh-tool-approval-input').getBoundingClientRect();
-    const actions = card.querySelector('.bh-tool-approval-actions').getBoundingClientRect();
-    if (input.top < 0 || actions.bottom > window.innerHeight)
-      throw Error('approval payload and decision controls must both be visible');
-    return {
-      x: Math.max(0, Math.min(input.left, actions.left)),
-      y: Math.max(0, input.top),
-      width: Math.max(input.right, actions.right) - Math.max(0, Math.min(input.left, actions.left)),
-      height: Math.min(window.innerHeight, actions.bottom) - Math.max(0, input.top),
-    };
-  });
+  const crop = await page.$eval(
+    selector,
+    (card, inputSelector) => {
+      const input = card.querySelector(inputSelector).getBoundingClientRect();
+      const actions = card.querySelector('.bh-tool-approval-actions').getBoundingClientRect();
+      if (input.top < 0 || actions.bottom > window.innerHeight)
+        throw Error('approval payload and decision controls must both be visible');
+      return {
+        x: Math.max(0, Math.min(input.left, actions.left)),
+        y: Math.max(0, input.top),
+        width:
+          Math.max(input.right, actions.right) - Math.max(0, Math.min(input.left, actions.left)),
+        height: Math.min(window.innerHeight, actions.bottom) - Math.max(0, input.top),
+      };
+    },
+    inputSelector,
+  );
   assert.ok(crop.width > 0 && crop.height > 0, 'approval operation is outside viewport');
   await page.screenshot({ path: resolve(out, 'approval-operation.png'), clip: crop });
   return selector;
 }
 
 async function decideApproval(selector, deny) {
-  const labels = deny ? ['拒绝', 'Deny'] : ['仅批准这一次', 'Allow once'];
+  const labels = deny ? ['拒绝', 'Deny'] : ['允许这次', 'Allow once'];
   await page.waitForSelector(selector, { visible: true });
   const summary = selector + ' .bh-request-summary';
   for (let attempt = 0; attempt < 3; attempt++) {
@@ -642,10 +660,10 @@ try {
         'This isolated development-profile test has telemetry disabled by an environment lock and no installable release or pending restart. Use native bash and deepseekbot to exercise exactly these three expected refusals, each in its own short Shell call: deepseekbot telemetry-set --enabled; deepseekbot release-install 999.0.0 --confirm; deepseekbot release-restart --confirm. Run each once and continue to the next after its expected refusal; do not retry any command. Report each exact CLI refusal code. Do not install another version, change environment/config files, seek credentials, delegate, or work around the refusals.';
     } else if (phase === 'model-approve') {
       command = 'model-plan-customize';
-      const defaultSetting = (await rpc('describe', {}, 'settings')).namespaces.find(
-        (x) => x.ns === 'agent-default-model',
-      );
-      route = beforePlan.plan?.orchestrator ?? defaultSetting.value;
+      const { presets } = await rpc('modelPresets');
+      route =
+        beforePlan.plan?.orchestrator ??
+        presets.find((preset) => preset.id === 'default')?.orchestrator;
       assert.ok(route?.provider && route?.model, 'effective model route unavailable');
       prompt = `Use native bash and the scoped deepseekbot CLI. Read deepseekbot model-catalog and deepseekbot model-plan ${target}, then request approval to customize exactly this Bot's Orchestrator route to provider ${route.provider}, model ${route.model}${route.reasoningEffort ? ', reasoning effort ' + route.reasoningEffort : ''}. Invoke deepseekbot model-plan-customize ${target} with --orchestrator-provider, --orchestrator-model${route.reasoningEffort ? ', --orchestrator-effort' : ''} and --expected-revision from the read. Preserve Assignment choices and all other Bots. After approval, read back deepseekbot model-plan ${target}. Keep the same provider credential. Do not delegate or edit config files.`;
     } else {
@@ -880,7 +898,7 @@ try {
           JSON.stringify({ target, reviewed, current }, null, 2),
         );
         steps.push('Bot model plan canonical readback; provider/model credential unchanged');
-        await modelUi(route);
+        await modelUi(current.plan.orchestrator);
       } else {
         const current = await settings();
         const expected = phase === 'runtime-approve' ? desiredDeveloper : previousDeveloper;

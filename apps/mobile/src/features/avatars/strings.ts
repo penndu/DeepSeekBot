@@ -1,0 +1,53 @@
+export const en = {
+  avatarEditor: {
+    style: 'Avatar style',
+    pixel: 'Pixel',
+    photos: 'Choose from Photos',
+    line: 'Line',
+    preset: (n: number) => 'Preset ' + n,
+    tilties: 'Tilties',
+    random: 'Random',
+    tiltiesName: (en: string, _zh: string) => en,
+    saveFailed: 'Could not save the avatar. Try again.',
+  },
+  profileBanner: {
+    change: 'Change banner',
+    photos: 'Choose from Photos',
+    restore: 'Restore default',
+    preview: 'Banner crop preview',
+    save: 'Save banner',
+  },
+  avatarTitle: 'Avatar',
+  avatarChange: 'Change avatar',
+  avatarChoose: 'Choose photo',
+  avatarRemove: 'Remove avatar',
+  avatarPickFailed: 'Could not use that photo.',
+  avatarSaveFailed: 'Could not save avatar.',
+};
+
+export const zh: typeof en = {
+  avatarEditor: {
+    style: '头像风格',
+    pixel: '像素风',
+    photos: '从相册选择',
+    line: '线条风',
+    preset: (n) => '预设 ' + n,
+    tilties: '歪头团',
+    random: '随机',
+    tiltiesName: (_en, zh) => zh,
+    saveFailed: '头像未保存，请重试。',
+  },
+  profileBanner: {
+    change: '更换横幅',
+    photos: '从相册选择',
+    restore: '恢复默认',
+    preview: '横幅裁剪预览',
+    save: '保存横幅',
+  },
+  avatarTitle: '头像',
+  avatarChange: '更换头像',
+  avatarChoose: '选择头像',
+  avatarRemove: '移除头像',
+  avatarPickFailed: '无法使用这张照片。',
+  avatarSaveFailed: '保存头像失败。',
+};

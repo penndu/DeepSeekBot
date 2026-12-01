@@ -1,10 +1,13 @@
 // @vitest-environment jsdom
-import { act, createElement, type ReactNode } from 'react';
-import { createRoot, type Root } from 'react-dom/client';
+import { type ReactNode } from 'react';
+import { type Root } from 'react-dom/client';
+import { type HostFileApplication } from '../src/client/host-file-actions.js';
+import { type HostFileTarget } from '../src/client/host-file-actions.js';
+import { act, createElement } from 'react';
+import { createRoot } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-vi.mock('@deepseek-ai/dsh-client-ui-primitives', () => {
-  const stub = () => null;
+vi.mock('@deepseek-ai/dsh-client-ui-primitives', async () => {
   type Item = {
     type?: string;
     id: string;
@@ -14,47 +17,9 @@ vi.mock('@deepseek-ai/dsh-client-ui-primitives', () => {
     submenu?: Item[];
   };
   return {
+    ...(await import('./primitive-mocks.js')).shellPrimitives(),
+    fileSizeText: (bytes: number) => `${bytes}B`,
     writeClipboard: vi.fn(async () => true),
-    IconEllipsisOutlineRegular: stub,
-    IconChevronDownOutlineRegular: stub,
-    IconFolderOpenOutlineRegular: stub,
-    IconChevronLeftOutlineRegular: stub,
-    IconCopyOutlineRegular: stub,
-    IconRefreshOutlineRegular: stub,
-    IconSettingsOutlineRegular: stub,
-    IconDownloadOutlineRegular: stub,
-    Tooltip: ({ children }: { children: ReactNode }) => children,
-    Menu: ({
-      anchor,
-      items,
-      onSelect,
-    }: {
-      anchor: ReactNode;
-      items: Item[];
-      onSelect: (id: string) => void;
-    }) =>
-      createElement(
-        'div',
-        { role: 'menu' },
-        anchor,
-        items
-          .flatMap((item) => [item, ...(item.submenu ?? [])])
-          .map((item) =>
-            item.type
-              ? createElement('span', { key: item.id }, item.text)
-              : createElement(
-                  'button',
-                  {
-                    key: item.id,
-                    role: 'menuitem',
-                    'data-id': item.id,
-                    disabled: item.disabled,
-                    onClick: () => onSelect(item.id),
-                  },
-                  item.label,
-                ),
-          ),
-      ),
   };
 });
 import {
@@ -62,12 +27,16 @@ import {
   fileOpenScope,
   resolveFileOpenDefault,
 } from '../src/client/file-open-preferences.js';
-import type { HostFileApplication, HostFileTarget } from '../src/client/host-file-actions.js';
+
 import { HostFileOpenButton, type HostFileCommands } from '../src/client/host-file-menu.js';
+import { queryMenuItem } from './primitive-mocks.js';
 import { zhTranslate } from '../src/client/locale.js';
 import { BridgeCallError } from '../src/client/bridge.js';
 import { MemoryCurrentFileOpenButton } from '../src/client/memory-file-actions.js';
 import { MemoryDiffFile } from '../src/client/memory-reader-parts.js';
+import { createFileActions } from '../src/client/actions-files.js';
+import { MessageAttachment } from '../src/client/message-attachment.js';
+import { createAttachmentOpenRequests } from '../src/client/attachment-open-requests.js';
 
 function memoryStorage(failWrites = false) {
   const values = new Map<string, string>();
@@ -199,9 +168,101 @@ afterEach(async () => {
 const click = async (element: Element | null | undefined) => {
   await act(async () => element!.dispatchEvent(new MouseEvent('click', { bubbles: true })));
 };
+
+it.each(['connection reset', 'timeout'])('recovers a file card after %s', async (cause) => {
+  vi.useFakeTimers();
+  let complete: (() => void) | undefined;
+  let fail: ((failure: Error) => void) | undefined;
+  const reply = new Promise<void>((resolve, reject) => {
+    complete = resolve;
+    fail = reject;
+  });
+  const requests = createAttachmentOpenRequests();
+  const open = vi
+    .fn<NonNullable<import('../src/client/host-file-actions.js').NativeHostFiles['open']>>()
+    .mockReturnValueOnce(reply)
+    .mockResolvedValue(undefined);
+  const actions = createFileActions(
+    async () => ({
+      ok: true,
+      value: { target: { kind: 'file', path: '/host/report.md', relativePath: 'report.md' } },
+    }),
+    {
+      pickDirectory: async () => null,
+      createWorkspace: async () => ({ workspaceId: 'workspace' }),
+      attachmentOpenRequests: requests,
+      nativeFiles: {
+        applications: async () => ({ available: true, applications: [app('system', true)] }),
+        open,
+      },
+    },
+    undefined,
+  );
+  try {
+    await act(async () =>
+      root.render(
+        createElement(MessageAttachment, {
+          attachment: { fileId: 'report', name: 'report.md', size: 100, mime: 'text/markdown' },
+          channelId: 'dm-ada',
+          messageId: 'message',
+          actions,
+          t: zhTranslate,
+        }),
+      ),
+    );
+    const card = container.querySelector('button.bh-message-file-main');
+    await click(card);
+    expect(open).toHaveBeenCalledOnce();
+    expect(card?.getAttribute('aria-busy')).toBe('true');
+    await click(card);
+    expect(open).toHaveBeenCalledOnce();
+    const repeatFeedback = container.querySelector('[role="status"]')?.textContent;
+    if (cause === 'connection reset') {
+      await act(async () => requests.reset());
+    } else {
+      await act(async () => vi.advanceTimersByTimeAsync(3999));
+      expect(card?.getAttribute('aria-busy')).toBe('true');
+      await act(async () => vi.advanceTimersByTimeAsync(1));
+    }
+    const stuck = card?.getAttribute('aria-busy');
+    const failure = container.querySelector('[role="alert"]')?.textContent;
+    await click(card);
+    expect({
+      busyAfterConnectionLoss: stuck,
+      failure,
+      openRequests: open.mock.calls.length,
+    }).toEqual({
+      busyAfterConnectionLoss: null,
+      failure: zhTranslate('fileAction.openRetry'),
+      openRequests: 2,
+    });
+    expect(open.mock.calls[0]?.[2]?.aborted).toBe(true);
+    expect(repeatFeedback).toBe(zhTranslate('fileAction.openPending'));
+    await act(async () => fail?.(new Error('late failure')));
+    expect(container.querySelector('[role="status"]')?.textContent).toBe(
+      zhTranslate('fileAction.dispatched'),
+    );
+  } finally {
+    requests.dispose();
+    await act(async () => complete?.());
+    vi.useRealTimers();
+  }
+});
+
 const main = () => container.querySelector<HTMLButtonElement>('.bh-file-open-main')!;
 const more = () => container.querySelector<HTMLButtonElement>('.bh-file-open-more')!;
-const item = (id: string) => document.querySelector<HTMLButtonElement>(`[data-id="${id}"]`);
+const item = (id: string) => {
+  if (id.startsWith('app:'))
+    return queryMenuItem(new RegExp(`^用 ${id.slice(4).toUpperCase()} 打开`));
+  if (id.startsWith('default:')) return queryMenuItem(new RegExp(`^${id.slice(8).toUpperCase()}`));
+  const labels: Record<string, string | RegExp> = {
+    restore: zhTranslate('fileAction.restoreDefault'),
+    'set-default': /^设置.*默认/,
+    back: zhTranslate('fileAction.back'),
+    copy: zhTranslate('fileAction.copy'),
+  };
+  return queryMenuItem(labels[id] ?? id);
+};
 
 async function mount(
   applications: HostFileApplication[],

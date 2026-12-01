@@ -9,7 +9,7 @@ import {
   type TextFieldRef,
 } from '@expo/ui/jetpack-compose';
 import { fillMaxWidth, semantics, testID } from '@expo/ui/jetpack-compose/modifiers';
-import { useContext, useLayoutEffect, useReducer, useRef } from 'react';
+import { useContext, useImperativeHandle, useLayoutEffect, useReducer, useRef } from 'react';
 import {
   View,
   type NativeSyntheticEvent,
@@ -17,6 +17,7 @@ import {
   type TextInputSubmitEditingEvent,
   type ViewInstance,
 } from 'react-native';
+import { hostTheme } from '../design/material-tokens';
 import { useDesignTheme } from '../design/theme';
 import { KeyboardFormNativeFocus } from './keyboard-form-context';
 import type { TextFieldProps } from './text-field';
@@ -67,6 +68,7 @@ function event<T>(text: string) {
 
 export function TextField(props: TextFieldProps) {
   const {
+    ref,
     value = '',
     onChangeText,
     accessibilityLabel,
@@ -94,6 +96,7 @@ export function TextField(props: TextFieldProps) {
   const focus = useContext(KeyboardFormNativeFocus);
   const wrapper = useRef<ViewInstance | null>(null);
   const field = useRef<TextFieldRef | null>(null);
+  useImperativeHandle(ref, () => ({ focus: () => void field.current?.focus() }), []);
   const focused = useRef(false);
   const text = useNativeState(value);
   const pendingEchoes = useRef<string[]>([]);
@@ -121,12 +124,7 @@ export function TextField(props: TextFieldProps) {
         if (wrapper.current && focused.current) focus?.(wrapper.current, true);
       }}
     >
-      <Host
-        matchContents={{ vertical: true }}
-        colorScheme={theme.scheme}
-        seedColor={theme.color.accent}
-        ignoreSafeAreaKeyboardInsets
-      >
+      <Host matchContents={{ vertical: true }} {...hostTheme(theme)} ignoreSafeAreaKeyboardInsets>
         <MaterialTextField
           ref={field}
           value={text}

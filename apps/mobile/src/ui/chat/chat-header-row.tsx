@@ -3,17 +3,23 @@ import { View, useWindowDimensions } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useDesignTheme } from '../design/theme';
 import { glassPress, space } from '../design/tokens';
-import { ChatHeaderActions, type ChatHeaderAction } from './chat-header-actions';
+import {
+  ChatHeaderActions,
+  type ChatHeaderAction,
+  type ChatHeaderControls,
+} from './chat-header-actions';
 import { headerControlHeight } from './native-header';
 
 export function ChatHeaderRow({
   title,
   back,
-  actions,
+  leading,
+  controls,
 }: {
   title?: ReactNode;
-  back: Omit<ChatHeaderAction, 'icon'>;
-  actions: readonly ChatHeaderAction[];
+  back: Omit<ChatHeaderAction, 'icon'> | undefined;
+  leading?: ChatHeaderAction;
+  controls?: ChatHeaderControls | undefined;
 }) {
   const theme = useDesignTheme();
   const insets = useSafeAreaInsets();
@@ -28,9 +34,15 @@ export function ChatHeaderRow({
         gap: glassPress.gap,
       }}
     >
-      <ChatHeaderActions back={back} />
+      {leading !== undefined ? (
+        <ChatHeaderActions kind="actions" actions={[leading]} />
+      ) : back === undefined ? null : (
+        <ChatHeaderActions kind="back" back={back} />
+      )}
       <View style={{ flex: 1, minWidth: 0 }}>{title}</View>
-      {actions.length > 0 ? <ChatHeaderActions actions={actions} /> : null}
+      {controls !== undefined && (controls.kind === 'menu' || controls.actions.length > 0) ? (
+        <ChatHeaderActions {...controls} />
+      ) : null}
     </View>
   );
 }

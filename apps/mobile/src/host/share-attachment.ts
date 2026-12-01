@@ -1,8 +1,8 @@
 import { Directory, File, Paths } from 'expo-file-system';
 import * as Sharing from 'expo-sharing';
 
-import type { MessageAttachment } from './conversation';
-import { cacheMedia, mediaCacheAvailable } from './media-cache';
+import type { MessageAttachment } from '@botharness/host-client/conversation';
+import { cacheMedia, mediaCacheAvailable } from '@botharness/host-client/media-cache';
 
 function folderName(key: string): string {
   return key.replace(/[^a-z0-9-]/giu, '_');
@@ -65,13 +65,19 @@ export function forgetSharedCopies(cacheKeyPrefixes: readonly string[]): void {
 export async function shareAttachment(
   attachment: MessageAttachment,
   stillAvailable: () => boolean = () => true,
+  retainConnection?: () => () => void,
 ): Promise<void> {
   if (!stillAvailable()) throw new Error('attachment-unavailable');
   if (attachment.source === undefined) throw new Error('attachment-unavailable');
   const uri = await cachedAttachmentUri(attachment);
   if (!stillAvailable()) throw new Error('attachment-unavailable');
-  await Sharing.shareAsync(uri, {
-    dialogTitle: attachment.name,
-    ...(attachment.mime === undefined ? {} : { mimeType: attachment.mime }),
-  });
+  const release = retainConnection?.();
+  try {
+    await Sharing.shareAsync(uri, {
+      dialogTitle: attachment.name,
+      ...(attachment.mime === undefined ? {} : { mimeType: attachment.mime }),
+    });
+  } finally {
+    release?.();
+  }
 }

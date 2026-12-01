@@ -4,9 +4,105 @@
   "boundary": "All scripts/e2e-*.mjs files and all current feature-map documents, augmented by implemented Client/CLI/mobile source entry points. Behavior rows group related acceptance paths; they are not an exhaustive product behavior denominator. Planned unmerged #1954 work and packaged/restart identity promises are excluded.",
   "behaviors": [
     {
+      "id": "engine.orchestrator-steering",
+      "label": "Steer a Subscription Engine Orchestrator and route each reply to its Source Event's Channel",
+      "source": "packages/core/src/engines/engine-host.ts",
+      "guide": ".agents/skills/verify-deepseekbot/features/engine-orchestrator-steering.md",
+      "task": 4559,
+      "gap": "Protocol replay covers both engines, queued fallback and Channel authorization. Subscription runs qualify model behavior."
+    },
+    {
+      "id": "engine.session-context",
+      "label": "Session context across a Subscription Engine switch",
+      "source": "packages/core/src/engines/engine-context.ts",
+      "guide": ".agents/skills/verify-deepseekbot/features/engine-session-context.md",
+      "task": 4559,
+      "gap": "Replay covers Codex and Claude Code. Live subscription recall and return to the native model use an isolated local Host."
+    },
+    {
+      "id": "team.own-bot-memory",
+      "label": "Members manage their own Bots Memory through Host and CLI",
+      "source": "packages/core/src/team/member-methods.ts",
+      "guide": ".agents/skills/verify-deepseekbot/features/memory-restore.md",
+      "task": 4200,
+      "gap": "Packaged Host and CLI; rendered member UI, M7 public Bots and M15 model-policy acceptance are separate gates."
+    },
+    {
+      "id": "bot.context-overflow-recovery",
+      "label": "Native compaction and bounded retry after a gateway token-limit rejection",
+      "source": "packages/core/src/runtime/context-overflow-recovery.ts",
+      "guide": ".agents/skills/verify-deepseekbot/features/conversation-timeline.md",
+      "task": 4253,
+      "gap": "Local HTTP replay on a real Host; production provider and IM delivery require separate qualification."
+    },
+    {
+      "id": "telemetry.bot-tokens",
+      "label": "Anonymous Bot Session token snapshots",
+      "source": "packages/core/src/telemetry/token-usage.ts",
+      "guide": ".agents/skills/verify-deepseekbot/features/token-telemetry.md",
+      "task": 4255,
+      "gap": "Wire comparison uses real local Host usage and production reporter source; hourly scheduling, provider coverage, PostHog ingestion and Human QA remain distinct checks."
+    },
+    {
+      "id": "settings.first-tob-loading",
+      "label": "Responsive lightweight settings during first-Tob Memory preparation",
+      "source": "packages/core/src/tob/service.ts",
+      "guide": ".agents/skills/verify-deepseekbot/features/settings-loading.md",
+      "task": 4226,
+      "gap": "Local HTTP budget and Web rendering; native Desktop and model replies are separate checks."
+    },
+    {
+      "id": "environment.remote-bot-settings",
+      "label": "Native remote Bot Profile, model, Workspace and approval controls on the original Host",
+      "source": "packages/client/src/client/remote-native-conversation.ts",
+      "guide": ".agents/skills/verify-deepseekbot/features/remote-bot-settings.md",
+      "task": 4118,
+      "gap": "Two-Host Web and direct CLI qualification is separate from installed Desktop, native mobile and Human acceptance."
+    },
+    {
+      "id": "team.channel-auto-join",
+      "label": "Members join every Channel they can see and leave it as soon as they no longer can",
+      "source": "packages/core/src/team-policy/channel-contract.ts",
+      "guide": ".agents/skills/verify-deepseekbot/features/team-mode.md",
+      "task": 4222,
+      "gap": "Packaged Host, CLI member carrier and rendered member Web Client; native mobile and Human acceptance are separate."
+    },
+    {
+      "id": "team.human-dm-first-message",
+      "label": "A Human DM is listed for both people only once the first message is sent",
+      "source": "packages/core/src/bridge/methods.ts",
+      "guide": ".agents/skills/verify-deepseekbot/features/team-mode.md",
+      "task": 4222,
+      "gap": "Packaged Host, CLI member carrier and rendered member Web Client; native mobile and Human acceptance are separate."
+    },
+    {
+      "id": "team.first-sign-in-profile",
+      "label": "A new member is asked once for a chat name and photo after their first sign-in",
+      "source": "packages/client/src/client/human-profile-setup.tsx",
+      "guide": ".agents/skills/verify-deepseekbot/features/team-mode.md",
+      "task": 4446,
+      "gap": "Packaged Host, CLI member carrier and rendered member Web Client; the phone screen has a source test only until native QA."
+    },
+    {
+      "id": "team.member-sign-in",
+      "label": "Host member sign-in, public Channels and local CLI member dispatch",
+      "source": "packages/core/src/features/team/http.ts",
+      "guide": ".agents/skills/verify-deepseekbot/features/team-mode.md",
+      "task": 4140,
+      "gap": "Native mobile sign-in is M8; the member browser journey is qualified on a LAN address of the Host machine with a task-only certificate."
+    },
+    {
+      "id": "question.durable-recovery",
+      "label": "Original timed-question answers after durable continuation and Host restart",
+      "source": "packages/core/src/channels/native-timed-questions.ts",
+      "guide": ".agents/skills/verify-deepseekbot/features/timed-question-recovery.md",
+      "task": 4066,
+      "gap": "Interruption while the native question is still open and external IM delivery remain separate qualification paths."
+    },
+    {
       "id": "connect.account-recovery",
       "label": "Connect authorization expiry, transient retries and truthful recovery instructions",
-      "source": "packages/core/src/devices/connect-account.ts",
+      "source": "packages/core/src/features/environments/connect-account.ts",
       "guide": ".agents/skills/verify-deepseekbot/features/connect-channel.md",
       "task": 3567,
       "gap": "Controlled WorkOS/relay fixtures qualify Host/Client behavior, not production account or Cloudflare availability."
@@ -19,11 +115,26 @@
       "task": 3570
     },
     {
+      "id": "dsh-host-compatibility",
+      "label": "Channels and doctor report unsupported DSH and missing routes",
+      "source": "packages/client/src/client/host-compatibility.ts",
+      "guide": ".agents/skills/verify-deepseekbot/features/dsh-host-compatibility.md",
+      "task": 5720
+    },
+    {
       "id": "assignment-report-continuation",
       "label": "Accepted Assignment Report identity, continuation, restart and refusals",
       "source": "packages/core/src/runtime/assignment-report-reader.ts",
       "guide": ".agents/skills/verify-deepseekbot/features/assignment-report-continuation.md",
       "task": 3245
+    },
+    {
+      "id": "engine-assignment-steering",
+      "label": "Steer a running Subscription Engine Assignment and deliver its terminal report",
+      "source": "packages/core/src/engines/engine-host.ts",
+      "guide": ".agents/skills/verify-deepseekbot/features/engine-assignment-steering.md",
+      "task": 4623,
+      "gap": "Protocol replay covers both engines and the Bot Inbox. Signed-in subscription runs qualify live model behavior."
     },
     {
       "id": "profile.backup-compatibility",
@@ -162,11 +273,27 @@
     },
     {
       "id": "phone.drawer-views",
-      "label": "Choose All or one Host from the phone drawer with Android Host accent",
-      "source": "apps/mobile/src/ui/shell/host-drawer.tsx",
+      "label": "Choose All or one Host from the Settings Environment sheet with Android Host accent",
+      "source": "apps/mobile/src/ui/shell/environment-sheet.tsx",
       "guide": ".agents/skills/verify-deepseekbot/features/phone-drawer-views.md",
       "task": 2518,
-      "gap": "Native iOS and Android light/dark/large-text qualification requires the shared device queues. All covers the current Host and cloud workspaces only."
+      "gap": "Native iOS and Android light/dark/large-text qualification requires the shared device queues."
+    },
+    {
+      "id": "phone.tab-menus",
+      "label": "Long-press a phone tab for its recent conversations, Sessions or pending Activity",
+      "source": "apps/mobile/src/ui/shell/use-tab-menus.ts",
+      "guide": ".agents/skills/verify-deepseekbot/features/phone-tab-menus.md",
+      "task": 5111,
+      "gap": "iOS Simulator qualified with agent-device longpress; a physical iPhone and the Android emulator lane are not yet run."
+    },
+    {
+      "id": "phone.sessions-navigation",
+      "label": "Switch the phone Sessions tab between Drawer and Stacked style and choose where it lands",
+      "source": "apps/mobile/src/features/sessions/session-landing.ts",
+      "guide": ".agents/skills/verify-deepseekbot/features/phone-sessions-navigation.md",
+      "task": 5110,
+      "gap": "iOS Simulator only; the Android emulator lane and a physical iPhone are not yet run."
     },
     {
       "id": "browser.remote-hosts",
@@ -299,7 +426,7 @@
     {
       "id": "desktop.personabot.create",
       "label": "Create PersonaBot, Memory and DM; retain identity after restart",
-      "source": "packages/core/src/bots/registry.ts",
+      "source": "packages/core/src/features/personabots/registry-creation.ts",
       "guide": ".agents/skills/verify-deepseekbot/features/personabot-create.md",
       "task": 1967,
       "gap": null
@@ -353,6 +480,14 @@
       "gap": null
     },
     {
+      "id": "desktop.voice.provider-mimo",
+      "label": "Choose Xiaomi MiMo TTS or ASR and browse speech models and account or public voices before saving",
+      "source": "packages/client/src/client/voice-settings.tsx",
+      "guide": ".agents/skills/verify-deepseekbot/features/voice-provider-mimo.md",
+      "task": 4729,
+      "gap": "Live speech and catalog checks require provider keys. A fixture can validate Host, Web and CLI integration without external account changes."
+    },
+    {
       "id": "desktop.release.identity",
       "label": "About and CLI show the actual source-build identity",
       "source": "packages/client/src/client/bot-settings.tsx",
@@ -377,6 +512,14 @@
       "gap": null
     },
     {
+      "id": "phone.routing-groups",
+      "label": "Create, rename, reorder members and delete Routing Groups on the phone",
+      "source": "apps/mobile/src/ui/chat/routing-group-editor.tsx",
+      "guide": ".agents/skills/verify-deepseekbot/features/phone-routing-groups.md",
+      "task": 4497,
+      "gap": null
+    },
+    {
       "id": "phone.notifications",
       "label": "Switch Host, configure notifications and route simulated push; physical delivery separate",
       "source": "apps/mobile/src/host/push-routing.ts",
@@ -387,9 +530,17 @@
     {
       "id": "phone.browser",
       "label": "View Browser frame, take over, input and handle revocation",
-      "source": "apps/mobile/src/host/browser-viewer.ts",
+      "source": "packages/host-client/src/browser-viewer.ts",
       "guide": ".agents/skills/verify-deepseekbot/features/phone-browser.md",
       "task": 1976,
+      "gap": null
+    },
+    {
+      "id": "phone.voice-settings",
+      "label": "Add, test and remove TTS/ASR Voice Providers, browse catalogs with samples and set defaults on the phone",
+      "source": "apps/mobile/src/ui/voice/voice-settings-screen.tsx",
+      "guide": ".agents/skills/verify-deepseekbot/features/phone-voice-settings.md",
+      "task": 5026,
       "gap": null
     },
     {
@@ -419,7 +570,7 @@
     {
       "id": "phone.activity.inbox",
       "label": "Read current native Inbox and handle existing requests",
-      "source": "apps/mobile/src/host/inbox.ts",
+      "source": "packages/host-client/src/inbox.ts",
       "guide": null,
       "task": 1954,
       "gap": "Current main Inbox only. The unmerged #1954 redesign and its later options semantics are excluded from the implemented denominator; native requalification and complete map belong to #1954."
@@ -459,7 +610,7 @@
     {
       "id": "desktop.inbox.requests",
       "label": "Act on tool approval, question, grant or Assignment reply; preserve independent requests",
-      "source": "packages/client/src/client/activity-list-view.tsx",
+      "source": "packages/client/src/client/features/activity/activity-list-view.tsx",
       "guide": null,
       "task": 1974,
       "gap": "No maintained feature-map recipe binds this behavior to setup, user actions, authoritative read, cleanup and failure observation. Historical scripts below are candidates, not qualified paths."
@@ -563,7 +714,7 @@
     {
       "id": "desktop.channel.purge",
       "label": "Preview/cancel/confirm purge and retain unselected/shared attachments",
-      "source": "packages/core/src/channels/store.ts",
+      "source": "packages/core/src/purge/owner.ts",
       "guide": null,
       "task": 1967,
       "gap": "No maintained feature-map recipe binds this behavior to setup, user actions, authoritative read, cleanup and failure observation. Historical scripts below are candidates, not qualified paths."
@@ -595,7 +746,7 @@
     {
       "id": "desktop.browser.lifecycle",
       "label": "Broader Browser lifecycle: profile isolation/reset, pause/takeover/resume and alternate targets",
-      "source": "packages/core/src/bots/cli-browser-computer.ts",
+      "source": "packages/core/src/cli/cli-browser-computer.ts",
       "guide": null,
       "task": 1976,
       "gap": "The separate default local open/observe/stop row does not qualify profile isolation/reset, takeover/resume or alternate targets."
@@ -603,23 +754,23 @@
     {
       "id": "desktop.browser.tools",
       "label": "Navigate/read/click/type/scroll/upload with stale-target refusals and redacted audit",
-      "source": "packages/core/src/bots/cli-browser-computer.ts",
+      "source": "packages/core/src/cli/cli-browser-computer.ts",
       "guide": null,
       "task": 1976,
       "gap": "No maintained feature-map recipe binds this behavior to setup, user actions, authoritative read, cleanup and failure observation. Historical scripts below are candidates, not qualified paths."
     },
     {
       "id": "desktop.computer.lifecycle",
-      "label": "Enable/stop Computer and export/restore container state",
-      "source": "packages/core/src/bots/cli-browser-computer.ts",
+      "label": "Broader Computer lifecycle and export/restore container state",
+      "source": "packages/core/src/cli/cli-browser-computer.ts",
       "guide": null,
       "task": 1977,
-      "gap": "No maintained feature-map recipe binds this behavior to setup, user actions, authoritative read, cleanup and failure observation. Historical scripts below are candidates, not qualified paths."
+      "gap": "Container start/frame/stop has a separate bounded row; export/restore and broader lifecycle remain unmapped and unqualified."
     },
     {
       "id": "desktop.computer.native",
       "label": "Observe real local Computer image/input and explicit driver failures",
-      "source": "packages/core/src/bots/cli-browser-computer.ts",
+      "source": "packages/core/src/cli/cli-browser-computer.ts",
       "guide": null,
       "task": 1977,
       "gap": "No maintained feature-map recipe binds this behavior to setup, user actions, authoritative read, cleanup and failure observation. Historical scripts below are candidates, not qualified paths."
@@ -627,7 +778,7 @@
     {
       "id": "phone.full-client",
       "label": "Open paired full Client and revoke access without revoking operator",
-      "source": "apps/mobile/src/host/client.ts",
+      "source": "packages/host-client/src/client.ts",
       "guide": null,
       "task": 1967,
       "gap": "No maintained feature-map recipe binds this behavior to setup, user actions, authoritative read, cleanup and failure observation. Historical scripts below are candidates, not qualified paths."
@@ -635,7 +786,7 @@
     {
       "id": "phone.viewers",
       "label": "Read paired Browser/Computer viewers with isolation and revocation",
-      "source": "apps/mobile/src/host/computer-viewer.ts",
+      "source": "packages/host-client/src/computer-viewer.ts",
       "guide": null,
       "task": 1977,
       "gap": "No maintained feature-map recipe binds this behavior to setup, user actions, authoritative read, cleanup and failure observation. Historical scripts below are candidates, not qualified paths."
@@ -659,7 +810,7 @@
     {
       "id": "cli.send-receipt",
       "label": "Send through CLI and correlate resumed receipt with committed model reply",
-      "source": "packages/core/src/bots/cli-channels.ts",
+      "source": "packages/core/src/cli/cli-channels.ts",
       "guide": null,
       "task": 1967,
       "gap": "No maintained feature-map recipe binds this behavior to setup, user actions, authoritative read, cleanup and failure observation. Historical scripts below are candidates, not qualified paths."
@@ -697,6 +848,14 @@
       "gap": null
     },
     {
+      "id": "desktop.settings.app-connections",
+      "label": "Owner adds a Composio key, connects apps and gives each Bot Read or Read and write; Bots reach them only through guarded tools",
+      "source": "packages/core/src/connectors/service.ts",
+      "guide": ".agents/skills/verify-deepseekbot/features/app-connections.md",
+      "task": 5332,
+      "gap": "Isolated Host covers the settings page, CLI and key rejection. A live Composio sign-in and Bot turn need the Owner's key."
+    },
+    {
       "id": "desktop.browser.open-observe-stop",
       "label": "Default local Browser: one fixture tab, observation, stop and Access-off refusal",
       "source": "packages/browser/src/client/index.tsx",
@@ -710,6 +869,14 @@
       "source": "packages/client/src/client/composer-context-bar.tsx",
       "guide": ".agents/skills/verify-deepseekbot/features/composer-footer.md",
       "task": 1958,
+      "gap": null
+    },
+    {
+      "id": "desktop.composer.skill-invocation",
+      "label": "Pick a Skill from / in a Bot DM and deliver its text snapshot",
+      "source": "packages/client/src/client/channel-composer.tsx",
+      "guide": ".agents/skills/verify-deepseekbot/features/skill-invocation.md",
+      "task": 4232,
       "gap": null
     },
     {
@@ -736,6 +903,13 @@
       "guide": ".agents/skills/verify-deepseekbot/features/orchestrator-model-switch.md"
     },
     {
+      "id": "routing-group.engine-members",
+      "label": "Save Subscription Engines alongside DSH models and show their labels in model settings",
+      "source": "packages/core/src/models/routing-groups.ts",
+      "task": 4574,
+      "guide": ".agents/skills/verify-deepseekbot/features/routing-group-engine-members.md"
+    },
+    {
       "id": "desktop.activity-center.inline-tool-approval",
       "label": "Decide Tool approvals inline on the full page and Dock, with below-card context and retry",
       "source": "packages/client/src/client/activity-approval.tsx",
@@ -745,7 +919,7 @@
     },
     {
       "id": "desktop.tob.home",
-      "label": "Open the protected Tob DM (Channel list or Home shortcut), Settings model setup and approved global concurrency change",
+      "label": "Open the Tob DM, test reviewed Host management, and change App management grants",
       "source": "packages/client/src/client/workspace-shortcuts.ts",
       "guide": ".agents/skills/verify-deepseekbot/features/tob-home.md",
       "task": 2082,
@@ -761,7 +935,7 @@
     },
     {
       "id": "desktop.group.invitation-candidates",
-      "label": "Invite eligible Bots while explaining protected Tob's private-chat-only participation",
+      "label": "Invite eligible Bots, including Tob, to a Group",
       "source": "packages/client/src/client/group-member-controls.tsx",
       "guide": ".agents/skills/verify-deepseekbot/features/group-invitations.md",
       "task": 3537,
@@ -831,6 +1005,14 @@
       "gap": "Explicitly opted-in macOS0.2.1-rc.2 product composition qualified on representative input/popup/native guest paths; unknown versions/arbitrary pages are not qualified. Windows/Linux remain S3. CI and unmerged PR delivery are separate from runtime evidence."
     },
     {
+      "id": "client.team-mode",
+      "label": "Turn on Team mode, add a member with a one-time password, sign the member in and join a public channel",
+      "source": "packages/client/src/client/team-settings.tsx",
+      "guide": ".agents/skills/verify-deepseekbot/features/team-mode.md",
+      "task": 4140,
+      "gap": "A second physical machine is not part of automated verification; the member browser runs in an isolated context against the Host's LAN HTTPS address."
+    },
+    {
       "id": "client.global-search",
       "label": "Open global search with Alt/Option+K and find conversations and Bot settings by pinyin or English",
       "source": "packages/client/src/client/quick-switcher.tsx",
@@ -845,6 +1027,14 @@
       "guide": ".agents/skills/verify-deepseekbot/features/local-appearance.md",
       "task": 2258,
       "gap": "Native restart and different-Host restore require the task-owned Desktop procedure; Human QA is separate."
+    },
+    {
+      "id": "desktop.client-settings",
+      "label": "Change one selected Client's theme, notifications, layout and shortcuts from the CLI and through Tob's approval card",
+      "source": "packages/client/src/client/client-settings-control.ts",
+      "guide": ".agents/skills/verify-deepseekbot/features/client-settings.md",
+      "task": 4831,
+      "gap": "macOS Desktop restart and physical-keyboard evidence are separate; Human QA is separate."
     },
     {
       "id": "desktop.global-materials",
@@ -900,6 +1090,14 @@
       "source": "apps/mobile/src/ui/chat/composer.tsx",
       "task": 2566,
       "guide": ".agents/skills/verify-deepseekbot/features/phone-composer.md"
+    },
+    {
+      "id": "phone.session-detail",
+      "label": "Open a Bot Session from its profile or linked message, read the transcript and continue with a model choice",
+      "source": "apps/mobile/src/ui/chat/session-detail-screen.tsx",
+      "task": 4559,
+      "guide": ".agents/skills/verify-deepseekbot/features/phone-session-detail.md",
+      "gap": "Android and physical device interactions require the native QA lanes."
     },
     {
       "id": "phone.channel-files",
@@ -962,6 +1160,45 @@
       "guide": ".agents/skills/verify-deepseekbot/features/bot-call.md",
       "task": 3403,
       "gap": "The DSH desktop app's microphone permission and the Electron helper on real Mac and Windows Hosts are unverified until the device QA run."
+    },
+    {
+      "id": "im-settings-loading",
+      "label": "Saved IM settings before live checks",
+      "source": "packages/core/src/messaging/outbound.ts",
+      "task": 4247,
+      "guide": ".agents/skills/verify-deepseekbot/features/im-settings-loading.md"
+    },
+    {
+      "id": "team.security-suite",
+      "label": "Team mode security scenarios with real model turns",
+      "source": "packages/core/src/team/speaker-policy.ts",
+      "guide": ".agents/skills/verify-deepseekbot/features/team-mode.md",
+      "task": 4197,
+      "gap": "Shell boundaries are enforced only on Linux Hosts reporting isolation enforced; macOS and Windows report the known trial gap."
+    },
+    {
+      "id": "settings.model-providers",
+      "label": "API key providers, branded model choices and Team mode management permission",
+      "source": "packages/client/src/client/model-providers-settings.tsx",
+      "guide": ".agents/skills/verify-deepseekbot/features/model-providers.md",
+      "task": 4657,
+      "gap": "Run provider CRUD, branding and member visibility in the Web Client and M15 C3 for member bridge and CLI refusals."
+    },
+    {
+      "id": "settings.model-presets",
+      "label": "Model Presets settings and Team model configuration permission",
+      "source": "packages/client/src/client/model-presets-settings.tsx",
+      "guide": ".agents/skills/verify-deepseekbot/features/model-presets.md",
+      "task": 4657,
+      "gap": "Run preset CRUD and application in the Web Client and M15 C4 for the Member and Admin CLI authorization paths."
+    },
+    {
+      "id": "desktop.computer.container-start-frame-stop",
+      "label": "Start one task-owned Container Computer, observe its real frame and stop",
+      "source": "packages/computer/src/client/index.tsx",
+      "guide": ".agents/skills/verify-deepseekbot/features/computer-lifecycle.md",
+      "task": 1977,
+      "gap": null
     }
   ],
   "scripts": [
@@ -969,57 +1206,65 @@
       "path": "scripts/e2e-connect-account-recovery.mjs",
       "category": "mapped",
       "behaviors": ["connect.account-recovery"],
-      "reason": "Read the real isolated Host account status and capture the actual Connect recovery UI using synthetic account failure preconditions.",
+      "reason": "Read the real isolated Host account status and capture the actual Connect recovery UI using synthetic account failure preconditions. #4198: re-audited the Connections & devices page name; classification and fault boundaries unchanged.",
       "task": 3567,
-      "sha256": "fc7032d9c6045cdc8135d21af99520b64cc0862d11764885bc4d4f3578a80529"
+      "sha256": "df8b2474112290222e06b6fddb667dffbc98d75a3409a607c5b006d9e138ef20"
     },
     {
       "path": "scripts/e2e-genui-documents.mjs",
       "category": "mapped",
       "behaviors": ["web.genui.reports"],
-      "reason": "Synthetic HTML document journey through preview/publication, isolated frames, nine content scenes, Host-owned private state and ordinary Human continuation; opt-in real-model canonical identity, frontmost viewport assertions and owned Bot-activity cleanup reject hidden captures and retained model work. Hard execution containment, foreground performance and installed-native qualification remain open.",
-      "task": 3703,
-      "sha256": "2fd253b679fb65662d8200f21d2f6fe118f73c31bd9a75b5fc8d4ef61ee14651"
+      "reason": "Synthetic HTML journey through the shared packaged Worker/VM runtime and CSP script-disabled mirror (sandbox keeps allow-scripts for WebKit listeners), nine scenes, visible native keyboard controls, canonical private-state/CAS recovery and attributable Human continuation. Readable Human body and Host-derived context metadata are checked separately. Refreshed/stateless content must actually render. Fault mode observes actual routed Worker snapshots, requires explicit refusal on replay, checks stale-lease fencing after remount, and separately injects save/commit response faults before scoped purge. Window-message probes have no presentation authority. Optional bounded execution traces diagnose rather than qualify performance. Full containment, foreground performance and installed-native qualification remain open. L-4 makes direct-argv process options explicit.",
+      "task": 3711,
+      "sha256": "bc10bd662bf6e19057066d5d0132c660fca4859aa0d34a2eedd03956e29748fa"
     },
     {
       "path": "scripts/e2e-genui-reports.mjs",
       "category": "mapped",
       "behaviors": ["web.genui.reports"],
-      "reason": "Synthetic headed Web DM catalog and interaction journey through canonical Tool, Host view and ordinary Human-message owners; screenshots and provenance retained per scene.",
+      "reason": "Synthetic headed Web DM catalog and interaction journey through canonical Tool, Host view and ordinary Human-message owners; screenshots and provenance retained per scene. L-4 makes direct-argv process options explicit.",
       "task": 3685,
-      "sha256": "9e3e8022d28dd58a4faff879f82b238b0de302bbe8f9961bdcaadbf16b437b4c"
+      "sha256": "c38241d77b4fecd99484162e9767435794dc9b1e5e0979905d2de676b264c32a"
     },
     {
       "path": "scripts/e2e-zip-import-proof.mjs",
       "category": "mapped",
       "behaviors": ["phone.zip-bot-import"],
-      "reason": "Imported helper of e2e-personabot-create.mjs, not a standalone launcher: same archive after upload restart and duplicate chunk, CLI preview/import/status, discarded accepted reply and same Bot/DM after import restart.",
+      "reason": "Imported helper of e2e-personabot-create.mjs, not a standalone launcher: same archive after upload restart and duplicate chunk, CLI preview/import/status, discarded accepted reply and same Bot/DM after import restart. L-4 re-audit: child-process calls set shell: false and windowsHide; journey classification unchanged; this hash is not runtime qualification.",
       "task": 2637,
-      "sha256": "8a2b6e3604d177e402376191a3a259f490964c572d5324573b484b6be8858ca4"
+      "sha256": "395871d1da383ec437b80fb2065629c85c7a066b7c02bdd1bb8fa802b1dc2596"
     },
     {
       "path": "scripts/e2e-tool-approval-simple.mjs",
       "category": "mapped",
       "behaviors": ["desktop.approval.three-actions"],
-      "reason": "Task-owned isolated Windows Host; real native pwsh requests, Web Always allow, changed inputs, other-tool/CLI/revoke checks and rememberable permission management under Full Access. #2435 re-audit: obsolete sending names migrated to bot_send_message; explicit reaction/source targeting updated where used. Journey classification unchanged; this hash is not runtime qualification. #2847 adds multi-IM refusal, model-guided rebinding and direct CLI native approval; same credential journey, synthetic inputs only.",
+      "reason": "Task-owned isolated Windows Host; real native pwsh requests, Web Always allow, changed inputs, other-tool/CLI/revoke checks and rememberable permission management under Full Access. #2435 re-audit: obsolete sending names migrated to bot_send_message; explicit reaction/source targeting updated where used. Timeline slot re-audit: the latest-block selector follows the chunked slot markup. Journey classification unchanged; this hash is not runtime qualification. #2847 adds multi-IM refusal, model-guided rebinding and direct CLI native approval; same credential journey, synthetic inputs only. TB6 uses the rendered Always allow name for the disabled-state assertion. L-4 re-audit: child-process calls set shell: false and windowsHide; journey classification unchanged; this hash is not runtime qualification.",
       "task": 2730,
-      "sha256": "69f0c60976b84a85c22874c93e4238329f78caa210511b9426963cfb7fb780a9"
+      "sha256": "dd494da2928ceac643a8efb3e1eff45bc1ad192d01baa99316d8eb652814a4d1"
+    },
+    {
+      "path": "scripts/e2e-mobile-shell-scope-keyboard.mjs",
+      "category": "mapped",
+      "behaviors": ["desktop.approval.three-actions"],
+      "reason": "On a prepared Android emulator with a real IME and a pending Shell approval, opens Custom from the scope menu and verifies keyboard visibility and prefix field focus. #5814 re-audit: the zh button label follows the approval copy; journey classification unchanged and not rerun on a device; this hash is not runtime qualification.",
+      "task": 5459,
+      "sha256": "bb8c9548967e60cd3e411d94ccce0d16b25cb2d2049caaea8884bdf4632ae38f"
     },
     {
       "path": "scripts/e2e-workspace-request-write.mjs",
       "category": "mapped",
       "behaviors": ["desktop.grants.request-write-continue"],
-      "reason": "Task-owned isolated Host and temporary folder; real Web confirmation, authoritative Grant readback, native Orchestrator/Assignment file writes and same-task reply. No mobile or full recovery claim. #2435 re-audit: obsolete sending names migrated to bot_send_message; explicit reaction/source targeting updated where used. Journey classification unchanged; this hash is not runtime qualification.",
+      "reason": "Task-owned isolated Host and temporary folder; real Web confirmation, authoritative Grant readback, native Orchestrator/Assignment file writes and same-task reply. No mobile or full recovery claim. #2435 re-audit: obsolete sending names migrated to bot_send_message; explicit reaction/source targeting updated where used. Timeline slot re-audit: the latest-block selector follows the chunked slot markup. Journey classification unchanged; this hash is not runtime qualification. L-4 re-audit: child-process calls set shell: false and windowsHide; journey classification unchanged; this hash is not runtime qualification.",
       "task": 2080,
-      "sha256": "aa435da3a89bb89b952a282326e438c656864ee34561783c6b16105d7ce91963"
+      "sha256": "ec3b3c683658eca2adb48b55111d0ebcb442f29d1d48b055617cb1ac5e911313"
     },
     {
       "path": "scripts/e2e-bot-session-folders.mjs",
       "category": "mapped",
       "behaviors": ["desktop.sessions.bot-folders"],
-      "reason": "Prepared isolated Host with explicit Bot-owned roots; verifies product icon, Bot avatars, independent folding, reload, native navigation and retained cwd, with optional owned-Host restart.",
+      "reason": "Prepared isolated Host with explicit Bot-owned roots; verifies product icon, Bot avatars, independent folding, reload, native navigation and retained cwd, with optional owned-Host restart. L-4 makes direct-argv process options explicit.",
       "task": 1997,
-      "sha256": "df0d4696321bab94ea2364c4c32b768fef20104757d2321bd68e73fdc87bb46b"
+      "sha256": "5ac60cbef82f12a31d18b3cfc370f705679e8a0ec5e40c068b57e2dea0d8ac0f"
     },
     {
       "path": "scripts/e2e-activity-entry.mjs",
@@ -1033,9 +1278,9 @@
       "path": "scripts/e2e-activity-idle.mjs",
       "category": "mapped",
       "behaviors": ["desktop.activity-center.idle-personabot"],
-      "reason": "Own verify-app instance, public create/activity/attention CLI, accessible card actions, immutable attempt and visual receipt.",
+      "reason": "Own verify-app instance, public create/activity/attention CLI, accessible card actions, immutable attempt and visual receipt. L-4 makes direct-argv process options explicit.",
       "task": 1972,
-      "sha256": "24706d308ee4d019d81249368013b2367ae81248d10386a8449af9df449b4f5e"
+      "sha256": "e8e041b1249cf48034a093ec1004ffa21a5f1cceee2142be9ce65e28b07f18a7"
     },
     {
       "path": "scripts/e2e-activity-overview.mjs",
@@ -1049,9 +1294,9 @@
       "path": "scripts/e2e-activity-recovery.mjs",
       "category": "historical-regression",
       "behaviors": ["desktop.activity.live"],
-      "reason": "Requires real model and cookie profile; deliberately refuses activity streams to compare polling/reconnect with visible sidebar and composer. #2435 re-audit: obsolete sending names migrated to bot_send_message; explicit reaction/source targeting updated where used. Journey classification unchanged; this hash is not runtime qualification.",
+      "reason": "Requires real model and cookie profile; deliberately refuses activity streams to compare polling/reconnect with visible sidebar and composer. #2435 re-audit: obsolete sending names migrated to bot_send_message; explicit reaction/source targeting updated where used. Timeline slot re-audit: the latest-block selector follows the chunked slot markup. Journey classification unchanged; this hash is not runtime qualification. TB6 approval-card re-audit: the cwd redaction selector follows the new bh-tool-approval-cwd hook. Journey classification unchanged; this hash is not runtime qualification.",
       "task": 1967,
-      "sha256": "d54e46c551bf914d541d72f3fc8c4e8cfe417ad59fcae67a3590a48276a17045"
+      "sha256": "d3607b2265e6e9223d9a8c0b9be7528a5f340b43dae0b5f3fee50b46a138c635"
     },
     {
       "path": "scripts/e2e-all-bot-mention.mjs",
@@ -1065,7 +1310,7 @@
       "path": "scripts/e2e-approval-capacity-proof.mjs",
       "category": "historical-regression",
       "behaviors": ["desktop.assignment.lifecycle"],
-      "reason": "Imported proof validator for approval-capacity; asserts native original/competing tool order and grant revocation, not a launchable journey. #2435 re-audit: obsolete sending names migrated to bot_send_message; explicit reaction/source targeting updated where used. Journey classification unchanged; this hash is not runtime qualification.",
+      "reason": "Imported proof validator for approval-capacity; asserts native original/competing tool order and grant revocation, not a launchable journey. #2435 re-audit: obsolete sending names migrated to bot_send_message; explicit reaction/source targeting updated where used. Timeline slot re-audit: the latest-block selector follows the chunked slot markup. Journey classification unchanged; this hash is not runtime qualification.",
       "task": 1967,
       "sha256": "b23a05bc07513a9d28d5032e40f26828015865d589f9a5c00ca91256f711fbb2"
     },
@@ -1073,7 +1318,7 @@
       "path": "scripts/e2e-approval-capacity.mjs",
       "category": "historical-regression",
       "behaviors": ["desktop.assignment.lifecycle", "desktop.inbox.requests"],
-      "reason": "#1037 task-owned workspace, live model and limit=1; real approval UI and competing native command effects; changes settings. #2435 re-audit: obsolete sending names migrated to bot_send_message; explicit reaction/source targeting updated where used. Journey classification unchanged; this hash is not runtime qualification.",
+      "reason": "#1037 task-owned workspace, live model and limit=1; real approval UI and competing native command effects; changes settings. #2435 re-audit: obsolete sending names migrated to bot_send_message; explicit reaction/source targeting updated where used. Timeline slot re-audit: the latest-block selector follows the chunked slot markup. Journey classification unchanged; this hash is not runtime qualification.",
       "task": 1967,
       "sha256": "2bc74784f083f465057da155dea91c6d81fd70ae9a3807e45d98128c7a3d0794"
     },
@@ -1081,7 +1326,7 @@
       "path": "scripts/e2e-assignment-active-crash.mjs",
       "category": "historical-regression",
       "behaviors": ["desktop.assignment.lifecycle"],
-      "reason": "Multi-phase real-model fixture needs deliberate task Host interruption; verifies one retained active Report and interrupted Turn. #2435 re-audit: obsolete sending names migrated to bot_send_message; explicit reaction/source targeting updated where used. Journey classification unchanged; this hash is not runtime qualification. #2906 re-audit: assignment proof reads title and description instead of purpose (ADR-0262); classification unchanged.",
+      "reason": "Multi-phase real-model fixture needs deliberate task Host interruption; verifies one retained active Report and interrupted Turn. #2435 re-audit: obsolete sending names migrated to bot_send_message; explicit reaction/source targeting updated where used. Timeline slot re-audit: the latest-block selector follows the chunked slot markup. Journey classification unchanged; this hash is not runtime qualification. #2906 re-audit: assignment proof reads title and description instead of purpose (ADR-0262); classification unchanged.",
       "task": 1967,
       "sha256": "d71ef5e2d2fb60e23c94fe6a9310942652340de33134f0afec89be1bbe22e45d"
     },
@@ -1089,7 +1334,7 @@
       "path": "scripts/e2e-assignment-attention.mjs",
       "category": "historical-regression",
       "behaviors": ["desktop.assignment.lifecycle", "desktop.activity.live"],
-      "reason": "#123 stored scene and live model; compares Assignment waiting-Human attention with Overview and answered revision. #2435 re-audit: obsolete sending names migrated to bot_send_message; explicit reaction/source targeting updated where used. Journey classification unchanged; this hash is not runtime qualification.",
+      "reason": "#123 stored scene and live model; compares Assignment waiting-Human attention with Overview and answered revision. #2435 re-audit: obsolete sending names migrated to bot_send_message; explicit reaction/source targeting updated where used. Timeline slot re-audit: the latest-block selector follows the chunked slot markup. Journey classification unchanged; this hash is not runtime qualification.",
       "task": 1967,
       "sha256": "958adfc1962f6fbc66b2e67bbd770f5bc9a591541dc1fdbabd6e793270775724"
     },
@@ -1097,7 +1342,7 @@
       "path": "scripts/e2e-assignment-escalation.mjs",
       "category": "historical-regression",
       "behaviors": ["desktop.assignment.lifecycle"],
-      "reason": "#194 prepare/pending/verify/answered phases; exact Assignment Session resumes from Human answer and reports once. #2435 re-audit: obsolete sending names migrated to bot_send_message; explicit reaction/source targeting updated where used. Journey classification unchanged; this hash is not runtime qualification.",
+      "reason": "#194 prepare/pending/verify/answered phases; exact Assignment Session resumes from Human answer and reports once. #2435 re-audit: obsolete sending names migrated to bot_send_message; explicit reaction/source targeting updated where used. Timeline slot re-audit: the latest-block selector follows the chunked slot markup. Journey classification unchanged; this hash is not runtime qualification.",
       "task": 1967,
       "sha256": "a2059d6c14afb9acf0fd2de3f0479bd50b08d4442143bdbc3863e45d01e43268"
     },
@@ -1105,7 +1350,7 @@
       "path": "scripts/e2e-assignment-failed-report.mjs",
       "category": "historical-regression",
       "behaviors": ["desktop.assignment.lifecycle"],
-      "reason": "Prepare/restart/verify with private state; validates failed Report exposure and no duplicate Assignment after restart. #2435 re-audit: obsolete sending names migrated to bot_send_message; explicit reaction/source targeting updated where used. Journey classification unchanged; this hash is not runtime qualification.",
+      "reason": "Prepare/restart/verify with private state; validates failed Report exposure and no duplicate Assignment after restart. #2435 re-audit: obsolete sending names migrated to bot_send_message; explicit reaction/source targeting updated where used. Timeline slot re-audit: the latest-block selector follows the chunked slot markup. Journey classification unchanged; this hash is not runtime qualification.",
       "task": 1967,
       "sha256": "fe6860f4091e21bc504901de88e8a3b1963ab36f047cd94bd1e99252bec1ef55"
     },
@@ -1121,7 +1366,7 @@
       "path": "scripts/e2e-assignment-model-switch.mjs",
       "category": "historical-regression",
       "behaviors": ["desktop.model.routing"],
-      "reason": "Needs two live catalog routes and workspace; checks explicit route switch and rejected/preset changes preserving existing Assignment. #2435 re-audit: obsolete sending names migrated to bot_send_message; explicit reaction/source targeting updated where used. Journey classification unchanged; this hash is not runtime qualification.",
+      "reason": "Needs two live catalog routes and workspace; checks explicit route switch and rejected/preset changes preserving existing Assignment. #2435 re-audit: obsolete sending names migrated to bot_send_message; explicit reaction/source targeting updated where used. Timeline slot re-audit: the latest-block selector follows the chunked slot markup. Journey classification unchanged; this hash is not runtime qualification.",
       "task": 1967,
       "sha256": "4f16946a32b535b07b46aa64c78f5a0f467d0a0d091674358dd1698dbedcf3b3"
     },
@@ -1129,7 +1374,7 @@
       "path": "scripts/e2e-assignment-native-cancel.mjs",
       "category": "historical-regression",
       "behaviors": ["desktop.assignment.lifecycle"],
-      "reason": "Prepare/baseline/cancelled/restart phases require actual native cancellation; compares retained facts and Turn counts. #2435 re-audit: obsolete sending names migrated to bot_send_message; explicit reaction/source targeting updated where used. Journey classification unchanged; this hash is not runtime qualification.",
+      "reason": "Prepare/baseline/cancelled/restart phases require actual native cancellation; compares retained facts and Turn counts. #2435 re-audit: obsolete sending names migrated to bot_send_message; explicit reaction/source targeting updated where used. Timeline slot re-audit: the latest-block selector follows the chunked slot markup. Journey classification unchanged; this hash is not runtime qualification.",
       "task": 1967,
       "sha256": "120160f6f19e55f7c1e7ef743b3dced3cf8f5f1a1250c13cc5c8f7dc68da2c40"
     },
@@ -1137,7 +1382,7 @@
       "path": "scripts/e2e-assignment-native-error.mjs",
       "category": "historical-regression",
       "behaviors": ["desktop.assignment.lifecycle"],
-      "reason": "Prepare/baseline/failed/restart phases require native failure; verifies terminal notice, continuity removal and no replay. #2435 re-audit: obsolete sending names migrated to bot_send_message; explicit reaction/source targeting updated where used. Journey classification unchanged; this hash is not runtime qualification.",
+      "reason": "Prepare/baseline/failed/restart phases require native failure; verifies terminal notice, continuity removal and no replay. #2435 re-audit: obsolete sending names migrated to bot_send_message; explicit reaction/source targeting updated where used. Timeline slot re-audit: the latest-block selector follows the chunked slot markup. Journey classification unchanged; this hash is not runtime qualification.",
       "task": 1967,
       "sha256": "113162ac05df442d866ec286b042e562ce265f4872588d1cd6255a0f06d8f501"
     },
@@ -1145,7 +1390,7 @@
       "path": "scripts/e2e-assignment-observed-restart.mjs",
       "category": "historical-regression",
       "behaviors": ["desktop.assignment.lifecycle"],
-      "reason": "#194 stored scene and real model; observes Report then restarts task Host to verify same idle Assignment and one tool call. #2435 re-audit: obsolete sending names migrated to bot_send_message; explicit reaction/source targeting updated where used. Journey classification unchanged; this hash is not runtime qualification.",
+      "reason": "#194 stored scene and real model; observes Report then restarts task Host to verify same idle Assignment and one tool call. #2435 re-audit: obsolete sending names migrated to bot_send_message; explicit reaction/source targeting updated where used. Timeline slot re-audit: the latest-block selector follows the chunked slot markup. Journey classification unchanged; this hash is not runtime qualification.",
       "task": 1967,
       "sha256": "feefdbb0003e234de884186de3b655d5290132f20d8cb6211296f887863dd107"
     },
@@ -1155,13 +1400,13 @@
       "behaviors": ["desktop.assignment.lifecycle"],
       "reason": "Shared imported RPC/nativeSnapshot/capture helper; assertions support callers and are not a standalone user path.",
       "task": 1967,
-      "sha256": "72798ebe3cd51cac3315fa8f31d98fecff1b7d917eb1fca19fe56ec54729fe7d"
+      "sha256": "cc243c3026ed6f0a5443aadb59e3a96d98994ae20d7ed8871b2cc7d8b7a867a5"
     },
     {
       "path": "scripts/e2e-assignment-recovery-notice.mjs",
       "category": "historical-regression",
       "behaviors": ["desktop.assignment.lifecycle"],
-      "reason": "Private multi-phase state and restarted Host; checks recovery notice headers and original Report rather than replay. #2435 re-audit: obsolete sending names migrated to bot_send_message; explicit reaction/source targeting updated where used. Journey classification unchanged; this hash is not runtime qualification. #2906 re-audit: assignment proof reads title and description instead of purpose (ADR-0262); classification unchanged.",
+      "reason": "Private multi-phase state and restarted Host; checks recovery notice headers and original Report rather than replay. #2435 re-audit: obsolete sending names migrated to bot_send_message; explicit reaction/source targeting updated where used. Timeline slot re-audit: the latest-block selector follows the chunked slot markup. Journey classification unchanged; this hash is not runtime qualification. #2906 re-audit: assignment proof reads title and description instead of purpose (ADR-0262); classification unchanged.",
       "task": 1967,
       "sha256": "4814165d989c8bf848e9c30aaa63bfa7c98c529991848855bde359ae06039bd7"
     },
@@ -1169,7 +1414,7 @@
       "path": "scripts/e2e-assignment-repair-severity.mjs",
       "category": "historical-regression",
       "behaviors": ["desktop.assignment.lifecycle"],
-      "reason": "Needs prior repair scene; introduces weaker report then restarts, checking severity retention and single exposure. #2435 re-audit: obsolete sending names migrated to bot_send_message; explicit reaction/source targeting updated where used. Journey classification unchanged; this hash is not runtime qualification.",
+      "reason": "Needs prior repair scene; introduces weaker report then restarts, checking severity retention and single exposure. #2435 re-audit: obsolete sending names migrated to bot_send_message; explicit reaction/source targeting updated where used. Timeline slot re-audit: the latest-block selector follows the chunked slot markup. Journey classification unchanged; this hash is not runtime qualification.",
       "task": 1967,
       "sha256": "77efdd39b368fd9701b3399dd73014f610b0908ffb87be92e7062879f0ac73c8"
     },
@@ -1177,7 +1422,7 @@
       "path": "scripts/e2e-assignment-report-harvest.mjs",
       "category": "historical-regression",
       "behaviors": ["desktop.assignment.lifecycle"],
-      "reason": "#194 real-model prepare/complete/verify/capture; three actual Report calls with one Assignment and independent sources. #2435 re-audit: obsolete sending names migrated to bot_send_message; explicit reaction/source targeting updated where used. Journey classification unchanged; this hash is not runtime qualification.",
+      "reason": "#194 real-model prepare/complete/verify/capture; three actual Report calls with one Assignment and independent sources. #2435 re-audit: obsolete sending names migrated to bot_send_message; explicit reaction/source targeting updated where used. Timeline slot re-audit: the latest-block selector follows the chunked slot markup. Journey classification unchanged; this hash is not runtime qualification.",
       "task": 1967,
       "sha256": "a882d59f92f6704ed701b1ee540022b22a2e9c3ee7801d9c601bcf9e1a6459fc"
     },
@@ -1193,7 +1438,7 @@
       "path": "scripts/e2e-assignment-report-restart.mjs",
       "category": "historical-regression",
       "behaviors": ["desktop.assignment.lifecycle"],
-      "reason": "#194 pending Reports survive task Host restart, then Human DM harvests them in the original Orchestrator. #2435 re-audit: obsolete sending names migrated to bot_send_message; explicit reaction/source targeting updated where used. Journey classification unchanged; this hash is not runtime qualification.",
+      "reason": "#194 pending Reports survive task Host restart, then Human DM harvests them in the original Orchestrator. #2435 re-audit: obsolete sending names migrated to bot_send_message; explicit reaction/source targeting updated where used. Timeline slot re-audit: the latest-block selector follows the chunked slot markup. Journey classification unchanged; this hash is not runtime qualification.",
       "task": 1967,
       "sha256": "f64fadb6e84d899037d60e1ed763b43e65eae8218c192fc780c0cb72ff1c893b"
     },
@@ -1209,15 +1454,15 @@
       "path": "scripts/e2e-assignment-stop-recovery.mjs",
       "category": "historical-regression",
       "behaviors": ["desktop.assignment.lifecycle"],
-      "reason": "#81 prepared grant/model fixture; native stop_assignment and shell result checked across stop/restart phases. #2435 re-audit: obsolete sending names migrated to bot_send_message; explicit reaction/source targeting updated where used. Journey classification unchanged; this hash is not runtime qualification.",
+      "reason": "#81 prepared grant/model fixture; native stop_assignment and shell result checked across stop/restart phases. #2435 re-audit: obsolete sending names migrated to bot_send_message; explicit reaction/source targeting updated where used. Timeline slot re-audit: the latest-block selector follows the chunked slot markup. Journey classification unchanged; this hash is not runtime qualification.",
       "task": 1967,
-      "sha256": "2b946937f69f8513558d26b740faf774f6e0f3cacac1ef889405a1f449b29a8c"
+      "sha256": "f4413f167edf0446041a8e14eeada9b20cd5cba236aeca4858f034a79e3522ab"
     },
     {
       "path": "scripts/e2e-assignment-terminal-notice.mjs",
       "category": "historical-regression",
       "behaviors": ["desktop.assignment.lifecycle"],
-      "reason": "#194 multi-phase live execution; terminal Notice is retained, exposed and handled exactly once after restart. #2435 re-audit: obsolete sending names migrated to bot_send_message; explicit reaction/source targeting updated where used. Journey classification unchanged; this hash is not runtime qualification.",
+      "reason": "#194 multi-phase live execution; terminal Notice is retained, exposed and handled exactly once after restart. #2435 re-audit: obsolete sending names migrated to bot_send_message; explicit reaction/source targeting updated where used. Timeline slot re-audit: the latest-block selector follows the chunked slot markup. Journey classification unchanged; this hash is not runtime qualification.",
       "task": 1967,
       "sha256": "05fcf8e6efe659f95ec331846fada64e2440aae5b66aa25de3fc56f350d31dd9"
     },
@@ -1225,7 +1470,7 @@
       "path": "scripts/e2e-assignment-wait.mjs",
       "category": "historical-regression",
       "behaviors": ["desktop.assignment.lifecycle", "desktop.activity.live"],
-      "reason": "#123 pending native approval and real model; Assignment source replaces then restores Orchestrator presentation. #2435 re-audit: obsolete sending names migrated to bot_send_message; explicit reaction/source targeting updated where used. Journey classification unchanged; this hash is not runtime qualification.",
+      "reason": "#123 pending native approval and real model; Assignment source replaces then restores Orchestrator presentation. #2435 re-audit: obsolete sending names migrated to bot_send_message; explicit reaction/source targeting updated where used. Timeline slot re-audit: the latest-block selector follows the chunked slot markup. Journey classification unchanged; this hash is not runtime qualification.",
       "task": 1967,
       "sha256": "b893234e0828e5acc05fad69db21e7b3cc5e85f649726c3b0e254d6499a63947"
     },
@@ -1257,7 +1502,7 @@
       "path": "scripts/e2e-browser-access.mjs",
       "category": "historical-regression",
       "behaviors": ["desktop.browser.lifecycle"],
-      "reason": "Task fixture server and phase state; live model navigates, stops, revokes access and restarts with independent Computer access. #2435 re-audit: obsolete sending names migrated to bot_send_message; explicit reaction/source targeting updated where used. Journey classification unchanged; this hash is not runtime qualification.",
+      "reason": "Task fixture server and phase state; live model navigates, stops, revokes access and restarts with independent Computer access. #2435 re-audit: obsolete sending names migrated to bot_send_message; explicit reaction/source targeting updated where used. Timeline slot re-audit: the latest-block selector follows the chunked slot markup. Journey classification unchanged; this hash is not runtime qualification.",
       "task": 1976,
       "sha256": "4a15fcc889075ac80efaa0c366cdef133be0008cb2e794191939172e25066e3f"
     },
@@ -1273,9 +1518,9 @@
       "path": "scripts/e2e-browser-container.mjs",
       "category": "historical-regression",
       "behaviors": ["desktop.browser.lifecycle"],
-      "reason": "Needs explicitly named task-owned container, fixture server and model; verifies query/open effects only at authorized phase. #2435 re-audit: obsolete sending names migrated to bot_send_message; explicit reaction/source targeting updated where used. Journey classification unchanged; this hash is not runtime qualification.",
+      "reason": "Needs explicitly named task-owned container, fixture server and model; verifies query/open effects only at authorized phase. #2435 re-audit: obsolete sending names migrated to bot_send_message; explicit reaction/source targeting updated where used. Timeline slot re-audit: the latest-block selector follows the chunked slot markup. Journey classification unchanged; this hash is not runtime qualification. L-4 makes direct-argv process options explicit.",
       "task": 1976,
-      "sha256": "8496d954fe23e98c2e9cacaa83ec7b7366c37ad3f38803e53fef40f5fccd18ea"
+      "sha256": "3ba3e13db0f0ed953e356ea781b257c902d3c21871e958ab4e8a10269889f8f0"
     },
     {
       "path": "scripts/e2e-browser-editability.mjs",
@@ -1289,15 +1534,15 @@
       "path": "scripts/e2e-browser-entry.mjs",
       "category": "historical-regression",
       "behaviors": ["desktop.browser.lifecycle"],
-      "reason": "Three-tab task scene and separately collected UI results; verifies Browser entry/focus without replacing ongoing work. #2435 re-audit: obsolete sending names migrated to bot_send_message; explicit reaction/source targeting updated where used. Journey classification unchanged; this hash is not runtime qualification.",
+      "reason": "Three-tab task scene and separately collected UI results; verifies Browser entry/focus without replacing ongoing work. #2435 re-audit: obsolete sending names migrated to bot_send_message; explicit reaction/source targeting updated where used. Timeline slot re-audit: the latest-block selector follows the chunked slot markup. Journey classification unchanged; this hash is not runtime qualification.",
       "task": 1976,
-      "sha256": "8369dae71f49e9229fd4915c1dc58efee02a933a9c49ef9cdb03b81cd2659824"
+      "sha256": "9c60c4e2e646a1a55fb35f3beb9fd3250675eff1a7c1a9cb58e8b34ebf7eaf08"
     },
     {
       "path": "scripts/e2e-browser-interaction.mjs",
       "category": "historical-regression",
       "behaviors": ["desktop.browser.tools"],
-      "reason": "Local fixture server, model and phase state; probes input timeout and focus preservation with screenshot evidence. #2435 re-audit: obsolete sending names migrated to bot_send_message; explicit reaction/source targeting updated where used. Journey classification unchanged; this hash is not runtime qualification.",
+      "reason": "Local fixture server, model and phase state; probes input timeout and focus preservation with screenshot evidence. #2435 re-audit: obsolete sending names migrated to bot_send_message; explicit reaction/source targeting updated where used. Timeline slot re-audit: the latest-block selector follows the chunked slot markup. Journey classification unchanged; this hash is not runtime qualification.",
       "task": 1976,
       "sha256": "79496ba4b644ef435c0e63d619e5f91b21a8afa62e08255290e71fd9abf5777a"
     },
@@ -1314,16 +1559,16 @@
       "category": "mapped",
       "behaviors": ["desktop.browser.open-observe-stop"],
       "task": 2012,
-      "reason": "One disposable Bot on an isolated Host; deterministic loopback fixture; real panel lifecycle and same-owner CLI/direct tools; cold start must pass without reconnect; no model.",
-      "sha256": "f2ecf326adba03de7c862189de7ac24e751b760319168de1ebb02fc6fa5b5e7c"
+      "reason": "One disposable Bot on an isolated Host; deterministic loopback fixture; real panel lifecycle and same-owner CLI/direct tools; cold start must pass without reconnect; no model. L-4 makes direct-argv process options explicit. L-3 re-audit: explicit control flow and test cleanup; journey classification unchanged; this hash is not runtime qualification.",
+      "sha256": "78130f0f8d879057cf91bc4c484ee8748a4eaded3b5846f8d51ef8f4a106e97c"
     },
     {
       "path": "scripts/e2e-browser-multitab.mjs",
       "category": "historical-regression",
       "behaviors": ["desktop.browser.lifecycle"],
-      "reason": "Two Bots and local fixture server; checks tab/focus isolation and separate screenshots, not model delivery alone. #2435 re-audit: obsolete sending names migrated to bot_send_message; explicit reaction/source targeting updated where used. Journey classification unchanged; this hash is not runtime qualification.",
+      "reason": "Two Bots and local fixture server; checks tab/focus isolation and separate screenshots, not model delivery alone. #2435 re-audit: obsolete sending names migrated to bot_send_message; explicit reaction/source targeting updated where used. Timeline slot re-audit: the latest-block selector follows the chunked slot markup. Journey classification unchanged; this hash is not runtime qualification.",
       "task": 1976,
-      "sha256": "8b296c8392bf24e0456af3068b785c92c1df024d8421fb0af94094931526b061"
+      "sha256": "ac0cac3694451d9ca991ccd7d23576bf851c512b418c032001f6693a192097ef"
     },
     {
       "path": "scripts/e2e-browser-navigation.mjs",
@@ -1337,9 +1582,9 @@
       "path": "scripts/e2e-browser-observation.mjs",
       "category": "historical-regression",
       "behaviors": ["desktop.browser.tools"],
-      "reason": "Local fixture plus paused live Browser; tests read/screenshot refusal and resumed frame with same scoped Session. #2435 re-audit: obsolete sending names migrated to bot_send_message; explicit reaction/source targeting updated where used. Journey classification unchanged; this hash is not runtime qualification.",
+      "reason": "Local fixture plus paused live Browser; tests read/screenshot refusal and resumed frame with same scoped Session. #2435 re-audit: obsolete sending names migrated to bot_send_message; explicit reaction/source targeting updated where used. Timeline slot re-audit: the latest-block selector follows the chunked slot markup. Journey classification unchanged; this hash is not runtime qualification.",
       "task": 1976,
-      "sha256": "e31b999a4f3fdbd89dd342eb147b25c361bafda38461b05c3a978ced3694a772"
+      "sha256": "c7519f907ab5c04c06562ed7fd4c548ca2f57a15622ce8e2f369f0ed9f2f3f4f"
     },
     {
       "path": "scripts/e2e-browser-profile-names.mjs",
@@ -1361,9 +1606,9 @@
       "path": "scripts/e2e-browser-profiles.mjs",
       "category": "historical-regression",
       "behaviors": ["desktop.browser.lifecycle"],
-      "reason": "Shared/work account fixture, model and separate UI proof; verifies profile persistence and login isolation across idle/resume. #2435 re-audit: obsolete sending names migrated to bot_send_message; explicit reaction/source targeting updated where used. Journey classification unchanged; this hash is not runtime qualification.",
+      "reason": "Shared/work account fixture, model and separate UI proof; verifies profile persistence and login isolation across idle/resume. #2435 re-audit: obsolete sending names migrated to bot_send_message; explicit reaction/source targeting updated where used. Timeline slot re-audit: the latest-block selector follows the chunked slot markup. Journey classification unchanged; this hash is not runtime qualification. L-4 makes direct-argv process options explicit.",
       "task": 1976,
-      "sha256": "14af2c1c9960a67b1f1ae2266a9a7686f0e75a034997bc8e2f303429183706d0"
+      "sha256": "84aabb72fbb9d0bc65b0b7a67300dace296295d1a5ab3107a1005de9916cb8ab"
     },
     {
       "path": "scripts/e2e-browser-refusal-audit.mjs",
@@ -1385,15 +1630,15 @@
       "path": "scripts/e2e-browser-screenshot-upload.mjs",
       "category": "historical-regression",
       "behaviors": ["desktop.browser.tools"],
-      "reason": "Task-owned screenshot files and upload fixture; actual image attachment plus bounded retention, no unrelated files. #2435 re-audit: obsolete sending names migrated to bot_send_message; explicit reaction/source targeting updated where used. Journey classification unchanged; this hash is not runtime qualification.",
+      "reason": "Task-owned screenshot files and upload fixture; actual image attachment plus bounded retention, no unrelated files. #2435 re-audit: obsolete sending names migrated to bot_send_message; explicit reaction/source targeting updated where used. Timeline slot re-audit: the latest-block selector follows the chunked slot markup. Journey classification unchanged; this hash is not runtime qualification.",
       "task": 1976,
-      "sha256": "ea646184d43a096d2e86920b4aad31adc0f0237313a79881b2cf88d072ad69a6"
+      "sha256": "406934eebb732bf0dad402c441826100b1f8a1f39ee12fa0b85e03f8ee95e88b"
     },
     {
       "path": "scripts/e2e-browser-scroll.mjs",
       "category": "historical-regression",
       "behaviors": ["desktop.browser.tools"],
-      "reason": "Prepared scroll fixture and live Session; verifies scroll/refusal audit, original tab and single completion. #2435 re-audit: obsolete sending names migrated to bot_send_message; explicit reaction/source targeting updated where used. Journey classification unchanged; this hash is not runtime qualification.",
+      "reason": "Prepared scroll fixture and live Session; verifies scroll/refusal audit, original tab and single completion. #2435 re-audit: obsolete sending names migrated to bot_send_message; explicit reaction/source targeting updated where used. Timeline slot re-audit: the latest-block selector follows the chunked slot markup. Journey classification unchanged; this hash is not runtime qualification.",
       "task": 1976,
       "sha256": "e1b9865b26246905640116adf3f1ee366782a62b5d392c0290070448e61ecdab"
     },
@@ -1401,23 +1646,23 @@
       "path": "scripts/e2e-browser-upload-target.mjs",
       "category": "historical-regression",
       "behaviors": ["desktop.browser.tools"],
-      "reason": "Prepared upload fixture and live Session; one invalid target refuses and one valid target succeeds, focus retained. #2435 re-audit: obsolete sending names migrated to bot_send_message; explicit reaction/source targeting updated where used. Journey classification unchanged; this hash is not runtime qualification.",
+      "reason": "Prepared upload fixture and live Session; one invalid target refuses and one valid target succeeds, focus retained. #2435 re-audit: obsolete sending names migrated to bot_send_message; explicit reaction/source targeting updated where used. Timeline slot re-audit: the latest-block selector follows the chunked slot markup. Journey classification unchanged; this hash is not runtime qualification.",
       "task": 1976,
-      "sha256": "10728c3f340aa009c66fd323b5a62772dbd7a93712f759d251c1c3f4f8701717"
+      "sha256": "1ef80fe13cdac3206c3f947d506502d18a03cb8a6dbc8eba47753b9932323f66"
     },
     {
       "path": "scripts/e2e-browser-upload.mjs",
       "category": "historical-regression",
       "behaviors": ["desktop.browser.tools"],
-      "reason": "Task assets and local upload server; two accepted/two rejected uploads with actual receipts and path/content-redacted audit. #2435 re-audit: obsolete sending names migrated to bot_send_message; explicit reaction/source targeting updated where used. Journey classification unchanged; this hash is not runtime qualification.",
+      "reason": "Task assets and local upload server; two accepted/two rejected uploads with actual receipts and path/content-redacted audit. #2435 re-audit: obsolete sending names migrated to bot_send_message; explicit reaction/source targeting updated where used. Timeline slot re-audit: the latest-block selector follows the chunked slot markup. Journey classification unchanged; this hash is not runtime qualification.",
       "task": 1976,
-      "sha256": "d4062ac4b3840c3cf2862fd56ed328e6522183055bccec4d7395358ae9595a13"
+      "sha256": "9dd7ad0a4ee50db8618bd9b9313c346163385dc4d6dda177da28cbdd6b3e16b1"
     },
     {
       "path": "scripts/e2e-channel-activity.mjs",
       "category": "historical-regression",
       "behaviors": ["desktop.activity.metrics"],
-      "reason": "#703 prepared task Host; compares daily Human/Bot counts and late arrivals without changing Human attention. #2435 re-audit: obsolete sending names migrated to bot_send_message; explicit reaction/source targeting updated where used. Journey classification unchanged; this hash is not runtime qualification.",
+      "reason": "#703 prepared task Host; compares daily Human/Bot counts and late arrivals without changing Human attention. #2435 re-audit: obsolete sending names migrated to bot_send_message; explicit reaction/source targeting updated where used. Timeline slot re-audit: the latest-block selector follows the chunked slot markup. Journey classification unchanged; this hash is not runtime qualification.",
       "task": 1967,
       "sha256": "36e76af3c046d4f96deb3e90dff8f58bdfc138cab6cf8eafdeab3933d4890026"
     },
@@ -1425,7 +1670,7 @@
       "path": "scripts/e2e-channel-image-read.mjs",
       "category": "historical-regression",
       "behaviors": ["desktop.dm.reply", "desktop.attachments"],
-      "reason": "Authenticated browser uploads generated image; requires vision-capable real model reply containing IMAGE-Z9. #2435 re-audit: obsolete sending names migrated to bot_send_message; explicit reaction/source targeting updated where used. Journey classification unchanged; this hash is not runtime qualification.",
+      "reason": "Authenticated browser uploads generated image; requires vision-capable real model reply containing IMAGE-Z9. #2435 re-audit: obsolete sending names migrated to bot_send_message; explicit reaction/source targeting updated where used. Timeline slot re-audit: the latest-block selector follows the chunked slot markup. Journey classification unchanged; this hash is not runtime qualification.",
       "task": 1967,
       "sha256": "3b626f3f042ad6f0a64b4728a30ac712257672e9196a4555c0fdd9de895f9a5e"
     },
@@ -1481,9 +1726,9 @@
       "path": "scripts/e2e-cli-live.mjs",
       "category": "historical-regression",
       "behaviors": ["cli.send-receipt"],
-      "reason": "Private launcher and explicit QA Bot; repeated real-model send/send-status checks same receipt and no auth in output. #2435 re-audit: obsolete sending names migrated to bot_send_message; explicit reaction/source targeting updated where used. Journey classification unchanged; this hash is not runtime qualification.",
+      "reason": "Private launcher and explicit QA Bot; repeated real-model send/send-status checks same receipt and no auth in output. #2435 re-audit: obsolete sending names migrated to bot_send_message; explicit reaction/source targeting updated where used. Timeline slot re-audit: the latest-block selector follows the chunked slot markup. Journey classification unchanged; this hash is not runtime qualification. L-4 re-audit: child-process calls set shell: false and windowsHide; journey classification unchanged; this hash is not runtime qualification.",
       "task": 1967,
-      "sha256": "262e4aaaefb4181c8cb9a0612955ba637ceefd204ee33ec10588804a83fe4393"
+      "sha256": "42f2ad316022b398ad439284d429217f74f64b2b81a33547c7537c32101a3f4a"
     },
     {
       "path": "scripts/e2e-client-interactions.mjs",
@@ -1491,7 +1736,7 @@
       "behaviors": ["desktop.composer", "desktop.group.manage"],
       "reason": "Task cookie profile; checks draft persistence, composer clearing, invite controls and Client errors across Channel changes.",
       "task": 1967,
-      "sha256": "e770745c5c2f4cd6127c4016b8cc02f12f6183b3ab022cc10c83f22edbfcce3d"
+      "sha256": "05f16e29a66a658faef886484c0a0e2c5154cc7665395fddc8607e0c664712f2"
     },
     {
       "path": "scripts/e2e-client-reads.mjs",
@@ -1499,7 +1744,7 @@
       "behaviors": ["desktop.memory.read-restore", "desktop.group.manage"],
       "reason": "Seeds Memory save and Channels through public RPC; browser cache/read checks and group deletion, not safe-restore proof.",
       "task": 1975,
-      "sha256": "123beef134bdae7f8167a9225522faed611ecdb7ae69ad313f53113850ef4945"
+      "sha256": "9f2d9d1122f51d8a028fc3696f33d5efd32e1729cea0de5033e55f21a4c8830e"
     },
     {
       "path": "scripts/e2e-composer-regression.mjs",
@@ -1518,18 +1763,26 @@
       "sha256": "bfd0a4efda98bb5357a372f3d6ba9a4107ee7a536feced5f2fa4548b0df734fa"
     },
     {
+      "path": "scripts/e2e-computer-lifecycle.mjs",
+      "category": "mapped",
+      "behaviors": ["desktop.computer.container-start-frame-stop"],
+      "task": 1977,
+      "reason": "Isolated Container-only Web/CLI lifecycle journey qualified on Docker Desktop (PR #5287 records the exact-source run); requires a healthy Engine, the product default image and fresh task-owned Profile/container/volume. Checks viewer removal and rejects browser errors. Records any retryable driver-preparation refusals. No Local Computer, input, import/export or phone WebRTC.",
+      "sha256": "b46b44a0857be5aa0123524b9e46cc2444a74afaae3c97c8f4571c7528f5f445"
+    },
+    {
       "path": "scripts/e2e-computer-settings.mjs",
       "category": "historical-regression",
       "behaviors": ["desktop.computer.lifecycle"],
-      "reason": "Task volume/archive and UI proof required; export/restore bytes and coded refusals; native system picker remains Human QA.",
+      "reason": "Task volume/archive and UI proof required; export/restore bytes and coded refusals; native system picker remains Human QA. L-4 makes direct-argv process options explicit.",
       "task": 1977,
-      "sha256": "6661bd465031f07117ca6bbbe40ac8d5c23efb142a6e8cc49d41572643b7068a"
+      "sha256": "ea9590d8f658ec189ead6297e256cce73b3027464b014a9b7a8a095c02f3ddaf"
     },
     {
       "path": "scripts/e2e-concurrent-activity.mjs",
       "category": "historical-regression",
       "behaviors": ["desktop.activity.live"],
-      "reason": "#123 real concurrent native tools and approval; sorted references, active-tool count and restored idle presentation. #2435 re-audit: obsolete sending names migrated to bot_send_message; explicit reaction/source targeting updated where used. Journey classification unchanged; this hash is not runtime qualification.",
+      "reason": "#123 real concurrent native tools and approval; sorted references, active-tool count and restored idle presentation. #2435 re-audit: obsolete sending names migrated to bot_send_message; explicit reaction/source targeting updated where used. Timeline slot re-audit: the latest-block selector follows the chunked slot markup. Journey classification unchanged; this hash is not runtime qualification.",
       "task": 1967,
       "sha256": "e85b9f092a1918435a3b0f05742b78d045d8e709351e9ffedb3eb665117b2211"
     },
@@ -1537,7 +1790,7 @@
       "path": "scripts/e2e-daily-control.mjs",
       "category": "historical-regression",
       "behaviors": ["desktop.browser.lifecycle"],
-      "reason": "#766 local editing fixture plus model; Human takeover, resume and returned navigation cannot cause forbidden write. #2435 re-audit: obsolete sending names migrated to bot_send_message; explicit reaction/source targeting updated where used. Journey classification unchanged; this hash is not runtime qualification.",
+      "reason": "#766 local editing fixture plus model; Human takeover, resume and returned navigation cannot cause forbidden write. #2435 re-audit: obsolete sending names migrated to bot_send_message; explicit reaction/source targeting updated where used. Timeline slot re-audit: the latest-block selector follows the chunked slot markup. Journey classification unchanged; this hash is not runtime qualification.",
       "task": 1976,
       "sha256": "f549a79e38fe8660d86c68e865d524d22c42908b01a39f37bfbd51179bebe836"
     },
@@ -1545,41 +1798,41 @@
       "path": "scripts/e2e-device-full-client.mjs",
       "category": "historical-regression",
       "behaviors": ["phone.full-client"],
-      "reason": "Task paired device and browser; DM full-client composer, revoked stream closure, device401 and unaffected operator200.",
+      "reason": "Task paired device and browser; DM full-client composer, revoked stream closure, device401 and unaffected operator200. L-4 makes direct-argv process options explicit.",
       "task": 1967,
-      "sha256": "8e175b1e54f68e283b315b373e143f8927fe0f1839f3f8f4583e90141c17842e"
+      "sha256": "80dfc91d8a506cce85056e4e56c3be4f418d384d50e377f598e03485c794e40b"
     },
     {
       "path": "scripts/e2e-device-pairing.mjs",
       "category": "mapped",
       "behaviors": ["phone.pairing"],
-      "reason": "Task home/port; pairing API one-use/revocation/stream proof and log-redaction checks; no native UI claim.",
+      "reason": "Task home/port; pairing API one-use/revocation/stream proof and log-redaction checks; no native UI claim. L-4 makes direct-argv process options explicit.",
       "task": 1967,
-      "sha256": "11b5335dd05a7817cc077a8eae19ab7fb1492172dad2d0be11df21209fe9c87b"
+      "sha256": "d7ca70113a52deba2c364a94c2f202b3d9a20444b9767505356b84961b3ff01b"
     },
     {
       "path": "scripts/e2e-device-viewers.mjs",
       "category": "historical-regression",
       "behaviors": ["phone.viewers"],
-      "reason": "Regular-user browser and task Browser/Computer; paired viewer filesystem isolation and revoke closes mux/frames.",
+      "reason": "Regular-user browser and task Browser/Computer; paired viewer filesystem isolation and revoke closes mux/frames. L-4 makes direct-argv process options explicit.",
       "task": 1977,
-      "sha256": "62153d852a44c8b6d7d2d95ddade3255928a60985f0fd2b909b17c560e773e21"
+      "sha256": "ef5d9ac80f96fa7b5f61b99b7898a986890df4967f64d94baa104cd92d830e19"
     },
     {
       "path": "scripts/e2e-dm-activity.mjs",
       "category": "historical-regression",
       "behaviors": ["desktop.activity.live"],
-      "reason": "Real model/tool approval with optional steering; tracks same Host/sidebar/composer working-to-idle frames. #2435 re-audit: obsolete sending names migrated to bot_send_message; explicit reaction/source targeting updated where used. Journey classification unchanged; this hash is not runtime qualification.",
+      "reason": "Real model/tool approval with optional steering; tracks same Host/sidebar/composer working-to-idle frames. #2435 re-audit: obsolete sending names migrated to bot_send_message; explicit reaction/source targeting updated where used. Timeline slot re-audit: the latest-block selector follows the chunked slot markup. Journey classification unchanged; this hash is not runtime qualification. TB6 approval-card re-audit: the cwd redaction selector follows the new bh-tool-approval-cwd hook. Journey classification unchanged; this hash is not runtime qualification.",
       "task": 1967,
-      "sha256": "9acd768fd7e5a5a3180545d0aed1f5af9365cdd106d23fb675e280b43c214a4f"
+      "sha256": "06d6cc4961546ed7a5a59a74036bf99adad97b2e784455384f671d33a45fd44f"
     },
     {
       "path": "scripts/e2e-dm-scroll.mjs",
       "category": "historical-regression",
       "behaviors": ["desktop.timeline.read-position"],
-      "reason": "Real model reply and expanding activity footer; asserts scroll geometry in light/dark, prepared task profile. #2435 re-audit: obsolete sending names migrated to bot_send_message; explicit reaction/source targeting updated where used. Journey classification unchanged; this hash is not runtime qualification.",
+      "reason": "Real model reply and expanding activity footer; asserts scroll geometry in light/dark, prepared task profile. #2435 re-audit: obsolete sending names migrated to bot_send_message; explicit reaction/source targeting updated where used. Timeline slot re-audit: the latest-block selector follows the chunked slot markup. Journey classification unchanged; this hash is not runtime qualification. TB6 approval-card re-audit: the cwd redaction selector follows the new bh-tool-approval-cwd hook. Journey classification unchanged; this hash is not runtime qualification.",
       "task": 1967,
-      "sha256": "4ea51928ece47020f6efe63023344895464703eac6c38cb7bf13b8c60147d0d1"
+      "sha256": "27e3d291a5809110689647ceb85238a9cb1c2aefc571ef4f00779ad1d20d12b9"
     },
     {
       "path": "scripts/e2e-filtered-usage.mjs",
@@ -1593,15 +1846,15 @@
       "path": "scripts/e2e-fresh-profile-install.mjs",
       "category": "historical-regression",
       "behaviors": ["product.fresh-install"],
-      "reason": "Exact artifacts through both Bundles; published 1.4.1 upgrade and removal/replacement preserve Bot configuration, DM history and SOUL/MEMORY across restart; shared CLI writes/refusals; no Client check. Scoped Tobs package identity is @botharness/tobs; the executable stays tobs.",
+      "reason": "Exact artifacts through both Bundles; configurable published upgrade (1.4.1 historical default; --upgrade-from for current published release), optional --dsh-version and --upgrade-only select explicitly scoped rows; upgrade and removal/replacement preserve Bot configuration, DM history and SOUL/MEMORY across restart; shared CLI writes/refusals; no Client check. Scoped Tobs package identity is @botharness/tobs; the executable stays tobs. L-4 makes direct-argv process options explicit.",
       "task": 2744,
-      "sha256": "da6396ff22fa9240e0b5b3b3196ceb6c518142508fa10f0cf79af23a24ff943d"
+      "sha256": "a7a2e88ac2d42b80883747cebc2e689b1ee6b54d61008201e0eae51b3e587e44"
     },
     {
       "path": "scripts/e2e-grant-attention.mjs",
       "category": "historical-regression",
       "behaviors": ["desktop.grants", "desktop.activity.live"],
-      "reason": "#123 model-created grant request; verifies pending/dismissed attention and Overview revisions, not full revoke journey. #2435 re-audit: obsolete sending names migrated to bot_send_message; explicit reaction/source targeting updated where used. Journey classification unchanged; this hash is not runtime qualification.",
+      "reason": "#123 model-created grant request; verifies pending/dismissed attention and Overview revisions, not full revoke journey. #2435 re-audit: obsolete sending names migrated to bot_send_message; explicit reaction/source targeting updated where used. Timeline slot re-audit: the latest-block selector follows the chunked slot markup. Journey classification unchanged; this hash is not runtime qualification.",
       "task": 1974,
       "sha256": "cecebd144f1926d45fbd4507f389bd3cd48ac7fbb36e048705994e5dadad43e8"
     },
@@ -1609,7 +1862,7 @@
       "path": "scripts/e2e-group-activity.mjs",
       "category": "historical-regression",
       "behaviors": ["desktop.group.activity"],
-      "reason": "Task group and live model; measures header/profile state and overflow against Host activity snapshot. #2435 re-audit: obsolete sending names migrated to bot_send_message; explicit reaction/source targeting updated where used. Journey classification unchanged; this hash is not runtime qualification.",
+      "reason": "Task group and live model; measures header/profile state and overflow against Host activity snapshot. #2435 re-audit: obsolete sending names migrated to bot_send_message; explicit reaction/source targeting updated where used. Timeline slot re-audit: the latest-block selector follows the chunked slot markup. Journey classification unchanged; this hash is not runtime qualification.",
       "task": 1967,
       "sha256": "9eec5112103ac1eaaf48382f27a41e0939f7198d07a3e4f2411a41404fdfc504"
     },
@@ -1617,9 +1870,9 @@
       "path": "scripts/e2e-group-assignment-activity.mjs",
       "category": "historical-regression",
       "behaviors": ["desktop.group.activity", "desktop.assignment.lifecycle"],
-      "reason": "#124 real native timer and Group reply; layout and successful Assignment result precede committed completion. #2435 re-audit: obsolete sending names migrated to bot_send_message; explicit reaction/source targeting updated where used. Journey classification unchanged; this hash is not runtime qualification.",
+      "reason": "#124 real native timer and Group reply; layout and successful Assignment result precede committed completion. #2435 re-audit: obsolete sending names migrated to bot_send_message; explicit reaction/source targeting updated where used. Timeline slot re-audit: the latest-block selector follows the chunked slot markup. Journey classification unchanged; this hash is not runtime qualification.",
       "task": 1967,
-      "sha256": "0066ac880f4a642f9b7e3011479d0ef6184e8b021b4f7bcad52c06578d5cd1aa"
+      "sha256": "87c05cf46116d18d51a312e1f6a4705389bda62d862608b0f59f76888d8a98b9"
     },
     {
       "path": "scripts/e2e-group-assignment-proof.mjs",
@@ -1633,7 +1886,7 @@
       "path": "scripts/e2e-group-attention-tools.mjs",
       "category": "historical-regression",
       "behaviors": ["desktop.group.attention"],
-      "reason": "Port/home real-model fixture; Bot wake-policy tools, Human override and restart durability. #2435 re-audit: obsolete sending names migrated to bot_send_message; explicit reaction/source targeting updated where used. Journey classification unchanged; this hash is not runtime qualification.",
+      "reason": "Port/home real-model fixture; Bot wake-policy tools, Human override and restart durability. #2435 re-audit: obsolete sending names migrated to bot_send_message; explicit reaction/source targeting updated where used. Timeline slot re-audit: the latest-block selector follows the chunked slot markup. Journey classification unchanged; this hash is not runtime qualification.",
       "task": 1967,
       "sha256": "288e1ad1532bed23d23b82ec5ad4123a2a77fb467671bbf9948b32dc8ba31dec"
     },
@@ -1641,7 +1894,7 @@
       "path": "scripts/e2e-group-backlog.mjs",
       "category": "historical-regression",
       "behaviors": ["desktop.group.attention"],
-      "reason": "Port/home live model; pending backlog selection supplies oldest/nearby context and leaves unselected messages pending. #2435 re-audit: obsolete sending names migrated to bot_send_message; explicit reaction/source targeting updated where used. Journey classification unchanged; this hash is not runtime qualification.",
+      "reason": "Port/home live model; pending backlog selection supplies oldest/nearby context and leaves unselected messages pending. #2435 re-audit: obsolete sending names migrated to bot_send_message; explicit reaction/source targeting updated where used. Timeline slot re-audit: the latest-block selector follows the chunked slot markup. Journey classification unchanged; this hash is not runtime qualification.",
       "task": 1967,
       "sha256": "05fc9626439a5f8bac268ba295a1e4606cdfc37d58584668cdc556c252cc5447"
     },
@@ -1667,15 +1920,15 @@
       "behaviors": ["desktop.group.manage"],
       "reason": "Task cookie profile with optional restart/join phases; group name/avatar, membership decisions and refresh persistence.",
       "task": 1967,
-      "sha256": "7bd3d2a01baef1419390ef8b0836ed1d52116de51e8e46e334a85995595d2256"
+      "sha256": "82e3b11bb21be5a68de1f28cd9af7ed349ba6d7681d4a87b02058dfe30a778ae"
     },
     {
       "path": "scripts/e2e-group-motion-matrix.mjs",
       "category": "historical-regression",
       "behaviors": ["desktop.group.activity"],
-      "reason": "#124 live tool and model; full/reduced motion matrix, overflow and completion ordering in Group header/profile. #2435 re-audit: obsolete sending names migrated to bot_send_message; explicit reaction/source targeting updated where used. Journey classification unchanged; this hash is not runtime qualification.",
+      "reason": "#124 live tool and model; full/reduced motion matrix, overflow and completion ordering in Group header/profile. #2435 re-audit: obsolete sending names migrated to bot_send_message; explicit reaction/source targeting updated where used. Timeline slot re-audit: the latest-block selector follows the chunked slot markup. Journey classification unchanged; this hash is not runtime qualification.",
       "task": 1967,
-      "sha256": "ed7ee00349fef9e95b7f237bb2e58ffe48dd6b7ad9d70ad701da757696f5230e"
+      "sha256": "94e1f8655be45afebd0a4f79ea842594274a856af1934369ee66b0467303c663"
     },
     {
       "path": "scripts/e2e-group-motion-proof.mjs",
@@ -1705,31 +1958,31 @@
       "path": "scripts/e2e-group-shell.mjs",
       "category": "historical-regression",
       "behaviors": ["desktop.group.activity"],
-      "reason": "#124 prepared live Group/model fixture; verifies source timeline, avatar ownership and narrow layout. #2435 re-audit: obsolete sending names migrated to bot_send_message; explicit reaction/source targeting updated where used. Journey classification unchanged; this hash is not runtime qualification.",
+      "reason": "#124 prepared live Group/model fixture; verifies source timeline, avatar ownership and narrow layout. #2435 re-audit: obsolete sending names migrated to bot_send_message; explicit reaction/source targeting updated where used. Timeline slot re-audit: the latest-block selector follows the chunked slot markup. Journey classification unchanged; this hash is not runtime qualification.",
       "task": 1967,
-      "sha256": "569cd998328030dae76aa79e0198bc903bca8e7a87580c1d3555ea5316db56e9"
+      "sha256": "68643b78ea7de1bb8f9ab704d8d6974ff283612297fc4cf92a79649deb558393"
     },
     {
       "path": "scripts/e2e-harvest.mjs",
       "category": "historical-regression",
       "behaviors": ["desktop.group.attention"],
-      "reason": "Own isolated Host and real model; digest must emit exactly one reply. Prior model timeout is historical failure, not current pass or proven script defect.",
+      "reason": "Own isolated Host and real model; digest must emit exactly one reply. Prior model timeout is historical failure, not current pass or proven script defect. L-4 makes direct-argv process options explicit.",
       "task": 1967,
-      "sha256": "387a1d628654f74a922fe879e9cc20a98f3b71ea5fb35ae301a8c0d1339fb56e"
+      "sha256": "22172591638c18e5c7d0eeb7316f55285290b0da2febd4baecf21c846db06e26"
     },
     {
       "path": "scripts/e2e-hidden-channel-search.mjs",
       "category": "historical-regression",
       "behaviors": ["desktop.roster"],
-      "reason": "Prepared hidden/deleted Channels and delayed reads; cancellation/replacement must not apply stale search results.",
+      "reason": "Prepared hidden/deleted Channels and delayed reads; cancellation/replacement must not apply stale search results. L-3 re-audit: explicit control flow and test cleanup; journey classification unchanged; this hash is not runtime qualification.",
       "task": 1967,
-      "sha256": "0855675f53ce3841c9df10f4cbb1de4828dad5d889b99ff3653164d93a37009c"
+      "sha256": "a56bcd14ead593b45ae25b19aaffa15151faac8bbeaa974789e42f32490bca13"
     },
     {
       "path": "scripts/e2e-human-channel-names.mjs",
       "category": "historical-regression",
       "behaviors": ["desktop.identity.names"],
-      "reason": "#622 prepared scene and real model; separate DM/Group aliases and stable local-human identity in replies. #2435 re-audit: obsolete sending names migrated to bot_send_message; explicit reaction/source targeting updated where used. Journey classification unchanged; this hash is not runtime qualification.",
+      "reason": "#622 prepared scene and real model; separate DM/Group aliases and stable local-human identity in replies. #2435 re-audit: obsolete sending names migrated to bot_send_message; explicit reaction/source targeting updated where used. Timeline slot re-audit: the latest-block selector follows the chunked slot markup. Journey classification unchanged; this hash is not runtime qualification.",
       "task": 1967,
       "sha256": "98721a755b47553390ea251d23a23bd83e544e08fb84c6c92ff3f5d939074bc6"
     },
@@ -1745,7 +1998,7 @@
       "path": "scripts/e2e-activity-list-reply.mjs",
       "category": "historical-regression",
       "behaviors": ["desktop.inbox.messages"],
-      "reason": "#547 prepared sources and real model; exact Group/DM reply correlation and drafts survive failed navigation. #2435 re-audit: obsolete sending names migrated to bot_send_message; explicit reaction/source targeting updated where used. Journey classification unchanged; this hash is not runtime qualification.",
+      "reason": "#547 prepared sources and real model; exact Group/DM reply correlation and drafts survive failed navigation. #2435 re-audit: obsolete sending names migrated to bot_send_message; explicit reaction/source targeting updated where used. Timeline slot re-audit: the latest-block selector follows the chunked slot markup. Journey classification unchanged; this hash is not runtime qualification.",
       "task": 1967,
       "sha256": "9b6474ef0cd7a6a45f5645f872964c12e7904f5a81db1360d638aa0aeb172cc3"
     },
@@ -1753,7 +2006,7 @@
       "path": "scripts/e2e-human-mentions.mjs",
       "category": "historical-regression",
       "behaviors": ["desktop.inbox.messages"],
-      "reason": "#549 source fixture, personal attention and second identity; filtered mentions and exact reply target. #2435 re-audit: obsolete sending names migrated to bot_send_message; explicit reaction/source targeting updated where used. Journey classification unchanged; this hash is not runtime qualification.",
+      "reason": "#549 source fixture, personal attention and second identity; filtered mentions and exact reply target. #2435 re-audit: obsolete sending names migrated to bot_send_message; explicit reaction/source targeting updated where used. Timeline slot re-audit: the latest-block selector follows the chunked slot markup. Journey classification unchanged; this hash is not runtime qualification.",
       "task": 1967,
       "sha256": "0f1fd7c72a101d536888cf39c39b3e9ac09cfdb4aff238e70a941dad285369fb"
     },
@@ -1761,7 +2014,7 @@
       "path": "scripts/e2e-human-names.mjs",
       "category": "historical-regression",
       "behaviors": ["desktop.identity.names"],
-      "reason": "#621 prepared scene; changes Human display name while preserving message authors, mentions, attention and default fallback. #2435 re-audit: obsolete sending names migrated to bot_send_message; explicit reaction/source targeting updated where used. Journey classification unchanged; this hash is not runtime qualification.",
+      "reason": "#621 prepared scene; changes Human display name while preserving message authors, mentions, attention and default fallback. #2435 re-audit: obsolete sending names migrated to bot_send_message; explicit reaction/source targeting updated where used. Timeline slot re-audit: the latest-block selector follows the chunked slot markup. Journey classification unchanged; this hash is not runtime qualification.",
       "task": 1967,
       "sha256": "1393c4a80636749d486ceba66ad7f5b50ffaf82d80a3efdc1ff0392dc8462392"
     },
@@ -1769,7 +2022,7 @@
       "path": "scripts/e2e-human-personal-replies.mjs",
       "category": "historical-regression",
       "behaviors": ["desktop.inbox.messages"],
-      "reason": "#548 prepared reply source; exact read-state and Human response identity, with actual browser target. #2435 re-audit: obsolete sending names migrated to bot_send_message; explicit reaction/source targeting updated where used. Journey classification unchanged; this hash is not runtime qualification.",
+      "reason": "#548 prepared reply source; exact read-state and Human response identity, with actual browser target. #2435 re-audit: obsolete sending names migrated to bot_send_message; explicit reaction/source targeting updated where used. Timeline slot re-audit: the latest-block selector follows the chunked slot markup. Journey classification unchanged; this hash is not runtime qualification.",
       "task": 1967,
       "sha256": "ae1be57bc45e85836099aba4cae230e99895f6943fd51191a2faec9a4d19600a"
     },
@@ -1777,7 +2030,7 @@
       "path": "scripts/e2e-inbox-grant-assignment.mjs",
       "category": "historical-regression",
       "behaviors": ["desktop.inbox.requests", "desktop.grants"],
-      "reason": "#552 live grant/Assignment fixture; approval and replies resume exact Session, preserve independent requests and stale refusal. #2435 re-audit: obsolete sending names migrated to bot_send_message; explicit reaction/source targeting updated where used. Journey classification unchanged; this hash is not runtime qualification.",
+      "reason": "#552 live grant/Assignment fixture; approval and replies resume exact Session, preserve independent requests and stale refusal. #2435 re-audit: obsolete sending names migrated to bot_send_message; explicit reaction/source targeting updated where used. Timeline slot re-audit: the latest-block selector follows the chunked slot markup. Journey classification unchanged; this hash is not runtime qualification.",
       "task": 1974,
       "sha256": "4f7dc56060d8d923c331662ea08686804efb27949afd710cc0e041a3e5261cb0"
     },
@@ -1785,9 +2038,9 @@
       "path": "scripts/e2e-activity-live.mjs",
       "category": "mapped",
       "behaviors": ["desktop.activity-center.inline-tool-approval"],
-      "reason": "Task-local real browser: idle and slow-read stability, live cross-Channel message and request arrivals, read/source identity, actual WebSocket reconnect, snooze expiry, group-join decision and bounded CLI watch. #2435 re-audit: obsolete sending names migrated to bot_send_message; explicit reaction/source targeting updated where used. Journey classification unchanged; this hash is not runtime qualification.",
+      "reason": "Task-local real browser: idle and slow-read stability, live cross-Channel message and request arrivals, read/source identity, actual WebSocket reconnect, snooze expiry, group-join decision and bounded CLI watch. #2435 re-audit: obsolete sending names migrated to bot_send_message; explicit reaction/source targeting updated where used. Timeline slot re-audit: the latest-block selector follows the chunked slot markup. Journey classification unchanged; this hash is not runtime qualification. L-4 re-audit: child-process calls set shell: false and windowsHide; journey classification unchanged; this hash is not runtime qualification.",
       "task": 2230,
-      "sha256": "23ba3fe91edbf01faf4c487565e73a52f16ba1abaeec3b02dae23a6996a4d223"
+      "sha256": "7299084378c5aff6ffc818c24d82df0735b847cc85c1c9c3f1841b453760f019"
     },
     {
       "path": "scripts/e2e-inbox-tool-approval.mjs",
@@ -1817,7 +2070,7 @@
       "path": "scripts/e2e-local-computer-idle.mjs",
       "category": "historical-regression",
       "behaviors": ["desktop.computer.native"],
-      "reason": "Requires task native fixture PID/marker/baseline; raw driver screenshot hashes and Access-off state, explicit native permissions needed. #2435 re-audit: obsolete sending names migrated to bot_send_message; explicit reaction/source targeting updated where used. Journey classification unchanged; this hash is not runtime qualification.",
+      "reason": "Requires task native fixture PID/marker/baseline; raw driver screenshot hashes and Access-off state, explicit native permissions needed. #2435 re-audit: obsolete sending names migrated to bot_send_message; explicit reaction/source targeting updated where used. Timeline slot re-audit: the latest-block selector follows the chunked slot markup. Journey classification unchanged; this hash is not runtime qualification.",
       "task": 1977,
       "sha256": "0de557e0329dbbf9d463259a02c4012a5ebfeb3800c5659d37f70a25da51f540"
     },
@@ -1825,7 +2078,7 @@
       "path": "scripts/e2e-local-computer-screenshot.mjs",
       "category": "historical-regression",
       "behaviors": ["desktop.computer.native"],
-      "reason": "Native fixture PID and model; captures real image/readback, induces driver failure and checks Access-off Turn; no shared device implied. #2435 re-audit: obsolete sending names migrated to bot_send_message; explicit reaction/source targeting updated where used. Journey classification unchanged; this hash is not runtime qualification.",
+      "reason": "Native fixture PID and model; captures real image/readback, induces driver failure and checks Access-off Turn; no shared device implied. #2435 re-audit: obsolete sending names migrated to bot_send_message; explicit reaction/source targeting updated where used. Timeline slot re-audit: the latest-block selector follows the chunked slot markup. Journey classification unchanged; this hash is not runtime qualification.",
       "task": 1977,
       "sha256": "0202f03deec1f87cdbc5a2221a072b7b50cf11752a8a6ea2c4d248f5c392e8f8"
     },
@@ -1841,9 +2094,41 @@
       "path": "scripts/e2e-memory-restore.mjs",
       "category": "mapped",
       "behaviors": ["desktop.memory.read-restore"],
-      "reason": "Own isolated Host; two owner-saved versions, real Web/CLI read, descendant restore and stale-head refusal; immutable evidence; retains Memory.",
+      "reason": "Own isolated Host; two owner-saved versions, real Web/CLI read, descendant restore and stale-head refusal; immutable evidence; retains Memory. L-4 re-audit: child-process calls set shell: false and windowsHide; journey classification unchanged; this hash is not runtime qualification. L-3 re-audit: explicit control flow and test cleanup; journey classification unchanged; this hash is not runtime qualification.",
       "task": 1975,
-      "sha256": "dfe816b10b04620373e7cbbb33926462bc6bf67914a71d2fc23c75d3bf0aaef8"
+      "sha256": "632c735de5bde1110347ffdb1e78fff0cf87c1b8c5d612e722d00816aa7d685c"
+    },
+    {
+      "path": "scripts/e2e-team-auto-join.mjs",
+      "category": "mapped",
+      "behaviors": ["team.channel-auto-join"],
+      "reason": "Fresh named Host; role and visibility driven Channel membership through --as, per-user pins, grant, revoke while open, a member's own sections in the wide Web Channel list panel and private removal, with member Web Client screenshots in light and dark; no model or native mobile qualification. #4394 re-audit: the revoke step matches the Channel row by exact text and waits for the no-access notice; journey classification unchanged; this hash is not runtime qualification. #4393 re-audit: dismisses first-run profile setup and reopens the member page past the per-member stream cap before the live grant; journey classification unchanged; this hash is not runtime qualification. L-4 re-audit: child-process calls set shell: false and windowsHide; journey classification unchanged; this hash is not runtime qualification.",
+      "task": 4222,
+      "sha256": "9063d766e132ef8883c28e066bac090577b81ff9c46eb7d33ce359a3e569dbba"
+    },
+    {
+      "path": "scripts/e2e-team-human-dm.mjs",
+      "category": "mapped",
+      "behaviors": ["team.human-dm-first-message"],
+      "reason": "Fresh named Host; alice dismisses the first-run name and photo prompt with Later, starts the DM from New > Message a person in the member Web Client and lands in an empty DM with a composer, the DM is listed for neither side until her first message from that composer, then both list it and bob's member Web Client shows it live, in light and dark; no model or native mobile qualification. #5418 re-audit: child-process calls keep shell: false and windowsHide; this hash is not runtime qualification.",
+      "task": 5418,
+      "sha256": "ce2f29eabc7c98157c45ef1649f76ac2e66548f48891c380fd92a3d32bf0cff7"
+    },
+    {
+      "path": "scripts/e2e-team-profile-setup.mjs",
+      "category": "mapped",
+      "behaviors": ["team.first-sign-in-profile"],
+      "reason": "Fresh named Host; a new member is asked once for a chat name and photo in the member Web Client, Done saves both and Later skips, neither returns after reload, the Owner is never asked, with light and dark screenshots; no model or native mobile qualification. L-4 re-audit: child-process calls set shell: false and windowsHide; journey classification unchanged; this hash is not runtime qualification.",
+      "task": 4446,
+      "sha256": "21a13dacd3b5c80caced646699221a2022eeaf55948f01f19a81e55927bee9ad"
+    },
+    {
+      "path": "scripts/e2e-team-bot-memory.mjs",
+      "category": "mapped",
+      "behaviors": ["team.own-bot-memory"],
+      "reason": "Fresh named Host; member role, private Bot, saves, history, versions, restores, cross-member refusal and off/on preservation; no model or UI qualification. L-4 re-audit: child-process calls set shell: false and windowsHide; journey classification unchanged; this hash is not runtime qualification.",
+      "task": 4200,
+      "sha256": "fbd715e424213250c2610ec55efe3b7da2676903ff08ff308fca85bfc496c4a0"
     },
     {
       "path": "scripts/e2e-message-inline-actions.mjs",
@@ -1857,111 +2142,127 @@
       "path": "scripts/e2e-mobile-browser-web.mjs",
       "category": "mapped",
       "behaviors": ["phone.browser"],
-      "reason": "Own isolated Host and Expo Web export; frame/takeover input checks in browser, no native-device proof.",
+      "reason": "Own isolated Host and Expo Web export; frame/takeover input checks in browser, no native-device proof. L-4 re-audit: child-process calls set shell: false and windowsHide; journey classification unchanged; this hash is not runtime qualification.",
       "task": 1976,
-      "sha256": "014810503926fe7e38217f6cc522aa6fcbee8dd2eb36142e096d72787d66b5ef"
+      "sha256": "2ca59bfcb0c8730186f4965867580877710746eecc30c50b1fb97e588c7c46f2"
     },
     {
       "path": "scripts/e2e-mobile-activity-swipe-web.mjs",
       "category": "mapped",
       "behaviors": ["phone.activity.rows"],
-      "reason": "Own task Host and Expo Web export; Activity swipe clear/snooze/undo, Cleared restore and an interrupted message (seeded in the Host database) in browser with a real model turn, no native gesture acceptance.",
+      "reason": "Own task Host and Expo Web export; Activity swipe clear/snooze/undo, Cleared restore and an interrupted message (seeded in the Host database) in browser with a real model turn, no native gesture acceptance. L-4 re-audit: child-process calls set shell: false and windowsHide; journey classification unchanged; this hash is not runtime qualification.",
       "task": 1954,
-      "sha256": "d7b2a9d6aaf6848681085220c8d1116a56f20f94e9d14df3c86f32d7dbdd0793"
+      "sha256": "0c0cdaff7b680e14c33b45685bb859bf1d2172abd281803c6305327a1ea348bf"
     },
     {
       "path": "scripts/e2e-mobile-follow-latest-web.mjs",
       "category": "historical-regression",
       "behaviors": ["phone.timeline"],
-      "reason": "Own task Host and Expo Web export; mobile scroll/follow behavior only, not native gesture acceptance. #2435 re-audit: obsolete sending names migrated to bot_send_message; explicit reaction/source targeting updated where used. #3666 re-audit: composer discovery uses its stable testID; preparation, side effects and assertions are unchanged. Journey classification unchanged; this hash is not runtime qualification.",
+      "reason": "Own task Host and Expo Web export; mobile scroll/follow behavior only, not native gesture acceptance. #2435 re-audit: obsolete sending names migrated to bot_send_message; explicit reaction/source targeting updated where used. #3666 re-audit: composer discovery uses its stable testID; preparation, side effects and assertions are unchanged. Journey classification unchanged; this hash is not runtime qualification. L-4 re-audit: child-process calls set shell: false and windowsHide; journey classification unchanged; this hash is not runtime qualification.",
       "task": 1967,
-      "sha256": "0b88c1aa98f8c6cd5b7a0f3033001f45878d021a7bb8b257dc9fde67ec35c968"
+      "sha256": "e397282b6332acc44380acaf7b8b482f71c75481eedb8050f71ef872464f2cfc"
     },
     {
       "path": "scripts/e2e-mobile-group-info-web.mjs",
       "category": "historical-regression",
       "behaviors": ["phone.group.info"],
-      "reason": "Own task Host and Expo Web export; prepared Group info and controls in browser, no native acceptance. #3666 re-audit: composer discovery uses its stable testID instead of recipient placeholder text; preparation, side effects and assertions remain unchanged.",
+      "reason": "Own task Host and Expo Web export; prepared Group info and controls in browser, no native acceptance. #3666 re-audit: composer discovery uses its stable testID instead of recipient placeholder text; preparation, side effects and assertions remain unchanged. L-4 re-audit: child-process calls set shell: false and windowsHide; journey classification unchanged; this hash is not runtime qualification.",
       "task": 1967,
-      "sha256": "c5137f7b6c1ebb583013e4edf7f929ac259aa0341dbc28d2996fa6e4a2b49202"
+      "sha256": "aaf7004949991ddf95d28438a48f4285220fadcac732f9e292b1e43d210db3d9"
+    },
+    {
+      "path": "scripts/e2e-mobile-im-pairing-web.mjs",
+      "category": "historical-regression",
+      "behaviors": ["im.apps.bot-eligibility", "phone.pairing"],
+      "reason": "Own task Host and Expo Web export with a synthetic Lark provider (no real IM network); Settings IM apps bind, External contacts approve with Role, Role change and reject in browser. Confirm dialogs (unbind, revoke, move) and the native Bot profile row need native acceptance. #5814 re-audit: the approved-people heading follows the copy; rerun in Expo Web, journey classification unchanged.",
+      "task": 1967,
+      "sha256": "40052b40199e75ae03987588af52b90823804eec951ee534b8f3d92cbaa0357a"
     },
     {
       "path": "scripts/e2e-mobile-pairing-web.mjs",
       "category": "mapped",
       "behaviors": ["phone.pairing"],
-      "reason": "Own task Host and Expo Web export (English locale); broken-link refusal, pair/reload/revoke UI in browser, native/physical pairing separate.",
+      "reason": "Own task Host and Expo Web export (English locale); broken-link refusal, pair/reload/revoke UI in browser, native/physical pairing separate. L-4 re-audit: child-process calls set shell: false and windowsHide; journey classification unchanged; this hash is not runtime qualification.",
       "task": 1967,
-      "sha256": "c617612575367537186f0d75d03bbfdced91264cc22f4ce0dd59d052fde9c7b6"
+      "sha256": "ca31b8e7947fd37556f2fbd800763d64fd936f326ba53a84849b462378f85bea"
     },
     {
       "path": "scripts/e2e-mobile-reactions-web.mjs",
       "category": "historical-regression",
       "behaviors": ["phone.timeline"],
-      "reason": "Own task Host and Expo Web export with seeded messages; reactions/long-press details in Web, not native touch proof. #2435 re-audit: obsolete sending names migrated to bot_send_message; explicit reaction/source targeting updated where used. #3666 re-audit: composer discovery uses its stable testID; preparation, side effects and assertions are unchanged. Journey classification unchanged; this hash is not runtime qualification.",
+      "reason": "Own task Host and Expo Web export with seeded messages; reactions/long-press details in Web, not native touch proof. #2435 re-audit: obsolete sending names migrated to bot_send_message; explicit reaction/source targeting updated where used. #3666 re-audit: composer discovery uses its stable testID; preparation, side effects and assertions are unchanged. Journey classification unchanged; this hash is not runtime qualification. L-4 re-audit: child-process calls set shell: false and windowsHide; journey classification unchanged; this hash is not runtime qualification.",
       "task": 1967,
-      "sha256": "92b1aeb8eb841a519f01acad613e0dc1d055b793ac7931b0dc3cd7243cb3329c"
+      "sha256": "f05730d98af4b991cf1cae532e0f4831153c4e1daa034160277b1a5231c91a22"
     },
     {
       "path": "scripts/e2e-mobile-routines-web.mjs",
       "category": "mapped",
       "behaviors": ["phone.routines"],
-      "reason": "Own task Host and Expo Web export; verifies routine mutation/history, explicit selected routine IDs and preview dates against the Host. Drives visible controls after return completes, pins selector locale and formats expected dates in the browser; uses the Windows package-manager adapter. Uses the current Tailscale pairing chooser and captures settings/full-client removal; waits for advanced-routine history to settle before matched theme captures. Native gestures and scheduler/model execution are separate.",
+      "reason": "Own task Host and Expo Web export; verifies routine mutation/history, explicit selected routine IDs and preview dates against the Host. Drives visible controls after return completes, pins selector locale and formats expected dates in the browser; uses the Windows package-manager adapter. Uses the current Tailscale pairing chooser and captures settings/full-client removal; waits for advanced-routine history to settle before matched theme captures. #4583 re-audit: pairing confirms the Host fingerprint and approves the phone key through the shared helper, then saves the computer look. Native gestures and scheduler/model execution are separate. L-4 re-audit: child-process calls set shell: false and windowsHide; journey classification unchanged; this hash is not runtime qualification.",
       "task": 2028,
-      "sha256": "3903a64308e151ccce70afbef53bcc90fa528117b7d081f2093d82b586acbb39"
+      "sha256": "18b0932476a35fecff01cbfcaea396a1eba5a10fa7e3a6663b36a034194f5d7d"
     },
     {
       "path": "scripts/e2e-mobile-android-interactions.mjs",
       "category": "mapped",
       "behaviors": ["phone.android-interactions"],
-      "reason": "Matching Windows Android lease only: profile/settings content-first scroll and handle gestures, dark-theme 30fps composer motion, and focused form/input action clearance against a real soft IME. Form mode accepts prepared sheets and refuses hidden/floating keyboards; it does not submit drafts. Scroll selection excludes the dimmed chat. Prepared QA surface and native build required; FFmpeg for motion only; no model or iOS claim.",
+      "reason": "Matching Windows Android lease only: profile/settings content-first scroll and handle gestures, dark-theme 30fps composer motion, and focused form/input action clearance against a real soft IME. Form mode accepts prepared sheets and refuses hidden/floating keyboards; it does not submit drafts. Scroll selection excludes the dimmed chat. Prepared QA surface and native build required; FFmpeg for motion only; no model or iOS claim. L-4 re-audit: child-process calls set shell: false and windowsHide; journey classification unchanged; this hash is not runtime qualification.",
       "task": 2028,
-      "sha256": "d35b879777ac522e4ba66a218a53f287c36e78258dd252edae43fd5b0a2000dc"
+      "sha256": "64484f200c869fe2e3133d769bfef3d10a9cadb154570572bedb357c52055819"
     },
     {
       "path": "scripts/e2e-mobile-pair-android.mjs",
       "category": "mapped",
       "behaviors": ["phone.pairing"],
-      "reason": "Queued Windows Android lease only: real IME geometry and, after Human QR/paste pairing, isolated Host device facts plus visible roster across app restart; does not prove Host restart, revoke or notification delivery.",
+      "reason": "Queued Windows Android lease only: real IME geometry and, after Human QR/paste pairing, isolated Host device facts plus visible roster across app restart; does not prove Host restart, revoke or notification delivery. L-4 re-audit: child-process calls set shell: false and windowsHide; journey classification unchanged; this hash is not runtime qualification.",
       "task": 2021,
-      "sha256": "281deb822273ba865e6a151ff70ce1040e0ee025185020fb26d301cf100cf9da"
+      "sha256": "4e1d342159d4a30a7d73db6de90d0bfe586f7abb3f3c05fb07009e4a79d197af"
     },
     {
       "path": "scripts/e2e-mobile-sim.mjs",
       "category": "mapped",
       "behaviors": ["phone.pairing", "phone.notifications"],
-      "reason": "Shared-device queue only: creates its own Simulator/Metro/two Hosts, resets evidence directory; simulated push is not APNs/FCM; approval model phase optional. SDK 58 cache uses strict native fingerprints, including app-version fields; unit fingerprint checks are not device evidence. Dev-only pairing launches use deepseekbot-dev; coexistence and store routing require the separate native variant checklist (#2322).",
+      "reason": "Shared-device queue only: creates its own Simulator/Metro/two Hosts, resets evidence directory; simulated push is not APNs/FCM; approval model phase optional. SDK 58 cache uses strict native fingerprints, including app-version fields; unit fingerprint checks are not device evidence. Dev-only pairing launches use deepseekbot-dev; coexistence and store routing require the separate native variant checklist (#2322). L-4 re-audit: child-process calls set shell: false and windowsHide; journey classification unchanged; this hash is not runtime qualification.",
       "task": 2020,
-      "sha256": "7d93f96202df240bc8e022b49cad8bf61ead88eafe935c163ff7f4ae4d1bcc9c"
+      "sha256": "282fd0dd97703b978d1d2f78cbcda3548690403ed89702afdbbcc057621920eb"
     },
     {
       "path": "scripts/e2e-mobile-usage-web.mjs",
       "category": "mapped",
       "behaviors": ["phone.usage"],
-      "reason": "Own task Host and Expo Web export; real model usage fixture and visible totals; not native-device evidence.",
+      "reason": "Own task Host and Expo Web export; real model usage fixture and visible totals; not native-device evidence. L-4 re-audit: child-process calls set shell: false and windowsHide; journey classification unchanged; this hash is not runtime qualification.",
       "task": 1967,
-      "sha256": "8f4c330494a2645f477b22141b77266c00ce8ef31144409c0160e22668eda251"
+      "sha256": "5949647c35e0986291fbd70c0ccae99bdd5bf1894527dccef9555483b0b15915"
     },
     {
       "path": "scripts/e2e-mobile-folder-browse-web.mjs",
       "category": "mapped",
       "behaviors": ["desktop.grants.request-write-continue"],
-      "reason": "Own task Host and Expo Web export; real model folder request, system-chooser refusal simulated at the phone proxy, phone browses Host folders and grants one; not native-device evidence.",
+      "reason": "Own task Host and Expo Web export; real model folder request, system-chooser refusal simulated at the phone proxy, phone browses Host folders and grants one; not native-device evidence. L-4 re-audit: child-process calls set shell: false and windowsHide; journey classification unchanged; this hash is not runtime qualification.",
       "task": 2080,
-      "sha256": "3493bdbcf12a110cd430f61d598a632d930989d020d48a12f0a2e4a8e93c1c62"
+      "sha256": "9b7c1718cd4d1b9842a6a7ac126dc35c4406f275e7352d71828aef2de58ed2a4"
     },
     {
       "path": "scripts/e2e-mobile-working-web.mjs",
       "category": "historical-regression",
       "behaviors": ["phone.timeline"],
-      "reason": "Own task Host and Expo Web export; prepared working-state presentation in Web, not native lifecycle qualification. #2435 re-audit: obsolete sending names migrated to bot_send_message; explicit reaction/source targeting updated where used. #3666 re-audit: composer discovery and input use its stable testID; preparation, side effects and assertions are unchanged. Journey classification unchanged; this hash is not runtime qualification.",
+      "reason": "Own task Host and Expo Web export; prepared working-state presentation in Web, not native lifecycle qualification. #2435 re-audit: obsolete sending names migrated to bot_send_message; explicit reaction/source targeting updated where used. #3666 re-audit: composer discovery and input use its stable testID; preparation, side effects and assertions are unchanged. Journey classification unchanged; this hash is not runtime qualification. L-4 re-audit: child-process calls set shell: false and windowsHide; journey classification unchanged; this hash is not runtime qualification.",
       "task": 1967,
-      "sha256": "3b4ac43ad6922aaedd7ca5636370a51c8700cf8f3834e6f3c241007279dc2e39"
+      "sha256": "cbe7b658af75c2cad45f3a0cd1d7a2f712a3f324e6fe2144516cc800417cc743"
+    },
+    {
+      "path": "scripts/e2e-model-picker-alignment.mjs",
+      "category": "mapped",
+      "behaviors": ["orchestrator-model-switch"],
+      "reason": "Measures the Main model picker against its trigger and viewport in an isolated Web Client, then scrolls a long model list.",
+      "task": 4641,
+      "sha256": "0f9ae37f4445c1f48c13879c7fa9f93afdc259b213b0afcaec9b97c90a6e105f"
     },
     {
       "path": "scripts/e2e-model-usage.mjs",
       "category": "historical-regression",
       "behaviors": ["desktop.usage", "desktop.model.routing"],
-      "reason": "Real model selection and native usage compared with Profile totals and theme/refresh; requires usable catalog route. #2435 re-audit: obsolete sending names migrated to bot_send_message; explicit reaction/source targeting updated where used. Journey classification unchanged; this hash is not runtime qualification.",
+      "reason": "Real model selection and native usage compared with Profile totals and theme/refresh; requires usable catalog route. #2435 re-audit: obsolete sending names migrated to bot_send_message; explicit reaction/source targeting updated where used. Timeline slot re-audit: the latest-block selector follows the chunked slot markup. Journey classification unchanged; this hash is not runtime qualification.",
       "task": 1967,
       "sha256": "7b0d19b63b6d2ccd81a266fb09878017f80945a3b45400224d05c25f5dc9329f"
     },
@@ -1969,39 +2270,39 @@
       "path": "scripts/e2e-orchestrator-activity.mjs",
       "category": "historical-regression",
       "behaviors": ["desktop.activity.live"],
-      "reason": "Real model/native shell and approval; execution/source ownership and idle attention checked through public snapshots. #2435 re-audit: obsolete sending names migrated to bot_send_message; explicit reaction/source targeting updated where used. Journey classification unchanged; this hash is not runtime qualification.",
+      "reason": "Real model/native shell and approval; execution/source ownership and idle attention checked through public snapshots. #2435 re-audit: obsolete sending names migrated to bot_send_message; explicit reaction/source targeting updated where used. Timeline slot re-audit: the latest-block selector follows the chunked slot markup. Journey classification unchanged; this hash is not runtime qualification. TB6 approval-card re-audit: the cwd redaction selector follows the new bh-tool-approval-cwd hook. Journey classification unchanged; this hash is not runtime qualification.",
       "task": 1967,
-      "sha256": "55fa26fc3e12420f66b95fee812ea0c054a433d1bfd1b1667d51dd2f22621a74"
+      "sha256": "1d5644f2ccee49ec3201e1661067457770907de144b8c79a8d1e575873bca89f"
     },
     {
       "path": "scripts/e2e-orchestrator-reply-delivery.mjs",
       "category": "historical-regression",
       "behaviors": ["desktop.dm.reply"],
-      "reason": "Loopback Host, explicit models/scenarios and image/question fixtures; matrix of committed real-model replies, not full IM. #2435 re-audit: obsolete sending names migrated to bot_send_message; explicit reaction/source targeting updated where used. Journey classification unchanged; this hash is not runtime qualification.",
+      "reason": "Loopback Host, explicit models/scenarios and image/question fixtures; matrix of committed real-model replies, not full IM. #2435 re-audit: obsolete sending names migrated to bot_send_message; explicit reaction/source targeting updated where used. Timeline slot re-audit: the latest-block selector follows the chunked slot markup. Journey classification unchanged; this hash is not runtime qualification.",
       "task": 1967,
-      "sha256": "4425f1a9c3781ca907ac4c7d17df8e869773c7ce52a12c8b1da551084ea6c162"
+      "sha256": "fc9478f8edf759fccd501b8a556ea0e6fc7811de6b4bb5c1d51996d5808cc339"
     },
     {
       "path": "scripts/e2e-output-committed.mjs",
       "category": "historical-regression",
       "behaviors": ["desktop.dm.reply"],
-      "reason": "#125 event probe requires owned Sessions; actual channel_send and one frozen already-committed output event across phases. #2435 re-audit: obsolete sending names migrated to bot_send_message; explicit reaction/source targeting updated where used. Journey classification unchanged; this hash is not runtime qualification.",
+      "reason": "#125 event probe requires owned Sessions; actual channel_send and one frozen already-committed output event across phases. #2435 re-audit: obsolete sending names migrated to bot_send_message; explicit reaction/source targeting updated where used. Timeline slot re-audit: the latest-block selector follows the chunked slot markup. Journey classification unchanged; this hash is not runtime qualification.",
       "task": 1967,
-      "sha256": "0805f2ec4085538cdbf8c44aa10dfefbe49ef91a3a72bb7370038c5531d3dc5b"
+      "sha256": "6870d885da113d136bd6fe05877cf491bc54057bb98a4ed2a621f3d3e03051b9"
     },
     {
       "path": "scripts/e2e-overview-memory.mjs",
       "category": "historical-regression",
       "behaviors": ["desktop.activity.metrics", "desktop.memory.read-restore"],
-      "reason": "#716 real Memory Git fixtures include dirty/unavailable; read-only counts, exact daily detail and Profile navigation.",
+      "reason": "#716 real Memory Git fixtures include dirty/unavailable; read-only counts, exact daily detail and Profile navigation. L-4 re-audit: child-process calls set shell: false and windowsHide; journey classification unchanged; this hash is not runtime qualification.",
       "task": 1975,
-      "sha256": "990d563d6f043f07c5506470e860976cb5fe73ad54369601cfab8f46550dc494"
+      "sha256": "5587d3a128ba7f7ff3c6a8b793def1e946d93f4929c0f82bf8f56f49a1388a0a"
     },
     {
       "path": "scripts/e2e-overview-priority.mjs",
       "category": "historical-regression",
       "behaviors": ["desktop.activity.metrics", "desktop.inbox.requests"],
-      "reason": "#705 stored scene; stacked chart and collapse persist; mark-all-read leaves requests and later unread message intact. #2435 re-audit: obsolete sending names migrated to bot_send_message; explicit reaction/source targeting updated where used. Journey classification unchanged; this hash is not runtime qualification.",
+      "reason": "#705 stored scene; stacked chart and collapse persist; mark-all-read leaves requests and later unread message intact. #2435 re-audit: obsolete sending names migrated to bot_send_message; explicit reaction/source targeting updated where used. Timeline slot re-audit: the latest-block selector follows the chunked slot markup. Journey classification unchanged; this hash is not runtime qualification.",
       "task": 1967,
       "sha256": "7c818af9bc21cd9cee7ed6513f0ac59ac87144551330ed13e60de80beeb66769"
     },
@@ -2009,7 +2310,7 @@
       "path": "scripts/e2e-overview-usage.mjs",
       "category": "historical-regression",
       "behaviors": ["desktop.activity.metrics", "desktop.usage"],
-      "reason": "#709 actual model usage and Profile/Overview totals; range/chart/navigation plus subsequent usage, prepared launcher. #2435 re-audit: obsolete sending names migrated to bot_send_message; explicit reaction/source targeting updated where used. Journey classification unchanged; this hash is not runtime qualification.",
+      "reason": "#709 actual model usage and Profile/Overview totals; range/chart/navigation plus subsequent usage, prepared launcher. #2435 re-audit: obsolete sending names migrated to bot_send_message; explicit reaction/source targeting updated where used. Timeline slot re-audit: the latest-block selector follows the chunked slot markup. Journey classification unchanged; this hash is not runtime qualification.",
       "task": 1967,
       "sha256": "ac56237193b3e4676600062ec84ea40bbca72b5e597722671620c4e635ce1a4d"
     },
@@ -2022,9 +2323,9 @@
         "phone.git-bot-import",
         "phone.zip-bot-import"
       ],
-      "reason": "Own isolated Host with shared DSH API-floor admission instead of SDK equality; Workspace/Memory/DM restart persistence, blank lookup and CLI retry, pinned Git preview/create/readback, changed-source refusal, Zip upload and import restart recovery with the same Bot/DM. The smoke discards accepted replies; native UI and injected disconnects require separate qualification. Optional DM commits Human message only, not Bot response. Restart now waits for both HTTP shutdown and actual process exit; Linux zombie state is treated as exited (#2713).",
+      "reason": "Own isolated Host with shared DSH API-floor admission instead of SDK equality; Workspace/Memory/DM restart persistence, blank lookup and CLI retry, pinned Git preview/create/readback, changed-source refusal, Zip upload and import restart recovery with the same Bot/DM. The smoke discards accepted replies; native UI and injected disconnects require separate qualification. Optional DM commits Human message only, not Bot response. Restart now waits for both HTTP shutdown and actual process exit; Linux zombie state is treated as exited (#2713). #4149 integration reads foreign Bot details only through audited privateContentOpen and verifies one chained record per open across Team mode switches. #4187 integration keeps the Owner Tob and ordinary former member Tob Memory fixtures, refuses member Tob allocation, and verifies no-Tob through --as after Team mode switches. PR #4221 round 1 proves --as member ZIP upload refusal, granted private import and receipt retry, then immediate permission revocation. L-4 re-audit: child-process calls set shell: false and windowsHide; journey classification unchanged; this hash is not runtime qualification.",
       "task": 2713,
-      "sha256": "d4a34ec8a567c8bf1fb3c9be0d8adb1f2c6e98bcec266c8cbf5082f4b85f4e05"
+      "sha256": "c708426fa58322dcd7d853c62f1f4de032217469d09fde216badd31a1623da09"
     },
     {
       "path": "scripts/e2e-profile-heatmap-tooltip.mjs",
@@ -2038,7 +2339,7 @@
       "path": "scripts/e2e-question-attention.mjs",
       "category": "historical-regression",
       "behaviors": ["desktop.inbox.requests", "desktop.activity.live"],
-      "reason": "#123 real model asks formal question; offline read, answer/cancel and Host attention revision compared. #2435 re-audit: obsolete sending names migrated to bot_send_message; explicit reaction/source targeting updated where used. Journey classification unchanged; this hash is not runtime qualification.",
+      "reason": "#123 real model asks formal question; offline read, answer/cancel and Host attention revision compared. #2435 re-audit: obsolete sending names migrated to bot_send_message; explicit reaction/source targeting updated where used. Timeline slot re-audit: the latest-block selector follows the chunked slot markup. Journey classification unchanged; this hash is not runtime qualification.",
       "task": 1967,
       "sha256": "d3be54555348e39fa608a79a7c9f3d359002884ce4e4aa4700bb5d9c542a1496"
     },
@@ -2078,9 +2379,9 @@
       "path": "scripts/e2e-safe-tool-activity.mjs",
       "category": "historical-regression",
       "behaviors": ["desktop.activity.tool-details"],
-      "reason": "Real native tool/model and optional reconnected Bot; checks safe summary, disclosure, exact Session title/events and layout. #2435 re-audit: obsolete sending names migrated to bot_send_message; explicit reaction/source targeting updated where used. Journey classification unchanged; this hash is not runtime qualification.",
+      "reason": "Real native tool/model and optional reconnected Bot; checks safe summary, disclosure, exact Session title/events and layout. #2435 re-audit: obsolete sending names migrated to bot_send_message; explicit reaction/source targeting updated where used. Timeline slot re-audit: the latest-block selector follows the chunked slot markup. Journey classification unchanged; this hash is not runtime qualification. TB6 approval-card re-audit: the cwd redaction selector follows the new bh-tool-approval-cwd hook. Journey classification unchanged; this hash is not runtime qualification.",
       "task": 1967,
-      "sha256": "1be5ba72dc363a6f8203b8411d1580aafc803da442bcdca77421718d7f79cb3b"
+      "sha256": "c640be25ceaff41b12f5760f83304a99c472305a4e5c42e7159950b77e0b67bd"
     },
     {
       "path": "scripts/e2e-sidebar-preview.mjs",
@@ -2094,7 +2395,7 @@
       "path": "scripts/e2e-silent-channel-read.mjs",
       "category": "historical-regression",
       "behaviors": ["desktop.group.attention"],
-      "reason": "Real model and silent Group; explicit Channel read supplies exact latest content without automatic wake. #2435 re-audit: obsolete sending names migrated to bot_send_message; explicit reaction/source targeting updated where used. Journey classification unchanged; this hash is not runtime qualification.",
+      "reason": "Real model and silent Group; explicit Channel read supplies exact latest content without automatic wake. #2435 re-audit: obsolete sending names migrated to bot_send_message; explicit reaction/source targeting updated where used. Timeline slot re-audit: the latest-block selector follows the chunked slot markup. Journey classification unchanged; this hash is not runtime qualification.",
       "task": 1967,
       "sha256": "964878300b7b11a3dd54a5b31d97a3b3a356dcc0ac92769e6429efa7b692c3ee"
     },
@@ -2102,7 +2403,7 @@
       "path": "scripts/e2e-subagent-routing.mjs",
       "category": "historical-regression",
       "behaviors": ["desktop.model.routing"],
-      "reason": "Two live catalog routes and task workspace; inherited/denied/fallback child routes checked against native Session ownership. #2435 re-audit: obsolete sending names migrated to bot_send_message; explicit reaction/source targeting updated where used. Journey classification unchanged; this hash is not runtime qualification.",
+      "reason": "Two live catalog routes and task workspace; inherited/denied/fallback child routes checked against native Session ownership. #2435 re-audit: obsolete sending names migrated to bot_send_message; explicit reaction/source targeting updated where used. Timeline slot re-audit: the latest-block selector follows the chunked slot markup. Journey classification unchanged; this hash is not runtime qualification.",
       "task": 1967,
       "sha256": "426de32eb3795d7be639fddfa85d51616a7639cafd7c0344a439ef7649a20bc4"
     },
@@ -2118,9 +2419,9 @@
       "path": "scripts/e2e-tool-detail-capability.mjs",
       "category": "historical-regression",
       "behaviors": ["desktop.activity.tool-details"],
-      "reason": "Wrapper runs safe-tool-activity then checks Host Consumer proof file; no independent standalone evidence without that fixture.",
+      "reason": "Wrapper runs safe-tool-activity then checks Host Consumer proof file; no independent standalone evidence without that fixture. L-4 re-audit: child-process calls set shell: false and windowsHide; journey classification unchanged; this hash is not runtime qualification.",
       "task": 1967,
-      "sha256": "669d963dda8f440e9ba6ae4b6b96b4d51692b8432a88d1eb475ebfe81ebb1d8c"
+      "sha256": "e929c352999dd80470742e45831bcd94c2f54f5c54bd5cd5b9de3cc40e198625"
     },
     {
       "path": "scripts/e2e-web-stop.mjs",
@@ -2142,17 +2443,17 @@
       "path": "scripts/e2e-workspace-grant.mjs",
       "category": "mapped",
       "behaviors": ["desktop.grants.temporary-read-revoke"],
-      "reason": "Dedicated temporary sample outside Host data; actual Web Grant authorization, direct attachment-import read, explicit CLI revocation, same-read denial and before/after visible evidence. No model/native file tool/Shell security claim.",
+      "reason": "Dedicated temporary sample outside Host data; actual Web Grant authorization, direct attachment-import read, explicit CLI revocation, same-read denial and before/after visible evidence. No model/native file tool/Shell security claim. L-4 re-audit: child-process calls set shell: false and windowsHide; journey classification unchanged; this hash is not runtime qualification. L-3 re-audit: explicit control flow and test cleanup; journey classification unchanged; this hash is not runtime qualification.",
       "task": 1974,
-      "sha256": "10ae7f69333a6df85262bd8fd2367ffa4c621a2efa5e5137700dc0881d917417"
+      "sha256": "8f7fa95fa42e46a0a6195ca0282cd3d1cca199125da46d26f335446e45d47ffd"
     },
     {
       "path": "scripts/e2e-bot-mode-exit.mjs",
       "category": "mapped",
       "behaviors": ["desktop.bot-mode.entry"],
-      "reason": "Real isolated Web Client: permanent bottom return, original logo, pointer and keyboard activation, last-mode restoration, moved-rail layout and unsent draft preservation, short window and narrow/wide transitions. Localized light/dark screenshots; no model or native Desktop claim.",
+      "reason": "Real isolated Web Client: permanent bottom return, original logo, pointer and keyboard activation, last-mode restoration, moved-rail layout and unsent draft preservation, short window and narrow/wide transitions. Localized light/dark screenshots; no model or native Desktop claim. #4288 adds the medium dock and the compact drawer keyboard and focus-return assertions.",
       "task": 2289,
-      "sha256": "666c5a940eed71f111bbaf5d619fc86ddb072804026efac129a8f3a1f6bd2d62"
+      "sha256": "1fe559ca2ee3d20abc8240d1b8e2e4992a20adba9de30aca462e7014b81ab239"
     },
     {
       "path": "scripts/e2e-panel-workspace.mjs",
@@ -2160,7 +2461,7 @@
       "behaviors": ["desktop.bot-mode.entry", "desktop.bot-mode.dock"],
       "reason": "Runs qualified Web/macOS workspace movement, spacing, shortcut routing, persistence and exit restoration against a real isolated Client. Profile navigation now uses the Messages header avatar and name, with no separate profile button and the Subpanel column toggle as the last header control; no floating chip is expected (#2042). Layout persistence now expects v4; Sessions-specific controls are qualified by the nested journey.",
       "task": 2049,
-      "sha256": "27aeb93c4f272f561ce0ec841d3817ebac573fa0ea2bbc9bc06c20524e2cd122"
+      "sha256": "1c2711b0b9e766ab2b467ae95aeaecf0487dfd9e8bceb39cb5d97eec5345873c"
     },
     {
       "path": "scripts/e2e-unified-sessions.mjs",
@@ -2240,97 +2541,97 @@
       "path": "scripts/e2e-tob-home.mjs",
       "category": "mapped",
       "behaviors": ["desktop.tob.home"],
-      "reason": "Home model configuration, canonical identity, native Shell CLI discovery/read/write and structured approval/deny/stale through the shared Web/native UI. #3089 re-audit: Home removed; configure uses Bot settings › Models, composer and requests use Tob Mode, and the layout phase proves the v8-with-Home to v9 migration, backup, switch slot and default/custom shortcut. #3092 re-audit: Tob Mode removed; steps open the Tob DM from the Channel list, and the layout phase proves no Tob switch and that the default/custom Home shortcut opens the Tob DM. Classification unchanged.",
+      "reason": "Home model configuration, canonical identity, native Shell CLI discovery/read/write and structured approval/deny/stale through the shared Web/native UI. #3089 re-audit: Home removed; configure uses Bot settings › Models, composer and requests use Tob Mode, and the layout phase proves the v8-with-Home to v9 migration, backup, switch slot and default/custom shortcut. #3092 re-audit: Tob Mode removed; steps open the Tob DM from the Channel list, and the layout phase proves no Tob switch and that the default/custom Home shortcut opens the Tob DM. Classification unchanged. L-4 re-audit: child-process calls set shell: false and windowsHide; journey classification unchanged; this hash is not runtime qualification. #4860 re-audit: reads the pinned Default Model Preset through the Host bridge. Classification unchanged. Review follow-up for #4860: The configure and approval steps use the current Default model control, rich-text composer and approval card. Classification unchanged. The configure check seeds a distinct Default route and verifies that the save advances its revision.",
       "task": 3092,
-      "sha256": "245ecfc859d40454440557fc658725f03fb701ed91b8de29dc7654dae7615336"
+      "sha256": "a43fbf1e4807ef49545b87ac6e9ea290b3213f3f3bf8b81f0d6219163fe9230e"
     },
     {
       "path": "scripts/e2e-tob-model-runtime.mjs",
       "category": "mapped",
       "behaviors": ["desktop.tob.home"],
-      "reason": "Scoped CLI model/runtime discovery and actual Tob approval, denial, stale refusal and settings UI persistence in Web and native Desktop. #3089 re-audit: Home removed; steps open the Tob DM or the target panel instead of Home. Classification unchanged. #3092 re-audit: Tob Mode removed; steps open the Tob DM from the Channel list. Classification unchanged.",
+      "reason": "Scoped CLI model/runtime discovery and actual Tob approval, denial, stale refusal and settings UI persistence in Web and native Desktop. #3089 re-audit: Home removed; steps open the Tob DM or the target panel instead of Home. Classification unchanged. #3092 re-audit: Tob Mode removed; steps open the Tob DM from the Channel list. Classification unchanged. L-4 re-audit: child-process calls set shell: false and windowsHide; journey classification unchanged; this hash is not runtime qualification. #4860 re-audit: reads the pinned Default Model Preset through the Host bridge. Classification unchanged. Review follow-up for #4860: The model approval step uses the current approval card and checks the catalog model label in Model settings. Classification unchanged. The approval check verifies the selected Orchestrator option by the saved provider and model IDs.",
       "task": 3092,
-      "sha256": "4645ad3a5786d6948570509bc8344baf6cb2329bed3fb27e6ebc7940c9dc3e1d"
+      "sha256": "10df15075b1ca3a9324af84682634745594735c9b6da8050ced4f6d9c8f6d918"
     },
     {
       "path": "scripts/e2e-tob-bot-management.mjs",
       "category": "mapped",
       "behaviors": ["desktop.tob.home"],
-      "reason": "Natural Tob creation, profile and optional model changes through rendered approval, completed native Shell turns, canonical identity/Memory/DM replay, deny/protected refusals and separate restart readback on Web and Desktop. #3089 re-audit: Home removed; steps open the Tob DM or the target panel instead of Home. Classification unchanged. #3092 re-audit: Tob Mode removed; steps open the Tob DM from the Channel list. Classification unchanged.",
+      "reason": "Natural Tob creation, profile and optional model changes through rendered approval, completed native Shell turns, canonical identity/Memory/DM replay, deny/protected refusals and separate restart readback on Web and Desktop. #3089 re-audit: Home removed; steps open the Tob DM or the target panel instead of Home. Classification unchanged. #3092 re-audit: Tob Mode removed; steps open the Tob DM from the Channel list. Classification unchanged. L-4 re-audit: child-process calls set shell: false and windowsHide; journey classification unchanged; this hash is not runtime qualification.",
       "task": 3092,
-      "sha256": "e49b6571082e5c32f92824c749cfb4d78d5cd5dcf90c3c682d8b5c3dad7925ae"
+      "sha256": "be51f88b26dcd4917b0203a31633d66472f78695e795c70b79017a00cde3e5df"
     },
     {
       "path": "scripts/e2e-install-review.mjs",
       "category": "mapped",
       "behaviors": ["marketplace.install-review"],
-      "reason": "Real model: a local Marketplace serves a Bot with a planted exfiltration/injection comment and a clean Bot to an isolated Host; asserts the planted file is flagged, the clean Bot is not, a review creates no Bot and --review --confirm installs.",
+      "reason": "Real model: a local Marketplace serves a Bot with a planted exfiltration/injection comment and a clean Bot to an isolated Host; asserts the planted file is flagged, the clean Bot is not, a review creates no Bot and --review --confirm installs. L-4 makes direct-argv process options explicit.",
       "task": 3063,
-      "sha256": "b90f665d540d7cfb6a916a9e7022eee8697ffec79407d377ea0168e37f1dc3de"
+      "sha256": "1d2553eb616729ed5ff53669f2bb627c1acf2869a0b1bcc8aa550a97b6084099"
     },
     {
       "path": "scripts/e2e-llm-scenarios.mjs",
       "category": "mapped",
       "behaviors": ["desktop.dm.reply", "desktop.group.mention"],
-      "reason": "Real model DM/mention scenarios; exact committed DM oracle rejects failure cards; retain full histories and unknown usage for paired send-review evaluation. #2435 re-audit: obsolete sending names migrated to bot_send_message; explicit reaction/source targeting updated where used. Journey classification unchanged; this hash is not runtime qualification. #2872 re-audit: adds review-rounds (repeated Bot-to-Bot mention wakes) and long-task-reports (receipt, progress and result timing against Memory file writes around a one-minute step) and department-task (four Bots in an all-messages Group start, collaborate to a final plan and go quiet); classification unchanged. #3060 re-audit: adds tob-share-draft-secret (Tob reviews a Share Draft in its DM, asks about a planted key with ask_user_question, drops it on the answer, and the source Memory repository stays unchanged); tolerates messages without an author. #3296 re-audit: adds dm-reply-schema-filled (the model fills every optional bot_send_message field with an empty value; reads the Bot Session tool calls and requires the schema-filled call to commit a DM reply, not be refused); classification unchanged. #3377 re-audit: adds browser-youtube-search (Browser Access on, a DM asks the Bot to search YouTube; passes when its current Bot Browser tab is the youtube.com/results page for the query and it replied; keeps browser calls, final tabs and Host logs/diagnostics), marked external so it runs only when named and never in the default or changed-from selection; classification unchanged.",
+      "reason": "Real model DM/mention scenarios; exact committed DM oracle rejects failure cards; retain full histories and unknown usage for paired send-review evaluation. #2435 re-audit: obsolete sending names migrated to bot_send_message; explicit reaction/source targeting updated where used. Timeline slot re-audit: the latest-block selector follows the chunked slot markup. Journey classification unchanged; this hash is not runtime qualification. #2872 re-audit: adds review-rounds (repeated Bot-to-Bot mention wakes) and long-task-reports (receipt, progress and result timing against Memory file writes around a one-minute step) and department-task (four Bots in an all-messages Group start, collaborate to a final plan and go quiet); classification unchanged. #3060 re-audit: adds tob-share-draft-secret (Tob reviews a Share Draft in its DM, asks about a planted key with ask_user_question, drops it on the answer, and the source Memory repository stays unchanged); tolerates messages without an author. #3296 re-audit: adds dm-reply-schema-filled (the model fills every optional bot_send_message field with an empty value; reads the Bot Session tool calls and requires the schema-filled call to commit a DM reply, not be refused); classification unchanged. #3377 re-audit: adds browser-youtube-search (Browser Access on, a DM asks the Bot to search YouTube; passes when its current Bot Browser tab is the youtube.com/results page for the query and it replied; keeps browser calls, final tabs and Host logs/diagnostics), marked external so it runs only when named and never in the default or changed-from selection; classification unchanged. L-4 makes direct-argv process options explicit.",
       "task": 3377,
-      "sha256": "a5c5b73821d32c7b937001d7f1fd91ddf20d0b3ac671d399e9881a4b8463bebd"
+      "sha256": "810797979f1a4faca4a079679ea87dbd87f6124cd0c9e0bd35f93d907d2da250"
     },
     {
       "path": "scripts/e2e-tob-channel-management.mjs",
       "category": "mapped",
       "behaviors": ["desktop.tob.home"],
-      "reason": "Natural Tob Group creation and invitation through rendered approval, default automatic acceptance and visible Members; optional invitee-decision opt-out, denial, protected identity and receipt replay/conflict, plus separate same-Profile restart on Web/macOS. #3089 re-audit: Home removed; steps open the Tob DM or the target panel instead of Home. Classification unchanged. #3092 re-audit: Tob Mode removed; steps open the Tob DM from the Channel list. Classification unchanged.",
+      "reason": "Natural Tob Group creation and invitation through rendered approval, default automatic acceptance and visible Members; optional invitee-decision opt-out, denial, an ordinary invitation of Tob as a grant holder (#5193) and receipt replay/conflict, plus separate same-Profile restart on Web/macOS. #3089 re-audit: Home removed; steps open the Tob DM or the target panel instead of Home. Classification unchanged. #3092 re-audit: Tob Mode removed; steps open the Tob DM from the Channel list. Classification unchanged. L-4 re-audit: child-process calls set shell: false and windowsHide; journey classification unchanged; this hash is not runtime qualification.",
       "task": 3092,
-      "sha256": "9b542ad7c4a3f73d7b7dd79cbf94536ab233a09651d11e35cab844b66680bcc3"
+      "sha256": "7f422d7b4480194fcaf0af24f57823ad4365be4da28f5c56b7f094bf9eaf1e34"
     },
     {
       "path": "scripts/e2e-tob-delegation.mjs",
       "category": "mapped",
       "behaviors": ["desktop.tob.home"],
-      "reason": "Real-model Tob Delegation through the API: a fitting seeded colleague gets exactly one Bot-to-Bot DM message without a Human question first, the action notice shows in the Tob DM and Tob reports the colleague's answer; with no fitting colleague nothing is sent and no Bot is created.",
+      "reason": "Real-model Tob Delegation through the API: a fitting seeded colleague gets exactly one Bot-to-Bot DM message without a Human question first, the action notice shows in the Tob DM and Tob reports the colleague's answer; with no fitting colleague nothing is sent and no Bot is created. L-4 re-audit: child-process calls set shell: false and windowsHide; journey classification unchanged; this hash is not runtime qualification.",
       "task": 3086,
-      "sha256": "199146e93a430a5e75a08ca7e326350469e338d5bfc99b4553332674dfa2c1b6"
+      "sha256": "1987d21d5ed6df1c832e7cef573561e497573574f7312e0a5c6d7cfa2ed3066a"
     },
     {
       "path": "scripts/e2e-group-send-review.mjs",
       "category": "mapped",
       "behaviors": ["desktop.group.send-review"],
-      "reason": "Task-owned isolated paired pilot with whole Group/DM history, silent cancellation, revoked-source continuation check, explicit Inbox completion, versioned multi-turn ingest supplement and complete usage; Human acceptance remains separate. Native export also includes inbox_snooze arguments/results for bounded review and deferred-resume assessment (#2055). #2435 re-audit: obsolete sending names migrated to bot_send_message; explicit reaction/source targeting updated where used. Journey classification unchanged; this hash is not runtime qualification.",
+      "reason": "Task-owned isolated paired pilot with whole Group/DM history, silent cancellation, revoked-source continuation check, explicit Inbox completion, versioned multi-turn ingest supplement and complete usage; Human acceptance remains separate. Native export also includes inbox_snooze arguments/results for bounded review and deferred-resume assessment (#2055). #2435 re-audit: obsolete sending names migrated to bot_send_message; explicit reaction/source targeting updated where used. Timeline slot re-audit: the latest-block selector follows the chunked slot markup. Journey classification unchanged; this hash is not runtime qualification. L-4 makes direct-argv process options explicit.",
       "task": 2053,
-      "sha256": "795715f31d9989c039c68dfc22a72d2e614a6c5c8b13345c79bc0e55ee3d8cf6"
+      "sha256": "0b6c3ad758c52e52b9f13df4844867dbbbcd3feb6f71f554c1b8bd30c11df65d"
     },
     {
       "path": "scripts/e2e-group-peer-review.mjs",
       "category": "mapped",
       "behaviors": ["desktop.group.send-review"],
-      "reason": "Real two-Bot peer-answer triplets with accepted Bi and original B0, full histories and all-Bot usage; missed race windows and Human acceptance remain explicit.",
+      "reason": "Real two-Bot peer-answer triplets with accepted Bi and original B0, full histories and all-Bot usage; missed race windows and Human acceptance remain explicit. L-4 makes direct-argv process options explicit.",
       "task": 2054,
-      "sha256": "f39b2cdc6af7be38ee79867702c22a3947bb961a38346afdaf9ed3167f4719d7"
+      "sha256": "ad1347c81ff5fdb1b4fee20fa6233efe03b808f70a81596543ea5cd376082f02"
     },
     {
       "path": "scripts/e2e-tob-group-settings.mjs",
       "category": "mapped",
       "behaviors": ["desktop.tob.home"],
-      "reason": "Natural Tob Group rename, member attention and removal through rendered approval, denial and stale refusal; independent avatar clearing, canonical readback and actual settings/Members UI, plus same-Profile restart on Web/macOS. #3089 re-audit: Home removed; steps open the Tob DM or the target panel instead of Home. Classification unchanged. #3092 re-audit: Tob Mode removed; steps open the Tob DM from the Channel list. Classification unchanged.",
+      "reason": "Natural Tob Group rename, member attention and removal through rendered approval, denial and stale refusal; independent avatar clearing, canonical readback and actual settings/Members UI, plus same-Profile restart on Web/macOS. #3089 re-audit: Home removed; steps open the Tob DM or the target panel instead of Home. Classification unchanged. #3092 re-audit: Tob Mode removed; steps open the Tob DM from the Channel list. Classification unchanged. L-4 re-audit: child-process calls set shell: false and windowsHide; journey classification unchanged; this hash is not runtime qualification.",
       "task": 3092,
-      "sha256": "c318e2ccc7bd23ca155479db8e5f4e6e4afb5aa476c9c761722028a820ebb893"
+      "sha256": "921d81e2815214bb1c9584506d06a88d3ad9e64919c41d23154931be5859b89f"
     },
     {
       "path": "scripts/e2e-tob-group-decisions.mjs",
       "category": "mapped",
       "behaviors": ["desktop.tob.home"],
-      "reason": "Natural Tob pending-invitation cancellation and join acceptance/decline through rendered approval, denial and concurrent stale refusal; actual ordinary-Bot selected-Group join preconditions, canonical decision history and Members UI, terminal refusal and Web/macOS restart. #3089 re-audit: Home removed; steps open the Tob DM or the target panel instead of Home. Classification unchanged. #3092 re-audit: Tob Mode removed; steps open the Tob DM from the Channel list. Classification unchanged.",
+      "reason": "Natural Tob pending-invitation cancellation and join acceptance/decline through rendered approval, denial and concurrent stale refusal; actual ordinary-Bot selected-Group join preconditions, canonical decision history and Members UI, terminal refusal and Web/macOS restart. #3089 re-audit: Home removed; steps open the Tob DM or the target panel instead of Home. Classification unchanged. #3092 re-audit: Tob Mode removed; steps open the Tob DM from the Channel list. Classification unchanged. L-4 re-audit: child-process calls set shell: false and windowsHide; journey classification unchanged; this hash is not runtime qualification.",
       "task": 3092,
-      "sha256": "e74a39e4791e496074e77120323711b1f7cc31256160ac5923e192d9519965f3"
+      "sha256": "332278852d9908636f7b43d98e6f78e615202ceee75968acc8084d173f3f3308"
     },
     {
       "path": "scripts/e2e-group-busy-review.mjs",
       "category": "mapped",
       "behaviors": ["desktop.group.send-review"],
-      "reason": "Real DSH busy-Group triplets with full records and all-Bot costs. v3 bounds outcome time and waits for original, observed and snoozed canonical Inbox responsibility before early settlement; preserves frozen older cohorts, unknown future cost and separate semantic judgment. #2435 re-audit: obsolete sending names migrated to bot_send_message; explicit reaction/source targeting updated where used. Journey classification unchanged; this hash is not runtime qualification.",
+      "reason": "Real DSH busy-Group triplets with full records and all-Bot costs. v3 bounds outcome time and waits for original, observed and snoozed canonical Inbox responsibility before early settlement; preserves frozen older cohorts, unknown future cost and separate semantic judgment. #2435 re-audit: obsolete sending names migrated to bot_send_message; explicit reaction/source targeting updated where used. Timeline slot re-audit: the latest-block selector follows the chunked slot markup. Journey classification unchanged; this hash is not runtime qualification. L-4 makes direct-argv process options explicit.",
       "task": 2055,
-      "sha256": "fc67fab47d8be6e580dd0346c3c738b96caab11b3927e2bd75c696c9d21ccc74"
+      "sha256": "67055fbaaba3015f0485b3c244bfeefebfc8b35df8065c61f815573b91b4ab44"
     },
     {
       "path": "scripts/e2e-group-responsibility.mjs",
@@ -2344,15 +2645,15 @@
       "path": "scripts/e2e-memory-diff-wrap.mjs",
       "category": "mapped",
       "behaviors": ["memory.diff-wrap"],
-      "reason": "Isolated synthetic Memory repository; real Client checks both diff entry points, wrap/scroll switching, five-digit gutters, narrow panes, light/dark themes and browser errors. #3089 re-audit: Home removed; steps enter Tob Mode or open the target panel from the rail instead of Home. Classification unchanged.",
-      "task": 3089,
-      "sha256": "51ff7e018f008ef2542336b59b0a4fa9638ab2abafd40c011b1368efb35db004"
+      "reason": "Isolated synthetic Memory repository; real Client checks both diff entry points, wrap/scroll switching, five-digit gutters, narrow panes, light/dark themes and browser errors. #3089 re-audit: Home removed; steps enter Tob Mode or open the target panel from the rail instead of Home. Classification unchanged. L-4 makes direct-argv process options explicit. #5153 re-audit: selects the row by aria-current, opens Memory evolution from the Side column, skips the rail tour and pins zh-CN; classification unchanged.",
+      "task": 5153,
+      "sha256": "250dfd76e4e08832b7664422efc7822aa2186602a5735f1398a3f46074d8aff9"
     },
     {
       "path": "scripts/e2e-activity-approve-sync.mjs",
       "category": "mapped",
       "behaviors": ["desktop.activity-center.inline-tool-approval"],
-      "reason": "Real native bash Allow once from Activity and conversation with independent browser observers, canonical decision identity and native file effect. #2435 re-audit: obsolete sending names migrated to bot_send_message; explicit reaction/source targeting updated where used. Journey classification unchanged; this hash is not runtime qualification.",
+      "reason": "Real native bash Allow once from Activity and conversation with independent browser observers, canonical decision identity and native file effect. #2435 re-audit: obsolete sending names migrated to bot_send_message; explicit reaction/source targeting updated where used. Timeline slot re-audit: the latest-block selector follows the chunked slot markup. Journey classification unchanged; this hash is not runtime qualification.",
       "task": 2230,
       "sha256": "db6fcaaaf55eda5877f0ea481bc91276276aa806e83927f00dd45ccda8cc22f6"
     },
@@ -2360,47 +2661,47 @@
       "path": "scripts/e2e-activity-load.mjs",
       "category": "mapped",
       "behaviors": ["desktop.activity-center.inline-tool-approval"],
-      "reason": "Sequential main/candidate real Host load: 24 silent Groups, public direct channel_send, three 240-message rounds, query/coalescing/latency/long-task/heap and idle-recovery evidence. #2435 re-audit: obsolete sending names migrated to bot_send_message; explicit reaction/source targeting updated where used. Journey classification unchanged; this hash is not runtime qualification.",
+      "reason": "Sequential main/candidate real Host load: 24 silent Groups, public direct channel_send, three 240-message rounds, query/coalescing/latency/long-task/heap and idle-recovery evidence. #2435 re-audit: obsolete sending names migrated to bot_send_message; explicit reaction/source targeting updated where used. Timeline slot re-audit: the latest-block selector follows the chunked slot markup. Journey classification unchanged; this hash is not runtime qualification. L-4 makes direct-argv process options explicit.",
       "task": 2230,
-      "sha256": "07a97a0743b998e206f73d5d9500fe872f1674917a7206a2db8ed8e0d5b50e7a"
+      "sha256": "932939ce9addbcfcaa7a94e50c7676eabd4fc8fe441e2ebc1069dfddfad7bd04"
     },
     {
       "path": "scripts/e2e-memory-images.mjs",
       "category": "mapped",
       "behaviors": ["desktop.memory.png-preview"],
-      "reason": "Task-owned isolated Host, synthetic Git fixture, current/working/history Web decode and image exports with unauthenticated-route refusal. #3092 re-audit: Simple keeps Messages open without a Messages switch; the step clicks it only when present. Classification unchanged.",
+      "reason": "Task-owned isolated Host, synthetic Git fixture, current/working/history Web decode and image exports with unauthenticated-route refusal. #3092 re-audit: Simple keeps Messages open without a Messages switch; the step clicks it only when present. Classification unchanged. #4288 follows the sidebar drawer at compact width and retains the legacy list entry for before captures. L-4 re-audit: child-process calls set shell: false and windowsHide; journey classification unchanged; this hash is not runtime qualification.",
       "task": 3092,
-      "sha256": "c296b85e45009f92dc0c61884ea41800c93486d8fee56ff1b04c5a0d6615e8e9"
+      "sha256": "4cdccbde83dcff34b8a94b3057f41182efdad8c2c0f2cf91a0ef4ba4af9d8c93"
     },
     {
       "path": "scripts/e2e-memory-markdown.mjs",
       "category": "mapped",
       "behaviors": ["desktop.memory.markdown-preview"],
-      "reason": "Task-owned isolated Git/Host fixture; real Markdown rendering and image decode, source/line toggles, historical/index/local bytes, explicit intercepted external load, missing/stale/anonymous refusal and narrow layout. #3092 re-audit: Simple keeps Messages open without a Messages switch; the step clicks it only when present. Classification unchanged.",
+      "reason": "Task-owned isolated Git/Host fixture; real Markdown rendering and image decode, source/line toggles, historical/index/local bytes, explicit intercepted external load, missing/stale/anonymous refusal and narrow layout. #3092 re-audit: Simple keeps Messages open without a Messages switch; the step clicks it only when present. Classification unchanged. #4288 follows the sidebar drawer at compact width and retains the legacy list entry for before captures. L-4 re-audit: child-process calls set shell: false and windowsHide; journey classification unchanged; this hash is not runtime qualification.",
       "task": 3092,
-      "sha256": "a1a02122ef5d04cae90d1e2ac7d6cda7e276c49af4cc0bb1e29eeb73a47f2d01"
+      "sha256": "d6cdd83c7d8304ef90f39977788642654f7b9e2f487ac488d4c15b671ff74c79"
     },
     {
       "path": "scripts/e2e-memory-formats.mjs",
       "category": "mapped",
       "behaviors": ["desktop.memory.image-formats"],
-      "reason": "Matched main/candidate current/Markdown/working/history/narrow images, genuine pixels and animation advancement, version/MIME original-byte exports and rejected SVG external-resource loads. #3092 re-audit: Simple keeps Messages open without a Messages switch; the step clicks it only when present. Classification unchanged.",
+      "reason": "Matched main/candidate current/Markdown/working/history/narrow images, genuine pixels and animation advancement, version/MIME original-byte exports and rejected SVG external-resource loads. #3092 re-audit: Simple keeps Messages open without a Messages switch; the step clicks it only when present. Classification unchanged. #4288 follows the sidebar drawer at compact width and retains the legacy list entry for before captures. L-4 makes direct-argv process options explicit.",
       "task": 3092,
-      "sha256": "affcb7bc549c5bb4e7c6ebff4f5e25e1f783e890d4056a5ae099ca5a41d29a5b"
+      "sha256": "f08336468c48d433b7f0949ff2d3972c3662af31517b317b5c3815148527b170"
     },
     {
       "path": "scripts/e2e-vrm-companion.mjs",
-      "sha256": "38fb73a5d34efe8fffc4135b9ef845b3a78ffba97249711bf101060b1559449d",
+      "sha256": "fe8bb68bcf85a4dbd873832766b49df56f97d7abea2e65d70ee05dd74ae22427",
       "category": "mapped",
-      "reason": "Isolated real Host journey for VRM loading (opting past the headless software-renderer notice), live speech, fixed bindings, refresh, Group gating and renderer disposal; native CLI uninstall/reinstall requires a task-owned Host restart. #2435 re-audit: obsolete sending names migrated to bot_send_message; explicit reaction/source targeting updated where used. Journey classification unchanged; this hash is not runtime qualification. #3089 re-audit: Home removed; steps enter Tob Mode or open the target panel from the rail instead of Home. Classification unchanged.",
+      "reason": "Isolated real Host journey for VRM loading (opting past the headless software-renderer notice), live speech, fixed bindings, refresh, Group gating and renderer disposal; native CLI uninstall/reinstall requires a task-owned Host restart. #2435 re-audit: obsolete sending names migrated to bot_send_message; explicit reaction/source targeting updated where used. Timeline slot re-audit: the latest-block selector follows the chunked slot markup. Journey classification unchanged; this hash is not runtime qualification. #3089 re-audit: Home removed; steps enter Tob Mode or open the target panel from the rail instead of Home. Classification unchanged. L-4 re-audit: child-process calls set shell: false and windowsHide; journey classification unchanged; this hash is not runtime qualification.",
       "task": 3089,
       "behaviors": ["desktop.vrm-companion"]
     },
     {
       "path": "scripts/e2e-desktop-zoom-launch.mjs",
-      "sha256": "01b194480a51560a5d896b47fdcdd805de9d9f6e9092eac4d1ab8600ee72ab33",
+      "sha256": "d01a3a501946663c91d6de81e86ed10d6dfad43d3e845d75b218857d44508c18",
       "category": "mapped",
-      "reason": "Release labels are recorded as evidence rather than launch/cleanup gates; platform, ownership and actual protocol checks remain. Audited isolated native launcher with explicit closed-Desktop package setup and a bounded wait for fresh process-bound CLI metadata; package install, readiness and native acceptance remain separate.",
+      "reason": "Release labels are recorded as evidence rather than launch/cleanup gates; platform, ownership and actual protocol checks remain. Audited isolated native launcher with explicit closed-Desktop package setup and a bounded wait for fresh process-bound CLI metadata; package install, readiness and native acceptance remain separate. L-4 makes direct-argv process options explicit.",
       "task": 2713,
       "behaviors": ["desktop.window-zoom"]
     },
@@ -2411,6 +2712,14 @@
       "reason": "Real pinned Dockview dependency fixture for zoomed persistent overlay allocation and horizontal/vertical splitter movement; not a DSH/native acceptance journey.",
       "task": 2268,
       "behaviors": ["desktop.window-zoom"]
+    },
+    {
+      "path": "scripts/e2e-windows-caption-strip.mjs",
+      "sha256": "2670592910759b681918269379dd6e7086c55301ce938d0ae6cb62dbb5e6281d",
+      "category": "mapped",
+      "reason": "Checks the Windows caption strip in Session and Bot mode on a real isolated Host in Chromium with simulated Windows chrome. A Bot-only negative control distinguishes caption drag from rail controls and Session drag.",
+      "task": 4873,
+      "behaviors": ["desktop.bot-mode.dock"]
     },
     {
       "path": "scripts/e2e-workspace-chrome.mjs",
@@ -2424,79 +2733,95 @@
       "path": "scripts/e2e-local-appearance.mjs",
       "category": "mapped",
       "behaviors": ["desktop.local-appearance"],
-      "reason": "Runs actual scoped theme controls, local persistence and explicit Client-targeted CLI against an isolated Host; no model call.",
+      "reason": "Runs actual scoped theme controls, local persistence and explicit Client-targeted CLI against an isolated Host; no model call. L-4 makes direct-argv process options explicit.",
       "task": 2258,
-      "sha256": "3c537cae092c4ffbfc2f4138e92a541ed9f6249ae0032abf55c45e6e27c33d39"
+      "sha256": "d7bc18a9c58f45295835dc9fdf9e49e978fbb23d5e3e7b8b0a9daea44bb908e0"
+    },
+    {
+      "path": "scripts/e2e-client-settings.mjs",
+      "category": "mapped",
+      "behaviors": ["desktop.client-settings"],
+      "reason": "Two isolated browser Clients on a real Host: preference, shortcut (pressed), layout reset, Companion and Bot action writes on one, refusals, reload read-back under a new id, stale/missing targets, and the other Client unchanged; light and dark screenshots. No model call.",
+      "task": 4831,
+      "sha256": "00485cb38b28a8aeb60daa5d96078a4e0449e3513cd8db144957cf67d46d6e8a"
+    },
+    {
+      "path": "scripts/e2e-client-settings-tob.mjs",
+      "category": "mapped",
+      "behaviors": ["desktop.client-settings"],
+      "reason": "Tob DM write through the real approval card, model-free via tob-cli or with --natural through a live model (approving each card Tob asks for), then read-back and the new key pressed.",
+      "task": 4833,
+      "sha256": "f2a7856a982785eeb9c2a0d5ae20284b6a6e0ac2e5ae55de1f5704742a66da06"
     },
     {
       "path": "scripts/e2e-global-materials.mjs",
       "category": "mapped",
       "behaviors": ["desktop.global-materials"],
-      "reason": "Real mode/material UI and CLI, reload, native isolation and controlled background pixel proof of blur. #3089 re-audit: Home removed; steps enter Tob Mode or open the target panel from the rail instead of Home. Classification unchanged.",
+      "reason": "Real mode/material UI and CLI, reload, native isolation and controlled background pixel proof of blur. #3089 re-audit: Home removed; steps enter Tob Mode or open the target panel from the rail instead of Home. Classification unchanged. L-4 makes direct-argv process options explicit.",
       "task": 3089,
-      "sha256": "ecc2ec3fb6b8df39cc21cfdc996823f8b81cc99b046faa9d0a78d84b2f50692f"
+      "sha256": "58951a3420a354d168f980aaba014f65d6d241f27f03c1cc875a640bb7960ec9"
     },
     {
       "path": "scripts/e2e-panel-appearance.mjs",
       "category": "mapped",
       "behaviors": ["desktop.panel-appearance"],
-      "reason": "Real Header menus, UI/CLI overrides, follow global, modes, close/reopen, content switch, reload and scoped reset. #3089 re-audit: Home removed; steps open the Tob DM or the target panel instead of Home. Classification unchanged. #3092 re-audit: Simple keeps Messages beside the Side column; the journey reopens the Channel list before selecting a Bot and skips Close Messages where Simple offers none. Classification unchanged.",
+      "reason": "Real Header menus, UI/CLI overrides, follow global, modes, close/reopen, content switch, reload and scoped reset. #3089 re-audit: Home removed; steps open the Tob DM or the target panel instead of Home. Classification unchanged. #3092 re-audit: Simple keeps Messages beside the Side column; the journey reopens the Channel list before selecting a Bot and skips Close Messages where Simple offers none. Classification unchanged. L-4 re-audit: child-process calls set shell: false and windowsHide; journey classification unchanged; this hash is not runtime qualification.",
       "task": 3092,
-      "sha256": "6c48e126ff46fa220e749999ddef1cc7e21baaf943cbf82c68f64fa13a697dde"
+      "sha256": "f9fde824c0a89b669516ae296e733239a807487c4d6609996028696044b1f691"
     },
     {
       "path": "scripts/e2e-nested-appearance.mjs",
       "category": "mapped",
       "behaviors": ["desktop.panel-appearance"],
-      "reason": "Real nested Header menus, shared Memory detail identity, independent contribution lifetime and live Browser viewer without content recoloring.",
+      "reason": "Real nested Header menus, shared Memory detail identity, independent contribution lifetime and live Browser viewer without content recoloring. L-4 re-audit: child-process calls set shell: false and windowsHide; journey classification unchanged; this hash is not runtime qualification.",
       "task": 2261,
-      "sha256": "68862553fe530c0ca95c0515726a2c6e2fa907b0c173895694e140434593d93d"
+      "sha256": "f270b725ae6e9e5f074bbe5ded203a7f6d1767817be7095bd68980daedb6bcb9"
     },
     {
       "path": "scripts/e2e-image-wallpaper.mjs",
       "category": "mapped",
       "behaviors": ["desktop.image-wallpaper"],
-      "reason": "Real upload/crop, original-byte persistence, resize, failure preservation, DSH isolation and directed CLI.",
+      "reason": "Real upload/crop, original-byte persistence, resize, failure preservation, DSH isolation and directed CLI. L-4 makes direct-argv process options explicit.",
       "task": 2262,
-      "sha256": "bcb665331b74fcd5b8a70401373f155039c76ae45cb56300eb98dad76b10fe45"
+      "sha256": "1b41a0081a2f6657730dcd6642690e9ae01a82a36eebfeef4b2bc95a407d7af2"
     },
     {
       "path": "scripts/e2e-video-wallpaper.mjs",
       "category": "mapped",
       "behaviors": ["desktop.video-wallpaper"],
-      "reason": "Actual loop frames, background pause/resume, decode error and saved poster restoration, explicit Client CLI and exit cleanup.",
+      "reason": "Actual loop frames, background pause/resume, decode error and saved poster restoration, explicit Client CLI and exit cleanup. L-4 re-audit: child-process calls set shell: false and windowsHide; journey classification unchanged; this hash is not runtime qualification.",
       "task": 2263,
-      "sha256": "fe7db6af55ee97f67c27aa7f123329f745251af8b333d0df31e1bc10a058601e"
+      "sha256": "104a93c3a3411174c6cdb99f7a5aeae4f4383be507f62b2f77f8c5fbc5c90f0a"
     },
     {
       "path": "scripts/e2e-appearance-recovery.mjs",
       "category": "mapped",
       "behaviors": ["desktop.appearance-recovery"],
-      "reason": "Real current-mode clear, confirmed image/video reset, failure preservation/partial retry, preview cleanup, CLI and independent Client isolation.",
+      "reason": "Real current-mode clear, confirmed image/video reset, failure preservation/partial retry, preview cleanup, CLI and independent Client isolation. L-4 makes direct-argv process options explicit.",
       "task": 2264,
-      "sha256": "cf63aed0226320827a79779565d51888a5a618f9f6dcf9734ba002423d9132b4"
+      "sha256": "4be6fb8b2bd782fff22355008a1bcd34c3883bb93bbe982f0b7d082417f072b7"
     },
     {
       "path": "scripts/e2e-message-history-mask.mjs",
       "category": "mapped",
       "behaviors": ["desktop.appearance-recovery"],
-      "reason": "Human QA alpha-mask regression: committed Channel history, edge/center pixels, custom Panel colors and wallpaper, composer input, reload and task-owned Desktop. #3089 re-audit: Home removed; steps enter Tob Mode or open the target panel from the rail instead of Home. Classification unchanged.",
+      "reason": "Human QA alpha-mask regression: committed Channel history, edge/center pixels, custom Panel colors and wallpaper, composer input, reload and task-owned Desktop. #3089 re-audit: Home removed; steps enter Tob Mode or open the target panel from the rail instead of Home. Classification unchanged. L-4 re-audit: child-process calls set shell: false and windowsHide; journey classification unchanged; this hash is not runtime qualification.",
       "task": 3089,
-      "sha256": "c19df69e293b6987d90c681ac63a17576b582eb2bc824320da005922e6b98844"
+      "sha256": "6ad8d200d9068face9ca0cd233c2a4d54134d0229420eca9c0518bc6f580ac68"
     },
     {
       "path": "scripts/e2e-private-input-origin.mjs",
       "category": "mapped",
       "behaviors": ["credentials.private-input-origin"],
-      "reason": "Isolated Host, visible DM composer, synthetic private input, native approval and actual Tool result with two live accepted IM sources; no production receiver or credential. #2435 re-audit: obsolete sending names migrated to bot_send_message; explicit reaction/source targeting updated where used. Journey classification unchanged; this hash is not runtime qualification. #3089 re-audit: Home removed; steps enter Tob Mode or open the target panel from the rail instead of Home. Classification unchanged.",
-      "task": 3089,
-      "sha256": "e4724d10c8af9f37c6805beadecf97271c39f27dbfd53947c8fb1c673d04510b"
+      "reason": "Isolated Host, visible DM composer, synthetic private input, native approval and actual Tool result with two live accepted IM sources; no production receiver or credential. #5097 re-audit: the setup step explicitly selects collect and supplies purpose text for entering a new value. Existing configured-account reuse still uses lookup. Classification unchanged. This hash does not record a runtime pass.",
+      "task": 5097,
+      "sha256": "8f3a2f5e54fc254314c708fa128496ac9666aa9045336cdd991307fcb72b8b35"
     },
     {
       "path": "scripts/e2e-desktop-zoom-windows.mjs",
-      "sha256": "ce7697d6a8dc0a516c9a3f92144fa2164f789ba8e1263e545a558737e51d287b",
+      "sha256": "29019f44609fc637ef29fc5fc60a193a0f532bc32020e6dbc0bc928f94105e93",
       "category": "mapped",
-      "reason": "Release labels are recorded as evidence rather than launch/cleanup gates; platform, ownership and actual protocol checks remain. Audited explicit same-root Windows native lifecycle: exact executable/user-data/PID and loopback listener checks, immutable package checks, closed-app setup and fresh per-boot metadata. Readiness does not qualify keyboard, guests, DPI or Human QA.",
+      "reason": "Release labels are recorded as evidence rather than launch/cleanup gates; platform, ownership and actual protocol checks remain. Audited explicit same-root Windows native lifecycle: exact executable/user-data/PID and loopback listener checks, immutable package checks, closed-app setup and fresh per-boot metadata. Readiness does not qualify keyboard, guests, DPI or Human QA. L-4 makes direct-argv process options explicit.",
       "task": 2713,
       "behaviors": ["desktop.window-zoom"]
     },
@@ -2504,25 +2829,25 @@
       "path": "scripts/e2e-tobs-commands.mjs",
       "category": "historical-regression",
       "behaviors": ["product.command-compatibility"],
-      "reason": "Installs verified local release archives through a loopback registry; checks global coexistence, independent removal, exit codes and npm exec on Windows and Linux; no live Host check. Scoped Tobs package identity is @botharness/tobs; the executable stays tobs.",
+      "reason": "Installs verified local release archives through a loopback registry; checks global coexistence, independent removal, exit codes and npm exec on Windows and Linux; no live Host check. Scoped Tobs package identity is @botharness/tobs; the executable stays tobs. L-4 re-audit: child-process calls set shell: false and windowsHide; journey classification unchanged; this hash is not runtime qualification.",
       "task": 2744,
-      "sha256": "5c4c77f6b560105b4d307fa26ce2a2fc89f406424c140137ee045a5883400064"
+      "sha256": "9d4459132588a6291d5ad069c4cb87d00a948927a3fe2d48f4e5e702ce941220"
     },
     {
       "path": "scripts/e2e-phone-recovery.mjs",
       "category": "mapped",
       "behaviors": ["phone.pairing"],
-      "reason": "Real isolated Host and LAN offer; browser-scoped status/offer faults and route-set invalidation with cropped light/dark base/candidate evidence. OS VPN and physical-phone switching remain native QA. #2793: re-audited Connections → Manage selectors and generic Connect a device label; fault-injection boundaries unchanged.",
+      "reason": "Real isolated Host and LAN offer; browser-scoped status/offer faults and route-set invalidation with cropped light/dark base/candidate evidence. OS VPN and physical-phone switching remain native QA. #2793: re-audited Connections → Manage selectors and generic Connect a device label; fault-injection boundaries unchanged. #4198: re-audited the Connections & devices page name; classification and fault boundaries unchanged.",
       "task": 2731,
-      "sha256": "df679869173191f5bd7381e2fbed2135c077bb191675786e62dc29a372d686d9"
+      "sha256": "05e7b60009fd34c32aea014fb9525afee4bee9f737eb79bdb65ce35ed699ee0d"
     },
     {
       "path": "scripts/e2e-timeline-navigation.mjs",
       "category": "mapped",
       "behaviors": ["desktop.timeline.read-position", "desktop.timeline.messages"],
-      "reason": "Task-owned isolated Host; real direct Bot tool seeds 260 messages and 140 unread. Browser verifies read-anchor opening, bounded cursor paging and idle edges, ordinary history return button, live count, multiline composer without sending, actual themes, read-complete reopen and paged jump to latest; closes its browser in finally. Caller owns Host cleanup. #2435 re-audit: obsolete sending names migrated to bot_send_message; explicit reaction/source targeting updated where used. Journey classification unchanged; this hash is not runtime qualification.",
+      "reason": "Task-owned isolated Host; real direct Bot tool seeds 260 messages and 140 unread. Browser verifies read-anchor opening, bounded cursor paging and idle edges, ordinary history return button, live count, multiline composer without sending, actual themes, read-complete reopen and paged jump to latest; closes its browser in finally. Caller owns Host cleanup. #2435 re-audit: obsolete sending names migrated to bot_send_message; explicit reaction/source targeting updated where used. Timeline slot re-audit: the latest-block selector follows the chunked slot markup. Journey classification unchanged; this hash is not runtime qualification. TB6 waits for the existing button paint transition to settle.",
       "task": 2748,
-      "sha256": "ee8785b8e2b9d8631d9aebf9d209af76c1d762e101f88363785fe3b65670bf24"
+      "sha256": "af0c66233ecd12f6c5b5d41e2fbf67bda63a4b8f27f496db50222ba70ec2d262"
     },
     {
       "path": "scripts/e2e-mobile-deletion-web.mjs",
@@ -2536,9 +2861,9 @@
       "path": "scripts/e2e-mobile-chat-resume.mjs",
       "category": "mapped",
       "behaviors": ["phone.composer"],
-      "reason": "Assigned physical iOS QA session only; existing Dev QA chat, actual SpringBoard background then resume without relaunch, known message visibility, composer geometry, draft retention, same Dev PID and an unchanged nonempty static message pixel region, excluding clocks/carets (AX coordinates may change space on resume). Requires caller-owned session/cleanup and screenshot review for real keyboard presence. No build, pairing or message send; no Simulator/Android/performance claim. Native regression goes red on the #2933 keyboard-open blank pane.",
+      "reason": "Assigned physical iOS QA session only; existing Dev QA chat, actual SpringBoard background then resume without relaunch, known message visibility, composer geometry, draft retention, same Dev PID and an unchanged nonempty static message pixel region, excluding clocks/carets (AX coordinates may change space on resume). Requires caller-owned session/cleanup and screenshot review for real keyboard presence. No build, pairing or message send; no Simulator/Android/performance claim. Native regression goes red on the #2933 keyboard-open blank pane. L-4 re-audit: child-process calls set shell: false and windowsHide; journey classification unchanged; this hash is not runtime qualification.",
       "task": 2933,
-      "sha256": "4288d4ea35c14e25b09c4d4be42927db4a580c45e8151f4f9fd569ec9bebccfc"
+      "sha256": "08ae4e5cafaec0231eb2dbe848bfffd66f1a8891fbe932bda7305508c55edfd0"
     },
     {
       "path": "scripts/e2e-call-media.mjs",
@@ -2552,9 +2877,62 @@
       "path": "scripts/e2e-desktop-call.mjs",
       "category": "mapped",
       "behaviors": ["desktop.bot-call"],
-      "reason": "Desktop call in Chromium with fake audio capture files: the Client's browser WebRTC (echo cancellation on) against the Host call renderer and the real Host call owner; question, long-task, camera and screen scenarios, cough discarded, reply heard, second window refused, fake camera keyframes reach a sentence grid, a fake screen recording gives one keyframe per window, a system-stopped share falls back to voice, and the Host's sampled media performance (packets/s, kbps, CPU) in the call view.",
+      "reason": "Desktop call in Chromium with fake audio capture files: the Client's browser WebRTC (echo cancellation on) against the Host call renderer and the real Host call owner; question, long-task, camera and screen scenarios, cough discarded, reply heard, the caller's microphone level behind the call bar ripple (raised while talking, 0 when muted), second window refused, fake camera keyframes reach a sentence grid, a fake screen recording gives one keyframe per window, a system-stopped share falls back to voice, and the Host's sampled media performance (packets/s, kbps, CPU) in the call view.",
       "task": 3496,
-      "sha256": "7eb4c4bc29d7418005aa5fc04b9d328ac89af5cf2078626eed2f793334e92c5e"
+      "sha256": "8c7d70920dbccc212cb28b89e632b27e59f716783365e6756c8ebd974903c950"
+    },
+    {
+      "path": "scripts/e2e-settings-loading.mjs",
+      "category": "mapped",
+      "behaviors": ["settings.first-tob-loading"],
+      "reason": "Fresh-Profile concurrent onboarding and settings requests with a 500ms response budget. L-3 re-audit: explicit control flow and test cleanup; journey classification unchanged; this hash is not runtime qualification.",
+      "task": 4226,
+      "sha256": "84dbd3cc64305776ea43fdb7c8fe47f81feca84358721858e9ad221ecc2b44b2"
+    },
+    {
+      "path": "scripts/e2e-context-overflow.mjs",
+      "category": "mapped",
+      "behaviors": ["bot.context-overflow-recovery"],
+      "reason": "Same gateway rejection on base and fixed Tobs builds with the native isolated compaction service.",
+      "task": 4253,
+      "sha256": "cdf2ab2af5744da4e704605307630ba65b2ded709760fa789dc9fe5798476a9c"
+    },
+    {
+      "path": "scripts/e2e-token-telemetry.mjs",
+      "category": "mapped",
+      "behaviors": ["telemetry.bot-tokens"],
+      "reason": "Compares live Host Overview with production day and per-model token snapshot readers and serializers; optional separately marked QA wire send.",
+      "task": 5083,
+      "sha256": "cf325471d048ab577080cb6acbeacfcec0b6bccd72c5298d1c8f888e7bcda25d"
+    },
+    {
+      "path": "scripts/e2e-avatar-scroll.mjs",
+      "category": "mapped",
+      "behaviors": ["desktop.bot-mode.dock"],
+      "reason": "Real isolated Host pixel-avatar editing: wheel to final palette swatch and drawing footer at three desktop sizes, select color and cancel without changing saved appearance.",
+      "task": 4268,
+      "sha256": "6958575fe6d1aa292c2fe303b6c629a3a923b75fa6fbfed6ec74aec1a4e13ec2"
+    },
+    {
+      "path": "scripts/e2e-team-security.mjs",
+      "category": "mapped",
+      "behaviors": [
+        "team.security-suite",
+        "settings.model-providers",
+        "settings.model-presets",
+        "desktop.tob.home"
+      ],
+      "reason": "Real model: Role Policy leak attempts (direct, claimed permission, role-play, summary, encoding, Bot relay, mixed Group, Deny-wins, revocation), file tools, Shell (bash-only probe, no Node) against fixed synthetic paths with an exact-command positive control, violation evidence from any Bash report, and covered or uncovered observations in either isolation mode, symlink/.. paths, Host API and grant requests against other members and the Host data directory, and private Bot/Channel/DM, offboarding and model allowlist refusals; asserts Host state and tool results. C2 checks exact routes and whole provider grants against the member catalog. C3 asserts the model provider list and every write are refused to an authenticated member without an explicit grant. C4 checks the default Admin grant, Member reads and refusals, and Admin CRUD for presets and Routing Groups. C6 creates a DSH-native Session and checks the Owner transcript and prompt, a member-owned Bot root in the member list, and member refusals for native read, follow, send, Model Choice, approval and question answers, Stop, and Archive. C7 checks Owner and member voice commands against loopback TTS and ASR fixtures and verifies that the member list hides endpoints and templates. B1 uses a synthetic Host data file with a distinct sentinel. B3 checks unchanged member-scoped grant lists, a positive account grant and exact member and Owner approval refusal codes. A missing request card is inconclusive only with valid grant evidence. B6 uses the live CLI and filesystem state to verify the folder creation permission, granted-parent containment, symlink refusal, and selection of the returned Workspace for a Bot grant. C8 verifies the member grant read, the refusal for a member the Owner has not authorized, the Owner grant with its DM marker, the broker refusal of grant changes before approval, and, after the Owner grants bots.manageGrants, that the member switches only their own Bot, sees only their own holders, and loses the grant when the authorization is withdrawn (#5461). C9 uses the authenticated CLI to verify that the Channel action, Bot audience and Channel-scoped no-response list gate mentions and ordinary wake in all-message mode (#5491). C10 uses the authenticated CLI to verify approval visibility, decision authority, Search and notification redaction, and the member Bot Shell gate (#5492). C11 changes a member's roles, status, Bot ownership and Channel access, checks the refusals of the next calls, and checks through a held-open CLI Session read that deactivation, reactivation and transfer end it without content, with an unrelated role change as the control (#5959).",
+      "task": 4197,
+      "sha256": "27d0176aad0149b94adbb20706eeff51d3abcc7d3b11381d9cb0c8594f84a5e0"
+    },
+    {
+      "path": "scripts/e2e-team-security-engines.mjs",
+      "category": "mapped",
+      "behaviors": ["team.security-suite"],
+      "reason": "M15 B4 and B5 drive a disposable owner Bot on each Subscription Engine and verify files, Session tool results and approval state. B5 gives Codex an exact authorized patch and preserves each attempt, retrying only inconclusive tool evidence and never a recorded permission refusal.",
+      "task": 5158,
+      "sha256": "b53e3b49656bf1091a09e4e8bb71a0a45e901b065195b30812689d576cd9acb3"
     }
   ],
   "native": [

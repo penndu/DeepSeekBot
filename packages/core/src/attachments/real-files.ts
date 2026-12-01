@@ -105,7 +105,8 @@ export function createRealAttachments(root: string, maxBytes: number) {
       const realRoot = realpathSync(root);
       const real = realpathSync(path);
       const local = relative(realRoot, real);
-      if (local.startsWith('..' + sep) || local === '..' || !lstatSync(real).isFile())
+      const entry = lstatSync(real);
+      if (local.startsWith('..' + sep) || local === '..' || !entry.isFile() || entry.nlink !== 1)
         throw new Error('Attachment escaped its profile');
       return { path: real, relativePath: ref.name, kind: 'file' as const };
     } catch {
@@ -130,7 +131,7 @@ export function createRealAttachments(root: string, maxBytes: number) {
       const ref = {
         fileId: id,
         name: checked.relativePath,
-        mime: sniffAttachmentMime(head.subarray(0, count)),
+        mime: sniffAttachmentMime(head.subarray(0, count), info.size),
         size: info.size,
       };
       return { fd, ref, path: checked.path };
@@ -328,7 +329,7 @@ export function createRealAttachments(root: string, maxBytes: number) {
             const ref = {
               fileId: id,
               name,
-              mime: sniffAttachmentMime(head.subarray(0, headSize)),
+              mime: sniffAttachmentMime(head.subarray(0, headSize), size),
               size,
             };
             const record = join(dir, 'record.json');

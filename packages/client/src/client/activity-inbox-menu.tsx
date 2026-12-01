@@ -1,11 +1,9 @@
+import { Icon } from './ds/icon.js';
 import { Menu } from './appearance-primitives.js';
-import { useState, useRef, type ReactElement } from 'react';
-import {
-  IconEllipsisOutlineRegular,
-  IconSearchOutlineRegular,
-  IconCloseFillRegular,
-  type MenuEntry,
-} from '@deepseek-ai/dsh-client-ui-primitives';
+import { useSearchOpenMark } from './search-open-mark.js';
+import { useState, useRef, useSyncExternalStore, type ReactElement } from 'react';
+
+import { type MenuEntry } from './ds/menu.js';
 import type { BridgeActions } from './actions.js';
 import { sameBotNames, useClientStore } from './use-client-store.js';
 import type { ClientState } from './store.js';
@@ -19,6 +17,8 @@ import {
   type ActivitySection,
 } from './activity-feed.js';
 import { ConfirmDialog } from './ds/form-dialog.js';
+import { EnvironmentFilter } from './environment-panel.js';
+import { ALL_HOSTS, THIS_HOST, remoteHosts } from './remote-hosts.js';
 import type { HumanAttentionItem } from './store.js';
 import { useMountedResource } from './mounted-resource.js';
 
@@ -45,6 +45,21 @@ export function ActivityInboxMenu({
   actions: BridgeActions;
   t: BotHarnessTranslate;
 }): ReactElement {
+  const sources = remoteHosts();
+  const readScope = () => sources.getSnapshot().tab;
+  const scope = useSyncExternalStore(sources.subscribe, readScope, readScope);
+  return <ScopedActivityInboxMenu key={scope} scope={scope} actions={actions} t={t} />;
+}
+
+function ScopedActivityInboxMenu({
+  actions,
+  t,
+  scope,
+}: {
+  actions: BridgeActions;
+  t: BotHarnessTranslate;
+  scope: string;
+}): ReactElement {
   const { bots, channels } = useClientStore(selectMenuInputs, menuInputs);
   const { feed, query: inbox, pages } = useActivityFeed(actions);
   const [open, setOpen] = useState(false);
@@ -53,7 +68,7 @@ export function ActivityInboxMenu({
   const [clearBusy, setClearBusy] = useState(false);
   const [clearError, setClearError] = useState<string>();
   const clearSections: readonly ActivitySection[] =
-    inbox.category === 'handled' || inbox.snoozed
+    (scope !== THIS_HOST && scope !== ALL_HOSTS) || inbox.category === 'handled' || inbox.snoozed
       ? []
       : inbox.category === 'all'
         ? ACTIVITY_SECTIONS
@@ -157,11 +172,19 @@ export function ActivityInboxMenu({
     else if (id.startsWith('bot:')) operation = filter({ botSlug: id.slice(4) || undefined });
     else if (id.startsWith('channel:')) operation = filter({ channelId: id.slice(8) || undefined });
     else if (id === 'snoozed') operation = filter({ snoozed: !inbox.snoozed });
-    else if (id === 'mark-read')
+    else if (
+      id === 'mark-read' &&
+      scope === remoteHosts().getSnapshot().tab &&
+      (scope === THIS_HOST || scope === ALL_HOSTS)
+    )
       operation = actions
         .markAllRead({ channelId: inbox.channelId, botSlug: inbox.botSlug })
         .then(() => feed.refresh());
-    else if (id.startsWith('dismiss:')) {
+    else if (
+      id.startsWith('dismiss:') &&
+      scope === remoteHosts().getSnapshot().tab &&
+      (scope === THIS_HOST || scope === ALL_HOSTS)
+    ) {
       setClearError(undefined);
       setClearing({
         kind: clearKinds.find((kind) => kind === id.slice(8)),
@@ -180,7 +203,12 @@ export function ActivityInboxMenu({
     });
   };
   const confirmClear = async (): Promise<void> => {
-    if (clearing === undefined) return;
+    if (
+      clearing === undefined ||
+      scope !== remoteHosts().getSnapshot().tab ||
+      (scope !== THIS_HOST && scope !== ALL_HOSTS)
+    )
+      return;
     setClearBusy(true);
     setClearError(undefined);
     try {
@@ -254,7 +282,7 @@ export function ActivityInboxMenu({
                 }
               }}
             >
-              <IconEllipsisOutlineRegular size={16} />
+              <Icon name="ellipsis" size={16} />
             </IconButton>
           </Tooltip>
         }
@@ -272,6 +300,7 @@ export function ActivityInboxHeader({
 }): ReactElement {
   const { feed, query } = useActivityFeed(actions);
   const [searchOpen, setSearchOpen] = useState(query.search !== '');
+  const searchOpenMark = useSearchOpenMark(searchOpen);
   const [text, setText] = useState(query.search);
   const input = useRef<HTMLInputElement>(null);
   const trigger = useRef<HTMLButtonElement>(null);
@@ -286,7 +315,11 @@ export function ActivityInboxHeader({
   };
   return (
     <div ref={mount} className="bh-header bh-activity-header-actions">
-      <div className={`bh-search-slot${searchOpen ? ' bh-search-slot-open' : ''}`}>
+      {!searchOpen ? <EnvironmentFilter t={t} /> : null}
+      <div
+        ref={searchOpenMark}
+        className={`bh-search-slot${searchOpen ? ' bh-search-slot-open' : ''}`}
+      >
         <div className={`bh-search${searchOpen ? ' bh-search-open' : ''}`}>
           <Tooltip label={t('activityInbox.search')} side="bottom" disabled={searchOpen}>
             <button
@@ -300,7 +333,7 @@ export function ActivityInboxHeader({
                 requestAnimationFrame(() => input.current?.focus());
               }}
             >
-              <IconSearchOutlineRegular size={searchOpen ? 11 : 14} />
+              <Icon name="search" size={searchOpen ? 11 : 14} />
             </button>
           </Tooltip>
           <input
@@ -333,7 +366,7 @@ export function ActivityInboxHeader({
               aria-label={t('activityInbox.closeSearch')}
               onClick={close}
             >
-              <IconCloseFillRegular />
+              <Icon name="circle-x" />
             </button>
           ) : null}
         </div>

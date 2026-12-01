@@ -1,12 +1,13 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { createPersonaBotRegistry } from '../src/bots/registry.js';
+import { createPersonaBotRegistry } from '../src/features/personabots/registry-creation.js';
 import { mountOperationalDatabase, type OperationalDatabaseOwner } from '../src/database/owner.js';
 import { BOT_HARNESS_SCHEMA_PLAN } from '../src/database/schema-plan.js';
 import { createModelPresetStore } from '../src/models/presets.js';
+import { createRoutingGroupStore } from '../src/models/routing-groups.js';
 import {
   createTobModelOperations,
   type TobNativeSettings,
-} from '../src/tob/cli-model-operations.js';
+} from '../src/features/tob/cli-model-operations.js';
 import { TobError } from '../src/tob/service.js';
 import { createTempRoot } from './helpers.js';
 
@@ -24,6 +25,7 @@ function fixture() {
   registry.create({ slug: 'one', displayName: 'One' });
   registry.create({ slug: 'two', displayName: 'Two' });
   const presets = createModelPresetStore({ rootDir: root, database });
+  const pinned = presets.migrateDefault({ main: route }).preset;
   const rows = [
     {
       ns: 'botharness-client',
@@ -52,6 +54,7 @@ function fixture() {
   };
   const catalog = { list: vi.fn(async () => []), validate: vi.fn(async (_route: unknown) => {}) };
   const runtimeChanged = vi.fn();
+  const routingGroups = createRoutingGroupStore({ database });
   const prepare = createTobModelOperations({
     registry,
     presets,
@@ -61,7 +64,18 @@ function fixture() {
   });
   const run = async (command: string, args: object = {}, guard = () => {}) =>
     (await prepare(command, args))!.run(guard);
-  return { registry, presets, rows, native, catalog, prepare, run, runtimeChanged };
+  return {
+    registry,
+    presets,
+    pinned,
+    rows,
+    native,
+    catalog,
+    prepare,
+    run,
+    runtimeChanged,
+    routingGroups,
+  };
 }
 const fullPlan = {
   orchestrator: alternate,
@@ -82,48 +96,62 @@ describe('Tob scoped model and runtime operations', () => {
     expect(await f.run('model-catalog')).toEqual({
       models: [],
       default: route,
-      defaultRevision: 0,
+      defaultRevision: 1,
     });
     expect(await f.prepare('unhandled', {})).toBeUndefined();
     await expect(f.run('settings', { ns: 'credentials' })).rejects.toMatchObject({
       code: 'unsupported-setting',
     });
   });
-  it('discovers models and configures an unset native default using its real revision', async () => {
+  it('reads the pinned preset independently of the legacy settings', async () => {
     const f = fixture();
     f.rows[1]!.value = {};
-    expect(await f.run('model-catalog')).toEqual({ models: [], defaultRevision: 0 });
-    expect(await f.run('settings', { ns: 'agent-default-model' })).toMatchObject({
-      revision: 0,
-      value: {},
+    expect(await f.run('model-catalog')).toEqual({
+      models: [],
+      default: route,
+      defaultRevision: 1,
     });
-    expect(await f.run('home-model-set', { route, expectedRevision: 0 })).toEqual({
+    await expect(f.run('settings', { ns: 'agent-default-model' })).rejects.toMatchObject({
+      code: 'unsupported-setting',
+    });
+    expect(await f.run('home-model-set', { route, expectedRevision: 1 })).toEqual({
       route,
-      revision: 1,
+      revision: 2,
     });
   });
 
-  it('keeps Bot overrides while changing the native Host default with its revision', async () => {
+  it('keeps Bot overrides while changing the Default preset with its revision', async () => {
     const f = fixture();
     await f.run('model-plan-set', { slug: 'one', expectedRevision: 0, ...fullPlan });
     const original = f.registry.get('one')!.modelPlan;
     const operation = (await f.prepare('home-model-set', {
       route: alternate,
-      expectedRevision: 0,
+      expectedRevision: 1,
     }))!;
     expect(operation.proposal).toMatchObject({
-      target: 'agent-default-model',
-      previousValue: route,
-      patch: alternate,
-      expectedRevision: 0,
+      target: f.pinned.id,
+      previousValue: f.pinned,
+      patch: { orchestrator: alternate },
+      expectedRevision: 1,
     });
     expect(Object.isFrozen(operation.proposal!.patch)).toBe(true);
-    expect(await operation.run(() => {})).toEqual({ route: alternate, revision: 1 });
+    expect(await operation.run(() => {})).toEqual({ route: alternate, revision: 2 });
     expect(f.registry.get('one')!.modelPlan).toEqual(original);
     expect(f.registry.get('two')!.modelPlan).toBeUndefined();
-    await f.run('home-model-set', { route, expectedRevision: 1 });
+    await f.run('home-model-set', { route, expectedRevision: 2 });
     expect(f.rows[1]!.value).toEqual(route);
-    expect(f.native.replace).toHaveBeenCalledTimes(2);
+    expect(f.native.replace).not.toHaveBeenCalled();
+  });
+  it('stops following the default Routing Group when the Host default model is set', async () => {
+    const f = fixture();
+    const group = f.routingGroups.create({
+      name: 'Daily',
+      members: [{ kind: 'model', ...route }],
+    });
+    f.presets.setDefaultMain({ route, groupId: group.id, expectedRevision: 1 });
+    await f.run('home-model-set', { route: alternate, expectedRevision: 2 });
+    expect(f.presets.get(f.pinned.id)).toMatchObject({ revision: 3, orchestrator: alternate });
+    expect(f.presets.get(f.pinned.id)?.orchestratorGroupId).toBeUndefined();
   });
   it('rejects stale native settings before review and after review without overwriting', async () => {
     const f = fixture();
@@ -146,12 +174,14 @@ describe('Tob scoped model and runtime operations', () => {
       developerMode: true,
       showBotSessions: false,
       showApprovalReviewSessions: true,
+      nativeSessionAttention: false,
     };
     const previousValue = {
       assignmentConcurrencyLimit: 8,
       developerMode: false,
       showBotSessions: true,
       showApprovalReviewSessions: false,
+      nativeSessionAttention: true,
     };
     expect(
       await f.run('settings-set', {
@@ -179,7 +209,7 @@ describe('Tob scoped model and runtime operations', () => {
   });
   it('preserves owner CAS and reports late cancellation as an uncertain outcome', async () => {
     const f = fixture();
-    const args = { route: alternate, expectedRevision: 0 };
+    const args = { route: alternate, expectedRevision: 1 };
     const op = (await f.prepare('home-model-set', args))!;
     const guard = vi
       .fn()
@@ -188,12 +218,11 @@ describe('Tob scoped model and runtime operations', () => {
         throw new TobError('agent-context-expired');
       });
     await expect(op.run(guard)).rejects.toMatchObject({ code: 'setting-outcome-uncertain' });
-    expect(f.rows[1]!.value).toEqual(alternate);
+    expect(f.presets.get(f.pinned.id)).toMatchObject({ orchestrator: alternate, revision: 2 });
     const conflict = fixture();
-    vi.mocked(conflict.native.replace).mockRejectedValueOnce(
-      Object.assign(new Error('stale'), { code: 'SETTINGS_CONFLICT' }),
-    );
-    await expect(conflict.run('home-model-set', args)).rejects.toMatchObject({
+    const reviewed = (await conflict.prepare('home-model-set', args))!;
+    conflict.presets.setDefaultMain({ route, expectedRevision: 1 });
+    await expect(reviewed.run(() => {})).rejects.toMatchObject({
       code: 'stale-setting',
     });
   });
@@ -236,7 +265,7 @@ describe('Tob scoped model and runtime operations', () => {
   it('creates and updates presets and refuses apply when either target changed', async () => {
     const f = fixture();
     await f.run('model-preset-create', { name: 'Fast', ...fullPlan });
-    const preset = f.presets.list()[0]!;
+    const preset = f.presets.list().find(({ name }) => name === 'Fast')!;
     const args = {
       slug: 'one',
       presetId: preset.id,
@@ -261,6 +290,46 @@ describe('Tob scoped model and runtime operations', () => {
       f.prepare('model-preset-apply', { ...args, expectedPresetRevision: 2 }),
     ).rejects.toMatchObject({ code: 'stale-setting' });
   });
+
+  it('applies Default following main and a preset with only a Routing Group for sub', async () => {
+    const f = fixture();
+    await f.run('model-preset-apply', {
+      slug: 'one',
+      presetId: f.pinned.id,
+      expectedRevision: 0,
+      expectedPresetRevision: f.pinned.revision,
+    });
+    expect(f.registry.get('one')!.modelPlan).toMatchObject({
+      sub: { default: { kind: 'model', ...route } },
+      assignmentDefault: route,
+    });
+
+    const group = f.routingGroups.create({
+      name: 'Daily',
+      members: [{ kind: 'model', ...route }],
+    });
+    const initial = f.presets.create({
+      name: 'Group only',
+      orchestrator: route,
+      assignmentDefault: route,
+    });
+    const choice = { kind: 'group', group: group.id } as const;
+    const preset = f.presets.setSub(initial.id, initial.revision, {
+      choices: [choice],
+      default: choice,
+    });
+    await f.run('model-preset-apply', {
+      slug: 'two',
+      presetId: preset.id,
+      expectedRevision: 0,
+      expectedPresetRevision: preset.revision,
+    });
+    expect(f.registry.get('two')!.modelPlan).toMatchObject({
+      sub: { choices: [choice], default: choice },
+      assignmentDefaultGroupId: group.id,
+    });
+  });
+
   it('validates Assignment effort choices and supports changing only Assignment models', async () => {
     const f = fixture();
     await f.run('model-plan-set', { slug: 'one', expectedRevision: 0, ...fullPlan });
@@ -286,7 +355,24 @@ describe('Tob scoped model and runtime operations', () => {
       }),
     ).rejects.toMatchObject({ code: 'invalid-input' });
     await expect(
-      f.prepare('home-model-set', { route: { ...route, apiKey: 'secret' }, expectedRevision: 0 }),
+      f.prepare('home-model-set', { route: { ...route, apiKey: 'secret' }, expectedRevision: 1 }),
     ).rejects.toMatchObject({ code: 'invalid-input' });
   });
+});
+
+it('keeps Owner Tob model reads and mutations scoped to its own Bots', async () => {
+  const f = fixture();
+  f.registry.create({
+    slug: 'foreign',
+    displayName: 'Foreign',
+    ownerHumanId: 'other-human',
+    model: 'private-model',
+  });
+  await expect(f.run('model-plan', { slug: 'foreign' })).rejects.toMatchObject({
+    code: 'permission-required',
+  });
+  await expect(
+    f.prepare('model-plan-inherit', { slug: 'foreign', expectedRevision: 0 }),
+  ).rejects.toMatchObject({ code: 'permission-required' });
+  expect(JSON.stringify(await f.run('list'))).not.toContain('foreign');
 });

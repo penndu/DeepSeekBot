@@ -1,3 +1,6 @@
+import { createBrowserUuid } from '@botharness/host-protocol/browser-uuid';
+import { Button } from './ds/button.js';
+import { Input } from './ds/input.js';
 import { PointerMenu } from './ds/pointer-menu.js';
 import { PanelEmptyState } from './ds/empty-state.js';
 import {
@@ -9,14 +12,7 @@ import {
   type MouseEvent,
   type ReactElement,
 } from 'react';
-import { Button, Input } from '@deepseek-ai/dsh-client-ui-primitives';
 
-import type {
-  MemoryGitGraph,
-  MemorySnapshot,
-  MemoryVersion,
-  MemoryWorkingChange,
-} from './bridge.js';
 import type { ChannelSidebarEntryProps } from './channel-sidebar.js';
 import { LoadingSkeleton } from './loading-skeleton.js';
 import {
@@ -30,10 +26,11 @@ import {
 import { MemoryWorkingGroups } from './memory-working-groups.js';
 import { MessagingHelp } from './messaging-help.js';
 import { memoryViewSnapshot, subscribeMemoryView } from './memory-view-prefs.js';
-import { useMountedResource } from './mounted-resource.js';
 
-import { cachedMemory, invalidateMemory, subscribeMemory } from './memory-read-cache.js';
+import { cachedMemory, invalidateMemory } from './memory-read-cache.js';
 import { MemoryLoadFeedback } from './memory-load-feedback.js';
+import { useMemoryReads } from './use-memory-reads.js';
+import { renderMemoryRestoreConfirm } from './memory-restore-confirm.js';
 
 export function MemoryEntry(
   props: ChannelSidebarEntryProps & { showFiles?: boolean },
@@ -53,9 +50,6 @@ function MemoryEntryForScope({
   refreshRevision,
   showFiles = true,
 }: ChannelSidebarEntryProps & { showFiles?: boolean }): ReactElement {
-  const cache = cachedMemory(actions, channelId);
-  const initialPath = cache.snapshot?.files[0];
-  const [refresh, setRefresh] = useState(0);
   const [openBranch, setOpenBranch] = useState<string>();
   const [branchRequest, setBranchRequest] = useState<string>();
   const [commitMenu, setCommitMenu] = useState<{
@@ -64,8 +58,14 @@ function MemoryEntryForScope({
     y: number;
     returnFocus: HTMLElement;
   }>();
-  const [continueForm, setContinueForm] = useState<{ sha: string; branch: string }>();
-  const [restoreForm, setRestoreForm] = useState<{ sha: string; name: string }>();
+  const [continueForm, setContinueForm] = useState<{
+    sha: string;
+    branch: string;
+  }>();
+  const [restoreForm, setRestoreForm] = useState<{
+    sha: string;
+    name: string;
+  }>();
   const [nameForm, setNameForm] = useState<{ sha: string; name: string }>();
   const [restored, setRestored] = useState<{
     sha: string;
@@ -73,271 +73,48 @@ function MemoryEntryForScope({
     version: string | null;
   }>();
   const view = useSyncExternalStore(subscribeMemoryView, memoryViewSnapshot, memoryViewSnapshot);
-  const invalidated = useSyncExternalStore(
-    (listener) => subscribeMemory(cache, listener),
-    () => cache.revision,
-    () => cache.revision,
-  );
-  const [versions, setVersions] = useState<MemoryVersion[]>();
-  const [versionsError, setVersionsError] = useState<string>();
   const [openVersion, setOpenVersion] = useState<string>();
-  const versionsMount = useMountedResource<HTMLDivElement>(() => {
-    let active = true;
-    void actions.memoryVersions(channelId).then(
-      (next) => {
-        if (!active) return;
-        setVersions(next);
-        setVersionsError(undefined);
-      },
-      (failure: unknown) => {
-        if (active) setVersionsError(failure instanceof Error ? failure.message : String(failure));
-      },
-    );
-    return () => {
-      active = false;
-    };
-  }, [actions, channelId, refresh, refreshRevision]);
   const commitMenuAnchor = useRef<HTMLSpanElement>(null);
-  const [snapshot, setSnapshot] = useState<MemorySnapshot | undefined>(cache.snapshot);
-  const [graph, setGraph] = useState<MemoryGitGraph | undefined>(cache.graph);
-  const [working, setWorking] = useState<MemoryWorkingChange[]>(cache.working ?? []);
-  const [workingLoaded, setWorkingLoaded] = useState(cache.working !== undefined);
-  const [workingError, setWorkingError] = useState<string | undefined>(cache.workingError);
-  const [workingPending, setWorkingPending] = useState(false);
-  const [graphPending, setGraphPending] = useState(false);
-  const [snapshotPending, setSnapshotPending] = useState(false);
-  const memoryRequestGeneration = useRef(0);
-  const [loadingMore, setLoadingMore] = useState(false);
-  const [path, setPath] = useState<string | undefined>(initialPath);
-  const [file, setFile] = useState<
-    | {
-        path: string;
-        body: string;
-        head: string;
-        binary?: boolean;
-      }
-    | undefined
-  >(initialPath === undefined ? undefined : cache.files.get(initialPath));
-  const [draft, setDraft] = useState(
-    initialPath === undefined ? '' : (cache.files.get(initialPath)?.body ?? ''),
-  );
-  const draftState = useRef({
-    path: initialPath,
-    body: initialPath === undefined ? '' : (cache.files.get(initialPath)?.body ?? ''),
-    value: initialPath === undefined ? '' : (cache.files.get(initialPath)?.body ?? ''),
-    version: 0,
-  });
   const [busy, setBusy] = useState(false);
   const [confirmRepair, setConfirmRepair] = useState(false);
   const [repairArchive, setRepairArchive] = useState<string>();
-  const [error, setError] = useState<string>();
-  const [snapshotError, setSnapshotError] = useState<string | undefined>(cache.snapshotError);
-  const [graphError, setGraphError] = useState<string | undefined>(cache.graphError);
+  const {
+    cache,
+    setRefresh,
+    versions,
+    versionsError,
+    versionsMount,
+    snapshot,
+    setSnapshot,
+    graph,
+    setGraph,
+    working,
+    setWorking,
+    workingLoaded,
+    setWorkingLoaded,
+    workingError,
+    workingPending,
+    graphPending,
+    snapshotPending,
+    memoryRequestGeneration,
+    loadingMore,
+    path,
+    setPath,
+    file,
+    setFile,
+    draft,
+    setDraft,
+    draftState,
+    error,
+    setError,
+    snapshotError,
+    graphError,
+    graphMount,
+    workingMount,
+    fileMount,
+    loadMore,
+  } = useMemoryReads({ actions, channelId, refreshRevision, conversationRevision, showFiles });
   const lanes = layoutMemoryGitLanes(graph?.commits ?? []);
-
-  const graphMount = useMountedResource<HTMLDivElement>(() => {
-    let active = true;
-    const requestGeneration = memoryRequestGeneration.current;
-    let graphTimer: ReturnType<typeof setTimeout> | undefined;
-    let graphInFlight = false;
-    setError(undefined);
-    const loadGraph = (): void => {
-      if (!active || requestGeneration !== memoryRequestGeneration.current || graphInFlight) return;
-      if (document.visibilityState === 'hidden') {
-        graphTimer = setTimeout(loadGraph, 20_000);
-        return;
-      }
-      graphInFlight = true;
-      setGraphPending(true);
-      void actions
-        .memoryGitGraph(channelId, 0)
-        .then(
-          (next) => {
-            if (!active || requestGeneration !== memoryRequestGeneration.current) return;
-            const current = cache.graph;
-            const merged =
-              current?.head === next.head &&
-              current.currentBranch === next.currentBranch &&
-              current.commits.length > next.commits.length
-                ? { ...next, commits: current.commits, hasMore: current.hasMore }
-                : next;
-            cache.graph = merged;
-            setGraph(merged);
-            cache.graphError = undefined;
-            setGraphError(undefined);
-          },
-          (failure: unknown) => {
-            if (active && requestGeneration === memoryRequestGeneration.current) {
-              cache.graphError = failure instanceof Error ? failure.message : String(failure);
-              setGraphError(cache.graphError);
-            }
-          },
-        )
-        .finally(() => {
-          graphInFlight = false;
-          if (active && requestGeneration === memoryRequestGeneration.current)
-            setGraphPending(false);
-          if (active && !showFiles) graphTimer = setTimeout(loadGraph, 20_000);
-        });
-    };
-    if (!showFiles) {
-      loadGraph();
-      const onVisible = (): void => {
-        if (document.visibilityState !== 'visible') return;
-        clearTimeout(graphTimer);
-        loadGraph();
-      };
-      window.addEventListener('focus', onVisible);
-      document.addEventListener('visibilitychange', onVisible);
-      return () => {
-        active = false;
-        clearTimeout(graphTimer);
-        window.removeEventListener('focus', onVisible);
-        document.removeEventListener('visibilitychange', onVisible);
-      };
-    }
-    setSnapshotPending(true);
-    void actions
-      .memorySnapshot(channelId)
-      .then((next) => {
-        if (!active || requestGeneration !== memoryRequestGeneration.current) return;
-        cache.snapshot = next;
-        cache.snapshotError = undefined;
-        setSnapshotError(undefined);
-        setSnapshot(next);
-        setPath((current) =>
-          current !== undefined && next.files.includes(current) ? current : next.files[0],
-        );
-      })
-      .catch((failure: unknown) => {
-        if (active && requestGeneration === memoryRequestGeneration.current) {
-          cache.snapshotError = failure instanceof Error ? failure.message : String(failure);
-          setSnapshotError(cache.snapshotError);
-        }
-      })
-      .finally(() => {
-        if (active && requestGeneration === memoryRequestGeneration.current)
-          setSnapshotPending(false);
-        loadGraph();
-      });
-    return () => {
-      active = false;
-      clearTimeout(graphTimer);
-    };
-  }, [actions, channelId, refresh, refreshRevision, conversationRevision, showFiles, invalidated]);
-
-  const workingMount = useMountedResource<HTMLDivElement>(() => {
-    if (showFiles) return;
-    let active = true;
-    let timer: ReturnType<typeof setTimeout> | undefined;
-    let inFlight = false;
-    const load = (): void => {
-      if (!active || inFlight) return;
-      if (document.visibilityState === 'hidden') {
-        timer = setTimeout(load, 15_000);
-        return;
-      }
-      inFlight = true;
-      setWorkingPending(true);
-      void actions
-        .memoryWorkingChanges(channelId)
-        .then(
-          (next) => {
-            if (active) {
-              cache.working = next;
-              setWorking(next);
-              setWorkingLoaded(true);
-              cache.workingError = undefined;
-              setWorkingError(undefined);
-            }
-          },
-          (failure: unknown) => {
-            if (active) {
-              cache.workingError = failure instanceof Error ? failure.message : String(failure);
-              setWorkingError(cache.workingError);
-            }
-          },
-        )
-        .finally(() => {
-          inFlight = false;
-          if (active) setWorkingPending(false);
-          if (active) timer = setTimeout(load, 15_000);
-        });
-    };
-    const onVisible = (): void => {
-      if (document.visibilityState !== 'visible') return;
-      clearTimeout(timer);
-      load();
-    };
-    load();
-    window.addEventListener('focus', onVisible);
-    document.addEventListener('visibilitychange', onVisible);
-    return () => {
-      active = false;
-      clearTimeout(timer);
-      window.removeEventListener('focus', onVisible);
-      document.removeEventListener('visibilitychange', onVisible);
-    };
-  }, [actions, channelId, refresh, refreshRevision, conversationRevision, showFiles, invalidated]);
-
-  const fileMount = useMountedResource<HTMLDivElement>(() => {
-    let active = true;
-    const requestGeneration = memoryRequestGeneration.current;
-    const cachedFile = path === undefined ? undefined : cache.files.get(path);
-    if (draftState.current.path !== path) {
-      const body = cachedFile?.body ?? '';
-      draftState.current = { path, body, value: body, version: draftState.current.version + 1 };
-      setFile(cachedFile);
-      setDraft(body);
-    }
-    const requestVersion = draftState.current.version;
-    if (showFiles && path !== undefined) {
-      void actions
-        .memoryFile(channelId, path)
-        .then((next) => {
-          if (!active || requestGeneration !== memoryRequestGeneration.current) return;
-          if (next !== undefined) {
-            cache.files.delete(path);
-            cache.files.set(path, next);
-            if (cache.files.size > 20) cache.files.delete(cache.files.keys().next().value!);
-          }
-          setFile(next);
-          const preserveDraft =
-            draftState.current.version !== requestVersion ||
-            draftState.current.value !== draftState.current.body;
-          draftState.current.body = next?.body ?? '';
-          if (!preserveDraft) {
-            draftState.current.value = next?.body ?? '';
-            setDraft(next?.body ?? '');
-          }
-        })
-        .catch((failure: unknown) => {
-          if (active && requestGeneration === memoryRequestGeneration.current)
-            setError(failure instanceof Error ? failure.message : String(failure));
-        });
-    }
-    return () => {
-      active = false;
-    };
-  }, [actions, channelId, path, refresh, showFiles]);
-
-  const loadMore = async (): Promise<void> => {
-    if (graph === undefined || !graph.hasMore || loadingMore) return;
-    const requestGeneration = memoryRequestGeneration.current;
-    setLoadingMore(true);
-    try {
-      const next = await actions.memoryGitGraph(channelId, graph.commits.length);
-      if (requestGeneration !== memoryRequestGeneration.current) return;
-      const merged = { ...next, commits: [...graph.commits, ...next.commits] };
-      cache.graph = merged;
-      setGraph(merged);
-    } catch (failure) {
-      if (requestGeneration === memoryRequestGeneration.current)
-        setError(failure instanceof Error ? failure.message : String(failure));
-    } finally {
-      setLoadingMore(false);
-    }
-  };
 
   const requestBranchSwitch = async (target: string): Promise<void> => {
     if (graph === undefined || target === graph.currentBranch || busy) return;
@@ -407,7 +184,11 @@ function MemoryEntryForScope({
     setBusy(true);
     setError(undefined);
     try {
-      await actions.memoryNameVersion({ channelId, sha: nameForm.sha, name: nameForm.name.trim() });
+      await actions.memoryNameVersion({
+        channelId,
+        sha: nameForm.sha,
+        name: nameForm.name.trim(),
+      });
       setNameForm(undefined);
       forgetMemory();
     } catch (failure) {
@@ -431,43 +212,8 @@ function MemoryEntryForScope({
     }
   };
 
-  const restoreConfirm = (sha: string, dirty: boolean): ReactElement => (
-    <div className="bh-memory-restore-confirm" role="group">
-      <p className="bh-memory-restore-title">
-        {t('memory.restoreCommit.title')}
-        <MessagingHelp
-          title={t('memory.restoreCommit.title')}
-          text={`${t('memory.restoreCommit.confirm')}${
-            dirty ? t('memory.restoreCommit.confirmDirty') : t('memory.restoreCommit.confirmClean')
-          }`}
-          t={t}
-        />
-      </p>
-      <label className="bh-memory-restore-note">
-        <span>{t('memory.restoreCommit.name')}</span>
-        <Input
-          value={restoreForm?.name ?? ''}
-          maxLength={60}
-          placeholder={t('memory.version.placeholder')}
-          disabled={busy}
-          onChange={(event) => setRestoreForm({ sha: sha, name: event.target.value })}
-          onKeyDown={(event) => {
-            if (event.key === 'Enter') void restoreCommit();
-          }}
-        />
-      </label>
-      <Button variant="primary" size="sm" disabled={busy} onClick={() => void restoreCommit()}>
-        {busy
-          ? t('memory.restoreCommit.loading')
-          : dirty
-            ? t('memory.restoreCommit.submitDirty')
-            : t('memory.restoreCommit.submit')}
-      </Button>
-      <Button variant="ghost" size="sm" disabled={busy} onClick={() => setRestoreForm(undefined)}>
-        {t('common.cancel')}
-      </Button>
-    </div>
-  );
+  const restoreConfirm = (sha: string, dirty: boolean): ReactElement =>
+    renderMemoryRestoreConfirm({ sha, dirty, t, restoreForm, busy, setRestoreForm, restoreCommit });
 
   const restoreCommit = async (): Promise<void> => {
     if (restoreForm === undefined || graph === undefined || busy) return;
@@ -478,7 +224,7 @@ function MemoryEntryForScope({
         channelId,
         sha: restoreForm.sha,
         expectedHead: graph.head,
-        restoreId: crypto.randomUUID(),
+        restoreId: createBrowserUuid(),
         ...(restoreForm.name.trim() === '' ? {} : { name: restoreForm.name.trim() }),
       });
       setRestored({
@@ -506,7 +252,7 @@ function MemoryEntryForScope({
         path: file.path,
         body: draft,
         expectedHead: file.head,
-        editId: crypto.randomUUID(),
+        editId: createBrowserUuid(),
       });
       memoryRequestGeneration.current += 1;
       const savedFile = { ...file, body: draft, head: commit.sha };
@@ -535,7 +281,7 @@ function MemoryEntryForScope({
       const result = await actions.memoryRepair({
         channelId,
         expectedHead: snapshot.head,
-        repairId: crypto.randomUUID(),
+        repairId: createBrowserUuid(),
       });
       memoryRequestGeneration.current += 1;
       invalidateMemory(cache);
@@ -701,18 +447,26 @@ function MemoryEntryForScope({
             )}
             {restored === undefined ? null : (
               <div className="bh-note bh-memory-restore-done" role="status">
-                {t('memory.restoreCommit.done', { sha: restored.sha.slice(0, 7) })}
+                {t('memory.restoreCommit.done', {
+                  sha: restored.sha.slice(0, 7),
+                })}
                 {restored.backup === null && restored.version === null ? null : (
                   <MessagingHelp
-                    title={t('memory.restoreCommit.done', { sha: restored.sha.slice(0, 7) })}
+                    title={t('memory.restoreCommit.done', {
+                      sha: restored.sha.slice(0, 7),
+                    })}
                     text={`${
                       restored.backup === null
                         ? ''
-                        : t('memory.restoreCommit.backedUp', { sha: restored.backup.slice(0, 7) })
+                        : t('memory.restoreCommit.backedUp', {
+                            sha: restored.backup.slice(0, 7),
+                          })
                     }${
                       restored.version === null
                         ? ''
-                        : t('memory.restoreCommit.named', { name: restored.version })
+                        : t('memory.restoreCommit.named', {
+                            name: restored.version,
+                          })
                     }`.trim()}
                     t={t}
                   />
@@ -729,7 +483,12 @@ function MemoryEntryForScope({
                   items={[
                     ...(commitMenu.sha === graph.head
                       ? []
-                      : [{ id: 'restore', label: t('memory.restoreCommit.menu') }]),
+                      : [
+                          {
+                            id: 'restore',
+                            label: t('memory.restoreCommit.menu'),
+                          },
+                        ]),
                     { id: 'name', label: t('memory.version.action') },
                     { id: 'continue', label: t('memory.continueHere') },
                   ]}
@@ -890,7 +649,12 @@ function MemoryEntryForScope({
                                     variant="outline"
                                     size="sm"
                                     disabled={busy}
-                                    onClick={() => setRestoreForm({ sha: version.sha, name: '' })}
+                                    onClick={() =>
+                                      setRestoreForm({
+                                        sha: version.sha,
+                                        name: '',
+                                      })
+                                    }
                                   >
                                     {t('memory.versions.restore')}
                                   </Button>
@@ -1081,7 +845,10 @@ function MemoryEntryForScope({
                                     placeholder={t('memory.version.placeholder')}
                                     disabled={busy}
                                     onChange={(event) =>
-                                      setNameForm({ sha: commit.sha, name: event.target.value })
+                                      setNameForm({
+                                        sha: commit.sha,
+                                        name: event.target.value,
+                                      })
                                     }
                                   />
                                 </label>
@@ -1128,7 +895,10 @@ function MemoryEntryForScope({
                                       onClick={() => {
                                         setContinueForm(undefined);
                                         setNameForm(undefined);
-                                        setRestoreForm({ sha: commit.sha, name: '' });
+                                        setRestoreForm({
+                                          sha: commit.sha,
+                                          name: '',
+                                        });
                                       }}
                                     >
                                       {t('memory.restoreCommit.action')}
@@ -1140,7 +910,10 @@ function MemoryEntryForScope({
                                     disabled={busy}
                                     onClick={() => {
                                       setRestoreForm(undefined);
-                                      setNameForm({ sha: commit.sha, name: '' });
+                                      setNameForm({
+                                        sha: commit.sha,
+                                        name: '',
+                                      });
                                     }}
                                   >
                                     {t('memory.version.action')}

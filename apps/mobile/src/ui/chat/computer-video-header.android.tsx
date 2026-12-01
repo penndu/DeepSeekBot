@@ -4,7 +4,8 @@ import { View } from 'react-native';
 
 import type { LocalVideoClientState } from '../../../../../packages/computer/src/local-video-client';
 import { useHostLook } from '../../host/native-host-look';
-import { shownHostName } from '../design/host-look';
+import { shownHostName } from '@botharness/host-client/ui/design/host-look';
+import { hostTheme } from '../design/material-tokens';
 import { useDesignTheme } from '../design/theme';
 import { radius, space } from '../design/tokens';
 import { SystemSymbol } from '../primitives/system-symbol';
@@ -53,12 +54,7 @@ export function ComputerVideoHeader({
         gap: space.x3,
       }}
     >
-      <Host
-        matchContents
-        colorScheme={theme.scheme}
-        seedColor={theme.color.accent}
-        ignoreSafeAreaKeyboardInsets
-      >
+      <Host matchContents {...hostTheme(theme)} ignoreSafeAreaKeyboardInsets>
         <FilledTonalIconButton
           onClick={onExit}
           colors={{
@@ -93,10 +89,10 @@ export function ComputerVideoHeader({
       >
         <SystemSymbol
           name={{ ios: 'desktopcomputer', android: 'computer' }}
-          size={theme.type.body.line}
+          size={theme.type.body.line * theme.fontScale}
           color={theme.color.fg}
         />
-        <Text strong numberOfLines={1} style={{ flexShrink: 1 }}>
+        <Text strong numberOfLines={theme.largeText ? undefined : 1} style={{ flexShrink: 1 }}>
           {name}
         </Text>
         <View
@@ -109,7 +105,7 @@ export function ComputerVideoHeader({
         />
         <SystemSymbol
           name={symbol[controller]}
-          size={theme.type.body.line}
+          size={theme.type.body.line * theme.fontScale}
           color={theme.color.fg}
         />
       </View>

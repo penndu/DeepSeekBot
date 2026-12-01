@@ -1,9 +1,11 @@
-import type { RosterSection } from '../../host/client';
+import type { RosterSection } from '@botharness/host-client/client';
 import type { DeletionTarget } from '../../host/deletion';
 import type { ItemMenuAction } from '../primitives/item-menu';
 import { t } from '../strings';
 import {
+  conversationActionGlyph,
   conversationActions,
+  conversationActionSymbol,
   conversationChannelId,
   type ConversationActionKey,
 } from './conversation-actions';
@@ -14,6 +16,7 @@ export function conversationMenu(
   options: {
     pinned: boolean;
     hostMuted: boolean;
+    canDisband: boolean;
     sections: readonly RosterSection[];
     onAction(key: ConversationActionKey): void;
     onMove(sectionId: string | null): void;
@@ -22,17 +25,8 @@ export function conversationMenu(
 ): ItemMenuAction[] {
   const actions: ItemMenuAction[] = conversationActions(conversation, options).map((action) => ({
     ...action,
-    icon:
-      action.key === 'section'
-        ? 'folder'
-        : action.key === 'read'
-          ? 'checkmark'
-          : action.key === 'pin' || action.key === 'unpin'
-            ? 'pin'
-            : action.key === 'mute'
-              ? 'bell.slash'
-              : 'bell',
-    glyph: action.key === 'section' ? 'folder' : action.key === 'read' ? 'check' : action.key,
+    icon: conversationActionSymbol(action.key),
+    glyph: conversationActionGlyph(action.key),
     run: () => options.onAction(action.key),
   }));
   if (conversationChannelId(conversation)) {
@@ -42,6 +36,7 @@ export function conversationMenu(
         glyph: 'folder' as const,
         icon: 'folder' as const,
         label: `${t.deletion.move}: ${section.name}`,
+        section: { id: section.id, name: section.name },
         run: () => options.onMove(section.id),
       })),
     );
@@ -51,10 +46,13 @@ export function conversationMenu(
         glyph: 'folder',
         icon: 'folder',
         label: t.deletion.unsectioned,
+        section: { id: null, name: t.deletion.unsectioned },
         run: () => options.onMove(null),
       });
   }
-  if (conversation.kind === 'channel')
+  if (conversation.kind === 'channel' && conversation.person === true) return actions;
+  if (conversation.kind === 'channel') {
+    if (!options.canDisband) return actions;
     actions.push({
       key: 'delete',
       glyph: 'delete',
@@ -68,7 +66,7 @@ export function conversationMenu(
           name: conversation.channel.name,
         }),
     });
-  else if (!conversation.bot.tob)
+  } else if (!conversation.bot.tob)
     actions.push({
       key: 'delete',
       glyph: 'delete',

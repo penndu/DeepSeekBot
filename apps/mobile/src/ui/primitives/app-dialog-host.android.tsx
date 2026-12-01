@@ -2,7 +2,6 @@ import {
   AlertDialog,
   Box,
   Column,
-  DropdownMenu,
   Host,
   ListItem,
   RNHostView,
@@ -21,12 +20,46 @@ import {
 import { useSyncExternalStore } from 'react';
 import { Platform, StyleSheet } from 'react-native';
 
+import { hostTheme } from '../design/material-tokens';
 import { useDesignTheme } from '../design/theme';
 import { useStrings } from '../strings';
 import { appDialogs, type DialogAction } from './dialog-state';
 import { materialMenu, space } from '../design/tokens';
-import { MaterialMenuGroup } from './material-menu.android';
+import { MaterialMenu, MaterialMenuGroup, type MaterialMenuItem } from './material-menu.android';
 import { MenuIcon } from './menu-icon';
+
+export function menuGroups<T extends { action: DialogAction }>(choices: readonly T[]): T[][] {
+  const keyOf = ({ action }: T) =>
+    action.style === 'destructive' ? Infinity : (action.group ?? 0);
+  const keys = [...new Set(choices.map(keyOf))].sort((a, b) => a - b);
+  return keys.map((key) => choices.filter((choice) => keyOf(choice) === key));
+}
+
+export function menuItems<T extends { action: DialogAction }>(
+  choices: readonly T[],
+  item: (choice: T) => MaterialMenuItem,
+  parentIcon: (icon: NonNullable<DialogAction['submenu']>['icon']) => MaterialMenuItem['icon'],
+): MaterialMenuItem[] {
+  const seen = new Set<string>();
+  return choices.flatMap((choice) => {
+    const { submenu } = choice.action;
+    if (submenu === undefined) return [item(choice)];
+    if (seen.has(submenu.key)) return [];
+    seen.add(submenu.key);
+    return [
+      {
+        key: submenu.key,
+        label: submenu.text,
+        icon: parentIcon(submenu.icon),
+        testID: `menu-${submenu.key}`,
+        onPress() {},
+        submenu: choices
+          .filter(({ action }) => action.submenu?.key === submenu.key)
+          .map((child) => item(child)),
+      },
+    ];
+  });
+}
 
 export function AppDialogHost() {
   const t = useStrings();
@@ -56,30 +89,39 @@ export function AppDialogHost() {
         void appDialogs.choose(index, shown.id);
       }}
     >
-      <Text>{shown.busy === index ? `${action.text}…` : action.text}</Text>
+      <Text style={{ typography: 'labelLarge' }}>
+        {shown.busy === index ? `${action.text}…` : action.text}
+      </Text>
     </TextButton>
   );
-  const groups = [false, true].map((destructive) => {
-    const group = choices.filter(({ action }) => (action.style === 'destructive') === destructive);
-    return group.length === 0 ? null : (
+  const groups = menuGroups(choices).map((group) => {
+    const destructive = group[0]?.action.style === 'destructive';
+    return (
       <MaterialMenuGroup
-        key={String(destructive)}
-        items={group.map(({ action, index }) => ({
-          key: String(index),
-          label: shown.busy === index ? `${action.text}…` : action.text,
-          disabled: !idle,
-          destructive,
-          icon: (
-            <MenuIcon
-              icon={action.icon ?? 'settings'}
-              color={destructive ? theme.color.danger : theme.color.muted}
-              size={materialMenu.iconSize}
-            />
+        key={String(group[0]?.index)}
+        items={menuItems(
+          group,
+          ({ action, index }) => ({
+            key: String(index),
+            ...(action.selected === undefined ? {} : { selected: action.selected }),
+            label: shown.busy === index ? `${action.text}…` : action.text,
+            disabled: !idle,
+            destructive,
+            icon: (
+              <MenuIcon
+                icon={action.icon ?? 'settings'}
+                color={destructive ? theme.color.danger : theme.color.muted}
+                size={materialMenu.iconSize}
+              />
+            ),
+            onPress: () => {
+              void appDialogs.choose(index, shown.id);
+            },
+          }),
+          (icon) => (
+            <MenuIcon icon={icon} color={theme.color.muted} size={materialMenu.iconSize} />
           ),
-          onPress: () => {
-            void appDialogs.choose(index, shown.id);
-          },
-        }))}
+        )}
       />
     );
   });
@@ -95,8 +137,7 @@ export function AppDialogHost() {
     return (
       <Host
         key={shown.id}
-        colorScheme={theme.scheme}
-        seedColor={theme.color.accent}
+        {...hostTheme(theme)}
         pointerEvents="none"
         style={{
           position: 'absolute',
@@ -106,34 +147,31 @@ export function AppDialogHost() {
           height: 1,
         }}
       >
-        <DropdownMenu
+        <MaterialMenu
           expanded
           onDismissRequest={dismiss}
-          color="transparent"
-          shadowElevation={0}
           properties={{ dismissOnBackPress: idle, dismissOnClickOutside: idle }}
+          trigger={
+            <>
+              <Box modifiers={[fillMaxSize()]} />
+            </>
+          }
         >
-          <DropdownMenu.Trigger>
-            <Box modifiers={[fillMaxSize()]} />
-          </DropdownMenu.Trigger>
-          <DropdownMenu.Items>
-            <Column
-              verticalArrangement={{ spacedBy: materialMenu.groupGap }}
-              modifiers={[width(materialMenu.width), testID('action-menu-anchored')]}
-            >
-              {groups}
-              {failure}
-            </Column>
-          </DropdownMenu.Items>
-        </DropdownMenu>
+          <Column
+            verticalArrangement={{ spacedBy: materialMenu.groupGap }}
+            modifiers={[width(materialMenu.width), testID('action-menu-anchored')]}
+          >
+            {groups}
+            {failure}
+          </Column>
+        </MaterialMenu>
       </Host>
     );
   if (menu)
     return (
       <Host
         key={shown.id}
-        colorScheme={theme.scheme}
-        seedColor={theme.color.accent}
+        {...hostTheme(theme)}
         pointerEvents="box-none"
         style={StyleSheet.absoluteFill}
       >
@@ -173,12 +211,14 @@ export function AppDialogHost() {
         </ModalBottomSheet>
       </Host>
     );
-  const single = choices[0];
+  const confirms = [
+    ...choices.filter(({ action }) => action.style !== 'destructive'),
+    ...choices.filter(({ action }) => action.style === 'destructive'),
+  ];
   return (
     <Host
       key={shown.id}
-      colorScheme={theme.scheme}
-      seedColor={theme.color.accent}
+      {...hostTheme(theme)}
       pointerEvents="box-none"
       style={StyleSheet.absoluteFill}
     >
@@ -187,25 +227,35 @@ export function AppDialogHost() {
         properties={{ dismissOnBackPress: idle, dismissOnClickOutside: idle }}
       >
         <AlertDialog.Title>
-          <Text>{shown.title}</Text>
+          <Text style={{ typography: 'headlineSmall' }}>{shown.title}</Text>
         </AlertDialog.Title>
         {shown.message === undefined && shown.error === undefined ? null : (
           <AlertDialog.Text>
             <Column>
-              {shown.message === undefined ? null : <Text>{shown.message}</Text>}
+              {shown.message === undefined ? null : (
+                <Text
+                  color={theme.color.muted}
+                  style={{ typography: 'bodyMedium', letterSpacing: 0 }}
+                >
+                  {shown.message}
+                </Text>
+              )}
               {shown.error === undefined ? null : (
-                <Text color={theme.color.danger}>{`${t.dialogFailed} ${shown.error}`}</Text>
+                <Text
+                  color={theme.color.danger}
+                  style={{ typography: 'bodyMedium', letterSpacing: 0 }}
+                >{`${t.dialogFailed} ${shown.error}`}</Text>
               )}
             </Column>
           </AlertDialog.Text>
         )}
-        {single === undefined ? null : (
-          <AlertDialog.ConfirmButton>{choiceButton(single)}</AlertDialog.ConfirmButton>
+        {confirms.length === 0 ? null : (
+          <AlertDialog.ConfirmButton>{confirms.map(choiceButton)}</AlertDialog.ConfirmButton>
         )}
         {cancel === undefined ? null : (
           <AlertDialog.DismissButton>
             <TextButton enabled={idle} onClick={dismiss}>
-              <Text>{cancel.text}</Text>
+              <Text style={{ typography: 'labelLarge' }}>{cancel.text}</Text>
             </TextButton>
           </AlertDialog.DismissButton>
         )}

@@ -1,7 +1,8 @@
 import { createServer, type IncomingMessage, type ServerResponse } from 'node:http';
 import { afterEach, describe, expect, it } from 'vitest';
 
-import { runBotCreateCli } from '../src/bots/bot-create-cli.js';
+import { runBotCreateCli } from '../src/cli/bot-create-cli.js';
+import { requestListener } from './async-listener.js';
 
 const servers: ReturnType<typeof createServer>[] = [];
 afterEach(async () => {
@@ -20,22 +21,26 @@ type Call = { method: string; args: unknown };
 
 async function host(answer: (call: Call) => unknown) {
   const calls: Call[] = [];
-  const server = createServer(async (req: IncomingMessage, res: ServerResponse) => {
-    const url = new URL(req.url!, 'http://localhost');
-    if (req.method === 'GET' && url.searchParams.has('token')) {
-      res.setHeader('set-cookie', 'authority=signed; HttpOnly');
-      res.writeHead(302, { location: '/' }).end();
-      return;
-    }
-    expect(req.headers.cookie).toBe('authority=signed');
-    const chunks: Buffer[] = [];
-    for await (const chunk of req) chunks.push(chunk);
-    const parsed = JSON.parse(Buffer.concat(chunks).toString());
-    const call = { method: parsed.method.replace('botharness/', ''), args: parsed.payload.args };
-    calls.push(call);
-    res.setHeader('content-type', 'application/json');
-    res.end(JSON.stringify({ type: 'server-response', rpcId: parsed.rpcId, result: answer(call) }));
-  });
+  const server = createServer(
+    requestListener(async (req: IncomingMessage, res: ServerResponse) => {
+      const url = new URL(req.url!, 'http://localhost');
+      if (req.method === 'GET' && url.searchParams.has('token')) {
+        res.setHeader('set-cookie', 'authority=signed; HttpOnly');
+        res.writeHead(302, { location: '/' }).end();
+        return;
+      }
+      expect(req.headers.cookie).toBe('authority=signed');
+      const chunks: Buffer[] = [];
+      for await (const chunk of req) chunks.push(chunk);
+      const parsed = JSON.parse(Buffer.concat(chunks).toString());
+      const call = { method: parsed.method.replace('botharness/', ''), args: parsed.payload.args };
+      calls.push(call);
+      res.setHeader('content-type', 'application/json');
+      res.end(
+        JSON.stringify({ type: 'server-response', rpcId: parsed.rpcId, result: answer(call) }),
+      );
+    }),
+  );
   servers.push(server);
   await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
   const address = server.address();

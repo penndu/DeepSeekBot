@@ -16,7 +16,7 @@ import {
   REFERENCE_SURFACES,
   type Rgb,
   type ThemeName,
-} from './bot-name-color.js';
+} from '@botharness/host-client/shared/bot-name-color';
 export {
   BUBBLE_SURFACES,
   BUBBLE_SEPARATION,
@@ -29,7 +29,7 @@ export {
   REFERENCE_SURFACES,
   type Rgb,
   type ThemeName,
-} from './bot-name-color.js';
+} from '@botharness/host-client/shared/bot-name-color';
 
 export const CHART_CONTRAST = 3;
 export const CHART_TONE_LEVELS = {
@@ -143,8 +143,8 @@ function scheduleSurfaceNotification(): void {
   });
 }
 
-const THEME_ROOT_ATTRIBUTES = new Set(['class', 'style']);
-const THEME_BODY_ATTRIBUTES = new Set(['data-ds-dark-theme']);
+const PAINT_ATTRIBUTES = ['class', 'style'];
+const THEME_ROOT_ATTRIBUTES = [...PAINT_ATTRIBUTES, 'data-bh-appearance', 'data-tobs-style'];
 const SCOPE_ATTRIBUTES = ['data-workspace-enabled', 'data-wallpaper-active'];
 
 function isStylesheet(node: Node): boolean {
@@ -156,8 +156,8 @@ function changesStyles(record: MutationRecord): boolean {
     const name = record.attributeName ?? '';
     if (SCOPE_ATTRIBUTES.includes(name)) return true;
     return record.target === document.documentElement
-      ? THEME_ROOT_ATTRIBUTES.has(name)
-      : THEME_BODY_ATTRIBUTES.has(name);
+      ? THEME_ROOT_ATTRIBUTES.includes(name)
+      : PAINT_ATTRIBUTES.includes(name);
   }
   if (record.type === 'characterData') return record.target.parentNode?.nodeName === 'STYLE';
   return (
@@ -188,8 +188,8 @@ function watchSurfaces(): void {
     }
   };
   watcher = new MutationObserver(changed);
-  watcher.observe(document.body, { attributes: true });
-  watcher.observe(document.documentElement, { attributes: true });
+  watcher.observe(document.body, { attributeFilter: PAINT_ATTRIBUTES });
+  watcher.observe(document.documentElement, { attributeFilter: THEME_ROOT_ATTRIBUTES });
   watcher.observe(document.head, {
     childList: true,
     subtree: true,
@@ -216,17 +216,23 @@ function subscribeSurface(listener: () => void): () => void {
   };
 }
 
+let lastSurface: { epoch: number; background: string } | undefined;
+
 export function useConversationSurface(): {
   background: string;
   probe(element: Element | null): void;
 } {
   const probe = useRef<Element | null>(null);
-  const snapshot = useCallback(
-    () =>
-      (probe.current?.isConnected ? renderedBackground(probe.current) : undefined) ??
-      REFERENCE_SURFACES[currentTheme()].background,
-    [],
-  );
+  const snapshot = useCallback(() => {
+    const measured = probe.current?.isConnected ? renderedBackground(probe.current) : undefined;
+    if (measured !== undefined) {
+      lastSurface = { epoch: surfaceEpoch, background: measured };
+      return measured;
+    }
+    return lastSurface?.epoch === surfaceEpoch
+      ? lastSurface.background
+      : REFERENCE_SURFACES[currentTheme()].background;
+  }, []);
   const background = useSyncExternalStore(subscribeSurface, snapshot, snapshot);
   const attach = useCallback((element: Element | null) => {
     probe.current = element;

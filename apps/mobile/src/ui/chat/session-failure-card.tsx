@@ -1,18 +1,21 @@
 import { useMemo, useSyncExternalStore } from 'react';
-import type { HostClient } from '../../host/client';
+import type { HostClient } from '@botharness/host-client/client';
 import {
   createFailureContinuation,
   createFailureMaintenance,
   type SessionFailure,
-} from '../../host/session-failure';
+} from '@botharness/host-client/session-failure';
 import {
   autoContinueSeconds,
   readSeconds,
   subscribeNever,
   subscribeSeconds,
-} from '../../../../../packages/client/src/shared/turn-continuation';
+} from '@botharness/host-client/shared/turn-continuation';
 import { Button } from '../primitives/button';
+import { useMemberEngines } from '../../host/member-permissions';
 import { t } from '../strings';
+import { ENGINE_MEMBER_UNISOLATED } from './member-engine-text';
+import { failureReason } from './failure-reason';
 import { ActionCard, CardButtons, CardNote, CardPreview, DetailRow } from './action-card';
 
 export function SessionFailureCard({
@@ -78,22 +81,19 @@ export function SessionFailureCard({
     unsaved: t.sessionRecovery.unsaved,
     unavailable: t.sessionRecovery.failed,
   };
+  const memberEngines = useMemberEngines(client);
   const refusal = failure.code === undefined ? undefined : t.sessionRecovery.refused[failure.code];
+  const refusalHint =
+    failure.code === ENGINE_MEMBER_UNISOLATED && memberEngines === 'owner'
+      ? t.sessionRecovery.memberEngineOwnerHint
+      : refusal?.[1];
   return (
     <ActionCard
       category={t.sessionRecovery.failed}
-      title={
-        refusal !== undefined
-          ? refusal[0]
-          : failure.code === 'CONTEXT_WINDOW_EXCEEDED'
-            ? t.sessionRecovery.contextFull
-            : failure.code === 'OUTPUT_TOKEN_LIMIT'
-              ? t.sessionRecovery.outputLimit
-              : t.sessionRecovery.details
-      }
+      title={failureReason(failure)}
       preview={
-        refusal?.[1] !== undefined ? (
-          <CardPreview text={refusal[1]} well={false} variant="body" />
+        refusalHint !== undefined ? (
+          <CardPreview text={refusalHint} well={false} variant="body" />
         ) : progress !== undefined && (progress.completedSteps > 0 || progress.lastTool) ? (
           <CardPreview
             text={[
@@ -111,6 +111,11 @@ export function SessionFailureCard({
       }
       details={<DetailRow label={t.sessionRecovery.details} value={failure.detail} />}
     >
+      {failure.repeated === undefined || failure.repeated < 2 ? null : (
+        <CardNote testID="session-failure-repeated">
+          {t.sessionRecovery.repeated(failure.repeated)}
+        </CardNote>
+      )}
       {seconds === undefined || failure.autoContinue === undefined ? null : (
         <CardNote variant="body" live>
           {t.sessionRecovery.autoContinue(
@@ -127,6 +132,7 @@ export function SessionFailureCard({
             symbol="refresh"
             tone="primary"
             busy={continued.pending === 'continue'}
+            variant="card-solid"
             testID="session-continue"
             disabled={busy}
             onPress={() => void continuation.continueTurn()}
@@ -137,6 +143,7 @@ export function SessionFailureCard({
             label={t.sessionRecovery.autoContinueCancel}
             symbol="x"
             busy={continued.pending === 'cancel'}
+            variant="card-solid"
             testID="session-auto-continue-cancel"
             disabled={busy}
             onPress={() => void continuation.cancelAuto()}
@@ -148,6 +155,7 @@ export function SessionFailureCard({
               label={t.sessionRecovery.compact}
               symbol="archive"
               busy={state.pending === 'compact'}
+              variant="card-solid"
               testID="session-compact"
               disabled={busy}
               onPress={() => void maintenance.run('compact')}
@@ -156,6 +164,7 @@ export function SessionFailureCard({
               label={t.sessionRecovery.newSession}
               symbol="plus"
               busy={state.pending === 'new-session'}
+              variant="card-solid"
               testID="session-new"
               disabled={busy}
               onPress={() => void maintenance.run('new-session')}

@@ -1,33 +1,39 @@
 import { randomUUID } from 'node:crypto';
-import {
-  closeSync,
-  copyFileSync,
-  existsSync,
-  fsyncSync,
-  mkdirSync,
-  openSync,
-  readFileSync,
-  renameSync,
-  rmSync,
-  statSync,
-} from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, rmSync, statSync } from 'node:fs';
 import { hostname } from 'node:os';
-import { dirname, join } from 'node:path';
+import { join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 
 import { atomicWriteFile } from '../fs/atomic-write.js';
-import { FOUNDATION_SCHEMA_GENERATION, FOUNDATION_SCHEMA_PLAN, type SchemaPlan } from './schema.js';
+import {
+  OperationalDatabaseError,
+  injectFault,
+  isThenable,
+  toOperationalError,
+} from './owner-errors.js';
+import {
+  assertPageIntegrity,
+  foreignKeyOrphans,
+  measureDatabaseCheck,
+  migrateInStaging,
+  readSchemaGeneration,
+  summarizeOrphans,
+  validateSchemaPlan,
+  verifyMigrationLedger,
+  type PageIntegrityCheck,
+} from './schema-preparation.js';
+import { FOUNDATION_SCHEMA_PLAN, type SchemaPlan } from './schema.js';
+
+export { OperationalDatabaseError } from './owner-errors.js';
 
 export const OPERATIONAL_DATABASE_FILENAME = 'botharness.db';
-
-const SCHEMA_TABLE = '_botharness_schema';
-const INTEGRITY_FINDINGS_SHOWN = 5;
 
 export type OperationalDatabaseMode = 'ready' | 'recovery' | 'closed';
 
 export type OperationalDatabaseErrorCode =
   | 'closed'
   | 'commit-failed'
+  | 'database-not-found'
   | 'integrity-failed'
   | 'lease-unavailable'
   | 'migration-failed'
@@ -56,16 +62,42 @@ export interface OperationalDatabaseFaultContext {
 export interface OperationalDatabaseErrorDetails {
   code: OperationalDatabaseErrorCode;
   message: string;
+  causes?: OperationalDatabaseCause[];
 }
 
-export class OperationalDatabaseError extends Error {
-  readonly code: OperationalDatabaseErrorCode;
+export interface OperationalDatabaseCause {
+  name: string;
+  message: string;
+  code?: string;
+  errcode?: number;
+  syscall?: string;
+}
 
-  constructor(code: OperationalDatabaseErrorCode, message: string, options?: ErrorOptions) {
-    super(message, options);
-    this.name = 'OperationalDatabaseError';
-    this.code = code;
-  }
+export interface OperationalDatabaseStartup {
+  instanceId: string;
+  pid: number;
+  stage:
+    | 'lease-open'
+    | 'lease-lock'
+    | 'lease-metadata'
+    | 'source-validation'
+    | 'staged-source-validation'
+    | 'migration'
+    | 'staged-validation'
+    | 'activation'
+    | 'active-validation'
+    | 'ready';
+  durationMs: number;
+  checks: OperationalDatabaseCheckTiming[];
+  targetGeneration: number;
+  migrationGeneration?: number;
+  observedWriter?: ProfileWriterLeaseMetadata;
+}
+
+export interface OperationalDatabaseCheckTiming {
+  stage: OperationalDatabaseStartup['stage'];
+  check: PageIntegrityCheck | 'foreign_key_check';
+  durationMs: number;
 }
 
 export interface ProfileWriterLeaseMetadata {
@@ -86,6 +118,7 @@ export interface OperationalDatabaseMetrics {
 
 export interface OperationalDatabaseDiagnostics {
   mode: OperationalDatabaseMode;
+  startup: OperationalDatabaseStartup;
   databasePath: string;
   generation?: number;
   recovery?: OperationalDatabaseErrorDetails;
@@ -121,6 +154,7 @@ export interface OperationalDatabaseOwnerOptions {
   instanceId?: string;
   faultInjector?: (context: OperationalDatabaseFaultContext) => void;
   onObserverError?: (error: unknown) => void;
+  onDiagnostic?: (snapshot: OperationalDatabaseDiagnostics) => void;
 }
 
 export interface OperationalDatabaseModulePort {
@@ -139,6 +173,9 @@ interface MutableMetrics {
 }
 
 interface InternalOwner {
+  startup: OperationalDatabaseStartup;
+  startedAt: number;
+  onDiagnostic?: (snapshot: OperationalDatabaseDiagnostics) => void;
   backupBarrier?: boolean;
   closeEffects: Set<() => void>;
   owner: OwnerImplementation;
@@ -192,6 +229,7 @@ class OwnerImplementation implements OperationalDatabaseOwner {
     const leaseHolder = readLeaseMetadata(internal.leaseMetadataPath);
     return {
       mode: this.mode,
+      startup: { ...internal.startup, checks: [...internal.startup.checks] },
       databasePath: this.databasePath,
       ...(this.generation === undefined ? {} : { generation: this.generation }),
       ...(this.recovery === undefined ? {} : { recovery: this.recovery }),
@@ -211,12 +249,12 @@ class OwnerImplementation implements OperationalDatabaseOwner {
     this.mode = 'closed';
     this.#listeners.clear();
     const internal = requireInternal(this);
-    let failure: unknown;
+    let failure: Error | undefined;
     const attempt = (operation: () => void): void => {
       try {
         operation();
       } catch (error) {
-        failure ??= error;
+        failure ??= error instanceof Error ? error : new Error(String(error), { cause: error });
       }
     };
 
@@ -234,6 +272,7 @@ class OwnerImplementation implements OperationalDatabaseOwner {
     if (metadata?.instanceId === internal.leaseMetadata.instanceId) {
       attempt(() => rmSync(internal.leaseMetadataPath, { force: true }));
     }
+    notifyDiagnostic(internal);
     if (failure !== undefined) throw failure;
   }
 }
@@ -253,6 +292,16 @@ export function mountOperationalDatabase(
     acquiredAt: now().toISOString(),
   };
   const internal: InternalOwner = {
+    startup: {
+      instanceId: leaseMetadata.instanceId,
+      pid: process.pid,
+      stage: 'lease-open',
+      durationMs: 0,
+      checks: [],
+      targetGeneration: (options.schemaPlan ?? FOUNDATION_SCHEMA_PLAN).targetGeneration,
+    },
+    startedAt: performance.now(),
+    ...(options.onDiagnostic === undefined ? {} : { onDiagnostic: options.onDiagnostic }),
     closeEffects: new Set(),
     owner,
     database: undefined,
@@ -270,14 +319,23 @@ export function mountOperationalDatabase(
     },
   };
   owners.set(owner, internal);
+  notifyDiagnostic(internal);
 
   try {
-    internal.lease = acquireWriterLease(rootDir, leaseMetadata, internal.leaseMetadataPath);
+    internal.lease = acquireWriterLease(
+      rootDir,
+      leaseMetadata,
+      internal.leaseMetadataPath,
+      internal,
+    );
   } catch (error) {
+    const observedWriter = readLeaseMetadata(internal.leaseMetadataPath);
+    if (observedWriter !== undefined) internal.startup.observedWriter = observedWriter;
     enterRecovery(
       owner,
-      toOperationalError('lease-unavailable', 'Profile writer lease is held', error),
+      toOperationalError('lease-unavailable', 'Could not acquire Profile writer lease', error),
     );
+    notifyDiagnostic(internal);
     return owner;
   }
 
@@ -288,10 +346,13 @@ export function mountOperationalDatabase(
     owner.generation = mounted.generation;
     owner.foreignKeyOrphans = summarizeOrphans(mounted.orphans);
     owner.mode = 'ready';
+    internal.startup.stage = 'ready';
     owner.recovery = undefined;
   } catch (error) {
     enterRecovery(owner, normalizeMountError(error));
   }
+
+  notifyDiagnostic(internal);
 
   return owner;
 }
@@ -452,10 +513,14 @@ export function withOperationalBackup<T>(
   }
 }
 
-export function validateOperationalSnapshot(path: string): number {
+export function validateOperationalSnapshot(
+  path: string,
+  check: PageIntegrityCheck = 'integrity_check',
+): number {
   const database = new DatabaseSync(path, { readOnly: true });
   try {
-    assertPageIntegrity(database);
+    database.exec('BEGIN');
+    assertPageIntegrity(database, check);
     return readSchemaGeneration(database);
   } finally {
     database.close();
@@ -473,10 +538,13 @@ function acquireWriterLease(
   rootDir: string,
   metadata: ProfileWriterLeaseMetadata,
   metadataPath: string,
+  internal: InternalOwner,
 ): DatabaseSync {
   const lease = new DatabaseSync(join(rootDir, 'botharness.writer-lock.db'), { timeout: 0 });
   try {
+    internal.startup.stage = 'lease-lock';
     lease.exec('PRAGMA busy_timeout = 0; BEGIN IMMEDIATE');
+    internal.startup.stage = 'lease-metadata';
     atomicWriteFile(metadataPath, `${JSON.stringify(metadata, null, 2)}\n`);
     return lease;
   } catch (error) {
@@ -490,24 +558,26 @@ function prepareDatabase(
   plan: SchemaPlan,
   internal: InternalOwner,
 ): { database: DatabaseSync; generation: number; orphans: Map<string, number> } {
+  internal.startup.stage = 'source-validation';
   validateSchemaPlan(plan);
 
   let sourceGeneration = 0;
-  let sourceOrphans = new Map<string, number>();
+  let orphans = new Map<string, number>();
+  let needsLedger = false;
+  let database: DatabaseSync | undefined;
   if (existsSync(databasePath)) {
-    let source: DatabaseSync | undefined;
     try {
-      source = openDatabase(databasePath);
-      assertPageIntegrity(source);
-      sourceOrphans = foreignKeyOrphans(source);
+      const source = openDatabase(databasePath);
+      database = source;
+      measureDatabaseCheck(internal.startup, 'quick_check', () =>
+        assertPageIntegrity(source, 'quick_check'),
+      );
+      orphans = measureDatabaseCheck(internal.startup, 'foreign_key_check', () =>
+        foreignKeyOrphans(source),
+      );
       sourceGeneration = readSchemaGeneration(source);
-      if (sourceGeneration > plan.targetGeneration) {
-        throw new OperationalDatabaseError(
-          'upgrade-required',
-          `Database generation ${sourceGeneration} is newer than supported generation ${plan.targetGeneration}`,
-        );
-      }
-      if (sourceGeneration < plan.targetGeneration) {
+      needsLedger = !verifyMigrationLedger(source, sourceGeneration, plan);
+      if (sourceGeneration < plan.targetGeneration || needsLedger) {
         const checkpoint = source.prepare('PRAGMA wal_checkpoint(TRUNCATE)').get() as
           | { busy?: number | bigint }
           | undefined;
@@ -517,190 +587,33 @@ function prepareDatabase(
             'Could not checkpoint the active database before staged migration',
           );
         }
+        closeDatabase(database);
+        database = undefined;
       }
     } catch (error) {
+      closeDatabase(database);
       if (error instanceof OperationalDatabaseError) throw error;
       throw toOperationalError('open-failed', 'Could not open operational database', error);
-    } finally {
-      closeDatabase(source);
     }
   }
 
-  if (sourceGeneration < plan.targetGeneration) {
-    migrateInStaging(databasePath, sourceGeneration, sourceOrphans, plan, internal);
+  if (sourceGeneration < plan.targetGeneration || needsLedger) {
+    orphans = migrateInStaging(databasePath, sourceGeneration, orphans, plan, internal, {
+      openDatabase,
+      closeDatabase,
+    });
   }
 
+  internal.startup.stage = 'active-validation';
   try {
-    const database = openDatabase(databasePath);
+    database ??= openDatabase(databasePath);
     configureActiveDatabase(database);
-    assertPageIntegrity(database);
-    const orphans = foreignKeyOrphans(database);
-    const generation = readSchemaGeneration(database);
-    if (generation !== plan.targetGeneration) {
-      closeDatabase(database);
-      throw new OperationalDatabaseError(
-        'migration-failed',
-        `Expected schema generation ${plan.targetGeneration}, found ${generation}`,
-      );
-    }
-    return { database, generation, orphans };
+    return { database, generation: plan.targetGeneration, orphans };
   } catch (error) {
+    closeDatabase(database);
     if (error instanceof OperationalDatabaseError) throw error;
     throw toOperationalError('open-failed', 'Could not mount operational database', error);
   }
-}
-
-function migrateInStaging(
-  databasePath: string,
-  sourceGeneration: number,
-  sourceOrphans: ReadonlyMap<string, number>,
-  plan: SchemaPlan,
-  internal: InternalOwner,
-): void {
-  const stagingPath = `${databasePath}.${internal.leaseMetadata.instanceId}.migrating`;
-  cleanupDatabaseFiles(stagingPath);
-  try {
-    if (existsSync(databasePath)) copyFileSync(databasePath, stagingPath);
-    injectFault(internal, 'after-staged-copy', stagingPath);
-
-    let staging: DatabaseSync | undefined;
-    try {
-      staging = openDatabase(stagingPath);
-
-      if (
-        plan.migrations.some(
-          (migration) =>
-            migration.generation > sourceGeneration && migration.rebuildsReferencedTables === true,
-        )
-      )
-        staging.exec('PRAGMA foreign_keys = OFF');
-      staging.exec('PRAGMA journal_mode = DELETE; BEGIN IMMEDIATE');
-      if (sourceGeneration === 0) bootstrapFoundation(staging);
-      for (const migration of plan.migrations) {
-        if (migration.generation <= sourceGeneration) continue;
-        const result = migration.migrate(staging);
-        if (isThenable(result)) {
-          void Promise.resolve(result).catch((error: unknown) => internal.onObserverError?.(error));
-          throw new Error(
-            `Schema migration ${migration.generation} returned a thenable; migrations must be synchronous`,
-          );
-        }
-        writeSchemaGeneration(staging, migration.generation);
-      }
-      staging.exec('COMMIT');
-    } catch (error) {
-      if (staging?.isTransaction === true) {
-        try {
-          staging.exec('ROLLBACK');
-        } catch {}
-      }
-      throw toOperationalError('migration-failed', 'Staged schema migration failed', error);
-    } finally {
-      closeDatabase(staging);
-    }
-
-    injectFault(internal, 'before-integrity-validation', stagingPath);
-    let validation: DatabaseSync | undefined;
-    try {
-      validation = openDatabase(stagingPath);
-      assertPageIntegrity(validation);
-      assertNoNewOrphans(foreignKeyOrphans(validation), sourceOrphans);
-      const generation = readSchemaGeneration(validation);
-      if (generation !== plan.targetGeneration) {
-        throw new Error(
-          `Staged database generation ${generation} does not match target ${plan.targetGeneration}`,
-        );
-      }
-    } catch (error) {
-      throw toOperationalError('integrity-failed', 'Staged database validation failed', error);
-    } finally {
-      closeDatabase(validation);
-    }
-
-    fsyncFile(stagingPath);
-    injectFault(internal, 'before-activation', stagingPath);
-    cleanupSidecars(databasePath);
-    renameSync(stagingPath, databasePath);
-    fsyncDirectory(dirname(databasePath));
-    injectFault(internal, 'after-activation', stagingPath);
-  } finally {
-    cleanupDatabaseFiles(stagingPath);
-  }
-}
-
-function bootstrapFoundation(database: DatabaseSync): void {
-  database.exec(`
-    CREATE TABLE ${SCHEMA_TABLE} (
-      singleton INTEGER PRIMARY KEY CHECK (singleton = 1),
-      generation INTEGER NOT NULL CHECK (generation >= ${FOUNDATION_SCHEMA_GENERATION})
-    ) STRICT;
-    INSERT INTO ${SCHEMA_TABLE} (singleton, generation)
-    VALUES (1, ${FOUNDATION_SCHEMA_GENERATION});
-  `);
-}
-
-function readSchemaGeneration(database: DatabaseSync): number {
-  const table = database
-    .prepare("SELECT 1 AS present FROM sqlite_master WHERE type = 'table' AND name = ?")
-    .get(SCHEMA_TABLE) as { present?: number } | undefined;
-  if (table?.present !== 1) return 0;
-  const row = database
-    .prepare(`SELECT generation FROM ${SCHEMA_TABLE} WHERE singleton = 1`)
-    .get() as { generation?: number | bigint } | undefined;
-  const generation = Number(row?.generation);
-  if (!Number.isSafeInteger(generation) || generation < FOUNDATION_SCHEMA_GENERATION) {
-    throw new OperationalDatabaseError('integrity-failed', 'Schema generation metadata is invalid');
-  }
-  return generation;
-}
-
-function writeSchemaGeneration(database: DatabaseSync, generation: number): void {
-  database.prepare(`UPDATE ${SCHEMA_TABLE} SET generation = ? WHERE singleton = 1`).run(generation);
-}
-
-function assertPageIntegrity(database: DatabaseSync): void {
-  const rows = database.prepare('PRAGMA integrity_check').all() as Array<Record<string, unknown>>;
-  const values = rows.flatMap((row) => Object.values(row)).map(String);
-  if (values.length !== 1 || values[0] !== 'ok') {
-    throw new OperationalDatabaseError(
-      'integrity-failed',
-      `SQLite integrity check failed: ${summarizeFindings(values)}`,
-    );
-  }
-}
-
-function foreignKeyOrphans(database: DatabaseSync): Map<string, number> {
-  const orphans = new Map<string, number>();
-  const rows = database.prepare('PRAGMA foreign_key_check').all() as Array<Record<string, unknown>>;
-  for (const row of rows) {
-    const edge = `${String(row.table)} -> ${String(row.parent)}`;
-    orphans.set(edge, (orphans.get(edge) ?? 0) + 1);
-  }
-  return orphans;
-}
-
-function assertNoNewOrphans(
-  orphans: ReadonlyMap<string, number>,
-  tolerated: ReadonlyMap<string, number>,
-): void {
-  const added = new Map([...orphans].filter(([edge, count]) => count > (tolerated.get(edge) ?? 0)));
-  if (added.size > 0) {
-    throw new OperationalDatabaseError(
-      'integrity-failed',
-      `SQLite foreign key check failed: ${summarizeOrphans(added)}`,
-    );
-  }
-}
-
-function summarizeOrphans(orphans: ReadonlyMap<string, number>): string | undefined {
-  if (orphans.size === 0) return undefined;
-  return summarizeFindings([...orphans].map(([edge, count]) => `${edge} x${count}`));
-}
-
-function summarizeFindings(findings: readonly string[]): string {
-  const shown = findings.slice(0, INTEGRITY_FINDINGS_SHOWN).join('; ');
-  const hidden = findings.length - INTEGRITY_FINDINGS_SHOWN;
-  return hidden > 0 ? `${shown}; +${hidden} more` : shown;
 }
 
 function openDatabase(path: string): DatabaseSync {
@@ -719,6 +632,10 @@ function configureActiveDatabase(database: DatabaseSync): void {
     PRAGMA foreign_keys = ON;
     PRAGMA busy_timeout = 0;
   `);
+}
+
+function closeDatabase(database: DatabaseSync | undefined): void {
+  if (database?.isOpen === true) database.close();
 }
 
 function readyDatabase(internal: InternalOwner): DatabaseSync {
@@ -747,7 +664,48 @@ function requireInternal(owner: OperationalDatabaseOwner): InternalOwner {
 
 function enterRecovery(owner: OwnerImplementation, error: OperationalDatabaseError): void {
   owner.mode = 'recovery';
-  owner.recovery = { code: error.code, message: error.message };
+  const causes = errorCauses(error.cause);
+  owner.recovery = {
+    code: error.code,
+    message: error.message,
+    ...(causes.length === 0 ? {} : { causes }),
+  };
+}
+
+function errorCauses(cause: unknown): OperationalDatabaseCause[] {
+  const causes: OperationalDatabaseCause[] = [];
+  const seen = new Set<unknown>();
+  while (cause instanceof Error && causes.length < 4 && !seen.has(cause)) {
+    seen.add(cause);
+    const entry: OperationalDatabaseCause = {
+      name: typeof cause.name === 'string' ? cause.name.slice(0, 80) : 'Error',
+      message: typeof cause.message === 'string' ? cause.message.slice(0, 600) : 'Unknown error',
+    };
+    if ('code' in cause && typeof cause.code === 'string') entry.code = cause.code.slice(0, 80);
+    if ('errcode' in cause && typeof cause.errcode === 'number' && Number.isFinite(cause.errcode))
+      entry.errcode = cause.errcode;
+    if ('syscall' in cause && typeof cause.syscall === 'string')
+      entry.syscall = cause.syscall.slice(0, 80);
+    causes.push(entry);
+    cause = cause.cause;
+  }
+  return causes;
+}
+
+function notifyDiagnostic(internal: InternalOwner): void {
+  internal.startup.durationMs = Math.round(performance.now() - internal.startedAt);
+  const observerFailed = (error: unknown): void => {
+    try {
+      void Promise.resolve(internal.onObserverError?.(error)).catch(() => {});
+    } catch {}
+  };
+  try {
+    void Promise.resolve(internal.onDiagnostic?.(internal.owner.diagnostics())).catch(
+      observerFailed,
+    );
+  } catch (error) {
+    observerFailed(error);
+  }
 }
 
 function enterRecoveryAndClose(internal: InternalOwner, error: OperationalDatabaseError): void {
@@ -761,36 +719,6 @@ function enterRecoveryAndClose(internal: InternalOwner, error: OperationalDataba
   }
 }
 
-function validateSchemaPlan(plan: SchemaPlan): void {
-  if (!Number.isSafeInteger(plan.targetGeneration) || plan.targetGeneration < 1) {
-    throw new OperationalDatabaseError(
-      'migration-failed',
-      `Invalid target schema generation ${plan.targetGeneration}`,
-    );
-  }
-  if (plan.migrations.length !== plan.targetGeneration - FOUNDATION_SCHEMA_GENERATION) {
-    throw new OperationalDatabaseError(
-      'migration-failed',
-      `Schema plan for generation ${plan.targetGeneration} is incomplete`,
-    );
-  }
-  for (let index = 0; index < plan.migrations.length; index += 1) {
-    const migration = plan.migrations[index];
-    const expected = FOUNDATION_SCHEMA_GENERATION + index + 1;
-    if (
-      migration === undefined ||
-      migration.generation !== expected ||
-      migration.module.trim().length === 0 ||
-      typeof migration.migrate !== 'function'
-    ) {
-      throw new OperationalDatabaseError(
-        'migration-failed',
-        `Schema plan must contain ordered generation ${expected}`,
-      );
-    }
-  }
-}
-
 function tryRollback(database: DatabaseSync): unknown | undefined {
   if (!database.isTransaction) return undefined;
   try {
@@ -801,75 +729,10 @@ function tryRollback(database: DatabaseSync): unknown | undefined {
   }
 }
 
-function isThenable(value: unknown): value is PromiseLike<unknown> {
-  if ((typeof value !== 'object' && typeof value !== 'function') || value === null) return false;
-  return typeof (value as { then?: unknown }).then === 'function';
-}
-
 function normalizeMountError(error: unknown): OperationalDatabaseError {
   return error instanceof OperationalDatabaseError
     ? error
     : toOperationalError('migration-failed', 'Operational database mount failed', error);
-}
-
-function toOperationalError(
-  code: OperationalDatabaseErrorCode,
-  message: string,
-  cause: unknown,
-): OperationalDatabaseError {
-  if (cause instanceof OperationalDatabaseError && cause.code === code) return cause;
-  return new OperationalDatabaseError(code, message, { cause });
-}
-
-function injectFault(
-  internal: InternalOwner,
-  stage: OperationalDatabaseFaultStage,
-  stagingPath?: string,
-): void {
-  internal.faultInjector?.({
-    stage,
-    activePath: internal.owner.databasePath,
-    ...(stagingPath === undefined ? {} : { stagingPath }),
-  });
-}
-
-function closeDatabase(database: DatabaseSync | undefined): void {
-  if (database?.isOpen === true) database.close();
-}
-
-function cleanupDatabaseFiles(path: string): void {
-  rmSync(path, { force: true });
-  cleanupSidecars(path);
-}
-
-function cleanupSidecars(path: string): void {
-  rmSync(`${path}-wal`, { force: true });
-  rmSync(`${path}-shm`, { force: true });
-}
-
-function fsyncFile(path: string): void {
-  const descriptor = openSync(path, 'r+');
-  try {
-    fsyncSync(descriptor);
-  } finally {
-    closeSync(descriptor);
-  }
-}
-
-function fsyncDirectory(path: string): void {
-  if (process.platform === 'win32') return;
-  let descriptor: number | undefined;
-  try {
-    descriptor = openSync(path, 'r');
-    fsyncSync(descriptor);
-  } catch (error) {
-    const code = (error as NodeJS.ErrnoException).code;
-    if (code !== 'EINVAL' && code !== 'ENOTSUP' && code !== 'EOPNOTSUPP' && code !== 'EISDIR') {
-      throw error;
-    }
-  } finally {
-    if (descriptor !== undefined) closeSync(descriptor);
-  }
 }
 
 function readLeaseMetadata(path: string): ProfileWriterLeaseMetadata | undefined {

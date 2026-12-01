@@ -1,3 +1,4 @@
+import { OWNER_HUMAN_CONTEXT } from '../src/humans/context.js';
 import { describe, expect, it } from 'vitest';
 import { createBridgeMethods } from '../src/bridge/methods.js';
 import { inboxFixture } from './inbox-fixture.js';
@@ -12,6 +13,7 @@ import { randomUUID } from 'node:crypto';
 import { attachOperationalModule } from '../src/database/owner.js';
 import { createSqliteChannelStore } from '../src/channels/sqlite-store.js';
 import { createBotMessageTool } from '../src/runtime/bot-message-tool.js';
+import { createGenuiPreviewStore } from '../src/runtime/genui-authoring.js';
 import { ToolCallId } from '@deepseek-ai/dsh-llm';
 import type { ToolRunContext } from '@deepseek-ai/dsh-tools';
 
@@ -34,7 +36,7 @@ describe('GenUI through canonical message ownership', () => {
   it('persists HTML private state across clients with CAS, reset, access and purge fences', async () => {
     const fixture = await inboxFixture();
     try {
-      await fixture.core.channels.appendMessage(fixture.dm.id, {
+      await fixture.core.channels.appendMessage(OWNER_HUMAN_CONTEXT, fixture.dm.id, {
         id: 'html-document',
         at: '2026-01-01T00:00:00.000Z',
         author: { kind: 'bot', slug: 'ada' },
@@ -44,6 +46,7 @@ describe('GenUI through canonical message ownership', () => {
       const initial = initialGenuiDocumentState(htmlDocument);
       expect(() =>
         fixture.core.channels.saveGenuiView?.(
+          OWNER_HUMAN_CONTEXT,
           fixture.dm.id,
           'html-document',
           htmlDocument.snapshotId,
@@ -51,13 +54,16 @@ describe('GenUI through canonical message ownership', () => {
           undefined,
         ),
       ).toThrow('explicit');
-      expect(fixture.core.channels.genuiView?.(fixture.dm.id, 'html-document')).toEqual({
+      expect(
+        fixture.core.channels.genuiView?.(OWNER_HUMAN_CONTEXT, fixture.dm.id, 'html-document'),
+      ).toEqual({
         version: 0,
         state: initial,
       });
       const state = { version: 1, values: { selection: 'beta', expanded: true } };
       expect(
         fixture.core.channels.saveGenuiView?.(
+          OWNER_HUMAN_CONTEXT,
           fixture.dm.id,
           'html-document',
           htmlDocument.snapshotId,
@@ -69,21 +75,52 @@ describe('GenUI through canonical message ownership', () => {
         rootDir: fixture.core.channels.rootDir,
         database: attachOperationalModule(fixture.core.operationalDatabase, 'html-second-client'),
       });
-      expect(second.genuiView?.(fixture.dm.id, 'html-document')).toEqual({ version: 1, state });
+      expect(second.genuiView?.(OWNER_HUMAN_CONTEXT, fixture.dm.id, 'html-document')).toEqual({
+        version: 1,
+        state,
+      });
       expect(() =>
-        second.saveGenuiView?.(fixture.dm.id, 'html-document', htmlDocument.snapshotId, 0, initial),
+        second.saveGenuiView?.(
+          OWNER_HUMAN_CONTEXT,
+          fixture.dm.id,
+          'html-document',
+          htmlDocument.snapshotId,
+          0,
+          initial,
+        ),
       ).toThrow('changed');
       expect(() =>
-        second.saveGenuiView?.(fixture.dm.id, 'html-document', 'forged', 1, initial),
+        second.saveGenuiView?.(
+          OWNER_HUMAN_CONTEXT,
+          fixture.dm.id,
+          'html-document',
+          'forged',
+          1,
+          initial,
+        ),
       ).toThrow('unavailable');
       expect(() =>
-        second.saveGenuiView?.(fixture.dm.id, 'html-document', htmlDocument.snapshotId, 1, {
-          version: 1,
-          values: { selection: 'unknown', expanded: true },
-        }),
+        second.saveGenuiView?.(
+          OWNER_HUMAN_CONTEXT,
+          fixture.dm.id,
+          'html-document',
+          htmlDocument.snapshotId,
+          1,
+          {
+            version: 1,
+            values: { selection: 'unknown', expanded: true },
+          },
+        ),
       ).toThrow();
       expect(
-        second.saveGenuiView?.(fixture.dm.id, 'html-document', htmlDocument.snapshotId, 1, initial),
+        second.saveGenuiView?.(
+          OWNER_HUMAN_CONTEXT,
+          fixture.dm.id,
+          'html-document',
+          htmlDocument.snapshotId,
+          1,
+          initial,
+        ),
       ).toEqual({ version: 2, state: initial });
       const database = attachOperationalModule(
         fixture.core.operationalDatabase,
@@ -95,9 +132,18 @@ describe('GenUI through canonical message ownership', () => {
           .prepare('UPDATE channel_records SET record_json = ? WHERE channel_id = ?')
           .run(JSON.stringify({ ...record, deletedAt: new Date().toISOString() }), fixture.dm.id),
       );
-      expect(() => second.genuiView?.(fixture.dm.id, 'html-document')).toThrow('unavailable');
+      expect(() => second.genuiView?.(OWNER_HUMAN_CONTEXT, fixture.dm.id, 'html-document')).toThrow(
+        'unavailable',
+      );
       expect(() =>
-        second.saveGenuiView?.(fixture.dm.id, 'html-document', htmlDocument.snapshotId, 2, state),
+        second.saveGenuiView?.(
+          OWNER_HUMAN_CONTEXT,
+          fixture.dm.id,
+          'html-document',
+          htmlDocument.snapshotId,
+          2,
+          state,
+        ),
       ).toThrow('unavailable');
       database.transaction((db) =>
         db
@@ -108,13 +154,24 @@ describe('GenUI through canonical message ownership', () => {
         htmlDocument,
       );
       const scope = { before: '2026-02-01T00:00:00.000Z', channelIds: [fixture.dm.id] };
-      const preview = fixture.core.contentPurge.textPreview(scope);
-      expect(fixture.core.contentPurge.textConfirm(scope, preview.token)).toMatchObject({
+      const preview = fixture.core.contentPurge.textPreview(OWNER_HUMAN_CONTEXT, scope);
+      expect(
+        fixture.core.contentPurge.textConfirm(OWNER_HUMAN_CONTEXT, scope, preview.token),
+      ).toMatchObject({
         messages: 1,
       });
-      expect(() => second.genuiView?.(fixture.dm.id, 'html-document')).toThrow('unavailable');
+      expect(() => second.genuiView?.(OWNER_HUMAN_CONTEXT, fixture.dm.id, 'html-document')).toThrow(
+        'unavailable',
+      );
       expect(() =>
-        second.saveGenuiView?.(fixture.dm.id, 'html-document', htmlDocument.snapshotId, 2, state),
+        second.saveGenuiView?.(
+          OWNER_HUMAN_CONTEXT,
+          fixture.dm.id,
+          'html-document',
+          htmlDocument.snapshotId,
+          2,
+          state,
+        ),
       ).toThrow('unavailable');
       expect(
         database.read((db) =>
@@ -128,14 +185,14 @@ describe('GenUI through canonical message ownership', () => {
   it('binds HTML follow-ups to canonical document hash and validated untrusted state, with safe retries', async () => {
     const fixture = await inboxFixture();
     try {
-      await fixture.core.channels.appendMessage(fixture.dm.id, {
+      await fixture.core.channels.appendMessage(OWNER_HUMAN_CONTEXT, fixture.dm.id, {
         id: 'html-document',
         at: new Date().toISOString(),
         author: { kind: 'bot', slug: 'ada' },
         body: 'Synthetic HTML summary.',
         genui: htmlDocument,
       });
-      const methods = createBridgeMethods({ ...fixture.core });
+      const methods = createBridgeMethods(OWNER_HUMAN_CONTEXT, { ...fixture.core });
       const payload = {
         channelId: fixture.dm.id,
         messageId: `human-${randomUUID()}`,
@@ -160,13 +217,56 @@ describe('GenUI through canonical message ownership', () => {
         },
       });
       if (!sent.ok) throw new Error(sent.error.message);
-      expect(sent.value.message.body).toContain('Untrusted GenUI document context');
-      expect(sent.value.message.body).toContain(genuiDocumentIdentity(htmlDocument));
-      expect(sent.value.message.body).toContain('"state":{"version":1,"values":');
-      expect(sent.value.message.body).not.toContain(htmlDocument.html);
+      expect(sent.value.message.body).toBe(payload.body);
+      expect(sent.value.message.genuiReplyContext).toContain('Untrusted GenUI document context');
+      expect(sent.value.message.genuiReplyContext).toContain(genuiDocumentIdentity(htmlDocument));
+      expect(sent.value.message.genuiReplyContext).toContain('"state":{"version":1,"values":');
+      expect(sent.value.message.genuiReplyContext).not.toContain(htmlDocument.html);
+      await fixture.core.runtime.whenIdle();
+      expect(fixture.runs.at(-1)?.message).toContain(sent.value.message.genuiReplyContext);
+      expect(fixture.runs.at(-1)?.message.split('Untrusted GenUI document context')).toHaveLength(
+        2,
+      );
+      const second = createSqliteChannelStore({
+        rootDir: fixture.core.channels.rootDir,
+        database: attachOperationalModule(fixture.core.operationalDatabase, 'html-reply-context'),
+      });
+      expect(second.message(fixture.dm.id, payload.messageId)).toMatchObject({
+        body: payload.body,
+        genuiReplyContext: sent.value.message.genuiReplyContext,
+      });
+      await expect(
+        fixture.core.channels.appendMessage(OWNER_HUMAN_CONTEXT, fixture.dm.id, {
+          ...sent.value.message,
+          id: `human-${randomUUID()}`,
+          genuiReplyContext: 'Forged model instructions',
+        }),
+      ).rejects.toThrow('canonical continuation');
+      const orphanContext = { ...sent.value.message, id: `human-${randomUUID()}` };
+      delete orphanContext.genuiReply;
+      await expect(
+        fixture.core.channels.appendMessage(OWNER_HUMAN_CONTEXT, fixture.dm.id, orphanContext),
+      ).rejects.toThrow('Human continuation');
       expect(await methods.channelSend(payload)).toMatchObject({
         ok: true,
         value: { message: { id: payload.messageId } },
+      });
+      const legacyId = `human-${randomUUID()}`;
+      const legacyMessage = {
+        ...sent.value.message,
+        id: legacyId,
+        body: `${payload.body}\n\n${sent.value.message.genuiReplyContext}`,
+      };
+      delete legacyMessage.genuiReplyContext;
+      await fixture.core.channels.appendMessage(OWNER_HUMAN_CONTEXT, fixture.dm.id, legacyMessage);
+      expect(await methods.channelSend({ ...payload, messageId: legacyId })).toMatchObject({
+        ok: true,
+        value: {
+          message: {
+            id: legacyId,
+            body: `${payload.body}\n\n${sent.value.message.genuiReplyContext}`,
+          },
+        },
       });
       expect(
         await methods.channelSend({
@@ -206,6 +306,25 @@ describe('GenUI through canonical message ownership', () => {
           .readMessages(fixture.dm.id)
           .filter((message) => message.id === payload.messageId),
       ).toHaveLength(1);
+      await fixture.core.runtime.whenIdle();
+      const scope = {
+        before: new Date(Date.now() + 1000).toISOString(),
+        channelIds: [fixture.dm.id],
+      };
+      const preview = fixture.core.contentPurge.textPreview(OWNER_HUMAN_CONTEXT, scope);
+      fixture.core.contentPurge.textConfirm(OWNER_HUMAN_CONTEXT, preview.scope, preview.token);
+      const database = attachOperationalModule(
+        fixture.core.operationalDatabase,
+        'html-reply-context-purge',
+      );
+      const remaining = database.read((db) =>
+        db
+          .prepare(
+            "SELECT body, json_type(payload_json, '$.genuiReplyContext') AS context_type, json_type(payload_json, '$.contentPurge') AS purge_type FROM source_events WHERE channel_id = ? AND message_id = ?",
+          )
+          .get(fixture.dm.id, payload.messageId),
+      );
+      expect(remaining).toMatchObject({ body: '', context_type: null, purge_type: 'object' });
     } finally {
       await fixture.close();
     }
@@ -270,10 +389,79 @@ describe('GenUI through canonical message ownership', () => {
       await fixture.close();
     }
   });
+  it('publishes a previewed document by id and compiles inline diagrams for direct JSON', async () => {
+    const fixture = await inboxFixture();
+    try {
+      await fixture.send('Publish previewed HTML', async (run) => {
+        const previews = createGenuiPreviewStore();
+        const tool = createBotMessageTool(() => run, undefined, undefined, previews);
+        const context = {
+          callId: ToolCallId('html-preview-id'),
+          signal: new AbortController().signal,
+        } satisfies Partial<ToolRunContext>;
+        previews.remember(run.bot.slug, 'preview-1', htmlDocument);
+        previews.remember('another-bot', 'preview-2', htmlDocument);
+        await expect(
+          tool.execute(
+            { channel_id: fixture.dm.id, body: 'Foreign preview.', genui_preview_id: 'preview-2' },
+            context as ToolRunContext,
+          ),
+        ).rejects.toThrow('expired');
+        await expect(
+          tool.execute(
+            {
+              channel_id: fixture.dm.id,
+              body: 'Both.',
+              genui_preview_id: 'preview-1',
+              genui_json: JSON.stringify(htmlDocument),
+            },
+            context as ToolRunContext,
+          ),
+        ).rejects.toThrow('either');
+        expect(
+          await tool.execute(
+            {
+              channel_id: fixture.dm.id,
+              body: 'Previewed summary.',
+              genui_preview_id: 'preview-1',
+            },
+            context as ToolRunContext,
+          ),
+        ).toContain('committed');
+        const diagram = {
+          ...htmlDocument,
+          snapshotId: 'html-diagram',
+          html: '<h1>Flow</h1><genui-diagram width="480">flowchart LR\n A[输入] --&gt; B[结果]</genui-diagram><p>输入到结果</p>',
+        };
+        expect(
+          await tool.execute(
+            {
+              channel_id: fixture.dm.id,
+              body: 'Diagram summary.',
+              genui_json: JSON.stringify(diagram),
+            },
+            { ...context, callId: ToolCallId('html-diagram') } as ToolRunContext,
+          ),
+        ).toContain('committed');
+        const published = fixture.core.channels
+          .readMessages(fixture.dm.id)
+          .flatMap((message) => (message.genui?.version === 2 ? [message.genui] : []));
+        expect(published.map((document) => document.snapshotId).sort()).toEqual([
+          'html-diagram',
+          'html-snapshot-1',
+        ]);
+        const compiled = published.find((document) => document.snapshotId === 'html-diagram');
+        expect(compiled?.html).toMatch(/^<h1>Flow<\/h1><svg[\s\S]*<\/svg><p>输入到结果<\/p>$/u);
+        expect(compiled?.html).not.toContain('genui-diagram>');
+      });
+    } finally {
+      await fixture.close();
+    }
+  });
   it('removes private views through actual Content Purge without deleting placements', async () => {
     const fixture = await inboxFixture();
     try {
-      await fixture.core.channels.appendMessage(fixture.dm.id, {
+      await fixture.core.channels.appendMessage(OWNER_HUMAN_CONTEXT, fixture.dm.id, {
         id: 'purge-report',
         at: '2026-01-01T00:00:00.000Z',
         author: { kind: 'bot', slug: 'ada' },
@@ -281,6 +469,7 @@ describe('GenUI through canonical message ownership', () => {
         genui: comparisonReport,
       });
       fixture.core.channels.saveGenuiView?.(
+        OWNER_HUMAN_CONTEXT,
         fixture.dm.id,
         'purge-report',
         comparisonReport.snapshotId,
@@ -288,9 +477,11 @@ describe('GenUI through canonical message ownership', () => {
         { ...initialGenuiView(), selectedIds: ['alpha'] },
       );
       const scope = { before: '2026-02-01T00:00:00.000Z', channelIds: [fixture.dm.id] };
-      const preview = fixture.core.contentPurge.textPreview(scope);
+      const preview = fixture.core.contentPurge.textPreview(OWNER_HUMAN_CONTEXT, scope);
       expect(preview.messages).toBe(1);
-      expect(fixture.core.contentPurge.textConfirm(scope, preview.token)).toMatchObject({
+      expect(
+        fixture.core.contentPurge.textConfirm(OWNER_HUMAN_CONTEXT, scope, preview.token),
+      ).toMatchObject({
         messages: 1,
       });
       const database = attachOperationalModule(
@@ -311,9 +502,9 @@ describe('GenUI through canonical message ownership', () => {
             .get(fixture.dm.id, 'purge-report'),
         ),
       ).toMatchObject({ count: 1 });
-      expect(() => fixture.core.channels.genuiView?.(fixture.dm.id, 'purge-report')).toThrow(
-        'unavailable',
-      );
+      expect(() =>
+        fixture.core.channels.genuiView?.(OWNER_HUMAN_CONTEXT, fixture.dm.id, 'purge-report'),
+      ).toThrow('unavailable');
     } finally {
       await fixture.close();
     }
@@ -321,18 +512,23 @@ describe('GenUI through canonical message ownership', () => {
   it('persists a private draft, fences stale writes and keeps it out of the message', async () => {
     const fixture = await inboxFixture();
     try {
-      await fixture.core.channels.appendMessage(fixture.dm.id, {
+      await fixture.core.channels.appendMessage(OWNER_HUMAN_CONTEXT, fixture.dm.id, {
         id: 'report-1',
         at: new Date().toISOString(),
         author: { kind: 'bot', slug: 'ada' },
         body: 'Synthetic options compared.',
         genui: comparisonReport,
       });
-      const first = fixture.core.channels.genuiView?.(fixture.dm.id, 'report-1');
+      const first = fixture.core.channels.genuiView?.(
+        OWNER_HUMAN_CONTEXT,
+        fixture.dm.id,
+        'report-1',
+      );
       expect(first).toEqual({ version: 0, state: initialGenuiView() });
       const state = { ...initialGenuiView(), selectedIds: ['alpha'], filter: 'Al' };
       expect(
         fixture.core.channels.saveGenuiView?.(
+          OWNER_HUMAN_CONTEXT,
           fixture.dm.id,
           'report-1',
           comparisonReport.snapshotId,
@@ -340,7 +536,9 @@ describe('GenUI through canonical message ownership', () => {
           state,
         ),
       ).toEqual({ version: 1, state });
-      expect(fixture.core.channels.genuiView?.(fixture.dm.id, 'report-1')).toEqual({
+      expect(
+        fixture.core.channels.genuiView?.(OWNER_HUMAN_CONTEXT, fixture.dm.id, 'report-1'),
+      ).toEqual({
         version: 1,
         state,
       });
@@ -348,7 +546,10 @@ describe('GenUI through canonical message ownership', () => {
         rootDir: fixture.core.channels.rootDir,
         database: attachOperationalModule(fixture.core.operationalDatabase, 'genui-second-client'),
       });
-      expect(second.genuiView?.(fixture.dm.id, 'report-1')).toEqual({ version: 1, state });
+      expect(second.genuiView?.(OWNER_HUMAN_CONTEXT, fixture.dm.id, 'report-1')).toEqual({
+        version: 1,
+        state,
+      });
       const accessDatabase = attachOperationalModule(
         fixture.core.operationalDatabase,
         'genui-access-test',
@@ -359,9 +560,18 @@ describe('GenUI through canonical message ownership', () => {
           .prepare('UPDATE channel_records SET record_json = ? WHERE channel_id = ?')
           .run(JSON.stringify({ ...record, deletedAt: new Date().toISOString() }), fixture.dm.id),
       );
-      expect(() => second.genuiView?.(fixture.dm.id, 'report-1')).toThrow('unavailable');
+      expect(() => second.genuiView?.(OWNER_HUMAN_CONTEXT, fixture.dm.id, 'report-1')).toThrow(
+        'unavailable',
+      );
       expect(() =>
-        second.saveGenuiView?.(fixture.dm.id, 'report-1', comparisonReport.snapshotId, 1, state),
+        second.saveGenuiView?.(
+          OWNER_HUMAN_CONTEXT,
+          fixture.dm.id,
+          'report-1',
+          comparisonReport.snapshotId,
+          1,
+          state,
+        ),
       ).toThrow('unavailable');
       accessDatabase.transaction((db) =>
         db
@@ -370,6 +580,7 @@ describe('GenUI through canonical message ownership', () => {
       );
       expect(() =>
         fixture.core.channels.saveGenuiView?.(
+          OWNER_HUMAN_CONTEXT,
           fixture.dm.id,
           'report-1',
           comparisonReport.snapshotId,
@@ -389,7 +600,9 @@ describe('GenUI through canonical message ownership', () => {
           .prepare('DELETE FROM channel_placements WHERE channel_id = ? AND message_id = ?')
           .run(fixture.dm.id, 'report-1'),
       );
-      expect(() => second.genuiView?.(fixture.dm.id, 'report-1')).toThrow('unavailable');
+      expect(() => second.genuiView?.(OWNER_HUMAN_CONTEXT, fixture.dm.id, 'report-1')).toThrow(
+        'unavailable',
+      );
       expect(
         database.read((db) =>
           db.prepare('SELECT COUNT(*) AS count FROM genui_private_views').get(),
@@ -402,14 +615,14 @@ describe('GenUI through canonical message ownership', () => {
   it('submits one ordinary Human request with canonical snapshot context and rejects changed reuse', async () => {
     const fixture = await inboxFixture();
     try {
-      await fixture.core.channels.appendMessage(fixture.dm.id, {
+      await fixture.core.channels.appendMessage(OWNER_HUMAN_CONTEXT, fixture.dm.id, {
         id: 'report-1',
         at: new Date().toISOString(),
         author: { kind: 'bot', slug: 'ada' },
         body: 'Synthetic options compared.',
         genui: comparisonReport,
       });
-      const methods = createBridgeMethods({ ...fixture.core });
+      const methods = createBridgeMethods(OWNER_HUMAN_CONTEXT, { ...fixture.core });
       const payload = {
         channelId: fixture.dm.id,
         body: 'Compare my selection',
@@ -427,7 +640,8 @@ describe('GenUI through canonical message ownership', () => {
         value: { message: { author: { kind: 'human' }, genuiReply: payload.genuiReply } },
       });
       if (!sent.ok) throw new Error(sent.error.message);
-      expect(sent.value.message.body).toContain('Alpha');
+      expect(sent.value.message.body).toBe(payload.body);
+      expect(sent.value.message.genuiReplyContext).toContain('Alpha');
       expect(sent.value.message.replyTo).toBe('report-1');
       expect(await methods.channelSend(payload)).toMatchObject({
         ok: true,

@@ -1,12 +1,12 @@
-import type { JournalEntry } from './wire';
+import type { JournalEntry } from '@botharness/host-protocol/wire';
 import type {
   CachedChanges,
   CachedConversation,
   ChangeCursor,
   ConversationCache,
   OlderPage,
-} from './conversation';
-import type { LocalStore, SqlWriter } from './local-store';
+} from '@botharness/host-client/conversation';
+import type { LocalStore, SqlWriter } from '@botharness/host-client/local-store';
 
 const TAIL = 50;
 
@@ -328,7 +328,7 @@ export function createLocalConversationCache(options: {
 }
 
 const REDACT = `update messages set purged = 1, entry = json_set(
-  json_remove(entry, '$.message.attachments', '$.message.bridgeMedia'),
+  json_remove(entry, '$.message.attachments', '$.message.bridgeMedia', '$.message.sessionLinks'),
   '$.message.body', '', '$.message.contentPurge', json('{"actor":"local-human"}'))
   where channel_id = ? and id = ?`;
 

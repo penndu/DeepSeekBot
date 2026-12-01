@@ -1,13 +1,13 @@
 // @vitest-environment jsdom
-import { act, type ReactNode } from 'react';
+import { act } from 'react';
 import { createRoot } from 'react-dom/client';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { PairedDevicesSettings } from '../src/client/paired-devices.js';
 import { zhTranslate } from '../src/client/locale.js';
 
-vi.mock('@deepseek-ai/dsh-client-ui-primitives', () => ({
-  Button: 'button',
-  Modal: ({ children }: { children: ReactNode }) => <div role="dialog">{children}</div>,
+vi.mock('@deepseek-ai/dsh-client-ui-primitives', async () => ({
+  ...(await import('./primitive-mocks.js')).shellPrimitives(),
+
   relativeTime: () => ({ unit: 'minute', n: 1 }),
 }));
 
@@ -35,14 +35,17 @@ function devices(connect?: Record<string, unknown>) {
 }
 
 const button = (label: string) =>
-  [...host.querySelectorAll('button')].find((node) => node.textContent === label);
+  [...document.body.querySelectorAll('button')].find(
+    (node) => node.getAttribute('aria-label') === label || node.textContent === label,
+  );
 
 beforeEach(() => {
   Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
   posts.length = 0;
   vi.stubGlobal(
     'fetch',
-    vi.fn(async (_url: string, init?: RequestInit) => {
+    vi.fn(async (url: string, init?: RequestInit) => {
+      if (url.endsWith('/relationships')) return Response.json({ relationships: [] });
       if (init?.method === 'POST') {
         posts.push(JSON.parse(String(init.body)));
         return Response.json({ state: 'signing-in' });
@@ -97,14 +100,14 @@ it('shows unavailable Serve addresses even when the current phone route is ready
     },
   };
   await mountWithTimers();
-  const warning = host.querySelector('[data-tailscale-stale]');
+  const warning = document.body.querySelector('[data-tailscale-stale]');
   expect(warning?.textContent).toContain(zhTranslate('devices.tailscale.stale'));
   expect(warning?.textContent).toContain('https://studio.tail1.ts.net:8443');
   expect(warning?.textContent).toContain('4000');
   expect(posts).toEqual([]);
   snapshot = tailnet('running');
   await poll();
-  expect(host.querySelector('[data-tailscale-stale]')).toBeNull();
+  expect(document.body.querySelector('[data-tailscale-stale]')).toBeNull();
 });
 
 it('shows retry instead of indefinite loading when the first status check fails', async () => {
@@ -115,8 +118,8 @@ it('shows retry instead of indefinite loading when the first status check fails'
     }),
   );
   await mountWithTimers();
-  expect(host.querySelector('[data-device-status="stale"]')).not.toBeNull();
-  expect(host.textContent).not.toContain(zhTranslate('devices.list.loading'));
+  expect(document.body.querySelector('[data-device-status="stale"]')).not.toBeNull();
+  expect(document.body.textContent).not.toContain(zhTranslate('devices.list.loading'));
   expect(button(zhTranslate('devices.connection.retry'))?.disabled).toBe(false);
 });
 
@@ -129,43 +132,47 @@ it('accepts a slow check without overlapping polling requests', async () => {
         finish = resolve;
       }),
   );
-  vi.stubGlobal('fetch', request);
+  vi.stubGlobal('fetch', (url: string) =>
+    url.endsWith('/relationships')
+      ? Promise.resolve(Response.json({ relationships: [] }))
+      : request(),
+  );
   await mountWithTimers();
   await poll();
   await poll();
   expect(request).toHaveBeenCalledOnce();
   await act(async () => finish?.(Response.json(snapshot)));
-  expect(host.querySelector('[data-device-tailscale]')?.getAttribute('data-device-tailscale')).toBe(
-    'ready',
-  );
+  expect(
+    document.body.querySelector('[data-device-tailscale]')?.getAttribute('data-device-tailscale'),
+  ).toBe('ready');
 });
 
 it('live Tailscale loss and recovery update the page without remounting', async () => {
   snapshot = tailnet('running');
   await mountWithTimers();
-  expect(host.querySelector('[data-device-tailscale]')?.getAttribute('data-device-tailscale')).toBe(
-    'ready',
-  );
+  expect(
+    document.body.querySelector('[data-device-tailscale]')?.getAttribute('data-device-tailscale'),
+  ).toBe('ready');
   snapshot = tailnet('stopped');
   await poll();
-  expect(host.querySelector('[data-device-tailscale]')?.getAttribute('data-device-tailscale')).toBe(
-    'unprepared',
-  );
+  expect(
+    document.body.querySelector('[data-device-tailscale]')?.getAttribute('data-device-tailscale'),
+  ).toBe('unprepared');
   await act(async () => button(zhTranslate('devices.tailscale.setup'))?.click());
-  expect(host.querySelector('[data-pair-route-step="signIn"]')?.getAttribute('data-state')).toBe(
-    'current',
-  );
-  expect(host.textContent).toContain('4100');
+  expect(
+    document.body.querySelector('[data-pair-route-step="signIn"]')?.getAttribute('data-state'),
+  ).toBe('current');
+  expect(document.body.textContent).toContain('4100');
   snapshot = tailnet('running', false);
   await poll();
-  expect(host.querySelector('[data-pair-route-command="publish"]')?.textContent).toContain(
+  expect(document.body.querySelector('[data-pair-route-command="publish"]')?.textContent).toContain(
     'tailscale serve --bg 4100',
   );
   snapshot = tailnet('running');
   await poll();
-  expect(host.querySelector('[data-pair-route-steps]')?.getAttribute('data-pair-route-steps')).toBe(
-    'done',
-  );
+  expect(
+    document.body.querySelector('[data-pair-route-steps]')?.getAttribute('data-pair-route-steps'),
+  ).toBe('done');
 });
 
 it('invalidates the old QR and offers regeneration when its address changes', async () => {
@@ -190,8 +197,9 @@ it('invalidates the old QR and offers regeneration when its address changes', as
   );
   await mountWithTimers();
   await act(async () => button(zhTranslate('devices.pair.open'))?.click());
+  await act(async () => button(zhTranslate('connections.phoneApp.ready'))?.click());
   expect(offerRequests).toHaveLength(1);
-  expect(host.querySelector('[data-pair-qr]')).not.toBeNull();
+  expect(document.body.querySelector('[data-pair-qr]')).not.toBeNull();
   snapshot = {
     ...tailnet('running'),
     routes: {
@@ -201,14 +209,14 @@ it('invalidates the old QR and offers regeneration when its address changes', as
     },
   };
   await poll();
-  expect(host.querySelector('[data-pair-qr]')).toBeNull();
-  expect(host.textContent).toContain(zhTranslate('devices.pair.routeChanged'));
+  expect(document.body.querySelector('[data-pair-qr]')).toBeNull();
+  expect(document.body.textContent).toContain(zhTranslate('devices.pair.routeChanged'));
   expect(button(zhTranslate('devices.pair.copy'))).toBeUndefined();
   expect(button(zhTranslate('devices.pair.renew'))).toBeDefined();
   address = 'https://new.tail2.ts.net';
   await act(async () => button(zhTranslate('devices.pair.renew'))?.click());
   expect(offerRequests).toHaveLength(2);
-  expect(host.querySelector('[data-pair-qr]')).not.toBeNull();
+  expect(document.body.querySelector('[data-pair-qr]')).not.toBeNull();
 });
 
 it('recovers a stale snapshot on retry and enables pairing again', async () => {
@@ -221,14 +229,14 @@ it('recovers a stale snapshot on retry and enables pairing again', async () => {
     }),
   );
   await poll();
-  expect(host.querySelector('[data-device-status="stale"]')).not.toBeNull();
+  expect(document.body.querySelector('[data-device-status="stale"]')).not.toBeNull();
   expect(button(zhTranslate('devices.pair.open'))?.disabled).toBe(true);
   vi.stubGlobal(
     'fetch',
     vi.fn(async () => Response.json(snapshot)),
   );
   await act(async () => button(zhTranslate('devices.connection.retry'))?.click());
-  expect(host.querySelector('[data-device-status="stale"]')).toBeNull();
+  expect(document.body.querySelector('[data-device-status="stale"]')).toBeNull();
   expect(button(zhTranslate('devices.pair.open'))?.disabled).toBe(false);
 });
 
@@ -253,13 +261,14 @@ it('retries QR creation after a temporary failure without closing the dialog', a
   );
   await mountWithTimers();
   await act(async () => button(zhTranslate('devices.pair.open'))?.click());
-  expect(host.querySelector('[data-pair-qr]')).toBeNull();
-  expect(host.querySelector('[data-pair-dialog]')?.textContent).not.toContain(
+  await act(async () => button(zhTranslate('connections.phoneApp.ready'))?.click());
+  expect(document.body.querySelector('[data-pair-qr]')).toBeNull();
+  expect(document.body.querySelector('[data-pair-dialog]')?.textContent).not.toContain(
     zhTranslate('devices.list.loading'),
   );
   fail = false;
   await act(async () => button(zhTranslate('devices.connection.retry'))?.click());
-  expect(host.querySelector('[data-pair-qr]')).not.toBeNull();
+  expect(document.body.querySelector('[data-pair-qr]')).not.toBeNull();
 });
 
 it('does not treat working Connect as working Tailscale', async () => {
@@ -267,9 +276,9 @@ it('does not treat working Connect as working Tailscale', async () => {
   await mountWithTimers();
   expect(button(zhTranslate('devices.pair.open'))?.disabled).toBe(false);
   await act(async () => button(zhTranslate('devices.tailscale.setup'))?.click());
-  expect(host.querySelector('[data-pair-route-step="install"]')?.getAttribute('data-state')).toBe(
-    'current',
-  );
+  expect(
+    document.body.querySelector('[data-pair-route-step="install"]')?.getAttribute('data-state'),
+  ).toBe('current');
 });
 
 it('a network failure invalidates the published status instead of leaving it ready', async () => {
@@ -284,7 +293,7 @@ it('a network failure invalidates the published status instead of leaving it rea
   await poll();
   await poll();
   expect(
-    host.querySelector('[data-device-tailscale]')?.getAttribute('data-device-tailscale'),
+    document.body.querySelector('[data-device-tailscale]')?.getAttribute('data-device-tailscale'),
   ).not.toBe('ready');
 });
 
@@ -300,11 +309,162 @@ it('failed QR creation gives an in-dialog retry action', async () => {
   );
   await mountWithTimers();
   await act(async () => button(zhTranslate('devices.pair.open'))?.click());
-  const dialog = host.querySelector('[data-pair-dialog]');
+  await act(async () => button(zhTranslate('connections.phoneApp.ready'))?.click());
+  const dialog = document.body.querySelector('[data-pair-dialog]');
   expect(dialog?.textContent).toContain(zhTranslate('devices.error'));
   const actions = [...(dialog?.querySelectorAll('button') ?? [])].map((node) => node.textContent);
   expect(
     actions.some((label) => /重试|换一个|重新/u.test(label ?? '')),
     'No retry action in the error dialog',
   ).toBe(true);
+});
+
+async function openTailscaleSetup() {
+  vi.useFakeTimers();
+  await act(async () => root.render(<PairedDevicesSettings t={zhTranslate} standalone page />));
+  await act(async () => button('Tailscale')?.click());
+}
+
+function managedIngress(memberSignIn: 'managed-tls' | 'untrusted', ready = true) {
+  return {
+    ...devices(),
+    routes: {
+      tailscale: 'running',
+      serveCommand: 'tailscale serve --bg --https=8443 51442',
+      managed: { enabled: true, owned: true, trustedIngress: memberSignIn === 'managed-tls' },
+      routes: [
+        { url: 'https://studio.tail1.ts.net:8443', kind: 'tailscale', ready, memberSignIn },
+        { url: 'http://127.0.0.1:4100', kind: 'loopback', ready: true },
+      ],
+    },
+  };
+}
+
+it.each(['managed-tls', 'untrusted'] as const)(
+  'shows whether Team members can sign in through the %s Tailscale route',
+  async (memberSignIn) => {
+    snapshot = managedIngress(memberSignIn);
+    await openTailscaleSetup();
+    const trusted = zhTranslate('devices.tailscale.memberSignIn.trusted');
+    const untrusted = zhTranslate('devices.tailscale.memberSignIn.untrusted');
+    const content = document.body.textContent;
+    expect(content).toContain(memberSignIn === 'managed-tls' ? trusted : untrusted);
+    expect(content).not.toContain(memberSignIn === 'managed-tls' ? untrusted : trusted);
+  },
+);
+
+it('labels the Host port from the loopback route, not the managed ingress port', async () => {
+  snapshot = managedIngress('untrusted', false);
+  await openTailscaleSetup();
+  const label = zhTranslate('devices.route.step.publish.title', { port: '4100' });
+  expect(document.body.textContent).toContain(label);
+  expect(document.body.textContent).not.toContain(
+    zhTranslate('devices.route.step.publish.title', { port: '51442' }),
+  );
+});
+
+it('shows a newly paired phone as soon as the Host announces it, without route polling while live', async () => {
+  const streams: Array<EventTarget & { readyState: number; close(): void }> = [];
+  vi.stubGlobal(
+    'EventSource',
+    class extends EventTarget {
+      readyState = 0;
+      constructor() {
+        super();
+        streams.push(this);
+      }
+      close() {
+        this.readyState = 2;
+      }
+    },
+  );
+  snapshot = tailnet('running');
+  await mountWithTimers();
+  const stream = streams.at(-1)!;
+  stream.readyState = 1;
+  await act(async () => {
+    stream.dispatchEvent(new Event('open'));
+    await vi.advanceTimersByTimeAsync(30);
+  });
+  const reads = () =>
+    vi.mocked(fetch).mock.calls.filter(([url]) => String(url).endsWith('/devices')).length;
+  const before = reads();
+  await poll();
+  await poll();
+  expect(reads()).toBe(before);
+  snapshot = {
+    ...tailnet('running'),
+    devices: [{ id: 'd1', name: 'Pixel Live', pairedAt: '2026-11-18T00:00:00.000Z' }],
+  };
+  await act(async () => {
+    stream.dispatchEvent(
+      new MessageEvent('resource/changed', {
+        data: JSON.stringify({ resource: 'devices', revision: 1 }),
+      }),
+    );
+    await vi.advanceTimersByTimeAsync(30);
+  });
+  expect(reads()).toBe(before + 1);
+  expect(host.textContent).toContain('Pixel Live');
+});
+
+it('reads again after a slow read when the Host announced a change during it', async () => {
+  const streams: Array<EventTarget & { readyState: number; close(): void }> = [];
+  vi.stubGlobal(
+    'EventSource',
+    class extends EventTarget {
+      readyState = 0;
+      constructor() {
+        super();
+        streams.push(this);
+      }
+      close() {
+        this.readyState = 2;
+      }
+    },
+  );
+  const finishes: Array<(value: Response) => void> = [];
+  const request = vi.fn(
+    () =>
+      new Promise<Response>((resolve) => {
+        finishes.push(resolve);
+      }),
+  );
+  vi.stubGlobal('fetch', (url: string) =>
+    url.endsWith('/relationships')
+      ? Promise.resolve(Response.json({ relationships: [] }))
+      : request(),
+  );
+  snapshot = tailnet('running');
+  await mountWithTimers();
+  expect(request).toHaveBeenCalledOnce();
+  const stream = streams.at(-1)!;
+  stream.readyState = 1;
+  const notice = (revision: number) =>
+    act(async () => {
+      stream.dispatchEvent(
+        new MessageEvent('resource/changed', {
+          data: JSON.stringify({ resource: 'devices', revision }),
+        }),
+      );
+      await vi.advanceTimersByTimeAsync(30);
+    });
+  const settle = (index: number) =>
+    act(async () => {
+      finishes[index]!(Response.json(snapshot));
+      await vi.advanceTimersByTimeAsync(0);
+    });
+  await act(async () => {
+    stream.dispatchEvent(new Event('open'));
+    await vi.advanceTimersByTimeAsync(30);
+  });
+  await settle(0);
+  await settle(1);
+  const settled = request.mock.calls.length;
+  await notice(1);
+  expect(request).toHaveBeenCalledTimes(settled + 1);
+  await notice(2);
+  expect(request).toHaveBeenCalledTimes(settled + 1);
+  await settle(settled);
+  expect(request).toHaveBeenCalledTimes(settled + 2);
 });

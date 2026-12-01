@@ -1,3 +1,4 @@
+import { OWNER_HUMAN_CONTEXT } from '../src/humans/context.js';
 import { EventEmitter } from 'node:events';
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -192,7 +193,7 @@ describe('PersonaBot lifecycle telemetry', () => {
       await core.deletions.confirm('ada', preview.token, false);
       await core.deletions.retry('ada');
       await expect(core.deletions.confirm('ada', preview.token, false)).rejects.toThrow(
-        'scope changed',
+        'already accepted',
       );
       const events = (await r.events()).filter((event) => event.event !== 'bot_library:bot_create');
       expect(events.map((event) => event.event)).toEqual(['bot_library:bot_delete']);
@@ -230,12 +231,12 @@ describe('marketplace:bot_install', () => {
     const r = recorder();
     const registry = registryWith(r.capture);
     let next = 0;
-    const methods = createBridgeMethods({
+    const methods = createBridgeMethods(OWNER_HUMAN_CONTEXT, {
       registry,
       states: createBotStateTracker(),
       createBotId: () => `bot-${(next += 1)}`,
       telemetry: r.telemetry,
-    } as unknown as Parameters<typeof createBridgeMethods>[0]);
+    } as unknown as Parameters<typeof createBridgeMethods>[1]);
 
     const installed = await methods.createFromGit({
       displayName: DISPLAY_NAME,

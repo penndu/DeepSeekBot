@@ -7,7 +7,7 @@ A DeepSeek Harness plugin layer that gives LLM agents a persistent product ident
 ### Product naming
 
 **Tobs / 托布**:
-The application product previously named DeepSeekBot; its English name is Tobs and its Chinese name is 托布. The name means “Team of bots” and also evokes “Thousands of Bots” and is distinct from Tob, the built-in Steward Bot.
+The application product previously named DeepSeekBot; its English name is Tobs and its Chinese name is 托布. The name means “Team of bots” and also evokes “Thousands of Bots” and is distinct from Tob, the built-in Bot.
 _Avoid_: 拖布, Tob (when referring to the product)
 
 **BotHarness**:
@@ -24,23 +24,49 @@ _Avoid_: desktop-only version, npm-only version, unqualified Version
 The identity and source state of an unreleased DeepSeekBot build. It is not a Product Release Version or proof that a release artifact has been qualified.
 _Avoid_: installed release, latest version, 0.0.0 release
 
+### Speech
+
+**Voice Provider**:
+A configured speech service a Host uses for text-to-speech (TTS) or speech recognition (ASR). Each Voice Provider selects a speech model and can supply a default TTS voice.
+
+**Speech Model**:
+A provider's engine for synthesizing speech or turning audio into text.
+
+**TTS Voice**:
+A voice identity that a compatible speech model can use to speak. It can be built in, available to the provider account, or shared in a public library.
+
+**Speech Catalog**:
+The speech models and voices a provider offers for selection. A shared voice may need to be added to the provider account before it becomes usable.
+
+**Meeting**:
+One session on an outside meeting platform, such as a Zoom or Google Meet meeting, identified by its link.
+_Avoid_: call (a call is between a Human and a Bot), conference
+
+**Meeting Attendance**:
+One Bot's presence in one Meeting, run as a call whose far end is the meeting. It is waiting, in the meeting, left or failed, and leaves a transcript and recap in the Bot's Memory, not in any conversation.
+_Avoid_: meeting bot, meeting session, recording
+
 ### PersonaBots
 
-**Steward Bot**:
-A persistent local PersonaBot with its own Memory and read access to the Human's Bot and Channel content, helping the Human manage those identities and application settings under existing approval rules. It is the Human's single point of contact: it creates and manages other Bots, delegates a request to the best-suited colleague through a Bot-to-Bot DM, inspects their progress, surfaces attention items and reports results back in its Human DM. Its management role does not itself grant authority to approve other Bots' actions. Conversational handling of a pending approval is a future scoped workflow through the existing approval owner, carrying the Human's explicit decision rather than a blanket self-approval right.
-_Avoid_: global Orchestrator, Home panel, dashboard
-
 **Tob**:
-The built-in local Steward Bot, with a persistent identity distinct from any ordinary DeepSeek Bot; its name reverses “Bot” and also stands for “Thousands of Bot.” Tob cannot be deleted or archived, while its Soul and Memory remain editable and portable without transferring its local management authority. Management uses the DeepSeekBot CLI through native Shell; the Host grants only explicitly supported operations for the current accepted Human DM execution and retains ownership, approval and revision checks. This role is not unrestricted CLI or administrator access.
+The built-in local PersonaBot every Profile creates first; its name reverses “Bot” and also stands for “Thousands of Bot.” It is an ordinary Bot: the Human can rename, archive, delete or share it, and its Soul and Memory stay editable and portable. It starts with both **App management grant** switches on, so it is the Bot that helps the Human configure the rest of the App; the grant, never its name, decides what it may manage ([Tob decisions](docs/decisions/tob.md#app-management-grant)).
 _Avoid_: Home panel, global Orchestrator
 
 **Tob Mode**:
-On mobile, the Tob DM's normal chat detail screen opened by pulling and holding on Chats, sliding in from the top. Only the entry and animation differ from tapping the Tob row; it is the same Tob DM and history, never a second conversation or screen. The pull always targets a Tob, falling back to the most recently used computer Environment's Tob. Desktop has no Tob Mode: the former Home panel is removed, and hiding the Side column in Simple layout mode gives a focused conversation with any Channel.
+Retired ([Tob decisions §2](docs/decisions/tob.md#adr-0268), #5198). The mobile entrance that opened the Tob DM from the Tob entry bar was replaced by the **Pinned tab**; the Tob DM opens from its Chats row or the Pinned tab like any conversation.
 _Avoid_: Home, Home panel, Tob chat, 拖布模式, personal agent mode
 
 **Tob Delegation**:
 Tob handing a Human's request to the colleague PersonaBot it judges best suited, as an ordinary message in their Bot-to-Bot DM, then reporting the colleague's result back in its Human DM. Tob sends without asking the Human first; the Human sees each send as an action notice. It carries no approval authority: the colleague's own approvals still go to the Human.
 _Avoid_: dispatch, routing, Assignment (an Assignment is a Bot's own Session, not another Bot)
+
+**Steward**:
+Retired ([Tob decisions §11](docs/decisions/tob.md#app-management-grant)). The singleton role of ADR-0365 was replaced by the **App management grant**.
+_Avoid_: Steward role, Steward transfer, Steward Bot
+
+**App management grant**:
+The grant that lets a Bot manage the App through the Human's scoped CLI in its own Human DM turns ([Tob decisions §11](docs/decisions/tob.md#app-management-grant)). Two switches: "Manage the App" (settings, models, diagnostics, Bot creation and the like) and "Manage other Bots" (other Bots' PersonaBot Profiles and Memory). The Owner turns it on for any of their Bots, for several or for none; the built-in Tob has both on by default. Its writes follow the Bot's Approval Template. It is not administrator access.
+_Avoid_: Steward, Admin, administrator
 
 **PersonaBot**:
 A first-class bot entity owned by the Host: a durable identity with a Git-backed Memory Repository that spans Sessions, Chats, and Workspaces and can hold several Sessions at once. Its Soul is optional content within Memory, not the identity itself.
@@ -124,12 +150,40 @@ The Human-selected Channel scope for a Window Companion's PersonaBot-authored me
 _Avoid_: Channel pin, Channel membership, Agent Scope
 
 **Model Preset**:
-A reusable, deployment-local Human-authored model plan for PersonaBots: one Orchestrator provider, model, and reasoning effort, plus allowed Assignment models and efforts with a default. Applying it copies the plan to a PersonaBot; later preset edits do not update that copy.
+A reusable, deployment-local Human-authored model plan for PersonaBots: one main (Orchestrator) Model Choice and an ordered list of sub (Assignment) Model Choices with one default. Each listed choice carries its own default reasoning effort when applicable. An empty sub list follows main, whether main is a model or a Routing Group. A legacy preset can still opt into Open Assignment Models. Applying a preset copies the plan to a PersonaBot; later edits do not update that copy. Routing Groups are referenced by identity.
 _Avoid_: DSH Agent preset, SoulSnapshot
 
 **PersonaBot Model Plan**:
-The PersonaBot-local snapshot of a Model Preset or Human custom choices that governs its Orchestrator route and future Assignment model selections. Its Assignment policy may remain inherited from the global model while its Orchestrator is customized independently. It is operational configuration, not Soul or Memory.
+The PersonaBot-local snapshot of a Model Preset or Human custom choices that governs its Orchestrator route and future Assignment model selections. Its Assignment policy may remain inherited from the Default Model Choice while its Orchestrator is customized independently. It is operational configuration, not Soul or Memory.
 _Avoid_: Soul, DSH Agent preset, model usage
+
+**Default Model Choice**:
+The effective Model Choice from the Profile’s pinned **Default Model Preset**. PersonaBots without an independent plan follow that preset. Its Assignment choice follows its Orchestrator choice until a Human sets an Assignment choice.
+_Avoid_: global model (bare)
+
+**Model Choice**:
+What a Human or an Orchestrator picks wherever a model is chosen: either one provider, model and reasoning effort route, or one Routing Group.
+_Avoid_: model (bare, when a Routing Group is possible), template
+
+**Routing Group**:
+A named, Host-wide, ordered set of model routes and other Routing Groups that is chosen as one Model Choice. A new Session on it starts on the first member that is not a Resting Route, and moves to another member only through Model Fallback; it stays there until that member fails too.
+_Avoid_: model pool, fallback chain, template, Model Preset, group (bare)
+
+**Model Fallback**:
+A Session moving from its current route to the next usable member of its Routing Group because the current one is out of quota or balance, has a missing or invalid credential, or stays rate limited past the wait. Context overflow never causes it.
+_Avoid_: failover, retry, reroute
+
+**Resting Route**:
+A route the Host skips for every Session after its quota or balance ran out, until the reset time its provider named or a default rest ends. Sessions that fell back return to their preferred route at their next Turn after the rest ends.
+_Avoid_: disabled model, banned model, cooldown
+
+**Model Switch Notice**:
+The line in a Session's history that records one Model Fallback or one return to the preferred route: from which route, to which, why, and until when the left route rests. It informs and never wakes or notifies anyone.
+_Avoid_: error, failure notice, system message (bare)
+
+**Open Assignment Models**:
+An Assignment policy under which an Orchestrator may choose any route its PersonaBot's owner is allowed to use and has a configured credential for, instead of a listed set. It still names an Assignment default.
+_Avoid_: unrestricted mode, any model, no preset
 
 ### Support and execution
 
@@ -145,8 +199,12 @@ _Avoid_: server, instance, node, worker
 The DSH executor inside one Session. Never a PersonaBot.
 _Avoid_: using this word for PersonaBot
 
+**Subscription Engine**:
+The Human's own, unmodified official agent CLI (Claude Code or Codex), signed in with the Human's own subscription and driven by the Host as the executor of an Orchestrator Session or Assignment Session in place of a DSH Agent. Local Hosts only.
+_Avoid_: driver, provider (a DSH Provider calls a model API), ACP agent (ACP is one protocol an engine may speak)
+
 **Subagent**:
-A DSH child agent and child Session that a Session starts for bounded work; it inherits the parent Session's PersonaBot ownership but belongs to that parent work, never becoming an independent Assignment Session.
+A DSH child agent and child Session that a Session starts for bounded work; it inherits the parent Session's PersonaBot ownership but belongs to that parent work, never becoming an independent Assignment Session. A Subscription Engine's own sub-agent is shown the same way, as a read-only child Session that cannot act as the Bot.
 _Avoid_: sub-bot, worker, helper
 
 **Session**:
@@ -170,7 +228,7 @@ The one- or two-sentence statement of what an Assignment sets out to do, chosen 
 _Avoid_: purpose (historical), prompt, Assignment Request, Assignment Report
 
 **Assignment Session**:
-A PersonaBot-owned independent root Session that executes exactly one Assignment in exactly one working directory in v1, created and managed by its Orchestrator without requiring the Human to open another Conversation. A PersonaBot may have several at once, and a DSH Subagent never counts as one.
+A PersonaBot-owned independent root Session that executes exactly one Assignment in exactly one working directory in v1, created by its Orchestrator, or by the Human through a direct CLI call on its behalf, and always managed by its Orchestrator, without requiring the Human to open another Conversation. A PersonaBot may have several at once, and a DSH Subagent never counts as one.
 _Avoid_: Work Session, Worker Session, Executor Session, task Session, child Session
 
 **Assignment Agent**:
@@ -190,7 +248,7 @@ A stable PersonaBot-local key explicitly assigned to one continuing line of work
 _Avoid_: title similarity, cwd, most-recent Session, global id
 
 **Assignment Request**:
-A durable, addressed, auditable Orchestrator message to one owned Assignment Session, optionally correlated to an Inbox Admission or earlier report. Its semantic mode is `context-update`, `next-step`, or `next-turn`; Assignment Runtime maps that to DSH injection, steer, or follow-up without interrupting the current step.
+A durable, addressed, auditable Orchestrator message, or a Human's direct CLI request on its behalf, to one owned Assignment Session, optionally correlated to an Inbox Admission or earlier report. Its semantic mode is `context-update`, `next-step`, or `next-turn`; Assignment Runtime maps that to DSH injection, steer, or follow-up without interrupting the current step.
 _Avoid_: Channel message, Subagent prompt, broadcast, inferred Session
 
 **Assignment Delivery Intent**:
@@ -221,16 +279,25 @@ _Avoid_: project, multi-root folder, group
 A durable, revocable, application-defined authorization for one PersonaBot and one resolved Workspace. Its Orchestrator may read that Workspace and may write it only when the Human explicitly enables Orchestrator write access; an Assignment selected under the Grant may read and write it. The Grant is neither a DSH Workspace nor a per-Assignment prompt.
 _Avoid_: Service Grant, Workspace, one-time approval, cwd inference
 
+**Connector**:
+A Host-level source of tools for an external service. A Connector can have multiple signed-in accounts.
+
+**Connector Account**:
+One signed-in identity on a Connector, with its own label, holder, and reference to credentials. Each Bot receives access to specific accounts.
+
+**Account Grant**:
+A revocable authorization for one PersonaBot to use one Connector Account. Read and Write permissions govern use, and the account’s grant capability governs who can authorize it.
+
 **Tool Approval Rule**:
-A revocable instruction, explicitly saved by the Web Human or a currently authorized external reviewer, to answer future DSH approval requests automatically for one PersonaBot role and Workspace Grant scope. An exact rule matches the native tool name and complete input; an all-opaque rule covers every opaque native tool in that scope. An external reviewer's rule depends on that original pairing and current approval/rule-saving authority; loss disables it rather than transferring it to a later pairing. Each matching call still receives its own DSH approval decision and audit event.
+A revocable instruction, explicitly saved by the Web Human or a currently authorized external reviewer, to answer future DSH approval requests automatically for one PersonaBot role and Workspace Grant scope. An exact rule matches the native tool name and complete input; an all-opaque rule covers every opaque native tool in that scope. An external reviewer's rule depends on that original pairing and current approval/rule-saving authority; loss disables it rather than transferring it to a later pairing. Each matching call still receives its own DSH approval decision and audit event. Approval cards offer it as Always allow (总是允许) next to Allow once (允许这次).
 _Avoid_: Workspace Grant, provider Service Grant, sandbox preset, inferred command similarity
 
 **Approval Template**:
-A Profile-wide, Human-written Markdown policy that says which tool approvals may be allowed, refused or sent to the Human. A PersonaBot selects one or none; selecting, clearing or editing a template in use needs a Human decision or an explicitly saved Tool Approval Rule in the dedicated management scope (ADR-0249).
+A shared, Human-written natural-language policy containing Always ask guidance, Always allow guidance and free text for an Approval Reviewer. A PersonaBot uses at most one effective template, through global inheritance or a specific selection, or disables the Reviewer ([ADR-0342](docs/decisions/approvals.md#adr-0342)).
 _Avoid_: approval mode, auto mode, Tool Approval Rule
 
 **Approval Reviewer**:
-The model that applies a PersonaBot's Approval Template to one pending approval request inside an Approval Review Session, without tool results in its context, and answers allow, reject with a reason, or ask Human. Its failure always falls back to the Human card.
+The model that applies a PersonaBot's effective Approval Template to one pending request inside an Approval Review Session, without tool results in its context, and either allows that request once or asks the Human. Its interpretation is fallible, and its failure falls back to the Human card.
 _Avoid_: classifier, guardian, auto-approver
 
 **Approval Review Session**:
@@ -240,6 +307,10 @@ _Avoid_: reviewer Session, auto-approval Session, Orchestrator Session, Assignme
 **Assignment Access Preset**:
 A Human-controlled per-PersonaBot choice applied when a new Assignment is created. The default is DSH workspace-write with ask; dangerous full access is an explicit opt-in to DSH danger-full-access with never. The chosen mode is frozen in each Assignment's permission snapshot, while its selected Workspace Grant remains required.
 _Avoid_: Workspace Grant, in-place Session mode switch, Orchestrator permission
+
+**Loadout**:
+A named system prompt and bounded tool set that a Session runs with, fixed once the Session starts. Tobs and the Tobs scenario Loadouts (research, code, script) are built in; a lean Loadout gives a simple job a short prompt and a few tools, so each step sends far less, and the Orchestrator can pair it with a cheaper Model Choice. A PersonaBot's own Loadout, the Orchestrator's choice per Assignment and the mode template follow [Session decisions §15](docs/decisions/sessions.md#bot-modes). The UI, `create_assignment` and the CLI say Loadout; DSH still calls it a mode.
+_Avoid_: Session mode, mode (bare, beside Team mode, Developer Mode and Tob Mode), agent preset (outside DSH seams), instruction set
 
 **Delegation**:
 Handing responsibility to a PersonaBot from a Chat or the Roster. Its Orchestrator may answer directly or create or reuse one or more Assignment Sessions.
@@ -272,6 +343,20 @@ _Avoid_: auto-compact, background summary, cache warming
 **Developer Mode**:
 A Human-owned Bot-mode preference that reveals diagnostics surfaces (operational log views, verbose states) otherwise hidden by default. It gates Human visibility only — never agent capability: an agent with shell access can always reach the same underlying data, so Developer Mode must never be described or relied upon as a read boundary.
 _Avoid_: debug flag, admin mode, agent permission, read boundary
+
+### Skills
+
+**Host Skill**:
+A Skill installed at user level on the Host, visible to every Session and every PersonaBot.
+_Avoid_: global skill, system skill, built-in skill
+
+**Project Skill**:
+A Skill that belongs to one directory, either a PersonaBot's Memory Repository or a folder covered by a Workspace Grant. Access to that directory decides which PersonaBots discover the Skill and can read its files; it does not limit who may receive its text through a Skill Invocation. A PersonaBot's Skills are the Project Skills of its Memory Repository; they are not a separate kind of Skill.
+_Avoid_: Bot Skill, workspace skill, private skill
+
+**Skill Invocation**:
+A Human's explicit reference to one Skill inside a message. It carries that Skill's text as it was when the message was sent and addresses no one: which PersonaBot reads and acts on it follows the message's mentions and normal routing, never the Skill's owner.
+_Avoid_: skill command, slash command, skill call
 
 ### Computer
 
@@ -395,6 +480,10 @@ _Avoid_: Memory tool, filesystem watcher, Git event source, generic repository
 An ordinary Git commit in a Memory Repository. Git authorship and topology remain intact. BotHarness may record the HEAD observed after a trusted operation with its own actor and cause; the record is an audit/recovery checkpoint, not permission for the file to become Memory.
 _Avoid_: accepted commit, file save, filesystem event, auto-save
 
+**Memory Lease**:
+A read-only grant that lets one Tob-owned Assignment read selected Bots' accepted Memory for one Human request in Tob's DM. It is bound to that request's Source Events, the Assignment and each Bot's incarnation, records every read with its revision, and ends when revoked, when the Assignment is archived or when the request is purged. It never permits a write.
+_Avoid_: Memory share, cross-Bot access, Memory permission, borrowed Memory
+
 **Memory Observation**:
 A trusted record of repository state seen by the Host, optionally in the context of an owned Orchestrator Session and Source Event. It describes when the state was seen, not who authored Git content; observation does not stage, commit, reject, or hide current working-tree files.
 _Avoid_: commit acceptance, filesystem watch, background distillation
@@ -429,13 +518,33 @@ _Avoid_: Channel authority, database backup, live inbox
 An inactive imported reference describing a provider account or authority the Human may reconnect and reauthorize locally; until then it cannot admit events, wake a PersonaBot, or execute a Service Action.
 _Avoid_: credential, Service Grant, automatic reconnect
 
-**Bot Marketplace**:
-The hosted catalog the harness opens to browse, search and install shareable Bots. It lists two kinds of entry side by side: Indexed Repositories and Uploaded Bots (ADR-0131, ADR-0267).
+**Marketplace**:
+The hosted catalog the harness opens to browse, search and take shareable things: Bots to install, Marketplace Avatars to apply and, later, Skills. Each kind keeps its own search results and action, while navigation, author identity and reporting are shared.
 _Avoid_: store, hub, Soul registry
+
+**Bot Marketplace**:
+The Bots section of the Marketplace, where shareable Bots are browsed, searched and installed. It lists two kinds of entry side by side: Indexed Repositories and Uploaded Bots (ADR-0131, ADR-0267).
+_Avoid_: store, hub, Soul registry
+
+**Marketplace Avatar**:
+A still image a signed-in author publishes to the Marketplace with a name, tags and a description, so that Humans can apply it to Bots they may edit. The image comes from a file or from the stored Avatar image of a PersonaBot the author may edit; a generated Blobatar is never published. Its text can be edited but its image never changes; a new image is a new Marketplace Avatar. Deleting it, deleting the author's account, or a platform takedown stops it being found or applied, and never reaches copies already applied.
+_Avoid_: Avatar (for the Marketplace entry), Listing, sticker, skin, Avatar Appearance
+
+**Apply (a Marketplace Avatar)**:
+Setting a copy of a Marketplace Avatar's image as one PersonaBot's Avatar, replacing any Avatar Appearance it had. The applied copy belongs to that PersonaBot and stays when the Marketplace Avatar is later removed.
+_Avoid_: install, download, subscribe
 
 **Indexed Repository**:
 A public GitHub repository carrying the `botharness-bot` topic that the Bot Marketplace lists by reference and refreshes on a schedule. Installing it creates a fresh PersonaBot from its Git URL; it is not a SoulSnapshot, Listing or Version.
 _Avoid_: submission, Listing, SoulSnapshot, mirror
+
+**Indexed Skill Repository**:
+A public GitHub repository carrying the `tobs-skill` topic, or one an administrator indexed by hand, whose `SKILL.md` folders the Marketplace lists as Marketplace Skills and refreshes on a schedule.
+_Avoid_: skill pack, skill source, plugin repository
+
+**Marketplace Skill**:
+One `SKILL.md` folder of an Indexed Skill Repository, listed at the commit the Marketplace last read, with its scripts and safety-scan findings. Adding it copies the folder into chosen PersonaBots' Memory Repositories as a Project Skill, or into the Host as a Host Skill; later changes upstream never reach the copy.
+_Avoid_: plugin, connector, App connection, extension, Skill install
 
 **Uploaded Bot**:
 A Bot Marketplace entry whose Memory files a signed-in author uploaded, with no Git history. The author can replace all of its files or delete it outright; there are no versions. Installing it creates a fresh PersonaBot with one initial commit, and later replacements never reach installed copies.
@@ -448,6 +557,10 @@ _Avoid_: export, snapshot, redacted Memory
 **Install Receipt**:
 The one count a Host reports to the Bot Marketplace after an install completes, keyed by a random marketplace-only Host identifier so each Host counts once per entry.
 _Avoid_: download, clone count, Telemetry event
+
+**Apply Count**:
+The number of distinct PersonaBots a Marketplace Avatar has ever been applied to. Applying it again to the same PersonaBot, or switching away and back, never adds to it, and deleting that PersonaBot or changing its Avatar never takes from it.
+_Avoid_: download count, install count, uses
 
 **Marketplace Digest**:
 The Bot Marketplace's dated daily article about recent Bots, with embedded Bot cards that install in one tap; past digests stay readable.
@@ -462,7 +575,7 @@ The picture that stands for one Marketplace Digest, assembled from its listed Di
 _Avoid_: thumbnail, hero image, generated image
 
 **Marketplace Ranking**:
-One of the Bot Marketplace's three daily lists of listed Bots: Hot (most installs in the last seven days), New (first seen in the last seven days) and Rising (the largest growth in installs over the week before). All three are recomputed once a day and read from that day's snapshot.
+One of the three daily lists each Marketplace section keeps of its listed entries: Hot (most installs or applies in the last seven days), New (first seen in the last seven days) and Rising (the largest growth in installs or applies over the week before). Bots rank by installs and Marketplace Avatars by applies. All are recomputed once a day and read from that day's snapshot.
 _Avoid_: section, shelf, chart, leaderboard
 
 **Bot Zip**:
@@ -516,12 +629,48 @@ A Human or PersonaBot that can participate in Channels and author messages; a Br
 _Avoid_: client, connector, bridge identity, caller-supplied sender
 
 **Human ID**:
-The stable identity of the local Human within one DSH Profile, retained across Channels, renaming, and Human Channel nicknames.
+The stable identity of one Human within one Host (DSH Profile), retained across Channels, renaming, and Human Channel nicknames. The initial Host Owner has the original `local-human` ID. Each Host Member keeps their own ID across Owner transfer. See [Team mode decisions](docs/decisions/team-mode.md#adr-0336).
 _Avoid_: display name, nickname, browser tab
 
 **Human display name**:
-The editable default name of the local Human within one DSH Profile. A Human Channel nickname may replace it in that Channel's message-author, member, and mention presentation.
+The editable default name of one Human within one Host (DSH Profile). A Human Channel nickname may replace it in that Channel's message-author, member, and mention presentation.
 _Avoid_: Human ID, login name
+
+**Host Owner**:
+The one Human who owns a Host and holds every Host Permission without a Host Role. Ownership starts with the original local Human and is transferable. Local Desktop, loopback and CLI access act as the current Host Owner by default. See [Team mode decisions](docs/decisions/team-mode.md#adr-0336). The UI says Owner in both languages, for the Host Owner and a Bot's owner alike, never 所有者, 负责人 or Host 所有者 ([UI copy](docs/agents/ui-copy.md#team-与权限的用户用语)).
+_Avoid_: admin, root, super user
+
+**Host Member**:
+A Human with an identity on one Host, signing in with Member Credentials and holding Host Roles. Before Team mode the Host Owner is the only Host Member. A member never becomes a member of another Host through a Host Relationship.
+_Avoid_: user, account, tenant, external person
+
+**Team mode**:
+The Host policy switch that permits Host Members besides the Host Owner and requires every non-local Client to sign in. Turning it off suspends other members while retaining their data; it never selects a different data model.
+_Avoid_: multi-user mode, enterprise mode, server mode
+
+**Member Credential**:
+One way a Host Member proves identity to a Host, separate from the identity itself; first a local username and password, later possibly OIDC. Successful sign-in yields a Paired Device grant bound to that member.
+_Avoid_: session, account, device grant
+
+**Host Role**:
+A named set of Host Permissions assigned to Host Members, each allowed, denied or left unset; a member holds the union of their roles' allowed permissions minus any permission one of their roles denies. Admin and Member are built in. Its Role Policy items guide Bot behavior. It is distinct from a Channel membership role and from an external Chat pairing Role. The UI shows the three choices as Allow, Follow other roles and Don't allow (允许／跟随其他角色／不允许); on conflict, Don't allow wins.
+_Avoid_: group, Channel role, pairing Role
+
+**Host Permission**:
+One fixed, Host-enforced capability in the Team mode catalog, such as creating Bots, sharing a Bot, granting Workspace roots, approving opaque tools or viewing others' private content.
+_Avoid_: Behavior permission item, natural-language permission, scope
+
+**Role Policy**:
+The Behavior permission items attached to a Host Role and given to a Bot answering a member who holds it. It guides the model and is never access control.
+_Avoid_: permission, ACL, enforced rule
+
+**Audience containment**:
+The Team mode rule that content may flow only to a Bot, Channel or Workspace Grant whose audience is a subset of the content's own audience.
+_Avoid_: best-effort filtering, prompt rule
+
+**Workspace root**:
+A Host folder within which Workspace Grants may be made in Team mode: a member's personal root, granted only to their private Bots, or an admin-created shared root granted to roles or members.
+_Avoid_: home directory (for shared roots), Workspace Grant, sandbox
 
 **Human Channel nickname**:
 The local Human's chosen name within one Channel, including a DM or Group Channel, overriding the Human display name for that Channel. It labels the same Human ID and does not create a separate Activity or roleplay persona.
@@ -537,7 +686,7 @@ _Avoid_: inbox message, mailbox copy, notification payload, stimulus
 
 **GenUI content**:
 Interactive visual information within an ordinary Channel message, shared under that message's read authority. Each Human's exploration is private until they explicitly publish relevant context in an ordinary message.
-The rich-content target is an isolated HTML document, not a fixed report-component catalog; generated presentation never acquires Host or business authority ([ADR-0301](docs/adr/0301-genui-rich-documents-use-isolated-html.md)).
+The rich-content target is an isolated HTML document, not a fixed report-component catalog; generated presentation never acquires Host or business authority ([ADR-0301](docs/decisions/genui.md#adr-0301)).
 _Avoid_: separate GenUI conversation, publisher-bound callback channel
 
 **Provider Echo**:
@@ -596,6 +745,14 @@ _Avoid_: ordering, sort preference, sorter
 The membership state of a Channel that belongs to no Channel section. Ungrouped Channels render as loose top-level rows, may sit between sections, and have no bucket header or collapse state.
 _Avoid_: default folder, inbox, fixed bottom bucket
 
+**External conversation**:
+The UI name (外部会话) for one conversation on an external IM platform, such as a direct message, a group, or a Slack or Discord channel, identified by its platform, workspace and conversation, independent of which Apps or PersonaBots take part in it. It is a Host-level resource; each App that receives it has its own Conversation entry there, so two Apps in one group receive, wake and reply independently.
+_Avoid_: external channel, 外部频道, IM channel, Channel (for this record)
+
+**External sub-conversation**:
+The UI name (外部子会话) for a reply chain opened inside an External conversation, such as a Slack or Discord thread, a Discord forum post or a Lark topic reply. It follows its parent's settings unless it is set to follow or exclude on its own.
+_Avoid_: Thread (for this record), topic, 外部话题, sub-thread
+
 **Bridge**:
 A configured connection from an external source, such as an IM conversation or later a webhook, to an explicit Channel or PersonaBot Inbox target; it carries inbound delivery and exposes outbound capabilities without becoming the Actor. For an IM conversation it is listed under External connectors (外部连接器); the PersonaBot's own external identity is a separate thing.
 _Avoid_: integration, adapter, connector (bare)
@@ -605,19 +762,23 @@ A Channel-owned, one-way connection that places every message of one external co
 _Avoid_: sync, mirror, Bridge (for this record)
 
 **App**:
-The UI name (应用) for one authenticated Provider account, such as a Lark app, a Slack app, a Discord bot or a paired WeChat Bot. An App is bound to at most one PersonaBot; a PersonaBot may bind several Apps, including several of one platform. Bot Settings → IM apps lists every App and the PersonaBot that uses it.
+The UI name (应用) for one authenticated Provider account, such as a Lark app, a Slack app, a Discord bot or a paired WeChat Bot. An App is bound to at most one PersonaBot; a PersonaBot may bind several Apps, including several of one platform. Bot Settings → IM & collaboration lists every App and the PersonaBot that uses it.
 _Avoid_: IM account (in UI copy), connector, integration
+
+**App connection**:
+The UI name (应用连接) for one account in an outside data app, such as Gmail, Google Calendar, Drive, Notion or GitHub, that the Host Owner connects once on the Host through the Owner's own Composio project. The Owner gives each PersonaBot No access, Read or Read and write on each App connection; a Bot reaches it only through Host-guarded `mcp__composio__` tools and never sees the Composio key. It is unrelated to an IM App and to External connectors.
+_Avoid_: connector (bare, in UI copy), integration, App (for this record), plugin
 
 **Default traffic**:
 The messages an enabled external identity Binding admits without any per-conversation consent: direct messages to the App and group messages the qualified Provider reports as mentioning it. Where the App can be reached is decided on the platform; ordinary group text, followed threads and Channel syncs stay explicit.
 _Avoid_: all messages, authorized traffic, open intake
 
 **External User Role**:
-A PersonaBot's policy for a paired external IM person, containing natural-language behavior permissions and explicit Host-checked management capabilities, which may be empty. The behavior policy guides the model through an on-demand current-permission lookup, not automatic per-message role injection; ordinary chatting and management authority do not implicitly grant one another.
+A Host-level policy for external IM contacts. It lists the PersonaBots the role covers, the behavior rules a model can look up, and any explicit Host-checked management capabilities. A role-wide Chat pairing lets the same verified contact speak to covered Bots, subject to person blocks. Pairing Reviewer authority stays within the pairing's original Bot and App Binding. The UI describes it from the Bot's side: which Bots its contacts can reach (可以联系), not what the role can access.
 _Avoid_: native DSH role, resource ACL, administrator (for every role)
 
 **Chat pairing**:
-A Human-reviewed association of one external person with a Role for one PersonaBot and its current authenticated App Binding. It is reusable across allowed conversations in that scope, with a fresh question required after approval; it does not transfer to another Bot, App, platform or replacement Binding.
+An approved association between an external contact and an External User Role. A new Host Owner approval or explicit re-approval grants chat access to the role's covered Bots where the Apps recognize the same verified contact. A person block overrides that access for its Bot. Earlier Slack pairings keep their existing cross-Bot reach. Other earlier pairings and new approvals or role assignments made by Pairing Reviewers stay within the original Bot and App Binding. After approval the contact must send a fresh message. The UI phrases pairing from the Bot's side: strangers must ask first and can reach the Bot only once approved (陌生人要先申请，批准后才能联系到这个 Bot).
 _Avoid_: conversation membership, account-wide administrator, saved pending instruction
 
 **Pairing Reviewer**:
@@ -625,11 +786,11 @@ A currently paired external person with explicit authority to review ordinary Ch
 _Avoid_: every group member, native execution approver, automatic first administrator
 
 **Management Delegation Ceiling**:
-The current explicit set of management capabilities a Pairing Reviewer may grant through a Role, including that Role's onward delegation. It is resolved separately from capabilities the reviewer may use, from current Role, authorization groups and person exceptions; explicit delegation Deny takes precedence.
+The current explicit set of management capabilities a Pairing Reviewer may grant through a Role, including that Role's onward delegation. It is resolved separately from capabilities the reviewer may use, from current Role, authorization groups and person exceptions; explicit delegation Deny takes precedence. The UI says a capability can or can't be passed on to others (可以转授给别人／不能转授).
 _Avoid_: own permissions imply delegation, resource ACL, cross-App administrator
 
 **External Authorization Group**:
-A continuing source of explicit management Allow/Deny and reusable behavior permission items for currently paired external people in one PersonaBot and App Binding; a person can belong to several groups while retaining one primary behavior Role. Membership does not grant chat eligibility and does not survive revocation and a new pairing.
+A continuing source of explicit management Allow/Deny and reusable behavior permission items for currently paired external people in one PersonaBot and App Binding; a person can belong to several groups while retaining one primary behavior Role. Membership does not grant chat eligibility and does not survive revocation and a new pairing. The UI calls it a Group (分组).
 _Avoid_: Channel Group, platform conversation group, copied Role, native DSH RBAC
 
 **Behavior permission item**:
@@ -641,7 +802,7 @@ A Human-authored mutual incompatibility between two Behavior permission items in
 _Avoid_: inferred text contradiction, resource isolation, group-order precedence
 
 **Person permission exception**:
-An explicit management Allow or Deny attached to one current Chat pairing, alongside its Role and group contributions; any applicable explicit Deny takes precedence. It never grants authenticated Web Human provenance.
+An explicit management Allow or Deny attached to one current Chat pairing, alongside its Role and group contributions; any applicable explicit Deny takes precedence. It never grants authenticated Web Human provenance. The UI calls it an Individual setting (单独设置), with the choices Allow, Follow role and Don't allow (允许／跟随角色／不允许).
 _Avoid_: Super Admin pairing, behavior Role override, permanent platform-user grant
 
 **Conversation entry**:
@@ -745,7 +906,7 @@ One Orchestrator turn that consumes a bounded, fair selection from the ready att
 _Avoid_: per-event queue, wake storm, batch (bare)
 
 **Activity**:
-The Human's one entry, on desktop and phone, for cross-PersonaBot and cross-Channel attention: unresolved Human actions, mentions and replies, unread Channel activity, informational updates, and handled history. It references the owning facts without copying Channel content or flattening every Bot Inbox event into Human work. The desktop page and Dock share inline Tool approval cards; operational statistics are outside this entry (#2026). It summarizes existing facts without becoming another authority for messages, usage, or Session activity. Read, clear and snooze state lives on the Host, so handling an item on any device handles it everywhere (#3321). Human-muted Channels contribute neither message attention (including mentions and replies) nor global unread reminders; their read positions and explicit Human action requests remain intact. Code names it `ActivityList` for the list view; Host methods keep their `humanAttention*` wire names.
+The Human's one entry, on desktop and phone, for cross-PersonaBot and cross-Channel attention: unresolved Human actions, mentions and replies, unread Channel activity, informational updates, and handled history. It references the owning facts without copying Channel content or flattening every Bot Inbox event into Human work. The desktop page and Dock share inline Tool approval cards; operational statistics are outside this entry (#2026). It summarizes existing facts without becoming another authority for messages, usage, or Session activity. Read, clear and snooze state lives on the Host per Human ID, so handling an item on any of that Human's devices handles it everywhere (#3321); each Host Member has their own Activity. Human-muted Channels contribute neither message attention (including mentions and replies) nor global unread reminders; their read positions and explicit Human action requests remain intact. Code names it `ActivityList` for the list view; Host methods keep their `humanAttention*` wire names.
 _Avoid_: Activity Center, Human Inbox, Activity list, notifications (push notifications are the phone's delivery of Activity items), Bot Inbox, dashboard list
 
 The Activity control-rail indicator has an independent browser/Host-local display scope. Hiding or narrowing it does not change the Activity query, actual unread state, or pending Human requests.
@@ -788,10 +949,10 @@ _Avoid_: caller-supplied author, transport metadata (bare)
 
 **Chat**:
 A Feishu/Lark conversation — group or p2p — that a PersonaBot takes part in, identified by `chat_id`.
-_Avoid_: room, channel, group (when p2p is meant too)
+_Avoid_: room, channel, group (when p2p is meant too); for the mobile screen, say Conversation screen
 
 **DM**:
-A 1:1 conversation between two Actors — a Channel of type `dm`, or its bridged equivalent. A Human–PersonaBot DM is the Human's direct conversation with one Bot; a Bot-to-Bot DM has two PersonaBot participants and may be inspected read-only by a Human without making that Human a participant.
+A 1:1 conversation between two Actors — a Channel of type `dm`, or its bridged equivalent. A Human–PersonaBot DM is the Human's direct conversation with one Bot; a Human–Human DM belongs to its two Human participants on the owning Host and has no Bot participant. A Bot-to-Bot DM has two PersonaBot participants and may be inspected read-only by a Human without making that Human a participant.
 _Avoid_: private chat, PM
 
 **Bot-to-Bot DM**:
@@ -813,8 +974,16 @@ _Avoid_: reply mode, answer position, visibility
 ### Host and setup
 
 **Environment**:
-The user-facing name for one paired Host as the mobile app lists, adds, and chooses it (Chinese: 环境); a PersonaBot is created in exactly one Environment.
+The user-facing source of Channels and Activity that a desktop, Web or mobile Client lists and chooses (Chinese: 环境). A computer Environment corresponds to one Host, regardless of its connection routes; a PersonaBot belongs to exactly one Environment.
 _Avoid_: computer, 电脑, machine, device (Computer already names a PersonaBot's work surface)
+
+**Environment Scope**:
+The Client's shared selection of All or one Environment for its Channels and Activity views, independent of which conversation is open or which Host's settings are being edited.
+_Avoid_: account membership, connection route, Settings Target
+
+**Settings Target**:
+The exact Host whose configuration a settings operation reads or changes, independent of the Client's Environment Scope.
+_Avoid_: current environment (without an explicit target), default Host
 
 **PersonaBot registry**:
 The Host module that owns PersonaBot definitions, archive state, bindings, and Session ownership; its operational records live in the BotHarness operational database while Soul content remains in files.
@@ -823,6 +992,9 @@ _Avoid_: config file, database, fleet
 **BotHarness operational database**:
 The one profile-scoped `botharness.db` that physically stores every BotHarness operational record while deep modules retain separate interfaces and table ownership. It stores references to, but never replaces, Soul files, attachment content, DSH Session logs, credentials, or DSH-native settings.
 _Avoid_: Messaging database, DSH storage domain, Soul store, generic repository
+
+**Table Owner**:
+The single code module authorized to write the rows of an Operational Database table and create or alter its schema. The Operational Database Owner manages the shared database, supplies transactions, and validates and applies migrations.
 
 **Profile Backup**:
 A self-contained, versioned, compressed `.botharness-backup` file containing the complete operational-database snapshot, every Soul/Memory file, every reachable CAS object, an integrity manifest, and optionally a DSH Session facet produced through SessionPersistence; created only by an explicit Human export, never by a scheduler or dangerous-operation hook.
@@ -1041,8 +1213,20 @@ A Host that a client reaches through device pairing rather than one that serves 
 _Avoid_: Computer, other computer, machine, server, peer
 
 **Paired Device**:
-A client, a phone app or one browser profile on one origin, holding its own revocable credential from one Host. It reads and acts on that Host but never hosts PersonaBots or relays another Host.
+A client, a phone app or one browser profile on one origin, holding its own revocable credential from one Host. It reads and acts on that Host as exactly one Human ID but never hosts PersonaBots or relays another Host.
 _Avoid_: phone (for all devices), session, Host
+
+**Host sign-in link**:
+A Host-generated link or QR code that supplies the Host route and identity fingerprint for password sign-in. The Human supplies their own Member Credential.
+_Avoid_: pairing offer, device grant
+
+**Host Relationship**:
+A durable, explicitly authorized bidirectional relationship between two Hosts from which supported Clients obtain their own independent device grants. It is distinct from account registration, a connection route, an individual device grant and Bot Collaboration Network membership.
+_Avoid_: shared remote credential, Host Feed mirror, Bot collaboration admission
+
+**Host Connection Route**:
+One way a Client reaches a Host, such as LAN, Tailscale or a Tunnel; multiple routes retain the same Host identity and do not grant account membership or device authorization.
+_Avoid_: Environment, Host (for an address), device grant
 
 **Host Feed**:
 The whole live state one Host serves to one admitted client: roster, avatars, activity, unread state, Activity and conversations. Every client reads every Host, This Host included, through the same Host Feed; new state to sync is a new part of the Host Feed.
@@ -1057,8 +1241,8 @@ The BotHarness-owned modal (Bot 设置) for profile-wide BotHarness configuratio
 _Avoid_: Settings UI, settings page, preferences, admin panel, dashboard, web console
 
 **Bot Settings section**:
-One sidebar destination of Bot Settings: a stable id, label, order, and a renderer for one coherent group of profile-wide settings.
-_Avoid_: tab, page, settings item, Panel
+One sidebar destination of Bot Settings: a stable id, label, order, and a renderer for one coherent group of profile-wide settings. A sidebar page may show several sections as tabs; each section keeps its own id, access and deep link.
+_Avoid_: page, settings item, Panel
 
 **Prompt Part**:
 One named piece of behavior text in a Bot's system prompt or per-turn templates, such as how to report progress, that a Human may rewrite. The tool, delivery and Inbox contracts around it are not Prompt Parts and stay fixed (ADR-0263).
@@ -1083,7 +1267,7 @@ Under ADR-0256, a Human-initiated evaluation anchored to one Channel message. On
 _Avoid_: Telemetry, multi-message export, automatic error reporting
 
 **Mobile Telemetry**:
-Application-defined, default-on optional statistics from the Expo app, separate from Host telemetry. It observes coarse pairing, live connection and first-chat results; it owns no product authority and never carries conversation content or domain identifiers (ADR-0214).
+Application-defined, default-on optional statistics from the Expo app, separate from Host telemetry. It observes coarse pairing, live connection and first-chat results; it owns no product authority and never carries conversation content or domain identifiers ([ADR-0214](docs/decisions/mobile.md#adr-0214)).
 
 **Mobile Install ID**:
 A random statistics-only UUID saved on the phone while statistics are enabled. It is independent of Host Install ID, paired-device identity, Human accounts and site visitors. Opt-out clears it and the unsent queue; re-enabling creates a new one. OS app-data restoration may restore the saved preference and identifier.
@@ -1114,11 +1298,153 @@ The single Sessions surface (`sessions`, TextQuote icon) for inspecting existing
 
 Default-following Sessions headers omit a redundant scope label. Group scope choices live in the existing view-options menu; only an explicit member-Bot override shows `Bot · name` in the header.
 
+### Mobile screens
+
+The phone's navigation destinations. A screen is named for its job and keeps the same name on iOS and Android; how each platform draws it is decided in `apps/mobile/DESIGN.md`. Deeper pages inside a screen, such as Bot Memory or a Settings sub-page, take their plain titles and are not terms. The PersonaBot Profile and Group Profile above are mobile screens too, opened from a Conversation screen header.
+
+**Chats**:
+The tab that lists DMs and Channels, from the current Computer or cloud workspace or, under All, from every online paired Computer and available cloud workspace, and where the Human opens a Conversation screen.
+_Avoid_: home, conversation list, Chat list
+
+**Activity tab**:
+The tab that shows Activity.
+_Avoid_: notifications tab, inbox
+
+**Sessions tab**:
+The optional tab for the phone's Host Sessions. Its root follows the Session navigation style: the New Session screen in Drawer style, with existing Sessions in the Session drawer, or the Session list in Stacked style. Per-phone landing settings choose where it opens on launch and when returning from another tab.
+_Avoid_: Session list tab, Sessions page
+
+**New Session screen**:
+The empty state of the Sessions tab where the Human picks a computer Environment and working folder and writes the first prompt of a new Session. Its Session does not exist until that first prompt is sent.
+_Avoid_: create Session form, blank Session
+
+**Session drawer**:
+The left modal navigation drawer of the Sessions tab (Android `ModalNavigationDrawer` ↔ a native iOS replica), opened by a rightward swipe anywhere on a Drawer-style Session root or its header button, that lists the Environment Scope's Sessions with search, sort and filter. Choosing a row replaces the Sessions tab's content.
+_Avoid_: Session sidebar, Session list page, Host drawer
+
+**Session navigation style**:
+A per-phone preference for how the Sessions tab moves between Sessions: Drawer (default; the New Session screen is the root, the Session drawer lists Sessions, and a chosen Session replaces the content without Back) or Stacked (the Session list is the root and a chosen Session is pushed with Back). In both, the tab island stays visible inside a Session.
+_Avoid_: Session mode, layout mode
+
+**Tob entry bar**:
+Retired ([Tob decisions §2](docs/decisions/tob.md#adr-0268), #5198). The Composer-shaped tap target on Chats was replaced by the **Pinned tab**; Chats has no Composer-shaped bar.
+_Avoid_: Tob input, quick composer, pull to Tob
+
+**Pinned tab**:
+The phone tab-bar slot (#5191, #5195) bound, per Environment, to one conversation (a Bot DM, a Channel or a human DM), showing its avatar and unread badge and opening it as its own tab. It defaults to the built-in Tob's DM (then the most recent conversation), follows the Environment Scope, and replaces the Tob entry bar and Tob Mode. Settings → Tab bar reorders the tabs by dragging and picks the bound conversation for the current Environment (#5196).
+_Avoid_: Tob tab, favorite, shortcut tab
+
+**Settings**:
+The tab for the phone's own preferences and the Human's account, models, usage and storage.
+_Avoid_: preferences page, gear menu
+
+**Environment sheet**:
+The bottom sheet, opened from the Environment settings group in Settings and from the Environment name in the Chats header, that lists All, paired Computers and cloud workspaces and sets the Environment Scope for Chats, Activity and Sessions together ([ADR-0364](docs/decisions/mobile-ui.md#adr-0364)).
+_Avoid_: Workspace panel, Workspace drawer, Host drawer, Host chip, sidebar
+
+**Conversation screen**:
+The screen that shows one DM or Channel: a header, the Conversation Timeline and, where the Human can post, the Composer (a read-only Bot-to-Bot DM has none). Tob Mode opens this same screen.
+_Avoid_: Chat, chat page, chat detail, 聊天页
+
+**Conversation Timeline**:
+The ordered, scrolling presentation of one conversation's messages and activity rows inside the Conversation screen. It only shows Messaging's facts and keeps discardable caches; it is never a message store.
+_Avoid_: chat list, message list (alone), FlatList, Recycler
+
+**Composer**:
+The input area at the bottom of the Conversation screen where the Human writes and sends a message.
+_Avoid_: input box, text field (alone)
+
+**Computer viewer**:
+The screen that shows a Bot's Computer as live video and lets the Human watch or take control.
+_Avoid_: remote desktop, screen share
+
+**Browser viewer**:
+The screen that shows a Bot's Browser live and lets the Human watch or take control.
+_Avoid_: web view, in-app browser
+
+**Call screen**:
+The full screen for a live voice or video call with a Bot.
+_Avoid_: call page, call overlay
+
+**Pairing**:
+The flow that pairs the phone with a Computer or joins a cloud workspace.
+_Avoid_: login, setup wizard
+
+### Delivery and verification
+
+**Authoring Check**:
+A deterministic check the authoring agent runs on its own change while writing it, such as lint or typecheck. It gives fast feedback but is never taken as proof that the change can land.
+_Avoid_: pre-push hook, local CI
+
+**Merge Gate**:
+The single authority that decides whether a queued pull request may land on `main`. It is satisfied only by a passing Verification Run of the Candidate Commit. It doesn't judge review; queueing the pull request is the approval. A result shown on GitHub reflects the Merge Gate; it is not the gate.
+_Avoid_: required check (for the gate itself), green CI
+
+**CI Plan**:
+The set of Verification Jobs a change requires, derived deterministically from the changed paths.
+_Avoid_: test plan, job list
+
+**Verification Job**:
+One deterministic check in a CI Plan whose result is decided by its own exit status and recorded output, never by an agent's account of it.
+_Avoid_: CI step, agent check
+
+**Candidate Commit**:
+The merge of a queued pull request's head onto the current tip of `main`. It is the exact commit that becomes `main` if it passes the Merge Gate; if `main` moves first, a new Candidate Commit is made and checked.
+_Avoid_: PR head (for what is tested), merge ref
+
+**Verification Run**:
+One execution of Verification Jobs against one commit — a Candidate Commit for the Merge Gate, or a tip of `main` for Post-merge Verification — with a recorded result for every selected job.
+_Avoid_: CI run (when the tested commit is unspecified), local CI comment
+
+**Merge Queue**:
+The ordered list of queued pull requests whose Candidate Commits the Merge Gate checks and lands on `main`, one at a time.
+_Avoid_: CI queue, local CI queue
+
+**Post-merge Verification**:
+Verification of commits already on `main`, covering every check that isn't part of the Merge Gate. A deterministic failure is traced to the commit that caused it and reverted; a nondeterministic one raises an alert. It never blocks a merge.
+_Avoid_: nightly CI (when it also runs after each landing)
+
+**Pre-merge Evidence**:
+A recorded result from a real runtime, required before a pull request that changes permissions can be queued. It is bound to the reviewed head and runs outside the Merge Gate; an inconclusive result doesn't count.
+_Avoid_: security gate, manual QA note
+
+**Gate Identity**:
+The dedicated identity under which the Merge Gate reports results and advances `main`. No human or agent uses it.
+_Avoid_: admin bypass, bot token
+
+**Delegated Landing**:
+A landing on `main` of a checked Candidate Commit that Vain pushes in place of the Gate Identity, while the Gate Identity can't advance `main` itself. The Run Ledger records it as delegated.
+_Avoid_: admin merge, manual merge
+
+**Flake Event**:
+A recorded case of a test that failed and then passed on its single rerun within the same Verification Job.
+_Avoid_: retry, flaky pass
+
+**Quarantined Test**:
+A test that a reviewed change, naming its owner, has taken out of the checks that can block or revert. It keeps running and reporting.
+_Avoid_: skipped test, disabled test
+
+**Capacity Pool**:
+The slots of one machine's compute, shared by CI and development work and leased out by rule rather than split in fixed shares.
+_Avoid_: CI machine, heavy slots (for the pool itself)
+
+**Slot Lease**:
+A time-bounded grant of one Capacity Pool slot to a CI job or a development task. Running work keeps its lease until it ends.
+_Avoid_: lock, reservation (for compute)
+
+**Infrastructure Failure**:
+A Verification Job that ended because the machine killed it or ran out of a resource, not because the change is wrong. It never counts against the pull request.
+_Avoid_: flaky failure, CI failure (for this case)
+
+**Run Ledger**:
+The append-only record of Verification Runs and the source of truth for their results. Statuses and comments on GitHub are projections of it.
+_Avoid_: CI log, PR comment (as the record)
+
 ### Native UI components
 
 The iOS workspace switcher uses application-defined retained navigation pages backed by UIKit `UIPageViewController` through an opt-in `PagerView` backend; Workspaces is left of the complete Chats tab shell, followed by the last chat and its profile. Android retains its navigation drawer. See `apps/mobile/DESIGN.md` → iOS workspace panel.
 
-Interface talk names the platform's own component, not a description of how it looks. Android names come from the [Material 3 glossary](https://m3.material.io/foundations/glossary) and the [Material 3 components](https://m3.material.io/components) index; their code names come from [Compose Material 3](https://developer.android.com/reference/kotlin/androidx/compose/material3/package-summary). Apple publishes no glossary page; its counterpart is the [HIG Components](https://developer.apple.com/design/human-interface-guidelines/components) index (Content, Layout and organization, Menus and actions, Navigation and search, Presentation, Selection and input, Status, System experiences), with code names from [SwiftUI](https://developer.apple.com/documentation/swiftui) and [UIKit](https://developer.apple.com/documentation/uikit) and prose spelling from the [Apple Style Guide](https://support.apple.com/guide/applestyleguide/welcome/web). Which component a screen uses, and the token layers it reads, are decided in `apps/mobile/DESIGN.md`, [#3002](https://github.com/BotHarness/DeepSeekBot/issues/3002) and ADR-0266.
+Interface talk names the platform's own component, not a description of how it looks. Android names come from the [Material 3 glossary](https://m3.material.io/foundations/glossary) and the [Material 3 components](https://m3.material.io/components) index; their code names come from [Compose Material 3](https://developer.android.com/reference/kotlin/androidx/compose/material3/package-summary). Apple publishes no glossary page; its counterpart is the [HIG Components](https://developer.apple.com/design/human-interface-guidelines/components) index (Content, Layout and organization, Menus and actions, Navigation and search, Presentation, Selection and input, Status, System experiences), with code names from [SwiftUI](https://developer.apple.com/documentation/swiftui) and [UIKit](https://developer.apple.com/documentation/uikit) and prose spelling from the [Apple Style Guide](https://support.apple.com/guide/applestyleguide/welcome/web). Which component a screen uses, and the token layers it reads, are decided in `apps/mobile/DESIGN.md`, [#3002](https://github.com/BotHarness/DeepSeekBot/issues/3002) and [ADR-0266](docs/decisions/mobile-ui.md#adr-0266).
 
 **Component term**:
 The exact name a platform's design system gives a component: the Material 3 name on Android, the HIG name on iOS, written in English in both languages of this glossary. Code uses the API name (`ModalBottomSheet`, `.sheet`), prose uses the design name (modal bottom sheet, sheet).
@@ -1137,7 +1463,7 @@ A React Native view drawn to imitate a native component. It is migration debt, n
 _Avoid_: native component, custom component
 
 **Custom surface**:
-App-owned UI for a job no native component does, kept only with its reason written in `DESIGN.md`: message bubbles, streaming text reveal, the Computer video canvas and its remote keyboard, and the iOS tab island (ADR-0235).
+App-owned UI for a job no native component does, kept only with its reason written in `DESIGN.md`: message bubbles, streaming text reveal, the Computer video canvas and its remote keyboard, and the iOS tab island ([ADR-0235](docs/decisions/mobile-ui.md#adr-0235)).
 _Avoid_: look-alike (for a recorded custom surface)
 
 **Navigation bar**:
@@ -1149,7 +1475,7 @@ The `@expo/ui` view that hosts Compose or SwiftUI content inside React Native an
 _Avoid_: Host (alone, for the Expo UI view)
 
 **Platform design language**:
-Material 3 with its Expressive update on Android; Liquid Glass on iOS 26 and later. Their token vocabularies are the platform layers of ADR-0266: Material colour roles (`useMaterialRoles()`) and type styles (`materialType`) on Android; semantic system colours (`systemColors`), Dynamic Type text styles (`systemType`) and the tint on iOS. Icons are Material Symbols on Android and SF Symbols on iOS.
+Material 3 with its Expressive update on Android; Liquid Glass on iOS 26 and later. Their token vocabularies are the platform layers of [ADR-0266](docs/decisions/mobile-ui.md#adr-0266): Material colour roles (`useMaterialRoles()`) and type styles (`materialType`) on Android; semantic system colours (`systemColors`), Dynamic Type text styles (`systemType`) and the tint on iOS. Icons are Material Symbols on Android and SF Symbols on iOS.
 _Avoid_: Material You (for anything but dynamic colour), glassmorphism, frosted glass, iOS style on Android, Material style on iOS
 
 Counterparts by job. The Android column uses Material 3 names, the iOS column HIG names; code names follow in each API column. "—" means the platform has no component for that job.
@@ -1198,12 +1524,14 @@ Counterparts by job. The Android column uses Material 3 names, the iOS column HI
 | Label or hint for an element                        | Tooltip                                                              | `TooltipBox`, `PlainTooltip`                                                    | — on iPhone (help tags are macOS and iPadOS pointer)                                   | —                                                                                                                  |
 | Scroll through a set of items horizontally          | Carousel                                                             | `HorizontalMultiBrowseCarousel`                                                 | Collection; page control for ordered pages                                             | `ScrollView(.horizontal)`, `TabView` + `.tabViewStyle(.page)` · `UICollectionView`, `UIPageControl`                |
 | Go back                                             | System Back and predictive back; top app bar navigation icon         | `BackHandler`, `PredictiveBackHandler`                                          | Back button and the interactive pop (edge or content swipe)                            | `NavigationStack` · `UINavigationController`                                                                       |
+| An ongoing call outside the app                     | Ongoing call notification (of a foreground service)                  | `Notification.CallStyle.forOngoingCall`                                         | Live Activity (Lock Screen and Dynamic Island)                                         | ActivityKit `Activity` · `expo-widgets`                                                                            |
 
 How this app pairs them today (`apps/mobile/DESIGN.md`, #3002):
 
 - Buttons: primary → filled ↔ bordered prominent (glass prominent on iOS 26); secondary and tonal → filled tonal ↔ bordered (glass); text → text button ↔ borderless; danger → filled with the Material error colours ↔ the destructive role.
 - Sheets: Android `ModalBottomSheet` ↔ iOS form sheet with detents (`presentation: 'formSheet'` through Expo Router, or SwiftUI `BottomSheet` in `@expo/ui`).
+- A Bot call outside the app: Android ongoing call notification (`Notification.CallStyle`) plus the custom call bubble over other apps ↔ iOS Live Activity (ADR-0305).
 - The Chats "-1 screen": Android `DismissibleNavigationDrawer` ↔ iOS retained navigation pages, Workspaces beside the complete Chats tab shell (`UIPageViewController` through `PagerView`).
-- Top-level navigation: Android navigation bar with a creation FAB ↔ the iOS tab island with its **+** (a custom surface, ADR-0235).
+- Top-level navigation: Android navigation bar with a creation FAB ↔ the iOS tab island with its **+** (a custom surface, [ADR-0235](docs/decisions/mobile-ui.md#adr-0235)).
 - Activity and workspace tabs: Android primary tabs (`PrimaryTabRow`).
 - Settings screens: Android segmented list of list items ↔ iOS inset grouped list (SwiftUI `Form` with `Section`, `Label`, `Toggle`, menu `Picker`, `LabeledContent`), through `SettingsForm`.

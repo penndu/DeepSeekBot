@@ -8,7 +8,7 @@ import {
   type BackgroundCatchUpOptions,
 } from '../src/host/background-catch-up';
 import { createCatchUp, type CatchUpHost } from '../src/host/catch-up';
-import { openLocalStore, type LocalStore } from '../src/host/local-store';
+import { openLocalStore, type LocalStore } from '@botharness/host-client/local-store';
 import { nodeSqlConnection } from './node-sql-connection';
 
 type Saved = { hostId: string; routes: string[] };
@@ -33,7 +33,7 @@ function options(
     call: (_saved, route) => async (method) => {
       if (method === 'channelChangeCursor') probes.push(route);
       if (!reachable.has(route)) throw new Error('The Host could not be reached.');
-      return { route };
+      return { route, epoch: 'e', seq: 0 };
     },
     refused: (error) => error instanceof Error && error.message === 'refused',
     liveKeys: () => [],
@@ -154,7 +154,7 @@ describe('background catch-up', () => {
       ],
       call: (_saved, route) => async () => {
         if (route === 'https://stuck') return new Promise(() => {});
-        return { route };
+        return { route, epoch: 'e', seq: 0 };
       },
       deadlineMs: 25_000,
     });

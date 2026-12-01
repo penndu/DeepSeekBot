@@ -6,6 +6,15 @@ vi.mock('react-native', async () => ({
   ...(await import('./react-native-shim')),
   Keyboard: { dismiss: vi.fn() },
 }));
+await vi.hoisted(async () => {
+  const { createRequire, Module } = await import('node:module');
+  const local = createRequire(import.meta.url);
+  const path = local.resolve('../assets/header/add.xml');
+  const asset = new Module(path);
+  asset.exports = 'add.xml';
+  local.cache[path] = asset;
+});
+vi.mock('react-native-reanimated', () => import('./reanimated-shim'));
 vi.mock('../src/cloud/available', () => ({ cloudAvailable: true }));
 vi.mock('../src/ui/shell/icons', async () => ({
   ...(await import('./shell-icons-shim')),
@@ -14,13 +23,14 @@ vi.mock('../src/ui/shell/icons', async () => ({
 vi.mock('../src/ui/haptics', () => ({ haptic: vi.fn() }));
 vi.mock('@expo/ui/jetpack-compose/modifiers', async () => ({
   ...(await import('./compose-menu-shim')).modifiers,
-  fillMaxSize: () => ({}),
+  semantics: ({ contentDescription }: { contentDescription: string }) => ({ contentDescription }),
+  size: () => ({}),
   testID: () => ({}),
 }));
 vi.mock('@expo/ui/jetpack-compose', async () => {
   const nativeMenu = (await import('./compose-menu-shim')).components;
   const pass = ({ children }: { children?: ReactNode }) => children ?? null;
-  const DropdownMenu = ({
+  const DropdownMenuPopup = ({
     expanded,
     onDismissRequest,
     children,
@@ -37,24 +47,30 @@ vi.mock('@expo/ui/jetpack-compose', async () => {
           children,
         )
       : null;
-  DropdownMenu.Trigger = () => null;
-  DropdownMenu.Items = pass;
-  const DropdownMenuItem = ({
-    children,
+  const FilledIconButton = ({
     onClick,
     enabled,
+    modifiers,
   }: {
-    children: ReactNode;
     onClick(): void;
     enabled?: boolean;
+    modifiers?: { contentDescription?: string }[];
   }) =>
-    createElement(
-      'button',
-      { onClick, disabled: enabled === false, 'data-menu-item': '' },
-      children,
-    );
-  DropdownMenuItem.Text = pass;
-  return { ...nativeMenu, Box: pass, Host: pass, Text: pass, DropdownMenu, DropdownMenuItem };
+    createElement('button', {
+      onClick,
+      disabled: enabled === false,
+      'aria-label': modifiers?.find((entry) => entry.contentDescription)?.contentDescription,
+    });
+  return {
+    ...nativeMenu,
+    Box: pass,
+    Host: pass,
+    Icon: () => null,
+    Text: pass,
+    DropdownMenuPopup,
+    FilledIconButton,
+    IconButton: pass,
+  };
 });
 import { PlusMenuButton } from '../src/ui/primitives/plus-menu-button.android';
 import { haptic } from '../src/ui/haptics';

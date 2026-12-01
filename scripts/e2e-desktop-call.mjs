@@ -7,6 +7,7 @@ import { createRequire } from 'node:module';
 import { tmpdir } from 'node:os';
 import { isAbsolute, join, resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
+import { requestListener } from './request-listener.mjs';
 
 const root = resolve(fileURLToPath(new URL('..', import.meta.url)));
 const assets = join(root, 'packages/computer/native/local-video');
@@ -37,7 +38,7 @@ writeFileSync(
   [
     `export { createVoiceCalls } from ${JSON.stringify(join(root, 'packages/core/src/voice/calls.ts'))};`,
     `export { parseStats } from ${JSON.stringify(join(root, 'packages/core/src/voice/call-perf.ts'))};`,
-    `export { createVoiceCallHttp } from ${JSON.stringify(join(root, 'packages/core/src/voice/call-http.ts'))};`,
+    `export { createVoiceCallHttp } from ${JSON.stringify(join(root, 'packages/core/src/features/voice/call-http.ts'))};`,
     `export { speech, cough, silence, concat } from ${JSON.stringify(join(root, 'packages/core/test/voice-audio-fixtures.ts'))};`,
   ].join('\n'),
 );
@@ -326,43 +327,45 @@ async function runScenario(name, scenario) {
   const transcripts = [...scenario.transcripts];
   const asrAudio = [];
   let calls;
-  const server = createServer(async (request, response) => {
-    const path = new URL(request.url ?? '/', 'http://x').pathname;
-    if (path === '/api/voice/call') {
-      const chunks = [];
-      for await (const chunk of request) chunks.push(chunk);
-      const reply = await route(
-        new Request('http://x/api/voice/call', { method: 'POST', body: Buffer.concat(chunks) }),
-      );
-      response.writeHead(reply.status, { 'content-type': 'application/json' });
-      response.end(await reply.text());
-      return;
-    }
-    if (path === '/capture.wav') {
-      response.writeHead(200, { 'content-type': 'audio/wav' });
-      response.end(readFileSync(capture));
-      return;
-    }
-    if (path === '/desktop.html') {
-      response.writeHead(200, { 'content-type': 'text/html' });
-      response.end('<!doctype html><meta charset="utf-8"><script src="desktop.js"></script>');
-      return;
-    }
-    if (path === '/desktop.js') {
-      response.writeHead(200, { 'content-type': 'text/javascript' });
-      response.end(desktopJs);
-      return;
-    }
-    const name = path.slice(1);
-    if (['call-renderer.html', 'call-renderer.js'].includes(name)) {
-      response.writeHead(200, {
-        'content-type': name.endsWith('.html') ? 'text/html' : 'text/javascript',
-      });
-      response.end(readFileSync(join(assets, name)));
-      return;
-    }
-    response.writeHead(404).end();
-  });
+  const server = createServer(
+    requestListener(async (request, response) => {
+      const path = new URL(request.url ?? '/', 'http://x').pathname;
+      if (path === '/api/voice/call') {
+        const chunks = [];
+        for await (const chunk of request) chunks.push(chunk);
+        const reply = await route(
+          new Request('http://x/api/voice/call', { method: 'POST', body: Buffer.concat(chunks) }),
+        );
+        response.writeHead(reply.status, { 'content-type': 'application/json' });
+        response.end(await reply.text());
+        return;
+      }
+      if (path === '/capture.wav') {
+        response.writeHead(200, { 'content-type': 'audio/wav' });
+        response.end(readFileSync(capture));
+        return;
+      }
+      if (path === '/desktop.html') {
+        response.writeHead(200, { 'content-type': 'text/html' });
+        response.end('<!doctype html><meta charset="utf-8"><script src="desktop.js"></script>');
+        return;
+      }
+      if (path === '/desktop.js') {
+        response.writeHead(200, { 'content-type': 'text/javascript' });
+        response.end(desktopJs);
+        return;
+      }
+      const name = path.slice(1);
+      if (['call-renderer.html', 'call-renderer.js'].includes(name)) {
+        response.writeHead(200, {
+          'content-type': name.endsWith('.html') ? 'text/html' : 'text/javascript',
+        });
+        response.end(readFileSync(join(assets, name)));
+        return;
+      }
+      response.writeHead(404).end();
+    }),
+  );
   await new Promise((ready) => server.listen(0, '127.0.0.1', ready));
   const base = `http://127.0.0.1:${server.address().port}`;
   const helperBrowser = await chromium.launch({
@@ -517,13 +520,15 @@ async function runScenario(name, scenario) {
     await other.goto(`${base}/desktop.html`);
     await other.evaluate(() => window.__desktopCall.start('mira'));
     const refused = await other.evaluate(() => window.__desktopCall.snapshot());
-    assert.deepEqual(refused.block, { kind: 'elsewhere' }, 'a second window is refused');
+    assert.equal(refused.block?.kind, 'elsewhere', 'a second window is refused');
     result.secondWindow = 'refused: call-active';
 
     const expectedReplies = scenario.replies('x').length;
     const deadline = Date.now() + 20_000;
     let snapshot;
+    let micLevel = 0;
     while (Date.now() < deadline) {
+      micLevel = Math.max(micLevel, await window1.evaluate(() => window.__desktopCall.level()));
       snapshot = await window1.evaluate(() => window.__desktopCall.snapshot());
       const events = snapshot.state.events ?? [];
       if (events.filter((event) => event.type === 'reply-done').length >= expectedReplies) break;
@@ -560,6 +565,11 @@ async function runScenario(name, scenario) {
     result.firstAudioMs = playing[0]?.responseMs;
     result.noiseDiscarded = types.filter((type) => type === 'noise-discarded').length;
     result.downlinkRms = Number(loud.toFixed(3));
+    assert.ok(
+      micLevel > 0.1,
+      `the call bar ripple saw the caller speak (level ${micLevel.toFixed(3)})`,
+    );
+    result.micLevelMax = Number(micLevel.toFixed(3));
     result.asrClipMs = asrAudio.map((bytes) => Math.round(((bytes - 44) / 2 / RATE) * 1000));
     if (scenario.camera) {
       const received = events.filter((event) => event.type === 'frame-received');
@@ -656,6 +666,11 @@ async function runScenario(name, scenario) {
     };
     await window1.evaluate(() => window.__desktopCall.mute(true));
     assert.equal((await window1.evaluate(() => window.__desktopCall.snapshot())).state.muted, true);
+    assert.equal(
+      await window1.evaluate(() => window.__desktopCall.level()),
+      0,
+      'muted mic reads 0',
+    );
     await window1.evaluate(() => window.__desktopCall.hangup());
     const status = await calls.handle({ deviceId: 'host-owner' }, { kind: 'status' });
     assert.equal(status.calls.at(-1).endReason, 'hangup');

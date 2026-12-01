@@ -1,78 +1,11 @@
 import { mkdtempSync, writeFileSync } from 'node:fs';
-import { createServer, type IncomingMessage, type ServerResponse } from 'node:http';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { afterEach, describe, expect, it } from 'vitest';
-import { runBotCreateCli } from '../src/bots/bot-create-cli.js';
+import { describe, expect, it } from 'vitest';
 import { createChallenge, verifySolution } from '../src/marketplace/altcha.js';
 import { createReleaseService } from '../src/release/service.js';
 
-const servers: ReturnType<typeof createServer>[] = [];
-afterEach(async () => {
-  await Promise.all(
-    servers.splice(0).map(
-      (server) =>
-        new Promise<void>((resolve) => {
-          server.closeAllConnections();
-          server.close(() => resolve());
-        }),
-    ),
-  );
-});
-
-async function host(
-  handler: (method: string, args: Record<string, unknown>) => unknown | Promise<unknown>,
-) {
-  const calls: Array<{ method: string; args: Record<string, unknown> }> = [];
-  const server = createServer(async (req: IncomingMessage, res: ServerResponse) => {
-    if (req.method === 'GET') {
-      if (
-        new URL(req.url!, 'http://localhost').searchParams.get('token') !== 'private-test-token'
-      ) {
-        res.writeHead(403).end();
-        return;
-      }
-      res.setHeader('set-cookie', 'authority=signed; HttpOnly');
-      res.writeHead(302, { location: '/' }).end();
-      return;
-    }
-    expect(req.headers.cookie).toBe('authority=signed');
-    const chunks: Buffer[] = [];
-    for await (const chunk of req) chunks.push(chunk);
-    const body = JSON.parse(Buffer.concat(chunks).toString());
-    const method = body.method.replace('botharness/', '');
-    calls.push({ method, args: body.payload.args });
-    res.setHeader('content-type', 'application/json');
-    res.end(
-      JSON.stringify({
-        type: 'server-response',
-        rpcId: body.rpcId,
-        result: await handler(method, body.payload.args),
-      }),
-    );
-  });
-  servers.push(server);
-  await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
-  const address = server.address();
-  if (!address || typeof address === 'string') throw new Error('missing address');
-  return { url: `http://127.0.0.1:${address.port}`, calls };
-}
-
-async function invoke(argv: string[], url: string, stdin = '') {
-  const stdout: string[] = [];
-  const stderr: string[] = [];
-  const code = await runBotCreateCli(argv, {
-    env: { DEEPSEEKBOT_HOST: url, DEEPSEEKBOT_HOST_TOKEN: 'private-test-token' },
-    stdout: (text) => stdout.push(text),
-    stderr: (text) => stderr.push(text),
-    readStdin: async () => stdin,
-  });
-  expect(stdout).toHaveLength(1);
-  expect(stdout.join('') + stderr.join('')).not.toContain('private-test-token');
-  return { code, json: JSON.parse(stdout.join('')), stderr };
-}
-
-const ok = (value: unknown) => ({ ok: true, value });
+import { host, invoke, ok } from './cli-host-admin-fixture.js';
 
 describe('Bot Marketplace commands', () => {
   it('browses, filters and reads listings through the Host', async () => {
@@ -555,6 +488,49 @@ describe('plugin update commands', () => {
   });
 });
 
+describe('update run commands', () => {
+  const running = {
+    id: 'req-00000001',
+    kind: 'plugin',
+    name: '@botharness/vrm-companion',
+    version: '0.2.0',
+    phase: 'installing',
+    startedAt: '2026-11-09T18:00:00.000Z',
+    commands: [{ id: 'job-1', command: 'pnpm add x', output: 'Progress', truncated: false }],
+    cancellable: true,
+  };
+
+  it('shows the running update and stops it by its id', async () => {
+    const live = await host((method) =>
+      ok(method === 'updateRun' ? running : { status: 'cancelled' }),
+    );
+    expect((await invoke(['update-status'], live.url)).json).toEqual({ run: running });
+    expect((await invoke(['update-cancel'], live.url)).json).toEqual({
+      id: 'req-00000001',
+      status: 'cancelled',
+    });
+    expect(live.calls).toEqual([
+      { method: 'updateRun', args: {} },
+      { method: 'updateRun', args: {} },
+      { method: 'updateCancel', args: { id: 'req-00000001' } },
+    ]);
+  });
+
+  it('refuses to stop when nothing runs or the update is already applying', async () => {
+    const idle = await host(() => ok(null));
+    expect((await invoke(['update-status'], idle.url)).json).toEqual({ run: null });
+    const none = await invoke(['update-cancel'], idle.url);
+    expect(none.code).not.toBe(0);
+    expect(none.json.error.code).toBe('update-not-running');
+    const late = await host((method) =>
+      ok(method === 'updateRun' ? running : { status: 'too-late' }),
+    );
+    expect((await invoke(['update-cancel'], late.url)).json.error.code).toBe('update-too-late');
+    const extra = await invoke(['update-status', 'extra'], idle.url);
+    expect(extra.json.error.code).toBe('usage');
+  });
+});
+
 describe('data reset commands', () => {
   it('previews, then clears only with --confirmation-stdin --confirm and a token', async () => {
     const preview = {
@@ -737,7 +713,18 @@ describe('pairing commands', () => {
     revision: 5,
     behavior: 'b',
   };
-  const snapshot = () => ok({ pairings: [pairing], roles: [role], accounts: [] });
+  const block = {
+    botSlug: 'ada',
+    bindingId: 'lark-qa',
+    fingerprint: 'lark:secret',
+    actorId: 'ou_2',
+    actorName: 'Spam',
+    revision: 1,
+    blockedAt: '2026-10-14T13:15:00.000Z',
+    blockedBy: 'authenticated-web',
+  };
+  const snapshot = () =>
+    ok({ pairings: [pairing], roles: [role], senderBlocks: [block], accounts: [] });
 
   it('lists pairings without internal reply handles', async () => {
     const live = await host(snapshot);
@@ -749,7 +736,41 @@ describe('pairing commands', () => {
     expect(listed.roles).toEqual([
       { id: role.id, name: 'Reviewer', capabilities: ['approve'], revision: 5 },
     ]);
+    expect(listed.blocked).toEqual([
+      {
+        bindingId: 'lark-qa',
+        actorId: 'ou_2',
+        actorName: 'Spam',
+        revision: 1,
+        blockedAt: '2026-10-14T13:15:00.000Z',
+      },
+    ]);
     expect(live.calls).toEqual([{ method: 'messagingSnapshot', args: { slug: 'ada' } }]);
+  });
+
+  it('requires one role for re-approval and sends both current revisions', async () => {
+    const live = await host((method) =>
+      method === 'messagingSnapshot' ? snapshot() : ok({ pairing }),
+    );
+    const args = ['pairing-review', 'ada', pairing.id, '--decision', 'reapprove'];
+    await invoke(args, live.url);
+    await invoke([...args, '--capability', 'approve'], live.url);
+    await invoke([...args, '--role', role.id, '--role', role.id], live.url);
+    expect(live.calls).toEqual([]);
+    await invoke([...args, '--role', role.id], live.url);
+    expect(live.calls.at(-1)).toEqual({
+      method: 'pairingReview',
+      args: {
+        slug: 'ada',
+        input: {
+          kind: 'reapprove',
+          id: pairing.id,
+          expectedRevision: pairing.revision,
+          roleId: role.id,
+          expectedRoleRevision: role.revision,
+        },
+      },
+    });
   });
 
   it('reviews against the current revisions the Host reports', async () => {
@@ -761,6 +782,7 @@ describe('pairing commands', () => {
               ...pairing,
               status: (args['input'] as { kind: string }).kind === 'approve' ? 'approved' : 'x',
             },
+            otherBotSlugs: ['bea'],
           }),
     );
     expect(
@@ -769,8 +791,8 @@ describe('pairing commands', () => {
           ['pairing-review', 'ada', pairing.id, '--decision', 'approve', '--role', role.id],
           live.url,
         )
-      ).json.pairing.status,
-    ).toBe('approved');
+      ).json,
+    ).toMatchObject({ pairing: { status: 'approved' }, otherBotSlugs: ['bea'] });
     await invoke(
       [
         'pairing-review',
@@ -782,6 +804,19 @@ describe('pairing commands', () => {
         'approve',
         '--capability',
         'answer',
+      ],
+      live.url,
+    );
+    await invoke(
+      [
+        'pairing-review',
+        'ada',
+        pairing.id,
+        '--decision',
+        'approve',
+        '--capability',
+        'review-pairing',
+        '--delegable',
       ],
       live.url,
     );
@@ -818,6 +853,19 @@ describe('pairing commands', () => {
       },
       {
         method: 'pairingReview',
+        args: {
+          slug: 'ada',
+          input: {
+            kind: 'approve',
+            id: pairing.id,
+            expectedRevision: 3,
+            capabilities: ['review-pairing'],
+            delegable: true,
+          },
+        },
+      },
+      {
+        method: 'pairingReview',
         args: { slug: 'ada', input: { kind: 'reject', id: pairing.id, expectedRevision: 3 } },
       },
       {
@@ -846,6 +894,17 @@ describe('pairing commands', () => {
       ['pairing-review', 'ada', pairing.id, '--decision', 'approve', '--capability', 'admin'],
       ['pairing-review', 'ada', pairing.id, '--decision', 'reject', '--capability', 'approve'],
       ['pairing-review', 'ada', pairing.id, '--decision', 'revoke'],
+      [
+        'pairing-review',
+        'ada',
+        pairing.id,
+        '--decision',
+        'approve',
+        '--role',
+        role.id,
+        '--delegable',
+      ],
+      ['pairing-review', 'ada', pairing.id, '--decision', 'reject', '--delegable'],
       ['pairing-review', 'ada'],
     ])
       expect((await invoke(argv, live.url)).json.error.code).toBe('usage');
@@ -912,4 +971,22 @@ it('queries and changes onboarding through the owning Host with coded invalid-ac
   expect((await invoke(['onboarding', '--action', 'pause'], live.url)).json.action).toBe('pause');
   expect((await invoke(['onboarding', '--action', 'invalid'], live.url)).code).not.toBe(0);
   expect(live.calls).toHaveLength(2);
+});
+
+it('reads and records Profile notice acknowledgements through the owning Host', async () => {
+  const live = await host((method, args) => ok({ method, ...args }));
+  expect((await invoke(['acknowledgements'], live.url)).json.method).toBe('acknowledgements');
+  expect((await invoke(['acknowledge', 'bot-mode-entered'], live.url)).json).toEqual({
+    method: 'acknowledge',
+    key: 'bot-mode-entered',
+  });
+  expect(
+    (await invoke(['acknowledge', 'release-notes-seen', '--version', '1.6.1'], live.url)).json,
+  ).toEqual({ method: 'acknowledge', key: 'release-notes-seen', value: '1.6.1' });
+  expect((await invoke(['acknowledge', 'release-notes-seen'], live.url)).code).not.toBe(0);
+  expect(
+    (await invoke(['acknowledge', 'onboarding-intro', '--version', '1.6.1'], live.url)).code,
+  ).not.toBe(0);
+  expect((await invoke(['onboarding', '--version', '1.6.1'], live.url)).code).not.toBe(0);
+  expect(live.calls).toHaveLength(3);
 });

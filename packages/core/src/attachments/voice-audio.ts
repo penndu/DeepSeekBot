@@ -1,7 +1,7 @@
 import { Worker } from 'node:worker_threads';
 import { createRequire } from 'node:module';
 import { pathToFileURL } from 'node:url';
-import { MessagingError } from '../messaging/provider.js';
+import { MessagingError } from '../kernel/messaging-error.js';
 
 export const MAX_VOICE_INPUT_BYTES = 1024 * 1024;
 export const MAX_VOICE_PCM_BYTES = 12 * 1024 * 1024;
@@ -89,12 +89,15 @@ export function decodeInWorker(
       clearTimeout(timer);
       signal.removeEventListener('abort', abort);
       void worker.terminate();
-      if (error) reject(error);
+      if (error)
+        reject(error instanceof Error ? error : new Error(String(error), { cause: error }));
       else {
         try {
           resolve(pcmWav(pcm!));
         } catch (failure) {
-          reject(failure);
+          reject(
+            failure instanceof Error ? failure : new Error(String(failure), { cause: failure }),
+          );
         }
       }
     };

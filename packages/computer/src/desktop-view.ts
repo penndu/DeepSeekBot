@@ -31,7 +31,12 @@ export type DesktopInput =
       modifiers: readonly ('alt' | 'ctrl' | 'meta' | 'shift')[];
     };
 
-export type DesktopViewRefusal = 'not-running' | 'not-paused' | 'capture-failed' | 'input-failed';
+export type DesktopViewRefusal =
+  | 'not-running'
+  | 'not-paused'
+  | 'preparing'
+  | 'capture-failed'
+  | 'input-failed';
 
 export class DesktopViewError extends Error {
   constructor(
@@ -249,48 +254,50 @@ function untilAborted<T>(work: Promise<T>, signal?: AbortSignal): Promise<T | un
   });
 }
 
-export function createDesktopView(options: {
-  driver: Pick<CuaDriver, 'call'>;
+interface DesktopFrameStreamOptions {
+  driver: Pick<CuaDriver, 'call' | 'prepareDesktop'>;
   isRunning: () => boolean;
   scales?: () => boolean;
   intervalMs?: number;
   waitMs?: number;
-  pauseLeaseMs?: number;
   encode?: FrameEncoder;
   now?: () => number;
-}): DesktopView {
+}
+
+export function createDesktopFrameStream(options: DesktopFrameStreamOptions) {
   const encode = options.encode ?? jpegEncoder;
   const intervalMs = options.intervalMs ?? 150;
   const waitMs = options.waitMs ?? 10_000;
   const now = options.now ?? Date.now;
-  const pauseLeaseMs = options.pauseLeaseMs ?? 30_000;
-  let pausedUntil = 0;
-  const isPaused = (): boolean => pausedUntil > now();
-  const renewPause = (): void => {
-    if (isPaused()) pausedUntil = now() + pauseLeaseMs;
-  };
   let latest: DesktopFrame | undefined;
   let latestCapture: string | undefined;
   let capturing: Promise<DesktopFrame | undefined> | undefined;
   let lastStarted = 0;
-  let pointer: { x: number; y: number } | undefined;
   let seq = 0;
   let captures = 0;
   let unchanged = 0;
   let published = 0;
   let lastCaptureMs = 0;
+  let revision = 0;
 
   const capture = (): Promise<DesktopFrame | undefined> => {
-    capturing ??= (async () => {
+    if (capturing !== undefined) return capturing;
+    const pending = (async () => {
+      const attempt = revision;
       const gap = lastStarted + intervalMs - now();
       if (gap > 0) await wait(gap);
-      lastStarted = now();
+      if (attempt !== revision) return undefined;
+      requireRunning();
+      requirePrepared();
+      const capturedAt = now();
+      lastStarted = capturedAt;
       captures += 1;
       const result = await options.driver.call('get_desktop_state', {
         ...(options.scales?.() === false ? {} : { max_image_dimension: VIEWER_MAX_DIMENSION }),
         session: VIEWER_SESSION,
       });
-      lastCaptureMs = now() - lastStarted;
+      if (attempt !== revision) return undefined;
+      lastCaptureMs = now() - capturedAt;
       const shot = desktopCapture(result);
       if (shot === undefined)
         throw new DesktopViewError(
@@ -301,9 +308,10 @@ export function createDesktopView(options: {
         unchanged += 1;
         return undefined;
       }
-      latestCapture = shot.data;
       const encoded =
         shot.mimeType === 'image/png' ? await encode(Buffer.from(shot.data, 'base64')) : undefined;
+      if (attempt !== revision) return undefined;
+      latestCapture = shot.data;
       seq += 1;
       published += 1;
       latest = {
@@ -312,13 +320,14 @@ export function createDesktopView(options: {
         ...(encoded === undefined
           ? {}
           : { data: encoded.bytes.toString('base64'), mimeType: encoded.mimeType }),
-        capturedAt: lastStarted,
+        capturedAt,
       };
       return latest;
     })().finally(() => {
-      capturing = undefined;
+      if (capturing === pending) capturing = undefined;
     });
-    return capturing;
+    capturing = pending;
+    return pending;
   };
 
   const requireRunning = (): void => {
@@ -326,24 +335,69 @@ export function createDesktopView(options: {
       throw new DesktopViewError('not-running', 'The Computer is not running.');
   };
 
+  const requirePrepared = (): void => {
+    if (options.driver.prepareDesktop?.() === false)
+      throw new DesktopViewError(
+        'preparing',
+        'The desktop driver is preparing. Try again shortly.',
+      );
+  };
+
   return {
-    async next(after, signal) {
+    async next(after: number | undefined, signal?: AbortSignal) {
       requireRunning();
-      renewPause();
+      requirePrepared();
+      const attempt = revision;
       if (latest !== undefined && after !== undefined && latest.seq > after) return latest;
       const deadline = now() + waitMs;
       while (signal?.aborted !== true) {
         requireRunning();
-        const current = (await untilAborted(capture(), signal)) ?? latest;
+        const captured = await untilAborted(capture(), signal);
+        if (attempt !== revision || signal?.aborted) return undefined;
+        const current = captured ?? latest;
         if (current !== undefined && (after === undefined || current.seq > after)) return current;
         if (now() >= deadline) return undefined;
       }
       return undefined;
     },
+    requireRunning,
+    requirePrepared,
+    requestFreshCapture() {
+      lastStarted = 0;
+    },
+    clear() {
+      revision += 1;
+      latest = undefined;
+      latestCapture = undefined;
+      capturing = undefined;
+      lastStarted = 0;
+    },
+    stats: () => ({ captures, unchanged, published, lastCaptureMs }),
+  };
+}
+
+export function createDesktopView(
+  options: DesktopFrameStreamOptions & { pauseLeaseMs?: number },
+): DesktopView {
+  const frames = createDesktopFrameStream(options);
+  const now = options.now ?? Date.now;
+  const pauseLeaseMs = options.pauseLeaseMs ?? 30_000;
+  let pausedUntil = 0;
+  let pointer: { x: number; y: number } | undefined;
+  const isPaused = (): boolean => pausedUntil > now();
+  const renewPause = (): void => {
+    if (isPaused()) pausedUntil = now() + pauseLeaseMs;
+  };
+  return {
+    next(after, signal) {
+      renewPause();
+      return frames.next(after, signal);
+    },
     async input(input, signal) {
-      requireRunning();
+      frames.requireRunning();
       if (!isPaused())
         throw new DesktopViewError('not-paused', 'Pause the Bot before using the desktop.');
+      frames.requirePrepared();
       renewPause();
       if (input.kind === 'click') pointer = { x: input.x, y: input.y };
       const call = desktopInputCall(input, pointer);
@@ -354,13 +408,13 @@ export function createDesktopView(options: {
       );
       const refused = refusalText(result);
       if (refused !== undefined) throw new DesktopViewError('input-failed', refused);
-      lastStarted = 0;
+      frames.requestFreshCapture();
     },
     setPaused(active) {
       pausedUntil = active ? now() + pauseLeaseMs : 0;
       return isPaused();
     },
     isPaused,
-    stats: () => ({ captures, unchanged, published, lastCaptureMs }),
+    stats: frames.stats,
   };
 }

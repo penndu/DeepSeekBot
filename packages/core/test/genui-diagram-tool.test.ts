@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import type { ToolRunContext } from '@deepseek-ai/dsh-tools';
 import { ToolCallId } from '@deepseek-ai/dsh-llm';
-import { createGenuiDiagramTool } from '../src/runtime/genui-diagram-tool.js';
+import { createGenuiDiagramTool } from '../src/features/genui/tools.js';
 
 const execution: ToolRunContext = {
   callId: ToolCallId('diagram-test'),
@@ -28,6 +28,17 @@ describe('GenUI diagram authoring Tool', () => {
       'stopped',
     ]);
     expect(JSON.stringify(diagnostic.mock.calls)).not.toContain('输入');
+  });
+
+  it('compiles a width written as a numeric string exactly like the integer', async () => {
+    const tool = createGenuiDiagramTool();
+    const source = 'flowchart LR\n A --> B';
+    const integer = await tool.execute({ source, width: 720 }, execution);
+    expect(await tool.execute({ source, width: '720' }, execution)).toBe(integer);
+    expect(await tool.execute({ source, width: '720px' }, execution)).toBe(integer);
+    await expect(tool.execute({ source, width: 'wide' }, execution)).rejects.toThrow(
+      /integer width from 240 to 1600/u,
+    );
   });
 
   it('honors direct-call cancellation', async () => {

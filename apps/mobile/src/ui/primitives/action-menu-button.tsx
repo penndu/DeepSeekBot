@@ -1,5 +1,4 @@
-import { Pressable } from 'react-native';
-
+import { Pressable } from './press';
 import { useDesignTheme } from '../design/theme';
 import { radius, space } from '../design/tokens';
 import { MoreIcon } from '../shell/icons';
@@ -19,9 +18,14 @@ export type MenuAction = {
     | 'folder'
     | 'chat'
     | 'share'
+    | 'archive'
+    | 'unarchive'
+    | 'model'
+    | 'join'
     | 'stop';
   run(): void;
   destructive?: boolean;
+  testID?: string;
 };
 
 export type ActionMenuButtonProps = {

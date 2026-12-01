@@ -1,11 +1,13 @@
 import type { Tokens } from 'marked';
 import { memo, useMemo, type ReactNode } from 'react';
 import type { Token } from 'marked';
-import { ScrollView, View } from 'react-native';
+import { View } from 'react-native';
+import { HorizontalScroll } from './primitives/horizontal-scroll';
 
 import { edge, markdownTable, radius, space } from './design/tokens';
 import { useDesignTheme } from './design/theme';
 import { renderMarkdownInline } from './markdown-inline';
+import { surfaceEdge } from './design/surface-edge';
 import { Text } from './primitives/text';
 
 const TableRow = memo(function TableRow({
@@ -107,11 +109,10 @@ export function MarkdownTable({
   );
   const align = JSON.stringify(table.align);
   return (
-    <ScrollView horizontal style={{ flexGrow: 0 }}>
+    <HorizontalScroll style={{ flexGrow: 0 }}>
       <View
         style={{
-          borderWidth: edge.hairline,
-          borderColor: theme.layer.raised.divider,
+          ...surfaceEdge(theme.layer.raised.divider),
           borderRadius: radius.sm,
           overflow: 'hidden',
         }}
@@ -140,6 +141,6 @@ export function MarkdownTable({
           />
         ))}
       </View>
-    </ScrollView>
+    </HorizontalScroll>
   );
 }

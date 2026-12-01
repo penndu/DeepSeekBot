@@ -1,65 +1,39 @@
+import { SheetLoading } from './sheet';
+import { Pressable } from '../primitives/press';
 import { ReadFailure } from '../primitives/read-failure';
 import { useCallback, useState, useSyncExternalStore, type ReactNode } from 'react';
-import { FlatList, Pressable, View, type ViewInstance } from 'react-native';
-
-import {
-  unpinnedEntries,
-  type BotProfile,
-  type MemoryEntry,
-  type PinnedMemory,
-  type ProfileAssignment,
-  type ProfilePart,
-} from '../../host/bot-profile';
-import type { RosterBot, RosterChannel } from '../../host/client';
-import { runningSessions, type RunningSession, type SessionStopper } from '../../host/session-stop';
+import { FlatList, View, type ViewInstance } from 'react-native';
+import type { BotProfile, MemoryEntry, ProfileAssignment } from '../../host/bot-profile';
+import type { RosterBot, RosterChannel } from '@botharness/host-client/client';
+import type { SessionStopper } from '../../host/session-stop';
 import type { MemoryChange, MemoryChangesPage } from '../../host/memory-changes';
-import type { BotScheduleSummary, ProfileActivity } from '../../host/wire';
+import type { BotScheduleSummary } from '@botharness/host-protocol/wire';
 import { botBanner } from '../../marketplace/artwork';
 import { BotAvatar } from '../bot-avatar';
+import { accessibilityTextSize } from '../design/large-text-fallback';
 import { useDesignTheme } from '../design/theme';
 import { edge, memoryGrid, profileShell, radius, rowGlyph, space } from '../design/tokens';
-import { profileTabPaths, profileTabSymbols } from '../design/profile-tab-icons';
 import { useProfileFocusEffect } from './profile-visibility';
 import { SettingsHeading, SettingsRow, SettingsSection } from '../primitives/settings-row';
 import { Text } from '../primitives/text';
 import { useMounted } from '../mounted';
-import type { IconTabOption } from '../primitives/icon-tabs';
 import { useSheetContent } from '../primitives/sheet-content';
 import { HeaderIconButton, type HeaderIcon } from '../shell/header-icon-button';
-import {
-  ChevronRightIcon,
-  ClockIcon,
-  FolderIcon,
-  MembersIcon,
-  MemoryIcon,
-  SettingsIcon,
-  WorkIcon,
-} from '../shell/icons';
+import { ChevronRightIcon } from '../shell/icons';
 import { useStrings, t } from '../strings';
 import { ActivityGlance } from './activity-glance';
 import { AssignmentActivityIcon } from './assignment-marks';
 import { botStateTone } from './bot-tone';
 import { stepLabel } from './bot-steps';
 import { useSessionStops, type SessionStops } from './session-stops';
-import {
-  MemoryGridRow,
-  MemoryPinnedCards,
-  memoryGridRows,
-  useMemoryColumns,
-} from './memory-browser';
-import {
-  NewRoutineButton,
-  RoutineGroupCard,
-  routineGroups,
-  type RoutineChanges,
-  type RoutineGroup,
-} from './profile-routines';
+import { MemoryGridRow, MemoryPinnedCards, useMemoryColumns } from './memory-browser';
+import { NewRoutineButton, RoutineGroupCard, type RoutineChanges } from './profile-routines';
 import { LoadingIndicator } from '../primitives/loading-indicator';
 import { Button } from '../primitives/button';
 import { ActionMenuButton } from '../primitives/action-menu-button';
 import { showActionMenu } from '../primitives/app-dialog';
 import { Segmented } from '../primitives/segmented';
-import { memoryChangeTime, useMemoryChanges, type MemoryChanges } from './memory-changes';
+import { memoryChangeTime, useMemoryChanges } from './memory-changes';
 import {
   AvatarSettings,
   EditableAvatar,
@@ -74,46 +48,28 @@ import {
   type ProfileTabMemory,
   type RememberedProfileKind,
 } from './profile-tabs';
+import { RenameBotSheet } from './bot-name-setting';
+import { BannerEditor, type BannerActions } from './banner-editor';
 import { ProfileHero } from './profile-hero';
-
-export const PROFILE_SECTIONS = [
-  'work',
-  'activity',
-  'memory',
-  'routines',
-  'channels',
-  'files',
-] as const;
-export type ProfileSection = (typeof PROFILE_SECTIONS)[number];
-
-type RowBody =
-  | { kind: 'item'; title: string; detail?: string }
-  | { kind: 'pinned'; pinned: PinnedMemory[] }
-  | { kind: 'grid'; entries: MemoryEntry[]; columns: number; lead: boolean }
-  | { kind: 'commit'; change: MemoryChange }
-  | { kind: 'more'; busy: boolean }
-  | {
-      kind: 'routine-group';
-      group: RoutineGroup;
-      routines: BotScheduleSummary[];
-    }
-  | { kind: 'assignment'; assignment: ProfileAssignment }
-  | { kind: 'day'; label: string }
-  | {
-      kind: 'working-head';
-      label: string;
-      botSlug: string;
-      sessionIds: string[];
-      lead: boolean;
-      bot?: RosterBot;
-    }
-  | { kind: 'session'; botSlug: string; session: RunningSession }
-  | { kind: 'activity'; activity: ProfileActivity }
-  | { kind: 'note'; text: string }
-  | { kind: 'failed'; error: string }
-  | { kind: 'loading' };
-
-type Row = RowBody & { key: string; first: boolean; last: boolean };
+import { profileTabOptions } from './profile-tab-options';
+import {
+  type Row,
+  sessionTitle,
+  profileRows,
+  workingRows,
+  memoryChangeRows,
+} from './bot-profile-rows';
+export {
+  PROFILE_SECTIONS,
+  type ProfileSection,
+  workingRows,
+  sessionTitle,
+  workRowBodies,
+  memoryChangeRows,
+  assignmentRows,
+  profileRows,
+  type WorkRow,
+} from './bot-profile-rows';
 
 type MemoryView = 'files' | 'changes';
 
@@ -125,55 +81,12 @@ export interface BotProfileActions {
   onOpenMemoryChange?(change: MemoryChange): void;
   onOpenRoutine?(routine: BotScheduleSummary): void;
   onOpenAssignment?(assignment: ProfileAssignment): void;
+  onOpenSession?(id: string, title: string): void;
   onNewRoutine?(): void;
   routines?: RoutineChanges;
   stops?: SessionStops | undefined;
   onOpenActivity(): void;
   onClose(): void;
-}
-
-function boundary(body: RowBody | undefined): boolean {
-  return body?.kind === 'day' || body?.kind === 'working-head';
-}
-
-function frame(section: ProfileSection, bodies: RowBody[]): Row[] {
-  return bodies.map((body, index) => ({
-    ...body,
-    key: `${section}:${index}`,
-    first: index === 0 || boundary(bodies[index - 1]),
-    last: index === bodies.length - 1 || boundary(bodies[index + 1]),
-  }));
-}
-
-function workingKey(body: RowBody): string {
-  if (body.kind === 'working-head') return `working:bot:${body.botSlug}`;
-  if (body.kind === 'session') return `working:${body.botSlug}:${body.session.id}`;
-  return 'working:heading';
-}
-
-export function workingRows(bots: readonly RosterBot[], grouped: boolean): Row[] {
-  const running = bots
-    .map((bot) => ({ bot, sessions: runningSessions(bot) }))
-    .filter(({ sessions }) => sessions.length > 0);
-  if (running.length === 0) return [];
-  const bodies: RowBody[] = grouped ? [{ kind: 'day', label: t.workingNow }] : [];
-  for (const [index, { bot, sessions }] of running.entries()) {
-    bodies.push({
-      kind: 'working-head',
-      label: grouped ? bot.displayName : t.workingNow,
-      botSlug: bot.slug,
-      sessionIds: sessions.map((session) => session.id),
-      lead: index === 0,
-      ...(grouped ? { bot } : {}),
-    });
-    for (const session of sessions) bodies.push({ kind: 'session', botSlug: bot.slug, session });
-  }
-  return bodies.map((body, index) => ({
-    ...body,
-    key: workingKey(body),
-    first: index === 0 || boundary(bodies[index - 1]),
-    last: index === bodies.length - 1 || boundary(bodies[index + 1]),
-  }));
 }
 
 export function workingGap<T>(
@@ -189,191 +102,6 @@ export function workingGap<T>(
       )}
     </View>
   ));
-}
-
-export function sessionTitle(session: RunningSession): string {
-  if (session.role === 'orchestrator') return t.sessionOrchestrator;
-  const name = session.name?.trim() ?? '';
-  return name === '' ? t.sessionAssignment : name;
-}
-
-function partRows<T>(
-  part: ProfilePart<T> | undefined,
-  section: ProfileSection,
-  rows: (value: T) => RowBody[],
-): RowBody[] {
-  if (part === undefined) return [{ kind: 'loading' }];
-  if (part.status === 'failed') return [{ kind: 'failed', error: part.error }];
-  const ready = rows(part.value);
-  return [
-    ...(part.staleError === undefined ? [] : [{ kind: 'failed' as const, error: part.staleError }]),
-    ...(ready.length === 0 ? [{ kind: 'note' as const, text: t.profileEmpty[section] }] : ready),
-  ];
-}
-
-function localDay(iso: string): string {
-  const at = new Date(iso);
-  return Number.isNaN(at.getTime()) ? '' : at.toDateString();
-}
-
-function dayRows<T>(
-  items: readonly T[],
-  at: (item: T) => string,
-  body: (item: T) => RowBody,
-  now: Date,
-): RowBody[] {
-  const yesterday = new Date(now);
-  yesterday.setDate(now.getDate() - 1);
-  const label = (iso: string) => {
-    const day = localDay(iso);
-    if (day === now.toDateString()) return t.usageToday;
-    if (day === yesterday.toDateString()) return t.yesterday;
-    const at = new Date(iso);
-    return Number.isNaN(at.getTime())
-      ? ''
-      : at.toLocaleDateString(undefined, {
-          month: 'short',
-          day: 'numeric',
-          ...(at.getFullYear() === now.getFullYear() ? {} : { year: 'numeric' }),
-        });
-  };
-  const rows: RowBody[] = [];
-  let previous: string | undefined;
-  for (const item of items) {
-    const day = localDay(at(item));
-    if (day !== previous) rows.push({ kind: 'day', label: label(at(item)) });
-    previous = day;
-    rows.push(body(item));
-  }
-  return rows;
-}
-
-export function workRowBodies(assignments: readonly ProfileAssignment[], now = new Date()) {
-  return dayRows(
-    assignments,
-    (assignment) => assignment.updatedAt,
-    (assignment) => ({ kind: 'assignment', assignment }),
-    now,
-  );
-}
-
-export function memoryChangeRows(
-  changes: MemoryChanges,
-  now = new Date(),
-  empty = t.memoryChangesEmpty,
-): Row[] {
-  if (!changes.loaded)
-    return frame(
-      'memory',
-      changes.error === undefined
-        ? [{ kind: 'loading' }]
-        : [{ kind: 'failed', error: changes.error }],
-    );
-  return frame('memory', [
-    ...(changes.commits.length === 0
-      ? [{ kind: 'note' as const, text: empty }]
-      : dayRows(
-          changes.commits,
-          (change) => change.authoredAt,
-          (change) => ({ kind: 'commit', change }),
-          now,
-        )),
-    ...(changes.error === undefined ? [] : [{ kind: 'failed' as const, error: changes.error }]),
-    ...(changes.hasMore ? [{ kind: 'more' as const, busy: changes.busy }] : []),
-  ]);
-}
-
-export function assignmentRows(part: ProfilePart<ProfileAssignment[]> | undefined): Row[] {
-  return frame(
-    'work',
-    partRows(part, 'work', (work) => workRowBodies(work)),
-  );
-}
-
-export function profileRows(
-  profile: BotProfile | undefined,
-  channels: RosterChannel[],
-  columns = 3,
-): Record<ProfileSection, Row[]> {
-  return {
-    work: assignmentRows(profile?.work),
-    activity: frame(
-      'activity',
-      partRows(profile?.activity, 'activity', (activity) => [{ kind: 'activity', activity }]),
-    ),
-    memory: frame(
-      'memory',
-      partRows(profile?.memory, 'memory', (memory): RowBody[] =>
-        memory.status === 'unavailable'
-          ? [{ kind: 'note', text: t.memoryNotAttached }]
-          : [
-              { kind: 'pinned', pinned: memory.pinned },
-              ...(memory.files.length === 0
-                ? [{ kind: 'note' as const, text: t.profileEmpty.memory }]
-                : memoryGridRows(unpinnedEntries(memory.files, memory.pinned), columns).map(
-                    (entries, index): RowBody => ({
-                      kind: 'grid',
-                      entries,
-                      columns,
-                      lead: index === 0,
-                    }),
-                  )),
-            ],
-      ),
-    ),
-    routines: frame(
-      'routines',
-      partRows(profile?.routines, 'routines', (routines) =>
-        routineGroups(routines).map(({ group, routines }) => ({
-          kind: 'routine-group',
-          group,
-          routines,
-        })),
-      ),
-    ),
-    channels: frame(
-      'channels',
-      channels.length === 0
-        ? [{ kind: 'note', text: t.profileEmpty.channels }]
-        : channels.map((channel) => ({
-            kind: 'item',
-            title: `# ${channel.name}`,
-            detail: t.members(channel.memberCount),
-          })),
-    ),
-    files: frame(
-      'files',
-      partRows(profile?.files, 'files', (grants) =>
-        grants.map((grant) => ({
-          kind: 'item',
-          title: grant.workspaceTitle,
-          detail: `${grant.orchestratorWrite === true ? t.folderCanEdit : t.folderReadOnly} · ${grant.workspacePath}`,
-        })),
-      ),
-    ),
-  };
-}
-
-const TAB_GLYPHS: Record<ProfileTab, typeof WorkIcon> = {
-  work: WorkIcon,
-  memory: MemoryIcon,
-  files: FolderIcon,
-  routines: ClockIcon,
-  settings: SettingsIcon,
-  members: MembersIcon,
-};
-
-export function profileTabOptions(tabs: readonly ProfileTab[]): IconTabOption<ProfileTab>[] {
-  return tabs.map((tab) => {
-    const Glyph = TAB_GLYPHS[tab];
-    return {
-      value: tab,
-      label: t.profileTabs[tab],
-      symbol: profileTabSymbols[tab],
-      path: profileTabPaths[tab],
-      glyph: (color, size) => <Glyph color={color} size={size} />,
-    };
-  });
 }
 
 function RoundAction({
@@ -394,18 +122,32 @@ function BotIdentity({
   bot,
   actions,
   avatar,
+  onRename,
+  onChangeBanner,
+  onChangeAvatar,
 }: {
   bot: RosterBot;
   actions: BotProfileActions;
   avatar: ReturnType<typeof useAvatarEditor>;
+  onRename?: (() => void) | undefined;
+  onChangeBanner?: (() => void) | undefined;
+  onChangeAvatar?: (() => void) | undefined;
 }) {
   const t = useStrings();
+  const theme = useDesignTheme();
   return (
     <ProfileHero
       banner={{ source: botBanner(bot), headers: bot.bannerHeaders }}
+      editBanner={onChangeBanner && { label: t.profileBanner.change, onPress: onChangeBanner }}
       name={bot.displayName}
+      editName={onRename && { label: t.botRename + ' · ' + bot.displayName, onPress: onRename }}
       avatar={
-        <EditableAvatar editor={avatar} corner={radius.round} testID="bot-avatar-change">
+        <EditableAvatar
+          editor={avatar}
+          corner={radius.round}
+          testID="bot-avatar-change"
+          onChange={onChangeAvatar}
+        >
           <BotAvatar bot={bot} size={profileShell.avatar} />
         </EditableAvatar>
       }
@@ -414,7 +156,13 @@ function BotIdentity({
         {[bot.paused ? t.paused : t.state[bot.state], ...bot.roles].join(' · ')}
       </Text>
       {bot.description === undefined || bot.description.trim() === '' ? null : (
-        <Text pointerEvents="none" tone="muted" numberOfLines={3} style={{ textAlign: 'center' }}>
+        <Text
+          variant="support"
+          pointerEvents="none"
+          tone="muted"
+          numberOfLines={accessibilityTextSize(theme.fontScale) ? undefined : 3}
+          style={{ textAlign: 'center' }}
+        >
           {bot.description}
         </Text>
       )}
@@ -459,8 +207,6 @@ function rowShape(theme: ReturnType<typeof useDesignTheme>, row: Row) {
     gap: space.x2,
   };
 }
-
-export type WorkRow = Row;
 
 const HEAD_AVATAR = 20;
 
@@ -527,11 +273,13 @@ export function WorkListRow({
   row,
   onRetry,
   onOpen,
+  onOpenSession,
   stops,
 }: {
   row: Row;
   onRetry(): void;
   onOpen?: ((assignment: ProfileAssignment) => void) | undefined;
+  onOpenSession?: BotProfileActions['onOpenSession'];
   stops?: SessionStops | undefined;
 }) {
   const t = useStrings();
@@ -591,6 +339,7 @@ export function WorkListRow({
     const title = sessionTitle(session);
     const stopping = stops?.stopping(row.botSlug, session.id) === true;
     const state = stopping ? t.sessionStopping : stepLabel(session.activity, session.state);
+    const Body = onOpenSession === undefined ? View : Pressable;
     return (
       <View
         testID={`working-session-${session.id}`}
@@ -606,9 +355,16 @@ export function WorkListRow({
           },
         ]}
       >
-        <View
+        <Body
           accessible
           accessibilityLabel={[title, state].join(', ')}
+          {...(onOpenSession === undefined
+            ? {}
+            : {
+                accessibilityRole: 'button' as const,
+                testID: `working-open-${session.id}`,
+                onPress: () => onOpenSession(session.id, title),
+              })}
           style={{ flex: 1, flexDirection: 'row', gap: space.x3 }}
         >
           <View
@@ -625,7 +381,7 @@ export function WorkListRow({
               {state}
             </Text>
           </View>
-        </View>
+        </Body>
         {stops === undefined ? null : (
           <StopMenu
             title={title}
@@ -719,7 +475,9 @@ export function WorkListRow({
   if (row.kind === 'note')
     return (
       <View style={shape}>
-        <Text tone="muted">{row.text}</Text>
+        <Text variant="support" tone="muted">
+          {row.text}
+        </Text>
       </View>
     );
   return null;
@@ -763,6 +521,7 @@ function ProfileRow({
         row={row}
         onRetry={onRetry}
         onOpen={actions.onOpenAssignment}
+        onOpenSession={actions.onOpenSession}
         stops={actions.stops}
       />
     );
@@ -868,6 +627,9 @@ export function BotProfilePage({
   memoryChanges,
   initialProfile,
   avatar,
+  rename,
+  onChangeAvatar,
+  banner,
   tabMemory,
   stopper,
 }: {
@@ -876,33 +638,48 @@ export function BotProfilePage({
   load: () => Promise<BotProfile>;
   actions: BotProfileActions;
   stopper?: SessionStopper | undefined;
-  settings?: ReactNode;
+  settings?: (onRename: (() => void) | undefined) => ReactNode;
   permissions?: ReactNode;
   workActions?: ReactNode;
   files?: ((active: boolean, render: (body: ProfileTabBody) => ReactNode) => ReactNode) | undefined;
   memoryChanges?: ((offset: number) => Promise<MemoryChangesPage>) | undefined;
   initialProfile?: BotProfile | undefined;
   avatar: AvatarActions;
+  banner?: BannerActions | undefined;
+  onChangeAvatar?: (() => void) | undefined;
+  rename?: ((name: string) => Promise<void>) | undefined;
   tabMemory: ProfileTabMemory;
 }) {
   const t = useStrings();
   const theme = useDesignTheme();
   const avatarEditor = useAvatarEditor(avatar);
+  const [editingName, setEditingName] = useState(false);
+  const onRename = rename && (() => setEditingName(true));
+  const [editingBanner, setEditingBanner] = useState(false);
+  const onChangeBanner = banner && (() => setEditingBanner(true));
   const stops = useSessionStops(stopper, [bot]);
   const [profile, setProfile] = useState(initialProfile);
   const content = useSheetContent();
   const columns = useMemoryColumns();
   const tabs = profileTabs('bot');
   const [tab, setTab] = useRememberedProfileTab(tabMemory, tabs);
+  const [readAttempt, setReadAttempt] = useState(0);
+  const [retrying, setRetrying] = useState(false);
+  const retrySessions = () => {
+    setRetrying(true);
+    setReadAttempt((attempt) => attempt + 1);
+  };
   const read = useCallback(() => {
     let live = true;
     void load().then((value) => {
-      if (live) setProfile(value);
+      if (!live) return;
+      setProfile(value);
+      setRetrying(false);
     });
     return () => {
       live = false;
     };
-  }, [load]);
+  }, [load, readAttempt]);
   useProfileFocusEffect(read);
   const rows = profileRows(content.ready ? profile : undefined, channels, columns);
   const [memoryView, setMemoryView] = useState<MemoryView>('files');
@@ -941,12 +718,59 @@ export function BotProfilePage({
       </View>
     ));
   const working = workingRows([bot], false);
-  const bodies: Record<Exclude<ProfileTab, 'files' | 'members'>, ProfileTabBody> = {
+  const sessions = profile?.orchestrators;
+  const sessionsError = sessions?.status === 'failed' ? sessions.error : sessions?.staleError;
+  const bodies: Record<Exclude<ProfileTab, 'files' | 'members' | 'bots'>, ProfileTabBody> = {
     work: {
       rows: [
         ...(workActions === undefined ? [] : [node('work:actions', () => workActions)]),
         ...working.map(rowOf),
         ...(working.length === 0 ? [] : [workingGap(node, stops?.error)]),
+        ...(actions.onOpenSession === undefined
+          ? []
+          : [
+              settingsHeading('work:sessions', t.sessionDetail.list),
+              ...(profile === undefined
+                ? [node('work:sessions:loading', () => <SheetLoading />)]
+                : []),
+              ...(sessionsError === undefined
+                ? []
+                : [
+                    node('work:sessions:failed', () => (
+                      <View style={{ paddingHorizontal: space.x5 }}>
+                        <ReadFailure
+                          title={t.sessionDetail.listFailed}
+                          detail={sessionsError}
+                          onRetry={retrySessions}
+                          busy={retrying}
+                        />
+                      </View>
+                    )),
+                  ]),
+              ...(sessions?.status === 'ready'
+                ? sessions.value.map((session) =>
+                    node(`profile-session:${session.id}`, () => (
+                      <SettingsRow
+                        on="raised"
+                        testID={`profile-session-${session.id}`}
+                        title={session.title}
+                        detail={[
+                          session.current ? t.sessionDetail.current : undefined,
+                          new Date(session.createdAt).toLocaleDateString(),
+                        ]
+                          .filter(Boolean)
+                          .join(' · ')}
+                        accessibilityLabel={t.sessionDetail.open(
+                          session.current
+                            ? `${session.title}, ${t.sessionDetail.current}`
+                            : session.title,
+                        )}
+                        onPress={() => actions.onOpenSession?.(session.id, session.title)}
+                      />
+                    )),
+                  )
+                : []),
+            ]),
         ...rows.work.map(rowOf),
       ],
     },
@@ -993,7 +817,7 @@ export function BotProfilePage({
               node('settings:permissions:rows', () => permissions),
             ]),
         ...(content.ready && settings !== undefined
-          ? [section('settings:panel', settings)]
+          ? [section('settings:panel', settings(onRename))]
           : [
               node('settings:bot', () => (
                 <View style={{ paddingTop: space.x5 }}>
@@ -1012,7 +836,10 @@ export function BotProfilePage({
                     testID="profile-notifications"
                     title={t.profileNotifications}
                     trailing={
-                      <ChevronRightIcon color={theme.color.muted} size={theme.type.body.line} />
+                      <ChevronRightIcon
+                        color={theme.color.muted}
+                        size={theme.type.body.line * theme.fontScale}
+                      />
                     }
                     onPress={actions.onNotifications}
                   />
@@ -1027,8 +854,25 @@ export function BotProfilePage({
             hasAvatar={bot.avatarUrl !== undefined}
             portrait={<BotAvatar bot={bot} size={32} ring={false} corner={radius.sm} />}
             testID="bot-avatar-settings"
+            onChange={onChangeAvatar}
           />,
         ),
+        ...(onChangeBanner === undefined
+          ? []
+          : [
+              section(
+                'settings:banner',
+                <SettingsSection on="raised">
+                  <SettingsRow
+                    on="raised"
+                    title={t.profileBanner.change}
+                    testID="bot-banner-settings"
+                    control={{ kind: 'chevron' }}
+                    onPress={onChangeBanner}
+                  />
+                </SettingsSection>,
+              ),
+            ]),
         settingsHeading('channels', t.profileSection.channels),
         ...rows.channels.map(rowOf),
         settingsHeading('files', t.profileSection.files),
@@ -1038,12 +882,23 @@ export function BotProfilePage({
   };
   const shell = (filesBody: ProfileTabBody) => (
     <ProfileShell
-      identity={<BotIdentity bot={bot} actions={actions} avatar={avatarEditor} />}
+      identity={
+        <BotIdentity
+          bot={bot}
+          actions={actions}
+          avatar={avatarEditor}
+          onRename={onRename}
+          onChangeBanner={onChangeBanner}
+          onChangeAvatar={onChangeAvatar}
+        />
+      }
       tabs={tabs}
       options={profileTabOptions(tabs)}
       tab={tab}
       onTab={setTab}
-      body={(page) => (page === 'files' || page === 'members' ? filesBody : bodies[page])}
+      body={(page) =>
+        page === 'files' || page === 'members' || page === 'bots' ? filesBody : bodies[page]
+      }
       onClose={actions.onClose}
     />
   );
@@ -1053,13 +908,23 @@ export function BotProfilePage({
         ? shell({
             rows: [
               node('files:none', () => (
-                <Text testID="profile-files-none" tone="muted">
+                <Text variant="support" testID="profile-files-none" tone="muted">
                   {t.channelFiles.empty}
                 </Text>
               )),
             ],
           })
         : files(tab === 'files', shell)}
+      {editingName && rename ? (
+        <RenameBotSheet
+          name={bot.displayName}
+          onSave={rename}
+          onClose={() => setEditingName(false)}
+        />
+      ) : null}
+      {editingBanner && banner ? (
+        <BannerEditor actions={banner} onClose={() => setEditingBanner(false)} />
+      ) : null}
     </View>
   );
 }

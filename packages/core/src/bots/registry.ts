@@ -1,17 +1,9 @@
-import { isTob, TobError } from '../tob/service.js';
-import {
-  existsSync,
-  mkdirSync,
-  mkdtempSync,
-  readFileSync,
-  readdirSync,
-  realpathSync,
-  renameSync,
-  rmSync,
-  statSync,
-  type Dirent,
-} from 'node:fs';
-import { isAbsolute, join, resolve } from 'node:path';
+import type { PresetSub } from '../models/preset-sub.js';
+import { resolveLinkedPlan, resolveOwnSlots, type BotModelSlot } from '../models/bot-model-link.js';
+import type { PersonaBotProtection } from './persona-bot.js';
+import type { DatabaseSync } from 'node:sqlite';
+import { mkdirSync, readFileSync, readdirSync, realpathSync, type Dirent } from 'node:fs';
+import { join } from 'node:path';
 
 import { attachOperationalModule, type OperationalDatabaseOwner } from '../database/owner.js';
 import { deriveAvatarAppearance } from './avatar-snapshot.js';
@@ -31,39 +23,28 @@ import {
   type RemovePersonaBotOptions,
   type UpdatePersonaBotResult,
 } from './persona-bot.js';
-import { isBotBanner, seededBotBanner } from './bot-banner.js';
+import { isBotBanner } from './bot-banner.js';
 import {
   isBotPrimaryColor,
   nextBotPrimaryColor,
   retainedBotPrimaryColor,
 } from './primary-color.js';
-import {
-  readSharedBanner,
-  readSharedPresentation,
-  readSharedPrimaryColor,
-} from './shared-presentation.js';
+import { createRegistryModelMethods } from './registry-model-links.js';
 import { isValidSlug } from './slug.js';
-import { recordMemoryOwnership, transferMemoryOwnership } from './deletion.js';
-import {
-  memoryRepositoryMatchesCommit,
-  type HttpsFallback,
-  type MemoryCloneResult,
-} from '../memory/clone.js';
-import { restoreBotHistory, writeBotFiles } from './bot-zip.js';
+import { memoryOwnership, recordMemoryOwnership, transferMemoryOwnership } from './deletion.js';
+import type { MemoryCloneResult } from '../memory/clone.js';
 import type { ZipEntry } from './zip-archive.js';
-import {
-  DEFAULT_STANDING_LIMITS,
-  isStandingLimits,
-  migrateLegacySoul,
-  seedStandingFiles,
-  type StandingLimits,
-} from '../memory/soul.js';
+import { DEFAULT_STANDING_LIMITS, isStandingLimits, type StandingLimits } from '../memory/soul.js';
 import type { TelemetryEventName } from '../telemetry/events.js';
 import type { TelemetryCapture } from '../telemetry/service.js';
 import {
+  DEFAULT_MODEL_PRESET_ID,
   isPersonaBotModelPlan,
+  readModelPreset,
+  type AssignmentGroupOption,
   type AssignmentModelOption,
   type ModelPreset,
+  type ModelPresetGroups,
   type ModelRoute,
   type PersonaBotModelPlan,
 } from '../models/presets.js';
@@ -78,6 +59,10 @@ export interface MemoryRepositoryInitialization {
 
 export interface PersonaBotRegistryOptions {
   rootDir: string;
+  defaultMemoryPath?: (slug: string, humanId: string) => string;
+  validateMemoryPath?: (slug: string, humanId: string, path: string) => void;
+  onCreated?: (record: PersonaBotRecord, database: DatabaseSync) => void;
+  creationTopics?: readonly string[];
   database: OperationalDatabaseOwner;
   onImport?: (event: { phase: 'complete' | 'failed'; count?: number; durationMs: number }) => void;
   now?: () => Date;
@@ -86,6 +71,8 @@ export interface PersonaBotRegistryOptions {
   onAppearanceImported?: (record: PersonaBotRecord) => void;
 
   initializeMemory?: (memoryDir: string) => MemoryRepositoryInitialization;
+  initializeMemoryAsync?: (memoryDir: string) => Promise<MemoryRepositoryInitialization>;
+  syncDescriptorAsync?: (memoryDir: string, record: PersonaBotRecord) => Promise<void>;
   cloneMemory?: (destination: string, url: string) => Promise<MemoryCloneResult>;
   onPurge?: (slug: string, removeFiles: () => void) => void;
   capture?: TelemetryCapture;
@@ -99,6 +86,12 @@ export interface PersonaBotRegistryOptions {
 export interface PersonaBotRegistry {
   rootDir: string;
   create(input: CreatePersonaBotInput): CreatePersonaBotResult;
+  createAsync(
+    input: CreatePersonaBotInput,
+    authorize?: () => void,
+    protection?: PersonaBotProtection,
+  ): Promise<CreatePersonaBotResult>;
+  settled(humanId?: string): Promise<void>;
   createFromGit(
     input: Omit<CreatePersonaBotInput, 'memoryDir'> & { gitUrl: string; expectedCommit?: string },
     authorize?: () => void,
@@ -112,8 +105,8 @@ export interface PersonaBotRegistry {
   ): Promise<CreatePersonaBotResult>;
   get(slug: string): PersonaBotRecord | undefined;
   getHistorical(slug: string): PersonaBotRecord | undefined;
-  listHistorical(): PersonaBotRecord[];
-  list(): PersonaBotRecord[];
+  listHistorical(ownerHumanId?: string): PersonaBotRecord[];
+  list(ownerHumanId?: string): PersonaBotRecord[];
   findByWorkspace(workspace: string): PersonaBotRecord | undefined;
   remove(slug: string, options?: RemovePersonaBotOptions): boolean;
   memoryDirFor(slug: string): string | undefined;
@@ -136,6 +129,10 @@ export interface PersonaBotRegistry {
   setVoice(slug: string, voice: PersonaBotVoice | undefined): UpdatePersonaBotResult;
   setAsr(slug: string, asr: PersonaBotAsr | undefined): UpdatePersonaBotResult;
   setMarketplaceListing(slug: string, listing: MarketplaceListingRef): UpdatePersonaBotResult;
+  setMarketplaceUpload(
+    slug: string,
+    listing: MarketplaceListingRef | undefined,
+  ): UpdatePersonaBotResult;
   setPromptSettings(
     slug: string,
     settings: {
@@ -146,7 +143,17 @@ export interface PersonaBotRegistry {
   ): UpdatePersonaBotResult;
   setStandingLimits(slug: string, limits: StandingLimits): UpdatePersonaBotResult;
   inheritModel(slug: string, expectedRevision: number): UpdatePersonaBotResult;
-  applyModelPreset(slug: string, preset: ModelPreset): UpdatePersonaBotResult;
+  applyModelPreset(
+    slug: string,
+    preset: ModelPreset,
+    options?: { keepOverrides?: boolean },
+  ): UpdatePersonaBotResult;
+  resetModelSlots(
+    slug: string,
+    slots: readonly BotModelSlot[],
+    expectedRevision: number,
+  ): UpdatePersonaBotResult;
+  migrateModelLinks(options?: { dryRun?: boolean }): ModelLinkMigration[];
   migrateLegacyModel(
     slug: string,
     expectedModel: string,
@@ -156,22 +163,40 @@ export interface PersonaBotRegistry {
     slug: string,
     orchestrator: PersonaBotModelPlan['orchestrator'],
     expectedRevision: number,
+    orchestratorGroupId?: string,
+    orchestratorGroupEffort?: string,
   ): UpdatePersonaBotResult;
   setAssignmentModels(
     slug: string,
     assignmentDefault: ModelRoute,
     assignmentModels: AssignmentModelOption[],
     expectedRevision: number,
+    openAssignmentModels?: boolean,
+    groups?: { ids: string[]; defaultId?: string; options?: AssignmentGroupOption[] },
   ): UpdatePersonaBotResult;
+  setModelPlanSub(slug: string, sub: PresetSub, expectedRevision: number): UpdatePersonaBotResult;
   setModelPlan(
     slug: string,
     routes: {
       orchestrator: ModelRoute;
-      assignmentDefault: ModelRoute;
-      assignmentModels: AssignmentModelOption[];
-    },
+      groups?: ModelPresetGroups;
+    } & (
+      | { sub: PresetSub }
+      | {
+          sub?: undefined;
+          assignmentDefault: ModelRoute;
+          assignmentModels: AssignmentModelOption[];
+          openAssignmentModels?: boolean;
+        }
+    ),
     expectedRevision: number,
   ): UpdatePersonaBotResult;
+}
+
+export interface ModelLinkMigration {
+  slug: string;
+  presetId: string;
+  overrides: BotModelSlot[];
 }
 
 function isMissing(error: unknown): boolean {
@@ -190,20 +215,45 @@ function normalizeWorkspacePath(path: string): string {
   }
 }
 
-function isDirectory(path: string): boolean {
-  try {
-    return statSync(path).isDirectory();
-  } catch {
-    return false;
-  }
-}
+export type RegistryCreationPorts = {
+  rootDir: string;
+  now: () => Date;
+  botDir: (slug: string) => string;
+  defaultMemoryDir: (slug: string, humanId?: string) => string;
+  memoryDirOf: (record: PersonaBotRecord) => string;
+  port: Parameters<typeof recordMemoryOwnership>[0];
+  read: (slug: string) => PersonaBotRecord | undefined;
+  write: (record: PersonaBotRecord, creating?: boolean, ownershipPath?: string) => void;
+  normalizeRoles: (roles: readonly string[] | undefined) => string[];
+  syncDescriptor: (record: PersonaBotRecord, onlyIfMissing?: boolean) => void;
+  capture: (event: TelemetryEventName) => void;
+};
+export type RegistryCreationOperations = Pick<
+  PersonaBotRegistry,
+  'create' | 'createAsync' | 'settled' | 'createFromGit' | 'createFromFiles'
+>;
+type RegistryCore = Omit<PersonaBotRegistry, keyof RegistryCreationOperations>;
+type RegistryCreationFactory = (
+  options: PersonaBotRegistryOptions,
+  ports: RegistryCreationPorts,
+) => RegistryCreationOperations;
 
-export function createPersonaBotRegistry(options: PersonaBotRegistryOptions): PersonaBotRegistry {
-  const rootDir = options.rootDir;
+export function openPersonaBotRegistry(options: PersonaBotRegistryOptions): RegistryCore;
+export function openPersonaBotRegistry(
+  options: PersonaBotRegistryOptions,
+  createCreationOperations: RegistryCreationFactory,
+): PersonaBotRegistry;
+export function openPersonaBotRegistry(
+  options: PersonaBotRegistryOptions,
+  createCreationOperations?: RegistryCreationFactory,
+): RegistryCore | PersonaBotRegistry {
+  mkdirSync(options.rootDir, { recursive: true });
+  const rootDir = realpathSync(options.rootDir);
   const now = options.now ?? (() => new Date());
   const botDir = (slug: string): string => join(rootDir, slug);
   const botFile = (slug: string): string => join(botDir(slug), 'bot.json');
-  const defaultMemoryDir = (slug: string): string => join(botDir(slug), 'memory');
+  const defaultMemoryDir = (slug: string, humanId = 'local-human'): string =>
+    options.defaultMemoryPath?.(slug, humanId) ?? join(botDir(slug), 'memory');
 
   const port = attachOperationalModule(options.database, 'bot-registry');
   const capture = (event: TelemetryEventName): void => {
@@ -215,12 +265,14 @@ export function createPersonaBotRegistry(options: PersonaBotRegistryOptions): Pe
   };
   const recordSnapshot = (record: PersonaBotRecord): PersonaBotRecord => {
     const result: PersonaBotRecord = {
+      ownerHumanId: record.ownerHumanId ?? 'local-human',
       slug: record.slug,
       displayName: record.displayName,
       workspaces: [...record.workspaces],
       createdAt: record.createdAt,
     };
     for (const key of [
+      'ownerHumanId',
       'displayNameCustomized',
       'avatarCustomized',
       'roles',
@@ -243,6 +295,7 @@ export function createPersonaBotRegistry(options: PersonaBotRegistryOptions): Pe
     ] as const) {
       if (record[key] !== undefined) Object.assign(result, { [key]: record[key] });
     }
+    if (record.protection !== undefined) result.protection = { ...record.protection };
     if (record.primaryColor !== undefined) result.primaryColor = { ...record.primaryColor };
     if (record.voice !== undefined) result.voice = { ...record.voice };
     if (record.asr !== undefined) result.asr = { ...record.asr };
@@ -257,6 +310,8 @@ export function createPersonaBotRegistry(options: PersonaBotRegistryOptions): Pe
     }
     if (record.marketplaceListing !== undefined)
       result.marketplaceListing = { ...record.marketplaceListing };
+    if (record.marketplaceUpload !== undefined)
+      result.marketplaceUpload = { ...record.marketplaceUpload };
     if (record.standingLimits !== undefined)
       result.standingLimits = {
         soul: record.standingLimits.soul,
@@ -275,6 +330,28 @@ export function createPersonaBotRegistry(options: PersonaBotRegistryOptions): Pe
         sourcePresetName: plan.sourcePresetName,
         appliedAt: plan.appliedAt,
         orchestrator: route(plan.orchestrator),
+        ...(plan.orchestratorGroupId === undefined
+          ? {}
+          : { orchestratorGroupId: plan.orchestratorGroupId }),
+        ...(plan.orchestratorGroupEffort === undefined
+          ? {}
+          : { orchestratorGroupEffort: plan.orchestratorGroupEffort }),
+        ...(plan.assignmentGroups === undefined
+          ? {}
+          : { assignmentGroups: [...plan.assignmentGroups] }),
+        ...(plan.assignmentDefaultGroupId === undefined
+          ? {}
+          : { assignmentDefaultGroupId: plan.assignmentDefaultGroupId }),
+        ...(plan.assignmentGroupOptions === undefined
+          ? {}
+          : {
+              assignmentGroupOptions: plan.assignmentGroupOptions.map((option) => ({
+                ...option,
+                ...(option.allowedEfforts === undefined
+                  ? {}
+                  : { allowedEfforts: [...option.allowedEfforts] }),
+              })),
+            }),
         ...(plan.assignmentDefault === undefined
           ? {}
           : { assignmentDefault: route(plan.assignmentDefault) }),
@@ -289,11 +366,36 @@ export function createPersonaBotRegistry(options: PersonaBotRegistryOptions): Pe
                 ...(option.note === undefined ? {} : { note: option.note }),
               })),
             }),
+        ...(plan.sub === undefined ? {} : { sub: structuredClone(plan.sub) }),
+        ...(plan.openAssignmentModels === true ? { openAssignmentModels: true } : {}),
+        ...(plan.overrides === undefined ? {} : { overrides: [...plan.overrides] }),
       };
+    if (record.modelLink !== undefined) result.modelLink = structuredClone(record.modelLink);
     return result;
   };
-  const decode = (text: string, slug: string): PersonaBotRecord => {
+  const resolveModelLink = (record: PersonaBotRecord, database: DatabaseSync): PersonaBotRecord => {
+    const link = record.modelLink;
+    if (link === undefined) return record;
+    const preset =
+      readModelPreset(database, link.presetId) ??
+      readModelPreset(database, DEFAULT_MODEL_PRESET_ID);
+    const plan =
+      preset === undefined
+        ? resolveOwnSlots(link, record.modelPlanRevision ?? 1)
+        : resolveLinkedPlan(preset, link, record.modelPlanRevision ?? 1);
+    if (plan === undefined) delete record.modelPlan;
+    else record.modelPlan = plan;
+    return record;
+  };
+  const storedBody = (record: PersonaBotRecord): string => {
+    const body = recordSnapshot(record);
+    if (body.modelLink !== undefined) delete body.modelPlan;
+    return JSON.stringify(body);
+  };
+  const decode = (text: string, slug: string, legacy = false): PersonaBotRecord => {
     const parsed: unknown = JSON.parse(text);
+    if (legacy && typeof parsed === 'object' && parsed !== null && 'protection' in parsed)
+      delete parsed.protection;
     if (
       typeof parsed === 'object' &&
       parsed !== null &&
@@ -338,21 +440,35 @@ export function createPersonaBotRegistry(options: PersonaBotRegistryOptions): Pe
     if (!isValidSlug(slug)) return undefined;
     return port.read((database) => {
       const row = database.prepare('SELECT body FROM persona_bots WHERE slug = ?').get(slug);
-      return row === undefined ? undefined : decode(String(row['body']), slug);
+      return row === undefined
+        ? undefined
+        : resolveModelLink(decode(String(row['body']), slug), database);
     });
   };
-  const write = (record: PersonaBotRecord): void => {
+  const write = (record: PersonaBotRecord, creating = false, ownershipPath?: string): void => {
     const slug = record.slug;
     if (!isPersonaBotRecord(record, slug))
       throw new Error(`Refusing to persist an invalid PersonaBot Registry record: ${slug}`);
     port.transaction(
       (database) => {
         database
-          .prepare(`INSERT INTO persona_bots (slug, body) VALUES (?, ?)
-        ON CONFLICT (slug) DO UPDATE SET body = excluded.body`)
-          .run(record.slug, JSON.stringify(recordSnapshot(record)));
+          .prepare(`INSERT INTO persona_bots (slug, body, owner_human_id) VALUES (?, ?, ?)
+        ON CONFLICT (slug) DO UPDATE SET body = excluded.body, owner_human_id = excluded.owner_human_id`)
+          .run(record.slug, storedBody(record), record.ownerHumanId ?? 'local-human');
+        if (ownershipPath) {
+          let proof: ReturnType<typeof memoryOwnership>;
+          try {
+            proof = memoryOwnership(ownershipPath);
+          } catch {
+            proof = { path: '', device: -1, inode: -1 };
+          }
+          database
+            .prepare('INSERT OR IGNORE INTO persona_bot_memory_ownership VALUES (?, ?)')
+            .run(record.slug, JSON.stringify(proof));
+        }
+        if (creating) options.onCreated?.(record, database);
       },
-      ['bot-registry'],
+      ['bot-registry', ...(creating ? (options.creationTopics ?? []) : [])],
     );
   };
   const deleted = (slug: string): boolean =>
@@ -363,12 +479,16 @@ export function createPersonaBotRegistry(options: PersonaBotRegistryOptions): Pe
     );
   const active = (slug: string): PersonaBotRecord | undefined =>
     deleted(slug) ? undefined : read(slug);
-  const list = (): PersonaBotRecord[] =>
+  const list = (ownerHumanId?: string): PersonaBotRecord[] =>
     port.read((database) =>
       database
-        .prepare('SELECT slug, body FROM persona_bots')
-        .all()
-        .map((row) => decode(String(row['body']), String(row['slug'])))
+        .prepare(
+          ownerHumanId === undefined
+            ? 'SELECT slug, body FROM persona_bots'
+            : 'SELECT slug, body FROM persona_bots WHERE owner_human_id = ?',
+        )
+        .all(...(ownerHumanId === undefined ? [] : [ownerHumanId]))
+        .map((row) => resolveModelLink(decode(String(row['body']), String(row['slug'])), database))
         .sort((left, right) => left.slug.localeCompare(right.slug)),
     );
   if (
@@ -406,7 +526,7 @@ export function createPersonaBotRegistry(options: PersonaBotRegistryOptions): Pe
           if (isMissing(error)) continue;
           throw error;
         }
-        records.push(decode(text, entry.name));
+        records.push(decode(text, entry.name, true));
       }
       port.transaction(
         (database) => {
@@ -430,7 +550,10 @@ export function createPersonaBotRegistry(options: PersonaBotRegistryOptions): Pe
   }
 
   const memoryDirOf = (record: PersonaBotRecord): string =>
-    record.memoryDir ?? defaultMemoryDir(record.slug);
+    record.memoryDir ?? defaultMemoryDir(record.slug, record.ownerHumanId ?? 'local-human');
+
+  const modelMethods = createRegistryModelMethods({ port, now, active, read, list, write });
+  if (options.database.mode === 'ready') modelMethods.migrateModelLinks();
 
   if (options.database.mode === 'ready') {
     for (const record of list()) {
@@ -466,229 +589,25 @@ export function createPersonaBotRegistry(options: PersonaBotRegistryOptions): Pe
     } catch {}
   };
 
-  const create = (input: CreatePersonaBotInput, sync: boolean): CreatePersonaBotResult => {
-    if (!isValidSlug(input.slug)) return { ok: false, reason: 'invalid-slug' };
-    if (read(input.slug) !== undefined) return { ok: false, reason: 'duplicate' };
-
-    const explicitMemoryDir = input.memoryDir?.trim();
-    if (
-      explicitMemoryDir !== undefined &&
-      explicitMemoryDir.length > 0 &&
-      !isAbsolute(explicitMemoryDir)
-    ) {
-      return { ok: false, reason: 'invalid-memory-dir' };
-    }
-    const memoryLocation = input.memoryLocation?.trim();
-    let memoryDir = explicitMemoryDir;
-    if (memoryLocation !== undefined && memoryLocation.length > 0) {
-      if (explicitMemoryDir || !isAbsolute(memoryLocation)) {
-        return { ok: false, reason: 'invalid-memory-dir' };
-      }
-      const parent = resolve(memoryLocation);
-      if (!isDirectory(parent)) return { ok: false, reason: 'invalid-memory-dir' };
-      memoryDir = join(parent, input.slug);
-      if (existsSync(memoryDir)) return { ok: false, reason: 'invalid-memory-dir' };
-    }
-    const chosenLocation = memoryLocation !== undefined && memoryLocation.length > 0;
-
-    const displayName = input.displayName.trim();
-    const roles = normalizeRoles(input.roles);
-    const description = input.description?.trim();
-    const avatar = input.avatar?.trim();
-    if (avatar !== undefined && avatar.length > 0 && !isPersonaBotAvatar(avatar)) {
-      return { ok: false, reason: 'invalid-input' };
-    }
-    const model = input.model?.trim();
-    const preset = input.preset?.trim();
-    const record: PersonaBotRecord = {
-      slug: input.slug,
-      displayName: displayName.length > 0 ? displayName : input.slug,
-      workspaces: input.workspaces ?? [],
-      createdAt: now().toISOString(),
-      ...(roles.length > 0 ? { roles } : {}),
-      ...(description ? { description } : {}),
-      ...(avatar ? { avatar } : {}),
-      banner: seededBotBanner(displayName.length > 0 ? displayName : input.slug),
-      avatarSeed: 2,
-      ...(model ? { model } : {}),
-      ...(preset ? { preset } : {}),
-      ...(memoryDir ? { memoryDir } : {}),
-    };
-    const targetMemoryDir = memoryDirOf(record);
-    const newMemoryDirectory = !existsSync(targetMemoryDir);
-    const newBotDirectory = !existsSync(botDir(record.slug));
-    try {
-      mkdirSync(targetMemoryDir, { recursive: !chosenLocation });
-    } catch (cause) {
-      return {
-        ok: false,
-        reason: 'memory-unavailable',
-        detail: cause instanceof Error ? cause.message : String(cause),
-      };
-    }
-    const seeded = seedStandingFiles(targetMemoryDir, {
-      ...(input.persona === undefined ? {} : { soul: input.persona }),
-      ...(input.coreMemory === undefined ? {} : { coreMemory: input.coreMemory }),
-      coreMemoryTemplate: sync,
-    });
-    const initialized = options.initializeMemory?.(targetMemoryDir) ?? { ok: true };
-    if (!initialized.ok) {
-      for (const file of seeded) rmSync(join(targetMemoryDir, file), { force: true });
-      if (newBotDirectory && !memoryDir) {
-        rmSync(botDir(record.slug), { recursive: true, force: true });
-      }
-      if (chosenLocation) rmSync(targetMemoryDir, { recursive: true, force: true });
-      return {
-        ok: false,
-        reason: initialized.code === 'git-not-found' ? 'git-not-found' : 'memory-unavailable',
-        ...(initialized.message === undefined ? {} : { detail: initialized.message }),
-      };
-    }
-    write(record);
-    if (newMemoryDirectory || memoryDir === undefined)
-      recordMemoryOwnership(port, record.slug, targetMemoryDir);
-    if (sync) syncDescriptor(record);
-    return { ok: true, record };
-  };
-
-  const createFromStaging = async (
-    input: Omit<CreatePersonaBotInput, 'memoryDir'>,
-    prefix: string,
-    populate: (
-      staging: string,
-    ) => Promise<Extract<CreatePersonaBotResult, { ok: false }>['reason'] | undefined>,
-    authorize?: () => void,
-  ): Promise<CreatePersonaBotResult> => {
-    if (!isValidSlug(input.slug)) return { ok: false, reason: 'invalid-slug' };
-    if (read(input.slug) !== undefined || existsSync(botDir(input.slug))) {
-      return { ok: false, reason: 'duplicate' };
-    }
-
-    let staging: string | undefined;
-    let ownsBotDir = false;
-    let created = false;
-    let authorizationError: unknown;
-    const checkAuthority = () => {
-      try {
-        authorize?.();
-      } catch (error) {
-        authorizationError = error;
-        throw error;
-      }
-    };
-    try {
-      checkAuthority();
-      mkdirSync(rootDir, { recursive: true });
-      staging = mkdtempSync(join(rootDir, prefix));
-      const failure = await populate(staging);
-      if (failure !== undefined) return { ok: false, reason: failure };
-      checkAuthority();
-      if (read(input.slug) !== undefined || existsSync(botDir(input.slug)))
-        return { ok: false, reason: 'duplicate' };
-
-      mkdirSync(botDir(input.slug));
-      ownsBotDir = true;
-      renameSync(staging, defaultMemoryDir(input.slug));
-      staging = undefined;
-      try {
-        migrateLegacySoul(defaultMemoryDir(input.slug));
-      } catch {}
-      const result = create(input, false);
-      created = result.ok;
-      if (!result.ok) return result;
-      capture('bot_library:bot_create');
-      const shared = readSharedPresentation(defaultMemoryDir(input.slug));
-      const banner = readSharedBanner(defaultMemoryDir(input.slug));
-      const primaryColor = readSharedPrimaryColor(defaultMemoryDir(input.slug));
-      const presentation =
-        shared === undefined && banner === undefined && primaryColor === undefined
-          ? undefined
-          : {
-              ...shared,
-              ...(banner === undefined ? {} : { banner }),
-              ...(primaryColor === undefined ? {} : { primaryColor }),
-            };
-      if (presentation === undefined) {
-        syncDescriptor(result.record, true);
-        return result;
-      }
-      const presented = { ...result.record, ...presentation };
-      try {
-        write(presented);
-      } catch {
-        syncDescriptor(result.record, true);
-        return result;
-      }
-      if (presented.appearance !== undefined)
-        try {
-          options.onAppearanceImported?.(presented);
-        } catch {}
-      syncDescriptor(presented, true);
-      return { ok: true, record: presented };
-    } catch {
-      if (authorizationError !== undefined) throw authorizationError;
-      return { ok: false, reason: 'memory-unavailable' };
-    } finally {
-      if (staging !== undefined) rmSync(staging, { recursive: true, force: true });
-      if (ownsBotDir && !created && options.database.mode === 'ready') {
-        try {
-          if (read(input.slug) === undefined)
-            rmSync(botDir(input.slug), { recursive: true, force: true });
-        } catch {}
-      }
-    }
-  };
-
   return {
     rootDir,
-    create(input) {
-      const result = create(input, true);
-      if (result.ok) capture('bot_library:bot_create');
-      return result;
-    },
-    async createFromGit(input, authorize) {
-      const { gitUrl, expectedCommit, ...recordInput } = input;
-      let httpsFallback: HttpsFallback | undefined;
-      const result = await createFromStaging(
-        recordInput,
-        '.git-import-',
-        async (staging) => {
-          if (options.cloneMemory === undefined) return 'memory-unavailable';
-          const cloned = await options.cloneMemory(staging, gitUrl);
-          if (!cloned.ok) return cloned.code;
-          httpsFallback = cloned.httpsFallback;
-          if (
-            expectedCommit !== undefined &&
-            !(await memoryRepositoryMatchesCommit(staging, expectedCommit))
-          )
-            return 'git-source-changed';
-          return undefined;
-        },
-        authorize,
-      );
-      return result.ok && httpsFallback !== undefined ? { ...result, httpsFallback } : result;
-    },
-    async createFromFiles(input, authorize) {
-      const { files, history, ...recordInput } = input;
-      return createFromStaging(
-        recordInput,
-        '.zip-import-',
-        (staging) => {
-          try {
-            writeBotFiles(staging, files);
-            if (history !== undefined) restoreBotHistory(staging, history);
-            return Promise.resolve(undefined);
-          } catch {
-            return Promise.resolve('invalid-zip' as const);
-          }
-        },
-        authorize,
-      );
-    },
+    ...createCreationOperations?.(options, {
+      rootDir,
+      now,
+      botDir,
+      defaultMemoryDir,
+      memoryDirOf,
+      port,
+      read,
+      write,
+      normalizeRoles,
+      syncDescriptor,
+      capture,
+    }),
     get: active,
     getHistorical: read,
     listHistorical: list,
-    list: () => list().filter((record) => !deleted(record.slug)),
+    list: (ownerHumanId) => list(ownerHumanId).filter((record) => !deleted(record.slug)),
     findByWorkspace(workspace) {
       const target = normalizeWorkspacePath(workspace);
       if (target.length === 0) return undefined;
@@ -708,13 +627,22 @@ export function createPersonaBotRegistry(options: PersonaBotRegistryOptions): Pe
       return memoryDirOf(record);
     },
     defaultMemoryDirFor(slug) {
-      return defaultMemoryDir(slug);
+      return defaultMemoryDir(slug, read(slug)?.ownerHumanId ?? 'local-human');
     },
     setMemoryDir(slug, memoryDir) {
       const record = active(slug);
       if (record === undefined) return { ok: false, reason: 'not-found' };
       const updated = { ...record };
-      if (memoryDir === undefined || memoryDir === defaultMemoryDir(slug)) delete updated.memoryDir;
+      options.validateMemoryPath?.(
+        slug,
+        record.ownerHumanId ?? 'local-human',
+        memoryDir ?? defaultMemoryDir(slug, record.ownerHumanId ?? 'local-human'),
+      );
+      if (
+        memoryDir === undefined ||
+        memoryDir === defaultMemoryDir(slug, record.ownerHumanId ?? 'local-human')
+      )
+        delete updated.memoryDir;
       else updated.memoryDir = memoryDir;
       write(updated);
       transferMemoryOwnership(port, slug, memoryDirOf(updated));
@@ -736,7 +664,8 @@ export function createPersonaBotRegistry(options: PersonaBotRegistryOptions): Pe
         const displayName = patch.displayName.trim();
         if (displayName.length === 0) return { ok: false, reason: 'invalid-input' };
         record.displayName = displayName;
-        if (isTob(port, slug)) record.displayNameCustomized = true;
+        if (record.protection?.presentation === 'retain-customizations')
+          record.displayNameCustomized = true;
       }
       if (patch.roles !== undefined) {
         if (!Array.isArray(patch.roles) || !patch.roles.every((role) => typeof role === 'string')) {
@@ -753,7 +682,7 @@ export function createPersonaBotRegistry(options: PersonaBotRegistryOptions): Pe
       }
       if (patch.avatar !== undefined) {
         delete record.appearance;
-        if (isTob(port, slug)) {
+        if (record.protection?.presentation === 'retain-customizations') {
           if (record.avatar) record.avatarCustomized = true;
           else delete record.avatarCustomized;
         }
@@ -789,7 +718,8 @@ export function createPersonaBotRegistry(options: PersonaBotRegistryOptions): Pe
       const derived = deriveAvatarAppearance(recipe);
       if (derived === undefined) return { ok: false, reason: 'invalid-input' };
       const updated = { ...record, ...derived };
-      if (isTob(port, slug) && origin === 'custom') updated.avatarCustomized = true;
+      if (origin === 'custom' && record.protection?.presentation === 'retain-customizations')
+        updated.avatarCustomized = true;
       write(updated);
       if (record.appearance?.revision !== updated.appearance.revision) options.onAvatarChanged?.();
       syncDescriptor(updated);
@@ -820,12 +750,9 @@ export function createPersonaBotRegistry(options: PersonaBotRegistryOptions): Pe
     retainedRecordBody(slug) {
       const record = active(slug);
       if (record === undefined) return undefined;
-      return JSON.stringify(
-        recordSnapshot({ ...record, primaryColor: retainedBotPrimaryColor(record) }),
-      );
+      return storedBody({ ...record, primaryColor: retainedBotPrimaryColor(record) });
     },
     setPaused(slug, paused) {
-      if (paused && isTob(port, slug)) throw new TobError('protected-bot');
       const record = active(slug);
       if (record === undefined) return { ok: false, reason: 'not-found' };
       const archiving = paused && record.paused !== true;
@@ -902,6 +829,14 @@ export function createPersonaBotRegistry(options: PersonaBotRegistryOptions): Pe
       write(record);
       return { ok: true, record };
     },
+    setMarketplaceUpload(slug, listing) {
+      const record = active(slug);
+      if (record === undefined) return { ok: false, reason: 'not-found' };
+      if (listing === undefined) delete record.marketplaceUpload;
+      else record.marketplaceUpload = { id: listing.id, pushedAt: listing.pushedAt };
+      write(record);
+      return { ok: true, record };
+    },
     setPromptSettings(slug, settings) {
       const record = active(slug);
       if (record === undefined) return { ok: false, reason: 'not-found' };
@@ -929,118 +864,9 @@ export function createPersonaBotRegistry(options: PersonaBotRegistryOptions): Pe
         delete record.standingLimits;
       else record.standingLimits = { soul: limits.soul, coreMemory: limits.coreMemory };
       write(record);
+      syncDescriptor(record);
       return { ok: true, record };
     },
-    inheritModel(slug, expectedRevision) {
-      const record = active(slug);
-      if (record === undefined) return { ok: false, reason: 'not-found' };
-      const revision = record.modelPlan?.revision ?? record.modelPlanRevision ?? 0;
-      if (revision !== expectedRevision) return { ok: false, reason: 'invalid-input' };
-      if (record.modelPlan === undefined && record.model === undefined) return { ok: true, record };
-      record.modelPlanRevision = revision + 1;
-      delete record.modelPlan;
-      delete record.model;
-      write(record);
-      return { ok: true, record };
-    },
-    applyModelPreset(slug, preset) {
-      const record = active(slug);
-      if (record === undefined) return { ok: false, reason: 'not-found' };
-      const plan: PersonaBotModelPlan = {
-        revision: (record.modelPlan?.revision ?? record.modelPlanRevision ?? 0) + 1,
-        sourcePresetId: preset.id,
-        sourcePresetName: preset.name,
-        orchestrator: { ...preset.orchestrator },
-        assignmentDefault: { ...preset.assignmentDefault },
-        ...(preset.assignmentModels === undefined
-          ? {}
-          : {
-              assignmentModels: preset.assignmentModels.map((option) => ({
-                ...option,
-                allowedEfforts: [...option.allowedEfforts],
-              })),
-            }),
-        appliedAt: now().toISOString(),
-      };
-      record.modelPlan = plan;
-      delete record.model;
-      write(record);
-      return { ok: true, record };
-    },
-    migrateLegacyModel(slug, expectedModel, route) {
-      const record = active(slug);
-      if (record === undefined) return { ok: false, reason: 'not-found' };
-      if (record.modelPlan !== undefined) return { ok: true, record };
-      if (record.model !== expectedModel) return { ok: false, reason: 'invalid-input' };
-      record.modelPlan = {
-        revision: 1,
-        sourcePresetId: '',
-        sourcePresetName: '',
-        orchestrator: { ...route },
-        assignmentDefault: { ...route },
-        appliedAt: now().toISOString(),
-      };
-      delete record.model;
-      write(record);
-      return { ok: true, record };
-    },
-    customizeModelPlan(slug, orchestrator, expectedRevision) {
-      const record = active(slug);
-      if (record === undefined) return { ok: false, reason: 'not-found' };
-      if (record.model !== undefined) return { ok: false, reason: 'invalid-input' };
-      const revision = record.modelPlan?.revision ?? record.modelPlanRevision ?? 0;
-      if (revision !== expectedRevision) return { ok: false, reason: 'invalid-input' };
-      record.modelPlan = {
-        ...record.modelPlan,
-        revision: revision + 1,
-        sourcePresetId: '',
-        sourcePresetName: '',
-        orchestrator: { ...orchestrator },
-        appliedAt: now().toISOString(),
-      };
-      write(record);
-      return { ok: true, record };
-    },
-    setAssignmentModels(slug, assignmentDefault, assignmentModels, expectedRevision) {
-      const record = active(slug);
-      if (record === undefined) return { ok: false, reason: 'not-found' };
-      if (record.modelPlan === undefined || record.modelPlan.revision !== expectedRevision)
-        return { ok: false, reason: 'invalid-input' };
-      record.modelPlan = {
-        ...record.modelPlan,
-        revision: record.modelPlan.revision + 1,
-        sourcePresetId: '',
-        sourcePresetName: '',
-        assignmentDefault: { ...assignmentDefault },
-        assignmentModels: assignmentModels.map((option) => ({
-          ...option,
-          allowedEfforts: [...option.allowedEfforts],
-        })),
-        appliedAt: now().toISOString(),
-      };
-      write(record);
-      return { ok: true, record };
-    },
-    setModelPlan(slug, routes, expectedRevision) {
-      const record = active(slug);
-      if (record === undefined) return { ok: false, reason: 'not-found' };
-      const revision = record.modelPlan?.revision ?? record.modelPlanRevision ?? 0;
-      if (revision !== expectedRevision) return { ok: false, reason: 'invalid-input' };
-      record.modelPlan = {
-        revision: revision + 1,
-        sourcePresetId: '',
-        sourcePresetName: '',
-        orchestrator: { ...routes.orchestrator },
-        assignmentDefault: { ...routes.assignmentDefault },
-        assignmentModels: routes.assignmentModels.map((option) => ({
-          ...option,
-          allowedEfforts: [...option.allowedEfforts],
-        })),
-        appliedAt: now().toISOString(),
-      };
-      delete record.model;
-      write(record);
-      return { ok: true, record };
-    },
+    ...modelMethods,
   };
 }

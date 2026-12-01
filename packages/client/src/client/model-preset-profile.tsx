@@ -1,29 +1,40 @@
-import { useRef, useState, type ReactElement } from 'react';
 import {
-  Button,
-  Checkbox,
-  Input,
-  SegmentedControl,
-  Tag,
-} from '@deepseek-ai/dsh-client-ui-primitives';
+  DEFAULT_MODEL_PRESET_ID,
+  type SubscriptionModel,
+} from '@botharness/host-client/model-plans';
+import { cleanSub, type SubChoices } from '@botharness/host-client/preset-sub';
+import { Tag } from './ds/tag.js';
+import { CodexDeviceSignIn } from './codex-device-sign-in.js';
+import { Button } from './ds/button.js';
+import { SegmentedControl } from './ds/segmented.js';
+import { useRef, useState, type ReactElement } from 'react';
 import * as stylex from '@stylexjs/stylex';
 
 import type { BridgeActions } from './actions.js';
 import type {
-  AssignmentModelOptionView,
   ModelCatalogEntryView,
+  ModelCatalogGroupView,
+  ModelPlanGroupsView,
   ModelPlanView,
   ModelPlanStateView,
   ModelPresetView,
   ModelRouteView,
 } from './bridge.js';
 import { errorMessage } from './bridge.js';
-import { Combobox, type ComboboxOption } from './combobox.js';
+import { engineModelKey, useSubscriptionEngines, type EngineRole } from './engine-choice.js';
+import { engineName } from './session-engine.js';
+import { isOriginActions } from './origin-actions.js';
 import { Note } from './ds/note.js';
 import { PanelDialog } from './ds/panel-dialog.js';
 import { border, color, space } from './ds/tokens.stylex.js';
 import type { BotHarnessTranslate } from './locale.js';
-import { ModelPicker } from './model-picker.js';
+import { memberEngineChoice, memberEngineItems, modelErrorText } from './member-engine-policy.js';
+import { engineMenuItems, groupMenuId } from './model-menu.js';
+import { refreshTeamMode, useTeamMode } from './team-state.js';
+import { ModelPlanEditor } from './model-plan-editor.js';
+import { draftOf, mainParts, modelKey, routeLabel, type ModelDraft } from './model-preset-draft.js';
+import { matchesPresetSubChoice } from '@botharness/host-protocol/preset-sub';
+import { subOf } from './sub-choices.js';
 import {
   invalidateModelPlan,
   modelPlanOf,
@@ -44,138 +55,74 @@ const styles = stylex.create({
     borderBottomStyle: 'solid',
     borderBottomColor: color.divider,
   },
-  savePreset: {
-    display: 'flex',
-    alignItems: 'center',
-    gap: space.x3,
-    minWidth: 0,
-  },
-  grow: { flexGrow: 1, minWidth: 0 },
 });
 
-export function routeLabel(route: ModelRouteView, defaultLabel: string): string {
-  return `${route.model} · ${route.reasoningEffort ?? defaultLabel}`;
-}
-
-const modelKey = (route: Pick<ModelRouteView, 'provider' | 'model'>): string =>
-  JSON.stringify([route.provider, route.model]);
-
-function routeOfKey(key: string, effort: string): ModelRouteView {
-  const [provider, model] = JSON.parse(key) as [string, string];
-  return { provider, model, ...(effort === '' ? {} : { reasoningEffort: effort }) };
-}
-
-interface ModelChoice {
-  key: string;
-  effort: string;
-}
-
-interface ModelDraft {
-  orchestrator: ModelChoice;
-  assignment: ModelChoice;
-  allowed: AssignmentModelOptionView[];
-  advanced: boolean;
-  presetId: string;
-}
-
-function allowedOf(
-  assignmentDefault: ModelRouteView | undefined,
-  assignmentModels: readonly AssignmentModelOptionView[] | undefined,
-): AssignmentModelOptionView[] {
-  if (assignmentDefault === undefined) return [];
-  return (
-    assignmentModels ?? [
-      {
-        provider: assignmentDefault.provider,
-        model: assignmentDefault.model,
-        allowedEfforts: [assignmentDefault.reasoningEffort ?? ''],
-        defaultEffort: assignmentDefault.reasoningEffort ?? '',
-      },
-    ]
-  ).map((option) => ({ ...option, allowedEfforts: [...option.allowedEfforts] }));
-}
-
-function draftOf(
-  source: Pick<ModelPlanView, 'orchestrator' | 'assignmentDefault' | 'assignmentModels'>,
-  presetId: string,
-): ModelDraft {
+function withLiveTask(sub: SubChoices, live: SubscriptionModel | null): SubChoices {
+  if (live === null) return sub;
+  const selection = {
+    kind: 'engine' as const,
+    engine: live.engine,
+    ...(live.accountId === undefined ? {} : { accountId: live.accountId }),
+    ...(live.model === undefined ? {} : { model: live.model }),
+  };
+  const listed = sub.choices.some((choice) => matchesPresetSubChoice(choice, selection));
   return {
-    orchestrator: {
-      key: modelKey(source.orchestrator),
-      effort: source.orchestrator.reasoningEffort ?? '',
-    },
-    assignment: {
-      key: source.assignmentDefault === undefined ? '' : modelKey(source.assignmentDefault),
-      effort: source.assignmentDefault?.reasoningEffort ?? '',
-    },
-    allowed: allowedOf(source.assignmentDefault, source.assignmentModels),
-    advanced:
-      (source.assignmentModels?.length ?? 1) > 1 ||
-      source.assignmentModels?.some(
-        (option) => option.note !== undefined || option.allowedEfforts.length > 1,
-      ) === true,
-    presetId,
+    choices: listed
+      ? sub.choices
+      : [
+          ...sub.choices,
+          { ...selection, ...(live.effort === undefined ? {} : { effort: live.effort }) },
+        ],
+    default: selection,
   };
 }
 
-function withNote(
-  option: AssignmentModelOptionView,
-  note: string | undefined,
-): AssignmentModelOptionView {
-  const { note: _previous, ...rest } = option;
-  const trimmed = note?.trim() ?? '';
-  return trimmed === '' ? rest : { ...rest, note: trimmed };
+function inheritedSub(preset: ModelPresetView | undefined): SubChoices {
+  const list = subOf(preset, preset?.assignmentEngine);
+  if (preset === undefined || list.choices.length > 0) return list;
+  const group = preset.orchestratorGroupId;
+  if (group !== undefined) {
+    const effort = preset.orchestratorGroupEffort;
+    return {
+      choices: [
+        {
+          kind: 'group',
+          group,
+          ...(effort === undefined ? {} : { allowedEfforts: [effort], defaultEffort: effort }),
+        },
+      ],
+      default: { kind: 'group', group },
+    };
+  }
+  const { provider, model, reasoningEffort = '' } = preset.orchestrator;
+  return {
+    choices: [
+      {
+        kind: 'model',
+        provider,
+        model,
+        allowedEfforts: [reasoningEffort],
+        defaultEffort: reasoningEffort,
+      },
+    ],
+    default: { kind: 'model', provider, model },
+  };
 }
 
-function assignmentChoice(draft: ModelDraft): ModelChoice {
-  if (!draft.advanced) return draft.assignment;
-  const option = draft.allowed.find((item) => modelKey(item) === draft.assignment.key);
-  return { key: draft.assignment.key, effort: option?.defaultEffort ?? draft.assignment.effort };
+function tasksInherit(plan: ModelPlanView | undefined): boolean {
+  return plan === undefined || (plan.sub === undefined && plan.assignmentDefault === undefined);
 }
 
-function assignmentRoute(draft: ModelDraft): ModelRouteView {
-  const { key, effort } = assignmentChoice(draft);
-  return routeOfKey(key, effort);
-}
-
-function finalAllowed(draft: ModelDraft): AssignmentModelOptionView[] {
-  if (draft.advanced) return draft.allowed.map((option) => withNote(option, option.note));
-  const {
-    provider,
-    model,
-    reasoningEffort = '',
-  } = routeOfKey(draft.assignment.key, draft.assignment.effort);
-  return [{ provider, model, allowedEfforts: [reasoningEffort], defaultEffort: reasoningEffort }];
-}
-
-function withAdvanced(draft: ModelDraft, advanced: boolean): ModelDraft {
-  if (!advanced) return { ...draft, advanced, assignment: assignmentChoice(draft) };
-  const { key, effort } = draft.assignment;
-  const existing = draft.allowed.find((option) => modelKey(option) === key);
-  const route = routeOfKey(key, effort);
-  const allowed =
-    existing === undefined
-      ? [
-          {
-            provider: route.provider,
-            model: route.model,
-            allowedEfforts: [effort],
-            defaultEffort: effort,
-          },
-          ...draft.allowed,
-        ]
-      : draft.allowed.map((option) =>
-          modelKey(option) === key
-            ? {
-                ...option,
-                allowedEfforts: option.allowedEfforts.includes(effort)
-                  ? option.allowedEfforts
-                  : [...option.allowedEfforts, effort],
-                defaultEffort: effort,
-              }
-            : option,
-        );
-  return { ...draft, advanced, allowed };
+function sameEngine(left: SubscriptionModel | null, right: SubscriptionModel | null): boolean {
+  return (
+    left?.engine === right?.engine &&
+    (left === null ||
+      right === null ||
+      engineModelKey(left.engine, left.accountId) ===
+        engineModelKey(right.engine, right.accountId)) &&
+    left?.model === right?.model &&
+    left?.effort === right?.effort
+  );
 }
 
 export function ModelPresetProfile({
@@ -190,6 +137,7 @@ export function ModelPresetProfile({
   onClose?: (() => void) | undefined;
 }): ReactElement {
   const [catalog, setCatalog] = useState<ModelCatalogEntryView[]>();
+  const [catalogGroups, setCatalogGroups] = useState<ModelCatalogGroupView[]>([]);
   const [presets, setPresets] = useState<ModelPresetView[]>([]);
   const [plan, setPlan] = useState<ModelPlanView>();
   const [revision, setRevision] = useState(0);
@@ -198,18 +146,53 @@ export function ModelPresetProfile({
   const planRequest = useRef(0);
   const [draft, setDraft] = useState<ModelDraft>();
   const [initialDraft, setInitialDraft] = useState<ModelDraft>();
-  const [presetName, setPresetName] = useState<string>();
+  const [sub, setSub] = useState<SubChoices>({ choices: [], default: null });
+  const [subDraft, setSubDraft] = useState<SubChoices>();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string>();
   const [editorOpen, setEditorOpen] = useState(onClose !== undefined);
   const [selectionMode, setSelectionMode] = useState('models');
-  const [modeSwitched, setModeSwitched] = useState(false);
+  const origin = isOriginActions(actions);
+  const subscriptionsEnabled = origin || actions.subscriptionEngine !== undefined;
+  const engines = useSubscriptionEngines(
+    editorOpen && subscriptionsEnabled,
+    actions.subscriptionEngine,
+    true,
+    true,
+  );
+  const [engineDraft, setEngineDraft] = useState<
+    Partial<Record<EngineRole, SubscriptionModel | null>>
+  >({});
+  const team = useTeamMode(actions.teamCall);
+  const engineItems = memberEngineItems(
+    engineMenuItems(
+      engines.view?.engines ?? [],
+      engines.models,
+      engines.signingIn,
+      t,
+      origin,
+      engines.supportsDeviceSignIn,
+    ),
+    memberEngineChoice(team, t),
+    t,
+  );
+  const liveEngine = (role: EngineRole) =>
+    engines.view !== undefined
+      ? (engines.view.selections.find((item) => item.botSlug === slug && item.role === role) ??
+        null)
+      : null;
+  const desiredEngine = (role: EngineRole) =>
+    engineDraft[role] !== undefined ? engineDraft[role] : liveEngine(role);
+  const pendingEngines = (['orchestrator'] as const).filter(
+    (role) => !sameEngine(liveEngine(role), desiredEngine(role)),
+  );
+  const chosenPreset = presets.find((preset) => preset.id === draft?.presetId);
 
   const acceptPlan = (
     current: ModelPlanView | undefined,
     currentRevision = current?.revision ?? 0,
   ): void => {
-    rememberModelPlan(slug, current);
+    rememberModelPlan(slug, current, actions);
     setPlan((previous) => ((previous?.revision ?? 0) > currentRevision ? previous : current));
   };
 
@@ -219,7 +202,7 @@ export function ModelPresetProfile({
       void actions.modelPlanState(slug).then(
         (state) => {
           if (planRequest.current !== request) return;
-          rememberModelPlan(slug, state.plan);
+          rememberModelPlan(slug, state.plan, actions);
           setRevision(state.revision ?? state.plan?.revision ?? 0);
           setRepair(state.repair);
           setPlanLoadError(false);
@@ -237,8 +220,8 @@ export function ModelPresetProfile({
     if (onClose === undefined) read();
     else void load();
     const unsubscribe = subscribeModelPlans(() => {
-      if (modelPlanOf(slug) === undefined) read();
-    });
+      if (modelPlanOf(slug, actions) === undefined) read();
+    }, actions);
     return () => {
       ++planRequest.current;
       unsubscribe();
@@ -249,7 +232,7 @@ export function ModelPresetProfile({
     const request = planRequest.current;
     setError(undefined);
     try {
-      const [{ models, default: fallback }, saved, state] = await Promise.all([
+      const [{ models, default: fallback, groups }, saved, state] = await Promise.all([
         actions.modelCatalog(),
         actions.modelPresets(),
         actions.modelPlanState(slug),
@@ -260,6 +243,7 @@ export function ModelPresetProfile({
       acceptPlan(current, state.revision);
       setRepair(state.repair);
       setCatalog(models);
+      setCatalogGroups(groups ?? []);
       setPresets(saved);
       const initial = (() => {
         if (current !== undefined) return draftOf(current, current.sourcePresetId);
@@ -268,11 +252,15 @@ export function ModelPresetProfile({
           usable.find(
             (entry) => entry.provider === fallback?.provider && entry.model === fallback.model,
           ) ?? usable[0];
-        if (first === undefined) return undefined;
+        if (first === undefined) return draftOf({}, '');
         const route = { provider: first.provider, model: first.model };
         return draftOf({ orchestrator: route }, '');
       })();
+      const initialChoices = tasksInherit(current)
+        ? inheritedSub(saved.find((preset) => preset.id === DEFAULT_MODEL_PRESET_ID))
+        : subOf(current);
       setInitialDraft(initial);
+      setSub(initialChoices);
       setDraft((previous) => previous ?? initial);
       setPlanLoadError(false);
     } catch (failure) {
@@ -283,7 +271,12 @@ export function ModelPresetProfile({
   const hasPlanError = planLoadError && plan === undefined;
   const presetLabel =
     plan === undefined || plan.sourcePresetId === '' ? undefined : plan.sourcePresetName;
-  const extraAllowed = plan === undefined ? 0 : (plan.assignmentModels?.length ?? 1) - 1;
+  const extraAllowed =
+    plan === undefined
+      ? 0
+      : plan.sub === undefined
+        ? (plan.assignmentModels?.length ?? 1) - 1
+        : plan.sub.choices.length - 1;
 
   const summary =
     repair !== undefined
@@ -296,29 +289,63 @@ export function ModelPresetProfile({
 
   const openEditor = (): void => {
     setDraft(undefined);
-    setPresetName(undefined);
+    setSubDraft(undefined);
+    setEngineDraft({});
     setError(undefined);
-    setModeSwitched(false);
     setSelectionMode('models');
     setEditorOpen(true);
+    if (actions.teamCall !== undefined) void refreshTeamMode(actions.teamCall);
     void load();
   };
 
-  const edit = (change: Partial<ModelDraft>): void =>
+  const updateDraft = (change: (current: ModelDraft) => Partial<ModelDraft>): void =>
     setDraft((current) =>
-      current === undefined ? current : { ...current, ...change, presetId: '' },
+      current === undefined ? current : { ...current, ...change(current), presetId: '' },
     );
+  const edit = (change: Partial<ModelDraft>): void => updateDraft(() => change);
 
-  const inCatalog = (key: string): boolean =>
-    catalog?.some((entry) => modelKey(entry) === key) === true;
-  const canSave =
-    draft !== undefined &&
-    inCatalog(draft.orchestrator.key) &&
-    (draft.assignment.key === '' || inCatalog(draft.assignment.key)) &&
-    !busy;
+  const editEngine = (role: EngineRole, choice: SubscriptionModel | null): void => {
+    setEngineDraft((current) => ({ ...current, [role]: choice }));
+    edit({});
+  };
+
+  const subscription = (role: EngineRole) =>
+    subscriptionsEnabled
+      ? {
+          choice: desiredEngine(role),
+          items: engineItems,
+          models: engines.models,
+          onChange: (choice: SubscriptionModel) => editEngine(role, choice),
+          signIn: engines.signIn,
+        }
+      : undefined;
+
+  const stagePreset = (preset: ModelPresetView) => {
+    setDraft(draftOf(preset, preset.id));
+    setSubDraft(subOf(preset, preset.assignmentEngine));
+    setEngineDraft({ orchestrator: preset.orchestratorEngine ?? null });
+  };
+  const inCatalog = (key: string): boolean => {
+    const group = groupMenuId(key);
+    return group === undefined
+      ? catalog?.some((entry) => modelKey(entry) === key) === true
+      : catalogGroups.some((entry) => entry.id === group);
+  };
+  const canSave = draft !== undefined && inCatalog(draft.orchestrator.key) && !busy;
+  const planEdited =
+    JSON.stringify(draft) !== JSON.stringify(initialDraft) || subDraft !== undefined;
+  const liveTask = liveEngine('assignment');
+  const listStored = plan?.sub !== undefined;
+  const migratesTask = !listStored && liveTask !== null;
+  const shownSub = subDraft ?? (listStored ? sub : withLiveTask(sub, liveTask));
+  const taskClearPending = listStored && liveTask !== null;
+  const engineReadPending = subscriptionsEnabled && engines.view === undefined;
+  const enginesOnly =
+    !planEdited && !migratesTask && (pendingEngines.length > 0 || taskClearPending);
   const canApply =
-    canSave && (plan !== undefined || JSON.stringify(draft) !== JSON.stringify(initialDraft));
-
+    !busy &&
+    !(engineReadPending && !listStored && chosenPreset === undefined) &&
+    (enginesOnly || (canSave && (plan !== undefined || planEdited || chosenPreset !== undefined)));
   const closeEditor = (): void => {
     if (busy) return;
     setEditorOpen(false);
@@ -327,7 +354,7 @@ export function ModelPresetProfile({
 
   const finish = (applied: ModelPlanView): void => {
     planRequest.current += 1;
-    rememberModelPlan(slug, applied);
+    rememberModelPlan(slug, applied, actions);
     setPlan(applied);
     setRevision(applied.revision);
     setRepair(undefined);
@@ -340,67 +367,88 @@ export function ModelPresetProfile({
     setBusy(true);
     setError(undefined);
     try {
+      const main = mainParts(draft);
+      const mainOnly = subDraft === undefined && !migratesTask;
+      const subToSave = cleanSub(shownSub);
+      const expected = plan?.revision ?? revision;
       const applied =
-        draft.presetId !== '' && presets.some((preset) => preset.id === draft.presetId)
-          ? await actions.applyModelPreset(slug, draft.presetId)
-          : draft.assignment.key === ''
-            ? await actions.customizeModelPlan(
-                slug,
-                routeOfKey(draft.orchestrator.key, draft.orchestrator.effort),
-                plan?.revision ?? revision,
-              )
-            : await actions.setModelPlan(
-                slug,
-                plan?.revision ?? revision,
-                routeOfKey(draft.orchestrator.key, draft.orchestrator.effort),
-                assignmentRoute(draft),
-                finalAllowed(draft),
-              );
-      finish(applied);
+        chosenPreset !== undefined
+          ? await actions.applyModelPreset(slug, chosenPreset.id)
+          : enginesOnly || main === undefined
+            ? plan
+            : mainOnly
+              ? main.orchestratorGroupId === null
+                ? await actions.customizeModelPlan(slug, main.orchestrator!, expected)
+                : await actions.chooseModelPlanGroup(
+                    slug,
+                    main.orchestratorGroupId,
+                    expected,
+                    main.orchestratorGroupEffort ?? '',
+                  )
+              : await actions.setModelPlanSub(slug, expected, main, subToSave);
+      if (applied === undefined && (planEdited || pendingEngines.length === 0)) {
+        setError(t('modelPreset.routeUnavailable'));
+        return;
+      }
+      if (applied !== undefined) {
+        acceptPlan(applied);
+        setRevision(applied.revision);
+        setInitialDraft(draft);
+        setSub(subToSave);
+        setSubDraft(undefined);
+      }
+      if (chosenPreset === undefined) {
+        for (const role of pendingEngines)
+          await engines.saveSelection(slug, role, desiredEngine(role), liveEngine(role)?.fallback);
+        const clearsTask = liveTask !== null && (applied ?? plan)?.sub !== undefined;
+        if (clearsTask) await engines.saveSelection(slug, 'assignment', null, liveTask.fallback);
+        if ((pendingEngines.length > 0 || clearsTask) && (await engines.refresh()) === undefined)
+          return;
+      }
+      if (applied === undefined) {
+        setEditorOpen(false);
+        onClose?.();
+      } else finish(applied);
     } catch (failure) {
-      setError(errorMessage(failure));
+      setError(modelErrorText(t, failure, team?.viewer.kind === 'owner'));
     } finally {
       setBusy(false);
     }
   };
 
-  const saveAsPreset = async (): Promise<void> => {
-    const name = presetName?.trim() ?? '';
-    if (!canSave || draft === undefined || draft.assignment.key === '' || name === '') return;
-    setBusy(true);
-    setError(undefined);
-    try {
-      const preset = await actions.createModelPreset(
-        name,
-        routeOfKey(draft.orchestrator.key, draft.orchestrator.effort),
-        assignmentRoute(draft),
-        finalAllowed(draft),
-      );
-      setPresets((current) => [...current, preset]);
-      finish(await actions.applyModelPreset(slug, preset.id));
-    } catch (failure) {
-      setError(errorMessage(failure));
-    } finally {
-      setBusy(false);
+  const groupName = (id: string | undefined): string | undefined =>
+    id === undefined ? undefined : (catalogGroups.find((group) => group.id === id)?.name ?? id);
+  const taskLabel = (current: ModelPlanView): string => {
+    const fallback = t('modelPreset.providerDefault');
+    const selected = current.sub?.default;
+    if (current.sub === undefined)
+      return current.assignmentDefault === undefined
+        ? t('onboarding.inherit')
+        : routeLabel(current.assignmentDefault, fallback);
+    if (selected == null) return t('modelPreset.subFollowsMain');
+    const choice = current.sub.choices.find((entry) => matchesPresetSubChoice(entry, selected));
+    switch (selected.kind) {
+      case 'model':
+        return routeLabel(
+          {
+            provider: selected.provider,
+            model: selected.model,
+            ...(choice?.kind === 'model' && choice.defaultEffort !== ''
+              ? { reasoningEffort: choice.defaultEffort }
+              : {}),
+          },
+          fallback,
+        );
+      case 'group':
+        return `${groupName(selected.group) ?? selected.group} · ${
+          (choice?.kind === 'group' ? choice.defaultEffort : undefined) ?? fallback
+        }`;
+      case 'engine':
+        return `${selected.model ?? engineName(selected.engine)} · ${
+          (choice?.kind === 'engine' ? choice.effort : undefined) ?? fallback
+        }`;
     }
   };
-
-  const modelOptions: ComboboxOption[] = [...(catalog ?? [])]
-    .sort((a, b) => Number(a.credential !== undefined) - Number(b.credential !== undefined))
-    .map((entry) => ({
-      value: modelKey(entry),
-      label: entry.modelName,
-      hint:
-        entry.credential === undefined
-          ? entry.providerName
-          : t(
-              entry.credential === 'missing'
-                ? 'modelPreset.credentialMissing'
-                : 'modelPreset.credentialInvalid',
-              { provider: entry.providerName },
-            ),
-      disabled: entry.credential !== undefined,
-    }));
   const presetRouteLabel = (route: ModelRouteView): string =>
     routeLabel(
       {
@@ -410,16 +458,21 @@ export function ModelPresetProfile({
       },
       t('modelPreset.providerDefault'),
     );
-  const currentPreset = presets.find((preset) => preset.id === draft?.presetId);
+  const presetEngineLabel = (choice: SubscriptionModel | undefined): string | undefined =>
+    choice === undefined ? undefined : (choice.model ?? engineName(choice.engine));
 
   const messages = (
     <>
       {repair !== undefined && (
         <span className="bh-profile-error" role="alert">
           {repair.code === 'legacy-ambiguous'
-            ? t('modelPreset.legacyAmbiguous', { model: repair.legacyModel ?? '' })
+            ? t('modelPreset.legacyAmbiguous', {
+                model: repair.legacyModel ?? '',
+              })
             : repair.code === 'legacy-missing'
-              ? t('modelPreset.legacyMissing', { model: repair.legacyModel ?? '' })
+              ? t('modelPreset.legacyMissing', {
+                  model: repair.legacyModel ?? '',
+                })
               : t('modelPreset.routeRepair')}
         </span>
       )}
@@ -436,230 +489,6 @@ export function ModelPresetProfile({
     </>
   );
 
-  const effortsOf = (entry: ModelCatalogEntryView | undefined) => [
-    { id: '', name: t('modelPreset.providerDefault') },
-    ...(entry?.efforts ?? []),
-  ];
-  const editAllowed = (
-    key: string,
-    change: (option: AssignmentModelOptionView) => AssignmentModelOptionView,
-  ): void =>
-    setDraft((current) =>
-      current === undefined
-        ? current
-        : {
-            ...current,
-            presetId: '',
-            allowed: current.allowed.map((item) => (modelKey(item) === key ? change(item) : item)),
-          },
-    );
-
-  const modelCard = (option: AssignmentModelOptionView, isDefault: boolean) => {
-    const key = modelKey(option);
-    const entry = catalog?.find((item) => modelKey(item) === key);
-    const name = entry?.modelName ?? option.model;
-    const efforts = effortsOf(entry);
-    const allowedEfforts = efforts.filter((effort) => option.allowedEfforts.includes(effort.id));
-    return (
-      <li key={key} className="bh-card-row bh-model-card">
-        <div className="bh-model-card-head">
-          <strong>{name}</strong>
-          <span className="bh-model-card-provider">{entry?.providerName ?? option.provider}</span>
-          {isDefault ? (
-            <Tag tone="neutral">{t('modelPreset.defaultModel')}</Tag>
-          ) : (
-            <>
-              <Button
-                variant="ghost"
-                disabled={busy}
-                onClick={() => edit({ assignment: { key, effort: option.defaultEffort } })}
-              >
-                {t('modelPreset.makeDefault')}
-              </Button>
-              <Button
-                variant="ghost"
-                disabled={busy}
-                aria-label={t('modelPreset.removeAllowed', { model: name })}
-                onClick={() =>
-                  setDraft((current) =>
-                    current === undefined
-                      ? current
-                      : {
-                          ...current,
-                          presetId: '',
-                          allowed: current.allowed.filter((item) => modelKey(item) !== key),
-                        },
-                  )
-                }
-              >
-                ×
-              </Button>
-            </>
-          )}
-        </div>
-        <div className="bh-model-card-field">
-          <span>{t('modelPreset.allowedEfforts')}</span>
-          <div className="bh-model-card-efforts">
-            {efforts.map((effort) => (
-              <Checkbox
-                key={effort.id}
-                label={effort.name}
-                checked={option.allowedEfforts.includes(effort.id)}
-                disabled={
-                  busy ||
-                  (option.allowedEfforts.length === 1 && option.allowedEfforts.includes(effort.id))
-                }
-                onChange={(checked) =>
-                  editAllowed(key, (item) => {
-                    const next = efforts
-                      .map((candidate) => candidate.id)
-                      .filter((id) =>
-                        id === effort.id ? checked : item.allowedEfforts.includes(id),
-                      );
-                    if (next.length === 0) return item;
-                    return {
-                      ...item,
-                      allowedEfforts: next,
-                      defaultEffort: next.includes(item.defaultEffort)
-                        ? item.defaultEffort
-                        : next[0]!,
-                    };
-                  })
-                }
-              />
-            ))}
-          </div>
-        </div>
-        {allowedEfforts.length > 1 && (
-          <div className="bh-model-card-field">
-            <span>{t('modelPreset.defaultEffort')}</span>
-            <SegmentedControl
-              id={`bh-model-card-effort-${key}`}
-              value={option.defaultEffort}
-              options={allowedEfforts.map((effort) => ({ value: effort.id, label: effort.name }))}
-              onChange={(defaultEffort) => editAllowed(key, (item) => ({ ...item, defaultEffort }))}
-              label={`${name} · ${t('modelPreset.defaultEffort')}`}
-              disabled={busy}
-            />
-          </div>
-        )}
-        <Input
-          aria-label={t('modelPreset.noteLabel', { model: name })}
-          placeholder={t('modelPreset.notePlaceholder')}
-          value={option.note ?? ''}
-          maxLength={500}
-          disabled={busy}
-          onChange={(event) => {
-            const note = event.target.value;
-            editAllowed(key, (item) => ({ ...item, note }));
-          }}
-        />
-      </li>
-    );
-  };
-
-  const modeControl =
-    draft === undefined || draft.assignment.key === '' ? null : (
-      <SegmentedControl
-        id="bh-model-task-mode"
-        value={draft.advanced ? 'advanced' : 'simple'}
-        options={[
-          { value: 'simple', label: t('modelPreset.modeSimple') },
-          { value: 'advanced', label: t('modelPreset.modeAdvanced') },
-        ]}
-        onChange={(mode) => {
-          setModeSwitched(true);
-          setDraft((current) =>
-            current === undefined || current.advanced === (mode === 'advanced')
-              ? current
-              : current.advanced
-                ? { ...withAdvanced(current, false), presetId: '' }
-                : withAdvanced(current, true),
-          );
-        }}
-        label={t('modelPreset.mode')}
-        disabled={busy}
-      />
-    );
-
-  const taskEditor =
-    draft === undefined || catalog === undefined ? null : (
-      <section
-        className="bh-model-task"
-        aria-label={t('modelPreset.assignment')}
-        data-mode-switched={modeSwitched || undefined}
-      >
-        {draft.advanced ? (
-          <div className="bh-model-picker-heading-row">
-            <div className="bh-model-picker-heading">
-              <strong>{t('modelPreset.assignment')}</strong>
-              <span>{t('modelPreset.allowedHint')}</span>
-            </div>
-            {modeControl}
-          </div>
-        ) : (
-          <ModelPicker
-            title={t('modelPreset.assignment')}
-            hint={t('modelPreset.assignmentHint')}
-            choice={draft.assignment}
-            catalog={catalog}
-            options={
-              plan?.assignmentDefault === undefined
-                ? [{ value: '', label: t('onboarding.inherit') }, ...modelOptions]
-                : modelOptions
-            }
-            onChange={(assignment) =>
-              edit({
-                assignment,
-                allowed:
-                  assignment.key === draft.assignment.key
-                    ? draft.allowed
-                    : draft.allowed.filter((option) => modelKey(option) !== draft.assignment.key),
-              })
-            }
-            disabled={busy}
-            action={modeControl}
-            t={t}
-          />
-        )}
-        {draft.advanced && (
-          <div className="bh-model-allowed">
-            <Combobox
-              value=""
-              options={modelOptions.filter(
-                (option) => !draft.allowed.some((item) => modelKey(item) === option.value),
-              )}
-              onSelect={(key) => {
-                const entry = catalog.find((item) => modelKey(item) === key);
-                if (entry === undefined) return;
-                const effort = entry.defaultEffort ?? '';
-                edit({
-                  allowed: [
-                    {
-                      provider: entry.provider,
-                      model: entry.model,
-                      allowedEfforts: [effort],
-                      defaultEffort: effort,
-                    },
-                    ...draft.allowed,
-                  ],
-                });
-              }}
-              label={t('modelPreset.addAllowed')}
-              toggleLabel={t('modelPreset.showModels')}
-              placeholder={t('modelPreset.addAllowed')}
-              emptyLabel={t('modelPreset.noMatch')}
-              disabled={busy}
-            />
-            <ul className="bh-card-list bh-model-cards" aria-label={t('modelPreset.allowedTitle')}>
-              {draft.allowed.map((option) =>
-                modelCard(option, modelKey(option) === draft.assignment.key),
-              )}
-            </ul>
-          </div>
-        )}
-      </section>
-    );
   return (
     <div
       ref={loadPlanOnMount}
@@ -684,7 +513,7 @@ export function ModelPresetProfile({
                     .then(
                       (result) => {
                         planRequest.current += 1;
-                        invalidateModelPlan(slug);
+                        invalidateModelPlan(slug, actions);
                         setPlan(undefined);
                         setRevision(result.revision);
                         setRepair(undefined);
@@ -703,9 +532,14 @@ export function ModelPresetProfile({
               icon="bot"
               title={t('modelPreset.title')}
               chips={
-                presetLabel === undefined && extraAllowed <= 0 ? undefined : (
+                presetLabel === undefined &&
+                extraAllowed <= 0 &&
+                plan?.openAssignmentModels !== true ? undefined : (
                   <>
                     {presetLabel === undefined ? null : <Tag tone="neutral">{presetLabel}</Tag>}
+                    {plan?.openAssignmentModels === true ? (
+                      <Tag tone="quiet">{t('modelPreset.openTag')}</Tag>
+                    ) : null}
                     {extraAllowed > 0 ? (
                       <Tag tone="quiet">
                         {t('modelPreset.moreAllowed', { count: extraAllowed })}
@@ -723,10 +557,7 @@ export function ModelPresetProfile({
                       {t('modelPreset.orchestrator')} · {summary}
                     </span>
                     <span className="bh-card-meta-line">
-                      {t('modelPreset.assignment')} ·{' '}
-                      {plan.assignmentDefault === undefined
-                        ? t('onboarding.inherit')
-                        : routeLabel(plan.assignmentDefault, t('modelPreset.providerDefault'))}
+                      {t('modelPreset.assignment')} · {taskLabel(plan)}
                     </span>
                   </>
                 )
@@ -746,15 +577,18 @@ export function ModelPresetProfile({
           closeLabel={t('common.close')}
           title={t('modelPreset.title')}
           secondary={
-            selectionMode === 'models' ? (
+            actions.openModelPresets === undefined ? undefined : (
               <Button
                 variant="ghost"
-                disabled={!canSave || draft?.assignment.key === '' || presetName !== undefined}
-                onClick={() => setPresetName('')}
+                disabled={busy}
+                onClick={() => {
+                  closeEditor();
+                  actions.openModelPresets?.();
+                }}
               >
-                {t('modelPreset.saveAs')}
+                {t('modelPreset.openSettings')}
               </Button>
-            ) : undefined
+            )
           }
           actions={
             <>
@@ -763,7 +597,7 @@ export function ModelPresetProfile({
               </Button>
               <Button
                 variant="primary"
-                disabled={!canApply || (selectionMode === 'presets' && !currentPreset)}
+                disabled={!canApply || (selectionMode === 'presets' && !chosenPreset)}
                 onClick={() => void save()}
               >
                 {t('modelPreset.save')}
@@ -784,7 +618,7 @@ export function ModelPresetProfile({
           />
           {catalog === undefined ? (
             <Note>{t('modelPreset.loading')}</Note>
-          ) : catalog.length === 0 || draft === undefined ? (
+          ) : (catalog.length === 0 && engineItems.length === 0) || draft === undefined ? (
             <Note>{t('modelPreset.emptyCatalog')}</Note>
           ) : (
             <>
@@ -800,75 +634,83 @@ export function ModelPresetProfile({
                           <>
                             <span className="bh-card-meta-line">
                               {t('modelPreset.orchestrator')} ·{' '}
-                              {presetRouteLabel(preset.orchestrator)}
+                              {presetEngineLabel(preset.orchestratorEngine) ??
+                                groupName(preset.orchestratorGroupId) ??
+                                presetRouteLabel(preset.orchestrator)}
                             </span>
                             <span className="bh-card-meta-line">
                               {t('modelPreset.assignment')} ·{' '}
-                              {presetRouteLabel(preset.assignmentDefault)}
+                              {presetEngineLabel(preset.assignmentEngine) ??
+                                groupName(preset.assignmentDefaultGroupId) ??
+                                presetRouteLabel(preset.assignmentDefault)}
                             </span>
                           </>
                         }
                         disabled={busy}
-                        onClick={() => setDraft(draftOf(preset, preset.id))}
+                        onClick={() => stagePreset(preset)}
                       />
                     ))}
                   </SidebarCardList>
                   <Note>
-                    {currentPreset === undefined
+                    {chosenPreset === undefined
                       ? t('modelPreset.noPreset')
-                      : t('modelPreset.usingPreset', { name: currentPreset.name })}
+                      : t('modelPreset.usingPreset', {
+                          name: chosenPreset.name,
+                        })}
                   </Note>
                   {presets.length === 0 && <Note>{t('modelPreset.emptyPresets')}</Note>}
                 </div>
               ) : (
                 <>
-                  <ModelPicker
-                    title={t('modelPreset.orchestrator')}
-                    hint={t('modelPreset.orchestratorHint')}
-                    choice={draft.orchestrator}
+                  <ModelPlanEditor
+                    draft={draft}
                     catalog={catalog}
-                    options={modelOptions}
-                    onChange={(orchestrator) => edit({ orchestrator })}
-                    disabled={busy}
+                    catalogGroups={catalogGroups}
+                    busy={busy}
+                    updateDraft={updateDraft}
+                    subscription={subscription('orchestrator')}
+                    clearEngine={() => editEngine('orchestrator', null)}
+                    sub={shownSub}
+                    subLocked={engineReadPending && !listStored}
+                    onSubChange={(next) => {
+                      setSubDraft(next);
+                      edit({});
+                    }}
                     t={t}
                   />
-                  {taskEditor}
-                  {presetName !== undefined && (
-                    <div {...stylex.props(styles.savePreset)}>
-                      <span {...stylex.props(styles.grow)}>
-                        <Input
-                          aria-label={t('modelPreset.name')}
-                          placeholder={t('modelPreset.name')}
-                          value={presetName}
-                          maxLength={100}
-                          autoFocus
-                          onChange={(event) => setPresetName(event.target.value)}
-                          onKeyDown={(event) => {
-                            if (event.key === 'Enter' && !event.nativeEvent.isComposing)
-                              void saveAsPreset();
-                          }}
-                        />
-                      </span>
-                      <Button
-                        variant="outline"
-                        disabled={!canSave || presetName.trim() === ''}
-                        onClick={() => void saveAsPreset()}
-                      >
-                        {t('modelPreset.savePreset')}
-                      </Button>
-                      <Button
-                        variant="ghost"
-                        disabled={busy}
-                        onClick={() => setPresetName(undefined)}
-                      >
-                        {t('common.cancel')}
-                      </Button>
-                    </div>
-                  )}
+                  {plan?.openAssignmentModels === true &&
+                  !listStored &&
+                  (subDraft !== undefined || migratesTask) ? (
+                    <Note tone="warning">{t('modelPreset.openDropped')}</Note>
+                  ) : null}
                 </>
               )}
             </>
           )}
+          {subscriptionsEnabled ? (
+            <div ref={engines.mount} hidden={selectionMode !== 'models'}>
+              {origin && engines.view?.engines.length === 0 ? (
+                <Note>{t('engine.localOnly')}</Note>
+              ) : null}
+              <CodexDeviceSignIn engines={engines} t={t} />
+              {engines.signInUrl === undefined ? null : (
+                <Note>
+                  <a href={engines.signInUrl} target="_blank" rel="noopener noreferrer">
+                    {t('engine.openSignIn')}
+                  </a>
+                </Note>
+              )}
+              {engines.loadFailed ? (
+                <Note tone="warning">
+                  {t('engine.loadFailed')}{' '}
+                  <Button variant="ghost" onClick={() => void engines.refresh()}>
+                    {t('engine.reload')}
+                  </Button>
+                </Note>
+              ) : null}
+              {engines.error === undefined ? null : <Note tone="danger">{engines.error}</Note>}
+            </div>
+          ) : null}
           {messages}
         </PanelDialog>
       )}

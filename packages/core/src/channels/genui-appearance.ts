@@ -78,14 +78,15 @@ export const GENUI_DEFAULT_CSS = `@layer genui-default {
   :where(html,body) { margin:0; min-height:0 }
   :where(html) { font-family:var(--font-sans) }
   :where(body) { color:var(--foreground); background:var(--background); overflow-wrap:anywhere }
-  :where(button,input,select,textarea) { font:inherit; accent-color:var(--primary) }
+  :where(button,input,select,textarea) { font:inherit; accent-color:var(--primary); max-width:100% }
   :where(:focus-visible) { outline:2px solid var(--primary); outline-offset:2px }
   :where(.genui-surface,.genui-well,.genui-selection) { border:0; border-radius:var(--radius); padding:var(--space-5) }
   :where(.genui-surface) { background:var(--surface) }
   :where(.genui-well) { background:var(--well) }
   :where(.genui-selection) { background:var(--selection) }
   :where(.genui-grid) { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(260px,100%),1fr)); gap:var(--space-5) }
-  :where(.genui-table) { width:100%; border-collapse:separate; border-spacing:0 var(--space-2); text-align:left }
+  :where(.genui-table-scroll) { overflow-x:auto }
+  :where(.genui-table) { width:100%; border-collapse:separate; border-spacing:0 var(--space-2); text-align:left; overflow-wrap:normal }
   :where(.genui-table tr,.genui-table th,.genui-table td) { border:0 }
   :where(.genui-table th,.genui-table td) { padding:var(--space-3) var(--space-4) }
   :where(.genui-table thead,.genui-table tbody tr:nth-child(even)) { background:var(--well) }
@@ -114,7 +115,8 @@ export const GENUI_DEFAULT_CSS = `@layer genui-default {
 export const GENUI_STYLE_GUIDANCE =
   'Use the shared CSS variables for color, spacing and radius; never add ad hoc hex colors. ' +
   'Group content with borderless genui-surface cards, recessed genui-well blocks and genui-selection accents, not decorative borders. ' +
-  'Use genui-grid, genui-table and genui-legend for layout; retain meaningful graph/axis lines and keyboard focus-visible cues. ' +
+  'Use genui-grid, genui-table and genui-legend for layout; wrap tables in genui-table-scroll to preserve readable words on narrow screens. Retain meaningful graph/axis lines and keyboard focus-visible cues. ' +
   'Assign stable categories to distinct --chart-1 through --chart-8 colors (genui-series with data-series="1" through "8" exposes --series-color); never use same-primary shades for categories. ' +
   'Label chart values and legends and pair colors with line dashes, marker shapes or numbered sectors so color is not the only cue. ' +
-  'Tokens follow the root color-scheme in both themes; author typography and CSS remain customizable.';
+  'Tokens follow the root color-scheme in both themes; author typography and CSS remain customizable. ' +
+  'The renderer refuses CSS transition, animation and @keyframes, backdrop-filter, SVG filter effects and inline on* event attributes; attach listeners with addEventListener in a <script>.';

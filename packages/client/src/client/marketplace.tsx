@@ -1,23 +1,10 @@
+import { Tag } from './ds/tag.js';
+import { Button } from './ds/button.js';
+import { MarketplaceBotSort, MarketplaceSearchField } from './marketplace-browse-controls.js';
 import { ReadFailure } from './ds/read-failure.js';
-import {
-  useId,
-  useMemo,
-  useRef,
-  useState,
-  type KeyboardEvent,
-  type ReactElement,
-  type ReactNode,
-  type Ref,
-} from 'react';
+import { useMemo, useRef, useState, type ReactElement, type ReactNode, type Ref } from 'react';
 
-import {
-  Button,
-  Input,
-  MarkdownText,
-  SegmentedControl,
-  Tag,
-  type MarkdownLabels,
-} from '@deepseek-ai/dsh-client-ui-primitives';
+import { MarkdownText, type MarkdownLabels } from '@deepseek-ai/dsh-client-ui-primitives';
 
 import { solveChallenge } from '../../../core/src/marketplace/altcha.js';
 import type { MarketplaceLanguage } from '../../../core/src/marketplace/language.js';
@@ -30,166 +17,118 @@ import type {
   MarketplaceTopic,
   MarketplaceInstallSource,
 } from '../../../core/src/marketplace/client.js';
-import type {
-  InstallFinding,
-  InstallReviewResult,
-} from '../../../core/src/marketplace/install-review.js';
 import type { BridgeActions } from './actions.js';
-import { PersonaBotAvatar } from './avatar.js';
-import { ChannelSidebarIcon } from './channel-sidebar-icon.js';
-import { Callout } from './ds/callout.js';
-import { formatStars } from './community-links.js';
-import { formatRelativeTime } from './labels.js';
-import { BotBannerArt } from './bot-banner.js';
-import { BridgeCallError, errorMessage } from './bridge.js';
-import type { BotHarnessKey, BotHarnessTranslate } from './locale.js';
-import { Note } from './ds/note.js';
-import { Select } from './ds/select.js';
+import { BridgeCallError } from './bridge.js';
+import type { BotHarnessTranslate } from './locale.js';
+import { Tooltip } from './ds/tooltip.js';
+import { CommunityIcon } from './community-icons.js';
 import { PanelDialog } from './ds/panel-dialog.js';
 import { MarketplaceFileReader, MarketplaceFileTree } from './market-files.js';
+import { MarketplaceSkills } from './bot-skills-card.js';
 import { MarketPage } from './market-page.js';
 import { useMountedResource } from './mounted-resource.js';
-import { personaBotCreateError } from './persona-bot-create.js';
+import { StandingImportUsage } from './standing-import-usage.js';
+import { installLabel, InstallReviewView, type ReviewState } from './marketplace-install-review.js';
 
-const marketplaceErrorKeys: Record<string, BotHarnessKey> = {
-  'marketplace-unavailable': 'market.error.unavailable',
-  'invalid-repository-url': 'market.error.invalidUrl',
-  'repository-not-found': 'market.error.notFound',
-  'repository-private': 'market.error.private',
-  'repository-archived': 'market.error.archived',
-  'repository-missing-topic': 'market.error.missingTopic',
-  'repository-blocked': 'market.error.blocked',
-  'upstream-unavailable': 'market.error.upstream',
-  'bot-not-found': 'market.error.botNotFound',
-  'file-not-found': 'market.error.fileNotFound',
-  'challenge-unavailable': 'market.error.challengeUnavailable',
-  'challenge-invalid': 'market.error.challenge',
-  'challenge-expired': 'market.error.challenge',
-  'challenge-replayed': 'market.error.challenge',
-  'rate-limited': 'market.error.rateLimited',
-  'repository-rate-limited': 'market.error.repositoryRateLimited',
-  'invalid-report': 'market.error.invalidReport',
-  'sign-in-required': 'market.error.signIn',
-  'sign-in-rejected': 'market.error.signInRejected',
-  'author-required': 'market.error.authorRequired',
-  'terms-required': 'market.error.terms',
-  'invalid-author-name': 'market.error.authorName',
-  'uploads-unavailable': 'market.error.uploadsUnavailable',
-  'too-many-files': 'market.error.tooManyFiles',
-  'too-large': 'market.error.tooLarge',
-  'bot-limit': 'market.error.botLimit',
-  'nothing-to-upload': 'market.error.nothingToUpload',
-  'listing-not-installable': 'market.error.botNotFound',
-  'not-an-uploaded-bot': 'market.error.botNotFound',
-  'replace-limit': 'market.error.replaceLimit',
-};
+import {
+  MarketplaceAvatar,
+  MarketplaceBanner,
+  MarketplaceDescription,
+  marketplaceLanguage,
+  MarketplaceMeta,
+  MarketplaceName,
+  marketplaceName,
+} from './marketplace-listing.js';
+import { marketplaceError } from './marketplace-feedback.js';
+import {
+  ReportActions,
+  ReportButton,
+  ReportPanel,
+  useMarketplaceReport,
+} from './marketplace-report.js';
+import { MarketplaceListStatus, MarketplaceLoadMore } from './marketplace-list-status.js';
+import {
+  MarketplaceSubmitField,
+  useMarketplaceSubmission,
+  type MarketplaceSubmit,
+} from './marketplace-submit.js';
+import { InstallConfirmation } from './marketplace-install-confirmation.js';
 
-export const MAX_REPORT_REASON_LENGTH = 500;
+export type { MarketplaceEntry, MarketplaceLanguage };
+export { marketplaceError, type Phase } from './marketplace-feedback.js';
+export { MAX_REPORT_REASON_LENGTH } from './marketplace-report.js';
+export { MarketplaceListStatus, MarketplaceLoadMore } from './marketplace-list-status.js';
+export {
+  committedEnter,
+  MarketplaceSubmitField,
+  type MarketplaceSubmit,
+} from './marketplace-submit.js';
+export {
+  MarketplaceAvatar,
+  MarketplaceBanner,
+  MarketplaceDescription,
+  MarketplaceInstalls,
+  marketplaceLanguage,
+  MarketplaceMeta,
+  marketplaceName,
+  MarketplaceOwner,
+  marketplaceOwner,
+  shortSha,
+} from './marketplace-listing.js';
 
-export async function proveHuman(actions: BridgeActions): Promise<string> {
+type MarketplaceChallengeActions = Pick<BridgeActions, 'marketplaceChallenge'>;
+
+export async function proveHuman(actions: MarketplaceChallengeActions): Promise<string> {
   const challenge = await actions.marketplaceChallenge();
   const payload = await solveChallenge(challenge, {
     yieldEvery: () => new Promise((resolve) => setTimeout(resolve, 0)),
   });
-  if (payload === undefined) {
+  if (payload === undefined)
     throw new BridgeCallError('challenge-invalid', 'challenge could not be solved');
-  }
   return payload;
 }
 
-export type Phase = 'idle' | 'verifying' | 'sending';
+const VISIBLE_TOPICS = 12;
 
-type ReportState =
-  | { status: 'closed' }
-  | { status: 'open'; reason: string; phase: Phase; cause?: unknown }
-  | { status: 'done' };
-
-export function marketplaceError(error: unknown, t: BotHarnessTranslate): string {
-  if (error instanceof BridgeCallError) {
-    const key = marketplaceErrorKeys[error.code];
-    if (key !== undefined) return t(key);
-  }
-  return errorMessage(error);
-}
-
-export function shortSha(sha: string): string {
-  return sha.slice(0, 7);
-}
-
-export function marketplaceName(bot: MarketplaceEntry): string {
-  return bot.displayName ?? bot.name;
-}
-
-export function marketplaceOwner(bot: MarketplaceEntry): string {
-  if (bot.source === 'upload' && bot.author !== null) return `${bot.author.name} #${bot.author.id}`;
-  return bot.displayName === null ? bot.owner : bot.fullName;
-}
-
-export function MarketplaceOwner({ bot }: { bot: MarketplaceEntry }): ReactElement {
-  const avatar = bot.source === 'upload' ? bot.author?.avatar : null;
-  return (
-    <>
-      {avatar == null ? null : (
-        <img className="bh-market-author-avatar" src={avatar} alt="" data-market-author-avatar="" />
-      )}
-      {marketplaceOwner(bot)}
-    </>
-  );
-}
-
-function MarketplaceName({ bot }: { bot: MarketplaceEntry }): ReactElement {
-  return (
-    <span className="bh-market-name">
-      <span>{marketplaceName(bot)}</span>
-      <span className="bh-market-owner">
-        <MarketplaceOwner bot={bot} />
-      </span>
-      {bot.roles.map((role) => (
-        <Tag key={role} tone="outline">
-          {role}
-        </Tag>
-      ))}
-    </span>
-  );
-}
-
-export function MarketplaceDescription({
-  bot,
+export function MarketplaceTopicChips({
+  topics,
+  selected,
+  onChoose,
+  label,
   t,
 }: {
-  bot: MarketplaceEntry;
+  topics: readonly MarketplaceTopic[];
+  selected: string | undefined;
+  onChoose: (topic: string | undefined) => void;
+  label: string;
   t: BotHarnessTranslate;
-}): ReactElement {
+}): ReactElement | null {
+  if (topics.length === 0) return null;
   return (
-    <span className="bh-market-description">
-      {bot.description}
-      {bot.descriptionGenerated === true ? (
-        <span className="bh-market-generated" title={t('market.descriptionGenerated')}>
-          {t('market.descriptionGeneratedTag')}
-        </span>
-      ) : null}
-    </span>
+    <div className="bh-market-topics" role="group" aria-label={label}>
+      <button
+        type="button"
+        className="bh-market-topic"
+        aria-pressed={selected === undefined}
+        onClick={() => onChoose(undefined)}
+      >
+        {t('market.topics.all')}
+      </button>
+      {topics.slice(0, VISIBLE_TOPICS).map(({ topic, count }) => (
+        <button
+          key={topic}
+          type="button"
+          className="bh-market-topic"
+          data-market-topic={topic}
+          aria-pressed={selected === topic}
+          onClick={() => onChoose(selected === topic ? undefined : topic)}
+        >
+          {topic}
+          <span className="bh-market-topic-count">{count}</span>
+        </button>
+      ))}
+    </div>
   );
-}
-
-function day(value: string): string {
-  return value.slice(0, 10);
-}
-
-function ago(value: string, t: BotHarnessTranslate): string {
-  const at = Date.parse(value);
-  return Number.isNaN(at) ? day(value) : formatRelativeTime(at, Date.now(), t);
-}
-
-const VISIBLE_TOPICS = 12;
-const MAX_QUERY_LENGTH = 100;
-
-export function marketplaceLanguage(t: BotHarnessTranslate): MarketplaceLanguage {
-  return t('market.language') === 'en' ? 'en' : 'zh';
-}
-
-export function committedEnter(event: KeyboardEvent<HTMLInputElement>): boolean {
-  return event.key === 'Enter' && !event.nativeEvent.isComposing && event.keyCode !== 229;
 }
 
 export interface Filters {
@@ -227,99 +166,6 @@ export type ListState =
 function mergeBots(current: MarketplaceEntry[], next: MarketplaceEntry[]): MarketplaceEntry[] {
   const seen = new Set(next.map((bot) => bot.id));
   return [...current.filter((bot) => !seen.has(bot.id)), ...next];
-}
-
-export function MarketplaceInstalls({
-  bot,
-  t,
-  className = 'bh-market-installs',
-}: {
-  bot: MarketplaceEntry;
-  t: BotHarnessTranslate;
-  className?: string;
-}): ReactElement {
-  return (
-    <span
-      className={className}
-      data-market-installs={bot.installs}
-      aria-label={t('market.installs', { count: String(bot.installs) })}
-      title={t('market.installs', { count: String(bot.installs) })}
-    >
-      {t('market.installsCount', { count: formatStars(bot.installs, marketplaceLanguage(t)) })}
-    </span>
-  );
-}
-
-export function MarketplaceMeta({
-  bot,
-  t,
-  topics = true,
-  created = false,
-}: {
-  bot: MarketplaceEntry;
-  t: BotHarnessTranslate;
-  topics?: boolean;
-  created?: boolean;
-}): ReactElement {
-  return (
-    <span className="bh-market-meta">
-      {bot.source === 'upload' ? null : (
-        <span>{t('market.stars', { count: String(bot.stars) })}</span>
-      )}
-      <MarketplaceInstalls bot={bot} t={t} />
-      {bot.installed?.authorUpdated === true ? (
-        <span data-market-author-updated="">
-          <Tag tone="info">{t('market.authorUpdated')}</Tag>
-        </span>
-      ) : null}
-      {created && bot.createdAt !== undefined ? (
-        <span title={day(bot.createdAt)}>
-          {t('market.created', { date: ago(bot.createdAt, t) })}
-        </span>
-      ) : (
-        <span title={day(bot.pushedAt)}>{t('market.updated', { date: ago(bot.pushedAt, t) })}</span>
-      )}
-      {(topics ? bot.topics : []).map((topic) => (
-        <Tag key={topic} tone="neutral">
-          {topic}
-        </Tag>
-      ))}
-    </span>
-  );
-}
-
-export function MarketplaceAvatar({
-  bot,
-  size,
-  t,
-}: {
-  bot: MarketplaceEntry;
-  size: number;
-  t: BotHarnessTranslate;
-}): ReactElement {
-  const avatar = bot.avatar;
-  return (
-    <span
-      className="bh-market-avatar"
-      aria-hidden="true"
-      data-market-avatar={avatar === null ? 'seeded' : 'recipe' in avatar ? 'recipe' : 'image'}
-    >
-      <PersonaBotAvatar
-        personaBotId=""
-        name={marketplaceName(bot)}
-        src={avatar !== null && 'image' in avatar ? avatar.image : undefined}
-        appearance={
-          avatar !== null && 'recipe' in avatar
-            ? { recipe: avatar.recipe, revision: '0'.repeat(64) }
-            : undefined
-        }
-        size={size}
-        indicator={false}
-        still
-        t={t}
-      />
-    </span>
-  );
 }
 
 function MarketplaceRow({
@@ -373,71 +219,10 @@ function MarketplaceRow({
   );
 }
 
-export function MarketplaceBanner({
-  bot,
-  className,
-}: {
-  bot: MarketplaceEntry;
-  className: string;
-}): ReactElement {
-  return (
-    <span className={className} data-market-banner={bot.banner === null ? 'none' : 'shown'}>
-      {bot.banner === null ? null : <BotBannerArt banner={bot.banner} />}
-    </span>
-  );
-}
-
 type DetailState =
   | { status: 'loading' }
   | { status: 'error'; cause: unknown }
   | { status: 'ready'; detail: MarketplaceDetail };
-
-function ReportPanel({
-  state,
-  t,
-  onReason,
-}: {
-  state: ReportState;
-  t: BotHarnessTranslate;
-  onReason: (reason: string) => void;
-}): ReactElement | null {
-  if (state.status === 'closed') return null;
-  if (state.status === 'done') {
-    return (
-      <div className="bh-market-report" role="status" data-market-report="done">
-        <strong>{t('market.report.doneTitle')}</strong>
-        <span>{t('market.report.done')}</span>
-      </div>
-    );
-  }
-  return (
-    <div className="bh-market-report" data-market-report="open">
-      <strong>{t('market.report.title')}</strong>
-      <span className="bh-market-hint">{t('market.report.hint')}</span>
-      <label>
-        <span>{t('market.report.reason')}</span>
-        <textarea
-          rows={3}
-          maxLength={MAX_REPORT_REASON_LENGTH}
-          placeholder={t('market.report.placeholder')}
-          value={state.reason}
-          disabled={state.phase !== 'idle'}
-          onChange={(event) => onReason(event.currentTarget.value)}
-        />
-      </label>
-      {state.phase === 'verifying' ? (
-        <span className="bh-market-hint" role="status">
-          {t('market.challenge.verifying')}
-        </span>
-      ) : null}
-      {state.cause === undefined ? null : (
-        <div className="bh-modal-error" role="alert">
-          {marketplaceError(state.cause, t)}
-        </div>
-      )}
-    </div>
-  );
-}
 
 function MarketplaceDetailView({
   actions,
@@ -472,14 +257,22 @@ function MarketplaceDetailView({
         <MarketplaceBanner bot={shown} className="bh-market-banner" />
         <div className="bh-market-row-head">
           <MarketplaceAvatar bot={shown} size={64} t={t} />
-          <span className="bh-market-copy">
-            <MarketplaceName bot={shown} />
-          </span>
           {shown.source === 'upload' ? null : (
-            <a className="bh-market-github" href={shown.htmlUrl} target="_blank" rel="noreferrer">
-              {t('market.detail.github')}
-            </a>
+            <Tooltip label={t('market.detail.github')} side="bottom" delayMs={500}>
+              <a
+                className="bh-market-github"
+                href={shown.htmlUrl}
+                target="_blank"
+                rel="noreferrer"
+                aria-label={t('market.detail.github')}
+              >
+                <CommunityIcon name="github" size={18} />
+              </a>
+            </Tooltip>
           )}
+        </div>
+        <div className="bh-market-hero-name">
+          <MarketplaceName bot={shown} />
         </div>
         {shown.description === null ? null : <MarketplaceDescription bot={shown} t={t} />}
         <MarketplaceMeta bot={shown} t={t} />
@@ -492,7 +285,9 @@ function MarketplaceDetailView({
       ) : null}
       {state.status === 'error' ? (
         <ReadFailure retryLabel={t('market.retry')} onRetry={onRetry}>
-          {t('market.detail.error', { error: marketplaceError(state.cause, t) })}
+          {t('market.detail.error', {
+            error: marketplaceError(state.cause, t),
+          })}
         </ReadFailure>
       ) : null}
       {state.status === 'ready' && reading !== undefined ? (
@@ -500,10 +295,18 @@ function MarketplaceDetailView({
           actions={actions}
           botId={shown.id}
           file={reading}
-          labels={labels}
           t={t}
           describeError={(cause) => marketplaceError(cause, t)}
           onBack={() => setReading(undefined)}
+        />
+      ) : null}
+      {state.status === 'ready' && reading === undefined && state.detail.files !== undefined ? (
+        <MarketplaceSkills
+          actions={actions}
+          botId={shown.id}
+          files={state.detail.files}
+          t={t}
+          describeError={(cause) => marketplaceError(cause, t)}
         />
       ) : null}
       {state.status === 'ready' && reading === undefined && state.detail.files !== undefined ? (
@@ -526,187 +329,6 @@ function MarketplaceDetailView({
       ) : null}
     </div>
   );
-}
-
-type ReviewState =
-  | { status: 'reviewing' }
-  | { status: 'ready'; result: InstallReviewResult }
-  | { status: 'error'; cause: unknown };
-
-const FINDING_ICONS: Record<InstallFinding['kind'], string> = {
-  'prompt-injection': 'text-quote',
-  exfiltration: 'globe',
-  script: 'terminal',
-};
-
-function InstallFindings({
-  findings,
-  t,
-}: {
-  findings: readonly InstallFinding[];
-  t: BotHarnessTranslate;
-}): ReactElement {
-  return (
-    <ul className="bh-market-findings">
-      {findings.map((finding) => (
-        <li
-          key={finding.kind + finding.path}
-          className="bh-market-finding"
-          data-market-finding={finding.kind}
-        >
-          <span className="bh-market-finding-icon" data-tone={finding.kind}>
-            <ChannelSidebarIcon name={FINDING_ICONS[finding.kind]} size={14} />
-          </span>
-          <span className="bh-market-finding-body">
-            <span className="bh-market-finding-head">
-              <strong>{t(`market.review.kind.${finding.kind}`)}</strong>
-              <code>{finding.path}</code>
-            </span>
-            {finding.note === undefined ? null : <span>{finding.note}</span>}
-          </span>
-        </li>
-      ))}
-    </ul>
-  );
-}
-
-function InstallReviewView({
-  state,
-  t,
-  onRetry,
-}: {
-  state: ReviewState;
-  t: BotHarnessTranslate;
-  onRetry: () => void;
-}): ReactElement {
-  if (state.status === 'reviewing')
-    return (
-      <div className="bh-market-review" data-market-review="reviewing" role="status">
-        <span className="bh-market-review-pulse" aria-hidden="true" />
-        {t('market.review.reviewing')}
-      </div>
-    );
-  if (state.status === 'error')
-    return (
-      <ReadFailure retryLabel={t('market.retry')} onRetry={onRetry}>
-        {t('market.review.failed', { error: marketplaceError(state.cause, t) })}
-      </ReadFailure>
-    );
-  const { review } = state.result;
-  if (review.status === 'unavailable')
-    return (
-      <div className="bh-market-review-result" data-market-review="unavailable">
-        <Callout tone="warning" role="alert" title={t('market.review.unavailable')}>
-          {t('market.review.unavailableHint')}
-        </Callout>
-        {review.findings.length === 0 ? null : <InstallFindings findings={review.findings} t={t} />}
-      </div>
-    );
-  if (review.findings.length === 0)
-    return (
-      <div className="bh-market-review" data-market-review="clean" data-tone="clean" role="status">
-        <ChannelSidebarIcon name="shield-check" size={16} />
-        {t('market.review.clean')}
-        {review.partial ? <Note tone="subtle">{t('market.review.partial')}</Note> : null}
-      </div>
-    );
-  return (
-    <div className="bh-market-review-result" data-market-review="findings">
-      <Callout
-        tone="danger"
-        role="alert"
-        title={t('market.review.found', { count: String(review.findings.length) })}
-      >
-        <InstallFindings findings={review.findings} t={t} />
-      </Callout>
-      {review.partial ? <Note tone="subtle">{t('market.review.partial')}</Note> : null}
-    </div>
-  );
-}
-
-function InstallConfirmation({
-  bot,
-  t,
-  review,
-  onRetry,
-  cause,
-}: {
-  bot: MarketplaceEntry;
-  t: BotHarnessTranslate;
-  review: ReviewState;
-  onRetry: () => void;
-  cause: unknown | undefined;
-}): ReactElement {
-  return (
-    <div className="bh-market-confirm">
-      <div className="bh-market-confirm-head">
-        <PersonaBotAvatar
-          personaBotId=""
-          name={marketplaceName(bot)}
-          size={44}
-          indicator={false}
-          t={t}
-        />
-        <span className="bh-market-copy">
-          <MarketplaceName bot={bot} />
-          {bot.description === null ? null : <MarketplaceDescription bot={bot} t={t} />}
-        </span>
-      </div>
-      {bot.source === 'upload' ? (
-        <dl className="bh-market-facts">
-          <div>
-            <dt>{t('market.confirm.author')}</dt>
-            <dd data-market-author>
-              <MarketplaceOwner bot={bot} />
-            </dd>
-          </div>
-          <div>
-            <dt>{t('market.confirm.uploaded')}</dt>
-            <dd>{day(bot.pushedAt)}</dd>
-          </div>
-        </dl>
-      ) : (
-        <dl className="bh-market-facts">
-          <div>
-            <dt>{t('market.confirm.source')}</dt>
-            <dd>
-              <a href={bot.htmlUrl} target="_blank" rel="noreferrer">
-                {bot.fullName}
-              </a>
-            </dd>
-          </div>
-          <div>
-            <dt>{t('market.confirm.commit')}</dt>
-            <dd data-market-commit>
-              {bot.headCommit === null
-                ? t('market.confirm.noCommit')
-                : t('market.confirm.commitValue', {
-                    sha: shortSha(bot.headCommit.sha),
-                    date: day(bot.headCommit.committedAt),
-                  })}
-            </dd>
-          </div>
-        </dl>
-      )}
-      <InstallReviewView state={review} t={t} onRetry={onRetry} />
-      {cause === undefined ? null : (
-        <div className="bh-modal-error" role="alert">
-          {t('market.install.failed', {
-            error: personaBotCreateError(cause, t),
-          })}
-        </div>
-      )}
-    </div>
-  );
-}
-
-function installLabel(review: ReviewState, installing: boolean, t: BotHarnessTranslate): string {
-  if (installing) return t('market.confirm.installing');
-  if (review.status !== 'ready') return t('market.confirm.reviewing');
-  if (review.result.review.status === 'unavailable') return t('market.confirm.installUnreviewed');
-  return review.result.review.findings.length === 0
-    ? t('market.confirm.install')
-    : t('market.confirm.installAnyway');
 }
 
 export interface MarketplaceBrowse {
@@ -742,7 +364,10 @@ export function useMarketplaceBrowse(
 ): MarketplaceBrowse {
   const includeUploads = options.includeUploads === true;
   const [list, setList] = useState<ListState>({ status: 'loading' });
-  const [filters, setFilters] = useState<Filters>(() => ({ sort: preferredSort(), query: '' }));
+  const [filters, setFilters] = useState<Filters>(() => ({
+    sort: preferredSort(),
+    query: '',
+  }));
   const [searchText, setSearchText] = useState('');
   const [topics, setTopics] = useState<MarketplaceTopic[]>([]);
   const generation = useRef(0);
@@ -772,7 +397,7 @@ export function useMarketplaceBrowse(
   const mount = useMountedResource<HTMLDivElement>(() => {
     load();
     void actions.marketplaceTopics().then(
-      (loaded) => setTopics(loaded.slice(0, VISIBLE_TOPICS)),
+      (loaded) => setTopics(loaded),
       () => setTopics([]),
     );
     return () => {
@@ -824,7 +449,10 @@ export function useMarketplaceBrowse(
     prepend: (bot) =>
       setList((current) =>
         current.status === 'ready'
-          ? { ...current, bots: [bot, ...current.bots.filter((item) => item.id !== bot.id)] }
+          ? {
+              ...current,
+              bots: [bot, ...current.bots.filter((item) => item.id !== bot.id)],
+            }
           : { status: 'ready', bots: [bot], loadingMore: false },
       ),
     remove: (id) =>
@@ -845,231 +473,44 @@ export function MarketplaceBrowseControls({
   t: BotHarnessTranslate;
   action?: ReactNode;
 }): ReactElement {
-  const sortId = useId();
   const { filters, topics } = browse;
-  const sortOptions = [
-    { value: 'created' as const, label: t('market.sort.created') },
-    { value: 'updated' as const, label: t('market.sort.updated') },
-    { value: 'stars' as const, label: t('market.sort.stars') },
-  ];
   return (
     <>
       <div className="bh-market-browse">
-        <Input
-          type="search"
-          aria-label={t('market.search.label')}
+        <MarketplaceSearchField
+          label={t('market.search.label')}
           placeholder={t('market.search.placeholder')}
-          autoComplete="off"
-          enterKeyHint="search"
-          maxLength={MAX_QUERY_LENGTH}
           value={browse.searchText}
-          onChange={(event) => browse.setSearchText(event.currentTarget.value)}
-          onKeyDown={(event) => {
-            if (!committedEnter(event)) return;
-            event.preventDefault();
-            browse.search();
-          }}
+          onChange={browse.setSearchText}
+          onSearch={browse.search}
         />
         {action}
-        <div className="bh-market-sort">
-          <SegmentedControl
-            id={sortId}
-            label={t('market.sort.label')}
-            value={filters.sort}
-            options={sortOptions}
-            disabled={filters.query.length > 0}
-            onChange={browse.chooseSort}
-          />
-          <span className="bh-market-sort-menu">
-            <Select
-              label={t('market.sort.label')}
-              value={filters.sort}
-              options={sortOptions}
-              disabled={filters.query.length > 0}
-              align="start"
-              onChange={browse.chooseSort}
-            />
-          </span>
-        </div>
+        <MarketplaceBotSort
+          value={filters.sort}
+          disabled={filters.query.length > 0}
+          onChange={browse.chooseSort}
+          t={t}
+        />
       </div>
       {filters.query.length > 0 ? (
         <span className="bh-market-hint">{t('market.search.relevance')}</span>
       ) : null}
-      {topics.length === 0 ? null : (
-        <div className="bh-market-topics" role="group" aria-label={t('market.topics.label')}>
-          <button
-            type="button"
-            className="bh-market-topic"
-            aria-pressed={filters.topic === undefined}
-            onClick={() => browse.chooseTopic(undefined)}
-          >
-            {t('market.topics.all')}
-          </button>
-          {topics.map(({ topic, count }) => (
-            <button
-              key={topic}
-              type="button"
-              className="bh-market-topic"
-              data-market-topic={topic}
-              aria-pressed={filters.topic === topic}
-              onClick={() => browse.chooseTopic(filters.topic === topic ? undefined : topic)}
-            >
-              {topic}
-              <span className="bh-market-topic-count">{count}</span>
-            </button>
-          ))}
-        </div>
-      )}
+      <MarketplaceTopicChips
+        topics={topics}
+        selected={filters.topic}
+        onChoose={browse.chooseTopic}
+        label={t('market.topics.label')}
+        t={t}
+      />
     </>
   );
-}
-
-export function MarketplaceListStatus({
-  browse,
-  t,
-}: {
-  browse: MarketplaceBrowse;
-  t: BotHarnessTranslate;
-}): ReactElement | null {
-  const { list, filters } = browse;
-  if (list.status === 'loading') {
-    return (
-      <div className="bh-market-state" role="status">
-        {t('market.loading')}
-      </div>
-    );
-  }
-  if (list.status === 'error') {
-    return (
-      <ReadFailure retryLabel={t('market.retry')} onRetry={browse.retry}>
-        {t('market.error.load', { error: marketplaceError(list.cause, t) })}
-      </ReadFailure>
-    );
-  }
-  if (list.bots.length > 0) return null;
-  return (
-    <div className="bh-market-state">
-      {filters.query.length > 0 || filters.topic !== undefined
-        ? t('market.search.empty')
-        : t('market.empty')}
-    </div>
-  );
-}
-
-export function MarketplaceLoadMore({
-  browse,
-  t,
-}: {
-  browse: MarketplaceBrowse;
-  t: BotHarnessTranslate;
-}): ReactElement | null {
-  const { list } = browse;
-  if (list.status !== 'ready' || list.nextCursor === undefined) return null;
-  return (
-    <Button variant="outline" disabled={list.loadingMore} onClick={browse.loadMore}>
-      {list.loadingMore ? t('market.loadingMore') : t('market.loadMore')}
-    </Button>
-  );
-}
-
-export interface MarketplaceSubmit {
-  readonly url: string;
-  readonly phase: Phase;
-  readonly cause: unknown | undefined;
-  readonly submitted: string | undefined;
-  setUrl(url: string): void;
-  submit(): void;
 }
 
 export function useMarketplaceSubmit(
   actions: BridgeActions,
   onListed: (bot: MarketplaceEntry) => void,
 ): MarketplaceSubmit {
-  const [url, setUrl] = useState('');
-  const [phase, setPhase] = useState<Phase>('idle');
-  const [cause, setCause] = useState<unknown | undefined>(undefined);
-  const [submitted, setSubmitted] = useState<string | undefined>(undefined);
-  return {
-    url,
-    phase,
-    cause,
-    submitted,
-    setUrl,
-    submit: () => {
-      const trimmed = url.trim();
-      if (trimmed.length === 0 || phase !== 'idle') return;
-      setPhase('verifying');
-      setCause(undefined);
-      setSubmitted(undefined);
-      void proveHuman(actions)
-        .then((altcha) => {
-          setPhase('sending');
-          return actions.marketplaceSubmit(trimmed, altcha);
-        })
-        .then(
-          (bot) => {
-            setPhase('idle');
-            setUrl('');
-            setSubmitted(bot.fullName);
-            onListed(bot);
-          },
-          (failure: unknown) => {
-            setPhase('idle');
-            setCause(failure);
-          },
-        );
-    },
-  };
-}
-
-export function MarketplaceSubmitField({
-  submit,
-  t,
-}: {
-  submit: MarketplaceSubmit;
-  t: BotHarnessTranslate;
-}): ReactElement {
-  const busy = submit.phase !== 'idle';
-  return (
-    <>
-      <div className="bh-market-submit">
-        <Input
-          aria-label={t('market.submit.label')}
-          placeholder={t('market.submit.placeholder')}
-          autoCapitalize="none"
-          autoComplete="off"
-          spellCheck={false}
-          value={submit.url}
-          disabled={busy}
-          onChange={(event) => submit.setUrl(event.currentTarget.value)}
-          onKeyDown={(event) => {
-            if (!committedEnter(event)) return;
-            event.preventDefault();
-            submit.submit();
-          }}
-        />
-        <Button
-          variant="primary"
-          disabled={busy || submit.url.trim().length === 0}
-          onClick={submit.submit}
-        >
-          {submit.phase === 'verifying'
-            ? t('market.challenge.verifying')
-            : busy
-              ? t('market.submit.busy')
-              : t('market.submit.action')}
-        </Button>
-      </div>
-      <span className="bh-market-hint">
-        {submit.submitted === undefined
-          ? t('market.submit.hint')
-          : t('market.submit.done', { name: submit.submitted })}
-      </span>
-      {submit.cause === undefined ? null : (
-        <Note tone="danger">{marketplaceError(submit.cause, t)}</Note>
-      )}
-    </>
-  );
+  return useMarketplaceSubmission(actions, onListed, proveHuman);
 }
 
 export interface MarketplaceFlowStart {
@@ -1101,7 +542,7 @@ export function MarketplaceBotFlow({
     start.step === 'install' ? start.bot : undefined,
   );
   const [detail, setDetail] = useState<DetailState>({ status: 'loading' });
-  const [report, setReport] = useState<ReportState>({ status: 'closed' });
+  const report = useMarketplaceReport(() => proveHuman(actions), actions.marketplaceReport);
   const [installing, setInstalling] = useState(false);
   const [installCause, setInstallCause] = useState<unknown | undefined>(undefined);
   const [review, setReview] = useState<ReviewState>({ status: 'reviewing' });
@@ -1137,7 +578,7 @@ export function MarketplaceBotFlow({
 
   const openDetail = (bot: MarketplaceEntry): void => {
     const ticket = ++detailGeneration.current;
-    setReport({ status: 'closed' });
+    report.close();
     setDetail({ status: 'loading' });
     void actions.marketplaceDetail(bot.id, lang).then(
       (loaded) => {
@@ -1155,30 +596,6 @@ export function MarketplaceBotFlow({
       detailGeneration.current += 1;
     };
   }, [lang]);
-
-  const sendReport = (bot: MarketplaceEntry): void => {
-    if (report.status !== 'open' || report.phase !== 'idle') return;
-    const reason = report.reason.trim();
-    const ticket = detailGeneration.current;
-    setReport({ status: 'open', reason: report.reason, phase: 'verifying' });
-    void proveHuman(actions)
-      .then((altcha) => {
-        if (ticket === detailGeneration.current) {
-          setReport({ status: 'open', reason: report.reason, phase: 'sending' });
-        }
-        return actions.marketplaceReport(bot.id, altcha, reason.length === 0 ? undefined : reason);
-      })
-      .then(
-        () => {
-          if (ticket === detailGeneration.current) setReport({ status: 'done' });
-        },
-        (cause: unknown) => {
-          if (ticket === detailGeneration.current) {
-            setReport({ status: 'open', reason: report.reason, phase: 'idle', cause });
-          }
-        },
-      );
-  };
 
   const install = (): void => {
     if (selected === undefined || installing || review.status !== 'ready') return;
@@ -1247,8 +664,14 @@ export function MarketplaceBotFlow({
         <InstallConfirmation
           bot={review.status === 'ready' ? review.result.listing : selected}
           t={t}
-          review={review}
-          onRetry={() => startReview(selected)}
+          reviewView={
+            <>
+              {review.status === 'ready' && review.result.standing ? (
+                <StandingImportUsage standing={review.result.standing} t={t} />
+              ) : null}
+              <InstallReviewView state={review} t={t} onRetry={() => startReview(selected)} />
+            </>
+          }
           cause={installCause}
         />
       </PanelDialog>
@@ -1259,36 +682,10 @@ export function MarketplaceBotFlow({
   const bot = viewing ?? start.bot;
   const shown = detail.status === 'ready' ? detail.detail.bot : bot;
   const secondary =
-    report.status === 'closed' ? (
-      <Button
-        variant="ghost"
-        onClick={() => setReport({ status: 'open', reason: '', phase: 'idle' })}
-      >
-        {t('market.report.open')}
-      </Button>
-    ) : undefined;
+    report.state.status === 'closed' ? <ReportButton report={report} t={t} /> : undefined;
   const footer =
-    report.status === 'open' ? (
-      <>
-        <Button
-          variant="outline"
-          disabled={report.phase !== 'idle'}
-          onClick={() => setReport({ status: 'closed' })}
-        >
-          {t('common.cancel')}
-        </Button>
-        <Button
-          variant="primary"
-          disabled={report.phase !== 'idle'}
-          onClick={() => sendReport(shown)}
-        >
-          {report.phase === 'verifying'
-            ? t('market.challenge.verifying')
-            : report.phase === 'sending'
-              ? t('market.report.sending')
-              : t('market.report.send')}
-        </Button>
-      </>
+    report.state.status === 'open' ? (
+      <ReportActions report={report} id={shown.id} t={t} />
     ) : (
       <>
         {page === undefined ? (
@@ -1308,17 +705,7 @@ export function MarketplaceBotFlow({
       state={detail}
       t={t}
       onRetry={() => openDetail(bot)}
-      report={
-        <ReportPanel
-          state={report}
-          t={t}
-          onReason={(reason) =>
-            setReport((current) =>
-              current.status === 'open' ? { ...current, reason, cause: undefined } : current,
-            )
-          }
-        />
-      }
+      report={<ReportPanel report={report} t={t} />}
     />
   );
 
@@ -1357,11 +744,13 @@ export function MarketplaceBotFlow({
 }
 
 export function MarketplaceModal({
+  target,
   actions,
   t,
   onClose,
   onInstalled,
 }: {
+  target?: ReactNode;
   actions: BridgeActions;
   t: BotHarnessTranslate;
   onClose: () => void;
@@ -1401,6 +790,7 @@ export function MarketplaceModal({
         </Button>
       }
     >
+      {target}
       <MarketplaceSubmitField submit={submit} t={t} />
       <MarketplaceBrowseControls browse={browse} t={t} />
       <MarketplaceListStatus browse={browse} t={t} />

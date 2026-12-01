@@ -18,7 +18,7 @@ Chat UI != Session
 Assignment 运行许可没有释放。Orchestrator 自己的原生审批／正式提问仍持有当前 Step，
 Admission 和 steering 接受不等于模型处理，原操作决定并返回后才开始处理无关输入。
 原 Session／call 归属及当前 Grant 检查保持权威，变更／撤销范围拒绝原调用。
-[ADR-0045](../adr/0045-orchestrator-manages-assignments-through-a-durable-directory.md#native-human-wait-qualification-2026-10-09)
+[ADR-0045](../decisions/sessions.md#adr-0045)
 记录此资格边界，不改变 ADR-0035 的单一 Orchestrator root 约束。
 [#1220](https://github.com/BotHarness/DeepSeekBot/issues/1220) 阻塞缺失的受支持机制；
 #1037／#1038 生产 continuation 仍保持 gate。
@@ -112,6 +112,10 @@ Orchestrator Session 是 PersonaBot control plane。它负责高层 social behav
 Orchestrator 应保持轻量。仓库修改、大型 Tool output、深层 project context 与详细 Assignment execution trace 属于 Assignment Session。
 
 PersonaBot 与 Orchestrator Session 是 durable identity；live Orchestrator Agent object 可以按需 resume。
+
+DSH 自行恢复当前 Orchestrator 时，Bot Runtime 在串行 `agent/created` 事件中挂载
+该 Agent 的工具和提示词段落，随后 DSH 才为第一步建立快照。原生 Inbox 仍对每条
+输入检查发送者。Bot Runtime 主动恢复时，则在 Agent 工厂的 setup 回调中完成同样的注册。
 
 ## Assignment Session
 

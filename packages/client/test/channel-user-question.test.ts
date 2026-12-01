@@ -1,49 +1,25 @@
 // @vitest-environment jsdom
+import { resourceEvents } from './resource-events-fixture.js';
+import { type Root } from 'react-dom/client';
+import { type ChannelMessage } from '../src/client/store.js';
 import { MessageHostContext, type MessageHost } from '../src/client/message-host.js';
-import {
-  act,
-  createElement,
-  type ButtonHTMLAttributes,
-  type InputHTMLAttributes,
-  type ReactNode,
-} from 'react';
-import { createRoot, type Root } from 'react-dom/client';
+import { act, createElement } from 'react';
+import { createRoot } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-vi.mock('@deepseek-ai/dsh-client-ui-primitives', () => ({
-  Button: ({
-    children,
-    variant: _variant,
-    size: _size,
-    icon,
-    ...props
-  }: ButtonHTMLAttributes<HTMLButtonElement> & {
-    variant?: string;
-    size?: string;
-    icon?: ReactNode;
-    children: ReactNode;
-  }) => createElement('button', props, icon, children),
-  Input: (props: InputHTMLAttributes<HTMLInputElement>) => createElement('input', props),
+vi.mock('@deepseek-ai/dsh-client-ui-primitives', async () => ({
+  ...(await import('./primitive-mocks.js')).shellPrimitives(),
+
   MarkdownText: () => null,
   StateDot: () => null,
-  Tag: ({ children }: { children: ReactNode }) => createElement('span', {}, children),
-  Modal: () => null,
-  Switch: () => null,
-  IconChevronDownOutlineRegular: () => null,
-  IconCloseOutlineRegular: () => null,
-  IconRefreshOutlineRegular: () => null,
-  IconInfoOutlineRegular: () => null,
-  IconCheckOutlineRegular: () => null,
-  Tooltip: ({ children, label }: { children: ReactNode; label: string }) =>
-    createElement('span', { 'data-help-text': label }, children),
-  IconFolderOpenOutlineRegular: () => null,
 }));
 
 import type { BridgeActions } from '../src/client/actions.js';
-import { BridgeCallError } from '../src/client/bridge.js';
+import { BridgeCallError, loadChannels, loadTimelinePage } from '../src/client/bridge.js';
+import { bridgeCall, setup } from './bridge-helpers.js';
 import { ChannelMessageBody, MessageDeveloperMode } from '../src/client/channel-message-body.js';
 import { zhTranslate } from '../src/client/locale.js';
-import { store, type ChannelMessage } from '../src/client/store.js';
+import { store } from '../src/client/store.js';
 
 const channel = {
   id: 'dm-ada',
@@ -54,6 +30,17 @@ const channel = {
   createdAt: '2026-09-25T00:00:00.000Z',
   updatedAt: '2026-09-25T00:00:00.000Z',
 };
+
+function channelWithMessages(...entries: unknown[]) {
+  return bridgeCall({
+    channels: () => ({ channels: [{ ...channel, latestMessage: entries.at(-1) }] }),
+    channelTimeline: () => ({
+      revision: entries.length,
+      page: { entries, olderCursor: null, newerCursor: null, hasOlder: false, hasNewer: false },
+    }),
+  });
+}
+
 const message: ChannelMessage = {
   id: 'question-1',
   at: '2026-09-25T00:00:00.000Z',
@@ -117,7 +104,7 @@ function button(text: string): HTMLButtonElement | undefined {
 }
 
 describe('private input card', () => {
-  const card: ChannelMessage = {
+  const card = {
     id: 'private-request',
     at: message.at,
     author: message.author,
@@ -131,7 +118,69 @@ describe('private input card', () => {
         { id: 'secret', label: 'API secret', required: true },
       ],
     },
-  };
+  } satisfies ChannelMessage;
+
+  it('loads and renders the private input card projected by the Host', async () => {
+    const projected = {
+      ...card,
+      privateInputRequest: {
+        ...card.privateInputRequest,
+        expiresAt: '2026-09-25T00:15:00.000Z',
+        opaque: false,
+      },
+      approval: {
+        kind: 'private-input',
+        masked: false,
+        opaque: false,
+        botSlug: 'ada',
+        state: 'pending',
+        requestedAt: card.at,
+      },
+    };
+    const call = channelWithMessages(projected);
+    const { actions } = setup({ privateInputStatus: () => ({ status: 'pending' }) });
+
+    const channels = await loadChannels(call);
+    expect(channels).toHaveLength(1);
+    expect(channels[0]?.latestMessage?.privateInputRequest).toMatchObject({ opaque: false });
+    const { page } = await loadTimelinePage(call, channel.id);
+    expect(page.entries).toEqual([channels[0]?.latestMessage]);
+    await act(async () => render(actions, undefined, page.entries[0]));
+    expect(container.textContent).toContain('controlled');
+    expect(container.querySelectorAll('input[type="password"]')).toHaveLength(2);
+  });
+
+  it('shows an unavailable message in place of a malformed private input card and logs it once', async () => {
+    const malformed = {
+      ...card,
+      id: 'malformed-private-request',
+      channelRevision: 2,
+      privateInputRequest: { ...card.privateInputRequest, fields: [] },
+    };
+    const call = channelWithMessages(message, malformed);
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    try {
+      const channels = await loadChannels(call);
+      expect(channels.map((entry) => entry.id)).toEqual([channel.id]);
+      const { page } = await loadTimelinePage(call, channel.id);
+      expect(page.entries[0]).toEqual(message);
+      const unavailable = page.entries[1];
+      expect(unavailable).toMatchObject({ id: malformed.id, channelRevision: 2 });
+      expect(channels[0]?.latestMessage).toEqual(unavailable);
+      const { actions } = setup();
+      await act(async () => render(actions, undefined, unavailable));
+      expect(container.textContent).toContain('消息不可用');
+      expect(container.textContent).not.toContain(malformed.body);
+      expect(container.querySelector('input')).toBeNull();
+      expect(warn).toHaveBeenCalledExactlyOnceWith(
+        'botharness: showing an unreadable Channel message as unavailable',
+        { messageId: malformed.id },
+      );
+    } finally {
+      warn.mockRestore();
+    }
+  });
+
   it.each([false, true])(
     'uses the owning client encryption capability for private input (encrypted=%s)',
     async (encrypted) => {
@@ -174,8 +223,9 @@ describe('private input card', () => {
     },
   );
 
-  it('offers replacement and revocation without restoring inputs and ignores a stale configured poll after revocation', async () => {
+  it('offers replacement and revocation without restoring inputs and ignores a stale configured read after revocation', async () => {
     vi.useFakeTimers();
+    const live = resourceEvents();
     try {
       let stale!: (value: { status: 'configured'; references: Record<string, string> }) => void;
       const actions = {
@@ -199,7 +249,8 @@ describe('private input card', () => {
       expect(container.querySelector('input')).toBeNull();
       expect(button('替换')?.textContent).toBe('替换');
       await act(async () => {
-        await vi.advanceTimersByTimeAsync(2500);
+        live.emit('private-inputs');
+        await vi.advanceTimersByTimeAsync(25);
       });
       await act(async () => button('撤销')?.click());
       await act(async () => stale({ status: 'configured', references: {} }));
@@ -207,6 +258,7 @@ describe('private input card', () => {
       expect(container.textContent).toContain('本地访问已撤销');
       expect(container.textContent).toContain('已停止 1');
     } finally {
+      live.dispose();
       vi.useRealTimers();
     }
   });
@@ -265,7 +317,10 @@ describe('private input card', () => {
     const help = container.querySelector<HTMLButtonElement>('button[aria-label="私密信息的说明"]');
     expect(help).not.toBeNull();
     expect(help?.getAttribute('type')).toBe('button');
-    const details = help?.closest('[data-help-text]')?.getAttribute('data-help-text');
+    await act(async () => help?.focus());
+    const details = document.getElementById(
+      help?.getAttribute('aria-describedby') ?? '',
+    )?.textContent;
     expect(details).toContain('仅 Host 保存原值');
     expect(details).toContain('旧值不会被取回');
     expect(details).toContain('有效期至');
@@ -356,8 +411,39 @@ describe('private input card', () => {
     expect(container.textContent).not.toContain('synthetic secret');
   });
 
-  it('keeps a committed terminal status when an older pending poll arrives later', async () => {
+  it('refreshes a pending private input after a failed read and reconnect', async () => {
     vi.useFakeTimers();
+    const live = resourceEvents();
+    const read = vi
+      .fn()
+      .mockResolvedValueOnce('pending')
+      .mockRejectedValueOnce(new Error('read timed out'))
+      .mockResolvedValue('configured');
+    const actions = { privateInputStatus: read } as unknown as BridgeActions;
+    try {
+      await act(async () => render(actions, undefined, card));
+      expect(container.querySelector('input')).not.toBeNull();
+      await act(async () => {
+        live.emit('private-inputs');
+        await vi.advanceTimersByTimeAsync(25);
+      });
+      expect(container.querySelector('input')).not.toBeNull();
+      await act(async () => {
+        live.reconnect();
+        await vi.advanceTimersByTimeAsync(25);
+      });
+      expect(container.querySelector('input')).toBeNull();
+      expect(container.textContent).toContain('已提交');
+      expect(read).toHaveBeenCalledTimes(3);
+    } finally {
+      live.dispose();
+      vi.useRealTimers();
+    }
+  });
+
+  it('keeps a committed terminal status when an older pending read arrives later', async () => {
+    vi.useFakeTimers();
+    const live = resourceEvents();
     try {
       let stale!: (status: 'pending') => void;
       const actions = {
@@ -375,7 +461,8 @@ describe('private input card', () => {
       } as unknown as BridgeActions;
       await act(async () => render(actions, undefined, card));
       await act(async () => {
-        await vi.advanceTimersByTimeAsync(2500);
+        live.emit('private-inputs');
+        await vi.advanceTimersByTimeAsync(25);
       });
       for (const input of container.querySelectorAll('input')) input.value = 'synthetic secret';
       await act(async () => button('私密提交')?.click());
@@ -385,12 +472,14 @@ describe('private input card', () => {
       expect(container.textContent).toContain('已提交');
       expect(container.textContent).not.toContain('synthetic secret');
     } finally {
+      live.dispose();
       vi.useRealTimers();
     }
   });
 
-  it('ignores an old pending poll rejection after configured settlement', async () => {
+  it('ignores an old pending read rejection after configured settlement', async () => {
     vi.useFakeTimers();
+    const live = resourceEvents();
     try {
       let reject!: (error: Error) => void;
       const actions = {
@@ -408,7 +497,8 @@ describe('private input card', () => {
       } as unknown as BridgeActions;
       await act(async () => render(actions, undefined, card));
       await act(async () => {
-        await vi.advanceTimersByTimeAsync(2500);
+        live.emit('private-inputs');
+        await vi.advanceTimersByTimeAsync(25);
       });
       for (const input of container.querySelectorAll('input')) input.value = 'synthetic secret';
       await act(async () => button('私密提交')?.click());
@@ -417,6 +507,7 @@ describe('private input card', () => {
       expect(container.textContent).not.toContain('未能完成请求');
       expect(container.querySelector('input')).toBeNull();
     } finally {
+      live.dispose();
       vi.useRealTimers();
     }
   });
@@ -478,6 +569,7 @@ describe('private input card', () => {
 describe('native question card interaction', () => {
   it('keeps a late answer submitted until the native Session admits it', async () => {
     vi.useFakeTimers();
+    const live = resourceEvents();
     try {
       const actions = {
         userQuestionStatus: vi
@@ -499,11 +591,13 @@ describe('native question card interaction', () => {
       expect(container.textContent).not.toContain('已回答');
       expect(button('main')).toBeUndefined();
       await act(async () => {
-        await vi.advanceTimersByTimeAsync(800);
+        live.emit({ resource: 'user-question', channelId: 'dm-ada', messageId: card.id });
+        await vi.advanceTimersByTimeAsync(25);
       });
       expect(container.textContent).toContain('已回答');
       expect(actions.answerUserQuestion).toHaveBeenCalledTimes(1);
     } finally {
+      live.dispose();
       vi.useRealTimers();
     }
   });
@@ -518,7 +612,7 @@ describe('native question card interaction', () => {
     expect(container.querySelector('.bh-request-category')?.textContent).toBe('提问');
     expect(container.querySelector('.bh-request-pill')?.textContent).toBe('需要你回答');
     expect(container.textContent).not.toContain('需要你的回答');
-    expect(container.querySelector('.bh-question-lettered')).not.toBeNull();
+    expect(container.querySelector('ul[aria-label]')).not.toBeNull();
     expect(container.querySelector('details')).toBeNull();
     expect(
       container.querySelector<HTMLInputElement>('input[aria-label="其他回答"]')?.placeholder,
@@ -566,7 +660,9 @@ describe('native question card interaction', () => {
     const choices = Array.from(
       container.querySelectorAll<HTMLInputElement>('input[type=checkbox]'),
     );
-    const labels = Array.from(container.querySelectorAll<HTMLLabelElement>('label.bh-card-main'));
+    const labels = Array.from(
+      container.querySelectorAll<HTMLLabelElement>('label:has(input[type=checkbox])'),
+    );
     expect(choices).toHaveLength(3);
     expect(container.querySelector('button input')).toBeNull();
     await act(async () => labels[0]?.click());
@@ -651,5 +747,93 @@ describe('native question card interaction', () => {
     );
     expect(button('回答并继续')).toBeUndefined();
     expect(button('main')).toBeUndefined();
+  });
+
+  it('shows a timed question as expired when the Host refuses a stale click and when reopening it', async () => {
+    const card = {
+      ...message,
+      userQuestionRequest: { ...message.userQuestionRequest!, callId: 'timed-call' },
+    };
+    const actions = {
+      userQuestionStatus: vi.fn().mockResolvedValue('pending'),
+      answerUserQuestion: vi
+        .fn()
+        .mockRejectedValue(new BridgeCallError('question-expired', 'This question has expired.')),
+    } as unknown as BridgeActions;
+    await act(async () => render(actions, undefined, card));
+    expect(button('main')).toBeDefined();
+    await act(async () => button('main')?.click());
+    expect(container.querySelector('[data-settled=expired]')?.textContent).toContain('已过期');
+    expect(container.querySelector('.bh-question-card [role=alert]')).toBeNull();
+    expect(button('main')).toBeUndefined();
+
+    await act(async () => root.unmount());
+    root = createRoot(container);
+    await act(async () => render(actions, 'cancelled', card));
+    expect(container.querySelector('[data-settled=expired]')?.textContent).toContain('已过期');
+    expect(button('main')).toBeUndefined();
+  });
+
+  it('keeps a timed question expired after an in-flight refresh returns pending', async () => {
+    vi.useFakeTimers();
+    const live = resourceEvents();
+    try {
+      const card = {
+        ...message,
+        userQuestionRequest: { ...message.userQuestionRequest!, callId: 'timed-call' },
+      };
+      let resolveRefresh!: (status: 'pending') => void;
+      const refresh = new Promise<'pending'>((resolve) => {
+        resolveRefresh = resolve;
+      });
+      const actions = {
+        userQuestionStatus: vi.fn().mockResolvedValueOnce('pending').mockReturnValue(refresh),
+        answerUserQuestion: vi
+          .fn()
+          .mockRejectedValue(new BridgeCallError('question-expired', 'This question has expired.')),
+      } as unknown as BridgeActions;
+      await act(async () => render(actions, undefined, card));
+      await act(async () => {
+        live.emit({ resource: 'user-question', channelId: 'dm-ada', messageId: card.id });
+        await vi.advanceTimersByTimeAsync(25);
+      });
+      expect(actions.userQuestionStatus).toHaveBeenCalledTimes(2);
+      await act(async () => button('main')?.click());
+      expect(container.querySelector('[data-settled=expired]')).toBeTruthy();
+
+      await act(async () => resolveRefresh('pending'));
+      expect(container.querySelector('[data-settled=expired]')).toBeTruthy();
+      expect(button('main')).toBeUndefined();
+    } finally {
+      live.dispose();
+      vi.useRealTimers();
+    }
+  });
+
+  it('shows a retryable delivery error and accepts another click on the same card', async () => {
+    const card = {
+      ...message,
+      userQuestionRequest: { ...message.userQuestionRequest!, callId: 'timed-call' },
+    };
+    const actions = {
+      userQuestionStatus: vi
+        .fn()
+        .mockResolvedValueOnce('pending')
+        .mockResolvedValueOnce('pending')
+        .mockResolvedValue('submitted'),
+      answerUserQuestion: vi
+        .fn()
+        .mockRejectedValueOnce(new BridgeCallError('question-delivery-retry', 'Try again.'))
+        .mockResolvedValue(undefined),
+    } as unknown as BridgeActions;
+    await act(async () => render(actions, undefined, card));
+    await act(async () => button('main')?.click());
+    expect(container.querySelector('.bh-question-card [role=alert]')?.textContent).toContain(
+      '回答发送失败，再试一次。',
+    );
+    expect(button('main')?.disabled).toBe(false);
+    await act(async () => button('main')?.click());
+    expect(actions.answerUserQuestion).toHaveBeenCalledTimes(2);
+    expect(container.querySelector('[data-settled=submitted]')).toBeTruthy();
   });
 });

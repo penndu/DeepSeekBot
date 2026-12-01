@@ -58,7 +58,13 @@ const DISK_PATTERNS = /ENOSPC|no space left|disk full|not enough space|insuffici
 const PERMISSION_PATTERNS =
   /EACCES|EPERM|EROFS|permission denied|operation not permitted|read.only|access is denied/i;
 
-export function classifyInstallError(error: unknown): BrowserFailureKind {
+export function classifyInstallError(
+  error: unknown,
+):
+  | 'provision-failed'
+  | 'provision-no-network'
+  | 'provision-no-disk-space'
+  | 'provision-no-permission' {
   const code =
     typeof error === 'object' &&
     error !== null &&
@@ -97,9 +103,9 @@ export function installFailure(error: unknown, cacheDir: string): BrowserProvisi
         `The Bot Browser download failed because the download folder is not writable (${cacheDir}); ask the machine owner to fix its permissions, then open the browser again.`,
         raw,
       );
-    default:
+    case 'provision-failed':
       return new BrowserProvisionError(
-        'provision-failed',
+        kind,
         'The Bot Browser download failed; open the browser again to retry, and if it keeps failing show Details to the machine owner.',
         raw,
       );
@@ -233,7 +239,12 @@ export interface PreflightDeps {
 }
 
 function defaultRun(command: string, args: readonly string[]): string {
-  return execFileSync(command, [...args], { encoding: 'utf8', timeout: 10_000 }) as string;
+  return execFileSync(command, [...args], {
+    windowsHide: true,
+    encoding: 'utf8',
+    timeout: 10_000,
+    shell: false,
+  }) as string;
 }
 
 export function detectMissingSystemLibs(
@@ -364,11 +375,62 @@ export function diagnoseStartupExit(options: {
   );
 }
 
-export function startupTimeoutFailure(timeoutMs: number): BrowserProvisionError {
+export function windowsBrowserHandoffFailure(
+  code: 0 | 21,
+  profileLocked: boolean,
+): BrowserProvisionError {
+  const detail = profileLocked
+    ? 'Another browser still holds the Bot Browser profile and has no reachable DevTools endpoint.'
+    : 'No browser with a reachable DevTools endpoint took over the Bot Browser profile.';
+  return new BrowserProvisionError(
+    'startup-crashed',
+    profileLocked
+      ? `${detail} Close the other browser using this Bot Browser profile, then try again.`
+      : `${detail} Open the Bot Browser again to retry.`,
+    `${detail} Windows launcher exit code: ${code}.`,
+  );
+}
+
+export function redactBrowserStartupText(text: string): string {
+  return text
+    .replace(/\p{Cc}\[[0-?]*[ -/]*[@-~]/gu, '')
+    .replace(/(?:https?|wss?):\/\/[^\s"'<>]+/giu, '<url>')
+    .replace(/\b(?:Bearer|Basic)\s+[^\s,;]+/giu, '<authorization>')
+    .replace(/\b((?:set-)?cookie["']?\s*:\s*)[^\r\n]*/giu, '$1<redacted>')
+    .replace(/\b(?:sk-|gh[pousr]_|github_pat_|npm_|xox[abprs]-)[A-Za-z0-9_-]{8,}/gu, '<token>')
+    .replace(
+      /\b((?:[a-z0-9]+[_-])*(?:token|secret|password|passwd|api[_-]?key|cookie|authorization)["']?\s*[:=]\s*)(?:"[^"\r\n]*"|'[^'\r\n]*'|[^\s,;]+)/giu,
+      '$1<redacted>',
+    )
+    .replace(/\b[A-Za-z0-9_+/=-]{32,}\b/gu, '<opaque>')
+    .replace(/\p{Cc}/gu, (character) => (['\n', '\r', '\t'].includes(character) ? character : ''))
+    .slice(-2048);
+}
+
+export interface BrowserStartupDiagnostic {
+  binary: string;
+  pid?: number;
+  exitCode: number | null;
+  signalCode: NodeJS.Signals | null;
+  killed: boolean;
+  stderr: string;
+}
+
+export function startupTimeoutFailure(
+  timeoutMs: number,
+  diagnostic?: BrowserStartupDiagnostic,
+): BrowserProvisionError {
   return new BrowserProvisionError(
     'startup-timeout',
     `The Bot Browser took longer than ${String(Math.round(timeoutMs / 1000))}s to start; the machine may be slow or overloaded. Open the browser again to retry.`,
-    `timeoutMs=${String(timeoutMs)}`,
+    diagnostic === undefined
+      ? `timeoutMs=${String(timeoutMs)}`
+      : JSON.stringify({
+          timeoutMs,
+          ...diagnostic,
+          binary: redactBrowserStartupText(diagnostic.binary),
+          stderr: redactBrowserStartupText(diagnostic.stderr),
+        }),
   );
 }
 

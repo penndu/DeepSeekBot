@@ -1,16 +1,6 @@
-import type { ConnectHost } from '../../host/connect-account';
+import type { ConnectHost } from '@botharness/host-client/connect-account';
 import type { HostGlance } from '../../host/host-glance';
-import type { SavedHost } from '../../host/hosts';
-import { materialDrawer, modalRail } from '../design/tokens';
-
-export const DRAWER_SHARE = 0.85;
-export const EDGE_WIDTH = 24;
-const EDGE_DRAG_START = 10;
-const EDGE_VERTICAL_FAIL = 15;
-const ANYWHERE_DRAG_START = 24;
-const ANYWHERE_VERTICAL_FAIL = 8;
-const SETTLE_SHARE = 0.4;
-const FLING = 500;
+import type { SavedHost } from '@botharness/host-client/hosts';
 
 export interface HostDrawerRow {
   hostId: string;
@@ -66,38 +56,6 @@ export function hostRowBadge(glance: HostGlance): HostRowBadge {
   return undefined;
 }
 
-export function drawerWidth(windowWidth: number, os: string = 'ios'): number {
-  if (os === 'android')
-    return Math.min(materialDrawer.width, windowWidth - materialDrawer.scrimGutter);
-  return Math.min(modalRail.maxWidth, Math.round(windowWidth * DRAWER_SHARE));
-}
-
-export function drawerSwipe(
-  os: string,
-  anywhere: boolean,
-): {
-  push: boolean;
-  activeX: number;
-  failY: number;
-  hitSlop?: { left: number; width: number };
-} {
-  return anywhere && os === 'android'
-    ? { push: true, activeX: ANYWHERE_DRAG_START, failY: ANYWHERE_VERTICAL_FAIL }
-    : {
-        push: false,
-        activeX: EDGE_DRAG_START,
-        failY: EDGE_VERTICAL_FAIL,
-        hitSlop: { left: 0, width: EDGE_WIDTH },
-      };
-}
-
-export function settleOpen(progress: number, velocityX: number): boolean {
-  'worklet';
-  if (velocityX > FLING) return true;
-  if (velocityX < -FLING) return false;
-  return progress > SETTLE_SHARE;
-}
-
 export interface HostDrawerState {
   open: boolean;
   shown: boolean;
@@ -108,7 +66,7 @@ export interface HostDrawerPort {
   showView(hostId: string | undefined): void;
   pair(): void;
   notifications(): void;
-  failed?(): void;
+  failed?(error?: unknown): void;
 }
 
 export interface HostDrawer {
@@ -121,7 +79,9 @@ export interface HostDrawer {
   select(hostId: string): Promise<boolean>;
   selectAll(): void;
   beginWorkspaceSelection(): () => boolean;
+  invalidateWorkspaceSources(): void;
   captureWorkspaceSelection(): () => boolean;
+  captureChosenWorkspace(): () => boolean;
   pairNew(): void;
   openNotifications(): void;
   setReturnFocus(focus: (() => void) | undefined): void;
@@ -132,6 +92,7 @@ export function createHostDrawer(port: HostDrawerPort): HostDrawer {
   let state: HostDrawerState = { open: false, shown: false };
   let returnFocus: (() => void) | undefined;
   let selection = 0;
+  let sources = 0;
   let switching: Promise<boolean> | undefined;
 
   const publish = (next: HostDrawerState): void => {
@@ -145,7 +106,11 @@ export function createHostDrawer(port: HostDrawerPort): HostDrawer {
   const close = (): void => publish({ open: false, shown: state.shown });
   const beginWorkspaceSelection = () => {
     const selected = ++selection;
-    return () => selected === selection;
+    const source = sources;
+    return () => selected === selection && source === sources;
+  };
+  const invalidateWorkspaceSources = () => {
+    sources++;
   };
 
   return {
@@ -173,8 +138,8 @@ export function createHostDrawer(port: HostDrawerPort): HostDrawer {
         if (switched && current()) port.showView(hostId);
         if (!switched && current()) port.failed?.();
         return switched;
-      } catch {
-        if (current()) port.failed?.();
+      } catch (error) {
+        if (current()) port.failed?.(error);
         return false;
       } finally {
         if (switching === pending) switching = undefined;
@@ -186,7 +151,13 @@ export function createHostDrawer(port: HostDrawerPort): HostDrawer {
       port.showView(undefined);
     },
     beginWorkspaceSelection,
+    invalidateWorkspaceSources,
     captureWorkspaceSelection() {
+      const selected = selection;
+      const source = sources;
+      return () => selected === selection && source === sources;
+    },
+    captureChosenWorkspace() {
       const selected = selection;
       return () => selected === selection;
     },
@@ -202,14 +173,4 @@ export function createHostDrawer(port: HostDrawerPort): HostDrawer {
       returnFocus = focus;
     },
   };
-}
-
-export function addressLines(largeText: boolean, os: string) {
-  if (os === 'android')
-    return {
-      numberOfLines: 1,
-      adjustsFontSizeToFit: true,
-      minimumFontScale: materialDrawer.addressMinScale,
-    };
-  return largeText ? {} : { numberOfLines: 1 };
 }

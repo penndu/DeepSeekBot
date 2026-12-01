@@ -1,9 +1,21 @@
 import { randomUUID } from 'node:crypto';
 import type WebSocket from 'ws';
-import { credentialKey, type CredentialProvider } from '@deepseek-ai/dsh-credentials';
+import { credentialKey } from '@deepseek-ai/dsh-credentials';
 
 import type { OperationalDatabaseModulePort } from '../database/owner.js';
-import { LOCAL_VOICE_SCRIPT_NAME } from './local-kit.js';
+import type {
+  VoiceCatalogImportInput,
+  VoiceCatalogInput,
+  VoiceCatalogItem,
+  VoiceCatalogPage,
+} from './catalog.js';
+import { asrHttpRequest } from './provider-asr-request.js';
+import { fetchVoiceCatalog, importCatalogVoice } from './provider-catalog.js';
+import { MIMO_TTS_VOICE, MIMO_TTS_MODEL } from './mimo.js';
+import { ttsTemplate, asrTemplate } from './builtin-templates.js';
+import { parseVoiceTemplate, type VoiceRequestTemplate } from './request-template.js';
+import { templateRequest } from './template-request.js';
+import { templateAudio, templateResult } from './template-response.js';
 import { clampSpeechDbfs, DEFAULT_SPEECH_DBFS, SPEECH_DBFS_RANGE } from './vad.js';
 import {
   warmSoniox,
@@ -16,362 +28,101 @@ import {
 } from './soniox.js';
 import {
   ASR_PRESETS,
-  asrPreset,
   TTS_PRESETS,
-  ttsPreset,
   uniqueProviderName,
   type AsrPreset,
-  type AsrWire,
   type TtsPreset,
-  type TtsWire,
 } from './presets.js';
+import { audioExtension, chineseScript, silenceWav, sniffAudio } from './provider-audio.js';
+import {
+  anyView,
+  asrPresetOf,
+  asrView,
+  cleanText,
+  kindOf,
+  normalizeBaseUrl,
+  parseStored,
+  presetOf,
+  PROVIDER_ID,
+  view,
+} from './provider-config.js';
+import {
+  causeCode,
+  providerMessage,
+  readBounded,
+  statusError,
+  unreachableMessage,
+} from './provider-http.js';
+import {
+  resolveVoice,
+  withHostDefaults,
+  type VoiceBound,
+  type VoiceDefaults,
+  type VoiceResolution,
+  type VoiceResolveTarget,
+} from './provider-resolution.js';
+import {
+  MAX_ASR_AUDIO_BYTES,
+  MAX_TRANSCRIPT_CHARS,
+  MAX_TTS_AUDIO_BYTES,
+  MAX_TTS_INPUT_CHARS,
+  VoiceError,
+  type AsrProviderView,
+  type Credentials,
+  type ProviderHealth,
+  type StoredProvider,
+  type SynthesisResult,
+  type TranscriptionResult,
+  type TtsProviderInput,
+  type TtsProviderView,
+  type VoiceProviderKind,
+  type VoiceProvidersOptions,
+  type VoiceProviderView,
+  type VoiceSpeechThreshold,
+} from './provider-types.js';
 
-type Credentials = Pick<CredentialProvider, 'readRecord' | 'modifyRecord' | 'deleteRecord'>;
+export { audioExtension, chineseScript, wavFromPcm16 } from './provider-audio.js';
+export {
+  voiceRequestTemplateSchema,
+  validateVoiceTemplate,
+  type VoiceRequestTemplate,
+  type VoiceTemplateValidation,
+} from './request-template.js';
+export { normalizeBaseUrl } from './provider-config.js';
+export { unreachableMessage } from './provider-http.js';
+export {
+  resolveVoice,
+  withHostDefaults,
+  type VoiceBound,
+  type VoiceDefaults,
+  type VoiceResolution,
+  type VoiceResolveSource,
+  type VoiceResolveState,
+  type VoiceResolveTarget,
+} from './provider-resolution.js';
+export {
+  MAX_ASR_AUDIO_BYTES,
+  MAX_TRANSCRIPT_CHARS,
+  MAX_TTS_AUDIO_BYTES,
+  MAX_TTS_INPUT_CHARS,
+  VoiceError,
+  type AsrProviderView,
+  type ProviderHealth,
+  type SynthesisResult,
+  type TranscriptionResult,
+  type TtsProviderInput,
+  type TtsProviderView,
+  type VoiceErrorCode,
+  type VoiceProviderKind,
+  type VoiceProvidersOptions,
+  type VoiceProviderView,
+  type VoiceSpeechThreshold,
+} from './provider-types.js';
 
-export const MAX_TTS_INPUT_CHARS = 4_000;
-export const MAX_TTS_AUDIO_BYTES = 10 * 1024 * 1024;
-export const MAX_ASR_AUDIO_BYTES = 8 * 1024 * 1024;
-export const MAX_TRANSCRIPT_CHARS = 4_000;
 const DEFAULT_TIMEOUT_MS = 30_000;
 const MAX_PROVIDERS = 32;
-const PROVIDER_ID = /^(?:tts|asr)-[a-f0-9]{12}$/u;
 const LANGUAGE = /^[a-z]{2,3}(?:-[A-Za-z0-9]{2,8})?$/u;
-
-export type VoiceProviderKind = 'tts' | 'asr';
-
-export interface VoiceSpeechThreshold {
-  dbfs: number;
-  custom: boolean;
-  defaultDbfs: number;
-  min: number;
-  max: number;
-}
-
-export interface VoiceDefaults {
-  tts: { providerId: string; voiceId?: string } | null;
-  asr: { providerId: string; language?: string } | null;
-}
 const HEALTH_TEXT = 'Hello.';
-
-export type VoiceErrorCode =
-  | 'invalid-input'
-  | 'unknown-provider'
-  | 'provider-limit'
-  | 'credential-unavailable'
-  | 'key-required'
-  | 'voice-required'
-  | 'provider-unauthorized'
-  | 'provider-rate-limited'
-  | 'provider-rejected'
-  | 'provider-unavailable'
-  | 'provider-timeout'
-  | 'provider-bad-response'
-  | 'audio-too-large'
-  | 'wrong-provider-kind';
-
-export class VoiceError extends Error {
-  constructor(
-    readonly code: VoiceErrorCode,
-    message: string,
-  ) {
-    super(message);
-    this.name = 'VoiceError';
-  }
-}
-
-export interface TtsProviderView {
-  id: string;
-  kind: 'tts';
-  name: string;
-  preset: TtsPreset['id'];
-  wire: TtsWire;
-  baseUrl: string;
-  model?: string;
-  defaultVoice?: string;
-  keySet: boolean;
-  createdAt: string;
-}
-
-export interface AsrProviderView {
-  id: string;
-  kind: 'asr';
-  name: string;
-  preset: AsrPreset['id'];
-  wire: AsrWire;
-  streaming: boolean;
-  baseUrl: string;
-  model?: string;
-  language?: string;
-  keySet: boolean;
-  createdAt: string;
-}
-
-export type VoiceProviderView = TtsProviderView | AsrProviderView;
-
-export interface TtsProviderInput {
-  kind?: VoiceProviderKind;
-  preset: string;
-  name?: string;
-  baseUrl?: string;
-  model?: string;
-  defaultVoice?: string;
-  language?: string;
-  key?: string;
-}
-
-export interface TranscriptionResult {
-  text: string;
-  latencyMs: number;
-}
-
-export interface SynthesisResult {
-  audio: Uint8Array;
-  mime: string;
-  latencyMs: number;
-}
-
-export type ProviderHealth =
-  | {
-      ok: true;
-      providerId: string;
-      latencyMs: number;
-      bytes: number;
-      mime: string;
-    }
-  | { ok: false; providerId: string; code: VoiceErrorCode; message: string };
-
-interface StoredProvider {
-  id: string;
-  kind?: 'asr';
-  name: string;
-  preset: string;
-  baseUrl: string;
-  model?: string;
-  defaultVoice?: string;
-  language?: string;
-  credentialRevision?: string;
-  createdAt: string;
-}
-
-function kindOf(stored: StoredProvider): VoiceProviderKind {
-  return stored.kind === 'asr' ? 'asr' : 'tts';
-}
-
-function asrPresetOf(id: string): AsrPreset {
-  const preset = asrPreset(id);
-  if (preset === undefined)
-    throw new VoiceError(
-      'invalid-input',
-      `Unknown ASR preset ${JSON.stringify(id)}; use one of ${ASR_PRESETS.map((entry) => entry.id).join(', ')}.`,
-    );
-  return preset;
-}
-
-function presetOf(id: string): TtsPreset {
-  const preset = ttsPreset(id);
-  if (preset === undefined)
-    throw new VoiceError(
-      'invalid-input',
-      `Unknown TTS preset ${JSON.stringify(id)}; use one of ${TTS_PRESETS.map((entry) => entry.id).join(', ')}.`,
-    );
-  return preset;
-}
-
-function cleanText(value: unknown, field: string, max: number): string | undefined {
-  if (value === undefined || value === null) return undefined;
-  if (typeof value !== 'string') throw new VoiceError('invalid-input', `${field} must be text.`);
-  const trimmed = value.trim();
-  if (trimmed === '') return undefined;
-  if (trimmed.length > max || /[\u0000-\u001f\u007f]/u.test(trimmed))
-    throw new VoiceError('invalid-input', `${field} is not valid.`);
-  return trimmed;
-}
-
-export function normalizeBaseUrl(value: string): string {
-  let url: URL;
-  try {
-    url = new URL(value);
-  } catch {
-    throw new VoiceError('invalid-input', 'Base URL must be an http(s) URL.');
-  }
-  if (
-    (url.protocol !== 'http:' && url.protocol !== 'https:') ||
-    url.username !== '' ||
-    url.password !== '' ||
-    url.search !== '' ||
-    url.hash !== ''
-  )
-    throw new VoiceError(
-      'invalid-input',
-      'Base URL must be a plain http(s) URL without credentials or query.',
-    );
-  return url.href.replace(/\/+$/u, '');
-}
-
-function parseStored(body: string): StoredProvider | undefined {
-  try {
-    const value = JSON.parse(body) as Partial<StoredProvider>;
-    if (
-      typeof value.id !== 'string' ||
-      !PROVIDER_ID.test(value.id) ||
-      typeof value.name !== 'string' ||
-      typeof value.baseUrl !== 'string' ||
-      typeof value.createdAt !== 'string' ||
-      (value.kind !== undefined && value.kind !== 'asr') ||
-      value.id.startsWith(value.kind === 'asr' ? 'tts-' : 'asr-') ||
-      (value.kind === 'asr' ? asrPreset(String(value.preset)) : ttsPreset(String(value.preset))) ===
-        undefined
-    )
-      return undefined;
-    return value as StoredProvider;
-  } catch {
-    return undefined;
-  }
-}
-
-function asrView(stored: StoredProvider): AsrProviderView {
-  const preset = asrPresetOf(stored.preset);
-  return {
-    id: stored.id,
-    kind: 'asr',
-    name: stored.name,
-    preset: preset.id,
-    wire: preset.wire,
-    streaming: preset.capabilities.streaming,
-    baseUrl: stored.baseUrl,
-    ...(stored.model === undefined ? {} : { model: stored.model }),
-    ...(stored.language === undefined ? {} : { language: stored.language }),
-    keySet: stored.credentialRevision !== undefined,
-    createdAt: stored.createdAt,
-  };
-}
-
-function anyView(stored: StoredProvider): VoiceProviderView {
-  return kindOf(stored) === 'asr' ? asrView(stored) : view(stored);
-}
-
-function view(stored: StoredProvider): TtsProviderView {
-  const preset = presetOf(stored.preset);
-  return {
-    id: stored.id,
-    kind: 'tts',
-    name: stored.name,
-    preset: preset.id,
-    wire: preset.wire,
-    baseUrl: stored.baseUrl,
-    ...(stored.model === undefined ? {} : { model: stored.model }),
-    ...(stored.defaultVoice === undefined ? {} : { defaultVoice: stored.defaultVoice }),
-    keySet: stored.credentialRevision !== undefined,
-    createdAt: stored.createdAt,
-  };
-}
-
-function sniffAudio(bytes: Uint8Array, declared: string | null): string | undefined {
-  const ascii = (from: number, to: number) => String.fromCharCode(...bytes.subarray(from, to));
-  if (bytes.length >= 3 && ascii(0, 3) === 'ID3') return 'audio/mpeg';
-  if (bytes.length >= 2 && bytes[0] === 0xff && (bytes[1]! & 0xe0) === 0xe0) return 'audio/mpeg';
-  if (bytes.length >= 12 && ascii(0, 4) === 'RIFF' && ascii(8, 12) === 'WAVE') return 'audio/wav';
-  if (bytes.length >= 4 && ascii(0, 4) === 'OggS') return 'audio/ogg';
-  if (bytes.length >= 4 && ascii(0, 4) === 'fLaC') return 'audio/flac';
-  const type = declared?.split(';')[0]?.trim().toLowerCase();
-  if (type !== undefined && type.startsWith('audio/') && bytes.length > 0) return type;
-  return undefined;
-}
-
-async function readBounded(response: Response, max: number): Promise<Uint8Array> {
-  const declared = Number(response.headers.get('content-length'));
-  if (Number.isFinite(declared) && declared > max)
-    throw new VoiceError('audio-too-large', 'The provider returned more audio than allowed.');
-  if (response.body === null) return new Uint8Array();
-  const chunks: Uint8Array[] = [];
-  let size = 0;
-  for await (const chunk of response.body as unknown as AsyncIterable<Uint8Array>) {
-    size += chunk.byteLength;
-    if (size > max)
-      throw new VoiceError('audio-too-large', 'The provider returned too much audio.');
-    chunks.push(chunk);
-  }
-  const out = new Uint8Array(size);
-  let offset = 0;
-  for (const chunk of chunks) {
-    out.set(chunk, offset);
-    offset += chunk.byteLength;
-  }
-  return out;
-}
-
-async function providerMessage(response: Response, key: string | undefined): Promise<string> {
-  let text = '';
-  try {
-    text = new TextDecoder().decode(await readBounded(response, 4_096));
-  } catch {
-    text = '';
-  }
-  try {
-    const parsed = JSON.parse(text) as Record<string, unknown>;
-    const nested = parsed['error'] ?? parsed['detail'];
-    const candidate =
-      typeof parsed['message'] === 'string'
-        ? parsed['message']
-        : typeof nested === 'string'
-          ? nested
-          : typeof nested === 'object' && nested !== null
-            ? ((nested as Record<string, unknown>)['message'] ??
-              (nested as Record<string, unknown>)['status'])
-            : undefined;
-    if (typeof candidate === 'string') text = candidate;
-  } catch {}
-  let clean = text.replace(/\s+/gu, ' ').trim();
-  if (key !== undefined && key.length >= 4) clean = clean.split(key).join('[redacted]');
-  clean = clean.replace(/\b(sk|xi|fa)[-_][A-Za-z0-9_-]{8,}/gu, '[redacted]');
-  return clean.slice(0, 200) || `HTTP ${response.status}`;
-}
-
-const LOOPBACK_HOSTS = new Set(['127.0.0.1', 'localhost', '[::1]', '0.0.0.0']);
-
-function causeCode(error: unknown): string | undefined {
-  for (let current = error, depth = 0; current && depth < 4; depth += 1) {
-    const code = (current as { code?: unknown }).code;
-    if (typeof code === 'string') return code;
-    current = (current as { cause?: unknown }).cause;
-  }
-  return undefined;
-}
-
-export function unreachableMessage(baseUrl: string, error: unknown, preset?: string): string {
-  const url = new URL(baseUrl);
-  const code = causeCode(error);
-  if (preset === 'local' && LOOPBACK_HOSTS.has(url.hostname) && code === 'ECONNREFUSED')
-    return `The local speech service at ${url.origin} is not running. Start it on the Host computer (python ${LOCAL_VOICE_SCRIPT_NAME} start in its folder) and try again.`;
-  if (code === 'ECONNREFUSED')
-    return `Nothing is listening at ${url.origin}. Check that the speech service is running.`;
-  if (code === 'ENOTFOUND' || code === 'EAI_AGAIN')
-    return `The provider host ${url.hostname} cannot be found.`;
-  return `The provider cannot be reached (${code ?? (error instanceof Error ? error.name : 'network error')}).`;
-}
-
-function statusError(status: number, detail: string): VoiceError {
-  if (status === 401 || status === 403)
-    return new VoiceError('provider-unauthorized', `The provider refused the key: ${detail}`);
-  if (status === 402 || status === 429)
-    return new VoiceError(
-      'provider-rate-limited',
-      `The provider is out of quota or rate limited: ${detail}`,
-    );
-  if (status >= 500)
-    return new VoiceError('provider-unavailable', `The provider failed: ${detail}`);
-  return new VoiceError('provider-rejected', `The provider rejected the request: ${detail}`);
-}
-
-export interface VoiceProvidersOptions {
-  database: OperationalDatabaseModulePort;
-  credentials: () => Credentials | undefined;
-  fetch?: typeof fetch;
-  now?: () => Date;
-  timeoutMs?: number;
-  log?: (phase: string, fields: Record<string, string | number>) => void;
-  socket?: SonioxSocketFactory;
-}
 
 export class VoiceProviders {
   readonly #db: OperationalDatabaseModulePort;
@@ -399,6 +150,14 @@ export class VoiceProviders {
 
   asrPresets(): readonly AsrPreset[] {
     return ASR_PRESETS;
+  }
+
+  catalog(input: VoiceCatalogInput): Promise<VoiceCatalogPage> {
+    return fetchVoiceCatalog({ fetch: this.#fetch, timeoutMs: this.#timeoutMs }, input);
+  }
+
+  importVoice(input: VoiceCatalogImportInput): Promise<VoiceCatalogItem> {
+    return importCatalogVoice({ fetch: this.#fetch, timeoutMs: this.#timeoutMs }, input);
   }
 
   #stored(id: string, kind?: VoiceProviderKind): StoredProvider {
@@ -487,13 +246,25 @@ export class VoiceProviders {
   async add(input: TtsProviderInput): Promise<VoiceProviderView> {
     if (input.kind !== undefined && input.kind !== 'tts' && input.kind !== 'asr')
       throw new VoiceError('invalid-input', 'kind must be tts or asr.');
+    if (input.template !== undefined && input.preset !== 'custom')
+      throw new VoiceError('invalid-input', 'Only custom Providers accept a request template.');
     if (input.kind === 'asr') return this.#addAsr(input);
     const preset = presetOf(String(input.preset ?? ''));
     const name = cleanText(input.name, 'Name', 80) ?? this.#defaultName(preset.name);
-    const rawBase = cleanText(input.baseUrl, 'Base URL', 500);
+    const template =
+      input.template === undefined ? undefined : parseVoiceTemplate(input.template, 'tts');
+    const rawBase =
+      cleanText(input.baseUrl, 'Base URL', 500) ??
+      (template === undefined
+        ? undefined
+        : new URL(template.url.replace(/\{[A-Za-z]+\}/gu, 'value')).origin);
     if (preset.baseUrl === undefined && rawBase === undefined)
       throw new VoiceError('invalid-input', 'A custom TTS Provider needs a base URL.');
-    const baseUrl = normalizeBaseUrl(rawBase ?? preset.baseUrl!);
+    const baseUrl = normalizeBaseUrl(
+      template === undefined
+        ? (rawBase ?? preset.baseUrl!)
+        : new URL(template.url.replace(/\{[A-Za-z]+\}/gu, 'value')).origin,
+    );
     const model = cleanText(input.model, 'Model', 120) ?? preset.defaultModel;
     const defaultVoice = cleanText(input.defaultVoice, 'Voice', 200) ?? preset.defaultVoice;
     const key = input.key === undefined ? undefined : cleanText(input.key, 'Key', 4_096);
@@ -507,10 +278,12 @@ export class VoiceProviders {
       name,
       preset: preset.id,
       baseUrl,
+      ...(template === undefined ? {} : { template }),
       ...(model === undefined ? {} : { model }),
       ...(defaultVoice === undefined ? {} : { defaultVoice }),
       createdAt: this.#now().toISOString(),
     };
+    this.#templateKey(stored.template, key);
     await this.#insert(stored, key);
     this.#log('provider-added', { provider: id, preset: preset.id });
     if (this.defaults().tts === null) this.setDefault('tts', { providerId: id });
@@ -522,10 +295,20 @@ export class VoiceProviders {
     if (input.defaultVoice !== undefined)
       throw new VoiceError('invalid-input', 'A speech recognition Provider has no voice.');
     const name = cleanText(input.name, 'Name', 80) ?? this.#defaultName(preset.name);
-    const rawBase = cleanText(input.baseUrl, 'Base URL', 500);
+    const template =
+      input.template === undefined ? undefined : parseVoiceTemplate(input.template, 'asr');
+    const rawBase =
+      cleanText(input.baseUrl, 'Base URL', 500) ??
+      (template === undefined
+        ? undefined
+        : new URL(template.url.replace(/\{[A-Za-z]+\}/gu, 'value')).origin);
     if (preset.baseUrl === undefined && rawBase === undefined)
       throw new VoiceError('invalid-input', 'A custom ASR Provider needs a base URL.');
-    const baseUrl = normalizeBaseUrl(rawBase ?? preset.baseUrl!);
+    const baseUrl = normalizeBaseUrl(
+      template === undefined
+        ? (rawBase ?? preset.baseUrl!)
+        : new URL(template.url.replace(/\{[A-Za-z]+\}/gu, 'value')).origin,
+    );
     const model = cleanText(input.model, 'Model', 120) ?? preset.defaultModel;
     const language = cleanText(input.language, 'Language', 16);
     if (language !== undefined && !LANGUAGE.test(language))
@@ -542,10 +325,12 @@ export class VoiceProviders {
       name,
       preset: preset.id,
       baseUrl,
+      ...(template === undefined ? {} : { template }),
       ...(model === undefined ? {} : { model }),
       ...(language === undefined ? {} : { language }),
       createdAt: this.#now().toISOString(),
     };
+    this.#templateKey(stored.template, key);
     await this.#insert(stored, key);
     this.#log('provider-added', { provider: id, preset: preset.id, kind: 'asr' });
     if (this.defaults().asr === null) this.setDefault('asr', { providerId: id });
@@ -599,6 +384,14 @@ export class VoiceProviders {
     const result = this.speechThreshold();
     this.#log('speech-threshold-set', { dbfs: result.dbfs });
     return result;
+  }
+
+  effective<T extends VoiceBound>(bot: T | undefined): T | undefined {
+    return bot === undefined ? undefined : withHostDefaults(bot, this.defaults());
+  }
+
+  resolve(target: VoiceResolveTarget): Promise<VoiceResolution> {
+    return resolveVoice(this, target);
   }
 
   defaults(): VoiceDefaults {
@@ -727,61 +520,43 @@ export class VoiceProviders {
     return payload['key'];
   }
 
-  #request(
-    stored: StoredProvider,
-    key: string | undefined,
-    text: string,
-    voice: string | undefined,
-  ): { url: string; init: RequestInit } {
-    const wire = presetOf(stored.preset).wire;
-    const headers: Record<string, string> = {
-      'Content-Type': 'application/json',
-    };
-    if (wire === 'elevenlabs') {
-      if (voice === undefined) throw new VoiceError('voice-required', 'Choose a voice id.');
-      if (key !== undefined) headers['xi-api-key'] = key;
-      return {
-        url: `${stored.baseUrl}/v1/text-to-speech/${encodeURIComponent(voice)}?output_format=mp3_44100_128`,
-        init: {
-          method: 'POST',
-          headers: { ...headers, Accept: 'audio/mpeg' },
-          body: JSON.stringify({
-            text,
-            ...(stored.model === undefined ? {} : { model_id: stored.model }),
-          }),
-        },
-      };
-    }
-    if (key !== undefined) headers['Authorization'] = `Bearer ${key}`;
-    if (wire === 'fish') {
-      if (stored.model !== undefined) headers['model'] = stored.model;
-      return {
-        url: `${stored.baseUrl}/v1/tts`,
-        init: {
-          method: 'POST',
-          headers,
-          body: JSON.stringify({
-            text,
-            format: 'mp3',
-            ...(voice === undefined ? {} : { reference_id: voice }),
-          }),
-        },
-      };
-    }
-    if (voice === undefined) throw new VoiceError('voice-required', 'Choose a voice id.');
-    return {
-      url: `${stored.baseUrl}/audio/speech`,
-      init: {
-        method: 'POST',
-        headers,
-        body: JSON.stringify({
-          model: stored.model ?? 'tts-1',
-          input: text,
-          voice,
-          response_format: 'mp3',
-        }),
-      },
-    };
+  #templateKey(template: VoiceRequestTemplate | undefined, key: string | undefined): void {
+    if (
+      template !== undefined &&
+      key !== undefined &&
+      JSON.stringify(template).includes(JSON.stringify(key).slice(1, -1))
+    )
+      throw new VoiceError(
+        'invalid-input',
+        'Keep the API key in the credential store; use template auth to send it.',
+      );
+  }
+
+  async setTemplate(id: string, input: unknown): Promise<VoiceProviderView> {
+    const stored = this.#stored(id);
+    if (stored.preset !== 'custom')
+      throw new VoiceError('invalid-input', 'Only custom Providers accept a request template.');
+    const template = parseVoiceTemplate(input, kindOf(stored));
+    this.#templateKey(template, await this.#key(stored));
+    stored.template = template;
+    stored.baseUrl = new URL(template.url.replace(/\{[A-Za-z]+\}/gu, 'value')).origin;
+    this.#db.transaction(
+      (db) =>
+        db
+          .prepare('UPDATE voice_providers SET body = ? WHERE id = ?')
+          .run(JSON.stringify(stored), id),
+      ['voice'],
+    );
+    return anyView(stored);
+  }
+
+  template(id: string): VoiceRequestTemplate {
+    const stored = this.#stored(id);
+    if (kindOf(stored) === 'tts') return ttsTemplate(presetOf(stored.preset).wire, stored);
+    const wire = asrPresetOf(stored.preset).wire;
+    if (wire === 'soniox')
+      throw new VoiceError('invalid-input', 'Streaming Providers do not use HTTP templates.');
+    return asrTemplate(wire, stored, stored.language);
   }
 
   async synthesize(input: {
@@ -796,7 +571,31 @@ export class VoiceProviders {
       throw new VoiceError('invalid-input', `Text must be 1–${MAX_TTS_INPUT_CHARS} characters.`);
     const voice = input.voiceId?.trim() || stored.defaultVoice;
     const key = await this.#key(stored);
-    const { url, init } = this.#request(stored, key, text, voice);
+    const wire = presetOf(stored.preset).wire;
+    if (
+      stored.template === undefined &&
+      (wire === 'openai' || wire === 'elevenlabs') &&
+      voice === undefined
+    )
+      throw new VoiceError('voice-required', 'Choose a voice id.');
+    const template = ttsTemplate(wire, stored);
+    const { url, init } = templateRequest(
+      template,
+      {
+        text,
+        voice: voice ?? (wire === 'mimo' ? MIMO_TTS_VOICE : undefined),
+        model:
+          stored.model ??
+          (stored.template === undefined
+            ? wire === 'mimo'
+              ? MIMO_TTS_MODEL
+              : 'tts-1'
+            : undefined),
+        format: 'mp3',
+        language: stored.language,
+      },
+      key,
+    );
     const timeout = AbortSignal.timeout(this.#timeoutMs);
     const signal = input.signal === undefined ? timeout : AbortSignal.any([input.signal, timeout]);
     const started = performance.now();
@@ -823,9 +622,14 @@ export class VoiceProviders {
       });
       throw failure;
     }
-    let audio: Uint8Array;
+    let decoded: { audio: Uint8Array; contentType: string | null };
     try {
-      audio = await readBounded(response, MAX_TTS_AUDIO_BYTES);
+      decoded = await templateAudio({
+        response,
+        result: template.result,
+        fetch: this.#fetch,
+        signal,
+      });
     } catch (error) {
       if (error instanceof VoiceError) throw error;
       input.signal?.throwIfAborted();
@@ -834,7 +638,8 @@ export class VoiceProviders {
         'The provider stopped while sending audio.',
       );
     }
-    const mime = sniffAudio(audio, response.headers.get('content-type'));
+    const { audio } = decoded;
+    const mime = sniffAudio(audio, decoded.contentType);
     if (mime === undefined)
       throw new VoiceError('provider-bad-response', 'The provider did not return audio.');
     const latencyMs = Math.round(performance.now() - started);
@@ -863,31 +668,22 @@ export class VoiceProviders {
     if (language !== undefined && !LANGUAGE.test(language))
       throw new VoiceError('invalid-input', 'Language must be a code such as en or zh.');
     const key = await this.#key(stored);
-    if (asrPresetOf(stored.preset).wire === 'soniox')
+    const wire = asrPresetOf(stored.preset).wire;
+    if (wire === 'soniox')
       return this.#sonioxFile(stored, key, input.audio, language, input.signal);
-    const form = new FormData();
-    form.append(
-      'file',
-      new Blob([input.audio as Uint8Array<ArrayBuffer>], { type: mime }),
-      `speech.${audioExtension(mime)}`,
-    );
-    form.append('model', stored.model ?? 'whisper-1');
-    form.append('response_format', 'json');
-    if (language !== undefined) form.append('language', language.split('-')[0]!);
-    const script = chineseScript(language);
-    if (script !== undefined) form.append('prompt', script);
+    const { url, init } = asrHttpRequest(wire, {
+      stored,
+      key,
+      audio: input.audio,
+      mime,
+      language,
+    });
     const timeout = AbortSignal.timeout(this.#timeoutMs);
     const signal = input.signal === undefined ? timeout : AbortSignal.any([input.signal, timeout]);
     const started = performance.now();
     let response: Response;
     try {
-      response = await this.#fetch(`${stored.baseUrl}/audio/transcriptions`, {
-        method: 'POST',
-        headers: key === undefined ? {} : { Authorization: `Bearer ${key}` },
-        body: form,
-        signal,
-        redirect: 'error',
-      });
+      response = await this.#fetch(url, { ...init, signal, redirect: 'error' });
     } catch (error) {
       input.signal?.throwIfAborted();
       const code = timeout.aborted ? 'provider-timeout' : 'provider-unavailable';
@@ -914,10 +710,13 @@ export class VoiceProviders {
     } catch (error) {
       if (error instanceof VoiceError) throw error;
       input.signal?.throwIfAborted();
-      throw new VoiceError('provider-bad-response', 'The provider did not return a transcript.');
+      throw new VoiceError(
+        timeout.aborted ? 'provider-timeout' : 'provider-bad-response',
+        'The provider did not return a transcript.',
+      );
     }
-    const raw =
-      typeof body === 'object' && body !== null ? (body as Record<string, unknown>)['text'] : '';
+    const result = asrTemplate(wire, stored, language).result;
+    const raw = result.kind === 'text' ? templateResult(body, result.path) : undefined;
     if (typeof raw !== 'string')
       throw new VoiceError('provider-bad-response', 'The provider did not return a transcript.');
     const text = raw
@@ -1165,51 +964,4 @@ export class VoiceProviders {
       };
     }
   }
-}
-
-export function audioExtension(mime: string): string {
-  return (
-    {
-      'audio/mpeg': 'mp3',
-      'audio/wav': 'wav',
-      'audio/ogg': 'ogg',
-      'audio/flac': 'flac',
-    }[mime] ?? 'audio'
-  );
-}
-
-export function chineseScript(language: string | undefined): string | undefined {
-  if (language === undefined || !/^zh(?:$|-)/iu.test(language)) return undefined;
-  return /^zh-(?:tw|hk|mo|hant)$/iu.test(language)
-    ? '以下是普通話的句子，使用繁體中文。'
-    : '以下是普通话的句子，使用简体中文。';
-}
-
-export function wavFromPcm16(samples: Int16Array, sampleRate: number): Uint8Array {
-  const out = new Uint8Array(44 + samples.byteLength);
-  const view = new DataView(out.buffer);
-  const ascii = (offset: number, text: string) => {
-    for (let index = 0; index < text.length; index += 1)
-      out[offset + index] = text.charCodeAt(index);
-  };
-  ascii(0, 'RIFF');
-  view.setUint32(4, 36 + samples.byteLength, true);
-  ascii(8, 'WAVE');
-  ascii(12, 'fmt ');
-  view.setUint32(16, 16, true);
-  view.setUint16(20, 1, true);
-  view.setUint16(22, 1, true);
-  view.setUint32(24, sampleRate, true);
-  view.setUint32(28, sampleRate * 2, true);
-  view.setUint16(32, 2, true);
-  view.setUint16(34, 16, true);
-  ascii(36, 'data');
-  view.setUint32(40, samples.byteLength, true);
-  for (let index = 0; index < samples.length; index += 1)
-    view.setInt16(44 + index * 2, samples[index]!, true);
-  return out;
-}
-
-function silenceWav(sampleRate: number, milliseconds: number): Uint8Array {
-  return wavFromPcm16(new Int16Array(Math.round((sampleRate * milliseconds) / 1000)), sampleRate);
 }

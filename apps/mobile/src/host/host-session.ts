@@ -1,24 +1,35 @@
+import { installedAppVersion } from './app-version';
+import type { TeamResult } from '@botharness/host-protocol/team-invitation';
+import { identitySwitchRequired } from '@botharness/host-client/member-identity';
 import { hostStore, hostStoreAvailable } from './host-store';
-import type { AccountOwner } from './account-owner';
+import type { AccountOwner } from '@botharness/host-client/account-owner';
 import { removeAccountConnections } from './account-connections';
+import type { ConnectHost } from '@botharness/host-client/connect-account';
+import { followConnectHosts } from './connect-follow';
 import { sourceDrafts } from './native-source-drafts';
-import { use, useCallback, useMemo, useSyncExternalStore } from 'react';
+import { use, useMemo, useSyncExternalStore } from 'react';
+import { markMemberClient, refreshMemberPermissions } from './member-permissions';
 import { HostScope } from './host-scope';
-import { useFocusEffect } from 'expo-router';
 import { AppState, Platform } from 'react-native';
-
-import { createHostClient, type HostClient, type HostSnapshot } from './client';
-import { createInbox, type Inbox, type InboxSnapshot } from './inbox';
-import { createConversation, type Conversation, type ConversationSnapshot } from './conversation';
-import { createConversationPlayback, type ConversationPlayback } from './conversation-playback';
+import {
+  createHostClient,
+  type HostClient,
+  type HostSnapshot,
+} from '@botharness/host-client/client';
+import { createInbox, type Inbox, type InboxSnapshot } from '@botharness/host-client/inbox';
 import { useVisibleSnapshot } from './use-visible-snapshot';
 import { hostAvailabilitySource } from './host-availability';
-import { currentHost, selectHost, withHost, withoutHost, type SavedHosts } from './hosts';
+import {
+  currentHost,
+  selectHost,
+  withHost,
+  withoutHost,
+  type SavedHosts,
+} from '@botharness/host-client/hosts';
 import {
   catchUpHostConversations,
-  conversationCache,
-  conversationCacheWaitMs,
   forgetHostConversations,
+  clearHostConversations,
   pruneHostConversations,
   warmHostConversations,
 } from './native-conversations';
@@ -30,22 +41,46 @@ import { nativeCarrier } from './native-carrier';
 import { nativeNotifications } from './native-notifications';
 import { notificationAvatars } from './native-notification-avatars';
 import { avatarInputs } from './notification-avatars';
-import { revokePairing } from './pairing';
-import { createHostPush } from './push';
+import { revokePairing, type Unpairing } from '@botharness/host-client/pairing';
+import type { OwnerSignInOptions } from '@botharness/host-client/owner-sign-in';
+import {
+  signInWithPassword,
+  type PasswordSignInError,
+} from '@botharness/host-client/password-sign-in';
+import { createHostPush, type PushDelivery } from '@botharness/host-client/push';
 import { createPushSession, type PushStatus } from './push-session';
 import { notificationPreferences } from './native-notification-preferences';
 import { connectionMode } from './native-connection-mode';
 import { createDeviceAlerts } from './device-alerts';
 import { alertBanners } from './alert-banners';
+import { attentionFocus, dmChannel } from './attention-focus';
 import { createConnectionLifetime } from './connection-lifetime';
 import { connectionSummary } from './connection-summary';
 import { createQuietChannels } from './quiet-channels';
 import { loadSavedHosts, saveHosts, type SavedHost } from './saved-host';
 import { mobileTelemetry } from '../telemetry/native';
-import { createConnectionTelemetry } from '../telemetry/connection';
-import type { ConnectionTrigger } from '../telemetry/schema';
+import { createConnectionTelemetry } from '@botharness/host-client/telemetry/connection';
+import type { ConnectionTrigger } from '@botharness/host-client/telemetry/schema';
 import { forgetRecentChats } from '../ui/shell/recent-chats';
 import { locale, t } from '../ui/strings';
+import {
+  conversations,
+  clientHosts,
+  clientSelves,
+  liveKeys,
+  detachedSource,
+  type DmTarget,
+  prepareHostConversation,
+  dmChannelOf,
+} from './host-conversations';
+export {
+  type DmTarget,
+  useConversation,
+  useChannelConversation,
+  useConversationSnapshot,
+  useStreamPlayback,
+  useConversationTimelineSnapshot,
+} from './host-conversations';
 
 export interface HostSessionState {
   saved: SavedHost | null | undefined;
@@ -62,10 +97,27 @@ export interface ConnectedHost {
   attention: InboxSnapshot;
 }
 
-const sessions = new Map<string, { host: ConnectedHost; dispose(): void }>();
+const sessions = new Map<string, { host: ConnectedHost; revoked(): boolean; dispose(): void }>();
 const connectionLifetime = createConnectionLifetime(AppState.currentState === 'active');
+const callRetains = new Map<HostClient, number>();
+export function retainHostActivity(client: HostClient): () => void {
+  return connectionLifetime.retain(client, { untilForeground: true });
+}
+export function retainHostConnection(client: HostClient): () => void {
+  callRetains.set(client, (callRetains.get(client) ?? 0) + 1);
+  const release = connectionLifetime.retain(client);
+  let released = false;
+  return () => {
+    if (released) return;
+    released = true;
+    const left = (callRetains.get(client) ?? 1) - 1;
+    if (left > 0) callRetains.set(client, left);
+    else callRetains.delete(client);
+    release();
+  };
+}
 const feedListeners = new Set<() => void>();
-const visibleConversations = new Map<Conversation, { hostId: string; channelId: string }>();
+
 let feeds: readonly ConnectedHost[] = [];
 function publishFeeds(): void {
   feeds = [...sessions.values()].map(({ host }) => ({
@@ -77,6 +129,7 @@ function publishFeeds(): void {
   scheduleAlerts();
 }
 
+const localAlerts = connectionMode.supported || Platform.OS === 'ios';
 const deviceAlerts = createDeviceAlerts(connectionMode, {
   ready: notificationPreferences.ready,
   failed: () => connectionMode.reportAlertFailure(),
@@ -102,11 +155,11 @@ const deviceAlerts = createDeviceAlerts(connectionMode, {
           botName: (slug: string) =>
             host.snapshot.roster?.bots.find((bot) => bot.slug === slug)?.displayName,
           approvalText: t.localApprovalText,
+          untitledSession: t.hostSessions.untitled,
           ...(preferences ? { preferences } : {}),
           quietChannelIds: quietChannels.get(host.saved.hostId),
-          visibleChannelId: [...visibleConversations.values()].find(
-            (entry) => entry.hostId === host.saved.hostId,
-          )?.channelId,
+          focusedChannelIds: attentionFocus.channels(host.saved.hostId),
+          inAppOnly: deliveryModes.get(host.saved.hostId) === 'in-app',
           text: {
             approval: t.localApprovalText,
             question: t.localQuestionText,
@@ -118,21 +171,26 @@ const deviceAlerts = createDeviceAlerts(connectionMode, {
   },
 });
 function scheduleAlerts(): void {
-  if (!connectionMode.supported) return;
-  connectionMode.updateSummary(
-    connectionSummary(
-      feeds.map((host) => ({
-        hostId: host.saved.hostId,
-        enabled: connectionLifetime.backgroundAllowed(host.client),
-        snapshot: host.snapshot,
-        attention: host.attention,
-      })),
-    ),
-    locale,
-  );
+  if (!localAlerts) return;
+  if (connectionMode.supported)
+    connectionMode.updateSummary(
+      connectionSummary(
+        feeds.map((host) => ({
+          hostId: host.saved.hostId,
+          enabled: connectionLifetime.backgroundAllowed(host.client),
+          snapshot: host.snapshot,
+          attention: host.attention,
+        })),
+      ),
+      locale,
+    );
   deviceAlerts.refresh();
 }
-if (connectionMode.supported) notificationPreferences.subscribe(scheduleAlerts);
+if (localAlerts) notificationPreferences.subscribe(scheduleAlerts);
+attentionFocus.subscribe(() => {
+  alertBanners.discard((alert) => attentionFocus.covers(alert.data));
+  scheduleAlerts();
+});
 let previousMode = connectionMode.getSnapshot();
 connectionMode.subscribe(() => {
   const mode = connectionMode.getSnapshot();
@@ -143,7 +201,6 @@ connectionMode.subscribe(() => {
   scheduleAlerts();
 });
 
-const clientHosts = new WeakMap<HostClient, string>();
 const listeners = new Set<() => void>();
 const removalListeners = new Set<(host: SavedHost) => Promise<void>>();
 export function onHostRemoval(listener: (host: SavedHost) => Promise<void>): () => void {
@@ -152,10 +209,25 @@ export function onHostRemoval(listener: (host: SavedHost) => Promise<void>): () 
     removalListeners.delete(listener);
   };
 }
+const forgetHostDelivery = (hostId: string) => {
+  deliveryModes.delete(hostId);
+  deliveryRevisions.set(hostId, deliveryRevision(hostId) + 1);
+};
 const clearPresentations = async (host: SavedHost) => {
+  forgetHostDelivery(host.hostId);
   await deviceAlerts.forget(host.hostId);
   await Promise.allSettled([...removalListeners].map((listener) => listener(host)));
 };
+const deliveryModes = new Map<string, PushDelivery>();
+const deliveryRevisions = new Map<string, number>();
+const deliveryRevision = (hostId: string) => deliveryRevisions.get(hostId) ?? 0;
+export function setHostDelivery(hostId: string, delivery: PushDelivery, revision?: number): void {
+  if (revision !== undefined && revision !== deliveryRevision(hostId)) return;
+  if (revision === undefined) deliveryRevisions.set(hostId, deliveryRevision(hostId) + 1);
+  if (deliveryModes.get(hostId) === delivery) return;
+  deliveryModes.set(hostId, delivery);
+  scheduleAlerts();
+}
 export function setHostNotificationsEnabled(hostId: string, enabled: boolean): void {
   deviceAlerts.setHostEnabled(hostId, enabled);
   const client = sessions.get(hostId)?.host.client;
@@ -188,13 +260,24 @@ export const pushSession = createPushSession({
 function reflectInbox(hostId: string, inbox: Inbox): void {
   const snapshot = inbox.getSnapshot();
   if (snapshot.status !== 'ready') return;
-  if (connectionMode.supported && snapshot.notificationItems === undefined) return;
+  if (localAlerts && snapshot.notificationItems === undefined) return;
   const unresolved = new Set(
     (snapshot.notificationItems ?? snapshot.sections.action)
       .filter((item) => item.category === 'action')
       .map((item) => item.id),
   );
-  pushSession.reflect(hostId, unresolved, unresolved.size);
+  const pending =
+    snapshot.notificationItems === undefined
+      ? undefined
+      : new Set(snapshot.notificationItems.map((item) => item.id));
+  pushSession.reflect(hostId, unresolved, unresolved.size, pending);
+  if (pending !== undefined)
+    alertBanners.discard(
+      (alert) =>
+        alert.data.hostId === hostId &&
+        (alert.data.kind === 'channel-reply' || alert.data.kind === 'channel-mention') &&
+        !pending.has(alert.data.itemId),
+    );
 }
 
 connectionMode.onApproval(({ hostId, itemId }) => {
@@ -222,10 +305,41 @@ connectionMode.onApproval(({ hostId, itemId }) => {
     .catch(() => connectionMode.reportAlertFailure());
 });
 
+function saveRouteChoice(
+  hostId: string,
+  client: HostClient,
+  change: (host: SavedHost) => SavedHost,
+) {
+  return serialize(async () => {
+    const owns = () => sessions.get(hostId)?.host.client === client;
+    if (
+      !owns() ||
+      !(await commit(
+        {
+          ...stored,
+          hosts: stored.hosts.map((host) => (host.hostId === hostId ? change(host) : host)),
+        },
+        'switch',
+        owns,
+      ))
+    )
+      throw new Error('connection-host-changed');
+  });
+}
+
 function connect(saved: SavedHost, trigger: ConnectionTrigger) {
   deviceAlerts.paired(saved.hostId);
+  const appVersion = installedAppVersion();
   const client = createHostClient({
+    ...(appVersion === undefined ? {} : { appVersion }),
     ...saved,
+    onRoutePreferenceChanged: (routePreference) =>
+      saveRouteChoice(saved.hostId, client, (host) => {
+        const { routePreference: _previous, ...rest } = host;
+        return routePreference === undefined ? rest : { ...rest, routePreference };
+      }),
+    onRouteOrderChanged: (routeOrder) =>
+      saveRouteChoice(saved.hostId, client, (host) => ({ ...host, routeOrder })),
     onPurged: (placements) => {
       const fresh = purgeCaches.apply(saved.hostId, placements);
       if (fresh.length === 0) return;
@@ -251,8 +365,16 @@ function connect(saved: SavedHost, trigger: ConnectionTrigger) {
     telemetry: createConnectionTelemetry(mobileTelemetry, trigger),
   });
   clientHosts.set(client, saved.hostId);
+  if (saved.member !== undefined) {
+    clientSelves.set(client, saved.member.humanId);
+    markMemberClient(client);
+  }
   warmHostConversations(saved.hostId);
-  const inbox = createInbox(client, { notifications: connectionMode.supported });
+  const inbox = createInbox(client, {
+    source: 'all',
+    notifications: localAlerts,
+    activityUpdateHost: () => t.activityUpdateHost,
+  });
   const offInbox = inbox.subscribe(() => {
     reflectInbox(saved.hostId, inbox);
     publishFeeds();
@@ -260,12 +382,17 @@ function connect(saved: SavedHost, trigger: ConnectionTrigger) {
 
   let connected = false;
   let revoked = false;
+  let refused = false;
   let disposed = false;
   let avatars: string | undefined;
   let avatarRetryAt = Infinity;
   const disbanded = watchDisbandedGroups();
   const offConnection = client.subscribe(() => {
     const snapshot = client.getSnapshot();
+    if (snapshot.connection.status === 'refused' && !refused) {
+      refused = true;
+      if (sessions.get(saved.hostId)?.host.client === client) syncPreferenceHosts();
+    }
     if (snapshot.connection.status === 'refused' && deviceAlerts.includes(saved.hostId)) {
       connectionLifetime.refused(client);
       void clearPresentations(saved).catch(() => connectionMode.reportAlertFailure());
@@ -298,21 +425,24 @@ function connect(saved: SavedHost, trigger: ConnectionTrigger) {
     }
     const now = snapshot.connection.status === 'connected';
     if (now && !connected) {
-      if (connectionMode.supported)
-        void hostPush
-          .settings(saved)
-          .then((settings) => {
-            if (
-              sessions.get(saved.hostId)?.host.client === client &&
-              client.getSnapshot().connection.status !== 'refused'
-            ) {
-              quietChannels.set(saved.hostId, settings.quietChannelIds);
-              setHostNotificationsEnabled(saved.hostId, settings.enabled);
-            }
-          })
-          .catch(() => undefined);
-      void pushSession.retryFailed();
-      void notificationPreferences.retry().catch(() => undefined);
+      const revision = deliveryRevision(saved.hostId);
+      void hostPush
+        .settings(saved)
+        .then((settings) => {
+          if (
+            sessions.get(saved.hostId)?.host.client === client &&
+            client.getSnapshot().connection.status !== 'refused'
+          ) {
+            setHostDelivery(saved.hostId, settings.delivery, revision);
+            if (!localAlerts) return;
+            quietChannels.set(saved.hostId, settings.quietChannelIds);
+            setHostNotificationsEnabled(saved.hostId, settings.enabled);
+          }
+        })
+        .catch(() => undefined);
+      void refreshMemberPermissions(client).catch(() => undefined);
+      void pushSession.retryFailed(saved);
+      void notificationPreferences.retry(saved).catch(() => undefined);
       catchUpHostConversations(
         saved.hostId,
         (method, args) =>
@@ -339,6 +469,7 @@ function connect(saved: SavedHost, trigger: ConnectionTrigger) {
   });
   return {
     host: { saved, client, inbox, snapshot: client.getSnapshot(), attention: inbox.getSnapshot() },
+    revoked: () => revoked,
     dispose() {
       disposed = true;
       offInbox();
@@ -352,28 +483,44 @@ function connect(saved: SavedHost, trigger: ConnectionTrigger) {
   };
 }
 
+function syncPreferenceHosts(): void {
+  const hosts = stored.hosts.filter(
+    (host) => sessions.get(host.hostId)?.host.client.getSnapshot().connection.status !== 'refused',
+  );
+  void notificationPreferences.sync(hosts).catch(() => undefined);
+}
+
+function revokedHost(saved: SavedHost): boolean {
+  return sessions.get(saved.hostId)?.revoked() === true;
+}
+
 function adopt(next: SavedHosts, trigger: ConnectionTrigger = 'open'): void {
   const previous = state.saved;
   mobileTelemetry.foreground(AppState.currentState === 'active', next.hosts.length);
   notificationPreferences.setForeground(AppState.currentState === 'active');
   stored = next;
-  void notificationPreferences.sync(next.hosts).catch(() => undefined);
   for (const [id, session] of sessions) {
     const saved = next.hosts.find((host) => host.hostId === id);
     if (
       !saved ||
+      saved.member?.mustChangePassword ||
       saved.credential !== session.host.saved.credential ||
       JSON.stringify(saved.encryption) !== JSON.stringify(session.host.saved.encryption)
     ) {
       sessions.delete(id);
       session.dispose();
+      if (saved?.credential !== session.host.saved.credential) forgetHostDelivery(id);
     }
   }
   for (const saved of next.hosts) {
+    if (saved.member?.mustChangePassword) continue;
     const existing = sessions.get(saved.hostId);
     if (existing) {
       existing.host.saved = saved;
-      existing.host.client.updateRoutes?.(saved.routes);
+      existing.host.client.updateRoutes?.(saved.routes, undefined, {
+        routePreference: saved.routePreference,
+        routeOrder: saved.routeOrder,
+      });
       continue;
     }
     const session = connect(saved, trigger);
@@ -381,6 +528,7 @@ function adopt(next: SavedHosts, trigger: ConnectionTrigger = 'open'): void {
     if (connectionMode.supported) connectionLifetime.add(session.host.client);
     else session.host.client.start();
   }
+  syncPreferenceHosts();
   connectionLifetime.backgroundRunning(connectionMode.getSnapshot().running);
   const saved = currentHost(next) ?? null;
   const selected = saved ? sessions.get(saved.hostId)?.host : undefined;
@@ -421,6 +569,16 @@ const restoreHosts = (hosts: SavedHosts) => {
 };
 const hostsReady = loadSavedHosts().then(restoreHosts, () => adopt({ hosts: [] }));
 
+if (Platform.OS !== 'web') {
+  void import('expo-network')
+    .then(({ addNetworkStateListener }) => {
+      addNetworkStateListener(() => {
+        for (const { host } of sessions.values()) host.client.networkChanged?.();
+      });
+    })
+    .catch(() => undefined);
+}
+
 AppState.addEventListener('change', (next) => {
   if (next === 'active') deviceAlerts.invalidate();
   else alertBanners.clear();
@@ -434,7 +592,9 @@ AppState.addEventListener('change', (next) => {
   pushSession.reflectAgain();
   void pushSession.refreshPermission();
   for (const { host } of sessions.values()) {
-    host.client.retryNow('resume');
+    host.client.retryNow('resume', {
+      preserveConnected: callRetains.has(host.client),
+    });
     if (host.client.getSnapshot().connection.status === 'connected') void host.inbox.refresh();
   }
 });
@@ -463,6 +623,7 @@ export const hostSession = {
       const replacement = {
         ...host,
         ...(previous.accountOwner ? { accountOwner: previous.accountOwner } : {}),
+        ...(previous.connectHost ? { connectHost: previous.connectHost } : {}),
       };
       await commit({
         ...stored,
@@ -472,13 +633,43 @@ export const hostSession = {
       void revokePairing({ host: previous, carrier: nativeCarrier() });
     });
   },
-  async updateRoutes(hostId: string, credential: string, routes: string[]): Promise<void> {
+  async followConnectHosts(listed: readonly ConnectHost[]): Promise<void> {
+    return serialize(async () => {
+      const follows = followConnectHosts(stored.hosts, listed);
+      if (follows.length === 0) return;
+      await commit({
+        ...stored,
+        hosts: stored.hosts.map((host) => {
+          const follow = follows.find(
+            (entry) => entry.hostId === host.hostId && entry.credential === host.credential,
+          );
+          return follow
+            ? { ...host, connectHost: follow.connectHost, routes: follow.routes }
+            : host;
+        }),
+      });
+      void pushSession.sync(stored.hosts);
+    });
+  },
+  async updateRoutes(
+    hostId: string,
+    credential: string,
+    routes: string[],
+    privateRelay?: NonNullable<SavedHost['encryption']>['privateRelay'],
+  ): Promise<void> {
     return serialize(async () => {
       const existing = stored.hosts.find((host) => host.hostId === hostId);
       if (!existing || existing.credential !== credential) throw new Error('pairing-changed');
+      if (privateRelay && !existing.encryption) throw new Error('pairing-changed');
       await commit({
         ...stored,
-        hosts: stored.hosts.map((host) => (host.hostId === hostId ? { ...host, routes } : host)),
+        hosts: stored.hosts.map((host) =>
+          host.hostId !== hostId
+            ? host
+            : privateRelay && host.encryption
+              ? { ...host, routes, encryption: { ...host.encryption, privateRelay } }
+              : { ...host, routes },
+        ),
       });
       void pushSession.sync(stored.hosts);
     });
@@ -492,13 +683,117 @@ export const hostSession = {
     feeds.find((host) => host.saved.hostId === hostId),
   getSelectionRevision: (): number => selectionIntent,
   getSourceChangeRevision: (): number => sourceChangeRevision,
-  async pair(host: SavedHost): Promise<void> {
+  async signInPassword(
+    input: Pick<OwnerSignInOptions, 'route' | 'username' | 'password' | 'deviceName'> & {
+      signal: AbortSignal;
+    },
+  ): Promise<
+    TeamResult<SavedHost & { role: 'owner' | 'member' }, PasswordSignInError | 'storage-failed'>
+  > {
+    let previous: SavedHost[];
+    try {
+      previous = await serialize(async () => stored.hosts);
+    } catch {
+      return { ok: false, code: 'storage-failed' };
+    }
+    const carrier = nativeCarrier();
+    const signed = await signInWithPassword({
+      ...input,
+      carrier,
+      previous: (id, route) =>
+        previous.find((host) => host.routes.includes(route)) ??
+        previous.find((host) => host.hostId === id),
+      allowExisting: (saved) => saved.member !== undefined || revokedHost(saved),
+    });
+    if (!signed.ok || signed.value.role === 'member') return signed;
+
+    const { role: _role, ...host } = signed.value;
+    let saved = false;
+    try {
+      return await serialize(async () => {
+        if (input.signal.aborted) return { ok: false, code: 'request-cancelled' };
+        if (
+          stored.hosts.some((item) =>
+            item.hostId === host.hostId
+              ? !revokedHost(item) || identitySwitchRequired(item, host)
+              : item.routes.includes(input.route),
+          )
+        )
+          return { ok: false, code: 'already-paired' };
+        const intent = ++selectionIntent;
+        sourceChangeRevision++;
+        const current = () => !input.signal.aborted && intent === selectionIntent;
+        saved = await commit(withHost(stored, host), 'pair', current);
+        if (!saved) return { ok: false, code: 'request-cancelled' };
+        void pushSession.enable(stored.hosts);
+        return signed;
+      });
+    } catch {
+      return { ok: false, code: 'storage-failed' };
+    } finally {
+      if (!saved) void revokePairing({ host, carrier }).catch(() => undefined);
+    }
+  },
+  async pair(host: SavedHost, options: { confirmedIdentitySwitch?: boolean } = {}): Promise<void> {
     selectionIntent++;
     if (state.saved?.hostId !== host.hostId) sourceChangeRevision++;
     return serialize(async () => {
-      await commit(withHost(stored, host), 'pair');
+      const next = withHost(stored, host, options.confirmedIdentitySwitch === true);
+      const previous = stored.hosts.find((item) => item.hostId === host.hostId);
+      if (identitySwitchRequired(previous, host) && previous) {
+        const session = sessions.get(host.hostId);
+        sessions.delete(host.hostId);
+        session?.dispose();
+        await clearPresentations(previous);
+        try {
+          await sourceDrafts.ready;
+          await sourceDrafts.removePersistedWhere((key) => {
+            try {
+              const parts = JSON.parse(key);
+              return parts[0] === 'computer' && parts[1] === host.hostId;
+            } catch {
+              return false;
+            }
+          });
+          await clearHostConversations(host.hostId);
+          purgeCaches.forgetHost(host.hostId);
+          await forgetRecentChats(host.hostId);
+          await conversationFilter.clearPersisted(computerEnvironmentKey(host.hostId));
+        } catch (error) {
+          adopt(stored);
+          throw error;
+        }
+      }
+      try {
+        await commit(next, 'pair');
+      } catch (error) {
+        adopt(stored);
+        throw error;
+      }
+      if (
+        previous &&
+        identitySwitchRequired(previous, host) &&
+        previous.credential !== host.credential
+      )
+        void revokePairing({ host: previous, carrier: nativeCarrier() }).catch(() => undefined);
       void pushSession.enable(stored.hosts);
     });
+  },
+  async pairMember(
+    host: SavedHost,
+    options: { confirmedIdentitySwitch?: boolean } = {},
+  ): Promise<TeamResult<SavedHost>> {
+    if (!host.member) return { ok: false, code: 'credentials-invalid' };
+    try {
+      await hostSession.pair(host, options);
+      return { ok: true, value: host };
+    } catch (error) {
+      const code = error instanceof Error ? error.message : '';
+      if (code === 'identity-switch-required') return { ok: false, code };
+      if (code === 'fingerprint-mismatch' || code === 'host-key-mismatch')
+        return { ok: false, code: 'fingerprint-mismatch' };
+      return { ok: false, code: 'storage-failed' };
+    }
   },
   async switchTo(hostId: string, current: () => boolean = () => true): Promise<boolean> {
     const intent = ++selectionIntent;
@@ -545,7 +840,7 @@ export const hostSession = {
   },
   async unpair(
     hostId?: string,
-  ): Promise<{ current: boolean; revoked: Promise<boolean> } | undefined> {
+  ): Promise<{ current: boolean; outcome: Promise<Unpairing> } | undefined> {
     selectionIntent++;
     return serialize(async () => {
       const host =
@@ -572,11 +867,10 @@ export const hostSession = {
         if (conversationFilter.getSnapshot() === computerEnvironmentKey(host.hostId))
           conversationFilter.set('all');
       });
-      const revoked = pushSession
+      const outcome = pushSession
         .forget(host)
-        .then(() => revokePairing({ host, carrier: nativeCarrier() }))
-        .then((result) => result === 'revoked');
-      return { current, revoked };
+        .then(() => revokePairing({ host, carrier: nativeCarrier() }));
+      return { current, outcome };
     });
   },
 };
@@ -647,9 +941,6 @@ export function useQuietChannels(hostId: string | undefined): readonly string[] 
   return useSyncExternalStore(quietChannels.subscribe, () => quietChannels.get(hostId));
 }
 
-const detached: HostSnapshot = { connection: { status: 'stopped', route: '' } };
-const detachedSource = { getSnapshot: () => detached, subscribe: () => () => {} };
-
 export function useHostSnapshot(client: HostClient | undefined, visible = true): HostSnapshot {
   return useVisibleSnapshot(client ?? detachedSource, visible);
 }
@@ -661,33 +952,9 @@ export function useInbox(inbox: Inbox | undefined, visible = true): InboxSnapsho
   return useVisibleSnapshot(inbox ?? idleSource, visible);
 }
 
-export interface DmTarget {
-  slug: string;
-  displayName?: string;
-  dmChannelId?: string;
-}
-
-const conversations = new WeakMap<HostClient, Map<string, Conversation>>();
-
-function liveKeys(client: HostClient, hostId: string): string[] {
-  return [...(conversations.get(client)?.keys() ?? [])].map((key) =>
-    JSON.stringify(['computer', hostId, key]),
-  );
-}
-
 export function liveConversationKeys(hostId: string): string[] {
   const client = sessions.get(hostId)?.host.client;
   return client === undefined ? [] : liveKeys(client, hostId);
-}
-const preparedConversations = new WeakMap<
-  HostClient,
-  { conversation: Conversation; release(): void }
->();
-
-function releasePreparedConversation(client: HostClient, conversation?: Conversation): void {
-  const prepared = preparedConversations.get(client);
-  if (prepared && (conversation === undefined || prepared.conversation === conversation))
-    prepared.release();
 }
 
 export function prepareConversation(
@@ -696,229 +963,13 @@ export function prepareConversation(
   target: { channelId: string; bot?: DmTarget },
 ): void {
   if (sessions.get(hostId)?.host.client !== client) return;
-  const roster = client.getSnapshot().roster;
-  const { channelId, bot } = target;
-  const available = bot
-    ? roster?.bots.some((entry) => entry.slug === bot.slug && entry.dmChannelId === channelId)
-    : roster?.channels.some((entry) => entry.id === channelId) ||
-      roster?.activityChannels?.some((entry) => entry.id === channelId);
-  if (!available) return;
-  releasePreparedConversation(client);
-  const conversation = conversationFor(
-    client,
-    bot?.slug ?? `channel:${channelId}`,
-    bot
-      ? {
-          botSlug: bot.slug,
-          ...(bot.displayName === undefined ? {} : { displayName: bot.displayName }),
-          channelId,
-        }
-      : { channelId, cacheKey: `channel:${channelId}` },
-  );
-  const off = conversation.subscribe(() => {});
-  const release = () => {
-    if (preparedConversations.get(client)?.release !== release) return;
-    preparedConversations.delete(client);
-    clearTimeout(timeout);
-    off();
-  };
-  const timeout = setTimeout(release, 2_000);
-  preparedConversations.set(client, { conversation, release });
+  prepareHostConversation(client, target);
 }
 
-function conversationFor(
-  client: HostClient,
-  key: string,
-  options: Omit<Parameters<typeof createConversation>[0], 'host' | 'cache'>,
-): Conversation {
-  let byKey = conversations.get(client);
-  if (byKey === undefined) {
-    byKey = new Map();
-    conversations.set(client, byKey);
-  }
-  const existing = byKey.get(key);
-  if (existing !== undefined) return existing;
-  const cacheWaitMs = conversationCacheWaitMs();
-  const cacheWait = cacheWaitMs === undefined ? {} : { cacheWaitMs };
-  const inner = createConversation({
-    host: client,
-    ...options,
-    cache: conversationCache(),
-    ...cacheWait,
-    cacheKey: JSON.stringify(['computer', clientHosts.get(client), key]),
-    telemetry: { send: () => mobileTelemetry.send(options.botSlug === undefined ? 'group' : 'dm') },
+export function focusCall(hostId: string, slug: string): () => void {
+  const client = sessions.get(hostId)?.host.client;
+  return attentionFocus.hold({
+    hostId,
+    channelId: (client && dmChannelOf(client, slug)) ?? dmChannel(slug),
   });
-  let watchers = 0;
-  let idle: ReturnType<typeof setTimeout> | undefined;
-  let offRetained: (() => void) | undefined;
-  const reconcileIdle = () => {
-    if (watchers > 0) return;
-    const outgoing = inner
-      .getSnapshot()
-      .messages.filter((message) => message.author === 'human' && message.revision === undefined);
-    if (outgoing.length > 0) {
-      if (outgoing.every((message) => message.delivery === 'failed')) inner.stop();
-      return;
-    }
-    offRetained?.();
-    offRetained = undefined;
-    inner.stop();
-    if (byKey.get(key) === conversation) byKey.delete(key);
-  };
-  const conversation: Conversation = {
-    ...inner,
-    setForeground(active) {
-      inner.setForeground?.(active);
-      const hostId = clientHosts.get(client);
-      if (active && hostId && options.channelId)
-        visibleConversations.set(conversation, { hostId, channelId: options.channelId });
-      else visibleConversations.delete(conversation);
-      scheduleAlerts();
-    },
-    stop() {
-      visibleConversations.delete(conversation);
-      releasePreparedConversation(client, conversation);
-      clearTimeout(idle);
-      offRetained?.();
-      offRetained = undefined;
-      inner.stop();
-      if (byKey.get(key) === conversation) byKey.delete(key);
-    },
-    subscribe(listener) {
-      watchers += 1;
-      clearTimeout(idle);
-      offRetained?.();
-      offRetained = undefined;
-      inner.start();
-      const off = inner.subscribe(listener);
-      releasePreparedConversation(client, conversation);
-      return () => {
-        off();
-        watchers -= 1;
-        if (watchers > 0) return;
-        idle = setTimeout(() => {
-          if (watchers > 0) return;
-          offRetained = inner.subscribe(reconcileIdle);
-          reconcileIdle();
-        }, 0);
-      };
-    },
-  };
-  byKey.set(key, conversation);
-  return conversation;
-}
-
-export function useConversation(
-  client: HostClient | undefined,
-  bot: DmTarget | undefined,
-): Conversation | undefined {
-  const slug = bot?.slug;
-  return useMemo(
-    () =>
-      client === undefined || bot === undefined
-        ? undefined
-        : conversationFor(client, bot.slug, {
-            botSlug: bot.slug,
-            ...(bot.displayName === undefined ? {} : { displayName: bot.displayName }),
-            ...(bot.dmChannelId === undefined ? {} : { channelId: bot.dmChannelId }),
-          }),
-    [client, slug],
-  );
-}
-
-export function useChannelConversation(
-  client: HostClient | undefined,
-  channelId: string | undefined,
-): Conversation | undefined {
-  const source = channelId === undefined ? detachedSource : (client ?? detachedSource);
-  const available = useSyncExternalStore(
-    source.subscribe,
-    useCallback(() => {
-      const roster = source.getSnapshot().roster;
-      return (
-        roster === undefined ||
-        roster.channels.some((channel) => channel.id === channelId) ||
-        roster.activityChannels?.some((channel) => channel.id === channelId) === true
-      );
-    }, [source, channelId]),
-  );
-  return useMemo(
-    () =>
-      client === undefined || channelId === undefined || !available
-        ? undefined
-        : conversationFor(client, `channel:${channelId}`, {
-            channelId,
-            cacheKey: `channel:${channelId}`,
-          }),
-    [client, channelId, available],
-  );
-}
-
-const closed: ConversationSnapshot = {
-  status: 'opening',
-  messages: [],
-  drafts: [],
-  hasOlder: false,
-  loadingOlder: false,
-  fromCache: false,
-};
-
-function useConversationForeground(
-  conversation: Conversation | undefined,
-  playback?: ConversationPlayback,
-  visible = true,
-) {
-  useFocusEffect(
-    useCallback(() => {
-      if (!visible) return;
-      const foreground = (active: boolean) => {
-        conversation?.setForeground?.(active);
-        playback?.setActive(active);
-      };
-      foreground(AppState.currentState === 'active');
-      const subscription = AppState.addEventListener('change', (next) =>
-        foreground(next === 'active'),
-      );
-      return () => {
-        subscription.remove();
-        foreground(false);
-      };
-    }, [conversation, playback, visible]),
-  );
-}
-
-export function useConversationSnapshot(conversation: Conversation | undefined) {
-  useConversationForeground(conversation);
-  return useSyncExternalStore(
-    useCallback(
-      (listener: () => void) => conversation?.subscribe(listener) ?? (() => {}),
-      [conversation],
-    ),
-    () => conversation?.getSnapshot() ?? closed,
-  );
-}
-
-export function useStreamPlayback(conversation: Conversation | undefined, enabled: boolean) {
-  return useMemo(
-    () =>
-      conversation === undefined || !enabled ? undefined : createConversationPlayback(conversation),
-    [conversation, enabled],
-  );
-}
-
-export function useConversationTimelineSnapshot(
-  conversation: Conversation | undefined,
-  playback?: ConversationPlayback,
-  visible = true,
-) {
-  useConversationForeground(conversation, playback, visible);
-  const source = useMemo(
-    () => ({
-      subscribe: (listener: () => void) =>
-        (playback ?? conversation)?.subscribe(listener) ?? (() => {}),
-      getSnapshot: () => conversation?.getTimelineSnapshot() ?? closed,
-    }),
-    [conversation, playback],
-  );
-  return useVisibleSnapshot(source, visible, true);
 }

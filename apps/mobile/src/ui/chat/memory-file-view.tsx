@@ -2,10 +2,10 @@ import { useCallback, useMemo, useRef, type ReactNode } from 'react';
 import { Lexer } from 'marked';
 import { FlatList, View, type ViewInstance } from 'react-native';
 
-import type { HostClient } from '../../host/client';
+import type { HostClient } from '@botharness/host-client/client';
 import type { MemoryPreviewIO } from '../../host/memory-preview';
 import type { PinnedRole } from '../../host/bot-profile';
-import type { MemoryFile } from '../../host/wire';
+import type { MemoryFile } from '@botharness/host-protocol/wire';
 import { useDesignTheme } from '../design/theme';
 import { space } from '../design/tokens';
 import { Text } from '../primitives/text';
@@ -54,7 +54,9 @@ export function MemoryFileView({
     state.status !== 'ready' ? (
       <Status state={state} onRetry={read} />
     ) : file === undefined ? (
-      <Text tone="muted">{t.memoryMissing}</Text>
+      <Text variant="support" tone="muted">
+        {t.memoryMissing}
+      </Text>
     ) : file.image && preview ? (
       <MemoryPreviewImage
         key={`${file.path}:${file.image.source}:${file.image.revision}`}
@@ -63,11 +65,17 @@ export function MemoryFileView({
         onRefresh={read}
       />
     ) : rendered && preview && markdown ? null : markdown && markdown.status !== 'ready' ? (
-      <Text tone="muted">{t.memoryImageError(`memory-image-${markdown.status}`)}</Text>
+      <Text variant="support" tone="muted">
+        {t.memoryImageError(`memory-image-${markdown.status}`)}
+      </Text>
     ) : file.binary === true ? (
-      <Text tone="muted">{t.memoryBinary}</Text>
+      <Text variant="support" tone="muted">
+        {t.memoryBinary}
+      </Text>
     ) : file.body.trim() === '' ? (
-      <Text tone="muted">{t.memoryEmptyFile}</Text>
+      <Text variant="support" tone="muted">
+        {t.memoryEmptyFile}
+      </Text>
     ) : (
       <Text selectable>{file.body}</Text>
     );
@@ -98,7 +106,13 @@ export function MemoryFileView({
             )
           }
           ListEmptyComponent={
-            content === null ? <Text tone="muted">{t.memoryEmptyFile}</Text> : content
+            content === null ? (
+              <Text variant="support" tone="muted">
+                {t.memoryEmptyFile}
+              </Text>
+            ) : (
+              content
+            )
           }
           renderItem={({ item, index }) =>
             preview && markdown ? (

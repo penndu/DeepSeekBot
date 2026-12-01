@@ -1,3 +1,6 @@
+import { isPublicSkillRead } from './skill-routes.js';
+import { AVATAR_RANKING_ROUTE, AVATAR_ROUTE, AVATAR_TAGS_PATH } from './avatars.js';
+
 export const PUBLIC_ORIGINS: readonly string[] = [
   'https://tobs.app',
   'https://deepseekbot.app',
@@ -15,13 +18,17 @@ export const PREFLIGHT_MAX_AGE_SECONDS = 86_400;
 export function isPublicRead(pathname: string): boolean {
   return (
     pathname === '/v1/bots' ||
+    AVATAR_ROUTE.test(pathname) ||
+    AVATAR_RANKING_ROUTE.test(pathname) ||
+    pathname === AVATAR_TAGS_PATH ||
     pathname === '/v1/topics' ||
     /^\/v1\/sections\/[^/]+$/u.test(pathname) ||
     pathname === '/v1/digests' ||
     /^\/v1\/digests\/[^/]+$/u.test(pathname) ||
     /^\/v1\/bots\/[^/]+$/u.test(pathname) ||
     /^\/v1\/bots\/[^/]+\/(files|view)\/.+$/u.test(pathname) ||
-    /^\/v1\/authors\/[^/]+\/avatar\/[^/]+$/u.test(pathname)
+    /^\/v1\/authors\/[^/]+\/avatar\/[^/]+$/u.test(pathname) ||
+    isPublicSkillRead(pathname)
   );
 }
 
@@ -44,11 +51,12 @@ export function preflight(request: Request): Response {
   return new Response(null, { status: 204, headers });
 }
 
-export function publicResponse(request: Request, response: Response): Response {
+export function publicResponse(
+  request: Request,
+  response: Response,
+  cacheControl = PUBLIC_CACHE_CONTROL,
+): Response {
   grant(request, response.headers);
-  response.headers.set(
-    'cache-control',
-    response.status === 200 ? PUBLIC_CACHE_CONTROL : 'no-store',
-  );
+  response.headers.set('cache-control', response.status === 200 ? cacheControl : 'no-store');
   return response;
 }

@@ -1,20 +1,25 @@
-import { encryptedCarrier } from '../../../apps/mobile/src/host/encrypted-carrier.js';
+import { encryptedCarrier } from '@botharness/host-client/encrypted-carrier';
 import { createServer } from 'node:http';
 import { randomBytes } from 'node:crypto';
 import type { AddressInfo } from 'node:net';
-import { WebSocket, WebSocketServer } from 'ws';
+import { WebSocket } from 'ws';
 import { expect, it, vi } from 'vitest';
 import type {
   LocalVideoBinding,
   LocalVideoState,
 } from '../../computer/src/local-video-contract.js';
-import { createEncryptedGateway } from '../src/devices/encrypted-gateway.js';
-import { ConnectChannel } from '../src/devices/noise/channel.js';
-import { noisePublicKey } from '../src/devices/noise/xk.js';
+import {
+  createEncryptedGateway,
+  type CallChannelDiagnostic,
+} from '../src/devices/encrypted-gateway.js';
+import { ConnectChannel } from '@botharness/host-protocol/noise/channel';
+import { noisePublicKey } from '@botharness/host-protocol/noise/xk';
 import { createDevicePairing } from '../src/devices/pairing.js';
 import { attachOperationalModule, mountOperationalDatabase } from '../src/database/owner.js';
 import { BOT_HARNESS_SCHEMA_PLAN } from '../src/database/schema-plan.js';
+import { endpointFixture, endpointRequest } from './connect-encrypted-fixtures.js';
 import { createTempRoot, trackTestOwner } from './helpers.js';
+import { requestListener, upgradeListener } from './async-listener.js';
 
 it.each(['connect', 'lan'] as const)(
   '%s admits only the approved Noise key, forwards private RPC and push settings, and closes on device revocation',
@@ -39,24 +44,28 @@ it.each(['connect', 'lan'] as const)(
     const paired = pairing.redeem({ offer: offer.offer, publicKey });
     if (!paired.ok) throw new Error('pairing failed');
     const observed: string[] = [];
-    const server = createServer(async (request, response) => {
-      expect(request.headers.authorization).toBe(`Device ${paired.credential}`);
-      if (request.url === '/botharness-device/push') {
-        response.setHeader('content-type', 'application/json');
-        response.end(
-          JSON.stringify({
-            registered: false,
-            enabled: false,
-            preferences: { approval: true, question: true, 'private-input': true, reply: true },
-            quietChannelIds: [],
-          }),
-        );
-        return;
-      }
-      let body = '';
-      for await (const chunk of request) body += String(chunk);
-      response.end(body);
-    });
+    const appVersions: (string | string[] | undefined)[] = [];
+    const server = createServer(
+      requestListener(async (request, response) => {
+        expect(request.headers.authorization).toBe(`Device ${paired.credential}`);
+        appVersions.push(request.headers['x-tobs-app-version']);
+        if (request.url === '/botharness-device/push') {
+          response.setHeader('content-type', 'application/json');
+          response.end(
+            JSON.stringify({
+              registered: false,
+              enabled: false,
+              preferences: { approval: true, question: true, 'private-input': true, reply: true },
+              quietChannelIds: [],
+            }),
+          );
+          return;
+        }
+        let body = '';
+        for await (const chunk of request) body += String(chunk);
+        response.end(body);
+      }),
+    );
     await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
     const port = (server.address() as AddressInfo).port;
     const gateway = createEncryptedGateway({
@@ -65,7 +74,7 @@ it.each(['connect', 'lan'] as const)(
       key: async () => Uint8Array.from(hostKey),
       port: () => port,
     });
-    server.on('upgrade', (req, socket, head) => gateway.upgrade(req, socket, head));
+    server.on('upgrade', upgradeListener(gateway));
     const channel = new ConnectChannel({
       route,
       role: 'initiator',
@@ -112,6 +121,7 @@ it.each(['connect', 'lan'] as const)(
           method: 'POST',
           path: '/botharness-device/api/botharness/privateInputSubmit',
           body: sentinel,
+          appVersion: '1.7.0',
         }),
       )) {
         observed.push(frame);
@@ -120,6 +130,7 @@ it.each(['connect', 'lan'] as const)(
       const answer = await wait();
       expect(Buffer.from(String(answer.body), 'base64').toString()).toBe(sentinel);
       expect(observed.join('')).not.toContain(sentinel);
+      expect(appVersions.at(-1)).toBe('1.7.0');
       const carrier = encryptedCarrier({
         hostId: pairing.host().id,
         credential: paired.credential,
@@ -156,11 +167,15 @@ it.each(['connect', 'lan'] as const)(
           {
             method: 'POST',
             body: sentinel,
-            headers: { authorization: `Device ${paired.credential}` },
+            headers: {
+              authorization: `Device ${paired.credential}`,
+              'x-tobs-app-version': '1.7.1',
+            },
             signal: new AbortController().signal,
           },
         );
         expect(await response.text()).toBe(sentinel);
+        expect(appVersions.at(-1)).toBe('1.7.1');
         const activity = await carrier.request(`${origin}/botharness-device/activity/register`, {
           method: 'POST',
           body: 'private-activity-token',
@@ -195,117 +210,6 @@ it.each(['connect', 'lan'] as const)(
   },
 );
 
-async function endpointFixture(
-  options: Pick<Parameters<typeof createEncryptedGateway>[0], 'route' | 'localVideo'> = {},
-) {
-  const owner = trackTestOwner(
-    mountOperationalDatabase({
-      dshHome: createTempRoot('noise-endpoint-'),
-      schemaPlan: BOT_HARNESS_SCHEMA_PLAN,
-    }),
-  );
-  const pairing = createDevicePairing({
-    database: attachOperationalModule(owner, 'device-pairing'),
-    hostName: 'Host',
-  });
-  const hostKey = randomBytes(32),
-    deviceKey = randomBytes(32);
-  const publicKey = Buffer.from(noisePublicKey(deviceKey)).toString('hex');
-  const offer = pairing.createOffer();
-  pairing.requestKey({ offer: offer.offer, publicKey });
-  pairing.approveKey(offer.receipt, publicKey);
-  const paired = pairing.redeem({ offer: offer.offer, publicKey });
-  if (!paired.ok) throw new Error('pairing failed');
-  const effects: string[] = [];
-  const server = createServer(async (request, response) => {
-    let body = '';
-    for await (const chunk of request) body += String(chunk);
-    effects.push(body);
-    if (!body.startsWith('hold-')) response.end(body);
-  });
-  await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
-  const port = (server.address() as AddressInfo).port;
-  const gateway = createEncryptedGateway({
-    ...options,
-    pairing,
-    key: async () => Uint8Array.from(hostKey),
-    port: () => port,
-  });
-  const streams = new WebSocketServer({ noServer: true });
-  server.on('upgrade', (req, socket, head) => {
-    if (req.url === '/botharness-device/api/remote.mux') {
-      streams.handleUpgrade(req, socket, head, (peer) => {
-        peer.on('message', (data) => peer.send(data.toString()));
-      });
-    } else void gateway.upgrade(req, socket, head);
-  });
-  const peers: { socket: WebSocket; channel: ConnectChannel }[] = [];
-  const connect = async (key = deviceKey) => {
-    const channel = new ConnectChannel({
-      route: options.route ?? 'connect',
-      role: 'initiator',
-      hostId: pairing.host().id,
-      staticKey: key,
-      ephemeralKey: randomBytes(32),
-      hostKey: noisePublicKey(hostKey),
-    });
-    const socket = new WebSocket(`ws://127.0.0.1:${port}/botharness-device/channel`);
-    peers.push({ socket, channel });
-    const answers: Record<string, unknown>[] = [];
-    const waiters: ((value: Record<string, unknown>) => void)[] = [];
-    const closed = new Promise<void>((resolve) => socket.once('close', () => resolve()));
-    const frames = (value: unknown) => channel.send(JSON.stringify(value));
-    const send = (value: unknown) => {
-      for (const wire of frames(value)) socket.send(wire);
-    };
-    socket.on('message', (data) => {
-      const result = channel.receive(data.toString());
-      if (result.reply) socket.send(result.reply);
-      if (result.ready) send({ type: 'admit', credential: paired.credential });
-      if (result.message) {
-        const value = JSON.parse(result.message) as Record<string, unknown>;
-        const waiter = waiters.shift();
-        if (waiter) waiter(value);
-        else answers.push(value);
-      }
-    });
-    await new Promise<void>((resolve, reject) => {
-      socket.once('open', resolve);
-      socket.once('error', reject);
-    });
-    socket.send(channel.start());
-    const next = () =>
-      answers.length
-        ? Promise.resolve(answers.shift()!)
-        : new Promise<Record<string, unknown>>((resolve) => waiters.push(resolve));
-    return { socket, channel, frames, send, next, closed };
-  };
-  return {
-    effects,
-    connect,
-    pairing,
-    deviceId: paired.device.id,
-    async close() {
-      for (const { socket, channel } of peers) {
-        socket.terminate();
-        channel.close();
-      }
-      gateway.close();
-      for (const peer of streams.clients) peer.terminate();
-      streams.close();
-      await new Promise<void>((resolve) => server.close(() => resolve()));
-    },
-  };
-}
-
-const endpointRequest = (id: string) => ({
-  type: 'request',
-  id,
-  method: 'POST',
-  path: '/botharness-device/api/botharness/privateInputSubmit',
-  body: `effect-${id}`,
-});
-
 const videoRequest = (id: string, command: unknown = { kind: 'open' }) => ({
   type: 'request',
   id,
@@ -332,6 +236,239 @@ const videoState = (binding = videoBinding): LocalVideoState => ({
 });
 const responseBody = (response: Record<string, unknown>) =>
   JSON.parse(Buffer.from(String(response.body), 'base64').toString());
+
+const callRequest = (id: string, kind: string) => ({
+  type: 'request',
+  id,
+  method: 'POST',
+  path: '/botharness-device/api/voice/call',
+  body: JSON.stringify({ kind, callId: 'call-a123', slug: 'mira' }),
+});
+const liveCall = {
+  callId: 'call-a123',
+  slug: 'mira',
+  channelId: 'channel-test',
+  phase: 'listening',
+  muted: false,
+  busy: false,
+  media: 'webrtc',
+  startedAt: 1,
+  durationMs: 1,
+  events: [],
+  lastSeq: 0,
+} as const;
+
+it('compensates an open whose response cannot be queued to the encrypted socket', async () => {
+  let release!: () => void, entered!: () => void;
+  const gate = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  const started = new Promise<void>((resolve) => {
+    entered = resolve;
+  });
+  const events: CallChannelDiagnostic[] = [];
+  const voiceCall = vi
+    .fn<NonNullable<Parameters<typeof createEncryptedGateway>[0]['voiceCall']>>()
+    .mockImplementation(async ({ command }) => {
+      if ((command as { kind: string }).kind === 'open') {
+        entered();
+        await gate;
+      }
+      return { ok: true, call: liveCall };
+    });
+  const f = await endpointFixture({
+    route: 'lan',
+    voiceCall,
+    callDiagnostic: (event) => events.push(event),
+  });
+  let send: ReturnType<typeof vi.spyOn> | undefined;
+  try {
+    const a = await f.connect();
+    expect(await a.next()).toMatchObject({ type: 'admitted' });
+    a.send(callRequest('open', 'open'));
+    await started;
+    send = vi.spyOn(WebSocket.prototype, 'send').mockImplementationOnce(() => {
+      throw new Error('private socket error');
+    });
+    release();
+    await a.closed;
+    await vi.waitFor(() =>
+      expect(voiceCall.mock.calls.map(([input]) => input.command)).toContainEqual({
+        kind: 'hangup',
+        callId: liveCall.callId,
+      }),
+    );
+    expect(events).toContainEqual(
+      expect.objectContaining({
+        phase: 'abandoned-open-cleanup',
+        trigger: 'send-failed',
+        callId: liveCall.callId,
+      }),
+    );
+    expect(JSON.stringify(events)).not.toContain('private socket error');
+  } finally {
+    send?.mockRestore();
+    release();
+    await f.close();
+  }
+});
+
+it.each([
+  { kind: 'open', closed: false },
+  { kind: 'heartbeat', closed: false },
+  { kind: 'open', closed: true },
+  { kind: 'heartbeat', closed: true },
+])('only compensates undelivered $kind with closed=$closed', async ({ kind, closed }) => {
+  let release!: () => void, entered!: () => void;
+  const started = new Promise<void>((resolve) => {
+    entered = resolve;
+  });
+  const gate = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  const voiceCall = vi
+    .fn<NonNullable<Parameters<typeof createEncryptedGateway>[0]['voiceCall']>>()
+    .mockImplementation(async ({ command }) => {
+      if ((command as { kind: string }).kind === kind) {
+        entered();
+        await gate;
+      }
+      return { ok: true, call: liveCall };
+    });
+  const f = await endpointFixture({ route: 'lan', voiceCall });
+  try {
+    const a = await f.connect();
+    expect(await a.next()).toMatchObject({ type: 'admitted' });
+    if (kind === 'heartbeat') {
+      a.send(callRequest('open', 'open'));
+      await a.next();
+    }
+    a.send(callRequest('pending', kind));
+    await started;
+    if (closed) {
+      a.socket.close();
+      await a.closed;
+    } else {
+      a.send({ type: 'cancel', id: 'pending' });
+      a.send({ type: 'ping' });
+      expect(await a.next()).toMatchObject({ type: 'pong' });
+    }
+    await vi.waitFor(() =>
+      expect(
+        voiceCall.mock.calls.find(
+          ([input]) => (input.command as { kind: string }).kind === kind,
+        )?.[0].signal.aborted,
+      ).toBe(true),
+    );
+    release();
+    await new Promise<void>((resolve) => setImmediate(resolve));
+    if (!closed) {
+      a.send({ type: 'ping' });
+      expect(await a.next()).toMatchObject({ type: 'pong' });
+    }
+    const hangups = voiceCall.mock.calls.filter(
+      ([input]) => (input.command as { kind: string }).kind === 'hangup',
+    );
+    expect(hangups).toHaveLength(kind === 'open' ? 1 : 0);
+  } finally {
+    release();
+    await f.close();
+  }
+});
+
+it.each(['channel B', 'HTTP'])(
+  'does not hang up a call recovered on %s when channel A closes',
+  async (route) => {
+    let encrypted = 0;
+    const voiceCall = vi
+      .fn<NonNullable<Parameters<typeof createEncryptedGateway>[0]['voiceCall']>>()
+      .mockResolvedValue({ ok: true, call: liveCall });
+    const f = await endpointFixture({
+      route: 'lan',
+      voiceCall,
+      changed: (state) => {
+        encrypted = state.encrypted;
+      },
+    });
+    try {
+      const a = await f.connect(),
+        b = await f.connect();
+      expect(await a.next()).toMatchObject({ type: 'admitted' });
+      expect(await b.next()).toMatchObject({ type: 'admitted' });
+      a.send(callRequest('open', 'open'));
+      expect(responseBody(await a.next())).toMatchObject({
+        ok: true,
+        call: { callId: liveCall.callId },
+      });
+      if (route === 'HTTP')
+        expect(await f.httpCall('heartbeat')).toMatchObject({
+          ok: true,
+          call: { callId: liveCall.callId },
+        });
+      else {
+        b.send(callRequest('heartbeat', 'heartbeat'));
+        expect(responseBody(await b.next())).toMatchObject({
+          ok: true,
+          call: { callId: liveCall.callId },
+        });
+      }
+      a.socket.close();
+      await a.closed;
+      await vi.waitFor(() => expect(encrypted).toBe(1));
+      expect(voiceCall.mock.calls.map(([input]) => input.command)).toEqual([
+        { kind: 'open', callId: 'call-a123', slug: 'mira' },
+        { kind: 'heartbeat', callId: 'call-a123', slug: 'mira' },
+      ]);
+    } finally {
+      await f.close();
+    }
+  },
+);
+
+it.each(['disconnect', 'revoke'] as const)(
+  'leaves delivered-call lifetime to its owner on same-channel %s',
+  async (reason) => {
+    let encrypted = 0;
+    const events: CallChannelDiagnostic[] = [];
+    const voiceCall = vi
+      .fn<NonNullable<Parameters<typeof createEncryptedGateway>[0]['voiceCall']>>()
+      .mockResolvedValue({ ok: true, call: liveCall });
+    const f = await endpointFixture({
+      route: 'lan',
+      voiceCall,
+      changed: (state) => {
+        encrypted = state.encrypted;
+      },
+      callDiagnostic: (event) => {
+        events.push(event);
+        throw new Error('observer failure');
+      },
+    });
+    try {
+      const a = await f.connect();
+      expect(await a.next()).toMatchObject({ type: 'admitted' });
+      a.send(callRequest('open', 'open'));
+      await a.next();
+      if (reason === 'revoke') f.pairing.revoke(f.deviceId);
+      else a.socket.close();
+      await a.closed;
+      await vi.waitFor(() => expect(encrypted).toBe(0));
+      expect(voiceCall).toHaveBeenCalledTimes(1);
+      expect(events).toEqual([
+        {
+          channelId: expect.stringMatching(/^channel-\d+$/),
+          route: 'lan',
+          phase: 'channel-close',
+          trigger: reason === 'revoke' ? 'revoked' : 'socket-close',
+          callId: liveCall.callId,
+        },
+      ]);
+      expect(JSON.stringify(events)).not.toMatch(/credential|token|http|PRIVATE/);
+    } finally {
+      await f.close();
+    }
+  },
+);
 
 it.each(['lan', 'connect'] as const)(
   '%s video uses only server-owned route and Noise-admitted identity',
@@ -709,6 +846,16 @@ it('does not let a cancelled request callback consume its replacement request', 
     expect(result).toMatchObject({ type: 'response', id: 'same', status: 200 });
     expect(Buffer.from(String(result.body), 'base64').toString()).toBe('effect-same');
     expect(f.effects).toEqual(['hold-old', 'effect-same']);
+  } finally {
+    await f.close();
+  }
+});
+
+it('tells a phone paired with another Host key that the handshake was rejected', async () => {
+  const f = await endpointFixture({ route: 'lan' });
+  try {
+    const peer = await f.connect(undefined, noisePublicKey(randomBytes(32)));
+    expect(await peer.closed).toBe('channel-handshake-rejected');
   } finally {
     await f.close();
   }

@@ -1,3 +1,4 @@
+import { OWNER_HUMAN_CONTEXT } from '../src/humans/context.js';
 import { createServer } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { join } from 'node:path';
@@ -12,12 +13,13 @@ import type { ChannelMessage } from '../src/channels/channel.js';
 import { createSqliteChannelStore } from '../src/channels/sqlite-store.js';
 import { attachOperationalModule, mountOperationalDatabase } from '../src/database/owner.js';
 import { BOT_HARNESS_SCHEMA_PLAN } from '../src/database/schema-plan.js';
-import { createBotRuntime } from '../src/runtime/bot-runtime.js';
-import { createDshBotAgentAdapter } from '../src/runtime/dsh-bot-agent-adapter.js';
+import { createBotRuntime } from '../src/core.js';
+import { createDshBotAgentAdapter } from '../src/agent-adapter.js';
 import { createBotSubagentModelTools } from '../src/runtime/subagent-model-tools.js';
 import { createSessionOwnership } from '../src/sessions/ownership.js';
-import { createVoiceBridgeMethods } from '../src/voice/bridge.js';
+import { createVoiceBridgeMethods } from '../src/features/voice/methods.js';
 import { createVoiceMessages } from '../src/voice/messages.js';
+import { wavFromPcm16 } from '../src/voice/provider-audio.js';
 import { VoiceProviders } from '../src/voice/providers.js';
 import { FakeAgentHost } from './dsh-agent-host-fixture.js';
 import { createTempRoot, FIXED_NOW, trackTestOwner } from './helpers.js';
@@ -30,15 +32,19 @@ afterEach(async () => {
   for (const close of cleanup.splice(0).reverse()) await close();
 });
 
-async function setup(status = 200, speak?: Parameters<typeof createVoiceMessages>[0]['speak']) {
+async function setup(
+  status = 200,
+  speak?: Parameters<typeof createVoiceMessages>[0]['speak'],
+  audio: { bytes: Uint8Array; mime: string } = { bytes: MP3, mime: 'audio/mpeg' },
+) {
   const spoken: string[] = [];
   const server = createServer((request, response) => {
     let raw = '';
     request.on('data', (chunk) => (raw += chunk));
     request.on('end', () => {
       spoken.push(String((JSON.parse(raw) as { input?: string }).input));
-      response.writeHead(status, { 'Content-Type': status === 200 ? 'audio/mpeg' : 'text/plain' });
-      response.end(status === 200 ? MP3 : 'quota exceeded');
+      response.writeHead(status, { 'Content-Type': status === 200 ? audio.mime : 'text/plain' });
+      response.end(status === 200 ? audio.bytes : 'quota exceeded');
     });
   });
   await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
@@ -66,7 +72,7 @@ async function setup(status = 200, speak?: Parameters<typeof createVoiceMessages
     now: FIXED_NOW,
     onVoiceChanged: (_channelId, messageId, message) => notifications.push({ messageId, message }),
   });
-  const dm = channels.getOrCreateDm('ada', 'Ada')!;
+  const dm = channels.getOrCreateDm(OWNER_HUMAN_CONTEXT, 'ada', 'Ada')!;
   const providers = new VoiceProviders({
     database: attachOperationalModule(owner, 'voice'),
     credentials: () => ctx.credentials,
@@ -140,6 +146,28 @@ describe('Bot voice messages', () => {
     expect(spoken).toEqual(['All checks passed. (code is in the text)']);
     expect(notifications.map((entry) => entry.message.voice?.state)).toEqual(['pending', 'ready']);
     expect(channels.referencedAttachmentHashes().has(attachmentIdentity(audio))).toBe(true);
+  });
+
+  it('records the spoken duration so a phone shows it before playback', async () => {
+    const wav = wavFromPcm16(new Int16Array(66_150), 44_100);
+    const { send, bind, channels, dm } = await setup(200, undefined, {
+      bytes: wav,
+      mime: 'audio/wav',
+    });
+    await bind();
+    const sent = await send({ voice: true, body: 'Voice test one' });
+    const message = channels.message(dm.id, (sent.result as { messageId: string }).messageId)!;
+    expect(message.voice).toMatchObject({ state: 'ready', durationMs: 1_500 });
+    expect(message.attachments![0]).toMatchObject({ mime: 'audio/wav', size: wav.length });
+  });
+
+  it('leaves the duration unset when the audio cannot be measured', async () => {
+    const { send, bind, channels, dm } = await setup();
+    await bind();
+    const sent = await send({ voice: true, body: 'Voice test two' });
+    const message = channels.message(dm.id, (sent.result as { messageId: string }).messageId)!;
+    expect(message.voice).toMatchObject({ state: 'ready' });
+    expect(message.voice).not.toHaveProperty('durationMs');
   });
 
   const eventually = async (check: () => boolean) => {
@@ -246,7 +274,7 @@ describe('Bot voice messages', () => {
     expect(message.body).toBe('Still visible.');
     expect(message.attachments).toBeUndefined();
     expect(message.voice).toMatchObject({ state: 'failed', code: 'provider-rate-limited' });
-    expect(message.voice!.error).toContain('quota exceeded');
+    expect(message.voice!.error).toBe('The provider is out of quota or rate limited: HTTP 429');
   });
 
   it('tells the Bot to bind a voice first', async () => {

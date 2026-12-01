@@ -1,3 +1,4 @@
+import { createBrowserUuid } from '@botharness/host-protocol/browser-uuid';
 export const CLIENT_LOG_ENDPOINT = './api/botharness/client-log';
 export const DIAGNOSTIC_LOGS_ENDPOINT = './api/botharness/diagnostic-logs';
 
@@ -20,6 +21,16 @@ interface ClientLogEntry {
   code: string;
   fields?: ClientLogFields;
 }
+
+const CONNECTION_CODES = new Set([
+  'activity-reconnecting',
+  'activity-reconnected',
+  'client-status-error',
+  'live-remote-stream-unavailable',
+  'plugin-not-loaded',
+  'unsupported-dsh-version',
+]);
+const CONNECTION_HISTORY_LIMIT = 50;
 
 const MAX_PENDING = 400;
 const MAX_BATCH = 100;
@@ -97,6 +108,24 @@ function consoleText(args: readonly unknown[]): { message: string; fields: Clien
   return { message: text(message), fields };
 }
 
+function causeFields(cause: unknown): ClientLogFields {
+  if (cause === undefined) return {};
+  const { name, message, stack } = errorFields(cause);
+  return {
+    cause: message ?? '',
+    ...(name === undefined ? {} : { causeName: name }),
+    ...(stack === undefined ? {} : { stack }),
+  };
+}
+
+function devtoolsWarn(
+  win: (Window & typeof globalThis) | undefined,
+  message: string,
+  detail: readonly unknown[],
+): void {
+  (win ?? globalThis).console?.warn(`botharness: ${message}`, ...detail);
+}
+
 function batchSize(entries: readonly ClientLogEntry[]): number {
   let chars = 0;
   let count = 0;
@@ -163,6 +192,7 @@ function shortcutOf(event: KeyboardEvent): string | undefined {
 
 export interface ClientLogRecorder {
   readonly session: string;
+  recentConnectionEvents(): readonly Omit<ClientLogEntry, 'fields'>[];
   record(
     category: ClientLogCategory,
     eventCode: string,
@@ -170,6 +200,7 @@ export interface ClientLogRecorder {
     level?: ClientLogLevel,
   ): void;
   invariant(eventCode: string, message: string, fields?: unknown): void;
+  failure(eventCode: string, message: string, cause?: unknown): void;
   timeRpc<T>(
     endpoint: string,
     run: () => Promise<T>,
@@ -188,7 +219,7 @@ export interface ClientLogRecorderOptions {
 
 function uuid(win: (Window & typeof globalThis) | undefined): string {
   try {
-    if (win?.crypto?.randomUUID) return win.crypto.randomUUID();
+    return createBrowserUuid(win?.crypto);
   } catch {}
   return `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 12)}`;
 }
@@ -199,6 +230,7 @@ export function createClientLogRecorder(options: ClientLogRecorderOptions = {}):
   const now = options.now ?? Date.now;
   const session = uuid(win);
   let pending: ClientLogEntry[] = [];
+  const connectionEvents: Omit<ClientLogEntry, 'fields'>[] = [];
   let dropped = 0;
   let timer: ReturnType<typeof setTimeout> | undefined;
   let sending: Promise<void> | undefined;
@@ -268,6 +300,10 @@ export function createClientLogRecorder(options: ClientLogRecorderOptions = {}):
     const name = code(eventCode);
     const resolved =
       level ?? (category === 'error' ? 'error' : category === 'invariant' ? 'warn' : 'info');
+    if (CONNECTION_CODES.has(name)) {
+      if (connectionEvents.length >= CONNECTION_HISTORY_LIMIT) connectionEvents.shift();
+      connectionEvents.push({ ts: at, category, level: resolved, code: name });
+    }
     if (resolved === 'error' || resolved === 'warn') {
       const key = `${category}:${name}:${String(fields?.['message'] ?? '')}`;
       const seen = repeats.get(key);
@@ -300,22 +336,31 @@ export function createClientLogRecorder(options: ClientLogRecorderOptions = {}):
     schedule(resolved === 'error' || category === 'invariant' ? URGENT_FLUSH_MS : FLUSH_MS);
   };
 
+  const echo = (message: string, detail: readonly unknown[]): void => {
+    quiet += 1;
+    try {
+      devtoolsWarn(win, message, detail);
+    } finally {
+      quiet -= 1;
+    }
+  };
+
   const recorder: ClientLogRecorder = {
     session,
+    recentConnectionEvents: () => [...connectionEvents].reverse(),
     record,
     invariant(eventCode, message, fields) {
-      quiet += 1;
-      try {
-        console.warn(`botharness: ${message}`, fields);
-      } finally {
-        quiet -= 1;
-      }
+      echo(message, [fields]);
       record(
         'invariant',
         eventCode,
         { message: text(message), ...clientLogFields(fields) },
         'warn',
       );
+    },
+    failure(eventCode, message, cause) {
+      echo(message, cause === undefined ? [] : [cause]);
+      record('error', eventCode, { message: text(message), ...causeFields(cause) }, 'warn');
     },
     async timeRpc(endpoint, run, failed) {
       const started = win?.performance?.now() ?? now();
@@ -564,5 +609,10 @@ export function logClient(
 
 export function reportInvariant(eventCode: string, message: string, fields?: unknown): void {
   if (active !== undefined) active.invariant(eventCode, message, fields);
-  else console.warn(`botharness: ${message}`, fields);
+  else devtoolsWarn(undefined, message, [fields]);
+}
+
+export function reportFailure(eventCode: string, message: string, cause?: unknown): void {
+  if (active !== undefined) active.failure(eventCode, message, cause);
+  else devtoolsWarn(undefined, message, cause === undefined ? [] : [cause]);
 }

@@ -1,32 +1,18 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-
 import {
   createHostClient,
   defaultBackoff,
   MAX_RECONNECT_DELAY_MS,
   type HostClient,
-  type HostSnapshot,
-} from '../src/host/client';
-import { parsePairingLink, redeemPairing } from '../src/host/pairing';
-import { checkRoute } from '../src/host/route';
-import { SECRET_ROUTE_METHODS } from '../../../packages/core/src/bridge/secret-route';
-import { openLocalStore, type LocalStore } from '../src/host/local-store';
-import { FakeHost } from './fake-host';
-import { nodeSqlConnection } from './node-sql-connection';
-import wire from './fixtures/host-wire.json';
+} from '@botharness/host-client/client';
+import { FakeHost } from '../../../packages/host-client/test/fake-host.js';
+import { createConnectionLifetime } from '../src/host/connection-lifetime';
 
-const ROUTE = 'https://studio.tailnet-example.ts.net';
-const recordedBot = wire.rpc.list.at(-1)!.body as {
-  result: { value: { bots: Array<{ slug: string; displayName: string }> } };
-};
-const bot = recordedBot.result.value.bots[0]!;
-const [thinking, , idle] = wire.mux.activity.slice(1);
-const latest = wire.mux.roster.filter((frame) => frame.type === 'latest');
+import { LOOPBACK, ROUTE, latest, thinking, until } from './host-client-fixtures';
 
 let client: HostClient | undefined;
-afterEach(() => client?.stop());
 
-const LOOPBACK = 'http://127.0.0.1:4100';
+afterEach(() => client?.stop());
 
 function connect(
   host: FakeHost,
@@ -44,115 +30,68 @@ function connect(
   return client;
 }
 
-async function until(
-  target: HostClient,
-  accept: (snapshot: HostSnapshot) => boolean,
-  limit = 200,
-): Promise<HostSnapshot> {
-  for (let tries = 0; tries < limit; tries += 1) {
-    const snapshot = target.getSnapshot();
-    if (accept(snapshot)) return snapshot;
-    await new Promise((resolve) => setTimeout(resolve, 5));
-  }
-  throw new Error(`timed out; last state ${JSON.stringify(target.getSnapshot().connection)}`);
-}
-
 describe('Host client', () => {
-  it('connects when the Host requires an explicit JSON media type for RPC requests', async () => {
+  it('preserves a live call carrier and probes the same carrier after release', async () => {
     const host = new FakeHost();
-    const mediaTypes: Array<string | undefined> = [];
+    let sockets = 0;
+    let closes = 0;
     client = createHostClient({
-      routes: [LOOPBACK],
+      routes: [ROUTE],
       credential: host.credential,
       carrier: {
         ...host.carrier,
-        request: (url, init) => {
-          if (init.method === 'POST' && url.includes('/api/botharness/')) {
-            mediaTypes.push(init.headers?.['content-type']);
-            if (init.headers?.['content-type'] !== 'application/json')
-              return Promise.resolve({ status: 415, text: async () => 'Unsupported Media Type' });
-          }
-          return host.carrier.request(url, init);
+        openSocket: (url, events, headers) => {
+          sockets += 1;
+          const socket = host.carrier.openSocket(url, events, headers);
+          return {
+            ...socket,
+            close: () => {
+              closes += 1;
+              socket.close();
+            },
+          };
         },
       },
       backoff: () => 5,
       timeoutMs: 200,
     });
-    client.start();
-    const snapshot = await until(client, (state) => state.connection.status === 'connected');
-    expect(snapshot.roster?.bots.length).toBeGreaterThan(0);
-    expect(mediaTypes.length).toBeGreaterThan(0);
-    expect(mediaTypes.every((mediaType) => mediaType === 'application/json')).toBe(true);
+    const target = client;
+    const lifetime = createConnectionLifetime(true);
+    lifetime.add(target);
+    const release = lifetime.retain(target);
+    await until(target, (state) => state.connection.status === 'connected');
+    for (let cycle = 0; cycle < 3; cycle += 1) {
+      target.retryNow('resume', { preserveConnected: lifetime.retained(target) });
+      await target.call('ping');
+      expect(target.getSnapshot().connection.status).toBe('connected');
+      expect(sockets).toBe(1);
+      expect(closes).toBe(0);
+    }
+    release();
+    target.retryNow('resume', { preserveConnected: lifetime.retained(target) });
+    await new Promise((resolve) => setTimeout(resolve, 250));
+    expect(target.getSnapshot().connection.status).toBe('connected');
+    expect(sockets).toBe(1);
+    expect(closes).toBe(0);
   });
 
-  it('labels JSON resource requests without changing bodyless reads or binary uploads', async () => {
+  it('recovers a disconnected retained Host and still accepts credential refusal', async () => {
     const host = new FakeHost();
-    const resourceHeaders: Array<Record<string, string> | undefined> = [];
-    client = createHostClient({
-      routes: [LOOPBACK],
-      credential: host.credential,
-      carrier: {
-        ...host.carrier,
-        request: (url, init) => {
-          if (url.endsWith('/api/computer/qa-json')) {
-            resourceHeaders.push(init.headers);
-            const accepted =
-              init.method === 'GET'
-                ? init.headers?.['content-type'] === undefined
-                : init.headers?.['content-type'] === 'application/json';
-            return Promise.resolve({ status: accepted ? 200 : 415, text: async () => '{}' });
-          }
-          if (url.includes('/attachment/upload'))
-            expect(init.headers?.['content-type']).toBe('application/octet-stream');
-          return host.carrier.request(url, init);
-        },
-      },
-      backoff: () => 5,
-      timeoutMs: 200,
-    });
-    client.start();
-    await until(client, (state) => state.connection.status === 'connected');
-    expect((await client.api('/api/computer/qa-json', { body: { value: true } })).status).toBe(200);
-    expect((await client.api('/api/computer/qa-json')).status).toBe(200);
-    await client.upload('qa.txt', new Blob(['qa']));
-    expect(resourceHeaders).toEqual([
-      { authorization: `Device ${host.credential}`, 'content-type': 'application/json' },
-      { authorization: `Device ${host.credential}` },
-    ]);
+    const target = connect(host);
+    await until(target, (state) => state.connection.status === 'connected');
+    host.kill();
+    await until(target, (state) => state.connection.status === 'unreachable');
+    host.restart();
+    target.retryNow('resume', { preserveConnected: true });
+    await until(target, (state) => state.connection.status === 'connected');
+    host.revoked = true;
+    await expect(target.call('ping')).rejects.toThrow();
+    expect(target.getSnapshot().connection.status).toBe('refused');
+    const requests = host.requests.length;
+    target.retryNow('resume', { preserveConnected: true });
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    expect(host.requests.length).toBe(requests);
   });
-
-  it.each(['channelChangeCursor', 'channelListChanges'])(
-    'connects to an older Host whose optional %s endpoint returns HTTP 404',
-    async (method) => {
-      const store = await openLocalStore(nodeSqlConnection());
-      if (method === 'channelListChanges')
-        await store.write((tx) => tx.run("insert into list_cursor values (1, 'old', 1)"));
-      const host = new FakeHost();
-      client = createHostClient({
-        routes: [ROUTE],
-        credential: host.credential,
-        carrier: {
-          ...host.carrier,
-          request: (url, init) =>
-            url.endsWith(`/${method}`)
-              ? Promise.resolve({ status: 404, text: async () => 'Not Found' })
-              : host.carrier.request(url, init),
-        },
-        localStore: () => Promise.resolve(store),
-        backoff: () => 5,
-        timeoutMs: 200,
-      });
-      try {
-        client.start();
-        const snapshot = await until(client, (state) => state.connection.status === 'connected');
-        expect(snapshot.roster?.bots.length).toBeGreaterThan(0);
-        expect(host.calls.some((call) => call.method === 'channels')).toBe(true);
-      } finally {
-        client.stop();
-        await store.close();
-      }
-    },
-  );
 
   it('keeps a Channel follower live across repeated foreground recovery', async () => {
     const host = new FakeHost();
@@ -160,12 +99,13 @@ describe('Host client', () => {
     const target = connect(host);
     await until(target, (s) => s.connection.status === 'connected');
     const received: unknown[] = [];
+    const interrupted = vi.fn();
     const off = target.follow(
       'botharness/followChannel',
       { channelId: channel.id, limit: 20 },
       {
         item: (item) => received.push(item),
-        interrupted() {},
+        interrupted,
         refused(error) {
           throw new Error(error.message);
         },
@@ -174,7 +114,7 @@ describe('Host client', () => {
     await until(target, () => channel.followerCount === 1);
     for (let cycle = 0; cycle < 5; cycle += 1) {
       target.retryNow('resume');
-      expect(target.getSnapshot().connection.status).toBe('reconnecting');
+      expect(target.getSnapshot().connection.status).toBe('connected');
       await until(target, (s) => s.connection.status === 'connected');
       expect(channel.followerCount).toBe(1);
       channel.append({ id: `resume-${cycle}`, body: `foreground ${cycle}` });
@@ -187,6 +127,11 @@ describe('Host client', () => {
         }),
       );
     }
+    await new Promise((resolve) => setTimeout(resolve, 250));
+    expect(interrupted).not.toHaveBeenCalled();
+    expect(channel.follows).toHaveLength(1);
+    host.push('botharness/followRoster', latest[0]);
+    expect(target.getSnapshot().roster?.bots[0]?.preview).toBe('mobile tracer probe');
     off();
     expect(channel.followerCount).toBe(0);
   });
@@ -196,12 +141,33 @@ describe('Host client', () => {
     const target = connect(host, host.credential, [ROUTE]);
     await until(target, (s) => s.connection.status === 'connected');
     host.unreachable.add(ROUTE);
+    host.kill();
     target.retryNow('resume');
     await until(target, (s) => s.connection.status === 'unreachable');
     host.unreachable.delete(ROUTE);
+    host.restart();
     await until(target, (s) => s.connection.status === 'connected');
     host.push('botharness/followRoster', latest[0]);
     expect(target.getSnapshot().roster?.bots[0]?.preview).toBe('mobile tracer probe');
+  });
+
+  it('tries a newly learned address at once instead of waiting out the backoff', async () => {
+    const host = new FakeHost();
+    const moved = 'https://laptop.tailnet-example.ts.net';
+    host.unreachable.add(ROUTE);
+    client = createHostClient({
+      routes: [ROUTE],
+      credential: host.credential,
+      carrier: host.carrier,
+      backoff: () => 60_000,
+      timeoutMs: 200,
+    });
+    client.start();
+    const target = client;
+    await until(target, (s) => s.connection.status === 'unreachable');
+    target.updateRoutes?.([moved]);
+    await until(target, (s) => s.connection.status === 'connected');
+    expect(target.getSnapshot().connection.route).toBe(moved);
   });
 
   it('does not reopen a stopped client when its resume route probe completes late', async () => {
@@ -224,7 +190,17 @@ describe('Host client', () => {
         },
         openSocket: (...args) => {
           sockets += 1;
-          return host.carrier.openSocket(...args);
+          const [url, events, headers] = args;
+          return host.carrier.openSocket(
+            url,
+            {
+              ...events,
+              message: (text) => {
+                if (!hold) events.message(text);
+              },
+            },
+            headers,
+          );
         },
       },
     });
@@ -293,7 +269,7 @@ describe('Host client', () => {
   });
 
   it.each(['complete', 'timeout'] as const)(
-    'defers foreground recovery until an accepted write %ss without replaying it',
+    'defers dead-carrier recovery until an accepted write %ss without replaying it',
     async (outcome) => {
       const host = new FakeHost();
       let complete!: () => void;
@@ -304,6 +280,7 @@ describe('Host client', () => {
             complete = resolve;
           }),
       );
+      let suspended = false;
       let sockets = 0;
       let closes = 0;
       client = createHostClient({
@@ -315,9 +292,18 @@ describe('Host client', () => {
           close: () => {
             closes++;
           },
-          openSocket: (...args) => {
-            sockets++;
-            return host.carrier.openSocket(...args);
+          openSocket: (url, events, headers) => {
+            const first = ++sockets === 1;
+            return host.carrier.openSocket(
+              url,
+              {
+                ...events,
+                message: (text) => {
+                  if (!first || !suspended) events.message(text);
+                },
+              },
+              headers,
+            );
           },
           request: async (url, init) => {
             const response = host.carrier.request(url, init);
@@ -341,6 +327,7 @@ describe('Host client', () => {
         () => 'timeout',
       );
       await until(target, () => typeof complete === 'function');
+      suspended = true;
       target.retryNow('resume');
       expect(closes).toBe(0);
       expect(sockets).toBe(1);
@@ -350,12 +337,12 @@ describe('Host client', () => {
       expect(host.calls.filter((entry) => entry.method === 'pending-write')).toHaveLength(1);
     },
   );
-  it('backs a failing Host off to minutes instead of retrying every few seconds', () => {
+  it('backs a failing Host off to half a minute so a returning Host is found quickly', () => {
     expect(defaultBackoff(1)).toBe(500);
     expect(defaultBackoff(6)).toBe(16_000);
-    expect(defaultBackoff(12)).toBe(MAX_RECONNECT_DELAY_MS);
+    expect(defaultBackoff(7)).toBe(MAX_RECONNECT_DELAY_MS);
     expect(defaultBackoff(40)).toBe(MAX_RECONNECT_DELAY_MS);
-    expect(MAX_RECONNECT_DELAY_MS).toBe(300_000);
+    expect(MAX_RECONNECT_DELAY_MS).toBe(30_000);
   });
 
   it('stops calling a Host once it no longer accepts this phone', async () => {
@@ -393,112 +380,10 @@ describe('Host client', () => {
     await until(target, (state) => state.connection.status === 'connected');
     expect(attempts).toEqual([1, 2, 3]);
   });
-
-  it('reuses the roster and sorting it just read when reconnecting, and reads them fresh on refresh', async () => {
-    const host = new FakeHost();
-    const target = connect(host);
-    const count = (method: string) => host.calls.filter((call) => call.method === method).length;
-    await until(target, (state) => state.connection.status === 'connected');
-    host.kill();
-    await until(target, (state) => state.connection.status !== 'connected');
-    host.restart();
-    await until(target, (state) => state.connection.status === 'connected');
-    expect(count('settings/describe')).toBe(1);
-    expect(count('rosterGet')).toBe(1);
-    await target.refresh();
-    expect(count('settings/describe')).toBe(2);
-    expect(count('rosterGet')).toBe(2);
-  });
-
-  it('reads the roster and sorting fresh when a roster change arrives during a reconnect reload', async () => {
-    const host = new FakeHost();
-    const target = connect(host);
-    const count = (method: string) => host.calls.filter((call) => call.method === method).length;
-    await until(target, (state) => state.connection.status === 'connected');
-    let armed = false;
-    host.methods.set('list', () => {
-      if (armed && host.push('botharness/followRoster', { type: 'changed' })) armed = false;
-      return recordedBot.result.value;
-    });
-    host.kill();
-    await until(target, (state) => state.connection.status !== 'connected');
-    armed = true;
-    host.restart();
-    await until(target, (state) => state.connection.status === 'connected');
-    await until(target, () => count('settings/describe') >= 2);
-    expect(count('rosterGet')).toBeGreaterThanOrEqual(2);
-  });
-
-  it('reads the roster and sorting fresh when the Human retries after a disconnect', async () => {
-    const host = new FakeHost();
-    client = createHostClient({
-      routes: [ROUTE],
-      credential: host.credential,
-      carrier: host.carrier,
-      backoff: () => 60_000,
-      timeoutMs: 200,
-    });
-    client.start();
-    const target = client;
-    const count = (method: string) => host.calls.filter((call) => call.method === method).length;
-    await until(target, (state) => state.connection.status === 'connected');
-    host.kill();
-    await until(target, (state) => state.connection.status !== 'connected');
-    host.restart();
-    target.retryNow('manual_retry');
-    await until(target, (state) => state.connection.status === 'connected');
-    expect(count('rosterGet')).toBe(2);
-    expect(count('settings/describe')).toBe(2);
-  });
-
-  it('does not reuse a roster arrangement whose last read failed', async () => {
-    const host = new FakeHost();
-    const target = connect(host);
-    const count = (method: string) => host.calls.filter((call) => call.method === method).length;
-    await until(target, (state) => state.connection.status === 'connected');
-    host.failing.add('rosterGet');
-    await expect(target.refresh()).rejects.toThrow();
-    host.failing.delete('rosterGet');
-    host.kill();
-    await until(target, (state) => state.connection.status !== 'connected');
-    host.restart();
-    await until(target, (state) => state.connection.status === 'connected');
-    expect(count('rosterGet')).toBeGreaterThanOrEqual(3);
-  });
-
-  it('does not download the settings again on every failed reconnect', async () => {
-    const host = new FakeHost();
-    const target = connect(host);
-    const count = (method: string) => host.calls.filter((call) => call.method === method).length;
-    await until(target, (state) => state.connection.status === 'connected');
-    host.failing.add('channels');
-    host.kill();
-    await until(target, (state) => state.connection.status !== 'connected');
-    host.restart();
-    await new Promise((resolve) => setTimeout(resolve, 150));
-    expect(count('channels')).toBeGreaterThan(2);
-    expect(count('settings/describe')).toBe(1);
-  });
-
-  it('preserves the Host-owned Tob marker for deletion menus', async () => {
-    const host = new FakeHost();
-    host.methods.set('list', () => ({
-      bots: [
-        {
-          slug: 'steward-id',
-          displayName: 'Renamed steward',
-          tob: { defaultName: false, defaultAvatar: true },
-          aggregateState: 'idle',
-        },
-      ],
-    }));
-    const snapshot = await until(connect(host), (state) => state.connection.status === 'connected');
-    expect(snapshot.roster?.bots[0]).toMatchObject({ slug: 'steward-id', tob: true });
-  });
   it.each(['lan-unreachable', 'channel-authentication-failed'])(
     'falls through an unavailable LAN route but stops on a Host key refusal: %s',
     async (reason) => {
-      const host = new FakeHost();
+      const host = new FakeHost('test-host');
       client = createHostClient({
         routes: ['http://192.168.1.20:4567', ROUTE],
         hostId: 'test-host',
@@ -527,213 +412,53 @@ describe('Host client', () => {
           (reason === 'lan-unreachable' ? 'connected' : 'unreachable'),
       );
       if (reason === 'lan-unreachable') expect(state.connection).toMatchObject({ route: ROUTE });
-      else expect(host.requests).toEqual([]);
+      else expect(host.requests).toEqual([`GET ${ROUTE}/botharness-device/channel`]);
     },
   );
-  it('reads Host global and scope sorting with the roster and keeps confirmed state after a failed refresh', async () => {
-    const host = new FakeHost();
-    let sorting = { sortMode: 'manual', sortModes: { pinned: 'updated', work: 'manual' } };
-    host.methods.set('settings/describe', () => ({
-      namespaces: [{ ns: 'botharness-client', value: sorting }],
-    }));
-    const target = connect(host);
-    await until(target, (state) => state.connection.status === 'connected');
-    expect(target.getSnapshot().roster?.sorting).toEqual(sorting);
-    expect(host.calls.find((call) => call.method === 'settings/describe')?.args).toEqual({});
-    host.failing.add('settings/describe');
-    await expect(target.refresh()).rejects.toThrow();
-    expect(target.getSnapshot().roster?.sorting).toEqual(sorting);
-    host.failing.delete('settings/describe');
-    sorting = { sortMode: 'updated', sortModes: { pinned: 'manual', work: 'updated' } };
-    await until(target, (state) => state.connection.status === 'connected');
-    await target.refresh();
-    expect(target.getSnapshot().roster?.sorting).toEqual(sorting);
-  });
-
-  it('retains Bot DM metadata for activity links without listing it as a group', async () => {
-    const host = new FakeHost();
-    host.methods.set('channels', () => ({ channels: wire.activityJournal.channels }));
-    const snapshot = await until(connect(host), (state) => state.connection.status === 'connected');
-    expect(snapshot.roster?.activityChannels).toEqual(wire.activityJournal.channels);
-    expect(snapshot.roster?.channels.map((channel) => channel.id)).toEqual(['group-research']);
-  });
-  it('keeps the channel list in the local store and later asks only for what changed (C3)', async () => {
-    const store: LocalStore = await openLocalStore(nodeSqlConnection());
-    const host = new FakeHost();
-    const channels = wire.activityJournal.channels;
-    host.methods.set('channels', () => ({ channels }));
-    host.methods.set('channelChangeCursor', () => ({ epoch: 'e', seq: 5 }));
-    host.methods.set('channelListChanges', () => ({
-      channels: [{ ...channels.find((item) => item.id === 'group-research')!, name: 'Renamed' }],
-      removed: [],
-      cursor: { epoch: 'e', seq: 7 },
-    }));
-    const localStore = () => Promise.resolve(store);
-    const first = createHostClient({
-      routes: [ROUTE],
-      credential: host.credential,
-      carrier: host.carrier,
-      backoff: () => 5,
-      timeoutMs: 200,
-      localStore,
-    });
-    first.start();
-    await until(first, (state) => state.connection.status === 'connected');
-    first.stop();
-    expect(host.calls.map((call) => call.method)).toContain('channels');
-    await vi.waitFor(async () =>
-      expect(await store.get('select record from list_bots')).toBeDefined(),
-    );
-    host.calls.length = 0;
-    host.up = false;
-    client = createHostClient({
-      routes: [ROUTE],
-      credential: host.credential,
-      carrier: host.carrier,
-      backoff: () => 5,
-      timeoutMs: 200,
-      localStore,
-    });
-    client.start();
-    const painted = await until(client, (state) => state.roster !== undefined, 50);
-    expect(painted.connection.status).not.toBe('connected');
-    expect(painted.roster?.channels.map((channel) => channel.id)).toEqual(['group-research']);
-    expect(painted.roster?.bots.length).toBeGreaterThan(0);
-    host.up = true;
-    const synced = await until(
-      client,
-      (state) => state.roster?.channels.some((channel) => channel.name === 'Renamed') === true,
-    );
-    expect(synced.roster?.channels.map((channel) => channel.id)).toEqual(['group-research']);
-    expect(host.calls.map((call) => call.method)).not.toContain('channels');
-    expect(host.calls.find((call) => call.method === 'channelListChanges')?.args).toEqual({
-      sinceSeq: 5,
-      epoch: 'e',
-    });
-    client.stop();
-    await store.close();
-  });
-
-  it('still lists channels from the Host when the local store fails', async () => {
-    const store = await openLocalStore(nodeSqlConnection());
-    await store.close();
-    const host = new FakeHost();
-    host.methods.set('channels', () => ({ channels: wire.activityJournal.channels }));
-    host.methods.set('channelChangeCursor', () => ({ epoch: 'e', seq: 5 }));
-    client = createHostClient({
-      routes: [ROUTE],
-      credential: host.credential,
-      carrier: host.carrier,
-      backoff: () => 5,
-      timeoutMs: 200,
-      localStore: () => Promise.resolve(store),
-    });
-    client.start();
-    const snapshot = await until(client, (state) => state.connection.status === 'connected');
-    expect(snapshot.roster?.channels.map((channel) => channel.id)).toEqual(['group-research']);
-  });
-
-  it('calls the device gateway with its credential and renders the recorded Roster', async () => {
-    const host = new FakeHost();
-    const target = connect(host);
-    expect(target.getSnapshot().connection.status).toBe('connecting');
-    const snapshot = await until(target, (s) => s.connection.status === 'connected');
-    expect(snapshot.roster?.bots).toEqual([
-      expect.objectContaining({
-        slug: bot.slug,
-        displayName: bot.displayName,
-        state: 'idle',
-        paused: false,
-        dmChannelId: `dm-${bot.slug}`,
-        preview: expect.stringContaining('Session failed'),
-      }),
-    ]);
-    expect(snapshot.roster?.bots[0]).toMatchObject({ avatarSeed: 2 });
-    expect(snapshot.roster?.bots[0]?.avatarUrl).toBeUndefined();
-    expect(host.requests[0]).toBe(`POST ${ROUTE}/botharness-device/api/botharness/list`);
-    expect(host.requests.filter((line) => line.startsWith('GET'))).toEqual([
-      `GET ${ROUTE}/botharness-device/api/computer/status`,
-    ]);
-  });
-
-  it('shows a Host state change live, from the recorded Activity frames', async () => {
-    const host = new FakeHost();
-    const target = connect(host);
-    await until(target, (s) => s.connection.status === 'connected');
-    host.push('botharness/followActivity', thinking);
-    const working = await until(target, (s) => s.roster?.bots[0]?.state === 'thinking');
-    expect(working.roster?.bots[0]?.sessions).toEqual([
-      expect.objectContaining({ role: 'orchestrator', state: 'thinking' }),
-    ]);
-    host.push('botharness/followActivity', idle);
-    const done = await until(target, (s) => s.roster?.bots[0]?.state === 'idle', 600);
-    expect(done.roster?.bots[0]?.sessions).toBeUndefined();
-  });
-
-  it('updates the DM preview from a roster latest frame without re-reading', async () => {
-    const host = new FakeHost();
-    const target = connect(host);
-    await until(target, (s) => s.connection.status === 'connected');
-    const reads = host.requests.length;
-    host.push('botharness/followRoster', latest[0]);
-    await until(target, (s) => s.roster?.bots[0]?.preview === 'mobile tracer probe');
-    expect(host.requests.length).toBe(reads);
-    host.push('botharness/followRoster', { type: 'changed' });
-    await until(target, () => host.requests.length === reads + 5);
-  });
-
-  it('carries the recorded Channel sections and refreshes them when the roster changes', async () => {
-    const host = new FakeHost();
-    const target = connect(host);
-    const snapshot = await until(target, (s) => s.connection.status === 'connected');
-    const recordedSections = (
-      wire.rpc.rosterGet.at(-1)!.body.result.value as { sections: Array<{ id: string }> }
-    ).sections;
-    const [work, later] = recordedSections;
-    expect(snapshot.roster?.arrangement).toEqual({
-      pins: [],
-      hidden: ['group-lounge'],
-      muted: [],
-      sections: [
-        {
-          id: work!.id,
-          name: 'Work',
-          channelIds: ['group-design', expect.stringMatching(/^dm-/u)],
+  it.each([
+    ['a Host that rejects the handshake', 'channel-handshake-rejected', 'host-key-changed'],
+    ['a Host whose key does not verify', 'channel-authentication-failed', 'host-key-changed'],
+    ['a LAN Host that closes before answering', '', undefined],
+    ['a LAN Host that drops the socket', 'socket error', undefined],
+  ])(
+    'marks a pairing for re-pairing only after repeated rejection by %s',
+    async (_, reason, code) => {
+      const host = new FakeHost();
+      let attempts = 0;
+      client = createHostClient({
+        routes: ['http://192.168.1.20:4567'],
+        hostId: 'test-host',
+        encryption: {
+          protocol: 'connect-noise-xk-v1',
+          hostKey: '11'.repeat(32),
+          deviceKey: '22'.repeat(32),
         },
-        { id: later!.id, name: 'Later', channelIds: [] },
-      ],
-      sectionOrder: [work!.id, later!.id],
-      topOrder: [
-        { kind: 'channel', id: 'group-ops' },
-        { kind: 'section', id: work!.id },
-        { kind: 'section', id: later!.id },
-      ],
-    });
-
-    host.methods.set('rosterGet', () => ({
-      pins: [],
-      hidden: [],
-      muted: [],
-      sectionOrder: ['s-1'],
-      sections: [{ id: 's-1', name: 'Desk', channelIds: [] }],
-      topOrder: undefined,
-    }));
-    host.push('botharness/followRoster', { type: 'changed' });
-    const changed = await until(target, (s) => s.roster?.arrangement?.sections[0]?.name === 'Desk');
-    expect(changed.roster?.arrangement?.topOrder).toBeUndefined();
-  });
-
-  it('still lists the Roster when an older Host refuses the sections read', async () => {
-    const host = new FakeHost();
-    host.answers.set('rosterGet', () => ({
-      ok: false,
-      error: { code: 'gateway/method-unknown', message: 'rosterGet is not a remote method' },
-    }));
-    const target = connect(host);
-    const snapshot = await until(target, (s) => s.connection.status === 'connected');
-    expect(snapshot.roster?.bots).toHaveLength(1);
-    expect(snapshot.roster?.arrangement).toBeUndefined();
-  });
+        credential: host.credential,
+        carrier: {
+          ...host.carrier,
+          openSocket: (_url, events) => {
+            attempts += 1;
+            queueMicrotask(() => {
+              events.open();
+              events.closed(reason);
+            });
+            return { send: () => {}, close: () => {} };
+          },
+        },
+        backoff: () => 5,
+      });
+      client.start();
+      if (code === undefined) {
+        await until(client, () => attempts >= 6);
+        expect(client.getSnapshot().connection.status).toBe('unreachable');
+        return;
+      }
+      const state = await until(client, (snapshot) => snapshot.connection.status === 'refused');
+      expect(state.connection).toMatchObject({ code });
+      await new Promise((resolve) => setTimeout(resolve, 50));
+      expect(attempts).toBe(3);
+    },
+  );
 
   it('shows unreachable while the Host is down and reconnects with the same credential after restart', async () => {
     const host = new FakeHost();
@@ -753,26 +478,6 @@ describe('Host client', () => {
     const target = connect(host);
     const snapshot = await until(target, (s) => s.connection.status === 'connected');
     expect(snapshot.connection.route).toBe(LOOPBACK);
-  });
-
-  it('asks to pair again when the Host revokes this phone, closing its live stream', async () => {
-    const host = new FakeHost();
-    const target = connect(host);
-    await until(target, (s) => s.connection.status === 'connected');
-    host.revoke();
-    const refused = await until(target, (s) => s.connection.status === 'refused');
-    expect(refused.connection).toMatchObject({ code: 'device-revoked' });
-    const attempts = host.requests.length;
-    target.retryNow('resume');
-    await new Promise((resolve) => setTimeout(resolve, 20));
-    expect(host.requests.length).toBe(attempts);
-  });
-
-  it('asks to pair again when the Host does not know this phone', async () => {
-    const host = new FakeHost();
-    const target = connect(host, 'device-9.unknown');
-    const snapshot = await until(target, (s) => s.connection.status === 'refused');
-    expect(snapshot.connection).toMatchObject({ code: 'device-unknown' });
   });
 
   it('fails a generation when the Host refuses a stream, then keeps retrying', async () => {
@@ -808,119 +513,6 @@ describe('Host client', () => {
     });
     refuse = false;
     await until(client, (s) => s.connection.status === 'connected');
-  });
-
-  it('never exposes the device credential in its published state', async () => {
-    const host = new FakeHost();
-    const target = connect(host);
-    const states: string[] = [];
-    target.subscribe(() => states.push(JSON.stringify(target.getSnapshot())));
-    await until(target, (s) => s.connection.status === 'connected');
-    host.revoke();
-    await until(target, (s) => s.connection.status === 'refused');
-    expect(states.join('\n')).not.toContain('secret-1');
-  });
-});
-
-describe('route check', () => {
-  it('accepts tailnet HTTPS and loopback like the live CLI', () => {
-    expect(checkRoute('https://studio.tailnet-example.ts.net/')).toEqual({
-      ok: true,
-      origin: 'https://studio.tailnet-example.ts.net',
-    });
-    expect(checkRoute('http://127.0.0.1:3080')).toEqual({
-      ok: true,
-      origin: 'http://127.0.0.1:3080',
-    });
-    expect(checkRoute('http://studio.tailnet-example.ts.net').ok).toBe(false);
-    expect(checkRoute('https://example.com').ok).toBe(false);
-    expect(checkRoute('https://studio.deepseekbot.dev')).toEqual({
-      ok: true,
-      origin: 'https://studio.deepseekbot.dev',
-    });
-    expect(checkRoute('http://studio.deepseekbot.dev').ok).toBe(false);
-    expect(checkRoute('https://a.studio.deepseekbot.dev').ok).toBe(false);
-    expect(checkRoute('https://studio.deepseekbot.dev:8443').ok).toBe(false);
-    expect(checkRoute('https://studio.tailnet-example.ts.net/?token=x').ok).toBe(false);
-  });
-});
-
-function link(payload: Record<string, unknown>, scheme = 'deepseekbot'): string {
-  return `${scheme}://pair?p=${Buffer.from(JSON.stringify(payload)).toString('base64url')}`;
-}
-
-describe('pairing', () => {
-  const payload = {
-    v: 1,
-    host: { id: 'host-1', name: 'studio' },
-    offer: 'offer-1',
-    routes: [ROUTE, 'http://evil.example', LOOPBACK],
-    expiresAt: '2099-01-01T00:00:00.000Z',
-  };
-
-  it.each(['deepseekbot', 'deepseekbot-dev'])(
-    'reads %s QR/paste links with the same payload and refusal boundaries',
-    (scheme) => {
-      expect(parsePairingLink(link(payload, scheme))).toEqual({
-        ok: true,
-        payload: {
-          host: payload.host,
-          offer: 'offer-1',
-          routes: [ROUTE, LOOPBACK],
-          expiresAt: payload.expiresAt,
-        },
-      });
-      const encryption = { protocol: 'connect-noise-xk-v1', publicKey: 'a'.repeat(64) };
-      expect(parsePairingLink(link({ ...payload, encryption }, scheme))).toMatchObject({
-        ok: true,
-        payload: { encryption },
-      });
-      expect(parsePairingLink(`${scheme}://pair?p=not-json`)).toEqual({
-        ok: false,
-        code: 'link-invalid',
-      });
-      expect(parsePairingLink('https://example.com/?p=x')).toEqual({
-        ok: false,
-        code: 'link-invalid',
-      });
-      expect(
-        parsePairingLink(link({ ...payload, expiresAt: '2000-01-01T00:00:00Z' }, scheme)),
-      ).toEqual({
-        ok: false,
-        code: 'link-expired',
-      });
-      expect(
-        parsePairingLink(link({ ...payload, routes: ['http://8.8.8.8:3000'] }, scheme)),
-      ).toEqual({
-        ok: false,
-        code: 'no-route',
-      });
-    },
-  );
-
-  it('redeems the offer once through the first route that answers', async () => {
-    const host = new FakeHost();
-    host.unreachable.add(ROUTE);
-    const parsed = parsePairingLink(link(payload));
-    if (!parsed.ok) throw new Error('link rejected');
-    const paired = await redeemPairing({
-      payload: parsed.payload,
-      deviceName: 'iPhone',
-      carrier: host.carrier,
-    });
-    expect(paired).toEqual({
-      ok: true,
-      host: {
-        hostId: 'host-1',
-        hostName: 'studio',
-        routes: [LOOPBACK, ROUTE],
-        deviceId: 'device-1',
-        credential: host.credential,
-      },
-    });
-    expect(
-      await redeemPairing({ payload: parsed.payload, deviceName: 'iPhone', carrier: host.carrier }),
-    ).toEqual({ ok: false, code: 'offer-invalid', detail: 'remote:refused-offer-invalid' });
   });
 });
 
@@ -968,40 +560,4 @@ it('reports telemetry ready only after the authenticated Roster reload, includin
   holdChannels?.();
   await new Promise((resolve) => setTimeout(resolve, 10));
   expect(updates).toEqual(['connecting', 'connected', 'manual_retry', 'connected']);
-});
-
-describe('Connect secret preflight', () => {
-  it.each(SECRET_ROUTE_METHODS)(
-    'refuses %s before serializing or sending a request',
-    async (endpoint) => {
-      const host = new FakeHost();
-      client = createHostClient({
-        routes: ['https://safety.deepseekbot.dev'],
-        credential: host.credential,
-        carrier: host.carrier,
-      });
-      const args = {
-        toJSON() {
-          throw new Error('must not serialize secret');
-        },
-      };
-      await expect(client.call(endpoint, args)).rejects.toMatchObject({
-        code: 'secret-route-refused',
-      });
-      expect(host.requests).toEqual([]);
-    },
-  );
-  it.each([ROUTE, LOOPBACK])('preserves secret submission on %s', async (route) => {
-    const host = new FakeHost();
-    host.methods.set('privateInputSubmit', () => ({ accepted: true }));
-    client = createHostClient({
-      routes: [route],
-      credential: host.credential,
-      carrier: host.carrier,
-    });
-    await expect(
-      client.call('privateInputSubmit', { values: { key: 'synthetic-only' } }),
-    ).resolves.toEqual({ accepted: true });
-    expect(host.requests).toHaveLength(1);
-  });
 });

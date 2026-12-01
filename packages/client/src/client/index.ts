@@ -1,13 +1,19 @@
+import { canManageModelProviders } from './team-bridge.js';
+import { currentTeamMode } from './team-state.js';
 import { CHANNEL_BODY_PANEL, readChannelDock, writeChannelDock } from './channel-dock-layout.js';
+import { markOriginActions } from './origin-actions.js';
+import { rewriteHasSiblingRules } from './has-sibling-rewrite.js';
 import { createBotPresentation } from './bot-presentation.js';
 import { disposeClientLog, installClientLog } from './diagnostic-log.js';
 import { watchClientLogState } from './diagnostic-log-state.js';
 import { telemetrySurface } from './telemetry-surface.js';
 import { mountWindowZoomControl } from './window-zoom-control.js';
+import { mountPresenceReporter, presenceSender } from './presence-reporter.js';
 import { mountWindowZoom, type ZoomCompatibility } from './window-zoom-mount.js';
 import { Wallpaper } from './wallpaper.js';
 import { createWallpaperStore } from './wallpaper-store.js';
 import { mountWallpaper } from './wallpaper-layer.js';
+import { mountPanelScrollbars, PLUGIN_SCROLLBAR_SCOPE } from './ds/panel-scrollbars.js';
 import { panelTargetId } from './appearance-panels.js';
 import { refreshBotPrimaryColors } from './bot-primary-color.js';
 import { Appearance } from './appearance.js';
@@ -16,13 +22,13 @@ import { mountAppearanceControl } from './appearance-control.js';
 import { recordRemoteHosts, remoteHosts } from './remote-hosts.js';
 import { bindBotAppearance } from './bot-color-scheme.js';
 import type {} from '@deepseek-ai/dsh-client-ui-theme/client';
-import { AppearanceSection } from './appearance-settings.js';
-import { KeyboardSettings, setWorkShortcutNotice } from './keyboard-settings.js';
-import { DesktopNotificationSetting } from './notification-settings.js';
+import { setWorkShortcutNotice } from './keyboard-settings.js';
 import { createElement } from 'react';
+import { provideComputerSetupDiagnostics } from './connection-diagnostics.js';
 import { bindTobPresentation } from './tob-presentation.js';
 import { createSnapshotStore } from '@deepseek-ai/dsh-client-store';
 import { registerWorkspaceShortcuts, migrateWorkShortcut } from './workspace-shortcuts.js';
+import { startAccountEnvironments } from './account-environments.js';
 import type {} from '@deepseek-ai/dsh-client-shortcuts/client';
 import type { Context as ClientContext } from '@deepseek-ai/cordis';
 import type {} from '@deepseek-ai/dsh-client-locale/client';
@@ -37,18 +43,17 @@ import type {} from '@deepseek-ai/dsh-api-workspace-controller/client';
 import type {} from '@deepseek-ai/dsh-api-session-controller/client';
 import type { SessionId } from '@deepseek-ai/dsh-session/types';
 
-import { BOT_MODE_NAMESPACE, type BotModeSettings } from '../bot-mode-settings.js';
 import {
   fullClientLocator,
   privateInputLocator,
 } from '../../../core/src/credentials/web-locator.js';
 import { requestCreation } from './create-request.js';
 import { watchFullClientLanding, watchPrivateInputNavigation } from './private-input-navigation.js';
-import { createNativeHostFiles } from './host-file-actions.js';
+import { bindNativeHostFiles } from './host-file-actions.js';
 import { createFileOpenPreferences } from './file-open-preferences.js';
 import { createActions, type BridgeActions } from './actions.js';
 import { ProviderAppSetup } from './provider-app-setup.js';
-import { BotModePrefs, botModePrefsFace } from './bot-mode-prefs.js';
+import { BotModePrefs } from './bot-mode-prefs.js';
 import {
   BotSessionFolders,
   mountBotFolderProjection,
@@ -60,10 +65,6 @@ import {
   mountBotSessionVisibility,
   type WorkspaceListSnapshot,
 } from './bot-session-visibility.js';
-import { subscribeBotColorScheme, readBotColorScheme } from './bot-color-scheme.js';
-import { botIconMarkup } from './bot-icon.js';
-import { installBotNavIcon } from './bot-icon-nav.js';
-import { nativeSettingsNavigation } from './bot-settings-open.js';
 import {
   BOT_SETTINGS_SECTIONS,
   BotSettings,
@@ -71,45 +72,23 @@ import {
   botSettingsSectionSource,
 } from './bot-settings.js';
 import type { QuickSwitcherSettings } from './quick-switcher.js';
+import { createQuickSwitcherLauncher } from './quick-switcher-launcher.js';
 import { searchSettings } from './settings-search.js';
-import { startConnectSignIn } from './connect-sign-in.js';
-import { DshBotSettingsItem } from './dsh-bot-settings-item.js';
-import { createImApps, ImAppsSection } from './im-apps-section.js';
-import {
-  AboutSection,
-  AdvancedSection,
-  CompanionsSection,
-  DataPrivacySection,
-  DevicesSection,
-  AccountSection,
-  GeneralSection,
-  MessagingSection,
-  ModelsSection,
-  AutoApprovalSection,
-  PromptsSection,
-  VoiceSection,
-} from './bot-settings-sections.js';
-import { PluginsSection } from './plugin-updates-view.js';
+import { memberPage } from './member-page.js';
 import { ReleaseNotesController } from './release-notes.js';
+import { UpdateRunsController } from './update-runs.js';
 import { TelemetryNoticeController } from './telemetry-notice.js';
 import './bot-settings-slot.js';
-import { BotMain } from './bot-main.js';
-import { expectMobileConversation, MobileBotPanel } from './mobile-bot-panel.js';
-import { mobileBotViewport, subscribeMobileBotViewport } from './mobile-viewport.js';
 import { clearConversationDrafts } from './conversation-draft.js';
-import { BotSidebar, createBotPanelEntry } from './bot-sidebar.js';
-import { BotModeSidebar } from './bot-mode-sidebar.js';
-import {
-  botModeSidebarViewport,
-  subscribeBotModeSidebarViewport,
-} from './bot-mode-sidebar-viewport.js';
-import { OnboardingEnterHint, OnboardingLauncher } from './onboarding-checklist-view.js';
+import { HostAcknowledgements, installHostAcknowledgements } from './host-acknowledgements.js';
 import {
   createChannelSidebarBuiltinTabs,
   createChannelSidebarBuiltins,
 } from './channel-sidebar-builtins.js';
 import { webShortcutBlocked, webModalOpen, webShortcutHelpQuestion } from './channel-shortcuts.js';
 import { ShortcutBindings } from './shortcut-bindings.js';
+import { mountSelectedClientSettings } from './selected-client-settings.js';
+import { subscribeDesktopNotificationTriggers } from './desktop-notification-triggers.js';
 import { mountSettingsShortcut } from './settings-shortcut.js';
 import {
   browserNotificationApi,
@@ -117,57 +96,53 @@ import {
   mountDesktopNotifications,
 } from './desktop-notifications.js';
 import { openHumanAttentionSource } from './human-attention-source.js';
+import { HumanProfileSetup } from './human-profile-setup.js';
 import { mountTabTitle } from './tab-title.js';
 import { createChannelSidebarRegistry } from './channel-sidebar.js';
 import { createDockPanelRegistry } from './dock-panels.js';
 import { createActivityCenterPanel } from './activity-center-panel.js';
+import {
+  createTeamWorkbenchPanel,
+  imConnectionsOpener,
+  teamSectionOpener,
+} from './team-workbench.js';
+import { registerBotContactsPanel } from './team-workbench/bot-contacts-panel.js';
+import { createEnvironmentPanel, openEnvironmentJoin } from './environment-panel.js';
+import { mountHostSettingsOpener } from './environment-settings-source.js';
 import { createMarketPanel } from './market-panel.js';
 import { createProfileCardBuiltins } from './profile-cards-builtins.js';
 import { createGroupProfileCards } from './group-profile.js';
 import { createProfileCardRegistry } from './profile-cards.js';
 import {
   createBridgeCall,
-  loadJournalPage,
   connectionRpc,
-  loadActivitySnapshot,
   loadBotSessionGroups,
-  loadSessionBotOwner,
   loadHumanAttention,
   botExists,
+  bridgeHost,
 } from './bridge.js';
-import {
-  SessionOwnerLeading,
-  SessionReturnAction,
-  SessionReturnMenuItem,
-} from './session-return-action.js';
-import { mountActivityLive } from './activity-live.js';
-import { installChannelFollow, mountChannelLive, mountRosterLive } from './channel-live.js';
-import { installTypedLive, observeHumanAttention } from './messaging-defaults-live.js';
-import {
-  CHANNEL_REMOTE_DESCRIPTOR,
-  COMPANION_REMOTE_DESCRIPTOR,
-  createChannelFollow,
-  createCompanionSource,
-  type CompanionNamespace,
-  type CompanionSource,
-  createTypedLive,
-  SNAPSHOT_REMOTE_DESCRIPTORS,
-  type ChannelNamespace,
-  type SnapshotNamespace,
-} from './live-snapshots.js';
+import { listBots } from '@botharness/host-client/bots';
+import { observeResource } from './messaging-defaults-live.js';
+import type { CompanionSource } from './live-snapshots.js';
 import { sessionBotReference } from './mentions.js';
 import { en, LOCALE_NS, zh } from './locale.js';
-import { registerModeShadow, registerShadowEntry } from './mode.js';
 import { browserSystemMotionSource, mountMotionPolicyAttribute } from './motion-preference.js';
-import { defaultStorage, loadRosterConfig } from './roster-config.js';
+import { trackDialogInput } from './ds/dialog-input.js';
+import { defaultStorage } from './roster-config.js';
 import { mountDevClientRefresh } from './dev-client-refresh.js';
 import { saveHmrView, takeHmrView } from './hmr-view.js';
 import { consumeLastView, writeLastView } from './last-view.js';
-import { migrateLegacyRoster } from './roster-migration.js';
-import { CSS } from './styles.js';
 import { store } from './store.js';
 import { WindowCompanions } from './window-companions.js';
 import { WindowCompanionsView } from './window-companions-view.js';
+
+import { mountClientRoster } from './client-live.js';
+import { registerNativeSessionModelSwitch } from './native-session-model-switch.js';
+import { panelInfoOf, registerClientPanels } from './client-panel-registration.js';
+import { registerClientSettings } from './client-settings-registration.js';
+import { installStyles } from './install-client-styles.js';
+
+export { installStyles } from './install-client-styles.js';
 
 export const name = 'botharness-client';
 
@@ -181,39 +156,18 @@ export const inject = [
   'theme',
   'sessions',
   'uiWorkspace',
+  'uiConversation',
   'workspaces',
   'remote',
   'remote.session',
 ];
 
 export const PANEL_ID = 'botharness' as MainPanelId;
-
-interface PanelInfoLike {
-  getSnapshot(): { activePanelId: string | null };
-  subscribe(listener: () => void): () => void;
-}
-
-function panelInfoOf(layout: { panelInfo?: PanelInfoLike }): PanelInfoLike | undefined {
-  return layout.panelInfo;
-}
-
-export function installStyles(): () => void {
-  if (typeof document === 'undefined') return () => {};
-  const style = document.createElement('style');
-  style.setAttribute('data-botharness', 'client');
-  style.dataset.plugin = '@botharness/ui';
-  style.dataset.pluginCss = '@botharness/ui/client.css';
-  style.textContent = CSS;
-  document.head.appendChild(style);
-  return () => {
-    style.remove();
-  };
-}
-
 export function apply(ctx: ClientContext): void {
+  const member = memberPage();
   ctx.effect(() => clearConversationDrafts);
   ctx.effect(() => {
-    if (typeof window === 'undefined') return () => {};
+    if (typeof window === 'undefined' || member) return () => {};
     installClientLog({ window, surface: telemetrySurface() });
     const offStore = watchClientLogState(store);
     return () => {
@@ -237,9 +191,11 @@ export function apply(ctx: ClientContext): void {
     const offColors = appearance.subscribe(refreshBotPrimaryColors);
     refreshBotPrimaryColors();
     const offWallpaper = mountWallpaper(wallpaper);
-    const offControl = mountAppearanceControl(appearance, wallpaper);
+    const offScrollbars = mountPanelScrollbars(document.documentElement, PLUGIN_SCROLLBAR_SCOPE);
+    const offControl = member ? () => {} : mountAppearanceControl(appearance, wallpaper);
     return () => {
       offControl();
+      offScrollbars();
       offWallpaper();
       offColors();
       offStyle();
@@ -251,7 +207,17 @@ export function apply(ctx: ClientContext): void {
       ? undefined
       : takeHmrView(window as unknown as Record<string, unknown>);
   const t = ctx.locale.bind(LOCALE_NS);
-  remoteHosts(t);
+  if (!member) {
+    remoteHosts(t);
+    ctx.effect(
+      () =>
+        startAccountEnvironments({
+          sources: remoteHosts(t),
+          clientName: t('relationships.clientDefault'),
+        }),
+      'botharness: same-account environments',
+    );
+  }
   const zoom = mountWindowZoom({
     document: typeof document === 'undefined' ? undefined : document,
     window: typeof window === 'undefined' ? undefined : window,
@@ -261,15 +227,20 @@ export function apply(ctx: ClientContext): void {
     compatibility:
       typeof window === 'undefined'
         ? undefined
-        : (window as unknown as { __botharnessWindowZoomCompatibility?: ZoomCompatibility })
-            .__botharnessWindowZoomCompatibility,
+        : (
+            window as unknown as {
+              __botharnessWindowZoomCompatibility?: ZoomCompatibility;
+            }
+          ).__botharnessWindowZoomCompatibility,
     t,
   });
   ctx.effect(() => () => zoom.dispose(), 'botharness: device-local window zoom');
   const nativeChatT = ctx.locale.bind('chat');
   const call = createBridgeCall(ctx);
   const profileContext = async (): Promise<{ profileId: string }> => {
-    const response = await fetch('./api/botharness/companion', { credentials: 'same-origin' });
+    const response = await fetch('./api/botharness/companion', {
+      credentials: 'same-origin',
+    });
     if (!response.ok) throw new Error('Companion context unavailable');
     const value: unknown = await response.json();
     if (
@@ -282,8 +253,12 @@ export function apply(ctx: ClientContext): void {
     return { profileId: value.profileId };
   };
   const actions: BridgeActions = createActions(call, store, {
-    nativeFiles: createNativeHostFiles(ctx.remote.session),
-    fileOpenPreferences: createFileOpenPreferences({ storage, context: profileContext }),
+    openModelPresets: () => botSettings.open(BOT_SETTINGS_SECTIONS.modelPresets),
+    ...(member ? {} : bindNativeHostFiles(ctx)),
+    fileOpenPreferences: createFileOpenPreferences({
+      storage,
+      context: profileContext,
+    }),
     pickDirectory: () => {
       const picker = ctx.get('uiWorkspace');
       if (picker === undefined) throw new Error('DSH folder picker is unavailable');
@@ -299,6 +274,7 @@ export function apply(ctx: ClientContext): void {
       ctx.uiWorkspace.openSession(sessionId as SessionId);
     },
   });
+  markOriginActions(actions);
   const setupRpc = connectionRpc(ctx);
   if (setupRpc) actions.appSetup = new ProviderAppSetup(setupRpc);
   recordRemoteHosts((event, properties) => actions.telemetryEvent(event, properties));
@@ -319,6 +295,7 @@ export function apply(ctx: ClientContext): void {
     },
   });
   ctx.effect(() => {
+    if (member) return () => {};
     void companion.start();
     return () => companion.dispose();
   }, 'botharness: independent Window Companion owner');
@@ -352,16 +329,48 @@ export function apply(ctx: ClientContext): void {
           storage,
           openSession: (id: string) => ctx.uiWorkspace.openSession(id as SessionId),
           roster: store,
-          hooks: { botFolderGroups, botFolderPrefs: prefs.source, botFolderHost },
+          hooks: {
+            botFolderGroups,
+            botFolderPrefs: prefs.source,
+            botFolderHost,
+          },
           setMounted: (node: HTMLElement | null) => botFolderMount?.setMounted(node),
         }),
       },
       BotSessionFolders,
     ),
   );
-  const botSettings = new BotSettings();
+  ctx.slots.inject('shell.overlay', () =>
+    ctx.slots.register(
+      {
+        name: 'shell.overlay',
+        id: 'botharness-human-profile-setup',
+        locale: LOCALE_NS,
+        inject: () => ({ call, actions }),
+      },
+      HumanProfileSetup,
+    ),
+  );
+  const botSettings = new BotSettings(() =>
+    openEnvironmentJoin(dockPanels, () => ctx.layout.selectPanel(PANEL_ID)),
+  );
+  ctx.effect(() => mountHostSettingsOpener(botSettings));
   const desktopNotifications = new DesktopNotificationPrefs(storage, browserNotificationApi());
   const shortcutBindings = new ShortcutBindings(storage);
+  ctx.effect(
+    () =>
+      member
+        ? () => {}
+        : mountSelectedClientSettings(
+            appearance,
+            ctx.locale,
+            desktopNotifications,
+            shortcutBindings,
+            prefs.device,
+            companion,
+          ),
+    'botharness: selected-Client settings control',
+  );
   ctx.slots.inject('shell.overlay', () =>
     ctx.slots.register(
       {
@@ -395,8 +404,20 @@ export function apply(ctx: ClientContext): void {
   );
   const botSettingsSections = botSettingsSectionSource(ctx);
   const quickSwitcherSettings: QuickSwitcherSettings = {
-    search: (query) => searchSettings(botSettingsSections.getSnapshot(), query, t),
+    search: (query) =>
+      searchSettings(
+        botSettingsSections
+          .getSnapshot()
+          .filter(
+            ({ id }) =>
+              id !== BOT_SETTINGS_SECTIONS.modelProviders ||
+              canManageModelProviders(currentTeamMode(call)?.viewer),
+          ),
+        query,
+        t,
+      ),
     open: (result) => botSettings.open(result.section, result.target),
+    launcher: createQuickSwitcherLauncher(),
   };
   ctx.slots.inject('shell.overlay', () =>
     ctx.slots.register(
@@ -404,21 +425,44 @@ export function apply(ctx: ClientContext): void {
         name: 'shell.overlay',
         id: 'botharness-bot-settings',
         locale: LOCALE_NS,
-        inject: () => ({ botSettings, sections: botSettingsSections }),
-        children: { 'botharness.settings.section': { kind: 'list', scope: 'root' } },
+        inject: () => ({
+          botSettings,
+          call,
+          sections: botSettingsSections,
+          environments: member ? undefined : remoteHosts(t),
+          pins: member ? undefined : prefs.pins,
+        }),
+        children: {
+          'botharness.settings.section': { kind: 'list', scope: 'root' },
+        },
       },
       BotSettingsView,
     ),
   );
-  const releaseNotes = new ReleaseNotesController(call, storage);
-  const telemetryNotice = new TelemetryNoticeController(call, storage, () => {
-    botSettings.open(BOT_SETTINGS_SECTIONS.dataPrivacy);
-  });
+  const updateRuns = new UpdateRunsController(call);
+  const acknowledgements = new HostAcknowledgements(call, storage);
+  ctx.effect(() => installHostAcknowledgements(acknowledgements), 'botharness: Profile notices');
+  void acknowledgements.load();
+  const releaseNotes = new ReleaseNotesController(
+    call,
+    storage,
+    undefined,
+    updateRuns,
+    acknowledgements,
+  );
+  const telemetryNotice = new TelemetryNoticeController(
+    call,
+    storage,
+    () => {
+      botSettings.open(BOT_SETTINGS_SECTIONS.dataPrivacy);
+    },
+    acknowledgements,
+  );
   const lastView =
     typeof window === 'undefined'
       ? undefined
       : consumeLastView(window as unknown as Record<string, unknown>, storage);
-  let restoreBotMode = hmrView === undefined && lastView?.mode === 'bot';
+  const restoreBotMode = member || (hmrView === undefined && lastView?.mode === 'bot');
   const nativeSessions = {
     refresh: () => ctx.sessions.refresh(),
     subscribe: (listener: () => void) => ctx.sessions.list.subscribe(listener),
@@ -432,7 +476,10 @@ export function apply(ctx: ClientContext): void {
           subscribe(listener: () => void): () => void;
           getSnapshot(): WorkspaceListSnapshot | undefined;
         }
-      | undefined) ?? { subscribe: () => () => {}, getSnapshot: () => undefined };
+      | undefined) ?? {
+      subscribe: () => () => {},
+      getSnapshot: () => undefined,
+    };
     const controller = new AbortController();
     if (typeof document !== 'undefined')
       botFolderMount = mountBotFolderProjection({
@@ -489,8 +536,14 @@ export function apply(ctx: ClientContext): void {
   ctx.effect(() =>
     appearance.setTargetSource(() => [
       ...dockPanels.panels().map((panel) => ({ id: panelTargetId(panel.id), label: panel.title })),
-      { id: panelTargetId('memory-details'), label: t('appearance.memoryDetails') },
-      { id: panelTargetId('generated-files'), label: t('generatedFiles.title') },
+      {
+        id: panelTargetId('memory-details'),
+        label: t('appearance.memoryDetails'),
+      },
+      {
+        id: panelTargetId('generated-files'),
+        label: t('generatedFiles.title'),
+      },
     ]),
   );
   const channelSidebar = createChannelSidebarRegistry(dockPanels);
@@ -516,7 +569,7 @@ export function apply(ctx: ClientContext): void {
           () => createElement('div', { ref: setTarget }),
         ),
       ),
-    exitBotMode: () => ctx.layout.selectPanel(null),
+    exitBotMode: member ? undefined : () => ctx.layout.selectPanel(null),
     openBotSettings: (sectionId?: string) => botSettings.open(sectionId),
     quickSwitcherSettings,
   };
@@ -531,7 +584,9 @@ export function apply(ctx: ClientContext): void {
         dockPanels.open(CHANNEL_BODY_PANEL);
         void actions
           .tobHome()
-          .then((tob) => actions.openChannel(tob.channelId))
+          .then((tob) =>
+            typeof tob.channelId === 'string' ? actions.openChannel(tob.channelId) : undefined,
+          )
           .catch(() => {});
       },
     ),
@@ -542,7 +597,11 @@ export function apply(ctx: ClientContext): void {
       botSettings.open(BOT_SETTINGS_SECTIONS.shortcuts);
     }),
   );
+  provideComputerSetupDiagnostics(ctx, t);
   ctx.provide('channelSidebar', channelSidebar);
+  ctx.provide('botharnessResourceObserver', (resource, refresh) =>
+    observeResource(resource, refresh, 10_000, 60_000, true),
+  );
   const profileCards = createProfileCardRegistry();
   ctx.provide('profileCards', profileCards);
   ctx.effect(() => {
@@ -555,6 +614,8 @@ export function apply(ctx: ClientContext): void {
           channelSidebar.register(entry),
         ),
         dockPanels.register(createActivityCenterPanel(actions, t, dockPanels)),
+        ...(member ? [] : [dockPanels.register(createEnvironmentPanel(t))]),
+        dockPanels.register(createTeamWorkbenchPanel(call, t, actions)),
         dockPanels.register(createMarketPanel(actions, dockPanels, t)),
       ];
     };
@@ -565,6 +626,14 @@ export function apply(ctx: ClientContext): void {
       for (const dispose of disposers) dispose();
     };
   }, 'botharness: Channel sidebar entries');
+
+  ctx.effect(
+    () =>
+      registerBotContactsPanel(call, t, dockPanels, ctx.locale, () =>
+        ctx.layout.selectPanel(PANEL_ID),
+      ),
+    'botharness: Bot contacts panel',
+  );
 
   ctx.effect(() => {
     let disposers: (() => void)[] = [];
@@ -584,10 +653,18 @@ export function apply(ctx: ClientContext): void {
   }, 'botharness: Profile Cards');
 
   ctx.effect(installStyles, 'botharness: client styles');
+  ctx.effect(
+    () => (typeof document === 'undefined' ? () => {} : rewriteHasSiblingRules(document)),
+    'botharness: cheap :has() invalidation for host sheets',
+  );
   ctx.effect(mountDevClientRefresh, 'botharness: local development refresh');
   ctx.effect(
     () => prefs.attachSystemMotion(browserSystemMotionSource()),
     'botharness: system motion preference',
+  );
+  ctx.effect(
+    () => (typeof document === 'undefined' ? () => {} : trackDialogInput(document)),
+    'botharness: dialog input modality',
   );
   ctx.effect(() => {
     if (typeof document === 'undefined') return () => {};
@@ -675,35 +752,18 @@ export function apply(ctx: ClientContext): void {
       },
       channels: () => store.getSnapshot().channels,
       attentive: () => document.visibilityState === 'visible' && document.hasFocus(),
-      subscribe: (listener) => {
-        let prior = store.getSnapshot().activityList;
-        const offStore = store.subscribe(() => {
-          const next = store.getSnapshot().activityList;
-          if (next.unreadCount === prior.unreadCount && next.hasAction === prior.hasAction) return;
-          prior = next;
-          listener();
-        });
-        const offPrefs = desktopNotifications.subscribe(listener);
-        const offAttention = observeHumanAttention(listener);
-        document.addEventListener('visibilitychange', listener);
-        window.addEventListener('focus', listener);
-        window.addEventListener('blur', listener);
-        return () => {
-          offStore();
-          offPrefs();
-          offAttention();
-          document.removeEventListener('visibilitychange', listener);
-          window.removeEventListener('focus', listener);
-          window.removeEventListener('blur', listener);
-        };
-      },
+      subscribe: (listener) =>
+        subscribeDesktopNotificationTriggers(store, desktopNotifications, listener),
       title: (kind, item) => {
         const bot =
           store.getSnapshot().bots.find((candidate) => candidate.slug === item.botSlug)
             ?.displayName ??
           (item.botSlug || item.channelName) ??
           '';
-        return t(`desktopNotify.${kind}`, { bot, channel: item.channelName ?? '' });
+        return t(`desktopNotify.${kind}`, {
+          bot,
+          channel: item.channelName ?? '',
+        });
       },
       open: (item) => {
         ctx.layout.selectPanel(PANEL_ID);
@@ -713,104 +773,28 @@ export function apply(ctx: ClientContext): void {
       },
     });
   }, 'botharness: desktop notifications');
-  ctx.effect(
-    () => (typeof EventSource === 'undefined' ? () => {} : mountChannelLive(store, actions)),
-    'botharness: Channel live subscription',
-  );
-  ctx.effect(
-    () => (typeof EventSource === 'undefined' ? () => {} : mountRosterLive(store, actions)),
-    'botharness: Roster live subscription',
-  );
   ctx.effect(() => {
-    let uninstall: (() => void) | undefined;
-    let disposed = false;
-    const native = ctx.remote as Partial<Pick<typeof ctx.remote, '$mount' | '$stream'>>;
-    if (typeof native.$mount !== 'function' || typeof native.$stream !== 'function')
-      return () => {};
-    const namespace = (): Partial<SnapshotNamespace> => {
-      const mounted = ctx.get('remote.botharness') as Partial<SnapshotNamespace> | undefined;
-      if (mounted === undefined) throw new Error('botharness live Remote is not mounted');
-      return mounted;
-    };
-    void ctx.remote
-      .$mount({
-        package: '@botharness/core',
-        descriptors: [
-          ...SNAPSHOT_REMOTE_DESCRIPTORS,
-          CHANNEL_REMOTE_DESCRIPTOR,
-          COMPANION_REMOTE_DESCRIPTOR,
-        ],
-      })
-      .then(
-        () => {
-          if (disposed) return;
-          const uninstallTyped = installTypedLive(
-            createTypedLive(ctx.remote, () => {
-              const mounted = namespace();
-              if (mounted.followRoster === undefined || mounted.followActivity === undefined)
-                throw new Error('botharness live Remote is not mounted');
-              return mounted as SnapshotNamespace;
-            }),
-          );
-          const uninstallFollow = installChannelFollow(
-            createChannelFollow(
-              ctx.remote,
-              () => {
-                const mounted = namespace() as Partial<ChannelNamespace>;
-                if (mounted.followChannel === undefined)
-                  throw new Error('botharness live Remote is not mounted');
-                return mounted as ChannelNamespace;
-              },
-              (channelId, request, signal) => loadJournalPage(call, channelId, request, signal),
-            ),
-          );
-          companionSource = createCompanionSource(ctx.remote, () => {
-            const mounted = namespace() as Partial<CompanionNamespace>;
-            if (mounted.followCompanion === undefined)
-              throw new Error('botharness live Remote is not mounted');
-            return mounted as CompanionNamespace;
-          });
-          companion.reconnect();
-          uninstall = () => {
-            companionSource = undefined;
-            companion.reconnect();
-            uninstallFollow();
-            uninstallTyped();
-          };
-        },
-        (error: unknown) => {
-          console.warn('botharness: live Remote stream unavailable', error);
-        },
-      );
-    return () => {
-      disposed = true;
-      uninstall?.();
-    };
-  }, 'botharness: live streams on the native Remote stream carrier');
-  ctx.effect(
-    () => mountActivityLive(store, undefined, (signal) => loadActivitySnapshot(call, signal)),
-    'botharness: PersonaBot activity subscription',
-  );
-  ctx.effect(() => {
-    store.setConfig(loadRosterConfig(storage));
-    const controller = new AbortController();
-    void actions.load(controller.signal).then(async () => {
-      if (controller.signal.aborted) return;
-      const outcome = await migrateLegacyRoster({
-        storage,
-        call,
-        remapSortModes: (mapping) => prefs.remapSectionSortModes(mapping),
-      });
-      if (outcome === 'migrated') await actions.refreshRoster(controller.signal);
-      if (controller.signal.aborted) return;
-      await actions.ensureChannelPins();
-      if (controller.signal.aborted) return;
-      await actions.ensureFlatTopOrder();
+    if (typeof document === 'undefined' || typeof window === 'undefined' || member) return () => {};
+    const clientId = Array.from(crypto.getRandomValues(new Uint8Array(12)), (byte) =>
+      byte.toString(16).padStart(2, '0'),
+    ).join('');
+    return mountPresenceReporter({
+      document,
+      window,
+      send: presenceSender(clientId),
     });
-    return () => {
-      controller.abort();
-    };
-  }, 'botharness: roster load');
+  }, 'botharness: desktop presence');
+  mountClientRoster(ctx, {
+    actions,
+    call,
+    member,
+    storage,
+    remapSortModes: (mapping) => prefs.remapSectionSortModes(mapping),
+    setCompanionSource(source) {
+      companionSource = source;
+      companion.reconnect();
+    },
+  });
   ctx.effect(() => {
     let stopped = false;
     const report = (): void => {
@@ -827,530 +811,55 @@ export function apply(ctx: ClientContext): void {
     };
   }, 'botharness: developer mode report');
 
-  ctx.inject(['configForms'], (settingsCtx) => {
-    const scope = settingsCtx.configForms.get<BotModeSettings>(BOT_MODE_NAMESPACE);
-    prefs.attach({
-      getSnapshot: () => ({ ...scope.getSnapshot(), mode: 'host' }),
-      subscribe: (listener) => scope.subscribe(listener),
-      set: (field, value) => scope.set(field, value),
-      mutate: (ops, expectedRevision) => scope.mutate(ops, expectedRevision),
-    });
-    const releaseNavIcon = installBotNavIcon({
-      labels: () => [t('settings.nav')],
-      markup: () => botIconMarkup(prefs.source.getSnapshot().botIcon, readBotColorScheme()),
-      subscribe: (listener) => {
-        const offPrefs = prefs.source.subscribe(listener);
-        const offScheme = subscribeBotColorScheme(listener);
-        return () => {
-          offPrefs();
-          offScheme();
-        };
-      },
-    });
-    settingsCtx.slots.inject('botharness.settings.section', () =>
-      settingsCtx.slots.register(
-        {
-          name: 'botharness.settings.section',
-          id: BOT_SETTINGS_SECTIONS.account,
-          order: -5,
-          label: () => t('botSettings.section.account'),
-          locale: LOCALE_NS,
-          inject: () => ({
-            actions,
-            startSignIn: startConnectSignIn,
-          }),
-        },
-        AccountSection,
-      ),
-    );
-    settingsCtx.slots.inject('botharness.settings.section', () =>
-      settingsCtx.slots.register(
-        {
-          name: 'botharness.settings.section',
-          id: BOT_SETTINGS_SECTIONS.general,
-          order: 0,
-          label: () => t('botSettings.section.general'),
-          locale: LOCALE_NS,
-          inject: () => ({
-            actions,
-            closeBotSettings: botSettings.close,
-            zoomSurface: zoom.surface,
-          }),
-        },
-        GeneralSection,
-      ),
-    );
-    settingsCtx.slots.inject('botharness.settings.section', () =>
-      settingsCtx.slots.register(
-        {
-          name: 'botharness.settings.section',
-          id: BOT_SETTINGS_SECTIONS.appearance,
-          order: 5,
-          label: () => t('botSettings.section.appearance'),
-          locale: LOCALE_NS,
-          children: { 'botharness.settings.layout': { kind: 'list', scope: 'root' } },
-          inject: () => ({
-            ...botModePrefsFace(prefs),
-            appearance,
-            wallpaper,
-            localeSource: {
-              getSnapshot: () => ctx.locale.getSnapshot(),
-              subscribe: (listener: () => void) => ctx.locale.subscribe(listener),
-              setLocale: (value: string) => ctx.locale.setLocale(value),
-            },
-          }),
-        },
-        AppearanceSection,
-      ),
-    );
-    settingsCtx.slots.inject('botharness.settings.section', () =>
-      settingsCtx.slots.register(
-        {
-          name: 'botharness.settings.section',
-          id: BOT_SETTINGS_SECTIONS.notifications,
-          order: 21,
-          label: () => t('botSettings.section.notifications'),
-          locale: LOCALE_NS,
-          inject: () => ({ desktopNotifications }),
-        },
-        DesktopNotificationSetting,
-      ),
-    );
-    settingsCtx.slots.inject('botharness.settings.section', () =>
-      settingsCtx.slots.register(
-        {
-          name: 'botharness.settings.section',
-          id: BOT_SETTINGS_SECTIONS.shortcuts,
-          order: 22,
-          label: () => t('shortcuts.title'),
-          locale: LOCALE_NS,
-          inject: () => ({
-            ...botModePrefsFace(prefs),
-            shortcutBindings,
-            shortcuts: ctx.shortcuts,
-          }),
-        },
-        KeyboardSettings,
-      ),
-    );
-    settingsCtx.slots.inject('botharness.settings.section', () =>
-      settingsCtx.slots.register(
-        {
-          name: 'botharness.settings.section',
-          id: BOT_SETTINGS_SECTIONS.models,
-          order: 10,
-          label: () => t('botSettings.section.models'),
-          locale: LOCALE_NS,
-          inject: () => ({ ...botModePrefsFace(prefs), actions, call }),
-        },
-        ModelsSection,
-      ),
-    );
-    settingsCtx.slots.inject('botharness.settings.section', () =>
-      settingsCtx.slots.register(
-        {
-          name: 'botharness.settings.section',
-          id: BOT_SETTINGS_SECTIONS.autoApproval,
-          order: 15,
-          label: () => t('botSettings.section.autoApproval'),
-          locale: LOCALE_NS,
-          inject: () => ({ actions, call, store }),
-        },
-        AutoApprovalSection,
-      ),
-    );
-    settingsCtx.slots.inject('botharness.settings.section', () =>
-      settingsCtx.slots.register(
-        {
-          name: 'botharness.settings.section',
-          id: BOT_SETTINGS_SECTIONS.prompts,
-          order: 16,
-          label: () => t('botSettings.section.prompts'),
-          locale: LOCALE_NS,
-          inject: () => ({ actions }),
-        },
-        PromptsSection,
-      ),
-    );
-    settingsCtx.slots.inject('botharness.settings.section', () =>
-      settingsCtx.slots.register(
-        {
-          name: 'botharness.settings.section',
-          id: BOT_SETTINGS_SECTIONS.voice,
-          order: 17,
-          label: () => t('botSettings.section.voice'),
-          locale: LOCALE_NS,
-          inject: () => ({ actions }),
-        },
-        VoiceSection,
-      ),
-    );
-    settingsCtx.slots.inject('botharness.settings.section', () =>
-      settingsCtx.slots.register(
-        {
-          name: 'botharness.settings.section',
-          id: BOT_SETTINGS_SECTIONS.messaging,
-          order: 20,
-          label: () => t('botSettings.section.messaging'),
-          locale: LOCALE_NS,
-          inject: () => ({
-            ...botModePrefsFace(prefs),
-            call,
-            store,
-            onSaved: () => actions.refreshRoster(),
-          }),
-        },
-        MessagingSection,
-      ),
-    );
-    const imApps = createImApps({ call, botSettings, actions });
-    settingsCtx.slots.inject('botharness.settings.section', () =>
-      settingsCtx.slots.register(
-        {
-          name: 'botharness.settings.section',
-          id: BOT_SETTINGS_SECTIONS.imApps,
-          order: 25,
-          label: () => t('botSettings.section.imApps'),
-          locale: LOCALE_NS,
-          inject: () => ({ imApps, store }),
-        },
-        ImAppsSection,
-      ),
-    );
-    settingsCtx.slots.inject('botharness.settings.section', () =>
-      settingsCtx.slots.register(
-        {
-          name: 'botharness.settings.section',
-          id: BOT_SETTINGS_SECTIONS.companions,
-          order: 40,
-          label: () => t('botSettings.section.companions'),
-          locale: LOCALE_NS,
-          inject: () => ({ companion }),
-        },
-        CompanionsSection,
-      ),
-    );
-    settingsCtx.slots.inject('botharness.settings.section', () =>
-      settingsCtx.slots.register(
-        {
-          name: 'botharness.settings.section',
-          id: BOT_SETTINGS_SECTIONS.devices,
-          order: 45,
-          label: () => t('botSettings.section.devices'),
-          locale: LOCALE_NS,
-          inject: () => ({}),
-        },
-        DevicesSection,
-      ),
-    );
-    settingsCtx.slots.inject('botharness.settings.section', () =>
-      settingsCtx.slots.register(
-        {
-          name: 'botharness.settings.section',
-          id: BOT_SETTINGS_SECTIONS.dataPrivacy,
-          order: 50,
-          label: () => t('botSettings.section.dataPrivacy'),
-          locale: LOCALE_NS,
-          inject: () => ({ call }),
-        },
-        DataPrivacySection,
-      ),
-    );
-    settingsCtx.slots.inject('botharness.settings.section', () =>
-      settingsCtx.slots.register(
-        {
-          name: 'botharness.settings.section',
-          id: BOT_SETTINGS_SECTIONS.advanced,
-          order: 60,
-          label: () => t('botSettings.section.advanced'),
-          locale: LOCALE_NS,
-          inject: () => ({ ...botModePrefsFace(prefs), call }),
-        },
-        AdvancedSection,
-      ),
-    );
-    settingsCtx.slots.inject('botharness.settings.section', () =>
-      settingsCtx.slots.register(
-        {
-          name: 'botharness.settings.section',
-          id: BOT_SETTINGS_SECTIONS.plugins,
-          order: 65,
-          label: () => t('botSettings.section.plugins'),
-          locale: LOCALE_NS,
-          inject: () => ({ call }),
-        },
-        PluginsSection,
-      ),
-    );
-    settingsCtx.slots.inject('botharness.settings.section', () =>
-      settingsCtx.slots.register(
-        {
-          name: 'botharness.settings.section',
-          id: BOT_SETTINGS_SECTIONS.about,
-          order: 70,
-          label: () => t('botSettings.section.about'),
-          locale: LOCALE_NS,
-          inject: () => ({ releaseNotes }),
-        },
-        AboutSection,
-      ),
-    );
-    settingsCtx.slots.inject('settings.section', () =>
-      settingsCtx.slots.register(
-        {
-          name: 'settings.section',
-          id: 'botharness',
-          order: 25,
-          label: () => t('settings.nav'),
-          locale: LOCALE_NS,
-          inject: () => ({ openBotSettings: (sectionId?: string) => botSettings.open(sectionId) }),
-        },
-        DshBotSettingsItem,
-      ),
-    );
-    return () => {
-      releaseNavIcon();
-      prefs.detach();
-    };
+  registerClientSettings(ctx, {
+    t,
+    prefs,
+    actions,
+    call,
+    botSettings,
+    appearance,
+    wallpaper,
+    zoomSurface: zoom.surface,
+    desktopNotifications,
+    shortcutBindings,
+    companion,
+    releaseNotes,
+    updateRuns,
+    openImConnections: member ? undefined : imConnectionsOpener(dockPanels, ctx.layout, PANEL_ID),
+    openTeamMembers: member
+      ? undefined
+      : teamSectionOpener(dockPanels, ctx.layout, PANEL_ID, 'members'),
   });
 
-  ctx.slots.inject('sidebar.panellist', () =>
-    ctx.slots.register(
-      {
-        name: 'sidebar.panellist',
-        id: PANEL_ID,
-        order: 10,
-        label: () => t('panel.label'),
-        locale: LOCALE_NS,
-        inject: () => ({
-          ...botModePrefsFace(prefs),
-          openSettings: () => {
-            botSettings.open();
-          },
-        }),
-      },
-      createBotPanelEntry(
-        () => {
-          ctx.layout.selectPanel(null);
-        },
-        () => {
-          ctx.layout.selectPanel(PANEL_ID);
-          void actions.openActivityCenter();
-        },
-        () => actions.refreshActivityListStatus(),
-        {
-          launcher: (translate) =>
-            createElement(OnboardingLauncher, { actions, t: translate, placement: 'row' }),
-          enterHint: (translate) => createElement(OnboardingEnterHint, { t: translate }),
-        },
-      ),
-    ),
-  );
-
-  ctx.slots.inject('main', () => {
-    const dispose = ctx.slots.register(
-      {
-        name: 'main',
-        key: PANEL_ID,
-        locale: LOCALE_NS,
-        inject: () => ({
-          actions,
-          companion,
-          channelSidebar,
-          dockPanels,
-          profileCards,
-          appearance,
-          wallpaper,
-          nativeChatT,
-          nativeSessions,
-          prefs,
-          releaseNotes,
-          telemetryNotice,
-          workspace,
-          ...botModePrefsFace(prefs),
-          exitBotMode: () => ctx.layout.selectPanel(null),
-          openBotSettings: (sectionId?: string) => botSettings.open(sectionId),
-          quickSwitcherSettings,
-        }),
-      },
-      MobileBotPanel,
-    );
-    if (restoreBotMode) {
-      restoreBotMode = false;
-      queueMicrotask(() => {
-        const info = panelInfoOf(ctx.layout);
-        if (info === undefined || info.getSnapshot().activePanelId !== null) return;
-        try {
-          ctx.layout.selectPanel(PANEL_ID);
-        } catch (error) {
-          ctx.logger.warn('botharness: failed to restore Bot mode', error);
-        }
-      });
-    }
-    return dispose;
+  registerNativeSessionModelSwitch(ctx, actions);
+  registerClientPanels(ctx, {
+    panelId: PANEL_ID,
+    t,
+    call,
+    botSettings,
+    profileCards,
+    appearance,
+    wallpaper,
+    nativeChatT,
+    nativeSessions,
+    releaseNotes,
+    telemetryNotice,
+    workspace,
+    member,
+    restoreBotMode,
   });
-
-  const resolveSessionOwner = (sessionId: string, signal: AbortSignal) =>
-    loadSessionBotOwner(call, sessionId, signal);
-  const returnToBot = async (slug: string): Promise<void> => {
-    if (!store.getSnapshot().bots.some((bot) => bot.slug === slug)) await actions.load();
-    if (!store.getSnapshot().bots.some((bot) => bot.slug === slug))
-      throw new Error('PersonaBot is unavailable');
-    ctx.layout.selectPanel(PANEL_ID);
-    await actions.openBot(slug);
-  };
-  ctx.slots.inject('conversation.session.header.actions', () =>
-    ctx.slots.register(
-      {
-        name: 'conversation.session.header.actions',
-        id: 'botharness-return-to-bot',
-        order: 15,
-        label: () => t('sessions.return.label'),
-        locale: LOCALE_NS,
-        inject: () => ({ resolveOwner: resolveSessionOwner, returnToBot }),
-      },
-      SessionReturnAction,
-    ),
-  );
-  ctx.slots.inject('sidebar.session.row.leading', () =>
-    ctx.slots.register(
-      {
-        name: 'sidebar.session.row.leading',
-        id: 'botharness-session-owner-avatar',
-        order: 20,
-        locale: LOCALE_NS,
-        inject: () => ({ resolveOwner: resolveSessionOwner }),
-      },
-      SessionOwnerLeading,
-    ),
-  );
-  ctx.slots.inject('sidebar.workspaces.session.menu.item', () =>
-    ctx.slots.register(
-      {
-        name: 'sidebar.workspaces.session.menu.item',
-        id: 'botharness-return-to-bot-menu',
-        order: 500,
-        label: () => t('sessions.return.label'),
-        locale: LOCALE_NS,
-        inject: () => ({ resolveOwner: resolveSessionOwner, returnToBot }),
-      },
-      SessionReturnMenuItem,
-    ),
-  );
-
-  ctx.effect(() => () => nativeSettingsNavigation.close());
-  registerModeShadow(
-    ctx,
-    'sidebar',
-    () =>
-      registerShadowEntry(ctx, 'sidebar', (priority) =>
-        ctx.slots.register(
-          {
-            name: 'sidebar',
-            priority,
-            locale: LOCALE_NS,
-            inject: () => ({
-              actions,
-              companion,
-              channelSidebar,
-              dockPanels,
-              shortcutBindings,
-              ...botModePrefsFace(prefs),
-              exitBotMode: () => ctx.layout.selectPanel(null),
-              toggleSidebar: () => ctx.layout.toggleSidebar(),
-              openBotSettings: (sectionId?: string) => botSettings.open(sectionId),
-              quickSwitcherSettings,
-            }),
-          },
-          BotModeSidebar,
-        ),
-      ),
-    store,
-    {
-      enabled: () => botModeSidebarViewport() && !nativeSettingsNavigation.getSnapshot(),
-      subscribe: (listener) => {
-        const viewport = subscribeBotModeSidebarViewport(listener);
-        const navigation = nativeSettingsNavigation.subscribe(listener);
-        return () => {
-          viewport();
-          navigation();
-        };
-      },
-    },
-  );
-  registerModeShadow(
-    ctx,
-    'sidebar.workspaces',
-    () =>
-      registerShadowEntry(ctx, 'sidebar.workspaces', (priority) =>
-        ctx.slots.register(
-          {
-            name: 'sidebar.workspaces',
-            priority,
-            locale: LOCALE_NS,
-            inject: () => ({
-              actions,
-              companion,
-              channelSidebar,
-              shortcutBindings,
-              ...botModePrefsFace(prefs),
-            }),
-          },
-          BotSidebar,
-        ),
-      ),
-    store,
-    {
-      enabled: () => !mobileBotViewport(),
-      subscribe: subscribeMobileBotViewport,
-    },
-  );
-  registerModeShadow(
-    ctx,
-    'main',
-    () =>
-      registerShadowEntry(ctx, 'main', (priority) =>
-        ctx.slots.register(
-          {
-            name: 'main',
-            key: 'conversation' as MainPanelId,
-            priority,
-            inject: () => ({
-              actions,
-              companion,
-              channelSidebar,
-              dockPanels,
-              profileCards,
-              appearance,
-              nativeChatT,
-              nativeSessions,
-              prefs,
-              workspace,
-            }),
-          },
-          BotMain,
-        ),
-      ),
-    store,
-  );
 
   const mention: InputTriggerSource = {
     trigger: '@',
     name: 'personabot',
     candidates: async (_session, request) => {
-      const result = await call('list', { query: request.query }, request.signal);
-      if (!result.ok) return [];
-      const value = result.value as { bots?: readonly { slug?: unknown; displayName?: unknown }[] };
-      return (value.bots ?? []).flatMap((bot) =>
-        typeof bot.slug === 'string' && bot.slug.length > 0
-          ? [
-              {
-                name: bot.slug,
-                ...(typeof bot.displayName === 'string' ? { description: bot.displayName } : {}),
-              },
-            ]
-          : [],
-      );
+      const bots = await listBots(bridgeHost(call, request.signal), {
+        query: request.query,
+      }).catch(() => []);
+      return bots.map((bot) => ({
+        name: bot.slug,
+        description: bot.displayName,
+      }));
     },
     codec: {
       clipboardText: (ref) => `@${ref}`,
@@ -1375,7 +884,6 @@ export function apply(ctx: ClientContext): void {
     ctx.effect(
       () =>
         watchPrivateInputNavigation(store, privateLocator, (channelId, messageId) => {
-          expectMobileConversation();
           ctx.layout.selectPanel(PANEL_ID);
           void actions.openChannelAtMessage(channelId, messageId).catch(() => {
             ctx.logger.warn('botharness: private input card locator unavailable');
@@ -1397,7 +905,6 @@ export function apply(ctx: ClientContext): void {
             requestCreation(target.kind === 'new-bot' ? 'bot' : 'channel');
             return;
           }
-          if (target.kind !== 'home') expectMobileConversation();
           ctx.layout.selectPanel(PANEL_ID);
           if (target.kind === 'home') return;
           const opening =

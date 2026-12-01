@@ -2,6 +2,7 @@ import { createHash } from 'node:crypto';
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { runInNewContext } from 'node:vm';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
   productDsh,
@@ -19,6 +20,12 @@ import {
 } from '../packaged-profile.mjs';
 import { parse } from 'yaml';
 import { cloudflaredPackageNames } from '../cloudflared-packages.mjs';
+import { directEdgePackages } from '../direct-edge-packages.mjs';
+
+const platformPackageNames = [
+  ...cloudflaredPackageNames,
+  ...directEdgePackages.map(({ name }) => name),
+];
 import { productManagedUpdate } from '../product-provider/update-policy.mjs';
 
 vi.mock('../dev-im-provider.mjs', async (importOriginal) => {
@@ -191,7 +198,7 @@ describe('packaged product selection', () => {
 
   it('overrides the verified platform packages for a packaged install and refuses a partial set', () => {
     const { root, artifacts } = artifactSet();
-    const platformArtifacts = cloudflaredPackageNames.map((name) => {
+    const platformArtifacts = platformPackageNames.map((name) => {
       const filename = `${name.replace(/^@/, '').replace('/', '-')}-0.0.0-test.823.tgz`;
       const bytes = Buffer.from(`platform-fixture:${name}`);
       writeFileSync(join(root, filename), bytes);
@@ -212,10 +219,17 @@ describe('packaged product selection', () => {
     writeFileSync(join(root, 'artifacts.json'), JSON.stringify(inventory));
     expect(verifiedProductArtifacts(root).platformArtifacts).toHaveLength(platformArtifacts.length);
     const overrides = parse(packagedWorkspaceSettings('packages: [.]\n', root)).overrides;
-    for (const name of cloudflaredPackageNames)
+    for (const name of platformPackageNames)
       expect(overrides[`${name}@0.0.0-test.823`]).toMatch(/^file:.*\.tgz$/);
+    const previousPlatforms = platformArtifacts.slice(0, cloudflaredPackageNames.length);
+    writeFileSync(
+      join(root, 'artifacts.json'),
+      JSON.stringify({ ...inventory, platformArtifacts: previousPlatforms }),
+    );
+    expect(verifiedProductArtifacts(root).platformArtifacts).toEqual(previousPlatforms);
     for (const invalid of [
       platformArtifacts.slice(1),
+      platformArtifacts.slice(-cloudflaredPackageNames.length),
       [{ ...platformArtifacts[0], version: '9.0.0' }, ...platformArtifacts.slice(1)],
       [{ ...platformArtifacts[0], name: 'deepseekbot' }, ...platformArtifacts.slice(1)],
     ]) {
@@ -294,9 +308,30 @@ describe('release composition', () => {
       expect(manifest.files).not.toContain('cordis.patch.yml');
     }
   });
+  it('keeps the bundled IM row distinct and defers to an enabled standalone receiver', () => {
+    const patch = parseProductComposition(
+      readFileSync(
+        new URL('../../packages/deepseekbot/cordis.im.patch.yml', import.meta.url),
+        'utf8',
+      ),
+    );
+    const product = patch
+      .flatMap((row) => row.insert)
+      .find((row) => row.name === productImProvider.name);
+    const standalone = { id: 'xmanrui-dsh-im', name: '@xmanrui/dsh-im' };
+    expect(product.id).toBe('botharness-im-provider');
+    const disabled = (data) => {
+      const ctx = { [Symbol.for('cordis.entry')]: { parent: { data } } };
+      return runInNewContext(product.disabled.__jsExpr, { ctx });
+    };
+    expect(disabled([standalone, product])).toBe(true);
+    expect(disabled([product, standalone])).toBe(true);
+    expect(disabled([product, { ...standalone, disabled: true }])).toBe(false);
+    expect(disabled([product])).toBe(false);
+  });
   it('refuses duplicates in a composed native Patch before a receiver can start', () => {
     const entries = [
-      { id: 'xmanrui-dsh-im', name: productImProvider.name },
+      { id: 'botharness-im-provider', name: productImProvider.name },
       { id: 'botharness-core', name: '@botharness/core' },
       { id: 'botharness-client', name: '@botharness/ui' },
       { id: 'botharness-browser', name: '@botharness/browser' },
@@ -316,7 +351,7 @@ describe('release composition', () => {
   });
   it('reads native JS tags as data and refuses dynamic component disabling without evaluating code', () => {
     const entries = parseProductComposition(
-      "- id: unrelated\n  name: native\n  disabled: !!js 'throw new Error(\"must not execute\")'\n- id: xmanrui-dsh-im\n  name: '@botharness/im-provider'\n- id: botharness-core\n  name: '@botharness/core'\n- id: botharness-client\n  name: '@botharness/ui'\n- id: botharness-browser\n  name: '@botharness/browser'\n- id: botharness-computer\n  name: '@botharness/computer'\n",
+      "- id: unrelated\n  name: native\n  disabled: !!js 'throw new Error(\"must not execute\")'\n- id: botharness-im-provider\n  name: '@botharness/im-provider'\n- id: botharness-core\n  name: '@botharness/core'\n- id: botharness-client\n  name: '@botharness/ui'\n- id: botharness-browser\n  name: '@botharness/browser'\n- id: botharness-computer\n  name: '@botharness/computer'\n",
     );
     expect(entries[0].disabled.__jsExpr).toContain('must not execute');
     expect(() => verifyProductComposition(entries)).not.toThrow();
@@ -324,7 +359,7 @@ describe('release composition', () => {
     expect(() => verifyProductComposition(entries)).toThrow('conflicts');
   });
   it('keeps product provenance independent when the development Provider selection changes', () => {
-    expect(productImProvider.upstream.source).toBe('bb0c7956896f5f5845950a0707837cd7938a11b3');
+    expect(productImProvider.upstream.source).toBe('b79f94809af560313bda30398ae37f95fd9894c1');
     expect(productImProvider.upstream.dsh).toBe('0.2.0-rc.2');
   });
 
@@ -339,10 +374,10 @@ describe('release composition', () => {
       '@botharness/computer': '0.0.0-test.823',
       '@botharness/core': '0.0.0-test.823',
       '@botharness/ui': '0.0.0-test.823',
-      '@botharness/im-provider': '4.32.0-botharness.27',
+      '@botharness/im-provider': '4.32.0-botharness.28',
     });
     expect(release.optionalDependencies).toEqual(
-      Object.fromEntries(cloudflaredPackageNames.map((name) => [name, '0.0.0-test.823'])),
+      Object.fromEntries(platformPackageNames.map((name) => [name, '0.0.0-test.823'])),
     );
     expect(release.dsh.bundle.patch).toBe('./cordis.im.patch.yml');
     expect(release.bin).toEqual({
@@ -377,11 +412,11 @@ describe('release composition', () => {
 
 describe('product-managed Provider updates', () => {
   it('reports the running artifact without starting any independent check or installation job', () => {
-    expect(productManagedUpdate('update.status', {}, undefined, '4.32.0-botharness.27')).toEqual({
+    expect(productManagedUpdate('update.status', {}, undefined, '4.32.0-botharness.28')).toEqual({
       ok: true,
       value: {
-        runningVersion: '4.32.0-botharness.27',
-        installedVersion: '4.32.0-botharness.27',
+        runningVersion: '4.32.0-botharness.28',
+        installedVersion: '4.32.0-botharness.28',
         latestVersion: null,
         canInstall: false,
         sourceInstall: false,
@@ -405,7 +440,7 @@ describe('product-managed Provider updates', () => {
     'refuses %s so upstream update paths cannot replace the qualified artifact',
     (endpoint, payload) => {
       expect(
-        productManagedUpdate(endpoint, payload, undefined, '4.32.0-botharness.27'),
+        productManagedUpdate(endpoint, payload, undefined, '4.32.0-botharness.28'),
       ).toMatchObject({ ok: false, error: { code: 'product-managed' } });
     },
   );
@@ -413,7 +448,7 @@ describe('product-managed Provider updates', () => {
     const controller = new AbortController();
     controller.abort();
     expect(
-      productManagedUpdate('update.status', {}, controller.signal, '4.32.0-botharness.27'),
+      productManagedUpdate('update.status', {}, controller.signal, '4.32.0-botharness.28'),
     ).toMatchObject({ ok: false, error: { code: 'cancelled' } });
   });
 });

@@ -13,11 +13,37 @@ export type CallPost = (body: Record<string, unknown>) => Promise<VoiceCallResul
 
 export type CallMediaState = 'connected' | 'failed' | 'closed';
 
+export const CALL_MEDIA_CODES = [
+  'microphone-denied',
+  'microphone-missing',
+  'background',
+  'ice-failed',
+  'unknown',
+] as const;
+
+export type CallMediaCode = (typeof CALL_MEDIA_CODES)[number];
+
+export class CallMediaFailure extends Error {
+  constructor(
+    readonly code: CallMediaCode,
+    message: string = code,
+  ) {
+    super(message);
+  }
+}
+
+export function callMediaCode(error: unknown): CallMediaCode {
+  const code = (error as { code?: unknown } | undefined)?.code;
+  return (CALL_MEDIA_CODES as readonly unknown[]).includes(code)
+    ? (code as CallMediaCode)
+    : 'unknown';
+}
+
 export interface CallClientMedia {
   start(input: { callId: string; offer: string }): Promise<string>;
   mute(muted: boolean): void;
   stop(): void;
-  onState(listener: (state: CallMediaState, code?: string) => void): () => void;
+  onState(listener: (state: CallMediaState, code?: CallMediaCode) => void): () => void;
 }
 
 export type CallClientState =
@@ -29,11 +55,13 @@ export type CallClientState =
       readonly events: readonly VoiceCallEvent[];
       readonly muted: boolean;
       readonly reconnecting: boolean;
+      readonly syncedAt: number;
     }
   | {
       readonly status: 'ended';
       readonly reason: VoiceCallEndReason | 'refused';
       readonly code?: VoiceCallRefusal | 'unreachable';
+      readonly mediaCode?: CallMediaCode;
       readonly error?: string;
       readonly call?: VoiceCallView;
       readonly events: readonly VoiceCallEvent[];
@@ -49,6 +77,7 @@ export interface CallClient {
   ): Promise<VoiceCallResult | undefined>;
   frame(input: CallClientFrame): Promise<VoiceCallResult | undefined>;
   hangup(): Promise<void>;
+  background(hidden: boolean): void;
   dispose(): void;
 }
 
@@ -63,6 +92,7 @@ export interface CallClientOptions {
   readonly post: CallPost;
   readonly media: CallClientMedia;
   readonly onChange: (state: CallClientState) => void;
+  readonly emit?: 'every-heartbeat' | 'visible-changes';
   readonly now?: () => number;
   readonly setInterval?: (run: () => void, ms: number) => unknown;
   readonly clearInterval?: (handle: unknown) => void;
@@ -81,6 +111,32 @@ export async function readCallReadiness(
 
 const EVENT_LIMIT = VOICE_CALL_LIMITS.events;
 
+export interface CallEventLog {
+  readonly events: readonly VoiceCallEvent[];
+  seq(): number;
+  absorb(view: VoiceCallView | undefined): void;
+  reset(): void;
+}
+
+export function createCallEventLog(limit?: number): CallEventLog {
+  const events: VoiceCallEvent[] = [];
+  let seq = 0;
+  return {
+    events,
+    seq: () => seq,
+    absorb(view) {
+      if (view === undefined) return;
+      for (const event of view.events) if (event.seq > seq) events.push(event);
+      if (limit !== undefined && events.length > limit) events.splice(0, events.length - limit);
+      seq = Math.max(seq, view.lastSeq);
+    },
+    reset() {
+      events.length = 0;
+      seq = 0;
+    },
+  };
+}
+
 export function createCallClient(options: CallClientOptions): CallClient {
   const now = options.now ?? Date.now;
   const every = options.setInterval ?? ((run, ms) => setInterval(run, ms));
@@ -88,14 +144,17 @@ export function createCallClient(options: CallClientOptions): CallClient {
     options.clearInterval ?? ((handle) => clearInterval(handle as ReturnType<typeof setInterval>));
   let state: CallClientState = { status: 'idle' };
   let call: VoiceCallView | undefined;
-  let events: VoiceCallEvent[] = [];
-  let seq = 0;
+  const log = createCallEventLog(EVENT_LIMIT);
   let muted = false;
   let lastAnswer = 0;
+  let syncedAt = 0;
+  let shown: string | undefined;
+  let hidden = false;
   let timer: unknown;
   let beating = false;
   let unsubscribe: (() => void) | undefined;
   let disposed = false;
+  let muting: Promise<void> = Promise.resolve();
 
   const status = (): CallClientState['status'] => state.status;
   const set = (next: CallClientState) => {
@@ -105,17 +164,40 @@ export function createCallClient(options: CallClientOptions): CallClient {
   const absorb = (view: VoiceCallView | undefined) => {
     if (view === undefined) return;
     call = view;
-    for (const event of view.events) if (event.seq > seq) events.push(event);
-    if (events.length > EVENT_LIMIT) events = events.slice(-EVENT_LIMIT);
-    seq = Math.max(seq, view.lastSeq);
+    syncedAt = now();
+    log.absorb(view);
   };
+  const visible = (view: VoiceCallView, reconnecting: boolean) =>
+    [
+      view.phase,
+      view.busy,
+      view.muted,
+      view.visual ?? '',
+      view.endReason ?? '',
+      log.seq(),
+      muted,
+      reconnecting,
+    ].join('|');
   const live = (reconnecting = false) => {
     if (call === undefined) return;
-    set({ status: 'live', call, events: [...events], muted, reconnecting });
+    const key = visible(call, reconnecting);
+    if (options.emit === 'visible-changes' && state.status === 'live' && key === shown) return;
+    shown = key;
+    set({ status: 'live', call, events: [...log.events], muted, reconnecting, syncedAt });
+  };
+  const period = () =>
+    hidden ? VOICE_CALL_LIMITS.backgroundHeartbeatMs : VOICE_CALL_LIMITS.heartbeatMs;
+  const schedule = () => {
+    if (timer !== undefined) stopEvery(timer);
+    timer = every(() => void heartbeat(), period());
   };
   const finish = (
     reason: VoiceCallEndReason | 'refused',
-    extra: { code?: VoiceCallRefusal | 'unreachable'; error?: string } = {},
+    extra: {
+      code?: VoiceCallRefusal | 'unreachable';
+      mediaCode?: CallMediaCode;
+      error?: string;
+    } = {},
   ) => {
     if (state.status === 'ended') return;
     if (timer !== undefined) stopEvery(timer);
@@ -128,7 +210,7 @@ export function createCallClient(options: CallClientOptions): CallClient {
       reason,
       ...extra,
       ...(call === undefined ? {} : { call }),
-      events: [...events],
+      events: [...log.events],
     });
   };
   const endedReason = (view: VoiceCallView | undefined) =>
@@ -138,7 +220,11 @@ export function createCallClient(options: CallClientOptions): CallClient {
     if (beating || call === undefined || status() !== 'live') return;
     beating = true;
     try {
-      const result = await options.post({ kind: 'heartbeat', callId: call.callId, after: seq });
+      const result = await options.post({
+        kind: 'heartbeat',
+        callId: call.callId,
+        after: log.seq(),
+      });
       if (status() !== 'live') return;
       if (!result.ok) {
         finish(result.code === 'device-revoked' ? 'host-stopped' : 'connection-lost', {
@@ -167,9 +253,9 @@ export function createCallClient(options: CallClientOptions): CallClient {
     async open(slug) {
       if (status() === 'opening' || status() === 'live') return;
       call = undefined;
-      events = [];
-      seq = 0;
+      log.reset();
       muted = false;
+      shown = undefined;
       set({ status: 'opening' });
       let result: VoiceCallResult;
       try {
@@ -204,7 +290,7 @@ export function createCallClient(options: CallClientOptions): CallClient {
         const callId = call.callId;
         void options.post({ kind: 'hangup', callId }).catch(() => undefined);
         finish(media === 'closed' && code === 'background' ? 'hangup' : 'media-failed', {
-          ...(code === undefined ? {} : { error: code }),
+          mediaCode: code ?? 'unknown',
         });
       });
       let answer: string;
@@ -213,6 +299,7 @@ export function createCallClient(options: CallClientOptions): CallClient {
       } catch (error) {
         await options.post({ kind: 'hangup', callId: opened.callId }).catch(() => undefined);
         finish('media-failed', {
+          mediaCode: callMediaCode(error),
           error: error instanceof Error ? error.message : 'The microphone could not start.',
         });
         return;
@@ -246,7 +333,7 @@ export function createCallClient(options: CallClientOptions): CallClient {
       }
       absorb(signalled.call);
       lastAnswer = now();
-      timer = every(() => void heartbeat(), VOICE_CALL_LIMITS.heartbeatMs);
+      schedule();
       live();
     },
     async mute(next) {
@@ -254,10 +341,14 @@ export function createCallClient(options: CallClientOptions): CallClient {
       muted = next;
       options.media.mute(next);
       live();
-      try {
-        const result = await options.post({ kind: 'mute', callId: call.callId, muted: next });
+      const callId = call.callId;
+      const sending = muting.then(async () => {
+        if (status() !== 'live' || call?.callId !== callId) return;
+        const result = await options.post({ kind: 'mute', callId, muted: next });
         if (result.ok) absorb(result.call);
-      } catch {}
+      });
+      muting = sending.catch(() => undefined);
+      await muting;
       if (status() === 'live') live();
     },
     async visual(source, change) {
@@ -286,7 +377,7 @@ export function createCallClient(options: CallClientOptions): CallClient {
           jpeg: input.jpeg,
           score: input.score,
           skipped: input.skipped,
-          after: seq,
+          after: log.seq(),
         });
         if (result.ok) absorb(result.call);
         if (status() === 'live') live();
@@ -308,6 +399,13 @@ export function createCallClient(options: CallClientOptions): CallClient {
         if (result.ok) absorb(result.call);
       } catch {}
       finish('hangup');
+    },
+    background(next) {
+      if (next === hidden) return;
+      hidden = next;
+      if (timer === undefined || status() !== 'live') return;
+      schedule();
+      if (!next) void heartbeat();
     },
     dispose() {
       if (status() !== 'ended' && call !== undefined)

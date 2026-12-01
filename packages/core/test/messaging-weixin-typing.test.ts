@@ -1,3 +1,4 @@
+import { OWNER_HUMAN_CONTEXT } from '../src/humans/context.js';
 import { setImmediate as tick } from 'node:timers/promises';
 import { afterEach, expect, it, vi } from 'vitest';
 import { createCore, type BotHarnessCore } from '../src/plugin.js';
@@ -6,7 +7,11 @@ import { createBridgeMethods } from '../src/bridge/methods.js';
 import { attachOperationalModule } from '../src/database/owner.js';
 import type { BotAgentAdapter, OrchestratorAgentRun } from '../src/runtime/bot-runtime.js';
 import { createTempRoot } from './helpers.js';
-import { createTestWorkspaceGrants, TEST_GRANT_ID } from './workspace-grant-fixture.js';
+import {
+  createTestNativeWorkspace,
+  createTestWorkspaceGrants,
+  TEST_GRANT_ID,
+} from './workspace-grant-fixture.js';
 
 const eventually = (assertion: () => void) => vi.waitFor(assertion, { timeout: 10_000 });
 
@@ -44,25 +49,13 @@ async function fixture({
     requestAssignment: () => ({ delivery: 'steer' }),
     async close() {},
   };
+  const workspace = createTestNativeWorkspace(home);
   const core = createCore({
     dshHome: home,
     agents,
     ...(deferAssignment
       ? {
-          workspaces: () => ({
-            list: () => [
-              {
-                id: 'test-workspace',
-                path: home,
-                title: 'Test Workspace',
-                status: async () => 'ok' as const,
-              },
-            ],
-            get: (id: string) =>
-              id === 'test-workspace'
-                ? { id, path: home, title: 'Test Workspace', status: async () => 'ok' as const }
-                : undefined,
-          }),
+          workspaces: () => workspace.lookup,
         }
       : {}),
   });
@@ -74,7 +67,7 @@ async function fixture({
     core.operationalDatabase.close();
   });
   core.registry.create({ slug: 'ada', displayName: 'Ada' });
-  if (deferAssignment) createTestWorkspaceGrants(core.operationalDatabase, home);
+  if (deferAssignment) createTestWorkspaceGrants(core.operationalDatabase, workspace.path);
   const fingerprint = 'c'.repeat(64);
   const typingInputs: Parameters<NonNullable<DshImOutboundService['beginTypingChecked']>>[2][] = [];
   const stops = vi.fn(async () => {});
@@ -363,8 +356,8 @@ it.each([false, true])(
 
 it('local DM work never borrows an existing paired WeChat identity to show typing', async () => {
   const f = await fixture();
-  const dm = f.core.channels.getOrCreateDm('ada', 'Ada')!;
-  const admission = f.core.runtime.admitDmMessage({
+  const dm = f.core.channels.getOrCreateDm(OWNER_HUMAN_CONTEXT, 'ada', 'Ada')!;
+  const admission = f.core.runtime.admitDmMessage(OWNER_HUMAN_CONTEXT, {
     channelId: dm.id,
     messageId: 'local',
     body: 'local work',
@@ -381,7 +374,7 @@ it('saves only the identity preference through the real bridge and retains it ac
   const f = await fixture();
   const identity = (await f.core.externalMessaging.snapshot('ada')).identities![0]!;
   expect(
-    await createBridgeMethods(f.core).messagingIdentity({
+    await createBridgeMethods(OWNER_HUMAN_CONTEXT, f.core).messagingIdentity({
       slug: 'ada',
       input: {
         kind: 'update',

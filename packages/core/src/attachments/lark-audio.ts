@@ -1,4 +1,4 @@
-import { MessagingError } from '../messaging/provider.js';
+import { MessagingError } from '../kernel/messaging-error.js';
 import { decodeInWorker, MAX_VOICE_INPUT_BYTES } from './voice-audio.js';
 
 const MAX_PACKETS = 20000;

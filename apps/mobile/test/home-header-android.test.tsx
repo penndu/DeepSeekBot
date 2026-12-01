@@ -24,18 +24,18 @@ vi.mock('react-native', async () => ({
     testID?: string;
   }) => createElement('div', { style, 'data-testid': testID }, children),
 }));
-vi.mock('expo-router', () => ({ useIsFocused: () => true, Stack: { Screen: () => null } }));
+const navigation = vi.hoisted(() => ({ push: vi.fn() }));
+vi.mock('expo-router', () => ({
+  useIsFocused: () => true,
+  useRouter: () => navigation,
+  Stack: { Screen: () => null },
+}));
+vi.mock('expo-router/react-navigation', () => ({ useHeaderHeight: () => 0 }));
 vi.mock('expo-status-bar', () => ({ StatusBar: () => null }));
 vi.mock('react-native-reanimated', () => import('./reanimated-shim'));
 vi.mock('react-native-worklets', () => ({ scheduleOnRN: (callback: () => void) => callback() }));
 vi.mock('react-native-safe-area-context', () => ({
   useSafeAreaInsets: () => ({ top: 24, bottom: 0, left: 0, right: 0 }),
-}));
-vi.mock('../src/ui/shell/host-drawer', () => ({
-  useHostDrawerOpen: () => false,
-  hostDrawer: { setReturnFocus: () => {} },
-  openHostDrawer: () => {},
-  focusOn: () => {},
 }));
 vi.mock('../src/ui/primitives/text', () => ({
   Text: ({ children, numberOfLines }: { children: ReactNode; numberOfLines?: number }) =>
@@ -51,6 +51,7 @@ vi.mock('../src/ui/shell/icons', async () => ({
   SettingsIcon: () => null,
 }));
 vi.mock('../src/ui/shell/host-tile', () => ({ HostGlyph: () => null }));
+vi.mock('../src/ui/shell/list-edge-fades', () => ({ ListEdgeFades: () => null }));
 vi.mock('../src/ui/primitives/system-symbol', () => ({
   SystemSymbol: ({
     name,
@@ -119,35 +120,36 @@ function header(searching: boolean) {
 }
 
 describe('Android Chats header', () => {
-  it.each([1, 2])('hosts the native search app bar at its own height at font scale %s', (scale) => {
+  it.each([1, 2])('opens search from the Search half at font scale %s', (scale) => {
     device.fontScale = scale;
     const view = document.createElement('div');
     view.innerHTML = renderToStaticMarkup(
-      <HomeHeader
-        environment={{ kind: 'all', key: 'all', title: 'All environments' }}
-        actions={<HeaderGlyph icon="search" active={false} />}
-        bar={
-          <ChatsSearchBar
-            placeholder="Search All environments"
-            busy={false}
-            results={[]}
-            onQuery={() => {}}
-            onExpanded={() => {}}
-            onPick={() => {}}
-            onNavigation={() => {}}
-          />
-        }
-      >
-        <div>Conversations</div>
-      </HomeHeader>,
+      <ChatsSearchBar
+        open={false}
+        placeholder="Search All environments"
+        busy={false}
+        results={[]}
+        onQuery={() => {}}
+        onExpanded={() => {}}
+        onPick={() => {}}
+      />,
     );
-    const resting = view.querySelector<HTMLElement>('[data-testid="home-header"]')!;
-    const bar = resting.querySelector<HTMLElement>('[data-testid="chats-search-bar"]')!;
-    expect(resting.querySelector('[data-symbol]')).toBeNull();
-    expect(Number.parseFloat(resting.style.minHeight)).toBe(
-      24 + Number.parseFloat(bar.style.height),
-    );
-    expect(Number.parseFloat(bar.style.height)).toBe(56 + 24 * (scale - 1) + 8);
+    const anchor = view.querySelector<HTMLElement>('[data-testid="chats-search-bar"]')!;
+    expect(anchor.style.position).toBe('absolute');
+    expect(Number.parseFloat(anchor.style.width)).toBe(56);
+    expect(Number.parseFloat(anchor.style.height)).toBe(56 + 24 * (scale - 1));
+    device.fontScale = 1;
+  });
+
+  it('keeps the environment and actions on one row at large text sizes', () => {
+    const readDirection = () =>
+      header(false).querySelector<HTMLElement>('[data-testid="home-header"]')?.style.flexDirection;
+    device.fontScale = 1;
+    expect(readDirection()).toBe('row');
+    device.fontScale = 2;
+    expect(readDirection()).toBe('row');
+    expect(header(false).querySelectorAll('[data-symbol]')).toHaveLength(2);
+    device.fontScale = 1;
   });
 
   it.each([1, 1.5, 2])(
@@ -204,7 +206,7 @@ describe('Android Chats header', () => {
 
 describe('Chats header Host name', () => {
   it.each(['ios', 'android'])(
-    'keeps the Host name on one line at accessibility text sizes on %s',
+    'keeps the Host name on one truncating line at accessibility text sizes on %s',
     (os) => {
       platform.OS = os;
       device.fontScale = 3.12;

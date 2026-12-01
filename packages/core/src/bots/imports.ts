@@ -1,12 +1,22 @@
 import { createHash } from 'node:crypto';
 import { parseMemoryGitUrl, previewMemoryRepository } from '../memory/clone.js';
-import { BOT_ZIP_MAX_BYTES, readBotZip } from './bot-zip.js';
+import { BOT_ZIP_MAX_BYTES, botZipStandingUsage, readBotZip } from './bot-zip.js';
 import type { BotCreationService, BotImportInput, BotImportReference } from './creation.js';
 import { BotCreationError } from './creation.js';
 
 export function createBotImports(
   creations: BotCreationService,
   options: { previewGit?: typeof previewMemoryRepository; log?: (message: string) => void } = {},
+): BotImportsService {
+  return {
+    ...buildBotImports(creations, options),
+    withCreations: (scoped) => createBotImports(scoped, options),
+  };
+}
+
+function buildBotImports(
+  creations: BotCreationService,
+  options: { previewGit?: typeof previewMemoryRepository; log?: (message: string) => void },
 ) {
   const previewGit = async (gitUrl: string) => {
     const result = await (options.previewGit ?? previewMemoryRepository)({
@@ -35,6 +45,7 @@ export function createBotImports(
       },
       ...(contents.descriptor === undefined ? {} : { descriptor: contents.descriptor }),
       files: contents.files.map((file) => ({ path: file.path, size: file.data.length })),
+      standing: botZipStandingUsage(contents),
       history: contents.history !== undefined,
     };
   };
@@ -67,8 +78,8 @@ export function createBotImports(
       roles?: string[];
     },
   ): BotImportInput => {
-    const preview = previewArchive(archive);
-    if (preview.source.sha256 !== input.expectedArchive)
+    const sha256 = createHash('sha256').update(archive).digest('hex');
+    if (sha256 !== input.expectedArchive)
       throw new BotCreationError(
         'stale-import-source',
         'Archive bytes changed after source inspection.',
@@ -82,7 +93,7 @@ export function createBotImports(
       ...(roles === undefined ? {} : { roles }),
       source: {
         kind: 'archive',
-        sha256: preview.source.sha256,
+        sha256,
         files: contents.files,
         ...(contents.history === undefined ? {} : { history: contents.history }),
       },
@@ -98,4 +109,6 @@ export function createBotImports(
       creations.importBot(input, key, authorize),
   };
 }
-export type BotImportsService = ReturnType<typeof createBotImports>;
+export type BotImportsService = ReturnType<typeof buildBotImports> & {
+  withCreations(creations: BotCreationService): BotImportsService;
+};

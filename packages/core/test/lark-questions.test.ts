@@ -1,3 +1,5 @@
+import { larkCardJson } from './lark-card-json.js';
+import { OWNER_HUMAN_CONTEXT } from '../src/humans/context.js';
 import { afterEach, expect, it, vi } from 'vitest';
 import type { Agent } from '@deepseek-ai/dsh-agent';
 import type { AskUserQuestionItem } from '@deepseek-ai/dsh-user-questions/types';
@@ -13,6 +15,9 @@ import { createTempRoot } from './helpers.js';
 import { createQuestionMessaging } from '../src/messaging/question-messaging.js';
 import { attachOperationalModule } from '../src/database/owner.js';
 import { createBridgeMethods } from '../src/bridge/methods.js';
+import { dmChannelId } from '../src/channels/channel.js';
+import { placeGroupSource } from './messaging-group-source.js';
+import { commitMessagingDefaults, messagingDefaults } from '../src/messaging/defaults.js';
 
 const fingerprint = 'a'.repeat(64);
 const cores: BotHarnessCore[] = [];
@@ -25,11 +30,11 @@ afterEach(async () => {
     core.operationalDatabase.close();
   }
 });
-async function fixture() {
+async function fixture(textOnly = false) {
   const core = createCore({ dshHome: createTempRoot('bh-lark-question-') });
   cores.push(core);
   core.registry.create({ slug: 'ada', displayName: 'Ada' });
-  core.channels.getOrCreateDm('ada', 'Ada');
+  core.channels.getOrCreateDm(OWNER_HUMAN_CONTEXT, 'ada', 'Ada');
   let receiver: Parameters<NonNullable<DshImOutboundService['consumeInbound']>>[1] | undefined;
   let fail: 'none' | 'known' | 'unknown' = 'none';
   const cards = vi.fn<NonNullable<DshImOutboundService['questionCardChecked']>>(
@@ -49,16 +54,26 @@ async function fixture() {
           };
     },
   );
+  let sent = 0;
   const replies = vi.fn<NonNullable<DshImOutboundService['replyChecked']>>(
     async (_bot, _route, _text, input) => {
       expect(input.beforeSend?.()).toBe(true);
-      return { sent: true };
+      return textOnly
+        ? {
+            sent: true,
+            receipt: {
+              version: 1,
+              messageId: `om_text_${++sent}`,
+              conversationId: _route.conversationId,
+            },
+          }
+        : { sent: true };
     },
   );
   const host: DshImOutboundService = {
     contractVersion: 1,
     approvalCardVersion: 1,
-    questionCardVersion: 1,
+    ...(textOnly ? { replyReceiptVersion: 1 as const } : { questionCardVersion: 1 as const }),
     replyFenceVersion: 1,
     listBots: async () => [{ botId: 'lark-qa', channel: 'feishu' }],
     listTargets: async () => [],
@@ -83,7 +98,7 @@ async function fixture() {
     sendChecked: async () => ({ sent: true }),
     replyChecked: replies,
     approvalCardChecked: async () => ({ sent: true }),
-    questionCardChecked: cards,
+    ...(textOnly ? {} : { questionCardChecked: cards }),
     consumeInbound: async (_bot, input) => {
       receiver = input;
       return () => {};
@@ -133,7 +148,7 @@ async function fixture() {
   const owner = new ChannelUserQuestions(core.channels, core.ownership);
   owners.push(owner);
   core.externalMessaging.questions.attach(owner, core.channels);
-  const management = createBridgeMethods({
+  const management = createBridgeMethods(OWNER_HUMAN_CONTEXT, {
     registry: core.registry,
     states: core.states,
     channels: core.channels,
@@ -191,15 +206,33 @@ async function fixture() {
       },
       { signal: receiver!.signal },
     );
-  const text = (text: string, parentId?: string) => {
+  const text = (
+    text: string,
+    parentId?: string,
+    from: {
+      actorId?: string;
+      conversation?: MessagingInboundEvent['conversation'];
+      mentions?: MessagingInboundEvent['mentions'];
+    } = {},
+  ) => {
     const messageId = crypto.randomUUID();
+    const conversation = from.conversation ?? event.conversation;
+    const actorId = from.actorId ?? event.actor.id;
     return receiver!.onEvent(
       {
         ...event,
         eventId: crypto.randomUUID(),
         messageId,
         text,
-        reply: { ...event.reply, messageId, ...(parentId ? { parentId } : {}) },
+        actor: { ...event.actor, id: actorId },
+        conversation,
+        ...(from.mentions ? { mentions: from.mentions, mentionedAccount: true } : {}),
+        reply: {
+          messageId,
+          conversationId: conversation.id,
+          actorId,
+          ...(parentId ? { parentId } : {}),
+        },
       },
       { signal: receiver!.signal },
     );
@@ -254,6 +287,7 @@ it('answer-only pairing settles the original native question, with actual actor 
   expect(await f.action(pending.delivery.id)).toMatchObject({ status: 'refused' });
   expect(f.core.channels.readMessages('dm-ada').some((m) => m.toolApprovalDecision)).toBe(false);
   await vi.waitFor(() => expect(f.cards.mock.calls.at(-1)?.[2].status).toBe('answered'));
+  expect(larkCardJson(f.cards.mock.calls[0]![2])).toMatchSnapshot();
 });
 
 it('forged actor, receipt, shape and revoked answer authority preserve the original ask', async () => {
@@ -282,9 +316,14 @@ it('forged actor, receipt, shape and revoked answer authority preserve the origi
 it('Web and Lark answer races have exactly one winner', async () => {
   const f = await fixture(),
     pending = await f.start();
-  const web = f.owner.answer('ada', pending.delivery.id, {
-    answers: [{ id: 'choice', selected: ['qa'] }],
-  });
+  const web = f.owner.answer(
+    'ada',
+    pending.delivery.id,
+    {
+      answers: [{ id: 'choice', selected: ['qa'] }],
+    },
+    OWNER_HUMAN_CONTEXT,
+  );
   await f.action(pending.delivery.id);
   expect(await web).toBe(true);
   expect(await pending.answer).toEqual({ answers: [{ id: 'choice', selected: ['qa'] }] });
@@ -399,4 +438,309 @@ it('a restarted notification service expires old controls and updates the origin
   } finally {
     restarted.close();
   }
+});
+
+it('text replies answer with letters, several questions, a #reference, or a bare option for the only waiting question', async () => {
+  const f = await fixture();
+  const bare = await f.start();
+  await f.text('I think we should talk first');
+  expect(f.owner.pending('ada', bare.delivery.id)).toBeDefined();
+  await f.text('b');
+  expect(await bare.answer).toEqual({ answers: [{ id: 'choice', selected: ['qa'] }] });
+
+  const form = await f.start([
+    {
+      id: 'targets',
+      question: 'Which targets?',
+      multiSelect: true,
+      options: [{ label: 'web' }, { label: 'ios' }, { label: 'android' }],
+    },
+    { id: 'note', question: 'Anything else?' },
+  ]);
+  await f.text('1A D 2 none', 'om_' + form.delivery.id);
+  expect(f.replies.mock.calls.at(-1)?.[2]).toMatch(/Question 1: that option does not exist/);
+  expect(f.replies.mock.calls.at(-1)?.[2]).toContain(`#${form.delivery.reference}`);
+  expect(f.owner.pending('ada', form.delivery.id)).toBeDefined();
+  await f.text(`#${form.delivery.reference.toLowerCase()} 1 a c\n2 ship at 3 pm`);
+  expect(await form.answer).toEqual({
+    answers: [
+      { id: 'targets', selected: ['web', 'android'] },
+      { id: 'note', selected: [], custom: 'ship at 3 pm' },
+    ],
+  });
+});
+
+it('a question asked while the turn handles a bridged Lark group message goes to that group, and a turn from elsewhere stays in the DM', async () => {
+  const f = await fixture();
+  const bridged = placeGroupSource(f.core, {
+    channelId: dmChannelId('ada'),
+    fingerprint,
+    conversationId: 'oc_bridged',
+    messageId: 'om_bridged_ask',
+    placed: false,
+  });
+  placeGroupSource(f.core, {
+    channelId: dmChannelId('ada'),
+    fingerprint,
+    conversationId: 'oc_stale',
+    messageId: 'om_stale_ask',
+  });
+  const turn = vi.spyOn(f.core.runtime, 'turnSourceEventIds').mockReturnValue([bridged]);
+  const asked = await f.start();
+  expect(asked.delivery.destination).toMatchObject({ kind: 'group', conversationId: 'oc_bridged' });
+  expect(f.cards.mock.calls.at(-1)?.[1]).toMatchObject({
+    messageId: 'om_bridged_ask',
+    conversationId: 'oc_bridged',
+  });
+  turn.mockReturnValue(['local-source']);
+  const local = await f.start();
+  expect(local.delivery.destination).toBeUndefined();
+  turn.mockReturnValue(undefined);
+  const idle = await f.start();
+  expect(idle.delivery.destination).toMatchObject({ kind: 'group', conversationId: 'oc_stale' });
+});
+
+it('a quoted group answer drops only the leading @Bot and keeps other people it mentions', async () => {
+  const f = await fixture();
+  placeGroupSource(f.core, {
+    channelId: dmChannelId('ada'),
+    fingerprint,
+    conversationId: 'oc_team',
+    messageId: 'om_team_ask',
+  });
+  const asked = await f.start([{ id: 'who', question: 'Who reviews?' }]);
+  await f.text('@_user_1 ask @_user_2', 'om_' + asked.delivery.id, {
+    conversation: { kind: 'group', id: 'oc_team' },
+    mentions: [
+      { id: 'ou_bot', key: '@_user_1', name: 'QA Bot' },
+      { id: 'ou_bob', key: '@_user_2', name: 'Bob' },
+    ],
+  });
+  expect(await asked.answer).toEqual({
+    answers: [{ id: 'who', selected: [], custom: 'ask @Bob' }],
+  });
+});
+
+it('a question whose group card the provider refuses is sent to the DM instead and answered there', async () => {
+  const f = await fixture();
+  placeGroupSource(f.core, {
+    channelId: dmChannelId('ada'),
+    fingerprint,
+    conversationId: 'oc_team',
+    messageId: 'om_team_ask',
+  });
+  f.cards.mockImplementationOnce(async () => {
+    throw Object.assign(new Error('stale-route'), { code: 'stale-route' });
+  });
+  const asked = await f.start();
+  const id = asked.delivery.id;
+  const delivered = () =>
+    f.core.externalMessaging.questions.snapshot('ada').find((value) => value.id === id);
+  await vi.waitFor(() => expect(delivered()?.delivery).toBe('sent'));
+  expect(delivered()?.destination).toBeUndefined();
+  expect(f.cards.mock.calls.map((call) => call[1].conversationId)).toEqual([
+    'oc_team',
+    'oc_private',
+  ]);
+  await f.text('B', 'om_' + id);
+  expect(await asked.answer).toEqual({ answers: [{ id: 'choice', selected: ['qa'] }] });
+});
+
+it('a question raised from a Lark group conversation is answered in that group by paired people only, and the Binding or its platform default can send it back to the DM', async () => {
+  const f = await fixture();
+  const group = { kind: 'group' as const, id: 'oc_team' };
+  placeGroupSource(f.core, {
+    channelId: dmChannelId('ada'),
+    fingerprint,
+    conversationId: 'oc_team',
+    messageId: 'om_team_ask',
+  });
+  placeGroupSource(f.core, {
+    channelId: dmChannelId('ada'),
+    fingerprint,
+    conversationId: 'oc_stale',
+    messageId: 'om_stale_ask',
+    revision: 0,
+  });
+  const asked = await f.start();
+  expect(asked.delivery.destination).toMatchObject({ kind: 'group', conversationId: 'oc_team' });
+  expect(f.cards.mock.calls.at(-1)?.[1]).toMatchObject({
+    messageId: 'om_team_ask',
+    conversationId: 'oc_team',
+  });
+  const card = 'om_' + asked.delivery.id;
+  await f.text('A', card, { actorId: 'ou_bob', conversation: group });
+  await f.text('B', undefined, { conversation: group });
+  expect(f.owner.pending('ada', asked.delivery.id)).toBeDefined();
+  await f.text('@_user_1 B', card, {
+    conversation: group,
+    mentions: [{ id: 'ou_bot', key: '@_user_1', name: 'QA Bot' }],
+  });
+  expect(await asked.answer).toEqual({ answers: [{ id: 'choice', selected: ['qa'] }] });
+  const actor = f.core.channels
+    .readMessages(dmChannelId('ada'))
+    .find((message) => message.userQuestionResolution?.requestMessageId === asked.delivery.id)
+    ?.userQuestionResolution?.actor;
+  expect(actor).toMatchObject({
+    platform: 'feishu',
+    actorId: 'ou_alice',
+    conversationId: 'oc_team',
+  });
+
+  const binding = () =>
+    attachOperationalModule(f.core.operationalDatabase, 'messaging').read(
+      (db) =>
+        db
+          .prepare(
+            "SELECT id, group_interactions_revision AS revision FROM messaging_bindings WHERE bot_slug = 'ada'",
+          )
+          .get() as { id: string; revision: number },
+    );
+  const setBinding = (enabled: boolean | null) =>
+    f.core.externalMessaging.setGroupInteractions({
+      botSlug: 'ada',
+      bindingId: binding().id,
+      expectedRevision: binding().revision,
+      enabled,
+    });
+  expect(await setBinding(false)).toMatchObject({
+    groupInteractions: false,
+    groupInteractionsInheritance: 'custom',
+  });
+  const bindingOff = await f.start();
+  expect(bindingOff.delivery.destination).toBeUndefined();
+  await expect(
+    f.core.externalMessaging.setGroupInteractions({
+      botSlug: 'ada',
+      bindingId: binding().id,
+      expectedRevision: 1,
+      enabled: null,
+    }),
+  ).rejects.toMatchObject({ code: 'identity-changed' });
+
+  await setBinding(null);
+  attachOperationalModule(f.core.operationalDatabase, 'messaging').transaction((db) => {
+    const { revision, changedAt: _at, ...preferences } = messagingDefaults(db, 'feishu');
+    commitMessagingDefaults(db, {
+      ...preferences,
+      expectedRevision: revision,
+      groupInteractions: false,
+    });
+  });
+  const private_ = await f.start();
+  expect(private_.delivery.destination).toBeUndefined();
+  expect(f.cards.mock.calls.at(-1)?.[1]).toMatchObject({ conversationId: 'oc_private' });
+
+  expect(await setBinding(true)).toMatchObject({
+    groupInteractions: true,
+    groupInteractionsInheritance: 'custom',
+  });
+  const bindingOn = await f.start();
+  expect(bindingOn.delivery.destination).toMatchObject({
+    kind: 'group',
+    conversationId: 'oc_team',
+  });
+  await setBinding(false);
+  await f.text('A', 'om_' + bindingOn.delivery.id, { conversation: group });
+  expect(f.owner.pending('ada', bindingOn.delivery.id)).toBeDefined();
+});
+
+it('asks by text when cards are unavailable and takes a quoted letter', async () => {
+  const f = await fixture(true);
+  const { answer, delivery } = await f.start();
+  expect(f.cards).not.toHaveBeenCalled();
+  const asked = f.replies.mock.calls.find((call) => String(call[2]).includes('Choose a branch'))!;
+  expect(asked[2]).toContain('B. qa');
+  expect(asked[2]).toContain(`#${delivery.reference}`);
+  const receipt = f.core.externalMessaging.questions.snapshot('ada')[0]!.receipt!.messageId;
+  await f.text('B', receipt);
+  expect(await answer).toEqual({ answers: [{ id: 'choice', selected: ['qa'] }] });
+  await vi.waitFor(() => expect(f.replies.mock.calls.at(-1)![2]).toContain('Answered / 已回答'));
+  expect(f.replies.mock.calls.at(-1)![1]).toEqual(asked[1]);
+  await new Promise((resolve) => setTimeout(resolve, 100));
+  expect(
+    f.replies.mock.calls.filter((call) => String(call[2]).includes('Answered / 已回答')),
+  ).toHaveLength(1);
+});
+
+it('a quoted free-text question does not take an unknown #reference as its answer', async () => {
+  const f = await fixture(true);
+  const { answer, delivery } = await f.start([{ id: 'note', question: 'Anything to add?' }]);
+  const receipt = f.core.externalMessaging.questions.snapshot('ada')[0]!.receipt!.messageId;
+  await f.text('#0123456789AB allow', receipt);
+  await vi.waitFor(() =>
+    expect(f.replies.mock.calls.at(-1)![2]).toContain(`#${delivery.reference}`),
+  );
+  expect(f.owner.pending('ada', delivery.id)).toBeDefined();
+  await f.text('Ship it', receipt);
+  expect(await answer).toEqual({ answers: [{ id: 'note', selected: [], custom: 'Ship it' }] });
+});
+
+it('in text mode, a second refused answer during an update is still told', async () => {
+  const f = await fixture(true);
+  const { delivery } = await f.start();
+  const receipt = f.core.externalMessaging.questions.snapshot('ada')[0]!.receipt!.messageId;
+  vi.spyOn(f.owner, 'answer').mockResolvedValue(false);
+  let release!: () => void;
+  const held = new Promise<void>((resolve) => (release = resolve));
+  const reply = f.replies.getMockImplementation()!;
+  f.replies.mockImplementationOnce(async (...args) => {
+    await held;
+    return reply(...args);
+  });
+  const notices = () =>
+    f.replies.mock.calls.filter((call) => String(call[2]).includes('回答未被接受')).length;
+  await f.text('A', receipt);
+  await vi.waitFor(() => expect(notices()).toBe(1));
+  await vi.waitFor(() =>
+    expect(
+      f.core.externalMessaging.questions.snapshot('ada').find((d) => d.id === delivery.id)
+        ?.submission,
+    ).toBe('refused'),
+  );
+  await f.text('B', receipt);
+  release();
+  await vi.waitFor(() => expect(notices()).toBe(2));
+});
+
+it('a card updated before the answer is stored shows the answer once it is', async () => {
+  const f = await fixture();
+  let notify!: Parameters<ChannelUserQuestions['observe']>[0];
+  const observe = f.owner.observe.bind(f.owner);
+  vi.spyOn(f.owner, 'observe').mockImplementation((listener) => {
+    notify = listener;
+    return observe(listener);
+  });
+  f.core.externalMessaging.questions.attach(f.owner, f.core.channels);
+  const { delivery } = await f.start();
+  vi.spyOn(f.owner, 'answer').mockResolvedValue(true);
+  let release!: () => void;
+  const held = new Promise<void>((resolve) => (release = resolve));
+  const card = f.cards.getMockImplementation()!;
+  f.cards.mockImplementationOnce(async (...args) => {
+    await held;
+    return card(...args);
+  });
+  const updates = () => f.cards.mock.calls.filter((call) => call[3].update).map((call) => call[2]);
+  await f.text('B', delivery.receipt!.messageId);
+  await vi.waitFor(() => expect(updates()).toHaveLength(1));
+  expect(updates()[0]).toMatchObject({ status: 'answered' });
+  expect(updates()[0]!.detail).not.toBe('qa');
+  await f.core.channels.appendMessage(OWNER_HUMAN_CONTEXT, 'dm-ada', {
+    id: crypto.randomUUID(),
+    at: new Date().toISOString(),
+    author: { kind: 'human' },
+    body: 'qa',
+    replyTo: delivery.id,
+    userQuestionResolution: {
+      requestMessageId: delivery.id,
+      state: 'answered',
+      answers: [{ id: 'choice', selected: ['qa'] }],
+    },
+  });
+  const request = f.core.channels.message('dm-ada', delivery.id)!.userQuestionRequest!;
+  notify({ ...request, botSlug: 'ada', channelId: 'dm-ada', messageId: delivery.id }, 'answered');
+  release();
+  await vi.waitFor(() => expect(updates().at(-1)!.detail).toBe('qa'));
+  expect(updates()).toHaveLength(2);
 });

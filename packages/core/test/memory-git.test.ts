@@ -1,11 +1,15 @@
 import { execFileSync } from 'node:child_process';
-import { readFileSync } from 'node:fs';
+import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 
 import { describe, expect, it } from 'vitest';
 
 import { createMemoryStore } from '../src/index.js';
-import { createMemoryGit } from '../src/memory/git.js';
+import {
+  createMemoryGit,
+  initializeMemoryGit,
+  initializeMemoryRepositoryAsync,
+} from '../src/memory/git.js';
 import { FIXED_NOW, createTempRoot } from './helpers.js';
 
 function createRoot(): string {
@@ -13,7 +17,24 @@ function createRoot(): string {
 }
 
 function git(root: string, args: string[]): string {
-  return execFileSync('git', args, { cwd: root, encoding: 'utf8' }).trim();
+  return execFileSync('git', args, {
+    cwd: root,
+    encoding: 'utf8',
+    shell: false,
+    windowsHide: true,
+  }).trim();
+}
+
+function expectMemoryConfig(root: string): void {
+  for (const [key, value] of [
+    ['user.name', 'BotHarness'],
+    ['user.email', 'bot@botharness.local'],
+    ['commit.gpgsign', 'false'],
+    ['core.autocrlf', 'false'],
+    ['gc.autoDetach', 'false'],
+    ['maintenance.autoDetach', 'false'],
+  ] as const)
+    expect(git(root, ['config', '--local', '--get', key])).toBe(value);
 }
 
 function commitCount(root: string): number {
@@ -21,13 +42,66 @@ function commitCount(root: string): number {
 }
 
 describe('memory git repository', () => {
-  it('initializes one main branch, local identity and committed LF attributes', () => {
+  it.each(['sync', 'async'] as const)(
+    'keeps a template identity and sets single policy values when a Git template supplies config (%s)',
+    async (mode) => {
+      const template = createRoot();
+      mkdirSync(template, { recursive: true });
+      writeFileSync(
+        join(template, 'config'),
+        '[user]\n\tname = Template User\n[core]\n\tautocrlf = true\n',
+        'utf8',
+      );
+      const previous = process.env.GIT_TEMPLATE_DIR;
+      process.env.GIT_TEMPLATE_DIR = template;
+      try {
+        const root = createRoot();
+        const initialize = async () =>
+          mode === 'sync' ? initializeMemoryGit(root) : await initializeMemoryRepositoryAsync(root);
+        expect(await initialize()).toEqual({ created: true });
+        expect(await initialize()).toEqual({ created: false });
+        expect(git(root, ['config', '--local', '--get', 'user.name'])).toBe('Template User');
+        expect(git(root, ['config', '--local', '--get', 'user.email'])).toBe(
+          'bot@botharness.local',
+        );
+        expect(git(root, ['config', '--local', '--get-all', 'core.autocrlf'])).toBe('false');
+        expect(git(root, ['config', '--local', '--get-all', 'commit.gpgsign'])).toBe('false');
+        expect(git(root, ['config', '--local', '--get-all', 'gc.autoDetach'])).toBe('false');
+        expect(git(root, ['config', '--local', '--get-all', 'maintenance.autoDetach'])).toBe(
+          'false',
+        );
+      } finally {
+        if (previous === undefined) delete process.env.GIT_TEMPLATE_DIR;
+        else process.env.GIT_TEMPLATE_DIR = previous;
+      }
+    },
+  );
+
+  it('prepares the same durable Git repository asynchronously and preserves its existing HEAD', async () => {
+    const root = createRoot();
+    let ready = false;
+    const pending = initializeMemoryRepositoryAsync(root).then((result) => {
+      ready = true;
+      return result;
+    });
+    await new Promise<void>((resolve) => setImmediate(resolve));
+    expect(ready).toBe(false);
+    expect(await pending).toEqual({ created: true });
+    const head = git(root, ['rev-parse', 'HEAD']);
+    expect(git(root, ['branch', '--show-current'])).toBe('main');
+    expectMemoryConfig(root);
+    expect(readFileSync(join(root, '.gitattributes'), 'utf8')).toBe('* text=auto eol=lf\n');
+    expect(await initializeMemoryRepositoryAsync(root)).toEqual({ created: false });
+    expectMemoryConfig(root);
+    expect(git(root, ['rev-parse', 'HEAD'])).toBe(head);
+  });
+  it('initializes one main branch, local identity and committed LF attributes', async () => {
     const root = createRoot();
     createMemoryStore({ memoryDir: root, now: FIXED_NOW });
 
     expect(git(root, ['branch', '--show-current'])).toBe('main');
     expect(git(root, ['branch', '--format=%(refname:short)'])).toBe('main');
-    expect(git(root, ['config', 'user.email'])).toBe('bot@botharness.local');
+    expectMemoryConfig(root);
     expect(readFileSync(join(root, '.gitattributes'), 'utf8')).toBe('* text=auto eol=lf\n');
     expect(git(root, ['ls-files', '.gitattributes'])).toBe('.gitattributes');
     expect(git(root, ['status', '--porcelain'])).toBe('');
@@ -108,11 +182,11 @@ describe('memory git repository', () => {
     await store.write({ path: 'b.md', body: 'y', summary: 'Second' });
     const gitClient = createMemoryGit(root);
 
-    const sinceEpoch = gitClient.activitySince('2000-01-01T00:00:00.000Z');
+    const sinceEpoch = await gitClient.activitySince('2000-01-01T00:00:00.000Z');
     expect(sinceEpoch).toHaveLength(commitCount(root));
     for (const entry of sinceEpoch) {
       expect(Number.isNaN(new Date(entry.at).getTime())).toBe(false);
     }
-    expect(gitClient.activitySince('2099-01-01T00:00:00.000Z')).toEqual([]);
+    expect(await gitClient.activitySince('2099-01-01T00:00:00.000Z')).toEqual([]);
   });
 });

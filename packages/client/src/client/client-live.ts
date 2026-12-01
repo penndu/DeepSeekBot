@@ -1,0 +1,143 @@
+import type { Context as ClientContext } from '@deepseek-ai/cordis';
+import type { BridgeActions } from './actions.js';
+import { mountActivityLive } from './activity-live.js';
+import { loadActivitySnapshot, loadJournalPage, type BridgeCall } from './bridge.js';
+import { installChannelFollow, mountChannelLive, mountRosterLive } from './channel-live.js';
+import { reportFailure } from './diagnostic-log.js';
+import { readLocalHostCompatibility } from './host-compatibility.js';
+import {
+  CHANNEL_REMOTE_DESCRIPTOR,
+  COMPANION_REMOTE_DESCRIPTOR,
+  createChannelFollow,
+  createCompanionSource,
+  type CompanionNamespace,
+  type CompanionSource,
+  createTypedLive,
+  SNAPSHOT_REMOTE_DESCRIPTORS,
+  type ChannelNamespace,
+  type SnapshotNamespace,
+} from './live-snapshots.js';
+import { installTypedLive } from './messaging-defaults-live.js';
+import { loadRosterConfig } from './roster-config.js';
+import { migrateLegacyRoster, type RosterMigrationOptions } from './roster-migration.js';
+import { store } from './store.js';
+
+interface ClientLiveOptions {
+  actions: BridgeActions;
+  call: BridgeCall;
+  setCompanionSource(source: ((url: string) => CompanionSource) | undefined): void;
+}
+
+export function mountClientRoster(
+  ctx: ClientContext,
+  options: ClientLiveOptions &
+    Pick<RosterMigrationOptions, 'storage' | 'remapSortModes'> & {
+      member: boolean;
+    },
+): void {
+  const { actions, member, storage } = options;
+  ctx.effect(() => {
+    store.setConfig(loadRosterConfig(storage));
+    const controller = new AbortController();
+    const { signal } = controller;
+    const load = async (): Promise<void> => {
+      const compatibility = member ? undefined : await readLocalHostCompatibility(signal);
+      if (signal.aborted) return;
+      const outcome = await actions.load(signal, compatibility);
+      if (signal.aborted || outcome === 'plugin-not-loaded') return;
+      mountClientLive(ctx, options);
+      const migration = await migrateLegacyRoster(options);
+      if (migration === 'migrated') await actions.refreshRoster(signal);
+      if (signal.aborted) return;
+      await actions.ensureChannelPins();
+      if (signal.aborted) return;
+      await actions.ensureFlatTopOrder();
+    };
+    void load();
+    return () => controller.abort();
+  }, 'botharness: roster load');
+}
+
+function mountClientLive(
+  ctx: ClientContext,
+  { actions, call, setCompanionSource }: ClientLiveOptions,
+): void {
+  ctx.effect(
+    () => (typeof EventSource === 'undefined' ? () => {} : mountChannelLive(store, actions)),
+    'botharness: Channel live subscription',
+  );
+  ctx.effect(
+    () => (typeof EventSource === 'undefined' ? () => {} : mountRosterLive(store, actions)),
+    'botharness: Roster live subscription',
+  );
+  ctx.effect(() => {
+    let uninstall: (() => void) | undefined;
+    let disposed = false;
+    const native = ctx.remote as Partial<Pick<typeof ctx.remote, '$mount' | '$stream'>>;
+    if (typeof native.$mount !== 'function' || typeof native.$stream !== 'function')
+      return () => {};
+    const namespace = (): Partial<SnapshotNamespace> => {
+      const mounted = ctx.get('remote.botharness') as Partial<SnapshotNamespace> | undefined;
+      if (mounted === undefined) throw new Error('botharness live Remote is not mounted');
+      return mounted;
+    };
+    void ctx.remote
+      .$mount({
+        package: '@botharness/core',
+        descriptors: [
+          ...SNAPSHOT_REMOTE_DESCRIPTORS,
+          CHANNEL_REMOTE_DESCRIPTOR,
+          COMPANION_REMOTE_DESCRIPTOR,
+        ],
+      })
+      .then(
+        () => {
+          if (disposed) return;
+          const uninstallTyped = installTypedLive(
+            createTypedLive(ctx.remote, () => {
+              const mounted = namespace();
+              if (mounted.followRoster === undefined || mounted.followActivity === undefined)
+                throw new Error('botharness live Remote is not mounted');
+              return mounted as SnapshotNamespace;
+            }),
+          );
+          const uninstallFollow = installChannelFollow(
+            createChannelFollow(
+              ctx.remote,
+              () => {
+                const mounted = namespace() as Partial<ChannelNamespace>;
+                if (mounted.followChannel === undefined)
+                  throw new Error('botharness live Remote is not mounted');
+                return mounted as ChannelNamespace;
+              },
+              (channelId, request, signal) => loadJournalPage(call, channelId, request, signal),
+            ),
+          );
+          setCompanionSource(
+            createCompanionSource(ctx.remote, () => {
+              const mounted = namespace() as Partial<CompanionNamespace>;
+              if (mounted.followCompanion === undefined)
+                throw new Error('botharness live Remote is not mounted');
+              return mounted as CompanionNamespace;
+            }),
+          );
+          uninstall = () => {
+            setCompanionSource(undefined);
+            uninstallFollow();
+            uninstallTyped();
+          };
+        },
+        (error: unknown) => {
+          reportFailure('live-remote-stream-unavailable', 'live Remote stream unavailable', error);
+        },
+      );
+    return () => {
+      disposed = true;
+      uninstall?.();
+    };
+  }, 'botharness: live streams on the native Remote stream carrier');
+  ctx.effect(
+    () => mountActivityLive(store, undefined, (signal) => loadActivitySnapshot(call, signal)),
+    'botharness: PersonaBot activity subscription',
+  );
+}

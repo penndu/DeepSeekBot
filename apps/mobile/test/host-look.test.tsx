@@ -31,7 +31,7 @@ vi.mock('react-native-svg', () => ({
   Stop: () => null,
 }));
 
-import { createHostLooks, parseHostLook } from '../src/host/host-look';
+import { createHostLooks, parseHostLook } from '@botharness/host-client/host-look';
 import { accountHostLookId, accountHostLookTarget } from '../src/host/account-host-look';
 import {
   DEFAULT_HOST_LOOK,
@@ -40,7 +40,7 @@ import {
   nearestHostColor,
   shownHostName,
   type HostLook,
-} from '../src/ui/design/host-look';
+} from '@botharness/host-client/ui/design/host-look';
 import { contrast, resolveTheme } from '../src/ui/design/resolve-theme';
 import { HostLookEditor, type HostLookActions } from '../src/ui/shell/host-look-editor';
 import { t } from '../src/ui/strings';
@@ -176,6 +176,31 @@ const button = (view: HTMLElement, label: string) =>
   view.querySelector<HTMLButtonElement>(`button[aria-label="${label}"]`);
 
 describe('Customize computer sheet', () => {
+  it('aligns symbol rows at the leading edge and insets the selected ring inside its button', async () => {
+    const view = await render(
+      <HostLookEditor
+        hostName="vm"
+        look={{ icon: { kind: 'symbol', id: 'server' }, color: 'pink' }}
+        actions={actions()}
+      />,
+    );
+    const server = button(view, t.hostSymbol.server)!;
+    const star = button(view, t.hostSymbol.star)!;
+    expect(star.parentElement).toBe(server.parentElement);
+    expect(JSON.parse(server.parentElement?.getAttribute('data-style') ?? '{}')).toMatchObject({
+      flexWrap: 'wrap',
+      justifyContent: 'flex-start',
+    });
+    const cell = JSON.parse(server.getAttribute('data-rest-style') ?? '{}');
+    const ring = JSON.parse(server.firstElementChild?.getAttribute('data-style') ?? '{}');
+    expect(ring).toMatchObject({ overflow: 'hidden', height: ring.width });
+    expect(ring.width).toBeLessThan(cell.width);
+    expect(server.getAttribute('aria-selected')).toBe('true');
+    await act(async () => star.click());
+    expect(star.getAttribute('aria-selected')).toBe('true');
+    expect(server.getAttribute('aria-selected')).toBe('false');
+  });
+
   it('picks a preset symbol, an emoji and an accent colour', async () => {
     const handlers = actions();
     const view = await render(
@@ -328,9 +353,7 @@ describe('new paired environment appearance', () => {
     await looks.ready;
     const reads = read.mock.calls.length;
     for (let index = 0; index < 1000; index += 1)
-      expect(looks.look(accountHostLookId(`host-${index}.connect.example`))).toBe(
-        DEFAULT_HOST_LOOK,
-      );
+      expect(looks.look(accountHostLookId(`host-${index}`))).toBe(DEFAULT_HOST_LOOK);
     expect(read).toHaveBeenCalledTimes(reads);
     expect(write).not.toHaveBeenCalled();
   });
@@ -351,10 +374,10 @@ describe('new paired environment appearance', () => {
     };
     const target = accountHostLookTarget(account);
     expect(target).toEqual({
-      hostId: accountHostLookId('STUDIO.CONNECT.EXAMPLE'),
+      hostId: accountHostLookId('ACCOUNT-COMPUTER'),
       hostName: 'Remote name',
     });
-    expect(accountHostLookId('other.connect.example')).not.toBe(target.hostId);
+    expect(accountHostLookId('other-computer')).not.toBe(target.hostId);
     const custom: HostLook = {
       name: 'My studio',
       icon: { kind: 'emoji', emoji: '🏠' },

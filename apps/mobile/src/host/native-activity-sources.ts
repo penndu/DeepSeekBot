@@ -1,14 +1,14 @@
 import { useRef, useSyncExternalStore } from 'react';
 import { useHostSessions } from './host-session';
-import { useConversationFilter } from './native-conversation-filter';
+import { useEnvironmentScope } from './environment-scope';
 import { includesComputerActivity } from './conversation-environments';
 import { hostLooks } from './native-host-look';
-import { shownHostName } from '../ui/design/host-look';
+import { shownHostName } from '@botharness/host-client/ui/design/host-look';
 import type { ActivitySource } from './activity-sources';
 
 export function useActivitySources(visible = true): readonly ActivitySource[] {
   const hosts = useHostSessions(visible);
-  const [scope] = useConversationFilter();
+  const [scope] = useEnvironmentScope();
   useSyncExternalStore(hostLooks.subscribe, () =>
     JSON.stringify(hosts.map((host) => hostLooks.look(host.saved.hostId))),
   );

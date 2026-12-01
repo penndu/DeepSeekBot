@@ -44,6 +44,12 @@ export function ChatsIcon(props: IconProps) {
   );
 }
 
+export function MentionIcon(props: IconProps) {
+  return (
+    <Glyph {...props} d="M16 8v6a2 2 0 0 0 4 0v-2a8 8 0 1 0-4 7m0-7a4 4 0 1 1-8 0 4 4 0 0 1 8 0Z" />
+  );
+}
+
 export function ActivityIcon(props: IconProps) {
   return <Glyph {...props} d="M6 16V11a6 6 0 1 1 12 0v5l1.5 2h-15L6 16Zm4 4a2 2 0 0 0 4 0" />;
 }
@@ -97,10 +103,6 @@ export function ArrowBackIcon(props: IconProps) {
 
 export function ChevronRightIcon(props: IconProps) {
   return <Glyph {...props} d="m9 6 6 6-6 6" />;
-}
-
-export function TobModeIcon(props: IconProps) {
-  return <Glyph {...props} d="M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18ZM8 10.5l4 4 4-4" />;
 }
 
 export function ChevronUpIcon(props: IconProps) {
@@ -404,11 +406,18 @@ export function ExternalLinkIcon(props: IconProps) {
     />
   );
 }
+export function CodeIcon(props: IconProps) {
+  return <Glyph {...props} d="m8 7-5 5 5 5m8-10 5 5-5 5M14 4l-4 16" />;
+}
 export function TerminalIcon(props: IconProps) {
   return <Glyph {...props} d="m4 5 6 7-6 7m9 0h7" />;
 }
 export function InfoIcon(props: IconProps) {
   return <Glyph {...props} d="M21 12a9 9 0 1 1-18 0 9 9 0 0 1 18 0ZM12 11v6m0-10v1" />;
+}
+
+export function AssignmentSessionIcon(props: IconProps) {
+  return <Glyph {...props} d="M17 5H3m18 7H8m13 7H8M3 12v7" />;
 }
 
 export function WorkIcon(props: IconProps) {
@@ -431,4 +440,8 @@ export function MemoryIcon(props: IconProps) {
 
 export function PencilIcon(props: IconProps) {
   return <Glyph {...props} d="M4 20h4L19 9a2.83 2.83 0 0 0-4-4L4 16v4Zm9.5-13.5 4 4" />;
+}
+
+export function MenuIcon(props: IconProps) {
+  return <Glyph {...props} d="M4 8h16M4 16h11" />;
 }

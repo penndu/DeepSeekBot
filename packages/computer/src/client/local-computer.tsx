@@ -1,7 +1,13 @@
-import { localSetupFailure } from './local-setup-copy.js';
+import type { ObserveResource } from '../../../core/src/channels/resource-events.js';
+import { cancelled, watchComputerStatus } from './status-live.js';
+import { Button } from '../../../client/src/client/ds/button.js';
+import { Tag } from '../../../client/src/client/ds/tag.js';
+import { localSetupFailure, unsupportedHost } from './local-setup-copy.js';
+import type { RenderComputerSetupDiagnostics } from '../../../client/src/client/connection-diagnostics.js';
+import type { ComputerRuntimeProbe } from '../provider.js';
 import { useCallback, useState, type ReactElement } from 'react';
 import * as stylex from '@stylexjs/stylex';
-import { Button, Tag } from '@deepseek-ai/dsh-client-ui-primitives';
+
 import { Note } from '../../../client/src/client/ds/note.js';
 import { space } from '../../../client/src/client/ds/tokens.stylex.js';
 import {
@@ -29,7 +35,7 @@ interface LocalMissing {
 
 interface LocalStatus {
   target?: string;
-  probe?: { available?: boolean; detail?: string };
+  probe?: ComputerRuntimeProbe;
   status?: {
     refusal?: string;
     permissions?: { accessibility: boolean; screenRecording: boolean };
@@ -42,10 +48,26 @@ interface LocalStatus {
   install?: { state?: string; packages?: string[]; percent?: number; text?: string };
 }
 
-export function LocalComputerStatus({ t }: { t: ComputerTranslate }): ReactElement {
-  const [payload, setPayload] = useState<LocalStatus>();
+export function LocalComputerStatus({
+  t,
+  observeResource,
+  target = 'local',
+  startPending = false,
+  renderDiagnostics,
+}: {
+  t: ComputerTranslate;
+  observeResource?: ObserveResource | undefined;
+  target?: 'local' | 'current-desktop';
+  startPending?: boolean;
+  renderDiagnostics?: RenderComputerSetupDiagnostics | undefined;
+}): ReactElement {
+  const current = target === 'current-desktop';
+  const [received, setPayload] = useState<LocalStatus>();
+  const payload =
+    received?.target === undefined || received.target === target ? received : undefined;
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string>();
+  const [diagnosticsOpen, setDiagnosticsOpen] = useState(false);
   const refresh = useCallback(async (signal?: AbortSignal) => {
     const response = await fetch('./api/computer/status', {
       credentials: 'same-origin',
@@ -58,39 +80,36 @@ export function LocalComputerStatus({ t }: { t: ComputerTranslate }): ReactEleme
       setError((old) => (old === 'request-failed' ? undefined : old));
     }
   }, []);
-  const resource = useMountedResource<HTMLDivElement>(() => {
-    const controller = new AbortController();
-    let pending = false;
-    const poll = async (): Promise<void> => {
-      if (pending || controller.signal.aborted) return;
-      pending = true;
-      try {
-        await refresh(AbortSignal.any([controller.signal, AbortSignal.timeout(10_000)]));
-      } catch {
-        if (!controller.signal.aborted) setError('request-failed');
-      } finally {
-        pending = false;
-      }
-    };
-    void poll();
-    const timer = setInterval(() => void poll(), 2000);
-    return () => {
-      controller.abort();
-      clearInterval(timer);
-    };
-  }, [refresh]);
+  const resource = useMountedResource<HTMLDivElement>(
+    () =>
+      watchComputerStatus(observeResource, async (signal) => {
+        try {
+          await refresh(signal);
+        } catch {
+          if (!cancelled(signal)) setError('request-failed');
+        }
+      }),
+    [observeResource, refresh],
+  );
   const installing = payload?.install?.state === 'installing';
-  const preparing = busy || installing || payload?.status?.phase === 'starting';
+  const preparing = startPending || busy || installing || payload?.status?.phase === 'starting';
   const missing = payload?.status?.missing;
+  const unsupported = unsupportedHost(payload?.probe);
   const failureDetail =
     error ??
     (payload?.install?.state === 'failed' ? payload.install.text : undefined) ??
     (missing === undefined ? payload?.status?.detail : undefined) ??
     payload?.probe?.detail;
-  const failure =
-    failureDetail === undefined
-      ? undefined
-      : localSetupFailure(error ?? payload?.status?.refusal, t);
+  const failed =
+    failureDetail !== undefined ||
+    payload?.probe?.available === false ||
+    (missing === undefined && payload?.status?.state === 'failed');
+  const failure = unsupported
+    ? t('local.error.unsupported', { platform: unsupported.platform, arch: unsupported.arch })
+    : failed
+      ? localSetupFailure(error ?? payload?.status?.refusal, t)
+      : undefined;
+  const waitingForGnome = preparing && current && failure !== undefined;
   const permissions =
     payload?.status?.refusal === 'permissions-required' ? payload.status.permissions : undefined;
   const post = (path: string, body: Record<string, unknown>): void => {
@@ -113,7 +132,7 @@ export function LocalComputerStatus({ t }: { t: ComputerTranslate }): ReactEleme
       .catch(() => setError('request-failed'))
       .finally(() => setBusy(false));
   };
-  const check = (): void => post('./api/computer/start', { authorize: true, target: 'local' });
+  const check = (): void => post('./api/computer/start', { authorize: true, target });
   const install = (): void => post('./api/computer/install-packages', { authorize: true });
   const granted = payload?.status?.state === 'running';
   const download = payload?.status?.progress;
@@ -130,10 +149,14 @@ export function LocalComputerStatus({ t }: { t: ComputerTranslate }): ReactEleme
     <Button
       size="sm"
       variant="outline"
-      disabled={preparing || payload?.probe?.available === false}
+      disabled={
+        preparing ||
+        payload?.probe?.available === false ||
+        payload?.status?.refusal === 'desktop-locked'
+      }
       onClick={check}
     >
-      {t(preparing ? 'local.checking' : 'local.check')}
+      {t(preparing ? 'local.checking' : current ? 'local.desktop.check' : 'local.check')}
     </Button>
   );
   const packages = installing ? (payload?.install?.packages ?? []) : (missing?.packages ?? []);
@@ -210,10 +233,10 @@ export function LocalComputerStatus({ t }: { t: ComputerTranslate }): ReactEleme
       <SidebarCardList className="bh-computer-cards">
         <SidebarCardRow
           icon="monitor"
-          title={t('local.title')}
+          title={t(current ? 'rows.target.current-desktop' : 'local.title')}
           chips={
             granted ? (
-              <Tag tone="success">{t('local.chip.granted')}</Tag>
+              <Tag tone="success">{t(current ? 'entry.chip.running' : 'local.chip.granted')}</Tag>
             ) : preparing ? (
               <Tag tone="info">{t('local.chip.checking')}</Tag>
             ) : missing !== undefined ? (
@@ -224,11 +247,33 @@ export function LocalComputerStatus({ t }: { t: ComputerTranslate }): ReactEleme
               <Tag tone="danger">{t('local.chip.failed')}</Tag>
             )
           }
-          meta={t(granted ? 'local.granted' : 'local.description')}
+          meta={t(
+            current
+              ? granted
+                ? 'local.desktop.ready'
+                : 'local.desktop.description'
+              : granted
+                ? 'local.granted'
+                : 'local.description',
+          )}
           detail={
             <div {...stylex.props(styles.detail)}>
-              {failure === undefined ? null : <Note tone="danger">{failure}</Note>}
+              {failure === undefined ? null : waitingForGnome ? (
+                <Note>{failure}</Note>
+              ) : (
+                <Note tone="danger">{failure}</Note>
+              )}
               {body}
+              {failure !== undefined && !waitingForGnome && renderDiagnostics ? (
+                <>
+                  <Button size="sm" variant="outline" onClick={() => setDiagnosticsOpen(true)}>
+                    {t('local.diagnostics')}
+                  </Button>
+                  {diagnosticsOpen
+                    ? renderDiagnostics(failure, () => setDiagnosticsOpen(false))
+                    : null}
+                </>
+              ) : null}
             </div>
           }
         />

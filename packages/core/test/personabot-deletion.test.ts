@@ -1,5 +1,7 @@
+import { OWNER_HUMAN_CONTEXT } from '../src/humans/context.js';
 import { execFileSync } from 'node:child_process';
 import {
+  chmodSync,
   existsSync,
   mkdirSync,
   mkdtempSync,
@@ -10,7 +12,7 @@ import {
   symlinkSync,
   writeFileSync,
 } from 'node:fs';
-import { join } from 'node:path';
+import { dirname, join } from 'node:path';
 import { tmpdir } from 'node:os';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
@@ -82,6 +84,33 @@ afterEach(async () => {
 });
 
 describe('confirmed terminal PersonaBot deletion', () => {
+  it('honors a PersonaBot record’s protection policy without a built-in role', async () => {
+    const { core, deletion, create, stop } = fixture();
+    const memory = create('caretaker');
+    attachOperationalModule(core.operationalDatabase, 'bots').transaction((db) => {
+      db.prepare('UPDATE persona_bots SET body = json_set(body, ?, json(?)) WHERE slug = ?').run(
+        '$.protection',
+        JSON.stringify({ deletion: 'deny', presentation: 'retain-customizations' }),
+        'caretaker',
+      );
+    });
+    const avatar = 'data:image/png;base64,iVBORw0KGgo=';
+    expect(core.registry.update('caretaker', { displayName: 'Caretaker', avatar }).ok).toBe(true);
+    expect.soft(core.registry.get('caretaker')).toMatchObject({
+      displayName: 'Caretaker',
+      displayNameCustomized: true,
+      avatar,
+      avatarCustomized: true,
+    });
+    const review = deletion.preview('caretaker');
+    await expect(deletion.confirm('caretaker', review.token, false)).rejects.toMatchObject({
+      code: 'protected-bot',
+    });
+    expect(stop).not.toHaveBeenCalled();
+    expect(core.registry.get('caretaker')).toBeDefined();
+    expect(existsSync(memory)).toBe(true);
+  });
+
   it('removes a deleted Bot from every Group and leaves member management usable', async () => {
     const fixtureState = fixture();
     fixtureState.create('a');
@@ -90,11 +119,15 @@ describe('confirmed terminal PersonaBot deletion', () => {
     const core = fixtureState.core;
     core.configureGroupInvitations(() => false);
     const groups = ['First', 'Second'].map((name) =>
-      core.channels.createGroup({ name, members: ['a', 'b'], ownerBotSlug: 'a' }),
+      core.channels.createGroup(OWNER_HUMAN_CONTEXT, {
+        name,
+        members: ['a', 'b'],
+        ownerBotSlug: 'a',
+      }),
     );
     for (const group of groups) {
       const target = core.registry.get('c')!;
-      const dm = core.channels.getOrCreateDm('c', target.displayName)!;
+      const dm = core.channels.getOrCreateDm(OWNER_HUMAN_CONTEXT, 'c', target.displayName)!;
       expect(
         core.channels.inviteGroupBot({
           channelId: group.id,
@@ -138,28 +171,80 @@ describe('confirmed terminal PersonaBot deletion', () => {
       );
       expect(admission).toMatchObject({ attempt_state: 'handled' });
       expect(
-        core.channelManagement.removeMember({ channelId: group.id, botSlug: 'b' }).channel.members,
+        core.channelManagement.removeMember(OWNER_HUMAN_CONTEXT, {
+          channelId: group.id,
+          botSlug: 'b',
+        }).channel.members,
       ).toEqual([]);
     }
+  });
+
+  it('archives a deleted Bot DM with its history and erases a read-only Git object on Windows', async () => {
+    const f = fixture();
+    const memory = f.create();
+    if (process.platform === 'win32') {
+      const object = join(memory, '.git', 'objects', 'read-only-fixture');
+      writeFileSync(object, 'object', { mode: 0o444 });
+      chmodSync(object, 0o444);
+    }
+    const dm = f.core.channels.getOrCreateDm(OWNER_HUMAN_CONTEXT, 'a', 'Same name');
+    if (dm === undefined) throw new Error('fixture DM unavailable');
+    await f.core.channels.appendMessageOnce(OWNER_HUMAN_CONTEXT, dm.id, {
+      id: 'dm-history-4038',
+      at: new Date().toISOString(),
+      author: { kind: 'human' },
+      body: 'Previously visible DM',
+    });
+    const preview = f.core.deletions.preview('a');
+    expect(preview.dependencies.dmChannelsToArchive).toEqual([dm.id]);
+    expect(f.core.channels.readHumanTimeline(OWNER_HUMAN_CONTEXT, dm.id)?.entries).toHaveLength(1);
+    const deletion = await f.core.deletions.confirm('a', preview.token, true);
+    expect.soft(deletion).toMatchObject({ phase: 'complete', memory: 'erased' });
+    expect(f.core.registry.get('a')).toBeUndefined();
+    expect.soft(f.core.channels.list().map(({ id }) => id)).not.toContain(dm.id);
+    expect.soft(f.core.channels.readHumanTimeline(OWNER_HUMAN_CONTEXT, dm.id)).toBeUndefined();
+    expect(f.core.channels.getOrCreateDm(OWNER_HUMAN_CONTEXT, 'a', 'Same name')).toBeUndefined();
+  });
+  it('archives a legacy DM only with the current deletion token and leaves accepted Memory intact', async () => {
+    const f = fixture();
+    const memory = f.create();
+    const dm = f.core.channels.getOrCreateDm(OWNER_HUMAN_CONTEXT, 'a', 'Same name');
+    if (dm === undefined) throw new Error('fixture DM unavailable');
+    const old = await f.deletion.confirm('a', f.deletion.preview('a').token, false);
+    expect(f.core.channels.get(dm.id)).toEqual(dm);
+    await expect(f.core.deletions.retry('a', 'stale-token')).rejects.toMatchObject({
+      code: 'stale-deletion',
+    });
+    expect(f.core.channels.get(dm.id)).toEqual(dm);
+    const preview = f.core.deletions.preview('a');
+    expect(preview.dependencies.dmChannelsToArchive).toEqual([dm.id]);
+    expect(await f.core.deletions.retry('a')).toEqual(old);
+    expect(f.core.channels.get(dm.id)).toEqual(dm);
+    expect(await f.core.deletions.retry('a', preview.token)).toEqual(old);
+    expect(f.core.channels.get(dm.id)).toBeUndefined();
+    expect(existsSync(memory)).toBe(true);
   });
 
   it('allows removing an already missing Bot member without requiring an active Bot', async () => {
     const fixtureState = fixture();
     fixtureState.create('a');
     const core = fixtureState.core;
-    const group = core.channels.createGroup({ name: 'Legacy', members: ['a'] });
+    const group = core.channels.createGroup(OWNER_HUMAN_CONTEXT, {
+      name: 'Legacy',
+      members: ['a'],
+    });
     const preview = fixtureState.deletion.preview('a');
     await fixtureState.deletion.confirm('a', preview.token, false);
     expect(core.registry.get('a')).toBeUndefined();
     expect(() =>
-      core.channelManagement.removeMember({
+      core.channelManagement.removeMember(OWNER_HUMAN_CONTEXT, {
         channelId: group.id,
         botSlug: 'a',
         expectedChannel: '0'.repeat(64),
       }),
     ).toThrow('stale-channel');
     expect(() =>
-      core.channelManagement.setWake({
+      core.channelManagement.setWake(OWNER_HUMAN_CONTEXT, {
         channelId: group.id,
         botSlug: 'a',
         mode: 'mentions',
@@ -168,7 +253,10 @@ describe('confirmed terminal PersonaBot deletion', () => {
       }),
     ).toThrow('unknown-bot');
     expect(
-      core.channelManagement.removeMember({ channelId: group.id, botSlug: 'a' }).channel.members,
+      core.channelManagement.removeMember(OWNER_HUMAN_CONTEXT, {
+        channelId: group.id,
+        botSlug: 'a',
+      }).channel.members,
     ).toEqual([]);
   });
 
@@ -177,7 +265,7 @@ describe('confirmed terminal PersonaBot deletion', () => {
     fixtureState.create('a');
     fixtureState.create('b');
     const core = fixtureState.core;
-    const group = core.channels.createGroup({
+    const group = core.channels.createGroup(OWNER_HUMAN_CONTEXT, {
       name: 'Running Host',
       members: ['a', 'b'],
       ownerBotSlug: 'a',
@@ -187,7 +275,10 @@ describe('confirmed terminal PersonaBot deletion', () => {
       count: 1,
       intervalSeconds: 30,
     });
-    const methods = createBridgeMethods({ ...core, deletions: core.deletions });
+    const methods = createBridgeMethods(OWNER_HUMAN_CONTEXT, {
+      ...core,
+      deletions: core.deletions,
+    });
     expect(methods.channelGet({ channelId: group.id })).toMatchObject({
       ok: true,
       value: { channel: { members: ['a', 'b'], ownerBotSlug: 'a' } },
@@ -202,7 +293,8 @@ describe('confirmed terminal PersonaBot deletion', () => {
       ok: true,
       value: { channel: { members: ['b'] }, wakePolicies: [{ botSlug: 'b' }] },
     });
-    if (!result.ok) throw new Error('Group read failed');
+    if (!result.ok || !('channelFingerprint' in result.value))
+      throw new Error('Owner Group management read failed');
     expect(result.value.channel.ownerBotSlug).toBeUndefined();
     expect(result.value.channel.wakePolicies?.a).toBeUndefined();
     expect(await methods.channels({})).toMatchObject({
@@ -215,10 +307,12 @@ describe('confirmed terminal PersonaBot deletion', () => {
     });
     expect(core.channels.get(group.id)?.members).toEqual(['a', 'b']);
     expect(
-      core.channelManagement.removeMember({
+      core.channelManagement.removeMember(OWNER_HUMAN_CONTEXT, {
         channelId: group.id,
         botSlug: 'b',
-        expectedChannel: result.value.channelFingerprint,
+        ...(result.value.channelFingerprint === undefined
+          ? {}
+          : { expectedChannel: result.value.channelFingerprint }),
       }).channel.members,
     ).toEqual(['a']);
   });
@@ -231,7 +325,11 @@ describe('confirmed terminal PersonaBot deletion', () => {
       fixtureState.create('b');
       const core = fixtureState.core;
       const groups = ['First', 'Second'].map((name) =>
-        core.channels.createGroup({ name, members: ['a', 'b'], ownerBotSlug: 'a' }),
+        core.channels.createGroup(OWNER_HUMAN_CONTEXT, {
+          name,
+          members: ['a', 'b'],
+          ownerBotSlug: 'a',
+        }),
       );
       const port = attachOperationalModule(core.operationalDatabase, 'messaging');
       port.transaction((database) => {
@@ -262,10 +360,14 @@ describe('confirmed terminal PersonaBot deletion', () => {
     fixtureState.create('b');
     const core = fixtureState.core;
     const groups = ['First', 'Second'].map((name) =>
-      core.channels.createGroup({ name, members: ['a', 'b'], ownerBotSlug: 'a' }),
+      core.channels.createGroup(OWNER_HUMAN_CONTEXT, {
+        name,
+        members: ['a', 'b'],
+        ownerBotSlug: 'a',
+      }),
     );
     groups.push(
-      core.channels.createGroup({
+      core.channels.createGroup(OWNER_HUMAN_CONTEXT, {
         name: 'Missing identity',
         members: ['missing-forever', 'b'],
         ownerBotSlug: 'missing-forever',
@@ -273,7 +375,7 @@ describe('confirmed terminal PersonaBot deletion', () => {
     );
     const preview = fixtureState.deletion.preview('a');
     for (const group of groups) {
-      await core.channels.appendMessageOnce(group.id, {
+      await core.channels.appendMessageOnce(OWNER_HUMAN_CONTEXT, group.id, {
         id: 'original-removal',
         at: '2026-11-07T00:00:00.000Z',
         author: { kind: 'system' },
@@ -281,7 +383,9 @@ describe('confirmed terminal PersonaBot deletion', () => {
       });
     }
     await fixtureState.deletion.confirm('a', preview.token, false);
-    const before = groups.map((group) => core.channels.readHumanTimeline(group.id));
+    const before = groups.map((group) =>
+      core.channels.readHumanTimeline(OWNER_HUMAN_CONTEXT, group.id),
+    );
     await core.runtime.close();
     core.externalMessaging.close();
     core.operationalDatabase.close();
@@ -290,10 +394,14 @@ describe('confirmed terminal PersonaBot deletion', () => {
     for (const [index, group] of groups.entries()) {
       expect(restarted.channels.get(group.id)?.members).toEqual(['b']);
       expect(restarted.channels.get(group.id)?.ownerBotSlug).toBeUndefined();
-      expect(restarted.channels.readHumanTimeline(group.id)).toEqual(before[index]);
+      expect(restarted.channels.readHumanTimeline(OWNER_HUMAN_CONTEXT, group.id)).toEqual(
+        before[index],
+      );
       expect(
-        restarted.channelManagement.removeMember({ channelId: group.id, botSlug: 'b' }).channel
-          .members,
+        restarted.channelManagement.removeMember(OWNER_HUMAN_CONTEXT, {
+          channelId: group.id,
+          botSlug: 'b',
+        }).channel.members,
       ).toEqual([]);
     }
   });
@@ -304,9 +412,15 @@ describe('confirmed terminal PersonaBot deletion', () => {
     fixtureState.create('b');
     const core = fixtureState.core;
     const groups = Array.from({ length: 24 }, (_, index) =>
-      core.channels.createGroup({ name: `Group ${index}`, members: ['a', 'b'] }),
+      core.channels.createGroup(OWNER_HUMAN_CONTEXT, {
+        name: `Group ${index}`,
+        members: ['a', 'b'],
+      }),
     );
-    const unrelated = core.channels.createGroup({ name: 'Unrelated', members: ['b'] });
+    const unrelated = core.channels.createGroup(OWNER_HUMAN_CONTEXT, {
+      name: 'Unrelated',
+      members: ['b'],
+    });
     const before = core.operationalDatabase.diagnostics().metrics.transactionsCommitted;
     core.channels.removeBotFromGroups('a');
     expect(core.operationalDatabase.diagnostics().metrics.transactionsCommitted - before).toBe(1);
@@ -321,9 +435,9 @@ describe('confirmed terminal PersonaBot deletion', () => {
     const f = fixture();
     const path = f.create();
     writeFileSync(join(path, 'uncommitted.md'), 'private draft');
-    const channel = f.core.channels.getOrCreateDm('a', 'Same name');
+    const channel = f.core.channels.getOrCreateDm(OWNER_HUMAN_CONTEXT, 'a', 'Same name');
     if (channel === undefined) throw new Error('fixture DM unavailable');
-    await f.core.channels.appendMessageOnce(channel.id, {
+    await f.core.channels.appendMessageOnce(OWNER_HUMAN_CONTEXT, channel.id, {
       id: 'history',
       at: new Date().toISOString(),
       author: { kind: 'human' },
@@ -347,7 +461,11 @@ describe('confirmed terminal PersonaBot deletion', () => {
     });
     expect(readFileSync(join(path, 'uncommitted.md'), 'utf8')).toBe('private draft');
     expect(
-      execFileSync('git', ['-C', path, 'rev-parse', 'HEAD'], { encoding: 'utf8' }).trim(),
+      execFileSync('git', ['-C', path, 'rev-parse', 'HEAD'], {
+        encoding: 'utf8',
+        shell: false,
+        windowsHide: true,
+      }).trim(),
     ).not.toBe('');
     expect(f.core.registry.get('a')).toBeUndefined();
     expect(f.core.registry.findByWorkspace(workspace)).toBeUndefined();
@@ -449,6 +567,28 @@ describe('confirmed terminal PersonaBot deletion', () => {
     symlinkSync(f.home, join(path, 'escape'));
     expect(f.deletion.preview('b').refusal).toContain('symbolic link');
   });
+  it('still refuses a symlink below the canonical managed root and an invalid retained ownership proof', () => {
+    const f = fixture();
+    const memory = f.create('a');
+    const directory = dirname(memory);
+    renameSync(directory, directory + '-retained');
+    symlinkSync(directory + '-retained', directory, 'dir');
+    expect(f.deletion.preview('a')).toMatchObject({ eraseAvailable: false });
+    expect(f.deletion.preview('a').refusal).toContain('symbolic link');
+    expect(existsSync(memory)).toBe(true);
+    const other = f.create('b');
+    attachOperationalModule(f.core.operationalDatabase, 'invalid-memory-proof-test').transaction(
+      (db) => {
+        db.prepare('UPDATE persona_bot_memory_ownership SET body = ? WHERE slug = ?').run(
+          JSON.stringify({ path: '', device: -1, inode: -1 }),
+          'b',
+        );
+      },
+    );
+    expect(f.deletion.preview('b')).toMatchObject({ eraseAvailable: false });
+    expect(f.deletion.preview('b').refusal).toContain('ownership');
+    expect(existsSync(other)).toBe(true);
+  });
   it('refuses stale dependency/name/path previews without disabling the Bot', async () => {
     const f = fixture();
     const path = f.create();
@@ -461,7 +601,7 @@ describe('confirmed terminal PersonaBot deletion', () => {
     const latest = f.deletion.preview('a');
     renameSync(path, `${path}-saved`);
     mkdirSync(path);
-    execFileSync('git', ['init', path]);
+    execFileSync('git', ['init', path], { shell: false, windowsHide: true });
     await expect(f.deletion.confirm('a', latest.token, true)).rejects.toThrow('scope changed');
     expect(f.core.registry.get('a')).toBeDefined();
     expect(existsSync(`${path}-saved`)).toBe(true);
@@ -488,6 +628,9 @@ describe('confirmed terminal PersonaBot deletion', () => {
     expect(await retry.retry('a')).toMatchObject({ phase: 'complete', memory: 'erased' });
     expect(await retry.retry('a')).toMatchObject({ phase: 'complete', memory: 'erased' });
     expect(existsSync(path)).toBe(false);
+    const after = retry.preview('a');
+    expect(after.deletion).toMatchObject({ phase: 'complete' });
+    await expect(retry.confirm('a', after.token, false)).rejects.toThrow('already accepted');
   });
   it('never treats a missing repository before accepted cleanup as erased', async () => {
     const f = fixture();
@@ -511,7 +654,7 @@ describe('confirmed terminal PersonaBot deletion', () => {
     await refusal.confirm('a', refusal.preview('a').token, true);
     renameSync(path, `${path}-saved`);
     mkdirSync(path);
-    execFileSync('git', ['init', path]);
+    execFileSync('git', ['init', path], { shell: false, windowsHide: true });
     expect(await f.deletion.retry('a')).toMatchObject({ phase: 'incomplete', memoryDir: path });
     expect(existsSync(path)).toBe(true);
     expect(existsSync(`${path}-saved`)).toBe(true);
@@ -565,22 +708,25 @@ describe('confirmed terminal PersonaBot deletion', () => {
     expect(existsSync(path)).toBe(false);
     expect(f.core.registry.get('a')).toBeDefined();
   });
-  it('uses the production bridge to keep history readable while rejecting deleted DM input and restart', async () => {
+  it('uses the production bridge to close the deleted DM while retaining Bot Session references', async () => {
     const f = fixture();
     f.create();
-    const methods = createBridgeMethods({ ...f.core, deletions: f.core.deletions });
-    const channel = f.core.channels.getOrCreateDm('a', 'Same name');
+    const methods = createBridgeMethods(OWNER_HUMAN_CONTEXT, {
+      ...f.core,
+      deletions: f.core.deletions,
+    });
+    const channel = f.core.channels.getOrCreateDm(OWNER_HUMAN_CONTEXT, 'a', 'Same name');
     if (channel === undefined) throw new Error('fixture DM unavailable');
-    const erased = createBridgeMethods({
+    const erased = createBridgeMethods(OWNER_HUMAN_CONTEXT, {
       ...f.core,
       memory: {
         ...f.core.memory,
-        activity: () => {
+        activity: async () => {
           throw new Error('Memory repository is missing');
         },
       },
     });
-    expect(() => erased.profileActivity({ channelId: channel.id })).toThrow(
+    await expect(erased.profileActivity({ channelId: channel.id })).rejects.toThrow(
       'Memory repository is missing',
     );
     const reviewed = f.core.deletions.preview('a');
@@ -594,14 +740,8 @@ describe('confirmed terminal PersonaBot deletion', () => {
     expect(methods.sessions({ slug: 'a' })).toMatchObject({ ok: true });
     expect(methods.assignments({ slug: 'a' })).toMatchObject({ ok: true });
     expect(methods.botAttention({ slug: 'a' })).toMatchObject({ ok: true });
-    expect(methods.profileActivity({ channelId: channel.id })).toMatchObject({
-      ok: true,
-      value: { slug: 'a' },
-    });
-    expect(erased.profileActivity({ channelId: channel.id })).toMatchObject({
-      ok: true,
-      value: { slug: 'a', memoryCommits: [] },
-    });
+    expect(await methods.profileActivity({ channelId: channel.id })).toMatchObject({ ok: false });
+    expect(methods.channelMessages({ channelId: channel.id })).toMatchObject({ ok: false });
     expect(methods.resume({ slug: 'a' })).toMatchObject({ ok: false });
     expect(
       await methods.channelSend({ channelId: channel.id, body: 'late delivery' }),
@@ -621,7 +761,10 @@ describe('confirmed terminal PersonaBot deletion', () => {
     expect(f.core.registry.update('image', { avatar: image }).ok).toBe(true);
     expect(f.core.registry.setAppearance('live', recipe).ok).toBe(true);
     const seeded = resolveBotPrimaryColor(f.core.registry.get('seeded')!).color;
-    const methods = createBridgeMethods({ ...f.core, deletions: f.core.deletions });
+    const methods = createBridgeMethods(OWNER_HUMAN_CONTEXT, {
+      ...f.core,
+      deletions: f.core.deletions,
+    });
     const listed = (source = methods) => {
       const result = source.list({});
       if (!result.ok) throw new Error('list failed');
@@ -724,7 +867,10 @@ describe('confirmed terminal PersonaBot deletion', () => {
     cores.splice(cores.indexOf(f.core), 1);
     const restarted = createCore({ dshHome: f.home });
     cores.push(restarted);
-    const again = createBridgeMethods({ ...restarted, deletions: restarted.deletions });
+    const again = createBridgeMethods(OWNER_HUMAN_CONTEXT, {
+      ...restarted,
+      deletions: restarted.deletions,
+    });
     check(listed(again));
     expect(usageRows(again)['custom']).toMatchObject({
       current: false,
@@ -744,7 +890,10 @@ describe('confirmed terminal PersonaBot deletion', () => {
       ['bot-registry'],
     );
     expect(f.core.registry.get('kept')?.primaryColor?.retained).toBeDefined();
-    const methods = createBridgeMethods({ ...f.core, deletions: f.core.deletions });
+    const methods = createBridgeMethods(OWNER_HUMAN_CONTEXT, {
+      ...f.core,
+      deletions: f.core.deletions,
+    });
     const result = methods.list({});
     if (!result.ok) throw new Error('list failed');
     expect(result.value.bots[0]!.primaryColor).toBeUndefined();

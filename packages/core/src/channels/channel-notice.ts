@@ -5,6 +5,8 @@ export const CHANNEL_NOTICE_FIELDS = [
   'botCreateAction',
   'botChannelPost',
   'memoryCommit',
+  'modelSwitch',
+  'managementGrant',
   'toolAutoApproval',
   'toolAutoApprovalPause',
 ] as const;

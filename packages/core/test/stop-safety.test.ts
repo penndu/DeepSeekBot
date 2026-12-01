@@ -1,3 +1,4 @@
+import { OWNER_HUMAN_CONTEXT } from '../src/humans/context.js';
 import type { AssistantStreamFrame } from '@deepseek-ai/dsh-agent';
 import type { UserMessage } from '@deepseek-ai/dsh-llm';
 import type { ToolDefinition, ToolRunContext } from '@deepseek-ai/dsh-tools';
@@ -11,10 +12,14 @@ import type {
   BotAgentAdapter,
   OrchestratorAgentRun,
 } from '../src/runtime/bot-runtime.js';
-import { createDshBotAgentAdapter } from '../src/runtime/dsh-bot-agent-adapter.js';
+import { createDshBotAgentAdapter } from '../src/agent-adapter.js';
 import { FakeAgentHost, type FakeSession } from './dsh-agent-host-fixture.js';
 import { createTempRoot } from './helpers.js';
-import { createTestWorkspaceGrants, TEST_GRANT_ID } from './workspace-grant-fixture.js';
+import {
+  createTestNativeWorkspace,
+  createTestWorkspaceGrants,
+  TEST_GRANT_ID,
+} from './workspace-grant-fixture.js';
 
 const never = () => new Promise<never>(() => undefined);
 
@@ -90,9 +95,9 @@ function dshFixture(options: { stopSettleTimeoutMs?: number } = {}) {
       ? {}
       : { stopSettleTimeoutMs: options.stopSettleTimeoutMs }),
   });
-  const bridge = createBridgeMethods({ ...core });
+  const bridge = createBridgeMethods(OWNER_HUMAN_CONTEXT, { ...core });
   core.registry.create({ slug: 'ada', displayName: 'Ada' });
-  const dm = core.channels.getOrCreateDm('ada', 'Ada')!;
+  const dm = core.channels.getOrCreateDm(OWNER_HUMAN_CONTEXT, 'ada', 'Ada')!;
   let sent = 0;
   return {
     core,
@@ -177,7 +182,7 @@ describe('A Human stop mid-tool-call', () => {
           step: 1,
           callId: 'call-deploy',
           name: 'bash',
-          arguments: '{"command":"./deploy.sh production"}',
+          arguments: '{\n  "command": "./deploy.sh production"\n}',
         });
         session.append('tool/call', {
           turn: 1,
@@ -214,7 +219,7 @@ describe('A Human stop mid-tool-call', () => {
       const [, next, later] = [...f.host.received.values()][0]!;
       expect(textOf(next)).toContain('stopped by the Human with an unknown result');
       expect(textOf(next)).toContain(
-        'bash (call call-deploy): {"command":"./deploy.sh production"}',
+        'bash (call call-deploy): { "command": "./deploy.sh production" }]',
       );
       expect(textOf(next)).not.toContain('call-read');
       expect(textOf(next)).not.toContain('call-awaiting');
@@ -336,6 +341,7 @@ async function assignmentFixture(options: { stopSettleTimeoutMs?: number } = {})
   const home = createTempRoot('bh-stop-safety-assignment-');
   const live = scriptedAgents();
   const closed: string[][] = [];
+  const workspace = createTestNativeWorkspace(home);
   const core = createCore({
     dshHome: home,
     agents: live.adapter,
@@ -343,18 +349,12 @@ async function assignmentFixture(options: { stopSettleTimeoutMs?: number } = {})
     ...(options.stopSettleTimeoutMs === undefined
       ? {}
       : { stopSettleTimeoutMs: options.stopSettleTimeoutMs }),
-    workspaces: () => ({
-      get: (id) =>
-        id === 'test-workspace'
-          ? { id, path: home, title: 'Test Workspace', status: async () => 'ok' }
-          : undefined,
-      list: () => [],
-    }),
+    workspaces: () => workspace.lookup,
   });
-  const bridge = createBridgeMethods({ ...core });
+  const bridge = createBridgeMethods(OWNER_HUMAN_CONTEXT, { ...core });
   core.registry.create({ slug: 'ada', displayName: 'Ada' });
-  createTestWorkspaceGrants(core.operationalDatabase, home);
-  const dm = core.channels.getOrCreateDm('ada', 'Ada')!;
+  createTestWorkspaceGrants(core.operationalDatabase, workspace.path);
+  const dm = core.channels.getOrCreateDm(OWNER_HUMAN_CONTEXT, 'ada', 'Ada')!;
   let sent = 0;
   return {
     core,
@@ -364,7 +364,7 @@ async function assignmentFixture(options: { stopSettleTimeoutMs?: number } = {})
     closed,
     human(body: string) {
       sent += 1;
-      const admission = core.runtime.admitDmMessage({
+      const admission = core.runtime.admitDmMessage(OWNER_HUMAN_CONTEXT, {
         channelId: dm.id,
         messageId: `human-${sent}`,
         body,
@@ -421,6 +421,52 @@ describe('A Human stop mid-Assignment-creation', () => {
       expect(f.core.runtime.listAssignments('ada')).toHaveLength(1);
       expect(f.live.assignmentRuns).toHaveLength(1);
     } finally {
+      await f.close();
+    }
+  });
+
+  it('keeps an Assignment running when it accepts delivery during an Orchestrator-only stop', async () => {
+    const f = await assignmentFixture();
+    const created = deferred();
+    const firstStopping = deferred();
+    const releaseFirstStop = deferred();
+    try {
+      const stopAssignment = f.live.adapter.stopAssignment?.bind(f.live.adapter);
+      vi.spyOn(f.live.adapter, 'stopAssignment').mockImplementationOnce(async (id) => {
+        firstStopping.resolve();
+        await releaseFirstStop.promise;
+        await stopAssignment?.(id);
+      });
+      f.live.orchestrate(async (run) => {
+        for (const title of ['Crawl the site', 'Index the pages']) {
+          expect(
+            run.assignments.create({ grantId: TEST_GRANT_ID, title, description: title }),
+          ).toMatchObject({ outcome: 'created' });
+        }
+        created.resolve();
+        await run.stopped;
+      });
+      const turn = f.human('Start both Assignments');
+      await created.promise;
+      const [first, second] = f.live.assignmentRuns;
+      if (first === undefined || second === undefined) throw new Error('Expected two Assignments');
+      const sessionId = f.core.runtime.currentOrchestratorSessionId?.('ada');
+      const stop = f.bridge.sessionStop({ botSlug: 'ada', sessionId });
+
+      await firstStopping.promise;
+      second.accepted?.();
+      releaseFirstStop.resolve();
+
+      expect(await stop).toMatchObject({ ok: true, value: { stopped: [{ sessionId }] } });
+      await turn;
+      expect(f.core.runtime.getAssignment('ada', first.sessionId)).toMatchObject({
+        activity: 'stopped',
+      });
+      expect(f.core.runtime.getAssignment('ada', second.sessionId)).toMatchObject({
+        activity: 'working',
+      });
+    } finally {
+      releaseFirstStop.resolve();
       await f.close();
     }
   });
@@ -487,4 +533,52 @@ describe('Session Stop on an Assignment', () => {
       await f.close();
     }
   });
+
+  it.each(['missing', 'rejected'])(
+    'leaves an unconfirmed Assignment stop retryable when abandonment is %s',
+    async (abandonment) => {
+      const f = await assignmentFixture({ stopSettleTimeoutMs: 25 });
+      let sessionId: string | undefined;
+      try {
+        f.live.orchestrate(async (run) => {
+          const outcome = run.assignments.create!({
+            grantId: TEST_GRANT_ID,
+            title: 'Crawl the site',
+            description: 'Crawl the site',
+            key: 'site-crawl',
+          });
+          if (outcome.outcome === 'created') sessionId = outcome.assignment.sessionId;
+        });
+        await f.human('Start the crawl');
+        f.live.assignmentRuns[0]!.accepted?.();
+        vi.spyOn(f.live.adapter, 'stopAssignment').mockImplementationOnce(never);
+        if (abandonment === 'missing') delete f.live.adapter.abandonSession;
+        else
+          vi.spyOn(f.live.adapter, 'abandonSession').mockRejectedValueOnce(new Error('Still live'));
+
+        const stop = () => f.bridge.sessionStop({ botSlug: 'ada', sessionId, channelId: f.dm.id });
+        const outcome = await stop().catch((error: unknown) => error);
+
+        expect(f.core.runtime.getAssignment('ada', sessionId!)).toMatchObject({
+          activity: 'stopping',
+          continuityKey: 'site-crawl',
+        });
+        expect(outcome).toBeInstanceOf(Error);
+        expect(f.core.channels.readMessages(f.dm.id).some((message) => message.turnStop)).toBe(
+          false,
+        );
+
+        expect(await stop()).toMatchObject({
+          ok: true,
+          value: { stopped: [{ sessionId }], messageId: expect.any(String) },
+        });
+        expect(f.core.runtime.getAssignment('ada', sessionId!)).toMatchObject({
+          activity: 'stopped',
+        });
+        expect(f.core.runtime.getAssignment('ada', sessionId!)?.continuityKey).toBeUndefined();
+      } finally {
+        await f.close();
+      }
+    },
+  );
 });

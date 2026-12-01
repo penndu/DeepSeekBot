@@ -1,7 +1,7 @@
 import { createHash, randomUUID } from 'node:crypto';
 import type { DatabaseSync } from 'node:sqlite';
 import type { OperationalDatabaseModulePort } from '../database/owner.js';
-import { requireSourceEffects } from '../purge/fence.js';
+import { requireSourceEffects } from '../database/source-fence.js';
 import type { ChannelMessage } from './channel.js';
 import { isChannelNotice } from './channel-notice.js';
 
@@ -641,6 +641,7 @@ export function fingerprint(message: ChannelMessage): string {
         body: message.body,
         attachments: message.attachments,
         replyTo: message.replyTo,
+        quotes: message.quotes?.map(({ messageId, text, note }) => ({ messageId, text, note })),
         mentions: message.mentions,
         humanMentions: message.humanMentions,
       }),

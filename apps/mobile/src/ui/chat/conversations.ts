@@ -4,10 +4,10 @@ import type {
   RosterChannel,
   RosterView,
   TopOrderEntry,
-} from '../../host/client';
-import { approvalSummaryTool } from '../../host/requests';
-import { DEFAULT_ROSTER_SORTING } from '../../host/roster-sorting';
-import type { HumanAttentionItem } from '../../host/wire';
+} from '@botharness/host-client/client';
+import { approvalSummaryTool } from '@botharness/host-client/requests';
+import { DEFAULT_ROSTER_SORTING } from '@botharness/host-client/roster-sorting';
+import type { HumanAttentionItem } from '@botharness/host-protocol/wire';
 import { t } from '../strings';
 
 interface Attention {
@@ -22,6 +22,7 @@ export type Conversation =
       kind: 'channel';
       key: string;
       channel: RosterChannel;
+      person?: true;
       at?: string;
       createdAt?: string;
     } & Attention);
@@ -112,8 +113,26 @@ export function conversations(
   unread: UnreadCounts = {},
   quiet: readonly string[] = [],
 ): Conversation[] {
+  const hidden = new Set(roster?.arrangement?.hidden);
+  return rosterConversations(roster, action, unread, quiet)
+    .filter((row) => !hidden.has(channelIdOf(row) ?? ''))
+    .sort(byLatest);
+}
+
+export function hiddenConversations(roster: RosterView | undefined): Conversation[] {
+  const hidden = new Set(roster?.arrangement?.hidden);
+  return rosterConversations(roster, [])
+    .filter((row) => hidden.has(channelIdOf(row) ?? ''))
+    .sort((a, b) => titleOf(a).localeCompare(titleOf(b)));
+}
+
+function rosterConversations(
+  roster: RosterView | undefined,
+  action: HumanAttentionItem[],
+  unread: UnreadCounts = {},
+  quiet: readonly string[] = [],
+): Conversation[] {
   if (roster === undefined) return [];
-  const hidden = new Set(roster.arrangement?.hidden);
   const muted = new Set([...(roster.arrangement?.muted ?? []), ...quiet]);
   const attention = (channelId: string | undefined, needsYou: number): Attention => ({
     needsYou,
@@ -127,7 +146,7 @@ export function conversations(
     const createdAt = channelId === undefined ? undefined : channelCreatedAt.get(channelId);
     return createdAt === undefined ? {} : { createdAt };
   };
-  const rows: Conversation[] = [
+  return [
     ...roster.bots.map((bot): Conversation => ({
       kind: 'bot',
       key: `bot:${bot.slug}`,
@@ -144,8 +163,16 @@ export function conversations(
       ...(channel.previewAt === undefined ? {} : { at: channel.previewAt }),
       ...attention(channel.id, action.filter((item) => item.channelId === channel.id).length),
     })),
+    ...(roster.people ?? []).map((channel): Conversation => ({
+      kind: 'channel',
+      key: `channel:${channel.id}`,
+      channel,
+      person: true,
+      ...creationTime(channel.id),
+      ...(channel.previewAt === undefined ? {} : { at: channel.previewAt }),
+      ...attention(channel.id, action.filter((item) => item.channelId === channel.id).length),
+    })),
   ];
-  return rows.filter((row) => !hidden.has(channelIdOf(row) ?? '')).sort(byLatest);
 }
 
 function channelIdOf(row: Conversation): string | undefined {
@@ -279,6 +306,7 @@ export function chatList(
         ...(roster?.activityChannels?.map((channel) => channel.id) ?? []),
         ...(roster?.bots.map((bot) => bot.dmChannelId ?? `bot:${bot.slug}`) ?? []),
         ...(roster?.channels.map((channel) => channel.id) ?? []),
+        ...(roster?.people?.map((channel) => channel.id) ?? []),
       ]),
     ].map((id, index) => [id, index]),
   );

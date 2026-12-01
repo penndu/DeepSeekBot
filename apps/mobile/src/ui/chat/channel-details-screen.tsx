@@ -2,7 +2,7 @@ import { useRouter } from 'expo-router';
 import type { ReactNode } from 'react';
 import { View } from 'react-native';
 
-import type { RosterBot } from '../../host/client';
+import type { RosterBot } from '@botharness/host-client/client';
 import { useHostSession, useHostSnapshot } from '../../host/host-session';
 import { botBanner } from '../../marketplace/artwork';
 import { BotAvatar } from '../bot-avatar';
@@ -72,7 +72,9 @@ export function ChannelDetailsScreen({
   if (unavailable !== undefined)
     return note(
       <View style={{ gap: space.x3 }}>
-        <Text tone="muted">{unavailable}</Text>
+        <Text variant="support" tone="muted">
+          {unavailable}
+        </Text>
         {unavailable === t.channelFiles.disconnected ? (
           <Button
             testID="channel-details-retry"

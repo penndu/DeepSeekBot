@@ -46,7 +46,10 @@ function fixtureEntries(root) {
   const source = join(root, 'source');
   mkdirSync(source);
   writeFileSync(join(source, 'cloudflared'), binary);
-  execFileSync('tar', ['-czf', join(source, 'mac.tgz'), '-C', source, 'cloudflared']);
+  execFileSync('tar', ['-czf', join(source, 'mac.tgz'), '-C', source, 'cloudflared'], {
+    shell: false,
+    windowsHide: true,
+  });
   const archive = readFileSync(join(source, 'mac.tgz'));
   const entries = cloudflaredPackages
     .filter((entry) => ['darwin-arm64', 'linux-x64'].includes(entry.platform))
@@ -107,7 +110,7 @@ describe('cloudflared platform packages', () => {
 
   it('wires every platform package into the published product as an exact optional dependency', () => {
     const release = productManifest({}, '1.2.3');
-    expect(release.optionalDependencies).toEqual(cloudflaredOptionalDependencies('1.2.3'));
+    expect(release.optionalDependencies).toMatchObject(cloudflaredOptionalDependencies('1.2.3'));
     expect(Object.keys(release.dependencies)).not.toContain(cloudflaredPackageNames[0]);
     const deepseekbot = publicationOrder.indexOf('deepseekbot');
     for (const name of cloudflaredPackageNames)

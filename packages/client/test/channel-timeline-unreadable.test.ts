@@ -41,8 +41,8 @@ it('keeps the Channel timeline readable when one committed message has an unknow
     id: 'm2',
     at: unreadable.at,
     author: { kind: 'system' },
-    body: unreadable.body,
-    format: 'text',
+    body: '',
+    unavailable: true,
     channelRevision: 2,
   });
   expect(warn).toHaveBeenCalledOnce();
@@ -78,6 +78,6 @@ it('still rejects a timeline page whose entries are not messages at all', async 
     },
   });
   await expect(loadTimelinePage(call, 'dm-nexus')).rejects.toThrow(
-    'invalid channelTimeline response',
+    'channelTimeline returned an unreadable message.',
   );
 });

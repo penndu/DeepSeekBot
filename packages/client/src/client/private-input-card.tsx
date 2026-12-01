@@ -1,11 +1,15 @@
-import { ActionButton } from './ds/action-button.js';
-import { MethodRefused } from '../../../../apps/mobile/src/host/client.js';
-import { isConnectRoute } from '../../../../apps/mobile/src/host/route.js';
+import { observeHostResource } from './messaging-defaults-live.js';
+import * as stylex from '@stylexjs/stylex';
+import { hooked } from './ds/hooked.js';
+import { RequestCard, RequestHeading, requestCardStyles as styles } from './ds/request-card.js';
+import { Input } from './ds/input.js';
+import { ActionButton, ActionGroup } from './ds/action-button.js';
+import { secretInputBlocked, secretRouteRefused } from './secret-input.js';
 import { BridgeCallError } from './bridge.js';
 import { useMessageHost } from './message-host.js';
 import { useId, useRef, useState, type ReactElement } from 'react';
 import { useMountedResource } from './mounted-resource.js';
-import { Input, Tag } from '@deepseek-ai/dsh-client-ui-primitives';
+
 import type { BridgeActions } from './actions.js';
 import type { BotHarnessTranslate } from './locale.js';
 import { store, type ChannelMessage } from './store.js';
@@ -66,12 +70,7 @@ export function PrivateInputCard({
   const [error, setError] = useState(false);
   const [routeRefused, setRouteRefused] = useState(false);
   const [refusal, setRefusal] = useState<string>();
-  const connectBlocked =
-    (host !== undefined &&
-      (host.client.secretInputAllowed?.() === false ||
-        (host.client.secretInputAllowed === undefined &&
-          isConnectRoute(host.client.resource('/').uri)))) ||
-    routeRefused;
+  const connectBlocked = (host !== undefined && secretInputBlocked(host.client)) || routeRefused;
   const [retry, setRetry] = useState(0);
   const mount = useMountedResource<HTMLFormElement>(
     (node) => {
@@ -90,31 +89,38 @@ export function PrivateInputCard({
         setError(false);
         setRefusal(undefined);
       }
-      let timer: ReturnType<typeof setTimeout> | undefined;
-      const poll = () => {
-        void actions.privateInputStatus?.(channelId, message.id).then(
-          (current) => {
-            if (!lease.active || lease.terminal !== undefined) return;
+      let failedStatusRead = false;
+      const stop = observeHostResource(
+        'private-inputs',
+        async () => {
+          if (lease.terminal !== undefined) return;
+          try {
+            const current = await actions.privateInputStatus?.(channelId, message.id);
+            if (!lease.active || lease.terminal !== undefined || current === undefined) return;
             setStatus(current);
+            if (failedStatusRead || current !== 'pending') setError(false);
+            failedStatusRead = false;
             if (current !== 'pending') {
               lease.terminal = current;
-              setError(false);
+              stop();
               node.reset();
-            } else timer = setTimeout(poll, 2500);
-          },
-          () => {
-            if (lease.active && lease.terminal === undefined) setError(true);
-          },
-        );
-      };
-      poll();
+            }
+          } catch {
+            if (lease.active && lease.terminal === undefined) {
+              failedStatusRead = true;
+              setError(true);
+            }
+          }
+        },
+        host?.client,
+      );
       return () => {
         lease.active = false;
-        clearTimeout(timer);
+        stop();
         node.reset();
       };
     },
-    [actions, channelId, message.id, retry],
+    [actions, channelId, host?.client, message.id, retry],
   );
   const disabled = status !== 'pending' || busy || actions.privateInputSubmit === undefined;
   const refusalShown = refusal !== undefined && status !== 'configured';
@@ -161,11 +167,7 @@ export function PrivateInputCard({
         setStatus(current);
       }
     } catch (failure) {
-      if (
-        (failure instanceof BridgeCallError || failure instanceof MethodRefused) &&
-        failure.code === 'secret-route-refused'
-      )
-        setRouteRefused(true);
+      if (secretRouteRefused(failure)) setRouteRefused(true);
       if (
         lease.active &&
         failure instanceof BridgeCallError &&
@@ -190,39 +192,40 @@ export function PrivateInputCard({
     }
   };
   return (
-    <form
-      ref={mount}
-      className="bh-question-card bh-private-input-card"
+    <RequestCard
+      as="form"
+      cardRef={mount}
+      hook="bh-private-input-card"
       autoComplete="off"
       onSubmit={(event) => {
         event.preventDefault();
         void settle(false);
       }}
     >
-      <div className="bh-private-input-heading">
-        <div className="bh-grant-request-title">{t('privateInput.title')}</div>
-        {status === 'pending' || status === 'configured' ? (
-          <span role="status" className="bh-private-input-state">
-            <Tag tone={status === 'pending' ? 'warning' : 'neutral'}>
-              {t(status === 'pending' ? 'privateInput.pending' : 'privateInput.received')}
-            </Tag>
-          </span>
-        ) : null}
-        <MessagingHelp title={t('privateInput.title')} text={details} t={t} />
-      </div>
-      <div className="bh-note">
+      <RequestHeading
+        info={<MessagingHelp title={t('privateInput.title')} text={details} t={t} />}
+        tone={status === 'pending' ? 'warning' : 'neutral'}
+        pending={
+          status === 'pending' || status === 'configured'
+            ? t(status === 'pending' ? 'privateInput.pending' : 'privateInput.received')
+            : undefined
+        }
+      >
+        {t('privateInput.title')}
+      </RequestHeading>
+      <div {...hooked('bh-question-prompt', styles.prompt)}>{request.purpose}</div>
+      <div {...stylex.props(styles.caption)}>
         {t('privateInput.account')}: {request.account}
       </div>
-      <div className="bh-question-prompt">{request.purpose}</div>
       {connectBlocked ? (
-        <div role="status" className="bh-note">
+        <div role="status" {...stylex.props(styles.caption)}>
           {t('privateInput.connectRefused')}
         </div>
       ) : null}
       {status === 'pending' && !connectBlocked ? (
         request.fields.map((field) => (
-          <div className="bh-question-item" key={field.id}>
-            <label htmlFor={id + field.id}>
+          <div {...hooked('bh-question-item', styles.group)} key={field.id}>
+            <label {...stylex.props(styles.caption)} htmlFor={id + field.id}>
               {field.label}
               {field.required ? ' *' : ''}
             </label>
@@ -238,7 +241,7 @@ export function PrivateInputCard({
           </div>
         ))
       ) : status === 'configured' || (status === 'pending' && connectBlocked) ? null : (
-        <div role="status" className="bh-note">
+        <div role="status" {...stylex.props(styles.caption)}>
           {status === 'loading'
             ? t('approval.loading')
             : status === 'cancelled'
@@ -247,30 +250,23 @@ export function PrivateInputCard({
         </div>
       )}
       {status === 'pending' ? (
-        <div className="bh-private-input-actions bh-message-card-actions">
+        <ActionGroup className="bh-private-input-actions" stack>
           <ActionButton
-            icon="check"
+            pill
             type="submit"
             tone="primary"
-            size="sm"
             busy={busy}
             disabled={disabled || connectBlocked}
           >
             {t('privateInput.submit')}
           </ActionButton>
-          <ActionButton
-            icon="x"
-            type="button"
-            size="sm"
-            disabled={disabled}
-            onClick={() => void settle(true)}
-          >
+          <ActionButton pill type="button" disabled={disabled} onClick={() => void settle(true)}>
             {t('privateInput.cancel')}
           </ActionButton>
-        </div>
+        </ActionGroup>
       ) : null}
       {refusalShown ? (
-        <div className="bh-error" role="alert">
+        <div {...stylex.props(styles.caption, styles.error)} role="alert">
           {t('privateInput.refused', {
             reason: refusal,
             detail: PRIVATE_SUBMISSION_REFUSALS.includes(refusal)
@@ -280,7 +276,7 @@ export function PrivateInputCard({
         </div>
       ) : null}
       {error && !routeRefused && !refusalShown ? (
-        <div className="bh-error" role="alert">
+        <div {...stylex.props(styles.caption, styles.error)} role="alert">
           {t('privateInput.error')}{' '}
           <ActionButton
             icon="refresh"
@@ -301,6 +297,6 @@ export function PrivateInputCard({
           t={t}
         />
       ) : null}
-    </form>
+    </RequestCard>
   );
 }

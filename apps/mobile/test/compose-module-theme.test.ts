@@ -6,6 +6,7 @@ import { describe, expect, it } from 'vitest';
 const mobileRoot = fileURLToPath(new URL('..', import.meta.url));
 const modules = [
   'material-button-group',
+  'material-expressive',
   'material-fab-menu',
   'material-search',
   'material-search-bar',
@@ -13,7 +14,6 @@ const modules = [
 ];
 const adapters = [
   'src/ui/primitives/icon-tabs.android.tsx',
-  'src/ui/shell/creation-menu-button.android.tsx',
   'src/ui/primitives/search-field.android.tsx',
   'src/ui/shell/chats-search-bar.android.tsx',
   'src/ui/primitives/split-button.android.tsx',
@@ -36,9 +36,7 @@ describe('local Compose modules inherit the Host Material theme', () => {
 
   it.each(adapters)('%s renders inside a seeded Host without colour props', (path) => {
     const source = readFileSync(join(mobileRoot, path), 'utf8');
-    expect(source).toMatch(
-      /<Host[^>]*colorScheme=\{theme\.scheme\}[^>]*seedColor=\{theme\.color\.accent\}/s,
-    );
+    expect(source).toMatch(/<Host[^>]*\{\.\.\.hostTheme\(theme\)\}/s);
     expect(source).not.toMatch(
       /\bdark=\{|theme\.color\.(?:fg|muted|base|onAccent)\b|theme\.layer\./,
     );

@@ -1,7 +1,18 @@
+import {
+  MAX_MARKETPLACE_AVATAR_BYTES,
+  type MarketplaceAvatar as MarketplaceAvatarListing,
+  type MarketplaceAvatarEdit,
+  type MarketplaceAvatarPage,
+  type MarketplaceAvatarPublish,
+  type MarketplaceAvatarQuery,
+  type MarketplaceAvatarTag,
+} from '@botharness/host-protocol/marketplace-avatar';
+import { MARKETPLACE_SKILL_ID } from '@botharness/host-protocol/marketplace-skill';
 import { isPixelBannerRecipe, type PixelBannerRecipe } from '@botharness/pixel-banner';
 
 import { canonicalRecipe, isAvatarRecipe, type AvatarRecipe } from '../bots/avatar-appearance.js';
 import { parseChallenge, type AltchaChallenge } from './altcha.js';
+import { createSkillUploadClient, type SkillUploadClient } from './client-skill-uploads.js';
 import { parseMarketplaceLanguage, type MarketplaceLanguage } from './language.js';
 
 export type MarketplaceBanner = { recipe: PixelBannerRecipe } | { image: string };
@@ -151,11 +162,27 @@ export interface MarketplaceDetail {
   fileSummary?: MarketplaceFileSummary;
 }
 
-export type MarketplaceResult<T> =
-  | { ok: true; value: T }
-  | { ok: false; code: string; path?: string };
+export type MarketplaceRefusal = { ok: false; code: string; path?: string; listingId?: string };
 
-export interface MarketplaceClient {
+export type MarketplaceResult<T> = { ok: true; value: T } | MarketplaceRefusal;
+
+export interface MarketplaceClient extends SkillUploadClient {
+  avatarList(query: MarketplaceAvatarQuery): Promise<MarketplaceResult<MarketplaceAvatarPage>>;
+  avatarTags(): Promise<MarketplaceResult<MarketplaceAvatarTag[]>>;
+  avatarDetail(id: string): Promise<MarketplaceResult<MarketplaceAvatarListing>>;
+  avatarMine(token: string): Promise<MarketplaceResult<MarketplaceAvatarListing[]>>;
+  avatarEdit(
+    token: string,
+    id: string,
+    patch: MarketplaceAvatarEdit,
+  ): Promise<MarketplaceResult<MarketplaceAvatarListing>>;
+  avatarDelete(token: string, id: string): Promise<MarketplaceResult<{ deleted: true }>>;
+  avatarImage(id: string): Promise<MarketplaceResult<Uint8Array>>;
+  avatarApplyReceipt(id: string, botHash: string): Promise<MarketplaceResult<{ counted: boolean }>>;
+  avatarPublish(
+    token: string,
+    input: MarketplaceAvatarPublish,
+  ): Promise<MarketplaceResult<MarketplaceAvatarListing>>;
   list(query: MarketplaceQuery): Promise<MarketplaceResult<MarketplacePage>>;
   topics(): Promise<MarketplaceResult<MarketplaceTopic[]>>;
   section(
@@ -170,6 +197,7 @@ export interface MarketplaceClient {
   report(
     id: string,
     options: { altcha: string; reason?: string },
+    kind?: 'bot' | 'avatar' | 'skill',
   ): Promise<MarketplaceResult<{ received: true }>>;
   author(token: string): Promise<MarketplaceResult<MarketplaceAuthorAccount | null>>;
   saveAuthor(
@@ -205,6 +233,63 @@ export interface MarketplaceClient {
 }
 
 const REQUEST_TIMEOUT_MS = 15_000;
+
+export function parseAvatarListing(value: unknown): MarketplaceAvatarListing | undefined {
+  const entry = record(value);
+  const author = record(entry?.['author']);
+  if (entry === undefined || author === undefined) return;
+  const { id, imageUrl, name, description, tags, applyCount } = entry;
+  if (
+    typeof id !== 'string' ||
+    typeof imageUrl !== 'string' ||
+    typeof name !== 'string' ||
+    typeof description !== 'string' ||
+    typeof applyCount !== 'number' ||
+    !Array.isArray(tags) ||
+    !tags.every((tag): tag is string => typeof tag === 'string') ||
+    typeof author.id !== 'string' ||
+    typeof author.name !== 'string'
+  )
+    return;
+  return {
+    id,
+    imageUrl,
+    name,
+    description,
+    tags,
+    applyCount,
+    author: { id: author.id, name: author.name },
+  };
+}
+
+export function parseAvatarPage(value: unknown): MarketplaceAvatarPage | undefined {
+  const page = record(value);
+  if (page === undefined) return;
+  const { avatars, nextCursor } = page;
+  if (!Array.isArray(avatars) || (nextCursor !== null && typeof nextCursor !== 'string')) return;
+  const parsed = avatars.map(parseAvatarListing);
+  if (parsed.every((avatar) => avatar !== undefined)) return { avatars: parsed, nextCursor };
+}
+
+export function parseAvatarTags(value: unknown): MarketplaceAvatarTag[] | undefined {
+  const tags = record(value)?.['tags'];
+  if (!Array.isArray(tags)) return;
+  const parsed: MarketplaceAvatarTag[] = [];
+  for (const item of tags) {
+    const entry = record(item);
+    const tag = entry?.['tag'];
+    const count = entry?.['count'];
+    if (
+      typeof tag !== 'string' ||
+      typeof count !== 'number' ||
+      !Number.isSafeInteger(count) ||
+      count < 1
+    )
+      return;
+    parsed.push({ tag, count });
+  }
+  return parsed;
+}
 
 function record(value: unknown): Record<string, unknown> | undefined {
   return typeof value === 'object' && value !== null && !Array.isArray(value)
@@ -320,7 +405,7 @@ function parseAuthor(value: unknown): MarketplaceAuthor | undefined {
     : undefined;
 }
 
-function parseAuthorAccount(value: unknown): MarketplaceAuthorAccount | undefined {
+export function parseAuthorAccount(value: unknown): MarketplaceAuthorAccount | undefined {
   const author = parseAuthor(value);
   const accepted = record(value)?.['termsAcceptedAt'];
   return author === undefined || (typeof accepted !== 'string' && accepted !== null)
@@ -587,16 +672,20 @@ export function createMarketplaceClient(options: {
     }
   };
 
-  const refusal = async (
-    response: Response,
-  ): Promise<{ ok: false; code: string; path?: string }> => {
+  const refusal = async (response: Response): Promise<MarketplaceRefusal> => {
     const error = record(record(await response.json().catch(() => undefined))?.['error']);
     const code = error?.['code'];
     const path = error?.['path'];
+    const listingId = error?.['listingId'];
     return {
       ok: false,
       code: typeof code === 'string' ? code : 'marketplace-unavailable',
       ...(typeof path === 'string' ? { path } : {}),
+      ...(code === 'skill-name-taken' &&
+      typeof listingId === 'string' &&
+      MARKETPLACE_SKILL_ID.test(listingId)
+        ? { listingId }
+        : {}),
     };
   };
 
@@ -627,6 +716,100 @@ export function createMarketplaceClient(options: {
   };
 
   return {
+    ...createSkillUploadClient(request, authorized),
+    avatarList: ({ cursor, q, tag, sort }) => {
+      const params = new URLSearchParams();
+      if (cursor !== undefined) params.set('cursor', cursor);
+      if (q !== undefined) params.set('q', q);
+      if (tag !== undefined) params.set('tag', tag);
+      const path = sort === undefined ? '/v1/avatars' : `/v1/avatars/sections/${sort}`;
+      return request(
+        params.size === 0 ? path : `${path}?${params}`,
+        { method: 'GET', headers: { accept: 'application/json' } },
+        parseAvatarPage,
+      );
+    },
+    avatarTags: () =>
+      request(
+        '/v1/avatars/tags',
+        { method: 'GET', headers: { accept: 'application/json' } },
+        parseAvatarTags,
+      ),
+    avatarDetail: (id) =>
+      request(
+        `/v1/avatars/${encodeURIComponent(id)}`,
+        { method: 'GET', headers: { accept: 'application/json' } },
+        (value) => parseAvatarListing(record(value)?.['avatar']),
+      ),
+    async avatarImage(id) {
+      const response = await send(`/v1/avatars/${encodeURIComponent(id)}/image`, {
+        method: 'GET',
+        cache: 'no-store',
+        headers: { 'cache-control': 'no-cache' },
+        redirect: 'error',
+      });
+      if (response === undefined) return { ok: false, code: 'marketplace-unavailable' };
+      if (!response.ok) return refusal(response);
+      const reader = response.body?.getReader();
+      if (reader === undefined) return { ok: false, code: 'unprocessed-image' };
+      const bytes = new Uint8Array(MAX_MARKETPLACE_AVATAR_BYTES);
+      let size = 0;
+      try {
+        for (;;) {
+          const chunk = await reader.read();
+          if (chunk.done) break;
+          if (size + chunk.value.length > bytes.length) {
+            void reader.cancel().catch(() => undefined);
+            return { ok: false, code: 'unprocessed-image' };
+          }
+          bytes.set(chunk.value, size);
+          size += chunk.value.length;
+        }
+      } catch {
+        return { ok: false, code: 'marketplace-unavailable' };
+      } finally {
+        reader.releaseLock();
+      }
+      return { ok: true, value: bytes.subarray(0, size) };
+    },
+    avatarApplyReceipt: (id, botHash) =>
+      request(
+        `/v1/avatars/${encodeURIComponent(id)}/applies`,
+        {
+          method: 'POST',
+          headers: { accept: 'application/json', 'content-type': 'application/json' },
+          body: JSON.stringify({ botHash }),
+        },
+        (value) => {
+          const counted = record(value)?.['counted'];
+          return typeof counted === 'boolean' ? { counted } : undefined;
+        },
+      ),
+    avatarPublish: (token, input) =>
+      request(
+        '/v1/avatars',
+        { method: 'POST', headers: authorized(token, true), body: JSON.stringify(input) },
+        (value) => parseAvatarListing(record(value)?.['avatar']),
+      ),
+    avatarMine: (token) =>
+      request('/v1/me/avatars', { method: 'GET', headers: authorized(token, false) }, (value) => {
+        const avatars = record(value)?.['avatars'];
+        if (!Array.isArray(avatars)) return;
+        const parsed = avatars.map(parseAvatarListing);
+        return parsed.every((avatar) => avatar !== undefined) ? parsed : undefined;
+      }),
+    avatarEdit: (token, id, patch) =>
+      request(
+        `/v1/me/avatars/${encodeURIComponent(id)}`,
+        { method: 'PATCH', headers: authorized(token, true), body: JSON.stringify(patch) },
+        (value) => parseAvatarListing(record(value)?.['avatar']),
+      ),
+    avatarDelete: (token, id) =>
+      request(
+        `/v1/me/avatars/${encodeURIComponent(id)}`,
+        { method: 'DELETE', headers: authorized(token, false) },
+        (value) => (record(value)?.['deleted'] === true ? { deleted: true as const } : undefined),
+      ),
     list: (query) =>
       request(
         listPath(query),
@@ -679,9 +862,9 @@ export function createMarketplaceClient(options: {
         },
         parseMarketplaceSubmission,
       ),
-    report: (id, options) =>
+    report: (id, options, kind = 'bot') =>
       request(
-        `/v1/bots/${encodeURIComponent(id)}/reports`,
+        `/v1/${kind === 'bot' ? 'bots' : kind === 'avatar' ? 'avatars' : 'skills'}/${encodeURIComponent(id)}/reports`,
         {
           method: 'POST',
           headers: { accept: 'application/json', 'content-type': 'application/json' },

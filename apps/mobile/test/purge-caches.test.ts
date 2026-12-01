@@ -4,9 +4,10 @@ const disk = vi.hoisted(() => new Map<string, string | Uint8Array>());
 
 vi.mock('expo-sharing', () => ({ shareAsync: vi.fn() }));
 vi.mock('expo-file-system', () => {
-  const pathOf = (parts: unknown[]) =>
+  type PathPart = string | { path: string };
+  const pathOf = (parts: PathPart[]) =>
     parts
-      .map((part) => (typeof part === 'string' ? part : (part as { path: string }).path))
+      .map((part) => (typeof part === 'string' ? part : part.path))
       .join('/')
       .replace(/^file:\/\//u, '');
   const children = (path: string) => {
@@ -20,7 +21,7 @@ vi.mock('expo-file-system', () => {
   };
   class Directory {
     readonly path: string;
-    constructor(...parts: unknown[]) {
+    constructor(...parts: PathPart[]) {
       this.path = pathOf(parts);
     }
     get name() {
@@ -41,7 +42,7 @@ vi.mock('expo-file-system', () => {
   }
   class File {
     readonly path: string;
-    constructor(...parts: unknown[]) {
+    constructor(...parts: PathPart[]) {
       this.path = pathOf(parts);
     }
     get name() {
@@ -82,13 +83,13 @@ vi.mock('expo-file-system', () => {
   return { Directory, File, Paths: { cache: 'cache' } };
 });
 
-const { installMediaStore, cacheMedia } = await import('../src/host/media-cache');
+const { installMediaStore, cacheMedia } = await import('@botharness/host-client/media-cache');
 const { nativeMediaStore } = await import('../src/host/native-media-store');
 const { cachedAttachmentUri } = await import('../src/host/share-attachment');
 const { nativeConversationCache } = await import('../src/host/native-cache');
 const { createPurgeCaches, purgedPlacements } = await import('../src/host/purge-caches');
 const { nativePurgeTargets } = await import('../src/host/native-purge-targets');
-const { mediaCacheKey } = await import('../src/host/conversation');
+const { mediaCacheKey } = await import('@botharness/host-client/conversation');
 installMediaStore(nativeMediaStore);
 
 const signal = new AbortController().signal;
@@ -113,9 +114,10 @@ const tail = (hostId: string, channelId: string, ids: string[]) => {
         at: '2026-11-05T00:00:00Z',
         author: { kind: 'bot', slug: 'ada' },
         body: `secret ${id}`,
+        sessionLinks: [{ sessionId: `session-${id}`, kind: 'created', title: `Private ${id}` }],
         attachments: [{ fileId: `file:${id}`, name: 'p.png', mime: 'image/png', size: 1 }],
       },
-    })) as never,
+    })),
   });
 };
 const read = async (hostId: string, channelId: string) =>
@@ -154,6 +156,8 @@ describe('purges reach the phone’s caches', () => {
     const entries = await read('mac-a', 'c1');
     expect(entries[0]!.message).toMatchObject({ id: 'm1', body: '', contentPurge: {} });
     expect(entries[0]!.message.attachments).toBeUndefined();
+    expect(entries[0]!.message.sessionLinks).toBeUndefined();
+    expect(entries[1]!.message.sessionLinks?.[0]?.title).toBe('Private m2');
     expect(entries[1]!.message).toMatchObject({ id: 'm2', body: 'secret m2' });
   });
 
@@ -193,7 +197,12 @@ describe('purges reach the phone’s caches', () => {
 
   it('ignores malformed placements', () => {
     expect(
-      purgedPlacements([null, 1, { sourceEventId: 's' }, { ...placement('m', ['file:a', 3]) }]),
+      purgedPlacements([
+        null,
+        1,
+        { sourceEventId: 's' },
+        { ...placement('m', []), fileIds: ['file:a', 3] },
+      ]),
     ).toEqual([placement('m', ['file:a'])]);
     expect(purgedPlacements('nope')).toEqual([]);
   });

@@ -1,7 +1,7 @@
 import { useRef, useState } from 'react';
 import { View } from 'react-native';
 
-import { errorText } from '../../host/bot-settings';
+import { errorText } from '@botharness/host-client/bot-settings';
 import { space } from '../design/tokens';
 import { Button } from '../primitives/button';
 import { KeyboardFormScroll } from '../primitives/keyboard-form';
@@ -13,7 +13,7 @@ import { TextField } from '../primitives/text-field';
 import { useStrings } from '../strings';
 import { Sheet, SheetActions } from './sheet';
 
-function RenameBotSheet({
+export function RenameBotSheet({
   name,
   onSave,
   onClose,
@@ -73,20 +73,16 @@ function RenameBotSheet({
           )}
         </View>
         <SheetActions>
-          <View>
-            <Button label={t.cancel} disabled={busy} on="canvas" onPress={onClose} />
-          </View>
-          <View>
-            <Button
-              testID="bot-name-save"
-              label={t.botNameSave}
-              busy={busy}
-              disabled={next === '' || next === name}
-              tone="primary"
-              on="canvas"
-              onPress={() => void save()}
-            />
-          </View>
+          <Button label={t.cancel} disabled={busy} on="sheet" onPress={onClose} />
+          <Button
+            testID="bot-name-save"
+            label={t.botNameSave}
+            busy={busy}
+            disabled={next === '' || next === name}
+            tone="primary"
+            on="sheet"
+            onPress={() => void save()}
+          />
         </SheetActions>
       </KeyboardFormScroll>
     </Sheet>
@@ -96,11 +92,13 @@ function RenameBotSheet({
 export function BotNameSetting({
   name,
   onSave,
+  onOpen,
   on = 'sheet',
   icon,
 }: {
   name: string;
   onSave(name: string): Promise<void>;
+  onOpen?: (() => void) | undefined;
   on?: LayerName;
   icon?: RowIconName;
 }) {
@@ -116,7 +114,7 @@ export function BotNameSetting({
         icon={icon}
         accessibilityLabel={`${t.botRename}, ${name}`}
         control={{ kind: 'chevron' }}
-        onPress={() => setEditing(true)}
+        onPress={onOpen ?? (() => setEditing(true))}
       />
       {editing ? (
         <RenameBotSheet name={name} onSave={onSave} onClose={() => setEditing(false)} />

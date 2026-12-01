@@ -1,9 +1,15 @@
 import { createElement, type ReactNode } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it, vi } from 'vitest';
-import type { RosterBot } from '../src/host/client';
+import type { RosterBot } from '@botharness/host-client/client';
 
 const device = vi.hoisted(() => ({ scale: 1 }));
+vi.mock('../src/ui/chat/model-brand-icon', () => ({ ModelBrandIcon: () => null }));
+vi.mock('react-native-svg', () => ({
+  default: () => null,
+  Path: () => null,
+  SvgXml: () => null,
+}));
 vi.mock('react-native', async () => ({
   ...(await import('./react-native-shim')),
   Platform: { OS: 'ios', Version: 27 },
@@ -143,6 +149,7 @@ vi.mock('../src/ui/primitives/loading-indicator', () => ({ LoadingIndicator: () 
 import { NativePageHeader } from '../src/ui/primitives/native-page-navigation.ios';
 import { ChatTitle } from '../src/ui/chat/chat-title';
 import { ChannelTitle } from '../src/ui/chat/channel-title';
+import { ChatHeaderRow } from '../src/ui/chat/chat-header-row';
 
 const bot: RosterBot = {
   slug: 'qa',
@@ -197,4 +204,61 @@ describe('iOS chat header size contract', () => {
       }
     },
   );
+
+  it.each([1, 3.571])(
+    'matches the Channel header action sizes for a Session at scale %s',
+    (scale) => {
+      device.scale = scale;
+      const back = { label: 'Back', testID: 'back', onPress: noPress };
+      const title = <ChannelTitle channel={undefined} fallback="Long title" onPress={noPress} />;
+      const channel = renderToStaticMarkup(
+        <ChatHeaderRow
+          title={title}
+          back={back}
+          controls={{
+            kind: 'actions',
+            actions: [{ icon: 'more', label: 'Profile', testID: 'profile', onPress: noPress }],
+          }}
+        />,
+      );
+      const session = renderToStaticMarkup(
+        <ChatHeaderRow
+          title={title}
+          back={undefined}
+          leading={{
+            icon: 'menu',
+            label: 'Show Sessions',
+            testID: 'session-drawer-button',
+            onPress: noPress,
+          }}
+          controls={{
+            kind: 'actions',
+            actions: [
+              { icon: 'edit', label: 'New Session', testID: 'session-new', onPress: noPress },
+            ],
+          }}
+        />,
+      );
+      const sizes = (html: string) =>
+        Array.from(html.matchAll(/data-host-(?:height|width)="[\d.]+"/g), ([size]) => size);
+      expect(sizes(session)).toEqual(sizes(channel));
+      expect(session).toContain('aria-label="Show Sessions"');
+      expect(session).toContain('data-symbol="line.3.horizontal"');
+      expect(session).toContain('aria-label="New Session"');
+      expect(session).toContain('data-symbol="square.and.pencil"');
+    },
+  );
+
+  it('drops the back control when the page is a tab root', () => {
+    device.scale = 1;
+    const html = renderToStaticMarkup(
+      <NativePageHeader
+        backID="back"
+        title={<ChatTitle bot={bot} fallback="QA" onPress={noPress} />}
+        action={{ label: 'Profile', testID: 'profile', onPress: noPress }}
+      />,
+    );
+    expect(html).not.toContain('data-symbol="chevron.left"');
+    expect(html).toContain('data-symbol="ellipsis"');
+  });
 });

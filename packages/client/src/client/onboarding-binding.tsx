@@ -1,6 +1,6 @@
+import { Button } from './ds/button.js';
 import { selectConversationChannel, useClientFields, useClientStore } from './use-client-store.js';
 import { useState, useSyncExternalStore, type ReactElement } from 'react';
-import { Button } from '@deepseek-ai/dsh-client-ui-primitives';
 import type { BridgeActions } from './actions.js';
 import { ExternalIdentityList } from './external-identity-list.js';
 import type { BotHarnessTranslate } from './locale.js';
@@ -11,18 +11,22 @@ import { useMountedResource } from './mounted-resource.js';
 const ONBOARDING_BINDING_FIELDS = ['bots', 'channels'] as const;
 const ONBOARDING_BINDING_BOT_FIELDS = ['bots'] as const;
 
-function BindingDialog({
+export function BotBindingDialog({
   slug,
   actions,
   t,
   onClose,
+  dismissLabel = t('onboarding.binding.notNow'),
+  description = t('onboarding.binding.description'),
 }: {
   slug: string;
   actions: BridgeActions;
   t: BotHarnessTranslate;
   onClose(): void;
+  dismissLabel?: string;
+  description?: string;
 }): ReactElement {
-  const { snapshot, refresh, mount } = useMessagingSnapshot(slug, actions);
+  const { snapshot, refresh, discover, mount } = useMessagingSnapshot(slug, actions);
   const client = useClientFields(ONBOARDING_BINDING_FIELDS);
   const dm = client.channels.find((channel) => channel.type === 'dm' && channel.botSlug === slug);
   const botName = (owner: string): string =>
@@ -33,12 +37,9 @@ function BindingDialog({
         appSetup={actions.appSetup ? { client: actions.appSetup, botSlug: slug } : undefined}
         snapshot={snapshot}
         refresh={refresh}
+        discover={discover}
         t={t}
-        bindDialog={{
-          onClose,
-          dismissLabel: t('onboarding.binding.notNow'),
-          description: t('onboarding.binding.description'),
-        }}
+        bindDialog={{ onClose, dismissLabel, description }}
         mutate={async (input) => {
           await actions.messagingIdentity(slug, input);
           await refresh();
@@ -52,7 +53,14 @@ function BindingDialog({
           await refresh();
         }}
         channels={[
-          ...(dm ? [{ id: dm.id, name: t('bridge.dmTarget', { name: botName(slug) }) }] : []),
+          ...(dm
+            ? [
+                {
+                  id: dm.id,
+                  name: t('bridge.dmTarget', { name: botName(slug) }),
+                },
+              ]
+            : []),
           ...(snapshot?.channelTargets ?? []),
         ]}
         botName={botName}
@@ -101,7 +109,7 @@ export function OnboardingAppBinding({
         {t('identity.bind')}
       </Button>
       {open ? (
-        <BindingDialog
+        <BotBindingDialog
           key={channel.botSlug}
           slug={channel.botSlug}
           actions={actions}

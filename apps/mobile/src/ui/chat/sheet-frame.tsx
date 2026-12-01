@@ -1,8 +1,9 @@
 import type { ReactNode } from 'react';
-import { Modal, Pressable, View, useWindowDimensions } from 'react-native';
+import { Modal, View, useWindowDimensions } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { KeyboardAvoidingView } from 'react-native-keyboard-controller';
 
+import { Pressable } from '../primitives/press';
 import { radius, space } from '../design/tokens';
 import { useDesignTheme } from '../design/theme';
 import { SheetGrabber } from '../primitives/sheet-grabber';
@@ -17,6 +18,8 @@ export interface SheetFrameProps {
   avoidKeyboard: boolean;
   animationType: 'none' | 'slide' | 'fade';
   fill?: boolean | undefined;
+  resizable?: boolean | undefined;
+  androidFill?: boolean | undefined;
 }
 
 function Grabber() {

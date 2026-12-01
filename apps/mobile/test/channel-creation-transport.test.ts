@@ -2,8 +2,8 @@ import { expect, it, vi } from 'vitest';
 import { channelCreationTransport } from '../src/host/channel-creation-transport';
 import { createChannelCreation } from '../src/host/channel-creation';
 import { ChannelCreationNotAccepted } from '../src/host/channel-creation';
-import type { HostCarrier } from '../src/host/carrier';
-import type { SavedHost } from '../src/host/hosts';
+import type { HostCarrier } from '@botharness/host-protocol/carrier';
+import type { SavedHost } from '@botharness/host-client/hosts';
 import { seededAvatarFor } from '../../../packages/core/src/bots/avatar-appearance';
 
 const hosts: SavedHost[] = ['A', 'B'].map((hostId) => ({
@@ -16,6 +16,41 @@ const hosts: SavedHost[] = ['A', 'B'].map((hostId) => ({
 const answer = (value: unknown) => ({
   status: 200,
   text: async () => JSON.stringify({ type: 'server-response', result: { ok: true, value } }),
+});
+
+it('replays saved Host member IDs with the original group creation key', async () => {
+  const operation = {
+    hostId: 'B',
+    deviceId: 'phone-B',
+    name: 'Team',
+    members: ['ada'],
+    humanIds: ['host-member'],
+    operationKey: 'mobile-team-create',
+  };
+  const request = vi.fn<HostCarrier['request']>(async (_url, options) => {
+    expect(JSON.parse(String(options.body)).payload.args).toEqual({
+      name: operation.name,
+      members: operation.members,
+      humanIds: operation.humanIds,
+      operationKey: operation.operationKey,
+    });
+    return answer({
+      channel: { id: 'group-team', type: 'group', name: 'Team', members: ['ada'] },
+      receipt: {
+        operationKey: operation.operationKey,
+        channelId: 'group-team',
+        status: 'completed',
+      },
+    });
+  });
+  const controller = createChannelCreation({
+    key: () => 'unused',
+    storage: { read: async () => ({ kind: 'submitted', ...operation }), write: async () => {} },
+    port: channelCreationTransport(() => hosts, { request, openSocket: vi.fn() }),
+  });
+  await controller.submit();
+  expect(controller.getSnapshot().result).toBe('group-team');
+  expect(request).toHaveBeenCalledTimes(1);
 });
 
 it('creates on the chosen Host through the authenticated client with only eligible selected Bots', async () => {
@@ -39,7 +74,7 @@ it('creates on the chosen Host through the authenticated client with only eligib
       operationKey: 'mobile-test-channel',
     });
     return answer({
-      channel: { id: 'group-team', members: ['ada', 'bo'] },
+      channel: { id: 'group-team', type: 'group', name: 'Team', members: ['ada', 'bo'] },
       receipt: {
         operationKey: 'mobile-test-channel',
         channelId: 'group-team',
@@ -163,4 +198,22 @@ it('keeps fallback avatars for malformed optional metadata without attaching cre
     { slug: 'bo', displayName: 'Bo' },
   ]);
   expect(request).toHaveBeenCalledTimes(1);
+});
+
+it('reads people from the creation picker and hides them when the Host offers none', async () => {
+  let canAddPeople = true;
+  const request = vi.fn<HostCarrier['request']>(async (url, options) => {
+    expect(url.split('/').at(-1)).toBe('channelGroupMemberPicker');
+    expect(JSON.parse(String(options.body)).payload.args).toEqual({ query: '' });
+    return answer({
+      canAddBots: true,
+      canAddPeople,
+      people: canAddPeople ? [{ id: 'h-ann', displayName: 'Ann', username: 'ann' }, { id: 7 }] : [],
+      bots: [],
+    });
+  });
+  const port = channelCreationTransport(() => hosts, { request, openSocket: vi.fn() });
+  expect(await port.people?.('A')).toEqual([{ id: 'h-ann', displayName: 'Ann', username: 'ann' }]);
+  canAddPeople = false;
+  expect(await port.people?.('A')).toBeUndefined();
 });

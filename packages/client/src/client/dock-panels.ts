@@ -1,3 +1,4 @@
+import { createBrowserUuid } from '@botharness/host-protocol/browser-uuid';
 import { createElement } from 'react';
 import type { ComponentType } from 'react';
 import type {
@@ -10,6 +11,7 @@ import type {
 export type { DockPanelChannel, DockPanelProps, DockPanelInstance } from '../panel-api.js';
 
 import type { ChannelSidebarEntry } from './channel-sidebar.js';
+import { reportFailure } from './diagnostic-log.js';
 
 export const BOT_ONLY_CHANNEL_PANELS: readonly string[] = [
   'botharness-browser',
@@ -99,10 +101,12 @@ export function createDockPanelRegistry(
     for (const listener of listeners) {
       try {
         Promise.resolve(listener()).catch(() => {
-          if (consumerFailures++ < 5) console.warn('botharness panels: consumer_failed');
+          if (consumerFailures++ < 5)
+            reportFailure('panels-consumer-failed', 'panels: consumer_failed');
         });
       } catch {
-        if (consumerFailures++ < 5) console.warn('botharness panels: consumer_failed');
+        if (consumerFailures++ < 5)
+          reportFailure('panels-consumer-failed', 'panels: consumer_failed');
       }
     }
   };
@@ -154,7 +158,7 @@ export function createDockPanelRegistry(
       if (!botId.trim() || botId.length > 160 || !label.trim() || label.length > 160)
         throw new Error('invalid_bot_binding');
       if (instances.length >= 16) throw new Error('panel_instance_limit');
-      const instance = { id: 'instance:' + crypto.randomUUID(), definitionId, botId, label };
+      const instance = { id: 'instance:' + createBrowserUuid(), definitionId, botId, label };
       const next = [...instances, instance];
       options.saveInstances?.(next);
       instances = next;

@@ -1,5 +1,9 @@
+import { Checkbox } from './ds/checkbox.js';
+import { SegmentedControl } from './ds/segmented.js';
+import { Tag } from './ds/tag.js';
+import { Button } from './ds/button.js';
 import { useId, useState, type ReactElement } from 'react';
-import { Button, Checkbox, SegmentedTabs, Tag } from '@deepseek-ai/dsh-client-ui-primitives';
+
 import * as stylex from '@stylexjs/stylex';
 import { Combobox } from './combobox.js';
 import { MessagingHelp } from './messaging-help.js';
@@ -8,26 +12,32 @@ import { FormDialog } from './ds/form-dialog.js';
 import { space } from './ds/tokens.stylex.js';
 import { PairingTable } from './pairing-table.js';
 import { BehaviorPermissionsPanel } from './behavior-permission-settings.js';
-import type { BehaviorPermission } from '../../../core/src/messaging/behavior-policy.js';
+import { RoleDialog } from './role-dialog.js';
+import { BlockSenderButton, SenderBlocksPanel } from './sender-block-settings.js';
+import type {
+  BehaviorPermission,
+  ExternalPermissionGroup,
+  ExternalUserRole,
+  SenderAccessInput,
+  SenderBlock,
+  ConversationSourceBlock,
+  SenderPolicy,
+} from '../../../core/src/messaging/permissions/client.js';
 import {
   GroupDetails,
   GroupDialog,
   PersonPermissions,
   type GroupBinding,
 } from './permission-group-settings.js';
-import type { ExternalPermissionGroup } from '../../../core/src/messaging/permission-groups.js';
 import type { ColumnDef } from '@tanstack/react-table';
-import type {
-  ExternalUserRole,
-  SenderAccessInput,
-  SenderPolicy,
-} from '../../../core/src/messaging/sender-access.js';
 import type {
   PairingCapability,
   PairingRequest,
   PairingReviewInput,
 } from '../../../core/src/messaging/pairing.js';
 import type { BotHarnessTranslate } from './locale.js';
+
+export type { ConversationSourceBlock, ExternalUserRole, SenderAccessInput, SenderBlock };
 
 const capabilities = ['approve', 'reject', 'answer', 'save-rules', 'review-pairing'] as const;
 const labels = {
@@ -61,7 +71,10 @@ function auditColumn<Row extends { createdAt?: string; updatedAt?: string }>(
               <span className="bh-muted">{label}</span>{' '}
               {valid ? (
                 <time dateTime={value}>
-                  {date.toLocaleDateString(undefined, { month: '2-digit', day: '2-digit' })}{' '}
+                  {date.toLocaleDateString(undefined, {
+                    month: '2-digit',
+                    day: '2-digit',
+                  })}{' '}
                   {date.toLocaleTimeString(undefined, {
                     hour: '2-digit',
                     minute: '2-digit',
@@ -85,6 +98,9 @@ export function PairingSettings({
   groups = [],
   behaviorPermissions = [],
   bindings = [],
+  blocks = [],
+  conversationBlocks = [],
+  appNames = {},
   policy,
   senderAccess,
   busy,
@@ -98,9 +114,15 @@ export function PairingSettings({
   groups?: ExternalPermissionGroup[];
   behaviorPermissions?: BehaviorPermission[];
   bindings?: GroupBinding[];
+  blocks?: SenderBlock[];
+  conversationBlocks?: ConversationSourceBlock[];
+  appNames?: Record<string, string>;
   policy?: SenderPolicy;
   senderAccess?(input: SenderAccessInput): Promise<void>;
-  receivers?: { name: string; status: 'off' | 'connecting' | 'receiving' | 'unavailable' }[];
+  receivers?: {
+    name: string;
+    status: 'off' | 'connecting' | 'receiving' | 'unavailable';
+  }[];
   busy: boolean;
   failed?: boolean;
   refresh(): Promise<void>;
@@ -109,7 +131,7 @@ export function PairingSettings({
 }): ReactElement {
   const id = useId();
   const [tab, setTab] = useState<
-    'people' | 'roles' | 'groups' | 'requests' | 'behaviorPermissions'
+    'people' | 'roles' | 'groups' | 'requests' | 'behaviorPermissions' | 'blocked'
   >(requests.some((request) => request.status === 'pending') ? 'requests' : 'people');
   const [selectedId, setSelectedId] = useState<string>();
   const [creating, setCreating] = useState(false);
@@ -166,7 +188,19 @@ export function PairingSettings({
     auditColumn<PairingRequest>(t),
   ];
   const roleColumns: ColumnDef<ExternalUserRole>[] = [
-    { id: 'name', accessorKey: 'name', header: t('pairing.roleName') },
+    {
+      id: 'name',
+      accessorKey: 'name',
+      header: t('pairing.roleName'),
+      cell: (cell) => (
+        <span {...stylex.props(roleStyles.inline)}>
+          {String(cell.getValue())}
+          {cell.row.original.id === policy?.defaultRoleId ? (
+            <Tag>{t('pairing.defaultRole')}</Tag>
+          ) : null}
+        </span>
+      ),
+    },
     {
       id: 'behavior',
       accessorKey: 'behavior',
@@ -197,7 +231,11 @@ export function PairingSettings({
                 }).catch(() => undefined)
               }
             />
-            <MessagingHelp title={t('pairing.restricted')} text={t('pairing.policyLimit')} t={t} />
+            <MessagingHelp
+              title={t('pairing.restricted')}
+              text={t('pairing.restrictedHelp')}
+              t={t}
+            />
           </>
         ) : null}
         <span className="bh-pairing-toolbar-gap" />
@@ -216,7 +254,9 @@ export function PairingSettings({
           {receiver.name} · {t(`pairing.receiver.${receiver.status}`)}
         </p>
       ))}
-      <SegmentedTabs
+      <SegmentedControl
+        id={id}
+        controlsPanel
         label={t('pairing.title')}
         value={tab}
         onChange={(value) => {
@@ -224,7 +264,7 @@ export function PairingSettings({
           setSelectedId(undefined);
           setCreating(false);
         }}
-        items={[
+        options={[
           {
             value: 'people',
             label: `${t('pairing.people')} (${people.length})`,
@@ -255,6 +295,12 @@ export function PairingSettings({
             id: `${id}-behaviorPermissions`,
             panelId: `${id}-panel-behaviorPermissions`,
           },
+          {
+            value: 'blocked',
+            label: `${t('pairing.blocked')} (${blocks.length + conversationBlocks.length})`,
+            id: `${id}-blocked`,
+            panelId: `${id}-panel-blocked`,
+          },
         ]}
       />
       <div
@@ -276,18 +322,34 @@ export function PairingSettings({
                     ? 'pairing.groupHelp'
                     : tab === 'behaviorPermissions'
                       ? 'pairing.behaviorHelp'
-                      : 'pairing.hint',
+                      : tab === 'blocked'
+                        ? 'pairing.blockHelp'
+                        : 'pairing.hint',
             )}
             t={t}
           />
           <span className="bh-pairing-toolbar-gap" />
-          {senderAccess && tab !== 'behaviorPermissions' ? (
+          {senderAccess && tab !== 'behaviorPermissions' && tab !== 'blocked' ? (
             <Button size="sm" variant="toolbar" disabled={busy} onClick={() => setCreating(true)}>
               {t(tab === 'groups' ? 'pairing.createGroup' : 'pairing.createRole')}
             </Button>
           ) : null}
         </div>
-        {tab === 'behaviorPermissions' ? (
+        {tab === 'blocked' ? (
+          <SenderBlocksPanel
+            blocks={blocks}
+            conversationBlocks={conversationBlocks}
+            accountName={(bindingId) =>
+              requests.find((request) => request.bindingId === bindingId)?.accountName ??
+              bindings.find((binding) => binding.id === bindingId)?.name ??
+              appNames[bindingId] ??
+              bindingId
+            }
+            busy={busy}
+            change={senderAccess}
+            t={t}
+          />
+        ) : tab === 'behaviorPermissions' ? (
           <BehaviorPermissionsPanel
             items={behaviorPermissions}
             groups={groups}
@@ -354,6 +416,14 @@ export function PairingSettings({
                   <RoleDetails
                     key={`${selectedRole.id}:${selectedRole.revision}`}
                     role={selectedRole}
+                    holders={
+                      requests.filter(
+                        (request) =>
+                          (request.status === 'approved' || request.status === 'pending') &&
+                          request.roleId === selectedRole.id,
+                      ).length
+                    }
+                    policy={policy}
                     busy={busy}
                     change={senderAccess}
                     t={t}
@@ -370,6 +440,12 @@ export function PairingSettings({
                     setTab('groups');
                   }}
                   roles={roles}
+                  defaultRoleId={policy?.defaultRoleId}
+                  block={blocks.find(
+                    (block) =>
+                      (block.bindingIds ?? [block.bindingId]).includes(selected.bindingId) &&
+                      block.actorId === selected.actorId,
+                  )}
                   busy={busy}
                   review={review}
                   {...(senderAccess ? { senderAccess } : {})}
@@ -409,21 +485,28 @@ function PairingRow({
   request,
   selectGroup,
   roles,
+  defaultRoleId,
+  block,
   busy,
   review,
   senderAccess,
   t,
 }: {
   request: PairingRequest;
+  block?: SenderBlock | undefined;
   selectGroup(id: string): void;
   roles: ExternalUserRole[];
+  defaultRoleId?: string | undefined;
   busy: boolean;
   review(input: PairingReviewInput): Promise<void>;
   senderAccess?(input: SenderAccessInput): Promise<void>;
   t: BotHarnessTranslate;
 }): ReactElement {
   const [selected, setSelected] = useState<PairingCapability[]>([]);
-  const [roleId, setRoleId] = useState(request.roleId ?? '');
+  const [delegable, setDelegable] = useState(false);
+  const [roleId, setRoleId] = useState(
+    request.roleId ?? (request.status === 'pending' ? (defaultRoleId ?? '') : ''),
+  );
   const selectedRole = roles.find((role) => role.id === roleId);
   const assignedRole = roles.find((role) => role.id === request.roleId);
   const input = { id: request.id, expectedRevision: request.revision };
@@ -433,6 +516,19 @@ function PairingRow({
         <strong>{request.actorName ?? t('pairing.unknownName')}</strong>
         <Tag>{t(`pairing.${request.status}`)}</Tag>
         <MessagingHelp title={t('pairing.actor')} text={t('pairing.scope')} t={t} />
+        {block ? <Tag>{t('pairing.blocked')}</Tag> : null}
+        <span className="bh-pairing-toolbar-gap" />
+        {senderAccess ? (
+          <BlockSenderButton
+            bindingId={request.bindingId}
+            actorId={request.actorId}
+            actorName={request.actorName}
+            block={block}
+            busy={busy}
+            change={senderAccess}
+            t={t}
+          />
+        ) : null}
       </div>
       <dl>
         <div>
@@ -524,6 +620,12 @@ function PairingRow({
                   }
                 />
               ))}
+              <Checkbox
+                label={t('pairing.delegateApproved')}
+                checked={delegable}
+                disabled={busy}
+                onChange={setDelegable}
+              />
             </fieldset>
           )}
           <div className="bh-im-actions">
@@ -542,7 +644,12 @@ function PairingRow({
                         roleId: selectedRole.id,
                         expectedRoleRevision: selectedRole.revision,
                       }
-                    : { ...input, kind: 'approve', capabilities: selected },
+                    : {
+                        ...input,
+                        kind: 'approve',
+                        capabilities: selected,
+                        ...(delegable ? { delegable: true } : {}),
+                      },
                 )
               }
             >
@@ -567,6 +674,14 @@ function PairingRow({
               <Tag key={capability}>{t(labels[capability])}</Tag>
             ))}
           </div>
+          {request.delegableCapabilities?.length ? (
+            <div className="bh-im-pairing-capabilities">
+              <span>{t('pairing.delegable')}</span>
+              {request.delegableCapabilities.map((capability) => (
+                <Tag key={capability}>{t(labels[capability])}</Tag>
+              ))}
+            </div>
+          ) : null}
           <Button
             size="sm"
             variant="toolbar"
@@ -594,7 +709,10 @@ function PairingRow({
                 onSelect={setRoleId}
                 options={[
                   { value: '', label: t('pairing.selectRole') },
-                  ...roles.map((role) => ({ value: role.id, label: role.name })),
+                  ...roles.map((role) => ({
+                    value: role.id,
+                    label: role.name,
+                  })),
                 ]}
               />
               <Button
@@ -622,19 +740,30 @@ function PairingRow({
 
 function RoleDetails({
   role,
+  holders,
+  policy,
   busy,
   change,
   t,
 }: {
   role: ExternalUserRole;
+  holders: number;
+  policy?: SenderPolicy | undefined;
   busy: boolean;
   change?: ((input: SenderAccessInput) => Promise<void>) | undefined;
   t: BotHarnessTranslate;
 }): ReactElement {
   const [editing, setEditing] = useState(false);
+  const [deleting, setDeleting] = useState(false);
+  const [deleteFailed, setDeleteFailed] = useState(false);
+  const isDefault = policy?.defaultRoleId === role.id;
   return (
     <article className="bh-im-pairing-request">
-      <strong>{role.name}</strong>
+      <div className="bh-im-actions">
+        <strong>{role.name}</strong>
+        {isDefault ? <Tag>{t('pairing.defaultRole')}</Tag> : null}
+        <MessagingHelp title={t('pairing.defaultRole')} text={t('pairing.defaultRoleHelp')} t={t} />
+      </div>
       <div className="bh-im-actions">
         <span>{t('pairing.behavior')}</span>
         <MessagingHelp title={t('pairing.behavior')} text={t('pairing.policyLimit')} t={t} />
@@ -656,9 +785,59 @@ function RoleDetails({
         </div>
       ) : null}
       {change ? (
-        <Button size="sm" variant="toolbar" disabled={busy} onClick={() => setEditing(true)}>
-          {t('pairing.editRole')}
-        </Button>
+        <div className="bh-im-actions">
+          <Button size="sm" variant="toolbar" disabled={busy} onClick={() => setEditing(true)}>
+            {t('pairing.editRole')}
+          </Button>
+          {policy ? (
+            <Button
+              size="sm"
+              variant="toolbar"
+              disabled={busy}
+              onClick={() =>
+                void change({
+                  kind: 'default-role',
+                  roleId: isDefault ? null : role.id,
+                  expectedRevision: policy.revision,
+                }).catch(() => undefined)
+              }
+            >
+              {t(isDefault ? 'pairing.clearDefaultRole' : 'pairing.setDefaultRole')}
+            </Button>
+          ) : null}
+          <Button size="sm" variant="toolbar" disabled={busy} onClick={() => setDeleting(true)}>
+            {t('pairing.deleteRole')}
+          </Button>
+        </div>
+      ) : null}
+      {deleting && change ? (
+        <FormDialog
+          size="small"
+          danger
+          title={t('pairing.deleteRole')}
+          labels={{ close: t('common.close'), cancel: t('common.cancel') }}
+          submitLabel={t('pairing.deleteRole')}
+          onCancel={() => setDeleting(false)}
+          onClose={() => {
+            if (!busy) setDeleting(false);
+          }}
+          onSubmit={() => {
+            setDeleteFailed(false);
+            void change({ kind: 'delete-role', id: role.id, expectedRevision: role.revision })
+              .then(() => setDeleting(false))
+              .catch(() => setDeleteFailed(true));
+          }}
+          submitDisabled={holders > 0}
+          busy={busy}
+          error={deleteFailed ? t('pairing.error') : undefined}
+        >
+          <strong>{role.name}</strong>
+          <p>
+            {holders > 0
+              ? t('pairing.deleteRoleInUse', { count: holders })
+              : t(isDefault ? 'pairing.deleteDefaultRoleWarning' : 'pairing.deleteRoleWarning')}
+          </p>
+        </FormDialog>
       ) : null}
       {editing && change ? (
         <RoleDialog
@@ -687,181 +866,3 @@ const roleStyles = stylex.create({
     gap: space.x4,
   },
 });
-
-function RoleDialog({
-  role,
-  busy,
-  change,
-  close,
-  t,
-}: {
-  role?: ExternalUserRole;
-  busy: boolean;
-  change(input: SenderAccessInput): Promise<void>;
-  close(): void;
-  t: BotHarnessTranslate;
-}): ReactElement {
-  const [name, setName] = useState(role?.name ?? '');
-  const [behavior, setBehavior] = useState(role?.behavior ?? '');
-  const [selected, setSelected] = useState<
-    ('approve' | 'reject' | 'review-pairing' | 'save-rules')[]
-  >(
-    (role?.capabilities ?? []).filter(
-      (capability): capability is 'approve' | 'reject' | 'review-pairing' | 'save-rules' =>
-        capability === 'approve' ||
-        capability === 'reject' ||
-        capability === 'review-pairing' ||
-        capability === 'save-rules',
-    ),
-  );
-  const [delegable, setDelegable] = useState<
-    ('approve' | 'reject' | 'review-pairing' | 'save-rules')[]
-  >(
-    (role?.delegableCapabilities ?? []).filter(
-      (cap): cap is 'approve' | 'reject' | 'review-pairing' | 'save-rules' =>
-        cap === 'approve' || cap === 'reject' || cap === 'review-pairing' || cap === 'save-rules',
-    ),
-  );
-  const [failed, setFailed] = useState(false);
-  const submit = async () => {
-    setFailed(false);
-    try {
-      await change(
-        role
-          ? {
-              kind: 'edit-role',
-              id: role.id,
-              expectedRevision: role.revision,
-              name,
-              behavior,
-              capabilities: selected,
-              delegableCapabilities: delegable,
-            }
-          : { kind: 'create-role', name, behavior },
-      );
-      close();
-    } catch {
-      setFailed(true);
-    }
-  };
-  return (
-    <FormDialog
-      size="medium"
-      title={t(role ? 'pairing.editRole' : 'pairing.createRole')}
-      labels={{ close: t('common.close'), cancel: t('common.cancel') }}
-      submitLabel={t(role ? 'pairing.saveRole' : 'pairing.createRole')}
-      onCancel={close}
-      onClose={() => {
-        if (!busy) close();
-      }}
-      onSubmit={() => void submit()}
-      submitDisabled={!name.trim() || !behavior.trim()}
-      busy={busy}
-      error={failed ? t('pairing.error') : undefined}
-    >
-      <TextField
-        label={t('pairing.roleName')}
-        initialFocus
-        value={name}
-        maxLength={80}
-        disabled={busy}
-        onChange={setName}
-      />
-      <TextAreaField
-        label={
-          <span {...stylex.props(roleStyles.inline)}>
-            {t('pairing.behavior')}
-            <MessagingHelp title={t('pairing.behavior')} text={t('pairing.policyLimit')} t={t} />
-          </span>
-        }
-        value={behavior}
-        maxLength={2000}
-        disabled={busy}
-        onChange={setBehavior}
-      />
-      {role ? (
-        <Field
-          group
-          label={
-            <span {...stylex.props(roleStyles.inline)}>
-              {t('pairing.roleCapabilities')}
-              <MessagingHelp
-                title={t('pairing.roleCapabilities')}
-                text={t('pairing.privateRoleApproval')}
-                t={t}
-              />
-            </span>
-          }
-        >
-          {() => (
-            <div {...stylex.props(roleStyles.choices)}>
-              {(['approve', 'reject', 'review-pairing', 'save-rules'] as const).map(
-                (capability) => (
-                  <Checkbox
-                    key={capability}
-                    label={t(labels[capability])}
-                    checked={selected.includes(capability)}
-                    disabled={busy}
-                    onChange={(checked) =>
-                      setSelected((value) =>
-                        checked
-                          ? [...value, capability]
-                          : value.filter((item) => item !== capability),
-                      )
-                    }
-                  />
-                ),
-              )}
-            </div>
-          )}
-        </Field>
-      ) : (
-        <div {...stylex.props(roleStyles.inline)}>
-          <Tag>{t('pairing.ordinary')}</Tag>
-          <MessagingHelp
-            title={t('pairing.createRole')}
-            text={t('pairing.managementAccess')}
-            t={t}
-          />
-        </div>
-      )}
-      {role ? (
-        <Field
-          group
-          label={
-            <span {...stylex.props(roleStyles.inline)}>
-              {t('pairing.delegable')}
-              <MessagingHelp
-                title={t('pairing.delegable')}
-                text={t('pairing.delegationHelp')}
-                t={t}
-              />
-            </span>
-          }
-        >
-          {() => (
-            <div {...stylex.props(roleStyles.choices)}>
-              {(['approve', 'reject', 'review-pairing', 'save-rules'] as const).map(
-                (capability) => (
-                  <Checkbox
-                    key={capability}
-                    label={`${t('pairing.delegateAllow')} · ${t(labels[capability])}`}
-                    checked={delegable.includes(capability)}
-                    disabled={busy}
-                    onChange={(checked) =>
-                      setDelegable((value) =>
-                        checked
-                          ? [...value, capability]
-                          : value.filter((item) => item !== capability),
-                      )
-                    }
-                  />
-                ),
-              )}
-            </div>
-          )}
-        </Field>
-      ) : null}
-    </FormDialog>
-  );
-}

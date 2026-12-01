@@ -1,14 +1,12 @@
+import { OWNER_HUMAN_CONTEXT } from '../src/humans/context.js';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { createChannelStore } from '../src/channels/store.js';
 import { attachOperationalModule, mountOperationalDatabase } from '../src/database/owner.js';
 import { BOT_HARNESS_SCHEMA_PLAN } from '../src/database/schema-plan.js';
 import { createSessionOwnership } from '../src/sessions/ownership.js';
-import {
-  createBotRuntime,
-  type BotAgentAdapter,
-  type OrchestratorAgentRun,
-} from '../src/runtime/bot-runtime.js';
+import { createBotRuntime } from '../src/core.js';
+import { type BotAgentAdapter, type OrchestratorAgentRun } from '../src/runtime/bot-runtime.js';
 import { createBotMessageTool } from '../src/runtime/bot-message-tool.js';
 import { ToolCallId } from '@deepseek-ai/dsh-llm';
 import { Session, SessionId } from '@deepseek-ai/dsh-session';
@@ -32,7 +30,7 @@ function fixture(holdTeardown = false) {
   const registry = createTestRegistry({ database, rootDir: join(home, 'bots') });
   registry.create({ slug: 'ada', displayName: 'Ada' });
   const channels = createChannelStore({ rootDir: join(home, 'channels') });
-  const dm = channels.getOrCreateDm('ada', 'Ada')!;
+  const dm = channels.getOrCreateDm(OWNER_HUMAN_CONTEXT, 'ada', 'Ada')!;
   const ownership = createSessionOwnership(attachOperationalModule(database, 'session-ownership'));
   const at = '2026-10-25T00:00:00.000Z';
   ownership.claim({ sessionId: 'parent', botSlug: 'ada', rootRole: 'orchestrator', at });
@@ -276,7 +274,7 @@ describe('native Subagent report admission', () => {
   it('admits the first Human turn after a restart even though no native sender is present (#3315)', async () => {
     const f = fixture();
     try {
-      const dm = f.runtime.admitDmMessage({
+      const dm = f.runtime.admitDmMessage(OWNER_HUMAN_CONTEXT, {
         channelId: f.dm.id,
         messageId: 'human-after-restart',
         body: 'First message after restart',
@@ -304,7 +302,7 @@ describe('native Subagent report admission', () => {
   it('keeps a Runtime-driven turn running when a softer fence fails mid-turn (#3315)', async () => {
     const f = fixture();
     try {
-      const dm = f.runtime.admitDmMessage({
+      const dm = f.runtime.admitDmMessage(OWNER_HUMAN_CONTEXT, {
         channelId: f.dm.id,
         messageId: 'human-mid-turn',
         body: 'Long request',
@@ -400,7 +398,7 @@ describe('native Subagent report admission', () => {
   it('joins a racing Human turn instead of deadlocking behind it or replaying the report', async () => {
     const f = fixture();
     try {
-      const dm = f.runtime.admitDmMessage({
+      const dm = f.runtime.admitDmMessage(OWNER_HUMAN_CONTEXT, {
         channelId: f.dm.id,
         messageId: 'human-racing',
         body: 'New request',

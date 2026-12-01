@@ -1,35 +1,50 @@
+import { createBrowserUuid } from '@botharness/host-protocol/browser-uuid';
 import {
-  createCallClient,
   readCallReadiness,
-  type CallClient,
   type CallClientMedia,
   type CallClientState,
   type CallPost,
 } from '../../../core/src/voice/call-client.js';
+import { VOICE_CALL_PATH, type VoiceCallResult } from '../../../core/src/voice/call-contract.js';
 import {
-  VOICE_CALL_PATH,
-  type VoiceCallEvent,
-  type VoiceCallMissing,
-  type VoiceCallReadiness,
-  type VoiceCallResult,
-} from '../../../core/src/voice/call-contract.js';
+  callEndView,
+  callLiveView,
+  callReadinessVerdict,
+  formatCallDuration,
+  type CallActivity,
+  type CallHint,
+  type CallNotice,
+  type CallReadinessVerdict,
+  type CallTone,
+} from '../../../core/src/voice/call-view.js';
 import type { CallVisualSource } from '../../../core/src/voice/keyframes.js';
 import {
-  CallCameraError,
+  createCallSession,
+  type CallCapture,
+  type CallHangupOptions,
+  type CallSession,
+  type CallVisualState,
+} from '../../../core/src/voice/call-session.js';
+import {
   createBrowserCallCamera,
   type CallCamera,
   type CallCameraKeyframe,
   type CallCaptureErrorCode,
 } from './call-camera.js';
-import { createBrowserCallMedia } from './call-media.js';
+import { createBrowserCallMedia, type BrowserCallMedia } from './call-media.js';
+import { watchCallPresence } from './call-presence.js';
+import { createVoiceCallBridge } from './features/voice/call-bridge.js';
+export type { CallPost, VoiceCallResult };
 
 const CLIENT_KEY = 'botharness/call-client.v1';
-const TRANSIENT_MS = 4_000;
 
-export type DesktopCallBlock =
-  | { readonly kind: 'missing'; readonly missing: readonly VoiceCallMissing[] }
-  | { readonly kind: 'elsewhere' }
-  | { readonly kind: 'error'; readonly code: string };
+type DesktopCallMedia = CallClientMedia &
+  Partial<Pick<BrowserCallMedia, 'level' | 'computerSound' | 'onComputerSound'>>;
+
+export interface DesktopCallBlock {
+  readonly kind: NonNullable<CallReadinessVerdict['blocked']>;
+  readonly notices: readonly CallNotice[];
+}
 
 export type DesktopCallVisualError =
   | Exclude<CallCaptureErrorCode, 'screen-cancelled'>
@@ -51,13 +66,24 @@ export interface DesktopCallCaptureHandlers {
   readonly onEnded: () => void;
 }
 
+export interface DesktopCallPlace {
+  readonly title: string;
+  readonly body: string;
+  readonly open: () => void;
+}
+
 export interface DesktopCallSnapshot {
   readonly slug: string | undefined;
+  readonly place?: DesktopCallPlace | undefined;
   readonly checking: boolean;
   readonly block: DesktopCallBlock | undefined;
   readonly state: CallClientState;
   readonly visual: DesktopCallVisual;
+  readonly sound: DesktopCallSound;
+  readonly micMuted?: boolean | undefined;
 }
+
+export type DesktopCallSound = 'off' | 'starting' | 'on' | 'missing';
 
 export const DESKTOP_CALL_VISUAL_OFF: DesktopCallVisual = {
   source: 'off',
@@ -72,19 +98,24 @@ export const DESKTOP_CALL_VISUAL_OFF: DesktopCallVisual = {
 export interface DesktopCall {
   subscribe(listener: () => void): () => void;
   snapshot(): DesktopCallSnapshot;
-  start(slug: string): Promise<void>;
+  start(slug: string, place?: DesktopCallPlace): Promise<void>;
   mute(muted: boolean): Promise<void>;
   camera(on: boolean): Promise<void>;
   screen(on: boolean): Promise<void>;
+  computerSound(on: boolean): Promise<void>;
   dismissVisual(): void;
-  hangup(): Promise<void>;
+  hangup(options?: CallHangupOptions): Promise<void>;
   dismiss(): void;
+  level(): number;
 }
 
 function windowClientId(): string {
-  const fresh = () =>
-    globalThis.crypto?.randomUUID?.().replaceAll('-', '') ??
-    Math.random().toString(36).slice(2).padEnd(12, '0');
+  const fresh = () => {
+    const crypto = globalThis.crypto;
+    return typeof crypto?.getRandomValues === 'function'
+      ? createBrowserUuid(crypto).replaceAll('-', '')
+      : Math.random().toString(36).slice(2).padEnd(12, '0');
+  };
   try {
     const saved = sessionStorage.getItem(CLIENT_KEY);
     if (saved !== null && /^[A-Za-z0-9_-]{8,64}$/u.test(saved)) return saved;
@@ -96,28 +127,27 @@ function windowClientId(): string {
   }
 }
 
-export function createCallPost(
-  client: string,
-  fetcher: typeof fetch = (...args) => fetch(...args),
-): CallPost {
-  return async (body) => {
-    const response = await fetcher(`.${VOICE_CALL_PATH}`, {
-      method: 'POST',
-      credentials: 'same-origin',
-      headers: { 'content-type': 'application/json' },
-      body: JSON.stringify({ ...body, client }),
-    });
-    const result = (await response.json().catch(() => undefined)) as VoiceCallResult | undefined;
-    if (result === undefined || typeof result.ok !== 'boolean')
-      throw new Error(`The Host answered ${response.status}.`);
-    return result;
+export const createCallPost = createVoiceCallBridge(VOICE_CALL_PATH);
+
+interface DesktopCapture extends CallCapture {
+  readonly camera: CallCamera;
+}
+
+function desktopCapture(camera: CallCamera): DesktopCapture {
+  return {
+    camera,
+    async acquire() {
+      await camera.start();
+    },
+    run: () => camera.run(),
+    stop: () => camera.stop(),
   };
 }
 
 export function createDesktopCall(
   options: {
     post?: CallPost;
-    media?: () => CallClientMedia;
+    media?: () => DesktopCallMedia;
     capture?: (source: CallVisualSource, handlers: DesktopCallCaptureHandlers) => CallCamera;
     now?: () => number;
   } = {},
@@ -126,89 +156,40 @@ export function createDesktopCall(
   const media = options.media ?? (() => createBrowserCallMedia());
   const makeCapture =
     options.capture ?? ((source, handlers) => createBrowserCallCamera({ source, ...handlers }));
-  const clock = options.now ?? Date.now;
-  let camera: CallCamera | undefined;
   const listeners = new Set<() => void>();
-  let client: CallClient | undefined;
+  let session: CallSession<DesktopCapture, CallCaptureErrorCode> | undefined;
+  let sessionMedia: DesktopCallMedia | undefined;
+  let soundWatch: (() => void) | undefined;
+  let heldFor: CallSession<DesktopCapture, CallCaptureErrorCode> | undefined;
+  let heldMuted = true;
   let current: DesktopCallSnapshot = {
     slug: undefined,
     checking: false,
     block: undefined,
     state: { status: 'idle' },
     visual: DESKTOP_CALL_VISUAL_OFF,
+    sound: 'off',
+    micMuted: false,
   };
   const set = (next: Partial<DesktopCallSnapshot>) => {
     current = { ...current, ...next };
     for (const listener of [...listeners]) listener();
   };
   const active = () => current.state.status === 'opening' || current.state.status === 'live';
-  const setVisual = (next: Partial<DesktopCallVisual>) =>
-    set({ visual: { ...current.visual, ...next } });
-  const stopCamera = () => {
-    camera?.stop();
-    camera = undefined;
-  };
-  const unshare = async (source: CallVisualSource) => {
-    const owned = client;
-    if (owned === undefined || current.visual.source !== source) return;
-    stopCamera();
-    setVisual({ source: 'off', stream: undefined, label: undefined });
-    await owned.visual('off');
-  };
-  const share = async (source: CallVisualSource) => {
-    const owned = client;
-    if (owned === undefined || current.state.status !== 'live' || current.visual.starting) return;
-    if (current.visual.source === source) return;
-    setVisual({ starting: true, error: undefined });
-    const started: CallCamera = makeCapture(source, {
-      onKeyframe: async (frame) => {
-        if (camera !== started || client !== owned) return;
-        setVisual({ keyframes: current.visual.keyframes + 1, keyframeAt: clock() });
-        await owned.frame(frame);
-      },
-      onEnded: () => {
-        if (camera !== started) return;
-        camera = undefined;
-        setVisual({
-          source: 'off',
-          stream: undefined,
-          label: undefined,
-          error: source === 'camera' ? 'camera-stopped' : 'screen-stopped',
-        });
-        if (client === owned) void owned.visual('off', 'stopped');
-      },
-    });
-    let stream: MediaStream;
-    try {
-      stream = await started.start();
-    } catch (error) {
-      started.stop();
-      const code = error instanceof CallCameraError ? error.code : (`${source}-missing` as const);
-      setVisual({ starting: false, error: code === 'screen-cancelled' ? undefined : code });
-      return;
-    }
-    if (client !== owned || current.state.status !== 'live') {
-      started.stop();
-      setVisual({ starting: false });
-      return;
-    }
-    const refused = await owned.visual(source);
-    if (client !== owned || (refused !== undefined && !refused.ok)) {
-      started.stop();
-      setVisual({ starting: false });
-      return;
-    }
-    stopCamera();
-    camera = started;
-    started.run();
-    setVisual({
-      source,
-      starting: false,
-      stream,
-      label: started.label(),
-      keyframes: 0,
-      keyframeAt: undefined,
-    });
+  const visualOf = (
+    owned: CallSession<DesktopCapture, CallCaptureErrorCode>,
+    visual: CallVisualState<CallCaptureErrorCode>,
+  ): DesktopCallVisual => {
+    const camera = visual.source === 'off' ? undefined : owned.capture()?.camera;
+    return {
+      source: visual.source,
+      starting: visual.starting,
+      stream: camera?.stream(),
+      label: camera?.label(),
+      keyframes: visual.keyframes,
+      keyframeAt: visual.keyframeAt,
+      error: visual.error as DesktopCallVisualError | undefined,
+    };
   };
   return {
     subscribe(listener) {
@@ -216,72 +197,137 @@ export function createDesktopCall(
       return () => listeners.delete(listener);
     },
     snapshot: () => current,
-    async start(slug) {
+    async start(slug, place) {
       if (current.checking || active()) return;
-      client?.dispose();
-      client = undefined;
-      stopCamera();
+      session?.dispose();
+      session = undefined;
+      sessionMedia = undefined;
+      soundWatch?.();
+      soundWatch = undefined;
       set({
         slug,
+        place,
         checking: true,
         block: undefined,
         state: { status: 'idle' },
         visual: DESKTOP_CALL_VISUAL_OFF,
+        sound: 'off',
+        micMuted: false,
       });
-      let readiness: Awaited<ReturnType<typeof readCallReadiness>>;
+      let verdict: CallReadinessVerdict;
       try {
-        readiness = await readCallReadiness(post, slug);
+        verdict = callReadinessVerdict(await readCallReadiness(post, slug));
       } catch {
-        set({ checking: false, block: { kind: 'error', code: 'unreachable' } });
+        verdict = callReadinessVerdict({ code: 'unreachable', error: '' });
+      }
+      if (!verdict.dial) {
+        set({
+          checking: false,
+          block: { kind: verdict.blocked ?? 'refused', notices: verdict.notices },
+        });
         return;
       }
-      if ('code' in readiness) {
-        set({ checking: false, block: { kind: 'error', code: readiness.code } });
-        return;
-      }
-      const ready: VoiceCallReadiness = readiness;
-      if (!ready.ready) {
-        set({ checking: false, block: { kind: 'missing', missing: ready.missing } });
-        return;
-      }
-      if (ready.callElsewhere) {
-        set({ checking: false, block: { kind: 'elsewhere' } });
-        return;
-      }
-      const owned = createCallClient({
+      const ownedMedia = media();
+      const owned: CallSession<DesktopCapture, CallCaptureErrorCode> = createCallSession<
+        DesktopCapture,
+        CallCaptureErrorCode
+      >({
         post,
-        media: media(),
+        media: { ...ownedMedia, mute: (next) => ownedMedia.mute(next || heldFor === owned) },
+        ...(options.now === undefined ? {} : { now: options.now }),
+        capture: (source, events) =>
+          desktopCapture(
+            makeCapture(source, { onKeyframe: events.keyframe, onEnded: events.ended }),
+          ),
         onChange: (state) => {
-          if (client !== owned) return;
-          if (state.status === 'ended' && camera !== undefined) {
-            stopCamera();
-            set({ state, visual: { ...current.visual, source: 'off', stream: undefined } });
-            return;
-          }
-          set({ state });
+          if (session !== owned) return;
+          set({
+            state: state.call,
+            visual: visualOf(owned, state.visual as CallVisualState<CallCaptureErrorCode>),
+            ...(state.call.status === 'live' ? {} : { sound: 'off' as const, micMuted: false }),
+          });
         },
       });
-      client = owned;
+      session = owned;
+      sessionMedia = ownedMedia;
+      soundWatch = ownedMedia.onComputerSound?.((on) => {
+        if (sessionMedia !== ownedMedia) return;
+        const micMuted = current.micMuted === true;
+        set({ sound: on ? 'on' : 'off', ...(on ? {} : { micMuted: false }) });
+        if (!on && micMuted && heldFor !== owned) void owned.client.mute(true);
+      });
       set({ checking: false });
-      await owned.open(slug);
+      await owned.client.open(slug);
     },
     async mute(muted) {
-      await client?.mute(muted);
+      if (heldFor !== undefined && heldFor === session) heldMuted = muted;
+      if (current.sound === 'on' && sessionMedia !== undefined) {
+        sessionMedia.mute(muted);
+        set({ micMuted: muted });
+        return;
+      }
+      await session?.client.mute(muted);
     },
-    camera: (on) => (on ? share('camera') : unshare('camera')),
-    screen: (on) => (on ? share('screen') : unshare('screen')),
+    camera: async (on) => {
+      if (on) await session?.share('camera');
+      else await session?.unshare('camera');
+    },
+    screen: async (on) => {
+      if (on) await session?.share('screen');
+      else await session?.unshare('screen');
+    },
+    async computerSound(on) {
+      const owned = sessionMedia;
+      const owner = session;
+      if (owned?.computerSound === undefined || current.state.status !== 'live') return;
+      if (on && current.sound === 'starting') return;
+      if (on) set({ sound: 'starting' });
+      try {
+        const shared = await owned.computerSound(on);
+        if (session !== owner) return;
+        const hostMuted = current.state.status === 'live' && current.state.muted;
+        set({ sound: shared ? 'on' : 'off', ...(shared && hostMuted ? { micMuted: true } : {}) });
+        if (shared && hostMuted) {
+          heldFor = owner;
+          heldMuted = true;
+          await owner?.client.mute(false);
+          if (heldFor === owner) heldFor = undefined;
+          if (session !== owner) return;
+          const state = current.state;
+          const refused = state.status === 'live' && state.call.muted;
+          if (refused || current.sound !== 'on') {
+            const keepMuted = refused || heldMuted;
+            owned.mute(keepMuted);
+            if (refused) await owned.computerSound?.(false);
+            if (keepMuted) await owner?.client.mute(true);
+            if (session === owner) set({ sound: 'off', micMuted: false });
+            return;
+          }
+          owned.mute(current.micMuted === true);
+        }
+      } catch {
+        if (session === owner) set({ sound: 'missing' });
+      }
+    },
     dismissVisual() {
-      if (current.visual.error !== undefined) setVisual({ error: undefined });
+      session?.dismissVisual();
     },
-    async hangup() {
-      stopCamera();
-      await client?.hangup();
-      set({ block: undefined, state: { status: 'idle' }, visual: DESKTOP_CALL_VISUAL_OFF });
+    async hangup(options) {
+      await session?.hangup(options);
+      set({
+        block: undefined,
+        state: { status: 'idle' },
+        visual: DESKTOP_CALL_VISUAL_OFF,
+        sound: 'off',
+        micMuted: false,
+      });
     },
     dismiss() {
       if (active()) return;
       set({ block: undefined, state: { status: 'idle' } });
     },
+    level: () =>
+      current.state.status === 'live' && !current.state.muted ? (sessionMedia?.level?.() ?? 0) : 0,
   };
 }
 
@@ -291,12 +337,13 @@ export function desktopCall(): DesktopCall {
   if (shared === undefined) {
     const call = createDesktopCall();
     shared = call;
-    globalThis.addEventListener?.('pagehide', () => void call.hangup());
+    globalThis.addEventListener?.('pagehide', () => void call.hangup({ now: true }));
+    if (globalThis.document !== undefined) watchCallPresence({ call });
   }
   return shared;
 }
 
-export type DesktopCallTone = 'live' | 'muted' | 'busy' | 'warning';
+export type DesktopCallTone = CallTone;
 
 export type DesktopCallStatusKey =
   | 'call.connecting'
@@ -319,50 +366,30 @@ export interface DesktopCallView {
   readonly muted: boolean;
 }
 
-function transient(
-  events: readonly VoiceCallEvent[],
-  hostNow: number,
-): DesktopCallStatusKey | undefined {
-  const last = [...events]
-    .reverse()
-    .find((event) =>
-      ['nothing-heard', 'asr-failed', 'send-failed', 'playback-failed', 'sent', 'played'].includes(
-        event.type,
-      ),
-    );
-  if (last === undefined || hostNow - last.at > TRANSIENT_MS) return undefined;
-  switch (last.type) {
-    case 'nothing-heard':
-      return 'call.notHeard';
-    case 'asr-failed':
-      return 'call.asrFailed';
-    case 'send-failed':
-      return 'call.sendFailed';
-    case 'playback-failed':
-      return 'call.playFailed';
-    default:
-      return undefined;
-  }
-}
+const STATUS: Record<CallActivity | CallHint, DesktopCallStatusKey> = {
+  connecting: 'call.connecting',
+  reconnecting: 'call.reconnecting',
+  listening: 'call.listening',
+  hearing: 'call.hearing',
+  thinking: 'call.thinking',
+  speaking: 'call.speaking',
+  muted: 'call.muted',
+  busy: 'call.busy',
+  'not-heard': 'call.notHeard',
+  'asr-failed': 'call.asrFailed',
+  'send-failed': 'call.sendFailed',
+  'play-failed': 'call.playFailed',
+};
 
 export function desktopCallView(state: CallClientState): DesktopCallView | undefined {
-  if (state.status === 'opening')
-    return { status: 'call.connecting', tone: 'live', durationMs: 0, muted: false };
-  if (state.status !== 'live') return undefined;
-  const { call, muted, reconnecting, events } = state;
-  const base = { durationMs: call.phase === 'connecting' ? 0 : call.durationMs, muted };
-  if (reconnecting) return { ...base, status: 'call.reconnecting', tone: 'warning' };
-  if (call.phase === 'connecting') return { ...base, status: 'call.connecting', tone: 'live' };
-  if (call.busy && call.phase !== 'bot-speaking')
-    return { ...base, status: 'call.busy', tone: 'busy' };
-  const problem = transient(events, call.durationMs);
-  if (problem !== undefined && call.phase === 'listening')
-    return { ...base, status: problem, tone: 'warning' };
-  if (call.phase === 'user-speaking') return { ...base, status: 'call.hearing', tone: 'live' };
-  if (call.phase === 'transcribing') return { ...base, status: 'call.thinking', tone: 'live' };
-  if (call.phase === 'bot-speaking') return { ...base, status: 'call.speaking', tone: 'live' };
-  if (muted) return { ...base, status: 'call.muted', tone: 'muted' };
-  return { ...base, status: 'call.listening', tone: 'live' };
+  const view = callLiveView(state);
+  if (view === undefined) return undefined;
+  return {
+    status: STATUS[view.hint ?? view.activity],
+    tone: view.tone,
+    durationMs: view.durationMs,
+    muted: view.muted,
+  };
 }
 
 export type DesktopCallNoticeKey =
@@ -373,8 +400,10 @@ export type DesktopCallNoticeKey =
   | 'call.missing.mediaHelper'
   | 'call.missing.mediaUnavailable'
   | 'call.missing.localVoiceOff'
+  | 'call.missing.callsFull'
   | 'call.elsewhere'
   | 'call.unreachable'
+  | 'call.connectOnly'
   | 'call.microphoneDenied'
   | 'call.microphoneMissing'
   | 'call.ended.connectionLost'
@@ -385,79 +414,35 @@ export type DesktopCallNoticeKey =
   | 'call.ended.hostStopped'
   | 'call.ended.refused';
 
-const MISSING: Record<VoiceCallMissing, DesktopCallNoticeKey> = {
-  asr: 'call.missing.asr',
-  tts: 'call.missing.tts',
-  bot: 'call.missing.bot',
-  'media-unsupported': 'call.missing.mediaUnsupported',
-  'media-helper-missing': 'call.missing.mediaHelper',
-  'media-unavailable': 'call.missing.mediaUnavailable',
-  'local-voice-off': 'call.missing.localVoiceOff',
+const NOTICE: Record<CallNotice, DesktopCallNoticeKey> = {
+  'missing.asr': 'call.missing.asr',
+  'missing.tts': 'call.missing.tts',
+  'missing.bot': 'call.missing.bot',
+  'missing.media-unsupported': 'call.missing.mediaUnsupported',
+  'missing.media-helper-missing': 'call.missing.mediaHelper',
+  'missing.media-unavailable': 'call.missing.mediaUnavailable',
+  'missing.local-voice-off': 'call.missing.localVoiceOff',
+  'missing.calls-full': 'call.missing.callsFull',
+  elsewhere: 'call.elsewhere',
+  unreachable: 'call.unreachable',
+  'connect-only': 'call.connectOnly',
+  'microphone-denied': 'call.microphoneDenied',
+  'microphone-missing': 'call.microphoneMissing',
+  'ended.connection-lost': 'call.ended.connectionLost',
+  'ended.connect-timeout': 'call.ended.connectTimeout',
+  'ended.media-failed': 'call.ended.mediaFailed',
+  'ended.replaced': 'call.ended.replaced',
+  'ended.bot-unavailable': 'call.ended.botUnavailable',
+  'ended.host-stopped': 'call.ended.hostStopped',
+  refused: 'call.ended.refused',
 };
-
-function refusal(code: string | undefined): DesktopCallNoticeKey {
-  switch (code) {
-    case 'asr-not-configured':
-      return 'call.missing.asr';
-    case 'tts-not-configured':
-      return 'call.missing.tts';
-    case 'unknown-bot':
-      return 'call.missing.bot';
-    case 'bot-paused':
-      return 'call.ended.botUnavailable';
-    case 'media-unsupported':
-      return 'call.missing.mediaUnsupported';
-    case 'media-helper-missing':
-      return 'call.missing.mediaHelper';
-    case 'media-failed':
-    case 'not-ready':
-    case 'queue-full':
-    case 'operation-timeout':
-      return 'call.missing.mediaUnavailable';
-    case 'call-active':
-      return 'call.elsewhere';
-    case 'unreachable':
-      return 'call.unreachable';
-    default:
-      return 'call.ended.refused';
-  }
-}
 
 export function desktopCallNotice(
   snapshot: DesktopCallSnapshot,
 ): readonly DesktopCallNoticeKey[] | undefined {
-  const { block, state } = snapshot;
-  if (block?.kind === 'missing') return block.missing.map((missing) => MISSING[missing]);
-  if (block?.kind === 'elsewhere') return ['call.elsewhere'];
-  if (block?.kind === 'error') return [refusal(block.code)];
-  if (state.status !== 'ended') return undefined;
-  if (state.error === 'microphone-denied') return ['call.microphoneDenied'];
-  if (state.error === 'microphone-missing') return ['call.microphoneMissing'];
-  switch (state.reason) {
-    case 'hangup':
-      return undefined;
-    case 'refused':
-      return [refusal(state.code)];
-    case 'connection-lost':
-      return ['call.ended.connectionLost'];
-    case 'connect-timeout':
-      return ['call.ended.connectTimeout'];
-    case 'media-failed':
-      return ['call.ended.mediaFailed'];
-    case 'replaced':
-      return ['call.ended.replaced'];
-    case 'bot-unavailable':
-      return ['call.ended.botUnavailable'];
-    case 'host-stopped':
-      return ['call.ended.hostStopped'];
-  }
+  if (snapshot.block !== undefined) return snapshot.block.notices.map((notice) => NOTICE[notice]);
+  const notice = callEndView(snapshot.state)?.notice;
+  return notice === undefined ? undefined : [NOTICE[notice]];
 }
 
-export function formatCallDuration(ms: number): string {
-  const total = Math.max(0, Math.floor(ms / 1000));
-  const hours = Math.floor(total / 3600);
-  const minutes = Math.floor((total % 3600) / 60);
-  const seconds = total % 60;
-  const two = (value: number) => String(value).padStart(2, '0');
-  return hours > 0 ? `${hours}:${two(minutes)}:${two(seconds)}` : `${two(minutes)}:${two(seconds)}`;
-}
+export { formatCallDuration };

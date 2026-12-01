@@ -1,3 +1,8 @@
+import type { MarketplaceSkillUploadInput } from '@botharness/host-protocol/marketplace-skill';
+import type {
+  MarketplaceAvatarEdit,
+  MarketplaceAvatarPublish,
+} from '@botharness/host-protocol/marketplace-avatar';
 import { createHash } from 'node:crypto';
 import { lstatSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
@@ -21,6 +26,7 @@ import type {
   MarketplaceClient,
   MarketplaceEntry,
   MarketplaceFile,
+  MarketplaceRefusal,
   MarketplaceResult,
 } from './client.js';
 
@@ -34,6 +40,7 @@ export interface UploadPlan {
 
 export interface MarketplaceAccount {
   signedIn: boolean;
+  issue?: string;
   email?: string;
   author: MarketplaceAuthorAccount | null;
 }
@@ -45,7 +52,7 @@ export interface UploadPresentation {
   replaces?: string;
 }
 
-type Refusal = { ok: false; code: string; path?: string };
+type Refusal = MarketplaceRefusal;
 type Result<T> = { ok: true; value: T } | Refusal;
 
 const FETCH_CONCURRENCY = 6;
@@ -95,7 +102,7 @@ export function createMarketplaceUploads(deps: {
   client: MarketplaceClient;
   account: () =>
     | {
-        status(): { state: string; email?: string };
+        status(): { state: string; email?: string; issue?: string };
         accessToken(options?: { fresh?: boolean }): Promise<string | undefined>;
       }
     | undefined;
@@ -138,7 +145,16 @@ export function createMarketplaceUploads(deps: {
       const account = deps.account();
       const status = account?.status();
       if (status?.state !== 'signed-in')
-        return { ok: true, value: { signedIn: false, author: null } };
+        return {
+          ok: true,
+          value: {
+            signedIn: false,
+            author: null,
+            ...(status?.state === 'error' && status.issue !== undefined
+              ? { issue: status.issue }
+              : {}),
+          },
+        };
       const author = await signed((token) => client.author(token));
       if (!author.ok) {
         return author.code === 'sign-in-required'
@@ -153,6 +169,34 @@ export function createMarketplaceUploads(deps: {
           author: author.value,
         },
       };
+    },
+
+    writeSkill(input: MarketplaceSkillUploadInput, replacing?: string) {
+      return signed((token) => client.skillWrite(token, input, replacing));
+    },
+
+    mineSkills() {
+      return signed((token) => client.skillMine(token));
+    },
+
+    removeSkill(id: string) {
+      return signed((token) => client.skillDelete(token, id));
+    },
+
+    publishAvatar(input: MarketplaceAvatarPublish) {
+      return signed((token) => client.avatarPublish(token, input));
+    },
+
+    mineAvatars() {
+      return signed((token) => client.avatarMine(token));
+    },
+
+    editAvatar(id: string, patch: MarketplaceAvatarEdit) {
+      return signed((token) => client.avatarEdit(token, id, patch));
+    },
+
+    removeAvatar(id: string) {
+      return signed((token) => client.avatarDelete(token, id));
     },
 
     saveAuthor(input: { displayName: string; acceptTerms: boolean }) {

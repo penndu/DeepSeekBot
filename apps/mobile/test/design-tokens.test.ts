@@ -1,20 +1,35 @@
 import { readFileSync } from 'node:fs';
+import * as tokenModule from '../src/ui/design/tokens';
 import { describe, expect, it } from 'vitest';
 
-import { palette as dshPalette, render } from '../scripts/generate-palette.mjs';
-import { palette } from '../src/ui/design/palette.generated';
+import { mobileAccents, palette } from '@botharness/host-client/ui/design/palette.generated';
 import {
   BUTTON_TONES,
   buttonColors,
+  cardChoiceColors,
   settingsColors,
   messageColors,
 } from '../src/ui/design/controls';
 import { distance, LAYER_PARENT, LAYERS, SEPARATION } from '../src/ui/design/layers';
-import { contrast, headerBand, resolveTheme, withAccent } from '../src/ui/design/resolve-theme';
+import { materialScheme } from '../src/ui/design/material-scheme';
+import {
+  ACCENT_DEPTHS,
+  COLOR_STYLES,
+  THEME_COLORS,
+  type ThemeColor,
+} from '../src/ui/design/theme-options';
+import {
+  contrast,
+  headerBand,
+  resolveTheme,
+  TONES,
+  withAccent,
+} from '../src/ui/design/resolve-theme';
 import { botColor } from '../src/ui/bot-color';
-import { edge, radius, space } from '../src/ui/design/tokens';
+import { edge, space } from '../src/ui/design/tokens';
 
-const DSH_LAYER_ROLES = ['borderField', 'field', 'sheet'];
+const schemes = ['light', 'dark'] as const;
+const presets = Object.keys(mobileAccents.light);
 
 const webTokens = readFileSync(
   new URL('../../../packages/client/src/client/ds/tokens.stylex.ts', import.meta.url),
@@ -38,28 +53,10 @@ function px(value: string): number {
 }
 
 describe('mobile design tokens', () => {
-  it('match the DSH theme the Web Client paints with', () => {
-    expect(render(dshPalette())).toBe(
-      readFileSync(new URL('../src/ui/design/palette.generated.ts', import.meta.url), 'utf8'),
-    );
-  });
-
-  it('keep every Web colour role', () => {
-    expect(Object.keys(palette.light).sort()).toEqual(
-      [
-        ...Object.keys(webConsts('color')).filter((role) => role !== 'navSelected'),
-        ...DSH_LAYER_ROLES,
-      ].sort(),
-    );
-    expect(Object.keys(palette.dark)).toEqual(Object.keys(palette.light));
-  });
-
-  it('share the Web spacing, radius and focus scales', () => {
+  it('share the Web spacing and focus scales', () => {
     expect(
       Object.fromEntries(Object.entries(webConsts('space')).map(([k, v]) => [k, px(v)])),
     ).toEqual(space);
-    const web = webConsts('radius');
-    for (const role of ['xs', 'sm', 'md', 'lg'] as const) expect(px(web[role]!)).toBe(radius[role]);
     expect(px(webConsts('border')['focus']!)).toBe(edge.focus);
     expect(px(webConsts('border')['hairline']!)).toBe(edge.hairline);
   });
@@ -77,10 +74,10 @@ describe('resolveTheme', () => {
   });
 
   it('applies a custom accent with readable text on it', () => {
-    expect(resolveTheme('light', { accent: '#FFD60A' }).color).toMatchObject({
-      accent: '#ffd60a',
-      onAccent: '#0f1115',
-    });
+    const yellow = resolveTheme('light', { accent: '#FFD60A' }).color;
+    expect(distance(yellow.accent, '#ffd60a')).toBeLessThan(SEPARATION);
+    expect(yellow.onAccent).toBe('#0f1115');
+    expect(contrastOf(yellow.onAccent, yellow.accent)).toBeGreaterThanOrEqual(4.5);
     expect(resolveTheme('dark', { accent: '#5b2ecc' }).color).toMatchObject({
       accent: '#5b2ecc',
       onAccent: '#ffffff',
@@ -97,15 +94,233 @@ describe('resolveTheme', () => {
     expect(resolveTheme('light', {}, 'android')).toMatchObject({
       touch: 48,
       mono: 'monospace',
-      type: { body: { size: 14 } },
+      type: { body: { size: 16 } },
     });
   });
 });
 
-describe('Layers and their states', () => {
-  const accents = [undefined, '#d9475a', '#3f8fd0', '#5f9e45', '#c79a2b', '#ffd60a', '#000000'];
+describe.each(schemes)('Tobs mobile contrast in %s mode', (scheme) => {
+  it.each([undefined, ...presets])('qualifies custom-surface roles for %s', (accent) => {
+    const theme = resolveTheme(scheme, accent === undefined ? {} : { accent });
+    const { color } = theme;
+    const surfaces = [...LAYERS.map((name) => theme.layer[name].fill), color.elevated];
+    const textRoles = [
+      'fg',
+      'muted',
+      'subtle',
+      'accent',
+      'accentText',
+      'danger',
+      'warning',
+      'success',
+    ] as const;
+    const graphicalRoles = ['borderStrong', 'borderField', 'dangerEdge', 'warningEdge'] as const;
+    for (const background of surfaces) {
+      for (const role of textRoles)
+        expect(
+          contrastOf(color[role], background),
+          `${role} on ${background}`,
+        ).toBeGreaterThanOrEqual(4.5);
+      for (const role of graphicalRoles)
+        expect(
+          contrastOf(color[role], background),
+          `${role} on ${background}`,
+        ).toBeGreaterThanOrEqual(3);
+    }
+    for (const [foreground, background] of [
+      [color.onAccent, color.accent],
+      [color.onDanger, color.danger],
+      [color.onWarning, color.warning],
+      [color.accentText, color.accentTint],
+      [color.muted, theme.layer.canvas.inset],
+    ] as const)
+      expect(
+        contrastOf(foreground, background),
+        `${foreground} on ${background}`,
+      ).toBeGreaterThanOrEqual(4.5);
+    expect(contrastOf(theme.overlay.handle, theme.overlay.fill)).toBeGreaterThanOrEqual(3);
 
-  it('tints a chosen row like the DSH accent tint on the base', () => {
+    const band = headerBand(scheme, color);
+    for (const background of [band.top, band.bottom])
+      expect(contrastOf(color[band.ink], background)).toBeGreaterThanOrEqual(4.5);
+  });
+
+  it.each([undefined, ...presets, '#b84124', '#ffd60a', '#000000', '#ffffff'])(
+    'keeps action card text and decision symbols legible for %s',
+    (accent) => {
+      const theme = resolveTheme(scheme, accent === undefined ? {} : { accent });
+      expect(
+        contrastOf(theme.color.warning, theme.color.warningSoft),
+        'warning pill',
+      ).toBeGreaterThanOrEqual(4.5);
+
+      for (const tone of ['primary', 'secondary', 'danger'] as const) {
+        const resting = cardChoiceColors(theme, tone);
+        for (const state of ['rest', 'pressed', 'disabled', 'selected-disabled'] as const) {
+          const { fill, ink } = cardChoiceColors(theme, tone, state);
+          expect(fill).toMatch(/^#[0-9a-f]{6}$/i);
+          expect(contrastOf(ink, fill), `${tone} ${state} label and symbol`).toBeGreaterThanOrEqual(
+            4.5,
+          );
+          if (tone !== 'primary' && state === 'rest')
+            expect(distance(fill, theme.layer.raised.fill)).toBeGreaterThanOrEqual(SEPARATION);
+          if (state === 'pressed')
+            expect(contrastOf(resting.ink, fill)).toBeGreaterThanOrEqual(4.5);
+          if (state !== 'rest') expect(fill).not.toBe(resting.fill);
+        }
+        if (tone === 'primary') expect(resting.fill).toBe(theme.color.accent);
+      }
+    },
+  );
+
+  it('swaps only the accent roles for a preset', () => {
+    expect(resolveTheme(scheme).color).toEqual(palette[scheme]);
+    for (const [name, roles] of Object.entries(mobileAccents[scheme]))
+      expect(resolveTheme(scheme, { accent: name }).color).toEqual({
+        ...palette[scheme],
+        ...roles,
+      });
+  });
+});
+
+describe.each(schemes)('Android vibrant scheme in %s mode', (scheme) => {
+  const seeds = [undefined, ...presets, '#8a5a34', '#b84124', '#ffd60a', '#000000', '#ffffff'];
+
+  it.each(seeds)('keeps text and symbols legible on every surface for %s', (accent) => {
+    const theme = resolveTheme(scheme, accent === undefined ? {} : { accent }, 'android');
+    const surfaces = [
+      ...LAYERS.map((name) => theme.layer[name].fill),
+      theme.color.elevated,
+      ...TONES.filter((name) => ['canvas', 'chrome', 'bubbleBot', 'field'].includes(name)).map(
+        (name) => theme.tone[name].fill,
+      ),
+    ];
+    for (const background of surfaces) {
+      for (const role of [
+        'fg',
+        'muted',
+        'subtle',
+        'accentText',
+        'danger',
+        'warning',
+        'success',
+      ] as const)
+        expect(contrastOf(theme.color[role], background), role).toBeGreaterThanOrEqual(4.5);
+      for (const role of ['borderStrong', 'borderField', 'dangerEdge', 'warningEdge'] as const)
+        expect(contrastOf(theme.color[role], background), role).toBeGreaterThanOrEqual(3);
+    }
+    for (const name of TONES)
+      expect(contrastOf(theme.tone[name].ink, theme.tone[name].fill), name).toBeGreaterThanOrEqual(
+        4.5,
+      );
+    for (const [ink, fill] of [
+      [theme.color.onAccent, theme.color.accent],
+      [theme.color.onDanger, theme.color.danger],
+      [theme.color.onWarning, theme.color.warning],
+      [theme.color.accentText, theme.color.accentTint],
+    ] as const)
+      expect(contrastOf(ink, fill), ink + ' on ' + fill).toBeGreaterThanOrEqual(4.5);
+  });
+
+  it.each(COLOR_STYLES)('keeps every theme colour legible in the %s style', (style) => {
+    for (const themeColor of Object.keys(THEME_COLORS) as ThemeColor[])
+      for (const accent of [undefined, '#8a5a34', '#ffd60a', '#ffffff']) {
+        const theme = resolveTheme(
+          scheme,
+          { style, themeColor, ...(accent === undefined ? {} : { accent, surface: 'brand' }) },
+          'android',
+        );
+        const where = [style, themeColor, accent].join(' ');
+        for (const background of [
+          ...LAYERS.map((name) => theme.layer[name].fill),
+          theme.color.elevated,
+        ])
+          for (const role of [
+            'fg',
+            'muted',
+            'subtle',
+            'accentText',
+            'danger',
+            'warning',
+            'success',
+          ] as const)
+            expect(
+              contrastOf(theme.color[role], background),
+              where + ' ' + role,
+            ).toBeGreaterThanOrEqual(4.5);
+        for (const name of TONES)
+          expect(
+            contrastOf(theme.tone[name].ink, theme.tone[name].fill),
+            where + ' ' + name,
+          ).toBeGreaterThanOrEqual(4.5);
+        expect(contrastOf(theme.color.onAccent, theme.color.accent), where).toBeGreaterThanOrEqual(
+          4.5,
+        );
+        expect(
+          contrastOf(theme.color.accentText, theme.color.accentTint),
+          where,
+        ).toBeGreaterThanOrEqual(4.5);
+      }
+  });
+
+  it('lets a Host or Bot colour win over the theme colour', () => {
+    const host = resolveTheme(
+      scheme,
+      { themeColor: 'rose', accent: '#287454', surface: '#287454' },
+      'android',
+    );
+    expect(host.color).toEqual(resolveTheme(scheme, { accent: '#287454' }, 'android').color);
+    const bot = resolveTheme(
+      scheme,
+      { themeColor: 'rose', accent: '#8a5a34', surface: 'brand' },
+      'android',
+    );
+    expect(bot.tone.canvas).toEqual(
+      resolveTheme(scheme, { themeColor: 'rose' }, 'android').tone.canvas,
+    );
+  });
+
+  it('tints accents but not surfaces inside a Bot scope', () => {
+    const app = resolveTheme(scheme, {}, 'android');
+    const bot = resolveTheme(scheme, { accent: '#8a5a34', surface: 'brand' }, 'android');
+    expect(bot.tone.canvas).toEqual(app.tone.canvas);
+    expect(bot.tone.field).toEqual(app.tone.field);
+    expect(bot.color.fg).toBe(app.color.fg);
+    expect(bot.tone.action.fill).not.toBe(app.tone.action.fill);
+    for (const background of [bot.tone.canvas.fill, bot.tone.field.fill])
+      expect(contrastOf(bot.color.accentText, background)).toBeGreaterThanOrEqual(4.5);
+  });
+
+  it('keeps a grey seed grey and a vivid seed vivid', () => {
+    const spread = (hex: string) => {
+      const channels = [1, 3, 5].map((at) => Number.parseInt(hex.slice(at, at + 2), 16));
+      return Math.max(...channels) - Math.min(...channels);
+    };
+    expect(spread(materialScheme('#808080', scheme).primary)).toBeLessThan(6);
+    expect(spread(materialScheme('#3466db', scheme).primary)).toBeGreaterThan(70);
+  });
+
+  it('never changes iOS', () => {
+    expect(resolveTheme(scheme, {}, 'ios').color).toEqual(palette[scheme]);
+    expect(resolveTheme(scheme, { style: 'monochrome', themeColor: 'rose' }, 'ios').color).toEqual(
+      palette[scheme],
+    );
+  });
+});
+
+describe('Layers and their states', () => {
+  const accents = [
+    undefined,
+    ...presets,
+    '#d9475a',
+    '#3f8fd0',
+    '#5f9e45',
+    '#c79a2b',
+    '#ffd60a',
+    '#000000',
+  ];
+
+  it('uses the generated accent tint for a chosen row on the base', () => {
     for (const scheme of ['light', 'dark'] as const)
       expect(
         distance(resolveTheme(scheme).layer.well.chosen, palette[scheme].accentTint),
@@ -291,4 +506,25 @@ describe('message text across custom themes', () => {
       },
     );
   }
+});
+
+describe('the retired island look', () => {
+  it('has no rim, highlight or shadow tokens to bring back', () => {
+    expect(Object.keys(tokenModule)).not.toContain('island');
+  });
+});
+
+describe('accent depth', () => {
+  it('keeps the selected tab visible on its bar and readable at every depth', () => {
+    for (const scheme of ['light', 'dark'] as const)
+      for (const style of COLOR_STYLES)
+        for (const themeColor of Object.keys(THEME_COLORS) as ThemeColor[])
+          for (const depth of ACCENT_DEPTHS) {
+            const { tone } = resolveTheme(scheme, { style, themeColor, depth }, 'android');
+            const visible = { light: 1.2, medium: 1.5, deep: 3 }[depth];
+            expect(contrast(tone.emphasis.fill, tone.field.fill)).toBeGreaterThanOrEqual(visible);
+            expect(contrast(tone.emphasis.ink, tone.emphasis.fill)).toBeGreaterThanOrEqual(4.5);
+            expect(tone.header).toEqual(depth === 'deep' ? tone.selected : tone.emphasis);
+          }
+  });
 });

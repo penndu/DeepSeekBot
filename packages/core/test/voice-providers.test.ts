@@ -8,9 +8,15 @@ import { afterEach, describe, expect, it } from 'vitest';
 
 import { attachOperationalModule, mountOperationalDatabase } from '../src/database/owner.js';
 import { BOT_HARNESS_SCHEMA_PLAN } from '../src/database/schema-plan.js';
-import { chineseScript, VoiceProviders } from '../src/voice/providers.js';
+import {
+  chineseScript,
+  MAX_TTS_AUDIO_BYTES,
+  VoiceProviders,
+  wavFromPcm16,
+} from '../src/voice/providers.js';
 import { speakableText } from '../src/voice/speakable.js';
 import { createTempRoot } from './helpers.js';
+import { requestListener } from './async-listener.js';
 
 const MP3 = Buffer.concat([Buffer.from('ID3'), Buffer.alloc(64, 1)]);
 const cleanup: (() => Promise<void> | void)[] = [];
@@ -140,6 +146,137 @@ describe('TTS Provider owner', () => {
     expect(JSON.stringify(logs)).not.toContain(secret);
   });
 
+  it('tests the Xiaomi MiMo preset using chat completions and returns decoded audio', async () => {
+    const service = await fakeTts(() => ({
+      status: 200,
+      body: JSON.stringify({
+        choices: [{ message: { audio: { data: MP3.toString('base64') } } }],
+      }),
+    }));
+    const { providers } = await fixture();
+    const provider = await providers.add({
+      preset: 'xiaomi-mimo',
+      baseUrl: `${service.url}/v1`,
+      defaultVoice: '冰糖',
+      key: 'mimo-fixture-key',
+    });
+    expect(provider).toMatchObject({
+      preset: 'xiaomi-mimo',
+      wire: 'mimo',
+      model: 'mimo-v2.5-tts',
+      defaultVoice: '冰糖',
+      keySet: true,
+    });
+    const result = await providers.synthesize({ providerId: provider.id, text: '你好。' });
+    expect(result.mime).toBe('audio/mpeg');
+    expect(Buffer.from(result.audio)).toEqual(MP3);
+    expect(service.requests).toHaveLength(1);
+    expect(service.requests[0]).toMatchObject({
+      method: 'POST',
+      url: '/v1/chat/completions',
+      headers: { 'api-key': 'mimo-fixture-key' },
+      body: {
+        model: 'mimo-v2.5-tts',
+        messages: [{ role: 'assistant', content: '你好。' }],
+        audio: { format: 'mp3', voice: '冰糖' },
+      },
+    });
+    expect(await providers.test(provider.id, 'Mia')).toMatchObject({
+      ok: true,
+      mime: 'audio/mpeg',
+      bytes: MP3.length,
+    });
+    expect(service.requests[1]?.body['audio']).toMatchObject({ voice: 'Mia' });
+  });
+
+  it('transcribes a Xiaomi MiMo recording with the same ASR binding and health checks', async () => {
+    const service = await fakeTts(() => ({
+      status: 200,
+      body: JSON.stringify({ choices: [{ message: { content: ' 你好。\n请坐。 ' } }] }),
+    }));
+    const { providers } = await fixture();
+    const asr = await providers.add({
+      kind: 'asr',
+      preset: 'xiaomi-mimo',
+      baseUrl: `${service.url}/v1`,
+      key: 'mimo-fixture-key',
+      language: 'zh-CN',
+    });
+    const audio = wavFromPcm16(new Int16Array([0, 100, 0]), 16_000);
+    expect(asr).toMatchObject({ model: 'mimo-v2.5-asr', wire: 'mimo', streaming: false });
+    expect(await providers.transcribe({ providerId: asr.id, audio })).toMatchObject({
+      text: '你好。 请坐。',
+    });
+    expect(service.requests[0]).toMatchObject({
+      url: '/v1/chat/completions',
+      headers: { 'api-key': 'mimo-fixture-key' },
+      body: {
+        model: 'mimo-v2.5-asr',
+        asr_options: { language: 'zh' },
+        messages: [
+          {
+            role: 'user',
+            content: [
+              {
+                type: 'input_audio',
+                input_audio: {
+                  data: `data:audio/wav;base64,${Buffer.from(audio).toString('base64')}`,
+                },
+              },
+            ],
+          },
+        ],
+      },
+    });
+    await expect(
+      providers.transcribe({ providerId: asr.id, audio: Buffer.from('OggS') }),
+    ).rejects.toMatchObject({ code: 'invalid-input' });
+    const oversized = Buffer.alloc(7_500_001);
+    oversized.set(audio);
+    await expect(
+      providers.transcribe({ providerId: asr.id, audio: oversized }),
+    ).rejects.toMatchObject({ code: 'audio-too-large' });
+    expect(service.requests).toHaveLength(1);
+    expect(await providers.test(asr.id)).toMatchObject({ ok: true, mime: 'text/plain' });
+  });
+
+  it.each([
+    { data: 'ID3!', code: 'provider-bad-response' },
+    { data: Buffer.from('not audio').toString('base64'), code: 'provider-bad-response' },
+    { data: Buffer.alloc(MAX_TTS_AUDIO_BYTES + 1).toString('base64'), code: 'audio-too-large' },
+  ])('rejects a MiMo response with $code', async ({ data, code }) => {
+    const service = await fakeTts(() => ({
+      status: 200,
+      body: JSON.stringify({ choices: [{ message: { audio: { data } } }] }),
+    }));
+    const { providers } = await fixture();
+    const provider = await providers.add({
+      preset: 'xiaomi-mimo',
+      baseUrl: `${service.url}/v1`,
+      key: 'mimo-fixture-key',
+    });
+    expect(await providers.test(provider.id)).toMatchObject({ ok: false, code });
+  });
+
+  it('explains an upstream HTML 404 without leaking the HTML into settings', async () => {
+    const service = await fakeTts(() => ({
+      status: 404,
+      type: 'text/html',
+      body: '<html><body>openresty</body></html>',
+    }));
+    const { providers } = await fixture();
+    const provider = await providers.add({
+      preset: 'custom',
+      baseUrl: `${service.url}/v1`,
+      defaultVoice: '冰糖',
+    });
+    expect(await providers.test(provider.id)).toMatchObject({
+      ok: false,
+      code: 'provider-rejected',
+      message: 'The provider endpoint was not found: HTTP 404. Check the preset and base URL.',
+    });
+  });
+
   it('requires a key for a key-only preset', async () => {
     const { providers } = await fixture();
     await expect(providers.add({ preset: 'elevenlabs' })).rejects.toMatchObject({
@@ -259,10 +396,10 @@ describe('speakable text', () => {
 
 async function fakeAsr(respond: (form: FormData, headers: Headers) => Response) {
   const requests: { url: string; form: FormData; headers: Headers }[] = [];
-  const server: Server = createServer((request, response) => {
-    const chunks: Buffer[] = [];
-    request.on('data', (chunk: Buffer) => chunks.push(chunk));
-    request.on('end', async () => {
+  const server: Server = createServer(
+    requestListener(async (request, response) => {
+      const chunks: Buffer[] = [];
+      for await (const chunk of request) chunks.push(chunk as Buffer);
       const headers = new Headers(request.headers as Record<string, string>);
       const form = await new Request('http://x', {
         method: 'POST',
@@ -273,8 +410,8 @@ async function fakeAsr(respond: (form: FormData, headers: Headers) => Response) 
       const answer = respond(form, headers);
       response.writeHead(answer.status, { 'Content-Type': 'application/json' });
       response.end(Buffer.from(await answer.arrayBuffer()));
-    });
-  });
+    }),
+  );
   await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
   cleanup.push(() => new Promise<void>((resolve) => server.close(() => resolve())));
   const { port } = server.address() as AddressInfo;

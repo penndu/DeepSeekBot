@@ -1,20 +1,18 @@
 import { useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router';
 import { useCallback, useRef, useState } from 'react';
-import { Linking, ScrollView } from 'react-native';
+import { Linking } from 'react-native';
 
 import { cloudAvailable } from '../../src/cloud/available';
-import { pairingLinkMode } from '../../src/host/pairing';
+import { pairingLinkMode } from '@botharness/host-client/pairing';
 import { SHEET_GROUP } from '../../src/ui/chat/sheet';
-import { useDesignTheme } from '../../src/ui/design/theme';
-import { space } from '../../src/ui/design/tokens';
 import { Button } from '../../src/ui/primitives/button';
 import { SettingsRow, SettingsSection } from '../../src/ui/primitives/settings-row';
 import { Text } from '../../src/ui/primitives/text';
+import { PairScanner } from '../../src/ui/shell/pair-scanner';
 import { useStrings } from '../../src/ui/strings';
 
 export default function PairChoiceScreen() {
   const t = useStrings();
-  const theme = useDesignTheme();
   const router = useRouter();
   const [linkError, setLinkError] = useState(false);
   const params = useLocalSearchParams<{ p?: string; account?: string }>();
@@ -41,25 +39,8 @@ export default function PairChoiceScreen() {
   );
 
   return (
-    <ScrollView
-      style={{ flex: 1, backgroundColor: theme.overlay.fill }}
-      contentContainerStyle={{ padding: space.x5, gap: space.x4 }}
-    >
-      <SettingsSection on={SHEET_GROUP} footer={t.pairChoice.needs}>
-        <SettingsRow
-          testID="pair-choice-lan"
-          on={SHEET_GROUP}
-          title={t.pairChoice.lan}
-          detail={t.pairChoice.lanDetail}
-          icon="lan"
-          disclosure
-          onPress={() =>
-            router.push({
-              pathname: '/pair/tailscale',
-              params: { mode: 'lan' },
-            })
-          }
-        />
+    <PairScanner steps={t.pairChoice.connectPath}>
+      <SettingsSection on={SHEET_GROUP}>
         <SettingsRow
           testID="pair-choice-account"
           on={SHEET_GROUP}
@@ -70,24 +51,17 @@ export default function PairChoiceScreen() {
           onPress={() => router.push('/pair/account')}
         />
         <SettingsRow
-          testID="pair-choice-tailscale"
+          testID="pair-guide-open"
           on={SHEET_GROUP}
-          title={t.pairChoice.tailscale}
-          detail={t.pairChoice.tailscaleDetail}
-          icon="encrypted"
-          disclosure
-          onPress={() => router.push('/pair/tailscale')}
+          title={t.pairGuide.open}
+          detail={t.pairChoice.needs}
+          icon="open"
+          onPress={() => {
+            setLinkError(false);
+            void Linking.openURL(t.pairGuide.url).catch(() => setLinkError(true));
+          }}
         />
       </SettingsSection>
-      <Button
-        testID="pair-guide-open"
-        label={t.pairGuide.open}
-        variant="text"
-        onPress={() => {
-          setLinkError(false);
-          void Linking.openURL(t.pairGuide.url).catch(() => setLinkError(true));
-        }}
-      />
       {linkError ? (
         <Text accessibilityRole="alert" tone="danger">
           {t.pairGuide.linkError}
@@ -100,6 +74,6 @@ export default function PairChoiceScreen() {
           onPress={() => router.dismissTo('/cloud-services')}
         />
       )}
-    </ScrollView>
+    </PairScanner>
   );
 }

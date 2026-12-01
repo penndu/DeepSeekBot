@@ -15,9 +15,25 @@ import {
   BOT_MODE_SEND_KEY_FIELD,
   BOT_MODE_AUTO_COLLAPSE_MESSAGES_FIELD,
   BOT_MODE_SHOW_DELIVERY_RECEIPTS_FIELD,
+  BOT_MODE_SHOW_DM_AVATAR_FIELD,
+  BOT_MODE_SHOW_OWN_AVATAR_FIELD,
   BOT_MODE_STREAM_REPLIES_FIELD,
+  BOT_MODE_SESSION_COLLAPSE_FIELD,
+  BOT_MODE_SESSION_DETAIL_LEVEL_FIELD,
+  BOT_MODE_SESSION_FOLDED_REPLIES_FIELD,
+  DEFAULT_SESSION_COLLAPSE,
+  DEFAULT_SESSION_DETAIL_LEVEL,
+  DEFAULT_SESSION_FOLDED_REPLIES,
+  isSessionCollapseMode,
+  isSessionDetailLevel,
+  isSessionFoldedReplies,
+  type SessionCollapseMode,
+  type SessionDetailLevel,
+  type SessionFoldedReplies,
   BOT_MODE_SORT_FIELD,
   BOT_MODE_SORT_MODES_FIELD,
+  BOT_MODE_SETTINGS_PINS_FIELD,
+  DEFAULT_SETTINGS_PINS,
   BOT_MODE_SHOW_APPROVAL_REVIEW_SESSIONS_FIELD,
   BOT_MODE_SHOW_BOT_SESSIONS_FIELD,
   DEFAULT_BOT_MODE_ICON,
@@ -35,7 +51,7 @@ import {
   type BotModeMotionPreference,
   type BotModeSendKey,
   type BotModeSortMode,
-} from '../bot-mode-settings.js';
+} from '@botharness/host-client/shared/bot-mode-settings';
 import {
   resolveEffectiveMotion,
   type EffectiveMotion,
@@ -47,6 +63,13 @@ import {
   type ConfigStorage,
   type LegacySortPreference,
 } from './roster-config.js';
+import { reportFailure } from './diagnostic-log.js';
+import {
+  DEVICE_PREFERENCES_KEY,
+  DevicePreferences,
+  type DevicePreferenceField,
+  type DevicePreferenceValues,
+} from './device-preferences.js';
 
 export type BotModePathOp =
   | { op: 'set'; path: string[]; value: string }
@@ -79,10 +102,16 @@ export interface BotModePrefsSnapshot {
   sendKey: BotModeSendKey;
   autoCollapseMessages: boolean;
   showDeliveryReceipts: boolean;
+  showDmAvatar: boolean;
+  showOwnAvatar: boolean;
   streamReplies: boolean;
+  sessionDetailLevel: SessionDetailLevel;
+  sessionCollapse: SessionCollapseMode;
+  sessionFoldedReplies: SessionFoldedReplies;
   effectiveMotion: EffectiveMotion;
   sortMode: BotModeSortMode;
   sortModes: Record<string, BotModeSortMode>;
+  settingsPins?: readonly string[];
   mode: 'host' | 'memory';
   status: 'loading' | 'ready' | 'unavailable';
 }
@@ -107,19 +136,61 @@ export interface BotModePrefsFace {
   setSendKey: (sendKey: BotModeSendKey) => void;
   setAutoCollapseMessages: (enabled: boolean) => void;
   setShowDeliveryReceipts: (enabled: boolean) => void;
+  setShowDmAvatar: (enabled: boolean) => void;
+  setShowOwnAvatar: (enabled: boolean) => void;
   setStreamReplies: (enabled: boolean) => void;
+  setSessionDetailLevel: (level: SessionDetailLevel) => void;
+  setSessionCollapse: (mode: SessionCollapseMode) => void;
+  setSessionFoldedReplies: (mode: SessionFoldedReplies) => void;
   setDeveloperMode: (enabled: boolean) => void;
   setShowBotSessions: (enabled: boolean) => void;
   setShowApprovalReviewSessions: (enabled: boolean) => void;
   setAutoAcceptGroupInvites: (enabled: boolean) => void;
   setSortMode: (mode: BotModeSortMode) => void;
   setSectionSortMode: (sectionId: string, mode: BotModeSortMode | undefined) => void;
+  setSettingsPins: (pins: readonly string[]) => void;
+}
+
+export type DevicePreferencesFace = Pick<
+  BotModePrefsFace,
+  | 'hooks'
+  | 'setMotionPreference'
+  | 'setBotIcon'
+  | 'setSendKey'
+  | 'setAutoCollapseMessages'
+  | 'setShowDeliveryReceipts'
+  | 'setShowDmAvatar'
+  | 'setShowOwnAvatar'
+  | 'setStreamReplies'
+  | 'setSessionDetailLevel'
+  | 'setSessionCollapse'
+  | 'setSessionFoldedReplies'
+>;
+
+export function devicePreferencesFace(prefs: BotModePrefs): DevicePreferencesFace {
+  return {
+    hooks: { botModePrefs: prefs.source },
+    setMotionPreference: (preference) => prefs.setMotionPreference(preference),
+    setBotIcon: (icon) => prefs.setBotIcon(icon),
+    setSendKey: (sendKey) => prefs.setSendKey(sendKey),
+    setAutoCollapseMessages: (enabled) => prefs.setAutoCollapseMessages(enabled),
+    setShowDeliveryReceipts: (enabled) => prefs.setShowDeliveryReceipts(enabled),
+    setShowDmAvatar: (enabled) => prefs.setShowDmAvatar(enabled),
+    setShowOwnAvatar: (enabled) => prefs.setShowOwnAvatar(enabled),
+    setStreamReplies: (enabled) => prefs.setStreamReplies(enabled),
+    setSessionDetailLevel: (level) => prefs.setSessionDetailLevel(level),
+    setSessionCollapse: (mode) => prefs.setSessionCollapse(mode),
+    setSessionFoldedReplies: (mode) => prefs.setSessionFoldedReplies(mode),
+  };
 }
 
 export function botModePrefsFace(prefs: BotModePrefs): BotModePrefsFace {
   return {
     setAssignmentConcurrencyLimit: (limit) => prefs.setAssignmentConcurrencyLimit(limit),
     setBotHopLimit: (limit) => prefs.setBotHopLimit(limit),
+    setSettingsPins: (pins) => {
+      prefs.setSettingsPins(pins);
+    },
     hooks: { botModePrefs: prefs.source },
     setAutoAcceptGroupInvites: (enabled) => prefs.setAutoAcceptGroupInvites(enabled),
     setMotionPreference: (preference) => {
@@ -133,7 +204,12 @@ export function botModePrefsFace(prefs: BotModePrefs): BotModePrefsFace {
     },
     setAutoCollapseMessages: (enabled) => prefs.setAutoCollapseMessages(enabled),
     setShowDeliveryReceipts: (enabled) => prefs.setShowDeliveryReceipts(enabled),
+    setShowDmAvatar: (enabled) => prefs.setShowDmAvatar(enabled),
+    setShowOwnAvatar: (enabled) => prefs.setShowOwnAvatar(enabled),
     setStreamReplies: (enabled) => prefs.setStreamReplies(enabled),
+    setSessionDetailLevel: (level) => prefs.setSessionDetailLevel(level),
+    setSessionCollapse: (mode) => prefs.setSessionCollapse(mode),
+    setSessionFoldedReplies: (mode) => prefs.setSessionFoldedReplies(mode),
     setDeveloperMode: (enabled) => {
       prefs.setDeveloperMode(enabled);
     },
@@ -187,6 +263,20 @@ export class BotModePrefs {
   readonly source: SnapshotStore<BotModePrefsSnapshot>;
 
   private readonly storage: ConfigStorage | undefined;
+  private readonly stored: DevicePreferences;
+  readonly pins = {
+    getSnapshot: (): readonly string[] =>
+      this.source.getSnapshot().settingsPins ?? DEFAULT_SETTINGS_PINS,
+    subscribe: (listener: () => void): (() => void) => this.source.subscribe(listener),
+    set: (pins: readonly string[]): void => this.setSettingsPins(pins),
+  };
+  readonly device = {
+    read: (): DevicePreferenceValues => this.stored.read(this.host?.getSnapshot().value),
+    write: (patch: Partial<DevicePreferenceValues>): void => {
+      this.stored.write(patch);
+      this.publishDevice();
+    },
+  };
   private host: BotModeScope | undefined;
   private detachHost: (() => void) | undefined;
   private detachSystemMotion: (() => void) | undefined;
@@ -195,20 +285,17 @@ export class BotModePrefs {
 
   constructor(storage?: ConfigStorage | undefined) {
     this.storage = storage;
+    this.stored = new DevicePreferences(storage);
+    const device = this.stored.read();
     this.source = createSnapshotStore<BotModePrefsSnapshot>({
+      ...device,
+      effectiveMotion: resolveEffectiveMotion(device.motionPreference, this.systemReduced),
       assignmentConcurrencyLimit: DEFAULT_ASSIGNMENT_CONCURRENCY_LIMIT,
       botHopLimit: DEFAULT_BOT_HOP_LIMIT,
       autoAcceptGroupInvites: DEFAULT_BOT_MODE_GROUP_AUTO_ACCEPT,
-      motionPreference: DEFAULT_BOT_MODE_MOTION,
-      botIcon: DEFAULT_BOT_MODE_ICON,
-      sendKey: DEFAULT_BOT_MODE_SEND_KEY,
-      autoCollapseMessages: false,
-      showDeliveryReceipts: false,
-      streamReplies: false,
       developerMode: DEFAULT_BOT_MODE_DEVELOPER,
       showBotSessions: DEFAULT_BOT_MODE_SHOW_BOT_SESSIONS,
       showApprovalReviewSessions: DEFAULT_BOT_MODE_SHOW_APPROVAL_REVIEW_SESSIONS,
-      effectiveMotion: resolveEffectiveMotion(DEFAULT_BOT_MODE_MOTION, this.systemReduced),
       sortMode: DEFAULT_BOT_MODE_SORT,
       sortModes: {},
       mode: 'memory',
@@ -258,58 +345,76 @@ export class BotModePrefs {
     this.detachSystemMotion = undefined;
   }
 
-  setMotionPreference(preference: BotModeMotionPreference): void {
-    if (this.source.getSnapshot().motionPreference === preference) return;
-    this.source.update((draft) => {
-      draft.motionPreference = preference;
-      draft.effectiveMotion = resolveEffectiveMotion(preference, this.systemReduced);
-    });
-    if (this.host !== undefined) {
-      this.persist(this.host.set(BOT_MODE_MOTION_FIELD, preference));
-    }
+  setMotionPreference(value: BotModeMotionPreference): void {
+    this.setDevice('motionPreference', value);
   }
 
-  setBotIcon(icon: BotModeIcon): void {
-    if (this.source.getSnapshot().botIcon === icon) return;
-    this.source.update((draft) => {
-      draft.botIcon = icon;
-    });
-    if (this.host !== undefined) this.persist(this.host.set(BOT_MODE_ICON_FIELD, icon));
+  setBotIcon(value: BotModeIcon): void {
+    this.setDevice('botIcon', value);
   }
 
-  setSendKey(sendKey: BotModeSendKey): void {
-    if (this.source.getSnapshot().sendKey === sendKey) return;
-    this.source.update((draft) => {
-      draft.sendKey = sendKey;
-    });
-    if (this.host !== undefined) this.persist(this.host.set(BOT_MODE_SEND_KEY_FIELD, sendKey));
+  setSendKey(value: BotModeSendKey): void {
+    this.setDevice('sendKey', value);
   }
 
-  setAutoCollapseMessages(enabled: boolean): void {
-    if (this.source.getSnapshot().autoCollapseMessages === enabled) return;
-    this.source.update((draft) => {
-      draft.autoCollapseMessages = enabled;
-    });
-    if (this.host !== undefined)
-      this.persist(this.host.set(BOT_MODE_AUTO_COLLAPSE_MESSAGES_FIELD, enabled));
+  setAutoCollapseMessages(value: boolean): void {
+    this.setDevice('autoCollapseMessages', value);
   }
 
-  setShowDeliveryReceipts(enabled: boolean): void {
-    if (this.source.getSnapshot().showDeliveryReceipts === enabled) return;
-    this.source.update((draft) => {
-      draft.showDeliveryReceipts = enabled;
-    });
-    if (this.host !== undefined)
-      this.persist(this.host.set(BOT_MODE_SHOW_DELIVERY_RECEIPTS_FIELD, enabled));
+  setShowDeliveryReceipts(value: boolean): void {
+    this.setDevice('showDeliveryReceipts', value);
   }
 
-  setStreamReplies(enabled: boolean): void {
-    if (this.source.getSnapshot().streamReplies === enabled) return;
+  setShowDmAvatar(value: boolean): void {
+    this.setDevice('showDmAvatar', value);
+  }
+
+  setShowOwnAvatar(value: boolean): void {
+    this.setDevice('showOwnAvatar', value);
+  }
+
+  setStreamReplies(value: boolean): void {
+    this.setDevice('streamReplies', value);
+  }
+
+  setSessionDetailLevel(value: SessionDetailLevel): void {
+    this.setDevice('sessionDetailLevel', value);
+  }
+
+  setSessionCollapse(value: SessionCollapseMode): void {
+    this.setDevice('sessionCollapse', value);
+  }
+
+  setSessionFoldedReplies(value: SessionFoldedReplies): void {
+    this.setDevice('sessionFoldedReplies', value);
+  }
+
+  watchDevice(target: Pick<Window, 'addEventListener' | 'removeEventListener'>): () => void {
+    const changed = (event: StorageEvent): void => {
+      if (event.key !== null && event.key !== DEVICE_PREFERENCES_KEY) return;
+      this.stored.reload();
+      this.publishDevice();
+    };
+    target.addEventListener('storage', changed);
+    return () => target.removeEventListener('storage', changed);
+  }
+
+  private setDevice<Field extends DevicePreferenceField>(
+    field: Field,
+    value: DevicePreferenceValues[Field],
+  ): void {
+    if (this.source.getSnapshot()[field] === value) return;
+    this.device.write({ [field]: value });
+  }
+
+  private publishDevice(): void {
+    const values = this.device.read();
     this.source.update((draft) => {
-      draft.streamReplies = enabled;
+      Object.assign(draft, values, {
+        settingsPins: [...values.settingsPins],
+        effectiveMotion: resolveEffectiveMotion(values.motionPreference, this.systemReduced),
+      });
     });
-    if (this.host !== undefined)
-      this.persist(this.host.set(BOT_MODE_STREAM_REPLIES_FIELD, enabled));
   }
 
   async setAssignmentConcurrencyLimit(limit: number): Promise<boolean> {
@@ -349,7 +454,11 @@ export class BotModePrefs {
       })
       .catch((error: unknown) => {
         this.sync();
-        console.warn('botharness: failed to persist Group invitation policy', error);
+        reportFailure(
+          'failed-to-persist-group-invitation-policy',
+          'failed to persist Group invitation policy',
+          error,
+        );
       });
   }
 
@@ -401,6 +510,12 @@ export class BotModePrefs {
     this.persist(this.host.mutate([op]));
   }
 
+  setSettingsPins(pins: readonly string[]): void {
+    const next = [...new Set(pins)];
+    if (samePins(this.source.getSnapshot().settingsPins ?? DEFAULT_SETTINGS_PINS, next)) return;
+    this.device.write({ settingsPins: next });
+  }
+
   async remapSectionSortModes(mapping: ReadonlyMap<string, string>): Promise<boolean> {
     const host = this.host;
     const snapshot = this.source.getSnapshot();
@@ -434,7 +549,11 @@ export class BotModePrefs {
       this.source.update((draft) => {
         draft.sortModes = snapshot.sortModes;
       });
-      console.warn('botharness: failed to remap the BOT-mode sort modes', error);
+      reportFailure(
+        'failed-to-remap-the-bot-mode-sort-modes',
+        'failed to remap the BOT-mode sort modes',
+        error,
+      );
       return false;
     }
   }
@@ -444,21 +563,13 @@ export class BotModePrefs {
     if (host === undefined) return;
     const scope = host.getSnapshot();
     const section = scope.value;
+    if (scope.status === 'ready' && section !== undefined) this.stored.adopt(section);
     this.source.update((draft) => {
       draft.status = scope.status;
       draft.mode = scope.mode;
       if (section !== undefined) {
-        const motionPreference = isBotModeMotionPreference(section.motionPreference)
-          ? section.motionPreference
-          : DEFAULT_BOT_MODE_MOTION;
-        draft.motionPreference = motionPreference;
-        draft.effectiveMotion = resolveEffectiveMotion(motionPreference, this.systemReduced);
         draft.sortMode = section.sortMode;
         draft.sortModes = { ...section.sortModes };
-        draft.botIcon = isBotModeIcon(section.botIcon) ? section.botIcon : DEFAULT_BOT_MODE_ICON;
-        draft.sendKey = isBotModeSendKey(section.sendKey)
-          ? section.sendKey
-          : DEFAULT_BOT_MODE_SEND_KEY;
         draft.assignmentConcurrencyLimit = isAssignmentConcurrencyLimit(
           section.assignmentConcurrencyLimit,
         )
@@ -468,14 +579,12 @@ export class BotModePrefs {
           ? section.botHopLimit
           : DEFAULT_BOT_HOP_LIMIT;
         draft.developerMode = section.developerMode === true;
-        draft.autoCollapseMessages = section.autoCollapseMessages === true;
-        draft.showDeliveryReceipts = section.showDeliveryReceipts === true;
-        draft.streamReplies = section.streamReplies === true;
         draft.showBotSessions = section.showBotSessions !== false;
         draft.showApprovalReviewSessions = section.showApprovalReviewSessions === true;
         draft.autoAcceptGroupInvites = section.autoAcceptGroupInvites !== false;
       }
     });
+    this.publishDevice();
     this.migrate(scope);
   }
 
@@ -516,9 +625,17 @@ export class BotModePrefs {
         if (saved === false) this.sync();
       },
       (error: unknown) => {
-        console.warn('botharness: failed to persist the BOT-mode preference', error);
+        reportFailure(
+          'failed-to-persist-the-bot-mode-preference',
+          'failed to persist the BOT-mode preference',
+          error,
+        );
         this.sync();
       },
     );
   }
+}
+
+function samePins(current: readonly string[], next: readonly string[]): boolean {
+  return next.length === current.length && next.every((id, index) => current[index] === id);
 }

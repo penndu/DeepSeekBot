@@ -1,8 +1,5 @@
-import {
-  clearMaterialAdjustments,
-  validMaterials,
-  type AppearanceMaterialOverrides,
-} from './appearance-materials.js';
+import { createBrowserUuid } from '@botharness/host-protocol/browser-uuid';
+import { validMaterials, type AppearanceMaterialOverrides } from './appearance-materials.js';
 import {
   applyPanelPatch,
   validPanelOverrides,
@@ -11,16 +8,14 @@ import {
   type AppearanceTarget,
   type AppearancePanelPatch,
 } from './appearance-panels.js';
+import { TOBS_ACCENTS, TOBS_STYLES } from './ds/tobs-tokens.generated.js';
 export const APPEARANCE_KEY = 'botharness:appearance:v1';
+export type AppearanceStyle = keyof typeof TOBS_STYLES;
+export const APPEARANCE_STYLES = Object.keys(TOBS_STYLES) as AppearanceStyle[];
 export type AppearanceMode = 'light' | 'dark';
 export type AppearancePreference = AppearanceMode | 'system';
-export type AppearancePreset = 'classic-blue' | 'mist-purple' | 'forest-green' | 'warm-amber';
-export const APPEARANCE_PRIMARY = {
-  'classic-blue': { light: '#4176e6', dark: '#7aaaff' },
-  'mist-purple': { light: '#7957c9', dark: '#b19af0' },
-  'forest-green': { light: '#287454', dark: '#7cc7a0' },
-  'warm-amber': { light: '#94600d', dark: '#e6b75c' },
-} as const;
+export type AppearancePreset = keyof typeof TOBS_ACCENTS;
+export const APPEARANCE_PRIMARY = TOBS_ACCENTS;
 export interface AppearanceModeConfig extends Record<string, unknown> {
   preset: AppearancePreset;
   primary?: string;
@@ -31,6 +26,7 @@ export interface AppearanceConfig extends Record<string, unknown> {
   version: 1;
   revision: string;
   preference: AppearancePreference;
+  style?: AppearanceStyle;
   modes: Record<AppearanceMode, AppearanceModeConfig>;
 }
 export interface AppearanceSnapshot {
@@ -53,10 +49,9 @@ export function object(value: unknown): Record<string, unknown> {
     : {};
 }
 const preset = (value: unknown): value is AppearancePreset =>
-  value === 'classic-blue' ||
-  value === 'mist-purple' ||
-  value === 'forest-green' ||
-  value === 'warm-amber';
+  typeof value === 'string' && Object.hasOwn(APPEARANCE_PRIMARY, value);
+const styleName = (value: unknown): value is AppearanceStyle =>
+  typeof value === 'string' && Object.hasOwn(TOBS_STYLES, value);
 const preference = (value: unknown): value is AppearancePreference =>
   value === 'system' || value === 'light' || value === 'dark';
 export function parseAppearance(raw: string | null): AppearanceConfig {
@@ -76,7 +71,12 @@ export function parseAppearance(raw: string | null): AppearanceConfig {
   } catch {
     throw new AppearanceError('appearance-storage-invalid');
   }
-  if (v.version !== 1 || !preference(v.preference) || typeof v.revision !== 'string')
+  if (
+    v.version !== 1 ||
+    !preference(v.preference) ||
+    typeof v.revision !== 'string' ||
+    (v.style !== undefined && !styleName(v.style))
+  )
     throw new AppearanceError('appearance-storage-invalid');
   const modes = object(v.modes);
   for (const mode of ['light', 'dark'] as const) {
@@ -94,6 +94,7 @@ export function parseAppearance(raw: string | null): AppearanceConfig {
 }
 export interface AppearancePatch {
   preference?: AppearancePreference;
+  style?: AppearanceStyle;
   mode?: AppearanceMode;
   preset?: AppearancePreset;
   primary?: string;
@@ -107,15 +108,23 @@ export function parseAppearancePatch(value: unknown): AppearancePatch {
     !Object.keys(v).length ||
     Object.keys(v).some(
       (k) =>
-        !['preference', 'mode', 'preset', 'primary', 'materials', 'panel', 'clearPanels'].includes(
-          k,
-        ),
+        ![
+          'preference',
+          'style',
+          'mode',
+          'preset',
+          'primary',
+          'materials',
+          'panel',
+          'clearPanels',
+        ].includes(k),
     ) ||
     (v.clearPanels !== undefined &&
       (v.clearPanels !== true ||
         v.mode === undefined ||
         Object.keys(v).some((k) => k !== 'mode' && k !== 'clearPanels'))) ||
     (v.preference !== undefined && !preference(v.preference)) ||
+    (v.style !== undefined && (!styleName(v.style) || v.panel !== undefined)) ||
     (v.mode !== undefined && v.mode !== 'light' && v.mode !== 'dark') ||
     (v.preset !== undefined && !preset(v.preset)) ||
     (v.panel !== undefined &&
@@ -161,7 +170,7 @@ export class Appearance {
   constructor(
     private storage: AppearanceStorage | undefined,
     private system: () => AppearanceMode,
-    private revision: () => string = () => crypto.randomUUID(),
+    private revision: () => string = () => createBrowserUuid(),
   ) {
     this.#snapshot = { config: parseAppearance(null), mode: system() };
     this.refresh();
@@ -231,6 +240,7 @@ export class Appearance {
       const next = structuredClone(current);
       next.revision = this.revision();
       if (patch.preference !== undefined) next.preference = patch.preference;
+      if (patch.style !== undefined) next.style = patch.style;
       if (patch.mode !== undefined) {
         const mode = next.modes[patch.mode];
         if (patch.clearPanels) delete mode.panels;
@@ -238,7 +248,6 @@ export class Appearance {
         if (patch.preset !== undefined) {
           mode.preset = patch.preset;
           delete mode.primary;
-          clearMaterialAdjustments(mode);
         }
         if (patch.primary !== undefined) mode.primary = patch.primary.toLowerCase();
         if (patch.materials !== undefined) {

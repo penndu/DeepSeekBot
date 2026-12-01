@@ -17,6 +17,7 @@ export async function authorizeGroupMembers({
   slugs,
   previous = [],
   deadline = (operation) => operation,
+  errorText = errorMessage,
   onResult,
 }: {
   actions: Pick<BridgeActions, 'authorizeGroupWorkspacePath' | 'readGroupWorkspaceGrant'>;
@@ -25,6 +26,7 @@ export async function authorizeGroupMembers({
   slugs: readonly string[];
   previous?: readonly GroupGrantResult[];
   deadline?: <Value>(operation: Promise<Value>) => Promise<Value>;
+  errorText?: (cause: unknown) => string;
   onResult(result: GroupGrantResult): void;
 }): Promise<void> {
   for (const slug of new Set(slugs)) {
@@ -48,7 +50,7 @@ export async function authorizeGroupMembers({
               ? {
                   slug,
                   status: cause instanceof BridgeCallError ? 'failed' : 'unknown',
-                  error: errorMessage(cause),
+                  error: errorText(cause),
                 }
               : { slug, status: 'confirmed', grant: readback };
         }
@@ -57,10 +59,10 @@ export async function authorizeGroupMembers({
       result = {
         slug,
         status: cause instanceof BridgeCallError ? 'failed' : 'unknown',
-        error: errorMessage(cause),
+        error: errorText(cause),
       };
     }
-    publishWorkspaceGrantChange(slug);
+    publishWorkspaceGrantChange(slug, actions);
     onResult(result);
   }
 }

@@ -23,11 +23,18 @@ type NativeProps = {
 };
 
 vi.mock('react-native', () => import('./react-native-shim'));
-vi.mock('react-native-svg', () => ({ default: () => null, Path: () => null }));
+vi.mock('react-native-svg', () => ({
+  default: ({ width }: { width?: number }) => <svg data-size={width} />,
+  Path: () => null,
+}));
 vi.mock('expo-symbols', () => ({ SymbolView: () => <i data-rn-symbol /> }));
 vi.mock(
   '../src/ui/primitives/settings-form-row',
   () => import('../src/ui/primitives/settings-form-row.ios'),
+);
+vi.mock(
+  '../src/ui/primitives/settings-form',
+  () => import('../src/ui/primitives/settings-form.ios'),
 );
 vi.mock('@expo/ui/swift-ui/modifiers', () =>
   Object.fromEntries(
@@ -39,6 +46,7 @@ vi.mock('@expo/ui/swift-ui/modifiers', () =>
       'bold',
       'buttonStyle',
       'disabled',
+      'dynamicTypeSize',
       'font',
       'foregroundStyle',
       'frame',
@@ -83,6 +91,7 @@ vi.mock('@expo/ui/swift-ui', () => {
         data-native="vstack"
         data-combine={find(props, 'accessibilityElement') === 'combine' ? 'true' : undefined}
         data-insets={JSON.stringify(find(props, 'listRowInsets') ?? null)}
+        data-row-background={JSON.stringify(find(props, 'listRowBackground') ?? null)}
         {...a11y(props)}
       >
         {props.children}
@@ -99,7 +108,13 @@ vi.mock('@expo/ui/swift-ui', () => {
         <option value={value}>{props.children}</option>
       );
     },
-    Image: (props: NativeProps) => <i data-symbol={props.systemName} />,
+    Image: (props: NativeProps) => (
+      <i
+        data-symbol={props.systemName}
+        data-dynamic-type={JSON.stringify(find(props, 'dynamicTypeSize'))}
+        data-frame={JSON.stringify(find(props, 'frame'))}
+      />
+    ),
     Label: (props: NativeProps) => (
       <span data-native="label" data-system-image={props.systemImage}>
         {props.icon}
@@ -141,6 +156,8 @@ vi.mock('@expo/ui/swift-ui', () => {
       <div
         data-native="picker"
         data-testid={props.testID}
+        data-element={JSON.stringify(find(props, 'accessibilityElement') ?? null)}
+        {...a11y(props)}
         data-style={JSON.stringify(find(props, 'pickerStyle'))}
         data-tint={JSON.stringify(find(props, 'tint') ?? null)}
       >
@@ -157,10 +174,14 @@ vi.mock('@expo/ui/swift-ui', () => {
   };
 });
 
+import { Dimensions } from 'react-native';
+
 import { DesignThemeProvider } from '../src/ui/design/theme';
 import { LoadingIndicator } from '../src/ui/primitives/loading-indicator';
 import { PreferenceRow } from '../src/ui/primitives/preference-row.ios';
 import { RowIcon } from '../src/ui/primitives/row-icon';
+import { CardField } from '../src/ui/primitives/card-field';
+import { GroupFill } from '../src/ui/primitives/group-fill';
 import { SettingsForm, SettingsFormItem } from '../src/ui/primitives/settings-form.ios';
 import { SettingsRow, SettingsSection } from '../src/ui/primitives/settings-row';
 import { Text } from '../src/ui/primitives/text';
@@ -169,8 +190,12 @@ import { CheckIcon } from '../src/ui/shell/icons';
 
 Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
 
-let unmount: (() => void) | undefined;
-afterEach(() => act(() => unmount?.()));
+const unmounts: (() => void)[] = [];
+afterEach(() =>
+  act(() => {
+    for (const unmountRoot of unmounts.splice(0)) unmountRoot();
+  }),
+);
 
 async function render(node: ReactNode) {
   const host = document.createElement('div');
@@ -178,7 +203,7 @@ async function render(node: ReactNode) {
   await act(async () =>
     root.render(<DesignThemeProvider appearance={{ scheme: 'light' }}>{node}</DesignThemeProvider>),
   );
-  unmount = () => root.unmount();
+  unmounts.push(() => root.unmount());
   return host;
 }
 
@@ -224,6 +249,34 @@ it('pushes through the caller with an SF Symbol label and the system chevron', a
   expect(JSON.parse(button.getAttribute('data-tint')!)).toMatch(/^#/);
   await act(async () => button.click());
   expect(open).toHaveBeenCalledOnce();
+});
+
+it('keeps a wrapped detail in the text column beside the symbol at accessibility sizes', async () => {
+  vi.spyOn(Dimensions, 'get').mockReturnValue({ width: 390, height: 844, scale: 3, fontScale: 2 });
+  const host = await render(
+    <SettingsForm>
+      <SettingsSection>
+        <SettingsRow
+          title="Storage"
+          detail="Space used on this computer"
+          leading={<RowIcon name="notifications" />}
+          disclosure
+          testID="settings-storage"
+          onPress={() => {}}
+        />
+      </SettingsSection>
+    </SettingsForm>,
+  );
+  vi.restoreAllMocks();
+  const button = host.querySelector('[data-testid="settings-storage"]')!;
+  expect(button.querySelector('[data-native="label"]')).toBeNull();
+  const symbol = button.querySelector('[data-symbol="bell"]')!;
+  expect(symbol.hasAttribute('data-dynamic-type')).toBe(false);
+  expect(symbol.getAttribute('data-frame')).toBe('{"minWidth":50}');
+  const column = symbol.nextElementSibling!;
+  expect(symbol.parentElement!.getAttribute('data-native')).toBe('hstack');
+  expect(column.getAttribute('data-native')).toBe('vstack');
+  expect(column.textContent).toBe('StorageSpace used on this computer');
 });
 
 it('turns a trailing Toggle into a native SwiftUI toggle with the row as its label', async () => {
@@ -334,6 +387,58 @@ it('hosts React Native items and images without nesting native rows inside them'
   expect(button.querySelector('[data-native="rn-host"] img')).not.toBeNull();
 });
 
+it('stacks a hosted leading tile above the text only at accessibility sizes', async () => {
+  const tile = async (fontScale: number) => {
+    vi.spyOn(Dimensions, 'get').mockReturnValue({ width: 390, height: 844, scale: 3, fontScale });
+    const host = await render(
+      <SettingsForm>
+        <SettingsSection>
+          <SettingsRow
+            title="Studio Mac with a long name"
+            detail="Online"
+            leading={<img alt="" />}
+            testID="host-row"
+            onPress={() => undefined}
+          />
+        </SettingsSection>
+      </SettingsForm>,
+    );
+    vi.restoreAllMocks();
+    return host
+      .querySelector('[data-testid="host-row"] [data-native="rn-host"]')!
+      .parentElement!.getAttribute('data-native');
+  };
+  expect(await tile(1.353)).toBe('hstack');
+  expect(await tile(2)).toBe('vstack');
+});
+
+it('stacks a React Native row icon above its text and grows the chevron at accessibility sizes', async () => {
+  const row = async (fontScale: number) => {
+    vi.spyOn(Dimensions, 'get').mockReturnValue({ width: 390, height: 844, scale: 3, fontScale });
+    const host = await render(
+      <SettingsRow
+        title="Default"
+        detail="Main: V4.1 Flash"
+        leading={<img alt="" />}
+        control={{ kind: 'chevron' }}
+        testID="preset-row"
+        onPress={() => undefined}
+      />,
+    );
+    vi.restoreAllMocks();
+    const button = host.querySelector('[data-testid="preset-row"]')!;
+    const chevron = Number(button.querySelector('svg')!.getAttribute('data-size'));
+    return { button, tile: button.querySelector('img')!, chevron };
+  };
+  const regular = await row(1.353);
+  expect(regular.tile.parentElement).toBe(regular.button);
+  expect(regular.chevron).toBeCloseTo(22 * 1.353);
+  const large = await row(2);
+  expect(large.chevron).toBe(44);
+  expect(large.tile.parentElement).not.toBe(large.button);
+  expect(large.tile.parentElement!.textContent).toContain('Main: V4.1 Flash');
+});
+
 it('renders a preference as a native menu picker inside a form', async () => {
   const change = vi.fn();
   const host = await render(
@@ -357,6 +462,10 @@ it('renders a preference as a native menu picker inside a form', async () => {
   expect(JSON.parse(picker.getAttribute('data-style')!)).toBe('menu');
   expect(JSON.parse(picker.getAttribute('data-tint')!)).toMatch(/^#/);
   expect(picker.querySelector('[data-system-image="circle.lefthalf.filled"]')).not.toBeNull();
+  expect(JSON.parse(picker.getAttribute('data-element')!)).toBe('combine');
+  expect(picker.getAttribute('aria-label')).toBe('Appearance');
+  expect(picker.getAttribute('data-value')).toBe('Follow system');
+  expect(JSON.parse(picker.getAttribute('data-traits')!)).toEqual(['isButton']);
   const select = picker.querySelector('select')!;
   await act(async () => {
     select.value = 'dark';
@@ -373,4 +482,52 @@ it('keeps the React Native rows outside a settings form', async () => {
   );
   expect(host.querySelector('[data-native]')).toBeNull();
   expect(host.textContent).toContain('Model');
+});
+
+it('keeps the system row background only for a hosted row item', async () => {
+  const host = await render(
+    <SettingsForm>
+      <SettingsFormItem>
+        <Text>Free</Text>
+      </SettingsFormItem>
+      <SettingsFormItem row>
+        <Text>Field</Text>
+      </SettingsFormItem>
+    </SettingsForm>,
+  );
+  const rows = [...host.querySelectorAll('[data-native="vstack"]')];
+  expect(rows.map((row) => [row.textContent, row.getAttribute('data-row-background')])).toEqual([
+    ['Free', '"clear"'],
+    ['Field', 'null'],
+  ]);
+});
+
+it('turns a card field into a form section with its input hosted in a system row', async () => {
+  const host = await render(
+    <SettingsForm>
+      <CardField accessibilityLabel="Name" value="Ada" onChangeText={() => undefined} />
+    </SettingsForm>,
+  );
+  const section = host.querySelector('[data-native="form"] > [data-native="section"]')!;
+  expect(section.querySelector('h2')!.textContent).toBe('Name');
+  const row = section.querySelector('[data-native="vstack"]')!;
+  expect(row.getAttribute('data-row-background')).toBe('null');
+  expect(row.querySelector('[data-native="rn-host"] textarea')).not.toBeNull();
+});
+
+it('paints React Native sheet cards with the group fill a sheet provides', async () => {
+  const host = await render(
+    <GroupFill.Provider value="system-fill">
+      <SettingsSection title="Bio">
+        <Text>Body</Text>
+      </SettingsSection>
+    </GroupFill.Provider>,
+  );
+  expect(host.querySelector('[data-native]')).toBeNull();
+  const fills = [...host.querySelectorAll('[data-style]')].map(
+    (node) =>
+      (JSON.parse(node.getAttribute('data-style')!) as { backgroundColor?: string })
+        .backgroundColor,
+  );
+  expect(fills).toContain('system-fill');
 });

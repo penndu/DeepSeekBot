@@ -1,8 +1,8 @@
 import { Directory, File, Paths } from 'expo-file-system';
 import { useCallback, useSyncExternalStore } from 'react';
 
-import type { HostLook } from '../ui/design/host-look';
-import { createHostLooks } from './host-look';
+import type { HostLook } from '@botharness/host-client/ui/design/host-look';
+import { createHostLooks } from '@botharness/host-client/host-look';
 
 const file = (): File => new File(Paths.document, 'deepseekbot-host-looks.json');
 
@@ -30,4 +30,16 @@ export function useHostLook(hostId: string | undefined): HostLook {
     hostLooks.subscribe,
     useCallback(() => hostLooks.look(hostId ?? ''), [hostId]),
   );
+}
+
+export function useHostLocalNames(hostIds: readonly string[]): readonly string[] {
+  const key = JSON.stringify(hostIds);
+  const names = useSyncExternalStore(
+    hostLooks.subscribe,
+    useCallback(
+      () => JSON.stringify(hostIds.map((hostId) => hostLooks.look(hostId).name ?? '')),
+      [key],
+    ),
+  );
+  return JSON.parse(names) as string[];
 }

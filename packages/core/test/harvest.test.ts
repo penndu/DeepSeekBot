@@ -1,7 +1,10 @@
+import { OWNER_HUMAN_CONTEXT } from '../src/humans/context.js';
 import { describe, expect, it } from 'vitest';
 
 import { createCore } from '../src/plugin.js';
 import { attachOperationalModule } from '../src/database/owner.js';
+import { EngineRefusal } from '../src/engines/engine-session.js';
+import { createGroupFallback } from '../src/models/group-fallback.js';
 import type {
   AssignmentAgentRun,
   AssignmentRequestDelivery,
@@ -42,7 +45,7 @@ async function admitMention(
   id: string,
   body: string,
 ): Promise<void> {
-  await core.channels.appendMessageOnce(groupId, {
+  await core.channels.appendMessageOnce(OWNER_HUMAN_CONTEXT, groupId, {
     id,
     at: new Date().toISOString(),
     author: { kind: 'human' },
@@ -56,6 +59,89 @@ function admit(core: ReturnType<typeof createCore>, groupId: string, id: string)
 }
 
 describe('turn-time harvest', () => {
+  it.each(['fallback selection', 'switch notice'])(
+    'leaves the unseen Admission retryable when stopped during %s',
+    async (phase) => {
+      let signalWaiting!: () => void;
+      let releaseSwitch!: () => void;
+      const waiting = new Promise<void>((resolve) => {
+        signalWaiting = resolve;
+      });
+      const resume = new Promise<void>((resolve) => {
+        releaseSwitch = resolve;
+      });
+      const pause = async () => {
+        signalWaiting();
+        await resume;
+      };
+      const route = { provider: 'test', model: 'fallback' };
+      const groupFallback = createGroupFallback({
+        plan: () => undefined,
+        inheritedGroup: () => 'mixed',
+        routes: () => [route],
+        engines: {
+          targets: () => [
+            { kind: 'engine', engine: 'codex' },
+            { kind: 'route', route },
+          ],
+          allowed: () => true,
+          limit: () => undefined,
+        },
+        rests: { restingUntil: () => undefined },
+        requireAllowed: () => undefined,
+        validate: phase === 'fallback selection' ? pause : async () => undefined,
+      });
+      const runs: OrchestratorAgentRun['routingTarget'][] = [];
+      const core = createCore({
+        dshHome: createTempRoot('bh-harvest-cancelled-switch-'),
+        groupFallback,
+        agents: {
+          async runOrchestrator(run) {
+            runs.push(run.routingTarget);
+            if (run.routingTarget?.kind === 'engine')
+              throw new EngineRefusal('engine-signed-out', 'Codex is signed out');
+            run.inputAccepted?.();
+          },
+          async runAssignment() {},
+          requestAssignment() {
+            throw new Error('No Assignment expected');
+          },
+          async close() {},
+        },
+      });
+      try {
+        core.registry.create({ slug: 'ada', displayName: 'Ada' });
+        const group = core.channels.createGroup(OWNER_HUMAN_CONTEXT, {
+          name: 'Team',
+          members: ['ada'],
+        });
+        if (phase === 'switch notice') {
+          const append = core.channels.appendMessage.bind(core.channels);
+          core.channels.appendMessage = async (human, channelId, message) => {
+            if (message.modelSwitch !== undefined) await pause();
+            return append(human, channelId, message);
+          };
+        }
+        await admitMention(core, group.id, 'cancelled-switch', '@Ada check this Group');
+        admit(core, group.id, 'cancelled-switch');
+        await waiting;
+        const sessionId = core.runtime.currentOrchestratorSessionId?.('ada');
+        if (sessionId === undefined) throw new Error('Expected an Orchestrator Session');
+        const stop = core.runtime.stopSession?.('ada', sessionId);
+        releaseSwitch();
+
+        expect(await stop).toMatchObject({ outcome: 'settled', stopped: [{ sessionId }] });
+        await core.runtime.whenIdle();
+        expect(runs).toEqual([{ kind: 'engine', engine: 'codex' }]);
+        expect(admissionStateFor(core, 'ada', 'cancelled-switch')).toBe('retryable');
+      } finally {
+        releaseSwitch();
+        await core.runtime.close();
+        core.operationalDatabase.close();
+      }
+    },
+  );
+
   it('handles only the silent Group messages returned by channel_read after a successful turn', async () => {
     const home = createTempRoot('botharness-silent-read-settlement-');
     let groupId = '';
@@ -82,7 +168,10 @@ describe('turn-time harvest', () => {
     });
     try {
       core.registry.create({ slug: 'ada', displayName: 'Ada' });
-      const group = core.channels.createGroup({ name: 'Silent', members: ['ada'] });
+      const group = core.channels.createGroup(OWNER_HUMAN_CONTEXT, {
+        name: 'Silent',
+        members: ['ada'],
+      });
       groupId = group.id;
       core.channels.setGroupWakePolicy(group.id, 'ada', {
         mode: 'silent',
@@ -94,7 +183,7 @@ describe('turn-time harvest', () => {
         ['silent-2', 'READ_ME second'],
         ['silent-3', 'UNREAD third'],
       ] as const) {
-        await core.channels.appendMessageOnce(group.id, {
+        await core.channels.appendMessageOnce(OWNER_HUMAN_CONTEXT, group.id, {
           id,
           at: new Date().toISOString(),
           author: { kind: 'human' },
@@ -103,14 +192,14 @@ describe('turn-time harvest', () => {
         admit(core, group.id, id);
       }
       await core.runtime.whenIdle();
-      const dm = core.channels.getOrCreateDm('ada', 'Ada')!;
-      await core.channels.appendMessageOnce(dm.id, {
+      const dm = core.channels.getOrCreateDm(OWNER_HUMAN_CONTEXT, 'ada', 'Ada')!;
+      await core.channels.appendMessageOnce(OWNER_HUMAN_CONTEXT, dm.id, {
         id: 'read-trigger',
         at: new Date().toISOString(),
         author: { kind: 'human' },
         body: 'Read one matching Group message',
       });
-      core.runtime.admitDmMessage({
+      core.runtime.admitDmMessage(OWNER_HUMAN_CONTEXT, {
         channelId: dm.id,
         messageId: 'read-trigger',
         body: 'Read one matching Group message',
@@ -146,28 +235,31 @@ describe('turn-time harvest', () => {
     });
     try {
       core.registry.create({ slug: 'ada', displayName: 'Ada' });
-      const group = core.channels.createGroup({ name: 'Silent', members: ['ada'] });
+      const group = core.channels.createGroup(OWNER_HUMAN_CONTEXT, {
+        name: 'Silent',
+        members: ['ada'],
+      });
       groupId = group.id;
       core.channels.setGroupWakePolicy(group.id, 'ada', {
         mode: 'silent',
         count: 5,
         intervalSeconds: 30,
       });
-      await core.channels.appendMessageOnce(group.id, {
+      await core.channels.appendMessageOnce(OWNER_HUMAN_CONTEXT, group.id, {
         id: 'silent-failure',
         at: new Date().toISOString(),
         author: { kind: 'human' },
         body: 'Read then fail',
       });
       admit(core, group.id, 'silent-failure');
-      const dm = core.channels.getOrCreateDm('ada', 'Ada')!;
-      await core.channels.appendMessageOnce(dm.id, {
+      const dm = core.channels.getOrCreateDm(OWNER_HUMAN_CONTEXT, 'ada', 'Ada')!;
+      await core.channels.appendMessageOnce(OWNER_HUMAN_CONTEXT, dm.id, {
         id: 'failure-trigger',
         at: new Date().toISOString(),
         author: { kind: 'human' },
         body: 'Read Group history',
       });
-      core.runtime.admitDmMessage({
+      core.runtime.admitDmMessage(OWNER_HUMAN_CONTEXT, {
         channelId: dm.id,
         messageId: 'failure-trigger',
         body: 'Read Group history',
@@ -203,7 +295,10 @@ describe('turn-time harvest', () => {
     });
     try {
       core.registry.create({ slug: 'ada', displayName: 'Ada' });
-      const group = core.channels.createGroup({ name: 'Backlog', members: ['ada'] });
+      const group = core.channels.createGroup(OWNER_HUMAN_CONTEXT, {
+        name: 'Backlog',
+        members: ['ada'],
+      });
       core.channels.setGroupWakePolicy(group.id, 'ada', {
         mode: 'mentions',
         count: 5,
@@ -211,7 +306,7 @@ describe('turn-time harvest', () => {
       });
       for (let index = 0; index < 120; index += 1) {
         const id = `backlog-${index}`;
-        await core.channels.appendMessageOnce(group.id, {
+        await core.channels.appendMessageOnce(OWNER_HUMAN_CONTEXT, group.id, {
           id,
           at: new Date(Date.now() + index).toISOString(),
           author: { kind: 'human' },
@@ -269,8 +364,8 @@ describe('turn-time harvest', () => {
     try {
       core.registry.create({ slug: 'ada', displayName: 'Ada' });
       const groups = [
-        core.channels.createGroup({ name: 'Alpha', members: ['ada'] }),
-        core.channels.createGroup({ name: 'Beta', members: ['ada'] }),
+        core.channels.createGroup(OWNER_HUMAN_CONTEXT, { name: 'Alpha', members: ['ada'] }),
+        core.channels.createGroup(OWNER_HUMAN_CONTEXT, { name: 'Beta', members: ['ada'] }),
       ];
       for (const group of groups) {
         core.channels.setGroupWakePolicy(group.id, 'ada', {
@@ -280,7 +375,7 @@ describe('turn-time harvest', () => {
         });
         for (let index = 0; index < 20; index += 1) {
           const id = `${group.id}-${index}`;
-          await core.channels.appendMessageOnce(group.id, {
+          await core.channels.appendMessageOnce(OWNER_HUMAN_CONTEXT, group.id, {
             id,
             at: new Date(Date.now() + index).toISOString(),
             author: { kind: 'human' },
@@ -326,13 +421,16 @@ describe('turn-time harvest', () => {
     });
     try {
       core.registry.create({ slug: 'ada', displayName: 'Ada' });
-      const group = core.channels.createGroup({ name: 'Team', members: ['ada'] });
+      const group = core.channels.createGroup(OWNER_HUMAN_CONTEXT, {
+        name: 'Team',
+        members: ['ada'],
+      });
       core.channels.setGroupWakePolicy(group.id, 'ada', {
         mode: 'mentions',
         count: 5,
         intervalSeconds: 30,
       });
-      await core.channels.appendMessageOnce(group.id, {
+      await core.channels.appendMessageOnce(OWNER_HUMAN_CONTEXT, group.id, {
         id: 'prior-context',
         at: new Date().toISOString(),
         author: { kind: 'human' },
@@ -371,15 +469,18 @@ describe('turn-time harvest', () => {
     const core = createCore({ dshHome: home, agents });
     try {
       core.registry.create({ slug: 'ada', displayName: 'Ada' });
-      const group = core.channels.createGroup({ name: 'Team', members: ['ada'] });
-      await core.channels.appendMessageOnce(group.id, {
+      const group = core.channels.createGroup(OWNER_HUMAN_CONTEXT, {
+        name: 'Team',
+        members: ['ada'],
+      });
+      await core.channels.appendMessageOnce(OWNER_HUMAN_CONTEXT, group.id, {
         id: 'harvest-m1',
         at: new Date().toISOString(),
         author: { kind: 'human' },
         body: '@Ada first',
         mentions: [{ botSlug: 'ada', label: 'Ada', start: 0, end: 4 }],
       });
-      await core.channels.appendMessageOnce(group.id, {
+      await core.channels.appendMessageOnce(OWNER_HUMAN_CONTEXT, group.id, {
         id: 'harvest-m2',
         at: new Date().toISOString(),
         author: { kind: 'human' },
@@ -418,8 +519,11 @@ describe('turn-time harvest', () => {
     const core = createCore({ dshHome: home, agents });
     try {
       core.registry.create({ slug: 'ada', displayName: 'Ada' });
-      const group = core.channels.createGroup({ name: 'Team', members: ['ada'] });
-      await core.channels.appendMessageOnce(group.id, {
+      const group = core.channels.createGroup(OWNER_HUMAN_CONTEXT, {
+        name: 'Team',
+        members: ['ada'],
+      });
+      await core.channels.appendMessageOnce(OWNER_HUMAN_CONTEXT, group.id, {
         id: 'harvest-single',
         at: new Date().toISOString(),
         author: { kind: 'human' },
@@ -455,19 +559,22 @@ describe('turn-time harvest', () => {
     const core = createCore({ dshHome: home, agents });
     try {
       core.registry.create({ slug: 'ada', displayName: 'Ada' });
-      const group = core.channels.createGroup({ name: 'Team', members: ['ada'] });
+      const group = core.channels.createGroup(OWNER_HUMAN_CONTEXT, {
+        name: 'Team',
+        members: ['ada'],
+      });
       core.channels.setGroupWakePolicy(group.id, 'ada', {
         mode: 'digest',
         count: 1,
         intervalSeconds: 30,
       });
-      await core.channels.appendMessageOnce(group.id, {
+      await core.channels.appendMessageOnce(OWNER_HUMAN_CONTEXT, group.id, {
         id: 'harvest-o1',
         at: new Date().toISOString(),
         author: { kind: 'human' },
         body: 'ordinary chatter',
       });
-      await core.channels.appendMessageOnce(group.id, {
+      await core.channels.appendMessageOnce(OWNER_HUMAN_CONTEXT, group.id, {
         id: 'harvest-m1',
         at: new Date().toISOString(),
         author: { kind: 'human' },
@@ -493,6 +600,61 @@ describe('turn-time harvest', () => {
     }
   });
 
+  it.each(['group-mention', 'group-ordinary'])(
+    'makes all claimed admissions retryable when the %s observation write fails',
+    async (reason) => {
+      const runs: OrchestratorAgentRun[] = [];
+      const core = createCore({
+        dshHome: createTempRoot('bh-harvest-observation-failure-'),
+        agents: {
+          async runOrchestrator(run) {
+            runs.push(run);
+          },
+          async runAssignment() {},
+          requestAssignment() {
+            throw new Error('No Assignment expected');
+          },
+          async close() {},
+        },
+      });
+      try {
+        core.registry.create({ slug: 'ada', displayName: 'Ada' });
+        const group = core.channels.createGroup(OWNER_HUMAN_CONTEXT, {
+          name: 'Team',
+          members: ['ada'],
+        });
+        core.channels.setGroupWakePolicy(group.id, 'ada', {
+          mode: 'digest',
+          count: 1,
+          intervalSeconds: 30,
+        });
+        await core.channels.appendMessageOnce(OWNER_HUMAN_CONTEXT, group.id, {
+          id: 'digest-observation',
+          at: new Date().toISOString(),
+          author: { kind: 'human' },
+          body: 'Group discussion',
+        });
+        await admitMention(core, group.id, 'mention-observation', '@Ada ping');
+        attachOperationalModule(core.operationalDatabase, 'harvest-test').transaction((db) =>
+          db.exec(`
+            CREATE TRIGGER refuse_observation BEFORE UPDATE OF observed_at ON inbox_admissions
+            WHEN NEW.observed_at IS NOT NULL AND OLD.attempt_state = 'running' AND OLD.reason = '${reason}'
+            BEGIN SELECT RAISE(ABORT, 'Observation write failed'); END
+          `),
+        );
+        admit(core, group.id, 'digest-observation');
+        admit(core, group.id, 'mention-observation');
+        await core.runtime.whenIdle();
+
+        expect(runs).toHaveLength(0);
+        expect(admissionStates(core, 'ada')).toEqual(['retryable', 'retryable']);
+      } finally {
+        await core.runtime.close();
+        core.operationalDatabase.close();
+      }
+    },
+  );
+
   it('leaves every included admission needs-repair when the harvest fails after a side effect', async () => {
     const home = createTempRoot('botharness-harvest-failure-');
     let runs = 0;
@@ -511,7 +673,10 @@ describe('turn-time harvest', () => {
     const core = createCore({ dshHome: home, agents });
     try {
       core.registry.create({ slug: 'ada', displayName: 'Ada' });
-      const group = core.channels.createGroup({ name: 'Team', members: ['ada'] });
+      const group = core.channels.createGroup(OWNER_HUMAN_CONTEXT, {
+        name: 'Team',
+        members: ['ada'],
+      });
       await admitMention(core, group.id, 'harvest-f1', '@Ada one');
       await admitMention(core, group.id, 'harvest-f2', '@Ada two');
       admit(core, group.id, 'harvest-f1');

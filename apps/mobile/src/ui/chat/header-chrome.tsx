@@ -1,16 +1,18 @@
 import { useId, type ReactNode } from 'react';
-import { Platform, Pressable, View } from 'react-native';
+import { Platform, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Svg, { Defs, LinearGradient, Rect, Stop } from 'react-native-svg';
 
-import { frosted, pressTint, useDesignTheme, type DesignTheme } from '../design/theme';
-import { edge, glassPress, radius, space } from '../design/tokens';
+import { Pressable } from '../primitives/press';
+import { pressTint, useDesignTheme, type DesignTheme } from '../design/theme';
+import { glassPress, radius, space } from '../design/tokens';
 import { DrawerMaterial, EdgeMaterial, useLiquidGlass } from '../primitives/drawer-material';
 import { BackIcon } from '../shell/back-icon';
-import { HeaderIconGlyph, type HeaderIcon } from '../shell/header-icon-button';
+import { HeaderIconGlyph, type HeaderIcon } from '../shell/header-icon-glyph';
 import { glassHeader, headerIslands } from './header-kind';
 import { useStrings } from '../strings';
-import { edgeFadeStops } from './edge-fade';
+import { surfaceEdge } from '../design/surface-edge';
+import { edgeFadeStops, type EdgeFadeShape } from './edge-fade';
 
 const ICON = 22;
 
@@ -119,14 +121,11 @@ export function headerGlassFill(theme: DesignTheme, glass: boolean, pressed: boo
       borderWidth: 0,
       backgroundColor: pressed ? pressTint(theme.color.fg) : 'transparent',
     };
+  if (Platform.OS !== 'ios')
+    return { backgroundColor: pressed ? theme.layer.raised.pressed : theme.tone.field.fill };
   return {
-    borderWidth: edge.hairline,
-    borderColor: theme.layer.raised.edge,
-    backgroundColor: pressed
-      ? theme.layer.raised.pressed
-      : Platform.OS === 'ios'
-        ? theme.layer.raised.fill
-        : frosted(theme.layer.raised.fill),
+    ...surfaceEdge(theme.layer.raised.edge),
+    backgroundColor: pressed ? theme.layer.raised.pressed : theme.layer.raised.fill,
   };
 }
 
@@ -136,11 +135,24 @@ export function titleChipFill(theme: DesignTheme, pressed: boolean) {
   return { backgroundColor: pressed ? theme.layer.raised.pressed : undefined };
 }
 
-export function HeaderBackButton({ onPress, plain }: { onPress(): void; plain?: boolean }) {
+export function HeaderBackButton({
+  onPress,
+  plain,
+  testID,
+}: {
+  onPress(): void;
+  plain?: boolean;
+  testID?: string;
+}) {
   const t = useStrings();
   const theme = useDesignTheme();
   return (
-    <HeaderCircleButton label={t.back} onPress={onPress} plain={plain === true}>
+    <HeaderCircleButton
+      label={t.back}
+      onPress={onPress}
+      plain={plain === true}
+      {...(testID === undefined ? {} : { testID })}
+    >
       <BackIcon color={theme.color.fg} size={ICON} />
     </HeaderCircleButton>
   );
@@ -152,19 +164,21 @@ export function EdgeFade({
   cover = 0,
   solid,
   color,
+  shape,
 }: {
   edge: 'top' | 'bottom';
   height: number;
   cover?: number;
   solid?: number;
   color?: string;
+  shape?: EdgeFadeShape;
 }) {
   const theme = useDesignTheme();
   const glass = useLiquidGlass();
   const id = `fade-${useId().replace(/[^a-z0-9]/giu, '')}`;
   const top = side === 'top';
   const insets = useSafeAreaInsets();
-  const stops = edgeFadeStops(height, cover, solid ?? (top ? insets.top : insets.bottom));
+  const stops = edgeFadeStops(height, cover, solid ?? (top ? insets.top : insets.bottom), shape);
   const span = Math.ceil(height) + 1;
   return (
     <View

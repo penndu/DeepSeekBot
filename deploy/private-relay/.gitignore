@@ -1,0 +1,7 @@
+bootstrap.secret
+.env
+/hosts/
+host-*.secret
+relay-data/
+tobs-relay
+tobs-relay.exe

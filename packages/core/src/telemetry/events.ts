@@ -1,5 +1,12 @@
 import { MARKETPLACE_INSTALL_SOURCES } from '../marketplace/client.js';
+import {
+  BOT_TURN_CONTEXT_PROPERTIES,
+  BOT_TURN_OUTCOMES,
+  BOT_TURN_ROLES,
+  BOT_TURN_TRIGGERS,
+} from './bot-turn-spec.js';
 import { CLIENT_ISSUE_DURATION_BUCKETS, CLIENT_ISSUE_KINDS } from './client-issues.js';
+import { TELEMETRY_MODEL_ID, TELEMETRY_PROVIDER_KINDS } from './model-route.js';
 
 export const CONNECTOR_TYPES = ['feishu', 'lark', 'slack', 'discord', 'weixin', 'other'] as const;
 
@@ -83,7 +90,7 @@ export const TELEMETRY_SURFACES = [
 ] as const;
 export type TelemetrySurface = (typeof TELEMETRY_SURFACES)[number];
 
-export type TelemetryPropertySpec = readonly string[] | 'boolean' | 'count';
+export type TelemetryPropertySpec = readonly string[] | 'boolean' | 'count' | 'model_id';
 
 export interface TelemetryEventSpec {
   origin: 'host' | 'client';
@@ -91,7 +98,16 @@ export interface TelemetryEventSpec {
   properties: Readonly<Record<string, TelemetryPropertySpec>>;
 }
 
-const INTRO_STEPS = ['welcome', 'theme', 'model', 'community', 'start'] as const;
+const INTRO_STEPS = ['welcome', 'theme', 'model', 'phone', 'community', 'import', 'start'] as const;
+const IMPORT_SOURCES = [
+  'claude-code',
+  'codex',
+  'claude',
+  'chatgpt',
+  'grok',
+  'cursor',
+  'other',
+] as const;
 const INTRO_PERSONAS = ['engineer', 'creator', 'operator', 'learner'] as const;
 const INTRO_FEATURES = ['bot', 'group', 'schedule', 'browser', 'memory', 'im'] as const;
 const INTRO_PERSONA_DETAILS = [
@@ -135,6 +151,64 @@ export const TELEMETRY_EVENTS = {
       window_hours: 'count',
     },
   },
+  'app:token_usage_report': {
+    origin: 'host',
+    description:
+      'Changed daily Bot-owned Session token snapshots from the last seven Host-local days; take the latest per install and day, never sum snapshots.',
+    properties: {
+      day_timestamp: 'count',
+      input_token_count: 'count',
+      output_token_count: 'count',
+      cache_read_token_count: 'count',
+      cache_write_token_count: 'count',
+      total_token_count: 'count',
+      reported_total_token_count: 'count',
+      unknown_total_count: 'count',
+      is_partial: 'boolean',
+      is_reconciled: 'boolean',
+    },
+  },
+  'app:model_usage_report': {
+    origin: 'host',
+    description:
+      'Changed daily Bot-owned Session token snapshots per provider kind and model from the last seven Host-local days; take the latest per install, day, provider kind and model, never sum snapshots.',
+    properties: {
+      day_timestamp: 'count',
+      provider_kind: TELEMETRY_PROVIDER_KINDS,
+      model_id: 'model_id',
+      input_token_count: 'count',
+      output_token_count: 'count',
+      cache_read_token_count: 'count',
+      cache_write_token_count: 'count',
+      total_token_count: 'count',
+      reported_total_token_count: 'count',
+      unknown_total_count: 'count',
+      is_partial: 'boolean',
+      is_reconciled: 'boolean',
+    },
+  },
+  'chat:bot_turn_complete': {
+    origin: 'host',
+    description:
+      'A Bot-owned Orchestrator or Assignment turn ended: reported token usage summed over its model steps, the provider kind and model of its last model step, and estimated context tokens per Context Source for the whole context (the context properties) and for what this turn added (the added properties). No message text.',
+    properties: {
+      role: BOT_TURN_ROLES,
+      outcome: BOT_TURN_OUTCOMES,
+      trigger: BOT_TURN_TRIGGERS,
+      provider_kind: TELEMETRY_PROVIDER_KINDS,
+      model_id: 'model_id',
+      has_model_switch: 'boolean',
+      step_count: 'count',
+      tool_call_count: 'count',
+      input_token_count: 'count',
+      output_token_count: 'count',
+      cache_read_token_count: 'count',
+      cache_write_token_count: 'count',
+      context_token_count: 'count',
+      is_partial: 'boolean',
+      ...Object.fromEntries(BOT_TURN_CONTEXT_PROPERTIES.map((name) => [name, 'count' as const])),
+    },
+  },
   'app:client_issue_report': {
     origin: 'host',
     description:
@@ -160,8 +234,9 @@ export const TELEMETRY_EVENTS = {
   },
   'search:switcher_open': {
     origin: 'client',
-    description: 'The quick switcher (search Channels, messages and settings) opened.',
-    properties: SURFACE,
+    description:
+      'The quick switcher (search Channels, messages and settings) opened, from its keyboard shortcut or the control-rail Search button.',
+    properties: { source: ['shortcut', 'rail'], ...SURFACE },
   },
   'search:result_open': {
     origin: 'client',
@@ -216,7 +291,10 @@ export const TELEMETRY_EVENTS = {
   'model:plan_update': {
     origin: 'client',
     description: "A PersonaBot's model plan changed.",
-    properties: { via: ['preset', 'custom', 'assignments', 'plan', 'inherit'], ...SURFACE },
+    properties: {
+      via: ['preset', 'custom', 'assignments', 'plan', 'inherit', 'group'],
+      ...SURFACE,
+    },
   },
   'remote_host:host_pair_complete': {
     origin: 'client',
@@ -247,6 +325,17 @@ export const TELEMETRY_EVENTS = {
     origin: 'host',
     description: 'A PersonaBot was created (blank, Git, Zip or Marketplace).',
     properties: {},
+  },
+  'bot_library:sessions_import': {
+    origin: 'host',
+    description:
+      'A PersonaBot was created from existing sessions; says which products the sessions came from.',
+    properties: {
+      has_deepseek: 'boolean',
+      has_claude_code: 'boolean',
+      has_codex: 'boolean',
+      added_workspace: 'boolean',
+    },
   },
   'bot_library:bot_archive': {
     origin: 'host',
@@ -322,7 +411,16 @@ export const TELEMETRY_EVENTS = {
     origin: 'client',
     description: 'The intro finished with a chosen starter.',
     properties: {
-      starter: ['botPrompt', 'firstRequest', 'exampleRequest', 'own', 'persona', 'interview'],
+      starter: [
+        'botPrompt',
+        'firstRequest',
+        'exampleRequest',
+        'own',
+        'persona',
+        'interview',
+        'import',
+      ],
+      product: ['deepseek', 'claude-code', 'codex'],
       persona: INTRO_PERSONAS,
       feature: INTRO_FEATURES,
       is_engineer: 'boolean',
@@ -332,6 +430,12 @@ export const TELEMETRY_EVENTS = {
       has_detail: 'boolean',
       ...SURFACE,
     },
+  },
+  'onboarding:import_source_select': {
+    origin: 'client',
+    description:
+      'An AI tool the Human has used before was picked on the intro import step; detected says whether its sessions were found on this computer.',
+    properties: { source: IMPORT_SOURCES, detected: 'boolean', ...SURFACE },
   },
   'onboarding:persona_select': {
     origin: 'client',
@@ -418,6 +522,8 @@ export function telemetryEventProperties(
       if (typeof value !== 'boolean') return undefined;
     } else if (allowed === 'count') {
       if (typeof value !== 'number' || !Number.isSafeInteger(value) || value < 0) return undefined;
+    } else if (allowed === 'model_id') {
+      if (typeof value !== 'string' || !TELEMETRY_MODEL_ID.test(value)) return undefined;
     } else if (typeof value !== 'string' || !allowed.includes(value)) return undefined;
     out[key] = value;
   }

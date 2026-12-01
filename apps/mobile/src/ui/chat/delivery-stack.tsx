@@ -1,4 +1,4 @@
-import { Pressable, View, type ViewInstance } from 'react-native';
+import { View, type ViewInstance } from 'react-native';
 import Animated, {
   cancelAnimation,
   ReduceMotion,
@@ -10,8 +10,9 @@ import Animated, {
   withTiming,
 } from 'react-native-reanimated';
 
-import type { RosterBot } from '../../host/client';
-import type { ConversationMessage } from '../../host/conversation';
+import type { RosterBot } from '@botharness/host-client/client';
+import type { ConversationMessage } from '@botharness/host-client/conversation';
+import { Pressable } from '../primitives/press';
 import {
   receiptGroups,
   receiptRecipients,
@@ -20,6 +21,7 @@ import {
 } from '../../host/delivery-receipt';
 import { BotPortrait } from '../bot-avatar';
 import type { DesignTheme } from '../design/resolve-theme';
+import { capsuleRadius } from '../design/large-text-fallback';
 import { useDesignTheme } from '../design/theme';
 import { edge, radius, space } from '../design/tokens';
 import { Text } from '../primitives/text';
@@ -45,7 +47,8 @@ export function receiptColor(theme: DesignTheme, state: ReceiptState): string {
       return theme.color.subtle;
     case 'missing':
       return theme.color.warning;
-    default:
+    case 'needs-repair':
+    case 'retryable':
       return theme.color.danger;
   }
 }
@@ -231,7 +234,7 @@ export function ReadingBadge({
         paddingLeft: space.x2,
         paddingRight: space.x4,
         minHeight: BADGE_HEIGHT,
-        borderRadius: radius.round,
+        borderRadius: capsuleRadius(theme.fontScale),
         borderWidth: edge.focus,
         borderColor: theme.color.base,
         backgroundColor: theme.layer.raised.fill,

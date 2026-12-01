@@ -11,6 +11,7 @@ import {
   tint,
 } from '@expo/ui/swift-ui/modifiers';
 import type { ComponentProps } from 'react';
+import { hostTheme } from '../design/material-tokens';
 import { useDesignTheme } from '../design/theme';
 import { space } from '../design/tokens';
 import { haptic } from '../haptics';
@@ -83,12 +84,14 @@ export function ComputerVideoControls({
   keyboard,
   reset,
   recovery,
+  security,
 }: {
   control: Action;
   controlling?: boolean;
   keyboard?: Action & { open: boolean };
   reset?: () => void;
   recovery?: Action;
+  security?: () => void;
 }) {
   const t = useStrings();
   const theme = useDesignTheme();
@@ -110,7 +113,7 @@ export function ComputerVideoControls({
           action={keyboard}
         />
       ) : null}
-      {reset || recovery ? (
+      {reset || recovery || security ? (
         <Menu
           testID="computer-video-more"
           label={
@@ -130,6 +133,14 @@ export function ComputerVideoControls({
             frame({ minHeight: theme.touch }),
           ]}
         >
+          {security ? (
+            <Button
+              testID="computer-video-security"
+              label={t.computerSecurity}
+              systemImage="lock.shield"
+              onPress={security}
+            />
+          ) : null}
           {reset ? (
             <Button
               testID="computer-video-reset"
@@ -160,11 +171,7 @@ export function ComputerVideoControls({
     </>
   );
   return (
-    <Host
-      matchContents={{ vertical: true }}
-      colorScheme={theme.scheme}
-      seedColor={theme.color.accent}
-    >
+    <Host matchContents={{ vertical: true }} {...hostTheme(theme)}>
       <HStack spacing={space.x3} modifiers={[frame({ maxWidth: Infinity })]}>
         {primary}
         {utilities}

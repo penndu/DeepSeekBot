@@ -1,5 +1,11 @@
+import { flushSync } from 'react-dom';
+import type { ConnectionRpcLike } from './bridge.js';
+import type { ObserveResource } from '../../../core/src/channels/resource-events.js';
+import { cancelled, watchComputerStatus } from './status-live.js';
+import { Button } from '../../../client/src/client/ds/button.js';
+import { Tag } from '../../../client/src/client/ds/tag.js';
 import { PanelEmptyState } from '../../../client/src/client/ds/empty-state.js';
-import { border, color, radius, space, text } from '../../../client/src/client/ds/tokens.stylex.js';
+import { color, space, text } from '../../../client/src/client/ds/tokens.stylex.js';
 import {
   RemoteViewer,
   type ViewerLifecycleEvent,
@@ -9,12 +15,12 @@ import {
   useCallback,
   useRef,
   useState,
-  useSyncExternalStore,
   type CSSProperties,
   type ComponentType,
   type ReactElement,
   type ReactNode,
 } from 'react';
+import * as stylex from '@stylexjs/stylex';
 import { isExitReport } from './viewer-state.js';
 import { reportViewerEvent, viewerEventText } from './viewer-events.js';
 import {
@@ -25,14 +31,14 @@ import {
   type ComputerKey,
   type ComputerTranslate,
 } from './locale.js';
-import { Button, Tag } from '@deepseek-ai/dsh-client-ui-primitives';
-import { Tooltip } from '../../../client/src/client/ds/tooltip.js';
+
 import { SidebarCardList, SidebarCardRow } from '../../../client/src/client/sidebar-card.js';
 import type { Context as ClientContext } from '@deepseek-ai/cordis';
 import type {} from '@deepseek-ai/dsh-client-ui-settings/client';
 
 import { COMPUTER_SETTINGS_NAMESPACE, type ComputerSettings } from '../settings.js';
 import type { ComputerStorage } from '../provider.js';
+import type { DesktopDriverPreparation } from '../tool/driver.js';
 import {
   ComputerSettingsPrefs,
   ComputerSettingsRows,
@@ -40,27 +46,12 @@ import {
   type ComputerSettingsScope,
 } from './settings-rows.js';
 import { LocalComputerStatus } from './local-computer.js';
+import type { RenderComputerSetupDiagnostics } from '../../../client/src/client/connection-diagnostics.js';
 import { useMountedResource } from './mounted-resource.js';
 import { recordViewerOpen } from '../../../client/src/client/telemetry-surface.js';
 
-import { AccessPowerIcon } from './access-power-icon.js';
 import { STYLEX_CSS } from '../../../client/src/client/ds/stylex-css.js';
-
-const ACCESS_STYLE = `
-.bh-computer-access-control { position: relative; display: flex; align-items: center; }
-.bh-computer-access-power {
-  display: flex; align-items: center; justify-content: center; width: 28px; height: 28px;
-  padding: 0; border: 0; border-radius: ${radius.md}; background: transparent;
-  color: ${color.muted}; cursor: pointer;
-}
-.bh-computer-access-power:hover { background: ${color.hover}; }
-.bh-computer-access-power[aria-pressed='true'] { color: ${color.accent}; background: ${color.hover}; }
-.bh-computer-access-power:focus-visible { outline: ${border.focus} solid ${color.accent}; outline-offset: 2px; }
-.bh-computer-access-power:disabled { opacity: 0.5; cursor: default; }
-.bh-computer-access-power.bh-access-failed { color: ${color.danger}; }
-.bh-computer-access-error { order: -1; padding: 0 ${space.x2}; color: ${color.danger}; font-size: ${text.metaSize}; line-height: ${text.metaLine}; white-space: nowrap; }
-
-`;
+import { COMPUTER_ACCESS_CSS, createComputerAccess } from './computer-access.js';
 
 export const name = 'botharness-computer-client';
 
@@ -91,9 +82,10 @@ interface ComputerProgress {
 }
 
 interface ComputerStatusPayload {
-  readonly target?: 'local' | 'container';
+  readonly target?: 'local' | 'container' | 'current-desktop';
   resolution?: string;
   readonly provider: string | null;
+  readonly driverPreparation?: DesktopDriverPreparation;
   readonly probe: { readonly available: boolean; readonly detail?: string };
   readonly exportDir?: string;
   readonly status: {
@@ -114,19 +106,10 @@ interface ChannelSidebarEntryProps {
   readonly setExpandable?: (expandable: boolean) => void;
 }
 
-interface ConnectionRpcLike {
-  call(
-    channel: string,
-    endpoint: string,
-    payload: unknown,
-    signal?: AbortSignal,
-  ): Promise<
-    | { readonly ok: true; readonly value: unknown }
-    | { readonly ok: false; readonly error: { readonly message?: string } }
-  >;
-}
-
 let connectionRpc: ConnectionRpcLike | undefined;
+const { clearBotInfo, createComputerHeader, useBotInfo } = createComputerAccess(
+  () => connectionRpc,
+);
 
 interface ChannelSidebarRegistryLike {
   register(entry: {
@@ -176,6 +159,12 @@ const terminalStyle: CSSProperties = {
   whiteSpace: 'pre-wrap',
   wordBreak: 'break-all',
 };
+
+const progressStyles = stylex.create({
+  body: { display: 'flex', flexDirection: 'column', gap: space.x3, minWidth: 0 },
+  bar: { width: '100%', height: '6px', margin: 0, accentColor: color.accent },
+  note: { color: color.muted, fontSize: text.metaSize, lineHeight: text.metaLine },
+});
 
 const DESIGN_WIDTH = 1280;
 const DESIGN_HEIGHT = 800;
@@ -259,14 +248,12 @@ function RunningCard({
   t,
   botSlug,
   busy,
-  stopping,
   resolution,
   onStop,
 }: {
   readonly t: ComputerTranslate;
   readonly botSlug: string | undefined;
   readonly busy: boolean;
-  readonly stopping: boolean;
   readonly resolution?: string;
   readonly onStop: () => void;
 }): ReactElement {
@@ -280,7 +267,7 @@ function RunningCard({
       src={VIEWER_SRC}
       design={designOf(resolution)}
       busy={busy}
-      stopping={stopping}
+      stopping={false}
       onStop={onStop}
       footer={<RecentLogs t={t} />}
       onEvent={onEvent}
@@ -292,6 +279,7 @@ export interface ComputerEntryViewProps {
   readonly t: ComputerTranslate;
   readonly state: ComputerState;
   readonly phase?: ComputerPhase;
+  readonly driverPreparation?: DesktopDriverPreparation;
   readonly detail?: string;
   readonly progress?: ComputerProgress;
   readonly runtimeAvailable: boolean;
@@ -315,6 +303,7 @@ export function ComputerEntryView(props: ComputerEntryViewProps): ReactElement {
     t,
     state,
     phase,
+    driverPreparation,
     detail,
     progress,
     runtimeAvailable,
@@ -395,17 +384,26 @@ export function ComputerEntryView(props: ComputerEntryViewProps): ReactElement {
     phase === 'exporting' ||
     phase === 'importing';
 
-  if (state === 'running') {
+  if (state === 'running' && !inProgress) {
+    const preparing = driverPreparation === 'preparing';
     return (
       <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
-        {card(<Tag tone="success">{t('entry.chip.running')}</Tag>, {
-          meta: t('entry.screen.title', { name: botSlug ?? 'PersonaBot' }),
-        })}
+        {card(
+          preparing ? (
+            <Tag tone="info">{t('entry.chip.preparing')}</Tag>
+          ) : (
+            <Tag tone="success">{t('entry.chip.running')}</Tag>
+          ),
+          {
+            meta: preparing
+              ? t('entry.preparing')
+              : t('entry.screen.title', { name: botSlug ?? 'PersonaBot' }),
+          },
+        )}
         <RunningCard
           t={t}
           botSlug={botSlug}
           busy={busy}
-          stopping={phase === 'stopping'}
           {...(resolution === undefined ? {} : { resolution })}
           onStop={onStop}
         />
@@ -414,7 +412,10 @@ export function ComputerEntryView(props: ComputerEntryViewProps): ReactElement {
   }
 
   if (inProgress) {
-    return card(<Tag tone="info">{t(PHASE_LABEL[phase] ?? 'entry.phase.working')}</Tag>, {
+    const stopping = phase === 'stopping';
+    const label = stopping ? t('entry.stopping') : t(PHASE_LABEL[phase] ?? 'entry.phase.working');
+    const output = progress?.text ?? (stopping ? undefined : detail);
+    return card(<Tag tone="info">{label}</Tag>, {
       meta: (
         <span>
           {t('entry.elapsed', { seconds: elapsed })}
@@ -426,36 +427,20 @@ export function ComputerEntryView(props: ComputerEntryViewProps): ReactElement {
         </span>
       ),
       detail: (
-        <div style={{ display: 'flex', flexDirection: 'column', gap: 8, fontSize: 12 }}>
-          <div
-            style={{
-              position: 'relative',
-              overflow: 'hidden',
-              height: 6,
-              borderRadius: 3,
-              background: BH.borderL4,
-            }}
-          >
-            <div
-              style={
-                progress?.percent === undefined
-                  ? {
-                      position: 'absolute',
-                      inset: 0,
-                      background: BH.businessPrimary,
-                    }
-                  : {
-                      position: 'absolute',
-                      left: 0,
-                      top: 0,
-                      bottom: 0,
-                      width: `${String(progress.percent)}%`,
-                      background: BH.businessPrimary,
-                    }
-              }
-            />
-          </div>
-          <div style={terminalStyle}>{progress?.text ?? detail ?? t('entry.wait')}</div>
+        <div {...stylex.props(progressStyles.body)}>
+          <progress
+            {...stylex.props(progressStyles.bar)}
+            aria-label={label}
+            max={100}
+            {...(progress?.percent === undefined ? {} : { value: progress.percent })}
+          />
+          {output === undefined ? (
+            <div {...stylex.props(progressStyles.note)}>
+              {stopping ? t('entry.stopping.detail') : t('entry.wait')}
+            </div>
+          ) : (
+            <div style={terminalStyle}>{output}</div>
+          )}
         </div>
       ),
     });
@@ -485,12 +470,21 @@ export function ComputerEntryView(props: ComputerEntryViewProps): ReactElement {
 
 export function createComputerEntry(
   t: ComputerTranslate,
+  observeResource?: ObserveResource,
+  renderDiagnostics?: RenderComputerSetupDiagnostics,
 ): (props: ChannelSidebarEntryProps) => ReactElement {
   return function ComputerEntryWithLocale(props: ChannelSidebarEntryProps): ReactElement {
     const { computerAccess } = useBotInfo(props.botSlug);
     if (computerAccess === false)
       return <PanelEmptyState icon="monitor">{t('entry.access.description')}</PanelEmptyState>;
-    return <ComputerEntry {...props} t={t} />;
+    return (
+      <ComputerEntry
+        {...props}
+        t={t}
+        observeResource={observeResource}
+        renderDiagnostics={renderDiagnostics}
+      />
+    );
   };
 }
 
@@ -506,187 +500,22 @@ export function createComputerBadge(
   };
 }
 
-interface BotInfo {
-  readonly displayName: string | undefined;
-  readonly computerAccess: boolean | undefined;
-}
-
-interface ReadableStore<T> {
-  subscribe(listener: () => void): () => void;
-  getSnapshot(): T;
-}
-
-const botInfoStores = new Map<
-  string,
-  ReadableStore<BotInfo> & { setAccess(enabled: boolean): void }
->();
-
-function botInfoStore(
-  botSlug: string | undefined,
-): ReadableStore<BotInfo> & { setAccess(enabled: boolean): void } {
-  const key = botSlug ?? '';
-  const existing = botInfoStores.get(key);
-  if (existing !== undefined) return existing;
-  const created = createBotInfoStore(botSlug);
-  botInfoStores.set(key, created);
-  return created;
-}
-
-function createBotInfoStore(
-  botSlug: string | undefined,
-): ReadableStore<BotInfo> & { setAccess(enabled: boolean): void } {
-  let info: BotInfo = { displayName: undefined, computerAccess: undefined };
-  const listeners = new Set<() => void>();
-  let loadedAt = Number.NEGATIVE_INFINITY;
-  const load = (): void => {
-    const rpc = connectionRpc;
-    if (rpc === undefined || botSlug === undefined) return;
-    void rpc
-      .call('/api', 'botharness/list', { args: {} })
-      .then((result) => {
-        if (!result.ok) return;
-        const value = result.value as {
-          bots?: readonly { slug?: unknown; displayName?: unknown; computerAccess?: unknown }[];
-        };
-        const match = (value.bots ?? []).find((bot) => bot.slug === botSlug);
-        if (match === undefined) return;
-        info = {
-          displayName:
-            typeof match.displayName === 'string' && match.displayName.length > 0
-              ? match.displayName
-              : undefined,
-          computerAccess: match.computerAccess === true,
-        };
-        for (const listener of listeners) listener();
-      })
-      .catch(() => undefined);
-  };
-  return {
-    setAccess(enabled) {
-      info = { ...info, computerAccess: enabled };
-      for (const listener of listeners) listener();
-    },
-    subscribe(listener) {
-      if (listeners.size === 0 && Date.now() - loadedAt > 5000) {
-        loadedAt = Date.now();
-        load();
-      }
-      listeners.add(listener);
-      return () => {
-        listeners.delete(listener);
-      };
-    },
-    getSnapshot: () => info,
-  };
-}
-
-function useBotInfo(botSlug: string | undefined): BotInfo {
-  const store = botInfoStore(botSlug);
-  const info = useSyncExternalStore(store.subscribe, store.getSnapshot);
-  return { displayName: info.displayName ?? botSlug, computerAccess: info.computerAccess };
-}
-
-function ComputerHeaderAction({
-  botSlug,
-  t,
-  setExpandable,
-  setExpanded,
-}: ChannelSidebarEntryProps & { t: ComputerTranslate }): ReactElement {
-  const store = botInfoStore(botSlug);
-  const [busy, setBusy] = useState(false);
-  const inFlight = useRef(false);
-  const [error, setError] = useState(false);
-  const subscribe = (listener: () => void): (() => void) => {
-    const sync = (): void => {
-      setExpandable?.(store.getSnapshot().computerAccess !== undefined);
-    };
-    const unsubscribe = store.subscribe(() => {
-      sync();
-      listener();
-    });
-    sync();
-    return unsubscribe;
-  };
-  const info = useSyncExternalStore(subscribe, store.getSnapshot);
-  const accessOn = info.computerAccess === true;
-
-  const onToggle = (next: boolean): void => {
-    const rpc = connectionRpc;
-    if (rpc === undefined || botSlug === undefined || inFlight.current) return;
-    inFlight.current = true;
-    setBusy(true);
-    setError(false);
-    void rpc
-      .call('/api', 'botharness/computerAccessSet', { args: { slug: botSlug, enabled: next } })
-      .then((result) => {
-        if (!result.ok) {
-          setError(true);
-          return;
-        }
-        const value = result.value as { bot?: { computerAccess?: unknown } };
-        const applied = value.bot?.computerAccess === true;
-        store.setAccess(applied);
-        setExpanded?.(applied);
-      })
-      .catch(() => {
-        setError(true);
-      })
-      .finally(() => {
-        inFlight.current = false;
-        setBusy(false);
-      });
-  };
-
-  const label = t(accessOn ? 'entry.access.disable' : 'entry.access.enable');
-  return (
-    <span className="bh-computer-access-control">
-      <Tooltip
-        label={error ? t('entry.access.failed') + ': ' + label : label}
-        side="bottom"
-        delayMs={500}
-      >
-        <button
-          type="button"
-          className={`bh-computer-access-power${error ? ' bh-access-failed' : ''}`}
-          aria-label={label}
-          aria-pressed={accessOn}
-          aria-busy={busy}
-          disabled={
-            busy ||
-            botSlug === undefined ||
-            connectionRpc === undefined ||
-            info.computerAccess === undefined
-          }
-          onClick={() => onToggle(!accessOn)}
-        >
-          <AccessPowerIcon />
-        </button>
-      </Tooltip>
-      {error ? (
-        <span className="bh-computer-access-error" role="alert" title={t('entry.access.failed')}>
-          {t('entry.access.failureHint')}
-        </span>
-      ) : null}
-    </span>
-  );
-}
-
-export function createComputerHeader(
-  t: ComputerTranslate,
-): (props: ChannelSidebarEntryProps) => ReactElement {
-  return function ComputerHeaderWithLocale(props: ChannelSidebarEntryProps): ReactElement {
-    return <ComputerHeaderAction key={props.botSlug} {...props} t={t} />;
-  };
-}
-
 function ComputerEntry({
   botSlug,
   t,
-}: ChannelSidebarEntryProps & { t: ComputerTranslate }): ReactElement {
+  observeResource,
+  renderDiagnostics,
+}: ChannelSidebarEntryProps & {
+  t: ComputerTranslate;
+  observeResource?: ObserveResource | undefined;
+  renderDiagnostics?: RenderComputerSetupDiagnostics | undefined;
+}): ReactElement {
   const { displayName } = useBotInfo(botSlug);
   const [payload, setPayload] = useState<ComputerStatusPayload | undefined>();
   const [error, setError] = useState<string | undefined>();
   const [busy, setBusy] = useState(false);
+  const [stopping, setStopping] = useState(false);
+  const statusReads = useRef({ requested: 0, applied: 0 });
   const [confirming, setConfirming] = useState(false);
   const [approved, setApproved] = useState(
     () => globalThis.sessionStorage?.getItem(APPROVED_KEY) === '1',
@@ -694,41 +523,32 @@ function ComputerEntry({
   const [elapsed, setElapsed] = useState(0);
   const [nowTs, setNowTs] = useState(() => Date.now());
   const refresh = useCallback(async (signal?: AbortSignal) => {
+    const reads = statusReads.current;
+    const revision = ++reads.requested;
     try {
       const next = await requestJson<ComputerStatusPayload>(
         STATUS_ENDPOINT,
         signal === undefined ? undefined : { signal },
       );
-      if (signal?.aborted) return;
+      if (signal?.aborted || revision < reads.applied) return;
+      reads.applied = revision;
       setPayload(next);
       setError(undefined);
     } catch (cause) {
-      if (!signal?.aborted) setError(String(cause));
+      if (!cancelled(signal) && revision >= reads.applied) setError(String(cause));
     }
   }, []);
 
   const statusResource = useMountedResource<HTMLDivElement>(() => {
     recordViewerOpen(connectionRpc, 'computer');
-    const controller = new AbortController();
-    let pending = false;
-    const poll = async (): Promise<void> => {
-      if (pending || controller.signal.aborted) return;
-      pending = true;
-      try {
-        await refresh(AbortSignal.any([controller.signal, AbortSignal.timeout(10_000)]));
-      } finally {
-        pending = false;
-      }
-    };
-    void poll();
-    const timer = setInterval(() => void poll(), 3000);
-    return () => {
-      controller.abort();
-      clearInterval(timer);
-    };
-  }, [refresh]);
+  }, []);
 
-  const phase = payload?.status.phase;
+  const phase = stopping ? 'stopping' : payload?.status.phase;
+  const waitingForViewer = payload?.status.state === 'running' && phase === 'starting';
+  const statusWatch = useMountedResource<HTMLSpanElement>(
+    () => watchComputerStatus(observeResource, refresh, waitingForViewer),
+    [observeResource, refresh, waitingForViewer],
+  );
   const inProgress =
     phase === 'pulling' ||
     phase === 'starting' ||
@@ -748,7 +568,14 @@ function ComputerEntry({
 
   const act = useCallback(
     async (endpoint: string) => {
+      const stopsViewer = endpoint === STOP_ENDPOINT;
+      const reads = statusReads.current;
+      if (stopsViewer) {
+        reads.applied = reads.requested + 1;
+        flushSync(() => setStopping(true));
+      }
       setBusy(true);
+      let actionError: string | undefined;
       try {
         await requestJson(endpoint, {
           method: 'POST',
@@ -760,12 +587,21 @@ function ComputerEntry({
               : {}),
           }),
         });
-        await refresh();
       } catch (cause) {
-        setError(String(cause));
-      } finally {
-        setBusy(false);
+        actionError = String(cause);
       }
+      if (stopsViewer) {
+        reads.applied = reads.requested + 1;
+        setPayload((current) => {
+          if (current === undefined || actionError !== undefined) return undefined;
+          const { driverPreparation: _driverPreparation, ...rest } = current;
+          return { ...rest, status: { state: 'stopped' } };
+        });
+      }
+      if (stopsViewer || actionError === undefined) await refresh(AbortSignal.timeout(10_000));
+      if (actionError !== undefined) setError(actionError);
+      setBusy(false);
+      setStopping(false);
     },
     [refresh],
   );
@@ -792,14 +628,24 @@ function ComputerEntry({
 
   return (
     <div ref={statusResource} style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+      <span hidden ref={statusWatch} />
       {inProgress ? <span hidden ref={progressResource} /> : null}
-      {payload?.target === 'local' ? (
-        <LocalComputerStatus t={t} />
+      {payload?.target === 'local' || payload?.target === 'current-desktop' ? (
+        <LocalComputerStatus
+          key={payload.target}
+          t={t}
+          observeResource={observeResource}
+          target={payload.target}
+          renderDiagnostics={renderDiagnostics}
+        />
       ) : (
         <ComputerEntryView
           t={t}
           state={payload?.status.state ?? 'absent'}
           {...(phase === undefined ? {} : { phase })}
+          {...(payload?.driverPreparation === undefined
+            ? {}
+            : { driverPreparation: payload.driverPreparation })}
           {...(payload?.status.detail === undefined ? {} : { detail: payload.status.detail })}
           {...(payload?.status.progress === undefined ? {} : { progress: payload.status.progress })}
           runtimeAvailable={payload?.probe.available ?? true}
@@ -823,8 +669,9 @@ function ComputerEntry({
 }
 
 export function apply(ctx: ClientContext): void {
-  botInfoStores.clear();
+  clearBotInfo();
   const settingsPrefs = new ComputerSettingsPrefs();
+
   ctx.inject(['configForms'], (settingsCtx) => {
     const scope = settingsCtx.configForms.get<ComputerSettings>(
       COMPUTER_SETTINGS_NAMESPACE,
@@ -840,6 +687,8 @@ export function apply(ctx: ClientContext): void {
     ).uiWorkspace;
     const face = createComputerSettingsFace({
       prefs: settingsPrefs,
+      renderDiagnostics: workspaceCtx.get?.('botharnessComputerSetupDiagnostics'),
+      observeResource: workspaceCtx.get?.('botharnessResourceObserver'),
       pickDirectory: workspace?.pickDirectory?.bind(workspace),
     });
     workspaceCtx.slots.inject('botharness.settings.section', () =>
@@ -862,7 +711,7 @@ export function apply(ctx: ClientContext): void {
     style.setAttribute('data-botharness-computer', 'client');
     style.dataset.plugin = '@botharness/computer';
     style.dataset.pluginCss = '@botharness/computer/client.css';
-    style.textContent = ACCESS_STYLE + STYLEX_CSS;
+    style.textContent = COMPUTER_ACCESS_CSS + STYLEX_CSS;
     document.head.appendChild(style);
     return () => {
       style.remove();
@@ -884,8 +733,15 @@ export function apply(ctx: ClientContext): void {
           label: t('entry.label'),
           order: 40,
           scope: 'personabot',
-          component: createComputerEntry(t),
-          headerAction: createComputerHeader(t),
+          component: createComputerEntry(
+            t,
+            sidebarCtx.get?.('botharnessResourceObserver'),
+            sidebarCtx.get?.('botharnessComputerSetupDiagnostics'),
+          ),
+          headerAction: createComputerHeader(
+            t,
+            sidebarCtx.get?.('botharnessComputerSetupDiagnostics'),
+          ),
           badge: createComputerBadge(t),
           tab: 'screen',
         }),

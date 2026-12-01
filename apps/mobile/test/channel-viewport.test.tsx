@@ -17,6 +17,9 @@ const native = vi.hoisted(() => ({
   queue: [] as Array<() => void>,
 }));
 vi.mock('react-native', () => import('./react-native-shim'));
+vi.mock('react-native-safe-area-context', () => ({
+  useSafeAreaInsets: () => ({ top: 0, bottom: 0, left: 0, right: 0 }),
+}));
 vi.mock(
   '../src/ui/primitives/chat-scroll',
   () => import('../src/ui/primitives/chat-scroll.android'),
@@ -30,6 +33,7 @@ vi.mock('react-native-reanimated', () => ({
   useSharedValue: (value: number | boolean) => useRef({ value }).current,
   useAnimatedReaction: () => undefined,
   useAnimatedStyle: (compute: () => unknown) => compute(),
+  useDerivedValue: (compute: () => unknown) => ({ value: compute() }),
 }));
 vi.mock('react-native-keyboard-controller', () => ({
   useKeyboardHandler: (handlers: typeof native.handlers) => {
@@ -47,7 +51,7 @@ vi.mock('react-native-keyboard-controller', () => ({
 }));
 
 import { useChannelViewport } from '../src/ui/chat/channel-viewport';
-import type { ConversationMessage } from '../src/host/conversation';
+import type { ConversationMessage } from '@botharness/host-client/conversation';
 
 Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
 let root: Root | undefined;

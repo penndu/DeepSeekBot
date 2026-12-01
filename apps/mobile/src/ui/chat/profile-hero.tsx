@@ -1,9 +1,12 @@
 import type { ReactNode } from 'react';
-import { View, useWindowDimensions } from 'react-native';
+import { StyleSheet, View, useWindowDimensions, type ViewStyle } from 'react-native';
 import { Image } from 'expo-image';
 
+import { Pressable } from '../primitives/press';
+import { capsuleRadius } from '../design/large-text-fallback';
 import { useDesignTheme } from '../design/theme';
-import { edge, profileShell, radius, space } from '../design/tokens';
+import { surfaceEdge } from '../design/surface-edge';
+import { profileShell, radius, space } from '../design/tokens';
 import { Text } from '../primitives/text';
 
 export type HeroBanner = { source: string; headers?: Record<string, string> | undefined };
@@ -12,15 +15,55 @@ export function ProfileHero({
   banner,
   avatar,
   name,
+  editName,
+  editBanner,
   children,
 }: {
   banner?: HeroBanner | undefined;
   avatar: ReactNode;
   name: string;
+  editBanner?: { label: string; onPress(): void } | undefined;
+  editName?: { label: string; onPress(): void } | undefined;
   children?: ReactNode;
 }) {
   const theme = useDesignTheme();
   const { width } = useWindowDimensions();
+  const nameChip: ViewStyle = {
+    marginTop: -profileShell.chipOverlap,
+    maxWidth: '90%',
+    paddingHorizontal: space.x3,
+    paddingVertical: space.x1,
+    borderRadius: capsuleRadius(theme.fontScale),
+    ...surfaceEdge(theme.color.border),
+    backgroundColor: theme.overlay.fill,
+  };
+  const bannerImage = banner && (
+    <Image
+      pointerEvents="none"
+      testID="profile-banner"
+      accessibilityElementsHidden
+      importantForAccessibility="no-hide-descendants"
+      source={{
+        uri: banner.source,
+        ...(banner.headers === undefined ? {} : { headers: banner.headers }),
+      }}
+      recyclingKey={banner.source}
+      contentFit="contain"
+      cachePolicy="memory-disk"
+      style={StyleSheet.absoluteFill}
+    />
+  );
+  const title = (
+    <Text
+      pointerEvents="none"
+      testID="profile-name"
+      accessibilityRole={editName ? undefined : 'header'}
+      strong
+      style={{ textAlign: 'center' }}
+    >
+      {name}
+    </Text>
+  );
   return (
     <View
       testID="profile-identity"
@@ -39,22 +82,20 @@ export function ProfileHero({
           backgroundColor: theme.layer.raised.fill,
         }}
       >
-        {banner === undefined ? null : (
-          <Image
-            pointerEvents="none"
-            testID="profile-banner"
-            accessibilityElementsHidden
-            importantForAccessibility="no-hide-descendants"
-            source={{
-              uri: banner.source,
-              ...(banner.headers === undefined ? {} : { headers: banner.headers }),
-            }}
-            recyclingKey={banner.source}
-            contentFit="cover"
-            cachePolicy="memory-disk"
-            style={{ position: 'absolute', top: 0, right: 0, bottom: 0, left: 0 }}
-          />
+        {editBanner ? (
+          <Pressable
+            testID="profile-banner-edit"
+            accessibilityRole="button"
+            accessibilityLabel={editBanner.label}
+            onPress={editBanner.onPress}
+            style={({ pressed }) => [StyleSheet.absoluteFill, { opacity: pressed ? 0.7 : 1 }]}
+          >
+            {bannerImage}
+          </Pressable>
+        ) : (
+          bannerImage
         )}
+
         <View
           pointerEvents="box-none"
           style={{
@@ -65,29 +106,29 @@ export function ProfileHero({
         >
           {avatar}
         </View>
-        <View
-          pointerEvents="box-none"
-          style={{
-            marginTop: -profileShell.chipOverlap,
-            maxWidth: '90%',
-            paddingHorizontal: space.x3,
-            paddingVertical: space.x1,
-            borderRadius: radius.round,
-            borderWidth: edge.hairline,
-            borderColor: theme.color.border,
-            backgroundColor: theme.overlay.fill,
-          }}
-        >
-          <Text
-            pointerEvents="none"
-            testID="profile-name"
-            accessibilityRole="header"
-            strong
-            style={{ textAlign: 'center' }}
+        {editName ? (
+          <Pressable
+            testID="profile-name-edit"
+            accessibilityRole="button"
+            accessibilityLabel={editName.label}
+            onPress={editName.onPress}
+            style={({ pressed }) => [
+              nameChip,
+              {
+                minWidth: theme.touch,
+                minHeight: theme.touch,
+                justifyContent: 'center',
+                opacity: pressed ? 0.7 : 1,
+              },
+            ]}
           >
-            {name}
-          </Text>
-        </View>
+            {title}
+          </Pressable>
+        ) : (
+          <View pointerEvents="box-none" style={nameChip}>
+            {title}
+          </View>
+        )}
       </View>
       {children === undefined ? null : (
         <View pointerEvents="box-none" style={{ alignItems: 'center', gap: space.x2 }}>

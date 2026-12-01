@@ -42,10 +42,10 @@ export const compose = {
   Button: node('FilledButton'),
   FilledTonalButton: node('FilledTonalButton'),
   Icon: node('Icon'),
-  CircularProgressIndicator: node('CircularProgressIndicator'),
   LoadingIndicator: node('LoadingIndicator'),
   Checkbox: node('Checkbox'),
   RadioButton: node('RadioButton'),
+  Shape: { RoundedCorner: (props: object) => ({ type: 'roundedCorner', ...props }) },
   Badge: node('Badge'),
   BadgedBox: Object.assign(node('BadgedBox'), { Badge: slot('badge') }),
   TextField: Object.assign(
@@ -75,17 +75,6 @@ export const compose = {
       },
     };
   },
-  useMaterialColors: () => ({
-    primary: 'role:primary',
-    onPrimary: 'role:onPrimary',
-    error: 'role:error',
-    onError: 'role:onError',
-    outline: 'role:outline',
-    surface: 'role:surface',
-    surfaceContainerLow: 'role:surfaceContainerLow',
-    surfaceContainerHighest: 'role:surfaceContainerHighest',
-    onSurfaceVariant: 'role:onSurfaceVariant',
-  }),
 };
 
 const plain =
@@ -117,11 +106,18 @@ export const modifiers = {
 
 export const theme = {
   scheme: 'light',
+  seed: '#3466db',
   touch: 48,
   mono: 'Menlo',
+  layer: { raised: { fill: 'surface' } },
   color: {
     accent: 'accent',
+    accentText: 'accentText',
+    onAccent: 'onAccent',
+    muted: 'muted',
+    field: 'field',
     warning: 'warning',
+    onWarning: 'onWarning',
     fg: 'fg',
     base: 'base',
     warningSoft: 'warningSoft',

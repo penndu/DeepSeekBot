@@ -1,16 +1,25 @@
 // @vitest-environment jsdom
-import { act, createElement, type ReactNode } from 'react';
+import { type RemoteHostsSnapshot } from '../src/client/remote-hosts.js';
+import { type BotModeSidebarProps } from '../src/client/bot-mode-sidebar.js';
+import { type TypedLive } from '../src/client/messaging-defaults-live.js';
+import { act, createElement } from 'react';
 import { createRoot } from 'react-dom/client';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
+const scopedAttentionProbe = vi.hoisted((): { snapshot: RemoteHostsSnapshot } => ({
+  snapshot: { hosts: [], avatars: new Map(), tab: 'local' },
+}));
+vi.mock('../src/client/host-tabs.js', async (original) => ({
+  ...(await original<typeof import('../src/client/host-tabs.js')>()),
+  useRemoteHosts: () => scopedAttentionProbe.snapshot,
+}));
+
 const rosterProbe = vi.hoisted(() => ({ renders: 0 }));
 
-vi.mock('@deepseek-ai/dsh-client-ui-primitives', () => {
-  const stub = () => null;
+vi.mock('@deepseek-ai/dsh-client-ui-primitives', async () => {
   return {
-    IconPanelLeftOutlineRegular: stub,
-    IconSettingsOutlineRegular: stub,
-    Tooltip: ({ children }: { children: ReactNode }) => children,
+    ...(await import('./primitive-mocks.js')).shellPrimitives(),
+
     isDarwinDesktop: () => false,
   };
 });
@@ -38,10 +47,10 @@ vi.mock('../src/client/onboarding-checklist-view.js', () => ({
 }));
 
 import type { BotModePrefsSnapshot } from '../src/client/bot-mode-prefs.js';
-import { BotModeSidebar, type BotModeSidebarProps } from '../src/client/bot-mode-sidebar.js';
+import { BotModeSidebar } from '../src/client/bot-mode-sidebar.js';
 import { createDockPanelRegistry } from '../src/client/dock-panels.js';
 import { en, type BotHarnessTranslate } from '../src/client/locale.js';
-import { installTypedLive, type TypedLive } from '../src/client/messaging-defaults-live.js';
+import { installTypedLive } from '../src/client/messaging-defaults-live.js';
 import { store } from '../src/client/store.js';
 
 const t = ((key: keyof typeof en, params?: Record<string, string>) =>
@@ -57,6 +66,7 @@ let container: HTMLDivElement | undefined;
 let root: ReturnType<typeof createRoot> | undefined;
 
 afterEach(() => {
+  scopedAttentionProbe.snapshot = { hosts: [], avatars: new Map(), tab: 'local' };
   act(() => root?.unmount());
   container?.remove();
   container = undefined;
@@ -150,9 +160,13 @@ describe('Bot mode sidebar', () => {
     expect(logo.classList.contains('bh-mode-sidebar-logo')).toBe(true);
     expect(logo.getAttribute('data-bh-tour')).toBe('bot-mode');
     expect(logo.hasAttribute('data-exit')).toBe(false);
-    act(() => logo.dispatchEvent(new MouseEvent('pointerover', { bubbles: true })));
+    act(() => {
+      logo.dispatchEvent(new MouseEvent('pointerover', { bubbles: true }));
+    });
     expect(logo.getAttribute('data-exit')).toBe('true');
-    act(() => logo.dispatchEvent(new MouseEvent('pointerout', { bubbles: true })));
+    act(() => {
+      logo.dispatchEvent(new MouseEvent('pointerout', { bubbles: true }));
+    });
     expect(logo.hasAttribute('data-exit')).toBe(false);
 
     act(() => button('Exit Bot mode').click());
@@ -286,5 +300,27 @@ it('updates the entry badge from the shared live stream and releases it on unmou
     root = undefined;
     uninstall();
     vi.useRealTimers();
+  }
+});
+
+it.each([false, true])('hides excluded local action dots with pinned cards=%s', (pinned) => {
+  const before = store.getSnapshot().activityList;
+  try {
+    scopedAttentionProbe.snapshot = { hosts: [], avatars: new Map(), tab: 'remote-only' };
+    act(() => store.setActivityList({ unreadCount: 0, hasAction: true }));
+    const dockPanels = createDockPanelRegistry();
+    dockPanels.register({
+      id: 'activity-center',
+      title: 'Activity',
+      scope: 'global',
+      component: () => null,
+    });
+    const { container: node } = render({ collapsed: true, ...(pinned ? { dockPanels } : {}) });
+    const entry = node.querySelector('[data-bh-tour="inbox"]');
+    expect(entry?.getAttribute('aria-label')).toBe('Activity');
+    if (pinned) expect(entry?.querySelector('[data-pinned-panel-dot]')).toBeNull();
+    else expect(entry?.querySelector('[data-sidebar-attention]')).toBeNull();
+  } finally {
+    act(() => store.setActivityList(before));
   }
 });

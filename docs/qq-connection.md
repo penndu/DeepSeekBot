@@ -1,5 +1,13 @@
 # Connect a Bot to QQ groups
 
+## Connect QQ from a conversation
+
+1. In a private chat with your Bot, ask it to connect a QQ group. Open **Connect QQ** on the card, or go to desktop **Settings → IM Bots → QQ**.
+2. Scan with QQ to create and bind a bot. To use an existing Tencent application, choose **Manual setup** in Settings, enter its App ID and App Secret in the form, and bind the connected app to your Bot.
+3. Add the QQ bot to the group and @mention it in QQ. Open **External identities**, select the received group, and choose whether to sync it to a Tobs Group Channel.
+
+If setup fails, check the account in **Settings → IM Bots → QQ**. If it still fails, export a diagnostics bundle and attach it when reporting the issue.
+
 Use a **QQ Bot application authorized through Tencent's official platform**. This path connects a PersonaBot to an application that has joined a QQ group. Start with one application, one Bot and a dedicated test group.
 
 This is the development slice tracked by [#1152](https://github.com/BotHarness/BotHarness/issues/1152). It requires the qualified Provider selected by `scripts/dev-im-provider.mjs`; an arbitrary dsh-im installation does not provide its checked contract. Public release and the remaining [QQ capabilities](https://github.com/BotHarness/BotHarness/issues/1149) have separate delivery records.
@@ -25,7 +33,7 @@ After the first mention, open the application's **Edit identity** conversation l
 
 Expand **Reception intervals** to inspect pause, block, waiting and connection records. **Local control boundaries** come from local actions; **Local observation times** come from connection checks. After an unclean restart, an **unverified continuity** range spans the last observation to the next check. These ranges cannot establish missed-message counts. Each app retains the latest 128 closed intervals and current intervals, without another message transcript.
 
-See [#1153](https://github.com/BotHarness/BotHarness/issues/1153) and [ADR-0152](adr/0152-qq-reception-intervals-record-local-observations.md).
+See [#1153](https://github.com/BotHarness/BotHarness/issues/1153) and [ADR-0152](decisions/im-providers.md#adr-0152).
 
 ## Use two Bots in the same QQ group
 
@@ -115,7 +123,7 @@ Switching back to mentions-only stops future ordinary collection. Blocking, disa
 - For an expired source, send a fresh @mention in QQ. An unknown send outcome needs inspection in the group before another message is requested.
 - Check that the Bot, binding and conversation are enabled and allowed. Pausing, blocking or unbinding invalidates pending authority.
 
-The [Provider integration guide](dev/guides/im-provider-integration.md) and [ADR-0151](adr/0151-qq-group-replies-use-authenticated-apps-and-process-local-source-proof.md) describe the implementation boundary.
+The [Provider integration guide](dev/guides/im-provider-integration.md) and [ADR-0151](decisions/im-providers.md#adr-0151) describe the implementation boundary.
 
 ## Receive and play group voice
 

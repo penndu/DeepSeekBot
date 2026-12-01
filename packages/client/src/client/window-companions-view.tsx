@@ -1,9 +1,7 @@
+import { Icon } from './ds/icon.js';
+import { Switch } from './ds/switch.js';
 import { useState, useSyncExternalStore, type ReactElement } from 'react';
-import {
-  Switch,
-  IconPinFillRegular,
-  IconPinOutlineRegular,
-} from '@deepseek-ai/dsh-client-ui-primitives';
+
 import { NumberStepper } from './ds/number-stepper.js';
 import { SettingsRow } from './ds/settings-row.js';
 import type { BotHarnessTranslate } from './locale.js';
@@ -47,7 +45,7 @@ export function CompanionPin({
         else companion.select(botId);
       }}
     >
-      {selected ? <IconPinFillRegular size={16} /> : <IconPinOutlineRegular size={16} />}
+      {selected ? <Icon name="pin" filled size={16} /> : <Icon name="pin" size={16} />}
     </button>
   );
 }
@@ -131,7 +129,7 @@ export function CompanionSettings({
     <>
       <SettingsRow
         title={t('companion.speechSound')}
-        description={t('companion.speechSoundHint')}
+        info={{ label: t('companion.speechSound'), text: t('companion.speechSoundHint') }}
         control={
           <Switch
             checked={state.speechSound}
@@ -143,7 +141,7 @@ export function CompanionSettings({
       />
       <SettingsRow
         title={t('companion.retention')}
-        description={t('companion.capacityHint')}
+        info={{ label: t('companion.retention'), text: t('companion.capacityHint') }}
         control={
           <NumberStepper
             label={t('companion.retention')}
@@ -154,7 +152,10 @@ export function CompanionSettings({
             decreaseLabel={t('common.decrease')}
             increaseLabel={t('common.increase')}
             onChange={(retention) =>
-              companion.configureCapacity({ layers: state.capacity.layers, retention })
+              companion.configureCapacity({
+                layers: state.capacity.layers,
+                retention,
+              })
             }
           />
         }

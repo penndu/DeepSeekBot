@@ -2,14 +2,14 @@ import { createServer } from 'node:http';
 import { createRequire } from 'node:module';
 import { createContext, runInContext, runInNewContext } from 'node:vm';
 import { expect, it, vi } from 'vitest';
-import { runBotCreateCli } from '../src/bots/bot-create-cli.js';
-import { phoneNotificationExpression } from '../src/bots/cli-phone-notifications.js';
-import { connect } from '../src/bots/development-inspector.mjs';
+import { runBotCreateCli } from '../src/cli/bot-create-cli.js';
+import { phoneNotificationExpression } from '../src/cli/cli-phone-notifications.js';
+import { connect } from '../src/cli/development-inspector.mjs';
 import {
   createDeviceNotificationPreferences,
   DEFAULT_NOTIFICATION_PREFERENCES,
-} from '../../../apps/mobile/src/host/device-notification-preferences.js';
-import type { PushPreferences } from '../../../apps/mobile/src/host/push.js';
+} from '@botharness/host-client/device-notification-preferences';
+import type { PushPreferences } from '@botharness/host-client/push';
 
 const { WebSocketServer, WebSocket } = createRequire(import.meta.url)('ws');
 const schedule = globalThis.setTimeout;
@@ -68,7 +68,13 @@ it('the development CLI and UI use one persistent owner and distinguish pending 
       setPreferences: vi.fn(async (host, preferences) => {
         if (offline.has(host.hostId)) throw Error('offline');
         copies.set(host.hostId, preferences);
-        return { registered: false, enabled: true, preferences, quietChannelIds: [] };
+        return {
+          registered: false,
+          enabled: true,
+          delivery: 'push' as const,
+          preferences,
+          quietChannelIds: [],
+        };
       }),
     },
   };

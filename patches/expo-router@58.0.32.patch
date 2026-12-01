@@ -1,0 +1,83 @@
+diff --git a/build/ExpoRoot.js b/build/ExpoRoot.js
+index 16d2be77b70c22a06a881853092ffaf80d0aed07..8611afc508e211cabcfbbd742d760dfdfd6beea2 100644
+--- a/build/ExpoRoot.js
++++ b/build/ExpoRoot.js
+@@ -35,6 +35,7 @@ const _constants = require("./constants");
+ const _useDomComponentNavigation = require("./domComponents/useDomComponentNavigation");
+ const _NavigationContainer = require("./fork/NavigationContainer");
+ const _navigationRef = require("./global-state/navigationRef");
++const _navigationRefBinding = require("./global-state/navigationRefBinding");
+ const _removalPrevention = require("./global-state/removalPrevention");
+ const _routerConfigContext = require("./global-state/routerConfigContext");
+ const _routingQueueContext = require("./global-state/routingQueueContext");
+@@ -140,6 +141,7 @@ function ContextNavigator({ context, location: initialLocation = initialUrl, wra
+         }
+         return undefined;
+     }, []);
++    const navigationBinding = (0, _react().useMemo)(() => (0, _navigationRefBinding.createNavigationRefBinding)(_navigationRef.navigationRef), []);
+     const { routerConfig, rootComponent } = (0, _useStore.useRouterConfig)(context, linking, serverUrl);
+     const { linking: linkingConfig, routeNode } = routerConfig;
+     (0, _useDomComponentNavigation.useDomComponentNavigation)();
+@@ -160,7 +162,7 @@ function ContextNavigator({ context, location: initialLocation = initialUrl, wra
+         value: routerConfig,
+         children: /*#__PURE__*/ (0, _jsxruntime().jsx)(_removalPrevention.RemovalPreventionProvider, {
+             children: /*#__PURE__*/ (0, _jsxruntime().jsx)(_NavigationContainer.NavigationContainer, {
+-                ref: _navigationRef.navigationRef,
++                ref: navigationBinding,
+                 linking: linkingConfig,
+                 children: /*#__PURE__*/ (0, _jsxruntime().jsx)(WrapperComponent, {
+                     children: /*#__PURE__*/ (0, _jsxruntime().jsx)(Content, {
+diff --git a/build/global-state/navigationRefBinding.d.ts b/build/global-state/navigationRefBinding.d.ts
+new file mode 100644
+index 0000000000000000000000000000000000000000..53af356db854edf59599d5f0ef029db402cc1ae3
+--- /dev/null
++++ b/build/global-state/navigationRefBinding.d.ts
+@@ -0,0 +1 @@
++export declare function createNavigationRefBinding<T>(ref: { current: T | null }): (navigation: T | null) => void;
+diff --git a/build/global-state/navigationRefBinding.js b/build/global-state/navigationRefBinding.js
+new file mode 100644
+index 0000000000000000000000000000000000000000..74a703340994ebd3a41614c5aa3d0cbbe38a9ff8
+--- /dev/null
++++ b/build/global-state/navigationRefBinding.js
+@@ -0,0 +1,15 @@
++"use strict";
++Object.defineProperty(exports, "__esModule", { value: true });
++exports.createNavigationRefBinding = createNavigationRefBinding;
++function createNavigationRefBinding(ref) {
++  let owned = null;
++  return (navigation) => {
++    if (navigation !== null) {
++      owned = navigation;
++      ref.current = navigation;
++    } else {
++      if (ref.current === owned) ref.current = null;
++      owned = null;
++    }
++  };
++}
+diff --git a/build/native-tabs/NativeBottomTabsNavigator.js b/build/native-tabs/NativeBottomTabsNavigator.js
+--- a/build/native-tabs/NativeBottomTabsNavigator.js
++++ b/build/native-tabs/NativeBottomTabsNavigator.js
+@@ -213,7 +213,7 @@ function NativeTabsNavigatorWrapper(props) {
+     const nonTriggerChildren = (0, _react().useMemo)(()=>(0, _children.getAllChildrenNotOfType)(props.children, _NativeTabTrigger.NativeTabTrigger), [
+         props.children
+     ]);
+-    const tabConfigurationKey = triggerChildren.map((child)=>child.props.name).join(';');
++    const tabConfigurationKey = triggerChildren.map((child)=>child.props.name).sort().join(';');
+     const { backBehavior = defaultBackBehavior, labelStyle, iconColor, blurEffect, backgroundColor, badgeBackgroundColor, indicatorColor, badgeTextColor, shadowColor, rippleColor, disableIndicator, labelVisibilityMode, tintColor, disableTransparentOnScrollEdge } = props;
+     const screenOptions = (0, _react().useMemo)(()=>{
+         const processedLabelStyle = (0, _utils.convertLabelStylePropToObject)(labelStyle);
+diff --git a/build/link/LinkWithPreview.js b/build/link/LinkWithPreview.js
+index 50b62d147187574f939666ffa58f6cd14ed63c15..82870aacf69b51ce5611483c31aa442ce88eed90 100644
+--- a/build/link/LinkWithPreview.js
++++ b/build/link/LinkWithPreview.js
+@@ -193,9 +193,6 @@ function LinkWithPreview({ children, ...rest }) {
+                 });
+             }
+         },
+-        style: {
+-            display: 'contents'
+-        },
+         disableForceFlatten: true,
+         children: /*#__PURE__*/ (0, _jsxruntime().jsx)(_NativeMenuContext.NativeMenuContext, {
+             value: true,

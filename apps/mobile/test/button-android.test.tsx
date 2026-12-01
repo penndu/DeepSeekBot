@@ -9,12 +9,17 @@ type Modifier = Record<string, unknown>;
 type ButtonProps = {
   enabled: boolean;
   onClick(): void;
-  colors?: { containerColor?: string; contentColor?: string };
+  colors?: {
+    containerColor?: string;
+    contentColor?: string;
+    disabledContainerColor?: string;
+    disabledContentColor?: string;
+  };
   modifiers: Modifier[];
   children: ReactNode;
 };
 
-vi.hoisted(async () => {
+await vi.hoisted(async () => {
   const { createRequire, Module } = await import('node:module');
   const { readdirSync } = await import('node:fs');
   const { dirname } = await import('node:path');
@@ -27,6 +32,7 @@ vi.hoisted(async () => {
   }
 });
 
+vi.mock('react-native-svg', () => ({ default: () => null, Path: () => null }));
 vi.mock('react-native', async () => await import('./react-native-shim'));
 vi.mock('@expo/ui/jetpack-compose', () => {
   const button =
@@ -40,6 +46,8 @@ vi.mock('@expo/ui/jetpack-compose', () => {
           onClick,
           'data-container': colors?.containerColor,
           'data-content': colors?.contentColor,
+          'data-disabled-container': colors?.disabledContainerColor,
+          'data-disabled-content': colors?.disabledContentColor,
           'data-modifiers': JSON.stringify(modifiers),
         },
         children,
@@ -79,14 +87,13 @@ vi.mock('@expo/ui/jetpack-compose', () => {
         'data-source': String(source),
         'data-size': size,
       }),
-    CircularProgressIndicator: ({ modifiers }: { modifiers: Modifier[] }) =>
+    LoadingIndicator: ({ modifiers }: { modifiers: Modifier[] }) =>
       createElement('i', {
         'data-testid': 'busy',
         'data-modifiers': JSON.stringify(modifiers),
       }),
     RNHostView: ({ children }: { children: ReactNode }) =>
       createElement('section', { 'data-testid': 'rn-host' }, children),
-    useMaterialColors: () => ({ error: 'role:error', onError: 'role:onError' }),
   };
 });
 vi.mock('@expo/ui/jetpack-compose/modifiers', () => ({
@@ -97,9 +104,23 @@ vi.mock('@expo/ui/jetpack-compose/modifiers', () => ({
   testID: (id: string) => ({ testID: id }),
 }));
 vi.mock('../src/ui/design/theme', () => ({
-  useDesignTheme: () => ({ scheme: 'light', touch: 48, color: { accent: 'seed' } }),
+  useDesignTheme: () => ({
+    scheme: 'light',
+    seed: '#3466db',
+    touch: 48,
+    color: {
+      accent: 'accent',
+      accentText: 'accent-text',
+      onAccent: 'on-accent',
+      danger: 'danger',
+      onDanger: 'on-danger',
+    },
+    tone: { selected: { fill: 'selected', ink: 'on-selected' } },
+  }),
 }));
-vi.mock('../src/ui/strings', () => ({ useStrings: () => ({ loading: 'Loading' }) }));
+vi.mock('../src/ui/strings', () => ({
+  useStrings: () => ({ loading: 'Loading', selectedChoice: 'Selected' }),
+}));
 
 import type { ButtonSymbol } from '../src/ui/primitives/button';
 import { Button } from '../src/ui/primitives/button.android';
@@ -125,10 +146,10 @@ it.each([
   [{ tone: 'secondary' }, 'tonal', undefined, undefined],
   [{ tone: 'tonal' }, 'tonal', undefined, undefined],
   [{}, 'tonal', undefined, undefined],
-  [{ tone: 'danger' }, 'filled', 'role:error', 'role:onError'],
+  [{ tone: 'danger' }, 'filled', 'danger', 'on-danger'],
   [{ variant: 'text' }, 'text', undefined, undefined],
   [{ variant: 'text', tone: 'primary' }, 'text', undefined, undefined],
-  [{ variant: 'text', tone: 'danger' }, 'text', undefined, 'role:error'],
+  [{ variant: 'text', tone: 'danger' }, 'text', undefined, 'danger'],
 ] as const)('maps %o to the %s Compose button', async (props, kind, container, content) => {
   const press = vi.fn();
   const view = await mount(<Button label="Save" onPress={press} {...props} />);
@@ -223,3 +244,27 @@ it('is the only Android button: creation screens reuse it', () => {
   expect(existsSync(creation.replace(/\.tsx$/, '.android.tsx'))).toBe(false);
   expect(readFileSync(creation, 'utf8')).toBe("export { Button } from './button';\n");
 });
+
+it.each([
+  ['primary', 'accent', 'on-accent'],
+  ['secondary', 'selected', 'on-selected'],
+  ['danger', 'danger', 'on-danger'],
+] as const)(
+  'keeps a disabled selected %s outcome visible and refuses another press',
+  async (tone, fill, ink) => {
+    const onPress = vi.fn();
+    const view = await mount(
+      <Button label="Choice" tone={tone} selected disabled onPress={onPress} />,
+    );
+    const button = view.querySelector('button')!;
+    expect(button.disabled).toBe(true);
+    expect(button.getAttribute('data-disabled-container')).toBe(fill);
+    expect(button.getAttribute('data-disabled-content')).toBe(ink);
+    expect(button.textContent).toBe('Choice · Selected');
+    expect(modifiers(button)).toContainEqual({
+      semantics: { contentDescription: 'Choice · Selected' },
+    });
+    await act(async () => button.click());
+    expect(onPress).not.toHaveBeenCalled();
+  },
+);

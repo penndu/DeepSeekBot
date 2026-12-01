@@ -1,12 +1,15 @@
 // @vitest-environment jsdom
-import { act, type ReactNode } from 'react';
+import { type ReactNode } from 'react';
+import { type ConnectedHost } from '../../core/src/devices/connect-account.js';
+import { act } from 'react';
 import { createRoot } from 'react-dom/client';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { ConnectAccountHosts } from '../src/client/connect-account-hosts.js';
 import { zhTranslate as t } from '../src/client/locale.js';
-import type { ConnectedHost } from '../../core/src/devices/connect-account.js';
 
-vi.mock('@deepseek-ai/dsh-client-ui-primitives', () => ({ Button: 'button' }));
+vi.mock('@deepseek-ai/dsh-client-ui-primitives', async () => ({
+  ...(await import('./primitive-mocks.js')).shellPrimitives(),
+}));
 vi.mock('../src/client/ds/panel-dialog.js', () => ({
   PanelDialog: ({
     title,
@@ -189,4 +192,134 @@ it('keeps the confirmation open when the revoke receipt is not successful', asyn
   expect(reloadSnapshot).not.toHaveBeenCalled();
   expect(container.querySelector('[role="dialog"]')).not.toBeNull();
   expect(container.textContent).toContain(t('devices.connect.computerActionFailed'));
+});
+
+it('signs out the current Host only through its local account owner after named confirmation', async () => {
+  await act(async () =>
+    root.render(
+      <ConnectAccountHosts
+        t={t}
+        account={{ state: 'signed-in', hostId: current.id }}
+        reloadSnapshot={reloadSnapshot}
+        allowCurrentSignOut
+      />,
+    ),
+  );
+  await click(t('devices.connect.signOutNamed', { name: current.name }));
+  expect(vi.mocked(fetch).mock.calls.filter(([, init]) => init?.method === 'POST')).toHaveLength(0);
+  const confirm = container.querySelector('[role="dialog"] button:last-child');
+  if (!(confirm instanceof HTMLButtonElement)) throw new Error('Missing confirmation');
+  await act(async () => confirm.click());
+  const posts = vi.mocked(fetch).mock.calls.filter(([, init]) => init?.method === 'POST');
+  expect(posts).toHaveLength(1);
+  expect(posts[0]?.[0]).toBe('./api/botharness/devices/connect');
+  expect(JSON.parse(String(posts[0]?.[1]?.body))).toEqual({ action: 'sign-out' });
+  expect(container.textContent).toContain(remote.name);
+  expect(reloadSnapshot).toHaveBeenCalledTimes(1);
+});
+
+it.each(['host-limit', 'list-unavailable'])(
+  'keeps confirmed current-account sign-out available during %s',
+  async (condition) => {
+    hosts = [remote];
+    listDown = condition === 'list-unavailable';
+    await act(async () =>
+      root.render(
+        <ConnectAccountHosts
+          t={t}
+          account={
+            condition === 'host-limit'
+              ? { state: 'error', issue: 'host-limit' }
+              : { state: 'signed-in', hostId: current.id }
+          }
+          reloadSnapshot={reloadSnapshot}
+          allowCurrentSignOut
+        />,
+      ),
+    );
+    await click(t('devices.connect.signOutNamed', { name: t('devices.connect.thisComputer') }));
+    expect(vi.mocked(fetch).mock.calls.filter(([, init]) => init?.method === 'POST')).toHaveLength(
+      0,
+    );
+    const confirm = container.querySelector('[role="dialog"] button:last-child');
+    if (!(confirm instanceof HTMLButtonElement)) throw new Error('Missing confirmation');
+    await act(async () => confirm.click());
+    const posts = vi.mocked(fetch).mock.calls.filter(([, init]) => init?.method === 'POST');
+    expect(posts).toHaveLength(1);
+    expect(posts[0]?.[0]).toBe('./api/botharness/devices/connect');
+    expect(JSON.parse(String(posts[0]?.[1]?.body))).toEqual({ action: 'sign-out' });
+    expect(reloadSnapshot).toHaveBeenCalledTimes(1);
+  },
+);
+
+it('refreshes once after a completed self-check without resetting an open management confirmation', async () => {
+  hosts = [{ ...current, connected: false }];
+  const account = { state: 'signed-in', hostId: current.id };
+  const view = (refreshOn?: string) => (
+    <ConnectAccountHosts
+      t={t}
+      account={account}
+      reloadSnapshot={reloadSnapshot}
+      refreshOn={refreshOn}
+      allowCurrentSignOut
+    />
+  );
+  await act(async () => root.render(view()));
+  expect(container.textContent).toContain(t('devices.connect.computerOffline'));
+  expect(vi.mocked(fetch)).toHaveBeenCalledTimes(1);
+  hosts = [{ ...current, connected: true }];
+  await act(async () => root.render(view('2026-11-14T06:50:13Z')));
+  expect(vi.mocked(fetch)).toHaveBeenCalledTimes(2);
+  expect(container.textContent).toContain(t('devices.connect.computerOnline'));
+  expect(container.textContent).not.toContain(t('devices.connect.computerOffline'));
+  await act(async () => root.render(view('2026-11-14T06:50:13Z')));
+  expect(vi.mocked(fetch)).toHaveBeenCalledTimes(2);
+  await click(t('devices.connect.signOutNamed', { name: current.name }));
+  expect(container.querySelector('[role="dialog"]')).not.toBeNull();
+  await act(async () => root.render(view('2026-11-14T06:50:14Z')));
+  expect(vi.mocked(fetch)).toHaveBeenCalledTimes(3);
+  expect(container.querySelector('[role="dialog"]')).not.toBeNull();
+});
+
+it('replaces an interrupted post-revoke list read when a health refresh arrives while busy', async () => {
+  let reads = 0;
+  vi.stubGlobal(
+    'fetch',
+    vi.fn(async (_path: string, init?: RequestInit) => {
+      if (init?.method === 'POST') {
+        hosts = [current];
+        return Response.json({ ok: true });
+      }
+      reads++;
+      if (reads === 2)
+        return new Promise<Response>((_resolve, reject) => {
+          init?.signal?.addEventListener('abort', () => reject(new Error('aborted')), {
+            once: true,
+          });
+        });
+      return Response.json({ hosts });
+    }),
+  );
+  const account = { state: 'signed-in', hostId: current.id };
+  const view = (refreshOn?: string) => (
+    <ConnectAccountHosts
+      t={t}
+      account={account}
+      reloadSnapshot={reloadSnapshot}
+      refreshOn={refreshOn}
+    />
+  );
+  await act(async () => root.render(view()));
+  await click(t('devices.connect.signOutNamed', { name: remote.name }));
+  const confirm = container.querySelector('[role="dialog"] button:last-child');
+  if (!(confirm instanceof HTMLButtonElement)) throw new Error('missing-confirmation');
+  await act(async () => confirm.click());
+  expect(reads).toBe(2);
+  await act(async () => root.render(view('2026-11-14T00:00:00Z')));
+  expect(reads).toBe(3);
+  const refresh = [...container.querySelectorAll('button')].find(
+    (b) => b.textContent === t('devices.connect.refreshComputers'),
+  );
+  expect(refresh?.disabled).toBe(false);
+  expect(container.textContent).not.toContain(remote.name);
 });

@@ -1,3 +1,5 @@
+import type { PrivateAccessNoticeDetails } from '@botharness/host-protocol/private-access-notice';
+import type { OrchestratorRunner } from '@botharness/host-protocol/wire';
 import type {
   PersonaBotAttention,
   PersonaBotSessionActivity,
@@ -12,11 +14,32 @@ import type { RosterSection, TopOrderEntry } from './roster.js';
 import type { PurgedPlacement } from '../../../core/src/purge/contracts.js';
 import type { PixelBannerRecipe } from '@botharness/pixel-banner';
 import { createContentRedactions, sameItems } from './content-redactions.js';
-import { ActivitySmoother } from './activity-smoothing.js';
+import { ActivitySmoother } from '@botharness/host-client/shared/activity-smoothing';
+
+import {
+  initialActivityList,
+  initialBotInbox,
+  type ActivityListState,
+  type BotInboxState,
+} from './attention-state.js';
+
+export type {
+  ActivityListCategory,
+  ActivityListFilters,
+  ActivityListSort,
+  ActivityListState,
+  BotAttentionItem,
+  BotAttentionPage,
+  BotAttentionStatus,
+  BotInboxState,
+  HumanAttentionItem,
+  HumanAttentionPage,
+} from './attention-state.js';
 
 export type ClientMode = 'dsh' | 'bot';
 
 export type ClientStatus = 'idle' | 'loading' | 'ready' | 'error';
+type RosterError = string | import('./host-compatibility.js').RosterHostFailure;
 
 export interface StandingLimitsView {
   soul: number;
@@ -26,6 +49,8 @@ export interface StandingLimitsView {
 export type BotBannerView = { recipe: PixelBannerRecipe } | { image: string };
 
 export interface BotSummary {
+  orchestratorRunner?: OrchestratorRunner;
+  sharedBy?: string;
   lastActivityAt?: number;
   slug: string;
   displayName: string;
@@ -39,7 +64,10 @@ export interface BotSummary {
   primaryColor?: BotPrimaryColor;
   avatarSeed?: 2;
   paused?: boolean;
+  modelAllowed?: false;
   deleted?: boolean;
+  uploadedListing?: string;
+  installedListing?: string;
   standingLimits?: StandingLimitsView;
   aggregateState: string;
   activity?: PersonaBotToolActivity;
@@ -52,11 +80,13 @@ export interface BotSummary {
 export interface ChannelHumanMember {
   humanId: string;
   displayName: string;
+  avatarVersion?: string;
 }
 
 export interface ChannelSummary {
   remoteAvailability?: 'available' | 'unavailable' | 'withdrawn' | 'bot-unavailable';
   humanMembers?: ChannelHumanMember[];
+  humanParticipants?: string[];
   humanNickname?: string | null;
   id: string;
   type: 'dm' | 'group';
@@ -74,6 +104,9 @@ export interface ChannelSummary {
     capabilities: string[];
   };
   ownerBotSlug?: string;
+  readOnly?: boolean;
+  proactiveOptOut?: boolean;
+  memberBots?: Array<{ slug: string; displayName: string; avatar?: string }>;
   wakePolicies?: Record<
     string,
     {
@@ -106,15 +139,34 @@ export interface ChannelSummary {
 }
 
 export type ChannelAuthor =
-  | { kind: 'human' }
-  | { kind: 'bot'; slug: string }
+  | { kind: 'human'; humanId?: string; displayName?: string; deleted?: boolean }
+  | { kind: 'bot'; slug: string; displayName?: string }
   | { kind: 'remote-bot'; hostId: string; slug: string }
   | { kind: 'bridged'; source: string }
   | { kind: 'system' };
 
+export interface QuoteRef {
+  messageId: string;
+  text?: string;
+  note?: string;
+}
+
+export function quoteRefOf({ messageId, text, note }: QuoteRef): QuoteRef {
+  return {
+    messageId,
+    ...(text === undefined ? {} : { text }),
+    ...(note === undefined ? {} : { note }),
+  };
+}
+
+export interface ChannelMessageQuote extends QuoteRef {
+  preview?: ChannelReplyPreview | null;
+}
+
 export interface ChannelReplyPreview {
   author: ChannelAuthor;
   body: string;
+  media?: import('../../../core/src/channels/reply-preview.js').ChannelReplyPreviewMedia<ChannelAttachmentRef>;
 }
 
 export type ChannelAttachmentRef = {
@@ -135,6 +187,8 @@ export interface BotCreatePreview {
 }
 
 export interface ToolApprovalRequestCard {
+  effects?: import('../../../core/src/workspaces/tool-effects.js').ToolEffects;
+  approvalReview?: import('../../../core/src/workspaces/tool-approval.js').ToolApprovalReview;
   allowAlways?: boolean;
   sessionId: string;
   callId: string;
@@ -143,7 +197,11 @@ export interface ToolApprovalRequestCard {
   cwd: string;
   input: string;
   botCreatePreview?: BotCreatePreview;
+  connectorAction?: import('@botharness/host-protocol/connector-action').ConnectorActionSummary;
+  connectorRequest?: import('@botharness/host-client/shared/connector-request').ConnectorRequestView;
 }
+
+export type ApprovalCardView = import('../../../core/src/team/approval-contract.js').ApprovalCard;
 
 export interface ToolApprovalDecision {
   requestMessageId: string;
@@ -151,6 +209,7 @@ export interface ToolApprovalDecision {
     | 'allowed-once'
     | 'allowed-always-tool'
     | 'allowed-always-exact'
+    | 'allowed-always-prefix'
     | 'allowed-always-all'
     | 'rejected';
 }
@@ -195,8 +254,9 @@ export interface SessionFailureCard {
   status?: number;
   detail: string;
   context?: string;
-  progress?: import('../shared/turn-continuation.js').SessionFailureProgress;
-  autoContinue?: import('../shared/turn-continuation.js').SessionFailureAutoContinue;
+  progress?: import('@botharness/host-client/shared/turn-continuation').SessionFailureProgress;
+  autoContinue?: import('@botharness/host-client/shared/turn-continuation').SessionFailureAutoContinue;
+  repeated?: number;
 }
 
 export interface ChannelReaction {
@@ -205,6 +265,7 @@ export interface ChannelReaction {
 }
 
 export interface ChannelMessage {
+  unavailable?: true;
   genui?: ReturnType<typeof import('../../../core/src/channels/genui.js').parseGenuiContent>;
   genuiUnavailable?: true;
   genuiReply?: import('../../../core/src/channels/genui.js').GenuiMessageReply;
@@ -220,6 +281,7 @@ export interface ChannelMessage {
   mentions?: { botSlug: string; label: string; start: number; end: number }[];
   humanMentions?: { humanId: string; label: string; start: number; end: number }[];
   channelRefs?: { channelId: string; label: string; start: number; end: number }[];
+  skillInvocations?: import('../../../core/src/channels/channel.js').ChannelSkillInvocation[];
   humanReceipts?: {
     humanId: string;
     displayName: string;
@@ -259,9 +321,17 @@ export interface ChannelMessage {
       | { scope: 'bot' }
       | { scope: 'session'; role: 'orchestrator' | 'assignment'; title?: string };
     held?: boolean;
-    cause?: 'human-stop' | 'failures';
+    cause?: 'human-stop' | 'failures' | 'quota';
     failures?: number;
+    rests?: import('../../../core/src/channels/turn-stop.js').ChannelTurnStopRest[];
+    engine?: import('../../../core/src/channels/turn-stop.js').ChannelTurnStopEngine;
+    routingGroup?: true;
+    botSlug?: string;
   };
+  managementGrant?: import('@botharness/host-protocol/management-grant').ChannelManagementGrant;
+  modelSwitch?: import('../../../core/src/channels/model-switch.js').ChannelModelSwitch;
+  privateAccessNotice?: true;
+  privateAccessNoticeDetails?: PrivateAccessNoticeDetails;
   toolAutoApproval?: import('../../../core/src/channels/channel.js').ChannelToolAutoApproval;
   voiceCallRecord?: import('../../../core/src/channels/voice-call-record.js').ChannelVoiceCallRecord;
   toolAutoApprovalPause?: import('../../../core/src/channels/channel.js').ChannelToolAutoApprovalPause;
@@ -274,13 +344,15 @@ export interface ChannelMessage {
   grantRequest?: true;
   grantRequestResolved?: boolean;
   assignmentReply?: { sessionId: string; sourceEventId: string };
+  sessionLinks?: { sessionId: string; kind: 'created' | 'sent'; title: string }[];
   grantRequestResolution?: { requestMessageId: string; grantId: string };
   toolApprovalRequest?: ToolApprovalRequestCard;
+  approval?: ApprovalCardView;
   sessionFailure?: SessionFailureCard;
   toolApprovalDecision?: ToolApprovalDecision;
   userQuestionRequest?: UserQuestionRequestCard;
   userQuestionResolution?: UserQuestionResolution;
-  privateInputRequest?: import('../../../core/src/credentials/contracts.js').PrivateInputCard;
+  privateInputRequest?: import('@botharness/host-protocol/private-input').PrivateInputCard;
   privateInputResolution?: import('../../../core/src/credentials/contracts.js').PrivateInputResolution;
   takeoverRequest?: import('../../../core/src/takeover/contracts.js').TakeoverRequestCard;
   takeoverResolution?: import('../../../core/src/takeover/contracts.js').TakeoverResolution;
@@ -290,6 +362,7 @@ export interface ChannelMessage {
   format?: 'markdown' | 'text';
   replyTo?: string;
   replyToPreview?: ChannelReplyPreview | null;
+  quotes?: ChannelMessageQuote[];
   pending?: boolean;
   failed?: string;
   unconfirmed?: boolean;
@@ -320,85 +393,18 @@ export interface OwnedSessionSummary {
   assignmentDescription?: string;
   assignmentModelRoute?: { provider: string; model: string; reasoningEffort?: string };
   modelRoute?: { provider: string; model: string; reasoningEffort?: string };
+  currentTarget?: import('@botharness/host-protocol/turn-target').TurnTarget;
+  engine?: {
+    engine: string;
+    account?: string;
+    quota?: import('./bridge.js').SessionEngineQuota;
+  };
+  agentPreset?: string;
   currentOrchestrator?: boolean;
   triageOpenCount?: number;
   subagentCount?: number;
 }
 
-export type ActivityListCategory = 'action' | 'info' | 'unread' | 'replies' | 'handled';
-export type ActivityListSort = 'newest' | 'oldest';
-
-export interface ActivityListFilters {
-  botSlug: string | undefined;
-  channelId: string | undefined;
-  sort: ActivityListSort;
-  snoozed?: boolean;
-}
-
-export interface HumanAttentionItem {
-  id: string;
-  category: ActivityListCategory;
-  kind:
-    | 'group-join-request'
-    | 'pairing-request'
-    | 'user-question'
-    | 'private-input'
-    | 'takeover-request'
-    | 'tool-approval'
-    | 'auto-rejection'
-    | 'workspace-grant-request'
-    | 'bot-dm-message'
-    | 'assignment-waiting-human'
-    | 'assignment-blocked'
-    | 'assignment-report'
-    | 'bot-message-needs-repair'
-    | 'channel-unread'
-    | 'channel-reply'
-    | 'channel-mention';
-  createdAt: string;
-  channelId?: string;
-  channelName?: string;
-  botSlug: string;
-  summary: string;
-  requestId?: string;
-  messageId?: string;
-  assignmentSessionId?: string;
-  sourceEventId?: string;
-  unreadCount?: number;
-  isUnread?: boolean;
-  responseMessageId?: string;
-  responseSourceEventId?: string;
-  snoozedUntil?: string;
-  autoRejection?: {
-    sessionId: string;
-    toolName: string;
-    input: string;
-    template: string;
-    reason: string;
-  };
-}
-
-export interface HumanAttentionPage {
-  items: HumanAttentionItem[];
-  nextCursor?: string;
-}
-
-export interface ActivityListState {
-  messageCounts?: { replies: number; other: number } | undefined;
-  attentionStatus?: 'ready' | 'error' | undefined;
-  status: ClientStatus;
-  unreadCount: number;
-  channelUnread: Readonly<Record<string, number>>;
-  hasAction: boolean;
-  category: ActivityListCategory;
-  botSlug: string | undefined;
-  channelId: string | undefined;
-  sort: ActivityListSort;
-  snoozed: boolean;
-  items: readonly HumanAttentionItem[];
-  nextCursor: string | undefined;
-  error: string | undefined;
-}
 export type ConversationSelection =
   | { kind: 'bot'; slug: string; profile?: true; inboxRequest?: number }
   | { kind: 'channel'; channelId: string }
@@ -442,71 +448,6 @@ export interface ConversationState {
   sending: boolean;
 }
 
-export type BotAttentionStatus =
-  | 'pending'
-  | 'processing'
-  | 'observed'
-  | 'deferred'
-  | 'needs-repair'
-  | 'open'
-  | 'snoozed'
-  | 'handled'
-  | 'ignored';
-
-export interface BotAttentionItem {
-  id: string;
-  botSlug: string;
-  reason: string;
-  state: BotAttentionStatus;
-  createdAt: string;
-  observedAt?: string;
-  handledAt?: string;
-  ignoredAt?: string;
-  resolutionNote?: string;
-  snoozedUntil?: string;
-  snoozeNote?: string;
-  sourceKind: string;
-  sourceChannelId?: string;
-  sourceChannelName?: string;
-  sourceMessageId?: string;
-  assignmentSessionId?: string;
-  assignmentTitle?: string;
-  assignmentReportState?: 'progress' | 'completed' | 'blocked' | 'waiting-human' | 'failed';
-  scheduleId?: string;
-  externalOrigin?: {
-    platform: string;
-    accountName: string;
-    conversationName: string;
-    conversationId: string;
-    senderId: string;
-    senderName?: string;
-    voice?: {
-      transcript: 'platform' | 'unavailable';
-      itemId?: string;
-      durationMs?: number;
-      encodeType?: number;
-      sampleRate?: number;
-      bitsPerSample?: number;
-    };
-  };
-  sourceAvailable: boolean;
-  authorKind: 'human' | 'bot' | 'bridged' | 'system';
-  authorBotSlug?: string;
-  summary: string;
-}
-
-export interface BotAttentionPage {
-  items: BotAttentionItem[];
-  nextCursor?: string;
-}
-
-export interface BotInboxState {
-  status: ClientStatus;
-  items: readonly BotAttentionItem[];
-  nextCursor: string | undefined;
-  error: string | undefined;
-}
-
 export interface SessionsState {
   status: ClientStatus;
   items: readonly OwnedSessionSummary[];
@@ -526,6 +467,7 @@ export const CONVERSATION_STATE_KEYS = [
   'bots',
   'channels',
   'selection',
+  'closedChannel',
   'conversation',
   'memoryCommitIntent',
   'contentPurgeRevision',
@@ -542,12 +484,13 @@ export interface ClientState {
   bots: readonly BotSummary[];
   channels: readonly ChannelSummary[];
   status: ClientStatus;
-  error: string | undefined;
+  error: RosterError | undefined;
   query: string;
   memoryCommitIntent: { channelId: string; sha: string } | undefined;
   config: RosterConfig;
   roster: RosterState;
   selection: ConversationSelection | undefined;
+  closedChannel: { id: string; name: string } | undefined;
   conversation: ConversationState;
   sessions: SessionsState;
   botInbox: BotInboxState;
@@ -578,7 +521,7 @@ export interface ClientStore {
   setQuery(query: string): void;
   setMemoryCommitIntent(intent: { channelId: string; sha: string } | undefined): void;
   setConfig(config: RosterConfig): void;
-  setRosterStatus(status: ClientStatus, error: string | undefined): void;
+  setRosterStatus(status: ClientStatus, error: RosterError | undefined): void;
   setRoster(bots: readonly BotSummary[], channels: readonly ChannelSummary[]): void;
   setRosterPreviews(bots: readonly BotSummary[], channels: readonly ChannelSummary[]): void;
   applyActivity(snapshot: PersonaBotActivitySnapshot): void;
@@ -592,6 +535,7 @@ export interface ClientStore {
     options?: { deferConversation?: boolean },
   ): void;
   setConversation(patch: Partial<ConversationState>): void;
+  noteChannelAccessRemoved(channel: { id: string; name: string }): void;
   updateCachedConversation(
     channelId: string,
     update: (cached: ConversationState) => ConversationState,
@@ -636,27 +580,6 @@ function initialConversation(): ConversationState {
 
 function initialSessions(): SessionsState {
   return { status: 'idle', items: [], error: undefined };
-}
-
-function initialBotInbox(): BotInboxState {
-  return { status: 'idle', items: [], nextCursor: undefined, error: undefined };
-}
-
-function initialActivityList(): ActivityListState {
-  return {
-    status: 'idle',
-    unreadCount: 0,
-    channelUnread: {},
-    hasAction: false,
-    category: 'action',
-    botSlug: undefined,
-    channelId: undefined,
-    sort: 'oldest',
-    snoozed: false,
-    items: [],
-    nextCursor: undefined,
-    error: undefined,
-  };
 }
 
 function initialRoster(): RosterState {
@@ -787,6 +710,7 @@ export function createStore({
     config: { collapsed: {} },
     roster: initialRoster(),
     selection: undefined,
+    closedChannel: undefined,
     conversation: initialConversation(),
     sessions: initialSessions(),
     botInbox: initialBotInbox(),
@@ -1018,6 +942,7 @@ export function createStore({
       const channel = state.channels.find((candidate) => candidate.id === channelId);
       update({
         selection,
+        closedChannel: undefined,
         conversation:
           cached === undefined || options?.deferConversation === true
             ? selection?.kind === 'channel' || selection?.kind === 'bot'
@@ -1031,6 +956,7 @@ export function createStore({
         activityList: {
           ...initialActivityList(),
           unreadCount: state.activityList.unreadCount,
+          channelUnread: state.activityList.channelUnread,
           hasAction: state.activityList.hasAction,
           messageCounts: state.activityList.messageCounts,
           attentionStatus: state.activityList.attentionStatus,
@@ -1039,6 +965,9 @@ export function createStore({
     },
     setConversation(patch) {
       update({ conversation: { ...state.conversation, ...patch } });
+    },
+    noteChannelAccessRemoved(channel) {
+      if (state.selection === undefined) update({ closedChannel: channel });
     },
     updateCachedConversation(channelId, apply) {
       const cached = conversations.get(channelId);

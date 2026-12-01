@@ -1,24 +1,24 @@
 // @vitest-environment jsdom
-import { act, createElement, type ReactElement } from 'react';
-import { createRoot, type Root } from 'react-dom/client';
+import { type ReactElement } from 'react';
+import { type Root } from 'react-dom/client';
+import { type MenuItem } from '@deepseek-ai/dsh-client-ui-primitives';
+import { act, createElement } from 'react';
+import { createRoot } from 'react-dom/client';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 vi.mock('@deepseek-ai/dsh-client-ui-primitives', async () => {
   const { dialogPrimitives } = await import('./primitive-mocks.js');
-  const { createElement: element } = await import('react');
+
   return {
+    ...(await import('./primitive-mocks.js')).shellPrimitives(),
     ...dialogPrimitives(),
-    IconCheckOutlineRegular: () => element('span', { 'data-icon': 'IconCheckOutlineRegular' }),
-    IconEditOutlineRegular: () => null,
-    IconTrashOutlineRegular: () => null,
   };
 });
 
-import type { MenuItem } from '@deepseek-ai/dsh-client-ui-primitives';
-
-import { zh, zhTranslate, type BotHarnessKey } from '../src/client/locale.js';
+import { zhTranslate } from '../src/client/locale.js';
 import {
+  ChannelRenameModal,
   channelMoveMenuItems,
   CreateChannelModal,
   CreateSectionModal,
@@ -137,13 +137,13 @@ describe('channel move menu', () => {
     const label = (item: NonNullable<MenuItem['submenu']>[number]): string =>
       renderToStaticMarkup(('label' in item ? item.label : '') as never);
     const inSection = (moveItem('s2').submenu ?? []).map(label);
-    expect(inSection[2]).toContain('data-icon="IconCheckOutlineRegular"');
-    expect(inSection[1]).not.toContain('data-icon="IconCheckOutlineRegular"');
-    expect(inSection[3]).not.toContain('data-icon="IconCheckOutlineRegular"');
+    expect(inSection[2]).toContain('data-icon="check"');
+    expect(inSection[1]).not.toContain('data-icon="check"');
+    expect(inSection[3]).not.toContain('data-icon="check"');
 
     const ungrouped = (moveItem(undefined).submenu ?? []).map(label);
-    expect(ungrouped[3]).toContain('data-icon="IconCheckOutlineRegular"');
-    expect(ungrouped[0]).not.toContain('data-icon="IconCheckOutlineRegular"');
+    expect(ungrouped[3]).toContain('data-icon="check"');
+    expect(ungrouped[0]).not.toContain('data-icon="check"');
   });
 });
 
@@ -312,11 +312,20 @@ describe('channel create modal', () => {
   });
 
   it('shows a failed create inline and lets the Human retry', async () => {
-    const onCreate = vi
-      .fn<(name: string) => Promise<void>>()
+    const create = vi
+      .fn<(name: string, key: string) => Promise<void>>()
       .mockRejectedValueOnce(new Error('磁盘已满'))
       .mockResolvedValueOnce(undefined);
-    await render(createElement(CreateChannelModal, { t, onCancel: () => undefined, onCreate }));
+    await render(
+      createElement(CreateChannelModal, {
+        t,
+        onCancel: () => undefined,
+        onCreate: (name, key, onDispatch) => {
+          onDispatch();
+          return create(name, key);
+        },
+      }),
+    );
 
     expect(buttonNamed('创建').disabled).toBe(true);
     await typeInto(fieldNamed('频道名称'), '\u200b\u200d');
@@ -325,8 +334,10 @@ describe('channel create modal', () => {
     await click(buttonNamed('创建'));
 
     expect(dialog().querySelector('[role="alert"]')?.textContent).toContain('磁盘已满');
-    await click(buttonNamed('创建'));
-    expect(onCreate).toHaveBeenLastCalledWith('周报');
+    expect(fieldNamed('频道名称').disabled).toBe(true);
+    await click(buttonNamed(t('environment.create.retry')));
+    expect(create).toHaveBeenNthCalledWith(1, '周报', expect.any(String));
+    expect(create.mock.calls[1]).toEqual(create.mock.calls[0]);
     expect(dialog().querySelector('[role="alert"]')).toBeNull();
   });
 });
@@ -361,4 +372,18 @@ describe('section mutation failures', () => {
       expect(dialog().querySelector('[role="alert"]')).toBeNull();
     },
   );
+});
+
+it('keeps the rename dialog open and shows why a rename was refused', async () => {
+  const onCancel = vi.fn();
+  const onRename = vi.fn(async () => t('group.detailsRefused'));
+  await render(
+    createElement(ChannelRenameModal, { t, name: 'Lobby', bot: false, onCancel, onRename }),
+  );
+  await typeInto(fieldNamed(t('channel.name.label')), 'Alice Lobby');
+  await act(async () => buttonNamed(t('common.rename')).click());
+
+  expect(onRename).toHaveBeenCalledWith('Alice Lobby');
+  expect(dialog().querySelector('[role="alert"]')?.textContent).toBe(t('group.detailsRefused'));
+  expect(onCancel).not.toHaveBeenCalled();
 });

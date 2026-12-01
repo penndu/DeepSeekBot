@@ -1,11 +1,12 @@
 // @vitest-environment jsdom
 import { act, useImperativeHandle, type ReactNode, type Ref } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
+import { Dimensions } from 'react-native';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-import type { ChannelActivity } from '../src/host/channel-activity';
-import type { RosterView } from '../src/host/client';
-import type { ConversationMessage } from '../src/host/conversation';
+import type { ChannelActivity } from '@botharness/host-client/channel-activity';
+import type { RosterView } from '@botharness/host-client/client';
+import type { ConversationMessage } from '@botharness/host-client/conversation';
 import { bubbleRow } from '../src/ui/chat/bubble-shape';
 import { space } from '../src/ui/design/tokens';
 
@@ -48,7 +49,9 @@ vi.mock('react-native', async () => ({
   },
 }));
 vi.mock('../src/ui/bot-avatar', () => ({
-  BotAvatar: ({ bot }: { bot: { slug: string } }) => <span data-avatar={bot.slug} />,
+  BotAvatar: ({ bot, size }: { bot: { slug: string }; size: number }) => (
+    <span data-avatar={bot.slug} data-size={size} />
+  ),
 }));
 vi.mock('../src/ui/chat/speaker-row', () => ({ SPEAKER_AVATAR: 32 }));
 vi.mock('../src/ui/haptics', () => ({ haptic: vi.fn() }));
@@ -108,6 +111,7 @@ beforeEach(() => {
 afterEach(() => {
   act(() => root.unmount());
   container.remove();
+  vi.restoreAllMocks();
 });
 function render(activity: ChannelActivity = post, dmSlug?: string) {
   act(() =>
@@ -142,7 +146,9 @@ describe('activity row layout and interaction', () => {
     const button = container.querySelector('button')!;
     act(() => button.click());
     expect(opened).not.toHaveBeenCalled();
-    act(() => button.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true })));
+    act(() => {
+      button.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true }));
+    });
     expect(opened).toHaveBeenCalledWith(
       { x: 12, y: 120, width: 366, height: 18 },
       expect.stringContaining('First line.\nSecond line.'),
@@ -167,6 +173,17 @@ describe('activity row layout and interaction', () => {
     const button = container.querySelector('button')!;
     expect(button.children[0]?.querySelector('[data-avatar]')).not.toBeNull();
     expect(button.children[1]?.hasAttribute('data-icon')).toBe(true);
+  });
+
+  it('keeps the group activity avatar inside the speaker gutter at accessibility sizes', () => {
+    vi.spyOn(Dimensions, 'get').mockReturnValue({
+      width: 390,
+      height: 844,
+      scale: 3,
+      fontScale: 3,
+    });
+    render();
+    expect(container.querySelector('[data-avatar="ada"]')?.getAttribute('data-size')).toBe('32');
   });
 
   it('hides the current Bot avatar in its DM but shows the recipient for a Bot DM action', () => {
@@ -196,11 +213,11 @@ describe('activity row layout and interaction', () => {
       { kind: 'turn-stop', humanName: 'You', botName: 'Ada', botSlug: 'ada', sessionId: 'session' },
       'ada',
     );
-    act(() =>
+    act(() => {
       container
         .querySelector('button')!
-        .dispatchEvent(new MouseEvent('contextmenu', { bubbles: true })),
-    );
+        .dispatchEvent(new MouseEvent('contextmenu', { bubbles: true }));
+    });
     expect(opened).toHaveBeenCalledWith(expect.any(Object), expect.any(String), undefined);
   });
 });

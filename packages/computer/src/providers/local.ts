@@ -5,7 +5,12 @@ import {
   type SystemInstallAccess,
 } from '../../../core/src/system/system-packages.js';
 import type { CuaDriver } from '../tool/driver.js';
-import { LocalDesktopMissingError } from '../tool/local-display.js';
+import {
+  CurrentDesktopError,
+  currentDesktopDisplay,
+  LocalDesktopMissingError,
+} from '../tool/local-display.js';
+import { desktopCapture } from '../desktop-view.js';
 import { ensureMacVideoHelper } from '../media/install-macos.js';
 import { ensureLocalVideoHelper } from '../media/install.js';
 import {
@@ -73,13 +78,20 @@ export function createLocalComputerProvider(options: {
   dir?: string | undefined;
   platform?: string | undefined;
   arch?: string | undefined;
+  currentDesktop?: boolean;
+  environment?: NodeJS.ProcessEnv;
   installAccess?: (() => Promise<SystemInstallAccess>) | undefined;
   onEvent?: ((detail: string) => void) | undefined;
+  onStatusChanged?: () => void;
 }): ComputerProvider {
   const platform = options.platform ?? process.platform;
   const arch = options.arch ?? process.arch;
   const build = localDriverBuild(platform, arch);
   let state: ComputerStatus = { state: 'stopped' };
+  const updateStatus = (next: ComputerStatus): void => {
+    state = next;
+    options.onStatusChanged?.();
+  };
   let starting: Promise<void> | undefined;
   let controller: AbortController | undefined;
   const supported = (): boolean => build !== undefined;
@@ -91,6 +103,7 @@ export function createLocalComputerProvider(options: {
         ? {}
         : {
             detail: unsupportedLocalHost(platform, arch),
+            issue: { code: 'unsupported-host', platform, arch },
           }),
     }),
     status: async () => state,
@@ -99,11 +112,12 @@ export function createLocalComputerProvider(options: {
         const started = Date.now();
         controller = new AbortController();
         const signal = controller.signal;
-        state = { state: 'stopped', phase: 'starting' };
+        updateStatus({ state: 'stopped', phase: 'starting' });
         let permissions: LocalPermissions | undefined;
         try {
+          if (options.currentDesktop) currentDesktopDisplay(platform, options.environment);
           await options.driver.ensure(signal, (progress) => {
-            if (!signal.aborted) state = { state: 'stopped', phase: 'starting', progress };
+            if (!signal.aborted) updateStatus({ state: 'stopped', phase: 'starting', progress });
           });
           if (platform === 'darwin') {
             await ensureMacVideoHelper({
@@ -112,7 +126,8 @@ export function createLocalComputerProvider(options: {
               arch,
               onEvent: options.onEvent,
               onProgress: (progress) => {
-                if (!signal.aborted) state = { state: 'stopped', phase: 'starting', progress };
+                if (!signal.aborted)
+                  updateStatus({ state: 'stopped', phase: 'starting', progress });
               },
             });
           }
@@ -124,7 +139,8 @@ export function createLocalComputerProvider(options: {
               arch,
               onEvent: options.onEvent,
               onProgress: (progress) => {
-                if (!signal.aborted) state = { state: 'stopped', phase: 'starting', progress };
+                if (!signal.aborted)
+                  updateStatus({ state: 'stopped', phase: 'starting', progress });
               },
             });
           }
@@ -148,8 +164,20 @@ export function createLocalComputerProvider(options: {
             `phase=permissions platform=${platform} ${readiness.detail} durationMs=${String(Date.now() - started)}`,
           );
           if (!readiness.ready) throw new Error(readiness.refusal);
+          if (options.currentDesktop) {
+            const image = await options.driver.call(
+              'get_desktop_state',
+              { session: 'current-desktop-readiness', max_image_dimension: 320 },
+              signal,
+            );
+            if (desktopCapture(image) === undefined)
+              throw new CurrentDesktopError(
+                'desktop-unreachable',
+                'The Host could not capture the X11 desktop. Start it from your desktop session and check again.',
+              );
+          }
           if (signal.aborted) throw new Error('Local Computer setup cancelled');
-          state = { state: 'running', phase: 'running' };
+          updateStatus({ state: 'running', phase: 'running' });
         } catch (error) {
           const missing =
             error instanceof LocalDesktopMissingError
@@ -159,7 +187,7 @@ export function createLocalComputerProvider(options: {
                   install: await (options.installAccess?.() ?? systemInstallAccess(options.runner)),
                 }
               : undefined;
-          state = {
+          updateStatus({
             state: 'failed',
             phase: 'failed',
             refusal:
@@ -174,7 +202,7 @@ export function createLocalComputerProvider(options: {
             ...(permissions ? { permissions } : {}),
             detail: error instanceof Error ? error.message : String(error),
             ...(missing === undefined ? {} : { missing }),
-          };
+          });
           options.onEvent?.(`phase=refused detail=${state.detail ?? 'failed'}`);
           await options.driver.close();
           throw error;
@@ -190,7 +218,7 @@ export function createLocalComputerProvider(options: {
       controller?.abort();
       await starting?.catch(() => undefined);
       await options.driver.close();
-      state = { state: 'stopped' };
+      updateStatus({ state: 'stopped' });
     },
     upstream: () => undefined,
   };

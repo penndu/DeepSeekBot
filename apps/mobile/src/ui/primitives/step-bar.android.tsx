@@ -1,15 +1,7 @@
+import { Button, FilledTonalIconButton, Host, Icon, Row, Text } from '@expo/ui/jetpack-compose';
 import {
-  Button,
-  FilledTonalIconButton,
-  Host,
-  Icon,
-  LoadingIndicator,
-  Row,
-  Text,
-} from '@expo/ui/jetpack-compose';
-import {
+  defaultMinSize,
   fillMaxWidth,
-  height as fixedHeight,
   semantics,
   size,
   testID,
@@ -18,9 +10,11 @@ import {
 import { View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
+import { hostTheme } from '../design/material-tokens';
 import { useDesignTheme } from '../design/theme';
-import { loadingIndicator, materialIconButton, space, stepBar } from '../design/tokens';
+import { materialIconButton, space, stepBar } from '../design/tokens';
 import { useStrings } from '../strings';
+import { InlineLoadingIndicator } from './inline-loading-indicator.android';
 import { Text as BodyText } from './text';
 import { stepBarAccessibilityLabel, stepBarLabel, type StepBarProps } from './step-bar-contract';
 
@@ -32,7 +26,6 @@ export function StepBar({ primary, back, step, note, error }: StepBarProps) {
   const theme = useDesignTheme();
   const insets = useSafeAreaInsets();
   const height = Math.max(theme.touch, stepBar.height.android);
-  const spinner = loadingIndicator.control + space.x2;
   return (
     <View
       style={{
@@ -52,12 +45,7 @@ export function StepBar({ primary, back, step, note, error }: StepBarProps) {
           {note}
         </BodyText>
       ) : null}
-      <Host
-        matchContents={{ vertical: true }}
-        colorScheme={theme.scheme}
-        seedColor={theme.color.accent}
-        ignoreSafeAreaKeyboardInsets
-      >
+      <Host matchContents={{ vertical: true }} {...hostTheme(theme)} ignoreSafeAreaKeyboardInsets>
         <Row
           horizontalArrangement={{ spacedBy: stepBar.gap }}
           verticalAlignment="center"
@@ -83,13 +71,13 @@ export function StepBar({ primary, back, step, note, error }: StepBarProps) {
             onClick={primary.onPress}
             modifiers={[
               weight(1),
-              fixedHeight(height),
+              defaultMinSize({ minHeight: height }),
               semantics({ contentDescription: stepBarAccessibilityLabel(t, primary.label, step) }),
               testID(primary.testID),
             ]}
           >
             <Row horizontalArrangement={{ spacedBy: space.x3 }} verticalAlignment="center">
-              {primary.busy ? <LoadingIndicator modifiers={[size(spinner, spinner)]} /> : null}
+              {primary.busy ? <InlineLoadingIndicator /> : null}
               <Text style={{ typography: 'labelLarge' }}>{stepBarLabel(primary.label, step)}</Text>
             </Row>
           </Button>

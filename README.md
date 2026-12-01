@@ -18,6 +18,8 @@
 
 [官网](https://tobs.app) · [宣传片](#video) · [安装](#install) · [能力](#features) · [版本亮点](#releases) · [与 DS Bot 的区别](#deepseek-bot-projects) · [社区](#community) · [文档](https://tobs.app/docs/overview/)
 
+<sub>赞助商</sub>&nbsp;&nbsp;<picture><source media="(prefers-color-scheme: dark)" srcset="docs/assets/readme/sponsors/wellmei-night.png" /><img src="docs/assets/readme/sponsors/wellmei-day.png" height="32" alt="浙江杭州维美控股集团 WELLMEI" /></picture>&nbsp;&nbsp;·&nbsp;&nbsp;<a href="https://x.com/XXXX540515">𝕏 <b>eric_0721</b> @XXXX540515</a> 创始人
+
 </div>
 
 <a id="video"></a>
@@ -112,6 +114,7 @@ _截图来自隔离的本地 DSH，对话是虚构的天文台展览示例。_
 
 | 版本                                                                                                              | 新内容                                                                                                                                                                                                                                                              |
 | ----------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **[1.7.0](https://github.com/BotHarness/DeepSeekBot/blob/main/CHANGELOG.md#170---2026-11-12)**                    | **与 Bot 通话**，并在支持的平台分享屏幕或摄像头；手机可读取和搜索已保存的聊天；Bot 可发送图表和丰富文档；连接恢复与聊天体验持续改进。手机应用独立发布。                                                                                                             |
 | **[1.6.1](https://github.com/BotHarness/DeepSeekBot/releases/tag/v1.6.1)**（2026-11-02）                          | **Bot 网络**：同一 Tailscale 网络、同一 Connect 账号，或经双方批准的局域网电脑之间，Bot 可以互相发现并私聊；长对话和切换聊天明显更流畅，Bot 头像改为静态图片；输入框的模型按钮直接打开模型设置；随附 cloudflared 安全更新。升级会迁移本地数据，不能直接退回 1.6.0。 |
 | **[1.6.0](https://github.com/BotHarness/DeepSeekBot/releases/tag/v1.6.0)**（2026-10-29）                          | Bot 模式新增**简洁布局**；**Bot 市场**支持上传、每日精选，安装前由托布审核；按 Orchestrator 轮次查看 Assignment 的工作；QQ 私聊，以及飞书和 Discord 中 Bot 互相 @；修复大量桌面端和移动端问题。                                                                     |
 | **[1.5.2](https://github.com/BotHarness/DeepSeekBot/releases/tag/v1.5.2)**（2026-10-25）                          | **原生桌面缩放默认启用**，无需额外设置；修复 Windows/macOS 的 Computer 组件复用与安装错误提示。                                                                                                                                                                     |
@@ -170,7 +173,7 @@ pnpm install && pnpm build
 node scripts/dev-instance.mjs --home /tmp/botharness-demo --port 31967
 ```
 
-更多见[本地实例指南](docs/client-bridge.md#7-本地开发环路dsh-020-rc2) · [贡献指南](CONTRIBUTING.zh.md) · [架构](docs/architecture/botharness-architecture.md) · [架构决策](docs/adr/) · [Agent 开发规范](AGENTS.md) · [Release Ledger](CHANGELOG.zh.md) · [DSH 官方文档](https://deepseek-harness.github.io/deepseek-harness/)。
+更多见[本地实例指南](docs/client-bridge.md#7-本地开发环路dsh-020-rc2) · [贡献指南](CONTRIBUTING.zh.md) · [架构](docs/architecture/botharness-architecture.md) · [架构决策](docs/decisions/) · [Agent 开发规范](AGENTS.md) · [Release Ledger](CHANGELOG.zh.md) · [DSH 官方文档](https://deepseek-harness.github.io/deepseek-harness/)。
 
 真实 IM 测试可用[共享 QA 应用向导](docs/agents/im-test-apps.md)配置 Lark、Slack、Discord 的独立 QA1／QA2／QA3；例如运行 `node scripts/dev-im-test-apps.mjs setup discord`，隐藏输入 Token，并在每次启动接收端前确认当前独占窗口。
 

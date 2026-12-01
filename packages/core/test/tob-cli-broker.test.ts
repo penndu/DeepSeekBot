@@ -4,7 +4,7 @@ import {
   type TobCliBroker,
   type TobCliBrokerOptions,
   type TobCliProposal,
-} from '../src/tob/cli-broker.js';
+} from '../src/features/tob/cli-broker.js';
 import { TobError } from '../src/tob/service.js';
 
 const brokers: TobCliBroker[] = [];
@@ -60,6 +60,33 @@ const update = () => ({
 });
 
 describe('Tob scoped CLI broker', () => {
+  it('runs a declared external operation without a proposal when no approval is required', async () => {
+    const run = vi.fn((guard: () => void) => {
+      guard();
+      return { id: 'fixture', completed: true };
+    });
+    const f = await fixture({ prepareOperation: () => ({ run }) });
+    expect(await f.invoke('voice-provider-test', { id: 'fixture', completed: true })).toMatchObject(
+      { ok: true },
+    );
+    expect(run).toHaveBeenCalledOnce();
+    expect(f.approve).not.toHaveBeenCalled();
+  });
+
+  it('reads a completed invitation receipt without asking or executing another invitation', async () => {
+    const run = vi.fn((guard: () => void) => {
+      guard();
+      return { operationKey: 'fixture', replayed: true };
+    });
+    const f = await fixture({ prepareOperation: () => ({ completed: true, run }) });
+    expect(await f.invoke('group-invite', { operationKey: 'fixture' })).toMatchObject({
+      ok: true,
+      value: { operationKey: 'fixture', replayed: true },
+    });
+    expect(run).toHaveBeenCalledOnce();
+    expect(f.approve).not.toHaveBeenCalled();
+  });
+
   it.each([
     'operation-key-conflict',
     'stale-channel',
@@ -120,7 +147,7 @@ describe('Tob scoped CLI broker', () => {
     });
     expect(prepareOperation).not.toHaveBeenCalled();
     expect(await f.invoke(command, args)).toMatchObject({ ok: true, value: { accepted: true } });
-    expect(prepareOperation).toHaveBeenCalledWith(command, args);
+    expect(prepareOperation).toHaveBeenCalledWith(command, args, expect.any(AbortSignal));
     expect(f.approve).toHaveBeenCalledOnce();
     expect(run).toHaveBeenCalledOnce();
     expect(await f.invoke(command, { ...args, avatar: 'x'.repeat(256 * 1024) })).toMatchObject({
@@ -221,10 +248,10 @@ describe('Tob scoped CLI broker', () => {
     expect(f.approve).not.toHaveBeenCalled();
   });
   it('marks side effects only when a prepared operation reaches its owning mutation', async () => {
-    const beforeWrite = vi.fn();
+    const markSideEffect = vi.fn();
     let stale = true;
     const f = await fixture({
-      beforeWrite,
+      beginWrite: () => ({ authorize: () => {}, markSideEffect }),
       prepareOperation: async () => ({
         proposal: {
           command: 'telemetry-set',
@@ -243,13 +270,13 @@ describe('Tob scoped CLI broker', () => {
     expect(await f.invoke('telemetry-set', { enabled: false })).toMatchObject({
       error: { code: 'stale-setting' },
     });
-    expect(beforeWrite).not.toHaveBeenCalled();
+    expect(markSideEffect).not.toHaveBeenCalled();
     stale = false;
     expect(await f.invoke('telemetry-set', { enabled: false })).toMatchObject({
       ok: true,
       value: { enabled: false },
     });
-    expect(beforeWrite).toHaveBeenCalledOnce();
+    expect(markSideEffect).toHaveBeenCalledOnce();
   });
   it('discovers the bounded CLI contract and reads only the permitted field', async () => {
     const f = await fixture();
@@ -268,6 +295,17 @@ describe('Tob scoped CLI broker', () => {
       },
     });
   });
+  it('requires management authority for capabilities even on a live scoped CLI transport', async () => {
+    const f = await fixture({
+      authorizeCommand: () => {
+        throw new TobError('tob-authority-required');
+      },
+    });
+    expect(await f.invoke('capabilities')).toMatchObject({
+      error: { code: 'tob-authority-required' },
+    });
+  });
+
   it('keeps a refusing transport for ineligible Shell calls without granting management authority', async () => {
     const authorize = vi.fn(() => {
       throw new TobError('human-dm-required');

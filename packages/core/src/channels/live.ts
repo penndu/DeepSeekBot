@@ -1,27 +1,64 @@
+import { SKILL_CATALOG_CHANGED_EVENT, type SkillCatalogChange } from '../skills/events.js';
+import { OWNER_HUMAN_CONTEXT, type HumanContext } from '../humans/context.js';
 import type { PersonaBotActivitySnapshot } from '../state/bot-state.js';
 import type { PurgedPlacement } from '../purge/contracts.js';
 import { channelPreviewMessage, isChannelNotice } from './channel-notice.js';
 import type { ChannelDraft, ChannelDraftEvent } from './draft.js';
+import { referencedIds } from './quotes.js';
+import {
+  RESTRICTED_RESOURCES,
+  RESOURCE_CHANGED_EVENT,
+  sameResource,
+  type LiveResource,
+  type ScopedResource,
+  type UnscopedResource,
+  type ResourceChange,
+} from './resource-events.js';
 import type { ChannelMessage, ChannelReaction } from './channel.js';
 import type { ChannelMessageCommit, ChannelStore } from './store.js';
 import { MAX_MESSAGE_PAGE, type ChannelChangeCursor, type ChannelJournalPage } from './timeline.js';
 
-export const CHANNEL_STREAM_PATH = '/api/botharness/stream';
-export const CHANNEL_COMMIT_EVENT = 'channel/message';
-export const CHANNEL_ADMISSION_EVENT = 'channel/admission';
-export const CHANNEL_HUMAN_READ_EVENT = 'channel/human-read';
-export const CHANNEL_REACTION_EVENT = 'channel/reaction';
-export const CHANNEL_VOICE_EVENT = 'channel/voice';
-export const CHANNEL_ATTACHMENTS_EVENT = 'channel/attachments';
-export const CHANNEL_DRAFT_EVENT = 'channel/draft';
-export const CHANNEL_DRAFT_APPEND_EVENT = 'channel/draft-append';
-export const CHANNEL_DRAFT_BASELINE_EVENT = 'channel/draft-baseline';
-export const CHANNEL_DRAFT_SETTLED_EVENT = 'channel/draft-settled';
-export const CHANNEL_DRAFT_ABANDONED_EVENT = 'channel/draft-abandoned';
-export const ROSTER_CHANGED_EVENT = 'roster/changed';
-export const ROSTER_LATEST_EVENT = 'roster/latest';
-export const HUMAN_ATTENTION_CHANGED_EVENT = 'human-attention/changed';
-export const CONTENT_PURGED_EVENT = 'content/purged';
+import { createLiveActivity, type ActivitySource } from './live-activity.js';
+import {
+  combineLiveResponses,
+  CONTENT_PURGED_EVENT,
+  encodeChannelFrame,
+  HUMAN_ATTENTION_CHANGED_EVENT,
+  parseRevision,
+  ROSTER_CHANGED_EVENT,
+  ROSTER_LATEST_EVENT,
+} from './live-sse.js';
+
+export { LiveUnavailable } from './live-activity.js';
+export {
+  CHANNEL_STREAM_PATH,
+  CHANNEL_COMMIT_EVENT,
+  CHANNEL_ADMISSION_EVENT,
+  CHANNEL_HUMAN_READ_EVENT,
+  CHANNEL_REACTION_EVENT,
+  CHANNEL_VOICE_EVENT,
+  CHANNEL_ATTACHMENTS_EVENT,
+  CHANNEL_SESSION_LINKS_EVENT,
+  CHANNEL_DRAFT_EVENT,
+  CHANNEL_DRAFT_APPEND_EVENT,
+  CHANNEL_DRAFT_BASELINE_EVENT,
+  CHANNEL_DRAFT_SETTLED_EVENT,
+  CHANNEL_DRAFT_ABANDONED_EVENT,
+  ROSTER_CHANGED_EVENT,
+  ROSTER_LATEST_EVENT,
+  HUMAN_ATTENTION_CHANGED_EVENT,
+  CONTENT_PURGED_EVENT,
+} from './live-sse.js';
+
+function withoutPreviews(message: ChannelMessage): ChannelMessage {
+  return {
+    ...message,
+    ...(message.replyTo === undefined ? {} : { replyToPreview: null }),
+    ...(message.quotes === undefined
+      ? {}
+      : { quotes: message.quotes.map(({ messageId }) => ({ messageId, preview: null })) }),
+  };
+}
 
 export interface PublishedDraft extends ChannelDraft {
   revision: number;
@@ -56,13 +93,16 @@ interface Subscriber {
   pushReaction(messageId: string, reactions: ChannelReaction[]): void;
   pushVoice(messageId: string, message: ChannelMessage): void;
   pushAttachments(messageId: string, message: ChannelMessage): void;
+  pushSessionLinks(messageId: string, message: ChannelMessage): void;
   close(): void;
 }
 
 export type RosterLiveFrame =
   | { type: 'baseline'; placements: PurgedPlacement[] }
+  | { type: 'skills'; change: SkillCatalogChange }
   | { type: 'changed' }
   | { type: 'attention' }
+  | { type: 'resource'; change: ResourceChange }
   | { type: 'latest'; channelId: string; message: ChannelMessage }
   | { type: 'purged'; placements: PurgedPlacement[] };
 
@@ -94,6 +134,12 @@ export type ChannelLiveNotification =
       attachments: NonNullable<ChannelMessage['attachments']>;
       clearedAttachments: NonNullable<ChannelMessage['clearedAttachments']>;
     }
+  | {
+      kind: 'session-links';
+      channelId: string;
+      messageId: string;
+      sessionLinks: NonNullable<ChannelMessage['sessionLinks']>;
+    }
   | { kind: 'draft-baseline'; channelId: string; revision: number; drafts: PublishedDraft[] }
   | { kind: 'draft'; draft: PublishedDraft }
   | { kind: 'draft-append'; append: PublishedDraftAppend }
@@ -124,60 +170,14 @@ export class ChannelLiveRefused extends Error {
 
 const CHANNEL_LIVE_QUEUE_LIMIT = 4096;
 
-function encodeChannelFrame(frame: ChannelLiveFrame): string {
-  if (frame.type === 'opened') return 'retry: 1500\n\n';
-  if (frame.type === 'entry')
-    return `id: ${frame.entry.revision}\nevent: ${CHANNEL_COMMIT_EVENT}\ndata: ${JSON.stringify(frame.entry)}\n\n`;
-  const notification = frame.notification;
-  if (notification.kind === 'admission') {
-    const { kind: _kind, ...data } = notification;
-    return `event: ${CHANNEL_ADMISSION_EVENT}\ndata: ${JSON.stringify(data)}\n\n`;
-  }
-  if (notification.kind === 'human-read') {
-    const { kind: _kind, ...data } = notification;
-    return `event: ${CHANNEL_HUMAN_READ_EVENT}\ndata: ${JSON.stringify(data)}\n\n`;
-  }
-  if (notification.kind === 'reaction') {
-    const { kind: _kind, ...data } = notification;
-    return `event: ${CHANNEL_REACTION_EVENT}\ndata: ${JSON.stringify(data)}\n\n`;
-  }
-  if (notification.kind === 'voice') {
-    const { kind: _kind, ...data } = notification;
-    return `event: ${CHANNEL_VOICE_EVENT}\ndata: ${JSON.stringify(data)}\n\n`;
-  }
-  if (notification.kind === 'attachments') {
-    const { kind: _kind, ...data } = notification;
-    return `event: ${CHANNEL_ATTACHMENTS_EVENT}\ndata: ${JSON.stringify(data)}\n\n`;
-  }
-  if (notification.kind === 'draft-baseline') {
-    const { kind: _kind, ...data } = notification;
-    return `event: ${CHANNEL_DRAFT_BASELINE_EVENT}\ndata: ${JSON.stringify(data)}\n\n`;
-  }
-  if (notification.kind === 'draft')
-    return `event: ${CHANNEL_DRAFT_EVENT}\ndata: ${JSON.stringify(notification.draft)}\n\n`;
-  if (notification.kind === 'draft-append')
-    return `event: ${CHANNEL_DRAFT_APPEND_EVENT}\ndata: ${JSON.stringify(notification.append)}\n\n`;
-  const name =
-    notification.kind === 'draft-settled'
-      ? CHANNEL_DRAFT_SETTLED_EVENT
-      : CHANNEL_DRAFT_ABANDONED_EVENT;
-  return `event: ${name}\ndata: ${JSON.stringify(notification.event)}\n\n`;
-}
-
-export class LiveUnavailable extends Error {
-  constructor(message: string) {
-    super(message);
-    this.name = 'LiveUnavailable';
-  }
-}
-
 const ROSTER_LIVE_QUEUE_LIMIT = 1024;
 
 export interface ChannelLiveHub {
-  open(request: Request): Response;
-  followRoster(signal: AbortSignal): AsyncIterable<RosterLiveFrame>;
-  followActivity(signal: AbortSignal): AsyncIterable<ActivityLiveFrame>;
+  open(human: HumanContext, request: Request): Response;
+  followRoster(human: HumanContext, signal: AbortSignal): AsyncIterable<RosterLiveFrame>;
+  followActivity(human: HumanContext, signal: AbortSignal): AsyncIterable<ActivityLiveFrame>;
   followChannel(
+    human: HumanContext,
     channelId: string,
     limit: number,
     signal: AbortSignal,
@@ -189,74 +189,19 @@ export interface ChannelLiveHub {
   publishReaction(channelId: string, messageId: string, reactions: ChannelReaction[]): void;
   publishVoice(channelId: string, messageId: string, message: ChannelMessage): void;
   publishAttachments(channelId: string, messageId: string, message: ChannelMessage): void;
+  publishSessionLinks(channelId: string, messageId: string, message: ChannelMessage): void;
   publishDraft(event: ChannelDraftEvent): void;
   publishRosterCommitted(): void;
+  publishSkillCatalogChanged(change: SkillCatalogChange): void;
+  publishResourceChanged(resource: UnscopedResource): void;
+  publishScopedResourceChanged(
+    change: ScopedResource,
+    visible: (human: HumanContext) => boolean,
+  ): void;
+  refreshAccess(): void;
   publishContentPurged(): void;
+  publishHumanIdentityChanged(): void;
   close(): void;
-}
-
-function parseRevision(value: string | null): number | undefined {
-  if (value === null || !/^(0|[1-9][0-9]*)$/.test(value)) return undefined;
-  const revision = Number(value);
-  return Number.isSafeInteger(revision) ? revision : undefined;
-}
-
-interface ActivitySource {
-  snapshot(): PersonaBotActivitySnapshot;
-  onChange(listener: (change?: unknown) => void): () => void;
-}
-
-function combineLiveResponses(channel: Response, roster: Response): Response {
-  const readers = [channel.body!, roster.body!].map((body) => body.getReader());
-  let ended = false;
-  let completed = 0;
-  const waiters = new Set<() => void>();
-  const resume = (): void => {
-    for (const resolve of waiters) resolve();
-    waiters.clear();
-  };
-  const stop = async (): Promise<void> => {
-    ended = true;
-    resume();
-    await Promise.allSettled(readers.map((reader) => reader.cancel()));
-  };
-  const body = new ReadableStream<Uint8Array>({
-    start(controller) {
-      const pump = async (reader: ReadableStreamDefaultReader<Uint8Array>): Promise<void> => {
-        try {
-          while (!ended) {
-            if ((controller.desiredSize ?? 0) <= 0)
-              await new Promise<void>((resolve) => waiters.add(resolve));
-            if (ended) return;
-            const chunk = await reader.read();
-            if (ended) return;
-            if (chunk.done) {
-              completed++;
-              if (completed === readers.length) {
-                ended = true;
-                resume();
-                controller.close();
-              }
-              return;
-            }
-            controller.enqueue(chunk.value);
-          }
-        } catch (error) {
-          if (ended) return;
-          controller.error(error);
-          await stop();
-        }
-      };
-      for (const reader of readers) void pump(reader);
-    },
-    pull() {
-      resume();
-    },
-    cancel() {
-      return stop();
-    },
-  });
-  return new Response(body, { headers: channel.headers });
 }
 
 export function createChannelLiveHub(
@@ -264,104 +209,65 @@ export function createChannelLiveHub(
   activity?: ActivitySource,
   redactions?: () => PurgedPlacement[],
   watchAttention?: (changed: () => void) => () => void,
+  isOwner: (human: HumanContext, resource?: LiveResource) => boolean = (human) =>
+    human.humanId === OWNER_HUMAN_CONTEXT.humanId,
+  ownsBot?: (human: HumanContext, slug: string) => boolean,
+  canRead?: (human: HumanContext, channelId: string) => boolean,
+  canKnow?: (human: HumanContext, channelId: string) => boolean,
+  project: <T>(human: HumanContext, value: T, channelId?: string) => T = (_human, value) => value,
 ): ChannelLiveHub {
+  const visibleChannel = (human: HumanContext, channelId: string): boolean => {
+    if (canRead) return canRead(human, channelId);
+    if (!ownsBot && isOwner(human)) return true;
+    const channel = channels.get(channelId);
+    if (!channel || channel.deletedAt) return false;
+    if (channel.type === 'dm' && channel.remoteBot !== undefined) return isOwner(human);
+    if (channel.type === 'dm')
+      return ownsBot ? channel.members.every((slug) => ownsBot(human, slug)) : isOwner(human);
+    return (
+      isOwner(human) ||
+      channels.listHumanMembers(human, channelId).some((member) => member.humanId === human.humanId)
+    );
+  };
+  const visiblePlacements = (human: HumanContext, placements: PurgedPlacement[]) =>
+    placements.filter((placement) => {
+      if (canRead) return (canKnow ?? canRead)(human, placement.channelId);
+      const channel = channels.get(placement.channelId);
+      if (channel?.type === 'dm')
+        return channel.remoteBot !== undefined || !ownsBot
+          ? isOwner(human)
+          : channel.members.every((slug) => ownsBot(human, slug));
+      return (
+        isOwner(human) ||
+        (channels.hasHumanMembership?.(human, placement.channelId) ??
+          visibleChannel(human, placement.channelId))
+      );
+    });
   const subscribers = new Map<string, Set<Subscriber>>();
   const drafts = new Map<string, Map<string, PublishedDraft>>();
   const draftRevisions = new Map<string, number>();
-  const activitySubscribers = new Set<{ close(): void }>();
-  let activityFrame:
-    | { change: unknown; snapshot: PersonaBotActivitySnapshot; data: string }
-    | undefined;
-  const currentActivity = (source: ActivitySource, change?: unknown) => {
-    if (change === undefined || activityFrame?.change !== change) {
-      const snapshot = source.snapshot();
-      activityFrame = { change, snapshot, data: JSON.stringify(snapshot) };
-    }
-    return activityFrame;
-  };
-  const openActivity = (): Response => {
-    if (activity === undefined) return new Response('Activity unavailable', { status: 503 });
-    const encoder = new TextEncoder();
-    let cancel: (() => void) | undefined;
-    let flush: (() => void) | undefined;
-    const body = new ReadableStream<Uint8Array>({
-      start(controller) {
-        let ended = false;
-        let pending = false;
-        let sent: string | undefined;
-        let unsubscribe: (() => void) | undefined;
-        let heartbeat: ReturnType<typeof setInterval> | undefined;
-        const subscriber = {
-          close() {
-            if (ended) return;
-            ended = true;
-            unsubscribe?.();
-            if (heartbeat !== undefined) clearInterval(heartbeat);
-            activitySubscribers.delete(subscriber);
-            try {
-              controller.close();
-            } catch {}
-          },
-        };
-        const send = (change?: unknown): void => {
-          if (ended) return;
-          if ((controller.desiredSize ?? 0) <= 0) {
-            pending = true;
-            return;
-          }
-          pending = false;
-          const { data } = currentActivity(activity, change);
-          if (data === sent) return;
-          sent = data;
-          try {
-            controller.enqueue(encoder.encode(`event: activity/snapshot\ndata: ${data}\n\n`));
-          } catch {
-            subscriber.close();
-          }
-        };
-        flush = () => {
-          if (pending) send();
-        };
-        activitySubscribers.add(subscriber);
-        cancel = () => subscriber.close();
-        unsubscribe = activity.onChange(send);
-        send();
-        heartbeat = setInterval(() => {
-          if (ended || (controller.desiredSize ?? 0) <= 0) return;
-          try {
-            controller.enqueue(encoder.encode(': heartbeat\n\n'));
-          } catch {
-            subscriber.close();
-          }
-        }, 15_000);
-      },
-      pull() {
-        flush?.();
-      },
-      cancel() {
-        cancel?.();
-      },
-    });
-    return new Response(body, {
-      headers: {
-        'Content-Type': 'text/event-stream; charset=utf-8',
-        'Cache-Control': 'no-cache, no-transform',
-        'X-Accel-Buffering': 'no',
-      },
-    });
-  };
+  const { activitySubscribers, currentActivity, openActivity, followActivity } = createLiveActivity(
+    activity,
+    project,
+  );
   interface RosterSubscriber {
+    human: HumanContext;
+    skills(change: SkillCatalogChange): void;
     attention(): void;
+    resource(change: ResourceChange): void;
     push(): void;
     latest(channelId: string, message: ChannelMessage): void;
     purge(placements: PurgedPlacement[]): void;
     close(): void;
   }
   const rosterSubscribers = new Set<RosterSubscriber>();
+  let resourceRevision = 0;
+  const resourceVisibility = new WeakMap<ResourceChange, (human: HumanContext) => boolean>();
+  const scopedRevisions = new WeakMap<RosterSubscriber, number>();
   const offAttention = watchAttention?.(() => {
     for (const subscriber of rosterSubscribers) subscriber.attention();
   });
-  const openRoster = (includeActivity = false): Response => {
+  const openRoster = (human: HumanContext, includeActivity = false): Response => {
     const encoder = new TextEncoder();
     let subscriber: RosterSubscriber | undefined;
     let heartbeat: ReturnType<typeof setInterval> | undefined;
@@ -379,7 +285,7 @@ export function createChannelLiveHub(
             return;
           }
           pendingActivity = false;
-          const { data } = currentActivity(activity, change);
+          const { data } = currentActivity(human, activity, change);
           if (data === sentActivity) return;
           sentActivity = data;
           try {
@@ -392,6 +298,20 @@ export function createChannelLiveHub(
           if (pendingActivity) sendActivity();
         };
         subscriber = {
+          human,
+          skills(change) {
+            if (ended) return;
+            if ((controller.desiredSize ?? 0) <= -64) return this.close();
+            try {
+              controller.enqueue(
+                encoder.encode(
+                  `event: ${SKILL_CATALOG_CHANGED_EVENT}\ndata: ${JSON.stringify(change)}\n\n`,
+                ),
+              );
+            } catch {
+              this.close();
+            }
+          },
           purge(placements) {
             if (ended) return;
             try {
@@ -414,6 +334,19 @@ export function createChannelLiveHub(
             try {
               controller.enqueue(
                 encoder.encode(`event: ${HUMAN_ATTENTION_CHANGED_EVENT}\ndata: {}\n\n`),
+              );
+            } catch {
+              this.close();
+            }
+          },
+          resource(change) {
+            if (ended) return;
+            if ((controller.desiredSize ?? 0) <= -64) return this.close();
+            try {
+              controller.enqueue(
+                encoder.encode(
+                  `event: ${RESOURCE_CHANGED_EVENT}\ndata: ${JSON.stringify(change)}\n\n`,
+                ),
               );
             } catch {
               this.close();
@@ -452,7 +385,7 @@ export function createChannelLiveHub(
         };
         rosterSubscribers.add(subscriber);
         controller.enqueue(encoder.encode('retry: 1500\n\n'));
-        subscriber.purge(redactions?.() ?? []);
+        subscriber.purge(visiblePlacements(human, redactions?.() ?? []));
         if (includeActivity && activity !== undefined) {
           offActivity = activity.onChange(sendActivity);
           sendActivity();
@@ -481,14 +414,34 @@ export function createChannelLiveHub(
       },
     });
   };
-  async function* followRoster(signal: AbortSignal): AsyncGenerator<RosterLiveFrame> {
+  async function* followRoster(
+    human: HumanContext,
+    signal: AbortSignal,
+  ): AsyncGenerator<RosterLiveFrame> {
     const queue: RosterLiveFrame[] = [];
     let ended = signal.aborted;
     let wake: (() => void) | undefined;
     const subscriber: RosterSubscriber = {
+      human,
+      skills(change) {
+        if (ended) return;
+        queue.push({ type: 'skills', change });
+        if (queue.length > ROSTER_LIVE_QUEUE_LIMIT) this.close();
+        wake?.();
+      },
       attention() {
         if (ended) return;
         if (!queue.some((frame) => frame.type === 'attention')) queue.push({ type: 'attention' });
+        wake?.();
+      },
+      resource(change) {
+        if (ended) return;
+        const stale = queue.findIndex(
+          (frame) => frame.type === 'resource' && sameResource(frame.change, change),
+        );
+        if (stale !== -1) queue.splice(stale, 1);
+        queue.push({ type: 'resource', change });
+        if (queue.length > ROSTER_LIVE_QUEUE_LIMIT) this.close();
         wake?.();
       },
       purge(placements) {
@@ -530,58 +483,34 @@ export function createChannelLiveHub(
     if (!ended) rosterSubscribers.add(subscriber);
     try {
       if (ended) return;
-      yield { type: 'baseline', placements: redactions?.() ?? [] };
+      yield project(human, {
+        type: 'baseline',
+        placements: visiblePlacements(human, redactions?.() ?? []),
+      });
       for (;;) {
-        while (!ended && queue.length > 0) yield queue.shift()!;
-        if (ended) return;
-        await new Promise<void>((resolve) => {
-          wake = resolve;
-        });
-        wake = undefined;
-      }
-    } finally {
-      signal.removeEventListener('abort', abort);
-      subscriber.close();
-    }
-  }
-  async function* followActivity(signal: AbortSignal): AsyncGenerator<ActivityLiveFrame> {
-    if (activity === undefined) throw new LiveUnavailable('Activity unavailable');
-    let ended = signal.aborted;
-    let pending = false;
-    let lastChange: unknown;
-    let wake: (() => void) | undefined;
-    const subscriber = {
-      close(): void {
-        if (ended) return;
-        ended = true;
-        activitySubscribers.delete(subscriber);
-        wake?.();
-      },
-    };
-    const abort = (): void => subscriber.close();
-    signal.addEventListener('abort', abort, { once: true });
-    const unsubscribe = ended
-      ? undefined
-      : activity.onChange((change) => {
-          lastChange = change;
-          pending = true;
-          wake?.();
-        });
-    if (!ended) activitySubscribers.add(subscriber);
-    try {
-      if (ended) return;
-      let sent = currentActivity(activity);
-      yield { type: 'baseline', snapshot: sent.snapshot };
-      for (;;) {
-        if (ended) return;
-        if (pending) {
-          pending = false;
-          const next = currentActivity(activity, lastChange);
-          if (next.data === sent.data) continue;
-          sent = next;
-          yield { type: 'changed', snapshot: next.snapshot };
-          continue;
+        while (!ended && queue.length > 0) {
+          const frame = queue.shift()!;
+          if (frame.type === 'skills') {
+            const channelIds = frame.change.channelIds.filter((id) => visibleChannel(human, id));
+            const members = new Set(channelIds.flatMap((id) => channels.get(id)?.members ?? []));
+            if (channelIds.length > 0)
+              yield {
+                type: 'skills',
+                change: {
+                  channelIds,
+                  botSlugs: frame.change.botSlugs.filter((slug) => members.has(slug)),
+                },
+              };
+          } else if (frame.type === 'resource') {
+            if (resourceVisibility.get(frame.change)?.(human) !== false) yield frame;
+          } else if (frame.type === 'latest') {
+            if (visibleChannel(human, frame.channelId)) yield project(human, frame);
+          } else if (frame.type === 'purged') {
+            const placements = visiblePlacements(human, frame.placements);
+            if (placements.length > 0 || isOwner(human)) yield { ...frame, placements };
+          } else yield frame;
         }
+        if (ended) return;
         await new Promise<void>((resolve) => {
           wake = resolve;
         });
@@ -589,11 +518,11 @@ export function createChannelLiveHub(
       }
     } finally {
       signal.removeEventListener('abort', abort);
-      unsubscribe?.();
       subscriber.close();
     }
   }
   const subscribeChannel = (
+    human: HumanContext,
     channelId: string,
     after: number,
     sink: (frame: ChannelLiveFrame) => void,
@@ -604,6 +533,10 @@ export function createChannelLiveHub(
     let ended = false;
     const emit = (frame: ChannelLiveFrame): void => {
       if (ended) return;
+      if (!visibleChannel(human, channelId)) {
+        subscriber.close();
+        return;
+      }
       try {
         sink(frame);
       } catch {
@@ -613,11 +546,18 @@ export function createChannelLiveHub(
     const subscriber: Subscriber = {
       push(commit) {
         if (ended || commit.revision <= delivered) return;
+        const message =
+          referencedIds(commit.message).length === 0
+            ? commit.message
+            : (channels
+                .readHumanJournalPage(human, channelId, { through: commit.revision, limit: 1 })
+                ?.entries.find((entry) => entry.revision === commit.revision)?.message ??
+              withoutPreviews(commit.message));
         emit({
           type: 'entry',
           entry: {
             channelId: commit.channelId,
-            message: commit.message,
+            message,
             revision: commit.revision,
           },
         });
@@ -672,6 +612,17 @@ export function createChannelLiveHub(
           },
         });
       },
+      pushSessionLinks(messageId, message) {
+        emit({
+          type: 'notification',
+          notification: {
+            kind: 'session-links',
+            channelId,
+            messageId,
+            sessionLinks: message.sessionLinks ?? [],
+          },
+        });
+      },
       pushDraft(event) {
         emit({
           type: 'notification',
@@ -706,8 +657,8 @@ export function createChannelLiveHub(
         subscriber.pushAdmission(commit.message.id, commit.message);
     }
     if (channels.get(channelId)?.type === 'group') {
-      const position = channels.readPosition(channelId);
-      if (position !== undefined) subscriber.pushHumanRead('local-human', position.revision);
+      const position = channels.readPosition(human, channelId);
+      if (position !== undefined) subscriber.pushHumanRead(human.humanId, position.revision);
     }
     emit({
       type: 'notification',
@@ -721,19 +672,24 @@ export function createChannelLiveHub(
     return subscriber;
   };
   async function* followChannel(
+    human: HumanContext,
     channelId: string,
     limit: number,
     signal: AbortSignal,
     drafts: DraftDelivery = 'full',
   ): AsyncGenerator<ChannelLiveFrame> {
-    if (typeof channelId !== 'string' || channels.get(channelId) === undefined)
+    if (
+      typeof channelId !== 'string' ||
+      channels.get(channelId) === undefined ||
+      !visibleChannel(human, channelId)
+    )
       throw new ChannelLiveRefused('not-found', 'Unknown Channel');
     if (!Number.isSafeInteger(limit) || limit < 0 || limit > MAX_MESSAGE_PAGE)
       throw new ChannelLiveRefused('invalid', 'Invalid Channel page size');
     if (drafts !== 'full' && drafts !== 'append')
       throw new ChannelLiveRefused('invalid', 'Invalid draft delivery');
     const after = channels.revision(channelId);
-    const read = channels.readHumanJournalPage(channelId, {
+    const read = channels.readHumanJournalPage(human, channelId, {
       through: after,
       limit: Math.max(limit, 1),
     });
@@ -748,6 +704,7 @@ export function createChannelLiveHub(
     let ended = false;
     let wake: (() => void) | undefined;
     const subscription = subscribeChannel(
+      human,
       channelId,
       after,
       (frame) => {
@@ -770,7 +727,13 @@ export function createChannelLiveHub(
     signal.addEventListener('abort', abort, { once: true });
     try {
       for (;;) {
-        while (!ended && queue.length > 0) yield queue.shift()!;
+        while (!ended && queue.length > 0) {
+          if (!visibleChannel(human, channelId)) {
+            subscription.close();
+            break;
+          }
+          yield project(human, queue.shift()!, channelId);
+        }
         if (ended) return;
         await new Promise<void>((resolve) => {
           wake = resolve;
@@ -789,24 +752,36 @@ export function createChannelLiveHub(
   };
 
   return {
+    refreshAccess() {
+      for (const group of subscribers.values())
+        for (const subscriber of [...group]) subscriber.close();
+      for (const subscriber of [...rosterSubscribers]) subscriber.close();
+    },
     followRoster,
     followActivity,
     followChannel,
-    open(request) {
+    open(human, request) {
       const url = new URL(request.url);
       if (url.searchParams.get('roster') === '1' && url.searchParams.has('channelId')) {
         const channelUrl = new URL(url);
         channelUrl.searchParams.delete('roster');
         channelUrl.searchParams.delete('activity');
-        const response = this.open(new Request(channelUrl, { headers: request.headers }));
+        const response = this.open(human, new Request(channelUrl, { headers: request.headers }));
         if (response.status !== 200 || response.body === null) return response;
-        return combineLiveResponses(response, openRoster(url.searchParams.get('activity') === '1'));
+        return combineLiveResponses(
+          response,
+          openRoster(human, url.searchParams.get('activity') === '1'),
+        );
       }
-      if (url.searchParams.get('scope') === 'activity') return openActivity();
+      if (url.searchParams.get('scope') === 'activity') return openActivity(human);
       if (url.searchParams.get('scope') === 'roster')
-        return openRoster(url.searchParams.get('activity') === '1');
+        return openRoster(human, url.searchParams.get('activity') === '1');
       const channelId = url.searchParams.get('channelId');
-      if (channelId === null || channels.get(channelId) === undefined) {
+      if (
+        channelId === null ||
+        channels.get(channelId) === undefined ||
+        !visibleChannel(human, channelId)
+      ) {
         return new Response('Unknown Channel', { status: 404 });
       }
       const query = url.searchParams.get('after');
@@ -830,6 +805,7 @@ export function createChannelLiveHub(
       const body = new ReadableStream<Uint8Array>({
         start(controller) {
           subscription = subscribeChannel(
+            human,
             channelId,
             after,
             (frame) => controller.enqueue(encoder.encode(encodeChannelFrame(frame))),
@@ -865,7 +841,12 @@ export function createChannelLiveHub(
       for (const subscriber of subscribers.get(commit.channelId) ?? []) subscriber.push(commit);
       if (!isChannelNotice(commit.message)) {
         const preview = channelPreviewMessage(commit.message);
-        for (const subscriber of rosterSubscribers) subscriber.latest(commit.channelId, preview);
+        for (const subscriber of rosterSubscribers)
+          if (visibleChannel(subscriber.human, commit.channelId))
+            subscriber.latest(commit.channelId, preview);
+        if (commit.revision === 1 && channels.get(commit.channelId)?.humanParticipants)
+          for (const subscriber of rosterSubscribers)
+            if (visibleChannel(subscriber.human, commit.channelId)) subscriber.push();
       }
       if (commit.message.author.kind !== 'bot') return;
       const botSlug = commit.message.author.slug;
@@ -902,6 +883,10 @@ export function createChannelLiveHub(
     publishAttachments(channelId, messageId, message) {
       for (const subscriber of subscribers.get(channelId) ?? [])
         subscriber.pushAttachments(messageId, message);
+    },
+    publishSessionLinks(channelId, messageId, message) {
+      for (const subscriber of subscribers.get(channelId) ?? [])
+        subscriber.pushSessionLinks(messageId, message);
     },
     publishDraft(event) {
       const channelId = event.type === 'update' ? event.draft.channelId : event.channelId;
@@ -952,12 +937,46 @@ export function createChannelLiveHub(
       draftRevisions.set(channelId, revision);
       for (const subscriber of subscribers.get(channelId) ?? []) subscriber.pushDraft(published);
     },
+    publishSkillCatalogChanged(change) {
+      for (const subscriber of rosterSubscribers) {
+        const channelIds = change.channelIds.filter((id) => visibleChannel(subscriber.human, id));
+        if (channelIds.length === 0) continue;
+        const members = new Set(channelIds.flatMap((id) => channels.get(id)?.members ?? []));
+        subscriber.skills({
+          channelIds,
+          botSlugs: change.botSlugs.filter((slug) => members.has(slug)),
+        });
+      }
+    },
     publishRosterCommitted() {
       for (const subscriber of rosterSubscribers) subscriber.push();
     },
+    publishResourceChanged(resource) {
+      const change = { resource, revision: ++resourceRevision };
+      for (const subscriber of rosterSubscribers)
+        if (!RESTRICTED_RESOURCES.has(resource) || isOwner(subscriber.human, resource))
+          subscriber.resource(change);
+    },
+    publishScopedResourceChanged(change, visible) {
+      for (const subscriber of rosterSubscribers) {
+        if (!visible(subscriber.human)) continue;
+        const revision = (scopedRevisions.get(subscriber) ?? 0) + 1;
+        scopedRevisions.set(subscriber, revision);
+        const frame = { ...change, revision };
+        resourceVisibility.set(frame, visible);
+        subscriber.resource(frame);
+      }
+    },
+    publishHumanIdentityChanged() {
+      for (const group of subscribers.values())
+        for (const subscriber of [...group]) subscriber.close();
+    },
     publishContentPurged() {
       const placements = redactions?.() ?? [];
-      for (const subscriber of rosterSubscribers) subscriber.purge(placements);
+      for (const subscriber of rosterSubscribers) {
+        const visible = visiblePlacements(subscriber.human, placements);
+        if (visible.length > 0 || isOwner(subscriber.human)) subscriber.purge(visible);
+      }
     },
     close() {
       offAttention?.();

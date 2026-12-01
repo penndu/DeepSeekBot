@@ -6,12 +6,15 @@ import {
   testID,
   weight,
 } from '@expo/ui/jetpack-compose/modifiers';
-import { Pressable, View, useWindowDimensions } from 'react-native';
+import { View, useWindowDimensions } from 'react-native';
 
+import { Pressable } from './press';
+import { hostTheme } from '../design/material-tokens';
 import { pressTint, useDesignTheme } from '../design/theme';
 import { androidSettings, space } from '../design/tokens';
 import { RadioMark } from './radio-mark';
 import { segmentCorners } from '../design/segment-corners';
+import { segmentTestID } from './segment-test-id';
 import type { SegmentedProps } from './segmented';
 import { Text } from './text';
 import { useSelectionFeedback } from '../selection-feedback';
@@ -40,6 +43,7 @@ export function Segmented<T extends string>({
   on = 'canvas',
   onChange,
   disabled = false,
+  testID: prefix,
 }: SegmentedProps<T>) {
   const theme = useDesignTheme();
   const layer = theme.layer[on];
@@ -63,7 +67,7 @@ export function Segmented<T extends string>({
           return (
             <Pressable
               key={option.value}
-              testID={`button-group-${option.value}`}
+              testID={segmentTestID(prefix, option.value) ?? `button-group-${option.value}`}
               accessibilityRole="radio"
               accessibilityLabel={option.label}
               accessibilityState={{ checked: selected, disabled }}
@@ -91,12 +95,7 @@ export function Segmented<T extends string>({
     );
   return (
     <View accessibilityRole="radiogroup" accessibilityLabel={label}>
-      <Host
-        colorScheme={theme.scheme}
-        seedColor={theme.color.accent}
-        matchContents={{ vertical: true }}
-        style={{ width: '100%' }}
-      >
+      <Host {...hostTheme(theme)} matchContents={{ vertical: true }} style={{ width: '100%' }}>
         <Row
           horizontalArrangement={{ spacedBy: space.x4 }}
           verticalAlignment="center"
@@ -113,7 +112,7 @@ export function Segmented<T extends string>({
               modifiers={[
                 weight(1),
                 defaultMinSize({ minHeight: theme.touch }),
-                testID(`button-group-${option.value}`),
+                testID(segmentTestID(prefix, option.value) ?? `button-group-${option.value}`),
               ]}
               colors={{
                 checkedContainerColor: layer.chosen,

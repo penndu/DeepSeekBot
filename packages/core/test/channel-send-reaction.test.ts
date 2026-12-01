@@ -1,7 +1,8 @@
+import { OWNER_HUMAN_CONTEXT } from '../src/humans/context.js';
 import { describe, expect, it } from 'vitest';
 
 import { createCore } from '../src/plugin.js';
-import { createDshBotAgentAdapter } from '../src/runtime/dsh-bot-agent-adapter.js';
+import { createDshBotAgentAdapter } from '../src/agent-adapter.js';
 import { FakeAgentHost } from './dsh-agent-host-fixture.js';
 import { createTempRoot } from './helpers.js';
 
@@ -17,9 +18,9 @@ async function setup() {
   });
   for (const slug of ['ada', 'bea']) core.registry.create({ slug, displayName: slug });
   const channels = core.channels;
-  const dm = channels.getOrCreateDm('ada', 'Ada')!;
-  const other = channels.createGroup({ name: 'Bea only', members: ['bea'] });
-  await channels.appendMessage(dm.id, {
+  const dm = channels.getOrCreateDm(OWNER_HUMAN_CONTEXT, 'ada', 'Ada')!;
+  const other = channels.createGroup(OWNER_HUMAN_CONTEXT, { name: 'Bea only', members: ['bea'] });
+  await channels.appendMessage(OWNER_HUMAN_CONTEXT, dm.id, {
     id: 'trigger',
     at: new Date().toISOString(),
     author: { kind: 'human' },
@@ -104,7 +105,7 @@ describe('channel_action reactions', () => {
       );
       await expect(
         send({ body: '', channel_id: other!.id, react_to: 'x', reaction: '👍' }),
-      ).rejects.toThrow('not a member');
+      ).rejects.toThrow('bot-channel-access-denied');
     } finally {
       await state.close();
     }

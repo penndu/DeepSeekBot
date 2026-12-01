@@ -10,13 +10,34 @@ const native = vi.hoisted(() => ({
   dismiss: undefined as (() => void) | undefined,
   swipe: undefined as (() => void) | undefined,
   layout: undefined as ((height: number) => void) | undefined,
+  hostMounts: 0,
+  detent: undefined as ((detent: string) => void) | undefined,
+}));
+const design = vi.hoisted(() => ({ scheme: 'light' as 'light' | 'dark' }));
+const platform = vi.hoisted(() => ({
+  OS: 'web',
+  Version: '26.0',
+  select: <T,>(options: { default?: T; web?: T }) => options.web ?? options.default,
 }));
 
 vi.mock('react-native', async () => ({
   ...(await import('./react-native-shim')),
-  Modal: (props: { visible: boolean; presentationStyle?: string; children?: ReactNode }) =>
+  Platform: platform,
+  Modal: (props: {
+    visible: boolean;
+    presentationStyle?: string;
+    backdropColor?: unknown;
+    children?: ReactNode;
+  }) =>
     props.visible
-      ? createElement('aside', { 'data-presentation': props.presentationStyle }, props.children)
+      ? createElement(
+          'aside',
+          {
+            'data-presentation': props.presentationStyle,
+            'data-backdrop': JSON.stringify(props.backdropColor ?? 'white'),
+          },
+          props.children,
+        )
       : null,
   View: (props: {
     accessibilityLabel?: string;
@@ -42,34 +63,46 @@ vi.mock('react-native-safe-area-context', () => ({
 vi.mock('@expo/ui/swift-ui/modifiers', () => ({
   frame: (params: unknown) => ({ frame: params }),
   padding: (params: unknown) => ({ padding: params }),
-  presentationDetents: (detents: unknown) => ({ detents }),
-  presentationDragIndicator: (visibility: unknown) => ({ dragIndicator: visibility }),
-}));
-vi.mock('@expo/ui/swift-ui', () => ({
-  Host: ({ children }: { children: ReactNode }) =>
-    createElement('div', { 'data-testid': 'host' }, children),
-  BottomSheet: ({
-    children,
-    isPresented,
-    onIsPresentedChange,
-    onDismiss,
-  }: {
-    children: ReactNode;
-    isPresented: boolean;
-    onIsPresentedChange(presented: boolean): void;
-    onDismiss?: () => void;
-  }) => {
-    native.swipe = () => onIsPresentedChange(false);
-    native.dismiss = onDismiss;
-    return createElement('dialog', { open: isPresented }, children);
+  presentationDetents: (
+    detents: unknown,
+    options?: { selection?: string; onSelectionChange?: (detent: string) => void },
+  ) => {
+    native.detent = options?.onSelectionChange;
+    return { detents, selection: options?.selection };
   },
-  Group: ({ children, modifiers }: { children: ReactNode; modifiers: unknown[] }) =>
-    createElement('article', { 'data-modifiers': JSON.stringify(modifiers) }, children),
-  RNHostView: ({ children, matchContents }: { children: ReactNode; matchContents?: unknown }) =>
-    createElement('section', { 'data-match': JSON.stringify(matchContents) }, children),
+  presentationDragIndicator: (visibility: unknown) => ({ dragIndicator: visibility }),
+  presentationBackground: (color: unknown) => ({ background: color }),
 }));
+vi.mock('@expo/ui/swift-ui', async () => {
+  const { useState } = await import('react');
+  return {
+    Host: function Host({ children, colorScheme }: { children: ReactNode; colorScheme?: string }) {
+      useState(() => (native.hostMounts += 1));
+      return createElement('div', { 'data-testid': 'host', 'data-scheme': colorScheme }, children);
+    },
+    BottomSheet: ({
+      children,
+      isPresented,
+      onIsPresentedChange,
+      onDismiss,
+    }: {
+      children: ReactNode;
+      isPresented: boolean;
+      onIsPresentedChange(presented: boolean): void;
+      onDismiss?: () => void;
+    }) => {
+      native.swipe = () => onIsPresentedChange(false);
+      native.dismiss = onDismiss;
+      return createElement('dialog', { open: isPresented }, children);
+    },
+    Group: ({ children, modifiers }: { children: ReactNode; modifiers: unknown[] }) =>
+      createElement('article', { 'data-modifiers': JSON.stringify(modifiers) }, children),
+    RNHostView: ({ children, matchContents }: { children: ReactNode; matchContents?: unknown }) =>
+      createElement('section', { 'data-match': JSON.stringify(matchContents) }, children),
+  };
+});
 vi.mock('../src/ui/design/theme', () => ({
-  useDesignTheme: () => ({ scheme: 'light', touch: 44, overlay: { fill: '#fff' } }),
+  useDesignTheme: () => ({ scheme: design.scheme, touch: 44, overlay: { fill: '#fff' } }),
 }));
 vi.mock('../src/ui/strings', () => ({ useStrings: () => ({ cancel: 'Cancel' }) }));
 vi.mock('../src/ui/primitives/drawer-header', () => ({
@@ -90,7 +123,8 @@ let root: Root | undefined;
 afterEach(() => {
   act(() => root?.unmount());
   Object.assign(keyboard, { isVisible: false, height: 0 });
-  Object.assign(native, { dismiss: undefined, swipe: undefined, layout: undefined });
+  Object.assign(native, { dismiss: undefined, swipe: undefined, layout: undefined, hostMounts: 0 });
+  design.scheme = 'light';
 });
 async function mount(node: ReactNode) {
   const host = document.createElement('div');
@@ -101,7 +135,9 @@ async function mount(node: ReactNode) {
 function modifiers(view: HTMLElement) {
   return JSON.parse(view.querySelector('article')?.getAttribute('data-modifiers') ?? '[]') as {
     detents?: string[];
+    selection?: string;
     dragIndicator?: string;
+    background?: string;
   }[];
 }
 function detents(view: HTMLElement) {
@@ -120,6 +156,9 @@ it('opens the shell as a native SwiftUI sheet with the system grabber and hosted
   );
   expect(view.querySelector('dialog')?.hasAttribute('open')).toBe(true);
   expect(modifiers(view)).toContainEqual({ dragIndicator: 'visible' });
+  expect(modifiers(view)).not.toContainEqual(
+    expect.objectContaining({ background: expect.anything() }),
+  );
   expect(view.querySelector('section')?.getAttribute('data-match')).toBe('{"vertical":true}');
   expect(view.querySelector('section [aria-label="Model"] header')?.textContent).toContain('Model');
   expect(view.querySelector('section p')?.textContent).toBe('body');
@@ -168,6 +207,23 @@ it('presents again when the caller refuses to close a busy sheet', async () => {
   expect(onDismissed).not.toHaveBeenCalled();
 });
 
+it('keeps an open sheet presented when the system theme changes', async () => {
+  const onClose = vi.fn();
+  const sheet = () => (
+    <Sheet visible label="Statistics" onClose={onClose}>
+      <p>body</p>
+    </Sheet>
+  );
+  const view = await mount(sheet());
+  expect(native.hostMounts).toBe(1);
+  design.scheme = 'dark';
+  await act(async () => root!.render(sheet()));
+  expect(native.hostMounts).toBe(1);
+  expect(view.querySelector('[data-testid="host"]')?.getAttribute('data-scheme')).toBe('dark');
+  expect(view.querySelector('dialog')?.hasAttribute('open')).toBe(true);
+  expect(onClose).not.toHaveBeenCalled();
+});
+
 it('renders nothing while hidden', async () => {
   const view = await mount(
     <Sheet visible={false} label="Delete" onClose={() => {}}>
@@ -188,6 +244,23 @@ it('opens short content at medium and switches to large once it measures taller'
   expect(detents(view)).toEqual(['medium']);
   await act(async () => native.layout?.(520));
   expect(detents(view)).toEqual(['large']);
+});
+
+it('opens a resizable sheet at medium, lets it grow to large and fills each detent', async () => {
+  const view = await mount(
+    <Sheet visible resizable label="Model" onClose={() => {}}>
+      <p>body</p>
+    </Sheet>,
+  );
+  const detent = () => modifiers(view).find((modifier) => modifier.detents !== undefined);
+  expect(detent()).toEqual({ detents: ['medium', 'large'], selection: 'medium' });
+  expect(view.querySelector('section')?.getAttribute('data-match')).toBe('false');
+  expect(contentStyle(view)).toEqual({ flex: 1, paddingBottom: expect.any(Number) });
+  await act(async () => native.layout?.(900));
+  expect(detent()?.selection).toBe('medium');
+  await act(async () => native.detent?.('large'));
+  expect(detent()?.selection).toBe('large');
+  expect(contentStyle(view).maxHeight).toBeUndefined();
 });
 
 it('opens keyboard sheets large and caps the content above the keyboard', async () => {
@@ -221,6 +294,30 @@ it('presents a long list as a UIKit page sheet, where its scroll view can scroll
     'Folders',
   );
   expect(view.querySelector('aside p')?.textContent).toBe('rows');
+});
+
+it('leaves the page sheet background to the system instead of React Native white (#5682)', async () => {
+  platform.OS = 'ios';
+  try {
+    const backdrop = async () =>
+      (
+        await mount(
+          <Sheet visible fill label="Voices" title="Voices" onClose={() => {}}>
+            <p>rows</p>
+          </Sheet>,
+        )
+      )
+        .querySelector('aside')
+        ?.getAttribute('data-backdrop');
+    platform.Version = '26.0';
+    expect(await backdrop()).toBe('"transparent"');
+    platform.Version = '26.1.1';
+    expect(await backdrop()).toBe('"transparent"');
+    platform.Version = '18.6';
+    expect(await backdrop()).toBe('{"semantic":["systemBackground"]}');
+  } finally {
+    Object.assign(platform, { OS: 'web', Version: '26.0' });
+  }
 });
 
 it("keeps a page sheet's bottom actions above the keyboard", async () => {

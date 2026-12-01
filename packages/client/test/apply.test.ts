@@ -1,45 +1,37 @@
+import assert from 'node:assert/strict';
 import { describe, expect, it, vi } from 'vitest';
 
-vi.mock('@deepseek-ai/dsh-client-ui-primitives', () => {
+vi.mock('@deepseek-ai/dsh-client-ui-primitives', async () => {
   const stub = () => null;
   return {
-    IconCodeOutlineRegular: () => null,
-    IconBranchOutlineRegular: () => null,
-    Button: stub,
-    MenuItemButton: stub,
-    IconAgentPresetOutlineRegular: stub,
-    IconChevronDownOutlineRegular: stub,
-    IconChevronRightOutlineRegular: stub,
-    IconCloseOutlineRegular: stub,
-    IconEditOutlineRegular: stub,
-    IconEllipsisOutlineRegular: stub,
-    IconNewChatOutlineRegular: stub,
-    IconPanelLeftOutlineRegular: stub,
+    ...(await import('./primitive-mocks.js')).shellPrimitives(),
+
     IconTriangleRightFill14: stub,
-    IconTrashOutlineRegular: stub,
-    IconPlusOutlineRegular: stub,
-    IconSearchOutlineRegular: stub,
-    IconSendOutlineRegular: stub,
-    Input: stub,
-    Menu: stub,
+
     MarkdownText: stub,
-    Modal: stub,
+
     StateDot: stub,
-    Tag: stub,
-    Tooltip: stub,
+
     relativeTime: () => ({ unit: 'now', n: 0 }),
   };
 });
 
-const ownSidebar = vi.hoisted(() => ({ desktop: false }));
-vi.mock('../src/client/bot-mode-sidebar-viewport.js', () => ({
-  botModeSidebarViewport: () => ownSidebar.desktop,
-  subscribeBotModeSidebarViewport: () => () => undefined,
+const viewport = vi.hoisted(() => ({ windowClass: 'expanded' as WindowClass }));
+vi.mock('../src/client/ds/window-class.js', async (original) => ({
+  ...(await original<typeof import('../src/client/ds/window-class.js')>()),
+  getWindowClass: () => viewport.windowClass,
+  subscribeWindowClass: () => () => undefined,
 }));
 
 import { apply, PANEL_ID } from '../src/client/index.js';
+import type { WindowClass } from '../src/client/ds/window-class.js';
 import { store } from '../src/client/store.js';
 import { WindowCompanions } from '../src/client/window-companions.js';
+import * as environments from '../src/client/environment-panel.js';
+import * as docking from '../src/client/dock-panels.js';
+import * as accountEnvironments from '../src/client/account-environments.js';
+import * as ownerSources from '../src/client/remote-hosts.js';
+import * as compatibility from '../src/client/host-compatibility.js';
 
 interface Spec {
   name: string;
@@ -134,12 +126,16 @@ function createScoped(specs: Spec[], disposed: Spec[], withSettings = false, wit
     inputTriggers: {
       registerSource: () => () => undefined,
     },
+    uiConversation: {
+      events: { register: () => () => undefined },
+    },
     locale: {
       register: () => () => undefined,
       bind: () => (key: string) => key,
       subscribe: () => () => undefined,
     },
     provide: () => () => undefined,
+    on: () => () => undefined,
     effect: (callback: () => unknown) => {
       callback();
       return () => undefined;
@@ -155,6 +151,71 @@ function createScoped(specs: Spec[], disposed: Spec[], withSettings = false, wit
 }
 
 describe('client apply', () => {
+  it.each([
+    ['0.2.4-alpha.1', false, 'unsupported-dsh-version'],
+    ['0.2.3-alpha.3', true, 'plugin-not-loaded'],
+  ] as const)(
+    'stops roster startup on %s when Channels are unavailable',
+    async (dshVersion, supported, code) => {
+      const readCompatibility = vi
+        .spyOn(compatibility, 'readLocalHostCompatibility')
+        .mockResolvedValue({ dshVersion, supported });
+      const call = vi.fn(async (_channel: string, endpoint: string) => {
+        if (endpoint === 'botharness/list')
+          throw new Error('transport failure for /api/botharness/list: HTTP 404');
+        return { ok: true, value: { bots: [], channels: [] } };
+      });
+      const mountLive = vi.fn();
+      const ctx = {
+        ...createScoped([], []),
+        connection: { rpc: { call } },
+        effect(effect: () => unknown, name?: string) {
+          if (name?.includes('live subscription') || name?.includes('activity subscription'))
+            mountLive();
+          else effect();
+        },
+      };
+      try {
+        apply(ctx as never);
+        await vi.waitFor(() => expect(store.getSnapshot().error).toEqual({ code, dshVersion }));
+        expect(call.mock.calls.some(([, endpoint]) => endpoint === 'botharness/list')).toBe(true);
+        expect(readCompatibility).toHaveBeenCalledTimes(1);
+        expect(mountLive).not.toHaveBeenCalled();
+      } finally {
+        store.setRosterStatus('idle', undefined);
+        readCompatibility.mockRestore();
+      }
+    },
+  );
+
+  it.each(['member', 'admin'])('does not register Owner environments in the %s page', (role) => {
+    vi.stubGlobal('__DSH_REMOTE_ACCESS__', { owner: false, role });
+    const create = vi.spyOn(environments, 'createEnvironmentPanel');
+    const dock = vi.spyOn(docking, 'createDockPanelRegistry');
+    const coordinator = vi.spyOn(accountEnvironments, 'startAccountEnvironments');
+    const remote = vi.spyOn(ownerSources, 'remoteHosts');
+    try {
+      store.setMode('dsh');
+      const registrations: Spec[] = [];
+      apply(createScoped(registrations, []) as never);
+      expect(create).not.toHaveBeenCalled();
+      expect(coordinator).not.toHaveBeenCalled();
+      expect(remote).not.toHaveBeenCalled();
+      const registry = dock.mock.results[0];
+      if (registry?.type !== 'return') throw new Error('Dock registry unavailable');
+      const ids = registry.value.panels().map((panel) => panel.id);
+      expect(ids).not.toContain('environments');
+      expect(ids).toContain('activity-center');
+      expect(ids).toContain('bot-market');
+      expect(registrations.some((spec) => spec.id === PANEL_ID)).toBe(true);
+    } finally {
+      create.mockRestore();
+      dock.mockRestore();
+      coordinator.mockRestore();
+      remote.mockRestore();
+      vi.unstubAllGlobals();
+    }
+  });
   it('keeps canonical Activity health independent of floating companion failures and removal', async () => {
     const streams: EventTarget[] = [];
     vi.stubGlobal('fetch', async () => Response.json({ profileId: 'qa' }));
@@ -228,7 +289,13 @@ describe('client apply', () => {
       id: 'botharness-bot-settings',
     });
     expect(registrations.find((spec) => spec.id === 'botharness-shortcut-help')).toBeUndefined();
-    const specs = registrations.filter((spec) => spec.name !== 'shell.overlay');
+    const marker = registrations.find((spec) => spec.name === 'conversation.chat.node');
+    expect(marker).toMatchObject({ key: 'botharness-model-switch', locale: 'botharness' });
+    const modeRegistrations = () =>
+      registrations.filter(
+        (spec) => spec.name !== 'shell.overlay' && spec.name !== 'conversation.chat.node',
+      );
+    const specs = modeRegistrations();
 
     expect(specs.map((spec) => spec.name)).toEqual([
       'sidebar.panellist',
@@ -265,32 +332,33 @@ describe('client apply', () => {
     });
 
     store.setMode('bot');
-    specs.splice(0, specs.length, ...registrations.filter((spec) => spec.name !== 'shell.overlay'));
+    specs.splice(0, specs.length, ...modeRegistrations());
     expect(specs.map((spec) => spec.name)).toEqual([
       'sidebar.panellist',
       'main',
       'conversation.session.header.actions',
       'sidebar.session.row.leading',
       'sidebar.workspaces.session.menu.item',
+      'sidebar',
       'sidebar.workspaces',
       'main',
     ]);
-    expect(specs[5]).toMatchObject({
+    expect(specs[6]).toMatchObject({
       name: 'sidebar.workspaces',
       priority: -101,
       locale: 'botharness',
     });
-    expect(specs[6]).toMatchObject({ name: 'main', key: 'conversation', priority: -101 });
+    expect(specs[7]).toMatchObject({ name: 'main', key: 'conversation', priority: -101 });
 
     store.setMode('dsh');
-    expect(disposed.map((spec) => spec.name)).toEqual(['sidebar.workspaces', 'main']);
+    expect(disposed.map((spec) => spec.name)).toEqual(['sidebar', 'sidebar.workspaces', 'main']);
+    expect(disposed).not.toContain(marker);
     for (const overlay of registrations.filter((spec) => spec.name === 'shell.overlay'))
       expect(disposed).not.toContain(overlay);
   });
 
   it('shadows the whole sidebar at -2 in desktop Bot mode and returns it on exit', () => {
     store.setMode('dsh');
-    ownSidebar.desktop = true;
     try {
       const registrations: Spec[] = [];
       const disposed: Spec[] = [];
@@ -309,10 +377,26 @@ describe('client apply', () => {
       store.setMode('dsh');
       expect(disposed.map((spec) => spec.name)).toContain('sidebar');
     } finally {
-      ownSidebar.desktop = false;
       store.setMode('dsh');
     }
   });
+
+  it.each(['compact', 'medium'] as const)(
+    'keeps the native sidebar slots unshadowed at %s width',
+    (windowClass) => {
+      viewport.windowClass = windowClass;
+      try {
+        const registrations: Spec[] = [];
+        apply(createScoped(registrations, []) as never);
+        store.setMode('bot');
+        expect(registrations.some((spec) => spec.name === 'sidebar')).toBe(false);
+        expect(registrations.some((spec) => spec.name === 'sidebar.workspaces')).toBe(false);
+      } finally {
+        store.setMode('dsh');
+        viewport.windowClass = 'expanded';
+      }
+    },
+  );
 
   it('registers Bot Settings on the overlay and its sections only while configForms is served', () => {
     store.setMode('dsh');
@@ -328,22 +412,28 @@ describe('client apply', () => {
     });
     const sections = specs.filter((spec) => spec.name === 'botharness.settings.section');
     expect(sections.map(({ id, order }) => ({ id, order }))).toEqual([
-      { id: 'account', order: -5 },
-      { id: 'general', order: 0 },
+      { id: 'account', order: 55 },
+      { id: 'general', order: 56 },
       { id: 'appearance', order: 5 },
       { id: 'notifications', order: 21 },
       { id: 'shortcuts', order: 22 },
+      { id: 'model-providers', order: 9 },
       { id: 'models', order: 10 },
+      { id: 'model-presets', order: 8 },
       { id: 'auto-approval', order: 15 },
       { id: 'prompts', order: 16 },
+      { id: 'connectors', order: 19 },
       { id: 'voice', order: 17 },
       { id: 'messaging', order: 20 },
-      { id: 'im-apps', order: 25 },
+      { id: 'im-apps', order: 18 },
+      { id: 'im-defaults', order: 18 },
+      { id: 'im-collaboration', order: 18 },
       { id: 'companions', order: 40 },
-      { id: 'devices', order: 45 },
+      { id: 'team', order: 45 },
+      { id: 'devices', order: 44 },
+      { id: 'usage', order: 48 },
       { id: 'data-privacy', order: 50 },
       { id: 'advanced', order: 60 },
-      { id: 'plugins', order: 65 },
       { id: 'about', order: 70 },
     ]);
     for (const section of sections) {
@@ -367,29 +457,42 @@ describe('client apply', () => {
     store.setMode('dsh');
     const specs: Spec[] = [];
     apply(createScoped(specs, [], true) as never);
+    const inject = (spec: Spec | undefined): unknown => {
+      assert.ok(
+        spec?.inject,
+        `Expected an injection for ${spec?.id ?? spec?.name ?? 'the missing slot'}`,
+      );
+      return spec.inject();
+    };
     const overlay = specs.find((spec) => spec.id === 'botharness-bot-settings');
-    const { botSettings } = overlay?.inject?.() as {
+    const { botSettings } = inject(overlay) as {
       botSettings: { getSnapshot(): { open: boolean; sectionId?: string }; close(): void };
     };
     const panel = specs.find((spec) => spec.name === 'sidebar.panellist');
-    (panel?.inject?.() as { openSettings(): void }).openSettings();
+    (inject(panel) as { openSettings(): void }).openSettings();
     expect(botSettings.getSnapshot().open).toBe(true);
 
     botSettings.close();
     const companion = specs.find((spec) => spec.id === 'botharness-window-companion');
-    (companion?.inject?.() as { openSettings(): void }).openSettings();
-    expect(botSettings.getSnapshot()).toEqual({ open: true, sectionId: 'companions' });
+    (inject(companion) as { openSettings(): void }).openSettings();
+    expect(botSettings.getSnapshot()).toMatchObject({
+      open: true,
+      sectionId: 'companions',
+      pairPhone: false,
+    });
 
     botSettings.close();
     const main = specs.find((spec) => spec.name === 'main' && spec.key === PANEL_ID);
-    (
-      main?.inject?.() as { telemetryNotice: { openSettings(): void } }
-    ).telemetryNotice.openSettings();
-    expect(botSettings.getSnapshot()).toEqual({ open: true, sectionId: 'data-privacy' });
+    (inject(main) as { telemetryNotice: { openSettings(): void } }).telemetryNotice.openSettings();
+    expect(botSettings.getSnapshot()).toMatchObject({
+      open: true,
+      sectionId: 'data-privacy',
+      pairPhone: false,
+    });
 
     botSettings.close();
     const native = specs.find((spec) => spec.name === 'settings.section');
-    (native?.inject?.() as { openBotSettings(): void }).openBotSettings();
+    (inject(native) as { openBotSettings(): void }).openBotSettings();
     expect(botSettings.getSnapshot().open).toBe(true);
   });
 

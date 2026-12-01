@@ -3,6 +3,7 @@ import { act, createElement, type ReactNode } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import type { NavigationDestination } from '../src/ui/shell/navigation-destination';
+import { emptyHostSession } from './support/host-session';
 
 const navigation = vi.hoisted(() => ({
   platform: 'android',
@@ -11,6 +12,7 @@ const navigation = vi.hoisted(() => ({
   navigate: vi.fn(),
   emit: vi.fn(),
 }));
+vi.mock('../src/features/sessions/last-session', () => ({ lastSession: () => undefined }));
 vi.mock('react-native', async () => ({
   ...(await import('./react-native-shim')),
   Platform: {
@@ -20,7 +22,14 @@ vi.mock('react-native', async () => ({
   },
   Keyboard: { dismiss: vi.fn() },
 }));
-vi.mock('expo-router', () => ({ router: { push: vi.fn() } }));
+vi.mock('../src/ui/shell/use-tab-menus', () => ({
+  useTabMenus: () => ({ menus: {}, load: () => {} }),
+}));
+vi.mock('expo-router', () => ({
+  router: { push: vi.fn() },
+  useIsFocused: () => true,
+  useFocusEffect: vi.fn(),
+}));
 vi.mock('../src/host/native-bot-creation', () => ({
   botCreation: {
     ready: Promise.resolve(),
@@ -44,14 +53,11 @@ vi.mock('expo-router/js-tabs', () => {
   Tabs.Screen = () => null;
   return { Tabs };
 });
-vi.mock('react-native-reanimated', async () => ({
-  default: { View: (await import('./react-native-shim')).View },
-  useAnimatedStyle: (style: () => object) => style(),
-}));
+vi.mock('react-native-reanimated', () => import('./reanimated-shim'));
 vi.mock('react-native-safe-area-context', () => ({
   useSafeAreaInsets: () => ({ left: 0, right: 0, bottom: 0 }),
 }));
-vi.mock('../src/host/host-session', () => ({ useHostSession: () => ({}) }));
+vi.mock('../src/host/host-session', () => ({ useHostSession: () => emptyHostSession }));
 vi.mock('../src/host/native-conversation-filter', () => ({ useConversationFilter: () => ['all'] }));
 vi.mock('../src/host/native-host-look', () => ({ useHostLook: () => undefined }));
 vi.mock('../src/host/native-activity-count', () => ({ useActivityCount: () => ({ count: 0 }) }));
@@ -60,6 +66,7 @@ vi.mock('../src/cloud/native-conversations', () => ({
 }));
 vi.mock('../src/cloud/native', () => ({ cloudClient: {} }));
 vi.mock('../src/cloud/prepare-creation', () => ({ prepareCloudCreation: vi.fn() }));
+vi.mock('../src/features/pinned-tab/use-pinned-tab', () => ({ usePinnedTab: () => undefined }));
 vi.mock('../src/ui/shell/quick-action-routing', () => ({ useQuickActionRouting: () => undefined }));
 vi.mock('../src/ui/mounted', () => ({ useMounted: () => undefined }));
 vi.mock('../src/ui/shell/navigation-destinations', () => ({
@@ -79,7 +86,6 @@ vi.mock('../src/ui/shell/navigation-destinations', () => ({
 }));
 vi.mock('../src/ui/shell/navigation-action', () => ({ NavigationAction: () => null }));
 vi.mock('../src/ui/shell/navigation-material', () => ({ NavigationMaterial: () => null }));
-vi.mock('../src/ui/shell/creation-panel', () => ({ CreationPanel: () => null }));
 vi.mock('../src/ui/shell/icons', async () => ({
   ...(await import('./shell-icons-shim')),
   PlusIcon: () => null,

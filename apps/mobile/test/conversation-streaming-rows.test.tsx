@@ -14,11 +14,17 @@ import { channelNavigationHarness } from './channel-navigation-harness';
 let navigationHistory = channelNavigationHarness();
 import { RequestActivityControl } from '../src/ui/chat/request-activity-control';
 import { useHostSession } from '../src/host/host-session';
-import type { RosterBot } from '../src/host/client';
-import type { ConversationTimelineSnapshot } from '../src/host/conversation';
+import type { RosterBot } from '@botharness/host-client/client';
+import type { ConversationTimelineSnapshot } from '@botharness/host-client/conversation';
 import type { ActivityTarget } from '../src/host/live-activity-session';
 import type { DialogAction } from '../src/ui/primitives/dialog-state';
+import { pickFiles, type PickedFile } from '../src/host/pick-files';
 
+vi.mock('../src/ui/chat/turn-model-switch', () => ({ TurnModelSwitchMarker: () => null }));
+vi.mock('../src/host/native-host-look', () => ({
+  useHostLook: () => ({ icon: { kind: 'symbol', id: 'desktop' } }),
+}));
+vi.mock('../src/ui/chat/skill-suggestions', () => ({ SkillSuggestions: () => null }));
 vi.mock('../src/ui/chat/profile-swipe-preview', () => ({ ProfileSwipePreview: () => null }));
 vi.mock('expo-image', () => ({ Image: () => null }));
 vi.mock('../src/ui/chat/bot-profile-screen', () => ({ BotProfileScreen: () => null }));
@@ -148,12 +154,26 @@ vi.mock('../src/ui/shell/recent-chats', () => ({
   useRecentChat: () => () => {},
 }));
 vi.mock('../src/host/native-source-drafts', async () => {
-  const { useState } = await import('react');
+  const { useRef, useState } = await import('react');
   return {
-    useSourceDraft: () => [
-      ...useState(''),
-      { loaded: true, failed: false, retry: async () => true },
-    ],
+    useSourceDraft: () => {
+      const [value, setValue] = useState('');
+      const live = useRef(value);
+      const set = (next: string) => {
+        live.current = next;
+        setValue(next);
+      };
+      const take = () => {
+        const text = live.current;
+        set('');
+        return text;
+      };
+      return [
+        value,
+        set,
+        { loaded: true, failed: false, retry: async () => true, read: () => live.current, take },
+      ];
+    },
   };
 });
 vi.mock('expo-router', () => ({
@@ -267,6 +287,7 @@ vi.mock('../src/host/host-session', async () => {
       saved: { hostId: state.hostId },
     }),
     useHostSnapshot: () => state.host,
+    useInbox: () => ({ status: 'idle' }),
     useConversation: () => stream.conversation,
     useChannelConversation: () => undefined,
     useConversationTimelineSnapshot: () =>
@@ -278,6 +299,11 @@ vi.mock('../src/host/share-attachment', () => ({ shareAttachment: vi.fn() }));
 vi.mock('../src/host/native-dm-activity', () => ({ useHiddenDmActivity: () => [] }));
 vi.mock('../src/host/native-message-display', () => ({
   useMessageDisplay: () => state.display,
+}));
+vi.mock('../src/host/native-send-jump', () => ({
+  sendJumpPreferences: {
+    getSnapshot: () => ({ enabled: false, loaded: true, storageError: false }),
+  },
 }));
 vi.mock('../src/host/native-delivery-receipts', () => ({
   useDeliveryReceiptPreferences: () => ({ enabled: false, loaded: true, storageError: false }),
@@ -365,13 +391,33 @@ vi.mock('../src/ui/chat/chat-title', () => ({
   ChatTitle: ({ onPress }: { onPress(): void }) => <button onClick={onPress}>Open profile</button>,
 }));
 vi.mock('../src/ui/chat/composer', () => ({
-  Composer: ({ onChange, onSend }: { onChange(value: string): void; onSend(): void }) => (
+  Composer: ({
+    onChange,
+    onSend,
+    onPick,
+  }: {
+    onChange(value: string): void;
+    onSend(): void;
+    onPick(source: 'photos'): void;
+  }) => (
     <>
       <button type="button" onClick={() => onChange('What is six times seven?')}>
         Write question
       </button>
       <button type="button" onClick={onSend}>
         Send question
+      </button>
+      <button type="button" onClick={() => onPick('photos')}>
+        Attach photo
+      </button>
+      <button
+        type="button"
+        onClick={() => {
+          onSend();
+          onSend();
+        }}
+      >
+        Send twice
       </button>
     </>
   ),
@@ -556,6 +602,35 @@ const flushFrames = () =>
       for (const callback of pending) callback(round * 16);
     }
   });
+
+it('sends picked attachments once when send runs twice before the composer re-renders', async () => {
+  const photo: PickedFile = {
+    id: 'photo-1',
+    kind: 'image',
+    uri: 'file:///photo.jpg',
+    name: 'photo.jpg',
+    read: async () => new Blob(),
+  };
+  vi.mocked(pickFiles).mockResolvedValue([photo]);
+  stream.publish({ messages: [], drafts: [] });
+  const container = document.createElement('div');
+  document.body.append(container);
+  const root = createRoot(container);
+  const button = (label: string) =>
+    [...container.querySelectorAll('button')].find((node) => node.textContent === label)!;
+  try {
+    await act(async () =>
+      root.render(<ConversationScreen place={{ kind: 'dm', slug: 'ada' }} focus={undefined} />),
+    );
+    await act(async () => button('Attach photo').click());
+    await act(async () => button('Send twice').click());
+    expect(stream.conversation.send).toHaveBeenCalledOnce();
+    expect(stream.conversation.send.mock.calls[0]?.[1]).toEqual([photo]);
+  } finally {
+    act(() => root.unmount());
+    container.remove();
+  }
+});
 
 it('re-renders only the streaming row when a draft token arrives', async () => {
   const container = document.createElement('div');

@@ -1,11 +1,12 @@
+import { Icon } from './ds/icon.js';
+import { Tag } from './ds/tag.js';
 import type { ConversationStateView } from './store.js';
 import type { NativeSessionCatalog } from './sessions-entry.js';
-import { personaBotSessionRows } from './session-rows.js';
+import { modelRouteText, personaBotSessionRows } from './session-rows.js';
 import { useRef, useSyncExternalStore } from 'react';
 import { useState, type ReactElement } from 'react';
 
 import * as stylex from '@stylexjs/stylex';
-import { IconStopFillRegular, Tag } from '@deepseek-ai/dsh-client-ui-primitives';
 
 import type { ChannelAssignmentSummary } from '../../../core/src/runtime/bot-runtime.js';
 import { PersonaBotAvatar } from './avatar.js';
@@ -21,7 +22,7 @@ import { PanelEmptyState } from './ds/empty-state.js';
 import { IconButton } from './ds/icon-button.js';
 import { Tooltip } from './ds/tooltip.js';
 import { color } from './ds/tokens.stylex.js';
-import { modelRouteText, SessionSubagentList, SessionSubagentToggle } from './session-subagents.js';
+import { SessionSubagentList, SessionSubagentToggle } from './session-subagents.js';
 import { AssignmentWorkButton, AssignmentWorkDialog } from './assignment-work.js';
 
 const styles = stylex.create({
@@ -183,6 +184,7 @@ function GroupWorkPanel({
       role: 'assignment',
       createdAt: assignment.createdAt,
       assignmentActivity: assignment.activity,
+      ...(assignment.archivedAt === undefined ? {} : { assignmentArchived: true as const }),
       ...(assignment.latestReport ? { assignmentReportState: assignment.latestReport.state } : {}),
       assignmentTitle: assignment.title,
       assignmentDescription: assignment.description,
@@ -194,6 +196,7 @@ function GroupWorkPanel({
   const sectionGroup = {
     'needs-input': 'waiting',
     working: 'working',
+    stuck: 'working',
     idle: 'idle',
     resolved: 'done',
   } as const;
@@ -235,17 +238,21 @@ function GroupWorkPanel({
               onOpen={() => setWork(assignment)}
               t={t}
             />
-            {subagents === undefined ? null : (
-              <SessionSubagentToggle
-                count={subagents}
-                title={assignment.title}
-                open={subagentsExpanded}
-                onToggle={() => toggleSubagents(assignment.sessionId)}
-                t={t}
-              />
-            )}
           </>
         }
+        {...(subagents === undefined
+          ? {}
+          : {
+              chipActions: (
+                <SessionSubagentToggle
+                  count={subagents}
+                  title={assignment.title}
+                  open={subagentsExpanded}
+                  onToggle={() => toggleSubagents(assignment.sessionId)}
+                  t={t}
+                />
+              ),
+            })}
         {...(subagentsExpanded
           ? {
               detail: (
@@ -317,7 +324,7 @@ function GroupWorkPanel({
               aria-label={t('sessions.stopNamed', { title: name })}
               onClick={() => stopOrchestrator(slug, turn)}
             >
-              <IconStopFillRegular size={12} />
+              <Icon name="square" filled size={12} />
             </IconButton>
           </Tooltip>
         }

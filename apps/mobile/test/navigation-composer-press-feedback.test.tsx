@@ -85,18 +85,18 @@ const press = (button: HTMLButtonElement, event: string) =>
   });
 
 describe.each(['light', 'dark'] as const)('%s pressed visual tokens', (scheme) => {
-  it('highlights the default navigation action immediately, restores on cancellation, and has a ripple', () => {
+  it('highlights the close navigation action immediately, restores on cancellation, and has a ripple', () => {
     device.scheme = scheme;
     const theme = resolveTheme(scheme, {}, 'android');
     const onPress = vi.fn();
     act(() =>
-      root.render(<NavigationAction size={theme.touch} label="Create" onPress={onPress} />),
+      root.render(<NavigationAction close size={theme.touch} label="Close" onPress={onPress} />),
     );
     const button = host.querySelector('button')!;
     expect(button.dataset.fill).toBe('transparent');
     expect(button.dataset.ripple).toBe(pressTint(theme.color.fg));
     press(button, 'mousedown');
-    expect(button.dataset.fill).toBe(theme.layer.raised.pressed);
+    expect(button.dataset.fill).toBe('transparent');
     expect(onPress).not.toHaveBeenCalled();
     press(button, 'mouseout');
     expect(button.dataset.fill).toBe('transparent');
@@ -144,7 +144,7 @@ describe.each(['light', 'dark'] as const)('%s pressed visual tokens', (scheme) =
     expect(button.dataset.fill).toBe(theme.color.fg);
     expect(button.dataset.ripple).toBe(pressTint(theme.color.base));
     press(button, 'mousedown');
-    expect(button.dataset.fill).toBe(theme.color.muted);
+    expect(button.dataset.fill).toBe(theme.color.fg);
     expect(onRemove).not.toHaveBeenCalled();
     press(button, 'mouseout');
     expect(button.dataset.fill).toBe(theme.color.fg);

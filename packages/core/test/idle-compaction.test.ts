@@ -1,10 +1,11 @@
+import { OWNER_HUMAN_CONTEXT } from '../src/humans/context.js';
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
-import { runIdleCompactionCommand } from '../src/bots/cli-idle-compaction.js';
+import { runIdleCompactionCommand } from '../src/cli/cli-idle-compaction.js';
 import { createBridgeMethods, type BridgeMethodsDeps } from '../src/bridge/methods.js';
 import { mountOperationalDatabase } from '../src/database/owner.js';
 import { BOT_HARNESS_SCHEMA_PLAN } from '../src/database/schema-plan.js';
@@ -421,7 +422,7 @@ describe('idle compaction settings and bridge', () => {
     const dir = profileDir();
     const settings = createIdleCompactionSettings(dir);
     const rescan = vi.fn();
-    const bridge = createBridgeMethods({
+    const bridge = createBridgeMethods(OWNER_HUMAN_CONTEXT, {
       idleCompaction: {
         settings,
         scheduler: { describe: () => [], scheduled: () => 0 },
@@ -456,7 +457,7 @@ describe('idle compaction settings and bridge', () => {
       error: { code: 'invalid-input' },
     });
     const applyThreshold = vi.fn();
-    const thresholdBridge = createBridgeMethods({
+    const thresholdBridge = createBridgeMethods(OWNER_HUMAN_CONTEXT, {
       idleCompaction: {
         settings,
         scheduler: { describe: () => [], scheduled: () => 0 },
@@ -497,7 +498,7 @@ describe('idle compaction settings and bridge', () => {
         ? { outcome: 'busy' as const, tokensBefore: null, tokensAfter: null }
         : { outcome: 'compacted' as const, tokensBefore: 400_000, tokensAfter: 30_000 },
     );
-    const bridge = createBridgeMethods({
+    const bridge = createBridgeMethods(OWNER_HUMAN_CONTEXT, {
       registry: { get: (slug: string) => (slug === 'missing' ? undefined : { slug }) },
       idleCompaction: {
         settings: createIdleCompactionSettings(profileDir()),

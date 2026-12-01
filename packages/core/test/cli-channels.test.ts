@@ -3,7 +3,8 @@ import { createServer, type IncomingMessage, type ServerResponse } from 'node:ht
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
-import { runBotCreateCli } from '../src/bots/bot-create-cli.js';
+import { runBotCreateCli } from '../src/cli/bot-create-cli.js';
+import { requestListener } from './async-listener.js';
 
 const servers: ReturnType<typeof createServer>[] = [];
 afterEach(async () => {
@@ -24,35 +25,37 @@ async function host(
 ) {
   const calls: Array<{ method: string; args: Record<string, unknown> }> = [];
   const downloads: Array<{ url: string; authorized: boolean }> = [];
-  const server = createServer(async (req: IncomingMessage, res: ServerResponse) => {
-    if (media && req.url?.startsWith('/api/botharness/attachment?')) {
-      downloads.push({ url: req.url, authorized: req.headers.cookie === 'authority=signed' });
-      res
-        .writeHead(media.status, {
-          'content-type': media.status === 200 ? 'application/octet-stream' : 'application/json',
-        })
-        .end(media.body);
-      return;
-    }
-    if (req.method === 'GET') {
-      res.setHeader('set-cookie', 'authority=signed; HttpOnly');
-      res.writeHead(302, { location: '/' }).end();
-      return;
-    }
-    const chunks: Buffer[] = [];
-    for await (const chunk of req) chunks.push(chunk);
-    const body = JSON.parse(Buffer.concat(chunks).toString());
-    const method = body.method.replace('botharness/', '');
-    calls.push({ method, args: body.payload.args });
-    res.setHeader('content-type', 'application/json');
-    res.end(
-      JSON.stringify({
-        type: 'server-response',
-        rpcId: body.rpcId,
-        result: handler(method, body.payload.args),
-      }),
-    );
-  });
+  const server = createServer(
+    requestListener(async (req: IncomingMessage, res: ServerResponse) => {
+      if (media && req.url?.startsWith('/api/botharness/attachment?')) {
+        downloads.push({ url: req.url, authorized: req.headers.cookie === 'authority=signed' });
+        res
+          .writeHead(media.status, {
+            'content-type': media.status === 200 ? 'application/octet-stream' : 'application/json',
+          })
+          .end(media.body);
+        return;
+      }
+      if (req.method === 'GET') {
+        res.setHeader('set-cookie', 'authority=signed; HttpOnly');
+        res.writeHead(302, { location: '/' }).end();
+        return;
+      }
+      const chunks: Buffer[] = [];
+      for await (const chunk of req) chunks.push(chunk);
+      const body = JSON.parse(Buffer.concat(chunks).toString());
+      const method = body.method.replace('botharness/', '');
+      calls.push({ method, args: body.payload.args });
+      res.setHeader('content-type', 'application/json');
+      res.end(
+        JSON.stringify({
+          type: 'server-response',
+          rpcId: body.rpcId,
+          result: handler(method, body.payload.args),
+        }),
+      );
+    }),
+  );
   servers.push(server);
   await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
   const address = server.address();
@@ -232,6 +235,34 @@ describe('Channel and group CLI commands', () => {
       args: { slug: 'ada' },
     });
   });
+  it('queries the creation picker and submits a mixed batch with stable Bot keys', async () => {
+    const live = await host(ok);
+    expect((await invoke(['group-member-picker', '--query', 'Bob'], live.url)).code).toBe(0);
+    expect(live.calls.at(-1)).toEqual({
+      method: 'channelGroupMemberPicker',
+      args: { query: 'Bob' },
+    });
+    expect((await invoke(['group-member-picker', 'team'], live.url)).code).toBe(0);
+    expect(live.calls.at(-1)).toEqual({
+      method: 'channelGroupMemberPicker',
+      args: { channelId: 'team' },
+    });
+    const targets = [
+      { kind: 'human', id: 'bob-human', operationKey: 'bulk-team-bob-human' },
+      { kind: 'bot', id: 'bob-bot', operationKey: 'bulk-team-bob-bot' },
+    ];
+    const result = await invoke(
+      ['group-members-add', 'team', '--body-stdin'],
+      live.url,
+      JSON.stringify(targets),
+    );
+    expect(result.code).toBe(0);
+    expect(live.calls.at(-1)).toEqual({
+      method: 'channelGroupMembersAdd',
+      args: { channelId: 'team', targets },
+    });
+  });
+
   it('reads group snapshots and forwards stable create and invite identity without changing unkeyed calls', async () => {
     const live = await host(ok);
     expect((await invoke(['channel', 'team'], live.url)).json).toMatchObject({
@@ -253,6 +284,10 @@ describe('Channel and group CLI commands', () => {
             'ada',
             '--member',
             'bob',
+            '--human',
+            'member-bob',
+            '--human',
+            'member-ada',
             '--operation-key',
             'team-create-1',
           ],
@@ -262,7 +297,12 @@ describe('Channel and group CLI commands', () => {
     ).toBe(0);
     expect(live.calls.at(-1)).toEqual({
       method: 'channelCreate',
-      args: { name: 'Team', members: ['ada', 'bob'], operationKey: 'team-create-1' },
+      args: {
+        name: 'Team',
+        members: ['ada', 'bob'],
+        humanIds: ['member-bob', 'member-ada'],
+        operationKey: 'team-create-1',
+      },
     });
     expect(
       (

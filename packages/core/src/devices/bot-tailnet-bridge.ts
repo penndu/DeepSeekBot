@@ -1,5 +1,5 @@
 import { randomBytes } from 'node:crypto';
-import { NoiseXk, noisePublicKey, type NoiseTransport } from './noise/xk.js';
+import { NoiseXk, noisePublicKey, type NoiseTransport } from '@botharness/host-protocol/noise/xk';
 import {
   botNetworkHandshake,
   finishBotHandshake,
@@ -11,14 +11,14 @@ import { z } from 'zod';
 import { hostId, pageSchema, messageSchema } from './bot-network-wire.js';
 import { createBotTailnet, type BotTailnet, type TailnetMember } from './bot-tailnet.js';
 import type { TailnetChange } from './bot-tailnet-watch.js';
-import type { NetworkBotContact } from '../runtime/bot-contact-discovery.js';
 import {
   botNetworkScopes,
   type BotNetworkMembership,
   type TailnetBotMembership,
 } from '../channels/channel.js';
-import type { BotNetworkPort, NetworkBotMessage } from '../runtime/bot-network.js';
-import { BotNetworkDeliveryError as DeliveryError } from '../runtime/bot-network.js';
+import type { BotNetworkPort, NetworkBotContact, NetworkBotMessage } from './bot-network-port.js';
+import { BotNetworkDeliveryError as DeliveryError } from '../kernel/bot-network-error.js';
+import { requestListener } from '../kernel/request-listener.js';
 
 const ROOT = '/botharness-bots/v1';
 const PORTS = [43191, 43192, 43193, 43194, 43195, 43196, 43197, 43198];
@@ -128,12 +128,20 @@ export function createTailnetBotBridge(options: {
   receive(sender: NetworkBotContact, message: NetworkBotMessage): Promise<void>;
   tailnet?: BotTailnet;
   ports?: readonly number[];
-  record?: (event: { phase: string; durationMs: number; code?: string; stage?: string }) => void;
+  record?: (event: {
+    phase: string;
+    durationMs: number;
+    code?: string;
+    stage?: string;
+    remoteHostId?: string;
+    message?: string;
+  }) => void;
 }): BotNetworkPort & {
   start(): Promise<void>;
   discover(): Promise<void>;
   close(): Promise<void>;
   probeMembership(hostId: string): Promise<'member' | 'withdrawn' | 'unavailable'>;
+  probeWithdrawalMembership(hostId: string): Promise<'member' | 'withdrawn' | 'unavailable'>;
 } {
   const tailnet = options.tailnet ?? createBotTailnet();
   const ports = options.ports ?? PORTS;
@@ -176,19 +184,31 @@ export function createTailnetBotBridge(options: {
   let closed = false;
   let lastSnapshot: Awaited<ReturnType<BotTailnet['snapshot']>> | undefined;
   const membershipChanges = new Map<string, Promise<void>>();
-  const observedWithdrawn = new Set<string>();
+  const observedWithdrawn = new Map<string, symbol>();
   const observedPending = new Map<string, Promise<void>>();
   let stopWatching: (() => void | Promise<void>) | undefined;
 
   function retireObserved(host: string): Promise<void> {
     const pending = observedPending.get(host);
     if (pending !== undefined) return pending;
-    if (!observedWithdrawn.has(host)) return Promise.resolve();
+    const withdrawal = observedWithdrawn.get(host);
+    if (withdrawal === undefined) return Promise.resolve();
     const work = Promise.resolve()
       .then(async () => {
         if (closed) return;
         await options.withdrawn?.(host);
-        observedWithdrawn.delete(host);
+        if (observedWithdrawn.get(host) === withdrawal) observedWithdrawn.delete(host);
+      })
+      .catch((error: unknown) => {
+        options.record?.({
+          phase: 'withdrawal-refused',
+          durationMs: 0,
+          code: 'network-withdrawal-unavailable',
+          remoteHostId: host,
+          message:
+            'Host membership revocation failed. Bot DMs on this route are blocked until cleanup succeeds.',
+        });
+        throw error;
       })
       .finally(() => {
         observedPending.delete(host);
@@ -209,15 +229,9 @@ export function createTailnetBotBridge(options: {
         .map(({ hostId }) => hostId),
     );
     for (const host of hosts) {
-      observedWithdrawn.add(host);
+      observedWithdrawn.set(host, Symbol());
       routes.delete(host);
-      void retireObserved(host).catch(() =>
-        options.record?.({
-          phase: 'withdrawal-refused',
-          durationMs: 0,
-          code: 'network-withdrawal-unavailable',
-        }),
-      );
+      void retireObserved(host).catch(() => undefined);
     }
   }
 
@@ -259,6 +273,7 @@ export function createTailnetBotBridge(options: {
       .catch(() => undefined)
       .then(async () => {
         await retireObserved(host);
+        if (observedWithdrawn.has(host)) throw new DeliveryError('network-denied');
         checkKey(host, key);
         const previousMemberships = memberships().filter((known) => known.hostId === host);
         if (
@@ -349,7 +364,7 @@ export function createTailnetBotBridge(options: {
     for (const candidate of ports) {
       const listener = createServer(
         { maxHeaderSize: 4096, requestTimeout: 5000, headersTimeout: 5000 },
-        async (incoming, response) => {
+        requestListener(async (incoming, response) => {
           const started = Date.now();
           let admissionStarted = false;
           let stage = 'peer';
@@ -518,7 +533,7 @@ export function createTailnetBotBridge(options: {
             activeHandshake?.close();
             transport?.close();
           }
-        },
+        }),
       );
       listener.maxConnections = 32;
       listener.on('connection', (socket) => socket.setTimeout(10_000, () => socket.destroy()));
@@ -556,14 +571,15 @@ export function createTailnetBotBridge(options: {
 
   async function discoverNow(signal: AbortSignal) {
     const started = Date.now();
-    lastSnapshot = undefined;
+    let current: Awaited<ReturnType<BotTailnet['snapshot']>> | undefined;
     try {
-      const current = await tailnet.snapshot();
+      current = await tailnet.snapshot();
       if (signal.aborted || closed) return;
-      lastSnapshot = current;
       for (const host of new Set(memberships().map((item) => item.hostId))) {
-        await retireObserved(host);
-        if (membershipIn(host, current) === 'withdrawn') await options.withdrawn?.(host);
+        const state = membershipIn(host, current);
+        if (observedWithdrawn.has(host)) {
+          if (state === 'member') await retireObserved(host).catch(() => undefined);
+        } else if (state === 'withdrawn') await options.withdrawn?.(host);
       }
       await listen(current.self);
       if (closed) return;
@@ -594,17 +610,37 @@ export function createTailnetBotBridge(options: {
         }),
       );
       if (signal.aborted || closed) return;
+      lastSnapshot = current;
       routes.clear();
-      if (!closed) for (const [id, route] of found) if (!collisions.has(id)) routes.set(id, route);
+      for (const [id, route] of found) {
+        if (!collisions.has(id) && !observedWithdrawn.has(id)) routes.set(id, route);
+      }
       options.record?.({ phase: 'discovery', durationMs: Date.now() - started });
     } catch {
       if (signal.aborted || closed) return;
+      lastSnapshot = current;
       routes.clear();
       options.record?.({
         phase: 'discovery-refused',
         durationMs: Date.now() - started,
         code: 'tailnet-unavailable',
       });
+    }
+  }
+
+  async function probeMembership(host: string) {
+    if (closed) return 'unavailable' as const;
+    try {
+      const current = await tailnet.snapshot();
+      const state = membershipIn(host, current);
+      if (!observedWithdrawn.has(host)) return state;
+      if (state !== 'member') return 'withdrawn' as const;
+      await retireObserved(host);
+      return (await bridge.probeWithdrawalMembership(host)) === 'member'
+        ? ('member' as const)
+        : ('withdrawn' as const);
+    } catch {
+      return observedWithdrawn.has(host) ? ('withdrawn' as const) : ('unavailable' as const);
     }
   }
 
@@ -642,21 +678,14 @@ export function createTailnetBotBridge(options: {
       });
       await refreshing;
     },
-    async probeMembership(host: string) {
+    membership: probeMembership,
+    probeMembership,
+    async probeWithdrawalMembership(host: string) {
       if (closed) return 'unavailable' as const;
       if (observedWithdrawn.has(host)) return 'withdrawn' as const;
       try {
-        return membershipIn(host, await tailnet.snapshot());
-      } catch {
-        return 'unavailable' as const;
-      }
-    },
-    async membership(host: string) {
-      try {
-        await retireObserved(host);
-        const state = membershipIn(host, await tailnet.snapshot());
-        if (state === 'withdrawn') await options.withdrawn?.(host);
-        return state;
+        const current = await tailnet.snapshot();
+        return observedWithdrawn.has(host) ? ('withdrawn' as const) : membershipIn(host, current);
       } catch {
         return observedWithdrawn.has(host) ? ('withdrawn' as const) : ('unavailable' as const);
       }

@@ -1,3 +1,4 @@
+import { join } from 'node:path';
 import type { PersonaBotRegistry } from '../bots/registry.js';
 import type { SessionOwnership } from '../sessions/ownership.js';
 import {
@@ -9,6 +10,7 @@ import {
 } from './prompt-parts.js';
 import type { PromptLimits } from './prompt-limits.js';
 import {
+  createPromptPresetLibrary,
   promptLimitValues,
   promptPartTexts,
   resolvePromptLimits,
@@ -29,12 +31,34 @@ export interface PromptSettings {
   pending(botSlug: string, sessionId: string | undefined): boolean;
 }
 
+export function openPromptSettings({
+  dshHome,
+  registry,
+  ownership,
+}: Omit<Parameters<typeof createPromptSettings>[0], 'library'> & { dshHome: string }) {
+  return createPromptSettings({
+    library: createPromptPresetLibrary(join(dshHome, 'botharness', 'prompt-presets')),
+    registry,
+    ownership,
+  });
+}
+
+export function promptTextForBot(
+  prompts: PromptSettings,
+  slug: string,
+  sessionId: string | undefined,
+): PromptText {
+  return sessionId === undefined
+    ? promptTextOf(promptPartTexts(prompts.resolved(slug)))
+    : prompts.textForSession(sessionId);
+}
+
 function parseTexts(body: string | undefined): PromptPartTexts | undefined {
   if (body === undefined) return undefined;
   try {
     const value = JSON.parse(body) as unknown;
     if (typeof value !== 'object' || value === null || Array.isArray(value)) return {};
-    const texts: PromptPartTexts = {};
+    const texts: PromptPartTexts = { 'skill-installation': '' };
     for (const [id, text] of Object.entries(value))
       if (isPromptPartId(id) && typeof text === 'string') texts[id] = text;
     return texts;
@@ -70,7 +94,11 @@ export function createPromptSettings(options: {
       bot: bot?.promptLimits,
     });
   };
-  const currentTexts = (botSlug: string) => promptPartTexts(resolved(botSlug));
+  const currentTexts = (botSlug: string): PromptPartTexts => {
+    const texts: PromptPartTexts = {};
+    for (const part of resolved(botSlug)) texts[part.id] = part.text;
+    return texts;
+  };
   const snapshotTexts = (sessionId: string) => parseTexts(ownership.promptSnapshot(sessionId));
   return {
     library,

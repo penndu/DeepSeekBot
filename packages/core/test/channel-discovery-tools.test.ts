@@ -1,3 +1,5 @@
+import { attachOperationalModule } from '../src/database/owner.js';
+import { OWNER_HUMAN_CONTEXT } from '../src/humans/context.js';
 import {
   parameterSchemaSpecToJsonSchema,
   validateArgs,
@@ -7,7 +9,7 @@ import {
 import { describe, expect, it } from 'vitest';
 
 import { createCore } from '../src/plugin.js';
-import { createDshBotAgentAdapter } from '../src/runtime/dsh-bot-agent-adapter.js';
+import { createDshBotAgentAdapter } from '../src/agent-adapter.js';
 import { FakeAgentHost } from './dsh-agent-host-fixture.js';
 import { createTempRoot } from './helpers.js';
 
@@ -51,13 +53,19 @@ async function withTools(
   try {
     for (const slug of ['ada', 'bea', 'cee'])
       core.registry.create({ slug, displayName: slug.toUpperCase() });
-    const team = core.channels.createGroup({
+    const team = core.channels.createGroup(OWNER_HUMAN_CONTEXT, {
       name: 'Team A',
       members: ['ada', 'bea'],
       ownerBotSlug: 'ada',
     });
-    const other = core.channels.createGroup({ name: 'Team B', members: ['ada', 'bea'] });
-    const privateGroup = core.channels.createGroup({ name: 'Private secret', members: ['cee'] });
+    const other = core.channels.createGroup(OWNER_HUMAN_CONTEXT, {
+      name: 'Team B',
+      members: ['ada', 'bea'],
+    });
+    const privateGroup = core.channels.createGroup(OWNER_HUMAN_CONTEXT, {
+      name: 'Private secret',
+      members: ['cee'],
+    });
     const request = core.channels.requestGroupJoin({
       channelId: team.id,
       requesterBotSlug: 'cee',
@@ -77,7 +85,7 @@ async function withTools(
       ['system', { kind: 'system' as const }],
     ] as const) {
       for (const index of [1, 2])
-        await core.channels.appendMessage(team.id, {
+        await core.channels.appendMessage(OWNER_HUMAN_CONTEXT, team.id, {
           id: `${kind}-${index}`,
           at: `2026-09-01T00:00:0${index}.000Z`,
           author,
@@ -94,26 +102,37 @@ async function withTools(
           body: `needle ${kind} ${index}`,
         });
     }
-    await core.channels.appendMessage(other.id, {
+    await core.channels.appendMessage(OWNER_HUMAN_CONTEXT, other.id, {
       id: 'other-record',
       at: '2026-09-01T00:00:03.000Z',
       author: { kind: 'human' },
       body: 'needle other',
     });
-    await core.channels.appendMessage(privateGroup.id, {
+    await core.channels.appendMessage(OWNER_HUMAN_CONTEXT, privateGroup.id, {
       id: 'private-record',
       at: '2026-09-01T00:00:04.000Z',
       author: { kind: 'human' },
       body: 'needle secret',
     });
-    const dm = core.channels.getOrCreateDm('ada', 'ADA')!;
-    await core.channels.appendMessage(dm.id, {
+    attachOperationalModule(core.operationalDatabase, 'team').transaction((db) =>
+      db
+        .prepare(
+          "UPDATE channel_human_members SET left_at='revoked' WHERE channel_id=? AND human_id='local-human'",
+        )
+        .run(privateGroup.id),
+    );
+    const dm = core.channels.getOrCreateDm(OWNER_HUMAN_CONTEXT, 'ada', 'ADA')!;
+    await core.channels.appendMessage(OWNER_HUMAN_CONTEXT, dm.id, {
       id: 'human-check',
       at: '2026-09-02T00:00:00.000Z',
       author: { kind: 'human' },
       body: 'Check',
     });
-    core.runtime.admitDmMessage({ channelId: dm.id, messageId: 'human-check', body: 'Check' });
+    core.runtime.admitDmMessage(OWNER_HUMAN_CONTEXT, {
+      channelId: dm.id,
+      messageId: 'human-check',
+      body: 'Check',
+    });
     await core.runtime.whenIdle();
     expect(failures).toEqual([]);
   } finally {
@@ -151,7 +170,8 @@ describe('registered Channel discovery/read contracts', () => {
         signal: new AbortController().signal,
       } as ToolRunContext);
       expect(
-        core.humanAttention.list({ category: 'replies', channelId: team }).items,
+        core.humanAttention.list(OWNER_HUMAN_CONTEXT, { category: 'replies', channelId: team })
+          .items,
       ).toMatchObject([{ kind: 'channel-mention', summary: '@Human Ready?' }]);
     });
   });
@@ -223,7 +243,7 @@ describe('registered Channel discovery/read contracts', () => {
       ).toEqual({ channels: [], outcome: 'no-accessible-match' });
       expect(await call(tools, 'channel_list', { name: 'no-match' })).toEqual({ channels: [] });
       await expect(call(tools, 'channel_read', { channel_id: fixture.privateId })).rejects.toThrow(
-        'not a member',
+        'bot-channel-access-denied',
       );
     });
   });
@@ -293,11 +313,18 @@ describe('registered Channel discovery/read contracts', () => {
         call(tools, 'channel_read', { ...filters, text: 'changed', cursor: first.nextCursor }),
       ).rejects.toThrow('invalid cursor');
       fixture.core.channels.removeGroupMember(fixture.other, 'ada');
+      attachOperationalModule(fixture.core.operationalDatabase, 'team').transaction((db) =>
+        db
+          .prepare(
+            "UPDATE channel_human_members SET left_at='revoked' WHERE channel_id=? AND human_id='local-human'",
+          )
+          .run(fixture.other),
+      );
       await expect(
         call(tools, 'channel_read', { ...filters, cursor: first.nextCursor }),
       ).rejects.toThrow('invalid cursor');
       await expect(call(tools, 'channel_read', { channel_id: fixture.other })).rejects.toThrow(
-        'not a member',
+        'bot-channel-access-denied',
       );
     });
   });

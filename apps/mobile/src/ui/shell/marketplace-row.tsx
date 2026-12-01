@@ -1,4 +1,6 @@
-import { Pressable, View } from 'react-native';
+import type { ReactNode } from 'react';
+import { View } from 'react-native';
+import { Pressable } from '../primitives/press';
 import type { MarketplaceEntry } from '../../../../../packages/core/src/marketplace/client';
 import { pressTint, useDesignTheme } from '../design/theme';
 import { radius, space } from '../design/tokens';
@@ -6,14 +8,23 @@ import { Text } from '../primitives/text';
 import { MarketplaceArt } from './marketplace-art';
 import { useStrings } from '../strings';
 
-export function MarketplaceRow({ bot, onPress }: { bot: MarketplaceEntry; onPress(): void }) {
-  const t = useStrings();
+export function MarketplaceCard({
+  testID,
+  label,
+  onPress,
+  children,
+}: {
+  testID: string;
+  label: string;
+  onPress(): void;
+  children: ReactNode;
+}) {
   const theme = useDesignTheme();
   return (
     <Pressable
-      testID={`marketplace-bot-${bot.id}`}
+      testID={testID}
       accessibilityRole="button"
-      accessibilityLabel={`${bot.displayName ?? bot.name}, ${bot.fullName}`}
+      accessibilityLabel={label}
       onPress={onPress}
       android_ripple={{ color: pressTint(theme.color.fg) }}
       style={({ pressed }) => ({
@@ -24,12 +35,56 @@ export function MarketplaceRow({ bot, onPress }: { bot: MarketplaceEntry; onPres
         backgroundColor: pressed ? theme.layer.raised.pressed : theme.layer.raised.fill,
       })}
     >
-      <MarketplaceArt bot={bot} />
-      <View style={{ paddingHorizontal: space.x5, paddingBottom: space.x5, gap: space.x3 }}>
-        <Text variant="title" strong>
-          {bot.displayName ?? bot.name}
+      {children}
+    </Pressable>
+  );
+}
+
+export function MarketplaceCardCopy({
+  title,
+  attribution,
+  count,
+  children,
+}: {
+  title: string;
+  attribution: string;
+  count: string;
+  children?: ReactNode;
+}) {
+  return (
+    <View style={{ paddingHorizontal: space.x5, paddingBottom: space.x5, gap: space.x3 }}>
+      <Text variant="title" strong>
+        {title}
+      </Text>
+      <Text variant="support" tone="muted">
+        {attribution}
+      </Text>
+      {children}
+      <View>
+        <Text variant="meta" tone="muted">
+          {count}
         </Text>
-        <Text tone="muted">{bot.fullName}</Text>
+      </View>
+    </View>
+  );
+}
+
+export function MarketplaceRow({ bot, onPress }: { bot: MarketplaceEntry; onPress(): void }) {
+  const t = useStrings();
+  const theme = useDesignTheme();
+  const title = bot.displayName ?? bot.name;
+  return (
+    <MarketplaceCard
+      testID={`marketplace-bot-${bot.id}`}
+      label={`${title}, ${bot.fullName}`}
+      onPress={onPress}
+    >
+      <MarketplaceArt bot={bot} />
+      <MarketplaceCardCopy
+        title={title}
+        attribution={bot.fullName}
+        count={t.marketplace.stars(bot.stars)}
+      >
         {bot.description ? <Text numberOfLines={3}>{bot.description}</Text> : null}
         {bot.roles.length > 0 ? (
           <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: space.x2 }}>
@@ -48,12 +103,7 @@ export function MarketplaceRow({ bot, onPress }: { bot: MarketplaceEntry; onPres
             ))}
           </View>
         ) : null}
-        <View>
-          <Text variant="meta" tone="muted">
-            {t.marketplace.stars(bot.stars)}
-          </Text>
-        </View>
-      </View>
-    </Pressable>
+      </MarketplaceCardCopy>
+    </MarketplaceCard>
   );
 }

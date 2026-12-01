@@ -1,13 +1,37 @@
+import { Icon } from './icon.js';
 import { PointerMenu, type MenuPoint } from './pointer-menu.js';
 import { useMountedResource } from '../mounted-resource.js';
 import { useRef, useState, type ReactElement, type ReactNode } from 'react';
 import * as stylex from '@stylexjs/stylex';
-import { IconChevronDownOutlineRegular } from '@deepseek-ai/dsh-client-ui-primitives';
 
-import { pillStyles } from './pill-button.js';
-import { color, space } from './tokens.stylex.js';
+import { on } from './surface.stylex.js';
+import { accent, edge, ink, state, style } from './tobs.stylex.js';
+import { border, space } from './tokens.stylex.js';
 
 const styles = stylex.create({
+  trigger: {
+    boxSizing: 'border-box',
+    display: 'inline-flex',
+    alignItems: 'center',
+    gap: space.x2,
+    minWidth: 0,
+    maxWidth: '100%',
+    height: style.controlHeight,
+    paddingInlineStart: space.x3,
+    paddingInlineEnd: space.x2,
+    borderWidth: 0,
+    borderRadius: style.radiusControl,
+    backgroundColor: on.field,
+    boxShadow: `inset 0 0 0 1px ${on.fieldEdge}`,
+    color: ink.primary,
+    fontFamily: 'inherit',
+    fontSize: style.textUiSize,
+    lineHeight: style.textUiLine,
+    cursor: { default: 'pointer', ':disabled': 'default' },
+    opacity: { default: 1, ':disabled': 0.5 },
+    outline: { default: 'none', ':focus-visible': `${border.focus} solid ${accent.focus}` },
+    outlineOffset: '-1px',
+  },
   label: {
     minWidth: 0,
     overflow: 'hidden',
@@ -17,13 +41,24 @@ const styles = stylex.create({
   chevron: {
     display: 'inline-flex',
     flexShrink: 0,
-    color: color.muted,
+    color: ink.tertiary,
+  },
+  cell: {
+    justifyContent: 'center',
+    height: style.chipHeight,
+    paddingInlineStart: space.x1,
+    paddingInlineEnd: space.x1,
+    backgroundColor: { default: 'transparent', ':hover': state.hover },
+    boxShadow: 'none',
+    outlineOffset: edge.focusOffset,
   },
 });
 
 export interface SelectOption<Value extends string> {
   readonly value: Value;
   readonly label: ReactNode;
+  readonly icon?: ReactNode;
+  readonly display?: ReactNode;
 }
 
 export interface SelectProps<Value extends string> {
@@ -35,6 +70,7 @@ export interface SelectProps<Value extends string> {
   readonly align?: 'start' | 'end';
   readonly autoFocus?: boolean;
   readonly reselect?: boolean;
+  readonly appearance?: 'field' | 'cell';
 }
 
 export function Select<Value extends string>({
@@ -46,6 +82,7 @@ export function Select<Value extends string>({
   align = 'end',
   autoFocus = false,
   reselect = false,
+  appearance = 'field',
 }: SelectProps<Value>): ReactElement {
   const [open, setOpen] = useState(false);
   const [point, setPoint] = useState<MenuPoint>();
@@ -121,12 +158,14 @@ export function Select<Value extends string>({
           if (active) close();
           else setOpen(true);
         }}
-        {...stylex.props(pillStyles.pill)}
+        {...stylex.props(styles.trigger, appearance === 'cell' && styles.cell)}
       >
-        <span {...stylex.props(styles.label)}>{current?.label}</span>
-        <span {...stylex.props(styles.chevron)}>
-          <IconChevronDownOutlineRegular size={12} />
-        </span>
+        <span {...stylex.props(styles.label)}>{current?.display ?? current?.label}</span>
+        {appearance === 'cell' ? null : (
+          <span {...stylex.props(styles.chevron)}>
+            <Icon name="chevron-down" size={12} />
+          </span>
+        )}
       </button>
       {active && point ? (
         <PointerMenu
@@ -135,7 +174,11 @@ export function Select<Value extends string>({
           container={trigger.current?.closest('[role="dialog"]') ?? document.body}
           autoFocus
           anchor={<span aria-hidden="true" />}
-          items={options.map((option) => ({ id: option.value, label: option.label }))}
+          items={options.map((option) => ({
+            id: option.value,
+            label: option.label,
+            ...(option.icon === undefined ? {} : { icon: option.icon }),
+          }))}
           selectedId={value}
           onSelect={(id) => {
             close();

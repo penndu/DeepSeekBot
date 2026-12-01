@@ -1,15 +1,14 @@
+import { Icon } from './ds/icon.js';
+import { Tag } from './ds/tag.js';
+import { useAnchoredPanel } from './anchored-panel.js';
 import { useRef, useState, type ReactElement, type ReactNode, type RefObject } from 'react';
 import { createPortal } from 'react-dom';
 import * as stylex from '@stylexjs/stylex';
-import {
-  IconStopFillRegular,
-  MenuSurface,
-  Tag,
-  useAnchoredPosition,
-} from '@deepseek-ai/dsh-client-ui-primitives';
+
+import { MenuSurface } from './ds/menu.js';
 
 import { PersonaBotAvatar } from './avatar.js';
-import { ChannelSidebarIcon } from './channel-sidebar-icon.js';
+import { ASSIGNMENT_SESSION_ICON, ChannelSidebarIcon } from './channel-sidebar-icon.js';
 import { IconButton } from './ds/icon-button.js';
 import { Tooltip } from './ds/tooltip.js';
 import { border, color, radius, size, space, text } from './ds/tokens.stylex.js';
@@ -84,8 +83,7 @@ const styles = stylex.create({
     maxHeight: 'min(60vh, 480px)',
     overflowY: 'auto',
     padding: space.x2,
-    '--dsw-elevation-stroke-color': color.divider,
-    boxShadow: 'var(--dsw-elevation-prominent)',
+    boxShadow: 'var(--tobs-elevation-2)',
   },
   heading: {
     display: 'flex',
@@ -339,11 +337,10 @@ export function SessionStopPopover({
   const [stopping, setStopping] = useState<ReadonlySet<string>>(() => new Set());
   const [stoppingBots, setStoppingBots] = useState<ReadonlySet<string>>(() => new Set());
   const [error, setError] = useState<string>();
-  const position = useAnchoredPosition({
+  const position = useAnchoredPanel({
     open: true,
     anchorRef: anchor,
     panelRef: panel,
-    align: 'start',
     gap: 6,
     margin: 12,
   });
@@ -403,7 +400,7 @@ export function SessionStopPopover({
       data-session-stop-popover=""
       data-bh-appearance-owned=""
       className={stylex.props(styles.surface).className}
-      style={position ?? { left: 0, top: 0, visibility: 'hidden' }}
+      style={position}
     >
       <div {...stylex.props(styles.heading)}>{t('sessionStop.title')}</div>
       {groups.length === 0 ? (
@@ -444,7 +441,7 @@ export function SessionStopPopover({
                   onClick={() => run(bot.slug, setStoppingBots, () => onStopBot(bot.slug))}
                   {...stylex.props(styles.stopAll)}
                 >
-                  <IconStopFillRegular size={10} />
+                  <Icon name="square" filled size={10} />
                   {allStopping ? t('sessions.status.stopping') : t('sessionStop.stopAll')}
                 </button>
               </div>
@@ -461,7 +458,7 @@ export function SessionStopPopover({
                     >
                       <span aria-hidden="true" {...stylex.props(styles.rowIcon)}>
                         <ChannelSidebarIcon
-                          name={session.role === 'orchestrator' ? 'bot' : 'list-checks'}
+                          name={session.role === 'orchestrator' ? 'bot' : ASSIGNMENT_SESSION_ICON}
                           size={16}
                         />
                       </span>
@@ -496,7 +493,7 @@ export function SessionStopPopover({
                             run(session.id, setStopping, () => onStopSession(bot.slug, session.id))
                           }
                         >
-                          <IconStopFillRegular size={12} />
+                          <Icon name="square" filled size={12} />
                         </IconButton>
                       </Tooltip>
                     </li>
@@ -522,7 +519,7 @@ export function SessionStopPopover({
         }}
         {...stylex.props(styles.footer)}
       >
-        <ChannelSidebarIcon name="text-quote" size={16} />
+        <ChannelSidebarIcon name={ASSIGNMENT_SESSION_ICON} size={16} />
         {t('sessionStop.openSessions')}
       </button>
       {extraAction === undefined ? null : (

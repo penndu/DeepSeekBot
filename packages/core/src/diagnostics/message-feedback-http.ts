@@ -1,3 +1,4 @@
+import { OWNER_HUMAN_CONTEXT } from '../humans/context.js';
 import { collectFailureTurn, type FailureTurnEvidence } from './failure-turn.js';
 import { randomUUID } from 'node:crypto';
 import { z } from 'zod';
@@ -6,6 +7,7 @@ import { collectDiagnosticBundle, DiagnosticBundleError, diagnosticBundleZip } f
 import type { DiagnosticBundleHttpOptions } from './bundle-http.js';
 import { createDiagnosticRedactor } from './redaction.js';
 import {
+  FeedbackUploadError,
   feedbackSelectionSchema,
   feedbackRatingSchema,
   type FeedbackRating,
@@ -57,7 +59,7 @@ export function createMessageFeedbackHttp(options: MessageFeedbackOptions) {
       for (const [token, entry] of previews) if (entry.expires <= now()) previews.delete(token);
       if (action === 'preview') {
         const selection = feedbackSelectionSchema.parse(value);
-        const page = options.readTimeline(selection.channelId, {
+        const page = options.readTimeline(OWNER_HUMAN_CONTEXT, selection.channelId, {
           direction: 'around',
           around: selection.messageId,
           olderLimit: selection.before,
@@ -168,9 +170,12 @@ export function createMessageFeedbackHttp(options: MessageFeedbackOptions) {
           : error instanceof z.ZodError || error instanceof SyntaxError
             ? 'invalid-input'
             : 'feedback-failed';
-      options.log?.(`message-feedback initiator=human phase=refused reason=${code}`);
+      const failure = error instanceof FeedbackUploadError ? error.failure : undefined;
+      options.log?.(
+        `message-feedback initiator=human phase=refused reason=${failure?.reason ?? code}`,
+      );
       return Response.json(
-        { error: { code } },
+        { error: { code, ...failure } },
         { status: code === 'feedback-failed' ? 502 : 400, headers },
       );
     }

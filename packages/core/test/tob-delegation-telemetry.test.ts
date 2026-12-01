@@ -1,3 +1,4 @@
+import { OWNER_HUMAN_CONTEXT } from '../src/humans/context.js';
 import { expect, it, vi } from 'vitest';
 
 import { createCore } from '../src/plugin.js';
@@ -20,7 +21,7 @@ function adapter(onRun: (run: OrchestratorAgentRun) => Promise<void>): BotAgentA
   };
 }
 
-it('counts a Tob send to a colleague as Tob Delegation and ignores other Bot DMs', async () => {
+it('counts every Bot delegating from its Human DM', async () => {
   const capture = vi.fn();
   let tobSlug = '';
   const core = createCore({
@@ -37,25 +38,32 @@ it('counts a Tob send to a colleague as Tob Delegation and ignores other Bot DMs
     tobSlug = home.botSlug;
     core.registry.create({ slug: 'ada', displayName: 'Ada' });
     core.registry.create({ slug: 'bea', displayName: 'Bea' });
+    const adaDm = core.channels.getOrCreateDm(OWNER_HUMAN_CONTEXT, 'ada', 'Ada')!.id;
     for (const [channelId, id] of [
       [home.channelId, 'human-tob'],
-      [core.channels.getOrCreateDm('ada', 'Ada')!.id, 'human-ada'],
+      [adaDm, 'human-ada'],
+      [home.channelId, 'human-former'],
+      [adaDm, 'human-manager'],
     ] as const) {
-      await core.channels.appendMessage(channelId, {
+      await core.channels.appendMessage(OWNER_HUMAN_CONTEXT, channelId, {
         id,
         at: '2026-10-28T00:00:00.000Z',
         author: { kind: 'human' },
         body: 'Ask Bea',
       });
-      core.runtime.admitDmMessage({ channelId, messageId: id, body: 'Ask Bea' });
+      core.runtime.admitDmMessage(OWNER_HUMAN_CONTEXT, {
+        channelId,
+        messageId: id,
+        body: 'Ask Bea',
+      });
       await core.runtime.whenIdle();
     }
     expect(
       core.channels.list().filter((channel) => channel.type === 'dm' && !channel.botSlug),
     ).toHaveLength(2);
-    expect(capture.mock.calls.filter(([event]) => event === 'tob:delegation_send')).toEqual([
-      ['tob:delegation_send', { surface: 'bot_tool' }],
-    ]);
+    expect(capture.mock.calls.filter(([event]) => event === 'tob:delegation_send')).toEqual(
+      Array.from({ length: 4 }, () => ['tob:delegation_send', { surface: 'bot_tool' }]),
+    );
   } finally {
     await core.runtime.close();
     core.operationalDatabase.close();

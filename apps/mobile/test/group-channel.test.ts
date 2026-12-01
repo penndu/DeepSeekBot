@@ -1,8 +1,17 @@
 import { afterEach, describe, expect, it } from 'vitest';
 
-import { createHostClient, type HostClient, type HostSnapshot } from '../src/host/client';
-import { groupActions, groupInfo, loadGroupAssignments } from '../src/host/group-channel';
-import { FakeHost } from './fake-host';
+import {
+  createHostClient,
+  type HostClient,
+  type HostSnapshot,
+} from '@botharness/host-client/client';
+import {
+  canDisbandGroup,
+  groupActions,
+  groupInfo,
+  loadGroupAssignments,
+} from '../src/host/group-channel';
+import { FakeHost } from '../../../packages/host-client/test/fake-host.js';
 
 const ROUTE = 'https://studio.tailnet-example.ts.net';
 const channelId = 'group-launch';
@@ -39,6 +48,11 @@ function host(): FakeHost {
         members: ['ada', 'bo'],
         ownerBotSlug: 'ada',
         avatar: 'data:image/jpeg;base64,/9j/AA==',
+        humanMembers: [
+          { humanId: 'local-human', displayName: 'Professor', avatarVersion: '0123456789abcdef' },
+          { humanId: 'mia', displayName: 'Mia', avatarVersion: 'not-a-version' },
+          { humanId: '', displayName: 'Broken' },
+        ],
         invitations: [
           { id: 'inv-1', targetBotSlug: 'cy', status: 'pending' },
           { id: 'inv-0', targetBotSlug: 'fay', status: 'declined' },
@@ -77,7 +91,7 @@ describe('Group Channel info', () => {
 
     expect(info.channel).toMatchObject({
       name: 'Launch',
-      memberCount: 2,
+      memberCount: 4,
       avatar: 'data:image/jpeg;base64,/9j/AA==',
       ownerBotSlug: 'ada',
     });
@@ -86,6 +100,10 @@ describe('Group Channel info', () => {
     ).toEqual([
       ['ada', 'Ada', true],
       ['bo', 'Bo', false],
+    ]);
+    expect(info.people).toEqual([
+      { humanId: 'local-human', displayName: 'Professor', avatarVersion: '0123456789abcdef' },
+      { humanId: 'mia', displayName: 'Mia' },
     ]);
     expect(info.invites.map((invite) => [invite.id, invite.slug])).toEqual([['inv-1', 'cy']]);
     expect(info.joins.map((join) => [join.id, join.slug])).toEqual([['join-1', 'di']]);
@@ -103,7 +121,9 @@ describe('Group Channel info', () => {
       'channelRename',
       'channelGroupAvatarSet',
     ])
-      fake.methods.set(method, () => ({ channel: { id: channelId } }));
+      fake.methods.set(method, () => ({
+        channel: { id: channelId, type: 'group', name: 'Launch crew', members: [] },
+      }));
     fake.methods.set('channelGroupDelete', () => ({ deleted: true }));
     const actions = groupActions(await connected(fake), channelId);
     fake.calls.length = 0;
@@ -181,5 +201,33 @@ describe('Group Channel info', () => {
     expect(fake.calls.find((call) => call.method === 'channelAssignments')?.args).toEqual({
       channelId,
     });
+  });
+});
+
+describe('canDisbandGroup', () => {
+  const saved = {
+    hostId: 'host-1',
+    hostName: 'Studio',
+    routes: [ROUTE],
+    deviceId: 'device-1',
+    credential: 'token',
+  };
+
+  it('lets the Owner disband a group and never a Team member', () => {
+    expect(canDisbandGroup(saved)).toBe(true);
+    expect(
+      canDisbandGroup({
+        ...saved,
+        member: {
+          humanId: 'human-alice',
+          displayName: 'Alice',
+          username: 'alice',
+          fingerprint: 'fp',
+          mustChangePassword: false,
+        },
+      }),
+    ).toBe(false);
+    expect(canDisbandGroup(undefined)).toBe(false);
+    expect(canDisbandGroup(null)).toBe(false);
   });
 });

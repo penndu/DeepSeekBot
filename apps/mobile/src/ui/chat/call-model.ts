@@ -1,9 +1,13 @@
 import type { CallClientState } from '../../../../../packages/core/src/voice/call-client';
-import type {
-  VoiceCallEvent,
-  VoiceCallMissing,
-  VoiceCallReadiness,
-} from '../../../../../packages/core/src/voice/call-contract';
+import {
+  callEndView,
+  callLiveView,
+  callReadinessVerdict,
+  formatCallDuration,
+  type CallHint,
+  type CallNotice,
+  type CallReadinessAnswer,
+} from '../../../../../packages/core/src/voice/call-view';
 import type { callStrings } from '../strings';
 
 type Strings = { readonly call: (typeof callStrings)['en'] };
@@ -18,155 +22,107 @@ export type CallScreenModel = {
   retry: boolean;
 };
 
-const TRANSIENT_MS = 4_000;
+function noticeText(t: Strings, notice: CallNotice): string {
+  switch (notice) {
+    case 'elsewhere':
+      return t.call.busyElsewhere;
+    case 'unreachable':
+      return t.call.unreachable;
+    case 'connect-only':
+      return t.call.connectOnly;
+    case 'microphone-denied':
+      return t.call.noMicrophone;
+    case 'microphone-missing':
+      return t.call.microphoneMissing;
+    case 'refused':
+      return t.call.ended.refused;
+    case 'missing.asr':
+      return t.call.missing['asr'];
+    case 'missing.bot':
+      return t.call.missing['bot'];
+    case 'missing.local-voice-off':
+      return t.call.missing['local-voice-off'];
+    case 'missing.calls-full':
+      return t.call.missing['calls-full'];
+    case 'missing.media-helper-missing':
+      return t.call.missing['media-helper-missing'];
+    case 'missing.media-unavailable':
+      return t.call.missing['media-unavailable'];
+    case 'missing.media-unsupported':
+      return t.call.missing['media-unsupported'];
+    case 'missing.tts':
+      return t.call.missing['tts'];
+    case 'ended.bot-unavailable':
+      return t.call.ended['bot-unavailable'];
+    case 'ended.connect-timeout':
+      return t.call.ended['connect-timeout'];
+    case 'ended.connection-lost':
+      return t.call.ended['connection-lost'];
+    case 'ended.host-stopped':
+      return t.call.ended['host-stopped'];
+    case 'ended.media-failed':
+      return t.call.ended['media-failed'];
+    case 'ended.replaced':
+      return t.call.ended['replaced'];
+  }
+}
 
-function transient(
-  t: Strings,
-  events: readonly VoiceCallEvent[],
-  hostNow: number | undefined,
-): string | undefined {
-  const last = [...events]
-    .reverse()
-    .find((event) =>
-      ['nothing-heard', 'asr-failed', 'send-failed', 'playback-failed', 'sent', 'played'].includes(
-        event.type,
-      ),
-    );
-  if (last === undefined || hostNow === undefined || hostNow - last.at > TRANSIENT_MS)
-    return undefined;
-  switch (last.type) {
-    case 'nothing-heard':
+function hintText(t: Strings, hint: CallHint): string {
+  switch (hint) {
+    case 'busy':
+      return t.call.busy;
+    case 'not-heard':
       return t.call.notHeard;
     case 'asr-failed':
       return t.call.asrFailed;
     case 'send-failed':
       return t.call.sendFailed;
-    case 'playback-failed':
+    case 'play-failed':
       return t.call.playFailed;
-    default:
-      return undefined;
   }
-}
-
-function heardText(
-  events: readonly VoiceCallEvent[],
-  hostNow: number | undefined,
-): CallScreenModel['heard'] {
-  let start = -1;
-  for (let index = events.length - 1; index >= 0; index -= 1)
-    if (events[index]!.type === 'speech-start') {
-      start = index;
-      break;
-    }
-  if (start < 0) return undefined;
-  let live: string | undefined;
-  for (const event of events.slice(start + 1)) {
-    if (event.type === 'hearing') live = event.text;
-    else if (event.type === 'sent')
-      return hostNow !== undefined && hostNow - event.at <= TRANSIENT_MS
-        ? { text: event.text, final: true }
-        : undefined;
-    else if (['asr-failed', 'nothing-heard', 'noise-discarded', 'send-failed'].includes(event.type))
-      return undefined;
-  }
-  return live === undefined ? undefined : { text: live, final: false };
 }
 
 export function callScreenModel(
   t: Strings,
   state: CallClientState,
-  options: { interrupted?: boolean } = {},
+  options: { interrupted?: boolean; now?: number } = {},
 ): CallScreenModel {
-  if (state.status === 'idle' || state.status === 'opening')
-    return { status: t.call.connecting, live: false, muted: false, retry: false };
-  if (state.status === 'ended') {
-    const reason = state.reason;
-    const detail = reason === 'refused' ? refusalMessage(t, state.code) : t.call.ended[reason];
+  const ended = callEndView(state);
+  if (ended !== undefined)
     return {
-      status: reason === 'refused' ? t.call.ended.refused : t.call.ended.hangup,
+      status: ended.refused ? t.call.ended.refused : t.call.ended.hangup,
       live: false,
       muted: false,
-      ended: detail,
-      retry: reason !== 'replaced',
+      ended: ended.notice === undefined ? t.call.ended.hangup : noticeText(t, ended.notice),
+      retry: ended.retry,
     };
-  }
-  const { call, muted, reconnecting, events } = state;
-  const status = reconnecting
-    ? t.call.reconnecting
-    : call.phase === 'connecting'
-      ? t.call.connecting
-      : call.phase === 'user-speaking'
-        ? t.call.hearing
-        : call.phase === 'transcribing'
-          ? t.call.thinking
-          : call.phase === 'bot-speaking'
-            ? t.call.speaking
-            : muted
-              ? t.call.muted
-              : t.call.listening;
+  const view = callLiveView(state, options.now === undefined ? {} : { now: options.now });
+  if (view === undefined || state.status !== 'live')
+    return { status: t.call.connecting, live: false, muted: false, retry: false };
   const hint =
     options.interrupted === true
       ? t.call.interrupted
-      : call.busy
-        ? t.call.busy
-        : transient(t, events, call.durationMs);
-  const heard = heardText(events, call.durationMs);
+      : view.hint === undefined
+        ? undefined
+        : hintText(t, view.hint);
   return {
-    status,
+    status: t.call[view.activity],
     live: true,
-    muted,
+    muted: view.muted,
     retry: false,
     ...(hint === undefined ? {} : { hint }),
-    ...(heard === undefined ? {} : { heard }),
+    ...(view.heard === undefined ? {} : { heard: view.heard }),
   };
 }
 
-function refusalMessage(t: Strings, code: string | undefined): string {
-  switch (code) {
-    case 'connect-carrier-required':
-      return t.call.connectOnly;
-    case 'asr-not-configured':
-      return t.call.missing.asr;
-    case 'tts-not-configured':
-      return t.call.missing.tts;
-    case 'unknown-bot':
-      return t.call.missing.bot;
-    case 'bot-paused':
-      return t.call.ended['bot-unavailable'];
-    case 'media-unsupported':
-      return t.call.missing['media-unsupported'];
-    case 'media-helper-missing':
-      return t.call.missing['media-helper-missing'];
-    case 'media-failed':
-    case 'not-ready':
-    case 'queue-full':
-    case 'operation-timeout':
-      return t.call.missing['media-unavailable'];
-    case 'call-active':
-      return t.call.busyElsewhere;
-    case 'unreachable':
-      return t.call.unreachable;
-    default:
-      return t.call.ended.refused;
-  }
+export function callConfigured(readiness: CallReadinessAnswer): boolean {
+  return callReadinessVerdict(readiness).offered;
 }
 
-export function callConfigured(
-  readiness: VoiceCallReadiness | { readonly code: string; readonly error: string },
-): boolean {
-  if ('code' in readiness) return readiness.code === 'connect-carrier-required';
-  return !readiness.missing.some(
-    (missing) => missing === 'bot' || missing === 'asr' || missing === 'tts',
-  );
-}
-
-export function readinessMessage(
-  t: Strings,
-  readiness: VoiceCallReadiness | { readonly code: string; readonly error: string },
-): string | undefined {
-  if ('code' in readiness) return refusalMessage(t, readiness.code);
-  if (readiness.ready) return undefined;
-  return readiness.missing.map((missing: VoiceCallMissing) => t.call.missing[missing]).join('\n');
+export function readinessMessage(t: Strings, readiness: CallReadinessAnswer): string | undefined {
+  const verdict = callReadinessVerdict(readiness);
+  if (verdict.dial) return undefined;
+  return verdict.notices.map((notice) => noticeText(t, notice)).join('\n');
 }
 
 export type MicrophoneRecovery = {
@@ -183,14 +139,7 @@ export function microphoneRecovery(
   return undefined;
 }
 
-export function formatCallDuration(ms: number): string {
-  const total = Math.max(0, Math.floor(ms / 1000));
-  const hours = Math.floor(total / 3600);
-  const minutes = Math.floor((total % 3600) / 60);
-  const seconds = total % 60;
-  const two = (value: number) => String(value).padStart(2, '0');
-  return hours > 0 ? `${hours}:${two(minutes)}:${two(seconds)}` : `${two(minutes)}:${two(seconds)}`;
-}
+export { formatCallDuration };
 
 export type CallActivityPhase =
   | 'connecting'
@@ -206,22 +155,10 @@ export function callActivityPhase(
   state: CallClientState,
   interrupted: boolean,
 ): CallActivityPhase | undefined {
+  const view = callLiveView(state);
+  if (view === undefined) return undefined;
   if (state.status === 'opening') return 'connecting';
-  if (state.status !== 'live') return undefined;
-  if (interrupted) return 'interrupted';
-  if (state.reconnecting) return 'reconnecting';
-  switch (state.call.phase) {
-    case 'connecting':
-      return 'connecting';
-    case 'user-speaking':
-      return 'hearing';
-    case 'transcribing':
-      return 'thinking';
-    case 'bot-speaking':
-      return 'speaking';
-    default:
-      return state.muted ? 'muted' : 'listening';
-  }
+  return interrupted ? 'interrupted' : view.activity;
 }
 
 export type CallBubbleTone =

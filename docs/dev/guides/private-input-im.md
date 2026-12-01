@@ -4,7 +4,7 @@ A Profile can accept an authorized IM request, ask its Owner for confidential fi
 
 Without `privateInputWebUrl` the flow still works: the card opens in the PersonaBot's Chat and the IM notice tells the Owner to fill it in there, without a link. Setting the Web origin only adds a link to the notice ([#3340](https://github.com/BotHarness/DeepSeekBot/issues/3340)).
 
-Secret input itself needs no setup ([ordinary Profile guide](private-input-ordinary.md)). This flow was qualified in the Docker-protected Profile that has since been removed ([ADR-0192](../../adr/0192-the-docker-protected-profile-is-removed.md)); it has not been re-run against a real IM App since. Configure an independent [test App](../../agents/im-test-apps.md) and bind it to a real PersonaBot using the existing qualified Provider. Do not start another receiver for an App already used by another Host. Keep QA1 and production Profiles separate.
+Secret input itself needs no setup ([ordinary Profile guide](private-input-ordinary.md)). This flow was qualified in the Docker-protected Profile that has since been removed ([ADR-0192](../../decisions/secrets.md#adr-0192)); it has not been re-run against a real IM App since. Configure an independent [test App](../../agents/im-test-apps.md) and bind it to a real PersonaBot using the existing qualified Provider. Do not start another receiver for an App already used by another Host. Keep QA1 and production Profiles separate.
 
 In that isolated Profile's existing `botharness-core` patch, set:
 
@@ -32,7 +32,7 @@ node scripts/ask-secret-lifecycle-fixture.mjs 31394
 Send in the designated test DM:
 
 ```text
-[IM-PRIVATE-A] Call ask_secret for account im-demo with required fields
+[IM-PRIVATE-A] Call ask_secret with mode collect for account im-demo and these required fields
 endpoint (Private URL), api_key (API key), api_secret (API secret).
 Wait for Owner submission in Web Chat, then call protected_cli using
 http-status-v1 and the returned references. Use bot_send_message to report
@@ -56,4 +56,4 @@ Repeat with the configured account: references may be reused without another pri
 
 For regression, change or revoke the receiving Binding while a card is pending; the old card must expire and authenticated late submission must fail. Stop the Bot or change Session authority with the same result. During a delayed consumer call, revoke account access or Source authority; the Host attempts to stop the consumer and refuses stale result delivery. If the Provider already began sending, effects may be uncertain. A notice delivery failure expires the live request without automatic retry. Existing Owner rotation/revocation and Schedule reuse remain governed by their current authorities.
 
-Inspect the native Session through [the public-safe exporter](../../../scripts/export-private-input-evidence.mjs), which retains the declared field IDs, configured references, approval decision and bounded CLI status. Full Session text and raw request bodies remain local. Capture actual model request bodies with `ask-secret-wire-probe.mjs` using synthetic canaries and report capture availability, count and byte coverage. Scan retained Sessions, Chat/approval facts, developer logs and Spill; a zero-match result proves only the named canaries and stated snapshot surfaces. Correlate the actual visible IM reply with its canonical Source Event, handled Admission and both notice/final Outbox receipts. See [ADR-0172](../../adr/0172-im-private-input-keeps-owner-web-authority-and-source-reply-fences.md).
+Inspect the native Session through [the public-safe exporter](../../../scripts/export-private-input-evidence.mjs), which retains the declared field IDs, configured references, approval decision and bounded CLI status. Full Session text and raw request bodies remain local. Capture actual model request bodies with `ask-secret-wire-probe.mjs` using synthetic canaries and report capture availability, count and byte coverage. Scan retained Sessions, Chat/approval facts, developer logs and Spill; a zero-match result proves only the named canaries and stated snapshot surfaces. Correlate the actual visible IM reply with its canonical Source Event, handled Admission and both notice/final Outbox receipts. See [ADR-0172](../../decisions/secrets.md#adr-0172).

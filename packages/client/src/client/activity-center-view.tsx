@@ -1,18 +1,23 @@
+import { Icon } from './ds/icon.js';
 import { ActivityInboxHeader } from './activity-inbox-menu.js';
-import { useMemo, useSyncExternalStore, type ReactElement } from 'react';
-import { conversationKey, remoteHosts } from './remote-hosts.js';
-import { RemoteConversationView } from './remote-conversation-view.js';
-import { ActivityHostHeading, RemoteActivityGroup } from './remote-activity.js';
+import { useMemo, useRef, useSyncExternalStore, type ReactElement } from 'react';
+import { ALL_HOSTS, THIS_HOST, remoteHosts, type RemoteHosts } from './remote-hosts.js';
+import {
+  ActivityEnvironmentBadge,
+  ActivityEnvironmentStatus,
+} from './activity-environment-badge.js';
+import { observeActivityEnvironments, combineActivityPages } from './activity-environments.js';
+import { useThisHost } from './this-host.js';
+import { hostLooks } from './host-looks.js';
+import { shownHostName } from '@botharness/host-client/ui/design/host-look';
+import type { HumanAttentionItem } from './store.js';
+import { createRemoteActivitySource, remoteActivityPage } from './remote-activity.js';
 import type { DockPanelRegistry } from './dock-panels.js';
 import type { BridgeActions } from './actions.js';
-import { ActivityListView } from './activity-list-view.js';
+import { ActivityListView, type ActivityListSource } from './activity-list-view.js';
 import { zhTranslate, type BotHarnessTranslate } from './locale.js';
 import { useMountedResource } from './mounted-resource.js';
-import { activitySectionActions, useActivityFeed, type ActivitySection } from './activity-feed.js';
-import {
-  IconChevronDownOutlineMedium,
-  IconChevronRightOutlineMedium,
-} from '@deepseek-ai/dsh-client-ui-primitives';
+import { activitySectionActions, useActivityFeed } from './activity-feed.js';
 
 const titles = {
   action: 'activityInbox.needsYou',
@@ -26,27 +31,111 @@ export function ActivityCenterView({
   t = zhTranslate,
   placement = 'page',
   registry,
+  sources = remoteHosts(),
 }: {
   actions: BridgeActions;
   t?: BotHarnessTranslate;
   placement?: 'page' | 'panel';
   registry?: DockPanelRegistry | undefined;
+  sources?: RemoteHosts;
 }): ReactElement {
   const panel = placement === 'panel';
-  const sources = remoteHosts();
   const remote = useSyncExternalStore(sources.subscribe, sources.getSnapshot);
   const { feed, query, pages, collapsed } = useActivityFeed(actions);
   const scoped = useMemo(
-    () =>
-      Object.fromEntries(
-        (['action', 'replies', 'unread', 'handled'] as const).map((section) => [
-          section,
-          activitySectionActions(actions, feed, section),
-        ]),
-      ) as Record<ActivitySection, BridgeActions>,
+    () => ({
+      action: activitySectionActions(actions, feed, 'action'),
+      replies: activitySectionActions(actions, feed, 'replies'),
+      unread: activitySectionActions(actions, feed, 'unread'),
+      handled: activitySectionActions(actions, feed, 'handled'),
+    }),
     [actions, feed],
   );
-  const filterKey = JSON.stringify(query);
+  const local = useThisHost();
+  const includeLocal = remote.tab === ALL_HOSTS || remote.tab === THIS_HOST;
+  const hosts = remote.hosts.filter(
+    (host) =>
+      (remote.tab === ALL_HOSTS || remote.tab === host.host.hostId) &&
+      query.botSlug === undefined &&
+      query.channelId === undefined,
+  );
+  const hostIds = JSON.stringify(hosts.map((host) => host.host.hostId));
+  const observations = useMemo(
+    () =>
+      observeActivityEnvironments(
+        sources,
+        hosts.map((host) => host.host.hostId),
+        query,
+      ),
+    [sources, hostIds, query],
+  );
+  const snapshots = useSyncExternalStore(observations.subscribe, observations.getSnapshot);
+  const bindings = useRef(new WeakMap<HumanAttentionItem, ActivityListSource>());
+  const combined = useMemo(
+    () =>
+      new Map(
+        feed.visible().map((section) => {
+          const entries = includeLocal
+            ? [{ name: local.name ?? t('remoteHosts.this'), page: pages[section] }]
+            : [];
+          const loads: Array<() => Promise<void>> = [];
+          const refreshes: Array<() => Promise<void>> = [];
+          if (includeLocal) {
+            refreshes.push(() => scoped[section].refreshActivityList());
+            if (pages[section].nextCursor) loads.push(() => feed.loadMore(section));
+          }
+          observations.entries.forEach(({ hostId, observation }, index) => {
+            const host = hosts.find((host) => host.host.hostId === hostId);
+            const inbox = snapshots[index];
+            if (!host || !inbox || host.snapshot.connection.status === 'refused') return;
+            const page = remoteActivityPage(inbox, section, t);
+            const source = createRemoteActivitySource({
+              host,
+              sources,
+              avatars: remote.avatars,
+              registry,
+              observation,
+              section,
+              t,
+            });
+            page.items.forEach((item) => bindings.current.set(item, source));
+            entries.push({
+              name: shownHostName(hostLooks().look(hostId), host.host.hostName),
+              page,
+            });
+            refreshes.push(source.refresh);
+            if (page.nextCursor) loads.push(source.loadMore);
+          });
+          return [
+            section,
+            {
+              page: combineActivityPages(entries, section, query),
+              refresh: async () => {
+                await Promise.all(refreshes.map((refresh) => refresh()));
+              },
+              loadMore: async () => {
+                await Promise.all(loads.map((load) => load()));
+              },
+            },
+          ] as const;
+        }),
+      ),
+    [
+      feed,
+      query,
+      includeLocal,
+      pages,
+      local.name,
+      scoped,
+      observations,
+      snapshots,
+      remote,
+      registry,
+      t,
+      sources,
+    ],
+  );
+  const filterKey = JSON.stringify([remote.tab, query]);
   const mount = useMountedResource<HTMLDivElement>(() => {
     const detach = panel ? actions.attachActivityCenterPanel() : undefined;
     void actions.refreshActivityListStatus();
@@ -56,8 +145,6 @@ export function ActivityCenterView({
       detach?.();
     };
   }, [actions, panel, feed]);
-  if (!panel && !registry?.available() && remote.open !== undefined)
-    return <RemoteConversationView key={conversationKey(remote.open)} target={remote.open} t={t} />;
   return (
     <div
       ref={mount}
@@ -74,11 +161,13 @@ export function ActivityCenterView({
         </header>
       )}
       <div className="bh-activity-sections">
-        {remote.hosts.length > 0 ? (
-          <ActivityHostHeading name={t('remoteHosts.this')} t={t} />
-        ) : null}
+        {hosts.map((host) => (
+          <ActivityEnvironmentStatus key={host.host.hostId} host={host} t={t} />
+        ))}
         {feed.visible().map((section) => {
-          const page = pages[section];
+          const entry = combined.get(section);
+          if (!entry) return null;
+          const page = entry.page;
           const count =
             section === 'unread'
               ? page.items.reduce((sum, item) => sum + (item.unreadCount ?? 0), 0)
@@ -90,6 +179,10 @@ export function ActivityCenterView({
               actions={scoped[section]}
               t={t}
               inboxOverride={page}
+              itemSource={(item) => bindings.current.get(item)}
+              origin={<ActivityEnvironmentBadge t={t} />}
+              refreshSources={entry.refresh}
+              loadMoreSources={entry.loadMore}
               emptyMessage={query.search ? t('activityInbox.noResults') : undefined}
               collapsed={!expanded}
               sectionHeading={
@@ -100,7 +193,7 @@ export function ActivityCenterView({
                   aria-label={t(titles[section])}
                   onClick={() => feed.toggle(section)}
                 >
-                  {expanded ? <IconChevronDownOutlineMedium /> : <IconChevronRightOutlineMedium />}
+                  {expanded ? <Icon name="chevron-down" /> : <Icon name="chevron-right" />}
                   <span>{t(titles[section])}</span>
                   <span
                     className="bh-activity-section-count"
@@ -114,17 +207,6 @@ export function ActivityCenterView({
             />
           );
         })}
-        {remote.hosts.map((host) => (
-          <RemoteActivityGroup
-            key={host.host.hostId}
-            host={host}
-            sources={sources}
-            avatars={remote.avatars}
-            registry={registry}
-            query={query}
-            t={t}
-          />
-        ))}
       </div>
     </div>
   );

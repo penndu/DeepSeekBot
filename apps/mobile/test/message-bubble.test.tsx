@@ -1,135 +1,53 @@
 // @vitest-environment jsdom
-import { act, useSyncExternalStore } from 'react';
-import { createRoot, type Root } from 'react-dom/client';
+import { act } from 'react';
+import { createRoot } from 'react-dom/client';
 import { renderToStaticMarkup } from 'react-dom/server';
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { type ConversationMessage } from '@botharness/host-client/conversation';
+import { syntheticGenuiDocument } from '../../../packages/core/test/fixtures/genui-document';
 
-import { createConversation, type ConversationMessage } from '../src/host/conversation';
-import { createHostClient } from '../src/host/client';
-import { FakeHost } from './fake-host';
+const { native, mockGestureHandler, mockReactNative, mockEnrichedMarkdown, resetNative } =
+  await vi.hoisted(() => import('./message-bubble-mocks'));
+
+import {
+  BubbleBody,
+  DraftBubble,
+  MessageBubble,
+  deliveryLabel,
+  human,
+  t,
+} from './message-bubble-fixtures';
+
+const { MessageActions, messageMenuActions } = await import('../src/ui/chat/message-actions');
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
-const native = vi.hoisted(() => ({
-  os: 'ios',
-  appState: 'active',
-  appStateListeners: new Set<(state: string) => void>(),
-  copied: [] as string[],
-  sheets: [] as Array<{ options: string[]; cancelButtonIndex?: number }>,
-  toasts: [] as string[],
-  shared: [] as string[],
-  pick: 0,
-  presses: new Map<string, () => void>(),
-  dismiss: () => {},
+vi.mock('../src/ui/chat/message-attachment-picker', () => ({
+  MessageAttachmentPicker: () => null,
 }));
 
 vi.mock('react-native-reanimated', () => import('./reanimated-shim'));
+
 vi.mock('react-native-worklets', () => ({ scheduleOnRN: (callback: () => void) => callback() }));
 
-vi.mock('react-native-gesture-handler', () => import('./gesture-handler-shim'));
-vi.mock('react-native', async () => {
-  const { useWindowDimensions, StyleSheet } = await import('./react-native-shim');
-  const host = (name: string) => {
-    const Component = ({ children, ...props }: Record<string, unknown>) => {
-      const pressKey = props['accessibilityLabel'] ?? props['accessibilityHint'];
-      if (typeof props['onPress'] === 'function' && typeof pressKey === 'string')
-        native.presses.set(pressKey, props['onPress'] as () => void);
-      const attributes: Record<string, string> = {};
-      for (const key of [
-        'accessible',
-        'accessibilityLabel',
-        'accessibilityRole',
-        'accessibilityHint',
-        'accessibilityState',
-        'accessibilityValue',
-        'selectable',
-        'source',
-        'recyclingKey',
-        'cachePolicy',
-        'nativeID',
-      ])
-        if (props[key] !== undefined)
-          attributes[`data-${key.toLowerCase()}`] =
-            typeof props[key] === 'object' ? JSON.stringify(props[key]) : String(props[key]);
-      const style = props['style'] as { opacity?: number } | undefined;
-      return (
-        <div
-          ref={props['ref'] as never}
-          data-native={name}
-          {...attributes}
-          style={{ opacity: style?.opacity }}
-          onClick={props['onPress'] as (() => void) | undefined}
-        >
-          {children as never}
-        </div>
-      );
-    };
-    return Component;
-  };
-  return {
-    I18nManager: { isRTL: false },
-    useWindowDimensions,
-    Dimensions: {
-      get: useWindowDimensions,
-      addEventListener: (_event: string, _changed: () => void) => ({ remove() {} }),
-    },
-    AppState: {
-      get currentState() {
-        return native.appState;
-      },
-      addEventListener(_type: string, listener: (state: string) => void) {
-        native.appStateListeners.add(listener);
-        return { remove: () => native.appStateListeners.delete(listener) };
-      },
-    },
-    StyleSheet,
-    View: host('View'),
-    Text: host('Text'),
-    Pressable: host('Pressable'),
-    ScrollView: host('ScrollView'),
-    Modal: ({
-      visible,
-      children,
-      onDismiss,
-    }: {
-      visible: boolean;
-      children: unknown;
-      onDismiss: () => void;
-    }) => {
-      native.dismiss = onDismiss;
-      return visible ? <div data-native="Modal">{children as never}</div> : null;
-    },
-    Image: host('Image'),
-    Share: { share: async ({ message }: { message: string }) => native.shared.push(message) },
-    ActivityIndicator: host('ActivityIndicator'),
-    Linking: { openURL: async () => undefined },
-    Platform: {
-      get OS() {
-        return native.os;
-      },
-      select: (options: Record<string, unknown>) => options['ios'],
-    },
-    ActionSheetIOS: {
-      showActionSheetWithOptions(
-        options: { options: string[]; cancelButtonIndex?: number },
-        callback: (index: number) => void,
-      ) {
-        native.sheets.push(options);
-        callback(native.pick);
-      },
-    },
-    ToastAndroid: { SHORT: 0, show: (text: string) => native.toasts.push(text) },
-    useColorScheme: () => 'light',
-  };
-});
+vi.mock('react-native-gesture-handler', mockGestureHandler);
+
+vi.mock('react-native', mockReactNative);
 
 vi.mock('../src/ui/primitives/system-symbol', () => ({ SystemSymbol: () => null }));
+
+vi.mock('../src/ui/chat/genui-document-card', () => ({
+  GenuiDocumentCard: () => <input aria-label="GenUI note" />,
+}));
+
 vi.mock('expo-haptics', () => import('./expo-haptics-shim'));
+
 vi.mock('react-native-safe-area-context', () => ({
   useSafeAreaInsets: () => ({ top: 47, right: 0, bottom: 34, left: 0 }),
 }));
 
 vi.mock('expo-image', async () => ({ Image: (await import('react-native')).Image }));
+
 vi.mock('expo-clipboard', () => ({
   setStringAsync: async (text: string) => {
     native.copied.push(text);
@@ -137,24 +55,7 @@ vi.mock('expo-clipboard', () => ({
   },
 }));
 
-vi.mock('react-native-enriched-markdown', () => ({
-  EnrichedMarkdownText: (props: {
-    markdown: string;
-    selectable?: boolean;
-    flavor?: string;
-    md4cFlags?: { latexMath?: boolean };
-    onLinkPress?: unknown;
-  }) => (
-    <div
-      data-native="EnrichedMarkdownText"
-      data-selectable={String(props.selectable)}
-      data-flavor={props.flavor}
-      data-latex={String(props.md4cFlags?.latexMath)}
-      data-links={String(typeof props.onLinkPress === 'function')}
-      data-markdown={props.markdown}
-    />
-  ),
-}));
+vi.mock('react-native-enriched-markdown', mockEnrichedMarkdown);
 
 vi.mock('react-native-svg', () => ({
   default: ({ children }: { children?: unknown }) => <svg>{children as never}</svg>,
@@ -163,131 +64,203 @@ vi.mock('react-native-svg', () => ({
   Rect: () => null,
 }));
 
-const { MessageBubble, DraftBubble, deliveryLabel, secondTap, replyable } =
-  await import('../src/ui/chat/message-bubble');
 const { createSpeakerRegistry } = await import('../src/ui/chat/speaker-row');
-const { t } = await import('../src/ui/strings');
-const { openMessageMenu, shareText } = await import('../src/ui/chat/message-menu');
-const { MessageActions, dismissQueue, menuTime, messageMenuActions } =
-  await import('../src/ui/chat/message-actions');
-const { MENU_REACTIONS, QUICK_REACTIONS } = await import('../src/host/conversation');
 
-beforeEach(() => {
-  native.os = 'ios';
-  native.copied.length = 0;
-  native.sheets.length = 0;
-  native.toasts.length = 0;
-  native.shared.length = 0;
-  native.pick = 0;
-  native.presses.clear();
-});
+beforeEach(resetNative);
 
-const human = (overrides: Partial<ConversationMessage>): ConversationMessage => ({
-  id: 'human-1',
-  at: '2026-10-14T08:00:00.000Z',
-  author: 'human',
-  body: 'hello',
-  attachments: [],
-  delivery: 'committed',
-  ...overrides,
-});
-
-describe('reply swipe touch region', () => {
-  it('leaves the speaker and row space outside the reply gesture', () => {
-    const container = document.createElement('div');
-    container.innerHTML = renderToStaticMarkup(
-      <MessageBubble
-        message={human({ author: 'bot', bot: 'ada', body: 'On it' })}
-        speaker={{ name: 'Ada', bot: undefined, group: 'g', first: true, last: true }}
-        onReply={() => undefined}
-      />,
-    );
-    const region = container.querySelector('[data-nativeid="horizontal-swipe-owner"]')!;
-    expect(region).not.toBeNull();
-    expect(region.textContent).not.toContain('Ada');
-    expect(region.parentElement?.textContent).not.toContain('Ada');
-    expect(container.textContent).toContain('Ada');
-  });
-
-  it('leaves the delivery control beside a human bubble outside the reply gesture', () => {
-    const container = document.createElement('div');
-    container.innerHTML = renderToStaticMarkup(
-      <MessageBubble
-        message={human({ mentions: [{ botSlug: 'ada', label: 'Ada', start: 0, end: 3 }] })}
-        onOpenDelivery={() => undefined}
-        onReply={() => undefined}
-      />,
-    );
-    const region = container.querySelector('[data-nativeid="horizontal-swipe-owner"]')!;
-    expect(region.textContent).toContain('hello');
-    expect(container.querySelector('[data-accessibilityrole="button"]')).not.toBeNull();
-    expect(region.querySelector('[data-accessibilityrole="button"]')).toBeNull();
-  });
-});
-
-describe('message delivery receipt', () => {
-  const mentioned = human({
-    revision: 4,
-    body: '@ADA @BEA check',
-    mentions: [
-      { botSlug: 'ada', label: 'ADA', start: 0, end: 4 },
-      { botSlug: 'bea', label: 'BEA', start: 5, end: 9 },
+describe('linked Sessions', () => {
+  const message = human({
+    author: 'bot',
+    bot: 'ada',
+    body: 'I queued the review and sent a follow-up.',
+    sessionLinks: [
+      { sessionId: 'review', kind: 'created', title: 'Release review' },
+      { sessionId: 'follow-up', kind: 'sent', title: 'Follow up' },
     ],
-    deliveries: [{ botSlug: 'ada', state: 'handled' }],
   });
 
-  it('opens the receipt for a Human message with Bot recipients', () => {
-    const open = vi.fn();
-    const container = document.createElement('div');
-    const root = createRoot(container);
+  it.each(['ios', 'android'])(
+    'keeps message actions and Session chips separately accessible on %s',
+    async (os) => {
+      native.os = os;
+      const measurement = await import('../src/ui/primitives/measure-message-view');
+      const measure = vi
+        .spyOn(measurement, 'measureMessageView')
+        .mockImplementation((_view, then) => {
+          then(16, 400, 200, 60);
+        });
+      try {
+        const onLongPress = vi.fn();
+        const onOpenSession = vi.fn();
+        const onOpenReply = vi.fn();
+        const holder = document.createElement('div');
+        holder.innerHTML = renderToStaticMarkup(
+          <MessageBubble
+            message={{
+              ...message,
+              replyTo: 'original',
+              replyPreview: {
+                author: { kind: 'human', humanId: 'human' },
+                body: 'How is the review?',
+              },
+            }}
+            onLongPress={onLongPress}
+            onOpenSession={onOpenSession}
+            onOpenReply={onOpenReply}
+          />,
+        );
+        const actionTarget = holder.querySelector(
+          '[data-accessible="true"][data-accessibilityactions]',
+        );
+        const chip = holder.querySelector('[data-testid="message-session-review"]');
+        expect(actionTarget?.getAttribute('data-accessibilitylabel')).toBe(message.body);
+        expect(actionTarget?.getAttribute('data-accessibilityactions')).toContain('longpress');
+        expect(actionTarget?.getAttribute('data-accessibilityactions')).toContain('reply-original');
+        expect(chip?.getAttribute('data-accessibilityrole')).toBe('button');
+        expect(actionTarget?.contains(chip)).toBe(false);
+        native.presses.get(t.sessionDetail.open('Release review'))?.();
+        expect(onOpenSession).toHaveBeenCalledOnce();
+        expect(onLongPress).not.toHaveBeenCalled();
+        native.actions.get(message.body)?.({ nativeEvent: { actionName: 'longpress' } });
+        expect(onLongPress).toHaveBeenCalledOnce();
+        native.actions.get(message.body)?.({ nativeEvent: { actionName: 'reply-original' } });
+        expect(onOpenReply).toHaveBeenCalledExactlyOnceWith('original');
+        native.longPresses.find((gesture) => gesture.enabled)?.start();
+        expect(onLongPress).toHaveBeenCalledTimes(2);
+      } finally {
+        measure.mockRestore();
+      }
+    },
+  );
+
+  it('keeps actions available for a reply containing only a Session chip', () => {
+    const holder = document.createElement('div');
+    holder.innerHTML = renderToStaticMarkup(
+      <MessageBubble message={{ ...message, body: '' }} onOpenSession={() => {}} />,
+    );
+    const actionTarget = holder.querySelector(
+      '[data-accessible="true"][data-accessibilityactions]',
+    );
+    expect(actionTarget?.getAttribute('data-accessibilitylabel')).toBe(t.messageActions);
+    expect(actionTarget?.getAttribute('data-accessibilityactions')).toContain('longpress');
+  });
+  it('places sent and created Session chips around the text inside the bubble and opens the selected Session', () => {
+    const onOpenSession = vi.fn();
+    const holder = document.createElement('div');
+    holder.innerHTML = renderToStaticMarkup(
+      <BubbleBody
+        message={message}
+        group={{ first: true, last: true }}
+        onOpenSession={onOpenSession}
+      />,
+    );
+    expect(holder.children).toHaveLength(1);
+    const bubble = holder.firstElementChild!;
+    const text = bubble.querySelector('[data-markdown]')!;
+    const sent = bubble.querySelector('[data-testid="message-session-follow-up"]')!;
+    const created = bubble.querySelector('[data-testid="message-session-review"]')!;
+    expect(text?.getAttribute('data-markdown')).toBe(message.body);
+    expect(sent.textContent).toBe('Follow up');
+    expect(created.textContent).toBe('Release review');
+    expect(sent.compareDocumentPosition(text) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(text.compareDocumentPosition(created) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    native.presses.get(t.sessionDetail.open('Release review'))?.();
+    expect(onOpenSession).toHaveBeenCalledWith(
+      { sessionId: 'review', kind: 'created', title: 'Release review' },
+      'ada',
+    );
+  });
+
+  it('folds multiple links by kind and shows the warning next to the matching Session', async () => {
+    const holder = document.createElement('div');
+    const root = createRoot(holder);
+    const onOpenSession = vi.fn();
+    const second = { sessionId: 'proof', kind: 'created', title: 'Check evidence' } as const;
+    const needs = new Map([['proof', 'waiting-human']] as const);
+    const title = t.sessionDetail.linkCount('created', 2);
+    const toggle = () => holder.querySelector('[data-testid="message-session-toggle-created"]');
     try {
-      act(() => root.render(<MessageBubble message={mentioned} onOpenDelivery={open} />));
-      const label = t.delivery.summary(
-        `1 ${t.delivery.state.handled} · 1 ${t.delivery.state.missing}`,
+      await act(() =>
+        root.render(
+          <BubbleBody
+            message={{ ...message, sessionLinks: [...message.sessionLinks!, second] }}
+            group={{ first: true, last: true }}
+            onOpenSession={onOpenSession}
+            sessionLinkNeeds={needs}
+          />,
+        ),
       );
-      const button = container.querySelector<HTMLElement>(`[data-accessibilitylabel="${label}"]`);
-      expect(button?.textContent).toBe('AB');
-      act(() => button!.click());
-      expect(open).toHaveBeenCalledWith(mentioned);
+      expect(toggle()?.getAttribute('data-accessibilitystate')).toBe('{"expanded":false}');
+      expect(holder.textContent).toContain('Follow up');
+      expect(holder.textContent).not.toContain(second.title);
+      await act(() => native.presses.get(title)?.());
+      expect(toggle()?.getAttribute('data-accessibilitystate')).toBe('{"expanded":true}');
+      expect(holder.textContent).toContain(
+        second.title + t.sessionDetail.linkNeeds['waiting-human'],
+      );
+      const chip = holder.querySelector('[data-testid="message-session-proof"]');
+      await act(() => native.presses.get(chip?.getAttribute('data-accessibilitylabel') ?? '')?.());
+      expect(onOpenSession).toHaveBeenCalledWith(second, 'ada');
+      await act(() => native.presses.get(title)?.());
+      expect(holder.textContent).not.toContain(second.title);
+      expect(holder.textContent).toContain('Follow up');
     } finally {
-      act(() => root.unmount());
+      await act(() => root.unmount());
     }
   });
 
-  it('shows the Bots reading a message until their turn ends', () => {
-    const container = document.createElement('div');
-    const root = createRoot(container);
-    const reading = `[data-accessibilitylabel="${t.delivery.reading('ada, bea')}"]`;
-    try {
-      act(() => root.render(<MessageBubble message={mentioned} readers={['ada', 'bea']} />));
-      expect(container.querySelector(reading)?.textContent).toBe('AB');
-      act(() => root.render(<MessageBubble message={mentioned} readers={[]} />));
-      expect(container.querySelector(reading)).toBeNull();
-      act(() => root.render(<MessageBubble message={mentioned} readers={['ada']} />));
-      act(() => root.render(<MessageBubble message={mentioned} readers={[]} />));
-      expect(container.querySelector(reading)).toBeNull();
+  it('omits Session chips from a purged message even when cached links are present', () => {
+    const markup = renderToStaticMarkup(
+      <BubbleBody
+        message={{
+          ...message,
+          body: '',
+          source: {
+            channelId: 'dm-ada',
+            revision: 1,
+            message: {
+              id: message.id,
+              at: message.at,
+              body: '',
+              author: { kind: 'bot', slug: 'ada' },
+              contentPurge: {},
+            },
+          },
+        }}
+        group={{ first: true, last: true }}
+        onOpenSession={vi.fn()}
+      />,
+    );
+    expect(markup).not.toContain('message-session-');
+    expect(markup).not.toContain('Release review');
+  });
+});
+
+describe('GenUI keyboard interaction', () => {
+  it.each(['ios', 'android'])(
+    'pauses following before an embedded input opens the keyboard on %s',
+    (os) => {
+      native.os = os;
+      const onInteractionStart = vi.fn();
+      const container = document.createElement('div');
+      const root = createRoot(container);
       act(() =>
-        root.render(<MessageBubble message={mentioned} readers={['ada', 'bea']} streaming />),
+        root.render(
+          <MessageBubble
+            {...{
+              message: human({ author: 'bot', genuiDocument: syntheticGenuiDocument }),
+              onInteractionStart,
+            }}
+          />,
+        ),
       );
-      expect(container.querySelector(reading)).toBeNull();
-    } finally {
+      act(() => {
+        container.querySelector('input')!.dispatchEvent(new Event('touchstart', { bubbles: true }));
+      });
+      expect(onInteractionStart).toHaveBeenCalledTimes(os === 'ios' ? 1 : 0);
       act(() => root.unmount());
-    }
-  });
-
-  it('keeps the receipt off messages without recipients or while sending', () => {
-    for (const message of [
-      human({ revision: 4 }),
-      { ...mentioned, delivery: 'pending' as const },
-      { ...mentioned, delivery: 'failed' as const },
-    ]) {
-      const html = renderToStaticMarkup(
-        <MessageBubble message={message} onOpenDelivery={() => {}} />,
-      );
-      expect(html).not.toContain(t.delivery.summary(''));
-      expect(html).not.toContain('<svg');
-    }
-  });
+    },
+  );
 });
 
 describe('message states', () => {
@@ -382,6 +355,22 @@ describe('message states', () => {
     expect(html).toContain('data-accessibilityrole="button"');
   });
 
+  it('keeps standalone selectable Markdown block menus available', async () => {
+    const { MarkdownView } = await import('../src/ui/markdown-view');
+    const html = renderToStaticMarkup(<MarkdownView source={'```ts\nconst value = 1;\n```'} />);
+    expect(html).toContain('data-selectable="true"');
+    expect(html).toContain('data-block-context-menu="true"');
+  });
+
+  it('preserves the Android renderer block-menu default', async () => {
+    native.os = 'android';
+    const { MarkdownView } = await import('../src/ui/markdown-view');
+    const html = renderToStaticMarkup(
+      <MarkdownView source={'```ts\nconst value = 1;\n```'} selectable={false} />,
+    );
+    expect(html).toContain('data-block-context-menu="true"');
+  });
+
   it('renders a Bot reply as Markdown that long-press copies whole', () => {
     const html = renderToStaticMarkup(
       <MessageBubble
@@ -394,6 +383,7 @@ describe('message states', () => {
       />,
     );
     expect(html).toContain('data-selectable="false"');
+    expect(html).toContain('data-block-context-menu="false"');
     expect(html).not.toContain('data-selectable="true"');
     expect(html).toContain(`data-accessibilityhint="${t.messageActionsHint}"`);
     expect(html).toContain(
@@ -550,492 +540,296 @@ describe('message states', () => {
   });
 });
 
-describe('reactions', () => {
-  const reacted = human({
-    id: 'bot-1',
-    author: 'bot',
-    body: 'Done.',
-    revision: 2,
-    reactions: [
-      {
-        emoji: '👍',
-        actors: [
-          { kind: 'human', id: 'local-human' },
-          { kind: 'bot', id: 'ada' },
-        ],
-      },
-      { emoji: '👀', actors: [{ kind: 'bot', id: 'ada' }] },
-    ],
-  });
-  const names = (id: string) => (id === 'ada' ? 'Ada' : id);
+describe('message time', () => {
+  const time = (html: string) => {
+    const container = document.createElement('div');
+    container.innerHTML = html;
+    return container.querySelector('[data-testid="message-time"]')?.textContent;
+  };
+  const bot = (overrides: Partial<ConversationMessage>) =>
+    human({
+      id: 'bot-1',
+      author: 'bot',
+      bot: 'ada',
+      body: 'On it',
+      ...overrides,
+    });
 
-  it('shows each reaction as a chip with its count and who reacted', () => {
-    const html = renderToStaticMarkup(
-      <MessageBubble message={reacted} onReact={() => {}} botName={names} />,
-    );
-    expect(html).toContain(
-      `data-accessibilitylabel="${t.reactionSummary(`${t.reactionYou}${t.reactionSeparator}Ada`, '👍')}"`,
-    );
-    expect(html).toContain(`data-accessibilityhint="${t.unreact('👍')}"`);
-    expect(html).toContain(`data-accessibilitylabel="${t.reactionSummary('Ada', '👀')}"`);
-    expect(html).toContain(`data-accessibilityhint="${t.react('👀')}"`);
-    expect(html).toContain('>2<');
-    expect(html).toContain(`data-accessibilityhint="${t.messageActionsHint}"`);
+  it.each([
+    human({}),
+    bot({}),
+    bot({ body: 'First paragraph\n\nSecond one' }),
+    human({ delivery: 'pending' }),
+    human({ delivery: 'failed' }),
+  ])('keeps the timestamp off a $delivery $author bubble', (message) => {
+    const html = renderToStaticMarkup(<MessageBubble message={message} />);
+    expect(time(html)).toBeUndefined();
+    expect(html).not.toContain('message-time-unsent');
+    expect(html).not.toContain('✓');
   });
 
-  it('lets a committed attachment-only message take reactions, but not a pending one', () => {
-    const image = human({ author: 'bot', body: '', revision: 3 });
-    expect(renderToStaticMarkup(<MessageBubble message={image} onReact={() => {}} />)).toContain(
-      `data-accessibilityhint="${t.messageActionsHint}"`,
-    );
+  it('shows no time while a reply streams', () => {
     expect(
-      renderToStaticMarkup(
-        <MessageBubble message={human({ body: '', delivery: 'pending' })} onReact={() => {}} />,
+      time(renderToStaticMarkup(<MessageBubble message={bot({})} streaming />)),
+    ).toBeUndefined();
+    expect(
+      time(
+        renderToStaticMarkup(
+          <DraftBubble draft={{ draftId: 'd', botSlug: 'ada', body: 'Thinking' } as never} />,
+        ),
       ),
-    ).not.toContain('data-accessibilityhint');
+    ).toBeUndefined();
   });
 });
 
-describe('copying a message', () => {
-  const flush = () => new Promise((resolve) => setTimeout(resolve, 0));
-
-  it('offers Copy in the iOS action sheet and copies the whole text', async () => {
-    openMessageMenu('Line one\n\nLine two');
-    await flush();
-    expect(native.sheets).toEqual([{ options: [t.copy, t.cancel], cancelButtonIndex: 1 }]);
-    expect(native.copied).toEqual(['Line one\n\nLine two']);
+describe('media bubbles', () => {
+  const source = { uri: 'https://host/a', headers: {} };
+  const image = (index: number) => ({
+    key: `img-${index}`,
+    kind: 'image' as const,
+    name: `photo-${index}.jpg`,
+    source,
+    local: false,
   });
-
-  it('copies nothing when the sheet is cancelled', async () => {
-    native.pick = 1;
-    openMessageMenu('hello');
-    await flush();
-    expect(native.copied).toEqual([]);
-  });
-
-  it('copies at once on Android and confirms with a toast', async () => {
-    native.os = 'android';
-    openMessageMenu('hello');
-    await flush();
-    expect(native.sheets).toEqual([]);
-    expect(native.copied).toEqual(['hello']);
-    expect(native.toasts).toEqual([t.copied]);
-  });
-});
-
-describe('double-tap to react', () => {
-  const bot: ConversationMessage = {
-    id: 'bot-1',
-    revision: 3,
-    at: '2026-10-14T08:00:00.000Z',
-    author: 'bot',
-    body: 'Done.',
-    attachments: [],
-    delivery: 'committed',
+  const render = (message: ConversationMessage, props: Record<string, unknown> = {}) => {
+    const container = document.createElement('div');
+    container.innerHTML = renderToStaticMarkup(<MessageBubble message={message} {...props} />);
+    return container;
   };
-  const doubleTap = (message: ConversationMessage) => {
-    const onReact = vi.fn();
-    renderToStaticMarkup(<MessageBubble message={message} onReact={onReact} />);
-    const press = native.presses.get(t.messageActionsHint);
-    press?.();
-    press?.();
-    return onReact;
-  };
+  const byTest = (container: Element, id: string) =>
+    container.querySelectorAll(`[data-testid="${id}"]`);
 
-  it('counts a second tap only inside the double-tap window', () => {
-    expect(secondTap(undefined, 1000)).toBe(false);
-    expect(secondTap(1000, 1300)).toBe(true);
-    expect(secondTap(1000, 1301)).toBe(false);
+  it.each(['ios', 'android'])('routes each file row to its own attachment on %s', async (os) => {
+    native.os = os;
+    const files: ConversationMessage['attachments'] = ['first.txt', 'second.pdf', 'third.csv'].map(
+      (name, index) => ({
+        key: `multi-file:${index}`,
+        kind: 'file',
+        name,
+        source: { uri: `https://host/file-${index}`, headers: {} },
+        local: false,
+      }),
+    );
+    const shared = vi.fn(async (_attachment: ConversationMessage['attachments'][number]) => {});
+    const menu = vi.fn();
+    const select = vi.fn();
+    render(human({ body: '', attachments: files }), {
+      onShare: shared,
+      onLongPress: menu,
+      onSelect: select,
+    });
+    for (const name of ['second.pdf', 'third.csv', 'first.txt']) {
+      const press = native.presses.get(t.shareFile(name));
+      expect(press).toBeDefined();
+      await act(async () => press?.());
+    }
+    expect(shared.mock.calls.map(([attachment]) => attachment.source?.uri)).toEqual([
+      'https://host/file-1',
+      'https://host/file-2',
+      'https://host/file-0',
+    ]);
+    expect(menu).not.toHaveBeenCalled();
+    expect(select).not.toHaveBeenCalled();
   });
 
-  it('adds a thumbs up', () => {
-    expect(doubleTap(bot)).toHaveBeenCalledWith('bot-1', '👍', true);
+  it('shows an uncaptioned image without a time pill', () => {
+    const container = render(human({ body: '', attachments: [image(1)] }));
+    const album = byTest(container, 'message-album')[0]!;
+    expect(byTest(album, 'message-album-tile')).toHaveLength(1);
+    expect(byTest(container, 'message-image-time')).toHaveLength(0);
+    expect(byTest(container, 'message-time')).toHaveLength(0);
   });
 
-  it('takes the thumbs up back when it is already mine', () => {
-    const mine = { emoji: '👍', actors: [{ kind: 'human' as const, id: 'local-human' }] };
-    expect(doubleTap({ ...bot, reactions: [mine] })).toHaveBeenCalledWith('bot-1', '👍', false);
+  it('puts a caption below the image without a bubble time', () => {
+    const container = render(human({ body: 'Sunset', attachments: [image(1)] }));
+    const album = byTest(container, 'message-album')[0]!;
+    const caption = byTest(container, 'message-text')[0]!;
+    expect(album.compareDocumentPosition(caption) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(byTest(container, 'message-image-time')).toHaveLength(0);
+    expect(album.querySelector('[data-testid="message-time"]')).toBeNull();
+    expect(byTest(container, 'message-time')).toHaveLength(0);
   });
 
-  it('works the same on Android', () => {
-    native.os = 'android';
-    expect(doubleTap(bot)).toHaveBeenCalledWith('bot-1', '👍', true);
+  it('gathers several images into one album with +N on the last tile', () => {
+    const opened: string[] = [];
+    const images = Array.from({ length: 7 }, (_, index) => image(index + 1));
+    const container = render(human({ body: '', attachments: images }), {
+      onOpenImage: (attachment: { key: string }) => opened.push(attachment.key),
+    });
+    const albums = byTest(container, 'message-album');
+    expect(albums).toHaveLength(1);
+    expect(albums[0]!.getAttribute('data-accessibilitylabel')).toBe(t.imageCount(7));
+    const tiles = byTest(container, 'message-album-tile');
+    expect(tiles).toHaveLength(5);
+    expect(tiles[4]!.textContent).toContain('+2');
+    expect(tiles[3]!.textContent).not.toContain('+');
+    native.presses.get(t.openImage('photo-3.jpg'))!();
+    expect(opened).toEqual(['img-3']);
   });
 
-  it('leaves messages that cannot take reactions alone', () => {
-    expect(doubleTap({ ...bot, delivery: 'pending' })).not.toHaveBeenCalled();
+  it('plays voice from one row with the played and total time, no title or download', () => {
+    const audio = {
+      key: 'voice-key',
+      identity: 'voice-hash',
+      kind: 'audio' as const,
+      name: 'voice-m.mp3',
+      size: 4096,
+      local: false,
+      source,
+    };
+    const container = render(
+      human({
+        author: 'bot',
+        bot: 'ada',
+        body: 'Spoken',
+        voice: { state: 'ready', audio, durationMs: 7000 },
+      }),
+    );
+    const row = byTest(container, 'voice-bar')[0]!;
+    expect(row.getAttribute('data-accessibilitylabel')).toBe(t.playVoice);
+    expect(byTest(row, 'voice-time')[0]?.textContent).toBe('0:00 / 0:07');
+    expect(row.textContent).not.toContain(t.voiceLabel);
+    expect(row.textContent).not.toContain('4 KB');
+    expect(container.querySelectorAll('[data-accessibilityrole="button"]')).toHaveLength(1);
   });
-});
 
-describe('the long-press menu', () => {
-  const anchor = { x: 16, y: 400, width: 200, height: 60 };
-  const group = { first: true, last: true };
-  const bot: ConversationMessage = {
-    id: 'bot-1',
-    revision: 3,
-    at: '2026-10-14T08:00:00.000Z',
-    author: 'bot',
-    body: 'Which one first?',
-    attachments: [],
-    delivery: 'committed',
-    reactions: [{ emoji: '🔥', actors: [{ kind: 'human', id: 'local-human' }] }],
-  };
-  const menu = (message: ConversationMessage, readOnly = false) =>
+  it('shows a file as one row with a type tile, its name, and size · type', () => {
+    const container = render(
+      human({
+        author: 'bot',
+        body: '',
+        attachments: [
+          { key: 'f', kind: 'file', name: 'Q3 report.pdf', size: 3_500_000, source, local: false },
+        ],
+      }),
+    );
+    const row = byTest(container, 'message-file')[0]!;
+    expect(row.getAttribute('data-accessibilitylabel')).toBe(t.shareFile('Q3 report.pdf'));
+    expect(byTest(row, 'message-file-tile')[0]?.textContent).toBe('PDF');
+    expect(row.textContent).toContain('Q3 report.pdf');
+    expect(row.textContent).toContain('3.3 MB · PDF');
+    expect(row.querySelectorAll('[data-accessibilityrole="button"]')).toHaveLength(0);
+  });
+
+  it('hints at quoted media: a thumbnail for images, the length for voice, the name for files', () => {
+    const quote = (media: never, body = '', extra: Partial<ConversationMessage> = {}) => {
+      const container = render(
+        human({
+          body: 'this',
+          replyTo: 'm-1',
+          replyPreview: { author: { kind: 'bot', slug: 'ada' }, body, media },
+          ...extra,
+        }),
+      );
+      return {
+        text: byTest(container, 'reply-quote-text')[0]?.textContent,
+        thumb: byTest(container, 'reply-quote-thumb')[0],
+      };
+    };
+    const photo = quote({ kind: 'image', count: 1 } as never, '', {
+      replyThumbnail: { source, thumbhash: 'abc' },
+    });
+    expect(photo.text).toBe(t.reply.photo);
+    expect(photo.thumb?.getAttribute('data-native')).toBe('Image');
+    expect(quote({ kind: 'image', count: 3 } as never, 'Trip').text).toBe('Trip');
+    expect(quote({ kind: 'image', count: 3 } as never).text).toBe(t.reply.photos(3));
+    expect(quote({ kind: 'image', count: 3 } as never).thumb).toBeUndefined();
+    expect(quote({ kind: 'voice', durationMs: 7000 } as never, 'Spoken').text).toBe(
+      t.reply.voice('0:07'),
+    );
+    expect(quote({ kind: 'voice' } as never, 'Spoken').text).toBe(t.reply.voice('Spoken'));
+    expect(quote({ kind: 'file', name: 'Q3.pdf', count: 1 } as never).text).toBe(
+      t.reply.file('Q3.pdf'),
+    );
+    expect(quote({ kind: 'file', name: 'Q3.pdf', count: 1 } as never, 'See this').text).toBe(
+      'See this',
+    );
+  });
+
+  it('moves downloading and sharing attachments into the long-press menu', () => {
+    const shared: string[] = [];
+    const file = {
+      key: 'f',
+      kind: 'file' as const,
+      name: 'Q3.pdf',
+      size: 10,
+      source,
+      local: false,
+    };
+    const photo = image(1);
+    const message = human({ author: 'bot', body: '', attachments: [photo, file] });
     renderToStaticMarkup(
       <MessageActions
-        target={{ message, anchor, group }}
-        readOnly={readOnly}
+        target={{
+          message,
+          anchor: { x: 0, y: 400, width: 200, height: 60 },
+          group: { first: true, last: true },
+        }}
         onClose={() => {}}
         onReact={() => {}}
         onCopy={() => {}}
         onShareText={() => {}}
+        onShareAttachment={(attachment) => shared.push(attachment.key)}
       />,
     );
-
-  it('offers the Web Client reactions first, then more in a scrolling island', () => {
-    expect(MENU_REACTIONS.slice(0, QUICK_REACTIONS.length)).toEqual([...QUICK_REACTIONS]);
-    const html = menu(bot);
-    expect(html).toContain(`data-accessibilitylabel="${t.reactions}"`);
-    for (const emoji of MENU_REACTIONS)
-      expect(html).toContain(
-        `data-accessibilitylabel="${emoji === '🔥' ? t.unreact(emoji) : t.react(emoji)}"`,
-      );
-  });
-
-  it('lifts the pressed bubble between the island and the actions', () => {
-    const html = menu(bot);
-    const island = html.indexOf(t.reactions);
-    const bubble = html.indexOf('Which one first?');
-    const copy = html.indexOf(`data-accessibilitylabel="${t.copy}"`);
-    expect(island).toBeGreaterThan(-1);
-    expect(bubble).toBeGreaterThan(island);
-    expect(copy).toBeGreaterThan(bubble);
-    expect(html).toContain(`data-accessibilitylabel="${t.shareText}"`);
-  });
-
-  it('keeps copy and share but removes the reaction island in a read-only Bot DM', () => {
-    const html = menu(bot, true);
-    expect(html).not.toContain(`data-accessibilitylabel="${t.reactions}"`);
-    for (const emoji of MENU_REACTIONS) {
-      expect(html).not.toContain(`data-accessibilitylabel="${t.react(emoji)}"`);
-      expect(html).not.toContain(`data-accessibilitylabel="${t.unreact(emoji)}"`);
-    }
-    expect(html).toContain(`data-accessibilitylabel="${t.copy}"`);
-    expect(html).toContain(`data-accessibilitylabel="${t.shareText}"`);
-  });
-
-  it('shows no island for a message that cannot take reactions, and no actions without text', () => {
-    const { revision: _, ...unsent } = bot;
-    const pending = menu({ ...unsent, delivery: 'pending' });
-    expect(pending).not.toContain(t.reactions);
-    expect(pending).toContain(`data-accessibilitylabel="${t.copy}"`);
-    expect(messageMenuActions({ ...bot, body: '  ' })).toEqual([]);
-  });
-
-  it('adds navigation only for activities with a destination', () => {
-    expect(messageMenuActions(bot, { label: 'Open memory', onOpen: () => {} })[0]).toEqual({
-      key: 'open',
-      label: 'Open memory',
-    });
-    expect(messageMenuActions(bot, {})).toEqual(messageMenuActions(bot));
-  });
-
-  it('shows complete scrollable activity text without reactions and waits for dismissal to navigate', () => {
-    const onOpen = vi.fn();
-    const onClose = vi.fn();
-    const full = 'Ada updated memory: ' + 'A long memory description. '.repeat(100);
-    const html = renderToStaticMarkup(
-      <MessageActions
-        target={{
-          message: { ...bot, body: full },
-          anchor,
-          group,
-          activity: { label: t.activityRow.openMemory, onOpen },
-        }}
-        onClose={onClose}
-        onReact={() => {}}
-        onCopy={() => {}}
-        onShareText={() => {}}
-      />,
-    );
-    expect(html).toContain(full);
-    expect(html).toContain('data-native="ScrollView"');
-    expect(html).not.toContain(`data-accessibilitylabel="${t.reactions}"`);
-    expect(onOpen).not.toHaveBeenCalled();
-    native.presses.get(t.activityRow.openMemory)!();
-    expect(onClose).toHaveBeenCalledOnce();
-    expect(onOpen).not.toHaveBeenCalled();
+    expect(messageMenuActions(message).map((action) => action.label)).toEqual([
+      t.shareFile('photo-1.jpg'),
+      t.shareFile('Q3.pdf'),
+    ]);
+    native.presses.get(t.shareFile('Q3.pdf'))!();
+    expect(shared).toEqual([]);
     native.dismiss();
-    expect(onOpen).toHaveBeenCalledOnce();
-  });
-
-  it('heads the actions with the message time, marking today', () => {
-    const now = new Date('2026-10-14T09:00:00.000Z');
-    expect(menuTime(bot.at, now).startsWith(`${t.today} `)).toBe(true);
-    expect(menuTime('2026-10-13T08:00:00.000Z', now).startsWith(t.yesterday)).toBe(true);
-  });
-
-  it('opens the share sheet on iOS only once the menu has gone', () => {
-    const ran: string[] = [];
-    const ios = dismissQueue('ios');
-    ios.after(() => ran.push('ios'));
-    expect(ran).toEqual([]);
-    ios.flush();
-    ios.flush();
-    expect(ran).toEqual(['ios']);
-    dismissQueue('android').after(() => ran.push('android'));
-    expect(ran).toEqual(['ios', 'android']);
-  });
-
-  it('shares the whole text through the system share sheet', async () => {
-    shareText('Line one\n\nLine two');
-    await new Promise((resolve) => setTimeout(resolve, 0));
-    expect(native.shared).toEqual(['Line one\n\nLine two']);
-  });
-});
-
-describe('outgoing delivery presentation through Conversation', () => {
-  let root: Root | undefined;
-  let stop: (() => void) | undefined;
-  afterEach(() => {
-    if (root) act(() => root!.unmount());
-    root = undefined;
-    stop?.();
-    stop = undefined;
-    vi.useRealTimers();
-    native.appState = 'active';
-    native.appStateListeners.clear();
-  });
-
-  async function open() {
-    const host = new FakeHost();
-    host.channel('quiet-dm');
-    let settle: (fail?: boolean) => void = () => {};
-    host.methods.set(
-      'channelSend',
-      (args) =>
-        new Promise((resolve, reject) => {
-          settle = (fail = false) => {
-            if (fail) reject(new Error('offline'));
-            else {
-              const channel = host.channel('quiet-dm');
-              channel.append({ id: String(args['messageId']), body: String(args['body']) });
-              resolve({ message: channel.messages.at(-1) });
-            }
-          };
-        }),
-    );
-    const client = createHostClient({
-      routes: ['https://studio.tailnet-example.ts.net'],
-      credential: host.credential,
-      carrier: host.carrier,
-      timeoutMs: 60_000,
-    });
-    client.start();
-    const target = createConversation({
-      host: client,
-      channelId: 'quiet-dm',
-      messageId: () => 'quiet-message',
-    });
-    target.start();
-    stop = () => {
-      target.stop();
-      client.stop();
-    };
-    await vi.waitFor(() => expect(target.getSnapshot().status).toBe('live'));
-    const container = document.createElement('div');
-    function Messages() {
-      const snapshot = useSyncExternalStore(target.subscribe, target.getSnapshot);
-      return snapshot.messages.map((message) => (
-        <MessageBubble key={message.id} message={message} onRetry={target.retry} />
-      ));
-    }
-    root = createRoot(container);
-    act(() => root!.render(<Messages />));
-    vi.useFakeTimers({ toFake: ['Date', 'setTimeout', 'clearTimeout'] });
-    vi.setSystemTime(10_000);
-    const flush = () =>
-      act(async () => {
-        for (let n = 0; n < 30; n++) await Promise.resolve();
-      });
-    const send = async () => {
-      act(() => {
-        target.send('A quiet message');
-      });
-      await flush();
-    };
-    const surface = () =>
-      Array.from(container.querySelectorAll<HTMLElement>('[data-native="View"]')).findLast(
-        (node) => node.textContent === 'A quiet message',
-      )!;
-    return {
-      container,
-      target,
-      host,
-      send,
-      surface,
-      flush,
-      settle: async (fail?: boolean) => {
-        await act(async () => settle(fail));
-        await flush();
-      },
-      remount: () => {
-        act(() => root!.unmount());
-        root = createRoot(container);
-        act(() => root!.render(<Messages />));
-      },
-    };
-  }
-
-  it('keeps a send normal for three seconds, then shows feedback beside that pending bubble', async () => {
-    const view = await open();
-    await view.send();
-    expect(view.container.textContent).not.toContain(t.sending);
-    expect(view.surface().style.opacity).not.toBe('0.7');
-    expect(view.container.textContent).not.toContain('…');
-    act(() => vi.advanceTimersByTime(2_999));
-    expect(view.surface().style.opacity).not.toBe('0.7');
-    expect(view.container.textContent).not.toContain('…');
-    act(() => vi.advanceTimersByTime(1));
-    expect(view.surface().style.opacity).not.toBe('0.7');
-    expect(view.container.textContent).toContain('…');
+    expect(shared).toEqual(['f']);
+    const audio = { ...file, key: 'v', kind: 'audio' as const, name: 'voice.mp3' };
     expect(
-      view.container
-        .querySelector('[data-accessibilitystate]')
-        ?.getAttribute('data-accessibilitystate'),
-    ).toBe('{"busy":true}');
-    const bubble = view.surface();
-    await view.settle();
-    expect(view.surface()).toBe(bubble);
-    expect(view.container.querySelector('[data-accessibilityvalue]')).toBeNull();
-    expect(view.container.querySelector('[data-accessibilitystate]')).toBeNull();
-    expect(view.surface().style.opacity).not.toBe('0.7');
-    expect(view.container.textContent).not.toContain('…');
-    expect(view.host.channel('quiet-dm').messages).toHaveLength(1);
-    expect(view.target.getSnapshot().messages).toHaveLength(1);
+      messageMenuActions(
+        human({ author: 'bot', body: 'Hi', voice: { state: 'ready', audio } }),
+      ).map((action) => action.label),
+    ).toContain(t.shareFile('voice.mp3'));
+    expect(
+      messageMenuActions(
+        human({ author: 'bot', body: '', attachments: [{ ...file, source: undefined } as never] }),
+      ),
+    ).toEqual([]);
   });
 
-  it('never shows feedback for a fast committed send when its old deadline passes', async () => {
-    const view = await open();
-    await view.send();
-    act(() => vi.advanceTimersByTime(2_900));
-    await view.settle();
-    expect(view.surface().style.opacity).not.toBe('0.7');
-    expect(view.container.textContent).not.toContain('…');
-    act(() => vi.advanceTimersByTime(3_100));
-    expect(view.surface().style.opacity).not.toBe('0.7');
-    expect(view.container.textContent).not.toContain('…');
-    expect(view.container.textContent).not.toContain(t.sending);
-  });
-
-  it.each([100, 3_200])(
-    'retains failure and restarts feedback when retrying after %i ms',
-    async (delay) => {
-      const view = await open();
-      await view.send();
-      act(() => vi.advanceTimersByTime(delay));
-      const originalAt = view.target.getSnapshot().messages[0]!.at;
-      await view.settle(true);
-      expect(view.container.textContent).toContain('!');
-      expect(view.surface().style.opacity).not.toBe('0.7');
-      expect(view.container.textContent).not.toContain('…');
-      const retry = Array.from(
-        view.container.querySelectorAll<HTMLElement>('[data-accessibilityrole="button"]'),
-      ).find((element) => element.dataset.accessibilitylabel?.includes(t.retrySend));
-      expect(retry).toBeDefined();
-      act(() => retry!.click());
-      await view.flush();
-      expect(view.surface().style.opacity).not.toBe('0.7');
-      expect(view.container.textContent).not.toContain('…');
-      expect(view.container.textContent).not.toContain(t.notSent);
-      act(() => vi.advanceTimersByTime(2_999));
-      expect(view.surface().style.opacity).not.toBe('0.7');
-      expect(view.container.textContent).not.toContain('…');
-      act(() => vi.advanceTimersByTime(1));
-      expect(view.surface().style.opacity).not.toBe('0.7');
-      expect(view.container.textContent).toContain('…');
-      await view.settle();
-      expect(view.surface().style.opacity).not.toBe('0.7');
-      expect(view.container.textContent).not.toContain('…');
-      expect(view.host.channel('quiet-dm').messages).toHaveLength(1);
-      expect(view.target.getSnapshot().messages).toHaveLength(1);
-      expect(
-        view.host.calls
-          .filter((call) => call.method === 'channelSend')
-          .map((call) => call.args['messageId']),
-      ).toEqual(['quiet-message', 'quiet-message']);
-      expect(originalAt).toBe(new Date(10_000).toISOString());
-    },
-  );
-
-  it('keeps elapsed attempt time when the bubble is virtualized and remounted', async () => {
-    const view = await open();
-    await view.send();
-    act(() => vi.advanceTimersByTime(2_000));
-    view.remount();
-    expect(view.surface().style.opacity).not.toBe('0.7');
-    expect(view.container.textContent).not.toContain('…');
-    act(() => vi.advanceTimersByTime(1_000));
-    expect(view.surface().style.opacity).not.toBe('0.7');
-    expect(view.container.textContent).toContain('…');
-    view.remount();
-    expect(view.surface().style.opacity).not.toBe('0.7');
-    expect(view.container.textContent).toContain('…');
-  });
-
-  it('rechecks a pending attempt on foreground return even when its timer was suspended', async () => {
-    const view = await open();
-    await view.send();
-    act(() => {
-      native.appState = 'background';
-      for (const listener of native.appStateListeners) listener('background');
-    });
-    vi.setSystemTime(20_000);
-    act(() => {
-      native.appState = 'active';
-      for (const listener of native.appStateListeners) listener('active');
-    });
-    expect(view.surface().style.opacity).not.toBe('0.7');
-    expect(view.container.textContent).toContain('…');
-    await view.settle();
-    act(() => {
-      for (const listener of native.appStateListeners) listener('active');
-      vi.advanceTimersByTime(3_000);
-    });
-    expect(view.surface().style.opacity).not.toBe('0.7');
-    expect(view.container.textContent).not.toContain('…');
+  it('keeps two images side by side in one album', () => {
+    const container = render(human({ body: '', attachments: [image(1), image(2)] }));
+    expect(byTest(container, 'message-album')).toHaveLength(1);
+    expect(byTest(container, 'message-album-tile')).toHaveLength(2);
+    expect(container.textContent).not.toContain('+');
   });
 });
 
-describe('replies', () => {
-  it('quotes the replied message above the body, or says it is gone', () => {
-    const quoted = renderToStaticMarkup(
-      <MessageBubble
-        message={human({
-          body: 'this one',
-          replyTo: 'bot-1',
-          replyPreview: { author: { kind: 'bot', slug: 'ada' }, body: 'Pick a file' },
-        })}
-        botName={(id) => (id === 'ada' ? 'Ada' : id)}
-      />,
-    );
-    expect(quoted.indexOf('Ada')).toBeGreaterThan(-1);
-    expect(quoted.indexOf('Pick a file')).toBeLessThan(quoted.indexOf('this one'));
-    const gone = renderToStaticMarkup(
-      <MessageBubble message={human({ replyTo: 'bot-1', replyPreview: null })} />,
-    );
-    expect(gone).toContain(t.reply.unavailable);
-    expect(renderToStaticMarkup(<MessageBubble message={human({})} />)).not.toContain(
-      t.reply.unavailable,
-    );
+it('keeps the displayed image mounted when reply becomes unavailable and recovers', () => {
+  native.os = 'android';
+  const message = human({
+    author: 'bot',
+    body: 'image',
+    attachments: [
+      {
+        key: 'photo',
+        name: 'photo.png',
+        kind: 'image',
+        local: false,
+        source: { uri: 'https://example.test/photo.png', headers: {} },
+      },
+    ],
   });
-
-  it('offers a swipe reply only on committed Human and Bot messages', () => {
-    expect(replyable(human({}))).toBe(true);
-    expect(replyable({ ...human({}), author: 'bot', bot: 'ada' })).toBe(true);
-    expect(replyable(human({ delivery: 'pending' }))).toBe(false);
-    expect(replyable(human({ delivery: 'failed' }))).toBe(false);
-    expect(replyable({ ...human({}), author: 'system' })).toBe(false);
-    expect(replyable(human({ welcome: true }))).toBe(false);
-  });
+  const container = document.createElement('div');
+  const root = createRoot(container);
+  const reply = vi.fn();
+  try {
+    act(() => root.render(<MessageBubble message={message} onReply={reply} />));
+    const image = container.querySelector('[data-native="Image"]');
+    expect(image).not.toBeNull();
+    act(() => root.render(<MessageBubble message={message} />));
+    expect(container.querySelector('[data-native="Image"]')).toBe(image);
+    expect(container.querySelector('[data-nativeid="horizontal-swipe-owner"]')).toBeNull();
+    act(() => root.render(<MessageBubble message={message} onReply={reply} />));
+    expect(container.querySelector('[data-native="Image"]')).toBe(image);
+    expect(container.querySelector('[data-nativeid="horizontal-swipe-owner"]')).not.toBeNull();
+  } finally {
+    act(() => root.unmount());
+  }
 });

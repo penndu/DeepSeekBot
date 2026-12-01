@@ -5,6 +5,7 @@ import { act, createElement, useLayoutEffect, type ReactNode } from 'react';
 import { createRoot } from 'react-dom/client';
 import { expect, it, vi } from 'vitest';
 
+vi.mock('../src/ui/primitives/resource-image', () => ({ ResourceImage: () => null }));
 vi.mock('expo-status-bar', () => ({ StatusBar: () => null }));
 vi.mock('react-native-keyboard-controller', async () => import('./keyboard-controller-shim'));
 vi.mock('react-native', () => import('./react-native-shim'));
@@ -39,9 +40,9 @@ vi.mock('../src/ui/bot-avatar', () => ({
 }));
 
 import { secure, remotes } from './host-session-fixture';
-import { FakeHost } from './fake-host';
+import { FakeHost } from '../../../packages/host-client/test/fake-host.js';
 import { t } from '../src/ui/strings';
-import { createHostLooks } from '../src/host/host-look';
+import { createHostLooks } from '@botharness/host-client/host-look';
 import wire from './fixtures/inbox-wire.json';
 vi.mock('expo-symbols', () => ({
   SymbolView: ({ name, tintColor }: { name: { android: string }; tintColor: string }) =>
@@ -51,9 +52,6 @@ const push = vi.fn();
 const looks = createHostLooks({ read: async () => undefined, write() {} });
 vi.mock('../src/host/native-host-look', () => ({ hostLooks: looks }));
 vi.mock('../src/cloud/native', () => ({ useCloudSnapshot: () => ({ ready: true, rows: [] }) }));
-vi.mock('../src/ui/shell/host-drawer', () => ({
-  HostDrawerEdge: ({ children }: { children: ReactNode }) => children,
-}));
 Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
 const question = wire.rpc['humanAttention.actionQuestion'].result.value.items[0]!;
 const approval = wire.rpc['humanAttention.action'].result.value.items[0]!;

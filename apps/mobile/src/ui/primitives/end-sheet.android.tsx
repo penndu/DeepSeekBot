@@ -6,6 +6,7 @@ import { holdBack } from '../shell/back-owner';
 import { useDesignTheme } from '../design/theme';
 import { materialDrawer } from '../design/tokens';
 import type { EndSheetProps } from './end-sheet';
+import { SystemSheet } from './system-sheet';
 
 const NativeEndSheet = requireNativeView<
   ViewProps & {
@@ -33,7 +34,8 @@ export function EndSheet({
 }: EndSheetProps) {
   const theme = useDesignTheme();
   const { width } = useWindowDimensions();
-  const sheetColor = processColor(theme.overlay.fill);
+  const container = theme.color.sheet;
+  const sheetColor = processColor(container);
   const scrimColor = processColor(theme.scrim);
   if (typeof sheetColor !== 'number' || typeof scrimColor !== 'number')
     throw new Error('EndSheet requires a resolved surface colour');
@@ -71,10 +73,10 @@ export function EndSheet({
           top: 0,
           bottom: 0,
           width: panelWidth,
-          backgroundColor: theme.overlay.fill,
+          backgroundColor: container,
         }}
       >
-        {panel}
+        <SystemSheet value>{panel}</SystemSheet>
       </View>
     </NativeEndSheet>
   );

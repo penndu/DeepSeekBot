@@ -41,6 +41,47 @@ export class LocalDesktopMissingError extends Error {
   }
 }
 
+export class CurrentDesktopError extends Error {
+  constructor(
+    readonly setupCode: 'linux-desktop-required' | 'x11-session-required' | 'desktop-unreachable',
+    message: string,
+  ) {
+    super(message);
+  }
+}
+
+export function currentDesktopDisplay(
+  platform: string = process.platform,
+  source: NodeJS.ProcessEnv = process.env,
+): string {
+  if (platform !== 'linux')
+    throw new CurrentDesktopError(
+      'linux-desktop-required',
+      'The current desktop target requires Linux.',
+    );
+  if (source['XDG_SESSION_TYPE'] === 'wayland' || source['WAYLAND_DISPLAY'])
+    throw new CurrentDesktopError(
+      'x11-session-required',
+      'Sign in to an X11 desktop session and start the Host from that session.',
+    );
+  const display = source['DISPLAY'];
+  if (source['XDG_SESSION_TYPE'] !== 'x11' || !display || !/^:[0-9]+(?:\.[0-9]+)?$/u.test(display))
+    throw new CurrentDesktopError(
+      'desktop-unreachable',
+      'Start the Host from a terminal in your current Linux X11 desktop and check again.',
+    );
+  return display;
+}
+
+export async function openCurrentDesktop(): Promise<LocalDisplay> {
+  return {
+    display: currentDesktopDisplay(),
+    env: {},
+    managed: false,
+    alive: () => true,
+    stop: async () => undefined,
+  };
+}
 async function executable(path: string): Promise<boolean> {
   try {
     await access(path, constants.X_OK);
@@ -182,8 +223,10 @@ async function attachToDisplay(options: {
     if ((source['DBUS_SESSION_BUS_ADDRESS'] ?? '') === '' && dbus !== undefined) {
       const bus = own(
         spawn(dbus, ['--session', '--nofork', '--nopidfile', '--print-address=1'], {
+          windowsHide: true,
           stdio: ['ignore', 'pipe', 'pipe'],
           env: { PATH: source['PATH'] ?? '', HOME: source['HOME'] ?? '', DISPLAY: display },
+          shell: false,
         }),
       );
       children.push(bus);
@@ -193,7 +236,12 @@ async function attachToDisplay(options: {
       });
     }
     const manager = own(
-      spawn(wm, [], { stdio: 'ignore', env: { ...source, DISPLAY: display, ...env } }),
+      spawn(wm, [], {
+        windowsHide: true,
+        stdio: 'ignore',
+        env: { ...source, DISPLAY: display, ...env },
+        shell: false,
+      }),
     );
     const running = !(await exitsWithin(manager, LOCAL_WINDOW_MANAGER_SETTLE_MS));
     if (running) children.push(manager);
@@ -265,7 +313,9 @@ export async function ensureLocalDisplay(options: {
   try {
     const server = own(
       spawn(xvfb, ['-displayfd', '3', '-screen', '0', LOCAL_DISPLAY_SCREEN, '-nolisten', 'tcp'], {
+        windowsHide: true,
         stdio: ['ignore', 'ignore', 'pipe', 'pipe'],
+        shell: false,
       }),
     );
     children.push(server);
@@ -274,8 +324,10 @@ export async function ensureLocalDisplay(options: {
     if (dbus !== undefined) {
       const bus = own(
         spawn(dbus, ['--session', '--nofork', '--nopidfile', '--print-address=1'], {
+          windowsHide: true,
           stdio: ['ignore', 'pipe', 'pipe'],
           env: { PATH: path ?? '', HOME: source['HOME'] ?? '', DISPLAY: display },
+          shell: false,
         }),
       );
       children.push(bus);
@@ -286,8 +338,10 @@ export async function ensureLocalDisplay(options: {
     }
     const manager = own(
       spawn(wm, [], {
+        windowsHide: true,
         stdio: 'ignore',
         env: { ...source, DISPLAY: display, ...env },
+        shell: false,
       }),
     );
     children.push(manager);

@@ -6,7 +6,7 @@ import {
   BotCreationFailure,
   createBotCreationController,
   type BotCreationOperation,
-} from '../src/host/bot-creation';
+} from '@botharness/host-client/bot-creation';
 
 const fixture = vi.hoisted(() => ({
   routeReady: true,
@@ -89,7 +89,7 @@ vi.mock('../src/host/host-session', () => ({
   useHostAvailability: () => fixture.hosts.map(({ hostId }) => ({ hostId, status: 'checking' })),
 }));
 vi.mock('../src/host/native-host-look', () => ({ hostLooks: { look: () => ({}) } }));
-vi.mock('../src/ui/design/host-look', () => ({
+vi.mock('@botharness/host-client/ui/design/host-look', () => ({
   shownHostName: (_look: unknown, name: string) => name,
 }));
 vi.mock('../src/ui/primitives/text', () => ({
@@ -98,6 +98,9 @@ vi.mock('../src/ui/primitives/text', () => ({
 vi.mock('../src/ui/primitives/creation-field', () => ({
   CreationField: ({ value, accessibilityLabel }: { value: string; accessibilityLabel: string }) =>
     createElement('input', { value, 'aria-label': accessibilityLabel, readOnly: true }),
+}));
+vi.mock('../src/ui/primitives/card-field', async () => ({
+  CardField: (await import('../src/ui/primitives/creation-field')).CreationField,
 }));
 vi.mock('../src/ui/primitives/creation-button', () => ({
   Button: ({ label, onPress, disabled }: { label: string; onPress(): void; disabled?: boolean }) =>
@@ -147,19 +150,22 @@ vi.mock('../src/ui/shell/navigation-action', () => ({ NavigationAction: () => nu
 vi.mock('../src/ui/shell/creation-avatar', () => ({
   CreationAvatar: ({
     onChange,
+    children,
   }: {
     onChange(avatar: { kind: 'generated'; seed: string } | { kind: 'photo'; image: string }): void;
+    children?: ReactNode;
   }) =>
     createElement(
       'div',
       null,
+      children,
       createElement(
         'button',
         {
-          'data-testid': 'create-bot-avatar-shuffle',
+          'data-testid': 'create-bot-avatar-pixel',
           onClick: () => onChange({ kind: 'generated', seed: 'seed-1' }),
         },
-        'shuffle',
+        'pixel',
       ),
       createElement(
         'button',

@@ -1,15 +1,18 @@
 import { Stack, useFocusEffect, useRouter } from 'expo-router';
-import { useCallback, useEffect, useState } from 'react';
-import { Linking, Platform, Pressable, ScrollView, View } from 'react-native';
+import { useCallback, useEffect, useState, useSyncExternalStore } from 'react';
+import { Linking, Platform, ScrollView, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
+import { Pressable } from '../primitives/press';
 import {
   fallbackCallAudioRoute,
   type CallAudioOutputId,
   type CallMicrophoneId,
 } from '../../host/call-audio-route';
+import { openCallOverlaySettings } from '../../host/call-notice';
 import { useHostSession, useHostSnapshot } from '../../host/host-session';
 import { callAudioPreference } from '../../host/native-call-audio-route';
+import { useAppActive } from '../app-active';
 import { BotAvatar } from '../bot-avatar';
 import { radius, space } from '../design/tokens';
 import { useDesignTheme } from '../design/theme';
@@ -18,18 +21,15 @@ import { SystemSymbol } from '../primitives/system-symbol';
 import { Text } from '../primitives/text';
 import { useStrings } from '../strings';
 import { CallAudioMenu } from './call-audio-menu';
+import { CallControl, type CallControlProps } from './call-control';
 import { CallCameraPreview } from './call-camera-preview';
 import { callAudioDeviceName } from './call-audio-symbol';
 import { callScreenModel, formatCallDuration, microphoneRecovery } from './call-model';
 import { callSessions, sameCall } from './call-session';
 import { useCallSession } from './call-session-host';
+import { CallVoiceVolumeSheet } from './call-voice-volume-sheet';
 
 const symbols = {
-  mic: { ios: 'mic.fill', android: 'mic' },
-  micOff: { ios: 'mic.slash.fill', android: 'mic_off' },
-  hangUp: { ios: 'phone.down.fill', android: 'call_end' },
-  camera: { ios: 'video.fill', android: 'videocam' },
-  cameraOff: { ios: 'video.slash.fill', android: 'videocam_off' },
   flip: { ios: 'arrow.triangle.2.circlepath.camera', android: 'flip_camera_ios' },
   minimize: {
     ios: 'arrow.down.right.and.arrow.up.left',
@@ -59,6 +59,11 @@ export function CallScreen({
   const key = session?.key;
   const [now, setNow] = useState(Date.now());
   const [audioFailed, setAudioFailed] = useState(false);
+  const [volumeOpen, setVolumeOpen] = useState(false);
+  const voiceVolume = useSyncExternalStore(
+    callAudioPreference.subscribe,
+    () => callAudioPreference.getSnapshot().audio.voiceVolume,
+  );
 
   useFocusEffect(
     useCallback(() => {
@@ -71,7 +76,8 @@ export function CallScreen({
   );
 
   const state = session?.state ?? { status: 'idle' as const };
-  const ticking = state.status === 'live';
+  const appActive = useAppActive();
+  const ticking = state.status === 'live' && appActive;
   useFocusEffect(
     useCallback(() => {
       if (!ticking) return;
@@ -92,6 +98,7 @@ export function CallScreen({
   const microphone = session?.microphone;
   const model = callScreenModel(t, state, {
     interrupted: session?.interrupted === true,
+    now,
   });
   const recovery = microphoneRecovery(t, microphone);
   const camera = session?.camera;
@@ -159,39 +166,15 @@ export function CallScreen({
     alignItems: 'center' as const,
     gap: space.x3,
   };
-  const roundButton = (input: {
-    label: string;
-    testID: string;
-    symbol: (typeof symbols)[keyof typeof symbols];
-    fill: string;
-    ink: string;
-    onPress(): void;
-    selected?: boolean;
-    disabled?: boolean;
-  }) => (
-    <View style={controlColumn}>
-      <Pressable
-        testID={input.testID}
-        accessibilityRole="button"
-        accessibilityLabel={input.label}
-        accessibilityState={{
-          selected: input.selected === true,
-          disabled: input.disabled === true,
-        }}
-        disabled={input.disabled}
-        onPress={input.onPress}
-        style={({ pressed }) => ({
-          width: round,
-          height: round,
-          borderRadius: radius.round,
-          alignItems: 'center',
-          justifyContent: 'center',
-          backgroundColor: input.fill,
-          opacity: input.disabled === true ? 0.4 : pressed ? 0.7 : 1,
-        })}
-      >
-        <SystemSymbol name={input.symbol} size={theme.type.title.line} color={input.ink} />
-      </Pressable>
+  const roundButton = (input: Omit<CallControlProps, 'size'>) => (
+    <View
+      style={
+        input.kind === 'hang-up' && Platform.OS === 'android'
+          ? { ...controlColumn, flexBasis: '100%', marginTop: space.x4 }
+          : controlColumn
+      }
+    >
+      <CallControl {...input} size={round} />
       <Text variant="meta" tone="muted" style={{ width: '100%', textAlign: 'center' }}>
         {input.label}
       </Text>
@@ -241,7 +224,8 @@ export function CallScreen({
           </Pressable>
         )}
         <ScrollView
-          style={{ flexShrink: 1 }}
+          testID="call-details"
+          style={{ flexShrink: 1, marginBottom: space.x4 }}
           contentContainerStyle={{ alignItems: 'center', gap: space.x4 }}
         >
           {cameraOn && ended === undefined ? (
@@ -352,6 +336,46 @@ export function CallScreen({
               </Text>
             </View>
           )}
+          {session?.notifications === false && state.status === 'live' ? (
+            <View testID="call-notifications-off" style={{ marginTop: space.x4, gap: space.x3 }}>
+              <Text variant="meta" tone="subtle" style={{ textAlign: 'center' }}>
+                {t.call.notificationsOff}
+              </Text>
+              <Button
+                testID="call-notifications-settings"
+                label={t.call.openSettings}
+                onPress={() => void Linking.openSettings()}
+              />
+            </View>
+          ) : null}
+          {session?.overlay === false &&
+          session.overlayDismissed !== true &&
+          state.status === 'live' ? (
+            <View testID="call-overlay-off" style={{ marginTop: space.x4, gap: space.x3 }}>
+              <Text variant="meta" tone="subtle" style={{ textAlign: 'center' }}>
+                {t.call.overlayOff}
+              </Text>
+              <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: space.x3 }}>
+                <View style={{ flexGrow: 1 }}>
+                  <Button
+                    testID="call-overlay-not-now"
+                    label={t.call.overlayNotNow}
+                    onPress={() => {
+                      if (key !== undefined) callSessions.publish(key, { overlayDismissed: true });
+                    }}
+                  />
+                </View>
+                <View style={{ flexGrow: 1 }}>
+                  <Button
+                    testID="call-overlay-turn-on"
+                    label={t.call.overlayTurnOn}
+                    tone="primary"
+                    onPress={() => void openCallOverlaySettings()}
+                  />
+                </View>
+              </View>
+            </View>
+          ) : null}
           {report === undefined ? null : (
             <Text testID="call-test-report" variant="meta" tone="subtle" selectable>
               {report}
@@ -391,28 +415,22 @@ export function CallScreen({
         ) : (
           <ScrollView
             testID="call-controls"
-            style={{ flexGrow: 0, flexShrink: 1 }}
+            style={{ flexGrow: 0, flexShrink: 0 }}
             contentContainerStyle={{ flexDirection: 'row', flexWrap: 'wrap', gap: space.x3 }}
           >
             {roundButton({
+              kind: 'mute',
               label: model.muted ? t.call.unmute : t.call.mute,
-              testID: 'call-mute',
-              symbol: model.muted ? symbols.micOff : symbols.mic,
-              fill: model.muted ? theme.color.fg : theme.color.surface,
-              ink: model.muted ? theme.color.base : theme.color.fg,
-              selected: model.muted,
+              active: model.muted,
               disabled: !model.live,
               onPress: () => control()?.mute(!model.muted),
             })}
             {session?.cameraSupported !== true
               ? null
               : roundButton({
+                  kind: 'camera',
                   label: t.call.camera,
-                  testID: 'call-camera',
-                  symbol: cameraOn ? symbols.camera : symbols.cameraOff,
-                  fill: cameraOn ? theme.color.fg : theme.color.surface,
-                  ink: cameraOn ? theme.color.base : theme.color.fg,
-                  selected: cameraOn,
+                  active: cameraOn,
                   disabled: !model.live || camera?.starting === true,
                   onPress: () => control()?.camera(!cameraOn),
                 })}
@@ -422,7 +440,7 @@ export function CallScreen({
                 <CallAudioMenu
                   route={shownRoute}
                   size={round}
-                  fill={theme.color.surface}
+                  fill={Platform.OS === 'android' ? theme.tone.field.fill : theme.color.surface}
                   ink={theme.color.fg}
                   disabled={!model.live}
                   onOutput={(output) => chooseAudio(output, shownRoute.microphone)}
@@ -439,6 +457,9 @@ export function CallScreen({
                         },
                       }
                     : {})}
+                  {...(control()?.volume
+                    ? { voiceVolume, onVoiceVolume: () => setVolumeOpen(true) }
+                    : {})}
                 />
                 <Text variant="meta" tone="muted" style={{ width: '100%', textAlign: 'center' }}>
                   {callAudioDeviceName(
@@ -448,17 +469,19 @@ export function CallScreen({
                 </Text>
               </View>
             )}
-            {roundButton({
-              label: t.call.hangUp,
-              testID: 'call-hang-up',
-              symbol: symbols.hangUp,
-              fill: theme.color.danger,
-              ink: theme.color.onDanger,
-              onPress: close,
-            })}
+            {roundButton({ kind: 'hang-up', label: t.call.hangUp, onPress: close })}
           </ScrollView>
         )}
       </View>
+      <CallVoiceVolumeSheet
+        visible={volumeOpen && model.live}
+        value={voiceVolume}
+        onChange={(level) => {
+          callAudioPreference.setVoiceVolume(level);
+          control()?.volume?.(callAudioPreference.getSnapshot().audio.voiceVolume);
+        }}
+        onClose={() => setVolumeOpen(false)}
+      />
     </>
   );
 }

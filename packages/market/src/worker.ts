@@ -1,11 +1,16 @@
 import {
+  isMarketplaceAvatarRanking,
+  MAX_MARKETPLACE_AVATAR_QUERY,
+  MAX_MARKETPLACE_AVATAR_TAG_FILTER,
+} from '../../host-protocol/src/marketplace-avatar.js';
+import {
   createCatalog,
   MAX_QUERY_LENGTH,
   type BrowseSort,
   type Catalog,
   type SubmissionRefusal,
 } from './catalog.js';
-import type { D1Database } from './d1.js';
+import { limitD1Requests, type D1Database } from './d1.js';
 import { createCrawler } from './crawl.js';
 import { createGitHubClient, parseRepositoryUrl, type GitHubClient } from './github.js';
 import {
@@ -37,7 +42,13 @@ import {
   type Digests,
   type DigestWriter,
 } from './digest.js';
-import { createRankings, isRankingSection, type Rankings } from './rankings.js';
+import {
+  createRankings,
+  isRankingSection,
+  snapshotAvatarRankings,
+  snapshotSkillRankings,
+  type Rankings,
+} from './rankings.js';
 import { createReceipts, isMarketplaceHostId, type Receipts } from './receipts.js';
 import { MAX_UPLOAD_FILE_BYTES } from './upload-files.js';
 import {
@@ -47,6 +58,18 @@ import {
   type UploadResult,
   type Uploads,
 } from './uploads.js';
+import {
+  AVATAR_APPLY_ROUTE,
+  AVATAR_RANKING_ROUTE,
+  AVATAR_ROUTE,
+  AVATAR_TAGS_PATH,
+  createMarketAvatars,
+  readAvatarPublishBody,
+} from './avatars.js';
+import { logLine, logWorker } from './worker-log.js';
+import { createSkillUploads } from './skill-uploads.js';
+import { handleSkillRoute, isPublicSkillRead, isSkillRoute } from './skill-routes.js';
+import { createMarketSkills, SKILL_LIST_PATH, type MarketSkills } from './skills.js';
 
 export interface MarketEnv {
   MARKET_DB: D1Database;
@@ -71,6 +94,9 @@ export interface MarketHandlerDeps {
   rankings?: Rankings | undefined;
   digests?: Digests | undefined;
   uploads?: { store: Uploads; verifier: AccessTokenVerifier } | undefined;
+  avatars?: ReturnType<typeof createMarketAvatars> | undefined;
+  skills?: MarketSkills | undefined;
+  skillUploads?: ReturnType<typeof createSkillUploads> | undefined;
 }
 
 export interface MarketOptions {
@@ -90,10 +116,10 @@ const refusalStatus: Record<SubmissionRefusal, number> = {
   'upstream-unavailable': 502,
 };
 
-function json(status: number, body: unknown): Response {
+function json(status: number, body: unknown, headers: Record<string, string> = {}): Response {
   return new Response(JSON.stringify(body), {
     status,
-    headers: { 'content-type': 'application/json; charset=utf-8' },
+    headers: { 'content-type': 'application/json; charset=utf-8', ...headers },
   });
 }
 
@@ -120,9 +146,12 @@ async function readBody(request: Request): Promise<Record<string, unknown> | und
 }
 
 function blocklistTarget(body: Record<string, unknown>): BlocklistTarget | undefined {
-  const { id, url } = body;
-  if (typeof id === 'string' && id.length > 0 && url === undefined) return { id };
-  if (typeof url === 'string' && url.length > 0 && id === undefined) return { url };
+  const { id, url, kind = 'bot' } = body;
+  if (kind !== 'bot' && kind !== 'avatar') return undefined;
+  if (typeof id === 'string' && id.length > 0 && url === undefined)
+    return kind === 'bot' ? { kind: 'bot', id } : { kind: 'avatar', id };
+  if (kind === 'bot' && typeof url === 'string' && url.length > 0 && id === undefined)
+    return { kind, url };
   return undefined;
 }
 
@@ -165,6 +194,117 @@ export function createMarketHandler(
 
   const route = async (request: Request): Promise<Response> => {
     const url = new URL(request.url);
+    if (isSkillRoute(url.pathname))
+      return handleSkillRoute(request, {
+        skills: deps.skills,
+        uploads: deps.skillUploads,
+        account: async (incoming) => {
+          const token = bearer(incoming);
+          return token === undefined
+            ? undefined
+            : (await deps.uploads?.verifier.verify(token))?.account;
+        },
+        protection,
+        admin: async (incoming) => {
+          const given = /^Bearer (.+)$/u.exec(incoming.headers.get('authorization') ?? '')?.[1];
+          return (
+            deps.adminToken !== undefined &&
+            given !== undefined &&
+            (await sameSecret(given, deps.adminToken))
+          );
+        },
+      });
+    const appliedAvatarId = AVATAR_APPLY_ROUTE.exec(url.pathname)?.[1];
+    if (appliedAvatarId !== undefined) {
+      if (request.method !== 'POST') return failure(405, 'method-not-allowed');
+      if (deps.avatars === undefined || protection === undefined)
+        return failure(503, 'avatars-unavailable');
+      const botHash = (await readBody(request))?.['botHash'];
+      if (typeof botHash !== 'string' || !/^[0-9a-f]{64}$/u.test(botHash))
+        return failure(400, 'invalid-receipt');
+      if (!(await protection.allow(await protection.source(request), 'install')))
+        return failure(429, 'rate-limited', { 'retry-after': '3600' });
+      const receipt = await deps.avatars.recordApply(appliedAvatarId, botHash);
+      return receipt === undefined ? failure(404, 'avatar-not-found') : json(202, receipt);
+    }
+    if (url.pathname === AVATAR_TAGS_PATH) {
+      if (request.method !== 'GET') return failure(405, 'method-not-allowed');
+      if (deps.avatars === undefined) return failure(503, 'avatars-unavailable');
+      return json(200, { tags: await deps.avatars.tags() });
+    }
+    const avatarRanking = AVATAR_RANKING_ROUTE.exec(url.pathname)?.[1];
+    if (
+      avatarRanking !== undefined ||
+      (url.pathname === '/v1/avatars' && request.method === 'GET')
+    ) {
+      if (request.method !== 'GET') return failure(405, 'method-not-allowed');
+      if (avatarRanking !== undefined && !isMarketplaceAvatarRanking(avatarRanking))
+        return failure(404, 'section-not-found');
+      if (deps.avatars === undefined) return failure(503, 'avatars-unavailable');
+      const cursor = url.searchParams.get('cursor') ?? undefined;
+      const q = url.searchParams.get('q')?.trim() ?? '';
+      const tag = url.searchParams.get('tag')?.trim() ?? '';
+      if (q.length > MAX_MARKETPLACE_AVATAR_QUERY) return failure(400, 'invalid-query');
+      if ([...tag].length > MAX_MARKETPLACE_AVATAR_TAG_FILTER) return failure(400, 'invalid-tag');
+      const page = await deps.avatars.list(
+        {
+          ...(cursor === undefined ? {} : { cursor }),
+          ...(q === '' ? {} : { q }),
+          ...(tag === '' ? {} : { tag }),
+          ...(avatarRanking === undefined ? {} : { sort: avatarRanking }),
+        },
+        url.origin,
+      );
+      return page === undefined ? failure(400, 'invalid-cursor') : json(200, page);
+    }
+    const avatar = AVATAR_ROUTE.exec(url.pathname);
+    if (avatar !== null) {
+      if (request.method === 'GET') {
+        if (deps.avatars === undefined) return failure(503, 'avatars-unavailable');
+        const id = avatar[1];
+        if (id === undefined) return failure(404, 'avatar-not-found');
+        if (avatar[2] !== undefined) {
+          const image = await deps.avatars.image(id);
+          return image === undefined
+            ? failure(404, 'avatar-not-found')
+            : new Response(image.bytes, {
+                headers: {
+                  'content-type': image.contentType,
+                  'x-content-type-options': 'nosniff',
+                },
+              });
+        }
+        const detail = await deps.avatars.detail(id, url.origin);
+        return detail === undefined
+          ? failure(404, 'avatar-not-found')
+          : json(200, { avatar: detail });
+      }
+      if (request.method !== 'POST' || avatar[1] !== undefined)
+        return failure(405, 'method-not-allowed');
+      if (deps.avatars === undefined || deps.uploads === undefined)
+        return failure(503, 'avatars-unavailable');
+      const token = bearer(request);
+      const account =
+        token === undefined ? undefined : (await deps.uploads.verifier.verify(token))?.account;
+      if (account === undefined) return failure(401, 'unauthorized');
+      const input = await readAvatarPublishBody(request);
+      if (input.kind === 'oversize') return failure(413, 'unprocessed-image');
+      if (input.kind === 'invalid') return failure(400, 'invalid-avatar-publish');
+      const result = await deps.avatars.publish(account, input.body, url.origin);
+      if ('avatar' in result) {
+        const response = json(result.created ? 201 : 200, { avatar: result.avatar });
+        response.headers.set('cache-control', 'no-store');
+        return response;
+      }
+      const status = {
+        'invalid-avatar-publish': 400,
+        'unprocessed-image': 415,
+        'author-required': 409,
+        'author-changed': 409,
+        'avatar-limit': 409,
+      }[result.code];
+      return failure(status, result.code);
+    }
     if (url.pathname === '/v1/challenge') {
       if (request.method !== 'GET') return failure(405, 'method-not-allowed');
       if (protection === undefined) return failure(503, 'challenge-unavailable');
@@ -190,8 +330,10 @@ export function createMarketHandler(
       }
       const result =
         action === 'block' ? await moderation.block(target) : await moderation.restore(target);
-      if (result.ok) return json(200, { bot: result.bot });
+      if (result.ok)
+        return json(200, 'bot' in result ? { bot: result.bot } : { avatar: result.avatar });
       const status = {
+        'avatar-not-found': 404,
         'bot-not-found': 404,
         'invalid-repository-url': 400,
         'upstream-unavailable': 502,
@@ -273,6 +415,31 @@ export function createMarketHandler(
         token === undefined ? undefined : (await deps.uploads.verifier.verify(token))?.account;
       if (account === undefined) return failure(401, 'unauthorized');
       const store = deps.uploads.store;
+      const ownedAvatar = /^\/v1\/me\/avatars(?:\/([0-9a-f-]{36}))?$/u.exec(url.pathname);
+      if (ownedAvatar !== null) {
+        if (deps.avatars === undefined) return failure(503, 'avatars-unavailable');
+        const id = ownedAvatar[1];
+        if (id === undefined && request.method === 'GET')
+          return json(
+            200,
+            { avatars: await deps.avatars.mine(account, url.origin) },
+            {
+              'cache-control': 'no-store',
+            },
+          );
+        if (id !== undefined && request.method === 'PATCH') {
+          const input = await readBody(request);
+          if (input === undefined) return failure(400, 'invalid-avatar-edit');
+          const result = await deps.avatars.edit(account, id, input, url.origin);
+          if ('avatar' in result) return json(200, result, { 'cache-control': 'no-store' });
+          return failure(result.code === 'avatar-not-found' ? 404 : 400, result.code);
+        }
+        if (id !== undefined && request.method === 'DELETE')
+          return (await deps.avatars.remove(account, id))
+            ? json(200, { deleted: true })
+            : failure(404, 'avatar-not-found');
+        return failure(405, 'method-not-allowed');
+      }
       if (url.pathname === '/v1/me') {
         if (request.method === 'GET') return json(200, { author: await store.author(account) });
         if (request.method === 'DELETE') {
@@ -362,15 +529,14 @@ export function createMarketHandler(
         ? json(202, { counted: recorded.counted, installs: recorded.installs })
         : failure(404, 'bot-not-found');
     }
-    const reportId = /^\/v1\/bots\/([^/]+)\/reports$/u.exec(url.pathname)?.[1];
-    if (reportId !== undefined) {
+    const reportRoute = /^\/v1\/(bots|avatars|skills)\/([^/]+)\/reports$/u.exec(url.pathname);
+    if (reportRoute !== null) {
       if (request.method !== 'POST') return failure(405, 'method-not-allowed');
-      let id: string;
-      try {
-        id = decodeURIComponent(reportId);
-      } catch {
-        return failure(404, 'bot-not-found');
-      }
+      const kind =
+        reportRoute[1] === 'skills' ? 'skill' : reportRoute[1] === 'avatars' ? 'avatar' : 'bot';
+      const notFound = `${kind}-not-found`;
+      const id = decodePath(reportRoute[2]!);
+      if (id === undefined) return failure(404, notFound);
       const body = await readBody(request);
       const reasonValue = body?.['reason'];
       const reason = typeof reasonValue === 'string' ? reasonValue.trim() : '';
@@ -383,12 +549,13 @@ export function createMarketHandler(
       const guarded = await guard(request, body?.['altcha'], 'report');
       if (!guarded.ok) return guarded.response;
       const received = await moderation.report({
+        kind,
         id,
         source: guarded.source,
         reason: reason.length === 0 ? undefined : reason,
         threshold: deps.reportThreshold,
       });
-      return received ? json(202, { received: true }) : failure(404, 'bot-not-found');
+      return received ? json(202, { received: true }) : failure(404, notFound);
     }
     if (url.pathname === '/v1/bots') {
       if (request.method !== 'GET') return failure(405, 'method-not-allowed');
@@ -491,9 +658,23 @@ export function createMarketHandler(
   };
 
   return async (request) => {
-    if (!isPublicRead(new URL(request.url).pathname)) return route(request);
+    const { pathname } = new URL(request.url);
+    if (!isPublicRead(pathname)) return route(request);
     if (request.method === 'OPTIONS') return preflight(request);
-    return publicResponse(request, await route(request));
+    if (request.method === 'POST' && (pathname === '/v1/avatars' || pathname === SKILL_LIST_PATH))
+      return route(request);
+    return publicResponse(
+      request,
+      await route(request),
+      pathname.endsWith('/image') && AVATAR_ROUTE.test(pathname)
+        ? 'no-store'
+        : AVATAR_ROUTE.test(pathname) ||
+            pathname === AVATAR_TAGS_PATH ||
+            AVATAR_RANKING_ROUTE.test(pathname) ||
+            isPublicSkillRead(pathname)
+          ? 'no-cache'
+          : undefined,
+    );
   };
 }
 
@@ -545,11 +726,17 @@ export function handlerForEnv(
     receipts: createReceipts({ db, now }),
     rankings: createRankings({ db, now }),
     digests: createDigests({ db }),
+    avatars: bucket === undefined ? undefined : createMarketAvatars({ db, bucket, now }),
+    skills: createMarketSkills({ db, github, now }),
+    skillUploads: bucket === undefined ? undefined : createSkillUploads(db, bucket, now),
     uploads: store === undefined || verifier === undefined ? undefined : { store, verifier },
   });
 }
 
 export const DISCOVERY_CRON = '0 3 * * *';
+const SCHEDULED_D1_LIMIT = 900;
+const DISCOVERY_D1_LIMIT = 800;
+const BOT_DISCOVERY_D1_LIMIT = 300;
 export const REFRESH_CRON = '17 * * * *';
 
 export const DEFAULT_SUMMARY_API_BASE = 'https://opencode.ai/inference/go/v1';
@@ -636,15 +823,20 @@ export async function runScheduled(
   cron: string,
   env: MarketEnv,
   github: GitHubClient = createGitHubClient({ token: env.GITHUB_TOKEN }),
-  log: (line: string) => void = (line) => console.log(line),
+  log: (line: string) => void = logLine,
   summarizer: Summarizer | undefined = summarizerForEnv(env),
   digestWriter: DigestWriter | undefined = digestWriterForEnv(env),
   now: () => Date = () => new Date(),
 ): Promise<void> {
-  const crawler = createCrawler({ db: env.MARKET_DB, github, now: () => new Date() });
+  const discovery =
+    cron === DISCOVERY_CRON ? limitD1Requests(env.MARKET_DB, DISCOVERY_D1_LIMIT) : undefined;
+  const bots =
+    discovery === undefined ? undefined : limitD1Requests(discovery.db, BOT_DISCOVERY_D1_LIMIT);
+  const crawler = createCrawler({ db: bots?.db ?? env.MARKET_DB, github, now });
   const started = Date.now();
-  const phase = cron === DISCOVERY_CRON ? 'discovery' : 'refresh';
-  const report = phase === 'discovery' ? await crawler.discover() : await crawler.refresh();
+  const phase = bots === undefined ? 'refresh' : 'discovery';
+  const report =
+    bots === undefined ? await crawler.refresh() : await crawler.discover(bots.remaining);
   log(
     JSON.stringify({
       module: 'marketplace-worker',
@@ -654,6 +846,35 @@ export async function runScheduled(
       ...report,
     }),
   );
+  if (discovery !== undefined) {
+    const skillsStarted = Date.now();
+    try {
+      const skills = await createMarketSkills({
+        db: discovery.db,
+        github,
+        now,
+      }).discover(discovery.remaining);
+      log(
+        JSON.stringify({
+          module: 'marketplace-worker',
+          initiator: 'scheduled',
+          phase: 'skills',
+          durationMs: Date.now() - skillsStarted,
+          ...skills,
+        }),
+      );
+    } catch (error) {
+      log(
+        JSON.stringify({
+          module: 'marketplace-worker',
+          initiator: 'scheduled',
+          phase: 'skills',
+          durationMs: Date.now() - skillsStarted,
+          failed: error instanceof Error ? error.message : 'unknown',
+        }),
+      );
+    }
+  }
   if (phase !== 'refresh') return;
   if (summarizer === undefined) {
     log(
@@ -691,29 +912,33 @@ async function refreshSummariesLogged(
 
 export async function runDaily(
   env: MarketEnv,
-  log: (line: string) => void = (line) => console.log(line),
+  log: (line: string) => void = logLine,
   now: () => Date = () => new Date(),
   digestWriter: DigestWriter | undefined = digestWriterForEnv(env),
 ): Promise<void> {
-  await snapshotRankings(env, log, now);
+  const rankingDate = now();
+  const rankingDeps = { db: env.MARKET_DB, now: () => rankingDate };
+  await snapshotRankings('rankings', () => createRankings(rankingDeps).snapshot(), log);
+  await snapshotRankings('avatar-rankings', () => snapshotAvatarRankings(rankingDeps), log);
+  await snapshotRankings('skill-rankings', () => snapshotSkillRankings(rankingDeps), log);
   await writeDigest(env, digestWriter, log, now);
 }
 
 async function snapshotRankings(
-  env: MarketEnv,
+  phase: 'rankings' | 'avatar-rankings' | 'skill-rankings',
+  snapshot: () => Promise<{ day: string }>,
   log: (line: string) => void,
-  now: () => Date,
 ): Promise<void> {
   const started = Date.now();
   try {
-    const snapshot = await createRankings({ db: env.MARKET_DB, now }).snapshot();
+    const report = await snapshot();
     log(
       JSON.stringify({
         module: 'marketplace-worker',
         initiator: 'scheduled',
-        phase: 'rankings',
+        phase,
         durationMs: Date.now() - started,
-        ...snapshot,
+        ...report,
       }),
     );
   } catch (error) {
@@ -721,7 +946,7 @@ async function snapshotRankings(
       JSON.stringify({
         module: 'marketplace-worker',
         initiator: 'scheduled',
-        phase: 'rankings',
+        phase,
         durationMs: Date.now() - started,
         failed: error instanceof Error ? error.message : 'unknown',
       }),
@@ -738,10 +963,23 @@ export default {
     env: MarketEnv,
     context: { waitUntil(promise: Promise<unknown>): void },
   ): void {
-    const crawl = runScheduled(controller.cron, env);
+    const discovery = controller.cron === DISCOVERY_CRON;
+    const scheduledEnv = discovery
+      ? { ...env, MARKET_DB: limitD1Requests(env.MARKET_DB, SCHEDULED_D1_LIMIT).db }
+      : env;
+    const crawl = runScheduled(controller.cron, scheduledEnv);
     context.waitUntil(
-      controller.cron === DISCOVERY_CRON
-        ? crawl.then(undefined, (error: unknown) => console.error(error)).then(() => runDaily(env))
+      discovery
+        ? crawl
+            .then(undefined, (error: unknown) =>
+              logWorker('error', {
+                module: 'marketplace-worker',
+                initiator: 'scheduled',
+                phase: 'discovery',
+                error: String(error),
+              }),
+            )
+            .then(() => runDaily(scheduledEnv))
         : crawl,
     );
   },

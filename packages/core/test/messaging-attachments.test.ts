@@ -1,4 +1,4 @@
-import { mkdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { setImmediate as tick } from 'node:timers/promises';
 import { afterEach, expect, it, vi } from 'vitest';
@@ -88,14 +88,14 @@ async function fixture(
           }
         : event;
   const home = realpathSync(createTempRoot('bh-bridge-files-'));
-  const project = join(home, 'project');
-  mkdirSync(project);
+  const project = createTempRoot('bh-bridge-project-');
   const workspace = {
     id: 'project',
     path: project,
     title: 'Project',
     status: async () => 'ok' as const,
   };
+  let activeSessionId: string | undefined;
   const makeCore = () =>
     createCore({
       dshHome: home,
@@ -105,8 +105,14 @@ async function fixture(
       }),
       agents: {
         runOrchestrator: async (run) => {
-          await onRun?.(run);
+          activeSessionId = run.sessionId;
+          try {
+            await onRun?.(run);
+          } finally {
+            activeSessionId = undefined;
+          }
         },
+        stopOrchestratorTurn: () => activeSessionId,
         runAssignment: async () => {},
         requestAssignment: () => ({ delivery: 'steer' }),
         stopAssignment: async () => {},
@@ -269,6 +275,60 @@ it.each(['feishu', 'slack', 'weixin', 'discord'] as const)(
     expect(fx.core.channels.list()).toEqual([]);
   },
 );
+
+it('refuses a Bridge destination write when the turn stops during acquisition or transfer', async () => {
+  for (const stage of ['acquisition', 'destination transfer']) {
+    let finishDownload!: () => void;
+    const downloadGate = new Promise<void>((resolve) => {
+      finishDownload = resolve;
+    });
+    const pauseDownload = vi.fn(() => downloadGate);
+    let saved: string | undefined;
+    let grantId = '';
+    const fx = await fixture(async (run) => {
+      const id = fx.core.attention.list({ botSlug: 'ada' }).items[0]!.id;
+      try {
+        await run.externalMessaging!.saveFile({
+          sourceEventId: id,
+          attachmentId: attachment.id,
+          grantId,
+          destinationPath: 'work.zip',
+        });
+        saved = 'written';
+      } catch (error) {
+        saved = String(error);
+      }
+    });
+    if (stage === 'acquisition') {
+      fx.download.mockImplementation(async function* () {
+        await pauseDownload();
+        yield Buffer.from('original bytes');
+      });
+    } else {
+      const download = fx.core.attachments.download.bind(fx.core.attachments);
+      vi.spyOn(fx.core.attachments, 'download').mockImplementationOnce(async (...args) => {
+        await pauseDownload();
+        return download(...args);
+      });
+    }
+    grantId = (await fx.core.grants.create('ada', 'project')).id;
+    fx.core.grants.setOrchestratorWrite('ada', grantId, true);
+    const turn = fx.source();
+    try {
+      await vi.waitFor(() => expect(pauseDownload).toHaveBeenCalledTimes(1));
+      const stop = fx.core.runtime.stopSession!(
+        'ada',
+        fx.core.runtime.currentOrchestratorSessionId!('ada')!,
+      );
+      finishDownload();
+      await Promise.all([stop, turn]);
+    } finally {
+      finishDownload();
+    }
+    expect(saved, stage).toContain('The Human stopped this Session');
+    expect(existsSync(join(fx.project, 'work.zip')), stage).toBe(false);
+  }
+});
 
 it('receipt and restart use the same file identity without fetching again; missing originals fail instead of reappearing', async () => {
   const fx = await fixture();

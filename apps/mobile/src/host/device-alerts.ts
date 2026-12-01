@@ -1,5 +1,8 @@
-import type { HumanAttentionItem } from './wire';
-import type { PushKind, PushPreferences } from './push';
+import {
+  NATIVE_SESSION_ATTENTION_KIND,
+  type HumanAttentionItem,
+} from '@botharness/host-protocol/wire';
+import type { PushKind, PushPreferences } from '@botharness/host-client/push';
 
 const kinds: Record<string, PushKind> = {
   'tool-approval': 'approval',
@@ -13,6 +16,15 @@ const kinds: Record<string, PushKind> = {
   'channel-reply': 'reply',
   'channel-mention': 'reply',
 };
+
+function pushKind(item: HumanAttentionItem): PushKind | undefined {
+  if (item.kind !== NATIVE_SESSION_ATTENTION_KIND) return kinds[item.kind];
+  return item.nativeSession === undefined
+    ? undefined
+    : item.nativeSession.input === 'question'
+      ? 'question'
+      : 'approval';
+}
 
 export interface LocalApprovalAlert {
   title: string;
@@ -28,6 +40,8 @@ export interface LocalApprovalAlert {
     messageId: string;
     sender: string;
     text: string;
+    sessionId?: string;
+    input?: 'approval' | 'question';
   };
 }
 
@@ -45,6 +59,7 @@ export interface AlertSnapshot {
   pending: string[];
   alerts: LocalApprovalAlert[];
   foreground?: boolean;
+  inApp?: boolean;
   silent?: string[];
   preferences?: PushPreferences;
   quietChannelIds?: readonly string[];
@@ -73,9 +88,11 @@ export interface DeviceAlertInput {
   policyReady?: boolean;
   botName(slug: string): string | undefined;
   approvalText: string;
+  untitledSession?: string;
   preferences?: PushPreferences;
   quietChannelIds?: readonly string[];
-  visibleChannelId?: string | undefined;
+  focusedChannelIds?: readonly string[] | undefined;
+  inAppOnly?: boolean;
   text?: Record<PushKind, string>;
 }
 
@@ -178,7 +195,7 @@ export function createDeviceAlerts(port: DeviceAlertPort, source?: DeviceAlertSo
     async update(input: DeviceAlertInput, batch = nextBatch()): Promise<void> {
       const ready = input.connected && input.items !== undefined && input.policyReady !== false;
       if (!ready && port.recoverySession === undefined) return;
-      const pending = (ready ? input.items! : []).filter((item) => kinds[item.kind] !== undefined);
+      const pending = (ready ? input.items! : []).filter((item) => pushKind(item) !== undefined);
       const extended = input.preferences !== undefined;
       const silent: string[] = [];
       const snapshot: AlertSnapshot = {
@@ -200,26 +217,52 @@ export function createDeviceAlerts(port: DeviceAlertPort, source?: DeviceAlertSo
         ...(extended
           ? {
               foreground: input.foreground,
+              ...(input.inAppOnly ? { inApp: true } : {}),
               preferences: input.preferences,
               quietChannelIds: input.quietChannelIds ?? [],
               silent,
             }
           : {}),
         alerts: pending.flatMap((item): LocalApprovalAlert[] => {
-          const kind = kinds[item.kind]!;
+          const kind = pushKind(item)!;
+          const native = item.nativeSession;
           if (!input.approvalsEnabled || (!extended && input.foreground)) return [];
+          if (input.inAppOnly && !input.foreground) return [];
           if (input.preferences?.[kind] === false) return [];
           if (kind === 'reply' && item.channelId && input.quietChannelIds?.includes(item.channelId))
             return [];
           if (
             kind === 'reply' &&
             ((port.recoverySession === undefined && !baselined.has(input.hostId)) ||
-              (input.foreground && input.visibleChannelId === item.channelId))
+              (item.channelId !== undefined && input.focusedChannelIds?.includes(item.channelId)))
           ) {
             silent.push(item.id);
             return [];
           }
           if (!extended && (!item.channelId || !item.messageId)) return [];
+          if (native !== undefined) {
+            const title = native.sessionTitle ?? input.untitledSession ?? '';
+            const body = input.text?.[kind] ?? input.approvalText;
+            return [
+              {
+                title,
+                body,
+                data: {
+                  v: 1,
+                  hostId: input.hostId,
+                  itemId: item.id,
+                  kind: item.kind,
+                  botSlug: '',
+                  channelId: '',
+                  messageId: '',
+                  sender: title,
+                  text: body,
+                  sessionId: native.sessionId,
+                  input: native.input,
+                },
+              },
+            ];
+          }
           const sender = input.botName(item.botSlug) ?? item.botSlug;
           const preview = item.summary.replace(/\s+/gu, ' ').trim();
           const body =

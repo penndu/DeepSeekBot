@@ -1,5 +1,6 @@
+import { createBrowserUuid } from '@botharness/host-protocol/browser-uuid';
+import { Button } from './ds/button.js';
 import { ActionButton } from './ds/action-button.js';
-import { Button } from '@deepseek-ai/dsh-client-ui-primitives';
 import { useRef, useState, type ReactElement } from 'react';
 import type { BridgeActions } from './actions.js';
 import type { HumanAssignmentContext } from './bridge.js';
@@ -74,7 +75,7 @@ export function ActivityListAssignment({
     setSending(true);
     setSendError(false);
     if (attempt.current?.body !== body)
-      attempt.current = { body, id: 'human-' + crypto.randomUUID() };
+      attempt.current = { body, id: 'human-' + createBrowserUuid() };
     try {
       const reply = await actions.replyToHumanAssignment(
         source.botSlug,
@@ -167,7 +168,9 @@ export function ActivityListAssignment({
       if (!controller.signal.aborted) setEdgeBusy(false);
     }
   };
-  const title = t('activityList.assignment.title', { bot: botName(source.botSlug) });
+  const title = t('activityList.assignment.title', {
+    bot: botName(source.botSlug),
+  });
   return (
     <section className="bh-activity-list-reply" ref={mount} aria-label={title}>
       <div className="bh-activity-list-reply-header">

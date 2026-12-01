@@ -1,14 +1,12 @@
-import { useMemo, useRef, useState, type ReactElement } from 'react';
+import { Icon } from './ds/icon.js';
+import { Checkbox } from './ds/checkbox.js';
+import { Button } from './ds/button.js';
+import { BotCreateSteps } from './bot-create-source.js';
+import { useMemo, useRef, useState, type ReactElement, type ReactNode } from 'react';
 import * as stylex from '@stylexjs/stylex';
-import {
-  Button,
-  Checkbox,
-  IconChevronDownOutlineRegular,
-  IconChevronRightOutlineRegular,
-} from '@deepseek-ai/dsh-client-ui-primitives';
 
 import type { BridgeActions } from './actions.js';
-import { BridgeCallError, type BotZipFileListing } from './bridge.js';
+import { BridgeCallError, previewBotZip, type BotZipFileListing } from './bridge.js';
 import { Callout } from './ds/callout.js';
 import { FormDialog } from './ds/form-dialog.js';
 import { Note } from './ds/note.js';
@@ -17,6 +15,7 @@ import type { BotHarnessTranslate } from './locale.js';
 import { useMountedResource } from './mounted-resource.js';
 import { personaBotCreateError } from './persona-bot-create.js';
 import type { BotSummary } from './store.js';
+import { StandingImportUsage } from './standing-import-usage.js';
 
 const styles = stylex.create({
   file: {
@@ -98,7 +97,10 @@ const styles = stylex.create({
     backgroundColor: 'transparent',
     color: color.subtle,
     cursor: 'pointer',
-    outline: { default: 'none', ':focus-visible': `${border.focus} solid ${color.accent}` },
+    outline: {
+      default: 'none',
+      ':focus-visible': `${border.focus} solid ${color.accent}`,
+    },
   },
   spacer: { cursor: 'default' },
   label: {
@@ -150,27 +152,52 @@ export function botZipError(error: unknown, t: BotHarnessTranslate): string {
 }
 
 export function ImportBotZipModal({
+  target,
   actions,
   sectionId,
   sectionName,
   t,
   onCancel,
   onImported,
+  onBack,
 }: {
+  target?: ReactNode;
   actions: BridgeActions;
   sectionId?: string;
   sectionName?: string;
   t: BotHarnessTranslate;
   onCancel: () => void;
   onImported: () => void;
+  onBack?: (() => void) | undefined;
 }): ReactElement {
   const input = useRef<HTMLInputElement>(null);
   const [file, setFile] = useState<File>();
   const [importing, setImporting] = useState(false);
   const [cause, setCause] = useState<unknown>();
+  const [preview, setPreview] = useState<
+    | { file: File; status: 'ready'; standing: Awaited<ReturnType<typeof previewBotZip>> }
+    | { file: File; status: 'failed'; error: unknown }
+  >();
+  const currentPreview = preview?.file === file ? preview : undefined;
+  const standing = currentPreview?.status === 'ready' ? currentPreview.standing : undefined;
+  const error = currentPreview?.status === 'failed' ? currentPreview.error : cause;
+
+  const previewMount = useMountedResource<HTMLDivElement>(() => {
+    if (file === undefined) return;
+    const controller = new AbortController();
+    void previewBotZip(file, controller.signal).then(
+      (usage) => {
+        if (!controller.signal.aborted) setPreview({ file, status: 'ready', standing: usage });
+      },
+      (error: unknown) => {
+        if (!controller.signal.aborted) setPreview({ file, status: 'failed', error });
+      },
+    );
+    return () => controller.abort();
+  }, [file]);
 
   const submit = (): void => {
-    if (file === undefined || importing) return;
+    if (file === undefined || standing === undefined || importing) return;
     setImporting(true);
     setCause(undefined);
     void actions.importBotZip(file, sectionId).then(
@@ -195,19 +222,21 @@ export function ImportBotZipModal({
       description={t('botZip.import.description')}
       labels={{ close: t('common.close'), cancel: t('common.cancel') }}
       submitLabel={importing ? t('botZip.import.importing') : t('botZip.import.submit')}
-      submitDisabled={file === undefined}
+      submitDisabled={standing === undefined}
       busy={importing}
       error={
-        cause === undefined
+        error === undefined
           ? undefined
-          : t('botZip.import.failed', { error: botZipError(cause, t) })
+          : t('botZip.import.failed', { error: botZipError(error, t) })
       }
       onCancel={() => {
         if (!importing) onCancel();
       }}
       onSubmit={submit}
     >
-      <div {...stylex.props(styles.file)}>
+      {onBack ? <BotCreateSteps t={t} onBack={onBack} disabled={importing} /> : null}
+      {target}
+      <div ref={previewMount} {...stylex.props(styles.file)}>
         <span {...stylex.props(styles.fileName, file === undefined && styles.fileEmpty)}>
           {file?.name ?? t('botZip.import.none')}
         </span>
@@ -235,6 +264,13 @@ export function ImportBotZipModal({
           }}
         />
       </div>
+      {standing === undefined ? (
+        file !== undefined && currentPreview === undefined ? (
+          <Note>{t('standing.import.reading')}</Note>
+        ) : null
+      ) : (
+        <StandingImportUsage standing={standing} t={t} />
+      )}
       <Callout tone="warning" role="note" title={t('botZip.import.riskTitle')}>
         {t('botZip.import.risk')}
       </Callout>
@@ -374,9 +410,9 @@ function BotZipTreeRows({
                 onClick={() => onExpand(node.path)}
               >
                 {open ? (
-                  <IconChevronDownOutlineRegular size={14} />
+                  <Icon name="chevron-down" size={14} />
                 ) : (
-                  <IconChevronRightOutlineRegular size={14} />
+                  <Icon name="chevron-right" size={14} />
                 )}
               </button>
               <label {...stylex.props(styles.label)}>

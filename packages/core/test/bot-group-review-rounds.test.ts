@@ -1,6 +1,7 @@
+import { OWNER_HUMAN_CONTEXT } from '../src/humans/context.js';
 import { ToolCallId } from '@deepseek-ai/dsh-llm';
 import type { ToolRunContext } from '@deepseek-ai/dsh-tools';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 
 import { createCore } from '../src/plugin.js';
 import { createBotMessageTool } from '../src/runtime/bot-message-tool.js';
@@ -19,6 +20,8 @@ function adapter(onRun: (run: OrchestratorAgentRun) => Promise<void>): BotAgentA
 }
 
 async function reviewRounds(rounds: number, botHopLimit?: number) {
+  vi.useFakeTimers({ toFake: ['Date'] });
+  vi.setSystemTime(new Date('2026-10-26T00:00:00.000Z'));
   const runs: string[] = [];
   const receipts: Array<Record<string, unknown>> = [];
   let groupId = '';
@@ -48,9 +51,12 @@ async function reviewRounds(rounds: number, botHopLimit?: number) {
   try {
     core.registry.create({ slug: 'nexus', displayName: '总控 Nexus' });
     core.registry.create({ slug: 'aura', displayName: '美工 Aura' });
-    const group = core.channels.createGroup({ name: 'Studio', members: ['nexus', 'aura'] });
+    const group = core.channels.createGroup(OWNER_HUMAN_CONTEXT, {
+      name: 'Studio',
+      members: ['nexus', 'aura'],
+    });
     groupId = group.id;
-    await core.channels.appendMessage(group.id, {
+    await core.channels.appendMessage(OWNER_HUMAN_CONTEXT, group.id, {
       id: 'kickoff',
       at: '2026-10-26T00:00:00.000Z',
       author: { kind: 'human' },
@@ -63,6 +69,7 @@ async function reviewRounds(rounds: number, botHopLimit?: number) {
   } finally {
     await core.runtime.close();
     core.operationalDatabase.close();
+    vi.useRealTimers();
   }
 }
 
@@ -118,7 +125,7 @@ describe('Ordinary Group delivery throughout one Bot exchange', () => {
       core.registry.create({ slug: 'nexus', displayName: '总控 Nexus' });
       core.registry.create({ slug: 'aura', displayName: '美工 Aura' });
       core.registry.create({ slug: 'atlas', displayName: '叙事 Atlas' });
-      const group = core.channels.createGroup({
+      const group = core.channels.createGroup(OWNER_HUMAN_CONTEXT, {
         name: 'Studio',
         members: ['nexus', 'aura', 'atlas'],
       });
@@ -129,7 +136,7 @@ describe('Ordinary Group delivery throughout one Bot exchange', () => {
         { mode: 'all', count: 5, intervalSeconds: 30 },
         { kind: 'human' },
       );
-      await core.channels.appendMessage(group.id, {
+      await core.channels.appendMessage(OWNER_HUMAN_CONTEXT, group.id, {
         id: 'kickoff',
         at: '2026-10-26T00:00:00.000Z',
         author: { kind: 'human' },

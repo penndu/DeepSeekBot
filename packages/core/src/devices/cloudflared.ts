@@ -90,7 +90,7 @@ function unpackWithTar(platform: NodeJS.Platform, env: NodeJS.ProcessEnv) {
       execFile(
         systemTar(platform, env),
         ['-xzf', archive, '-C', destination],
-        { windowsHide: true, maxBuffer: 1024 * 1024 },
+        { windowsHide: true, maxBuffer: 1024 * 1024, shell: false },
         (error, _stdout, stderr) =>
           error === null ? resolve() : reject(new Error(String(stderr).trim() || error.message)),
       );
@@ -111,7 +111,7 @@ function detail(error: unknown): string {
   return (error instanceof Error ? error.message : String(error)).slice(0, DETAIL_CHARS);
 }
 
-function locateFrom(anchors: readonly string[]) {
+export function locateFrom(anchors: readonly string[]) {
   return (name: string): string | undefined => {
     for (const anchor of anchors) {
       const local = createRequire(anchor);

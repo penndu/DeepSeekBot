@@ -6,13 +6,17 @@ import {
   buttonStyle,
   controlSize,
   disabled,
+  dynamicTypeSize,
   font,
   frame,
+  imageScale,
   tint,
 } from '@expo/ui/swift-ui/modifiers';
 import { View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
+import { accessibilityTextSize, capsuleBorderShape } from '../design/large-text-fallback';
+import { hostTheme } from '../design/material-tokens';
 import { useDesignTheme } from '../design/theme';
 import { space, stepBar } from '../design/tokens';
 import { useStrings } from '../strings';
@@ -26,7 +30,9 @@ export type { StepBarAction, StepBarProps } from './step-bar-contract';
 export function StepBar({ primary, back, step, note, error }: StepBarProps) {
   const t = useStrings();
   const theme = useDesignTheme();
-  const glass = useLiquidGlass();
+  const accessibilityText = accessibilityTextSize(theme.fontScale);
+  const glass = useLiquidGlass() && !accessibilityText;
+  const border = capsuleBorderShape(theme.fontScale);
   const insets = useSafeAreaInsets();
   const label = Math.max(theme.touch, stepBar.height.ios) - space.x5;
   return (
@@ -48,11 +54,7 @@ export function StepBar({ primary, back, step, note, error }: StepBarProps) {
           {note}
         </BodyText>
       ) : null}
-      <Host
-        matchContents={{ vertical: true }}
-        colorScheme={theme.scheme}
-        seedColor={theme.color.accent}
-      >
+      <Host matchContents={{ vertical: true }} {...hostTheme(theme)}>
         <HStack spacing={stepBar.gap}>
           {back ? (
             <Button
@@ -68,7 +70,9 @@ export function StepBar({ primary, back, step, note, error }: StepBarProps) {
               <Image
                 systemName="chevron.left"
                 modifiers={[
-                  font({ textStyle: 'body', weight: 'semibold' }),
+                  font({ textStyle: 'largeTitle', weight: 'semibold' }),
+                  dynamicTypeSize({ max: 'xxxLarge' }),
+                  imageScale('medium'),
                   frame({ width: label, height: label }),
                 ]}
               />
@@ -79,7 +83,9 @@ export function StepBar({ primary, back, step, note, error }: StepBarProps) {
             onPress={primary.onPress}
             modifiers={[
               buttonStyle(glass ? 'glassProminent' : 'borderedProminent'),
-              buttonBorderShape('capsule'),
+              border.shape === 'capsule'
+                ? buttonBorderShape(border.shape)
+                : buttonBorderShape(border.shape, border.cornerRadius),
               controlSize('large'),
               tint(theme.color.accent),
               disabled(Boolean(primary.disabled || primary.busy)),
@@ -92,7 +98,7 @@ export function StepBar({ primary, back, step, note, error }: StepBarProps) {
             >
               {primary.busy ? <ProgressView /> : null}
               <Text modifiers={[font({ textStyle: 'body', weight: 'semibold' })]}>
-                {stepBarLabel(primary.label, step)}
+                {stepBarLabel(primary.label, accessibilityText ? undefined : step)}
               </Text>
             </HStack>
           </Button>

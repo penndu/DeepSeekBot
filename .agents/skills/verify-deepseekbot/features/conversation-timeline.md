@@ -1,10 +1,27 @@
 # Conversation timeline
 
+- **iOS Channel speaker scroll lifetime (#4052).** Repeatedly enter a synthetic Channel from the chat list and from a Bot DM, scroll old/latest Human/Bot messages with reactions, quotes, code, tables and media, then leave and re-enter. The application must remain alive, speaker avatars must stay attached to their groups, and child controls must remain usable. `apps/mobile/modules/speaker-anchor/ios/SpeakerAnchorView.swift` uses React Native's scroll-listener seam rather than KVO; `apps/mobile/modules/speaker-anchor/ios/Tests/SpeakerAnchorTests.swift` checks geometry, native class stability across recycling and detached callbacks. Run the actual native Channel journey as well: unit geometry does not qualify the UIKit/Fabric lifecycle. Preserve the failing native stack and avatar-only ablation; restore the normal native avatar path for acceptance.
+
 Reading a Bot DM or group: where the timeline opens, how it keeps your place, and how long messages and images display.
+
+## Sources
+
+- `packages/client/src/client/timeline-*.{ts,tsx}`
+- `packages/client/src/client/features/channels/{conversation-pane.tsx,conversation-selection.ts,conversation-timeline.tsx,timeline-scroll.ts}`
+- `packages/core/src/channels/timeline.ts`
+- `scripts/{foreground-timeline-scroll,perf-*timeline*}.mjs`
+
+## Terms
+
+- Conversation Timeline
+- Channel
+- Messages panel
 
 ## Sub-features
 
-- `genui-document` renders version-2 self-contained HTML in an ordinary Web Bot DM message, keeping its readable summary. Run `scripts/e2e-genui-documents.mjs` with `BH_E2E_INSTANCE` pointing to this task's isolated Host. It creates synthetic data and uses the direct preview/publication Tools, actual isolated frames, nine rich-content scenes, filtering/sorting/selection, private-state restoration, CAS conflict resolution and ordinary Human continuation with appended refresh. The [GenUI matrix](../../../../docs/agents/genui-qa.md) owns the complete scene list and release gaps. Capability isolation is not hard CPU/memory interruption; this candidate does not qualify desktop-shell, installed mobile, foreground performance or Human acceptance.
+For the Web document's large-text journey, use Harness Settings → General → Font size and raise the real preference from 14 to 22 px before reopening the DM. Check visible mirror scaling, reflow, height, pointer targeting and keyboard focus at narrow/wide widths in both themes; a computed inner font of 14 px is compatible with outer presentation scaling. Change the preference while mounted and verify no Worker remount or private-state write. The maintained table fixture supports native select typeahead (`s`), Tab, radio selection with Space and details with Enter; retain failures of other keyboard routes rather than treating this as universal select compatibility. Installed mobile and desktop-shell checks remain separate gates.
+
+- `genui-document` renders version-2 self-contained HTML in an ordinary Web Bot DM message, keeping its readable summary. Run `scripts/e2e-genui-documents.mjs` with `BH_E2E_INSTANCE` pointing to this task's isolated Host. It creates synthetic data and uses the direct preview/publication Tools, the shared supervised Worker and script-disabled document mirror, nine rich-content scenes, filtering/sorting/selection, private-state restoration, CAS conflict resolution and ordinary Human continuation with appended refresh. Retain the packaged renderer identity as well as document/policy/build identities. Generated state is observed through visible controls and the canonical Host view, not by evaluating guest globals in the Browser mirror. The [GenUI matrix](../../../../docs/agents/genui-qa.md) owns the complete scene list and release gaps. Interpreter/WASM budgets are not total-process memory containment; source/Chromium proof does not qualify desktop-shell, installed mobile, foreground performance or Human acceptance.
 
 - `genui-report` renders a synthetic version-1 comparison report in an ordinary Web Bot DM message, after its readable summary. Publish through `deepseekbot bot-tool <bot-id> bot_send_message` with complete `genui_json` from `packages/core/test/fixtures/genui-report.ts`. Filter, sort, expand details, select rows, switch Table/Chart and Reset without Channel writes or model calls; wait for the 600 ms private-view save. Reopen and connect a second authorized Web client to the same Host: recover the same view, retain a stale client's draft on conflict, and require reload or explicit save after fetching the current version. Continue with selection and Refresh produce ordinary visible Human messages with exact report references; correlate canonical Source Event and Admission, retry the same request id, then explicitly publish a linked new snapshot. Unsupported reports retain the summary. Test keyboard, large text, dark/light, table-equivalent chart data, invalid references, access loss and purge. CLI `genui-view`, `genui-view-save` and `genui-submit` use the same Host owners; full wire examples are in `docs/bot-cli.md`. This Web slice is not desktop-shell, installed-native or Human acceptance evidence.
 
@@ -27,7 +44,9 @@ Reading a Bot DM or group: where the timeline opens, how it keeps your place, an
 
 ## How to get to it (user POV)
 
-- Open Bot settings → Messaging to enable Auto-collapse long messages. Long messages start expanded; when folding is enabled, Show all reveals the full body.
+- **Automatic gateway overflow recovery (#4253):** launch an isolated Host with `verify-app launch --no-ax-model` and `DSH_OVERFLOW_FIXTURE_KEY` set to a dummy local value; run `scripts/e2e-context-overflow.mjs` with `BH_E2E_INSTANCE` pointing at that instance. The local HTTP fixture seeds a Bot DM, returns the incident's token-limit rejection, then serves the native summary and reply. Verify `OVERFLOW_RECOVERED` commits, one summary request occurs, and the committed reply stays in the original Session. At the first retry, the fixture reads the persisted Session summary and replacement, records their sequence numbers, and verifies the request contains the summary without the old seed. Set `BH_E2E_EXPECT=blocked` against the base build for the before control. No real provider key or IM destination is used; stop this task's Host afterward. This is a CLI/Host journey, not visual or live-provider qualification.
+
+- Open Bot settings → Chat display to enable Auto-collapse long messages. Long messages start expanded; when folding is enabled, Show all reveals the full body.
 
 - In a Bot DM with Memory updates from another conversation, open its Channel menu → Show what this Bot did elsewhere → Memory display: Compact / Detailed. The same choice is under Channel settings → Show what this Bot did elsewhere → Memory display. Hide Memory updates to disable the choice; show them again to restore it.
 - **Failed-turn report:** choose Report this error in a failed message. The Web/mobile feedback form preselects Bad and explains that POST adds only the matching turn input and tool calls/results, redacted and bounded. Preview first; synthetic upload tests must exclude unrelated turns, whole Sessions and diagnostic archives. Download remains separate.
@@ -45,7 +64,47 @@ Reading a Bot DM or group: where the timeline opens, how it keeps your place, an
 
 ## Driving it with verify-app
 
+### Mobile multiple-file downloads (#4099)
+
+In one synthetic Human message and one Bot message, attach three files, including two with the
+same displayed filename and different bytes. Tap the second, third and first file in that order,
+dismissing the iOS share sheet / Android Sharesheet between actions. Each action must fetch the
+selected original and present its own file; compare saved or receiver-observed bytes rather than
+only the filename. Repeat a cached file, a failed download/retry and an unavailable attachment.
+Holding a file still opens the existing message actions; Android bubble selection and menus must
+not swallow the file tap. This downloads into App cache before presenting system sharing; it does
+not promise automatic saving to the system Downloads directory.
+
+`apps/mobile/test/message-bubble.test.tsx` checks per-file callback routing under both platform
+branches. `apps/mobile/test/message-files-download.test.tsx` drives the shared file rows through
+the real share/cache functions with controlled resource readers, file-system and OS-sharing
+adapters, checking same-name content isolation, per-file busy state and retry. These checks do
+not qualify native touch arbitration, real transport, OS sharing or physical-device acceptance;
+run the native journey above separately on each platform and retain artifact identities.
+
+### Android mixed native and React message rows
+
+On the assigned physical Android Release build, seed one isolated DM through `bot-tool <bot> bot_send_message --args-stdin` with ordinary text, fenced code, a table, an image attachment, a file attachment and a GenUI document. Include an existing voice reply, a quoted reply and a reacted message. Keep one plain reply as the newest message; its React row must behave like the older native text row.
+
+- Tap message prose outside embedded controls and require the message actions menu. Repeat inside a table cell and code area. Long press must enter selection. Scroll away and back, then repeat after a new reply turns the previous newest reply into history.
+- Check code Copy, table horizontal scrolling, image preview, file actions, voice play/pause, quote navigation and GenUI document opening separately. Embedded controls keep their own action, while non-control bubble space opens the message menu. Group speaker avatars remain reachable.
+- Choose **Select and copy** from the iOS or Android message menu. On iOS, scroll the message sheet at maximum accessibility text size and invoke its final action; no lower action may be clipped out of reach. Verify the SwiftUI message sheet fully disappears before the full-screen native navigation bar appears; rapidly repeat, close and reopen without residual layers or old content. The full-screen page uses a read-only native iOS UITextView or Android selectable Text and shows literal Markdown and GenUI HTML without executing it. Long-press and drag the system selection handles, copy a substring, then paste into an unsent test draft and clear it. Check Copy all, native Back (and Android system Back), unchanged drafts and reading position, default/intermediate/maximum text sizes and both app themes. Scroll long raw source to the end. Changing the current Host or Channel, losing conversation focus, or removing the retained message must remove the source page. Run the official scoped message cleanup while the source is open: a retained `contentPurge` placeholder must also close it and reject a delayed menu callback. Check offline retained history, rotation and safe areas. Use platform-specific message gestures: native iOS hold opens its message sheet, while Android hold retains selection. Long-press code/table bodies too: the renderer’s block context menu must not appear over the message sheet; code header Copy stays independent. verify code Copy, table scrolling, voice playback, image preview, file actions, quoted jumps and GenUI controls independently from outer message selection. Simulator evidence never establishes physical Release or Human acceptance.
+- Compare visible message IDs and contents with the Host timeline, and preserve binary provenance and before/after evidence. Source handlers and mocked presses cannot prove native dispatch. `RecyclerTouchTargetTest` in the Android `latest-anchor` module exercises the real React Native touch-target resolver through the list and avatar layer.
+
+The source presentation owner in `apps/mobile/src/ui/chat/message-source-state.ts` validates deferred actions against the current focused scope and retained ID. `apps/mobile/test/message-source-state.test.tsx` drives late sheet callbacks across scope/focus changes, removal and reappearance, plus current snapshot updates. On native, switch away during dismissal and return, remove the open message, and require the page to stay closed until a new menu action.
+
+### iOS GenUI controls (#4052)
+
+Focus an upper input and a lower multiline input near the chat input bar, using the real keyboard at default/intermediate/maximum Dynamic Type. Both caret and editing area must stay above the chat input bar. Check the system input accessory’s previous/next actions, local typing and saved GenUI state with an empty chat draft; switch scope while an input is focused and require no old-frame scrolling. `genui-input-viewport.ts` owns only transient geometry, validated by `parseGenuiBridgeMessage`; the conversation remains the scroll owner.
+
+On the assigned iOS build, publish a short synthetic GenUI document through the direct Bot Tool with a button, text input, select and toggle. Return to latest before focusing the input: the field, caret and system selection handles must remain visible above the keyboard and composer. Check a lower input and the keyboard's next-field action too. At maximum Dynamic Type, require the native Reset/Continue/Refresh labels and touch targets to retain a positive usable width; scrolling to the latest must not end on empty narrow action strips. Interacting pauses following; a new reply must leave the active field in place, and Return to latest resumes following. Verify saved values through the visible controls and `genui-view <channel> --message-id <id>`. Compare a real pan inside the card with the same pan in the chat gutter; both must scroll history. Long-press the input and require its system selection rather than the outer message sheet. Wait for the bounded document startup before testing controls; an offscreen control or a loading placeholder is not proof of a renderer failure. Record Debug, Simulator Release, physical Release and Human results separately.
+
+
 ### GenUI offline diagrams and default style (#3691)
+
+The `--faults` document journey observes actual routed Worker snapshots. Same-mount replay must explicitly refuse the affected surface without rolling back canonical state; the old lease cannot affect a remount. Window-message probes have no presentation authority in the VM policy. Save/uncertain-response retries and scoped purge retain separate visible/canonical assertions. Four document runtimes share one physical Worker and aggregate bounded WASM memory: verify simultaneous original/refreshed content, own-lease disposal and explicit sibling failure/recovery rather than passing on summary fallback. Worker-level tests do not replace these consumer journeys.
+
+For Content Purge, distinguish visible removal and Host rows from retained Client state. Exercise a dirty view with its save request held before delivery, and separately an actually committed save whose successful response is held. Purge only the designated synthetic message through the canonical preview/confirm owner, then release the original transport. Verify tombstone/remount, Host read/save refusal and zero private-view rows; neither response may resurrect the document. `packages/client/test/content-redactions.test.ts` separately exercises the actual direct/shared live consumers and verifies inactive v1/v2 cache eviction, draft/attempt clearing, delayed response fencing and isolation from unrelated placements/action owners. These checks revoke content, not a device credential or Group membership, and do not establish physical memory reclamation.
 
 Add `--pele` to the HTML journey in `scripts/e2e-genui-documents.mjs`. Verify actual direct-CLI flowchart/sequence/XY compilation, immutable SVG publication, borderless semantic surfaces, distinct series and captions, plus light/dark and wide/narrow scene captures. Preserve the original rich scenes, private state and Human-continuation checks. Compiler timing is separate from foreground performance; this does not clear #3685's HTML execution or installed-native gates.
 
@@ -74,7 +133,7 @@ Preconditions: a model credential, a Bot with a few replies (one long list), thr
 - **Search.** `deepseekbot channel-search <dm> --query <text>` lists matches newest first; in the page, Ctrl+F opens `[data-conversation-search]`, and `[data-search-result]` rows jump the timeline to their message.
 - **Member mention.** In a group with a Bot member, type a draft, open that member's menu and choose Mention. Check that every action has an icon, `.bh-composer-rich-input [data-bot-id]` identifies the selected Bot, existing text remains and focus/caret are at the draft end. Repeat from the ellipsis and Shift+F10; a second Mention does not duplicate the chip. Send a uniquely marked message and read `botharness/channelMessages`: its Human message must retain the selected Bot's structured `mentions` metadata. No model is needed to verify insertion or submission; a reply requires one.
 - **File layout.** Use a long-name text attachment in both a Human and a Bot message. Drag the Messages panel to 320px, 400px and 700px at a desktop viewport; repeat in light and dark themes. The filename has nonzero readable width, and `.bh-message-file` contains its Open and download controls without horizontal overflow. At wide widths, the bubble fits the text or attachment instead of stretching to the filename's uncapped intrinsic width; computed prose `text-wrap` is `pretty` and `text-align` is `left`. At 390px viewport width, repeat on the narrow layout. Open the file dropdown and download the original bytes. The compact Files panel remains a separate layout.
-- **Fold preference.** Long messages are fully expanded by default, with no `[data-message-fold-toggle]`. Open Bot settings → Messaging; `Auto-collapse long messages` is off and searchable by its label. Enable it: settled long messages show `[data-message-fold="folded"]` and `Show all` expands them. Reload and verify the choice persists through the native `botharness-client` settings scope (`autoCollapseMessages: true`). Turn it off and verify the full body returns immediately and remains expanded after reload. Streaming output and interactive cards stay expanded with either choice. Repeat in light and dark themes. Select the switch by role as well as its accessible name: its surrounding SettingsRow group has the same name, so clicking that group does not toggle the switch.
+- **Fold preference.** Long messages are fully expanded by default, with no `[data-message-fold-toggle]`. Open Bot settings → Chat display; `Auto-collapse long messages` is off and searchable by its label. Enable it: settled long messages show `[data-message-fold="folded"]` and `Show all` expands them. Reload and verify that the choice persists in this browser (`client-preferences-get` shows `display.autoCollapseMessages: true`) and that `settings botharness-client` does not change. Turn it off and verify the full body returns immediately and remains expanded after reload. Streaming output and interactive cards stay expanded with either choice. Repeat in light and dark themes. Select the switch by role as well as its accessible name: its surrounding SettingsRow group has the same name, so clicking that group does not toggle the switch.
 - **Image preview.** Clicking a `.bh-message-image-link` opens `[role="dialog"]` named `Image preview: <file>`, with `2 / 3` style position text.
 
 - **Return and large unread history.** Run `BH_E2E_INSTANCE=.humanlayer/verify/<name>/instance.json node scripts/e2e-timeline-navigation.mjs`. It seeds 260 messages using the real direct `bot_send_message` Bot tool (no model), marks message 120 read, and opens the 140-unread DM through the real Client. It records the canonical read position, opening around request, visible divider, older/newer cursor requests, one request per edge visit, idle no-loop intervals, retained prepend position, ordered unique rows, ordinary history return control, three live messages, bottom hiding, multiline draft without submission, actual light/dark appearance, and read-complete reopen. A second 150-message DM with 140 unread verifies that Return to latest loads the latest window when the newest message was outside the opening page. `BH_TIMELINE_BASELINE=1` expects the missing ordinary-history button and saves comparable before captures. `BH_SCREENSHOT_DIR` selects the evidence parent directory. The caller owns the Host; the journey closes its own browser in `finally`.
@@ -119,6 +178,20 @@ apps/mobile/test/message-selection.test.ts, packages/client/test/message-selecti
 
 - `BH_E2E_INSTANCE=.humanlayer/verify/<name>/instance.json node scripts/perf-idle-timeline.mjs --messages 600 --profile` seeds a 600-message Group with mixed Markdown, mounts all of it and reports idle main-thread time and typing latency. Run it with and without `--animate`. Typing must not re-render the timeline: `typing.hottest` should not contain `MessageGroupView`. See [the performance guide](../references/performance.md).
 
+### Android multiple attachment menu (#4102)
+
+In an Android message with ten available attachments (the current send limit), tap the bubble body (not a file row).
+The action card has one Download attachments (10) entry rather than ten file actions.
+Open it: a native modal bottom sheet lists only this message's available original attachments,
+including voice and image originals. Names wrap; type, size and the message-order position remain
+readable. Scroll to the final item and download it through Android Sharesheet. Compare the phone's
+locally received bytes with the final attachment, then repeat second/third/first same-name files.
+Cancel and Back dismiss the chooser without downloading; while a chosen share is pending,
+repeated taps must not launch another share. Canceling system sharing returns to the conversation.
+A one-file message keeps its direct action, and tapping a file inside the bubble remains direct.
+Repeat light/dark and default/large text; verify reaching the last row on the physical Android lane.
+iOS retains its existing native message menu in this slice.
+
 ## Gotchas
 
 - The #1023 Lark parent-video candidate needs a native `media` parent quoted by an actual Bot-mentioned Human request in a synced conversation. Open that Channel and confirm there is no video/cover request before **Prepare video**. Prepare, then manually play, pause and seek; verify advancing decoded frames rather than only a successful HTTP response. Original download is independent, and a missing/failed native cover must not block playback. Use a fresh native resource to verify stop-before-acquisition; reusing an acquired parent tests cached access instead. Native and installed-product qualification remain pending in `docs/dev/verification/lark-1023-channel-video.md`; do not fabricate a Source Event or rename an ordinary file to qualify video.
@@ -139,3 +212,7 @@ Use synthetic Chinese messages. Compare light/dark and custom yellow, green, whi
 ### Android history failure recovery (#3257)
 
 On the assigned Android Release phone, hold a numbered message at the oldest loaded boundary. Delay the older-page request, interrupt only the dedicated QA Host, then restore it. Record the same message ID and screen offset before failure and after reconnection (within 1 dp); the history Retry action must remain visible below the header. Press Retry without scrolling to reveal it: older messages appear above the same anchor, with no duplicate or missing IDs. Record transient frames separately from settled bounds. Repeat with keyboard, larger text, and a held message away from the top; verify latest-message following separately. Diagnostic delays/logs must remain outside production commits.
+
+### Native foreground connection continuity (#4103)
+
+On the assigned Android Release phone, hold an image and file message at a stable reading anchor with a draft. Open and cancel the system Sharesheet from a file row, the message attachment chooser and profile Files. Record returning frames: loaded images, message anchor, draft and microphone position stay stable. Keep the Sharesheet open for at least twenty seconds before canceling: its temporary background transition preserves the healthy originating Host carrier, without changing background-notification preferences. Repeat a result-before-foreground callback and ordinary Home/return; the latter may release the connection under the existing background policy, but must retain the media subtree while reply is disabled. Interrupt only the QA route and restore it: the microphone stays in place while disabled, connection feedback remains quiet for four seconds, and prolonged loss shows offline after fifteen seconds. Verify new messages arrive after recovery, and verify a silently suspended live socket still recovers. Credential refusal remains immediate. Record native and automated results separately.

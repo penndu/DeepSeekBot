@@ -6,9 +6,11 @@ export interface MessagingAccount {
   name: string;
   fingerprint: string;
   connected: boolean;
+  contactWorkspaceId?: string;
   typingSupported?: boolean;
   reactionSupported?: boolean;
   postSupported?: boolean;
+  reuseUnsupported?: true;
   unsupported?: 'checked-send';
 }
 
@@ -155,6 +157,7 @@ export interface MessagingApprovalCard {
   detail: string;
   rules?: ['exact'] | ['exact', 'all-opaque'];
   ruleConfirmation?: { id: string; kind: 'exact' | 'all-opaque' };
+  actions?: ['allowed-once'] | ['rejected'];
   status:
     | 'pending'
     | 'web-required'
@@ -170,7 +173,7 @@ export interface MessagingApprovalCard {
 export interface MessagingApprovalAction {
   kind?: undefined;
   version: 1;
-  channel: 'feishu';
+  channel: MessagingInboundEvent['channel'];
   botId: string;
   fingerprint: string;
   actorId: string;
@@ -229,12 +232,14 @@ export interface MessagingApprovalAck {
   status: 'queued' | 'refused';
 }
 
-export interface MessagingSetup {
+export type MessagingSetupVariant =
+  | { platform: 'feishu'; kind: 'credentials' }
+  | { platform: 'weixin'; kind: 'qr' };
+
+export type MessagingSetup = MessagingSetupVariant & {
   version: 1;
-  platform: 'feishu' | 'weixin';
   endpoint: 'dsh-im/app-setup';
-  kind: 'credentials' | 'qr';
-}
+};
 
 export interface MessagingQuestionCard {
   requestId: string;
@@ -271,11 +276,13 @@ export interface MessagingProvider {
     beforeSend(): boolean;
   }): Promise<{ accepted: true }>;
   accounts(): Promise<MessagingAccount[]>;
+  accountInventory?(): Promise<{ accounts: MessagingAccount[]; reconnectOnly: string[] }>;
   targets(accountRef: string): Promise<MessagingTarget[]>;
   inspectAccount?(accountRef: string): Promise<MessagingAccount>;
   inspect(
     accountRef: string,
     targetRef: string,
+    checkedAccount?: MessagingAccount,
   ): Promise<{
     account: MessagingAccount;
     target: MessagingTarget;
@@ -328,6 +335,7 @@ export interface MessagingProvider {
     text: string;
     signal: AbortSignal;
     beforeSend?: () => boolean;
+    standalone?: true;
   }): Promise<{ accepted: true; receipt?: MessagingReceipt }>;
   history?(input: {
     accountRef: string;
@@ -389,12 +397,7 @@ export interface MessagingProvider {
   }): Promise<{ accepted: true }>;
 }
 
-export class MessagingError extends Error {
-  constructor(readonly code: string) {
-    super(code);
-    this.name = 'MessagingError';
-  }
-}
+export { MessagingError } from '../kernel/messaging-error.js';
 
 export class MessagingProviderError extends Error {
   constructor(

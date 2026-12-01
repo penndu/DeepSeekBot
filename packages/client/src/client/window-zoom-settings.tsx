@@ -21,6 +21,21 @@ export function WindowZoomSettings({
     <p role="alert">{t('zoom.unavailable')}</p>
   ) : null;
 }
+export function WindowZoomSection({
+  surface,
+  t,
+}: {
+  surface: ZoomSurface;
+  t: BotHarnessTranslate;
+}): ReactElement | null {
+  const owner = useSyncExternalStore(surface.subscribe, surface.getSnapshot);
+  const error = useSyncExternalStore(surface.subscribe, surface.getErrorSnapshot);
+  return owner || error ? (
+    <SettingsSection>
+      <WindowZoomSettings surface={surface} t={t} />
+    </SettingsSection>
+  ) : null;
+}
 function ZoomRows({ owner, t }: { owner: WindowZoom; t: BotHarnessTranslate }): ReactElement {
   const state = useSyncExternalStore(owner.subscribe, owner.getSnapshot);
   const level = state.document.primaryLevel;
@@ -30,7 +45,7 @@ function ZoomRows({ owner, t }: { owner: WindowZoom; t: BotHarnessTranslate }): 
     } catch {}
   };
   return (
-    <SettingsSection>
+    <>
       <SettingsRow
         title={t('zoom.current')}
         description={t('zoom.current.description')}
@@ -72,6 +87,6 @@ function ZoomRows({ owner, t }: { owner: WindowZoom; t: BotHarnessTranslate }): 
       />
       <p>{t('zoom.numpadUnavailable')}</p>
       {state.error ? <p role="alert">{t('zoom.failed')}</p> : null}
-    </SettingsSection>
+    </>
   );
 }

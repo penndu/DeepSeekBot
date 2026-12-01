@@ -5,10 +5,30 @@ import {
   conversationEnvironments,
 } from './conversation-environments';
 
-export type CreationAction = 'channel' | 'bot' | 'zip' | 'marketplace' | 'git' | 'invite' | 'join';
+export type CreationAction =
+  | 'channel'
+  | 'bot'
+  | 'zip'
+  | 'marketplace'
+  | 'git'
+  | 'invite'
+  | 'join'
+  | 'person';
 export type CreationTarget =
-  | { kind: 'computer'; key: string; hostId: string; name: string; channelCreation?: boolean }
+  | {
+      kind: 'computer';
+      key: string;
+      hostId: string;
+      name: string;
+      channelCreation?: boolean;
+      botCreation?: boolean;
+      peopleDm?: boolean;
+    }
   | { kind: 'cloud'; key: string; name: string; workspace: ConversationWorkspace };
+
+export function canCreateCloudChannel(role: ConversationWorkspace['role'], guest: boolean) {
+  return !guest && role === 'owner';
+}
 
 export function creationTargets(
   computer: { hostId: string; name: string } | undefined,
@@ -25,7 +45,7 @@ export function creationTargets(
       ? [{ ...computer, key: computerEnvironmentKey(computer.hostId), kind: 'computer' as const }]
       : []),
     ...workspaces
-      .filter((w) => !w.guest && w.role === 'owner')
+      .filter((w) => canCreateCloudChannel(w.role, w.guest))
       .map((workspace) => ({
         kind: 'cloud' as const,
         key: cloudEnvironmentKey(workspace.scope, workspace.organizationId),
@@ -51,8 +71,11 @@ export function targetsFor(
     (target) =>
       (scope === 'all' || target.key === scope) &&
       ((action === 'channel' && (target.kind !== 'computer' || target.channelCreation !== false)) ||
-        (['bot', 'zip', 'marketplace', 'git'].includes(action) && target.kind === 'computer') ||
-        (action === 'invite' && target.kind === 'cloud')),
+        (['bot', 'zip', 'marketplace', 'git'].includes(action) &&
+          target.kind === 'computer' &&
+          target.botCreation !== false) ||
+        (action === 'invite' && target.kind === 'cloud') ||
+        (action === 'person' && target.kind === 'computer' && target.peopleDm === true)),
   );
 }
 
@@ -67,7 +90,9 @@ export function creationActions(
   return actions.filter(
     (action) =>
       action === 'join' ||
-      (['bot', 'zip', 'marketplace', 'git'].includes(action) && scope === 'all') ||
+      (['bot', 'zip', 'marketplace', 'git'].includes(action) &&
+        scope === 'all' &&
+        !targets.some((target) => target.kind === 'computer' && target.botCreation === false)) ||
       targetsFor(action, scope, targets).length > 0,
   );
 }

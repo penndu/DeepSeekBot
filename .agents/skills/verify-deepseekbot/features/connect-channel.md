@@ -1,8 +1,44 @@
 # Connect encrypted channel
 
+## Sources
+
+- `packages/core/src/features/channels/{methods,rpc}.ts`
+- `packages/client/src/client/features/channels/bridge.ts`
+- `packages/core/src/devices/{connect,connect-*,bot-connect-*}.ts`
+- `packages/core/src/features/environments/connect-account*.ts`
+- `apps/mobile/src/host/{native-connect-account,connect-follow}.ts`
+- `packages/client/src/client/connect-panel.tsx`
+- `packages/connect-relay/src/{auth,cloudflare,relay,worker}.ts`
+
+## Terms
+
+- Host Connection Route
+- Paired Device
+- Remote Host
+
+## Mobile linked-computer management (#4039)
+
+In the assigned native QA batch, sign in on the phone before pairing a Host. Use a disposable
+account with five task-owned computers, including an offline target. Choose **Manage linked
+computers**, cancel a named unlink once, then confirm it. Verify the target disappears, a new
+computer registers, and the revoked session-bound Host cannot register after restart. Other
+computers, local Bot content and phone pairings must remain intact. Check service-failure retry,
+expired phone login and legacy removal warnings separately. Check English/Chinese, light/dark,
+and default/intermediate/maximum system text on both platforms; record platform results separately.
+
+The development-only `/qa/account-actions?scenario=linked-computers` route exercises the real
+mobile account owner and panel with synthetic offline and legacy targets, never a live relay.
+On iOS, tap the center and empty trailing area of each computer row as well as its label.
+Use `scenario=linked-computers-refresh-failure` to confirm a synthetic unlink, observe a failed
+list refresh with further removal disabled, then Refresh and verify recovery. Both routes retain
+the `__DEV__` and `.dev` bundle gates; do not make them visible in production.
+Source checks: `apps/mobile/test/account-panel-ios-integration.test.tsx`,
+`apps/mobile/test/account-panel.test.tsx`, `apps/mobile/test/connect-account.test.ts`.
+These checks do not establish native rendering or real-service acceptance.
+
 ## Sub-features
 
-- Linked computers: Desktop/Web Bot settings → Connections → Manage → Tobs Connect loads the account list on entry,
+- Linked computers: Desktop/Web Bot settings → Connections & devices → Manage → Tobs Connect loads the account list on entry,
   not on the three-second snapshot poll. Confirm sign-out of another computer; the current row has
   no revoke action. CLI: `connect-account-hosts` and `connect-account-revoke <host-id> --confirm`.
   At the five-link limit the unlinked current computer is explained without inventing a current row.
@@ -16,7 +52,7 @@ that Host retires its stored session while the control still refreshes. Never ca
 session IDs. For the implemented relay route, verify tombstone-first refusal, current identification,
 cancel without requests, explicit confirmation, slot recovery and no re-link after a watcher cycle.
 `packages/connect-relay/test/connect-relay.test.ts`,
-`packages/core/test/connect-account.test.ts`, `packages/core/test/cli-connect.test.ts` and
+`packages/core/test/connect-account*.test.ts`, `packages/core/test/cli-connect.test.ts` and
 `packages/client/test/connect-account-hosts.test.tsx` cover the corresponding source boundaries.
 Real Cloudflare/WorkOS, isolated Host/browser and production deploy are separate evidence gates;
 local fixtures cannot qualify the deployment. Mobile remote sign-out is deliberately deferred.
@@ -38,6 +74,10 @@ Host Settings → Devices shows the Host fingerprint and pending device keys. Pa
 Build and launch a named isolated Host with `verify-app`; run doctor with local network/process permissions. Use a second trusted browser Host for remote chat. Enable only a task-owned local connector or specifically authorized real tunnel. Qualify a real phone through the shared QA queue; a browser or Node carrier is not native proof. Use official DeepSeek credentials for a real DM and disposable private input.
 
 Capture HTTP headers/URLs and WebSocket frames at the Connect origin before channel decryption. Compare synthetic sentinels with those bytes; preserve only redacted pass/fail summaries for publication. Read the owning Host's canonical timeline, approval outcome and private-input status. Verify `device-approve-key <receipt> <public-key> --confirm` and `connect-status` against this live Host. Restart the same isolated Profile and verify a stable fingerprint; reconnect must use new ephemeral keys. Revoke the device and verify open streams close.
+
+## Native pairing links with the Pair sheet open
+
+In the shared device QA batch, open the Pair screen from the workspace drawer (UI label "Pair a new computer") so its scanner is showing. Open a task-owned pairing URL for the installed app variant and confirm the normal verification starts. While the first attempt waits for approval, open a second link and then open that same link again. Confirm the first attempt stays active. Finish it and verify the second link starts exactly once through its own fingerprint and approval steps. Repeat from a cold launch to check the initial route. Keep pairing URLs and fingerprints out of public evidence.
 
 ## Native attachment regression
 
@@ -86,8 +126,53 @@ These controls do not establish native text geometry, presented FPS, or real acc
 
 This journey needs no model or production account. Build the selected revision and launch a named isolated Host with `verify-app`. For that launch only, set `NODE_OPTIONS=--import=<file-URL-of-scripts/fixtures/connect-account-recovery.mjs>`, `BOTHARNESS_CONNECT_QA_STATE=<absolute-private-JSON-path>` and `DEEPSEEKBOT_CONNECT_RELAY=https://connect-recovery.invalid`. Initialize the JSON with `{"mode":"tunnel-failure"}`. The preload replaces only this reserved relay and the two exact WorkOS device-flow endpoints with synthetic responses; it never creates a real tunnel or returns a runnable connector token. Do not use the fixture with an existing Human Profile.
 
-Run the real `connect-sign-in --wait` CLI against that Host: synthetic authorization and registration succeed, tunnel provisioning returns 503, and `connect-status` exposes `account.issue=relay-unavailable` with `recovery=automatic`. The error remains visible even with no Cloud connections. Change only the fixture JSON `mode` to `ownership-failure`, retain its counters/registration, and sign in again. The owner must retain only the registration reference, report `recovery=sign-in`, and never silently resume the old account.
+Run the real `connect-sign-in --wait` CLI against that Host. Synthetic authorization and registration succeed, tunnel provisioning returns 503, and `connect-status` exposes `account.issue=relay-unavailable` with `recovery=automatic`. The error remains visible even with no Cloud connections.
 
-Open Bot settings → Connections → Manage. The first state explains automatic retry; the second tells the Human to sign in again later. `scripts/e2e-connect-account-recovery.mjs --name <n> --label <label> --expected automatic|sign-in --theme light|dark --locale en|zh` drives that real surface, compares the canonical API state, and saves a cropped Connect screenshot, accessibility tree and console evidence. `--expected legacy` is only for the pre-fix screenshot, where the same blocked state falsely promises automatic retry. Inspect and publish only the crop: the surrounding connection list can contain machine-specific network information.
+For #5163, change only the fixture JSON `mode` to `ownership-failure` and sign in again. The CLI must report the same account status, including `recovery=automatic` and the existing Host ID. Check that the relay received an ownership lookup and that the registration count stayed at one. Restore `mode=tunnel-failure` and sign in again. The verified replacement must reuse the owned registration and request tunnel provisioning. The tests in `packages/core/test/connect-account-host-registration.test.ts` cover credential read and write failures, and automatic provisioning when a later sign-in interrupts a stored replacement. The tests in `packages/core/test/connect-account-device-authorization.test.ts` cover expiry, OAuth refusal, and failure of a newer authorization request. These tests check that the live tunnel and cached access token survive each failure and that authorization failures clear the pending device code.
 
-For authorization recovery, reset fixture counters and set `mode=authorization-transient`, then sign in: the first device-token reply is HTTP 503 and the second succeeds; the original authorization flow stays active, no second device authorization is requested, and the subsequent synthetic tunnel failure has `recovery=automatic`. Unit regressions separately cover post-login register/tunnel retry without duplicate registration, explicit OAuth refusals, `slow_down`, timeout backoff and in-flight expiry/late-response rejection. These controlled failures do not identify the historical production incident or qualify real WorkOS/Cloudflare availability. Stop the task Host and its owned subprocesses using the cleanup runbook.
+Open Bot settings → Connections & devices → Manage. A stored session in this journey explains automatic retry. A failed sign-in with only a registration reference still tells the Human to sign in again later. `scripts/e2e-connect-account-recovery.mjs --name <n> --label <label> --expected automatic|sign-in --theme light|dark --locale en|zh` drives that surface, compares the canonical API state, and saves a cropped Connect screenshot, accessibility tree and console evidence. Use `--expected legacy` for the historical screenshot of a blocked state that promised automatic retry. Inspect and publish only the crop. The surrounding connection list can contain machine-specific network information.
+
+For authorization recovery, reset fixture counters and set `mode=authorization-transient`, then sign in: the first device-token reply is HTTP 503 with the `server_error` code and the second succeeds; the original authorization flow stays active, no second device authorization is requested, and the subsequent synthetic tunnel failure has `recovery=automatic`. Unit regressions separately cover post-login register/tunnel retry without duplicate registration, explicit OAuth refusals, `slow_down`, timeout backoff, invalid timing, device-code notifications and obsolete authorization replies. Host account regressions also cover stalled relay calls, malformed enrollment offers, stale tunnel setup, rejected port corrections and a retried sign-out after local cleanup fails. These controlled failures do not identify the historical production incident or qualify real WorkOS/Cloudflare availability. Stop the task Host and its owned subprocesses using the cleanup runbook.
+
+## Native email/password account access (#4017)
+
+In the assigned iOS/Android device window, use a disposable WorkOS account and a relay advertising
+`passwordAuth`. Open Settings → account → Sign in, or Pair a computer → Tobs account → Sign in.
+The native form defaults to password and retains Apple/Google, email-code and hosted sign-in.
+Use `email-sign-in-email`, `email-sign-in-password` and `email-sign-in-password-submit`.
+
+Register through `email-sign-in-register`; require email verification before a session is saved.
+Enter a wrong code, then the received code; observe the account identity and authenticated computer
+list. Sign out, try a wrong password, then the correct password. Restart the app and confirm the
+same identity and computer list. Test cancellation with a delayed response: no session may appear
+later. Switch to email-code and back without retaining the password. With an older relay, require
+the existing email-code entry instead of an unusable password form.
+
+Use `email-sign-in-forgot` to request reset. Existing and absent accounts receive the same UI
+acknowledgment; the reset link is delivered by WorkOS, never displayed by the relay. Follow the
+email link in the system browser, set a new password, and verify old-password refusal and
+new-password success with the same account. A privately retrieved Staging code/reset token proves
+the API seam only, not email delivery or the hosted reset page. Unsupported MFA/organization
+challenges must direct users to hosted sign-in without bypassing policy.
+
+Exercise visible keyboards, password autofill, focus changes, scrolling and reachable submission
+at default/intermediate/maximum system text in both themes on each platform. Capture matched
+before/after form images without account identifiers or secrets. The reviewer gate additionally
+requires the prepared verified account to pair its dedicated demo Host over a public network and
+receive a real Bot reply. Keep API, simulator, physical-device, Android and Human results separate.
+
+## Same-account Connect enrollment (#2734)
+
+Sign in on a fresh phone with the Host's exact account and select that online Host. Expect connection without either a fingerprint comparison or Host-side phone approval, then send a real DM and correlate its reply with `send-status`. Preserve before/after evidence with source provenance. Reconnect and device revocation are separate checks. Wrong account/Host, expired or forged signed offers, signed-out state, invalid verifier, unsigned offers and LAN must not auto-approve. Run `account-enrollment.test.ts`, `connect-account.test.ts` and mobile account trust tests for these boundaries. Raw links cannot claim account-list trust. The account system and relay are trusted enrollment authorities under ADR-0327; do not claim compromised-relay enrollment resistance. Never place credentials in evidence.
+
+## Client-driven account enrollment (#4178)
+
+In the assigned physical-device window, use a task Host and authenticated staging Relay whose connector observation is offline and whose own Host probe is blocked. The phone's account sheet must still allow selecting that Host. Add it without fingerprint confirmation, then verify a newly created Channel from the owning Host. Interrupt the task connector, observe actual transport failure, restart it, and verify another newly created Channel after reconnect/relaunch. Directory presence or saved content alone is not success. Keep published app data and unrelated pairings intact.
+
+The opt-in Relay offer returns signed authorization and the canonical HTTPS hostname without a Host fetch; the phone retrieves Device identity directly, then uses existing pinned Noise enrollment. CLI: `device-account-pair --account-file <private-session> --host-id <registration> --out <new-private-pairing> --confirm`, followed by `device-probe --device-file <private-pairing>`. Automated guards: mobile `connect-account.test.ts`, `account-hosts.test.tsx`, `account-pairing.test.ts`, core `cli-device-client.test.ts` and Relay `connect-relay.test.ts`. Staging, production deployment, iOS and Android acceptance are independent.
+
+## Request-scoped DNS recovery and phone directory
+
+For #4189, run `connect-check` against the isolated Host and retain whether `dnsRecovery: fresh-query` occurred. An official-host system miss with a valid configured-DNS answer must still verify TLS and the pinned Noise key; failed queries and wrong certificates/pins refuse. Verify actual `device-account-pair`/`device-probe` Feed, not merely the public GET. Label simulated lookup failures separately from real OS negative cache and default-network passes. Never reset global DNS/VPN from product code.
+
+On native iOS/Android Workspace, unpaired account computer rows say Tap to connect even if service presence is false; allocation waiting stays distinct. Resume the open Workspace after changing the task account directory: rows refresh, failures keep same-owner cached rows plus ReadFailure details/retry. Sign-out/owner-read failure clears rows; responses after close/account change must not appear. Paired Host online state still comes from its actual client. Test public identity, encrypted channel and new Feed content separately. Original #4189 reporter reproduction remains separate from this controlled acceptance.

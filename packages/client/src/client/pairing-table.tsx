@@ -1,5 +1,8 @@
+import { Checkbox } from './ds/checkbox.js';
+import { Button } from './ds/button.js';
+import { Input } from './ds/input.js';
 import { useState, type ReactElement } from 'react';
-import { Button, Checkbox, Input } from '@deepseek-ai/dsh-client-ui-primitives';
+
 import {
   flexRender,
   getCoreRowModel,
@@ -65,7 +68,11 @@ export function PairingTable<Row extends { id: string }>({
         onChange={(event) => table.setGlobalFilter(event.target.value)}
       />
       <div className="bh-pairing-table-scroll">
-        <table className="bh-pairing-table" aria-label={label}>
+        <table
+          className="bh-pairing-table"
+          aria-label={label}
+          data-selectable={select ? '' : undefined}
+        >
           <thead>
             {table.getHeaderGroups().map((group) => (
               <tr key={group.id}>
@@ -114,9 +121,13 @@ export function PairingTable<Row extends { id: string }>({
                 {select ? (
                   <td>
                     <Checkbox
-                      label={t('pairing.selectEntry', {
-                        name: String(row.getValue(columns[0]?.id ?? 'name') ?? row.id),
-                      })}
+                      label={
+                        <span className="bh-sr-only">
+                          {t('pairing.selectEntry', {
+                            name: String(row.getValue(columns[0]?.id ?? 'name') ?? row.id),
+                          })}
+                        </span>
+                      }
                       checked={row.getIsSelected()}
                       disabled={disabled}
                       onChange={() => select(row.original)}

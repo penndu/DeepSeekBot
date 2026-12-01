@@ -262,7 +262,11 @@ export class AssignmentApprovalCapacity {
         reject,
         abort: () => {
           this.#removeAcquire(acquire);
-          reject(signal.reason ?? new Error('Assignment capacity wait cancelled'));
+          reject(
+            signal.reason instanceof Error
+              ? signal.reason
+              : new Error('Assignment capacity wait cancelled', { cause: signal.reason }),
+          );
           this.changed();
         },
       };
@@ -281,3 +285,5 @@ export class AssignmentApprovalCapacity {
     acquire.signal.removeEventListener('abort', acquire.abort);
   }
 }
+
+export const DEFAULT_ASSIGNMENT_CONCURRENCY_LIMIT = 8;

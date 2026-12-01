@@ -1,3 +1,4 @@
+import { OWNER_HUMAN_CONTEXT } from '../humans/context.js';
 import type { DatabaseSync } from 'node:sqlite';
 import type { OperationalDatabaseModulePort } from '../database/owner.js';
 import type { AttachmentStore } from '../attachments/store.js';
@@ -6,10 +7,11 @@ import type { ExternalSource } from './inbound.js';
 import type { MessagingGrant } from './outbound.js';
 import { MessagingError, type MessagingProvider } from './provider.js';
 import { readMessagingIdentity } from './identity.js';
-import { bridgeAttachmentKind, bridgeChannel, humanBridgeChannel } from './channel-target.js';
+import { bridgeAttachmentKind } from '../channels/bridge-message.js';
+import { bridgeChannel, humanBridgeChannel } from './channel-target.js';
 import { channelBridgeRoutes } from './channel-bridge.js';
 import { channelIngests } from './conversation-ingest.js';
-import { sourceMediaUploadId } from './media-identity.js';
+import { sourceMediaUploadId } from '../kernel/media-identity.js';
 
 interface MediaRequest {
   channelId: string;
@@ -20,7 +22,7 @@ interface MediaRequest {
 }
 
 function authority(db: DatabaseSync, input: MediaRequest, active: (slug: string) => boolean) {
-  humanBridgeChannel(db, input.channelId);
+  humanBridgeChannel(OWNER_HUMAN_CONTEXT, db, input.channelId);
   const row = db
     .prepare(`SELECT e.payload_json FROM source_events e
     JOIN channel_placements p USING(source_event_id)
@@ -77,7 +79,7 @@ function authority(db: DatabaseSync, input: MediaRequest, active: (slug: string)
     )
       return [];
     try {
-      bridgeChannel(db, input.channelId, grant.botSlug);
+      bridgeChannel(OWNER_HUMAN_CONTEXT, db, input.channelId, grant.botSlug);
       const identity = readMessagingIdentity(db, grant.bindingId);
       if (
         identity.revokedAt ||
@@ -123,7 +125,11 @@ export function createChannelMediaAccess(options: {
         const cancel = () => {
           const index = queue.indexOf(ready);
           if (index >= 0) queue.splice(index, 1);
-          reject(signal.reason);
+          reject(
+            signal.reason instanceof Error
+              ? signal.reason
+              : new Error('Channel media transfer cancelled', { cause: signal.reason }),
+          );
         };
         queue.push(ready);
         signal.addEventListener('abort', cancel, { once: true });
@@ -334,7 +340,12 @@ export function createChannelMediaAccess(options: {
 
 function abortable<T>(promise: Promise<T>, signal: AbortSignal): Promise<T> {
   return new Promise((resolve, reject) => {
-    const abort = () => reject(signal.reason);
+    const abort = () =>
+      reject(
+        signal.reason instanceof Error
+          ? signal.reason
+          : new Error('Channel media transfer cancelled', { cause: signal.reason }),
+      );
     signal.addEventListener('abort', abort, { once: true });
     promise.then(resolve, reject).finally(() => signal.removeEventListener('abort', abort));
     if (signal.aborted) abort();

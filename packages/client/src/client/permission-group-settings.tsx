@@ -1,14 +1,20 @@
+import { Checkbox } from './ds/checkbox.js';
+import { SegmentedControl } from './ds/segmented.js';
+import { Tag } from './ds/tag.js';
+import { Button } from './ds/button.js';
 import { useId, useState, type ReactElement } from 'react';
-import { Button, Checkbox, SegmentedTabs, Tag } from '@deepseek-ai/dsh-client-ui-primitives';
+
 import * as stylex from '@stylexjs/stylex';
 import type { ColumnDef } from '@tanstack/react-table';
 import type {
   ExternalPermissionGroup,
   PermissionChoices,
-} from '../../../core/src/messaging/permission-groups.js';
+  SenderAccessInput,
+  BehaviorPermission,
+  BehaviorChoices,
+} from '../../../core/src/messaging/permissions/client.js';
 import type { PairingRequest } from '../../../core/src/messaging/pairing.js';
 import type { PairingCapability } from '../../../core/src/messaging/pairing.js';
-import type { SenderAccessInput } from '../../../core/src/messaging/sender-access.js';
 import type { BotHarnessTranslate } from './locale.js';
 import { Combobox } from './combobox.js';
 import { MessagingHelp } from './messaging-help.js';
@@ -24,10 +30,6 @@ import {
   BehaviorCompatibility,
   configuredBehaviorConflicts,
 } from './behavior-permission-settings.js';
-import type {
-  BehaviorPermission,
-  BehaviorChoices,
-} from '../../../core/src/messaging/behavior-policy.js';
 
 const capabilities = ['approve', 'reject', 'review-pairing', 'save-rules'] as const;
 const capabilityLabel = {
@@ -551,7 +553,10 @@ export function GroupDialog({
           value={bindingId}
           fallbackValue=""
           disabled={busy || !!group}
-          options={bindings.map((binding) => ({ value: binding.id, label: binding.name }))}
+          options={bindings.map((binding) => ({
+            value: binding.id,
+            label: binding.name,
+          }))}
           onSelect={(id) => {
             setBindingId(id);
             setMembers([]);
@@ -560,11 +565,13 @@ export function GroupDialog({
       </fieldset>
       <div className="bh-pairing-workspace">
         <section className="bh-group-editor-selection">
-          <SegmentedTabs
+          <SegmentedControl
+            id={id}
+            controlsPanel
             label={t('pairing.groupConfiguration')}
             value={tab}
             onChange={setTab}
-            items={[
+            options={[
               {
                 value: 'management',
                 label: t('pairing.groupManagement'),
@@ -573,7 +580,7 @@ export function GroupDialog({
               },
               {
                 value: 'behavior',
-                label: `${t('pairing.behaviorPermissions')} (${[...new Set([...(behaviorValue.behaviorAllow ?? []), ...(behaviorValue.behaviorDeny ?? [])])].length})`,
+                label: `${t('pairing.behaviorPermissions')} (${new Set([...(behaviorValue.behaviorAllow ?? []), ...(behaviorValue.behaviorDeny ?? [])]).size})`,
                 id: `${id}-behavior`,
                 panelId: `${id}-panel-behavior`,
               },

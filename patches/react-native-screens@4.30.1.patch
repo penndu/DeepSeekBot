@@ -1,0 +1,179 @@
+diff --git a/ios/RNSScreen.mm b/ios/RNSScreen.mm
+index 049fd22427b2bde17fd7ca59b8de65d0ee07b4b5..823761854d72d07112d4461b812f6f9b96dfc631 100644
+--- a/ios/RNSScreen.mm
++++ b/ios/RNSScreen.mm
+@@ -507,11 +507,14 @@ RNS_IGNORE_SUPER_CALL_END
+     return;
+   }
+ 
++  if (_sheetAllowedDetents.count == 0 || _sheetAllowedDetents[0].intValue != SHEET_FIT_TO_CONTENTS) {
++    return;
++  }
++
+ #if !TARGET_OS_TV && !TARGET_OS_VISION && RNS_IPHONE_OS_VERSION_AVAILABLE(16_0)
+   if (@available(iOS 16.0, *)) {
+     UISheetPresentationController *sheetController = _controller.sheetPresentationController;
+     if (sheetController == nil) {
+-      RCTLogError(@"[RNScreens] sheetPresentationController is null when attempting to set allowed detents");
+       return;
+     }
+ 
+diff --git a/android/src/main/java/com/swmansion/rnscreens/Screen.kt b/android/src/main/java/com/swmansion/rnscreens/Screen.kt
+index 2f2133b..84ca124 100644
+--- a/android/src/main/java/com/swmansion/rnscreens/Screen.kt
++++ b/android/src/main/java/com/swmansion/rnscreens/Screen.kt
+@@ -67,6 +67,7 @@ class Screen(
+     var replaceAnimation = ReplaceAnimation.POP
+     var stackAnimation = StackAnimation.DEFAULT
+     var isGestureEnabled = true
++    var preventNativeDismiss = false
+     var screenOrientation: Int? = null
+         private set
+     var screenId: String? = null
+diff --git a/android/src/main/java/com/swmansion/rnscreens/ScreenStackFragment.kt b/android/src/main/java/com/swmansion/rnscreens/ScreenStackFragment.kt
+index 10b64cf..48e920e 100644
+--- a/android/src/main/java/com/swmansion/rnscreens/ScreenStackFragment.kt
++++ b/android/src/main/java/com/swmansion/rnscreens/ScreenStackFragment.kt
+@@ -34,6 +34,7 @@ import com.swmansion.rnscreens.bottomsheet.DimmingViewManager
+ import com.swmansion.rnscreens.bottomsheet.SheetDelegate
+ import com.swmansion.rnscreens.bottomsheet.usesFormSheetPresentation
+ import com.swmansion.rnscreens.events.ScreenDismissedEvent
++import com.swmansion.rnscreens.events.ScreenNativeDismissCancelledEvent
+ import com.swmansion.rnscreens.ext.recycle
+ import com.swmansion.rnscreens.stack.views.ScreensCoordinatorLayout
+ import com.swmansion.rnscreens.utils.DeviceUtils
+@@ -175,9 +176,15 @@ class ScreenStackFragment :
+         if (!this.isRemoving || !this.isDetached) {
+             val reactContext = screen.reactContext
+             val surfaceId = UIManagerHelper.getSurfaceId(reactContext)
++            val event =
++                if (screen.preventNativeDismiss) {
++                    ScreenNativeDismissCancelledEvent(surfaceId, screen.id)
++                } else {
++                    ScreenDismissedEvent(surfaceId, screen.id)
++                }
+             UIManagerHelper
+                 .getEventDispatcherForReactTag(reactContext, screen.id)
+-                ?.dispatchEvent(ScreenDismissedEvent(surfaceId, screen.id))
++                ?.dispatchEvent(event)
+         }
+     }
+ 
+diff --git a/android/src/main/java/com/swmansion/rnscreens/ScreenViewManager.kt b/android/src/main/java/com/swmansion/rnscreens/ScreenViewManager.kt
+index df9e242..fae4f42 100644
+--- a/android/src/main/java/com/swmansion/rnscreens/ScreenViewManager.kt
++++ b/android/src/main/java/com/swmansion/rnscreens/ScreenViewManager.kt
+@@ -18,6 +18,7 @@ import com.swmansion.rnscreens.events.HeaderHeightChangeEvent
+ import com.swmansion.rnscreens.events.ScreenAppearEvent
+ import com.swmansion.rnscreens.events.ScreenDisappearEvent
+ import com.swmansion.rnscreens.events.ScreenDismissedEvent
++import com.swmansion.rnscreens.events.ScreenNativeDismissCancelledEvent
+ import com.swmansion.rnscreens.events.ScreenTransitionProgressEvent
+ import com.swmansion.rnscreens.events.ScreenWillAppearEvent
+ import com.swmansion.rnscreens.events.ScreenWillDisappearEvent
+@@ -291,7 +292,9 @@ open class ScreenViewManager :
+     override fun setPreventNativeDismiss(
+         view: Screen?,
+         value: Boolean,
+-    ) = Unit
++    ) {
++        view?.preventNativeDismiss = value
++    }
+ 
+     override fun setSwipeDirection(
+         view: Screen?,
+@@ -395,6 +398,7 @@ open class ScreenViewManager :
+     override fun getExportedCustomDirectEventTypeConstants(): MutableMap<String, Any> =
+         mutableMapOf(
+             ScreenDismissedEvent.EVENT_NAME to hashMapOf("registrationName" to "onDismissed"),
++            ScreenNativeDismissCancelledEvent.EVENT_NAME to hashMapOf("registrationName" to "onNativeDismissCancelled"),
+             ScreenWillAppearEvent.EVENT_NAME to hashMapOf("registrationName" to "onWillAppear"),
+             ScreenAppearEvent.EVENT_NAME to hashMapOf("registrationName" to "onAppear"),
+             ScreenWillDisappearEvent.EVENT_NAME to hashMapOf("registrationName" to "onWillDisappear"),
+diff --git a/android/src/main/java/com/swmansion/rnscreens/bottomsheet/SheetDelegate.kt b/android/src/main/java/com/swmansion/rnscreens/bottomsheet/SheetDelegate.kt
+index 8004079..bd6b976 100644
+--- a/android/src/main/java/com/swmansion/rnscreens/bottomsheet/SheetDelegate.kt
++++ b/android/src/main/java/com/swmansion/rnscreens/bottomsheet/SheetDelegate.kt
+@@ -8,6 +8,7 @@ import android.view.WindowManager
+ import android.view.inputmethod.InputMethodManager
+ import androidx.coordinatorlayout.widget.CoordinatorLayout
+ import androidx.core.view.OnApplyWindowInsetsListener
++import androidx.core.view.ViewCompat
+ import androidx.core.view.WindowInsetsCompat
+ import androidx.lifecycle.Lifecycle
+ import androidx.lifecycle.LifecycleEventObserver
+@@ -29,7 +30,24 @@ class SheetDelegate(
+     private var isKeyboardVisible: Boolean = false
+     private var keyboardState: KeyboardState = KeyboardNotVisible
+ 
++    private var hasObservedInsets = false
++
++    // A sheet created after the decor view last dispatched insets would otherwise size itself
++    // with a zero top inset and push its bottom edge below the screen.
+     private var lastTopInset: Int = 0
++        get() = if (hasObservedInsets) field else currentRootTopInset() ?: field
++
++    private fun currentRootTopInset(): Int? =
++        screen.reactContext.currentActivity
++            ?.window
++            ?.decorView
++            ?.let { ViewCompat.getRootWindowInsets(it) }
++            ?.let {
++                maxOf(
++                    it.getInsets(WindowInsetsCompat.Type.systemBars()).top,
++                    it.getInsets(WindowInsetsCompat.Type.displayCutout()).top,
++                )
++            }
+ 
+     var lastStableDetentIndex: Int = screen.sheetInitialDetentIndex
+         private set
+@@ -103,6 +121,12 @@ class SheetDelegate(
+     }
+ 
+     private fun onSheetStateChanged(newState: Int) {
++        if (shouldDismissSheetInState(newState) && screen.preventNativeDismiss) {
++            sheetBehavior?.state = lastStableState
++            stackFragment.dismissSelf()
++            return
++        }
++
+         val isStable = SheetUtils.isStateStable(newState)
+ 
+         if (isStable) {
+@@ -352,6 +376,7 @@ class SheetDelegate(
+         // subtract it from the window height during sheet size calculations.
+         // This ensures the sheet respects the safe area.
+         lastTopInset = maxOf(systemBarsInsets.top, displayCutoutInsets.top)
++        hasObservedInsets = true
+ 
+         if (isImeVisible) {
+             isKeyboardVisible = true
+diff --git a/android/src/main/java/com/swmansion/rnscreens/events/ScreenNativeDismissCancelledEvent.kt b/android/src/main/java/com/swmansion/rnscreens/events/ScreenNativeDismissCancelledEvent.kt
+new file mode 100644
+index 0000000..6f48a28
+--- /dev/null
++++ b/android/src/main/java/com/swmansion/rnscreens/events/ScreenNativeDismissCancelledEvent.kt
+@@ -0,0 +1,23 @@
++package com.swmansion.rnscreens.events
++
++import com.facebook.react.bridge.Arguments
++import com.facebook.react.bridge.WritableMap
++import com.facebook.react.uimanager.events.Event
++
++class ScreenNativeDismissCancelledEvent(
++    surfaceId: Int,
++    viewId: Int,
++) : Event<ScreenNativeDismissCancelledEvent>(surfaceId, viewId) {
++    override fun getEventName() = EVENT_NAME
++
++    override fun getCoalescingKey(): Short = 0
++
++    override fun getEventData(): WritableMap? =
++        Arguments.createMap().apply {
++            putInt("dismissCount", 1)
++        }
++
++    companion object {
++        const val EVENT_NAME = "topNativeDismissCancelled"
++    }
++}

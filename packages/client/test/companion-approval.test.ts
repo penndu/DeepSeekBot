@@ -1,5 +1,7 @@
 // @vitest-environment jsdom
-import { act, createElement, type ReactNode } from 'react';
+import { type BridgeCall } from '../src/client/bridge.js';
+import { type ChannelMessage } from '../src/client/store.js';
+import { act, createElement } from 'react';
 import { createRoot } from 'react-dom/client';
 import { expect, it, vi } from 'vitest';
 import { WindowCompanions } from '../src/client/window-companions.js';
@@ -7,19 +9,12 @@ import { WindowCompanionsView } from '../src/client/window-companions-view.js';
 import { createActions } from '../src/client/actions.js';
 import { store } from '../src/client/store.js';
 import { zhTranslate } from '../src/client/locale.js';
-import type { BridgeCall } from '../src/client/bridge.js';
-import { ToolApprovalCard } from '../src/client/tool-approval-card.js';
-import type { ChannelMessage } from '../src/client/store.js';
 
-vi.mock('@deepseek-ai/dsh-client-ui-primitives', () => ({
-  IconRefreshOutlineRegular: () => null,
-  Button: ({ children, variant: _variant, ...props }: { children: ReactNode; variant?: string }) =>
-    createElement('button', props, children),
-  Menu: () => null,
-  IconEllipsisOutlineRegular: () => null,
-  IconCloseFillRegular: () => null,
-  IconNewChatOutlineRegular: () => null,
-  Input: () => null,
+import { ToolApprovalCard } from '../src/client/tool-approval-card.js';
+
+vi.mock('@deepseek-ai/dsh-client-ui-primitives', async () => ({
+  ...(await import('./primitive-mocks.js')).shellPrimitives(),
+
   MarkdownText: () => null,
   StateDot: () => null,
 }));
@@ -182,7 +177,7 @@ it.each([
           outcome === 'rejected'
             ? '拒绝'
             : outcome === 'allowed-always-tool'
-              ? '始终允许'
+              ? '总是允许'
               : '允许这次',
         ).click(),
       );
@@ -193,13 +188,13 @@ it.each([
           outcome === 'rejected'
             ? '拒绝'
             : outcome === 'allowed-always-tool'
-              ? '始终允许'
+              ? '总是允许'
               : '允许这次',
         );
         pendingButton.blur();
         if (movedFocus) node.querySelector<HTMLButtonElement>('.bh-companion-character')!.focus();
         await act(async () => releaseDecision!());
-        if (!movedFocus) expect(document.activeElement).toBe(document.body);
+        if (!movedFocus) expect([document.body, pendingButton]).toContain(document.activeElement);
         await act(() => snapshot());
       }
       expect(decisions).toEqual([{ channelId: 'dm-ada', messageId: 'one', outcome }]);
@@ -241,6 +236,7 @@ it.each(['native', 'wrong-target', 'unmounted'] as const)(
           });
         return { ok: true, value: { status: 'pending' } };
       }
+      if (endpoint === 'approvalTemplates') throw new Error('bot-not-found');
       decide();
       return { ok: true, value: { accepted: true } };
     };

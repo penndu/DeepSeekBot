@@ -1,3 +1,4 @@
+import { OWNER_HUMAN_CONTEXT, type HumanContext } from '../humans/context.js';
 import { randomUUID } from 'node:crypto';
 
 import type { ChannelMessage } from '../channels/channel.js';
@@ -47,6 +48,7 @@ export interface TakeoverHandoffs {
     id: string,
     outcome: 'done' | 'failed',
     surface: string,
+    human?: HumanContext,
   ): Promise<TakeoverHandoff>;
   cancel(
     channelId: string,
@@ -54,6 +56,7 @@ export interface TakeoverHandoffs {
     by: 'human' | 'bot',
     surface: string,
     botSlug?: string,
+    human?: HumanContext,
   ): Promise<TakeoverHandoff>;
   recover(): Promise<void>;
   close(): void;
@@ -189,6 +192,7 @@ export function createTakeoverHandoffs(options: TakeoverHandoffOptions): Takeove
     outcome: TakeoverOutcome,
     by: TakeoverResolver,
     surface: string,
+    human: HumanContext = OWNER_HUMAN_CONTEXT,
   ): Promise<TakeoverHandoff> => {
     const key = `${handoff.channelId}\u0000${handoff.id}`;
     const running = settling.get(key);
@@ -198,7 +202,7 @@ export function createTakeoverHandoffs(options: TakeoverHandoffOptions): Takeove
       if (timer !== undefined) clearTimeout(timer);
       timers.delete(key);
       const started = now();
-      const result = await options.channels.appendMessageOnce(handoff.channelId, {
+      const result = await options.channels.appendMessageOnce(human, handoff.channelId, {
         id: takeoverResolutionId(handoff.id),
         at: new Date(now()).toISOString(),
         author:
@@ -346,18 +350,22 @@ export function createTakeoverHandoffs(options: TakeoverHandoffOptions): Takeove
           );
         const id = createId();
         const expiresAt = new Date(now() + minutes * 60_000).toISOString();
-        const result = await options.channels.appendMessageOnce(input.channelId, {
-          id,
-          at: new Date(now()).toISOString(),
-          author: { kind: 'bot', slug: input.botSlug },
-          body: message,
-          takeoverRequest: {
-            target: input.target,
-            title,
-            expiresAt,
-            ...(input.sessionId === undefined ? {} : { sessionId: input.sessionId }),
+        const result = await options.channels.appendMessageOnce(
+          OWNER_HUMAN_CONTEXT,
+          input.channelId,
+          {
+            id,
+            at: new Date(now()).toISOString(),
+            author: { kind: 'bot', slug: input.botSlug },
+            body: message,
+            takeoverRequest: {
+              target: input.target,
+              title,
+              expiresAt,
+              ...(input.sessionId === undefined ? {} : { sessionId: input.sessionId }),
+            },
           },
-        });
+        );
         if (result.status !== 'appended')
           throw new TakeoverError('channel-unavailable', 'The takeover card could not be posted');
         const handoff = find(input.channelId, id) ?? {
@@ -438,9 +446,9 @@ export function createTakeoverHandoffs(options: TakeoverHandoffOptions): Takeove
       return { ...handoff, status: 'expired', resolvedBy: 'host' };
     },
 
-    async complete(channelId, id, outcome, surface) {
+    async complete(channelId, id, outcome, surface, human) {
       try {
-        return await settle(pendingOf(channelId, id), outcome, 'human', surface);
+        return await settle(pendingOf(channelId, id), outcome, 'human', surface, human);
       } catch (error) {
         if (error instanceof TakeoverError)
           log('complete-refused', { id, channel: channelId, outcome, surface, reason: error.code });
@@ -448,12 +456,12 @@ export function createTakeoverHandoffs(options: TakeoverHandoffOptions): Takeove
       }
     },
 
-    async cancel(channelId, id, by, surface, botSlug) {
+    async cancel(channelId, id, by, surface, botSlug, human) {
       try {
         const handoff = pendingOf(channelId, id);
         if (by === 'bot' && handoff.botSlug !== botSlug)
           throw new TakeoverError('not-found', 'No takeover request of this Bot with this id');
-        return await settle(handoff, 'cancelled', by, surface);
+        return await settle(handoff, 'cancelled', by, surface, human);
       } catch (error) {
         if (error instanceof TakeoverError)
           log(

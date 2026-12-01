@@ -9,32 +9,5 @@
     "types": ["node"],
     "noEmit": true
   },
-  "include": [
-    "app",
-    "src",
-    "test/notification-preferences-web.test.ts",
-    "test/posthog-sender.test.ts",
-    "test/workspace-panel-root.test.ts",
-    "test/mobile-telemetry-wire-live.test.ts",
-    "test/native-telemetry.test.ts",
-    "test/native-push-resolve.test.ts",
-    "test/native-connection-mode.test.ts",
-    "test/call-camera.test.ts",
-    "test/call-media-native.test.ts",
-    "test/native-persistence.test.ts",
-    "test/native-zip-import-file.test.ts",
-    "test/share-attachment.test.ts",
-    "test/haptic-feedback.test.ts",
-    "test/inbox-screens.test.ts",
-    "test/action-cards.test.ts",
-    "test/activity-feed.test.ts",
-    "test/host-session-unpair.test.ts",
-    "test/host-session-multiple.test.ts",
-    "test/host-session-background.test.ts",
-    "test/conversation-cache-host.test.ts",
-    "test/reanimated-shim.ts",
-    "test/platform-tokens.test.ts",
-    "test/swipe-chat-target.test.ts",
-    "test/**/*.tsx"
-  ]
+  "include": ["app", "src", "test/*.ts", "test/**/*.tsx", "test/support"]
 }

@@ -3,7 +3,8 @@ import { createServer, type IncomingMessage, type ServerResponse } from 'node:ht
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
-import { runBotCreateCli } from '../src/bots/bot-create-cli.js';
+import { runBotCreateCli } from '../src/cli/bot-create-cli.js';
+import { requestListener } from './async-listener.js';
 
 const servers: ReturnType<typeof createServer>[] = [];
 const dirs: string[] = [];
@@ -32,46 +33,56 @@ async function host(
 ) {
   const calls: Call[] = [];
   let logins = 0;
-  const server = createServer(async (req: IncomingMessage, res: ServerResponse) => {
-    const url = new URL(req.url!, 'http://localhost');
-    if (req.method === 'GET' && url.searchParams.has('token')) {
-      logins += 1;
-      if (url.searchParams.get('token') !== 'private-test-token') {
-        res.writeHead(403).end();
+  const server = createServer(
+    requestListener(async (req: IncomingMessage, res: ServerResponse) => {
+      const url = new URL(req.url!, 'http://localhost');
+      if (req.method === 'GET' && url.searchParams.has('token')) {
+        logins += 1;
+        if (url.searchParams.get('token') !== 'private-test-token') {
+          res.writeHead(403).end();
+          return;
+        }
+        if (logins % 2 === 0) res.setHeader('set-cookie', 'authority=signed; HttpOnly');
+        res.writeHead(302, { location: '/' }).end();
         return;
       }
-      if (logins % 2 === 0) res.setHeader('set-cookie', 'authority=signed; HttpOnly');
-      res.writeHead(302, { location: '/' }).end();
-      return;
-    }
-    expect(req.headers.cookie).toBe('authority=signed');
-    const chunks: Buffer[] = [];
-    for await (const chunk of req) chunks.push(chunk);
-    const text = Buffer.concat(chunks).toString();
-    const parsed = text === '' ? undefined : JSON.parse(text);
-    const rpc = parsed?.type === 'client-request';
-    const call: Call = {
-      method: req.method!,
-      path: rpc ? parsed.method.replace('botharness/', '') : url.pathname + url.search,
-      body: rpc ? parsed.payload.args : parsed,
-    };
-    calls.push(call);
-    const answer = route(call);
-    if (rpc) {
-      res.setHeader('content-type', 'application/json');
-      res.end(
-        JSON.stringify({ type: 'server-response', rpcId: parsed.rpcId, result: answer.json }),
-      );
-      return;
-    }
-    if (answer.bytes !== undefined) {
-      res.writeHead(answer.status ?? 200, answer.headers ?? {});
-      res.end(answer.bytes);
-      return;
-    }
-    res.writeHead(answer.status ?? 200, { 'content-type': 'application/json' });
-    res.end(JSON.stringify(answer.json ?? {}));
-  });
+      expect(req.headers.cookie).toBe('authority=signed');
+      const chunks: Buffer[] = [];
+      for await (const chunk of req) chunks.push(chunk);
+      const text = Buffer.concat(chunks).toString();
+      const parsed = text === '' ? undefined : JSON.parse(text);
+      const rpc = parsed?.type === 'client-request';
+      const call: Call = {
+        method: req.method!,
+        path: rpc ? parsed.method.replace('botharness/', '') : url.pathname + url.search,
+        body: rpc ? parsed.payload.args : parsed,
+      };
+      calls.push(call);
+      const answer =
+        call.path === 'channelDm'
+          ? {
+              json: {
+                ok: true,
+                value: { channel: { id: 'dm-ada', type: 'dm', name: 'Ada', members: ['ada'] } },
+              },
+            }
+          : route(call);
+      if (rpc) {
+        res.setHeader('content-type', 'application/json');
+        res.end(
+          JSON.stringify({ type: 'server-response', rpcId: parsed.rpcId, result: answer.json }),
+        );
+        return;
+      }
+      if (answer.bytes !== undefined) {
+        res.writeHead(answer.status ?? 200, answer.headers ?? {});
+        res.end(answer.bytes);
+        return;
+      }
+      res.writeHead(answer.status ?? 200, { 'content-type': 'application/json' });
+      res.end(JSON.stringify(answer.json ?? {}));
+    }),
+  );
   servers.push(server);
   await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
   const address = server.address();
@@ -107,6 +118,122 @@ async function invoke(argv: string[], url: string) {
 const DM = 'dm-ada';
 
 describe('Agent memory commands against a live Host', () => {
+  it('carries every member Memory command through team-as without an Owner fallback', async () => {
+    let refused = false;
+    const methods: string[] = [];
+    const participantDm = 'dm-member-alice-ada';
+    const live = await host((call) => {
+      expect(call.path).toBe('/api/botharness/team-as');
+      expect(call.body).toMatchObject({ username: 'alice', namespace: 'botharness' });
+      if (
+        typeof call.body !== 'object' ||
+        call.body === null ||
+        !('method' in call.body) ||
+        typeof call.body.method !== 'string'
+      )
+        throw new Error('missing member method');
+      const method = call.body.method;
+      methods.push(method);
+      if (!refused && method === 'channelDm') {
+        expect(call.body).toMatchObject({ args: { slug: 'ada' } });
+        return {
+          json: {
+            ok: true,
+            value: { channel: { id: participantDm, type: 'dm', name: 'Ada', members: ['ada'] } },
+          },
+        };
+      }
+      if (!refused && method !== 'memoryMove' && method !== 'memoryFileTarget')
+        expect(call.body).toMatchObject({ args: { channelId: participantDm } });
+      return {
+        json: refused
+          ? { ok: false, error: { code: 'bot-not-found', message: 'bot-not-found' } }
+          : { ok: true, value: { member: true } },
+      };
+    });
+    const commands = [
+      ['memory-snapshot', 'ada'],
+      ['memory-file', 'ada', '--path', 'own.md'],
+      ['memory-history', 'ada'],
+      ['memory-diff', 'ada', '--sha', 'a'.repeat(40)],
+      ['memory-file-target', 'ada', '--path', 'own.md'],
+      ['memory-graph', 'ada'],
+      ['memory-commit-diff', 'ada', '--sha', 'a'.repeat(40)],
+      ['memory-changes', 'ada'],
+      ['memory-working-diff', 'ada', '--path', 'own.md', '--kind', 'unstaged'],
+      ['memory-checkpoints', 'ada'],
+      [
+        'memory-save',
+        'ada',
+        '--path',
+        'own.md',
+        '--body',
+        'Hello',
+        '--expected-head',
+        'a'.repeat(40),
+      ],
+      ['memory-restore', 'ada', '--checkpoint', 'cp-2', '--expected-current', 'cp-1'],
+      ['memory-restore-commit', 'ada', '--sha', 'a'.repeat(40), '--expected-head', 'b'.repeat(40)],
+      ['memory-versions', 'ada'],
+      ['memory-version-name', 'ada', '--sha', 'a'.repeat(40), '--name', 'First'],
+      ['memory-version-unname', 'ada', '--tag', 'first'],
+      ['memory-repair', 'ada', '--expected-head', 'a'.repeat(40)],
+      ['memory-move', 'ada', '--default-location'],
+    ];
+    for (const argv of commands) {
+      const result = await invoke(['--as', 'alice', ...argv], live.url);
+      expect(result).toEqual({ code: 0, json: { member: true } });
+    }
+    expect(methods.filter((method) => method !== 'channelDm')).toHaveLength(commands.length);
+    const successfulCalls = live.calls.length;
+    refused = true;
+    for (const argv of commands) {
+      const result = await invoke(['--as', 'alice', ...argv], live.url);
+      expect(result.code).toBe(1);
+      expect(result.json).toMatchObject({ error: { code: 'bot-not-found' } });
+    }
+    expect(live.calls).toHaveLength(successfulCalls + commands.length);
+  });
+
+  it('exports member Memory images through the ownership-checked RPC', async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'member-image-'));
+    dirs.push(dir);
+    const out = join(dir, 'image.png');
+    const bytes = Buffer.from('image fixture');
+    const live = await host((call) => {
+      expect(call.path).toBe('/api/botharness/team-as');
+      expect(call.body).toMatchObject({
+        username: 'alice',
+        namespace: 'botharness',
+        method: 'memoryImage',
+        args: { slug: 'ada', path: 'image.png', source: 'worktree', revision: 'a'.repeat(64) },
+      });
+      return {
+        json: { ok: true, value: { mime: 'image/png', dataBase64: bytes.toString('base64') } },
+      };
+    });
+    const result = await invoke(
+      [
+        '--as',
+        'alice',
+        'memory-image',
+        'ada',
+        '--path',
+        'image.png',
+        '--image-source',
+        'worktree',
+        '--image-revision',
+        'a'.repeat(64),
+        '--out',
+        out,
+      ],
+      live.url,
+    );
+    expect(result.code).toBe(0);
+    expect(readFileSync(out)).toEqual(bytes);
+    expect(live.calls).toHaveLength(1);
+  });
+
   it("reads a Bot's memory through its DM channel", async () => {
     const live = await host(() => ({ json: { ok: true, value: { read: true } } }));
     for (const argv of [
@@ -124,20 +251,24 @@ describe('Agent memory commands against a live Host', () => {
       ['memory-versions', 'ada'],
     ])
       expect((await invoke(argv, live.url)).json).toEqual({ read: true });
-    expect(live.calls.map((call) => [call.path, call.body])).toEqual([
-      ['memorySnapshot', { channelId: DM }],
-      ['memoryFile', { channelId: DM, path: 'PERSONA.md' }],
-      ['memoryHistory', { channelId: DM }],
-      ['memoryDiff', { channelId: DM, sha: 'a'.repeat(40) }],
-      ['memoryFileTarget', { slug: 'ada', path: 'notes/x.md' }],
-      ['memoryGitGraph', { channelId: DM, offset: 20 }],
-      ['memoryGitGraph', { channelId: DM, offset: 0, path: 'notes/x.md' }],
-      ['memoryGitCommitDiff', { channelId: DM, sha: 'b'.repeat(40) }],
-      ['memoryWorkingChanges', { channelId: DM }],
-      ['memoryWorkingDiff', { channelId: DM, path: 'notes/x.md', kind: 'unstaged' }],
-      ['memoryRecoveryHistory', { channelId: DM }],
-      ['memoryVersions', { channelId: DM }],
-    ]);
+    expect(live.calls.map((call) => [call.path, call.body])).toEqual(
+      [
+        ['memorySnapshot', { channelId: DM }],
+        ['memoryFile', { channelId: DM, path: 'PERSONA.md' }],
+        ['memoryHistory', { channelId: DM }],
+        ['memoryDiff', { channelId: DM, sha: 'a'.repeat(40) }],
+        ['memoryFileTarget', { slug: 'ada', path: 'notes/x.md' }],
+        ['memoryGitGraph', { channelId: DM, offset: 20 }],
+        ['memoryGitGraph', { channelId: DM, offset: 0, path: 'notes/x.md' }],
+        ['memoryGitCommitDiff', { channelId: DM, sha: 'b'.repeat(40) }],
+        ['memoryWorkingChanges', { channelId: DM }],
+        ['memoryWorkingDiff', { channelId: DM, path: 'notes/x.md', kind: 'unstaged' }],
+        ['memoryRecoveryHistory', { channelId: DM }],
+        ['memoryVersions', { channelId: DM }],
+      ].flatMap((entry) =>
+        entry[0] === 'memoryFileTarget' ? [entry] : [['channelDm', { slug: 'ada' }], entry],
+      ),
+    );
   });
 
   it('writes memory only against an expected head, with an idempotency id', async () => {
@@ -175,9 +306,10 @@ describe('Agent memory commands against a live Host', () => {
     await invoke(['memory-version-name', 'ada', '--sha', 'd'.repeat(40), '--name', 'v1'], live.url);
     await invoke(['memory-version-unname', 'ada', '--tag', 'v1'], live.url);
     await invoke(['memory-repair', 'ada', '--expected-head', 'c'.repeat(40)], live.url);
-    const [save, restore, restoreCommit, name, unname, repair] = live.calls.map(
-      (call) => [call.path, call.body as Record<string, unknown>] as const,
-    );
+    expect(live.calls.filter((call) => call.path === 'channelDm')).toHaveLength(6);
+    const [save, restore, restoreCommit, name, unname, repair] = live.calls
+      .filter((call) => call.path !== 'channelDm')
+      .map((call) => [call.path, call.body as Record<string, unknown>] as const);
     expect(save![0]).toBe('memorySave');
     expect(save![1]).toMatchObject({
       channelId: DM,

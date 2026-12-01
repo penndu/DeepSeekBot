@@ -26,7 +26,7 @@ import {
   syncBotDescriptor,
 } from '../src/bots/bot-descriptor-sync.js';
 import { readSharedPresentation } from '../src/bots/shared-presentation.js';
-import { MAX_DESCRIPTOR_BYTES, parseBotDescriptor } from '../src/marketplace/descriptor.js';
+import { MAX_DESCRIPTOR_BYTES, parseBotDescriptor } from '../src/bots/descriptor.js';
 import { ensureMemoryRepository } from '../src/memory/repository.js';
 import { createTestRegistry } from './registry-fixture.js';
 import { createTempRoot } from './helpers.js';
@@ -42,7 +42,11 @@ function tempRoot(): string {
 }
 
 function git(cwd: string, ...args: string[]): string {
-  return execFileSync('git', ['-C', cwd, ...args], { encoding: 'utf8' });
+  return execFileSync('git', ['-C', cwd, ...args], {
+    encoding: 'utf8',
+    shell: false,
+    windowsHide: true,
+  });
 }
 
 function descriptorOf(memoryDir: string): Record<string, unknown> {

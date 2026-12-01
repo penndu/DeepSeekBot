@@ -1,3 +1,6 @@
+import { TeamError } from '../team-policy/error.js';
+import type { ApprovalAuthority, ApprovalDecider } from '../team/approval-contract.js';
+import { OWNER_HUMAN_CONTEXT, type HumanContext } from '../humans/context.js';
 import type { Context } from '@deepseek-ai/cordis';
 import { randomUUID } from 'node:crypto';
 
@@ -15,6 +18,8 @@ import type { SessionOwnership } from '../sessions/ownership.js';
 import type { ToolApprovalActor } from '../workspaces/tool-approval.js';
 
 export interface ChannelQuestionRequest {
+  opaque?: boolean;
+  decidedBy?: ApprovalDecider;
   sessionId: string;
   callId?: string;
   questions: AskUserQuestionItem[];
@@ -22,17 +27,36 @@ export interface ChannelQuestionRequest {
 
 export type ChannelQuestionStatus = 'pending' | 'submitted' | 'answered' | 'expired';
 
-type NativeDelivery = (deliver: () => boolean) => Promise<boolean>;
+export type NativeDeliveryResult = 'accepted' | 'retry' | 'lost';
+export type NativeDelivery = (deliver: () => NativeDeliveryResult) => Promise<NativeDeliveryResult>;
+
+export class NativeQuestionSessionMissing extends Error {}
 
 export interface TimedQuestionPort {
-  bind?(sessionId: string, channelId: string): NativeDelivery | undefined;
+  recordAnswer?(
+    sessionId: string,
+    callId: string,
+    answer: AskUserQuestionAnswer,
+    human: HumanContext,
+  ): void;
+  discardAnswer?(sessionId: string, callId: string): void;
+  answeringHuman?(
+    sessionId: string,
+    callId: string,
+    answer: AskUserQuestionAnswer,
+  ): HumanContext | undefined;
+  bind?(
+    sessionId: string,
+    channelId: string,
+    question: { messageId: string; callId: string },
+  ): NativeDelivery | undefined;
   recover?(
     sessionId: string,
     channelId: string,
     requestMessageId: string,
   ): NativeDelivery | undefined;
   available?(sessionId: string, channelId: string): boolean;
-  load?(sessionIds: readonly string[]): Promise<void>;
+  load?(sessionIds: readonly string[]): Promise<ReadonlySet<string> | void>;
   read(
     sessionId: string,
     callId: string,
@@ -40,7 +64,7 @@ export interface TimedQuestionPort {
     | { state: 'open' | 'continued' }
     | { state: 'answered'; answer: AskUserQuestionAnswer }
     | undefined;
-  answer(sessionId: string, callId: string, answer: AskUserQuestionAnswer): boolean;
+  answer(sessionId: string, callId: string, answer: AskUserQuestionAnswer): NativeDeliveryResult;
 }
 
 export interface ChannelQuestionCard {
@@ -53,6 +77,7 @@ export interface ChannelQuestionResolution {
   state: 'answered' | 'cancelled';
   answers?: AskUserQuestionAnswerItem[];
   actor?: ToolApprovalActor;
+  decidedBy?: ApprovalDecider;
 }
 
 export interface ChannelQuestionNotice extends ChannelQuestionRequest {
@@ -63,6 +88,7 @@ export interface ChannelQuestionNotice extends ChannelQuestionRequest {
 }
 
 type Pending = {
+  answeringHuman: HumanContext | undefined;
   agent: Agent | undefined;
   sessionId: string;
   botSlug: string;
@@ -81,7 +107,11 @@ type Pending = {
   deliverNative?: NativeDelivery | undefined;
 };
 
-function validAnswer(questions: AskUserQuestionItem[], answer: AskUserQuestionAnswer): boolean {
+export function validQuestionAnswer(
+  questions: AskUserQuestionItem[],
+  answer: AskUserQuestionAnswer,
+  { allowSkipped = false } = {},
+): boolean {
   if (!Array.isArray(answer.answers) || answer.answers.length !== questions.length) return false;
   const seen = new Set<string>();
   for (const item of answer.answers) {
@@ -102,7 +132,7 @@ function validAnswer(questions: AskUserQuestionItem[], answer: AskUserQuestionAn
       (typeof item.custom !== 'string' || item.custom.trim().length === 0)
     )
       return false;
-    if (item.selected.length === 0 && item.custom === undefined) return false;
+    if (!allowSkipped && item.selected.length === 0 && item.custom === undefined) return false;
   }
   return true;
 }
@@ -115,6 +145,7 @@ export class ChannelUserQuestions {
   readonly #changed: (slug: string, count: number) => void;
   readonly #pending = new Map<string, Pending>();
   readonly #listeners = new Set<() => void>();
+  readonly #statusListeners = new Set<(card: { channelId: string; messageId: string }) => void>();
   readonly #observers = new Set<
     (notice: ChannelQuestionNotice, status: 'pending' | 'answered' | 'cancelled') => void
   >();
@@ -129,6 +160,7 @@ export class ChannelUserQuestions {
     changed: (slug: string, count: number) => void = () => undefined,
     timed?: TimedQuestionPort,
     askChannel?: (sessionId: string) => string | undefined,
+    private readonly approvals?: ApprovalAuthority,
   ) {
     this.#askChannel = askChannel;
     this.#channels = channels;
@@ -193,6 +225,7 @@ export class ChannelUserQuestions {
 
     void answer.catch(() => undefined);
     const pending: Pending = {
+      answeringHuman: undefined,
       agent,
       sessionId: agent.session.id,
       botSlug: owner.botSlug,
@@ -204,12 +237,17 @@ export class ChannelUserQuestions {
       reject,
       abort: () => {
         const reason: unknown = request.signal?.reason;
-        if (callId !== undefined) {
+        const timeout =
+          typeof reason === 'object' &&
+          reason !== null &&
+          'code' in reason &&
+          reason.code === 'ASK_TIMED_OUT';
+        if (callId !== undefined && (timeout || pending.submitted)) {
           pending.deferred = true;
           pending.reject(
             reason instanceof Error ? reason : new Error('Native question foreground ended'),
           );
-        } else this.#cancel(message.id);
+        } else void this.#cancel(message.id);
       },
       deciding: false,
       committed: false,
@@ -218,25 +256,38 @@ export class ChannelUserQuestions {
       submitted: false,
       ...(callId === undefined || this.#timed?.bind === undefined
         ? {}
-        : { deliverNative: this.#timed.bind(agent.session.id, channelId) }),
+        : {
+            deliverNative: this.#timed.bind(agent.session.id, channelId, {
+              messageId: message.id,
+              callId,
+            }),
+          }),
     };
     this.#pending.set(message.id, pending);
     request.signal?.addEventListener('abort', pending.abort, { once: true });
     try {
-      if ((await this.#channels.appendMessage(channelId, message)) === undefined) return undefined;
+      if (
+        (await this.#channels.appendMessage(OWNER_HUMAN_CONTEXT, channelId, message)) === undefined
+      )
+        return undefined;
       if (this.#pending.get(message.id) === pending) {
         pending.committed = true;
         if (this.status(pending.botSlug, message.id) === 'pending')
           this.#publishAttention(pending.botSlug);
-        if (this.#pending.get(message.id) === pending)
+        if (this.#pending.get(message.id) === pending) {
+          this.#statusChanged(message.id, pending);
           this.#observe(message.id, pending, 'pending');
+        }
       }
       return await answer;
     } finally {
       request.signal?.removeEventListener('abort', pending.abort);
       if (this.#pending.get(message.id) === pending && (!pending.deferred || !pending.committed)) {
         this.#pending.delete(message.id);
-        if (pending.committed) this.#publishAttention(pending.botSlug);
+        if (pending.committed) {
+          this.#publishAttention(pending.botSlug);
+          this.#statusChanged(message.id, pending);
+        }
       }
     }
   }
@@ -283,6 +334,23 @@ export class ChannelUserQuestions {
     };
   }
 
+  subscribeStatus(listener: (card: { channelId: string; messageId: string }) => void): () => void {
+    this.#statusListeners.add(listener);
+    return () => {
+      this.#statusListeners.delete(listener);
+    };
+  }
+
+  #statusChanged(messageId: string, pending: Pending): void {
+    for (const listener of this.#statusListeners) {
+      try {
+        listener({ channelId: pending.channelId, messageId });
+      } catch {
+        this.#warn('user-question-status-publication-failed');
+      }
+    }
+  }
+
   observe(
     listener: (notice: ChannelQuestionNotice, status: 'pending' | 'answered' | 'cancelled') => void,
   ): () => void {
@@ -307,9 +375,11 @@ export class ChannelUserQuestions {
     botSlug: string,
     messageId: string,
     channelId = dmChannelId(botSlug),
+    includeHistory = true,
   ): ChannelQuestionStatus {
     const pending = this.#pending.get(messageId);
     if (pending === undefined) {
+      if (!includeHistory) return 'expired';
       const message = this.#channels.message(channelId, messageId);
       if (message?.userQuestionRequest === undefined) return 'expired';
       let before: string | undefined;
@@ -335,7 +405,7 @@ export class ChannelUserQuestions {
     if (pending.deferred && pending.callId !== undefined) {
       const native = this.#timed?.read(pending.sessionId, pending.callId);
       if (native === undefined) {
-        this.#cancel(messageId);
+        void this.#cancel(messageId);
         return 'expired';
       }
       if (native.state === 'answered') return 'answered';
@@ -348,8 +418,9 @@ export class ChannelUserQuestions {
     botSlug: string,
     messageId: string,
     answer: AskUserQuestionAnswer,
+    human: HumanContext,
     external?: { actor: ToolApprovalActor; authorized(): boolean },
-  ): Promise<boolean> {
+  ): Promise<boolean | 'retry'> {
     const pending = this.#pending.get(messageId);
     if (
       pending === undefined ||
@@ -359,9 +430,10 @@ export class ChannelUserQuestions {
       (external !== undefined && !pending.committed)
     )
       return false;
+    this.approvals?.requireRequest(human, pending.channelId, messageId);
     if (external && !external.authorized()) return false;
     if (!this.#holds(messageId, pending)) return false;
-    if (!validAnswer(pending.questions, answer)) return false;
+    if (!validQuestionAnswer(pending.questions, answer)) return false;
     if (
       this.#channels
         .readMessages(pending.channelId)
@@ -369,6 +441,7 @@ export class ChannelUserQuestions {
     )
       return false;
     pending.deciding = true;
+    let phase = 'channel-commit';
     try {
       if (pending.deferred && pending.callId !== undefined) {
         const timed = this.#timed;
@@ -380,35 +453,61 @@ export class ChannelUserQuestions {
         )
           return false;
         try {
-          const submit = (): boolean => {
-            if (
-              this.#pending.get(messageId) !== pending ||
-              !this.#holds(messageId, pending) ||
-              timed.read(pending.sessionId, callId)?.state !== 'continued'
-            )
-              return false;
-            return timed.answer(pending.sessionId, callId, answer);
+          const submit = (): NativeDeliveryResult => {
+            const current = timed.read(pending.sessionId, callId)?.state;
+            if (current === 'answered') return 'retry';
+            if (current === undefined || this.#pending.get(messageId) !== pending) return 'lost';
+            if (!this.#holds(messageId, pending)) return 'lost';
+            if (current !== 'continued') return 'retry';
+            this.approvals?.requireRequest(human, pending.channelId, messageId);
+            phase = 'native-receipt';
+            timed.recordAnswer?.(pending.sessionId, callId, answer, human);
+            try {
+              phase = 'native-submit';
+              const result = timed.answer(pending.sessionId, callId, answer);
+              if (result !== 'accepted') timed.discardAnswer?.(pending.sessionId, callId);
+              else pending.answeringHuman = human;
+              return result;
+            } catch (error) {
+              timed.discardAnswer?.(pending.sessionId, callId);
+              throw error;
+            }
           };
           const deliver =
             pending.deliverNative ??
-            (pending.agent === undefined
-              ? timed.recover?.(pending.sessionId, pending.channelId, messageId)
-              : undefined);
-          pending.submitted =
+            timed.recover?.(pending.sessionId, pending.channelId, messageId);
+          const delivery =
             deliver === undefined
               ? timed.bind === undefined && timed.recover === undefined
                 ? submit()
-                : false
+                : 'lost'
               : await deliver(submit);
+          pending.submitted = delivery === 'accepted';
+          if (pending.submitted) this.#statusChanged(messageId, pending);
+          else if (
+            delivery === 'lost' &&
+            this.#pending.get(messageId) === pending &&
+            timed.read(pending.sessionId, callId)?.state !== 'answered'
+          )
+            await this.#cancel(messageId);
+          if (delivery === 'retry' && timed.read(pending.sessionId, callId)?.state !== 'answered')
+            return 'retry';
           return pending.submitted;
-        } catch {
+        } catch (error) {
+          if (error instanceof TeamError) throw error;
+          this.#answerFailure(messageId, pending, phase, error);
           this.#warn(`botharness.channel_question.late_answer_refused request=${messageId}`);
           return false;
         }
       }
       if (pending.callId !== undefined) {
+        this.approvals?.requireRequest(human, pending.channelId, messageId);
+        phase = 'native-receipt';
+        this.#timed?.recordAnswer?.(pending.sessionId, pending.callId, answer, human);
+        pending.answeringHuman = human;
         pending.deferred = true;
         pending.submitted = true;
+        this.#statusChanged(messageId, pending);
         pending.resolve(answer);
         return true;
       }
@@ -422,13 +521,17 @@ export class ChannelUserQuestions {
           requestMessageId: messageId,
           state: 'answered',
           answers: answer.answers,
+          decidedBy: this.approvals?.decider(human) ?? { humanId: human.humanId },
           ...(external ? { actor: external.actor } : {}),
         },
       };
       if (
-        (await this.#channels.appendMessage(pending.channelId, decision, undefined, () =>
-          external ? this.#pending.get(messageId) === pending && external.authorized() : true,
-        )) === undefined
+        (await this.#channels.appendMessage(human, pending.channelId, decision, undefined, () => {
+          this.approvals?.requireRequest(human, pending.channelId, messageId);
+          return external
+            ? this.#pending.get(messageId) === pending && external.authorized()
+            : true;
+        })) === undefined
       )
         return false;
       if (this.#pending.get(messageId) !== pending || pending.signal?.aborted) return false;
@@ -436,8 +539,12 @@ export class ChannelUserQuestions {
       this.#publishAttention(pending.botSlug);
       pending.signal?.removeEventListener('abort', pending.abort);
       pending.resolve(answer);
+      this.#statusChanged(messageId, pending);
       this.#observe(messageId, pending, 'answered');
       return true;
+    } catch (error) {
+      if (!(error instanceof TeamError)) this.#answerFailure(messageId, pending, phase, error);
+      throw error;
     } finally {
       pending.deciding = false;
       if (pending.deferred && pending.submitted)
@@ -465,13 +572,14 @@ export class ChannelUserQuestions {
     if (
       resolution?.state !== 'answered' ||
       !resolution.answers ||
-      !validAnswer(pending.questions, { answers: resolution.answers })
+      !validQuestionAnswer(pending.questions, { answers: resolution.answers })
     )
       return false;
     this.#pending.delete(messageId);
     this.#publishAttention(botSlug);
     pending.signal?.removeEventListener('abort', pending.abort);
     pending.resolve({ answers: resolution.answers });
+    this.#statusChanged(messageId, pending);
     this.#observe(messageId, pending, 'answered');
     return true;
   }
@@ -479,7 +587,7 @@ export class ChannelUserQuestions {
   cancelSession(sessionId: string): void {
     for (const [id, pending] of this.#pending) {
       if (pending.sessionId !== sessionId) continue;
-      if (pending.callId === undefined) this.#cancel(id);
+      if (pending.callId === undefined) void this.#cancel(id);
       else this.#detach(pending);
     }
   }
@@ -491,7 +599,7 @@ export class ChannelUserQuestions {
       const request = this.#channels.message(card.channelId, card.messageId)?.userQuestionRequest;
       return request?.callId === undefined ? [] : [request.sessionId];
     });
-    await this.#timed?.load?.([...new Set(stored)]);
+    const unavailable = await this.#timed?.load?.([...new Set(stored)]);
     for (const card of cards) {
       if (this.#pending.has(card.messageId)) continue;
       const message = this.#channels.message(card.channelId, card.messageId);
@@ -509,13 +617,18 @@ export class ChannelUserQuestions {
           : channel.botSlug !== botSlug)
       )
         continue;
+      if (this.#timed === undefined || unavailable?.has(request.sessionId)) continue;
+      const native = this.#timed.read(request.sessionId, request.callId);
       if (
-        this.#timed === undefined ||
-        this.#timed.read(request.sessionId, request.callId) === undefined ||
+        native === undefined ||
         this.#timed.available?.(request.sessionId, card.channelId) === false
-      )
+      ) {
+        if (native?.state !== 'answered')
+          await this.#recordCancellation(card.messageId, card.channelId, botSlug, true);
         continue;
+      }
       this.#pending.set(card.messageId, {
+        answeringHuman: undefined,
         agent: undefined,
         sessionId: request.sessionId,
         botSlug,
@@ -549,27 +662,30 @@ export class ChannelUserQuestions {
         continue;
       if (!this.#holds(id, pending)) continue;
       const native = this.#timed?.read(pending.sessionId, pending.callId);
-      if (native === undefined) this.#cancel(id);
-      else if (native.state === 'answered' && validAnswer(pending.questions, native.answer)) {
+      if (native === undefined) await this.#cancel(id);
+      else if (
+        native.state === 'answered' &&
+        validQuestionAnswer(pending.questions, native.answer)
+      ) {
         pending.deciding = true;
         try {
-          const saved = await this.#channels.appendMessage(pending.channelId, {
-            id: randomUUID(),
-            at: new Date().toISOString(),
-            author: { kind: 'human' },
-            body: native.answer.answers
-              .map((item) => item.custom ?? item.selected.join(', '))
-              .join('\n'),
-            replyTo: id,
-            userQuestionResolution: {
-              requestMessageId: id,
-              state: 'answered',
-              answers: native.answer.answers,
+          const answeringHuman =
+            this.#timed?.answeringHuman?.(pending.sessionId, pending.callId, native.answer) ??
+            pending.answeringHuman;
+          const saved = await this.#channels.reconcileQuestionAnswer(
+            answeringHuman,
+            pending.channelId,
+            {
+              messageId: id,
+              sessionId: pending.sessionId,
+              callId: pending.callId,
             },
-          });
+            native.answer,
+          );
           if (saved !== undefined && this.#pending.get(id) === pending) {
             this.#pending.delete(id);
             this.#publishAttention(pending.botSlug);
+            this.#statusChanged(id, pending);
           }
         } finally {
           pending.deciding = false;
@@ -579,8 +695,39 @@ export class ChannelUserQuestions {
   }
 
   discardReply(sessionId: string, callId: string): void {
-    for (const pending of this.#pending.values())
-      if (pending.sessionId === sessionId && pending.callId === callId) pending.submitted = false;
+    for (const [id, pending] of this.#pending)
+      if (pending.sessionId === sessionId && pending.callId === callId) {
+        this.#timed?.discardAnswer?.(sessionId, callId);
+        const submitted = pending.submitted;
+        pending.submitted = false;
+        pending.answeringHuman = undefined;
+        if (submitted) this.#statusChanged(id, pending);
+      }
+  }
+
+  #answerFailure(messageId: string, pending: Pending, phase: string, error: unknown): void {
+    const kind =
+      error instanceof TypeError
+        ? 'type'
+        : error instanceof RangeError
+          ? 'range'
+          : error instanceof Error
+            ? 'error'
+            : 'non-error';
+    const frames =
+      error instanceof Error
+        ? (error.stack ?? '')
+            .split('\n')
+            .slice(1, 7)
+            .flatMap((line) => {
+              const name = /^\s*at\s+([\w.$<>]+)(?:\s|$)/u.exec(line)?.[1];
+              return name ? [name] : [];
+            })
+            .join(',')
+        : '';
+    this.#warn(
+      `botharness.channel_question.answer_failed method=userQuestionAnswer phase=${phase} kind=${kind} request=${messageId} session=${pending.sessionId} frames=${frames}`,
+    );
   }
 
   #publishAttention(slug: string): void {
@@ -603,7 +750,7 @@ export class ChannelUserQuestions {
 
   close(): void {
     for (const [id, pending] of this.#pending) {
-      if (pending.callId === undefined) this.#cancel(id);
+      if (pending.callId === undefined) void this.#cancel(id);
       else {
         this.#pending.delete(id);
         pending.signal?.removeEventListener('abort', pending.abort);
@@ -624,7 +771,7 @@ export class ChannelUserQuestions {
     const owner = this.#ownership.resolve(pending.sessionId);
     if (pending.agent !== undefined && !this.#isLive(pending.agent)) {
       if (pending.callId === undefined) {
-        this.#cancel(messageId);
+        void this.#cancel(messageId);
         return false;
       }
       this.#detach(pending);
@@ -636,7 +783,7 @@ export class ChannelUserQuestions {
       (pending.agent === undefined &&
         this.#timed?.available?.(pending.sessionId, pending.channelId) === false)
     ) {
-      this.#cancel(messageId);
+      void this.#cancel(messageId);
       return false;
     }
     return true;
@@ -669,37 +816,52 @@ export class ChannelUserQuestions {
 
   cancelChannel(channelId: string): void {
     for (const [messageId, pending] of this.#pending)
-      if (pending.channelId === channelId) this.#cancel(messageId, false);
+      if (pending.channelId === channelId) void this.#cancel(messageId, false);
   }
 
-  #cancel(messageId: string, record = true): void {
+  async #cancel(messageId: string, record = true): Promise<void> {
     const pending = this.#pending.get(messageId);
     if (pending === undefined) return;
     this.#pending.delete(messageId);
-    if (pending.committed) this.#publishAttention(pending.botSlug);
+    if (pending.committed) {
+      this.#publishAttention(pending.botSlug);
+      this.#statusChanged(messageId, pending);
+    }
     pending.signal?.removeEventListener('abort', pending.abort);
     if (!record) {
       pending.reject(new Error('DSH user question was cancelled because the group was disbanded'));
       return;
     }
+    pending.reject(new Error('DSH user question was cancelled'));
+    const saved = await this.#recordCancellation(
+      messageId,
+      pending.channelId,
+      pending.botSlug,
+      pending.callId !== undefined,
+    );
+    if (saved) this.#observe(messageId, pending, 'cancelled');
+  }
+
+  async #recordCancellation(
+    messageId: string,
+    channelId: string,
+    botSlug: string,
+    timed: boolean,
+  ): Promise<boolean> {
     const resolution: ChannelMessage = {
-      id: randomUUID(),
+      id: timed ? messageId + ':question-cancelled' : randomUUID(),
       at: new Date().toISOString(),
-      author: { kind: 'bot', slug: pending.botSlug },
-      body: '提问已取消',
+      author: { kind: 'bot', slug: botSlug },
+      body: timed ? '提问已过期' : '提问已取消',
       replyTo: messageId,
       userQuestionResolution: { requestMessageId: messageId, state: 'cancelled' },
     };
-
-    void this.#channels.appendMessage(pending.channelId, resolution).then(
-      (saved) => {
-        if (saved === undefined)
-          this.#warn(`botharness.channel_question.cancel_append_failed request=${messageId}`);
-        else this.#observe(messageId, pending, 'cancelled');
-      },
-      () => this.#warn(`botharness.channel_question.cancel_append_failed request=${messageId}`),
-    );
-    pending.reject(new Error('DSH user question was cancelled'));
+    const saved = await this.#channels
+      .appendMessage(OWNER_HUMAN_CONTEXT, channelId, resolution)
+      .catch(() => undefined);
+    if (saved !== undefined) return true;
+    this.#warn(`botharness.channel_question.cancel_append_failed request=${messageId}`);
+    return false;
   }
 }
 

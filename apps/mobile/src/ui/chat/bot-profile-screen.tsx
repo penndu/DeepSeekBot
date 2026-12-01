@@ -6,8 +6,10 @@ import { botChannels, botProfileResource, memoryRouteParams } from '../../host/b
 import { loadMemoryChanges } from '../../host/memory-changes';
 import { sessionStopper } from '../../host/session-stop';
 import { botRoutines } from '../../host/routines';
+import { renameBot } from '../../host/bot-name';
+import { setBotBanner } from '../../host/bot-banner';
 import { setBotAvatar } from '../../host/bot-avatar';
-import { pickAvatarImage } from '../../host/pick-avatar-image';
+import { pickAvatarImage, pickBannerImage } from '../../host/pick-avatar-image';
 import { useHostSession, useHostSnapshot } from '../../host/host-session';
 import { RequestActivityControl } from './request-activity-control';
 import { BotProfilePage } from './bot-profile';
@@ -19,6 +21,7 @@ import { useDesignTheme } from '../design/theme';
 import { space } from '../design/tokens';
 import { Text } from '../primitives/text';
 import { useStrings } from '../strings';
+import { sessionRoute } from './session-navigation';
 import { useProfileFocused } from './profile-visibility';
 
 export type BotProfileParams = {
@@ -38,6 +41,8 @@ export function BotProfileScreen({
   const t = useStrings();
   const focused = useProfileFocused();
   const router = useRouter();
+  const openSession = (route: ReturnType<typeof sessionRoute>) =>
+    onClose === undefined ? router.dismissTo(route) : router.push(route);
   const theme = useDesignTheme();
   const { client, saved } = useHostSession(hostId);
   const [openedOn, setOpenedOn] = useState(saved?.hostId);
@@ -66,9 +71,13 @@ export function BotProfileScreen({
         }}
       >
         {sourceChanged ? (
-          <Text tone="muted">{t.sourceChanged}</Text>
+          <Text variant="support" tone="muted">
+            {t.sourceChanged}
+          </Text>
         ) : roster === undefined ? null : (
-          <Text tone="muted">{t.noBot}</Text>
+          <Text variant="support" tone="muted">
+            {t.noBot}
+          </Text>
         )}
       </View>
     );
@@ -95,6 +104,7 @@ export function BotProfileScreen({
         pick: pickAvatarImage,
         save: (avatar) => setBotAvatar(client, bot, avatar),
       }}
+      banner={{ pick: pickBannerImage, save: (image) => setBotBanner(client, bot, image) }}
       workActions={
         saved ? (
           <RequestActivityControl
@@ -123,7 +133,17 @@ export function BotProfileScreen({
           : undefined
       }
       memoryChanges={(offset) => loadMemoryChanges(client, bot, offset)}
-      settings={<BotSettingsPanel client={client} bot={bot} />}
+      rename={(name) => renameBot(client, bot.slug, name)}
+      onChangeAvatar={
+        saved
+          ? () =>
+              router.push({
+                pathname: '/bot/[slug]/avatar',
+                params: { hostId: saved.hostId, slug: bot.slug },
+              })
+          : undefined
+      }
+      settings={(onRename) => <BotSettingsPanel client={client} bot={bot} onRename={onRename} />}
       permissions={
         <BotPermissions
           client={client}
@@ -149,6 +169,11 @@ export function BotProfileScreen({
                 pathname: '/bot/[slug]/access',
                 params: { slug: bot.slug, hostId: saved?.hostId },
               }),
+            onExternal: () =>
+              router.push({
+                pathname: '/bot/[slug]/external',
+                params: { slug: bot.slug, hostId: saved?.hostId },
+              }),
           }}
         />
       }
@@ -160,10 +185,23 @@ export function BotProfileScreen({
             params: { slug: bot.slug, hostId: saved?.hostId, id: routine.id },
           }),
         onOpenAssignment: (assignment) =>
-          router.push({
-            pathname: '/bot/[slug]/assignment/[id]',
-            params: { slug: bot.slug, hostId: saved?.hostId, id: assignment.sessionId },
-          }),
+          openSession(
+            sessionRoute({
+              id: assignment.sessionId,
+              hostId: saved?.hostId,
+              slug: bot.slug,
+              title: assignment.title,
+            }),
+          ),
+        onOpenSession: (id, title) =>
+          openSession(
+            sessionRoute({
+              id,
+              hostId: saved?.hostId,
+              slug: bot.slug,
+              title,
+            }),
+          ),
         onNewRoutine: () =>
           router.push({
             pathname: '/bot/[slug]/routine-new',

@@ -1,10 +1,13 @@
+import { OWNER_HUMAN_CONTEXT, type HumanContext } from '../humans/context.js';
 import type { OperationalDatabaseModulePort } from '../database/owner.js';
+import type { ChannelMessageAuthor } from '../channels/message-author.js';
 
 export const PUSH_KINDS = ['approval', 'question', 'private-input', 'reply'] as const;
 export type PushKind = (typeof PUSH_KINDS)[number];
 export type PushPreferences = Record<PushKind, boolean>;
 export type PushPlatform = 'ios' | 'android';
 export type PushLocale = 'en' | 'zh';
+export type PushDeliveryMode = 'push' | 'in-app';
 
 export const DEFAULT_PUSH_PREFERENCES: PushPreferences = {
   approval: true,
@@ -23,6 +26,8 @@ const TOKEN = /^Expo(?:nent)?PushToken\[[A-Za-z0-9_-]{8,128}\]$/u;
 const MAX_QUIET_CHANNELS = 500;
 
 export interface PushCandidate {
+  author?: Extract<ChannelMessageAuthor, { kind: 'bot' }>;
+  approval?: import('../team/approval-contract.js').ApprovalCard;
   id: string;
   kind: PushKind;
   attentionKind: string;
@@ -33,14 +38,17 @@ export interface PushCandidate {
   channelName?: string;
   preview?: string;
   categoryId?: string;
+  session?: { sessionId: string; title?: string };
 }
 
 export interface PushSource {
-  pending(): { items: PushCandidate[]; badge: number };
+  pending(human?: HumanContext): { items: PushCandidate[]; badge: number };
   botName(slug: string): string | undefined;
 }
 
 export interface PushData {
+  author?: PushCandidate['author'];
+  approval?: import('../team/approval-contract.js').ApprovalCard;
   v: 1;
   hostId: string;
   itemId?: string;
@@ -58,6 +66,7 @@ export interface PushData {
   test?: true;
   deviceId?: string;
   resolved?: string[];
+  sessionId?: string;
 }
 
 export interface ExpoMessage {
@@ -122,6 +131,7 @@ export type TestResult = 'sent' | 'not-registered' | 'failed';
 export interface PushSettings {
   registered: boolean;
   enabled: boolean;
+  delivery: PushDeliveryMode;
   preferences: PushPreferences;
   quietChannelIds: string[];
 }
@@ -135,7 +145,12 @@ export interface PushDelivery {
   ): RegisterResult;
   unregister(deviceId: string): boolean;
   settings(deviceId: string): PushSettings;
-  setPreferences(deviceId: string, input: unknown, enabled?: unknown): PushSettings;
+  setPreferences(
+    deviceId: string,
+    input: unknown,
+    enabled?: unknown,
+    delivery?: unknown,
+  ): PushSettings;
   setQuiet(deviceId: string, input: { channelId: unknown; quiet: unknown }): QuietResult;
   test(deviceId: string): Promise<TestResult>;
   announcePaired(device: { id: string; name: string }): Promise<void>;
@@ -149,6 +164,8 @@ export interface PushDeliveryOptions {
   sender: ExpoSender;
   host(): { id: string; name: string };
   deviceActive(deviceId: string): boolean;
+  deviceHuman?(deviceId: string): HumanContext | undefined;
+  held?: (human: HumanContext) => boolean;
   now?: () => number;
   sleep?: (ms: number) => Promise<void>;
   record?: (event: PushEvent) => void;
@@ -178,6 +195,10 @@ function enabledOf(json: string | undefined): boolean {
   return stored(json)['enabled'] !== false;
 }
 
+function deliveryOf(json: string | undefined): PushDeliveryMode {
+  return stored(json)['delivery'] === 'in-app' ? 'in-app' : 'push';
+}
+
 function quietOf(json: string | undefined): string[] {
   const value = stored(json)['quiet'];
   return Array.isArray(value)
@@ -189,6 +210,7 @@ function settingsOf(current: DeviceRow | undefined): PushSettings {
   return {
     registered: current !== undefined,
     enabled: enabledOf(current?.preferences_json),
+    delivery: deliveryOf(current?.preferences_json),
     preferences: preferencesOf(current?.preferences_json),
     quietChannelIds: quietOf(current?.preferences_json),
   };
@@ -249,6 +271,8 @@ const LEADS: Record<PushLocale, Record<PushCopyKey, (bot: string | undefined) =>
 };
 
 const SEPARATOR: Record<PushLocale, string> = { en: ': ', zh: '：' };
+
+const SESSION_SENDER: Record<PushLocale, string> = { en: 'Session', zh: '会话' };
 
 const TEST: Record<PushLocale, { title: string; body: (host: string) => string }> = {
   en: { title: 'Notifications are on', body: (host) => `Sent from ${host}.` },
@@ -380,6 +404,7 @@ export function createPushDelivery(options: PushDeliveryOptions): PushDelivery {
     input: ExpoMessage[],
     kinds: Array<PushKind | 'badge' | 'resolve' | 'test' | 'device-paired'>,
     createdAt: ReadonlyArray<string | undefined> = [],
+    audience?: string,
   ): Promise<boolean> => {
     const messages = device.platform === 'ios' ? input.map(keepDelivered) : input;
     for (let start = 0; start < messages.length; start += BATCH) {
@@ -388,6 +413,12 @@ export function createPushDelivery(options: PushDeliveryOptions): PushDelivery {
       let handedAt = now();
       for (let attempt = 1; result === undefined; attempt += 1) {
         try {
+          if (
+            options.deviceHuman &&
+            (!options.deviceActive(device.device_id) ||
+              options.deviceHuman(device.device_id)?.humanId !== audience)
+          )
+            return false;
           handedAt = now();
           result = await sender.send(batch);
         } catch (error) {
@@ -433,10 +464,24 @@ export function createPushDelivery(options: PushDeliveryOptions): PushDelivery {
       (db) => db.prepare('SELECT * FROM push_devices').all() as unknown as DeviceRow[],
     );
     if (devices.length === 0) return;
-    const { items, badge } = source.pending();
-    const present = new Set(items.map((item) => item.id));
+    const snapshots = new Map<string, ReturnType<PushSource['pending']>>();
     const hostId = options.host().id;
     for (const device of devices) {
+      const human = options.deviceHuman
+        ? options.deviceHuman(device.device_id)
+        : OWNER_HUMAN_CONTEXT;
+      if (!human) {
+        dropToken(device.device_id, 'device-revoked');
+        continue;
+      }
+      const held = options.held?.(human) === true;
+      let snapshot = snapshots.get(human.humanId);
+      if (!snapshot) {
+        snapshot = source.pending(human);
+        snapshots.set(human.humanId, snapshot);
+      }
+      const { items, badge } = snapshot;
+      const present = new Set(items.map((item) => item.id));
       if (!options.deviceActive(device.device_id)) {
         dropToken(device.device_id, 'device-revoked');
         continue;
@@ -457,7 +502,10 @@ export function createPushDelivery(options: PushDeliveryOptions): PushDelivery {
         ),
       );
       const fresh = items.filter(
-        (item) => !seen.has(item.id) && Date.parse(item.createdAt) >= registeredAt,
+        (item) =>
+          !seen.has(item.id) &&
+          Date.parse(item.createdAt) >= registeredAt &&
+          !(held && item.kind === 'reply'),
       );
       const gone = [...seen].filter((id) => !present.has(id));
       database.transaction(
@@ -472,13 +520,18 @@ export function createPushDelivery(options: PushDeliveryOptions): PushDelivery {
         ['push'],
       );
       if (!enabled) continue;
+      const inApp = deliveryOf(device.preferences_json) === 'in-app';
       const notify = fresh.filter(
         (item) =>
+          !inApp &&
           preferences[item.kind] &&
           !(item.kind === 'reply' && item.channelId !== undefined && quiet.has(item.channelId)),
       );
       const messages: ExpoMessage[] = notify.map((item) => {
-        const sender = source.botName(item.botSlug) ?? item.botSlug;
+        const sender =
+          item.session !== undefined
+            ? (item.session.title ?? SESSION_SENDER[localeOf(device.locale)])
+            : (item.author?.displayName ?? source.botName(item.botSlug) ?? item.botSlug);
         const { message, ...shown } = text(item, sender, localeOf(device.locale));
         const drawn = device.platform === 'android' && device.render === 'app';
         const data: PushData = {
@@ -486,7 +539,11 @@ export function createPushDelivery(options: PushDeliveryOptions): PushDelivery {
           hostId,
           itemId: item.id,
           kind: item.attentionKind,
-          botSlug: item.botSlug,
+          ...(item.author ? { author: item.author } : {}),
+          ...(item.approval ? { approval: item.approval } : {}),
+          ...(item.session === undefined
+            ? { botSlug: item.botSlug }
+            : { sessionId: item.session.sessionId }),
           ...(item.channelId === undefined ? {} : { channelId: item.channelId }),
           ...(item.messageId === undefined ? {} : { messageId: item.messageId }),
           sender,
@@ -537,7 +594,7 @@ export function createPushDelivery(options: PushDeliveryOptions): PushDelivery {
         messages.push({ to: device.token, badge, data: { v: 1, hostId } });
         kinds.push('badge');
       }
-      if (messages.length > 0 && (await deliver(device, messages, kinds, created)))
+      if (messages.length > 0 && (await deliver(device, messages, kinds, created, human.humanId)))
         database.transaction(
           (db) =>
             db
@@ -599,7 +656,7 @@ export function createPushDelivery(options: PushDeliveryOptions): PushDelivery {
       return settings(deviceId);
     },
 
-    setPreferences(deviceId, input, enabled) {
+    setPreferences(deviceId, input, enabled, delivery) {
       const current = row(deviceId);
       const next = settings(deviceId).preferences;
       const patch = typeof input === 'object' && input !== null ? input : {};
@@ -616,7 +673,10 @@ export function createPushDelivery(options: PushDeliveryOptions): PushDelivery {
             .run(deviceId, JSON.stringify(next)),
         ['push'],
       );
-      if (current !== undefined && typeof enabled === 'boolean') save(current, { enabled });
+      const changes: Record<string, unknown> = {};
+      if (typeof enabled === 'boolean') changes['enabled'] = enabled;
+      if (delivery === 'push' || delivery === 'in-app') changes['delivery'] = delivery;
+      if (current !== undefined && Object.keys(changes).length > 0) save(current, changes);
       else record({ phase: 'preferences', deviceId });
       return settings(deviceId);
     },
@@ -640,7 +700,9 @@ export function createPushDelivery(options: PushDeliveryOptions): PushDelivery {
       const current = row(deviceId);
       if (current === undefined) return 'not-registered';
       const host = options.host();
-      const badge = source.pending().badge;
+      const human = options.deviceHuman ? options.deviceHuman(deviceId) : OWNER_HUMAN_CONTEXT;
+      if (!human || !options.deviceActive(deviceId)) return 'failed';
+      const badge = source.pending(human).badge;
       const text = TEST[localeOf(current.locale)];
       const ok = await deliver(
         current,
@@ -656,19 +718,27 @@ export function createPushDelivery(options: PushDeliveryOptions): PushDelivery {
           },
         ],
         ['test'],
+        [],
+        human.humanId,
       );
       return ok ? 'sent' : 'failed';
     },
 
     async announcePaired(device) {
       const host = options.host();
-      const badge = source.pending().badge;
+      const pairedHuman = options.deviceHuman
+        ? options.deviceHuman(device.id)
+        : OWNER_HUMAN_CONTEXT;
+      if (!pairedHuman) return;
+      const badge = source.pending(pairedHuman).badge;
       const devices = database.read(
         (db) => db.prepare('SELECT * FROM push_devices').all() as unknown as DeviceRow[],
       );
       for (const current of devices) {
         if (
           current.device_id === device.id ||
+          (options.deviceHuman &&
+            options.deviceHuman(current.device_id)?.humanId !== pairedHuman.humanId) ||
           !enabledOf(current.preferences_json) ||
           !options.deviceActive(current.device_id)
         )
@@ -690,6 +760,8 @@ export function createPushDelivery(options: PushDeliveryOptions): PushDelivery {
             },
           ],
           ['device-paired'],
+          [],
+          pairedHuman.humanId,
         );
       }
     },

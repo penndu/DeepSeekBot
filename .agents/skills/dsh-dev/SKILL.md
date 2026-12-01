@@ -5,6 +5,129 @@ description: Use when developing, running, or debugging BotHarness against a loc
 
 # DSH development & debugging
 
+### Viewer request admission on DSH 0.2.3-alpha.3 (#5900)
+
+DSH 0.2.3-alpha.3 removed `connection.requestRejection`. Raw Browser and Computer viewer requests
+can return an empty HTTP 400 while the authenticated API is healthy. The `admit` fallback resolves
+`connection.authentication` through the calling Cordis Fiber. Inject that Service into the same
+Fiber that reads Connection, and check the owner Peer before serving viewer content or input.
+Probe the HTTP handlers and upgrades with a valid owner cookie, a wrong or missing cookie, and an
+untrusted Origin. Freeze the Host artifacts separately for Before and After.
+
+### Core activation on DSH 0.2.3-alpha.3 (#5720)
+
+On the published `0.2.3-alpha.3` Web Profile, the Tobs UI Plugin activates while `@botharness/core` fails at `provideInvocationAccessor`. The bundled rc-era Typert code uses `ctx.root`; Cordis 4.2 requires `ctx[Context.root]`, which upstream Typert now uses. Best-effort Web startup still serves the native UI, so the missing Client bridge export returns HTTP 404. Preserve the activation error and inspect the Host Plugin before tracing a route rename. The standard launcher stops on an unready Tobs API. For verification of this degraded UI, retain the prepared, isolated Profile and launch only that Profile with the same CLI and a free port. Use the task-owned Host record for capture and cleanup. The independent Tobs UI Plugin Owner route can report the running release while the core bridge is unavailable.
+
+### BotHarness Workspace Grant RPC resource resolution (#4935)
+
+The DSH 0.2.2-rc.1 Workspace Controller registers `workspaceId` as a default
+Typert Workspace resource. The Gateway then requires a native Workspace
+binding for a non-Owner Peer, even on a BotHarness method that receives the ID
+only to resolve a grant target. `grantCreate` and `grantRequestApprove` declare
+a Workspace resource reader returning `undefined` so the Team method policy
+can admit the call and the Workspace Grant Store can enforce Bot ownership and
+folder access. Test with the Workspace resource registered and verify the
+allowed and foreign-folder cases through the live member CLI.
+
+### BotHarness Session RPC resource resolution (#4781)
+
+DSH `0.2.2-rc.1` resolves a `sessionId` argument as a native Session resource before invoking a Typert Remote Service for a non-Owner Peer. The Team CLI already dispatches as a member through Gateway. For BotHarness Bot-scoped Session methods, declare a `session` resource reader returning `undefined` so the Team method policy and the BotHarness ownership and grant checks can authorize the call. Test with the Gateway's Session resource resolver registered and keep participant DM protection in the application guard.
+
+### Engine-first Session replay after native continuation (#4574)
+
+The DSH 0.2.2-rc.1 Session reader requires a protected `system/message` at the
+first model-visible position when a Session has a native system prompt. An
+engine-first Session could answer through DSH while live and then fail to reopen
+with `system/message requires a protected first surface head`. The engine ledger
+now records an empty system message before the first input. The native Agent can
+replace that head with its rendered prompt. Validate a persisted read after Host
+restart because an in-memory transcript can succeed with the invalid log.
+
+### File reference cleanup after Agent disposal (#4559)
+
+On DSH `0.2.2-rc.1`, switching an active native Agent to an engine exposed a warning from
+the native `dsh-file-reference-local` Plugin. Its `agent/disposed` listener called
+`.catch()` directly on `fiber.dispose()`, which can return `undefined` after the Agent's
+Fiber teardown. The pinned workspace and managed AX runtime patch that listener to normalize
+the return before handling asynchronous errors. Verify the disposal edge on a running Host
+using the diagnostic log. A successful engine reply alone does not establish clean disposal.
+
+### Borrowed Agent handoff to a Subscription Engine (#4645)
+
+On DSH `0.2.2-rc.1`, disposing the Agent's scoped Fiber leaves its Agent and
+Session registrations live. A borrowed Agent also lacks the owner's `AgentHandle`.
+The pinned AgentLoop patch exposes `releaseIdleAgent` to run that exact Agent's
+normal teardown. It refuses active or queued work and seals native input while
+the writer closes. The managed AX runtime applies the same patch. A Host without
+the release capability can still switch Agents BotHarness owns through their
+handles. A borrowed Agent on that Host must finish under its native owner.
+
+### Native Session identity across an isolated CLI and a worktree Plugin (#4144)
+
+An AX Profile can load DSH from its isolated `ax-cli` while the linked Plugin resolves its own
+SDK copy. On DSH `0.2.2-rc.1`, the live Agent's Session then has constructor name `Session` and
+working public methods but fails the Plugin's `instanceof Session`. The exported
+`appendPluginRecord` helper is also class-bound: removing the `instanceof` guard does not make
+its private-field access safe across copies. Source-tree tests with one SDK instance miss this.
+Use structural public capabilities for native reads; keep application-owned answer-submission
+receipts in the application Source Event owner. Do not resolve native modules through process
+entry paths or bypass Session internals. Regressions must use a second SDK module instance and
+the authenticated member carrier; qualify the packaged/isolated Host separately. Unexpected
+answer failures are available as `botharness.channel_question.answer_failed` in Host diagnostic
+logs, with phases and function frames but no request/answer text or exception messages.
+
+### Empty native credential writer lock after interrupted startup (#4114)
+
+On Windows with DSH 0.2.2-rc.1, an interrupted task-Host startup was followed by a zero-byte
+`.credentials.yaml.lock`; a normal restart refused in the required Connection Plugin with
+`atomic-write: timed out waiting for the writer lock`. The installed native atomic-write
+owner recovers a lock containing an exited PID followed by a newline, but deliberately waits
+on an empty or unrecognized record. A printed login URL alone did not prove Plugin health.
+The exact creator of the empty record was not established; this is a qualified recovery
+procedure, not a claim that startup cancellation always causes an empty lock.
+
+Preserve the failure and inspect the installed native lock code. Establish exclusion of other
+launchers and recovery attempts for this same Home before checking for live or unknown users;
+hold that exclusion through the lock-identity recheck and rename, and refuse recovery if it
+cannot be established. Then prove the exact task Home has no live or unknown users and that the unchanged lock is
+a canonical regular zero-byte file with one link. Record its inode and nanosecond timestamps,
+recheck them immediately before recovery. Retain the original by renaming only that lock
+to a timestamped sibling inside the same Home. Leave credentials and preparation markers
+unchanged. Unknown ownership, redirected paths, nonempty records or changed identity refuse
+this procedure. Restart through the qualified lifecycle, require authenticated Plugin health
+and normal native lock release, and retain the backup and metadata. This does not authorize
+automatic lock deletion, a generic stale-lock repair, or a longer startup deadline.
+
+### CredentialKey segments and opaque identifiers
+
+The pinned native credentials service accepts lowercase letter/digit/hyphen key segments. An opaque application ID can contain uppercase letters or underscores: hash the exact ID for its protected-record key and bind the original identity in the payload. Lowercasing the ID can merge distinct owners. Use `modifyRecord` for writes and keep route admission separate from per-device credentials. Verify protected writes and readback through the running Host, with secret-free output.
+
+### GenUI preview browser startup diagnostics (#4030)
+
+A passing plain timeline opens the Puppeteer driver, not the Host's separate GenUI
+preview browser. Record both executable versions and the runner image before
+comparing them. The preview uses system discovery by default; the core Plugin's
+`genuiPreviewBrowserPath` selects an absolute executable through the same Browser
+runtime and refuses an invalid explicit path. `dev-instance.mjs` and `verify-app.mjs`
+accept `--genui-preview-browser <absolute-executable>` and apply a Patch only to that
+isolated launch. They do not change system PATH or another Profile.
+
+Ordinary CI selects the lockfile-installed Puppeteer executable for preview too,
+so the preview no longer depends on the runner image's independently updated
+system Chrome. Its exact executable receives a temporary AppArmor profile allowing
+user namespaces; the workflow unloads it after stopping its owned Hosts. A quick
+`startup-sandbox` refusal is a separate setup error from `startup-timeout`; preserve
+Chrome sandboxing when correcting that permission. Merely setting
+`CHROME_DEVEL_SANDBOX` did not repair the controlled Ubuntu 26 runner (#4030).
+
+`genui-preview-browser-startup-timeout` means no DevTools endpoint appeared within
+the existing eight-second startup deadline, before CDP connection or document
+rendering. Inspect the retained bounded/redacted preview owner log; do not infer a
+rich-document rendering regression from an empty rich sample set. The verify
+workflow's `genui_browser_diagnostic` dispatch input runs system and controlled
+browser journeys sequentially on the same runner; both outcomes remain required.
+No budget increase, product retry or incident-root-cause fix is implied.
+
 ### DSH 0.2.2-rc.1 qualification
 
 Use [the recurring RC workflow](../../../docs/agents/dsh-upgrade.md) and
@@ -44,6 +167,17 @@ on exit. Compare the running DOM and loaded Client identity before blaming cache
 assets; Simple/Advanced is a separate device-local preference. Browser verification
 does not qualify an installed Desktop upgrade.
 
+### Cold native Orchestrator composition (#4175)
+
+On DSH 0.2.2-rc.1, the loop resolves the step's tools and prompt sections
+before it invokes the `system-prompt/assemble` waterfall. Installing Bot
+registrations while handling that waterfall is too late for the current step.
+Use the serial `agent/created` event on native resume to attach the current
+Orchestrator's scoped Bot registrations. Keep native Inbox admission separate.
+Inspect the first resumed `request/header`, the effective `system/message`,
+and `tool-registry` removals together. Use Session Persistence to read a
+multi-frame zstd journal so later frames are included.
+
 ### Empty tool declaration series (#3137)
 
 DSH 0.2.1-rc.3 can record a `request/header` with `startsSeries: true` and no tools.
@@ -59,13 +193,36 @@ The regression uses the real native Session fold and LLM projection in
 
 BotHarness is a plugin layer inside DSH: unit tests do not cover the real boot. Every trap in this skill was invisible to `pnpm test` and only appeared in a running `dsh --profile web-dev`. **Validate against the running shell, not the test suite.**
 
+### Native approval requires a real open turn (#4212)
+
+On pinned DSH 0.2.2-rc.1, scoped Tools.execute supports an actual Agent outside a model step, but ApprovalService.request rejects outside an open native turn before appending approval/asked. A successful model-free read therefore does not prove protected-write approval parity. The public Agent.runMaintenance API is explicitly non-turn; do not append manual turn/start events to bypass the approval audit check or desynchronize the loop counter.
+
+For an admitted application-owned request, keep the canonical BotRuntime owner and exact live Agent. Queue one identified native input, use the supported agent/pre-step waterfall after session admission to execute the scoped Tool, then reject model-step entry. The native loop owns turn/start and turn/end; approval/asked and approval/decided remain genuinely enclosed, and no model request is made. Validate the exact claimed native input, cancellation, no queued foreign work, and all original source/permission fences. Keep a model-free request marker on its genuine Human DM so normal retry or continuation cannot replay an expired execution intent.
+
 ## Proactive Client verification
 
 After every isolated launch, Client reload and relevant UI action, read the real browser console and DOM yourself before accepting the result; do not wait for Human-copied errors. Read [the Client diagnostic loop](../../../docs/dev/guides/client-startup-diagnostics.md) for the agent-runnable reader, bounded attempt history, background-tab/freshness limits and native RC1 reproductions. Treat API health, Client shell evidence and browser-control failures as separate signals. Preserve first failure and each retry; recovery by reload does not establish a fix.
 
 Ordinary localhost pages do not open the application-defined development-refresh SSE. Add `?botharness-dev-reload=1` only while iterating on Client builds, then remove it for first-run or long-request UX verification.
 
+### Native Settings dialog identity (#4703)
+
+During a handoff, the outgoing dialog can still be mounted when the native Settings navigation
+starts. In Chinese, the outgoing Model Choice picker and the native Models section both read `模型`.
+Find the DSH Settings dialog via `data-shortcut-modal="settings"` and look up the section in its
+navigation. In a Web check, require the native Models heading and Add model provider action,
+then close the dialog and confirm the Bot view returns.
+
 ## Prime directive: `/api` belongs to the API gateway
+
+### Timed-question recovery Registry trap (#4066)
+
+The installed DSH `0.2.2-rc.2` Agent Registry resolves a live Session with `get(sessionId)`;
+it does not expose `roots()`. An invented `roots()` test double hid a real post-restart answer
+refusal. Verify the exact installed Registry and native question Service contract, and exercise
+the original durable `continued` call after restart. A rendered card or an `open` native call
+alone does not prove recoverable continuation. Keep application source authority distinct from
+native answer state; the question's own Bot Source Event is not a fresh Memory admission.
 
 The web client calls `/api/<endpoint>` over plain HTTP (`fetch` + auth cookie). The route and its **single interceptor** are owned by `@deepseek-ai/dsh-api-gateway`, which claims endpoints from the **typert registry** (all native controllers register there).
 
@@ -74,6 +231,38 @@ The web client calls `/api/<endpoint>` over plain HTTP (`fetch` + auth cookie). 
 - Wire contract: `POST /api/<namespace>/<method>` with `{ type: "client-request", rpcId, method, payload: { args: {…named args} } }`; `undefined` fields are rejected by the decoder. Failures come back as a `server-response` envelope (`ok:false`), not HTTP errors.
 
 ## Dev loop (WSL, fnm node)
+
+### Isolated dependency copies and legacy reuse (#4135)
+
+The launcher installs fresh owned CLI runtimes and Profile dependencies with per-command pnpm
+copy imports. Its completion marker records helper ownership; keep these installs helper-managed.
+Unmarked existing dependencies restart read-only when the requested runtime version and Profile
+manifest are unchanged, with the normal runtime/model/Bundle checks. Legacy reuse also compares
+requested dependency specifiers with pnpm's installed lockfile importer; missing or divergent
+installed records refuse without modifying the Home. A rebuild at the same source
+link remains usable. Changing a legacy source link, Bundle dependency or runtime version requires
+a fresh `--home`; `isolated-imports-required` preserves the old data and dependencies. Failed fresh
+installs remain preserved rather than receiving an implicit hardlink migration. The copy option
+does not retroactively detach existing files. Keep the old Home for backup or explicit migration.
+
+An interruption during copy preparation leaves `installing`, including during a normal restart.
+After checking the exact Home's current processes, use the ordinary launcher with the same
+`--home`, `--worktree` and `--port` plus `--recover-copy-install`. The launcher still acquires
+the normal Home lease and refuses live or unknown owners. It only recovers a recognized
+interrupted copy install: it checks canonical paths, refuses symlinks/junctions, retains the
+old dependency tree and preparation records under `.botharness-copy-recovery-*` inside that
+installation directory, then performs a fresh copy install. Database, credentials and Profile
+data remain in place. The launch summary lists retained quarantine paths; never remove those
+trees without the normal shared-file/ownership audit. A failure remains incomplete and may
+need the explicit flag again. Never manually change the marker to `complete` (#4172).
+
+On Windows, two isolated runtimes shared native Client artifact inodes. An experiment on a private
+copy confirmed that another hardlink changes ctime and the installed DSH metadata-based artifact
+revision without changing bytes or mtime. Removing an existing live hardlink can itself affect
+other owners, so qualify future copies instead of repairing shared files in place. The original
+`session-maybe` incident's initiator remains unproven; this is an isolation mitigation, not a claim
+that its Client lifecycle cause is fixed. The workspace-CLI fallback remains read-only and deliberate
+source Client rebuilds still publish normally. Details: [local development loop](../../../docs/client-bridge.md#7-本地开发环路).
 
 The reproducible build baseline is `@deepseek-ai/dsh@0.2.2-rc.1`. The launcher uses the installed local CLI or an isolated `--dsh-version <version>` installation, accepts DSH `>=0.2.0-0` including future prereleases, creates an isolated Web Profile, links all Bundle members as dependencies, enables only the `deepseekbot` umbrella, and probes the authenticated API.
 
@@ -128,6 +317,10 @@ Use application adapters for both API generations rather than raising the instal
 A saved AX model id may disappear from the pinned native catalog. Preserve the launcher's refusal; do not misdiagnose it as a missing credential or silently rewrite the shared selection. For this task's launch only, set `BOTHARNESS_AX_MODEL` to the current catalog model (normally `deepseek-v4.1-flash`), then verify an actual DM reply. The launcher retains catalog validation and the existing private key source.
 
 ## Pitfall log
+
+On Windows, `dev-instance.mjs --im-provider` can install the expected source package metadata and file count yet refuse its runtime digest. Treat `IM provider runtime differs from the qualified source` as a Provider artifact failure. Keep the verification gate in place. Use the published Provider artifact with its separately recorded digest for qualification, and record its different revision alongside the Host source SHA (#5789).
+
+DSH 0.2.2-rc.1 can report the gateway wording `Input too long: model limit N tokens, requested M tokens` as `INVALID_REQUEST`, bypassing native overflow recovery. Tobs handles that precise missed case through its owned `agent/request-error` listener and the public compaction Service. In a real Preset, resolve the isolated Provider with `agentPresets.serviceFor(agent, 'compaction')`; a flat Context test with `agent.ctx.get('compaction')` does not prove this lookup. Verify the before/after Host path with `scripts/e2e-context-overflow.mjs`, await the native Session Store flush checkpoint and verify the exact replacement through a read-only Session persistence handle before retrying, retain the replaced request context and committed reply evidence, and keep DSH dependency bytes unchanged (#4253).
 
 ### Windows background command consoles (#3565)
 
@@ -581,3 +774,64 @@ The Electron desktop carrier patches Node filesystem APIs to interpret `.asar` a
 ### Completed preparation PID reused by an unrelated process (#3519)
 
 A development Home can refuse recovery as `Home is in use` after its Host has stopped if an old launch record retains an exited preparation PID that the OS has reused. Successful preparation must retire its resource record only after process exit and descendant verification; live resources and unresolved cleanup remain protected. Old records are not automatically safe to remove: compare the process creation time, command ownership and Home listeners, preserve the original metadata, and remove only a proven stale entry. Never kill a currently live PID based only on an old record or weaken the ownership scan. This was observed during Android QA recovery; the unrelated application process was left running and normal startup succeeded after the verified stale entry was removed.
+
+### DSH 0.2.2-rc.2 Client anchors and Subagent requests (#4019)
+
+The official macOS rc.2 Desktop removes `useAnchoredPosition` and replaces
+`Menu.getAnchorRect` with `anchorRef`. Opening a model picker with the old hook
+crashes the Bot Client subtree even though Host boot and a plain DM work. The
+application-owned anchored-panel adapter retains the native hook when exported;
+otherwise it uses CSS anchors. The Menu adapter supplies the same trigger to
+both generations. Verify focus, Escape, selection, zoom and constrained viewports
+in the actual Client; successful Host health does not prove this seam.
+
+The rc.2 `subagents.startActivation` reads the live parent, prompt and child
+options directly from the spec instead of from `spec.request`. Passing only the
+old nested request fails at `spec.parent.id`. The compatibility boundary supplies
+the same request fields in both locations in one call, preserving the exact live
+parent, model policy, signal and delivery owner. Never retry a failed activation
+through a second API shape. Qualify caller-delivered and parent-delivered children
+on both generations; a completed Assignment alone does not prove a native child.
+
+The npm rc.2 CLI can lag the official Desktop feed. Inspect the signed Desktop's
+actual `__DSH_BOOT__.release` and archive digest separately from the public tag:
+the tested rc.2 Desktop reports commit `a6b1b85`, whereas the public rc.2 tag points
+to `ddac96760b6edf8fa0fe17cbdcf0b512f4c12b2c`. Do not substitute a source tag for
+runtime artifact provenance or describe the Desktop run as npm qualification.
+
+For an exact npm 404, run `scripts/dsh-npm-availability.mjs <exact-version>` and
+retain the timestamped JSON. A missing version is established only by the exact
+endpoint's 404 plus valid package metadata omitting that version; network/auth
+failures remain inconclusive. See the [upgrade runbook](../../../docs/agents/dsh-upgrade.md).
+In #4024 both official rc.2 npm packages were absent while Desktop was available.
+Optional Desktop zoom uses the product's packaged, hash-checked Theme via a local
+link, not an rc.2 npm Theme download. Do not change pins, weaken integrity checks,
+or treat the metadata probe as installation/runtime qualification.
+
+
+### Packaged member carrier checks (#4140)
+
+A bundled consumer can contain a second DSH Connection class. Its `instanceof` check then refuses the live Host's compatible service, leaving the member entry at `member-carrier-unavailable` while Owner RPC works. Check the required service capabilities at the boundary and invoke the Host's own `createPeer`, Gateway and resource APIs. Qualify the built package in an isolated Host; source tests sharing one constructor do not expose this failure. Keep the first refusal and verify the member's opening access snapshot, calls and streams before claiming shell readiness.
+
+### Cordis root Context on DSH 0.2.3 (#5720)
+
+Cordis 4.2 moved the root Context from `ctx.root` to `ctx[Context.root]`.
+The Typert constructor bundled against Cordis 4.1 can fail while registering its
+invocation accessor, leaving the API Gateway healthy but without Tobs methods.
+Verify the authenticated Tobs `list` call and the Channel list panel on both
+Context shapes. The bridge uses the shared root symbol when present and retains
+the string property for older Hosts.
+
+DSH 0.2.3 also moved browser login URL construction from Connection to its
+token authentication Plugin. That Plugin contributes its URL through
+`webserver/entry-url`. Keep owner HTTP route registration independent of how a
+loopback session is obtained. Check the token entry against the requested
+origin and path before using it, and refuse a missing or ambiguous entry.
+WebServer now requires a DSH Peer by default. For routes that already admit
+their own Device or Noise credentials, declare `auth: 'anonymous'` on the
+WebServer registration so that the request reaches that existing admission
+handler. Verify successful admission and refusal after revocation.
+
+### Revisioned Client evidence after an artifact swap (#4114)
+
+In DSH 0.2.2-rc.1 (`c59d10a`), a revisioned `/plugins/` URL identifies an advertised artifact generation. Fetching an earlier page's URL with `cache: 'no-store'` still requests that generation; it does not establish which Client the restarted Host currently advertises. A task-owned baseline check rejected this stale-URL observation before measuring. After stopping the owning Host, swapping only independent Client artifacts and restarting, read the new authenticated root document's `__DSH_BOOT__`, fetch its advertised UI batch and compare the complete expected execution segment after removing its source-map directive. Short prefixes and suffixes can match both builds. Preserve the rejected observation, resolved Profile path, artifact hashes and final restoration proof; do not clear caches, invent revisions or change Profile credentials to make the check pass.

@@ -1,9 +1,9 @@
-import type { ConnectHost } from './connect-account';
+import type { ConnectHost } from '@botharness/host-client/connect-account';
 
-export function accountHostLookId(hostname: string): string {
-  return `connect-host:${hostname.toLowerCase()}`;
+export function accountHostLookId(connectHost: string): string {
+  return `connect-host:${connectHost.toLowerCase()}`;
 }
 
 export function accountHostLookTarget(host: ConnectHost) {
-  return { hostId: accountHostLookId(host.hostname), hostName: host.name };
+  return { hostId: accountHostLookId(host.id), hostName: host.name };
 }

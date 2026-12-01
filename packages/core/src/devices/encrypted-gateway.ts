@@ -1,11 +1,16 @@
+import { TeamError } from '../team-policy/error.js';
+import type { OfferVerification } from './connect-account.js';
 import type { IncomingMessage } from 'node:http';
 import { request } from 'node:http';
 import { randomBytes } from 'node:crypto';
 import type { Duplex } from 'node:stream';
 import { WebSocket, WebSocketServer } from 'ws';
-import { ConnectChannel, CONNECT_CHANNEL_PATH } from './noise/channel.js';
-import { noisePublicKey } from './noise/xk.js';
-import type { DevicePairing } from './pairing.js';
+import { BROWSER_ADMISSION_PROTOCOL } from '../../../../deploy/private-relay/admission.mjs';
+import { ConnectChannel, CONNECT_CHANNEL_PATH } from '@botharness/host-protocol/noise/channel';
+import { DEFAULT_PRIVATE_ICE, type DirectIceConfig } from '@botharness/host-protocol/direct-ice';
+import { noisePublicKey } from '@botharness/host-protocol/noise/xk';
+import { PRIVATE_RELAY_V3 } from '@botharness/host-protocol/private-relay';
+import type { DevicePairing, Redemption } from './pairing.js';
 import {
   LOCAL_VIDEO_LIMITS,
   LOCAL_VIDEO_PATH,
@@ -18,10 +23,27 @@ import {
   VOICE_CALL_PATH,
   type VoiceCallResult,
 } from '../voice/call-contract.js';
+import { decodeDirectOffer, DIRECT_PATH, type DirectResult } from './direct.js';
+import { appVersionHeader } from './client-compat.js';
+import { ADDRESS_ROUTE_SOURCE, deviceIceRoute, noisePeerHeaders } from './route-context.js';
+import { createAdmissionSlots, type AdmissionSlot } from './admission-slots.js';
+import { createPendingPairs } from './pending-pairs.js';
+
+import {
+  COMPUTER_UNLOCK_PATH,
+  type ComputerUnlockOwner,
+} from '../../../computer/src/unlock-contract.js';
+import { dispatchComputerUnlock } from './computer-unlock-channel.js';
+import { encryptedGatewayPathAllowed, isUnpair } from './encrypted-gateway-path.js';
+import type { CallChannelDiagnostic, CloseTrigger } from './call-channel-diagnostic.js';
+
+export type { CallChannelDiagnostic } from './call-channel-diagnostic.js';
 
 const BODY_LIMIT = 4 * 1024 * 1024;
 const QUEUE_LIMIT = 20 * 1024 * 1024;
 const DEADLINE = 10_000;
+const ADMISSION_DEADLINE = 30_000;
+const UNPAIR_DEADLINE = 2_000;
 const field = (input: Record<string, unknown>, name: string): string | undefined =>
   typeof input[name] === 'string' ? input[name] : undefined;
 function record(value: unknown): Record<string, unknown> {
@@ -29,74 +51,72 @@ function record(value: unknown): Record<string, unknown> {
     throw new Error('channel-message-invalid');
   return value as Record<string, unknown>;
 }
-function pathAllowed(path: string): boolean {
-  if (
-    !path.startsWith('/botharness-device/') ||
-    path.includes('\\') ||
-    path.includes('#') ||
-    /%2f|%5c|%2e|\/\.{1,2}(?:\/|\?|$)/iu.test(path)
-  )
-    return false;
-  let name: string;
-  try {
-    name = new URL(`http://device${decodeURIComponent(path.split('?')[0]!)}`).pathname.replace(
-      /\/{2,}/gu,
-      '/',
-    );
-  } catch {
-    return false;
-  }
-  return (
-    (name.startsWith('/botharness-device/api/') &&
-      !/\/(?:webrtc|web|browser|computer|voice)(?:\/|$)/u.test(name)) ||
-    [
-      '/botharness-device/activity',
-      '/botharness-device/activity/prepare',
-      '/botharness-device/activity/register',
-      '/botharness-device/activity/stop',
-      '/botharness-device/activity/status',
-    ].includes(name) ||
-    name === '/botharness-device/push' ||
-    name.startsWith('/botharness-device/push/') ||
-    name === '/botharness-device/unpair' ||
-    name === '/botharness-device/devices/remove'
-  );
-}
+let nextCallChannel = 0;
+
+type DeviceSignIn = (
+  input: unknown,
+  ip: string,
+  publicKey: string,
+) => Promise<{ deviceId: string; role?: 'owner' | 'member' }>;
 
 export function createEncryptedGateway(options: {
   pairing: DevicePairing;
+  memberDevices?: {
+    signIn: DeviceSignIn;
+    signInOwner: DeviceSignIn;
+    signInPassword: DeviceSignIn;
+    revokeMemberSignIn(deviceId: string): Promise<void>;
+  };
   route?: 'connect' | 'lan';
+  admissionDeadlineMs?: number;
   key(): Promise<Uint8Array>;
   port(): number;
   changed?: (state: { negotiating: number; encrypted: number }) => void;
   log?: (phase: string) => void;
+  callDiagnostic?: (event: CallChannelDiagnostic) => void;
+  computerUnlock?: () => ComputerUnlockOwner | undefined;
   localVideo?: (input: {
     deviceId: string;
     command: unknown;
     signal: AbortSignal;
   }) => Promise<LocalVideoResult>;
+  direct?: (input: {
+    deviceId: string;
+    offer: unknown;
+    iceServers: readonly string[];
+    signal: AbortSignal;
+  }) => Promise<DirectResult>;
+  directIce?: (route: ReturnType<typeof deviceIceRoute>) => DirectIceConfig;
   voiceCall?: (input: {
     deviceId: string;
     command: unknown;
     signal: AbortSignal;
   }) => Promise<VoiceCallResult>;
-  verifyEnrollment?: (
-    body: string,
-    signature: string,
-  ) => Promise<{ ok: true; verifierHash: string; name?: string } | { ok: false }>;
+  verifyEnrollment?: (body: string, signature: string) => Promise<OfferVerification>;
+  relationship?: (peerKey: string, command: unknown) => Promise<Record<string, unknown>>;
 }) {
   const server = new WebSocketServer({
     noServer: true,
     maxPayload: 70_000,
     perMessageDeflate: false,
+    handleProtocols: (protocols) =>
+      protocols.has(BROWSER_ADMISSION_PROTOCOL) ? BROWSER_ADMISSION_PROTOCOL : false,
   });
   const active = new Set<() => void>();
   let disposed = false;
   let negotiating = 0,
     encrypted = 0,
     upgrading = 0;
+  const admissionSlot = createAdmissionSlots();
+  const waitForApproval = createPendingPairs();
   const changed = () => options.changed?.({ negotiating, encrypted });
-  const serve = (socket: WebSocket, key: Uint8Array) => {
+  const serve = (
+    socket: WebSocket,
+    key: Uint8Array,
+    remoteAddress: string,
+    slot: AdmissionSlot | undefined,
+    iceRoute: ReturnType<typeof deviceIceRoute>,
+  ) => {
     const channel = new ConnectChannel({
       role: 'responder',
       hostId: options.pairing.host().id,
@@ -110,32 +130,62 @@ export function createEncryptedGateway(options: {
       deviceId: string | undefined,
       closed = false,
       admitted = false;
+    let channelHeaders: Record<string, string> = {};
+    let directIce: DirectIceConfig = { kind: 'disabled' };
+    let signInAttempt: 'none' | 'team-sign-in' | 'owner-sign-in' | 'password-sign-in' = 'none';
     let enrollmentOffer: { body: string; offer: string } | undefined;
     let detach: (() => void) | undefined;
+    let unwatchKey: (() => void) | undefined;
+    const stopWatchingKey = () => {
+      unwatchKey?.();
+      unwatchKey = undefined;
+    };
     const streams = new Map<string, WebSocket>();
     const requests = new Map<string, () => void>();
+    const revoked = () => close('revoked');
+    let departed: (() => void) | undefined;
+    let sealed = false;
     let videoBinding: LocalVideoBinding | undefined;
     let videoPending = 0;
-    const callIds = new Set<string>();
+    const observedCalls = new Set<string>();
+    const channelId = `channel-${++nextCallChannel}`;
+    let diagnosticCount = 0;
+    let closeTrigger: CloseTrigger | undefined;
+    const diagnostic = (
+      phase: CallChannelDiagnostic['phase'],
+      trigger: CallChannelDiagnostic['trigger'],
+      callId?: string,
+    ) => {
+      if (!options.callDiagnostic || diagnosticCount >= (phase === 'channel-close' ? 64 : 32))
+        return;
+      diagnosticCount++;
+      try {
+        options.callDiagnostic({
+          channelId,
+          route: options.route ?? 'connect',
+          phase,
+          trigger,
+          ...(callId !== undefined && /^call-[a-f0-9]{1,64}$/u.test(callId) ? { callId } : {}),
+        });
+      } catch {}
+    };
     let callPending = 0;
-    const hangUpCalls = () => {
+    const abandonOpen = (callId: string) => {
       const dispatch = options.voiceCall;
       if (!dispatch) return;
-      for (const callId of callIds) {
-        const abort = new AbortController();
-        const timer = setTimeout(() => abort.abort(), LOCAL_VIDEO_LIMITS.cleanupTimeoutMs);
-        void Promise.resolve()
-          .then(() =>
-            dispatch({
-              deviceId: deviceId!,
-              command: { kind: 'hangup', callId },
-              signal: abort.signal,
-            }),
-          )
-          .catch(() => {})
-          .finally(() => clearTimeout(timer));
-      }
-      callIds.clear();
+      diagnostic('abandoned-open-cleanup', closeTrigger ?? 'request-cancelled', callId);
+      const abort = new AbortController();
+      const timer = setTimeout(() => abort.abort(), LOCAL_VIDEO_LIMITS.cleanupTimeoutMs);
+      void Promise.resolve()
+        .then(() =>
+          dispatch({
+            deviceId: deviceId!,
+            command: { kind: 'hangup', callId },
+            signal: abort.signal,
+          }),
+        )
+        .catch(() => {})
+        .finally(() => clearTimeout(timer));
     };
     const closeVideo = (binding: LocalVideoBinding) => {
       const dispatch = options.localVideo;
@@ -153,12 +203,18 @@ export function createEncryptedGateway(options: {
         .catch(() => {})
         .finally(() => clearTimeout(timer));
     };
-    const close = () => {
+    const close = (trigger: CloseTrigger) => {
       if (closed) return;
       closed = true;
+      departed?.();
+      closeTrigger = trigger;
+      if (observedCalls.size === 0 && callPending > 0) diagnostic('channel-close', trigger);
+      for (const callId of observedCalls) diagnostic('channel-close', trigger, callId);
       clearTimeout(deadline);
+      clearTimeout(admissionDeadline);
       clearInterval(keepalive);
       detach?.();
+      stopWatchingKey();
       channel.close();
       for (const stream of streams.values()) stream.terminate();
       for (const cancel of requests.values()) cancel();
@@ -166,36 +222,50 @@ export function createEncryptedGateway(options: {
       requests.clear();
       if (videoBinding) closeVideo(videoBinding);
       videoBinding = undefined;
-      hangUpCalls();
-      active.delete(close);
+      observedCalls.clear();
+      active.delete(dispose);
       if (admitted) encrypted--;
       else negotiating--;
       changed();
       socket.terminate();
     };
-    const deadline = setTimeout(close, DEADLINE);
+    const deadline = setTimeout(() => close('handshake-timeout'), DEADLINE);
+    const admissionDeadline = setTimeout(() => {
+      if (!admitted) close('admission-timeout');
+    }, options.admissionDeadlineMs ?? ADMISSION_DEADLINE);
+    const progressed = () => {
+      clearTimeout(admissionDeadline);
+      slot?.release();
+    };
     let lastMessage = Date.now();
     const keepalive = setInterval(() => {
-      if (Date.now() - lastMessage > 60_000) close();
+      if (Date.now() - lastMessage > 60_000) close('idle-timeout');
     }, 15_000);
-    active.add(close);
+    const dispose = () => close('gateway-dispose');
+    active.add(dispose);
     negotiating++;
     changed();
-    const send = (value: unknown) => {
-      if (closed || socket.readyState !== WebSocket.OPEN) return;
+    const send = (value: unknown): boolean => {
+      if (closed || sealed || socket.readyState !== WebSocket.OPEN) return false;
       try {
         for (const frame of channel.send(JSON.stringify(value))) {
-          if (socket.bufferedAmount + frame.length > QUEUE_LIMIT) return close();
+          if (socket.bufferedAmount + frame.length > QUEUE_LIMIT) {
+            close('queue-limit');
+            return false;
+          }
           socket.send(frame);
         }
+        return true;
       } catch {
-        close();
+        close('send-failed');
+        return false;
       }
     };
     const refuse = (code: string) => {
+      stopWatchingKey();
       send({ type: 'refused', code });
       socket.close(1008, 'channel-refused');
-      setTimeout(close, 100).unref();
+      setTimeout(() => close('refused'), 100).unref();
     };
     const video = (id: string, input: Record<string, unknown>) => {
       const respond = (result: LocalVideoResult) =>
@@ -322,15 +392,44 @@ export function createEncryptedGateway(options: {
           videoPending--;
         });
     };
+    const sendJsonResult = (id: string, result: DirectResult | VoiceCallResult) =>
+      send({
+        type: 'response',
+        id,
+        status: result.ok ? 200 : 409,
+        contentType: 'application/json',
+        body: Buffer.from(JSON.stringify(result)).toString('base64'),
+      });
+    const direct = (id: string, input: Record<string, unknown>) => {
+      const respond = (result: DirectResult) => sendJsonResult(id, result);
+      const dispatch = options.direct;
+      if (!dispatch || directIce.kind === 'disabled' || input['method'] !== 'POST')
+        return respond({ ok: false, code: 'direct-invalid' });
+      const offer = decodeDirectOffer(field(input, 'body') ?? '', input['encoding']);
+      if (offer === undefined) return respond({ ok: false, code: 'direct-invalid' });
+      const abort = new AbortController();
+      const cancel = () => abort.abort();
+      requests.set(id, cancel);
+      void dispatch({
+        deviceId: deviceId!,
+        offer,
+        iceServers: directIce.stunServers,
+        signal: abort.signal,
+      }).then(
+        (result) => {
+          if (requests.get(id) !== cancel) return;
+          requests.delete(id);
+          respond(result);
+        },
+        () => {
+          if (requests.get(id) !== cancel) return;
+          requests.delete(id);
+          respond({ ok: false, code: 'direct-failed' });
+        },
+      );
+    };
     const call = (id: string, input: Record<string, unknown>) => {
-      const respond = (result: VoiceCallResult) =>
-        send({
-          type: 'response',
-          id,
-          status: result.ok ? 200 : 409,
-          contentType: 'application/json',
-          body: Buffer.from(JSON.stringify(result)).toString('base64'),
-        });
+      const respond = (result: VoiceCallResult) => sendJsonResult(id, result);
       if (options.route !== 'lan') return respond(VOICE_CALL_CONNECT_REFUSAL);
       const dispatch = options.voiceCall;
       if (!dispatch)
@@ -367,21 +466,40 @@ export function createEncryptedGateway(options: {
           error: 'The call command must be JSON.',
         });
       }
+      if (
+        typeof command === 'object' &&
+        command !== null &&
+        'kind' in command &&
+        command.kind === 'hangup'
+      )
+        diagnostic(
+          'hangup-request',
+          'device-command',
+          'callId' in command && typeof command.callId === 'string' ? command.callId : undefined,
+        );
       const abort = new AbortController();
       const cancel = () => {
         abort.abort();
         clearTimeout(timer);
       };
-      const timer = setTimeout(() => {
-        if (requests.get(id) !== cancel) return;
-        requests.delete(id);
-        cancel();
-        respond({
-          ok: false,
-          code: 'operation-timeout',
-          error: 'The call command did not complete.',
-        });
-      }, VOICE_CALL_LIMITS.operationTimeoutMs);
+      const timer = setTimeout(
+        () => {
+          if (requests.get(id) !== cancel) return;
+          requests.delete(id);
+          cancel();
+          respond({
+            ok: false,
+            code: 'operation-timeout',
+            error: 'The call command did not complete.',
+          });
+        },
+        typeof command === 'object' &&
+          command !== null &&
+          'kind' in command &&
+          command.kind === 'open'
+          ? VOICE_CALL_LIMITS.connectTimeoutMs
+          : VOICE_CALL_LIMITS.operationTimeoutMs,
+      );
       requests.set(id, cancel);
       callPending++;
       void Promise.resolve()
@@ -389,15 +507,32 @@ export function createEncryptedGateway(options: {
         .then(
           (result) => {
             if (result.ok && result.call !== undefined) {
-              if (result.call.phase === 'ended') callIds.delete(result.call.callId);
+              if (result.call.phase === 'ended') observedCalls.delete(result.call.callId);
               else if (closed || abort.signal.aborted) {
-                callIds.add(result.call.callId);
-                hangUpCalls();
-              } else callIds.add(result.call.callId);
+                if (
+                  typeof command === 'object' &&
+                  command !== null &&
+                  'kind' in command &&
+                  command.kind === 'open'
+                )
+                  abandonOpen(result.call.callId);
+              } else if (options.callDiagnostic && observedCalls.size < 32)
+                observedCalls.add(result.call.callId);
             }
             if (requests.get(id) !== cancel) return;
             requests.delete(id);
-            respond(result);
+            const queued = respond(result);
+            if (
+              !queued &&
+              result.ok &&
+              result.call !== undefined &&
+              result.call.phase !== 'ended' &&
+              typeof command === 'object' &&
+              command !== null &&
+              'kind' in command &&
+              command.kind === 'open'
+            )
+              abandonOpen(result.call.callId);
           },
           () => {
             if (requests.get(id) !== cancel) return;
@@ -414,6 +549,22 @@ export function createEncryptedGateway(options: {
           callPending--;
         });
     };
+    const unpair = (id: string) => {
+      departed = options.pairing.unpair(deviceId!, revoked);
+      for (const stream of streams.values()) stream.terminate();
+      for (const cancel of requests.values()) cancel();
+      streams.clear();
+      requests.clear();
+      send({
+        type: 'response',
+        id,
+        status: 200,
+        contentType: 'application/json',
+        body: Buffer.from(JSON.stringify({ revoked: true })).toString('base64'),
+      });
+      sealed = true;
+      setTimeout(() => close('unpaired'), UNPAIR_DEADLINE).unref();
+    };
     const forward = (input: Record<string, unknown>) => {
       const id = field(input, 'id'),
         path = field(input, 'path'),
@@ -428,9 +579,26 @@ export function createEncryptedGateway(options: {
         (method !== 'GET' && method !== 'POST')
       )
         throw new Error('channel-request-invalid');
+      if (path === `/botharness-device${COMPUTER_UNLOCK_PATH}`)
+        return dispatchComputerUnlock({
+          owner: options.computerUnlock?.(),
+          ownerLan: options.route === 'lan' && !credential?.startsWith('member.'),
+          caller: { host: options.pairing.host().id, device: deviceId! },
+          requests,
+          id,
+          input,
+          send,
+        });
+      if (
+        credential?.startsWith('member.') &&
+        /\/(?:computer|browser|voice|direct)(?:\/|$)/u.test(path)
+      )
+        throw new Error('remote-access/denied');
+      if (isUnpair(path, method) && !credential?.startsWith('member.')) return unpair(id);
       if (path === `/botharness-device${LOCAL_VIDEO_PATH}`) return video(id, input);
       if (path === `/botharness-device${VOICE_CALL_PATH}`) return call(id, input);
-      if (!pathAllowed(path)) throw new Error('channel-request-invalid');
+      if (path === `/botharness-device${DIRECT_PATH}`) return direct(id, input);
+      if (!encryptedGatewayPathAllowed(path)) throw new Error('channel-request-invalid');
       const body = field(input, 'body') ?? '';
       const bytes = Buffer.from(body, input['encoding'] === 'base64' ? 'base64' : 'utf8');
       if (bytes.length > BODY_LIMIT) throw new Error('channel-body-too-large');
@@ -442,6 +610,8 @@ export function createEncryptedGateway(options: {
           method,
           headers: {
             authorization: `Device ${credential!}`,
+            ...channelHeaders,
+            ...appVersionHeader(input),
             'content-type':
               input['contentType'] === 'application/octet-stream'
                 ? 'application/octet-stream'
@@ -456,7 +626,7 @@ export function createEncryptedGateway(options: {
             size += chunk.length;
             if (size > BODY_LIMIT) {
               upstream.destroy();
-              close();
+              close('request-failed');
             } else chunks.push(chunk);
           });
           response.on('end', () => {
@@ -471,7 +641,7 @@ export function createEncryptedGateway(options: {
                 body: Buffer.concat(chunks).toString('base64'),
               });
           });
-          response.on('error', close);
+          response.on('error', () => sealed || close('request-failed'));
         },
       );
       const cancel = () => upstream.destroy();
@@ -488,8 +658,64 @@ export function createEncryptedGateway(options: {
       const type = input['type'];
       if (!admitted) {
         const publicKey = Buffer.from(channel.peerKey()).toString('hex');
+        if (
+          type === 'password-sign-in' ||
+          ((type === 'team-sign-in' || type === 'owner-sign-in') && options.memberDevices)
+        ) {
+          const passwordSignIn = type === 'password-sign-in';
+          const ownerSignIn = type === 'owner-sign-in';
+          const reply = passwordSignIn
+            ? 'password-signed-in'
+            : ownerSignIn
+              ? 'owner-signed-in'
+              : 'team-signed-in';
+          if (
+            signInAttempt === 'password-sign-in' ||
+            (passwordSignIn && signInAttempt !== 'none') ||
+            (ownerSignIn && signInAttempt === 'owner-sign-in')
+          )
+            return refuse('invalid-input');
+          if (type !== 'team-sign-in' || signInAttempt === 'none') signInAttempt = type;
+          try {
+            const devices = options.memberDevices;
+            if (!devices) throw new TeamError('password-sign-in-unavailable');
+            const signIn = passwordSignIn
+              ? devices.signInPassword
+              : ownerSignIn
+                ? devices.signInOwner
+                : devices.signIn;
+            const result = await signIn(input['input'], remoteAddress, publicKey);
+            const sent = send({ type: reply, result: { ok: true, value: result } });
+            if (!sent) {
+              if (ownerSignIn || ('role' in result && result.role === 'owner'))
+                options.pairing.revoke(result.deviceId);
+              else if (passwordSignIn) await devices.revokeMemberSignIn(result.deviceId);
+            }
+          } catch (error) {
+            if (!closed)
+              send({
+                type: reply,
+                result: {
+                  ok: false,
+                  code: error instanceof TeamError ? error.code : 'invalid-input',
+                  ...(error instanceof TeamError && error.retryAfterSeconds
+                    ? { retryAfterSeconds: error.retryAfterSeconds }
+                    : {}),
+                },
+              });
+          }
+          return;
+        }
+        if (type === 'relationship') {
+          if (!options.relationship) return refuse('relationship-unavailable');
+          const result = await options.relationship(publicKey, input['command']);
+          if (!closed) send({ type: 'relationship-result', ...result });
+          return;
+        }
         if (type === 'pair') {
+          stopWatchingKey();
           let offer = field(input, 'offer');
+          let accountAutoApprove = false;
           if (input['enrollment'] !== undefined) {
             const enrollment = record(input['enrollment']);
             const body = field(enrollment, 'body'),
@@ -499,7 +725,15 @@ export function createEncryptedGateway(options: {
             if (enrollmentOffer === undefined) {
               const verified = await options.verifyEnrollment?.(body, signature);
               if (closed || !verified?.ok) throw new Error('enrollment-refused');
-              enrollmentOffer = { body, offer: options.pairing.createOffer(verified).offer };
+              accountAutoApprove =
+                verified.accountAutoApprove === true && (options.route ?? 'connect') === 'connect';
+              enrollmentOffer = {
+                body,
+                offer: options.pairing.createOffer({
+                  verifierHash: verified.verifierHash,
+                  ...(verified.name === undefined ? {} : { name: verified.name }),
+                }).offer,
+              };
             }
             if (enrollmentOffer.body !== body) throw new Error('enrollment-mismatch');
             offer = enrollmentOffer.offer;
@@ -507,29 +741,64 @@ export function createEncryptedGateway(options: {
           if (!offer || offer.length > 128) throw new Error('channel-pair-invalid');
           const name = field(input, 'name'),
             verifier = field(input, 'verifier');
+          const pairRequest = { offer, publicKey, ...(verifier === undefined ? {} : { verifier }) };
+          const sendPaired = (paired: Extract<Redemption, { ok: true }>) => {
+            send({
+              type: 'paired',
+              host: paired.host,
+              deviceId: paired.device.id,
+              credential: paired.credential,
+              ...(paired.humanId === undefined
+                ? {}
+                : {
+                    humanId: paired.humanId,
+                    displayName: paired.displayName,
+                    mustChangePassword: paired.mustChangePassword,
+                  }),
+            });
+          };
+          const resumed = options.pairing.resumeKeyRedemption(pairRequest);
+          if (resumed) {
+            stopWatchingKey();
+            sendPaired(resumed);
+            return;
+          }
           const proposed = options.pairing.requestKey({
-            offer,
-            publicKey,
+            ...pairRequest,
             ...(name === undefined ? {} : { name }),
-            ...(verifier === undefined ? {} : { verifier }),
           });
           if (!proposed.ok) return refuse(proposed.code);
-          const paired = options.pairing.redeem({
-            offer,
-            publicKey,
-            ...(verifier === undefined ? {} : { verifier }),
-          });
-          if (!paired.ok) {
-            if (paired.code === 'device-approval-required')
-              return send({ type: 'pair-pending', receipt: proposed.receipt });
-            return refuse(paired.code);
+          if (accountAutoApprove && options.pairing.approveKey(proposed.receipt, publicKey))
+            options.log?.('account-device-approved');
+          const redeem = (allowReconnect = false) => {
+            stopWatchingKey();
+            const paired = options.pairing.redeem({
+              ...pairRequest,
+              allowReconnect,
+              relayV3: input['relayProtocol'] === PRIVATE_RELAY_V3,
+            });
+            if (!paired.ok) {
+              if (paired.code !== 'device-approval-required') refuse(paired.code);
+              return paired;
+            }
+            sendPaired(paired);
+            return paired;
+          };
+          const paired = redeem();
+          if (!paired.ok && paired.code === 'device-approval-required') {
+            if (!send({ type: 'pair-pending', receipt: proposed.receipt })) return;
+            progressed();
+            const unwatch = options.pairing.watchKey(proposed.receipt, publicKey, (event) => {
+              if (closed || admitted) return;
+              try {
+                if (event.state === 'approved') redeem(true);
+                else refuse(event.state === 'expired' ? 'offer-expired' : 'offer-invalid');
+              } catch {
+                close('invalid-frame');
+              }
+            });
+            unwatchKey = waitForApproval(proposed.receipt, unwatch, () => close('pair-replaced'));
           }
-          send({
-            type: 'paired',
-            host: paired.host,
-            deviceId: paired.device.id,
-            credential: paired.credential,
-          });
           return;
         }
         if (type !== 'admit') throw new Error('channel-admission-required');
@@ -537,18 +806,26 @@ export function createEncryptedGateway(options: {
         const admission = options.pairing.admitKey(
           credential === undefined ? undefined : `Device ${credential}`,
           publicKey,
+          input['relayProtocol'] === PRIVATE_RELAY_V3,
         );
         if (!admission.ok) return refuse(admission.code);
+        stopWatchingKey();
+        if (admission.device.enrollment === 'owner-password')
+          channelHeaders = noisePeerHeaders(publicKey);
         admitted = true;
+        progressed();
         negotiating--;
         encrypted++;
         changed();
         deviceId = admission.device.id;
-        detach = options.pairing.attachStream(deviceId, close);
-        send({ type: 'admitted' });
+        detach = options.pairing.attachStream(deviceId, revoked);
+        if (options.direct && options.route !== 'lan') {
+          directIce = options.directIce?.(iceRoute) ?? DEFAULT_PRIVATE_ICE;
+          send({ type: 'admitted', directIce });
+        } else send({ type: 'admitted' });
         return;
       }
-      if (!options.pairing.check(deviceId!).ok) return close();
+      if (!options.pairing.check(deviceId!).ok) return close('revoked');
       if (type === 'ping') return send({ type: 'pong' });
       if (type === 'request') return forward(input);
       const id = field(input, 'id');
@@ -568,7 +845,7 @@ export function createEncryptedGateway(options: {
         const stream = new WebSocket(
           `ws://127.0.0.1:${options.port()}/botharness-device/api/remote.mux`,
           {
-            headers: { authorization: `Device ${credential!}` },
+            headers: { authorization: `Device ${credential!}`, ...channelHeaders },
             maxPayload: BODY_LIMIT,
             perMessageDeflate: false,
             handshakeTimeout: DEADLINE,
@@ -587,7 +864,7 @@ export function createEncryptedGateway(options: {
           send({ type: 'closed', id });
         });
         stream.on('error', () => {
-          if (streams.get(id) === stream) close();
+          if (streams.get(id) === stream) close('stream-error');
         });
       } else if (type === 'send') {
         const stream = streams.get(id),
@@ -607,23 +884,28 @@ export function createEncryptedGateway(options: {
       } else throw new Error('channel-message-invalid');
     };
     let operations = Promise.resolve();
+    let secured = false;
     let queued = 0,
       queuedBytes = 0;
     socket.on('message', (data, binary) => {
+      if (sealed) return;
       try {
-        if (binary) return close();
+        if (binary) return close('invalid-frame');
         lastMessage = Date.now();
         const result = channel.receive(data.toString());
         if (result.reply) socket.send(result.reply);
-        if (result.ready) clearTimeout(deadline);
+        if (result.ready) {
+          secured = true;
+          clearTimeout(deadline);
+        }
         if (result.message !== undefined) {
           const size = result.message.length;
           queuedBytes += size;
-          if (++queued > 32 || queuedBytes > 16 * 1024 * 1024) return close();
+          if (++queued > 32 || queuedBytes > 16 * 1024 * 1024) return close('invalid-frame');
           const input = record(JSON.parse(result.message));
           operations = operations
             .then(async () => {
-              if (!closed) {
+              if (!closed && !sealed) {
                 const credit = input['credit'];
                 if (
                   credit !== undefined &&
@@ -634,7 +916,7 @@ export function createEncryptedGateway(options: {
                 if (!closed && credit !== undefined) send({ type: 'ack', credit });
               }
             })
-            .catch(() => close())
+            .catch(() => close('invalid-frame'))
             .finally(() => {
               queued--;
               queuedBytes -= size;
@@ -642,11 +924,13 @@ export function createEncryptedGateway(options: {
         }
       } catch {
         options.log?.('refused');
-        close();
+        if (secured) return close('invalid-frame');
+        socket.close(1008, 'channel-handshake-rejected');
+        setTimeout(() => close('refused'), 100).unref();
       }
     });
-    socket.on('close', close);
-    socket.on('error', close);
+    socket.on('close', () => close('socket-close'));
+    socket.on('error', () => close('socket-error'));
   };
   return {
     async upgrade(request: IncomingMessage, socket: Duplex, head: Buffer): Promise<void> {
@@ -655,10 +939,19 @@ export function createEncryptedGateway(options: {
         request.url !== CONNECT_CHANNEL_PATH ||
         request.headers.authorization ||
         request.headers.cookie ||
-        request.headers['sec-websocket-protocol'] ||
+        socket.destroyed ||
+        (request.headers['sec-websocket-protocol'] !== undefined &&
+          request.headers['sec-websocket-protocol'] !== BROWSER_ADMISSION_PROTOCOL) ||
         active.size + upgrading >= 32
       ) {
         socket.end('HTTP/1.1 403 Forbidden\r\nConnection: close\r\nContent-Length: 0\r\n\r\n');
+        return;
+      }
+      const slot = admissionSlot(request, socket);
+      if (slot === 'full') {
+        socket.end(
+          'HTTP/1.1 503 Service Unavailable\r\nConnection: close\r\nContent-Length: 0\r\n\r\n',
+        );
         return;
       }
       upgrading++;
@@ -666,13 +959,25 @@ export function createEncryptedGateway(options: {
       try {
         key = await options.key();
         if (disposed || socket.destroyed) {
+          slot?.release();
           socket.destroy();
           key.fill(0);
           return;
         }
         const identity = key;
-        server.handleUpgrade(request, socket, head, (client) => serve(client, identity));
+        server.handleUpgrade(request, socket, head, (client) =>
+          serve(
+            client,
+            identity,
+            slot?.route === 'address'
+              ? ADDRESS_ROUTE_SOURCE
+              : (request.socket.remoteAddress ?? 'unknown'),
+            slot,
+            deviceIceRoute(request),
+          ),
+        );
       } catch {
+        slot?.release();
         socket.destroy();
       } finally {
         key?.fill(0);

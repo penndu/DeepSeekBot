@@ -5,7 +5,7 @@ import { join } from 'node:path';
 
 import { afterEach, describe, expect, it } from 'vitest';
 
-import { CALL_OPTIONS, runCallCommand, type CallValues } from '../src/bots/cli-call.js';
+import { CALL_OPTIONS, runCallCommand, type CallValues } from '../src/cli/cli-call.js';
 import { createVoiceCalls } from '../src/voice/calls.js';
 import { wavFromPcm16 } from '../src/voice/providers.js';
 import { readWavAs16kMono } from '../src/voice/wav.js';
@@ -26,7 +26,7 @@ function host(
   const transcripts = ['what is on my calendar', 'and tomorrow'];
   const calls = createVoiceCalls({
     bot: (slug) =>
-      slug === 'ada'
+      slug === 'ada' || slug === 'kai'
         ? {
             slug,
             asr: { providerId: 'asr-000000000001' },
@@ -66,10 +66,7 @@ function host(
   const connect = async () => ({
     post: async (body: Record<string, unknown>) => {
       posts.push(body);
-      return (await calls.handle({ deviceId: 'host-owner' }, body)) as unknown as Record<
-        string,
-        unknown
-      >;
+      return calls.handle({ deviceId: 'host-owner' }, body);
     },
     text: async (input: { channelId: string; messageId: string; body: string }) => {
       const harvested = await calls.text({ ...input, picture: true });
@@ -96,7 +93,7 @@ function host(
     rest: string[],
     values: CallValues = {},
   ) => runCallCommand(command, rest, values, connect, fakeClock);
-  return { run, posts, texts };
+  return { run, posts, texts, calls };
 }
 
 function wav(root: string, name: string, samples: Int16Array, rate = 16_000) {
@@ -329,7 +326,6 @@ describe('deepseekbot call commands', () => {
       answered: true,
       heard: [{ text: 'what is on my calendar' }],
       replies: [{ bytes: 6, sentences: 1, messageId: expect.stringMatching(/^reply-to-/u) }],
-      ackMs: expect.any(Number),
       firstAudioMs: expect.any(Number),
     });
     expect(posts[0]).toEqual({ kind: 'open', slug: 'ada', media: 'synthetic' });
@@ -339,7 +335,6 @@ describe('deepseekbot call commands', () => {
       expect.arrayContaining([
         'connected',
         'speech-start',
-        'ack',
         'sent',
         'committed',
         'playing',
@@ -348,6 +343,27 @@ describe('deepseekbot call commands', () => {
         'ended',
       ]),
     );
+  });
+
+  it('call-simulate calls one Bot while a phone is on a call with another, and is refused for that same Bot', async () => {
+    const root = createTempRoot('cli-call-');
+    const file = wav(root, 'q.wav', concat(silence(300), speech(1400), silence(200)));
+    const { run, calls } = host();
+    const phone = await calls.handle(
+      { deviceId: 'phone' },
+      { kind: 'open', slug: 'kai', media: 'synthetic' },
+    );
+    expect(phone).toMatchObject({ ok: true });
+    await expect(run('call-simulate', ['kai'], { file, 'reply-wait': '20' })).rejects.toMatchObject(
+      {
+        code: 'call-active',
+        message: 'This Bot is already on a call.',
+      },
+    );
+    expect(await run('call-simulate', ['ada'], { file, 'reply-wait': '20' })).toMatchObject({
+      slug: 'ada',
+      answered: true,
+    });
   });
 
   it('runs a scripted timeline with a cough that is never sent', async () => {

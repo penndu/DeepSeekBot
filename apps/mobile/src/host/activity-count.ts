@@ -1,5 +1,6 @@
-import type { Inbox } from './inbox';
-import type { HumanAttentionPage } from './wire';
+import { readHumanAttention } from '@botharness/host-client/people';
+import type { HostCall } from '@botharness/host-client/host-answer';
+import type { Inbox } from '@botharness/host-client/inbox';
 
 export const ACTIVITY_COUNT_KINDS = [
   'approvals',
@@ -85,9 +86,12 @@ const actionKinds = {
   privateInput: 'private-input',
 } as const;
 
-type ActivityCountClient = {
-  call(method: string, args: Record<string, unknown>): Promise<HumanAttentionPage>;
-};
+type ActivityCountClient = HostCall;
+
+function countedKind(item: { kind: string; nativeSession?: { input: string } }): string {
+  if (item.nativeSession === undefined) return item.kind;
+  return item.nativeSession.input === 'approval' ? actionKinds.approvals : actionKinds.questions;
+}
 
 export async function readActivityCount(
   client: ActivityCountClient,
@@ -100,21 +104,23 @@ export async function readActivityCount(
     const cursors = new Set<string>();
     let cursor: string | undefined;
     do {
-      const page = await client.call('humanAttention', {
+      const page = await readHumanAttention(client, {
         category,
         limit: 100,
         queryVersion: 1,
+        source: 'all',
         ...(category === 'replies' ? { unreadOnly: true } : {}),
         ...(cursor ? { cursor } : {}),
       });
       if (page.queryVersion !== 1) throw new Error('ACTIVITY_COUNT_HOST_VERSION');
       for (const item of page.items) {
+        const kind = countedKind(item);
         if (
           category === 'action' &&
-          !actions.some((kind) =>
-            kind === 'otherActions'
-              ? !Object.values(actionKinds).some((value) => value === item.kind)
-              : actionKinds[kind] === item.kind,
+          !actions.some((wanted) =>
+            wanted === 'otherActions'
+              ? !Object.values(actionKinds).some((value) => value === kind)
+              : actionKinds[wanted] === kind,
           )
         )
           continue;

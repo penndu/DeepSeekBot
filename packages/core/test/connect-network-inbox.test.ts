@@ -1,14 +1,15 @@
+import { OWNER_HUMAN_CONTEXT } from '../src/humans/context.js';
 import { randomBytes } from 'node:crypto';
 import { expect, it } from 'vitest';
 import { createCore } from '../src/plugin.js';
 import { createBotNetworkRoutes } from '../src/devices/bot-network-routes.js';
 import { createConnectBotBridge } from '../src/devices/bot-connect-bridge.js';
 import { createServer, type Server } from 'node:http';
-import { noisePublicKey } from '../src/devices/noise/xk.js';
+import { noisePublicKey } from '@botharness/host-protocol/noise/xk';
 import type { AuthenticatedConnectBotPeer } from '../src/devices/connect-bot-network.js';
 import { attachOperationalModule } from '../src/database/owner.js';
 import { receiveNetworkBotDm } from '../src/runtime/bot-network.js';
-import { createDshBotAgentAdapter } from '../src/runtime/dsh-bot-agent-adapter.js';
+import { createDshBotAgentAdapter } from '../src/agent-adapter.js';
 import { FakeAgentHost } from './dsh-agent-host-fixture.js';
 import { createTempRoot } from './helpers.js';
 
@@ -54,6 +55,24 @@ it.each(['pending', 'started', 'alternate-network', 'lost-ack'] as const)(
     let eligible = true;
     let loseAck = phase === 'lost-ack';
     let entered = 0;
+    let signalEntered: () => void = () => undefined;
+    const runEntered = new Promise<void>((resolve) => {
+      signalEntered = resolve;
+    });
+    const waitForEntered = async () => {
+      const core = cores[1]!;
+      await Promise.race([
+        runEntered,
+        core.runtime.whenIdle().then(() => {
+          if (entered === 0)
+            throw new Error(
+              'Orchestrator ended before the held fixture run entered: ' +
+                JSON.stringify(core.channels.readMessages('dm-bot')),
+            );
+        }),
+      ]);
+      expect(entered).toBe(1);
+    };
     let finished = false;
     let release!: () => void;
     const held = new Promise<void>((resolve) => {
@@ -78,6 +97,7 @@ it.each(['pending', 'started', 'alternate-network', 'lost-ack'] as const)(
       adapter.runOrchestrator = async () => {
         if (index !== 1) return;
         entered++;
+        signalEntered();
         await held;
         if (phase === 'started') {
           try {
@@ -180,19 +200,23 @@ it.each(['pending', 'started', 'alternate-network', 'lost-ack'] as const)(
       }
       const appendHuman = async (index: number, body: string) => {
         const core = cores[index]!;
-        const dm = core.channels.getOrCreateDm('bot', nodes[index]!.nodeId)!;
-        await core.channels.appendMessage(dm.id, {
+        const dm = core.channels.getOrCreateDm(OWNER_HUMAN_CONTEXT, 'bot', nodes[index]!.nodeId)!;
+        await core.channels.appendMessage(OWNER_HUMAN_CONTEXT, dm.id, {
           id: body,
           at: new Date().toISOString(),
           author: { kind: 'human' },
           body,
         });
-        core.runtime.admitDmMessage({ channelId: dm.id, messageId: body, body });
+        core.runtime.admitDmMessage(OWNER_HUMAN_CONTEXT, {
+          channelId: dm.id,
+          messageId: body,
+          body,
+        });
         return core.channels.humanSendStatus!(dm.id, body)!.sourceEventId;
       };
       if (phase !== 'started') {
         await appendHuman(1, 'LOCAL_WORK');
-        await expect.poll(() => entered).toBe(1);
+        await waitForEntered();
       }
       const root = await appendHuman(0, 'ROOT');
       const contacts = await cores[0]!.runtime.runDirectBotTool!(
@@ -213,7 +237,7 @@ it.each(['pending', 'started', 'alternate-network', 'lost-ack'] as const)(
       if (phase === 'lost-ack')
         await expect(sending).rejects.toMatchObject({ code: 'delivery-unknown' });
       else await sending;
-      if (phase === 'started') await expect.poll(() => entered).toBe(1);
+      if (phase === 'started') await waitForEntered();
       expect(inbound()).toMatchObject({ ignored_at: null });
       eligible = false;
       await Promise.all(bridges.map((bridge) => bridge.refresh()));

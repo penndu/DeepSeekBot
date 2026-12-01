@@ -1,5 +1,25 @@
-import { mkdirSync, readdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
+import { createHash } from 'node:crypto';
+import {
+  closeSync,
+  existsSync,
+  mkdirSync,
+  openSync,
+  readdirSync,
+  readSync,
+  renameSync,
+  rmSync,
+  statSync,
+  writeFileSync,
+} from 'node:fs';
 import { join } from 'node:path';
+import { decodeApprovalTemplateGuidance } from './approval-template-guidance.js';
+import { atomicWriteFile } from '../fs/atomic-write.js';
+
+export const INHERIT_APPROVAL_TEMPLATE = '@global';
+export type ApprovalTemplateDefault =
+  | { kind: 'selected'; name: string }
+  | { kind: 'off' }
+  | { kind: 'invalid' };
 
 export interface ApprovalTemplate {
   name: string;
@@ -118,15 +138,19 @@ export type ApprovalTemplateWriteResult =
     };
 
 export interface ApprovalTemplateLibrary {
+  global(): ApprovalTemplateDefault;
+  setGlobal(name: string | null): void;
   list(): ApprovalTemplate[];
   get(name: string): ApprovalTemplate | undefined;
+  customFileIdentity(name: string): string | undefined;
   create(name: string, text: string): ApprovalTemplateWriteResult;
   update(name: string, text: string): ApprovalTemplateWriteResult;
-  delete(name: string): ApprovalTemplateWriteResult;
+  delete(name: string): Exclude<ApprovalTemplateWriteResult, { ok: true }> | { ok: true };
 }
 
 function summaryOf(name: string, text: string): ApprovalTemplate {
-  const lines = text.split(/\r?\n/u).map((line) => line.trim());
+  const guidance = decodeApprovalTemplateGuidance(text);
+  const lines = guidance.freeText.split(/\r?\n/u).map((line) => line.trim());
   const heading = lines.find((line) => /^#\s+\S/u.test(line));
   const start = lines.findIndex((line) => line !== '' && !line.startsWith('#'));
   const end = start < 0 ? -1 : lines.findIndex((line, index) => index > start && line === '');
@@ -149,11 +173,36 @@ function summaryOf(name: string, text: string): ApprovalTemplate {
 }
 
 function textProblem(text: string): boolean {
-  return (
+  if (
     typeof text !== 'string' ||
-    text.trim() === '' ||
-    Buffer.byteLength(text, 'utf8') > APPROVAL_TEMPLATE_TEXT_LIMIT
-  );
+    Buffer.byteLength(text, 'utf8') > APPROVAL_TEMPLATE_TEXT_LIMIT ||
+    text.trim() === ''
+  )
+    return true;
+  try {
+    decodeApprovalTemplateGuidance(text);
+  } catch {
+    return true;
+  }
+  return false;
+}
+
+export function readApprovalTemplateFile(path: string): string {
+  const descriptor = openSync(path, 'r');
+  try {
+    const buffer = Buffer.alloc(APPROVAL_TEMPLATE_TEXT_LIMIT + 1);
+    let size = 0;
+    while (size < buffer.length) {
+      const count = readSync(descriptor, buffer, size, buffer.length - size, null);
+      if (count === 0) break;
+      size += count;
+    }
+    if (size > APPROVAL_TEMPLATE_TEXT_LIMIT)
+      throw new Error('Approval template file exceeds byte limit');
+    return buffer.toString('utf8', 0, size);
+  } finally {
+    closeSync(descriptor);
+  }
 }
 
 export function createApprovalTemplateLibrary(dir?: string): ApprovalTemplateLibrary {
@@ -161,12 +210,13 @@ export function createApprovalTemplateLibrary(dir?: string): ApprovalTemplateLib
   const readCustom = (name: string): ApprovalTemplate | undefined => {
     if (dir === undefined || !isApprovalTemplateName(name) || approvalTemplate(name)) return;
     try {
-      return summaryOf(name, readFileSync(file(name), 'utf8'));
+      return summaryOf(name, readApprovalTemplateFile(file(name)));
     } catch {
       return undefined;
     }
   };
   const write = (name: string, text: string): ApprovalTemplate => {
+    decodeApprovalTemplateGuidance(text);
     mkdirSync(dir!, { recursive: true });
     const temporary = file(name) + '.' + process.pid + '.tmp';
     writeFileSync(temporary, text, { encoding: 'utf8', mode: 0o600 });
@@ -182,6 +232,28 @@ export function createApprovalTemplateLibrary(dir?: string): ApprovalTemplateLib
     return undefined;
   };
   return {
+    global() {
+      if (dir === undefined) return { kind: 'off' };
+      let value: unknown;
+      try {
+        value = JSON.parse(readApprovalTemplateFile(join(dir, '.selection.json')));
+      } catch (error) {
+        return error instanceof Error && 'code' in error && error.code === 'ENOENT'
+          ? { kind: 'off' }
+          : { kind: 'invalid' };
+      }
+      if (typeof value !== 'object' || value === null || !('template' in value))
+        return { kind: 'invalid' };
+      if (value.template === null) return { kind: 'off' };
+      return typeof value.template === 'string' && isApprovalTemplateName(value.template)
+        ? { kind: 'selected', name: value.template }
+        : { kind: 'invalid' };
+    },
+    setGlobal(name) {
+      if (dir === undefined) throw new Error('Approval Template storage unavailable');
+      mkdirSync(dir, { recursive: true });
+      atomicWriteFile(join(dir, '.selection.json'), JSON.stringify({ template: name }) + '\n');
+    },
     list() {
       let names: string[] = [];
       if (dir !== undefined)
@@ -205,39 +277,77 @@ export function createApprovalTemplateLibrary(dir?: string): ApprovalTemplateLib
       const builtIn = approvalTemplate(name);
       return builtIn === undefined ? readCustom(name) : { ...builtIn };
     },
+    customFileIdentity(name) {
+      if (dir === undefined || !isApprovalTemplateName(name) || approvalTemplate(name)) return;
+      try {
+        const state = statSync(file(name), { bigint: true });
+        if (!state.isFile()) return;
+        return createHash('sha256')
+          .update(
+            JSON.stringify(
+              [
+                state.dev,
+                state.ino,
+                state.size,
+                state.mtimeNs,
+                state.ctimeNs,
+                state.birthtimeNs,
+              ].map((value) => value.toString()),
+            ),
+          )
+          .digest('hex');
+      } catch {
+        return undefined;
+      }
+    },
     create(name, text) {
       const problem = check(name, text);
       if (problem !== undefined) return problem;
-      if (readCustom(name) !== undefined) return { ok: false, reason: 'exists' };
+      if (existsSync(file(name))) return { ok: false, reason: 'exists' };
       return { ok: true, template: write(name, text) };
     },
     update(name, text) {
       const problem = check(name, text);
       if (problem !== undefined) return problem;
-      if (readCustom(name) === undefined) return { ok: false, reason: 'not-found' };
+      if (!existsSync(file(name))) return { ok: false, reason: 'not-found' };
       return { ok: true, template: write(name, text) };
     },
     delete(name) {
       const problem = check(name);
       if (problem !== undefined) return problem;
-      const template = readCustom(name);
-      if (template === undefined) return { ok: false, reason: 'not-found' };
+      if (!existsSync(file(name))) return { ok: false, reason: 'not-found' };
       rmSync(file(name), { force: true });
-      return { ok: true, template };
+      return { ok: true };
     },
   };
 }
 
 const POLICY_CHANGE_PATTERNS: readonly RegExp[] = [
-  /approval-template-set\b/iu,
+  /--apply-to\b/iu,
+  /approval-rule-add\b/iu,
+  /approval-template-(?:global-)?set\b/iu,
   /grant-request-approve\b|grantRequestApprove\b|grant-write-set\b/iu,
   /approval-reviewer[\s\S]*\b(set|edit|delete|rm|remove)\b/iu,
   /approval-reviewer\.json/iu,
-  /botApprovalTemplateSet|approvalReviewerModelSet|approvalTemplateUpdate|approvalTemplateDelete/u,
+  /approvalTemplateGlobalSet|botApprovalTemplateSet|approvalReviewerModelSet|approvalTemplateUpdate|approvalTemplateDelete/u,
   /botharness\.db|persona_bots|tool_approval_rules/iu,
 ];
 
-const PUBLISH_PATTERNS: readonly RegExp[] = [/marketplace-upload\b/iu, /\bmarketplaceUpload\b/u];
+const SKILL_PUBLISH_PATTERNS: readonly RegExp[] = [
+  /\bskills(?:-|[\s"'\\,]+)(?:publish|replace)\b/iu,
+  /\bmarketplaceSkill(?:Publish|Replace)\b/u,
+];
+
+const SKILL_DELETE_PATTERNS: readonly RegExp[] = [
+  /\bskills(?:-|[\s"'\\,]+)delete\b/iu,
+  /\bmarketplaceSkillDelete\b/u,
+];
+
+const PUBLISH_PATTERNS: readonly RegExp[] = [
+  /marketplace-(?:upload|avatar-publish)\b/iu,
+  /\bmarketplace(?:Upload|AvatarPublish)\b/u,
+  ...SKILL_PUBLISH_PATTERNS,
+];
 
 export function publishesBotMemory(input: string): boolean {
   return PUBLISH_PATTERNS.some((pattern) => pattern.test(input));
@@ -246,14 +356,23 @@ export function publishesBotMemory(input: string): boolean {
 const MARKETPLACE_DELETE_PATTERNS: readonly RegExp[] = [
   /marketplace-delete\b/iu,
   /\bmarketplaceDelete\b/u,
+  ...SKILL_DELETE_PATTERNS,
 ];
+
+export function publishesMarketplaceSkill(input: string): boolean {
+  return SKILL_PUBLISH_PATTERNS.some((pattern) => pattern.test(input));
+}
+
+export function deletesMarketplaceSkill(input: string): boolean {
+  return SKILL_DELETE_PATTERNS.some((pattern) => pattern.test(input));
+}
 
 export function deletesMarketplaceBot(input: string): boolean {
   return MARKETPLACE_DELETE_PATTERNS.some((pattern) => pattern.test(input));
 }
 
 const CHANGING_SUBCOMMANDS = new Set(['set', 'edit', 'update', 'delete', 'rm', 'remove']);
-const TEMPLATE_FILE = /approval-templates\/+([^\s"'`;&|)\\/]*)/giu;
+const TEMPLATE_FILE = /approval-templates[\\/]+([^\s"'`;&|)\\/]*)/giu;
 
 export function changesApprovalPolicy(
   input: string,

@@ -1,3 +1,4 @@
+import { OWNER_HUMAN_CONTEXT } from '../src/humans/context.js';
 import { createTestRegistry } from './registry-fixture.js';
 import type { ToolDefinition, ToolRunContext } from '@deepseek-ai/dsh-tools';
 import { describe, expect, it } from 'vitest';
@@ -5,7 +6,7 @@ import { describe, expect, it } from 'vitest';
 import { botDmChannelId } from '../src/channels/channel.js';
 import { createCore } from '../src/plugin.js';
 
-import { createDshBotAgentAdapter } from '../src/runtime/dsh-bot-agent-adapter.js';
+import { createDshBotAgentAdapter } from '../src/agent-adapter.js';
 import { discoverBotContacts } from '../src/runtime/bot-contact-discovery.js';
 import { FakeAgentHost } from './dsh-agent-host-fixture.js';
 import type { BotAgentAdapter, OrchestratorAgentRun } from '../src/runtime/bot-runtime.js';
@@ -26,7 +27,7 @@ async function exercise(
   count: number,
   onRun: (run: OrchestratorAgentRun, core: ReturnType<typeof createCore>) => Promise<void>,
 ) {
-  let failure: unknown;
+  let failure: Error | undefined;
   const core = createCore({
     dshHome: createTempRoot('botharness-contact-discovery-'),
     agents: adapter(async (run) => {
@@ -34,8 +35,8 @@ async function exercise(
         try {
           await onRun(run, core);
         } catch (error) {
-          failure = error;
-          throw error;
+          failure = error instanceof Error ? error : new Error(String(error), { cause: error });
+          throw failure;
         }
       }
     }),
@@ -60,14 +61,14 @@ async function exercise(
     core.registry.setPaused('paused', true);
     core.registry.create({ slug: 'removed', displayName: 'Removed' });
     await core.deletions.confirm('removed', core.deletions.preview('removed').token, false);
-    const dm = core.channels.getOrCreateDm('owner', 'Owner')!;
-    await core.channels.appendMessage(dm.id, {
+    const dm = core.channels.getOrCreateDm(OWNER_HUMAN_CONTEXT, 'owner', 'Owner')!;
+    await core.channels.appendMessage(OWNER_HUMAN_CONTEXT, dm.id, {
       id: 'human-start',
       at: new Date().toISOString(),
       author: { kind: 'human' },
       body: 'Find a colleague',
     });
-    core.runtime.admitDmMessage({
+    core.runtime.admitDmMessage(OWNER_HUMAN_CONTEXT, {
       channelId: dm.id,
       messageId: 'human-start',
       body: 'Find a colleague',
@@ -133,14 +134,14 @@ describe('Orchestrator bounded contact discovery', () => {
         displayName: 'Colleague',
         description: 'Detail profile',
       });
-      const dm = core.channels.getOrCreateDm('owner', 'Owner')!;
-      await core.channels.appendMessage(dm.id, {
+      const dm = core.channels.getOrCreateDm(OWNER_HUMAN_CONTEXT, 'owner', 'Owner')!;
+      await core.channels.appendMessage(OWNER_HUMAN_CONTEXT, dm.id, {
         id: 'compiled',
         at: new Date().toISOString(),
         author: { kind: 'human' },
         body: 'Find colleagues',
       });
-      core.runtime.admitDmMessage({
+      core.runtime.admitDmMessage(OWNER_HUMAN_CONTEXT, {
         channelId: dm.id,
         messageId: 'compiled',
         body: 'Find colleagues',
@@ -228,7 +229,9 @@ describe('Orchestrator bounded contact discovery', () => {
         'cannot be combined',
       );
       for (const botId of ['owner', 'paused', 'removed', 'missing'])
-        await expect(run.channels.contacts({ botId })).rejects.toThrow('active colleague');
+        await expect(run.channels.contacts({ botId })).rejects.toThrow(
+          /active colleague|bot-not-found/,
+        );
       checked = true;
     });
     expect(checked).toBe(true);
@@ -315,11 +318,11 @@ describe('Orchestrator bounded contact discovery', () => {
       expect(core.channels.readMessages(group.id)[0]?.mentions?.[0]?.botSlug).toBe(contact.botId);
       core.registry.setPaused(contact.botId, true);
       await expect(run.channels.contacts({ botId: contact.botId })).rejects.toThrow(
-        'active colleague',
+        /active colleague|bot-not-found/,
       );
       await expect(
         run.channels.sendToBot({ botSlug: contact.botId, body: 'Must not commit' }),
-      ).rejects.toThrow('active PersonaBot');
+      ).rejects.toThrow(/active PersonaBot|bot-principal-inactive/);
       expect(core.channels.readMessages(sent.channelId)).toHaveLength(1);
       checked = true;
     });

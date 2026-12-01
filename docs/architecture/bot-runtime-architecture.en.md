@@ -19,7 +19,7 @@ approval. Its running permit was not released. An Orchestrator's own native
 approval or formal question still holds its current step: Inbox Admission and
 steering acceptance precede actual model processing, which starts only after
 the original decision/result. Original Session/call ownership and changed/revoked
-Grant checks remain authoritative. [ADR-0045](../adr/0045-orchestrator-manages-assignments-through-a-durable-directory.md#native-human-wait-qualification-2026-10-09)
+Grant checks remain authoritative. [ADR-0045](../decisions/sessions.md#adr-0045)
 records the qualification without changing ADR-0035's single-root invariant.
 [#1220](https://github.com/BotHarness/DeepSeekBot/issues/1220) blocks the missing
 supported continuation mechanism; #1037/#1038 production delivery remains gated.
@@ -113,6 +113,12 @@ The Orchestrator Session is the PersonaBot control plane. It owns high-level soc
 Keep it thin. Repository edits, large Tool output, deep project context, and detailed Assignment traces belong in Assignment Sessions.
 
 The PersonaBot and Orchestrator Session are durable identities; the live Orchestrator Agent object may be resumed on demand.
+
+When DSH resumes the current Orchestrator on its own, the serial `agent/created`
+event lets the Bot Runtime attach scoped tools and prompt sections before DSH
+takes the first step snapshot. The existing native Inbox admission still
+checks each sender. A Bot Runtime resume installs the same registrations in
+the factory setup callback.
 
 ## Assignment Session
 

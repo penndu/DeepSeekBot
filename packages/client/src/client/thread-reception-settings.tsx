@@ -1,11 +1,13 @@
+import { Tag } from './ds/tag.js';
+import { Button } from './ds/button.js';
 import { useState, type ReactElement } from 'react';
 import { Combobox } from './combobox.js';
 import * as stylex from '@stylexjs/stylex';
-import { Button, Tag } from '@deepseek-ai/dsh-client-ui-primitives';
+
 import type {
   ThreadReceptionInput,
   ThreadReceptionView,
-} from '../../../core/src/messaging/thread-policy.js';
+} from '../../../core/src/messaging/permissions/client.js';
 import type { BotHarnessTranslate } from './locale.js';
 import { Field, TextField } from './ds/field.js';
 import { FormDialog } from './ds/form-dialog.js';
@@ -44,7 +46,7 @@ export function ThreadReceptionSettings({
     setSelected(row);
     setMode(row.mode);
     setWake(row.wake?.wake ?? 'inherit');
-    setCount(row.wake?.count ?? 5);
+    setCount(row.wake?.count ?? 10);
     setSeconds(row.wake?.intervalSeconds ?? 30);
   };
   return (

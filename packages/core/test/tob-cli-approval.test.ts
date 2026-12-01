@@ -1,3 +1,4 @@
+import { OWNER_HUMAN_CONTEXT } from '../src/humans/context.js';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { Agent } from '@deepseek-ai/dsh-agent';
 import { ToolCallId } from '@deepseek-ai/dsh-llm';
@@ -6,8 +7,8 @@ import type { ApprovalService } from '@deepseek-ai/dsh-user-approval';
 import type { ChannelMessage, ChannelRecord } from '../src/channels/channel.js';
 import type { ChannelStore } from '../src/channels/store.js';
 import type { SessionOwnership } from '../src/sessions/ownership.js';
-import { approveTobCliOperation } from '../src/tob/cli-approval.js';
-import type { TobCliWriteProposal } from '../src/tob/cli-broker.js';
+import { approveTobCliOperation } from '../src/features/tob/cli-approval.js';
+import type { TobCliWriteProposal } from '../src/features/tob/cli-broker.js';
 import { TobError } from '../src/tob/service.js';
 import { ChannelToolApproval, type ToolAutoApproval } from '../src/workspaces/tool-approval.js';
 import type { ToolApprovalRuleStore } from '../src/workspaces/tool-approval-rules.js';
@@ -24,7 +25,7 @@ function fixture(policy?: { rules?: ToolApprovalRuleStore; autoApproval?: ToolAu
     get: (id: string) => (id === channel.id ? channel : undefined),
     message: (_id: string, messageId: string) =>
       messages.find((message) => message.id === messageId),
-    appendMessage: async (_id: string, message: ChannelMessage) => {
+    appendMessage: async (_human: unknown, _id: string, message: ChannelMessage) => {
       messages.push(message);
       return message;
     },
@@ -147,6 +148,51 @@ describe('Tob CLI operations use existing Channel approval', () => {
     expect(() => result.guard()).toThrow('approval-authority-changed');
   });
 
+  it.each([
+    [{ ns: 'botharness-client', patch: { developerMode: true } }],
+    [{ ns: 'botharness-client', patch: { showBotSessions: false } }],
+    [
+      {
+        ns: 'botharness-client',
+        patch: { assignmentConcurrencyLimit: 3, showApprovalReviewSessions: true },
+      },
+    ],
+    [{ command: 'developer-mode-set', patch: { argv: ['developer-mode-set', '--enabled'] } }],
+    [{ patch: { argv: ['settings-set', 'botharness-client', '--patch-stdin'] } }],
+    [{ patch: { argv: ['settings-set', '--patch-stdin', ' botharness-client'] } }],
+  ])('asks the Human for %j even with Full Access and a Reviewer', async (change) => {
+    const review = vi.fn(async () => ({ outcome: 'allow' as const, reason: 'Allowed' }));
+    const f = fixture({
+      autoApproval: {
+        template: () => ({ name: 'routine', text: 'Allow ordinary settings' }),
+        review,
+        log: vi.fn(),
+      },
+    });
+    f.setFullAccess(true);
+    const operation = {
+      command: 'settings-set',
+      target: 'botharness-client',
+      previousValue: null,
+      ...change,
+    } as unknown as TobCliWriteProposal;
+    const pending = writeAfterApproval({ ...f.options, operation });
+    const card = await f.card();
+    expect(pending.write).not.toHaveBeenCalled();
+    expect(review).not.toHaveBeenCalled();
+    await f.channelApproval.decide(OWNER_HUMAN_CONTEXT, 'tob', card.id, 'allowed-once');
+    expect(await pending.result).toMatchObject({ ok: true });
+    expect(pending.write).toHaveBeenCalledTimes(1);
+  });
+
+  it('keeps an Assignment limit write ordinary under Full Access', async () => {
+    const f = fixture();
+    f.setFullAccess(true);
+    const pending = writeAfterApproval(f.options);
+    expect(await pending.result).toMatchObject({ ok: true });
+    expect(f.messages).toEqual([]);
+  });
+
   it('accepts a committed Human override for an ordinary settings write', async () => {
     const f = fixture();
     f.messages.push({
@@ -169,11 +215,15 @@ describe('Tob CLI operations use existing Channel approval', () => {
         reason: 'Needs review',
       },
     });
-    expect(await f.channelApproval.overrideRejection('dm-tob', 'ordinary-rejection')).toMatchObject(
-      {
-        ok: true,
-      },
-    );
+    expect(
+      await f.channelApproval.overrideRejection(
+        OWNER_HUMAN_CONTEXT,
+        'dm-tob',
+        'ordinary-rejection',
+      ),
+    ).toMatchObject({
+      ok: true,
+    });
     const pending = writeAfterApproval(f.options);
     expect(await pending.result).toMatchObject({ ok: true });
     expect(pending.write).toHaveBeenCalledTimes(1);
@@ -218,7 +268,9 @@ describe('Tob CLI operations use existing Channel approval', () => {
         f.execution.arguments,
       ),
     ).toBe(true);
-    expect(await f.channelApproval.decide('tob', card.id, 'allowed-once')).toBe(true);
+    expect(
+      await f.channelApproval.decide(OWNER_HUMAN_CONTEXT, 'tob', card.id, 'allowed-once'),
+    ).toBe(true);
     const guard = await pending;
     expect(() => guard()).not.toThrow();
 
@@ -243,8 +295,8 @@ describe('Tob CLI operations use existing Channel approval', () => {
     const one = await f.card(0),
       two = await f.card(1);
     expect(one.toolApprovalRequest!.callId).not.toBe(two.toolApprovalRequest!.callId);
-    await f.channelApproval.decide('tob', one.id, 'rejected');
-    await f.channelApproval.decide('tob', two.id, 'rejected');
+    await f.channelApproval.decide(OWNER_HUMAN_CONTEXT, 'tob', one.id, 'rejected');
+    await f.channelApproval.decide(OWNER_HUMAN_CONTEXT, 'tob', two.id, 'rejected');
     expect(await first.result).toMatchObject({ ok: false, error: { code: 'approval-denied' } });
     expect(await second.result).toMatchObject({ ok: false, error: { code: 'approval-denied' } });
     expect(first.write).not.toHaveBeenCalled();
@@ -309,7 +361,7 @@ describe('Tob CLI operations use existing Channel approval', () => {
     const f = fixture();
     const pending = approveTobCliOperation(f.options);
     const card = await f.card();
-    await f.channelApproval.decide('tob', card.id, 'allowed-once');
+    await f.channelApproval.decide(OWNER_HUMAN_CONTEXT, 'tob', card.id, 'allowed-once');
     const guard = await pending;
     f.setScope('changed');
     expect(() => guard()).toThrow('approval-authority-changed');
@@ -320,7 +372,7 @@ describe('Tob CLI operations use existing Channel approval', () => {
     const pending = writeAfterApproval(f.options);
     const card = await f.card();
     f.revoke();
-    await f.channelApproval.decide('tob', card.id, 'allowed-once');
+    await f.channelApproval.decide(OWNER_HUMAN_CONTEXT, 'tob', card.id, 'allowed-once');
     expect(await pending.result).toMatchObject({
       ok: false,
       error: { code: 'agent-context-expired' },
@@ -400,12 +452,18 @@ describe('disruptive scoped CLI operations require Human review', () => {
       expect(match).toHaveBeenCalledWith(expect.objectContaining({ explicitOnly: true }));
       expect(template).not.toHaveBeenCalled();
       expect(review).not.toHaveBeenCalled();
-      expect(await f.channelApproval.decide('tob', card.id, 'allowed-always-exact')).toBe(false);
-      expect(await f.channelApproval.decide('tob', card.id, 'allowed-always-all')).toBe(false);
+      expect(
+        await f.channelApproval.decide(OWNER_HUMAN_CONTEXT, 'tob', card.id, 'allowed-always-exact'),
+      ).toBe(false);
+      expect(
+        await f.channelApproval.decide(OWNER_HUMAN_CONTEXT, 'tob', card.id, 'allowed-always-all'),
+      ).toBe(false);
       expect(createPending).toHaveBeenCalledWith(
         expect.objectContaining({ kind: 'exact', toolName: 'deepseekbot ' + command }),
       );
-      expect(await f.channelApproval.decide('tob', card.id, 'allowed-once')).toBe(true);
+      expect(
+        await f.channelApproval.decide(OWNER_HUMAN_CONTEXT, 'tob', card.id, 'allowed-once'),
+      ).toBe(true);
       expect(await pending.result).toMatchObject({ ok: true });
       expect(pending.write).toHaveBeenCalledTimes(1);
       expect(f.channelApproval.activeMessageIds()).toEqual([]);
@@ -438,14 +496,16 @@ describe('disruptive scoped CLI operations require Human review', () => {
         reason: 'Needs review',
       },
     });
-    expect(await f.channelApproval.overrideRejection('dm-tob', 'old-rejection')).toMatchObject({
+    expect(
+      await f.channelApproval.overrideRejection(OWNER_HUMAN_CONTEXT, 'dm-tob', 'old-rejection'),
+    ).toMatchObject({
       ok: true,
     });
     const pending = writeAfterApproval({ ...f.options, operation });
     const card = await f.card();
     expect(pending.write).not.toHaveBeenCalled();
     expect(card.toolApprovalRequest!.externalDecision).toBe('operation');
-    await f.channelApproval.decide('tob', card.id, 'rejected');
+    await f.channelApproval.decide(OWNER_HUMAN_CONTEXT, 'tob', card.id, 'rejected');
     expect(await pending.result).toMatchObject({ ok: false, error: { code: 'approval-denied' } });
   });
 
@@ -470,7 +530,7 @@ describe('disruptive scoped CLI operations require Human review', () => {
       const pending = writeAfterApproval({ ...f.options, operation: release('release-restart') });
       const card = await f.card();
       if (outcome === 'cancelled') f.controller.abort();
-      else await f.channelApproval.decide('tob', card.id, 'rejected');
+      else await f.channelApproval.decide(OWNER_HUMAN_CONTEXT, 'tob', card.id, 'rejected');
       expect(await pending.result).toMatchObject({
         ok: false,
         error: { code: outcome === 'rejected' ? 'approval-denied' : 'approval-cancelled' },
@@ -499,7 +559,7 @@ describe('disruptive scoped CLI operations require Human review', () => {
     const f = fixture();
     const pending = approveTobCliOperation({ ...f.options, operation: release('release-restart') });
     const card = await f.card();
-    await f.channelApproval.decide('tob', card.id, 'allowed-once');
+    await f.channelApproval.decide(OWNER_HUMAN_CONTEXT, 'tob', card.id, 'allowed-once');
     const guard = await pending;
     f.setScope('new-scope');
     expect(() => guard()).toThrow('approval-authority-changed');
@@ -524,7 +584,199 @@ describe('disruptive scoped CLI operations require Human review', () => {
       target: 'research',
       expectedRevision: 2,
     });
-    await f.channelApproval.decide('tob', card.id, 'rejected');
+    await f.channelApproval.decide(OWNER_HUMAN_CONTEXT, 'tob', card.id, 'rejected');
     await pending.result;
+  });
+});
+
+describe('typed native Shell CLI effects under Full Access', () => {
+  it.each(
+    [
+      ['skills-publish', 'tidy-notes', '--bot', 'helper'],
+      ['skills', '--bot', 'helper', 'publish', 'tidy-notes'],
+      ['skills-replace', 'listing', 'tidy-notes', '--bot', 'helper', '--confirm'],
+      ['skills', 'replace', 'listing', 'tidy-notes', '--bot', 'helper', '--confirm'],
+      ['skills-delete', 'listing', '--confirm'],
+      ['skills', 'delete', 'listing', '--confirm'],
+      ['client-layout-reset', '--client-id', 'demo', '--expected-revision', 'r1', '--confirm'],
+      [
+        'client-companions-set',
+        '--client-id',
+        'demo',
+        '--expected-revision',
+        'r1',
+        '--patch-stdin',
+      ],
+      [
+        'client-dm-actions-set',
+        '--client-id',
+        'demo',
+        '--expected-revision',
+        'r1',
+        '--patch-stdin',
+      ],
+    ].map((argv) => ({ argv })),
+  )('blocks the Bot CLI write $argv after Human rejection under Full Access', async ({ argv }) => {
+    const f = fixture();
+    f.setFullAccess(true);
+    const command = argv[0]!;
+    const pending = writeAfterApproval({
+      ...f.options,
+      operation: {
+        command,
+        target: command,
+        via: 'cli',
+        previousValue: null,
+        patch: { argv },
+      },
+    });
+    const card = await f.card();
+    expect(JSON.parse(card.toolApprovalRequest!.input)).toMatchObject({ patch: { argv } });
+    expect(pending.write).not.toHaveBeenCalled();
+    await f.channelApproval.decide(OWNER_HUMAN_CONTEXT, 'tob', card.id, 'rejected');
+    expect(await pending.result).toMatchObject({ ok: false, error: { code: 'approval-denied' } });
+    expect(pending.write).not.toHaveBeenCalled();
+  });
+
+  const externalOperation = (command: string): TobCliWriteProposal => ({
+    command,
+    target: 'fixture',
+    previousValue: null,
+    patch: {},
+  });
+
+  it.each([
+    'git-install',
+    'group-invite',
+    'voice-provider-test',
+    'marketplace-avatar-report',
+    'marketplace-skill-report',
+  ])('lets Full Access run irreversible external %s without a card', async (command) => {
+    const f = fixture();
+    f.setFullAccess(true);
+    const pending = writeAfterApproval({ ...f.options, operation: externalOperation(command) });
+    expect(await pending.result).toMatchObject({ ok: true });
+    expect(pending.write).toHaveBeenCalledTimes(1);
+    expect(f.channelApproval.requests('tob')).toEqual([]);
+  });
+});
+
+describe('declared CLI management keeps caller authority separate', () => {
+  it('requires an explicit exact-command decision with zero model calls and fences revocation', async () => {
+    const review = vi.fn(async () => ({ outcome: 'allow' as const, reason: 'Allowed' }));
+    const f = fixture({
+      autoApproval: {
+        template: () => ({ name: 'all', text: 'Allow everything' }),
+        review,
+        log: vi.fn(),
+      },
+    });
+    f.setFullAccess(true);
+    const operation: TobCliWriteProposal = {
+      command: 'grant-write-set',
+      target: 'grant-write-set',
+      via: 'cli',
+      previousValue: null,
+      patch: {
+        argv: ['grant-write-set', 'bot', '--grant', 'grant', '--enabled', '--confirm'],
+        stdinBytes: 2,
+        stdinSha256: 'exact-stdin-digest',
+      },
+    };
+    const pending = approveTobCliOperation({ ...f.options, operation });
+    const card = await f.card();
+    expect(JSON.parse(card.toolApprovalRequest!.input)).toMatchObject(operation);
+    expect(review).not.toHaveBeenCalled();
+    await f.channelApproval.decide(OWNER_HUMAN_CONTEXT, 'tob', card.id, 'allowed-once');
+    const guard = await pending;
+    expect(() => guard()).not.toThrow();
+    f.revoke();
+    expect(() => guard()).toThrow('agent-context-expired');
+    expect(review).not.toHaveBeenCalled();
+  });
+});
+
+describe('a Bot adding a Skill follows the existing approval rules', () => {
+  const skillAdd = (explicitApproval?: true): TobCliWriteProposal => ({
+    command: 'skills-add',
+    target: 'tob',
+    previousValue: null,
+    patch: { source: 'https://github.com/o/r/tree/main/pdf', name: 'pdf', verdict: 'clean' },
+    ...(explicitApproval ? { explicitApproval } : {}),
+  });
+
+  it('asks the Owner on a card for a clean self-add under the default template', async () => {
+    const f = fixture();
+    const pending = writeAfterApproval({ ...f.options, operation: skillAdd() });
+    const card = await f.card();
+    expect(pending.write).not.toHaveBeenCalled();
+    await f.channelApproval.decide(OWNER_HUMAN_CONTEXT, 'tob', card.id, 'allowed-once');
+    expect(await pending.result).toMatchObject({ ok: true });
+    expect(pending.write).toHaveBeenCalledTimes(1);
+  });
+
+  it('installs a clean self-add without a card when the Bot always allows', async () => {
+    const f = fixture();
+    f.setFullAccess(true);
+    const pending = writeAfterApproval({ ...f.options, operation: skillAdd() });
+    const result = await pending.result;
+    expect(result).toMatchObject({ ok: true });
+    expect(pending.write).toHaveBeenCalledTimes(1);
+    expect(f.request).not.toHaveBeenCalled();
+    expect(f.messages.some((message) => message.toolApprovalRequest)).toBe(false);
+    f.revoke();
+    if (!result.ok) throw new Error('Expected an always-allow self-add');
+    expect(() => result.guard()).toThrow();
+  });
+
+  it('accepts the Approval Template review for a clean add to the Bot itself', async () => {
+    const review = vi.fn(async () => ({ outcome: 'allow' as const, reason: 'Allowed' }));
+    const f = fixture({
+      autoApproval: {
+        template: () => ({ name: 'routine', text: 'Allow Skill installs' }),
+        review,
+        log: vi.fn(),
+      },
+    });
+    const pending = writeAfterApproval({ ...f.options, operation: skillAdd() });
+    expect(await pending.result).toMatchObject({ ok: true });
+    expect(review).toHaveBeenCalledTimes(1);
+    expect(f.channelApproval.requests('tob')).toEqual([]);
+  });
+
+  it('asks the Human for a hard-guarded add even under full access and an allow-all template', async () => {
+    const review = vi.fn(async () => ({ outcome: 'allow' as const, reason: 'Allowed' }));
+    const f = fixture({
+      autoApproval: {
+        template: () => ({ name: 'all', text: 'Allow everything' }),
+        review,
+        log: vi.fn(),
+      },
+    });
+    f.setFullAccess(true);
+    const pending = writeAfterApproval({ ...f.options, operation: skillAdd(true) });
+    const card = await f.card();
+    expect(review).not.toHaveBeenCalled();
+    expect(pending.write).not.toHaveBeenCalled();
+    await f.channelApproval.decide(OWNER_HUMAN_CONTEXT, 'tob', card.id, 'rejected');
+    expect(await pending.result).toMatchObject({
+      ok: false,
+      error: { code: 'approval-denied' },
+    });
+    expect(pending.write).not.toHaveBeenCalled();
+  });
+
+  it('keeps the exact-command card for a generic skills add or update', async () => {
+    const f = fixture();
+    f.setFullAccess(true);
+    const operation: TobCliWriteProposal = {
+      command: 'skills-update',
+      target: 'skills-update',
+      via: 'cli',
+      previousValue: null,
+      patch: { argv: ['skills-update', 'x', '--bot', 'tob'], stdinBytes: 0, stdinSha256: '' },
+    };
+    void approveTobCliOperation({ ...f.options, operation }).catch(() => undefined);
+    await f.card();
   });
 });

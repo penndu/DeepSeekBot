@@ -5,7 +5,7 @@ import { shareFeedbackArchive } from '../../host/share-feedback';
 import { useMemo, useRef, useState, type ReactNode } from 'react';
 import { useMounted } from '../mounted';
 import { FlatList, View, type ViewInstance } from 'react-native';
-import type { HostClient } from '../../host/client';
+import type { HostClient } from '@botharness/host-client/client';
 import {
   createMessageFeedback,
   type FeedbackPreview,
@@ -218,7 +218,9 @@ export function MessageFeedbackForm({
         editable={!locked && !busy}
         onChangeText={(value) => setComment(Array.from(value).slice(0, 500).join(''))}
       />
-      <Text tone="muted">{failureTurn ? t.sessionRecovery.uploadScope : f.privacy}</Text>
+      <Text variant="support" tone="muted">
+        {failureTurn ? t.sessionRecovery.uploadScope : f.privacy}
+      </Text>
       {Array.from(comment).length >= 450 ? <Text>{Array.from(comment).length} / 500</Text> : null}
       {preview?.canSubmit === false ? <Text>{f.unavailable}</Text> : null}
       <Button
@@ -236,7 +238,9 @@ export function MessageFeedbackForm({
       {ratingPanel}
       {error ? <Text accessibilityRole="alert">{f.failed}</Text> : null}
       <FeedbackSection title={f.localBundle}>
-        <Text tone="muted">{f.localOnly}</Text>
+        <Text variant="support" tone="muted">
+          {f.localOnly}
+        </Text>
         {preview ? (
           <Text>
             {preview.summary.channels.reduce((total, channel) => total + channel.messages, 0)}{' '}
@@ -329,7 +333,7 @@ export function MessageFeedbackForm({
           </View>
         ) : null}
         {preview?.summary.omissions.map((omission, i) => (
-          <Text key={i} tone="muted">
+          <Text variant="support" key={i} tone="muted">
             {f.missing} {omission.detail}
           </Text>
         ))}

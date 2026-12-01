@@ -11,6 +11,7 @@ import {
   stageCloudflaredPackages,
 } from './cloudflared-packages.mjs';
 import { providerRuntimeDigest } from './dev-im-provider.mjs';
+import { directEdgePackages, stageDirectEdgePackages } from './direct-edge-packages.mjs';
 import { pnpmCommand } from './dev-package-manager.mjs';
 import { qqOrdinaryMediaSource } from './product-provider/qq-ordinary-media.mjs';
 
@@ -26,16 +27,16 @@ export const productDshVersions = Object.freeze([
 
 export const productImProvider = Object.freeze({
   name: '@botharness/im-provider',
-  version: '4.32.0-botharness.27',
+  version: '4.32.0-botharness.28',
   sourceManifestSha256: '3331e8f771a91abf396eb4e7ed5c0acc4c3b504cdccc7d715e37062708384cc2',
   sourceLockSha256: '3476c34c7d4515000d2617beaf2568b2a794b60de9b350cd8eafb7a2bf21adef',
   upstream: Object.freeze({
     package: '@xmanrui/dsh-im',
     packageVersion: '4.32.0',
-    source: 'bb0c7956896f5f5845950a0707837cd7938a11b3',
+    source: 'b79f94809af560313bda30398ae37f95fd9894c1',
     dsh: '0.2.0-rc.2',
     runtimeFiles: 425,
-    runtimeSha256: 'b1df502e022b25e474a691b8c99517f7f6a7222b308c7f3fe2aff23232540751',
+    runtimeSha256: '8549fa9bd12f300fa9f7bfaa73ff476e6fe7a93cda1c0e822315392238379f3e',
   }),
 });
 
@@ -87,12 +88,14 @@ export function productManifest(manifest, version) {
     optionalDependencies: {
       ...manifest.optionalDependencies,
       ...cloudflaredOptionalDependencies(version),
+      ...Object.fromEntries(directEdgePackages.map(({ name }) => [name, version])),
     },
     dsh: { ...manifest.dsh, bundle: { patch: './cordis.im.patch.yml' } },
     files: [
       'dist',
       'desktop-theme',
       'desktop-theme-0.2.2-rc.1',
+      'desktop-theme-0.2.2-rc.2',
       'cordis.im.patch.yml',
       'README.md',
       'LICENSE',
@@ -123,7 +126,12 @@ function writeJson(path, value) {
 }
 
 function run(command, args, options = {}) {
-  const result = spawnSync(command, args, { encoding: 'utf8', ...options });
+  const result = spawnSync(command, args, {
+    encoding: 'utf8',
+    shell: false,
+    ...options,
+    windowsHide: true,
+  });
   if (result.error) throw result.error;
   if (result.status !== 0) throw new Error(`${command} failed: ${result.stderr?.slice(-2500)}`);
   return result.stdout;
@@ -318,12 +326,10 @@ export function packProduct({
   const provider = join(staging, 'im-provider');
   const providerRuntime = stageProvider(providerSource, provider, repoRoot);
   packageDirectories.push(provider);
-  const platformDirectories = stageCloudflaredPackages({
-    repoRoot,
-    assetsDirectory: cloudflaredAssets,
-    staging,
-    version,
-  });
+  const platformDirectories = [
+    ...stageCloudflaredPackages({ repoRoot, assetsDirectory: cloudflaredAssets, staging, version }),
+    ...stageDirectEdgePackages({ repoRoot, staging, version }),
+  ];
   const product = join(staging, 'deepseekbot');
   mkdirSync(product);
   const source = join(repoRoot, 'packages/deepseekbot');
@@ -332,6 +338,7 @@ export function packProduct({
     'dist',
     'desktop-theme',
     'desktop-theme-0.2.2-rc.1',
+    'desktop-theme-0.2.2-rc.2',
     'cordis.im.patch.yml',
     'README.md',
   ]);
@@ -345,7 +352,12 @@ export function packProduct({
   cpSync(join(repoRoot, 'README.en.md'), join(tobs, 'README.md'));
   const launcher = join(tobs, 'src/tobs.mjs');
   writeFileSync(launcher, `#!/usr/bin/env node\n${readFileSync(launcher, 'utf8')}`);
-  copyAvailable(source, tobs, ['cordis.im.patch.yml', 'desktop-theme', 'desktop-theme-0.2.2-rc.1']);
+  copyAvailable(source, tobs, [
+    'cordis.im.patch.yml',
+    'desktop-theme',
+    'desktop-theme-0.2.2-rc.1',
+    'desktop-theme-0.2.2-rc.2',
+  ]);
   mkdirSync(join(tobs, 'dist'), { recursive: true });
   cpSync(join(source, 'dist/theme-schema.mjs'), join(tobs, 'dist/theme-schema.mjs'));
   cpSync(join(repoRoot, 'LICENSE'), join(tobs, 'LICENSE'));
@@ -402,6 +414,7 @@ export function tobsManifest(product) {
       'dist/theme-schema.mjs',
       'desktop-theme',
       'desktop-theme-0.2.2-rc.1',
+      'desktop-theme-0.2.2-rc.2',
       'cordis.im.patch.yml',
       'README.md',
       'LICENSE',

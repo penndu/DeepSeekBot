@@ -1,7 +1,10 @@
+import { Tag } from './ds/tag.js';
+import { Button } from './ds/button.js';
 import { useState, type ReactElement } from 'react';
 
-import { Button, closeTopModal, Tag } from '@deepseek-ai/dsh-client-ui-primitives';
-import type { InjectFace, PropsLocale } from '@deepseek-ai/dsh-client-ui-slots';
+import { closeTopShellLayer } from './ds/shell-layer.js';
+import { Icon } from './ds/icon.js';
+import type { BotHarnessTranslate } from './locale.js';
 
 import type { BridgeActions } from './actions.js';
 import { BOT_SETTINGS_SECTIONS, type BotSettings } from './bot-settings.js';
@@ -9,15 +12,15 @@ import { openExternalBindingSettings } from './bot-settings-open.js';
 import { externalPlatformLabel } from './bridge-source-label.js';
 import { loadMessagingApps, type BridgeCall, type MessagingApp } from './bridge.js';
 import { Combobox } from './combobox.js';
-import { EmptyState } from './ds/empty-state.js';
 import { Field } from './ds/field.js';
 import { ConfirmDialog, FormDialog, type DialogLabels } from './ds/form-dialog.js';
 import { Note } from './ds/note.js';
-import { SettingsRow, SettingsRows, SettingsValue } from './ds/settings-row.js';
+import { SettingsRow, SettingsRows, SettingsSection, SettingsValue } from './ds/settings-row.js';
 import { CreateAppForm } from './create-app-form.js';
 import { useMountedResource } from './mounted-resource.js';
 import type { AppSetupDescriptor, ProviderAppSetup } from './provider-app-setup.js';
 import type { ClientStore } from './store.js';
+import { useTeamMode } from './team-state.js';
 import { sameBotNames, useStoreSlice } from './use-client-store.js';
 
 export type ImAppsNotice = 'settings-unavailable';
@@ -29,11 +32,12 @@ export interface ImAppsList {
 
 export interface ImAppsFace {
   load(): Promise<ImAppsList>;
-  manage(): void;
+  manage?(): void;
   takeNotice(): ImAppsNotice | undefined;
   bind(app: MessagingApp, botSlug: string): Promise<void>;
   unbind(app: MessagingApp): Promise<void>;
   bindCreated(botSlug: string): Promise<void>;
+  openConnections?(): void;
   appSetup?: ProviderAppSetup;
 }
 
@@ -41,35 +45,41 @@ export function createImApps({
   call,
   botSettings,
   actions,
+  openConnections,
   openDshSettings = (returned, unavailable) =>
     openExternalBindingSettings(document, returned, () => {
       if (document.querySelector('[role="dialog"][aria-modal="true"]') !== null)
-        closeTopModal(document);
+        closeTopShellLayer(document);
       unavailable();
     }),
 }: {
   call: BridgeCall;
-  botSettings: Pick<BotSettings, 'open' | 'close'>;
+  botSettings?: Pick<BotSettings, 'open' | 'close'>;
   actions: Pick<BridgeActions, 'messagingIdentity' | 'messagingSnapshot' | 'appSetup'>;
+  openConnections?: (() => void) | undefined;
   openDshSettings?: (returned: () => void, unavailable: () => void) => () => void;
 }): ImAppsFace {
   let notice: ImAppsNotice | undefined;
   let stop: (() => void) | undefined;
   return {
     load: () => loadMessagingApps(call),
-    manage: () => {
-      stop?.();
-      botSettings.close();
-      stop = openDshSettings(
-        () => {
-          botSettings.open(BOT_SETTINGS_SECTIONS.imApps);
-        },
-        () => {
-          notice = 'settings-unavailable';
-          botSettings.open(BOT_SETTINGS_SECTIONS.imApps);
-        },
-      );
-    },
+    ...(botSettings === undefined
+      ? {}
+      : {
+          manage: () => {
+            stop?.();
+            botSettings.close();
+            stop = openDshSettings(
+              () => {
+                botSettings.open(BOT_SETTINGS_SECTIONS.imApps);
+              },
+              () => {
+                notice = 'settings-unavailable';
+                botSettings.open(BOT_SETTINGS_SECTIONS.imApps);
+              },
+            );
+          },
+        }),
     takeNotice: () => {
       const taken = notice;
       notice = undefined;
@@ -86,13 +96,17 @@ export function createImApps({
     unbind: async (app) => {
       if (app.boundBotSlug === undefined || app.bindingId === undefined)
         throw new Error('not-bound');
-      const snapshot = await actions.messagingSnapshot(app.boundBotSlug);
-      const identity = snapshot.identities?.find((candidate) => candidate.id === app.bindingId);
-      if (identity === undefined) throw new Error('binding-missing');
+      let revision = app.bindingRevision;
+      if (revision === undefined) {
+        const snapshot = await actions.messagingSnapshot(app.boundBotSlug);
+        const identity = snapshot.identities?.find((candidate) => candidate.id === app.bindingId);
+        if (identity === undefined) throw new Error('binding-missing');
+        revision = identity.revision;
+      }
       await actions.messagingIdentity(app.boundBotSlug, {
         kind: 'unbind',
-        id: identity.id,
-        expectedRevision: identity.revision,
+        id: app.bindingId,
+        expectedRevision: revision,
       });
     },
     bindCreated: async (botSlug) => {
@@ -101,6 +115,14 @@ export function createImApps({
       await actions.messagingIdentity(botSlug, setup.binding(botSlug));
       setup.forget(botSlug);
     },
+    ...(openConnections === undefined || botSettings === undefined
+      ? {}
+      : {
+          openConnections: () => {
+            botSettings.close();
+            openConnections();
+          },
+        }),
     ...(actions.appSetup === undefined ? {} : { appSetup: actions.appSetup }),
   };
 }
@@ -115,9 +137,15 @@ type Dialog =
 export function ImAppsSection({
   imApps,
   store,
+  call,
   t,
-}: PropsLocale<'botharness'> &
-  InjectFace<{ imApps: ImAppsFace; store: ClientStore }>): ReactElement {
+}: {
+  t: BotHarnessTranslate;
+  imApps: ImAppsFace;
+  store: ClientStore;
+  call: BridgeCall;
+}): ReactElement {
+  const member = useTeamMode(call)?.viewer.kind === 'member';
   const bots = useStoreSlice(
     store,
     (state) => state.bots.filter((bot) => !bot.deleted),
@@ -125,7 +153,10 @@ export function ImAppsSection({
   );
   const bindableBots = useStoreSlice(
     store,
-    (state) => state.bots.filter((bot) => !bot.deleted && !bot.paused),
+    (state) =>
+      state.bots.filter(
+        (bot) => !bot.deleted && !bot.paused && (!member || bot.sharedBy === undefined),
+      ),
     sameBotNames,
   );
   const [notice] = useState(() => imApps.takeNotice());
@@ -190,173 +221,205 @@ export function ImAppsSection({
           disabled={busy}
           value={botSlug}
           onSelect={setBotSlug}
-          options={bindableBots.map((bot) => ({ value: bot.slug, label: bot.displayName }))}
+          options={bindableBots.map((bot) => ({
+            value: bot.slug,
+            label: bot.displayName,
+          }))}
         />
       )}
     </Field>
   );
   const error = failed ? t('imApps.failed') : undefined;
-  const labels: DialogLabels = { close: t('common.close'), cancel: t('common.cancel') };
+  const labels: DialogLabels = {
+    close: t('common.close'),
+    cancel: t('common.cancel'),
+  };
   const canCreate =
     imApps.appSetup !== undefined && loaded.status === 'ready' && loaded.setups.length > 0;
   return (
     <SettingsRows rootRef={mount}>
-      <SettingsRow
-        title={t('imApps.allApps')}
-        description={t('imApps.description')}
-        control={
-          <>
-            {canCreate && loaded.status === 'ready' && loaded.apps.length > 0 ? (
-              <Button
-                variant="outline"
-                size="sm"
-                onClick={() => {
-                  open({ kind: 'create', creating: false });
-                }}
-              >
-                {t('imApps.create')}
-              </Button>
-            ) : null}
-            <Button variant="outline" size="sm" onClick={imApps.manage}>
-              {t('imApps.manage')}
-            </Button>
-          </>
-        }
-      >
-        {notice === 'settings-unavailable' ? <Note>{t('imApps.settingsUnavailable')}</Note> : null}
-      </SettingsRow>
-      {loaded.status === 'loading' ? null : loaded.status === 'failed' ? (
-        <EmptyState status title={t('imApps.loadFailed')} />
-      ) : loaded.apps.length === 0 ? (
-        <EmptyState
-          title={t('imApps.empty')}
-          description={t('imApps.emptyHint')}
-          action={
-            canCreate ? (
-              <Button
-                variant="primary"
-                size="sm"
-                onClick={() => {
-                  open({ kind: 'create', creating: false });
-                }}
-              >
-                {t('imApps.create')}
-              </Button>
-            ) : undefined
+      <SettingsSection>
+        <SettingsRow
+          title={t('imApps.allApps')}
+          icon={<Icon name="plug" />}
+          description={t(member ? 'imApps.memberDescription' : 'imApps.description')}
+          control={
+            <>
+              {canCreate && loaded.status === 'ready' && loaded.apps.length > 0 ? (
+                <Button
+                  variant="outline"
+                  size="sm"
+                  onClick={() => {
+                    open({ kind: 'create', creating: false });
+                  }}
+                >
+                  {t('imApps.create')}
+                </Button>
+              ) : null}
+              {member || imApps.manage === undefined ? null : (
+                <Button variant="outline" size="sm" onClick={imApps.manage}>
+                  {t('imApps.manage')}
+                </Button>
+              )}
+            </>
           }
-        />
-      ) : (
-        <>
-          {loaded.apps.map((app) => (
-            <SettingsRow
-              key={`${app.providerId}:${app.ref}`}
-              data={{ 'data-im-app': app.ref }}
-              title={app.name}
-              description={`${externalPlatformLabel(app.platform, t)} · ${t(
-                app.connected ? 'imApps.connected' : 'imApps.disconnected',
-              )}`}
-              control={
-                app.boundBotSlug === undefined ? (
-                  <>
-                    <Tag>{t('imApps.unbound')}</Tag>
-                    <Button
-                      variant="outline"
-                      size="sm"
-                      disabled={!app.connected || app.unsupported !== undefined}
-                      aria-label={t('imApps.bindFor', { app: app.name })}
-                      onClick={() => {
-                        open({ kind: 'bind', app });
-                      }}
-                    >
-                      {t('imApps.bind')}
-                    </Button>
-                  </>
-                ) : (
-                  <>
-                    <SettingsValue>{botName(app.boundBotSlug)}</SettingsValue>
-                    {bots.some((bot) => bot.slug === app.boundBotSlug) ? (
+        >
+          {notice === 'settings-unavailable' ? (
+            <Note>{t('imApps.settingsUnavailable')}</Note>
+          ) : null}
+        </SettingsRow>
+        {member || imApps.openConnections === undefined ? null : (
+          <SettingsRow
+            title={t('team.imConnections.title')}
+            icon={<Icon name="messages-square" />}
+            description={t('team.imConnections.fromSettings')}
+            data={{ 'data-im-connections-link': '' }}
+            control={
+              <Button variant="outline" size="sm" onClick={imApps.openConnections}>
+                {t('team.imConnections.openWorkbench')}
+              </Button>
+            }
+          />
+        )}
+        {loaded.status === 'loading' ? null : loaded.status === 'failed' ? (
+          <SettingsRow title={<span role="status">{t('imApps.loadFailed')}</span>} />
+        ) : loaded.apps.length === 0 ? (
+          <SettingsRow
+            title={t('imApps.empty')}
+            description={t(
+              member
+                ? 'imApps.memberEmptyHint'
+                : imApps.manage === undefined
+                  ? 'imApps.remoteEmptyHint'
+                  : 'imApps.emptyHint',
+            )}
+            control={
+              canCreate ? (
+                <Button
+                  variant="primary"
+                  size="sm"
+                  onClick={() => {
+                    open({ kind: 'create', creating: false });
+                  }}
+                >
+                  {t('imApps.create')}
+                </Button>
+              ) : undefined
+            }
+          />
+        ) : (
+          <>
+            {loaded.apps.map((app) => (
+              <SettingsRow
+                key={`${app.providerId}:${app.ref}`}
+                data={{ 'data-im-app': app.ref }}
+                title={app.name}
+                description={`${externalPlatformLabel(app.platform, t)} · ${t(
+                  app.connected ? 'imApps.connected' : 'imApps.disconnected',
+                )}`}
+                control={
+                  app.boundBotSlug === undefined ? (
+                    <>
+                      <Tag>{t('imApps.unbound')}</Tag>
                       <Button
                         variant="outline"
                         size="sm"
-                        aria-label={t('imApps.unbindFor', { app: app.name })}
+                        disabled={!app.connected || app.unsupported !== undefined}
+                        aria-label={t('imApps.bindFor', { app: app.name })}
                         onClick={() => {
-                          open({ kind: 'unbind', app });
+                          open({ kind: 'bind', app });
                         }}
                       >
-                        {t('imApps.unbind')}
+                        {t('imApps.bind')}
                       </Button>
-                    ) : null}
-                  </>
-                )
-              }
-            />
-          ))}
-        </>
-      )}
-      {dialog?.kind === 'bind' ? (
-        <FormDialog
-          title={t('imApps.bindFor', { app: dialog.app.name })}
-          labels={labels}
-          submitLabel={t('imApps.bind')}
-          submitDisabled={!hasSelectedBot}
-          busy={busy}
-          error={error}
-          onCancel={dismiss}
-          onSubmit={() => void run(() => imApps.bind(dialog.app, botSlug))}
-        >
-          {botPicker}
-        </FormDialog>
-      ) : null}
-      {dialog?.kind === 'unbind' ? (
-        <ConfirmDialog
-          title={t('imApps.unbindFor', { app: dialog.app.name })}
-          description={
-            dialog.app.boundBotSlug === undefined
-              ? undefined
-              : t('imApps.unbindHint', {
-                  bot: botName(dialog.app.boundBotSlug),
-                  app: dialog.app.name,
-                })
-          }
-          labels={labels}
-          confirmLabel={t('imApps.unbind')}
-          busy={busy}
-          error={error}
-          onCancel={dismiss}
-          onConfirm={() => void run(() => imApps.unbind(dialog.app))}
-        />
-      ) : null}
-      {dialog?.kind === 'create' && dialog.creating && imApps.appSetup !== undefined ? (
-        <CreateAppForm
-          client={imApps.appSetup}
-          botSlug={botSlug}
-          descriptors={loaded.status === 'ready' ? loaded.setups : []}
-          t={t}
-          title={t('imApps.create')}
-          labels={labels}
-          error={error}
-          onCancel={dismiss}
-          onBack={() => {
-            setDialog({ kind: 'create', creating: false });
-          }}
-          onCreated={() => run(() => imApps.bindCreated(botSlug))}
-        />
-      ) : dialog?.kind === 'create' ? (
-        <FormDialog
-          title={t('imApps.create')}
-          description={t('imApps.createHint')}
-          labels={labels}
-          submitLabel={t('imApps.next')}
-          submitDisabled={!hasSelectedBot}
-          error={error}
-          onCancel={dismiss}
-          onSubmit={() => {
-            setDialog({ kind: 'create', creating: true });
-          }}
-        >
-          {botPicker}
-        </FormDialog>
-      ) : null}
+                    </>
+                  ) : (
+                    <>
+                      <SettingsValue>{botName(app.boundBotSlug)}</SettingsValue>
+                      {bots.some((bot) => bot.slug === app.boundBotSlug) ? (
+                        <Button
+                          variant="outline"
+                          size="sm"
+                          aria-label={t('imApps.unbindFor', { app: app.name })}
+                          onClick={() => {
+                            open({ kind: 'unbind', app });
+                          }}
+                        >
+                          {t('imApps.unbind')}
+                        </Button>
+                      ) : null}
+                    </>
+                  )
+                }
+              />
+            ))}
+          </>
+        )}
+        {dialog?.kind === 'bind' ? (
+          <FormDialog
+            title={t('imApps.bindFor', { app: dialog.app.name })}
+            labels={labels}
+            submitLabel={t('imApps.bind')}
+            submitDisabled={!hasSelectedBot}
+            busy={busy}
+            error={error}
+            onCancel={dismiss}
+            onSubmit={() => void run(() => imApps.bind(dialog.app, botSlug))}
+          >
+            {botPicker}
+          </FormDialog>
+        ) : null}
+        {dialog?.kind === 'unbind' ? (
+          <ConfirmDialog
+            title={t('imApps.unbindFor', { app: dialog.app.name })}
+            description={
+              dialog.app.boundBotSlug === undefined
+                ? undefined
+                : t('imApps.unbindHint', {
+                    bot: botName(dialog.app.boundBotSlug),
+                    app: dialog.app.name,
+                  })
+            }
+            labels={labels}
+            confirmLabel={t('imApps.unbind')}
+            busy={busy}
+            error={error}
+            onCancel={dismiss}
+            onConfirm={() => void run(() => imApps.unbind(dialog.app))}
+          />
+        ) : null}
+        {dialog?.kind === 'create' && dialog.creating && imApps.appSetup !== undefined ? (
+          <CreateAppForm
+            client={imApps.appSetup}
+            botSlug={botSlug}
+            descriptors={loaded.status === 'ready' ? loaded.setups : []}
+            t={t}
+            title={t('imApps.create')}
+            labels={labels}
+            error={error}
+            onCancel={dismiss}
+            onBack={() => {
+              setDialog({ kind: 'create', creating: false });
+            }}
+            onCreated={() => run(() => imApps.bindCreated(botSlug))}
+          />
+        ) : dialog?.kind === 'create' ? (
+          <FormDialog
+            title={t('imApps.create')}
+            description={t('imApps.createHint')}
+            labels={labels}
+            submitLabel={t('imApps.next')}
+            submitDisabled={!hasSelectedBot}
+            error={error}
+            onCancel={dismiss}
+            onSubmit={() => {
+              setDialog({ kind: 'create', creating: true });
+            }}
+          >
+            {botPicker}
+          </FormDialog>
+        ) : null}
+      </SettingsSection>
     </SettingsRows>
   );
 }

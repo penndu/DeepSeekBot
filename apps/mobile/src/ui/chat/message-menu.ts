@@ -1,12 +1,16 @@
 import * as Clipboard from 'expo-clipboard';
-import { ActionSheetIOS, Platform, Share, ToastAndroid } from 'react-native';
+import { ActionSheetIOS, Platform, Share } from 'react-native';
 
+import { appNotices } from '../primitives/app-notice';
 import { t } from '../strings';
+
+const SYSTEM_COPY_NOTICE_API = 33;
 
 export function copyMessage(text: string): void {
   void Clipboard.setStringAsync(text).then(
     () => {
-      if (Platform.OS === 'android') ToastAndroid.show(t.copied, ToastAndroid.SHORT);
+      if (Platform.OS === 'android' && Number(Platform.Version) < SYSTEM_COPY_NOTICE_API)
+        appNotices.show(t.copied);
     },
     () => undefined,
   );
