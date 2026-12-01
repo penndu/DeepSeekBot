@@ -41,7 +41,7 @@ function clean(value: string): Cleaned {
   return { text, altered: text !== bare };
 }
 
-const USER_INFO = /^(?:[a-z][a-z0-9+.-]*:[/\\]{0,3}|[/\\]{2,})[^/?#\\]*@/iu;
+const USER_INFO = /^(?:[a-z][a-z0-9+.-]*:[/\\]*|[/\\]{2,})[^/?#\\]*@/iu;
 const MAIL_LINK = /^mailto:[!-~]+$/iu;
 
 function cleanLink(value: string): Cleaned & { marked: boolean } {
@@ -61,10 +61,16 @@ function cleanLink(value: string): Cleaned & { marked: boolean } {
   };
 }
 
-function cleanPart(part: ConnectorMailPart): { part: ConnectorMailPart; altered: boolean } {
+type CleanLink = ReturnType<typeof cleanLink>;
+
+function cleanPart(
+  part: ConnectorMailPart,
+  links: Map<string, CleanLink>,
+): { part: ConnectorMailPart; altered: boolean } {
   const { text, altered } = clean(part.text);
   if (part.link === undefined) return { part: { ...part, text }, altered };
-  const link = cleanLink(part.link);
+  const link = links.get(part.link) ?? cleanLink(part.link);
+  links.set(part.link, link);
   return {
     part: {
       ...part,
@@ -80,32 +86,29 @@ function cost({ text, link }: ConnectorMailPart): number {
   return text.length + (link?.length ?? 0) + PART_COST;
 }
 
-function bounded(parts: readonly ConnectorMailPart[], limit: number) {
+function bounded(given: readonly ConnectorMailPart[], limit: number) {
+  const links = new Map<string, CleanLink>();
   const kept: ConnectorMailPart[] = [];
   let left = limit;
-  for (const part of parts) {
+  let altered = false;
+  for (const [at, raw] of given.entries()) {
+    const { part, altered: changed } = cleanPart(raw, links);
+    if (at === given.length - 1) part.text = part.text.trimEnd();
+    if (at === 0) part.text = part.text.replace(/^\s*\n/u, '');
+    const { text, link, image, control } = part;
+    if (text === '' && link === undefined && image !== true && control !== true) continue;
+    altered ||= changed;
     if (cost(part) > left) {
-      const room = left - (part.link?.length ?? 0) - PART_COST;
-      const text = part.text.slice(0, Math.max(0, room)).replace(/[\ud800-\udbff]$/u, '');
-      const whole = room >= 0 && (text !== '' || part.link !== undefined);
-      if (whole) kept.push({ ...part, text });
-      return { parts: kept, cut: true, used: whole ? limit : limit - left };
+      const room = left - (link?.length ?? 0) - PART_COST;
+      const short = text.slice(0, Math.max(0, room)).replace(/[\ud800-\udbff]$/u, '');
+      const whole = room >= 0 && (short !== '' || link !== undefined);
+      if (whole) kept.push({ ...part, text: short });
+      return { parts: kept, altered, cut: true, used: whole ? limit : limit - left };
     }
     kept.push(part);
     left -= cost(part);
   }
-  return { parts: kept, cut: false, used: limit - left };
-}
-
-function trimmed(parts: ConnectorMailPart[]): ConnectorMailPart[] {
-  const last = parts.at(-1);
-  if (last !== undefined) last.text = last.text.trimEnd();
-  const first = parts[0];
-  if (first !== undefined) first.text = first.text.replace(/^\s*\n/u, '');
-  return parts.filter(
-    ({ text, link, image, control }) =>
-      text !== '' || link !== undefined || image === true || control === true,
-  );
+  return { parts: kept, altered, cut: false, used: limit - left };
 }
 
 export class MailBudget {
@@ -137,17 +140,18 @@ export class MailBudget {
     const refused = html !== undefined && read === undefined;
     const source = raw.slice(0, Math.min(TEXT_SCAN, this.#scan)).replace(/[\ud800-\udbff]$/u, '');
     if (html === undefined) this.#scan -= source.length;
-    const cleaned = (read?.parts ?? [{ text: source }]).map(cleanPart);
-    const parts = trimmed(cleaned.map(({ part }) => part));
+    const parts = read?.parts ?? [{ text: source }];
     const kept = bounded(parts, refused ? Math.min(limit, 4 * OPENING_COST) : limit);
     this.#left -= kept.used + PART_COST;
     const scanned = (read === undefined ? source : html!).length;
     const also = [...(read?.also ?? [])].map(([kind, count]) => ({ kind, count }));
     const cut = kept.cut || scanned < raw.length;
-    const blank = !kept.parts.some(
-      ({ text, link, image, control }) =>
-        link !== undefined || image === true || control === true || VISIBLE.test(text),
-    );
+    const blank =
+      also.length === 0 &&
+      !kept.parts.some(
+        ({ text, link, image, control }) =>
+          link !== undefined || image === true || control === true || VISIBLE.test(text),
+      );
     return {
       parts: blank ? [] : kept.parts,
       ...(format === 'html' ? { html: true as const } : {}),
@@ -155,7 +159,7 @@ export class MailBudget {
       ...(format === 'source' ? { source: 'format' as const } : {}),
       ...(also.length === 0 ? {} : { also }),
       ...(cut ? { cut: true as const } : {}),
-      ...(cleaned.some(({ altered }) => altered) ? { altered: true as const } : {}),
+      ...(kept.altered ? { altered: true as const } : {}),
       ...(blank ? { blank: true as const } : {}),
     };
   }

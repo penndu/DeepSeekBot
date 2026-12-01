@@ -202,7 +202,9 @@ function Run({ parts }: { parts: readonly ConnectorMailPart[] }) {
   const t = useStrings();
   if (parts.every(({ text, link }) => text === '' && link === undefined)) return null;
   const spoken = parts
-    .map(({ text, link }) => (link === undefined ? text : `${text} ${t.action.mail.link} ${link}`))
+    .map(({ text, link }) =>
+      link === undefined ? text : `${text}. ${t.action.mail.mark.link} ${link}. `,
+    )
     .join('');
   return (
     <Text selectable accessibilityLabel={`${t.action.field.body}: ${spoken}`}>

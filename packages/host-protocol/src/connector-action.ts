@@ -51,6 +51,7 @@ export const CONNECTOR_MAIL_EXTRAS = [
   'embedded',
   'images',
   'labels',
+  'links',
 ] as const;
 export type ConnectorMailExtra = (typeof CONNECTOR_MAIL_EXTRAS)[number];
 

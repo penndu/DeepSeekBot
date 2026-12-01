@@ -419,6 +419,28 @@ it('heads the email with the subject and speaks its marks apart from the message
     expect(spoken).toContain(label);
 });
 
+it('speaks a link target apart from the text around it', async () => {
+  const view = await cardOf(
+    mailRequest({
+      other: 0,
+      bodies: [
+        {
+          parts: [
+            { text: 'See ' },
+            { text: 'the notes', link: 'https://a.example' },
+            { text: ' and reply' },
+          ],
+        },
+      ],
+    }),
+  );
+  expect(
+    view.querySelector(`[aria-label^="${t.action.field.body}:"]`)?.getAttribute('aria-label'),
+  ).toBe(
+    `${t.action.field.body}: See the notes. ${t.action.mail.mark.link} https://a.example.  and reply`,
+  );
+});
+
 it.each([
   [false, -400],
   [true, 400],

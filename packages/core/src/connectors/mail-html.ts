@@ -3,6 +3,7 @@ import {
   html as names,
   Parser,
   type DefaultTreeAdapterTypes as Tree,
+  type Token,
 } from 'parse5';
 
 import type {
@@ -22,7 +23,7 @@ const BLOCKS = words(
 );
 const SPACED = words('h1 h2 h3 h4 h5 h6 p pre table');
 const EMBEDDED = words(
-  'applet audio canvas embed frame iframe math noembed noframes object svg video',
+  'applet audio bgsound canvas embed frame frameset iframe math noembed noframes object svg video',
 );
 const UNSEEN: ReadonlyMap<string, ConnectorMailExtra> = new Map([
   ['link', 'styles'],
@@ -34,7 +35,10 @@ const UNSEEN: ReadonlyMap<string, ConnectorMailExtra> = new Map([
 const RAW = words('iframe noembed noframes script style title');
 const PRE = words('listing plaintext pre textarea xmp');
 const LABELS = words('abbr alt aria-description aria-label label placeholder summary title value');
-const TARGETS = words('action formaction href');
+const TARGETS = words('action formaction href xlink:href');
+const UNSHOWN_TARGETS = words('cite longdesc ping');
+const ANIMATED = words('by from to values');
+const REFRESH = /^\s*[\d.]*[\s;,]*(?:url\s*=\s*)?(?:"([^"]*)|'([^']*)|(.*))/isu;
 
 export interface HtmlBudget {
   nodes: number;
@@ -52,8 +56,9 @@ export function htmlBudget(milliseconds: number): HtmlBudget {
   return { nodes: 2 * NODES, deadline: performance.now() + milliseconds };
 }
 
-function parse(source: string, budget: HtmlBudget): Tree.DocumentFragment {
+function parse(source: string, budget: HtmlBudget, writer: Writer): Tree.DocumentFragment {
   let nodes = NODES;
+  let created = 0;
   const spend = () => {
     if (--nodes < 0 || --budget.nodes < 0) throw new Refused();
   };
@@ -61,6 +66,7 @@ function parse(source: string, budget: HtmlBudget): Tree.DocumentFragment {
     ...defaultTreeAdapter,
     createElement(tag, namespace, attributes) {
       spend();
+      created++;
       if (attributes.length > ATTRIBUTES) throw new Refused();
       return defaultTreeAdapter.createElement(tag, namespace, attributes);
     },
@@ -74,6 +80,12 @@ function parse(source: string, budget: HtmlBudget): Tree.DocumentFragment {
     scriptingEnabled: false,
     treeAdapter: adapter,
   });
+  const read = parser.onStartTag.bind(parser);
+  parser.onStartTag = (token) => {
+    const before = created;
+    read(token);
+    if (created === before) dropped(writer, token);
+  };
   for (let at = 0; ; at += CHUNK) {
     const last = at + CHUNK >= source.length;
     parser.tokenizer.write(source.slice(at, at + CHUNK), last);
@@ -154,18 +166,46 @@ class Writer {
 
 type Attributes = ReadonlyMap<string, string>;
 
-function attributesOf(element: Tree.Element): Attributes {
+function attributesOf(attributes: readonly Token.Attribute[]): Attributes {
   return new Map(
-    element.attrs.map(({ name, prefix, value }) => [
-      prefix === undefined || prefix === '' || prefix === 'xlink' ? name : `${prefix}:${name}`,
+    attributes.map(({ name, prefix, value }) => [
+      prefix === undefined || prefix === '' ? name : `${prefix}:${name}`,
       value,
     ]),
   );
 }
 
+function dropped(writer: Writer, { tagName, attrs }: Token.TagToken): void {
+  if (EMBEDDED.has(tagName)) writer.count('embedded');
+  for (const { name, value } of attrs) {
+    if (!visible(value)) continue;
+    if (TARGETS.has(name) || UNSHOWN_TARGETS.has(name) || name === 'http-equiv')
+      writer.count('links');
+    else if (LABELS.has(name)) writer.count('labels');
+    else if (name === 'background' || (name === 'src' && tagName === 'img')) writer.count('images');
+  }
+}
+
+function anchorTarget(node: Tree.Element, attributes: Attributes): string | undefined {
+  const tag = node.tagName;
+  const svg = node.namespaceURI === names.NS.SVG;
+  const html = node.namespaceURI === names.NS.HTML;
+  const anchor = (tag === 'a' && (svg || html)) || (tag === 'area' && html);
+  if (!anchor) return undefined;
+  if (attributes.has('href')) return 'href';
+  return svg && attributes.has('xlink:href') ? 'xlink:href' : undefined;
+}
+
+function refreshTarget(attributes: Attributes): string | undefined {
+  if (attributes.get('http-equiv')?.trim().toLowerCase() !== 'refresh') return undefined;
+  const found = REFRESH.exec(attributes.get('content') ?? '');
+  return (found?.[1] ?? found?.[2] ?? found?.[3])?.trim();
+}
+
 interface Open {
   node: Tree.Element;
   link: string | undefined;
+  own: boolean;
   pre: boolean;
   emitted: number;
   items: number;
@@ -189,7 +229,7 @@ function marker(list: Tree.ParentNode | null, open: Open | undefined, attributes
   if (list === null || !('tagName' in list) || list.tagName !== 'ol' || open === undefined)
     return '• ';
   const given = Number(attributes.get('value') ?? Number.NaN);
-  const start = Number(attributesOf(list).get('start') ?? 1);
+  const start = Number(attributesOf(list.attrs).get('start') ?? 1);
   open.items = Number.isInteger(given)
     ? given
     : open.items === 0
@@ -202,36 +242,32 @@ function marker(list: Tree.ParentNode | null, open: Open | undefined, attributes
 
 function enter(writer: Writer, node: Tree.Element, parent: Open | undefined): Open {
   const tag = node.tagName;
-  const attributes = attributesOf(node);
+  const attributes = attributesOf(node.attrs);
   const unseen = UNSEEN.get(tag);
   if (unseen !== undefined) writer.count(unseen);
   if (EMBEDDED.has(tag)) writer.count('embedded');
   const control = tag === 'input' || tag === 'textarea';
-  const anchor = tag === 'a' || tag === 'area';
-  let link = parent?.link;
+  const target = anchorTarget(node, attributes);
+  const animated = attributes.get('attributeName')?.trim().toLowerCase().endsWith('href') === true;
+  const link = target === undefined ? parent?.link : attributes.get(target)!;
   if (SPACED.has(tag)) writer.line(2);
   else if (BLOCKS.has(tag)) writer.line(1);
   for (const [name, value] of attributes) {
-    if (TARGETS.has(name) && tag !== 'link') {
-      if (anchor && name === 'href') link = value;
-      else writer.part({ text: '', link: value });
-    } else if (
+    if ((TARGETS.has(name) && tag !== 'link') || (animated && ANIMATED.has(name))) {
+      if (name !== target) writer.part({ text: '', link: value });
+    } else if (UNSHOWN_TARGETS.has(name) && visible(value)) writer.count('links');
+    else if (
       LABELS.has(name) &&
       visible(value) &&
       !(tag === 'img' && (name === 'alt' || name === 'title')) &&
       !control &&
-      !(name === 'value' && (tag === 'li' || tag === 'option'))
+      !(name === 'value' && tag === 'li')
     )
       writer.count('labels');
     else if (name === 'background' && visible(value)) writer.count('images');
   }
-  if (tag === 'meta') {
-    const target = /url\s*=\s*['"]?([^'"]+)/iu.exec(
-      (attributes.get('content') ?? '').slice(0, 4_000),
-    );
-    if (attributes.has('http-equiv') && target !== null)
-      writer.part({ text: '', link: target[1]!.trim() });
-  }
+  const refresh = tag === 'meta' ? refreshTarget(attributes) : undefined;
+  if (refresh !== undefined && refresh !== '') writer.part({ text: '', link: refresh });
   if (tag === 'br') writer.break();
   else if (tag === 'hr') writer.part({ text: '———' });
   else if (tag === 'img' || tag === 'input') chip(writer, tag, attributes, link);
@@ -244,24 +280,23 @@ function enter(writer: Writer, node: Tree.Element, parent: Open | undefined): Op
   return {
     node,
     link,
+    own: target !== undefined,
     pre: parent?.pre === true || PRE.has(tag),
     emitted: writer.emitted,
     items: 0,
   };
 }
 
-function leave(writer: Writer, { node, link, emitted }: Open): void {
+function leave(writer: Writer, { node, link, own, emitted }: Open): void {
   const tag = node.tagName;
-  const anchor = tag === 'a' || tag === 'area';
-  if (anchor && link !== undefined && (writer.linked.get(link) ?? -1) < emitted)
+  if (own && link !== undefined && (writer.linked.get(link) ?? -1) < emitted)
     writer.part({ text: '', link });
   if (tag === 'li' || SPACED.has(tag)) writer.line(tag === 'li' ? 1 : 2);
   else if (BLOCKS.has(tag)) writer.line(1);
   else if (tag === 'td' || tag === 'th') writer.gap();
 }
 
-function walk(fragment: Tree.DocumentFragment): HtmlText {
-  const writer = new Writer();
+function walk(fragment: Tree.DocumentFragment, writer: Writer): HtmlText {
   const opens: Open[] = [];
   const work: (Tree.ChildNode | Open)[] = fragment.childNodes.toReversed();
   for (let next = work.pop(); next !== undefined; next = work.pop()) {
@@ -284,7 +319,8 @@ function walk(fragment: Tree.DocumentFragment): HtmlText {
 
 export function htmlText(source: string, budget: HtmlBudget): HtmlText | undefined {
   try {
-    return walk(parse(source, budget));
+    const writer = new Writer();
+    return walk(parse(source, budget, writer), writer);
   } catch (error) {
     if (error instanceof Refused) return undefined;
     throw error;

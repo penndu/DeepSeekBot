@@ -21,6 +21,8 @@ const attribute = fc.oneof(
         'href="WORD"',
         "href='WORD'",
         'href=WORD',
+        'xlink:href="WORD"',
+        'xlink:href=WORD',
         'x=">"',
         'HREF="WORD"',
         'title="WORD"',
@@ -60,6 +62,19 @@ const token = fc.oneof(
   },
 );
 
+function opened(element: Element | null, root: Element): string | undefined {
+  for (let at = element; at !== null && at !== root; at = at.parentElement) {
+    const svg = at.namespaceURI === 'http://www.w3.org/2000/svg';
+    const html = at.namespaceURI === 'http://www.w3.org/1999/xhtml';
+    if (!(at.localName === 'a' && (svg || html)) && !(at.localName === 'area' && html)) continue;
+    const plain = at.getAttributeNS(null, 'href');
+    const target =
+      plain ?? (svg ? at.getAttributeNS('http://www.w3.org/1999/xlink', 'href') : null);
+    if (target !== null) return target;
+  }
+  return undefined;
+}
+
 const found = (text: string): string[] => text.match(/w\d+q/gu) ?? [];
 
 it('shows every text node and link target a browser reads, or counts it', () => {
@@ -80,9 +95,17 @@ it('shows every text node and link target a browser reads, or counts it', () => 
           for (const word of found(node.nodeValue ?? '')) expect(shown, source).toContain(word);
         else if (found(node.nodeValue ?? '').length > 0) expect(counted, source).toBeGreaterThan(0);
       }
-      for (const element of root.querySelectorAll('[href],[*|href]')) {
-        const target = element.getAttribute('href') ?? element.getAttribute('xlink:href') ?? '';
-        if (found(target).length > 0) expect(links, source).toContain(target);
+      for (const element of root.querySelectorAll('*'))
+        for (const { name: key, value } of element.attributes)
+          if ((key === 'href' || key === 'xlink:href') && found(value).length > 0)
+            expect(links, source).toContain(value);
+      for (let node = walker.currentNode; node !== null; node = walker.previousNode()!) {
+        if (node.nodeType !== Node.TEXT_NODE || found(node.nodeValue ?? '').length === 0) continue;
+        if (node.parentElement!.closest('iframe,noembed,noframes,script,style,title')) continue;
+        const expected = opened(node.parentElement, root);
+        for (const word of found(node.nodeValue ?? ''))
+          for (const part of read.parts.filter(({ text }) => found(text).includes(word)))
+            expect(part.link, source).toBe(expected);
       }
       for (const element of root.querySelectorAll('img,input'))
         for (const key of ['alt', 'value'])

@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 
 import { parseConnectorActionSummary } from '@botharness/host-protocol/connector-action';
 import { composioActionSummary, googleActionSummary } from '../src/connectors/action-summary.js';
@@ -241,6 +241,7 @@ describe('HTML email text', () => {
       ['https://ev\nil.example', 'https://evil.example', undefined],
       ['https://bank.example@evil.example/', 'https://bank.example@evil.example/', true],
       ['//bank.example@evil.example', '//bank.example@evil.example', true],
+      ['https:////bank.example@evil.example', 'https:////bank.example@evil.example', true],
       ['https://bаnk.example', 'https://bаnk.example', true],
       ['https://a.example/‮fdp', 'https://a.example/�fdp', true],
       ['mailto:ann@example.com', 'mailto:ann@example.com', undefined],
@@ -264,12 +265,54 @@ describe('HTML email text', () => {
     ['noscript', '<noscript><a href="https://evil.example">x</a></noscript>'],
     ['a refresh', '<meta http-equiv="refresh" content="0; URL=\'https://evil.example\'">'],
     ['SVG', '<svg><a xlink:href="https://evil.example"><text>x</text></a></svg>'],
+    ['a short refresh', '<meta http-equiv="Refresh" content="0; https://evil.example">'],
+    [
+      'SVG with both targets',
+      '<svg><a href="https://evil.example" xlink:href="https://good.example">x</a></svg>',
+    ],
+    [
+      'a second SVG target',
+      '<svg><a href="https://good.example" xlink:href="https://evil.example">x</a></svg>',
+    ],
+    ['a MathML link', '<math><a href="https://evil.example">x</a></math>'],
+    [
+      'an SVG set',
+      '<svg><a href="https://good.example"><set attributeName="href" to="https://evil.example"/>x</a></svg>',
+    ],
+    [
+      'an SVG animation',
+      '<svg><a href="https://good.example"><animate attributeName="xlink:href" values="https://evil.example"/>x</a></svg>',
+    ],
     [
       'a link across cells',
       '<a href="https://evil.example"><table><tr><td></a>https://bank.example',
     ],
   ])('keeps the target of %s', (_name, source) => {
     expect(html(source).parts.map(({ link }) => link)).toContain('https://evil.example');
+  });
+
+  it('follows the target a browser opens', () => {
+    const link = (source: string) => html(source).parts.find(({ text }) => text === 'x')?.link;
+    expect(link('<svg><a href="b" xlink:href="a">x</a></svg>')).toBe('b');
+    expect(link('<svg><a xlink:href="a" href="b">x</a></svg>')).toBe('b');
+    expect(link('<svg><a xlink:href="a">x</a></svg>')).toBe('a');
+    expect(link('<a xlink:href="a">x</a>')).toBeUndefined();
+    expect(link('<a href="b" xlink:href="a">x</a>')).toBe('b');
+    expect(link('<math><a href="a">x</a></math>')).toBeUndefined();
+    expect(link('<math><area href="a">x</math>')).toBeUndefined();
+    const refresh = (content: string) =>
+      html(`<meta http-equiv="refresh" content="${content}">`).parts[0]?.link;
+    expect(refresh('0; https://evil.example/?url=https://good.example')).toBe(
+      'https://evil.example/?url=https://good.example',
+    );
+    expect(refresh("3,url = 'b' c")).toBe('b');
+    expect(refresh('5')).toBeUndefined();
+  });
+
+  it('does not call a body that carries something only invisible', () => {
+    const body = html('<frameset><frame src="https://evil.example"></frameset>');
+    expect(body).toEqual({ parts: [], html: true, also: [{ kind: 'embedded', count: 2 }] });
+    expect(html('<p>\u200b</p>')).toMatchObject({ parts: [], blank: true });
   });
 
   it.each([
@@ -319,6 +362,21 @@ describe('HTML email text', () => {
     ['<p aria-label="SECRET">x</p>', 'labels'],
     ['<table summary="SECRET"></table>', 'labels'],
     ['<table background="https://x.example/a.png"></table>', 'images'],
+    ['<body background="https://x.example/SECRET">', 'images'],
+    ['<body title="SECRET">', 'labels'],
+    ['<html title="SECRET">', 'labels'],
+    ['<frame src="https://x.example/SECRET">', 'embedded'],
+    ['<bgsound src="https://x.example/SECRET">', 'embedded'],
+    ['<select><option value="SECRET">x</select>', 'labels'],
+    ['<blockquote cite="https://x.example/SECRET">x</blockquote>', 'links'],
+    ['<a href="x" ping="https://x.example/SECRET">x</a>', 'links'],
+    ['<select><a href="https://x.example/SECRET">x</a></select>', 'links'],
+    ['<select><a xlink:href="https://x.example/SECRET">x</a></select>', 'links'],
+    ['<select><button formaction="https://x.example/SECRET">x</button></select>', 'links'],
+    ['<select><meta http-equiv="refresh" content="0;SECRET"></select>', 'links'],
+    ['<select><img src="https://x.example/SECRET"></select>', 'images'],
+    ['<select><img alt="SECRET"></select>', 'labels'],
+    ['<select><iframe src="https://x.example/SECRET"></iframe></select>', 'embedded'],
   ] as const)('counts what it does not show: %s', (source, kind) => {
     const body = html(`Shown ${source}`);
     expect(body.also).toEqual([{ kind, count: 1 }]);
@@ -363,6 +421,35 @@ describe('the size and time of one call', () => {
       'Hi',
     ]);
     expect(read()?.parts[0]?.text).not.toBe('Hi');
+  });
+
+  it.each([
+    ['one link around many images', `<a href="${'中'.repeat(8_000)}">${'<img>t'.repeat(11_000)}`],
+    ['one blank link', `<a href="${'\t'.repeat(7_999)}x">${'<img>t'.repeat(11_000)}`],
+    ['many links', `<a href="${'中'.repeat(8_000)}">t</a>`.repeat(15)],
+    ['one link around many breaks', `<a href="${'中'.repeat(8_000)}">${'<br>t'.repeat(11_000)}`],
+  ])('reads %s a bounded number of times', (_name, body) => {
+    const replace = vi.spyOn(String.prototype, 'replace');
+    try {
+      html(body);
+      const read = replace.mock.contexts.reduce<number>(
+        (sum, text) => sum + String(text).length,
+        0,
+      );
+      expect(read).toBeLessThan(12 * body.length);
+    } finally {
+      replace.mockRestore();
+    }
+  });
+
+  it('cleans only the parts it can keep', () => {
+    const replace = vi.spyOn(String.prototype, 'replace');
+    try {
+      new MailBudget().body('<img><br>'.repeat(5_000), 'html');
+      expect(replace.mock.calls.length).toBeLessThan(20_000);
+    } finally {
+      replace.mockRestore();
+    }
   });
 
   const bytes = (value: unknown) => Buffer.byteLength(JSON.stringify(value) ?? '');
