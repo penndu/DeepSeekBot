@@ -15,6 +15,8 @@ import type { HostCarrier } from '@botharness/host-protocol/carrier';
 import { createAttachmentStore } from '../src/attachments/store.js';
 import { createServer } from 'node:http';
 import { createChannelLiveHub } from '../src/channels/live.js';
+import { createLive } from '../src/features/channels/plugin.js';
+import { SessionLiveStreams } from '../src/runtime/session-live.js';
 import { createChannelManagement } from '../src/channels/management.js';
 import { createHumanAttentionQuery } from '../src/features/activity/human-attention-query.js';
 import { stampConnectRoute } from '../src/devices/route-context.js';
@@ -54,6 +56,8 @@ export function teamFixture(
     voice?: boolean;
     liveRosterChanges?: boolean;
     workspaceResource?: boolean;
+    hostLive?: boolean;
+    bridge?: Partial<Parameters<typeof createBridgeMethodsForHumans>[0]>;
   } = {},
 ) {
   const root = createTempRoot('team-mode-');
@@ -62,10 +66,12 @@ export function teamFixture(
   const database = attachOperationalModule(db, 'team');
   const attachments = createAttachmentStore({ rootDir: join(root, 'attachments') });
   let publishRosterChanged = () => {};
+  let publishCommitted: ReturnType<typeof createChannelLiveHub>['publishCommitted'] = () => {};
   const channels = createSqliteChannelStore({
     database,
     rootDir: join(root, 'channels'),
     attachments,
+    ...(options.hostLive ? { onCommitted: (commit) => publishCommitted(commit) } : {}),
     ...(options.liveRosterChanges ? { onRecordChanged: () => publishRosterChanged() } : {}),
   });
   let placements: Array<{ sourceEventId: string; channelId: string; messageId: string }> = [];
@@ -80,16 +86,30 @@ export function teamFixture(
     log: diagnostics,
     now: options.now ?? (() => Date.parse('2026-11-14T00:00:00Z')),
   });
-  const live = createChannelLiveHub(
-    channels,
-    undefined,
-    () => placements,
-    undefined,
-    (human) => team.isOwner(human),
-    undefined,
-    (human, id) => team.channelAccess.canRead(human, id, true),
-    (human, id) => team.channelAccess.canKnow(human, id),
-  );
+  const states = createBotStateTracker();
+  const sessionLive = new SessionLiveStreams();
+  const ownership = createTestOwnership();
+  const live = options.hostLive
+    ? createLive({
+        channels,
+        registry,
+        states,
+        contentPurge: { ...purge, redactions: () => placements },
+        operationalDatabase: db,
+        team,
+        onNativeSessionAttention: () => () => {},
+      })
+    : createChannelLiveHub(
+        channels,
+        undefined,
+        () => placements,
+        undefined,
+        (human) => team.isOwner(human),
+        undefined,
+        (human, id) => team.channelAccess.canRead(human, id, true),
+        (human, id) => team.channelAccess.canKnow(human, id),
+      );
+  publishCommitted = (commit) => live.publishCommitted(commit);
   publishRosterChanged = () => live.publishRosterCommitted();
   team.onAccessChanged(() => live.refreshAccess());
   const ctx = new Context();
@@ -163,8 +183,10 @@ export function teamFixture(
     channels,
     attachments,
     team,
-    states: createBotStateTracker(),
-    ownership: createTestOwnership(),
+    states,
+    ownership,
+    ...(options.hostLive ? { sessionLive } : {}),
+    ...options.bridge,
     roster: createTestRosterStore({ database: db }),
     humanAttention: createHumanAttentionQuery(database),
     composerIdentity: (human = owner) =>
@@ -237,6 +259,9 @@ export function teamFixture(
     invalidate,
     diagnostics,
     registry,
+    states,
+    sessionLive,
+    ownership,
     live,
     setPlacements(value: typeof placements) {
       placements = value;

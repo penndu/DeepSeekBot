@@ -1,3 +1,4 @@
+import { PRIVATE_FOLDERS_MIGRATION } from './migrations/private-folders.js';
 import { EXTERNAL_CONTACTS_MIGRATION } from './migrations/external-contacts.js';
 import { HOST_EXTERNAL_ROLES_MIGRATION } from './migrations/external-roles.js';
 import {
@@ -502,4 +503,5 @@ export const BOT_HARNESS_SCHEMA_PLAN = defineSchemaPlan([
   MESSAGING_FOREIGN_KEY_INDEXES_MIGRATION,
   SESSIONS_FOREIGN_KEY_INDEXES_MIGRATION,
   TEAM_FOREIGN_KEY_INDEXES_MIGRATION,
+  PRIVATE_FOLDERS_MIGRATION,
 ]);
