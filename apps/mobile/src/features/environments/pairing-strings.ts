@@ -69,7 +69,7 @@ export const en = {
       'Permanently delete your account and all its Connect links. All devices lose access through those links. This phone removes connections saved through this account; manual and older unassigned entries stay. Files, Bots and chats on your computers remain. This cannot be undone.',
     deleteConfirm: 'Delete account',
     empty:
-      'No Environment on this account yet. On the Host, open Bot settings → Connections → Tobs Connect and sign in.',
+      'No Environment on this account yet. On the Host, open Bot settings → Connections & devices → Tobs Connect and sign in.',
     offline: 'Offline',
     pair: 'Pair',
     drawerTitle: `On your ${productName.en} account`,
@@ -86,10 +86,10 @@ export const en = {
     lan: 'Use the same Wi-Fi',
     tailscale: 'Use Tailscale',
     tailscaleHint: 'Sign in to the same Tailscale account on both devices.',
-    connectPath: ['Bot settings', 'Connections'],
+    connectPath: ['Bot settings', 'Connections & devices'],
     onComputer: 'On the Host',
-    lanPath: ['Bot settings', 'Connections', 'Same Wi-Fi'],
-    tailscalePath: ['Bot settings', 'Connections', 'Tailscale'],
+    lanPath: ['Bot settings', 'Connections & devices', 'Same Wi-Fi'],
+    tailscalePath: ['Bot settings', 'Connections & devices', 'Tailscale'],
     emptyTitle: 'No computer paired yet',
     emptyBody: `Pair this phone with a computer running ${productName.en} to chat with your Bots.`,
     emptyAction: 'Pair a computer',
@@ -102,7 +102,7 @@ export const en = {
     'session-unknown': 'Sign in again on this phone to manage linked computers.',
     'invalid-host-id': 'This computer link is invalid. Refresh the list.',
     'lan-unreachable':
-      'Connect this phone to your computer’s Wi-Fi, allow Local Network access and enable local access in Settings → Connections → Manage on your computer, then retry.',
+      'Connect this phone to your computer’s Wi-Fi, allow Local Network access and enable local access in Settings → Connections & devices → Manage on your computer, then retry.',
     'already-paired': 'This computer is already added.',
     'host-key-required': 'Pair again using a new code from your computer.',
     'lan-permission-denied':
@@ -246,7 +246,7 @@ export const zh: typeof en = {
     deleteMessage:
       '永久删除账号及其全部 Connect 关联，所有设备将无法再通过这些关联访问电脑。此手机会移除归属该账号的连接；手动和未记录归属的旧记录会保留。电脑上的文件、Bot 和聊天不会删除。此操作无法撤销。',
     deleteConfirm: '删除账号',
-    empty: '这个账号还没有关联环境。在 Host 上打开 Bot 设置 → 连接 → Tobs Connect 并登录。',
+    empty: '这个账号还没有关联环境。在 Host 上打开 Bot 设置 → 连接与设备 → Tobs Connect 并登录。',
     offline: '离线',
     pair: '配对',
     drawerTitle: `${productName.zh} 账号里的电脑`,
@@ -263,10 +263,10 @@ export const zh: typeof en = {
     lan: '使用同一 Wi-Fi',
     tailscale: '使用 Tailscale',
     tailscaleHint: '两台设备登录同一个 Tailscale 账号。',
-    connectPath: ['Bot 设置', '连接'],
+    connectPath: ['Bot 设置', '连接与设备'],
     onComputer: '在 Host 上',
-    lanPath: ['Bot 设置', '连接', '同一 Wi-Fi'],
-    tailscalePath: ['Bot 设置', '连接', 'Tailscale'],
+    lanPath: ['Bot 设置', '连接与设备', '同一 Wi-Fi'],
+    tailscalePath: ['Bot 设置', '连接与设备', 'Tailscale'],
     emptyTitle: '还没有配对电脑',
     emptyBody: `把这台手机和运行 ${productName.zh} 的电脑配对，就能和你的 Bot 聊天。`,
     emptyAction: '配对电脑',
@@ -278,7 +278,7 @@ export const zh: typeof en = {
     'session-unknown': '请在手机上重新登录后管理已关联电脑。',
     'invalid-host-id': '这条电脑关联无效，请刷新列表。',
     'lan-unreachable':
-      '请把手机连到电脑所在的 Wi-Fi，允许本地网络访问，并在电脑的「设置 → 连接 → 管理」中开启局域网连接，然后重试。',
+      '请把手机连到电脑所在的 Wi-Fi，允许本地网络访问，并在电脑的「设置 → 连接与设备 → 管理」中开启局域网连接，然后重试。',
     'already-paired': '这台电脑已添加。',
     'host-key-required': '使用电脑上的新二维码重新配对。',
     'lan-permission-denied':

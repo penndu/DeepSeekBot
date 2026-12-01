@@ -1,7 +1,6 @@
 import { createHash, randomUUID } from 'node:crypto';
 
 import type { ChannelMessage } from '../channels/channel.js';
-import type { ChannelStore } from '../channels/store.js';
 import { OWNER_HUMAN_CONTEXT } from '../humans/context.js';
 import {
   approvalSessionExcerpt,
@@ -9,7 +8,7 @@ import {
   type ApprovalReview,
   type ApprovalReviewResult,
 } from './approval-reviewer.js';
-import type { ToolAutoApproval, TrackedCall } from './tool-approval-types.js';
+import type { ApprovalChannels, ToolAutoApproval, TrackedCall } from './tool-approval-types.js';
 
 function canonical(value: unknown): unknown {
   if (Array.isArray(value)) return value.map(canonical);
@@ -45,7 +44,7 @@ export async function reviewToolApproval(
   dependencies: {
     autoApproval: ToolAutoApproval | undefined;
     attention: { warn(message: string): void } | undefined;
-    channels: ChannelStore;
+    channels: Pick<ApprovalChannels, 'appendMessage'>;
     findTrackedCall(sessionId: string, callId: string): TrackedCall | undefined;
   },
 ): Promise<'allowed-once' | undefined> {

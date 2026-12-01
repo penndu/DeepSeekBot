@@ -20,7 +20,7 @@ import { CreateAppForm } from './create-app-form.js';
 import { useMountedResource } from './mounted-resource.js';
 import type { AppSetupDescriptor, ProviderAppSetup } from './provider-app-setup.js';
 import type { ClientStore } from './store.js';
-import { useTeamMember } from './team-state.js';
+import { useTeamMode } from './team-state.js';
 import { sameBotNames, useStoreSlice } from './use-client-store.js';
 
 export type ImAppsNotice = 'settings-unavailable';
@@ -32,7 +32,7 @@ export interface ImAppsList {
 
 export interface ImAppsFace {
   load(): Promise<ImAppsList>;
-  manage(): void;
+  manage?(): void;
   takeNotice(): ImAppsNotice | undefined;
   bind(app: MessagingApp, botSlug: string): Promise<void>;
   unbind(app: MessagingApp): Promise<void>;
@@ -54,7 +54,7 @@ export function createImApps({
     }),
 }: {
   call: BridgeCall;
-  botSettings: Pick<BotSettings, 'open' | 'close'>;
+  botSettings?: Pick<BotSettings, 'open' | 'close'>;
   actions: Pick<BridgeActions, 'messagingIdentity' | 'messagingSnapshot' | 'appSetup'>;
   openConnections?: (() => void) | undefined;
   openDshSettings?: (returned: () => void, unavailable: () => void) => () => void;
@@ -63,19 +63,23 @@ export function createImApps({
   let stop: (() => void) | undefined;
   return {
     load: () => loadMessagingApps(call),
-    manage: () => {
-      stop?.();
-      botSettings.close();
-      stop = openDshSettings(
-        () => {
-          botSettings.open(BOT_SETTINGS_SECTIONS.imApps);
-        },
-        () => {
-          notice = 'settings-unavailable';
-          botSettings.open(BOT_SETTINGS_SECTIONS.imApps);
-        },
-      );
-    },
+    ...(botSettings === undefined
+      ? {}
+      : {
+          manage: () => {
+            stop?.();
+            botSettings.close();
+            stop = openDshSettings(
+              () => {
+                botSettings.open(BOT_SETTINGS_SECTIONS.imApps);
+              },
+              () => {
+                notice = 'settings-unavailable';
+                botSettings.open(BOT_SETTINGS_SECTIONS.imApps);
+              },
+            );
+          },
+        }),
     takeNotice: () => {
       const taken = notice;
       notice = undefined;
@@ -111,7 +115,7 @@ export function createImApps({
       await actions.messagingIdentity(botSlug, setup.binding(botSlug));
       setup.forget(botSlug);
     },
-    ...(openConnections === undefined
+    ...(openConnections === undefined || botSettings === undefined
       ? {}
       : {
           openConnections: () => {
@@ -141,7 +145,7 @@ export function ImAppsSection({
   store: ClientStore;
   call: BridgeCall;
 }): ReactElement {
-  const member = useTeamMember();
+  const member = useTeamMode(call)?.viewer.kind === 'member';
   const bots = useStoreSlice(
     store,
     (state) => state.bots.filter((bot) => !bot.deleted),
@@ -252,7 +256,7 @@ export function ImAppsSection({
                   {t('imApps.create')}
                 </Button>
               ) : null}
-              {member ? null : (
+              {member || imApps.manage === undefined ? null : (
                 <Button variant="outline" size="sm" onClick={imApps.manage}>
                   {t('imApps.manage')}
                 </Button>
@@ -282,7 +286,13 @@ export function ImAppsSection({
         ) : loaded.apps.length === 0 ? (
           <SettingsRow
             title={t('imApps.empty')}
-            description={t(member ? 'imApps.memberEmptyHint' : 'imApps.emptyHint')}
+            description={t(
+              member
+                ? 'imApps.memberEmptyHint'
+                : imApps.manage === undefined
+                  ? 'imApps.remoteEmptyHint'
+                  : 'imApps.emptyHint',
+            )}
             control={
               canCreate ? (
                 <Button
