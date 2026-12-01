@@ -76,6 +76,7 @@ import {
 } from './cli-skills.js';
 import { VOICE_CALL_PATH, type VoiceCallResult } from '../voice/call-contract.js';
 import { isStorageCommand, runStorageCommand, type StorageValues } from './cli-storage.js';
+import { isBotOverrideCommand, runBotOverrideCommand } from './cli-bot-overrides.js';
 import { isHostPreferenceCommand, runHostPreferenceCommand } from './cli-host-preferences.js';
 import { isIdleCompactionCommand, runIdleCompactionCommand } from './cli-idle-compaction.js';
 import { isBotModeCommand, runBotModeCommand } from './cli-bot-modes.js';
@@ -353,6 +354,11 @@ export async function runLiveCli(
     });
   if (isHostPreferenceCommand(command))
     return runHostPreferenceCommand(command, rest, values, async () => {
+      const signal = AbortSignal.timeout(timeoutMs(values.timeout));
+      return (await connectLiveHost(values, io, signal)).rpc;
+    });
+  if (isBotOverrideCommand(command))
+    return runBotOverrideCommand(rest, async () => {
       const signal = AbortSignal.timeout(timeoutMs(values.timeout));
       return (await connectLiveHost(values, io, signal)).rpc;
     });
