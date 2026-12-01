@@ -15,7 +15,7 @@ Use the current [Cloudflare dashboard guide](https://developers.cloudflare.com/c
 ## Configure the fixed address
 
 1. In Cloudflare One, open **Networks → Connectors → Cloudflare Tunnels** (dashboard labels can change). Create a Cloudflared Tunnel. Keep its connector token private.
-2. Open **Bot settings → Connections → Add connection → Connect your phone to this computer → App installed, start connecting → Advanced methods → Fixed Cloudflare Tunnel**. Older versions show **Private connection → Fixed address**.
+2. Open **Bot settings → Connections & devices → Add connection → Connect your phone to this computer → App installed, start connecting → Advanced methods → Fixed Cloudflare Tunnel**. Older versions show **Private connection → Fixed address**.
 3. Enter only the hostname, for example `bot.example.com`, and enter the connector token in the protected field. Save and note Tobs's gateway-only port. The public check may fail until the next step.
 4. In that Tunnel's **Published application routes** (formerly Public Hostname), route the hostname to HTTP service `http://127.0.0.1:PORT`, replacing `PORT` with Tobs's exact port. The connector runs on the Host, so loopback refers to the Host. Never forward the DSH web/admin port.
 5. Wait for Tobs's public check to pass, show the phone pairing code, and complete [route verification](private-connect.md#verify-the-selected-route).

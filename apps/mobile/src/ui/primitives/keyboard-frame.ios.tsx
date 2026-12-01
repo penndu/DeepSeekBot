@@ -1,5 +1,6 @@
 import type { ReactNode } from 'react';
 import { View } from 'react-native';
+import Animated from 'react-native-reanimated';
 import {
   KeyboardAvoidingView,
   KeyboardProvider,
@@ -13,6 +14,7 @@ import {
   nativeChatKeyboard,
   useChatBottom,
 } from './chat-keyboard';
+import { useComposerDrop } from './composer-drop';
 import type { KeyboardChatFrameProps } from './keyboard-frame';
 
 function usePaddedListBottomSafeArea(): number {
@@ -42,17 +44,18 @@ function StickyChatFrame({
   onComposerLayout,
 }: KeyboardChatFrameProps) {
   const bottom = useChatBottom();
+  const lowered = useComposerDrop(bottom.island);
   return (
     <View ref={onMount} style={{ flex: 1, backgroundColor }}>
       {background}
-      <View style={{ flex: 1, marginBottom: bottom.island }}>
+      <View style={{ flex: 1, marginBottom: bottom.island - lowered.settled }}>
         <View style={{ flex: 1 }}>{children}</View>
         <KeyboardStickyView
-          offset={{ closed: 0, opened: chatKeyboardOffset(bottom) }}
+          offset={{ closed: 0, opened: chatKeyboardOffset(bottom) - lowered.settled }}
           onLayout={onComposerLayout}
           style={{ position: 'absolute', left: 0, right: 0, bottom: 0 }}
         >
-          {composer}
+          <Animated.View style={lowered.style}>{composer}</Animated.View>
         </KeyboardStickyView>
       </View>
     </View>
@@ -68,22 +71,23 @@ function PaddedChatFrame({
   onComposerLayout,
 }: KeyboardChatFrameProps) {
   const bottom = useChatBottom();
+  const lowered = useComposerDrop(bottom.island);
   return (
     <View ref={onMount} style={{ flex: 1, backgroundColor }}>
       {background}
       <KeyboardAvoidingView
-        style={{ flex: 1, marginBottom: bottom.island }}
+        style={{ flex: 1, marginBottom: bottom.island - lowered.settled }}
         behavior="padding"
         keyboardVerticalOffset={-composerKeyboardGap(bottom.safe)}
       >
         <View style={{ flex: 1 }}>
           {children}
-          <View
+          <Animated.View
             onLayout={onComposerLayout}
-            style={{ position: 'absolute', left: 0, right: 0, bottom: 0 }}
+            style={[{ position: 'absolute', left: 0, right: 0, bottom: 0 }, lowered.style]}
           >
             {composer}
-          </View>
+          </Animated.View>
         </View>
       </KeyboardAvoidingView>
     </View>

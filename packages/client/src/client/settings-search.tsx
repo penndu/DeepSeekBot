@@ -211,7 +211,6 @@ export const SETTINGS_INDEX: Readonly<Record<string, readonly BotHarnessKey[]>> 
     'connections.methods',
     'connections.lan',
     'privateTunnel.title',
-    'connections.hosts.account',
     'connections.hosts.other',
     'connections.hosts.routes',
     'connections.hosts.preference',

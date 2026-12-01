@@ -11,7 +11,7 @@ import { createSqliteChannelStore } from '../../src/channels/sqlite-store.js';
 import { createChannelStore } from '../../src/channels/store.js';
 import { createBotStateTracker } from '../../src/state/bot-state.js';
 import { attachOperationalModule } from '../../src/database/owner.js';
-import { type BotSourcePolicyStore } from '../../src/runtime/source-policy.js';
+import type { BotSourcePolicyStore } from '../../src/channels/bot-source-policy-store.js';
 import { createTestOwnership } from '../helpers.js';
 
 export const roots: string[] = [];

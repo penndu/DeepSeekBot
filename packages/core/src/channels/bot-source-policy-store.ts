@@ -6,18 +6,8 @@ import {
   type BotSourcePolicy,
   type BotSourcePolicyEditor,
   type BotSourceWake,
-} from '../channels/source-policy.js';
-import { createSqliteSourcePolicyResolver } from '../channels/sqlite-source-policy.js';
-
-export {
-  BOT_SOURCE_DEFAULTS,
-  defaultGroupWakePolicy,
-  type BotSourceClass,
-  type BotSourcePolicy,
-  type BotSourcePolicyActor,
-  type BotSourcePolicyEditor,
-  type BotSourceWake,
-} from '../channels/source-policy.js';
+} from './source-policy.js';
+import { createSqliteSourcePolicyResolver } from './sqlite-source-policy.js';
 
 export interface BotSourcePolicyStore {
   resolveIn(database: DatabaseSync, botSlug: string, sourceClass: BotSourceClass): BotSourcePolicy;

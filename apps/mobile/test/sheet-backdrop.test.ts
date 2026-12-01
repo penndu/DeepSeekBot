@@ -7,7 +7,7 @@ vi.mock('react-native', () => ({
   PlatformColor: (...semantic: string[]) => ({ semantic }),
 }));
 
-const { systemSheetBackdrop } = await import('../src/ui/primitives/sheet-backdrop');
+const { sheetFill, systemSheetBackdrop } = await import('../src/ui/primitives/sheet-backdrop');
 
 it.each([
   ['26', 'transparent'],
@@ -25,4 +25,17 @@ it('never paints a backdrop off iOS', () => {
   platform.OS = 'android';
   platform.Version = 36;
   expect(systemSheetBackdrop()).toBe('transparent');
+});
+
+const theme = { overlay: { fill: '#1f1f22' } } as Parameters<typeof sheetFill>[0];
+
+it.each([
+  ['ios', '18.7.12', '#1f1f22'],
+  ['ios', '26.0', 'transparent'],
+  ['ios', '27.2', 'transparent'],
+  ['android', 36, '#1f1f22'],
+])('gives a sheet on %s %s one fill', (os, version, fill) => {
+  platform.OS = os;
+  platform.Version = version;
+  expect(sheetFill(theme)).toBe(fill);
 });
