@@ -249,9 +249,9 @@ describe('Search in the Chats header', () => {
     expect(rows(view)).toHaveLength(3);
 
     await type(view, 'ＡＤ');
-    expect(rows(view)).toEqual(['Ada, Done, studio']);
+    expect(rows(view)).toEqual(['Ada, Done']);
     await act(async () =>
-      view.querySelector<HTMLButtonElement>('button[aria-label="Ada, Done, studio"]')!.click(),
+      view.querySelector<HTMLButtonElement>('button[aria-label="Ada, Done"]')!.click(),
     );
     expect(channelHistory.visible).toMatchObject({
       name: 'dm/[slug]',
@@ -259,10 +259,10 @@ describe('Search in the Chats header', () => {
     });
 
     await type(view, '小明');
-    expect(rows(view)).toEqual([`小明, ${t.noMessagesYet}, studio`]);
+    expect(rows(view)).toEqual([`小明, ${t.noMessagesYet}`]);
 
     await type(view, 'launch');
-    expect(rows(view)).toEqual([`Launch team, ${t.noMessagesYet}, studio`]);
+    expect(rows(view)).toEqual([`Launch team, ${t.noMessagesYet}`]);
     expect(view.textContent).toContain(t.noMessagesYet);
     await act(async () =>
       [...view.querySelectorAll('button')]
@@ -375,7 +375,7 @@ describe('Search in the Chats header', () => {
     )!;
     await act(async () => field.dispatchEvent(new FocusEvent('focusout', { bubbles: true })));
     expect(field.isConnected).toBe(true);
-    expect(rows(view)).toEqual(['Ada, Done, studio']);
+    expect(rows(view)).toEqual(['Ada, Done']);
     await type(view, '');
     await act(async () => field.dispatchEvent(new FocusEvent('focusout', { bubbles: true })));
     expect(view.querySelector(`textarea[aria-label="${t.searchPlaceholder}"]`)).toBeNull();
@@ -391,7 +391,7 @@ describe('Remote Host section and Pinned presentation', () => {
       view.querySelector('[data-testid="conversation-row-channel:launch-team"]'),
     ).not.toBeNull();
     await type(view, 'a');
-    expect(rows(view)[0]).toBe('Ada, Done, studio');
+    expect(rows(view)[0]).toBe('Ada, Done');
     expect(rows(view)[1]).toContain('Launch team');
     expect(view.querySelector('[data-testid="chat-section-pinned"]')).toBeNull();
   });

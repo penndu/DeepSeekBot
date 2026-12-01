@@ -349,7 +349,7 @@ describe('Search in the Chats header', () => {
     expect(view.textContent).toContain('Ada');
     expect(view.textContent).toContain(t.cloudListUnavailable);
   });
-  it('keeps All quiet and retries an initially unreachable selected Computer', async () => {
+  it('reports and retries an initially unreachable only Computer', async () => {
     const transport = new FakeHost();
     transport.kill();
     const client = createHostClient({
@@ -362,10 +362,6 @@ describe('Search in the Chats header', () => {
     client.start();
     await vi.waitFor(() => expect(client.getSnapshot().connection.status).toBe('unreachable'));
     const view = await home();
-    expect(view.textContent).toContain(t.noOnlineChats);
-    expect(view.textContent).not.toContain(t.hostListLoadFailed);
-    expect(view.querySelector('[data-testid="chat-list-retry"]')).toBeNull();
-    await act(async () => conversationFilter.set(computerEnvironmentKey('h1')));
     expect(view.textContent).toContain(t.hostListLoadFailed);
     expect(view.textContent).not.toContain(t.hostListUnavailable);
     expect(view.textContent).not.toContain(t.cloudChannels.empty);
@@ -826,11 +822,13 @@ describe('Search in the Chats header', () => {
     },
   );
 
-  it('falls back to All when its selected Host is no longer available', async () => {
+  it('falls back to the only Computer when its selected Host is no longer available', async () => {
     const view = await home();
     await act(async () => conversationFilter.set(computerEnvironmentKey('removed-host')));
     expect(conversationFilter.getSnapshot()).toBe('all');
-    expect(view.querySelector('[data-testid="chats-environment-name"]')?.textContent).toBe(t.chats);
+    expect(view.querySelector('[data-testid="chats-environment-name"]')?.textContent).toBe(
+      'studio',
+    );
     expect(rows(view)).toHaveLength(3);
   });
   it('keeps the Tob conversation and removes the header shortcut', async () => {
@@ -925,8 +923,10 @@ describe('Selected current Host accent', () => {
       try {
         Platform.OS = 'android';
         hostState.color = 'orange';
+        const tinted = resolveTheme(scheme, { accent: HOST_COLORS.orange[scheme] }, 'android').color
+          .accent;
         await act(async () => render());
-        expect(host.textContent).toBe(resolveTheme(scheme, {}, 'android').color.accent);
+        expect(host.textContent).toBe(tinted);
         await act(async () => conversationFilter.set(computerEnvironmentKey('h1')));
         expect(host.textContent).toBe(
           resolveTheme(scheme, { accent: HOST_COLORS.orange[scheme] }, 'android').color.accent,
@@ -939,7 +939,7 @@ describe('Selected current Host accent', () => {
         );
         await act(async () => render());
         await act(async () => conversationFilter.set('all'));
-        expect(host.textContent).toBe(resolveTheme(scheme, {}, 'android').color.accent);
+        expect(host.textContent).toBe(tinted);
         await act(async () => conversationFilter.set(computerEnvironmentKey('other-host')));
         expect(host.textContent).toBe(resolveTheme(scheme, {}, 'android').color.accent);
         await act(async () => conversationFilter.set(cloudEnvironmentKey('cloud', 'team')));

@@ -29,6 +29,7 @@ vi.mock('../src/ui/interface-preferences', async (original) => ({
   ...(await original<typeof import('../src/ui/interface-preferences')>()),
   useSessionsTab: () => true,
 }));
+vi.mock('../src/cloud/native', () => ({ useCloudSnapshot: () => ({ rows: [] }) }));
 vi.mock('../src/host/native-conversation-filter', () => ({
   useConversationFilter: () => [fixture.scope, () => {}],
 }));
@@ -60,7 +61,10 @@ vi.mock('../src/host/host-session', () => {
     },
   });
   return {
-    useHostSession: () => host('studio', 'Studio'),
+    useHostSession: () => ({
+      ...host('studio', 'Studio'),
+      hosts: [{ hostId: 'studio' }, { hostId: 'laptop' }],
+    }),
     useHostSessions: () => [host('studio', 'Studio'), host('laptop', 'Laptop')],
     useHostSnapshot: () => ({ connection: { status: 'connected' } }),
   };

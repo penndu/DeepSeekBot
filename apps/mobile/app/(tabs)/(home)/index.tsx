@@ -40,7 +40,7 @@ import {
   type Conversation,
 } from '../../../src/ui/chat/conversations';
 import { CloudConversationRow } from '../../../src/ui/chat/cloud-conversation-row';
-import { useConversationFilter } from '../../../src/host/native-conversation-filter';
+import { useEnvironmentScope } from '../../../src/host/environment-scope';
 import { StatusChip } from '../../../src/ui/primitives/status-chip';
 import { HostCompatibilityChips } from '../../../src/ui/host-compatibility-chip';
 import { searchAppBar, space } from '../../../src/ui/design/tokens';
@@ -154,7 +154,7 @@ const HomeContent = memo(function HomeContent({
   const look = useHostLook(saved?.hostId);
   const cloud = useCloudSnapshot();
   const directory = useCloudConversations();
-  const [filter, setFilter] = useConversationFilter();
+  const [filter, setFilter] = useEnvironmentScope();
   const create = useChatsCreate(filter);
   const [refreshing, setRefreshing] = useState(false);
   const [opening, setOpening] = useState<string>();

@@ -14,7 +14,7 @@ import { useMounted } from '../../ui/mounted';
 import { shownHostName } from '@botharness/host-client/ui/design/host-look';
 import { computerEnvironmentKey } from '../../host/conversation-environments';
 import { useHostSession, useHostSessions, useHostSnapshot } from '../../host/host-session';
-import { useConversationFilter } from '../../host/native-conversation-filter';
+import { useEnvironmentScope } from '../../host/environment-scope';
 import { useHostLook } from '../../host/native-host-look';
 import { Composer } from '../../ui/chat/composer';
 import {
@@ -64,7 +64,7 @@ export function NewSessionScreen({ stacked = false }: { stacked?: boolean }) {
   const insets = useSafeAreaInsets();
   const { saved } = useHostSession();
   const connected = useHostSessions();
-  const [scope] = useConversationFilter();
+  const [scope] = useEnvironmentScope();
   const computers = connected
     .filter(
       (host) =>
