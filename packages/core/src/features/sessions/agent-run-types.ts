@@ -27,7 +27,7 @@ import type { DatabaseSync } from 'node:sqlite';
 import { type PersonaBotRecord } from '../../bots/persona-bot.js';
 import type { RoutingTarget } from '../../models/routing-groups.js';
 import { type ChannelAttachmentRef } from '../../attachments/ref.js';
-import { type BotSourcePolicy } from '../../runtime/source-policy.js';
+import type { BotSourcePolicy } from '../../channels/source-policy.js';
 import type {
   BotSchedule,
   BotScheduleChange,

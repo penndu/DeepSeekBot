@@ -116,7 +116,7 @@ export function HumanNameSettings({
     <SettingsRow
       rootRef={mount}
       title={<label htmlFor="bh-human-default-name">{t('humanName.title')}</label>}
-      description={t('humanName.description')}
+      info={{ label: t('humanName.title'), text: t('humanName.description') }}
       data={{ 'data-human-name-setting': '' }}
       control={
         <>

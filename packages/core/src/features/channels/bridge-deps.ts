@@ -8,7 +8,7 @@ import type { ContentPurge } from '../../purge/contracts.js';
 import type { RosterStore } from '../../roster/store.js';
 import type { BotRuntime } from '../../runtime/bot-runtime.js';
 import type { HumanAttentionQuery } from '../../runtime/human-attention.js';
-import type { BotSourcePolicyStore } from '../../runtime/source-policy.js';
+import type { BotSourcePolicyStore } from '../../channels/bot-source-policy-store.js';
 import type { SkillCatalog } from '../../skills/catalog.js';
 import type { TeamService } from '../../team/service.js';
 import type { CallTextHarvest, CallTextInput } from '../../voice/call-text.js';

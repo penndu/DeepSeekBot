@@ -103,6 +103,10 @@ export function BotContactsTab({
           <SettingsSection
             title={t('team.externalContacts.title')}
             description={t('team.externalContacts.reach.summary')}
+            info={{
+              label: t('team.externalContacts.title'),
+              text: t('team.externalContacts.reach.info'),
+            }}
           >
             {rows.map(({ contact, bot }) => (
               <Fragment key={contact.id}>

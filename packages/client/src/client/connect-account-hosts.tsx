@@ -80,7 +80,7 @@ export function ConnectAccountHosts({
   reloadSnapshot: () => Promise<unknown>;
   allowCurrentSignOut?: boolean;
   onHostsChanged?: (hosts: ConnectedHost[]) => void;
-  details?: (host: ConnectedHost) => ReactNode;
+  details?: ((host: ConnectedHost) => ReactNode) | undefined;
   refreshOn?: string | undefined;
 }): ReactElement | null {
   const [hosts, setHosts] = useState<ConnectedHost[]>();

@@ -4,6 +4,7 @@ import { createRoot } from 'react-dom/client';
 import { describe, expect, it, vi } from 'vitest';
 
 import type { BridgeActions } from '../src/client/actions.js';
+import { BridgeCallError } from '../src/client/bridge.js';
 import { zhTranslate } from '../src/client/locale.js';
 import { WorkspaceGrantsEntry } from '../src/client/workspace-grants-entry.js';
 
@@ -92,6 +93,71 @@ describe('Workspace Grant sidebar', () => {
             'button[aria-label="' + zhTranslate('approval.revokeRule') + ': qa_marker"]',
           )?.disabled,
         ).toBe(true);
+      } finally {
+        await act(async () => root.unmount());
+        container.remove();
+      }
+    },
+  );
+
+  it.each([true, false])(
+    'warns about an override and explains a refused grant, composer %s',
+    async (composerOnly) => {
+      Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
+      const container = document.createElement('div');
+      document.body.append(container);
+      const root = createRoot(container);
+      const grant = {
+        id: 'g1',
+        botSlug: 'ada',
+        workspaceId: 'w1',
+        workspacePath: '/srv/finance',
+        workspaceTitle: 'finance',
+        createdAt: '2026-12-01',
+        path: '/srv/finance',
+        title: 'finance',
+        overridesPrivateFolder: true,
+      };
+      const actions = {
+        listWorkspaceGrants: vi.fn(async () => [
+          grant,
+          { ...grant, id: 'g2', workspacePath: '/srv/open', overridesPrivateFolder: undefined },
+        ]),
+        listWorkspaceOptions: vi.fn(async () => []),
+        memoryDirectory: vi.fn(async () => undefined),
+        listToolApprovalRules: vi.fn(async () => []),
+        assignmentAccess: vi.fn(async () => ({ mode: 'workspace-write' })),
+        setWorkspaceGrantWrite: vi.fn(async () => {
+          throw new BridgeCallError('private-folder-owner-required', 'Host English text');
+        }),
+      } as unknown as BridgeActions;
+      try {
+        await act(async () =>
+          root.render(
+            createElement(WorkspaceGrantsEntry, {
+              scope: 'personabot',
+              botSlug: 'ada',
+              botName: 'Ada Bot',
+              channelId: 'dm-ada',
+              actions,
+              t: zhTranslate,
+              composerOnly,
+            }),
+          ),
+        );
+        expect(container.textContent).toContain('这会让 Ada Bot 打开你的私有文件夹 /srv/finance。');
+        expect(container.textContent).not.toContain('私有文件夹 /srv/open');
+        await act(async () =>
+          container
+            .querySelector<HTMLButtonElement>(
+              `[role="switch"][aria-label="${zhTranslate('grant.orchestratorWrite')}: finance"]`,
+            )!
+            .click(),
+        );
+        expect(container.querySelector('[role="alert"]')?.textContent).toBe(
+          '这是 Owner 的私有文件夹，只有 Owner 能授权。',
+        );
+        expect(container.textContent).not.toContain('Host English text');
       } finally {
         await act(async () => root.unmount());
         container.remove();
