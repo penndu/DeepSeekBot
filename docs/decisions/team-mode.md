@@ -129,7 +129,7 @@ Enforced by: [human-avatar.test.ts](../../packages/core/test/human-avatar.test.t
 
 ## 3. The Owner controls unisolated member Subscription Engines
 
-Subscription Engine processes run with the Host account's rights. On an enforced Host, a member Bot may start or continue using an engine only when the Owner enables the Host-wide switch and the Bot owner's Role grants that engine account. The switch defaults to off. A Linux probe failure or unknown result also requires the switch. Other platforms and Linux Hosts with a confirmed missing tool keep trial behavior.
+Subscription Engine processes run with the Host account's rights. On an enforced Host, a member Bot may start or continue using an engine only when the Owner enables the Host-wide switch and the Bot owner's Role grants that engine account. The switch defaults to off. A Linux probe failure or unknown result also requires the switch. Other platforms and Linux Hosts with a confirmed missing tool keep trial behavior. A Bot the Host can't identify is treated as a member's Bot. The policy follows the Bot's owner: a public Bot of the Host Owner stays the Owner's Bot when members use it, so the policy does not cover it.
 
 The Host checks the current Bot owner and policy before process startup and before each turn on a kept process. Disabling the switch or transferring a Bot to a member closes blocked engine processes. The Host keeps the engine choice and native session ID. A subsequent start can resume the engine when the policy allows it again.
 
