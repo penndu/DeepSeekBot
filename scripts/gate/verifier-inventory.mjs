@@ -113,7 +113,11 @@ export function inventoryProblems({ trace, inventory, tracked, traced = [] }) {
   return problems.sort();
 }
 
-const CALL_PATTERN = /\b(\w+)\((?:AT_FDCWD(?:<[^>]*>)?, )?"([^"]*)".*= (-1 ENOENT|\d+)/;
+const CALL_PATTERN =
+  /^(?:\d+\s+)?(\w+)\((?:(AT_FDCWD|-?\d+)(?:<([^>]*)>)?, )?"((?:[^"\\]|\\.)*)".*= (-1 ENOENT|\d+)/;
+const CHILD_PATTERN = /^(?:\d+\s+)?(?:clone3?|v?fork)\((.*)\)\s+= (\d+)/;
+const FCHDIR_PATTERN = /^(?:\d+\s+)?fchdir\(\d+(?:<([^>]*)>)?\)\s+= 0/;
+const PATHS_FROM_WORKING_DIRECTORY = new Set(['inotify_add_watch']);
 const CONFIG_DATA = /\.(?:json[c5]?|ya?ml|toml|ini|txt)$/;
 const CHECKED_DATA = [
   /^(?:packages|apps)\/.*\.json$/,
@@ -127,11 +131,15 @@ const IMPORT_PROBE = /\.[cm]?[jt]sx?\.(json|node)$|\.d\.[cm]?ts$/;
 const CONFIG_LIKE = /^\.|\.config\./;
 const HARMLESS_LOOKUPS = new Set(['package.json', '.mailmap']);
 
+function pidOf(line) {
+  return /^\d+/.exec(line)?.[0] ?? '';
+}
+
 function joinSplitCalls(strace) {
   const started = new Map();
   const lines = [];
   for (const line of strace.split('\n')) {
-    const pid = /^\d+/.exec(line)?.[0] ?? '';
+    const pid = pidOf(line);
     const resumed = /<\.\.\. \w+ resumed>(.*)$/.exec(line);
     if (line.endsWith('<unfinished ...>'))
       started.set(pid, line.slice(0, -'<unfinished ...>'.length));
@@ -143,6 +151,44 @@ function joinSplitCalls(strace) {
   return lines;
 }
 
+function childProcesses(lines) {
+  const parents = new Map();
+  for (const line of lines) {
+    const child = CHILD_PATTERN.exec(line);
+    if (!child) continue;
+    const [, args, pid] = child;
+    const parent = { pid: pidOf(line), shared: args.includes('CLONE_FS') };
+    parents.set(pid, parents.has(pid) ? undefined : parent);
+  }
+  return parents;
+}
+
+function trackDirectories(lines, root) {
+  const parents = childProcesses(lines);
+  const first = pidOf(lines.find((line) => CALL_PATTERN.test(line)) ?? '');
+  const directories = new Map([[first, { path: root }]]);
+  const directory = (pid) => {
+    if (!directories.has(pid)) {
+      const parent = parents.get(pid);
+      const inherited = parent ? directory(parent.pid) : { path: undefined };
+      directories.set(pid, parent?.shared ? inherited : { ...inherited });
+    }
+    return directories.get(pid);
+  };
+  return {
+    resolvePath(line, [, syscall, dirfd, annotated, target]) {
+      if (target.startsWith('/')) return posix.normalize(target);
+      const fromDescriptor =
+        dirfd && dirfd !== 'AT_FDCWD' && !PATHS_FROM_WORKING_DIRECTORY.has(syscall);
+      const base = fromDescriptor ? annotated : directory(pidOf(line)).path;
+      return base?.startsWith('/') ? posix.join(base, target) : undefined;
+    },
+    move(line, path) {
+      directory(pidOf(line)).path = path;
+    },
+  };
+}
+
 export function lookupProblems({ strace, root, tracked, inventory }) {
   const listed = [...inventory.inputs, ...inventory.records].map((path) => posix.basename(path));
   const known = new Set([...HARMLESS_LOOKUPS, ...listed]);
@@ -151,13 +197,26 @@ export function lookupProblems({ strace, root, tracked, inventory }) {
   const formatsEveryFile = /execve\([^\n]*oxfmt[^\n]*--check/.test(strace);
   if (formatsEveryFile && OTHER_CHECK.test(strace))
     return ['one log holds format:check and another check; record each check in its own log'];
-  for (const line of joinSplitCalls(strace)) {
+  const lines = joinSplitCalls(strace);
+  const { resolvePath, move } = trackDirectories(lines, root);
+  for (const line of lines) {
+    const moved = FCHDIR_PATTERN.exec(line);
+    if (moved) move(line, moved[1]);
     const call = CALL_PATTERN.exec(line);
     if (!call) continue;
-    const [, syscall, target, result] = call;
-    const path = target.startsWith(`${root}/`) ? target.slice(root.length + 1) : target;
+    const [, syscall, , , target, result] = call;
+    if (target === '') continue;
+    const absolute = resolvePath(line, call);
+    if (syscall === 'chdir' && result === '0') move(line, absolute);
+    if (GIT_REVISION_PATH.test(target)) continue;
+    if (!absolute) {
+      problems.add(`looked up from an unknown directory: ${syscall} ${target}`);
+      continue;
+    }
+    if (!absolute.startsWith(`${root}/`)) continue;
+    const path = absolute.slice(root.length + 1);
     const name = posix.basename(path);
-    if (path.startsWith('/') || GIT_REVISION_PATH.test(path) || path.startsWith('.git/')) continue;
+    if (path === '.git' || path.startsWith('.git/')) continue;
     if (path.split('/').includes('node_modules') || IMPORT_PROBE.test(name)) continue;
     if (result !== '-1 ENOENT') {
       if (!syscall.startsWith('open') || !tracked.has(path) || formatsEveryFile) continue;
