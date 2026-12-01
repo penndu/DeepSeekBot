@@ -9,6 +9,7 @@ export class ConnectorError extends Error {
   constructor(
     readonly code: ConnectorErrorCode,
     message: string,
+    readonly status?: number,
   ) {
     super(message);
   }

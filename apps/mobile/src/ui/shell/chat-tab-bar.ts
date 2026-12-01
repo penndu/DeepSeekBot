@@ -3,7 +3,7 @@ export type NavState = {
   routes: readonly { key?: string | undefined; name: string; state?: NavState | undefined }[];
 };
 
-const chatRoutes = new Set(['dm/[slug]', 'channel/[id]', 'session/[id]']);
+const chatRoutes = new Set(['dm/[slug]', 'channel/[id]', 'session/[id]', 'activity/session/[id]']);
 
 export function pushedOverRoot(state: NavState, key: string): boolean {
   return state.routes[0]?.key !== key;

@@ -8,18 +8,18 @@ import {
   font,
   foregroundStyle,
   frame,
-  glassEffect,
   tint,
 } from '@expo/ui/swift-ui/modifiers';
-import { Platform } from 'react-native';
 import { useDesignTheme } from '../../ui/design/theme';
 import { useStrings } from '../../ui/strings';
 import type { SessionOptionsMenuProps } from './session-options-menu';
+import { systemGlass } from '../../ui/surface/system-surface';
+import { glassShape } from '../../ui/surface/glass-modifiers.ios';
 
 export function SessionOptionsMenu({ active, groups }: SessionOptionsMenuProps) {
   const t = useStrings().hostSessions;
   const theme = useDesignTheme();
-  const glass = Number.parseInt(String(Platform.Version), 10) >= 26;
+  const glass = systemGlass();
   return (
     <Host key={theme.scheme} colorScheme={theme.scheme} matchContents>
       <Menu
@@ -37,9 +37,7 @@ export function SessionOptionsMenu({ active, groups }: SessionOptionsMenuProps) 
         modifiers={[
           buttonStyle('plain'),
           tint(theme.color.fg),
-          ...(glass
-            ? [glassEffect({ glass: { variant: 'regular', interactive: true }, shape: 'circle' })]
-            : []),
+          ...glassShape(glass, { shape: 'circle', interactive: true }),
           accessibilityLabel(t.options),
           accessibilityAddTraits(active ? ['isSelected'] : []),
           accessibilityIdentifier('session-drawer-options'),

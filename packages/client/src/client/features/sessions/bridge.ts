@@ -96,6 +96,7 @@ export function parseOwnedSessionSummaries(value: unknown): OwnedSessionSummary[
     const executionWait = record['assignmentExecutionWait'];
     const engine = parseSessionEngine(record['engine']);
     const currentTarget = record['currentTarget'];
+    const linkModel = record['linkModel'];
     return [
       {
         sessionId,
@@ -147,6 +148,7 @@ export function parseOwnedSessionSummaries(value: unknown): OwnedSessionSummary[
           : {}),
         ...(engine === undefined ? {} : { engine }),
         ...(isTurnTarget(currentTarget) ? { currentTarget } : {}),
+        ...(isTurnTarget(linkModel) ? { linkModel } : {}),
         ...(typeof record['agentPreset'] === 'string' && record['agentPreset'].length > 0
           ? { agentPreset: record['agentPreset'] }
           : {}),

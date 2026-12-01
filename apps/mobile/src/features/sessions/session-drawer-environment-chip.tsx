@@ -7,11 +7,12 @@ import { accessibilityTextSize } from '../../ui/design/large-text-fallback';
 import { clampScaledIconSize } from '../../ui/design/scaled-icon-size';
 import { pressTint, useDesignTheme } from '../../ui/design/theme';
 import { space } from '../../ui/design/tokens';
-import { DrawerMaterial, useLiquidGlass } from '../../ui/primitives/drawer-material';
+import { DrawerMaterial } from '../../ui/primitives/drawer-material';
 import { Text } from '../../ui/primitives/text';
 import { HostGlyph } from '../../ui/shell/host-tile';
 import { ChatsIcon, ChevronDownIcon } from '../../ui/shell/icons';
 import { useStrings } from '../../ui/strings';
+import { useLiquidGlass } from '../../ui/surface/liquid-glass';
 
 export function SessionDrawerEnvironmentChip({
   title,

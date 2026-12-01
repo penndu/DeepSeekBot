@@ -16,6 +16,7 @@ import { PullToComposeHint } from './pull-to-compose-hint';
 import { HumanAvatarClientContext } from '../../host/human-profile';
 import { SpeakerAnchor } from './speaker-anchor';
 import { SPEAKER_VIEWPORT } from './speaker-span';
+import { RevealScope } from './reveal-scope';
 import { SpeakerStageContext } from './speaker-row';
 import { SendFlightsContext } from './send-fly';
 import { space } from '../design/tokens';
@@ -120,7 +121,7 @@ export function renderConversationTimeline({
     renderItem,
   } = rowRendering;
   const { missing, profileTravel, canSwipeProfile, swipeProfile } = profile;
-  return (
+  const layout = (
     <SwipeOpen
       testID="chat-profile-swipe"
       enabled={!android && paging === undefined && canSwipeProfile}
@@ -305,5 +306,14 @@ export function renderConversationTimeline({
         </Animated.View>
       </Animated.View>
     </SwipeOpen>
+  );
+  return (
+    <RevealScope
+      top={headerOverlap + headerPadding + space.x3}
+      inverted={android}
+      reveal={latest.reveal}
+    >
+      {layout}
+    </RevealScope>
   );
 }

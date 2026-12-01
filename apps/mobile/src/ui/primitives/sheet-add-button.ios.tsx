@@ -4,7 +4,6 @@ import {
   accessibilityIdentifier,
   accessibilityLabel,
   buttonBorderShape,
-  buttonStyle,
   foregroundStyle,
   frame,
   tint,
@@ -12,15 +11,16 @@ import {
 import { hostTheme } from '../design/material-tokens';
 import { useDesignTheme } from '../design/theme';
 import { controlCase } from '../platform-copy';
-import { useLiquidGlass } from './drawer-material';
 import { MENU_SYMBOL } from './menu-symbols';
 import type { SheetAddButtonProps } from './sheet-add-button';
+import { useLiquidGlass } from '../surface/liquid-glass';
+import { glassButton } from '../surface/glass-modifiers.ios';
 
 export function SheetAddButton({ label, actions, testID }: SheetAddButtonProps) {
   const theme = useDesignTheme();
   const glass = useLiquidGlass();
   const modifiers = [
-    buttonStyle(glass ? 'glassProminent' : 'borderedProminent'),
+    glassButton(glass, 'prominent'),
     buttonBorderShape('circle'),
     tint(theme.color.accent),
     accessibilityLabel(label),

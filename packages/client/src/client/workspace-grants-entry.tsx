@@ -24,7 +24,7 @@ import { publishWorkspaceGrantChange } from './workspace-grant-events.js';
 import { FolderBrowser } from './folder-browser.js';
 
 export { WORKSPACE_GRANTS_CHANGED } from './workspace-grant-events.js';
-import { approvalRuleLabel, approvalRulePath } from './workspace-approval-rule-labels.js';
+import * as ruleLabels from './workspace-approval-rule-labels.js';
 import { renderWorkspaceGrantFolders } from './workspace-grant-folders.js';
 import {
   folderBrowseError,
@@ -325,7 +325,7 @@ export function WorkspaceGrantsEntry({
                   <span className="bh-workspace-folder-toggle">
                     <Tag>{t('approval.ruleFromCard')}</Tag>
                     {' · '}
-                    {approvalRuleLabel(rule, t)}
+                    {ruleLabels.approvalRuleLabel(rule, t)}
                     {' · '}
                     {rule.role === 'assignment'
                       ? t('approval.assignment')
@@ -336,7 +336,9 @@ export function WorkspaceGrantsEntry({
                   <button
                     type="button"
                     className="bh-workspace-folder-remove"
-                    aria-label={t('approval.revokeRule') + ': ' + rule.toolName}
+                    aria-label={
+                      t('approval.revokeRule') + ': ' + ruleLabels.approvalRuleSubject(rule, t)
+                    }
                     disabled={busy !== undefined || rule.revokedAt !== undefined}
                     onClick={() =>
                       mutate(rule.id, () => actions.revokeToolApprovalRule(botSlug, rule.id))
@@ -345,11 +347,15 @@ export function WorkspaceGrantsEntry({
                     <Icon name="x" />
                   </button>
                 </div>
-                <div className="bh-note">{t('approval.cwd', { path: approvalRulePath(rule) })}</div>
+                <div className="bh-note">
+                  {t('approval.cwd', { path: ruleLabels.approvalRulePath(rule) })}
+                </div>
                 <details className="bh-workspace-folder-secondary">
                   <FolderSectionSummary>{t('approval.ruleDetails')}</FolderSectionSummary>
-                  <div className="bh-note">{t('approval.ruleScope')}</div>
-                  <pre className="bh-tool-approval-input">{rule.scopeKey}</pre>
+                  <div className="bh-note">{ruleLabels.approvalRuleScope(rule, t)}</div>
+                  {rule.connector ? null : (
+                    <pre className="bh-tool-approval-input">{rule.scopeKey}</pre>
+                  )}
                   {rule.externalCreator ? (
                     <div className="bh-note">
                       {t('approval.externalCreator', {
@@ -357,7 +363,7 @@ export function WorkspaceGrantsEntry({
                       })}
                     </div>
                   ) : null}
-                  {rule.kind !== 'all-opaque' && rule.kind !== 'tool' ? (
+                  {ruleLabels.showsApprovalRuleInput(rule) ? (
                     <pre className="bh-tool-approval-input">{rule.input}</pre>
                   ) : null}
                 </details>

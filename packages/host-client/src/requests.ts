@@ -5,6 +5,12 @@ import {
   type ConnectorActionSummary,
 } from '@botharness/host-protocol/connector-action';
 import {
+  parseConnectorRuleOff,
+  parseConnectorRuleOffer,
+  type ConnectorRuleOff,
+  type ConnectorRuleOffer,
+} from '@botharness/host-protocol/connector-rule';
+import {
   answerUserQuestion,
   decideToolApproval,
   readToolApprovalStatus,
@@ -70,6 +76,8 @@ export interface ApprovalRequest extends RequestRef {
   connectorRequest?: ConnectorRequestView;
   connectorRequestOrigin?: ConnectorRequestOrigin;
   connectorAction?: ConnectorActionSummary;
+  connectorRule?: ConnectorRuleOffer;
+  connectorRuleOff?: ConnectorRuleOff;
 }
 
 export type ApprovalContent = Pick<
@@ -83,6 +91,8 @@ export type ApprovalContent = Pick<
   | 'connectorRequest'
   | 'connectorRequestOrigin'
   | 'connectorAction'
+  | 'connectorRule'
+  | 'connectorRuleOff'
 >;
 
 export function approvalContent(value: unknown): ApprovalContent | undefined {
@@ -105,16 +115,27 @@ export function approvalContent(value: unknown): ApprovalContent | undefined {
       : undefined;
   const connectorAction =
     'connectorAction' in value ? parseConnectorActionSummary(value.connectorAction) : undefined;
+  const connectorRule =
+    connectorAction !== undefined && 'connectorRule' in value
+      ? parseConnectorRuleOffer(value.connectorRule)
+      : undefined;
+  const connectorRuleOff =
+    connectorAction !== undefined && connectorRule === undefined && 'connectorRuleOff' in value
+      ? parseConnectorRuleOff(value.connectorRuleOff)
+      : undefined;
   return {
     ...(connectorRequest === undefined ? {} : { connectorRequest }),
     ...(connectorRequestOrigin === undefined ? {} : { connectorRequestOrigin }),
     ...(connectorAction === undefined ? {} : { connectorAction }),
+    ...(connectorRule === undefined ? {} : { connectorRule }),
+    ...(connectorRuleOff === undefined ? {} : { connectorRuleOff }),
     toolName: value.toolName,
     ...(effects === undefined ? {} : { effects }),
     role: value.role,
     cwd: value.cwd,
     input: value.input,
-    allowAlways: 'allowAlways' in value && value.allowAlways === true,
+    allowAlways:
+      ('allowAlways' in value && value.allowAlways === true) || connectorRule !== undefined,
   };
 }
 
@@ -184,6 +205,8 @@ export async function loadApproval(client: HostCall, ref: RequestRef): Promise<A
       ? {}
       : { connectorRequestOrigin: card.connectorRequestOrigin }),
     ...(card.connectorAction === undefined ? {} : { connectorAction: card.connectorAction }),
+    ...(card.connectorRule === undefined ? {} : { connectorRule: card.connectorRule }),
+    ...(card.connectorRuleOff === undefined ? {} : { connectorRuleOff: card.connectorRuleOff }),
     ...(approval?.masked === false && approval.canDecide === false ? { canDecide: false } : {}),
     status:
       decision !== undefined

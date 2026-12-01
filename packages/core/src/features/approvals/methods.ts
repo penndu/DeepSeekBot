@@ -659,7 +659,11 @@ export function createApprovalsBridgeMethods(
       }
       if (source['rule'] !== undefined)
         return invalidInput('rule requires the allowed-always-prefix outcome');
-      if (outcome === 'allowed-always-tool' && request.allowAlways !== true)
+      if (
+        outcome === 'allowed-always-tool' &&
+        request.allowAlways !== true &&
+        request.connectorRule === undefined
+      )
         return invalidInput('Always allow is unavailable for this request');
       if (outcome === 'allowed-always-kind' && request.toolName !== 'secret_cli')
         return invalidInput('allowed-always-kind applies only to a secret_cli approval');

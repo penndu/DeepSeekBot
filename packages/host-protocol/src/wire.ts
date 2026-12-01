@@ -719,6 +719,8 @@ export interface ToolApprovalRequestCard {
   connectorRequest?: unknown;
   connectorRequestOrigin?: ConnectorRequestOrigin;
   connectorAction?: unknown;
+  connectorRule?: unknown;
+  connectorRuleOff?: unknown;
 }
 
 export type ToolApprovalOutcome =
@@ -903,6 +905,7 @@ export interface WireApprovalRule {
   revokedAt?: string;
   externalCreator?: WireApprovalActor;
   autoApprovedCount?: number;
+  connector?: import('./connector-rule.js').ConnectorRuleName;
 }
 
 export type WireApprovalCard = {

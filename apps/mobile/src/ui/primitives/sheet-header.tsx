@@ -5,8 +5,8 @@ import { Platform, View } from 'react-native';
 import { useDesignTheme } from '../design/theme';
 import { space } from '../design/tokens';
 import { DrawerHeader, type DrawerHeaderProps } from './drawer-header';
-import { sheetFill } from './sheet-backdrop';
 import { SystemSheet } from './system-sheet';
+import { sheetFill } from '../surface/system-surface';
 
 export const SheetFramed = createContext(false);
 
@@ -40,7 +40,7 @@ export function sheetStackHeader(close: () => void) {
     const trailing = options.headerRight?.({ canGoBack: !root });
     return (
       <SheetHeader
-        fill={sheetFill(theme)}
+        fill={sheetFill('sheet', theme)}
         title={typeof options.title === 'string' ? options.title : route.name}
         {...(trailing === undefined || trailing === null ? {} : { trailing })}
         {...(!root

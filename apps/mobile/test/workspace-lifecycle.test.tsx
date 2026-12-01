@@ -77,8 +77,8 @@ vi.mock('react-native-safe-area-context', () => ({
 vi.mock('../src/ui/primitives/drawer-material', () => ({
   SidebarMaterial: () => null,
   DrawerMaterial: () => null,
-  useLiquidGlass: () => false,
 }));
+vi.mock('../src/ui/surface/liquid-glass', () => ({ useLiquidGlass: () => false }));
 vi.mock('../src/ui/primitives/sheet-screen', async () => {
   const { createElement } = await import('react');
   return {
