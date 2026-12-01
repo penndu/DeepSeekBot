@@ -4,6 +4,7 @@ import {
   bridgeMethodsFromSharedReaders,
   botToolNamesFrom,
   checkCliParity,
+  checkSettingsCatalog,
   featureRpcMethodsFrom,
   routePathsFrom,
 } from '../check-cli-parity.mjs';
@@ -156,5 +157,19 @@ it('counts RPC methods only from registered descriptors', () => {
     'reportGet',
     'reportSave',
     'reportList',
+  ]);
+});
+
+it('requires a real command or an issue for each settings section', () => {
+  const inventory = { groups: [{ commands: ['roles'] }] };
+  const source = "{ command: 'theme-set', description: '' }";
+  const check = (section) =>
+    checkSettingsCatalog([{ id: 's', readWith: [], writeWith: [], ...section }], source, inventory);
+  expect(check({ readWith: ['roles'], writeWith: ['theme-set'] })).toEqual([]);
+  expect(check({ issue: '#12' })).toEqual([]);
+  expect(check({})).toEqual(['settings section s needs a command or an issue reference']);
+  expect(check({ issue: 'later' })).toHaveLength(1);
+  expect(check({ writeWith: ['gone'] })).toEqual([
+    'settings section s references missing command gone',
   ]);
 });

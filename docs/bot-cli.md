@@ -1244,6 +1244,14 @@ deepseekbot host-preferences-set --show-bot-sessions on|off --show-review-sessio
 
 `host-preferences` is for the Host Owner. It returns `{revision, values}`: auto-accept Group invitations, the Bot-to-Bot hop limit, the Assignment limit, developer mode and the two Session visibility switches. `host-preferences-set` saves all the flags in one write or none. Pass `--expected-revision` from the read to refuse a change made since; without it, the command reads the current revision first. A Bot that runs `host-preferences-set` with `--developer-mode`, `--show-bot-sessions` or `--show-review-sessions` needs an explicit Human answer; the other flags follow the ordinary approval policy. `settings-set botharness-client` asks in the same way when its patch changes developer mode or Session visibility. Refusals: `usage`, `invalid-input` (an unknown preference or a value out of range), `permission-required`, `stale-revision`, `settings-unavailable` and `settings-write-failed` (the preference may not have been saved; read it again).
 
+### Settings pages by environment
+
+```bash
+deepseekbot settings-catalog [--as <member>] [--client-id <id>]
+```
+
+Returns `{viewer, sections}`, one row for each Settings page: `environment` (`device` or `host`), `readWith` and `writeWith` (the commands that read and change it), `readPermission` and `writePermission`, and whether this identity can open (`canRead`) and change (`canWrite`) it. The page ids that start with `environment-` are the pages of a remote Host; `localPage` names the same page on the Host itself. The answer uses the same rule as the Settings pages. `--as` answers for a member. `--client-id` takes an id from `appearance-clients` and adds it to the device rows; a Client that is not connected refuses `appearance-client-stale`. Do not use both. A command can manage only part of a page, and a command can have its own refusals; the Host checks each command again. Plugin pages are not listed.
+
 ### Bots with their own setting
 
 ```bash
