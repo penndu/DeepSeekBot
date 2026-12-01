@@ -763,9 +763,9 @@ export async function runLiveCli(
         ...(skillTokens.length === 0 ? {} : { skillInvocations: skillTokens }),
       });
       while (Date.now() < deadline) {
-        const status = await rpc<{ state: string; replies: unknown[] }>(
+        const status = await rpc<{ state: string; replies: unknown[]; triagePending?: unknown }>(
           'channelSendStatus',
-          receipt,
+          { ...receipt, waitForReply: true },
         );
         if (!status || !Array.isArray(status.replies) || typeof status.state !== 'string')
           throw new CliLiveError(
@@ -774,7 +774,10 @@ export async function runLiveCli(
           );
         if (status.state === 'handled' && status.replies.length > 0)
           return { receipt, ...record(sent), ...status };
-        if (status.state === 'handled' || status.state === 'needs-repair')
+        if (
+          (status.state === 'handled' && status.triagePending !== true) ||
+          status.state === 'needs-repair'
+        )
           throw new CliLiveError(
             status.state === 'handled' ? 'reply-not-produced' : 'send-needs-repair',
             'The Host has no committed Bot reply for this request.',

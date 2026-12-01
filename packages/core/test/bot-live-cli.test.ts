@@ -386,7 +386,54 @@ describe('live CLI over the authenticated DSH carrier', () => {
     expect(blank.code).not.toBe(0);
   });
 
-  it('retains the receipt on timeout and never retries the mutating RPC', async () => {
+  it('waits for a triage reply to the same handled receipt', async () => {
+    const receipt = {
+      channelId: 'dm-ada',
+      messageId: 'human-55555555-5555-4555-8555-555555555555',
+    };
+    let statusReads = 0;
+    const live = await host((method, args) => {
+      if (method === 'channelSendStatus') {
+        expect(args).toMatchObject(receipt);
+        statusReads += 1;
+        return {
+          ok: true,
+          value:
+            statusReads === 1
+              ? { state: 'handled', triagePending: true, replies: [] }
+              : { state: 'handled', replies: [{ body: 'Reply from triage' }] },
+        };
+      }
+      return { ok: true, value: { message: { id: receipt.messageId } } };
+    });
+
+    const result = await invoke(
+      ['send', 'ada', '--body', 'Needs a triage reply', '--message-id', receipt.messageId],
+      live.url,
+    );
+
+    expect(result.json).toMatchObject({ receipt, replies: [{ body: 'Reply from triage' }] });
+    expect(result.code).toBe(0);
+    expect(statusReads).toBe(2);
+  });
+
+  it.each([
+    ['handled', 'reply-not-produced'],
+    ['needs-repair', 'send-needs-repair'],
+  ])('returns the coded refusal immediately for %s without a reply', async (state, code) => {
+    const live = await host((method) => ({
+      ok: true,
+      value: method === 'channelSendStatus' ? { state, replies: [] } : {},
+    }));
+
+    const result = await invoke(['send', 'ada', '--body', 'No reply'], live.url);
+
+    expect(result.code).toBe(1);
+    expect(result.json).toMatchObject({ error: { code }, receipt: { channelId: 'dm-ada' } });
+    expect(live.calls.filter((call) => call.method === 'channelSendStatus')).toHaveLength(1);
+  });
+
+  it('retains the receipt when triage reaches the deadline and never retries the send', async () => {
     const started = Date.now();
     const clock = vi.spyOn(Date, 'now').mockReturnValue(started);
     const live = await host((method) => {
@@ -398,7 +445,7 @@ describe('live CLI over the authenticated DSH carrier', () => {
             ? { bot: { displayName: 'Ada' } }
             : method === 'channelSend'
               ? {}
-              : { state: 'running', replies: [] },
+              : { state: 'handled', triagePending: true, replies: [] },
       };
     });
     const result = await invoke(

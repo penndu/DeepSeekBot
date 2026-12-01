@@ -1,5 +1,7 @@
 import { OWNER_HUMAN_CONTEXT } from '../src/humans/context.js';
 import { describe, expect, it } from 'vitest';
+import { createBridgeMethods } from '../src/bridge/methods.js';
+import { deferred } from './deferred.js';
 import { createSqliteChannelStore } from '../src/channels/sqlite-store.js';
 import { attachOperationalModule, mountOperationalDatabase } from '../src/database/owner.js';
 import { BOT_HARNESS_SCHEMA_PLAN } from '../src/database/schema-plan.js';
@@ -8,6 +10,48 @@ import { createSessionOwnership } from '../src/sessions/ownership.js';
 import { createTempRoot, trackTestOwner } from './helpers.js';
 
 describe('Human DM send receipt', () => {
+  it.each([true, false])(
+    'reports pending triage until it settles (reply=%s)',
+    async (reply) => {
+      const f = await inboxFixture({ triageContinuation: true });
+      const triageStarted = deferred<void>();
+      const releaseTriage = deferred<void>();
+      try {
+        const messageId = await f.admit(
+          'Check this request',
+          () => undefined,
+          async (run) => {
+            triageStarted.resolve();
+            await releaseTriage.promise;
+            if (reply) await run.channels.send({ body: 'Reply from triage' });
+          },
+        );
+        await triageStarted.promise;
+        const methods = createBridgeMethods(OWNER_HUMAN_CONTEXT, f.core);
+        const receipt = { channelId: f.dm.id, messageId };
+        expect(methods.channelSendStatus(receipt)).not.toHaveProperty('value.triagePending');
+        expect(methods.channelSendStatus({ ...receipt, waitForReply: true })).toMatchObject({
+          ok: true,
+          value: { state: 'handled', replies: [], triagePending: true },
+        });
+
+        releaseTriage.resolve();
+        await f.core.runtime.whenIdle();
+
+        const settled = methods.channelSendStatus({ ...receipt, waitForReply: true });
+        expect(settled).toMatchObject({
+          ok: true,
+          value: { state: 'handled', replies: reply ? [{ body: 'Reply from triage' }] : [] },
+        });
+        expect(settled).not.toHaveProperty('value.triagePending');
+      } finally {
+        releaseTriage.resolve();
+        await f.close();
+      }
+    },
+    60_000,
+  );
+
   it('projects explicit request resolution, never idle or a handled turn, as completion', async () => {
     const f = await inboxFixture();
     try {
