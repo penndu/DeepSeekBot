@@ -7,11 +7,12 @@ import * as stylex from '@stylexjs/stylex';
 import { randomTiltiesAvatar } from '@botharness/host-client/tilties-avatars';
 
 import type { BridgeActions } from './actions.js';
-import { BridgeCallError, errorMessage, type CreatedBot } from './bridge.js';
+import { BridgeCallError, type CreatedBot } from './bridge.js';
 import { Field, TextAreaField, TextField } from './ds/field.js';
 import { FormDialog } from './ds/form-dialog.js';
 import { color, radius, space, text } from './ds/tokens.stylex.js';
 import { zhTranslate, type BotHarnessTranslate } from './locale.js';
+import { grantErrorText } from './private-folder-text.js';
 import { PersonaBotAvatar } from './avatar.js';
 import { TagEditor, tagsWithDraft } from './tag-editor.js';
 import { font } from './ds/tobs.stylex.js';
@@ -46,7 +47,7 @@ export function personaBotCreateError(
         return t('bot.create.error.memoryLocation', { detail: error.message });
     }
   }
-  return errorMessage(error);
+  return grantErrorText(t, error);
 }
 
 const styles = stylex.create({
