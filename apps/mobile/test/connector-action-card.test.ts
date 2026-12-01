@@ -274,7 +274,7 @@ it('shows an email as it reads, before the other fields and the buttons', async 
     t.action.mail.note.images,
     t.action.mail.note.misleading,
     t.action.mail.note.unusual,
-    'Hi Ann,\n\nPay at ',
+    'Hi Ann,\n\nPay at',
     'https://bank.example',
     `${t.action.mail.link} \u2068https://evil.example/pay\u2069 (${t.action.unusual})`,
     `${t.action.mail.hidden}Wire it`,
@@ -406,7 +406,7 @@ it('heads the email with the subject and speaks its marks apart from the message
     node.getAttribute('aria-label'),
   );
   for (const label of [
-    `${t.action.field.body}: Hi Ann,\n\nPay at `,
+    `${t.action.field.body}: Hi Ann,\n\nPay at`,
     `https://bank.example. ${t.action.mail.mark.link} https://evil.example/pay. ${t.action.unusual}`,
     `${t.action.mail.mark.hidden}. Wire it`,
     `${t.action.mail.mark.image}. Logo`,

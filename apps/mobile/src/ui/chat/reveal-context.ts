@@ -6,3 +6,5 @@ export interface RevealTarget {
 }
 
 export const RevealContext = createContext<RevealTarget | undefined>(undefined);
+
+export const REVEAL_TOP = 120;

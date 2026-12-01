@@ -200,6 +200,7 @@ function Inline({ part }: { part: ConnectorMailPart }) {
 
 function Run({ parts }: { parts: readonly ConnectorMailPart[] }) {
   const t = useStrings();
+  if (parts.every(({ text, link }) => text === '' && link === undefined)) return null;
   const spoken = parts
     .map(({ text, link }) => (link === undefined ? text : `${text} ${t.action.mail.link} ${link}`))
     .join('');
@@ -261,12 +262,26 @@ function Marked({ part }: { part: ConnectorMailPart }) {
   );
 }
 
+function edged(
+  parts: readonly ConnectorMailPart[],
+  after: boolean,
+  before: boolean,
+): ConnectorMailPart[] {
+  const last = parts.length - 1;
+  return parts.map((part, index) => {
+    const start = after && index === 0 ? part.text.trimStart() : part.text;
+    return { ...part, text: before && index === last ? start.trimEnd() : start };
+  });
+}
+
 function Parts({
   parts,
   flagged,
+  more,
 }: {
   parts: readonly ConnectorMailPart[];
   flagged: ReadonlySet<number>;
+  more: boolean;
 }) {
   const blocks: { run: boolean; parts: ConnectorMailPart[] }[] = [];
   parts.forEach((part, index) => {
@@ -275,12 +290,21 @@ function Parts({
     if (run && last?.run === true) last.parts.push(part);
     else blocks.push({ run, parts: [part] });
   });
-  return blocks.map((block, index) =>
-    block.run ? (
-      <Run key={index} parts={block.parts} />
-    ) : (
-      <Marked key={index} part={block.parts[0]!} />
-    ),
+  if (more) {
+    const last = blocks.at(-1);
+    if (last?.run === true) last.parts.push({ text: '…' });
+    else blocks.push({ run: true, parts: [{ text: '…' }] });
+  }
+  return (
+    <View style={{ gap: space.x3 }}>
+      {blocks.map((block, index) =>
+        block.run ? (
+          <Run key={index} parts={edged(block.parts, index > 0, index < blocks.length - 1)} />
+        ) : (
+          <Marked key={index} part={block.parts[0]!} />
+        ),
+      )}
+    </View>
   );
 }
 
@@ -347,7 +371,7 @@ function Message({ body, onShowCall }: { body: ConnectorMailBody; onShowCall?():
   const warnings = useMemo(() => connectorMailWarnings(body), [body]);
   const folded = preview !== undefined && !open;
   return (
-    <View style={{ gap: space.x2 }}>
+    <View style={{ gap: space.x3 }}>
       {body.label === undefined ? null : (
         <Text variant="meta" tone="muted">
           {`${t.action.field.body} (${body.label})`}
@@ -358,9 +382,8 @@ function Message({ body, onShowCall }: { body: ConnectorMailBody; onShowCall?():
         {body.blank === true ? (
           <Text>{t.action.hidden}</Text>
         ) : (
-          <Parts parts={folded ? preview : body.parts} flagged={warnings.flagged} />
+          <Parts parts={folded ? preview : body.parts} flagged={warnings.flagged} more={folded} />
         )}
-        {folded ? <Text accessible={false}>…</Text> : null}
         {folded ? <Fade /> : null}
       </View>
       {body.cut === true && !folded ? (

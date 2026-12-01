@@ -28,13 +28,11 @@ import {
 } from './request-parts';
 import { connectorActionLines, connectorActionSentence } from './chat/connector-action-lines';
 import { ConnectorMail } from './chat/connector-mail';
-import { RevealContext, type RevealTarget } from './chat/reveal-context';
+import { REVEAL_TOP, RevealContext, type RevealTarget } from './chat/reveal-context';
 import { useMounted } from './mounted';
 import { haptic } from './haptics';
 import { useStrings, t } from './strings';
 import { useTheme } from './theme';
-
-const REVEAL_TOP = 120;
 
 const MONO = Platform.select({ ios: 'Menlo', default: 'monospace' });
 

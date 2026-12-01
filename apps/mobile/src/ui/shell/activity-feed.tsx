@@ -5,6 +5,7 @@ import { DEFAULT_HOST_LOOK, hostColorInk } from '@botharness/host-client/ui/desi
 import { KeyboardAvoidingView } from 'react-native-keyboard-controller';
 import { KeyboardFormScroll } from '../primitives/keyboard-form';
 import { PullToRefresh } from '../primitives/pull-to-refresh';
+import { RevealList } from '../chat/reveal-list';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import {
   useCallback,
@@ -16,16 +17,7 @@ import {
   type ReactElement,
   type RefObject,
 } from 'react';
-import {
-  AccessibilityInfo,
-  Platform,
-  Pressable,
-  View,
-  type FlatList,
-  type NativeScrollEvent,
-  type NativeSyntheticEvent,
-} from 'react-native';
-import { RevealContext, type RevealTarget } from '../chat/reveal-context';
+import { AccessibilityInfo, Platform, Pressable, View } from 'react-native';
 import Animated, { FadeOut, LinearTransition } from 'react-native-reanimated';
 import type { HostClient, RosterBot } from '@botharness/host-client/client';
 import { observeInbox, type Inbox, type InboxSnapshot } from '@botharness/host-client/inbox';
@@ -105,7 +97,6 @@ import type { SessionTranscriptItem } from '@botharness/host-client/session-deta
 export { type HiddenItems, feedRows } from './activity-feed-rows';
 
 const AVATAR = 32;
-const REVEAL_TOP = 120;
 const NO_TRANSCRIPT: readonly SessionTranscriptItem[] = [];
 const LOADING: InboxSnapshot = { status: 'loading' };
 const EMPTY_SOURCE = { getSnapshot: () => LOADING, subscribe: () => () => {} };
@@ -869,21 +860,6 @@ const ActivityPage = memo(function ActivityPage({
       else if (key.startsWith('clear:')) void clearMany(key.slice(6));
     };
   });
-  const feed = useRef<FlatList>(null);
-  const offset = useRef(0);
-  const rest = useCallback(({ nativeEvent }: NativeSyntheticEvent<NativeScrollEvent>) => {
-    offset.current = nativeEvent.contentOffset.y;
-  }, []);
-  const revealTarget = useMemo<RevealTarget>(
-    () => ({
-      top: REVEAL_TOP,
-      reveal(delta) {
-        offset.current = Math.max(0, offset.current + delta);
-        feed.current?.scrollToOffset({ offset: offset.current, animated: false });
-      },
-    }),
-    [],
-  );
   useLayoutEffect(() => onManageItems(manageItems));
   useLayoutEffect(() => () => onManageItems([]), [onManageItems]);
   const refresh = () => {
@@ -892,141 +868,133 @@ const ActivityPage = memo(function ActivityPage({
     void (currentInbox()?.refresh() ?? Promise.resolve()).finally(() => setRefreshing(false));
   };
   return (
-    <RevealContext.Provider value={revealTarget}>
-      <View
-        style={{ flex: 1 }}
-        accessibilityElementsHidden={!active}
-        importantForAccessibility={active ? 'auto' : 'no-hide-descendants'}
-      >
-        <PullToRefresh refreshing={refreshing} onRefresh={refresh}>
-          {(pull) => (
-            <Animated.FlatList
-              {...pull}
-              contentInsetAdjustmentBehavior="never"
-              contentContainerStyle={{
-                flexGrow: 1,
-                paddingBottom: bottom + space.x6,
-              }}
-              renderScrollComponent={(props) => (
-                <KeyboardFormScroll {...props} enabled={!searchFocused} />
-              )}
-              keyboardShouldPersistTaps="handled"
-              keyboardDismissMode="interactive"
-              ref={feed}
-              onScroll={hideChrome}
-              onScrollEndDrag={rest}
-              onMomentumScrollEnd={rest}
-              scrollEventThrottle={1}
-              style={{
-                backgroundColor: theme.color.base,
-              }}
-              data={[{ kind: 'status', key: 'status' } as const, ...rows]}
-              keyExtractor={(row) => row.key}
-              itemLayoutAnimation={ROW_LAYOUT}
-              ListFooterComponentStyle={{ flexGrow: 1 }}
-              ListFooterComponent={
-                <Pressable accessible={false} onPress={() => dismissSearch()} style={{ flex: 1 }} />
-              }
-              renderItem={({ item: row }) => {
-                if (row.kind === 'status')
-                  return (
-                    <>
-                      <View style={{ gap: space.x3 }}>
-                        {header}
-                        {visible.status === 'ready' && visible.stale !== undefined ? (
-                          <View style={{ paddingHorizontal: space.x5 }}>
-                            <Notice tone="warning">{`${t.inboxStale} ${visible.stale}`}</Notice>
-                            <Button label={t.tryAgain} onPress={refresh} disabled={refreshing} />
-                          </View>
-                        ) : null}
-                        {visible.status === 'error' ? (
-                          <View style={{ paddingHorizontal: space.x5 }}>
-                            <Notice tone="danger">{`${t.inboxFailed} ${visible.error}`}</Notice>
-                            <Button label={t.tryAgain} onPress={refresh} disabled={refreshing} />
-                          </View>
-                        ) : null}
-                        {visible.status === 'loading' ? <ListSkeleton /> : null}
-                        {visible.status === 'ready' &&
-                        Object.values(visible.cursors ?? {}).some(Boolean) ? (
-                          <Text variant="meta" tone="muted" style={{ paddingHorizontal: space.x5 }}>
-                            {t.activityLoaded}
-                          </Text>
-                        ) : null}
-                      </View>
-                      {visible.status === 'ready' && rows.length === 0 && search.trim() ? (
-                        <Text tone="muted" style={{ padding: space.x5 }}>
-                          {t.activityNoResults}
+    <View
+      style={{ flex: 1 }}
+      accessibilityElementsHidden={!active}
+      importantForAccessibility={active ? 'auto' : 'no-hide-descendants'}
+    >
+      <PullToRefresh refreshing={refreshing} onRefresh={refresh}>
+        {(pull) => (
+          <RevealList
+            {...pull}
+            contentInsetAdjustmentBehavior="never"
+            contentContainerStyle={{
+              flexGrow: 1,
+              paddingBottom: bottom + space.x6,
+            }}
+            renderScrollComponent={(props) => (
+              <KeyboardFormScroll {...props} enabled={!searchFocused} />
+            )}
+            keyboardShouldPersistTaps="handled"
+            keyboardDismissMode="interactive"
+            onScroll={hideChrome}
+            scrollEventThrottle={1}
+            style={{
+              backgroundColor: theme.color.base,
+            }}
+            data={[{ kind: 'status', key: 'status' } as const, ...rows]}
+            keyExtractor={(row) => row.key}
+            itemLayoutAnimation={ROW_LAYOUT}
+            ListFooterComponentStyle={{ flexGrow: 1 }}
+            ListFooterComponent={
+              <Pressable accessible={false} onPress={() => dismissSearch()} style={{ flex: 1 }} />
+            }
+            renderItem={({ item: row }) => {
+              if (row.kind === 'status')
+                return (
+                  <>
+                    <View style={{ gap: space.x3 }}>
+                      {header}
+                      {visible.status === 'ready' && visible.stale !== undefined ? (
+                        <View style={{ paddingHorizontal: space.x5 }}>
+                          <Notice tone="warning">{`${t.inboxStale} ${visible.stale}`}</Notice>
+                          <Button label={t.tryAgain} onPress={refresh} disabled={refreshing} />
+                        </View>
+                      ) : null}
+                      {visible.status === 'error' ? (
+                        <View style={{ paddingHorizontal: space.x5 }}>
+                          <Notice tone="danger">{`${t.inboxFailed} ${visible.error}`}</Notice>
+                          <Button label={t.tryAgain} onPress={refresh} disabled={refreshing} />
+                        </View>
+                      ) : null}
+                      {visible.status === 'loading' ? <ListSkeleton /> : null}
+                      {visible.status === 'ready' &&
+                      Object.values(visible.cursors ?? {}).some(Boolean) ? (
+                        <Text variant="meta" tone="muted" style={{ paddingHorizontal: space.x5 }}>
+                          {t.activityLoaded}
                         </Text>
                       ) : null}
-                    </>
-                  );
-                if (row.kind === 'more')
-                  return (
-                    <View style={{ padding: space.x5 }}>
-                      <Button
-                        label={t.activityLoadMore}
-                        disabled={
-                          visible.status === 'ready' &&
-                          visible.loadingMore?.includes(row.section) === true
-                        }
-                        onPress={() => void currentInbox()?.loadMore?.(row.section)}
-                      />
                     </View>
-                  );
-                if (row.kind === 'empty')
-                  return (
-                    <Text
-                      tone="muted"
-                      style={{ paddingHorizontal: space.x5, paddingTop: space.x6 }}
-                    >
-                      {row.key === 'empty-action' && filter.bot === undefined
-                        ? t.inboxEmpty
-                        : t.filterEmpty}
-                    </Text>
-                  );
-                const rowClient = clientFor(row.item);
-                if (row.kind === 'row')
-                  return (
-                    <Row
+                    {visible.status === 'ready' && rows.length === 0 && search.trim() ? (
+                      <Text tone="muted" style={{ padding: space.x5 }}>
+                        {t.activityNoResults}
+                      </Text>
+                    ) : null}
+                  </>
+                );
+              if (row.kind === 'more')
+                return (
+                  <View style={{ padding: space.x5 }}>
+                    <Button
+                      label={t.activityLoadMore}
+                      disabled={
+                        visible.status === 'ready' &&
+                        visible.loadingMore?.includes(row.section) === true
+                      }
+                      onPress={() => void currentInbox()?.loadMore?.(row.section)}
+                    />
+                  </View>
+                );
+              if (row.kind === 'empty')
+                return (
+                  <Text tone="muted" style={{ paddingHorizontal: space.x5, paddingTop: space.x6 }}>
+                    {row.key === 'empty-action' && filter.bot === undefined
+                      ? t.inboxEmpty
+                      : t.filterEmpty}
+                  </Text>
+                );
+              const rowClient = clientFor(row.item);
+              if (row.kind === 'row')
+                return (
+                  <Row
+                    item={row.item}
+                    settled={row.settled}
+                    mixed={hostId === 'all'}
+                    bot={
+                      row.item.activitySource?.roster?.bots.find(
+                        (entry) => entry.slug === row.item.botSlug,
+                      ) ?? bot(activityBotKey(row.item))
+                    }
+                    onOpen={onOpen}
+                    actions={actionsFor(row.item, row.section)}
+                    now={Math.floor(now / 60_000) * 60_000}
+                  />
+                );
+              return (
+                <Animated.View exiting={ROW_EXIT}>
+                  {rowClient === undefined ? null : (
+                    <Post
+                      client={rowClient}
                       item={row.item}
-                      settled={row.settled}
-                      mixed={hostId === 'all'}
+                      requestRef={row.ref}
                       bot={
                         row.item.activitySource?.roster?.bots.find(
                           (entry) => entry.slug === row.item.botSlug,
                         ) ?? bot(activityBotKey(row.item))
                       }
+                      now={now}
                       onOpen={onOpen}
+                      onSettled={settled}
                       actions={actionsFor(row.item, row.section)}
-                      now={Math.floor(now / 60_000) * 60_000}
+                      decided={held.some((kept) => activityKey(kept) === row.key)}
                     />
-                  );
-                return (
-                  <Animated.View exiting={ROW_EXIT}>
-                    {rowClient === undefined ? null : (
-                      <Post
-                        client={rowClient}
-                        item={row.item}
-                        requestRef={row.ref}
-                        bot={
-                          row.item.activitySource?.roster?.bots.find(
-                            (entry) => entry.slug === row.item.botSlug,
-                          ) ?? bot(activityBotKey(row.item))
-                        }
-                        now={now}
-                        onOpen={onOpen}
-                        onSettled={settled}
-                        actions={actionsFor(row.item, row.section)}
-                        decided={held.some((kept) => activityKey(kept) === row.key)}
-                      />
-                    )}
-                  </Animated.View>
-                );
-              }}
-            />
-          )}
-        </PullToRefresh>
-      </View>
-    </RevealContext.Provider>
+                  )}
+                </Animated.View>
+              );
+            }}
+          />
+        )}
+      </PullToRefresh>
+    </View>
   );
 });
