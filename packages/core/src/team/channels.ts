@@ -16,6 +16,7 @@ import type { DatabaseSync } from 'node:sqlite';
 import { z } from 'zod';
 import type { OperationalDatabaseModulePort } from '../database/owner.js';
 import { humanContext, type HumanContext } from '../humans/context.js';
+import { recordAdmission } from '../humans/call-admission.js';
 import type { ChannelStore } from '../channels/store.js';
 import type { TeamRoles } from './roles.js';
 import { TeamError } from '../team-policy/error.js';
@@ -224,6 +225,9 @@ export class TeamChannels {
   }
   requireManage(human: HumanContext, channelId: string): void {
     requireChannelAccess('manage', this.accessFacts(human, channelId));
+    recordAdmission(human, `channel:manage:${channelId}`, () =>
+      this.requireManage(human, channelId),
+    );
   }
   canManageBotSettings(human: HumanContext, channelId: string): boolean {
     if (!this.active(human)) return false;
@@ -237,6 +241,9 @@ export class TeamChannels {
   }
   requirePolicy(human: HumanContext, channelId: string, key: ChannelAction): void {
     requireChannelAccess(key, this.accessFacts(human, channelId));
+    recordAdmission(human, `channel:${key}:${channelId}`, () =>
+      this.requirePolicy(human, channelId, key),
+    );
   }
   allowsAction(human: HumanContext, channelId: string, key: ChannelAction): boolean {
     return allowsChannelAction(key, this.accessFacts(human, channelId));
