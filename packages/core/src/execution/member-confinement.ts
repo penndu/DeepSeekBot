@@ -29,6 +29,7 @@ export type ConfinementCore = Pick<
   'ownership' | 'runtime' | 'grants' | 'registry'
 > & {
   attachments: Pick<BotHarnessCore['attachments'], 'rootDir'>;
+  privateFolders?: Pick<BotHarnessCore['privateFolders'], 'planPaths'>;
   team?: Pick<BotHarnessCore['team'], 'ownerContext' | 'enabled'>;
 };
 
@@ -106,6 +107,7 @@ export function memberExecutionPlan(
     }),
     ...core.grants.availableWorkspaces().map((workspace) => workspace.path),
   ];
+  const privatePaths = core.privateFolders?.planPaths() ?? [];
   return {
     kind: 'plan',
     botSlug: root.botSlug,
@@ -115,6 +117,7 @@ export function memberExecutionPlan(
         writable,
         home,
         protected: protectedPaths,
+        privateFolders: privatePaths,
         requiredHidden: [dshHome, core.attachments.rootDir],
       },
       host,
