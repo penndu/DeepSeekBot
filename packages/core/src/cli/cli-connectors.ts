@@ -65,7 +65,7 @@ export const CONNECTOR_COMMANDS = [
   {
     command: 'connector-search',
     description:
-      'search every app Composio can connect, featured apps first; Chinese words match the featured apps only (--cursor for the next page)',
+      'search every app Composio can connect, featured apps first; Chinese words match the featured apps only. Apps with featured: false have no reviewed reads, so Read access runs nothing there and with Write access each action needs approval, a saved Always allow or the Bot’s Approval Template (--cursor for the next page)',
   },
   {
     command: 'connector-mcp-search',
@@ -89,7 +89,7 @@ export const CONNECTOR_COMMANDS = [
   {
     command: 'connector-grant',
     description:
-      'let a Bot use an App connection account (--access read|write) or take it away (--access none). Add --explain to show effective permissions and their sources.',
+      'let a Bot use an App connection account (--access read|write) or take it away (--access none). In a Composio app that is not featured, read runs nothing and with write each action needs approval, a saved Always allow (one action with one account) or the Bot’s Approval Template. Add --explain to show effective permissions and their sources.',
   },
   {
     command: 'connector-remove',

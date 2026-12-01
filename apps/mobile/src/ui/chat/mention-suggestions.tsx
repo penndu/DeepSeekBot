@@ -5,11 +5,11 @@ import { BotAvatar } from '../bot-avatar';
 import { useDesignTheme } from '../design/theme';
 import { floatingFill, surfaceEdge } from '../design/surface-edge';
 import { radius, space } from '../design/tokens';
-import { useLiquidGlass } from '../primitives/drawer-material';
 import { Text } from '../primitives/text';
 import { useStrings } from '../strings';
 import { ComposerFieldMaterial } from './composer-chrome';
 import type { MentionCandidate } from './mention-draft';
+import { useLiquidGlass } from '../surface/liquid-glass';
 
 const AVATAR = 24;
 const RING = 6;

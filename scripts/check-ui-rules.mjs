@@ -22,6 +22,7 @@ import { mobileLabelIcon } from './ui-rule-mobile-label-icon.mjs';
 import { mobileLoadingIndicator } from './ui-rule-mobile-loading.mjs';
 import { mobileHostTheme, mobileMaterialRole } from './ui-rule-mobile-material.mjs';
 import { mobileSheetChoice, mobileSheetSurface } from './ui-rule-mobile-sheet.mjs';
+import { mobileSystemSurface } from './ui-rule-mobile-surface.mjs';
 import { desktopStyles, fixDesktopStyles } from './ui-rule-styles.mjs';
 import { desktopXstyleShorthand } from './ui-rule-xstyle.mjs';
 
@@ -152,6 +153,10 @@ export const RULES = {
   sheetHeader: {
     help: 'use SheetHeader for a sheet title row: close or back on the left, one action or nothing on the right',
     section: 'apps/mobile/DESIGN.md § Bottom sheets',
+  },
+  systemSurface: {
+    help: 'ask src/ui/surface instead: systemGlass() or attachedBars() for what the system draws, useLiquidGlass() for glass we draw, sheetFill() for a sheet, glassButton() and glassShape() for SwiftUI glass with its fallback; a page, header or tab bar has a background before iOS 26',
+    section: 'apps/mobile/DESIGN.md § System surfaces',
   },
   bubbleTone: {
     help: "use theme.tone.bubbleMine and theme.tone.bubbleBot (bubbleTone, or Text tone 'mine') instead of accent roles in a message bubble",
@@ -341,6 +346,7 @@ export function scan(fix = false) {
           ...(MOBILE_UI.test(file) && /Sheet|pageSheet|formSheet/u.test(source)
             ? [...mobileSheetSurface(file, ast), ...mobileSheetChoice(file, ast)]
             : []),
+          ...mobileSystemSurface(file, ast),
           ...(/jetpack-compose/u.test(source) ? mobileFixedButtonHeight(file, ast) : []),
           ...(/border|outlined/iu.test(source) ? mobileSurfaceBorder(file, ast) : []),
           ...(/\bhuman\b/u.test(source) ? mobileBubbleTone(file, ast) : []),
@@ -412,6 +418,7 @@ export const ZERO_BASELINE = new Set([
   'surfaceBorder',
   'bubbleTone',
   'sheetSurface',
+  'systemSurface',
   'sheetHeader',
   'sheetChoice',
   'hostTheme',

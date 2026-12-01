@@ -570,6 +570,14 @@ describe('member confidentiality', { timeout: 60_000 }, () => {
     await expect(
       f.gateway.invoke({
         namespace: 'botharness',
+        method: 'channelSendStatus',
+        peer: login.peer,
+        args: { channelId: dm.id, messageId: `message-${dm.id}`, waitForReply: true },
+      }),
+    ).rejects.toMatchObject({ code: 'remote-access/denied' });
+    await expect(
+      f.gateway.invoke({
+        namespace: 'botharness',
         method: 'channelGet',
         args: { channelId: memberGroup.id },
         peer: login.peer,
@@ -579,7 +587,11 @@ describe('member confidentiality', { timeout: 60_000 }, () => {
       f.gateway.invoke({
         namespace: 'botharness',
         method: 'channelSendStatus',
-        args: { channelId: memberGroup.id, messageId: `message-${memberGroup.id}` },
+        args: {
+          channelId: memberGroup.id,
+          messageId: `message-${memberGroup.id}`,
+          waitForReply: true,
+        },
         peer: login.peer,
       }),
     ).rejects.toMatchObject({ code: 'invalid-input' });

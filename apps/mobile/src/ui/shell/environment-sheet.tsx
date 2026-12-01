@@ -42,7 +42,13 @@ import {
   StackedHostTiles,
   WorkspaceFormRow,
 } from './environment-sheet-rows';
-import { hostDrawerRows, unpairedAccountHosts } from './host-drawer-model';
+import {
+  hostDrawerRows,
+  hostSections,
+  settleHostPlaces,
+  unpairedAccountHosts,
+  type HostPlaces,
+} from './host-drawer-model';
 import { bindEnvironmentSheet, closeThen, hostDrawer } from './host-drawer-state';
 import { ChatsIcon } from './icons';
 import { chooseCloudWorkspace } from './native-workspace-navigation';
@@ -92,6 +98,19 @@ export function EnvironmentSheetScreen() {
     () => hostDrawerRows(hosts, saved?.hostId, glances, liveGlance(connection, list)),
     [hosts, saved?.hostId, glances, connection, list],
   );
+  const [places, setPlaces] = useState<HostPlaces>({});
+  const settled = settleHostPlaces(places, rows);
+  if (settled !== places) setPlaces(settled);
+  const { online, offline } = hostSections(rows, settled);
+  const split = offline.length > 0;
+  const hostRows = (list: typeof rows) =>
+    list.map((row) => (
+      <HostFormRow
+        key={row.hostId}
+        row={row}
+        selected={filter === computerEnvironmentKey(row.hostId)}
+      />
+    ));
   const unpaired = unpairedAccountHosts(linked, hosts);
   const cloudKey = JSON.stringify(cloud.rows.map(cloudViewScope));
 
@@ -168,36 +187,42 @@ export function EnvironmentSheetScreen() {
       <View ref={accounts} collapsable={false} style={{ flex: 1 }}>
         <View ref={workspaces} collapsable={false} style={{ flex: 1 }}>
           <SettingsForm header={header} testID="environment-sheet">
-            <SettingsSection
-              title={t.environmentSheet.computers}
-              on={SHEET_GROUP}
-              footer={rows.length === 0 ? t.workspaceAdd.noComputers : undefined}
-            >
-              {only === undefined ? (
-                <SettingsRow
-                  on={SHEET_GROUP}
-                  testID="environment-all"
-                  title={t.allEnvironmentsRow}
-                  leading={
-                    rows.length > 0 ? (
-                      <StackedHostTiles rows={rows} />
-                    ) : (
-                      <ChatsIcon color={theme.color.accent} size={workspaceStack.tile} />
-                    )
-                  }
-                  {...(allSelected ? { control: { kind: 'check' as const } } : {})}
-                  selected={allSelected}
-                  onPress={() => closeThen(() => hostDrawer.selectAll())}
-                />
-              ) : null}
-              {rows.map((row) => (
-                <HostFormRow
-                  key={row.hostId}
-                  row={row}
-                  selected={filter === computerEnvironmentKey(row.hostId)}
-                />
-              ))}
-            </SettingsSection>
+            {split && only !== undefined ? null : (
+              <SettingsSection
+                title={t.environmentSheet.computers}
+                on={SHEET_GROUP}
+                footer={rows.length === 0 ? t.workspaceAdd.noComputers : undefined}
+              >
+                {only === undefined ? (
+                  <SettingsRow
+                    on={SHEET_GROUP}
+                    testID="environment-all"
+                    title={t.allEnvironmentsRow}
+                    leading={
+                      rows.length > 0 ? (
+                        <StackedHostTiles rows={[...online, ...offline]} />
+                      ) : (
+                        <ChatsIcon color={theme.color.accent} size={workspaceStack.tile} />
+                      )
+                    }
+                    {...(allSelected ? { control: { kind: 'check' as const } } : {})}
+                    selected={allSelected}
+                    onPress={() => closeThen(() => hostDrawer.selectAll())}
+                  />
+                ) : null}
+                {split ? null : hostRows(online)}
+              </SettingsSection>
+            )}
+            {split && online.length > 0 ? (
+              <SettingsSection title={t.hostOnline} on={SHEET_GROUP}>
+                {hostRows(online)}
+              </SettingsSection>
+            ) : null}
+            {split ? (
+              <SettingsSection title={t.hostOffline} on={SHEET_GROUP}>
+                {hostRows(offline)}
+              </SettingsSection>
+            ) : null}
             {cloudAvailable ? (
               <SettingsSection
                 title={t.environmentSheet.cloud}

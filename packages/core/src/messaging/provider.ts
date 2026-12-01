@@ -10,6 +10,7 @@ export interface MessagingAccount {
   typingSupported?: boolean;
   reactionSupported?: boolean;
   postSupported?: boolean;
+  reuseUnsupported?: true;
   unsupported?: 'checked-send';
 }
 
@@ -275,6 +276,7 @@ export interface MessagingProvider {
     beforeSend(): boolean;
   }): Promise<{ accepted: true }>;
   accounts(): Promise<MessagingAccount[]>;
+  accountInventory?(): Promise<{ accounts: MessagingAccount[]; reconnectOnly: string[] }>;
   targets(accountRef: string): Promise<MessagingTarget[]>;
   inspectAccount?(accountRef: string): Promise<MessagingAccount>;
   inspect(

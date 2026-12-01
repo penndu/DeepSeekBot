@@ -3,6 +3,24 @@ import Svg, { Circle, Path } from 'react-native-svg';
 
 type IconProps = { color: ColorValue; size: number; focused?: boolean };
 
+export function BookIcon(props: IconProps) {
+  return (
+    <Glyph
+      {...props}
+      d="M12 7v14M3 4h6a3 3 0 0 1 3 3 3 3 0 0 1 3-3h6v14h-6a3 3 0 0 0-3 3 3 3 0 0 0-3-3H3Z"
+    />
+  );
+}
+
+export function GlobeIcon(props: IconProps) {
+  return (
+    <Glyph
+      {...props}
+      d="M21 12a9 9 0 1 1-18 0 9 9 0 0 1 18 0ZM3 12h18M12 3a14 14 0 0 1 0 18M12 3a14 14 0 0 0 0 18"
+    />
+  );
+}
+
 export function ActivitySearchIcon(props: IconProps) {
   return <Glyph {...props} d="M16 16l5 5M18 10a8 8 0 1 1-16 0 8 8 0 0 1 16 0Z" />;
 }
@@ -13,6 +31,28 @@ export function ActivityFilterIcon(props: IconProps) {
 
 export function ActivitySortIcon(props: IconProps) {
   return <Glyph {...props} d="M8 3v18M4 7l4-4 4 4M16 3v18M12 17l4 4 4-4" />;
+}
+
+export function PlugIcon(props: IconProps) {
+  return <Glyph {...props} d="M12 22v-5M9 8V2M15 8V2M18 8v5a4 4 0 0 1-4 4h-4a4 4 0 0 1-4-4V8Z" />;
+}
+
+export function LinkIcon(props: IconProps) {
+  return (
+    <Glyph
+      {...props}
+      d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"
+    />
+  );
+}
+
+export function MessagesIcon(props: IconProps) {
+  return (
+    <Glyph
+      {...props}
+      d="M14 9a2 2 0 0 1-2 2H6l-4 4V4a2 2 0 0 1 2-2h8a2 2 0 0 1 2 2ZM18 9h2a2 2 0 0 1 2 2v11l-4-4h-6a2 2 0 0 1-2-2v-1"
+    />
+  );
 }
 
 function Glyph({ d, color, size, focused = false }: IconProps & { d: string }) {

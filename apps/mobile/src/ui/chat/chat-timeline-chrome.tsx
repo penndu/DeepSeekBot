@@ -1,8 +1,6 @@
 import { useState, type ReactNode } from 'react';
 import { Platform, View } from 'react-native';
 import Animated from 'react-native-reanimated';
-import { useChatBottom } from '../primitives/chat-keyboard';
-import { useBottomFadeDrop, useComposerDrop } from '../primitives/composer-drop';
 import { Button } from '../primitives/button';
 import { ListSkeleton } from '../primitives/list-skeleton';
 import { useStrings } from '../strings';
@@ -17,7 +15,8 @@ import { ComposerFollower, ComposerPillContext, ComposerSpacer } from './compose
 import { EdgeFade, useChatHeaderHeight } from './header-chrome';
 import { JumpToLatest } from './jump-to-latest';
 import { LatestAnchor } from './latest-anchor';
-import { floatingHeader, glassHeader, useHeaderOverlap, useHeaderPadding } from './native-header';
+import { floatingHeader, useHeaderOverlap, useHeaderPadding } from './native-header';
+import { systemGlass } from '../surface/system-surface';
 
 export function chatStackOptions(backgroundColor: string) {
   const transparent = Platform.OS === 'ios' || floatingHeader;
@@ -27,7 +26,7 @@ export function chatStackOptions(backgroundColor: string) {
     headerStyle: transparent ? {} : { backgroundColor },
     headerShadowVisible: false,
     headerBackButtonDisplayMode: 'minimal' as const,
-    ...(glassHeader
+    ...(systemGlass()
       ? { scrollEdgeEffects: { top: 'automatic' as const, bottom: 'hidden' as const } }
       : {}),
   };
@@ -193,9 +192,6 @@ export function ChatTimelineOverlays({
   children?: ReactNode;
 }) {
   const android = Platform.OS === 'android';
-  const { island: islandBand } = useChatBottom();
-  const fadeDrop = useBottomFadeDrop(islandBand);
-  const footer = useComposerDrop(islandBand).style;
   const topFade = android ? 0 : floatingHeader ? headerPadding : headerOverlap;
   const cover = Math.max(0, composerHeight - space.x3 - space.x2);
   const bottomFade = (
@@ -213,14 +209,14 @@ export function ChatTimelineOverlays({
       {topFade > 0 ? (
         <EdgeFade
           edge="top"
-          height={topFade + (glassHeader ? space.x6 : edgeFade.reach)}
-          cover={glassHeader ? 0 : topFade}
+          height={topFade + (systemGlass() ? space.x6 : edgeFade.reach)}
+          cover={systemGlass() ? 0 : topFade}
           color={color}
         />
       ) : null}
-      <Animated.View
+      <View
         pointerEvents="none"
-        style={[{ position: 'absolute', top: 0, right: 0, bottom: 0, left: 0 }, fadeDrop]}
+        style={{ position: 'absolute', top: 0, right: 0, bottom: 0, left: 0 }}
       >
         {nativeSpacer ? (
           <ComposerFollower pill={latest.pill} measured={composerHeight}>
@@ -229,11 +225,11 @@ export function ChatTimelineOverlays({
         ) : (
           bottomFade
         )}
-      </Animated.View>
-      <Animated.View
+      </View>
+      <View
         pointerEvents="box-none"
         testID="composer-footer-layer"
-        style={[{ position: 'absolute', top: 0, right: 0, bottom: 0, left: 0 }, footer]}
+        style={{ position: 'absolute', top: 0, right: 0, bottom: 0, left: 0 }}
       >
         {children}
         {latest.away ? (
@@ -250,7 +246,7 @@ export function ChatTimelineOverlays({
             <JumpToLatest unseen={latest.unseen} onPress={latest.jumpToLatest} />
           </View>
         ) : null}
-      </Animated.View>
+      </View>
     </>
   );
 }

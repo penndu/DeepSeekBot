@@ -25,6 +25,7 @@ const fixture = vi.hoisted(() => ({
     | undefined,
   navigateToTab: vi.fn(),
 }));
+vi.mock('../src/ui/shell/use-chat-tab-bar', () => ({ useChatHidesTabBar: () => false }));
 vi.mock('expo-haptics', () => import('./expo-haptics-shim'));
 vi.mock('../src/ui/shell/quick-action-routing', () => ({ useQuickActionRouting: () => () => {} }));
 vi.mock('../src/host/native-bot-creation', () => ({

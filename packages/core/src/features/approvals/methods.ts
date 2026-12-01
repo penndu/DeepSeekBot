@@ -1,4 +1,8 @@
-import type { WireShellApprovalSuggestions } from '@botharness/host-protocol/wire';
+import type {
+  WireImConnectAccountResult,
+  WireShellApprovalSuggestions,
+} from '@botharness/host-protocol/wire';
+import { imConnectAccount } from './im-connect-account.js';
 import {
   checkShellPrefixPatterns,
   MAX_SHELL_PREFIX_PATTERNS,
@@ -114,6 +118,7 @@ export interface ApprovalsBridgeMethods {
     execution?: 'waiting-human' | 'waiting-capacity' | 'running' | 'settled' | 'needs-repair';
   }>;
   toolApprovalDecide(payload: unknown): Promise<BridgeResult<{ accepted: boolean }>>;
+  imConnectAccount(payload: unknown): Promise<BridgeResult<WireImConnectAccountResult>>;
   toolAutoRejectionOverride(
     payload: unknown,
   ): Promise<BridgeResult<{ accepted: true; channelId: string; messageId: string }>>;
@@ -271,6 +276,9 @@ export function createApprovalsBridgeMethods(
       : undefined;
   };
   return {
+    imConnectAccount(payload) {
+      return imConnectAccount(human, deps, payload, messagingCall);
+    },
     approvalRoute(payload) {
       const input = z
         .object({
@@ -651,7 +659,11 @@ export function createApprovalsBridgeMethods(
       }
       if (source['rule'] !== undefined)
         return invalidInput('rule requires the allowed-always-prefix outcome');
-      if (outcome === 'allowed-always-tool' && request.allowAlways !== true)
+      if (
+        outcome === 'allowed-always-tool' &&
+        request.allowAlways !== true &&
+        request.connectorRule === undefined
+      )
         return invalidInput('Always allow is unavailable for this request');
       if (outcome === 'allowed-always-kind' && request.toolName !== 'secret_cli')
         return invalidInput('allowed-always-kind applies only to a secret_cli approval');

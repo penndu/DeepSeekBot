@@ -3,13 +3,13 @@ import Animated, { useAnimatedStyle } from 'react-native-reanimated';
 import { EdgeFade } from '../chat/header-chrome';
 import { useDesignTheme } from '../design/theme';
 import { space } from '../design/tokens';
-import { floatingTabBar } from './system-tab-bar';
 import { useTabChrome } from './tab-chrome';
+import { systemGlass } from '../surface/system-surface';
 
 export function ListEdgeFades() {
   const theme = useDesignTheme();
   const chrome = useTabChrome();
-  const floats = Platform.OS === 'ios' ? floatingTabBar() : Platform.OS !== 'android';
+  const floats = Platform.OS === 'ios' ? systemGlass() : Platform.OS !== 'android';
   const band = floats ? (chrome?.islandTop ?? 0) : 0;
   const bottom = useAnimatedStyle(() => ({ opacity: 1 - (chrome?.hidden.value ?? 0) }));
   return (

@@ -12,6 +12,10 @@ export function projectModelMessage(view: ChannelMessageView) {
     humanReceipts: _receipts,
     ...message
   } = view.message;
+  if (message.toolApprovalRequest?.connectorRequestOrigin !== undefined) {
+    const { connectorRequestOrigin: _origin, ...request } = message.toolApprovalRequest;
+    message.toolApprovalRequest = request;
+  }
   return {
     channelId: view.channelId,
     channelName: view.channelName,

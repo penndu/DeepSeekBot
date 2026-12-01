@@ -1,7 +1,7 @@
 import { useLocalSearchParams } from 'expo-router';
 
 import { ConversationPages } from '../../../../src/ui/chat/conversation-pages';
-import { TabIslandScreen } from '../../../../src/ui/shell/tab-island-screen';
+import { ChatIslandScreen } from '../../../../src/ui/shell/tab-island-screen';
 
 export default function ChannelScreen() {
   const { id, focus, focusRequest, focusWindow, hostId, person } = useLocalSearchParams<{
@@ -13,7 +13,7 @@ export default function ChannelScreen() {
     focusWindow?: string;
   }>();
   return (
-    <TabIslandScreen>
+    <ChatIslandScreen>
       <ConversationPages
         expectedHostId={hostId}
         place={{
@@ -25,6 +25,6 @@ export default function ChannelScreen() {
         focusRequest={focusRequest}
         latestWindowOnly={focusWindow === 'latest'}
       />
-    </TabIslandScreen>
+    </ChatIslandScreen>
   );
 }

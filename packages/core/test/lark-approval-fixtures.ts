@@ -4,6 +4,7 @@ import type { Agent } from '@deepseek-ai/dsh-agent';
 import type { ToolExecution } from '@deepseek-ai/dsh-tools';
 import { createCore, type BotHarnessCore } from '../src/plugin.js';
 import { createDshImProvider, type DshImOutboundService } from '../src/messaging/dsh-im.js';
+import type { ExternalUserRole } from '../src/messaging/permissions/index.js';
 import {
   MessagingProviderError,
   type MessagingApprovalAction,
@@ -24,19 +25,29 @@ afterEach(async () => {
     core.operationalDatabase.close();
   }
 });
-export async function fixture(
-  ordinaryRole = false,
-  saveRules = false,
-  allOpaque = false,
-  allOpaqueAccount = allOpaque,
-  ensureDm = true,
-  textOnly = false,
-  uncheckedCards = false,
+
+interface LarkApprovalOptions {
+  ordinaryRole?: boolean;
+  saveRules?: boolean;
+  allOpaque?: boolean;
+  allOpaqueAccount?: boolean;
+  textOnly?: boolean;
+  recordReplies?: boolean;
+  uncheckedCards?: boolean;
+}
+
+export async function connectLarkApprovalFixture(
+  core: BotHarnessCore,
+  {
+    ordinaryRole = false,
+    saveRules = false,
+    allOpaque = false,
+    allOpaqueAccount = allOpaque,
+    textOnly = false,
+    recordReplies = textOnly,
+    uncheckedCards = false,
+  }: LarkApprovalOptions = {},
 ) {
-  const core = createCore({ dshHome: createTempRoot('bh-lark-approval-') });
-  cores.push(core);
-  core.registry.create({ slug: 'ada', displayName: 'Ada' });
-  if (ensureDm) core.channels.getOrCreateDm(OWNER_HUMAN_CONTEXT, 'ada', 'Ada');
   let receiver: Parameters<NonNullable<DshImOutboundService['consumeInbound']>>[1] | undefined;
   let fail: 'none' | 'known' | 'unknown' = 'none';
   const cards = vi.fn<NonNullable<DshImOutboundService['approvalCardChecked']>>(
@@ -62,7 +73,7 @@ export async function fixture(
   );
   const provider: DshImOutboundService = {
     contractVersion: 1,
-    ...(textOnly ? { replyReceiptVersion: 1 as const } : {}),
+    ...(recordReplies ? { replyReceiptVersion: 1 as const } : {}),
     ...(!textOnly || uncheckedCards ? { approvalCardVersion: 1 as const } : {}),
     ...(saveRules ? { approvalRuleCardVersion: allOpaque ? (2 as const) : (1 as const) } : {}),
     listBots: async () => [{ botId: 'lark-qa', channel: 'feishu' }],
@@ -85,7 +96,7 @@ export async function fixture(
       ],
     }),
     sendChecked: async () => ({ sent: true }),
-    replyChecked: textOnly ? replies : async () => ({ sent: true }),
+    replyChecked: recordReplies ? replies : async () => ({ sent: true }),
     consumeInbound: async (_botId, input) => {
       receiver = input;
       return () => {};
@@ -116,7 +127,7 @@ export async function fixture(
     reply: { messageId: 'om_pair', conversationId: 'oc_private', actorId: 'ou_alice' },
     replay: { kind: 'provider-redelivery', resumeCursor: false, gapPossible: true },
   };
-  let role;
+  let role: ExternalUserRole | undefined;
   if (ordinaryRole) {
     core.externalMessaging.senderAccess('ada', {
       kind: 'create-role',
@@ -149,6 +160,132 @@ export async function fixture(
         }),
   });
   await core.externalMessaging.approvals.setRoute('ada', pairing.id, 0);
+  const action = (id: string, changes: Partial<MessagingApprovalAction> = {}) =>
+    receiver!.onAction!(
+      {
+        version: 1,
+        channel: 'feishu',
+        botId: 'lark-qa',
+        fingerprint,
+        actorId: 'ou_alice',
+        conversationId: 'oc_private',
+        messageId: 'om_card',
+        requestId: id,
+        action: 'allowed-once',
+        ...changes,
+      },
+      { signal: receiver!.signal },
+    );
+  return {
+    cards,
+    replies,
+    allowConversation(conversationId: string, actorId: string) {
+      if (!role) throw new Error('A fixture sender role is required');
+      core.externalMessaging.pairing.request(
+        binding.id,
+        {
+          ...event,
+          eventId: `pair-${conversationId}`,
+          messageId: `pair-${conversationId}`,
+          actor: { kind: 'user', id: actorId, name: actorId },
+          conversation: { kind: 'dm', id: conversationId },
+          reply: { messageId: `pair-${conversationId}`, conversationId, actorId },
+        },
+        'conversation',
+      );
+      const request = core.externalMessaging.pairing
+        .list('ada')
+        .find((entry) => entry.conversationId === conversationId);
+      if (!request) throw new Error('Missing fixture pairing');
+      core.externalMessaging.pairing.review('ada', {
+        id: request.id,
+        expectedRevision: 1,
+        kind: 'approve',
+        roleId: role.id,
+        expectedRoleRevision: role.revision,
+      });
+    },
+    text(
+      body: string,
+      parentId?: string,
+      actorId = 'ou_alice',
+      conversationId = 'oc_private',
+      threadId?: string,
+    ) {
+      const messageId = `om_text_in_${++inbound}`;
+      return receiver!.onEvent(
+        {
+          ...event,
+          eventId: `event-${messageId}`,
+          messageId,
+          actor: { kind: 'user', id: actorId, name: actorId },
+          conversation: { kind: 'dm', id: conversationId },
+          text: body,
+          reply: {
+            messageId,
+            conversationId,
+            actorId,
+            ...(parentId ? { parentId } : {}),
+            ...(threadId ? { threadId } : {}),
+          },
+        },
+        { signal: receiver!.signal },
+      );
+    },
+    binding,
+    approved,
+    role,
+    action,
+    ruleAction(
+      id: string,
+      action: MessagingApprovalRuleAction['action'],
+      confirmationId?: string,
+      actorId = 'ou_alice',
+    ) {
+      return receiver!.onAction!(
+        {
+          kind: 'approval-rule',
+          version: 1,
+          channel: 'feishu',
+          botId: 'lark-qa',
+          fingerprint,
+          actorId,
+          conversationId: 'oc_private',
+          messageId: 'om_card',
+          requestId: id,
+          action,
+          ...(confirmationId ? { confirmationId } : {}),
+        },
+        { signal: receiver!.signal },
+      );
+    },
+    failure(value: typeof fail) {
+      fail = value;
+    },
+  };
+}
+
+export async function fixture(
+  ordinaryRole = false,
+  saveRules = false,
+  allOpaque = false,
+  allOpaqueAccount = allOpaque,
+  ensureDm = true,
+  textOnly = false,
+  uncheckedCards = false,
+) {
+  const core = createCore({ dshHome: createTempRoot('bh-lark-approval-') });
+  cores.push(core);
+  core.registry.create({ slug: 'ada', displayName: 'Ada' });
+  if (ensureDm) core.channels.getOrCreateDm(OWNER_HUMAN_CONTEXT, 'ada', 'Ada');
+  const lark = await connectLarkApprovalFixture(core, {
+    ordinaryRole,
+    saveRules,
+    allOpaque,
+    allOpaqueAccount,
+    textOnly,
+    uncheckedCards,
+  });
   const sessionId = 'bh-approval-qa';
   core.ownership.claim({
     sessionId,
@@ -189,74 +326,11 @@ export async function fixture(
         .deliveries.find((d) => d.callId === callId)!,
     };
   };
-  const action = (id: string, changes: Partial<MessagingApprovalAction> = {}) =>
-    receiver!.onAction!(
-      {
-        version: 1,
-        channel: 'feishu',
-        botId: 'lark-qa',
-        fingerprint,
-        actorId: 'ou_alice',
-        conversationId: 'oc_private',
-        messageId: 'om_card',
-        requestId: id,
-        action: 'allowed-once',
-        ...changes,
-      },
-      { signal: receiver!.signal },
-    );
   return {
+    ...lark,
     core,
     owner,
-    cards,
-    replies,
-    text(body: string, parentId?: string, actorId = 'ou_alice') {
-      const messageId = `om_text_in_${++inbound}`;
-      return receiver!.onEvent(
-        {
-          ...event,
-          eventId: `event-${messageId}`,
-          messageId,
-          actor: { kind: 'user', id: actorId, name: actorId },
-          text: body,
-          reply: {
-            messageId,
-            conversationId: 'oc_private',
-            actorId,
-            ...(parentId ? { parentId } : {}),
-          },
-        },
-        { signal: receiver!.signal },
-      );
-    },
-    binding,
-    approved,
-    role,
     start,
-    action,
-    ruleAction(
-      id: string,
-      action: MessagingApprovalRuleAction['action'],
-      confirmationId?: string,
-      actorId = 'ou_alice',
-    ) {
-      return receiver!.onAction!(
-        {
-          kind: 'approval-rule',
-          version: 1,
-          channel: 'feishu',
-          botId: 'lark-qa',
-          fingerprint,
-          actorId,
-          conversationId: 'oc_private',
-          messageId: 'om_card',
-          requestId: id,
-          action,
-          ...(confirmationId ? { confirmationId } : {}),
-        },
-        { signal: receiver!.signal },
-      );
-    },
     repeat(callId: string, command = 'pwd', toolName = 'bash') {
       const execution = {
         agent,
@@ -271,9 +345,6 @@ export async function fixture(
         answer: owner.ask({ agent, toolName, callId }),
         guard: () => owner.executionGuard(agent, callId)?.(toolName, execution.arguments),
       };
-    },
-    failure(value: typeof fail) {
-      fail = value;
     },
   };
 }

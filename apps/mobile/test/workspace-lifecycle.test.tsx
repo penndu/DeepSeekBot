@@ -25,6 +25,7 @@ const fixture = vi.hoisted(() => ({
   cloudListeners: new Set<() => void>(),
   invalidations: 0,
   filter: 'all',
+  status: {} as Record<string, string>,
   backs: 0,
   pushed: [] as string[],
 }));
@@ -77,8 +78,8 @@ vi.mock('react-native-safe-area-context', () => ({
 vi.mock('../src/ui/primitives/drawer-material', () => ({
   SidebarMaterial: () => null,
   DrawerMaterial: () => null,
-  useLiquidGlass: () => false,
 }));
+vi.mock('../src/ui/surface/liquid-glass', () => ({ useLiquidGlass: () => false }));
 vi.mock('../src/ui/primitives/sheet-screen', async () => {
   const { createElement } = await import('react');
   return {
@@ -142,7 +143,9 @@ vi.mock('../src/host/host-session', () => ({
   useHostSessions: () =>
     fixture.hosts.map((saved) => ({
       saved,
-      snapshot: { connection: { status: 'connected', route: saved.routes[0] } },
+      snapshot: {
+        connection: { status: fixture.status[saved.hostId] ?? 'connected', route: saved.routes[0] },
+      },
       attention: {
         status: 'ready',
         sections: { action: [], replies: [], unread: [], handled: [] },
@@ -152,7 +155,12 @@ vi.mock('../src/host/host-session', () => ({
     hosts: fixture.hosts,
     saved: fixture.hosts.find((host) => host.hostId === fixture.selected),
   }),
-  useHostSnapshot: () => ({ connection: { status: 'connected', route: 'https://a.test' } }),
+  useHostSnapshot: () => ({
+    connection: {
+      status: fixture.status[fixture.selected] ?? 'connected',
+      route: 'https://a.test',
+    },
+  }),
   useInbox: () => ({
     status: 'ready',
     sections: { action: [], replies: [], unread: [], handled: [] },
@@ -236,6 +244,7 @@ beforeEach(async () => {
   fixture.backs = 0;
   fixture.pushed = [];
   fixture.filter = 'all';
+  fixture.status = {};
   fixture.hosts = [
     { hostId: 'a', hostName: 'A', routes: ['https://a.test'], deviceId: 'qa', credential: 'first' },
     {
@@ -353,6 +362,81 @@ it('the Environment sheet lists All and each Computer, with pairing behind the h
   );
   expect(fixture.filter).toBe('all');
   expect(fixture.selected).toBe('a');
+});
+
+const sheetOrder = () =>
+  [...node.querySelectorAll('[role="header"], [data-testid^="drawer-host-"]')]
+    .map((item) => item.getAttribute('data-testid') ?? item.textContent)
+    .filter((item) => item !== 'drawer-host-badge' && item !== t.environmentSheet.title)
+    .filter((item) => item !== t.environmentSheet.cloud);
+const reopen = async (status: Record<string, string>, names = ['a', 'b', 'c']) => {
+  act(() => root.unmount());
+  root = createRoot(node);
+  fixture.hosts = names.map((id) => ({
+    hostId: id,
+    hostName: id.toUpperCase(),
+    routes: [`https://${id}.test`],
+    deviceId: 'qa',
+    credential: id,
+  }));
+  fixture.status = status;
+  await act(async () => root.render(<Entry />));
+};
+const change = async (status: Record<string, string>) => {
+  fixture.status = status;
+  await act(async () => root.render(<Entry />));
+};
+
+it('lists online and connecting Computers above offline ones and keeps the saved order in each', async () => {
+  await reopen({ a: 'unreachable', b: 'connected', c: 'connecting' });
+  expect(sheetOrder()).toEqual([
+    t.environmentSheet.computers,
+    t.hostOnline,
+    'drawer-host-b',
+    'drawer-host-c',
+    t.hostOffline,
+    'drawer-host-a',
+  ]);
+  await reopen({ a: 'unreachable', b: 'refused', c: 'stopped' });
+  expect(sheetOrder()).toEqual([
+    t.environmentSheet.computers,
+    t.hostOffline,
+    'drawer-host-a',
+    'drawer-host-b',
+    'drawer-host-c',
+  ]);
+});
+
+it('places a connecting Computer once its state is known and then keeps rows still', async () => {
+  await reopen({ c: 'connecting' });
+  expect(sheetOrder()).toEqual([
+    t.environmentSheet.computers,
+    'drawer-host-a',
+    'drawer-host-b',
+    'drawer-host-c',
+  ]);
+  const settled = [
+    t.environmentSheet.computers,
+    t.hostOnline,
+    'drawer-host-a',
+    'drawer-host-b',
+    t.hostOffline,
+    'drawer-host-c',
+  ];
+  await change({ c: 'unreachable' });
+  expect(sheetOrder()).toEqual(settled);
+  await change({ a: 'unreachable', c: 'connected' });
+  expect(sheetOrder()).toEqual(settled);
+  expect(node.querySelector('[data-testid="drawer-host-a"]')?.textContent).toContain(t.hostOffline);
+  await reopen({ a: 'unreachable', c: 'connected' });
+  expect(sheetOrder()).toEqual([
+    t.environmentSheet.computers,
+    t.hostOnline,
+    'drawer-host-b',
+    'drawer-host-c',
+    t.hostOffline,
+    'drawer-host-a',
+  ]);
 });
 
 it('environment rows show only the name and status; addresses stay on the connection page', async () => {

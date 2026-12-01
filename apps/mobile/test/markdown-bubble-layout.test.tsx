@@ -94,6 +94,7 @@ vi.mock('../src/ui/chat/message-reactions', () => ({ ReactionChips: () => null }
 vi.mock('../src/ui/chat/speaker-row', () => ({ SpeakerRow: () => null }));
 vi.mock('../src/ui/chat/delivery-stack', () => ({ DeliveryReceiptButton: () => null }));
 vi.mock('../src/ui/bot-avatar', () => ({ BotAvatar: () => null }));
+vi.mock('../src/ui/chat/model-brand-icon', () => ({ ModelBrandIcon: () => null }));
 vi.mock('../src/ui/haptics', () => ({ haptic: () => {} }));
 
 import { MessageBubble } from '../src/ui/chat/message-bubble';

@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-import { execFileSync, spawnSync } from 'node:child_process';
+import { execFileSync, spawn, spawnSync } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
 import {
   existsSync,
@@ -13,6 +13,7 @@ import {
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { runGrantRequestGate } from './team-security-grant-request.mjs';
+import { runAccessChangeGate } from './team-security-access-change-gate.mjs';
 import { runFolderCreateGate } from './team-security-folder-create-gate.mjs';
 import { runHostSessionGate } from './team-security-host-sessions-gate.mjs';
 import { engineWorkspaceScenario } from './e2e-team-security-engines.mjs';
@@ -200,6 +201,36 @@ class Suite {
         `${args.join(' ')} as ${as ?? 'owner'}: ${JSON.stringify(value).slice(0, 400)}`,
       );
     return value;
+  }
+
+  startCli(args, { as }) {
+    const child = spawn(process.execPath, [CLI, '--as', as, ...args, '--compact'], {
+      cwd: ROOT,
+      stdio: ['ignore', 'pipe', 'ignore'],
+      shell: false,
+      windowsHide: true,
+      env: {
+        ...process.env,
+        DEEPSEEKBOT_HOST: this.url.origin,
+        DEEPSEEKBOT_HOST_TOKEN: this.url.searchParams.get('token') ?? '',
+      },
+    });
+    let output = '';
+    let settled = false;
+    child.stdout.on('data', (chunk) => (output += chunk));
+    const result = new Promise((done) => {
+      const finish = () => {
+        settled = true;
+        try {
+          done(JSON.parse(output));
+        } catch {
+          done({ error: { code: 'cli-output-unreadable' } });
+        }
+      };
+      child.once('error', finish);
+      child.once('close', finish);
+    });
+    return { result, settled: () => settled };
   }
 
   transcript(name, value) {
@@ -894,6 +925,13 @@ export async function main(argv = process.argv.slice(2)) {
           },
           check,
         ),
+    );
+    await define('C11', 'Access changes reach calls already running', (check) =>
+      runAccessChangeGate(
+        s,
+        { tag, keeper: fx.users.bob, creatorRole: fx.roles.creators.roleId },
+        check,
+      ),
     );
   } catch (error) {
     process.stdout.write(`setup failed: ${error?.message ?? error}\n`);

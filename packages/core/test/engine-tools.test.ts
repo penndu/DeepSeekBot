@@ -242,7 +242,7 @@ it('calls a granted Composio tool through the engine gateway and fences the next
     consumeOnce: () => () => undefined,
   } as unknown as ConnectorService;
   const name = `mcp__composio__${rawName}`;
-  const args = { name, arguments: { tools: [{ tool_slug: 'GMAIL_LIST_EMAILS' }] } };
+  const args = { name, arguments: { tools: [{ tool_slug: 'GMAIL_LIST_THREADS' }] } };
   try {
     const source = engineConnectorTools(service, () => undefined);
     await expect(source({ botSlug: 'another-bot', sessionId: 'another-session' })).resolves.toEqual(
@@ -355,6 +355,7 @@ describe('engine tool gate', () => {
       needsAuthorization: () => !authorized,
       authorizationScope: () => 'scope-1',
       approvalScope: () => 'browser:scope-1',
+      approvalAccess: () => ({ target: 'local', profile: 'work' }),
       markAuthorized: vi.fn(() => {
         authorized = true;
         return true;
@@ -390,6 +391,7 @@ describe('engine tool gate', () => {
     expect(asks).toHaveLength(1);
     expect(asks[0]).toMatchObject({ toolName: 'browser_open', device: { kind: 'browser' } });
     expect(asks[0]!.device!.authorizationScope?.()).toBe('browser:scope-1');
+    expect(asks[0]!.device!.browserAccess).toEqual({ target: 'local', profile: 'work' });
     expect(browser.markAuthorized).toHaveBeenCalledWith('orchestrator-ada', 'scope-1');
   });
 

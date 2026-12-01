@@ -8,16 +8,16 @@ import {
   font,
   foregroundStyle,
   frame,
-  glassEffect,
   tint,
 } from '@expo/ui/swift-ui/modifiers';
-import { Platform } from 'react-native';
 
 import { useDesignTheme } from '../design/theme';
 import { controlCase } from '../platform-copy';
 import { useStrings } from '../strings';
 
 import type { ActivityHeaderActionsProps } from './activity-header-actions';
+import { systemGlass } from '../surface/system-surface';
+import { glassShape } from '../surface/glass-modifiers.ios';
 
 export function ActivityHeaderActions({
   filtered,
@@ -28,7 +28,7 @@ export function ActivityHeaderActions({
 }: ActivityHeaderActionsProps) {
   const t = useStrings();
   const theme = useDesignTheme();
-  const glass = Number.parseInt(String(Platform.Version), 10) >= 26;
+  const glass = systemGlass();
   const glyph = (
     name: 'ellipsis' | 'line.3.horizontal.decrease' | 'magnifyingglass',
     on: boolean,
@@ -48,9 +48,7 @@ export function ActivityHeaderActions({
       <HStack
         spacing={0}
         modifiers={[
-          ...(glass
-            ? [glassEffect({ glass: { variant: 'regular', interactive: true }, shape: 'capsule' })]
-            : []),
+          ...glassShape(glass, { shape: 'capsule', interactive: true }),
           frame({ height: theme.touch }),
         ]}
       >

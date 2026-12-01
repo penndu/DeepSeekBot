@@ -6,6 +6,7 @@ import type { ToolApprovalActor, ToolApprovalNotice } from '../workspaces/tool-a
 import { pairedRoute, type BotPairing, type PairingRequest } from './pairing.js';
 import {
   approvalCardActions,
+  approvalGroup,
   approvalOperation,
   approvalStatusLabels,
   savedShellPrefixDetails,
@@ -39,6 +40,7 @@ export interface ApprovalRoute {
 export interface ApprovalDelivery {
   id: string;
   destination?: InteractionDestination;
+  group?: { name?: string };
   botSlug: string;
   channelId?: string;
   requestMessageId?: string;
@@ -229,6 +231,7 @@ export function createApprovalMessaging(options: {
         : owner?.ruleScope(value.botSlug, value.requestMessageId ?? '')?.scopeKey);
     const fullDetail = [
       approvalStatusLabels[value.status],
+      ...(value.group && !value.destination ? [approvalGroup(value.group)] : []),
       ...prefixRuleDetails(value),
       ...(value.savedRuleId
         ? [
@@ -573,7 +576,7 @@ export function createApprovalMessaging(options: {
     return latest;
   };
   const notify = (notice: ToolApprovalNotice, status: 'pending' | string) => {
-    if (closed) return;
+    if (closed || notice.toolName === 'connector_request') return;
     if (status === 'pending') {
       if (read(notice.messageId)) return;
       const selected = route(notice.botSlug);
@@ -586,9 +589,10 @@ export function createApprovalMessaging(options: {
       )
         return;
       if (!selected) return;
-      const destination = authority.groupDestination(selected, notice);
+      const { destination, group } = authority.placement(selected, notice, 'approval');
       write({
         ...(destination ? { destination } : {}),
+        ...(group ? { group } : {}),
         id: notice.messageId,
         botSlug: notice.botSlug,
         channelId: notice.channelId,

@@ -678,9 +678,20 @@ export function createChannelsAdapterMethods(
       const channelId = asNonBlank(source, 'channelId');
       const messageId = asNonBlank(source, 'messageId');
       if (!channelId || !messageId) return invalidInput('channelId and messageId are required');
-      if (deps.channels.get(channelId) === undefined) return unknownChannel(channelId);
+      const channel = deps.channels.get(channelId);
+      if (channel === undefined) return unknownChannel(channelId);
       const value = deps.channels.humanSendStatus?.(channelId, messageId);
-      return value === undefined ? invalidInput('Unknown Human DM request') : { ok: true, value };
+      if (value === undefined) return invalidInput('Unknown Human DM request');
+      if (
+        source['waitForReply'] === true &&
+        value.state === 'handled' &&
+        value.replies.length === 0 &&
+        channel.type === 'dm' &&
+        channel.botSlug !== undefined &&
+        deps.runtime?.isTriagePending?.(channel.botSlug, value.sourceEventId)
+      )
+        return { ok: true, value: { ...value, triagePending: true } };
+      return { ok: true, value };
     },
   };
 }

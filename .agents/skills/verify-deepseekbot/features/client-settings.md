@@ -15,7 +15,7 @@
 
 ## Sub-features
 
-- `client-preferences-get/set`: reads theme (written only by `appearance-set`), writes the Device Notification Preference per Client and the Host-scoped locale. Enabling notifications never opens the permission prompt and reports pending or denied consent.
+- `client-preferences-get/set`: reads theme (written only by `appearance-set`), writes the Device Notification Preference and `display` preferences per Client and the Host-scoped locale. Enabling notifications never opens the permission prompt and reports pending or denied consent.
 - `client-shortcuts-get/set`: stable action ids, effective bindings, set/disable/reset one action, conflict owner, reserved keys.
 - `client-layout-get/set`: global Simple/Advanced layout and Subpanel heights, rail, gap, members panel, and one Channel workspace (move, resize, hide/show) or its split tree (nested move, resize, replace, reset) through the mounted Bot mode layout.
 - `client-layout-reset`: shares the visible layout reset owner, with the current layout revision and explicit confirmation.

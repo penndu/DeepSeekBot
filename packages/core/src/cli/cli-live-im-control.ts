@@ -1,4 +1,9 @@
 import { readMessagingConnections } from '@botharness/host-client/messaging';
+import {
+  imConnectAccount,
+  ImConnectRecoveryError,
+  reconnectImConnectAccount,
+} from '@botharness/host-client/im-connect-account';
 import type { BotCreateCliIo } from './bot-create-cli.js';
 import { CliLiveError } from './cli-live-error.js';
 import { messagingReadMode } from './cli-messaging.js';
@@ -14,6 +19,7 @@ export const IM_CONTROL_COMMANDS = [
   'im-reconnect',
   'im-status',
   'im-connections',
+  'im-setup-account',
   'channel-connect',
   'channel-ingests',
 ] as const;
@@ -62,6 +68,51 @@ export async function runImControlCommand(
   if (rest.length !== 1 || !rest[0]?.trim()) usage(`${command} needs exactly one target.`);
   const target = rest[0].trim();
   const app = values.app?.trim() ?? '';
+  if (command === 'im-setup-account') {
+    const messageId = values['message-id']?.trim();
+    if (!messageId) usage('im-setup-account requires --message-id <card-id>.');
+    if ((values.reconnect || values.confirm) && !app)
+      usage('--reconnect and --confirm require --app <selection-id>.');
+    if (values.reconnect && values.confirm) usage('Use --reconnect or --confirm.');
+    const { rpc } = await connectLiveHost(
+      values,
+      io,
+      AbortSignal.timeout(timeoutMs(values.timeout)),
+    );
+    const host = {
+      call: (method: string, args: Record<string, unknown> = {}) => rpc(method, args),
+    };
+    const pending = values.reconnect
+      ? reconnectImConnectAccount(host, target, messageId, app)
+      : imConnectAccount(
+          host,
+          target,
+          messageId,
+          app
+            ? {
+                id: app,
+                ...(values.confirm ? { confirmMove: true } : {}),
+              }
+            : undefined,
+        );
+    const result = await pending.catch((error: unknown) => {
+      if (error instanceof ImConnectRecoveryError)
+        throw new CliLiveError(error.code, error.message);
+      throw error;
+    });
+    if (result.kind === 'accepted') return result;
+    return {
+      kind: result.kind,
+      platform: result.platform,
+      reuseUnavailable: result.reuseUnavailable,
+      choices: result.choices.map((choice) => ({
+        id: choice.id,
+        name: choice.name,
+        state: choice.state,
+        ...('botName' in choice ? { botName: choice.botName } : {}),
+      })),
+    };
+  }
   const platformCommand =
     command === 'im-app-add' || command === 'im-app-status' || command === 'im-app-remove';
   if (platformCommand && !TOKEN_IM_PLATFORMS.has(target))

@@ -151,6 +151,9 @@ export class ConnectorService {
   readonly remote: RemoteMcpConnectors;
   readonly google: GoogleConnectors;
 
+  readonly #missed = new Set<string>();
+  #keyRevision = 0;
+
   constructor(options: {
     store: ConnectorStore;
     credentials: () => Credentials | undefined;
@@ -387,6 +390,7 @@ export class ConnectorService {
       payload: { apiKey: key, userId },
     }));
     this.#config = Promise.resolve({ apiKey: key, userId });
+    this.#keyRevision += 1;
     this.#log('key-set');
     this.#changed();
     return this.view();
@@ -395,6 +399,7 @@ export class ConnectorService {
   async clearKey(): Promise<ConnectorsView> {
     await this.#native().deleteRecord(CONFIG_KEY);
     this.#config = Promise.resolve(undefined);
+    this.#keyRevision += 1;
     this.#log('key-cleared');
     this.#changed();
     return this.view();
@@ -459,7 +464,12 @@ export class ConnectorService {
     for (const account of this.#store.accounts()) {
       if (account.provider !== 'composio') continue;
       const found = byId.get(account.externalId);
-      const status = found?.status ?? (account.status === 'pending' ? 'pending' : 'expired');
+      const missedBefore = this.#missed.has(account.externalId);
+      if (found === undefined) this.#missed.add(account.externalId);
+      else this.#missed.delete(account.externalId);
+      const status =
+        found?.status ??
+        (account.status === 'pending' || !missedBefore ? account.status : 'expired');
       const updated = this.#store.updateAccount(account.accountId, {
         status,
         ...(found?.identity === undefined ? {} : { identity: found.identity }),
@@ -743,6 +753,25 @@ export class ConnectorService {
     };
   }
 
+  ruleAuthority(botSlug: string, accountId: string): string | undefined {
+    const account = this.account(accountId);
+    const grant = this.#store.grants(botSlug).find((record) => record.accountId === accountId);
+    if (account?.status !== 'active' || grant?.access !== 'write') return undefined;
+    if (account.provider !== 'composio' && account.access !== 'write') return undefined;
+    return createHash('sha256')
+      .update(
+        JSON.stringify([
+          account.provider,
+          account.service,
+          account.externalId,
+          account.identity ?? null,
+          account.revision,
+          grant.grantedAt,
+        ]),
+      )
+      .digest('hex');
+  }
+
   onceGrants(botSlug: string): Array<{ accountId: string; access: ConnectorAccess }> {
     const found = new Map<string, ConnectorAccess>();
     for (const grants of this.#once.values())
@@ -752,6 +781,18 @@ export class ConnectorService {
         if (found.get(grant.accountId) !== 'write') found.set(grant.accountId, grant.access);
       }
     return [...found].map(([accountId, access]) => ({ accountId, access }));
+  }
+
+  async forgetSession(botSlug: string, sessionId: string, url: string): Promise<void> {
+    for (const key of [botSlug, JSON.stringify([botSlug, sessionId])]) {
+      const cached = this.#sessions.get(key);
+      const session = await cached?.session.catch(() => undefined);
+      if (session?.url === url && this.#sessions.get(key) === cached) this.#sessions.delete(key);
+    }
+  }
+
+  keyRevision(): number {
+    return this.#keyRevision;
   }
 
   async session(

@@ -319,6 +319,7 @@ export function createMarketplaceSkillMethods(
         ok: true,
         value: {
           reviewId,
+          name: staged.name,
           skill: staged.skill,
           verdict: staged.verdict,
           findings: staged.findings,

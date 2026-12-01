@@ -581,3 +581,78 @@ it('updates same-route admission on the next encrypted dial and never carries it
     client.stop();
   }
 });
+
+it.each([
+  ['answers', 'revoked'],
+  ['drops the channel after the request', 'unconfirmed'],
+  ['cannot take the request', 'unreachable'],
+  ['refuses the channel', 'unreachable'],
+] as const)('reports an unpair when the relay %s as %s', async (relay, outcome) => {
+  const hostKey = randomBytes(32);
+  let dials = 0;
+  let admitted = false;
+  const raw = {
+    request: vi.fn(async () => {
+      throw new Error('offline');
+    }),
+    openSocket(_url: string, events: import('@botharness/host-protocol/carrier').HostSocketEvents) {
+      dials += 1;
+      if (relay === 'refuses the channel' || dials > 1) {
+        queueMicrotask(() => events.closed('http-403'));
+        return { send: () => {}, close: () => {} };
+      }
+      const peer = new ConnectChannel({
+        role: 'responder',
+        hostId: 'host',
+        staticKey: hostKey,
+        ephemeralKey: randomBytes(32),
+        hostKey: noisePublicKey(hostKey),
+      });
+      const reply = (value: unknown) => {
+        for (const frame of peer.send(JSON.stringify(value)))
+          queueMicrotask(() => events.message(frame));
+      };
+      queueMicrotask(events.open);
+      return {
+        send(wire: string) {
+          if (admitted && relay === 'cannot take the request') throw new Error('not open');
+          const result = peer.receive(wire);
+          if (result.reply) queueMicrotask(() => events.message(result.reply!));
+          if (!result.message) return;
+          const value = JSON.parse(result.message);
+          if (value.type === 'admit') {
+            admitted = true;
+            reply({ type: 'admitted' });
+          } else if (value.type === 'request' && relay === 'answers')
+            reply({
+              type: 'response',
+              id: value.id,
+              status: 200,
+              body: btoa(JSON.stringify({ revoked: true })),
+            });
+          else if (value.type === 'request') queueMicrotask(() => events.closed('closed'));
+        },
+        close: () => peer.close(),
+      };
+    },
+  };
+  const origin = 'https://relay.example.com';
+  expect(
+    await revokePairing({
+      host: {
+        hostId: 'host',
+        hostName: 'Host',
+        deviceId: 'device',
+        credential: 'device.' + 'a'.repeat(64),
+        routes: [origin],
+        encryption: {
+          protocol: 'connect-noise-xk-v1' as const,
+          hostKey: Buffer.from(noisePublicKey(hostKey)).toString('hex'),
+          deviceKey: randomBytes(32).toString('hex'),
+          privateRelay: { origin, token: 'b'.repeat(64) },
+        },
+      },
+      carrier: raw,
+    }),
+  ).toBe(outcome);
+});

@@ -17,7 +17,7 @@ import {
   type ChannelNamespace,
   type SnapshotNamespace,
 } from './live-snapshots.js';
-import { installTypedLive } from './messaging-defaults-live.js';
+import { deferRosterActivity, installTypedLive } from './messaging-defaults-live.js';
 import { loadRosterConfig } from './roster-config.js';
 import { migrateLegacyRoster, type RosterMigrationOptions } from './roster-migration.js';
 import { store } from './store.js';
@@ -26,6 +26,38 @@ interface ClientLiveOptions {
   actions: BridgeActions;
   call: BridgeCall;
   setCompanionSource(source: ((url: string) => CompanionSource) | undefined): void;
+}
+
+export function prepareClientLive(ctx: ClientContext, reconnectCompanion: () => void) {
+  const release = deferRosterActivity();
+  let starting = true;
+  let source: ((url: string) => CompanionSource) | undefined;
+  let timer: ReturnType<typeof setTimeout>;
+  const finish = (open = true) => {
+    if (!starting) return;
+    starting = false;
+    clearTimeout(timer);
+    release(open);
+  };
+  ctx.effect(() => {
+    timer = setTimeout(() => {
+      finish();
+      reconnectCompanion();
+    }, 10_000);
+    return () => finish(false);
+  }, 'botharness: wait for the live Remote during startup');
+  return {
+    companionSource(url: string): CompanionSource {
+      if (source) return source(url);
+      if (starting) return Object.assign(new EventTarget(), { readyState: 0, close() {} });
+      return new EventSource(url);
+    },
+    setCompanionSource(next: typeof source) {
+      source = next;
+      finish();
+      reconnectCompanion();
+    },
+  };
 }
 
 export function mountClientRoster(
@@ -74,8 +106,10 @@ function mountClientLive(
     let uninstall: (() => void) | undefined;
     let disposed = false;
     const native = ctx.remote as Partial<Pick<typeof ctx.remote, '$mount' | '$stream'>>;
-    if (typeof native.$mount !== 'function' || typeof native.$stream !== 'function')
+    if (typeof native.$mount !== 'function' || typeof native.$stream !== 'function') {
+      setCompanionSource(undefined);
       return () => {};
+    }
     const namespace = (): Partial<SnapshotNamespace> => {
       const mounted = ctx.get('remote.botharness') as Partial<SnapshotNamespace> | undefined;
       if (mounted === undefined) throw new Error('botharness live Remote is not mounted');
@@ -128,6 +162,7 @@ function mountClientLive(
           };
         },
         (error: unknown) => {
+          if (!disposed) setCompanionSource(undefined);
           reportFailure('live-remote-stream-unavailable', 'live Remote stream unavailable', error);
         },
       );
