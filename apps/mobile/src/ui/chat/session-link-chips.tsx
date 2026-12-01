@@ -1,6 +1,7 @@
 import { useState, type ComponentProps } from 'react';
 import { View } from 'react-native';
 import type { WireSessionLink } from '@botharness/host-protocol/wire';
+import type { ModelBrand } from '@botharness/host-client/shared/model-brand';
 
 import { Pressable } from '../primitives/press';
 import { edge, radius, rowGlyph, space } from '../design/tokens';
@@ -8,11 +9,13 @@ import { pressTint, useDesignTheme } from '../design/theme';
 import { Text } from '../primitives/text';
 import { AssignmentSessionIcon, ChevronDownIcon, ChevronRightIcon } from '../shell/icons';
 import { useStrings } from '../strings';
+import { ModelBrandIcon } from './model-brand-icon';
 
 export type SessionLinkNeed = keyof ReturnType<typeof useStrings>['sessionDetail']['linkNeeds'];
 
 function Chip({
   icon: Icon,
+  brand,
   title,
   ...props
 }: Pick<
@@ -20,6 +23,7 @@ function Chip({
   'testID' | 'onPress' | 'accessibilityLabel' | 'accessibilityState'
 > & {
   icon: typeof AssignmentSessionIcon;
+  brand?: ModelBrand | undefined;
   title: string;
 }) {
   const theme = useDesignTheme();
@@ -43,7 +47,15 @@ function Chip({
         backgroundColor: pressed ? theme.layer.well.pressed : theme.layer.well.fill,
       })}
     >
-      <Icon color={theme.color.muted} size={rowGlyph.size * theme.fontScale} />
+      {brand === undefined ? (
+        <Icon color={theme.color.muted} size={rowGlyph.size * theme.fontScale} />
+      ) : (
+        <ModelBrandIcon
+          brand={brand}
+          color={theme.color.muted}
+          size={rowGlyph.size * theme.fontScale}
+        />
+      )}
       <Text variant="meta" tone="muted" numberOfLines={1} style={{ flexShrink: 1 }}>
         {title}
       </Text>
@@ -89,11 +101,13 @@ export function SessionLinkChips({
   kind,
   links,
   needs,
+  brands,
   onOpen,
 }: {
   kind: WireSessionLink['kind'];
   links: readonly WireSessionLink[];
   needs?: ReadonlyMap<string, SessionLinkNeed> | undefined;
+  brands?: ReadonlyMap<string, ModelBrand> | undefined;
   onOpen(link: WireSessionLink): void;
 }) {
   const t = useStrings().sessionDetail;
@@ -135,6 +149,7 @@ export function SessionLinkChips({
                 <Connector kind={kind} first={!multiple} />
                 <Chip
                   icon={AssignmentSessionIcon}
+                  brand={brands?.get(link.sessionId)}
                   title={link.title}
                   testID={`message-session-${link.sessionId}`}
                   accessibilityLabel={

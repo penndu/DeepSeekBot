@@ -286,6 +286,7 @@ export async function mockMessageBubble() {
       onOpenDelivery,
       onOpenSession,
       sessionLinkNeeds,
+      sessionLinkBrands,
     }: React.ComponentProps<typeof import('../src/ui/chat/message-bubble').PlaybackBubble>) =>
       message === undefined ? (
         <span data-testid="draft">visible draft</span>
@@ -297,6 +298,7 @@ export async function mockMessageBubble() {
               kind="created"
               links={message.sessionLinks}
               needs={sessionLinkNeeds}
+              brands={sessionLinkBrands}
               onOpen={(link) => onOpenSession(link, message.bot)}
             />
           ) : null}
