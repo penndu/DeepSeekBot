@@ -25,7 +25,7 @@ import { ListCard, ListCardItem } from '../ds/list-card.js';
 import { Note } from '../ds/note.js';
 import { ReadFailure } from '../ds/read-failure.js';
 import { SettingsSection } from '../ds/settings-row.js';
-import { space } from '../ds/tobs.stylex.js';
+import { space, style } from '../ds/tobs.stylex.js';
 import { FolderBrowser, type FolderBrowserActions } from '../folder-browser.js';
 import { LoadingSkeleton } from '../loading-skeleton.js';
 import type { BotHarnessTranslate } from '../locale.js';
@@ -38,7 +38,9 @@ const COLLAPSED = 6;
 const styles = stylex.create({
   actions: { display: 'inline-flex', alignItems: 'center', gap: space.x2 },
   body: { display: 'flex', flexDirection: 'column', gap: space.x3, minWidth: 0 },
-  more: { display: 'flex' },
+  besideList: {
+    paddingInline: `calc(${style.listGroupPaddingInline} + ${style.listItemPadding})`,
+  },
 });
 
 type Load = { state: 'loading' } | { state: 'failed' } | { state: 'ready'; value: PrivateFolders };
@@ -189,7 +191,9 @@ function PrivateFolderList({
       ) : (
         <div {...stylex.props(styles.body)}>
           {load.value.isolation === 'not-isolated' ? (
-            <Note tone="warning">{t('privateFolders.notEnforced')}</Note>
+            <div {...stylex.props(folders.length > 0 && styles.besideList)}>
+              <Note tone="warning">{t('privateFolders.notEnforced')}</Note>
+            </div>
           ) : null}
           {folders.length === 0 ? (
             <Note>{t('privateFolders.empty')}</Note>
@@ -210,7 +214,7 @@ function PrivateFolderList({
             </ListCard>
           )}
           {shown.length === folders.length ? null : (
-            <div {...stylex.props(styles.more)}>
+            <div>
               <Button variant="ghost" data-private-folder-all="" onClick={() => setExpanded(true)}>
                 {t('privateFolders.showAll', { count: String(folders.length) })}
               </Button>
@@ -219,7 +223,9 @@ function PrivateFolderList({
         </div>
       )}
       {error === undefined || listing !== undefined || removing !== undefined ? null : (
-        <Note tone="danger">{error}</Note>
+        <div {...stylex.props(folders.length > 0 && styles.besideList)}>
+          <Note tone="danger">{error}</Note>
+        </div>
       )}
       {listing === undefined ? null : (
         <FolderBrowser
