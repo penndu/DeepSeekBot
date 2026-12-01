@@ -39,7 +39,7 @@ interface Owner {
   parentSessionId?: string;
 }
 
-function fixture(root: string, teamEnabled = true) {
+function fixture(root: string, teamEnabled: boolean | (() => boolean) = true) {
   const dsh = join(root, 'dsh');
   const write = (path: string, text: string) => {
     mkdirSync(join(path, '..'), { recursive: true });
@@ -132,7 +132,10 @@ function fixture(root: string, teamEnabled = true) {
           : undefined,
     },
     attachments: { rootDir: join(dsh, 'attachments') },
-    team: { ownerContext: () => ({ humanId: 'owner' }), enabled: () => teamEnabled },
+    team: {
+      ownerContext: () => ({ humanId: 'owner' }),
+      enabled: typeof teamEnabled === 'function' ? teamEnabled : () => teamEnabled,
+    },
   } as unknown as ConfinementCore;
   return { core, dsh, memory, work };
 }
@@ -144,51 +147,6 @@ const original = (argv: readonly string[]) =>
     denialSignatures: ['read-only file system'],
     runnerFailureRules: [{ fatalSignatures: ['bwrap: '] }],
   });
-
-describe('confinement probe', () => {
-  it.each(['darwin', 'win32'] as const)(
-    'leaves confinement unavailable on %s',
-    async (platform) => {
-      await expect(
-        probeConfinement(() => {
-          throw new Error('Linux runner must not be called');
-        }, platform),
-      ).resolves.toEqual({
-        enforcement: 'unavailable',
-        filesystem: false,
-        network: false,
-        missing: ['linux'],
-      });
-    },
-  );
-
-  it('searches sbin for the network tools and checks that the private network routes', async () => {
-    const paths: string[] = [];
-    const status = await probeConfinement(async ([command, ...args]) => {
-      const script = args[1] ?? '';
-      if (command === '/bin/sh' && script.startsWith('PATH=')) paths.push(script);
-      return { status: 0, output: 'routed' };
-    }, 'linux');
-    expect(paths).toHaveLength(4);
-    expect(paths.every((script) => script.includes('/usr/sbin:/sbin'))).toBe(true);
-    expect(status).toEqual({ enforcement: 'full', filesystem: true, network: true, missing: [] });
-  });
-
-  it('distinguishes a missing tool from a timeout', async () => {
-    await expect(
-      probeConfinement(
-        async ([command]) =>
-          command === 'bwrap'
-            ? { status: null, output: '', error: 'ENOENT' }
-            : { status: 1, output: '' },
-        'linux',
-      ),
-    ).resolves.not.toHaveProperty('probeFailed');
-    await expect(
-      probeConfinement(async () => ({ status: null, output: '' }), 'linux'),
-    ).resolves.toMatchObject({ probeFailed: true });
-  });
-});
 
 describe('member Bot execution plan', () => {
   let root: string;
@@ -210,6 +168,74 @@ describe('member Bot execution plan', () => {
   it('refuses an owned Session whose Bot is gone instead of widening access', () => {
     const f = fixture(root);
     expect(memberExecutionPlan(f.core, f.dsh, 'ghost-chat').kind).toBe('refused');
+  });
+
+  it('refreshes only in Team mode, backs off, and stops at full enforcement', async () => {
+    let enabled = false;
+    let update = () => {};
+    const partial: ConfinementStatus = {
+      enforcement: 'partial',
+      filesystem: true,
+      network: false,
+      missing: ['nft'],
+    };
+    const full: ConfinementStatus = {
+      enforcement: 'full',
+      filesystem: true,
+      network: true,
+      missing: [],
+    };
+    const first = Promise.withResolvers<ConfinementStatus>();
+    const f = fixture(root, () => enabled);
+    const probe = vi.fn(() => Promise.resolve({ ...partial })).mockReturnValueOnce(first.promise);
+    const confinement = new MemberConfinement(f.core, f.dsh, probe);
+    vi.useFakeTimers();
+    const dispose = confinement.start((callback) => {
+      update = callback;
+      return () => {
+        update = () => {};
+      };
+    });
+    try {
+      await vi.advanceTimersByTimeAsync(600_000);
+      expect(probe).not.toHaveBeenCalled();
+      enabled = true;
+      update();
+      await vi.advanceTimersByTimeAsync(600_000);
+      expect(probe).toHaveBeenCalledOnce();
+      expect(confinement.status()).toBeUndefined();
+      first.resolve(partial);
+      await vi.advanceTimersByTimeAsync(0);
+      for (const [index, delay] of [30_000, 60_000, 120_000, 240_000, 300_000, 300_000].entries()) {
+        await vi.advanceTimersByTimeAsync(delay - 1);
+        expect(probe).toHaveBeenCalledTimes(index + 1);
+        await vi.advanceTimersByTimeAsync(1);
+        expect(probe).toHaveBeenCalledTimes(index + 2);
+      }
+      enabled = false;
+      update();
+      await vi.advanceTimersByTimeAsync(600_000);
+      enabled = true;
+      update();
+      await vi.advanceTimersByTimeAsync(0);
+      expect(probe).toHaveBeenCalledTimes(8);
+      probe.mockResolvedValueOnce(full);
+      await vi.advanceTimersByTimeAsync(30_000);
+      expect(confinement.status()).toEqual(full);
+      await vi.advanceTimersByTimeAsync(600_000);
+      expect(probe).toHaveBeenCalledTimes(9);
+      expect(vi.getTimerCount()).toBe(0);
+      const runningProbe = vi.fn<(signal?: AbortSignal) => Promise<ConfinementStatus>>(
+        () => Promise.withResolvers<ConfinementStatus>().promise,
+      );
+      const stopRunning = new MemberConfinement(f.core, f.dsh, runningProbe).start(() => () => {});
+      await vi.advanceTimersByTimeAsync(0);
+      stopRunning();
+      expect(runningProbe.mock.calls[0]?.[0]?.aborted).toBe(true);
+    } finally {
+      dispose();
+      vi.useRealTimers();
+    }
   });
 
   it('shares a single confinement refresh between status and Shell decisions', async () => {

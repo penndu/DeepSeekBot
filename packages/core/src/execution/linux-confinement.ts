@@ -211,7 +211,7 @@ export async function probeConfinement(
     };
   }
   const results = await Promise.all(
-    ['unshare', 'slirp4netns', 'nft', 'ip'].map(async (tool) => ({
+    ['unshare', 'slirp4netns', 'nft'].map(async (tool) => ({
       tool,
       result: await lookup(tool),
     })),

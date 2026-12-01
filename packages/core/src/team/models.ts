@@ -23,8 +23,7 @@ export function memberEngineBlockedForBot(
   bot: PersonaBotRecord | undefined,
 ): boolean {
   return (
-    bot !== undefined &&
-    botOwner(bot) !== team.ownerContext().humanId &&
+    (bot === undefined || botOwner(bot) !== team.ownerContext().humanId) &&
     team.memberEnginePolicy().blocked
   );
 }

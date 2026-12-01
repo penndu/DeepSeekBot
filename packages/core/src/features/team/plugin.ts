@@ -54,6 +54,14 @@ export function mountConfinement(ctx: Context, core: BotHarnessCore, dshHome: st
   installMemberConfinement(ctx, memberConfinement);
   if (process.platform === 'linux') {
     core.team.bindConfinement(() => memberConfinement.status());
-    ctx.effect(() => memberConfinement.start(), 'botharness: Linux confinement probe');
+    ctx.effect(
+      () =>
+        memberConfinement.start((update) =>
+          core.operationalDatabase.subscribe(({ topics }) => {
+            if (topics.includes('team')) update();
+          }),
+        ),
+      'botharness: Linux confinement probe',
+    );
   }
 }
