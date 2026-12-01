@@ -946,4 +946,52 @@ describe('live CLI over the authenticated DSH carrier', () => {
     expect(live.calls.at(-1)).toMatchObject({ args: { channelId: dm.id, before: 'm2' } });
     expect(live.calls.at(-1)?.args).not.toHaveProperty('cursor');
   });
+
+  it('labels who wrote to the Bot before an access request', async () => {
+    const card = (id: string, toolName: string, connectorRequestOrigin?: unknown) => ({
+      id,
+      toolApprovalRequest: { toolName, connectorRequestOrigin },
+    });
+    const sender = { kind: 'member', name: 'You (Owner)', username: 'lin' };
+    const live = await host(() => ({
+      ok: true,
+      value: {
+        messages: [
+          card('group', 'connector_request', { kind: 'group', name: 'Finance', sender }),
+          card('mixed', 'connector_request', { kind: 'ambiguous', sender: { kind: 'several' } }),
+          card('older', 'connector_request'),
+          card('other', 'bash', { kind: 'group', name: 'Finance', sender }),
+        ],
+        revision: 1,
+      },
+    }));
+    const { json } = await invoke(['channel-messages', 'dm-ada'], live.url);
+    const [group, mixed, older, other] = json.messages;
+    expect(group).toMatchObject({
+      connectorRequestOriginLabels: {
+        en: 'From Group · \u2068Finance\u2069',
+        zh: '来自群聊 · \u2068Finance\u2069',
+      },
+      connectorSenderLabels: {
+        en: 'Latest message from: Member @lin · \u2068You (Owner)\u2069',
+        zh: '最新消息来自：成员 @lin · \u2068You (Owner)\u2069',
+      },
+      connectorOthersLabels: {
+        en: 'Others in this conversation may have asked.',
+        zh: '这个会话中的其他人也可能提出了请求。',
+      },
+    });
+    expect(mixed).toMatchObject({
+      connectorRequestOriginLabels: { en: 'From Several conversations', zh: '来自多个会话' },
+      connectorSenderLabels: { en: 'Messages from: Several people', zh: '消息来自：多人' },
+    });
+    expect(mixed).not.toHaveProperty('connectorOthersLabels');
+    for (const message of [older, other])
+      for (const label of [
+        'connectorRequestOriginLabels',
+        'connectorSenderLabels',
+        'connectorOthersLabels',
+      ])
+        expect(message).not.toHaveProperty(label);
+  });
 });

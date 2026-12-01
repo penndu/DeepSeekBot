@@ -1,72 +1,14 @@
-import { Context } from '@deepseek-ai/cordis';
-import { AgentRegistry } from '@deepseek-ai/dsh-agent';
-import { AgentLoop } from '@deepseek-ai/dsh-agent-loop';
-import {
-  LlmAdapter,
-  LlmError,
-  LlmRuntime,
-  ToolCallId,
-  type GenerateOptions,
-  type StreamChunk,
-} from '@deepseek-ai/dsh-llm';
-import { SandboxPolicyService } from '@deepseek-ai/dsh-sandbox-policy';
-import { SessionId, SessionStore } from '@deepseek-ai/dsh-session';
-import { SessionProjectionRegistry } from '@deepseek-ai/dsh-session-projection';
-import { SystemPrompt } from '@deepseek-ai/dsh-system-prompt';
-import { ToolRuntime } from '@deepseek-ai/dsh-tools';
-import { ApprovalService } from '@deepseek-ai/dsh-user-approval';
-import { afterEach, expect, it, vi } from 'vitest';
-import { createBridgeMethods } from '../src/bridge/methods.js';
+import { LlmError, ToolCallId } from '@deepseek-ai/dsh-llm';
+import { SessionId } from '@deepseek-ai/dsh-session';
+import { expect, it, vi } from 'vitest';
 import { runConnectorCommand } from '../src/cli/cli-connectors.js';
-import { createConnectorStore } from '../src/connectors/store.js';
 import { attachOperationalModule } from '../src/database/owner.js';
 import { humanContext, OWNER_HUMAN_CONTEXT as owner } from '../src/humans/context.js';
 import { MessagingProviderError } from '../src/messaging/provider.js';
-import { apply, type BotHarnessCore } from '../src/plugin.js';
 import { commitOwnerTransfer } from '../src/team/member-lifecycle.js';
-import { ChannelToolApproval } from '../src/workspaces/tool-approval.js';
 import { deferred } from './deferred.js';
-import { createTempRoot } from './helpers.js';
 import { connectLarkApprovalFixture } from './lark-approval-fixtures.js';
-
-const contexts: Context[] = [];
-const primary = { provider: 'fixture', model: 'fixture' };
-afterEach(async () => {
-  for (const ctx of contexts.splice(0).reverse()) await ctx.fiber.dispose();
-  vi.restoreAllMocks();
-  vi.unstubAllEnvs();
-});
-
-class RequestModel extends LlmAdapter {
-  calls: Array<
-    (options: GenerateOptions) => { id: string; name: string; args: unknown } | undefined
-  > = [];
-  beforeCall?: () => Promise<void>;
-
-  override async listModels(provider: string) {
-    return [primary.model, 'next'].map((id) => ({ provider, id, name: id }));
-  }
-
-  override async resolveModel(provider: string, id: string) {
-    return { provider, id, name: id, context: { contextWindow: 200_000 } };
-  }
-
-  override async *stream(options: GenerateOptions): AsyncGenerator<StreamChunk> {
-    await this.beforeCall?.();
-    const call = this.calls.shift()?.(options);
-    const block = call
-      ? {
-          type: 'tool-call' as const,
-          id: ToolCallId(call.id),
-          name: call.name,
-          arguments: JSON.stringify(call.args),
-        }
-      : { type: 'text' as const, text: 'Done' };
-    yield { type: 'block-start', index: 0, blockType: block.type };
-    yield { type: 'block-end', index: 0, block };
-    yield { type: 'finish', reason: { kind: call ? 'tool-calls' : 'stop' } };
-  }
-}
+import { fixture, ownerCard, primary, type Fixture } from './connector-request-fixture.js';
 
 it.each(['Lark', 'Group', 'same Lark', 'Lark thread'] as const)(
   'routes status after a second Lark message steers a %s turn',
@@ -123,7 +65,7 @@ it.each(['Lark', 'Group', 'same Lark', 'Lark thread'] as const)(
         core.channels.message(channelId, messageId)?.toolApprovalRequest?.connectorRequestOrigin,
       ).toMatchObject(
         first === 'same Lark'
-          ? { kind: 'external', requester: { kind: 'outside' } }
+          ? { kind: 'external', sender: { kind: 'outside' } }
           : { kind: 'ambiguous' },
       );
       expect(
@@ -153,62 +95,6 @@ it.each(['Lark', 'Group', 'same Lark', 'Lark thread'] as const)(
   },
 );
 
-async function fixture() {
-  const home = createTempRoot('connector-request-routing-');
-  vi.stubEnv('DSH_HOME', home);
-  const ctx = new Context().extend({ invocation: { peer: { principal: { kind: 'owner' } } } });
-  contexts.push(ctx);
-  const model = new RequestModel();
-  await ctx.plugin(LlmRuntime).await();
-  ctx.get('llm')!.registerAdapter([primary.provider], model);
-  await ctx.plugin(SessionStore).await();
-  ctx.provide('agentDefaultModel', { currentSelection: () => primary } as never);
-  await ctx.plugin(SystemPrompt, {}).await();
-  ctx.provide('fs', {} as never);
-  ctx.provide('shell', {} as never);
-  new SessionProjectionRegistry(ctx);
-  await ctx.plugin(AgentRegistry).await();
-  await ctx.plugin(SandboxPolicyService, { mode: 'workspace-write', workspaceRoot: home }).await();
-  await ctx.plugin(ApprovalService, { policy: 'ask' }).await();
-  await ctx.plugin(ToolRuntime, {}).await();
-  await ctx.plugin(AgentLoop, {}).await();
-
-  const requests = vi.spyOn(ChannelToolApproval.prototype, 'ask');
-  apply(ctx, { enabled: true });
-  const core: BotHarnessCore | undefined = ctx.get('botharness');
-  if (!core?.connectors) throw new Error('Missing connectors');
-  expect(core.registry.create({ slug: 'ada', displayName: 'Ada' }).ok).toBe(true);
-  const store = createConnectorStore(
-    attachOperationalModule(core.operationalDatabase, 'connectors'),
-  );
-  const account = store.createAccount({
-    service: 'gmail',
-    label: 'Private inbox',
-    externalId: 'qa',
-  });
-  store.updateAccount(account.accountId, { status: 'active', identity: 'private@example.test' });
-  model.calls.push(() => ({
-    id: 'request',
-    name: 'connector_request',
-    args: { account_id: account.accountId, access: 'read', reason: 'Check the private inbox' },
-  }));
-  const bridge = (human: typeof owner) => {
-    const toolApproval = requests.mock.contexts.at(-1);
-    if (!(toolApproval instanceof ChannelToolApproval)) throw new Error('Missing approval broker');
-    return createBridgeMethods(human, { ...core, toolApproval });
-  };
-  const toolResult = (sessionId: string) => {
-    const session = ctx.get('agents')?.get(SessionId(sessionId))?.session;
-    const event = session
-      ?.snapshotEvents()
-      .find((item) => item.type === 'tool/result' && item.data.message.toolCallId === 'request');
-    if (event?.type !== 'tool/result') throw new Error('Missing connector request result');
-    return event.data.message;
-  };
-  return { account, bridge, core, model, toolResult };
-}
-
-type Fixture = Awaited<ReturnType<typeof fixture>>;
 type Choice = 'once' | 'persistent' | 'deny';
 
 it('presents a steered Group request with an ambiguous origin and still refuses ordinary approval routing', async () => {
@@ -322,7 +208,7 @@ it('shows the Owner card without status for a Human mention and a Bot mention in
     expect(core.runtime.turnSourceEventIds?.('ada', sessionId)).toHaveLength(2);
     expect(
       core.channels.message(channelId, messageId)?.toolApprovalRequest?.connectorRequestOrigin,
-    ).toEqual({ kind: 'ambiguous' });
+    ).toEqual({ kind: 'ambiguous', sender: { kind: 'mixed' } });
     expect(
       await bridge(owner).connectorRequestDecide({ channelId, messageId, choice: 'deny' }),
     ).toMatchObject({ ok: true });
@@ -335,28 +221,6 @@ it('shows the Owner card without status for a Human mention and a Bot mention in
     await core.runtime.stopBot?.('ada');
   }
 });
-
-async function ownerCard(core: Fixture['core'], human = owner) {
-  return vi.waitFor(() => {
-    for (const dm of core.channels.list()) {
-      if (
-        dm.type !== 'dm' ||
-        dm.botSlug !== 'ada' ||
-        (dm.dmHumanId ?? owner.humanId) !== human.humanId
-      )
-        continue;
-      for (const message of core.channels.readMessages(dm.id)) {
-        if (message.toolApprovalRequest?.toolName === 'connector_request')
-          return {
-            channelId: dm.id,
-            messageId: message.id,
-            sessionId: message.toolApprovalRequest.sessionId,
-          };
-      }
-    }
-    throw new Error('Missing connector request in the Owner DM');
-  });
-}
 
 function expectGrant(state: Fixture, sessionId: string, choice: Choice) {
   const result = state.toolResult(sessionId);
@@ -460,7 +324,7 @@ it.each<Choice>(['once', 'persistent', 'deny'])(
       const { channelId, messageId } = card;
       expect(
         core.channels.message(channelId, messageId)?.toolApprovalRequest?.connectorRequestOrigin,
-      ).toEqual({ kind: 'group', name: 'Group', requester: { kind: 'several' } });
+      ).toEqual({ kind: 'group', name: 'Group', sender: { kind: 'several' } });
       const origin =
         choice === 'once'
           ? core.runtime.toolApprovalOrigin?.({
@@ -785,88 +649,6 @@ it.each([
   },
 );
 
-const ownerName = 'Host Owner';
-it.each([
-  { posts: ['@member'], requester: { kind: 'member', name: 'Member', username: 'lin' } },
-  { posts: ['@namesake'], requester: { kind: 'member', name: ownerName, username: 'namesake' } },
-  { posts: ['@guest'], requester: { kind: 'member', name: 'Guest' } },
-  { posts: ['@owner'], requester: { kind: 'owner' } },
-  { posts: ['owner', 'owner', '@owner'], requester: { kind: 'owner' } },
-  { posts: ['member', '@owner'], requester: { kind: 'several' } },
-  { posts: ['@member', '@namesake'], requester: { kind: 'several' } },
-  { posts: ['bea', '@member'], requester: { kind: 'several' } },
-  { posts: ['@member', '@bea'], requester: { kind: 'several' } },
-  { posts: ['@bea'], requester: { kind: 'unknown' } },
-] as const)('names the requester of a Group turn with $posts', async ({ posts, requester }) => {
-  const { core } = await fixture();
-  expect(core.registry.create({ slug: 'bea', displayName: 'Bea' }).ok).toBe(true);
-  attachOperationalModule(core.operationalDatabase, 'humans').transaction((db) =>
-    db
-      .prepare('UPDATE humans SET display_name = ? WHERE human_id = ?')
-      .run(ownerName, owner.humanId),
-  );
-  expect(core.channels.humanIdentity(owner).displayName).toBe(ownerName);
-  const humans = {
-    member: humanContext('member'),
-    namesake: humanContext('namesake'),
-    guest: humanContext('guest'),
-    owner,
-  };
-  attachOperationalModule(core.operationalDatabase, 'team').transaction((db) => {
-    db.prepare('UPDATE team_settings SET enabled = 1').run();
-    for (const [id, name, username] of [
-      ['member', 'Member', 'lin'],
-      ['namesake', ownerName, 'namesake'],
-      ['guest', 'Guest', undefined],
-    ] as const) {
-      db.prepare("INSERT INTO humans VALUES (?, ?, 'active', 'now')").run(id, name);
-      db.prepare("INSERT INTO human_roles VALUES (?, 'member')").run(id);
-      if (username !== undefined)
-        db.prepare("INSERT INTO member_credentials VALUES (?, ?, '{}', '[]', 0)").run(id, username);
-    }
-  });
-  for (const slug of ['ada', 'bea'])
-    core.team.bots.setVisibility(owner, slug, { kind: 'public', audience: { kind: 'everyone' } });
-  const group = core.channels.createGroup(owner, { name: 'Group', members: ['ada', 'bea'] });
-  for (const id of ['member', 'namesake', 'guest'])
-    core.team.channelAccess.addMember(owner, group.id, id);
-  core.channels.setGroupWakePolicy(group.id, 'ada', {
-    mode: 'digest',
-    count: 20,
-    intervalSeconds: 30,
-  });
-  for (const [index, post] of posts.entries()) {
-    const author = post.replace('@', '');
-    const human = author === 'bea' ? undefined : humans[author as keyof typeof humans];
-    await core.channels.appendMessage(human ?? owner, group.id, {
-      id: `post-${index}`,
-      at: new Date().toISOString(),
-      author: human ? { kind: 'human' } : { kind: 'bot', slug: 'bea' },
-      body: post.startsWith('@') ? '@Ada hello' : 'Ada, ask for access to the inbox',
-      ...(post.startsWith('@') && {
-        mentions: [{ botSlug: 'ada', label: 'Ada', start: 0, end: 4 }],
-      }),
-      ...(!human && {
-        botCausation: {
-          rootSourceEventId: 'fixture-root',
-          parentSourceEventId: 'fixture-root',
-          hop: 1,
-        },
-      }),
-    });
-  }
-  try {
-    for (const index of posts.keys()) core.runtime.admitGroupMessage(group.id, `post-${index}`);
-    const { channelId, messageId, sessionId } = await ownerCard(core);
-    expect(core.runtime.turnSourceEventIds?.('ada', sessionId)).toHaveLength(posts.length);
-    expect(
-      core.channels.message(channelId, messageId)?.toolApprovalRequest?.connectorRequestOrigin,
-    ).toEqual({ kind: 'group', name: 'Group', requester });
-  } finally {
-    await core.runtime.stopBot?.('ada');
-  }
-});
-
 it('counts a conversation the Bot only read during the turn', async () => {
   const { core, model } = await fixture();
   const a = core.channels.createGroup(owner, { name: 'Group A', members: ['ada'] });
@@ -936,28 +718,6 @@ it('does not place a Group status after its Source Event loses effects', async (
       cause: expect.objectContaining({ message: 'Source Channel has ended' }),
     });
     expect(core.channels.readMessages(group.id).map((message) => message.id)).not.toContain('late');
-  } finally {
-    await core.runtime.stopBot?.('ada');
-  }
-});
-
-it('marks a request in the Owner own DM without using a display name', async () => {
-  const { core } = await fixture();
-  const dm = core.channels.getOrCreateDm(owner, 'ada', 'Ada');
-  if (!dm) throw new Error('Missing Owner DM');
-  try {
-    expect(
-      core.runtime.admitDmMessage(owner, {
-        channelId: dm.id,
-        messageId: 'asked',
-        body: 'Check the inbox',
-      }).admitted,
-    ).toBe(true);
-    const { channelId, messageId } = await ownerCard(core);
-    expect(channelId).toBe(dm.id);
-    expect(
-      core.channels.message(channelId, messageId)?.toolApprovalRequest?.connectorRequestOrigin,
-    ).toEqual({ kind: 'dm', name: 'Ada', requester: { kind: 'owner' } });
   } finally {
     await core.runtime.stopBot?.('ada');
   }

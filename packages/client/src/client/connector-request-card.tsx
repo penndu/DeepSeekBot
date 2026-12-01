@@ -1,6 +1,10 @@
 import * as stylex from '@stylexjs/stylex';
 import { useState, type ReactElement } from 'react';
-import type { ConnectorRequester, ConnectorRequestOrigin } from '@botharness/host-protocol/wire';
+import {
+  connectorOriginShared,
+  connectorSenderMixed,
+} from '@botharness/host-protocol/connector-request-origin';
+import type { ConnectorRequestOrigin, ConnectorSender } from '@botharness/host-protocol/wire';
 
 import {
   connectorRequestView,
@@ -20,14 +24,14 @@ import type { ToolApprovalRequestCard } from './store.js';
 const local = stylex.create({
   title: { display: 'flex', alignItems: 'center', gap: space.x2, minWidth: 0 },
   origin: { overflowWrap: 'anywhere' },
-  requester: {
+  sender: {
     display: 'flex',
     flexWrap: 'wrap',
     alignItems: 'center',
     gap: space.x2,
     overflowWrap: 'anywhere',
   },
-  requesterName: { minWidth: 0 },
+  senderName: { minWidth: 0 },
   account: {
     display: 'flex',
     flexWrap: 'wrap',
@@ -39,11 +43,13 @@ const local = stylex.create({
   tags: { display: 'flex', flexWrap: 'wrap', gap: space.x1 },
 });
 
-const requesterTone: Record<ConnectorRequester['kind'], TagTone> = {
+const senderTone: Record<ConnectorSender['kind'], TagTone> = {
   owner: 'info',
   member: 'neutral',
   outside: 'warning',
+  bot: 'neutral',
   several: 'warning',
+  mixed: 'warning',
   unknown: 'warning',
 };
 
@@ -62,6 +68,7 @@ function ConnectorRequestSource({
   origin: ConnectorRequestOrigin | undefined;
   t: BotHarnessTranslate;
 }): ReactElement {
+  const { sender } = origin;
   return (
     <>
       <span {...hooked('bh-connector-request-origin', styles.caption, local.origin)}>
@@ -75,22 +82,23 @@ function ConnectorRequestSource({
           </>
         )}
       </span>
-      {!('requester' in origin) ? null : (
-        <span {...hooked('bh-connector-requester', styles.caption, local.requester)}>
-          {t('approval.connector.requester.by')}
-          <Tag tone={requesterTone[origin.requester.kind]}>
-            {t(`approval.connector.requester.${origin.requester.kind}`)}
-          </Tag>
-          {origin.requester.kind !== 'member' ? null : (
+      {sender === undefined ? null : (
+        <span {...hooked('bh-connector-sender', styles.caption, local.sender)}>
+          {t(`approval.connector.sender.${connectorSenderMixed(sender) ? 'from' : 'latest'}`)}
+          <Tag tone={senderTone[sender.kind]}>{t(`approval.connector.sender.${sender.kind}`)}</Tag>
+          {sender.kind !== 'member' ? null : (
             <>
-              {origin.requester.username === undefined ? null : (
-                <span>@{origin.requester.username}</span>
-              )}
-              {origin.requester.name === undefined ? null : (
-                <bdi {...stylex.props(local.requesterName)}>{origin.requester.name}</bdi>
+              {sender.username === undefined ? null : <span>@{sender.username}</span>}
+              {sender.name === undefined ? null : (
+                <bdi {...stylex.props(local.senderName)}>{sender.name}</bdi>
               )}
             </>
           )}
+        </span>
+      )}
+      {!connectorOriginShared(origin) ? null : (
+        <span {...hooked('bh-connector-others', styles.caption)}>
+          {t('approval.connector.others')}
         </span>
       )}
     </>

@@ -57,6 +57,11 @@ export function createActivityEvents({
     markAttemptSideEffect: () => void,
     reportEventIds: readonly string[],
     wakeEventIds: readonly string[],
+    acceptNativeInput?: undefined,
+    nativeSourceIds?: undefined,
+    memoryObservation?: undefined,
+    tobCliTurn?: undefined,
+    revisitedEventIds?: readonly string[],
   ) => Promise<void>;
   failureStreaks: Map<string, number>;
   noteAutomaticFailure: (
@@ -146,6 +151,11 @@ export function createActivityEvents({
         false,
         () => undefined,
         [],
+        [],
+        undefined,
+        undefined,
+        undefined,
+        undefined,
         [],
       );
       failureStreaks.delete(botSlug);
@@ -246,6 +256,11 @@ export function createActivityEvents({
         () => undefined,
         [],
         [],
+        undefined,
+        undefined,
+        undefined,
+        undefined,
+        due.map((row) => row.source_event_id),
       );
       failureStreaks.delete(botSlug);
     } catch (error) {

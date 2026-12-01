@@ -49,7 +49,7 @@ const request = (
     connectorRequestOrigin: {
       kind: 'group',
       name: '<Team & Friends>',
-      requester: { kind: 'member', name: 'You (Owner)', username: 'lin' },
+      sender: { kind: 'member', name: 'You (Owner)', username: 'lin' },
     },
     ...(connectorRequest === undefined ? {} : { connectorRequest }),
   },
@@ -62,6 +62,28 @@ const account = {
   reason: 'Find the March invoice',
   account: { accountId: 'acc-1', label: 'Work mail', holder: 'shared' as const },
 };
+
+function withOrigin(
+  connectorRequestOrigin: NonNullable<
+    ChannelMessage['toolApprovalRequest']
+  >['connectorRequestOrigin'],
+): ChannelMessage {
+  const message = request(account);
+  if (message.toolApprovalRequest === undefined) throw new Error('Missing fixture request');
+  return {
+    ...message,
+    toolApprovalRequest: {
+      ...message.toolApprovalRequest,
+      ...(connectorRequestOrigin && { connectorRequestOrigin }),
+    },
+  };
+}
+
+const pendingActions = () => ({
+  toolApprovalStatus: vi.fn(async () => 'pending' as const),
+  decideToolApproval: vi.fn(),
+  connectorRequestDecide: vi.fn(),
+});
 
 async function render(message: ChannelMessage, actions: Record<string, unknown>) {
   Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
@@ -110,10 +132,14 @@ describe('connector request card', () => {
         expect(view.container.textContent).toContain('Shared account');
         expect(view.container.textContent).toContain('Find the March invoice');
         expect(view.container.textContent).toContain('From Group · <Team & Friends>');
-        const requester = view.container.querySelector('.bh-connector-requester');
-        expect(requester?.querySelector('[data-tone]')?.textContent).toBe('Member');
-        expect(requester?.querySelector('bdi')?.textContent).toBe('You (Owner)');
-        expect(requester?.textContent).toContain('@lin');
+        const sender = view.container.querySelector('.bh-connector-sender');
+        expect(sender?.querySelector('[data-tone]')?.textContent).toBe('Member');
+        expect(sender?.querySelector('bdi')?.textContent).toBe('You (Owner)');
+        expect(sender?.textContent).toContain('@lin');
+        expect(sender?.textContent).toContain('Latest message from');
+        expect(view.container.querySelector('.bh-connector-others')?.textContent).toBe(
+          'Others in this conversation may have asked.',
+        );
         expect(view.container.querySelector('team')).toBeNull();
         expect(view.button('Allow once')).toBeUndefined();
         await act(async () => view.button(label)!.click());
@@ -132,46 +158,60 @@ describe('connector request card', () => {
   });
 
   it.each([
-    ['owner', 'dm', 'You (Owner)'],
-    ['outside', 'external', 'Outside sender'],
-    ['several', 'group', 'Several people'],
-    ['unknown', 'group', 'Unknown sender'],
-  ] as const)('labels a request by %s with the Host requester class', async (kind, from, label) => {
-    const message = request(account);
-    message.toolApprovalRequest!.connectorRequestOrigin = {
-      kind: from,
-      name: 'Member',
-      requester: { kind },
-    };
-    const view = await render(message, {
-      toolApprovalStatus: vi.fn(async () => 'pending' as const),
-      decideToolApproval: vi.fn(),
-      connectorRequestDecide: vi.fn(),
-    });
+    ['owner', 'dm', 'Latest message from', 'You (Owner)', false],
+    ['outside', 'external', 'Latest message from', 'Outside sender', false],
+    ['bot', 'group', 'Latest message from', 'Bot', true],
+    ['several', 'group', 'Messages from', 'Several people', true],
+    ['mixed', 'group', 'Messages from', 'One person and a Bot', true],
+    ['unknown', 'group', 'Latest message from', 'Unknown sender', true],
+  ] as const)(
+    'labels messages from %s with the Host class',
+    async (kind, place, lead, label, others) => {
+      const view = await render(
+        withOrigin({ kind: place, name: 'Member', sender: { kind } }),
+        pendingActions(),
+      );
+      try {
+        const sender = view.container.querySelector('.bh-connector-sender');
+        expect(sender?.textContent).toBe(lead + label);
+        expect(sender?.querySelector('[data-tone]')?.textContent).toBe(label);
+        expect(sender?.querySelector('bdi')).toBeNull();
+        expect(view.container.querySelector('.bh-connector-others') !== null).toBe(others);
+      } finally {
+        await view.dispose();
+      }
+    },
+  );
+
+  it('warns about others in a shared external conversation', async () => {
+    const view = await render(
+      withOrigin({ kind: 'external', shared: true, sender: { kind: 'outside' } }),
+      pendingActions(),
+    );
     try {
-      const requester = view.container.querySelector('.bh-connector-requester');
-      expect(requester?.querySelector('[data-tone]')?.textContent).toBe(label);
-      expect(requester?.querySelector('bdi')).toBeNull();
+      expect(view.container.querySelector('.bh-connector-others')).not.toBeNull();
     } finally {
       await view.dispose();
     }
   });
 
-  it('shows no requester when the turn mixed conversations', async () => {
-    const message = request(account);
-    message.toolApprovalRequest!.connectorRequestOrigin = { kind: 'ambiguous' };
-    const view = await render(message, {
-      toolApprovalStatus: vi.fn(async () => 'pending' as const),
-      decideToolApproval: vi.fn(),
-      connectorRequestDecide: vi.fn(),
-    });
-    try {
-      expect(view.container.textContent).toContain('From Several conversations');
-      expect(view.container.querySelector('.bh-connector-requester')).toBeNull();
-    } finally {
-      await view.dispose();
-    }
-  });
+  it.each([undefined, { kind: 'several' }] as const)(
+    'shows mixed conversations with the sender %o',
+    async (sender) => {
+      const view = await render(
+        withOrigin({ kind: 'ambiguous', ...(sender && { sender }) }),
+        pendingActions(),
+      );
+      try {
+        expect(view.container.textContent).toContain('From Several conversations');
+        expect(view.container.querySelector('.bh-connector-sender')?.textContent).toBe(
+          sender && 'Messages fromSeveral people',
+        );
+      } finally {
+        await view.dispose();
+      }
+    },
+  );
 
   it('asks the Owner to connect an account first when none fits', async () => {
     const actions = {

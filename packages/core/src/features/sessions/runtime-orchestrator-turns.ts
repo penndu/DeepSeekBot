@@ -56,6 +56,7 @@ import type { createActivityEvents } from '../activity/events.js';
 import type { createInboxHarvest } from '../activity/inbox-harvest.js';
 import type { createAssignmentExecution } from '../assignments/runtime-execution.js';
 import type { createMemoryEvents } from '../memory/events.js';
+import { turnShown, type TurnSource } from '../../runtime/turn-sources.js';
 import { sessionFailureDetails, TRANSIENT_FAILURE_CODES } from './runtime-turn-failures.js';
 
 export const SESSION_STOPPED_REFUSAL =
@@ -168,18 +169,7 @@ interface OrchestratorTurnsPorts {
     body: string,
   ) => ReadonlyArray<readonly [string, { channelId: string; message: ChannelMessage }]>;
   turnSideEffectStarted: (botSlug: string) => boolean;
-  turnSources: Map<
-    string,
-    {
-      sessionId: string;
-      eventIds: Set<string>;
-      acceptedEventIds: Set<string>;
-      readAdmissions: Set<string>;
-      inboundChannelId: string | undefined;
-      steeredChannelIds: Set<string>;
-      memoryObservation: 'source-event' | 'recovered-question';
-    }
-  >;
+  turnSources: Map<string, TurnSource>;
   typingTurns: Map<string, MessagingProcessing>;
   warn: ((message: string) => void) | undefined;
 }
@@ -381,6 +371,7 @@ export function createOrchestratorTurns(ports: OrchestratorTurnsPorts) {
     nativeSourceIds: readonly string[] = [],
     memoryObservation: 'source-event' | 'recovered-question' = 'source-event',
     tobCliTurn?: TobCliTurn,
+    revisitedEventIds?: readonly string[],
   ): Promise<void> {
     if (!ports.memberBotEnabled(bot)) throw new TobError('permission-required');
     const readAdmissions = new Set<string>();
@@ -451,6 +442,7 @@ export function createOrchestratorTurns(ports: OrchestratorTurnsPorts) {
       !(memorySource?.source_kind === 'bot-message' && memorySource.ordinary === 1) &&
       (!ports.triageRunning.has(bot.slug) ||
         sourceAuthorizesMemoryObservation(ports.database, bot.slug, sourceEventId));
+    const shown = turnShown(revisitedEventIds);
     let memoryEventIds: string[] = [];
     let preserveObservation = false;
     const importedFiles = new Map<string, ChannelAttachmentRef>();
@@ -474,6 +466,8 @@ export function createOrchestratorTurns(ports: OrchestratorTurnsPorts) {
         eventIds: turnSources,
         acceptedEventIds: new Set(turnSources),
         readAdmissions,
+        shown,
+        revisited: revisitedEventIds !== undefined,
         inboundChannelId: channelId,
         steeredChannelIds: new Set(),
         memoryObservation,
@@ -537,7 +531,7 @@ export function createOrchestratorTurns(ports: OrchestratorTurnsPorts) {
       const units = [...inboxUnits, ...memoryInbox.units];
       const inbox = [
         units.length === 0 ? '' : renderInbox(units, ports.promptText(bot.slug)),
-        ports.inboxTriage.openSummary(bot.slug),
+        ports.inboxTriage.openSummary(bot.slug, { shown: (id) => shown.eventIds.add(id) }),
       ]
         .filter((part) => part.length > 0)
         .join('\n\n');

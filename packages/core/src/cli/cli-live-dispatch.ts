@@ -8,8 +8,10 @@ import {
 } from '@botharness/host-client/approval-readers';
 import type { QuestionAnswer } from '@botharness/host-protocol/wire';
 import {
-  connectorRequesterText,
+  connectorOriginShared,
+  connectorOthersText,
   connectorRequestOriginText,
+  connectorSenderText,
   parseConnectorRequestOrigin,
 } from '@botharness/host-protocol/connector-request-origin';
 import { parseQuotesInput, type ChannelQuote } from '../channels/quotes.js';
@@ -826,10 +828,16 @@ export async function runLiveCli(
                   en: connectorRequestOriginText(origin, 'en'),
                   zh: connectorRequestOriginText(origin, 'zh'),
                 },
-                ...('requester' in origin && {
-                  connectorRequesterLabels: {
-                    en: connectorRequesterText(origin, 'en'),
-                    zh: connectorRequesterText(origin, 'zh'),
+                ...(origin.sender && {
+                  connectorSenderLabels: {
+                    en: connectorSenderText(origin, 'en'),
+                    zh: connectorSenderText(origin, 'zh'),
+                  },
+                }),
+                ...(connectorOriginShared(origin) && {
+                  connectorOthersLabels: {
+                    en: connectorOthersText(origin, 'en'),
+                    zh: connectorOthersText(origin, 'zh'),
                   },
                 }),
               }

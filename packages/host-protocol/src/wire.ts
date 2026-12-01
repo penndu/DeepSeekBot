@@ -701,13 +701,13 @@ export interface HumanAttentionPage {
   nextCursor?: string;
 }
 
-export type ConnectorRequester =
-  | { kind: 'owner' | 'outside' | 'several' | 'unknown' }
+export type ConnectorSender =
+  | { kind: 'owner' | 'outside' | 'bot' | 'several' | 'mixed' | 'unknown' }
   | { kind: 'member'; name?: string; username?: string };
 
 export type ConnectorRequestOrigin =
-  | { kind: 'group' | 'dm' | 'external'; name?: string; requester: ConnectorRequester }
-  | { kind: 'ambiguous' | 'unknown' };
+  | { kind: 'group' | 'dm' | 'external'; name?: string; shared?: true; sender?: ConnectorSender }
+  | { kind: 'ambiguous' | 'unknown'; sender?: ConnectorSender };
 
 export interface ToolApprovalRequestCard {
   effects?: ToolEffects;

@@ -329,6 +329,12 @@ it('lets only the Host Owner see and decide a member Bot’s connector request i
   f.active.push('ordinary-cross-owner-approval');
   expect(activity(owner)).not.toContain('ordinary-cross-owner-approval');
   expect(push(owner)).not.toContain('ordinary-cross-owner-approval');
+  f.database.transaction((db) =>
+    db.prepare("UPDATE humans SET status = 'suspended' WHERE human_id = ?").run(alice.humanId),
+  );
+  await expect(
+    f.channels.appendMessage(owner, dm.id, { ...request, id: 'inactive-bot-request' }),
+  ).rejects.toThrow('bot-principal-inactive');
   commitOwnerTransfer(f.database, owner.humanId, bob.humanId, new Date().toISOString());
   expect(activity(owner)).not.toContain(request.id);
   expect(push(owner)).not.toContain(request.id);

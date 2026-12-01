@@ -271,6 +271,7 @@ export function mount(
     ),
     (sessionId) => core.runtime.askChannel?.(sessionId),
     core.team.approvals,
+    (sessionId, human, actor) => core.runtime.noteAnswer?.(sessionId, { human, actor }),
   );
   publishQuestions(userQuestions);
   ctx.effect(() => () => userQuestions.close(), 'botharness: Channel user questions');

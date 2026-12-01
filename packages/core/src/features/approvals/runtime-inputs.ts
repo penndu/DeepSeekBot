@@ -1,9 +1,4 @@
 import type { DatabaseSync } from 'node:sqlite';
-import {
-  connectorMember,
-  connectorOriginLabel,
-} from '@botharness/host-protocol/connector-request-origin';
-import type { ConnectorRequester, ConnectorRequestOrigin } from '@botharness/host-protocol/wire';
 import type { PersonaBotRecord } from '../../bots/persona-bot.js';
 import type { PersonaBotRegistry } from '../../bots/registry.js';
 import type { ChannelRecord } from '../../channels/channel.js';
@@ -15,7 +10,7 @@ import {
 } from '../../channels/user-questions.js';
 import { PrivateInputRefusal, type PrivateInputOrigin } from '../../credentials/im-origin.js';
 import type { OperationalDatabaseModulePort } from '../../database/owner.js';
-import { humanContext, OWNER_HUMAN_CONTEXT, type HumanContext } from '../../humans/context.js';
+import { OWNER_HUMAN_CONTEXT } from '../../humans/context.js';
 import { MemoryAcceptError } from '../../memory/accepted.js';
 import type { OutboundMessaging } from '../../messaging/outbound.js';
 import { requireSourceEffects, SourceUnavailableError } from '../../database/source-fence.js';
@@ -28,14 +23,9 @@ import type {
   ToolApprovalOrigin,
   ToolApprovalOriginQuery,
 } from '../../workspaces/tool-approval.js';
+import type { TurnSource } from '../../runtime/turn-sources.js';
 import type { ActiveDirectTool } from '../sessions/direct-tools.js';
-
-type ConnectorSource = {
-  display: ConnectorRequestOrigin;
-  reply?:
-    | { kind: 'external'; sourceEventId: string }
-    | { kind: 'group'; sourceEventId: string; channelId: string; messageId: string };
-};
+import { createConnectorSources, type ConnectorReplyTarget } from './connector-request-source.js';
 
 interface RuntimeInputPorts {
   activeDirectTools: ReadonlyMap<string, ActiveDirectTool>;
@@ -67,21 +57,13 @@ interface RuntimeInputPorts {
   ) => Promise<void>;
   sessionArchived: (sessionId: string) => boolean | undefined;
   team: Pick<TeamService, 'approvals'> | undefined;
-  turnSources: ReadonlyMap<
-    string,
-    {
-      sessionId: string;
-      acceptedEventIds: ReadonlySet<string>;
-      readAdmissions: ReadonlySet<string>;
-      inboundChannelId: string | undefined;
-      steeredChannelIds: ReadonlySet<string>;
-      memoryObservation: 'source-event' | 'recovered-question';
-    }
-  >;
+  turnSources: ReadonlyMap<string, TurnSource>;
   warn: BotRuntimeOptions['warn'];
 }
 
 export function createRuntimeInputs(ports: RuntimeInputPorts) {
+  const connectorSource = createConnectorSources(ports);
+
   function askOrigin({
     sessionId,
     callId,
@@ -103,21 +85,8 @@ export function createRuntimeInputs(ports: RuntimeInputPorts) {
               owner.botSlug,
               ports.registry.get(owner.botSlug)?.displayName,
             );
-      const name = connectorOriginLabel(channel?.name);
       return channel?.type === 'dm' && channel.botSlug === owner.botSlug
-        ? {
-            kind: 'direct',
-            channelId: channel.id,
-            ...(connectorOwner === undefined || direct.approvalHuman === undefined
-              ? {}
-              : {
-                  connectorRequestOrigin: {
-                    kind: 'dm',
-                    ...(name === undefined ? {} : { name }),
-                    requester: humanRequester(direct.approvalHuman, connectorOwner),
-                  },
-                }),
-          }
+        ? { kind: 'direct', channelId: channel.id }
         : undefined;
     }
     const turn = ports.turnSources.get(owner.botSlug);
@@ -143,14 +112,7 @@ export function createRuntimeInputs(ports: RuntimeInputPorts) {
       return undefined;
     const origin: ToolApprovalOrigin = { kind: 'turn', channelId: channel.id };
     if (connectorOwner === undefined) return origin;
-    if (turn.steeredChannelIds.size > 0)
-      return { ...origin, connectorRequestOrigin: { kind: 'ambiguous' } };
-    const currentSource = () =>
-      connectorStatusSource(
-        owner.botSlug,
-        new Set([...turn.acceptedEventIds, ...turn.readAdmissions]),
-        connectorOwner,
-      );
+    const currentSource = () => connectorSource(owner.botSlug, turn, connectorOwner);
     const source = currentSource();
     origin.connectorRequestOrigin = source.display;
     const target = source.reply;
@@ -160,7 +122,6 @@ export function createRuntimeInputs(ports: RuntimeInputPorts) {
     const current = () =>
       !ports.closed() &&
       ports.turnSources.get(owner.botSlug) === turn &&
-      turn.steeredChannelIds.size === 0 &&
       currentSource().reply?.sourceEventId === target.sourceEventId;
     let queued = Promise.resolve();
     return {
@@ -177,98 +138,10 @@ export function createRuntimeInputs(ports: RuntimeInputPorts) {
     };
   }
 
-  function humanRequester(human: HumanContext, connectorOwner: HumanContext): ConnectorRequester {
-    return human.humanId === connectorOwner.humanId
-      ? { kind: 'owner' }
-      : connectorMember(
-          ports.channels.humanIdentity(human).displayName,
-          ports.team?.approvals.username(human),
-        );
-  }
-
-  function connectorStatusSource(
-    botSlug: string,
-    acceptedEventIds: ReadonlySet<string>,
-    connectorOwner: HumanContext,
-  ): ConnectorSource {
-    const sources = ports.database.read((db) =>
-      db
-        .prepare(
-          `SELECT e.source_event_id, e.source_kind, e.message_id, e.channel_id, e.human_id, e.bot_slug
-           FROM json_each(?) accepted LEFT JOIN source_events e ON e.source_event_id = accepted.value
-           ORDER BY accepted.key`,
-        )
-        .all(JSON.stringify([...acceptedEventIds])),
-    );
-    let conversation: string | undefined;
-    let place: { kind: 'group' | 'dm' | 'external'; name?: string } | undefined;
-    let reply: ConnectorSource['reply'];
-    const authors = new Set<string>();
-    let requester: ConnectorRequester = { kind: 'unknown' };
-    for (const source of sources) {
-      const sourceId = source['source_event_id'];
-      if (typeof sourceId !== 'string') return { display: { kind: 'unknown' } };
-      let key: string;
-      if (source['source_kind'] === 'bridge-message') {
-        try {
-          const bridged = ports.externalMessaging?.inbound.readShared(botSlug, sourceId);
-          if (bridged === undefined) return { display: { kind: 'unknown' } };
-          const { event } = bridged;
-          key = JSON.stringify([
-            event.channel,
-            event.fingerprint,
-            event.conversation.id,
-            event.reply.threadId,
-          ]);
-          authors.add(JSON.stringify(['external', event.actor.id]));
-          requester = { kind: 'outside' };
-          if (conversation === undefined) {
-            const name = connectorOriginLabel(
-              event.conversation.name ??
-                (bridged.conversationName === event.conversation.id
-                  ? undefined
-                  : bridged.conversationName),
-            );
-            place = { kind: 'external', ...(name === undefined ? {} : { name }) };
-            reply = { kind: 'external', sourceEventId: sourceId };
-          }
-        } catch {
-          return { display: { kind: 'unknown' } };
-        }
-      } else {
-        const channelId = source['channel_id'];
-        if (typeof channelId !== 'string') return { display: { kind: 'unknown' } };
-        key = JSON.stringify(['local', channelId]);
-        if (conversation === undefined) {
-          const channel = ports.channels.get(channelId);
-          if (channel?.type !== 'group' && channel?.type !== 'dm')
-            return { display: { kind: 'unknown' } };
-          const name = connectorOriginLabel(channel.name);
-          place = { kind: channel.type, ...(name === undefined ? {} : { name }) };
-          const messageId = source['message_id'];
-          if (channel.type === 'group' && typeof messageId === 'string')
-            reply = { kind: 'group', channelId, sourceEventId: sourceId, messageId };
-        }
-        const humanId = source['human_id'];
-        authors.add(JSON.stringify([source['source_kind'], humanId ?? source['bot_slug']]));
-        requester =
-          source['source_kind'] === 'human-message' && typeof humanId === 'string'
-            ? humanRequester(humanContext(humanId), connectorOwner)
-            : { kind: 'unknown' };
-      }
-      if (conversation !== undefined && conversation !== key)
-        return { display: { kind: 'ambiguous' } };
-      conversation = key;
-    }
-    if (place === undefined) return { display: { kind: 'unknown' } };
-    if (authors.size > 1) requester = { kind: 'several' };
-    return { display: { ...place, requester }, ...(reply === undefined ? {} : { reply }) };
-  }
-
   function connectorStatusReply(
     botSlug: string,
     channel: ChannelRecord,
-    target: NonNullable<ConnectorSource['reply']>,
+    target: ConnectorReplyTarget,
   ): ToolApprovalOrigin['replyToOrigin'] {
     const messaging = ports.externalMessaging;
     const { sourceEventId } = target;

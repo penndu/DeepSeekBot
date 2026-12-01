@@ -66,32 +66,52 @@ const part = (view: HTMLElement, testId: string) =>
   view.querySelector(`[data-testid="${testId}"]`)?.textContent;
 
 it.each([
-  [{ kind: 'dm', name: 'Ada', requester: { kind: 'owner' } }, 'Asked by: You (Owner)'],
+  [{ kind: 'dm', name: 'Ada', sender: { kind: 'owner' } }, 'Latest message from: You (Owner)'],
   [
-    { kind: 'group', name: 'Finance', requester: { kind: 'member', name: 'Lin', username: 'lin' } },
-    'Asked by: Member @lin · \u2068Lin\u2069',
+    { kind: 'group', name: 'Finance', sender: { kind: 'member', name: 'Lin', username: 'lin' } },
+    'Latest message from: Member @lin · \u2068Lin\u2069',
   ],
   [
-    { kind: 'group', name: 'Finance', requester: { kind: 'member', name: 'You (Owner)' } },
-    'Asked by: Member · \u2068You (Owner)\u2069',
+    { kind: 'group', name: 'Finance', sender: { kind: 'member', name: 'You (Owner)' } },
+    'Latest message from: Member · \u2068You (Owner)\u2069',
   ],
   [
-    { kind: 'external', name: 'Project', requester: { kind: 'outside' } },
-    'Asked by: Outside sender',
+    { kind: 'external', name: 'Project', sender: { kind: 'outside' } },
+    'Latest message from: Outside sender',
   ],
-  [{ kind: 'group', name: 'Finance', requester: { kind: 'several' } }, 'Asked by: Several people'],
+  [
+    { kind: 'group', name: 'Finance', sender: { kind: 'several' } },
+    'Messages from: Several people',
+  ],
+  [{ kind: 'group', name: 'Finance' }, undefined],
+  [{ kind: 'ambiguous', sender: { kind: 'several' } }, 'Messages from: Several people'],
   [{ kind: 'ambiguous' }, undefined],
-])('shows the Host requester class for %o', async (origin, expected) => {
+])('shows the Host sender class for %o', async (origin, expected) => {
   act(() => interfacePreferences.setLanguage('en'));
   const view = await render(origin);
-  expect(part(view, 'connector-requester')).toBe(expected);
+  expect(part(view, 'connector-sender')).toBe(expected);
   expect(part(view, 'connector-request-origin')).toMatch(/^From /u);
+  expect(part(view, 'connector-others')).toBe(
+    origin.kind === 'group' ? 'Others in this conversation may have asked.' : undefined,
+  );
   expect(part(view, 'connector-request-reason')).toBe('Find the March invoice');
 });
 
-it('shows the requester class in Chinese', async () => {
+it('shows the sender class in Chinese', async () => {
   act(() => interfacePreferences.setLanguage('zh'));
-  const view = await render({ kind: 'dm', name: 'Ada', requester: { kind: 'owner' } });
-  expect(part(view, 'connector-requester')).toBe('请求者：你（Owner）');
+  const view = await render({ kind: 'dm', name: 'Ada', sender: { kind: 'owner' } });
+  expect(part(view, 'connector-sender')).toBe('最新消息来自：你（Owner）');
   expect(part(view, 'connector-request-origin')).toBe('来自私聊 · \u2068Ada\u2069');
+});
+
+it('tells the Owner in Chinese that others in a Lark group may have asked', async () => {
+  act(() => interfacePreferences.setLanguage('zh'));
+  const view = await render({
+    kind: 'external',
+    name: 'Project',
+    shared: true,
+    sender: { kind: 'several' },
+  });
+  expect(part(view, 'connector-sender')).toBe('消息来自：多人');
+  expect(part(view, 'connector-others')).toBe('这个会话中的其他人也可能提出了请求。');
 });

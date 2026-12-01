@@ -14,6 +14,7 @@ import type { createGroupDigest, GroupContext } from '../../runtime/group-digest
 import type { createOrchestratorContinuation } from '../../runtime/orchestrator-continuation.js';
 import type { BotSourcePolicyStore } from '../../channels/bot-source-policy-store.js';
 import { linkScheduleFiringsToSession } from '../schedules/events.js';
+import { noteShown, type TurnSource } from '../../runtime/turn-sources.js';
 import type { createInboxHarvest } from './inbox-harvest.js';
 
 interface SourceEventRow {
@@ -36,17 +37,7 @@ interface RuntimeAdmissionsPorts {
   promptLimits: (botSlug: string) => PromptLimits;
   sourcePolicy: BotSourcePolicyStore;
   tails: Map<string, Promise<unknown>>;
-  turnSources: Map<
-    string,
-    {
-      sessionId: string;
-      eventIds: Set<string>;
-      acceptedEventIds: Set<string>;
-      inboundChannelId: string | undefined;
-      steeredChannelIds: Set<string>;
-      memoryObservation: 'source-event' | 'recovered-question';
-    }
-  >;
+  turnSources: Map<string, TurnSource>;
 }
 
 export function createRuntimeAdmissions(ports: RuntimeAdmissionsPorts) {
@@ -571,6 +562,7 @@ export function createRuntimeAdmissions(ports: RuntimeAdmissionsPorts) {
     readAdmissions: Set<string>,
   ): void {
     if (messages.length === 0) return;
+    noteShown(ports.turnSources.get(botSlug), readAdmissions, { messages });
     const observedAt = ports.now().toISOString();
     const { changedChannels, changedMessages } = ports.database.transaction(
       (database) => {

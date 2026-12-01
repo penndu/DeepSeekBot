@@ -9,6 +9,7 @@ import { OWNER_HUMAN_CONTEXT, type HumanContext } from '../humans/context.js';
 import type { SessionRecoveryAction } from './session-recovery.js';
 import type { GroupSendReview } from '../channels/send-review.js';
 import type { NativeDelivery } from '../channels/user-questions.js';
+import type { TurnAnswer } from './turn-sources.js';
 import {
   type AssignmentApprovalWaitLease,
   type AssignmentExecutionWait,
@@ -268,6 +269,11 @@ class BotRuntimeImplementation implements BotRuntime {
     question?: { messageId: string; callId: string },
   ): NativeDelivery | undefined {
     return this.#features.runtimeInputs.bindNativeQuestionInput(sessionId, channelId, question);
+  }
+
+  noteAnswer(sessionId: string, answer: TurnAnswer): void {
+    for (const turn of this.#features.turnSources.values())
+      if (turn.sessionId === sessionId) turn.shown.answers.push(answer);
   }
 
   recoverNativeQuestionInput(

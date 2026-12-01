@@ -37,6 +37,7 @@ import {
 } from '../voice/events.js';
 import type { createMessagingEvents } from '../messaging/events.js';
 import { bindScheduleCommands } from '../schedules/events.js';
+import { noteShown, type TurnSource } from '../../runtime/turn-sources.js';
 import type { WorkspaceSessionReader } from './workspace-sessions.js';
 
 export const channelToolFeatures = { createChannelFileAccess, createVoiceAccess, queryCallWindow };
@@ -72,6 +73,7 @@ interface OrchestratorServicesPorts {
   schedules: BotRuntimeOptions['schedules'];
   sourcePolicy: BotSourcePolicyStore;
   team: TeamService | undefined;
+  turnSources: ReadonlyMap<string, TurnSource>;
 }
 
 function grantRoots(grants: WorkspaceGrantStore, slug: string): string[] {
@@ -101,6 +103,8 @@ export function createOrchestratorServices(ports: OrchestratorServicesPorts) {
       turn.modelContent,
       turn.replyTargets,
     );
+    const note = (eventIds: readonly string[]) =>
+      noteShown(ports.turnSources.get(bot.slug), turn.readAdmissions, { eventIds });
     return {
       ...(ports.team
         ? {
@@ -282,6 +286,7 @@ export function createOrchestratorServices(ports: OrchestratorServicesPorts) {
               },
               read: (id: string) => {
                 const source = ports.externalMessaging!.inbound.readShared(bot.slug, id);
+                note([id, ...(source.contextMessages ?? []).map((item) => item.sourceEventId)]);
                 if (turn.observeReads)
                   ports.messagingEvents.observeExternalRead(bot.slug, [id], turn.readAdmissions);
                 return source;
@@ -300,6 +305,7 @@ export function createOrchestratorServices(ports: OrchestratorServicesPorts) {
                   query,
                   signal,
                 );
+                note(result.messages.map((item) => item.sourceEventId));
                 if (turn.observeReads)
                   ports.messagingEvents.observeExternalRead(
                     bot.slug,
@@ -352,7 +358,11 @@ export function createOrchestratorServices(ports: OrchestratorServicesPorts) {
               },
             },
           }),
-      inboxHistory: (input) => ports.inboxHistory.list(bot.slug, input),
+      inboxHistory: (input) => {
+        const page = ports.inboxHistory.list(bot.slug, input);
+        note(page.items.map((item) => item.sourceEventId));
+        return page;
+      },
       triage: ports.inboxTriage.access({
         botSlug: bot.slug,
         sessionId: turn.sessionId,
@@ -360,6 +370,7 @@ export function createOrchestratorServices(ports: OrchestratorServicesPorts) {
         changed: (changedChannelId, messageId) =>
           ports.channels.admissionChanged?.(changedChannelId, messageId),
         snoozed: () => ports.activityEvents.armSnooze(bot.slug),
+        shown: note,
       }),
       channels,
       replyDestination: (id) => {

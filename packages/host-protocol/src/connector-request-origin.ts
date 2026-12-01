@@ -1,9 +1,9 @@
 import { INVISIBLE_CHARACTER } from './connector-action.js';
-import type { ConnectorRequester, ConnectorRequestOrigin } from './wire.js';
+import type { ConnectorRequestOrigin, ConnectorSender } from './wire.js';
 
 const BREAK = /[\p{Cc}\p{Zl}\p{Zp}]/gu;
 const INVISIBLE = new RegExp(INVISIBLE_CHARACTER, 'gu');
-const SEPARATOR = /[\u00b7\u0387\u2022\u2027\u2219\u22c5\u25cf\u2e31\u30fb\uff65|]/gu;
+const SEPARATOR = /[|¦·ǀǁ·ᐧ᛫‖•-․‧⁃⁌⁍∙∣∥⋅⏐─-┃▪▫○●◦❘-❚⦁⸱⸳・ꞏ｜･￨\u{10101}]/gu;
 const USERNAME = /^[a-z0-9][a-z0-9._-]{1,31}$/u;
 
 export function connectorOriginLabel(value: unknown): string | undefined {
@@ -18,7 +18,7 @@ export function connectorOriginLabel(value: unknown): string | undefined {
   return [...label].slice(0, 128).join('').trim() || undefined;
 }
 
-export function connectorMember(name: unknown, username: unknown): ConnectorRequester {
+export function connectorMember(name: unknown, username: unknown): ConnectorSender {
   const label = connectorOriginLabel(name);
   return {
     kind: 'member',
@@ -27,11 +27,19 @@ export function connectorMember(name: unknown, username: unknown): ConnectorRequ
   };
 }
 
-function parseRequester(value: unknown, external: boolean): ConnectorRequester {
+export function connectorOriginShared(origin: ConnectorRequestOrigin): boolean {
+  return origin.kind === 'group' || (origin.kind === 'external' && origin.shared === true);
+}
+
+export function connectorSenderMixed(sender: ConnectorSender): boolean {
+  return sender.kind === 'several' || sender.kind === 'mixed';
+}
+
+function parseSender(value: unknown, place: ConnectorRequestOrigin['kind']): ConnectorSender {
   if (value === null || typeof value !== 'object' || !('kind' in value)) return { kind: 'unknown' };
   const { kind } = value;
-  if (kind === 'several') return { kind };
-  if (external) return { kind: kind === 'outside' ? kind : 'unknown' };
+  if (kind === 'several' || kind === 'mixed' || kind === 'bot') return { kind };
+  if (place === 'external') return { kind: kind === 'outside' ? kind : 'unknown' };
   if (kind === 'owner') return { kind };
   if (kind !== 'member') return { kind: 'unknown' };
   return connectorMember(
@@ -43,16 +51,17 @@ function parseRequester(value: unknown, external: boolean): ConnectorRequester {
 export function parseConnectorRequestOrigin(value: unknown): ConnectorRequestOrigin | undefined {
   if (value === null || typeof value !== 'object' || !('kind' in value)) return undefined;
   const { kind } = value;
-  if (kind === 'ambiguous' || kind === 'unknown') return { kind };
-  if (kind !== 'group' && kind !== 'dm' && kind !== 'external') return undefined;
+  const known = kind === 'group' || kind === 'dm' || kind === 'external';
+  if (!known && kind !== 'ambiguous' && kind !== 'unknown') return undefined;
+  const parsed = 'sender' in value ? parseSender(value.sender, kind) : undefined;
+  if (!known)
+    return { kind, ...(parsed && connectorSenderMixed(parsed) ? { sender: parsed } : {}) };
   const name = connectorOriginLabel('name' in value ? value.name : undefined);
   return {
     kind,
     ...(name === undefined ? {} : { name }),
-    requester: parseRequester(
-      'requester' in value ? value.requester : undefined,
-      kind === 'external',
-    ),
+    ...(kind === 'external' && 'shared' in value && value.shared === true ? { shared: true } : {}),
+    ...(parsed === undefined ? {} : { sender: parsed }),
   };
 }
 
@@ -65,15 +74,19 @@ const copy = {
       ambiguous: 'Several conversations',
       unknown: 'Unknown conversation',
     },
-    requester: {
+    sender: {
       owner: 'You (Owner)',
       member: 'Member',
       outside: 'Outside sender',
+      bot: 'Bot',
       several: 'Several people',
+      mixed: 'One person and a Bot',
       unknown: 'Unknown sender',
     },
     from: (detail: string) => `From ${detail}`,
-    by: (detail: string) => `Asked by: ${detail}`,
+    latest: (detail: string) => `Latest message from: ${detail}`,
+    messages: (detail: string) => `Messages from: ${detail}`,
+    others: 'Others in this conversation may have asked.',
   },
   zh: {
     conversation: {
@@ -83,19 +96,23 @@ const copy = {
       ambiguous: '多个会话',
       unknown: '来源会话未知',
     },
-    requester: {
+    sender: {
       owner: '你（Owner）',
       member: '成员',
       outside: '外部发件人',
+      bot: 'Bot',
       several: '多人',
+      mixed: '一人和 Bot',
       unknown: '发件人未知',
     },
     from: (detail: string) => `来自${detail}`,
-    by: (detail: string) => `请求者：${detail}`,
+    latest: (detail: string) => `最新消息来自：${detail}`,
+    messages: (detail: string) => `消息来自：${detail}`,
+    others: '这个会话中的其他人也可能提出了请求。',
   },
 };
 
-const isolated = (name: string) => `\u2068${name}\u2069`;
+const isolated = (name: string) => `⁨${name}⁩`;
 
 export function connectorRequestOriginText(origin: ConnectorRequestOrigin, locale: 'en' | 'zh') {
   const labels = copy[locale];
@@ -105,19 +122,27 @@ export function connectorRequestOriginText(origin: ConnectorRequestOrigin, local
   );
 }
 
-export function connectorRequesterText(
+export function connectorSenderText(
   origin: ConnectorRequestOrigin,
   locale: 'en' | 'zh',
 ): string | undefined {
-  if (!('requester' in origin)) return undefined;
-  const { requester } = origin;
+  const { sender } = origin;
+  if (sender === undefined) return undefined;
   const labels = copy[locale];
-  const label = labels.requester[requester.kind];
-  if (requester.kind !== 'member') return labels.by(label);
-  return labels.by(
+  const label = labels.sender[sender.kind];
+  if (connectorSenderMixed(sender)) return labels.messages(label);
+  if (sender.kind !== 'member') return labels.latest(label);
+  return labels.latest(
     [
-      requester.username === undefined ? label : `${label} @${requester.username}`,
-      ...(requester.name === undefined ? [] : [isolated(requester.name)]),
+      sender.username === undefined ? label : `${label} @${sender.username}`,
+      ...(sender.name === undefined ? [] : [isolated(sender.name)]),
     ].join(' · '),
   );
+}
+
+export function connectorOthersText(
+  origin: ConnectorRequestOrigin,
+  locale: 'en' | 'zh',
+): string | undefined {
+  return connectorOriginShared(origin) ? copy[locale].others : undefined;
 }

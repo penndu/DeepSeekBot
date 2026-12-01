@@ -1,5 +1,6 @@
 import type { FeatureContribution } from '../kernel/feature-contribution.js';
 import type { NativeDelivery } from '../channels/user-questions.js';
+import type { TurnAnswer } from './turn-sources.js';
 import type { DirectBotToolCall, DirectBotToolSpec } from '../features/sessions/direct-tools.js';
 import type { TobCliAuthority } from '../features/tob/cli-runtime.js';
 import type { SessionModelChoice } from '@botharness/host-protocol/session-model';
@@ -107,6 +108,7 @@ export interface BotRuntime {
     channelId: string,
     question?: { messageId: string; callId: string },
   ): NativeDelivery | undefined;
+  noteAnswer?(sessionId: string, answer: TurnAnswer): void;
   recoverNativeQuestionInput?(
     sessionId: string,
     channelId: string,
