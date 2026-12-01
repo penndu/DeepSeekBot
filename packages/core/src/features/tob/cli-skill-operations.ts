@@ -201,6 +201,8 @@ export async function prepareSkillCliOperation(
         findings: review.findings,
         scripts: review.scripts,
         files: review.files,
+        global,
+        ...(request.onConflict === undefined ? {} : { onConflict: request.onConflict }),
       },
     },
     run,

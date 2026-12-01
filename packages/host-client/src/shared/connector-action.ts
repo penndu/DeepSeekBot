@@ -8,6 +8,7 @@ import {
   type ConnectorMailList,
   type ConnectorOthers,
 } from '@botharness/host-protocol/connector-action';
+import type { ConnectorScene } from '@botharness/host-protocol/connector-scene';
 
 export type ConnectorActionRowKey = Exclude<ConnectorActionFieldKey, 'start' | 'end'> | 'time';
 
@@ -23,7 +24,7 @@ export interface ConnectorActionRow {
 const EXACT_TIME =
   /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2})(?::(\d{2})(?:\.\d+)?)?(?:Z|[+-](\d{2}):(\d{2}))$/u;
 
-function realTime(value: string): boolean {
+export function realTime(value: string): boolean {
   const parts = EXACT_TIME.exec(value);
   if (parts === null) return false;
   const [year, month, day, hour, minute, second, zoneHour, zoneMinute] = parts
@@ -43,7 +44,7 @@ function realTime(value: string): boolean {
   );
 }
 
-function formatTime(value: string, locale: string | undefined): string {
+export function formatTime(value: string, locale: string | undefined): string {
   if (!realTime(value)) return value;
   try {
     return new Intl.DateTimeFormat(locale, {
@@ -186,37 +187,55 @@ export function connectorMailView(
   };
 }
 
+export function connectorSceneUsed(
+  action: Pick<ConnectorAction, 'scene' | 'mail' | 'incomplete' | 'verb'>,
+): ConnectorScene | undefined {
+  const { scene, mail, incomplete, verb } = action;
+  if (scene === undefined || mail !== undefined || incomplete === true) return undefined;
+  return scene.kind === 'chat' ||
+    verb === 'create-event' ||
+    verb === 'update-event' ||
+    verb === 'delete-event'
+    ? scene
+    : undefined;
+}
+
 export function connectorActionCount(summary: ConnectorActionSummary): number {
   return summary.actions.length + summary.omitted;
 }
 
 export function connectorActionOther(summary: ConnectorActionSummary): number {
   return summary.actions.reduce(
-    (total, { mail, other }) => total + (mail?.other ?? other),
+    (total, action) => total + ((action.mail ?? connectorSceneUsed(action))?.other ?? action.other),
     summary.other ?? 0,
   );
 }
 
 export function connectorActionOthers(
-  given: ConnectorOthers & { other?: number; mail?: ConnectorMail },
+  given: ConnectorOthers & { other?: number } & Pick<
+      ConnectorAction,
+      'mail' | 'scene' | 'incomplete' | 'verb'
+    >,
 ): {
   names: string[];
   more: number;
 } {
-  const source = given.mail ?? given;
+  const source = given.mail ?? connectorSceneUsed(given) ?? given;
   const names = source.otherKeys ?? [];
   return { names, more: names.length === 0 ? (source.other ?? 0) : (source.otherMore ?? 0) };
 }
 
 export function connectorActionShortened(summary: ConnectorActionSummary): boolean {
   return summary.actions.some(
-    ({ fields, mail }) =>
+    ({ fields, mail, scene }) =>
       fields.some(
         ({ key, truncated }) => truncated === true && (mail === undefined || key !== 'body'),
       ) ||
       mail?.from?.truncated === true ||
       mail?.attachments?.truncated === true ||
-      mail?.bodies.some(({ altered }) => altered === true) === true,
+      mail?.bodies.some(({ altered }) => altered === true) === true ||
+      scene?.facts.some(({ truncated }) => truncated === true) === true ||
+      scene?.bodies.some(({ altered }) => altered === true) === true,
   );
 }
 
@@ -238,7 +257,7 @@ export function connectorActionIncomplete(summary: ConnectorActionSummary): bool
     summary.actions.some(({ fields }) =>
       fields.some(({ omitted, hidden }) => (omitted ?? 0) > 0 || hidden === true),
     ) ||
-    summary.actions.some(({ mail }) => mail !== undefined)
+    summary.actions.some(({ mail, scene }) => mail !== undefined || scene !== undefined)
   );
 }
 

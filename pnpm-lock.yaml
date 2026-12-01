@@ -970,6 +970,9 @@ importers:
       thumbhash:
         specifier: 0.1.1
         version: 0.1.1
+      tldts:
+        specifier: 6.1.86
+        version: 6.1.86
       undici:
         specifier: 7.29.0
         version: 7.29.0

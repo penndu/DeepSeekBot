@@ -34,6 +34,7 @@ import {
   visibleInput,
 } from '@botharness/host-client/shared/connector-action';
 import { ConnectorActionDetails } from './connector-action-details';
+import { RequestSceneSubject, requestScene, requestSceneTitle } from './request-scene';
 import {
   connectorActionFolded,
   connectorActionMail,
@@ -94,7 +95,7 @@ function requestLabel(request: ApprovalContent): string {
   if (request.connectorAction !== undefined)
     return connectorActionSentence(request.connectorAction);
   const command = approvalCommand(request.toolName, request.input);
-  if (command === undefined) return request.toolName;
+  if (command === undefined) return requestSceneTitle(requestScene(request)) ?? request.toolName;
   return briefCommand(command);
 }
 
@@ -230,8 +231,17 @@ function ApprovalCardContent({
       : requestLabel(request);
   const line = settledLine(label, phase, resolution, decidedHere);
   const action = request?.connectorAction;
-  const category = action === undefined ? t.toolCategory(tool) : t.connector.category;
-  const title = action === undefined ? t.runTool(tool) : connectorActionSentence(action);
+  const scene = request === undefined ? undefined : requestScene(request);
+  const category =
+    action !== undefined
+      ? t.connector.category
+      : scene?.kind === 'skill'
+        ? t.scene.skill
+        : t.toolCategory(tool);
+  const title =
+    action === undefined
+      ? (requestSceneTitle(scene) ?? t.runTool(tool))
+      : connectorActionSentence(action);
   if (request === undefined)
     return (
       <View ref={mount}>
@@ -508,6 +518,7 @@ function ApprovalCardContent({
   const mailed = action !== undefined && connectorActionMail(action);
   const raw =
     (action !== undefined && !connectorActionUnread(action)) ||
+    requestSceneTitle(scene) !== undefined ||
     first === undefined ||
     first.value === ''
       ? undefined
@@ -533,7 +544,7 @@ function ApprovalCardContent({
             ? { error: phase.error }
             : {})}
         busy={phase.kind === 'loading' && resolution === undefined}
-        {...(mailed || raw !== undefined
+        {...(mailed || scene !== undefined || raw !== undefined
           ? {
               preview: (
                 <>
@@ -543,6 +554,11 @@ function ApprovalCardContent({
                       onShowCall={() => setDetailsOpen(true)}
                     />
                   ) : null}
+                  {scene === undefined ? null : (
+                    <CardEmbed>
+                      <RequestSceneSubject scene={scene} />
+                    </CardEmbed>
+                  )}
                   {raw === undefined ? null : <CardPreview text={raw} mono maxLines={2} />}
                 </>
               ),
@@ -564,13 +580,17 @@ function ApprovalCardContent({
                 <DetailRow
                   key={`${row.label}-${index}`}
                   label={
-                    action !== undefined
+                    action !== undefined || scene !== undefined
                       ? visibleInput(row.label)
                       : Object.hasOwn(t.inputLabels, row.label)
                         ? t.inputLabels[row.label]!
                         : row.label
                   }
-                  value={action === undefined ? row.value : visibleInput(row.value)}
+                  value={
+                    action === undefined && scene === undefined
+                      ? row.value
+                      : visibleInput(row.value)
+                  }
                 />
               ))
             )}

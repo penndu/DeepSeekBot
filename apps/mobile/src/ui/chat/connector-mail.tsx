@@ -28,7 +28,7 @@ const AVATAR = 36;
 const LABEL_WIDTH = 84;
 const FADE = 28;
 
-const isolated = (text: string) => `\u2068${text}\u2069`;
+export const isolated = (text: string) => `\u2068${text}\u2069`;
 
 function Toggle({ open, onPress }: { open: boolean; onPress(): void }) {
   const t = useStrings();
@@ -82,7 +82,7 @@ function Divider() {
   return <View style={{ height: edge.hairline, backgroundColor: theme.layer.raised.divider }} />;
 }
 
-function Labelled({ label, children }: { label: string; children: ReactNode }) {
+export function Labelled({ label, children }: { label: string; children: ReactNode }) {
   const theme = useDesignTheme();
   return (
     <View
@@ -113,7 +113,7 @@ function Labelled({ label, children }: { label: string; children: ReactNode }) {
   );
 }
 
-function Named({ label, children }: { label: string | undefined; children: ReactNode }) {
+export function Named({ label, children }: { label: string | undefined; children: ReactNode }) {
   return label === undefined ? (
     children
   ) : (
@@ -126,7 +126,9 @@ function Named({ label, children }: { label: string | undefined; children: React
   );
 }
 
-function Value({ row, index }: { row: ConnectorMailRow; index: number }) {
+export type MailFactRow = Omit<ConnectorMailRow, 'key'> & { key: string };
+
+function Value({ row, index }: { row: MailFactRow; index: number }) {
   const t = useStrings();
   const theme = useDesignTheme();
   return (
@@ -158,7 +160,7 @@ function Value({ row, index }: { row: ConnectorMailRow; index: number }) {
   );
 }
 
-function Fact({ label, row }: { label: string; row: ConnectorMailRow }) {
+export function Fact({ label, row }: { label: string; row: MailFactRow }) {
   const t = useStrings();
   return (
     <Labelled label={label}>
@@ -365,9 +367,10 @@ function Notes({
   );
 }
 
-function Fade() {
+function Fade({ surface }: { surface: string | undefined }) {
   const id = useId();
-  const { fill } = useDesignTheme().tone.bubbleBot;
+  const own = useDesignTheme().tone.bubbleBot.fill;
+  const fill = surface ?? own;
   return (
     <View
       pointerEvents="none"
@@ -386,7 +389,15 @@ function Fade() {
   );
 }
 
-function Message({ body, onShowCall }: { body: ConnectorMailBody; onShowCall?(): void }) {
+export function Message({
+  body,
+  surface,
+  onShowCall,
+}: {
+  body: ConnectorMailBody;
+  surface?: string;
+  onShowCall?(): void;
+}) {
   const t = useStrings();
   const [open, setOpen] = useState(false);
   const preview = useMemo(() => connectorMailPreview(body), [body]);
@@ -406,7 +417,7 @@ function Message({ body, onShowCall }: { body: ConnectorMailBody; onShowCall?():
         ) : (
           <Parts parts={folded ? preview : body.parts} flagged={warnings.flagged} more={folded} />
         )}
-        {folded ? <Fade /> : null}
+        {folded ? <Fade surface={surface} /> : null}
       </View>
       {body.cut === true ? (
         <View testID="mail-cut">

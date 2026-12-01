@@ -19,6 +19,7 @@ import { randomUUID } from 'node:crypto';
 import type { ModelCatalog } from '../../models/catalog.js';
 import { openLogDatabase, type LogDatabase } from '../../logs/log-db.js';
 import { attachOperationalModule } from '../../database/owner.js';
+import type { BrowserAccessFacts } from '../../kernel/browser-access.js';
 import { resolveDshHome } from '../../im/config-store.js';
 import {
   deviceToolAuthorization,
@@ -453,6 +454,7 @@ export function mount(
         | {
             ownsTool?(name: string): boolean;
             executionSignal?(sessionId: string): AbortSignal | undefined;
+            approvalAccess?(sessionId: string): BrowserAccessFacts | undefined;
             needsAuthorization?(sessionId: string): boolean;
             authorizationScope?(sessionId?: string): string;
             approvalScope?(sessionId: string): string;
@@ -494,6 +496,7 @@ export function mount(
           undefined,
           {
             authorizationScope: () => browserTools.approvalScope!(agent.session.id),
+            browserAccess: browserTools.approvalAccess?.(agent.session.id),
           },
         );
         if (browserApproval === undefined || untrackBrowser === undefined) {

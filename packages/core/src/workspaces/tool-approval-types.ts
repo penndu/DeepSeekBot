@@ -16,6 +16,7 @@ import type {
 import type { ToolApprovalActor } from './tool-approval-actor.js';
 import type { ToolEffects } from './tool-effects.js';
 import type { ConnectorActionSummary } from '@botharness/host-protocol/connector-action';
+import type { BrowserApproval } from '@botharness/host-protocol/browser-approval';
 import type {
   ConnectorRuleOff,
   ConnectorRuleOffer,
@@ -71,6 +72,7 @@ export interface ToolApprovalRequestCard {
   connectorRequest?: ConnectorRequestPreview;
   connectorRequestOrigin?: ConnectorRequestOrigin;
   connectorAction?: ConnectorActionSummary;
+  browserApproval?: BrowserApproval;
   connectorRule?: ConnectorRuleOffer;
   connectorRuleOff?: ConnectorRuleOff;
   allowAlways?: boolean;

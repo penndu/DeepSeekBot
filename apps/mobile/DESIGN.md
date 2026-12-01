@@ -626,6 +626,7 @@ Searchable choice sheets put `SheetSearchField` below the fixed header and above
     2. One key sentence saying what is asked ("Run this command", or the question itself).
     3. An optional preview on the `well` layer: the command in mono, at most two lines.
        An email is laid out here instead, on the card itself: the subject as heading, the sender, the address list, the message and attachment names, with `divider` hairlines between them and no well (a scoped exception to fills over lines, #5888). The subject uses `mailSubject`, larger than the sender, and is the header. Addresses never fold. A long message starts collapsed behind a touch-height button with expanded state, and expands in place; collapsing brings the button back into view. Images, form controls and flagged links are separate blocks with their own spoken label. It is React Native on both platforms, placed in the Android Compose card with `CardEmbed`.
+       An event, a chat message, a Skill install and a site are laid out here too (#5902): a `canvas`-tone date block, message or address bar with no hairline, and labelled rows. The date block is decoration; the full date is text beside it.
     4. **Details**, collapsed by default and expanded in place. It holds the tool, working folder and every argument on the `well` layer. There is no separate sheet.
     5. The buttons.
   - Card kinds:

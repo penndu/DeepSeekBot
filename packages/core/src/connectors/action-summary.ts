@@ -7,6 +7,7 @@ import {
   type ConnectorActionVerb,
   type ConnectorMail,
 } from '@botharness/host-protocol/connector-action';
+import type { ConnectorScene } from '@botharness/host-protocol/connector-scene';
 
 import {
   addresses,
@@ -18,7 +19,8 @@ import {
   type Shown,
 } from './action-text.js';
 import { MailBudget } from './mail-body.js';
-import { MAIL_SLUGS, MailFields, type MailClaim } from './mail-fields.js';
+import { MAIL_SLUGS, MailFields, type ActionExtra, type MailClaim } from './mail-fields.js';
+import { sceneFields } from './scene-fields.js';
 import { ActionOthers as Others, keyName } from './action-others.js';
 import { record, normalized } from './action-args.js';
 import { composioRead } from './composio-reads.js';
@@ -113,30 +115,32 @@ class Fields {
   #hours: number | undefined;
   #minutes: number | undefined;
   readonly others = new Others();
-  readonly #mail: MailFields | undefined;
+  readonly #extra: ActionExtra | undefined;
 
-  constructor(mail?: MailFields) {
-    this.#mail = mail;
+  constructor(extra?: ActionExtra) {
+    this.#extra = extra;
   }
 
   other(value: unknown, path: string): void {
     this.others.all(value, path);
-    this.#mail?.others.all(value, path);
+    this.#extra?.others.all(value, path);
   }
 
   #other(path: string): void {
     this.others.add(path);
-    this.#mail?.others.add(path);
+    this.#extra?.others.add(path);
   }
 
-  mail(): { mail?: ConnectorMail } {
-    const mail = this.#mail?.list();
-    return mail === undefined ? {} : { mail };
+  extra(): { mail?: ConnectorMail; scene?: ConnectorScene } {
+    return this.#extra?.list() ?? {};
   }
 
   collect(input: Record<string, unknown>, keys: TextKeys | undefined): void {
     if (keys === undefined) {
-      if (Object.keys(input).length > 0) this.other(input, '');
+      if (Object.keys(input).length > 0) {
+        this.others.all(input, '');
+        this.#extra?.whole(input);
+      }
       return;
     }
     const reads = new Map<string, TextKey>();
@@ -146,7 +150,7 @@ class Fields {
     for (const [name, value] of Object.entries(input)) {
       const key = reads.get(name);
       if (key === undefined || !this.#read(key, name, value))
-        this.#walk(name, value, undefined, rootRank(name), name, this.#mail?.claim(name, value));
+        this.#walk(name, value, undefined, rootRank(name), name, this.#extra?.claim(name, value));
     }
   }
 
@@ -217,7 +221,7 @@ class Fields {
         : [];
     if (key === undefined || people.length === 0) {
       this.others.add(path);
-      if (claim?.take(value, path) !== true) this.#mail?.others.add(path);
+      if (claim?.take(value, path) !== true) this.#extra?.others.add(path);
       return;
     }
     const list = this.#people.get(key) ?? [];
@@ -235,7 +239,7 @@ class Fields {
       this.#other(path);
       return;
     }
-    if (key === 'body') this.#mail?.body(raw, path);
+    if (key === 'body') this.#extra?.body(raw, path);
     const shown = key === 'body' ? opening(raw) : line(raw);
     const field = this.#text.get(key) ?? { key, values: [], sources: [] };
     if (VISIBLE.test(shown.value)) {
@@ -367,13 +371,22 @@ function action(
     ...fields.others.list(),
     ...(textKeys(slug) === undefined ? {} : { known: true }),
     ...(incomplete ? { incomplete: true } : {}),
-    ...fields.mail(),
+    ...fields.extra(),
   };
 }
 
-function fieldsFor(slug: string, budget: MailBudget, account?: { identity?: string }): Fields {
-  const mail = MAIL_SLUGS.has(slug) && budget.open;
-  return new Fields(mail ? new MailFields(slug, budget, account?.identity) : undefined);
+function fieldsFor(
+  slug: string,
+  service: string,
+  budget: MailBudget,
+  account?: { identity?: string },
+): Fields {
+  if (!budget.open) return new Fields();
+  return new Fields(
+    MAIL_SLUGS.has(slug)
+      ? new MailFields(slug, budget, account?.identity)
+      : sceneFields(slug, service, budget, account?.identity),
+  );
 }
 
 export function googleActionSummary(
@@ -384,13 +397,13 @@ export function googleActionSummary(
   const known = Object.hasOwn(GOOGLE_ACTIONS, toolName) ? GOOGLE_ACTIONS[toolName] : undefined;
   const input = record(args);
   if (known === undefined || input === undefined) return undefined;
-  const fields = fieldsFor(known.slug, new MailBudget(), account);
+  const service = googleService(known.slug);
+  const fields = fieldsFor(known.slug, service, new MailBudget(), account);
   if (account !== undefined) fields.text('account', account.label, 'account');
   fields.collect(
     Object.fromEntries(Object.entries(input).filter(([name]) => known.parameters.includes(name))),
     textKeys(known.slug),
   );
-  const service = googleService(known.slug);
   return { actions: [action(known.slug, service, known.app, fields)], omitted: 0 };
 }
 
@@ -450,7 +463,7 @@ export function composioActionSummary(
           service,
           context.accounts,
         );
-        const fields = fieldsFor(slug, budget, account);
+        const fields = fieldsFor(slug, service, budget, account);
         if (account !== undefined) fields.text('account', account.label, 'account');
         if (incomplete) fields.other(raw, 'arguments');
         if (Object.keys(beside).length > 0) fields.other(beside, 'tools[]');

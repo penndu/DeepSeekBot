@@ -35,6 +35,7 @@ export function toolApprovalRequestMessage(
       ...(tracked.botCreatePreview && { botCreatePreview: tracked.botCreatePreview }),
       ...connectorCardFields(tracked, origin),
       ...(tracked.connectorAction && { connectorAction: tracked.connectorAction }),
+      ...(tracked.browserApproval && { browserApproval: tracked.browserApproval }),
       ...connectorRule,
     },
   };

@@ -28,6 +28,8 @@ import {
 } from './request-parts';
 import { connectorActionLines, connectorActionSentence } from './chat/connector-action-lines';
 import { ConnectorMail } from './chat/connector-mail';
+import { ConnectorScene } from './chat/connector-scene';
+import { RequestSceneSubject, requestScene, requestSceneTitle } from './chat/request-scene';
 import { REVEAL_TOP, RevealContext, type RevealTarget } from './chat/reveal-context';
 import { useMounted } from './mounted';
 import { haptic } from './haptics';
@@ -131,6 +133,7 @@ export function ApprovalView({
     );
 
   const { request } = phase;
+  const subject = requestScene(request);
   const decide = async (outcome: ApprovalChoice) => {
     if (
       submission.pending ||
@@ -192,16 +195,18 @@ export function ApprovalView({
             {t.wantsToRun(
               botName,
               request.connectorAction === undefined
-                ? request.toolName
+                ? (requestSceneTitle(subject) ?? request.toolName)
                 : connectorActionSentence(request.connectorAction),
             )}
           </Text>
           {request.connectorAction === undefined
             ? null
             : connectorActionLines(request.connectorAction, true).map(
-                ({ key, label, value, mail }) =>
+                ({ key, label, value, mail, scene }) =>
                   mail !== undefined ? (
                     <ConnectorMail key={key} view={mail} />
+                  ) : scene !== undefined ? (
+                    <ConnectorScene key={key} {...scene} />
                   ) : (
                     <View key={key} style={{ gap: 4 }}>
                       {label === undefined ? null : (
@@ -215,6 +220,7 @@ export function ApprovalView({
                     </View>
                   ),
               )}
+          {subject === undefined ? null : <RequestSceneSubject scene={subject} />}
           {request.effects === undefined ? null : (
             <Text>{toolEffectLabels(request.effects, locale).join(' · ')}</Text>
           )}
@@ -243,11 +249,15 @@ export function ApprovalView({
               >
                 {row.label === '' ? null : (
                   <Text style={{ color: theme.inkSoft, fontSize: 13 }}>
-                    {request.connectorAction === undefined ? row.label : visibleInput(row.label)}
+                    {request.connectorAction === undefined && subject === undefined
+                      ? row.label
+                      : visibleInput(row.label)}
                   </Text>
                 )}
                 <Text selectable style={{ color: theme.ink, fontFamily: MONO, fontSize: 14 }}>
-                  {request.connectorAction === undefined ? row.value : visibleInput(row.value)}
+                  {request.connectorAction === undefined && subject === undefined
+                    ? row.value
+                    : visibleInput(row.value)}
                 </Text>
               </View>
             ))}

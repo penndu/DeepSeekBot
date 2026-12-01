@@ -3,6 +3,7 @@ import type {
   ConnectorMailBody,
   ConnectorMailList,
 } from '@botharness/host-protocol/connector-action';
+import type { ConnectorScene } from '@botharness/host-protocol/connector-scene';
 
 import { normalized, record } from './action-args.js';
 import { ActionOthers, keyName } from './action-others.js';
@@ -28,12 +29,20 @@ const MAILBOX_KEY = 'userid';
 const FORMAT_KEY = 'ishtml';
 const THREAD_KEY = 'threadid';
 
+export interface ActionExtra {
+  readonly others: ActionOthers;
+  body(raw: string, path: string): void;
+  claim(name: string, value: unknown): MailClaim | undefined;
+  whole(input: Record<string, unknown>): void;
+  list(): { mail?: ConnectorMail; scene?: ConnectorScene };
+}
+
 export interface MailClaim {
   inside(name: string): MailClaim | undefined;
   take(value: unknown, path: string): boolean;
 }
 
-interface Listed {
+export interface Listed {
   value: string;
   source: string;
   truncated: boolean;
@@ -50,7 +59,7 @@ function fileName(value: string): { value: string; truncated: boolean } {
       };
 }
 
-function list(
+export function mailList(
   budget: MailBudget,
   found: readonly Listed[],
   marks: (value: string) => boolean,
@@ -72,7 +81,7 @@ function list(
   };
 }
 
-export class MailFields {
+export class MailFields implements ActionExtra {
   readonly others = new ActionOthers();
   readonly #budget: MailBudget;
   readonly #identity: string | undefined;
@@ -152,19 +161,23 @@ export class MailFields {
     return format === undefined || format === false || format === null ? 'text' : 'source';
   }
 
-  list(): ConnectorMail | undefined {
+  whole(input: Record<string, unknown>): void {
+    this.others.all(input, '');
+  }
+
+  list(): { mail?: ConnectorMail } {
     const budget = this.#budget;
-    if (!budget.mail()) return undefined;
+    if (!budget.mail()) return {};
     const identity = this.#identity === undefined ? undefined : line(this.#identity).value;
     const from =
-      this.#from.length === 0 ? {} : { from: list(budget, this.#from, unusualAddress, true) };
+      this.#from.length === 0 ? {} : { from: mailList(budget, this.#from, unusualAddress, true) };
     const roots = new Set(this.#files.map(({ source }) => source.split(/[.[]/u, 1)[0]));
     const attachments =
       this.#files.length === 0 && this.#unnamed === 0
         ? {}
         : {
             attachments: {
-              ...list(budget, this.#files, () => false, roots.size > 1),
+              ...mailList(budget, this.#files, () => false, roots.size > 1),
               ...(this.#unnamed === 0 ? {} : { unnamed: this.#unnamed }),
             },
           };
@@ -178,7 +191,7 @@ export class MailFields {
         bodies.push({ ...body, label: keyName(path) });
       else bodies.push(body);
     }
-    return {
+    const mail: ConnectorMail = {
       ...this.others.list(),
       ...(identity === undefined || !VISIBLE.test(identity) ? {} : { identity }),
       ...from,
@@ -186,5 +199,6 @@ export class MailFields {
       ...(this.#reply ? { reply: true as const } : {}),
       bodies,
     };
+    return { mail };
   }
 }

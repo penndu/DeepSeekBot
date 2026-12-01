@@ -17,6 +17,8 @@ import { engineToolExecution } from './engine-tool-execution.js';
 import type { ToolExecution } from '@deepseek-ai/dsh-tools';
 import type { ApprovalOutcome } from '@deepseek-ai/dsh-user-approval';
 
+import type { BrowserAccessFacts } from '../kernel/browser-access.js';
+import { browserApproval } from './browser-approval.js';
 import { connectorActionOf, inputOf } from './tool-approval-input.js';
 import { toolApprovalDecisionBody, toolApprovalRequestMessage } from './tool-approval-messages.js';
 import type { ChannelMessage } from '../channels/channel.js';
@@ -142,6 +144,7 @@ export class ChannelToolApproval {
       beforeApprove?: TrackedCall['beforeApprove'];
       connectorAction?: (args: unknown) => TrackedCall['connectorAction'];
       connectorActions?: TrackedCall['connectorActions'];
+      browserAccess?: BrowserAccessFacts | undefined;
     },
   ): (() => void) | undefined {
     const agent = execution.agent;
@@ -162,6 +165,7 @@ export class ChannelToolApproval {
     const effects = toolEffects(execution.name, execution.arguments);
     const origin = options?.origin;
     const connectorAction = connectorActionOf(input, options?.connectorAction);
+    const browser = browserApproval(execution.name, execution.arguments, options?.browserAccess);
     const tracked: TrackedCall = {
       ...(origin === undefined ? {} : { origin }),
       agent,
@@ -184,6 +188,7 @@ export class ChannelToolApproval {
       ...(options?.connectorRequest && { connectorRequest: options.connectorRequest }),
       ...(options?.beforeApprove && { beforeApprove: options.beforeApprove }),
       ...(connectorAction && { connectorAction }),
+      ...(browser && { browserApproval: browser }),
       ...(options?.connectorActions && { connectorActions: options.connectorActions }),
       ...((owner.parentSessionId !== undefined ||
         this.directInvocation?.({ sessionId: agent.session.id, callId: execution.callId }) ===
@@ -205,7 +210,13 @@ export class ChannelToolApproval {
     toolName: string;
     input: Record<string, unknown>;
     reason?: string | undefined;
-    device?: { kind: 'computer' | 'browser'; authorizationScope?: () => string } | undefined;
+    device?:
+      | {
+          kind: 'computer' | 'browser';
+          authorizationScope?: () => string;
+          browserAccess?: BrowserAccessFacts | undefined;
+        }
+      | undefined;
     signal: AbortSignal;
   }): Promise<ApprovalOutcome> {
     const execution = engineToolExecution(request);
@@ -214,16 +225,12 @@ export class ChannelToolApproval {
     const untrack =
       request.device === undefined
         ? this.track(execution)
-        : this.track(
-            execution,
-            'operation',
-            false,
-            request.device.kind,
-            undefined,
-            request.device.authorizationScope === undefined
-              ? undefined
-              : { authorizationScope: request.device.authorizationScope },
-          );
+        : this.track(execution, 'operation', false, request.device.kind, undefined, {
+            ...(request.device.authorizationScope && {
+              authorizationScope: request.device.authorizationScope,
+            }),
+            browserAccess: request.device.browserAccess,
+          });
     if (untrack === undefined) return 'unavailable';
     try {
       const outcome = await this.ask({
