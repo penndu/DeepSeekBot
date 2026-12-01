@@ -41,6 +41,8 @@ Android chat uses floating rounded header controls on a `chrome` band (Human des
 
 **Call controls on Android (#5864, trial).** Mute, Camera and Audio are round `field` buttons that turn `filled` while active. Hang up is a wide `danger` button on a row of its own.
 
+**Selected messages on Android (#5863).** While messages are selected the header keeps Close and the count, and one Material floating toolbar with Reply, Copy, Screenshot and Feedback takes the place of the tab bar.
+
 **Press feedback on Android (#5858, #5859).** Controls use `Pressable` from `primitives/press`. On Android it draws a ripple clipped to the control, a borderless one where `overflow` is `visible`, and none on a full-screen scrim; opacity and pressed fills are iOS feedback only. Chats and Activity rows, message bubbles and the request cards keep their own feedback, named in the style guard.
 
 **Menus on Android (#5852).** Every menu row is a native Expressive item in `MaterialMenuGroup`: `DropdownMenuGroup`, `DropdownMenuItem`, and `SelectableDropdownMenuItem` for one choice, which takes the `special` tone and a trailing check. Groups are separated by a gap, destructive commands form their own group, and a group sits on `elevated`. A `checked` item is an Expressive checkbox item that toggles and leaves the menu open, and an item with a `submenu` opens one level beside it, or over it where there is no room; Back closes one level (#5853). A chat moves to a section in such a submenu. More than eight sections open the sheet instead. Both come from `MaterialMenuGroup`.

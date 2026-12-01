@@ -1,4 +1,4 @@
-import { Column, Host, RNHostView, Row, Spacer, Surface, Text } from '@expo/ui/jetpack-compose';
+import { Column, Host, RNHostView, Row, Surface, Text } from '@expo/ui/jetpack-compose';
 import {
   fillMaxWidth,
   height as nativeHeight,
@@ -284,27 +284,6 @@ export function ConversationTopBar({
                   </Text>
                 </Row>
               </Surface>
-              <Spacer modifiers={[weight(1)]} />
-              <Row
-                verticalAlignment="center"
-                horizontalArrangement={{ spacedBy: space.x2 }}
-                modifiers={[testID('chat-selection-actions')]}
-              >
-                {action(
-                  'chat-selection-copy',
-                  t.copy,
-                  require('../../../assets/row-icons/copy.xml'),
-                  selection.onCopy,
-                  selection.count > 0,
-                )}
-                {action(
-                  'chat-selection-screenshot',
-                  t.feedback.screenshot,
-                  require('../../../assets/row-icons/share.xml'),
-                  selection.onScreenshot,
-                  selection.count > 0,
-                )}
-              </Row>
             </Row>
           ) : (
             <Row
