@@ -35,7 +35,7 @@ import {
   type BotRuntimeOptions,
 } from './runtime/bot-runtime.js';
 import { createInboxHistoryQuery } from './runtime/inbox-history.js';
-import { createBotSourcePolicyStore } from './runtime/source-policy.js';
+import { createBotSourcePolicyStore } from './channels/bot-source-policy-store.js';
 import { createAssignmentAccessStore } from './workspaces/assignment-access.js';
 import { createSessionOwnership } from './sessions/ownership.js';
 import { DEFAULT_NATIVE_SESSION_ATTENTION } from '@botharness/host-client/shared/bot-mode-settings';

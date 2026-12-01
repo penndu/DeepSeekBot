@@ -46,7 +46,7 @@ import type {
 } from './runtime/bot-runtime.js';
 import type { BotAttentionQuery } from './runtime/attention.js';
 import type { InboxHistoryQuery } from './runtime/inbox-history.js';
-import type { BotSourcePolicyStore } from './runtime/source-policy.js';
+import type { BotSourcePolicyStore } from './channels/bot-source-policy-store.js';
 import type { BotScheduleStore } from './schedules/bot-schedules.js';
 import type { HumanAttentionQuery, HumanAttentionDecisions } from './runtime/human-attention.js';
 import type { AssignmentAccessStore } from './workspaces/assignment-access.js';

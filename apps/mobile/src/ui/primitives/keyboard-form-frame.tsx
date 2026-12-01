@@ -31,7 +31,7 @@ export function KeyboardFormFrame({
               )
             }
           >
-            <EdgeMaterial edge="bottom" bar />
+            {backgroundColor === 'transparent' ? <EdgeMaterial edge="bottom" bar /> : null}
             {footer}
           </KeyboardStickyView>
         ) : null}

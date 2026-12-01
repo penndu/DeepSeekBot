@@ -1,5 +1,7 @@
 # BotHarness 架构与数据流
 
+#5789 通过同一个 `connector_catalog` 查找外部 IM、应用连接和 MCP 服务。`im_connect` 复用 Host 所有者私聊中的 Tool Approval 卡片。Client 调用现有 Provider 授权和绑定接口，二维码与凭据只经过 Provider 和私有表单。审批完成后，Host 从 Messaging owner 读回已绑定账号和已同步群组，沿用既有账号、绑定及群聊记录。
+
 首次 Tob 准备仅对 Owner 开放，沿用同一 Registry、Memory 和 Channel owners。Registry 在本地预留创建中的 Bot ID，异步完成 Memory 的 Git 初始化与资料提交后，才通过原有数据库事务发布 Bot；准备期间其他设置查询继续响应。每次异步准备返回后重新检查当前 Owner 的 Tob 身份与 Human 的活跃状态；成员停用先撤销身份的可用性，再等待该成员的准备退出，之后才能清理账号目录。Tob owner 合并同一 Human 的并发准备请求，Plugin 关闭时先等准备结束再关闭 Operational Database。此路径不改变审批模板和提示词预设的文件权威；其 SQLite 迁移单独由 #4227 跟踪（#4226）。
 
 Tobs Connect 本机自检由现有 Devices owner 管理临时观察：账号、连接组件、relay 在线状态及公网设备通道的 TLS 与本机身份绑定 Noise 握手。它不创建 Device grant 或持久在线权威；结果五分钟后过期，账号或连接变化时失效，登录及组件恢复自动触发，手动检查走同一个已认证 Host API 与 CLI。并发合并、整体 20 秒及公网 8 秒上限，无新增后台轮询。检查通过仅证明本机当时可经公网连回自己，不能保证手机网络可达（#4170）。
@@ -1631,6 +1633,8 @@ The iOS workspace presentation keeps Workspaces, the complete existing Chats tab
 
 The mobile Channel navigation owner (`apps/mobile/src/ui/shell/channel-navigation.ts`) resolves notification and interrupted-processing destinations from the Host Roster, including Bot-to-Bot DMs. It dispatches into the existing Expo root stack: new destinations preserve their origin, while an existing Host-scoped destination unwinds to its retained route. Message focus does not create a second page. Notification routing owns serialized Host switching, cancellable readiness and latest-intent selection; the screen owns unavailable-message feedback. Opening does not mutate Activity or retry interrupted execution. See the [ADR-0211 amendment](../decisions/mobile-ui.md#adr-0211) and [#2798](https://github.com/BotHarness/DeepSeekBot/issues/2798).
 
+The Local Computer setup panel and the CLI read the same Host status probe. The Computer Client uses the Tobs Client’s diagnostics dialog through a Cordis service for setup failures.
+
 ### Local Computer video first slice (#2558)
 
 The Windows-to-Android source implementation narrows the ADR-0245 target above to one primary display and one viewer. It uses a Computer-owned Electron/VP8 helper supervised by a Windows Job launcher and an Android WebRTC/EGL surface. The Computer owner persists pause before draining Bot work and granting input; input generations, caller identity and runtime/display geometry are checked at execution. A stalled viewer retains its own grant for Release while input stays disabled. Reconnect closes the prior attempt before observing again. This source state is not native compilation, performance or Human acceptance evidence.
@@ -2006,6 +2010,8 @@ Codex 账号支持在其他设备上登录（ADR-0353）。Host 在所选账号�
 Connectors Feature 注册目录、授权卡片操作、原生 Agent 挂载和引擎工具来源。Connector 服务解析 Bot 的账号授权，把外部服务连接绑定到选定的账号。引擎 Session 用 `tool_search` 查找工具，用 `tool_call` 调用。Host 持有凭据，并在每次调用前核验当前账号授权。Assignment 仅能使用能力上限明确包含的 Bot 账号授权。未设置上限时，不提供连接器工具。
 
 在 `connector_request` 卡片上选择一次性授权后，当前 Session 可以使用该账号调用一次工具。Host 在发出调用前消耗授权，Composio 的工具搜索和参数查询不消耗授权。撤销授权或重新登录账号会使此前的挂载授权失效。
+
+自有 Google 客户端和 Composio 的写操作经 Tool Approval 审批。登记调用时，Connector 域从审批绑定的完整参数生成 `connectorAction` 摘要，包含应用、操作、账号、收件人、主题、时间和正文开头，随 `toolApprovalRequest` 保存并受同一套 Team 脱敏约束。客户端只负责展示。通知、频道预览和外部聊天只使用其中的应用名。
 
 ## Google Workspace App connections
 

@@ -53,11 +53,9 @@ export function auditLabel(t: BotHarnessTranslate, row: AuditRecord): string {
 export function AuditLogSection({
   call,
   t,
-  titled = true,
 }: {
   call: BridgeCall;
   t: BotHarnessTranslate;
-  titled?: boolean;
 }): ReactElement {
   const [rows, setRows] = useState<readonly AuditRecord[]>();
   const [next, setNext] = useState<string>();
@@ -78,7 +76,7 @@ export function AuditLogSection({
     return () => controller.abort();
   }, [call]);
   return (
-    <SettingsSection title={titled ? t('team.audit.title') : undefined}>
+    <SettingsSection>
       <div ref={mount}>
         <SettingsRow
           title={t('team.audit.integrity')}
@@ -155,15 +153,13 @@ export function AuditLogSection({
 export function PrivateContentSection({
   call,
   t,
-  titled = true,
 }: {
   call: BridgeCall;
   t: BotHarnessTranslate;
-  titled?: boolean;
 }): ReactElement {
   const [open, setOpen] = useState(false);
   return (
-    <SettingsSection title={titled ? t('team.private.title') : undefined}>
+    <SettingsSection>
       <SettingsRow
         title={t('team.private.open')}
         description={t('team.private.listBody')}

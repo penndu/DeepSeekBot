@@ -18,13 +18,16 @@ import { hostSettingsDrafts } from './host-settings-drafts.js';
 import {
   EnvironmentSwitcher,
   HostLooksSection,
-  REMOTE_HOST_LOOK_ALIAS,
-  REMOTE_SETTINGS_SECTIONS,
   RemoteEnvironmentSection,
-  isRemoteSettingsSection,
-  remoteSettingsRows,
   type SettingsEnvironments,
 } from './settings-environment.js';
+import {
+  REMOTE_HOST_LOOK_ALIAS,
+  REMOTE_MESSAGING_ALIAS,
+  REMOTE_SETTINGS_SECTIONS,
+  isRemoteSettingsSection,
+  remoteSettingsRows,
+} from './remote-settings-rows.js';
 import {
   DEVICE_SETTINGS_SECTIONS,
   HOST_LOOKS_SECTION,
@@ -36,6 +39,12 @@ import {
   settingsSectionIcon,
   settingsSectionVisible,
 } from './settings-catalog.js';
+import {
+  SettingsTabs,
+  settingsNavRows,
+  settingsPageTabs,
+  settingsPageStacked,
+} from './settings-pages.js';
 import { THIS_HOST } from './remote-hosts.js';
 import { TargetName } from './target-name.js';
 import { PinToggle, SETTINGS_HOME, SettingsHome, type SettingsPins } from './settings-home.js';
@@ -61,9 +70,12 @@ export const BOT_SETTINGS_SECTIONS = {
   voice: 'voice',
   connectors: 'connectors',
   imApps: 'im-apps',
+  imDefaults: 'im-defaults',
+  imCollaboration: 'im-collaboration',
   companions: 'companions',
   team: 'team',
   devices: 'devices',
+  usage: 'usage',
   dataPrivacy: 'data-privacy',
   advanced: 'advanced',
   plugins: 'plugins',
@@ -119,6 +131,7 @@ const BROWSER_SECTION = 'browser';
 const SECTION_ALIASES: Readonly<Record<string, string>> = {
   [BROWSER_SECTION]: COMPUTER_SECTION,
   [REMOTE_HOST_LOOK_ALIAS]: HOST_LOOKS_SECTION,
+  [REMOTE_MESSAGING_ALIAS]: REMOTE_SETTINGS_SECTIONS.hostImApps,
   plugins: 'about',
 };
 
@@ -414,15 +427,16 @@ export function BotSettingsView({
     )
     .sort((a, b) => a.order - b.order);
   const merged = rows.some((row) => row.id === COMPUTER_SECTION);
+  const pages = settingsNavRows(rows, t);
   const navSource = merged
-    ? rows
+    ? pages
         .filter((row) => row.id !== BROWSER_SECTION)
         .map((row) =>
           row.id === COMPUTER_SECTION
             ? { ...row, label: t('botSettings.section.computerBrowser') }
             : row,
         )
-    : rows;
+    : pages;
   const hereName = thisHost.name ?? t('remoteHosts.this');
   const hereShown = shownHostName(hereLook, hereName);
   const remoteShown = remote && shownHostName(remoteLook, remote.hostName);
@@ -438,8 +452,11 @@ export function BotSettingsView({
     ...rows.filter((row) => DEVICE_SETTINGS_SECTIONS.has(row.id)),
     ...(remoteViewer ? remoteSettingsRows(t, { ...remoteViewer, environment: 'device' }) : []),
   ];
-  const hostRows: readonly BotSettingsSectionRow[] = remoteViewer
+  const remoteRows: readonly BotSettingsSectionRow[] = remoteViewer
     ? remoteSettingsRows(t, remoteViewer)
+    : [];
+  const hostRows: readonly BotSettingsSectionRow[] = remoteViewer
+    ? settingsNavRows(remoteRows, t)
     : navSource.filter((row) => !DEVICE_SETTINGS_SECTIONS.has(row.id));
   const home = grouped && pins !== undefined;
   const homeRow: BotSettingsSectionRow = {
@@ -447,18 +464,21 @@ export function BotSettingsView({
     order: -1,
     label: t('settings.home'),
   };
-  const navRows = grouped ? [...(home ? [homeRow] : []), ...deviceRows, ...hostRows] : navSource;
+  const navRows = grouped ? [...(home ? [homeRow] : []), ...hostRows, ...deviceRows] : navSource;
   const wanted =
     state.sectionId !== undefined && Object.hasOwn(SECTION_ALIASES, state.sectionId)
       ? SECTION_ALIASES[state.sectionId]
       : state.sectionId;
   const active =
     navRows.find((row) => row.id === wanted) ??
+    settingsPageTabs(wanted ?? '', remote ? remoteRows : rows).find((row) => row.id === wanted) ??
     (home
       ? homeRow
       : remote
         ? hostRows[0]
         : (rows.find((row) => row.id === BOT_SETTINGS_DEFAULT_SECTION) ?? navRows[0]));
+  const tabs = active === undefined ? [] : settingsPageTabs(active.id, remote ? remoteRows : rows);
+  const navId = tabs[0]?.id ?? active?.id;
   const close = (): void => {
     void guard.leave(() => {
       setQuery('');
@@ -609,18 +629,18 @@ export function BotSettingsView({
         grouped
           ? [
               { id: HOME_GROUP },
+              { id: HOST_GROUP, label: hostLabel, control: picker },
               {
                 id: DEVICE_GROUP,
                 label: t('environment.settings.deviceGroup'),
               },
-              { id: HOST_GROUP, label: hostLabel, control: picker },
             ]
           : undefined
       }
       scope={caption}
       headerAction={
         pins !== undefined && home && active !== undefined && active.id !== SETTINGS_HOME ? (
-          <PinToggle sectionId={active.id} pins={pins} t={t} />
+          <PinToggle sectionId={navId ?? active.id} pins={pins} t={t} />
         ) : null
       }
       environmentAction={picker}
@@ -631,7 +651,7 @@ export function BotSettingsView({
         onExpand: botSettings.showDetail,
         backLabel: t('settings.back'),
       }}
-      activeId={active?.id}
+      activeId={navId}
       navigationSearch={<SettingsSearch query={query} onChange={setQuery} t={t} />}
       navigationResults={
         query.trim() ? (
@@ -670,6 +690,9 @@ export function BotSettingsView({
             <SettingsHome
               rows={[
                 ...navRows.filter((row) => row.id !== SETTINGS_HOME),
+                ...(remote
+                  ? []
+                  : rows.filter((row) => settingsPageTabs(row.id, rows).slice(1).includes(row))),
                 ...(rows.some((row) => row.id === BOT_SETTINGS_SECTIONS.devices)
                   ? CONNECT_ACTIONS.map((action) => ({ id: action.id, label: t(action.label) }))
                   : []),
@@ -689,12 +712,24 @@ export function BotSettingsView({
               t={t}
             />
           ) : environments && remote && isRemoteSettingsSection(active.id) ? (
-            <RemoteEnvironmentSection
-              environments={environments}
-              hostId={remote.hostId}
-              name={remote.hostName}
-              section={active.id}
-              t={t}
+            <SettingsTabs
+              tabs={tabs}
+              active={active.id}
+              label={navRows.find((row) => row.id === navId)?.label ?? active.label}
+              onSelect={select}
+              render={(id) =>
+                isRemoteSettingsSection(id) ? (
+                  <RemoteEnvironmentSection
+                    key={id}
+                    environments={environments}
+                    hostId={remote.hostId}
+                    name={remote.hostName}
+                    section={id}
+                    quiet={settingsPageStacked(id) && id !== tabs[0]?.id}
+                    t={t}
+                  />
+                ) : null
+              }
             />
           ) : active.id === HOST_LOOKS_SECTION ? (
             <HostLooksSection
@@ -726,15 +761,23 @@ export function BotSettingsView({
               ) : null}
             </>
           ) : (
-            (renderSlot(
-              SECTION_SLOT,
-              {
-                close,
-                clientOnly: state.clientOnly === true,
-                pairPhone: state.pairPhone,
-              },
-              { only: active.id },
-            ) as unknown as ReactNode)
+            <SettingsTabs
+              tabs={tabs}
+              active={active.id}
+              label={navRows.find((row) => row.id === navId)?.label ?? active.label}
+              onSelect={select}
+              render={(id) =>
+                renderSlot(
+                  SECTION_SLOT,
+                  {
+                    close,
+                    clientOnly: state.clientOnly === true,
+                    pairPhone: state.pairPhone,
+                  },
+                  { only: id },
+                ) as unknown as ReactNode
+              }
+            />
           )}
         </SettingsReadOnly.Provider>
       </div>

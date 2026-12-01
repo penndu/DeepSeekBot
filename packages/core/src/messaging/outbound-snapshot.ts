@@ -267,7 +267,7 @@ export function createOutboundSnapshot(context: {
       const bindings = database.read((db) =>
         db
           .prepare(
-            'SELECT id, bot_slug, provider_id, account_ref, fingerprint FROM messaging_bindings WHERE revoked_at IS NULL',
+            'SELECT id, bot_slug, provider_id, account_ref, fingerprint, revision FROM messaging_bindings WHERE revoked_at IS NULL',
           )
           .all(),
       ) as {
@@ -276,6 +276,7 @@ export function createOutboundSnapshot(context: {
         provider_id: string;
         account_ref: string;
         fingerprint: string;
+        revision: number;
       }[];
       return accounts.map((account) => {
         const bound = bindings.find(
@@ -283,7 +284,14 @@ export function createOutboundSnapshot(context: {
             b.provider_id === account.providerId &&
             (b.account_ref === account.ref || b.fingerprint === account.fingerprint),
         );
-        return bound ? { ...account, boundBotSlug: bound.bot_slug, bindingId: bound.id } : account;
+        return bound
+          ? {
+              ...account,
+              boundBotSlug: bound.bot_slug,
+              bindingId: bound.id,
+              bindingRevision: bound.revision,
+            }
+          : account;
       });
     },
     async setups() {

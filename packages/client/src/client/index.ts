@@ -24,6 +24,7 @@ import { bindBotAppearance } from './bot-color-scheme.js';
 import type {} from '@deepseek-ai/dsh-client-ui-theme/client';
 import { setWorkShortcutNotice } from './keyboard-settings.js';
 import { createElement } from 'react';
+import { provideComputerSetupDiagnostics } from './connection-diagnostics.js';
 import { bindTobPresentation } from './tob-presentation.js';
 import { createSnapshotStore } from '@deepseek-ai/dsh-client-store';
 import { registerWorkspaceShortcuts, migrateWorkShortcut } from './workspace-shortcuts.js';
@@ -604,6 +605,7 @@ export function apply(ctx: ClientContext): void {
       botSettings.open(BOT_SETTINGS_SECTIONS.shortcuts);
     }),
   );
+  provideComputerSetupDiagnostics(ctx, t);
   ctx.provide('channelSidebar', channelSidebar);
   ctx.provide('botharnessResourceObserver', (resource, refresh) =>
     observeResource(resource, refresh, 10_000, 60_000, true),

@@ -198,9 +198,11 @@ it('shows Team members the sections their permissions let them read, and the Own
     [
       'account',
       'appearance',
+      'environment-account',
       'environment-connections',
       'environment-models',
       'environment-notifications',
+      'environment-team',
       'general',
       'model-presets',
       'notifications',
@@ -244,5 +246,6 @@ it('maps every remote page to a page this Host has', () => {
     expect(sectionForHost(id, true), id).toBe(id);
   }
   expect(sectionForHost('appearance', true)).toBe('appearance');
-  expect(sectionForHost('environment-usage', false)).toBe('models');
+  expect(sectionForHost('environment-usage', false)).toBe('usage');
+  expect(sectionForHost('usage', true)).toBe('environment-usage');
 });

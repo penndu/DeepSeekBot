@@ -1,41 +1,16 @@
 {
-  "upward": {
-    "packages/core/src/messaging/defaults.ts": {
-      "messaging -> runtime": 1
-    },
-    "packages/core/src/messaging/outbound.ts": {
-      "messaging -> runtime": 1
-    }
-  },
+  "upward": {},
   "feedbackEdges": {
-    "packages/core/src/channels/sqlite-store.message-payload.ts": {
-      "channels -> messaging": 1
-    },
     "packages/core/src/messaging/permissions/senders.ts": {
       "messaging -> cloud": 1
     }
   },
   "cyclicImports": {
-    "packages/core/src/channels/sqlite-store.message-payload.ts": {
-      "channels -> messaging": 1
-    },
     "packages/core/src/cloud/admission.ts": {
       "cloud -> messaging": 1
     },
     "packages/core/src/cloud/provider.ts": {
       "cloud -> messaging": 1
-    },
-    "packages/core/src/messaging/approval-messaging.ts": {
-      "messaging -> channels": 1
-    },
-    "packages/core/src/messaging/channel-target.ts": {
-      "messaging -> channels": 1
-    },
-    "packages/core/src/messaging/outbound-dm-mirror.ts": {
-      "messaging -> channels": 2
-    },
-    "packages/core/src/messaging/permissions/group-reception.ts": {
-      "messaging -> channels": 1
     },
     "packages/core/src/messaging/permissions/senders.ts": {
       "messaging -> cloud": 1

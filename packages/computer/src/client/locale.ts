@@ -12,7 +12,9 @@ export const zh = {
   'local.error.settings': '无法打开系统设置。请手动打开“隐私与安全性”。',
   'local.error.target': '操作目标已变更。请确认当前目标后重试。',
   'local.error.request': '无法连接电脑服务。请检查 DSH 是否运行后重试。',
-  'local.error.setup': '电脑检查失败。请重试；若仍失败，请查看诊断日志。',
+  'local.error.setup': '电脑检查失败。你可以重试或查看诊断信息。',
+  'local.error.unsupported': '本机电脑不支持 {platform}（{arch}）。请选择容器电脑。',
+  'local.diagnostics': '查看诊断信息',
   'local.open.accessibility': '打开辅助功能设置',
   'local.open.screen': '打开屏幕录制设置',
   'local.permissions.help':
@@ -71,6 +73,9 @@ export const zh = {
   'entry.shared':
     '这台电脑由本 profile 的所有 PersonaBot 共享：各自拥有自己的窗口，共享登录态与文件。',
   'entry.access.title': 'Computer Access',
+  'entry.access.loading': '正在读取电脑访问权限…',
+  'entry.access.unavailable': '访问权限不可用',
+  'entry.access.retry': '重试',
   'entry.access.on': 'Computer Access 已开启',
   'entry.access.enable': '启用 Computer Access',
   'entry.access.disable': '停用 Computer Access',
@@ -176,8 +181,10 @@ export const en: Record<keyof typeof zh, string> = {
   'local.error.target': 'The Computer target changed. Check the selected target and retry.',
   'local.error.request':
     'Could not reach the computer service. Check that DSH is running and retry.',
-  'local.error.setup':
-    'Computer setup failed. Retry; if it still fails, check the diagnostic logs.',
+  'local.error.setup': 'Computer setup failed. Retry or open diagnostics.',
+  'local.error.unsupported':
+    'Local Computer does not support {platform} ({arch}). Select Container Computer.',
+  'local.diagnostics': 'Open diagnostics',
   'local.open.accessibility': 'Open Accessibility settings',
   'local.open.screen': 'Open Screen Recording settings',
   'local.permissions.help':
@@ -242,6 +249,9 @@ export const en: Record<keyof typeof zh, string> = {
   'entry.shared':
     'This Computer is shared by every PersonaBot in the profile: each keeps its own window and they share logins and files.',
   'entry.access.title': 'Computer Access',
+  'entry.access.loading': 'Loading Computer Access…',
+  'entry.access.unavailable': 'Access unavailable',
+  'entry.access.retry': 'Retry',
   'entry.access.on': 'Computer Access is on',
   'entry.access.enable': 'Enable Computer Access',
   'entry.access.disable': 'Disable Computer Access',

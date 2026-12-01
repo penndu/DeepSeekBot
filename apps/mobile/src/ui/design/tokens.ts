@@ -87,6 +87,7 @@ export const sheetHandle = { width: 32, height: 4 } as const;
 export const headerBarItem = { top: 0, margin: 16, size: 44, glyph: 20 } as const;
 export const navigationBar = {
   height: 64,
+  attachedHeight: 49,
   itemWidth: 80,
   radius: 20,
   indicatorWidth: 40,
@@ -117,7 +118,7 @@ export const floatingToolbar = {
   inset: 12,
   padding: 8,
 } as const;
-export const pinnedTabIcon = { captureDelays: [300, 1500] } as const;
+export const pinnedTabIcon = { captureDelays: [300, 1500], attachedLift: 6 } as const;
 export const materialIconButton = {
   target: 48,
   container: 40,
@@ -152,9 +153,9 @@ export const overlaySidebar = {
   shadow: { radius: 16, opacity: { light: 0.12, dark: 0.4 } },
 } as const;
 export const loadingIndicator = {
-  size: 48,
-  control: 20,
-  controlStroke: 2.5,
+  page: 48,
+  control: 24,
+  label: 20,
 } as const;
 export const materialButton = { icon: 18, iconGap: space.x3 } as const;
 export const stepBar = { height: { ios: 52, android: 56 }, gap: space.x3 } as const;
