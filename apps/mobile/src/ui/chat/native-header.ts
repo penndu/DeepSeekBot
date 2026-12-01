@@ -1,12 +1,13 @@
 import { useHeaderHeight } from 'expo-router/react-navigation';
 import { Platform, PlatformColor, type TextProps, type TextStyle } from 'react-native';
 
-import { floatingHeader, glassHeader } from './header-kind';
+import { floatingHeader } from './header-kind';
 import { headerLabelScaleCeiling } from '../design/capped-text';
 import type { DesignTheme } from '../design/theme';
 import { space } from '../design/tokens';
+import { systemGlass } from '../surface/system-surface';
 
-export { floatingHeader, glassHeader, headerIslands } from './header-kind';
+export { floatingHeader, headerIslands } from './header-kind';
 export { headerLabelScaleCeiling } from '../design/capped-text';
 
 export function useHeaderOverlap(): number {
@@ -19,7 +20,7 @@ export function useHeaderPadding(): number {
   return floatingHeader ? height : 0;
 }
 
-export const barLabelStyle: TextStyle = glassHeader ? { color: PlatformColor('label') } : {};
+export const barLabelStyle: TextStyle = systemGlass() ? { color: PlatformColor('label') } : {};
 
 export const barLabelProps: Pick<TextProps, 'maxFontSizeMultiplier'> =
   Platform.OS === 'ios' ? { maxFontSizeMultiplier: headerLabelScaleCeiling } : {};
@@ -30,5 +31,5 @@ export function headerContentScale(theme: DesignTheme): number {
 
 export function headerControlHeight(theme: DesignTheme): number {
   const lines = (theme.type.body.line + theme.type.meta.line) * headerContentScale(theme);
-  return Math.max(theme.touch, glassHeader ? Math.ceil(lines) + space.x2 : lines);
+  return Math.max(theme.touch, systemGlass() ? Math.ceil(lines) + space.x2 : lines);
 }

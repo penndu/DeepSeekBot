@@ -6,21 +6,20 @@ import { Pressable } from './press';
 import type { DesignTheme } from '../design/theme';
 import { useDesignTheme } from '../design/theme';
 import { radius, space } from '../design/tokens';
-import { iosMajor } from '../platform-version';
 import { useStrings } from '../strings';
-import { sheetFill } from './sheet-backdrop';
 import { SheetGrabber } from './sheet-grabber';
 import { SystemSheet } from './system-sheet';
+import { attachedBars, sheetFill } from '../surface/system-surface';
 
 export function sheetScreenOptions(theme: DesignTheme, full = false) {
-  const opaque = Platform.OS === 'ios' && iosMajor() < 26;
+  const opaque = attachedBars();
   return {
     headerShown: false,
     presentation: 'formSheet' as const,
     sheetAllowedDetents: full || Platform.OS === 'android' ? [1] : [0.75, 1],
     sheetGrabberVisible: true,
-    contentStyle: { backgroundColor: sheetFill(theme) },
-    ...(opaque ? { headerStyle: { backgroundColor: sheetFill(theme) } } : {}),
+    contentStyle: { backgroundColor: sheetFill('sheet', theme) },
+    ...(opaque ? { headerStyle: { backgroundColor: sheetFill('sheet', theme) } } : {}),
     ...(Platform.OS === 'android' ? { sheetCornerRadius: radius.xl } : {}),
   };
 }
@@ -43,7 +42,7 @@ export function SheetScreen({
       ref={onMount}
       collapsable={false}
       onAccessibilityEscape={close}
-      style={{ flex: 1, backgroundColor: sheetFill(theme) }}
+      style={{ flex: 1, backgroundColor: sheetFill('sheet', theme) }}
     >
       {Platform.OS === 'android' ? (
         <Pressable

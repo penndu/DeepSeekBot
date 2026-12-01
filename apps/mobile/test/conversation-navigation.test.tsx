@@ -194,6 +194,10 @@ vi.mock('../src/host/speech', () => ({
   useDictation: () => ({ state: { status: 'idle' }, mountRef: () => undefined }),
 }));
 
+vi.mock('../src/ui/surface/system-surface', async (original) => ({
+  ...(await original<typeof import('../src/ui/surface/system-surface')>()),
+  systemGlass: () => state.glassHeader,
+}));
 vi.mock('../src/ui/chat/native-header', mockNativeHeader);
 
 vi.mock('../src/ui/chat/chat-header-actions', mockChatHeaderActions);
