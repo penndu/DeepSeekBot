@@ -2,7 +2,12 @@ import { defineTool, type ToolRunContext } from '@deepseek-ai/dsh-tools';
 import type { BotHarnessCore } from '../../plugin-types.js';
 import { isMessagingPlatform } from '../../messaging/platforms/index.js';
 import type { ChannelToolApproval } from '../../workspaces/tool-approval.js';
-import { IM_CONFIGURATION, IM_SETTINGS, imPlatformInfo } from './im-catalog.js';
+import {
+  IM_CONFIGURATION,
+  IM_SETTINGS,
+  imConnectedGuidance,
+  imPlatformInfo,
+} from './im-catalog.js';
 
 const description =
   'For an explicit request to connect an external messaging account, open the Owner’s setup card for a platform from connector_catalog. The Owner can reuse a connected account or authorize a new one. Never ask for secrets in chat or implement a protocol.';
@@ -141,9 +146,9 @@ export function imConnectTool({
         return JSON.stringify({
           status: 'connected',
           ...info,
+          ...imConnectedGuidance(platform),
           accountCount: accounts.length,
           groups,
-          next: info.steps[2],
         });
       } finally {
         untrack();

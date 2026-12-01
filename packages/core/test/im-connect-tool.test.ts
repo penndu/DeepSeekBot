@@ -167,8 +167,8 @@ function fixture(
     tool,
     approval,
     untrack,
-    async execute() {
-      const result = await tool.execute({ platform: 'weixin' }, call);
+    async execute(platform = 'weixin') {
+      const result = await tool.execute({ platform }, call);
       if (typeof result !== 'string') throw new Error('Expected a JSON tool result');
       return result;
     },
@@ -176,6 +176,38 @@ function fixture(
 }
 
 describe('IM setup approval', () => {
+  it.each([
+    ['qq', /@mention it/u],
+    ['weixin', /WeChat direct message/u],
+    ['feishu', /@mention it/u],
+    ['discord', /@mention it/u],
+    ['slack', /@mention it/u],
+  ] as const)(
+    'only gives remaining conversation instructions after connecting %s',
+    async (platform, action) => {
+      const apps = [{ ...account, platform, providerId: `dsh-im/${platform}` }];
+      const result = JSON.parse(await fixture(undefined, apps).execute(platform));
+      const catalog = imCatalogFor({ apps, setups: [], botSlug: 'tob' }).find(
+        (entry) => entry.id === platform,
+      );
+      expect(result).toMatchObject({
+        status: 'connected',
+        steps: [expect.stringMatching(action)],
+        next: expect.stringMatching(action),
+      });
+      expect(catalog).toMatchObject({
+        state: 'bound-here',
+        steps: [expect.stringMatching(action)],
+        next: expect.stringMatching(action),
+      });
+      for (const text of [result, catalog]) {
+        expect(JSON.stringify(text)).not.toMatch(
+          /\bbind\b|authoriz(?:e|ing)|QR code|App Secret|Bot Token/iu,
+        );
+      }
+    },
+  );
+
   it('lets the tool validate the source and open its own approval without an outer approval', () => {
     expect(requiresHumanToolApproval('im_connect', { platform: 'qq' })).toBe(false);
   });
