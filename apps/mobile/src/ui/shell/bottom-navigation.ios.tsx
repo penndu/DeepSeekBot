@@ -19,7 +19,6 @@ import { useSessionsTab, useTabOrder } from '../interface-preferences';
 import { badgeCount } from '../primitives/badge-count';
 import { useStrings } from '../strings';
 import { ActivitySheetRoot } from './activity-sheet-root';
-import { ChatsSheetRoot } from './chats-sheet-root';
 import { FloatingTabInset } from './floating-tab-inset';
 import { navigationLabel } from './navigation-label';
 import { useQuickActionRouting } from './quick-action-routing';
@@ -30,7 +29,6 @@ import type { TabMenuEntry } from './tab-menu-model';
 import { tabRoute, visibleTabs, type TabRoute } from './tab-slots';
 import { menuSymbols, pinnedSymbols, tabSymbols } from './tab-symbols';
 import { useTabMenus, type TabMenuRoute } from './use-tab-menus';
-import { WorkspacePager } from './workspace-pager';
 
 const tabHrefs: Record<TabMenuRoute, '/' | '/activity' | '/sessions'> = {
   '(home)': '/',
@@ -41,9 +39,7 @@ const tabHrefs: Record<TabMenuRoute, '/' | '/activity' | '/sessions'> = {
 export function BottomNavigation() {
   return (
     <ActivitySheetRoot>
-      <ChatsSheetRoot>
-        <NativeNavigation />
-      </ChatsSheetRoot>
+      <NativeNavigation />
     </ActivitySheetRoot>
   );
 }
@@ -125,48 +121,44 @@ function NativeNavigation() {
         <View ref={profileSetup.prompt} collapsable={false} />
         <View ref={loadMenus} collapsable={false} />
         {avatar.capture}
-        <WorkspacePager>
-          <View ref={quickActions} collapsable={false} style={{ flex: 1 }}>
-            <NativeTabs
-              tintColor={theme.color.fg}
-              disableTransparentOnScrollEdge
-              hidden={hiddenNow || (drawerOpen && !uikitSessionDrawer)}
-              screenListeners={({ route }) => ({
-                focus: () => setFocusedRoute(route.name),
-                tabPress: () => {
-                  if (route.name === '(sessions)')
-                    landInSessionsTab(focusedNow.current === route.name, sessionsStack(route));
-                },
-              })}
-            >
-              {order.map((slot) =>
-                slot === 'pinned' ? (
-                  <NativeTabs.Trigger
-                    key={slot}
-                    name={tabRoute(slot)}
-                    accessibilityLabel={pinned?.label ?? t.pinnedTab.title}
-                    testID="navigation-pinned"
-                  >
-                    {avatar.icons === undefined ? (
-                      <NativeTabs.Trigger.Icon sf={pinnedSymbols} />
-                    ) : (
-                      <NativeTabs.Trigger.Icon src={avatar.icons} renderingMode="original" />
-                    )}
-                    <NativeTabs.Trigger.Label hidden />
-                    {pinned !== undefined && pinned.count > 0 ? (
-                      <NativeTabs.Trigger.Badge>
-                        {badgeCount(pinned.count)}
-                      </NativeTabs.Trigger.Badge>
-                    ) : null}
-                  </NativeTabs.Trigger>
-                ) : (
-                  glyphTrigger(tabRoute(slot), slot)
-                ),
-              )}
-            </NativeTabs>
-            <NativeTabMenus tabs={specs} pill onSelect={select} />
-          </View>
-        </WorkspacePager>
+        <View ref={quickActions} collapsable={false} style={{ flex: 1 }}>
+          <NativeTabs
+            tintColor={theme.color.fg}
+            disableTransparentOnScrollEdge
+            hidden={hiddenNow || (drawerOpen && !uikitSessionDrawer)}
+            screenListeners={({ route }) => ({
+              focus: () => setFocusedRoute(route.name),
+              tabPress: () => {
+                if (route.name === '(sessions)')
+                  landInSessionsTab(focusedNow.current === route.name, sessionsStack(route));
+              },
+            })}
+          >
+            {order.map((slot) =>
+              slot === 'pinned' ? (
+                <NativeTabs.Trigger
+                  key={slot}
+                  name={tabRoute(slot)}
+                  accessibilityLabel={pinned?.label ?? t.pinnedTab.title}
+                  testID="navigation-pinned"
+                >
+                  {avatar.icons === undefined ? (
+                    <NativeTabs.Trigger.Icon sf={pinnedSymbols} />
+                  ) : (
+                    <NativeTabs.Trigger.Icon src={avatar.icons} renderingMode="original" />
+                  )}
+                  <NativeTabs.Trigger.Label hidden />
+                  {pinned !== undefined && pinned.count > 0 ? (
+                    <NativeTabs.Trigger.Badge>{badgeCount(pinned.count)}</NativeTabs.Trigger.Badge>
+                  ) : null}
+                </NativeTabs.Trigger>
+              ) : (
+                glyphTrigger(tabRoute(slot), slot)
+              ),
+            )}
+          </NativeTabs>
+          <NativeTabMenus tabs={specs} pill onSelect={select} />
+        </View>
       </TabChromeContext>
     </FloatingTabInset.Provider>
   );

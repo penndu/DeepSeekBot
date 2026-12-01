@@ -4,7 +4,7 @@ import { NativePageHeader } from '../primitives/native-page-navigation';
 import { HostScope } from '../../host/host-scope';
 import { takeSharedFiles } from '../share/incoming-share';
 import { useFocusEffect, useIsFocused, useRouter, useNavigationContainerRef } from 'expo-router';
-import { use, useCallback, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { use, useCallback, useMemo, useRef, useState } from 'react';
 import { Keyboard, Platform, useWindowDimensions } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { MAX_PICKED } from '../../host/pick-files';
@@ -54,19 +54,12 @@ import { useOverlaySettle } from '../primitives/composer-drop';
 
 export type { ChatPlace } from './chat-place';
 
-export type ConversationPresentation = {
-  active: boolean;
-  onClose(): void;
-  onNestedChange(open: boolean): void;
-};
-
 export function ConversationScreen({
   expectedHostId,
   place,
   focus,
   focusRequest,
   latestWindowOnly = false,
-  presentation,
   active = true,
 }: {
   place: ChatPlace;
@@ -74,7 +67,6 @@ export function ConversationScreen({
   focus: string | undefined;
   focusRequest?: string | undefined;
   latestWindowOnly?: boolean;
-  presentation?: ConversationPresentation;
   active?: boolean;
 }) {
   const t = useStrings();
@@ -87,7 +79,7 @@ export function ConversationScreen({
   const { client, saved } = useHostSession(expectedHostId ?? openedOn);
 
   const routeFocused = useIsFocused();
-  const focused = routeFocused && active && (presentation?.active ?? true);
+  const focused = routeFocused && active;
   const roster = useHostSnapshot(client, focused).roster;
   const navigation = useNavigationContainerRef();
   const identityBots = useIdentityBots(roster?.bots);
@@ -128,7 +120,6 @@ export function ConversationScreen({
             focusRequest={focusRequest}
             latestWindowOnly={latestWindowOnly}
             focused={focused}
-            presentation={presentation}
           />
         </MessageIdentities.Provider>
       </AccentProvider>
@@ -142,14 +133,12 @@ function ChatConversation({
   focusRequest: routeFocusRequest,
   latestWindowOnly,
   focused,
-  presentation,
 }: {
   focused: boolean;
   place: ChatPlace;
   focus: string | undefined;
   focusRequest: string | undefined;
   latestWindowOnly: boolean;
-  presentation: ConversationPresentation | undefined;
 }) {
   const t = useStrings();
   const theme = useDesignTheme();
@@ -176,11 +165,6 @@ function ChatConversation({
   const insets = useSafeAreaInsets();
   const android = Platform.OS === 'android';
   const [profileOpen, setProfileOpen] = useState(false);
-  const nestedChange = presentation?.onNestedChange;
-  useLayoutEffect(() => {
-    nestedChange?.(profileOpen);
-    return () => nestedChange?.(false);
-  }, [nestedChange, profileOpen]);
   const [profileVisited, setProfileVisited] = useState(false);
   const [profileOpening, setProfileOpening] = useState(false);
   const island = use(ChatIslandInset) > 0;
@@ -228,12 +212,10 @@ function ChatConversation({
   });
   const stackRoot = useStackRoot();
   const tabRoot = useTabRoot();
-  const closePresentation = presentation?.onClose;
   const leave = useCallback(() => {
-    if (closePresentation) closePresentation();
-    else if (paging) paging.leaveChat();
+    if (paging) paging.leaveChat();
     else leaveScreen(router);
-  }, [router, closePresentation, paging]);
+  }, [router, paging]);
   const pull = usePullToCompose({
     inverted: android,
     enabled: composable,
@@ -347,7 +329,6 @@ function ChatConversation({
     setProfileOpen,
     prepareProfile,
     stackRoot,
-    closePresentation,
     source,
     messageState,
     rowRendering,
@@ -384,7 +365,6 @@ function ChatConversation({
     focused,
     islandFloor,
     overlaySettle,
-    presentation,
     t,
     theme,
     paging,

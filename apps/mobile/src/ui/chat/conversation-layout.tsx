@@ -68,14 +68,12 @@ import type {
   conversationHeader,
   conversationNotice,
 } from './conversation-header';
-import type { ConversationPresentation } from './conversation-screen';
 import { RequestCard } from './conversation-request-card';
 
 export function renderConversation({
   focused,
   islandFloor,
   overlaySettle,
-  presentation,
   t,
   theme,
   paging,
@@ -122,7 +120,6 @@ export function renderConversation({
   overlaySettle: ReturnType<typeof useOverlaySettle>;
   history: HistoryChrome;
   focused: boolean;
-  presentation: ConversationPresentation | undefined;
   t: ReturnType<typeof useStrings>;
   theme: ReturnType<typeof useDesignTheme>;
   paging: ReturnType<typeof useProfilePaging>;
@@ -325,7 +322,7 @@ export function renderConversation({
       <ChatOffline value={!online}>
         <GenuiViewHost value={client}>
           <GenuiInteraction value={genuiInteraction}>
-            {paging === undefined && presentation === undefined ? (
+            {paging === undefined ? (
               <Stack.Screen
                 options={{
                   ...chatStackOptions(theme.color.base),

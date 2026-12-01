@@ -63,15 +63,6 @@ vi.mock('expo-quick-actions', () => ({ setItems: async () => undefined }));
 
 vi.mock('react-native-gesture-handler', () => import('./gesture-handler-shim'));
 
-vi.mock('../src/ui/shell/last-chat-swipe', () => ({
-  LastChatPreview: () => null,
-  LastChatSwipe: ({ enabled, children }: { enabled: boolean; children: ReactNode }) => (
-    <div data-testid="last-chat-swipe" data-enabled={String(enabled)}>
-      {children}
-    </div>
-  ),
-}));
-
 vi.mock('react-native-keyboard-controller', async () => import('./keyboard-controller-shim'));
 
 vi.mock('react-native-tab-view', () => import('./tab-view-shim'));
@@ -354,18 +345,6 @@ describe('Search in the Chats header', () => {
     } finally {
       vi.useRealTimers();
     }
-  });
-  it('wraps the list in the last-chat swipe, off while searching', async () => {
-    const view = await home();
-    const swipe = () => view.querySelector<HTMLElement>('[data-testid="last-chat-swipe"]')!;
-    expect(swipe().dataset.enabled).toBe('true');
-    expect(swipe().querySelector('[data-testid="conversation-row-bot:ada"]')).not.toBeNull();
-    await type(view, 'ada');
-    expect(swipe().dataset.enabled).toBe('false');
-    await act(async () =>
-      view.querySelector<HTMLButtonElement>(`button[aria-label="${t.closeSearch}"]`)!.click(),
-    );
-    expect(swipe().dataset.enabled).toBe('true');
   });
   it('closes search, clearing the query, from the button beside the field', async () => {
     const view = await home();
