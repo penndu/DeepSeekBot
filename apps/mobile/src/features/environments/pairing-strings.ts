@@ -283,7 +283,7 @@ export const zh: typeof en = {
       '请把手机连到电脑所在的 Wi-Fi，允许本地网络访问，并在电脑的「设置 → 连接与设备 → 管理」中开启局域网连接，然后重试。',
     'already-paired': '这台电脑已添加。',
     'host-key-required': '使用电脑上的新二维码重新配对。',
-    'local-tunnel-route-required': '如需更改本地隧道地址，请使用该隧道的配对码重新配对。',
+    'local-tunnel-route-required': '如需更改本地隧道地址，使用该隧道的配对码重新配对。',
     'lan-permission-denied':
       'iOS 阻止了本地网络访问。请在「设置 → 隐私与安全性 → 本地网络」中为本 App 开启，然后重试。',
     'host-key-confirmation-required': '先核对电脑上的指纹，再继续配对。',
