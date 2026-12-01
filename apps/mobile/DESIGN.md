@@ -43,7 +43,7 @@ Android chat uses floating rounded header controls on a `chrome` band (Human des
 
 **Selected messages on Android (#5863).** While messages are selected the header keeps Close and the count, and one Material floating toolbar with Reply, Copy, Screenshot and Feedback takes the place of the tab bar.
 
-**Suggestions and voice on Android (#5865, trial).** Mention and skill suggestions are a `SuggestionMenu`: native menu items with an icon and a second line, above the composer, which keeps focus. A voice message shows its progress as a Material wavy indicator that is flat while paused and under Remove animations.
+**Suggestions and voice on Android (#5865).** Mention and skill suggestions are a `SuggestionMenu`: native menu items with an icon and a second line, above the composer, which keeps focus. A voice message shows its progress as a Material wavy indicator that is flat while paused and under Remove animations.
 
 **Press feedback on Android (#5858, #5859).** Controls use `Pressable` from `primitives/press`. On Android it draws a ripple clipped to the control, a borderless one where `overflow` is `visible`, and none on a full-screen scrim; opacity and pressed fills are iOS feedback only. Chats and Activity rows, message bubbles and the request cards keep their own feedback, named in the style guard.
 
