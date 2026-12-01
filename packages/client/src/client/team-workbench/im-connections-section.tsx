@@ -1,6 +1,7 @@
 import { useState, type ReactElement } from 'react';
 import * as stylex from '@stylexjs/stylex';
 
+import { connectorLogo } from '@botharness/host-client/shared/connector-logos';
 import type { MessagingConnectionsView } from '@botharness/host-protocol/messaging-connections';
 import { readMessagingConnections } from '@botharness/host-client/messaging';
 import type { BridgeActions } from '../actions.js';
@@ -9,7 +10,6 @@ import { externalPlatformLabel } from '../bridge-source-label.js';
 import { channelSettings } from '../channel-settings-state.js';
 import { Combobox } from '../combobox.js';
 import { BrandLogo } from '../ds/brand-logo.js';
-import { connectorLogo } from '../ds/brand-logos.js';
 import { Button } from '../ds/button.js';
 import { PanelEmptyState } from '../ds/empty-state.js';
 import { Field } from '../ds/field.js';

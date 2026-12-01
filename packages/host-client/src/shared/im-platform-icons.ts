@@ -46,3 +46,10 @@ export function imPlatformIcon(
     ? IM_PLATFORM_ICONS[platform as ImPlatformIconName]
     : undefined;
 }
+
+export function imPlatformSvg(platform: string): string | undefined {
+  const icon = imPlatformIcon(platform);
+  if (icon === undefined) return undefined;
+  const tint = 'tint' in icon ? ` color="${icon.tint}"` : '';
+  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="${icon.viewBox}"${tint}>${icon.markup}</svg>`;
+}

@@ -48,6 +48,7 @@ import { AvatarSlot, CONVERSATION_AVATAR, CONVERSATION_RING } from '../chat/avat
 import { shortTime } from '../chat/conversations';
 import { SourceName } from '../chat/source-name';
 import { ApprovalCard } from '../chat/approval-card';
+import { askedBy } from '../chat/request-bot-avatar';
 import { approvalPresetPort } from '../chat/approval-preset-port';
 import { QuestionCard } from '../chat/question-card';
 import { useDesignTheme } from '../design/theme';
@@ -365,7 +366,7 @@ function Post({
             />
           )
         ) : item.kind === 'tool-approval' ? (
-          <ApprovalCard port={ports.approval} preset={ports.preset} wide onSettled={settled} />
+          <ApprovalCard {...askedBy(client, botSlug, localName, ports)} wide onSettled={settled} />
         ) : (
           <QuestionCard port={ports.question} botName={name} wide onSettled={settled} />
         )}
