@@ -42,22 +42,23 @@ export interface ConnectorOthers {
   otherMore?: number;
 }
 
-export const CONNECTOR_MAIL_NOTES = [
-  'hidden',
-  'images',
+export const CONNECTOR_MAIL_EXTRAS = [
   'styles',
-  'marks',
-  'removed',
-  'source',
-  'broken',
+  'scripts',
+  'templates',
+  'titles',
+  'comments',
+  'embedded',
+  'images',
+  'labels',
 ] as const;
-export type ConnectorMailNote = (typeof CONNECTOR_MAIL_NOTES)[number];
+export type ConnectorMailExtra = (typeof CONNECTOR_MAIL_EXTRAS)[number];
 
 export interface ConnectorMailPart {
   text: string;
   link?: string;
   image?: true;
-  hidden?: true;
+  control?: true;
   marked?: true;
 }
 
@@ -65,7 +66,8 @@ export interface ConnectorMailBody {
   parts: ConnectorMailPart[];
   label?: string;
   html?: true;
-  notes?: ConnectorMailNote[];
+  source?: 'format' | 'limits';
+  also?: { kind: ConnectorMailExtra; count: number }[];
   cut?: true;
   altered?: true;
   blank?: true;
@@ -165,12 +167,14 @@ const MAIL_BODY_KEYS: ReadonlySet<string> = new Set([
   'parts',
   'label',
   'html',
-  'notes',
+  'source',
+  'also',
   'cut',
   'altered',
   'blank',
 ]);
-const MAIL_PART_KEYS: ReadonlySet<string> = new Set(['text', 'link', 'image', 'hidden', 'marked']);
+const EXTRA_KEYS: ReadonlySet<string> = new Set(['kind', 'count']);
+const MAIL_PART_KEYS: ReadonlySet<string> = new Set(['text', 'link', 'image', 'control', 'marked']);
 
 function only(value: unknown, keys: ReadonlySet<string>): Record<string, unknown> | undefined {
   const row = record(value);
@@ -206,15 +210,24 @@ function isMailPart(value: unknown): value is ConnectorMailPart {
     typeof row['text'] === 'string' &&
     optional(row['link']) &&
     flag(row['image']) &&
-    flag(row['hidden']) &&
+    flag(row['control']) &&
     flag(row['marked'])
+  );
+}
+
+function isExtra(value: unknown): boolean {
+  const row = only(value, EXTRA_KEYS);
+  return (
+    row !== undefined &&
+    CONNECTOR_MAIL_EXTRAS.some((kind) => kind === row['kind']) &&
+    count(row['count'])
   );
 }
 
 function isMailBody(value: unknown): value is ConnectorMailBody {
   const row = only(value, MAIL_BODY_KEYS);
   const parts = row?.['parts'];
-  const notes = row?.['notes'];
+  const also = row?.['also'];
   return (
     row !== undefined &&
     Array.isArray(parts) &&
@@ -224,9 +237,8 @@ function isMailBody(value: unknown): value is ConnectorMailBody {
     flag(row['cut']) &&
     flag(row['altered']) &&
     flag(row['blank']) &&
-    (notes === undefined ||
-      (Array.isArray(notes) &&
-        notes.every((note) => CONNECTOR_MAIL_NOTES.some((name) => name === note))))
+    [undefined, 'format', 'limits'].some((source) => source === row['source']) &&
+    (also === undefined || (Array.isArray(also) && also.every(isExtra)))
   );
 }
 

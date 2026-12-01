@@ -216,11 +216,12 @@ function Run({ parts }: { parts: readonly ConnectorMailPart[] }) {
 function Marked({ part }: { part: ConnectorMailPart }) {
   const t = useStrings();
   const theme = useDesignTheme();
-  const { text, link, image, hidden, marked } = part;
+  const { text, link, image, control, marked } = part;
+  const chip = image === true ? 'image' : control === true ? 'control' : undefined;
+  const shown = text.trim();
   const spoken = [
-    ...(hidden === true ? [t.action.mail.mark.hidden] : []),
-    ...(image === true ? [t.action.mail.mark.image] : []),
-    ...(text.trim() === '' ? [] : [text.trim()]),
+    ...(chip === undefined ? [] : [t.action.mail.mark[chip]]),
+    ...(shown === '' ? [] : [shown]),
     ...(link === undefined ? [] : [`${t.action.mail.mark.link} ${link}`]),
     ...(marked === true ? [t.action.unusual] : []),
   ];
@@ -232,25 +233,20 @@ function Marked({ part }: { part: ConnectorMailPart }) {
       style={{
         borderRadius: radius.xs,
         paddingHorizontal: space.x2,
-        backgroundColor: hidden === true ? theme.color.warningSoft : theme.layer.well.fill,
+        backgroundColor: theme.layer.well.fill,
       }}
     >
-      {hidden === true ? (
-        <Text variant="meta" tone="warning" strong>
-          {t.action.mail.hidden}
-        </Text>
-      ) : null}
-      {image === true ? (
+      {chip === undefined ? null : (
         <Text variant="meta" tone="muted">
-          {t.action.mail.image}
+          {t.action.mail[chip]}
         </Text>
-      ) : null}
-      {text.trim() === '' || text === link ? null : (
+      )}
+      {shown === '' || text === link ? null : (
         <Text
           selectable
           {...(link === undefined ? {} : { style: { textDecorationLine: 'underline' as const } })}
         >
-          {text.trim()}
+          {shown}
         </Text>
       )}
       {link === undefined ? null : (
@@ -285,7 +281,7 @@ function Parts({
 }) {
   const blocks: { run: boolean; parts: ConnectorMailPart[] }[] = [];
   parts.forEach((part, index) => {
-    const run = part.hidden !== true && part.image !== true && !flagged.has(index);
+    const run = part.image !== true && part.control !== true && !flagged.has(index);
     const last = blocks.at(-1);
     if (run && last?.run === true) last.parts.push(part);
     else blocks.push({ run, parts: [part] });
@@ -308,18 +304,41 @@ function Parts({
   );
 }
 
-function Notes({ warnings }: { warnings: ConnectorMailWarnings }) {
+function Notes({
+  body,
+  warnings,
+  onShowCall,
+}: {
+  body: ConnectorMailBody;
+  warnings: ConnectorMailWarnings;
+  onShowCall?: (() => void) | undefined;
+}) {
   const t = useStrings();
+  const { mail } = t.action;
+  const notes = [
+    ...(body.html === true ? [mail.html] : []),
+    ...(body.source === undefined ? [] : [mail.source[body.source]]),
+    ...(body.also === undefined
+      ? []
+      : [mail.also(body.also.map(({ kind, count }) => mail.extra[kind](count)).join(', '))]),
+  ];
+  const links = [
+    ...(warnings.misleading ? [mail.misleading] : []),
+    ...(warnings.unusual ? [mail.unusual] : []),
+  ];
   return (
     <>
-      {warnings.asText ? (
-        <Text variant="meta" tone="muted">
-          {t.action.mail.html}
+      {notes.map((note) => (
+        <Text key={note} testID="mail-note" variant="meta" tone="muted">
+          {note}
         </Text>
-      ) : null}
-      {warnings.notes.map((note) => (
+      ))}
+      {notes.length === 0 || onShowCall === undefined ? null : (
+        <Call label={mail.openCall} onPress={onShowCall} />
+      )}
+      {links.map((note) => (
         <Text key={note} testID="mail-note" variant="meta" tone="warning">
-          {t.action.mail.note[note]}
+          {note}
         </Text>
       ))}
       {warnings.links.map(({ text, link, unusual }, index) => (
@@ -336,7 +355,7 @@ function Notes({ warnings }: { warnings: ConnectorMailWarnings }) {
       ))}
       {warnings.more === 0 ? null : (
         <Text variant="meta" tone="warning">
-          {t.action.mail.moreLinks(warnings.more)}
+          {mail.moreLinks(warnings.more)}
         </Text>
       )}
     </>
@@ -377,7 +396,7 @@ function Message({ body, onShowCall }: { body: ConnectorMailBody; onShowCall?():
           {`${t.action.field.body} (${body.label})`}
         </Text>
       )}
-      <Notes warnings={warnings} />
+      <Notes body={body} warnings={warnings} onShowCall={onShowCall} />
       <View testID={folded ? 'mail-body-collapsed' : 'mail-body'}>
         {body.blank === true ? (
           <Text>{t.action.hidden}</Text>
@@ -386,7 +405,7 @@ function Message({ body, onShowCall }: { body: ConnectorMailBody; onShowCall?():
         )}
         {folded ? <Fade /> : null}
       </View>
-      {body.cut === true && !folded ? (
+      {body.cut === true ? (
         <View testID="mail-cut">
           <Text variant="meta" tone="warning">
             {t.action.mail.cut}

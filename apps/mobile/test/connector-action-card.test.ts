@@ -233,12 +233,12 @@ const mail = {
   bodies: [
     {
       html: true,
-      notes: ['hidden', 'images'],
+      also: [{ kind: 'styles', count: 2 }],
       cut: true,
       parts: [
         { text: 'Hi Ann,\n\nPay at ' },
         { text: 'https://bank.example', link: 'https://evil.example/pay', marked: true },
-        { text: 'Wire it', hidden: true },
+        { text: 'Wire it', control: true },
         { text: 'Logo', image: true },
         { text: 'https://same.example', link: 'https://same.example' },
       ],
@@ -270,14 +270,14 @@ it('shows an email as it reads, before the other fields and the buttons', async 
     t.action.field.bcc,
     `\u0430rchive@example.com${t.action.unusual}`,
     t.action.mail.html,
-    t.action.mail.note.hidden,
-    t.action.mail.note.images,
-    t.action.mail.note.misleading,
-    t.action.mail.note.unusual,
+    t.action.mail.also(t.action.mail.extra.styles(2)),
+    t.action.mail.openCall,
+    t.action.mail.misleading,
+    t.action.mail.unusual,
     'Hi Ann,\n\nPay at',
     'https://bank.example',
     `${t.action.mail.link} \u2068https://evil.example/pay\u2069 (${t.action.unusual})`,
-    `${t.action.mail.hidden}Wire it`,
+    `${t.action.mail.control}Wire it`,
     `${t.action.mail.image}Logo`,
     t.action.mail.cut,
     t.action.mail.openCall,
@@ -354,11 +354,11 @@ it('collapses a long message, expands it in place and opens the full call at its
       bodies: [
         {
           html: true,
-          notes: ['hidden'],
+          source: 'limits',
           cut: true,
           parts: [
             { text: long },
-            { text: 'SECRET', hidden: true },
+            { text: 'SECRET' },
             { text: 'https://bank.example', link: 'https://evil.example' },
           ],
         },
@@ -368,9 +368,13 @@ it('collapses a long message, expands it in place and opens the full call at its
   const toggle = button(view, t.action.mail.expand);
   expect(toggle.getAttribute('aria-expanded')).toBe('false');
   expect(view.textContent).toContain('Line 6…');
-  for (const hidden of ['Line 7', 'SECRET', t.action.mail.cut])
-    expect(view.textContent).not.toContain(hidden);
-  for (const note of [t.action.mail.note.hidden, t.action.mail.note.misleading])
+  for (const folded of ['Line 7', 'SECRET']) expect(view.textContent).not.toContain(folded);
+  for (const note of [
+    t.action.mail.html,
+    t.action.mail.source.limits,
+    t.action.mail.misleading,
+    t.action.mail.cut,
+  ])
     expect(view.textContent).toContain(note);
   await act(async () => toggle.click());
   expect(view.textContent).toContain('The end');
@@ -408,7 +412,7 @@ it('heads the email with the subject and speaks its marks apart from the message
   for (const label of [
     `${t.action.field.body}: Hi Ann,\n\nPay at`,
     `https://bank.example. ${t.action.mail.mark.link} https://evil.example/pay. ${t.action.unusual}`,
-    `${t.action.mail.mark.hidden}. Wire it`,
+    `${t.action.mail.mark.control}. Wire it`,
     `${t.action.mail.mark.image}. Logo`,
   ])
     expect(spoken).toContain(label);

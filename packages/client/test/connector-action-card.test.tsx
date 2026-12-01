@@ -404,18 +404,21 @@ describe('connector action card', () => {
     }
   });
 
-  it('shows real link targets, hidden text and images as untrusted text', async () => {
+  it('shows real link targets, images and controls as untrusted text', async () => {
     const view = await mailCard({
       bodies: [
         {
           html: true,
-          notes: ['hidden', 'images', 'styles', 'removed'],
+          also: [
+            { kind: 'styles', count: 2 },
+            { kind: 'comments', count: 1 },
+          ],
           parts: [
             { text: 'Pay at ' },
             { text: 'https://bank.example', link: 'https://evil.example/pay', marked: true },
             { text: ' <img src=x onerror=alert(1)> ' },
-            { text: 'Wire it', hidden: true },
             { text: 'Logo', image: true, link: 'https://t.example' },
+            { text: 'Name', control: true },
             { text: 'https://same.example', link: 'https://same.example' },
           ],
         },
@@ -424,27 +427,30 @@ describe('connector action card', () => {
     try {
       const body = view.container.querySelector('[data-mail-body]')!;
       expect(body.textContent).toContain('https://bank.example Link to https://evil.example/pay');
-      expect(body.textContent).toContain('May be hidden Wire it');
       expect(body.textContent).toContain('Image: Logo Link to https://t.example');
+      expect(body.textContent).toContain('Form control: Name');
       expect(body.textContent?.split('https://same.example')).toHaveLength(2);
       expect(body.textContent).toContain('<img src=x onerror=alert(1)>');
-      expect(body.querySelector('a, img, script, style')).toBeNull();
+      expect(body.querySelector('a, img, script, style, input')).toBeNull();
       expect(body.querySelector('[data-mail-link]')?.parentElement?.textContent).toContain(
         'Unusual characters',
       );
       expect(
-        [...view.container.querySelectorAll('[data-mail-notes] li:not([data-mail-flagged])')].map(
-          (note) => note.textContent,
+        [...view.container.querySelectorAll('[data-mail-notes] li')].map(({ textContent }) =>
+          textContent?.trim(),
         ),
       ).toEqual([
-        'HTML email shown as text',
-        'The reader may not see some of this text',
-        'Images aren’t loaded',
-        'Styles may hide, move or add text',
-        'Some parts can’t be shown as text',
+        'HTML email, shown as text. Formatting or hidden parts can make it look different.',
+        'Also contains: styles (2), comments (1)',
+        'View the full call',
         'A link shows one address and opens another',
         'A link address has unusual characters',
+        'https://bank.example Link to https://evil.example/pay Unusual characters',
       ]);
+      await act(async () =>
+        view.container.querySelector<HTMLElement>('[data-mail-notes] button')!.click(),
+      );
+      expect(view.container.querySelector('pre')).not.toBeNull();
     } finally {
       await view.dispose();
     }
@@ -480,37 +486,38 @@ describe('connector action card', () => {
     }
   });
 
-  it('keeps every warning on screen while the part it is about is collapsed', async () => {
+  it('keeps every note on screen while the message is collapsed', async () => {
     const view = await mailCard({
       bodies: [
         {
           html: true,
-          notes: ['hidden', 'styles'],
+          source: 'limits',
           cut: true,
           parts: [
             { text: long },
-            { text: 'SECRET', hidden: true },
+            { text: 'END', link: 'https://x.example' },
             { text: 'https://bank.example', link: 'https://evil.example', marked: true },
           ],
         },
       ],
     });
     try {
-      expect(view.container.textContent).not.toContain('SECRET');
+      expect(view.container.textContent).not.toContain('END');
       for (const note of [
-        'The reader may not see some of this text',
-        'Styles may hide, move or add text',
+        'HTML email, shown as text.',
+        'only the start of its source is shown',
         'A link shows one address and opens another',
         'A link address has unusual characters',
         'https://bank.example Link to https://evil.example',
       ])
         expect(view.container.querySelector('[data-mail-notes]')?.textContent).toContain(note);
-      expect(view.container.querySelector('[data-mail-cut]')).toBeNull();
-      await act(async () => view.button('Show full message')!.click());
-      expect(view.container.querySelector('[data-mail-body]')?.textContent).toContain('SECRET');
       const cut = view.container.querySelector('[data-mail-cut]')!;
       expect(cut.textContent).toContain('The rest is in the full call');
-      await act(async () => cut.querySelector('button')!.click());
+      await act(async () => view.button('Show full message')!.click());
+      expect(view.container.querySelector('[data-mail-body]')?.textContent).toContain('END');
+      await act(async () =>
+        view.container.querySelector<HTMLElement>('[data-mail-cut] button')!.click(),
+      );
       expect(view.container.querySelector('pre')).not.toBeNull();
     } finally {
       await view.dispose();
@@ -536,9 +543,9 @@ describe('connector action card', () => {
         {
           parts: [
             { text: 'Mark: real link target Link to https://bank.example ' },
-            { text: 'x', hidden: true },
             { text: 'y', link: 'https://evil.example' },
             { text: 'z', image: true },
+            { text: 'v', control: true },
           ],
         },
       ],
@@ -548,7 +555,7 @@ describe('connector action card', () => {
         [...view.container.querySelectorAll('[data-mail-body] [role="group"]')].map((mark) =>
           mark.getAttribute('aria-label'),
         ),
-      ).toEqual(['Mark: may be hidden from the reader', 'Mark: real link target', 'Mark: image']);
+      ).toEqual(['Mark: real link target', 'Mark: image', 'Mark: form control']);
     } finally {
       await view.dispose();
     }
@@ -602,9 +609,9 @@ describe('connector action card', () => {
       [{ bodies: [{ parts: [], blank: true }] }, {}, ['Only invisible characters']],
       [{ bodies: [{ parts: [{ text: 'x' }], altered: true }] }, {}, ['Text shortened']],
       [
-        { bodies: [{ parts: [{ text: 'x' }], notes: ['source'] }] },
+        { bodies: [{ parts: [{ text: 'x' }], source: 'format' }] },
         {},
-        ['Text or HTML is unclear, so the source is shown'],
+        ['Text or HTML is unclear, so the source is shown.'],
       ],
       [
         { bodies: [], reply: true, identity: undefined },

@@ -1,22 +1,21 @@
 import type {
   ConnectorMailBody,
-  ConnectorMailNote,
   ConnectorMailPart,
 } from '@botharness/host-protocol/connector-action';
 
 import { BODY_LENGTH, INVISIBLE_TEXT, MARKS, VISIBLE } from './action-text.js';
-import { htmlParts } from './mail-html.js';
+import { htmlBudget, htmlText, type HtmlBudget, type HtmlText } from './mail-html.js';
 
 export const MAIL_TEXT = 32_000;
 const PART_COST = 64;
 const MAIL_COST = MAIL_TEXT + PART_COST;
-const CALL_COST = 2 * MAIL_COST;
+const FIXED_COST = 2_400;
+const CALL_COST = 2 * (MAIL_COST + FIXED_COST) + 8_000;
 const OPENING_COST = BODY_LENGTH + PART_COST;
-const OPENINGS = 50;
-const CALL_LIST = 16_000;
-const BODY_SCAN = 256_000;
-const CALL_SCAN = 512_000;
-const SCAN_RATE = 8;
+const TEXT_SCAN = 2 * MAIL_TEXT;
+const HTML_SCAN = 128_000;
+const CALL_SCAN = 384_000;
+const CALL_TIME = 150;
 const LINK = 2_000;
 const LINK_SCAN = 8_000;
 
@@ -104,57 +103,63 @@ function trimmed(parts: ConnectorMailPart[]): ConnectorMailPart[] {
   const first = parts[0];
   if (first !== undefined) first.text = first.text.replace(/^\s*\n/u, '');
   return parts.filter(
-    ({ text, link, image }) => text !== '' || link !== undefined || image === true,
+    ({ text, link, image, control }) =>
+      text !== '' || link !== undefined || image === true || control === true,
   );
-}
-
-function mailBody(raw: string, format: MailFormat, limit: number, scan: number) {
-  const source = raw.slice(0, scan).replace(/[\ud800-\udbff]$/u, '');
-  const whole = source.length === raw.length;
-  const read = format === 'html' ? htmlParts(source, whole) : undefined;
-  const cleaned = (read?.parts ?? [{ text: source }]).map(cleanPart);
-  const { parts, cut, used } = bounded(trimmed(cleaned.map(({ part }) => part)), limit);
-  const blank = !parts.some(
-    ({ text, link, image }) => link !== undefined || image === true || VISIBLE.test(text),
-  );
-  const notes: ConnectorMailNote[] = [
-    ...(read?.notes ?? []),
-    ...(format === 'source' ? (['source'] as const) : []),
-    ...(format === 'html' && read === undefined ? (['broken'] as const) : []),
-  ];
-  const body: ConnectorMailBody = {
-    parts: blank ? [] : parts,
-    ...(format === 'html' ? { html: true as const } : {}),
-    ...(notes.length === 0 ? {} : { notes }),
-    ...(cut || !whole ? { cut: true as const } : {}),
-    ...(cleaned.some(({ altered }) => altered) ? { altered: true as const } : {}),
-    ...(blank && !(cut && parts.length === 0) ? { blank: true as const } : {}),
-  };
-  return { body, used, scanned: source.length };
 }
 
 export class MailBudget {
-  #bodies = CALL_COST;
-  #openings = OPENINGS * OPENING_COST;
+  #left = CALL_COST;
   #scan = CALL_SCAN;
-  #list = CALL_LIST;
+  #html: HtmlBudget | undefined;
 
-  body(raw: string, format: MailFormat, first: boolean): ConnectorMailBody | undefined {
-    let limit = Math.min(MAIL_COST, this.#bodies);
-    const opening = limit < OPENING_COST;
-    if (opening) limit = first && this.#openings >= OPENING_COST ? OPENING_COST : 0;
-    const scan = Math.min(BODY_SCAN, this.#scan, limit * SCAN_RATE);
-    if (limit === 0 || scan === 0) return first ? { parts: [], cut: true } : undefined;
-    const { body, used, scanned } = mailBody(raw, format, limit, scan);
-    this.#scan -= scanned;
-    if (opening) this.#openings -= OPENING_COST;
-    else this.#bodies -= used;
-    return body;
+  mail(): boolean {
+    if (this.#left < FIXED_COST + OPENING_COST) return false;
+    this.#left -= FIXED_COST;
+    return true;
   }
 
   listed(size: number): boolean {
-    if (size + PART_COST > this.#list) return false;
-    this.#list -= size + PART_COST;
+    if (size + PART_COST > this.#left - OPENING_COST) return false;
+    this.#left -= size + PART_COST;
     return true;
+  }
+
+  body(raw: string, format: MailFormat): ConnectorMailBody | undefined {
+    const limit = Math.min(MAIL_COST, this.#left);
+    if (limit < OPENING_COST || this.#scan <= 0) return undefined;
+    const html = format === 'html' ? raw.slice(0, HTML_SCAN) : undefined;
+    const read = html === undefined ? undefined : this.#read(html);
+    const refused = html !== undefined && read === undefined;
+    const source = raw.slice(0, Math.min(TEXT_SCAN, this.#scan)).replace(/[\ud800-\udbff]$/u, '');
+    if (html === undefined) this.#scan -= source.length;
+    const cleaned = (read?.parts ?? [{ text: source }]).map(cleanPart);
+    const parts = trimmed(cleaned.map(({ part }) => part));
+    const kept = bounded(parts, refused ? Math.min(limit, 4 * OPENING_COST) : limit);
+    this.#left -= kept.used + PART_COST;
+    const scanned = (read === undefined ? source : html!).length;
+    const also = [...(read?.also ?? [])].map(([kind, count]) => ({ kind, count }));
+    const cut = kept.cut || scanned < raw.length;
+    const blank = !kept.parts.some(
+      ({ text, link, image, control }) =>
+        link !== undefined || image === true || control === true || VISIBLE.test(text),
+    );
+    return {
+      parts: blank ? [] : kept.parts,
+      ...(format === 'html' ? { html: true as const } : {}),
+      ...(refused ? { source: 'limits' as const } : {}),
+      ...(format === 'source' ? { source: 'format' as const } : {}),
+      ...(also.length === 0 ? {} : { also }),
+      ...(cut ? { cut: true as const } : {}),
+      ...(cleaned.some(({ altered }) => altered) ? { altered: true as const } : {}),
+      ...(blank ? { blank: true as const } : {}),
+    };
+  }
+
+  #read(source: string): HtmlText | undefined {
+    if (source.length > this.#scan) return undefined;
+    this.#scan -= source.length;
+    this.#html ??= htmlBudget(CALL_TIME);
+    return htmlText(source, this.#html);
   }
 }

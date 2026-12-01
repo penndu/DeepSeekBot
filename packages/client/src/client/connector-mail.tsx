@@ -115,7 +115,6 @@ const local = stylex.create({
     fontSize: type.captionSize,
   },
   together: { whiteSpace: 'nowrap' },
-  unseen: { backgroundColor: status.warningTint },
 });
 
 function MailToggle({
@@ -219,19 +218,49 @@ function MailTarget({ link, t }: { link: string; t: BotHarnessTranslate }): Reac
 }
 
 function MailNotes({
+  body,
   warnings,
+  onShowCall,
   t,
 }: {
+  body: ConnectorMailBody;
   warnings: ConnectorMailWarnings;
+  onShowCall: () => void;
   t: BotHarnessTranslate;
 }): ReactElement | null {
-  if (!warnings.asText && warnings.notes.length === 0) return null;
+  const notes = [
+    ...(body.html === true ? [t('approval.mail.html')] : []),
+    ...(body.source === undefined ? [] : [t(`approval.mail.source.${body.source}`)]),
+    ...(body.also === undefined
+      ? []
+      : [
+          t('approval.mail.also', {
+            items: body.also
+              .map(({ kind, count }) => t(`approval.mail.also.${kind}`, { count: String(count) }))
+              .join(t('approval.preview.join')),
+          }),
+        ]),
+  ];
+  const links = [
+    ...(warnings.misleading ? [t('approval.mail.misleading')] : []),
+    ...(warnings.unusual ? [t('approval.mail.unusual')] : []),
+  ];
+  if (notes.length === 0 && links.length === 0) return null;
   return (
     <ul data-mail-notes="" {...stylex.props(styles.caption, local.notes)}>
-      {warnings.asText ? <li>{t('approval.mail.html')}</li> : null}
-      {warnings.notes.map((note) => (
+      {notes.map((note) => (
+        <li key={note}>{note}</li>
+      ))}
+      {notes.length === 0 ? null : (
+        <li>
+          <Button type="button" variant="text" xstyle={local.toggle} onClick={onShowCall}>
+            {t('approval.action.viewCall')}
+          </Button>
+        </li>
+      )}
+      {links.map((note) => (
         <li key={note} {...stylex.props(local.warning)}>
-          {t(`approval.mail.note.${note}`)}
+          {note}
         </li>
       ))}
       {warnings.links.map(({ text, link, unusual }, index) => (
@@ -254,12 +283,13 @@ function MailNotes({
 }
 
 function MailPart({ part, t }: { part: ConnectorMailPart; t: BotHarnessTranslate }): ReactElement {
-  const { text, link, image, hidden, marked } = part;
+  const { text, link, image, control, marked } = part;
+  const chip = image === true ? 'image' : control === true ? 'control' : undefined;
   const shown =
-    image === true ? (
-      <Tag wrap role="group" aria-label={t('approval.mail.a11y.image')}>
+    chip !== undefined ? (
+      <Tag wrap role="group" aria-label={t(`approval.mail.a11y.${chip}`)}>
         <span>
-          {t('approval.mail.image')}
+          {t(`approval.mail.${chip}`)}
           {text === '' ? '' : ': '}
           <bdi>{text}</bdi>
         </span>
@@ -269,30 +299,18 @@ function MailPart({ part, t }: { part: ConnectorMailPart; t: BotHarnessTranslate
     ) : (
       <bdi {...stylex.props(local.link)}>{text}</bdi>
     );
+  if (link === undefined) return <span>{shown}</span>;
   return (
-    <span
-      data-mail-hidden={hidden}
-      {...(hidden === true ? { role: 'group', 'aria-label': t('approval.mail.a11y.hidden') } : {})}
-      {...stylex.props(hidden === true && local.unseen)}
-    >
-      {hidden === true ? (
+    <span>
+      {shown}
+      {shown === null || (text === '' && chip === undefined) ? '' : ' '}
+      <MailTarget link={link} t={t} />
+      {marked === true ? (
         <>
-          <Tag tone="warning">{t('approval.mail.hidden')}</Tag>{' '}
+          {' '}
+          <Tag tone="warning">{t('approval.action.unusual')}</Tag>
         </>
       ) : null}
-      {shown}
-      {link === undefined ? null : (
-        <>
-          {shown === null || (text === '' && image !== true) ? '' : ' '}
-          <MailTarget link={link} t={t} />
-          {marked === true ? (
-            <>
-              {' '}
-              <Tag tone="warning">{t('approval.action.unusual')}</Tag>
-            </>
-          ) : null}
-        </>
-      )}
     </span>
   );
 }
@@ -319,7 +337,7 @@ function MailMessage({
           {label} (<bdi>{body.label}</bdi>)
         </span>
       )}
-      <MailNotes warnings={warnings} t={t} />
+      <MailNotes body={body} warnings={warnings} onShowCall={onShowCall} t={t} />
       <div
         id={id}
         role="group"
@@ -335,7 +353,7 @@ function MailMessage({
             ))}
         {folded ? '…' : ''}
       </div>
-      {body.cut === true && !folded ? (
+      {body.cut === true ? (
         <span data-mail-cut="" {...stylex.props(styles.caption, local.warning)}>
           {`${t('approval.mail.cut')} `}
           <Button type="button" variant="text" xstyle={local.toggle} onClick={onShowCall}>

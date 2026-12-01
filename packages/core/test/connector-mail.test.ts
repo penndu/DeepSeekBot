@@ -18,7 +18,7 @@ const batch = (tools: unknown[], accounts = [account]) =>
 const action = (args: Record<string, unknown>, slug = 'GMAIL_SEND_EMAIL') =>
   batch([{ tool_slug: slug, arguments: args }])!.actions[0]!;
 const mail = (args: Record<string, unknown>, slug?: string) => action(args, slug).mail!;
-const html = (source: string) => new MailBudget().body(source, 'html', true)!;
+const html = (source: string) => new MailBudget().body(source, 'html')!;
 const shown = (source: string) =>
   html(source)
     .parts.map(({ text }) => text)
@@ -52,16 +52,19 @@ describe('email details', () => {
     expect(emoji.parts[0]?.text).not.toMatch(/\p{Cs}/u);
   });
 
-  it('bounds the bodies of one call together and still opens every email', () => {
+  it('leaves the ordinary rows to every email past the budget of the call', () => {
     const tools = Array.from({ length: 50 }, () => ({
       tool_slug: 'GMAIL_SEND_EMAIL',
       arguments: { to: 'a@b.co', body: 'y'.repeat(40_000) },
     }));
-    const bodies = batch(tools)!.actions.flatMap((entry) => entry.mail!.bodies);
-    const sizes = bodies.map(({ parts }) => parts.reduce((sum, { text }) => sum + text.length, 0));
-    expect(sizes.slice(0, 3)).toEqual([32_000, 32_000, 280]);
-    expect(sizes.reduce((sum, one) => sum + one, 0)).toBeLessThanOrEqual(64_000 + 50 * 280);
-    expect(bodies.every(({ cut }) => cut === true)).toBe(true);
+    const actions = batch(tools)!.actions;
+    const sizes = actions.flatMap(({ mail: details }) =>
+      details === undefined ? [] : [details.bodies[0]!.parts[0]!.text.length],
+    );
+    expect(sizes.slice(0, 2)).toEqual([32_000, 32_000]);
+    expect(sizes.length).toBeLessThan(8);
+    for (const { fields } of actions)
+      expect(fields.find(({ key }) => key === 'body')).toMatchObject({ truncated: true });
   });
 
   it('keeps the account address out when no account is settled', () => {
@@ -197,7 +200,7 @@ describe('email text', () => {
     for (const extra of [{ is_html: 'true' }, { is_html: 1 }, { is_html: true, isHtml: false }])
       expect(mail({ body: source, ...extra }).bodies[0]).toEqual({
         parts: [{ text: source }],
-        notes: ['source'],
+        source: 'format',
       });
     expect(mail({ body: source, is_html: 'true' })).toMatchObject({ otherKeys: ['is_html'] });
     expect(mail({ body: source, is_html: true }).other).toBe(0);
@@ -214,9 +217,9 @@ describe('HTML email text', () => {
   it('reads as text with paragraphs, lists and tables', () => {
     expect(
       shown(
-        '<!DOCTYPE html><html><body><h1>Plan</h1><p>Hi&nbsp;Ann,<br>see &lt;this&gt;.</p><ul><li>One</li><li>Two</li></ul><ol><li>A<li>B</ol><table><tr><td>x</td><td>y</td></tr></table></body></html>',
+        '<!DOCTYPE html><html><body><h1>Plan</h1><p>Hi&nbsp;Ann,<br>see &lt;this&gt;.</p><ul><li>One</li><li>Two</li></ul><ol start="3"><li>A<li value="7">B<li>C</ol><table><tr><td>x</td><td>y</td></tr></table><pre>a\n  b</pre></body></html>',
       ),
-    ).toBe('Plan\n\nHi Ann,\nsee <this>.\n\n• One\n• Two\n1. A\n2. B\nx y');
+    ).toBe('Plan\n\nHi Ann,\nsee <this>.\n\n• One\n• Two\n3. A\n7. B\n8. C\n\nx y\n\na\n  b');
     expect(html('<p>Hi <b>Ann</b></p>')).toEqual({ parts: [{ text: 'Hi Ann' }], html: true });
   });
 
@@ -228,23 +231,18 @@ describe('HTML email text', () => {
       { text: 'https://bank.example now', link: 'https://evil.example/pay' },
       { text: '.' },
     ]);
-    expect(html('<a href="https://x.example"></a>').parts).toEqual([
-      { text: '', link: 'https://x.example' },
-    ]);
     expect(
-      html('<a href="https://x.example"><img alt="Logo" src="https://t.example/p"></a>'),
-    ).toEqual({
-      parts: [{ text: 'Logo', link: 'https://x.example', image: true }],
-      html: true,
-      notes: ['images'],
-    });
+      html(
+        '<a href="https://x.example"><img alt="Logo" title="Home" src="https://t.example/p"></a>',
+      ).parts,
+    ).toEqual([{ text: 'Logo · Home', link: 'https://x.example', image: true }]);
     for (const [href, link, marked] of [
       ['java&#x73;cript:alert(1)', 'javascript:alert(1)', undefined],
       ['https://ev\nil.example', 'https://evil.example', undefined],
       ['https://bank.example@evil.example/', 'https://bank.example@evil.example/', true],
       ['//bank.example@evil.example', '//bank.example@evil.example', true],
-      ['https://b\u0430nk.example', 'https://b\u0430nk.example', true],
-      ['https://a.example/\u202efdp', 'https://a.example/\ufffdfdp', true],
+      ['https://bаnk.example', 'https://bаnk.example', true],
+      ['https://a.example/‮fdp', 'https://a.example/�fdp', true],
       ['mailto:ann@example.com', 'mailto:ann@example.com', undefined],
       ['https://a.example/?a=1&copy=2&amp;b', 'https://a.example/?a=1&copy=2&b', undefined],
     ] as const)
@@ -257,213 +255,95 @@ describe('HTML email text', () => {
   });
 
   it.each([
-    [
-      'a hidden span across a block',
-      '<span style="display:none"><div></span>We waive the fee</div>',
-    ],
+    ['an empty link', '<a href="https://evil.example"></a>'],
+    ['a link around other links', '<a href="https://evil.example"><style href="x"></style></a>'],
+    ['a map', '<map><area href="https://evil.example"></map>'],
+    ['a form', '<form action="https://evil.example"><input value="Pay"></form>'],
+    ['a button', '<button formaction="https://evil.example">x</button>'],
+    ['a base address', '<base href="https://evil.example">'],
+    ['a refresh', '<meta http-equiv="refresh" content="0; URL=\'https://evil.example\'">'],
+    ['SVG', '<svg><a xlink:href="https://evil.example"><text>x</text></a></svg>'],
     [
       'a link across cells',
       '<a href="https://evil.example"><table><tr><td></a>https://bank.example',
     ],
-    ['a nested link', '<a href="https://evil.example">x<a href="https://b.example">y</a></a>'],
-    ['text out of a table', '<table hidden><tr><td>x</td></tr>We waive the fee</table>'],
-    ['an element out of a table', '<table><div>x</div><tr><td>y</td></tr></table>'],
-    ['a table in a paragraph', '<p hidden><table><tr></tr></table>We waive the fee'],
-    ['a stray cell', '<td hidden>We waive the fee</td>'],
-    ['an unclosed format', '<p><b hidden>x</p>We waive the fee'],
-    ['a block inside an open paragraph', '<p><span hidden><div>We waive the fee</div></span></p>'],
-    ['an item inside another element', '<ul><li><span hidden><li>We waive the fee</ul>'],
-    ['an unclosed item', '<ul><li><span hidden><li>We waive the fee'],
-    ['a cell without a row', '<table><td hidden>We waive the fee</table>'],
-    ['a second body', '<body>x</body><body hidden>We waive the fee'],
-    ['text in the head', '<html><head>We waive the fee</head><body>x</body></html>'],
-    ['a heading closed by another', '<h1 hidden>x</h2>We waive the fee'],
-    ['a map', '<map><area href="https://evil.example"></map>'],
-    ['a form', '<form action="https://evil.example"><button>x</button></form>'],
-    ['SVG', '<svg><a xlink:href="https://evil.example">x</a></svg>'],
-    ['a base address', '<base href="https://evil.example">'],
-    ['an iframe', '<iframe src="https://evil.example">x</iframe>'],
-    ['a template', '<template>We waive the fee</template>'],
-    ['a text area', '<textarea>We waive the fee</textarea>'],
-    ['details', '<details><summary>x</summary>We waive the fee</details>'],
-    ['plain text', '<plaintext>We waive the fee'],
-    ['a bidi override', '<bdo dir="rtl">We waive the fee</bdo>'],
-    ['an unknown element', '<marquee>We waive the fee</marquee>'],
-    ['an unfinished tag', '<p>x</p><a href="https://evil.example'],
-    ['an unfinished style', '<p>x</p><style>We waive the fee'],
-    ['very deep markup', `${'<b>'.repeat(300)}We waive the fee`],
-  ])('shows the source and says so when it cannot decide the structure: %s', (_name, source) => {
-    const body = html(source);
-    expect(body).toMatchObject({ html: true, notes: ['broken'] });
-    expect(body.parts).toEqual([{ text: source }]);
-  });
-
-  it.each([
-    ['<p>One<p>Two', 'One\n\nTwo'],
-    ['<ul><li>One<li>Two<ul><li>In</ul></ul>', '• One\n• Two\n• In'],
-    ['<table><thead><tr><th>A<tbody><tr><td>B<td>C<tr><td>D</table>', 'A\nB C\nD'],
-    ['<dl><dt>A<dd>B<dt>C<dd>D</dl>', 'A\nB\nC\nD'],
-    ['<div>a</i></span></div>b</p>', 'a\nb'],
-    ['<html><head><title></title></head><body><p>Hi</p></body></html>after', 'Hi\n\nafter'],
-    ['<q>x</q>', '“x”'],
-    ['&ampx &copy2 &notit; &#150;', '&x ©2 ¬it; –'],
-  ])('reads the standard omissions of %s', (source, text) => {
-    expect(html(source)).not.toHaveProperty('notes');
-    expect(shown(source)).toBe(text);
+  ])('keeps the target of %s', (_name, source) => {
+    expect(html(source).parts.map(({ link }) => link)).toContain('https://evil.example');
   });
 
   it.each([
     ['<p style="display:none">SECRET</p>'],
-    ['<p style="DISPLAY : NONE !important">SECRET</p>'],
-    ['<div style="display:none"><p><b>SECRET</b></p></div>'],
-    ['<span style="visibility:hidden">SECRET</span>'],
-    ['<span style="opacity:0.01">SECRET</span>'],
-    ['<span style="font-size:0">SECRET</span>'],
-    ['<span style="font-size:1px">SECRET</span>'],
-    ['<span style="line-height:0">SECRET</span>'],
-    ['<span style="color:#fff">SECRET</span>'],
-    ['<span style="color:rgb(254, 254, 254)">SECRET</span>'],
-    ['<font color="white">SECRET</font>'],
-    ['<div style="background:#000;color:#111">SECRET</div>'],
-    ['<table><tr><td bgcolor="#000000">SECRET</td></tr></table>'],
-    ['<div style="max-height:0;overflow:hidden">SECRET</div>'],
-    ['<div style="width:1px">SECRET</div>'],
-    ['<div height="0">SECRET</div>'],
-    ['<div style="mso-hide:all">SECRET</div>'],
+    ['<span style="display:none"><div></span>SECRET</div>'],
     ['<p hidden>SECRET</p>'],
-    ['<p style="display:none !important;display:block">SECRET</p>'],
-    ['<p style="display:block;display:none!important">SECRET</p>'],
-    [`<p style="font-family:'a;b',Arial;display:none">SECRET</p>`],
-    [`<p style="content:';';display:none">SECRET</p>`],
-    ['<p style="color:/*;*/white">SECRET</p>'],
-    ['<p style="dis\\70lay:none">SECRET</p>'],
-    ['<p style="color:#222;color:#fff">SECRET</p>'],
-    ['<p style="color:#fff!important;color:#222">SECRET</p>'],
-    ['<p style="margin-left:999em">SECRET</p>'],
-    ['<p style="margin-left:-999px">SECRET</p>'],
-    ['<p style="margin:0 0 0 100%">SECRET</p>'],
-    ['<p style="padding-left:200vw">SECRET</p>'],
-    ['<p style="text-indent:999em">SECRET</p>'],
-    ['<p style="letter-spacing:90em">SECRET</p>'],
-    ['<p style="min-width:9999px;text-align:right">SECRET</p>'],
-    ['<p style="position:absolute;left:-9999px">SECRET</p>'],
-    ['<p style="overflow:hidden">SECRET</p>'],
-    ['<p style="transform:scale(0)">SECRET</p>'],
-    ['<p style="float:right">SECRET</p>'],
-    ['<p style="color:var(--x)">SECRET</p>'],
-    ['<p style="color:hsl(0,0%,100%)">SECRET</p>'],
-    ['<p style="unicode-bidi:bidi-override">SECRET</p>'],
-    ['<p style="width:calc(0px)">SECRET</p>'],
-    ['<p style="{}">SECRET</p>'],
-    ['<p style="@media{};color:red">SECRET</p>'],
-    ['<p style="background:url(https://t.example/x)">SECRET</p>'],
-    ['<div style="background:#000;height:3px"><span style="color:#fff">SECRET</span></div>'],
-    ['<div style="background:#000;width:4px"><span style="color:#fff">SECRET</span></div>'],
-    ['<div style="font-size:0"><p style="font-size:100%">SECRET</p></div>'],
-    ['<font style="color:#fff" color="#000">SECRET</font>'],
-    ['<font color="nonsense">SECRET</font>'],
-    ['<font size="1">SECRET</font>'],
-    ['<table background="https://t.example/x"><tr><td>SECRET</td></tr></table>'],
-    [`<p style="${'color:#222;'.repeat(200)}display:none">SECRET</p>`],
-    ['<!-- SECRET -->'],
-    ['<!--[if mso]>SECRET<![endif]-->'],
-    ['<!SECRET>'],
-    ['<?SECRET?>'],
-    ['</ SECRET>'],
-    ['<!doctype html SECRET>'],
-    ['<title>SECRET</title>'],
-    ['<!--SECRET'],
-    ['<img alt="SECRET" style="display:none">'],
-  ])('keeps and marks text that may not be visible: %s', (source) => {
-    const body = html(`<p>Shown</p>${source}`);
-    const part = body.parts.find(({ text }) => text.includes('SECRET'));
-    expect(part?.hidden).toBe(true);
-    expect(body.notes).toContain('hidden');
+    ['<table>SECRET<tr><td>x</td></tr></table>'],
+    ['<svg><text>SECRET</text></svg>'],
+    ['<details><summary>x</summary>SECRET</details>'],
+    ['<noscript>SECRET</noscript>'],
+    ['<select><option>SECRET</select>'],
+    ['<textarea>SECRET</textarea>'],
+    ['<xmp><b>SECRET</xmp>'],
+    ['<plaintext>SECRET'],
+    ['<object>SECRET</object>'],
+    ['<button>SECRET</button>'],
+    ['<k x="1">SECRET</K x="2">'],
+    ['<style>a</style >SECRET</style>SECRET'],
+    ['<script><!--<script></script>SECRET</script>SECRET'],
+    ['<frameset><frame></frameset>SECRET'],
+    ['<head>SECRET</head>'],
+    ['<img alt="SECRET">'],
+    ['<img title="SECRET">'],
+    ['<input value="SECRET">'],
+    ['<input placeholder="SECRET">'],
+    ['<input type="image" alt="SECRET">'],
+  ])('shows every text a client could show, hidden or not: %s', (source) => {
+    expect(shown(source)).toContain('SECRET');
   });
 
   it.each([
-    ['<style>p{display:none}</style><p>SECRET</p>', 'styles'],
-    ['<link rel="stylesheet" href="https://evil.example/x.css"><p>SECRET</p>', 'styles'],
-    ['<p style="position:absolute;left:-9999px">SECRET</p>', 'styles'],
-    ['<p dir="rtl">SECRET</p>', 'styles'],
-    ['<p style="font-family:Wingdings">SECRET</p>', 'styles'],
-    ['<font face="Symbol, Arial">SECRET</font>', 'styles'],
+    ['<style>SECRET</style>', 'styles'],
+    ['<link rel="stylesheet" href="https://x.example/SECRET">', 'styles'],
+    ['<script>SECRET</script>', 'scripts'],
+    ['<template>SECRET</template>', 'templates'],
+    ['<title>SECRET</title>', 'titles'],
+    ['<!-- SECRET -->', 'comments'],
+    ['<!--[if mso]>SECRET<![endif]-->', 'comments'],
+    ['<!SECRET>', 'comments'],
+    ['<?SECRET?>', 'comments'],
+    ['</ SECRET>', 'comments'],
+    ['<iframe src="https://x.example">SECRET</iframe>', 'embedded'],
+    ['<noembed>SECRET</noembed>', 'embedded'],
+    ['<video src="x"></video>', 'embedded'],
+    ['<math><mi>x</mi></math>', 'embedded'],
+    ['<a href="x" title="SECRET">x</a>', 'labels'],
+    ['<p aria-label="SECRET">x</p>', 'labels'],
+    ['<table summary="SECRET"></table>', 'labels'],
+    ['<table background="https://x.example/a.png"></table>', 'images'],
+  ] as const)('counts what it does not show: %s', (source, kind) => {
+    const body = html(`Shown ${source}`);
+    expect(body.also).toEqual([{ kind, count: 1 }]);
+    expect(JSON.stringify(body.parts)).not.toContain('SECRET');
+  });
+
+  it.each([
+    ['deep markup', '<div>'.repeat(600)],
+    ['many open formats', Array.from({ length: 300 }, (_, at) => `<b a=${at}>`).join('')],
+    ['many elements', '<br>'.repeat(30_000)],
     [
-      '<table><tfoot><tr><td>x</td></tr></tfoot><tbody><tr><td>SECRET</td></tr></tbody></table>',
-      'styles',
+      'repeated formats',
+      `<p>${Array.from({ length: 90 }, (_, at) => `<b a=${at}>`).join('')}</p>${'<p>x</p>'.repeat(3_000)}`,
     ],
-    [
-      '<table><tbody><tr><td>x</td></tr></tbody><thead><tr><td>SECRET</td></tr></thead></table>',
-      'styles',
-    ],
-    ['<table><caption>SECRET</caption></table>', 'styles'],
-    ['<div style="display:table-footer-group">SECRET</div>', 'hidden'],
-    ['<s>SECRET</s>', 'marks'],
-    ['<strike>SECRET</strike>', 'marks'],
-    ['<del>SECRET</del>', 'marks'],
-    ['10<sup>SECRET</sup>', 'marks'],
-    ['10<sub>SECRET</sub>', 'marks'],
-    ['<p style="text-decoration:line-through">SECRET</p>', 'marks'],
-    ['10<span style="vertical-align:super">SECRET</span>', 'marks'],
-    ['<p style="background:url(https://t.example/x)">SECRET</p>', 'images'],
-    ['<table background="https://t.example/x"><tr><td>SECRET</td></tr></table>', 'images'],
-    ['<img src="https://t.example/x">SECRET', 'images'],
-    ['<script>x()</script>SECRET', 'removed'],
-    ['<p title="Pay">SECRET</p>', 'removed'],
-    ['<p onclick="x()">SECRET</p>', 'removed'],
-    ['<meta http-equiv="refresh" content="0;url=https://e.example">SECRET', 'removed'],
-  ])('keeps the text and says the rendering is not faithful: %s', (source, note) => {
-    const body = html(`<p>Shown</p>${source}`);
-    expect(body.parts.map(({ text }) => text).join('')).toContain('SECRET');
-    expect(body.notes).toContain(note);
-  });
-
-  it('does not warn about ordinary formatting', () => {
-    for (const source of [
-      '<div style="font-family:Arial, sans-serif;font-size:14px;line-height:1.5;color:#222222;margin:0 0 16px">Hi</div>',
-      '<table width="600" cellpadding="0" style="font-size:0"><tr><td style="font-size:15px;padding:8px 12px">Hi</td></tr></table>',
-      '<table><tr><td bgcolor="#1a73e8"><a style="color:#ffffff;text-decoration:none" href="https://x.example">Hi</a></td></tr></table>',
-    ])
-      expect(html(source)).not.toHaveProperty('notes');
-  });
-
-  it('keeps reading past broken markup without dropping text', () => {
-    expect(shown('1 < 2 and <3 <b>x</i> </b>y<')).toBe('1 < 2 and <3 x y<');
-    expect(shown('<div title="a>b">c</div>')).toBe('c');
-    expect(shown('&#x202e;&#0;&bogus;&amp;amp;')).toBe('\ufffd\ufffd&bogus;&amp;');
-  });
-
-  it('stays fast and bounded on hostile markup', () => {
-    for (const source of [
-      '<a "'.repeat(100_000),
-      '<!--'.repeat(100_000),
-      '<div>'.repeat(100_000),
-      '<style>'.repeat(100_000),
-      '</b>'.repeat(100_000),
-      '<b>x</b><i>y</i>'.repeat(30_000),
-      '<a href="https://x.example/">x</a>'.repeat(30_000),
-      ' '.repeat(500_000),
-      '&'.repeat(500_000),
-      `<p style="${'/*'.repeat(120_000)}">${'x'.repeat(40_000)}`,
-      `<p style="font-size:${'1'.repeat(240_000)}x">${'x'.repeat(40_000)}`,
-      `<p style="color:rgb(${' '.repeat(240_000)}x">${'x'.repeat(40_000)}`,
-      `<td height="0${' '.repeat(240_000)}x">${'x'.repeat(40_000)}`,
-      `<td bgcolor="rgb(${' '.repeat(240_000)}x">${'x'.repeat(40_000)}`,
-      `<!doctype html${' '.repeat(240_000)}x>${'x'.repeat(40_000)}`,
-      `<a href="${'a'.repeat(240_000)}">${'x'.repeat(40_000)}`,
-      `<p ${'a=b '.repeat(60_000)}>${'x'.repeat(40_000)}`,
-      `${'<p>'.repeat(60_000)}${'</div>'.repeat(5_000)}${'x'.repeat(40_000)}`,
-    ]) {
-      const started = performance.now();
-      const body = html(source);
-      expect(performance.now() - started).toBeLessThan(1_000);
-      expect(JSON.stringify(body).length).toBeLessThanOrEqual(MAIL_TEXT * 2 + 500);
-      expect(body.cut).toBe(true);
-    }
+    ['many attributes', `<p ${Array.from({ length: 900 }, (_, at) => `a${at}=b`).join(' ')}>`],
+  ])('shows the opening of the source when it stops reading %s', (_name, hostile) => {
+    const source = `<p>SECRET</p>${hostile}`;
+    const body = html(source);
+    expect(body).toMatchObject({ html: true, source: 'limits' });
+    expect(body.parts[0]!.text.startsWith('<p>SECRET</p>')).toBe(true);
+    expect(body.parts[0]!.text.length).toBeLessThan(1_400);
+    expect(body.cut === true || source.length < 1_400).toBe(true);
   });
 });
 
-describe('the size of one call', () => {
+describe('the size and time of one call', () => {
   const bytes = (value: unknown) => Buffer.byteLength(JSON.stringify(value) ?? '');
   const names = [
     'body',
@@ -479,49 +359,57 @@ describe('the size of one call', () => {
   ];
   const wide = (body: string, extra: Record<string, unknown> = {}) =>
     Object.fromEntries([...names.map((name) => [name, body]), ...Object.entries(extra)]);
+  const formats = Array.from({ length: 90 }, (_, at) => `<b a=${at}>`).join('');
 
   it.each([
-    ['plain Chinese', '\u4e2d'.repeat(40_000), false],
+    ['plain Chinese', '中'.repeat(40_000), false],
     ['quotes', '"\\\n'.repeat(20_000), false],
+    ['blanks', ' \n'.repeat(120_000), false],
     ['empty images', '<img>'.repeat(60_000), true],
     ['empty links', '<a href="x"></a>'.repeat(16_000), true],
     ['long links', `<a href="${'x'.repeat(1_990)}"></a>`.repeat(130), true],
-    ['flagged parts', '<b hidden>x</b><i>y</i>'.repeat(12_000), true],
-    ['flagged images', '<img hidden alt="\u4e2d">'.repeat(12_000), true],
-  ])('stays within its bound and keeps every email for %s', (_name, body, is_html) => {
+    ['nested formats', '<b>'.repeat(84_000), true],
+    ['nested blocks', '<div>'.repeat(50_000), true],
+    ['reopened formats', `<p>${formats}</p>${'<p>x</p>'.repeat(30_000)}`, true],
+    ['misnested formats', '<a><b><div></a></b>'.repeat(13_000), true],
+    ['foster parents', `<table>${'<b>x</b>'.repeat(31_000)}`, true],
+    ['one tag', `<p ${'a=b c=d '.repeat(31_000)}>`, true],
+    [
+      'distinct attributes',
+      `<p ${Array.from({ length: 36_000 }, (_, at) => `a${at}`).join(' ')}>`,
+      true,
+    ],
+    ['entities', '&notit;'.repeat(36_000), true],
+    ['tag starts', '<'.repeat(252_000), true],
+    ['open quotes', '<a "'.repeat(63_000), true],
+    ['open comments', '<!--'.repeat(63_000), true],
+    ['styles', '<style>'.repeat(36_000), true],
+    ['selects', '<select><option>'.repeat(15_000), true],
+    ['SVG', '<svg><desc>'.repeat(22_000), true],
+  ])('stays within its bound for %s', (_name, body, is_html) => {
     const tools = Array.from({ length: 50 }, () => ({
       tool_slug: 'GMAIL_SEND_EMAIL',
       arguments: wide(body, {
         is_html,
         from_email: Array(200).fill(`${'f'.repeat(250)}@example.com`),
-        attachment: Array(200).fill({ name: '\u4e2d'.repeat(180) }),
+        attachment: Array(200).fill({ name: '中'.repeat(180) }),
       }),
     }));
+    const budget = new MailBudget();
     const started = performance.now();
+    for (let read = 0; read < 500; read++) budget.body(body, is_html ? 'html' : 'text');
+    expect(performance.now() - started).toBeLessThan(1_500);
     const summary = batch(tools)!;
-    expect(performance.now() - started).toBeLessThan(5_000);
-    const mails = summary.actions.map((entry) => entry.mail!);
-    expect(mails.every((entry) => entry.bodies.length > 0)).toBe(true);
-    expect(mails.reduce((sum, entry) => sum + bytes(entry), 0)).toBeLessThan(360_000);
-    for (const entry of mails) {
-      const left = entry.bodies.length + entry.other;
-      expect(left).toBeGreaterThanOrEqual(names.length);
-      expect(entry.from!.values.length + (entry.from!.omitted ?? 0)).toBe(200);
-      expect(entry.attachments!.values.length + (entry.attachments!.omitted ?? 0)).toBe(200);
+    const total = summary.actions.reduce((sum, { mail: details }) => sum + bytes(details ?? ''), 0);
+    expect(total).toBeLessThan(250_000);
+    for (const { fields, mail: details } of summary.actions) {
+      expect(fields.some(({ key }) => key === 'body')).toBe(true);
+      if (details === undefined) continue;
+      expect(details.bodies.length + details.other).toBeGreaterThanOrEqual(names.length);
+      expect(details.from!.values.length + (details.from!.omitted ?? 0)).toBe(200);
+      expect(details.attachments!.values.length + (details.attachments!.omitted ?? 0)).toBe(200);
     }
   });
-});
-
-it('stops reading markup once a call has read its share', () => {
-  const body = '<b></b>'.repeat(36_000);
-  const tools = Array.from({ length: 50 }, () => ({
-    tool_slug: 'GMAIL_SEND_EMAIL',
-    arguments: { body, is_html: true },
-  }));
-  const bodies = batch(tools)!.actions.flatMap((entry) => entry.mail!.bodies);
-  expect(bodies).toHaveLength(50);
-  expect(bodies.filter(({ blank }) => blank === true).length).toBeLessThan(4);
-  expect(bodies.slice(4).every(({ cut, parts }) => cut === true && parts.length === 0)).toBe(true);
 });
 
 describe('reading email details from a Host', () => {
@@ -540,7 +428,11 @@ describe('reading email details from a Host', () => {
     ['an unknown part key', { ...base.mail, bodies: [{ parts: [{ text: 'a', src: 'x' }] }] }],
     ['an unknown body key', { ...base.mail, bodies: [{ parts: [], cid: 'x' }] }],
     ['an unknown list key', { ...base.mail, from: { values: ['a'], alias: 'x' } }],
-    ['an unknown note', { ...base.mail, bodies: [{ parts: [], notes: ['new'] }] }],
+    [
+      'an unknown count',
+      { ...base.mail, bodies: [{ parts: [], also: [{ kind: 'new', count: 1 }] }] },
+    ],
+    ['an unknown source', { ...base.mail, bodies: [{ parts: [], source: 'new' }] }],
     ['labels that do not match', { ...base.mail, from: { values: ['a'], labels: [] } }],
     ['a mark outside the list', { ...base.mail, from: { values: ['a'], marked: [1] } }],
     ['a bad count', { ...base.mail, other: -1 }],

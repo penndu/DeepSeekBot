@@ -53,9 +53,8 @@ function list(
   budget: MailBudget,
   found: readonly Listed[],
   marks: (value: string) => boolean,
-  label: (sources: readonly string[]) => boolean,
+  named: boolean,
 ): ConnectorMailList {
-  const named = label(found.map(({ source }) => source));
   const listed: Listed[] = [];
   for (const item of found.slice(0, VALUE_LIMIT)) {
     if (!budget.listed(item.value.length + (named ? NAME_LENGTH : 0))) break;
@@ -151,44 +150,38 @@ export class MailFields {
     return format === undefined || format === false || format === null ? 'text' : 'source';
   }
 
-  #bodyList(): ConnectorMailBody[] {
-    const format = this.#format();
-    const labelled = new Set(this.#bodies.map(({ path }) => path)).size > 1;
-    return this.#bodies.flatMap(({ raw, path }, index) => {
-      const body = this.#budget.body(raw, format, index === 0);
-      if (body === undefined) {
-        this.others.add(path);
-        return [];
-      }
-      const named = labelled || !/^(?:message_)?body$/u.test(path);
-      return [{ ...body, ...(named ? { label: keyName(path) } : {}) }];
-    });
-  }
-
-  list(): ConnectorMail {
+  list(): ConnectorMail | undefined {
+    const budget = this.#budget;
+    if (!budget.mail()) return undefined;
     const identity = this.#identity === undefined ? undefined : line(this.#identity).value;
-    const bodies = this.#bodyList();
-    return {
-      ...this.others.list(),
-      ...(identity === undefined || !VISIBLE.test(identity) ? {} : { identity }),
-      ...(this.#from.length === 0
-        ? {}
-        : {
-            from: list(this.#budget, this.#from, unusualAddress, () => true),
-          }),
-      ...(this.#files.length === 0 && this.#unnamed === 0
+    const from =
+      this.#from.length === 0 ? {} : { from: list(budget, this.#from, unusualAddress, true) };
+    const roots = new Set(this.#files.map(({ source }) => source.split(/[.[]/u, 1)[0]));
+    const attachments =
+      this.#files.length === 0 && this.#unnamed === 0
         ? {}
         : {
             attachments: {
-              ...list(
-                this.#budget,
-                this.#files,
-                () => false,
-                (sources) => new Set(sources.map((source) => source.split(/[.[]/u, 1)[0])).size > 1,
-              ),
+              ...list(budget, this.#files, () => false, roots.size > 1),
               ...(this.#unnamed === 0 ? {} : { unnamed: this.#unnamed }),
             },
-          }),
+          };
+    const format = this.#format();
+    const labelled = new Set(this.#bodies.map(({ path }) => path)).size > 1;
+    const bodies: ConnectorMailBody[] = [];
+    for (const { raw, path } of this.#bodies) {
+      const body = budget.body(raw, format);
+      if (body === undefined && bodies.length === 0) return undefined;
+      if (body === undefined) this.others.add(path);
+      else if (labelled || !/^(?:message_)?body$/u.test(path))
+        bodies.push({ ...body, label: keyName(path) });
+      else bodies.push(body);
+    }
+    return {
+      ...this.others.list(),
+      ...(identity === undefined || !VISIBLE.test(identity) ? {} : { identity }),
+      ...from,
+      ...attachments,
       ...(this.#reply ? { reply: true as const } : {}),
       bodies,
     };

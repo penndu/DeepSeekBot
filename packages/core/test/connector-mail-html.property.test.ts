@@ -2,148 +2,102 @@
 import fc from 'fast-check';
 import { expect, it } from 'vitest';
 
-import { htmlParts } from '../src/connectors/mail-html.js';
+import { parseConnectorActionSummary } from '@botharness/host-protocol/connector-action';
+import { composioActionSummary } from '../src/connectors/action-summary.js';
+import { htmlBudget, htmlText } from '../src/connectors/mail-html.js';
 
-const tags = [
-  'a',
-  'b',
-  'blockquote',
-  'body',
-  'caption',
-  'center',
-  'dd',
-  'del',
-  'div',
-  'dl',
-  'dt',
-  'font',
-  'form',
-  'h1',
-  'h2',
-  'head',
-  'html',
-  'i',
-  'li',
-  'ol',
-  'p',
-  'pre',
-  'q',
-  's',
-  'section',
-  'span',
-  'strong',
-  'sup',
-  'svg',
-  'table',
-  'tbody',
-  'td',
-  'tfoot',
-  'th',
-  'thead',
-  'title',
-  'tr',
-  'u',
-  'ul',
-  'x-y',
-];
-const attribute = fc.constantFrom(
-  '',
-  '',
-  ' hidden',
-  ' style="display:none"',
-  ' href="https://WORD.example/"',
-  ' class="x"',
+const tags =
+  'a area b blockquote body button caption center div font form frameset h1 head html i iframe k li math o:p ol option p plaintext pre q script select span style svg table td template textarea title tr u ul xmp'.split(
+    ' ',
+  );
+const space = fc.constantFrom(' ', '\n', '\t', '\f', ' ', ' ', '/');
+const attribute = fc.oneof(
+  fc.constant(''),
+  fc
+    .tuple(
+      space,
+      fc.constantFrom(
+        'hidden',
+        'href="WORD"',
+        "href='WORD'",
+        'href=WORD',
+        'x=">"',
+        'HREF="WORD"',
+        'title="WORD"',
+      ),
+    )
+    .map((pair) => pair.join('')),
+);
+const name = fc.oneof(
+  fc.constantFrom(...tags),
+  fc.constantFrom('K', 'İ', 'STYLE', 'Script', 'p ', 'b '),
 );
 const token = fc.oneof(
-  { weight: 4, arbitrary: fc.constant('WORD ') },
+  { weight: 5, arbitrary: fc.constant('WORD ') },
+  { weight: 5, arbitrary: fc.tuple(name, attribute).map(([tag, rest]) => `<${tag}${rest}>`) },
+  { weight: 5, arbitrary: fc.tuple(name, attribute).map(([tag, rest]) => `</${tag}${rest}>`) },
   {
-    weight: 4,
-    arbitrary: fc
-      .tuple(fc.constantFrom(...tags), attribute)
-      .map(([tag, rest]) => `<${tag}${rest}>`),
-  },
-  { weight: 4, arbitrary: fc.constantFrom(...tags).map((tag) => `</${tag}>`) },
-  {
-    weight: 1,
-    arbitrary: fc.constantFrom('<br>', '<hr>', '<img alt="">', ' ', '\n', '&amp;', '< '),
+    weight: 2,
+    arbitrary: fc.constantFrom(
+      '<!-- WORD -->',
+      '<!WORD>',
+      '<?WORD?>',
+      '</ WORD>',
+      '<!--',
+      '-->',
+      '--!>',
+      '<![CDATA[WORD]]>',
+      '<!doctype html>',
+      '<br>',
+      '<img alt="WORD">',
+      '<input value="WORD">',
+      '&amp;',
+      '&lt;b&gt;',
+      '< ',
+      '"',
+      '\n',
+    ),
   },
 );
-const nested = fc.letrec<{ node: string }>((tie) => ({
-  node: fc.oneof(
-    { maxDepth: 6 },
-    fc.constant('WORD '),
-    fc
-      .tuple(
-        fc.constantFrom(...tags),
-        attribute,
-        fc.array(tie('node'), { maxLength: 4 }),
-        fc.boolean(),
-      )
-      .map(
-        ([tag, rest, inner, close]) =>
-          `<${tag}${rest}>${inner.join('')}${close ? `</${tag}>` : ''}`,
-      ),
-    fc
-      .array(
-        fc.array(tie('node'), { maxLength: 3 }).map((cell) => `<td>${cell.join('')}</td>`),
-        { maxLength: 3 },
-      )
-      .map((cells) => `<table><tr>${cells.join('')}</tr></table>`),
-  ),
-}));
 
-interface Seen {
-  hidden: boolean;
-  link: string | undefined;
-}
+const found = (text: string): string[] => text.match(/w\d+q/gu) ?? [];
 
-function browser(source: string): Map<string, Seen> {
-  const document = new DOMParser().parseFromString(source, 'text/html');
-  const walker = document.createTreeWalker(document, NodeFilter.SHOW_TEXT);
-  const seen = new Map<string, Seen>();
-  for (let node = walker.nextNode(); node !== null; node = walker.nextNode()) {
-    let hidden = false;
-    let link: string | undefined;
-    for (let up = node.parentElement; up !== null; up = up.parentElement) {
-      hidden ||=
-        up.hasAttribute('hidden') ||
-        up.getAttribute('style') === 'display:none' ||
-        up.tagName === 'TITLE';
-      if (link === undefined && up.tagName === 'A') link = up.getAttribute('href') ?? undefined;
-    }
-    for (const [word] of (node.textContent ?? '').matchAll(/w\d+q/gu))
-      seen.set(word, { hidden, link });
-  }
-  return seen;
-}
-
-it('never shows hidden text as plain text and never loses a link a browser would open', () => {
-  let decided = 0;
+it('shows every text node and link target a browser reads, or counts it', () => {
   fc.assert(
-    fc.property(
-      fc.oneof(
-        fc.array(token, { maxLength: 18 }).map((parts) => parts.join('')),
-        fc.array(nested.node, { maxLength: 3 }).map((parts) => parts.join('')),
-      ),
-      (shape) => {
-        let count = 0;
-        const source = shape.replace(/WORD/gu, () => `w${count++}q`);
-        const read = htmlParts(source, true);
-        if (read === undefined) return;
-        const real = browser(source);
-        if (real.size > 0) decided++;
-        for (const part of read.parts)
-          for (const [word] of part.text.matchAll(/w\d+q/gu)) {
-            const seen = real.get(word);
-            expect(seen, `${source} drops ${word}`).toBeDefined();
-            if (seen!.hidden) expect(part.hidden, `${source} shows ${word}`).toBe(true);
-            expect(part.link, `${source} links ${word}`).toBe(seen!.link);
-          }
-        const shown = read.parts.map(({ text }) => text).join(' ');
-        for (const word of real.keys()) expect(shown, source).toContain(word);
-      },
-    ),
-    { numRuns: 3_000 },
+    fc.property(fc.array(token, { maxLength: 24 }), (tokens) => {
+      let count = 0;
+      const source = tokens.join('').replace(/WORD/gu, () => `w${count++}q`);
+      const root = document.implementation.createHTMLDocument('').createElement('div');
+      root.innerHTML = source;
+      const read = htmlText(source, htmlBudget(10_000))!;
+      const counted = [...read.also.values()].reduce((sum, one) => sum + one, 0);
+      const shown = read.parts.map(({ text }) => text).join('\n');
+      const links = read.parts.map(({ link }) => link);
+      const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
+      for (let node = walker.nextNode(); node !== null; node = walker.nextNode()) {
+        const unseen = node.parentElement!.closest('iframe,noembed,noframes,script,style,title');
+        if (unseen === null)
+          for (const word of found(node.nodeValue ?? '')) expect(shown, source).toContain(word);
+        else if (found(node.nodeValue ?? '').length > 0) expect(counted, source).toBeGreaterThan(0);
+      }
+      for (const element of root.querySelectorAll('[href],[*|href]')) {
+        const target = element.getAttribute('href') ?? element.getAttribute('xlink:href') ?? '';
+        if (found(target).length > 0) expect(links, source).toContain(target);
+      }
+      for (const element of root.querySelectorAll('img,input'))
+        for (const key of ['alt', 'value'])
+          for (const word of found(element.getAttribute(key) ?? ''))
+            expect(shown, source).toContain(word);
+      const comments = document.createTreeWalker(root, NodeFilter.SHOW_COMMENT);
+      let seen = 0;
+      while (comments.nextNode() !== null) seen++;
+      expect(read.also.get('comments') ?? 0, source).toBe(seen);
+      const summary = composioActionSummary(
+        { tools: [{ tool_slug: 'GMAIL_SEND_EMAIL', arguments: { body: source, is_html: true } }] },
+        { services: ['gmail'], appName: () => 'Gmail', accounts: [] },
+      );
+      expect(parseConnectorActionSummary(JSON.parse(JSON.stringify(summary)))).toEqual(summary);
+    }),
+    { numRuns: 2_000 },
   );
-  expect(decided).toBeGreaterThan(300);
 });

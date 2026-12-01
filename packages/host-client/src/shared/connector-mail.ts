@@ -1,6 +1,5 @@
 import type {
   ConnectorMailBody,
-  ConnectorMailNote,
   ConnectorMailPart,
 } from '@botharness/host-protocol/connector-action';
 
@@ -15,7 +14,6 @@ const IMAGE_TEXT = 40;
 const FLAGGED = 3;
 const FLAGGED_TEXT = 80;
 const FLAGGED_LINK = 240;
-const SCANNED = 4_000;
 
 const lines = (text: string): number => {
   let count = 0;
@@ -86,48 +84,58 @@ export function connectorMailPreview(body: ConnectorMailBody): ConnectorMailPart
   return kept;
 }
 
-const FILE_ENDS: ReadonlySet<string> = new Set(
-  'csv doc docx fig gif htm html jpeg jpg js json key md numbers pages pdf png ppt pptx py ts txt xls xlsx xml zip'.split(
-    ' ',
-  ),
+const words = (text: string): ReadonlySet<string> => new Set(text.split(' '));
+const FILE_ENDS = words(
+  'csv doc docx fig gif htm html jpeg jpg js json key md numbers pages pdf png ppt pptx py ts txt xls xlsx xml zip',
 );
-const DOTS = /[。．｡]/gu;
-const UNSEEN = /[\ufffd\u200c\u200d️\u00ad]/gu;
+const TOP_LEVEL = words(
+  'ai app biz br ca cc ch cloud cn co com de dev edu es eu example fr gov hk info io jp kr local mil net nl nz online org ru se sg shop site store test tv tw uk xyz',
+);
+const UNSEEN = /[\ufffd\u200c\u200d\ufe0f\u00ad]/gu;
 const BREAKS = /[^\p{L}\p{N}\p{M}.-]+/u;
 
-function hostName(word: string): string | undefined {
+function hostName(word: string, named: boolean): string | undefined {
   let start = 0;
   let end = word.length;
   while (start < end && (word[start] === '.' || word[start] === '-')) start++;
   while (end > start && (word[end - 1] === '.' || word[end - 1] === '-')) end--;
-  const host = word.slice(start, end).toLowerCase();
+  const given = word.slice(start, end);
+  const host = given.toLowerCase();
   const labels = host.split('.');
   if (labels.length < 2 || labels.some((label) => label === '' || label.length > 63))
     return undefined;
-  const last = labels.at(-1)!;
   if (labels.length === 4 && labels.every((label) => /^\d{1,3}$/u.test(label))) return host;
-  if (!/^(?:\p{L}{2,24}|xn--[a-z0-9-]+)$/u.test(last) || FILE_ENDS.has(last)) return undefined;
+  const last = labels.at(-1)!;
+  if (!/^(?:\p{L}{2,24}|xn--[a-z0-9-]+)$/u.test(last)) return undefined;
+  const loud = given === given.toUpperCase();
+  const titled = /^\p{Lu}/u.test(given.split('.').at(-1)!) && !loud;
+  const known = TOP_LEVEL.has(last) && !FILE_ENDS.has(last) && !titled;
+  if (!named && !host.startsWith('www.') && !known) return undefined;
   return host.startsWith('www.') && labels.length > 2 ? host.slice(4) : host;
 }
 
-function plain(text: string): string {
-  return text.slice(0, SCANNED).normalize('NFKC').replace(UNSEEN, '').replace(DOTS, '.');
-}
-
-function shownNames(text: string): { hosts: string[]; mails: string[] } {
-  const clean = plain(text);
+function shownNames(text: string): { hosts: string[]; mails: string[]; phones: string[] } {
+  const clean = text.normalize('NFKC').replace(UNSEEN, '');
   const hosts = new Set<string>();
   const mails = new Set<string>();
-  for (const word of clean.split(BREAKS)) {
-    const host = word.includes('.') ? hostName(word) : undefined;
+  for (const word of clean.split(/[\s<>()[\]{}"'\u2018-\u201f\u00ab\u00bb,;]+/u)) {
+    const at = word.indexOf('@');
+    const mail = at > 0 && !word.includes('/') ? hostName(word.slice(at + 1), true) : undefined;
+    const local = word.slice(word.lastIndexOf(':', at) + 1, at).toLowerCase();
+    if (mail !== undefined) mails.add(`${local}@${mail}`);
+  }
+  for (const [address] of clean.matchAll(/https?:[/\\]{2}[^\s<>"'\u201c\u201d\u00ab\u00bb]+/giu)) {
+    const host = targetHost(address);
     if (host !== undefined) hosts.add(host);
   }
-  for (const word of clean.split(/[\s<>()[\]{}"'‘-‟«»,;:/\\]+/u)) {
-    const at = word.indexOf('@');
-    const host = at > 0 ? hostName(word.slice(at + 1)) : undefined;
-    if (host !== undefined) mails.add(`${word.slice(0, at).toLowerCase()}@${host}`);
+  for (const word of clean.split(BREAKS)) {
+    const host = word.includes('.') ? hostName(word, false) : undefined;
+    if (host !== undefined) hosts.add(host);
   }
-  return { hosts: [...hosts], mails: [...mails] };
+  const phones = (clean.match(/\+?\d[\d\s().-]{5,24}\d/gu) ?? []).map((phone) =>
+    phone.replace(/\D/gu, ''),
+  );
+  return { hosts: [...hosts], mails: [...mails], phones };
 }
 
 function mailTargets(link: string): string[] {
@@ -148,12 +156,17 @@ function targetHost(link: string): string | undefined {
   const port = authority.lastIndexOf(':');
   if (port >= 0) authority = authority.slice(0, port);
   if (/[%[\]\ufffd]/u.test(authority)) return undefined;
-  return hostName(plain(authority));
+  return hostName(authority.normalize('NFKC'), true);
 }
 
 function misleads(text: string, link: string): boolean {
   if (text.trim() === link) return false;
-  const { hosts, mails } = shownNames(text);
+  const { hosts, mails, phones } = shownNames(text);
+  if (/^tel:/iu.test(link)) {
+    const target = link.replace(/\D/gu, '');
+    const other = (phone: string) => !target.endsWith(phone) && !phone.endsWith(target);
+    return hosts.length > 0 || mails.length > 0 || phones.some(other);
+  }
   if (/^mailto:/iu.test(link)) {
     const targets = mailTargets(link);
     const names = targets.map((target) => target.slice(target.indexOf('@') + 1));
@@ -175,11 +188,11 @@ export interface ConnectorMailLink {
 }
 
 export interface ConnectorMailWarnings {
-  notes: (ConnectorMailNote | 'misleading' | 'unusual')[];
+  misleading: boolean;
+  unusual: boolean;
   links: ConnectorMailLink[];
   more: number;
   flagged: ReadonlySet<number>;
-  asText: boolean;
 }
 
 export function connectorMailWarnings(body: ConnectorMailBody): ConnectorMailWarnings {
@@ -193,7 +206,7 @@ export function connectorMailWarnings(body: ConnectorMailBody): ConnectorMailWar
     const start = at;
     for (; at < body.parts.length && (at === start || body.parts[at]!.link === link); at++) {
       const part = body.parts[at]!;
-      if (text.length < SCANNED) text += part.text;
+      text += part.text;
       unusual ||= part.marked === true;
     }
     if (link === undefined) continue;
@@ -208,14 +221,10 @@ export function connectorMailWarnings(body: ConnectorMailBody): ConnectorMailWar
     });
   }
   return {
-    notes: [
-      ...(body.notes ?? []),
-      ...(found.some(({ misleading }) => misleading) ? (['misleading'] as const) : []),
-      ...(found.some(({ unusual }) => unusual) ? (['unusual'] as const) : []),
-    ],
+    misleading: found.some(({ misleading }) => misleading),
+    unusual: found.some(({ unusual }) => unusual),
     links: found.slice(0, FLAGGED).map(({ text, link, unusual }) => ({ text, link, unusual })),
     more: Math.max(0, found.length - FLAGGED),
     flagged,
-    asText: body.html === true && body.notes?.includes('broken') !== true,
   };
 }

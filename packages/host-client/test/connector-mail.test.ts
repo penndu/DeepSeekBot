@@ -5,7 +5,7 @@ import type { ConnectorMailPart } from '@botharness/host-protocol/connector-acti
 import { connectorMailPreview, connectorMailWarnings } from '../src/shared/connector-mail';
 
 const misleading = (text: string, link: string) =>
-  connectorMailWarnings({ parts: [{ text, link }] }).notes.includes('misleading');
+  connectorMailWarnings({ parts: [{ text, link }] }).misleading;
 
 describe('email preview', () => {
   it('shows a short message whole and collapses a long one to its opening', () => {
@@ -110,7 +110,14 @@ describe('email links', () => {
     ['\u300cbank.example\u300d', 'https://evil.example'],
     ['see:bank.example/login', 'https://evil.example'],
     ['https://evil.example/bank.example', 'https://evil.example/x'],
-    ['bank\u3002example', 'https://evil.example'],
+    ['bank\uff0eexample', 'https://evil.example'],
+    [`${'x '.repeat(9_000)}bank.example`, 'https://evil.example'],
+    ['https://paypal.zip', 'https://evil.example'],
+    ['www.paypal.zip', 'https://evil.example'],
+    ['https://bank.unknowntld', 'https://evil.example'],
+    ['+1 (555) 010-0100', 'tel:+15550100199'],
+    ['bank.example', 'tel:+15550100199'],
+    ['ann@bank.example', 'tel:+15550100199'],
     ['\uff42ank.example', 'https://evil.example'],
     ['bank\ufffd.example', 'https://evil.example'],
     ['BANK.EXAMPLE', 'https://evil.example'],
@@ -135,6 +142,16 @@ describe('email links', () => {
     ['Write to ann@bank.example or bo@bank.example', 'mailto:ann@bank.example,bo@bank.example'],
     ['\uff42ank.example', 'https://bank.example'],
     ['Pay now', 'https://evil.example'],
+    ['\u8bae\u7a0b\u3002\u8c22\u8c22', 'https://a.example'],
+    ['Done.Please read', 'https://a.example'],
+    ['We met Mr.Smith at 3.30', 'https://a.example'],
+    ['Use node.js or e.g. main.py', 'https://a.example'],
+    ['St.North', 'https://a.example'],
+    ['ok.so be it', 'https://a.example'],
+    ['paypal.zip', 'https://files.example'],
+    ['+1 (555) 010-0199', 'tel:+15550100199'],
+    ['555-010-0199', 'tel:+15550100199'],
+    ['Call us', 'tel:+15550100199'],
     ['agenda.pdf', 'https://files.example/1'],
     ['https://a.example', 'https://a.example'],
     ['Version 2.10', 'https://a.example'],
@@ -142,17 +159,18 @@ describe('email links', () => {
     expect(misleading(text, link)).toBe(false);
   });
 
-  it('reads a link as one even when marks split it', () => {
+  it('reads a link as one even when chips split it', () => {
     const warnings = connectorMailWarnings({
       parts: [
         { text: 'https://bank', link: 'https://evil.example' },
-        { text: '.example', link: 'https://evil.example', hidden: true },
+        { text: '.example', link: 'https://evil.example', image: true },
         { text: ' then ' },
         { text: 'x', link: 'https://\u0430.example', marked: true },
       ],
     });
     expect(warnings).toMatchObject({
-      notes: ['misleading', 'unusual'],
+      misleading: true,
+      unusual: true,
       links: [
         { text: 'https://bank.example', link: 'https://evil.example', unusual: false },
         { text: 'x', link: 'https://\u0430.example', unusual: true },
@@ -164,13 +182,12 @@ describe('email links', () => {
 
   it('names a few of many flagged links, counts the rest and stays fast', () => {
     const many = connectorMailWarnings({
-      notes: ['hidden'],
       parts: Array.from({ length: 900 }, (_, index) => ({
         text: 'bank.example',
         link: `https://evil${index}.example`,
       })),
     });
-    expect(many).toMatchObject({ notes: ['hidden', 'misleading'], more: 897 });
+    expect(many).toMatchObject({ misleading: true, unusual: false, more: 897 });
     expect(many.links).toHaveLength(3);
     const started = performance.now();
     for (const text of [
@@ -184,13 +201,16 @@ describe('email links', () => {
       '\n',
       ' ',
       '\ufffd',
-      '\u3002',
-      'a',
+      '1',
+      '1 ',
+      'https://',
+      'http:',
     ].map((unit) => unit.repeat(32_000 / unit.length))) {
       connectorMailWarnings({ parts: [{ text, link: `https://${text}` }] });
       connectorMailWarnings({ parts: [{ text, link: `mailto:${text}` }] });
+      connectorMailWarnings({ parts: [{ text, link: `tel:${text}` }] });
       connectorMailPreview({ parts: [{ text, link: `https://${text}` }] });
     }
-    expect(performance.now() - started).toBeLessThan(600);
+    expect(performance.now() - started).toBeLessThan(800);
   });
 });

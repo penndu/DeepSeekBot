@@ -3,7 +3,6 @@ import { expect, it } from 'vitest';
 
 import { parseConnectorActionSummary } from '@botharness/host-protocol/connector-action';
 import { composioActionSummary } from '../src/connectors/action-summary.js';
-import { MailBudget } from '../src/connectors/mail-body.js';
 
 const hostile = fc.string({
   unit: fc.constantFrom(
@@ -202,49 +201,6 @@ it('shows or counts every value on an email sheet too', () => {
       },
     ),
     { numRuns: 500 },
-  );
-});
-
-const markup = fc.letrec<{ node: string }>((tie) => ({
-  node: fc.oneof(
-    { maxDepth: 5 },
-    fc.constant('WORD'),
-    fc.constantFrom('<br>', '<img alt="WORD">', '<!-- WORD -->', '<hr>', ' ', '\n', '< ', '&amp;'),
-    fc
-      .tuple(
-        fc.constantFrom('p', 'b', 'div', 'a', 'td', 'ul', 'li', 'x-y', 'title', 'template', 'pre'),
-        fc.constantFrom(
-          '',
-          ' style="display:none"',
-          ' href="https://WORD.example"',
-          ' hidden',
-          ' class="x"',
-        ),
-        fc.array(tie('node'), { maxLength: 4 }),
-        fc.constantFrom('', 'close'),
-      )
-      .map(
-        ([tag, attribute, inner, close]) =>
-          `<${tag}${attribute}>${inner.join('')}${close === '' ? '' : `</${tag}>`}`,
-      ),
-  ),
-}));
-
-it('never drops text or a link target of an HTML email', () => {
-  fc.assert(
-    fc.property(markup.node, (source) => {
-      let count = 0;
-      const html = source.replace(/WORD/gu, () => `w${count++}q`);
-      const body = new MailBudget().body(html, 'html', true)!;
-      const shown = body.parts.map(({ text, link }) => `${text}\n${link ?? ''}`).join('\n');
-      for (const [word] of html.matchAll(/w\d+q/gu)) expect(shown).toContain(word);
-      expect(
-        parseConnectorActionSummary(
-          JSON.parse(JSON.stringify(summarize({ body: html, is_html: true }))),
-        ),
-      ).toEqual(summarize({ body: html, is_html: true }));
-    }),
-    { numRuns: 400 },
   );
 });
 

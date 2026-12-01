@@ -125,7 +125,8 @@ class Fields {
   }
 
   mail(): { mail?: ConnectorMail } {
-    return this.#mail === undefined ? {} : { mail: this.#mail.list() };
+    const mail = this.#mail?.list();
+    return mail === undefined ? {} : { mail };
   }
 
   collect(input: Record<string, unknown>, keys: TextKeys | undefined): void {
