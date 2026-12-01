@@ -5,7 +5,7 @@ import { View } from 'react-native';
 import { useCloudSnapshot } from '../../../src/cloud/native';
 import { Text } from '../../../src/ui/primitives/text';
 import { space } from '../../../src/ui/design/tokens';
-import { useConversationFilter } from '../../../src/host/native-conversation-filter';
+import { useEnvironmentScope } from '../../../src/host/environment-scope';
 import { useHostSessions } from '../../../src/host/host-session';
 import { useActivitySources } from '../../../src/host/native-activity-sources';
 import { activitySelection, type ActivityItem } from '../../../src/host/activity-sources';
@@ -22,7 +22,7 @@ export default function ActivityScreen() {
   const theme = useDesignTheme();
   const sources = useActivitySources(focused);
   const hosts = useHostSessions(focused);
-  const [scope] = useConversationFilter();
+  const [scope] = useEnvironmentScope();
   const cloud = useCloudSnapshot();
   const partial = scope === 'all' && cloud.rows.some((row) => row.hasSession);
   const bots = useMemo(
@@ -90,7 +90,7 @@ export default function ActivityScreen() {
         header={
           partial ? (
             <View>
-              <Text tone="muted" style={{ padding: space.x5 }}>
+              <Text variant="support" tone="muted" style={{ padding: space.x5 }}>
                 {t.activityPartialScope}
               </Text>
             </View>

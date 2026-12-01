@@ -6,8 +6,9 @@ import {
   testID,
   weight,
 } from '@expo/ui/jetpack-compose/modifiers';
-import { Pressable, View, useWindowDimensions } from 'react-native';
+import { View, useWindowDimensions } from 'react-native';
 
+import { Pressable } from './press';
 import { hostTheme } from '../design/material-tokens';
 import { pressTint, useDesignTheme } from '../design/theme';
 import { androidSettings, space } from '../design/tokens';

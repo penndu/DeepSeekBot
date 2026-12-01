@@ -82,7 +82,13 @@ export async function rowMenuAction(view: HTMLElement, key: keyof typeof t.rowAc
   } else {
     await act(async () => (rowProps.get('conversation-row-bot:ada')!.onLongPress as () => void)());
     await act(async () =>
-      menus.at(-1)!.find((action) => action.text === t.rowActions[key])!.onPress!(),
+      menus
+        .at(-1)!
+        .find(
+          ({ text }) =>
+            text === t.rowActions[key] ||
+            (key === 'section' && text === t.conversationSection.create),
+        )!.onPress!(),
     );
   }
 }

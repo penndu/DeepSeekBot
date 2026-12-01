@@ -1,6 +1,7 @@
-import { Pressable, View } from 'react-native';
+import { View } from 'react-native';
 
 import { errorText } from '@botharness/host-client/bot-settings';
+import { Pressable } from '../primitives/press';
 import type { Routines } from '../../host/routines';
 import type { BotScheduleSummary, ScheduleTrigger } from '@botharness/host-protocol/wire';
 import { useDesignTheme } from '../design/theme';

@@ -1,6 +1,7 @@
-import { Pressable, View } from 'react-native';
+import { View } from 'react-native';
 import Animated, { FadeIn, FadeOut } from 'react-native-reanimated';
 
+import { Pressable } from './press';
 import { useDesignTheme } from '../design/theme';
 import { spring, springy } from '../design/motion';
 import { floatingFill, surfaceEdge } from '../design/surface-edge';
@@ -71,7 +72,7 @@ export function UndoBar({
               opacity: pressed ? 0.6 : 1,
             })}
           >
-            <Text tone="accent" strong>
+            <Text variant="label" tone="accent" strong>
               {notice.undoLabel}
             </Text>
           </Pressable>

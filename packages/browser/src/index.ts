@@ -36,6 +36,7 @@ import {
 } from '../../core/src/system/system-packages.js';
 import { openLogDatabase, type LogDatabase } from '../../core/src/logs/log-db.js';
 import { detectTailnetAddress } from '../../core/src/devices/routes.js';
+import { injectViewerAdmission } from '../../core/src/http/viewer-admission.js';
 import {
   createSelkiesWebRtc,
   refuseWebRtcUpgrade,
@@ -167,17 +168,14 @@ export function apply(
   let switching: Promise<void> = Promise.resolve();
   let registerViewer: BrowserViewerRegistration | undefined;
   const webrtcCalls = new Map<string, { calls: SelkiesWebRtc; touch: () => void }>();
-  ctx.inject(['connection', 'webServer'], (viewerCtx) => {
-    const services = viewerCtx as unknown as {
-      webServer: BrowserViewerHost;
-      connection: { requestRejection(request: { headers: Headers }): number | undefined };
-    };
+  injectViewerAdmission(ctx, (viewerCtx, rejection) => {
+    const webServer = (viewerCtx as unknown as { webServer: BrowserViewerHost }).webServer;
     registerViewer = (prefix, upstream, container, touch) => {
       const release = registerBrowserViewer({
-        host: services.webServer,
+        host: webServer,
         prefix,
         upstream,
-        rejection: (headers) => services.connection.requestRejection({ headers }),
+        rejection,
       });
       const viewer = prefix.slice(prefix.lastIndexOf('/') + 1);
       const calls = createSelkiesWebRtc({
@@ -195,13 +193,13 @@ export function apply(
         release();
       };
     };
-    const signaling = services.webServer.registerUpgrade({
+    const signaling = webServer.registerUpgrade({
       path: '/api/browser/webrtc/signaling',
       handler(request, socket, head) {
         const headers = new Headers();
         for (const [key, value] of Object.entries(request.headers))
           if (typeof value === 'string') headers.set(key, value);
-        if (services.connection.requestRejection({ headers }) !== undefined) {
+        if (rejection(headers) !== undefined) {
           socket.destroy();
           return;
         }
@@ -412,16 +410,13 @@ export function apply(
   };
   const viewerActions = createLocalViewerActions(viewerOptions);
   ctx.effect(() => () => void viewerActions.close(), 'botharness-browser: viewer frame feeds');
-  ctx.inject(['connection', 'webServer'], (localViewerCtx) => {
-    const services = localViewerCtx as unknown as {
-      webServer: BrowserViewerHost;
-      connection: { requestRejection(request: { headers: Headers }): number | undefined };
-    };
+  injectViewerAdmission(ctx, (localViewerCtx, rejection) => {
+    const webServer = (localViewerCtx as unknown as { webServer: BrowserViewerHost }).webServer;
     const release = registerLocalViewer({
       ...viewerOptions,
-      host: services.webServer,
+      host: webServer,
       actions: viewerActions,
-      rejection: (headers) => services.connection.requestRejection({ headers }),
+      rejection,
     });
     diagnostics.record('lifecycle', `local viewer ready prefix=${LOCAL_VIEWER_PREFIX}`);
     return release;

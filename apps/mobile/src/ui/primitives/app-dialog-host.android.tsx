@@ -25,7 +25,7 @@ import { useDesignTheme } from '../design/theme';
 import { useStrings } from '../strings';
 import { appDialogs, type DialogAction } from './dialog-state';
 import { materialMenu, space } from '../design/tokens';
-import { MaterialMenu, MaterialMenuGroup } from './material-menu.android';
+import { MaterialMenu, MaterialMenuGroup, type MaterialMenuItem } from './material-menu.android';
 import { MenuIcon } from './menu-icon';
 
 export function menuGroups<T extends { action: DialogAction }>(choices: readonly T[]): T[][] {
@@ -33,6 +33,32 @@ export function menuGroups<T extends { action: DialogAction }>(choices: readonly
     action.style === 'destructive' ? Infinity : (action.group ?? 0);
   const keys = [...new Set(choices.map(keyOf))].sort((a, b) => a - b);
   return keys.map((key) => choices.filter((choice) => keyOf(choice) === key));
+}
+
+export function menuItems<T extends { action: DialogAction }>(
+  choices: readonly T[],
+  item: (choice: T) => MaterialMenuItem,
+  parentIcon: (icon: NonNullable<DialogAction['submenu']>['icon']) => MaterialMenuItem['icon'],
+): MaterialMenuItem[] {
+  const seen = new Set<string>();
+  return choices.flatMap((choice) => {
+    const { submenu } = choice.action;
+    if (submenu === undefined) return [item(choice)];
+    if (seen.has(submenu.key)) return [];
+    seen.add(submenu.key);
+    return [
+      {
+        key: submenu.key,
+        label: submenu.text,
+        icon: parentIcon(submenu.icon),
+        testID: `menu-${submenu.key}`,
+        onPress() {},
+        submenu: choices
+          .filter(({ action }) => action.submenu?.key === submenu.key)
+          .map((child) => item(child)),
+      },
+    ];
+  });
 }
 
 export function AppDialogHost() {
@@ -73,22 +99,29 @@ export function AppDialogHost() {
     return (
       <MaterialMenuGroup
         key={String(group[0]?.index)}
-        items={group.map(({ action, index }) => ({
-          key: String(index),
-          label: shown.busy === index ? `${action.text}…` : action.text,
-          disabled: !idle,
-          destructive,
-          icon: (
-            <MenuIcon
-              icon={action.icon ?? 'settings'}
-              color={destructive ? theme.color.danger : theme.color.muted}
-              size={materialMenu.iconSize}
-            />
+        items={menuItems(
+          group,
+          ({ action, index }) => ({
+            key: String(index),
+            ...(action.selected === undefined ? {} : { selected: action.selected }),
+            label: shown.busy === index ? `${action.text}…` : action.text,
+            disabled: !idle,
+            destructive,
+            icon: (
+              <MenuIcon
+                icon={action.icon ?? 'settings'}
+                color={destructive ? theme.color.danger : theme.color.muted}
+                size={materialMenu.iconSize}
+              />
+            ),
+            onPress: () => {
+              void appDialogs.choose(index, shown.id);
+            },
+          }),
+          (icon) => (
+            <MenuIcon icon={icon} color={theme.color.muted} size={materialMenu.iconSize} />
           ),
-          onPress: () => {
-            void appDialogs.choose(index, shown.id);
-          },
-        }))}
+        )}
       />
     );
   });
@@ -200,14 +233,17 @@ export function AppDialogHost() {
           <AlertDialog.Text>
             <Column>
               {shown.message === undefined ? null : (
-                <Text color={theme.color.muted} style={{ typography: 'bodyMedium' }}>
+                <Text
+                  color={theme.color.muted}
+                  style={{ typography: 'bodyMedium', letterSpacing: 0 }}
+                >
                   {shown.message}
                 </Text>
               )}
               {shown.error === undefined ? null : (
                 <Text
                   color={theme.color.danger}
-                  style={{ typography: 'bodyMedium' }}
+                  style={{ typography: 'bodyMedium', letterSpacing: 0 }}
                 >{`${t.dialogFailed} ${shown.error}`}</Text>
               )}
             </Column>

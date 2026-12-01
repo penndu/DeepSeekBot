@@ -1,7 +1,8 @@
 import * as Clipboard from 'expo-clipboard';
 import { useRef, useState } from 'react';
-import { AccessibilityInfo, Platform, Pressable, View } from 'react-native';
+import { AccessibilityInfo, Platform, View } from 'react-native';
 
+import { Pressable } from './press';
 import { useDesignTheme } from '../design/theme';
 import { radius, space } from '../design/tokens';
 import { fingerprintRows, fingerprintText } from '../fingerprint-text';

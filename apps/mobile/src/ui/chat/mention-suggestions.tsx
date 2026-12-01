@@ -1,5 +1,6 @@
-import { Pressable, View } from 'react-native';
+import { View } from 'react-native';
 
+import { Pressable } from '../primitives/press';
 import { BotAvatar } from '../bot-avatar';
 import { useDesignTheme } from '../design/theme';
 import { floatingFill, surfaceEdge } from '../design/surface-edge';
@@ -77,7 +78,7 @@ export function MentionSuggestions({
                   backgroundColor: theme.color.surface,
                 }}
               >
-                <Text strong tone="muted">
+                <Text variant="support" strong tone="muted">
                   @
                 </Text>
               </View>

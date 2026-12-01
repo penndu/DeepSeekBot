@@ -203,7 +203,9 @@ export function CreateChannelScreen() {
           </Text>
         ) : null}
         {!state.loaded ? (
-          <Text tone="muted">{t.botCreation.working}</Text>
+          <Text variant="support" tone="muted">
+            {t.botCreation.working}
+          </Text>
         ) : record.kind === 'draft' ? (
           <>
             {hosts.length === 0 ? (
@@ -312,7 +314,7 @@ export function CreateChannelScreen() {
               ) : null}
             </SettingsSection>
             {state.selectionReset ? (
-              <Text accessibilityLiveRegion="polite" tone="muted">
+              <Text variant="support" accessibilityLiveRegion="polite" tone="muted">
                 {t.channelCreation.reset}
               </Text>
             ) : null}

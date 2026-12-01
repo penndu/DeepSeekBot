@@ -32,9 +32,26 @@ vi.mock('@expo/ui/jetpack-compose', () => {
   const item = Object.assign(node('Item'), {
     Text: node('ItemText'),
     LeadingIcon: node('LeadingIcon'),
+    TrailingIcon: node('TrailingIcon'),
     TrailingContent: node('TrailingContent'),
   });
   return {
+    Box: node('Box'),
+    Column: node('Column'),
+    DropdownMenuPopup: ({
+      children,
+      expanded,
+      anchorPosition,
+    }: {
+      children?: ReactNode;
+      expanded: boolean;
+      anchorPosition?: string;
+    }) =>
+      createElement(
+        'div',
+        { 'data-node': 'Popup', 'data-open': String(expanded), 'data-anchor': anchorPosition },
+        children,
+      ),
     DropdownMenuGroup: node('Group'),
     DropdownMenuItem: item,
     SelectableDropdownMenuItem: item,
@@ -62,6 +79,7 @@ vi.mock('@expo/ui/jetpack-compose/modifiers', () => {
         'selectable',
         'testID',
         'weight',
+        'width',
       ].map((name) => [name, modifier(name)]),
     ),
   };
@@ -84,4 +102,36 @@ it('draws the menu header inside the menu surface, above the items', () => {
   expect(first.dataset['testId']).toBe('material-menu-header');
   expect(first.textContent).toBe('Investigate the flaky release build on the staging computer');
   expect(surface.textContent).toContain('Model choice');
+});
+
+it('opens a submenu beside its parent item, closed at first and titled like the parent', () => {
+  const view = document.createElement('div');
+  view.innerHTML = renderToStaticMarkup(
+    <MaterialMenuGroup
+      items={[
+        {
+          key: 'section',
+          label: 'Move to section',
+          onPress() {},
+          submenu: [{ key: 'work', label: 'Work', selected: true, onPress() {} }],
+        },
+      ]}
+    />,
+  );
+  const popup = view.querySelector<HTMLElement>('[data-node="Popup"]')!;
+  expect(popup.dataset).toMatchObject({ open: 'false', anchor: 'end' });
+  expect(popup.querySelector('[data-test-id="material-menu-header"]')?.textContent).toBe(
+    'Move to section',
+  );
+  expect(popup.textContent).toContain('Work');
+});
+
+it('draws a checkbox item as a selectable one on a client without the module', () => {
+  const view = document.createElement('div');
+  view.innerHTML = renderToStaticMarkup(
+    <MaterialMenuGroup
+      items={[{ key: 'unread', label: 'Unread only', checked: true, onPress() {} }]}
+    />,
+  );
+  expect(view.querySelector('[data-node="TrailingContent"]')).not.toBeNull();
 });

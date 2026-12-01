@@ -1,9 +1,10 @@
 import { useContext, type ReactNode } from 'react';
-import { Pressable, View } from 'react-native';
+import { View } from 'react-native';
 
 import { botNameColor } from '@botharness/host-client/shared/bot-name-color';
 import type { RosterBot } from '@botharness/host-client/client';
 import type { WireReplyPreview } from '@botharness/host-protocol/wire';
+import { Pressable } from '../primitives/press';
 import { botColor } from '../bot-color';
 import { bubbleTone } from '../design/resolve-theme';
 import { pressTint, quoteFill, useDesignTheme, type DesignTheme } from '../design/theme';

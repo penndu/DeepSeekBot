@@ -1,4 +1,5 @@
 import type { ActionSymbol } from '../../../../../packages/client/src/shared/action-presentation';
+import { Pressable } from './press';
 import {
   ArchiveIcon,
   TrashIcon,
@@ -15,7 +16,7 @@ import {
   RefreshIcon,
   PhotoIcon,
 } from '../shell/icons';
-import { Pressable, View } from 'react-native';
+import { View } from 'react-native';
 import { controlCase } from '../platform-copy';
 
 import { buttonColors, cardChoiceColors, type ButtonTone } from '../design/controls';
@@ -124,7 +125,11 @@ export function Button({
           })()}
         </View>
       ) : null}
-      <Text strong style={{ color: labelColor, textAlign: 'center', flexShrink: 1 }}>
+      <Text
+        variant="label"
+        strong
+        style={{ color: labelColor, textAlign: 'center', flexShrink: 1 }}
+      >
         {controlCase(solid && selected ? `${label} · ${t.selectedChoice}` : label)}
       </Text>
     </Pressable>
