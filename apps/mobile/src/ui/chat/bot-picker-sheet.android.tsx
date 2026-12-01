@@ -60,10 +60,7 @@ export function BotPickerSheet<T extends BotPickerCandidate>(props: BotPickerShe
                     size={theme.type.title.line}
                   />
                 </IconButton>
-                <Text
-                  style={{ typography: 'titleLarge', textAlign: 'center' }}
-                  modifiers={[weight(1)]}
-                >
+                <Text style={{ typography: 'titleLarge' }} modifiers={[weight(1)]}>
                   {props.title}
                 </Text>
                 <IconButton

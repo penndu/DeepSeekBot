@@ -159,7 +159,7 @@ it.each(['light', 'dark'] as const)(
     );
     expect(slot(item, 'trailing')!.querySelector('[data-native-switch]')).not.toBeNull();
     expect(item.getAttribute('data-toggle-role')).toBe('switch');
-    expect(item.getAttribute('data-fill')).toBe(theme.layer.sheet.fill);
+    expect(item.getAttribute('data-fill')).toBe(theme.layer.raised.fill);
     expect(node.querySelector('[data-host]')!.getAttribute('data-host')).toBe('match-vertical');
     expect(screen.querySelector('[data-height]')).toBeNull();
 
@@ -309,7 +309,7 @@ it('keeps native Settings text props as strings through live font and theme chan
   );
   expect(screen.querySelector('[data-list-item]')).toBe(item);
   expect(item.getAttribute('data-fill')).toBe(
-    resolveTheme('dark', { scheme: 'dark' }, 'android').layer.sheet.fill,
+    resolveTheme('dark', { scheme: 'dark' }, 'android').layer.raised.fill,
   );
   expect(nativeText()).toEqual(['Environment', computer]);
   await act(async () => headline()[0]!.click());

@@ -77,7 +77,7 @@ export function SettingsListItem(props: SettingsRowProps) {
     expanded,
     disclosure = false,
     testID,
-    on = 'sheet',
+    on = 'raised',
     onPress,
   } = props;
   const theme = useDesignTheme();
