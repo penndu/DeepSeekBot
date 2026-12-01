@@ -8,6 +8,7 @@ import {
   loadWorkspaceOptions,
   resolveWorkspaceFolder,
 } from '@botharness/host-client/bot-settings';
+import { privateFolderRefused } from '@botharness/host-client/private-folders';
 import { MethodRefused, type HostClient } from '@botharness/host-client/client';
 import { createHostSession } from '@botharness/host-client/host-sessions';
 import { useMounted } from '../../ui/mounted';
@@ -222,7 +223,13 @@ function NewSessionForm({
       if (!active.current) return;
       const left = createdSessionOf(cause);
       if (left !== undefined) setBlank(left);
-      setError(t.createFailed(errorText(cause)));
+      setError(
+        t.createFailed(
+          privateFolderRefused(cause)
+            ? strings.newFolderRefusal['private-folder']
+            : errorText(cause),
+        ),
+      );
     } finally {
       if (active.current) setBusy(false);
     }
