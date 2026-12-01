@@ -1,5 +1,6 @@
 import { useState, type ReactElement } from 'react';
 
+import { BotDefaultRow } from './bot-default-row.js';
 import type { ChannelSidebarEntryProps } from './channel-sidebar.js';
 import { ConnectorMeta } from './connectors-settings.js';
 import { Select } from './ds/select.js';
@@ -104,6 +105,7 @@ function BotConnectorsPanel({ botSlug, actions, t }: ChannelSidebarEntryProps): 
   );
   return (
     <div ref={mount} data-bot-connectors="">
+      <BotDefaultRow section="connectors" value={t('botDefault.perBot')} actions={actions} t={t} />
       {accounts.length === 0 ? (
         <div className="bh-note">{t('connectors.bot.empty')}</div>
       ) : (

@@ -521,7 +521,16 @@ export function createChannelSidebarBuiltins(
       prefs?.source.subscribe ?? inactiveSubscribe,
       () => prefs?.source.getSnapshot().developerMode ?? false,
     );
-    return <WorkspaceGrantsEntry {...props} developerMode={developerMode} />;
+    const botName = useClientStore(
+      (state) => state.bots.find((bot) => bot.slug === props.botSlug)?.displayName,
+    );
+    return (
+      <WorkspaceGrantsEntry
+        {...props}
+        developerMode={developerMode}
+        {...(botName === undefined ? {} : { botName })}
+      />
+    );
   }
   function SessionsHeader(props: ChannelSidebarEntryProps): ReactElement {
     const host = useMessageHost();

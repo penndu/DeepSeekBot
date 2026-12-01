@@ -36,15 +36,21 @@ describe('confinement probe', () => {
   });
 
   it('distinguishes a missing tool from a timeout', async () => {
-    await expect(
-      probeConfinement(
-        async ([command]) =>
-          command === 'bwrap'
-            ? { status: null, output: '', error: 'ENOENT' }
-            : { status: 1, output: '' },
-        'linux',
-      ),
-    ).resolves.not.toHaveProperty('probeFailed');
+    for (const missing of [
+      { status: 127, output: '' },
+      { status: null, output: '', error: 'ENOENT' },
+    ])
+      await expect(
+        probeConfinement(
+          async (argv) => (argv.includes('bwrap') ? missing : { status: 1, output: '' }),
+          'linux',
+        ),
+      ).resolves.toEqual({
+        enforcement: 'unavailable',
+        filesystem: false,
+        network: false,
+        missing: ['bwrap'],
+      });
     await expect(
       probeConfinement(async () => ({ status: null, output: '' }), 'linux'),
     ).resolves.toMatchObject({ probeFailed: true });

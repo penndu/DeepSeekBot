@@ -10,6 +10,7 @@ export class CliLiveError extends Error {
         spaceId?: string;
         route?: string;
         sessionId?: string;
+        botSlug?: string;
       };
   operation?: string;
   status?: number;
