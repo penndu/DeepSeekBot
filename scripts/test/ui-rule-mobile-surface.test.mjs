@@ -46,6 +46,31 @@ describe('mobile system surface', () => {
     expect(found("const a = [glassButton(on, 'plain'), buttonStyle('plain')];")).toEqual([]);
   });
 
+  it('follows import aliases and rejects the removed helpers', () => {
+    expect(
+      found("import { Platform as RN } from 'react-native'; const a = parseInt(RN.Version) >= 26;"),
+    ).toEqual(['Platform.Version']);
+    expect(
+      found("import { buttonStyle as style } from '@expo/ui'; const a = style('glass');"),
+    ).toEqual(["buttonStyle('glass')"]);
+    expect(found("import { glassHeader } from './header-kind';")).toEqual(['import glassHeader']);
+  });
+
+  it('rejects a clear bar or page set through JSX and allows other clear parts', () => {
+    expect(found('const a = <NativeTabs backgroundColor="transparent" />;')).toEqual([
+      'NativeTabs without disableTransparentOnScrollEdge',
+      'NativeTabs backgroundColor transparent',
+    ]);
+    expect(
+      found("const a = <Stack.Screen contentStyle={{ backgroundColor: 'transparent' }} />;"),
+    ).toEqual(['contentStyle transparent']);
+    expect(found('const a = <NativeTabs disableTransparentOnScrollEdge />;')).toEqual([]);
+    expect(found('const a = <Row backgroundColor="transparent" />;')).toEqual([]);
+    expect(
+      found("const a = { headerStyle: { borderColor: 'transparent', backgroundColor: fill } };"),
+    ).toEqual([]);
+  });
+
   it('rejects a clear page or bar, primitives included', () => {
     const file = 'apps/mobile/src/ui/primitives/sheet-screen.tsx';
     const source = `const a = {
