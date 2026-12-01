@@ -2,6 +2,7 @@ import { fakeCarrier, link, memoryStorage, releases } from './remote-hosts-fixtu
 import { afterEach, assert, describe, expect, it, vi } from 'vitest';
 import { FakeHost } from '../../host-client/test/fake-host.js';
 import { serializeSavedHost, type SavedHost } from '@botharness/host-client/hosts';
+import { serializeSavedHost as serializeMain } from '../../host-client/test/fixtures/saved-host-main';
 import { manageConnections } from '../src/client/connection-management.js';
 import { hostSettingsDrafts, type HostDraftChoice } from '../src/client/host-settings-drafts.js';
 import { withRemoteHostStorageLock } from '../src/client/remote-host-storage-lock.js';
@@ -528,10 +529,7 @@ describe('remote hosts', () => {
     expect(sources.client(host.hostId)?.getSnapshot().routePreference).toBe(host.routes[0]);
     expect(sources.getSnapshot().hosts[0]?.host.pendingConnection).toEqual(pending);
     const persisted = JSON.parse(storage.values.get(REMOTE_HOSTS_STORAGE_KEY)!)[0];
-    expect(persisted).toMatchObject({
-      routes: [],
-      encryptedLoopbackRoutes: host.routes,
-    });
+    expect(persisted).toStrictEqual(serializeMain({ ...host, routePreference: host.routes[0]! }));
     expect(persisted).not.toHaveProperty('pendingConnection');
     expect(persisted).not.toHaveProperty('connectionOwnerChanged');
     expect(persisted).not.toHaveProperty('connectionOperationUnavailable');

@@ -3,7 +3,7 @@ import * as SecureStore from 'expo-secure-store';
 import {
   parseSavedHosts,
   SavedHostsWriteError,
-  serializeSavedHosts,
+  serializeSavedHost,
   type SavedHosts,
 } from '@botharness/host-client/hosts';
 
@@ -85,8 +85,14 @@ export function loadSavedHosts(): Promise<SavedHosts> {
   });
 }
 
-export async function saveHosts(state: SavedHosts): Promise<void> {
-  const value = JSON.stringify(serializeSavedHosts(state));
+export function saveHosts(state: SavedHosts): Promise<void> {
+  const value = JSON.stringify({
+    ...state,
+    hosts: state.hosts.map(serializeSavedHost),
+    ...(state.pendingAccountRemoval === undefined
+      ? {}
+      : { pendingAccountRemoval: state.pendingAccountRemoval.map(serializeSavedHost) }),
+  });
   return exclusive(async () => {
     await writeHosts(value);
     await SecureStore.setItemAsync(ACCESS_KEY, ACCESS, ACCESSIBLE).catch(() => undefined);

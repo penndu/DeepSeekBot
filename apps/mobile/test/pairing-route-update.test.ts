@@ -7,6 +7,7 @@ import { encryptedCarrier } from '@botharness/host-client/encrypted-carrier';
 import type { HostCarrier } from '@botharness/host-protocol/carrier';
 import { parseSavedHost, serializeSavedHost, type SavedHost } from '@botharness/host-client/hosts';
 import { deviceRelayToken, PRIVATE_RELAY_V3 } from '@botharness/host-protocol/private-relay';
+import { isLanRoute } from '@botharness/host-protocol/route';
 
 it('updates scanned Tailscale addresses over pinned encryption with the existing device credential', async () => {
   const key = randomBytes(32);
@@ -115,7 +116,7 @@ function privatePeer(
       }
       const peer = new ConnectChannel({
         role: 'responder',
-        route: url.startsWith('ws:') ? 'lan' : 'connect',
+        route: isLanRoute(url.replace(/^ws/u, 'http')) ? 'lan' : 'connect',
         hostId: 'host',
         staticKey: key,
         ephemeralKey: randomBytes(32),
@@ -174,6 +175,60 @@ function privatePeer(
   };
   return { raw, sockets, admitted };
 }
+
+it('keeps readable loopback updates and refuses an update that would corrupt a local tunnel pairing', async () => {
+  const key = randomBytes(32);
+  const host = { id: 'host', name: 'Studio' };
+  const loopback = 'http://127.0.0.1:32451';
+  const publicKey = Buffer.from(noisePublicKey(key)).toString('hex');
+  const protocol = 'connect-noise-xk-v1';
+  const payload = {
+    host,
+    offer: 'unused',
+    expiresAt: new Date(Date.now() + 60_000).toISOString(),
+    routes: [loopback],
+    encryption: { protocol, publicKey, loopback: 'encrypted' },
+  } as const;
+  const saved = {
+    hostId: host.id,
+    hostName: host.name,
+    deviceId: 'existing',
+    credential: 'existing.secret',
+    routes: ['https://studio.example.ts.net'],
+    encryption: { protocol, hostKey: publicKey, deviceKey: randomBytes(32).toString('hex') },
+  } satisfies SavedHost;
+  const ordinary = await updatePairedRoutes(
+    saved,
+    { ...payload, routes: [...payload.routes] },
+    privatePeer(key, payload).raw,
+  );
+  expect(ordinary).toMatchObject({
+    ok: true,
+    host: { ...saved, routes: [loopback, ...saved.routes] },
+  });
+
+  const tunnel: SavedHost = {
+    ...saved,
+    routes: [loopback],
+    encryption: { ...saved.encryption, loopback: 'encrypted' },
+  };
+  const lanCode = {
+    ...payload,
+    routes: ['http://192.168.1.2:32451'],
+    encryption: { protocol: payload.encryption.protocol, publicKey },
+  };
+  expect(await updatePairedRoutes(tunnel, lanCode, privatePeer(key, payload).raw)).toEqual({
+    ok: false,
+    code: 'local-tunnel-route-required',
+  });
+  expect(
+    await updatePairedRoutes(
+      tunnel,
+      { ...payload, routes: [loopback] },
+      privatePeer(key, payload).raw,
+    ),
+  ).toEqual({ ok: true, host: tunnel });
+});
 
 it.each([undefined, PRIVATE_RELAY_V3])(
   'keeps a private pairing and its scanned LAN route after reload (relay protocol %s)',

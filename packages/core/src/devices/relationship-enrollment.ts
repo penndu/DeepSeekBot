@@ -137,9 +137,7 @@ export function updateRelationshipClientRoute(options: {
       },
     }),
   );
-  return next?.routes.length
-    ? { ok: true, host: next }
-    : { ok: false, code: 'relationship-route-invalid' };
+  return next ? { ok: true, host: next } : { ok: false, code: 'relationship-route-invalid' };
 }
 
 export async function enrollRelationshipClient(options: {

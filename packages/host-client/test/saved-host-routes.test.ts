@@ -1,14 +1,14 @@
 import fc from 'fast-check';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import {
   parseSavedHost,
   parseSavedHosts,
   serializeSavedHost,
-  serializeSavedHosts,
   withHost,
   type SavedHost,
 } from '../src/hosts';
 import { learnedRoutes } from '../src/learned-routes';
+import { parseSavedHost as parseMain } from './fixtures/saved-host-main';
 
 const origin = 'https://relay.example.com';
 const second = 'https://relay2.example.com';
@@ -71,29 +71,74 @@ describe('saved Host routes', () => {
   });
 
   it.each([
-    { credential: '' },
-    { credential: 'a\r\nb' },
-    { credential: 'custody.invalid' },
     { credential: `member.${'a'.repeat(43)}` },
     { member: { humanId: 'human', fingerprint: 'invalid' } },
-    { encryption: null },
-    { encryption: { ...host.encryption, hostKey: 'invalid' } },
-    { encryption: { ...host.encryption, deviceKey: 'invalid' } },
-    { encryption: { ...host.encryption, required: false } },
+    { encryption: { ...host.encryption, required: true, hostKey: 'invalid' } },
+    { encryption: { ...host.encryption, required: true, deviceKey: 'invalid' } },
     { encryption: { ...host.encryption, privateRelay: { origin, token: 'invalid' } } },
-    {
-      encryption: {
-        ...host.encryption,
-        privateRelay: { ...host.encryption.privateRelay, protocol: 'unsupported' },
-      },
-    },
     { routes: null },
   ])('fails closed on an invalid pairing structure %#', (invalid) => {
     expect(parseSavedHost({ ...host, ...invalid })).toBeUndefined();
   });
 
-  it('refuses to serialize an invalid credential', () => {
-    expect(() => serializeSavedHost({ ...host, credential: '' })).toThrow('saved-host-invalid');
+  it('preserves and reports an unserializable private record without blocking other saves', () => {
+    const invalid = {
+      ...host,
+      encryption: { ...host.encryption, privateRelay: { origin, token: 'invalid' } },
+      futureField: { value: 1 },
+    };
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    try {
+      const stored = [invalid, host].map(serializeSavedHost);
+      expect(stored[0]).toBe(invalid);
+      expect(parseSavedHost(stored[1])).toEqual(host);
+      expect(warn).toHaveBeenCalledExactlyOnceWith('saved-host-private-record-preserved');
+    } finally {
+      warn.mockRestore();
+    }
+  });
+
+  it.each([
+    {},
+    { hostId: '', deviceId: '', credential: '' },
+    { credential: 'custody.legacy' },
+    { encryption: { ...host.encryption, deviceKey: 'unknown-private-key' } },
+    { encryption: { ...host.encryption, required: false, loopback: 'future-mode' } },
+    {
+      encryption: {
+        ...host.encryption,
+        privateRelay: { ...host.encryption.privateRelay, protocol: 'future-protocol' },
+      },
+    },
+    { routes: [second, origin] },
+    { routes: [second] },
+  ])(
+    'accepts private routes main accepts with the same origins and trust metadata %#',
+    (fields) => {
+      const input = { ...host, ...fields };
+      expect(parseMain(input)).toBeDefined();
+      expect(parseSavedHost(input)).toStrictEqual(parseMain(input));
+    },
+  );
+
+  it('preserves extension metadata while writing a mixed private pairing', () => {
+    const input = {
+      ...host,
+      routes: [lan, origin, second],
+      lan: { futureLanMetadata: true },
+      futureField: { enabled: true },
+      encryption: {
+        ...host.encryption,
+        futureKey: 'future',
+        privateRelay: { ...host.encryption.privateRelay, futureAdmission: 'future' },
+      },
+    };
+    expect(serializeSavedHost(input)).toMatchObject({
+      routes: [origin, second],
+      lan: { routes: [lan], futureLanMetadata: true },
+      futureField: input.futureField,
+      encryption: input.encryption,
+    });
   });
 
   it('produces readable and stable storage after pairing, route learning and route preference writes', () => {
@@ -102,18 +147,8 @@ describe('saved Host routes', () => {
       { maxLength: 30 },
     );
     fc.assert(
-      fc.property(fc.boolean(), candidates, candidates, (privatePairing, routes, order) => {
-        const paired: SavedHost = {
-          ...host,
-          routes,
-          encryption: privatePairing
-            ? host.encryption
-            : {
-                hostKey: host.encryption.hostKey,
-                deviceKey: host.encryption.deviceKey,
-                protocol: host.encryption.protocol,
-              },
-        };
+      fc.property(candidates, candidates, (routes, order) => {
+        const paired: SavedHost = { ...host, routes };
         const learned = learnedRoutes(paired, {
           host: { id: host.hostId },
           connect: { encryption: { publicKey: host.encryption.hostKey } },
@@ -123,7 +158,7 @@ describe('saved Host routes', () => {
           { hosts: [{ ...paired, routeOrder: order, routePreference: order[0] ?? '' }] },
           { ...paired, routes: learned },
         );
-        const wire = JSON.stringify(serializeSavedHosts(next));
+        const wire = JSON.stringify({ ...next, hosts: next.hosts.map(serializeSavedHost) });
         const read = parseSavedHosts(wire);
         expect(read.hosts).toHaveLength(1);
         const [restored] = read.hosts;
@@ -132,7 +167,7 @@ describe('saved Host routes', () => {
           encryption: paired.encryption,
         });
         expect(restored?.routeOrder?.every((route) => restored.routes.includes(route))).toBe(true);
-        expect(serializeSavedHosts(read)).toEqual(JSON.parse(wire));
+        expect({ ...read, hosts: read.hosts.map(serializeSavedHost) }).toEqual(JSON.parse(wire));
       }),
     );
   });

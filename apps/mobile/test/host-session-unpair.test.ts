@@ -2,6 +2,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { computerEnvironmentKey } from '../src/host/conversation-environments';
 import { parseSavedHosts } from '@botharness/host-client/hosts';
 import { createHostDrawer } from '../src/ui/shell/host-drawer-model';
+import { serializeSavedHost as serializeMain } from '../../../packages/host-client/test/fixtures/saved-host-main';
 
 const secure = new Map<string, string>();
 const quickActions = vi.hoisted(() => ({ items: [] as Array<{ id: string }> }));
@@ -295,6 +296,10 @@ it('refreshes push routes after authenticated address recovery', async () => {
   const routes = ['https://replacement.example.ts.net:8443'];
   await hostSession.updateRoutes('old', 'cred-old', routes);
   expect(syncPush).toHaveBeenLastCalledWith([{ ...host('old'), routes }, host('new')]);
+  expect(JSON.parse(secure.get('deepseekbot.hosts.v3')!)).toStrictEqual({
+    hosts: [{ ...host('old'), routes }, host('new')].map(serializeMain),
+    current: 'new',
+  });
   expect(parseSavedHosts(secure.get('deepseekbot.hosts.v3'))).toEqual({
     hosts: [{ ...host('old'), routes }, host('new')],
     current: 'new',

@@ -28,7 +28,12 @@ import {
   relayFailureDetail,
 } from '@botharness/host-protocol/pairing-detail';
 import { PRIVATE_RELAY_V3 } from '@botharness/host-protocol/private-relay';
-import { SavedHostsWriteError, type HostEncryption } from './hosts';
+import {
+  parseSavedHost,
+  SavedHostsWriteError,
+  serializeSavedHost,
+  type HostEncryption,
+} from './hosts';
 import { hasPrivateOrigin, privateRouteOrigins } from '@botharness/host-protocol/route';
 import type { HostCarrier, LocalNetworkStatus } from '@botharness/host-protocol/carrier';
 import { checkRoute } from '@botharness/host-protocol/route';
@@ -360,17 +365,17 @@ export async function updatePairedRoutes(
     return { ok: false, code: 'channel-authentication-failed' };
   if (payload.encryption.publicKey !== host.encryption.hostKey)
     return { ok: false, code: 'host-key-changed', detail: 'link:host-key-changed' };
-  if (payload.encryption.loopback !== host.encryption.loopback)
-    return { ok: false, code: 'no-route' };
   const offeredRelay = payload.encryption.privateRelay;
   const privateRelay = offeredRelay ?? host.encryption.privateRelay;
   if (offeredRelay && (payload.routes.length !== 1 || payload.routes[0] !== offeredRelay.origin))
     return { ok: false, code: 'no-route' };
   if (offeredRelay?.protocol === PRIVATE_RELAY_V3)
     return { ok: false, code: 'reapproval-required' };
+  if (offeredRelay && host.encryption.loopback === 'encrypted')
+    return { ok: false, code: 'local-tunnel-route-required' };
   const candidates =
     privateRelay && !offeredRelay ? payload.routes.filter(isLanRoute) : payload.routes;
-  if (!candidates.length) return { ok: false, code: 'no-route' };
+  if (privateRelay && !offeredRelay && !candidates.length) return { ok: false, code: 'no-route' };
   const encryption: HostEncryption = {
     ...host.encryption,
     ...(privateRelay ? { privateRelay } : {}),
@@ -385,14 +390,13 @@ export async function updatePairedRoutes(
   try {
     for (const route of candidates.slice(0, 12)) {
       if (signal?.aborted) return { ok: false, code: 'unreachable' };
-      const checked = checkRoute(route, offeredRelay);
-      if (!checked.ok) continue;
+      if (!checkRoute(route, privateRelay).ok) continue;
       try {
         const deadline = AbortSignal.timeout(8000);
-        const response = await carrier.request(
-          `${checked.origin}${DEVICE_PREFIX}/api/botharness/devices`,
-          { method: 'GET', signal: signal ? AbortSignal.any([signal, deadline]) : deadline },
-        );
+        const response = await carrier.request(`${route}${DEVICE_PREFIX}/api/botharness/devices`, {
+          method: 'GET',
+          signal: signal ? AbortSignal.any([signal, deadline]) : deadline,
+        });
         if (response.status !== 200) continue;
         const snapshot = record(JSON.parse(await response.text()));
         if (
@@ -406,14 +410,20 @@ export async function updatePairedRoutes(
             host: {
               ...host,
               encryption,
-              routes: [...host.routes.filter(isLanRoute), ...privateRouteOrigins(offeredRelay)],
+              routes: [
+                ...(host.encryption.privateRelay ? host.routes.filter(isLanRoute) : []),
+                ...privateRouteOrigins(offeredRelay),
+              ],
             },
           };
-        const routes = learnedRoutes(
-          { ...host, routes: [...new Set([checked.origin, ...host.routes])] },
-          snapshot,
-        );
-        return { ok: true, host: { ...host, routes } };
+        const routes = learnedRoutes({ ...host, routes: [route, ...host.routes] }, snapshot);
+        const updated = { ...host, routes };
+        if (
+          host.encryption.loopback === 'encrypted' &&
+          !parseSavedHost(serializeSavedHost(updated))
+        )
+          return { ok: false, code: 'local-tunnel-route-required' };
+        return { ok: true, host: updated };
       } catch (error) {
         if (
           error instanceof ConnectRefused &&

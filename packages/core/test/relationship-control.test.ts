@@ -13,6 +13,7 @@ import { createRelationshipHttp } from '../src/devices/relationship-http.js';
 import { enrollRelationshipClient } from '../src/devices/relationship-enrollment.js';
 import { nodeDeviceCarrier } from '../src/devices/node-carrier.js';
 import { parseSavedHost, serializeSavedHost } from '@botharness/host-client/hosts';
+import { serializeSavedHost as serializeMain } from '../../host-client/test/fixtures/saved-host-main';
 import { host } from './support/relationship-control.js';
 import { memoryCredentials } from './private-tunnel-fixtures.js';
 
@@ -235,7 +236,9 @@ it('establishes exact reciprocal authorization over real Noise sockets and retir
       if (grant.ok) {
         const { relationshipEnrollment: pending, ...saved } = grant.host;
         expect(pending.publicKey).toBe(grant.enrollmentPublicKey);
-        expect(parseSavedHost(serializeSavedHost(grant.host))).toEqual(saved);
+        const wire = serializeSavedHost(grant.host);
+        if (!saved.encryption?.privateRelay) expect(wire).toStrictEqual(serializeMain(grant.host));
+        expect(parseSavedHost(wire)).toEqual(saved);
       }
       expect(target!.pairing.list()).toHaveLength(1);
     }

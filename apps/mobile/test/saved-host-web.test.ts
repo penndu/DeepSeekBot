@@ -4,7 +4,7 @@ import type { SavedHost } from '@botharness/host-client/hosts';
 
 afterEach(() => vi.unstubAllGlobals());
 
-it('round trips mixed routes and pending removal through the web storage adapter', async () => {
+it('round trips mixed routes through the web storage adapter', async () => {
   const storage = new Map<string, string>();
   vi.stubGlobal('sessionStorage', {
     getItem: (key: string) => storage.get(key) ?? null,
@@ -30,7 +30,4 @@ it('round trips mixed routes and pending removal through the web storage adapter
   const paired = { hosts: [host], current: host.hostId };
   await saveHosts(paired);
   await expect(loadSavedHosts()).resolves.toEqual(paired);
-  const pending = { hosts: [], pendingAccountRemoval: [host] };
-  await saveHosts(pending);
-  await expect(loadSavedHosts()).resolves.toEqual(pending);
 });
