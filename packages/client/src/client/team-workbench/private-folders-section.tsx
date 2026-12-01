@@ -38,7 +38,6 @@ const COLLAPSED = 6;
 const styles = stylex.create({
   actions: { display: 'inline-flex', alignItems: 'center', gap: space.x2 },
   body: { display: 'flex', flexDirection: 'column', gap: space.x3, minWidth: 0 },
-  path: { display: 'block', contain: 'inline-size' },
   besideList: {
     paddingInline: `calc(${style.listGroupPaddingInline} + ${style.listItemPadding})`,
   },
@@ -280,17 +279,12 @@ function FolderItem({
   onRemove(): void;
 }): ReactElement {
   const clash = privateFolderClash(folder.conflict);
-  const folderPath = <span {...stylex.props(styles.path)}>{folder.path}</span>;
   return (
     <ListCardItem
       data={{ 'data-private-folder': folder.path }}
       leading={<Icon name="folder-open" size={16} />}
-      title={folderPath}
-      summary={
-        folder.realPath === folder.path ? undefined : (
-          <span {...stylex.props(styles.path)}>{folder.realPath}</span>
-        )
-      }
+      title={folder.path}
+      summary={folder.realPath === folder.path ? undefined : folder.realPath}
       trailing={
         <Button
           variant="outline"
