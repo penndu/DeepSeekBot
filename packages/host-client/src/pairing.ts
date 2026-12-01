@@ -13,6 +13,7 @@ import type { ConnectionDiagnostic } from './connection-diagnostic';
 import { noiseFingerprint, noisePublicKey } from '@botharness/host-protocol/noise/xk';
 import {
   ConnectRefused,
+  ReplyLost,
   encryptedCarrier,
   keyBytes,
   keyHex,
@@ -143,11 +144,14 @@ export async function redeemPairing(options: {
     : { ok: false, code: 'unreachable', detail };
 }
 
+export type Unpairing = 'revoked' | 'unconfirmed' | 'unreachable';
+
 export async function revokePairing(options: {
   host: SavedHost;
   carrier: HostCarrier;
   timeoutMs?: number;
-}): Promise<'revoked' | 'unreachable'> {
+}): Promise<Unpairing> {
+  let outcome: Unpairing = 'unreachable';
   const carrier = encryptedCarrier({
     raw: options.carrier,
     ...options.host,
@@ -171,10 +175,11 @@ export async function revokePairing(options: {
           (body['code'] === 'device-revoked' || body['code'] === 'device-unknown')
         )
           return 'revoked';
-        if (isConnectRoute(route)) return 'unreachable';
+        if (isConnectRoute(route)) return outcome;
       } catch (error) {
         if (isEncryptedRoute(route, options.host.encryption)) {
           if (error instanceof ConnectRefused && error.code === 'device-revoked') return 'revoked';
+          if (error instanceof ReplyLost) outcome = 'unconfirmed';
           try {
             await carrier.request(`${route}${DEVICE_PREFIX}/api/botharness/list`, {
               method: 'POST',
@@ -185,14 +190,14 @@ export async function revokePairing(options: {
             if (probe instanceof ConnectRefused && probe.code === 'device-revoked')
               return 'revoked';
           }
-          if (isConnectRoute(route)) return 'unreachable';
+          if (isConnectRoute(route)) return outcome;
         }
         continue;
       } finally {
         clearTimeout(timer);
       }
     }
-    return 'unreachable';
+    return outcome;
   } finally {
     carrier.close?.();
   }
