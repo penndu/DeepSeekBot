@@ -3,6 +3,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { humanContext, OWNER_HUMAN_CONTEXT } from '../src/humans/context.js';
 import {
   ApprovalReviewError,
+  REVIEWER_SYSTEM_PROMPT,
   reviewerSeesWhole,
   reviewerUserPrompt,
   type ApprovalReview,
@@ -241,6 +242,12 @@ describe('the Approval Reviewer answers connector calls', () => {
     expect(f.review).not.toHaveBeenCalled();
     expect(request.connectorAction?.actions.length).toBeGreaterThan(0);
     expect(f.record()).toBeUndefined();
+  });
+
+  it('tells the Reviewer to ask about content it cannot see', () => {
+    expect(REVIEWER_SYSTEM_PROMPT).toContain(
+      "such as an attachment, a file, a draft or a thread's recipients, ask the Human",
+    );
   });
 
   it('shows the Reviewer the whole input and summary of a call that fits', async () => {
