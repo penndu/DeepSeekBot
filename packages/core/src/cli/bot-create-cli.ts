@@ -693,7 +693,22 @@ export async function runBotCreateCli(
           2,
         ),
       );
-      io.stderr(`tobs: ${error.message}`);
+      const clash =
+        error.code.startsWith('private-folder-') &&
+        error.details !== undefined &&
+        'path' in error.details &&
+        typeof error.details.path === 'string'
+          ? [
+              error.details.path,
+              ...('botSlug' in error.details && typeof error.details.botSlug === 'string'
+                ? [`bot ${error.details.botSlug}`]
+                : []),
+              ...('sessionId' in error.details && typeof error.details.sessionId === 'string'
+                ? [`session ${error.details.sessionId}`]
+                : []),
+            ].join(', ')
+          : undefined;
+      io.stderr(`tobs: ${error.message}${clash === undefined ? '' : ` (${clash})`}`);
       return error.code === 'usage' ? 2 : 1;
     }
     if (error instanceof CliFailure) {
