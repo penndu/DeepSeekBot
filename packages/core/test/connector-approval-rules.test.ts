@@ -211,6 +211,24 @@ describe('connector batches', () => {
     await runs(f, batch(sendMail(), sendMail({}, 'Second')));
   });
 
+  it('keeps one rule for an action it already covers, so one revoke ends it', async () => {
+    const f = granted();
+    await f.always(one());
+    await f.always(batch(sendMail(), draft()));
+    expect(
+      f
+        .live()
+        .map(({ toolName }) => toolName)
+        .sort(),
+    ).toEqual(['connector:GMAIL_CREATE_EMAIL_DRAFT', 'connector:GMAIL_SEND_EMAIL']);
+    const rule = f.live().find(({ toolName }) => toolName === 'connector:GMAIL_SEND_EMAIL')!;
+    f.core.toolRules.revoke('ada', rule.id);
+    await asks(f, one());
+    await f.always(one());
+    expect(f.live()).toHaveLength(2);
+    await runs(f, batch(sendMail(), draft()));
+  });
+
   it.each([
     ['a lower-case slug', batch({ tool_slug: 'GMAIL_send_email', arguments: {} })],
     ['a trailing newline', batch({ tool_slug: 'GMAIL_SEND_EMAIL\n', arguments: {} })],

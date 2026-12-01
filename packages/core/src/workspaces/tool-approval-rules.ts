@@ -323,7 +323,14 @@ export function createToolApprovalRuleStore(
         const row = newRule({ ...input, kind: 'exact' });
         if (connectorRuleName(row) === undefined)
           throw new Error('Connector approval rule is invalid');
-        insertRule(connection, row, true);
+        const saved = connection
+          .prepare(
+            `SELECT 1 FROM tool_approval_rules
+             WHERE bot_slug = ? AND role = ? AND scope_key = ? AND tool_name = ? AND kind = 'exact'
+               AND active = 1 AND revoked_at IS NULL`,
+          )
+          .get(row.botSlug, row.role, row.scopeKey, row.toolName);
+        if (saved === undefined) insertRule(connection, row, true);
       }
     },
     bindConnectorAuthority(live) {
