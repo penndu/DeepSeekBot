@@ -159,12 +159,38 @@ const ENTRIES: readonly SettingsCatalogEntry[] = [
   ]),
   entry(
     'environment-models',
-    'cpu',
-    'remoteHosts.settings.models',
+    'list',
+    'botSettings.section.modelPresets',
     'host',
     ['any', 'models.configure'],
-    ['model-catalog', 'home-model-set', 'model-presets'],
+    ['model-presets', 'model-preset-update', 'model-group-update'],
   ),
+  entry(
+    'environment-model-providers',
+    'server',
+    'botSettings.section.modelProviders',
+    'host',
+    ['modelSources.manage', 'modelSources.manage'],
+    ['model-providers', 'model-provider-remove', 'engine-account-add'],
+  ),
+  entry(
+    'environment-bot-run',
+    'cpu',
+    'botSettings.section.models',
+    'host',
+    ['models.configure', 'models.configure'],
+    [
+      'loadout-default-set',
+      'idle-compaction-set',
+      'compaction-threshold-set',
+      'host-preferences-set',
+    ],
+  ),
+  entry('environment-team', 'users', 'botSettings.section.team', 'host', ANYONE, ['team-mode']),
+  entry('environment-account', 'user', 'botSettings.section.account', 'host', ANYONE, [
+    'human-name-set',
+    'human-avatar-set',
+  ]),
   entry(
     'environment-approvals',
     'shield-check',
@@ -182,7 +208,6 @@ const ENTRIES: readonly SettingsCatalogEntry[] = [
     'voice-default-set',
   ]),
   entry('environment-messaging', 'message-square', 'botSettings.section.messaging', 'host', OWNER, [
-    'human-name-set',
     'host-preferences-set',
     'messaging-defaults-set',
   ]),
@@ -209,7 +234,11 @@ const ENTRIES: readonly SettingsCatalogEntry[] = [
 ];
 
 const TWINS: Readonly<Record<string, string>> = {
-  'environment-models': 'models',
+  'environment-models': 'model-presets',
+  'environment-model-providers': 'model-providers',
+  'environment-bot-run': 'models',
+  'environment-team': 'team',
+  'environment-account': 'account',
   'environment-approvals': 'auto-approval',
   'environment-prompts': 'prompts',
   'environment-voice': 'voice',
