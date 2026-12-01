@@ -1,10 +1,11 @@
 import { describe, expect, it } from 'vitest';
 
 import {
-  bridgeMethodsFrom,
   bridgeMethodsFromSharedReaders,
   botToolNamesFrom,
   checkCliParity,
+  checkSettingsCatalog,
+  featureRpcMethodsFrom,
   routePathsFrom,
 } from '../check-cli-parity.mjs';
 
@@ -89,9 +90,6 @@ describe('CLI parity check', () => {
 
   it('extracts the surfaces from the Host sources', () => {
     expect(
-      bridgeMethodsFrom(`const BRIDGE_METHODS = [\n  'sessions',\n  'botToolTrace',\n] as const;`),
-    ).toEqual(['sessions', 'botToolTrace']);
-    expect(
       routePathsFrom(["path: '/api/browser/open',", "      path: '/api/computer/status',"]),
     ).toEqual(['/api/browser/open', '/api/computer/status']);
     expect(
@@ -133,4 +131,45 @@ it('counts only the named Host reader imported by a CLI command', () => {
       baseline: { bridge: {}, routes: {}, tools: {} },
     }),
   ).toEqual([]);
+});
+
+it('counts RPC methods only from registered descriptors', () => {
+  const files = {
+    'registry.ts': `
+      import { createReports as reports, prompts } from './features.js';
+      export function createFeatureContributions() { return [reports(), prompts] as const; }
+    `,
+    'features.ts': `
+      import { reporting as rpc } from './rpc.js';
+      export function createReports() { return { id: 'reports', rpc } satisfies FeatureContribution; }
+      export const prompts = { id: 'prompts' };
+      export const unregistered = { id: 'other', rpc: { hidden() {} } };
+    `,
+    'rpc.ts': `
+      import { reads } from './reads.js';
+      export const reporting = {
+        ...reads, reportSave(payload: unknown) {}, reportList: Reports.prototype.list
+      };
+    `,
+    'reads.ts': `export const reads = { reportGet(id: string) {} } satisfies ThisType<Receiver>;`,
+  };
+  expect(featureRpcMethodsFrom((path) => files[path], 'registry.ts')).toEqual([
+    'reportGet',
+    'reportSave',
+    'reportList',
+  ]);
+});
+
+it('requires a real command or an issue for each settings section', () => {
+  const inventory = { groups: [{ commands: ['roles'] }] };
+  const source = "{ command: 'theme-set', description: '' }";
+  const check = (section) =>
+    checkSettingsCatalog([{ id: 's', readWith: [], writeWith: [], ...section }], source, inventory);
+  expect(check({ readWith: ['roles'], writeWith: ['theme-set'] })).toEqual([]);
+  expect(check({ issue: '#12' })).toEqual([]);
+  expect(check({})).toEqual(['settings section s needs a command or an issue reference']);
+  expect(check({ issue: 'later' })).toHaveLength(1);
+  expect(check({ writeWith: ['gone'] })).toEqual([
+    'settings section s references missing command gone',
+  ]);
 });

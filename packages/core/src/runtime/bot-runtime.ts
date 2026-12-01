@@ -1,16 +1,14 @@
-import {
-  type DirectBotToolCall,
-  type DirectBotToolSpec,
-} from '../features/sessions/direct-tools.js';
-import { type TobCliAuthority } from '../features/tob/cli-runtime.js';
+import type { DirectBotToolCall, DirectBotToolSpec } from '../features/sessions/direct-tools.js';
+import type { TobCliAuthority } from '../features/tob/cli-runtime.js';
 import type { SessionModelChoice } from '@botharness/host-protocol/session-model';
 import type { TurnTarget } from '@botharness/host-protocol/turn-target';
 import { lastTurnTarget, readTurnTargets, type TurnTargetSegment } from './turn-targets.js';
 import type { ChannelAssignmentSummary } from '@botharness/host-protocol/wire';
-import type { TobCliRequest, TobCliStatus, TobCliTurn } from '../tob/cli-request.js';
+import type { TobCliRequest, TobCliStatus, TobCliTurn } from '../kernel/tob-cli-request.js';
 import { OWNER_HUMAN_CONTEXT, type HumanContext } from '../humans/context.js';
 import type { SessionRecoveryAction } from './session-recovery.js';
 import type { GroupSendReview } from '../channels/send-review.js';
+import type { NativeDelivery } from '../channels/user-questions.js';
 import {
   type AssignmentApprovalWaitLease,
   type AssignmentExecutionWait,
@@ -23,13 +21,14 @@ import type {
   ToolApprovalOriginQuery,
 } from '../workspaces/tool-approval.js';
 import { type BotContactQuery, type BotContactPage } from './bot-contact-discovery.js';
-import { BOT_BUSY } from '../features/sessions/runtime-orchestrator-sessions.js';
 import { createBotRuntimeFeatures } from './bot-runtime-features.js';
 import { createBotRuntimeState } from './bot-runtime-state.js';
-import type { BotRuntime, BotRuntimeOptions } from './bot-runtime-types.js';
+import { BOT_BUSY, type BotRuntime, type BotRuntimeOptions } from './bot-runtime-types.js';
+import type { RuntimeFeatureServices } from './feature-services.js';
 import type {
   BotHoldCause,
   BotStopOutcome,
+  OrchestratorAgentRun,
   OrchestratorReplacement,
   SessionStopOutcome,
 } from '../features/sessions/agent-run-types.js';
@@ -42,7 +41,7 @@ import type {
   DmMessageAdmission,
   HandleDmMessageInput,
   OrchestratorMessageOutcome,
-} from '../channels/runtime-admission-types.js';
+} from './runtime-admission-types.js';
 
 export type {
   BotReactionInput,
@@ -54,8 +53,8 @@ export type {
   ChannelQueryInput,
   ChannelQueryPage,
   OrchestratorChannelAccess,
-} from '../channels/runtime-access-types.js';
-export { DirectBotToolError } from '../features/sessions/direct-tools.js';
+} from './runtime-access-types.js';
+export { DirectBotToolError } from '../kernel/direct-bot-tool.js';
 export type { DirectBotToolCall, DirectBotToolSpec } from '../features/sessions/direct-tools.js';
 export type { TobCliAuthority, TobCliRequestLease } from '../features/tob/cli-runtime.js';
 export { markSkillTokens, skillInvocationPrompt } from './channel-prompts.js';
@@ -67,21 +66,16 @@ export type {
   AssignmentReportState,
   ChannelAssignmentSummary,
 } from '@botharness/host-protocol/wire';
-export { queryAssignmentDirectory } from '../features/assignments/runtime-records.js';
-export type { BotCreateInput } from '../features/personabots/runtime-creation.js';
-
-export type { BotCreateOutcome } from '../features/personabots/runtime-creation.js';
-
-export { NEW_BOT_ID_PLACEHOLDER } from '../features/personabots/runtime-creation.js';
-
-export { MAX_CREATED_BOT_NAME_LENGTH } from '../features/personabots/runtime-creation.js';
-
-export { MAX_CREATED_BOT_TAGS } from '../features/personabots/runtime-creation.js';
-
-export { MAX_CREATED_BOT_TAG_LENGTH } from '../features/personabots/runtime-creation.js';
-
-export { MAX_CREATED_BOT_BIO_LENGTH } from '../features/personabots/runtime-creation.js';
-export { DEFAULT_ASSIGNMENT_CONCURRENCY_LIMIT } from '../features/assignments/runtime-types.js';
+export {
+  MAX_CREATED_BOT_BIO_LENGTH,
+  MAX_CREATED_BOT_NAME_LENGTH,
+  MAX_CREATED_BOT_TAG_LENGTH,
+  MAX_CREATED_BOT_TAGS,
+  NEW_BOT_ID_PLACEHOLDER,
+  type BotCreateInput,
+  type BotCreateOutcome,
+} from '../bots/create-contract.js';
+export { DEFAULT_ASSIGNMENT_CONCURRENCY_LIMIT } from './assignment-approval-capacity.js';
 export type {
   AssignmentRequestMode,
   AssignmentOpenAsk,
@@ -122,19 +116,25 @@ export type {
   DmAdmissionFailure,
   OrchestratorMessageOutcome,
   DmMessageAdmission,
-} from '../channels/runtime-admission-types.js';
+} from './runtime-admission-types.js';
 export type { BotRuntime, BotRuntimeOptions } from './bot-runtime-types.js';
 
 class BotRuntimeImplementation implements BotRuntime {
   readonly groupSendReview: GroupSendReview;
   readonly #features: ReturnType<typeof createBotRuntimeFeatures>;
 
-  constructor(options: BotRuntimeOptions) {
+  constructor(options: BotRuntimeOptions, services: RuntimeFeatureServices) {
     const state = createBotRuntimeState(options);
     this.groupSendReview = state.groupSendReview;
-    this.#features = createBotRuntimeFeatures(options, state, this, (...args) =>
-      this.#recordDirectToolSource(...args),
+    this.#features = createBotRuntimeFeatures(
+      options,
+      state,
+      this,
+      (...args) => this.#recordDirectToolSource(...args),
+      services,
     );
+    for (const feature of options.runtimeFeatures ?? [])
+      feature.runtime?.(this.#features.runtimeHost);
     this.#features.recoverAtStartup();
   }
 
@@ -160,6 +160,14 @@ class BotRuntimeImplementation implements BotRuntime {
 
   compactOrchestrator<T>(botSlug: string, compact: (sessionId: string) => Promise<T>): Promise<T> {
     return this.#features.continuation.compactOrchestrator(botSlug, compact);
+  }
+
+  attachResumedOrchestrator(
+    botSlug: string,
+    sessionId: string,
+    attach: (run: OrchestratorAgentRun) => Promise<void>,
+  ): Promise<void> {
+    return this.#features.continuation.attachResumedOrchestrator(botSlug, sessionId, attach);
   }
 
   tobCli(human: HumanContext, input: TobCliRequest): Promise<TobCliStatus> {
@@ -242,8 +250,8 @@ class BotRuntimeImplementation implements BotRuntime {
     return this.#features.botCreation.botCreatePreview(botSlug, args);
   }
 
-  captureTobCliAuthority(sessionId: string): TobCliAuthority {
-    return this.#features.tobCliRuntime.captureTobCliAuthority(sessionId);
+  captureTobCliAuthority(sessionId: string, scope?: 'management' | 'skills'): TobCliAuthority {
+    return this.#features.tobCliRuntime.captureTobCliAuthority(sessionId, scope);
   }
 
   canRequestPrivateInput(sessionId: string, selected?: string): boolean {
@@ -258,7 +266,7 @@ class BotRuntimeImplementation implements BotRuntime {
     sessionId: string,
     channelId: string,
     question?: { messageId: string; callId: string },
-  ): ((deliver: () => boolean) => Promise<boolean>) | undefined {
+  ): NativeDelivery | undefined {
     return this.#features.runtimeInputs.bindNativeQuestionInput(sessionId, channelId, question);
   }
 
@@ -266,7 +274,7 @@ class BotRuntimeImplementation implements BotRuntime {
     sessionId: string,
     channelId: string,
     requestMessageId: string,
-  ): ((deliver: () => boolean) => Promise<boolean>) | undefined {
+  ): NativeDelivery | undefined {
     return this.#features.runtimeInputs.recoverNativeQuestionInput(
       sessionId,
       channelId,
@@ -405,7 +413,7 @@ class BotRuntimeImplementation implements BotRuntime {
 
   async replaceOrchestrator<T>(
     botSlug: string,
-    body: () => T,
+    body: () => T | Promise<T>,
     nextCwd?: () => string | undefined,
   ): Promise<OrchestratorReplacement<T>> {
     if (this.#features.tails.has(botSlug)) return BOT_BUSY;
@@ -446,7 +454,11 @@ class BotRuntimeImplementation implements BotRuntime {
   }
 
   triageOpenCount(botSlug: string): number | undefined {
-    return this.#features.triageRunning.get(botSlug);
+    return this.#features.triageRunning.get(botSlug)?.size;
+  }
+
+  isTriagePending(botSlug: string, sourceEventId: string): boolean {
+    return this.#features.activityEvents.isTriagePending(botSlug, sourceEventId);
   }
 
   getAssignment(botSlug: string, sessionId: string): AssignmentDetail | undefined {
@@ -584,8 +596,9 @@ class BotRuntimeImplementation implements BotRuntime {
   }
 }
 
-export { callTimelineNote, callVisualNote } from '../features/voice/events.js';
-
-export function createBotRuntime(options: BotRuntimeOptions): BotRuntime {
-  return new BotRuntimeImplementation(options);
+export function createBotRuntime(
+  options: BotRuntimeOptions,
+  services: RuntimeFeatureServices,
+): BotRuntime {
+  return new BotRuntimeImplementation(options, services);
 }

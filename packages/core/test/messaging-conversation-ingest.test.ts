@@ -1,3 +1,4 @@
+import { createBridgeMethods } from '../src/bridge/methods.js';
 import { OWNER_HUMAN_CONTEXT } from '../src/humans/context.js';
 import { setImmediate as tick } from 'node:timers/promises';
 import { afterEach, expect, it } from 'vitest';
@@ -473,4 +474,27 @@ it('resolves a shared ingested source from a different Group placement', async (
   expect(fx.core.externalMessaging.senderPermissions('ada', id)).toMatchObject({
     status: 'visitor',
   });
+});
+
+it('retains a blocked sender’s group message in the Channel and admits only unblocked members', async () => {
+  const { fx, placed } = await connected();
+  const bridge = createBridgeMethods(OWNER_HUMAN_CONTEXT, fx.core);
+  const result = await bridge.externalContacts({ botSlugs: ['ada'] });
+  if (!result.ok || !result.value.contacts[0]) throw new Error('Contact missing');
+  expect(
+    await bridge.externalContactBlock({
+      slug: 'ada',
+      contactId: result.value.contacts[0].id,
+      blocked: true,
+    }),
+  ).toMatchObject({ ok: true });
+  const runs = fx.runs.length;
+  await fx.receive(chatter('blocked'));
+  expect(placed().map(({ body }) => body)).toEqual(['chatter blocked']);
+  expect(
+    fx.query(
+      'SELECT bot_slug FROM inbox_admissions WHERE source_event_id IN (SELECT source_event_id FROM channel_placements)',
+    ),
+  ).toEqual([{ bot_slug: 'bea' }]);
+  expect(fx.runs).toHaveLength(runs);
 });

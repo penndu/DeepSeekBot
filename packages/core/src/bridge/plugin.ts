@@ -1,15 +1,17 @@
+import type { HostPreferenceSettings } from '../features/host-preferences/methods.js';
 import { sessionModelChoices } from '../runtime/session-model-choices.js';
-import type * as diagnosticsFeature from '../features/diagnostics/plugin.js';
-import type * as profileStorage from '../features/profile-storage/plugin.js';
-import type * as releaseFeature from '../features/release/plugin.js';
+import type { MarketplaceClient } from '../marketplace/client.js';
+import type { MarketplaceUploads } from '../marketplace/uploaded-bots.js';
+import type { ShareDrafts } from '../marketplace/share-draft.js';
+import type { MarketplaceSkillSource } from '../marketplace/skill-source.js';
 import type * as approvalsFeature from '../features/approvals/plugin.js';
 import type * as workspacesFeature from '../features/workspaces/plugin.js';
 import { readSessionTitles } from '../runtime/session-transcript.js';
 import type { SessionLiveStreams } from '../runtime/session-live.js';
 import type { NativeSessions } from '../features/sessions/host-sessions.js';
-import { contextSources } from '../runtime/context-sources.js';
+import { contextSources } from '../telemetry/context-sources.js';
 import { contextCapacity } from '../runtime/context-window.js';
-import { messageText, systemPromptFromLog } from '../runtime/prompt-inspection.js';
+import { messageText, systemPromptFromLog } from '../prompts/prompt-inspection.js';
 import type { VoiceCalls } from '../voice/calls.js';
 import { createCallTextHarvest } from '../voice/call-text.js';
 import { onboardingNewsAvailable } from '../onboarding/search.js';
@@ -22,7 +24,7 @@ import type { BridgeMethodsDeps } from './methods.js';
 import { composerRecoveryIdentity } from './composer-recovery.js';
 import { homedir } from 'node:os';
 import type { DiagnosticEvents } from '../diagnostics/diagnostic-log.js';
-import type { createCoreTakeoverHandoffs } from '../takeover/mount.js';
+import type { TakeoverHandoffs } from '../takeover/handoffs.js';
 import type { createGitService } from '../memory/managed-git.js';
 import { attachOperationalModule } from '../database/owner.js';
 import {
@@ -33,10 +35,14 @@ import {
 import type { createIdleCompactionSettings } from '../runtime/idle-compaction-settings.js';
 import type { DshSessionEvent } from '../sessions/source.js';
 import { toolKindForView } from '../state/tool-activity.js';
-import type * as cloud from '../features/cloud/plugin.js';
+import type { CloudConnections } from '../cloud/connections.js';
+import type { CloudWork } from '../cloud/work.js';
+import type { ActiveDay } from '../telemetry/active-day.js';
+import type { TelemetryService } from '../telemetry/service.js';
 import type * as models from '../features/models/plugin.js';
 import * as marketplace from '../features/marketplace/plugin.js';
-import type * as skillsFeature from '../features/skills/plugin.js';
+import type { SkillCatalog } from '../skills/catalog.js';
+import type { DeveloperMode } from '../features/skills/plugin.js';
 import type { BotHarnessCore } from '../plugin-types.js';
 import type * as sessionsFeature from '../features/sessions/plugin.js';
 import type * as appearanceFeature from '../features/appearance/plugin.js';
@@ -46,15 +52,16 @@ export function createHostBridgeDependencies(
   ctx: Context,
   deps: {
     core: BotHarnessCore;
+    featureContributions: NonNullable<BridgeMethodsDeps['featureContributions']>;
     team: BotHarnessCore['team'];
-    skills: ReturnType<typeof skillsFeature.apply>;
-    release: ReturnType<typeof releaseFeature.apply>['release'];
+    skills: { catalog: SkillCatalog; reconcileBotMode(): void };
+    release: { version(): string };
     diagnosticEvents: DiagnosticEvents;
     liveAgent: ReturnType<typeof sessionsFeature.mountIdleCompaction>['liveAgent'];
     defaultModel: ReturnType<typeof models.createCatalog>['defaultModel'];
     compactionPolicy(): CompactionThresholdPolicy;
-    cloudConnections: ReturnType<typeof cloud.apply>['cloudConnections'];
-    cloudWork: ReturnType<typeof cloud.apply>['cloudWork'];
+    cloudConnections: CloudConnections;
+    cloudWork: CloudWork;
     approvalReviewer: ReturnType<typeof approvalsFeature.apply>['approvalReviewer'];
     botModes: ReturnType<typeof appearanceFeature.createBotModes>;
     idleCompactionSettings: ReturnType<typeof createIdleCompactionSettings>;
@@ -65,8 +72,8 @@ export function createHostBridgeDependencies(
       typeof sessionsFeature.mountIdleCompaction
     >['compactReservedSession'];
     approvalTemplates: ReturnType<typeof approvalsFeature.apply>['approvalTemplates'];
-    storage: ReturnType<typeof profileStorage.mountStorage>;
-    dataReset: ReturnType<typeof profileStorage.createReset>;
+    storage: NonNullable<BridgeMethodsDeps['storage']>;
+    dataReset: NonNullable<BridgeMethodsDeps['dataReset']>;
     modelProviders: ReturnType<typeof models.mountProviders>;
     engineHost: ReturnType<typeof models.mountEngines>['engineHost'];
     localEngines: boolean;
@@ -76,23 +83,25 @@ export function createHostBridgeDependencies(
     sessionLive: SessionLiveStreams;
     nativeSessions: NativeSessions;
     externalSessions: import('../features/sessions/external-sessions.js').ExternalSessionReader;
-    takeovers: ReturnType<typeof createCoreTakeoverHandoffs>;
+    takeovers: TakeoverHandoffs;
     folders: ReturnType<typeof workspacesFeature.mountFolders>;
     mountedToolApproval: ReturnType<typeof approvalsFeature.mount>['toolApproval'];
     mountedQuestions: ReturnType<typeof approvalsFeature.mount>['userQuestions'];
-    marketplaceClient: ReturnType<typeof marketplace.apply>['marketplaceClient'];
-    marketplaceUploads: ReturnType<typeof marketplace.apply>['marketplaceUploads'];
-    shareDrafts: ReturnType<typeof marketplace.apply>['shareDrafts'];
+    marketplaceClient: MarketplaceClient;
+    marketplaceUploads: MarketplaceUploads;
+    shareDrafts: ShareDrafts;
+    marketplaceSkillSource: MarketplaceSkillSource;
+    hostSkillsDir: string;
     dshHome: string;
     reviewing: Set<string>;
     telemetryDir: string;
-    releaseService: ReturnType<typeof releaseFeature.mountServices>['releaseService'];
-    pluginUpdates: ReturnType<typeof releaseFeature.mountServices>['pluginUpdates'];
-    updateRuns: ReturnType<typeof releaseFeature.mountInstaller>['updateRuns'];
-    telemetry: ReturnType<typeof diagnosticsFeature.mountTelemetry>['telemetry'];
-    activeDay: ReturnType<typeof diagnosticsFeature.mountTelemetry>['activeDay'];
+    releaseService: NonNullable<BridgeMethodsDeps['release']>;
+    pluginUpdates: NonNullable<BridgeMethodsDeps['plugins']>;
+    updateRuns: NonNullable<BridgeMethodsDeps['updates']>;
+    telemetry: Pick<TelemetryService, 'status' | 'setPreference' | 'capture'>;
+    activeDay: ActiveDay;
     git: ReturnType<typeof createGitService>;
-    developerMode: ReturnType<typeof skillsFeature.createDeveloperMode>;
+    developerMode: Pick<DeveloperMode, 'set'>;
     readonly voiceCalls: VoiceCalls | undefined;
   },
 ): BridgeMethodsDeps {
@@ -131,6 +140,8 @@ export function createHostBridgeDependencies(
     marketplaceClient,
     marketplaceUploads,
     shareDrafts,
+    marketplaceSkillSource,
+    hostSkillsDir,
     dshHome,
     reviewing,
     telemetryDir,
@@ -143,10 +154,18 @@ export function createHostBridgeDependencies(
     developerMode,
   } = deps;
   const { botModeSettings, productBotMode, installedBotModes, botModeOf } = botModes;
+  const marketplaceReceipts = marketplace.createReceipts(
+    ctx,
+    marketplaceClient,
+    telemetryDir,
+    marketplaceSkillSource,
+  );
   return {
     team,
     skills: skills.catalog,
     hostVersion: () => release.version(),
+    hostPreferenceSettings: () =>
+      ctx.get('settings') as unknown as HostPreferenceSettings | undefined,
     callText: createCallTextHarvest({
       calls: () => deps.voiceCalls,
       attachments: core.attachments,
@@ -316,14 +335,21 @@ export function createHostBridgeDependencies(
     channels: core.channels,
     attachments: core.attachments,
     ownership: core.ownership,
+    workspaceLooks: core.workspaceLooks,
     memory: core.memory,
     ...(core.usage === undefined ? {} : { usage: core.usage }),
+    ...(core.connectors === undefined ? {} : { connectors: core.connectors }),
     sessionLive,
     nativeSessions: deps.nativeSessions,
     externalSessions: deps.externalSessions,
-    async registerWorkspace(path) {
+    async registerWorkspace(path, human) {
+      core.privateFolders.assertWorkspace(path, human);
       const registry = ctx.get('workspaceRegistry') as unknown as
-        | { create: NonNullable<BridgeMethodsDeps['registerWorkspace']> }
+        | {
+            create: (
+              path: string,
+            ) => Promise<Awaited<ReturnType<NonNullable<BridgeMethodsDeps['registerWorkspace']>>>>;
+          }
         | undefined;
       if (!registry) throw new Error('Workspace Registry is unavailable');
       const { id, path: registeredPath, title } = await registry.create(path);
@@ -372,10 +398,12 @@ export function createHostBridgeDependencies(
     attention: core.attention,
     sourcePolicy: core.sourcePolicy,
     schedules: core.schedules,
+    featureContributions: deps.featureContributions,
     takeovers,
     humanAttention: core.humanAttention,
     humanAttentionDecisions: core.humanAttentionDecisions,
     grants: core.grants,
+    privateFolders: core.privateFolders,
     folders,
     externalMessaging: core.externalMessaging,
     toolApproval: mountedToolApproval,
@@ -394,7 +422,17 @@ export function createHostBridgeDependencies(
       marketplaceUploads,
     }),
     shareDrafts,
-    marketplaceReceipts: marketplace.createReceipts(ctx, marketplaceClient, telemetryDir),
+    marketplaceReceipts,
+    marketplaceSkills: {
+      source: marketplaceSkillSource,
+      hostSkillsDir,
+      grantedConnections: (bot) =>
+        (core.connectors?.forBot(bot) ?? [])
+          .filter((connector) => connector.status === 'active')
+          .map((connector) => connector.service),
+      receipt: (skillId: string, target: string) =>
+        void marketplaceReceipts.sendSkill?.(skillId, target).catch(() => undefined),
+    },
     release: releaseService,
     plugins: pluginUpdates,
     updates: updateRuns,

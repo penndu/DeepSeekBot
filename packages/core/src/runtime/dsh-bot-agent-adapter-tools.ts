@@ -1,30 +1,10 @@
 import { hasIrreversibleExternalEffect, toolEffects } from '../workspaces/tool-effects.js';
 import { createChannelActionTool } from './channel-action-tool.js';
 import { executeNativeTool } from './native-agent-compat.js';
-import { PRIVATE_INPUT_TOOLS } from '../credentials/tool-contract.js';
+import { PRIVATE_INPUT_TOOLS } from '../kernel/private-input-tools.js';
 import { createBotMessageTool } from './bot-message-tool.js';
-import { registerGenuiTools } from '../features/genui/tools.js';
-import { registerInboxTools, registerSourceAttentionTools } from '../features/activity/tools.js';
-import {
-  createAssignmentTool,
-  registerAssignmentTools,
-  type AssignmentToolOptions,
-} from '../features/assignments/tools.js';
-import {
-  createBotContactsTool,
-  createChannelListTool,
-  createChannelReadTool,
-  createGroupCreateTool,
-  createGroupLeaveTool,
-  registerGroupChannelTools,
-} from '../features/channels/tools.js';
-import { registerExternalMessagingTools } from '../features/messaging/tools.js';
-import { createListAssignmentModelsTool } from '../features/models/tools.js';
-import {
-  createBridgeAttachmentSaveTool,
-  registerChannelFileTools,
-} from '../features/channel-files/tools.js';
-import { registerScheduleTools } from '../features/schedules/tools.js';
+import { agentFeatureContext } from './agent-feature-context.js';
+import type { FeatureToolPlacement, FeatureToolRegistrar } from '../kernel/feature-contribution.js';
 import type { Context } from '@deepseek-ai/cordis';
 import { AttachmentId } from '@deepseek-ai/dsh-attachment';
 import { isBotSubagentModelTool } from './subagent-model-tools.js';
@@ -48,12 +28,12 @@ type OrchestratorToolsContext = Pick<
   DshBotAgentAdapterState,
   | 'assignmentGroups'
   | 'assignmentModes'
+  | 'botMessageDiagnostics'
   | 'drafts'
   | 'engineChannels'
-  | 'genuiAttachmentContext'
-  | 'genuiPreviewBrowserPath'
+  | 'featureContributions'
   | 'modelFilter'
-  | 'onGenuiDiagnostic'
+  | 'promptText'
   | 'openAssignmentRoutes'
   | 'orchestratorModeChoices'
   | 'resolveModelPlan'
@@ -81,36 +61,63 @@ type DirectToolDefinitionsContext = OrchestratorToolsContext;
 
 const CATALOG_RUN = { sessionId: '', bot: { slug: '' } } as unknown as OrchestratorAgentRun;
 
-export const TOB_CLI_ONLY_TOOLS = new Set([
-  'bot_create',
-  'group_create',
-  'group_invite_bot',
-  'group_invite_respond',
-  'group_join_request',
-  'group_join_decide',
-  'group_rename',
-  'group_remove_member',
-  'group_leave',
-]);
-
 export function orchestratorTools(
   adapter: OrchestratorToolsContext,
   run: OrchestratorAgentRun,
   agentCtx: Pick<Context, 'get'>,
   registerTool: (tool: ToolDefinition) => unknown,
   registerBridgeTool: (tool: ToolDefinition) => unknown,
+  guardFeatureTool: FeatureToolRegistrar['guard'] = () => {},
 ): void {
   const currentOrchestrator = () => {
     const active = adapter.runs.get(run.sessionId);
     return active?.role === 'orchestrator' ? active : undefined;
   };
   const currentRun = () => currentOrchestrator()?.run;
-  registerGenuiTools(agentCtx, registerTool, {
-    browserPath: adapter.genuiPreviewBrowserPath,
-    onDiagnostic: adapter.onGenuiDiagnostic,
-    attachmentContext: adapter.genuiAttachmentContext,
-    scope: run.bot.slug,
-  });
+  const resolveModelPlan = () => adapter.resolveModelPlan?.(run.bot.slug) ?? run.bot.modelPlan;
+  const loadAssignmentModes = () => adapter.assignmentModes?.(run.bot.slug);
+  const featureContext = {
+    ...agentFeatureContext(adapter, run, agentCtx),
+    engineChannel: () => adapter.engineChannels.get(run.sessionId),
+    speakerPolicyAvailable: run === CATALOG_RUN || Boolean(run.speakerPolicy),
+    assignmentTool: {
+      currentRun: currentOrchestrator,
+      run,
+      resolveModelPlan,
+      openAssignmentRoutes: adapter.openAssignmentRoutes,
+      assignmentGroups: adapter.assignmentGroups,
+      modeChoices: adapter.orchestratorModeChoices.get(run.sessionId),
+      loadAssignmentModes,
+    },
+    assignmentModelTool: {
+      run,
+      isRunActive: () => currentRun() !== undefined,
+      resolveModelPlan,
+      loadAssignmentModes,
+      groups: adapter.assignmentGroups,
+      modelFilter: () => adapter.modelFilter?.(run.bot.slug),
+      openAssignmentRoutes: adapter.openAssignmentRoutes,
+    },
+    workspaceSessionsAvailable: run === CATALOG_RUN || Boolean(run.workspaceSessions),
+  };
+  const placedFeatureTools = new Map<FeatureToolPlacement, ToolDefinition[]>();
+  const registerPlacedFeatureTools = (placement: FeatureToolPlacement) => {
+    const register = placement === 'bridge' ? registerBridgeTool : registerTool;
+    for (const tool of placedFeatureTools.get(placement) ?? []) register(tool);
+  };
+  for (const feature of adapter.featureContributions) {
+    feature.tools?.(featureContext, {
+      register(tool, placement) {
+        if (placement === undefined) registerTool(tool);
+        else {
+          const tools = placedFeatureTools.get(placement) ?? [];
+          tools.push(tool);
+          placedFeatureTools.set(placement, tools);
+        }
+      },
+      guard: guardFeatureTool,
+    });
+  }
   registerTool(
     createChannelActionTool(
       () => {
@@ -136,134 +143,21 @@ export function orchestratorTools(
         const active = adapter.runs.get(run.sessionId);
         if (active?.role === 'orchestrator') (active.dmMessageIds ??= []).push(messageId);
       },
+      undefined,
+      adapter.botMessageDiagnostics,
     ),
   );
-  const resolveModelPlan = () => adapter.resolveModelPlan?.(run.bot.slug) ?? run.bot.modelPlan;
-  const loadAssignmentModes = () => adapter.assignmentModes?.(run.bot.slug);
-  const assignmentOptions: AssignmentToolOptions = {
-    currentRun: currentOrchestrator,
-    run,
-    resolveModelPlan,
-    openAssignmentRoutes: adapter.openAssignmentRoutes,
-  };
-  registerTool(
-    createListAssignmentModelsTool({
-      run,
-      isRunActive: () => currentRun() !== undefined,
-      resolveModelPlan,
-      loadAssignmentModes,
-      groups: adapter.assignmentGroups,
-      modelFilter: () => adapter.modelFilter?.(run.bot.slug),
-      openAssignmentRoutes: adapter.openAssignmentRoutes,
-    }),
-  );
-  registerTool(
-    createAssignmentTool({
-      ...assignmentOptions,
-      assignmentGroups: adapter.assignmentGroups,
-      modeChoices: adapter.orchestratorModeChoices.get(run.sessionId),
-      loadAssignmentModes,
-    }),
-  );
-  registerTool(
-    defineTool({
-      name: 'request_workspace_grant',
-      description:
-        'Ask the Human to authorize a folder so the current task can continue. The request card appears in the current inbound Channel, a Group or your Human DM. Use when no active writable Workspace Grant fits, including a read-only directory that needs write access; this does not create an Assignment.',
-      parameters: {
-        channel_id: {
-          type: 'string',
-          description:
-            'Explicit joined Channel; required when called by the direct CLI outside a turn.',
-        },
-        reason: {
-          type: 'string',
-          required: true,
-          description: 'Briefly explain which work needs folder access.',
-        },
-      },
-      output: {
-        schema: { type: 'string' },
-        render: (_args, value) => [{ type: 'text', text: value }],
-      },
-      execute: async (args) => {
-        const active = adapter.runs.get(run.sessionId);
-        if (active?.role !== 'orchestrator') {
-          throw new Error('request_workspace_grant: Orchestrator run is unavailable');
-        }
-        const message = await active.run.channels.requestGrant(args.reason, args.channel_id);
-        return `Sent Workspace Grant request card ${message.id}; wait for Human authorization.`;
-      },
-    }),
-  );
-  registerTool(
-    defineTool({
-      name: 'list_workspace_grants',
-      description:
-        'List Human-authorized Workspace Grants for this PersonaBot. Only active Grant ids can be passed to create_assignment.',
-      parameters: {},
-      output: {
-        schema: { type: 'string' },
-        render: (_args, value) => [{ type: 'text', text: value }],
-      },
-      execute: async () => {
-        const active = adapter.runs.get(run.sessionId);
-        if (active?.role !== 'orchestrator') {
-          throw new Error('list_workspace_grants: Orchestrator run is unavailable');
-        }
-        return JSON.stringify(active.run.assignments.grants());
-      },
-    }),
-  );
-  if (run === CATALOG_RUN || run.workspaceSessions)
-    registerTool(
-      defineTool({
-        name: 'workspace_sessions',
-        description:
-          "Read the Human's own DeepSeek Sessions that worked inside one of your active Workspace Grants. Omit session_id to list them newest first (id, title, folder, last activity); pass a session_id to read that Session as Markdown: Human requests, assistant replies and one line per tool call. Read-only; a Session outside your Grants is refused.",
-        parameters: { session_id: { type: 'string' } },
-        output: {
-          schema: { type: 'string' },
-          render: (_args, value) => [{ type: 'text', text: value }],
-        },
-        execute: async (args) => {
-          const active = adapter.runs.get(run.sessionId);
-          const sessions =
-            active?.role === 'orchestrator' ? active.run.workspaceSessions : undefined;
-          if (sessions === undefined) throw new Error('workspace-sessions-unavailable');
-          const id = typeof args.session_id === 'string' ? args.session_id.trim() : '';
-          if (id === '') return JSON.stringify({ sessions: await sessions.list() });
-          return sessions.read(id);
-        },
-      }),
-    );
-  registerAssignmentTools(assignmentOptions, registerTool);
-  registerTool(createChannelListTool(currentRun));
-  if (run === CATALOG_RUN || run.speakerPolicy)
-    registerTool(
-      defineTool({
-        name: 'speaker_policy',
-        description:
-          'Read the current Host Human roles and resolved advisory topic policy. Latest revision wins and Deny wins conflicts. Omit humanId for the current speaker. This grants no resource access.',
-        parameters: { humanId: { type: 'string' }, topic: { type: 'string' } },
-        output: {
-          schema: { type: 'string' },
-          render: (_args, value) => [{ type: 'text', text: value }],
-        },
-        execute: async (args) => {
-          const active = adapter.runs.get(run.sessionId);
-          if (active?.role !== 'orchestrator' || !active.run.speakerPolicy)
-            throw new Error('speaker-policy-unavailable');
-          return JSON.stringify(active.run.speakerPolicy(args.humanId, args.topic));
-        },
-      }),
-    );
-  registerExternalMessagingTools(currentRun, registerBridgeTool);
-  registerBridgeTool(createBridgeAttachmentSaveTool(currentRun));
+  registerPlacedFeatureTools('before-assignment-tools');
+  registerPlacedFeatureTools('create-assignment');
+  registerPlacedFeatureTools('workspace-tools');
+  registerPlacedFeatureTools('assignment-tools');
+  registerPlacedFeatureTools('after-assignment-tools');
+  registerPlacedFeatureTools('speaker-policy');
+  registerPlacedFeatureTools('bridge');
 
-  registerTool(createChannelReadTool(currentRun));
-  registerInboxTools(currentRun, registerTool, () => adapter.engineChannels.get(run.sessionId));
-  registerChannelFileTools(currentRun, agentCtx, registerTool);
+  registerPlacedFeatureTools('before-inbox-tools');
+  registerPlacedFeatureTools('inbox-tools');
+  registerPlacedFeatureTools('after-inbox-tools');
   registerTool(
     defineTool({
       name: 'call_frame',
@@ -390,77 +284,10 @@ export function orchestratorTools(
       },
     }),
   );
-  registerTool(createBotContactsTool(currentRun));
-  registerTool(createGroupCreateTool(currentRun));
-  registerTool(
-    defineTool({
-      name: 'bot_create',
-      description:
-        'Create a new PersonaBot when the Human asks for one. Fill fields from the conversation; only display_name is required. Requires Human tool approval unless a saved rule or full access allows it. The new Bot is an independent peer with no Model Plan, grants, accesses or secrets copied from you. Report only from this result; on success it returns bot_id, display_name, dm_channel_id, memory_dir and model (host-default means it answers on the Host default model until a Model Plan is set; it can reply now).',
-      parameters: {
-        display_name: {
-          type: 'string',
-          required: true,
-          description: 'Display name, 1 to 60 characters. Names need not be unique.',
-        },
-        description: { type: 'string', description: 'Bot Bio, at most 160 characters.' },
-        tags: {
-          type: 'array',
-          items: { type: 'string' },
-          description: 'Bot Tags, at most 8 of at most 32 characters each.',
-        },
-        avatar_path: {
-          type: 'string',
-          description:
-            'Absolute path to a PNG, JPEG or WebP file (at most 128 KiB) in your Memory Repository or a Workspace Grant. Omit for the default Avatar.',
-        },
-        soul: {
-          type: 'string',
-          description: "The new Bot's SOUL.md: character, voice and standing instructions.",
-        },
-        core_memory: {
-          type: 'string',
-          description: "The new Bot's MEMORY.md (Core Memory). Omit for the usual template.",
-        },
-        memory_location: {
-          type: 'string',
-          description:
-            'Existing absolute folder; a new folder named after the Bot ID is created inside it as the Memory Repository. Omit for the default location.',
-        },
-      },
-      output: {
-        schema: { type: 'string' },
-        render: (_args, value) => [{ type: 'text', text: value }],
-      },
-      execute: async (args) => {
-        const active = adapter.runs.get(run.sessionId);
-        if (active?.role !== 'orchestrator' || active.run.channels.createBot === undefined)
-          throw new Error('bot_create: Orchestrator run is unavailable');
-        if (active.run.tobCli)
-          throw new Error('bot_create: Tob must use the scoped deepseekbot CLI');
-        const created = active.run.channels.createBot({
-          displayName: args.display_name,
-          ...(args.description === undefined ? {} : { description: args.description }),
-          ...(args.tags === undefined ? {} : { tags: args.tags }),
-          ...(args.avatar_path === undefined ? {} : { avatarPath: args.avatar_path }),
-          ...(args.soul === undefined ? {} : { soul: args.soul }),
-          ...(args.core_memory === undefined ? {} : { coreMemory: args.core_memory }),
-          ...(args.memory_location === undefined ? {} : { memoryLocation: args.memory_location }),
-        });
-        return JSON.stringify({
-          bot_id: created.botId,
-          display_name: created.displayName,
-          dm_channel_id: created.dmChannelId,
-          memory_dir: created.memoryDir,
-          model: created.model,
-        });
-      },
-    }),
-  );
-  registerGroupChannelTools(currentRun, registerTool);
-  registerSourceAttentionTools(currentRun, registerTool);
-  registerScheduleTools(currentRun, registerTool);
-  registerTool(createGroupLeaveTool(currentRun));
+  registerPlacedFeatureTools('before-source-attention-tools');
+  registerPlacedFeatureTools('source-attention-tools');
+  registerPlacedFeatureTools('after-channel-tools');
+  registerPlacedFeatureTools('after-schedule-tools');
 }
 
 export function directTools(adapter: DirectToolsContext): DirectBotToolSpec[] {
@@ -475,11 +302,22 @@ export function directTools(adapter: DirectToolsContext): DirectBotToolSpec[] {
     ...directToolDefinitions(adapter, CATALOG_RUN),
     ...(adapter.subagentTools?.(CATALOG_RUN.bot.slug) ?? []),
     ...privateTools.values(),
-  ].map((tool) => ({
-    name: tool.name,
-    description: tool.description,
-    inputSchema: tool.parameters,
-  }));
+  ]
+    .map<DirectBotToolSpec>((tool) => ({
+      name: tool.name,
+      description: tool.description,
+      inputSchema: tool.parameters,
+    }))
+    .concat(adapter.featureContributions.flatMap((feature) => feature.directTools ?? []));
+}
+
+export function isNativeDirectTool(
+  adapter: Pick<DirectToolsContext, 'featureContributions'>,
+  name: string,
+): boolean {
+  return adapter.featureContributions.some((feature) =>
+    feature.directTools?.some((tool) => tool.name === name),
+  );
 }
 
 export async function runDirectTool(
@@ -498,7 +336,7 @@ export async function runDirectTool(
     (adapter.subagentTools !== undefined && isBotSubagentModelTool(name))
       ? name
       : directToolDefinitions(adapter, run).find((entry) => entry.name === name);
-  if (tool === undefined)
+  if (tool === undefined && !isNativeDirectTool(adapter, name))
     throw new DirectBotToolError('tool-not-direct', `${name} cannot run outside a Bot turn`);
   if (adapter.runs.has(run.sessionId)) throw new Error('Direct run session is already active');
   adapter.runs.set(run.sessionId, { role: 'orchestrator', run, direct: true });
@@ -538,6 +376,7 @@ export async function runDirectTool(
         );
       value = result.value;
     } else if (
+      tool === undefined ||
       hasIrreversibleExternalEffect(toolEffects(name, args)) ||
       toolEffects(name, args)?.authority === 'management'
     ) {
@@ -547,6 +386,11 @@ export async function runDirectTool(
         signal,
       );
       signal.throwIfAborted();
+      if (tool === undefined && handle.agent.ctx.tools.get(name, handle.agent) === undefined)
+        throw new DirectBotToolError(
+          'tool-not-direct',
+          'This tool is unavailable to the Bot. Check its current grants.',
+        );
       const result = await executeNativeTool(handle.agent.ctx, {
         callId: ToolCallId(run.sessionId),
         name,

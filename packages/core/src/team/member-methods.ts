@@ -1,3 +1,35 @@
+export const MEMBER_SELF_ENDING_METHODS: ReadonlySet<string> = new Set([
+  'teamModeSet',
+  'memberDeviceRevoke',
+  'ownerTransfer',
+]);
+
+export const MEMBER_AUTHORITY_CHANGE_METHODS: ReadonlySet<string> = new Set([
+  ...MEMBER_SELF_ENDING_METHODS,
+  'roleUpdate',
+  'roleDelete',
+  'roleBotScopeSet',
+  'memberRolesSet',
+  'memberDeactivate',
+  'memberReactivate',
+  'memberTransfer',
+  'memberPurgeConfirm',
+  'memberPasswordChange',
+  'managementGrantSet',
+  'botVisibilitySet',
+  'channelPublicSet',
+  'channelVisibilitySet',
+  'channelPolicySet',
+  'channelAdminsSet',
+  'deletionConfirm',
+  'deletionRetry',
+  'toolApprovalDecide',
+  'privateInputSubmit',
+  'privateInputCancel',
+  'userQuestionAnswer',
+  'grantRequestApprove',
+]);
+
 export const MEMBER_BOT_IMPORT_METHODS = [
   'createFromGit',
   'botImportPreview',
@@ -11,6 +43,17 @@ export const MEMBER_BOT_IMPORT_METHODS = [
   'marketplaceInstall',
 ] as const;
 
+export const BOT_RUNTIME_SETTINGS_METHODS: ReadonlySet<string> = new Set([
+  'botModes',
+  'botOverrides',
+  'botModeDefaultSet',
+  'botModeTemplateSave',
+  'botModeTemplateDelete',
+  'idleCompaction',
+  'idleCompactionSet',
+  'compactionThresholdSet',
+]);
+
 export const MODEL_CONFIGURATION_METHODS: ReadonlySet<string> = new Set([
   'onboardingModel',
   'modelGroupCreate',
@@ -20,9 +63,20 @@ export const MODEL_CONFIGURATION_METHODS: ReadonlySet<string> = new Set([
   'modelPresetUpdate',
   'modelPresetSubSet',
   'modelPresetDelete',
+  ...BOT_RUNTIME_SETTINGS_METHODS,
+]);
+
+export const TEAM_SETTINGS_METHODS: ReadonlySet<string> = new Set([
+  'messagingDefaults',
+  'messagingDefaultsSet',
 ]);
 
 export const MEMBER_GLOBAL_METHODS = [
+  'messagingApps',
+  'externalContacts',
+  'externalContactBlock',
+  'managementGrants',
+  'managementGrantSet',
   'marketplaceAvatarList',
   'marketplaceAvatarTags',
   'marketplaceAvatarDetail',
@@ -30,13 +84,28 @@ export const MEMBER_GLOBAL_METHODS = [
   'marketplaceChallenge',
   'marketplaceAvatarApplyCandidates',
   'marketplaceAvatarApply',
+  'marketplaceSkillList',
+  'marketplaceSkillDiff',
+  'marketplaceSkillDetail',
+  'marketplaceSkillSections',
+  'marketplaceSkillReport',
+  'marketplaceSkillAddCandidates',
+  'marketplaceSkillReview',
+  'marketplaceSkillAdd',
+  'marketplaceSkillAdded',
   ...MODEL_CONFIGURATION_METHODS,
+  ...TEAM_SETTINGS_METHODS,
+  'botAccessDirectory',
+  'channelWorkbenchDirectory',
+  'botAccessRoles',
+  'botInternalMembers',
   'botVisibility',
   'botVisibilitySet',
   'botSwitches',
   'reachableBots',
   'botProactiveOptOut',
   'roleConflicts',
+  'memberPermissions',
   'speakerPolicy',
   'botTools',
   'privateObjects',
@@ -73,6 +142,9 @@ export const MEMBER_GLOBAL_METHODS = [
   'overviewUsage',
   'permissionCatalog',
   'roles',
+  'roleBotScope',
+  'roleChannels',
+  'roleBotScopeSet',
   'roleCreate',
   'roleUpdate',
   'roleDelete',
@@ -83,6 +155,7 @@ export const MEMBER_GLOBAL_METHODS = [
   'memberDeviceRevoke',
   'ownerTransfer',
   'teamModeSet',
+  'teamMemberSettingsSet',
   'teamInsecureHttpSet',
   'teamOwnerPasswordSet',
   'channelPublicSet',
@@ -110,6 +183,7 @@ export const MEMBER_GLOBAL_METHODS = [
   'messageSearch',
   'channels',
   'channelListChanges',
+  'channelAccessState',
   'channelUnreadCounts',
   'list',
   'rosterGet',
@@ -173,6 +247,7 @@ export const MEMBER_APPROVAL_METHODS = [
 export const MEMBER_CHANNEL_METHODS = [
   'grantRequestApprove',
   'channelRoleDirectory',
+  'channelBotSettings',
   'channelRename',
   'channelHumanNameSet',
   'channelGroupAvatarSet',
@@ -284,6 +359,7 @@ export const MEMBER_BOT_METHODS = [
   'botSourcePolicySet',
   'botSourcePolicyReset',
   'modelPlanInherit',
+  'modelPlanReset',
   'botStop',
   'botAttention',
   'botNewSession',

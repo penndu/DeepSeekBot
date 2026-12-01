@@ -1,100 +1,35 @@
-import { toRemoteError } from './rpc-result.js';
+import { toRemoteError } from '../kernel/rpc-result.js';
 import { markRemoteMethods, markRemoteStreams } from './remote-descriptors.js';
-import { TeamError, type TeamService } from '../team/service.js';
+import { TeamError } from '../team-policy/error.js';
+import { type TeamService } from '../team/service.js';
 import { type HumanContext } from '../humans/context.js';
 import type { AllBotPreview } from '../channels/all-bot-mention.js';
-import type { Context } from '@deepseek-ai/cordis';
-import { RemoteError, TypertRemoteService } from '@deepseek-ai/dsh-typert-protocol';
+import { Service, type Context } from '@deepseek-ai/cordis';
+import { RemoteError, type TypertGatewayBinding } from '@deepseek-ai/dsh-typert-protocol';
 import type { PrivateInputs } from '../credentials/private-inputs.js';
 import type { BridgeMethods } from './methods.js';
-import { teamServiceRpc } from '../features/team/rpc.js';
 import {
-  personabotsRpcMethods,
-  personaBotLifecycleRpc,
-  personaBotManagementRpc,
-  personaBotDeletionRpc,
-  rosterSettingsRpc,
-} from '../features/personabots/rpc.js';
-import {
-  activityRpcMethods,
-  attentionRpc,
-  humanAttentionDismissalRpc,
-} from '../features/activity/rpc.js';
-import {
-  channelsRpcMethods,
-  channelChangeRpc,
-  channelManagementRpc,
-  channelDeletionRpc,
-  channelHistoryRpc,
-  channelSendRpc,
-} from '../features/channels/rpc.js';
-import { sessionBotRpc } from '../features/sessions/session-bot-rpc.js';
-import { channelFilesRpcMethods } from '../features/channel-files/rpc.js';
-import { appearanceRpcMethods, botModeRpc } from '../features/appearance/rpc.js';
-import {
-  privateInputRpc,
-  externalApprovalRpc,
-  approvalTemplateReadRpc,
-  approvalTemplateWriteRpc,
-  approvalReviewerRpc,
-  toolApprovalRpc,
-} from '../features/approvals/rpc.js';
-import {
-  messagingRpcMethods,
-  channelMessagingRpc,
-  messagingPolicyRpc,
-  messagingConnectionRpc,
-} from '../features/messaging/rpc.js';
-import { cloudServiceRpc } from '../features/cloud/rpc.js';
-import { tobRpcMethods, directBotToolRpc } from '../features/tob/rpc.js';
-import {
-  acknowledgementRpc,
-  humanIdentityRpc,
-  humanDisplayNameRpc,
-} from '../features/humans/rpc.js';
-import { diagnosticsRpcMethods, hostDiagnosticsRpc } from '../features/diagnostics/rpc.js';
-import { modelsRpcMethods, modelConfigurationRpc } from '../features/models/rpc.js';
-import {
-  sessionsRpcMethods,
-  botSessionRpc,
-  sessionControlRpc,
-  compactionSettingsRpc,
-  sessionDetailsRpc,
-  sessionListRpc,
-  sessionOwnerRpc,
-} from '../features/sessions/rpc.js';
-import { promptInspectionRpc, promptPresetRpc } from '../features/prompts/rpc.js';
-import { zipImportRpc, marketplaceServiceRpc } from '../features/marketplace/rpc.js';
-import { dataResetRpc, profileStorageRpc } from '../features/profile-storage/rpc.js';
-import { computerServiceRpc } from '../features/computer/rpc.js';
-import { browserServiceRpc } from '../features/browser/rpc.js';
-import { voiceProviderRpc, voiceSettingsRpc } from '../features/voice/rpc.js';
-import { avatarRpc } from '../features/avatars/rpc.js';
-import { skillRpc } from '../features/skills/rpc.js';
-import { genuiServiceRpc } from '../features/genui/rpc.js';
-import {
-  assignmentsRpcMethods,
-  assignmentRpc,
-  assignmentAccessRpc,
-} from '../features/assignments/rpc.js';
-import { workspacesRpcMethods, workspaceGrantRpc } from '../features/workspaces/rpc.js';
-import { memoryRpcMethods, memoryServiceRpc } from '../features/memory/rpc.js';
-import { usageRpcMethods, overviewUsageRpc } from '../features/usage/rpc.js';
-import { releaseRpc } from '../features/release/rpc.js';
-import { takeoverRpc } from '../features/takeover/rpc.js';
-import { schedulesServiceRpc } from '../features/schedules/rpc.js';
+  featureContributions,
+  mergeFeatureMethods,
+  type ContributionTable,
+  type RegisteredFeatures,
+} from '../feature-contributions.js';
 import { resolveInvocationHuman } from './invocation-human.js';
+import { isAuthenticatedOwner } from './owner-compat.js';
 import type { BridgeLive } from './rpc-types.js';
 export { resolveInvocationHuman } from './invocation-human.js';
 export type { BridgeLive } from './rpc-types.js';
 
 export const BRIDGE_NAMESPACE = 'botharness';
 export const BRIDGE_SERVICE_KEY = 'botharnessBridge';
+const CORDIS_ROOT = Symbol.for('cordis.root');
 
 declare module '@deepseek-ai/dsh-typert-protocol/types' {
   interface RemoteErrorDetailsMap {
     'all-bot-preview-changed': { preview: AllBotPreview };
     'invalid-input': Record<string, never>;
+    'connector-not-configured': Record<string, never>;
+    'connector-unavailable': Record<string, never>;
     'session-input-not-pending': Record<string, never>;
     'invalid-slug': Record<string, never>;
     duplicate: Record<string, never>;
@@ -110,12 +45,21 @@ declare module '@deepseek-ai/dsh-typert-protocol/types' {
   }
 }
 
-export { SECRET_ROUTE_METHODS, secretRouteRefusal } from './secret-route.js';
+export { SECRET_ROUTE_METHODS, secretRouteRefusal } from '../devices/secret-route.js';
 
 export type InvocationBridgeMethods = (human: HumanContext) => BridgeMethods;
 
-export class BotharnessBridgeService extends TypertRemoteService {
+export class BotharnessBridgeService extends Service {
+  readonly typertRemote: TypertGatewayBinding<this> = Object.freeze({
+    service: this,
+    serviceKey: BRIDGE_SERVICE_KEY,
+    namespace: BRIDGE_NAMESPACE,
+  });
   private readonly invocationMethods: InvocationBridgeMethods;
+
+  private isAuthenticatedOwner(): boolean {
+    return isAuthenticatedOwner(this.ctx.invocation?.peer, this.ctx.get('connection'));
+  }
 
   private invocationHuman(): HumanContext {
     const human = resolveInvocationHuman(
@@ -153,568 +97,48 @@ export class BotharnessBridgeService extends TypertRemoteService {
     private readonly live?: BridgeLive,
     private readonly team?: TeamService,
   ) {
-    super(ctx, BRIDGE_SERVICE_KEY, { namespace: BRIDGE_NAMESPACE });
+    super(ctx, BRIDGE_SERVICE_KEY);
+    const root = (ctx as Context & { [CORDIS_ROOT]?: Context })[CORDIS_ROOT] ?? ctx.root;
+    if (!Object.hasOwn(root.reflect.props, 'invocation')) {
+      root.accessor('invocation', { get: () => undefined });
+    }
     this.invocationMethods = methods;
   }
 }
 
-const rpcMethods = {
-  ...teamServiceRpc,
-  followRoster: personabotsRpcMethods.followRoster,
-  followActivity: activityRpcMethods.followActivity,
-  channelJournalPage: channelsRpcMethods.channelJournalPage,
-  channelFilesPage: channelFilesRpcMethods.channelFilesPage,
-  ...channelChangeRpc,
-  followCompanion: appearanceRpcMethods.followCompanion,
-  ...privateInputRpc,
-  ...channelMessagingRpc,
-  ...externalApprovalRpc,
-  ...messagingPolicyRpc,
-  ...cloudServiceRpc,
-  ...messagingConnectionRpc,
-  tobHome: tobRpcMethods.tobHome,
-  onboarding: personabotsRpcMethods.onboarding,
-  ...acknowledgementRpc,
-  onboardingModel: personabotsRpcMethods.onboardingModel,
-  telemetryEvent: diagnosticsRpcMethods.telemetryEvent,
-  modelPlanInherit: modelsRpcMethods.modelPlanInherit,
-  channelRetry: channelsRpcMethods.channelRetry,
-  ...botSessionRpc,
-  ...promptInspectionRpc,
-  ...sessionControlRpc,
-  ...modelConfigurationRpc,
-  list: personabotsRpcMethods.list,
-  activitySnapshot: activityRpcMethods.activitySnapshot,
-  ...personaBotLifecycleRpc,
-  ...zipImportRpc,
-  ...personaBotManagementRpc,
-  ...sessionBotRpc,
-  ...dataResetRpc,
-  ...personaBotDeletionRpc,
-  ...computerServiceRpc,
-  ...browserServiceRpc,
-  ...approvalTemplateReadRpc,
-  ...promptPresetRpc,
-  ...approvalTemplateWriteRpc,
-  ...voiceProviderRpc,
-  ...botModeRpc,
-  ...voiceSettingsRpc,
-  ...approvalReviewerRpc,
-  ...compactionSettingsRpc,
-  standingLimitsSet: personabotsRpcMethods.standingLimitsSet,
-  ...avatarRpc,
-  ...channelManagementRpc,
-  ping: diagnosticsRpcMethods.ping,
-  ...humanIdentityRpc,
-  composerValidate: channelsRpcMethods.composerValidate,
-  ...humanDisplayNameRpc,
-  ...channelDeletionRpc,
-  ...profileStorageRpc,
-  ...channelHistoryRpc,
-  ...skillRpc,
-  channelAllBotPreview: channelsRpcMethods.channelAllBotPreview,
-  tobCli: tobRpcMethods.tobCli,
-  ...channelSendRpc,
-  ...genuiServiceRpc,
-  ...attentionRpc,
-  humanAssignmentContext: assignmentsRpcMethods.humanAssignmentContext,
-  ...humanAttentionDismissalRpc,
-  ...assignmentRpc,
-  ...sessionDetailsRpc,
-  workspaceOptions: workspacesRpcMethods.workspaceOptions,
-  channelMediaTarget: messagingRpcMethods.channelMediaTarget,
-  messageAttachmentTarget: channelFilesRpcMethods.messageAttachmentTarget,
-  ...workspaceGrantRpc,
-  ...assignmentAccessRpc,
-  ...toolApprovalRpc,
-  ...sessionListRpc,
-  ...directBotToolRpc,
-  sessionArchiveSet: sessionsRpcMethods.sessionArchiveSet,
-  memoryMove: memoryRpcMethods.memoryMove,
-  ...sessionOwnerRpc,
-  ...memoryServiceRpc,
-  ...overviewUsageRpc,
-  profileActivity: activityRpcMethods.profileActivity,
-  profileSessionUsage: usageRpcMethods.profileSessionUsage,
-  groupProfileActivity: activityRpcMethods.groupProfileActivity,
-  ...rosterSettingsRpc,
-  developerModeSet: diagnosticsRpcMethods.developerModeSet,
-  ...marketplaceServiceRpc,
-  ...releaseRpc,
-  ...hostDiagnosticsRpc,
-  ...takeoverRpc,
-  ...schedulesServiceRpc,
-};
+function contributedRpcMethods(features: RegisteredFeatures): ContributionTable<'rpc'> {
+  return mergeFeatureMethods<object>(
+    features.flatMap((feature) =>
+      'rpc' in feature && feature.rpc !== undefined ? [feature.rpc] : [],
+    ),
+  ) as ContributionTable<'rpc'>;
+}
 
-type PublicRpcMethods = Omit<typeof rpcMethods, 'requireApproval' | 'requirePrivateOwner'>;
+function contributedRpcStreams(features: RegisteredFeatures): ContributionTable<'streams'> {
+  return mergeFeatureMethods<object>(
+    features.flatMap((feature) =>
+      'streams' in feature && feature.streams !== undefined ? [feature.streams] : [],
+    ),
+  ) as ContributionTable<'streams'>;
+}
+
+type PublicRpcMethods = ReturnType<typeof contributedRpcMethods> &
+  ReturnType<typeof contributedRpcStreams>;
 
 export interface BotharnessBridgeService extends PublicRpcMethods {}
 
-for (const [name, method] of Object.entries(rpcMethods)) {
-  Object.defineProperty(BotharnessBridgeService.prototype, name, {
-    configurable: true,
-    writable: true,
-    value: method,
-  });
+function installRemoteMethods(prototype: object, features: RegisteredFeatures): void {
+  const contributions = contributedRpcMethods(features);
+  const streams = contributedRpcStreams(features);
+  const methods = mergeFeatureMethods([contributions, streams]);
+  for (const [name, method] of Object.entries(methods)) {
+    Object.defineProperty(prototype, name, { configurable: true, writable: true, value: method });
+  }
+  markRemoteMethods(prototype, Object.keys(contributions));
+  markRemoteStreams(prototype, Object.keys(streams));
 }
 
-markRemoteMethods(BotharnessBridgeService.prototype, [
-  'botVisibility',
-  'botVisibilitySet',
-  'botSwitches',
-  'reachableBots',
-  'botProactiveOptOut',
-  'roleConflicts',
-  'speakerPolicy',
-  'privateObjects',
-  'privateContentOpen',
-  'privateContentPage',
-  'auditLog',
-  'auditVerify',
-  'spaces',
-  'spaceAudienceDirectory',
-  'spaceCreate',
-  'spaceUpdate',
-  'spaceDelete',
-  'teamMode',
-  'modelsAllowed',
-  'usageByMember',
-  'teamModeSet',
-  'ownerPasswordSignIn',
-  'ownerPasswordSignInSet',
-  'teamOwnerPasswordSet',
-  'teamInsecureHttpSet',
-  'members',
-  'memberCreate',
-  'permissionCatalog',
-  'roles',
-  'roleCreate',
-  'roleUpdate',
-  'roleDelete',
-  'memberRolesSet',
-  'memberDevices',
-  'memberDeviceRevoke',
-  'ownerTransfer',
-  'memberPasswordChange',
-  'memberPasswordReset',
-  'memberInvitation',
-  'memberPairingOffer',
-  'channelRoleDirectory',
-  'channelVisibilitySet',
-  'channelAdminsSet',
-  'channelPolicySet',
-  'channelHumanAdd',
-  'channelMemberCandidates',
-  'channelDescriptionSet',
-  'teamDirectory',
-  'humanDm',
-  'humanDmByUsername',
-  'memberDeactivate',
-  'memberReactivate',
-  'memberTransferPreview',
-  'memberTransfer',
-  'memberPurgePreview',
-  'memberPurgeConfirm',
-  'channelPublicSet',
-  'privateInputStatus',
-  'privateInputSubmit',
-  'privateInputCancel',
-  'privateAccountStatus',
-  'privateInputReplace',
-  'privateAccountRevoke',
-  'privateAccounts',
-  'privateMcpServerRemove',
-  'privateMcpServerEnable',
-  'messagingDefaults',
-  'messagingDefaultsSet',
-  'channelBridges',
-  'channelBridge',
-  'channelIngests',
-  'channelIngest',
-  'messagingChannelTarget',
-  'messagingReceive',
-  'messagingGroupPolicy',
-  'messagingThreadPolicy',
-  'messagingSource',
-  'messagingIdentity',
-  'approvalRoute',
-  'approvalTest',
-  'approvalRetry',
-  'questionRetry',
-  'failureAlertsSet',
-  'failureAlertsTest',
-  'failureAlertsRetry',
-  'pairingReview',
-  'senderAccess',
-  'cloudConnections',
-  'cloudWork',
-  'messagingApps',
-  'messagingSnapshot',
-  'messagingTargets',
-  'messagingReachable',
-  'messagingPostConversation',
-  'messagingPostRequest',
-  'messagingPostLimit',
-  'messagingGroupInteractions',
-  'messagingAuthorize',
-  'messagingRevoke',
-  'messagingConversation',
-  'messagingSend',
-  'tobHome',
-  'onboarding',
-  'acknowledgements',
-  'acknowledge',
-  'onboardingModel',
-  'telemetryEvent',
-  'modelPlanInherit',
-  'channelRetry',
-  'botNewSession',
-  'botCompact',
-  'botContext',
-  'botSystemPrompt',
-  'botTurnInput',
-  'channelBotStop',
-  'sessionStop',
-  'sessionMessageSend',
-  'botStop',
-  'modelCatalog',
-  'modelProviders',
-  'modelProviderAdd',
-  'modelProviderEdit',
-  'modelProviderRemove',
-  'engineAccounts',
-  'engineAccountQuotaRefresh',
-  'engineSelection',
-  'engineAccountAdd',
-  'engineAccountRename',
-  'engineAccountRemove',
-  'engineAccountLogin',
-  'engineAccountLoginCancel',
-  'engineAccountLoginStatus',
-  'engineAccountSubmitCode',
-  'modelFavoriteSet',
-  'modelPresets',
-  'modelPresetCreate',
-  'modelPresetUpdate',
-  'modelPresetSub',
-  'modelPresetSubSet',
-  'modelPresetDelete',
-  'modelPresetApply',
-  'modelGroups',
-  'modelGroup',
-  'modelGroupCreate',
-  'modelGroupUpdate',
-  'modelGroupDelete',
-  'modelPlan',
-  'modelPlanSub',
-  'modelPlanSubSet',
-  'modelPlanCustomize',
-  'modelPlanAssignmentsSet',
-  'modelPlanSet',
-  'list',
-  'activitySnapshot',
-  'get',
-  'create',
-  'createLookup',
-  'zipUploadBegin',
-  'zipUploadChunk',
-  'zipUploadPreview',
-  'zipImportLookup',
-  'zipImport',
-  'botImportPreview',
-  'botImportLookup',
-  'createFromGit',
-  'createFromSessions',
-  'externalSessions',
-  'update',
-  'dataResetPreview',
-  'dataResetConfirm',
-  'deletionPreview',
-  'deletionConfirm',
-  'deletionRetry',
-  'deletionMemoryFolder',
-  'pause',
-  'resume',
-  'channels',
-  'ping',
-  'humanIdentity',
-  'composerIdentity',
-  'composerValidate',
-  'humanNameSet',
-  'humanAvatarSet',
-  'humanAvatars',
-  'humanProfileSetupFinish',
-  'channelHumanNameSet',
-  'channelDm',
-  'channelGet',
-  'channelCreate',
-  'channelRename',
-  'channelGroupAvatarSet',
-  'channelGroupInvite',
-  'channelGroupMemberPicker',
-  'channelGroupMembersAdd',
-  'channelGroupInviteCancel',
-  'channelGroupMemberRemove',
-  'channelGroupJoinDecide',
-  'channelGroupSendReview',
-  'channelGroupWakeSet',
-  'channelGroupWakePolicies',
-  'channelGroupDelete',
-  'channelHistory',
-  'channelHistorySources',
-  'channelPurgePreview',
-  'channelPurgeConfirm',
-  'storageUsage',
-  'storageCleanupPreview',
-  'storageCleanupConfirm',
-  'storageMessagesCleanupPreview',
-  'storageMessagesCleanupConfirm',
-  'channelMessages',
-  'channelTimeline',
-  'channelReadPosition',
-  'channelMarkRead',
-  'channelMarkAllRead',
-  'channelReact',
-  'channelSearch',
-  'messageSearch',
-  'channelUnreadCounts',
-  'channelAllBotPreview',
-  'tobCli',
-  'channelSkillCatalog',
-  'sessionSkillCatalog',
-  'botSkills',
-  'skillShow',
-  'botSkillRemove',
-  'channelSend',
-  'channelSendStatus',
-  'channelGenuiView',
-  'channelGenuiViewSave',
-  'botAttention',
-  'botSourcePolicies',
-  'botSourcePolicySet',
-  'botSourcePolicyReset',
-  'activityOverview',
-  'channelActivityToday',
-  'humanAttention',
-  'humanAssignmentContext',
-  'humanAttentionStatus',
-  'humanAttentionIgnore',
-  'humanAttentionDismiss',
-  'humanAttentionRestore',
-  'humanAttentionDismissAll',
-  'humanAttentionSnooze',
-  'assignments',
-  'channelAssignments',
-  'assignment',
-  'assignmentTimeline',
-  'sessionSubagents',
-  'sessionProgress',
-  'sessionList',
-  'sessionListChanges',
-  'sessionCreate',
-  'sessionAnswerApproval',
-  'sessionAnswerQuestion',
-  'sessionNativeStop',
-  'sessionNativeArchive',
-  'sessionTranscript',
-  'sessionModel',
-  'sessionLive',
-  'sessionToolDetail',
-  'workspaceOptions',
-  'messageAttachmentTarget',
-  'channelMediaTarget',
-  'workspaceFileTarget',
-  'folderBrowse',
-  'folderCreate',
-  'grants',
-  'grantCreate',
-  'grantRevoke',
-  'grantWriteSet',
-  'grantRequestApprove',
-  'assignmentAccessGet',
-  'assignmentAccessSet',
-  'toolApprovalRules',
-  'toolApprovalRuleRevoke',
-  'toolApprovalHistory',
-  'toolApprovalStatus',
-  'toolApprovalDecide',
-  'toolAutoRejectionOverride',
-  'userQuestionStatus',
-  'userQuestionAnswer',
-  'sessions',
-  'botToolTrace',
-  'botTools',
-  'botToolRun',
-  'sessionArchiveSet',
-  'memoryMove',
-  'sessionOwner',
-  'botSessionIds',
-  'memoryFileTarget',
-  'memoryImage',
-  'memorySnapshot',
-  'memoryFile',
-  'memoryHistory',
-  'memoryDiff',
-  'memoryGitGraph',
-  'memoryGitCommitDiff',
-  'memoryWorkingChanges',
-  'memoryWorkingDiff',
-  'memoryRecoveryHistory',
-  'memoryRestore',
-  'memorySave',
-  'memoryRestoreCommit',
-  'memoryNameVersion',
-  'memoryRemoveVersionName',
-  'memoryVersions',
-  'memoryRepair',
-  'profileActivity',
-  'profileSessionUsage',
-  'overviewMemory',
-  'overviewUsage',
-  'profileUsage',
-  'groupProfileActivity',
-  'rosterGet',
-  'sectionCreate',
-  'sectionRename',
-  'sectionRemove',
-  'channelAssign',
-  'sectionReorder',
-  'topReorder',
-  'pinsSet',
-  'hiddenSet',
-  'channelMuteSet',
-  'rosterBatch',
-  'developerModeSet',
-  'computerAccessSet',
-  'browserAccessSet',
-  'browserProfileSet',
-  'approvalTemplates',
-  'promptParts',
-  'promptPresets',
-  'promptPresetCreate',
-  'promptPresetUpdate',
-  'promptPresetDelete',
-  'promptGlobalSet',
-  'botPrompt',
-  'botPromptSet',
-  'approvalTemplateCreate',
-  'approvalTemplateUpdate',
-  'approvalTemplateDeletePreview',
-  'approvalTemplateDelete',
-  'approvalTemplateGlobalSet',
-  'botApprovalTemplateSet',
-  'approvalReviewerModel',
-  'approvalReviewerModelSet',
-  'voiceProviders',
-  'voiceCatalog',
-  'voiceCatalogImport',
-  'voiceProviderAdd',
-  'voiceProviderTemplate',
-  'voiceTemplateValidate',
-  'voiceProviderTemplateSet',
-  'voiceProviderRemove',
-  'voiceProviderTest',
-  'voiceSynthesize',
-  'botVoiceSet',
-  'voiceTranscribe',
-  'botAsrSet',
-  'voiceDefaultSet',
-  'botModes',
-  'botModeDefaultSet',
-  'botModeSet',
-  'botModeTemplateSave',
-  'botModeTemplateDelete',
-  'botModeTemplateSet',
-  'voiceSpeechThresholdSet',
-  'voiceDictation',
-  'idleCompaction',
-  'idleCompactionSet',
-  'idleCompactionCacheLifetimeSet',
-  'compactionThresholdSet',
-  'standingLimitsSet',
-  'botAvatarSet',
-  'botAppearanceSet',
-  'botPrimaryColorSet',
-  'partLibraryList',
-  'partLibraryAdd',
-  'partLibraryExport',
-  'partLibraryImport',
-  'partLibraryImportImage',
-  'botBannerSet',
-  'marketplaceList',
-  'marketplaceSubmit',
-  'marketplaceTopics',
-  'marketplaceSections',
-  'marketplaceDigests',
-  'marketplaceDigest',
-  'marketplaceAvatarList',
-  'marketplaceAvatarTags',
-  'marketplaceAvatarDetail',
-  'marketplaceAvatarPublish',
-  'marketplaceAvatarSource',
-  'marketplaceAvatarMine',
-  'marketplaceAvatarEdit',
-  'marketplaceAvatarDelete',
-  'marketplaceAvatarApplyCandidates',
-  'marketplaceAvatarApply',
-  'marketplaceDetail',
-  'marketplaceFileView',
-  'marketplaceChallenge',
-  'marketplaceReport',
-  'marketplaceAvatarReport',
-  'marketplaceAccount',
-  'marketplaceAuthorSave',
-  'marketplaceAuthorAvatarSet',
-  'marketplaceUploadPlan',
-  'marketplaceUpload',
-  'marketplaceInstallReview',
-  'marketplaceMine',
-  'marketplaceDelete',
-  'shareDraftStart',
-  'shareDraftGet',
-  'shareDraftFile',
-  'shareDraftDecide',
-  'shareDraftFinish',
-  'shareDraftDiscard',
-  'shareDraftExport',
-  'marketplaceInstall',
-  'releaseInfo',
-  'releaseUpdate',
-  'releaseInstall',
-  'releaseRestart',
-  'pluginUpdates',
-  'pluginInstall',
-  'pluginRestart',
-  'updateRun',
-  'updateCancel',
-  'telemetryStatus',
-  'telemetrySet',
-  'gitStatus',
-  'gitInstall',
-  'scheduleList',
-  'takeoverList',
-  'takeoverStatus',
-  'takeoverRequest',
-  'takeoverComplete',
-  'takeoverCancel',
-  'scheduleCreate',
-  'scheduleUpdate',
-  'scheduleDelete',
-  'scheduleHistory',
-  'scheduleRunNow',
-  'schedulePreview',
-  'channelJournalPage',
-  'channelFilesPage',
-  'channelChanges',
-  'channelChangeCursor',
-  'channelListChanges',
-]);
-markRemoteStreams(BotharnessBridgeService.prototype, [
-  'followRoster',
-  'followActivity',
-  'followChannel',
-  'followCompanion',
-]);
+installRemoteMethods(BotharnessBridgeService.prototype, featureContributions);
 
 export function registerBridge(
   ctx: Context,
@@ -722,6 +146,11 @@ export function registerBridge(
   privateInputs?: PrivateInputs,
   live?: BridgeLive,
   team?: TeamService,
+  features: RegisteredFeatures = featureContributions,
 ): BotharnessBridgeService {
-  return new BotharnessBridgeService(ctx, methods, privateInputs, live, team);
+  if (features === featureContributions)
+    return new BotharnessBridgeService(ctx, methods, privateInputs, live, team);
+  class HostBridgeService extends BotharnessBridgeService {}
+  installRemoteMethods(HostBridgeService.prototype, features);
+  return new HostBridgeService(ctx, methods, privateInputs, live, team);
 }

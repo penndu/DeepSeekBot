@@ -1,8 +1,8 @@
-import { createBotSourcePolicyStore } from '../runtime/source-policy.js';
+import { createSqliteSourcePolicyResolver } from './sqlite-source-policy.js';
 import type { ChannelStore } from './store.js';
 import { DEFAULT_BOT_HOP_LIMIT } from './channel.js';
 import type { SqliteChannelAccess, SqliteChannelStoreOptions } from './sqlite-store.types.js';
-import { createChannelRecords } from './sqlite-store.records.js';
+import { archiveBotDmsIn, createChannelRecords } from './sqlite-store.records.js';
 import { createChannelAdmissions } from './sqlite-store.admissions.js';
 import { createChannelAttachments } from './sqlite-store.attachments.js';
 import { createChannelHumans } from './sqlite-store.humans.js';
@@ -216,13 +216,18 @@ const groupMembershipSql = {
 };
 
 const noticesSql = {
+  insertSystemSourceEvent: `
+              INSERT INTO source_events (
+                source_event_id, source_kind, channel_id, message_id, body, created_at, payload_json
+              ) VALUES (?, 'system-message', ?, ?, ?, ?, ?)
+            `,
   insertMemorySourceEvent: `
               INSERT INTO source_events (
                 source_event_id, source_kind, bot_slug, channel_id, message_id,
                 body, created_at, payload_json
               ) VALUES (?, 'self-record', ?, ?, ?, '', ?, ?)
             `,
-  insertMemoryPlacement: `
+  insertPlacement: `
               INSERT INTO channel_placements (channel_id, revision, source_event_id, message_id)
               VALUES (?, ?, ?, ?)
             `,
@@ -296,7 +301,7 @@ export function createSqliteChannelStore(options: SqliteChannelStoreOptions): Ch
   const humanAccess: SqliteChannelAccess = { current: undefined };
   const { database, rootDir } = options;
   const now = options.now ?? (() => new Date());
-  const sourcePolicy = options.sourcePolicy ?? createBotSourcePolicyStore(database, now);
+  const sourcePolicy = options.sourcePolicy ?? createSqliteSourcePolicyResolver(database, now);
   const isBotActive = options.isBotActive ?? (() => true);
   const botHopLimit = options.botHopLimit ?? (() => DEFAULT_BOT_HOP_LIMIT);
 
@@ -412,6 +417,8 @@ export function createSqliteChannelStore(options: SqliteChannelStoreOptions): Ch
   const notices = createChannelNotices({
     causeChannel: admissions.causeChannel,
     humanBotDm: records.humanBotDm,
+    ensureHumanDm: records.ensureHumanDm,
+    publishRecordChanged: records.publishRecordChanged,
     database,
     now,
     revisionOf: placements.revisionOf,
@@ -463,6 +470,7 @@ export function createSqliteChannelStore(options: SqliteChannelStoreOptions): Ch
   invitations.settleDecidedInvitations();
 
   return {
+    publishRecordChanged: records.publishRecordChanged,
     requireHumanPolicy(human, id, key) {
       humanAccess.current?.requirePolicy(human, id, key);
     },
@@ -494,12 +502,28 @@ export function createSqliteChannelStore(options: SqliteChannelStoreOptions): Ch
     decideGroupJoin: invitations.methods.decideGroupJoin,
     cancelGroupInvite: invitations.methods.cancelGroupInvite,
     removeBotFromGroups: groupMembership.removeBotFromGroups,
+    acceptBotDeletion(slug, commit) {
+      groupMembership.removeBotFromGroups(slug, (db, timestamp) => {
+        const archived = archiveBotDmsIn(db, slug, timestamp);
+        commit(db);
+        return archived;
+      });
+    },
+    archiveBotDms(slug) {
+      const archived = database.transaction(
+        (db) => archiveBotDmsIn(db, slug, now().toISOString()),
+        ['channel'],
+      );
+      if (archived) records.publishRecordChanged();
+    },
     cancelInvitationsForBot: invitations.methods.cancelInvitationsForBot,
     getGroupWakePolicy: groupMembership.getGroupWakePolicy,
     setGroupWakePolicy: groupMembership.setGroupWakePolicy,
     removeGroupMember: groupMembership.removeGroupMember,
+    removeGroupMemberIn: groupMembership.removeGroupMemberIn,
     appendMemoryCommits: notices.appendMemoryCommits,
     appendBotCreateAction: notices.appendBotCreateAction,
+    appendSystemNotices: notices.appendSystemNotices,
     deleteGroup: groupMembership.deleteGroup,
     setGroupAvatar: records.methods.setGroupAvatar,
     rename: records.methods.rename,

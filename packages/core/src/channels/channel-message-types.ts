@@ -1,3 +1,5 @@
+import type { ConnectorRuleName } from '@botharness/host-protocol/connector-rule';
+import type { PrivateAccessNoticeDetails } from '@botharness/host-protocol/private-access-notice';
 import type { SessionTurnModelSwitch, TurnTarget } from '@botharness/host-protocol/turn-target';
 import type { ApprovalCard } from '../team/approval-contract.js';
 import { isSkillWorkspaceId, type SkillOwner } from '../skills/entries.js';
@@ -11,6 +13,7 @@ import type {
   ChannelTurnStopRest,
   ChannelTurnStopTarget,
 } from './turn-stop.js';
+import type { ChannelManagementGrant } from '@botharness/host-protocol/management-grant';
 import type { ChannelModelSwitch } from './model-switch.js';
 import { isCallGridLayout, type CallGridLayout } from '../voice/keyframes.js';
 import type { ChannelVoiceCallRecord } from './voice-call-record.js';
@@ -18,7 +21,8 @@ import type { GenuiContent, GenuiMessageReply } from './genui.js';
 import type { ChannelAttachmentRef, ChannelClearedAttachment } from '../attachments/ref.js';
 import type { ToolApprovalDecision, ToolApprovalRequestCard } from '../workspaces/tool-approval.js';
 import type { ChannelQuestionRequest, ChannelQuestionResolution } from './user-questions.js';
-import type { PrivateInputCard, PrivateInputResolution } from '../credentials/contracts.js';
+import type { PrivateInputCard } from '@botharness/host-protocol/private-input';
+import type { PrivateInputResolution } from '../credentials/contracts.js';
 import type { TakeoverRequestCard, TakeoverResolution } from '../takeover/contracts.js';
 
 export type { ChannelMessageAuthor };
@@ -133,6 +137,7 @@ export interface ChannelToolAutoApproval {
   templateVersion?: string;
   outcome: 'allowed' | 'rejected' | 'ask-human';
   reason: string;
+  connector?: ConnectorRuleName[];
 }
 
 export interface ChannelToolAutoApprovalPause {
@@ -326,6 +331,9 @@ export interface ChannelMessage {
   memberDeparture?: ChannelMemberDeparture;
   turnStop?: ChannelTurnStop;
   modelSwitch?: ChannelModelSwitch;
+  managementGrant?: ChannelManagementGrant;
+  privateAccessNotice?: true;
+  privateAccessNoticeDetails?: PrivateAccessNoticeDetails;
   turnTargets?: TurnTarget[];
   turnModelSwitch?: SessionTurnModelSwitch;
   toolAutoApproval?: ChannelToolAutoApproval;

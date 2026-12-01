@@ -1,5 +1,6 @@
 import { useState } from 'react';
-import { FlatList, Pressable, View, type ViewInstance } from 'react-native';
+import { FlatList, View, type ViewInstance } from 'react-native';
+import { Pressable } from '../primitives/press';
 import type {
   MarketplaceEntry,
   MarketplaceSection,

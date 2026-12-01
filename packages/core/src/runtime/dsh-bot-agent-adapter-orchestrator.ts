@@ -1,5 +1,7 @@
 import { randomUUID } from 'node:crypto';
-import { TeamError } from '../team/error.js';
+import { resetSendStreak } from './send-streak.js';
+import { TeamError } from '../team-policy/error.js';
+import { NativeQuestionSessionMissing } from '../channels/user-questions.js';
 import {
   executeNativeTool,
   installNativeModelSelection,
@@ -7,11 +9,9 @@ import {
   selectNativeModel,
 } from './native-agent-compat.js';
 import type { AssignmentModeChoices } from '../features/assignments/loadout-parameter.js';
-import { replyReminderText } from '../features/messaging/prompt.js';
-import { GENUI_AUTHORING_SECTION } from '../features/genui/prompt.js';
-import { nativeScheduleToolRefusal } from '../features/schedules/tools.js';
+import { replyReminderText } from '../prompts/prompt-parts.js';
+import { agentFeatureContext } from './agent-feature-context.js';
 import { assertOrchestratorWorkingDirectory } from './orchestrator-working-directory.js';
-import { TOB_CLI_PROMPT } from '../tob/service.js';
 import type { Context } from '@deepseek-ai/cordis';
 import type {
   Agent,
@@ -32,7 +32,6 @@ import {
 import {
   type ModelFreeTobTurn,
   ROLE_PROMPT_ORDER,
-  EXTERNAL_IM_PROMPT,
   type ActiveRun,
   linkForgottenSessions,
   agentOptions,
@@ -44,7 +43,7 @@ import {
   untilAborted,
 } from './dsh-bot-agent-adapter-shared.js';
 import { runEngineTurn } from './dsh-bot-agent-adapter-engine.js';
-import { orchestratorTools, TOB_CLI_ONLY_TOOLS } from './dsh-bot-agent-adapter-tools.js';
+import { orchestratorTools } from './dsh-bot-agent-adapter-tools.js';
 import { orchestratorPromptSections } from './dsh-bot-agent-adapter-orchestrator-prompt.js';
 import type { DshBotAgentAdapterState } from './dsh-bot-agent-adapter-state.js';
 
@@ -123,10 +122,12 @@ type OrchestratorHandleContext = Pick<
   DshBotAgentAdapterState,
   | 'admitSession'
   | 'agents'
+  | 'assertOpen'
   | 'authorizeBorrow'
   | 'borrowedOrchestrators'
   | 'closed'
   | 'composePreset'
+  | 'configuredOrchestrators'
   | 'handles'
   | 'hasSession'
   | 'liveHandle'
@@ -621,8 +622,12 @@ export async function orchestratorHandle(
   adapter: OrchestratorHandleContext,
   run: OrchestratorAgentRun,
   signal?: AbortSignal,
+  resumedAgent?: Agent,
 ): Promise<AgentHandle> {
   signal?.throwIfAborted();
+  const id = SessionId(run.sessionId);
+  if (resumedAgent !== undefined && adapter.agents.get?.(id) !== resumedAgent)
+    throw new Error('The resumed Orchestrator Agent is no longer live');
   const existing = adapter.liveHandle(run.sessionId);
   if (existing !== undefined) return existing;
   const resolvedAgentOptions = orchestratorSelection(adapter, run);
@@ -637,15 +642,38 @@ export async function orchestratorHandle(
       botSlug: run.bot.slug,
       rootRole: 'orchestrator',
     });
-    if (!borrowed) {
-      await adapter.composePreset(agentCtx, agent, run);
+    if (!borrowed || resumedAgent !== undefined) {
+      await adapter.composePreset(agentCtx, agent, run, borrowed);
     }
     const disposeFiles = await adapter.onOrchestratorFileSetup?.(agentCtx, agent);
     if (borrowed && disposeFiles !== undefined) borrowedDisposers.push(disposeFiles);
     const disposeSelection = installNativeModelSelection(agentCtx, agent, selection);
     if (borrowed) borrowedDisposers.push(disposeSelection);
+    const holdsManagementGrant = () => {
+      const current = adapter.runs.get(run.sessionId);
+      return current?.role === 'orchestrator' && current.run.holdsManagementGrant?.() === true;
+    };
+    let managerPrompt = resumedAgent === undefined ? holdsManagementGrant() : undefined;
+    let managerPromptStale = false;
+    const managerPromptNow = () => {
+      if (
+        (managerPrompt === undefined || managerPromptStale) &&
+        adapter.runs.get(run.sessionId)?.role === 'orchestrator'
+      ) {
+        managerPrompt = holdsManagementGrant();
+        managerPromptStale = false;
+      }
+      return managerPrompt ?? false;
+    };
+    const disposeManagerPromptRefresh = agentCtx.on(
+      'session/event',
+      (session: { id: string }, event: { type: string }) => {
+        if (session.id === agent.session.id && event.type === 'compaction/end')
+          managerPromptStale = true;
+      },
+    );
+    if (borrowed) borrowedDisposers.push(() => void disposeManagerPromptRefresh());
     const registerTool = (tool: Parameters<typeof agentCtx.tools.register>[0]) => {
-      if (run.tobCli && TOB_CLI_ONLY_TOOLS.has(tool.name)) return () => undefined;
       const dispose = agentCtx.tools.register(tool);
       if (borrowed) borrowedDisposers.push(dispose);
       return dispose;
@@ -656,10 +684,10 @@ export async function orchestratorHandle(
     };
     const disposePresentation = await installAgentNativeTools(agentCtx, agent);
     if (borrowed) borrowedDisposers.push(disposePresentation);
-    const disposeNativeSchedules = agentCtx.tools.guard(({ name }) =>
-      nativeScheduleToolRefusal(name),
-    );
-    if (borrowed) borrowedDisposers.push(disposeNativeSchedules);
+    orchestratorTools(adapter, run, agentCtx, registerTool, registerBridgeTool, (refuse) => {
+      const dispose = agentCtx.tools.guard(({ name }) => refuse(name));
+      if (borrowed) borrowedDisposers.push(dispose);
+    });
     const disposePurgeFence = agentCtx.tools.guard(() => {
       try {
         adapter.runs.get(run.sessionId)?.run.requireContent?.();
@@ -671,34 +699,45 @@ export async function orchestratorHandle(
       return undefined;
     });
     if (borrowed) borrowedDisposers.push(disposePurgeFence);
+    const disposeSendStreak = agentCtx.tools.guard(({ name }) => {
+      const current = adapter.runs.get(run.sessionId);
+      if (name !== 'bot_send_message' && current?.role === 'orchestrator')
+        resetSendStreak(current.run);
+      return undefined;
+    });
+    if (borrowed) borrowedDisposers.push(disposeSendStreak);
+    const featureContext = agentFeatureContext(adapter, run, agentCtx);
+    const featurePrompts = adapter.featureContributions.flatMap(
+      (feature) => feature.promptSections?.(featureContext) ?? [],
+    );
     const disposeRolePrompt = agentCtx.systemPrompt.section({
       name: 'botharness:orchestrator-role',
       order: ROLE_PROMPT_ORDER,
       text: () =>
-        orchestratorPromptSections(adapter.promptText(run.sessionId), run.tobCli === true).role,
+        orchestratorPromptSections(
+          adapter.promptText(run.sessionId),
+          managerPromptNow(),
+          featurePrompts,
+        ).role,
     });
     if (borrowed) borrowedDisposers.push(disposeRolePrompt);
-    if (run.tobCli) {
-      const disposeLegacyManagement = agentCtx.tools.guard(({ name }) =>
-        TOB_CLI_ONLY_TOOLS.has(name) ? 'Tob must use the scoped deepseekbot CLI' : undefined,
-      );
-      if (borrowed) borrowedDisposers.push(disposeLegacyManagement);
-      const disposeTobPrompt = agentCtx.systemPrompt.section({
-        name: 'botharness:tob-cli',
-        order: ROLE_PROMPT_ORDER + 1,
-        text: TOB_CLI_PROMPT,
-      });
-      if (borrowed) borrowedDisposers.push(disposeTobPrompt);
-    }
     const disposeReplyPrompt = agentCtx.systemPrompt.section({
       name: 'botharness:reply-delivery',
       order: 10_450,
-      text: () => orchestratorPromptSections(adapter.promptText(run.sessionId)).replyDelivery,
+      text: () =>
+        orchestratorPromptSections(adapter.promptText(run.sessionId), false, featurePrompts)
+          .replyDelivery,
     });
     if (borrowed) borrowedDisposers.push(disposeReplyPrompt);
-    const disposeGenuiPrompt = agentCtx.systemPrompt.section({ ...GENUI_AUTHORING_SECTION });
-    if (borrowed) borrowedDisposers.push(disposeGenuiPrompt);
-    orchestratorTools(adapter, run, agentCtx, registerTool, registerBridgeTool);
+    for (const section of featurePrompts) {
+      if (section.placement !== 'system' || section.condition !== undefined) continue;
+      const dispose = agentCtx.systemPrompt.section({
+        name: section.name,
+        order: section.order,
+        text: section.text,
+      });
+      if (borrowed) borrowedDisposers.push(dispose);
+    }
     let bridgeDisposers: Array<() => void> | undefined;
     const listBridgeTools = (connected: boolean) => {
       if (connected === (bridgeDisposers !== undefined)) return;
@@ -707,13 +746,17 @@ export async function orchestratorHandle(
         bridgeDisposers = undefined;
         return;
       }
-      const disposers = [
-        agentCtx.systemPrompt.section({
-          name: 'botharness:external-im',
-          order: ROLE_PROMPT_ORDER + 1,
-          text: EXTERNAL_IM_PROMPT,
-        }),
-      ];
+      const disposers = featurePrompts.flatMap((section) =>
+        section.placement === 'system' && section.condition === 'external-messaging-connected'
+          ? [
+              agentCtx.systemPrompt.section({
+                name: section.name,
+                order: section.order,
+                text: section.text,
+              }),
+            ]
+          : [],
+      );
       for (const tool of bridgeTools) disposers.push(agentCtx.tools.register(tool));
       bridgeDisposers = disposers;
     };
@@ -727,8 +770,10 @@ export async function orchestratorHandle(
       };
     }, 'botharness: Orchestrator bridge tools lifetime');
     if (borrowed) borrowedDisposers.push(disposeBridgeListing);
+    adapter.configuredOrchestrators.add(agent);
+    if (borrowed) borrowedDisposers.push(() => void adapter.configuredOrchestrators.delete(agent));
   };
-  const live = adapter.agents.get?.(SessionId(run.sessionId));
+  const live = resumedAgent ?? adapter.agents.get?.(id);
   if (live !== undefined) {
     assertOrchestratorWorkingDirectory(
       run.sessionId,
@@ -740,6 +785,7 @@ export async function orchestratorHandle(
       await setup(live.ctx, live, true);
       signal?.throwIfAborted();
       run.tobCliTurn?.signal.throwIfAborted();
+      adapter.assertOpen();
     } catch (error) {
       for (const dispose of borrowedDisposers.reverse()) await dispose();
       throw error;
@@ -762,12 +808,13 @@ export async function orchestratorHandle(
   };
   const resume =
     run.resume && (adapter.hasSession === undefined || (await adapter.hasSession(run.sessionId)));
+  if (!resume && run.acceptNativeInput !== undefined) throw new NativeQuestionSessionMissing();
   const modeChoices = await readAssignmentModes(adapter, run.bot.slug, signal);
   if (modeChoices === undefined) adapter.orchestratorModeChoices.delete(run.sessionId);
   else adapter.orchestratorModeChoices.set(run.sessionId, modeChoices);
   const handle = resume
     ? await adapter.agents.resume({
-        resumeSessionId: SessionId(run.sessionId),
+        resumeSessionId: id,
         ...options,
       })
     : await createOrchestrator(adapter, run, options);

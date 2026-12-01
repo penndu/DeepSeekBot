@@ -1,6 +1,5 @@
 import {
   Box,
-  CircularProgressIndicator,
   Column,
   Host,
   Icon,
@@ -18,11 +17,13 @@ import {
   size,
   toggleable,
 } from '@expo/ui/jetpack-compose/modifiers';
-import { View } from 'react-native';
+import { View, useWindowDimensions } from 'react-native';
 
 import { settingsColors } from '../design/controls';
+import { hostTheme, materialType } from '../design/material-tokens';
 import { useDesignTheme } from '../design/theme';
-import { loadingIndicator, space } from '../design/tokens';
+import { space } from '../design/tokens';
+import { InlineLoadingIndicator } from './inline-loading-indicator.android';
 import { ROW_ICON_SOURCES } from './row-icon-source.android';
 import { useSheetGroupFill } from './sheet-group-fill';
 import {
@@ -44,21 +45,18 @@ function TrailingControl({ control }: { control: SettingsRowControl }) {
     case 'value':
       return (
         <Row verticalAlignment="center" horizontalArrangement={{ spacedBy: space.x2 }}>
-          <Text style={{ typography: 'bodyMedium' }} maxLines={1} overflow="ellipsis">
+          <Text
+            style={{ typography: materialType.support, letterSpacing: 0 }}
+            maxLines={1}
+            overflow="ellipsis"
+          >
             {control.text}
           </Text>
           {control.chevron === true ? <Icon source={ROW_ICON_SOURCES.chevron} size={ICON} /> : null}
         </Row>
       );
     case 'busy':
-      return (
-        <CircularProgressIndicator
-          color={theme.color.accent}
-          strokeWidth={loadingIndicator.controlStroke}
-          strokeCap="round"
-          modifiers={[size(loadingIndicator.control, loadingIndicator.control)]}
-        />
-      );
+      return <InlineLoadingIndicator />;
     case 'chevron':
       return <Icon source={ROW_ICON_SOURCES.chevron} size={ICON} />;
     case 'add':
@@ -83,7 +81,7 @@ export function SettingsListItem(props: SettingsRowProps) {
     expanded,
     disclosure = false,
     testID,
-    on = 'sheet',
+    on = 'raised',
     onPress,
   } = props;
   const theme = useDesignTheme();
@@ -93,7 +91,20 @@ export function SettingsListItem(props: SettingsRowProps) {
   const fill = selected === true ? colors.selected : group.fill;
   const control: SettingsRowControl | undefined =
     props.control ?? (disclosure && trailing === undefined ? { kind: 'chevron' } : undefined);
-  const below = valueBelowTitle(control, theme.fontScale > 1) ? control : undefined;
+  const { width } = useWindowDimensions();
+  const room =
+    width -
+    space.x5 * 4 -
+    (icon === undefined && leading === undefined ? 0 : ICON + space.x5) -
+    (ICON + space.x5 + space.x2);
+  const below = valueBelowTitle(control, theme.fontScale > 1, {
+    title,
+    room,
+    titleSize: theme.type.title.size,
+    valueSize: theme.type.support.size,
+  })
+    ? control
+    : undefined;
   const end: SettingsRowControl | undefined =
     below === undefined ? control : below.chevron === true ? { kind: 'chevron' } : undefined;
   const toggle = control?.kind === 'switch' ? control : undefined;
@@ -106,18 +117,26 @@ export function SettingsListItem(props: SettingsRowProps) {
     <Text
       {...(headline === undefined ? {} : { color: headline })}
       {...(below === undefined ? lines : {})}
-      style={strong ? { fontWeight: 'bold' } : {}}
+      style={{
+        typography: materialType.body,
+        letterSpacing: 0,
+        ...(strong ? { fontWeight: 'bold' } : {}),
+      }}
     >
       {title}
     </Text>
   );
   const detailLine =
     detail === undefined ? null : detailDot === undefined ? (
-      <Text {...lines}>{detail}</Text>
+      <Text style={{ typography: materialType.support, letterSpacing: 0 }} {...lines}>
+        {detail}
+      </Text>
     ) : (
       <Row verticalAlignment="center" horizontalArrangement={{ spacedBy: space.x3 }}>
         <Box modifiers={[size(space.x3, space.x3), clip(Shapes.Circle), background(detailDot)]} />
-        <Text {...lines}>{detail}</Text>
+        <Text style={{ typography: materialType.support, letterSpacing: 0 }} {...lines}>
+          {detail}
+        </Text>
       </Row>
     );
   const standalone = trailing === undefined && accessory === undefined;
@@ -134,7 +153,7 @@ export function SettingsListItem(props: SettingsRowProps) {
           ? {
               selected: selected ?? (control?.kind === 'check' ? true : undefined),
               expanded,
-              busy: control?.kind === 'busy' ? true : undefined,
+              busy: control?.kind === 'busy',
             }
           : { checked: toggle.value, disabled: !enabled }
       }
@@ -145,11 +164,7 @@ export function SettingsListItem(props: SettingsRowProps) {
       style={standalone ? undefined : { flex: 1 }}
     >
       <View importantForAccessibility="no-hide-descendants">
-        <Host
-          matchContents={{ vertical: true }}
-          colorScheme={theme.scheme}
-          seedColor={theme.color.accent}
-        >
+        <Host matchContents={{ vertical: true }} {...hostTheme(theme)}>
           <ListItem
             colors={{ containerColor: fill }}
             modifiers={
@@ -166,7 +181,14 @@ export function SettingsListItem(props: SettingsRowProps) {
               ) : (
                 <Column>
                   {titleLine}
-                  <Text color={theme.color.muted} style={{ fontWeight: 'normal' }}>
+                  <Text
+                    color={theme.color.muted}
+                    style={{
+                      typography: materialType.support,
+                      letterSpacing: 0,
+                      fontWeight: 'normal',
+                    }}
+                  >
                     {below.text}
                   </Text>
                 </Column>

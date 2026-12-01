@@ -1,4 +1,16 @@
-import { readTeamMode } from '@botharness/host-client/people';
+import {
+  isMemberEnginePolicy,
+  readTeamMode,
+  setMemberEnginePolicy,
+  setTeamMemberSettings,
+} from '@botharness/host-client/people';
+import type { WireMemberEnginePolicy } from '@botharness/host-protocol/wire';
+import type {
+  TeamMemberSettings,
+  TeamMemberSettingsPatch,
+} from '@botharness/host-protocol/team-member-settings';
+import type { WireTeamMode } from '@botharness/host-protocol/wire';
+import { STALE_HOST_ROLE } from '@botharness/host-client/team-roles';
 import { BridgeCallError, bridgeHost, type BridgeCall } from './bridge.js';
 
 export type TeamViewerKind = 'owner' | 'member';
@@ -19,6 +31,9 @@ export interface TeamModeView {
   readonly insecureHttpAllowed: boolean;
   readonly memberUrls: readonly string[];
   readonly isolation: 'trial' | 'enforced';
+  readonly memberEnginePolicy?: WireMemberEnginePolicy | undefined;
+  readonly memberSettings?: TeamMemberSettings | undefined;
+  readonly confinement?: WireTeamMode['confinement'] | undefined;
   readonly viewer: TeamViewer;
 }
 
@@ -71,8 +86,10 @@ export const TEAM_REFUSALS = [
   'device-not-found',
   'member-suspended',
   'permission-not-grantable',
+  'permission-conflict',
   'owner-transfer-target-unverified',
   'transfer-target-invalid',
+  'member-transfer-failed',
   'transfer-required',
   'member-active',
   'purge-token-invalid',
@@ -80,20 +97,26 @@ export const TEAM_REFUSALS = [
   'channel-post-restricted',
   'channel-mention-restricted',
   'stale-channel-policy',
+  STALE_HOST_ROLE,
   'space-name-taken',
   'space-not-empty',
   'space-not-found',
   'grant-foreign-space',
   'grant-protected-path',
   'grant-outside-audience',
+  'private-folder-owner-required',
+  'private-folder-approval-required',
   'role-in-use',
   'model-not-allowed',
+  'engine-member-unisolated',
   'bot-principal-inactive',
   'bot-principal-required',
   'bot-principal-channel-denied',
   'bot-channel-join-disabled',
   'bot-channel-access-denied',
   'bot-dm-read-only',
+  'bot-not-editable',
+  'bot-not-found',
   'bot-proactive-denied',
   'bot-private-target-denied',
   'bot-audience-denied',
@@ -172,6 +195,9 @@ export function parseTeamMode(value: unknown): TeamModeView {
     insecureHttpAllowed: row['insecureHttpAllowed'] === true,
     memberUrls: urls,
     isolation: row['isolation'] === 'enforced' ? 'enforced' : 'trial',
+    ...(isMemberEnginePolicy(row['memberEnginePolicy'])
+      ? { memberEnginePolicy: row['memberEnginePolicy'] }
+      : {}),
     viewer,
   };
 }
@@ -207,8 +233,17 @@ export function list<T>(value: unknown, parse: (item: unknown) => T | undefined)
 }
 
 export async function loadTeamMode(call: BridgeCall, signal?: AbortSignal): Promise<TeamModeView> {
-  const { enabled, ownerPasswordSet, insecureHttpAllowed, memberUrls, isolation, viewer } =
-    await readTeamMode(bridgeHost(call, signal));
+  const {
+    enabled,
+    ownerPasswordSet,
+    insecureHttpAllowed,
+    memberUrls,
+    isolation,
+    memberEnginePolicy,
+    memberSettings,
+    confinement,
+    viewer,
+  } = await readTeamMode(bridgeHost(call, signal));
   const { humanId, kind, displayName, mustChangePassword, owner, permissions, roleIds } = viewer;
   return {
     enabled,
@@ -216,12 +251,29 @@ export async function loadTeamMode(call: BridgeCall, signal?: AbortSignal): Prom
     insecureHttpAllowed,
     memberUrls,
     isolation,
+    memberEnginePolicy,
+    memberSettings,
+    ...(confinement === undefined ? {} : { confinement }),
     viewer: { humanId, kind, displayName, mustChangePassword, owner, permissions, roleIds },
   };
 }
 
 export async function setTeamMode(call: BridgeCall, enabled: boolean): Promise<TeamModeView> {
   return parseTeamMode(await unwrap(call, 'teamModeSet', { enabled }));
+}
+
+export async function saveMemberSettings(
+  call: BridgeCall,
+  patch: TeamMemberSettingsPatch,
+): Promise<TeamMemberSettings> {
+  return setTeamMemberSettings(bridgeHost(call), patch);
+}
+
+export async function saveMemberEnginePolicy(
+  call: BridgeCall,
+  allowed: boolean,
+): Promise<WireMemberEnginePolicy> {
+  return setMemberEnginePolicy(bridgeHost(call), allowed);
 }
 
 export async function setOwnerPassword(

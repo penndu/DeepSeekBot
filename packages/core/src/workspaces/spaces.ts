@@ -1,4 +1,4 @@
-import { spaceAudienceSchema, type SpaceAudience } from './space-audience.js';
+import { spaceAudienceSchema, type SpaceAudience } from '../kernel/space-audience.js';
 import { BotMemoryPlacement } from './bot-memory-placement.js';
 import {
   existsSync,
@@ -15,7 +15,7 @@ import { z } from 'zod';
 import type { OperationalDatabaseModulePort } from '../database/owner.js';
 import { humanContext, type HumanContext } from '../humans/context.js';
 import type { TeamRoles } from '../team/roles.js';
-import { TeamError } from '../team/error.js';
+import { TeamError } from '../team-policy/error.js';
 import { WorkspaceGrantError, type DshWorkspace, type DshWorkspaceLookup } from './grants.js';
 import { canonicalPath, within } from './space-paths.js';
 import {
@@ -64,11 +64,12 @@ function containsFile(
   );
 }
 
-export { spaceAudienceSchema, type SpaceAudience } from './space-audience.js';
+export { spaceAudienceSchema, type SpaceAudience } from '../kernel/space-audience.js';
 export type WorkspaceSpace = {
   spaceId: string;
   name: string;
   canManage: boolean;
+  overridesPrivateFolder?: true;
 } & ({ kind: 'account'; ownerHumanId: string } | { kind: 'shared'; audience: SpaceAudience });
 type SpaceRow = z.infer<typeof rowSchema>;
 const botSchema = z.object({
@@ -81,6 +82,7 @@ const botSchema = z.object({
 });
 
 export class WorkspaceSpaces {
+  privateFolders?: import('./private-folders.js').PrivateFolders;
   readonly home: string;
   readonly botMemory: BotMemoryPlacement;
   constructor(
@@ -267,6 +269,7 @@ export class WorkspaceSpaces {
     let suffix = 2;
     while (this.rows().some((row) => row.space_id === spaceId) || existsSync(this.path(spaceId)))
       spaceId = 'shared/' + slug + '-' + suffix++;
+    const overridesPrivateFolder = this.privateFolders?.assertWorkspace(this.path(spaceId), human);
     this.ensureDirectory(spaceId);
     this.db.transaction(
       (connection) =>
@@ -276,7 +279,14 @@ export class WorkspaceSpaces {
       ['workspace-spaces'],
     );
     this.invalidate();
-    return { spaceId, kind: 'shared', name: normalized, audience, canManage: true };
+    return {
+      spaceId,
+      kind: 'shared',
+      name: normalized,
+      audience,
+      canManage: true,
+      ...(overridesPrivateFolder ? { overridesPrivateFolder: true } : {}),
+    };
   }
   update(
     human: HumanContext,

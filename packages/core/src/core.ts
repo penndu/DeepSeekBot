@@ -1,10 +1,14 @@
+import { cloudMessageAllowed } from './cloud/admission.js';
+import { registerTobAdmission } from './messaging/permissions/index.js';
+import { createWorkspaceLooks } from './workspaces/workspace-looks.js';
 import * as profileStorage from './features/profile-storage/plugin.js';
 import * as personabotsFeature from './features/personabots/plugin.js';
 import * as tobFeature from './features/tob/plugin.js';
 import * as approvalsFeature from './features/approvals/plugin.js';
 import * as memoryFeature from './features/memory/plugin.js';
+import { memberShellToolPaths } from './execution/shell-reach.js';
+import { PrivateFolders } from './workspaces/private-folders.js';
 import * as workspacesFeature from './features/workspaces/plugin.js';
-import * as teamFeature from './features/team/plugin.js';
 import { currentRoots } from './workspaces/grant-native-tools.js';
 import { createChannelManagement } from './channels/management.js';
 import { join } from 'node:path';
@@ -19,34 +23,69 @@ import type { ModelFavoriteStore } from './models/favorites.js';
 import { createMediaVersions } from './attachments/media-versions.js';
 import { loadImageProcessor } from './attachments/thumbnails.js';
 import type { ChannelLiveHub } from './channels/live.js';
-import { attachOperationalModule, mountOperationalDatabase } from './database/owner.js';
+import {
+  attachOperationalModule,
+  mountOperationalDatabase,
+  onOperationalDatabaseClose,
+} from './database/owner.js';
 import { BOT_HARNESS_SCHEMA_PLAN } from './database/schema-plan.js';
 import { resolveDshHome } from './im/config-store.js';
 import type { RosterStore } from './roster/store.js';
-import type { BotRuntime } from './runtime/bot-runtime.js';
+import {
+  createBotRuntime as createRuntime,
+  type BotRuntime,
+  type BotRuntimeOptions,
+} from './runtime/bot-runtime.js';
 import { createInboxHistoryQuery } from './runtime/inbox-history.js';
-import { createBotSourcePolicyStore } from './runtime/source-policy.js';
+import { createBotSourcePolicyStore } from './channels/bot-source-policy-store.js';
 import { createAssignmentAccessStore } from './workspaces/assignment-access.js';
 import { createSessionOwnership } from './sessions/ownership.js';
+import { DEFAULT_NATIVE_SESSION_ATTENTION } from '@botharness/host-client/shared/bot-mode-settings';
+import {
+  withNativeSessionAttention,
+  type NativeSessionAttentionSource,
+} from './features/activity/native-session-attention.js';
 import { DEFAULT_BOT_HOP_LIMIT, isBotHopLimit } from './channels/channel.js';
 import { createBotStateTracker } from './state/bot-state.js';
 import type { UsageProjection } from './usage/usage.js';
 import { createMessagePerfTracker, type MessagePerfTracker } from './usage/message-perf.js';
 import * as activityFeature from './features/activity/plugin.js';
-import * as avatars from './features/avatars/plugin.js';
+import { createHostAvatarParts } from './bots/part-library.js';
 import * as models from './features/models/plugin.js';
 import * as messaging from './features/messaging/plugin.js';
-import * as promptPresets from './features/prompts/plugin.js';
+import { openPromptSettings } from './prompts/prompt-settings.js';
 import * as botSchedules from './features/schedules/plugin.js';
+import {
+  createFeatureContributions,
+  contributedRuntimeServices,
+  featureContributions as defaultFeatureContributions,
+  forEachHostFeature,
+  requireHostFeatureHook,
+} from './feature-contributions.js';
 import * as voice from './features/voice/plugin.js';
 import type { BotHarnessCore, CoreOptions } from './plugin-types.js';
 import * as channelsFeature from './features/channels/plugin.js';
 import * as appearanceFeature from './features/appearance/plugin.js';
-import * as usageFeature from './features/usage/plugin.js';
+import { createHostUsage } from './usage/host-projection.js';
 import type {} from '@deepseek-ai/dsh-agent-loop';
 import type {} from '@deepseek-ai/dsh-tools';
 
+export function createBotRuntime(options: BotRuntimeOptions): BotRuntime {
+  registerTobAdmission(cloudMessageAllowed);
+  if (options.runtimeFeatures !== undefined)
+    return createRuntime(options, contributedRuntimeServices(defaultFeatureContributions));
+  const wakeSource = botSchedules.createWakeSource(
+    attachOperationalModule(options.database, 'bot-runtime'),
+  );
+  const features = createFeatureContributions({ scheduleWakeSource: wakeSource });
+  return createRuntime(
+    { ...options, runtimeFeatures: features },
+    contributedRuntimeServices(features),
+  );
+}
+
 export function createCore(options: CoreOptions = {}): BotHarnessCore {
+  registerTobAdmission(cloudMessageAllowed);
   const startup = createCoreStartup(options.startupDiagnostic);
   try {
     const core = initializeCore(options, startup);
@@ -85,7 +124,10 @@ function initializeCore(
     );
   let usage: UsageProjection | undefined;
   startup.enter('avatar-part-library', 'initialize');
-  const { partLibrary, onAppearanceImported } = avatars.apply(operationalDatabase);
+  const { partLibrary, onAppearanceImported } = createHostAvatarParts(operationalDatabase);
+  const workspaceLooks = createWorkspaceLooks({
+    database: attachOperationalModule(operationalDatabase, 'workspace-looks'),
+  });
   let registry: PersonaBotRegistry;
   let modelPresets: ModelPresetStore;
   let modelFavorites: ModelFavoriteStore;
@@ -94,7 +136,9 @@ function initializeCore(
   let roster: RosterStore;
   let live: ChannelLiveHub | undefined;
   try {
-    workspacesFeature.relocateMemoryOnStartup(startup, operationalDatabase, dshHome);
+    forEachHostFeature(defaultFeatureContributions, (hooks) =>
+      hooks.beforeRegistry?.(startup, operationalDatabase, dshHome),
+    );
     startup.enter('bot-registry', 'initialize');
     registry = personabotsFeature.createRegistry({
       rootDir,
@@ -233,7 +277,10 @@ function initializeCore(
     attachOperationalModule(operationalDatabase, 'messaging'),
     channels,
   );
-  const team = teamFeature.apply({
+  const team = requireHostFeatureHook(
+    defaultFeatureContributions,
+    'teamStartup',
+  )({
     operationalDatabase,
     channels,
     contentPurge,
@@ -243,15 +290,36 @@ function initializeCore(
     tob: () => tob,
     options,
   });
-  const { humanAttention, humanAttentionDecisions } = activityFeature.createHumanAttention({
-    startup,
-    operationalDatabase,
-    options,
-    roster: () => roster,
-    team,
-    states,
-    registry: () => registry,
-    live: () => live,
+  const nativeAttentionSources: NativeSessionAttentionSource[] = [];
+  const nativeAttentionSettings: { read: () => boolean }[] = [];
+  const nativeAttentionListeners = new Set<() => void>();
+  const nativeAttentionChanged = () => {
+    for (const listener of [...nativeAttentionListeners]) listener();
+  };
+  onOperationalDatabaseClose(operationalDatabase, workspaceLooks.subscribe(nativeAttentionChanged));
+  const onNativeSessionAttention = (listener: () => void) => {
+    nativeAttentionListeners.add(listener);
+    return () => {
+      nativeAttentionListeners.delete(listener);
+    };
+  };
+  const { humanAttention: botHumanAttention, humanAttentionDecisions } =
+    activityFeature.createHumanAttention({
+      startup,
+      operationalDatabase,
+      options,
+      roster: () => roster,
+      team,
+      states,
+      registry: () => registry,
+      live: () => live,
+    });
+  const humanAttention = withNativeSessionAttention(botHumanAttention, {
+    source: () => nativeAttentionSources.at(-1),
+    enabled: () =>
+      (nativeAttentionSettings.at(-1)?.read() ?? DEFAULT_NATIVE_SESSION_ATTENTION) !== false,
+    owner: (human) => human.caller !== 'bot' && team.isOwner(human),
+    folder: (cwd) => workspaceLooks.cachedFolder(cwd),
   });
   const spaces = workspacesFeature.apply(operationalDatabase, dshHome, team);
   startup.enter('channel-live', 'initialize');
@@ -262,6 +330,7 @@ function initializeCore(
     contentPurge,
     operationalDatabase,
     team,
+    onNativeSessionAttention,
   });
   team.onAccessChanged(() => live?.refreshAccess());
   startup.enter('messaging', 'reconcile-paused-invitations');
@@ -284,8 +353,26 @@ function initializeCore(
   startup.enter('memory', 'initialize');
   const memory = memoryFeature.apply({ registry, ownership, operationalDatabase, team, options });
   startup.enter('usage', 'initialize');
-  usage = usageFeature.createUsage({ operationalDatabase, ownership, team, registry });
+  usage = createHostUsage({ operationalDatabase, ownership, team, registry });
   startup.enter('workspace-grants', 'initialize');
+  const isMemberBot = (slug: string) => {
+    const owner = registry.get(slug)?.ownerHumanId;
+    return owner !== undefined && owner !== team.ownerContext().humanId;
+  };
+  const privateFolders = new PrivateFolders(
+    attachOperationalModule(operationalDatabase, 'workspace-spaces'),
+    (human) => team.isOwner(human),
+    dshHome,
+    () =>
+      (options.liveSessionFolders?.() ?? []).flatMap(({ sessionId, cwd }) => {
+        const session = ownership.resolve(sessionId);
+        return session && isMemberBot(session.botSlug) ? [{ sessionId, cwd }] : [];
+      }),
+    () => team.mode(team.ownerContext()).confinement?.filesystem === true,
+    memberShellToolPaths,
+    isMemberBot,
+  );
+  spaces.privateFolders = privateFolders;
   const grants = workspacesFeature.createGrants(operationalDatabase, spaces, options);
   startup.enter('tool-rules', 'initialize');
   const { toolRules, reconcileCreators } = approvalsFeature.createRules(
@@ -307,6 +394,7 @@ function initializeCore(
     spaces,
     options,
   });
+  team.onOwnerTransferred(() => tob.onOwnerChanged());
   startup.enter('bot-creation', 'initialize');
   const creations = personabotsFeature.apply({ operationalDatabase, registry, channels, options });
   startup.enter('bot-import', 'initialize');
@@ -316,7 +404,6 @@ function initializeCore(
     database: attachOperationalModule(operationalDatabase, 'channel-management'),
     channels,
     registry,
-    isProtectedBot: (slug) => tob.isTob(slug),
     autoAcceptGroupInvitations: () =>
       (groupInvitationPolicies.at(-1)?.policy ?? initialGroupInvitationPolicy)(),
     onInvitation: (dmId, invitationId) => runtime?.admitGroupInvitation(dmId, invitationId),
@@ -339,16 +426,15 @@ function initializeCore(
   } = personabotsFeature.createAgentContributions();
 
   startup.enter('bot-schedules', 'initialize');
-  const schedules = botSchedules.apply({
+  const { schedules, wakeSource } = botSchedules.apply({
     operationalDatabase,
     registry,
-    onAdmitted: (slug) => runtime?.admitScheduleFiring?.(slug),
     warn: options.warn,
   });
   startup.enter('message-perf', 'initialize');
   const messagePerf: MessagePerfTracker = createMessagePerfTracker();
   startup.enter('prompt-settings', 'initialize');
-  const prompts = promptPresets.apply({ dshHome, registry, ownership });
+  const prompts = openPromptSettings({ dshHome, registry, ownership });
   const { voiceProviders, voiceMessages, voiceSpeech, voiceZoom } = voice.apply(
     startup,
     operationalDatabase,
@@ -358,6 +444,7 @@ function initializeCore(
     options,
   );
   startup.enter('bot-runtime', 'initialize');
+  const featureContributions = createFeatureContributions({ scheduleWakeSource: wakeSource });
   runtime = personabotsFeature.createRuntime({
     options,
     modelPresets,
@@ -371,6 +458,9 @@ function initializeCore(
     registry,
     profileRecovery,
     schedules,
+    runtimeFeatures: featureContributions,
+    createRuntime: (options) =>
+      createRuntime(options, contributedRuntimeServices(featureContributions)),
     assignmentLimits,
     botHopLimit,
     states,
@@ -407,7 +497,9 @@ function initializeCore(
     live: () => live,
     contentPurge,
   });
-  channelsFeature.reconcileGroupMembers(startup, { operationalDatabase, channels, registry });
+  forEachHostFeature(featureContributions, (hooks) =>
+    hooks.channelStartupReconciliation?.(startup, { operationalDatabase, channels, registry }),
+  );
   startup.enter('bot-onboarding', 'initialize');
   const { onboarding, acknowledgements } = personabotsFeature.createOnboarding(
     operationalDatabase,
@@ -417,7 +509,9 @@ function initializeCore(
     startup,
   );
   startup.enter('bot-schedules', 'start');
-  botSchedules.start(schedules, operationalDatabase);
+  forEachHostFeature(featureContributions, (hooks) =>
+    hooks.afterCoreAssembly?.(schedules, operationalDatabase),
+  );
   return {
     voiceProviders,
     voiceMessages,
@@ -434,6 +528,7 @@ function initializeCore(
     zipImports,
     channelManagement,
     partLibrary,
+    workspaceLooks,
     rootDir,
     operationalDatabase,
     externalMessaging,
@@ -458,6 +553,26 @@ function initializeCore(
         if (index !== -1) assignmentLimits.splice(index, 1);
       };
     },
+    configureNativeSessionAttention: (read) => {
+      const registration = { read };
+      nativeAttentionSettings.push(registration);
+      return () => {
+        const index = nativeAttentionSettings.indexOf(registration);
+        if (index !== -1) nativeAttentionSettings.splice(index, 1);
+      };
+    },
+    contributeNativeSessionAttention: (source) => {
+      nativeAttentionSources.push(source);
+      const off = source.subscribe(nativeAttentionChanged);
+      nativeAttentionChanged();
+      return () => {
+        off();
+        const index = nativeAttentionSources.indexOf(source);
+        if (index !== -1) nativeAttentionSources.splice(index, 1);
+        nativeAttentionChanged();
+      };
+    },
+    onNativeSessionAttention,
     configureGroupInvitations: (autoAccept) => {
       const registration = { policy: autoAccept };
       groupInvitationPolicies.push(registration);
@@ -476,6 +591,7 @@ function initializeCore(
     memory,
     ...(usage === undefined ? {} : { usage }),
     messagePerf,
+    privateFolders,
     grants,
     toolRules,
     assignmentAccess,

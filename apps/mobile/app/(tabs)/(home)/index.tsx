@@ -1,4 +1,3 @@
-import { chatHref } from '../../../src/ui/shell/recent-chats';
 import { HostRow } from '../../../src/ui/chat/host-conversation-row';
 import { renderKeyboardFormScroll } from '../../../src/ui/primitives/keyboard-form';
 import {
@@ -11,7 +10,7 @@ import {
 } from 'expo-router';
 import { memo, useCallback, useMemo, useRef, useState } from 'react';
 import { Platform, View } from 'react-native';
-import Animated, { useSharedValue } from 'react-native-reanimated';
+import Animated from 'react-native-reanimated';
 import {
   refreshQuietChannels,
   useHostSession,
@@ -35,12 +34,13 @@ import type { DeletionTarget } from '../../../src/host/deletion';
 import { ItemMenu } from '../../../src/ui/primitives/item-menu';
 import {
   conversations,
+  hiddenConversations,
   searchKey,
   PINNED_SECTION,
   type Conversation,
 } from '../../../src/ui/chat/conversations';
 import { CloudConversationRow } from '../../../src/ui/chat/cloud-conversation-row';
-import { useConversationFilter } from '../../../src/host/native-conversation-filter';
+import { useEnvironmentScope } from '../../../src/host/environment-scope';
 import { StatusChip } from '../../../src/ui/primitives/status-chip';
 import { HostCompatibilityChips } from '../../../src/ui/host-compatibility-chip';
 import { searchAppBar, space } from '../../../src/ui/design/tokens';
@@ -55,15 +55,11 @@ import { shownHostName } from '@botharness/host-client/ui/design/host-look';
 import { Text } from '../../../src/ui/primitives/text';
 import { Button } from '../../../src/ui/primitives/button';
 import { HeaderSearch } from '../../../src/ui/shell/header-search';
-import { useDesignTheme } from '../../../src/ui/design/theme';
-import { HomeHeader } from '../../../src/ui/shell/home-header';
+import { HomeHeader, useGlassHomeHeader } from '../../../src/ui/shell/home-header';
 import { ChatsHeaderActions } from '../../../src/ui/shell/chats-header-actions';
 import { useChatsCreate } from '../../../src/ui/shell/chats-create';
 import { hostDrawer } from '../../../src/ui/shell/host-drawer-state';
-import { ChatsSearchBar } from '../../../src/ui/shell/chats-search-bar';
-import { LastChatPreview, LastChatSwipe } from '../../../src/ui/shell/last-chat-swipe';
-import { recentHostIds, useRecentChats } from '../../../src/ui/shell/recent-chats';
-import { tobComputer, tobModeHostId, tobModeHref } from '../../../src/ui/shell/tob-mode-model';
+import { ChatsSearchBar, type ChatsSearchResult } from '../../../src/ui/shell/chats-search-bar';
 import { recordFeature } from '@botharness/host-client/telemetry/features';
 import {
   chatsSearchResults,
@@ -76,9 +72,8 @@ import { useFloatingTabInset } from '../../../src/ui/shell/floating-tab-inset';
 import { useStrings } from '../../../src/ui/strings';
 import { ListSkeleton } from '../../../src/ui/primitives/list-skeleton';
 import { PullToRefresh } from '../../../src/ui/primitives/pull-to-refresh';
+import { closeSwipeRow } from '../../../src/ui/primitives/swipe-row';
 import { useHideChromeOnScroll } from '../../../src/ui/shell/tab-chrome';
-import { useTabOrder } from '../../../src/ui/interface-preferences';
-import { TobEntryBar, tobEntryBarHeight } from '../../../src/ui/shell/tob-entry-bar';
 
 import {
   environmentChatList,
@@ -87,6 +82,7 @@ import {
   type EnvironmentChatItem,
 } from '../../../src/ui/chat/environment-chat-list';
 import { SectionHeader } from '../../../src/ui/chat/section-header';
+import { HiddenChatsEntry } from '../../../src/ui/chat/hidden-chats-entry';
 import { MessageSearchHeading, MessageSearchRow } from '../../../src/ui/chat/message-search-row';
 import { conversationHref } from '../../../src/ui/shell/open-conversation';
 import { navigateChannel } from '../../../src/ui/shell/channel-navigation';
@@ -108,6 +104,8 @@ const firstAttemptFailed = ({ snapshot: { connection } }: ConnectedHost) =>
   connection.attempt < 2 &&
   (connection.retryDelay ?? Infinity) <= quickRetryMs;
 
+const NO_RESULTS: ChatsSearchResult[] = [];
+
 export default function HomeScreen() {
   const focused = useIsFocused();
   const { saved, client } = useHostSession();
@@ -126,11 +124,11 @@ const HomeContent = memo(function HomeContent({
   hosts: readonly ConnectedHost[];
 }) {
   const t = useStrings();
-  const theme = useDesignTheme();
   const router = useRouter();
   const navigation = useNavigationContainerRef();
   const prepared = useRef<typeof client>(undefined);
   const pairingOffered = useRef(false);
+  useFocusEffect(useCallback(() => closeSwipeRow, []));
   useFocusEffect(
     useCallback(() => {
       if (client === undefined || prepared.current === client) return;
@@ -138,7 +136,7 @@ const HomeContent = memo(function HomeContent({
       const idle = requestIdleCallback(() => {
         prepared.current = client;
         router.prefetch('/activity');
-        stop = prefetchInbox(client, { activity: true, section: 'action' });
+        stop = prefetchInbox(client, { activity: true, section: 'action', source: 'all' });
       });
       return () => {
         cancelIdleCallback(idle);
@@ -147,15 +145,16 @@ const HomeContent = memo(function HomeContent({
     }, [router, client]),
   );
   const [query, setQuery] = useState('');
-  const lastChatTravel = useSharedValue(0);
   const messageSearch = useMessageSearch();
   const [searching, setSearching] = useState(false);
   const [searchFocused, setSearchFocused] = useState(false);
-  const bottom = useFloatingTabInset();
+  const floatingBottom = useFloatingTabInset();
+  const glassHeader = useGlassHomeHeader();
+  const bottom = glassHeader ? 0 : floatingBottom;
   const look = useHostLook(saved?.hostId);
   const cloud = useCloudSnapshot();
   const directory = useCloudConversations();
-  const [filter, setFilter] = useConversationFilter();
+  const [filter, setFilter] = useEnvironmentScope();
   const create = useChatsCreate(filter);
   const [refreshing, setRefreshing] = useState(false);
   const [opening, setOpening] = useState<string>();
@@ -239,29 +238,8 @@ const HomeContent = memo(function HomeContent({
       };
     }, [enrollment, effectiveFilter]),
   );
-  const recent = useRecentChats();
-  const tobComputers = hosts.map(tobComputer);
-  const tobHostId = tobModeHostId(
-    effectiveFilter,
-    tobComputers,
-    recentHostIds(recent),
-    saved?.hostId,
-  );
-  const tobHref = tobModeHref(
-    tobHostId,
-    tobComputers,
-    Platform.OS === 'android' ? 'android' : Platform.OS === 'ios' ? 'ios' : 'web',
-  );
-  const tobName = hosts
-    .find((host) => host.saved.hostId === tobHostId)
-    ?.snapshot.roster?.bots.find((bot) => bot.slug === tobHref?.params.slug)?.displayName;
   const browsing = !searching && !searchFocused && query === '';
   const hideChrome = useHideChromeOnScroll(browsing);
-  const pinnedTab = useTabOrder().includes('pinned');
-  const tobEntry =
-    tobHref !== undefined && browsing && !pinnedTab
-      ? { href: tobHref, name: tobName ?? tobHref.params.slug }
-      : undefined;
   const collapseScope =
     hosts.find((host) => computerEnvironmentKey(host.saved.hostId) === effectiveFilter)?.saved
       .hostId ?? ALL_HOSTS_COLLAPSE;
@@ -331,7 +309,6 @@ const HomeContent = memo(function HomeContent({
         conversation,
         pinned: false,
       }));
-    const needle = searchKey(query);
     const title = (r: Row) =>
       searchKey(
         r.type === 'cloud'
@@ -340,25 +317,36 @@ const HomeContent = memo(function HomeContent({
             ? r.conversation.bot.displayName
             : r.conversation.channel.name,
       );
-    return [...hostRows, ...cloudRows]
-      .filter((r) => !needle || title(r).includes(needle))
-      .sort(
-        (a, b) =>
-          (needle
-            ? Number(title(b).startsWith(needle)) - Number(title(a).startsWith(needle))
-            : 0) ||
-          Number(b.pinned) - Number(a.pinned) ||
-          (Date.parse(b.at ?? '') || 0) - (Date.parse(a.at ?? '') || 0) ||
-          a.key.localeCompare(b.key),
-      );
+    const all = [...hostRows, ...cloudRows];
+    const ordered = (needle: string) =>
+      all
+        .filter((r) => !needle || title(r).includes(needle))
+        .sort(
+          (a, b) =>
+            (needle
+              ? Number(title(b).startsWith(needle)) - Number(title(a).startsWith(needle))
+              : 0) ||
+            Number(b.pinned) - Number(a.pinned) ||
+            (Date.parse(b.at ?? '') || 0) - (Date.parse(a.at ?? '') || 0) ||
+            a.key.localeCompare(b.key),
+        );
+    const matched = ordered(searchKey(query));
+    return {
+      matched,
+      resting: Platform.OS === 'android' && searchKey(query) ? ordered('') : matched,
+    };
   }, [hosts, directory.rows, cloud.rows, selectedHost, query, quiet]);
   const displayed = environmentChatList(
-    rows,
+    rows.matched,
     effectiveFilter,
     hosts,
     collapsed,
     query.trim() !== '',
   );
+  const resting =
+    rows.resting === rows.matched
+      ? displayed
+      : environmentChatList(rows.resting, effectiveFilter, hosts, collapsed, false);
   const searchHosts = (selectedHost ? [selectedHost] : effectiveFilter === 'all' ? hosts : []).map(
     (host) => ({
       hostId: host.saved.hostId,
@@ -412,7 +400,9 @@ const HomeContent = memo(function HomeContent({
   const listItems: HomeItem[] =
     Platform.OS !== 'android' && messagesShown
       ? [...displayed, { type: 'message-heading', key: 'message-heading' }, ...messageItems]
-      : displayed;
+      : Platform.OS === 'android'
+        ? resting
+        : displayed;
   const openMessage = ({ hit, host, conversation }: MessageItem) => {
     recordFeature('search:result_open', { kind: 'message' });
     if (
@@ -444,9 +434,10 @@ const HomeContent = memo(function HomeContent({
           }
         : selectedHost.snapshot.connection;
   const presence = useConnectionPresence(
-    selectedConnection?.status,
+    selectedConnection,
     false,
     selectedHost?.snapshot.disruptedSince,
+    selectedHost?.snapshot.roster !== undefined,
   );
   const connecting = presence.label !== undefined;
   const hostDown =
@@ -483,6 +474,16 @@ const HomeContent = memo(function HomeContent({
         : undefined;
   const cloudFailed = includesCloud && Boolean(directory.errors.length || cloud.error);
   const loadingHosts = selectedHost ? [selectedHost] : effectiveFilter === 'all' ? hosts : [];
+  const hiddenEntries =
+    Platform.OS === 'android' || query.trim() === ''
+      ? loadingHosts.flatMap((host) => {
+          const count =
+            host.snapshot.connection.status === 'connected'
+              ? hiddenConversations(host.snapshot.roster).length
+              : 0;
+          return count > 0 ? [{ host, count }] : [];
+        })
+      : [];
   const coldLoading =
     loadingHosts.some(
       (host) =>
@@ -521,7 +522,7 @@ const HomeContent = memo(function HomeContent({
           <Text variant="title" strong style={{ textAlign: 'center' }}>
             {t.pairChoice.emptyTitle}
           </Text>
-          <Text tone="muted" style={{ textAlign: 'center' }}>
+          <Text variant="support" tone="muted" style={{ textAlign: 'center' }}>
             {t.pairChoice.emptyBody}
           </Text>
           <Button
@@ -613,25 +614,7 @@ const HomeContent = memo(function HomeContent({
         environment={environment}
         connection={selectedConnection}
         disruptedSince={selectedHost?.snapshot.disruptedSince}
-        bar={
-          Platform.OS === 'android' && searching ? (
-            <ChatsSearchBar
-              autoExpand
-              placeholder={t.searchIn(environment.title)}
-              busy={connecting || messages.loading}
-              results={searchResults}
-              onQuery={onQuery}
-              onExpanded={(expanded) => {
-                setSearchFocused(expanded);
-                if (!expanded) {
-                  setQuery('');
-                  setSearching(false);
-                }
-              }}
-              onPick={pickSearch}
-            />
-          ) : undefined
-        }
+        hasRoster={selectedHost?.snapshot.roster !== undefined}
         nativeSearch={{
           placeholder: t.searchPlaceholder,
           label: t.openSearch,
@@ -667,235 +650,260 @@ const HomeContent = memo(function HomeContent({
         nativeItems={create.nativeItem ? [create.nativeItem] : undefined}
         actions={
           <ChatsHeaderActions
-            search={{ label: t.openSearch, onPress: () => setSearching(true) }}
+            search={{
+              label: t.openSearch,
+              onPress: () => setSearching(true),
+              bar:
+                Platform.OS === 'android' ? (
+                  <ChatsSearchBar
+                    open={searching}
+                    placeholder={t.searchIn(environment.title)}
+                    busy={connecting || messages.loading}
+                    results={searching ? searchResults : NO_RESULTS}
+                    onQuery={onQuery}
+                    onExpanded={(expanded) => {
+                      setSearchFocused(expanded);
+                      if (!expanded) {
+                        setQuery('');
+                        setSearching(false);
+                      }
+                    }}
+                    onPick={pickSearch}
+                  />
+                ) : undefined,
+            }}
             create={create.button}
           />
         }
       >
-        <LastChatSwipe
-          enabled={!searching && !searchFocused && query === ''}
-          candidates={displayed.flatMap((row) =>
-            row.type !== 'computer'
-              ? []
-              : [
-                  {
-                    id: row.key,
-                    title:
-                      row.conversation.kind === 'bot'
-                        ? row.conversation.bot.displayName
-                        : row.conversation.channel.name,
-                    href: chatHref(
-                      row.conversation.kind === 'bot'
-                        ? `/dm/${encodeURIComponent(row.conversation.bot.slug)}`
-                        : `/channel/${encodeURIComponent(row.conversation.channel.id)}`,
-                      row.host.saved.hostId,
-                    ),
-                  },
-                ],
-          )}
-          travel={lastChatTravel}
-        >
-          <PullToRefresh refreshing={refreshing} onRefresh={() => void refresh()}>
-            {(pull) => (
-              <Animated.FlatList<HomeItem>
-                {...(browsing ? pull : {})}
-                onScroll={hideChrome}
-                renderScrollComponent={renderKeyboardFormScroll}
-                scrollEventThrottle={1}
-                contentContainerStyle={{
-                  paddingBottom:
-                    bottom + space.x6 + (tobEntry ? tobEntryBarHeight(theme) + space.x3 : 0),
-                }}
-                keyboardShouldPersistTaps="handled"
-                keyboardDismissMode="on-drag"
-                data={listItems}
-                keyExtractor={(r) => r.key}
-                ListHeaderComponent={
-                  <>
-                    {actionError ? (
-                      <Text accessibilityRole="alert" tone="danger">
-                        {t.rowActions.failed}
-                      </Text>
-                    ) : null}
-                    {refusedHost?.snapshot.connection.status === 'refused' ? (
-                      <StatusChip
-                        testID="home-status-chip"
-                        tone="danger"
-                        label={
-                          selectedHost === undefined && hosts.length > 1
-                            ? `${shownHostName(hostLooks.look(refusedHost.saved.hostId), refusedHost.saved.hostName)}: ${t.deviceRefusal[refusedHost.snapshot.connection.code]}`
-                            : t.deviceRefusal[refusedHost.snapshot.connection.code]
-                        }
-                        action={
-                          refusedHost.snapshot.connection.code === 'sign-in-required'
-                            ? {
-                                label: t.teamSignIn.again,
-                                testID: 'home-sign-in-again',
-                                onPress: () =>
-                                  router.push({
-                                    pathname: '/pair/team',
-                                    params: { host: refusedHost.saved.hostId },
-                                  }),
-                              }
-                            : refusedHost.snapshot.connection.code === 'member-suspended'
-                              ? undefined
-                              : { label: t.pairAgain, onPress: () => router.push('/pair') }
-                        }
-                      />
-                    ) : null}
-                    {selectedHost &&
-                    (hostDown ||
-                      (refreshFailedHosts.includes(selectedHost.saved.hostId) &&
-                        selectedHost.snapshot.connection.status === 'connected')) ? (
-                      <StatusChip
-                        testID="home-status-chip"
-                        label={
-                          selectedHost.snapshot.roster === undefined
-                            ? t.hostListLoadFailed
-                            : hostDown
-                              ? t.hostListOffline
-                              : t.hostListUnavailable
-                        }
-                        action={
-                          refreshing
+        <PullToRefresh refreshing={refreshing} onRefresh={() => void refresh()}>
+          {(pull) => (
+            <Animated.FlatList<HomeItem>
+              {...(browsing ? pull : {})}
+              onScroll={hideChrome}
+              onScrollBeginDrag={closeSwipeRow}
+              {...(glassHeader
+                ? {
+                    contentInsetAdjustmentBehavior: 'automatic' as const,
+                    automaticallyAdjustsScrollIndicatorInsets: true,
+                  }
+                : {})}
+              renderScrollComponent={renderKeyboardFormScroll}
+              scrollEventThrottle={1}
+              contentContainerStyle={{
+                paddingBottom: bottom + space.x6,
+              }}
+              keyboardShouldPersistTaps="handled"
+              keyboardDismissMode="on-drag"
+              data={listItems}
+              keyExtractor={(r) => r.key}
+              ListHeaderComponent={
+                <>
+                  {actionError ? (
+                    <Text accessibilityRole="alert" tone="danger">
+                      {t.rowActions.failed}
+                    </Text>
+                  ) : null}
+                  {refusedHost?.snapshot.connection.status === 'refused' ? (
+                    <StatusChip
+                      testID="home-status-chip"
+                      tone="danger"
+                      label={
+                        selectedHost === undefined && hosts.length > 1
+                          ? `${shownHostName(hostLooks.look(refusedHost.saved.hostId), refusedHost.saved.hostName)}: ${t.deviceRefusal[refusedHost.snapshot.connection.code]}`
+                          : t.deviceRefusal[refusedHost.snapshot.connection.code]
+                      }
+                      action={
+                        refusedHost.snapshot.connection.code === 'sign-in-required'
+                          ? {
+                              label: t.teamSignIn.again,
+                              testID: 'home-sign-in-again',
+                              onPress: () =>
+                                router.push({
+                                  pathname: '/pair/team',
+                                  params: { host: refusedHost.saved.hostId },
+                                }),
+                            }
+                          : refusedHost.snapshot.connection.code === 'member-suspended'
                             ? undefined
-                            : {
-                                label: t.retry,
-                                testID: 'chat-list-retry',
-                                onPress: () => void refresh(selectedHost),
-                              }
-                        }
-                        busy={refreshing}
-                      />
-                    ) : null}
-                    <HostCompatibilityChips
-                      named={selectedHost === undefined && hosts.length > 1}
-                      hosts={loadingHosts.flatMap((host) =>
-                        host.snapshot.connection.status === 'connected'
-                          ? [
-                              {
-                                hostId: host.saved.hostId,
-                                name: shownHostName(
-                                  hostLooks.look(host.saved.hostId),
-                                  host.saved.hostName,
-                                ),
-                                compatibility: host.snapshot.compatibility,
-                              },
-                            ]
-                          : [],
-                      )}
+                            : { label: t.pairAgain, onPress: () => router.push('/pair') }
+                      }
                     />
-                    {(cloudFailed || error) && (
-                      <StatusChip
-                        testID="cloud-status-chip"
-                        label={`${t.cloudListUnavailable}${error ? ` (${error})` : ''}`}
-                        busy={refreshing}
-                        action={
-                          refreshing
-                            ? undefined
-                            : {
-                                label: t.retry,
-                                testID: 'cloud-list-retry',
-                                onPress: () =>
-                                  failedOpen ? void openCloud(failedOpen) : void refresh(),
-                              }
+                  ) : null}
+                  {selectedHost &&
+                  (hostDown ||
+                    (refreshFailedHosts.includes(selectedHost.saved.hostId) &&
+                      selectedHost.snapshot.connection.status === 'connected')) ? (
+                    <StatusChip
+                      testID="home-status-chip"
+                      label={
+                        selectedHost.snapshot.roster === undefined
+                          ? t.hostListLoadFailed
+                          : hostDown
+                            ? t.hostListOffline
+                            : t.hostListUnavailable
+                      }
+                      action={
+                        refreshing
+                          ? undefined
+                          : {
+                              label: t.retry,
+                              testID: 'chat-list-retry',
+                              onPress: () => void refresh(selectedHost),
+                            }
+                      }
+                      busy={refreshing}
+                    />
+                  ) : null}
+                  <HostCompatibilityChips
+                    named={selectedHost === undefined && hosts.length > 1}
+                    hosts={loadingHosts.flatMap((host) =>
+                      host.snapshot.connection.status === 'connected'
+                        ? [
+                            {
+                              hostId: host.saved.hostId,
+                              name: shownHostName(
+                                hostLooks.look(host.saved.hostId),
+                                host.saved.hostName,
+                              ),
+                              compatibility: host.snapshot.compatibility,
+                            },
+                          ]
+                        : [],
+                    )}
+                  />
+                  {(cloudFailed || error) && (
+                    <StatusChip
+                      testID="cloud-status-chip"
+                      label={`${t.cloudListUnavailable}${error ? ` (${error})` : ''}`}
+                      busy={refreshing}
+                      action={
+                        refreshing
+                          ? undefined
+                          : {
+                              label: t.retry,
+                              testID: 'cloud-list-retry',
+                              onPress: () =>
+                                failedOpen ? void openCloud(failedOpen) : void refresh(),
+                            }
+                      }
+                    />
+                  )}
+                </>
+              }
+              ListFooterComponent={
+                hiddenEntries.length === 0 ? undefined : (
+                  <>
+                    {hiddenEntries.map(({ host, count }) => (
+                      <HiddenChatsEntry
+                        key={host.saved.hostId}
+                        testID={`hidden-chats-entry-${host.saved.hostId}`}
+                        count={count}
+                        hostName={
+                          selectedHost === undefined && hosts.length > 1
+                            ? shownHostName(hostLooks.look(host.saved.hostId), host.saved.hostName)
+                            : undefined
                         }
+                        onPress={() =>
+                          router.push({
+                            pathname: '/hidden-chats',
+                            params: { hostId: host.saved.hostId },
+                          })
+                        }
+                      />
+                    ))}
+                  </>
+                )
+              }
+              ListEmptyComponent={
+                coldLoading ? (
+                  <ListSkeleton />
+                ) : hostFailed || cloudFailed || refusedHost !== undefined ? undefined : (
+                  <Text variant="support" tone="muted" style={{ padding: space.x6 }}>
+                    {query
+                      ? t.searchNoMatch(query.trim())
+                      : effectiveFilter === 'all' &&
+                          hosts.length > 0 &&
+                          hosts.every((host) => host.snapshot.connection.status !== 'connected')
+                        ? t.noOnlineChats
+                        : emptyChannels}
+                  </Text>
+                )
+              }
+              renderItem={({ item }) =>
+                item.type === 'message-heading' ? (
+                  <MessageSearchHeading loading={messages.loading} />
+                ) : item.type === 'message' ? (
+                  <MessageSearchRow
+                    hit={item.hit}
+                    conversation={item.conversation}
+                    now={new Date()}
+                    onPress={() => openMessage(item)}
+                  />
+                ) : item.type === 'section' ? (
+                  <ItemMenu
+                    title={item.name ?? t.pinnedSection}
+                    actions={
+                      item.id === PINNED_SECTION || !item.host
+                        ? []
+                        : [
+                            {
+                              key: 'delete-section',
+                              glyph: 'delete',
+                              label: t.deletion.deleteSection,
+                              destructive: true,
+                              run: () =>
+                                setDeleting({
+                                  host: item.host!,
+                                  target: {
+                                    kind: 'section',
+                                    id: item.id,
+                                    name: item.name ?? '',
+                                  },
+                                }),
+                            },
+                          ]
+                    }
+                  >
+                    {(open, nativeContextMenu) => (
+                      <SectionHeader
+                        count={item.count}
+                        needsYou={item.needsYou}
+                        unread={item.unread}
+                        collapsed={item.collapsed}
+                        testID={`chat-section-${item.id}`}
+                        name={item.name ?? t.pinnedSection}
+                        onLongPress={
+                          nativeContextMenu || item.id === PINNED_SECTION ? undefined : open
+                        }
+                        onMenu={item.id === PINNED_SECTION ? undefined : open}
+                        onToggle={() => {
+                          sectionCollapse.toggle(collapseScope, item.id);
+                        }}
                       />
                     )}
-                  </>
-                }
-                ListEmptyComponent={
-                  coldLoading ? (
-                    <ListSkeleton />
-                  ) : hostFailed || cloudFailed || refusedHost !== undefined ? undefined : (
-                    <Text tone="muted" style={{ padding: space.x6 }}>
-                      {query
-                        ? t.searchNoMatch(query.trim())
-                        : effectiveFilter === 'all' &&
-                            hosts.length > 0 &&
-                            hosts.every((host) => host.snapshot.connection.status !== 'connected')
-                          ? t.noOnlineChats
-                          : emptyChannels}
-                    </Text>
-                  )
-                }
-                renderItem={({ item }) =>
-                  item.type === 'message-heading' ? (
-                    <MessageSearchHeading loading={messages.loading} />
-                  ) : item.type === 'message' ? (
-                    <MessageSearchRow
-                      hit={item.hit}
-                      conversation={item.conversation}
-                      now={new Date()}
-                      onPress={() => openMessage(item)}
-                    />
-                  ) : item.type === 'section' ? (
-                    <ItemMenu
-                      title={item.name ?? t.pinnedSection}
-                      actions={
-                        item.id === PINNED_SECTION || !item.host
-                          ? []
-                          : [
-                              {
-                                key: 'delete-section',
-                                glyph: 'delete',
-                                label: t.deletion.deleteSection,
-                                destructive: true,
-                                run: () =>
-                                  setDeleting({
-                                    host: item.host!,
-                                    target: {
-                                      kind: 'section',
-                                      id: item.id,
-                                      name: item.name ?? '',
-                                    },
-                                  }),
-                              },
-                            ]
-                      }
-                    >
-                      {(open, nativeContextMenu) => (
-                        <SectionHeader
-                          count={item.count}
-                          needsYou={item.needsYou}
-                          unread={item.unread}
-                          collapsed={item.collapsed}
-                          testID={`chat-section-${item.id}`}
-                          name={item.name ?? t.pinnedSection}
-                          onLongPress={
-                            nativeContextMenu || item.id === PINNED_SECTION ? undefined : open
-                          }
-                          onMenu={item.id === PINNED_SECTION ? undefined : open}
-                          onToggle={() => {
-                            sectionCollapse.toggle(collapseScope, item.id);
-                          }}
-                        />
-                      )}
-                    </ItemMenu>
-                  ) : item.type === 'computer' ? (
-                    <HostRow
-                      item={item}
-                      showSourceLabel={effectiveFilter === 'all'}
-                      onError={() => setActionError(true)}
-                      onDelete={(target) => setDeleting({ host: item.host, target })}
-                    />
-                  ) : (
-                    <CloudConversationRow
-                      row={item.conversation}
-                      pending={opening === item.conversation.key}
-                      mixed={effectiveFilter === 'all'}
-                      onPress={() => void openCloud(item.conversation)}
-                    />
-                  )
-                }
-              />
-            )}
-          </PullToRefresh>
-        </LastChatSwipe>
+                  </ItemMenu>
+                ) : item.type === 'computer' ? (
+                  <HostRow
+                    item={item}
+                    showSourceLabel={effectiveFilter === 'all'}
+                    onError={() => setActionError(true)}
+                    onDelete={(target) => setDeleting({ host: item.host, target })}
+                  />
+                ) : (
+                  <CloudConversationRow
+                    row={item.conversation}
+                    pending={opening === item.conversation.key}
+                    mixed={effectiveFilter === 'all'}
+                    onPress={() => void openCloud(item.conversation)}
+                  />
+                )
+              }
+            />
+          )}
+        </PullToRefresh>
       </HomeHeader>
-      {tobEntry ? <TobEntryBar href={tobEntry.href} name={tobEntry.name} /> : null}
-      {create.panel}
-      <LastChatPreview travel={lastChatTravel} />
+      {create.sheet}
       {deleting && hosts.some((host) => host.client === deleting.host.client) ? (
         <DeletionSheet
           key={`${deleting.host.saved.hostId}:${deleting.target.kind}:${deleting.target.id}`}

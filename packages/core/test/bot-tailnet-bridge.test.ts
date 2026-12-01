@@ -72,6 +72,70 @@ it.skipIf(!directoryAliases).each(['background', 'explicit'])(
   },
 );
 
+it.skipIf(!directoryAliases)(
+  'keeps a found Bot available while a later discovery pass runs',
+  async () => {
+    const self = { nodeId: 'self', address: '127.0.0.10' };
+    const peer = { nodeId: 'peer', address: '127.0.0.11' };
+    let hold: Promise<void> | undefined;
+    const listener = createServer((_incoming, response) => {
+      response.end(
+        JSON.stringify({
+          hostId: 'peer',
+          publicKey: 'a'.repeat(64),
+          contacts: [
+            {
+              hostId: 'peer',
+              botSlug: 'bot',
+              displayName: 'Peer Bot',
+              device: { model: null, platform: 'test' },
+              capabilities: [],
+            },
+          ],
+        }),
+      );
+    });
+    await new Promise<void>((resolve) => listener.listen(43279, peer.address, resolve));
+    const bridge = createTailnetBotBridge({
+      hostId: 'local',
+      key: async () => randomBytes(32),
+      directory: () => [],
+      async receive() {},
+      ports: [43279],
+      tailnet: {
+        async snapshot() {
+          await hold;
+          return { self, peers: [peer] };
+        },
+        async admit() {
+          return peer;
+        },
+      },
+    });
+    let release!: () => void;
+    let pass: Promise<void> | undefined;
+    try {
+      await bridge.start();
+      expect(bridge.availability?.('peer', 'bot')).toBe('available');
+      hold = new Promise<void>((resolve) => {
+        release = resolve;
+      });
+      pass = bridge.discover!();
+      await Promise.resolve();
+      expect(bridge.availability?.('peer', 'bot')).toBe('available');
+      release();
+      await pass;
+      expect(bridge.availability?.('peer', 'bot')).toBe('available');
+    } finally {
+      release?.();
+      await pass;
+      await bridge.close();
+      listener.closeAllConnections();
+      await new Promise<void>((resolve) => listener.close(() => resolve()));
+    }
+  },
+);
+
 it.skipIf(!withdrawalAliases).each([false, true])(
   'waits for observed withdrawal before trusting a returned peer (cancellation fails: %s)',
   async (fails) => {
@@ -319,6 +383,39 @@ it.skipIf(!rebindAliases)(
     }
   },
 );
+
+it('keeps a withdrawal read from the tailnet when the Bot network listener cannot bind', async () => {
+  const self = { nodeId: 'local-node', address: '192.0.2.2' };
+  const peer = { nodeId: 'peer-node', address: '192.0.2.3' };
+  let withdrawn = false;
+  const bridge = createTailnetBotBridge({
+    hostId: 'local',
+    key: async () => randomBytes(32),
+    directory: () => [],
+    async receive() {},
+    knownMemberships: () => [
+      {
+        hostId: 'peer',
+        membership: { kind: 'tailnet', localNodeId: self.nodeId, remoteNodeId: peer.nodeId },
+      },
+    ],
+    tailnet: {
+      async snapshot() {
+        return { self, peers: withdrawn ? [] : [peer] };
+      },
+      async admit() {
+        return peer;
+      },
+    },
+  });
+  try {
+    withdrawn = true;
+    await bridge.refresh?.();
+    expect(bridge.availability?.('peer', 'ios')).toBe('withdrawn');
+  } finally {
+    await bridge.close();
+  }
+});
 
 it('checks persisted membership independently of online routes after a bridge restart', async () => {
   const self = { nodeId: 'local-node', address: '127.0.0.2' };

@@ -1,5 +1,6 @@
 import { notChannelNoticeSql } from '../../channels/channel-notice.js';
-import { channelRoleEligibleSql } from '../../team/channel-contract.js';
+import { channelRoleEligibleSql } from '../../team-policy/channel-contract.js';
+import { roleGrantsPermissionSql } from '../../team-policy/host-access.js';
 
 export const attentionBotOwner = (slug: string): string =>
   `coalesce((SELECT b.owner_human_id FROM persona_bots b WHERE b.slug = ${slug}), 'local-human') = $humanId`;
@@ -32,7 +33,18 @@ const approvalAudience = (channel: string, humanId: string): string => `(
   AND (json_extract(${channel}.record_json, '$.humanParticipants') IS NULL OR EXISTS (
     SELECT 1 FROM json_each(${channel}.record_json, '$.humanParticipants') participant WHERE participant.value = ${humanId})))`;
 
-export const ACTION_ATTENTION_CTE = `WITH all_attention AS (
+const legacyApprovalDecider = `(
+  h.human_id = (SELECT owner_human_id FROM persona_bots WHERE slug = candidate.bot_slug)
+  OR h.human_id = (SELECT owner_human_id FROM team_settings)
+  OR ${roleGrantsPermissionSql('h.human_id', 'approvals.opaqueTools')}
+) AND (
+  candidate.kind <> 'tool-approval'
+  OR (SELECT owner_human_id FROM persona_bots WHERE slug = candidate.bot_slug) = (SELECT owner_human_id FROM team_settings)
+  OR h.human_id = (SELECT owner_human_id FROM team_settings)
+  OR ${roleGrantsPermissionSql('h.human_id', 'approvals.opaqueTools')}
+)`;
+
+export const actionAttentionCte = (hasApprovalAuthority: boolean) => `WITH all_attention AS (
           SELECT 'pairing:' || pairing.id AS id,
                  'action' AS category, 'pairing-request' AS kind,
                  json_extract(pairing.body, '$.createdAt') AS created_at,
@@ -291,20 +303,27 @@ export const ACTION_ATTENTION_CTE = `WITH all_attention AS (
             EXISTS (SELECT 1 FROM channel_human_members m JOIN humans h USING(human_id)
               WHERE m.channel_id = candidate.channel_id AND m.human_id = $humanId AND m.left_at IS NULL AND h.status = 'active'
                 AND EXISTS (SELECT 1 FROM channel_records ac WHERE ac.channel_id = candidate.channel_id AND ${approvalAudience('ac', '$humanId')}))
+            OR (candidate.kind = 'tool-approval'
+              AND $humanId = (SELECT owner_human_id FROM team_settings)
+              AND EXISTS (
+                SELECT 1 FROM channel_records dm JOIN source_events e ON e.source_event_id = candidate.source_event_id
+                 WHERE dm.channel_id = candidate.channel_id
+                   AND json_extract(dm.record_json, '$.type') = 'dm'
+                   AND json_extract(dm.record_json, '$.dmHumanId') = $humanId
+                   AND json_extract(e.payload_json, '$.toolApprovalRequest.toolName') = 'connector_request'
+              ))
             OR (${attentionBotOwner('candidate.bot_slug')} AND NOT EXISTS (
               SELECT 1 FROM channel_human_members m JOIN humans h USING(human_id)
               WHERE m.channel_id = candidate.channel_id AND m.left_at IS NULL AND h.status = 'active'
                 AND EXISTS (SELECT 1 FROM channel_records approval_channel WHERE approval_channel.channel_id = candidate.channel_id
                   AND ${approvalAudience('approval_channel', 'h.human_id')})
-                AND (h.human_id = (SELECT owner_human_id FROM persona_bots WHERE slug = candidate.bot_slug)
-                  OR h.human_id = (SELECT owner_human_id FROM team_settings)
-                  OR EXISTS (SELECT 1 FROM human_roles hr JOIN host_roles r USING(role_id), json_each(r.permissions_json) permission_entry
-                    WHERE hr.human_id = h.human_id AND permission_entry.value = 'approvals.opaqueTools'))
-                AND (candidate.kind <> 'tool-approval'
-                  OR (SELECT owner_human_id FROM persona_bots WHERE slug = candidate.bot_slug) = (SELECT owner_human_id FROM team_settings)
-                  OR h.human_id = (SELECT owner_human_id FROM team_settings)
-                  OR EXISTS (SELECT 1 FROM human_roles hr JOIN host_roles r USING(role_id), json_each(r.permissions_json) permission_entry
-                    WHERE hr.human_id = h.human_id AND permission_entry.value = 'approvals.opaqueTools'))
+                AND ${
+                  hasApprovalAuthority
+                    ? `coalesce(CASE WHEN candidate.kind = 'tool-approval'
+                  THEN botharness_activity_can_decide(h.human_id, candidate.channel_id, candidate.message_id)
+                  END, (${legacyApprovalDecider}))`
+                    : legacyApprovalDecider
+                }
             ))))
             OR (candidate.kind NOT IN ('tool-approval', 'user-question', 'private-input') AND (
               EXISTS (SELECT 1 FROM channel_records dm WHERE dm.channel_id = candidate.channel_id

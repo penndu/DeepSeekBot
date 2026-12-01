@@ -1,4 +1,5 @@
 import type { SelkiesWebRtcContainer } from '../../core/src/http/selkies-webrtc.js';
+import type { DesktopAccessIssue } from './desktop-availability.js';
 
 export interface ComputerRuntimeResult {
   readonly code: number;
@@ -24,6 +25,11 @@ export interface ComputerRuntimeRunner {
 export interface ComputerRuntimeProbe {
   readonly available: boolean;
   readonly detail?: string;
+  readonly issue?: {
+    readonly code: 'unsupported-host';
+    readonly platform: string;
+    readonly arch: string;
+  };
 }
 
 export type ComputerState = 'absent' | 'stopped' | 'running' | 'failed';
@@ -76,6 +82,8 @@ export interface ComputerProvider {
   status(): Promise<ComputerStatus>;
   start(): Promise<void>;
   stop(): Promise<void>;
+  isRunning?(): boolean;
+  unavailable?(): DesktopAccessIssue | undefined;
   upstream(): URL | undefined;
   readonly webrtc?: SelkiesWebRtcContainer;
   exportTo?(destDir: string): Promise<string>;

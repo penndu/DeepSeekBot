@@ -1,11 +1,26 @@
+import type { RoleChannelLink, RoleChannelsView } from '@botharness/host-protocol/team-roles';
+import { channelActionRoleIds } from './host-permissions.js';
+import {
+  CHANNEL_APPROVAL_ACTIONS,
+  CHANNEL_ACTIONS,
+  channelApprovalPolicy,
+} from '@botharness/host-protocol/channel-policy';
+import {
+  allowsChannelAction,
+  allowsGroupAction,
+  requireChannelAccess,
+  type ChannelAccessFacts,
+} from '../team-policy/channel-access.js';
 import { createHash } from 'node:crypto';
 import type { DatabaseSync } from 'node:sqlite';
 import { z } from 'zod';
 import type { OperationalDatabaseModulePort } from '../database/owner.js';
 import { humanContext, type HumanContext } from '../humans/context.js';
+import { recordAdmission } from '../humans/call-admission.js';
 import type { ChannelStore } from '../channels/store.js';
 import type { TeamRoles } from './roles.js';
-import { TeamError } from './error.js';
+import { TeamError } from '../team-policy/error.js';
+import { privateChannelRecipients, type TeamPrivateContent } from './private-content.js';
 import {
   channelPolicySchema,
   channelBotDmEligibleSql,
@@ -13,12 +28,13 @@ import {
   channelRoleMembershipEntrySql,
   channelRoleMembershipExitSql,
   channelVisibilitySchema,
+  type ChannelAction,
   type ChannelPolicy,
   type ChannelVisibility,
-} from './channel-contract.js';
+} from '../team-policy/channel-contract.js';
 
 const settingsSchema = z.object({
-  owner: z.string(),
+  owner: z.string().nullable(),
   visibility: z.string().transform((v) => channelVisibilitySchema.parse(JSON.parse(v))),
   policy: z.string().transform((v) => channelPolicySchema.parse(JSON.parse(v))),
 });
@@ -27,12 +43,49 @@ const policyRevision = (policy: ChannelPolicy): string =>
     .update(JSON.stringify(channelPolicySchema.parse(policy)))
     .digest('hex');
 
+function approvalRules(policy: ChannelPolicy): string {
+  return JSON.stringify(
+    CHANNEL_APPROVAL_ACTIONS.map((key) => [
+      policy.everyone[key],
+      policy.overrides
+        .flatMap(({ roleId, actions }) =>
+          actions[key] === 'allow' || actions[key] === 'deny' ? [[roleId, actions[key]]] : [],
+        )
+        .sort(([left], [right]) => (left ?? '').localeCompare(right ?? '')),
+    ]),
+  );
+}
+
+function keepApprovalRules(proposed: ChannelPolicy, previous: ChannelPolicy): ChannelPolicy {
+  const overrides = new Map(proposed.overrides.map(({ roleId, actions }) => [roleId, actions]));
+  for (const { roleId, actions } of previous.overrides) {
+    const { seeApprovals, decideApprovals } = actions;
+    if (seeApprovals === undefined && decideApprovals === undefined) continue;
+    overrides.set(roleId, {
+      ...overrides.get(roleId),
+      ...(seeApprovals === undefined ? {} : { seeApprovals }),
+      ...(decideApprovals === undefined ? {} : { decideApprovals }),
+    });
+  }
+  return {
+    ...proposed,
+    everyone: {
+      ...proposed.everyone,
+      seeApprovals: previous.everyone.seeApprovals,
+      decideApprovals: previous.everyone.decideApprovals,
+    },
+    overrides: Array.from(overrides, ([roleId, actions]) => ({ roleId, actions })),
+  };
+}
+
 export class TeamChannels {
   constructor(
     private readonly db: OperationalDatabaseModulePort,
     private readonly channels: ChannelStore,
     private readonly roles: TeamRoles,
-    private readonly changed: (revoke?: boolean) => void,
+    private readonly changed: (revoke?: boolean | ReadonlySet<string>) => void,
+    private readonly connectedMembers: () => ReadonlySet<string>,
+    private readonly recordPrivateOpen: TeamPrivateContent['recordOpen'],
   ) {}
 
   private active(human: HumanContext): boolean {
@@ -46,7 +99,7 @@ export class TeamChannels {
     const row = this.db.read((db) =>
       db
         .prepare(
-          `SELECT owner_human_id AS owner, visibility_json AS visibility, policy_json AS policy FROM channel_records WHERE channel_id = ? AND json_extract(record_json, '$.type') = 'group' AND json_extract(record_json, '$.deletedAt') IS NULL`,
+          `SELECT owner_human_id AS owner, visibility_json AS visibility, permission_table_json AS policy FROM channel_records WHERE channel_id = ? AND json_extract(record_json, '$.type') = 'group' AND json_extract(record_json, '$.deletedAt') IS NULL`,
         )
         .get(channelId),
     );
@@ -84,6 +137,52 @@ export class TeamChannels {
         .map((row) => row.channel_id),
     );
   }
+  roleChannels(human: HumanContext, roleId: string): RoleChannelsView {
+    this.roles.botScopeTarget(human, roleId);
+    const rows = this.db.read((db) =>
+      z
+        .array(
+          z.object({
+            channelId: z.string(),
+            name: z.string(),
+            autoJoin: z.coerce.boolean(),
+            override: z.coerce.boolean(),
+          }),
+        )
+        .parse(
+          db
+            .prepare(`
+        SELECT c.channel_id AS channelId, json_extract(c.record_json, '$.name') AS name,
+          (json_extract(c.visibility_json, '$.kind') = 'public' OR (
+            json_extract(c.visibility_json, '$.kind') = 'roles' AND EXISTS (
+              SELECT 1 FROM json_each(c.visibility_json, '$.roleIds') WHERE value = ?
+            )
+          )) AS autoJoin,
+          EXISTS (
+            SELECT 1 FROM json_each(c.permission_table_json, '$.overrides')
+            WHERE json_extract(value, '$.roleId') = ?
+          ) AS override
+        FROM channel_records c
+        WHERE c.channel_id IN (${this.accessQuery(false)})
+          AND json_extract(c.record_json, '$.type') = 'group'
+        ORDER BY c.channel_id
+      `)
+            .all(roleId, roleId, human.humanId),
+        ),
+    );
+    const link = ({ channelId, name }: (typeof rows)[number]): RoleChannelLink => ({
+      channelId,
+      name,
+      tab: 'permissions',
+    });
+    return {
+      roleId,
+      autoJoin: rows.filter((row) => row.autoJoin).map(link),
+      overrides: rows.filter((row) => row.override).map(link),
+      privateChannelsRequireInvitation: true,
+    };
+  }
+
   canKnow(human: HumanContext, channelId: string): boolean {
     return !!this.db.read((db) =>
       db
@@ -98,9 +197,24 @@ export class TeamChannels {
         .get(human.humanId, channelId),
     );
   }
+  accessRemoved(human: HumanContext, channelId: string): boolean {
+    if (this.canRead(human, channelId)) return false;
+    return !!this.db.read((db) =>
+      db
+        .prepare(
+          `SELECT 1 FROM channel_records c JOIN channel_human_members m ON m.channel_id = c.channel_id
+            WHERE c.channel_id = ? AND m.human_id = ? AND m.left_at IS NOT NULL
+              AND json_extract(c.record_json, '$.type') = 'group'
+              AND json_extract(c.record_json, '$.deletedAt') IS NULL`,
+        )
+        .get(channelId, human.humanId),
+    );
+  }
   role(human: HumanContext, channelId: string): 'owner' | 'admin' | 'member' {
-    const settings = this.settings(channelId);
-    if (settings.owner === human.humanId) return 'owner';
+    return this.roleForOwner(human, channelId, this.settings(channelId).owner);
+  }
+  private roleForOwner(human: HumanContext, channelId: string, owner: string | null) {
+    if (owner === human.humanId) return 'owner';
     return this.db.read((db) =>
       db
         .prepare('SELECT 1 FROM channel_admins WHERE channel_id = ? AND human_id = ?')
@@ -110,52 +224,47 @@ export class TeamChannels {
       : 'member';
   }
   requireManage(human: HumanContext, channelId: string): void {
-    if (!this.active(human)) throw new TeamError('permission-required');
-    this.settings(channelId);
-    if (this.roles.permissions(human).includes('channels.manageAll')) return;
-    if (!this.canRead(human, channelId, true)) throw new TeamError('channel-not-found');
-    if (this.role(human, channelId) === 'member') throw new TeamError('permission-required');
-  }
-  requirePolicy(human: HumanContext, channelId: string, key: keyof ChannelPolicy): void {
-    if (key === 'addMembers') {
-      this.requireAddMembers(human, channelId);
-      return;
-    }
-    if (!this.canRead(human, channelId, true)) throw new TeamError('channel-not-found');
-    const channel = this.channels.get(channelId);
-    if (channel?.type !== 'group') {
-      if (key === 'post') return;
-      throw new TeamError('channel-not-found');
-    }
-    if (
-      this.roles.permissions(human).includes('channels.manageAll') ||
-      this.settings(channelId).policy[key] === 'everyone' ||
-      this.role(human, channelId) !== 'member'
-    )
-      return;
-    throw new TeamError(
-      key === 'post'
-        ? 'channel-post-restricted'
-        : key === 'mentionAll'
-          ? 'channel-mention-restricted'
-          : 'permission-required',
-      undefined,
-      { permission: key },
+    requireChannelAccess('manage', this.accessFacts(human, channelId));
+    recordAdmission(human, `channel:manage:${channelId}`, () =>
+      this.requireManage(human, channelId),
     );
   }
-  private requireAddMembers(human: HumanContext, channelId: string): void {
-    const denied = () =>
-      new TeamError('permission-required', undefined, { permission: 'addMembers' });
-    if (!this.active(human)) throw denied();
-    const settings = this.settings(channelId);
-    if (this.roles.permissions(human).includes('channels.manageAll')) return;
-    if (!this.canRead(human, channelId, true)) throw denied();
-    if (settings.policy.addMembers === 'everyone' || this.role(human, channelId) !== 'member')
-      return;
-    throw denied();
+  canManageBotSettings(human: HumanContext, channelId: string): boolean {
+    if (!this.active(human)) return false;
+    const { owner, visibility } = this.settings(channelId);
+    return (
+      (visibility.kind !== 'private' &&
+        this.roles.permissions(human).includes('channels.manageAll')) ||
+      (this.canRead(human, channelId, true) &&
+        this.roleForOwner(human, channelId, owner) !== 'member')
+    );
+  }
+  requirePolicy(human: HumanContext, channelId: string, key: ChannelAction): void {
+    requireChannelAccess(key, this.accessFacts(human, channelId));
+    recordAdmission(human, `channel:${key}:${channelId}`, () =>
+      this.requirePolicy(human, channelId, key),
+    );
+  }
+  allowsAction(human: HumanContext, channelId: string, key: ChannelAction): boolean {
+    return allowsChannelAction(key, this.accessFacts(human, channelId));
+  }
+  usesChannelApprovalPolicy(channelId: string): boolean {
+    return channelApprovalPolicy(this.settings(channelId).policy.approvalMode).mode === 'channel';
+  }
+  private accessFacts(human: HumanContext, channelId: string): ChannelAccessFacts {
+    return {
+      active: () => this.active(human),
+      joined: () => this.canRead(human, channelId, true),
+      group: () => this.channels.get(channelId)?.type === 'group',
+      settings: () => this.settings(channelId),
+      role: (owner) => this.roleForOwner(human, channelId, owner),
+      managesAll: () => this.roles.permissions(human).includes('channels.manageAll'),
+      hostOwner: () => this.roles.isOwner(human),
+      roleIds: () => channelActionRoleIds(this.db, human.humanId),
+    };
   }
   memberCandidates(human: HumanContext, channelId: string, query: string) {
-    this.requireAddMembers(human, channelId);
+    this.requirePolicy(human, channelId, 'addMembers');
     return this.searchMemberCandidates(channelId, null, query);
   }
   createMemberCandidates(human: HumanContext, query: string) {
@@ -198,9 +307,15 @@ export class TeamChannels {
             .all(channelId),
         ),
       );
+    const access = this.accessFacts(human, channelId);
+    const approvalPolicy = channelApprovalPolicy(settings.policy.approvalMode);
     return {
-      role: this.role(human, channelId),
-      policy: settings.policy,
+      role: this.roleForOwner(human, channelId, settings.owner),
+      policy: { ...settings.policy, approvalMode: approvalPolicy.mode },
+      approvalPolicy,
+      canPost: allowsGroupAction('post', access, settings),
+      canEditDetails: allowsGroupAction('editDetails', access, settings),
+      canManageApprovals: this.canManageBotSettings(human, channelId),
       policyRevision: policyRevision(settings.policy),
       visibility: settings.visibility,
       admins,
@@ -230,7 +345,8 @@ export class TeamChannels {
       },
       ['channels', 'team'],
     );
-    this.changed(true);
+    this.changed(visibility.kind !== 'public');
+    if (visibility.kind === 'public') this.channels.publishRecordChanged?.();
     return null;
   }
   private memberId(reference: string): string {
@@ -286,68 +402,128 @@ export class TeamChannels {
   policySet(
     human: HumanContext,
     channelId: string,
-    policy: ChannelPolicy,
+    proposed: ChannelPolicy,
     expectedRevision?: string,
+    hasApprovalRules = true,
   ): null {
     this.requireManage(human, channelId);
-    const updated = this.db.transaction(
+    const outcome = this.db.transaction(
       (db) => {
-        if (
-          expectedRevision !== undefined &&
-          expectedRevision !== policyRevision(this.settings(channelId).policy)
-        )
-          return false;
-        db.prepare('UPDATE channel_records SET policy_json = ? WHERE channel_id = ?').run(
-          JSON.stringify(policy),
+        const settings = this.settings(channelId);
+        const previous = settings.policy;
+        if (expectedRevision !== undefined && expectedRevision !== policyRevision(previous))
+          return 'stale';
+        const policy = hasApprovalRules ? proposed : keepApprovalRules(proposed, previous);
+        if (!channelPolicySchema.safeParse(policy).success) return 'invalid';
+        const rulesChanged = approvalRules(previous) !== approvalRules(policy);
+        const mode = channelApprovalPolicy(previous.approvalMode).mode;
+        const enabled = mode === 'legacy' && policy.approvalMode === 'channel';
+        if ((rulesChanged || enabled) && !this.canManageBotSettings(human, channelId))
+          return 'denied';
+        const approvalMode = rulesChanged || enabled ? 'channel' : previous.approvalMode;
+        const next = { ...settings, policy: { ...policy, approvalMode } };
+        const gatesToolHistory = mode === 'legacy' && approvalMode === 'channel';
+        const affected = new Set<string>();
+        for (const id of this.connectedMembers()) {
+          if (id === human.humanId) continue;
+          const member = humanContext(id);
+          if (!this.canRead(member, channelId, true)) continue;
+          const access = this.accessFacts(member, channelId);
+          if (
+            CHANNEL_ACTIONS.some(
+              (action) =>
+                !allowsGroupAction(action, access, next, true) &&
+                (allowsGroupAction(action, access, settings, true) ||
+                  (action === 'seeApprovals' && gatesToolHistory)),
+            )
+          )
+            affected.add(id);
+        }
+        db.prepare('UPDATE channel_records SET permission_table_json = ? WHERE channel_id = ?').run(
+          JSON.stringify(next.policy),
           channelId,
         );
-        return true;
+        return affected;
       },
       ['channels', 'team'],
     );
-    if (!updated) throw new TeamError('stale-channel-policy');
-    this.changed(true);
+    if (outcome === 'stale') throw new TeamError('stale-channel-policy');
+    if (outcome === 'denied') throw new TeamError('permission-required');
+    if (outcome === 'invalid') throw new TeamError('invalid-input');
+    this.changed(outcome);
     return null;
   }
+  canAuditSelfJoin(human: HumanContext, channelId: string): boolean {
+    return (
+      human.caller !== 'bot' &&
+      this.roles.isOwner(human) &&
+      this.active(human) &&
+      this.settings(channelId).visibility.kind === 'private' &&
+      !this.joined(human, channelId)
+    );
+  }
+
   addMember(
     human: HumanContext,
     channelId: string,
     reference: string | { humanId: string; operationKey?: string },
   ): null {
-    this.requirePolicy(human, channelId, 'addMembers');
+    const auditSelfJoin = this.canAuditSelfJoin(human, channelId);
+    if (!auditSelfJoin) this.requirePolicy(human, channelId, 'addMembers');
     const humanId = typeof reference === 'string' ? this.memberId(reference) : reference.humanId;
+    if (auditSelfJoin && humanId !== human.humanId) throw new TeamError('channel-not-found');
     const operationKey = typeof reference === 'string' ? undefined : reference.operationKey;
     this.requireActiveMember(humanId);
-    const outcome = this.db.transaction(
-      (db): 'applied' | 'joined' | 'ended' | 'key-conflict' => {
-        let alreadyJoined = false;
-        if (operationKey !== undefined) {
-          const previous = db
+    const join = (db: DatabaseSync): 'applied' | 'joined' | 'ended' | 'key-conflict' => {
+      let alreadyJoined = false;
+      if (operationKey !== undefined) {
+        const previous = db
+          .prepare(
+            'SELECT channel_id, target_human_id FROM channel_human_add_receipts WHERE actor_human_id = ? AND operation_key = ?',
+          )
+          .get(human.humanId, operationKey);
+        alreadyJoined =
+          db
             .prepare(
-              'SELECT channel_id, target_human_id FROM channel_human_add_receipts WHERE actor_human_id = ? AND operation_key = ?',
+              'SELECT 1 FROM channel_human_members WHERE channel_id = ? AND human_id = ? AND left_at IS NULL',
             )
-            .get(human.humanId, operationKey);
-          alreadyJoined =
-            db
-              .prepare(
-                'SELECT 1 FROM channel_human_members WHERE channel_id = ? AND human_id = ? AND left_at IS NULL',
-              )
-              .get(channelId, humanId) !== undefined;
-          if (previous) {
-            if (previous.channel_id !== channelId || previous.target_human_id !== humanId)
-              return 'key-conflict';
-            return alreadyJoined ? 'joined' : 'ended';
-          }
+            .get(channelId, humanId) !== undefined;
+        if (previous) {
+          if (previous.channel_id !== channelId || previous.target_human_id !== humanId)
+            return 'key-conflict';
+          return alreadyJoined ? 'joined' : 'ended';
         }
-        if (!alreadyJoined) this.writeMember(db, channelId, humanId, new Date().toISOString());
-        if (operationKey !== undefined)
-          db.prepare(
-            'INSERT INTO channel_human_add_receipts (actor_human_id, operation_key, channel_id, target_human_id) VALUES (?, ?, ?, ?)',
-          ).run(human.humanId, operationKey, channelId, humanId);
-        return alreadyJoined ? 'joined' : 'applied';
-      },
-      ['channels', 'team'],
-    );
+      }
+      if (!alreadyJoined) this.writeMember(db, channelId, humanId, new Date().toISOString());
+      if (operationKey !== undefined)
+        db.prepare(
+          'INSERT INTO channel_human_add_receipts (actor_human_id, operation_key, channel_id, target_human_id) VALUES (?, ?, ?, ?)',
+        ).run(human.humanId, operationKey, channelId, humanId);
+      return alreadyJoined ? 'joined' : 'applied';
+    };
+    let outcome: ReturnType<typeof join> | undefined;
+    if (auditSelfJoin) {
+      const channel = this.channels.get(channelId);
+      if (!channel) throw new TeamError('channel-not-found');
+      this.recordPrivateOpen(
+        human,
+        {
+          kind: 'channel',
+          objectId: channelId,
+          name: channel.name,
+          ownerHumanIds: this.db.read((db) =>
+            privateChannelRecipients(db, channelId, this.settings(channelId).owner),
+          ),
+        },
+        undefined,
+        (db) => {
+          outcome = join(db);
+          return outcome === 'applied';
+        },
+      );
+    } else {
+      outcome = this.db.transaction(join, ['channels', 'team']);
+    }
     if (outcome === 'key-conflict') throw new TeamError('operation-key-conflict');
     if (outcome === 'ended') throw new TeamError('channel-membership-ended');
     if (outcome === 'applied') this.changed();
@@ -423,9 +599,9 @@ export class TeamChannels {
     this.roles.require(human, 'dm.humans');
     if (!this.active(human) || human.humanId === humanId || !this.active(humanContext(humanId)))
       throw new TeamError('member-not-found');
+    if (!this.channels.getOrCreateHumanDm) throw new TeamError('unavailable');
     const participants = [human.humanId, humanId].sort();
     const id = `dm-humans-${createHash('sha256').update(JSON.stringify(participants)).digest('hex').slice(0, 32)}`;
-    if (!this.channels.getOrCreateHumanDm) throw new TeamError('unavailable');
     const target = z
       .object({ displayName: z.string() })
       .parse(

@@ -5,6 +5,19 @@ description: Use when developing, running, or debugging BotHarness against a loc
 
 # DSH development & debugging
 
+### Viewer request admission on DSH 0.2.3-alpha.3 (#5900)
+
+DSH 0.2.3-alpha.3 removed `connection.requestRejection`. Raw Browser and Computer viewer requests
+can return an empty HTTP 400 while the authenticated API is healthy. The `admit` fallback resolves
+`connection.authentication` through the calling Cordis Fiber. Inject that Service into the same
+Fiber that reads Connection, and check the owner Peer before serving viewer content or input.
+Probe the HTTP handlers and upgrades with a valid owner cookie, a wrong or missing cookie, and an
+untrusted Origin. Freeze the Host artifacts separately for Before and After.
+
+### Core activation on DSH 0.2.3-alpha.3 (#5720)
+
+On the published `0.2.3-alpha.3` Web Profile, the Tobs UI Plugin activates while `@botharness/core` fails at `provideInvocationAccessor`. The bundled rc-era Typert code uses `ctx.root`; Cordis 4.2 requires `ctx[Context.root]`, which upstream Typert now uses. Best-effort Web startup still serves the native UI, so the missing Client bridge export returns HTTP 404. Preserve the activation error and inspect the Host Plugin before tracing a route rename. The standard launcher stops on an unready Tobs API. For verification of this degraded UI, retain the prepared, isolated Profile and launch only that Profile with the same CLI and a free port. Use the task-owned Host record for capture and cleanup. The independent Tobs UI Plugin Owner route can report the running release while the core bridge is unavailable.
+
 ### BotHarness Workspace Grant RPC resource resolution (#4935)
 
 The DSH 0.2.2-rc.1 Workspace Controller registers `workspaceId` as a default
@@ -154,6 +167,17 @@ on exit. Compare the running DOM and loaded Client identity before blaming cache
 assets; Simple/Advanced is a separate device-local preference. Browser verification
 does not qualify an installed Desktop upgrade.
 
+### Cold native Orchestrator composition (#4175)
+
+On DSH 0.2.2-rc.1, the loop resolves the step's tools and prompt sections
+before it invokes the `system-prompt/assemble` waterfall. Installing Bot
+registrations while handling that waterfall is too late for the current step.
+Use the serial `agent/created` event on native resume to attach the current
+Orchestrator's scoped Bot registrations. Keep native Inbox admission separate.
+Inspect the first resumed `request/header`, the effective `system/message`,
+and `tool-registry` removals together. Use Session Persistence to read a
+multi-frame zstd journal so later frames are included.
+
 ### Empty tool declaration series (#3137)
 
 DSH 0.2.1-rc.3 can record a `request/header` with `startsSeries: true` and no tools.
@@ -293,6 +317,8 @@ Use application adapters for both API generations rather than raising the instal
 A saved AX model id may disappear from the pinned native catalog. Preserve the launcher's refusal; do not misdiagnose it as a missing credential or silently rewrite the shared selection. For this task's launch only, set `BOTHARNESS_AX_MODEL` to the current catalog model (normally `deepseek-v4.1-flash`), then verify an actual DM reply. The launcher retains catalog validation and the existing private key source.
 
 ## Pitfall log
+
+On Windows, `dev-instance.mjs --im-provider` can install the expected source package metadata and file count yet refuse its runtime digest. Treat `IM provider runtime differs from the qualified source` as a Provider artifact failure. Keep the verification gate in place. Use the published Provider artifact with its separately recorded digest for qualification, and record its different revision alongside the Host source SHA (#5789).
 
 DSH 0.2.2-rc.1 can report the gateway wording `Input too long: model limit N tokens, requested M tokens` as `INVALID_REQUEST`, bypassing native overflow recovery. Tobs handles that precise missed case through its owned `agent/request-error` listener and the public compaction Service. In a real Preset, resolve the isolated Provider with `agentPresets.serviceFor(agent, 'compaction')`; a flat Context test with `agent.ctx.get('compaction')` does not prove this lookup. Verify the before/after Host path with `scripts/e2e-context-overflow.mjs`, await the native Session Store flush checkpoint and verify the exact replacement through a read-only Session persistence handle before retrying, retain the replaced request context and committed reply evidence, and keep DSH dependency bytes unchanged (#4253).
 
@@ -786,6 +812,25 @@ or treat the metadata probe as installation/runtime qualification.
 ### Packaged member carrier checks (#4140)
 
 A bundled consumer can contain a second DSH Connection class. Its `instanceof` check then refuses the live Host's compatible service, leaving the member entry at `member-carrier-unavailable` while Owner RPC works. Check the required service capabilities at the boundary and invoke the Host's own `createPeer`, Gateway and resource APIs. Qualify the built package in an isolated Host; source tests sharing one constructor do not expose this failure. Keep the first refusal and verify the member's opening access snapshot, calls and streams before claiming shell readiness.
+
+### Cordis root Context on DSH 0.2.3 (#5720)
+
+Cordis 4.2 moved the root Context from `ctx.root` to `ctx[Context.root]`.
+The Typert constructor bundled against Cordis 4.1 can fail while registering its
+invocation accessor, leaving the API Gateway healthy but without Tobs methods.
+Verify the authenticated Tobs `list` call and the Channel list panel on both
+Context shapes. The bridge uses the shared root symbol when present and retains
+the string property for older Hosts.
+
+DSH 0.2.3 also moved browser login URL construction from Connection to its
+token authentication Plugin. That Plugin contributes its URL through
+`webserver/entry-url`. Keep owner HTTP route registration independent of how a
+loopback session is obtained. Check the token entry against the requested
+origin and path before using it, and refuse a missing or ambiguous entry.
+WebServer now requires a DSH Peer by default. For routes that already admit
+their own Device or Noise credentials, declare `auth: 'anonymous'` on the
+WebServer registration so that the request reaches that existing admission
+handler. Verify successful admission and refusal after revocation.
 
 ### Revisioned Client evidence after an artifact swap (#4114)
 

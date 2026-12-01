@@ -1,8 +1,10 @@
-import { useState, type ReactElement } from 'react';
-import { Keyboard, Platform, Pressable, SectionList, View, type ViewProps } from 'react-native';
+import { router } from 'expo-router';
+import { useMemo, useState, type ReactElement } from 'react';
+import { Keyboard, Platform, SectionList, View, type ViewProps } from 'react-native';
 import { KeyboardAvoidingView } from 'react-native-keyboard-controller';
 import Animated from 'react-native-reanimated';
 import { ScrollViewMarker } from 'react-native-screens/experimental';
+import { Pressable } from '../../ui/primitives/press';
 import { useHideChromeOnScroll } from '../../ui/shell/tab-chrome';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { HOST_SESSION_SEARCH_MAX } from '@botharness/host-protocol/host-sessions';
@@ -14,10 +16,17 @@ import { KeyboardFormFooter } from '../../ui/primitives/keyboard-form-footer';
 import { ReadFailure } from '../../ui/primitives/read-failure';
 import { SearchField } from '../../ui/primitives/search-field';
 import { Text } from '../../ui/primitives/text';
-import type { SessionQueryRow } from './session-query-model';
+import {
+  folderColor,
+  sessionLookPath,
+  sessionPlaceName,
+} from '@botharness/host-client/ui/design/folder-look';
+import { assignFolderColors, folderColorKey, type SessionQueryRow } from './session-query-model';
 import { SessionDrawerRow } from './session-drawer-row';
+import { SessionDrawerEnvironmentChip } from './session-drawer-environment-chip';
+import { SessionDrawerFooterActions } from './session-drawer-footer-actions';
 import { EdgeBar, edgeBars } from './session-drawer-edge';
-import { ActivitySearchIcon, PencilIcon, PlusIcon } from '../../ui/shell/icons';
+import { ActivitySearchIcon, PencilIcon } from '../../ui/shell/icons';
 import { useStrings } from '../../ui/strings';
 import { sessionDrawerSections, type SessionDrawerGroup } from './session-drawer-model';
 import { SessionOptionsMenu } from './session-options-menu';
@@ -30,6 +39,7 @@ import { useSessionQuery, type SessionQueryHost } from './use-session-query';
 export type SessionDrawerPanelProps = {
   hosts: readonly SessionQueryHost[];
   title: string;
+  environmentHostId?: string | undefined;
   showHost: boolean;
   active: boolean;
   selected?: { hostId: string; sessionId: string } | undefined;
@@ -46,6 +56,7 @@ const AnimatedSectionList = Animated.createAnimatedComponent(
 export function SessionDrawerPanel({
   hosts,
   title,
+  environmentHostId,
   showHost,
   active,
   selected,
@@ -64,10 +75,21 @@ export function SessionDrawerPanel({
   const query = useSessionQuery(hosts, active);
   const [searching, setSearching] = useState(false);
   const floating = !page && edgeBars;
+  const compactFooter = floating || Platform.OS === 'android';
   const [headerHeight, setHeaderHeight] = useState(0);
   const [footerHeight, setFooterHeight] = useState(0);
   const hideChrome = useHideChromeOnScroll(page && !searching);
   const sections = sessionDrawerSections(query.rows ?? [], query.sort, Date.now());
+  const folderColors = useMemo(
+    () =>
+      assignFolderColors(
+        (query.rows ?? []).map((row) => ({
+          hostId: row.hostId,
+          folderName: sessionPlaceName(row),
+        })),
+      ),
+    [query.rows],
+  );
   const closeSearch = () => {
     query.changeSearch('');
     setSearching(false);
@@ -153,16 +175,9 @@ export function SessionDrawerPanel({
           paddingRight: page ? space.x4 : space.x3,
         }}
       >
-        <Text
-          variant="title"
-          strong
-          accessibilityRole="header"
-          testID="session-drawer-environment"
-          numberOfLines={theme.largeText ? 2 : 1}
-          style={{ flex: 1 }}
-        >
-          {title}
-        </Text>
+        <View style={{ flex: 1, flexDirection: 'row' }}>
+          <SessionDrawerEnvironmentChip title={title} hostId={environmentHostId} />
+        </View>
         {query.canQuery ? (
           <SessionOptionsMenu active={query.optionsActive} groups={query.groups} />
         ) : null}
@@ -218,7 +233,7 @@ export function SessionDrawerPanel({
           }
           ListEmptyComponent={
             !query.online ? (
-              <Text tone="muted" style={{ padding: space.x3 }}>
+              <Text variant="support" tone="muted" style={{ padding: space.x3 }}>
                 {t.offline}
               </Text>
             ) : query.failed && query.searchReady ? (
@@ -226,7 +241,7 @@ export function SessionDrawerPanel({
             ) : query.rows === undefined ? (
               <SheetLoading />
             ) : (
-              <Text tone="muted" style={{ padding: space.x3 }}>
+              <Text variant="support" tone="muted" style={{ padding: space.x3 }}>
                 {query.search || query.source !== 'all' ? t.noMatches : t.empty}
               </Text>
             )
@@ -235,6 +250,25 @@ export function SessionDrawerPanel({
             <SessionDrawerRow
               row={item}
               client={hosts.find((host) => host.hostId === item.hostId)?.client}
+              folderColor={folderColors.get(folderColorKey(item.hostId, sessionPlaceName(item)))}
+              onFolderLook={
+                sessionLookPath(item) === undefined
+                  ? undefined
+                  : () => {
+                      const name = sessionPlaceName(item);
+                      router.push({
+                        pathname: '/folder-look',
+                        params: {
+                          hostId: item.hostId,
+                          path: sessionLookPath(item)!,
+                          ...(name === undefined ? {} : { folderName: name }),
+                          autoColor:
+                            folderColors.get(folderColorKey(item.hostId, name)) ??
+                            folderColor(name),
+                        },
+                      });
+                    }
+              }
               showHost={showHost}
               selected={item.hostId === selected?.hostId && item.sessionId === selected.sessionId}
               onPress={() => onOpen(item)}
@@ -262,69 +296,40 @@ export function SessionDrawerPanel({
                   paddingBottom: Math.max(windowInsets.bottom, space.x4),
                 }}
               >
-                {floating && !searching ? (
-                  <>
-                    <NavigationAction
-                      search
-                      size={theme.touch}
-                      label={t.search}
-                      testID="session-drawer-search"
-                      disabled={!query.canQuery}
-                      onPress={() => {
-                        if (query.canQuery) setSearching(true);
-                      }}
-                    />
-                    <View style={{ flex: 1 }} />
-                  </>
+                {compactFooter && !searching ? (
+                  <SessionDrawerFooterActions
+                    searchLabel={t.search}
+                    createLabel={t.create}
+                    canSearch={query.canQuery}
+                    canCreate={canCreate}
+                    onSearch={() => setSearching(true)}
+                    onCreate={onNew}
+                  />
                 ) : (
-                  <View style={{ flex: 1 }}>{searchBlock}</View>
+                  <>
+                    <View style={{ flex: 1 }}>{searchBlock}</View>
+                    {canCreate && !searching ? (
+                      <Pressable
+                        testID="session-drawer-new"
+                        accessibilityRole="button"
+                        accessibilityLabel={t.create}
+                        onPress={onNew}
+                        style={({ pressed }) => ({
+                          width: theme.touch,
+                          height: theme.touch,
+                          borderRadius: radius.round,
+                          overflow: 'hidden',
+                          alignItems: 'center',
+                          justifyContent: 'center',
+                          backgroundColor: theme.color.fg,
+                          opacity: pressed ? glassPress.dim : 1,
+                        })}
+                      >
+                        <PencilIcon color={theme.color.base} size={theme.type.title.line} />
+                      </Pressable>
+                    ) : null}
+                  </>
                 )}
-                {canCreate && !searching && floating ? (
-                  <Pressable
-                    testID="session-drawer-new"
-                    accessibilityRole="button"
-                    accessibilityLabel={t.create}
-                    onPress={onNew}
-                    style={({ pressed }) => ({
-                      minHeight: theme.touch,
-                      flexDirection: 'row',
-                      alignItems: 'center',
-                      gap: space.x2,
-                      paddingHorizontal: space.x5,
-                      borderRadius: capsuleRadius(theme.fontScale),
-                      backgroundColor: theme.color.fg,
-                      opacity: pressed ? glassPress.dim : 1,
-                    })}
-                  >
-                    <PlusIcon
-                      color={theme.color.base}
-                      size={theme.type.body.size * theme.fontScale}
-                    />
-                    <Text strong numberOfLines={1} style={{ color: theme.color.base }}>
-                      {t.create}
-                    </Text>
-                  </Pressable>
-                ) : canCreate && !searching ? (
-                  <Pressable
-                    testID="session-drawer-new"
-                    accessibilityRole="button"
-                    accessibilityLabel={t.create}
-                    onPress={onNew}
-                    android_ripple={{ color: pressTint(theme.color.base), foreground: true }}
-                    style={({ pressed }) => ({
-                      width: theme.touch,
-                      height: theme.touch,
-                      borderRadius: radius.round,
-                      overflow: 'hidden',
-                      alignItems: 'center',
-                      justifyContent: 'center',
-                      backgroundColor: theme.color.fg,
-                      opacity: pressed ? glassPress.dim : 1,
-                    })}
-                  >
-                    <PencilIcon color={theme.color.base} size={theme.type.title.line} />
-                  </Pressable>
-                ) : null}
               </View>
             </EdgeBar>
           </FooterKeyboard>

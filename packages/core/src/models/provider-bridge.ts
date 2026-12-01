@@ -1,15 +1,13 @@
-import { invalidInput } from '../bridge/method-utils.js';
-export { invalidInput } from '../bridge/method-utils.js';
+export { invalidInput } from '../kernel/method-utils.js';
 import type {
   ModelProviderRemoval,
   ModelProviderSave,
   ModelProvidersView,
 } from '@botharness/host-client/model-providers';
-import type { BridgeMethodsDeps, BridgeResult } from '../bridge/methods.js';
-import { EngineRefusal } from '../engines/engine-session.js';
+import type { BridgeResult } from '../kernel/method-utils.js';
+import type { TeamService } from '../team/service.js';
 import { OWNER_HUMAN_CONTEXT, type HumanContext } from '../humans/context.js';
-import { ModelPresetError } from './presets.js';
-import { TeamError } from '../team/error.js';
+import { TeamError, teamFailure } from '../team-policy/error.js';
 import {
   addModelProviderInput,
   editModelProviderInput,
@@ -25,36 +23,7 @@ export interface ModelProviderBridgeMethods {
   modelProviderRemove(payload: unknown): Promise<BridgeResult<ModelProviderRemoval>>;
 }
 
-export function modelFailure(error: unknown): BridgeResult<never> {
-  if (error instanceof ModelPresetError)
-    return { ok: false, error: { code: error.code, message: error.message } };
-  if (error instanceof EngineRefusal)
-    return {
-      ok: false,
-      error: {
-        code: error.code,
-        message: error.message,
-        ...(error.references === undefined
-          ? {}
-          : { details: { references: [...error.references] } }),
-      },
-    };
-  if (error instanceof TeamError)
-    return {
-      ok: false,
-      error: {
-        code: error.code,
-        message: error.code,
-        ...(error.details ? { details: error.details } : {}),
-      },
-    };
-  return invalidInput(error instanceof Error ? error.message : String(error));
-}
-
-export function canManageModelSources(
-  human: HumanContext,
-  team: BridgeMethodsDeps['team'],
-): boolean {
+export function canManageModelSources(human: HumanContext, team: TeamService | undefined): boolean {
   return (
     human.caller !== 'bot' &&
     (team === undefined
@@ -63,14 +32,14 @@ export function canManageModelSources(
   );
 }
 
-export function requireModelSources(human: HumanContext, team: BridgeMethodsDeps['team']): void {
+export function requireModelSources(human: HumanContext, team: TeamService | undefined): void {
   if (canManageModelSources(human, team)) return;
   throw new TeamError('permission-required', undefined, { permission: 'modelSources.manage' });
 }
 
 export function createModelProviderBridge(
   human: HumanContext,
-  deps: Pick<BridgeMethodsDeps, 'team' | 'modelProviders'>,
+  deps: { team?: TeamService; modelProviders?: ModelProviders },
 ): ModelProviderBridgeMethods {
   const authorize = () => requireModelSources(human, deps.team);
   async function modelProviderOperation<T>(
@@ -81,7 +50,7 @@ export function createModelProviderBridge(
       if (!deps.modelProviders) throw new ModelProviderError('provider-unavailable');
       return { ok: true, value: await run(deps.modelProviders) };
     } catch (error) {
-      if (error instanceof TeamError) return modelFailure(error);
+      if (error instanceof TeamError) return teamFailure(error);
       const code = error instanceof ModelProviderError ? error.code : 'provider-write-failed';
       return {
         ok: false,

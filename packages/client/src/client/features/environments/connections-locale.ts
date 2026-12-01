@@ -25,6 +25,11 @@ export const zh = {
   'privateTunnel.routes.connected': '已连接',
   'privateTunnel.routes.error': '暂时无法连接',
   'privateTunnel.routes.stop': '停止',
+  'connections.privateStopHint':
+    '已建立的点对点连接可能继续使用。撤销设备授权可断开该设备的所有连接。',
+  'connections.lanStopHint': '关闭此线路会断开设备的局域网连接。',
+  'connections.tailscaleStopWarning':
+    '关闭后，手机不能再通过此线路新建连接。已建立的点对点连接可能继续使用。撤销设备授权可断开该设备的所有连接。',
   'privateTunnel.routes.start': '恢复连接',
   'privateTunnel.routes.remove': '移除连接方式',
   'privateTunnel.routes.removeHint': '移除后需重新配置。已配对手机的授权不会撤销。',
@@ -73,6 +78,15 @@ export const zh = {
   'privateTunnel.starting': '正在启动 cloudflared…',
   'privateTunnel.verifying': '正在通过公网地址确认可以连到这台电脑…',
   'privateTunnel.connected': '公网地址已确认可以连到这台电脑，可以配对手机。',
+  'privateTunnel.directTitle': '公网直连',
+  'privateTunnel.direct.description': '本机须运行 Linux 并有公网地址。手机通过 TCP 443 连接。',
+  'privateTunnel.direct.enable': '启用公网直连',
+  'privateTunnel.direct.portBusy': 'TCP 443 已被其他服务占用。释放端口后重试。',
+  'privateTunnel.direct.portPermission': '授予 tobs-relay 监听 TCP 443 的权限。',
+  'privateTunnel.direct.inbound': '在防火墙和云安全组中允许入站 TCP 443。',
+  'privateTunnel.direct.acme': '暂时无法签发证书。检查网络连接和公网地址。',
+  'privateTunnel.direct.address': '未找到公网 IP。检查网络设置或使用自己的域名。',
+  'privateTunnel.direct.binary': '未找到直连组件。在 Linux Host 上安装支持公网直连的版本。',
   'privateTunnel.error': '暂时连不上（{issue}）。会自动重试，不会改用官方中继。',
   'privateTunnel.probe': '最近一次检查：{probe}',
   'privateTunnel.addressChanged': '临时地址已变化。已配对的手机需要扫描新的配对码才能连接。',
@@ -102,12 +116,12 @@ export const zh = {
   'privateTunnel.panel.address': '地址',
   'privateTunnel.panel.lastCheck': '最近一次检查',
   'privateTunnel.panel.turnOff': '关闭',
-  'privateTunnel.panel.turnOffHint': '关闭后手机不能再从外网连到这台电脑。',
+  'privateTunnel.panel.turnOffHint': '关闭后，手机不能再通过此线路从外网新建连接。',
   'privateTunnel.addressSignIn': '允许凭地址登录',
   'privateTunnel.addressSignInHint':
-    '地址会在公网上可被发现，任何人都可以尝试密码。多次猜错会让该用户名短时间内无法凭地址登录。',
+    '公网上的任何人都能发现此地址并尝试密码。多次猜错会让该用户名短时间内无法登录。',
   'privateTunnel.addressSignInLan':
-    '这个 HTTPS 入口的源端口也在局域网监听，不能凭地址登录。先把它替换为不开放局域网的入口。',
+    '此 HTTPS 入口也在局域网监听，不能凭地址登录。换成不开放局域网的入口。',
   'privateTunnel.addressSignInUnavailable': '先打开团队模式或 Owner 密码登录。',
   'privateRelay.panel.offTitle': '连到你自己的中继服务器',
   'privateRelay.panel.steps': '私有中继步骤',
@@ -117,14 +131,29 @@ export const zh = {
   'privateRelay.description': '使用自己的服务器，不需要官方账号。',
   'privateRelay.requirement':
     '需要手机和电脑都能访问的公网入口。仅在家中内网运行 Docker，不能保证远程连接。',
-  'privateRelay.deploy':
-    '先在已有公网服务器或已配置公网访问的 NAS 上部署 Docker 服务，再填写 HTTPS 地址和首次设置密钥。',
+  'privateRelay.deploy': '部署 Docker 中继后，粘贴服务器终端显示的连接码。',
+  'privateRelay.code': '连接码',
+  'privateRelay.useCode': '使用连接码',
+  'privateRelay.useLegacyKey': '使用旧版设置密钥',
+  'privateRelay.codeInvalid': '粘贴终端显示的一整行连接码。',
+  'privateRelay.codeExpired':
+    '连接码已过期。在中继服务器运行 tobs-relay add-host --reissue {host}。',
+  'privateRelay.codeUsed':
+    '连接码已使用，继续使用原电脑。未认领的电脑可运行 tobs-relay add-host --reissue {host}。',
+  'privateRelay.codeRefused': '连接码无效。在中继服务器运行 tobs-relay add-host --reissue {host}。',
   'privateRelay.address': '私有服务 HTTPS 地址',
   'privateRelay.secret': '首次设置密钥',
   'privateRelay.claim': '认领并连接',
   'privateRelay.connecting': '正在连接…',
   'privateRelay.connected': '已连接，可以配对手机。',
   'privateRelay.pair': '显示手机配对码',
+  'privateRelay.sharedAdmission': '中继准入：设备共用',
+  'privateRelay.perDeviceAdmission': '中继已使用独立设备准入，无需迁移。',
+  'privateRelay.unreachable': '连不上私有中继。检查中继地址、证书和网络。',
+  'privateRelay.busy':
+    '中继仍有这台电脑的另一个连接。等待它断开或退出另一个实例，此电脑会自动重试。',
+  'privateRelay.ownerRefused': '中继不再识别这台电脑的认领。让中继管理员检查认领状态。',
+  'privateRelay.upgradeRefused': '服务器拒绝了中继连接。检查中继地址和代理设置。',
   'privateRelay.failed':
     '连接未完成。请检查公网地址、HTTPS 证书和设置密钥；若服务已被认领，请回到原电脑继续。不会自动使用官方中继。',
   'connections.savedOffline': '已保存「{name}」，暂时无法读取频道。可从侧栏重新打开。',
@@ -152,7 +181,7 @@ export const zh = {
   'connections.review': '查看',
   'connections.noPending': '没有待确认请求',
   'connections.verifyStep': '3. 核对身份并连接',
-  'connections.title': '连接',
+  'connections.title': '连接与设备',
   'connections.add': '添加连接',
   'connections.methods': '连接方式',
   'connections.manage': '管理',
@@ -176,18 +205,19 @@ export const zh = {
   'connections.hosts.preference': '连接选择',
   'connections.hosts.preferenceScope': '只影响此浏览器与这台电脑的连接。',
   'connections.hosts.automatic': '自动选择',
+  'connections.hosts.moveUp': '上移',
+  'connections.hosts.moveDown': '下移',
+  'connections.hosts.resetOrder': '重置连接顺序',
   'connections.hosts.manualHint': '仅使用所选地址。连接失败时不会自动换到其他地址。',
   'connections.hosts.returnAutomatic': '恢复自动选择',
   'connections.hosts.switchPending': '正在切换，进行中的请求会先结束。',
   'connections.hosts.local': '管理这台电脑：{name}',
-  'connections.hosts.account': '同一账号的电脑',
   'connections.hosts.other': '其他已配对电脑',
-  'connections.hosts.unpaired': '账号已发现 · 尚未配对',
-  'connections.hosts.accountUnavailable': '暂时无法确认账号归属，请刷新。',
   'connections.hosts.refused': '授权已失效',
   'connections.hosts.current': '正在使用',
   'connections.hosts.verified': '已验证',
   'connections.hosts.unreachable': '无法连接',
+  'connections.hosts.routeTimeout': '无法连接：连接超时',
   'connections.hosts.unchecked': '尚未检查',
   'connections.hosts.testRoute': '检查线路',
   'connections.hosts.thisClient': '当前浏览器',
@@ -198,7 +228,7 @@ export const zh = {
   'connections.hosts.removeTitle': '移除 {name}？',
   'connections.hosts.revokeTitle': '撤销 {name} 的授权？',
   'connections.hosts.stopTitle': '停止 {name}？',
-  'connections.remote.title': '连接',
+  'connections.remote.title': '连接与设备',
   'connections.remote.ownerChanged': '{name} 的旧授权操作尚未确认。请先核对结果，再更改此环境。',
   'connections.remote.readPrevious': '核对之前的操作结果',
   'connections.remote.storageUnavailable':
@@ -218,7 +248,12 @@ export const zh = {
     '重新连接需要重新添加 {name} 并为此浏览器授权。切换线路不能恢复访问；已加载内容会保留。',
   'connections.remote.handover': '执行前的连接方式',
   'connections.remote.disconnect': '确认断开当前连接',
-  'connections.hosts.removeHint': '仅从此浏览器移除连接。电脑上的数据和设备授权保留。',
+  'connections.hosts.removeHint':
+    '此浏览器会断开 {name}，并撤销此浏览器在那台电脑上的授权。电脑上的数据和其他设备的授权保留。',
+  'connections.hosts.removeOfflineHint':
+    '现在连不上 {name}。此浏览器会移除它并停用自己的凭据，但那台电脑上的授权记录可能保留，需要在那台电脑上撤销。',
+  'connections.hosts.removeUnconfirmed':
+    '已从此浏览器移除 {name}。它没有确认已撤销此浏览器的授权。请在那台电脑上撤销此浏览器。',
   'connections.hosts.targetHint':
     '操作目标：{name}。可能断开当前管理连接；其他线路和电脑数据保留。',
   'connections.quick': '快速连接',
@@ -290,6 +325,7 @@ export const zh = {
   'connections.log.mismatch': '响应与本机身份不匹配',
   'connections.log.network': '网络请求失败',
   'connections.log.verified': '公网连通性检查通过',
+  'connections.log.relayConnected': '已连接私有中继',
   'connections.log.unreachable': '公网地址暂不可达，将继续检查',
   'connections.log.signIn': '等待浏览器完成登录',
   'connections.log.signedIn': '账号登录完成',
@@ -345,6 +381,11 @@ export const en = {
   'privateTunnel.routes.connected': 'Connected',
   'privateTunnel.routes.error': 'Unavailable',
   'privateTunnel.routes.stop': 'Stop',
+  'connections.privateStopHint':
+    'Existing peer connections may stay open. Revoke a device to disconnect it on every route.',
+  'connections.lanStopHint': 'Stopping this route disconnects devices using it.',
+  'connections.tailscaleStopWarning':
+    "Phones can't start new connections through this route. Existing peer connections may stay open. Revoke a device to disconnect it on every route.",
   'privateTunnel.routes.start': 'Resume',
   'privateTunnel.routes.remove': 'Remove method',
   'privateTunnel.routes.removeHint':
@@ -390,7 +431,7 @@ export const en = {
   'privateTunnel.ingressOrigin': 'HTTPS address (for example https://bot.example.com)',
   'privateTunnel.ingressLan': 'Accept forwarding from other LAN machines',
   'privateTunnel.ingressLanDescription':
-    'Turn on when the proxy runs on another machine. Machines on the same LAN can then reach this port, which serves only the encrypted phone channel.',
+    'For a proxy on another machine. Your LAN can then reach this port (encrypted phone channel only).',
   'privateTunnel.ingressEnable': 'Save and check',
   'privateTunnel.ingressTarget': 'Forward your proxy to http://127.0.0.1:{port}',
   'privateTunnel.ingressTargetLan':
@@ -401,6 +442,20 @@ export const en = {
   'privateTunnel.starting': 'Starting cloudflared…',
   'privateTunnel.verifying': 'Checking that the public address reaches this computer…',
   'privateTunnel.connected': 'The public address reaches this computer. You can pair your phone.',
+  'privateTunnel.directTitle': 'Public direct connection',
+  'privateTunnel.direct.description':
+    'This Host needs Linux and a public address. Your phone connects over TCP 443.',
+  'privateTunnel.direct.enable': 'Enable public direct connection',
+  'privateTunnel.direct.portBusy': 'Another service is using TCP 443. Free the port and try again.',
+  'privateTunnel.direct.portPermission': 'Give tobs-relay permission to listen on TCP 443.',
+  'privateTunnel.direct.inbound':
+    'Allow inbound TCP 443 in your firewall and cloud security group.',
+  'privateTunnel.direct.acme':
+    'Certificate issuance failed. Check the public address and network access.',
+  'privateTunnel.direct.address':
+    'No public IP was found. Check your network or use your own DNS name.',
+  'privateTunnel.direct.binary':
+    'The direct connection component is missing. Install a version with public direct support on a Linux Host.',
   'privateTunnel.error':
     'Not reachable right now ({issue}). Retrying automatically; the official relay is never used instead.',
   'privateTunnel.probe': 'Last check: {probe}',
@@ -433,12 +488,12 @@ export const en = {
   'privateTunnel.panel.lastCheck': 'Last check',
   'privateTunnel.panel.turnOff': 'Turn off',
   'privateTunnel.panel.turnOffHint':
-    'Phones can no longer reach this computer from outside your network.',
+    'Phones can’t start new connections from outside your network through this route.',
   'privateTunnel.addressSignIn': 'Allow sign-in by address',
   'privateTunnel.addressSignInHint':
-    'The address becomes discoverable on the public internet, and anyone can try a password. Repeated wrong guesses briefly block sign-in by address for that username.',
+    'Anyone online can find this address and try passwords. Repeated misses briefly block the username.',
   'privateTunnel.addressSignInLan':
-    'This HTTPS ingress also listens on your local network, so sign-in by address is unavailable. Replace it with an ingress that stays off the local network first.',
+    'This ingress also listens on your LAN, so address sign-in is off. Use one that stays off the LAN.',
   'privateTunnel.addressSignInUnavailable': 'Turn on Team mode or Owner password sign-in first.',
   'privateRelay.panel.offTitle': 'Connect through your own relay server',
   'privateRelay.panel.steps': 'Private relay steps',
@@ -449,13 +504,34 @@ export const en = {
   'privateRelay.requirement':
     'Your phone and computer must both reach a public endpoint. Running Docker only inside your home network does not guarantee remote access.',
   'privateRelay.deploy':
-    'First deploy the Docker service on an existing public server or publicly reachable NAS, then enter its HTTPS address and initial setup key.',
+    'Deploy the Docker relay, then paste the connect code shown in the server terminal.',
+  'privateRelay.code': 'Connect code',
+  'privateRelay.useCode': 'Use a connect code',
+  'privateRelay.useLegacyKey': 'Use a legacy setup key',
+  'privateRelay.codeInvalid': 'Paste the full line shown in the relay terminal.',
+  'privateRelay.codeExpired':
+    'Connect code expired. Run tobs-relay add-host --reissue {host} on the relay server.',
+  'privateRelay.codeUsed':
+    'Connect code already used. Continue on the original computer, or run tobs-relay add-host --reissue {host} for an unclaimed computer.',
+  'privateRelay.codeRefused':
+    'Connect code was refused. Run tobs-relay add-host --reissue {host} on the relay server.',
   'privateRelay.address': 'Private service HTTPS address',
   'privateRelay.secret': 'Initial setup key',
   'privateRelay.claim': 'Claim and connect',
   'privateRelay.connecting': 'Connecting…',
   'privateRelay.connected': 'Connected. You can now pair your phone.',
   'privateRelay.pair': 'Show phone pairing code',
+  'privateRelay.sharedAdmission': 'Relay admission: shared',
+  'privateRelay.perDeviceAdmission':
+    'This relay already uses per-device admission. No migration is needed.',
+  'privateRelay.unreachable':
+    'Cannot reach the private relay. Check its address, certificate, and network access.',
+  'privateRelay.busy':
+    'The relay still has another connection for this computer. Wait for it to close, or quit the other running copy. This computer will retry automatically.',
+  'privateRelay.ownerRefused':
+    'The relay no longer recognizes this computer’s claim. Ask the relay administrator to check it.',
+  'privateRelay.upgradeRefused':
+    'The server refused the relay connection. Check the relay address and proxy settings.',
   'privateRelay.failed':
     'Connection did not complete. Check public reachability, HTTPS and the setup key. If already claimed, continue from the original computer. The official relay will not be used automatically.',
   'connections.savedOffline':
@@ -484,7 +560,7 @@ export const en = {
   'connections.review': 'Review',
   'connections.noPending': 'No pending requests',
   'connections.verifyStep': '3. Verify identity and connect',
-  'connections.title': 'Connections',
+  'connections.title': 'Connections & devices',
   'connections.add': 'Add connection',
   'connections.methods': 'Connection methods',
   'connections.manage': 'Manage',
@@ -509,20 +585,20 @@ export const en = {
   'connections.hosts.preference': 'Route selection',
   'connections.hosts.preferenceScope': 'Only affects this browser’s connection to this computer.',
   'connections.hosts.automatic': 'Automatic',
+  'connections.hosts.moveUp': 'Move up',
+  'connections.hosts.moveDown': 'Move down',
+  'connections.hosts.resetOrder': 'Reset route order',
   'connections.hosts.manualHint':
     'Uses only the selected address. A failed connection will not switch to another address.',
   'connections.hosts.returnAutomatic': 'Return to automatic',
   'connections.hosts.switchPending': 'Switching after active requests finish.',
   'connections.hosts.local': 'Manage this computer: {name}',
-  'connections.hosts.account': 'Computers on this account',
   'connections.hosts.other': 'Other paired computers',
-  'connections.hosts.unpaired': 'Discovered on account · Not paired',
-  'connections.hosts.accountUnavailable':
-    'Account membership is unavailable. Refresh to check again.',
   'connections.hosts.refused': 'Authorization refused',
   'connections.hosts.current': 'In use',
   'connections.hosts.verified': 'Verified',
   'connections.hosts.unreachable': 'Unreachable',
+  'connections.hosts.routeTimeout': 'Unreachable: timed out',
   'connections.hosts.unchecked': 'Not checked',
   'connections.hosts.testRoute': 'Check route',
   'connections.hosts.thisClient': 'This browser',
@@ -533,7 +609,7 @@ export const en = {
   'connections.hosts.removeTitle': 'Remove {name}?',
   'connections.hosts.revokeTitle': 'Revoke {name}?',
   'connections.hosts.stopTitle': 'Stop {name}?',
-  'connections.remote.title': 'Connections',
+  'connections.remote.title': 'Connections & devices',
   'connections.remote.ownerChanged':
     'A previous grant has an unconfirmed operation on {name}. Check its result before changing this environment.',
   'connections.remote.readPrevious': 'Check previous operation result',
@@ -555,7 +631,11 @@ export const en = {
   'connections.remote.handover': 'Connection before applying',
   'connections.remote.disconnect': 'Confirm disconnection',
   'connections.hosts.removeHint':
-    'Remove this browser connection only. Computer data and device authorizations stay in place.',
+    'This browser disconnects from {name} and its own authorization there is revoked. Computer data and other devices’ authorizations stay in place.',
+  'connections.hosts.removeOfflineHint':
+    '{name} can’t be reached. This browser removes it and drops its own credential, but the authorization may stay listed on that computer until you revoke it there.',
+  'connections.hosts.removeUnconfirmed':
+    '{name} was removed from this browser. It didn’t confirm that this browser’s authorization was revoked there. Revoke this browser on that computer.',
   'connections.hosts.targetHint':
     'Target: {name}. This may disconnect your management connection. Other routes and computer data stay in place.',
   'connections.quick': 'Quick connect',
@@ -631,6 +711,7 @@ export const en = {
   'connections.log.mismatch': 'Response did not match this Host',
   'connections.log.network': 'Network request failed',
   'connections.log.verified': 'Public reachability check passed',
+  'connections.log.relayConnected': 'Private relay connected',
   'connections.log.unreachable': 'Public address is not reachable yet; checking again',
   'connections.log.signIn': 'Waiting for browser sign-in',
   'connections.log.signedIn': 'Account signed in',
@@ -652,3 +733,19 @@ export const en = {
   'connections.phoneApp.ready': 'I’ve installed the app, start connecting',
   'connections.host': 'Host: {name}',
 } satisfies Record<keyof typeof zh, string>;
+export function directReadinessAction(issue: string | undefined) {
+  if (issue === 'direct-port-busy') return 'privateTunnel.direct.portBusy';
+  if (issue === 'direct-port-permission') return 'privateTunnel.direct.portPermission';
+  if (issue === 'direct-inbound-closed') return 'privateTunnel.direct.inbound';
+  if (issue === 'direct-acme-failed') return 'privateTunnel.direct.acme';
+  if (issue === 'direct-public-address-missing') return 'privateTunnel.direct.address';
+  if (issue === 'direct-binary-missing') return 'privateTunnel.direct.binary';
+  return undefined;
+}
+
+export const privateRelayIssueLabels = {
+  'private-relay-unreachable': 'privateRelay.unreachable',
+  'private-relay-busy': 'privateRelay.busy',
+  'private-relay-owner-refused': 'privateRelay.ownerRefused',
+  'private-relay-upgrade-refused': 'privateRelay.upgradeRefused',
+} as const;

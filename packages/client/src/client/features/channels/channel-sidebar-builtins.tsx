@@ -4,6 +4,7 @@ import { ASSIGNMENT_SESSION_ICON } from '../../channel-sidebar-icon.js';
 import { useTeamMode } from '../../team-state.js';
 import { memberPage } from '../../member-page.js';
 import { BotAccessEntry } from '../../bot-access-entry.js';
+import { BotManagementEntry } from '../../bot-management-entry.js';
 import type { ConversationStateView } from '../../store.js';
 import { Menu } from '../../appearance-primitives.js';
 import { ChannelNicknameEntry, ChannelTraceEntry } from '../../channel-personal-settings.js';
@@ -53,6 +54,7 @@ import { DisbandGroupDialog, GroupManagementSettings } from '../../group-managem
 import { MembersEntry, MembersHeaderAction } from '../../group-member-controls.js';
 import { setSessionTarget, useSessionTarget } from '../../session-target.js';
 import { PrivateAccountsSection } from '../../private-accounts-section.js';
+import { BotConnectorsSection } from '../../bot-connectors-section.js';
 import { BotSchedulesEntry, BotSchedulesHeaderAction } from '../../schedules-entry.js';
 import {
   SessionsEntry,
@@ -519,7 +521,16 @@ export function createChannelSidebarBuiltins(
       prefs?.source.subscribe ?? inactiveSubscribe,
       () => prefs?.source.getSnapshot().developerMode ?? false,
     );
-    return <WorkspaceGrantsEntry {...props} developerMode={developerMode} />;
+    const botName = useClientStore(
+      (state) => state.bots.find((bot) => bot.slug === props.botSlug)?.displayName,
+    );
+    return (
+      <WorkspaceGrantsEntry
+        {...props}
+        developerMode={developerMode}
+        {...(botName === undefined ? {} : { botName })}
+      />
+    );
   }
   function SessionsHeader(props: ChannelSidebarEntryProps): ReactElement {
     const host = useMessageHost();
@@ -659,6 +670,15 @@ export function createChannelSidebarBuiltins(
       component: BotAccessEntry,
     },
     {
+      id: 'bot-management',
+      surface: 'settings',
+      icon: 'user-check',
+      label: t('entry.botManagement'),
+      order: 19.5,
+      scope: 'personabot',
+      component: BotManagementEntry,
+    },
+    {
       id: 'workspace-grants',
       surface: 'settings',
       icon: 'folder-key',
@@ -742,6 +762,15 @@ export function createChannelSidebarBuiltins(
       scope: 'personabot',
       component: ExternalConnectorsEntry,
       attention: ExternalConnectorsAttention,
+    },
+    {
+      id: 'app-connectors',
+      surface: 'settings',
+      icon: 'cable',
+      label: t('entry.appConnectors'),
+      order: 28.5,
+      scope: 'personabot',
+      component: BotConnectorsSection,
     },
     {
       id: 'private-accounts',

@@ -2,7 +2,7 @@ import { questionAnswerReceipts } from '../src/channels/question-answer-receipts
 import { createServer } from 'node:http';
 import { createRequire } from 'node:module';
 import { pathToFileURL } from 'node:url';
-import { createTeamHttp, TEAM_PATH, MEMBER_COOKIE } from '../src/team/http.js';
+import { createTeamHttp, TEAM_PATH, MEMBER_COOKIE } from '../src/features/team/http.js';
 import { hashPassword } from '../src/team/password.js';
 import { nativeTimedQuestions } from '../src/channels/native-timed-questions.js';
 import type { TimedQuestionPort } from '../src/channels/user-questions.js';
@@ -414,11 +414,18 @@ describe('M5 approval projections and decisions', () => {
     await vi.waitFor(() => expect(f.userQuestions.requests('alice-bot')).toHaveLength(1));
     const request = f.userQuestions.requests('alice-bot')[0]!;
     f.team.channelAccess.policySet(bob, f.group.id, {
-      addMembers: 'everyone',
-      post: 'admins',
-      mentionAll: 'admins',
-      addBots: 'admins',
-      editDetails: 'admins',
+      version: 1 as const,
+      everyone: {
+        addMembers: 'allow',
+        post: 'deny',
+        mentionAll: 'deny',
+        wakeBot: 'allow',
+        seeApprovals: 'allow',
+        decideApprovals: 'deny',
+        addBots: 'deny',
+        editDetails: 'deny',
+      },
+      overrides: [],
     });
     await expect(
       f.invoke(alice, 'channelSend', { channelId: f.group.id, body: 'ordinary post' }),
@@ -703,6 +710,10 @@ describe('M5 approval projections and decisions', () => {
       db.prepare("INSERT INTO human_roles VALUES ('alice', 'admin')").run(),
     );
     expect(() => f.team.approvals.require(alice, 'alice-bot', true)).not.toThrow();
+    expect(() => f.team.approvals.require(alice, 'alice-bot', 'host-owner')).toThrow(
+      'approval-not-allowed',
+    );
+    expect(() => f.team.approvals.require(owner, 'alice-bot', 'host-owner')).not.toThrow();
     f.database.transaction((db) =>
       db.prepare("DELETE FROM human_roles WHERE human_id = 'alice' AND role_id = 'admin'").run(),
     );

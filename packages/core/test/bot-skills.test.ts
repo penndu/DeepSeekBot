@@ -1,8 +1,8 @@
 import { execFileSync } from 'node:child_process';
-import { existsSync, mkdirSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, symlinkSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { runSkillCommand } from '../src/bots/cli-skills.js';
+import { runSkillCommand } from '../src/cli/cli-skills.js';
 import { createBridgeMethods } from '../src/bridge/methods.js';
 import { OWNER_HUMAN_CONTEXT } from '../src/humans/context.js';
 import { initializeMemoryGit } from '../src/memory/git.js';
@@ -178,6 +178,39 @@ describe('Skill profile bridge methods and CLI', () => {
       removed: '.agents/skills/SKILL.md',
     });
     expect(existsSync(join(root, '.agents/skills/review/SKILL.md'))).toBe(true);
+  });
+
+  it('removes the whole folder of a Skill whose folder is named skills', async () => {
+    const root = memory();
+    put(root, '.agents/skills/skills/SKILL.md', 'skills');
+    writeFileSync(join(root, '.agents/skills/skills/run.py'), 'print(1)\n');
+    git(root, 'add', '-A');
+    git(root, 'commit', '-q', '--no-gpg-sign', '-m', 'add skills');
+    expect(await removeBotSkill(root, 'skills')).toEqual({
+      name: 'skills',
+      removed: '.agents/skills/skills',
+    });
+    expect(existsSync(join(root, '.agents/skills/skills/run.py'))).toBe(false);
+    expect(existsSync(join(root, '.agents/skills/review/SKILL.md'))).toBe(true);
+  });
+
+  it('refuses to remove a linked Skill whose files live deeper than its own folder', async () => {
+    const root = memory();
+    put(root, '.agents/skills/vendor/skills/SKILL.md', 'linked');
+    writeFileSync(join(root, '.agents/skills/vendor/skills/run.py'), 'print(1)\n');
+    symlinkSync(
+      join(root, '.agents/skills/vendor/skills'),
+      join(root, '.agents/skills/linked'),
+      'junction',
+    );
+    git(root, 'add', '-A');
+    git(root, 'commit', '-q', '--no-gpg-sign', '-m', 'add linked');
+    expect((await readBotSkill(root, 'linked'))?.path).toBe(
+      '.agents/skills/vendor/skills/SKILL.md',
+    );
+    await expect(removeBotSkill(root, 'linked')).rejects.toThrow(/not found/);
+    expect(existsSync(join(root, '.agents/skills/vendor/skills/run.py'))).toBe(true);
+    expect(git(root, 'log', '-1', '--format=%s')).toBe('add linked');
   });
 
   it('lists, shows and removes through the same bridge path as the profile card', async () => {

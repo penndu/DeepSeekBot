@@ -8,7 +8,7 @@ import {
 import { randomUUID } from 'node:crypto';
 import { lstatSync, mkdirSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
-import { TeamError } from '../team/error.js';
+import { TeamError } from '../team-policy/error.js';
 
 import {
   CLAUDE_MIN_VERSION,
@@ -272,7 +272,14 @@ export class EngineHostAccounts {
     account: StoredEngineAccount,
     options: { cwd: string; instructions: string; resume?: string } & Pick<
       ClaudeEngineOptions,
-      'gateway' | 'model' | 'effort' | 'permissionMode' | 'contextSeed' | 'workspaceMode'
+      | 'gateway'
+      | 'cli'
+      | 'model'
+      | 'effort'
+      | 'permissionMode'
+      | 'contextSeed'
+      | 'workspaceMode'
+      | 'requireStart'
     >,
   ): Promise<ClaudeEngineSession> {
     const claude = this.#claude(account);
@@ -282,6 +289,7 @@ export class EngineHostAccounts {
         'engine-not-installed',
         'Claude Code is not installed on this computer',
       );
+    options.requireStart?.();
     const { version } = await (this.#options.detectClaude ?? detectClaude)({
       ...claude,
       command: executable,

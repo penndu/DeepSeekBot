@@ -7,12 +7,15 @@ import {
   isPersonaBotAvatar,
   type CreatePersonaBotInput,
   type CreatePersonaBotResult,
+  type PersonaBotProtection,
   type PersonaBotRecord,
 } from '../../bots/persona-bot.js';
-import type {
-  MemoryRepositoryInitialization,
-  PersonaBotRegistry,
-  PersonaBotRegistryOptions,
+import {
+  openPersonaBotRegistry,
+  type MemoryRepositoryInitialization,
+  type RegistryCreationPorts,
+  type RegistryCreationOperations,
+  type PersonaBotRegistryOptions,
 } from '../../bots/registry.js';
 import {
   readSharedBanner,
@@ -24,7 +27,6 @@ import { isValidSlug } from '../../bots/slug.js';
 import { OperationalDatabaseError } from '../../database/owner.js';
 import { memoryRepositoryMatchesCommit, type HttpsFallback } from '../../memory/clone.js';
 import { migrateLegacySoul, seedStandingFiles, type StandingLimits } from '../../memory/soul.js';
-import type { TelemetryEventName } from '../../telemetry/events.js';
 
 function isDirectory(path: string): boolean {
   try {
@@ -48,23 +50,8 @@ export function createRegistryCreationMethods(
     normalizeRoles,
     syncDescriptor,
     capture,
-  }: {
-    rootDir: string;
-    now: () => Date;
-    botDir: (slug: string) => string;
-    defaultMemoryDir: (slug: string, humanId?: string) => string;
-    memoryDirOf: (record: PersonaBotRecord) => string;
-    port: Parameters<typeof recordMemoryOwnership>[0];
-    read: (slug: string) => PersonaBotRecord | undefined;
-    write: (record: PersonaBotRecord, creating?: boolean, ownershipPath?: string) => void;
-    normalizeRoles: (roles: readonly string[] | undefined) => string[];
-    syncDescriptor: (record: PersonaBotRecord, onlyIfMissing?: boolean) => void;
-    capture: (event: TelemetryEventName) => void;
-  },
-): Pick<
-  PersonaBotRegistry,
-  'create' | 'createAsync' | 'settled' | 'createFromGit' | 'createFromFiles'
-> {
+  }: RegistryCreationPorts,
+): RegistryCreationOperations {
   type Preparation =
     | { kind: 'initialize'; memoryDir: string }
     | { kind: 'descriptor'; memoryDir: string; record: PersonaBotRecord };
@@ -73,6 +60,7 @@ export function createRegistryCreationMethods(
     input: CreatePersonaBotInput,
     sync: boolean,
     standingLimits?: StandingLimits,
+    protection?: PersonaBotProtection,
   ): Generator<Preparation, CreatePersonaBotResult, MemoryRepositoryInitialization> {
     if (!isValidSlug(input.slug)) return { ok: false, reason: 'invalid-slug' };
     if (read(input.slug) !== undefined) return { ok: false, reason: 'duplicate' };
@@ -117,6 +105,7 @@ export function createRegistryCreationMethods(
       displayName: displayName.length > 0 ? displayName : input.slug,
       workspaces: input.workspaces ?? [],
       createdAt: now().toISOString(),
+      ...(protection === undefined ? {} : { protection }),
       ...(roles.length > 0 ? { roles } : {}),
       ...(description ? { description } : {}),
       ...(avatar ? { avatar } : {}),
@@ -316,7 +305,7 @@ export function createRegistryCreationMethods(
       if (result.ok) capture('bot_library:bot_create');
       return result;
     },
-    async createAsync(input, authorize) {
+    async createAsync(input, authorize, protection) {
       authorize?.();
       if (creating.has(input.slug)) return { ok: false, reason: 'duplicate' };
       let finish = (): void => {};
@@ -325,7 +314,7 @@ export function createRegistryCreationMethods(
       });
       creating.set(input.slug, { humanId: input.ownerHumanId ?? 'local-human', settled });
       try {
-        const steps = createSteps(input, true);
+        const steps = createSteps(input, true, undefined, protection);
         let step = steps.next();
         try {
           while (!step.done) {
@@ -403,4 +392,8 @@ export function createRegistryCreationMethods(
       );
     },
   };
+}
+
+export function createPersonaBotRegistry(options: PersonaBotRegistryOptions) {
+  return openPersonaBotRegistry(options, createRegistryCreationMethods);
 }

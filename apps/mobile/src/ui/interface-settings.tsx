@@ -6,6 +6,9 @@ import { PreferenceRow } from './primitives/preference-row';
 import { Button } from './primitives/button';
 import { SettingsFormItem } from './primitives/settings-form';
 import { Text } from './primitives/text';
+import { depthSwatch, styleSwatch } from './design/material-tokens';
+import { useDesignTheme } from './design/theme';
+import { ACCENT_DEPTHS, COLOR_STYLES, THEME_COLORS, type ThemeColor } from './design/theme-options';
 import { space } from './design/tokens';
 import type { LayerName } from './design/layers';
 import { useStrings } from './strings';
@@ -58,6 +61,68 @@ export function AppearanceSetting({ on = 'sheet' }: { on?: LayerName }) {
   );
 }
 
+export function ColorStyleSetting({ on = 'sheet' }: { on?: LayerName }) {
+  const t = useStrings().interfacePreferences;
+  const theme = useDesignTheme();
+  const state = usePreferences();
+  return (
+    <PreferenceRow
+      on={on}
+      title={t.colorStyle}
+      icon="colorStyle"
+      testID="settings-color-style"
+      value={state.colorStyle}
+      options={COLOR_STYLES.map((style) => ({
+        value: style,
+        label: t.colorStyles[style],
+        swatch: styleSwatch(theme, style),
+      }))}
+      onChange={interfacePreferences.setColorStyle}
+    />
+  );
+}
+
+export function AccentDepthSetting({ on = 'sheet' }: { on?: LayerName }) {
+  const t = useStrings().interfacePreferences;
+  const theme = useDesignTheme();
+  const state = usePreferences();
+  return (
+    <PreferenceRow
+      on={on}
+      title={t.accentDepth}
+      icon="colorStyle"
+      testID="settings-accent-depth"
+      value={state.accentDepth}
+      options={ACCENT_DEPTHS.map((depth) => ({
+        value: depth,
+        label: t.accentDepths[depth],
+        swatch: depthSwatch(theme, depth),
+      }))}
+      onChange={interfacePreferences.setAccentDepth}
+    />
+  );
+}
+
+export function ThemeColorSetting({ on = 'sheet' }: { on?: LayerName }) {
+  const t = useStrings().interfacePreferences;
+  const state = usePreferences();
+  return (
+    <PreferenceRow
+      on={on}
+      title={t.themeColor}
+      icon="themeColor"
+      testID="settings-theme-color"
+      value={state.themeColor}
+      options={(Object.keys(THEME_COLORS) as ThemeColor[]).map((name) => ({
+        value: name,
+        label: t.themeColors[name],
+        swatch: [THEME_COLORS[name]],
+      }))}
+      onChange={interfacePreferences.setThemeColor}
+    />
+  );
+}
+
 export function InterfaceSaveNotice() {
   const copy = useStrings();
   const state = usePreferences();
@@ -92,6 +157,26 @@ export function SessionsTabSetting({ on = 'sheet' }: { on?: LayerName }) {
         onChange: interfacePreferences.setSessionsTab,
         disabled: !state.loaded,
         testID: 'sessions-tab-toggle',
+      }}
+    />
+  );
+}
+
+export function HideBarsSetting({ on = 'sheet' }: { on?: LayerName }) {
+  const t = useStrings().hideBars;
+  const state = usePreferences();
+  return (
+    <SettingsRow
+      on={on}
+      title={t.title}
+      icon="scrollBars"
+      detail={t.detail}
+      control={{
+        kind: 'switch',
+        value: state.hideBarsOnScroll,
+        onChange: interfacePreferences.setHideBarsOnScroll,
+        disabled: !state.loaded,
+        testID: 'hide-bars-toggle',
       }}
     />
   );

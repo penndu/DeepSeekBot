@@ -7,8 +7,8 @@ import {
   type BotModeOption,
   type BotModeSettings,
   type BotModeTemplate,
-} from '../../runtime/bot-mode-settings.js';
-import type { BridgeResult } from '../../bridge/method-utils.js';
+} from '../../appearance/bot-mode-settings.js';
+import type { BridgeResult } from '../../kernel/method-utils.js';
 
 export interface BotModesDeps {
   settings: BotModeSettings;
@@ -34,14 +34,14 @@ export interface BotModesView {
   bot?: BotModeView;
 }
 
-export interface BotModeBridgeMethods {
+export type BotModeBridgeMethods = {
   botModes(payload?: unknown): Promise<BridgeResult<BotModesView>>;
   botModeDefaultSet(payload: unknown): Promise<BridgeResult<BotModesView>>;
   botModeSet(payload: unknown): Promise<BridgeResult<BotModesView>>;
   botModeTemplateSave(payload: unknown): Promise<BridgeResult<BotModesView>>;
   botModeTemplateDelete(payload: unknown): Promise<BridgeResult<BotModesView>>;
   botModeTemplateSet(payload: unknown): Promise<BridgeResult<BotModesView>>;
-}
+};
 
 const fail = (code: string, message: string): BridgeResult<never> => ({
   ok: false,
@@ -56,10 +56,17 @@ function object(payload: unknown): Record<string, unknown> {
 
 export function createBotModeBridgeMethods(deps: {
   modes: BotModesDeps | undefined;
-  registry: PersonaBotRegistry;
-  everyone?: PersonaBotRegistry;
+  registry: Pick<PersonaBotRegistry, 'get' | 'list' | 'update'>;
+  everyone?: Pick<PersonaBotRegistry, 'list'>;
+  canNameBot?(slug: string): boolean;
 }): BotModeBridgeMethods {
   const everyone = deps.everyone ?? deps.registry;
+  const describeBots = (slugs: string[]): string => {
+    const visible = slugs.filter((slug) => deps.canNameBot?.(slug) ?? true);
+    const hidden = slugs.length - visible.length;
+    if (hidden > 0) visible.push(`${hidden} ${hidden === 1 ? 'Bot' : 'Bots'} outside your reach`);
+    return visible.join(', ');
+  };
   const unavailable = () =>
     fail('modes-unavailable', 'DSH modes (Agent Presets) are unavailable on this Host.');
   const unreadable = (modes: BotModesDeps): BridgeResult<never> | undefined => {
@@ -205,7 +212,7 @@ export function createBotModeBridgeMethods(deps: {
         if (outside.length > 0)
           return fail(
             'mode-not-allowed',
-            `These Bots use a mode the template would leave out: ${outside.join(', ')}. Change their mode first.`,
+            `These Bots use a mode the template would leave out: ${describeBots(outside)}. Change their mode first.`,
           );
       }
       modes.settings.saveTemplate({
@@ -233,7 +240,7 @@ export function createBotModeBridgeMethods(deps: {
       if (users.length > 0)
         return fail(
           'template-in-use',
-          `Bots still use this mode template: ${users.join(', ')}. Move them to another template first.`,
+          `Bots still use this mode template: ${describeBots(users)}. Move them to another template first.`,
         );
       modes.settings.deleteTemplate(id);
       modes.changed?.();

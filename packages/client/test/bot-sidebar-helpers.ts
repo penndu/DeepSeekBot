@@ -133,6 +133,19 @@ function stubActions(): BridgeActions {
     marketplaceAvatarDetail: vi.fn(),
     marketplaceAvatarReport: vi.fn(),
     marketplaceAvatarApplyCandidates: vi.fn(),
+    marketplaceSkillList: vi.fn(),
+    marketplaceSkillDetail: vi.fn(),
+    marketplaceSkillAddCandidates: vi.fn(),
+    marketplaceSkillAdded: vi.fn(async () => ({ skills: [] })),
+    marketplaceSkillSections: vi.fn(async () => []),
+    marketplaceSkillReview: vi.fn(),
+    marketplaceSkillDiff: vi.fn(),
+    marketplaceSkillAdd: vi.fn(),
+    marketplaceSkillPublish: vi.fn(),
+    marketplaceSkillReplace: vi.fn(),
+    marketplaceSkillMine: vi.fn(),
+    marketplaceSkillDelete: vi.fn(),
+    marketplaceSkillReport: vi.fn(),
     marketplaceAvatarApply: vi.fn(),
     marketplaceAvatarPublish: vi.fn(),
     marketplaceAvatarSource: vi.fn(),
@@ -270,6 +283,7 @@ function stubActions(): BridgeActions {
     setModelPlan: vi.fn(async () => {
       throw new Error('unexpected Model Plan change');
     }),
+    createHostFolder: vi.fn(),
     listHostFolders: vi.fn(async () => ({
       path: '/',
       home: '/',
@@ -344,6 +358,7 @@ function stubActions(): BridgeActions {
       applications: [],
     })),
     messageAttachmentOpen: vi.fn(async () => undefined),
+    messageAttachmentOpenDefault: vi.fn(async () => 'opened' as const),
     messageAttachmentDownload: vi.fn(async () => undefined),
     workspaceFileTarget: async () => ({
       path: '/workspace',

@@ -60,7 +60,7 @@ describe('named schema migration ledger', () => {
       sql.includes('SELECT generation, id FROM schema_migrations'),
     );
     prepare.mockRestore();
-    expect(ledgerReads).toHaveLength(2);
+    expect(ledgerReads).toHaveLength(1);
     expect(second.mode).toBe('ready');
     expect(second.generation).toBe(plan.targetGeneration);
     expect(attachOperationalModule(second, 'test').read(ledger)).toEqual(expected);

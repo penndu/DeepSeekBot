@@ -1,18 +1,16 @@
 import { OWNER_HUMAN_CONTEXT } from '../../humans/context.js';
 import { attachOperationalModule, onOperationalDatabaseClose } from '../../database/owner.js';
 import type { createCoreStartup } from '../../diagnostics/core-startup.js';
-import { coalesce } from '../../runtime/coalesce.js';
+import { coalesce } from '../../kernel/coalesce.js';
 import { createBotAttentionQuery } from '../../runtime/attention.js';
-import {
-  createHumanAttentionQuery,
-  createHumanAttentionDecisions,
-} from '../../runtime/human-attention.js';
+import { createHumanAttentionDecisions } from './human-attention-decisions.js';
+import { createHumanAttentionQuery } from './human-attention-query.js';
 import type { Context } from '@deepseek-ai/cordis';
 
 import type { BotHarnessCore, createCore } from '../../plugin.js';
 import { activityListPushSource } from '../../push/source.js';
 import type { Presence } from '../../push/presence.js';
-import type { DevicePushOptions } from '../../devices/mount.js';
+import type { DevicePushOptions } from '../environments/mount.js';
 import type { DshSessionStore } from '../../sessions/source.js';
 import { ActivityToolDetails, createToolDetailIndex } from '../../state/tool-details.js';
 import { createDshActivityProjection } from '../../state/dsh-activity.js';
@@ -63,7 +61,12 @@ export function apply(
 export function createPush(
   core: Pick<
     BotHarnessCore,
-    'humanAttention' | 'registry' | 'channels' | 'operationalDatabase' | 'states'
+    | 'humanAttention'
+    | 'registry'
+    | 'channels'
+    | 'operationalDatabase'
+    | 'states'
+    | 'onNativeSessionAttention'
   >,
   presence: Presence,
 ): DevicePushOptions {
@@ -81,7 +84,9 @@ export function createPush(
         if (event.cause === 'attention-changed') changed();
       });
       const offPresence = presence.subscribe(changed);
+      const offNative = core.onNativeSessionAttention(changed);
       return () => {
+        offNative();
         offDatabase();
         offActivity();
         offPresence();
@@ -138,6 +143,8 @@ export function createHumanAttention({
     },
     () => new Date(),
     (human, value) => team.approvals.project(human, value),
+    (human, channelId, messageId) =>
+      team.approvals.channelDecisionForActivity(human, channelId, messageId),
   );
   startup.enter('human-attention', 'decisions');
   const humanAttentionDecisions = createHumanAttentionDecisions(humanAttentionDatabase);

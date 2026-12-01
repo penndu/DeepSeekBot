@@ -1,18 +1,6 @@
-import type { BotMetadataResult } from '../team/bot-administration.js';
-import { RemoteError } from '@deepseek-ai/dsh-typert-protocol';
-import type { BridgeError, BridgeResult } from './method-utils.js';
+import type { AdminResult as KernelAdminResult } from '../kernel/rpc-result.js';
+import type { BotMetadataResult } from '../features/team/bot-administration.js';
 
-export function toRemoteError(error: BridgeError): RemoteError {
-  return new RemoteError(error.code as RemoteError['code'], error.message, error.details ?? {});
-}
+export { toRemoteError, unwrap, unwrapAsync } from '../kernel/rpc-result.js';
 
-export function unwrap<T>(result: BridgeResult<T>): T {
-  if (result.ok) return result.value;
-  throw toRemoteError(result.error);
-}
-
-export async function unwrapAsync<T>(result: Promise<BridgeResult<T>>): Promise<T> {
-  return unwrap(await result);
-}
-
-export type AdminResult<T, M = BotMetadataResult> = T | M;
+export type AdminResult<T, M = BotMetadataResult> = KernelAdminResult<T, M>;

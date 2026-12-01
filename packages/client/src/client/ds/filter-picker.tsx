@@ -14,7 +14,7 @@ import { useAnchoredPanel } from '../anchored-panel.js';
 import { ChannelSidebarIcon } from '../channel-sidebar-icon.js';
 import { useMountedResource } from '../mounted-resource.js';
 import { Input } from './input.js';
-import { elevation } from './tobs.stylex.js';
+import { elevation, size } from './tobs.stylex.js';
 import { color, radius, space, text } from './tokens.stylex.js';
 
 export interface FilterPickerOption {
@@ -70,6 +70,8 @@ export interface FilterPickerSide {
   onSelect(value: string): void;
 }
 
+const pickerMaxHeight = 'min(70vh, 440px)';
+
 const styles = stylex.create({
   panel: {
     position: 'fixed',
@@ -78,12 +80,18 @@ const styles = stylex.create({
     display: 'flex',
     flexDirection: 'column',
     width: 'min(640px, calc(100vw - 24px))',
-    maxHeight: 'min(70vh, 440px)',
+    maxHeight: pickerMaxHeight,
     overflow: 'hidden',
     borderRadius: radius.md,
     backgroundColor: color.elevated,
     boxShadow: elevation.x2,
     color: color.fg,
+  },
+  anchoredPanel: {
+    maxHeight: stylex.firstThatWorks(
+      `calc-size(stretch, min(${pickerMaxHeight}, max(size, ${size.controlLarge} * 4)))`,
+      pickerMaxHeight,
+    ),
   },
   body: { display: 'flex', flexGrow: 1, minHeight: 0 },
   rail: {
@@ -232,6 +240,13 @@ const styles = stylex.create({
     color: color.danger,
     fontSize: text.metaSize,
   },
+  note: {
+    paddingBlock: space.x2,
+    paddingInline: space.x3,
+    color: color.muted,
+    fontSize: text.metaSize,
+    lineHeight: text.metaLine,
+  },
   filterStatus: {
     display: 'flex',
     flexDirection: 'column',
@@ -278,6 +293,7 @@ export function FilterPicker({
   busy = false,
   favorites,
   notice,
+  note,
   anchorRef,
   portalContainer,
   onClose,
@@ -301,6 +317,7 @@ export function FilterPicker({
   busy?: boolean;
   favorites?: FilterPickerFavorites | undefined;
   notice?: string | undefined;
+  note?: string | undefined;
   anchorRef: RefObject<HTMLElement | null>;
   portalContainer?: Element | null;
   onClose(): void;
@@ -446,7 +463,7 @@ export function FilterPicker({
         close();
       }}
       data-bh-appearance-owned=""
-      {...stylex.props(styles.panel)}
+      {...stylex.props(styles.panel, position.positionAnchor !== undefined && styles.anchoredPanel)}
       style={position}
     >
       <div {...stylex.props(styles.body)}>
@@ -668,6 +685,11 @@ export function FilterPicker({
           </div>
         )}
       </div>
+      {note === undefined ? null : (
+        <div data-picker-note="" {...stylex.props(styles.note)}>
+          {note}
+        </div>
+      )}
       {notice === undefined ? null : (
         <div role="alert" {...stylex.props(styles.notice)}>
           {notice}

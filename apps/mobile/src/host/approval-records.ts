@@ -1,3 +1,4 @@
+import type { ConnectorRuleName } from '@botharness/host-protocol/connector-rule';
 import {
   readToolApprovalRules,
   revokeToolApprovalRule,
@@ -10,6 +11,7 @@ export type ApprovalOutcome =
   | 'allowed-once'
   | 'allowed-always-tool'
   | 'allowed-always-exact'
+  | 'allowed-always-prefix'
   | 'allowed-always-all'
   | 'rejected';
 
@@ -41,12 +43,14 @@ export interface ApprovalRule {
   createdAt: string;
   autoApprovedCount?: number;
   external: boolean;
+  connector?: ConnectorRuleName;
 }
 
 const OUTCOMES: readonly string[] = [
   'allowed-once',
   'allowed-always-tool',
   'allowed-always-exact',
+  'allowed-always-prefix',
   'allowed-always-all',
   'rejected',
 ];
@@ -125,16 +129,21 @@ export async function loadApprovalRules(client: HostClient, slug: string): Promi
   const { rules } = await readToolApprovalRules(client, slug);
   return rules
     .filter((rule) => rule.revokedAt === undefined)
-    .map(({ id, role, kind, toolName, input, createdAt, autoApprovedCount, externalCreator }) => ({
-      id,
-      role,
-      kind,
-      toolName,
-      input,
-      createdAt,
-      ...(autoApprovedCount === undefined ? {} : { autoApprovedCount }),
-      external: externalCreator !== undefined,
-    }));
+    .map((rule) => {
+      const { id, role, kind, toolName, input, createdAt } = rule;
+      const { autoApprovedCount, externalCreator, connector } = rule;
+      return {
+        id,
+        role,
+        kind,
+        toolName,
+        input,
+        createdAt,
+        ...(autoApprovedCount === undefined ? {} : { autoApprovedCount }),
+        ...(connector === undefined ? {} : { connector }),
+        external: externalCreator !== undefined,
+      };
+    });
 }
 
 export async function revokeApprovalRule(

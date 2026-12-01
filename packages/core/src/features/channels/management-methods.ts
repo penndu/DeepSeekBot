@@ -6,7 +6,7 @@ import {
   unknownBot,
   unknownChannel,
   type BridgeResult,
-} from '../../bridge/method-utils.js';
+} from '../../kernel/method-utils.js';
 import { ChannelManagementError, type ChannelManagementResult } from '../../channels/management.js';
 import { type GroupDisbandResult } from '../../purge/contracts.js';
 import type { GroupMemberWakePolicy } from '../../channels/channel.js';
@@ -14,15 +14,16 @@ import { externalMemberWake, messagingDefaultsPlatform } from '../../messaging/d
 import { z } from 'zod';
 import { isGroupAvatar, type ChannelRecord } from '../../channels/channel.js';
 import { isValidSlug } from '../../bots/slug.js';
-import { TeamError } from '../../team/error.js';
-import type { BridgeMethodsDeps, PersonaBotDetail, ChannelListItem } from '../../bridge/methods.js';
+import { TeamError } from '../../team-policy/error.js';
+import type { PersonaBotDetail, ChannelListItem } from '../../bridge/methods.js';
+import type { ChannelsBridgeDeps } from './bridge-deps.js';
 import type { HumanContext } from '../../humans/context.js';
 import type { PersonaBotRecord } from '../../bots/persona-bot.js';
 import { purgeFailure } from '../profile-storage/methods.js';
 
 const initialHumanIds = z.array(z.string()).max(100).optional();
 
-export interface ChannelsManagementAdapterMethods {
+export type ChannelsManagementAdapterMethods = {
   channelCreate(
     payload: unknown,
   ): BridgeResult<{ channel: ChannelRecord } | ChannelManagementResult>;
@@ -38,12 +39,12 @@ export interface ChannelsManagementAdapterMethods {
   channelGroupWakePolicies(payload: unknown): BridgeResult<{ members: GroupMemberWakePolicy[] }>;
   channelGroupWakeSet(payload: unknown): BridgeResult<{ channel: ChannelRecord }>;
   channelGroupDelete(payload: unknown): BridgeResult<{ deleted: boolean } & GroupDisbandResult>;
-}
+};
 
 export function createChannelsManagementAdapterMethods(
   human: HumanContext,
-  deps: BridgeMethodsDeps,
-  globalRegistry: BridgeMethodsDeps['registry'],
+  deps: ChannelsBridgeDeps,
+  globalRegistry: ChannelsBridgeDeps['registry'],
   channelView: (channel: ChannelRecord) => ChannelListItem,
   detailOf: (record: PersonaBotRecord) => { bot: PersonaBotDetail },
 ): ChannelsManagementAdapterMethods {
@@ -98,14 +99,6 @@ export function createChannelsManagementAdapterMethods(
           error: {
             code: 'unavailable',
             message: 'Channel management is unavailable',
-          },
-        };
-      if (members.some((slug) => deps.tob?.isTob(slug)))
-        return {
-          ok: false,
-          error: {
-            code: 'protected-bot',
-            message: 'Tob cannot join group Channels',
           },
         };
       const channel = deps.channels.createGroup(human, {
@@ -273,14 +266,6 @@ export function createChannelsManagementAdapterMethods(
             message: 'Channel management is unavailable',
           },
         };
-      if (deps.tob?.isTob(botSlug))
-        return {
-          ok: false,
-          error: {
-            code: 'protected-bot',
-            message: 'Tob cannot join group Channels',
-          },
-        };
       const bot = globalRegistry.get(botSlug);
       const channel = deps.channels.get(channelId);
       if (bot === undefined || bot.paused === true) return unknownBot(botSlug);
@@ -388,14 +373,6 @@ export function createChannelsManagementAdapterMethods(
       const request = channel?.joinRequests?.find((item) => item.id === requestId);
       if (channel?.type !== 'group' || request === undefined)
         return invalidInput('Pending Group join request not found');
-      if (accept && deps.tob?.isTob(request.requesterBotSlug))
-        return {
-          ok: false,
-          error: {
-            code: 'protected-bot',
-            message: 'Tob cannot join group Channels',
-          },
-        };
       if (request.status !== 'pending')
         return request.status === (accept ? 'accepted' : 'declined')
           ? { ok: true, value: { channel: channelView(channel) } }

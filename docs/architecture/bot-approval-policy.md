@@ -47,6 +47,8 @@ Trusted effect declarations from #4210 describe each tool call and appear on app
 
 Card-created Tool Approval Rules remain deterministic, Bot-scoped authorizations with their existing role, authority scope and execution checks. The Bot permissions table shows their source such as “From approval card”, role, scope and revoke action. This separate display does not turn them into the template editor's natural-language Always allow rows. They are not written into the shared template, granted to other Bots using it, or included in template copies. A natural-language row cannot override an already matched deterministic rule; the Human must revoke that rule to return those requests to review.
 
+A connector call uses its own rules: one action with one account. Full Access never answers it; the Reviewer may ([decision](../decisions/approvals.md#connector-always-allow)).
+
 Current ownership, Workspace Grant, device-target and rule-revocation checks remain independent of model permission. Effective policy management skips the model Reviewer and Full Access, but may use an explicitly saved authorization covering that management operation under ADR-0249. Existing ordinary rules do not gain management authority. Management approval identifies affected Bots.
 
 ## Creation, editing and deletion
@@ -85,7 +87,7 @@ The source baseline inspected was fc29d448467392b1e9ed2f3d048d3d1df0b14381. Thes
 | Card rules          | #4203 and E3 AC-3 retain deterministic execution and source labels                      | Preserve that requirement and Bot ownership                                               |
 | Referenced deletion | Previously unresolved in this interview                                                 | Confirm once, disclose effects and fall back to inheritance                               |
 
-Source files: [Bot record](../../packages/core/src/bots/persona-bot.ts), [template lookup](../../packages/core/src/features/approvals/plugin.ts), [Reviewer](../../packages/core/src/workspaces/approval-reviewer.ts), [approval owner](../../packages/core/src/workspaces/tool-approval.ts), [automatic review](../../packages/core/src/features/approvals/tool-approval-review.ts), [rules](../../packages/core/src/workspaces/tool-approval-rules.ts). ADR-0205/0207/0239/0249 explain the historical evolution; ADR-0207 alone is not the current complete pipeline.
+Source files: [Bot record](../../packages/core/src/bots/persona-bot.ts), [template lookup](../../packages/core/src/features/approvals/plugin.ts), [Reviewer](../../packages/core/src/workspaces/approval-reviewer.ts), [approval owner](../../packages/core/src/workspaces/tool-approval.ts), [automatic review](../../packages/core/src/workspaces/tool-approval-review.ts), [rules](../../packages/core/src/workspaces/tool-approval-rules.ts). ADR-0205/0207/0239/0249 explain the historical evolution; ADR-0207 alone is not the current complete pipeline.
 
 On 2026-11-15, [#4203](https://github.com/BotHarness/DeepSeekBot/issues/4203), E1, E2, [E3 #4211](https://github.com/BotHarness/DeepSeekBot/issues/4211) and E4 were open, unassigned, with zero comments. No claim or new-scope implementation PR was found in the checked evidence; this does not prove no implementation exists. The local gh CLI lacked authentication, so timeline completeness was not established. Existing template/Reviewer and card-rule capabilities have merged predecessors, including PRs #1835 and #2739. No issue or comment was created or edited during the interview.
 

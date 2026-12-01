@@ -1,8 +1,9 @@
-import type { BridgeRpcReceiver } from '../../bridge/rpc-types.js';
-import { unwrap, unwrapAsync } from '../../bridge/rpc-result.js';
-import type { PrivateKind } from '../../team/private-contract.js';
+import type { ChannelBotChange } from '@botharness/host-protocol/channel-bots';
+import type { RoleBotScope } from '@botharness/host-protocol/team-roles';
+import { unwrap, unwrapAsync } from '../../kernel/rpc-result.js';
+import type { PrivateKind } from '../../team-policy/private-content.js';
 import type { SpaceAudience } from '../../workspaces/spaces.js';
-import type { ChannelVisibility, ChannelPolicy } from '../../team/channel-contract.js';
+import type { ChannelVisibility, ChannelPolicy } from '../../team-policy/channel-contract.js';
 import { type TeamService } from '../../team/service.js';
 import type { UsageOverviewPeriod } from '../../usage/overview.js';
 import type { Context } from '@deepseek-ai/cordis';
@@ -23,7 +24,7 @@ export function botVisibility(methods: TeamBridgeMethods, slug: string) {
 export function botVisibilitySet(
   methods: TeamBridgeMethods,
   slug: string,
-  visibility: import('../../team/bot-contract.js').BotVisibility,
+  visibility: import('../../team-policy/bot-contract.js').BotVisibility,
   confirm?: boolean,
 ) {
   return unwrapAsync(methods.botVisibilitySet({ slug, visibility, confirm }));
@@ -52,6 +53,10 @@ export function reachableBots(methods: TeamBridgeMethods) {
 
 export function botProactiveOptOut(methods: TeamBridgeMethods, slug: string, optOut: boolean) {
   return unwrapAsync(methods.botProactiveOptOut({ slug, optOut }));
+}
+
+export function memberPermissions(methods: TeamBridgeMethods, humanId?: string, username?: string) {
+  return unwrapAsync(methods.memberPermissions({ humanId, username }));
 }
 
 export function roleConflicts(methods: TeamBridgeMethods, humanId?: string, username?: string) {
@@ -121,8 +126,20 @@ export function teamMode(methods: TeamBridgeMethods) {
   return unwrapAsync(methods.teamMode({}));
 }
 
+export function teamMemberEnginePolicySet(methods: TeamBridgeMethods, allowed: boolean) {
+  return unwrapAsync(methods.teamMemberEnginePolicySet({ allowed }));
+}
+
 export function teamModeSet(methods: TeamBridgeMethods, enabled: boolean) {
   return unwrapAsync(methods.teamModeSet({ enabled }));
+}
+
+export function teamMemberSettingsSet(
+  methods: TeamBridgeMethods,
+  inviteLifetimeMinutes?: number,
+  defaultRoleId?: string,
+) {
+  return unwrapAsync(methods.teamMemberSettingsSet({ inviteLifetimeMinutes, defaultRoleId }));
 }
 
 export function ownerPasswordSignIn(methods: TeamBridgeMethods) {
@@ -176,8 +193,8 @@ export function roleCreate(
   methods: TeamBridgeMethods,
   name: string,
   permissions: string[],
-  models?: import('../../team/permissions.js').RoleModels,
-  policy?: import('../../team/bot-contract.js').RolePolicy,
+  models?: import('../../team-policy/permissions.js').RoleModels,
+  policy?: import('../../team-policy/bot-contract.js').RolePolicy,
 ) {
   return unwrapAsync(methods.roleCreate({ name, permissions, models, policy }));
 }
@@ -187,10 +204,14 @@ export function roleUpdate(
   roleId: string,
   name?: string,
   permissions?: string[],
-  models?: import('../../team/permissions.js').RoleModels,
-  policy?: import('../../team/bot-contract.js').RolePolicy,
+  models?: import('../../team-policy/permissions.js').RoleModels,
+  policy?: import('../../team-policy/bot-contract.js').RolePolicy,
+  denied?: string[],
+  expectedRevision?: number,
 ) {
-  return unwrapAsync(methods.roleUpdate({ roleId, name, permissions, models, policy }));
+  return unwrapAsync(
+    methods.roleUpdate({ roleId, expectedRevision, name, permissions, models, policy, denied }),
+  );
 }
 
 export function roleDelete(methods: TeamBridgeMethods, roleId: string) {
@@ -357,6 +378,34 @@ export function channelPublicSet(
 }
 
 export const teamServiceRpc = {
+  channelWorkbenchDirectory() {
+    return unwrapAsync(this.methods.channelWorkbenchDirectory({}));
+  },
+
+  botAccessDirectory() {
+    return unwrapAsync(this.methods.botAccessDirectory({}));
+  },
+
+  botAccessRoles(slug: string) {
+    return unwrapAsync(this.methods.botAccessRoles({ slug }));
+  },
+
+  roleChannels(roleId: string) {
+    return unwrapAsync(this.methods.roleChannels({ roleId }));
+  },
+
+  botInternalMembers(slug: string) {
+    return unwrapAsync(this.methods.botInternalMembers({ slug }));
+  },
+
+  roleBotScope(roleId: string) {
+    return unwrapAsync(this.methods.roleBotScope({ roleId }));
+  },
+
+  roleBotScopeSet(roleId: string, expectedRevision: number, scope: RoleBotScope) {
+    return unwrapAsync(this.methods.roleBotScopeSet({ roleId, expectedRevision, scope }));
+  },
+
   spaceAudienceDirectory() {
     return spaceAudienceDirectory(this.methods);
   },
@@ -371,7 +420,7 @@ export const teamServiceRpc = {
 
   botVisibilitySet(
     slug: string,
-    visibility: import('../../team/bot-contract.js').BotVisibility,
+    visibility: import('../../team-policy/bot-contract.js').BotVisibility,
     confirm?: boolean,
   ) {
     return botVisibilitySet(this.methods, slug, visibility, confirm);
@@ -392,6 +441,10 @@ export const teamServiceRpc = {
 
   botProactiveOptOut(slug: string, optOut: boolean) {
     return botProactiveOptOut(this.methods, slug, optOut);
+  },
+
+  memberPermissions(humanId?: string, username?: string) {
+    return memberPermissions(this.methods, humanId, username);
   },
 
   roleConflicts(humanId?: string, username?: string) {
@@ -446,8 +499,16 @@ export const teamServiceRpc = {
     return teamMode(this.methods);
   },
 
+  teamMemberEnginePolicySet(allowed: boolean) {
+    return teamMemberEnginePolicySet(this.methods, allowed);
+  },
+
   teamModeSet(enabled: boolean) {
     return teamModeSet(this.methods, enabled);
+  },
+
+  teamMemberSettingsSet(inviteLifetimeMinutes?: number, defaultRoleId?: string) {
+    return teamMemberSettingsSet(this.methods, inviteLifetimeMinutes, defaultRoleId);
   },
 
   ownerPasswordSignIn() {
@@ -485,8 +546,8 @@ export const teamServiceRpc = {
   roleCreate(
     name: string,
     permissions: string[],
-    models?: import('../../team/permissions.js').RoleModels,
-    policy?: import('../../team/bot-contract.js').RolePolicy,
+    models?: import('../../team-policy/permissions.js').RoleModels,
+    policy?: import('../../team-policy/bot-contract.js').RolePolicy,
   ) {
     return roleCreate(this.methods, name, permissions, models, policy);
   },
@@ -495,10 +556,21 @@ export const teamServiceRpc = {
     roleId: string,
     name?: string,
     permissions?: string[],
-    models?: import('../../team/permissions.js').RoleModels,
-    policy?: import('../../team/bot-contract.js').RolePolicy,
+    models?: import('../../team-policy/permissions.js').RoleModels,
+    policy?: import('../../team-policy/bot-contract.js').RolePolicy,
+    denied?: string[],
+    expectedRevision?: number,
   ) {
-    return roleUpdate(this.methods, roleId, name, permissions, models, policy);
+    return roleUpdate(
+      this.methods,
+      roleId,
+      name,
+      permissions,
+      models,
+      policy,
+      denied,
+      expectedRevision,
+    );
   },
 
   roleDelete(roleId: string) {
@@ -556,6 +628,16 @@ export const teamServiceRpc = {
     return channelAdminsSet(this.methods, channelId, humanIds);
   },
 
+  channelBotSettings(channelId: string, botSlug?: string, change?: ChannelBotChange) {
+    return unwrapAsync(
+      this.methods.channelBotSettings({
+        channelId,
+        ...(botSlug === undefined ? {} : { botSlug }),
+        ...(change === undefined ? {} : { change }),
+      }),
+    );
+  },
+
   channelPolicySet(channelId: string, policy: ChannelPolicy, expectedRevision?: string) {
     return channelPolicySet(this.methods, channelId, policy, expectedRevision);
   },
@@ -611,4 +693,8 @@ export const teamServiceRpc = {
   channelPublicSet(channelId: string, publicValue: boolean) {
     return channelPublicSet(this.methods, channelId, publicValue);
   },
-} satisfies ThisType<BridgeRpcReceiver>;
+} satisfies ThisType<{
+  readonly methods: TeamBridgeMethods;
+  readonly ctx: Context;
+  readonly team?: TeamService;
+}>;

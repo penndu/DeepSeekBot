@@ -20,7 +20,7 @@ import { EngineTurnLog } from '../src/engines/engine-log.js';
 import { EngineRefusal } from '../src/engines/engine-session.js';
 import { OWNER_HUMAN_CONTEXT } from '../src/humans/context.js';
 import { createCore } from '../src/plugin.js';
-import { createDshBotAgentAdapter } from '../src/runtime/dsh-bot-agent-adapter.js';
+import { createDshBotAgentAdapter } from '../src/agent-adapter.js';
 import { summarizeSessionTranscript } from '../src/runtime/session-transcript.js';
 import { FakeAgentHost } from './dsh-agent-host-fixture.js';
 import { memoryDsh } from './fixtures/engine-dsh.js';
@@ -106,7 +106,7 @@ afterEach(async () => {
 
 function hostWith(
   next: () => FakeCodex,
-  options: Pick<EngineHostOptions, 'idleMs' | 'routingGroupEffort'> = {},
+  options: Pick<EngineHostOptions, 'idleMs' | 'memberEngineBlocked' | 'routingGroupEffort'> = {},
 ) {
   const dsh = memoryDsh();
   const gateway = createEngineGateway();
@@ -457,6 +457,33 @@ describe('Engine Host recovery', () => {
           text: 'Engine session rebuilt from saved context.',
         }),
       );
+    } finally {
+      await host.close();
+    }
+  });
+
+  it('rechecks the member engine policy before starting a replacement thread', async () => {
+    let blocked = false;
+    const { host, opened, request } = hostWith(
+      () => fakeCodex({ 'thread/resume': () => ({ error: 'thread not found' }) }),
+      { memberEngineBlocked: () => blocked },
+    );
+    try {
+      const run = request();
+      await host.runTurn(run);
+      await host.release(run.sessionId);
+      await expect(
+        host.runTurn({
+          ...run,
+          readRecoveryContext: () => {
+            blocked = true;
+            return [];
+          },
+        }),
+      ).rejects.toMatchObject({ code: 'engine-member-unisolated' });
+      expect(opened[1]?.methods().filter((method) => method.startsWith('thread/'))).toEqual([
+        'thread/resume',
+      ]);
     } finally {
       await host.close();
     }

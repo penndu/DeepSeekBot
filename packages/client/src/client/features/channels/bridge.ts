@@ -1,5 +1,4 @@
-import { parseAuthor } from '../../bridge-channel-author.js';
-import { reportFailure } from '../../diagnostic-log.js';
+import { reportInvariant } from '../../diagnostic-log.js';
 import { parseBotSummary } from '../../bridge.js';
 import { parseRemoteChannelMetadata } from '../environments/bridge.js';
 import {
@@ -14,6 +13,7 @@ import { humanAvatarVersionOf } from '@botharness/host-client/human-profile';
 import * as channelHost from '@botharness/host-client/channel-messages';
 import * as channels from '@botharness/host-client/channel-management';
 import { HostAnswerInvalid } from '@botharness/host-client/host-answer';
+import { isPrivateAccessNoticeChannel } from '@botharness/host-protocol/wire';
 import { type GenuiMessageReply } from '../../bridge.js';
 import { type ChannelSkillInvocationToken, type GroupMemberWakePolicy } from '../../bridge.js';
 import { type AllBotPreview, type AllBotMention } from '../../bridge.js';
@@ -50,7 +50,7 @@ export function parseChannelRecord(value: unknown): ChannelSummary | undefined {
   if (remoteChannelMetadata === undefined) return undefined;
   const createdAt = record['createdAt'];
   const updatedAt = record['updatedAt'];
-  const latestMessage = parseChannelMessage(record['latestMessage']);
+  const latestMessage = parseStoredChannelMessage(record['latestMessage']);
   const invitations = Array.isArray(record['invitations'])
     ? record['invitations'].flatMap((value: unknown) => {
         const item = asRecord(value);
@@ -166,7 +166,11 @@ export function parseChannelRecord(value: unknown): ChannelSummary | undefined {
       : {}),
     ...(type === 'dm' &&
     Array.isArray(record['humanParticipants']) &&
-    stringArray(record['humanParticipants']).length === 2
+    (stringArray(record['humanParticipants']).length === 2 ||
+      isPrivateAccessNoticeChannel({
+        id,
+        humanParticipants: stringArray(record['humanParticipants']),
+      }))
       ? { humanParticipants: stringArray(record['humanParticipants']) }
       : {}),
     createdAt: typeof createdAt === 'string' ? createdAt : '',
@@ -251,6 +255,15 @@ export async function loadChannels(
     const channel = parseChannelRecord(entry);
     return channel === undefined ? [] : [channel];
   });
+}
+
+export async function loadChannel(
+  call: BridgeCall,
+  channelId: string,
+  signal?: AbortSignal,
+): Promise<ChannelSummary | undefined> {
+  const { channel } = await channels.readChannel(bridgeHost(call, signal), channelId);
+  return parseChannelRecord(channel);
 }
 
 export async function validateComposerDraft(
@@ -576,33 +589,38 @@ export async function markAllReadPositions(
   await channelHost.markAllChannelsRead(bridgeHost(call), scope);
 }
 
+const reportedUnreadableMessages = new Set<string>();
+const unreadableMessageLogLimit = 1024;
+
 export function parseStoredChannelMessage(value: unknown): ChannelMessage | undefined {
-  const parsed = parseChannelMessage(value);
-  if (parsed !== undefined) return parsed;
+  try {
+    const parsed = parseChannelMessage(value);
+    if (parsed !== undefined) return parsed;
+  } catch {}
   const record = asRecord(value);
   const id = record?.['id'];
   const at = record?.['at'];
-  const body = record?.['body'];
-  if (
-    typeof id !== 'string' ||
-    id.length === 0 ||
-    typeof at !== 'string' ||
-    at.length === 0 ||
-    typeof body !== 'string'
-  )
+  if (typeof id !== 'string' || id.length === 0 || typeof at !== 'string' || at.length === 0)
     return undefined;
+  if (!reportedUnreadableMessages.has(id)) {
+    if (reportedUnreadableMessages.size >= unreadableMessageLogLimit) {
+      const oldest = reportedUnreadableMessages.values().next();
+      if (!oldest.done) reportedUnreadableMessages.delete(oldest.value);
+    }
+    reportedUnreadableMessages.add(id);
+    reportInvariant(
+      'unreadable-channel-message',
+      'showing an unreadable Channel message as unavailable',
+      { messageId: id },
+    );
+  }
   const revision = record?.['channelRevision'];
-  reportFailure(
-    'showing-an-unreadable-channel-message-as-plain-text',
-    'showing an unreadable Channel message as plain text',
-    id,
-  );
   return {
     id,
     at,
-    author: parseAuthor(record?.['author']) ?? { kind: 'system' },
-    body,
-    format: 'text',
+    author: { kind: 'system' },
+    body: '',
+    unavailable: true,
     ...(typeof revision === 'number' && Number.isSafeInteger(revision) && revision >= 1
       ? { channelRevision: revision }
       : {}),

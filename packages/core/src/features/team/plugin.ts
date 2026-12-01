@@ -1,11 +1,11 @@
-import { TeamError } from '../../team/error.js';
+import { TeamError } from '../../team-policy/error.js';
 import { TeamService } from '../../team/service.js';
 import type { Context } from '@deepseek-ai/cordis';
 import { attachOperationalModule } from '../../database/owner.js';
 import { type BotRuntime } from '../../runtime/bot-runtime.js';
 import { installMemberConfinement, MemberConfinement } from '../../execution/member-confinement.js';
-import type { BotHarnessCore, createCore } from '../../plugin.js';
-type CoreOptions = NonNullable<Parameters<typeof createCore>[0]>;
+import type { BotHarnessCore } from '../../plugin.js';
+import type { CoreOptions } from '../../plugin-types.js';
 
 export function apply({
   operationalDatabase,
@@ -22,7 +22,7 @@ export function apply({
   contentPurge: BotHarnessCore['contentPurge'];
   registry: BotHarnessCore['registry'];
   spaces: () => BotHarnessCore['spaces'];
-  getRuntime: () => BotRuntime | undefined;
+  getRuntime: () => Pick<BotRuntime, 'replaceOrchestrator' | 'stopBot'> | undefined;
   tob: () => BotHarnessCore['tob'];
   options: Pick<CoreOptions, 'startupDiagnostic'>;
 }) {
@@ -52,7 +52,20 @@ export function apply({
 export function mountConfinement(ctx: Context, core: BotHarnessCore, dshHome: string) {
   const memberConfinement = new MemberConfinement(core, dshHome);
   installMemberConfinement(ctx, memberConfinement);
-  core.team.bindConfinement(() =>
-    process.platform === 'linux' ? memberConfinement.status() : undefined,
-  );
+  if (process.platform === 'linux') {
+    core.team.bindConfinement(
+      () => memberConfinement.status(),
+      () => memberConfinement.waitForStatus(),
+    );
+    if (core.operationalDatabase.mode !== 'ready') return;
+    ctx.effect(
+      () =>
+        memberConfinement.start((update) =>
+          core.operationalDatabase.subscribe(({ topics }) => {
+            if (topics.includes('team')) update();
+          }),
+        ),
+      'botharness: Linux confinement probe',
+    );
+  }
 }

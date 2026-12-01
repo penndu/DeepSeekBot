@@ -1,13 +1,12 @@
-import {
-  type DirectBotToolCall,
-  type DirectBotToolSpec,
-} from '../features/sessions/direct-tools.js';
-import { type TobCliAuthority } from '../features/tob/cli-runtime.js';
+import type { FeatureContribution } from '../kernel/feature-contribution.js';
+import type { NativeDelivery } from '../channels/user-questions.js';
+import type { DirectBotToolCall, DirectBotToolSpec } from '../features/sessions/direct-tools.js';
+import type { TobCliAuthority } from '../features/tob/cli-runtime.js';
 import type { SessionModelChoice } from '@botharness/host-protocol/session-model';
 import type { TurnTarget } from '@botharness/host-protocol/turn-target';
 import { type TurnTargetSegment } from './turn-targets.js';
 import type { ChannelAssignmentSummary } from '@botharness/host-protocol/wire';
-import type { TobCliRequest, TobCliStatus } from '../tob/cli-request.js';
+import type { TobCliRequest, TobCliStatus } from '../kernel/tob-cli-request.js';
 import type { TeamService } from '../team/service.js';
 import { type HumanContext } from '../humans/context.js';
 import type { SessionRecoveryAction } from './session-recovery.js';
@@ -18,7 +17,7 @@ import {
   type AssignmentApprovalWaitLease,
   type AssignmentExecutionWait,
 } from './assignment-approval-capacity.js';
-import { type CallFrameAccess } from '../features/voice/events.js';
+import type { CallFrameAccess } from '../features/voice/events.js';
 import type { OutboundMessaging } from '../messaging/outbound.js';
 import { type PrivateInputOrigin } from '../credentials/im-origin.js';
 import { type InboxHistoryQuery } from './inbox-history.js';
@@ -43,7 +42,7 @@ import { type BotContactQuery, type BotContactPage } from './bot-contact-discove
 import type { AttachmentStore } from '../attachments/store.js';
 import { type OperationalDatabaseOwner } from '../database/owner.js';
 import { type SessionOwnership } from '../sessions/ownership.js';
-import { type BotSourcePolicyStore } from './source-policy.js';
+import type { BotSourcePolicyStore } from '../channels/bot-source-policy-store.js';
 import type { AssignmentReportPage } from './assignment-tail.js';
 import type { BotScheduleStore } from '../schedules/bot-schedules.js';
 import type { WorkspaceGrantStore } from '../workspaces/grants.js';
@@ -60,6 +59,7 @@ import type {
   BotHoldCause,
   BotStopOutcome,
   NativeSessionArchive,
+  OrchestratorAgentRun,
   OrchestratorReplacement,
   SessionStopOutcome,
 } from '../features/sessions/agent-run-types.js';
@@ -67,7 +67,7 @@ import type {
   DmMessageAdmission,
   HandleDmMessageInput,
   OrchestratorMessageOutcome,
-} from '../channels/runtime-admission-types.js';
+} from './runtime-admission-types.js';
 
 export interface BotRuntime {
   networkBotAvailability?(
@@ -78,7 +78,7 @@ export interface BotRuntime {
   botContacts?(botSlug: string, query?: BotContactQuery): BotContactPage;
   groupSendReview?: GroupSendReview;
   botCreatePreview?(botSlug: string, args: unknown): BotCreatePreview | undefined;
-  captureTobCliAuthority?(sessionId: string): TobCliAuthority;
+  captureTobCliAuthority?(sessionId: string, scope?: 'management' | 'skills'): TobCliAuthority;
   canRequestPrivateInput?(sessionId: string, sourceEventId?: string): boolean;
   askChannel?(sessionId: string): string | undefined;
   toolApprovalOrigin?(query: ToolApprovalOriginQuery): ToolApprovalOrigin | undefined;
@@ -106,12 +106,12 @@ export interface BotRuntime {
     sessionId: string,
     channelId: string,
     question?: { messageId: string; callId: string },
-  ): ((deliver: () => boolean) => Promise<boolean>) | undefined;
+  ): NativeDelivery | undefined;
   recoverNativeQuestionInput?(
     sessionId: string,
     channelId: string,
     requestMessageId: string,
-  ): ((deliver: () => boolean) => Promise<boolean>) | undefined;
+  ): NativeDelivery | undefined;
   nativeQuestionAvailable?(sessionId: string, channelId: string): boolean;
   captureNativeOrchestratorModel?(sessionId: string): void;
   prepareNativeOrchestratorStep?(
@@ -137,6 +137,11 @@ export interface BotRuntime {
     human?: HumanContext,
   ): Promise<void>;
   compactOrchestrator?<T>(botSlug: string, compact: (sessionId: string) => Promise<T>): Promise<T>;
+  attachResumedOrchestrator?(
+    botSlug: string,
+    sessionId: string,
+    attach: (run: OrchestratorAgentRun) => Promise<void>,
+  ): Promise<void>;
   admitDmMessage(human: HumanContext, input: HandleDmMessageInput): DmMessageAdmission;
   sendOrchestratorMessage?(
     human: HumanContext,
@@ -163,7 +168,7 @@ export interface BotRuntime {
   sessionTurnTargets?(sessionId: string): TurnTargetSegment[];
   replaceOrchestrator?<T>(
     botSlug: string,
-    body: () => T,
+    body: () => T | Promise<T>,
     nextCwd?: () => string | undefined,
   ): Promise<OrchestratorReplacement<T>>;
   startFreshOrchestrator?(botSlug: string, assertCurrent?: () => void): Promise<'started' | 'busy'>;
@@ -183,6 +188,7 @@ export interface BotRuntime {
     human?: HumanContext,
   ): Promise<{ tool: string; sessionId: 'direct'; result: unknown }>;
   triageOpenCount?(botSlug: string): number | undefined;
+  isTriagePending?(botSlug: string, sourceEventId: string): boolean;
   listChannelAssignments?(channelId: string): ChannelAssignmentSummary[];
   getAssignment(botSlug: string, sessionId: string): AssignmentDetail | undefined;
   setAssignmentArchived?(
@@ -244,6 +250,7 @@ export interface BotRuntimeOptions {
   database: OperationalDatabaseOwner;
   sourcePolicy?: BotSourcePolicyStore;
   schedules?: Pick<BotScheduleStore, 'list' | 'create' | 'update' | 'remove'>;
+  runtimeFeatures?: readonly Pick<FeatureContribution, 'id' | 'runtime'>[];
   registry: PersonaBotRegistry;
   channels: ChannelStore;
   agents: BotAgentAdapter;
@@ -303,3 +310,9 @@ export interface BotRuntimeOptions {
   createMessageId?: () => string;
   createBotId?: () => string;
 }
+
+export const BOT_BUSY = {
+  outcome: 'refused',
+  code: 'bot-busy',
+  message: 'This Bot is working right now; wait for it to finish, then try again.',
+} as const;

@@ -68,7 +68,7 @@ Enforced by: [Client Bundle inlining](https://github.com/BotHarness/BotHarness/b
 
 <a id="adr-0351"></a>
 
-The Client Appearance owner resolves colour mode, style and accent separately. Default, Apple and Material styles use shared roles for control height, type, grouping, radius, selected state and chat geometry. A style selects aliases from shared scales. Accent presets supply generated semantic roles, while a custom colour resolves at runtime. Material can tint neutral layers and muted ink and checks the result for contrast. Text roles meet 4.5:1, and `ink.quiet` is reserved for icons and decoration at 3:1. Surfaces are separated by gaps that show the canvas, not by lines; borders remain only for inputs, focus rings and the row separators inside the Apple style's grouped cards. Focus rings are 2px in every style, drawn outside controls and inset on list rows, using the `edge.focus-offset` token. Selection leaves geometry intact. Narrow Web shares the same style contract, and the native apps use their own platform chrome with shared colours.
+The Client Appearance owner resolves colour mode, style and accent separately. Default, Apple and Material styles use shared roles for control height, type, grouping, radius, selected state and chat geometry. A style selects aliases from shared scales. Accent presets supply generated semantic roles, while a custom colour resolves at runtime. Material can tint neutral layers and muted ink and checks the result for contrast. Text roles meet 4.5:1, and `ink.quiet` is reserved for icons and decoration at 3:1. Surfaces are separated by gaps that show the canvas, not by lines; borders remain only for inputs, focus rings and the row separators inside the Apple style's grouped cards. Focus rings are 2px in every style, drawn outside controls and inset on list rows, using the `edge.focus-offset` token. Selection leaves geometry intact. Narrow Web shares the style contract. Below 600px, Bot mode opens the sidebar as a modal drawer and shared dialogs as bottom sheets. Settings retains its full-screen list and detail views. At 600px the sidebar docks beside the conversation, and at 840px the expanded shell can use the native sidebar or the workspace when qualified. Native apps use their own platform controls with shared colours.
 
 Why: Independent axes let a Human change the accent without replacing the layout language. Shared roles apply one choice across Panels and let contrast checks exercise every shipped combination.
 
@@ -231,7 +231,9 @@ Enforced by: [fixed bindings and plugin reload](https://github.com/BotHarness/Bo
 
 The browser or Desktop Client owns the versioned appearance preferences, independent of the Host and Bot identity. Tobs paints only its own surfaces. Header and Body materials resolve field by field from the functional Panel override, mode default and applicable style layer. Nested Panels resolve independently. Wallpaper lives in a separate Client-local media record. A failure after preference reset but before wallpaper removal is reported as partial success.
 
-Online CLI requests select an explicit Client and carry the observed revision for writes. The authenticated Host relay uses ephemeral leases and keeps no durable appearance mirror. A delivery timeout after dispatch requires a fresh read before retry.
+Online CLI requests select an explicit Client and carry the observed revision for writes. The Host relay uses an ephemeral registration bound to Connection admission and rechecks authority at delivery. The Client asks for one command at a time using short authenticated HTTP polls. A dedicated Worker schedules the polls. A page timer takes over if the Worker is unavailable or misses a tick, after allowing a queued tick to run. Commands stay pending until acknowledged or expired, with one delivery attempt. A delivery timeout after dispatch requires a fresh read before retry. The relay keeps no durable appearance mirror.
+
+A new Host keeps the legacy long poll idle and returns `appearance-client-unavailable` to callers targeting an older tab. Reload that tab to accept appearance commands. A new Client uses the held poll on an older Host. On plain HTTP with DSH 0.2.2-rc.1, plugin events still use one persistent connection per loaded tab. Four tabs reliably became responsive in Chrome after startup or session restore. Starting five tabs at once can stall. Six loaded tabs can fill the pool.
 
 Why: Appearance belongs to the device where it is viewed. Scoped paint and explicit targets prevent changes to the native shell or a different Client, while revision and storage refusals preserve the owner's accepted state.
 
@@ -248,3 +250,14 @@ Explicit online CLI delivery uses ephemeral Client leases and revision checks. O
 Why: One zoom owner coordinates window presentation and native shortcuts without changing DSH's Host settings. Versioned payload validation limits the scope of the compatibility adapter.
 
 Enforced by: [zoom preferences](https://github.com/BotHarness/BotHarness/blob/main/packages/client/test/window-zoom.test.ts), [Dockview geometry](https://github.com/BotHarness/BotHarness/blob/main/packages/client/test/dock-zoom-geometry.test.ts), [desktop setup](https://github.com/BotHarness/BotHarness/blob/main/scripts/test/desktop-zoom-setup.test.mjs), [explicit Client relay](https://github.com/BotHarness/BotHarness/blob/main/packages/core/test/window-zoom-control.test.ts).
+
+## Card and context invalidations follow roster visibility
+
+<a id="adr-0357"></a>
+_Formerly ADR-0357 (#4609)._
+
+Approval and question cards render in conversation history, Activity and the Window Companion, but the selected Channel stream follows only the open conversation. The Host therefore sends the application-defined `resource/changed` frame (`RESOURCE_CHANGED_EVENT`) on the authenticated roster stream. Approval and question invalidations carry a Channel and message ID, and the Host checks that the recipient can see the actionable request, again before sending a queued frame. Bot context invalidations carry a Bot slug and go to its active owner. The frame only says what changed: every mounted surface rereads current state through the existing snapshot methods, and a reconnect takes a fresh snapshot. There is no replay history; a missed signal recovers through the existing slow, visibility-aware refresh.
+
+Why: an Assignment's execution could change while its card stayed mounted in another view and showed a stale state. Reusing the roster stream and the snapshot readers added no second state owner and kept visibility checks on the Host.
+
+Enforced by: [card and context live updates](https://github.com/BotHarness/BotHarness/blob/main/packages/core/test/card-context-live.test.ts), [Host resource events](https://github.com/BotHarness/BotHarness/blob/main/packages/core/test/resource-live.test.ts), [Client resource events](https://github.com/BotHarness/BotHarness/blob/main/packages/client/test/resource-live.test.ts).

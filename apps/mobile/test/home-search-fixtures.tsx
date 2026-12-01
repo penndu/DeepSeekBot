@@ -82,7 +82,13 @@ export async function rowMenuAction(view: HTMLElement, key: keyof typeof t.rowAc
   } else {
     await act(async () => (rowProps.get('conversation-row-bot:ada')!.onLongPress as () => void)());
     await act(async () =>
-      menus.at(-1)!.find((action) => action.text === t.rowActions[key])!.onPress!(),
+      menus
+        .at(-1)!
+        .find(
+          ({ text }) =>
+            text === t.rowActions[key] ||
+            (key === 'section' && text === t.conversationSection.create),
+        )!.onPress!(),
     );
   }
 }
@@ -100,7 +106,6 @@ export const rows = (view: HTMLElement) =>
           'studio',
           t.closeSearch,
           t.openSearch,
-          t.openTobMode,
           t.settings,
         ].includes(node.getAttribute('aria-label') ?? ''),
     )
@@ -122,6 +127,7 @@ export function resetHomeState() {
   hostState.live = undefined;
   hostState.member = undefined;
   hostState.connecting = false;
+  hostState.reconnecting = false;
   hostState.removed = false;
   hostState.color = undefined;
   hostState.fontScale = 1;

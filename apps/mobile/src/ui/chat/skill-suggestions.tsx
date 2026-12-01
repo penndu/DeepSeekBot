@@ -1,10 +1,11 @@
-import { Pressable, ScrollView, useWindowDimensions, View } from 'react-native';
+import { ScrollView, useWindowDimensions, View } from 'react-native';
 import { useKeyboardState } from 'react-native-keyboard-controller';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
+import { Pressable } from '../primitives/press';
 import { useDesignTheme } from '../design/theme';
-import { edge, radius, space } from '../design/tokens';
-import { useLiquidGlass } from '../primitives/drawer-material';
+import { floatingFill, surfaceEdge } from '../design/surface-edge';
+import { radius, space } from '../design/tokens';
 import { Text } from '../primitives/text';
 import { useStrings } from '../strings';
 import { useContext } from 'react';
@@ -12,6 +13,7 @@ import { ComposerFieldMaterial } from './composer-chrome';
 import type { SkillOption } from './skill-draft';
 import { MessageIdentities } from './message-identities';
 import { SkillOwnerMark, skillOwnerName } from './skill-owner';
+import { useLiquidGlass } from '../surface/liquid-glass';
 
 const ICON = 24;
 const SHARE = 0.5;
@@ -45,9 +47,8 @@ export function SkillSuggestions({
         ...(glass
           ? {}
           : {
-              borderWidth: edge.hairline,
-              borderColor: theme.layer.sheet.edge,
-              backgroundColor: theme.layer.sheet.fill,
+              ...surfaceEdge(theme.layer.sheet.edge),
+              backgroundColor: floatingFill(theme, theme.layer.sheet.fill),
             }),
       }}
     >

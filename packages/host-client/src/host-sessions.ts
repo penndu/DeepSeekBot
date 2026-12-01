@@ -7,8 +7,14 @@ import type {
   HostSessionListCursor,
   HostSessionListOptions,
   HostSessionListResult,
+  HostSessionAttention,
   HostSessionRow,
   HostSessionSourceOption,
+  HostSessionStatus,
+  HostSessionFolderLook,
+  HostSessionProject,
+  WorkspaceLook,
+  WorkspaceLookIcon,
 } from '@botharness/host-protocol/host-sessions';
 import type { QuestionAnswer, QuestionItem, QuestionOption } from '@botharness/host-protocol/wire';
 import { answerRecord, record, some, HostAnswerInvalid, type HostCall } from './host-answer';
@@ -18,6 +24,64 @@ function modelOf(value: Record<string, unknown> | undefined) {
   return typeof value?.['provider'] === 'string' && typeof value['model'] === 'string'
     ? { model: { provider: value['provider'], model: value['model'] } }
     : {};
+}
+
+const STATUSES: ReadonlySet<unknown> = new Set<HostSessionStatus>(['running', 'needs-you', 'idle']);
+const ATTENTIONS: ReadonlySet<unknown> = new Set<HostSessionAttention>([
+  'approval',
+  'question',
+  'failed',
+]);
+
+function statusOf(
+  status: unknown,
+  attention: unknown,
+): { status?: HostSessionStatus; attention?: HostSessionAttention } {
+  return {
+    ...(STATUSES.has(status) ? { status: status as HostSessionStatus } : {}),
+    ...(ATTENTIONS.has(attention) ? { attention: attention as HostSessionAttention } : {}),
+  };
+}
+
+export function projectOf(value: Record<string, unknown> | undefined): {
+  project?: HostSessionProject;
+} {
+  const key = value?.['key'];
+  const name = value?.['name'];
+  if (typeof key !== 'string' || key === '' || typeof name !== 'string' || name === '') return {};
+  const root = value!['root'];
+  const worktree = value!['worktree'];
+  return {
+    project: {
+      key,
+      name,
+      ...(typeof root === 'string' && root !== '' ? { root } : {}),
+      ...(typeof worktree === 'string' && worktree !== '' ? { worktree } : {}),
+    },
+  };
+}
+
+export function folderLookOf(look: Record<string, unknown> | undefined): {
+  folderLook?: HostSessionFolderLook;
+} {
+  if (look === undefined) return {};
+  const icon = record(look['icon']);
+  const parsedIcon: WorkspaceLookIcon | undefined =
+    icon?.['kind'] === 'monogram'
+      ? { kind: 'monogram' }
+      : icon?.['kind'] === 'symbol' && typeof icon['id'] === 'string'
+        ? { kind: 'symbol', id: icon['id'] }
+        : icon?.['kind'] === 'emoji' && typeof icon['emoji'] === 'string'
+          ? { kind: 'emoji', emoji: icon['emoji'] }
+          : undefined;
+  const folderLook: HostSessionFolderLook = {
+    ...(typeof look['color'] === 'string' ? { color: look['color'] } : {}),
+    ...(parsedIcon === undefined ? {} : { icon: parsedIcon }),
+    ...(typeof look['favicon'] === 'string' && look['favicon'].startsWith('/api/')
+      ? { favicon: look['favicon'] }
+      : {}),
+  };
+  return Object.keys(folderLook).length === 0 ? {} : { folderLook };
 }
 
 function sessionRows(values: unknown[]): HostSessionRow[] {
@@ -41,9 +105,13 @@ function sessionRows(values: unknown[]): HostSessionRow[] {
       ...(typeof row['folderName'] === 'string' ? { folderName: row['folderName'] } : {}),
       ...(typeof row['cwd'] === 'string' ? { cwd: row['cwd'] } : {}),
       ...(row['waiting'] === true ? { waiting: true as const } : {}),
+      ...statusOf(row['status'], row['attention']),
       ...(row['archived'] === true ? { archived: true as const } : {}),
       ...(typeof row['sortedAt'] === 'number' ? { sortedAt: row['sortedAt'] } : {}),
+      ...(typeof row['createdAt'] === 'number' ? { createdAt: row['createdAt'] } : {}),
       ...modelOf(record(row['model'])),
+      ...folderLookOf(record(row['folderLook'])),
+      ...projectOf(record(row['project'])),
     };
     if (source['kind'] === 'native') return [{ ...base, source: { kind: 'native' } }];
     if (
@@ -77,7 +145,16 @@ function sessionSources(values: unknown[]): HostSessionSourceOption[] {
       typeof option['botSlug'] === 'string' &&
       typeof option['displayName'] === 'string'
     )
-      return [{ kind: 'bot', botSlug: option['botSlug'], displayName: option['displayName'] }];
+      return [
+        {
+          kind: 'bot',
+          botSlug: option['botSlug'],
+          displayName: option['displayName'],
+          ...(typeof option['avatar'] === 'string' ? { avatar: option['avatar'] } : {}),
+          ...(option['appearance'] === undefined ? {} : { appearance: option['appearance'] }),
+          ...(option['avatarSeed'] === 2 ? { avatarSeed: 2 as const } : {}),
+        },
+      ];
     return [];
   });
 }
@@ -210,6 +287,35 @@ export async function stopHostSession(
   );
 }
 
+function storedLook(value: unknown): WorkspaceLook | null {
+  if (value === null) return null;
+  const parsed = folderLookOf(record(value)).folderLook;
+  if (parsed === undefined) return {};
+  return {
+    ...(parsed.color === undefined ? {} : { color: parsed.color }),
+    ...(parsed.icon === undefined ? {} : { icon: parsed.icon }),
+  };
+}
+
+export async function readWorkspaceLook(
+  host: HostCall,
+  path: string,
+): Promise<WorkspaceLook | null> {
+  return storedLook(
+    answerRecord(await host.call('workspaceLook', { path }), 'workspaceLook')['look'],
+  );
+}
+
+export async function setWorkspaceLook(
+  host: HostCall,
+  path: string,
+  look: WorkspaceLook | null,
+): Promise<WorkspaceLook | null> {
+  return storedLook(
+    answerRecord(await host.call('workspaceLookSet', { path, look }), 'workspaceLookSet')['look'],
+  );
+}
+
 export async function archiveHostSession(
   host: HostCall,
   sessionId: string,
@@ -244,7 +350,7 @@ function questionItem(value: unknown): QuestionItem | undefined {
 function pendingInput(value: unknown): HostSessionPendingInput | undefined {
   const item = record(value);
   if (typeof item?.['requestId'] !== 'string') return undefined;
-  const { requestId, kind, toolName, callId, reason, continued } = item;
+  const { requestId, kind, toolName, callId, reason, preview, continued } = item;
   if (kind === 'approval' && typeof toolName === 'string')
     return {
       kind,
@@ -252,6 +358,7 @@ function pendingInput(value: unknown): HostSessionPendingInput | undefined {
       toolName,
       ...(typeof callId === 'string' ? { callId } : {}),
       ...(typeof reason === 'string' ? { reason } : {}),
+      ...(typeof preview === 'string' && preview !== '' ? { preview } : {}),
     };
   if (kind !== 'question' || !Array.isArray(item['questions'])) return undefined;
   const questions = some(item['questions'], questionItem);

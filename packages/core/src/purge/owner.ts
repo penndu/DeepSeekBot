@@ -1,6 +1,6 @@
 import { accountSpaceFiles, removeAccountSpace } from '../workspaces/space-lifecycle.js';
 import { acceptMemberBotPurge, type PersonaBotDeletions } from '../bots/deletion.js';
-import { TeamError } from '../team/error.js';
+import { TeamError } from '../team-policy/error.js';
 import { type HumanContext } from '../humans/context.js';
 import { createHash, createHmac, randomBytes, timingSafeEqual } from 'node:crypto';
 import { join } from 'node:path';
@@ -24,7 +24,7 @@ import {
 } from './contracts.js';
 import { openPurgeLedger } from './ledger.js';
 import { createAttachmentStore, type AttachmentStore } from '../attachments/store.js';
-import { managedSourceFiles, retainedManagedFiles } from './references.js';
+import { managedSourceFiles, retainedManagedFiles } from '../attachments/managed-files.js';
 
 import {
   createPurgeScopes,

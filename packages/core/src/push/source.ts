@@ -2,6 +2,12 @@ import { OWNER_HUMAN_CONTEXT, type HumanContext } from '../humans/context.js';
 import { dmChannelId } from '../channels/channel.js';
 import type { HumanAttentionItem, HumanAttentionQuery } from '../runtime/human-attention.js';
 import type { PushCandidate, PushKind, PushSource } from './delivery.js';
+import { toolInputPreview } from '../state/tool-input-preview.js';
+import {
+  connectorActionApps,
+  type ConnectorActionSummary,
+} from '@botharness/host-protocol/connector-action';
+import { NATIVE_SESSION_ATTENTION_KIND } from '@botharness/host-protocol/wire';
 
 const KIND: Partial<Record<HumanAttentionItem['kind'], PushKind>> = {
   'tool-approval': 'approval',
@@ -18,17 +24,43 @@ const KIND: Partial<Record<HumanAttentionItem['kind'], PushKind>> = {
   'channel-mention': 'reply',
 };
 
+function nativeCandidate(item: HumanAttentionItem): PushCandidate[] {
+  const native = item.nativeSession;
+  if (native === undefined) return [];
+  const preview = clip(item.summary);
+  return [
+    {
+      id: item.id,
+      kind: native.input === 'approval' ? 'approval' : 'question',
+      attentionKind: item.kind,
+      botSlug: '',
+      createdAt: item.createdAt,
+      session: {
+        sessionId: native.sessionId,
+        ...(native.sessionTitle === undefined ? {} : { title: native.sessionTitle }),
+      },
+      ...(preview === undefined ? {} : { preview }),
+    },
+  ];
+}
+
 const ACTION_LIMIT = 100;
 const REPLY_LIMIT = 200;
 const PAGE_LIMIT = 100;
 const PREVIEW_LIMIT = 140;
-const PREVIEW_FIELDS = ['command', 'cmd', 'script', 'code', 'url', 'path', 'file_path'];
 
 export interface PushApprovalLookup {
   (
     channelId: string,
     messageId: string,
-  ): { toolName: string; input: string; allowAlways?: boolean } | undefined;
+  ):
+    | {
+        toolName: string;
+        input: string;
+        allowAlways?: boolean;
+        connectorAction?: ConnectorActionSummary;
+      }
+    | undefined;
 }
 
 function clip(text: string): string | undefined {
@@ -37,35 +69,27 @@ function clip(text: string): string | undefined {
   return flat.length <= PREVIEW_LIMIT ? flat : `${flat.slice(0, PREVIEW_LIMIT - 1).trimEnd()}…`;
 }
 
-function inputPreview(input: string): string {
-  let parsed: unknown;
-  try {
-    parsed = JSON.parse(input);
-  } catch {
-    return input;
-  }
-  if (typeof parsed === 'string') return parsed;
-  if (typeof parsed !== 'object' || parsed === null || Array.isArray(parsed)) return input;
-  const fields = parsed as Record<string, unknown>;
-  const value =
-    fields[PREVIEW_FIELDS.find((field) => field in fields) ?? Object.keys(fields)[0] ?? ''];
-  return value === undefined ? '' : typeof value === 'string' ? value : JSON.stringify(value);
-}
-
 function approvalOf(
   item: HumanAttentionItem,
   approval: PushApprovalLookup | undefined,
-): { preview?: string; categoryId: string } {
+): { preview?: string; categoryId?: string } {
   const request =
     item.channelId === undefined || item.messageId === undefined
       ? undefined
       : approval?.(item.channelId, item.messageId);
-  if (request === undefined) return { categoryId: 'tool-approval-once' };
-  const shown = inputPreview(request.input);
+  if (request === undefined) return {};
+  const readOnly = item.approval?.masked === false && item.approval.canDecide === false;
+  if (request.connectorAction !== undefined) {
+    const apps = clip(connectorActionApps(request.connectorAction).join(', '));
+    return apps === undefined ? {} : { preview: apps };
+  }
+  const shown = toolInputPreview(request.input);
   const preview = clip(shown.trim() === '' ? request.toolName : `${request.toolName} · ${shown}`);
   return {
     ...(preview === undefined ? {} : { preview }),
-    categoryId: request.allowAlways === true ? 'tool-approval' : 'tool-approval-once',
+    ...(readOnly
+      ? {}
+      : { categoryId: request.allowAlways === true ? 'tool-approval' : 'tool-approval-once' }),
   };
 }
 
@@ -84,6 +108,7 @@ function candidate(
   item: HumanAttentionItem,
   approval: PushApprovalLookup | undefined,
 ): PushCandidate[] {
+  if (item.kind === NATIVE_SESSION_ATTENTION_KIND) return nativeCandidate(item);
   const kind = KIND[item.kind];
   if (kind === undefined || item.botSlug === '') return [];
   const channelName =
@@ -134,12 +159,14 @@ export function activityListPushSource(
       const action = attention.list(human, {
         category: 'action',
         limit: ACTION_LIMIT,
+        source: 'all',
       }).items;
+      const native = action.filter((item) => item.kind === NATIVE_SESSION_ATTENTION_KIND).length;
       const replies = unreadReplies(attention, human).filter((item) => item.isUnread !== false);
       const dms = attention.dmReplies(human, REPLY_LIMIT);
       return {
         items: [...action, ...replies, ...dms].flatMap((item) => candidate(item, approval)),
-        badge: attention.actionCount(human),
+        badge: attention.actionCount(human) + native,
       };
     },
     botName,

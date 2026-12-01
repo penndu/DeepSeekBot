@@ -1,10 +1,10 @@
-import { HostGlyph } from './host-tile';
 import { useIsFocused } from 'expo-router';
 import { ActivitySheetRegistration } from './activity-sheet-root';
-import { DEFAULT_HOST_LOOK, hostColorInk } from '@botharness/host-client/ui/design/host-look';
+import { DEFAULT_HOST_LOOK } from '@botharness/host-client/ui/design/host-look';
 import { KeyboardAvoidingView } from 'react-native-keyboard-controller';
 import { KeyboardFormScroll } from '../primitives/keyboard-form';
 import { PullToRefresh } from '../primitives/pull-to-refresh';
+import { RevealList } from '../chat/reveal-list';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import {
   useCallback,
@@ -24,6 +24,7 @@ import {
   answerQuestion,
   approvalSummaryTool,
   decideApproval,
+  decideConnectorRequest,
   loadApproval,
   loadQuestion,
   type DecisionResult,
@@ -43,16 +44,16 @@ import {
   markAllAttentionRead,
 } from '@botharness/host-client/attention-actions';
 import { useFocusedSnapshot } from '../../host/use-focused-snapshot';
-import { BotAvatar } from '../bot-avatar';
-import { GroupMark } from '../chat/group-mark';
 import { AvatarSlot, CONVERSATION_AVATAR, CONVERSATION_RING } from '../chat/avatar-slot';
 import { shortTime } from '../chat/conversations';
 import { SourceName } from '../chat/source-name';
 import { ApprovalCard } from '../chat/approval-card';
+import { askedBy } from '../chat/request-bot-avatar';
+import { approvalPresetPort } from '../chat/approval-preset-port';
 import { QuestionCard } from '../chat/question-card';
 import { useDesignTheme } from '../design/theme';
 import { spring, springy } from '../design/motion';
-import { chatList, conversationType, radius, space, undoBar } from '../design/tokens';
+import { chatList, conversationType, space, undoBar } from '../design/tokens';
 import { Text } from '../primitives/text';
 import { Notice } from '../request-parts';
 import { useChatHeaderHeight } from '../chat/header-chrome';
@@ -68,23 +69,28 @@ import type {
   ActivityOptions,
 } from './activity-header-actions';
 import { ActivityToolbar, type ActivityToolbarHandle } from './activity-toolbar';
-import { activityAvatar } from './activity-avatar';
 import { useFloatingTabInset } from './floating-tab-inset';
 import { FixedToolbar } from './fixed-toolbar';
 import { useHideChromeOnScroll } from './tab-chrome';
 import { useStrings } from '../strings';
 import {
   DEFAULT_ACTIVITY,
+  activityQuerySource,
   ActivityFilters,
   ActivityFilterContent,
   type ActivityFilter,
   type ActivitySort,
 } from './activity-filters';
 import { feedRows, type HiddenItems } from './activity-feed-rows';
+import { nativeSessionName, nativeSessionOf, nativeSessionPreview } from './activity-native';
 import { activityItemActions } from './activity-item-actions';
+import { ActivityAvatar, ActivityEnvironment } from './activity-row-marks';
+import { NativeApproval, NativeQuestion } from '../../features/sessions/native-session-input-cards';
+import type { SessionTranscriptItem } from '@botharness/host-client/session-detail';
 export { type HiddenItems, feedRows } from './activity-feed-rows';
 
 const AVATAR = 32;
+const NO_TRANSCRIPT: readonly SessionTranscriptItem[] = [];
 const LOADING: InboxSnapshot = { status: 'loading' };
 const EMPTY_SOURCE = { getSnapshot: () => LOADING, subscribe: () => () => {} };
 const SUMMARY_PREVIEW_LIMIT = 512;
@@ -104,57 +110,6 @@ function summaryPreview(summary: string): string {
 
 function minutesSince(at: string, now: number): number {
   return Math.max(0, Math.floor((now - Date.parse(at)) / 60_000));
-}
-
-function ActivityEnvironment({ item }: { item: HumanAttentionItem }) {
-  const theme = useDesignTheme();
-  const source = item.activitySource;
-  if (!source) return null;
-  const look = source.look ?? DEFAULT_HOST_LOOK;
-  return (
-    <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.x1, flexShrink: 1 }}>
-      <View accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
-        <HostGlyph
-          icon={look.icon}
-          size={theme.type.meta.size * theme.fontScale}
-          color={hostColorInk(theme.scheme, theme.color, look.color)}
-        />
-      </View>
-      <Text
-        variant="meta"
-        tone="muted"
-        numberOfLines={theme.largeText ? undefined : 1}
-        style={{ flexShrink: 1 }}
-      >
-        {source.label}
-      </Text>
-    </View>
-  );
-}
-
-function ActivityAvatar({
-  item,
-  bot,
-  size,
-}: {
-  item: HumanAttentionItem;
-  bot: RosterBot | undefined;
-  size: number;
-}) {
-  const corner = size >= CONVERSATION_AVATAR ? radius.md : radius.sm;
-  const avatar = activityAvatar(item, bot);
-  if (avatar.kind === 'bot')
-    return <BotAvatar bot={avatar.bot} size={size} corner={corner} ring={false} />;
-  return (
-    <GroupMark
-      avatar={avatar.kind === 'group' ? avatar.avatar : undefined}
-      initial={avatar.kind === 'initial' ? avatar.initial : '#'}
-      size={size}
-      corner={corner}
-      variant={size >= CONVERSATION_AVATAR ? 'title' : 'body'}
-      strong={false}
-    />
-  );
 }
 
 const Row = memo(function Row({
@@ -177,13 +132,21 @@ const Row = memo(function Row({
   const t = useStrings();
   const theme = useDesignTheme();
   const kind = t.kind[item.kind] ?? t.otherKind;
+  const native = nativeSessionOf(item);
   const localName =
-    item.kind === 'channel-unread'
-      ? (item.channelName ?? t.otherKind)
-      : (bot?.displayName ?? item.botSlug);
+    native !== undefined
+      ? nativeSessionName(native, t)
+      : item.kind === 'channel-unread'
+        ? (item.channelName ?? t.otherKind)
+        : (bot?.displayName ?? item.botSlug);
   const name = item.activitySource ? `${localName} · ${item.activitySource.label}` : localName;
   const summary = summaryPreview(itemSummary(item));
-  const preview = summary.length > 0 ? `${kind} · ${summary}` : kind;
+  const preview =
+    native !== undefined
+      ? nativeSessionPreview(native, summary, t)
+      : summary.length > 0
+        ? `${kind} · ${summary}`
+        : kind;
   const time = shortTime(item.createdAt, new Date(now));
   return (
     <SwipeRow actions={actions} testID={`inbox-swipe-${activityKey(item)}`}>
@@ -192,7 +155,10 @@ const Row = memo(function Row({
         accessibilityLabel={t.openPost(
           kind,
           name,
-          [(item.unreadCount ?? 0) > 0 ? t.unreadCount(item.unreadCount!) : '', summary]
+          [
+            (item.unreadCount ?? 0) > 0 ? t.unreadCount(item.unreadCount!) : '',
+            native !== undefined ? preview : summary,
+          ]
             .filter((part) => part !== '')
             .join(', '),
         )}
@@ -264,10 +230,12 @@ function Post({
   onOpen,
   onSettled,
   actions,
+  decided = false,
 }: {
   client: HostClient;
   item: HumanAttentionItem;
-  requestRef: RequestRef;
+  requestRef: RequestRef | undefined;
+  decided?: boolean;
   bot: RosterBot | undefined;
   now: number;
   onOpen(item: HumanAttentionItem): void;
@@ -276,13 +244,15 @@ function Post({
 }) {
   const t = useStrings();
   const theme = useDesignTheme();
-  const localName = bot?.displayName ?? item.botSlug;
+  const native = nativeSessionOf(item);
+  const localName =
+    native !== undefined ? nativeSessionName(native, t) : (bot?.displayName ?? item.botSlug);
   const name = item.activitySource ? `${localName} · ${item.activitySource.label}` : localName;
   const where =
     item.channelName !== undefined && !item.channelId?.startsWith('dm-')
       ? ` · ${t.inChannel(item.channelName)}`
       : '';
-  const { channelId, messageId, botSlug } = ref;
+  const { channelId, messageId, botSlug } = ref ?? { channelId: '', messageId: '', botSlug: '' };
   const ports = useMemo(() => {
     const stableRef = { channelId, messageId, botSlug };
     const connected = () => {
@@ -292,11 +262,19 @@ function Post({
     return {
       approval: {
         load: () => loadApproval(client, stableRef),
-        decide: (outcome: Parameters<typeof decideApproval>[2]) => {
+        decide: (
+          outcome: Parameters<typeof decideApproval>[2],
+          rule?: Parameters<typeof decideApproval>[4],
+        ) => {
           connected();
-          return decideApproval(client, stableRef, outcome);
+          return decideApproval(client, stableRef, outcome, 'app', rule);
+        },
+        decideConnector: (choice: Parameters<typeof decideConnectorRequest>[2]) => {
+          connected();
+          return decideConnectorRequest(client, stableRef, choice);
         },
       },
+      preset: approvalPresetPort(client, botSlug, false),
       question: {
         load: () => loadQuestion(client, stableRef),
         answer: (answer: Parameters<typeof answerQuestion>[2]) => {
@@ -309,6 +287,10 @@ function Post({
   const settled = (result: DecisionResult) => {
     onSettled(item, result);
   };
+  const nativeSettled = useCallback(
+    (_requestId: string, result: DecisionResult) => onSettled(item, result),
+    [item, onSettled],
+  );
   return (
     <SwipeRow actions={actions} contextMenu={false} testID={`inbox-swipe-${activityKey(item)}`}>
       <View
@@ -345,7 +327,11 @@ function Post({
           >
             <Text strong numberOfLines={theme.largeText ? undefined : 1} style={{ flexShrink: 1 }}>
               {localName}
-              {theme.largeText ? null : <Text tone="muted">{where}</Text>}
+              {theme.largeText ? null : (
+                <Text variant="support" tone="muted">
+                  {where}
+                </Text>
+              )}
             </Text>
             <ActivityEnvironment item={item} />
             {theme.largeText && where !== '' ? (
@@ -358,8 +344,29 @@ function Post({
             </Text>
           </View>
         </Pressable>
-        {item.kind === 'tool-approval' ? (
-          <ApprovalCard port={ports.approval} wide onSettled={settled} />
+        {native?.request !== undefined ? (
+          native.request.kind === 'approval' ? (
+            <NativeApproval
+              client={client}
+              sessionId={native.sessionId}
+              input={native.request}
+              cwd={native.cwd}
+              items={NO_TRANSCRIPT}
+              onSettled={nativeSettled}
+              decided={decided}
+            />
+          ) : (
+            <NativeQuestion
+              client={client}
+              sessionId={native.sessionId}
+              input={native.request}
+              asker={name}
+              onSettled={nativeSettled}
+              decided={decided}
+            />
+          )
+        ) : item.kind === 'tool-approval' ? (
+          <ApprovalCard {...askedBy(client, botSlug, localName, ports)} wide onSettled={settled} />
         ) : (
           <QuestionCard port={ports.question} botName={name} wide onSettled={settled} />
         )}
@@ -456,7 +463,9 @@ export const ActivityFeed = memo(function ActivityFeed(props: ActivityFeedProps)
         <DeferredContent fallback={<ListSkeleton />}>
           {props.unavailable ? (
             <View style={{ padding: space.x6 }}>
-              <Text tone="muted">{props.unavailable}</Text>
+              <Text variant="support" tone="muted">
+                {props.unavailable}
+              </Text>
             </View>
           ) : (
             <ActivityPage
@@ -468,6 +477,7 @@ export const ActivityFeed = memo(function ActivityFeed(props: ActivityFeedProps)
               filterBot={filter.bot}
               filterChannel={filter.channel}
               filterUnread={filter.unreadOnly}
+              filterSource={filter.source}
               search={search}
               sort={sort}
               active={focused}
@@ -488,7 +498,8 @@ export const ActivityFeed = memo(function ActivityFeed(props: ActivityFeedProps)
             filter.section !== 'all' ||
             filter.bot !== undefined ||
             filter.channel !== undefined ||
-            filter.unreadOnly === true
+            filter.unreadOnly === true ||
+            filter.source !== undefined
           }
           options={filterOptions}
           onSearch={setSearch}
@@ -558,6 +569,7 @@ const ActivityPage = memo(function ActivityPage({
   filterBot,
   filterChannel,
   filterUnread,
+  filterSource,
   search,
   sort,
   active,
@@ -573,6 +585,7 @@ const ActivityPage = memo(function ActivityPage({
   filterBot: ActivityFilter['bot'];
   filterChannel: ActivityFilter['channel'];
   filterUnread: ActivityFilter['unreadOnly'];
+  filterSource: ActivityFilter['source'];
   search: string;
   sort: ActivitySort;
   active: boolean;
@@ -589,8 +602,9 @@ const ActivityPage = memo(function ActivityPage({
       bot: filterBot,
       channel: filterChannel,
       ...(filterUnread === undefined ? {} : { unreadOnly: filterUnread }),
+      ...(filterSource === undefined ? {} : { source: filterSource }),
     }),
-    [section, filterBot, filterChannel, filterUnread],
+    [section, filterBot, filterChannel, filterUnread, filterSource],
   );
   const [refreshing, setRefreshing] = useState(false);
   const [gone, setGone] = useState<ReadonlySet<string>>(() => new Set());
@@ -611,6 +625,7 @@ const ActivityPage = memo(function ActivityPage({
             unreadOnly: filter.unreadOnly,
             search,
             sort,
+            source: activityQuerySource(filter),
           })
         : client === undefined
           ? undefined
@@ -622,8 +637,9 @@ const ActivityPage = memo(function ActivityPage({
               unreadOnly: filter.unreadOnly,
               search,
               sort,
+              source: activityQuerySource(filter),
             }),
-    [sources, client, filter.section, filter.bot, filter.channel, filter.unreadOnly, search, sort],
+    [sources, client, filter, search, sort],
   );
   const settlementScope = useMemo(() => ({}), [hostId, scoped, filter, search, sort, active]);
   const activeSettlementScope = useRef<object | undefined>(undefined);
@@ -673,6 +689,7 @@ const ActivityPage = memo(function ActivityPage({
     ...new Set(
       rows.flatMap((row) =>
         (row.kind === 'row' || row.kind === 'post') &&
+        nativeSessionOf(row.item) === undefined &&
         clearSections.some((section) => section === row.section)
           ? [row.item.kind]
           : [],
@@ -796,7 +813,7 @@ const ActivityPage = memo(function ActivityPage({
     >
       <PullToRefresh refreshing={refreshing} onRefresh={refresh}>
         {(pull) => (
-          <Animated.FlatList
+          <RevealList
             {...pull}
             contentInsetAdjustmentBehavior="never"
             contentContainerStyle={{
@@ -847,7 +864,7 @@ const ActivityPage = memo(function ActivityPage({
                       ) : null}
                     </View>
                     {visible.status === 'ready' && rows.length === 0 && search.trim() ? (
-                      <Text tone="muted" style={{ padding: space.x5 }}>
+                      <Text variant="support" tone="muted" style={{ padding: space.x5 }}>
                         {t.activityNoResults}
                       </Text>
                     ) : null}
@@ -868,7 +885,11 @@ const ActivityPage = memo(function ActivityPage({
                 );
               if (row.kind === 'empty')
                 return (
-                  <Text tone="muted" style={{ paddingHorizontal: space.x5, paddingTop: space.x6 }}>
+                  <Text
+                    variant="support"
+                    tone="muted"
+                    style={{ paddingHorizontal: space.x5, paddingTop: space.x6 }}
+                  >
                     {row.key === 'empty-action' && filter.bot === undefined
                       ? t.inboxEmpty
                       : t.filterEmpty}
@@ -907,6 +928,7 @@ const ActivityPage = memo(function ActivityPage({
                       onOpen={onOpen}
                       onSettled={settled}
                       actions={actionsFor(row.item, row.section)}
+                      decided={held.some((kept) => activityKey(kept) === row.key)}
                     />
                   )}
                 </Animated.View>

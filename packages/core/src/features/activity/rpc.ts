@@ -1,13 +1,13 @@
-import { toRemoteError } from '../../bridge/rpc-result.js';
+import { toRemoteError } from '../../kernel/rpc-result.js';
 import { LiveUnavailable, type ActivityLiveFrame } from '../../channels/live.js';
 import type { BridgeRpcReceiver } from '../../bridge/rpc-types.js';
-import { unwrap } from '../../bridge/rpc-result.js';
+import { unwrap } from '../../kernel/rpc-result.js';
 import type { PersonaBotActivitySnapshot } from '../../state/bot-state.js';
 import type { ProfileActivity } from '../../bridge/methods.js';
 import type { ChannelActivityToday } from '../../channels/activity-today.js';
 import type { GroupProfileActivity } from '../../channels/profile-activity.js';
 import type { BotAttentionPage, BotAttentionState } from '../../runtime/attention.js';
-import type { BotSourcePolicy } from '../../runtime/source-policy.js';
+import type { BotSourcePolicy } from '../../channels/source-policy.js';
 import type {
   HumanAttentionCategory,
   HumanAttentionPage,
@@ -88,6 +88,7 @@ export function humanAttention(
   queryVersion?: number,
   dismissed?: boolean,
   notifications?: boolean,
+  source?: 'all' | 'bot' | 'native',
 ): HumanAttentionPage {
   return unwrap(
     methods.humanAttention({
@@ -104,6 +105,7 @@ export function humanAttention(
       queryVersion,
       dismissed,
       notifications,
+      source,
     }),
   );
 }
@@ -111,8 +113,9 @@ export function humanAttention(
 export function humanAttentionStatus(
   methods: ActivityBridgeMethods,
   messageCounts?: boolean,
+  source?: 'all' | 'bot' | 'native',
 ): HumanAttentionStatus {
-  return unwrap(methods.humanAttentionStatus({ messageCounts }));
+  return unwrap(methods.humanAttentionStatus({ messageCounts, source }));
 }
 
 export function channelUnreadCounts(methods: ActivityBridgeMethods): {
@@ -179,7 +182,7 @@ export function groupProfileActivity(
   return unwrap(methods.groupProfileActivity({ channelId }));
 }
 
-export const activityRpcMethods = {
+export const activityStreams = {
   async *followActivity(signal: AbortSignal): AsyncGenerator<ActivityLiveFrame> {
     if (this.live === undefined)
       throw toRemoteError({
@@ -196,7 +199,9 @@ export const activityRpcMethods = {
       throw error;
     }
   },
+} satisfies ThisType<Pick<BridgeRpcReceiver, 'live' | 'team' | 'invocationHuman'>>;
 
+export const activityRpcMethods = {
   activitySnapshot(): PersonaBotActivitySnapshot {
     return activitySnapshot(this.methods);
   },
@@ -212,7 +217,7 @@ export const activityRpcMethods = {
   groupProfileActivity(channelId: string): GroupProfileActivity {
     return groupProfileActivity(this.methods, channelId);
   },
-} satisfies ThisType<BridgeRpcReceiver>;
+} satisfies ThisType<{ readonly methods: ActivityBridgeMethods }>;
 
 export const attentionRpc = {
   botAttention(
@@ -276,6 +281,7 @@ export const attentionRpc = {
     queryVersion?: number,
     dismissed?: boolean,
     notifications?: boolean,
+    source?: 'all' | 'bot' | 'native',
   ): HumanAttentionPage {
     return humanAttention(
       this.methods,
@@ -292,11 +298,15 @@ export const attentionRpc = {
       queryVersion,
       dismissed,
       notifications,
+      source,
     );
   },
 
-  humanAttentionStatus(messageCounts?: boolean): HumanAttentionStatus {
-    return humanAttentionStatus(this.methods, messageCounts);
+  humanAttentionStatus(
+    messageCounts?: boolean,
+    source?: 'all' | 'bot' | 'native',
+  ): HumanAttentionStatus {
+    return humanAttentionStatus(this.methods, messageCounts, source);
   },
 
   channelUnreadCounts(): {
@@ -304,7 +314,7 @@ export const attentionRpc = {
   } {
     return channelUnreadCounts(this.methods);
   },
-} satisfies ThisType<BridgeRpcReceiver>;
+} satisfies ThisType<{ readonly methods: ActivityBridgeMethods }>;
 
 export const humanAttentionDismissalRpc = {
   humanAttentionDismiss(itemId: string, sourceKey: string): { accepted: boolean } {
@@ -335,4 +345,4 @@ export const humanAttentionDismissalRpc = {
   ): { accepted: boolean } {
     return humanAttentionSnooze(this.methods, itemId, sourceKey, until);
   },
-} satisfies ThisType<BridgeRpcReceiver>;
+} satisfies ThisType<{ readonly methods: ActivityBridgeMethods }>;

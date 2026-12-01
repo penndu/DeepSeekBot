@@ -10,6 +10,7 @@ export interface TeamSignInPageInput {
   readonly step?: TeamSignInStep;
   readonly displayName?: string;
   readonly isolation?: 'trial' | 'enforced';
+  readonly memberEngines?: 'allowed' | 'blocked';
 }
 
 export const TEAM_PAGE_PASSWORD_MIN_LENGTH = 10;
@@ -19,7 +20,9 @@ const COPY = {
     title: 'Sign in',
     lead: 'Sign in to {host}',
     trialNotice:
-      'Team mode is in trial: member Bots can technically read other Bots’ data on this Host.',
+      'Team mode is in trial: member Bots can technically read other Bots’ data on this Host, and Bots on subscription accounts can also change it.',
+    enginesNotice:
+      'Members are isolated, except Bots on subscription accounts (Claude Code, Codex): those can read and change files on this Host, including other members’ data.',
     username: 'Username',
     password: 'Password',
     submit: 'Sign in',
@@ -48,7 +51,10 @@ const COPY = {
   zh: {
     title: '登录',
     lead: '登录到 {host}',
-    trialNotice: '团队模式处于试用阶段：成员的 Bot 在技术上可以读取这台 Host 上其他 Bot 的数据。',
+    trialNotice:
+      '团队模式处于试用阶段：成员的 Bot 在技术上可以读取这台 Host 上其他 Bot 的数据，使用订阅账号的 Bot 还能改动这些数据。',
+    enginesNotice:
+      '成员之间已隔离，使用订阅账号（Claude Code、Codex）的 Bot 除外：这些 Bot 能读写这台 Host 上的文件，包括其他成员的数据。',
     username: '用户名',
     password: '密码',
     submit: '登录',
@@ -238,6 +244,12 @@ export function renderTeamSignInPage(input: TeamSignInPageInput): string {
 <label>${escapeHtml(copy.confirm)}<input name="confirm" type="password" autocomplete="new-password" required${disabled}></label>`
     : `<label>${escapeHtml(copy.username)}<input name="username" autocomplete="username" autocapitalize="none" spellcheck="false" required${disabled}></label>
 <label>${escapeHtml(copy.password)}<input name="password" type="password" autocomplete="current-password" required${disabled}></label>`;
+  const notice =
+    input.isolation === 'trial'
+      ? `<p class="notice" data-team-isolation="trial">${escapeHtml(copy.trialNotice)}</p>`
+      : input.isolation === 'enforced' && input.memberEngines === 'allowed'
+        ? `<p class="notice" data-team-isolation="enforced">${escapeHtml(copy.enginesNotice)}</p>`
+        : '';
   const scriptCopy = Object.fromEntries(
     Object.entries(copy).map(([key, value]) => [key, value.replace('{min}', min)]),
   );
@@ -255,7 +267,7 @@ export function renderTeamSignInPage(input: TeamSignInPageInput): string {
 <main>
 <h1>${escapeHtml(title)}</h1>
 <p class="lead">${lead}</p>
-${input.isolation === 'trial' ? `<p class="notice" data-team-isolation="trial">${escapeHtml(copy.trialNotice)}</p>` : ''}
+${notice}
 <form id="team-form" data-step="${change ? 'change-password' : 'sign-in'}" novalidate>
 ${fields}
 <p class="error" id="error" role="alert">${initialError}</p>

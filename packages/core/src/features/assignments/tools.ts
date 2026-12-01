@@ -1,3 +1,4 @@
+import { EngineRefusal } from '../../engines/engine-session.js';
 import type { Agent } from '@deepseek-ai/dsh-agent';
 import { defineTool, type ToolDefinition } from '@deepseek-ai/dsh-tools';
 import type { ChannelSessionLink } from '../../channels/channel.js';
@@ -12,7 +13,7 @@ import {
   type PersonaBotModelPlan,
 } from '../../models/presets.js';
 import type { RoutingTarget } from '../../models/routing-groups.js';
-import { TeamError } from '../../team/error.js';
+import { TeamError } from '../../team-policy/error.js';
 import { assignmentLoadoutParameter, type AssignmentModeChoices } from './loadout-parameter.js';
 import type {
   AssignmentActivity,
@@ -39,7 +40,7 @@ export interface AssignmentToolOptions {
   openAssignmentRoutes: Pick<OpenAssignmentRoutes, 'require'> | undefined;
 }
 
-interface CreateAssignmentToolOptions extends AssignmentToolOptions {
+export interface CreateAssignmentToolOptions extends AssignmentToolOptions {
   assignmentGroups:
     | (Partial<Pick<GroupFallback, 'inherited' | 'inheritedEffort'>> & {
         pick(
@@ -161,7 +162,7 @@ export function createAssignmentTool({
   return defineTool({
     name: 'create_assignment',
     description:
-      'Start one Assignment Session and return its id at once. Work for the same goal belongs in the Assignment already doing it (search list_assignments). Model fields come from list_assignment_models; omit them for the default.',
+      'Start one Assignment Session and return its id at once. Work for the same goal belongs in the Assignment already doing it (search list_assignments). Model fields come from list_assignment_models; omit them for the default. An Assignment has no deepseekbot management CLI: if you have it, run its commands, such as doctor for a problem the Human reports, in your own Shell instead.',
     parameters: {
       title: {
         type: 'string',
@@ -238,6 +239,7 @@ export function createAssignmentTool({
         if (
           (plan?.sub !== undefined || args.engine !== undefined) &&
           (error instanceof AssignmentChoiceError ||
+            (error instanceof EngineRefusal && error.code === 'engine-member-unisolated') ||
             (error instanceof TeamError && error.code === 'model-not-allowed'))
         )
           return JSON.stringify({

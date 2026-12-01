@@ -1,6 +1,9 @@
-import { z } from 'zod';
-import { DEFAULT_CHANNEL_POLICY } from '../../team/channel-contract.js';
-import { ADMIN_PERMISSIONS, MEMBER_PERMISSIONS } from '../../team/permissions.js';
+import {
+  ADMIN_PERMISSIONS,
+  DEFAULT_CHANNEL_POLICY,
+  MEMBER_PERMISSIONS,
+  z,
+} from '../historical-migration-snapshots.js';
 import type { SchemaMigration } from '../schema.js';
 
 export const TEAM_MEMBERS_MIGRATION: SchemaMigration = {
@@ -433,5 +436,71 @@ export const CHANNEL_HUMAN_ADD_RECEIPTS_MIGRATION: SchemaMigration = {
       CREATE INDEX channel_human_add_receipts_channel ON channel_human_add_receipts(channel_id);
       CREATE INDEX channel_human_add_receipts_target ON channel_human_add_receipts(target_human_id);
     `);
+  },
+};
+
+export const ROLE_DENIED_PERMISSIONS_MIGRATION: SchemaMigration = {
+  id: 'role-denied-permissions',
+  module: 'team',
+  description: 'Host Roles can explicitly deny Host Permissions; any deny wins across roles',
+  migrate(database) {
+    database.exec(
+      `ALTER TABLE host_roles ADD COLUMN denied_permissions_json TEXT NOT NULL DEFAULT '[]' CHECK (json_valid(denied_permissions_json))`,
+    );
+  },
+};
+
+export const HOST_ROLE_REVISION_MIGRATION: SchemaMigration = {
+  id: 'host-role-revision',
+  module: 'team',
+  description: 'Host Role revisions protect snapshot-based edits',
+  migrate(database) {
+    database.exec('ALTER TABLE host_roles ADD COLUMN revision INTEGER NOT NULL DEFAULT 1');
+  },
+};
+
+export const HOST_ROLE_BOT_SCOPE_MIGRATION: SchemaMigration = {
+  id: 'host-role-bot-scope',
+  module: 'team',
+  description:
+    'Host Roles can grant access to all public Bots, with selected access stored on Bots',
+  migrate(database) {
+    database.exec(`
+      ALTER TABLE host_roles ADD COLUMN all_public_bots INTEGER NOT NULL DEFAULT 0
+        CHECK (all_public_bots IN (0, 1));
+      CREATE TRIGGER host_role_bot_scope_changed AFTER UPDATE OF visibility_json ON persona_bots
+      WHEN OLD.visibility_json <> NEW.visibility_json
+      BEGIN
+        UPDATE host_roles SET revision = revision + 1 WHERE
+          EXISTS (SELECT 1 FROM json_each(OLD.visibility_json, '$.audience.roleIds') old_role
+            WHERE old_role.value = host_roles.role_id)
+          <> EXISTS (SELECT 1 FROM json_each(NEW.visibility_json, '$.audience.roleIds') new_role
+            WHERE new_role.value = host_roles.role_id);
+      END;
+    `);
+  },
+};
+
+export const TEAM_MEMBER_SETTINGS_MIGRATION: SchemaMigration = {
+  id: 'team-member-settings',
+  module: 'team',
+  description: 'Invite link lifetime and the default role for new Host members',
+  migrate(database) {
+    database.exec(`
+      ALTER TABLE team_settings ADD COLUMN invite_lifetime_minutes INTEGER
+        CHECK (invite_lifetime_minutes BETWEEN 1 AND 43200);
+      ALTER TABLE team_settings ADD COLUMN default_member_role_id TEXT
+        REFERENCES host_roles(role_id) ON DELETE SET NULL;
+    `);
+  },
+};
+
+export const MEMBER_ENGINE_POLICY_MIGRATION: SchemaMigration = {
+  id: 'member-engine-policy',
+  module: 'team',
+  description: 'Owner opt-in for unisolated member Subscription Engines',
+  migrate(database) {
+    database.exec(`ALTER TABLE team_settings ADD COLUMN allow_unisolated_member_engines INTEGER
+      NOT NULL DEFAULT 0 CHECK (allow_unisolated_member_engines IN (0, 1));`);
   },
 };

@@ -1,4 +1,4 @@
-import type * as diagnosticsFeature from './features/diagnostics/plugin.js';
+import type { TelemetryService } from './telemetry/service.js';
 import type * as releaseFeature from './features/release/plugin.js';
 import { BotNetworkDeliveryError } from './runtime/bot-network.js';
 import type { TobSettingsProvider } from './tob/service.js';
@@ -32,7 +32,7 @@ export function createHostCoreOptions(
     modelCatalog: ReturnType<typeof models.createCatalog>['modelCatalog'];
     diagnosticEvents: DiagnosticEvents;
     updateLifecycle: ReturnType<typeof releaseFeature.apply>['updateLifecycle'];
-    telemetry: ReturnType<typeof diagnosticsFeature.mountTelemetry>['telemetry'];
+    telemetry: Pick<TelemetryService, 'capture'>;
     readonly core: BotHarnessCore;
     readonly botNetwork: CoreOptions['botNetwork'];
     readonly userQuestions: ChannelUserQuestions | undefined;
@@ -111,6 +111,7 @@ export function createHostCoreOptions(
     erasePrivateAccounts: async (slug) => {
       await deps.privateInputs?.mcpServers?.erase(slug);
       await deps.privateInputs?.eraseBot(slug);
+      await deps.core.connectors?.eraseBot(slug);
     },
     capture: (event, properties) => telemetry.capture(event, properties),
     warn: (message) => ctx.logger.warn(message),
@@ -173,6 +174,11 @@ export function createHostCoreOptions(
       return owner.create(path, 'Tob');
     },
     tobSettings: () => ctx.get('settings') as unknown as TobSettingsProvider | undefined,
+    liveSessionFolders: () =>
+      ctx.agents.list().flatMap((agent) => {
+        const cwd = agent.session.header.cwd;
+        return cwd !== undefined ? [{ sessionId: agent.session.id, cwd }] : [];
+      }),
     workspaces: () => ctx.get('workspaceRegistry') as unknown as DshWorkspaceLookup | undefined,
     sessionArchive: () =>
       ctx.get('workspaceRegistry') as unknown as NativeSessionArchive | undefined,

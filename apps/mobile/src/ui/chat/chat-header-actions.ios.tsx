@@ -8,17 +8,26 @@ import {
   disabled,
   foregroundStyle,
   frame,
-  glassEffect,
   shapes,
   tint,
 } from '@expo/ui/swift-ui/modifiers';
 import { useDesignTheme } from '../design/theme';
+import { radius } from '../design/tokens';
 import { MENU_SYMBOL } from '../primitives/menu-symbols';
 import { controlCase } from '../platform-copy';
 import { headerContentScale, headerControlHeight } from './native-header';
 import type { ChatHeaderActionsProps } from './chat-header-actions';
+import { HeaderActionGroup, HeaderBackButton, headerGlassFill } from './header-chrome';
+import { systemGlass } from '../surface/system-surface';
+import { glassShape } from '../surface/glass-modifiers.ios';
 
-const symbols = { back: 'chevron.left', call: 'phone', more: 'ellipsis' } as const;
+const symbols = {
+  back: 'chevron.left',
+  call: 'phone',
+  more: 'ellipsis',
+  menu: 'line.3.horizontal',
+  edit: 'square.and.pencil',
+} as const;
 
 export function ChatHeaderActions(props: ChatHeaderActionsProps) {
   const actions =
@@ -28,6 +37,11 @@ export function ChatHeaderActions(props: ChatHeaderActionsProps) {
         ? props.actions
         : [];
   const theme = useDesignTheme();
+  if (!systemGlass()) {
+    if (props.kind === 'back')
+      return <HeaderBackButton testID={props.back.testID} onPress={props.back.onPress} />;
+    if (props.kind === 'actions') return <HeaderActionGroup actions={props.actions} />;
+  }
   const height = headerControlHeight(theme);
   const symbolSize = theme.type.body.line * headerContentScale(theme);
   const count = props.kind === 'menu' ? 1 : actions.length;
@@ -42,15 +56,22 @@ export function ChatHeaderActions(props: ChatHeaderActionsProps) {
     />
   );
   return (
-    <Host colorScheme={theme.scheme} style={{ width: height * count, height }}>
+    <Host
+      colorScheme={theme.scheme}
+      style={{
+        width: height * count,
+        height,
+        ...(systemGlass()
+          ? {}
+          : { borderRadius: radius.round, ...headerGlassFill(theme, false, false) }),
+      }}
+    >
       <HStack
         spacing={0}
-        modifiers={[
-          glassEffect({
-            glass: { variant: 'regular', interactive: true },
-            shape: count === 1 ? 'circle' : 'capsule',
-          }),
-        ]}
+        modifiers={glassShape(systemGlass(), {
+          shape: count === 1 ? 'circle' : 'capsule',
+          interactive: true,
+        })}
       >
         {props.kind === 'menu' ? (
           <Menu

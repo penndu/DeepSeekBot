@@ -11,7 +11,7 @@ import { createSqliteChannelStore } from '../../src/channels/sqlite-store.js';
 import { createChannelStore } from '../../src/channels/store.js';
 import { createBotStateTracker } from '../../src/state/bot-state.js';
 import { attachOperationalModule } from '../../src/database/owner.js';
-import { type BotSourcePolicyStore } from '../../src/runtime/source-policy.js';
+import type { BotSourcePolicyStore } from '../../src/channels/bot-source-policy-store.js';
 import { createTestOwnership } from '../helpers.js';
 
 export const roots: string[] = [];
@@ -29,7 +29,11 @@ export function setup(
   sourcePolicy?: BotSourcePolicyStore,
   extras: Pick<
     BridgeMethodsDeps,
-    'channelManagement' | 'tob' | 'modelCatalog' | 'routingGroupEngineOptions'
+    | 'channelManagement'
+    | 'tob'
+    | 'modelCatalog'
+    | 'routingGroupEngineOptions'
+    | 'featureContributions'
   > = {},
   operational = false,
 ): BridgeRpcFixture {
@@ -53,7 +57,14 @@ export function setup(
   });
   const methods = methodsForHuman(OWNER_HUMAN_CONTEXT);
   const ctx = new Context().extend({ invocation: { peer: { principal: { kind: 'owner' } } } });
-  const service = registerBridge(ctx, methodsForHuman);
+  const service = registerBridge(
+    ctx,
+    methodsForHuman,
+    undefined,
+    undefined,
+    undefined,
+    extras.featureContributions,
+  );
   return { root, registry, channels, methods, methodsForHuman, service };
 }
 

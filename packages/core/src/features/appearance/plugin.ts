@@ -1,7 +1,8 @@
+import type { HostConnectionHandle } from '@deepseek-ai/dsh-client-connection';
 import type * as releaseFeature from '../release/plugin.js';
 import { OWNER_HUMAN_CONTEXT } from '../../humans/context.js';
 import { createWindowZoomControl, WINDOW_ZOOM_CONTROL_PATH } from '../../window-zoom/control.js';
-import { createPresence, PRESENCE_PATH } from '../../push/presence.js';
+import { PRESENCE_PATH, type Presence } from '../../push/presence.js';
 import { createWindowZoomSetup, WINDOW_ZOOM_SETUP_PATH } from '../../window-zoom/setup.js';
 import { APPEARANCE_CONTROL_PATH, createAppearanceControl } from '../../appearance/control.js';
 import { DESKTOP_WINDOW_PATH, createDesktopWindowReveal } from '../../desktop-window/reveal.js';
@@ -15,12 +16,13 @@ import {
   isBotModeId,
   resolveBotMode,
   type BotModeOption,
-} from '../../runtime/bot-mode-settings.js';
-import type { createDshBotAgentAdapter } from '../../runtime/dsh-bot-agent-adapter.js';
+} from '../../appearance/bot-mode-settings.js';
+import type { AssignmentModeChoices } from '../assignments/loadout-parameter.js';
 import { personaBotActivitySnapshot } from '../../state/bot-state.js';
 import type { BotHarnessCore } from '../../plugin-types.js';
 import type { CoreOptions } from '../../plugin-types.js';
 import type { HostFetchConnection } from '../../plugin-types.js';
+import { isAuthenticatedOwner } from '../../humans/owner-compat.js';
 
 export function createCompanion({
   options,
@@ -116,9 +118,7 @@ export function createBotModes(
       installedBotModeIds ??= new Set();
     });
   };
-  const assignmentModes: NonNullable<
-    Parameters<typeof createDshBotAgentAdapter>[0]['assignmentModes']
-  > = async (slug) => {
+  const assignmentModes = async (slug: string): Promise<AssignmentModeChoices> => {
     const installed = await installedBotModes();
     const allowed =
       botModeSettings.readError() === undefined ? botModeSettings.allowedModes(slug) : [];
@@ -146,10 +146,47 @@ export function createBotModes(
   };
 }
 
+export function mountAppearanceControlRoute(
+  ctx: Context,
+  connection: HostFetchConnection & Pick<HostConnectionHandle, 'admit'>,
+) {
+  return ctx.effect(() => {
+    const control = createAppearanceControl();
+    const lifetime = new AbortController();
+    const off = connection.fetch.register({
+      path: APPEARANCE_CONTROL_PATH,
+      methods: ['GET', 'POST'],
+      requestBody: 'buffered',
+      fetch: async (request) => {
+        const headers = request.headers;
+        const admission = connection.admit({ headers });
+        if ('rejection' in admission) return new Response(null, { status: admission.rejection });
+        const { peer } = admission;
+        if (!isAuthenticatedOwner(peer, connection)) return new Response(null, { status: 403 });
+        const { id, signal = lifetime.signal }: { id: string; signal?: AbortSignal } = peer;
+        return control.fetch(request, {
+          key: id,
+          signal,
+          isCurrent: () => {
+            if (signal.aborted) return false;
+            const current = connection.admit({ headers });
+            return 'peer' in current && current.peer === peer;
+          },
+        });
+      },
+    });
+    return async () => {
+      control.dispose();
+      lifetime.abort();
+      await off();
+    };
+  }, 'botharness: explicit Client-local appearance control');
+}
+
 export function mountDesktopRoutes(
   ctx: Context,
   connectionCtx: Context,
-  connection: HostFetchConnection,
+  connection: HostFetchConnection & Pick<HostConnectionHandle, 'admit'>,
   {
     team,
     presence,
@@ -157,7 +194,7 @@ export function mountDesktopRoutes(
     profile,
   }: {
     team: BotHarnessCore['team'];
-    presence: ReturnType<typeof createPresence>;
+    presence: Pick<Presence, 'fetch'>;
     dshHome: string;
     profile: ReturnType<typeof releaseFeature.resolveProfile>['profile'];
   },
@@ -200,19 +237,13 @@ export function mountDesktopRoutes(
       fetch: setup.fetch,
     });
   }, 'botharness: desktop window zoom setup after quit');
-  connectionCtx.effect(() => {
-    const control = createAppearanceControl();
-    const off = connection.fetch.register({
-      path: APPEARANCE_CONTROL_PATH,
-      methods: ['GET', 'POST'],
-      requestBody: 'buffered',
-      fetch: control.fetch,
+  if (connectionCtx.get('connection.authentication') === undefined) {
+    mountAppearanceControlRoute(connectionCtx, connection);
+  } else {
+    connectionCtx.inject(['connection', 'connection.authentication'], (appearanceCtx) => {
+      mountAppearanceControlRoute(appearanceCtx, appearanceCtx.connection);
     });
-    return async () => {
-      control.dispose();
-      await off();
-    };
-  }, 'botharness: explicit Client-local appearance control');
+  }
   connectionCtx.effect(() => {
     const desktopWindow = createDesktopWindowReveal({
       log: (phase, detail) => ctx.logger.info('desktop-window %j', { phase, ...detail }),

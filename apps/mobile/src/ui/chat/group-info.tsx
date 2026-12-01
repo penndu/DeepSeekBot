@@ -11,6 +11,7 @@ import { errorText } from '@botharness/host-client/bot-settings';
 import {
   GROUP_NAME_MAX,
   memberName,
+  refusedGroupDetails,
   type GroupActions,
   type GroupInfo,
   type GroupMember,
@@ -36,17 +37,18 @@ import { GroupMark } from './group-mark';
 import { AvatarSettings, EditableAvatar, useAvatarEditor } from './avatar-editor';
 import {
   assignmentRows,
-  profileTabOptions,
   useRememberedProfileTab,
   workingGap,
   workingRows,
   WorkListRow,
 } from './bot-profile';
+import { profileTabOptions } from './profile-tab-options';
 import type { SessionStopper } from '../../host/session-stop';
 import { useSessionStops } from './session-stops';
 import { InviteSheet } from './invite-sheet';
 import { ProfileShell, type ProfileRow, type ProfileTabBody } from './profile-shell';
-import { profileTabs, type ProfileTabMemory } from './profile-tabs';
+import { GROUP_PROFILE_TABS, type ProfileTab, type ProfileTabMemory } from './profile-tabs';
+import { useGroupBotSettings } from './group-bot-settings';
 import { ProfileHero } from './profile-hero';
 import { Sheet, SheetActions, SheetCallout } from './sheet';
 
@@ -124,7 +126,7 @@ function MemberAvatar({ entry }: { entry: { slug: string; bot?: RosterBot } }) {
         justifyContent: 'center',
       }}
     >
-      <Text strong tone="muted" allowFontScaling={false}>
+      <Text variant="support" strong tone="muted" allowFontScaling={false}>
         {Array.from(memberName(entry))[0] ?? ''}
       </Text>
     </View>
@@ -158,7 +160,7 @@ function RenameSheet({
 }: {
   visible: boolean;
   name: string;
-  onSave(name: string): Promise<boolean>;
+  onSave(name: string): Promise<string | undefined>;
   onClose(): void;
   title?: string;
   fieldLabel?: string;
@@ -169,12 +171,15 @@ function RenameSheet({
   const t = useStrings();
   const [draft, setDraft] = useState(name);
   const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string>();
   const next = draft.trim();
   const save = async () => {
     setBusy(true);
-    const ok = await onSave(next);
+    setError(undefined);
+    const failure = await onSave(next);
     setBusy(false);
-    if (ok) onClose();
+    if (failure === undefined) onClose();
+    else setError(failure);
   };
   return (
     <Sheet
@@ -200,6 +205,7 @@ function RenameSheet({
             }}
           />
         </View>
+        {error === undefined ? null : <SheetCallout tone="danger">{error}</SheetCallout>}
         <SheetActions>
           <Button label={t.cancel} on="sheet" onPress={onClose} />
           <Button
@@ -232,6 +238,8 @@ export interface GroupProfileProps {
   stopper?: SessionStopper | undefined;
   nickname?: GroupNickname | undefined;
   client?: HostClient | undefined;
+  editDetails: boolean;
+  onDetailsRefused?: (() => void) | undefined;
 }
 
 export interface GroupNickname {
@@ -239,6 +247,8 @@ export interface GroupNickname {
   name: string | undefined;
   save(nickname: string | null): Promise<void>;
 }
+
+const GROUP_PROFILE_BOT_TABS: readonly ProfileTab[] = [...GROUP_PROFILE_TABS, 'bots'];
 
 export function GroupProfilePage({
   info,
@@ -256,6 +266,8 @@ export function GroupProfilePage({
   stopper,
   nickname,
   client,
+  editDetails,
+  onDetailsRefused,
 }: GroupProfileProps) {
   const t = useStrings();
   const [busy, setBusy] = useState<string | undefined>();
@@ -267,10 +279,32 @@ export function GroupProfilePage({
     setSheet('rename');
   };
   const [work, setWork] = useState<ProfilePart<ProfileAssignment[]> | undefined>();
-  const avatar = useAvatarEditor({ pick: pickAvatar, save: actions.setAvatar });
-  const tabs = profileTabs('group');
+  const failureText = (failure: unknown): string => {
+    if (!refusedGroupDetails(failure)) return `${t.groupFailed} ${errorText(failure)}`;
+    onDetailsRefused?.();
+    return t.groupDetailsRefused;
+  };
+  const avatar = useAvatarEditor(
+    {
+      pick: pickAvatar,
+      save: async (image) => {
+        try {
+          await actions.setAvatar(image);
+        } catch (failure) {
+          if (refusedGroupDetails(failure)) setError(failureText(failure));
+          throw failure;
+        }
+      },
+    },
+    (failure) =>
+      refusedGroupDetails(failure)
+        ? t.groupDetailsRefused
+        : `${t.avatarSaveFailed} ${errorText(failure)}`,
+  );
+  const tabs = client === undefined ? GROUP_PROFILE_TABS : GROUP_PROFILE_BOT_TABS;
   const [tab, setTab] = useRememberedProfileTab(tabMemory, tabs, 'group');
   const { channel } = info;
+  const botSettings = useGroupBotSettings(client, channel.id, tab === 'bots');
   const memberBots = info.members.flatMap((member) =>
     member.bot === undefined ? [] : [member.bot],
   );
@@ -299,18 +333,22 @@ export function GroupProfilePage({
   }, [loadWork]);
   useProfileFocusEffect(readWork);
 
-  const run = async (key: string, change: () => Promise<void>): Promise<boolean> => {
+  const attempt = async (key: string, change: () => Promise<void>): Promise<string | undefined> => {
     setBusy(key);
-    setError(undefined);
     try {
       await change();
-      return true;
+      return undefined;
     } catch (failure) {
-      setError(`${t.groupFailed} ${errorText(failure)}`);
-      return false;
+      return failureText(failure);
     } finally {
       setBusy(undefined);
     }
+  };
+  const run = async (key: string, change: () => Promise<void>): Promise<boolean> => {
+    setError(undefined);
+    const failure = await attempt(key, change);
+    if (failure !== undefined) setError(failure);
+    return failure === undefined;
   };
 
   const memberActions = (member: GroupMember): MenuAction[] => {
@@ -411,16 +449,24 @@ export function GroupProfilePage({
   const working = workingRows(memberBots, true);
   const settings: ProfileRow[] = [
     node('settings:group', () => (
-      <SettingsSection title={t.groupSettingsSection} on={ON}>
-        <SettingsRow
-          on={ON}
-          testID="group-rename"
-          title={t.groupName}
-          detail={channel.name}
-          accessibilityLabel={`${t.groupRename}, ${channel.name}`}
-          control={{ kind: 'chevron' }}
-          onPress={openRename}
-        />
+      <SettingsSection
+        title={t.groupSettingsSection}
+        on={ON}
+        {...(editDetails ? {} : { footer: t.groupDetailsAdminsOnly })}
+      >
+        {editDetails ? (
+          <SettingsRow
+            on={ON}
+            testID="group-rename"
+            title={t.groupName}
+            detail={channel.name}
+            accessibilityLabel={`${t.groupRename}, ${channel.name}`}
+            control={{ kind: 'chevron' }}
+            onPress={openRename}
+          />
+        ) : (
+          <SettingsRow on={ON} testID="group-name" title={t.groupName} detail={channel.name} />
+        )}
         {nickname === undefined ? null : (
           <SettingsRow
             on={ON}
@@ -440,16 +486,22 @@ export function GroupProfilePage({
         )}
       </SettingsSection>
     )),
-    gap(
-      'settings:avatar',
-      <AvatarSettings
-        editor={avatar}
-        hasAvatar={channel.avatar !== undefined}
-        portrait={<GroupMark avatar={channel.avatar} size={MEMBER_AVATAR} corner={radius.sm} />}
-        testID="group-avatar-settings"
-        on={ON}
-      />,
-    ),
+    ...(editDetails
+      ? [
+          gap(
+            'settings:avatar',
+            <AvatarSettings
+              editor={avatar}
+              hasAvatar={channel.avatar !== undefined}
+              portrait={
+                <GroupMark avatar={channel.avatar} size={MEMBER_AVATAR} corner={radius.sm} />
+              }
+              testID="group-avatar-settings"
+              on={ON}
+            />,
+          ),
+        ]
+      : []),
     ...(onChatBackground === undefined
       ? []
       : [
@@ -501,7 +553,8 @@ export function GroupProfilePage({
         ]),
   ];
 
-  const bodies: Record<'members' | 'work' | 'settings', ProfileTabBody> = {
+  const bodies: Record<'members' | 'work' | 'settings' | 'bots', ProfileTabBody> = {
+    bots: botSettings.body,
     members: { rows: [...callout, ...members] },
     work: {
       rows: [
@@ -515,7 +568,11 @@ export function GroupProfilePage({
           )),
         ),
       ],
-      empty: <Text tone="muted">{t.profileEmpty.work}</Text>,
+      empty: (
+        <Text variant="support" tone="muted">
+          {t.profileEmpty.work}
+        </Text>
+      ),
     },
     settings: { rows: [...callout, ...settings] },
   };
@@ -526,8 +583,11 @@ export function GroupProfilePage({
         <GroupIdentity
           channel={channel}
           avatar={avatar}
+          editable={editDetails}
           onRename={openRename}
-          error={tab === 'settings' ? undefined : avatar.error}
+          error={
+            tab === 'settings' || (tab === 'members' && !editDetails) ? undefined : avatar.error
+          }
         />
       }
       tabs={tabs}
@@ -535,7 +595,9 @@ export function GroupProfilePage({
       tab={tab}
       onTab={setTab}
       body={(page) =>
-        page === 'members' || page === 'work' || page === 'settings' ? bodies[page] : filesBody
+        page === 'members' || page === 'work' || page === 'settings' || page === 'bots'
+          ? bodies[page]
+          : filesBody
       }
       onClose={onClose}
     />
@@ -543,12 +605,12 @@ export function GroupProfilePage({
 
   return (
     <>
-      <View style={{ flex: 1 }}>
+      <View ref={botSettings.mount} style={{ flex: 1 }}>
         {files === undefined
           ? shell({
               rows: [
                 node('files:none', () => (
-                  <Text testID="profile-files-none" tone="muted">
+                  <Text variant="support" testID="profile-files-none" tone="muted">
                     {t.channelFiles.empty}
                   </Text>
                 )),
@@ -568,7 +630,7 @@ export function GroupProfilePage({
         key={renameOpened}
         visible={sheet === 'rename'}
         name={channel.name}
-        onSave={(name) => run('rename', () => actions.rename(name))}
+        onSave={(name) => attempt('rename', () => actions.rename(name))}
         onClose={() => setSheet(undefined)}
       />
       {nickname === undefined ? null : (
@@ -581,7 +643,7 @@ export function GroupProfilePage({
           placeholder={nickname.name ?? ''}
           allowEmpty
           testID="group-nickname-field"
-          onSave={(next) => run('nickname', () => nickname.save(next === '' ? null : next))}
+          onSave={(next) => attempt('nickname', () => nickname.save(next === '' ? null : next))}
           onClose={() => setSheet(undefined)}
         />
       )}
@@ -592,28 +654,39 @@ export function GroupProfilePage({
 function GroupIdentity({
   channel,
   avatar,
+  editable,
   onRename,
   error,
 }: {
   channel: GroupInfo['channel'];
+  editable: boolean;
   onRename(): void;
   avatar: ReturnType<typeof useAvatarEditor>;
   error: string | undefined;
 }) {
   const t = useStrings();
+  const mark = (
+    <GroupMark
+      avatar={channel.avatar}
+      size={profileShell.avatar}
+      corner={radius.round}
+      variant="display"
+    />
+  );
   return (
     <ProfileHero
       name={channel.name}
-      editName={{ label: t.groupRename + ' · ' + channel.name, onPress: onRename }}
+      editName={
+        editable ? { label: t.groupRename + ' · ' + channel.name, onPress: onRename } : undefined
+      }
       avatar={
-        <EditableAvatar editor={avatar} corner={radius.round} testID="group-avatar-change">
-          <GroupMark
-            avatar={channel.avatar}
-            size={profileShell.avatar}
-            corner={radius.round}
-            variant="display"
-          />
-        </EditableAvatar>
+        editable ? (
+          <EditableAvatar editor={avatar} corner={radius.round} testID="group-avatar-change">
+            {mark}
+          </EditableAvatar>
+        ) : (
+          mark
+        )
       }
     >
       <Text pointerEvents="none" variant="meta" tone="muted">
@@ -630,7 +703,7 @@ function GroupIdentity({
           {error}
         </Text>
       )}
-      {error !== undefined && avatar.retry ? (
+      {editable && error !== undefined && avatar.retry ? (
         <Button
           label={t.retry}
           testID="group-avatar-retry"
@@ -668,7 +741,9 @@ function GroupRow({
   if (row.kind === 'empty')
     return (
       <View style={{ paddingHorizontal: space.x5, paddingVertical: space.x4 }}>
-        <Text tone="muted">{t.groupNoMembers}</Text>
+        <Text variant="support" tone="muted">
+          {t.groupNoMembers}
+        </Text>
       </View>
     );
   if (row.kind === 'add')

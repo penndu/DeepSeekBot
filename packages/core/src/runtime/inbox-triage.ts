@@ -81,7 +81,7 @@ export interface OrchestratorInboxTriage {
 
 export interface InboxTriage {
   openSummary(botSlug: string, limit?: number): string;
-  openIds(botSlug: string): string[];
+  openIds(botSlug: string, sourceEventId?: string): string[];
   access(input: {
     botSlug: string;
     sessionId: string;
@@ -289,8 +289,19 @@ export function createInboxTriage(
   };
 
   return {
-    openIds(botSlug) {
-      return openRows(botSlug, {}, 'inbox').map((row) => row.source_event_id);
+    openIds(botSlug, sourceEventId) {
+      const rows = database.read((db) =>
+        db
+          .prepare(`
+            SELECT a.source_event_id FROM inbox_admissions a
+            JOIN source_events e ON e.source_event_id = a.source_event_id
+            WHERE a.bot_slug = ? AND ${OPEN_ADMISSION_SQL} AND NOT ${SNOOZED_SQL}
+              ${sourceEventId === undefined ? '' : 'AND a.source_event_id = ?'}
+            ORDER BY e.created_at DESC, e.source_event_id DESC
+          `)
+          .all(botSlug, ...(sourceEventId === undefined ? [] : [sourceEventId])),
+      ) as { source_event_id: string }[];
+      return rows.map((row) => row.source_event_id);
     },
     openSummary(botSlug, limit = 5) {
       const status = (ids: readonly string[]): string => {

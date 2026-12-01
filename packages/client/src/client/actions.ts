@@ -1,3 +1,7 @@
+import {
+  createMarketplaceSkillActions,
+  type MarketplaceSkillActions,
+} from './features/marketplace/skill-actions.js';
 import type {
   MarketplaceAvatar,
   MarketplaceAvatarEdit,
@@ -10,12 +14,14 @@ import type {
 import { botModeActions, type BotModeActions } from './bot-mode-actions.js';
 import { replyPreviewOf } from '../../../core/src/channels/reply-preview.js';
 import type * as prompts from '@botharness/host-client/prompt-presets';
+import type { BotSystemPromptView, BotTurnInputView } from '@botharness/host-protocol/wire';
 import {
   loadGenuiView,
   saveGenuiView,
   loadGenuiDocumentView,
   saveGenuiDocumentView,
   BridgeCallError,
+  bridgeHost,
   type PartImageInfo,
   loadPrivateInputStatus,
   submitPrivateInput,
@@ -117,6 +123,7 @@ import { createTelemetryActions } from './actions-telemetry.js';
 import { createHomeActions, type HomeActions } from './actions-home.js';
 import { createModelActions, type ModelActions } from './actions-models.js';
 import { createPromptActions, type PromptActions } from './actions-prompts.js';
+import { createConnectorActions, type ConnectorActions } from './features/connectors/bridge.js';
 import { createWorkspaceActions, type WorkspaceActions } from './actions-workspace.js';
 import { createApprovalActions, type ApprovalActions } from './actions-approvals.js';
 import { createVoiceActions, type VoiceActions } from './actions-voice.js';
@@ -125,6 +132,7 @@ import { createGitActions, type GitActions } from './actions-git.js';
 import { createActivityActions, type ActivityActions } from './actions-activity.js';
 import { createConversationActions, type ConversationActions } from './actions-conversation.js';
 import { createFileActions, type FileActions } from './actions-files.js';
+import type { AttachmentOpenRequests } from './attachment-open-requests.js';
 import { createMemoryActions, type MemoryActions } from './actions-memory.js';
 import { createUsageActions, type UsageActions } from './actions-usage.js';
 import {
@@ -155,6 +163,7 @@ export interface BridgeActions
     HomeActions,
     ModelActions,
     PromptActions,
+    ConnectorActions,
     WorkspaceActions,
     ApprovalActions,
     VoiceActions,
@@ -166,6 +175,7 @@ export interface BridgeActions
     MemoryActions,
     UsageActions,
     MarketplaceActions,
+    MarketplaceSkillActions,
     MessagingActions,
     TriggerActions,
     SessionActions,
@@ -219,9 +229,7 @@ export interface BridgeActions
   botContext(
     botSlug: string,
   ): Promise<import('../../../core/src/runtime/context-window.js').BotContextWindow>;
-  botSystemPrompt(
-    botSlug: string,
-  ): Promise<import('../../../core/src/runtime/prompt-inspection.js').BotSystemPromptView>;
+  botSystemPrompt(botSlug: string): Promise<BotSystemPromptView>;
   botPrompt?(slug: string): Promise<import('../../../core/src/bridge/methods.js').BotPromptView>;
   botPromptSet?(
     slug: string,
@@ -231,14 +239,7 @@ export interface BridgeActions
       limits?: Record<string, number | null>;
     },
   ): Promise<import('../../../core/src/bridge/methods.js').BotPromptView>;
-  botTurnInput(
-    botSlug: string,
-    turns?: number,
-  ): Promise<{
-    slug: string;
-    sessionId: string;
-    turns: import('../../../core/src/runtime/prompt-inspection.js').TurnInputView[];
-  }>;
+  botTurnInput(botSlug: string, turns?: number): Promise<BotTurnInputView>;
   channelBridges(channelId: string, mode?: MessagingReadMode): Promise<ChannelBridgeSnapshot>;
   channelBridge(channelId: string, input: ChannelBridgeInput): Promise<void>;
   channelIngests(channelId: string): Promise<ConversationIngestSnapshot>;
@@ -254,6 +255,9 @@ export interface BridgeActions
   senderAccess(slug: string, input: SenderAccessInput): Promise<void>;
   messagingIdentity(slug: string, input: MessagingIdentityInput): Promise<MessagingIdentity>;
   messagingConversation(slug: string, input: MessagingConversationInput): Promise<void>;
+  messagingApps?(): ReturnType<typeof import('./bridge.js').loadMessagingApps>;
+  imConnectAccount?: import('./actions-messaging.js').ImConnectActions['imConnectAccount'];
+  reconnectImConnectAccount?: import('./actions-messaging.js').ImConnectActions['reconnectImConnectAccount'];
   appSetup?: ProviderAppSetup;
   messagingSnapshot(slug: string, mode?: MessagingReadMode): Promise<MessagingSnapshot>;
   messagingReachable?(
@@ -436,6 +440,7 @@ export interface ActionFolderAccess {
   createWorkspace(input: { path: string }): Promise<{ workspaceId: string }>;
   openSession?(sessionId: string): void;
   nativeFiles?: NativeHostFiles;
+  attachmentOpenRequests?: AttachmentOpenRequests;
   fileOpenPreferences?: FileOpenPreferences;
   submissions?: ComposerSubmissionStore;
   openModelPresets?(): void;
@@ -536,6 +541,7 @@ export function createActions(
     conversationActions.openChannelById,
   );
   const actions: BridgeActions = {
+    ...createMarketplaceSkillActions(invoke, bridgeHost(call)),
     ...botModeActions(call),
     teamCall: call,
     ...(folderAccess?.openModelPresets === undefined
@@ -598,6 +604,7 @@ export function createActions(
     inheritModel: modelsActions.inheritModel,
     ...createTelemetryActions(invoke),
     ...createPromptActions(invoke, host),
+    ...createConnectorActions(invoke),
     newBotSession: sessionsActions.actions.newBotSession,
     retryMessage: composerActions.actions.retryMessage,
     compactBot: sessionsActions.actions.compactBot,
@@ -622,6 +629,7 @@ export function createActions(
     setModelPlan: modelsActions.setModelPlan,
     setModelPlanSub: modelsActions.setModelPlanSub,
     listHostFolders: workspaceActions.listHostFolders,
+    createHostFolder: workspaceActions.createHostFolder,
     addWorkspaceFolder: workspaceActions.addWorkspaceFolder,
     authorizeWorkspacePath: workspaceActions.authorizeWorkspacePath,
     resolveWorkspaceFolder: workspaceActions.resolveWorkspaceFolder,
@@ -776,6 +784,7 @@ export function createActions(
     messageAttachmentTarget: filesActions.messageAttachmentTarget,
     messageAttachmentApplications: filesActions.messageAttachmentApplications,
     messageAttachmentOpen: filesActions.messageAttachmentOpen,
+    messageAttachmentOpenDefault: filesActions.messageAttachmentOpenDefault,
     messageAttachmentDownload: filesActions.messageAttachmentDownload,
     workspaceFileTarget: filesActions.workspaceFileTarget,
     workspaceFileApplications: filesActions.workspaceFileApplications,

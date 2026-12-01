@@ -1,3 +1,4 @@
+import type { HostConnectionHandle } from '@deepseek-ai/dsh-client-connection';
 import type { NativeSessions } from './features/sessions/host-sessions.js';
 import type { ReleaseInstaller } from './release/service.js';
 import * as diagnosticsFeature from './features/diagnostics/plugin.js';
@@ -6,18 +7,16 @@ import * as releaseFeature from './features/release/plugin.js';
 import * as personabotsFeature from './features/personabots/plugin.js';
 import * as tobFeature from './features/tob/plugin.js';
 import * as approvalsFeature from './features/approvals/plugin.js';
-import * as memoryFeature from './features/memory/plugin.js';
-import * as workspacesFeature from './features/workspaces/plugin.js';
-import * as teamFeature from './features/team/plugin.js';
 import { dshHostSessionInput } from './features/sessions/dsh-host-session-input.js';
 import { SessionLiveStreams } from './runtime/session-live.js';
+import { sessionToolInputPreview } from './runtime/session-tool-detail.js';
 import { mountCardContextLive } from './channels/card-context-live.js';
-import type { TeamError } from './team/error.js';
+import type { TeamError } from './team-policy/error.js';
 import { OWNER_HUMAN_CONTEXT } from './humans/context.js';
 import { createPresence } from './push/presence.js';
 import type { VoiceCallMedia, VoiceCalls } from './voice/calls.js';
 import { followCompanion } from './companions/live.js';
-import type { TobNativeSettings } from './tob/cli-model-operations.js';
+import type { TobNativeSettings } from './features/tob/cli-model-operations.js';
 import { createSecretMcpStore } from './credentials/secret-mcp-store.js';
 import type { Context } from '@deepseek-ai/cordis';
 import Schema from '@deepseek-ai/schemastery';
@@ -25,8 +24,8 @@ import { ProtectedExecution } from './credentials/protected-execution.js';
 import { privateInputLog } from './credentials/diagnostics.js';
 import { createBridgeMethodsForHumans } from './bridge/methods.js';
 import { registerBridge } from './bridge/rpc.js';
-import { createCoreTakeoverHandoffs, mountTakeoverTools } from './takeover/mount.js';
-import type { ConnectAccount } from './devices/connect-account.js';
+import { createCoreTakeoverHandoffs } from './features/takeover/plugin.js';
+import type { ConnectAccount } from './features/environments/connect-account-types.js';
 import { installedRelease } from './release/service.js';
 import { stampReleaseComponent } from './release/component.js';
 import { createGitService } from './memory/managed-git.js';
@@ -44,29 +43,29 @@ import type { PersonaBotActivityEvent } from './state/bot-state.js';
 import type { BotSubagentPresetConfig } from './runtime/subagent-model-tools.js';
 import { installNativeSubagentWake } from './runtime/native-subagent-wake.js';
 import * as activityFeature from './features/activity/plugin.js';
-import * as avatars from './features/avatars/plugin.js';
-import * as cloud from './features/cloud/plugin.js';
-import * as environments from './features/environments/plugin.js';
+import { createCloudResources } from './cloud/host-resources.js';
 import * as models from './features/models/plugin.js';
 import * as marketplace from './features/marketplace/plugin.js';
 import * as messaging from './features/messaging/plugin.js';
-import * as botSchedules from './features/schedules/plugin.js';
 import * as skillsFeature from './features/skills/plugin.js';
+import { nativeSkillHost } from './runtime/native-agent-compat.js';
 import * as voice from './features/voice/plugin.js';
 import type { HostFetchConnection } from './plugin-types.js';
 import { createHostCoreOptions } from './host-core-options.js';
 import { createHostBridgeDependencies } from './bridge/plugin.js';
 import { describeToolCall } from './features/sessions/plugin.js';
-import * as sessionsFeature from './features/sessions/plugin.js';
 import { dshHostSessions } from './features/sessions/dsh-host-sessions.js';
 import { createSessionListChanges } from './features/sessions/session-list-changes.js';
-import * as channelsFeature from './features/channels/plugin.js';
-import * as channelFilesFeature from './features/channel-files/plugin.js';
 import * as appearanceFeature from './features/appearance/plugin.js';
-import * as usageFeature from './features/usage/plugin.js';
 import type {} from '@deepseek-ai/dsh-agent-loop';
 import type {} from '@deepseek-ai/dsh-tools';
 import { createCore } from './core.js';
+import {
+  createFeatureContributions,
+  forEachHostFeature,
+  requireHostFeatureHook,
+} from './feature-contributions.js';
+import { recordGenuiPreviewDiagnostic } from './runtime/genui-preview.js';
 import { createExternalSessionReader } from './features/sessions/external-sessions.js';
 
 export type { BotHarnessCore } from './plugin-types.js';
@@ -175,8 +174,14 @@ export function apply(ctx: Context, config: BotHarnessConfig): void {
   if (!config.enabled) return;
   const { profile, releaseAnchors } = releaseFeature.resolveProfile(ctx, installedPackage);
   const dshHome = resolveDshHome();
-  profileStorage.apply(ctx, dshHome);
-  diagnosticsFeature.mountClientDiagnostics(ctx, dshHome);
+  const featureContributions = createFeatureContributions({
+    genui: {
+      browserPath: config.genuiPreviewBrowserPath,
+      onDiagnostic: (event) => recordGenuiPreviewDiagnostic(diagnosticEvents, event),
+      getFallbackAttachments: () => ctx.get('attachments'),
+    },
+  });
+  forEachHostFeature(featureContributions, (hooks) => hooks.profileStartup?.(ctx, dshHome));
   const botModes = appearanceFeature.createBotModes(
     ctx,
     dshHome,
@@ -238,13 +243,17 @@ export function apply(ctx: Context, config: BotHarnessConfig): void {
   ctx.effect(() => () => turnRefusals.clear(), 'botharness: refused Turn reasons');
   const tobCliInvocation = tobFeature.createCliInvocation();
   const sessionLive = new SessionLiveStreams();
-  const { engineHost, localEngines } = models.mountEngines(
+  const { engineHost, localEngines, bindEngineHost } = requireHostFeatureHook(
+    featureContributions,
+    'subscriptionEngines',
+  )(
     ctx,
     config,
     dshHome,
     () => core,
     () => toolApproval,
     routingDefaults,
+    (options) => tobAgentHooks.openEngineCli(options),
   );
   const engineToolGate = models.createHostEngineToolGate(ctx, {
     get core() {
@@ -254,11 +263,33 @@ export function apply(ctx: Context, config: BotHarnessConfig): void {
       return templateInUse;
     },
   });
+  const tobAgentHooks = requireHostFeatureHook(featureContributions, 'tobAgentHooks')(ctx, {
+    tobCliInvocation,
+    get core() {
+      return core;
+    },
+    get agentAdapter() {
+      return agentAdapter;
+    },
+    get tobSettingsOperations() {
+      return tobSettingsOperations;
+    },
+    get tobOperations() {
+      return tobOperations;
+    },
+    get tobVoiceOperations() {
+      return tobVoiceOperations;
+    },
+    get toolApproval() {
+      return toolApproval;
+    },
+  });
   const agentAdapter = personabotsFeature.createHostAgentAdapter(ctx, config, {
+    diagnosticEvents,
     engineHost,
     engineToolGate,
     tobCliInvocation,
-    diagnosticEvents,
+    featureContributions,
     defaultModel,
     providerCredentials,
     turnRefusals,
@@ -277,29 +308,7 @@ export function apply(ctx: Context, config: BotHarnessConfig): void {
       return routeRests;
     },
     allowedGroupTargets: (slug, id) => allowedGroupTargets(slug, id),
-    get agentAdapter() {
-      return agentAdapter;
-    },
-    get team() {
-      return team;
-    },
-    get invocationBridgeMethods() {
-      return invocationBridgeMethods;
-    },
-    get tobSettingsOperations() {
-      return tobSettingsOperations;
-    },
-
-    get tobOperations() {
-      return tobOperations;
-    },
-
-    get tobVoiceOperations() {
-      return tobVoiceOperations;
-    },
-    get toolApproval() {
-      return toolApproval;
-    },
+    agentHooks: tobAgentHooks,
   });
   let userQuestions: ChannelUserQuestions | undefined;
   let toolApproval: ChannelToolApproval | undefined;
@@ -349,7 +358,13 @@ export function apply(ctx: Context, config: BotHarnessConfig): void {
       { nativeSessions: () => hostNativeSessions, externalSessions },
     ),
   );
-  const modelProviders = models.mountProviders(ctx, core, routeRests, defaultModel);
+  bindEngineHost();
+  const modelProviders = requireHostFeatureHook(featureContributions, 'modelProviders')(
+    ctx,
+    core,
+    routeRests,
+    defaultModel,
+  );
   publishDraft = (event) => {
     core.live.publishDraft(event);
     try {
@@ -370,7 +385,14 @@ export function apply(ctx: Context, config: BotHarnessConfig): void {
     },
     'botharness: purge ledger and operational database',
   );
-  const storage = profileStorage.mountStorage(ctx, core, dshHome);
+  ctx.inject(['workspaceRegistry'], (workspaceCtx) => {
+    if (core.operationalDatabase.mode !== 'ready') return;
+    void core.tob.ensure().catch(() => {
+      workspaceCtx.logger.warn('Could not initialize the built-in Tob');
+    });
+  });
+  const storage = profileStorage.createStorage(core, dshHome);
+  forEachHostFeature(featureContributions, (hooks) => hooks.profileStorageMaintenance?.(ctx, core));
   let connectAccount: ConnectAccount | undefined;
   let voiceCalls: VoiceCalls | undefined;
   const presence = createPresence();
@@ -383,6 +405,7 @@ export function apply(ctx: Context, config: BotHarnessConfig): void {
         if (topics.includes('host-relationships'))
           core.live.publishResourceChanged('relationships');
         if (topics.includes('outbox')) core.live.publishResourceChanged('reachable-posts');
+        if (topics.includes('management-grants')) core.live.publishRosterCommitted();
         if (topics.includes('bot-onboarding')) core.live.publishResourceChanged('onboarding');
       }),
     'botharness: live resource changes',
@@ -390,27 +413,26 @@ export function apply(ctx: Context, config: BotHarnessConfig): void {
   ctx.provide('botharnessResourcePublisher', (resource) =>
     core.live.publishResourceChanged(resource),
   );
-  environments.apply(ctx, core, {
-    team,
-    calls: () => voiceCalls,
-    onNetwork: (port) => {
-      botNetwork = port;
-    },
-    telemetry,
-    onAccount: (account) => {
-      connectAccount = account;
-    },
-    dshHome,
-    packageAnchors: releaseAnchors,
-    push: activityFeature.createPush(core, presence),
-  });
-  diagnosticsFeature.mountTelemetryWatches(ctx, core, {
-    telemetry,
-    telemetryDir,
-    telemetryState,
-    activeDay,
-  });
-  personabotsFeature.mountRosterCleanup(ctx, core);
+  forEachHostFeature(featureContributions, (hooks) =>
+    hooks.mountEnvironments?.(ctx, core, {
+      team,
+      calls: () => voiceCalls,
+      onNetwork: (port) => {
+        botNetwork = port;
+      },
+      telemetry,
+      onAccount: (account) => {
+        connectAccount = account;
+      },
+      dshHome,
+      packageAnchors: releaseAnchors,
+      push: activityFeature.createPush(core, presence),
+    }),
+  );
+  forEachHostFeature(featureContributions, (hooks) =>
+    hooks.afterEnvironments?.(ctx, core, { telemetry, telemetryDir, telemetryState, activeDay }),
+  );
+  forEachHostFeature(featureContributions, (hooks) => hooks.rosterCleanup?.(ctx, core));
   ctx.effect(() => {
     const controller = new AbortController();
     if (core.operationalDatabase.mode === 'ready')
@@ -421,7 +443,9 @@ export function apply(ctx: Context, config: BotHarnessConfig): void {
     return () => controller.abort();
   }, 'botharness: retained attachment migration');
   ctx.effect(() => () => core.runtime.close(), 'botharness: bot runtime');
-  botSchedules.mountCleanup(ctx, core);
+  forEachHostFeature(featureContributions, (hooks) =>
+    hooks.afterRuntimeCleanupRegistration?.(ctx, core),
+  );
   ctx.effect(() => () => core.live.close(), 'botharness: Channel live hub');
   ctx.effect(() => () => core.companions.close(), 'botharness: Window Companion feed');
   ctx.provide('botharness', core);
@@ -441,23 +465,41 @@ export function apply(ctx: Context, config: BotHarnessConfig): void {
     secretMcpStore,
     diagnosticEvents,
   );
-  teamFeature.mountConfinement(ctx, core, dshHome);
+  forEachHostFeature(featureContributions, (hooks) =>
+    hooks.mountHostResources?.(ctx, core, { toolApproval: () => toolApproval }),
+  );
+  forEachHostFeature(featureContributions, (hooks) => hooks.teamConfinement?.(ctx, core, dshHome));
   const takeovers = createCoreTakeoverHandoffs(ctx, core, diagnosticEvents);
-  mountTakeoverTools(ctx, core, takeovers);
-  messaging.mountCleanup(ctx, core);
-  const { cloudConnections, cloudWork } = cloud.apply(ctx, core);
-  memoryFeature.mountEngineTools(ctx, core);
-  cloud.mount(ctx, core, cloudConnections, cloudWork);
-  messaging.mountProviders(ctx, core);
+  forEachHostFeature(featureContributions, (hooks) =>
+    hooks.afterConfinement?.(ctx, core, takeovers),
+  );
+  forEachHostFeature(featureContributions, (hooks) => hooks.messagingCleanup?.(ctx, core));
+  const { cloudConnections, cloudWork } = createCloudResources(ctx, core);
+  forEachHostFeature(featureContributions, (hooks) =>
+    hooks.beforeEngineTools?.(ctx, core, cloudWork),
+  );
+  forEachHostFeature(featureContributions, (hooks) => hooks.engineTools?.(ctx, core));
+  forEachHostFeature(featureContributions, (hooks) =>
+    hooks.beforeMessagingProviders?.(ctx, core, cloudConnections, cloudWork),
+  );
+  forEachHostFeature(featureContributions, (hooks) => hooks.messagingProviders?.(ctx, core));
 
   const { permissionDenial, recordOrchestratorPermission, appliedPermission } =
-    workspacesFeature.mountPermissionTracking(ctx, core);
+    requireHostFeatureHook(featureContributions, 'workspacePermissionTracking')(ctx, core);
   const reviewing = new Set<string>();
   const { idleCompactionSettings, compactionPolicy, applyCompactionPolicy } =
-    sessionsFeature.createCompactionPolicy(ctx, core, dshHome);
-  installNativeSubagentWake(ctx, core.runtime);
+    requireHostFeatureHook(featureContributions, 'sessionCompactionPolicy')(ctx, core, dshHome);
+  installNativeSubagentWake(ctx, core.runtime, async (agent, signal) => {
+    if (agentAdapter.hasOrchestratorSetup(agent)) return;
+    const sessionId = agent.session.id;
+    const owner = core.ownership.resolve(sessionId);
+    if (owner?.rootRole !== 'orchestrator' || owner.parentSessionId !== undefined) return;
+    await core.runtime.attachResumedOrchestrator?.(owner.botSlug, sessionId, (run) =>
+      agentAdapter.attachResumedOrchestrator(agent, run, signal),
+    );
+  });
   applyCompactionPolicy();
-  sessionsFeature.mountPreStep(ctx, {
+  requireHostFeatureHook(featureContributions, 'sessionPreStep')(ctx, {
     core,
     applyCompactionPolicy,
     compactionPolicy,
@@ -466,16 +508,20 @@ export function apply(ctx: Context, config: BotHarnessConfig): void {
     recordOrchestratorPermission,
     agentAdapter,
   });
-  models.mountRetry(ctx, core, routeRests, routingDefaults.effectivePlan);
-  sessionsFeature.mountContextOverflowRecovery(ctx, core);
+  forEachHostFeature(featureContributions, (hooks) =>
+    hooks.modelRetry?.(ctx, core, routeRests, routingDefaults.effectivePlan),
+  );
+  requireHostFeatureHook(featureContributions, 'sessionOverflowRecovery')(ctx, core);
   const { approvalTemplates, approvalReviewer } = approvalsFeature.apply(dshHome);
-  const { liveAgent, idleCompaction, compactReservedSession, compactBot } =
-    sessionsFeature.mountIdleCompaction(ctx, { core, idleCompactionSettings, compactionPolicy });
+  const { liveAgent, idleCompaction, compactReservedSession, compactBot } = requireHostFeatureHook(
+    featureContributions,
+    'sessionIdleCompaction',
+  )(ctx, { core, idleCompactionSettings, compactionPolicy });
   const {
     toolApproval: mountedToolApproval,
     userQuestions: mountedQuestions,
     templateInUse,
-  } = approvalsFeature.mount(ctx, core, {
+  } = requireHostFeatureHook(featureContributions, 'approvalHandlers')(ctx, core, {
     dshHome,
     approvalTemplates,
     approvalReviewer,
@@ -508,25 +554,20 @@ export function apply(ctx: Context, config: BotHarnessConfig): void {
   const developerMode = skillsFeature.createDeveloperMode(
     () => ctx.get('settings') as unknown as TobNativeSettings | undefined,
   );
-  ctx.inject(['settings'], (settingsCtx) => {
-    const events = settingsCtx as unknown as {
-      on(event: 'settings/document-updated', listener: (namespace: string) => void): void;
-    };
-    developerMode.mountSettings(settingsCtx, (listener) =>
-      events.on('settings/document-updated', listener),
-    );
-  });
-  const { releaseInstaller, updateRuns, releaseRestarter } = releaseFeature.mountInstaller(
-    ctx,
-    updateLifecycle,
-    {
+  forEachHostFeature(featureContributions, (hooks) =>
+    hooks.beforeReleaseInstaller?.(ctx, developerMode),
+  );
+  const installer = releaseFeature.createInstaller(updateLifecycle);
+  const { releaseInstaller, updateRuns, releaseRestarter } = installer;
+  forEachHostFeature(featureContributions, (hooks) =>
+    hooks.releaseInstaller?.(ctx, installer, updateLifecycle, {
       installer: (managerCtx) =>
         (managerCtx as unknown as { pluginManager: ReleaseInstaller }).pluginManager,
       events: ctx as unknown as {
         on(event: string, listener: (value: unknown) => void): () => void;
       },
       appExit: (exitCtx) => (exitCtx as unknown as { appExit: (code: number) => void }).appExit,
-    },
+    }),
   );
   const dataReset = profileStorage.createReset(ctx, core, dshHome, releaseRestarter);
   const { releaseService, pluginUpdates } = releaseFeature.mountServices(ctx, {
@@ -539,27 +580,69 @@ export function apply(ctx: Context, config: BotHarnessConfig): void {
     updateRuns,
     updateLifecycle,
   });
-  const tobSettingsOperations = tobFeature.mountSettingsOperations(ctx, core, {
+  const tobSettingsOperations = requireHostFeatureHook(
+    featureContributions,
+    'tobSettingsOperations',
+  )(ctx, core, {
     modelCatalog,
     developerMode,
     telemetry,
     git,
     releaseService,
   });
-  const folders = workspacesFeature.mountFolders(ctx);
-  const { marketplaceClient, marketplaceUploads, shareDrafts } = marketplace.apply(ctx, {
+  const folders = requireHostFeatureHook(featureContributions, 'workspaceFolders')(ctx);
+  const {
+    marketplaceClient,
+    marketplaceUploads,
+    shareDrafts,
+    marketplaceSkillSource,
+    hostSkillsDir,
+  } = marketplace.apply(ctx, {
     baseUrl: config.marketplaceUrl ?? DEFAULT_MARKETPLACE_URL,
     dshHome,
     registry: core.registry,
     account: () => connectAccount,
   });
-  const skills = skillsFeature.apply(ctx, core, { botModeOf, diagnosticEvents });
+  const skills = skillsFeature.createSkillResources(ctx, core, {
+    botModeOf,
+    diagnosticEvents,
+    nativeHost: nativeSkillHost,
+  });
+  forEachHostFeature(featureContributions, (hooks) =>
+    hooks.beforeSessionChangeTracking?.(skills.mountWatch),
+  );
   const sessionListChanges = createSessionListChanges(() =>
     core.live.publishResourceChanged('sessions'),
   );
   ctx.effect(() => () => sessionListChanges.close(), 'botharness: Session list changes');
+  ctx.effect(
+    () => core.workspaceLooks.subscribe(() => sessionListChanges.changedAll()),
+    'botharness: Workspace looks refresh Session lists',
+  );
+  const nativeSessionInput = dshHostSessionInput(
+    ctx,
+    (id) => core.ownership.resolve(id) === undefined,
+    (id) => {
+      sessionLive.observe(id, { type: 'native-input' });
+      sessionListChanges.changed(true, id);
+    },
+    (sessionId, callId) =>
+      sessionToolInputPreview(dshSessions.get(sessionId)?.snapshotEvents() ?? [], callId),
+  );
+  ctx.effect(
+    () =>
+      core.contributeNativeSessionAttention({
+        list: nativeSessionInput.attention,
+        subscribe: nativeSessionInput.subscribe,
+      }),
+    'botharness: native Session attention',
+  );
+  const stopTeamSessionWatch = team?.onAccessChanged(() => sessionListChanges.changedAll());
+  if (stopTeamSessionWatch !== undefined)
+    ctx.effect(() => stopTeamSessionWatch, 'botharness: Session list Team access');
   const bridgeDeps = createHostBridgeDependencies(ctx, {
     core,
+    featureContributions,
     team,
     skills,
     release,
@@ -590,11 +673,7 @@ export function apply(ctx: Context, config: BotHarnessConfig): void {
     nativeSessions: (hostNativeSessions = dshHostSessions(
       ctx,
       dshSessions,
-      dshHostSessionInput(
-        ctx,
-        (id) => core.ownership.resolve(id) === undefined,
-        (id) => sessionLive.observe(id, { type: 'native-input' }),
-      ),
+      nativeSessionInput,
       sessionListChanges,
     )),
     takeovers,
@@ -604,6 +683,8 @@ export function apply(ctx: Context, config: BotHarnessConfig): void {
     marketplaceClient,
     marketplaceUploads,
     shareDrafts,
+    marketplaceSkillSource,
+    hostSkillsDir,
     dshHome,
     reviewing,
     telemetryDir,
@@ -645,15 +726,11 @@ export function apply(ctx: Context, config: BotHarnessConfig): void {
     modelCatalog,
     compactBot,
   );
-  const tobOperations = tobFeature.mountOperations(ctx, core, {
+  const tobOperations = requireHostFeatureHook(featureContributions, 'tobOperations')(ctx, core, {
     bridgeMethods,
+    bridgeFor: invocationBridgeMethods,
     diagnosticEvents,
     hostDiagnosticEnvironment,
-    readWebServices: (webCtx) =>
-      webCtx as unknown as {
-        connection: { authenticatedUrl(baseUrl: string): string };
-        webServer: { getOrigin(): string };
-      },
   });
   const tobVoiceOperations = voice.mountCalls(
     ctx,
@@ -689,55 +766,87 @@ export function apply(ctx: Context, config: BotHarnessConfig): void {
         followCompanion((request) => core.companions.open(request), resume, lastEventId, signal),
     },
     team,
+    featureContributions,
   );
 
-  skills.mountNative({
-    developerMode,
-    getRegistrar: (skillsCtx) => (skillsCtx as unknown as { skills: SkillRegistrar }).skills,
-    localVoiceSkill: voice.localVoiceSkill,
-  });
+  forEachHostFeature(featureContributions, (hooks) =>
+    hooks.beforeConnections?.(skills.mountNative, {
+      developerMode,
+      getRegistrar: (skillsCtx) => (skillsCtx as unknown as { skills: SkillRegistrar }).skills,
+      localVoiceSkill: voice.localVoiceSkill,
+    }),
+  );
 
   ctx.inject(['connection'], (connectionCtx) => {
-    const connection = (connectionCtx as unknown as { connection: HostFetchConnection }).connection;
-    models.mountSubscriptionEngineRoute(connectionCtx, connection, {
-      core,
-      team,
-      bridgeDeps,
-      engineHost,
-      agentAdapter,
-      get toolApproval() {
-        return toolApproval;
-      },
-    });
-    appearanceFeature.mountDesktopRoutes(ctx, connectionCtx, connection, {
-      team,
-      presence,
-      dshHome,
-      profile,
-    });
-    voice.mountFetch(connectionCtx, connection.fetch, () => voiceCalls);
-    channelsFeature.mountLiveRoute(connectionCtx, connection, core);
-    appearanceFeature.mountCompanionRoute(connectionCtx, connection, core);
-    memoryFeature.mountFetch(connectionCtx, connection.fetch, core);
-    channelFilesFeature.mountAttachmentRoutes(connectionCtx, connection, core);
-    avatars.mountRoutes(connectionCtx, () => connection.fetch, core.registry);
+    const connection = (
+      connectionCtx as unknown as {
+        connection: HostFetchConnection & Pick<HostConnectionHandle, 'admit'>;
+      }
+    ).connection;
+    forEachHostFeature(featureContributions, (hooks) =>
+      hooks.subscriptionEngineRoute?.(connectionCtx, connection, {
+        core,
+        team,
+        bridgeDeps,
+        engineHost,
+        agentAdapter,
+        get toolApproval() {
+          return toolApproval;
+        },
+      }),
+    );
+    forEachHostFeature(featureContributions, (hooks) =>
+      hooks.beforeVoiceRoutes?.(ctx, connectionCtx, connection, {
+        team,
+        presence,
+        dshHome,
+        profile,
+      }),
+    );
+    forEachHostFeature(featureContributions, (hooks) =>
+      hooks.voiceRoutes?.(connectionCtx, connection.fetch, () => voiceCalls),
+    );
+    forEachHostFeature(featureContributions, (hooks) =>
+      hooks.channelLiveRoute?.(connectionCtx, connection, core),
+    );
+    forEachHostFeature(featureContributions, (hooks) =>
+      hooks.afterLiveRoute?.(connectionCtx, connection, core),
+    );
+    forEachHostFeature(featureContributions, (hooks) =>
+      hooks.memoryRoutes?.(connectionCtx, connection.fetch, core),
+    );
+    forEachHostFeature(featureContributions, (hooks) =>
+      hooks.attachmentRoutes?.(connectionCtx, connection, core),
+    );
+    forEachHostFeature(featureContributions, (hooks) =>
+      hooks.beforeWorkspaceFavicon?.(connectionCtx, connection, core),
+    );
+    forEachHostFeature(featureContributions, (hooks) =>
+      hooks.workspaceFavicon?.(connectionCtx, connection, core),
+    );
     const botZipHttp = marketplace.createZipTransfer(ctx, {
       registry: core.registry,
       detail: (slug) => bridgeMethods.get({ slug }),
     });
-    profileStorage.mountFetch(ctx, connectionCtx, connection.fetch, core, {
-      dshHome,
-      runningRelease,
-      modelCatalog,
-    });
-    diagnosticsFeature.mountFetch(ctx, connectionCtx, connection.fetch, core, {
-      dshHome,
-      dshSessions,
-      runningRelease,
-    });
-    marketplace.mountZipRoutes(connectionCtx, () => connection.fetch, botZipHttp);
+    forEachHostFeature(featureContributions, (hooks) =>
+      hooks.beforeConnectionRoutes?.(ctx, connectionCtx, connection.fetch, core, {
+        dshHome,
+        runningRelease,
+        modelCatalog,
+      }),
+    );
+    forEachHostFeature(featureContributions, (hooks) =>
+      hooks.connectionRoutes?.(ctx, connectionCtx, connection.fetch, core, {
+        dshHome,
+        dshSessions,
+        runningRelease,
+      }),
+    );
+    forEachHostFeature(featureContributions, (hooks) =>
+      hooks.afterConnectionRoutes?.(connectionCtx, () => connection.fetch, botZipHttp),
+    );
   });
-  const activity = activityFeature.apply(
+  const activity = requireHostFeatureHook(featureContributions, 'activityObservers')(
     ctx,
     core,
     dshSessions,
@@ -745,18 +854,11 @@ export function apply(ctx: Context, config: BotHarnessConfig): void {
     (sessionId, name, args) => describeToolCall(ctx, sessionId, name, args),
   );
 
-  ctx.on(
-    'subagent/start',
-    (info) => {
-      const parentSessionId = ctx.agents.get(info.id)?.session.header.parentSession;
-      if (parentSessionId) core.usage?.bindParentTurn(info.id, parentSessionId);
-    },
-    { global: true },
-  );
+  forEachHostFeature(featureContributions, (hooks) => hooks.beforeSessionLifecycle?.(ctx, core));
 
   const botTurnTelemetry = diagnosticsFeature.createTurnTelemetry(ctx, core, telemetry, liveAgent);
   const turnLog = diagnosticsFeature.createTurnDiagnostics(core, diagnosticEvents);
-  sessionsFeature.mountLifecycle(ctx, config, {
+  requireHostFeatureHook(featureContributions, 'sessionLifecycle')(ctx, config, {
     core,
     mountedQuestions,
     activity,
@@ -770,7 +872,9 @@ export function apply(ctx: Context, config: BotHarnessConfig): void {
     openAssignmentRoutes,
     effectivePlan: routingDefaults.effectivePlan,
   });
-  usageFeature.mountReconciliation(ctx, core, dshSessions);
+  forEachHostFeature(featureContributions, (hooks) =>
+    hooks.afterSessionLifecycle?.(ctx, core, dshSessions),
+  );
 
   ctx.inject(['storageDomain'], (storageCtx) => {
     void core.roster.attach(storageCtx.storageDomain).catch(() => {

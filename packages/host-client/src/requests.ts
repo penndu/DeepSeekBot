@@ -1,11 +1,33 @@
 import {
+  parseBrowserApproval,
+  type BrowserApproval,
+} from '@botharness/host-protocol/browser-approval';
+import { parseConnectorRequestOrigin } from '@botharness/host-protocol/connector-request-origin';
+import type { ConnectorRequestOrigin } from '@botharness/host-protocol/wire';
+import {
+  parseConnectorActionSummary,
+  type ConnectorActionSummary,
+} from '@botharness/host-protocol/connector-action';
+import {
+  parseConnectorRuleOff,
+  parseConnectorRuleOffer,
+  type ConnectorRuleOff,
+  type ConnectorRuleOffer,
+} from '@botharness/host-protocol/connector-rule';
+import {
   answerUserQuestion,
   decideToolApproval,
   readToolApprovalStatus,
   readUserQuestionStatus,
 } from './approval-readers';
-import { parseToolEffects } from '../../core/src/workspaces/tool-effects-contract';
+import { parseToolEffects } from '../../core/src/kernel/tool-effects-contract';
 import { approvalShellCommand } from './shared/approval-diff';
+import { connectorWriteApps } from './shared/connector-action';
+import {
+  parseConnectorRequest,
+  type ConnectorRequestChoice,
+  type ConnectorRequestView,
+} from './shared/connector-request';
 import {
   approveWorkspaceRequest,
   listHostFolders,
@@ -13,7 +35,10 @@ import {
   resolveWorkspaceFolder,
   type WorkspaceGrant,
 } from './bot-settings';
-import { MethodRefused, type HostClient } from './client';
+import type { HostClient } from './client';
+import { CredentialRefused, MethodRefused, Unreachable } from './client-errors';
+import type { HostCall } from './host-answer';
+import { decideConnectorRequestCall } from './connectors';
 import { readChannelTimeline, wireTimelineMessage } from './channel-messages';
 import { recordFeature } from './telemetry/features';
 import type { FeatureEntry } from './telemetry/schema';
@@ -21,10 +46,12 @@ import type {
   HumanAttentionItem,
   QuestionAnswer,
   QuestionItem,
+  ShellPrefixApproval,
   TimelineMessage,
   ToolApprovalOutcome,
   ToolApprovalRequestCard,
   UserQuestionStatus,
+  WireShellApprovalSuggestions,
   WireToolApprovalExecution,
 } from '@botharness/host-protocol/wire';
 
@@ -48,11 +75,30 @@ export interface ApprovalRequest extends RequestRef {
   outcome?: ToolApprovalOutcome;
   expiresAt?: string;
   execution?: ApprovalExecution;
+  shellSuggestions?: WireShellApprovalSuggestions;
+  canDecide?: boolean;
+  connectorRequest?: ConnectorRequestView;
+  connectorRequestOrigin?: ConnectorRequestOrigin;
+  connectorAction?: ConnectorActionSummary;
+  browserApproval?: BrowserApproval;
+  connectorRule?: ConnectorRuleOffer;
+  connectorRuleOff?: ConnectorRuleOff;
 }
 
 export type ApprovalContent = Pick<
   ApprovalRequest,
-  'toolName' | 'role' | 'cwd' | 'input' | 'allowAlways' | 'effects'
+  | 'toolName'
+  | 'role'
+  | 'cwd'
+  | 'input'
+  | 'allowAlways'
+  | 'effects'
+  | 'connectorRequest'
+  | 'connectorRequestOrigin'
+  | 'connectorAction'
+  | 'browserApproval'
+  | 'connectorRule'
+  | 'connectorRuleOff'
 >;
 
 export function approvalContent(value: unknown): ApprovalContent | undefined {
@@ -65,13 +111,42 @@ export function approvalContent(value: unknown): ApprovalContent | undefined {
   if (!('input' in value) || typeof value.input !== 'string') return undefined;
   if ('allowAlways' in value && typeof value.allowAlways !== 'boolean') return undefined;
   const effects = parseToolEffects('effects' in value ? value.effects : undefined);
+  const connectorRequest =
+    value.toolName === 'connector_request' && 'connectorRequest' in value
+      ? parseConnectorRequest(value.connectorRequest)
+      : undefined;
+  const connectorRequestOrigin =
+    value.toolName === 'connector_request' && 'connectorRequestOrigin' in value
+      ? parseConnectorRequestOrigin(value.connectorRequestOrigin)
+      : undefined;
+  const connectorAction =
+    'connectorAction' in value ? parseConnectorActionSummary(value.connectorAction) : undefined;
+  const browserApproval =
+    value.toolName.startsWith('browser_') && 'browserApproval' in value
+      ? parseBrowserApproval(value.browserApproval)
+      : undefined;
+  const connectorRule =
+    connectorAction !== undefined && 'connectorRule' in value
+      ? parseConnectorRuleOffer(value.connectorRule)
+      : undefined;
+  const connectorRuleOff =
+    connectorAction !== undefined && connectorRule === undefined && 'connectorRuleOff' in value
+      ? parseConnectorRuleOff(value.connectorRuleOff)
+      : undefined;
   return {
+    ...(connectorRequest === undefined ? {} : { connectorRequest }),
+    ...(connectorRequestOrigin === undefined ? {} : { connectorRequestOrigin }),
+    ...(connectorAction === undefined ? {} : { connectorAction }),
+    ...(browserApproval === undefined ? {} : { browserApproval }),
+    ...(connectorRule === undefined ? {} : { connectorRule }),
+    ...(connectorRuleOff === undefined ? {} : { connectorRuleOff }),
     toolName: value.toolName,
     ...(effects === undefined ? {} : { effects }),
     role: value.role,
     cwd: value.cwd,
     input: value.input,
-    allowAlways: 'allowAlways' in value && value.allowAlways === true,
+    allowAlways:
+      ('allowAlways' in value && value.allowAlways === true) || connectorRule !== undefined,
   };
 }
 
@@ -98,7 +173,7 @@ export function requestRef(item: HumanAttentionItem): RequestRef | undefined {
 const CONTEXT_AFTER = 50;
 
 async function readRequest(
-  client: HostClient,
+  client: HostCall,
   ref: RequestRef,
 ): Promise<{ request: TimelineMessage; later: TimelineMessage[] }> {
   const { page } = await readChannelTimeline(
@@ -115,14 +190,16 @@ async function readRequest(
   };
 }
 
-export async function loadApproval(client: HostClient, ref: RequestRef): Promise<ApprovalRequest> {
-  const [{ request, later }, { status, expiresAt, execution }] = await Promise.all([
-    readRequest(client, ref),
-    readToolApprovalStatus(client, ref.channelId, ref.messageId),
-  ]);
+export async function loadApproval(client: HostCall, ref: RequestRef): Promise<ApprovalRequest> {
+  const [{ request, later }, { status, expiresAt, execution, shellSuggestions, approval }] =
+    await Promise.all([
+      readRequest(client, ref),
+      readToolApprovalStatus(client, ref.channelId, ref.messageId),
+    ]);
   const card =
     request.contentPurge === undefined ? approvalContent(request.toolApprovalRequest) : undefined;
-  if (card === undefined) throw new Error('This message is not a Tool approval.');
+  if (card === undefined || approval?.masked === true)
+    throw new Error('This message is not a visible Tool approval.');
   const decision = later.find(
     (entry) => entry.toolApprovalDecision?.requestMessageId === ref.messageId,
   )?.toolApprovalDecision;
@@ -134,6 +211,15 @@ export async function loadApproval(client: HostClient, ref: RequestRef): Promise
     cwd: card.cwd,
     input: card.input,
     allowAlways: card.allowAlways === true,
+    ...(card.connectorRequest === undefined ? {} : { connectorRequest: card.connectorRequest }),
+    ...(card.connectorRequestOrigin === undefined
+      ? {}
+      : { connectorRequestOrigin: card.connectorRequestOrigin }),
+    ...(card.connectorAction === undefined ? {} : { connectorAction: card.connectorAction }),
+    ...(card.browserApproval === undefined ? {} : { browserApproval: card.browserApproval }),
+    ...(card.connectorRule === undefined ? {} : { connectorRule: card.connectorRule }),
+    ...(card.connectorRuleOff === undefined ? {} : { connectorRuleOff: card.connectorRuleOff }),
+    ...(approval?.masked === false && approval.canDecide === false ? { canDecide: false } : {}),
     status:
       decision !== undefined
         ? 'decided'
@@ -143,6 +229,7 @@ export async function loadApproval(client: HostClient, ref: RequestRef): Promise
     ...(decision === undefined ? {} : { outcome: decision.outcome }),
     ...(decision === undefined && typeof expiresAt === 'string' ? { expiresAt } : {}),
     ...(execution === undefined ? {} : { execution }),
+    ...(decision === undefined && shellSuggestions !== undefined ? { shellSuggestions } : {}),
   };
 }
 
@@ -166,6 +253,7 @@ const APPROVAL_DECISIONS: Readonly<
   'allowed-once': 'allow_once',
   'allowed-always-tool': 'allow_always',
   'allowed-always-exact': 'allow_always',
+  'allowed-always-prefix': 'allow_always',
   'allowed-always-all': 'allow_always',
   rejected: 'reject',
 };
@@ -175,11 +263,74 @@ export async function decideApproval(
   ref: RequestRef,
   outcome: ApprovalChoice,
   entry: FeatureEntry = 'app',
+  rule?: ShellPrefixApproval,
 ): Promise<DecisionResult> {
   try {
-    await decideToolApproval(client, ref.channelId, ref.messageId, outcome);
+    await decideToolApproval(client, ref.channelId, ref.messageId, outcome, rule);
     markHandled(ref);
     recordFeature('activity:approval_submit', { decision: APPROVAL_DECISIONS[outcome], entry });
+    return 'accepted';
+  } catch (error) {
+    if (!(error instanceof MethodRefused)) throw error;
+    const now = await loadApproval(client, ref);
+    if (now.status === 'pending') throw error;
+    return now.status === 'stopped' ? 'expired' : now.status;
+  }
+}
+
+export interface QuickApproval {
+  allowed: boolean;
+  connectorApps?: string[];
+}
+
+export async function readQuickApproval(client: HostCall, ref: RequestRef): Promise<QuickApproval> {
+  const request = await loadApproval(client, ref);
+  const connectorApps = connectorWriteApps(request);
+  return connectorApps === undefined
+    ? { allowed: request.canDecide !== false }
+    : { allowed: false, connectorApps };
+}
+
+export type NotificationDecision = DecisionResult | 'review';
+
+export async function decideFromNotification(
+  client: HostClient,
+  ref: RequestRef,
+  outcome: ApprovalChoice,
+): Promise<NotificationDecision> {
+  if (outcome !== 'rejected') {
+    try {
+      const request = await loadApproval(client, ref);
+      if (connectorWriteApps(request) !== undefined) {
+        if (request.status === 'pending') return 'review';
+        return request.status === 'stopped' ? 'expired' : request.status;
+      }
+    } catch (error) {
+      if (
+        error instanceof Unreachable ||
+        error instanceof CredentialRefused ||
+        error instanceof MethodRefused
+      )
+        throw error;
+      return 'review';
+    }
+  }
+  return decideApproval(client, ref, outcome, 'notification');
+}
+
+export async function decideConnectorRequest(
+  client: HostClient,
+  ref: RequestRef,
+  choice: ConnectorRequestChoice,
+  entry: FeatureEntry = 'app',
+): Promise<DecisionResult> {
+  try {
+    await decideConnectorRequestCall(client, ref.channelId, ref.messageId, choice);
+    markHandled(ref);
+    recordFeature('activity:approval_submit', {
+      decision: choice === 'deny' ? 'reject' : choice === 'once' ? 'allow_once' : 'allow_always',
+      entry,
+    });
     return 'accepted';
   } catch (error) {
     if (!(error instanceof MethodRefused)) throw error;

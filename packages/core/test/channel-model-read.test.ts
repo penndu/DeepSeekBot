@@ -5,7 +5,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { attachOperationalModule } from '../src/database/owner.js';
 import type { ChannelMessage } from '../src/channels/channel.js';
 import { createCore } from '../src/plugin.js';
-import { createDshBotAgentAdapter } from '../src/runtime/dsh-bot-agent-adapter.js';
+import { createDshBotAgentAdapter } from '../src/agent-adapter.js';
 import {
   CHANNEL_READ_OUTPUT_LIMIT,
   projectModelMessage,
@@ -123,6 +123,41 @@ const long: ChannelMessage = {
 };
 
 describe('bounded model Channel read and exact Inbox settlement', () => {
+  it('keeps the origin and the sender username of an access request away from the model', async () => {
+    const card: ChannelMessage = {
+      id: 'card',
+      at: '2026-09-01T00:00:00.000Z',
+      author: { kind: 'bot', slug: 'ada' },
+      body: 'Approve connector_request',
+      toolApprovalRequest: {
+        role: 'orchestrator',
+        sessionId: 'session',
+        callId: 'call',
+        toolName: 'connector_request',
+        cwd: '/qa',
+        input: '{}',
+        connectorRequestOrigin: {
+          kind: 'group',
+          name: 'Origin name',
+          sender: { kind: 'member', name: 'Sender name', username: 'sender-username' },
+        },
+      },
+    };
+    const { connectorRequestOrigin: _origin, ...request } = card.toolApprovalRequest!;
+    expect(
+      projectModelMessage({ channelId: 'dm', channelName: 'Ada', message: card }).message,
+    ).toEqual({ ...card, toolApprovalRequest: request });
+    expect(card.toolApprovalRequest?.connectorRequestOrigin).toBeDefined();
+    await fixture([card], async ({ tools, groupId }) => {
+      for (const args of [{}, { text: 'Approve' }, { message_id: 'card' }]) {
+        const output = JSON.stringify(await call(tools, { channel_id: groupId, ...args }));
+        expect(output).toContain('connector_request');
+        for (const secret of ['connectorRequestOrigin', 'sender-username', 'Sender name'])
+          expect(output).not.toContain(secret);
+      }
+    });
+  });
+
   it.each([
     { scope: 'channel', channelQueries: 1 },
     { scope: 'joined', channelQueries: 2 },

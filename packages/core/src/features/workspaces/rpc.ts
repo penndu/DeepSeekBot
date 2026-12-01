@@ -1,10 +1,14 @@
-import type { BridgeRpcReceiver } from '../../bridge/rpc-types.js';
-import { unwrap, unwrapAsync } from '../../bridge/rpc-result.js';
+import { statSync } from 'node:fs';
+import type { Context } from '@deepseek-ai/cordis';
+import { asNonBlank, asObject, invalidInput, unavailable } from '../../kernel/method-utils.js';
+import { unwrap, unwrapAsync } from '../../kernel/rpc-result.js';
+import type { PrivateFoldersResult } from '../../workspaces/private-folders.js';
 import type { WorkspaceGrant } from '../../workspaces/grants.js';
 import type { WorkspacesBridgeMethods } from './methods.js';
 import type { FolderListing } from '../../workspaces/folder-browse.js';
 import type { CreatedFolderWorkspace } from '../../workspaces/folder-create.js';
 import type { WorkspacesAdapterMethods } from './methods.js';
+import type { HumanContext } from '../../humans/context.js';
 
 export function grants(
   methods: WorkspacesBridgeMethods,
@@ -98,9 +102,53 @@ export const workspacesRpcMethods = {
   } {
     return workspaceOptions(this.methods);
   },
-} satisfies ThisType<BridgeRpcReceiver>;
+} satisfies ThisType<{ readonly methods: WorkspacesAdapterMethods }>;
 
 export const workspaceGrantRpc = {
+  async workspaceCliInvoke(ticket: string, method: string, args: unknown): Promise<unknown> {
+    const invocation = this.ctx.invocation;
+    const gateway = this.ctx.get('typertGateway');
+    const [namespace, name, tail] = method.split('/');
+    if (!namespace || !name || tail !== undefined || method === 'botharness/workspaceCliInvoke')
+      return unwrap(invalidInput('Invalid Host CLI endpoint.'));
+    if (!invocation || !gateway) return unwrap(unavailable());
+    return await unwrap(
+      this.methods.invokeWorkspaceCli({ ticket }, (checkPath) => {
+        if (method === 'workspace/create') {
+          const path = asNonBlank(asObject(asObject(args)['request']), 'path');
+          if (path === undefined)
+            return unwrap(invalidInput('An absolute folder path is required.'));
+          if (statSync(path, { throwIfNoEntry: false })?.isDirectory()) checkPath(path);
+        }
+        return gateway
+          .invoke({
+            namespace,
+            method: name,
+            args: asObject(args),
+            peer: invocation.peer,
+            signal: invocation.peer.signal,
+          })
+          .then((result) =>
+            method === 'botharness/privateFolderAdd' || method === 'botharness/privateFolderRemove'
+              ? { ok: true }
+              : result,
+          );
+      }),
+    );
+  },
+
+  privateFoldersList(): PrivateFoldersResult {
+    return unwrap(this.methods.privateFoldersList());
+  },
+
+  privateFolderAdd(path: string): Promise<PrivateFoldersResult> {
+    return unwrapAsync(this.methods.privateFolderAdd({ path }));
+  },
+
+  privateFolderRemove(path: string): PrivateFoldersResult {
+    return unwrap(this.methods.privateFolderRemove({ path }));
+  },
+
   folderBrowse(path?: string, offset?: number): Promise<FolderListing> {
     return folderBrowse(this.methods, path, offset);
   },
@@ -153,4 +201,8 @@ export const workspaceGrantRpc = {
   grantWriteSet(slug: string, grantId: string, enabled: boolean): { grant: WorkspaceGrant } {
     return grantWriteSet(this.methods, slug, grantId, enabled);
   },
-} satisfies ThisType<BridgeRpcReceiver>;
+} satisfies ThisType<{
+  readonly ctx: Context;
+  readonly methods: WorkspacesAdapterMethods & WorkspacesBridgeMethods;
+  invocationHuman(): HumanContext;
+}>;

@@ -1,8 +1,48 @@
+import type {
+  HostSessionFolderLook,
+  HostSessionPendingInput,
+  HostSessionProject,
+} from './host-sessions';
 import type { TurnTarget, SessionTurnModelSwitch } from './turn-target';
-import type { ToolEffects } from '../../core/src/workspaces/tool-effects';
+import type { ToolApprovalRequestCard } from './tool-approval-card';
 import type { BotPrimaryColor } from '../../core/src/bots/primary-color';
 import type { ChannelReplyPreviewMedia } from '../../core/src/channels/reply-preview';
 import type { SkillOwner } from '../../core/src/skills/entries';
+import type { PrivateAccessNoticeDetails } from './private-access-notice';
+import type { QuestionItem, UserQuestionStatus } from './user-question';
+
+export interface PromptSectionView {
+  name: string;
+  text: string;
+}
+
+export interface BotSystemPromptView {
+  sessionId: string | null;
+  loaded: boolean;
+  effectiveText: string | null;
+  effectiveSource: 'session' | 'log' | 'none';
+  next: { text: string; sections: PromptSectionView[]; contexts: PromptSectionView[] } | null;
+  pending: boolean;
+}
+
+export interface TurnInputMessage {
+  step: number;
+  source: string;
+  at: string;
+  text: string;
+}
+
+export interface TurnInputView {
+  turn: number;
+  startedAt?: string;
+  messages: TurnInputMessage[];
+}
+
+export interface BotTurnInputView {
+  slug: string;
+  sessionId: string;
+  turns: TurnInputView[];
+}
 
 export type AggregatedState = 'idle' | 'thinking' | 'working' | 'waiting' | 'blocked';
 
@@ -80,6 +120,8 @@ export interface WireSessionLink {
 }
 
 export interface ChannelWireMessage extends WireMessage {
+  privateAccessNotice?: true;
+  privateAccessNoticeDetails?: PrivateAccessNoticeDetails;
   sessionLinks?: readonly WireSessionLink[];
   turnTargets?: TurnTarget[];
   turnModelSwitch?: SessionTurnModelSwitch;
@@ -299,6 +341,7 @@ export interface MemorySnapshot {
   head: string | null;
   files: string[];
   provisional: boolean;
+  observing?: true;
   standing: MemoryStanding[];
 }
 
@@ -442,6 +485,17 @@ export interface ChannelAssignmentSummary {
   updatedAt: string;
 }
 
+export const PRIVATE_ACCESS_NOTICE_CHANNEL_PREFIX = 'private-access-notices-';
+
+export function isPrivateAccessNoticeChannel(
+  channel: Pick<ChannelListItem, 'id' | 'humanParticipants'>,
+): boolean {
+  return (
+    channel.id.startsWith(PRIVATE_ACCESS_NOTICE_CHANNEL_PREFIX) &&
+    channel.humanParticipants?.length === 1
+  );
+}
+
 export interface ChannelListItem {
   id: string;
   createdAt?: string;
@@ -550,6 +604,19 @@ export type MuxServerFrame =
 export const REMOTE_STREAM_MUX_PATH = '/api/remote.mux';
 
 export type HumanAttentionCategory = 'action' | 'info' | 'unread' | 'replies' | 'handled';
+export type HumanAttentionSource = 'all' | 'bot' | 'native';
+export const NATIVE_SESSION_ATTENTION_KIND = 'native-session-input';
+
+export interface NativeSessionAttention {
+  sessionId: string;
+  sessionTitle?: string;
+  folderName?: string;
+  folderLook?: HostSessionFolderLook;
+  cwd?: string;
+  project?: HostSessionProject;
+  input: 'approval' | 'question';
+  request?: HostSessionPendingInput;
+}
 
 export interface HumanAttentionItem {
   id: string;
@@ -575,6 +642,7 @@ export interface HumanAttentionItem {
     template: string;
     reason: string;
   };
+  nativeSession?: NativeSessionAttention;
 }
 
 export interface HumanAssignmentReport {
@@ -628,51 +696,30 @@ export interface BotInboxPage {
 export interface HumanAttentionPage {
   queryVersion?: number;
   notificationVersion?: number;
+  source?: HumanAttentionSource;
   items: HumanAttentionItem[];
   nextCursor?: string;
 }
 
-export interface ToolApprovalRequestCard {
-  effects?: ToolEffects;
-  toolName: string;
-  role: 'orchestrator' | 'assignment';
-  cwd: string;
-  input: string;
-  allowAlways?: boolean;
-}
+export type ConnectorSender =
+  | { kind: 'owner' | 'outside' | 'bot' | 'several' | 'unknown' }
+  | { kind: 'member'; name?: string; username?: string };
+
+export type ConnectorRequestOrigin =
+  | { kind: 'group' | 'dm' | 'external'; name?: string; sender?: ConnectorSender }
+  | { kind: 'ambiguous' | 'unknown'; sender?: ConnectorSender };
 
 export type ToolApprovalOutcome =
   | 'allowed-once'
   | 'allowed-always-tool'
   | 'allowed-always-exact'
+  | 'allowed-always-prefix'
   | 'allowed-always-all'
   | 'rejected';
 
-export interface QuestionOption {
-  label: string;
-  description?: string;
-}
-
-export interface QuestionItem {
-  id: string;
-  question: string;
-  detail?: string;
-  header?: string;
-  options?: QuestionOption[];
-  multiSelect?: boolean;
-}
-
-export interface QuestionAnswerItem {
-  id: string;
-  selected: string[];
-  custom?: string;
-}
-
-export interface QuestionAnswer {
-  answers: QuestionAnswerItem[];
-}
-
 export interface TimelineMessage {
+  privateAccessNotice?: true;
+  privateAccessNoticeDetails?: PrivateAccessNoticeDetails;
   contentPurge?: unknown;
   id: string;
   body: string;
@@ -697,7 +744,6 @@ export interface TimelinePage {
 }
 
 export type ToolApprovalStatus = 'pending' | 'expired' | 'stopped';
-export type UserQuestionStatus = 'pending' | 'submitted' | 'answered' | 'expired';
 
 export type UsagePeriod = 'today' | 'week' | 'month' | 'quarter';
 
@@ -838,13 +884,14 @@ export interface WireApprovalRule {
   botSlug: string;
   role: 'orchestrator' | 'assignment';
   scopeKey: string;
-  kind: 'exact' | 'tool' | 'all-opaque' | 'secret-cli';
+  kind: 'exact' | 'prefix' | 'tool' | 'all-opaque' | 'secret-cli';
   toolName: string;
   input: string;
   createdAt: string;
   revokedAt?: string;
   externalCreator?: WireApprovalActor;
   autoApprovedCount?: number;
+  connector?: import('./connector-rule.js').ConnectorRuleName;
 }
 
 export type WireApprovalCard = {
@@ -855,7 +902,12 @@ export type WireApprovalCard = {
   decidedAt?: string;
 } & (
   | { masked: true }
-  | { masked: false; opaque: boolean; decidedBy?: { humanId: string; displayName?: string } }
+  | {
+      masked: false;
+      opaque: boolean;
+      canDecide?: boolean;
+      decidedBy?: { humanId: string; displayName?: string };
+    }
 );
 
 export interface WireAdministrativeBot {
@@ -874,8 +926,22 @@ export type WireToolApprovalExecution =
   | 'settled'
   | 'needs-repair';
 
+export interface WireShellApprovalSuggestions {
+  exact: string;
+  compound: boolean;
+  unparseable: boolean;
+  subcommands: {
+    exact: string;
+    oneWordPrefix?: string;
+    twoWordPrefix?: string;
+  }[];
+}
+
+export type ShellPrefixApproval = { kind: 'prefix'; patterns: string[] };
+
 export interface WireToolApprovalState {
   status: ToolApprovalStatus;
+  shellSuggestions?: WireShellApprovalSuggestions;
   expiresAt?: string;
   execution?: WireToolApprovalExecution;
   approval?: WireApprovalCard;
@@ -906,5 +972,16 @@ export type {
   WireProfileActivity,
   WireRosterSnapshot,
   WireTeamMode,
+  WireMemberEnginePolicy,
   WireWorkspaceGrant,
 } from './management-wire';
+
+export type {
+  QuestionAnswer,
+  QuestionAnswerItem,
+  QuestionItem,
+  QuestionOption,
+  UserQuestionStatus,
+} from './user-question';
+export type { ToolApprovalRequestCard } from './tool-approval-card';
+export type { WireImConnectAccount, WireImConnectAccountResult } from './im-connect-account';

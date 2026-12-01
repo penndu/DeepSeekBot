@@ -10,8 +10,11 @@ import {
   type TurnModelSwitch,
   type TurnTarget,
 } from '@botharness/host-protocol/turn-target';
-import type { HostSessionPendingInput } from '@botharness/host-protocol/host-sessions';
-import { hostSessionPendingInput } from './host-sessions';
+import type {
+  HostSessionPendingInput,
+  HostSessionProject,
+} from '@botharness/host-protocol/host-sessions';
+import { hostSessionPendingInput, projectOf } from './host-sessions';
 import { record as asRecord, type HostCall } from './host-answer';
 
 type SessionOwner = {
@@ -252,9 +255,11 @@ export function parseSessionEngineQuota(value: unknown): SessionEngineQuota | un
 export interface SessionTranscript {
   pendingInput?: HostSessionPendingInput[];
   role: 'orchestrator' | 'assignment' | 'native';
+  parentSessionId?: string;
   displayTitle?: string;
   titleFallback?: boolean;
   cwd?: string;
+  project?: HostSessionProject;
   items: SessionTranscriptItem[];
   omitted: number;
   running: boolean;
@@ -425,11 +430,15 @@ export async function sessionTranscript(
   return {
     role:
       value['role'] === 'native' || value['role'] === 'orchestrator' ? value['role'] : 'assignment',
+    ...(typeof value['parentSessionId'] === 'string' && value['parentSessionId'] !== ''
+      ? { parentSessionId: value['parentSessionId'] }
+      : {}),
     ...(typeof value['displayTitle'] === 'string' && value['displayTitle'].trim() !== ''
       ? { displayTitle: value['displayTitle'] }
       : {}),
     ...(value['titleFallback'] === true ? { titleFallback: true } : {}),
     ...(typeof value['cwd'] === 'string' && value['cwd'] !== '' ? { cwd: value['cwd'] } : {}),
+    ...projectOf(asRecord(value['project'])),
     items: parseItems(items),
     omitted: typeof value['omitted'] === 'number' ? value['omitted'] : 0,
     running: value['running'] === true,

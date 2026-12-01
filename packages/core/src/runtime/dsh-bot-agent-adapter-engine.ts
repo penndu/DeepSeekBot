@@ -1,7 +1,5 @@
 import { randomUUID } from 'node:crypto';
-import { ENGINE_REPORT_TOOL, isReportState } from '../features/assignments/tools.js';
-import { ASSIGNMENT_REPORT_CONTRACT } from '../features/assignments/prompt.js';
-import { replyReminderText } from '../features/messaging/prompt.js';
+import { replyReminderText } from '../prompts/prompt-parts.js';
 import type { Context } from '@deepseek-ai/cordis';
 import { SessionId } from '@deepseek-ai/dsh-session';
 import { ToolArgsError, type ToolDefinition, type ToolRunContext } from '@deepseek-ai/dsh-tools';
@@ -23,8 +21,8 @@ import {
 } from '../engines/engine-tools.js';
 import { type ActiveRun, untilAborted } from './dsh-bot-agent-adapter-shared.js';
 import { directToolDefinitions, orchestratorTools } from './dsh-bot-agent-adapter-tools.js';
-import { UNREPORTED_FINAL_PREFIX } from '../features/assignments/prompt.js';
 import { orchestratorPromptSections } from './dsh-bot-agent-adapter-orchestrator-prompt.js';
+import { agentFeatureContext, requireAssignmentAgentHooks } from './agent-feature-context.js';
 import type { DshBotEngines } from './dsh-bot-agent-adapter.js';
 import type { DshBotAgentAdapterState } from './dsh-bot-agent-adapter-state.js';
 
@@ -63,7 +61,14 @@ type EngineToolCatalogContext = EngineCatalogContext;
 
 type RunEngineAssignmentContext = Pick<
   DshBotAgentAdapterState,
-  'engineStops' | 'engineWorkspaceMode' | 'runs' | 'stoppedBots' | 'stopping'
+  | 'engineStops'
+  | 'engineTools'
+  | 'engineToolGate'
+  | 'engineWorkspaceMode'
+  | 'featureContributions'
+  | 'runs'
+  | 'stoppedBots'
+  | 'stopping'
 > &
   ReleaseNativeSessionContext;
 
@@ -112,6 +117,10 @@ export async function runEngineTurn(
     ].filter((tool) => ENGINE_GATEWAY_TOOLS.has(tool.name));
     const text = [run.message, run.inbox].filter((part) => part.trim().length > 0).join('\n\n');
     const promptText = adapter.promptText(run.sessionId);
+    const featureContext = agentFeatureContext(adapter, run);
+    const featurePrompts = adapter.featureContributions.flatMap(
+      (feature) => feature.promptSections?.(featureContext) ?? [],
+    );
     const persona = adapter.enginePersona?.(run.bot) ?? {};
     const sessionCwd = adapter.orchestratorCwd?.(run.bot);
     const pendingReplies = new Set<string>();
@@ -153,7 +162,7 @@ export async function runEngineTurn(
       instructions: engineInstructions({
         name: run.bot.displayName,
         ...persona,
-        replyDelivery: orchestratorPromptSections(promptText).replyDelivery,
+        replyDelivery: orchestratorPromptSections(promptText, false, featurePrompts).replyDelivery,
       }),
       tools,
       execute: async (name, args, signal, context) => {
@@ -194,7 +203,7 @@ export async function runEngineTurn(
             });
             if (refusal !== undefined) throw new Error(`refused: ${refusal}`);
           }
-          return await tool.run(toolArgs, signal);
+          return await tool.run(toolArgs, signal, context);
         } finally {
           if (sourceId !== undefined) pendingReplies.delete(sourceId);
         }
@@ -274,7 +283,10 @@ async function engineCatalog(
   }));
   const contributed = await untilAborted(
     Promise.resolve()
-      .then(() => adapter.engineTools?.({ botSlug: run.bot.slug, sessionId: run.sessionId }) ?? [])
+      .then(
+        () =>
+          adapter.engineTools?.({ botSlug: run.bot.slug, sessionId: run.sessionId, signal }) ?? [],
+      )
       .catch(() => []),
     signal,
   ).catch(() => []);
@@ -302,6 +314,7 @@ export async function runEngineAssignment(
   abandoned: Promise<'abandoned'>,
   accepted: (() => void) | undefined,
 ): Promise<void> {
+  const assignment = requireAssignmentAgentHooks(adapter.featureContributions);
   const stop = new AbortController();
   adapter.engineStops.set(run.sessionId, stop);
   void abandoned.then(() => stop.abort());
@@ -323,6 +336,21 @@ export async function runEngineAssignment(
     } else run.beginTurn?.();
     accepted?.();
     run.accepted?.();
+    const catalog = (
+      await untilAborted(
+        Promise.resolve().then(
+          () =>
+            adapter.engineTools?.({
+              botSlug: run.bot.slug,
+              sessionId: run.sessionId,
+              signal: stop.signal,
+              connectorCeiling: run.connectorCeiling ?? [],
+            }) ?? [],
+        ),
+        stop.signal,
+      ).catch(() => [])
+    ).filter((tool) => tool.assignment === true);
+    if (stopped()) return;
     const outcome =
       (await engines.runTurn({
         botSlug: run.bot.slug,
@@ -342,7 +370,7 @@ export async function runEngineAssignment(
           adapter.engineWorkspaceMode?.(run.bot.slug, run.permission) ?? 'read-only',
         sessionId: run.sessionId,
         channelId: undefined,
-        input: `${run.text}\n\n[Host Assignment report transport] ${ASSIGNMENT_REPORT_CONTRACT}`,
+        input: `${run.text}\n\n[Host Assignment report transport] ${assignment.reportContract}`,
         readRecoveryContext: () => {
           const entry = run.recoveryEntry?.();
           return entry === undefined
@@ -355,19 +383,43 @@ export async function runEngineAssignment(
               ];
         },
         instructions: [
-          ASSIGNMENT_REPORT_CONTRACT,
+          assignment.reportContract,
           engineAssignmentInstructions({
             name: run.bot.displayName,
             cwd: run.permission.primaryCwd,
             fullAccess: run.permission.mode === 'danger-full-access',
           }),
         ].join('\n\n'),
-        tools: [ENGINE_REPORT_TOOL],
+        tools: [
+          assignment.engineReportTool,
+          ...(catalog.length > 0 ? [TOOL_SEARCH, TOOL_CALL] : []),
+        ],
         execute: async (name, args, signal, context) => {
-          if (name !== ENGINE_REPORT_TOOL.name)
+          if (catalog.length > 0 && name === TOOL_SEARCH.name)
+            return searchEngineTools(catalog, args);
+          if (catalog.length > 0 && name === TOOL_CALL.name) {
+            run.requireContent?.();
+            const [toolName, toolArgs] = toolCallTarget(args);
+            const tool = catalog.find((entry) => entry.name === toolName);
+            if (tool === undefined)
+              throw new Error(`refused: ${toolName} is not available to this Assignment`);
+            const refusal = await adapter.engineToolGate?.({
+              botSlug: run.bot.slug,
+              sessionId: run.sessionId,
+              session: context.session,
+              toolName,
+              args: toolArgs,
+              signal,
+              ask: context.ask,
+            });
+            if (refusal !== undefined) throw new Error(`refused: ${refusal}`);
+            run.requireContent?.();
+            return tool.run(toolArgs, signal, context);
+          }
+          if (name !== assignment.engineReportTool.name)
             throw new Error(`refused: ${name} is not available to this Assignment`);
           const state = typeof args['state'] === 'string' ? args['state'] : '';
-          if (!isReportState(state))
+          if (!assignment.isReportState(state))
             throw new Error(
               'report_to_orchestrator: state must be progress, completed, blocked, waiting-human, or failed',
             );
@@ -428,7 +480,7 @@ export async function runEngineAssignment(
     const text = outcome.text?.trim();
     if (!text) throw new Error('Assignment finished without report_to_orchestrator');
     await run.report(
-      { state: 'completed', summary: `${UNREPORTED_FINAL_PREFIX}\n\n${text}` },
+      { state: 'completed', summary: `${assignment.unreportedFinalPrefix}\n\n${text}` },
       ...(outcome.turn === undefined ? [] : [{ turn: outcome.turn }]),
     );
   } catch (error) {

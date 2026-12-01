@@ -1,7 +1,7 @@
 import { lstatSync, mkdirSync, realpathSync, rmdirSync, statSync, type Stats } from 'node:fs';
 import { isAbsolute, join, parse, relative } from 'node:path';
 import { z } from 'zod';
-import { invalidInput, type BridgeResult } from '../bridge/method-utils.js';
+import { invalidInput, type BridgeResult } from '../kernel/method-utils.js';
 import type { HumanContext } from '../humans/context.js';
 import type { TeamService } from '../team/service.js';
 import { canonicalPath } from './space-paths.js';
@@ -17,9 +17,13 @@ export interface CreatedFolderWorkspace {
   id: string;
   path: string;
   title: string;
+  overridesPrivateFolder?: true;
 }
 
-export type RegisterFolderWorkspace = (path: string) => Promise<CreatedFolderWorkspace>;
+export type RegisterFolderWorkspace = (
+  path: string,
+  human: HumanContext,
+) => Promise<CreatedFolderWorkspace>;
 
 function refused(code: string, message: string): BridgeResult<never> {
   return { ok: false, error: { code, message } };
@@ -66,11 +70,13 @@ export async function createFolderWorkspace(
     owner,
     team,
     registerWorkspace,
+    assertWorkspace,
   }: {
     human: HumanContext;
     owner: boolean;
     team: TeamService | undefined;
     registerWorkspace: RegisterFolderWorkspace | undefined;
+    assertWorkspace?: ((path: string, human: HumanContext) => boolean) | undefined;
   },
 ): Promise<BridgeResult<CreatedFolderWorkspace>> {
   if (human.caller === 'bot' || (!owner && !team?.roles.permissions(human).includes(permission))) {
@@ -112,25 +118,35 @@ export async function createFolderWorkspace(
   let created: Stats;
   try {
     const canonical = owner ? realpathSync.native(parent) : canonicalPath(parent);
-    if (!owner) team?.spaces.assertFolderCreationParent(human, canonical);
     if (!statSync(canonical).isDirectory())
       return refused('folder-create/not-directory', 'The parent path is not a folder.');
     path = join(canonical, name);
+    if (!owner) team?.spaces.assertFolderCreationParent(human, canonical);
+    if (lstatSync(path, { throwIfNoEntry: false }) !== undefined)
+      return refused('folder-create/already-exists', 'That name is already in use.');
+    assertWorkspace?.(path, human);
     mkdirSync(path);
     created = lstatSync(path);
   } catch (error) {
     if (error instanceof WorkspaceGrantError)
-      return refused('folder-create/outside-grant', 'Choose a folder you have access to.');
+      return error.code.startsWith('private-folder-')
+        ? refused(error.code, error.message)
+        : refused('folder-create/outside-grant', 'Choose a folder you have access to.');
     return filesystemRefusal(error);
   }
 
   try {
-    const workspace = await registerWorkspace(path);
+    const overridesPrivateFolder = assertWorkspace?.(path, human);
+    const workspace = await registerWorkspace(path, human);
     if (relative(workspace.path, path) !== '')
       throw new Error('The registered Workspace resolved to a different directory.');
-    return { ok: true, value: workspace };
-  } catch {
+    return {
+      ok: true,
+      value: { ...workspace, ...(overridesPrivateFolder ? { overridesPrivateFolder: true } : {}) },
+    };
+  } catch (error) {
     removeEmptyCreatedFolder(path, created);
+    if (error instanceof WorkspaceGrantError) return refused(error.code, error.message);
     return refused('folder-create/registration-failed', 'The Host could not register the folder.');
   }
 }

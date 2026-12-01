@@ -7,15 +7,16 @@ import type { BridgeCall } from './bridge.js';
 import { FieldStack, TextField } from './ds/field.js';
 import { ConfirmDialog, FormDialog } from './ds/form-dialog.js';
 import { Note } from './ds/note.js';
-import { SettingsGroupPart, SettingsRow, SettingsSection } from './ds/settings-row.js';
+import { SettingsRow } from './ds/settings-row.js';
 import { color, space, text } from './ds/tokens.stylex.js';
 import type { BotHarnessKey, BotHarnessTranslate } from './locale.js';
 import { RoleModelsField } from './team-role-models.js';
 import { RolePolicyField } from './role-policy-field.js';
-import { policyConflicts, policyReady, trimmedPolicy } from './team-roles-bridge.js';
+import { loadRoles, policyConflicts, policyReady, trimmedPolicy } from './team-roles-bridge.js';
 import type { PolicyItem } from './team-roles-bridge.js';
 import { useMountedResource } from './mounted-resource.js';
-import type { TeamMember } from './team-bridge.js';
+import { STALE_HOST_ROLE } from '@botharness/host-client/team-roles';
+import { teamRefusal, type TeamMember } from './team-bridge.js';
 import {
   createRole,
   deleteRole,
@@ -38,6 +39,7 @@ import { PrivateContentEntry } from './team-audit.js';
 import { PRIVATE_VIEW } from './team-audit-bridge.js';
 import { teamErrorText } from './team-settings.js';
 
+const INTERNAL_EFFECTS = ['allow', 'deny'] as const;
 const styles = stylex.create({
   group: {
     display: 'flex',
@@ -102,88 +104,7 @@ export function roleLabel(t: BotHarnessTranslate, role: TeamRole): string {
   return role.name;
 }
 
-export function RolesSection({
-  call,
-  t,
-  roles,
-  catalog,
-  canEdit,
-  viewer,
-  onChanged,
-}: {
-  call: BridgeCall;
-  t: BotHarnessTranslate;
-  roles: readonly TeamRole[];
-  catalog: readonly PermissionEntry[];
-  canEdit: boolean;
-  viewer: GrantingViewer;
-  onChanged(): void;
-}): ReactElement {
-  const [editing, setEditing] = useState<TeamRole | 'new'>();
-  return (
-    <SettingsSection
-      title={t('team.roles.title')}
-      data={{ 'data-team-row': 'roles' }}
-      action={
-        canEdit ? (
-          <Button variant="ghost" size="sm" onClick={() => setEditing('new')}>
-            {t('team.roles.new')}
-          </Button>
-        ) : undefined
-      }
-    >
-      <SettingsGroupPart role="list" label={t('team.roles.title')}>
-        {roles.map((role) => (
-          <SettingsGroupPart
-            role="listitem"
-            key={role.roleId}
-            data={{ 'data-team-role': role.roleId }}
-          >
-            <SettingsRow
-              title={roleLabel(t, role)}
-              description={t(
-                role.memberCount === 1 ? 'team.roles.summaryOne' : 'team.roles.summary',
-                {
-                  people: String(role.memberCount),
-                  permissions: String(role.permissions.length),
-                },
-              )}
-              control={
-                canEdit && canGrantAll(viewer, role.permissions) ? (
-                  <Button
-                    variant="outline"
-                    aria-label={t('team.roles.editNamed', {
-                      name: roleLabel(t, role),
-                    })}
-                    onClick={() => setEditing(role)}
-                  >
-                    {t('team.roles.edit')}
-                  </Button>
-                ) : undefined
-              }
-            />
-          </SettingsGroupPart>
-        ))}
-      </SettingsGroupPart>
-      {editing === undefined ? null : (
-        <RoleDialog
-          call={call}
-          t={t}
-          role={editing === 'new' ? undefined : editing}
-          catalog={catalog}
-          viewer={viewer}
-          onCancel={() => setEditing(undefined)}
-          onSaved={() => {
-            setEditing(undefined);
-            onChanged();
-          }}
-        />
-      )}
-    </SettingsSection>
-  );
-}
-
-function RoleDialog({
+export function RoleDialog({
   call,
   t,
   role,
@@ -191,6 +112,7 @@ function RoleDialog({
   viewer,
   onCancel,
   onSaved,
+  onReloaded,
 }: {
   call: BridgeCall;
   t: BotHarnessTranslate;
@@ -199,7 +121,10 @@ function RoleDialog({
   viewer: GrantingViewer;
   onCancel(): void;
   onSaved(): void;
+  onReloaded(): void;
 }): ReactElement {
+  const [base, setBase] = useState(role);
+  const [conflict, setConflict] = useState<'stale' | 'reloaded'>();
   const [name, setName] = useState(role?.name ?? '');
   const [chosen, setChosen] = useState<ReadonlySet<string>>(new Set(role?.permissions ?? []));
   const [models, setModels] = useState<RoleModels>(role?.models ?? { kind: 'all' });
@@ -212,13 +137,61 @@ function RoleDialog({
   const run = (work: () => Promise<unknown>): void => {
     setBusy(true);
     setError(undefined);
+    setConflict(undefined);
     work()
       .then(onSaved)
       .catch((failure: unknown) => {
-        setError(teamErrorText(t, failure));
+        if (teamRefusal(failure) === STALE_HOST_ROLE) setConflict('stale');
+        else setError(teamErrorText(t, failure));
         setBusy(false);
       });
   };
+  const reload = (): void => {
+    if (base === undefined) return;
+    setBusy(true);
+    loadRoles(call)
+      .then((latest) => {
+        const fresh = latest.find((item) => item.roleId === base.roleId);
+        if (fresh !== undefined) {
+          setBase(fresh);
+          setName(fresh.name);
+          setChosen(new Set(fresh.permissions));
+          setModels(fresh.models);
+          setPolicy([...fresh.policy]);
+        }
+        setConflict('reloaded');
+        onReloaded();
+      })
+      .catch((failure: unknown) => setError(teamErrorText(t, failure)))
+      .finally(() => setBusy(false));
+  };
+  const revealConflict = useMountedResource<HTMLSpanElement>(
+    (node) => {
+      node.scrollIntoView?.({ block: 'nearest' });
+      return undefined;
+    },
+    [conflict],
+  );
+  const conflictNote =
+    conflict === undefined ? undefined : (
+      <Note tone={conflict === 'stale' ? 'warning' : 'muted'}>
+        <span ref={revealConflict} data-team-role-conflict={conflict}>
+          {t(conflict === 'stale' ? 'team.error.staleRole' : 'team.roles.reloaded')}
+        </span>
+        {conflict === 'stale' ? (
+          <Button
+            type="button"
+            size="sm"
+            variant="outline"
+            disabled={busy}
+            data-team-role-reload=""
+            onClick={reload}
+          >
+            {t('team.roles.reload')}
+          </Button>
+        ) : null}
+      </Note>
+    );
   const toggle = (id: string, on: boolean): void => {
     const next = new Set(chosen);
     if (on) next.add(id);
@@ -252,7 +225,7 @@ function RoleDialog({
       submitLabel={t('team.save')}
       submitDisabled={!ready}
       busy={busy}
-      error={error === undefined ? undefined : <Note tone="danger">{error}</Note>}
+      error={error === undefined ? conflictNote : <Note tone="danger">{error}</Note>}
       secondary={
         role !== undefined && builtin === null ? (
           <Button variant="outline" disabled={busy} onClick={() => setConfirmDelete(true)}>
@@ -272,6 +245,7 @@ function RoleDialog({
               })
             : updateRole(call, {
                 roleId: role.roleId,
+                expectedRevision: (base ?? role).revision,
                 ...(builtin === null ? { name: name.trim() } : {}),
                 permissions: [...chosen],
                 models,
@@ -302,7 +276,9 @@ function RoleDialog({
                 {entries.map((entry) => {
                   const locked =
                     (builtin === 'admin' &&
-                      (entry.id === 'privateContent.view' || entry.id === 'modelSources.manage')) ||
+                      (entry.id === 'privateContent.view' ||
+                        entry.id === 'modelSources.manage' ||
+                        entry.id === 'bots.manageGrants')) ||
                     !canGrant(viewer, entry.id);
                   const hint = permissionHint(t, entry.id);
                   return (
@@ -330,7 +306,13 @@ function RoleDialog({
           apiLocked={builtin === 'admin'}
           onChange={setModels}
         />
-        <RolePolicyField t={t} value={policy} disabled={busy} onChange={setPolicy} />
+        <RolePolicyField
+          t={t}
+          value={policy}
+          effects={INTERNAL_EFFECTS}
+          disabled={busy}
+          onChange={setPolicy}
+        />
       </FieldStack>
     </FormDialog>
   );

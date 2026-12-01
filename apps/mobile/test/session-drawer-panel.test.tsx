@@ -4,6 +4,7 @@ import { createRoot, type Root } from 'react-dom/client';
 import type { HostClient } from '@botharness/host-client/client';
 import { afterEach, expect, it, vi } from 'vitest';
 
+vi.mock('../src/ui/primitives/resource-image', () => ({ ResourceImage: () => null }));
 vi.mock('react-native', () => import('./react-native-shim'));
 vi.mock('react-native-svg', () => ({ default: () => null, Path: () => null, Circle: () => null }));
 vi.mock('react-native-safe-area-context', () => ({
@@ -26,7 +27,16 @@ vi.mock('react-native-keyboard-controller', () => ({
     </div>
   ),
 }));
+const navigation = vi.hoisted(() => ({ push: vi.fn() }));
+const menus = vi.hoisted(() => ({
+  shown: [] as { title: string; actions: { text: string; onPress(): void }[] }[],
+}));
+vi.mock('../src/ui/primitives/app-dialog', () => ({
+  showActionMenu: (title: string, actions: { text: string; onPress(): void }[]) =>
+    menus.shown.push({ title, actions }),
+}));
 vi.mock('expo-router', () => ({
+  router: navigation,
   useFocusEffect: (work: () => void | (() => void)) => useLayoutEffect(work, [work]),
 }));
 vi.mock('react-native-reanimated', () => import('./reanimated-shim'));
@@ -49,15 +59,21 @@ vi.mock('../src/ui/chat/model-brand-icon', () => ({ ModelBrandIcon: () => null }
 vi.mock('../src/ui/chat/row-status-glyph', () => ({
   RowStatusGlyph: ({ status }: { status: string }) => <span data-status={status} />,
 }));
-vi.mock('../src/ui/shell/host-tile', () => ({ HostGlyph: () => <span data-host-glyph="" /> }));
+vi.mock('../src/ui/shell/host-tile', () => ({
+  HostGlyph: ({ color }: { color: string }) => <span data-host-glyph={color} />,
+}));
 vi.mock('../src/host/native-host-look', () => ({
-  useHostLook: () => ({ icon: { kind: 'symbol', id: 'desktop' } }),
+  useHostLook: (hostId: string) =>
+    hostId === 'laptop'
+      ? { icon: { kind: 'symbol', id: 'laptop' }, color: 'green' }
+      : { icon: { kind: 'symbol', id: 'desktop' } },
 }));
 vi.mock('../src/ui/primitives/drawer-material', () => ({
   DrawerMaterial: () => null,
-  useLiquidGlass: () => false,
 }));
+vi.mock('../src/ui/surface/liquid-glass', () => ({ useLiquidGlass: () => false }));
 
+import { Dimensions, Platform } from 'react-native';
 import { SessionDrawerPanel } from '../src/features/sessions/session-drawer-panel';
 import { interfacePreferences } from '../src/ui/interface-preferences';
 import { sessionQueries } from '../src/features/sessions/session-list-query';
@@ -87,6 +103,7 @@ async function render(
     canCreate?: boolean;
     second?: boolean;
     variant?: 'drawer' | 'page';
+    worktree?: boolean;
   } = {},
 ) {
   const call = vi.fn(
@@ -98,7 +115,18 @@ async function render(
         {
           sessionId: 'fresh',
           title: 'Fresh work',
-          folderName: 'botharness',
+          ...(props.worktree
+            ? {
+                folderName: 'botharness-wt-login',
+                cwd: '/work/botharness-wt-login',
+                project: {
+                  key: 'remote:github.com/acme/botharness',
+                  name: 'BotHarness',
+                  root: '/work/botharness',
+                  worktree: 'botharness-wt-login',
+                },
+              }
+            : { folderName: 'botharness', cwd: '/work/botharness' }),
           model: { provider: 'opencode-go', model: 'deepseek-v4.1-flash' },
           source: { kind: 'native' },
           running: true,
@@ -262,6 +290,50 @@ it('floats the header and footer over the list when the native edge bars exist',
   }
 });
 
+it('gives Android the search and New Session footer without the native edge bars', async () => {
+  const os = Platform.OS;
+  Platform.OS = 'android';
+  try {
+    const onNew = vi.fn();
+    const { view } = await render({ onNew });
+    const footer = view.querySelector('[data-testid="session-drawer-footer"]')!;
+    expect(footer.querySelector('[data-testid="session-drawer-search-field"]')).toBeNull();
+    const create = footer.querySelector<HTMLElement>('[data-testid="session-drawer-new"]')!;
+    expect(create.textContent).toBe('New Session');
+    await act(async () => create.click());
+    expect(onNew).toHaveBeenCalledOnce();
+    await act(async () =>
+      footer.querySelector<HTMLElement>('[data-testid="session-drawer-search"]')!.click(),
+    );
+    expect(view.querySelector('[data-testid="session-drawer-search-field"]')).not.toBeNull();
+    expect(view.querySelector('[data-testid="session-drawer-new"]')).toBeNull();
+  } finally {
+    Platform.OS = os;
+  }
+});
+
+it('opens the environment sheet from the environment chip', async () => {
+  const { view } = await render();
+  const chip = view.querySelector<HTMLElement>('[data-testid="session-drawer-environment"]')!;
+  expect(chip.getAttribute('role')).toBe('button');
+  await act(async () => chip.click());
+  expect(navigation.push).toHaveBeenCalledWith('/environment');
+});
+
+it('keeps the environment chip one line tall and shows only its icon at accessibility sizes', async () => {
+  const size = vi
+    .spyOn(Dimensions, 'get')
+    .mockReturnValue({ width: 390, height: 844, scale: 3, fontScale: 3 });
+  try {
+    const { view } = await render();
+    const chip = view.querySelector<HTMLElement>('[data-testid="session-drawer-environment"]')!;
+    expect(chip.textContent).toBe('');
+    expect(chip.getAttribute('aria-label')).toBe('Studio');
+  } finally {
+    size.mockRestore();
+  }
+});
+
 it('hides New Session from a member', async () => {
   const { view } = await render({ canCreate: false });
   expect(view.querySelector('[data-testid="session-drawer-new"]')).toBeNull();
@@ -290,6 +362,21 @@ it('merges every Computer’s Sessions under All with the three-column rows', as
   expect(status('remote')).toBe('done');
   expect(view.querySelector('[data-testid="session-model-fresh"]')).not.toBeNull();
   expect(view.querySelector('[data-testid="session-model-old"]')).toBeNull();
+});
+
+it('colours the leading tile by folder and the Host icon by environment', async () => {
+  const { view } = await render({ second: true });
+  const fill = (id: string) =>
+    JSON.parse(
+      view.querySelector(`[data-testid="session-monogram-${id}"]`)!.getAttribute('data-style')!,
+    ).backgroundColor;
+  expect(fill('fresh')).not.toBe(fill('old'));
+  const ink = (id: string) =>
+    view
+      .querySelector(`[data-testid="session-host-mark-${id}"] [data-host-glyph]`)!
+      .getAttribute('data-host-glyph');
+  expect(ink('fresh')).toBe(ink('old'));
+  expect(ink('remote')).not.toBe(ink('fresh'));
 });
 
 it('puts the status beside the name and the model icon beside the place line', async () => {
@@ -341,6 +428,49 @@ it('hides ✎ from a member on the Stacked-style Session list', async () => {
   expect(view.querySelector('[data-testid="session-list-new"]')).toBeNull();
 });
 
+it('takes the Host’s needs-you rule for list status and falls back for an older Host', async () => {
+  const { sessionRowStatus } = await import('../src/features/sessions/session-drawer-row');
+  const { readHostSessionList } = await import('@botharness/host-client/host-sessions');
+  const read = await readHostSessionList(
+    client(
+      vi.fn(async () => ({
+        queryVersion: 1,
+        sources: [{ kind: 'native' }],
+        sessions: [
+          {
+            sessionId: 'failed',
+            source: { kind: 'native' },
+            running: false,
+            status: 'needs-you',
+            attention: 'failed',
+            updatedAt: now,
+          },
+          {
+            sessionId: 'odd',
+            source: { kind: 'native' },
+            running: true,
+            status: 'later',
+            attention: 'maybe',
+            updatedAt: now,
+          },
+        ],
+      })),
+    ),
+    {},
+  );
+  const [failed, odd] = read.sessions;
+  expect(failed).toMatchObject({ status: 'needs-you', attention: 'failed' });
+  expect(odd).not.toHaveProperty('status');
+  expect(odd).not.toHaveProperty('attention');
+  expect(sessionRowStatus(failed!)).toBe('needs-you');
+  expect(sessionRowStatus(odd!)).toBe('working');
+  expect(sessionRowStatus({ running: true, status: 'idle' })).toBe('done');
+  expect(sessionRowStatus({ running: false, status: 'running' })).toBe('working');
+  expect(sessionRowStatus({ running: false, attention: 'question' })).toBe('needs-you');
+  expect(sessionRowStatus({ running: false, waiting: true })).toBe('needs-you');
+  expect(sessionRowStatus({ running: false })).toBe('done');
+});
+
 it('shows the cached Sessions at once when the drawer opens again, and refreshes them in the background', async () => {
   const { view, call } = await render();
   expect(view.textContent).toContain('Fresh work');
@@ -390,4 +520,47 @@ it('shows the cached Sessions at once when the drawer opens again, and refreshes
   await settle();
   expect(again.textContent).toContain('Newer work');
   expect(again.textContent).not.toContain('Old research');
+});
+
+it('opens 文件夹外观 from a long press on a Session whose folder the Owner can see', async () => {
+  menus.shown.length = 0;
+  const { view } = await render({ second: true });
+  const fresh = view.querySelector<HTMLElement>('[data-testid="host-session-fresh"]')!;
+  await act(async () => fresh.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true })));
+  expect(menus.shown.map((menu) => menu.title)).toEqual(['botharness']);
+  await act(async () => menus.shown[0]!.actions[0]!.onPress());
+  expect(navigation.push).toHaveBeenCalledWith({
+    pathname: '/folder-look',
+    params: {
+      hostId: 'studio',
+      path: '/work/botharness',
+      folderName: 'botharness',
+      autoColor: expect.any(String),
+    },
+  });
+  const remote = view.querySelector<HTMLElement>('[data-testid="host-session-remote"]')!;
+  await act(async () => remote.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true })));
+  expect(menus.shown).toHaveLength(1);
+});
+
+it('names a worktree Session by its repository and edits the main checkout’s look', async () => {
+  menus.shown.length = 0;
+  const { view } = await render({ worktree: true });
+  expect(view.querySelector('[data-testid="session-place-fresh"]')?.textContent).toBe(
+    'BotHarness · botharness-wt-login',
+  );
+  expect(view.querySelector('[data-testid="session-monogram-fresh"]')?.textContent).toBe('BH');
+  const fresh = view.querySelector<HTMLElement>('[data-testid="host-session-fresh"]')!;
+  await act(async () => fresh.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true })));
+  expect(menus.shown.map((menu) => menu.title)).toEqual(['BotHarness']);
+  await act(async () => menus.shown[0]!.actions[0]!.onPress());
+  expect(navigation.push).toHaveBeenCalledWith({
+    pathname: '/folder-look',
+    params: {
+      hostId: 'studio',
+      path: '/work/botharness',
+      folderName: 'BotHarness',
+      autoColor: expect.any(String),
+    },
+  });
 });

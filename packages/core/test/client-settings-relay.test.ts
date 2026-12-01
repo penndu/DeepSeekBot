@@ -1,8 +1,8 @@
 import { expect, it, vi } from 'vitest';
-import { createAppearanceControl } from '../src/appearance/control.js';
-import { CLIENT_SETTINGS_COMMANDS, runClientSettings } from '../src/bots/cli-client-settings.js';
-import { CliLiveError } from '../src/bots/cli-live-error.js';
-import { CLI_EFFECTS } from '../src/bots/cli-effects.js';
+import { createTestAppearanceControl } from './fixtures/appearance-control.js';
+import { CLIENT_SETTINGS_COMMANDS, runClientSettings } from '../src/cli/cli-client-settings.js';
+import { CliLiveError } from '../src/cli/cli-live-error.js';
+import { CLI_EFFECTS, cliEffects } from '../src/kernel/cli-effects.js';
 
 const request = (body: unknown) =>
   new Request('http://localhost/api/botharness/appearance-control', {
@@ -11,12 +11,13 @@ const request = (body: unknown) =>
   });
 
 it('delivers a revision-bound settings write only to the selected Client and keeps the conflict owner', async () => {
-  const host = createAppearanceControl();
-  const a = await (await host.fetch(request({ action: 'register', platform: 'web' }))).json();
-  const b = await (await host.fetch(request({ action: 'register', platform: 'desktop' }))).json();
-  const ap = host.fetch(request({ action: 'poll', ...a }));
-  const bp = host.fetch(request({ action: 'poll', ...b }));
-  await Promise.resolve();
+  const host = createTestAppearanceControl();
+  const a = await (
+    await host.fetch(request({ action: 'register', hold: false, platform: 'web' }))
+  ).json();
+  const b = await (
+    await host.fetch(request({ action: 'register', hold: false, platform: 'desktop' }))
+  ).json();
   const settings = {
     domain: 'shortcuts',
     patch: { action: 'help', reset: true },
@@ -30,7 +31,7 @@ it('delivers a revision-bound settings write only to the selected Client and kee
       expectedRevision: 'r1',
     }),
   );
-  const { command } = await (await ap).json();
+  const { command } = await (await host.fetch(request({ action: 'poll', ...a }))).json();
   expect(command).toMatchObject({ settings, expectedRevision: 'r1' });
   await host.fetch(
     request({
@@ -53,13 +54,17 @@ it('delivers a revision-bound settings write only to the selected Client and kee
       message: 'shortcut-conflict: settings',
     },
   });
+  expect(await (await host.fetch(request({ action: 'poll', ...b }))).json()).toEqual({
+    command: null,
+  });
   host.dispose();
-  expect(await (await bp).json()).toEqual({ command: null });
 });
 
 it('refuses settings writes without a revision and settings requests without a live deadline', async () => {
-  const host = createAppearanceControl();
-  const a = await (await host.fetch(request({ action: 'register', platform: 'web' }))).json();
+  const host = createTestAppearanceControl();
+  const a = await (
+    await host.fetch(request({ action: 'register', hold: false, platform: 'web' }))
+  ).json();
   const base = { action: 'request', clientId: a.clientId };
   const missingRevision = await host.fetch(
     request({
@@ -212,4 +217,47 @@ it('tells a caller the patch shape before any write is attempted', () => {
   expect(described['client-layout-set']).toContain('"direction":"left|right|above|below"');
   expect(described['client-layout-set']).toContain('"move":{"panel","target","direction"}');
   expect(described['client-layout-set']).toContain('{"gap":0-16}');
+});
+
+it.each([
+  ['client-companions-get', 'none', true],
+  ['client-companions-set', 'irreversible', false],
+  ['client-dm-actions-get', 'none', true],
+  ['client-dm-actions-set', 'reversible', false],
+  ['client-layout-reset', 'irreversible', false],
+] as const)('declares the effects and broker read status of %s', (command, changes, brokerRead) => {
+  expect(CLI_EFFECTS[command].brokerRead).toBe(brokerRead);
+  expect(cliEffects([command])).toMatchObject({
+    changes,
+    reach: 'local',
+    ...(brokerRead ? {} : { authority: 'management' }),
+  });
+});
+
+it('requires explicit layout confirmation and sends only the reviewed reset to the selected Client', async () => {
+  const http = vi.fn(async () => ({ bytes: new TextEncoder().encode('{"revision":"new"}') }));
+  const connect = async () => ({ http });
+  const target = { 'client-id': 'c1', 'expected-revision': 'old' };
+  const expiresAt = Date.now() + 5000;
+  await expect(
+    runClientSettings('client-layout-reset', [], target, {}, connect, expiresAt),
+  ).rejects.toMatchObject({ code: 'usage' });
+  expect(http).not.toHaveBeenCalled();
+  await expect(
+    runClientSettings(
+      'client-layout-reset',
+      [],
+      { ...target, confirm: true },
+      {},
+      connect,
+      expiresAt,
+    ),
+  ).resolves.toEqual({ revision: 'new' });
+  expect(http).toHaveBeenCalledWith('/api/botharness/appearance-control', {
+    action: 'request',
+    clientId: 'c1',
+    expiresAt,
+    settings: { domain: 'layout-reset', patch: {} },
+    expectedRevision: 'old',
+  });
 });

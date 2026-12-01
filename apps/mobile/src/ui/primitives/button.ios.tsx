@@ -27,13 +27,15 @@ import {
 } from '@expo/ui/swift-ui/modifiers';
 import { controlCase } from '../platform-copy';
 import { accessibilityTextSize, capsuleBorderShape } from '../design/large-text-fallback';
+import { hostTheme } from '../design/material-tokens';
 import { useDesignTheme } from '../design/theme';
 import { space } from '../design/tokens';
 import { useStrings } from '../strings';
-import { useLiquidGlass } from './drawer-material';
 import type { Button as SharedButton, ButtonSymbol } from './button';
 
 import { Button as PressableButton } from './pressable-button';
+import { useLiquidGlass } from '../surface/liquid-glass';
+import { glassButton } from '../surface/glass-modifiers.ios';
 
 export type { ButtonTone } from '../design/controls';
 
@@ -53,15 +55,6 @@ export const ACTION_SF_SYMBOL = {
   info: 'info.circle',
   photo: 'photo',
 } as const satisfies Record<ButtonSymbol, string>;
-
-function nativeStyle(
-  props: Pick<ComponentProps<typeof SharedButton>, 'tone' | 'variant'>,
-  glass: boolean,
-) {
-  if (props.variant !== 'filled') return 'borderless';
-  if (props.tone === 'primary') return glass ? 'glassProminent' : 'borderedProminent';
-  return glass ? 'glass' : 'bordered';
-}
 
 export function Button(props: ComponentProps<typeof SharedButton>) {
   return props.variant === 'card-solid' ? (
@@ -87,15 +80,13 @@ function SwiftUIButton({
   const glass = useLiquidGlass() && !accessibilityTextSize(theme.fontScale);
   const border = capsuleBorderShape(theme.fontScale);
   const [height, setHeight] = useState<number>();
-  const style = nativeStyle({ tone, variant }, glass);
-  const bezel = style !== 'borderless';
+  const bezel = variant === 'filled';
   const Stack = theme.largeText ? VStack : HStack;
   return (
     <Host
       matchContents={{ vertical: true }}
       ignoreSafeArea="all"
-      colorScheme={theme.scheme}
-      seedColor={theme.color.accent}
+      {...hostTheme(theme)}
       style={{ alignSelf: 'stretch', flexGrow: 1, maxHeight: height }}
       onLayoutContent={(event) => setHeight(event.nativeEvent.height)}
     >
@@ -104,7 +95,9 @@ function SwiftUIButton({
         role={tone === 'danger' ? 'destructive' : 'default'}
         onPress={onPress}
         modifiers={[
-          buttonStyle(style),
+          bezel
+            ? glassButton(glass, tone === 'primary' ? 'prominent' : 'regular')
+            : buttonStyle('borderless'),
           ...(bezel
             ? [
                 border.shape === 'capsule'

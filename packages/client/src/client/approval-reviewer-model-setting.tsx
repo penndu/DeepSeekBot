@@ -84,7 +84,10 @@ export function ApprovalReviewerModelSetting({
         data={{ 'data-approval-reviewer-model': '' }}
         title={t('autoApproval.reviewerModel.title')}
         icon={<Icon name="shield-check" />}
-        description={t('autoApproval.reviewerModel.description')}
+        info={{
+          label: t('autoApproval.reviewerModel.title'),
+          text: t('autoApproval.reviewerModel.description'),
+        }}
         control={
           <ModelTrigger
             label={t('autoApproval.reviewerModel.title')}

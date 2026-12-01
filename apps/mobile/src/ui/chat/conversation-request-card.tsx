@@ -9,14 +9,18 @@ import type { Inbox } from '@botharness/host-client/inbox';
 import {
   answerQuestion,
   decideApproval,
+  decideConnectorRequest,
   handledHere,
   grantRequestPort,
   loadApproval,
   loadQuestion,
   type RequestRef,
 } from '@botharness/host-client/requests';
+import { useCreateFolder } from '../../host/member-permissions';
 import { ApprovalCard } from './approval-card';
+import { approvalPresetPort } from './approval-preset-port';
 import { GrantRequestCard } from './grant-request-card';
+import { requestAsker } from './request-bot-avatar';
 import { PrivateInputCard } from './private-input-card';
 import { TakeoverCard } from './takeover-card';
 import { type BubbleGroup } from './bubble-shape';
@@ -62,8 +66,16 @@ export const RequestCard = memo(function RequestCard({
   const approval = useMemo(
     () => ({
       load: () => loadApproval(client, ref),
-      decide: async (outcome: Parameters<typeof decideApproval>[2]) => {
-        const result = await decideApproval(client, ref, outcome);
+      decide: async (
+        outcome: Parameters<typeof decideApproval>[2],
+        rule?: Parameters<typeof decideApproval>[4],
+      ) => {
+        const result = await decideApproval(client, ref, outcome, 'app', rule);
+        void inbox?.refresh();
+        return result;
+      },
+      decideConnector: async (choice: Parameters<typeof decideConnectorRequest>[2]) => {
+        const result = await decideConnectorRequest(client, ref, choice);
         void inbox?.refresh();
         return result;
       },
@@ -81,11 +93,14 @@ export const RequestCard = memo(function RequestCard({
     }),
     [client, inbox, ref],
   );
+  const createFolder = useCreateFolder(client);
+  const preset = useMemo(() => approvalPresetPort(client, botSlug, true), [client, botSlug]);
   const grant = useMemo(
-    () => grantRequestPort(client, ref, () => void inbox?.refresh()),
-    [client, inbox, ref],
+    () => ({ ...grantRequestPort(client, ref, () => void inbox?.refresh()), createFolder }),
+    [client, inbox, ref, createFolder],
   );
 
+  const asker = useMemo(() => requestAsker(client, botSlug, botName), [client, botName, botSlug]);
   const subject = card.subject === undefined ? {} : { subject: card.subject };
   if (card.kind === 'takeover' && card.takeover !== undefined)
     return (
@@ -125,6 +140,7 @@ export const RequestCard = memo(function RequestCard({
     return (
       <ApprovalCard
         port={approval}
+        asker={asker}
         contentCleared={message.source?.message.contentPurge !== undefined}
         {...(card.approvalContent === undefined ? {} : { content: card.approvalContent })}
         {...subject}
@@ -133,6 +149,7 @@ export const RequestCard = memo(function RequestCard({
         decidedHere={handledHere(ref)}
         focused={focused}
         group={group}
+        preset={preset}
       />
     );
   return (

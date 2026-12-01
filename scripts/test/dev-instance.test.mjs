@@ -26,6 +26,12 @@ import { assertDshVersion } from '../dsh-compatibility.mjs';
 import { qualifiedImProvider } from '../dev-im-provider.mjs';
 
 describe('development CLI admission', () => {
+  it('pins connector QA to registered loopback ports', () => {
+    expect(parseArgs([]).port).toBe(3080);
+    expect(parseArgs(['--connectors'])).toMatchObject({ connectors: true, port: 4310 });
+    expect(parseArgs(['--port', '4314', '--connectors']).port).toBe(4314);
+    expect(() => parseArgs(['--connectors', '--port', '4315'])).toThrow('4310–4314');
+  });
   it('can leave machine-local AX model configuration out of a fixture profile', () => {
     expect(parseArgs([]).noAxModel).toBe(false);
     expect(parseArgs(['--no-ax-model']).noAxModel).toBe(true);

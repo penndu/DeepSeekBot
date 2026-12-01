@@ -1,5 +1,5 @@
 import { skillOwnerKey } from '../skills/entries.js';
-import { TeamError } from '../team/error.js';
+import { TeamError } from '../team-policy/error.js';
 import { acceptedQuestionAnswer } from './accepted-question-answer.js';
 import { OWNER_HUMAN_CONTEXT, type HumanContext } from '../humans/context.js';
 import { allBotPreview, assertAllBotPreview, type AllBotPreview } from './all-bot-mention.js';
@@ -7,18 +7,15 @@ import { GenuiError } from './genui.js';
 import { assertGenuiMessage } from './genui-message.js';
 import { assertQuoteTargets, quoteIds, sameQuoteIntent } from './quotes.js';
 import { assertGrantRequestReply, grantRequester } from './grant-request.js';
-import {
-  assertAssignmentHumanReply,
-  AssignmentReplyTargetError,
-} from '../runtime/assignment-human-context.js';
+import { assertAssignmentHumanReply, AssignmentReplyTargetError } from './assignment-reply.js';
 import { randomUUID } from 'node:crypto';
 import type { DatabaseSync } from 'node:sqlite';
 import { OperationalDatabaseError, type OperationalDatabaseModulePort } from '../database/owner.js';
 import {
   defaultGroupWakePolicy,
   type BotSourceClass,
-  type BotSourcePolicyStore,
-} from '../runtime/source-policy.js';
+  type ChannelSourcePolicy,
+} from './source-policy.js';
 import { attachmentIntent } from '../attachments/ref.js';
 import { isBotDmChannel, type ChannelMessage } from './channel.js';
 import {
@@ -140,7 +137,7 @@ export function createChannelAppender({
   hasChannelAccessSchema: ReturnType<typeof createChannelRecords>['hasChannelAccessSchema'];
   database: OperationalDatabaseModulePort;
   botHopLimit: () => number;
-  sourcePolicy: BotSourcePolicyStore;
+  sourcePolicy: ChannelSourcePolicy;
   insertSourceAdmission: ReturnType<typeof createChannelAdmissions>['insertSourceAdmission'];
   now: () => Date;
   project: ReturnType<typeof createChannelPlacements>['project'];
@@ -193,7 +190,7 @@ export function createChannelAppender({
     }
     if (channel === undefined) return once ? { status: 'missing' as const } : undefined;
     if (message.author.kind === 'bot')
-      humanAccess.current?.requireBotPost?.(message.author.slug, channel);
+      humanAccess.current?.requireBotPost?.(message.author.slug, channel, message);
     const stored = placementsById(id, [message.id]);
     const existing = projectRows(id, stored)[0];
     if (existing !== undefined) {
@@ -528,24 +525,35 @@ export function createChannelAppender({
                         durable.botCausation.hop <= hopLimit
                       ? [{ botSlug: recipient, reason: 'bot-dm' }]
                       : [];
-          const recipients = candidateRecipients.filter((item) => isBotActive(item.botSlug));
-          const immediate = new Set(recipients.map((item) => item.botSlug));
           const ordinaryAllowed =
             (durable.author.kind === 'human' && durable.takeoverResolution === undefined) ||
             (senderSlug !== undefined &&
               durable.botCausation !== undefined &&
               durable.botCausation.hop <= hopLimit);
-          const ordinary =
+          const ordinaryBots =
             channel.type === 'group' && ordinaryAllowed
-              ? channel.members.flatMap((botSlug) => {
-                  if (botSlug === senderSlug || immediate.has(botSlug) || !isBotActive(botSlug))
-                    return [];
-                  const sourceRule = sourcePolicy.resolveIn(db, botSlug, 'group-ordinary');
-                  const policy =
-                    channel.wakePolicies?.[botSlug] ?? defaultGroupWakePolicy(sourceRule);
-                  return [{ botSlug, policy, sourceRule }];
-                })
+              ? channel.members.filter((botSlug) => botSlug !== senderSlug && isBotActive(botSlug))
               : [];
+          const activeRecipients = candidateRecipients.filter(({ botSlug }) =>
+            isBotActive(botSlug),
+          );
+          const denied =
+            channel.type === 'group' && durable.author.kind === 'human'
+              ? humanAccess.current?.botReception?.(
+                  db,
+                  human,
+                  id,
+                  new Set([...ordinaryBots, ...activeRecipients.map(({ botSlug }) => botSlug)]),
+                )
+              : undefined;
+          const recipients = activeRecipients.filter(({ botSlug }) => !denied?.has(botSlug));
+          const immediate = new Set(recipients.map(({ botSlug }) => botSlug));
+          const ordinary = ordinaryBots.flatMap((botSlug) => {
+            if (immediate.has(botSlug) || denied?.has(botSlug)) return [];
+            const sourceRule = sourcePolicy.resolveIn(db, botSlug, 'group-ordinary');
+            const policy = channel.wakePolicies?.[botSlug] ?? defaultGroupWakePolicy(sourceRule);
+            return [{ botSlug, policy, sourceRule }];
+          });
           for (const recipient of recipients)
             insertSourceAdmission(
               db,

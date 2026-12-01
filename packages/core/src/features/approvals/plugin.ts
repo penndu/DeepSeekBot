@@ -1,7 +1,12 @@
+import { installNativeTools } from '../../runtime/native-agent-compat.js';
+import {
+  registerChannelToolApproval,
+  requestRequiredToolApproval,
+} from './tool-approval-routing.js';
 import { toolEffects } from '../../workspaces/tool-effects.js';
 import { installNativeSearchResultGuard } from '../../workspaces/grant-native-tools.js';
 import { questionAnswerReceipts } from '../../channels/question-answer-receipts.js';
-import type { ModelFreeTobCliInvocation } from '../../tob/cli-invocation.js';
+import type { ModelFreeTobCliInvocation } from '../../runtime/tob-cli-invocation.js';
 import { nativeTimedQuestions } from '../../channels/native-timed-questions.js';
 import { credentialStoreDenial } from '../../credentials/store-guard.js';
 import { secretCommandDenial } from '../../credentials/secret-command.js';
@@ -11,9 +16,10 @@ import { join } from 'node:path';
 import type { Context } from '@deepseek-ai/cordis';
 import { type ApprovalService } from '@deepseek-ai/dsh-user-approval';
 import { randomUUID } from 'node:crypto';
-import { createHostModelCatalog } from '../../models/host-models.js';
+import type { ModelCatalog } from '../../models/catalog.js';
 import { openLogDatabase, type LogDatabase } from '../../logs/log-db.js';
 import { attachOperationalModule } from '../../database/owner.js';
+import type { BrowserAccessFacts } from '../../kernel/browser-access.js';
 import { resolveDshHome } from '../../im/config-store.js';
 import {
   deviceToolAuthorization,
@@ -23,23 +29,28 @@ import {
   approvalTemplateInUse,
   sessionHasFullAccess,
 } from '../../workspaces/grant-execution.js';
+import { ChannelToolApproval, type ToolAutoApproval } from '../../workspaces/tool-approval.js';
 import {
-  ChannelToolApproval,
-  registerChannelToolApproval,
-  requestRequiredToolApproval,
-  type ToolAutoApproval,
-} from '../../workspaces/tool-approval.js';
+  connectorRequestStatusFeedback,
+  type ConnectorRequestStatus,
+} from '../../workspaces/connector-request-status.js';
 import {
   changesApprovalPolicy,
   deletesMarketplaceBot,
+  deletesMarketplaceSkill,
   publishesBotMemory,
+  publishesMarketplaceSkill,
   createApprovalTemplateLibrary,
+  type ApprovalTemplateLibrary,
 } from '../../workspaces/approval-templates.js';
 import {
   APPROVAL_REVIEW_SESSION_PREFIX,
   createApprovalReviewRunner,
 } from '../../workspaces/approval-reviewer.js';
-import { createApprovalReviewerSettings } from '../../workspaces/approval-reviewer-settings.js';
+import {
+  createApprovalReviewerSettings,
+  type ApprovalReviewerSettings,
+} from '../../workspaces/approval-reviewer-settings.js';
 import {
   ChannelUserQuestions,
   registerChannelUserQuestions,
@@ -100,10 +111,10 @@ export function mount(
     permissionDenial,
   }: {
     dshHome: string;
-    approvalTemplates: ReturnType<typeof createApprovalTemplateLibrary>;
-    approvalReviewer: ReturnType<typeof createApprovalReviewerSettings>;
+    approvalTemplates: ApprovalTemplateLibrary;
+    approvalReviewer: ApprovalReviewerSettings;
     defaultModel: DshDefaultModelHost;
-    modelCatalog: ReturnType<typeof createHostModelCatalog>['modelCatalog'];
+    modelCatalog: ModelCatalog;
     reviewing: Set<string>;
     privateInputs: () => PrivateInputs | undefined;
     sessions: () => DshSessionStore;
@@ -167,6 +178,7 @@ export function mount(
         return {
           sessionId,
           cwd,
+          installTools: installNativeTools,
           timeoutMs: core.prompts.limits(request.botSlug)['review-timeout-seconds'] * 1000,
           botName: core.registry.get(request.botSlug)?.displayName ?? request.botSlug,
           ...(typeof titles?.rename === 'function'
@@ -231,11 +243,23 @@ export function mount(
     (sessionId) => sessionHasFullAccess(core, sessionId),
     core.team.approvals,
     (query) => core.runtime.hasDirectToolInvocation?.(query) === true,
+    () => core.team.ownerContext(),
   );
   publishToolApproval(toolApproval);
+  ctx.effect(
+    () => core.team.onOwnerTransferred(() => Promise.resolve(toolApproval.cancelInvalid())),
+    'botharness: cancel connector approvals after Owner transfer',
+  );
   messaging.mountApprovals(ctx, core, toolApproval);
   ctx.effect(
-    () => core.companions.attachApprovals(toolApproval),
+    () =>
+      core.companions.attachApprovals({
+        requests: (slug) =>
+          toolApproval
+            .requests(slug)
+            .map((notice) => core.team.approvals.offeredTo(core.team.ownerContext(), notice)),
+        subscribe: (listener) => toolApproval.subscribe(listener),
+      }),
     'botharness: companion approval observation',
   );
   const userQuestions = new ChannelUserQuestions(
@@ -281,8 +305,15 @@ export function mount(
   );
   messaging.mountQuestions(ctx, core, userQuestions);
   const approvedCalls = new Map<symbol, (name: string, args: unknown) => boolean>();
+  const connectorStatusSent = new Map<symbol, ConnectorRequestStatus>();
   const deviceCallReleases = new Map<symbol, () => void>();
-  ctx.effect(() => () => approvedCalls.clear(), 'botharness: one-call approval execution fences');
+  ctx.effect(
+    () => () => {
+      approvedCalls.clear();
+      connectorStatusSent.clear();
+    },
+    'botharness: one-call approval execution fences',
+  );
   ctx.effect(
     () => () => {
       for (const release of deviceCallReleases.values()) release();
@@ -423,6 +454,7 @@ export function mount(
         | {
             ownsTool?(name: string): boolean;
             executionSignal?(sessionId: string): AbortSignal | undefined;
+            approvalAccess?(sessionId: string): BrowserAccessFacts | undefined;
             needsAuthorization?(sessionId: string): boolean;
             authorizationScope?(sessionId?: string): string;
             approvalScope?(sessionId: string): string;
@@ -464,6 +496,7 @@ export function mount(
           undefined,
           {
             authorizationScope: () => browserTools.approvalScope!(agent.session.id),
+            browserAccess: browserTools.approvalAccess?.(agent.session.id),
           },
         );
         if (browserApproval === undefined || untrackBrowser === undefined) {
@@ -534,17 +567,23 @@ export function mount(
         return { kind: 'deny', reason: 'The owned CLI invocation authority is unavailable' };
       if (!requiresHumanToolApproval(execution.name, execution.arguments, templateInUse))
         return next();
-      const eachUse = execution.name === 'secret_cli' || execution.name === 'secret_mcp_connect';
+      const eachUse =
+        execution.name === 'secret_mcp_connect' || execution.name === 'connector_request';
       const approval = ctx.get('approval') as ApprovalService | undefined;
       const owner = core.ownership.resolve(agent.session.id);
+      const connectorRequest =
+        execution.name === 'connector_request' && owner !== undefined
+          ? core.connectors?.requestPreview(owner.botSlug, execution.arguments)
+          : undefined;
       const untrack = toolApproval.track(
         execution,
-        execution.name === 'secret_mcp_connect' ? 'each-use' : 'operation',
+        eachUse ? 'each-use' : 'operation',
         execution.name === 'secret_mcp_connect',
         undefined,
         execution.name === 'bot_create' && owner !== undefined
           ? core.runtime.botCreatePreview?.(owner.botSlug, execution.arguments)
           : undefined,
+        connectorRequest === undefined ? undefined : { connectorRequest },
       );
       if (approval === undefined || untrack === undefined) {
         return {
@@ -553,12 +592,14 @@ export function mount(
         };
       }
       try {
+        const approvalInput = JSON.stringify(execution.arguments) ?? '';
         const outcome = await requestRequiredToolApproval({
           approval,
           channelApproval: toolApproval,
           ownership: core.ownership,
           forceChannel:
             eachUse ||
+            execution.name === 'secret_cli' ||
             toolEffects(execution.name, execution.arguments)?.authority === 'management' ||
             core.runtime.hasDirectToolInvocation?.({
               sessionId: agent.session.id,
@@ -573,27 +614,31 @@ export function mount(
                 ? 'This PersonaBot wants to edit the selected original attachment. All references to this file will show its current contents.'
                 : execution.name === 'bot_create'
                   ? 'This PersonaBot wants to create a new PersonaBot with a new Memory folder. The new Bot gets no grants, accesses or secrets from it.'
-                  : publishesBotMemory(JSON.stringify(execution.arguments) ?? '')
-                    ? 'This PersonaBot wants to upload a Bot to the Bot Marketplace. Its Memory files become public. Check them for secrets and private details first.'
-                    : deletesMarketplaceBot(JSON.stringify(execution.arguments) ?? '')
-                      ? 'This PersonaBot wants to delete one of your Uploaded Bots from the Bot Marketplace. Its files and counts are erased and cannot be restored.'
-                      : changesApprovalPolicy(
-                            JSON.stringify(execution.arguments) ?? '',
-                            templateInUse,
-                          )
-                        ? 'This PersonaBot wants to change persistent permissions or its approval policy. A Human can approve once or save Always allow for this tool in the current scope.'
-                        : 'This PersonaBot wants to run a command-line tool with a secret you entered. The program receives the secret and could reveal it. Check the program and every argument.',
+                  : publishesMarketplaceSkill(approvalInput)
+                    ? 'This PersonaBot wants to publish or replace a Marketplace Skill. The selected Project Skill files will become public. Check them for secrets and private details first.'
+                    : deletesMarketplaceSkill(approvalInput)
+                      ? 'This PersonaBot wants to delete a Marketplace Skill listing. The listing will be removed. Copies already added to Bots or Hosts are kept.'
+                      : publishesBotMemory(approvalInput)
+                        ? 'This PersonaBot wants to upload a Bot to the Bot Marketplace. Its Memory files become public. Check them for secrets and private details first.'
+                        : deletesMarketplaceBot(approvalInput)
+                          ? 'This PersonaBot wants to delete one of your Uploaded Bots from the Bot Marketplace. Its files and counts are erased and cannot be restored.'
+                          : changesApprovalPolicy(approvalInput, templateInUse)
+                            ? 'This PersonaBot wants to change persistent permissions or its approval policy. A Human can approve once or save Always allow for this tool in the current scope.'
+                            : 'This PersonaBot wants to run a command-line tool with a secret you entered. The program receives the secret and could reveal it. Check the program and every argument.',
             signal: execution.signal,
           },
         });
+        const status = toolApproval.connectorStatus(agent.session.id, execution.callId);
         if (outcome !== 'allowed-once') {
           const reviewed = toolApproval.takeReviewRejection(agent.session.id, execution.callId);
           return {
             kind: 'deny',
             reason:
-              reviewed === undefined
-                ? 'Human approval was ' + outcome
-                : reviewerRejectionText(reviewed),
+              status?.kind === 'denied'
+                ? 'Human approval was rejected. ' + connectorRequestStatusFeedback(status)
+                : reviewed === undefined
+                  ? 'Human approval was ' + outcome
+                  : reviewerRejectionText(reviewed),
           };
         }
         if (!toolApproval.validAfterDecision(agent, execution.callId))
@@ -606,6 +651,7 @@ export function mount(
             reason: 'Approval authority changed before execution',
           };
         approvedCalls.set(execution.token, guard);
+        if (status?.kind === 'sent') connectorStatusSent.set(execution.token, status);
         return await next();
       } catch {
         return { kind: 'deny', reason: 'Human approval is unavailable' };
@@ -624,15 +670,20 @@ export function mount(
           ? undefined
           : toolApproval.takeReviewRejection(execution.agent.session.id, execution.callId);
       const decision = await next();
-      if (reason === undefined || decision.kind !== 'accept' || decision.value !== undefined)
+      const statusSent = connectorStatusSent.get(execution.token);
+      connectorStatusSent.delete(execution.token);
+      const text = statusSent
+        ? connectorRequestStatusFeedback(statusSent)
+        : reason === undefined
+          ? undefined
+          : reviewerRejectionText(reason);
+      if (text === undefined || decision.kind !== 'accept' || decision.value !== undefined)
         return decision;
-      const note = {
-        type: 'text' as const,
-        text: reviewerRejectionText(reason),
-      };
+      const note = { type: 'text' as const, text };
       return {
         ...decision,
-        content: result.isError ? [note] : [...(decision.content ?? result.content), note],
+        content:
+          result.isError && !statusSent ? [note] : [...(decision.content ?? result.content), note],
       };
     },
     { global: true },
@@ -711,6 +762,7 @@ export function mount(
       deviceCallReleases.get(execution.token)?.();
       deviceCallReleases.delete(execution.token);
       approvedCalls.delete(execution.token);
+      connectorStatusSent.delete(execution.token);
       if (execution.agent !== undefined)
         core.runtime.settleAssignmentTool?.(execution.agent.session.id, execution.callId);
     },

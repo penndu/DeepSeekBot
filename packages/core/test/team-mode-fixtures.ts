@@ -1,6 +1,6 @@
 import { createDevicePairing } from '../src/devices/pairing.js';
-import { createMemberDevices } from '../src/team/devices.js';
-import { createDeviceGateway } from '../src/devices/gateway.js';
+import { createMemberDevices } from '../src/features/team/devices.js';
+import { createDeviceGateway } from '../src/features/environments/gateway.js';
 import { createEncryptedGateway } from '../src/devices/encrypted-gateway.js';
 import { createChannelDiscovery } from '../src/devices/channel-discovery.js';
 import {
@@ -15,10 +15,12 @@ import type { HostCarrier } from '@botharness/host-protocol/carrier';
 import { createAttachmentStore } from '../src/attachments/store.js';
 import { createServer } from 'node:http';
 import { createChannelLiveHub } from '../src/channels/live.js';
+import { createLive } from '../src/features/channels/plugin.js';
+import { SessionLiveStreams } from '../src/runtime/session-live.js';
 import { createChannelManagement } from '../src/channels/management.js';
-import { createHumanAttentionQuery } from '../src/runtime/human-attention.js';
+import { createHumanAttentionQuery } from '../src/features/activity/human-attention-query.js';
 import { stampConnectRoute } from '../src/devices/route-context.js';
-import { createTeamHttp, TEAM_PATH } from '../src/team/http.js';
+import { createTeamHttp, TEAM_PATH } from '../src/features/team/http.js';
 import { join } from 'node:path';
 import { Context } from '@deepseek-ai/cordis';
 import { Peer } from '@deepseek-ai/dsh-client-connection';
@@ -29,7 +31,7 @@ import { vi, type Mock } from 'vitest';
 import { z } from 'zod';
 import { mountContentPurge } from '../src/purge/owner.js';
 import { TeamService } from '../src/team/service.js';
-import { memberPolicy } from '../src/team/policy.js';
+import { memberPolicy } from '../src/features/team/member-remote-policy.js';
 import { createSqliteChannelStore } from '../src/channels/sqlite-store.js';
 import { createBridgeMethodsForHumans } from '../src/bridge/methods.js';
 import { composerRecoveryIdentity } from '../src/bridge/composer-recovery.js';
@@ -54,6 +56,8 @@ export function teamFixture(
     voice?: boolean;
     liveRosterChanges?: boolean;
     workspaceResource?: boolean;
+    hostLive?: boolean;
+    bridge?: Partial<Parameters<typeof createBridgeMethodsForHumans>[0]>;
   } = {},
 ) {
   const root = createTempRoot('team-mode-');
@@ -62,10 +66,12 @@ export function teamFixture(
   const database = attachOperationalModule(db, 'team');
   const attachments = createAttachmentStore({ rootDir: join(root, 'attachments') });
   let publishRosterChanged = () => {};
+  let publishCommitted: ReturnType<typeof createChannelLiveHub>['publishCommitted'] = () => {};
   const channels = createSqliteChannelStore({
     database,
     rootDir: join(root, 'channels'),
     attachments,
+    ...(options.hostLive ? { onCommitted: (commit) => publishCommitted(commit) } : {}),
     ...(options.liveRosterChanges ? { onRecordChanged: () => publishRosterChanged() } : {}),
   });
   let placements: Array<{ sourceEventId: string; channelId: string; messageId: string }> = [];
@@ -80,16 +86,30 @@ export function teamFixture(
     log: diagnostics,
     now: options.now ?? (() => Date.parse('2026-11-14T00:00:00Z')),
   });
-  const live = createChannelLiveHub(
-    channels,
-    undefined,
-    () => placements,
-    undefined,
-    (human) => team.isOwner(human),
-    undefined,
-    (human, id) => team.channelAccess.canRead(human, id, true),
-    (human, id) => team.channelAccess.canKnow(human, id),
-  );
+  const states = createBotStateTracker();
+  const sessionLive = new SessionLiveStreams();
+  const ownership = createTestOwnership();
+  const live = options.hostLive
+    ? createLive({
+        channels,
+        registry,
+        states,
+        contentPurge: { ...purge, redactions: () => placements },
+        operationalDatabase: db,
+        team,
+        onNativeSessionAttention: () => () => {},
+      })
+    : createChannelLiveHub(
+        channels,
+        undefined,
+        () => placements,
+        undefined,
+        (human) => team.isOwner(human),
+        undefined,
+        (human, id) => team.channelAccess.canRead(human, id, true),
+        (human, id) => team.channelAccess.canKnow(human, id),
+      );
+  publishCommitted = (commit) => live.publishCommitted(commit);
   publishRosterChanged = () => live.publishRosterCommitted();
   team.onAccessChanged(() => live.refreshAccess());
   const ctx = new Context();
@@ -163,8 +183,10 @@ export function teamFixture(
     channels,
     attachments,
     team,
-    states: createBotStateTracker(),
-    ownership: createTestOwnership(),
+    states,
+    ownership,
+    ...(options.hostLive ? { sessionLive } : {}),
+    ...options.bridge,
     roster: createTestRosterStore({ database: db }),
     humanAttention: createHumanAttentionQuery(database),
     composerIdentity: (human = owner) =>
@@ -177,7 +199,6 @@ export function teamFixture(
       database,
       registry,
       channels,
-      isProtectedBot: () => false,
     }),
     createBotId: () => 'ada',
   });
@@ -238,6 +259,9 @@ export function teamFixture(
     invalidate,
     diagnostics,
     registry,
+    states,
+    sessionLive,
+    ownership,
     live,
     setPlacements(value: typeof placements) {
       placements = value;

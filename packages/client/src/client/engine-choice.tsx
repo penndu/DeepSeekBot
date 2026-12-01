@@ -2,7 +2,7 @@ import {
   parseEngineDeviceLoginProgress,
   type EngineDeviceLoginProgress,
 } from '@botharness/host-protocol/engine-device-login';
-import type { SubscriptionModel } from '@botharness/host-client/model-plans';
+import { engineSelection, type SubscriptionModel } from '@botharness/host-client/model-plans';
 import {
   cancelAccountSignIn,
   loadEngineAccounts,
@@ -19,7 +19,7 @@ import {
 } from '@botharness/host-protocol/subscription-engine';
 import { useRef, useState } from 'react';
 
-import { bridgeHost, type BridgeCall } from './bridge.js';
+import { BridgeCallError, bridgeHost, type BridgeCall } from './bridge.js';
 import { observeResource } from './messaging-defaults-live.js';
 import { useMountedResource } from './mounted-resource.js';
 
@@ -75,8 +75,11 @@ async function post(body: Record<string, unknown>): Promise<Record<string, unkno
   });
   const parsed = (await response.json().catch(() => ({}))) as Record<string, unknown>;
   if (response.ok) return parsed;
-  const message = (parsed['error'] as { message?: unknown } | undefined)?.message;
-  throw new Error(typeof message === 'string' ? message : `HTTP ${response.status}`);
+  const error = record(parsed['error']);
+  throw new BridgeCallError(
+    typeof error?.['code'] === 'string' ? error['code'] : 'engine-request-failed',
+    typeof error?.['message'] === 'string' ? error['message'] : `HTTP ${response.status}`,
+  );
 }
 
 function parseEngineModels(value: unknown): EngineModelView[] {
@@ -137,8 +140,7 @@ export function engineLoginActions(
 
 export function bridgeEngineApi(call: BridgeCall): EngineApi {
   const host = bridgeHost(call);
-  const request = (input: Record<string, unknown>) =>
-    host.call('engineSelection', { request: input });
+  const request = (input: Record<string, unknown>) => engineSelection(host, input);
   return {
     async read() {
       return parseEngineAccounts(await request({ action: 'status' }));

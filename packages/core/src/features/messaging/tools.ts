@@ -3,6 +3,7 @@ import { withMentionNames } from '../../messaging/mention-text.js';
 import { sourceReplyCapability } from '../../messaging/source-reply-capability.js';
 import type { MessagingInboundEvent } from '../../messaging/provider.js';
 import type { OrchestratorAgentRun } from '../../runtime/bot-runtime.js';
+import { sourceBlockToken, sourceBlockTokenValid } from '../../workspaces/source-block-token.js';
 
 function withContextMentionNames<
   T extends { text: string; mentions?: MessagingInboundEvent['mentions'] },
@@ -21,7 +22,7 @@ export function registerExternalMessagingTools(
     defineTool({
       name: 'bridge_sender_permissions',
       description:
-        'Read the current permissions of one verified external sender on a channel where the Role policy applies (Feishu, Slack and Discord), anchored by an accessible source_event_id. Returns scoped identity, pairing status, one primary role/behavior, effectivePermissions.capabilities, deniedCapabilities and permissionSources with current revisions, plus deduplicated behaviorPermissions with explicit Allow/Deny, same-item conflicts and all group sources; primary Role constraints remain applicable and any behavior Deny prohibits the described behavior, plus policy revision and query time. Role capabilities describe only that source: applicable Role, group, management pairing and person Allow combine, while any explicit Deny overrides them. Use the effective result for structured management capabilities; never infer authority from a Role Allow alone. Read-only: querying a person does not authorize acting as them or approve pairing. Use the actual requester source for a new permission-sensitive request; historical results are dated and must be refreshed. An unresolved lookup requires deferring the governed operation, except when it is unavailable with reason role-policy-not-supported-for-platform. Ordinary chat need not call this tool. On other channels, including Weixin, this lookup is not available: unavailable with reason role-policy-not-supported-for-platform means this platform has no Role policy, not that the sender identity or binding changed, and never on its own a reason to rebind or to move the conversation elsewhere. Natural-language policies are behavioral guidance, not arbitrary Shell/resource ACLs.',
+        'Read the current permissions of one verified external sender on a channel where the Role policy applies (Feishu, Slack and Discord), anchored by an accessible source_event_id. Returns scoped identity, pairing status, the primary role and all applicable roles when there are multiple, resolved roleRules (Allow/Ask/Deny), effectivePermissions.capabilities, deniedCapabilities and permissionSources with current revisions, plus deduplicated behaviorPermissions with explicit Allow/Deny, same-item conflicts and all group sources; each group Allow remains subject to every applicable Role constraint and any behavior Deny prohibits the described behavior, plus policy revision and query time. Role capabilities describe their source. Only Allows eligible on the current binding combine, and an explicit Deny takes precedence. A Role inherited from another binding grants neither review-pairing nor delegation. Use the effective result for structured management capabilities; never infer authority from a Role Allow alone. Read-only: querying a person does not authorize acting as them or approve pairing. Use the actual requester source for a new permission-sensitive request; historical results are dated and must be refreshed. An unresolved lookup requires deferring the governed operation, except when it is unavailable with reason role-policy-not-supported-for-platform. Ordinary chat need not call this tool. On other channels, including Weixin, this lookup is not available: unavailable with reason role-policy-not-supported-for-platform means this platform has no Role policy, not that the sender identity or binding changed, and never on its own a reason to rebind or to move the conversation elsewhere. Natural-language policies are behavioral guidance, not arbitrary Shell/resource ACLs.',
       parameters: {
         source_event_id: {
           type: 'string',
@@ -275,6 +276,110 @@ export function registerExternalMessagingTools(
             wake: args.wake,
             count: args.count,
             intervalSeconds: args.interval_seconds,
+          }),
+        );
+      },
+    }),
+  );
+  registerBridgeTool(
+    defineTool({
+      name: 'bridge_source_block',
+      description:
+        "Rarely needed. Stop one external person, or one external group, channel or DM, from reaching you, or undo that. First call preview with a trusted source_event_id and scope (sender: that message's author on that IM app; conversation: the conversation it came from); it returns the target name, app and confirm_token, or refuses with sender-block-owner for the Owner's own IM accounts, which can never be blocked and still reach you inside a blocked conversation. Then call block with the same source_event_id and scope plus the returned target_name, app and confirm_token. list shows current blocks with blockId, name, revision and confirm_token; unblock takes blockId, target_name, confirm_token and expected_revision. Never invent target_name, app or confirm_token: a block or unblock without the token from preview or list is refused. Blocked messages are dropped before you see them. Every block or unblock asks the Human first, showing target_name and app.",
+      parameters: {
+        action: { type: 'string', required: true, enum: ['list', 'preview', 'block', 'unblock'] },
+        source_event_id: {
+          type: 'string',
+          description:
+            'For preview and block: trusted Source Event ID of a message from the person or conversation.',
+        },
+        scope: {
+          type: 'string',
+          enum: ['sender', 'conversation'],
+          description: 'For preview and block.',
+        },
+        target_name: {
+          type: 'string',
+          description: 'For block and unblock: the name returned by preview or list.',
+        },
+        app: { type: 'string', description: 'For block: the app returned by preview.' },
+        block_id: { type: 'string', description: 'For unblock: blockId from list.' },
+        confirm_token: {
+          type: 'string',
+          description: 'For block and unblock: confirm_token returned by preview or list.',
+        },
+        expected_revision: { type: 'number', description: 'For unblock: revision from list.' },
+      },
+      output: {
+        schema: { type: 'string' },
+        render: (_args, value) => [{ type: 'text', text: value }],
+      },
+      execute: async (args) => {
+        const active = currentRun();
+        if (active === undefined || !active.externalMessaging?.sourceBlocks)
+          throw new Error('bridge_source_block: unavailable');
+        const blocks = active.externalMessaging.sourceBlocks;
+        if (args.action === 'list') {
+          const listed = blocks({ action: 'list' });
+          if (!('blocks' in listed)) return JSON.stringify(listed);
+          return JSON.stringify({
+            blocks: listed.blocks.map((block) => ({
+              ...block,
+              confirm_token: sourceBlockToken({
+                action: 'unblock',
+                block_id: block.blockId,
+                target_name: block.name,
+              }),
+            })),
+          });
+        }
+        if (args.action === 'preview' || args.action === 'block') {
+          if (!args.source_event_id || (args.scope !== 'sender' && args.scope !== 'conversation'))
+            throw new Error(`bridge_source_block: ${args.action} needs source_event_id and scope`);
+          if (args.action === 'preview') {
+            const previewed = blocks({
+              action: 'preview',
+              scope: args.scope,
+              sourceEventId: args.source_event_id,
+            });
+            if (!('target' in previewed)) return JSON.stringify(previewed);
+            return JSON.stringify({
+              ...previewed,
+              confirm_token: sourceBlockToken({
+                action: 'block',
+                scope: args.scope,
+                source_event_id: args.source_event_id,
+                target_name: previewed.target.name,
+                app: previewed.target.app,
+              }),
+            });
+          }
+          if (!args.target_name || !args.app || !sourceBlockTokenValid(args))
+            throw new Error(
+              'bridge_source_block: call preview first, then block with its target_name, app and confirm_token',
+            );
+          return JSON.stringify(
+            blocks({
+              action: 'block',
+              scope: args.scope,
+              sourceEventId: args.source_event_id,
+              targetName: args.target_name,
+              app: args.app,
+            }),
+          );
+        }
+        if (!args.block_id || !args.target_name || !sourceBlockTokenValid(args))
+          throw new Error(
+            'bridge_source_block: call list first, then unblock with its blockId, name and confirm_token',
+          );
+        return JSON.stringify(
+          blocks({
+            action: 'unblock',
+            blockId: args.block_id,
+            targetName: args.target_name,
+            ...(args.expected_revision === undefined
+              ? {}
+              : { expectedRevision: args.expected_revision }),
           }),
         );
       },

@@ -1,6 +1,5 @@
 export const zh = {
   'models.section.default': '默认模型',
-  'models.runtimeOwnerOnly': 'Bot 运行设置由所有者管理。模型选择在「模型配置」里。',
   'modelConfig.section.default': '默认',
   'modelConfig.section.presets': '预设',
   'modelConfig.defaultHint': '新建 Bot 和未单独设置模型的 Bot 使用它',
@@ -27,7 +26,7 @@ export const zh = {
   'modelPreset.usedBy': '{count} 个 Bot 使用',
   'modelPreset.usedByOne': '1 个 Bot 使用',
   'modelPreset.engineAccount': '{engine} 默认账号',
-  'modelPreset.keepCopies': '以下 Bot 会保留已应用的模型设置。',
+  'modelPreset.deleteFollowsDefault': '以下 Bot 会改用默认预设，单独设置的模型保留。',
   'modelPreset.privateUsage': '另有 {count} 个 Bot 会保留设置。',
   'modelPreset.libraryLoadFailed': '读取模型预设失败',
   'modelPreset.libraryChanged': '此预设已更改。重新打开模型配置后再试。',
@@ -119,7 +118,6 @@ export const zh = {
   'modelPreset.subFollowsMainHint': '还没有添加副模型，分派的任务也用主模型。',
   'modelPreset.openDropped': '保存后不再允许任意模型：分派的任务只能使用列表里的副模型。',
   'modelPreset.save': '保存',
-  'modelPreset.saveAs': '另存为预设',
   'modelPreset.name': '预设名称',
   'modelPreset.savePreset': '保存预设',
   'modelPreset.routeUnavailable': '当前模型不可用',
@@ -134,8 +132,6 @@ export const zh = {
 
 export const en = {
   'models.section.default': 'Default model',
-  'models.runtimeOwnerOnly':
-    'The owner manages Bot runtime settings. Model choices are in Model configuration.',
   'modelConfig.section.default': 'Default',
   'modelConfig.section.presets': 'Presets',
   'modelConfig.defaultHint': 'Used by new Bots and Bots without their own models',
@@ -162,7 +158,8 @@ export const en = {
   'modelPreset.usedBy': 'Used by {count} Bots',
   'modelPreset.usedByOne': 'Used by 1 Bot',
   'modelPreset.engineAccount': 'Default {engine} account',
-  'modelPreset.keepCopies': 'These Bots will keep their applied model settings.',
+  'modelPreset.deleteFollowsDefault':
+    'These Bots will switch to the Default preset and keep their own model settings.',
   'modelPreset.privateUsage': '{count} other Bots will keep their settings.',
   'modelPreset.libraryLoadFailed': 'Could not load Model Presets',
   'modelPreset.libraryChanged': 'This preset changed. Reopen Model configuration.',
@@ -258,7 +255,6 @@ export const en = {
   'modelPreset.openDropped':
     'Saving ends “any model” for tasks. Delegated tasks can then use only the models in this list.',
   'modelPreset.save': 'Save',
-  'modelPreset.saveAs': 'Save as preset',
   'modelPreset.name': 'Preset name',
   'modelPreset.savePreset': 'Save preset',
   'modelPreset.routeUnavailable': 'Current model unavailable',

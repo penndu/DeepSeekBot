@@ -4,7 +4,7 @@ import {
   unavailable,
   unknownBot,
   type BridgeResult,
-} from '../../bridge/method-utils.js';
+} from '../../kernel/method-utils.js';
 import type { PersonaBotDetail } from '../../bridge/methods.js';
 import { isPersonaBotAvatar, type PersonaBotRecord } from '../../bots/persona-bot.js';
 import type { PersonaBotRegistry } from '../../bots/registry.js';
@@ -38,7 +38,7 @@ export interface AvatarsBridgeDeps {
   partLibrary?: PartLibrary;
 }
 
-export interface AvatarsBridgeMethods {
+export type AvatarsBridgeMethods = {
   botAvatarSet(payload: unknown): BridgeResult<{ bot: PersonaBotDetail }>;
   botBannerSet(payload: unknown): BridgeResult<{ bot: PersonaBotDetail }>;
   botAppearanceSet(payload: unknown): BridgeResult<{ bot: PersonaBotDetail }>;
@@ -57,7 +57,7 @@ export interface AvatarsBridgeMethods {
     };
   }>;
   partLibraryImportImage(payload: unknown): BridgeResult<{ entry: PartLibraryEntry }>;
-}
+};
 
 function partImageMessage(error: PartImageError): string {
   switch (error) {

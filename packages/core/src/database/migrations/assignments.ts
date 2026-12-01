@@ -1,5 +1,5 @@
 import type { SchemaMigration } from '../schema.js';
-import { deriveAssignmentTitle } from '../../runtime/assignment-title.js';
+import { deriveAssignmentTitle } from '../historical-migration-snapshots.js';
 
 export const ASSIGNMENT_DIRECTORY_MIGRATION: SchemaMigration = {
   id: 'assignment-directory',
@@ -220,5 +220,14 @@ export const ASSIGNMENT_MODEL_EFFORT_MIGRATION: SchemaMigration = {
   description: 'Remember the reasoning effort chosen for an Assignment Routing Group',
   migrate(database) {
     database.exec('ALTER TABLE assignments ADD COLUMN model_effort TEXT');
+  },
+};
+
+export const ASSIGNMENT_CONNECTOR_CEILING_MIGRATION: SchemaMigration = {
+  id: 'assignment-connector-ceiling',
+  module: 'sessions',
+  description: 'Remember the Connector capability ceiling set when an Assignment starts',
+  migrate(database) {
+    database.exec('ALTER TABLE assignments ADD COLUMN connector_ceiling_json TEXT');
   },
 };

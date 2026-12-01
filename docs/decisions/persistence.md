@@ -27,11 +27,39 @@ _Formerly ADR-0258 and ADR-0341._
 
 An append-only plan assigns Schema Generation by the position of a stable migration ID. The owner records each ID in `schema_migrations` in the transaction that applies that step and validates the full applied prefix on open. Legacy Profiles through generation 153 acquire the ledger in staging. Missing, divergent or newer history fails with `upgrade-required`. Correct executable changes with a new migration and preserve the committed ID and body hashes. See the [migration workflow](../agents/schema-migrations.md).
 
-A failed SQLite page integrity check puts the Profile in recovery mode. The owner reports the first integrity findings. Foreign key orphans left by outside writers produce a bounded diagnostic and can survive mount, backup, restore and forward migration. Operational writes enforce foreign keys. A migration fails without publishing the staged copy when any foreign key edge has more orphans than before it ran. The check compares per-edge counts, so it does not catch a migration that repairs one orphan and creates another on the same edge.
+A normal mount runs SQLite `PRAGMA quick_check` and `PRAGMA foreign_key_check` once each. A failed page check puts the Profile in recovery mode, and the owner reports the first findings. The startup diagnostic records each check's duration and stage.
+
+The owner runs `PRAGMA integrity_check` on the staging copy before applying a migration to an existing database and again before activating the result. Profile Backup export runs the full check on its snapshot before publishing the archive. Restore runs it before accepting the input database and before publishing the restored Profile. A Human can also request it with `deepseekbot database-check`. The full check detects index entries that disagree with table rows, so that kind of damage can remain undetected until the next full check.
+
+Foreign key orphans left by outside writers produce a bounded diagnostic and can survive mount, backup, restore and forward migration. Operational writes enforce foreign keys. A migration compares per-edge orphan counts on the source and staged result and fails without publishing when any edge has more orphans. An equal count can still represent different orphan rows.
 
 Why: stable names let parallel branches add migrations without reserving numbers, and the ledger catches divergent histories that share a generation number. A pre-existing orphan can leave a relationship incomplete while the database remains readable. Rejecting a rise in orphans keeps upgrades from making existing data worse.
 
 Enforced by: [schema migration lint](../../scripts/check-schema-migrations.mjs), [schema ledger tests](../../packages/core/test/schema-migration-ledger.test.ts), and [integrity and orphan tests](../../packages/core/test/operational-database.test.ts).
+
+### Each table has one Table Owner
+
+Every Operational Database table has one Table Owner responsible for row writes and schema changes. A Table Owner is a domain directory under `packages/core/src`. The `database` module owns the two database bookkeeping tables, `_botharness_schema` and `schema_migrations`. Other modules make changes through the Table Owner's interface. FTS shadow tables share their virtual table's owner. The Operational Database Owner supplies transactions and applies migrations for the whole database.
+
+Why: One module can enforce a table's invariants and evolve its schema while the Host keeps a shared database and transaction boundary.
+
+Enforced by: The [table owner lint](../../scripts/check-table-owners.mjs) replays the schema, verifies the [manifest](../../scripts/table-owners.json), and checks that tables created, altered, indexed or row-written by new migrations belong to the migration's module. Row writes inside migration files are attributed to the migration's `module`. The [writer baseline](../../scripts/table-owner-write-baseline.json) records existing cross-owner write pairs and can only shrink. The lint reports cross-owner reads for information.
+
+### New tables use owner prefixes and consistent column names
+
+New tables use their Table Owner's prefix, UTC ISO-8601 strings in `TEXT` columns for `*_at`, and a `_json` suffix for JSON declared or validated by the schema. A two-column document table may keep `body` beside its primary key. Existing tables retain their names and types. The [legacy list](../../scripts/table-owner-legacy.json) identifies four singleton import markers while the Table Owner manifest remains authoritative for writes.
+
+Why: 94 of 102 existing `*_at` columns use `TEXT`. UTC ISO-8601 strings are readable and sort by time in their canonical format. Existing integer timestamps serve numeric Channel pruning, expiry and retry comparisons, backoff arithmetic, and custody writes. Those contracts keep their integer representation. The `body` exception preserves the established key-and-document pattern used by PersonaBot, model preset and routing group storage.
+
+Enforced by: The [table owner lint](../../scripts/check-table-owners.mjs) checks the names and declared types of tables created after the committed snapshot. Writers supply ISO-8601 values.
+
+### Foreign-key columns have leading indexes
+
+Table Owners add missing child-side lookup indexes using `CREATE INDEX IF NOT EXISTS` in append-only migrations. Existing rows and constraints stay in place. SQLite accepts the additional indexes with existing SQL. The schema ledger still requires a compatible Host to open a Profile that has applied the new migrations.
+
+Why: A leading child column lets SQLite find dependent rows for parent changes without scanning the child table. Mount integrity and orphan checks still validate the stored relationships.
+
+Enforced by: The [table owner lint](../../scripts/check-table-owners.mjs) checks index ownership, and the [Profile parity test](../../packages/core/test/profile-migration-parity.test.ts) compares the complete index catalog on fresh and upgraded Profiles.
 
 ## 3. Operational logs have a separate, disposable store
 
@@ -96,14 +124,15 @@ Enforced by: [purge tests](../../packages/core/test/content-purge.test.ts) and [
 <a id="adr-0027"></a>
 <a id="adr-0040"></a>
 <a id="adr-0093"></a>
+<a id="adr-0361"></a>
 
-_Formerly ADR-0027 and ADR-0093. ADR-0019, ADR-0020 and ADR-0040 are retired._
+_Formerly ADR-0027, ADR-0093 and ADR-0361 (#4860)._ ADR-0019, ADR-0020 and ADR-0040 are retired._
 
 Applying a Model Preset copies its choices into an independent PersonaBot Model Plan. Profile Backup carries plans without credentials. Sharing a [Memory repository](memory.md#adr-0002) or [Bot Zip](bots.md#adr-0135) leaves model choice with the recipient. SoulSnapshot, the hosted Soul registry and the per-Bot PersonaBot Export are retired. Whole-Profile recovery uses the package described above.
 
-New Orchestrator turns and Assignment requests resolve their choices under the current plan and the Host's execution checks. An existing Assignment keeps its retained route until an authorized switch. A plan may fix only the Orchestrator and inherit the Profile's Assignment policy. Open Assignment mode admits additional catalog routes subject to role and credential checks. Presets and plans can reference a [Routing Group](../adr/0355-model-fallback-is-host-owned-at-step-boundaries.md) by ID, so edits to that group's membership can take effect at request boundaries without changing the applied preset snapshot.
+New Orchestrator turns and Assignment requests resolve their choices under the current plan and the Host's execution checks. An existing Assignment keeps its retained route until an authorized switch. A plan may fix only the Orchestrator and inherit the Profile's Assignment policy. Open Assignment mode admits additional catalog routes subject to role and credential checks. Presets and plans can reference a [Routing Group](sessions.md#adr-0355) by ID, so edits to that Routing Group's membership can take effect at request boundaries without changing the applied preset snapshot.
 
-A Model Preset may choose a local Subscription Engine, account, model and effort independently for the Orchestrator and for Assignments. The ordered `sub` list can include API models, Subscription Engine account models and Routing Groups. The Host migrates the legacy Assignment Engine into that list as its default, preserves its former choices as alternatives, and retains the legacy projection for Clients. A sub write preserves each included choice. Applying the preset validates the subscription choices and copies the effective list into the Bot plan. A new Assignment retains its selected target and checks the Bot owner's current account grant and quota before starting.
+A Model Preset may choose a local Subscription Engine, account, model and effort independently for the Orchestrator and for Assignments. The ordered `sub` list can include API models, Subscription Engine account models and Routing Groups. The Host migrates the legacy Assignment Engine into that list as its default, preserves its former choices as alternatives, and retains the legacy projection for Clients. The preset stores `sub: { choices, default }`; an engine choice names its engine, account and model with a saved effort and optional note, the default names exactly one choice, and an empty list with a null default follows the Orchestrator choice. A sub write replaces the list and default at one checked revision and preserves each included choice; only an explicit omission removes one. The Orchestrator reads its effective choices from `list_assignment_models`, and creating an Assignment validates the selection and current grants before claiming a Session; a resting API model or engine account refuses creation. Rolling back after the migration uses a pre-upgrade operational backup ([schema migration runbook](../agents/schema-migrations.md)). Applying the preset validates the subscription choices and copies the effective list into the Bot plan. A new Assignment retains its selected target and checks the Bot owner's current account grant and quota before starting.
 
 The pinned Default preset is the shared plan for new Bots and Bots that inherit. Its permanent ID is `default`. A Human can rename it through the normal preset API. The Host refuses deletion. When its Assignment choice is unset, it follows the Orchestrator choice, including a Routing Group or Subscription Engine. Applying a preset explicitly still creates an independent snapshot.
 
@@ -111,7 +140,7 @@ On upgrade, the Host reads the effective DSH default selection once and moves th
 
 Why: each Host has its own available providers, budget and credentials. Copying the template protects existing Bots from unrelated preset edits while preserving the Human's ability to manage a deliberately shared Routing Group.
 
-Enforced by: [preset persistence tests](../../packages/core/test/model-preset-database.test.ts), [Routing Group preset tests](../../packages/core/test/model-preset-groups.test.ts), [open Assignment tests](../../packages/core/test/open-assignment-models.test.ts), and [backup round trips](../../packages/core/test/profile-backup.test.ts).
+Enforced by: [preset persistence tests](../../packages/core/test/model-preset-database.test.ts), [Routing Group preset tests](../../packages/core/test/model-preset-groups.test.ts), [open Assignment tests](../../packages/core/test/open-assignment-models.test.ts), [sub choice list tests](../../packages/core/test/preset-sub-assignments.test.ts), and [backup round trips](../../packages/core/test/profile-backup.test.ts).
 
 ## 8. The Usage Projection retains observed model usage
 

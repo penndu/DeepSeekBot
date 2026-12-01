@@ -7,7 +7,7 @@ import { TypertGatewayService } from '@deepseek-ai/dsh-api-gateway';
 import { RemoteAccessService } from '@deepseek-ai/dsh-api-remote-access';
 import { expect } from 'vitest';
 import { TeamService } from '../src/team/service.js';
-import { memberPolicy } from '../src/team/policy.js';
+import { memberPolicy } from '../src/features/team/member-remote-policy.js';
 import { DUMMY_PASSWORD_HASH } from '../src/team/password.js';
 import { createSqliteChannelStore } from '../src/channels/sqlite-store.js';
 import type { ChannelMessage } from '../src/channels/channel.js';
@@ -19,10 +19,11 @@ import { createTestRegistry, registryDatabase } from './registry-fixture.js';
 import { createFakeRosterDomain, createTestRosterStore } from './roster-fixture.js';
 import { createBotStateTracker } from '../src/state/bot-state.js';
 import { createTempRoot, createTestOwnership } from './helpers.js';
-import { createHumanAttentionQuery } from '../src/runtime/human-attention.js';
+import { createHumanAttentionQuery } from '../src/features/activity/human-attention-query.js';
 import { ChannelToolApproval } from '../src/workspaces/tool-approval.js';
 import { ChannelUserQuestions } from '../src/channels/user-questions.js';
 import { createAssignmentAccessStore } from '../src/workspaces/assignment-access.js';
+import type { OutboundMessaging } from '../src/messaging/outbound-types.js';
 
 export const alice = humanContext('alice');
 
@@ -38,6 +39,7 @@ export function fixture(
     database: ReturnType<typeof attachOperationalModule>,
     ownership: ReturnType<typeof createTestOwnership>,
   ) => TimedQuestionPort,
+  messaging?: (database: ReturnType<typeof attachOperationalModule>) => OutboundMessaging,
 ) {
   const root = createTempRoot('team-m5-');
   const registry = createTestRegistry({ rootDir: root });
@@ -78,6 +80,13 @@ export function fixture(
       )
       .run(group.id),
   );
+  database.transaction((db) =>
+    db
+      .prepare(
+        "UPDATE channel_records SET permission_table_json = json_set(permission_table_json, '$.approvalMode', 'legacy') WHERE channel_id = ?",
+      )
+      .run(group.id),
+  );
   const active: string[] = [];
   const attention = createHumanAttentionQuery(
     database,
@@ -87,6 +96,8 @@ export function fixture(
     () => [],
     () => new Date(),
     (human, value) => team.approvals.project(human, value),
+    (human, channelId, messageId) =>
+      team.approvals.channelDecisionForActivity(human, channelId, messageId),
   );
   const assignmentAccess = createAssignmentAccessStore(database);
   const ownership = createTestOwnership();
@@ -114,6 +125,7 @@ export function fixture(
     team.approvals,
   );
   const roster = createTestRosterStore({ database: db });
+  const externalMessaging = messaging?.(attachOperationalModule(db, 'messaging'));
   const methods = createBridgeMethodsForHumans({
     registry,
     channels,
@@ -125,6 +137,7 @@ export function fixture(
     assignmentAccess,
     states: createBotStateTracker(),
     roster,
+    ...(externalMessaging ? { externalMessaging } : {}),
   });
   const off = team.bindRuntime({
     createPeer: (principal) => new Peer(ctx, { principal }),
@@ -176,6 +189,7 @@ export function fixture(
   closes.push(async () => {
     toolApproval.close();
     userQuestions.close();
+    externalMessaging?.close();
     await off();
     await ctx.fiber.dispose();
   });
@@ -198,6 +212,7 @@ export function fixture(
     toolApproval,
     userQuestions,
     ctx,
+    externalMessaging,
   };
 }
 
@@ -213,6 +228,7 @@ export async function seed(
   kind: 'tool' | 'question' | 'secret',
   slug = 'alice-bot',
   channelId = f.group.id,
+  toolName = 'bash',
 ) {
   const message: ChannelMessage = {
     id: randomUUID(),
@@ -224,7 +240,7 @@ export async function seed(
           toolApprovalRequest: {
             sessionId: 'session',
             callId: 'call',
-            toolName: 'bash',
+            toolName,
             role: 'orchestrator',
             cwd: '/',
             input: 'CONFIDENTIAL_INPUT',

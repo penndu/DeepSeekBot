@@ -12,29 +12,65 @@ import {
   type ApprovalRequest,
   type DecisionResult,
 } from '@botharness/host-client/requests';
-import type { ToolApprovalOutcome } from '@botharness/host-protocol/wire';
+import type { ShellPrefixApproval, ToolApprovalOutcome } from '@botharness/host-protocol/wire';
 import { approvalFileChange } from '@botharness/host-client/shared/approval-diff';
 import {
-  alwaysNote,
-  alwaysShortNote,
-  executionNote,
-  expiryLabel,
-  highRisk,
-  riskNote,
-} from '../approval-note';
+  connectorRequestView,
+  type ConnectorRequestChoice,
+} from '@botharness/host-client/shared/connector-request';
+import { alwaysNote, executionNote, expiryLabel, highRisk, riskNote } from '../approval-note';
 import { useMounted } from '../mounted';
 import { Button } from '../primitives/button';
 import { errorText } from '../request-parts';
 import { haptic } from '../haptics';
 import { useStrings, t, locale } from '../strings';
-import { ActionCard, CardButtons, CardNote, CardPreview, DetailRow } from './action-card';
+import {
+  connectorActionUnread,
+  visibleInput,
+} from '@botharness/host-client/shared/connector-action';
+import { imConnectPlatform } from '@botharness/host-client/shared/im-connect';
+import { ConnectorActionDetails } from './connector-action-details';
+import { RequestSceneSubject, requestScene, requestSceneTitle } from './request-scene';
+import {
+  connectorActionFolded,
+  connectorActionMail,
+  connectorActionSentence,
+} from './connector-action-lines';
+import {
+  ActionCard,
+  CardButtons,
+  CardEmbed,
+  CardNote,
+  CardPreview,
+  DetailRow,
+} from './action-card';
 import type { CardLineTone } from './card-line';
+import {
+  ConnectorAccountBlock,
+  ConnectorReasonBlock,
+  ConnectorSourceBlock,
+  ImConnectBlock,
+  connectorRequestName,
+  requestBotName,
+} from './connect-request';
+import type { RequestAsker } from './request-mark';
 import { FileDiff } from './approval-diff';
 import type { BubbleGroup } from './bubble-shape';
+import type { ApprovalPresetPort } from './approval-preset';
+import { ApprovalPresetRow } from './approval-preset-row';
+import { ContextMenuArea, nativeContextMenu } from '../primitives/context-menu';
+import { showActionMenu } from '../primitives/app-dialog';
+import {
+  shellScopeActions,
+  shellScopeErrorText,
+  type CustomShellScope,
+} from './shell-scope-actions';
+import { ShellScopeSheet } from './shell-scope-sheet';
 
 export interface ApprovalCardPort {
   load(): Promise<ApprovalRequest>;
-  decide(outcome: ApprovalChoice): Promise<DecisionResult>;
+  decide(outcome: ApprovalChoice, rule?: ShellPrefixApproval): Promise<DecisionResult>;
+  decideConnector?(choice: ConnectorRequestChoice): Promise<DecisionResult>;
 }
 
 type Phase =
@@ -61,8 +97,14 @@ type Line = { text: string; tone: CardLineTone };
 const LABEL_LIMIT = 80;
 
 function requestLabel(request: ApprovalContent): string {
+  if (request.connectorAction !== undefined)
+    return connectorActionSentence(request.connectorAction);
+  const connector = connectorRequestView(request);
+  if (connector !== undefined && connector.name !== '') return connectorRequestName(connector);
+  const platform = imConnectPlatform(request.toolName, request.input);
+  if (platform !== undefined) return t.imApps.platform(platform);
   const command = approvalCommand(request.toolName, request.input);
-  if (command === undefined) return request.toolName;
+  if (command === undefined) return requestSceneTitle(requestScene(request)) ?? request.toolName;
   return briefCommand(command);
 }
 
@@ -107,6 +149,7 @@ function settledLine(
 
 interface ApprovalCardProps {
   port: ApprovalCardPort;
+  asker?: RequestAsker;
   subject?: string;
   command?: string;
   content?: ApprovalContent;
@@ -116,6 +159,8 @@ interface ApprovalCardProps {
   focused?: boolean;
   group?: BubbleGroup;
   wide?: boolean;
+  alwaysAllow?: boolean;
+  preset?: ApprovalPresetPort;
   onSettled?(result: DecisionResult): void;
 }
 
@@ -125,6 +170,7 @@ export function ApprovalCard(props: ApprovalCardProps) {
 
 function ApprovalCardContent({
   port,
+  asker,
   subject,
   command,
   content,
@@ -133,6 +179,8 @@ function ApprovalCardContent({
   decidedHere = false,
   focused = false,
   wide = false,
+  alwaysAllow = true,
+  preset,
   onSettled,
 }: ApprovalCardProps) {
   const t = useStrings();
@@ -146,6 +194,10 @@ function ApprovalCardContent({
   const [phase, setPhase] = useState<Phase>(
     known.current ? { kind: 'known' } : { kind: 'loading' },
   );
+  const [detailsOpen, setDetailsOpen] = useState(false);
+  const [customScope, setCustomScope] = useState<CustomShellScope>();
+  const [connectorChoice, setConnectorChoice] = useState<ConnectorRequestChoice>();
+  const [pendingChoice, setPendingChoice] = useState<ConnectorRequestChoice>();
 
   const load = useCallback(async () => {
     if (contentCleared) return;
@@ -189,8 +241,23 @@ function ApprovalCardContent({
         : briefCommand(command)
       : requestLabel(request);
   const line = settledLine(label, phase, resolution, decidedHere);
-  const category = t.toolCategory(tool);
-  const title = t.runTool(tool);
+  const action = request?.connectorAction;
+  const platform = request === undefined ? undefined : imConnectPlatform(tool, request.input);
+  const scene = request === undefined ? undefined : requestScene(request);
+  const category =
+    platform !== undefined
+      ? t.chatPlatform.category
+      : action !== undefined
+        ? t.connector.category
+        : scene?.kind === 'skill'
+          ? t.scene.skill
+          : t.toolCategory(tool);
+  const title =
+    platform !== undefined
+      ? t.chatPlatform.join(requestBotName(asker), t.imApps.platform(platform))
+      : action === undefined
+        ? (requestSceneTitle(scene) ?? t.runTool(tool))
+        : connectorActionSentence(action);
   if (request === undefined)
     return (
       <View ref={mount}>
@@ -224,17 +291,25 @@ function ApprovalCardContent({
         </ActionCard>
       </View>
     );
-  const actionable = phase.kind === 'pending' && resolution === undefined;
+  const viewOnly = phase.kind === 'pending' && phase.request.canDecide === false;
+  const actionable = phase.kind === 'pending' && resolution === undefined && !viewOnly;
   const busy = phase.kind === 'pending' ? phase.busy : undefined;
   const outcome =
     phase.kind === 'settled' && phase.mine
       ? phase.outcome
       : (resolution?.outcome ?? (phase.kind === 'settled' ? phase.outcome : undefined));
   const selected =
-    outcome === 'allowed-always-exact' || outcome === 'allowed-always-all'
+    outcome === 'allowed-always-exact' ||
+    outcome === 'allowed-always-prefix' ||
+    outcome === 'allowed-always-all'
       ? 'allowed-always-tool'
       : outcome;
-  const decide = async (outcome: ApprovalChoice) => {
+  const decide = async (
+    outcome: ApprovalChoice,
+    rule?: ShellPrefixApproval,
+    rethrow = false,
+    choice?: ConnectorRequestChoice,
+  ): Promise<boolean> => {
     if (
       phase.kind !== 'pending' ||
       submission.pending ||
@@ -242,13 +317,18 @@ function ApprovalCardContent({
       current.current !== submission ||
       resolution !== undefined
     )
-      return;
+      return false;
     submission.pending = true;
     setPhase({ kind: 'pending', request: phase.request, busy: outcome });
     try {
-      const result = await port.decide(outcome);
-      if (!submission.active || current.current !== submission) return;
+      const result = await (choice !== undefined && port.decideConnector !== undefined
+        ? port.decideConnector(choice)
+        : rule === undefined
+          ? port.decide(outcome)
+          : port.decide(outcome, rule));
+      if (!submission.active || current.current !== submission) return true;
       if (result === 'accepted') {
+        if (choice !== undefined) setConnectorChoice(choice);
         haptic(outcome === 'rejected' ? 'deny' : 'approve');
         setPhase({
           kind: 'settled',
@@ -259,10 +339,10 @@ function ApprovalCardContent({
           label: requestLabel(request),
         });
         onSettled?.(result);
-        return;
+        return true;
       }
       const now = await port.load().catch(() => undefined);
-      if (!submission.active || current.current !== submission) return;
+      if (!submission.active || current.current !== submission) return true;
       setPhase({
         kind: 'settled',
         request: now ?? phase.request,
@@ -272,16 +352,154 @@ function ApprovalCardContent({
         ...(now?.outcome === undefined ? {} : { outcome: now.outcome }),
       });
       onSettled?.(result);
+      return true;
     } catch (error) {
-      if (!submission.active || current.current !== submission) return;
+      if (!submission.active || current.current !== submission) return false;
       submission.pending = false;
+      if (rethrow) {
+        setPhase({ kind: 'pending', request: phase.request });
+        throw error;
+      }
       setPhase({
         kind: 'pending',
         request: phase.request,
-        error: `${t.decideFailed} ${errorText(error)}`,
+        error: shellScopeErrorText(error) ?? `${t.decideFailed} ${errorText(error)}`,
       });
+      return false;
     }
   };
+  const scopeActions =
+    actionable && alwaysAllow && busy === undefined && request.allowAlways
+      ? shellScopeActions(live?.shellSuggestions, request.toolName, {
+          decide: (decision) =>
+            void decide(
+              decision.outcome,
+              decision.outcome === 'allowed-always-prefix' ? decision.rule : undefined,
+            ),
+          custom: setCustomScope,
+        })
+      : [];
+  const alwaysAllowButton = (
+    <Button
+      label={t.alwaysAllow}
+      testID="approval-always-allow"
+      variant="card-solid"
+      disabled={!actionable || busy !== undefined || !request.allowAlways}
+      selected={selected === 'allowed-always-tool'}
+      busy={busy !== undefined && busy.startsWith('allowed-always')}
+      onPress={() => void decide('allowed-always-tool')}
+      {...(scopeActions.length === 0 || nativeContextMenu
+        ? {}
+        : {
+            onLongPress: () => {
+              haptic('menu');
+              showActionMenu(
+                t.shellScope.title,
+                scopeActions.map((action) => ({
+                  text: action.label,
+                  icon: action.key === 'custom' ? ('edit' as const) : ('check' as const),
+                  onPress: action.run,
+                })),
+              );
+            },
+          })}
+    />
+  );
+  const connector = connectorRequestView(request);
+  if (connector !== undefined) {
+    const name = connector.name === '' ? t.connector.category : connectorRequestName(connector);
+    const account = connector.account;
+    const bot = requestBotName(asker);
+    const decideConnector = (choice: ConnectorRequestChoice) => {
+      setPendingChoice(choice);
+      void decide(choice === 'deny' ? 'rejected' : 'allowed-once', undefined, false, choice);
+    };
+    const connectorLine =
+      connectorChoice !== undefined && phase.kind === 'settled' && phase.mine
+        ? { text: t.connector.outcome[connectorChoice], tone: outcomeTone(phase.outcome) }
+        : line;
+    const canDecideHere = port.decideConnector !== undefined;
+    return (
+      <View ref={mount}>
+        <ActionCard
+          category={t.connector.category}
+          {...(actionable
+            ? { status: expiryLabel(live?.expiresAt, Date.now()) ?? t.needsYou }
+            : {})}
+          title={bot === undefined ? t.connector.use(name) : t.connector.asks(bot, name)}
+          focused={focused}
+          wide={wide}
+          {...(phase.kind === 'failed'
+            ? { error: t.cardLoadFailed }
+            : phase.kind === 'pending' && phase.error !== undefined
+              ? { error: phase.error }
+              : {})}
+          busy={phase.kind === 'loading' && resolution === undefined}
+          preview={<ConnectorAccountBlock request={connector} content={request} />}
+        >
+          <ConnectorReasonBlock reason={connector.reason} asker={asker} />
+          <ConnectorSourceBlock content={request} />
+          {account === undefined && actionable ? (
+            <CardNote>{t.connector.connectOnComputer}</CardNote>
+          ) : null}
+          {connectorLine === undefined ? null : (
+            <CardNote testID="approval-result" live>
+              {connectorLine.text}
+            </CardNote>
+          )}
+          {phase.kind !== 'failed' ? null : (
+            <CardButtons>
+              <Button
+                testID="approval-retry"
+                symbol="refresh"
+                label={t.tryAgain}
+                onPress={() => void load()}
+              />
+            </CardButtons>
+          )}
+          {viewOnly ? (
+            <CardNote testID="approval-view-only" live>
+              {t.viewOnly}
+            </CardNote>
+          ) : null}
+          {viewOnly || !canDecideHere || !actionable ? null : (
+            <CardButtons stack>
+              {account === undefined ? null : (
+                <>
+                  <Button
+                    label={t.connector.turnOn}
+                    testID="connector-turn-on"
+                    variant="card-solid"
+                    tone="primary"
+                    disabled={busy !== undefined}
+                    busy={busy !== undefined && pendingChoice === 'persistent'}
+                    onPress={() => decideConnector('persistent')}
+                  />
+                  <Button
+                    label={t.connector.once}
+                    testID="connector-once"
+                    variant="card-solid"
+                    disabled={busy !== undefined}
+                    busy={busy !== undefined && pendingChoice === 'once'}
+                    onPress={() => decideConnector('once')}
+                  />
+                </>
+              )}
+              <Button
+                label={t.connector.no}
+                testID="approval-deny"
+                variant="card-solid"
+                tone="danger"
+                disabled={busy !== undefined}
+                busy={busy !== undefined && pendingChoice === 'deny'}
+                onPress={() => decideConnector('deny')}
+              />
+            </CardButtons>
+          )}
+        </ActionCard>
+      </View>
+    );
+  }
   const rows = readableInput(request.input);
   const change = approvalFileChange(request.toolName, request.input);
   const shown = change === undefined ? approvalCommand(request.toolName, request.input) : undefined;
@@ -291,12 +509,21 @@ function ApprovalCardContent({
       : shown !== undefined
         ? { label: '', value: shown }
         : previewInput(request.input);
+  const mailed = action !== undefined && connectorActionMail(action);
+  const raw =
+    (action !== undefined && !connectorActionUnread(action)) ||
+    requestSceneTitle(scene) !== undefined ||
+    first === undefined ||
+    first.value === ''
+      ? undefined
+      : action === undefined
+        ? first.value
+        : visibleInput(first.value);
   const running = actionable && live !== undefined ? executionNote(live) : undefined;
   const effects =
     request.effects === undefined
       ? undefined
       : toolEffectLabels(request.effects, locale).join(' · ');
-  const scope = alwaysShortNote(request);
   return (
     <View ref={mount}>
       <ActionCard
@@ -311,34 +538,70 @@ function ApprovalCardContent({
             ? { error: phase.error }
             : {})}
         busy={phase.kind === 'loading' && resolution === undefined}
-        {...(first === undefined || first.value === ''
-          ? {}
-          : {
-              preview: <CardPreview text={first.value} mono maxLines={2} />,
-            })}
+        {...(platform !== undefined
+          ? { preview: <ImConnectBlock platform={platform} asker={asker} /> }
+          : mailed || scene !== undefined || raw !== undefined
+            ? {
+                preview: (
+                  <>
+                    {mailed ? (
+                      <ConnectorActionDetails
+                        summary={action}
+                        onShowCall={() => setDetailsOpen(true)}
+                      />
+                    ) : null}
+                    {scene === undefined ? null : (
+                      <CardEmbed>
+                        <RequestSceneSubject scene={scene} />
+                      </CardEmbed>
+                    )}
+                    {raw === undefined ? null : <CardPreview text={raw} mono maxLines={2} />}
+                  </>
+                ),
+              }
+            : {})}
+        detailsOpen={detailsOpen}
+        onDetails={setDetailsOpen}
         details={
           <>
+            {action === undefined || (mailed && !connectorActionFolded(action)) ? null : (
+              <ConnectorActionDetails summary={action} full />
+            )}
             <DetailRow label={t.tool} value={request.toolName} />
-            <DetailRow label={t.workingFolder} value={request.cwd} />
+            {request.cwd === '' ? null : <DetailRow label={t.workingFolder} value={request.cwd} />}
             {change !== undefined ? (
               <FileDiff change={change} />
             ) : (
               rows.map((row, index) => (
-                <DetailRow key={`${row.label}-${index}`} label={row.label} value={row.value} />
+                <DetailRow
+                  key={`${row.label}-${index}`}
+                  label={
+                    action !== undefined || scene !== undefined
+                      ? visibleInput(row.label)
+                      : Object.hasOwn(t.inputLabels, row.label)
+                        ? t.inputLabels[row.label]!
+                        : row.label
+                  }
+                  value={
+                    action === undefined && scene === undefined
+                      ? row.value
+                      : visibleInput(row.value)
+                  }
+                />
               ))
             )}
             {effects === undefined ? null : <CardNote>{effects}</CardNote>}
             {highRisk(request.toolName) ? null : <CardNote>{riskNote(request.toolName)}</CardNote>}
-            <CardNote>{alwaysNote(request)}</CardNote>
+            {alwaysAllow ? <CardNote>{alwaysNote(request)}</CardNote> : null}
           </>
         }
       >
+        {action === undefined || mailed ? null : <ConnectorActionDetails summary={action} />}
         {request.effects?.changes !== 'irreversible' || effects === undefined ? null : (
           <CardNote testID="approval-effects">{effects}</CardNote>
         )}
         {running === undefined ? null : <CardNote>{running}</CardNote>}
         {highRisk(request.toolName) ? <CardNote>{riskNote(request.toolName)}</CardNote> : null}
-        {scope === undefined ? null : <CardNote testID="approval-scope">{scope}</CardNote>}
         {line === undefined ? null : (
           <CardNote testID="approval-result" live>
             {line.text}
@@ -354,41 +617,53 @@ function ApprovalCardContent({
             />
           </CardButtons>
         )}
-        <CardButtons stack>
-          <Button
-            symbol="check"
-            label={t.allowOnce}
-            testID="approval-allow-once"
-            variant="card-solid"
-            tone="primary"
-            disabled={!actionable || busy !== undefined}
-            selected={selected === 'allowed-once'}
-            busy={busy === 'allowed-once'}
-            onPress={() => void decide('allowed-once')}
-          />
-          <Button
-            symbol="shield-check"
-            label={t.alwaysAllow}
-            testID="approval-always-allow"
-            variant="card-solid"
-            disabled={!actionable || busy !== undefined || !request.allowAlways}
-            selected={selected === 'allowed-always-tool'}
-            busy={busy === 'allowed-always-tool'}
-            onPress={() => void decide('allowed-always-tool')}
-          />
-          <Button
-            symbol="x"
-            label={t.reject}
-            testID="approval-deny"
-            variant="card-solid"
-            tone="danger"
-            disabled={!actionable || busy !== undefined}
-            selected={selected === 'rejected'}
-            busy={busy === 'rejected'}
-            onPress={() => void decide('rejected')}
-          />
-        </CardButtons>
+        {viewOnly ? (
+          <CardNote testID="approval-view-only" live>
+            {t.viewOnly}
+          </CardNote>
+        ) : null}
+        {viewOnly ? null : (
+          <CardButtons stack>
+            <Button
+              label={t.allowOnce}
+              testID="approval-allow-once"
+              variant="card-solid"
+              tone="primary"
+              disabled={!actionable || busy !== undefined}
+              selected={selected === 'allowed-once'}
+              busy={busy === 'allowed-once'}
+              onPress={() => void decide('allowed-once')}
+            />
+            {!alwaysAllow ? null : nativeContextMenu && scopeActions.length > 0 ? (
+              <ContextMenuArea actions={scopeActions}>{alwaysAllowButton}</ContextMenuArea>
+            ) : (
+              alwaysAllowButton
+            )}
+            <Button
+              label={t.reject}
+              testID="approval-deny"
+              variant="card-solid"
+              tone="danger"
+              disabled={!actionable || busy !== undefined}
+              selected={selected === 'rejected'}
+              busy={busy === 'rejected'}
+              onPress={() => void decide('rejected')}
+            />
+          </CardButtons>
+        )}
+        {actionable && preset !== undefined ? (
+          <CardEmbed>
+            <ApprovalPresetRow port={preset} />
+          </CardEmbed>
+        ) : null}
       </ActionCard>
+      {customScope === undefined || !actionable ? null : (
+        <ShellScopeSheet
+          choice={customScope}
+          onSave={(rule) => decide('allowed-always-prefix', rule, true)}
+          onClose={() => setCustomScope(undefined)}
+        />
+      )}
     </View>
   );
 }

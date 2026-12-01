@@ -1,3 +1,4 @@
+import { createVoiceBridgeMethods } from '../src/features/voice/methods.js';
 import { execFile, execFileSync, spawnSync } from 'node:child_process';
 import { createServer as createHttpServer } from 'node:http';
 import { readFileSync, statSync } from 'node:fs';
@@ -10,14 +11,14 @@ import { Context } from '@deepseek-ai/cordis';
 import LocalCredentialProvider from '@deepseek-ai/dsh-credentials-local';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
-import { runVoiceLocalKit } from '../src/bots/cli-voice.js';
-import { parseAgentManagement } from '../src/bots/cli-agent-management.js';
+import { runVoiceLocalKit } from '../src/cli/cli-voice.js';
+import { parseAgentManagement } from '../src/cli/cli-agent-management.js';
 import { attachOperationalModule, mountOperationalDatabase } from '../src/database/owner.js';
 import { BOT_HARNESS_SCHEMA_PLAN } from '../src/database/schema-plan.js';
 import {
   createTobVoiceOperations,
   TOB_VOICE_CAPABILITIES,
-} from '../src/tob/cli-voice-operations.js';
+} from '../src/features/tob/cli-voice-operations.js';
 import { TobError } from '../src/tob/service.js';
 import {
   LOCAL_VOICE_BASE_URL,
@@ -247,6 +248,7 @@ describe('Tob voice operations', () => {
     const { providers, registry } = await fixture();
     const provider = await providers.add({ preset: 'local' });
     const prepare = createTobVoiceOperations({
+      createVoiceBridgeMethods,
       providers: () => providers,
       registry,
       isProtectedBot: () => false,
@@ -287,6 +289,7 @@ describe('Tob voice operations', () => {
   it('lists, adds a keyless provider with a proposal, and binds a Bot voice', async () => {
     const { providers, registry } = await fixture();
     const prepare = createTobVoiceOperations({
+      createVoiceBridgeMethods,
       providers: () => providers,
       registry,
       isProtectedBot: (slug) => slug === 'tob',
@@ -344,6 +347,7 @@ describe('Tob voice operations', () => {
   it('never takes a key, and refuses keyed presets, unknown ids and stale bindings', async () => {
     const { providers, registry } = await fixture();
     const prepare = createTobVoiceOperations({
+      createVoiceBridgeMethods,
       providers: () => providers,
       registry,
       isProtectedBot: (slug) => slug === 'tob',

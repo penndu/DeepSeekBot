@@ -1,4 +1,5 @@
 import type { ActionSymbol } from '../../../../../packages/client/src/shared/action-presentation';
+import { Pressable } from './press';
 import {
   ArchiveIcon,
   TrashIcon,
@@ -15,7 +16,7 @@ import {
   RefreshIcon,
   PhotoIcon,
 } from '../shell/icons';
-import { Pressable, View } from 'react-native';
+import { View } from 'react-native';
 import { controlCase } from '../platform-copy';
 
 import { buttonColors, cardChoiceColors, type ButtonTone } from '../design/controls';
@@ -34,6 +35,7 @@ export type ButtonSymbol = ActionSymbol | 'photo';
 export function Button({
   label,
   onPress,
+  onLongPress,
   tone = 'secondary',
   disabled = false,
   busy = false,
@@ -46,6 +48,7 @@ export function Button({
   fit?: boolean;
   label: string;
   onPress(): void;
+  onLongPress?: (() => void) | undefined;
   tone?: ButtonTone;
   disabled?: boolean;
   busy?: boolean;
@@ -75,6 +78,7 @@ export function Button({
       accessibilityState={{ disabled: disabled || busy, busy, selected }}
       disabled={disabled || busy}
       onPress={onPress}
+      {...(onLongPress === undefined ? {} : { onLongPress })}
       {...(solid ? {} : { android_ripple: { color: pressTint(labelColor) } })}
       style={({ pressed }) => {
         const paint = pressed && !unavailable ? pressedChoice : choice;
@@ -121,7 +125,11 @@ export function Button({
           })()}
         </View>
       ) : null}
-      <Text strong style={{ color: labelColor, textAlign: 'center', flexShrink: 1 }}>
+      <Text
+        variant="label"
+        strong
+        style={{ color: labelColor, textAlign: 'center', flexShrink: 1 }}
+      >
         {controlCase(solid && selected ? `${label} · ${t.selectedChoice}` : label)}
       </Text>
     </Pressable>

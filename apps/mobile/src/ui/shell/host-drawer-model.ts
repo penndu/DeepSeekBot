@@ -1,5 +1,5 @@
 import type { ConnectHost } from '@botharness/host-client/connect-account';
-import type { HostGlance } from '../../host/host-glance';
+import { hostUnavailable, type HostGlance } from '../../host/host-glance';
 import type { SavedHost } from '@botharness/host-client/hosts';
 
 export interface HostDrawerRow {
@@ -46,6 +46,34 @@ export function hostDrawerRows(
 
 function withUnread(glance: HostGlance, unread: number | undefined): HostGlance {
   return unread === undefined || glance.status !== 'online' ? glance : { ...glance, unread };
+}
+
+export type HostPlaces = Readonly<Record<string, 'online' | 'offline'>>;
+
+export function settleHostPlaces(places: HostPlaces, rows: readonly HostDrawerRow[]): HostPlaces {
+  const settled = rows.filter(
+    (row) => places[row.hostId] === undefined && row.glance.status !== 'checking',
+  );
+  if (settled.length === 0) return places;
+  return {
+    ...places,
+    ...Object.fromEntries(
+      settled.map((row) => [
+        row.hostId,
+        hostUnavailable(row.glance.status) ? ('offline' as const) : ('online' as const),
+      ]),
+    ),
+  };
+}
+
+export function hostSections(
+  rows: readonly HostDrawerRow[],
+  places: HostPlaces,
+): { online: HostDrawerRow[]; offline: HostDrawerRow[] } {
+  return {
+    online: rows.filter((row) => places[row.hostId] !== 'offline'),
+    offline: rows.filter((row) => places[row.hostId] === 'offline'),
+  };
 }
 
 export type HostRowBadge = { tone: 'needs-you' | 'unread'; count: number } | undefined;

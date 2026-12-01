@@ -7,11 +7,11 @@ import {
   asObject,
   invalidInput,
   type BridgeResult,
-} from '../../bridge/method-utils.js';
-import type { BridgeMethodsDeps } from '../../bridge/methods.js';
+} from '../../kernel/method-utils.js';
+import type { MarketplaceBridgeDeps } from './methods.js';
 import { writeBotAvatar } from '../avatars/methods.js';
 import type { HumanContext } from '../../humans/context.js';
-import { ownsBot } from '../../team/bot-access.js';
+import { ownsBot } from '../../team-policy/bot-access.js';
 import type { MarketplaceClient, MarketplaceResult } from '../../marketplace/client.js';
 
 type ApplyResult = BridgeResult<{ applied: true }>;
@@ -23,7 +23,7 @@ const botNotFound = (): ApplyResult => ({
 
 export function createMarketplaceAvatarApply(
   human: HumanContext,
-  deps: Pick<BridgeMethodsDeps, 'team' | 'registry' | 'marketplaceReceipts'>,
+  deps: Pick<MarketplaceBridgeDeps, 'team' | 'registry' | 'marketplaceReceipts'>,
   isHostOwner: () => boolean,
   marketplaceCall: <T>(
     operation: (client: MarketplaceClient) => Promise<MarketplaceResult<T>>,

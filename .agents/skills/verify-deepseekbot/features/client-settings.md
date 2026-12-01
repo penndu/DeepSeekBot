@@ -2,8 +2,8 @@
 
 ## Sources
 
-- `packages/client/src/client/{client-settings-control,preference-settings-control,layout-settings-control,shortcut-settings-control}.ts`
-- `packages/core/src/bots/cli-client-settings.ts`
+- `packages/client/src/client/{client-settings-control,preference-settings-control,local-preference-settings-control,layout-settings-control,shortcut-settings-control}.ts`
+- `packages/core/src/cli/cli-client-settings.ts`
 - `packages/core/src/appearance/control.ts`
 
 ## Terms
@@ -15,9 +15,12 @@
 
 ## Sub-features
 
-- `client-preferences-get/set`: reads theme (written only by `appearance-set`), writes the Device Notification Preference per Client and the Host-scoped locale. Enabling notifications never opens the permission prompt and reports pending or denied consent.
+- `client-preferences-get/set`: reads theme (written only by `appearance-set`), writes the Device Notification Preference and `display` preferences per Client and the Host-scoped locale. Enabling notifications never opens the permission prompt and reports pending or denied consent.
 - `client-shortcuts-get/set`: stable action ids, effective bindings, set/disable/reset one action, conflict owner, reserved keys.
 - `client-layout-get/set`: global Simple/Advanced layout and Subpanel heights, rail, gap, members panel, and one Channel workspace (move, resize, hide/show) or its split tree (nested move, resize, replace, reset) through the mounted Bot mode layout.
+- `client-layout-reset`: shares the visible layout reset owner, with the current layout revision and explicit confirmation.
+- `client-companions-get/set`: selected Client speech sound and retention.
+- `client-dm-actions-get/set`: visibility of posts or Memory actions from elsewhere, selected by Bot slug.
 - Tob reads without a card; every `-set` waits for the Human's approval card in the Tob DM.
 
 ## How to get to it (user POV)
@@ -34,7 +37,7 @@ BH_E2E_INSTANCE=.humanlayer/verify/<name>/instance.json node scripts/e2e-client-
 BH_E2E_INSTANCE=.humanlayer/verify/<name>/instance.json node scripts/e2e-client-settings-tob.mjs --natural
 ```
 
-The first journey opens two isolated browser Clients, refuses a theme patch (pointing to `appearance-set`), changes theme through `appearance-set`, a shortcut (then presses it) and layout on one, checks refusals (revision, conflict owner, reserved key, unknown Channel, notification consent), reloads and reads every domain back under the new Client id, checks the old and a missing id refuse, and confirms the second Client is unchanged. It saves light and dark screenshots of each state. The Tob journey starts a typed `tob-cli` request (or, with `--natural`, a real model request) for a shortcut change, clicks **Allow once** on the real card, reads back and presses the new key. `--natural` needs a model credential.
+The first journey opens two isolated browser Clients, refuses a theme patch (pointing to `appearance-set`), changes theme through `appearance-set`, a shortcut (then presses it) and layout on one, checks refusals (revision, conflict owner, reserved key, unknown Channel, notification consent), reloads and reads every domain back under the new Client id, checks the old and a missing id refuse, and confirms the second Client is unchanged. It also sets Companion sound and retention, hides Bot posts, and resets the advanced layout. It reads the three results after reload and checks the second Client. It saves light and dark screenshots for the existing preference and layout journeys. The Tob journey starts a typed `tob-cli` request (or, with `--natural`, a real model request) for a shortcut change, clicks **Allow once** on the real card, reads back and presses the new key. `--natural` needs a model credential.
 
 ## Gotchas
 

@@ -1,7 +1,10 @@
 import type { Context, Volatile } from '@deepseek-ai/cordis';
 import type {} from '@deepseek-ai/dsh-settings';
+import type {} from '@deepseek-ai/dsh-client-connection';
+import { HOST_COMPATIBILITY_PATH } from '@botharness/host-protocol/host-compatibility';
+import { nativeReleaseRuntime } from '@botharness/host-protocol/node/dsh-runtime';
 import Schema from '@deepseek-ai/schemastery';
-import { stampReleaseComponent } from '../../core/src/release/component.js';
+import { loadedReleaseComponent, stampReleaseComponent } from '../../core/src/release/component.js';
 
 import {
   BOT_MODE_ICONS,
@@ -17,6 +20,7 @@ import {
   DEFAULT_BOT_MODE_MOTION,
   DEFAULT_BOT_MODE_SEND_KEY,
   DEFAULT_BOT_MODE_SHOW_APPROVAL_REVIEW_SESSIONS,
+  DEFAULT_NATIVE_SESSION_ATTENTION,
   DEFAULT_BOT_MODE_SHOW_BOT_SESSIONS,
   DEFAULT_BOT_MODE_SORT,
   DEFAULT_SETTINGS_PINS,
@@ -46,6 +50,7 @@ export interface Config {
   developerMode: Volatile<boolean>;
   showBotSessions: Volatile<boolean>;
   showApprovalReviewSessions: Volatile<boolean>;
+  nativeSessionAttention: Volatile<boolean>;
   botIcon: Volatile<BotModeIcon>;
   motionPreference: Volatile<BotModeMotionPreference>;
   sendKey: Volatile<BotModeSendKey>;
@@ -95,6 +100,7 @@ export const Config: Schema<Partial<BotModeSettings>, Config> = Schema.object({
   showApprovalReviewSessions: Schema.boolean()
     .default(DEFAULT_BOT_MODE_SHOW_APPROVAL_REVIEW_SESSIONS)
     .volatile(),
+  nativeSessionAttention: Schema.boolean().default(DEFAULT_NATIVE_SESSION_ATTENTION).volatile(),
   botIcon: Schema.union([...BOT_MODE_ICONS])
     .default(DEFAULT_BOT_MODE_ICON)
     .volatile(),
@@ -116,6 +122,19 @@ export const Config: Schema<Partial<BotModeSettings>, Config> = Schema.object({
 });
 
 export function apply(ctx: Context, config?: Config): void {
+  ctx.inject(['connection'], (child) => {
+    child.effect(() => {
+      const runtime = nativeReleaseRuntime();
+      const tobsVersion = loadedReleaseComponent(apply)?.version;
+      return child.connection.fetch.register({
+        path: HOST_COMPATIBILITY_PATH,
+        methods: ['GET'],
+        requestBody: 'buffered',
+        fetch: async () =>
+          Response.json({ dshVersion: (await runtime)?.version ?? null, tobsVersion }),
+      });
+    }, 'botharness: report DSH compatibility independently of the core bridge');
+  });
   ctx.inject(['botharness'], (child) => {
     const core = (
       child as unknown as {
@@ -123,6 +142,7 @@ export function apply(ctx: Context, config?: Config): void {
           configureGroupInvitations(autoAccept: () => boolean): () => void;
           configureAssignmentConcurrencyLimit?(read: () => number): () => void;
           configureBotHopLimit?(read: () => number): () => void;
+          configureNativeSessionAttention?(read: () => boolean): () => void;
         };
       }
     ).botharness;
@@ -143,6 +163,13 @@ export function apply(ctx: Context, config?: Config): void {
     if (configureHopLimit !== undefined)
       child.effect(() =>
         configureHopLimit(() => config?.botHopLimit.get() ?? DEFAULT_BOT_HOP_LIMIT),
+      );
+    const configureNativeAttention = core.configureNativeSessionAttention;
+    if (configureNativeAttention !== undefined)
+      child.effect(() =>
+        configureNativeAttention(
+          () => config?.nativeSessionAttention.get() ?? DEFAULT_NATIVE_SESSION_ATTENTION,
+        ),
       );
   });
   ctx.inject(['settings'], (child) => {

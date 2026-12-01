@@ -29,7 +29,7 @@ import { createGroupFallback } from '../../src/models/group-fallback.js';
 import { createRouteRests } from '../../src/models/route-rest.js';
 import type { RoutingGroupMember } from '../../src/models/routing-groups.js';
 import { createCore } from '../../src/plugin.js';
-import { createDshBotAgentAdapter } from '../../src/runtime/dsh-bot-agent-adapter.js';
+import { createDshBotAgentAdapter } from '../../src/agent-adapter.js';
 import { sessionModelChoices } from '../../src/runtime/session-model-choices.js';
 import { readTurnTargets } from '../../src/runtime/turn-targets.js';
 import { engineWorkspaceMode } from '../../src/workspaces/grant-execution.js';
@@ -164,7 +164,11 @@ export class AssignmentReplay extends NativeReplay {
   }
 }
 
-export async function nativeRuntime(model: NativeReplay, beforeWriterClose?: () => Promise<void>) {
+export async function nativeRuntime(
+  model: LlmAdapter,
+  beforeWriterClose?: () => Promise<void>,
+  promptConfig: ConstructorParameters<typeof SystemPrompt>[1] = {},
+) {
   const ctx = new Context();
   cleanups.push(() => ctx.fiber.dispose());
   await ctx.plugin(LlmRuntime).await();
@@ -195,7 +199,7 @@ export async function nativeRuntime(model: NativeReplay, beforeWriterClose?: () 
     },
     { global: true },
   );
-  await ctx.plugin(SystemPrompt, {}).await();
+  await ctx.plugin(SystemPrompt, promptConfig).await();
   new SessionProjectionRegistry(ctx);
   await ctx.plugin(AgentRegistry).await();
   await ctx.plugin(ToolRuntime, {}).await();
@@ -236,6 +240,7 @@ export function setup(options: {
   members: RoutingGroupMember[];
   allowed?: (route: typeof API) => void;
   enginesAllowed?: boolean;
+  memberEngineBlocked?: boolean | (() => boolean);
   requireAccountGrant?(slug: string, id: string): void;
   codexRecording?: typeof LIMIT;
   claudeRecording?: typeof CLAUDE_REPLY;
@@ -293,6 +298,10 @@ export function setup(options: {
     root: join(root, 'engines'),
     local: true,
     gateway,
+    memberEngineBlocked: () =>
+      typeof options.memberEngineBlocked === 'function'
+        ? options.memberEngineBlocked()
+        : options.memberEngineBlocked === true,
     ...(options.requireAccountGrant === undefined
       ? {}
       : { requireAccountGrant: options.requireAccountGrant }),
@@ -323,6 +332,7 @@ export function setup(options: {
     routes: (id): (typeof API)[] => core.routingGroups.routes(id),
     engines: {
       targets: (id) => core.routingGroups.targets(id),
+      memberEngineFailure: (slug) => host.memberEngineFailure(slug),
       allowed: (slug, target) => {
         options.requireAccountGrant?.(slug, engineAccountKey(target.engine, target.accountId));
         return options.enginesAllowed ?? true;
@@ -391,6 +401,7 @@ export function setup(options: {
     sessionRoute: (_slug, id) => groupFallback.route(id) ?? adapter.modelSelection(id) ?? API,
   });
   cleanups.push(async () => {
+    core.schedules.close();
     await core.runtime.close();
     await host.close();
     await gateway.close();

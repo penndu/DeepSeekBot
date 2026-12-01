@@ -1,15 +1,12 @@
 import { describe, expect, it } from 'vitest';
 
-import { DEFAULT_PROMPT_TEXT } from '../src/prompts/prompt-parts.js';
-import { orchestratorPromptSections } from '../src/runtime/dsh-bot-agent-adapter.js';
-import { classifyTobHostCli } from '../src/tob/cli-host-commands.js';
+import { TOB_BOT_CREATE_CAPABILITIES } from '../src/features/tob/cli-bot-create.js';
+import { classifyTobHostCli } from '../src/features/tob/cli-host-commands.js';
 import { host, invoke, ok } from './cli-host-admin-fixture.js';
 
-const tobRole = orchestratorPromptSections(DEFAULT_PROMPT_TEXT, true).role;
-const botRole = orchestratorPromptSections(DEFAULT_PROMPT_TEXT, false).role;
-const creation = tobRole
-  .slice(tobRole.indexOf('When the Human asks you to create a Bot'))
-  .split('\n')[0]!;
+const creation = TOB_BOT_CREATE_CAPABILITIES.find(
+  (entry) => entry.command === 'create',
+)?.description;
 const listing = {
   id: 'owner/translator',
   displayName: 'Translator',
@@ -18,33 +15,14 @@ const listing = {
 };
 
 describe('Tob offers a custom Bot and live Marketplace candidates', () => {
-  it('searches the Marketplace before proposing unless the Human skips it', () => {
-    expect(creation).toContain('Unless the Human explicitly says to skip the Marketplace');
-    expect(creation).toContain('deepseekbot marketplace-list --include-uploads --query');
-    expect(creation).toContain('offers both a custom Bot and live Marketplace candidates');
-    expect(creation).toContain('short Soul and Core Memory draft');
-    expect(creation).toContain('create or install nothing until they do');
-    expect(botRole).not.toContain('marketplace-list');
-  });
-
-  it('tells an unavailable search apart from no matches', () => {
-    expect(creation).toContain(
-      'search no-matches means the Marketplace answered and no listing matched',
-    );
-    expect(creation).toContain('a failed marketplace-list, such as marketplace-unavailable');
-    expect(creation).toContain('never call it no matches');
-  });
-
-  it('routes each choice to the existing creation or import owner and its receipt', () => {
-    expect(creation).toContain(
-      'run create with the reviewed name, Bio, tags, --persona and --core-memory',
-    );
-    expect(creation).toContain('install with --review and --confirm only after the Human agrees');
-    expect(creation).toContain('bot-import-preview then create --from-git');
-    expect(creation).toContain('bot-zip-preview then bot-zip-import');
-    expect(creation).toContain('never substitute a review of your own');
-    expect(creation).toContain('create-status, bot-zip-import-status');
-    expect(creation).toContain('Never use bot_create for Tob');
+  it('documents the proposal and review flow in the create capability', () => {
+    expect(creation).toContain('Unless the Human skips Marketplace');
+    expect(creation).toContain('marketplace-list --include-uploads --query');
+    expect(creation).toContain('wait for their choice');
+    expect(creation).toContain('show its review before installing');
+    expect(creation).toContain('A failed search is unavailable');
+    expect(creation).toContain('search: no-matches is an empty result');
+    expect(creation).toContain('Use the same key and payload to recover the result');
   });
 
   it('lets Tob search the catalogue at once but keeps every install and creation behind a card', () => {

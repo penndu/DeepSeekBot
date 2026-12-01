@@ -746,5 +746,125 @@
   {
     "id": "sender-default-role",
     "sha256": "2c8c51128525b7ef3b3b1d2951e686df84031e0174f28dab373f691556661e5b"
+  },
+  {
+    "id": "connector-accounts",
+    "sha256": "6466c009108fbaad7510d9eecb7f79f66f5dd980969be49762a74448bf3d0865"
+  },
+  {
+    "id": "bot-management-grants",
+    "sha256": "63437bdd59b8ed905577534d32987ae8f5cf58ea60db90a546c183e35efe3caf"
+  },
+  {
+    "id": "connector-remote-mcp",
+    "sha256": "4897d986659a9c3f523737c7efb0ce62b8845f98fb9f85a75b1545a6f9ee2d82"
+  },
+  {
+    "id": "sender-block",
+    "sha256": "6038e99514650fd293e152f4c762f10765a7321c66edc1a5c79d025dc1420f9c"
+  },
+  {
+    "id": "shell-prefix-tool-rule",
+    "sha256": "5e6de29688067eefc270b7e31808afc7d16dac03c4ee45d01a77f2c35b96a0a0"
+  },
+  {
+    "id": "source-block",
+    "sha256": "a6ede706bb8c3bc5f73c78ef02c7c6f8a620a3ad7036629b3f4b58df3df775c6"
+  },
+  {
+    "id": "connector-sign-in-access",
+    "sha256": "1ad17f37ffba7355aa0347f3a01aae477d85ad17d51222daf64d165fa7cb094a"
+  },
+  {
+    "id": "workspace-looks",
+    "sha256": "1f0c624e90e6666c80ada16f81a37ca0c1b2ac9bf5f5784d64bcf5903709d239"
+  },
+  {
+    "id": "role-denied-permissions",
+    "sha256": "9e0587401ed5997f39383fb34181edd14e5f7d705a46b6e922b0e53da0af9075"
+  },
+  {
+    "id": "channel-permission-table",
+    "sha256": "b741d518438ef331b290f467886ce7335589b9df2f13e91cfccf5e346ebc01f7"
+  },
+  {
+    "id": "channel-bot-reception",
+    "sha256": "4f6ffde94ebcca2a3b0c3591e42c48dc9dbf3ece4ad3f1ae1e28f927583a71a1"
+  },
+  {
+    "id": "personabot-protection",
+    "sha256": "2959716331cf9007f2e6ebc116e13b4696588388095dcee1129bd239ec4299ed"
+  },
+  {
+    "id": "host-role-revision",
+    "sha256": "de2602befc612092b29d849b01425ac37fea1aaa1014dbd166a30d56c2a4ba1a"
+  },
+  {
+    "id": "channel-approval-policy",
+    "sha256": "952697044a5c515fe7cde3271f66907563463642db9b382565623687793a3d14"
+  },
+  {
+    "id": "host-external-roles",
+    "sha256": "0e8130fb66b84cdfde484667ebf8eb940afec2ddf63e10a8d3871ea751747833"
+  },
+  {
+    "id": "host-role-bot-scope",
+    "sha256": "bdf981f5ad39f703b055145fa15435f6e105849a039fad07824a55066111f357"
+  },
+  {
+    "id": "connector-google-workspace",
+    "sha256": "78e5673de1abef804fdb925d49f324edc6cc0f51e57e042e39bf0dbfd1c4edf8"
+  },
+  {
+    "id": "device-relay-capability",
+    "sha256": "16692ed85031e5ffcd214ce38af1b386be8a4c9cfdee928ad1af61d67a60f43c"
+  },
+  {
+    "id": "team-member-settings",
+    "sha256": "37dd66fa4deb86f9d0f8504bbd0edb7d744d8db794ee93d5c83b095ebdfe0d79"
+  },
+  {
+    "id": "external-contacts",
+    "sha256": "457746381e31b643abecc76f38905d51403c961cffd7ddc2959cfee0c30c8559"
+  },
+  {
+    "id": "assignment-connector-ceiling",
+    "sha256": "504ee086deb517b0108f7e91e1fe4754dc51c1a6b93484fc9a4665dbc3dd5738"
+  },
+  {
+    "id": "channels-foreign-key-indexes",
+    "sha256": "dbdbd8be5bd60b5da64f81e043551db0ae50a74c0f32d29be4497b6f1bec07ba"
+  },
+  {
+    "id": "connectors-foreign-key-indexes",
+    "sha256": "a9e3928898725547e0549aa4a6a071307db7c183d9e4e815f0a6a506449ffdd0"
+  },
+  {
+    "id": "humans-foreign-key-indexes",
+    "sha256": "34e15308bcc558ac6d2c173ed5ffbadfccbe5f962ff5f1adc27522bcd274cd5d"
+  },
+  {
+    "id": "memory-foreign-key-indexes",
+    "sha256": "704c9c25f54032c70814e32ec08cf50bd357d6f32393676497ea7a1b4cb2c5b3"
+  },
+  {
+    "id": "messaging-foreign-key-indexes",
+    "sha256": "846d09afe9f2ff8aeb4dc2866d4551e0d416b3bf6baff068c89db61d35a6892f"
+  },
+  {
+    "id": "sessions-foreign-key-indexes",
+    "sha256": "b0020515e7db779e9ec75d7d8a16c8b65cba23a6bc7b4f5ceeea84699df3c0b3"
+  },
+  {
+    "id": "team-foreign-key-indexes",
+    "sha256": "af7448b1a2ba6bb6353c06c362cffd5f2ca4c9b204b52eed963ae3f834d019db"
+  },
+  {
+    "id": "host-private-folders",
+    "sha256": "8da7fcbcd98fd052c2c12abcc396b31a30ebebbe5fc4b4d8a6dabab2aca6387e"
+  },
+  {
+    "id": "member-engine-policy",
+    "sha256": "705a5c88a9640e33d384c352809ffa4d9dd7b52302d72524d536c38b2090813b"
   }
 ]

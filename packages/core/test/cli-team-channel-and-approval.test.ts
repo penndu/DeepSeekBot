@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { DEFAULT_CHANNEL_POLICY } from '../src/team-policy/channel-contract.js';
 import { host, run } from './cli-team-fixtures.js';
 
 describe('M4 CLI parity', () => {
@@ -53,6 +54,47 @@ describe('M4 CLI parity', () => {
       method: 'channelDescriptionSet',
       payload: { channelId: 'group-1', description: 'details' },
     },
+    {
+      args: ['channels', 'bots', 'group-1'],
+      method: 'channelBotSettings',
+      payload: { channelId: 'group-1' },
+    },
+    {
+      args: ['channels', 'bots', 'group-1', 'studio', '--audience', 'roles:ops,eng'],
+      method: 'channelBotSettings',
+      payload: {
+        channelId: 'group-1',
+        botSlug: 'studio',
+        change: { kind: 'audience', audience: { kind: 'roles', roleIds: ['ops', 'eng'] } },
+      },
+    },
+    {
+      args: ['channels', 'bots', 'group-1', 'studio', '--block-human', 'bob-id'],
+      method: 'channelBotSettings',
+      payload: {
+        channelId: 'group-1',
+        botSlug: 'studio',
+        change: { kind: 'block', humanId: 'bob-id', blocked: true },
+      },
+    },
+    {
+      args: [
+        'channels',
+        'send',
+        'group-1',
+        '--body-stdin',
+        '--mention-bot',
+        'studio',
+        '--mention-label',
+        'Studio',
+      ],
+      method: 'channelSend',
+      payload: {
+        channelId: 'group-1',
+        body: '@Studio details',
+        mentions: [{ botSlug: 'studio', label: 'Studio', start: 0, end: 7 }],
+      },
+    },
     { args: ['dm', 'bob'], method: 'humanDmByUsername', payload: { username: 'bob' } },
     { args: ['dm', '--human-id', 'bob-id'], method: 'humanDm', payload: { humanId: 'bob-id' } },
     { args: ['team-directory'], method: 'teamDirectory', payload: {} },
@@ -85,6 +127,35 @@ describe('M4 CLI parity', () => {
 });
 
 describe('M4 Channel policy CLI', () => {
+  it('reads and replaces a versioned permission table through the same Channel policy command', async () => {
+    const f = await host();
+    const args = ['channels', 'policy', 'group-1'];
+    expect(await run(f.url, args)).toMatchObject({
+      status: 0,
+      output: {
+        policy: DEFAULT_CHANNEL_POLICY,
+        policyRevision: 'a'.repeat(64),
+        approvalPolicy: {
+          mode: 'legacy',
+          see: 'eligible-deciders',
+          decide: 'bot-owner-or-opaque-tools',
+        },
+      },
+    });
+    expect(f.calls.map(({ input }) => input.method)).toEqual(['botharness/channelGet']);
+    const policy = {
+      ...DEFAULT_CHANNEL_POLICY,
+      overrides: [{ roleId: 'member', actions: { post: 'deny' } }],
+    };
+    expect(await run(f.url, [...args, '--policy-stdin'], JSON.stringify(policy))).toMatchObject({
+      status: 0,
+    });
+    expect(f.calls.at(-1)?.input).toMatchObject({
+      method: 'botharness/channelPolicySet',
+      payload: { args: { channelId: 'group-1', policy, expectedRevision: 'a'.repeat(64) } },
+    });
+  });
+
   it('patches the observed full policy without resetting omitted flags', async () => {
     const f = await host();
     expect(
@@ -94,9 +165,9 @@ describe('M4 Channel policy CLI', () => {
           'policy',
           'group-1',
           '--post',
-          'admins',
+          'deny',
           '--mention-all',
-          'admins',
+          'deny',
         ])
       ).status,
     ).toBe(0);
@@ -107,11 +178,88 @@ describe('M4 Channel policy CLI', () => {
           channelId: 'group-1',
           expectedRevision: 'a'.repeat(64),
           policy: {
-            addMembers: 'everyone',
-            post: 'admins',
-            mentionAll: 'admins',
-            addBots: 'admins',
-            editDetails: 'admins',
+            version: 1 as const,
+            everyone: {
+              addMembers: 'allow',
+              post: 'deny',
+              mentionAll: 'deny',
+              addBots: 'deny',
+              editDetails: 'deny',
+            },
+            overrides: [],
+          },
+        },
+      },
+    });
+  });
+  it('keeps approval fields absent when submitting a permission table from an older client', async () => {
+    const f = await host();
+    const policy = {
+      version: 1,
+      everyone: {
+        addMembers: 'allow',
+        post: 'deny',
+        mentionAll: 'allow',
+        wakeBot: 'allow',
+        addBots: 'deny',
+        editDetails: 'deny',
+      },
+      overrides: [],
+    };
+    expect(
+      (
+        await run(
+          f.url,
+          ['channels', 'policy', 'group-1', '--policy-stdin'],
+          JSON.stringify(policy),
+        )
+      ).status,
+    ).toBe(0);
+    const write = JSON.stringify(f.calls.at(-1)?.input);
+    expect(write).not.toContain('seeApprovals');
+    expect(write).not.toContain('decideApprovals');
+  });
+  it('uses member authority and the observed revision for Channel approval setting flags', async () => {
+    const f = await host();
+    const args = ['channels', 'policy', 'group-1', '--as', 'bob'];
+    expect(
+      (
+        await run(f.url, [
+          ...args,
+          '--see-approvals',
+          'deny',
+          '--decide-approvals',
+          'allow',
+          '--use-channel-approvals',
+        ])
+      ).output,
+    ).toMatchObject({ error: { code: 'remote-access/denied' } });
+    expect(f.calls[0]).toMatchObject({
+      path: '/api/botharness/team-as',
+      input: { username: 'bob', method: 'channelGet' },
+    });
+    expect(
+      (
+        await run(f.url, [
+          'channels',
+          'policy',
+          'group-1',
+          '--see-approvals',
+          'deny',
+          '--decide-approvals',
+          'allow',
+          '--use-channel-approvals',
+        ])
+      ).status,
+    ).toBe(0);
+    expect(f.calls.at(-1)?.input).toMatchObject({
+      method: 'botharness/channelPolicySet',
+      payload: {
+        args: {
+          expectedRevision: 'a'.repeat(64),
+          policy: {
+            approvalMode: 'channel',
+            everyone: { seeApprovals: 'deny', decideApprovals: 'allow' },
           },
         },
       },
@@ -122,7 +270,7 @@ describe('M4 Channel policy CLI', () => {
       code: 'stale-channel-policy',
       message: 'stale-channel-policy',
     });
-    const result = await run(f.url, ['channels', 'policy', 'group-1', '--post', 'admins']);
+    const result = await run(f.url, ['channels', 'policy', 'group-1', '--post', 'deny']);
     expect(result.status).toBe(1);
     expect(result.output).toMatchObject({ error: { code: 'stale-channel-policy' } });
     expect(f.calls.map((call) => call.input.method)).toEqual([
@@ -136,8 +284,7 @@ describe('M4 Channel policy CLI', () => {
   it('keeps both read and mutation on --as and never falls back after denial', async () => {
     const f = await host();
     expect(
-      (await run(f.url, ['channels', 'policy', 'group-1', '--post', 'admins', '--as', 'bob']))
-        .output,
+      (await run(f.url, ['channels', 'policy', 'group-1', '--post', 'deny', '--as', 'bob'])).output,
     ).toMatchObject({ error: { code: 'remote-access/denied' } });
     expect(f.calls).toHaveLength(1);
     expect(f.calls[0]).toMatchObject({
@@ -228,6 +375,40 @@ describe('M7 CLI parity', () => {
     },
     { args: ['roles', 'conflicts', 'bob'], method: 'roleConflicts', payload: { username: 'bob' } },
     {
+      args: ['roles', 'effective', 'bob'],
+      method: 'memberPermissions',
+      payload: { username: 'bob' },
+    },
+    { args: ['roles', 'effective'], method: 'memberPermissions', payload: {} },
+    {
+      args: ['external-contacts', '--bot-slugs', 'support,sales', '--contact-status', 'blocked'],
+      method: 'externalContacts',
+      payload: { query: { botSlugs: ['support', 'sales'], status: 'blocked' } },
+    },
+    {
+      args: ['external-contact-block', 'support', '--contact', 'a'.repeat(64)],
+      method: 'externalContactBlock',
+      payload: { input: { slug: 'support', contactId: 'a'.repeat(64), blocked: true } },
+    },
+    {
+      args: ['external-contact-unblock', 'support', '--contact', 'a'.repeat(64)],
+      method: 'externalContactBlock',
+      payload: { input: { slug: 'support', contactId: 'a'.repeat(64), blocked: false } },
+    },
+    {
+      args: [
+        'roles',
+        'update',
+        'quiet',
+        '--expected-revision',
+        '1',
+        '--deny',
+        'channels.create,usage.view',
+      ],
+      method: 'roleUpdate',
+      payload: { roleId: 'quiet', expectedRevision: 1, denied: ['channels.create', 'usage.view'] },
+    },
+    {
       args: ['speaker-policy', '--human-id', 'bob', '--topic', 'finance'],
       method: 'speakerPolicy',
       payload: { humanId: 'bob', topic: 'finance' },
@@ -248,3 +429,38 @@ describe('M7 CLI parity', () => {
     },
   );
 });
+
+it('runs pairing requests through the selected Human context', async () => {
+  const f = await host();
+  const args = ['pairing-requests', '--bot-slugs', 'ada, bea'];
+  expect((await run(f.url, args)).status).toBe(0);
+  expect(f.calls.at(-1)?.input).toMatchObject({
+    method: 'botharness/pairingRequests',
+    payload: { args: { botSlugs: ['ada', 'bea'] } },
+  });
+  expect((await run(f.url, [...args, '--as', 'bob'])).output).toMatchObject({
+    error: { code: 'remote-access/denied' },
+  });
+  expect(f.calls.at(-1)).toMatchObject({
+    path: '/api/botharness/team-as',
+    input: { username: 'bob', method: 'pairingRequests', args: { botSlugs: ['ada', 'bea'] } },
+  });
+});
+
+it.each(['approve', 'reject'])(
+  'keeps pairing review %s scoped to --as during revision lookup',
+  async (decision) => {
+    const f = await host();
+    const args = ['pairing-review', 'ada', 'pending-id', '--decision', decision, '--as', 'bob'];
+    if (decision === 'approve') args.push('--role', 'some-role');
+    expect((await run(f.url, args)).output).toMatchObject({
+      error: { code: 'remote-access/denied' },
+    });
+    expect(f.calls).toMatchObject([
+      {
+        path: '/api/botharness/team-as',
+        input: { username: 'bob', method: 'messagingSnapshot', args: { slug: 'ada' } },
+      },
+    ]);
+  },
+);

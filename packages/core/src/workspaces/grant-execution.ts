@@ -7,8 +7,16 @@ import { setApprovalPolicy, type ApprovalService } from '@deepseek-ai/dsh-user-a
 
 import { sameDirectory } from '../fs/same-directory.js';
 import type { EngineWorkspaceMode } from '../engines/engine-session.js';
-import type { BotHarnessCore } from '../plugin.js';
-import type { AssignmentPermissionSnapshot, WorkspaceGrant } from './grants.js';
+import type { PersonaBotRegistry } from '../bots/registry.js';
+import type { SessionOwnership } from '../sessions/ownership.js';
+import type { TeamService } from '../team/service.js';
+import type { AssignmentAccessStore } from './assignment-access.js';
+import type { GrantCore } from './grant-native-tools.js';
+import type {
+  AssignmentPermissionSnapshot,
+  WorkspaceGrant,
+  WorkspaceGrantStore,
+} from './grants.js';
 import {
   NATIVE_FILE_TOOL_NAMES,
   nativeFileToolDenial,
@@ -16,9 +24,9 @@ import {
 } from './grant-native-tools.js';
 
 type AccessCore = {
-  assignmentAccess?: Pick<BotHarnessCore['assignmentAccess'], 'get'>;
-  registry?: Pick<BotHarnessCore['registry'], 'get'>;
-  team?: Pick<BotHarnessCore['team'], 'ownerContext'>;
+  assignmentAccess?: Pick<AssignmentAccessStore, 'get'>;
+  registry?: Pick<PersonaBotRegistry, 'get'>;
+  team?: Pick<TeamService, 'ownerContext'>;
 };
 export function isMemberBot(core: AccessCore, botSlug: string): boolean {
   const owner = core.registry?.get(botSlug)?.ownerHumanId;
@@ -27,9 +35,9 @@ export function isMemberBot(core: AccessCore, botSlug: string): boolean {
   );
 }
 
-type Owner = NonNullable<ReturnType<BotHarnessCore['ownership']['resolve']>>;
+type Owner = NonNullable<ReturnType<SessionOwnership['resolve']>>;
 
-function rootOwner(core: Pick<BotHarnessCore, 'ownership'>, sessionId: string): Owner | undefined {
+function rootOwner(core: Pick<GrantCore, 'ownership'>, sessionId: string): Owner | undefined {
   let owner = core.ownership.resolve(sessionId);
   const seen = new Set<string>();
   while (owner?.parentSessionId !== undefined) {
@@ -43,7 +51,7 @@ function rootOwner(core: Pick<BotHarnessCore, 'ownership'>, sessionId: string): 
 }
 
 export function alignOrchestratorSubagentPermission(
-  core: Pick<BotHarnessCore, 'ownership'> & AccessCore,
+  core: Pick<GrantCore, 'ownership'> & AccessCore,
   session: Session,
   policy: SandboxPolicyService | undefined,
   approval: ApprovalService | undefined,
@@ -71,7 +79,7 @@ export function alignOrchestratorSubagentPermission(
 }
 
 export function alignOrchestratorPermission(
-  core: Pick<BotHarnessCore, 'ownership'> & AccessCore,
+  core: Pick<GrantCore, 'ownership'> & AccessCore,
   session: Session,
   policy: SandboxPolicyService | undefined,
   approval: ApprovalService | undefined,
@@ -97,7 +105,7 @@ export function alignOrchestratorPermission(
 }
 
 export function alignAssignmentPermission(
-  core: Pick<BotHarnessCore, 'ownership' | 'runtime' | 'grants'>,
+  core: Pick<GrantCore, 'ownership' | 'runtime' | 'grants'>,
   session: Session,
   policy: SandboxPolicyService | undefined,
   approval: ApprovalService | undefined,
@@ -156,7 +164,7 @@ export function orchestratorPermission(
 }
 
 export function engineWorkspaceMode(
-  core: { grants: Pick<BotHarnessCore['grants'], 'list' | 'requireActive'> } & AccessCore,
+  core: { grants: Pick<WorkspaceGrantStore, 'list' | 'requireActive'> } & AccessCore,
   botSlug: string,
   permission?: AssignmentPermissionSnapshot,
 ): EngineWorkspaceMode {
@@ -178,7 +186,7 @@ export function engineWorkspaceMode(
 }
 
 export function sessionHasFullAccess(
-  core: Pick<BotHarnessCore, 'ownership' | 'runtime'> & AccessCore,
+  core: Pick<GrantCore, 'ownership' | 'runtime'> & AccessCore,
   sessionId: string,
 ): boolean {
   const owner = rootOwner(core, sessionId);
@@ -211,7 +219,7 @@ export function deviceToolAuthorization(
 }
 
 export function grantExecutionDenial(
-  core: Pick<BotHarnessCore, 'ownership' | 'runtime' | 'grants' | 'registry'> & AccessCore,
+  core: GrantCore & AccessCore,
   session: Session,
   policy: SandboxPolicyService | undefined,
   approval: ApprovalService | undefined,
@@ -328,7 +336,7 @@ export function sessionRefusalMessage(denial: string): string {
 export type BotSessionRepair = 'orchestrator' | 'assignment' | 'orchestrator-subagent';
 
 export function admitBotSession(
-  core: Pick<BotHarnessCore, 'ownership' | 'runtime' | 'grants' | 'registry'> & AccessCore,
+  core: GrantCore & AccessCore,
   session: Session,
   role: 'orchestrator' | 'assignment' | undefined,
   policy: SandboxPolicyService | undefined,
@@ -353,7 +361,7 @@ export function admitBotSession(
 }
 
 export function borrowedAgentDenial(
-  core: Pick<BotHarnessCore, 'ownership'>,
+  core: Pick<GrantCore, 'ownership'>,
   session: Session,
   role: 'orchestrator' | 'assignment',
 ): string | undefined {
@@ -387,6 +395,7 @@ const BOT_TOOL_NAMES = new Set([
   'channel_list',
   'channel_read',
   'bridge_sender_permissions',
+  'bridge_source_block',
   'bridge_directory',
   'bridge_targets',
   'bridge_reachable_groups',
@@ -397,6 +406,9 @@ const BOT_TOOL_NAMES = new Set([
   'bridge_context',
   'bridge_group_policy_list',
   'bridge_group_policy_set',
+  'connector_catalog',
+  'connector_request',
+  'im_connect',
   'bridge_thread_policy_list',
   'bridge_thread_policy_set',
   'bridge_attachment_save',
@@ -438,6 +450,7 @@ const BOT_TOOL_NAMES = new Set([
 
   'ask_user_question',
   'ask_secret',
+  'list_secret_accounts',
   'secret_mcp_disconnect',
   'report_to_orchestrator',
 ]);
@@ -451,7 +464,7 @@ export function requiresHumanToolApproval(
 }
 
 export function approvalTemplateInUse(
-  registry: Pick<BotHarnessCore['registry'], 'list'>,
+  registry: Pick<PersonaBotRegistry, 'list'>,
   library: Pick<ApprovalTemplateLibrary, 'global'>,
 ): (template: string) => boolean {
   return (template) => {
@@ -473,8 +486,7 @@ export function isDshGovernedTool(name: string): boolean {
 }
 
 export function grantToolExecutionDenial(
-  core: Pick<BotHarnessCore, 'ownership' | 'runtime' | 'grants' | 'registry' | 'hostTools'> &
-    AccessCore,
+  core: GrantCore & { hostTools: Set<string> } & AccessCore,
   session: Session,
   policy: SandboxPolicyService | undefined,
   approval: ApprovalService | undefined,

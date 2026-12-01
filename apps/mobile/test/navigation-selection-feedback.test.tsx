@@ -12,6 +12,7 @@ const navigation = vi.hoisted(() => ({
   navigate: vi.fn(),
   emit: vi.fn(),
 }));
+vi.mock('../src/ui/shell/use-chat-tab-bar', () => ({ useChatHidesTabBar: () => false }));
 vi.mock('../src/features/sessions/last-session', () => ({ lastSession: () => undefined }));
 vi.mock('react-native', async () => ({
   ...(await import('./react-native-shim')),
@@ -86,7 +87,6 @@ vi.mock('../src/ui/shell/navigation-destinations', () => ({
 }));
 vi.mock('../src/ui/shell/navigation-action', () => ({ NavigationAction: () => null }));
 vi.mock('../src/ui/shell/navigation-material', () => ({ NavigationMaterial: () => null }));
-vi.mock('../src/ui/shell/creation-panel', () => ({ CreationPanel: () => null }));
 vi.mock('../src/ui/shell/icons', async () => ({
   ...(await import('./shell-icons-shim')),
   PlusIcon: () => null,

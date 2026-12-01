@@ -1,6 +1,5 @@
-import type { BridgeRpcReceiver } from '../../bridge/rpc-types.js';
-import { unwrap, unwrapAsync } from '../../bridge/rpc-result.js';
-import type { TobCliCommand, TobCliStatus } from '../../tob/cli-request.js';
+import { unwrap, unwrapAsync } from '../../kernel/rpc-result.js';
+import type { TobCliCommand, TobCliStatus } from '../../kernel/tob-cli-request.js';
 import type { DirectBotToolSpec } from '../../runtime/bot-runtime.js';
 import type { TobAdapterMethods } from './methods.js';
 
@@ -49,6 +48,19 @@ export function botToolRun(
 }
 
 export const tobRpcMethods = {
+  managementGrants(slug?: string) {
+    return unwrap(this.methods.managementGrants(slug === undefined ? {} : { slug }));
+  },
+
+  managementGrantSet(
+    slug: string,
+    capability: 'manage-app' | 'manage-bots',
+    enabled: boolean,
+    confirm: boolean,
+  ) {
+    return unwrap(this.methods.managementGrantSet({ slug, capability, enabled, confirm }));
+  },
+
   tobHome() {
     return tobHome(this.methods);
   },
@@ -60,7 +72,7 @@ export const tobRpcMethods = {
   ): Promise<TobCliStatus> {
     return tobCli(this.methods, action, command, id);
   },
-} satisfies ThisType<BridgeRpcReceiver>;
+} satisfies ThisType<{ readonly methods: TobAdapterMethods }>;
 
 export const directBotToolRpc = {
   botTools(): { sessionId: 'direct'; tools: DirectBotToolSpec[] } {
@@ -81,4 +93,4 @@ export const directBotToolRpc = {
   }> {
     return botToolRun(this.methods, slug, tool, args, sessionId, sourceEventId);
   },
-} satisfies ThisType<BridgeRpcReceiver>;
+} satisfies ThisType<{ readonly methods: TobAdapterMethods }>;

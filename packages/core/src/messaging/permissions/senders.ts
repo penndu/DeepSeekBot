@@ -1,6 +1,6 @@
+import { canExternalContactSpeak, coversBot } from '../../team-policy/external-contact.js';
+import { approvedConversationPairing, externalContactRoles } from './contact-roles.js';
 import { OWNER_HUMAN_CONTEXT } from '../../humans/context.js';
-import { randomUUID } from 'node:crypto';
-import { cloudMessageAllowed } from '../../cloud/admission.js';
 import type { DatabaseSync } from 'node:sqlite';
 import { z } from 'zod';
 import { readMessagingIdentity } from '../identity.js';
@@ -12,6 +12,15 @@ import { readBlock } from '../conversations.js';
 import { groupReceptionPolicy } from './group-reception.js';
 import { channelBridgeRoutes } from '../channel-bridge.js';
 import { behaviorPermissionInputs, changeBehaviorPermission } from './behavior.js';
+import {
+  blockConversationSource,
+  blockSender,
+  sourceBlocked,
+  personBlockApplies,
+  senderBlocked,
+  unblockConversationSource,
+  unblockSender,
+} from './sender-blocks.js';
 import { messagingDefaults } from '../defaults.js';
 import { threadReceptionPolicy } from './thread-reception.js';
 import { matchingIngests, type ConversationIngest } from '../conversation-ingest.js';
@@ -26,20 +35,31 @@ import {
   permissionGroupInputs,
   changePermissionGroups,
   effectivePairingPermissions,
+  externalPermissionGroups,
   type EffectivePermissions,
 } from './groups.js';
 
-export interface ExternalUserRole {
-  id: string;
-  botSlug: string;
-  name: string;
-  behavior: string;
-  capabilities: PairingCapability[];
-  delegableCapabilities?: PairingCapability[];
-  revision: number;
-  createdAt?: string;
-  updatedAt?: string;
-}
+import type {
+  ExternalContactAccess,
+  HostExternalRole,
+} from '@botharness/host-protocol/external-roles';
+import {
+  canDelegateExternalRole,
+  changeHostExternalRole,
+  deleteExternalRole,
+  hostExternalRoles,
+  isSingleBotRole,
+  readExternalRoleForBot,
+} from './roles.js';
+import { tobAdmissionAllowed } from './tob-admission.js';
+
+export type ExternalUserRole = Omit<
+  HostExternalRole,
+  'botScope' | 'policy' | 'deniedCapabilities'
+> &
+  Partial<Pick<HostExternalRole, 'botScope' | 'policy' | 'deniedCapabilities'>> & {
+    botSlug: string;
+  };
 export interface SenderPolicy {
   restricted: boolean;
   revision: number;
@@ -71,6 +91,13 @@ export const senderAccessInput = z.discriminatedUnion('kind', [
     .strict(),
   z
     .object({
+      kind: z.literal('delete-role'),
+      id: z.string().uuid(),
+      expectedRevision: z.number().int().positive(),
+    })
+    .strict(),
+  z
+    .object({
       kind: z.literal('reassign-role'),
       id: z.string().uuid(),
       expectedRevision: z.number().int().positive(),
@@ -83,6 +110,42 @@ export const senderAccessInput = z.discriminatedUnion('kind', [
       kind: z.literal('default-role'),
       roleId: z.string().uuid().nullable(),
       expectedRevision: z.number().int().nonnegative(),
+    })
+    .strict(),
+  z
+    .object({
+      kind: z.literal('block-sender'),
+      bindingId: z.string().min(1).max(200),
+      actorId: z.string().trim().min(1).max(200),
+      actorName: z.string().trim().min(1).max(200).optional(),
+    })
+    .strict(),
+  z
+    .object({
+      kind: z.literal('unblock-sender'),
+      bindingId: z.string().min(1).max(200),
+      actorId: z.string().trim().min(1).max(200),
+      expectedRevision: z.number().int().positive().optional(),
+    })
+    .strict(),
+  z
+    .object({
+      kind: z.literal('block-conversation'),
+      bindingId: z.string().min(1).max(200),
+      conversation: z
+        .object({ kind: z.enum(['dm', 'group']), id: z.string().min(1).max(200) })
+        .strict(),
+      name: z.string().trim().min(1).max(200).optional(),
+    })
+    .strict(),
+  z
+    .object({
+      kind: z.literal('unblock-conversation'),
+      bindingId: z.string().min(1).max(200),
+      conversation: z
+        .object({ kind: z.enum(['dm', 'group']), id: z.string().min(1).max(200) })
+        .strict(),
+      expectedRevision: z.number().int().positive().optional(),
     })
     .strict(),
   z
@@ -128,6 +191,7 @@ export interface SenderPermissions {
   sender?: TrustedSenderReference;
   policyRevision?: number;
   role?: ExternalUserRole;
+  roles?: ExternalUserRole[];
   reason?: string;
   effectivePermissions?: EffectivePermissions;
 }
@@ -242,8 +306,10 @@ export function readSenderPermissions(
   if (!sender) return { queriedAt, status: 'unavailable', reason: 'no-current-scoped-identity' };
   const policy = readSenderPolicy(db, botSlug);
   const base = { queriedAt, sender, policyRevision: policy.revision };
-  if (!readMessagingIdentity(db, sender.bindingId).enabled)
-    return { ...base, status: 'unavailable', reason: 'identity-disabled' };
+  const identity = readMessagingIdentity(db, sender.bindingId);
+  if (!identity.enabled) return { ...base, status: 'unavailable', reason: 'identity-disabled' };
+  if (sourceBlocked(db, botSlug, event))
+    return { ...base, status: 'unavailable', reason: 'sender-blocked' };
   const rows = db
     .prepare(
       "SELECT body FROM messaging_pairings WHERE bot_slug = ? AND binding_id = ? AND actor_id = ? AND purpose = 'conversation' ORDER BY rowid DESC",
@@ -251,32 +317,33 @@ export function readSenderPermissions(
     .all(botSlug, sender.bindingId, sender.actorId) as { body: string }[];
   const pairings = rows.map((row) => JSON.parse(row.body) as PairingRequest);
   const approved = pairings.find((pairing) => pairing.status === 'approved');
-  if (approved) {
-    const role = externalUserRoles(db, botSlug).find((role) => role.id === approved.roleId);
+  const roles = externalContactRoles(db, identity, sender.actorId, approved);
+  const [first] = roles;
+  if (first) {
     const effectivePermissions = effectivePairingPermissions(
       db,
       botSlug,
       sender.bindingId,
       sender.actorId,
     );
-    return role
-      ? {
-          ...base,
-          status: 'paired',
-          role,
-          effectivePermissions: {
-            ...effectivePermissions,
-            ...(effectivePermissions.behaviorPermissions
-              ? {
-                  behaviorPermissions: effectivePermissions.behaviorPermissions.map(
-                    ({ excludes: _excludes, ...behavior }) => behavior,
-                  ),
-                }
-              : {}),
-          },
-        }
-      : { ...base, status: 'unavailable', reason: 'role-unavailable' };
+    return {
+      ...base,
+      status: 'paired',
+      role: { ...first.role, botSlug },
+      ...(roles.length > 1 ? { roles: roles.map(({ role }) => ({ ...role, botSlug })) } : {}),
+      effectivePermissions: {
+        ...effectivePermissions,
+        ...(effectivePermissions.behaviorPermissions
+          ? {
+              behaviorPermissions: effectivePermissions.behaviorPermissions.map(
+                ({ excludes: _excludes, ...behavior }) => behavior,
+              ),
+            }
+          : {}),
+      },
+    };
   }
+  if (approved) return { ...base, status: 'unavailable', reason: 'role-unavailable' };
   const latest = pairings[0];
   if (openGroupAllows(db, botSlug, event))
     return { ...base, status: 'visitor', reason: 'explicit-open-group' };
@@ -301,30 +368,163 @@ export function readSenderPolicy(db: DatabaseSync, botSlug: string): SenderPolic
     | { restricted: number; revision: number; default_role_id: string | null }
     | undefined;
   if (!row) return { restricted: false, revision: 0 };
-  const defaultRoleId =
-    row.default_role_id &&
-    db
-      .prepare('SELECT 1 FROM messaging_external_roles WHERE bot_slug = ? AND id = ?')
-      .get(botSlug, row.default_role_id)
-      ? row.default_role_id
-      : undefined;
+  const defaultRole = readExternalRoleForBot(db, botSlug, row.default_role_id ?? undefined);
   return {
     restricted: row.restricted === 1,
     revision: row.revision,
-    ...(defaultRoleId ? { defaultRoleId } : {}),
+    ...(defaultRole ? { defaultRoleId: defaultRole.id } : {}),
   };
 }
-export function externalUserRoles(db: DatabaseSync, botSlug: string): ExternalUserRole[] {
-  return (
-    db
-      .prepare('SELECT body FROM messaging_external_roles WHERE bot_slug = ? ORDER BY rowid')
-      .all(botSlug) as { body: string }[]
-  ).map((row) => JSON.parse(row.body) as ExternalUserRole);
+type ScopedExternalRole = HostExternalRole & { botSlug: string };
+
+export function externalUserRoles(db: DatabaseSync, botSlug: string): ScopedExternalRole[] {
+  return hostExternalRoles(db)
+    .filter((role) => coversBot(role.botScope, botSlug))
+    .map((role) => ({ ...role, botSlug }));
+}
+export interface SenderAccessReviewer {
+  bindingId: string;
+  actorId: string;
+}
+function assertReviewerExceptions(
+  db: DatabaseSync,
+  botSlug: string,
+  input: SenderAccessInput,
+  reviewer: SenderAccessReviewer,
+): void {
+  if (input.kind === 'edit-group') {
+    assertReviewerMembership(db, botSlug, input, reviewer);
+    return;
+  }
+  if (input.kind !== 'person-permissions') throw new MessagingError('pairing-unauthorized');
+  const row = db
+    .prepare('SELECT body FROM messaging_pairings WHERE id = ? AND bot_slug = ?')
+    .get(input.id, botSlug) as { body: string } | undefined;
+  if (!row) throw new MessagingError('pairing-stale');
+  const pairing = JSON.parse(row.body) as PairingRequest;
+  const permissions = effectivePairingPermissions(
+    db,
+    botSlug,
+    reviewer.bindingId,
+    reviewer.actorId,
+  );
+  if (
+    !permissions.capabilities.includes('review-pairing') ||
+    pairing.bindingId !== reviewer.bindingId ||
+    pairing.actorId === reviewer.actorId
+  )
+    throw new MessagingError('pairing-unauthorized');
+  const before = pairing.permissionExceptions;
+  const changed = (left: readonly string[] = [], right: readonly string[] = []) => [
+    ...left.filter((cap) => !right.includes(cap)),
+    ...right.filter((cap) => !left.includes(cap)),
+  ];
+  const delegable = permissions.delegableCapabilities ?? [];
+  if (
+    changed(before?.delegateAllow, input.delegateAllow ?? before?.delegateAllow).length ||
+    changed(before?.delegateDeny, input.delegateDeny ?? before?.delegateDeny).length ||
+    [...changed(before?.allow, input.allow), ...changed(before?.deny, input.deny)].some(
+      (cap) => !delegable.includes(cap as PairingCapability),
+    )
+  )
+    throw new MessagingError('pairing-delegation-denied');
+}
+function assertReviewerMembership(
+  db: DatabaseSync,
+  botSlug: string,
+  input: Extract<SenderAccessInput, { kind: 'edit-group' }>,
+  reviewer: SenderAccessReviewer,
+): void {
+  const group = externalPermissionGroups(db, botSlug).find((item) => item.id === input.id);
+  if (!group || group.revision !== input.expectedRevision)
+    throw new MessagingError('permission-group-stale');
+  const same = (left: readonly string[] = [], right: readonly string[] = []) =>
+    new Set(left).size === left.length &&
+    new Set(right).size === right.length &&
+    left.length === right.length &&
+    left.every((item) => right.includes(item));
+  const kept = (next: readonly string[] | undefined, current: readonly string[] | undefined) =>
+    next === undefined || same(next, current);
+  const added = input.memberIds.filter((id) => !group.memberIds.includes(id));
+  const removed = group.memberIds.filter((id) => !input.memberIds.includes(id));
+  if (
+    group.bindingId !== reviewer.bindingId ||
+    input.name !== group.name ||
+    !same(input.allow, group.allow) ||
+    !same(input.deny, group.deny) ||
+    !kept(input.delegateAllow, group.delegateAllow) ||
+    !kept(input.delegateDeny, group.delegateDeny) ||
+    !kept(input.behaviorAllow, group.behaviorAllow) ||
+    !kept(input.behaviorDeny, group.behaviorDeny) ||
+    added.length + removed.length !== 1
+  )
+    throw new MessagingError('pairing-unauthorized');
+  const row = db
+    .prepare(
+      "SELECT body FROM messaging_pairings WHERE id = ? AND bot_slug = ? AND purpose = 'conversation'",
+    )
+    .get([...added, ...removed][0]!, botSlug) as { body: string } | undefined;
+  if (!row) throw new MessagingError('pairing-stale');
+  const person = JSON.parse(row.body) as PairingRequest;
+  const permissions = effectivePairingPermissions(
+    db,
+    botSlug,
+    reviewer.bindingId,
+    reviewer.actorId,
+  );
+  if (
+    !permissions.capabilities.includes('review-pairing') ||
+    person.bindingId !== reviewer.bindingId ||
+    person.actorId === reviewer.actorId
+  )
+    throw new MessagingError('pairing-unauthorized');
+  const delegable = permissions.delegableCapabilities ?? [];
+  if (
+    group.behaviorAllow?.length ||
+    group.behaviorDeny?.length ||
+    [
+      ...group.allow,
+      ...group.deny,
+      ...(group.delegateAllow ?? []),
+      ...(group.delegateDeny ?? []),
+    ].some((cap) => !delegable.includes(cap))
+  )
+    throw new MessagingError('pairing-delegation-denied');
+}
+function assertReviewerBlock(
+  db: DatabaseSync,
+  botSlug: string,
+  input: Extract<SenderAccessInput, { kind: 'block-sender' | 'unblock-sender' }>,
+  reviewer: SenderAccessReviewer,
+): void {
+  const permissions = effectivePairingPermissions(
+    db,
+    botSlug,
+    reviewer.bindingId,
+    reviewer.actorId,
+  );
+  if (
+    !permissions.capabilities.includes('review-pairing') ||
+    input.bindingId !== reviewer.bindingId ||
+    input.actorId === reviewer.actorId
+  )
+    throw new MessagingError('pairing-unauthorized');
+  const delegable = permissions.delegableCapabilities ?? [];
+  const target = effectivePairingPermissions(db, botSlug, input.bindingId, input.actorId, {
+    includeBlocked: true,
+  });
+  if (
+    [...target.capabilities, ...(target.delegableCapabilities ?? [])].some(
+      (cap) => cap !== 'answer' && !delegable.includes(cap),
+    )
+  )
+    throw new MessagingError('pairing-delegation-denied');
 }
 export function changeSenderAccess(
   db: DatabaseSync,
   botSlug: string,
   raw: SenderAccessInput,
+  reviewer?: SenderAccessReviewer,
 ): void {
   const input = senderAccessInput.parse(raw);
   if (
@@ -342,49 +542,63 @@ export function changeSenderAccess(
     input.kind === 'delete-group' ||
     input.kind === 'person-permissions'
   ) {
+    if (reviewer) assertReviewerExceptions(db, botSlug, input, reviewer);
     changePermissionGroups(db, botSlug, input);
     bumpSenderPolicy(db, botSlug);
     return;
   }
-  if (input.kind === 'create-role') {
-    if (externalUserRoles(db, botSlug).length >= 50) throw new MessagingError('role-capacity');
-    const at = new Date().toISOString();
-    const role: ExternalUserRole = {
-      id: randomUUID(),
-      botSlug,
-      name: input.name,
-      behavior: input.behavior,
-      capabilities: [],
-      revision: 1,
-      createdAt: at,
-      updatedAt: at,
-    };
-    db.prepare('INSERT INTO messaging_external_roles (id, bot_slug, body) VALUES (?, ?, ?)').run(
-      role.id,
-      botSlug,
-      JSON.stringify(role),
-    );
+  if (input.kind === 'block-sender' || input.kind === 'unblock-sender') {
+    if (reviewer) assertReviewerBlock(db, botSlug, input, reviewer);
+    if (input.kind === 'block-sender') blockSender(db, botSlug, input, reviewer?.actorId);
+    else unblockSender(db, botSlug, input);
+    bumpSenderPolicy(db, botSlug);
     return;
   }
-  if (input.kind === 'edit-role') {
-    const role = externalUserRoles(db, botSlug).find((item) => item.id === input.id);
+  if (input.kind === 'block-conversation' || input.kind === 'unblock-conversation') {
+    if (reviewer) throw new MessagingError('pairing-unauthorized');
+    if (input.kind === 'block-conversation') blockConversationSource(db, botSlug, input);
+    else unblockConversationSource(db, botSlug, input);
+    bumpSenderPolicy(db, botSlug);
+    return;
+  }
+  if (input.kind === 'create-role' || input.kind === 'edit-role' || input.kind === 'delete-role') {
+    if (reviewer) throw new MessagingError('pairing-unauthorized');
+    if (input.kind === 'create-role') {
+      if (externalUserRoles(db, botSlug).length >= 50) throw new MessagingError('role-capacity');
+      changeHostExternalRole(db, {
+        kind: 'create',
+        botScope: { kind: 'only', botSlugs: [botSlug] },
+        name: input.name,
+        behavior: input.behavior,
+      });
+      return;
+    }
+    const role = readExternalRoleForBot(db, botSlug, input.id);
     if (!role || role.revision !== input.expectedRevision) throw new MessagingError('role-stale');
-    const next: ExternalUserRole = {
-      ...role,
-      name: input.name,
-      behavior: input.behavior,
-      capabilities: [...new Set(input.capabilities)],
-      delegableCapabilities: [
-        ...new Set(input.delegableCapabilities ?? role.delegableCapabilities ?? []),
-      ],
-      revision: role.revision + 1,
-      updatedAt: new Date().toISOString(),
-    };
-    db.prepare('UPDATE messaging_external_roles SET body = ? WHERE id = ? AND bot_slug = ?').run(
-      JSON.stringify(next),
-      next.id,
-      botSlug,
-    );
+    if (!isSingleBotRole(role, botSlug)) throw new MessagingError('role-host-managed');
+    if (input.kind === 'delete-role') {
+      deleteExternalRole(db, role.id);
+    } else {
+      changeHostExternalRole(db, {
+        kind: 'update',
+        id: role.id,
+        expectedRevision: input.expectedRevision,
+        name: input.name,
+        behavior: input.behavior,
+        capabilities: [
+          ...input.capabilities,
+          ...role.capabilities.filter((cap) => cap === 'answer'),
+        ],
+        ...(input.delegableCapabilities
+          ? {
+              delegableCapabilities: [
+                ...input.delegableCapabilities,
+                ...(role.delegableCapabilities ?? []).filter((cap) => cap === 'answer'),
+              ],
+            }
+          : {}),
+      });
+    }
     bumpSenderPolicy(db, botSlug);
     return;
   }
@@ -404,9 +618,31 @@ export function changeSenderAccess(
       !binding.enabled
     )
       throw new MessagingError('pairing-stale');
-    const role = externalUserRoles(db, botSlug).find((item) => item.id === input.roleId);
+    const role = readExternalRoleForBot(db, botSlug, input.roleId);
     if (!role || role.revision !== input.expectedRoleRevision)
       throw new MessagingError('role-stale');
+    if (reviewer) {
+      const permissions = effectivePairingPermissions(
+        db,
+        botSlug,
+        reviewer.bindingId,
+        reviewer.actorId,
+      );
+      if (
+        !permissions.capabilities.includes('review-pairing') ||
+        pairing.bindingId !== reviewer.bindingId ||
+        pairing.actorId === reviewer.actorId
+      )
+        throw new MessagingError('pairing-unauthorized');
+      const delegable = permissions.delegableCapabilities ?? [];
+      const current = readExternalRoleForBot(db, botSlug, pairing.roleId);
+      if (
+        [role, ...(current ? [current] : [])].some(
+          (item) => !canDelegateExternalRole(item, botSlug, delegable),
+        )
+      )
+        throw new MessagingError('pairing-delegation-denied');
+    }
     const at = new Date().toISOString();
     db.prepare('UPDATE messaging_pairings SET body = ? WHERE id = ? AND bot_slug = ?').run(
       JSON.stringify({
@@ -416,8 +652,10 @@ export function changeSenderAccess(
         capabilities: [],
         revision: pairing.revision + 1,
         reassignedAt: at,
+        ...(reviewer ? { chatScope: 'binding' } : {}),
         updatedAt: at,
-        reviewedBy: 'authenticated-web',
+        reviewedBy: reviewer ? 'paired-reviewer' : 'authenticated-web',
+        reviewerActorId: reviewer?.actorId,
       }),
       pairing.id,
       botSlug,
@@ -428,7 +666,7 @@ export function changeSenderAccess(
   const policy = readSenderPolicy(db, botSlug);
   if (policy.revision !== input.expectedRevision) throw new MessagingError('sender-policy-stale');
   if (input.kind === 'default-role') {
-    if (input.roleId && !externalUserRoles(db, botSlug).some((role) => role.id === input.roleId))
+    if (input.roleId && !readExternalRoleForBot(db, botSlug, input.roleId))
       throw new MessagingError('role-stale');
     db.prepare(
       'INSERT INTO messaging_sender_policies (bot_slug, restricted, revision, default_role_id) VALUES (?, ?, ?, ?) ON CONFLICT(bot_slug) DO UPDATE SET revision = excluded.revision, default_role_id = excluded.default_role_id',
@@ -465,22 +703,14 @@ export function currentSenderRole(
   if (!sender) return undefined;
   const identity = readMessagingIdentity(db, sender.bindingId);
   if (!identity.enabled) return undefined;
-  const row = db
-    .prepare(
-      "SELECT body FROM messaging_pairings WHERE bot_slug = ? AND binding_id = ? AND actor_id = ? AND purpose = 'conversation' AND status = 'approved'",
-    )
-    .get(botSlug, sender.bindingId, event.actor.id) as { body: string } | undefined;
-  if (!row) return undefined;
-  const pairing = JSON.parse(row.body) as PairingRequest;
-  const role = externalUserRoles(db, botSlug).find((role) => role.id === pairing.roleId);
-  if (
-    !role ||
-    !pairing.reviewedAt ||
-    !Number.isFinite(Date.parse(event.at)) ||
-    Date.parse(event.at) < Date.parse(pairing.reviewedAt) ||
-    pairing.messageIds?.includes(event.messageId)
-  )
-    return undefined;
+  const local = approvedConversationPairing(db, botSlug, sender.bindingId, sender.actorId);
+  const [match] = externalContactRoles(db, identity, sender.actorId, local, {
+    at: event.at,
+    messageId: event.messageId,
+    bindingId: sender.bindingId,
+  });
+  if (!match) return undefined;
+  const { pairing, role } = match;
   return {
     bindingId: sender.bindingId,
     providerId: identity.providerId,
@@ -490,20 +720,67 @@ export function currentSenderRole(
     pairingId: pairing.id,
     pairingRevision: pairing.revision,
     policyRevision: readSenderPolicy(db, botSlug).revision,
-    role,
+    role: { ...role, botSlug },
   };
 }
+export function externalContactAccess(
+  db: DatabaseSync,
+  botSlug: string,
+  bindingId: string,
+  actorId: string,
+): ExternalContactAccess {
+  const identity = readMessagingIdentity(db, bindingId);
+  const empty = {
+    canSpeak: false,
+    roleIds: [],
+    capabilities: [],
+    deniedCapabilities: [],
+  };
+  if (identity.botSlug !== botSlug) throw new MessagingError('identity-unavailable');
+  if (identity.revokedAt || !identity.enabled || !platformPeople(identity.platform))
+    return { ...empty, status: 'unavailable' };
+  if (
+    personBlockApplies(db, botSlug, identity, actorId) ||
+    senderBlocked(db, botSlug, {
+      fingerprint: identity.fingerprint,
+      actor: { kind: 'user', id: actorId },
+    })
+  )
+    return { ...empty, status: 'blocked' };
+  const local = approvedConversationPairing(db, botSlug, bindingId, actorId);
+  const roles = externalContactRoles(db, identity, actorId, local);
+  const { capabilities, deniedCapabilities } = effectivePairingPermissions(
+    db,
+    botSlug,
+    bindingId,
+    actorId,
+  );
+  const canSpeak = canExternalContactSpeak(
+    readSenderPolicy(db, botSlug).restricted,
+    () => roles.length > 0,
+  );
+  return {
+    status: roles.length ? 'paired' : canSpeak ? 'visitor' : 'unpaired',
+    canSpeak,
+    roleIds: roles.map(({ role }) => role.id),
+    capabilities,
+    deniedCapabilities,
+  };
+}
+
 function senderAdmissionAllowed(
   db: DatabaseSync,
   botSlug: string,
   event: Omit<MessagingInboundEvent, 'text'>,
 ): boolean {
-  if (event.channel === 'tob') return cloudMessageAllowed(db, botSlug, event, false);
+  if (event.channel === 'tob') return tobAdmissionAllowed(db, botSlug, event, false);
   if (externalBotTurnsExhausted(db, botSlug, event)) return false;
   return (
     !chatPairingApplies(event) ||
-    !readSenderPolicy(db, botSlug).restricted ||
-    currentSenderRole(db, botSlug, event) !== undefined ||
+    canExternalContactSpeak(
+      readSenderPolicy(db, botSlug).restricted,
+      () => currentSenderRole(db, botSlug, event) !== undefined,
+    ) ||
     ((event.conversation.kind === 'dm' || event.mentionedAccount) &&
       openGroupAllows(db, botSlug, event))
   );
@@ -557,7 +834,7 @@ function senderContextAllowed(
   botSlug: string,
   event: Omit<MessagingInboundEvent, 'text'>,
 ): boolean {
-  if (event.channel === 'tob') return cloudMessageAllowed(db, botSlug, event, true);
+  if (event.channel === 'tob') return tobAdmissionAllowed(db, botSlug, event, true);
   if (senderAdmissionAllowed(db, botSlug, event)) return true;
   if (
     !platformPeople(event.channel)?.groups ||
@@ -626,6 +903,7 @@ export function senderAdmission(
   botSlug: string,
   event: Omit<MessagingInboundEvent, 'text'>,
 ): SenderAdmission {
+  if (sourceBlocked(db, botSlug, event)) return 'refused';
   if (senderAdmissionAllowed(db, botSlug, event)) return 'wake';
   return senderContextAllowed(db, botSlug, event) ? 'context' : 'refused';
 }
@@ -644,11 +922,12 @@ export function sourceAdmission(
     JSON.parse(row.payload_json) as { external?: { event?: Omit<MessagingInboundEvent, 'text'> } }
   ).external?.event;
   if (event?.channel === 'tob')
-    return cloudMessageAllowed(db, botSlug, event, false)
+    return tobAdmissionAllowed(db, botSlug, event, false)
       ? 'wake'
-      : cloudMessageAllowed(db, botSlug, event, true)
+      : tobAdmissionAllowed(db, botSlug, event, true)
         ? 'context'
         : 'refused';
+  if (event?.fingerprint && sourceBlocked(db, botSlug, event)) return 'refused';
   if (!readSenderPolicy(db, botSlug).restricted) return 'wake';
   return event ? senderAdmission(db, botSlug, event) : 'refused';
 }

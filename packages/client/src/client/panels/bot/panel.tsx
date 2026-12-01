@@ -75,6 +75,10 @@ export function BotPanel({
   t: BotHarnessTranslate;
 }): ReactElement {
   const onboarding = onboardingFor(actions);
+  const hostUnavailable = useSyncExternalStore(
+    store.subscribe,
+    () => typeof store.getSnapshot().error === 'object',
+  );
   const deferRelease = useSyncExternalStore(onboarding.subscribe, () =>
     releaseDeferred(onboarding.getSnapshot()),
   );
@@ -87,7 +91,7 @@ export function BotPanel({
   return (
     <>
       <span ref={modeMount} hidden aria-hidden="true" />
-      <OnboardingOverlay actions={actions} companion={companion} t={t} />
+      {hostUnavailable ? null : <OnboardingOverlay actions={actions} companion={companion} t={t} />}
       <BotIntro
         actions={actions}
         call={call}

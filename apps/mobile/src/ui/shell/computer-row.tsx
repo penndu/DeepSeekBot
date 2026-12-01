@@ -1,5 +1,6 @@
-import { Platform, Pressable, View } from 'react-native';
+import { Platform, View } from 'react-native';
 import type { ConnectHost } from '@botharness/host-client/connect-account';
+import { Pressable } from '../primitives/press';
 import type { HostStatus } from '../../host/host-glance';
 import {
   hostColorInk,
@@ -11,12 +12,12 @@ import { useDesignTheme, type DesignTheme } from '../design/theme';
 import { edge, radius, space, workspaceStack } from '../design/tokens';
 import { DrawerListItem } from '../primitives/drawer-list-item';
 import { SettingsRow } from '../primitives/settings-row';
-import { useLiquidGlass } from '../primitives/drawer-material';
 import { ActionMenuButton, type MenuAction } from '../primitives/action-menu-button';
 import { showActionMenu } from '../primitives/app-dialog';
 import { Text } from '../primitives/text';
 import { useStrings } from '../strings';
 import { HostTile } from './host-tile';
+import { useLiquidGlass } from '../surface/liquid-glass';
 
 export function ComputerTile({
   look,
@@ -39,9 +40,10 @@ export function ComputerTile({
         padding: space.x1,
         borderRadius: radius.lg,
         borderWidth: edge.focus,
-        borderColor: current
-          ? theme.color.fg
-          : (rest ?? (glass ? 'transparent' : theme.layer.sheet.fill)),
+        borderColor:
+          current && Platform.OS !== 'android'
+            ? theme.color.fg
+            : (rest ?? (glass ? 'transparent' : theme.layer.sheet.fill)),
       }}
     >
       <HostTile

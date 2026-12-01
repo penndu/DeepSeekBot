@@ -3,11 +3,7 @@ import type { PersonaBotRegistry } from '../../bots/registry.js';
 import type { OperationalDatabaseModulePort } from '../../database/owner.js';
 import { EngineLimitError, EngineRefusal } from '../../engines/engine-session.js';
 import { OWNER_HUMAN_CONTEXT } from '../../humans/context.js';
-import {
-  matchesPresetSubChoice,
-  type PresetSubEngineSelection,
-  presetSubEngineTarget,
-} from '../../models/preset-sub.js';
+import { matchesPresetSubChoice, presetSubEngineTarget } from '../../models/preset-sub.js';
 import {
   AssignmentChoiceError,
   isAssignmentModelChoice,
@@ -17,7 +13,7 @@ import {
   selectAssignmentRoute,
 } from '../../models/presets.js';
 import type { RoutingTarget } from '../../models/routing-groups.js';
-import { requireAssignmentSource } from '../../purge/fence.js';
+import { requireAssignmentSource } from '../../database/source-fence.js';
 import {
   ASSIGNMENT_DESCRIPTION_MAX_LENGTH,
   ASSIGNMENT_TITLE_MAX_LENGTH,
@@ -41,13 +37,14 @@ import {
 import { requireNonBlank } from '../../runtime/require-non-blank.js';
 import type { sessionModelChoices } from '../../runtime/session-model-choices.js';
 import type { SessionOwnership } from '../../sessions/ownership.js';
-import { TeamError } from '../../team/error.js';
+import { TeamError } from '../../team-policy/error.js';
 import type { AssignmentAccessStore } from '../../workspaces/assignment-access.js';
 import type { AssignmentPermissionSnapshot, WorkspaceGrantStore } from '../../workspaces/grants.js';
 import type { createAssignmentDelivery } from './delivery.js';
 import type { AssignmentRow } from './events-types.js';
 import type { createAssignmentReporting } from './reporting.js';
 import {
+  connectorCeilingFromRow,
   isArchivedRow,
   permissionFromRow,
   readAssignmentTarget,
@@ -55,6 +52,7 @@ import {
   storedAssignmentTarget,
 } from './runtime-records.js';
 import type { TurnTargetSwitchReason } from '@botharness/host-protocol/turn-target';
+import type { OrchestratorAssignmentAccess } from './runtime-types.js';
 
 function requireBoundedText(value: unknown, field: string, maxLength: number): string {
   const normalized = typeof value === 'string' ? value.trim() : '';
@@ -136,20 +134,7 @@ export function createAssignmentIntake(ports: AssignmentIntakePorts) {
   function createOrReuseAssignment(
     bot: PersonaBotRecord,
     sourceEventId: string,
-    input: {
-      title: string;
-      description: string;
-      instructions?: string;
-      key?: string;
-      grantId: string;
-      model?: ModelRoute;
-      engine?: PresetSubEngineSelection;
-      engineEffort?: string;
-      modelGroupId?: string;
-      routingTarget?: RoutingTarget;
-      modelGroupEffort?: string;
-      mode?: string;
-    },
+    input: Parameters<OrchestratorAssignmentAccess['create']>[0],
     trackDelivery?: (sessionId: string, pending: boolean) => void,
   ): AssignmentCreateOutcome {
     const title = requireBoundedText(input.title, 'title', ASSIGNMENT_TITLE_MAX_LENGTH);
@@ -230,6 +215,10 @@ export function createAssignmentIntake(ports: AssignmentIntakePorts) {
           throw new Error(
             'An existing keyed Assignment keeps its mode; use a new key for a new mode choice',
           );
+        if (input.connectorCeiling !== undefined)
+          throw new Error(
+            'An existing keyed Assignment keeps its Connector ceiling; use a new key to set a ceiling',
+          );
         const request = requestAssignment(
           bot,
           { sessionId: holder.session_id, mode: 'next-turn', text },
@@ -253,6 +242,7 @@ export function createAssignmentIntake(ports: AssignmentIntakePorts) {
         };
       }
     }
+    const connectorCeiling = [...(input.connectorCeiling ?? [])];
     const engineSelection =
       input.engine ??
       (modelGroupId === undefined &&
@@ -279,7 +269,7 @@ export function createAssignmentIntake(ports: AssignmentIntakePorts) {
       } catch (error) {
         if (error instanceof EngineLimitError)
           throw new AssignmentChoiceError('assignment-choice-resting', error.message);
-        if (error instanceof EngineRefusal)
+        if (error instanceof EngineRefusal && error.code !== 'engine-member-unisolated')
           throw new AssignmentChoiceError('assignment-choice-unavailable', error.message);
         throw error;
       }
@@ -356,8 +346,8 @@ export function createAssignmentIntake(ports: AssignmentIntakePorts) {
                session_id, source_event_id, bot_slug, title, description, activity,
                continuity_key, grant_id, workspace_id, primary_cwd, permission_mode,
                approval_policy, preset_revision, model_route_json, model_group_id, model_effort,
-               agent_preset, created_at, updated_at
-             ) VALUES (?, ?, ?, ?, ?, 'working', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+               agent_preset, connector_ceiling_json, created_at, updated_at
+             ) VALUES (?, ?, ?, ?, ?, 'working', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
           )
           .run(
             sessionId,
@@ -376,6 +366,7 @@ export function createAssignmentIntake(ports: AssignmentIntakePorts) {
             modelGroupId ?? null,
             modelGroupId === undefined ? null : (input.modelGroupEffort ?? null),
             input.mode ?? null,
+            connectorCeiling.length === 0 ? null : JSON.stringify(connectorCeiling),
             createdAt,
             createdAt,
           );
@@ -397,6 +388,7 @@ export function createAssignmentIntake(ports: AssignmentIntakePorts) {
         bot,
         text,
         permission,
+        connectorCeiling,
         recoveryEntry: () => ports.getAssignment(bot.slug, sessionId),
         failEngineRecovery: (summary) =>
           ports.assignmentReporting.recordEngineRecoveryFailure(bot.slug, sessionId, summary),
@@ -559,6 +551,7 @@ export function createAssignmentIntake(ports: AssignmentIntakePorts) {
         text,
       resume: true,
       permission,
+      connectorCeiling: connectorCeilingFromRow(row),
       recoveryEntry: () => ports.getAssignment(bot.slug, input.sessionId),
       failEngineRecovery: (summary) =>
         ports.assignmentReporting.recordEngineRecoveryFailure(bot.slug, input.sessionId, summary),

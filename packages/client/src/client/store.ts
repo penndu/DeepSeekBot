@@ -1,3 +1,4 @@
+import type { PrivateAccessNoticeDetails } from '@botharness/host-protocol/private-access-notice';
 import type { OrchestratorRunner } from '@botharness/host-protocol/wire';
 import type {
   PersonaBotAttention,
@@ -38,6 +39,7 @@ export type {
 export type ClientMode = 'dsh' | 'bot';
 
 export type ClientStatus = 'idle' | 'loading' | 'ready' | 'error';
+type RosterError = string | import('./host-compatibility.js').RosterHostFailure;
 
 export interface StandingLimitsView {
   soul: number;
@@ -195,6 +197,12 @@ export interface ToolApprovalRequestCard {
   cwd: string;
   input: string;
   botCreatePreview?: BotCreatePreview;
+  connectorAction?: import('@botharness/host-protocol/connector-action').ConnectorActionSummary;
+  browserApproval?: import('@botharness/host-protocol/browser-approval').BrowserApproval;
+  connectorRule?: import('@botharness/host-protocol/connector-rule').ConnectorRuleOffer;
+  connectorRuleOff?: import('@botharness/host-protocol/connector-rule').ConnectorRuleOff;
+  connectorRequest?: import('@botharness/host-client/shared/connector-request').ConnectorRequestView;
+  connectorRequestOrigin?: import('@botharness/host-protocol/wire').ConnectorRequestOrigin;
 }
 
 export type ApprovalCardView = import('../../../core/src/team/approval-contract.js').ApprovalCard;
@@ -205,6 +213,7 @@ export interface ToolApprovalDecision {
     | 'allowed-once'
     | 'allowed-always-tool'
     | 'allowed-always-exact'
+    | 'allowed-always-prefix'
     | 'allowed-always-all'
     | 'rejected';
 }
@@ -260,6 +269,7 @@ export interface ChannelReaction {
 }
 
 export interface ChannelMessage {
+  unavailable?: true;
   genui?: ReturnType<typeof import('../../../core/src/channels/genui.js').parseGenuiContent>;
   genuiUnavailable?: true;
   genuiReply?: import('../../../core/src/channels/genui.js').GenuiMessageReply;
@@ -322,7 +332,10 @@ export interface ChannelMessage {
     routingGroup?: true;
     botSlug?: string;
   };
+  managementGrant?: import('@botharness/host-protocol/management-grant').ChannelManagementGrant;
   modelSwitch?: import('../../../core/src/channels/model-switch.js').ChannelModelSwitch;
+  privateAccessNotice?: true;
+  privateAccessNoticeDetails?: PrivateAccessNoticeDetails;
   toolAutoApproval?: import('../../../core/src/channels/channel.js').ChannelToolAutoApproval;
   voiceCallRecord?: import('../../../core/src/channels/voice-call-record.js').ChannelVoiceCallRecord;
   toolAutoApprovalPause?: import('../../../core/src/channels/channel.js').ChannelToolAutoApprovalPause;
@@ -343,7 +356,7 @@ export interface ChannelMessage {
   toolApprovalDecision?: ToolApprovalDecision;
   userQuestionRequest?: UserQuestionRequestCard;
   userQuestionResolution?: UserQuestionResolution;
-  privateInputRequest?: import('../../../core/src/credentials/contracts.js').PrivateInputCard;
+  privateInputRequest?: import('@botharness/host-protocol/private-input').PrivateInputCard;
   privateInputResolution?: import('../../../core/src/credentials/contracts.js').PrivateInputResolution;
   takeoverRequest?: import('../../../core/src/takeover/contracts.js').TakeoverRequestCard;
   takeoverResolution?: import('../../../core/src/takeover/contracts.js').TakeoverResolution;
@@ -385,6 +398,7 @@ export interface OwnedSessionSummary {
   assignmentModelRoute?: { provider: string; model: string; reasoningEffort?: string };
   modelRoute?: { provider: string; model: string; reasoningEffort?: string };
   currentTarget?: import('@botharness/host-protocol/turn-target').TurnTarget;
+  linkModel?: import('@botharness/host-protocol/turn-target').TurnTarget;
   engine?: {
     engine: string;
     account?: string;
@@ -458,6 +472,7 @@ export const CONVERSATION_STATE_KEYS = [
   'bots',
   'channels',
   'selection',
+  'closedChannel',
   'conversation',
   'memoryCommitIntent',
   'contentPurgeRevision',
@@ -474,12 +489,13 @@ export interface ClientState {
   bots: readonly BotSummary[];
   channels: readonly ChannelSummary[];
   status: ClientStatus;
-  error: string | undefined;
+  error: RosterError | undefined;
   query: string;
   memoryCommitIntent: { channelId: string; sha: string } | undefined;
   config: RosterConfig;
   roster: RosterState;
   selection: ConversationSelection | undefined;
+  closedChannel: { id: string; name: string } | undefined;
   conversation: ConversationState;
   sessions: SessionsState;
   botInbox: BotInboxState;
@@ -510,7 +526,7 @@ export interface ClientStore {
   setQuery(query: string): void;
   setMemoryCommitIntent(intent: { channelId: string; sha: string } | undefined): void;
   setConfig(config: RosterConfig): void;
-  setRosterStatus(status: ClientStatus, error: string | undefined): void;
+  setRosterStatus(status: ClientStatus, error: RosterError | undefined): void;
   setRoster(bots: readonly BotSummary[], channels: readonly ChannelSummary[]): void;
   setRosterPreviews(bots: readonly BotSummary[], channels: readonly ChannelSummary[]): void;
   applyActivity(snapshot: PersonaBotActivitySnapshot): void;
@@ -524,6 +540,7 @@ export interface ClientStore {
     options?: { deferConversation?: boolean },
   ): void;
   setConversation(patch: Partial<ConversationState>): void;
+  noteChannelAccessRemoved(channel: { id: string; name: string }): void;
   updateCachedConversation(
     channelId: string,
     update: (cached: ConversationState) => ConversationState,
@@ -698,6 +715,7 @@ export function createStore({
     config: { collapsed: {} },
     roster: initialRoster(),
     selection: undefined,
+    closedChannel: undefined,
     conversation: initialConversation(),
     sessions: initialSessions(),
     botInbox: initialBotInbox(),
@@ -929,6 +947,7 @@ export function createStore({
       const channel = state.channels.find((candidate) => candidate.id === channelId);
       update({
         selection,
+        closedChannel: undefined,
         conversation:
           cached === undefined || options?.deferConversation === true
             ? selection?.kind === 'channel' || selection?.kind === 'bot'
@@ -951,6 +970,9 @@ export function createStore({
     },
     setConversation(patch) {
       update({ conversation: { ...state.conversation, ...patch } });
+    },
+    noteChannelAccessRemoved(channel) {
+      if (state.selection === undefined) update({ closedChannel: channel });
     },
     updateCachedConversation(channelId, apply) {
       const cached = conversations.get(channelId);

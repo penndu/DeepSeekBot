@@ -23,6 +23,9 @@ export const state = {
   ...initialSnapshots,
   history: [] as string[],
   hostId: 'computer_a',
+  client: undefined as
+    | undefined
+    | { call(method: string, args?: Record<string, unknown>): Promise<unknown> },
   host: {
     connection: { status: 'connected' },
     roster: {
@@ -112,7 +115,7 @@ export async function mockReanimated() {
 export async function mockHostSession() {
   return {
     useHostSession: () => ({
-      client: undefined,
+      client: state.client,
       inbox: undefined,
       saved: { hostId: state.hostId },
     }),
@@ -134,9 +137,6 @@ export function mockNativeHeader() {
   return {
     headerContentScale: () => 1,
     headerControlHeight: (theme: { touch: number }) => theme.touch,
-    get glassHeader() {
-      return state.glassHeader;
-    },
     get headerIslands() {
       return !state.glassHeader;
     },
@@ -192,12 +192,16 @@ export function mockConversationTopBar() {
   return {
     ConversationTopBar: ({
       title,
+      subtitle,
+      connectionLabel,
+      leading,
       onBack,
       onProfile,
       onCall,
     }: import('../src/ui/chat/conversation-top-bar').ConversationTopBarProps) => (
-      <div data-testid="android-conversation-top-bar">
+      <div data-testid="android-conversation-top-bar" data-leading={leading}>
         <span>{title}</span>
+        <span>{connectionLabel ?? subtitle}</span>
         <button onClick={onBack}>Header back</button>
         {onProfile === undefined ? null : (
           <button data-testid="chat-profile-button" onClick={onProfile}>
@@ -282,6 +286,7 @@ export async function mockMessageBubble() {
       onOpenDelivery,
       onOpenSession,
       sessionLinkNeeds,
+      sessionLinkBrands,
     }: React.ComponentProps<typeof import('../src/ui/chat/message-bubble').PlaybackBubble>) =>
       message === undefined ? (
         <span data-testid="draft">visible draft</span>
@@ -293,6 +298,7 @@ export async function mockMessageBubble() {
               kind="created"
               links={message.sessionLinks}
               needs={sessionLinkNeeds}
+              brands={sessionLinkBrands}
               onOpen={(link) => onOpenSession(link, message.bot)}
             />
           ) : null}
@@ -307,6 +313,7 @@ export function resetConversation() {
   nativeList.scrollToIndex.mockReset();
   nativeList.scrollToOffset.mockClear();
   state.hostId = 'computer_a';
+  state.client = undefined;
   state.host.connection.status = 'connected';
   state.conversation.status = 'live';
   state.conversation.messages = [];

@@ -5,6 +5,7 @@ import { randomUUID } from 'node:crypto';
 import { writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { channel } from 'node:diagnostics_channel';
+import * as processRunner from '../src/process/exec-off-thread.js';
 import {
   SCHEDULING_DIAGNOSTIC_CHANNEL,
   type SchedulingDiagnostic,
@@ -15,6 +16,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { attachOperationalModule, mountOperationalDatabase } from '../src/database/owner.js';
 import { BOT_HARNESS_SCHEMA_PLAN } from '../src/database/schema-plan.js';
 import { createBridgeMethods } from '../src/bridge/methods.js';
+import { createMemoryBridgeMethods } from '../src/features/memory/methods.js';
 import { createCore } from '../src/plugin.js';
 import { createMemoryService } from '../src/memory/service.js';
 import { ensureMemoryRepository } from '../src/memory/repository.js';
@@ -87,6 +89,95 @@ function deferred() {
 }
 
 describe('Memory turn Host responsiveness', () => {
+  it('releases Memory and runs the next DM when Git hangs during turn reconciliation', async () => {
+    const stuckStep = deferred();
+    const ran = vi.fn();
+    const warn = vi.fn();
+    const runCommand = processRunner.execFileBuffer;
+    const commands = vi.spyOn(processRunner, 'execFileBuffer');
+    const core = createCore({
+      dshHome: createTempRoot('memory-git-timeout-'),
+      warn,
+      agents: {
+        async runOrchestrator(run) {
+          ran();
+          if (ran.mock.calls.length !== 1) {
+            await run.channels.send({ body: 'The next turn ran.' });
+            return;
+          }
+          commands.mockImplementationOnce((_file, _args, options) => {
+            stuckStep.resolve();
+            return runCommand(process.execPath, ['-e', 'setTimeout(() => {}, 8000)'], {
+              ...options,
+              ...(options?.timeout ? { timeout: 750 } : {}),
+            });
+          });
+        },
+        async runAssignment() {},
+        requestAssignment() {
+          throw new Error('Unexpected assignment');
+        },
+        async close() {},
+      },
+    });
+    try {
+      expect(core.registry.create({ slug: 'atlas', displayName: 'Atlas' }).ok).toBe(true);
+      const dm = core.channels.getOrCreateDm(OWNER_HUMAN_CONTEXT, 'atlas', 'Atlas');
+      if (dm === undefined) throw new Error('Missing DM');
+      const methods = createBridgeMethods(OWNER_HUMAN_CONTEXT, { ...core });
+      const send = (messageId: string, body: string) =>
+        methods.channelSend({ channelId: dm.id, messageId, body });
+      const first = await send(`human-${randomUUID()}`, 'First turn');
+      expect(first, JSON.stringify(first)).toMatchObject({ ok: true });
+      await stuckStep.promise;
+      expect(core.memory.snapshot('atlas').observing).toBe(true);
+      await expect(core.memory.pendingCommitsAsync('atlas')).rejects.toMatchObject({
+        code: 'memory-conflict',
+      });
+      const nextId = `human-${randomUUID()}`;
+      const second = await send(nextId, 'Next turn');
+      expect(second, JSON.stringify(second)).toMatchObject({ ok: true });
+
+      const database = attachOperationalModule(core.operationalDatabase, 'memory-git-timeout-test');
+      const nextAdmission = () =>
+        database.read((db) =>
+          db
+            .prepare(`
+              SELECT a.attempt_state, a.side_effect_started_at
+              FROM inbox_admissions a JOIN source_events e USING (source_event_id)
+              WHERE a.bot_slug = 'atlas' AND e.message_id = ?
+            `)
+            .get(nextId),
+        );
+      await vi.waitFor(
+        () =>
+          expect(warn, JSON.stringify(nextAdmission())).toHaveBeenCalledWith(
+            expect.stringMatching(/memory-git-timeout .*bot=atlas/u),
+          ),
+        { timeout: 6_000 },
+      );
+      await core.runtime.whenIdle();
+      expect(nextAdmission()).toMatchObject({
+        attempt_state: 'handled',
+        side_effect_started_at: expect.any(String),
+      });
+      expect(ran).toHaveBeenCalledTimes(2);
+      expect(core.memory.snapshot('atlas').observing).toBeUndefined();
+      expect(core.channels.readMessages(dm.id)).toEqual(
+        expect.arrayContaining([
+          expect.objectContaining({
+            sessionFailure: expect.objectContaining({ detail: 'Memory Git operation timed out' }),
+          }),
+          expect.objectContaining({ body: 'The next turn ran.' }),
+        ]),
+      );
+    } finally {
+      commands.mockRestore();
+      await core.runtime.close();
+      core.operationalDatabase.close();
+    }
+  }, 60_000);
+
   it('stops preparation before an adapter run exists and permits a later fresh turn', async () => {
     const gate = deferred();
     const entered = deferred();
@@ -185,7 +276,6 @@ describe('Memory turn Host responsiveness', () => {
     await expect(memory.prepareTurnAsync('atlas', 'session-atlas')).rejects.toMatchObject({
       code: 'memory-conflict',
     });
-    expect(() => memory.snapshot('atlas')).toThrow('in progress');
     expect(() => memory.scanChanges('atlas')).toThrow('in progress');
     expect(() => memory.nameVersionHuman({ botSlug: 'atlas', sha, name: 'Busy' })).toThrow(
       'in progress',
@@ -212,6 +302,87 @@ describe('Memory turn Host responsiveness', () => {
     expect(memory.preparedObservation('atlas', 'session-atlas')).toBeDefined();
     await memory.abortTurnAsync('atlas', 'session-atlas', true);
   });
+
+  it('reads the Memory snapshot after restart during asynchronous turn preparation', async () => {
+    const dshHome = createTempRoot('memory-snapshot-restart-');
+    const core = createCore({ dshHome });
+    let before;
+    try {
+      expect(core.registry.create({ slug: 'atlas', displayName: 'Atlas' }).ok).toBe(true);
+      const dm = core.channels.getOrCreateDm(OWNER_HUMAN_CONTEXT, 'atlas', 'Atlas');
+      if (dm === undefined) throw new Error('Missing DM');
+      core.ownership.claim({
+        sessionId: 'session-atlas',
+        botSlug: 'atlas',
+        rootRole: 'orchestrator',
+        at: FIXED_NOW().toISOString(),
+      });
+      before = { channelId: dm.id, snapshot: core.memory.snapshot('atlas') };
+    } finally {
+      await core.runtime.close();
+      core.operationalDatabase.close();
+    }
+
+    const reopened = createCore({ dshHome });
+    const methods = createBridgeMethods(OWNER_HUMAN_CONTEXT, reopened);
+    const preparing = reopened.memory.prepareTurnAsync('atlas', 'session-atlas');
+    try {
+      expect(methods.memorySnapshot({ channelId: before.channelId })).toEqual({
+        ok: true,
+        value: { snapshot: { ...before.snapshot, observing: true } },
+      });
+      await preparing;
+      expect(methods.memorySnapshot({ channelId: before.channelId })).toEqual({
+        ok: true,
+        value: { snapshot: before.snapshot },
+      });
+    } finally {
+      try {
+        await preparing;
+        await reopened.memory.abortTurnAsync('atlas', 'session-atlas');
+      } finally {
+        await reopened.runtime.close();
+        reopened.operationalDatabase.close();
+      }
+    }
+  }, 60_000);
+
+  it('reads seeded Memory before ledger bootstrap and initializes it on the first idle snapshot', async () => {
+    const { database, memory, registry, root } = fixture();
+    const head = git(root, 'rev-parse', 'HEAD');
+    writeFileSync(join(root, 'note.md'), 'Visible before the first accepted commit');
+    const db = attachOperationalModule(database, 'memory-test');
+    const accepted = () =>
+      db.read((connection) =>
+        connection
+          .prepare('SELECT sha, cause_kind FROM memory_accepted_commits WHERE bot_slug = ?')
+          .all('atlas'),
+      );
+    const bridge = createMemoryBridgeMethods(OWNER_HUMAN_CONTEXT, { registry, memory }, () => ({
+      botSlug: 'atlas',
+    }));
+    const read = () => bridge.memorySnapshot({ channelId: 'dm-atlas' });
+    const snapshot = { head, files: expect.arrayContaining(['note.md']), provisional: false };
+    expect(accepted()).toEqual([]);
+    const observing = memory.pendingCommitsAsync('atlas');
+    let duringObservation;
+    try {
+      duringObservation = read();
+      expect(accepted()).toEqual([]);
+    } finally {
+      await observing;
+    }
+
+    const idle = read();
+    expect(idle).toMatchObject({ ok: true, value: { snapshot } });
+    expect(idle).not.toHaveProperty('value.snapshot.observing');
+    expect(read()).toEqual(idle);
+    expect(accepted()).toEqual([{ sha: head, cause_kind: 'repository-init' }]);
+    expect(duringObservation).toMatchObject({
+      ok: true,
+      value: { snapshot: { ...snapshot, observing: true } },
+    });
+  }, 60_000);
 
   it('releases a failed preparation and preserves source authorization', async () => {
     const { memory } = fixture();

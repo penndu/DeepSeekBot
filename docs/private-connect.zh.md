@@ -31,7 +31,7 @@ Tailscale 要求手机和电脑位于可互访的同一 tailnet。iOS 和 Androi
 
 ## 开启
 
-打开 **手机 App → 开始配对 → Quick Tunnel（免登录）**，阅读临时地址说明，再点击 **创建免费临时地址**。仅打开对话框不会启动隧道；其他部署方式可展开选择。Bot 设置中的「连接」打开同一个对话框。
+打开 **手机 App → 开始配对 → Quick Tunnel（免登录）**，阅读临时地址说明，再点击 **创建免费临时地址**。仅打开对话框不会启动隧道；其他部署方式可展开选择。Bot 设置中的「连接与设备」打开同一个对话框。
 
 - **临时地址（Quick Tunnel）**。免费，不需要 Cloudflare 账号。只有通过公网地址确实连到这台电脑后，才会提供配对码。隧道每次重启（电脑重启、断网、关掉再打开）地址都会变。重启后连接会自动恢复，但用旧地址配对的手机需要扫描新的配对码，设置页会提示。重新扫码会更新同一个已认证 Host 的地址，有效的已有设备授权无需重复批准；已撤销的设备仍需重新授权。Cloudflare 说明 Quick Tunnel 仅用于测试，不保证在线。
 - **固定地址（自己的 Cloudflare Tunnel）**。在自己的 Cloudflare 账号中创建 Tunnel，复制连接器令牌，并在该账号的域名上添加公共主机名。保存主机名和令牌后，把该主机名的服务指向页面显示的 `http://127.0.0.1:<端口>`。重启后地址不变。2026-11-09 实测：未绑付款方式的免费账号可以创建 Tunnel；固定主机名仍需要该账号下有域名。2026-11-09 用免费套餐的域名端到端实测：配对、收到真实回复；`cloudflared` 重启后地址不变，手机无需新配对码即可继续使用。
@@ -43,9 +43,28 @@ Host 不会改用官方中继。公网检查失败时，页面会显示原因代
 
 CLI：`tobs private-tunnel-enable --quick --confirm`、`tobs private-tunnel-enable --hostname <主机名> --token-stdin --confirm`（通过 stdin 传入令牌）和 `tobs private-tunnel-disable --confirm`。`tobs devices` 会显示 `privateTunnel` 状态。
 
+## 公网直连
+
+Tobs Host 运行在具有公网 IP 的 Linux 机器上时，在 **连接 → 添加连接 → 高级方式 → 公网直连** 选择 **启用公网直连**。请在云安全组和系统防火墙中放行入站 TCP 443，并确保端口空闲。证书通过 443 上的 TLS-ALPN-01 自动签发，80 可以保持关闭。Host 自动选择一个公网 IP；在容器或 NAT 后可通过 AWS Check IP 查询出口公网 IPv4。
+
+- 非 root 的 Linux 服务可以给安装的 `tobs-relay` 授予 `CAP_NET_BIND_SERVICE`。升级替换二进制后，需重新授予文件能力。
+- Docker 部署需映射 `443:443/tcp`，并将容器的非特权端口下限设为 443 或更低，或配置绑定端口所需的能力。保留 Host Profile 以保存证书和设备授权，管理端口仅供私网访问。
+- Host 的 Web 服务必须在其配置的端口接受来自 `127.0.0.1` 的连接。监听 `127.0.0.1` 或 `0.0.0.0` 均可。若只监听非回环地址，设备线路将无法访问该服务。
+- 如需使用自己的域名，把公网 DNS 记录指向 VPS 后运行 `tobs private-direct-enable --hostname <域名> --confirm`。请使用仅 DNS 解析，让证书验证直达 TCP 443。
+
+检查通过后显示手机配对码。扫码、比对 Host 指纹，再批准对应手机。停止会暂停该线路，恢复会重新检查，移除会忘记线路配置。Host 重启后会恢复已启用的线路。公网 IP 变化后请重新扫码。若需阻止手机通过任何线路访问，请单独撤销设备授权。
+
 ## 高级：Docker 私有中继
 
 服务器部署、多电脑独立认领、验证、恢复和 agent 提示词见 [Docker 私有 Relay](private-relay.zh.md)。第三方实现见[中继标准](private-relay-standard.zh.md)。
+
+## 手机直连
+
+身份验证通过后，手机可以尝试建立 WebRTC 数据通道。通道建立后，支持的流量可以直达 Host。直连失败时，流量继续走所选连接。
+
+使用 Docker 私有中继或自有 HTTPS 入口时，默认只用本地网络地址尝试直连，无需 STUN 服务器。官方 Tobs Connect 和内置的 Quick Tunnel、Named Tunnel 继续使用 Cloudflare 和 Google 的 STUN 服务发现地址。
+
+在 Host 上运行 `deepseekbot private-peer disable --confirm`，可让自托管流量始终走所选连接。用 `private-peer set-stun stun:ice.example.net:3478 --confirm` 启用自己的 STUN 服务，或用 `private-peer clear-stun --confirm` 恢复只用本地地址尝试直连。重新打开手机 App 后生效。请同时更新 Host 和手机 App，以使用这些默认设置。详见 [CLI 命令](bot-cli.zh.md#自托管手机直连设置)。
 
 ## 验证所选连接
 

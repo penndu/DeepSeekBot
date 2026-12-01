@@ -1,3 +1,4 @@
+import { readPrivateAccessNoticeDetails } from '@botharness/host-protocol/private-access-notice';
 import { isSessionTurnModelSwitch, isTurnTargetPath } from '@botharness/host-protocol/turn-target';
 import { isChannelQuoteList } from './quotes.js';
 import { isChannelMessageVoice } from './voice.js';
@@ -7,12 +8,14 @@ import {
   isChannelTurnStopRests,
   isChannelTurnStopTarget,
 } from './turn-stop.js';
+import { isValidSlug } from '../bots/slug.js';
+import { isChannelManagementGrant } from '@botharness/host-protocol/management-grant';
 import { isChannelModelSwitch } from './model-switch.js';
 import { isChannelVoiceCallRecord } from './voice-call-record.js';
 import { isChannelAttachmentRef, isChannelClearedAttachment } from '../attachments/ref.js';
-import { privateRequestSchema } from '../credentials/contracts.js';
+import { privateInputCardSchema } from '@botharness/host-protocol/private-input';
 import { isTakeoverRequestCard, isTakeoverResolution } from '../takeover/contracts.js';
-import { PRIVATE_REFERENCE } from '../credentials/references.js';
+import { PRIVATE_REFERENCE } from '../kernel/private-references.js';
 import { isValidChannelId } from './channel-record.js';
 import {
   isChannelMessageAuthor,
@@ -272,6 +275,7 @@ export function isChannelMessage(value: unknown): value is ChannelMessage {
       (decision['outcome'] !== 'allowed-once' &&
         decision['outcome'] !== 'allowed-always-tool' &&
         decision['outcome'] !== 'allowed-always-exact' &&
+        decision['outcome'] !== 'allowed-always-prefix' &&
         decision['outcome'] !== 'allowed-always-all' &&
         decision['outcome'] !== 'rejected') ||
       message['replyTo'] !== decision['requestMessageId']
@@ -414,7 +418,26 @@ export function isChannelMessage(value: unknown): value is ChannelMessage {
     )
       return false;
   }
+  const privateAccessNotice = message['privateAccessNotice'];
+  const details = message['privateAccessNoticeDetails'];
+  if (
+    details !== undefined &&
+    (privateAccessNotice !== true || !readPrivateAccessNoticeDetails(details))
+  )
+    return false;
+  if (
+    privateAccessNotice !== undefined &&
+    (privateAccessNotice !== true || (message['author'] as ChannelMessageAuthor)?.kind !== 'system')
+  )
+    return false;
   const memberDeparture = message['memberDeparture'];
+  if (
+    message['managementGrant'] !== undefined &&
+    ((message['author'] as ChannelMessageAuthor)?.kind !== 'system' ||
+      !isChannelManagementGrant(message['managementGrant']) ||
+      !isValidSlug(message['managementGrant'].botSlug))
+  )
+    return false;
   if (memberDeparture !== undefined) {
     if (typeof memberDeparture !== 'object' || memberDeparture === null) return false;
     const departure = memberDeparture as Record<string, unknown>;
@@ -506,6 +529,8 @@ export function isChannelMessage(value: unknown): value is ChannelMessage {
   ) {
   } else if (
     (message['author'] as ChannelMessageAuthor)?.kind === 'system' &&
+    message['managementGrant'] === undefined &&
+    privateAccessNotice === undefined &&
     !(
       typeof message['onboardingWelcome'] === 'object' &&
       message['onboardingWelcome'] !== null &&
@@ -654,34 +679,12 @@ export function isChannelMessage(value: unknown): value is ChannelMessage {
       return false;
   }
   const privateRequest = message['privateInputRequest'];
-  if (privateRequest !== undefined) {
-    if (
-      typeof privateRequest !== 'object' ||
-      privateRequest === null ||
-      (message['author'] as ChannelMessageAuthor)?.kind !== 'bot'
-    )
-      return false;
-    const {
-      sessionId,
-      expiresAt,
-      replacesMessageId,
-      opaque,
-      decidedBy: _decidedBy,
-      ...declaration
-    } = privateRequest as Record<string, unknown>;
-    if (
-      (opaque !== undefined && typeof opaque !== 'boolean') ||
-      (sessionId === undefined
-        ? replacesMessageId === undefined
-        : typeof sessionId !== 'string' || sessionId.length === 0) ||
-      (replacesMessageId !== undefined &&
-        (typeof replacesMessageId !== 'string' || !/^[0-9a-f-]{36}$/.test(replacesMessageId))) ||
-      (expiresAt !== undefined &&
-        (typeof expiresAt !== 'string' || !Number.isFinite(Date.parse(expiresAt)))) ||
-      !privateRequestSchema.safeParse(declaration).success
-    )
-      return false;
-  }
+  if (
+    privateRequest !== undefined &&
+    ((message['author'] as ChannelMessageAuthor)?.kind !== 'bot' ||
+      !privateInputCardSchema.safeParse(privateRequest).success)
+  )
+    return false;
   const privateResolution = message['privateInputResolution'];
   if (privateResolution !== undefined) {
     if (

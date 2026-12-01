@@ -5,6 +5,7 @@ import { View } from 'react-native';
 import type { LocalVideoClientState } from '../../../../../packages/computer/src/local-video-client';
 import { useHostLook } from '../../host/native-host-look';
 import { shownHostName } from '@botharness/host-client/ui/design/host-look';
+import { hostTheme } from '../design/material-tokens';
 import { useDesignTheme } from '../design/theme';
 import { radius, space } from '../design/tokens';
 import { SystemSymbol } from '../primitives/system-symbol';
@@ -53,12 +54,7 @@ export function ComputerVideoHeader({
         gap: space.x3,
       }}
     >
-      <Host
-        matchContents
-        colorScheme={theme.scheme}
-        seedColor={theme.color.accent}
-        ignoreSafeAreaKeyboardInsets
-      >
+      <Host matchContents {...hostTheme(theme)} ignoreSafeAreaKeyboardInsets>
         <FilledTonalIconButton
           onClick={onExit}
           colors={{

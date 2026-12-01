@@ -6,7 +6,7 @@ import {
   unavailable,
   unknownBot,
   type BridgeResult,
-} from '../../bridge/method-utils.js';
+} from '../../kernel/method-utils.js';
 import { OWNER_HUMAN_CONTEXT } from '../../humans/context.js';
 import { type HumanContext } from '../../humans/context.js';
 import { notificationAttentionPage } from '../../runtime/notification-attention.js';
@@ -26,16 +26,17 @@ import { channelActivityToday, type ChannelActivityToday } from '../../channels/
 import { isValidSlug } from '../../bots/slug.js';
 import type { SessionRootRole } from '../../sessions/ownership.js';
 import type { BotAttentionPage, BotAttentionState } from '../../runtime/attention.js';
-import type { BotSourcePolicy } from '../../runtime/source-policy.js';
-import {
-  HUMAN_INBOX_SNOOZE_MAX_MS,
-  type HumanAttentionStatus,
-  type HumanAttentionPage,
-  type HumanAttentionCategory,
-  type HumanAttentionItem,
+import type { BotSourcePolicy } from '../../channels/source-policy.js';
+import { HUMAN_INBOX_SNOOZE_MAX_MS } from './human-attention-decisions.js';
+import type {
+  HumanAttentionStatus,
+  HumanAttentionPage,
+  HumanAttentionCategory,
+  HumanAttentionItem,
 } from '../../runtime/human-attention.js';
 import type { AggregatedState } from '../../state/bot-state.js';
-import type { BridgeMethodsDeps } from '../../bridge/methods.js';
+import type { ActivityBridgeDeps } from './bridge-deps.js';
+import { localDay } from '../../usage/overview.js';
 
 export interface ActivityOverview {
   actionCount: number;
@@ -141,14 +142,6 @@ function localMidnight(day: string): Date {
   return new Date(year!, month! - 1, date!);
 }
 
-export function localDay(at: string): string | undefined {
-  const date = new Date(at);
-  if (Number.isNaN(date.getTime())) return undefined;
-  const month = `${date.getMonth() + 1}`.padStart(2, '0');
-  const day = `${date.getDate()}`.padStart(2, '0');
-  return `${date.getFullYear()}-${month}-${day}`;
-}
-
 function bucketByDay(instants: readonly string[]): ProfileActivityDay[] {
   const counts = new Map<string, number>();
   for (const at of instants) {
@@ -208,7 +201,7 @@ export interface ActivityBridgeMethods {
 
 export function createActivityBridgeMethods(
   human: HumanContext,
-  deps: BridgeMethodsDeps,
+  deps: ActivityBridgeDeps,
   dmMemory: (payload: unknown, historical?: boolean) => { botSlug: string } | BridgeResult<never>,
 ): ActivityBridgeMethods {
   return {
@@ -496,6 +489,14 @@ export function createActivityBridgeMethods(
       const snoozed = source['snoozed'];
       const dismissed = source['dismissed'];
       const kind = source['kind'];
+      const sessions = source['source'];
+      if (
+        sessions !== undefined &&
+        sessions !== 'all' &&
+        sessions !== 'bot' &&
+        sessions !== 'native'
+      )
+        return invalidInput('source must be all, bot or native');
       if (snoozed !== undefined && typeof snoozed !== 'boolean')
         return invalidInput('snoozed must be a boolean');
       if (dismissed !== undefined && typeof dismissed !== 'boolean')
@@ -544,16 +545,21 @@ export function createActivityBridgeMethods(
           if (
             Object.keys(source).some(
               (key) =>
-                !['notifications', 'limit', 'cursor'].includes(key) && source[key] !== undefined,
+                !['notifications', 'limit', 'cursor', 'source'].includes(key) &&
+                source[key] !== undefined,
             )
           )
             return invalidInput('notification discovery does not accept Activity filters');
           return {
             ok: true,
-            value: notificationAttentionPage(human, deps.humanAttention, {
-              ...(limit === undefined ? {} : { limit: limit as number }),
-              ...(cursor === undefined ? {} : { cursor: cursor as string }),
-            }),
+            value: {
+              ...notificationAttentionPage(human, deps.humanAttention, {
+                ...(limit === undefined ? {} : { limit: limit as number }),
+                ...(cursor === undefined ? {} : { cursor: cursor as string }),
+                ...(sessions === undefined ? {} : { source: sessions }),
+              }),
+              ...(sessions === undefined ? {} : { source: sessions }),
+            },
           };
         }
         return {
@@ -573,8 +579,10 @@ export function createActivityBridgeMethods(
               ...(snoozed === true ? { snoozed: true } : {}),
               ...(dismissed === true ? { dismissed: true } : {}),
               ...(kind === undefined ? {} : { kind }),
+              ...(sessions === undefined ? {} : { source: sessions }),
             }) ?? { items: [] }),
             ...(source['queryVersion'] === 1 ? { queryVersion: 1 } : {}),
+            ...(sessions === undefined ? {} : { source: sessions }),
             ...(dismissed === true ? { dismissed: true } : {}),
           },
         };
@@ -586,10 +594,18 @@ export function createActivityBridgeMethods(
       const requested = asObject(payload)['messageCounts'];
       if (requested !== undefined && typeof requested !== 'boolean')
         return invalidInput('messageCounts must be boolean');
+      const sessions = asObject(payload)['source'];
+      if (
+        sessions !== undefined &&
+        sessions !== 'all' &&
+        sessions !== 'bot' &&
+        sessions !== 'native'
+      )
+        return invalidInput('source must be all, bot or native');
       try {
         return {
           ok: true,
-          value: deps.humanAttention?.status(human, requested === true) ?? {
+          value: deps.humanAttention?.status(human, requested === true, sessions) ?? {
             unreadCount: 0,
             hasAction: false,
             ...(requested === true ? { messageCounts: { replies: 0, other: 0 } } : {}),

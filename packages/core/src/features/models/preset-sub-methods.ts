@@ -5,9 +5,8 @@ import {
   unknownBot,
   asSlug,
   type BridgeResult,
-} from '../../bridge/method-utils.js';
+} from '../../kernel/method-utils.js';
 import type { PersonaBotRecord } from '../../bots/persona-bot.js';
-import type { BridgeMethodsDeps } from '../../bridge/methods.js';
 import type { HumanContext } from '../../humans/context.js';
 import {
   effectiveSubForMain,
@@ -29,11 +28,11 @@ import {
   type PersonaBotModelPlan,
 } from '../../models/presets.js';
 import { EngineRefusal } from '../../engines/engine-session.js';
-import { modelFailure } from '../../models/provider-bridge.js';
+import { modelFailure } from '../../engines/model-failure.js';
 import { RoutingGroupError } from '../../models/routing-groups.js';
-import { TeamError } from '../../team/error.js';
+import { TeamError } from '../../team-policy/error.js';
 import { presetEnginesInput } from './inputs.js';
-import type { ModelsBridgeDeps } from './deps.js';
+import type { ModelInvocationDeps, ModelsBridgeDeps } from './deps.js';
 import { routingGroupFailure, type createModelRoutingHelpers } from './routing.js';
 
 export interface ModelPresetSubView {
@@ -76,13 +75,14 @@ type MainChoice = Pick<
 
 export function createSubChecks(
   human: HumanContext,
-  deps: Pick<BridgeMethodsDeps, 'team'>,
+  deps: Pick<ModelInvocationDeps, 'team'>,
   isHostOwner: () => boolean,
   routing: ReturnType<typeof createModelRoutingHelpers>,
 ) {
   const {
     groupRoutes,
     groupEngineChoices,
+    requireGroupEngines,
     requireEngineChoices,
     requireEngineChoiceGrants,
     requireRoutes,
@@ -113,7 +113,8 @@ export function createSubChecks(
       else if (choice.kind === 'engine') requireEngines([choice], slug);
       else {
         routes.push(...groupRoutes(choice.group));
-        requireEngines(groupEngineChoices(choice.group), slug);
+        if (grantsOnly) requireEngineChoiceGrants(groupEngineChoices(choice.group), slug);
+        else requireGroupEngines(choice.group, slug);
       }
     }
     requireModelRoutes(routes, slug);
@@ -132,7 +133,7 @@ export function createSubChecks(
 
 export function createPresetSubMethods(
   human: HumanContext,
-  deps: ModelsBridgeDeps & Pick<BridgeMethodsDeps, 'registry' | 'team'>,
+  deps: ModelInvocationDeps,
   isHostOwner: () => boolean,
   requireOwnedBot: (slug: string) => void,
   {
@@ -278,7 +279,7 @@ export function createPresetSubMethods(
 
 export function createSubWriters(
   human: HumanContext,
-  deps: ModelsBridgeDeps & Pick<BridgeMethodsDeps, 'registry' | 'team'>,
+  deps: ModelInvocationDeps,
   isHostOwner: () => boolean,
   {
     requireRoutes,

@@ -1,7 +1,8 @@
-import { closeSync, mkdirSync, openSync, readFileSync, writeFileSync, writeSync } from 'node:fs';
+import { mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import { describe, expect, it, vi } from 'vitest';
+import { runBotCreateCli } from '../src/cli/bot-create-cli.js';
 import {
   attachOperationalModule,
   mountOperationalDatabase,
@@ -9,7 +10,13 @@ import {
 } from '../src/database/owner.js';
 import { defineSchemaPlan, FOUNDATION_SCHEMA_GENERATION } from '../src/database/schema.js';
 import { createTempRoot, FIXED_NOW } from './helpers.js';
-import { planWithRecords, databasePath, faultAt } from './support/operational-database.js';
+import {
+  alterIndexPage,
+  damageIndexEntries,
+  planWithRecords,
+  databasePath,
+  faultAt,
+} from './support/operational-database.js';
 
 describe('operational database owner', () => {
   it('mounts one profile database with foundation generation and lifecycle diagnostics', () => {
@@ -92,51 +99,120 @@ describe('operational database owner', () => {
     }
   });
 
-  it('reports the first SQLite integrity findings for a damaged index', () => {
-    const dshHome = createTempRoot('botharness-db-damaged-index-');
-    const plan = defineSchemaPlan([
-      {
-        id: 'test-step-5',
-        module: 'test-records',
-        description: 'create an indexed table',
-        migrate(database) {
-          database.exec(`
-            CREATE TABLE test_records (id INTEGER PRIMARY KEY, a TEXT NOT NULL, b TEXT NOT NULL) STRICT;
-            CREATE INDEX test_records_a ON test_records(a);
-          `);
-        },
+  const indexedPlan = defineSchemaPlan([
+    {
+      id: 'test-step-5',
+      module: 'test-records',
+      description: 'create an indexed table',
+      migrate(database) {
+        database.exec(`
+          CREATE TABLE test_records (id INTEGER PRIMARY KEY, a TEXT NOT NULL) STRICT;
+          CREATE INDEX test_records_a ON test_records(a);
+        `);
       },
-    ]);
-    const owner = mountOperationalDatabase({ dshHome, schemaPlan: plan });
+    },
+  ]);
+
+  function indexedProfile() {
+    const dshHome = createTempRoot('botharness-db-damaged-index-');
+    const owner = mountOperationalDatabase({ dshHome, schemaPlan: indexedPlan });
     attachOperationalModule(owner, 'test-records').transaction((database) => {
-      const insert = database.prepare('INSERT INTO test_records VALUES (?, ?, ?)');
-      for (let id = 1; id <= 8; id += 1) insert.run(id, `a${id}`, `b${id}`);
+      const insert = database.prepare('INSERT INTO test_records VALUES (?, ?)');
+      for (let id = 1; id <= 8; id += 1) insert.run(id, `index-key-${id}`);
     });
     owner.close();
+    return dshHome;
+  }
 
-    const inspect = new DatabaseSync(databasePath(dshHome), { readOnly: true });
-    const { rootpage } = inspect
-      .prepare("SELECT rootpage FROM sqlite_master WHERE name = 'test_records_a'")
-      .get() as { rootpage: number };
-    const { page_size: pageSize } = inspect.prepare('PRAGMA page_size').get() as {
-      page_size: number;
-    };
-    inspect.close();
-    const offset = (rootpage - 1) * pageSize;
-    const bytes = readFileSync(databasePath(dshHome));
-    const page = bytes.subarray(offset, offset + pageSize);
-    for (let id = 1; id <= 8; id += 1) page[page.indexOf(`a${id}`)] = 'z'.charCodeAt(0);
-    const file = openSync(databasePath(dshHome), 'r+');
-    writeSync(file, page, 0, pageSize, offset);
-    closeSync(file);
+  it('runs one quick check and one foreign key check on a steady-state mount', () => {
+    const dshHome = indexedProfile();
+    const prepare = vi.spyOn(DatabaseSync.prototype, 'prepare');
+    const owner = mountOperationalDatabase({ dshHome, schemaPlan: indexedPlan });
+    try {
+      expect(owner.mode).toBe('ready');
+      expect(prepare.mock.calls.flat().filter((sql) => /^PRAGMA .*_check$/u.test(sql))).toEqual([
+        'PRAGMA quick_check',
+        'PRAGMA foreign_key_check',
+      ]);
+      expect(owner.diagnostics().startup.checks).toEqual([
+        { stage: 'source-validation', check: 'quick_check', durationMs: expect.any(Number) },
+        { stage: 'source-validation', check: 'foreign_key_check', durationMs: expect.any(Number) },
+      ]);
+    } finally {
+      prepare.mockRestore();
+      owner.close();
+    }
+  });
 
-    const failed = mountOperationalDatabase({ dshHome, schemaPlan: plan });
-    expect(failed.recovery?.code).toBe('integrity-failed');
-    expect(failed.recovery?.message).toMatch(
-      /^SQLite integrity check failed: (?:[^;]+; ){5}\+\d+ more$/,
-    );
-    expect(failed.recovery?.message).toContain('missing from index test_records_a');
-    failed.close();
+  it('enters recovery when quick_check finds a structurally damaged page', () => {
+    const dshHome = indexedProfile();
+    alterIndexPage(databasePath(dshHome), 'test_records_a', (page) => {
+      page[0] = 0xff;
+    });
+    const owner = mountOperationalDatabase({ dshHome, schemaPlan: indexedPlan });
+    try {
+      expect(owner.mode).toBe('recovery');
+      expect(owner.recovery).toMatchObject({
+        code: 'integrity-failed',
+        message: /quick check failed/u,
+      });
+      expect(owner.diagnostics().startup.checks).toEqual([
+        { stage: 'source-validation', check: 'quick_check', durationMs: expect.any(Number) },
+      ]);
+    } finally {
+      owner.close();
+    }
+  });
+
+  it('reports index and table disagreement before a migration can modify the staging copy and on CLI request', async () => {
+    const dshHome = indexedProfile();
+    const path = databasePath(dshHome);
+    const keys = Array.from({ length: 8 }, (_, index) => `index-key-${index + 1}`);
+    const output: string[] = [];
+    const cli = { env: {}, stdout: (value: string) => output.push(value), stderr: () => {} };
+    const check = ['database-check', '--home', dshHome];
+
+    expect(await runBotCreateCli(check, cli)).toBe(0);
+    expect(JSON.parse(output.pop()!)).toMatchObject({
+      ok: true,
+      check: 'integrity_check',
+      generation: indexedPlan.targetGeneration,
+      durationMs: expect.any(Number),
+    });
+    expect(
+      await runBotCreateCli(['database-check', '--home', createTempRoot('missing-db-')], cli),
+    ).toBe(1);
+    expect(JSON.parse(output.pop()!)).toMatchObject({ error: { code: 'database-not-found' } });
+    expect(await runBotCreateCli([...check, '--host', 'http://127.0.0.1'], cli)).toBe(2);
+    expect(JSON.parse(output.pop()!)).toMatchObject({ error: { code: 'usage' } });
+
+    damageIndexEntries(path, 'test_records_a', keys);
+    const owner = mountOperationalDatabase({ dshHome, schemaPlan: indexedPlan });
+    const message = /^SQLite integrity check failed: (?:[^;]+; ){5}\+\d+ more$/u;
+    try {
+      expect(owner.mode).toBe('ready');
+      expect(await runBotCreateCli(check, cli)).toBe(1);
+      expect(JSON.parse(output.pop()!)).toMatchObject({
+        error: { code: 'integrity-failed', message },
+      });
+    } finally {
+      owner.close();
+    }
+
+    const migrate = vi.fn();
+    const schemaPlan = defineSchemaPlan([
+      ...indexedPlan.migrations,
+      { id: 'test-step-6', module: 'test-records', description: 'pending update', migrate },
+    ]);
+    const failed = mountOperationalDatabase({ dshHome, schemaPlan });
+    try {
+      expect(failed.recovery).toMatchObject({ code: 'integrity-failed', message });
+      expect(failed.recovery?.message).toContain('missing from index test_records_a');
+      expect(failed.diagnostics().startup.stage).toBe('staged-source-validation');
+      expect(migrate).not.toHaveBeenCalled();
+    } finally {
+      failed.close();
+    }
   });
 
   it('enters recovery mode for an unreadable active database', () => {

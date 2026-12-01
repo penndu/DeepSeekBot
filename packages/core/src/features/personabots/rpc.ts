@@ -1,13 +1,18 @@
-import { toRemoteError } from '../../bridge/rpc-result.js';
 import { type RosterLiveFrame } from '../../channels/live.js';
-import type { BridgeRpcReceiver } from '../../bridge/rpc-types.js';
-import { unwrap, unwrapAsync, type AdminResult } from '../../bridge/rpc-result.js';
+import type { BridgeLive } from '../../bridge/rpc-types.js';
+import type { HumanContext } from '../../humans/context.js';
+import {
+  toRemoteError,
+  unwrap,
+  unwrapAsync,
+  type AdminResult as KernelAdminResult,
+} from '../../kernel/rpc-result.js';
 import type {
   BotMetadata,
   BotMetadataResult,
   AdminDeletionPreview,
   AdminDeletion,
-} from '../../team/bot-administration.js';
+} from '../team/bot-administration.js';
 import type { BotImportsService } from '../../bots/imports.js';
 import type { BotCreationReceipt } from '../../bots/creation.js';
 import type { OnboardingSnapshot, TutorialAction } from '../../onboarding/service.js';
@@ -23,6 +28,8 @@ import type {
 import type { RosterSection, RosterSnapshot } from '../../roster/store.js';
 import type { TopOrderEntry } from '../../roster/spec.js';
 import type { PersonaBotsBridgeMethods } from './methods.js';
+
+type AdminResult<T, M = BotMetadataResult> = KernelAdminResult<T, M>;
 
 export function onboarding(
   methods: PersonaBotsBridgeMethods,
@@ -231,10 +238,11 @@ export function deletionConfirm(
 export function deletionRetry(
   methods: PersonaBotsBridgeMethods,
   slug: string,
+  archiveDmToken?: string,
 ): Promise<
   AdminResult<{ deletion: PersonaBotDeletion }, BotMetadataResult & { deletion: AdminDeletion }>
 > {
-  return unwrapAsync(methods.deletionRetry({ slug }));
+  return unwrapAsync(methods.deletionRetry({ slug, archiveDmToken }));
 }
 
 export function deletionMemoryFolder(
@@ -349,7 +357,7 @@ export function rosterBatch(
   return unwrapAsync(methods.rosterBatch({ action, channelIds, sectionId }));
 }
 
-export const personabotsRpcMethods = {
+export const personabotStreams = {
   followRoster(signal: AbortSignal): AsyncIterable<RosterLiveFrame> {
     if (this.live === undefined)
       throw toRemoteError({
@@ -358,7 +366,12 @@ export const personabotsRpcMethods = {
       });
     return this.live.followRoster(this.invocationHuman(), signal);
   },
+} satisfies ThisType<{
+  readonly live?: Pick<BridgeLive, 'followRoster'>;
+  invocationHuman(): HumanContext;
+}>;
 
+export const personabotsRpcMethods = {
   onboarding(slug?: string, action?: TutorialAction): Promise<OnboardingSnapshot> {
     return onboarding(this.methods, slug, action);
   },
@@ -400,7 +413,7 @@ export const personabotsRpcMethods = {
   ): AdminResult<{ bot: PersonaBotDetail }> {
     return standingLimitsSet(this.methods, slug, soul, coreMemory);
   },
-} satisfies ThisType<BridgeRpcReceiver>;
+} satisfies ThisType<{ readonly methods: PersonaBotsBridgeMethods }>;
 
 export const personaBotLifecycleRpc = {
   get(slug: string): AdminResult<{ bot: PersonaBotDetail; profileFingerprint: string }> {
@@ -493,7 +506,7 @@ export const personaBotLifecycleRpc = {
       description,
     );
   },
-} satisfies ThisType<BridgeRpcReceiver>;
+} satisfies ThisType<{ readonly methods: PersonaBotsBridgeMethods }>;
 
 export const personaBotManagementRpc = {
   async createFromGit(
@@ -531,7 +544,7 @@ export const personaBotManagementRpc = {
   ): AdminResult<{ bot: PersonaBotDetail }> {
     return update(this.methods, slug, patch, expectedProfile);
   },
-} satisfies ThisType<BridgeRpcReceiver>;
+} satisfies ThisType<{ readonly methods: PersonaBotsBridgeMethods }>;
 
 export const personaBotDeletionRpc = {
   deletionPreview(
@@ -555,10 +568,11 @@ export const personaBotDeletionRpc = {
 
   async deletionRetry(
     slug: string,
+    archiveDmToken?: string,
   ): Promise<
     AdminResult<{ deletion: PersonaBotDeletion }, BotMetadataResult & { deletion: AdminDeletion }>
   > {
-    return deletionRetry(this.methods, slug);
+    return deletionRetry(this.methods, slug, archiveDmToken);
   },
 
   deletionMemoryFolder(slug: string): AdminResult<{
@@ -574,7 +588,7 @@ export const personaBotDeletionRpc = {
   resume(slug: string): AdminResult<{ bot: PersonaBotDetail }> {
     return resume(this.methods, slug);
   },
-} satisfies ThisType<BridgeRpcReceiver>;
+} satisfies ThisType<{ readonly methods: PersonaBotsBridgeMethods }>;
 
 export const rosterSettingsRpc = {
   rosterGet(): RosterSnapshot {
@@ -628,4 +642,4 @@ export const rosterSettingsRpc = {
   ): Promise<RosterSnapshot> {
     return rosterBatch(this.methods, action, channelIds, sectionId);
   },
-} satisfies ThisType<BridgeRpcReceiver>;
+} satisfies ThisType<{ readonly methods: PersonaBotsBridgeMethods }>;

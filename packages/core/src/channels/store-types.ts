@@ -1,5 +1,5 @@
 import type { ChannelQuote } from './quotes.js';
-import type { ChannelPolicy } from '../team/channel-contract.js';
+import type { ChannelAction } from '../team-policy/channel-contract.js';
 import type { AskUserQuestionAnswer } from '@deepseek-ai/dsh-user-questions/types';
 import type { AcceptedQuestionReference } from './accepted-question-answer.js';
 import type { HumanContext } from '../humans/context.js';
@@ -76,6 +76,7 @@ export interface ChannelSendStatus {
   state: string;
   progress: ChannelRequestProgress;
   replies: ChannelMessage[];
+  triagePending?: true;
   assignmentId?: string;
 }
 
@@ -129,8 +130,14 @@ export interface CreateChannelGroupInput {
 }
 
 export interface ChannelStore {
-  requireHumanPolicy?(human: HumanContext, id: string, key: keyof ChannelPolicy): void;
+  requireHumanPolicy?(human: HumanContext, id: string, key: ChannelAction): void;
   bindHumanAccess?(access: {
+    botReception?(
+      db: import('node:sqlite').DatabaseSync,
+      human: HumanContext,
+      channelId: string,
+      candidates: ReadonlySet<string>,
+    ): ReadonlySet<string>;
     addInitialMembers?(
       db: import('node:sqlite').DatabaseSync,
       human: HumanContext,
@@ -139,12 +146,12 @@ export interface ChannelStore {
       joinedAt: string,
     ): (() => void) | undefined;
     requireBotJoin?(slug: string, channelId: string): void;
-    requireBotPost?(slug: string, channel: ChannelRecord): void;
+    requireBotPost?(slug: string, channel: ChannelRecord, message: ChannelMessage): void;
     requireDm?(human: HumanContext, slug: string): void;
     searchText?(human: HumanContext, channelId: string, messageId: string, text: string): string;
     canRead(human: HumanContext, id: string): boolean;
     requirePost(human: HumanContext, id: string, all: boolean, message?: ChannelMessage): void;
-    requirePolicy(human: HumanContext, id: string, key: keyof ChannelPolicy): void;
+    requirePolicy(human: HumanContext, id: string, key: ChannelAction): void;
   }): void;
   getOrCreateHumanDm?(human: HumanContext, id: string, participants: string[]): ChannelRecord;
 
@@ -169,6 +176,7 @@ export interface ChannelStore {
   setHumanAvatar(human: HumanContext, avatar: string | null): LocalHumanIdentity;
   finishHumanProfileSetup(human: HumanContext): LocalHumanIdentity;
   humanAvatars(human: HumanContext, humanIds: readonly string[]): HumanAvatar[];
+  publishRecordChanged?(): void;
   list(): ChannelRecord[];
   get(id: string): ChannelRecord | undefined;
   hasHumanMembership?(human: HumanContext, id: string): boolean;
@@ -261,7 +269,9 @@ export interface ChannelStore {
 
   cancelGroupInvite(channelId: string, invitationId: string): ChannelRecord;
   cancelInvitationsForBot(botSlug: string): void;
-  removeBotFromGroups(botSlug: string, commit?: (database: DatabaseSync) => void): void;
+  removeBotFromGroups(botSlug: string): void;
+  acceptBotDeletion(botSlug: string, commit: (database: DatabaseSync) => void): void;
+  archiveBotDms(botSlug: string): void;
   getGroupWakePolicy(channelId: string, botSlug: string): GroupWakePolicyView;
   setGroupWakePolicy(
     channelId: string,
@@ -279,6 +289,12 @@ export interface ChannelStore {
     botSlug: string,
     departureType?: 'left' | 'removed',
   ): ChannelRecord;
+  removeGroupMemberIn(
+    database: DatabaseSync,
+    channelId: string,
+    botSlug: string,
+    departureType?: 'left' | 'removed',
+  ): { record: ChannelRecord; publish: () => void };
 
   deleteGroup(channelId: string): void;
   appendMemoryCommits(input: {
@@ -286,6 +302,13 @@ export interface ChannelStore {
     causeSourceEventId: string;
     commits: ReadonlyArray<Omit<ChannelMemoryCommit, 'botSlug'>>;
   }): ChannelMessage[];
+  appendSystemNotices?(
+    prepare: (
+      database: DatabaseSync,
+      ensureHumanDm: (human: HumanContext, id: string, participants: string[]) => ChannelRecord,
+    ) => ReadonlyArray<{ channelId: string; message: ChannelMessage }> | undefined,
+    topics?: readonly string[],
+  ): boolean;
   appendBotCreateAction?(input: {
     botSlug: string;
     causeSourceEventId: string;

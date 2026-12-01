@@ -3,6 +3,7 @@ import { act, createElement, useLayoutEffect } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
+vi.mock('../src/ui/primitives/resource-image', () => ({ ResourceImage: () => null }));
 vi.mock('expo-symbols', () => ({ SymbolView: () => null }));
 vi.mock('react-native-keyboard-controller', async () => import('./keyboard-controller-shim'));
 vi.mock('react-native', () => import('./react-native-shim'));
@@ -268,7 +269,7 @@ describe('Activity feed', () => {
   it('retries through the current Inbox while a cached return is still refreshing', async () => {
     const fake = host();
     const view = await feed(fake, ready([]), 'cached-host', 5000);
-    const observed = observeInbox(client!, { activity: true, section: 'all' });
+    const observed = observeInbox(client!, { activity: true, section: 'all', source: 'all' });
     fake.answers.set('humanAttention', () => ({
       ok: false,
       error: { code: 'unavailable', message: 'temporary failure', details: {} },

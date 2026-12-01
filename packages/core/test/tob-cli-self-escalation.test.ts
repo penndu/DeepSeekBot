@@ -1,10 +1,10 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { startTobCliBroker, type TobCliBroker } from '../src/tob/cli-broker.js';
+import { startTobCliBroker, type TobCliBroker } from '../src/features/tob/cli-broker.js';
 import {
   authorizeTobHostCli,
   classifyTobHostCli,
   createTobHostCliOperations,
-} from '../src/tob/cli-host-commands.js';
+} from '../src/features/tob/cli-host-commands.js';
 import { humanContext } from '../src/humans/context.js';
 
 const brokers: TobCliBroker[] = [];
@@ -23,7 +23,7 @@ const deps = {
           : undefined,
   },
   human: humanContext('owner'),
-  isTob: (slug: string) => slug === 'tob',
+  holdsManagementGrant: (slug: string) => slug === 'tob',
 };
 
 async function broker() {
@@ -114,6 +114,16 @@ describe('Tob grant, approval policy and Browser commands', () => {
       ['memory-save', 'tob'],
     ])
       expect(() => authorizeTobHostCli(argv, deps)).not.toThrow();
+  });
+
+  it('refuses App management grant changes before the broker opens an approval card', async () => {
+    const { invoke, run, approve } = await broker();
+    expect(await invoke(['bot-grant', 'ada', 'manage-app', 'on', '--confirm'])).toMatchObject({
+      ok: false,
+      error: { code: 'cli-command-refused' },
+    });
+    expect(approve).not.toHaveBeenCalled();
+    expect(run).not.toHaveBeenCalled();
   });
 
   it('keeps Browser pairing codes and Daily Browser consent with the Human', () => {

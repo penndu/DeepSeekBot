@@ -19,7 +19,7 @@ These apply to every implementation, not only one feature.
 ## Design rules
 
 1. **Structure before explanation.** Use hierarchy, proximity, spacing and grouping to show what belongs together and what matters now. If a paragraph is needed to explain where to look or which control to use, revise the layout or control first. A supporting description is optional, not a required row decoration.
-2. **Recognizable controls and icons.** Use the owning platform or shell's components and familiar symbols. On mobile, follow the native component rules in [Mobile design](../../apps/mobile/DESIGN.md); Web and desktop follow [DSH UI](../../.agents/skills/dsh-ui/SKILL.md). Icons help identify objects, actions and states. Give every icon-only action an accessible name on Web, desktop and mobile. Pair unfamiliar or consequential actions with short visible labels. Colour alone must not carry meaning.
+2. **Recognizable controls and icons.** Use the owning platform or shell's components and familiar symbols. On mobile, follow the native component rules in [Mobile design](../../apps/mobile/DESIGN.md); Bottom sheets and pickers follow the [native-sheet standard](../../apps/mobile/DESIGN.md#bottom-sheets) (the Composer Model Choice picker: system sheet background, a native List with semantic colours, the native close button), which `pnpm lint` enforces with no baseline; Web and desktop follow [DSH UI](../../.agents/skills/dsh-ui/SKILL.md). Icons help identify objects, actions and states. Give every icon-only action an accessible name on Web, desktop and mobile. Pair unfamiliar or consequential actions with short visible labels. Colour alone must not carry meaning.
 3. **Let the flow explain the task.** Show the current decision and its relevant information together. Give the primary action clear emphasis, acknowledge input immediately, and show progress, success or a recoverable failure where the action happens. Use focused steps for genuinely sequential decisions; keep a simple task in one place.
 4. **Reveal detail when it is useful.** Keep secondary explanations, background and diagnostics behind a clearly labelled disclosure or help entry. Keep information needed for the current decision visible beside its action. Do not add a disclosure just to hide essential instructions or consequences.
 5. **Retain essential text and facts.** Short labels, units, current values, permission scope, privacy limits, irreversible consequences and actionable errors remain explicit. Security comparisons must expose the complete required values before confirmation. Simplicity never means truncating a fingerprint, silently choosing for the user or weakening consent.
@@ -33,7 +33,7 @@ Desktop style literals, viewport breakpoints and motion are enforced by [UI rule
 
 Use the shared primitives in the [desktop/Web component catalogue](../../packages/client/src/client/ds/README.md), enforced by [UI rule 7](../../scripts/check-ui-rules.mjs). Review whether differently named components duplicate a catalogue primitive.
 
-Settings-row slots and primary actions within one dialog are enforced by [UI rule 11](../../scripts/check-ui-rules.mjs). Review descriptions at large text sizes and verify one primary action per surface, including actions added by separate components or runtime data.
+Settings-row slots, descriptions of at most two lines and primary actions within one dialog are enforced by [UI rule 11](../../scripts/check-ui-rules.mjs). Review descriptions at large text sizes and verify one primary action per surface, including actions added by separate components or runtime data.
 
 ## Large text
 
@@ -75,6 +75,19 @@ Use the Web `ds/action-button` module or the native `primitives/button` adapter 
 Use `ds/read-failure` or native `primitives/read-failure` for standalone failed reads. Keep the summary short and native diagnostic details behind a disclosure. Reloading a failed read is valid; it must not replay an approval, message or other mutation. Approval and question cards retain their owning request guards and keyboard/focus contract.
 
 Session maintenance uses the shared `session-maintenance` controller, scoped to a Host client and Bot DM. Failure cards and usage panels observe the same in-flight operation and outcome. Compact and new Session never resend messages. Group channels and Assignment failures do not expose these actions; the Host remains authoritative for busy and permission refusals.
+
+## Request cards
+
+Approval, question, grant and other request cards in a chat, Activity or companion surface follow one layout rule.
+
+- **One content inset.** Every row starts at the same left edge. On desktop and Web the inset is `space.x4` (12px). The chat bubble supplies it in a chat, and the card's `inset` style supplies it elsewhere, never both. Native cards use `space.x5` (16px).
+- **One row gap.** The heading, subject, warnings, notes and the action group are separated by one gap: `space.x3` (8px) on desktop and Web and `space.x4` (12px) on native cards. A nested group inside the card, such as a sentence above its command, repeats the same gap rather than a tighter one.
+- **Nested blocks line up.** A well such as a command, diff or option list keeps its own inner padding, but its outer edge sits on the content inset. A primitive used as a row, such as the clickable summary `Button`, resets its padding with `paddingBlock`/`paddingInline`: StyleX resolves by property specificity, so a `padding` shorthand in `xstyle` loses to the primitive's own longhand.
+- **Reading order.** Heading and state, then the subject (sentence and command or file), then irreversible effects and risks the Human must read before choosing, then the outcome, and the actions last. Context the Human can look up (rule scope, Host access, working folder, origin) goes behind the info icon or Details, not in a caption line on the card. Nothing sits above the card.
+
+A request whose content has a familiar form uses it: an email as a letter, an event with a date block, a chat message as a message, a Skill with what it brings, a site as an address bar. Icons, names and origin come from the Host, and an unknown action keeps the general card ([#5902](../decisions/approvals.md#request-scenes)).
+
+[UI rule `xstyleShorthand`](../../scripts/check-ui-rules.mjs) rejects a `padding` or `margin` shorthand in a style passed through `xstyle`. Review the rest with a rendered card: measure that row edges and gaps match in both themes.
 
 ## Component names and motion
 

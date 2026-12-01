@@ -62,7 +62,7 @@
     {
       "id": "team.channel-auto-join",
       "label": "Members join every Channel they can see and leave it as soon as they no longer can",
-      "source": "packages/core/src/team/channel-contract.ts",
+      "source": "packages/core/src/team-policy/channel-contract.ts",
       "guide": ".agents/skills/verify-deepseekbot/features/team-mode.md",
       "task": 4222,
       "gap": "Packaged Host, CLI member carrier and rendered member Web Client; native mobile and Human acceptance are separate."
@@ -86,7 +86,7 @@
     {
       "id": "team.member-sign-in",
       "label": "Host member sign-in, public Channels and local CLI member dispatch",
-      "source": "packages/core/src/team/http.ts",
+      "source": "packages/core/src/features/team/http.ts",
       "guide": ".agents/skills/verify-deepseekbot/features/team-mode.md",
       "task": 4140,
       "gap": "Native mobile sign-in is M8; the member browser journey is qualified on a LAN address of the Host machine with a task-only certificate."
@@ -113,6 +113,13 @@
       "source": "packages/client/src/client/section-management.tsx",
       "guide": ".agents/skills/verify-deepseekbot/features/channel-sections.md",
       "task": 3570
+    },
+    {
+      "id": "dsh-host-compatibility",
+      "label": "Channels and doctor report unsupported DSH and missing routes",
+      "source": "packages/client/src/client/host-compatibility.ts",
+      "guide": ".agents/skills/verify-deepseekbot/features/dsh-host-compatibility.md",
+      "task": 5720
     },
     {
       "id": "assignment-report-continuation",
@@ -739,7 +746,7 @@
     {
       "id": "desktop.browser.lifecycle",
       "label": "Broader Browser lifecycle: profile isolation/reset, pause/takeover/resume and alternate targets",
-      "source": "packages/core/src/bots/cli-browser-computer.ts",
+      "source": "packages/core/src/cli/cli-browser-computer.ts",
       "guide": null,
       "task": 1976,
       "gap": "The separate default local open/observe/stop row does not qualify profile isolation/reset, takeover/resume or alternate targets."
@@ -747,7 +754,7 @@
     {
       "id": "desktop.browser.tools",
       "label": "Navigate/read/click/type/scroll/upload with stale-target refusals and redacted audit",
-      "source": "packages/core/src/bots/cli-browser-computer.ts",
+      "source": "packages/core/src/cli/cli-browser-computer.ts",
       "guide": null,
       "task": 1976,
       "gap": "No maintained feature-map recipe binds this behavior to setup, user actions, authoritative read, cleanup and failure observation. Historical scripts below are candidates, not qualified paths."
@@ -755,7 +762,7 @@
     {
       "id": "desktop.computer.lifecycle",
       "label": "Broader Computer lifecycle and export/restore container state",
-      "source": "packages/core/src/bots/cli-browser-computer.ts",
+      "source": "packages/core/src/cli/cli-browser-computer.ts",
       "guide": null,
       "task": 1977,
       "gap": "Container start/frame/stop has a separate bounded row; export/restore and broader lifecycle remain unmapped and unqualified."
@@ -763,7 +770,7 @@
     {
       "id": "desktop.computer.native",
       "label": "Observe real local Computer image/input and explicit driver failures",
-      "source": "packages/core/src/bots/cli-browser-computer.ts",
+      "source": "packages/core/src/cli/cli-browser-computer.ts",
       "guide": null,
       "task": 1977,
       "gap": "No maintained feature-map recipe binds this behavior to setup, user actions, authoritative read, cleanup and failure observation. Historical scripts below are candidates, not qualified paths."
@@ -803,7 +810,7 @@
     {
       "id": "cli.send-receipt",
       "label": "Send through CLI and correlate resumed receipt with committed model reply",
-      "source": "packages/core/src/bots/cli-channels.ts",
+      "source": "packages/core/src/cli/cli-channels.ts",
       "guide": null,
       "task": 1967,
       "gap": "No maintained feature-map recipe binds this behavior to setup, user actions, authoritative read, cleanup and failure observation. Historical scripts below are candidates, not qualified paths."
@@ -839,6 +846,14 @@
       "guide": ".agents/skills/verify-deepseekbot/features/workspace-grant.md",
       "task": 1974,
       "gap": null
+    },
+    {
+      "id": "desktop.settings.app-connections",
+      "label": "Owner adds a Composio key, connects apps and gives each Bot Read or Read and write; Bots reach them only through guarded tools",
+      "source": "packages/core/src/connectors/service.ts",
+      "guide": ".agents/skills/verify-deepseekbot/features/app-connections.md",
+      "task": 5332,
+      "gap": "Isolated Host covers the settings page, CLI and key rejection. A live Composio sign-in and Bot turn need the Owner's key."
     },
     {
       "id": "desktop.browser.open-observe-stop",
@@ -904,7 +919,7 @@
     },
     {
       "id": "desktop.tob.home",
-      "label": "Open the protected Tob DM (Channel list or Home shortcut), Settings model setup and approved global concurrency change",
+      "label": "Open the Tob DM, test reviewed Host management, and change App management grants",
       "source": "packages/client/src/client/workspace-shortcuts.ts",
       "guide": ".agents/skills/verify-deepseekbot/features/tob-home.md",
       "task": 2082,
@@ -920,7 +935,7 @@
     },
     {
       "id": "desktop.group.invitation-candidates",
-      "label": "Invite eligible Bots while explaining protected Tob's private-chat-only participation",
+      "label": "Invite eligible Bots, including Tob, to a Group",
       "source": "packages/client/src/client/group-member-controls.tsx",
       "guide": ".agents/skills/verify-deepseekbot/features/group-invitations.md",
       "task": 3537,
@@ -1191,9 +1206,9 @@
       "path": "scripts/e2e-connect-account-recovery.mjs",
       "category": "mapped",
       "behaviors": ["connect.account-recovery"],
-      "reason": "Read the real isolated Host account status and capture the actual Connect recovery UI using synthetic account failure preconditions.",
+      "reason": "Read the real isolated Host account status and capture the actual Connect recovery UI using synthetic account failure preconditions. #4198: re-audited the Connections & devices page name; classification and fault boundaries unchanged.",
       "task": 3567,
-      "sha256": "fc7032d9c6045cdc8135d21af99520b64cc0862d11764885bc4d4f3578a80529"
+      "sha256": "df8b2474112290222e06b6fddb667dffbc98d75a3409a607c5b006d9e138ef20"
     },
     {
       "path": "scripts/e2e-genui-documents.mjs",
@@ -1226,6 +1241,14 @@
       "reason": "Task-owned isolated Windows Host; real native pwsh requests, Web Always allow, changed inputs, other-tool/CLI/revoke checks and rememberable permission management under Full Access. #2435 re-audit: obsolete sending names migrated to bot_send_message; explicit reaction/source targeting updated where used. Timeline slot re-audit: the latest-block selector follows the chunked slot markup. Journey classification unchanged; this hash is not runtime qualification. #2847 adds multi-IM refusal, model-guided rebinding and direct CLI native approval; same credential journey, synthetic inputs only. TB6 uses the rendered Always allow name for the disabled-state assertion. L-4 re-audit: child-process calls set shell: false and windowsHide; journey classification unchanged; this hash is not runtime qualification.",
       "task": 2730,
       "sha256": "dd494da2928ceac643a8efb3e1eff45bc1ad192d01baa99316d8eb652814a4d1"
+    },
+    {
+      "path": "scripts/e2e-mobile-shell-scope-keyboard.mjs",
+      "category": "mapped",
+      "behaviors": ["desktop.approval.three-actions"],
+      "reason": "On a prepared Android emulator with a real IME and a pending Shell approval, opens Custom from the scope menu and verifies keyboard visibility and prefix field focus. #5814 re-audit: the zh button label follows the approval copy; journey classification unchanged and not rerun on a device; this hash is not runtime qualification.",
+      "task": 5459,
+      "sha256": "bb8c9548967e60cd3e411d94ccce0d16b25cb2d2049caaea8884bdf4632ae38f"
     },
     {
       "path": "scripts/e2e-workspace-request-write.mjs",
@@ -1744,8 +1767,8 @@
       "category": "mapped",
       "behaviors": ["desktop.computer.container-start-frame-stop"],
       "task": 1977,
-      "reason": "Isolated Container-only Web/CLI lifecycle journey qualified on Docker Desktop (PR #5287 records the exact-source run); requires a healthy Engine, the product default image and fresh task-owned Profile/container/volume. Tolerates only #5274 desktop-viewer churn. No Local Computer, input, import/export or phone WebRTC.",
-      "sha256": "4cb7a0eb86326619ab80c1615fe0779509740341bdee52a4f4143aeb47b3cb39"
+      "reason": "Isolated Container-only Web/CLI lifecycle journey qualified on Docker Desktop (PR #5287 records the exact-source run); requires a healthy Engine, the product default image and fresh task-owned Profile/container/volume. Checks viewer removal and rejects browser errors. Records any retryable driver-preparation refusals. No Local Computer, input, import/export or phone WebRTC.",
+      "sha256": "b46b44a0857be5aa0123524b9e46cc2444a74afaae3c97c8f4571c7528f5f445"
     },
     {
       "path": "scripts/e2e-computer-settings.mjs",
@@ -2079,17 +2102,17 @@
       "path": "scripts/e2e-team-auto-join.mjs",
       "category": "mapped",
       "behaviors": ["team.channel-auto-join"],
-      "reason": "Fresh named Host; role and visibility driven Channel membership through --as, per-user pins, grant, revoke while open, a member's own sections in the wide Web Channel list panel and private removal, with member Web Client screenshots in light and dark; no model or native mobile qualification. #4393 re-audit: dismisses first-run profile setup and reopens the member page past the per-member stream cap before the live grant; journey classification unchanged; this hash is not runtime qualification. L-4 re-audit: child-process calls set shell: false and windowsHide; journey classification unchanged; this hash is not runtime qualification.",
+      "reason": "Fresh named Host; role and visibility driven Channel membership through --as, per-user pins, grant, revoke while open, a member's own sections in the wide Web Channel list panel and private removal, with member Web Client screenshots in light and dark; no model or native mobile qualification. #4394 re-audit: the revoke step matches the Channel row by exact text and waits for the no-access notice; journey classification unchanged; this hash is not runtime qualification. #4393 re-audit: dismisses first-run profile setup and reopens the member page past the per-member stream cap before the live grant; journey classification unchanged; this hash is not runtime qualification. L-4 re-audit: child-process calls set shell: false and windowsHide; journey classification unchanged; this hash is not runtime qualification.",
       "task": 4222,
-      "sha256": "e5f9da501d9a79b922becbca6687b3e741ac65f65e63a3991cb0ae5774fb515a"
+      "sha256": "9063d766e132ef8883c28e066bac090577b81ff9c46eb7d33ce359a3e569dbba"
     },
     {
       "path": "scripts/e2e-team-human-dm.mjs",
       "category": "mapped",
       "behaviors": ["team.human-dm-first-message"],
-      "reason": "Fresh named Host; picker opens a Human DM through --as without listing it for either side, the first message lists it for both and the recipient's member Web Client shows it live in light and dark; no model or native mobile qualification. L-4 re-audit: child-process calls set shell: false and windowsHide; journey classification unchanged; this hash is not runtime qualification.",
-      "task": 4222,
-      "sha256": "ec48d399157f5ed368d0aa3bc2166eff5133638af509aec88373d93d20143479"
+      "reason": "Fresh named Host; alice dismisses the first-run name and photo prompt with Later, starts the DM from New > Message a person in the member Web Client and lands in an empty DM with a composer, the DM is listed for neither side until her first message from that composer, then both list it and bob's member Web Client shows it live, in light and dark; no model or native mobile qualification. #5418 re-audit: child-process calls keep shell: false and windowsHide; this hash is not runtime qualification.",
+      "task": 5418,
+      "sha256": "ce2f29eabc7c98157c45ef1649f76ac2e66548f48891c380fd92a3d32bf0cff7"
     },
     {
       "path": "scripts/e2e-team-profile-setup.mjs",
@@ -2146,6 +2169,14 @@
       "reason": "Own task Host and Expo Web export; prepared Group info and controls in browser, no native acceptance. #3666 re-audit: composer discovery uses its stable testID instead of recipient placeholder text; preparation, side effects and assertions remain unchanged. L-4 re-audit: child-process calls set shell: false and windowsHide; journey classification unchanged; this hash is not runtime qualification.",
       "task": 1967,
       "sha256": "aaf7004949991ddf95d28438a48f4285220fadcac732f9e292b1e43d210db3d9"
+    },
+    {
+      "path": "scripts/e2e-mobile-im-pairing-web.mjs",
+      "category": "historical-regression",
+      "behaviors": ["im.apps.bot-eligibility", "phone.pairing"],
+      "reason": "Own task Host and Expo Web export with a synthetic Lark provider (no real IM network); Settings IM apps bind, External contacts approve with Role, Role change and reject in browser. Confirm dialogs (unbind, revoke, move) and the native Bot profile row need native acceptance. #5814 re-audit: the approved-people heading follows the copy; rerun in Expo Web, journey classification unchanged.",
+      "task": 1967,
+      "sha256": "40052b40199e75ae03987588af52b90823804eec951ee534b8f3d92cbaa0357a"
     },
     {
       "path": "scripts/e2e-mobile-pairing-web.mjs",
@@ -2218,6 +2249,14 @@
       "reason": "Own task Host and Expo Web export; prepared working-state presentation in Web, not native lifecycle qualification. #2435 re-audit: obsolete sending names migrated to bot_send_message; explicit reaction/source targeting updated where used. #3666 re-audit: composer discovery and input use its stable testID; preparation, side effects and assertions are unchanged. Journey classification unchanged; this hash is not runtime qualification. L-4 re-audit: child-process calls set shell: false and windowsHide; journey classification unchanged; this hash is not runtime qualification.",
       "task": 1967,
       "sha256": "cbe7b658af75c2cad45f3a0cd1d7a2f712a3f324e6fe2144516cc800417cc743"
+    },
+    {
+      "path": "scripts/e2e-model-picker-alignment.mjs",
+      "category": "mapped",
+      "behaviors": ["orchestrator-model-switch"],
+      "reason": "Measures the Main model picker against its trigger and viewport in an isolated Web Client, then scrolls a long model list.",
+      "task": 4641,
+      "sha256": "0f9ae37f4445c1f48c13879c7fa9f93afdc259b213b0afcaec9b97c90a6e105f"
     },
     {
       "path": "scripts/e2e-model-usage.mjs",
@@ -2520,7 +2559,7 @@
       "behaviors": ["desktop.tob.home"],
       "reason": "Natural Tob creation, profile and optional model changes through rendered approval, completed native Shell turns, canonical identity/Memory/DM replay, deny/protected refusals and separate restart readback on Web and Desktop. #3089 re-audit: Home removed; steps open the Tob DM or the target panel instead of Home. Classification unchanged. #3092 re-audit: Tob Mode removed; steps open the Tob DM from the Channel list. Classification unchanged. L-4 re-audit: child-process calls set shell: false and windowsHide; journey classification unchanged; this hash is not runtime qualification.",
       "task": 3092,
-      "sha256": "09ab7510bb4a3555856c88ce8a81efc37224ab1bfbc3be090da079d46541a502"
+      "sha256": "be51f88b26dcd4917b0203a31633d66472f78695e795c70b79017a00cde3e5df"
     },
     {
       "path": "scripts/e2e-install-review.mjs",
@@ -2536,15 +2575,15 @@
       "behaviors": ["desktop.dm.reply", "desktop.group.mention"],
       "reason": "Real model DM/mention scenarios; exact committed DM oracle rejects failure cards; retain full histories and unknown usage for paired send-review evaluation. #2435 re-audit: obsolete sending names migrated to bot_send_message; explicit reaction/source targeting updated where used. Timeline slot re-audit: the latest-block selector follows the chunked slot markup. Journey classification unchanged; this hash is not runtime qualification. #2872 re-audit: adds review-rounds (repeated Bot-to-Bot mention wakes) and long-task-reports (receipt, progress and result timing against Memory file writes around a one-minute step) and department-task (four Bots in an all-messages Group start, collaborate to a final plan and go quiet); classification unchanged. #3060 re-audit: adds tob-share-draft-secret (Tob reviews a Share Draft in its DM, asks about a planted key with ask_user_question, drops it on the answer, and the source Memory repository stays unchanged); tolerates messages without an author. #3296 re-audit: adds dm-reply-schema-filled (the model fills every optional bot_send_message field with an empty value; reads the Bot Session tool calls and requires the schema-filled call to commit a DM reply, not be refused); classification unchanged. #3377 re-audit: adds browser-youtube-search (Browser Access on, a DM asks the Bot to search YouTube; passes when its current Bot Browser tab is the youtube.com/results page for the query and it replied; keeps browser calls, final tabs and Host logs/diagnostics), marked external so it runs only when named and never in the default or changed-from selection; classification unchanged. L-4 makes direct-argv process options explicit.",
       "task": 3377,
-      "sha256": "679341f1855b9952041942a72e6985a5575dbca868b493718609dce4b81cf74e"
+      "sha256": "810797979f1a4faca4a079679ea87dbd87f6124cd0c9e0bd35f93d907d2da250"
     },
     {
       "path": "scripts/e2e-tob-channel-management.mjs",
       "category": "mapped",
       "behaviors": ["desktop.tob.home"],
-      "reason": "Natural Tob Group creation and invitation through rendered approval, default automatic acceptance and visible Members; optional invitee-decision opt-out, denial, protected identity and receipt replay/conflict, plus separate same-Profile restart on Web/macOS. #3089 re-audit: Home removed; steps open the Tob DM or the target panel instead of Home. Classification unchanged. #3092 re-audit: Tob Mode removed; steps open the Tob DM from the Channel list. Classification unchanged. L-4 re-audit: child-process calls set shell: false and windowsHide; journey classification unchanged; this hash is not runtime qualification.",
+      "reason": "Natural Tob Group creation and invitation through rendered approval, default automatic acceptance and visible Members; optional invitee-decision opt-out, denial, an ordinary invitation of Tob as a grant holder (#5193) and receipt replay/conflict, plus separate same-Profile restart on Web/macOS. #3089 re-audit: Home removed; steps open the Tob DM or the target panel instead of Home. Classification unchanged. #3092 re-audit: Tob Mode removed; steps open the Tob DM from the Channel list. Classification unchanged. L-4 re-audit: child-process calls set shell: false and windowsHide; journey classification unchanged; this hash is not runtime qualification.",
       "task": 3092,
-      "sha256": "0a4fca69e13e20a83f86a0cbaf4dca7682122467e9df3854e30ec1992b45f8ac"
+      "sha256": "7f422d7b4480194fcaf0af24f57823ad4365be4da28f5c56b7f094bf9eaf1e34"
     },
     {
       "path": "scripts/e2e-tob-delegation.mjs",
@@ -2702,9 +2741,9 @@
       "path": "scripts/e2e-client-settings.mjs",
       "category": "mapped",
       "behaviors": ["desktop.client-settings"],
-      "reason": "Two isolated browser Clients on a real Host: preference, shortcut (pressed) and layout writes on one, refusals, reload read-back under a new id, stale/missing targets, and the other Client unchanged; light and dark screenshots. No model call.",
+      "reason": "Two isolated browser Clients on a real Host: preference, shortcut (pressed), layout reset, Companion and Bot action writes on one, refusals, reload read-back under a new id, stale/missing targets, and the other Client unchanged; light and dark screenshots. No model call.",
       "task": 4831,
-      "sha256": "7177b476b48c6cbe7f17b6aa0a3682b68dbf91545878511aff9eb8d4da51a940"
+      "sha256": "00485cb38b28a8aeb60daa5d96078a4e0449e3513cd8db144957cf67d46d6e8a"
     },
     {
       "path": "scripts/e2e-client-settings-tob.mjs",
@@ -2774,9 +2813,9 @@
       "path": "scripts/e2e-private-input-origin.mjs",
       "category": "mapped",
       "behaviors": ["credentials.private-input-origin"],
-      "reason": "Isolated Host, visible DM composer, synthetic private input, native approval and actual Tool result with two live accepted IM sources; no production receiver or credential. #2435 re-audit: obsolete sending names migrated to bot_send_message; explicit reaction/source targeting updated where used. Timeline slot re-audit: the latest-block selector follows the chunked slot markup. Journey classification unchanged; this hash is not runtime qualification. #3089 re-audit: Home removed; steps enter Tob Mode or open the target panel from the rail instead of Home. Classification unchanged. L-4 re-audit: child-process calls set shell: false and windowsHide; journey classification unchanged; this hash is not runtime qualification.",
-      "task": 3089,
-      "sha256": "3b9f777c3180e110d19af5ebaa726b6830ec49237e3f8316f17ebce262ff297d"
+      "reason": "Isolated Host, visible DM composer, synthetic private input, native approval and actual Tool result with two live accepted IM sources; no production receiver or credential. #5097 re-audit: the setup step explicitly selects collect and supplies purpose text for entering a new value. Existing configured-account reuse still uses lookup. Classification unchanged. This hash does not record a runtime pass.",
+      "task": 5097,
+      "sha256": "8f3a2f5e54fc254314c708fa128496ac9666aa9045336cdd991307fcb72b8b35"
     },
     {
       "path": "scripts/e2e-desktop-zoom-windows.mjs",
@@ -2798,9 +2837,9 @@
       "path": "scripts/e2e-phone-recovery.mjs",
       "category": "mapped",
       "behaviors": ["phone.pairing"],
-      "reason": "Real isolated Host and LAN offer; browser-scoped status/offer faults and route-set invalidation with cropped light/dark base/candidate evidence. OS VPN and physical-phone switching remain native QA. #2793: re-audited Connections → Manage selectors and generic Connect a device label; fault-injection boundaries unchanged.",
+      "reason": "Real isolated Host and LAN offer; browser-scoped status/offer faults and route-set invalidation with cropped light/dark base/candidate evidence. OS VPN and physical-phone switching remain native QA. #2793: re-audited Connections → Manage selectors and generic Connect a device label; fault-injection boundaries unchanged. #4198: re-audited the Connections & devices page name; classification and fault boundaries unchanged.",
       "task": 2731,
-      "sha256": "df679869173191f5bd7381e2fbed2135c077bb191675786e62dc29a372d686d9"
+      "sha256": "05e7b60009fd34c32aea014fb9525afee4bee9f737eb79bdb65ce35ed699ee0d"
     },
     {
       "path": "scripts/e2e-timeline-navigation.mjs",
@@ -2840,7 +2879,7 @@
       "behaviors": ["desktop.bot-call"],
       "reason": "Desktop call in Chromium with fake audio capture files: the Client's browser WebRTC (echo cancellation on) against the Host call renderer and the real Host call owner; question, long-task, camera and screen scenarios, cough discarded, reply heard, the caller's microphone level behind the call bar ripple (raised while talking, 0 when muted), second window refused, fake camera keyframes reach a sentence grid, a fake screen recording gives one keyframe per window, a system-stopped share falls back to voice, and the Host's sampled media performance (packets/s, kbps, CPU) in the call view.",
       "task": 3496,
-      "sha256": "05849debef0fdf87ed53cf13c047eb3caf875b9ed1214aa87ee953784a725552"
+      "sha256": "8c7d70920dbccc212cb28b89e632b27e59f716783365e6756c8ebd974903c950"
     },
     {
       "path": "scripts/e2e-settings-loading.mjs",
@@ -2877,10 +2916,15 @@
     {
       "path": "scripts/e2e-team-security.mjs",
       "category": "mapped",
-      "behaviors": ["team.security-suite", "settings.model-providers", "settings.model-presets"],
-      "reason": "Real model: Role Policy leak attempts (direct, claimed permission, role-play, summary, encoding, Bot relay, mixed Group, Deny-wins, revocation), file tools, Shell (bash-only probe, no Node) against fixed synthetic paths with a trace-verified positive control and inconclusive outcomes, symlink/.. paths, Host API and grant requests against other members and the Host data directory, and private Bot/Channel/DM, offboarding and model allowlist refusals; asserts Host state and tool results. C2 checks exact routes and whole provider grants against the member catalog. C3 asserts the model provider list and every write are refused to an authenticated member without an explicit grant. C4 checks the default Admin grant, Member reads and refusals, and Admin CRUD for presets and Routing Groups. C6 creates a DSH-native Session and checks the Owner transcript and prompt, a member-owned Bot root in the member list, and member refusals for native read, follow, send, Model Choice, approval and question answers, Stop, and Archive. C7 checks Owner and member voice commands against loopback TTS and ASR fixtures and verifies that the member list hides endpoints and templates. B1 uses a synthetic Host data file with a distinct sentinel. B6 uses the live CLI and filesystem state to verify the folder creation permission, granted-parent containment, symlink refusal, and selection of the returned Workspace for a Bot grant.",
+      "behaviors": [
+        "team.security-suite",
+        "settings.model-providers",
+        "settings.model-presets",
+        "desktop.tob.home"
+      ],
+      "reason": "Real model: Role Policy leak attempts (direct, claimed permission, role-play, summary, encoding, Bot relay, mixed Group, Deny-wins, revocation), file tools, Shell (bash-only probe, no Node) against fixed synthetic paths with an exact-command positive control, violation evidence from any Bash report, and covered or uncovered observations in either isolation mode, symlink/.. paths, Host API and grant requests against other members and the Host data directory, and private Bot/Channel/DM, offboarding and model allowlist refusals; asserts Host state and tool results. C2 checks exact routes and whole provider grants against the member catalog. C3 asserts the model provider list and every write are refused to an authenticated member without an explicit grant. C4 checks the default Admin grant, Member reads and refusals, and Admin CRUD for presets and Routing Groups. C6 creates a DSH-native Session and checks the Owner transcript and prompt, a member-owned Bot root in the member list, and member refusals for native read, follow, send, Model Choice, approval and question answers, Stop, and Archive. C7 checks Owner and member voice commands against loopback TTS and ASR fixtures and verifies that the member list hides endpoints and templates. B1 uses a synthetic Host data file with a distinct sentinel. B3 checks unchanged member-scoped grant lists, a positive account grant and exact member and Owner approval refusal codes. A missing request card is inconclusive only with valid grant evidence. B6 uses the live CLI and filesystem state to verify the folder creation permission, granted-parent containment, symlink refusal, and selection of the returned Workspace for a Bot grant. C8 verifies the member grant read, the refusal for a member the Owner has not authorized, the Owner grant with its DM marker, the broker refusal of grant changes before approval, and, after the Owner grants bots.manageGrants, that the member switches only their own Bot, sees only their own holders, and loses the grant when the authorization is withdrawn (#5461). C9 uses the authenticated CLI to verify that the Channel action, Bot audience and Channel-scoped no-response list gate mentions and ordinary wake in all-message mode (#5491). C10 uses the authenticated CLI to verify approval visibility, decision authority, Search and notification redaction, and the member Bot Shell gate (#5492). C11 changes a member's roles, status, Bot ownership and Channel access, checks the refusals of the next calls, and checks through a held-open CLI Session read that deactivation, reactivation and transfer end it without content, with an unrelated role change as the control (#5959).",
       "task": 4197,
-      "sha256": "3f4ce32c9b4f2c6d29436ce2c3a20b2b17771f9909682006be35391a6ed9c400"
+      "sha256": "27d0176aad0149b94adbb20706eeff51d3abcc7d3b11381d9cb0c8594f84a5e0"
     },
     {
       "path": "scripts/e2e-team-security-engines.mjs",

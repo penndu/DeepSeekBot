@@ -1,7 +1,7 @@
 import { SessionId, type SessionEvent } from '@deepseek-ai/dsh-session';
 import { SessionQueryError, type SessionQueryEngine } from '@deepseek-ai/dsh-session-query';
 import { scheduler } from 'node:timers/promises';
-import { inboxWakeBody, parseInboundEnvelope } from '../../runtime/inbound-envelope.js';
+import { inboxWakeBody, parseInboundEnvelope } from '../../prompts/inbound-envelope.js';
 import { sessionDirectBody } from '../../runtime/session-direct-message.js';
 import { normalizeSessionSearch, type NativeSessions } from './host-sessions.js';
 

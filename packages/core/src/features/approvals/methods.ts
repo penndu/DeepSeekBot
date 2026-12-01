@@ -1,3 +1,13 @@
+import type {
+  WireImConnectAccountResult,
+  WireShellApprovalSuggestions,
+} from '@botharness/host-protocol/wire';
+import { imConnectAccount } from './im-connect-account.js';
+import {
+  checkShellPrefixPatterns,
+  MAX_SHELL_PREFIX_PATTERNS,
+  shellApprovalInput,
+} from '../../workspaces/shell-approval-prefix.js';
 import {
   asNonBlank,
   asObject,
@@ -6,11 +16,11 @@ import {
   unavailable,
   unknownBot,
   type BridgeResult,
-} from '../../bridge/method-utils.js';
+} from '../../kernel/method-utils.js';
 import { ApprovalTemplateDeletion } from '../../workspaces/approval-template-deletion.js';
 import type { ApprovalTemplateDeletionPreview } from '../../workspaces/approval-template-deletion-contract.js';
 import type { ApprovalCard } from '../../team/approval-contract.js';
-import { ownsBot } from '../../team/bot-access.js';
+import { ownsBot } from '../../team-policy/bot-access.js';
 import { type HumanContext } from '../../humans/context.js';
 import type { OutboundMessaging } from '../../messaging/outbound.js';
 import { z } from 'zod';
@@ -36,9 +46,24 @@ import {
   type ApprovalTemplateWriteResult,
 } from '../../workspaces/approval-templates.js';
 import type { ApprovalReviewerSettings } from '../../workspaces/approval-reviewer-settings.js';
-import type { BridgeMethodsDeps, PersonaBotDetail } from '../../bridge/methods.js';
+import type { PersonaBotDetail } from '../../bridge/methods.js';
+import type { PersonaBotRegistry } from '../../bots/registry.js';
+import type { ChannelStore } from '../../channels/store.js';
+import type { ModelCatalog } from '../../models/catalog.js';
+import type { BotRuntime } from '../../runtime/bot-runtime.js';
+import type { HumanAttentionQuery } from '../../runtime/human-attention.js';
+import type { TeamService } from '../../team/service.js';
+import type { ChannelToolApproval } from '../../workspaces/tool-approval.js';
 
 export interface ApprovalsBridgeDeps {
+  channels: ChannelStore;
+  registry: PersonaBotRegistry;
+  externalMessaging?: OutboundMessaging;
+  humanAttention?: HumanAttentionQuery;
+  modelCatalog?: ModelCatalog;
+  runtime?: BotRuntime;
+  team?: TeamService;
+  toolApproval?: ChannelToolApproval;
   approvalReviewer?: ApprovalReviewerSettings;
   approvalTemplates?: ApprovalTemplateLibrary;
   userQuestions?: ChannelUserQuestions;
@@ -87,11 +112,13 @@ export interface ApprovalsBridgeMethods {
   ): BridgeResult<{ entries: ToolApprovalHistoryEntry[]; nextCursor?: string }>;
   toolApprovalStatus(payload: unknown): BridgeResult<{
     approval?: ApprovalCard;
+    shellSuggestions?: WireShellApprovalSuggestions;
     status: 'pending' | 'expired' | 'stopped';
     expiresAt?: string;
     execution?: 'waiting-human' | 'waiting-capacity' | 'running' | 'settled' | 'needs-repair';
   }>;
   toolApprovalDecide(payload: unknown): Promise<BridgeResult<{ accepted: boolean }>>;
+  imConnectAccount(payload: unknown): Promise<BridgeResult<WireImConnectAccountResult>>;
   toolAutoRejectionOverride(
     payload: unknown,
   ): Promise<BridgeResult<{ accepted: true; channelId: string; messageId: string }>>;
@@ -186,19 +213,8 @@ function historyPosition(cursor: string): ToolApprovalHistoryPosition | undefine
 
 export function createApprovalsBridgeMethods(
   human: HumanContext,
-  deps: ApprovalsBridgeDeps &
-    Pick<
-      BridgeMethodsDeps,
-      | 'channels'
-      | 'externalMessaging'
-      | 'humanAttention'
-      | 'idleCompaction'
-      | 'modelCatalog'
-      | 'registry'
-      | 'runtime'
-      | 'toolApproval'
-    >,
-  globalRegistry: BridgeMethodsDeps['registry'],
+  deps: ApprovalsBridgeDeps,
+  globalRegistry: PersonaBotRegistry,
   detailOf: (record: PersonaBotRecord) => { bot: PersonaBotDetail },
   messagingCall: <T>(
     operation: (service: OutboundMessaging) => Promise<T>,
@@ -260,6 +276,9 @@ export function createApprovalsBridgeMethods(
       : undefined;
   };
   return {
+    imConnectAccount(payload) {
+      return imConnectAccount(human, deps, payload, messagingCall);
+    },
     approvalRoute(payload) {
       const input = z
         .object({
@@ -538,8 +557,14 @@ export function createApprovalsBridgeMethods(
         ...(after === undefined ? {} : { after }),
         limit: size + 1,
       });
-      const entries = read.slice(0, size);
-      const last = entries.at(-1);
+      const page = read.slice(0, size);
+      const last = page.at(-1);
+      const approvals = deps.team?.approvals;
+      const entries = approvals
+        ? page.filter((entry) =>
+            approvals.canReadToolHistory(human, entry.channelId, entry.requestMessageId),
+          )
+        : page;
       return {
         ok: true,
         value: {
@@ -568,13 +593,20 @@ export function createApprovalsBridgeMethods(
       if (asker === undefined) {
         return invalidInput('Tool approval is available only in a PersonaBot DM or Group');
       }
-      const request = deps.channels.message(channelId, messageId)?.toolApprovalRequest;
-      if (request === undefined) {
-        return invalidInput('Unknown tool approval request');
-      }
+      const message = deps.channels.message(channelId, messageId);
+      const request = message?.toolApprovalRequest;
+      if (!message || !request) return invalidInput('Unknown tool approval request');
+      const state = readToolApprovalState(deps, { ...request, botSlug: asker, messageId });
+      const approval = deps.team?.approvals.card(human, channelId, message);
+      const shellSuggestions =
+        state.status === 'pending' &&
+        (request.toolName === 'bash' || request.toolName === 'shell') &&
+        (!deps.team || (approval?.masked === false && approval.canDecide !== false))
+          ? deps.toolApproval?.shellSuggestions(asker, messageId)
+          : undefined;
       return {
         ok: true,
-        value: readToolApprovalState(deps, { ...request, botSlug: asker, messageId }),
+        value: { ...state, ...(shellSuggestions === undefined ? {} : { shellSuggestions }) },
       };
     },
     async toolApprovalDecide(payload) {
@@ -588,6 +620,7 @@ export function createApprovalsBridgeMethods(
         (outcome !== 'allowed-once' &&
           outcome !== 'allowed-always-tool' &&
           outcome !== 'allowed-always-exact' &&
+          outcome !== 'allowed-always-prefix' &&
           outcome !== 'allowed-always-all' &&
           outcome !== 'allowed-always-kind' &&
           outcome !== 'rejected')
@@ -603,7 +636,34 @@ export function createApprovalsBridgeMethods(
       if (request === undefined) {
         return invalidInput('Unknown tool approval request');
       }
-      if (outcome === 'allowed-always-tool' && request.allowAlways !== true)
+      if (outcome === 'allowed-always-prefix') {
+        const shell = shellApprovalInput(request.toolName, request.input);
+        if (!shell || request.allowAlways !== true)
+          return invalidInput(
+            'Prefix rules are available only for Shell calls that can be remembered',
+          );
+        const rule = z
+          .object({
+            kind: z.literal('prefix'),
+            patterns: z.array(z.string()).min(1).max(MAX_SHELL_PREFIX_PATTERNS),
+          })
+          .strict()
+          .safeParse(source['rule']);
+        if (!rule.success) return invalidInput('Provide a prefix rule with one to five patterns');
+        const error = checkShellPrefixPatterns(shell.command, rule.data.patterns);
+        if (error) return { ok: false, error };
+        const accepted = await deps.toolApproval?.decide(human, asker, messageId, rule.data);
+        if (!accepted)
+          return invalidInput('Tool approval request or its Shell rule scope is unavailable');
+        return { ok: true, value: { accepted: true } };
+      }
+      if (source['rule'] !== undefined)
+        return invalidInput('rule requires the allowed-always-prefix outcome');
+      if (
+        outcome === 'allowed-always-tool' &&
+        request.allowAlways !== true &&
+        request.connectorRule === undefined
+      )
         return invalidInput('Always allow is unavailable for this request');
       if (outcome === 'allowed-always-kind' && request.toolName !== 'secret_cli')
         return invalidInput('allowed-always-kind applies only to a secret_cli approval');
@@ -714,14 +774,33 @@ export function createApprovalsBridgeMethods(
       const channel = { botSlug: asker };
       if (deps.channels.message(channelId, messageId)?.userQuestionRequest === undefined)
         return invalidInput('Unknown user question');
-      const accepted = await deps.userQuestions?.answer(
+      const result = await deps.userQuestions?.answer(
         channel.botSlug,
         messageId,
         answer as unknown as AskUserQuestionAnswer,
         human,
       );
-      if (accepted !== true)
+      if (result !== true) {
+        const status =
+          deps.userQuestions?.status(channel.botSlug, messageId, channelId) ?? 'expired';
+        if (status === 'expired')
+          return {
+            ok: false,
+            error: {
+              code: 'question-expired',
+              message: 'This question has expired. Ask the Bot again.',
+            },
+          };
+        if (result === 'retry' && status === 'pending')
+          return {
+            ok: false,
+            error: {
+              code: 'question-delivery-retry',
+              message: 'Could not send your answer. Try again.',
+            },
+          };
         return invalidInput('Question is no longer pending or answer is invalid');
+      }
       return { ok: true, value: { accepted: true } };
     },
   };

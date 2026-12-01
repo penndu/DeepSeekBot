@@ -1,8 +1,11 @@
 import { requireModelSources } from '../../models/provider-bridge.js';
 import { createEngineToolGate, type EngineDeviceTools } from '../../engines/engine-tool-gate.js';
 import { ENGINES_PATH, engineRouteFetch } from '../../engines/engine-route.js';
-import { createEngineSelectionBridge } from '../../engines/engine-selection-bridge.js';
-import type { BridgeMethodsDeps } from '../../bridge/methods.js';
+import {
+  createEngineSelectionBridge,
+  type EngineSelectionBridgeDeps,
+} from '../../engines/engine-selection-bridge.js';
+import type { EngineBotTool } from '../../engines/engine-tools.js';
 import {
   requiresHumanToolApproval,
   sessionHasFullAccess,
@@ -24,11 +27,12 @@ import { createRouteRests } from '../../models/route-rest.js';
 import {
   botModelGrants,
   botModelFilter,
+  memberEngineBlockedForBot,
   requireBotEngineAccount,
   requireBotModel,
 } from '../../team/models.js';
-import { TeamError } from '../../team/error.js';
-import { allowsEngineAccount, allowsModel } from '../../team/permissions.js';
+import { TeamError } from '../../team-policy/error.js';
+import { allowsEngineAccount, allowsModel } from '../../team-policy/permissions.js';
 import { createEngineGateway } from '../../engines/engine-gateway.js';
 import { EngineHost } from '../../engines/engine-host.js';
 import type {
@@ -47,6 +51,12 @@ import {
   resolveBotModelPlan,
 } from '../../models/presets.js';
 import { createModelFavoriteStore } from '../../models/favorites.js';
+import type { PersonaBotRecord } from '../../bots/persona-bot.js';
+import {
+  ownsModelSlot,
+  presetEngineFor,
+  repeatsPresetEngine,
+} from '../../models/bot-model-engines.js';
 import { createOpenAssignmentRoutes } from '../../models/open-assignments.js';
 import { groupMemberRoute } from '../../models/catalog.js';
 import { createModelRouteReadiness } from '../../models/readiness.js';
@@ -81,6 +91,13 @@ export function createStores(
   });
   if (operationalDatabase.mode === 'ready' && options.legacyDefaultModel !== undefined)
     modelPresets.migrateDefault(options.legacyDefaultModel);
+  if (operationalDatabase.mode === 'ready') {
+    const linked = registry().migrateModelLinks();
+    if (linked.length > 0)
+      options.warn?.(
+        `bot-model-links-migrate initiator=host-startup phase=complete count=${linked.length} following=${linked.filter((entry) => entry.overrides.length === 0).length}`,
+      );
+  }
   startup.enter('routing-groups', 'initialize');
   const fallbackOverrides = createFallbackOverrideStore({ database: operationalDatabase });
   const routingGroups = createRoutingGroupStore({
@@ -88,10 +105,17 @@ export function createStores(
     references: (groupId) => {
       const uses = (source: { orchestratorGroupId?: string; assignmentGroups?: string[] }) =>
         source.orchestratorGroupId === groupId || (source.assignmentGroups ?? []).includes(groupId);
+      const ownPlan = (bot: PersonaBotRecord) =>
+        bot.modelLink === undefined
+          ? bot.modelPlan
+          : { ...bot.modelLink.main, ...bot.modelLink.sub };
       return [
         ...registry()
           .list()
-          .filter((bot) => bot.modelPlan !== undefined && uses(bot.modelPlan))
+          .filter((bot) => {
+            const own = ownPlan(bot);
+            return own !== undefined && uses(own);
+          })
           .map((bot) => `Bot ${bot.displayName}`),
         ...modelPresets
           .list()
@@ -164,16 +188,20 @@ export function mountEngines(
   dshHome: string,
   core: () => BotHarnessCore,
   toolApproval: () => ChannelToolApproval | undefined,
-  { defaultPreset, effectivePlan }: RoutingDefaults,
+  { effectivePlan }: RoutingDefaults,
+  openCli?: import('../../engines/engine-host-types.js').EngineHostOptions['openCli'],
 ) {
   const engineGateway = createEngineGateway();
   const localEngines = subscriptionEnginesAllowed(config, process.env);
   const engineHost = new EngineHost({
     root: join(dshHome, 'botharness', 'engines'),
     local: localEngines,
+    memberEngineBlocked: (slug) =>
+      memberEngineBlockedForBot(core().team, core().registry.get(slug)),
     requireAccountGrant: (slug, id) =>
       requireBotEngineAccount(core().team, core().registry.get(slug), id),
     gateway: engineGateway,
+    ...(openCli === undefined ? {} : { openCli }),
     accountsChanged: () => core().live.publishResourceChanged('model-providers'),
     observeDeviceLogin: (event) => {
       ctx.logger.info('codex-device-login %j', event);
@@ -196,7 +224,10 @@ export function mountEngines(
         ...registry
           .list()
           .filter((bot) =>
-            bot.modelPlan?.sub?.choices.some((choice) => choice.kind === 'engine' && uses(choice)),
+            (bot.modelLink === undefined
+              ? bot.modelPlan?.sub
+              : bot.modelLink.sub?.sub
+            )?.choices.some((choice) => choice.kind === 'engine' && uses(choice)),
           )
           .map((bot) => `Bot ${bot.displayName} (${bot.slug})`),
         ...routingGroups
@@ -213,18 +244,8 @@ export function mountEngines(
     routingGroupEffort: (slug) => effectivePlan(slug)?.orchestratorGroupEffort,
     inheritedChoice: (slug, role) => {
       const bot = core().registry.get(slug);
-      if (
-        bot === undefined ||
-        (bot.modelPlan === undefined && bot.model !== undefined) ||
-        (role === 'orchestrator'
-          ? bot.modelPlan !== undefined
-          : bot.modelPlan?.assignmentDefault !== undefined)
-      )
-        return;
-      const preset = defaultPreset();
-      return role === 'assignment' && preset?.assignmentFollowsMain !== true
-        ? preset?.assignmentEngine
-        : preset?.orchestratorEngine;
+      if (bot === undefined) return;
+      return presetEngineFor(bot, role, (id) => core().modelPresets.get(id));
     },
     observeTurnTarget: (sessionId, turn, target) => {
       const owner = core().ownership.resolve(sessionId);
@@ -285,7 +306,33 @@ export function mountEngines(
     },
     'botharness: Subscription Engine Sessions',
   );
-  return { engineHost, localEngines };
+  return {
+    engineHost,
+    localEngines,
+    bindEngineHost: () => {
+      followPresetEngines(engineHost, core());
+      ctx.effect(
+        () =>
+          core().operationalDatabase.subscribe(({ topics }) => {
+            if (
+              topics.some(
+                (topic) =>
+                  topic === 'member-engine-policy' ||
+                  topic === 'team-owner' ||
+                  topic === 'bot-ownership',
+              )
+            )
+              void engineHost.releaseBlockedSessions().catch((error) => {
+                ctx.logger.warn(
+                  'Could not release blocked Subscription Engine Sessions: %s',
+                  String(error),
+                );
+              });
+          }),
+        'botharness: member Subscription Engine policy',
+      );
+    },
+  };
 }
 
 export function createFallback(
@@ -296,17 +343,20 @@ export function createFallback(
   { defaultPreset, effectivePlan }: RoutingDefaults,
 ) {
   const routeRests = createRouteRests();
-  function allowedGroupTargets(slug: string, groupId: string) {
+  function allowedGroupTargets(slug: string, groupId: string, allowBlockedEngines = false) {
     try {
       const targets = core().routingGroups.targets(groupId);
       const bot = core().registry.get(slug);
       if (bot === undefined) return;
       const allowed = botModelGrants(core().team, bot);
+      const memberEnginesBlocked =
+        allowBlockedEngines && localEngines && engineHost.memberEngineFailure(slug) !== undefined;
       return targets.every((target) =>
         target.kind === 'route'
           ? allowsModel(allowed, target.route)
           : localEngines &&
-            allowsEngineAccount(allowed, engineAccountKey(target.engine, target.accountId)),
+            (memberEnginesBlocked ||
+              allowsEngineAccount(allowed, engineAccountKey(target.engine, target.accountId))),
       )
         ? targets
         : undefined;
@@ -321,6 +371,8 @@ export function createFallback(
     routes: (groupId) => core().routingGroups.routes(groupId),
     engines: {
       targets: (groupId) => core().routingGroups.targets(groupId),
+      memberEngineFailure: (slug) =>
+        localEngines ? engineHost.memberEngineFailure(slug) : undefined,
       allowed: (slug, target) => {
         if (!localEngines) return false;
         const id = engineAccountKey(target.engine, target.accountId);
@@ -334,7 +386,7 @@ export function createFallback(
       },
       limit: (engine, accountId) => engineHost.limit(engine, accountId),
     },
-    allowsGroup: (slug, id) => allowedGroupTargets(slug, id) !== undefined,
+    allowsGroup: (slug, id) => allowedGroupTargets(slug, id, true) !== undefined,
     rests: routeRests,
     requireAllowed: (botSlug, route) =>
       requireBotModel(core().team, core().registry.get(botSlug), route),
@@ -400,7 +452,7 @@ export function agentRouting(
       pick: async (botSlug, groupId, effort) => {
         if (
           core().routingGroups.get(groupId) !== undefined &&
-          allowedGroupTargets(botSlug, groupId) === undefined
+          allowedGroupTargets(botSlug, groupId, true) === undefined
         )
           throw new TeamError('model-not-allowed');
         const fallback = groupFallback();
@@ -556,9 +608,9 @@ export function mountSubscriptionEngineRoute(
   deps: {
     core: BotHarnessCore;
     team: BotHarnessCore['team'];
-    bridgeDeps: BridgeMethodsDeps;
-    engineHost: ReturnType<typeof mountEngines>['engineHost'];
-    agentAdapter: ReturnType<typeof createDshBotAgentAdapter>;
+    bridgeDeps: EngineSelectionBridgeDeps;
+    engineHost: EngineHost;
+    agentAdapter: { engineToolCatalog(botSlug: string): Promise<readonly EngineBotTool[]> };
     readonly toolApproval: ChannelToolApproval | undefined;
   },
 ) {
@@ -604,4 +656,20 @@ export function mountSubscriptionEngineRoute(
       }),
     'botharness: Subscription Engine route',
   );
+}
+
+function followPresetEngines(engineHost: EngineHost, core: BotHarnessCore): void {
+  if (core.operationalDatabase.mode !== 'ready') return;
+  for (const bot of core.registry.list()) {
+    for (const role of ['orchestrator', 'assignment'] as const) {
+      const engine = engineHost.store.selection(bot.slug, role);
+      if (engine === undefined || ownsModelSlot(bot, role === 'orchestrator' ? 'main' : 'sub'))
+        continue;
+      const inherited = presetEngineFor(bot, role, (id) => core.modelPresets.get(id));
+      if (
+        repeatsPresetEngine({ engine, choice: engineHost.store.choice(bot.slug, role) }, inherited)
+      )
+        engineHost.store.select(bot.slug, role, undefined);
+    }
+  }
 }

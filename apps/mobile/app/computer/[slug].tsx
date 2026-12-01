@@ -1,9 +1,18 @@
 import { HostScope } from '../../src/host/host-scope';
 import { KeyboardAvoidingView } from 'react-native-keyboard-controller';
+import { Pressable } from '../../src/ui/primitives/press';
 import { TextInput } from '../../src/ui/primitives/system-text';
 import { Stack, useLocalSearchParams, useRouter } from 'expo-router';
 import { useMemo, useRef, useState, useSyncExternalStore } from 'react';
-import { Keyboard, Pressable, View, type ViewInstance, type TextInputInstance } from 'react-native';
+import {
+  AppState,
+  Keyboard,
+  Platform,
+  ScrollView,
+  View,
+  type ViewInstance,
+  type TextInputInstance,
+} from 'react-native';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { useSharedValue } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -13,6 +22,7 @@ import {
   addedText,
   COMPUTER_KEYS,
   createComputerViewer,
+  createPhoneComputerViewer,
   typedInputs,
   wheelInput,
   type ComputerModifier,
@@ -59,10 +69,12 @@ function LegacyComputerScreen() {
   const { client } = useHostSession(hostId);
   const snapshot = useHostSnapshot(client);
   const bot = snapshot.roster?.bots.find((entry) => entry.slug === slug);
-  const viewer = useMemo(
-    () => (client === undefined ? undefined : createComputerViewer({ client })),
-    [client],
-  );
+  const viewer = useMemo(() => {
+    if (client === undefined) return undefined;
+    return Platform.OS === 'android'
+      ? createPhoneComputerViewer(client)
+      : createComputerViewer({ client });
+  }, [client]);
   const state = useSyncExternalStore(
     (listener) => viewer?.subscribe(listener) ?? (() => {}),
     () => viewer?.getState() ?? idle,
@@ -102,12 +114,20 @@ function LegacyComputerScreen() {
   };
 
   const mount = useMounted<ViewInstance>(() => {
-    viewer?.start();
+    if (AppState.currentState === null || AppState.currentState === 'active') viewer?.start();
     recordFeature('viewer:subpanel_open', { panel: 'computer' });
     const hidden = Keyboard.addListener('keyboardDidHide', () =>
       setTool((current) => (current === 'keyboard' ? 'mouse' : current)),
     );
+    const appState = AppState.addEventListener('change', (next) => {
+      if (next === 'active') viewer?.start();
+      else if (viewer?.getState().explicit !== false) {
+        keyboard.current?.blur();
+        viewer?.stop();
+      }
+    });
     return () => {
+      appState.remove();
       hidden.remove();
       viewer?.stop();
     };
@@ -123,7 +143,23 @@ function LegacyComputerScreen() {
         ? t.computerUnreachable
         : undefined;
   const live = !revoked && state.frame !== undefined && message === undefined;
-  const driving = live && state.control;
+  const desktopNotice =
+    state.noticeCode === undefined ? state.notice : t.computerDesktopUnavailable[state.noticeCode];
+  const driving = live && state.control && state.releasing !== true;
+  const explicit = state.explicit === true;
+  const release = () => {
+    keyboard.current?.blur();
+    setTool('mouse');
+    void viewer?.setControl(false);
+  };
+  const releaseButton = (
+    <Button
+      testID="computer-desktop-release"
+      label={t.computerVideoRelease}
+      disabled={state.busy === true}
+      onPress={release}
+    />
+  );
 
   return (
     <GestureHandlerRootView style={{ flex: 1, backgroundColor: theme.layer.canvas.fill }}>
@@ -131,19 +167,26 @@ function LegacyComputerScreen() {
         options={viewerHeaderOptions({
           theme,
           title: t.computerTitle(bot?.displayName ?? slug ?? ''),
-          status: live ? (driving ? t.computerYouDriving : t.computerWatching) : '',
+          status: live
+            ? driving
+              ? t.computerYouDriving
+              : state.paused
+                ? t.computerVideoBotsPaused
+                : t.computerWatching
+            : '',
           driving,
           closeLabel: t.computerClose,
           onClose: close,
-          action: driving
-            ? {
-                key: 'hand-back',
-                label: t.computerHandBack,
-                symbol: { type: 'sfSymbol', name: 'hand.raised.slash' },
-                icon: 'hand-back',
-                onPress: () => void viewer?.setControl(false),
-              }
-            : undefined,
+          action:
+            driving && !explicit
+              ? {
+                  key: 'hand-back',
+                  label: t.computerHandBack,
+                  symbol: { type: 'sfSymbol', name: 'hand.raised.slash' },
+                  icon: 'hand-back',
+                  onPress: release,
+                }
+              : undefined,
         })}
       />
       <KeyboardAvoidingView style={{ flex: 1 }} behavior="padding">
@@ -151,10 +194,11 @@ function LegacyComputerScreen() {
           {live ? (
             <BrowserStage
               frame={state.frame!}
-              interactive={live}
+              interactive={!explicit || driving}
               mode={mode}
               cursor={cursor}
               pointerShape="arrow"
+              accessibilityLabel={explicit ? t.computerDesktopSurface : undefined}
               onInput={send}
               onWheel={(dragY, at) => send(wheelInput(dragY, at))}
             />
@@ -170,15 +214,30 @@ function LegacyComputerScreen() {
               {message === undefined ? (
                 <>
                   <LoadingIndicator color={theme.color.muted} />
-                  <Text tone="muted" style={{ marginTop: space.x4 }}>
+                  <Text variant="support" tone="muted" style={{ marginTop: space.x4 }}>
                     {t.computerLoading}
                   </Text>
                 </>
               ) : (
                 <>
-                  <Text accessibilityRole="alert" tone="muted" style={{ textAlign: 'center' }}>
-                    {message}
+                  <Text
+                    variant="support"
+                    accessibilityRole="alert"
+                    tone="muted"
+                    style={{ textAlign: 'center' }}
+                  >
+                    {explicit && desktopNotice !== undefined ? desktopNotice : message}
                   </Text>
+                  {explicit && !revoked ? (
+                    <Button
+                      testID="computer-desktop-reconnect"
+                      label={t.computerDesktopReconnect}
+                      onPress={() => {
+                        viewer?.stop();
+                        viewer?.start();
+                      }}
+                    />
+                  ) : null}
                   {!revoked ? null : (
                     <View style={{ alignSelf: 'stretch', marginTop: space.x5 }}>
                       <Button
@@ -194,23 +253,47 @@ function LegacyComputerScreen() {
           )}
         </View>
 
-        {state.notice === undefined || !live ? null : (
-          <Text
-            accessibilityLiveRegion="polite"
-            variant="meta"
-            tone="warning"
-            numberOfLines={2}
-            style={{
-              backgroundColor: theme.color.warningSoft,
+        {desktopNotice === undefined || !live ? null : (
+          <ScrollView
+            style={{ flexGrow: 0, maxHeight: '25%', backgroundColor: theme.color.warningSoft }}
+            contentContainerStyle={{
               paddingHorizontal: space.x5,
               paddingVertical: space.x3,
             }}
           >
-            {state.notice}
-          </Text>
+            <Text accessibilityLiveRegion="polite" variant="meta" tone="warning">
+              {desktopNotice}
+            </Text>
+          </ScrollView>
         )}
 
-        {!live ? null : (
+        {explicit && live && state.releasing ? (
+          <View style={{ padding: space.x5, paddingBottom: insets.bottom + space.x3 }}>
+            {releaseButton}
+          </View>
+        ) : null}
+        {explicit && live && !state.control ? (
+          <View
+            style={{ padding: space.x5, paddingBottom: insets.bottom + space.x3, gap: space.x3 }}
+          >
+            <Button
+              testID="computer-desktop-takeover"
+              label={t.computerDesktopTakeover}
+              tone="primary"
+              disabled={state.busy === true}
+              onPress={() => void viewer?.setControl(true)}
+            />
+            {state.paused ? (
+              <Button
+                testID="computer-desktop-resume"
+                label={t.computerVideoResume}
+                disabled={state.busy === true}
+                onPress={() => void viewer?.resume?.()}
+              />
+            ) : null}
+          </View>
+        ) : null}
+        {!live || (explicit && !driving) ? null : (
           <View
             style={{
               paddingHorizontal: space.x5,
@@ -219,6 +302,7 @@ function LegacyComputerScreen() {
               gap: space.x4,
             }}
           >
+            {explicit ? releaseButton : null}
             {tool === 'keyboard' ? (
               <ComputerKeyBar
                 modifiers={modifiers}

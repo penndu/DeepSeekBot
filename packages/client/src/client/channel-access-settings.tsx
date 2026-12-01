@@ -1,3 +1,5 @@
+import { ChannelApprovalSettings } from './channel-approval-settings.js';
+import { ChannelPermissionTable } from './channel-permission-table.js';
 import { Checkbox } from './ds/checkbox.js';
 import { Button } from './ds/button.js';
 import { useRef, useState, type ReactElement } from 'react';
@@ -15,14 +17,12 @@ import type { ChannelHumanMember } from './store.js';
 import {
   loadChannelAccess,
   loadChannelRoles,
-  POLICY_KEYS,
   setChannelAdmins,
   setChannelPolicy,
   setChannelVisibility,
   type ChannelAccess,
   type ChannelVisibility,
-  type PolicyKey,
-  type PolicyValue,
+  type ChannelPolicy,
   type RoleChoice,
 } from './team-channels-bridge.js';
 import { teamRefusal } from './team-bridge.js';
@@ -47,11 +47,15 @@ export function ChannelAccessSettings({
   channelId,
   humans,
   t,
+  permissionsOnly = false,
+  approvalsOnly = false,
 }: {
   readonly call: BridgeCall;
   readonly channelId: string;
   readonly humans: readonly ChannelHumanMember[];
   readonly t: BotHarnessTranslate;
+  readonly permissionsOnly?: boolean;
+  readonly approvalsOnly?: boolean;
 }): ReactElement | null {
   const team = useTeamMode(call);
   const [access, setAccess] = useState<ChannelAccess>();
@@ -59,6 +63,8 @@ export function ChannelAccessSettings({
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string>();
   const [dialog, setDialog] = useState<Dialog>();
+  const [readFailed, setReadFailed] = useState(false);
+  const [attempt, setAttempt] = useState(0);
   const request = useRef(0);
   const mount = useMountedResource<HTMLDivElement>(() => {
     const controller = new AbortController();
@@ -71,12 +77,15 @@ export function ChannelAccessSettings({
         if (controller.signal.aborted || version !== request.current) return;
         setAccess(next);
         setRoles(list);
+        setReadFailed(next === undefined);
       })
       .catch(() => {
-        if (!controller.signal.aborted && version === request.current) setAccess(undefined);
+        if (controller.signal.aborted || version !== request.current) return;
+        setAccess(undefined);
+        setReadFailed(true);
       });
     return () => controller.abort();
-  }, [call, channelId]);
+  }, [call, channelId, attempt]);
   const run = (work: () => Promise<ChannelAccess>, after?: () => void): void => {
     const version = ++request.current;
     setBusy(true);
@@ -92,7 +101,30 @@ export function ChannelAccessSettings({
       })
       .finally(() => setBusy(false));
   };
-  const visible = team?.enabled === true && access !== undefined && access.role !== 'member';
+  const visible = team?.enabled === true && access !== undefined;
+  if (!visible && (permissionsOnly || approvalsOnly) && team?.enabled === true)
+    return (
+      <div ref={mount} data-channel-access={readFailed ? 'failed' : 'loading'}>
+        {readFailed ? (
+          <Note tone="danger">
+            {t('team.workbench.channels.accessFailed')}
+            <Button
+              size="sm"
+              variant="outline"
+              data-channel-access-retry=""
+              onClick={() => {
+                setReadFailed(false);
+                setAttempt((value) => value + 1);
+              }}
+            >
+              {t('team.workbench.retry')}
+            </Button>
+          </Note>
+        ) : (
+          <Note>{t('team.workbench.loading')}</Note>
+        )}
+      </div>
+    );
   if (!visible) return <div ref={mount} hidden data-channel-access="hidden" />;
   const current = access;
   const chooseVisibility = (kind: ChannelVisibility['kind']): void => {
@@ -105,8 +137,7 @@ export function ChannelAccessSettings({
       return { ...current, visibility: { kind } };
     });
   };
-  const choosePolicy = (key: PolicyKey, value: PolicyValue): void => {
-    const policy = { ...current.policy, [key]: value };
+  const choosePolicy = (policy: ChannelPolicy): void => {
     run(async () => {
       try {
         await setChannelPolicy(call, channelId, policy, current.policyRevision);
@@ -122,8 +153,43 @@ export function ChannelAccessSettings({
     });
   };
   const errorNote = error === undefined ? undefined : <Note tone="danger">{error}</Note>;
+  const manageAll = team?.viewer.permissions.includes('channels.manageAll') === true;
+  const canManage = current.role !== 'member' || manageAll;
+  const approvalManager =
+    current.role !== 'member' || (manageAll && current.visibility.kind !== 'private');
+  if (approvalsOnly)
+    return (
+      <div ref={mount} data-channel-access={current.role}>
+        {errorNote}
+        <ChannelApprovalSettings
+          t={t}
+          policy={current.policy}
+          manager={approvalManager}
+          disabled={busy}
+          onChange={choosePolicy}
+        />
+      </div>
+    );
+  const table = (
+    <ChannelPermissionTable
+      t={t}
+      policy={current.policy}
+      roles={roles}
+      disabled={busy || !canManage}
+      approvalLocked={!approvalManager}
+      onChange={choosePolicy}
+    />
+  );
+  if (permissionsOnly || current.role === 'member')
+    return (
+      <div ref={mount} data-channel-access={current.role}>
+        {errorNote}
+        {permissionsOnly ? table : null}
+      </div>
+    );
   return (
     <div ref={mount} data-channel-access={current.role}>
+      {table}
       <SettingsRow
         title={t('channelAccess.visibility')}
         description={visibilitySummary(t, current.visibility, roles)}
@@ -150,25 +216,6 @@ export function ChannelAccessSettings({
           </div>
         ) : null}
       </SettingsRow>
-      {POLICY_KEYS.map((key) => (
-        <SettingsRow
-          key={key}
-          title={t(`channelAccess.policy.${key}`)}
-          data={{ 'data-channel-policy': key }}
-          control={
-            <Select
-              label={t(`channelAccess.policy.${key}`)}
-              value={current.policy[key]}
-              disabled={busy}
-              options={[
-                { value: 'everyone', label: t('channelAccess.everyone') },
-                { value: 'admins', label: t('channelAccess.adminsOnly') },
-              ]}
-              onChange={(value) => choosePolicy(key, value)}
-            />
-          }
-        />
-      ))}
       <SettingsRow
         title={t('channelAccess.admins')}
         description={

@@ -1,6 +1,6 @@
 import type { OperationalDatabaseModulePort } from '../../database/owner.js';
 import type { ApprovalMessaging } from '../approval-messaging.js';
-import { readMessagingIdentity, type MessagingIdentity } from '../identity.js';
+import type { MessagingIdentity } from '../identity.js';
 import {
   pairedRoute,
   type BotPairing,
@@ -9,6 +9,7 @@ import {
 } from '../pairing.js';
 import { reviewCards } from '../pairing-cards.js';
 import {
+  canDelegateExternalRole,
   effectivePairingPermissions,
   externalUserRoles,
   platformPeople,
@@ -18,50 +19,13 @@ import {
 import { isMessagingPlatform } from '../platforms/index.js';
 import { MessagingError, type MessagingInboundEvent, type MessagingProvider } from '../provider.js';
 import { answerText } from './text-answers.js';
-import { ALLOW_WORDS, REJECT_WORDS } from './text-approvals.js';
-
-export interface PairingReply {
-  decision: 'approve' | 'reject';
-  role?: string;
-  reference?: string;
-}
-
-const byLength = (words: readonly string[]) => [...words].sort((a, b) => b.length - a.length);
-const ALLOW = byLength(ALLOW_WORDS);
-const REJECT = byLength(REJECT_WORDS);
-const cjk = /^\p{Script=Han}/u;
-
-function leading(body: string, words: string[]) {
-  const lower = body.toLowerCase();
-  for (const word of words) {
-    if (!lower.startsWith(word)) continue;
-    const rest = body.slice(word.length);
-    if (!rest || /^\s/u.test(rest) || cjk.test(word)) return rest.trim();
-  }
-  return undefined;
-}
-
-export function parsePairingReply(text: string): PairingReply | undefined {
-  let reference: string | undefined;
-  const body = text
-    .replace(/(?:^|\s)#([A-Fa-f0-9]{10})(?=\s|$)/u, (_, ref: string) => {
-      reference = ref.toUpperCase();
-      return ' ';
-    })
-    .trim()
-    .replace(/[。.!！]+$/u, '')
-    .trim();
-  const rejected = leading(body, REJECT);
-  if (rejected !== undefined)
-    return rejected ? undefined : { decision: 'reject', ...(reference ? { reference } : {}) };
-  const role = leading(body, ALLOW);
-  if (role === undefined || role.length > 80) return undefined;
-  return {
-    decision: 'approve',
-    ...(role ? { role } : {}),
-    ...(reference ? { reference } : {}),
-  };
-}
+import {
+  controlBinding,
+  controlDeliveries,
+  controlReply,
+  privateRoute,
+} from './control-replies.js';
+import { parsePairingReply, renderPairingReview } from './text-pairing.js';
 
 const RECENT_MS = 30 * 60 * 1000;
 const routeKey = (pairingId: string) => `route:${pairingId}`;
@@ -109,33 +73,6 @@ const NOTICE = {
     `Pairing request ${reference} could not be reviewed here. Review it in Web settings. / 配对申请 ${reference} 无法在此审核，请在 Web 设置中处理。`,
 };
 
-export function renderPairingReview(
-  request: PairingRequest,
-  platform: string,
-  roles: ExternalUserRole[],
-  defaultRoleId?: string,
-): string {
-  const names = roles.map((role) =>
-    role.id === defaultRoleId ? `${role.name} (default / 默认)` : role.name,
-  );
-  return [
-    'Pairing review / 配对审核',
-    [
-      `Applicant / 申请人: ${request.actorName ? `${request.actorName} (${request.actorId})` : request.actorId}`,
-      `App / 应用: ${request.accountName} · ${platform}`,
-      `Conversation / 会话: ${request.conversationKind === 'group' ? 'group / 群' : 'DM / 私聊'} ${request.conversationId}`,
-      `Expires / 到期: ${request.expiresAt}`,
-      `Roles you can assign / 可分配角色: ${names.join(', ') || 'None / 无'}`,
-    ].join('\n'),
-    defaultRoleId && roles.some((role) => role.id === defaultRoleId)
-      ? 'Reply to this message with "approve" for the default Role, "approve <role>" or "reject". / 回复本消息「同意」使用默认角色，或「同意 <角色>」「拒绝」。'
-      : 'Reply to this message with "approve <role>" or "reject". / 回复本消息「同意 <角色>」或「拒绝」。',
-    `#${request.reference}`,
-  ]
-    .join('\n\n')
-    .slice(0, 16000);
-}
-
 export function createPairingText(options: {
   database: OperationalDatabaseModulePort;
   pairing: BotPairing;
@@ -148,6 +85,7 @@ export function createPairingText(options: {
   warn?(message: string): void;
 }) {
   const { database, pairing } = options;
+  const deliveries = controlDeliveries();
   const log = (phase: string, outcome: string) =>
     options.warn?.(
       JSON.stringify({ event: 'pairing-text', initiator: 'messaging', phase, outcome }),
@@ -159,9 +97,7 @@ export function createPairingText(options: {
       return {
         reviewer: permissions.capabilities.includes('review-pairing'),
         roles: externalUserRoles(db, botSlug).filter((role) =>
-          [...role.capabilities, ...(role.delegableCapabilities ?? [])].every((cap) =>
-            delegable.includes(cap),
-          ),
+          canDelegateExternalRole(role, botSlug, delegable),
         ),
         all: externalUserRoles(db, botSlug),
         defaultRoleId: readSenderPolicy(db, botSlug).defaultRoleId,
@@ -180,8 +116,9 @@ export function createPairingText(options: {
     const { identity, paired, provider } = destination;
     if (
       !provider.reply ||
-      (identity.id === request.bindingId && paired.actorId === request.actorId) ||
-      (identity.id === request.bindingId && reviewCards(identity.platform))
+      identity.id !== request.bindingId ||
+      paired.actorId === request.actorId ||
+      reviewCards(identity.platform)
     )
       return;
     const scope = assignable(request.botSlug, identity.id, paired.actorId);
@@ -250,24 +187,20 @@ export function createPairingText(options: {
       return false;
     const parsed = parsePairingReply(answerText(event));
     if (!parsed) return false;
-    const binding = database.read((db) => {
-      const row = db
-        .prepare(
-          'SELECT id FROM messaging_bindings WHERE provider_id = ? AND account_ref = ? AND fingerprint = ? AND revoked_at IS NULL',
-        )
-        .get(providerId, event.botId, event.fingerprint) as { id: string } | undefined;
-      return row ? readMessagingIdentity(db, row.id) : undefined;
-    });
+    const binding = controlBinding(database, providerId, event);
     if (!binding?.enabled || !options.isBotActive(binding.botSlug)) return false;
+    if (deliveries.seen(event)) return true;
     const conversation = event.conversation.id;
     const requests = pairing
       .list(binding.botSlug)
       .filter((item) => item.purpose === 'conversation');
     const routeNotice = (item: PairingRequest) =>
-      item.notifications?.some(
+      item.bindingId === binding.id &&
+      (item.notifications?.some(
         (notice) =>
           notice.key.startsWith('route:') && notice.receipt?.conversationId === conversation,
-      ) ?? false;
+      ) ??
+        false);
     const threadNotice = (item: PairingRequest) =>
       item.bindingId === binding.id &&
       (item.conversationId === conversation ||
@@ -308,6 +241,7 @@ export function createPairingText(options: {
     let explicit = !!target;
     if (ambiguous) {
       if (!assignable(binding.botSlug, binding.id, event.actor.id).reviewer) return false;
+      if (!deliveries.claim(event)) return true;
       setImmediate(() => {
         if (!signal.aborted) void send(providerId, binding, event, NOTICE.ambiguous, signal);
       });
@@ -321,7 +255,11 @@ export function createPairingText(options: {
     if (!target && !parsed.reference && knownRole) {
       const pending = requests.filter((item) => item.status === 'pending' && reachable(item));
       if (pending.length === 1 && !approvalPending(conversation)) target = pending[0];
-      else if (!pending.length && event.conversation.kind === 'dm') {
+      else if (
+        !pending.length &&
+        event.conversation.kind === 'dm' &&
+        !approvalPending(conversation)
+      ) {
         const cutoff = Date.now() - RECENT_MS;
         target = requests
           .filter(
@@ -339,6 +277,7 @@ export function createPairingText(options: {
     const scope = assignable(binding.botSlug, binding.id, event.actor.id);
     if (!explicit && !scope.reviewer) return false;
     explicit = true;
+    if (!deliveries.claim(event)) return true;
     const reply = (text: string) =>
       setImmediate(() => {
         if (!signal.aborted) void send(providerId, binding, event, text, signal);
@@ -462,47 +401,20 @@ export function createPairingText(options: {
     unknown?: string,
   ) => {
     const provider = options.provider(providerId);
-    const route = pairing
-      .list(binding.botSlug)
-      .filter(
-        (item) =>
-          item.status === 'approved' &&
-          item.bindingId === binding.id &&
-          item.actorId === event.actor.id,
-      )
-      .map(
-        (item) =>
-          item.privateReply ??
-          (item.purpose !== 'conversation' || item.conversationKind === 'dm'
-            ? pairedRoute(item)
-            : undefined),
-      )
-      .find((item) => !!item);
+    const route = privateRoute(pairing, binding, event.actor.id);
     if (!provider.reply || !route) return false;
     const key = privateKey(event.actor.id);
     const first = pairing.notice(request.id, key);
     try {
-      const sent = await provider.reply({
-        accountRef: binding.accountRef,
-        fingerprint: binding.fingerprint,
+      const sent = (await controlReply({
+        database,
+        provider,
+        binding,
         route,
         text: NOTICE.privateRoles(request.reference, roles, unknown),
-        signal: AbortSignal.timeout(15000),
         standalone: true,
-        beforeSend: () => {
-          try {
-            const current = database.read((db) => readMessagingIdentity(db, binding.id));
-            return (
-              current.enabled &&
-              !current.revokedAt &&
-              current.fingerprint === binding.fingerprint &&
-              options.isBotActive(binding.botSlug)
-            );
-          } catch {
-            return false;
-          }
-        },
-      });
+        isBotActive: options.isBotActive,
+      }))!;
       if (first)
         pairing.notice(
           request.id,
@@ -529,29 +441,16 @@ export function createPairingText(options: {
     text: string,
     signal: AbortSignal,
   ) => {
-    const provider = options.provider(providerId);
-    if (!provider.reply) return;
     try {
-      await provider.reply({
-        accountRef: binding.accountRef,
-        fingerprint: binding.fingerprint,
+      await controlReply({
+        database,
+        provider: options.provider(providerId),
+        binding,
         route: event.reply,
         text,
-        signal: AbortSignal.any([signal, AbortSignal.timeout(15000)]),
-        ...(event.conversation.kind === 'dm' ? { standalone: true as const } : {}),
-        beforeSend: () => {
-          try {
-            const current = database.read((db) => readMessagingIdentity(db, binding.id));
-            return (
-              current.enabled &&
-              !current.revokedAt &&
-              current.fingerprint === binding.fingerprint &&
-              options.isBotActive(binding.botSlug)
-            );
-          } catch {
-            return false;
-          }
-        },
+        standalone: event.conversation.kind === 'dm',
+        signal,
+        isBotActive: options.isBotActive,
       });
     } catch {
       log('reply', 'unconfirmed');

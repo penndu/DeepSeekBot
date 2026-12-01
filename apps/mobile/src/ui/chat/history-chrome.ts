@@ -4,7 +4,7 @@ import { useSharedValue, withTiming } from 'react-native-reanimated';
 
 import { tabChrome } from '../design/tokens';
 import { useSystemReducedMotion } from '../primitives/use-system-reduced-motion';
-import { chromeScroll, chromeShown, useTabChrome, type ChromeScroll } from '../shell/tab-chrome';
+import { chromeScroll, chromeShown, type ChromeScroll } from '../shell/tab-chrome';
 import type { HistoryChrome } from './history-chrome-context';
 
 export function historyDistance(
@@ -59,22 +59,20 @@ export function useHistoryChrome({
   enabled: boolean;
   inverted: boolean;
 }): HistoryChrome {
-  const chrome = useTabChrome();
   const reduced = useSystemReducedMotion();
   const reader = useScreenReader();
   const hidden = useSharedValue(0);
   const state = useRef<ChromeScroll>(chromeShown);
   const [hiddenNow, setHiddenNow] = useState(false);
-  const active = enabled && chrome !== undefined && !reader;
+  const active = enabled && !reader;
   const move = useCallback(
     (next: boolean) => {
       const target = next ? 1 : 0;
       const value = reduced ? target : withTiming(target, { duration: tabChrome.hideDuration });
       hidden.value = value;
-      if (chrome) chrome.hidden.value = value;
       setHiddenNow(next);
     },
-    [chrome, hidden, reduced],
+    [hidden, reduced],
   );
   const show = useCallback(() => {
     const was = state.current.hidden;

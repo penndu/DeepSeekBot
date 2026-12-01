@@ -1,19 +1,25 @@
 import { ENGINE_IDS, engineAccountKey } from '@botharness/host-protocol/subscription-engine';
 import { z } from 'zod';
-import type { BridgeMethodsDeps, BridgeResult } from '../bridge/methods.js';
+import type { BridgeResult } from '../kernel/method-utils.js';
+import type { PersonaBotRegistry } from '../bots/registry.js';
+import type { TeamService } from '../team/service.js';
 import { OWNER_HUMAN_CONTEXT, type HumanContext } from '../humans/context.js';
-import { invalidInput, modelFailure } from '../models/provider-bridge.js';
-import { ownsBot } from '../team/bot-access.js';
-import { TeamError } from '../team/error.js';
+import { invalidInput } from '../models/provider-bridge.js';
+import { ownsBot } from '../team-policy/bot-access.js';
+import { TeamError } from '../team-policy/error.js';
 import { engineAccountFilter, requireBotEngineAccount } from '../team/models.js';
 import { requireEngineAccountGrant } from '../team/roles.js';
 import type { EngineHost } from './engine-host.js';
+import { modelFailure } from './model-failure.js';
 import { EngineRefusal } from './engine-session.js';
 
 export type EngineSelectionOperations = Pick<
   EngineHost,
   'target' | 'status' | 'models' | 'use' | 'validateChoice'
-> & { store: Pick<EngineHost['store'], 'selections'> };
+> &
+  Partial<Pick<EngineHost, 'assertMemberEngineAllowed'>> & {
+    store: Pick<EngineHost['store'], 'selections'>;
+  };
 
 const nonempty = z.string().min(1);
 const selectionRequest = z.discriminatedUnion('action', [
@@ -44,6 +50,14 @@ export interface EngineSelectionBridgeMethods {
   engineSelection(payload: unknown): Promise<BridgeResult<EngineSelectionView>>;
 }
 
+export interface EngineSelectionBridgeDeps {
+  team?: TeamService;
+  registry: Pick<PersonaBotRegistry, 'get'>;
+  engineSelection?: EngineSelectionOperations;
+  localSubscriptionEngines?: boolean;
+  releaseEngineQuotaHold?(slug: string): void;
+}
+
 export function createEngineSelectionBridge(
   human: HumanContext,
   {
@@ -52,10 +66,7 @@ export function createEngineSelectionBridge(
     engineSelection: host,
     localSubscriptionEngines,
     releaseEngineQuotaHold,
-  }: Pick<
-    BridgeMethodsDeps,
-    'team' | 'engineSelection' | 'localSubscriptionEngines' | 'releaseEngineQuotaHold'
-  > & { registry: Pick<BridgeMethodsDeps['registry'], 'get'> },
+  }: EngineSelectionBridgeDeps,
 ): EngineSelectionBridgeMethods {
   const isOwner = () => team?.isOwner(human) ?? human.humanId === OWNER_HUMAN_CONTEXT.humanId;
   const requireGrant = (id: string) => {
@@ -137,6 +148,7 @@ export function createEngineSelectionBridge(
           const id = engineAccountKey(engine, accountId);
           const authorize = () => {
             team?.roles.require(human, 'models.use');
+            host.assertMemberEngineAllowed?.(bot);
             requireGrant(id);
             requireBotEngineAccount(team, matchingBot(bot), id);
           };

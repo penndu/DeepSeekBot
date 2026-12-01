@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { attachOperationalModule, mountOperationalDatabase } from '../src/database/owner.js';
 import { BOT_HARNESS_SCHEMA_PLAN } from '../src/database/schema-plan.js';
 import { humanContext, OWNER_HUMAN_CONTEXT as owner } from '../src/humans/context.js';
-import { ALL_PERMISSIONS } from '../src/team/permissions.js';
+import { ALL_PERMISSIONS } from '../src/team-policy/permissions.js';
 import { TeamRoles } from '../src/team/roles.js';
 import { createTempRoot, trackTestOwner } from './helpers.js';
 
@@ -93,7 +93,8 @@ describe('Team mode Host Permission ceiling', () => {
           } else if (
             !memberHoldsIt ||
             requested === 'privateContent.view' ||
-            requested === 'modelSources.manage'
+            requested === 'modelSources.manage' ||
+            requested === 'bots.manageGrants'
           ) {
             expect(create).toThrow(expect.objectContaining({ code: 'permission-not-grantable' }));
           } else {

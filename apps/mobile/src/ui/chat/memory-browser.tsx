@@ -1,7 +1,8 @@
 import { ReadFailure } from '../primitives/read-failure';
 import { useCallback, useRef, useState } from 'react';
-import { FlatList, Pressable, View, useWindowDimensions } from 'react-native';
+import { FlatList, View, useWindowDimensions } from 'react-native';
 
+import { Pressable } from '../primitives/press';
 import {
   memoryEntries,
   type MemoryEntry,
@@ -232,7 +233,7 @@ export function MemoryAbout({ role }: { role: PinnedRole }) {
         paddingVertical: space.x1,
       }}
     >
-      <Text tone="muted" style={{ fontStyle: 'italic' }}>
+      <Text variant="support" tone="muted" style={{ fontStyle: 'italic' }}>
         <Text strong tone="fg" style={{ fontStyle: 'italic' }}>
           {t.memoryAboutTitle}
         </Text>{' '}
@@ -288,7 +289,7 @@ export function MemoryFolderView({
       renderItem={({ item }) => <MemoryGridRow entries={item} columns={columns} onOpen={onOpen} />}
       ListEmptyComponent={
         state.status === 'ready' ? (
-          <Text tone="muted" style={{ padding: space.x5 }}>
+          <Text variant="support" tone="muted" style={{ padding: space.x5 }}>
             {t.memoryEmptyFolder}
           </Text>
         ) : (

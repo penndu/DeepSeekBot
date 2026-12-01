@@ -4,7 +4,7 @@ import {
   type TobCliBroker,
   type TobCliBrokerOptions,
   type TobCliProposal,
-} from '../src/tob/cli-broker.js';
+} from '../src/features/tob/cli-broker.js';
 import { TobError } from '../src/tob/service.js';
 
 const brokers: TobCliBroker[] = [];
@@ -295,6 +295,17 @@ describe('Tob scoped CLI broker', () => {
       },
     });
   });
+  it('requires management authority for capabilities even on a live scoped CLI transport', async () => {
+    const f = await fixture({
+      authorizeCommand: () => {
+        throw new TobError('tob-authority-required');
+      },
+    });
+    expect(await f.invoke('capabilities')).toMatchObject({
+      error: { code: 'tob-authority-required' },
+    });
+  });
+
   it('keeps a refusing transport for ineligible Shell calls without granting management authority', async () => {
     const authorize = vi.fn(() => {
       throw new TobError('human-dm-required');

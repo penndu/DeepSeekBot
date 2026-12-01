@@ -1,4 +1,4 @@
-import { asyncGitSteps, type GitSteps } from './git-steps.js';
+import { asyncGitSteps, MemoryGitTimeoutError, type GitSteps } from './git-steps.js';
 import type { PersonaBotRegistry } from '../bots/registry.js';
 import type { OperationalDatabaseModulePort } from '../database/owner.js';
 import type { SessionOwnership } from '../sessions/ownership.js';
@@ -48,8 +48,9 @@ export function createMemoryAcceptance(options: {
   const now = options.now ?? (() => new Date());
   const warn = options.warn;
   const operations = new Set<string>();
+  const isObserving = (botSlug: string): boolean => operations.has(botSlug);
   const assertIdle = (botSlug: string): void => {
-    if (operations.has(botSlug))
+    if (isObserving(botSlug))
       throw new MemoryAcceptError('memory-conflict', 'Memory observation is in progress');
   };
   const runAsync = async <T>(botSlug: string, steps: GitSteps<T>): Promise<T> => {
@@ -57,6 +58,13 @@ export function createMemoryAcceptance(options: {
     operations.add(botSlug);
     try {
       return await asyncGitSteps(steps);
+    } catch (error) {
+      if (error instanceof MemoryGitTimeoutError) {
+        warn?.(
+          `memory-git-timeout phase=execute bot=${botSlug} command=git duration_ms=${error.elapsedMs} timeout_ms=${error.timeoutMs}`,
+        );
+      }
+      throw error;
     } finally {
       operations.delete(botSlug);
     }
@@ -101,7 +109,7 @@ export function createMemoryAcceptance(options: {
     accept,
     bootstrapSteps,
     methods: ledger,
-  } = createAcceptedLedger({ database, now, assertIdle, readRepository, registry });
+  } = createAcceptedLedger({ database, now, assertIdle, isObserving, readRepository, registry });
   const {
     requireOwned,
     pendingCommits,

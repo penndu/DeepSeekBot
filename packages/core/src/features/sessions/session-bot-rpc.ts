@@ -1,6 +1,5 @@
-import type { BridgeRpcReceiver } from '../../bridge/rpc-types.js';
-import { unwrapAsync } from '../../bridge/rpc-result.js';
-import type { SessionBotCreated } from './session-bot-methods.js';
+import { unwrapAsync } from '../../kernel/rpc-result.js';
+import type { SessionBotCreated, createSessionBotMethods } from './session-bot-methods.js';
 import type { ExternalSessionSummary } from './external-sessions.js';
 
 export const sessionBotRpc = {
@@ -32,4 +31,4 @@ export const sessionBotRpc = {
       }),
     );
   },
-} satisfies ThisType<BridgeRpcReceiver>;
+} satisfies ThisType<{ readonly methods: ReturnType<typeof createSessionBotMethods> }>;

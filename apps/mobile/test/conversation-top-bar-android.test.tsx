@@ -6,12 +6,12 @@ import { describe, expect, it, vi } from 'vitest';
 await vi.hoisted(async () => {
   const { createRequire, Module } = await import('node:module');
   const { readdirSync } = await import('node:fs');
-  const { dirname } = await import('node:path');
+  const { dirname, join } = await import('node:path');
   const requireAsset = createRequire(import.meta.url);
   for (const folder of ['header/close.xml', 'row-icons/copy.xml']) {
     const directory = dirname(requireAsset.resolve(`../assets/${folder}`));
     for (const name of readdirSync(directory)) {
-      const path = `${directory}/${name}`;
+      const path = requireAsset.resolve(join(directory, name));
       const asset = new Module(path);
       asset.exports = name;
       requireAsset.cache[path] = asset;
@@ -42,12 +42,31 @@ vi.mock('../src/ui/chat/group-mark', () => ({ GroupMark: () => null }));
 vi.mock('../src/ui/chat/header-bot-stack', () => ({ HeaderBotStack: () => null }));
 vi.mock('../src/ui/chat/chat-header-surface.android', () => ({ ChatHeaderSurface: () => null }));
 vi.mock('../src/ui/primitives/material-menu.android', () => ({
+  MaterialMenu: ({ trigger, children }: { trigger: ReactNode; children?: ReactNode }) =>
+    createElement(
+      'div',
+      { 'data-node': 'Menu' },
+      createElement('div', { 'data-node': 'Trigger' }, trigger),
+      createElement('div', { 'data-node': 'Items' }, children),
+    ),
   MaterialMenuGroup: ({ header }: { header?: string }) =>
     createElement('div', { 'data-node': 'MaterialMenuGroup', 'data-header': header }),
 }));
 vi.mock('../src/ui/primitives/menu-icon', () => ({ MenuIcon: () => null }));
-vi.mock('../src/ui/design/island-compose.android', () => ({
-  composeIsland: () => ({ surface: {}, modifiers: [] }),
+vi.mock('../src/ui/primitives/material-icon-button.android', () => ({
+  MaterialIconButton: ({ style, id, size }: { style: string; id: string; size: number }) =>
+    createElement('div', {
+      'data-node': 'IconButton',
+      'data-tone': style,
+      'data-test-id': id,
+      'data-size': size + '×' + size,
+    }),
+}));
+vi.mock('../src/ui/design/tonal-pill.android', () => ({
+  tonalPill: (_theme: unknown, _height: number, tone = 'field') => ({
+    surface: { tone },
+    modifiers: [],
+  }),
 }));
 vi.mock('@expo/ui/jetpack-compose', () => {
   const node =
@@ -57,27 +76,27 @@ vi.mock('@expo/ui/jetpack-compose', () => {
       modifiers,
       style,
       maxLines,
+      tone,
     }: {
       children?: ReactNode;
       modifiers?: { name: string; args: unknown[] }[];
       style?: { fontSize?: number };
       maxLines?: number;
+      tone?: string;
     }) =>
       createElement(
         'div',
         {
           'data-node': name,
+          'data-tone': tone,
           'data-max-lines': maxLines,
           'data-font-size': style?.fontSize,
           'data-height': modifiers?.find((modifier) => modifier.name === 'height')?.args[0],
+          'data-size': modifiers?.find((modifier) => modifier.name === 'size')?.args.join('×'),
           'data-test-id': modifiers?.find((modifier) => modifier.name === 'testID')?.args[0],
         },
         children,
       );
-  const DropdownMenu = Object.assign(node('DropdownMenu'), {
-    Trigger: node('Trigger'),
-    Items: node('Items'),
-  });
   const transition = { fadeIn: () => ({}), fadeOut: () => ({}) };
   return {
     AnimatedVisibility: ({ visible, children }: { visible: boolean; children?: ReactNode }) =>
@@ -85,9 +104,8 @@ vi.mock('@expo/ui/jetpack-compose', () => {
     Box: node('Box'),
     EnterTransition: transition,
     ExitTransition: transition,
-    CircularProgressIndicator: () => null,
+    LoadingIndicator: () => null,
     Column: node('Column'),
-    DropdownMenu,
     Host: node('Host'),
     Icon: () => null,
     IconButton: node('IconButton'),
@@ -181,6 +199,53 @@ describe('Android Conversation screen top app bar leading action', () => {
 });
 
 describe('Android Session header', () => {
+  it.each([1, 2])('uses the same round action sizes as a Channel at font scale %s', (scale) => {
+    device.fontScale = scale;
+    const channel = document.createElement('div');
+    channel.innerHTML = renderToStaticMarkup(
+      <ConversationTopBar
+        title={TITLE}
+        subtitle="3 members"
+        onBack={() => {}}
+        onProfile={() => {}}
+      />,
+    );
+    const session = document.createElement('div');
+    session.innerHTML = renderToStaticMarkup(
+      <ConversationTopBar
+        variant="session"
+        title={TITLE}
+        leading="drawer"
+        place={{
+          hostIcon: { kind: 'symbol', id: 'laptop' },
+          hostName: 'Studio Mac',
+          folder: 'worktree',
+        }}
+        onBack={() => {}}
+        onCompose={() => {}}
+      />,
+    );
+    const actionSizes = (bar: HTMLElement) =>
+      Array.from(
+        bar.querySelectorAll<HTMLElement>('[data-node="IconButton"]'),
+        (button) => button.dataset.size,
+      );
+    expect(actionSizes(session)).toEqual(actionSizes(channel));
+    expect(actionSizes(session)).toEqual([`${TOUCH}×${TOUCH}`, `${TOUCH}×${TOUCH}`]);
+    expect(session.querySelector('[data-test-id="session-header-place"]')?.textContent).toBe(
+      'worktree',
+    );
+    if (scale === 1) {
+      for (const bar of [channel, session]) {
+        expect(
+          bar
+            .querySelector('[data-test-id="chat-identity"] [data-height]')
+            ?.getAttribute('data-height'),
+        ).toBe(String(TOUCH));
+      }
+    }
+  });
+
   it('opens the Session menu from the name capsule, with the full name on top and no ⋯ button', () => {
     device.fontScale = 1;
     const view = document.createElement('div');
@@ -200,7 +265,7 @@ describe('Android Session header', () => {
         }}
       />,
     );
-    const menus = view.querySelectorAll('[data-node="DropdownMenu"]');
+    const menus = view.querySelectorAll('[data-node="Menu"]');
     expect(menus).toHaveLength(1);
     expect(
       menus[0]!.querySelector('[data-node="Trigger"] [data-test-id="chat-identity"]'),
@@ -245,5 +310,24 @@ describe('Android Session header', () => {
     expect(view.querySelector('[data-node="MaterialMenuGroup"]')?.getAttribute('data-header')).toBe(
       `${TITLE}\nStudio Mac\n/\u200bsrv/\u200bworktrees/\u200bapp-\u200b5187`,
     );
+  });
+});
+
+describe('Android chat header tones', () => {
+  it('puts the identity on the selected tone and every control on the field tone', () => {
+    device.fontScale = 1;
+    const view = document.createElement('div');
+    view.innerHTML = renderToStaticMarkup(
+      <ConversationTopBar title={TITLE} onBack={() => {}} onCall={() => {}} onProfile={() => {}} />,
+    );
+    const tones = [
+      ...view.querySelectorAll<HTMLElement>('[data-node="Surface"], [data-node="IconButton"]'),
+    ].map((node) => [node.dataset.testId, node.dataset.tone]);
+    expect(tones).toEqual([
+      ['chat-back', 'field'],
+      ['chat-identity', 'selected'],
+      ['chat-call-button', 'field'],
+      ['chat-profile-button', 'field'],
+    ]);
   });
 });

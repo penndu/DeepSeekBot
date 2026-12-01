@@ -53,9 +53,12 @@ export function RemoteNotificationSettings({
         </Note>
       )}
       <SettingsSection>
-        <Note>{t('remoteHosts.notifications.hint')}</Note>
         <SettingsRow
           title={t('remoteHosts.notifications.enable')}
+          info={{
+            label: t('remoteHosts.notifications.enable'),
+            text: t('remoteHosts.notifications.hint'),
+          }}
           control={
             <Switch
               label={t('remoteHosts.notifications.enable')}

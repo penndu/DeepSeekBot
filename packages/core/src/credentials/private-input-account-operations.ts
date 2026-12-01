@@ -17,7 +17,7 @@ import { PrivateInputFailure } from './diagnostics.js';
 import { PrivateInputRefusal, type PrivateInputOrigin } from './im-origin.js';
 import type { Pending, PrivateReplyScope, PrivateUse, Terminal } from './private-input-types.js';
 import type { PrivateInputs } from './private-inputs.js';
-import { PRIVATE_REFERENCE } from './references.js';
+import { PRIVATE_REFERENCE } from '../kernel/private-references.js';
 
 const grantFields = {
   botSlug: z.string(),

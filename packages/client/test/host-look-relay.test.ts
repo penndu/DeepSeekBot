@@ -1,6 +1,6 @@
 import { afterEach, expect, it, vi } from 'vitest';
 import { createHostLooks } from '@botharness/host-client/host-look';
-import { createAppearanceControl } from '../../core/src/appearance/control.js';
+import { createTestAppearanceControl } from '../../core/test/fixtures/appearance-control.js';
 import { Appearance } from '../src/client/appearance.js';
 import { mountAppearanceControl } from '../src/client/appearance-control.js';
 
@@ -18,7 +18,7 @@ it.each(['on-time', 'deadline', 'walltime', 'unmount', 'removed'] as const)(
   'checks %s after hydration at the existing relay boundary',
   async (reason) => {
     vi.useFakeTimers();
-    const host = createAppearanceControl();
+    const host = createTestAppearanceControl();
     let hydrate!: (value: unknown) => void;
     const stored = { name: 'Stored', icon: { kind: 'symbol', id: 'server' }, color: 'teal' };
     const write = vi.fn();
@@ -57,7 +57,7 @@ it.each(['on-time', 'deadline', 'walltime', 'unmount', 'removed'] as const)(
           }),
         }),
       );
-      await vi.advanceTimersByTimeAsync(0);
+      await vi.advanceTimersByTimeAsync(2200);
       expect(write).not.toHaveBeenCalled();
       if (reason === 'deadline') await vi.advanceTimersByTimeAsync(8000);
       if (reason === 'walltime') vi.setSystemTime(Date.now() + 8001);
@@ -102,20 +102,20 @@ it.each([100, 20000])(
   async (duration) => {
     vi.useFakeTimers();
     vi.setSystemTime(1000);
-    const host = createAppearanceControl();
+    const host = createTestAppearanceControl();
     const post = (body: unknown) =>
       host.fetch(new Request('http://localhost', { method: 'POST', body: JSON.stringify(body) }));
     try {
-      const registration = await (await post({ action: 'register', platform: 'web' })).json();
-      const poll = post({ action: 'poll', ...registration });
-      await vi.advanceTimersByTimeAsync(0);
+      const registration = await (
+        await post({ action: 'register', hold: false, platform: 'web' })
+      ).json();
       const pending = post({
         action: 'request',
         clientId: registration.clientId,
         expiresAt: 1000 + duration,
         hostLook: { hostId: 'b' },
       });
-      const { command } = await (await poll).json();
+      const { command } = await (await post({ action: 'poll', ...registration })).json();
       expect(command.expiresAt).toBe(1000 + Math.min(duration, 8000));
       await vi.advanceTimersByTimeAsync(Math.min(duration, 8000));
       expect(await (await pending).json()).toMatchObject({
@@ -128,11 +128,13 @@ it.each([100, 20000])(
 );
 
 it('refuses a late Host look command before delivering it to the Client', async () => {
-  const host = createAppearanceControl(() => 1000);
+  const host = createTestAppearanceControl(() => 1000);
   const post = (body: unknown) =>
     host.fetch(new Request('http://localhost', { method: 'POST', body: JSON.stringify(body) }));
   try {
-    const registration = await (await post({ action: 'register', platform: 'web' })).json();
+    const registration = await (
+      await post({ action: 'register', hold: false, platform: 'web' })
+    ).json();
     const response = await post({
       action: 'request',
       clientId: registration.clientId,

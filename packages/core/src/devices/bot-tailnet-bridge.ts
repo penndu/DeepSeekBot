@@ -11,15 +11,14 @@ import { z } from 'zod';
 import { hostId, pageSchema, messageSchema } from './bot-network-wire.js';
 import { createBotTailnet, type BotTailnet, type TailnetMember } from './bot-tailnet.js';
 import type { TailnetChange } from './bot-tailnet-watch.js';
-import type { NetworkBotContact } from '../runtime/bot-contact-discovery.js';
 import {
   botNetworkScopes,
   type BotNetworkMembership,
   type TailnetBotMembership,
 } from '../channels/channel.js';
-import type { BotNetworkPort, NetworkBotMessage } from '../runtime/bot-network.js';
-import { BotNetworkDeliveryError as DeliveryError } from '../runtime/bot-network.js';
-import { requestListener } from '../http/request-listener.js';
+import type { BotNetworkPort, NetworkBotContact, NetworkBotMessage } from './bot-network-port.js';
+import { BotNetworkDeliveryError as DeliveryError } from '../kernel/bot-network-error.js';
+import { requestListener } from '../kernel/request-listener.js';
 
 const ROOT = '/botharness-bots/v1';
 const PORTS = [43191, 43192, 43193, 43194, 43195, 43196, 43197, 43198];
@@ -572,11 +571,10 @@ export function createTailnetBotBridge(options: {
 
   async function discoverNow(signal: AbortSignal) {
     const started = Date.now();
-    lastSnapshot = undefined;
+    let current: Awaited<ReturnType<BotTailnet['snapshot']>> | undefined;
     try {
-      const current = await tailnet.snapshot();
+      current = await tailnet.snapshot();
       if (signal.aborted || closed) return;
-      lastSnapshot = current;
       for (const host of new Set(memberships().map((item) => item.hostId))) {
         const state = membershipIn(host, current);
         if (observedWithdrawn.has(host)) {
@@ -612,6 +610,7 @@ export function createTailnetBotBridge(options: {
         }),
       );
       if (signal.aborted || closed) return;
+      lastSnapshot = current;
       routes.clear();
       for (const [id, route] of found) {
         if (!collisions.has(id) && !observedWithdrawn.has(id)) routes.set(id, route);
@@ -619,6 +618,7 @@ export function createTailnetBotBridge(options: {
       options.record?.({ phase: 'discovery', durationMs: Date.now() - started });
     } catch {
       if (signal.aborted || closed) return;
+      lastSnapshot = current;
       routes.clear();
       options.record?.({
         phase: 'discovery-refused',

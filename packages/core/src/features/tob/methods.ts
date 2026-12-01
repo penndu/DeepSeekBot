@@ -5,18 +5,23 @@ import {
   unavailable,
   unknownBot,
   type BridgeResult,
-} from '../../bridge/method-utils.js';
-import { TeamError } from '../../team/error.js';
+} from '../../kernel/method-utils.js';
+import { TeamError } from '../../team-policy/error.js';
+import { ownsBot } from '../../team-policy/bot-access.js';
 import { BotNetworkDeliveryError } from '../../runtime/bot-network.js';
-import { TobError, type TobHome } from '../../tob/service.js';
-import { tobCliRequestSchema, type TobCliStatus } from '../../tob/cli-request.js';
+import { TobError, type ManagementGrantChange, type TobHome } from '../../tob/service.js';
+import { isManagementCapability, type ManagementCapability } from '../../bots/management-grants.js';
+import { tobCliRequestSchema, type TobCliStatus } from '../../kernel/tob-cli-request.js';
 import { DirectBotToolError } from '../../runtime/bot-runtime.js';
 import { GenuiDiagramError } from '../../runtime/genui-diagram.js';
 import { GenuiPreviewError } from '../../runtime/genui-preview.js';
 import { ChannelCallReadError } from '../../channels/call-window.js';
 import type { DirectBotToolSpec } from '../../runtime/bot-runtime.js';
-import type { BridgeMethodsDeps } from '../../bridge/methods.js';
 import type { HumanContext } from '../../humans/context.js';
+import type { PersonaBotRegistry } from '../../bots/registry.js';
+import type { BotRuntime } from '../../runtime/bot-runtime-types.js';
+import type { TobService } from '../../tob/service.js';
+import type { HumanAttentionQuery } from '../../runtime/human-attention.js';
 
 const DIRECT_TOOL_TIMEOUT_MS = 10 * 60_000;
 
@@ -31,6 +36,13 @@ function directToolsUnavailable(): BridgeResult<never> {
 }
 
 export interface TobAdapterMethods {
+  managementGrants(payload: unknown): BridgeResult<{
+    tobSlug?: string;
+    holders: { botSlug: string; capabilities: ManagementCapability[] }[];
+    editable: boolean;
+    memberBot: boolean;
+  }>;
+  managementGrantSet(payload: unknown): BridgeResult<ManagementGrantChange>;
   tobHome(
     payload: unknown,
   ): Promise<
@@ -50,12 +62,68 @@ export interface TobAdapterMethods {
   >;
 }
 
+export interface TobBridgeDeps {
+  registry: PersonaBotRegistry;
+  runtime?: Pick<BotRuntime, 'directBotTools' | 'runDirectBotTool' | 'tobCli'>;
+  tob?: TobService;
+  humanAttention?: HumanAttentionQuery;
+}
+
 export function createTobAdapterMethods(
   human: HumanContext,
-  deps: BridgeMethodsDeps,
+  deps: TobBridgeDeps,
   isHostOwner: () => boolean,
 ): TobAdapterMethods {
   return {
+    managementGrants(payload) {
+      if (!deps.tob) return unavailable();
+      const tobSlug = deps.tob.slug();
+      const slug = asSlug(payload);
+      const authorized = deps.tob.canManageGrants(human);
+      const bot = slug === undefined ? undefined : deps.registry.get(slug);
+      return {
+        ok: true,
+        value: {
+          ...(tobSlug === undefined ? {} : { tobSlug }),
+          holders:
+            isHostOwner() || authorized ? deps.tob.managementGrantHolders(human.humanId) : [],
+          editable: authorized && (slug === undefined || ownsBot(human, bot)),
+          memberBot: !isHostOwner(),
+        },
+      };
+    },
+    managementGrantSet(payload) {
+      if (!deps.tob?.canManageGrants(human))
+        return {
+          ok: false,
+          error: {
+            code: 'permission-required',
+            message:
+              'Only the Owner, or a member the Owner authorized, can change management grants for their own Bots.',
+          },
+        };
+      const slug = asSlug(payload);
+      const { capability, enabled, confirm } = asObject(payload);
+      if (
+        !slug ||
+        !isManagementCapability(capability) ||
+        typeof enabled !== 'boolean' ||
+        (enabled && confirm !== true)
+      )
+        return invalidInput(
+          'A management grant change needs a Bot slug, manage-app or manage-bots, enabled true or false, and confirm true when turning it on.',
+        );
+      if (!deps.tob) return unavailable();
+      try {
+        return {
+          ok: true,
+          value: deps.tob.setManagementGrant(human, slug, capability, enabled),
+        };
+      } catch (error) {
+        if (!(error instanceof TobError)) throw error;
+        return { ok: false, error: { code: error.code, message: error.message } };
+      }
+    },
     async tobCli(payload) {
       if (!isHostOwner())
         return {

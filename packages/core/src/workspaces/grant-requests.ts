@@ -1,10 +1,9 @@
 import { type HumanContext } from '../humans/context.js';
-import { ownsBot } from '../team/bot-access.js';
+import { ownsBot } from '../team-policy/bot-access.js';
 import { OperationalDatabaseError } from '../database/owner.js';
 import type { PersonaBotRegistry } from '../bots/registry.js';
 import type { ChannelStore } from '../channels/store.js';
 import type { ChannelMessage } from '../channels/channel.js';
-import type { BotRuntime } from '../runtime/bot-runtime.js';
 import { WorkspaceGrantError, type WorkspaceGrantStore, type WorkspaceGrant } from './grants.js';
 
 export interface GrantRequestApproval {
@@ -24,7 +23,13 @@ export async function approveGrantRequest(
     registry: PersonaBotRegistry;
     channels: ChannelStore;
     grants: WorkspaceGrantStore;
-    runtime?: Pick<BotRuntime, 'admitDmMessage' | 'admitGroupMessage'>;
+    runtime?: {
+      admitDmMessage(
+        human: HumanContext,
+        input: { channelId: string; messageId: string; body: string },
+      ): unknown;
+      admitGroupMessage(channelId: string, messageId: string): void;
+    };
     toolApproval?: { cancelInvalid(): void };
   },
   input: GrantRequestApproval,
@@ -67,13 +72,22 @@ export async function approveGrantRequest(
     const workspace = deps.grants.availableWorkspaces().find((entry) => entry.id === workspaceId);
     if (workspace?.path !== grant.workspacePath || grant.orchestratorWrite !== true)
       fail('This request was already decided for different or no longer writable authority');
-    return { grant, message: resolution };
+    const overridesPrivateFolder = deps.grants.assertWorkspace?.(grant.workspacePath, human);
+    return {
+      grant: {
+        ...grant,
+        ...(overridesPrivateFolder && deps.grants.isConfinedBot?.(slug)
+          ? { overridesPrivateFolder: true }
+          : {}),
+      },
+      message: resolution,
+    };
   };
   validate();
   const previous = decided();
   if (previous) return previous;
   if (!deps.grants.prepareWrite) fail('Writable Workspace authorization is unavailable');
-  const prepared = await deps.grants.prepareWrite!(slug, workspaceId, validate);
+  const prepared = await deps.grants.prepareWrite!(slug, workspaceId, validate, human);
   validate();
   const winner = decided();
   if (winner) return winner;
@@ -107,5 +121,11 @@ export async function approveGrantRequest(
         body: result.message.body,
       });
   }
-  return { grant, message: result.message };
+  return {
+    grant: {
+      ...grant,
+      ...(prepared.grant.overridesPrivateFolder ? { overridesPrivateFolder: true } : {}),
+    },
+    message: result.message,
+  };
 }

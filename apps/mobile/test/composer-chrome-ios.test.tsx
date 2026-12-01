@@ -5,7 +5,7 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 
 const native = vi.hoisted(() => ({ glass: true, effects: [] as unknown[] }));
 vi.mock('react-native', async () => import('./react-native-shim'));
-vi.mock('../src/ui/primitives/drawer-material', () => ({ useLiquidGlass: () => native.glass }));
+vi.mock('../src/ui/surface/liquid-glass', () => ({ useLiquidGlass: () => native.glass }));
 vi.mock('@expo/ui/swift-ui/modifiers', () => ({
   foregroundStyle: () => ({}),
   disabled: (disabled: boolean) => ({ disabled }),

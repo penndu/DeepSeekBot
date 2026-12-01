@@ -1,5 +1,6 @@
 import { Form, Host, RNHostView, Section, VStack } from '@expo/ui/swift-ui';
 import {
+  environment,
   listRowBackground,
   listRowInsets,
   scrollContentBackground,
@@ -13,8 +14,9 @@ import { useFloatingTabInset } from '../shell/floating-tab-inset';
 import { SettingsFormContext, useSettingsFormPlace } from './settings-form-context';
 import { SystemSheet } from './system-sheet';
 import type { SettingsFormProps } from './settings-form';
+import { systemGlass } from '../surface/system-surface';
 
-export function SettingsForm({ header, testID, children }: SettingsFormProps) {
+export function SettingsForm({ header, testID, reordering, children }: SettingsFormProps) {
   const theme = useDesignTheme();
   const tabInset = useFloatingTabInset();
   const fill = useContext(SystemSheet) ? undefined : theme.overlay.fill;
@@ -22,11 +24,15 @@ export function SettingsForm({ header, testID, children }: SettingsFormProps) {
     <Host style={{ flex: 1, backgroundColor: fill }} colorScheme={theme.scheme}>
       <Form
         {...(testID === undefined ? {} : { testID })}
-        modifiers={[scrollContentBackground('hidden'), tint(theme.color.accent)]}
+        modifiers={[
+          scrollContentBackground('hidden'),
+          tint(theme.color.accent),
+          ...(reordering === true ? [environment('editMode', 'active')] : []),
+        ]}
       >
         <SettingsFormContext.Provider value="form">
           {children}
-          {tabInset > 0 ? (
+          {tabInset > 0 && systemGlass() ? (
             <SettingsFormItem>
               <View style={{ height: tabInset }} />
             </SettingsFormItem>
@@ -44,19 +50,25 @@ export function SettingsForm({ header, testID, children }: SettingsFormProps) {
   );
 }
 
-export function SettingsFormItem({ children }: { children: ReactElement }) {
+export function SettingsFormItem({
+  children,
+  row = false,
+}: {
+  children: ReactElement;
+  row?: boolean;
+}) {
   const place = useSettingsFormPlace();
   if (place === false) return children;
-  const row = <HostedRow>{children}</HostedRow>;
-  return place === 'section' ? row : <Section>{row}</Section>;
+  const hosted = <HostedRow row={row}>{children}</HostedRow>;
+  return place === 'section' ? hosted : <Section>{hosted}</Section>;
 }
 
-function HostedRow({ children }: { children: ReactElement }) {
+function HostedRow({ children, row }: { children: ReactElement; row: boolean }) {
   return (
     <VStack
       modifiers={[
         listRowInsets({ top: 0, leading: 0, bottom: 0, trailing: 0 }),
-        listRowBackground('clear'),
+        ...(row ? [] : [listRowBackground('clear')]),
       ]}
     >
       <RNHostView matchContents={{ vertical: true }}>

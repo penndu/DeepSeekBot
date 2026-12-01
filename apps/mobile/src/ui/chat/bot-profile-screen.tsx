@@ -71,9 +71,13 @@ export function BotProfileScreen({
         }}
       >
         {sourceChanged ? (
-          <Text tone="muted">{t.sourceChanged}</Text>
+          <Text variant="support" tone="muted">
+            {t.sourceChanged}
+          </Text>
         ) : roster === undefined ? null : (
-          <Text tone="muted">{t.noBot}</Text>
+          <Text variant="support" tone="muted">
+            {t.noBot}
+          </Text>
         )}
       </View>
     );
@@ -163,6 +167,11 @@ export function BotProfileScreen({
             onAccess: () =>
               router.push({
                 pathname: '/bot/[slug]/access',
+                params: { slug: bot.slug, hostId: saved?.hostId },
+              }),
+            onExternal: () =>
+              router.push({
+                pathname: '/bot/[slug]/external',
                 params: { slug: bot.slug, hostId: saved?.hostId },
               }),
           }}

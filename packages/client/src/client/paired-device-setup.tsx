@@ -108,7 +108,9 @@ export function renderPairedDeviceSetup({
         ? t('connections.method.domain')
         : namedMethod === 'ingress'
           ? t('connections.method.proxy')
-          : t('privateTunnel.title'),
+          : namedMethod === 'direct'
+            ? t('privateTunnel.directTitle')
+            : t('privateTunnel.title'),
     privateRelay: t('connections.method.relay'),
     lan: t('connections.lan'),
     tailscale: t('devices.tailscale.title'),
@@ -291,6 +293,16 @@ export function renderPairedDeviceSetup({
                     variant={lanReady ? 'outline' : 'primary'}
                     size="sm"
                     disabled={!freshSnapshot || busy !== undefined}
+                    title={
+                      snapshot?.lan?.state === 'listening'
+                        ? t('connections.lanStopHint')
+                        : undefined
+                    }
+                    aria-description={
+                      snapshot?.lan?.state === 'listening'
+                        ? t('connections.lanStopHint')
+                        : undefined
+                    }
                     onClick={() =>
                       void setLan(snapshot?.lan?.state === 'listening' ? 'disable' : 'enable', true)
                     }
@@ -382,6 +394,8 @@ export function renderPairedDeviceSetup({
               <Button
                 variant="outline"
                 disabled={!freshSnapshot || busy !== undefined}
+                title={t('connections.tailscaleStopWarning')}
+                aria-description={t('connections.tailscaleStopWarning')}
                 onClick={() =>
                   void publish('disable').then((failure) => setError(failure !== undefined))
                 }

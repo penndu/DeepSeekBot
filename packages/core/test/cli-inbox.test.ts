@@ -1,88 +1,13 @@
-import { createServer, type IncomingMessage, type ServerResponse } from 'node:http';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { runBotCreateCli } from '../src/bots/bot-create-cli.js';
-import { brokerCliEffects, cliEffects } from '../src/bots/cli-effects.js';
+import { brokerCliEffects, cliEffects } from '../src/kernel/cli-effects.js';
 import { decideToolApproval } from '../src/workspaces/tool-effects.js';
-import { classifyTobHostCli } from '../src/tob/cli-host-commands.js';
-import { requestListener } from './async-listener.js';
+import { classifyTobHostCli } from '../src/features/tob/cli-host-commands.js';
+import { closeServers, host, invoke } from './cli-inbox-fixture.js';
 
-const servers: ReturnType<typeof createServer>[] = [];
 afterEach(async () => {
   vi.restoreAllMocks();
-  await Promise.all(
-    servers.splice(0).map(
-      (server) =>
-        new Promise<void>((resolve) => {
-          server.closeAllConnections();
-          server.close(() => resolve());
-        }),
-    ),
-  );
+  await closeServers();
 });
-
-async function host(
-  handler: (method: string, args: Record<string, unknown>) => unknown,
-  stallBody = false,
-) {
-  const calls: Array<{ method: string; args: Record<string, unknown> }> = [];
-  let logins = 0;
-  const server = createServer(
-    requestListener(async (req: IncomingMessage, res: ServerResponse) => {
-      if (req.method === 'GET') {
-        logins += 1;
-        if (
-          new URL(req.url!, 'http://localhost').searchParams.get('token') !== 'private-test-token'
-        ) {
-          res.writeHead(403).end();
-          return;
-        }
-        if (logins % 2 === 0) res.setHeader('set-cookie', 'authority=signed; HttpOnly');
-        res.writeHead(302, { location: '/' }).end();
-        return;
-      }
-      expect(req.headers.cookie).toBe('authority=signed');
-      const chunks: Buffer[] = [];
-      for await (const chunk of req) chunks.push(chunk);
-      const body = JSON.parse(Buffer.concat(chunks).toString());
-      expect(body.type).toBe('client-request');
-      expect(req.url).toBe(`/api/${body.method}`);
-      const method = body.method.replace('botharness/', '');
-      calls.push({ method, args: body.payload.args });
-      res.setHeader('content-type', 'application/json');
-      if (stallBody) {
-        res.write('{');
-        return;
-      }
-      res.end(
-        JSON.stringify({
-          type: 'server-response',
-          rpcId: body.rpcId,
-          result: handler(method, body.payload.args),
-        }),
-      );
-    }),
-  );
-  servers.push(server);
-  await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
-  const address = server.address();
-  if (!address || typeof address === 'string') throw new Error('missing address');
-  return { url: `http://127.0.0.1:${address.port}`, calls };
-}
-
-async function invoke(argv: string[], url?: string, stdin = '', token = 'private-test-token') {
-  const stdout: string[] = [];
-  const stderr: string[] = [];
-  const code = await runBotCreateCli(argv, {
-    env: { DEEPSEEKBOT_HOST: url, DEEPSEEKBOT_HOST_TOKEN: token },
-    stdout: (text) => stdout.push(text),
-    stderr: (text) => stderr.push(text),
-    readStdin: async () => stdin,
-  });
-  expect(stdout).toHaveLength(1);
-  const out = stdout.join('');
-  expect(out + stderr.join('')).not.toContain('private-test-token');
-  return { code, text: out, json: JSON.parse(out) };
-}
 
 const echo = (method: string, args: Record<string, unknown>) => ({
   ok: true,
@@ -795,15 +720,41 @@ describe('Human Inbox, assignment, Session and approval-rule commands', () => {
     ]);
   });
 
+  it('adds Shell prefix rules through the existing approval decision RPC', async () => {
+    const live = await host((method, args) => {
+      if (method === 'toolApprovalDecide') return { ok: true, value: { accepted: true } };
+      return echo(method, args);
+    });
+    const argv = ['approval-rule-add', 'dm-ada', '--message-id', 'card'];
+    expect((await invoke(argv, live.url)).json.error.code).toBe('usage');
+    const result = await invoke(
+      [...argv, '--prefix', 'git status *', '--prefix', 'git log *'],
+      live.url,
+    );
+    expect(result.json).toEqual({ accepted: true });
+    expect(live.calls).toEqual([
+      {
+        method: 'toolApprovalDecide',
+        args: {
+          channelId: 'dm-ada',
+          messageId: 'card',
+          outcome: 'allowed-always-prefix',
+          rule: { kind: 'prefix', patterns: ['git status *', 'git log *'] },
+        },
+      },
+    ]);
+    expect(cliEffects(argv)).toMatchObject({ authority: 'management' });
+  });
+
   it('lists and revokes always-allow rules, and revokes grants online, only with --confirm', async () => {
     const rule = {
       id: 'r1',
       botSlug: 'ada',
       role: 'orchestrator',
       scopeKey: 'host',
-      kind: 'exact',
+      kind: 'prefix',
       toolName: 'bash',
-      input: 'pwd',
+      input: 'git status *',
       createdAt: '2026-11-20T00:00:00Z',
       autoApprovedCount: 0,
     };
@@ -894,7 +845,7 @@ describe('Human Inbox, assignment, Session and approval-rule commands', () => {
 });
 
 it('CLI requests Host notification discovery and refuses unsupported Hosts', async () => {
-  const { runInboxCommand } = await import('../src/bots/cli-inbox.js');
+  const { runInboxCommand } = await import('../src/cli/cli-inbox.js');
   const rpc = vi.fn(async () => ({ notificationVersion: 1, items: [], nextCursor: 'next' }));
   const connect = async () => ({
     rpc: rpc as <T>(method: string, args: Record<string, unknown>) => Promise<T>,
@@ -958,6 +909,8 @@ describe('legacy Inbox CLI effect compatibility', () => {
         standingRule: 'none',
         reviewer: false,
         rememberable: true,
+        connector: false,
+        delegated: false,
       }).path,
     ).toBe('full-access');
   });

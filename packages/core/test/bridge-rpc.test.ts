@@ -4,13 +4,29 @@ import { registryDatabase } from './registry-fixture.js';
 import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { Context } from '@deepseek-ai/cordis';
 import { remoteMethods } from '@deepseek-ai/dsh-typert-protocol';
+import { defineTool } from '@deepseek-ai/dsh-tools';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { BRIDGE_NAMESPACE, BRIDGE_SERVICE_KEY } from '../src/bridge/rpc.js';
+import {
+  BRIDGE_NAMESPACE,
+  BRIDGE_SERVICE_KEY,
+  BotharnessBridgeService,
+} from '../src/bridge/rpc.js';
 import { attachOperationalModule, mountOperationalDatabase } from '../src/database/owner.js';
 import { BOT_HARNESS_SCHEMA_PLAN } from '../src/database/schema-plan.js';
-import { createBotSourcePolicyStore } from '../src/runtime/source-policy.js';
+import { createBotSourcePolicyStore } from '../src/channels/bot-source-policy-store.js';
 import { roots, setup, parameterNames } from './support/bridge-rpc.js';
+import {
+  featureContributions,
+  type AdditionalFeature,
+  type RegisteredFeatures,
+} from '../src/feature-contributions.js';
+import { createBotRuntime } from '../src/core.js';
+import { createDshBotAgentAdapter } from '../src/agent-adapter.js';
+import { FakeAgentHost } from './dsh-agent-host-fixture.js';
+import { reportRun } from './support/dsh-bot-agent-adapter.js';
+import { DeterministicAgentAdapter } from './support/bot-runtime.js';
 
 afterEach(() => {
   for (const root of roots.splice(0)) {
@@ -20,6 +36,101 @@ afterEach(() => {
 });
 
 describe('bridge typert service', () => {
+  it('composes a synthetic feature by adding only its descriptor to the feature list', async () => {
+    const disposeWakeSource = vi.fn();
+    const subscribe = vi.fn(() => disposeWakeSource);
+    const tools: string[] = [];
+    const host = new FakeAgentHost(
+      { kind: 'completed' },
+      {
+        onTurn: async (_session, admitted) => {
+          tools.push(...admitted.map((tool) => tool.name));
+        },
+      },
+    );
+    const synthetic: AdditionalFeature = {
+      id: 'synthetic',
+      bridgeMethods: ({ human }) => ({
+        syntheticEcho: (payload) => ({ caller: human.humanId, payload }),
+      }),
+      rpc: {
+        syntheticEcho(
+          this: { methods: { syntheticEcho(payload: unknown): unknown } },
+          value: string,
+        ) {
+          return this.methods.syntheticEcho({ value });
+        },
+      },
+      runtime: (runtime) => runtime.registerInboxWakeSource({ hasPending: () => false, subscribe }),
+      promptSections: () => [
+        {
+          placement: 'system',
+          name: 'botharness:synthetic',
+          order: 10_499,
+          text: 'Synthetic feature guidance',
+        },
+      ],
+      tools: (_context, { register }) =>
+        register(
+          defineTool({
+            name: 'synthetic_echo',
+            description: 'Echo the synthetic value',
+            parameters: {},
+            output: {
+              schema: { type: 'string' },
+              render: (_args, value) => [{ type: 'text', text: value }],
+            },
+            execute: async () => 'synthetic',
+          }),
+        ),
+    };
+    const features: RegisteredFeatures = [...featureContributions, synthetic];
+    const { root, registry, channels, methods, service } = setup(undefined, {
+      featureContributions: features,
+    });
+    const runtime = createBotRuntime({
+      database: registryDatabase(root),
+      registry,
+      channels,
+      agents: new DeterministicAgentAdapter(),
+      runtimeFeatures: features,
+    });
+    const adapter = createDshBotAgentAdapter({
+      agents: host,
+      defaultModel: { currentSelection: () => ({ provider: 'test', model: 'test' }) },
+      orchestratorCwd: () => '/memory/ada',
+      ensureWorkspace: () => undefined,
+      featureContributions: features,
+    });
+    try {
+      const bridge: unknown = Reflect.get(methods, 'syntheticEcho');
+      const rpc: unknown = Reflect.get(service, 'syntheticEcho');
+      expect(typeof bridge).toBe('function');
+      expect(typeof rpc).toBe('function');
+      if (typeof bridge !== 'function' || typeof rpc !== 'function')
+        throw new Error('Synthetic method missing');
+      const caller = OWNER_HUMAN_CONTEXT.humanId;
+      expect(Reflect.apply(bridge, methods, [{ value: 'bridge' }])).toEqual({
+        caller,
+        payload: { value: 'bridge' },
+      });
+      expect(Reflect.apply(rpc, service, ['rpc'])).toEqual({ caller, payload: { value: 'rpc' } });
+      expect(remoteMethods(service).some((marker) => marker.method === 'syntheticEcho')).toBe(true);
+      expect(subscribe).toHaveBeenCalledOnce();
+      await adapter.runOrchestrator(reportRun);
+      expect(tools).toContain('synthetic_echo');
+      expect(host.scopes.get(reportRun.sessionId)?.sections).toContainEqual({
+        name: 'botharness:synthetic',
+        order: 10_499,
+        text: 'Synthetic feature guidance',
+      });
+    } finally {
+      await adapter.close();
+      await runtime.close();
+    }
+    expect(disposeWakeSource).toHaveBeenCalledOnce();
+  });
+
   it.each([true, false])(
     'forwards the Owner password sign-out choice %s',
     async (signOutOthers) => {
@@ -90,12 +201,44 @@ describe('bridge typert service', () => {
     expect(service.typertRemote.namespace).toBe(BRIDGE_NAMESPACE);
   });
 
+  it('registers the bridge when Cordis exposes the root only through its symbol', () => {
+    const root = new Context();
+    const ctx = new Proxy(root, {
+      get(target, key) {
+        if (key === Symbol.for('cordis.root')) return root;
+        if (key === 'root') throw new Error('Cordis 4.2 has no string root property');
+        return Reflect.get(target, key, target);
+      },
+    });
+
+    const service = new BotharnessBridgeService(ctx, () => {
+      throw new Error('No invocation expected during registration');
+    });
+
+    expect(root.get(BRIDGE_SERVICE_KEY)).toBeDefined();
+    expect(root.invocation).toBeUndefined();
+    expect(service.typertRemote).toEqual({
+      service,
+      serviceKey: BRIDGE_SERVICE_KEY,
+      namespace: BRIDGE_NAMESPACE,
+    });
+  });
+
   it('marks every bridge endpoint for typert claims', () => {
     const { service } = setup();
 
-    expect(remoteMethods(service).map((marker) => marker.exportName ?? marker.method)).toEqual(
-      bridgeMethodInventory,
-    );
+    expect(
+      remoteMethods(service)
+        .map((marker) => marker.exportName ?? marker.method)
+        .sort(),
+    ).toEqual([...bridgeMethodInventory].sort());
+  });
+
+  it('marks the external role and contact methods with their public argument names', () => {
+    const { service } = setup();
+    expect(parameterNames(service.externalRoles)).toEqual([]);
+    expect(parameterNames(service.externalRoleChange)).toEqual(['input']);
+    expect(parameterNames(service.externalContactAccess)).toEqual(['slug', 'bindingId', 'actorId']);
   });
 
   it('marks the live stream methods whose final parameter is the injected signal', () => {
@@ -143,6 +286,12 @@ describe('bridge typert service', () => {
     expect(parameterNames(function (alpha: string, beta: number) {})).toEqual(['alpha', 'beta']);
     expect(parameterNames((alpha: string, ...rest: string[]) => alpha)).toEqual(['alpha', 'rest']);
     expect(parameterNames(function (alpha = 1, beta = 2) {})).toEqual(['alpha', 'beta']);
+  });
+
+  it('returns a coded refusal when the Window Companion stream is unavailable', async () => {
+    const { service } = setup();
+    const stream = service.followCompanion('resume', 'last', new AbortController().signal);
+    await expect(stream.next()).rejects.toMatchObject({ code: 'unavailable' });
   });
 
   it('keeps every method signature parseable by the gateway SRC resolver', () => {

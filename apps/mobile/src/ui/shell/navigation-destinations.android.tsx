@@ -1,16 +1,8 @@
-import {
-  BadgedBox,
-  Box,
-  Host,
-  HorizontalFloatingToolbar,
-  Icon,
-  RNHostView,
-} from '@expo/ui/jetpack-compose';
+import { BadgedBox, Box, Host, Icon, Image, Row } from '@expo/ui/jetpack-compose';
 import {
   background,
   clip,
   combinedClickable,
-  padding,
   paddingAll,
   Shapes,
   size,
@@ -18,7 +10,8 @@ import {
 } from '@expo/ui/jetpack-compose/modifiers';
 import type { ReactNode } from 'react';
 import { StyleSheet, View, useWindowDimensions } from 'react-native';
-import { PinnedAvatar } from '../../features/pinned-tab/pinned-avatar';
+import { useAvatarIcons } from '../../features/pinned-tab/avatar-icon';
+import { hostTheme } from '../design/material-tokens';
 import { useDesignTheme } from '../design/theme';
 import { cornerBadge, floatingToolbar } from '../design/tokens';
 import { MaterialCountBadge } from '../primitives/count-badge.android';
@@ -36,6 +29,7 @@ function glyphFor(slot: TabSlot, focused: boolean) {
       ? require('../../../assets/toolbar/activity-filled.xml')
       : require('../../../assets/toolbar/activity.xml');
   if (slot === 'sessions') return require('../../../assets/toolbar/code.xml');
+  if (slot === 'pinned') return require('../../../assets/row-icons/stay.xml');
   return focused
     ? require('../../../assets/toolbar/chats-filled.xml')
     : require('../../../assets/toolbar/chats.xml');
@@ -52,8 +46,12 @@ export function tabTestID(slot: TabSlot): string {
 export function NavigationDestinations({ items }: { items: NavigationDestination[] }) {
   const t = useStrings();
   const theme = useDesignTheme();
-  const { item, height, inset } = floatingToolbar;
+  const { item, height, padding } = floatingToolbar;
   const gap = toolbarGap(useWindowDimensions().width, items.length);
+  const avatar = useAvatarIcons(
+    items.find((entry) => entry.slot === 'pinned')?.conversation,
+    floatingToolbar.avatar,
+  );
   const badged = (entry: NavigationDestination, face: ReactNode) =>
     entry.count === 0 ? (
       face
@@ -73,59 +71,48 @@ export function NavigationDestinations({ items }: { items: NavigationDestination
       </BadgedBox>
     );
   const face = (entry: NavigationDestination) =>
-    entry.slot === 'pinned' ? (
-      <RNHostView modifiers={[size(floatingToolbar.avatar, floatingToolbar.avatar)]}>
-        <View>
-          <PinnedAvatar
-            conversation={entry.conversation}
-            size={floatingToolbar.avatar}
-            selected={entry.focused}
-          />
-        </View>
-      </RNHostView>
+    entry.slot === 'pinned' && avatar.icons !== undefined ? (
+      <Image
+        source={avatar.icons.default}
+        contentDescription={null}
+        modifiers={[size(floatingToolbar.avatar, floatingToolbar.avatar)]}
+      />
     ) : (
       <Icon
         source={glyphFor(entry.slot, entry.focused)}
         size={floatingToolbar.icon}
-        tint={entry.focused ? theme.color.fg : theme.color.muted}
+        tint={entry.focused ? theme.tone.emphasis.ink : theme.color.muted}
       />
     );
   return (
     <View collapsable={false}>
       <View importantForAccessibility="no-hide-descendants">
-        <Host
-          key={theme.scheme}
-          matchContents
-          colorScheme={theme.scheme}
-          seedColor={theme.color.accent}
-          ignoreSafeAreaKeyboardInsets
-        >
-          <Box modifiers={[paddingAll(inset)]}>
-            <HorizontalFloatingToolbar
-              colors={{
-                toolbarContainerColor: theme.color.base,
-                toolbarContentColor: theme.color.fg,
-              }}
-              modifiers={[testID('android-navigation-bar')]}
-            >
-              {items.map((entry, index) => (
-                <Box
-                  key={entry.key}
-                  contentAlignment="center"
-                  modifiers={[
-                    padding(index === 0 ? 0 : gap, 0, 0, 0),
-                    size(item, height),
-                    clip(Shapes.RoundedCorner(height / 2)),
-                    background(entry.focused ? theme.layer.raised.chosen : 'transparent'),
-                    combinedClickable({ onClick: entry.onPress, onLongClick: entry.onLongPress }),
-                    testID(tabTestID(entry.slot)),
-                  ]}
-                >
-                  {badged(entry, face(entry))}
-                </Box>
-              ))}
-            </HorizontalFloatingToolbar>
-          </Box>
+        <Host key={theme.scheme} matchContents {...hostTheme(theme)} ignoreSafeAreaKeyboardInsets>
+          <Row
+            horizontalArrangement={{ spacedBy: gap }}
+            modifiers={[
+              clip(Shapes.RoundedCorner(height / 2 + padding)),
+              background(theme.tone.field.fill),
+              paddingAll(padding),
+              testID('android-navigation-bar'),
+            ]}
+          >
+            {items.map((entry) => (
+              <Box
+                key={entry.key}
+                contentAlignment="center"
+                modifiers={[
+                  size(item, height),
+                  clip(Shapes.RoundedCorner(height / 2)),
+                  background(entry.focused ? theme.tone.emphasis.fill : 'transparent'),
+                  combinedClickable({ onClick: entry.onPress, onLongClick: entry.onLongPress }),
+                  testID(tabTestID(entry.slot)),
+                ]}
+              >
+                {badged(entry, face(entry))}
+              </Box>
+            ))}
+          </Row>
         </Host>
       </View>
       <View
@@ -155,6 +142,7 @@ export function NavigationDestinations({ items }: { items: NavigationDestination
           />
         ))}
       </View>
+      {avatar.capture}
     </View>
   );
 }

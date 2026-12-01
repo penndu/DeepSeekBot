@@ -5,17 +5,16 @@ import {
   type DraftDelivery,
 } from '../../channels/live.js';
 import type { ChannelMessagePage } from '../../channels/read-continuation.js';
-import type { BridgeRpcReceiver } from '../../bridge/rpc-types.js';
-import type { BridgeLive } from '../../bridge/rpc.js';
+import type { BridgeLive } from '../../bridge/rpc-types.js';
 import type { HumanContext } from '../../humans/context.js';
 import type { TeamService } from '../../team/service.js';
-import { toRemoteError } from '../../bridge/rpc-result.js';
+import { toRemoteError } from '../../kernel/rpc-result.js';
 import type {
   ChannelJournalPage,
   ChannelChanges,
   ChannelChangeCursor,
 } from '../../channels/timeline.js';
-import { unwrap, unwrapAsync } from '../../bridge/rpc-result.js';
+import { unwrap, unwrapAsync } from '../../kernel/rpc-result.js';
 import type { GenuiMessageReply } from '../../channels/genui.js';
 import type { ChannelManagementResult } from '../../channels/management.js';
 import type { ChannelHistoryItem, GroupDisbandResult, PurgeSource } from '../../purge/contracts.js';
@@ -36,9 +35,20 @@ import type { ChannelSendStatus, HumanMessageSearchPage } from '../../channels/s
 import type { ChannelAttachmentRef } from '../../attachments/ref.js';
 import type { ChannelReadPosition } from '../../channels/store.js';
 import type { ChannelTimelinePage, TimelineDirection } from '../../channels/timeline.js';
-import type { ChannelsAdapterMethods } from './methods.js';
+import type { ChannelAccessState, ChannelsAdapterMethods } from './methods.js';
 import type { ChannelsManagementAdapterMethods } from './management-methods.js';
 import type { ChannelsSendAdapterMethods } from './send-methods.js';
+import type { GroupMemberMethods } from './group-members.js';
+
+type ChannelRpcReceiver = {
+  readonly methods: ChannelsAdapterMethods &
+    ChannelsManagementAdapterMethods &
+    ChannelsSendAdapterMethods &
+    GroupMemberMethods;
+  readonly live?: BridgeLive;
+  readonly team?: TeamService;
+  invocationHuman(): HumanContext;
+};
 
 export function channelRetry(
   methods: ChannelsAdapterMethods,
@@ -69,6 +79,13 @@ export async function channelListChanges(
   epoch?: string,
 ): Promise<ChannelListChanges> {
   return unwrap(await methods.channelListChanges({ sinceSeq, epoch }));
+}
+
+export async function channelAccessState(
+  methods: ChannelsAdapterMethods,
+  channelId: string,
+): Promise<ChannelAccessState> {
+  return unwrap(await methods.channelAccessState({ channelId }));
 }
 
 export function channelDm(
@@ -380,8 +397,9 @@ export function channelSendStatus(
   methods: ChannelsAdapterMethods,
   channelId: string,
   messageId: string,
+  waitForReply?: boolean,
 ): ChannelSendStatus {
-  return unwrap(methods.channelSendStatus({ channelId, messageId }));
+  return unwrap(methods.channelSendStatus({ channelId, messageId, waitForReply }));
 }
 
 export async function channelSend(
@@ -511,7 +529,7 @@ export const channelsRpcMethods = {
   channelAllBotPreview(channelId: string): AllBotPreview {
     return channelAllBotPreview(this.methods, channelId);
   },
-} satisfies ThisType<BridgeRpcReceiver>;
+} satisfies ThisType<ChannelRpcReceiver>;
 
 export const channelChangeRpc = {
   channelChanges(
@@ -534,7 +552,9 @@ export const channelChangeRpc = {
   channelChangeCursor(): ChannelChangeCursor {
     return channelChangeCursor(this.live, () => this.invocationHuman());
   },
+} satisfies ThisType<ChannelRpcReceiver>;
 
+export const channelStreams = {
   async *followChannel(
     channelId: string,
     limit: number,
@@ -562,7 +582,7 @@ export const channelChangeRpc = {
       throw error;
     }
   },
-} satisfies ThisType<BridgeRpcReceiver>;
+} satisfies ThisType<ChannelRpcReceiver>;
 
 export const channelManagementRpc = {
   async channels(): Promise<{ channels: ChannelListItem[] }> {
@@ -571,6 +591,10 @@ export const channelManagementRpc = {
 
   async channelListChanges(sinceSeq: number, epoch?: string): Promise<ChannelListChanges> {
     return channelListChanges(this.methods, sinceSeq, epoch);
+  },
+
+  async channelAccessState(channelId: string): Promise<ChannelAccessState> {
+    return channelAccessState(this.methods, channelId);
   },
 
   channelDm(
@@ -681,7 +705,7 @@ export const channelManagementRpc = {
       expectedChannel,
     );
   },
-} satisfies ThisType<BridgeRpcReceiver>;
+} satisfies ThisType<ChannelRpcReceiver>;
 
 export const channelDeletionRpc = {
   channelGroupDelete(channelId: string): { deleted: boolean } & GroupDisbandResult {
@@ -698,7 +722,7 @@ export const channelDeletionRpc = {
   ): { sources: PurgeSource[]; before?: string } {
     return channelHistorySources(this.methods, channelId, before);
   },
-} satisfies ThisType<BridgeRpcReceiver>;
+} satisfies ThisType<ChannelRpcReceiver>;
 
 export const channelHistoryRpc = {
   channelMessages(
@@ -767,11 +791,15 @@ export const channelHistoryRpc = {
   messageSearch(text: string, cursor?: string, limit?: number): HumanMessageSearchPage {
     return messageSearch(this.methods, text, cursor, limit);
   },
-} satisfies ThisType<BridgeRpcReceiver>;
+} satisfies ThisType<ChannelRpcReceiver>;
 
 export const channelSendRpc = {
-  channelSendStatus(channelId: string, messageId: string): ChannelSendStatus {
-    return channelSendStatus(this.methods, channelId, messageId);
+  channelSendStatus(
+    channelId: string,
+    messageId: string,
+    waitForReply?: boolean,
+  ): ChannelSendStatus {
+    return channelSendStatus(this.methods, channelId, messageId, waitForReply);
   },
 
   async channelSend(
@@ -808,4 +836,4 @@ export const channelSendRpc = {
       quotes,
     );
   },
-} satisfies ThisType<BridgeRpcReceiver>;
+} satisfies ThisType<ChannelRpcReceiver>;

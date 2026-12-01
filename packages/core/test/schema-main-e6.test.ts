@@ -1,3 +1,4 @@
+import { DEFAULT_CHANNEL_POLICY } from '../src/team-policy/channel-contract.js';
 import { createHash } from 'node:crypto';
 import { expect, it } from 'vitest';
 import { attachOperationalModule, mountOperationalDatabase } from '../src/database/owner.js';
@@ -113,7 +114,12 @@ it('appends account150 after published Team models148 and usage149 while preserv
   expect(owner.generation).toBe(BOT_HARNESS_SCHEMA_PLAN.targetGeneration);
   const current = attachOperationalModule(owner, 'migration-fixture');
   expect(current.read((db) => db.prepare(pairedDevicesSql).all())).toEqual(
-    legacyDevices.map((device) => ({ ...device, enrollment: null })),
+    legacyDevices.map((device) => ({
+      ...device,
+      enrollment: null,
+      relay_origin: null,
+      relay_v3: 0,
+    })),
   );
   expect(
     current.read((db) =>
@@ -128,7 +134,13 @@ it('appends account150 after published Team models148 and usage149 while preserv
         ]),
       ),
     ),
-  ).toEqual(before);
+  ).toEqual({
+    ...before,
+    channel_records: before.channel_records?.map(({ policy_json: _, ...record }) => ({
+      ...record,
+      permission_table_json: JSON.stringify({ ...DEFAULT_CHANNEL_POLICY, approvalMode: 'legacy' }),
+    })),
+  });
   expect(
     current.read((db) =>
       db

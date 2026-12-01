@@ -1,8 +1,10 @@
 import { createWorkspaceSessionReader } from '../sessions/workspace-sessions.js';
-import * as tobFeature from '../tob/plugin.js';
+import type { DiagnosticEvents } from '../../diagnostics/diagnostic-log.js';
+import type { TobAgentHooks } from '../tob/plugin.js';
+import type { ModelFreeTobCliInvocation } from '../../runtime/tob-cli-invocation.js';
 import { engineAccountKey } from '@botharness/host-protocol/subscription-engine';
 import { defaultSpaceMemoryPath } from '../../workspaces/space-memory.js';
-import type { TeamError } from '../../team/error.js';
+import type { TeamError } from '../../team-policy/error.js';
 import { requireBotEngineAccount, requireBotModel } from '../../team/models.js';
 import { humanContext } from '../../humans/context.js';
 import { realpathSync } from 'node:fs';
@@ -14,9 +16,8 @@ import type {
 import type { createEngineToolGate } from '../../engines/engine-tool-gate.js';
 import { readEnginePersona } from '../../engines/engine-plugin.js';
 import type { BotAgentSetupInfo } from '../../runtime/dsh-bot-agent-adapter.js';
-import type { DiagnosticEvents } from '../../diagnostics/diagnostic-log.js';
-import { recordGenuiPreviewDiagnostic } from '../../runtime/genui-preview.js';
-import { createPersonaBotRegistry } from '../../bots/registry.js';
+import type { AgentFeatureContribution } from '../../runtime/agent-feature-context.js';
+import { createPersonaBotRegistry } from './registry-creation.js';
 import {
   backfillBotBanners,
   backfillBotDescriptors,
@@ -32,10 +33,10 @@ import { initializeMemoryRepositoryAsync } from '../../memory/git.js';
 import { cloneMemoryRepository } from '../../memory/clone.js';
 import { migrateLegacySouls } from '../../memory/soul.js';
 import {
-  createBotRuntime,
   DEFAULT_ASSIGNMENT_CONCURRENCY_LIMIT,
   type BotAgentAdapter,
   type BotRuntime,
+  type BotRuntimeOptions,
 } from '../../runtime/bot-runtime.js';
 import {
   admitBotSession,
@@ -47,7 +48,7 @@ import {
   type DshAgentPresetHost,
 } from '../../runtime/dsh-bot-agent-adapter.js';
 import * as models from '../models/plugin.js';
-import * as promptPresets from '../prompts/plugin.js';
+import { promptTextForBot } from '../../prompts/prompt-settings.js';
 import { createRosterStore } from '../../roster/store.js';
 import { createBotCreation } from '../../bots/creation.js';
 import { createBotImports } from '../../bots/imports.js';
@@ -141,39 +142,45 @@ export function createDeletions({
   options: Pick<CoreOptions, 'capture' | 'workspaces' | 'erasePrivateAccounts' | 'warn'>;
 }) {
   const deletions = createPersonaBotDeletions({
-    accept: (slug, commit) => channels.removeBotFromGroups(slug, commit),
+    accept: (slug, commit) => channels.acceptBotDeletion(slug, commit),
+    archiveDms: (slug) => channels.archiveBotDms(slug),
     ...(options.capture === undefined ? {} : { capture: options.capture }),
     protectedPaths: [dshHome],
     database: operationalDatabase,
     registry,
-    dependencies: (slug) => ({
-      sessions: ownership
-        .rootsFor(slug)
-        .flatMap((root) => [
-          root.sessionId,
-          ...ownership.descendantsOf(root.sessionId).map((child) => child.sessionId),
-        ])
-        .sort(),
-      workspaces: grants
-        .list(slug)
-        .filter((grant) => grant.revokedAt === undefined)
-        .map((grant) => grant.workspacePath)
-        .sort(),
-      grants: [
-        ...grants
+    dependencies: (slug) => {
+      const affected = channels
+        .list()
+        .filter((channel) => channel.members.includes(slug) || channel.botSlug === slug);
+      return {
+        sessions: ownership
+          .rootsFor(slug)
+          .flatMap((root) => [
+            root.sessionId,
+            ...ownership.descendantsOf(root.sessionId).map((child) => child.sessionId),
+          ])
+          .sort(),
+        workspaces: grants
           .list(slug)
           .filter((grant) => grant.revokedAt === undefined)
-          .map((grant) => grant.id),
-        ...toolRules.list(slug).map((rule) => rule.id),
-        ...externalMessaging.deletionDependencies(slug).grants,
-      ].sort(),
-      identities: externalMessaging.deletionDependencies(slug).identities,
-      channels: channels
-        .list()
-        .filter((channel) => channel.members.includes(slug) || channel.botSlug === slug)
-        .map((channel) => channel.id)
-        .sort(),
-    }),
+          .map((grant) => grant.workspacePath)
+          .sort(),
+        grants: [
+          ...grants
+            .list(slug)
+            .filter((grant) => grant.revokedAt === undefined)
+            .map((grant) => grant.id),
+          ...toolRules.list(slug).map((rule) => rule.id),
+          ...externalMessaging.deletionDependencies(slug).grants,
+        ].sort(),
+        identities: externalMessaging.deletionDependencies(slug).identities,
+        channels: affected.map((channel) => channel.id).sort(),
+        dmChannelsToArchive: affected
+          .filter((channel) => channel.type === 'dm')
+          .map((channel) => channel.id)
+          .sort(),
+      };
+    },
     allWorkspacePaths: () => [
       ...(options.workspaces?.()?.list() ?? []).map((workspace) => workspace.path),
       ...registry
@@ -432,6 +439,8 @@ export function createRuntime(
     options: CoreOptions;
     dshHome: string;
     assignmentLimits: { read: () => number }[];
+    runtimeFeatures: NonNullable<BotRuntimeOptions['runtimeFeatures']>;
+    createRuntime(options: BotRuntimeOptions): BotRuntime;
     botHopLimit: () => number;
     orchestratorCwd: (bot: { slug: string }) => string | undefined;
     readonly runtime: BotRuntime | undefined;
@@ -465,7 +474,7 @@ export function createRuntime(
     dshHome,
     orchestratorCwd,
   } = deps;
-  return createBotRuntime({
+  return deps.createRuntime({
     ...(options.nativeSessions === undefined
       ? {}
       : {
@@ -504,7 +513,7 @@ export function createRuntime(
       : { closeSessionApprovals: options.closeSessionApprovals }),
     onTobDelegation: () => options.capture?.('tob:delegation_send', { surface: 'bot_tool' }),
     promptText: (slug) =>
-      promptPresets.promptText(prompts, slug, deps.runtime?.currentOrchestratorSessionId?.(slug)),
+      promptTextForBot(prompts, slug, deps.runtime?.currentOrchestratorSessionId?.(slug)),
     promptLimits: (slug) => prompts.limits(slug),
     tob,
     triageContinuation: options.triageContinuation === true,
@@ -521,6 +530,7 @@ export function createRuntime(
     },
     requireExecution: (slug) => profileRecovery.requireExecution(slug),
     schedules,
+    runtimeFeatures: deps.runtimeFeatures,
     assignmentConcurrencyLimit: () =>
       assignmentLimits.at(-1)?.read() ?? DEFAULT_ASSIGNMENT_CONCURRENCY_LIMIT,
     botHopLimit,
@@ -555,21 +565,24 @@ export function createRuntime(
 export function createHostAgentAdapter(
   ctx: Context,
   config: BotHarnessConfig,
-  deps: tobFeature.TobShellDependencies &
-    Pick<
-      ReturnType<typeof models.createCatalog>,
-      | 'defaultModel'
-      | 'providerCredentials'
-      | 'routingDefaults'
-      | 'openAssignmentRoutes'
-      | 'modelReadiness'
-    > &
+  deps: Pick<
+    ReturnType<typeof models.createCatalog>,
+    | 'defaultModel'
+    | 'providerCredentials'
+    | 'routingDefaults'
+    | 'openAssignmentRoutes'
+    | 'modelReadiness'
+  > &
     Pick<
       ReturnType<typeof models.createFallback>,
       'groupFallback' | 'routeRests' | 'allowedGroupTargets'
     > & {
+      readonly core: BotHarnessCore;
+      tobCliInvocation: ModelFreeTobCliInvocation;
+      agentHooks: TobAgentHooks;
       engineHost: ReturnType<typeof models.mountEngines>['engineHost'];
       engineToolGate: ReturnType<typeof createEngineToolGate>;
+      featureContributions: readonly AgentFeatureContribution[];
       diagnosticEvents: DiagnosticEvents;
       turnRefusals: Map<string, string | TeamError>;
       botModes: ReturnType<typeof appearanceFeature.createBotModes>;
@@ -580,7 +593,6 @@ export function createHostAgentAdapter(
     engineHost,
     engineToolGate,
     tobCliInvocation,
-    diagnosticEvents,
     defaultModel,
     providerCredentials,
     turnRefusals,
@@ -597,15 +609,12 @@ export function createHostAgentAdapter(
     enginePersona: (bot) =>
       readEnginePersona(deps.core.registry.memoryDirFor(bot.slug), bot.standingLimits),
     tobCliInvocation,
-    ...(config.genuiPreviewBrowserPath === undefined
-      ? {}
-      : { genuiPreviewBrowserPath: config.genuiPreviewBrowserPath }),
-    onGenuiDiagnostic: (event) => recordGenuiPreviewDiagnostic(diagnosticEvents, event),
-    genuiAttachmentContext: ctx,
+    featureContributions: deps.featureContributions,
     agents: ctx.agents,
     releaseNativeAgent: (agent) => ctx.get('agentLoop')?.releaseIdleAgent?.(agent),
     promptText: (sessionId) => deps.core.prompts.textForSession(sessionId),
     defaultModel,
+    botMessageDiagnostics: deps.diagnosticEvents,
     observeTurnFailure: (provider, code) => providerCredentials.observe(provider, code),
     observeDirectToolCleanupFailure: ({ sessionId, durationMs }) =>
       ctx.logger.warn(
@@ -657,12 +666,7 @@ export function createHostAgentAdapter(
     resolveAgentPresets: () => ctx.get('agentPresets') as DshAgentPresetHost | undefined,
     publishDraft: (event) => deps.publishDraft(event),
     onAgentSetup: (agentCtx, agent, info) => deps.core.runBotAgentSetups(agentCtx, agent, info),
-    onOrchestratorFileSetup: tobFeature.createOrchestratorFileSetup(ctx, deps),
-    onAssignmentShellSetup: tobFeature.createAssignmentShellSetup(ctx, deps),
-    assignmentReportFooter: (sessionId) =>
-      deps.core.tob.isTob(deps.core.ownership.resolve(sessionId)?.botSlug ?? '')
-        ? deps.tobOperations.tobMemoryLeases.reportFooter(sessionId)
-        : undefined,
+    ...deps.agentHooks,
     authorizeBorrow: (agent, role) => {
       const denial = borrowedAgentDenial(deps.core, agent.session, role);
       if (denial !== undefined) throw new Error(denial);

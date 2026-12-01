@@ -11,6 +11,8 @@ import type { SqliteChannelStoreOptions } from './sqlite-store.types.js';
 export function createChannelNotices({
   causeChannel,
   humanBotDm,
+  ensureHumanDm,
+  publishRecordChanged,
   database,
   now,
   revisionOf,
@@ -19,13 +21,16 @@ export function createChannelNotices({
 }: {
   causeChannel: ReturnType<typeof createChannelAdmissions>['causeChannel'];
   humanBotDm: ReturnType<typeof createChannelRecords>['humanBotDm'];
+  ensureHumanDm: ReturnType<typeof createChannelRecords>['ensureHumanDm'];
+  publishRecordChanged: ReturnType<typeof createChannelRecords>['publishRecordChanged'];
   database: OperationalDatabaseModulePort;
   now: () => Date;
   revisionOf: ReturnType<typeof createChannelPlacements>['revisionOf'];
   options: SqliteChannelStoreOptions;
   sql: {
+    insertSystemSourceEvent: string;
     insertMemorySourceEvent: string;
-    insertMemoryPlacement: string;
+    insertPlacement: string;
     insertMirroredMemoryPlacement: string;
     insertHandledMemoryAdmission: string;
     insertBotCreateSourceEvent: string;
@@ -34,6 +39,52 @@ export function createChannelNotices({
   };
 }) {
   return {
+    appendSystemNotices(prepare, topics = []) {
+      let recordCreated = false;
+      const placements = database.transaction(
+        (db) =>
+          prepare(db, (human, id, participants) =>
+            ensureHumanDm(human, id, participants, {
+              db,
+              onCreated: () => {
+                recordCreated = true;
+              },
+            }),
+          )?.map(({ channelId, message }) => {
+            const revision = revisionOf(channelId) + 1;
+            const sourceEventId = randomUUID();
+            db.prepare(sql.insertSystemSourceEvent).run(
+              sourceEventId,
+              channelId,
+              message.id,
+              message.body,
+              message.at,
+              eventPayload(message),
+            );
+            db.prepare(sql.insertPlacement).run(channelId, revision, sourceEventId, message.id);
+            return { channelId, message, revision };
+          }),
+        [
+          ...new Set([
+            'source-event',
+            'channel',
+            'management-grants',
+            'channels',
+            'team',
+            ...topics,
+          ]),
+        ],
+      );
+      if (recordCreated) publishRecordChanged();
+      if (placements === undefined) return false;
+      for (const placement of placements)
+        try {
+          options.onCommitted?.(placement);
+        } catch (error) {
+          options.warn?.(`Channel post-commit notification failed: ${String(error)}`);
+        }
+      return true;
+    },
     appendMemoryCommits(input) {
       const cause = causeChannel(input.causeSourceEventId, input.botSlug, '');
       const dm = humanBotDm(input.botSlug);
@@ -75,12 +126,7 @@ export function createChannelNotices({
                 causeSourceEventId: input.causeSourceEventId,
               }),
             );
-            db.prepare(sql.insertMemoryPlacement).run(
-              channel.id,
-              revision,
-              sourceEventId,
-              message.id,
-            );
+            db.prepare(sql.insertPlacement).run(channel.id, revision, sourceEventId, message.id);
             if (humanDm !== undefined && humanDmRevision !== undefined)
               db.prepare(sql.insertMirroredMemoryPlacement).run(
                 humanDm.id,
@@ -164,5 +210,8 @@ export function createChannelNotices({
       }
       return message;
     },
-  } satisfies Pick<ChannelStore, 'appendMemoryCommits' | 'appendBotCreateAction'>;
+  } satisfies Pick<
+    ChannelStore,
+    'appendMemoryCommits' | 'appendBotCreateAction' | 'appendSystemNotices'
+  >;
 }

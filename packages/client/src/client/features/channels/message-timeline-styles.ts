@@ -4,11 +4,22 @@ import { channelFilesCss } from '../channel-files/styles.js';
 import { channelsCss } from './styles.js';
 import { timelineCss } from './timeline-styles.js';
 import { sessionsCss } from '../sessions/styles.js';
+import { MODEL_BRAND_ICONS } from '@botharness/host-client/shared/model-brand';
 
 const ASSIGNMENT_SESSION_MASK = channelSidebarIconMask(ASSIGNMENT_SESSION_ICON);
+const SESSION_MODEL_MASKS = Object.entries(MODEL_BRAND_ICONS).map(([brand, icon]) => {
+  const rule = 'evenodd' in icon && icon.evenodd ? ' fill-rule="evenodd"' : '';
+  const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"${rule}>${icon.markup.replaceAll('{id}', 'brand')}</svg>`;
+  const mask = `url("data:image/svg+xml,${encodeURIComponent(svg)}") center / contain no-repeat`;
+  return `a[href^="https://session.tobs.invalid/"][href$="?model=${brand}"]::before {
+  -webkit-mask: ${mask};
+  mask: ${mask};
+}`;
+});
 
 export const MESSAGE_TIMELINE_CSS = [
   timelineCss.chatLayout,
+  ...SESSION_MODEL_MASKS,
   `.bh-chat-body {
   mask-image: linear-gradient(to bottom, transparent, black min(var(--bh-chat-mask-top, ${space.x6}), 20%), black calc(100% - var(--bh-composer-overlay, 0px) - ${space.x6}), transparent calc(100% - var(--bh-composer-overlay, 0px)));
   mask-mode: alpha;

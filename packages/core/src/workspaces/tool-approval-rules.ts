@@ -1,8 +1,20 @@
 import { randomUUID } from 'node:crypto';
+import type { DatabaseSync } from 'node:sqlite';
+import {
+  matchesShellPrefix,
+  MAX_SHELL_PREFIX_PATTERNS,
+  parseShellApprovalCommand,
+  parseShellPrefix,
+  shellApprovalInput,
+  shellExactOptions,
+  shellPrefixScope,
+} from './shell-approval-prefix.js';
 import type { OperationalDatabaseModulePort } from '../database/owner.js';
 import { parseToolApprovalActor, type ToolApprovalActor } from './tool-approval-actor.js';
+import type { ConnectorRuleName } from '@botharness/host-protocol/connector-rule';
+import { connectorRuleName, isConnectorRule } from './connector-approval-rules.js';
 
-export type ToolRuleKind = 'exact' | 'tool' | 'all-opaque' | 'secret-cli';
+export type ToolRuleKind = 'exact' | 'tool' | 'all-opaque' | 'secret-cli' | 'prefix';
 
 export function secretCliKind(input: string): string | undefined {
   let args: unknown;
@@ -35,6 +47,7 @@ export interface ToolApprovalRule {
   revokedAt?: string;
   externalCreator?: ToolApprovalActor;
   autoApprovedCount: number;
+  connector?: ConnectorRuleName;
 }
 interface RuleRow {
   id: string;
@@ -56,6 +69,7 @@ function record(row: RuleRow): ToolApprovalRule {
       : parseToolApprovalActor(JSON.parse(row.external_creator));
   if (row.external_creator !== null && !externalCreator)
     throw new Error('External tool approval rule creator is invalid');
+  const connector = connectorRuleName({ toolName: row.tool_name, input: row.input });
   return {
     id: row.id,
     botSlug: row.bot_slug,
@@ -68,23 +82,57 @@ function record(row: RuleRow): ToolApprovalRule {
     autoApprovedCount: row.auto_approved_count,
     ...(row.revoked_at === null ? {} : { revokedAt: row.revoked_at }),
     ...(externalCreator ? { externalCreator } : {}),
+    ...(connector ? { connector } : {}),
   };
 }
+type RuleMatch = Pick<ToolApprovalRule, 'botSlug' | 'role' | 'scopeKey' | 'toolName' | 'input'> & {
+  externalDecision?: 'operation' | 'web-only' | 'each-use';
+  explicitOnly?: boolean;
+};
+type RuleInput = Pick<
+  ToolApprovalRule,
+  'botSlug' | 'role' | 'scopeKey' | 'kind' | 'toolName' | 'input' | 'externalCreator'
+>;
+
+function insertRule(db: DatabaseSync, row: ToolApprovalRule, active: boolean): void {
+  db.prepare(
+    `INSERT INTO tool_approval_rules
+       (id, bot_slug, role, scope_key, kind, tool_name, input, created_at, active, external_creator)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+  ).run(
+    row.id,
+    row.botSlug,
+    row.role,
+    row.scopeKey,
+    row.kind,
+    row.toolName,
+    row.input,
+    row.createdAt,
+    active ? 1 : 0,
+    row.externalCreator ? JSON.stringify(row.externalCreator) : null,
+  );
+}
+
+function newRule(input: RuleInput): ToolApprovalRule {
+  return { ...input, id: randomUUID(), createdAt: new Date().toISOString(), autoApprovedCount: 0 };
+}
+
 export interface ToolApprovalRuleStore {
   list(botSlug: string): ToolApprovalRule[];
-  match(
-    input: Pick<ToolApprovalRule, 'botSlug' | 'role' | 'scopeKey' | 'toolName' | 'input'> & {
-      externalDecision?: 'operation' | 'web-only' | 'each-use';
-      explicitOnly?: boolean;
-    },
-  ): ToolApprovalRule | undefined;
+  match(input: RuleMatch): ToolApprovalRule | undefined;
+  matchPrefix(input: RuleMatch & { cwd: string }): ToolApprovalRule[] | undefined;
   recordAutoApproval(botSlug: string, id: string): void;
-  createPending(
-    input: Pick<
-      ToolApprovalRule,
-      'botSlug' | 'role' | 'scopeKey' | 'kind' | 'toolName' | 'input' | 'externalCreator'
-    >,
-  ): ToolApprovalRule;
+  createPending(input: RuleInput): ToolApprovalRule;
+  preparePrefixes(
+    input: Pick<RuleInput, 'botSlug' | 'role' | 'scopeKey' | 'toolName'> & { patterns: string[] },
+  ): { rules: ToolApprovalRule[]; commit(connection: DatabaseSync): void };
+  matchConnector(
+    input: Pick<RuleInput, 'botSlug' | 'role' | 'scopeKey' | 'toolName'>,
+  ): ToolApprovalRule | undefined;
+  insertConnectors(connection: DatabaseSync, rules: Omit<RuleInput, 'kind'>[]): void;
+  bindConnectorAuthority(live: (rule: ToolApprovalRule) => boolean): void;
+  reconcileConnectors(): void;
+  revokeConnectors(applies: (rule: ToolApprovalRule) => boolean): void;
   activate(botSlug: string, id: string): void;
   revoke(botSlug: string, id: string): ToolApprovalRule | undefined;
   reconcileExternal(botSlug: string): void;
@@ -97,8 +145,36 @@ export function createToolApprovalRuleStore(
     if (!rule.externalCreator) return true;
     return authorizeExternal?.(rule.botSlug, rule.externalCreator) === true;
   };
+  let connectorLive: ((rule: ToolApprovalRule) => boolean) | undefined;
+  const liveConnector = (rule: ToolApprovalRule): boolean => {
+    try {
+      return connectorLive?.(rule) !== false;
+    } catch {
+      return false;
+    }
+  };
+  const readConnector = (row: RuleRow): ToolApprovalRule | undefined => {
+    try {
+      return record(row);
+    } catch {
+      return undefined;
+    }
+  };
+  const endConnector = ({ id }: RuleRow): void => {
+    database.transaction(
+      (connection) => {
+        connection
+          .prepare(
+            'UPDATE tool_approval_rules SET revoked_at = ?, external_creator = NULL WHERE id = ? AND revoked_at IS NULL',
+          )
+          .run(new Date().toISOString(), id);
+      },
+      ['tool-approval-rules'],
+    );
+  };
   const store: ToolApprovalRuleStore = {
     list(botSlug) {
+      store.reconcileConnectors();
       store.reconcileExternal(botSlug);
       const rows = database.read((connection) =>
         connection
@@ -110,6 +186,7 @@ export function createToolApprovalRuleStore(
       return rows.map(record);
     },
     match(input) {
+      if (isConnectorRule(input)) return undefined;
       const kind = input.toolName === 'secret_cli' ? secretCliKind(input.input) : undefined;
       if (input.toolName === 'secret_cli' && kind === undefined) return undefined;
       const rows = database.read((connection) =>
@@ -151,6 +228,54 @@ export function createToolApprovalRuleStore(
       }
       return undefined;
     },
+    matchPrefix(input) {
+      if (input.explicitOnly || input.externalDecision === 'each-use') return undefined;
+      const args = shellApprovalInput(input.toolName, input.input);
+      const scope = shellPrefixScope(input.scopeKey, input.cwd, args);
+      if (!args || !scope) return undefined;
+      const rows = database.read((connection) =>
+        connection
+          .prepare(
+            `SELECT * FROM tool_approval_rules
+           WHERE bot_slug = ? AND role = ? AND tool_name = ? AND active = 1 AND revoked_at IS NULL
+             AND ((scope_key = ? AND kind = 'prefix') OR (scope_key = ? AND kind = 'exact'))
+           ORDER BY created_at DESC, id`,
+          )
+          .all(input.botSlug, input.role, input.toolName, scope, input.scopeKey),
+      ) as unknown as RuleRow[];
+      if (!rows.some((row) => row.kind === 'prefix')) return undefined;
+      const parts = parseShellApprovalCommand(args.command);
+      if (!parts) return undefined;
+      const options = shellExactOptions(args);
+      const prefixes: { rule: ToolApprovalRule; pattern: ReturnType<typeof parseShellPrefix> }[] =
+        [];
+      const exact = new Map<string, ToolApprovalRule>();
+      for (const row of rows) {
+        const rule = record(row);
+        if (!authorized(rule)) {
+          store.revoke(rule.botSlug, rule.id);
+          continue;
+        }
+        if (rule.externalCreator && input.externalDecision === 'web-only') continue;
+        if (rule.kind === 'prefix') {
+          prefixes.push({ rule, pattern: parseShellPrefix(rule.input) });
+        } else {
+          const saved = shellApprovalInput(rule.toolName, rule.input);
+          if (saved && shellExactOptions(saved) === options && !exact.has(saved.command.trim()))
+            exact.set(saved.command.trim(), rule);
+        }
+      }
+      const matched = new Map<string, ToolApprovalRule>();
+      for (const part of parts) {
+        const rule =
+          prefixes.find(({ pattern }) => matchesShellPrefix(part, pattern))?.rule ??
+          exact.get(part.text);
+        if (!rule) return undefined;
+        matched.set(rule.id, rule);
+      }
+      const rules = [...matched.values()];
+      return rules.some((rule) => rule.kind === 'prefix') ? rules : undefined;
+    },
     recordAutoApproval(botSlug, id) {
       database.transaction(
         (connection) => {
@@ -166,36 +291,86 @@ export function createToolApprovalRuleStore(
     createPending(input) {
       if (input.externalCreator && !parseToolApprovalActor(input.externalCreator))
         throw new Error('External tool approval rule creator is invalid');
-      const row: ToolApprovalRule = {
-        ...input,
-        id: randomUUID(),
-        createdAt: new Date().toISOString(),
-        autoApprovedCount: 0,
-      };
+      if (input.kind === 'prefix')
+        throw new Error('Shell prefixes require a pending Shell decision');
+      const row = newRule(input);
       if (!authorized(row)) throw new Error('External tool approval rule creator is unavailable');
       database.transaction(
-        (connection) => {
-          connection
-            .prepare(
-              `INSERT INTO tool_approval_rules
-           (id, bot_slug, role, scope_key, kind, tool_name, input, created_at, active, external_creator)
-           VALUES (?, ?, ?, ?, ?, ?, ?, ?, 0, ?)`,
-            )
-            .run(
-              row.id,
-              row.botSlug,
-              row.role,
-              row.scopeKey,
-              row.kind,
-              row.toolName,
-              row.input,
-              row.createdAt,
-              row.externalCreator ? JSON.stringify(row.externalCreator) : null,
-            );
-        },
+        (connection) => insertRule(connection, row, false),
         ['tool-approval-rules'],
       );
       return row;
+    },
+    preparePrefixes({ patterns, ...scope }) {
+      if (
+        patterns.length === 0 ||
+        patterns.length > MAX_SHELL_PREFIX_PATTERNS ||
+        patterns.some((pattern) => !parseShellPrefix(pattern).ok)
+      )
+        throw new Error('Invalid Shell prefix rules');
+      const rules = [...new Set(patterns)].map((input) =>
+        newRule({ ...scope, kind: 'prefix', input }),
+      );
+      return {
+        rules,
+        commit(connection) {
+          for (const rule of rules) insertRule(connection, rule, true);
+        },
+      };
+    },
+    matchConnector({ botSlug, role, scopeKey, toolName }) {
+      if (!isConnectorRule({ toolName })) return undefined;
+      const rows = database.read((connection) =>
+        connection
+          .prepare(
+            `SELECT * FROM tool_approval_rules
+           WHERE bot_slug = ? AND role = ? AND scope_key = ? AND active = 1 AND revoked_at IS NULL
+             AND kind = 'exact' AND tool_name = ? AND external_creator IS NULL
+           ORDER BY created_at DESC, id`,
+          )
+          .all(botSlug, role, scopeKey, toolName),
+      ) as unknown as RuleRow[];
+      for (const row of rows) {
+        const rule = readConnector(row);
+        if (rule?.connector !== undefined && liveConnector(rule)) return rule;
+        endConnector(row);
+      }
+      return undefined;
+    },
+    insertConnectors(connection, rules) {
+      for (const input of rules) {
+        const row = newRule({ ...input, kind: 'exact' });
+        if (connectorRuleName(row) === undefined)
+          throw new Error('Connector approval rule is invalid');
+        const saved = connection
+          .prepare(
+            `SELECT 1 FROM tool_approval_rules
+             WHERE bot_slug = ? AND role = ? AND scope_key = ? AND tool_name = ? AND kind = 'exact'
+               AND active = 1 AND revoked_at IS NULL`,
+          )
+          .get(row.botSlug, row.role, row.scopeKey, row.toolName);
+        if (saved === undefined) insertRule(connection, row, true);
+      }
+    },
+    bindConnectorAuthority(live) {
+      connectorLive = live;
+    },
+    reconcileConnectors() {
+      store.revokeConnectors((rule) => !liveConnector(rule));
+    },
+    revokeConnectors(applies) {
+      const rows = database.read((connection) =>
+        connection
+          .prepare(
+            `SELECT * FROM tool_approval_rules
+           WHERE kind = 'exact' AND tool_name LIKE 'connector:%' AND active = 1 AND revoked_at IS NULL`,
+          )
+          .all(),
+      ) as unknown as RuleRow[];
+      for (const row of rows) {
+        const rule = readConnector(row);
+        if (rule === undefined || applies(rule)) endConnector(row);
+      }
     },
     activate(botSlug, id) {
       const row = database.read((db) =>

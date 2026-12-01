@@ -12,6 +12,7 @@ import {
   manageChannelBridge,
   loadChannelIngests,
   manageChannelIngest,
+  loadMessagingApps,
   loadMessagingSnapshot,
   loadMessagingReachable,
   postMessagingConversation,
@@ -28,9 +29,27 @@ import {
   setMessagingThreadPolicy,
   setMessagingChannelTarget,
   readMessagingSource,
+  bridgeHost,
   type BridgeCall,
 } from './bridge.js';
 import type { BridgeActions } from './actions.js';
+import {
+  imConnectAccount,
+  reconnectImConnectAccount,
+} from '@botharness/host-client/im-connect-account';
+
+export interface ImConnectActions {
+  imConnectAccount(
+    channelId: string,
+    messageId: string,
+    selection?: Parameters<typeof imConnectAccount>[3],
+  ): ReturnType<typeof imConnectAccount>;
+  reconnectImConnectAccount(
+    channelId: string,
+    messageId: string,
+    id: string,
+  ): ReturnType<typeof reconnectImConnectAccount>;
+}
 
 export interface MessagingActions {
   messagingChannelTarget(slug: string, grantId: string, channelId: string | null): Promise<void>;
@@ -53,6 +72,8 @@ export interface MessagingActions {
 
 export function createMessagingActions(call: BridgeCall) {
   return {
+    imConnectAccount: (...args) => imConnectAccount(bridgeHost(call), ...args),
+    reconnectImConnectAccount: (...args) => reconnectImConnectAccount(bridgeHost(call), ...args),
     messagingChannelTarget: (slug, grantId, channelId) =>
       setMessagingChannelTarget(call, slug, grantId, channelId),
     messagingThreadPolicy: (slug, sourceEventId, policy) =>
@@ -78,6 +99,7 @@ export function createMessagingActions(call: BridgeCall) {
     senderAccess: (slug, input) => changeExternalSenderAccess(call, slug, input),
     messagingIdentity: (slug, input) => manageMessagingIdentity(call, slug, input),
     messagingConversation: (slug, input) => manageMessagingConversation(call, slug, input),
+    messagingApps: () => loadMessagingApps(call),
     messagingSnapshot: (slug, mode) => loadMessagingSnapshot(call, slug, mode),
     messagingReachable: (slug, bindingId, cursor) =>
       loadMessagingReachable(call, slug, bindingId, cursor),
@@ -94,6 +116,7 @@ export function createMessagingActions(call: BridgeCall) {
     messagingSend: (slug, grantId, requestId, text) =>
       sendMessaging(call, slug, grantId, requestId, text),
   } satisfies MessagingActions &
+    ImConnectActions &
     Pick<
       BridgeActions,
       | 'channelBridges'
@@ -107,6 +130,7 @@ export function createMessagingActions(call: BridgeCall) {
       | 'senderAccess'
       | 'messagingIdentity'
       | 'messagingConversation'
+      | 'messagingApps'
       | 'messagingSnapshot'
       | 'messagingReachable'
       | 'messagingPostConversation'

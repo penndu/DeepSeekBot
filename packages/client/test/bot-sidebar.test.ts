@@ -6,7 +6,10 @@ import { act, createElement, Profiler } from 'react';
 import { createRoot } from 'react-dom/client';
 import { describe, expect, it, vi } from 'vitest';
 import { BotSidebar } from '../src/client/bot-sidebar.js';
-import { zh, zhTranslate } from '../src/client/locale.js';
+import type { RosterHostFailure } from '../src/client/host-compatibility.js';
+import { en, zh, zhTranslate } from '../src/client/locale.js';
+import { ConnectionDiagnostics } from '../src/client/connection-diagnostics.js';
+import { disposeClientLog, installClientLog } from '../src/client/diagnostic-log.js';
 import { formatChannelListTime } from '../src/client/channel-row-status.js';
 import { store } from '../src/client/store.js';
 import {
@@ -102,6 +105,94 @@ vi.mock('@deepseek-ai/dsh-client-ui-primitives', async () => {
 });
 
 describe('bot sidebar rows', () => {
+  it.each<RosterHostFailure>([
+    { code: 'unsupported-dsh-version', dshVersion: '0.2.4-alpha.1' },
+    { code: 'plugin-not-loaded', dshVersion: '0.2.2-rc.5' },
+    { code: 'plugin-not-loaded', dshVersion: undefined },
+  ])('keeps $code ($dshVersion) available in the collapsed Channel list panel', (failure) => {
+    store.setRoster([], [FLAT_CHANNEL]);
+    store.setRosterStatus('error', failure);
+    const container = document.createElement('div');
+    container.innerHTML = renderSidebar();
+    const diagnostic = container.querySelector('[data-connection-diagnostics]');
+    expect(diagnostic?.textContent).toContain('版本不匹配');
+    if (failure.dshVersion !== undefined)
+      expect(diagnostic?.textContent).toContain(failure.dshVersion);
+    expect(
+      [...(diagnostic?.querySelectorAll('button') ?? [])].map((button) => button.textContent),
+    ).toEqual(['下载诊断包', '查看 Host 和 Client 日志', '复制分析提示词', '提交问题']);
+
+    captured.tooltipLabels.length = 0;
+    container.innerHTML = renderSidebar(false);
+    const rail = container.querySelector('.bh-region-rail');
+    expect(
+      rail?.querySelector('button[aria-label="连接诊断"][aria-haspopup="dialog"]'),
+    ).not.toBeNull();
+    expect(captured.tooltipLabels).toContainEqual(expect.stringContaining('版本不匹配'));
+    expect(rail?.querySelector(`button[data-channel-id="${FLAT_CHANNEL.id}"]`)).not.toBeNull();
+  });
+
+  it('offers diagnostics while activity reconnects and clears them on recovery', () => {
+    store.setActivitySync('stale');
+    try {
+      expect(renderSidebar()).toContain('活动同步中断，正在重连…');
+      expect(renderSidebar()).toContain('版本不匹配');
+      expect(renderSidebar()).toContain('复制分析提示词');
+      expect(renderSidebar(false)).toContain('aria-label="连接诊断"');
+    } finally {
+      store.setActivitySync('live');
+    }
+    expect(renderSidebar()).not.toContain('data-connection-diagnostics');
+  });
+
+  it('copies the running versions and local connection evidence when Host logs return 404', async () => {
+    Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
+    const labels: Readonly<Record<string, string>> = en;
+    const writeText = vi.fn(async (_value: string) => {});
+    const clipboard = Object.getOwnPropertyDescriptor(navigator, 'clipboard');
+    Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { writeText } });
+    const fetcher = vi.fn(async (url: string) =>
+      url.endsWith('host-compatibility')
+        ? Response.json({ dshVersion: '0.2.2-rc.5', tobsVersion: '1.8.0' })
+        : new Response(null, { status: 404 }),
+    );
+    vi.stubGlobal('fetch', fetcher);
+    const recorder = installClientLog({});
+    recorder.record('error', 'plugin-not-loaded', { message: 'private message' });
+    const node = document.createElement('div');
+    document.body.append(node);
+    const root = createRoot(node);
+    try {
+      await act(() =>
+        root.render(
+          createElement(ConnectionDiagnostics, {
+            failure: { code: 'plugin-not-loaded', dshVersion: '0.2.2-rc.5' },
+            t: (key) => labels[key] ?? key,
+          }),
+        ),
+      );
+      await act(async () => {
+        [...node.querySelectorAll('button')]
+          .find((button) => button.textContent === 'Copy analysis prompt')
+          ?.click();
+      });
+      await vi.waitFor(() => expect(writeText).toHaveBeenCalledOnce());
+      const prompt = writeText.mock.calls[0]?.[0];
+      expect(prompt).toContain('HTTP 404');
+      expect(prompt).toContain('DSH: 0.2.2-rc.5');
+      expect(prompt).toContain('Tobs: 1.8.0');
+      expect(prompt).toContain('plugin-not-loaded');
+      expect(prompt).not.toContain('private message');
+    } finally {
+      await act(() => root.unmount());
+      node.remove();
+      disposeClientLog();
+      vi.unstubAllGlobals();
+      if (clipboard === undefined) Reflect.deleteProperty(navigator, 'clipboard');
+      else Object.defineProperty(navigator, 'clipboard', clipboard);
+    }
+  });
+
   it('shows only the latest message time at the right of DM and Group titles', () => {
     const latestAt = '2026-10-10T14:25:00.000Z';
     const latestMessage = {

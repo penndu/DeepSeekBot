@@ -2,7 +2,7 @@ import { router, useNavigationContainerRef } from 'expo-router';
 import { useCallback, useMemo, useRef, useSyncExternalStore, type RefCallback } from 'react';
 import { cloudError } from '../../cloud/client';
 import { quietChannels, useHostSession, useHostSessions } from '../../host/host-session';
-import { useConversationFilter } from '../../host/native-conversation-filter';
+import { useEnvironmentScope } from '../../host/environment-scope';
 import { tabMenu } from '../design/tokens';
 import { showAppDialog } from '../primitives/app-dialog';
 import { useStrings } from '../strings';
@@ -47,7 +47,7 @@ export function useTabMenus({
   const t = useStrings();
   const navigation = useNavigationContainerRef();
   const hosts = useHostSessions();
-  const [scope] = useConversationFilter();
+  const [scope] = useEnvironmentScope();
   const targets = useCreationTargets(scope);
   const canGroup = chatsCreationActions(scope, targets).group;
   const { saved, client } = useHostSession();

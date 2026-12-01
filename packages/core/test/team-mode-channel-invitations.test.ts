@@ -61,6 +61,7 @@ describe('M14 invitation access', { timeout: 60_000 }, () => {
       if (authority === 'manager') {
         const role = f.team.roles.create(owner, 'M14 manager', ['channels.manageAll']).role;
         f.team.roles.set(owner, f.human.humanId, [role.roleId]);
+        f.team.channelAccess.visibilitySet(owner, group.id, { kind: 'roles', roleIds: ['member'] });
       } else if (authority !== 'owner' && authority !== 'channel-owner') {
         f.team.channelAccess.addMember(owner, group.id, 'bob');
         if (authority === 'admin') f.team.channelAccess.adminsSet(owner, group.id, ['bob']);
@@ -68,10 +69,13 @@ describe('M14 invitation access', { timeout: 60_000 }, () => {
       const target = await f.team.createMember(owner, 'm14-target', 'Search Target', ['admin']);
       const inactive = await f.team.createMember(owner, 'm14-inactive', 'Search Inactive');
       await f.team.deactivate(owner, inactive.member.humanId);
-      f.team.channelAccess.policySet(owner, group.id, {
-        ...f.team.channelAccess.view(authority === 'channel-owner' ? f.human : owner, group.id)
-          .policy,
-        addMembers: authority === 'everyone' ? 'everyone' : 'admins',
+      const policy = f.team.channelAccess.view(
+        authority === 'channel-owner' ? f.human : owner,
+        group.id,
+      ).policy;
+      f.team.channelAccess.policySet(authority === 'channel-owner' ? f.human : owner, group.id, {
+        ...policy,
+        everyone: { ...policy.everyone, addMembers: authority === 'everyone' ? 'allow' : 'deny' },
       });
       const actor = authority === 'owner' ? owner : f.human;
       const reads = f.db.diagnostics().metrics.reads;
@@ -105,7 +109,10 @@ describe('M14 invitation access', { timeout: 60_000 }, () => {
     f.team.channelAccess.addMember(owner, group.id, 'bob');
     f.team.channelAccess.policySet(owner, group.id, {
       ...f.team.channelAccess.view(owner, group.id).policy,
-      addMembers: 'admins',
+      everyone: {
+        ...f.team.channelAccess.view(owner, group.id).policy.everyone,
+        addMembers: 'deny',
+      },
     });
     await f.team.changePassword(f.human, f.initialPassword, 'm14-password-2', false);
     const login = await f.team.signIn('bob', 'm14-password-2', 'm14-ip');
@@ -138,7 +145,10 @@ describe('M14 invitation access', { timeout: 60_000 }, () => {
     );
     f.team.channelAccess.policySet(owner, group.id, {
       ...f.team.channelAccess.view(owner, group.id).policy,
-      addMembers: 'everyone',
+      everyone: {
+        ...f.team.channelAccess.view(owner, group.id).policy.everyone,
+        addMembers: 'allow',
+      },
     });
     await f.team.accessSettled();
     const allowed = await f.team.signIn('bob', 'm14-password-2', 'm14-ip-allowed');
@@ -182,7 +192,7 @@ describe('M14 invitation access', { timeout: 60_000 }, () => {
     const reads = f.db.diagnostics().metrics.reads;
     const candidates = f.team.channelAccess.memberCandidates(owner, group.id, 'Candidate');
     expect(candidates).toHaveLength(100);
-    expect(f.db.diagnostics().metrics.reads - reads).toBe(4);
+    expect(f.db.diagnostics().metrics.reads - reads).toBe(5);
     expect(f.team.channelAccess.memberCandidates(owner, group.id, 'Candidate 999')).toEqual([
       { humanId: 'candidate-0999', displayName: 'Candidate 999', username: null },
     ]);

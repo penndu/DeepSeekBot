@@ -2,6 +2,7 @@ import { OWNER_HUMAN_CONTEXT } from '../humans/context.js';
 import { createHash, randomBytes, timingSafeEqual } from 'node:crypto';
 
 import type { OperationalDatabaseModulePort } from '../database/owner.js';
+import { storedDeviceRelayToken } from '@botharness/host-protocol/private-relay';
 
 export const PAIRING_OFFER_TTL_MS = 10 * 60 * 1000;
 const LAST_SEEN_RESOLUTION_MS = 60 * 1000;
@@ -92,17 +93,23 @@ export interface PendingDeviceKey {
   approved: boolean;
 }
 
+type OfferBinding = {
+  verifierHash?: string;
+  name?: string;
+  humanId?: string;
+  relationshipId?: string;
+  relayOrigin?: string;
+};
+
 export interface DevicePairing {
   host(): HostIdentity;
-  createOffer(binding?: {
-    verifierHash?: string;
-    name?: string;
-    humanId?: string;
-    relationshipId?: string;
-  }): PairingOffer;
+  createOffer(binding?: OfferBinding): PairingOffer;
+  reserveOffer(binding: OfferBinding): { offer: PairingOffer; commit(): boolean };
   offerStatus(receipt: string): OfferStatus;
   claimRelationshipOffer(offer: string): boolean;
   clearOffers(): void;
+  clearRelayOffers(origin: string): void;
+  pauseRelayOffers(origin: string): () => void;
   stopOfferExpiry(): void;
   redeem(input: {
     offer: string;
@@ -110,6 +117,7 @@ export interface DevicePairing {
     verifier?: string;
     publicKey?: string;
     allowReconnect?: boolean;
+    relayV3?: boolean;
   }): Redemption;
   resumeKeyRedemption(input: {
     offer: string;
@@ -135,11 +143,14 @@ export interface DevicePairing {
     listener: (event: KeyWatchEvent) => void,
   ): () => void;
   cancelRelationshipOffers(relationshipId: string, publicKey: string): number;
-  admitKey(authorization: string | undefined, publicKey: string): Admission;
-  admit(authorization: string | undefined, noisePublicKey?: string): Admission;
+  admitKey(authorization: string | undefined, publicKey: string, relayV3?: boolean): Admission;
+  admit(authorization: string | undefined, noisePublicKey?: string, relayV3?: boolean): Admission;
   check(deviceId: string): Admission;
   acknowledgeFeed(deviceId: string): Admission;
   list(): PairedDevice[];
+  relayTokens(origin: string): string[];
+  relayBlockers(origin: string): Pick<PairedDevice, 'id' | 'name'>[];
+  unpair(deviceId: string, close: () => void): () => void;
   revoke(deviceId: string): { revoked: boolean; closedStreams: number };
   closeStreams(): number;
   attachStream(deviceId: string, close: () => void): () => void;
@@ -151,9 +162,10 @@ export interface DevicePairingOptions {
   ownerHumanId?: () => string;
   now?: () => number;
   record?: (event: DevicePairingEvent) => void;
-  onRevoked?: (deviceId: string) => void;
+  onRevoked?: (deviceId: string, departed?: Promise<void>) => void;
   onChange?: () => void;
   onPaired?: (device: PairedDevice) => void;
+  onRelayCapabilityChanged?: () => void;
   members?: {
     redeem(
       humanId: string,
@@ -184,6 +196,7 @@ interface Row {
   last_seen_at: string | null;
   feed_read_at: string | null;
   revoked_at: string | null;
+  relay_v3: number;
 }
 
 const CREDENTIAL = /^Device ([A-Za-z0-9_-]{16,64})\.([A-Za-z0-9_-]{32,128})$/u;
@@ -237,9 +250,12 @@ export function createDevicePairing(options: DevicePairingOptions): DevicePairin
       publicKey?: string;
       approved?: boolean;
       relationshipId?: string;
+      relayOrigin?: string;
     }
   >();
   const settled = new Map<string, SettledOfferStatus>();
+  const pausedRelayOffers = new Set<string>();
+  let offerGeneration = 0;
   const keyWatches = new Map<
     string,
     { listeners: Set<(event: KeyWatchEvent) => void>; timer?: ReturnType<typeof setTimeout> }
@@ -254,6 +270,7 @@ export function createDevicePairing(options: DevicePairingOptions): DevicePairin
     if (unconfirmedKeyRedemptions.size === 0 && options.onChange === undefined) stopOfferExpiry();
   };
   const streams = new Map<string, Set<() => void>>();
+  const departing = new Map<string, () => void>();
   let expiry: ReturnType<typeof setTimeout> | undefined;
 
   const stopOfferExpiry = (): void => {
@@ -315,15 +332,17 @@ export function createDevicePairing(options: DevicePairingOptions): DevicePairin
     if (swept) changed();
   };
 
+  const inactiveRelationship = `EXISTS (
+    SELECT 1 FROM relationship_device_grants AS grant_ref
+    JOIN host_relationships AS relationship ON relationship.relationship_id = grant_ref.relationship_id
+    WHERE grant_ref.device_id = device.device_id AND relationship.state != 'active'
+  )`;
   const row = (deviceId: string) => {
     const current = database.read(
       (connection) =>
         connection
-          .prepare(`SELECT device.*, EXISTS (
-          SELECT 1 FROM relationship_device_grants AS grant_ref
-          JOIN host_relationships AS relationship ON relationship.relationship_id = grant_ref.relationship_id
-          WHERE grant_ref.device_id = device.device_id AND relationship.state != 'active'
-        ) AS relationship_inactive FROM paired_devices AS device WHERE device.device_id = ?`)
+          .prepare(`SELECT device.*, ${inactiveRelationship} AS relationship_inactive
+          FROM paired_devices AS device WHERE device.device_id = ?`)
           .get(deviceId) as Row | undefined,
     );
     if (current === undefined) return undefined;
@@ -386,11 +405,23 @@ export function createDevicePairing(options: DevicePairingOptions): DevicePairin
     return { id, name: options.hostName };
   };
 
-  return {
-    host,
-    stopOfferExpiry,
-
-    createOffer(binding) {
+  const reserveOffer = (binding?: OfferBinding) => {
+    const offer = token(24);
+    const receipt = token(9);
+    const expiresAt = now() + PAIRING_OFFER_TTL_MS;
+    const humanId = ownerHumanId();
+    const generation = offerGeneration;
+    let committed = false;
+    const commit = () => {
+      if (
+        committed ||
+        generation !== offerGeneration ||
+        expiresAt <= now() ||
+        humanId !== ownerHumanId() ||
+        (binding?.relayOrigin && pausedRelayOffers.has(binding.relayOrigin))
+      )
+        return false;
+      committed = true;
       sweep();
       let displacedKey = false;
       while (offers.size >= MAX_OPEN_OFFERS) {
@@ -400,23 +431,60 @@ export function createDevicePairing(options: DevicePairingOptions): DevicePairin
         offers.delete(oldest);
         settle(displaced.receipt, { state: 'superseded' });
       }
-      const offer = token(24);
-      const receipt = token(9);
-      const expiresAt = now() + PAIRING_OFFER_TTL_MS;
       offers.set(digest(offer).toString('hex'), {
         expiresAt,
         receipt,
         ...binding,
-        humanId: ownerHumanId(),
+        humanId,
         ...(binding?.humanId === undefined ? {} : { memberHumanId: binding.humanId }),
       });
       scheduleOfferExpiry();
       if (displacedKey) changed();
       record({ phase: 'offer-created' });
-      return { offer, expiresAt: iso(expiresAt), receipt };
+      return true;
+    };
+    return { offer: { offer, expiresAt: iso(expiresAt), receipt }, commit };
+  };
+
+  const endDevice = (
+    deviceId: string,
+    leaving?: { close: () => void; departed: Promise<void> },
+  ): { revoked: boolean; closedStreams: number } => {
+    forgetRedemption(deviceId);
+    const known = row(deviceId) !== undefined;
+    const changed = database.transaction(
+      (connection) =>
+        connection
+          .prepare(
+            'UPDATE paired_devices SET revoked_at = ? WHERE device_id = ? AND revoked_at IS NULL',
+          )
+          .run(iso(now()), deviceId).changes,
+      ['paired-devices'],
+    );
+    const open = [...(streams.get(deviceId) ?? [])].filter((close) => close !== leaving?.close);
+    streams.delete(deviceId);
+    for (const close of open) close();
+    const revoked = Number(changed) !== 0 || open.length !== 0;
+    if (revoked) record({ phase: 'device-revoked', deviceId, closedStreams: open.length });
+    if (known || revoked) {
+      if (leaving) options.onRevoked?.(deviceId, leaving.departed);
+      else options.onRevoked?.(deviceId);
+    }
+    return { revoked, closedStreams: open.length };
+  };
+
+  return {
+    host,
+    stopOfferExpiry,
+    reserveOffer,
+    createOffer(binding) {
+      const reserved = reserveOffer(binding);
+      reserved.commit();
+      return reserved.offer;
     },
 
     clearOffers() {
+      offerGeneration++;
       unconfirmedKeyRedemptions.clear();
       stopOfferExpiry();
       if (offers.size === 0) return;
@@ -427,6 +495,24 @@ export function createDevicePairing(options: DevicePairingOptions): DevicePairin
         record({ phase: 'offer-refused' });
       }
       changed();
+    },
+
+    clearRelayOffers(origin) {
+      let cleared = false;
+      for (const [key, open] of offers) {
+        if (open.relayOrigin !== origin) continue;
+        offers.delete(key);
+        settle(open.receipt, { state: 'superseded' });
+        cleared = true;
+      }
+      if (cleared) changed();
+    },
+
+    pauseRelayOffers(origin) {
+      pausedRelayOffers.add(origin);
+      return () => {
+        pausedRelayOffers.delete(origin);
+      };
     },
 
     offerStatus(receipt) {
@@ -570,8 +656,8 @@ export function createDevicePairing(options: DevicePairingOptions): DevicePairin
       return cancelled;
     },
 
-    admitKey(authorization, publicKey) {
-      const admitted = this.admit(authorization, publicKey);
+    admitKey(authorization, publicKey, relayV3) {
+      const admitted = this.admit(authorization, publicKey, relayV3);
       if (admitted.ok) forgetRedemption(admitted.device.id);
       return admitted;
     },
@@ -595,6 +681,8 @@ export function createDevicePairing(options: DevicePairingOptions): DevicePairin
     redeem(input) {
       const key = digest(input.offer).toString('hex');
       const open = offers.get(key);
+      if (open?.relayOrigin && pausedRelayOffers.has(open.relayOrigin))
+        return { ok: false, code: 'device-approval-required' };
       if (
         open !== undefined &&
         (open.publicKey !== undefined || input.publicKey !== undefined) &&
@@ -675,7 +763,9 @@ export function createDevicePairing(options: DevicePairingOptions): DevicePairin
           }
           connection
             .prepare(
-              'INSERT INTO paired_devices (device_id, name, secret_hash, paired_at, public_key, human_id) VALUES (?, ?, ?, ?, ?, ?)',
+              `INSERT INTO paired_devices
+                (device_id, name, secret_hash, paired_at, public_key, human_id, relay_origin, relay_v3)
+               VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
             )
             .run(
               id,
@@ -684,6 +774,8 @@ export function createDevicePairing(options: DevicePairingOptions): DevicePairin
               pairedAt,
               input.publicKey ?? null,
               open.humanId,
+              open.relayOrigin ?? null,
+              input.relayV3 === true ? 1 : 0,
             );
           if (open.relationshipId !== undefined)
             connection
@@ -762,7 +854,7 @@ export function createDevicePairing(options: DevicePairingOptions): DevicePairin
       return { deviceId: id, credential: `${id}.${secret}` };
     },
 
-    admit(authorization, noisePublicKey) {
+    admit(authorization, noisePublicKey, relayV3) {
       if (authorization?.startsWith('Device member.')) {
         const member = options.members?.admit(authorization, noisePublicKey);
         return member
@@ -786,7 +878,18 @@ export function createDevicePairing(options: DevicePairingOptions): DevicePairin
         record({ phase: 'device-refused', code: 'device-unknown' });
         return { ok: false, code: 'device-unknown' };
       }
-      return active(current);
+      const admission = active(current);
+      if (admission.ok && noisePublicKey && relayV3 === true && current.relay_v3 === 0) {
+        database.transaction(
+          (connection) =>
+            connection
+              .prepare('UPDATE paired_devices SET relay_v3 = 1 WHERE device_id = ?')
+              .run(deviceId),
+          ['paired-devices'],
+        );
+        options.onRelayCapabilityChanged?.();
+      }
+      return admission;
     },
 
     check(deviceId) {
@@ -827,25 +930,54 @@ export function createDevicePairing(options: DevicePairingOptions): DevicePairin
       ).map(device);
     },
 
+    relayTokens(origin) {
+      const grants = database.read((connection) =>
+        connection
+          .prepare(
+            `SELECT device_id, secret_hash, revoked_at FROM paired_devices AS device
+            WHERE public_key IS NOT NULL AND human_id = ?
+            AND NOT ${inactiveRelationship} ORDER BY device_id`,
+          )
+          .all(ownerHumanId()),
+      ) as unknown as Pick<Row, 'device_id' | 'secret_hash' | 'revoked_at'>[];
+      return grants
+        .filter((grant) => grant.revoked_at === null || departing.has(grant.device_id))
+        .map((grant) => storedDeviceRelayToken(origin, grant.device_id, grant.secret_hash));
+    },
+
+    relayBlockers(origin) {
+      const rows = database.read((connection) =>
+        connection
+          .prepare(`SELECT device_id AS id, name FROM paired_devices AS device
+          WHERE public_key IS NOT NULL AND revoked_at IS NULL AND relay_v3 = 0 AND human_id = ?
+          AND (relay_origin IS NULL OR relay_origin = ?)
+          AND NOT ${inactiveRelationship} ORDER BY device_id`)
+          .all(ownerHumanId(), origin),
+      ) as unknown as Pick<PairedDevice, 'id' | 'name'>[];
+      return rows;
+    },
+
+    unpair(deviceId, close) {
+      let left!: () => void;
+      const departed = new Promise<void>((resolve) => {
+        left = () => {
+          departing.delete(deviceId);
+          resolve();
+        };
+      });
+      departing.set(deviceId, close);
+      try {
+        endDevice(deviceId, { close, departed });
+      } catch (error) {
+        left();
+        throw error;
+      }
+      return left;
+    },
+
     revoke(deviceId) {
-      forgetRedemption(deviceId);
-      const known = row(deviceId) !== undefined;
-      const changed = database.transaction(
-        (connection) =>
-          connection
-            .prepare(
-              'UPDATE paired_devices SET revoked_at = ? WHERE device_id = ? AND revoked_at IS NULL',
-            )
-            .run(iso(now()), deviceId).changes,
-        ['paired-devices'],
-      );
-      const open = [...(streams.get(deviceId) ?? [])];
-      streams.delete(deviceId);
-      for (const close of open) close();
-      const revoked = Number(changed) !== 0 || open.length !== 0;
-      if (revoked) record({ phase: 'device-revoked', deviceId, closedStreams: open.length });
-      if (known || revoked) options.onRevoked?.(deviceId);
-      return { revoked, closedStreams: open.length };
+      departing.get(deviceId)?.();
+      return endDevice(deviceId);
     },
 
     closeStreams() {

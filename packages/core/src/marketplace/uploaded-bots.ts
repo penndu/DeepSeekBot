@@ -1,3 +1,4 @@
+import type { MarketplaceSkillUploadInput } from '@botharness/host-protocol/marketplace-skill';
 import type {
   MarketplaceAvatarEdit,
   MarketplaceAvatarPublish,
@@ -25,6 +26,7 @@ import type {
   MarketplaceClient,
   MarketplaceEntry,
   MarketplaceFile,
+  MarketplaceRefusal,
   MarketplaceResult,
 } from './client.js';
 
@@ -50,7 +52,7 @@ export interface UploadPresentation {
   replaces?: string;
 }
 
-type Refusal = { ok: false; code: string; path?: string };
+type Refusal = MarketplaceRefusal;
 type Result<T> = { ok: true; value: T } | Refusal;
 
 const FETCH_CONCURRENCY = 6;
@@ -167,6 +169,18 @@ export function createMarketplaceUploads(deps: {
           author: author.value,
         },
       };
+    },
+
+    writeSkill(input: MarketplaceSkillUploadInput, replacing?: string) {
+      return signed((token) => client.skillWrite(token, input, replacing));
+    },
+
+    mineSkills() {
+      return signed((token) => client.skillMine(token));
+    },
+
+    removeSkill(id: string) {
+      return signed((token) => client.skillDelete(token, id));
     },
 
     publishAvatar(input: MarketplaceAvatarPublish) {

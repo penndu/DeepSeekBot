@@ -129,7 +129,7 @@ export function CompanionSettings({
     <>
       <SettingsRow
         title={t('companion.speechSound')}
-        description={t('companion.speechSoundHint')}
+        info={{ label: t('companion.speechSound'), text: t('companion.speechSoundHint') }}
         control={
           <Switch
             checked={state.speechSound}
@@ -141,7 +141,7 @@ export function CompanionSettings({
       />
       <SettingsRow
         title={t('companion.retention')}
-        description={t('companion.capacityHint')}
+        info={{ label: t('companion.retention'), text: t('companion.capacityHint') }}
         control={
           <NumberStepper
             label={t('companion.retention')}

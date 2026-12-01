@@ -1,16 +1,4 @@
-import {
-  CircularProgressIndicator,
-  Column,
-  DropdownMenu,
-  Host,
-  Icon,
-  IconButton,
-  RNHostView,
-  Row,
-  Spacer,
-  Surface,
-  Text,
-} from '@expo/ui/jetpack-compose';
+import { Column, Host, RNHostView, Row, Surface, Text } from '@expo/ui/jetpack-compose';
 import {
   fillMaxWidth,
   height as nativeHeight,
@@ -27,12 +15,15 @@ import Animated, { useAnimatedStyle } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { BotAvatar } from '../bot-avatar';
+import { hostTheme } from '../design/material-tokens';
 import { useDesignTheme } from '../design/theme';
 import { clampScaledIconSize } from '../design/scaled-icon-size';
 import { cappedTextSize, headerLabelScaleCeiling } from '../design/capped-text';
-import { composeIsland } from '../design/island-compose.android';
+import { tonalPill } from '../design/tonal-pill.android';
 import { materialIconButton, materialMenu, radius, space } from '../design/tokens';
-import { MaterialMenuGroup } from '../primitives/material-menu.android';
+import { InlineLoadingIndicator } from '../primitives/inline-loading-indicator.android';
+import { MaterialMenu, MaterialMenuGroup } from '../primitives/material-menu.android';
+import { MaterialIconButton } from '../primitives/material-icon-button.android';
 import { MenuIcon } from '../primitives/menu-icon';
 import { MorphTitle } from './morph-title.android';
 import { sessionMenuHeader, sessionPlaceLabel } from './session-place';
@@ -80,22 +71,18 @@ export function ConversationTopBar({
   const mark = materialIconButton.container;
   const status = connectionLabel ?? subtitle;
   const showStatus = status !== undefined && !theme.largeText;
-  const identityHeight = (scale: number, withStatus: boolean) =>
-    Math.max(
-      theme.touch,
-      Math.ceil(
-        (theme.type.title.line + (withStatus ? theme.type.meta.line : 0)) * scale + space.x2 * 2,
-      ),
-    );
-  const islandHeight = identityHeight(
-    Math.min(theme.fontScale, headerLabelScaleCeiling),
-    showStatus || place !== undefined,
+  const labelScale = Math.min(theme.fontScale, headerLabelScaleCeiling);
+  const metaLine = showStatus || place !== undefined ? theme.type.meta.line : 0;
+  const islandHeight = Math.max(
+    theme.touch,
+    Math.ceil((theme.type.title.line + metaLine) * labelScale + space.x2 * 2),
   );
   const glyph = clampScaledIconSize(
     theme.type.meta.size,
     theme.fontScale,
     theme.type.meta.size * headerLabelScaleCeiling,
   );
+  const ink = theme.tone.selected.ink;
   const placeRow =
     place === undefined ? null : (
       <Row
@@ -105,18 +92,18 @@ export function ConversationTopBar({
       >
         <RNHostView modifiers={[size(glyph, glyph)]}>
           <View accessible={false} importantForAccessibility="no-hide-descendants">
-            <HostGlyph icon={place.hostIcon} size={glyph} color={theme.color.muted} />
+            <HostGlyph icon={place.hostIcon} size={glyph} color={ink} />
           </View>
         </RNHostView>
         {place.folder === undefined ? null : (
           <Row verticalAlignment="center" horizontalArrangement={{ spacedBy: space.x2 }}>
             <RNHostView modifiers={[size(glyph, glyph)]}>
               <View accessible={false} importantForAccessibility="no-hide-descendants">
-                <FolderIcon color={theme.color.muted} size={glyph} />
+                <FolderIcon color={ink} size={glyph} />
               </View>
             </RNHostView>
             <Text
-              color={theme.color.muted}
+              color={ink}
               style={{
                 typography: 'bodySmall',
                 fontSize: cappedTextSize(
@@ -140,7 +127,7 @@ export function ConversationTopBar({
       </Row>
     );
   const titleLabel = variant === 'session' ? sessionPlaceLabel(title, place) : title;
-  const actionSize = Math.min(islandHeight, identityHeight(1, true));
+  const actionSize = theme.touch;
   const titleStyle = {
     typography: 'titleMedium',
     fontWeight: 'bold',
@@ -154,21 +141,96 @@ export function ConversationTopBar({
     onClick: () => void,
     enabled = true,
   ) => (
-    <IconButton
-      onClick={onClick}
-      enabled={enabled}
-      colors={{ contentColor: theme.color.fg }}
+    <MaterialIconButton
+      style="field"
+      source={source}
+      label={label}
+      id={id}
+      size={actionSize}
+      disabled={!enabled}
+      onPress={onClick}
+    />
+  );
+  const { surface: island, modifiers: islandLook } = tonalPill(theme, islandHeight, 'selected');
+  const identity = (widthModifier: ReturnType<typeof weight>, onClick?: () => void) => (
+    <Surface
+      {...island}
+      {...(onClick === undefined ? {} : { onClick })}
       modifiers={[
-        size(actionSize, actionSize),
-        testID(id),
-        semantics({ contentDescription: label }),
+        widthModifier,
+        ...islandLook,
+        testID('chat-identity'),
+        semantics({
+          contentDescription: [
+            titleLabel,
+            status,
+            titleMenu === undefined ? undefined : t.sessionDetail.options,
+          ]
+            .filter(Boolean)
+            .join(', '),
+        }),
       ]}
     >
-      <Icon source={source} size={materialIconButton.iconSize} />
-    </IconButton>
+      <Row
+        verticalAlignment="center"
+        horizontalArrangement={{ spacedBy: space.x3 }}
+        modifiers={[
+          nativeHeight(islandHeight),
+          padding(variant === 'session' ? space.x4 : space.x2, space.x2, space.x4, space.x2),
+        ]}
+      >
+        {variant === 'session' ? null : (
+          <RNHostView modifiers={[size(mark, mark)]}>
+            <View accessible={false} importantForAccessibility="no-hide-descendants">
+              {bot === undefined ? (
+                <GroupMark
+                  avatar={avatar}
+                  {...(initial === undefined ? {} : { initial })}
+                  size={mark}
+                  corner={radius.round}
+                />
+              ) : (
+                <BotAvatar bot={bot} size={mark} ring={false} />
+              )}
+            </View>
+          </RNHostView>
+        )}
+        <Column modifiers={[weight(1)]}>
+          <MorphTitle title={title} pending={titlePending} style={titleStyle} />
+          {placeRow}
+          {!showStatus ? null : (
+            <Row verticalAlignment="center" horizontalArrangement={{ spacedBy: space.x2 }}>
+              {activeBots.length === 0 ? null : (
+                <RNHostView
+                  modifiers={[
+                    size(
+                      theme.type.meta.line * Math.min(3, activeBots.length) -
+                        space.x2 * (Math.min(3, activeBots.length) - 1),
+                      theme.type.meta.line,
+                    ),
+                  ]}
+                >
+                  <HeaderBotStack bots={activeBots} size={theme.type.meta.line} />
+                </RNHostView>
+              )}
+              <Text
+                modifiers={[weight(1)]}
+                color={ink}
+                style={{ typography: 'bodySmall' }}
+                maxLines={1}
+                overflow="ellipsis"
+              >
+                {status}
+              </Text>
+            </Row>
+          )}
+        </Column>
+        {connectionLabel === undefined ? null : (
+          <InlineLoadingIndicator accessibilityLabel={connectionLabel} />
+        )}
+      </Row>
+    </Surface>
   );
-  const { surface: island, modifiers: islandLook } = composeIsland(theme, islandHeight);
-  const { modifiers: actionLook } = composeIsland(theme, actionSize);
   return (
     <View
       testID="android-chat-header"
@@ -197,53 +259,29 @@ export function ConversationTopBar({
         pointerEvents={history?.hiddenNow ? 'none' : 'box-none'}
         importantForAccessibility={history?.hiddenNow ? 'no-hide-descendants' : 'auto'}
       >
-        <Host
-          matchContents={{ vertical: true }}
-          colorScheme={theme.scheme}
-          seedColor={theme.color.accent}
-          ignoreSafeAreaKeyboardInsets
-        >
+        <Host matchContents={{ vertical: true }} {...hostTheme(theme)} ignoreSafeAreaKeyboardInsets>
           {selection !== undefined ? (
             <Row
               verticalAlignment="center"
               horizontalArrangement={{ spacedBy: space.x2 }}
               modifiers={[fillMaxWidth(), padding(space.x3, space.x2, space.x3, space.x2)]}
             >
-              <Surface {...island} modifiers={actionLook}>
+              <>
                 {action(
                   'chat-selection-close',
                   t.messageSelection.close,
                   require('../../../assets/header/close.xml'),
                   selection.onCancel,
                 )}
-              </Surface>
+              </>
               <Surface {...island} modifiers={[...islandLook, testID('chat-selection-count')]}>
                 <Row
                   verticalAlignment="center"
                   modifiers={[nativeHeight(islandHeight), padding(space.x5, 0, space.x5, 0)]}
                 >
-                  <Text style={titleStyle} maxLines={1} overflow="ellipsis">
+                  <Text color={ink} style={titleStyle} maxLines={1} overflow="ellipsis">
                     {t.messageSelection.count(selection.count)}
                   </Text>
-                </Row>
-              </Surface>
-              <Spacer modifiers={[weight(1)]} />
-              <Surface {...island} modifiers={[...actionLook, testID('chat-selection-actions')]}>
-                <Row verticalAlignment="center">
-                  {action(
-                    'chat-selection-copy',
-                    t.copy,
-                    require('../../../assets/row-icons/copy.xml'),
-                    selection.onCopy,
-                    selection.count > 0,
-                  )}
-                  {action(
-                    'chat-selection-screenshot',
-                    t.feedback.screenshot,
-                    require('../../../assets/row-icons/share.xml'),
-                    selection.onScreenshot,
-                    selection.count > 0,
-                  )}
                 </Row>
               </Surface>
             </Row>
@@ -254,7 +292,7 @@ export function ConversationTopBar({
               modifiers={[fillMaxWidth(), padding(space.x3, space.x2, space.x3, space.x2)]}
             >
               {leading === 'none' ? null : (
-                <Surface {...island} modifiers={actionLook}>
+                <>
                   {leading === 'drawer'
                     ? action(
                         'session-drawer-button',
@@ -268,312 +306,115 @@ export function ConversationTopBar({
                         require('../../../assets/header/arrow-back.xml'),
                         onBack,
                       )}
-                </Surface>
+                </>
               )}
               {titleMenu === undefined ? (
-                <Surface
-                  {...island}
-                  {...(titleMenu !== undefined
-                    ? { onClick: () => setTitleMenuOpen(true) }
-                    : onProfile === undefined
-                      ? {}
-                      : { onClick: onProfile })}
-                  modifiers={[
-                    weight(1),
-                    ...islandLook,
-                    testID('chat-identity'),
-                    semantics({
-                      contentDescription: [
-                        titleLabel,
-                        status,
-                        titleMenu === undefined ? undefined : t.sessionDetail.options,
-                      ]
-                        .filter(Boolean)
-                        .join(', '),
-                    }),
-                  ]}
-                >
-                  <Row
-                    verticalAlignment="center"
-                    horizontalArrangement={{ spacedBy: space.x3 }}
-                    modifiers={[
-                      nativeHeight(islandHeight),
-                      padding(
-                        variant === 'session' ? space.x4 : space.x2,
-                        space.x2,
-                        space.x4,
-                        space.x2,
-                      ),
-                    ]}
-                  >
-                    {variant === 'session' ? null : (
-                      <RNHostView modifiers={[size(mark, mark)]}>
-                        <View accessible={false} importantForAccessibility="no-hide-descendants">
-                          {bot === undefined ? (
-                            <GroupMark
-                              avatar={avatar}
-                              {...(initial === undefined ? {} : { initial })}
-                              size={mark}
-                              corner={radius.round}
-                            />
-                          ) : (
-                            <BotAvatar bot={bot} size={mark} ring={false} />
-                          )}
-                        </View>
-                      </RNHostView>
-                    )}
-                    <Column modifiers={[weight(1)]}>
-                      <MorphTitle title={title} pending={titlePending} style={titleStyle} />
-                      {placeRow}
-                      {!showStatus ? null : (
-                        <Row
-                          verticalAlignment="center"
-                          horizontalArrangement={{ spacedBy: space.x2 }}
-                        >
-                          {activeBots.length === 0 ? null : (
-                            <RNHostView
-                              modifiers={[
-                                size(
-                                  theme.type.meta.line * Math.min(3, activeBots.length) -
-                                    space.x2 * (Math.min(3, activeBots.length) - 1),
-                                  theme.type.meta.line,
-                                ),
-                              ]}
-                            >
-                              <HeaderBotStack bots={activeBots} size={theme.type.meta.line} />
-                            </RNHostView>
-                          )}
-                          <Text
-                            modifiers={[weight(1)]}
-                            color={theme.color.muted}
-                            style={{ typography: 'bodySmall' }}
-                            maxLines={1}
-                            overflow="ellipsis"
-                          >
-                            {status}
-                          </Text>
-                        </Row>
-                      )}
-                    </Column>
-                    {connectionLabel === undefined ? null : (
-                      <CircularProgressIndicator
-                        color={theme.color.accent}
-                        modifiers={[
-                          size(materialIconButton.iconSize, materialIconButton.iconSize),
-                          semantics({ contentDescription: connectionLabel }),
-                        ]}
-                      />
-                    )}
-                  </Row>
-                </Surface>
+                identity(weight(1), onProfile)
               ) : (
-                <DropdownMenu
+                <MaterialMenu
                   expanded={titleMenuOpen}
                   onDismissRequest={() => setTitleMenuOpen(false)}
-                  color="transparent"
-                  shadowElevation={0}
                   modifiers={[weight(1)]}
+                  trigger={<>{identity(fillMaxWidth(), () => setTitleMenuOpen(true))}</>}
                 >
-                  <DropdownMenu.Trigger>
-                    <Surface
-                      {...island}
-                      {...(titleMenu !== undefined
-                        ? { onClick: () => setTitleMenuOpen(true) }
-                        : onProfile === undefined
-                          ? {}
-                          : { onClick: onProfile })}
-                      modifiers={[
-                        fillMaxWidth(),
-                        ...islandLook,
-                        testID('chat-identity'),
-                        semantics({
-                          contentDescription: [
-                            titleLabel,
-                            status,
-                            titleMenu === undefined ? undefined : t.sessionDetail.options,
-                          ]
-                            .filter(Boolean)
-                            .join(', '),
-                        }),
-                      ]}
-                    >
-                      <Row
-                        verticalAlignment="center"
-                        horizontalArrangement={{ spacedBy: space.x3 }}
-                        modifiers={[
-                          nativeHeight(islandHeight),
-                          padding(
-                            variant === 'session' ? space.x4 : space.x2,
-                            space.x2,
-                            space.x4,
-                            space.x2,
-                          ),
-                        ]}
-                      >
-                        {variant === 'session' ? null : (
-                          <RNHostView modifiers={[size(mark, mark)]}>
-                            <View
-                              accessible={false}
-                              importantForAccessibility="no-hide-descendants"
-                            >
-                              {bot === undefined ? (
-                                <GroupMark
-                                  avatar={avatar}
-                                  {...(initial === undefined ? {} : { initial })}
-                                  size={mark}
-                                  corner={radius.round}
-                                />
-                              ) : (
-                                <BotAvatar bot={bot} size={mark} ring={false} />
-                              )}
-                            </View>
-                          </RNHostView>
-                        )}
-                        <Column modifiers={[weight(1)]}>
-                          <MorphTitle title={title} pending={titlePending} style={titleStyle} />
-                          {placeRow}
-                          {!showStatus ? null : (
-                            <Row
-                              verticalAlignment="center"
-                              horizontalArrangement={{ spacedBy: space.x2 }}
-                            >
-                              {activeBots.length === 0 ? null : (
-                                <RNHostView
-                                  modifiers={[
-                                    size(
-                                      theme.type.meta.line * Math.min(3, activeBots.length) -
-                                        space.x2 * (Math.min(3, activeBots.length) - 1),
-                                      theme.type.meta.line,
-                                    ),
-                                  ]}
-                                >
-                                  <HeaderBotStack bots={activeBots} size={theme.type.meta.line} />
-                                </RNHostView>
-                              )}
-                              <Text
-                                modifiers={[weight(1)]}
-                                color={theme.color.muted}
-                                style={{ typography: 'bodySmall' }}
-                                maxLines={1}
-                                overflow="ellipsis"
-                              >
-                                {status}
-                              </Text>
-                            </Row>
-                          )}
-                        </Column>
-                        {connectionLabel === undefined ? null : (
-                          <CircularProgressIndicator
-                            color={theme.color.accent}
-                            modifiers={[
-                              size(materialIconButton.iconSize, materialIconButton.iconSize),
-                              semantics({ contentDescription: connectionLabel }),
-                            ]}
+                  <Column modifiers={[width(materialMenu.width)]}>
+                    <MaterialMenuGroup
+                      header={sessionMenuHeader(title, place)}
+                      items={titleMenu.items.map((item) => ({
+                        key: item.testID,
+                        testID: item.testID,
+                        label: item.label,
+                        disabled: item.disabled === true,
+                        destructive: item.destructive === true,
+                        icon: (
+                          <MenuIcon
+                            icon={item.icon}
+                            color={item.destructive ? theme.color.danger : theme.color.fg}
+                            size={materialMenu.iconSize}
                           />
-                        )}
-                      </Row>
-                    </Surface>
-                  </DropdownMenu.Trigger>
-                  <DropdownMenu.Items>
-                    <Column modifiers={[width(materialMenu.width)]}>
-                      <MaterialMenuGroup
-                        header={sessionMenuHeader(title, place)}
-                        items={titleMenu.items.map((item) => ({
-                          key: item.testID,
-                          testID: item.testID,
-                          label: item.label,
-                          disabled: item.disabled === true,
-                          destructive: item.destructive === true,
-                          icon: (
-                            <MenuIcon
-                              icon={item.icon}
-                              color={item.destructive ? theme.color.danger : theme.color.fg}
-                              size={materialMenu.iconSize}
-                            />
-                          ),
-                          onPress: () => {
-                            setTitleMenuOpen(false);
-                            item.run();
-                          },
-                        }))}
-                      />
-                    </Column>
-                  </DropdownMenu.Items>
-                </DropdownMenu>
+                        ),
+                        onPress: () => {
+                          setTitleMenuOpen(false);
+                          item.run();
+                        },
+                      }))}
+                    />
+                  </Column>
+                </MaterialMenu>
               )}
               {onCompose === undefined ? null : (
-                <Surface {...island} modifiers={actionLook}>
+                <>
                   {action(
                     'session-new',
                     t.hostSessions.create,
                     require('../../../assets/header/edit.xml'),
                     onCompose,
                   )}
-                </Surface>
+                </>
               )}
               {menu !== undefined ? (
-                <DropdownMenu
+                <MaterialMenu
                   expanded={menuOpen}
                   onDismissRequest={() => setMenuOpen(false)}
-                  color="transparent"
-                  shadowElevation={0}
-                >
-                  <DropdownMenu.Trigger>
-                    <Surface {...island} modifiers={actionLook}>
-                      {action(
-                        menu.testID,
-                        menu.label,
-                        require('../../../assets/header/more-vert.xml'),
-                        () => setMenuOpen(true),
-                      )}
-                    </Surface>
-                  </DropdownMenu.Trigger>
-                  <DropdownMenu.Items>
-                    <Column modifiers={[width(materialMenu.width)]}>
-                      <MaterialMenuGroup
-                        items={menu.items.map((item) => ({
-                          key: item.testID,
-                          testID: item.testID,
-                          label: item.label,
-                          disabled: item.disabled === true,
-                          destructive: item.destructive === true,
-                          icon: (
-                            <MenuIcon
-                              icon={item.icon}
-                              color={item.destructive ? theme.color.danger : theme.color.fg}
-                              size={materialMenu.iconSize}
-                            />
-                          ),
-                          onPress: () => {
-                            setMenuOpen(false);
-                            item.run();
-                          },
-                        }))}
-                      />
-                    </Column>
-                  </DropdownMenu.Items>
-                </DropdownMenu>
-              ) : onCall === undefined && onProfile === undefined ? null : (
-                <Surface {...island} modifiers={[...actionLook, testID('chat-action-island')]}>
-                  <Row verticalAlignment="center">
-                    {onCall === undefined
-                      ? null
-                      : action(
-                          'chat-call-button',
-                          t.call.button,
-                          require('../../../assets/header/call.xml'),
-                          onCall,
-                        )}
-                    {onProfile === undefined
-                      ? null
-                      : action(
-                          'chat-profile-button',
-                          t.openProfile,
+                  trigger={
+                    <>
+                      <>
+                        {action(
+                          menu.testID,
+                          menu.label,
                           require('../../../assets/header/more-vert.xml'),
-                          onProfile,
+                          () => setMenuOpen(true),
                         )}
-                  </Row>
-                </Surface>
+                      </>
+                    </>
+                  }
+                >
+                  <Column modifiers={[width(materialMenu.width)]}>
+                    <MaterialMenuGroup
+                      items={menu.items.map((item) => ({
+                        key: item.testID,
+                        testID: item.testID,
+                        label: item.label,
+                        disabled: item.disabled === true,
+                        destructive: item.destructive === true,
+                        icon: (
+                          <MenuIcon
+                            icon={item.icon}
+                            color={item.destructive ? theme.color.danger : theme.color.fg}
+                            size={materialMenu.iconSize}
+                          />
+                        ),
+                        onPress: () => {
+                          setMenuOpen(false);
+                          item.run();
+                        },
+                      }))}
+                    />
+                  </Column>
+                </MaterialMenu>
+              ) : onCall === undefined && onProfile === undefined ? null : (
+                <Row
+                  verticalAlignment="center"
+                  horizontalArrangement={{ spacedBy: space.x2 }}
+                  modifiers={[testID('chat-action-island')]}
+                >
+                  {onCall === undefined
+                    ? null
+                    : action(
+                        'chat-call-button',
+                        t.call.button,
+                        require('../../../assets/header/call.xml'),
+                        onCall,
+                      )}
+                  {onProfile === undefined
+                    ? null
+                    : action(
+                        'chat-profile-button',
+                        t.openProfile,
+                        require('../../../assets/header/more-vert.xml'),
+                        onProfile,
+                      )}
+                </Row>
               )}
             </Row>
           )}

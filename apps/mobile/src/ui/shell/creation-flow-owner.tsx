@@ -13,6 +13,7 @@ import { SheetScreen } from '../primitives/sheet-screen';
 import { StepBar } from '../primitives/step-bar';
 import { CreationContext, CreationLeaveContext, useCreationModel } from './create-bot-screen';
 import { useCreationDraftGuard } from './creation-draft-guard';
+import { sheetFill } from '../surface/system-surface';
 
 export type CreationModel = ReturnType<typeof useCreationModel>;
 
@@ -36,16 +37,13 @@ function CreationFlowOwner({
   presented: boolean;
   header: (model: CreationModel) => ReactNode;
 }) {
-  const globalParams = useGlobalSearchParams<{
+  const params = useGlobalSearchParams<{
     flow?: string;
     step?: string;
     hostId?: string;
     entry?: string;
   }>();
   const pathname = usePathname();
-  const flowParams = useRef(globalParams);
-  if (pathname !== '/create-bot-avatar') flowParams.current = globalParams;
-  const params = flowParams.current;
   const initialSource = useRef<CreationEntrySource>(
     pathname === '/import-bot-git' ? 'git' : pathname === '/import-bot-zip' ? 'zip' : 'blank',
   ).current;
@@ -63,6 +61,7 @@ function CreationFlowOwner({
   );
   const reducedMotion = useReducedMotion();
   const { theme, bar, exit, mounted, pairedMount, slowMount } = model;
+  const page = sheetFill('sheet', theme);
   return (
     <CreationContext.Provider value={model}>
       <CreationLeaveContext.Provider value={leave}>
@@ -70,15 +69,12 @@ function CreationFlowOwner({
           <View ref={mounted} testID="create-bot-flow" style={{ flex: 1 }}>
             {header(model)}
             <View ref={slowMount} style={{ flex: 1 }}>
-              <KeyboardFormFrame
-                footer={bar ? <StepBar {...bar} /> : null}
-                backgroundColor={theme.overlay.fill}
-              >
+              <KeyboardFormFrame footer={bar ? <StepBar {...bar} /> : null} backgroundColor={page}>
                 <View ref={pairedMount} style={{ flex: 1 }}>
                   <Stack
                     screenOptions={{
                       headerShown: false,
-                      contentStyle: { backgroundColor: theme.overlay.fill },
+                      contentStyle: { backgroundColor: page },
                       animation: reducedMotion ? 'none' : 'slide_from_right',
                       freezeOnBlur: true,
                     }}

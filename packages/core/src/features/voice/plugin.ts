@@ -1,6 +1,7 @@
+import { createVoiceBridgeMethods } from './methods.js';
 import type { Context } from '@deepseek-ai/cordis';
 
-import type { BotHarnessCore, createCore } from '../../plugin.js';
+import type { BotHarnessCore, CoreOptions } from '../../plugin-types.js';
 import type { createCoreStartup } from '../../diagnostics/core-startup.js';
 import {
   LOCAL_VOICE_SKILL_CONTENT,
@@ -18,11 +19,11 @@ import { createVoiceCalls, type VoiceCalls } from '../../voice/calls.js';
 import { callVisualMessage } from '../../voice/call-text.js';
 import { voiceCallFramesAt, voiceCallRecordBody } from '../../channels/voice-call-record.js';
 import { VOICE_CALL_PATH } from '../../voice/call-contract.js';
-import { createVoiceCallHttp } from '../../voice/call-http.js';
-import { createTobVoiceOperations } from '../../tob/cli-voice-operations.js';
+import { createVoiceCallHttp } from './call-http.js';
+import { createTobVoiceOperations } from '../tob/cli-voice-operations.js';
 import type { ChannelDraftEvent } from '../../channels/draft.js';
 import type { DiagnosticEvents } from '../../diagnostics/diagnostic-log.js';
-import type { createHostModelCatalog } from '../../models/host-models.js';
+import type { ModelCatalog } from '../../models/catalog.js';
 import type { BridgeMethods } from '../../bridge/methods.js';
 import { attachOperationalModule } from '../../database/owner.js';
 
@@ -34,10 +35,7 @@ export function apply(
   registry: Pick<BotHarnessCore['registry'], 'get'>,
   channels: BotHarnessCore['channels'],
   attachments: BotHarnessCore['attachments'],
-  options: Pick<
-    NonNullable<Parameters<typeof createCore>[0]>,
-    'credentials' | 'voiceFetch' | 'voiceLog'
-  >,
+  options: Pick<CoreOptions, 'credentials' | 'voiceFetch' | 'voiceLog'>,
 ) {
   startup.enter('voice-providers', 'initialize');
   const voiceProviders = new VoiceProviders({
@@ -68,7 +66,7 @@ export function mountCalls(
     BotHarnessCore,
     'voiceProviders' | 'registry' | 'attachments' | 'channels' | 'voiceSpeech' | 'voiceZoom' | 'tob'
   >,
-  modelCatalog: ReturnType<typeof createHostModelCatalog>['modelCatalog'],
+  modelCatalog: Pick<ModelCatalog, 'defaultRoute'>,
   bridgeMethods: Pick<BridgeMethods, 'channelSend' | 'activityOverview'>,
   diagnosticEvents: DiagnosticEvents,
   media: NonNullable<Parameters<typeof createVoiceCalls>[0]['media']>,
@@ -192,9 +190,10 @@ export function mountCalls(
     'botharness: voice calls',
   );
   const tobVoiceOperations = createTobVoiceOperations({
+    createVoiceBridgeMethods,
     providers: () => core.voiceProviders,
     registry: core.registry,
-    isProtectedBot: (slug) => core.tob.isTob(slug),
+    isProtectedBot: (slug) => core.tob.holdsManagementGrant(slug),
   });
   return tobVoiceOperations;
 }

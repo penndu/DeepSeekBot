@@ -1,6 +1,6 @@
-import { expect, it } from 'vitest';
-import { createAppearanceControl } from '../src/appearance/control.js';
-import { runConnectionCommand } from '../src/bots/cli-connection.js';
+import { expect, it, vi } from 'vitest';
+import { createTestAppearanceControl } from './fixtures/appearance-control.js';
+import { runConnectionCommand } from '../src/cli/cli-connection.js';
 
 it('requires the original plan revision for public private stop and rejects revision on other actions', async () => {
   let contacts = 0;
@@ -82,7 +82,7 @@ it('returns the selected Client plan revision unchanged for a later explicit pri
 });
 
 it('dispatches a connection attempt to exactly the selected Client and returns only its status', async () => {
-  const relay = createAppearanceControl();
+  const relay = createTestAppearanceControl();
   const request = (body: unknown) =>
     relay.fetch(
       new Request('http://local/api/botharness/appearance-control', {
@@ -90,8 +90,9 @@ it('dispatches a connection attempt to exactly the selected Client and returns o
         body: JSON.stringify(body),
       }),
     );
-  const registration = await (await request({ action: 'register', platform: 'web' })).json();
-  const polling = request({ action: 'poll', ...registration });
+  const registration = await (
+    await request({ action: 'register', hold: false, platform: 'web' })
+  ).json();
   const connection = async () => ({
     http: async (_path: string, body?: Record<string, unknown>) => {
       const response = body ? await request(body) : await relay.fetch(new Request('http://local'));
@@ -106,7 +107,7 @@ it('dispatches a connection attempt to exactly the selected Client and returns o
       { readStdin: async () => 'deepseekbot://pair?private-fixture' },
       connection,
     );
-    const { command } = await (await polling).json();
+    const command = await waitForCommand(() => request({ action: 'poll', ...registration }));
     expect(command.connection).toMatchObject({ action: 'start', attemptId: 'attempt-1' });
     await request({
       action: 'reply',
@@ -205,6 +206,23 @@ it.each([
   ],
   [
     'connection-host',
+    ['target', 'order-routes', 'https://studio.ts.net', 'http://192.168.0.4:50490'],
+    { confirm: true },
+    {
+      action: 'order-routes',
+      hostId: 'target',
+      routes: ['https://studio.ts.net', 'http://192.168.0.4:50490'],
+      confirm: true,
+    },
+  ],
+  [
+    'connection-host',
+    ['target', 'order-routes', 'default'],
+    { confirm: true },
+    { action: 'order-routes', hostId: 'target', routes: [], confirm: true },
+  ],
+  [
+    'connection-host',
     ['target', 'remove'],
     { confirm: true },
     { action: 'forget-host', hostId: 'target', confirm: true },
@@ -222,7 +240,7 @@ it.each([
     { action: 'stop-route', hostId: 'target', kind: 'lan', confirm: true },
   ],
 ] as const)('targets one Client for %s %s', async (command, rest, flags, expected) => {
-  const relay = createAppearanceControl();
+  const relay = createTestAppearanceControl();
   const request = (body: unknown) =>
     relay.fetch(
       new Request('http://local/api/botharness/appearance-control', {
@@ -230,9 +248,10 @@ it.each([
         body: JSON.stringify(body),
       }),
     );
-  const selected = await (await request({ action: 'register', platform: 'web' })).json();
-  await request({ action: 'register', platform: 'web' });
-  const polling = request({ action: 'poll', ...selected });
+  const selected = await (
+    await request({ action: 'register', hold: false, platform: 'web' })
+  ).json();
+  await request({ action: 'register', hold: false, platform: 'web' });
   const connect = async () => ({
     http: async (_path: string, body?: Record<string, unknown>) => ({
       bytes: new Uint8Array(await (await request(body)).arrayBuffer()),
@@ -246,7 +265,7 @@ it.each([
       {},
       connect,
     );
-    const { command: delivered } = await (await polling).json();
+    const delivered = await waitForCommand(() => request({ action: 'poll', ...selected }));
     expect(delivered.connection).toEqual(expected);
     await request({
       action: 'reply',
@@ -271,6 +290,7 @@ it('refuses unconfirmed management and unsupported stop kinds before contacting 
     ['target', 'revoke-device', 'phone'],
     ['target', 'stop-route', 'lan'],
     ['target', 'select-route', 'automatic'],
+    ['target', 'order-routes', 'default'],
   ])
     await expect(
       runConnectionCommand('connection-host', rest, { 'client-id': 'client' }, {}, connect),
@@ -286,3 +306,11 @@ it('refuses unconfirmed management and unsupported stop kinds before contacting 
   ).rejects.toMatchObject({ code: 'usage' });
   expect(contacted).toBe(false);
 });
+
+async function waitForCommand(poll: () => Promise<Response>) {
+  return vi.waitFor(async () => {
+    const { command } = await (await poll()).json();
+    expect(command).not.toBeNull();
+    return command;
+  });
+}

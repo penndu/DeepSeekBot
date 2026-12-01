@@ -76,6 +76,7 @@ describe('mobile Marketplace Avatar bridge', () => {
     const actions = marketplaceAvatars(client);
     await actions.candidates.refresh();
     expect(actions.candidates.getSnapshot().value).toEqual(bots);
+    await vi.waitFor(() => expect(client.getSnapshot().connection.status).toBe('connected'));
     host.calls.length = 0;
     await actions.apply(avatar.id, 'ada');
     expect(host.calls[0]).toEqual({

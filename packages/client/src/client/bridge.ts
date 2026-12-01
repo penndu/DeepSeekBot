@@ -47,6 +47,7 @@ import {
   isChannelTurnStopEngine,
   isChannelTurnStopRests,
 } from '../../../core/src/channels/turn-stop.js';
+import { isChannelManagementGrant } from '@botharness/host-protocol/management-grant';
 import { isChannelModelSwitch } from '../../../core/src/channels/model-switch.js';
 import type { PairingRequest, PairingReviewInput } from '../../../core/src/messaging/pairing.js';
 import {
@@ -719,7 +720,7 @@ export interface WorkspaceOption {
   title: string;
 }
 
-export { parseHumanAttentionPage } from '@botharness/host-client/people';
+export { botAttentionItems, parseHumanAttentionPage } from '@botharness/host-client/people';
 
 export type { MessagingApp };
 export type {
@@ -831,6 +832,7 @@ export {
   searchChannelMessages,
   searchAllMessages,
   loadChannels,
+  loadChannel,
   validateComposerDraft,
   openDmChannel,
   createGroupChannel,
@@ -866,6 +868,7 @@ export {
   isChannelTurnStopEngine,
   isChannelTurnStopRests,
   isChannelModelSwitch,
+  isChannelManagementGrant,
   isChannelAttachmentRef,
   isChannelClearedAttachment,
   isChannelMessageVoice,

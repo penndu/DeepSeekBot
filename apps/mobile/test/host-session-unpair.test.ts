@@ -269,7 +269,9 @@ it('stops background catch-up from calling a Computer after its session ends', a
   await hostSession.unpair('new');
   for (const call of catchUpCalls)
     await expect(call('channelChanges', { channelId: 'g1' })).rejects.toThrow();
-  expect(clientCalls).not.toHaveBeenCalled();
+  expect(clientCalls.mock.calls.filter((args) => (args as unknown[])[0] !== 'teamMode')).toEqual(
+    [],
+  );
   vi.doUnmock('../src/host/native-conversations');
 });
 
@@ -279,6 +281,10 @@ it('refreshes push credentials after approved replacement without changing the s
   const replacement = { ...host('old'), deviceId: 'replacement', credential: 'replacement-secret' };
   await hostSession.replaceApprovedPairing(replacement, 'cred-old');
   expect(syncPush).toHaveBeenLastCalledWith([replacement, host('new')]);
+  expect(parseSavedHosts(secure.get('deepseekbot.hosts.v3'))).toEqual({
+    hosts: [replacement, host('new')],
+    current: 'new',
+  });
   expect(hostSession.getState().saved?.hostId).toBe('new');
 });
 
@@ -377,7 +383,7 @@ describe('unpairing a Computer', () => {
       ).map((entry) => entry.id),
     ).toEqual(['coder']);
     await vi.waitFor(() => expect(conversationFilter.getSnapshot()).toBe('all'));
-    expect(await result?.revoked).toBe(false);
+    expect(await result?.outcome).toBe('unreachable');
   });
 
   it('moves to the next Computer when the shown one is unpaired', async () => {

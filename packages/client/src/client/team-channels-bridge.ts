@@ -1,4 +1,15 @@
+import { writeChannelPolicy } from '@botharness/host-client/channel-approvals';
 import { readChannel } from '@botharness/host-client/channel-management';
+import {
+  CHANNEL_ACTIONS,
+  CHANNEL_APPROVAL_ACTIONS,
+  DEFAULT_CHANNEL_POLICY,
+  type ChannelAction,
+} from '@botharness/host-protocol/channel-policy';
+import {
+  openHumanDm as openHumanDmChannel,
+  readTeamDirectory,
+} from '@botharness/host-client/human-dm';
 import { bridgeHost, type BridgeCall } from './bridge.js';
 import { list, record, strings, unwrap } from './team-bridge.js';
 
@@ -7,25 +18,27 @@ export type ChannelVisibility =
   | { readonly kind: 'roles'; readonly roleIds: readonly string[] }
   | { readonly kind: 'private' };
 
-export type PolicyKey = 'addMembers' | 'post' | 'mentionAll' | 'addBots' | 'editDetails';
-export type PolicyValue = 'everyone' | 'admins';
-export type ChannelPolicy = Readonly<Record<PolicyKey, PolicyValue>>;
+export type PolicyKey = ChannelAction;
+export type PolicyValue = 'allow' | 'deny' | 'inherit';
+export type ApprovalKey = (typeof CHANNEL_APPROVAL_ACTIONS)[number];
+export interface ChannelPolicy {
+  readonly version: 1;
+  readonly approvalMode?: 'legacy' | 'channel' | undefined;
+  readonly everyone: Readonly<Record<PolicyKey, PolicyValue>>;
+  readonly overrides: readonly {
+    roleId: string;
+    actions: Readonly<Partial<Record<PolicyKey, PolicyValue>>>;
+  }[];
+}
 
-export const POLICY_KEYS: readonly PolicyKey[] = [
-  'addMembers',
-  'post',
-  'mentionAll',
-  'addBots',
-  'editDetails',
-];
+export const POLICY_KEYS: readonly PolicyKey[] = CHANNEL_ACTIONS;
+export const APPROVAL_KEYS: readonly ApprovalKey[] = CHANNEL_APPROVAL_ACTIONS;
 
-export const DEFAULT_POLICY: ChannelPolicy = {
-  addMembers: 'everyone',
-  post: 'everyone',
-  mentionAll: 'everyone',
-  addBots: 'admins',
-  editDetails: 'admins',
-};
+export const DEFAULT_POLICY: ChannelPolicy = DEFAULT_CHANNEL_POLICY;
+
+export function isApprovalKey(key: PolicyKey): key is ApprovalKey {
+  return (APPROVAL_KEYS as readonly string[]).includes(key);
+}
 
 export interface ChannelAccess {
   readonly role: 'owner' | 'admin' | 'member';
@@ -33,6 +46,8 @@ export interface ChannelAccess {
   readonly policy: ChannelPolicy;
   readonly admins: readonly { humanId: string; displayName: string }[];
   readonly policyRevision?: string;
+  readonly canPost?: boolean;
+  readonly canEditDetails?: boolean;
 }
 
 export interface DirectoryEntry {
@@ -47,14 +62,42 @@ export function parseVisibility(value: unknown): ChannelVisibility {
   return { kind: 'private' };
 }
 
+function effect(value: unknown): PolicyValue {
+  return value === 'allow' || value === 'deny' ? value : 'inherit';
+}
+
 export function parsePolicy(value: unknown): ChannelPolicy {
-  const row = record(value) ?? {};
-  return Object.fromEntries(
-    POLICY_KEYS.map((key) => [
-      key,
-      row[key] === 'admins' || row[key] === 'everyone' ? row[key] : DEFAULT_POLICY[key],
-    ]),
-  ) as unknown as ChannelPolicy;
+  const row = record(value);
+  if (row?.version !== 1) return DEFAULT_POLICY;
+  const everyone = record(row.everyone);
+  const mode = row.approvalMode;
+  return {
+    version: 1,
+    approvalMode: mode === 'channel' ? 'channel' : 'legacy',
+    everyone: {
+      addMembers: effect(everyone?.addMembers),
+      post: effect(everyone?.post),
+      mentionAll: effect(everyone?.mentionAll),
+      wakeBot: effect(everyone?.wakeBot ?? 'allow'),
+      addBots: effect(everyone?.addBots),
+      seeApprovals: effect(everyone?.seeApprovals ?? 'allow'),
+      decideApprovals: effect(everyone?.decideApprovals ?? 'deny'),
+      editDetails: effect(everyone?.editDetails),
+    },
+    overrides: list(row.overrides, (item) => {
+      const override = record(item);
+      if (typeof override?.roleId !== 'string') return undefined;
+      const actions = record(override.actions);
+      return {
+        roleId: override.roleId,
+        actions: Object.fromEntries(
+          POLICY_KEYS.flatMap((key) =>
+            actions?.[key] === undefined ? [] : [[key, effect(actions[key])]],
+          ),
+        ),
+      };
+    }),
+  };
 }
 
 export function parseChannelAccess(value: unknown): ChannelAccess | undefined {
@@ -85,6 +128,8 @@ export function parseChannelAccess(value: unknown): ChannelAccess | undefined {
     visibility: parseVisibility(row['visibility']),
     policy: parsePolicy(row['policy']),
     admins,
+    ...(typeof row.canPost === 'boolean' ? { canPost: row.canPost } : {}),
+    ...(typeof row.canEditDetails === 'boolean' ? { canEditDetails: row.canEditDetails } : {}),
     ...(typeof revision === 'string' && revision.length > 0 ? { policyRevision: revision } : {}),
   };
 }
@@ -117,11 +162,7 @@ export async function setChannelPolicy(
   policy: ChannelPolicy,
   expectedRevision?: string,
 ): Promise<void> {
-  await unwrap(call, 'channelPolicySet', {
-    channelId,
-    policy: { ...policy },
-    ...(expectedRevision === undefined ? {} : { expectedRevision }),
-  });
+  await writeChannelPolicy(bridgeHost(call), channelId, { ...policy }, expectedRevision);
 }
 
 export async function setChannelAdmins(
@@ -132,20 +173,11 @@ export async function setChannelAdmins(
   await unwrap(call, 'channelAdminsSet', { channelId, humanIds: [...humanIds] });
 }
 
-export function parseDirectoryEntry(value: unknown): DirectoryEntry | undefined {
-  const row = record(value);
-  const humanId = row?.['humanId'];
-  const displayName = row?.['displayName'];
-  return typeof humanId === 'string' && humanId.length > 0 && typeof displayName === 'string'
-    ? { humanId, displayName }
-    : undefined;
-}
-
 export async function loadTeamDirectory(
   call: BridgeCall,
   signal?: AbortSignal,
 ): Promise<DirectoryEntry[]> {
-  return list(await unwrap(call, 'teamDirectory', {}, signal), parseDirectoryEntry);
+  return readTeamDirectory(bridgeHost(call, signal));
 }
 
 export async function openHumanDm(
@@ -153,11 +185,7 @@ export async function openHumanDm(
   humanId: string,
   signal?: AbortSignal,
 ): Promise<string> {
-  const value = record(await unwrap(call, 'humanDm', { humanId }, signal));
-  const channel = record(value?.['channel']);
-  const channelId = channel?.['id'] ?? value?.['channelId'];
-  if (typeof channelId !== 'string') throw new Error('invalid humanDm response');
-  return channelId;
+  return (await openHumanDmChannel(bridgeHost(call, signal), { humanId })).channelId;
 }
 
 export interface RoleChoice {

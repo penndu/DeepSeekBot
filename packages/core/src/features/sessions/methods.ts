@@ -1,5 +1,6 @@
 import {
   sessionModelChoice,
+  type SessionModelChoice,
   type SessionModelState,
 } from '@botharness/host-protocol/session-model';
 import { sessionDefaultChoice } from './session-model-default.js';
@@ -14,9 +15,9 @@ import {
   unknownBot,
   unknownChannel,
   type BridgeResult,
-} from '../../bridge/method-utils.js';
+} from '../../kernel/method-utils.js';
 import type { TurnTarget } from '@botharness/host-protocol/turn-target';
-import { sessionTarget } from '../../bridge/session-target.js';
+import { sessionTarget } from '../../kernel/session-target.js';
 import { type HumanContext } from '../../humans/context.js';
 import { SessionRecoveryError } from '../../runtime/session-recovery.js';
 import type { BotContextWindow } from '../../runtime/context-window.js';
@@ -56,11 +57,12 @@ import { type ModelRoute } from '../../models/presets.js';
 import type { AssignmentAccessMode } from '../../workspaces/assignment-access.js';
 import type { AssignmentActivity, AssignmentReportState } from '../../runtime/bot-runtime.js';
 import type { AssignmentExecutionWait } from '../../runtime/assignment-approval-capacity.js';
-import type { BridgeMethodsDeps } from '../../bridge/methods.js';
+import type { SessionsBridgeDeps } from './bridge-deps.js';
 
-type SessionTranscriptRead = SessionTranscript & {
+export type SessionTranscriptRead = SessionTranscript & {
   sessionId: string;
   role: SessionRootRole | 'native';
+  parentSessionId?: string;
   currentTarget?: TurnTarget;
 };
 
@@ -163,7 +165,7 @@ export interface SessionEngineQuota {
   limitedUntil?: string;
   observedAt: string;
 }
-type SessionListResult = BridgeResult<{ sessions: OwnedSessionSummary[] }>;
+export type SessionListResult = BridgeResult<{ sessions: OwnedSessionSummary[] }>;
 export interface OwnedSessionSummary {
   sessionId: string;
   role: SessionRootRole;
@@ -181,10 +183,37 @@ export interface OwnedSessionSummary {
   modelRoute?: ModelRoute;
   engine?: { engine: string; account?: string; quota?: SessionEngineQuota };
   currentTarget?: TurnTarget;
+  linkModel?: TurnTarget;
   agentPreset?: string;
   currentOrchestrator?: boolean;
   triageOpenCount?: number;
   subagentCount?: number;
+}
+
+function sessionLinkModel(
+  choice: SessionModelChoice | null | undefined,
+  current: TurnTarget | undefined,
+  route: ModelRoute | undefined,
+): TurnTarget | undefined {
+  if (choice?.kind === 'model') {
+    return { kind: 'dsh', provider: choice.provider, model: choice.model };
+  }
+  if (choice?.kind === 'engine') {
+    return { kind: 'engine', engine: choice.engine, model: choice.model };
+  }
+  if (current?.kind === 'dsh') {
+    return { kind: 'dsh', provider: current.provider, model: current.model };
+  }
+  if (current?.kind === 'engine') {
+    return {
+      kind: 'engine',
+      engine: current.engine,
+      ...(current.model === undefined ? {} : { model: current.model }),
+    };
+  }
+  return route === undefined
+    ? undefined
+    : { kind: 'dsh', provider: route.provider, model: route.model };
 }
 export interface OwnedSessionBot {
   botSlug: string;
@@ -197,30 +226,7 @@ export interface OwnedSessionBot {
 
 export function createSessionsBridgeMethods(
   human: HumanContext,
-  deps: Pick<
-    BridgeMethodsDeps,
-    | 'botContext'
-    | 'sessionModels'
-    | 'engineSelection'
-    | 'routingGroups'
-    | 'modelCatalog'
-    | 'subscriptionEngines'
-    | 'channels'
-    | 'defaultModel'
-    | 'modelPresets'
-    | 'describeEngineSession'
-    | 'describeToolCall'
-    | 'idleCompaction'
-    | 'ownership'
-    | 'presentToolResult'
-    | 'readSessionTitles'
-    | 'readUsageSessionLog'
-    | 'registry'
-    | 'runtime'
-    | 'states'
-    | 'team'
-    | 'usage'
-  >,
+  deps: SessionsBridgeDeps,
   botInChannel: (channel: ChannelRecord, botSlug: string) => boolean,
   routing: ReturnType<typeof createModelRoutingHelpers>,
 ): SessionsBridgeMethods {
@@ -647,10 +653,10 @@ export function createSessionsBridgeMethods(
       if (sessionId === undefined) return invalidInput('sessionId is required');
       if (deps.registry.getHistorical(slug) === undefined) return unknownBot(slug);
       const owner = deps.ownership.resolve(sessionId);
-      if (owner?.botSlug !== slug || owner.parentSessionId !== undefined)
+      if (owner?.botSlug !== slug)
         return {
           ok: false,
-          error: { code: 'not-found', message: `unknown root Session: ${sessionId}` },
+          error: { code: 'not-found', message: `unknown Session: ${sessionId}` },
         };
       const read = deps.readUsageSessionLog;
       if (read === undefined) return unavailable();
@@ -664,6 +670,9 @@ export function createSessionsBridgeMethods(
         value: {
           sessionId,
           role: owner.rootRole,
+          ...(owner.parentSessionId === undefined
+            ? {}
+            : { parentSessionId: owner.parentSessionId }),
           ...(displayTitle === undefined ? {} : { displayTitle }),
           ...(engine === undefined || currentTarget?.kind === 'dsh' ? {} : { engine }),
           ...(currentTarget === undefined ? {} : { currentTarget }),
@@ -686,10 +695,10 @@ export function createSessionsBridgeMethods(
       if (callId === undefined) return invalidInput('callId is required');
       if (deps.registry.getHistorical(slug) === undefined) return unknownBot(slug);
       const owner = deps.ownership.resolve(sessionId);
-      if (owner?.botSlug !== slug || owner.parentSessionId !== undefined)
+      if (owner?.botSlug !== slug)
         return {
           ok: false,
-          error: { code: 'not-found', message: `unknown root Session: ${sessionId}` },
+          error: { code: 'not-found', message: `unknown Session: ${sessionId}` },
         };
       const read = deps.readUsageSessionLog;
       if (read === undefined) return unavailable();
@@ -770,10 +779,17 @@ export function createSessionsBridgeMethods(
           described,
         );
         const engine = currentTarget?.kind === 'dsh' ? undefined : described;
+        const latestRoute = deps.usage?.latestRoute(root.sessionId);
+        const active = deps.runtime?.activeSessionModel?.(root.sessionId);
+        const linkModel = sessionLinkModel(
+          active === undefined ? deps.sessionModels?.get(root.sessionId) : active,
+          currentTarget,
+          latestRoute ?? assignment?.modelRoute,
+        );
         const modelRoute =
           engine !== undefined || currentTarget?.kind === 'engine'
             ? undefined
-            : (deps.usage?.latestRoute(root.sessionId) ??
+            : (latestRoute ??
               (root.rootRole === 'assignment'
                 ? (assignment?.modelRoute ?? plan?.assignmentDefault)
                 : plan?.orchestrator) ??
@@ -811,6 +827,7 @@ export function createSessionsBridgeMethods(
             : { assignmentModelRoute: assignment.modelRoute }),
           ...(modelRoute === undefined ? {} : { modelRoute }),
           ...(currentTarget === undefined ? {} : { currentTarget }),
+          ...(linkModel === undefined ? {} : { linkModel }),
           ...(engine === undefined
             ? {}
             : {
@@ -911,7 +928,7 @@ export interface SessionsAdapterMethods {
 
 export function createSessionsAdapterMethods(
   human: HumanContext,
-  deps: BridgeMethodsDeps,
+  deps: Pick<SessionsBridgeDeps, 'registry' | 'runtime'>,
 ): SessionsAdapterMethods {
   return {
     async sessionMessageSend(payload) {

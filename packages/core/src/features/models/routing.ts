@@ -1,5 +1,5 @@
-import { type BridgeResult } from '../../bridge/method-utils.js';
-import { modelFailure } from '../../models/provider-bridge.js';
+import { type BridgeResult } from '../../kernel/method-utils.js';
+import { modelFailure } from '../../engines/model-failure.js';
 import {
   engineAccountKey,
   type EngineId,
@@ -8,8 +8,8 @@ import {
 import { EngineRefusal } from '../../engines/engine-session.js';
 import { botModelGrants, requireBotModel } from '../../team/models.js';
 import { requireEngineAccountGrant } from '../../team/roles.js';
-import { allowsEngineAccount } from '../../team/permissions.js';
-import { TeamError } from '../../team/error.js';
+import { allowsEngineAccount } from '../../team-policy/permissions.js';
+import { TeamError } from '../../team-policy/error.js';
 import { type HumanContext } from '../../humans/context.js';
 import { join } from 'node:path';
 import {
@@ -24,8 +24,7 @@ import {
 import { type ModelFavorite } from '../../models/favorites.js';
 import { RoutingGroupError, type RoutingGroupMember } from '../../models/routing-groups.js';
 import { groupEfforts } from '../../models/catalog.js';
-import type { BridgeMethodsDeps } from '../../bridge/methods.js';
-import type { ModelsBridgeDeps } from './deps.js';
+import type { ModelInvocationDeps } from './deps.js';
 
 export interface ModelCatalogGroup {
   id: string;
@@ -55,7 +54,7 @@ export function routingGroupFailure(error: unknown): BridgeResult<never> {
 
 export function createModelRoutingHelpers(
   human: HumanContext,
-  deps: ModelsBridgeDeps & Pick<BridgeMethodsDeps, 'registry' | 'team'>,
+  deps: ModelInvocationDeps,
   isHostOwner: () => boolean,
   requireOwnedBot: (slug: string) => void,
 ) {
@@ -145,16 +144,26 @@ export function createModelRoutingHelpers(
       if (botGrants !== undefined) requireEngineAccountGrant(botGrants, id);
     }
   };
-  const requireEngineChoices = (choices: readonly EngineChoice[], slug?: string): void => {
+  const requireEngineChoices = (
+    choices: readonly EngineChoice[],
+    slug?: string,
+    allowBlockedEngines = false,
+  ): void => {
     if (choices.length > 0 && deps.localSubscriptionEngines === false)
       throw new EngineRefusal(
         'engine-unavailable',
         'Subscription Engines run only on a local Host',
       );
+    if (choices.length > 0 && slug !== undefined && !allowBlockedEngines)
+      deps.subscriptionEngines?.assertMemberEngineAllowed?.(slug);
     requireEngineChoiceGrants(choices, slug);
   };
   const requireGroupEngines = (id: string, slug?: string): void =>
-    requireEngineChoices(groupEngineChoices(id), slug);
+    requireEngineChoices(
+      groupEngineChoices(id),
+      slug,
+      (deps.routingGroups?.routes(id).length ?? 0) > 0,
+    );
   const validateGroupMembers = async (
     members: RoutingGroupMember[],
     previous: readonly RoutingGroupMember[] = [],

@@ -1,3 +1,4 @@
+import { PRIVATE_ACCESS_NOTICE_CHANNEL_PREFIX } from '@botharness/host-protocol/wire';
 import { createHash } from 'node:crypto';
 import { isValidSlug } from '../bots/slug.js';
 
@@ -208,7 +209,7 @@ export interface GroupJoinRequest {
   decidedBy?: 'human' | string;
 }
 
-export const LOCAL_HUMAN_ID = 'local-human';
+export { LOCAL_HUMAN_ID } from '../kernel/local-human.js';
 
 export interface LocalHumanIdentity {
   humanId: string;
@@ -248,14 +249,7 @@ export function isValidChannelId(id: string): boolean {
   return id.length > 0 && CHANNEL_ID_PATTERN.test(id);
 }
 
-export function dmChannelId(botSlug: string): string {
-  return `dm-${botSlug}`;
-}
-
-export function botDmChannelId(firstBotSlug: string, secondBotSlug: string): string {
-  const pair = [firstBotSlug, secondBotSlug].sort();
-  return `dm-bots-${createHash('sha256').update(JSON.stringify(pair)).digest('hex').slice(0, 32)}`;
-}
+export { botDmChannelId, dmChannelId } from '../kernel/channel-ids.js';
 
 export function isBotDmChannel(channel: ChannelRecord): boolean {
   return (
@@ -304,7 +298,8 @@ export function isChannelRecord(value: unknown, id: string): value is ChannelRec
     (record['type'] !== 'dm' ||
       members.length !== 0 ||
       !Array.isArray(participants) ||
-      participants.length !== 2 ||
+      (participants.length !== 2 &&
+        !(id.startsWith(PRIVATE_ACCESS_NOTICE_CHANNEL_PREFIX) && participants.length === 1)) ||
       participants[0] === participants[1] ||
       !participants.every((id) => typeof id === 'string' && id.length > 0) ||
       record['botSlug'] !== undefined)

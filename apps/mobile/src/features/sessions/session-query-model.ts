@@ -1,3 +1,5 @@
+import type { HostColorId } from '@botharness/host-client/ui/design/host-look';
+import { assignFolderColorNames } from '@botharness/host-client/ui/design/folder-look';
 import type {
   HostSessionRow,
   HostSessionSourceOption,
@@ -45,21 +47,23 @@ export function mergeSessionSources(
   });
 }
 
-const LATIN = /^[\p{Script=Latin}\p{Nd}]/u;
-
-export function folderMonogram(name: string | undefined): string {
-  const text = (name ?? '').trim();
-  if (text === '') return '·';
-  const first = [...text][0]!;
-  if (!LATIN.test(first)) return first;
-  const words = text.split(/[\s._\-/]+|(?<=\p{Ll})(?=\p{Lu})/u).filter((word) => word !== '');
-  const letters =
-    words.length > 1 ? [...words[0]!][0]! + [...words[1]!][0]! : [...text].slice(0, 2).join('');
-  return letters.toUpperCase();
+export function folderColorKey(hostId: string, folderName: string | undefined): string {
+  return `${hostId}\u0000${folderName ?? ''}`;
 }
 
-export function folderColorIndex(name: string | undefined, count: number): number {
-  let hash = 0;
-  for (const char of name ?? '') hash = (hash * 31 + (char.codePointAt(0) ?? 0)) >>> 0;
-  return hash % count;
+export function assignFolderColors(
+  entries: readonly { hostId: string; folderName?: string | undefined }[],
+): Map<string, HostColorId> {
+  const byHost = new Map<string, Set<string>>();
+  for (const { hostId, folderName } of entries) {
+    if (folderName === undefined || folderName === '') continue;
+    const names = byHost.get(hostId) ?? new Set<string>();
+    names.add(folderName);
+    byHost.set(hostId, names);
+  }
+  const colors = new Map<string, HostColorId>();
+  for (const [hostId, names] of byHost)
+    for (const [name, color] of assignFolderColorNames(names))
+      colors.set(folderColorKey(hostId, name), color);
+  return colors;
 }

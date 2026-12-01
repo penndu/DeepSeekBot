@@ -23,7 +23,17 @@ export const View = (props: Props) =>
     { ...a11y(props), ref: props['ref'], 'data-style': JSON.stringify(props['style']) },
     props.children,
   );
-export const Text = (props: Props) => createElement('span', a11y(props), props.children);
+export const Text = (props: Props) =>
+  createElement(
+    'span',
+    {
+      ...a11y(props),
+      ...(props['numberOfLines'] === undefined
+        ? {}
+        : { 'data-lines': String(props['numberOfLines']) }),
+    },
+    props.children,
+  );
 export const ScrollView = View;
 export const Animated = {
   View,
@@ -58,7 +68,9 @@ export const Pressable = (props: Props) =>
       'data-rest-style':
         typeof props['style'] === 'function'
           ? JSON.stringify(props['style']({ pressed: false }))
-          : undefined,
+          : props['style'] === undefined
+            ? undefined
+            : JSON.stringify(StyleSheet.flatten(props['style'])),
       'data-pressed-style':
         typeof props['style'] === 'function'
           ? JSON.stringify(props['style']({ pressed: true }))

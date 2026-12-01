@@ -13,15 +13,16 @@ import {
   type ChannelRecord,
   type SessionFailureProgress,
 } from '../../channels/channel.js';
-import type { createChannelAdmission } from '../../channels/runtime-admission.js';
+import type { createChannelAdmission } from '../../runtime/runtime-admission.js';
 import type { ChannelStore } from '../../channels/store.js';
 import type { OperationalDatabaseModulePort } from '../../database/owner.js';
 import { EngineLimitError } from '../../engines/engine-session.js';
 import { humanContext } from '../../humans/context.js';
+import { sourceAuthorizesMemoryObservation } from '../../memory/accepted-turn.js';
 import type { OutboundMessaging } from '../../messaging/outbound.js';
 import type { MessagingProcessing } from '../../messaging/typing.js';
 import type { PromptText } from '../../prompts/prompt-parts.js';
-import { requireSourceEffects } from '../../purge/fence.js';
+import { requireSourceEffects } from '../../database/source-fence.js';
 import type {
   OrchestratorReplacement,
   OrchestratorAgentRun,
@@ -48,13 +49,14 @@ import {
   type sessionModelChoices,
 } from '../../runtime/session-model-choices.js';
 import { recordTurnTarget, type TurnTargetSegment } from '../../runtime/turn-targets.js';
-import { botOwner } from '../../team/bot-access.js';
-import type { TobCliTurn } from '../../tob/cli-request.js';
+import { botOwner } from '../../team-policy/bot-access.js';
+import type { TobCliTurn } from '../../kernel/tob-cli-request.js';
 import { TobError } from '../../tob/service.js';
 import type { createActivityEvents } from '../activity/events.js';
 import type { createInboxHarvest } from '../activity/inbox-harvest.js';
 import type { createAssignmentExecution } from '../assignments/runtime-execution.js';
 import type { createMemoryEvents } from '../memory/events.js';
+import type { TurnSource } from '../../runtime/turn-sources.js';
 import { sessionFailureDetails, TRANSIENT_FAILURE_CODES } from './runtime-turn-failures.js';
 
 export const SESSION_STOPPED_REFUSAL =
@@ -162,22 +164,12 @@ interface OrchestratorTurnsPorts {
   stopNotices: Map<string, string>;
   stoppedTurns: Set<string>;
   triageBaseline: Map<string, number>;
-  triageRunning: Map<string, number>;
+  triageRunning: ReadonlyMap<string, ReadonlySet<string>>;
   turnQuoteBlocks: (
     body: string,
   ) => ReadonlyArray<readonly [string, { channelId: string; message: ChannelMessage }]>;
   turnSideEffectStarted: (botSlug: string) => boolean;
-  turnSources: Map<
-    string,
-    {
-      sessionId: string;
-      eventIds: Set<string>;
-      acceptedEventIds: Set<string>;
-      inboundChannelId: string | undefined;
-      steeredChannelIds: Set<string>;
-      memoryObservation: 'source-event' | 'recovered-question';
-    }
-  >;
+  turnSources: Map<string, TurnSource>;
   typingTurns: Map<string, MessagingProcessing>;
   warn: ((message: string) => void) | undefined;
 }
@@ -379,6 +371,7 @@ export function createOrchestratorTurns(ports: OrchestratorTurnsPorts) {
     nativeSourceIds: readonly string[] = [],
     memoryObservation: 'source-event' | 'recovered-question' = 'source-event',
     tobCliTurn?: TobCliTurn,
+    revisited = false,
   ): Promise<void> {
     if (!ports.memberBotEnabled(bot)) throw new TobError('permission-required');
     const readAdmissions = new Set<string>();
@@ -446,7 +439,9 @@ export function createOrchestratorTurns(ports: OrchestratorTurnsPorts) {
       memoryObservation === 'source-event' &&
       sourceEventId !== undefined &&
       memorySource?.source_kind !== 'bridge-message' &&
-      !(memorySource?.source_kind === 'bot-message' && memorySource.ordinary === 1);
+      !(memorySource?.source_kind === 'bot-message' && memorySource.ordinary === 1) &&
+      (!ports.triageRunning.has(bot.slug) ||
+        sourceAuthorizesMemoryObservation(ports.database, bot.slug, sourceEventId));
     let memoryEventIds: string[] = [];
     let preserveObservation = false;
     const importedFiles = new Map<string, ChannelAttachmentRef>();
@@ -469,6 +464,8 @@ export function createOrchestratorTurns(ports: OrchestratorTurnsPorts) {
         sessionId: orchestrator.sessionId,
         eventIds: turnSources,
         acceptedEventIds: new Set(turnSources),
+        readAdmissions,
+        revisited,
         inboundChannelId: channelId,
         steeredChannelIds: new Set(),
         memoryObservation,

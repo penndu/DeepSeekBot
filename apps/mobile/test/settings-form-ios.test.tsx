@@ -32,6 +32,10 @@ vi.mock(
   '../src/ui/primitives/settings-form-row',
   () => import('../src/ui/primitives/settings-form-row.ios'),
 );
+vi.mock(
+  '../src/ui/primitives/settings-form',
+  () => import('../src/ui/primitives/settings-form.ios'),
+);
 vi.mock('@expo/ui/swift-ui/modifiers', () =>
   Object.fromEntries(
     [
@@ -87,6 +91,7 @@ vi.mock('@expo/ui/swift-ui', () => {
         data-native="vstack"
         data-combine={find(props, 'accessibilityElement') === 'combine' ? 'true' : undefined}
         data-insets={JSON.stringify(find(props, 'listRowInsets') ?? null)}
+        data-row-background={JSON.stringify(find(props, 'listRowBackground') ?? null)}
         {...a11y(props)}
       >
         {props.children}
@@ -175,6 +180,8 @@ import { DesignThemeProvider } from '../src/ui/design/theme';
 import { LoadingIndicator } from '../src/ui/primitives/loading-indicator';
 import { PreferenceRow } from '../src/ui/primitives/preference-row.ios';
 import { RowIcon } from '../src/ui/primitives/row-icon';
+import { CardField } from '../src/ui/primitives/card-field';
+import { GroupFill } from '../src/ui/primitives/group-fill';
 import { SettingsForm, SettingsFormItem } from '../src/ui/primitives/settings-form.ios';
 import { SettingsRow, SettingsSection } from '../src/ui/primitives/settings-row';
 import { Text } from '../src/ui/primitives/text';
@@ -475,4 +482,52 @@ it('keeps the React Native rows outside a settings form', async () => {
   );
   expect(host.querySelector('[data-native]')).toBeNull();
   expect(host.textContent).toContain('Model');
+});
+
+it('keeps the system row background only for a hosted row item', async () => {
+  const host = await render(
+    <SettingsForm>
+      <SettingsFormItem>
+        <Text>Free</Text>
+      </SettingsFormItem>
+      <SettingsFormItem row>
+        <Text>Field</Text>
+      </SettingsFormItem>
+    </SettingsForm>,
+  );
+  const rows = [...host.querySelectorAll('[data-native="vstack"]')];
+  expect(rows.map((row) => [row.textContent, row.getAttribute('data-row-background')])).toEqual([
+    ['Free', '"clear"'],
+    ['Field', 'null'],
+  ]);
+});
+
+it('turns a card field into a form section with its input hosted in a system row', async () => {
+  const host = await render(
+    <SettingsForm>
+      <CardField accessibilityLabel="Name" value="Ada" onChangeText={() => undefined} />
+    </SettingsForm>,
+  );
+  const section = host.querySelector('[data-native="form"] > [data-native="section"]')!;
+  expect(section.querySelector('h2')!.textContent).toBe('Name');
+  const row = section.querySelector('[data-native="vstack"]')!;
+  expect(row.getAttribute('data-row-background')).toBe('null');
+  expect(row.querySelector('[data-native="rn-host"] textarea')).not.toBeNull();
+});
+
+it('paints React Native sheet cards with the group fill a sheet provides', async () => {
+  const host = await render(
+    <GroupFill.Provider value="system-fill">
+      <SettingsSection title="Bio">
+        <Text>Body</Text>
+      </SettingsSection>
+    </GroupFill.Provider>,
+  );
+  expect(host.querySelector('[data-native]')).toBeNull();
+  const fills = [...host.querySelectorAll('[data-style]')].map(
+    (node) =>
+      (JSON.parse(node.getAttribute('data-style')!) as { backgroundColor?: string })
+        .backgroundColor,
+  );
+  expect(fills).toContain('system-fill');
 });

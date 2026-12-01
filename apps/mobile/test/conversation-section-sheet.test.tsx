@@ -64,7 +64,7 @@ vi.mock('@expo/ui/jetpack-compose', () => {
   const pass = ({ children }: { children?: ReactNode }) => children;
   return {
     Host: pass,
-    RNHostView: pass,
+    Text: pass,
     Icon: () => null,
     TopAppBar: Object.assign(pass, { Title: pass, NavigationIcon: pass, Actions: pass }),
     IconButton: ({

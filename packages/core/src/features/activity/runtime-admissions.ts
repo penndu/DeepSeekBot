@@ -3,17 +3,18 @@ import type { DatabaseSync } from 'node:sqlite';
 import type {
   ChannelMessageView,
   OrchestratorChannelAccess,
-} from '../../channels/runtime-access-types.js';
+} from '../../runtime/runtime-access-types.js';
 import type { ChannelStore } from '../../channels/store.js';
 import type { OperationalDatabaseModulePort } from '../../database/owner.js';
 import type { HumanContext } from '../../humans/context.js';
 import type { PromptLimits } from '../../prompts/prompt-limits.js';
-import { requireSourceContent, requireSourceEffects } from '../../purge/fence.js';
+import { requireSourceContent, requireSourceEffects } from '../../database/source-fence.js';
 import type { SourceEventAttemptState, SourceEventClaim } from '../../runtime/bot-runtime.js';
 import type { createGroupDigest, GroupContext } from '../../runtime/group-digest.js';
 import type { createOrchestratorContinuation } from '../../runtime/orchestrator-continuation.js';
-import type { BotSourcePolicyStore } from '../../runtime/source-policy.js';
+import type { BotSourcePolicyStore } from '../../channels/bot-source-policy-store.js';
 import { linkScheduleFiringsToSession } from '../schedules/events.js';
+import type { TurnSource } from '../../runtime/turn-sources.js';
 import type { createInboxHarvest } from './inbox-harvest.js';
 
 interface SourceEventRow {
@@ -36,17 +37,7 @@ interface RuntimeAdmissionsPorts {
   promptLimits: (botSlug: string) => PromptLimits;
   sourcePolicy: BotSourcePolicyStore;
   tails: Map<string, Promise<unknown>>;
-  turnSources: Map<
-    string,
-    {
-      sessionId: string;
-      eventIds: Set<string>;
-      acceptedEventIds: Set<string>;
-      inboundChannelId: string | undefined;
-      steeredChannelIds: Set<string>;
-      memoryObservation: 'source-event' | 'recovered-question';
-    }
-  >;
+  turnSources: Map<string, TurnSource>;
 }
 
 export function createRuntimeAdmissions(ports: RuntimeAdmissionsPorts) {

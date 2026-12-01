@@ -1,6 +1,7 @@
+import { isPrivateAccessNoticeChannel } from '@botharness/host-protocol/wire';
 import type { BridgeMethods } from '../../bridge/methods.js';
-import { botOwner } from '../../team/bot-access.js';
-import { TeamError } from '../../team/error.js';
+import { botOwner } from '../../team-policy/bot-access.js';
+import { TeamError } from '../../team-policy/error.js';
 import { MEMBER_CHANNEL_METHODS } from '../../team/member-methods.js';
 import { remoteChannelAvailability, remoteChannelContact } from '../environments/methods.js';
 import { channelPreviewMessage } from '../../channels/channel-notice.js';
@@ -12,7 +13,7 @@ import {
   unavailable,
   unknownChannel,
   type BridgeResult,
-} from '../../bridge/method-utils.js';
+} from '../../kernel/method-utils.js';
 import { MAX_CHANNEL_QUOTES, quoteTextMatches } from '../../channels/quotes.js';
 import type { TeamChannels } from '../../team/channels.js';
 import { OWNER_HUMAN_CONTEXT } from '../../humans/context.js';
@@ -57,11 +58,18 @@ import type {
 } from '../../bridge/methods.js';
 import type { HumanContext } from '../../humans/context.js';
 
+import type { ChannelsBridgeDeps } from './bridge-deps.js';
+
 export function botInChannel(channel: ChannelRecord, botSlug: string): boolean {
   return channel.type === 'group' ? channel.members.includes(botSlug) : channel.botSlug === botSlug;
 }
 
-export interface ChannelsAdapterMethods {
+export interface ChannelAccessState {
+  channelId: string;
+  state: 'readable' | 'removed' | 'unavailable';
+}
+
+export type ChannelsAdapterMethods = {
   channelRetry(payload: unknown): Promise<BridgeResult<{ accepted: true }>>;
   composerValidate(payload: unknown): BridgeResult<{
     reply?: ChannelMessage;
@@ -70,6 +78,7 @@ export interface ChannelsAdapterMethods {
   }>;
   channels(payload: unknown): Promise<BridgeResult<{ channels: ChannelListItem[] }>>;
   channelListChanges(payload: unknown): Promise<BridgeResult<ChannelListChanges>>;
+  channelAccessState(payload: unknown): Promise<BridgeResult<ChannelAccessState>>;
   channelDm(payload: unknown): BridgeResult<{ channel: ChannelRecord & { readOnly?: boolean } }>;
   channelGet(
     payload: unknown,
@@ -94,11 +103,11 @@ export interface ChannelsAdapterMethods {
   channelMessages(payload: unknown): BridgeResult<ChannelMessagePage>;
   channelAllBotPreview(payload: unknown): BridgeResult<AllBotPreview>;
   channelSendStatus(payload: unknown): BridgeResult<ChannelSendStatus>;
-}
+};
 
 export function createChannelsAdapterMethods(
   human: HumanContext,
-  deps: BridgeMethodsDeps,
+  deps: ChannelsBridgeDeps,
   isHostOwner: () => boolean,
   channelView: (channel: ChannelRecord) => ChannelListItem,
   listedChannels: () => Promise<ChannelRecord[]>,
@@ -219,6 +228,24 @@ export function createChannelsAdapterMethods(
         ok: true,
         value: { channels: (await listedChannels()).map(listItem) },
       };
+    },
+    async channelAccessState(payload) {
+      const input = z
+        .object({ channelId: z.string().min(1) })
+        .strict()
+        .safeParse(payload);
+      if (!input.success) return invalidInput('channelId is required');
+      const { channelId } = input.data;
+      const state: ChannelAccessState['state'] = deps.team
+        ? deps.team.channelAccess.canRead(human, channelId, true)
+          ? 'readable'
+          : deps.team.channelAccess.accessRemoved(human, channelId)
+            ? 'removed'
+            : 'unavailable'
+        : (await listedChannels()).some((channel) => channel.id === channelId)
+          ? 'readable'
+          : 'unavailable';
+      return { ok: true, value: { channelId, state } };
     },
     async channelListChanges(payload) {
       const source = asObject(payload);
@@ -651,9 +678,20 @@ export function createChannelsAdapterMethods(
       const channelId = asNonBlank(source, 'channelId');
       const messageId = asNonBlank(source, 'messageId');
       if (!channelId || !messageId) return invalidInput('channelId and messageId are required');
-      if (deps.channels.get(channelId) === undefined) return unknownChannel(channelId);
+      const channel = deps.channels.get(channelId);
+      if (channel === undefined) return unknownChannel(channelId);
       const value = deps.channels.humanSendStatus?.(channelId, messageId);
-      return value === undefined ? invalidInput('Unknown Human DM request') : { ok: true, value };
+      if (value === undefined) return invalidInput('Unknown Human DM request');
+      if (
+        source['waitForReply'] === true &&
+        value.state === 'handled' &&
+        value.replies.length === 0 &&
+        channel.type === 'dm' &&
+        channel.botSlug !== undefined &&
+        deps.runtime?.isTriagePending?.(channel.botSlug, value.sourceEventId)
+      )
+        return { ok: true, value: { ...value, triagePending: true } };
+      return { ok: true, value };
     },
   };
 }
@@ -700,15 +738,20 @@ export function createChannelViews(
           Object.entries(channel.wakePolicies).filter(([slug]) => memberSlugs.has(slug)),
         );
     }
-    if (channel.humanParticipants && deps.team) {
+    const privateAccessNotice = isPrivateAccessNoticeChannel(channel);
+    if (channel.humanParticipants && deps.team && !privateAccessNotice) {
       const other = channel.humanParticipants.find((id) => id !== human.humanId);
-      channel = { ...channel, name: other ? (deps.team.member(other)?.displayName ?? '') : '' };
+      channel = {
+        ...channel,
+        name: other ? (deps.team.member(other)?.displayName ?? '') : '',
+      };
     }
     const humanNickname = deps.channels.humanNickname(human, channel.id);
     const remoteContact = remoteChannelContact(deps.runtime, channel);
     return {
       ...channel,
       ...(memberBots ? { memberBots } : {}),
+      ...(privateAccessNotice ? { readOnly: true } : {}),
       ...(channel.botSlug && deps.team
         ? {
             readOnly: !deps.team.bots.canReach(human, channel.botSlug),
@@ -726,8 +769,6 @@ export function createChannelViews(
     };
   };
   const listedChannels = async (): Promise<ChannelRecord[]> => {
-    if (isHostOwner() && deps.channels.list().some((channel) => channel.remoteBot !== undefined))
-      await deps.runtime?.refreshBotContacts?.();
     for (const bot of deps.registry.list())
       deps.channels.getOrCreateDm(human, bot.slug, bot.displayName);
     if (deps.team) {

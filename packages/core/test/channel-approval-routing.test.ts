@@ -1,3 +1,7 @@
+import {
+  registerChannelToolApproval,
+  requestRequiredToolApproval,
+} from '../src/features/approvals/tool-approval-routing.js';
 import { Context, Service } from '@deepseek-ai/cordis';
 import { ToolCallId } from '@deepseek-ai/dsh-llm';
 import type { Agent } from '@deepseek-ai/dsh-agent';
@@ -5,10 +9,6 @@ import { ApprovalService } from '@deepseek-ai/dsh-user-approval';
 import { Session, SessionId } from '@deepseek-ai/dsh-session';
 import { SessionProjectionRegistry } from '@deepseek-ai/dsh-session-projection';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import {
-  registerChannelToolApproval,
-  requestRequiredToolApproval,
-} from '../src/workspaces/tool-approval.js';
 import { createTestOwnership } from './helpers.js';
 
 const contexts: Context[] = [];

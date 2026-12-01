@@ -12,6 +12,9 @@ import {
 } from '../verify-app.mjs';
 
 describe('verify-app arguments', () => {
+  it('accepts machine-local connector credentials for an isolated launch', () => {
+    expect(parseVerifyArgs(['launch', '--connectors'])).toMatchObject({ connectors: true });
+  });
   it('accepts a fixture launch without the machine-local AX model overlay', () => {
     expect(parseVerifyArgs(['launch', '--no-ax-model']).noAxModel).toBe(true);
   });
@@ -60,6 +63,8 @@ describe('verify-app arguments', () => {
       'Welcome',
       '--right-click',
       'DeepSeek Bot',
+      '--long-press',
+      'Always allow',
       '--wait-text',
       '42',
       '--size',
@@ -81,6 +86,7 @@ describe('verify-app arguments', () => {
         { kind: 'press', name: 'Enter' },
         { kind: 'click-text', name: 'Welcome' },
         { kind: 'right-click', name: 'DeepSeek Bot' },
+        { kind: 'long-press', name: 'Always allow' },
       ],
     });
   });

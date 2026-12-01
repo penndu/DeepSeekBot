@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { createPersonaBotRegistry } from '../src/bots/registry.js';
+import { createPersonaBotRegistry } from '../src/features/personabots/registry-creation.js';
 import { mountOperationalDatabase, type OperationalDatabaseOwner } from '../src/database/owner.js';
 import { BOT_HARNESS_SCHEMA_PLAN } from '../src/database/schema-plan.js';
 import { createModelPresetStore } from '../src/models/presets.js';
@@ -7,7 +7,7 @@ import { createRoutingGroupStore } from '../src/models/routing-groups.js';
 import {
   createTobModelOperations,
   type TobNativeSettings,
-} from '../src/tob/cli-model-operations.js';
+} from '../src/features/tob/cli-model-operations.js';
 import { TobError } from '../src/tob/service.js';
 import { createTempRoot } from './helpers.js';
 
@@ -174,12 +174,14 @@ describe('Tob scoped model and runtime operations', () => {
       developerMode: true,
       showBotSessions: false,
       showApprovalReviewSessions: true,
+      nativeSessionAttention: false,
     };
     const previousValue = {
       assignmentConcurrencyLimit: 8,
       developerMode: false,
       showBotSessions: true,
       showApprovalReviewSessions: false,
+      nativeSessionAttention: true,
     };
     expect(
       await f.run('settings-set', {

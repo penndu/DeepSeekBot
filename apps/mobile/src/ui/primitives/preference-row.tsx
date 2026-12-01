@@ -10,7 +10,12 @@ export type PreferenceRowProps<T extends string> = {
   on?: LayerName;
   testID: string;
   value: T;
-  options: readonly { value: T; label: string; icon: RowIconName }[];
+  options: readonly {
+    value: T;
+    label: string;
+    icon?: RowIconName | undefined;
+    swatch?: readonly string[];
+  }[];
   onChange(value: T): void;
 };
 

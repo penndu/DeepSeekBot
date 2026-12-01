@@ -1,14 +1,33 @@
 import type { TeamBots } from './bots.js';
-import { channelRoleEligibleSql } from './channel-contract.js';
+import type { TeamChannels } from './channels.js';
+import { channelRoleEligibleSql } from '../team-policy/channel-contract.js';
 import { z } from 'zod';
 import type { OperationalDatabaseModulePort } from '../database/owner.js';
 import type { ChannelStore } from '../channels/store.js';
-import type { ChannelMessage } from '../channels/channel.js';
+import type { ChannelMessage, ChannelRecord } from '../channels/channel.js';
 import type { ChannelMessageAuthor } from '../channels/message-author.js';
 import { type HumanContext } from '../humans/context.js';
 import { isDshGovernedTool } from '../workspaces/grant-execution.js';
+
+type ApprovalGate = boolean | 'host-owner';
+
+const HOST_OWNER_TOOLS = new Set(['connector_request', 'im_connect']);
+
+function approvalGate(toolName: string): ApprovalGate {
+  return HOST_OWNER_TOOLS.has(toolName) ? 'host-owner' : isDshGovernedTool(toolName);
+}
+
+function isConnectorRequest(message: ChannelMessage): boolean {
+  return message.toolApprovalRequest?.toolName === 'connector_request';
+}
+
+function gateFor(message: ChannelMessage): ApprovalGate {
+  return message.toolApprovalRequest === undefined
+    ? false
+    : approvalGate(message.toolApprovalRequest.toolName);
+}
 import type { TeamRoles } from './roles.js';
-import { TeamError } from './error.js';
+import { TeamError } from '../team-policy/error.js';
 
 import { type ApprovalKind, type ApprovalCard, type ApprovalDecider } from './approval-contract.js';
 export { maskedApprovalCardSchema, isMaskedApprovalCard } from './approval-contract.js';
@@ -30,6 +49,15 @@ const resolutions = [
   'userQuestionResolution',
   'privateInputResolution',
 ] as const;
+
+function hiddenConnectorReview(review: Record<string, unknown>): Record<string, unknown> {
+  const { connector, ...rest } = review;
+  const apps = (Array.isArray(connector) ? connector : []).flatMap((entry) => {
+    const app = object(entry)?.['app'];
+    return typeof app === 'string' ? [app] : [];
+  });
+  return { ...rest, input: '', reason: [...new Set(apps)].join(', ') || 'App' };
+}
 
 const envelopeFields = new Set([
   'approval',
@@ -71,6 +99,10 @@ export class TeamApprovals {
     private readonly channels: ChannelStore,
     private readonly roles: TeamRoles,
     private readonly bots: Pick<TeamBots, 'privateSessions'>,
+    private readonly access: Pick<
+      TeamChannels,
+      'canRead' | 'allowsAction' | 'usesChannelApprovalPolicy'
+    >,
   ) {}
 
   botOwner(botSlug: string): string | undefined {
@@ -80,7 +112,7 @@ export class TeamApprovals {
     return row === undefined ? undefined : botSchema.parse(row).owner;
   }
 
-  canApprove(human: HumanContext, botSlug: string, opaque = false): boolean {
+  canApprove(human: HumanContext, botSlug: string, opaque: ApprovalGate = false): boolean {
     try {
       this.require(human, botSlug, opaque);
       return true;
@@ -90,13 +122,20 @@ export class TeamApprovals {
     }
   }
 
-  require(human: HumanContext, botSlug: string, opaque = false): void {
+  require(
+    human: HumanContext,
+    botSlug: string,
+    opaque: ApprovalGate = false,
+    channelDecision = false,
+  ): void {
     const owner = this.botOwner(botSlug);
     const permissions = this.roles.permissions(human);
     if (
       owner === undefined ||
       !this.active(human) ||
-      (owner !== human.humanId && !permissions.includes('approvals.opaqueTools'))
+      (owner !== human.humanId &&
+        !permissions.includes('approvals.opaqueTools') &&
+        !channelDecision)
     )
       throw new TeamError('approval-not-allowed');
     if (
@@ -107,6 +146,49 @@ export class TeamApprovals {
       throw new TeamError('permission-required', undefined, {
         permission: 'approvals.opaqueTools',
       });
+    if (opaque === 'host-owner' && human.humanId !== this.roles.ownerContext().humanId)
+      throw new TeamError('approval-not-allowed');
+  }
+
+  connectorRuleScope(botSlug: string): string | undefined {
+    const owner = this.botOwner(botSlug);
+    return owner === undefined
+      ? undefined
+      : JSON.stringify([owner, this.roles.ownerContext().humanId]);
+  }
+
+  maySaveConnectorRule(human: HumanContext, botSlug: string, toolName: string): boolean {
+    return human.caller !== 'bot' && this.canApprove(human, botSlug, approvalGate(toolName));
+  }
+
+  offeredTo<T extends { botSlug: string; toolName: string; connectorRule?: unknown }>(
+    human: HumanContext,
+    notice: T,
+  ): T {
+    if (
+      notice.connectorRule === undefined ||
+      this.maySaveConnectorRule(human, notice.botSlug, notice.toolName)
+    )
+      return notice;
+    const { connectorRule: _connectorRule, ...rest } = notice;
+    return { ...rest, connectorRuleOff: 'authority' } as unknown as T;
+  }
+
+  private seesConnectorReview(
+    human: HumanContext,
+    review: Record<string, unknown>,
+    channelId: string | undefined,
+  ): boolean {
+    const { botSlug, toolName } = review;
+    if (typeof botSlug !== 'string' || typeof toolName !== 'string') return false;
+    if (this.canApprove(human, botSlug, approvalGate(toolName))) return true;
+    const channel = channelId === undefined ? undefined : this.channels.get(channelId);
+    return (
+      channel?.type === 'group' &&
+      channel.deletedAt === undefined &&
+      this.access.usesChannelApprovalPolicy(channel.id) &&
+      this.access.allowsAction(human, channel.id, 'seeApprovals')
+    );
   }
 
   private active(human: HumanContext): boolean {
@@ -129,9 +211,26 @@ export class TeamApprovals {
     };
   }
 
+  username(human: HumanContext): string | undefined {
+    const row = this.database.read((db) =>
+      db.prepare('SELECT username FROM member_credentials WHERE human_id = ?').get(human.humanId),
+    );
+    return typeof row?.username === 'string' ? row.username : undefined;
+  }
+
   request(channelId: string, messageId: string): ChannelMessage | undefined {
     const message = this.channels.message(channelId, messageId);
     return message && kinds.some((key) => message[key] !== undefined) ? message : undefined;
+  }
+
+  isHostOwnerRequestDm(channel: ChannelRecord, message: ChannelMessage): boolean {
+    return (
+      isConnectorRequest(message) &&
+      channel.type === 'dm' &&
+      channel.dmHumanId === this.roles.ownerContext().humanId &&
+      message.author.kind === 'bot' &&
+      channel.botSlug === message.author.slug
+    );
   }
 
   private audience(human: HumanContext, channelId: string): boolean {
@@ -159,24 +258,105 @@ export class TeamApprovals {
 
   requireRequest(human: HumanContext, channelId: string, messageId: string): void {
     const message = this.request(channelId, messageId);
-    if (
-      message?.author.kind !== 'bot' ||
-      !this.decisionAudience(human, channelId, message.author.slug)
-    )
-      throw new TeamError('approval-not-allowed');
-    this.require(
-      human,
-      message.author.slug,
-      message.toolApprovalRequest !== undefined &&
-        isDshGovernedTool(message.toolApprovalRequest.toolName),
+    if (message === undefined) throw new TeamError('approval-not-allowed');
+    this.requireMessageDecision(human, channelId, message);
+  }
+
+  channelDecisionForActivity(
+    human: HumanContext,
+    channelId: string,
+    messageId: string,
+  ): boolean | undefined {
+    const message = this.request(channelId, messageId);
+    if (message && this.usesChannelPolicy(channelId, message))
+      return this.canDecideMessage(human, channelId, message, true);
+    return undefined;
+  }
+
+  canReadToolHistory(human: HumanContext, channelId: string, messageId: string): boolean {
+    const message = this.request(channelId, messageId);
+    return (
+      message !== undefined &&
+      (!this.usesChannelPolicy(channelId, message) ||
+        this.messageAccess(human, channelId, message, true).canSee)
     );
   }
 
-  private decisionAudience(human: HumanContext, channelId: string, botSlug: string): boolean {
+  private messageAccess(
+    human: HumanContext,
+    channelId: string,
+    message: ChannelMessage,
+    channelPolicy = this.usesChannelPolicy(channelId, message),
+  ): { canDecide: boolean; canSee: boolean } {
+    const canDecide = this.canDecideMessage(human, channelId, message, channelPolicy);
+    return {
+      canDecide,
+      canSee:
+        canDecide || (channelPolicy && this.access.allowsAction(human, channelId, 'seeApprovals')),
+    };
+  }
+
+  private canDecideMessage(
+    human: HumanContext,
+    channelId: string,
+    message: ChannelMessage,
+    channelPolicy: boolean,
+  ): boolean {
+    if (message.author.kind !== 'bot') return false;
+    if (!channelPolicy)
+      return (
+        this.canApprove(human, message.author.slug, gateFor(message)) &&
+        this.decisionAudience(human, channelId, message.author.slug, message)
+      );
+    try {
+      this.requireMessageDecision(human, channelId, message, channelPolicy);
+      return true;
+    } catch (error) {
+      if (error instanceof TeamError) return false;
+      throw error;
+    }
+  }
+
+  private usesChannelPolicy(channelId: string, message: ChannelMessage): boolean {
+    if (message.toolApprovalRequest === undefined) return false;
+    const channel = this.channels.get(channelId);
+    return (
+      channel?.type === 'group' &&
+      channel.deletedAt === undefined &&
+      this.access.usesChannelApprovalPolicy(channelId)
+    );
+  }
+
+  private requireMessageDecision(
+    human: HumanContext,
+    channelId: string,
+    message: ChannelMessage,
+    channelPolicy = this.usesChannelPolicy(channelId, message),
+  ): void {
+    if (message.author.kind !== 'bot') throw new TeamError('approval-not-allowed');
+    const inAudience = channelPolicy
+      ? this.access.canRead(human, channelId, true)
+      : this.decisionAudience(human, channelId, message.author.slug, message);
+    if (!inAudience) throw new TeamError('approval-not-allowed');
+    this.require(
+      human,
+      message.author.slug,
+      gateFor(message),
+      channelPolicy && this.access.allowsAction(human, channelId, 'decideApprovals'),
+    );
+  }
+
+  private decisionAudience(
+    human: HumanContext,
+    channelId: string,
+    botSlug: string,
+    message: ChannelMessage,
+  ): boolean {
     if (!this.audience(human, channelId)) return false;
     const channel = this.channels.get(channelId);
     return (
       this.botOwner(botSlug) === human.humanId ||
+      (channel?.dmHumanId === human.humanId && isConnectorRequest(message)) ||
       channel?.humanParticipants?.includes(human.humanId) === true ||
       (channel?.type === 'group' &&
         this.channels
@@ -191,9 +371,7 @@ export class TeamApprovals {
     if (index === -1) return undefined;
     const kind: ApprovalKind =
       index === 0 ? 'tool-approval' : index === 1 ? 'user-question' : 'private-input';
-    const opaque =
-      message.toolApprovalRequest !== undefined &&
-      isDshGovernedTool(message.toolApprovalRequest.toolName);
+    const opaque = gateFor(message);
     const row = this.database.read((db) =>
       db
         .prepare(`SELECT created_at, payload_json FROM source_events
@@ -218,18 +396,16 @@ export class TeamApprovals {
       requestedAt: message.at,
       ...(typeof row?.created_at === 'string' ? { decidedAt: row.created_at } : {}),
     };
-    if (
-      !this.canApprove(human, message.author.slug, opaque) ||
-      !this.decisionAudience(human, channelId, message.author.slug)
-    )
-      return { masked: true, ...base };
+    const { canDecide, canSee } = this.messageAccess(human, channelId, message);
+    if (!canSee) return { masked: true, ...base };
     const decidedBy = z
       .object({ humanId: z.string(), displayName: z.string().optional() })
       .safeParse(decision?.['decidedBy']);
     return {
       masked: false,
       ...base,
-      opaque,
+      opaque: opaque !== false,
+      ...(canDecide ? {} : { canDecide: false }),
       ...(decidedBy.success ? { decidedBy: decidedBy.data } : {}),
     };
   }
@@ -430,6 +606,9 @@ export class TeamApprovals {
             typeof author.displayName === 'string' ? author.displayName : undefined,
           ),
         );
+      const review = object(record['toolAutoApproval']);
+      if (review?.['connector'] !== undefined && !this.seesConnectorReview(human, review, channel))
+        Reflect.set(entry, 'toolAutoApproval', hiddenConnectorReview(review));
       const card = channel && message ? cardOf(channel, message) : undefined;
       if (
         !card &&
@@ -455,6 +634,14 @@ export class TeamApprovals {
         for (const field of kinds) {
           const request = object(record[field]);
           if (request) {
+            if (
+              request['connectorRule'] !== undefined &&
+              (typeof request['toolName'] !== 'string' ||
+                !this.maySaveConnectorRule(human, card.botSlug, request['toolName']))
+            ) {
+              Reflect.deleteProperty(Reflect.get(entry, field), 'connectorRule');
+              Reflect.set(Reflect.get(entry, field), 'connectorRuleOff', 'authority');
+            }
             Reflect.set(Reflect.get(entry, field), 'opaque', card.opaque);
             if (card.decidedBy) Reflect.set(Reflect.get(entry, field), 'decidedBy', card.decidedBy);
           }

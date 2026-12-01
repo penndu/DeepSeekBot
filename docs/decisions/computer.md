@@ -30,6 +30,8 @@ A **Computer** is a durable resource of the profile. Every PersonaBot of the pro
 
 **Computer Access** is a per-PersonaBot preference on its record, off by default. When it is on, the Computer tools and guidance are registered only in that Bot's own Sessions. **Computer Authorization** is per Session and Human-owned: the first Computer call in a Session asks the Human, unless the `autoAllowActions` setting is on. Changing the Computer Target revokes earlier grants.
 
+The Host Computer probe owns unsupported platform and architecture evidence. The Client and `computer-status` read the same probe. The Computer Client renders the failure summary and requests the existing diagnostics dialog from the Tobs Client through a Cordis service, so the Computer bundle does not duplicate diagnostics code.
+
 **Audit** records each call's Bot, Session, role, tool, a short summary, outcome and duration. The summary never contains typed text or a screenshot: `type_text` records `chars=N`, and `verify_state` records the predicate length only.
 
 Why: a Bot's value is handing work to another Bot without repeating sign-ins or moving files. Per-Bot desktops, browser profiles, OS users or microVMs would make every Bot sign in again and still could not hide shared credentials. Per-Bot Takeover was rejected because the Human's typing would stay visible to every other Bot.
@@ -43,6 +45,11 @@ Enforced by: `packages/computer/test/computer-audit.property.test.ts` (for any a
 _Formerly ADR-0055 and ADR-0082._
 
 The **Computer Target** is a profile setting. `local` (the default) drives the Human's own Mac, Windows or Linux desktop through a host `cua-driver` installed under `~/.botharness/`, using the operating system's Screen Recording and Accessibility grants. `container` runs the upstream `lscr.io/linuxserver/webtop:ubuntu-xfce` image for headless hosts, pulled as is, with these bounds: 2 CPUs, 4 GiB memory with swap equal to memory (no extra swap), 512 MiB shared memory, 4096 pids, and an idle stop after 30 minutes (configurable). The Host checks a running container against the bounds and recreates it when they differ. The local target has no container, no volume and no export.
+
+The Host probes Selkies' upstream `/api/status` before the Web Client mounts its docked
+viewer. The panel commits the stopping state and removes the iframe before requesting Stop.
+Cua driver preparation is independent of Selkies readiness. Frame reads and authorized
+desktop input return the retryable `preparing` code while the shared driver connection is opening.
 
 Why: most Humans want a Bot to use the apps and sign-ins they already have, so local is the default. The container exists for VPS hosts and for Humans who want the Bot off their own screen. The upstream image avoids maintaining a desktop image of our own. The hard bounds stop a runaway browser from taking down the Host. Memory rose from the original 2 GiB because Chromium and XFCE ran near that limit.
 
@@ -81,6 +88,12 @@ _Formerly ADR-0209, ADR-0210 and ADR-0245._
 On this target the old frame, takeover and input routes refuse, so a bare `active: true` request cannot bypass the owner.
 
 **Local target on Linux.** The phone still uses the screenshot stream. `GET /api/computer/frame` long-polls single-flight captures of at most 1600 px, sent as JPEG at quality 70. `POST /api/computer/takeover` pauses every Bot and drains running calls for up to 10 seconds. `POST /api/computer/input` works only while paused. That pause is a 30-second lease renewed by polls and input.
+
+**Current desktop target on Linux.** The Human confirms whole-desktop visibility for Bots and paired phones before selecting `current-desktop`. The Host runs from the signed-in desktop. On X11 it requires a successful driver capture. On GNOME Wayland one RemoteDesktop portal session selects the monitor with ScreenCast, receives its PipeWire stream, and accepts pointer and keyboard input. The Host reports readiness when that stream supplies a frame. GNOME grants persistence only after the Human chooses to remember the selection. The Host saves the replacement restore token owner-only before reporting readiness. A lock closes the portal session and uses the existing Computer owner to persist pause, invalidate input, and drain both Bot paths. Unlock attempts to restore the same monitor with the saved grant. GNOME may request consent again if the grant cannot be restored. A display check failure preserves the selection and reports the recovery step for the signed-in session.
+
+Android polls the Linux screenshot stream through the paired LAN viewer commands. Frames and video share the Computer owner's durable pause and exclusive input grant. Local Bot Browser opens its existing persistent profile in a visible window on the shared desktop. Takeover saves pause, drains both tool sets, and discards results that completed across the pause. Release ends the input grant. Only Resume clears the saved pause.
+
+The phone's current-desktop Client uses the existing Local Computer video owner and `LocalVideoCommand` protocol for its viewer binding and input grant. The legacy frame Client handles its lease and first-input takeover. The bound Client opens in watch mode, requires an explicit Takeover, and recovers its binding after the Host reports that the screen is available again. Both Clients implement the `ComputerViewer` interface and use the shared Android stage for display and input.
 
 In every mode, Human input is recorded as a `computer-action` with its kind and character count, never the typed text, and frames are never stored. A Bot that needs the Human asks with a non-blocking [Takeover Handoff](../../GLOSSARY.md) (`takeover_request` with target `computer`), which requires Computer Access.
 

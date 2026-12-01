@@ -1,21 +1,74 @@
-import { roleModelsSchema } from '../src/team/permissions.js';
+import { roleModelsSchema } from '../src/team-policy/permissions.js';
 import { DatabaseSync } from 'node:sqlite';
 import { BOT_HARNESS_SCHEMA_PLAN } from '../src/database/schema-plan.js';
 import { Peer } from '@deepseek-ai/dsh-client-connection';
 import { afterEach, describe, expect, it } from 'vitest';
 import { z } from 'zod';
 import { humanContext, OWNER_HUMAN_CONTEXT as owner } from '../src/humans/context.js';
+import { createTeamBridge } from '../src/features/team/bridge.js';
 import { enabledFixture, actors, cleanup } from './team-mode-fixtures.js';
 
 afterEach(cleanup);
 
 describe('M3 Host Roles and devices', { timeout: 60_000 }, () => {
+  it('refuses a second writer using the same role revision without losing the first denial', async () => {
+    const f = await actors();
+    f.team.roles.set(owner, f.human.humanId, ['admin']);
+    f.team.roles.set(owner, f.alice.member.humanId, ['admin']);
+    const { role } = f.team.roles.create(owner, 'Reviewers', []);
+    const bob = createTeamBridge(f.human, f.team);
+    const alice = createTeamBridge(humanContext(f.alice.member.humanId), f.team);
+    const bobRoles = await bob.roles({});
+    const aliceRoles = await alice.roles({});
+    if (!bobRoles.ok || !aliceRoles.ok) throw new Error('Role listing failed');
+    const first = bobRoles.value.find((r) => r.roleId === role.roleId);
+    const second = aliceRoles.value.find((r) => r.roleId === role.roleId);
+    if (!first || !second) throw new Error('Role missing from a writer snapshot');
+    expect(first.revision).toBe(second.revision);
+
+    const saved = await bob.roleUpdate({
+      roleId: role.roleId,
+      expectedRevision: first.revision,
+      permissions: [],
+      denied: ['channels.create'],
+    });
+    await expect(
+      alice.roleUpdate({
+        roleId: role.roleId,
+        expectedRevision: second.revision,
+        permissions: ['usage.view'],
+        denied: [],
+      }),
+    ).resolves.toMatchObject({ ok: false, error: { code: 'stale-role' } });
+    expect(f.team.roles.list(owner).find((r) => r.roleId === role.roleId)).toMatchObject({
+      revision: first.revision + 1,
+      permissions: [],
+      denied: ['channels.create'],
+    });
+    expect(saved).toMatchObject({ ok: true, value: { role: { denied: ['channels.create'] } } });
+    await expect(
+      f.invoke('roleUpdate', { roleId: role.roleId, name: 'Renamed' }),
+    ).resolves.toMatchObject({
+      role: { name: 'Renamed', revision: first.revision + 2, denied: ['channels.create'] },
+    });
+  });
+
   it('exposes fixed ids, built-ins and a self-only viewer; unions roles and keeps Owner implicit', async () => {
     const f = await actors();
     const catalog = z
-      .array(z.object({ id: z.string(), group: z.string() }).strict())
+      .array(
+        z
+          .object({ id: z.string(), group: z.string(), description: z.string().optional() })
+          .strict(),
+      )
       .parse(await f.invoke('permissionCatalog'));
-    expect(catalog).toHaveLength(19);
+    expect(catalog).toHaveLength(20);
+    expect(catalog).toContainEqual({
+      id: 'channels.manageAll',
+      group: 'channels',
+      description:
+        'Manage public and role-visible Channels. Private Channel content requires membership or an audited private view.',
+    });
     expect(catalog).toContainEqual({ id: 'models.configure', group: 'compute' });
     expect(catalog).toContainEqual({ id: 'modelSources.manage', group: 'compute' });
     expect(catalog).toContainEqual({ id: 'workspaces.createFolder', group: 'compute' });
@@ -163,6 +216,14 @@ describe('M3 Host Roles and devices', { timeout: 60_000 }, () => {
     f.team.roles.update(owner, role.roleId, {
       permissions: [...role.permissions, 'channels.manageAll'],
     });
+    await expect(
+      f.invoke('channelPublicSet', { channelId: group.id, public: true }),
+    ).rejects.toMatchObject({ code: 'channel-not-found' });
+    f.team.channelAccess.addMember(owner, group.id, f.human.humanId);
+    await expect(
+      f.invoke('channelPublicSet', { channelId: group.id, public: true }),
+    ).rejects.toMatchObject({ code: 'permission-required' });
+    f.team.channelAccess.adminsSet(owner, group.id, [f.human.humanId]);
     await f.invoke('channelPublicSet', { channelId: group.id, public: true });
     expect(f.team.channelAccess.visibleIds(f.human).has(group.id)).toBe(true);
     await expect(f.invoke('members')).rejects.toMatchObject({ code: 'permission-required' });

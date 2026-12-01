@@ -1,4 +1,5 @@
 import { Stack, useNavigationContainerRef } from 'expo-router';
+import { Pressable } from '../primitives/press';
 import {
   useProfileFocused,
   useProfileFocusEffect,
@@ -6,7 +7,7 @@ import {
 } from './profile-visibility';
 import { useContext } from 'react';
 import { useCallback, useMemo, useRef, useState, useSyncExternalStore } from 'react';
-import { FlatList, Pressable, View } from 'react-native';
+import { FlatList, View } from 'react-native';
 
 import { createChannelFiles, type ChannelFile } from '../../host/channel-files';
 import type { HostClient } from '@botharness/host-client/client';
@@ -326,7 +327,7 @@ export function useChannelFilesList(
     header:
       notice === undefined ? undefined : (
         <View style={{ gap: space.x3, paddingBottom: space.x5 }}>
-          <Text accessibilityRole="alert" tone="muted">
+          <Text variant="support" accessibilityRole="alert" tone="muted">
             {notice}
           </Text>
           {snapshot.status === 'interrupted' ? (
@@ -345,7 +346,7 @@ export function useChannelFilesList(
       snapshot.status === 'opening' && !snapshot.loaded ? (
         <LoadingIndicator />
       ) : snapshot.status === 'ready' || snapshot.loaded ? (
-        <Text tone="muted">
+        <Text variant="support" tone="muted">
           {snapshot.hasOlder ? t.channelFiles.noRecent : t.channelFiles.empty}
         </Text>
       ) : (
@@ -354,7 +355,7 @@ export function useChannelFilesList(
     footer: snapshot.hasOlder ? (
       <View style={{ paddingTop: space.x5, gap: space.x3 }}>
         {snapshot.pageFailed ? (
-          <Text accessibilityRole="alert" tone="muted">
+          <Text variant="support" accessibilityRole="alert" tone="muted">
             {t.channelFiles.pageFailed}
           </Text>
         ) : null}

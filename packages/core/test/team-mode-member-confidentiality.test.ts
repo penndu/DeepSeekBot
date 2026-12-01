@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { openLiveFrames } from '../src/channels/live-frames.js';
-import { createHumanAttentionQuery } from '../src/runtime/human-attention.js';
+import { createHumanAttentionQuery } from '../src/features/activity/human-attention-query.js';
 import { Peer } from '@deepseek-ai/dsh-client-connection';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { z } from 'zod';
@@ -308,7 +308,7 @@ describe('member confidentiality', { timeout: 60_000 }, () => {
           memberGroup.id,
         ),
     );
-    f.team.setPublic(owner, memberGroup.id, true);
+    f.team.setPublic(f.human, memberGroup.id, true);
     for (const channel of [dm, privateGroup, memberGroup])
       await f.channels.appendMessage(owner, channel.id, {
         id: `message-${channel.id}`,
@@ -508,6 +508,8 @@ describe('member confidentiality', { timeout: 60_000 }, () => {
           expect(error).toMatchObject({ code: 'marketplace-unavailable' });
         else if (method === 'marketplaceAvatarList' || method === 'marketplaceAvatarDetail')
           expect(error).toMatchObject({ code: 'marketplace-unavailable' });
+        else if (method.startsWith('marketplaceSkill'))
+          expect(['marketplace-unavailable', 'invalid-input']).toContain(code);
         else if (method === 'usageByMember')
           expect(error).toMatchObject({
             code: 'permission-required',
@@ -527,7 +529,10 @@ describe('member confidentiality', { timeout: 60_000 }, () => {
       } finally {
         abort.abort();
       }
-      if (method === 'marketplaceAvatarApplyCandidates') {
+      if (
+        method === 'marketplaceAvatarApplyCandidates' ||
+        method === 'marketplaceSkillAddCandidates'
+      ) {
         expect(result).toMatchObject({ bots: expect.any(Array) });
         expect(result).not.toMatchObject({
           bots: expect.arrayContaining([expect.objectContaining({ slug: 'owner-secret-bot' })]),
@@ -565,6 +570,14 @@ describe('member confidentiality', { timeout: 60_000 }, () => {
     await expect(
       f.gateway.invoke({
         namespace: 'botharness',
+        method: 'channelSendStatus',
+        peer: login.peer,
+        args: { channelId: dm.id, messageId: `message-${dm.id}`, waitForReply: true },
+      }),
+    ).rejects.toMatchObject({ code: 'remote-access/denied' });
+    await expect(
+      f.gateway.invoke({
+        namespace: 'botharness',
         method: 'channelGet',
         args: { channelId: memberGroup.id },
         peer: login.peer,
@@ -574,7 +587,11 @@ describe('member confidentiality', { timeout: 60_000 }, () => {
       f.gateway.invoke({
         namespace: 'botharness',
         method: 'channelSendStatus',
-        args: { channelId: memberGroup.id, messageId: `message-${memberGroup.id}` },
+        args: {
+          channelId: memberGroup.id,
+          messageId: `message-${memberGroup.id}`,
+          waitForReply: true,
+        },
         peer: login.peer,
       }),
     ).rejects.toMatchObject({ code: 'invalid-input' });

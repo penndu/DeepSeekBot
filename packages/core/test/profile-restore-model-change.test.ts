@@ -5,7 +5,10 @@ import { afterEach, expect, it } from 'vitest';
 
 import { createCore, type BotHarnessCore } from '../src/plugin.js';
 import type { ModelCatalog } from '../src/models/catalog.js';
-import { exportProfileBackup, restoreProfileBackup } from '../src/portability/package.js';
+import {
+  exportProfileBackup,
+  restoreProfileBackup,
+} from '../src/features/profile-storage/backup.js';
 import type { OrchestratorAgentRun } from '../src/runtime/bot-runtime.js';
 import { createTempRoot } from './helpers.js';
 

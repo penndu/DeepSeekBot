@@ -1,15 +1,17 @@
 import { OWNER_HUMAN_CONTEXT } from '../humans/context.js';
 import { createHash, randomUUID } from 'node:crypto';
 import { dmChannelId } from '../channels/channel.js';
-import type { ChannelStore } from '../channels/store.js';
 import type { OperationalDatabaseModulePort } from '../database/owner.js';
-import type {
-  ChannelToolApproval,
-  ToolApprovalActor,
-  ToolApprovalNotice,
-} from '../workspaces/tool-approval.js';
+import type { ToolApprovalActor, ToolApprovalNotice } from '../workspaces/tool-approval.js';
 import { pairedRoute, type BotPairing, type PairingRequest } from './pairing.js';
-import { approvalCardActions, approvalStatusLabels } from './approval-card.js';
+import {
+  approvalCardActions,
+  approvalGroup,
+  approvalOperation,
+  approvalStatusLabels,
+  savedShellPrefixDetails,
+} from './approval-card.js';
+import type { ApprovalSettlement, RequestMessages } from './interactions/settlement.js';
 import { approvalSurface } from './interactions/surface.js';
 import { createInteractionAuthority, withoutFailedGroup } from './authority.js';
 import type { InteractionContext, InteractionDestination } from './authority.js';
@@ -38,6 +40,7 @@ export interface ApprovalRoute {
 export interface ApprovalDelivery {
   id: string;
   destination?: InteractionDestination;
+  group?: { name?: string };
   botSlug: string;
   channelId?: string;
   requestMessageId?: string;
@@ -65,6 +68,7 @@ export interface ApprovalDelivery {
   };
   savedRuleKind?: 'exact' | 'all-opaque' | 'secret-cli';
   savedRuleId?: string;
+  savedPrefixRuleIds?: string[];
 }
 export interface ApprovalMessagingSnapshot {
   route?: ApprovalRoute;
@@ -85,7 +89,7 @@ export interface ApprovalMessaging {
     paired: PairingRequest;
     provider: MessagingProvider;
   };
-  attach(owner: ChannelToolApproval, channels: ChannelStore): () => void;
+  attach(owner: ApprovalSettlement, channels: RequestMessages): () => void;
   snapshot(botSlug: string): ApprovalMessagingSnapshot;
   setRoute(botSlug: string, pairingId: string | undefined, expectedRevision: number): Promise<void>;
   test(botSlug: string): Promise<ApprovalDelivery>;
@@ -127,8 +131,8 @@ export function createApprovalMessaging(options: {
 }): ApprovalMessaging {
   const { database, pairing } = options;
   const authority = createInteractionAuthority(options);
-  let owner: ChannelToolApproval | undefined;
-  let channels: ChannelStore | undefined;
+  let owner: ApprovalSettlement | undefined;
+  let channels: RequestMessages | undefined;
   let closed = false;
   let detach: (() => void) | undefined;
   const controller = new AbortController();
@@ -216,6 +220,8 @@ export function createApprovalMessaging(options: {
     const pending = owner?.pending(value.botSlug, value.requestMessageId);
     return pending !== undefined && operationHash(pending) === value.operationHash;
   };
+  const prefixRuleDetails = (value: ApprovalDelivery) =>
+    savedShellPrefixDetails(value.savedPrefixRuleIds, (id) => owner?.rule(value.botSlug, id));
   const render = (value: ApprovalDelivery): MessagingApprovalCard => {
     const notice = canonical(value);
     const ruleScope =
@@ -225,6 +231,8 @@ export function createApprovalMessaging(options: {
         : owner?.ruleScope(value.botSlug, value.requestMessageId ?? '')?.scopeKey);
     const fullDetail = [
       approvalStatusLabels[value.status],
+      ...(value.group && !value.destination ? [approvalGroup(value.group)] : []),
+      ...prefixRuleDetails(value),
       ...(value.savedRuleId
         ? [
             savedRuleStatus(value) === 'active'
@@ -246,9 +254,7 @@ export function createApprovalMessaging(options: {
           ]
         : []),
       ...(!value.destination && resultText.has(value.id) ? [resultText.get(value.id)!] : []),
-      ...(notice
-        ? [notice.toolName, notice.role, ...(value.destination ? [] : [notice.cwd]), notice.input]
-        : []),
+      ...(notice ? approvalOperation(notice, value.destination !== undefined) : []),
       ...(ruleScope && !value.destination
         ? [
             `Rule scope (execution role, directory, Grant IDs/write revisions) / 规则范围（执行角色、目录、Grant ID／写入版本）:\n${ruleScope}`,
@@ -391,6 +397,7 @@ export function createApprovalMessaging(options: {
     if (!value?.receipt) return;
     const cleanup = cleanupContext(value);
     if (!safe(value) && !cleanup) return;
+    const prefixDetails = JSON.stringify(prefixRuleDetails(value));
     busy.add(id);
     let updateReason = 'none';
     try {
@@ -424,6 +431,7 @@ export function createApprovalMessaging(options: {
             read(id)?.status === currentStatus &&
             read(id)?.ruleConfirmation?.id === confirmationId &&
             read(id)?.savedRuleId === savedRuleId &&
+            JSON.stringify(prefixRuleDetails(value)) === prefixDetails &&
             (savedRuleId ? owner?.rule(value.botSlug, savedRuleId)?.revokedAt : undefined) ===
               revokedAt,
         }),
@@ -468,6 +476,7 @@ export function createApprovalMessaging(options: {
         (latest.status !== value.status ||
           latest.ruleConfirmation?.id !== value.ruleConfirmation?.id ||
           latest.savedRuleId !== value.savedRuleId ||
+          JSON.stringify(prefixRuleDetails(latest)) !== prefixDetails ||
           (latest.savedRuleId &&
             owner?.rule(latest.botSlug, latest.savedRuleId)?.revokedAt &&
             !cleanup))
@@ -567,7 +576,7 @@ export function createApprovalMessaging(options: {
     return latest;
   };
   const notify = (notice: ToolApprovalNotice, status: 'pending' | string) => {
-    if (closed) return;
+    if (closed || notice.toolName === 'connector_request') return;
     if (status === 'pending') {
       if (read(notice.messageId)) return;
       const selected = route(notice.botSlug);
@@ -580,9 +589,10 @@ export function createApprovalMessaging(options: {
       )
         return;
       if (!selected) return;
-      const destination = authority.groupDestination(selected, notice);
+      const { destination, group } = authority.placement(selected, notice, 'approval');
       write({
         ...(destination ? { destination } : {}),
+        ...(group ? { group } : {}),
         id: notice.messageId,
         botSlug: notice.botSlug,
         channelId: notice.channelId,
@@ -610,6 +620,7 @@ export function createApprovalMessaging(options: {
     } else {
       const value = read(notice.messageId);
       if (!value) return;
+      if (notice.savedPrefixRuleIds) value.savedPrefixRuleIds = notice.savedPrefixRuleIds;
       write({
         ...value,
         status:
@@ -771,17 +782,14 @@ export function createApprovalMessaging(options: {
       return send(id);
     },
     refreshRules(botSlug) {
-      const values = database.read((db) =>
+      const rows = database.read((db) =>
         db
           .prepare(
-            "SELECT body FROM messaging_approval_deliveries WHERE bot_slug = ? AND json_extract(body, '$.savedRuleId') IS NOT NULL",
+            "SELECT id FROM messaging_approval_deliveries WHERE bot_slug = ? AND (json_extract(body, '$.savedRuleId') IS NOT NULL OR json_extract(body, '$.savedPrefixRuleIds') IS NOT NULL)",
           )
           .all(botSlug),
-      ) as { body: string }[];
-      for (const row of values) {
-        const value = JSON.parse(row.body) as ApprovalDelivery;
-        queueMicrotask(() => void update(value.id));
-      }
+      );
+      for (const row of rows) queueMicrotask(() => void update(String(row.id)));
     },
     async action(providerId, event, signal) {
       const value = read(event.requestId);
@@ -899,7 +907,7 @@ export function createApprovalMessaging(options: {
                 actor,
                 onRuleSaved: (rule) => {
                   const latest = read(value.id);
-                  if (latest && rule.kind !== 'tool')
+                  if (latest && rule.kind !== 'tool' && rule.kind !== 'prefix')
                     write({ ...latest, savedRuleId: rule.id, savedRuleKind: rule.kind });
                 },
                 ...(event.kind === 'approval-rule'

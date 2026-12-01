@@ -1,4 +1,4 @@
-import { ownsBot } from '../../team/bot-access.js';
+import { ownsBot } from '../../team-policy/bot-access.js';
 import { OWNER_HUMAN_CONTEXT } from '../../humans/context.js';
 import { join } from 'node:path';
 import type { CompanionFeed } from '../../companions/feed.js';
@@ -129,9 +129,16 @@ export function createLive({
   contentPurge,
   operationalDatabase,
   team,
+  onNativeSessionAttention,
 }: Pick<
   BotHarnessCore,
-  'channels' | 'registry' | 'states' | 'contentPurge' | 'operationalDatabase' | 'team'
+  | 'channels'
+  | 'registry'
+  | 'states'
+  | 'contentPurge'
+  | 'operationalDatabase'
+  | 'team'
+  | 'onNativeSessionAttention'
 >) {
   return createChannelLiveHub(
     channels,
@@ -147,10 +154,16 @@ export function createLive({
     (changed) =>
       watchHumanAttention(
         operationalDatabase,
-        (notify) =>
-          states.onActivity((event) => {
+        (notify) => {
+          const offStates = states.onActivity((event) => {
             if (event.cause === 'attention-changed') notify();
-          }),
+          });
+          const offNative = onNativeSessionAttention(notify);
+          return () => {
+            offStates();
+            offNative();
+          };
+        },
         changed,
       ),
     (human, resource) =>

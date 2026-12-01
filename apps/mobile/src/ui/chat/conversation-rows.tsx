@@ -1,9 +1,11 @@
 import { MessageSelectionRow } from './message-selection-ui';
 import { SessionFailureCard } from './session-failure-card';
 import type { useRouter, useNavigationContainerRef } from 'expo-router';
-import { useCallback, useMemo, useRef, useState } from 'react';
+import { useCallback, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { Platform, View } from 'react-native';
-import type { RosterBot } from '@botharness/host-client/client';
+import type { HostClient, RosterBot } from '@botharness/host-client/client';
+import { ownedSessions, watchSessionLinkBrands } from '@botharness/host-client/session-model';
+import type { ModelBrand } from '@botharness/host-client/shared/model-brand';
 import type { WireSessionLink } from '@botharness/host-protocol/wire';
 import { useInbox } from '../../host/host-session';
 import { readingBots } from '../../host/delivery-receipt';
@@ -167,20 +169,53 @@ export function useConversationRowRendering({
     [people, personFallback, groupOf, t],
   );
 
-  const { switchMessages, hasSessionLinks } = useMemo(() => {
+  const { switchMessages, hasSessionLinks, linkOwners, linkedSessions } = useMemo(() => {
     const seen = new Set<string>();
     const switchMessages = new Set<string>();
+    const owners = new Set<string>();
+    const linked: string[] = [];
     let hasSessionLinks = false;
-    for (const { id, turnModelSwitch, sessionLinks } of snapshot.messages) {
-      hasSessionLinks ||= (sessionLinks?.length ?? 0) > 0;
+    for (const { id, bot, turnModelSwitch, sessionLinks } of snapshot.messages) {
+      if ((sessionLinks?.length ?? 0) > 0) {
+        hasSessionLinks = true;
+        linked.push(...(sessionLinks ?? []).map(({ sessionId }) => sessionId));
+        const owner = bot ?? slug;
+        if (owner !== undefined) owners.add(owner);
+      }
       if (turnModelSwitch === undefined) continue;
       const turn = JSON.stringify([turnModelSwitch.sessionId, turnModelSwitch.turn]);
       if (seen.has(turn)) continue;
       seen.add(turn);
       switchMessages.add(id);
     }
-    return { switchMessages, hasSessionLinks };
-  }, [snapshot.messages]);
+    return {
+      switchMessages,
+      hasSessionLinks,
+      linkOwners: [...owners].sort().join(','),
+      linkedSessions: linked.join(','),
+    };
+  }, [snapshot.messages, slug]);
+  const [linkModels, setLinkModels] = useState<{
+    client: HostClient;
+    channel: string | undefined;
+    owners: string;
+    brands: ReadonlyMap<string, ModelBrand>;
+  }>();
+  useLayoutEffect(() => {
+    if (!focused || !online || client === undefined || linkOwners === '') return;
+    return watchSessionLinkBrands(
+      linkOwners.split(','),
+      (owner) => ownedSessions(client, owner),
+      (brands) => setLinkModels({ client, channel: activeChannel, owners: linkOwners, brands }),
+    );
+  }, [activeChannel, client, focused, linkOwners, linkedSessions, online]);
+  const sessionLinkBrands =
+    linkModels !== undefined &&
+    linkModels.client === client &&
+    linkModels.channel === activeChannel &&
+    linkModels.owners === linkOwners
+      ? linkModels.brands
+      : undefined;
   const nativeRows = nativeChatRecycler;
   const nativeRow = useCallback(
     (row: Row) =>
@@ -257,9 +292,9 @@ export function useConversationRowRendering({
     () =>
       nativeTextStyle(
         {
-          accent: theme.color.accent,
-          surface: theme.color.surface,
-          onAccent: theme.color.onAccent,
+          accent: theme.tone.bubbleMine.fill,
+          surface: theme.tone.bubbleBot.fill,
+          onAccent: theme.tone.bubbleMine.ink,
           fg: theme.color.fg,
           muted: theme.color.muted,
         },
@@ -268,7 +303,7 @@ export function useConversationRowRendering({
         nativeMarkdownStyle(theme),
         nativeTouchStyle(
           {
-            pressHuman: pressTint(theme.color.onAccent),
+            pressHuman: pressTint(theme.tone.bubbleMine.ink),
             pressBot: pressTint(theme.color.fg),
             hintFill: theme.layer.raised.fill,
             hintInk: theme.color.muted,
@@ -522,6 +557,9 @@ export function useConversationRowRendering({
           {...(receipts ? { onOpenDelivery: openDelivery } : {})}
           onOpenSession={selected === undefined ? openSession : undefined}
           sessionLinkNeeds={item.message.sessionLinks === undefined ? undefined : sessionLinkNeeds}
+          sessionLinkBrands={
+            item.message.sessionLinks === undefined ? undefined : sessionLinkBrands
+          }
           readers={reading.get(item.message.id)}
           bots={roster?.bots}
           botName={botName}
@@ -576,6 +614,7 @@ export function useConversationRowRendering({
       openReply,
       openSession,
       sessionLinkNeeds,
+      sessionLinkBrands,
     ],
   );
   return {

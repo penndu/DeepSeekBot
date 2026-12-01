@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 
 import { readdirSync, readFileSync, statSync } from 'node:fs';
-import { join, resolve } from 'node:path';
+import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { parse } from '@babel/parser';
 
@@ -12,12 +12,83 @@ import { checkUiInventory, INVENTORY_PATH, readUiSurfaces } from './cli-ui-inven
 const BASELINE = 'scripts/cli-parity-baseline.json';
 const LABELS = { bridge: 'bridge method', routes: 'Host route', tools: 'Bot tool' };
 
-export function bridgeMethodsFrom(rpcSource) {
-  for (const match of rpcSource.matchAll(/\[\s*\n((?:\s*'[A-Za-z]+',\s*\n)+)\s*\]/g)) {
-    const names = [...match[1].matchAll(/'([A-Za-z]+)'/g)].map((name) => name[1]);
-    if (names.includes('sessions')) return names;
-  }
-  return [];
+export function featureRpcMethodsFrom(read, registryPath) {
+  const modules = new Map();
+  const statements = (path) => {
+    if (!modules.has(path)) {
+      modules.set(
+        path,
+        parse(read(path), { sourceType: 'module', plugins: ['typescript'] }).program.body,
+      );
+    }
+    return modules.get(path);
+  };
+  const binding = (path, name) => {
+    for (const statement of statements(path)) {
+      if (statement.type === 'ImportDeclaration') {
+        const specifier = statement.specifiers.find((item) => item.local.name === name);
+        if (specifier?.type === 'ImportSpecifier' && specifier.imported.type === 'Identifier') {
+          const target = join(dirname(path), statement.source.value).replace(/\.js$/u, '.ts');
+          return binding(target, specifier.imported.name);
+        }
+      }
+      const declaration =
+        statement.type === 'ExportNamedDeclaration' ? statement.declaration : statement;
+      if (declaration?.type === 'FunctionDeclaration' && declaration.id?.name === name) {
+        return {
+          path,
+          node: declaration.body.body.find((item) => item.type === 'ReturnStatement')?.argument,
+        };
+      }
+      if (declaration?.type === 'VariableDeclaration') {
+        const variable = declaration.declarations.find(
+          (item) => item.id.type === 'Identifier' && item.id.name === name,
+        );
+        if (variable) return { path, node: variable.init };
+      }
+    }
+    throw new Error(`Cannot read feature RPC declarations for ${name} in ${path}`);
+  };
+  const expression = (node) =>
+    node?.type === 'TSAsExpression' || node?.type === 'TSSatisfiesExpression'
+      ? expression(node.expression)
+      : node;
+  const methodsFromTable = (path, node) => {
+    const table = expression(node);
+    if (table?.type === 'Identifier') {
+      const declaration = binding(path, table.name);
+      return methodsFromTable(declaration.path, declaration.node);
+    }
+    if (table?.type !== 'ObjectExpression') throw new Error(`Expected an RPC table in ${path}`);
+    return table.properties.flatMap((property) => {
+      if (property.type === 'SpreadElement') return methodsFromTable(path, property.argument);
+      if (
+        (property.type !== 'ObjectMethod' && property.type !== 'ObjectProperty') ||
+        property.computed ||
+        property.key.type !== 'Identifier'
+      )
+        throw new Error(`Expected a named RPC method in ${path}`);
+      return [property.key.name];
+    });
+  };
+  const featureList = expression(binding(registryPath, 'createFeatureContributions').node);
+  if (featureList?.type !== 'ArrayExpression') throw new Error('Expected a static feature list');
+  return featureList.elements.flatMap((entry) => {
+    const name = entry?.type === 'CallExpression' ? entry.callee : entry;
+    if (name?.type !== 'Identifier')
+      throw new Error('Expected a named feature descriptor or factory');
+    const { path: featurePath, node } = binding(registryPath, name.name);
+    const feature = expression(node);
+    if (feature?.type !== 'ObjectExpression')
+      throw new Error(`Expected a descriptor in ${featurePath}`);
+    const rpc = feature.properties.find(
+      (property) =>
+        property.type === 'ObjectProperty' &&
+        property.key.type === 'Identifier' &&
+        property.key.name === 'rpc',
+    )?.value;
+    return rpc ? methodsFromTable(featurePath, rpc) : [];
+  });
 }
 
 export function bridgeMethodsFromSharedReaders(cliSources, readReader) {
@@ -128,6 +199,20 @@ export function checkCliParity({ surfaces, cliSource, baseline, readerMethods = 
   return errors;
 }
 
+export function checkSettingsCatalog(sections, cliSource, inventory) {
+  const errors = [];
+  const listed = new Set(inventory.groups.flatMap((group) => group.commands ?? []));
+  for (const section of sections) {
+    const commands = [...section.readWith, ...section.writeWith];
+    if (commands.length === 0 && !/^#\d+$/.test(section.issue ?? ''))
+      errors.push(`settings section ${section.id} needs a command or an issue reference`);
+    for (const command of commands)
+      if (!listed.has(command) && !cliSource.includes(`command: '${command}'`))
+        errors.push(`settings section ${section.id} references missing command ${command}`);
+  }
+  return errors;
+}
+
 function sourceFiles(directory) {
   const files = [];
   for (const entry of readdirSync(directory)) {
@@ -138,7 +223,9 @@ function sourceFiles(directory) {
   return files;
 }
 
-function main(root) {
+async function main(root) {
+  const { SETTINGS_SECTIONS } =
+    await import('../packages/host-client/src/shared/settings-catalog.ts');
   const read = (path) => readFileSync(join(root, path), 'utf8');
   const packages = readdirSync(join(root, 'packages')).map((name) =>
     join(root, 'packages', name, 'src'),
@@ -153,16 +240,20 @@ function main(root) {
     })
     .flatMap(sourceFiles)
     .map((file) => readFileSync(file, 'utf8'));
-  const cliDirectory = join(root, 'packages/core/src/bots');
+  const cliDirectory = join(root, 'packages/core/src/cli');
   const cliSources = readdirSync(cliDirectory)
     .filter((name) => /^(cli.*|bot-create-cli)\.ts$/.test(name))
     .map((name) => readFileSync(join(cliDirectory, name), 'utf8'));
-  const cliSource = cliSources.join('\n');
+  const cliSource = [
+    ...cliSources,
+    read('packages/core/src/kernel/cli-command-names.ts'),
+    read('packages/core/src/kernel/cli-effects.ts'),
+  ].join('\n');
   const readerMethods = bridgeMethodsFromSharedReaders(cliSources, (module) =>
     read(`packages/host-client/src/${module}.ts`),
   );
   const surfaces = {
-    bridge: bridgeMethodsFrom(read('packages/core/src/bridge/rpc.ts')),
+    bridge: [...featureRpcMethodsFrom(read, 'packages/core/src/feature-contributions.ts')],
     routes: routePathsFrom(hostSources),
     tools: botToolNamesFrom(read('packages/core/src/workspaces/grant-execution.ts')),
   };
@@ -172,6 +263,7 @@ function main(root) {
   const errors = [
     ...checkCliParity({ surfaces, cliSource, baseline, readerMethods }),
     ...checkUiInventory(uiSurfaces, inventory, cliSource),
+    ...checkSettingsCatalog(SETTINGS_SECTIONS, cliSource, inventory),
   ];
   if (errors.length > 0) {
     for (const error of errors) process.stderr.write(`cli-parity ${error}\n`);
@@ -189,4 +281,4 @@ function main(root) {
 }
 
 if (import.meta.url === pathToFileURL(process.argv[1] ?? '').href)
-  main(resolve(fileURLToPath(new URL('..', import.meta.url))));
+  await main(resolve(fileURLToPath(new URL('..', import.meta.url))));

@@ -786,40 +786,45 @@ describe('plugin entry', () => {
     nextHost.close();
   });
 
-  it('keeps file-backed surfaces and diagnostics mounted in database recovery mode', async () => {
-    const home = createTempRoot('botharness-plugin-recovery-');
-    vi.stubEnv('DSH_HOME', home);
-    const firstHost = mountOperationalDatabase({ dshHome: home, instanceId: 'first-host' });
-    const { ctx, stubs } = createStubContext();
+  it.each([process.platform, 'linux' as const])(
+    'keeps file-backed surfaces and diagnostics mounted in database recovery mode on %s',
+    async (platform) => {
+      const platformGetter = vi.spyOn(process, 'platform', 'get').mockReturnValue(platform);
+      const home = createTempRoot('botharness-plugin-recovery-');
+      vi.stubEnv('DSH_HOME', home);
+      const firstHost = mountOperationalDatabase({ dshHome: home, instanceId: 'first-host' });
+      const { ctx, stubs } = createStubContext();
 
-    try {
-      apply(ctx, { enabled: true });
+      try {
+        apply(ctx, { enabled: true });
 
-      const core = ctx.get('botharness') as BotHarnessCore | undefined;
-      expect(core?.operationalDatabase.mode).toBe('recovery');
-      expect(core?.operationalDatabase.recovery?.code).toBe('lease-unavailable');
-      expect(core?.operationalDatabase.diagnostics().leaseHolder?.instanceId).toBe('first-host');
-      expect(core?.registry).toBeDefined();
-      expect(core?.memory).toBeDefined();
-      expect(core?.channels).toBeDefined();
-      expect(core?.cloudConnections).toBeDefined();
-      expect(() => core?.cloudConnections?.list()).toThrow(/recovery mode/);
-      expect(() =>
-        core?.ownership.claim({
-          sessionId: 'session-1',
-          botSlug: 'ada',
-          rootRole: 'orchestrator',
-          at: '2026-09-21T00:00:00.000Z',
-        }),
-      ).toThrow(/recovery mode/);
-      expect(stubs.tools.register).not.toHaveBeenCalled();
-      expect(stubs.systemPrompt.section).toHaveBeenCalledTimes(1);
-      expect(ctx.get('botharnessBridge')).toBeDefined();
-    } finally {
-      await ctx.fiber.dispose();
-      firstHost.close();
-    }
-  });
+        const core = ctx.get('botharness') as BotHarnessCore | undefined;
+        expect(core?.operationalDatabase.mode).toBe('recovery');
+        expect(core?.operationalDatabase.recovery?.code).toBe('lease-unavailable');
+        expect(core?.operationalDatabase.diagnostics().leaseHolder?.instanceId).toBe('first-host');
+        expect(core?.registry).toBeDefined();
+        expect(core?.memory).toBeDefined();
+        expect(core?.channels).toBeDefined();
+        expect(core?.cloudConnections).toBeDefined();
+        expect(() => core?.cloudConnections?.list()).toThrow(/recovery mode/);
+        expect(() =>
+          core?.ownership.claim({
+            sessionId: 'session-1',
+            botSlug: 'ada',
+            rootRole: 'orchestrator',
+            at: '2026-09-21T00:00:00.000Z',
+          }),
+        ).toThrow(/recovery mode/);
+        expect(stubs.tools.register).not.toHaveBeenCalled();
+        expect(stubs.systemPrompt.section).toHaveBeenCalledTimes(1);
+        expect(ctx.get('botharnessBridge')).toBeDefined();
+      } finally {
+        await ctx.fiber.dispose();
+        platformGetter.mockRestore();
+        firstHost.close();
+      }
+    },
+  );
 
   it('registers the persona prompt section', () => {
     const { ctx, stubs } = createStubContext();
@@ -846,8 +851,10 @@ describe('plugin entry', () => {
     expect(bridge).toBeDefined();
     expect(bridge?.typertRemote.namespace).toBe('botharness');
     expect(
-      remoteMethods(bridge as object).map((marker) => marker.exportName ?? marker.method),
-    ).toEqual(bridgeMethodInventory);
+      remoteMethods(bridge as object)
+        .map((marker) => marker.exportName ?? marker.method)
+        .sort(),
+    ).toEqual([...bridgeMethodInventory].sort());
   });
 
   it('opens the roster domain when storageDomain is served', async () => {

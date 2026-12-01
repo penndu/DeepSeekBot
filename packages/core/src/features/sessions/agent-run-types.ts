@@ -1,8 +1,8 @@
-import type { OrchestratorChannelAccess } from '../../channels/runtime-access-types.js';
+import type { OrchestratorChannelAccess } from '../../runtime/runtime-access-types.js';
 import { type DirectBotToolSpec } from './direct-tools.js';
 import type { TurnTarget, TurnTargetSwitchReason } from '@botharness/host-protocol/turn-target';
 import { type TurnTargetSegment } from '../../runtime/turn-targets.js';
-import type { TobCliTurn } from '../../tob/cli-request.js';
+import type { TobCliTurn } from '../../kernel/tob-cli-request.js';
 import type { TeamService } from '../../team/service.js';
 import type { externalMemberWake } from '../../messaging/defaults.js';
 import type {
@@ -27,7 +27,7 @@ import type { DatabaseSync } from 'node:sqlite';
 import { type PersonaBotRecord } from '../../bots/persona-bot.js';
 import type { RoutingTarget } from '../../models/routing-groups.js';
 import { type ChannelAttachmentRef } from '../../attachments/ref.js';
-import { type BotSourcePolicy } from '../../runtime/source-policy.js';
+import type { BotSourcePolicy } from '../../channels/source-policy.js';
 import type {
   BotSchedule,
   BotScheduleChange,
@@ -62,7 +62,7 @@ export interface OrchestratorAgentRun {
   ):
     | { kind: 'external'; source: ExternalSource }
     | { kind: 'channel'; channelId: string; messageId: string };
-  tobCli?: boolean;
+  holdsManagementGrant?: () => boolean;
   workspaceSessions?: {
     list(): Promise<import('./workspace-sessions.js').WorkspaceSessionSummary[]>;
     read(sessionId: string): Promise<string>;
@@ -84,6 +84,11 @@ export interface OrchestratorAgentRun {
   externalMessaging?: {
     connected(): boolean;
     senderPermissions?(sourceEventId: string): SenderPermissions;
+    sourceBlocks?(
+      input: import('../../messaging/permissions/index.js').BotSourceBlockInput & {
+        sourceEventId?: string;
+      },
+    ): ReturnType<OutboundMessaging['sourceBlocks']>;
     directory?(query: MessagingDirectoryQuery): MessagingDirectoryPage;
     targets?(): Promise<
       Array<{
@@ -228,6 +233,7 @@ export interface BotAgentAdapter {
   stopBot?(botSlug: string, sessionIds: string[]): Promise<void>;
   abandonSession?(sessionId: string): Promise<void>;
   releaseSession?(sessionId: string): Promise<void>;
+  isNativeDirectTool?(name: string): boolean;
   directTools?(): DirectBotToolSpec[];
   runDirectTool?(
     run: OrchestratorAgentRun,

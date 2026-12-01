@@ -1,11 +1,25 @@
-import type { BridgeMethods, OwnedSessionSummary } from '../../bridge/methods.js';
-import type { BridgeRpcReceiver } from '../../bridge/rpc-types.js';
+import type { Context } from '@deepseek-ai/cordis';
+import { RemoteError } from '@deepseek-ai/dsh-typert-protocol';
+import type { OwnedSessionSummary } from './methods.js';
+import type { HostSessionBridgeMethods } from './host-sessions.js';
+import type { SessionSendResult } from './contribution.js';
 import type { SessionModelState } from '@botharness/host-protocol/session-model';
-import { unwrap, unwrapAsync } from '../../bridge/rpc-result.js';
+import { unwrap, unwrapAsync } from '../../kernel/rpc-result.js';
 import type { TurnTrace } from '../../bots/tool-trace.js';
 import type { SessionToolDetail } from '../../runtime/session-tool-detail.js';
 import type { ManualCompactionResult } from '../../runtime/idle-compaction.js';
 import type { IdleCompactionView, OwnedSessionBot, SessionsBridgeMethods } from './methods.js';
+
+async function untilPeerEnds<T>(ended: AbortSignal | undefined, result: Promise<T>): Promise<T> {
+  const value = await result;
+  if (ended?.aborted)
+    throw new RemoteError(
+      'gateway/peer-disposed' as RemoteError['code'],
+      'typert gateway: botharness/sessionLive: the calling Peer has been disposed',
+      { endpoint: 'botharness/sessionLive' },
+    );
+  return value;
+}
 
 export function botNewSession(
   methods: SessionsBridgeMethods,
@@ -181,8 +195,16 @@ export function botSessionIds(methods: SessionsBridgeMethods): {
   return unwrap(methods.botSessionIds({}));
 }
 
+type SessionRpcReceiver = {
+  readonly ctx: Context;
+  readonly methods: SessionsBridgeMethods &
+    HostSessionBridgeMethods & {
+      sessionMessageSend(payload: unknown): Promise<SessionSendResult>;
+    };
+};
+
 class SessionListRpc {
-  declare readonly methods: BridgeMethods;
+  declare readonly methods: SessionsBridgeMethods;
 
   sessions(slug: string): { sessions: OwnedSessionSummary[] };
   sessions(
@@ -202,7 +224,7 @@ export const sessionsRpcMethods = {
   ): Promise<{ archived: boolean }> {
     return sessionArchiveSet(this.methods, slug, sessionId, archived);
   },
-} satisfies ThisType<BridgeRpcReceiver>;
+} satisfies ThisType<SessionRpcReceiver>;
 
 export const botSessionRpc = {
   botNewSession(slug: string): Promise<{ started: true }> {
@@ -216,7 +238,7 @@ export const botSessionRpc = {
   botContext(slug: string): Promise<import('../../runtime/context-window.js').BotContextWindow> {
     return botContext(this.methods, slug);
   },
-} satisfies ThisType<BridgeRpcReceiver>;
+} satisfies ThisType<SessionRpcReceiver>;
 
 export const sessionControlRpc = {
   channelBotStop(
@@ -257,7 +279,7 @@ export const sessionControlRpc = {
   }> {
     return botStop(this.methods, botSlug, channelId, autoContinueFor);
   },
-} satisfies ThisType<BridgeRpcReceiver>;
+} satisfies ThisType<SessionRpcReceiver>;
 
 export const compactionSettingsRpc = {
   idleCompaction(): IdleCompactionView {
@@ -282,7 +304,7 @@ export const compactionSettingsRpc = {
   ): IdleCompactionView {
     return idleCompactionCacheLifetimeSet(this.methods, provider, model, seconds);
   },
-} satisfies ThisType<BridgeRpcReceiver>;
+} satisfies ThisType<SessionRpcReceiver>;
 
 export const sessionDetailsRpc = {
   sessionModel(
@@ -309,13 +331,34 @@ export const sessionDetailsRpc = {
     return unwrapAsync(this.methods.sessionNativeArchive({ sessionId }));
   },
 
+  workspaceLook(path: string) {
+    return unwrap(this.methods.workspaceLook({ path }));
+  },
+
+  workspaceLookSet(path: string, look: unknown) {
+    return unwrap(this.methods.workspaceLookSet({ path, look }));
+  },
+
   sessionTranscript(slug: string | null, sessionId: string) {
     return unwrapAsync(this.methods.sessionTranscript({ slug, sessionId }));
   },
 
-  sessionLive(slug: string | null, sessionId: string, after?: number) {
-    return unwrapAsync(
-      this.methods.sessionLive({ slug, sessionId, ...(after === undefined ? {} : { after }) }),
+  sessionLive(
+    slug: string | null,
+    sessionId: string,
+    after: number | undefined,
+    signal: AbortSignal,
+  ) {
+    const peer = this.ctx.invocation?.peer;
+    const ended: AbortSignal | undefined = peer?.signal;
+    return untilPeerEnds(
+      peer?.principal?.kind === 'botharness-member' ? undefined : ended,
+      unwrapAsync(
+        this.methods.sessionLive(
+          { slug, sessionId, ...(after === undefined ? {} : { after }) },
+          ended === undefined ? signal : AbortSignal.any([signal, ended]),
+        ),
+      ),
     );
   },
 
@@ -326,7 +369,7 @@ export const sessionDetailsRpc = {
   ): Promise<{ sessionId: string; callId: string; detail: SessionToolDetail }> {
     return sessionToolDetail(this.methods, slug, sessionId, callId);
   },
-} satisfies ThisType<BridgeRpcReceiver>;
+} satisfies ThisType<SessionRpcReceiver>;
 
 export const sessionListRpc = {
   sessions: SessionListRpc.prototype.sessions,
@@ -374,7 +417,7 @@ export const sessionListRpc = {
   ): Promise<{ slug: string; sessionId: string; turns: TurnTrace[] }> {
     return botToolTrace(this.methods, slug, sessionId, turns);
   },
-} satisfies ThisType<BridgeRpcReceiver>;
+} satisfies ThisType<SessionRpcReceiver>;
 
 export const sessionOwnerRpc = {
   sessionOwner(sessionId: string): { owner: OwnedSessionBot | null } {
@@ -387,4 +430,4 @@ export const sessionOwnerRpc = {
   } {
     return botSessionIds(this.methods);
   },
-} satisfies ThisType<BridgeRpcReceiver>;
+} satisfies ThisType<SessionRpcReceiver>;

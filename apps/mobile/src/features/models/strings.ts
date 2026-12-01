@@ -4,6 +4,7 @@ import {
 } from '@botharness/host-protocol/subscription-engine';
 
 const engineEffortZh = {
+  off: '关闭',
   none: '无',
   minimal: '极低',
   low: '低',
@@ -86,9 +87,9 @@ export const en = {
     title: 'Model',
     global: 'Global default model',
     globalHint:
-      'Bots use this default unless set on their own. Applying a preset copies its models to that Bot.',
+      'Bots use this default unless set on their own. A Bot follows its preset: later changes reach it at once.',
     botHint: 'The main model chats. Task models do delegated work. Only this Bot changes.',
-    presetHint: 'Bots already using this preset keep their settings until you apply it again.',
+    presetHint: 'Bots using this preset follow changes at once, except models a Bot sets itself.',
     orchestrator: 'Main model',
     effort: 'Reasoning effort',
     providerDefault: 'Provider default',
@@ -137,6 +138,33 @@ export const en = {
     clearEfforts: 'Clear effort limit',
     full: 'The list already holds 20 models. Remove one to add another.',
     search: 'Search models, Routing Groups or accounts',
+  },
+  modelSlots: {
+    preset: 'Preset',
+    follows: 'Follows the preset; changes to it apply here at once',
+    changed: (count: number) => `${count} set for this Bot; the rest follows the preset`,
+    change: 'Change',
+    own: 'Set for this Bot',
+    restoreMain: (preset: string) => `Use the main model of “${preset}”`,
+    restoreSub: (preset: string) => `Use the task models of “${preset}”`,
+    restoreAll: 'Restore all',
+    mainHint: 'Chats, and decides which task model gets each delegated task.',
+    effort: 'Reasoning effort',
+    add: (count: number) => (count === 0 ? 'Add' : `Add ${count}`),
+    usedBy: 'Bots on this preset',
+    usedByHint: 'Changes here apply to these Bots at once, except models a Bot sets itself.',
+    usedByNone: 'No Bots use this preset yet.',
+    defaultTag: 'Default',
+    presetMain: (main: string, sub: string) => `Main: ${main} · Tasks: ${sub}`,
+    presetSubs: (count: number) => (count === 0 ? 'follow main' : `${count}`),
+  },
+  memberEngines: {
+    blocked:
+      'This Host doesn’t allow subscription accounts for members’ Bots. Choose an API model, or ask the Owner to turn on “Allow subscription accounts for members’ Bots”.',
+    blockedOwner:
+      'This Host doesn’t allow subscription accounts for members’ Bots. You can allow it in Internal member settings in the Team workbench.',
+    unisolated:
+      'Bots using these accounts aren’t isolated: they can read and change files on this Host, including other members’ data and engine sign-ins.',
   },
   routingGroup: {
     add: 'Add Routing Group',
@@ -272,9 +300,9 @@ export const zh: typeof en = {
   modelSettings: {
     title: '模型',
     global: '全局默认模型',
-    globalHint: 'Bot 未单独设置时使用这里的默认模型。应用预设会把它的模型复制给该 Bot。',
+    globalHint: 'Bot 未单独设置时使用这里的默认模型。Bot 跟随所用的预设，预设改了立即生效。',
     botHint: '主模型负责对话，副模型执行委派任务。只影响此 Bot。',
-    presetHint: '已使用此预设的 Bot 保持原设置，重新应用后才更新。',
+    presetHint: '使用此预设的 Bot 立即跟随改动，Bot 单独设置的模型除外。',
     orchestrator: '主模型',
     effort: '推理强度',
     providerDefault: '服务商默认',
@@ -325,6 +353,33 @@ export const zh: typeof en = {
     search: '搜索模型、路由组或账号',
   },
 
+  modelSlots: {
+    preset: '预设',
+    follows: '完全跟随预设，预设改了这里也会变',
+    changed: (count: number) => `此 Bot 单独设置了 ${count} 项，其余跟随预设`,
+    change: '更换',
+    own: '此 Bot 单独设置',
+    restoreMain: (preset: string) => `改用「${preset}」的主模型`,
+    restoreSub: (preset: string) => `改用「${preset}」的副模型`,
+    restoreAll: '全部恢复',
+    mainHint: '负责对话，也决定把任务分派给哪个副模型。',
+    effort: '推理强度',
+    add: (count: number) => (count === 0 ? '添加' : `添加 ${count} 个`),
+    usedBy: '使用此预设的 Bot',
+    usedByHint: '改这里会立即影响这些 Bot，Bot 单独设置的部分除外。',
+    usedByNone: '还没有 Bot 使用此预设。',
+    defaultTag: '默认',
+    presetMain: (main: string, sub: string) => `主：${main} · 副：${sub}`,
+    presetSubs: (count: number) => (count === 0 ? '跟随主模型' : `${count} 个`),
+  },
+  memberEngines: {
+    blocked:
+      '这台 Host 不允许成员的 Bot 使用订阅账号。换一个 API 模型，或找 Owner 开启「允许成员的 Bot 使用订阅账号」。',
+    blockedOwner:
+      '这台 Host 不允许成员的 Bot 使用订阅账号。可在 Team 工作台的「内部成员设置」里允许。',
+    unisolated:
+      '使用这些账号的 Bot 不受隔离：能读写这台 Host 上的文件，包括其他成员的数据和订阅账号的登录信息。',
+  },
   routingGroup: {
     add: '添加路由组',
     edit: '编辑路由组',

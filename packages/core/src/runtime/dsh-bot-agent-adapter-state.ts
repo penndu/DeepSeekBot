@@ -1,6 +1,6 @@
 import { orchestratorHandle } from './dsh-bot-agent-adapter-orchestrator.js';
 import type { AssignmentModeChoices } from '../features/assignments/loadout-parameter.js';
-import { ModelFreeTobCliInvocation } from '../tob/cli-invocation.js';
+import { ModelFreeTobCliInvocation } from './tob-cli-invocation.js';
 import type { Context } from '@deepseek-ai/cordis';
 import { mkdirSync } from 'node:fs';
 import type { Agent, AgentHandle, ModelSelection } from '@deepseek-ai/dsh-agent';
@@ -49,9 +49,7 @@ export class DshBotAgentAdapterState {
   readonly turnRefusal: DshBotAgentAdapterOptions['turnRefusal'];
   readonly promptText: (sessionId: string) => PromptText;
   readonly hasSession: DshBotAgentAdapterOptions['hasSession'];
-  readonly onGenuiDiagnostic: DshBotAgentAdapterOptions['onGenuiDiagnostic'];
-  readonly genuiPreviewBrowserPath: DshBotAgentAdapterOptions['genuiPreviewBrowserPath'];
-  readonly genuiAttachmentContext: DshBotAgentAdapterOptions['genuiAttachmentContext'];
+  readonly featureContributions: NonNullable<DshBotAgentAdapterOptions['featureContributions']>;
   readonly orchestratorCwd: ((bot: PersonaBotRecord) => string | undefined) | undefined;
   readonly #defaultAgentPresetOf: () => string | undefined;
   readonly #currentBotModeOf: ((botSlug: string) => string | undefined) | undefined;
@@ -94,6 +92,7 @@ export class DshBotAgentAdapterState {
   readonly #preparationTimeoutMs: number;
   readonly observePreparation: DshBotAgentAdapterOptions['observePreparation'];
   readonly observeDirectToolCleanupFailure: DshBotAgentAdapterOptions['observeDirectToolCleanupFailure'];
+  readonly botMessageDiagnostics: DshBotAgentAdapterOptions['botMessageDiagnostics'];
   readonly engines: DshBotEngines | undefined;
   readonly enginePersona: DshBotAgentAdapterOptions['enginePersona'];
   readonly engineWorkspaceMode: DshBotAgentAdapterOptions['engineWorkspaceMode'];
@@ -101,6 +100,7 @@ export class DshBotAgentAdapterState {
   readonly engineToolGate: EngineToolGate | undefined;
   readonly engineStops = new Map<string, AbortController>();
   readonly borrowedOrchestrators = new WeakSet<AgentHandle>();
+  readonly configuredOrchestrators = new WeakSet<Agent>();
   readonly releaseNativeAgent: DshBotAgentAdapterOptions['releaseNativeAgent'];
   readonly engineChannels = new Map<string, string>();
   readonly preparationVisibleMs: number;
@@ -116,9 +116,7 @@ export class DshBotAgentAdapterState {
     readonly runsOnEngine: (botSlug: string, role?: 'orchestrator' | 'assignment') => boolean,
   ) {
     this.tobCliInvocation = options.tobCliInvocation ?? new ModelFreeTobCliInvocation();
-    this.onGenuiDiagnostic = options.onGenuiDiagnostic;
-    this.genuiPreviewBrowserPath = options.genuiPreviewBrowserPath;
-    this.genuiAttachmentContext = options.genuiAttachmentContext;
+    this.featureContributions = options.featureContributions ?? [];
     this.agents = options.agents;
     this.defaultModel = options.defaultModel;
     this.resolveModelPlan = options.resolveModelPlan;
@@ -154,6 +152,7 @@ export class DshBotAgentAdapterState {
     this.#preparationTimeoutMs = options.preparationTimeoutMs ?? PREPARATION_TIMEOUT_MS;
     this.observePreparation = options.observePreparation;
     this.observeDirectToolCleanupFailure = options.observeDirectToolCleanupFailure;
+    this.botMessageDiagnostics = options.botMessageDiagnostics;
     this.preparationVisibleMs = options.preparationVisibleMs ?? PREPARATION_VISIBLE_MS;
     this.engines = options.engines;
     this.enginePersona = options.enginePersona;
@@ -349,9 +348,15 @@ export class DshBotAgentAdapterState {
     agentCtx: Context,
     agent: Agent,
     run: OrchestratorAgentRun | AssignmentAgentRun,
+    requireUnbound = false,
   ): Promise<void> {
     const presets = this.#resolveAgentPresets?.();
     if (presets === undefined) return;
+    if (
+      requireUnbound &&
+      (presets.composedPreset === undefined || presets.composedPreset(agentCtx) !== undefined)
+    )
+      return;
     let recorded: string | undefined;
     try {
       recorded = presets.presetForSession?.(agent.session) ?? undefined;

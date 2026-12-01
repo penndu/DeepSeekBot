@@ -12,14 +12,13 @@ export const space = {
 } as const;
 
 export const statusChip = { height: 36, dot: 8 } as const;
-export const sessionModelChip = { hideEffortAt: 300, hideNameAt: 220 } as const;
-
+export const presetChip = { height: 32 } as const;
 export const groupUnavailable = { icon: 48 } as const;
 
 export const materialSearch = { height: 56, lineHeight: 24 } as const;
 
 export const splitButton = { initial: { width: 160, height: 40 } } as const;
-export const searchAppBar = { verticalPadding: 4, recent: 8 } as const;
+export const searchAppBar = { recent: 8, anchor: 56 } as const;
 
 export const materialMenu = {
   containerRadius: 16,
@@ -55,7 +54,7 @@ export const alertOverlay = {
   swipeStart: 12,
   swipeCommit: 48,
   swipeFlick: 800,
-  settle: 400,
+  spring: { duration: 400, dampingRatio: 0.8 },
 } as const;
 
 export const edge = {
@@ -88,6 +87,8 @@ export const sheetHandle = { width: 32, height: 4 } as const;
 export const headerBarItem = { top: 0, margin: 16, size: 44, glyph: 20 } as const;
 export const navigationBar = {
   height: 64,
+  attachedHeight: 49,
+  attachedIconCentre: 19,
   itemWidth: 80,
   radius: 20,
   indicatorWidth: 40,
@@ -114,11 +115,10 @@ export const floatingToolbar = {
   height: 48,
   icon: 24,
   avatar: 32,
-  offset: 16,
-  inset: 12,
-  padding: 8,
+  margin: 8,
+  padding: 4,
 } as const;
-export const pinnedTabIcon = { captureDelays: [300, 1500] } as const;
+export const pinnedTabIcon = { captureDelays: [300, 1500], attachedLift: 6 } as const;
 export const materialIconButton = {
   target: 48,
   container: 40,
@@ -153,14 +153,14 @@ export const overlaySidebar = {
   shadow: { radius: 16, opacity: { light: 0.12, dark: 0.4 } },
 } as const;
 export const loadingIndicator = {
-  size: 48,
-  control: 20,
-  controlStroke: 2.5,
+  page: 48,
+  control: 24,
+  label: 20,
 } as const;
 export const materialButton = { icon: 18, iconGap: space.x3 } as const;
 export const stepBar = { height: { ios: 52, android: 56 }, gap: space.x3 } as const;
 
-export const creationAvatar = { size: 112 } as const;
+export const creationAvatar = { size: 112, columns: 4, largeColumns: 3 } as const;
 export const avatarEditor = {
   preview: 112,
   tile: 64,
@@ -208,20 +208,36 @@ export const conversationType = {
   preview: { fontSize: 15, lineHeight: 20 },
 } as const;
 
-export const typeScale: Record<
-  PlatformOS,
-  Record<'meta' | 'body' | 'title' | 'display', TypeRole>
-> = {
+export const mailSubject = { fontSize: 20, lineHeight: 26 } as const;
+
+export const TYPE_ROLES = [
+  'meta',
+  'label',
+  'support',
+  'body',
+  'title',
+  'pageTitle',
+  'display',
+] as const;
+export type TypeRoleName = (typeof TYPE_ROLES)[number];
+
+export const typeScale: Record<PlatformOS, Record<TypeRoleName, TypeRole>> = {
   ios: {
     meta: { size: 13, line: 18 },
+    label: { size: 17, line: 22 },
+    support: { size: 17, line: 22 },
     body: { size: 17, line: 22 },
     title: { size: 17, line: 22 },
+    pageTitle: { size: 22, line: 28 },
     display: { size: 28, line: 34 },
   },
   android: {
     meta: { size: 12, line: 16 },
-    body: { size: 14, line: 20 },
+    label: { size: 14, line: 20 },
+    support: { size: 14, line: 20 },
+    body: { size: 16, line: 24 },
     title: { size: 16, line: 24 },
+    pageTitle: { size: 22, line: 28 },
     display: { size: 24, line: 32 },
   },
 };
@@ -249,15 +265,7 @@ export const glass = {
 
 export const draftEditor = { aboveMax: '40%' } as const;
 
-export const island = {
-  fade: { curve: 0.85, peak: 0.91 },
-  ink: { light: '#000000', dark: '#ffffff' },
-  light: '#ffffff',
-  shade: '#000000',
-  rim: { width: 0.5, light: 0.1, dark: 0.1 },
-  highlight: { width: 1, light: 0.55, dark: 0.08 },
-  shadow: { radius: 2.7, offsetY: 0.85, light: 0.13, dark: 0.3 },
-} as const;
+export const edgeFadeShape = { curve: 0.85, peak: 0.91 } as const;
 
 export const edgeFade = {
   bottom: 24,
@@ -267,6 +275,7 @@ export const edgeFade = {
     { offset: 1, opacity: 0 },
   ],
   blur: ['cc', '59', '14', '00'],
+  bar: ['ff', 'ff', 'ff', '00'],
   reach: 48,
   curve: 1.6,
   samples: 8,
@@ -440,10 +449,13 @@ export const swipeRow = {
   start: 12,
   verticalFail: 12,
   fullRatio: 0.55,
+  resistance: 0.2,
   flick: 1200,
 } as const;
 
 export const undoBar = { duration: 5000 } as const;
+
+export const snackbar = { minHeight: 64, attempts: 20, retry: 50 } as const;
 
 export const PRESS_TINT = 0.12;
 
@@ -527,5 +539,7 @@ export const signInBrand = {
   googleMark: { red: '#ea4335', blue: '#4285f4', yellow: '#fbbc05', green: '#34a853' },
   appIcon: 64,
 } as const;
+
+export const logoTile = '#ffffff';
 
 export const qrCode = { ink: '#000000', paper: '#ffffff' } as const;

@@ -35,6 +35,12 @@ vi.mock(
   () => import('../src/ui/primitives/loading-indicator.android'),
 );
 vi.mock('../src/ui/chat/action-card', () => import('../src/ui/chat/action-card.android'));
+vi.mock('../src/ui/chat/shell-scope-sheet', () => ({ ShellScopeSheet: () => null }));
+const actionMenu = vi.hoisted(() => vi.fn());
+vi.mock('../src/ui/primitives/app-dialog', async (load) => ({
+  ...(await load<typeof import('../src/ui/primitives/app-dialog')>()),
+  showActionMenu: actionMenu,
+}));
 vi.mock('../src/ui/chat/approval-diff', () => import('../src/ui/chat/approval-diff.android'));
 vi.mock('../src/ui/design/theme', async () => {
   const { resolveTheme } = await import('../src/ui/design/resolve-theme');
@@ -146,14 +152,14 @@ describe('ActionCard on Android', () => {
     const card = all(view, 'Card')[0]!;
     expect(card.getAttribute('data-border')).toBeNull();
     expect(JSON.parse(card.getAttribute('data-colors')!)).toEqual({
-      containerColor: theme.layer.raised.fill,
-      contentColor: theme.color.fg,
+      containerColor: theme.tone.bubbleBot.fill,
+      contentColor: theme.tone.bubbleBot.ink,
     });
     expect(
       all(card, 'Text')
         .find((text) => text.textContent === 'Needs you')
         ?.getAttribute('data-color'),
-    ).toBe(theme.color.warning);
+    ).toBe(theme.tone.special.ink);
     expect(modifiers(card)).toContainEqual({ testID: 'action-card' });
     expect(texts(card)).toEqual(
       expect.arrayContaining(['Terminal', 'Needs you', 'Run this command', 'git status']),
@@ -167,8 +173,8 @@ describe('ActionCard on Android', () => {
     expect(primary.textContent).toBe('Allow once');
     expect(modifiers(primary)).toContainEqual({ fillMaxWidth: true });
     expect(JSON.parse(deny.getAttribute('data-colors')!)).toEqual({
-      containerColor: 'role:error',
-      contentColor: 'role:onError',
+      containerColor: theme.color.danger,
+      contentColor: theme.color.onDanger,
     });
     await act(async () => (primary as HTMLElement).click());
     expect(allow).toHaveBeenCalledOnce();
@@ -238,7 +244,7 @@ describe('ActionCard on Android', () => {
     expect(all(view, 'LoadingIndicator')).toHaveLength(1);
     expect(all(view, 'FilledTonalButton')).toHaveLength(0);
     const error = all(view, 'Text').find((text) => text.textContent === 'Could not load')!;
-    expect(error.getAttribute('data-color')).toBe('role:error');
+    expect(error.getAttribute('data-color')).toBe(theme.color.danger);
   });
 
   it('types into a native filled field with a floating label', async () => {
@@ -472,3 +478,51 @@ it.each(['allowed-once', 'allowed-always-tool', 'rejected'] as const)(
     expect(decide).toHaveBeenCalledOnce();
   },
 );
+
+it('opens the Shell Always allow scope menu on a long press and saves the chosen prefix', async () => {
+  const request: ApprovalRequest = {
+    channelId: 'dm-qa',
+    messageId: 'qa-shell',
+    botSlug: 'qa',
+    toolName: 'bash',
+    role: 'orchestrator',
+    cwd: '/qa/workspace',
+    input: JSON.stringify({ command: 'git status -s' }),
+    allowAlways: true,
+    status: 'pending',
+    shellSuggestions: {
+      exact: 'git status -s',
+      compound: false,
+      unparseable: false,
+      subcommands: [
+        { exact: 'git status -s', oneWordPrefix: 'git *', twoWordPrefix: 'git status *' },
+      ],
+    },
+  };
+  const port: ApprovalCardPort = { load: async () => request, decide: async () => 'accepted' };
+  const decide = vi.spyOn(port, 'decide');
+  actionMenu.mockClear();
+  const view = await mount(<ApprovalCard port={port} subject="bash" />);
+  const always = view.querySelector<HTMLElement>('[data-testid="approval-always-allow"]')!;
+  await act(async () => {
+    always.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true }));
+  });
+  expect(actionMenu).toHaveBeenCalledOnce();
+  const [title, entries] = actionMenu.mock.calls[0] as [
+    string,
+    { text: string; onPress(): void }[],
+  ];
+  expect(title).toBe(t.shellScope.title);
+  expect(entries.map((entry) => entry.text)).toEqual([
+    t.shellScope.all('bash'),
+    t.shellScope.startsWith('git *'),
+    t.shellScope.startsWith('git status *'),
+    t.shellScope.exact,
+    t.shellScope.custom,
+  ]);
+  await act(async () => entries[2]!.onPress());
+  expect(decide).toHaveBeenCalledWith('allowed-always-prefix', {
+    kind: 'prefix',
+    patterns: ['git status *'],
+  });
+});

@@ -6,11 +6,11 @@ import {
   type GroupMemberPickerResult,
   type GroupMembersAddResult,
 } from '@botharness/host-protocol/group-members';
-import { invalidInput, type BridgeResult } from '../../bridge/method-utils.js';
-import type { BridgeMethodsDeps } from '../../bridge/methods.js';
+import { invalidInput, type BridgeResult } from '../../kernel/method-utils.js';
+import type { ChannelsBridgeDeps } from './bridge-deps.js';
 import type { HumanContext } from '../../humans/context.js';
 import { isValidSlug } from '../../bots/slug.js';
-import { TeamError } from '../../team/error.js';
+import { TeamError } from '../../team-policy/error.js';
 import type { ChannelsManagementAdapterMethods } from './management-methods.js';
 
 const id = z.string().trim().min(1).max(200);
@@ -29,18 +29,18 @@ const missingGroup = (): BridgeResult<never> => ({
   error: { code: 'channel-not-found', message: 'Group Channel unavailable' },
 });
 
-export interface GroupMemberMethods {
+export type GroupMemberMethods = {
   channelGroupMemberPicker(payload: unknown): BridgeResult<GroupMemberPickerResult>;
   channelGroupMembersAdd(payload: unknown): BridgeResult<GroupMembersAddResult>;
-}
+};
 
 export function createGroupMemberMethods({
   human,
-  deps: { channels, registry, team, tob, warn },
+  deps: { channels, registry, team, warn },
   invite,
 }: {
   human: HumanContext;
-  deps: Pick<BridgeMethodsDeps, 'channels' | 'registry' | 'team' | 'tob' | 'warn'>;
+  deps: Pick<ChannelsBridgeDeps, 'channels' | 'registry' | 'team' | 'warn'>;
   invite: ChannelsManagementAdapterMethods['channelGroupInvite'];
 }): GroupMemberMethods {
   const can = (channelId: string, policy: 'addBots' | 'addMembers') => {
@@ -53,13 +53,16 @@ export function createGroupMemberMethods({
     }
   };
 
-  const group = (id: string) => {
+  const group = (id: string, selfJoin = false) => {
     const channel = channels.get(id);
     if (channel?.type !== 'group' || channel.deletedAt) return undefined;
     if (
       team &&
       !team.channelAccess.canRead(human, id, true) &&
-      !(team.enabled() && can(id, 'addMembers'))
+      !(
+        team.enabled() &&
+        (can(id, 'addMembers') || (selfJoin && team.channelAccess.canAuditSelfJoin(human, id)))
+      )
     )
       return undefined;
     return channel;
@@ -131,7 +134,6 @@ export function createGroupMemberMethods({
         for (const bot of registry.list()) {
           if (
             bot.paused ||
-            tob?.isTob(bot.slug) ||
             members.has(bot.slug) ||
             pending.has(bot.slug) ||
             (!bot.displayName.toLowerCase().includes(match) && !bot.slug.includes(match))
@@ -160,13 +162,17 @@ export function createGroupMemberMethods({
       const { channelId, targets } = parsed.data;
       if (new Set(targets.map(({ kind, id }) => kind + ':' + id)).size !== targets.length)
         return invalidInput('Each Group member target must be unique');
-      if (!group(channelId)) return missingGroup();
+      const selfJoin = targets.some(({ kind, id }) => kind === 'human' && id === human.humanId);
+      if (!group(channelId, selfJoin)) return missingGroup();
+      const selfJoinOnly =
+        selfJoin && team?.enabled() && team.channelAccess.canAuditSelfJoin(human, channelId);
       const results: GroupMemberOutcome[] = [];
       for (const target of targets) {
         if (target.kind !== 'human') continue;
         const identity = { kind: target.kind, id: target.id };
         try {
           if (!team?.enabled()) throw new TeamError('team-mode-off');
+          if (selfJoinOnly && target.id !== human.humanId) throw new TeamError('channel-not-found');
           team.channelAccess.addMember(human, channelId, {
             humanId: target.id,
             operationKey: target.operationKey,
@@ -180,6 +186,7 @@ export function createGroupMemberMethods({
         if (target.kind !== 'bot') continue;
         const identity = { kind: target.kind, id: target.id };
         try {
+          if (selfJoinOnly) throw new TeamError('channel-not-found');
           const invited = invite({
             channelId,
             botSlug: target.id,

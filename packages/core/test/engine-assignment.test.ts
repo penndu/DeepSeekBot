@@ -3,7 +3,7 @@ import { join } from 'node:path';
 
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
-import { runEngineCommand } from '../src/bots/cli-engine.js';
+import { runEngineCommand } from '../src/cli/cli-engine.js';
 import { attachOperationalModule } from '../src/database/owner.js';
 import {
   createEngineGateway,
@@ -17,14 +17,16 @@ import {
   type EngineTurnRequest,
 } from '../src/engines/engine-host.js';
 import { engineRouteFetch } from '../src/engines/engine-route.js';
+import { createAssignmentsContribution } from '../src/features/assignments/contribution.js';
+import { engineConnectorTools } from '../src/features/connectors/engine-tools.js';
+import type { ConnectorService } from '../src/connectors/service.js';
+import type { EngineToolSource } from '../src/engines/engine-tools.js';
 import { ownerEngineSelection } from './engine-route-fixture.js';
 import { OWNER_HUMAN_CONTEXT } from '../src/humans/context.js';
 import { createCore } from '../src/plugin.js';
 import type { AssignmentAgentRun, OrchestratorAgentRun } from '../src/runtime/bot-runtime.js';
-import {
-  createDshBotAgentAdapter,
-  type DshBotEngines,
-} from '../src/runtime/dsh-bot-agent-adapter.js';
+import { createDshBotAgentAdapter } from '../src/agent-adapter.js';
+import { type DshBotEngines } from '../src/runtime/dsh-bot-agent-adapter.js';
 import { summarizeSessionTranscript } from '../src/runtime/session-transcript.js';
 import { requireBotEngineAccount } from '../src/team/models.js';
 import { teamModelFixture } from './team-model-fixture.js';
@@ -446,7 +448,11 @@ const contextAt = (turn: number) =>
     ask: async () => 'allowed-once' as const,
   }) as unknown as EngineToolContext;
 
-function adapterWith(engines: DshBotEngines, host = new FakeAgentHost({ kind: 'completed' })) {
+function adapterWith(
+  engines: DshBotEngines,
+  host = new FakeAgentHost({ kind: 'completed' }),
+  engineTools?: EngineToolSource,
+) {
   return {
     host,
     adapter: createDshBotAgentAdapter({
@@ -455,12 +461,49 @@ function adapterWith(engines: DshBotEngines, host = new FakeAgentHost({ kind: 'c
       ensureWorkspace: () => {},
       defaultModel: { currentSelection: () => ({ provider: 'test', model: 'test' }) },
       engines,
+      ...(engineTools === undefined ? {} : { engineTools }),
       engineWorkspaceMode: () => 'workspace-write',
     }),
   };
 }
 
 describe('Engine Assignment at the adapter seam', () => {
+  it('offers exactly the Assignment Report tool when the Bot has no Connector Account Grants', async () => {
+    const forBot = vi.fn(() => []);
+    const connectorSource = engineConnectorTools(
+      { forBot } as unknown as ConnectorService,
+      () => undefined,
+    );
+    const { engineReportTool } = createAssignmentsContribution().assignmentAgent;
+    let listed: EngineTurnRequest['tools'] = [];
+    const { adapter } = adapterWith(
+      {
+        engineFor: (_slug, role) => (role === 'assignment' ? 'claude' : undefined),
+        isLive: () => false,
+        release: async () => undefined,
+        runTurn: async (request) => {
+          listed = request.tools;
+          await request.execute(
+            engineReportTool.name,
+            { state: 'completed', summary: 'Done' },
+            request.signal,
+            contextAt(3),
+          );
+          return { turn: 3, endSeq: 12 };
+        },
+      },
+      undefined,
+      connectorSource,
+    );
+    try {
+      await adapter.runAssignment(adapterRun(vi.fn(async () => undefined)));
+      expect(listed).toEqual([engineReportTool]);
+      expect(forBot).toHaveBeenCalledWith(BOT.slug, { sessionId: 'assignment-1', ceiling: [] });
+    } finally {
+      await adapter.close();
+    }
+  });
+
   it('interrupts a running Claude Assignment for a steer and delivers one terminal report', async () => {
     const recording = assignmentRecording(true);
     const { host, replay, grant, dsh } = hostSetup([

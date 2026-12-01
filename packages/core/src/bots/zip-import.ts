@@ -1,4 +1,4 @@
-import { parseBotDescriptor } from '../marketplace/descriptor.js';
+import { parseBotDescriptor } from './descriptor.js';
 import type { StandingUsage } from '../memory/soul.js';
 import { BotCreationError, type BotCreationResult, type BotImportReference } from './creation.js';
 import type { BotImportsService } from './imports.js';

@@ -1,7 +1,7 @@
-import { TeamError } from '../src/team/error.js';
+import { TeamError } from '../src/team-policy/error.js';
 import { SessionId } from '@deepseek-ai/dsh-session';
 import { describe, expect, it, vi } from 'vitest';
-import { createDshBotAgentAdapter } from '../src/runtime/dsh-bot-agent-adapter.js';
+import { createDshBotAgentAdapter } from '../src/agent-adapter.js';
 import { isDshGovernedTool } from '../src/workspaces/grant-execution.js';
 import type { OrchestratorAgentRun } from '../src/runtime/bot-runtime.js';
 import { FakeAgentHost, FAKE_BOT as BOT } from './dsh-agent-host-fixture.js';
@@ -150,7 +150,7 @@ describe('DSH Bot Agent adapter', () => {
                 requireContent,
                 ...(role === 'model-free-tob'
                   ? {
-                      tobCli: true,
+                      holdsManagementGrant: () => true,
                       tobCliTurn: {
                         command: { argv: ['approval-templates'], stdin: '' },
                         signal: new AbortController().signal,
@@ -731,8 +731,13 @@ describe('DSH Bot Agent adapter', () => {
     expect(rolePrompt).toContain('Respect requests for silence');
     expect(rolePrompt).toContain('Use the same tool for Group/Bot DM, attachments and external IM');
     expect(rolePrompt).toContain('do not retry uncertain sends blindly');
-    expect(rolePrompt).toContain('call ask_secret at once');
-    expect(rolePrompt).toContain('never ask them to paste a secret into a Channel');
+    expect(rolePrompt).toContain('Use list_secret_accounts to find the exact saved account name');
+    expect(rolePrompt).toContain(
+      'Use ask_secret with mode collect only when the Human requests new configuration',
+    );
+    expect(rolePrompt).toContain(
+      'Never read Profile or DSH configuration for credentials or ask the Human to paste a secret into a Channel.',
+    );
     expect(rolePrompt.replace(/\{\{(?:provider|model|cwd)\}\}/g, '')).not.toContain('{{');
     expect(channelSend?.description).toContain('Ordinary assistant text is private');
     expect(channelSend?.description).toContain('Ordinary assistant text is private');

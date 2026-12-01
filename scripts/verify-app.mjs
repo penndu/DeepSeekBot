@@ -2,6 +2,7 @@
 import { assertDshVersion } from './dsh-compatibility.mjs';
 import { spawnSync } from 'node:child_process';
 import { diagnosticVerdict, readClientDiagnostics } from './dev-client-diagnostics.mjs';
+import { withoutAxConnectorEnvironment } from './dev-connectors.mjs';
 import { existsSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { request as httpRequest } from 'node:http';
@@ -20,6 +21,7 @@ Drive an isolated DeepSeekBot instance the way a user does and keep the evidence
 Commands:
   launch [--port <n>] [--build] [--dsh-version <version>] [--genui-preview-browser <absolute-executable>]
                                   Start an isolated DSH Host through dev-instance.mjs.
+                                  --connectors loads AX connector credentials on QA ports 4310–4314 (default 4310).
                                   --no-ax-model skips machine-local AX model configuration for fixture providers.
                                   --no-deepseek-secret omits launcher-injected and inherited DeepSeek API keys.
   doctor                          Check that the recorded instance is ours, alive and authenticated.
@@ -36,7 +38,8 @@ Shot options:
   --bot-mode                Enter Bot mode before acting.
   --click <name>            Click the element with this accessible name (repeatable, in order).
   --click-text <text>       Click the last visible button, link or tab in page order whose text contains this.
-  --right-click <name>      Right-click the element with this accessible name to open its context menu.
+  --right-click <name>      Right-click the first enabled element with this accessible name to open its menu.
+  --long-press <name>       Hold the primary button for 800ms on the first enabled element with this name.
   --fill <name>=<text>      Type into the field with this accessible name (repeatable, in order).
   --hover <name>            Rest the pointer on the element with this accessible name (repeatable, in order).
   --press <key>             Press a key or chord in the focused element, for example Enter or Control+K
@@ -68,6 +71,7 @@ export function parseVerifyArgs(argv) {
     botMode: false,
     keepOverlays: false,
     build: false,
+    connectors: false,
     noAxModel: false,
     noDeepSeekSecret: false,
     port: undefined,
@@ -96,6 +100,9 @@ export function parseVerifyArgs(argv) {
         break;
       case '--build':
         options.build = true;
+        break;
+      case '--connectors':
+        options.connectors = true;
         break;
       case '--no-ax-model':
         options.noAxModel = true;
@@ -130,6 +137,9 @@ export function parseVerifyArgs(argv) {
         break;
       case '--right-click':
         options.actions.push({ kind: 'right-click', name: value() });
+        break;
+      case '--long-press':
+        options.actions.push({ kind: 'long-press', name: value() });
         break;
       case '--press':
         options.actions.push({ kind: 'press', name: value() });
@@ -285,8 +295,10 @@ async function launch(options, paths) {
       );
   }
   mkdirSync(paths.evidence, { recursive: true });
-  const port = options.port ?? (await freePort());
-  const args = ['scripts/dev-instance.mjs', '--home', paths.home, '--port', String(port), '--json'];
+  const port = options.port ?? (options.connectors ? undefined : await freePort());
+  const args = ['scripts/dev-instance.mjs', '--home', paths.home, '--json'];
+  if (port !== undefined) args.push('--port', String(port));
+  if (options.connectors) args.push('--connectors');
   if (options.build) args.push('--build');
   if (options.noAxModel) args.push('--no-ax-model');
   if (options.noDeepSeekSecret) args.push('--no-deepseek-secret');
@@ -295,6 +307,7 @@ async function launch(options, paths) {
     args.push('--genui-preview-browser', options.genuiPreviewBrowser);
   const result = spawnSync(process.execPath, args, {
     cwd: repoRoot,
+    env: options.connectors ? withoutAxConnectorEnvironment(process.env) : process.env,
     encoding: 'utf8',
     timeout: 600_000,
     maxBuffer: 4 * 1024 * 1024,
@@ -316,6 +329,7 @@ async function launch(options, paths) {
     pid: instance.pid,
     origin: new URL(instance.url).origin,
     model: instance.secret,
+    ...(instance.connectors ? { connectors: instance.connectors } : {}),
     health: instance.health,
     instance: paths.instance,
     evidence: paths.evidence,
@@ -449,7 +463,7 @@ function renderAria(node, depth = 0, lines = []) {
   return lines;
 }
 
-async function withClient(options, paths, label, work) {
+export async function withClient(options, paths, label, work) {
   const instance = readInstance(paths);
   if (!alive(instance.pid))
     throw new Error('recorded Host is not running; run doctor, then launch');
@@ -540,6 +554,23 @@ const evidenceLabel = (options, command) => {
   return label;
 };
 
+async function enabledBox(page, name) {
+  const deadline = Date.now() + 15_000;
+  while (Date.now() < deadline) {
+    for (const handle of await page.$$(aria(name))) {
+      const usable = await handle.evaluate(
+        (node) => !node.matches(':disabled') && node.getAttribute('aria-disabled') !== 'true',
+      );
+      if (!usable) continue;
+      await handle.evaluate((node) => node.scrollIntoView({ block: 'center' }));
+      const box = await handle.boundingBox();
+      if (box !== null && box.width > 0 && box.height > 0) return box;
+    }
+    await new Promise((done) => setTimeout(done, 250));
+  }
+  throw new Error(`no enabled element named ${JSON.stringify(name)}`);
+}
+
 async function shot(options, paths) {
   const label = evidenceLabel(options, 'shot');
   return withClient(options, paths, label, async ({ page, consoleLines, steps }) => {
@@ -569,8 +600,18 @@ async function shot(options, paths) {
         const locator = page.locator(aria(action.name)).setTimeout(15_000);
         if (action.kind === 'click') await locator.click();
         else if (action.kind === 'hover') await locator.hover();
-        else if (action.kind === 'right-click') await locator.click({ button: 'right' });
-        else await locator.fill(action.text);
+        else if (action.kind === 'right-click' || action.kind === 'long-press') {
+          const box = await enabledBox(page, action.name);
+          const x = box.x + box.width / 2;
+          const y = box.y + box.height / 2;
+          if (action.kind === 'right-click') await page.mouse.click(x, y, { button: 'right' });
+          else {
+            await page.mouse.move(x, y);
+            await page.mouse.down();
+            await new Promise((done) => setTimeout(done, 800));
+            await page.mouse.up();
+          }
+        } else await locator.fill(action.text);
       }
       steps.push(`${action.kind} ${JSON.stringify(action.name)}`);
       await new Promise((done) => setTimeout(done, 500));

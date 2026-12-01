@@ -5,7 +5,7 @@ import type { ChannelStore } from '../../channels/store.js';
 import type { OperationalDatabaseModulePort } from '../../database/owner.js';
 import type { OutboundMessaging } from '../../messaging/outbound.js';
 import type { MessagingProcessing } from '../../messaging/typing.js';
-import { requireAssignmentSource, requireSourceEffects } from '../../purge/fence.js';
+import { requireAssignmentSource, requireSourceEffects } from '../../database/source-fence.js';
 import type {
   AssignmentApprovalCapacity,
   AssignmentApprovalWaitLease,
@@ -24,13 +24,14 @@ import type {
 } from '../../runtime/bot-runtime.js';
 import type { sessionModelChoices } from '../../runtime/session-model-choices.js';
 import type { SessionOwnership } from '../../sessions/ownership.js';
-import { botOwner } from '../../team/bot-access.js';
+import { botOwner } from '../../team-policy/bot-access.js';
 import type { WorkspaceGrantStore } from '../../workspaces/grants.js';
 import type { createAssignmentRouting } from './runtime-routing.js';
 import type { AssignmentRow } from './events-types.js';
 import type { createAssignmentReporting } from './reporting.js';
 import {
   assignmentFromRow,
+  connectorCeilingFromRow,
   isArchivedRow,
   modelRouteFromRow,
   permissionFromRow,
@@ -401,6 +402,7 @@ export function createAssignmentExecution(ports: AssignmentExecutionPorts) {
               text: '',
               resume: true,
               permission,
+              connectorCeiling: connectorCeilingFromRow(row),
               recoveryEntry: () => ports.getAssignment(bot.slug, sessionId),
               failEngineRecovery: (summary) =>
                 ports.assignmentReporting.recordEngineRecoveryFailure(bot.slug, sessionId, summary),

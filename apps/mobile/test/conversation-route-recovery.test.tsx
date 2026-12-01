@@ -7,6 +7,8 @@ import type { RosterBot, RosterChannel } from '@botharness/host-client/client';
 import { Keyboard, Platform } from 'react-native';
 import { ConversationScreen, type ChatPlace } from '../src/ui/chat/conversation-screen';
 import { t } from '../src/ui/strings';
+import { TabRoot } from '../src/ui/shell/stack-root';
+import { CONNECTION_OFFLINE_MS } from '../src/ui/connection-presence';
 
 const {
   state,
@@ -199,6 +201,10 @@ vi.mock('../src/host/speech', () => ({
   useDictation: () => ({ state: { status: 'idle' }, mountRef: () => undefined }),
 }));
 
+vi.mock('../src/ui/surface/system-surface', async (original) => ({
+  ...(await original<typeof import('../src/ui/surface/system-surface')>()),
+  systemGlass: () => state.glassHeader,
+}));
 vi.mock('../src/ui/chat/native-header', mockNativeHeader);
 
 vi.mock('../src/ui/chat/chat-header-actions', mockChatHeaderActions);
@@ -312,11 +318,14 @@ afterEach(() => {
   root = undefined;
 });
 
-async function render(place: ChatPlace, focus?: string) {
+async function render(place: ChatPlace, focus?: string, pinned?: boolean) {
   container = document.createElement('div');
   document.body.append(container);
   root = createRoot(container);
-  await act(async () => root!.render(<ConversationScreen place={place} focus={focus} />));
+  const screen = <ConversationScreen place={place} focus={focus} />;
+  await act(async () =>
+    root!.render(pinned === undefined ? screen : <TabRoot value={pinned}>{screen}</TabRoot>),
+  );
   return container;
 }
 
@@ -325,6 +334,59 @@ async function press(view: HTMLElement, label: string) {
   expect(button, `button ${label}`).toBeDefined();
   await act(async () => button!.click());
 }
+
+it.each([false, true])(
+  'keeps the Android DM header reconnecting (pinned tab: %s)',
+  async (pinned) => {
+    const os = Platform.OS;
+    Object.assign(Platform, { OS: 'android' });
+    vi.useFakeTimers();
+    state.host.roster.bots = [
+      {
+        slug: 'ada',
+        displayName: 'Ada',
+        state: 'idle',
+        roles: [],
+        computerAccess: false,
+        browserAccess: false,
+        paused: false,
+      },
+    ];
+    const place: ChatPlace = { kind: 'dm', slug: 'ada' };
+    try {
+      const view = await render(place, undefined, pinned);
+      const header = () => view.querySelector('[data-testid="android-conversation-top-bar"]');
+      expect(header()?.getAttribute('data-leading')).toBe(pinned ? 'none' : 'back');
+      const renderConnection = async (status: string, since?: number) => {
+        Object.assign(state.host, { disruptedSince: since });
+        Object.assign(state.host.connection, { status, cause: 'live-route-lost' });
+        await act(async () =>
+          root!.render(
+            <TabRoot value={pinned}>
+              <ConversationScreen place={place} focus={undefined} />
+            </TabRoot>,
+          ),
+        );
+      };
+      expect(header()?.textContent).toContain(t.state.idle);
+      const lostAt = Date.now();
+      await renderConnection('reconnecting', lostAt);
+      expect(header()?.textContent).toContain(t.reconnecting);
+      await act(async () => vi.advanceTimersByTime(CONNECTION_OFFLINE_MS + 1));
+      expect(header()?.textContent).toContain(t.reconnecting);
+      expect(header()?.textContent).not.toContain(t.state.idle);
+      await renderConnection('connecting', lostAt);
+      expect(header()?.textContent).toContain(t.reconnecting);
+      await renderConnection('connected');
+      expect(header()?.textContent).toContain(t.state.idle);
+    } finally {
+      Object.assign(state.host, { disruptedSince: undefined });
+      Object.assign(state.host.connection, { cause: undefined });
+      Object.assign(Platform, { OS: os });
+      vi.useRealTimers();
+    }
+  },
+);
 
 describe('missing conversation navigation', () => {
   const places: Array<{ name: string; place: ChatPlace; route: string; notice: string }> = [
@@ -405,23 +467,15 @@ describe('missing conversation navigation', () => {
   });
 });
 
-it('preloads inline chat without marking read or recording recents until it settles open', async () => {
+it('preloads a chat without marking read or recording recents until it settles open', async () => {
   const os = Platform.OS;
   Object.assign(Platform, { OS: 'android' });
   const place = focusConversation();
   container = document.createElement('div');
   root = createRoot(container);
-  const onClose = vi.fn(),
-    onNestedChange = vi.fn();
   const show = (active: boolean) =>
     act(async () =>
-      root!.render(
-        <ConversationScreen
-          place={place}
-          focus={undefined}
-          presentation={{ active, onClose, onNestedChange }}
-        />,
-      ),
+      root!.render(<ConversationScreen place={place} focus={undefined} active={active} />),
     );
   visibility.read.mockClear();
   visibility.recent.mockClear();
@@ -429,40 +483,14 @@ it('preloads inline chat without marking read or recording recents until it sett
     await show(false);
     expect(visibility.read.mock.calls.every(([node]) => node === null)).toBe(true);
     expect(visibility.recent.mock.calls.every(([node]) => node === null)).toBe(true);
-    expect(container.querySelector('header')).toBeNull();
     await show(true);
     expect(visibility.read.mock.calls.some(([node]) => node !== null)).toBe(true);
     expect(visibility.recent.mock.calls.some(([node]) => node !== null)).toBe(true);
-    await press(container, 'Header back');
-    expect(onClose).toHaveBeenCalledOnce();
     visibility.read.mockClear();
     visibility.recent.mockClear();
     await show(false);
     expect(visibility.read.mock.calls.every(([node]) => node === null)).toBe(true);
     expect(visibility.recent.mock.calls.every(([node]) => node === null)).toBe(true);
-  } finally {
-    Object.assign(Platform, { OS: os });
-  }
-});
-
-it('closes an inline deleted conversation through its recovery action', async () => {
-  const os = Platform.OS;
-  Object.assign(Platform, { OS: 'android' });
-  container = document.createElement('div');
-  root = createRoot(container);
-  const onClose = vi.fn();
-  try {
-    await act(async () =>
-      root!.render(
-        <ConversationScreen
-          place={{ kind: 'dm', slug: 'gone' }}
-          focus={undefined}
-          presentation={{ active: true, onClose, onNestedChange: () => {} }}
-        />,
-      ),
-    );
-    await press(container, t.backToChats);
-    expect(onClose).toHaveBeenCalledOnce();
   } finally {
     Object.assign(Platform, { OS: os });
   }
@@ -484,6 +512,35 @@ describe('disbanded group presentation', () => {
     expect(view.querySelector('[data-testid="composer-input"]')).toBeNull();
     expect(view.querySelector('[data-testid="message-skeleton"]')).toBeNull();
     expect(view.querySelector('[data-testid="channel-title"]')?.textContent).toBe(t.groupInfo);
+  });
+  it('says access was removed when the Host reports a revoke, and drops the member count', async () => {
+    const calls: unknown[] = [];
+    state.client = {
+      call: async (method, args) => {
+        calls.push([method, args]);
+        if (method !== 'channelAccessState') throw new Error(method);
+        return { channelId: 'gone', state: 'removed' };
+      },
+    };
+    const view = await render({ kind: 'channel', channelId: 'gone' });
+    await act(async () => {});
+    expect(calls).toContainEqual(['channelAccessState', { channelId: 'gone' }]);
+    expect(view.textContent).toContain(t.groupAccessRemovedTitle);
+    expect(view.textContent).toContain(t.groupAccessRemovedBody);
+    expect(view.textContent).not.toContain(t.groupUnavailableTitle);
+    expect(view.textContent).not.toContain(t.members(0));
+  });
+  it('keeps the deleted copy when the Host does not report a revoke', async () => {
+    state.client = {
+      call: async (method) => {
+        if (method !== 'channelAccessState') throw new Error(method);
+        return { channelId: 'gone', state: 'unavailable' };
+      },
+    };
+    const view = await render({ kind: 'channel', channelId: 'gone' });
+    await act(async () => {});
+    expect(view.textContent).toContain(t.groupUnavailableTitle);
+    expect(view.textContent).not.toContain(t.groupAccessRemovedTitle);
   });
   it('replaces an open group with the unavailable page when it disappears', async () => {
     state.host.roster.channels = [{ id: 'open', name: 'Open group', members: [], memberCount: 0 }];

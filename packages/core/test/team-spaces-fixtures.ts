@@ -1,4 +1,4 @@
-import { createDshBotAgentAdapter } from '../src/runtime/dsh-bot-agent-adapter.js';
+import { createDshBotAgentAdapter } from '../src/agent-adapter.js';
 import { FakeAgentHost } from './dsh-agent-host-fixture.js';
 import { afterEach } from 'vitest';
 import { realpathSync } from 'node:fs';
@@ -20,10 +20,14 @@ afterEach(async () => {
     core.operationalDatabase.close();
   }
 });
-export function fixture(home = realpathSync(createTempRoot('m6-spaces-'))) {
+export function fixture(
+  home = realpathSync(createTempRoot('m6-spaces-')),
+  liveSessionFolders?: () => readonly { sessionId: string; cwd: string }[],
+) {
   const extra: { id: string; path: string; title: string; status(): Promise<'ok'> }[] = [];
   const core = createCore({
     dshHome: home,
+    ...(liveSessionFolders ? { liveSessionFolders } : {}),
     agents: createDshBotAgentAdapter({
       agents: new FakeAgentHost({ kind: 'completed' }),
       defaultModel: { currentSelection: () => ({ provider: 'test', model: 'test' }) },

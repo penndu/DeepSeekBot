@@ -1,7 +1,6 @@
 import { platformPeople } from './permissions/index.js';
 import type { ModelCatalogEntry } from '../models/catalog.js';
 import type { ModelRoute, PersonaBotModelPlan } from '../models/presets.js';
-import type { ManualCompactionResult } from '../runtime/idle-compaction.js';
 
 export type ImCommandName =
   | 'commands'
@@ -76,6 +75,12 @@ export function imCommandAuthority(input: {
   return 'pairing-required';
 }
 
+export interface ImCompactionResult {
+  outcome: 'compacted' | 'nothing' | 'busy' | 'not-loaded';
+  tokensBefore: number | null;
+  tokensAfter: number | null;
+}
+
 export interface ImCommandServices {
   botDisplayName(botSlug: string): string | undefined;
   plan(botSlug: string): Promise<PersonaBotModelPlan | undefined>;
@@ -85,7 +90,7 @@ export interface ImCommandServices {
   stopTurn(botSlug: string): Promise<{ sessionId: string } | undefined>;
   startFreshOrchestrator(botSlug: string, assertCurrent?: () => void): Promise<'started' | 'busy'>;
   turnRunning(botSlug: string): boolean;
-  compact(botSlug: string): Promise<ManualCompactionResult>;
+  compact(botSlug: string): Promise<ImCompactionResult>;
 }
 
 export interface ImCommandDeps {
@@ -163,6 +168,8 @@ function commandList(zh: boolean): string {
           '/stop（/停止）- 停止当前运行的任务',
           '/new（/新会话）- 让下一条消息开启新会话',
           '/compact（/压缩）- 立即压缩当前会话的上下文',
+          '/role（/角色）- 列出可分配的角色；/role @某人 <角色> 修改已配对成员的角色',
+          '/grant（/授予）、/revoke（/收回）@某人 <权限> - 单独授予或收回批准、拒绝等权限',
         ]
       : [
           '/commands - list every command',
@@ -173,6 +180,8 @@ function commandList(zh: boolean): string {
           '/stop - stop the running turn',
           '/new - start a fresh session on the next message',
           '/compact - compact the current session context now',
+          "/role - list the Roles you can assign; /role @name <role> changes a paired person's Role",
+          '/grant, /revoke @name <permission> - grant or take away one permission such as approve',
         ]
   ).join('\n');
 }
@@ -357,7 +366,7 @@ async function freshText(deps: ImCommandDeps): Promise<string> {
 async function compactText(deps: ImCommandDeps): Promise<string> {
   const zh = deps.chinese;
   deps.assertCurrent?.();
-  let result: ManualCompactionResult;
+  let result: ImCompactionResult;
   try {
     result = await deps.host.compact(deps.botSlug);
   } catch {

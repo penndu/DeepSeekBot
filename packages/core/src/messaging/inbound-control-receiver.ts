@@ -4,6 +4,8 @@ import type { PairingRequest } from './pairing.js';
 import {
   chatPairingApplies,
   platformPeople,
+  legacySourceBlocked,
+  personBlockApplies,
   readSenderPolicy,
   senderAdmission,
 } from './permissions/index.js';
@@ -130,6 +132,31 @@ export function createInboundControlReceiver(wiring: {
         if (account.fingerprint !== identity.fingerprint)
           throw new MessagingError('rebind-required');
         if (!account.connected) throw new MessagingError('provider-unavailable');
+        if (
+          identity.platform === 'slack' &&
+          account.contactWorkspaceId &&
+          identity.contactWorkspaceId !== account.contactWorkspaceId
+        ) {
+          transaction(
+            (db) => {
+              controller.signal.throwIfAborted();
+              if (providers.get(identity.providerId) !== entry || controls.get(id) !== lease)
+                throw new MessagingError('consumer-unavailable');
+              const latest = assertMessagingIdentity(db, id);
+              if (
+                latest.fingerprint !== account.fingerprint ||
+                (latest.contactWorkspaceId &&
+                  latest.contactWorkspaceId !== account.contactWorkspaceId)
+              )
+                throw new MessagingError('rebind-required');
+              db.prepare('UPDATE messaging_bindings SET contact_workspace_id = ? WHERE id = ?').run(
+                account.contactWorkspaceId ?? null,
+                id,
+              );
+            },
+            ['bindings', 'pairing'],
+          );
+        }
         if (identity.platform === 'qq')
           transaction((db) => {
             controller.signal.throwIfAborted();
@@ -282,11 +309,33 @@ export function createInboundControlReceiver(wiring: {
     );
   };
 
+  const senderBlock = (providerId: string, event: MessagingInboundEvent) =>
+    database.read((db) => {
+      const row = db
+        .prepare(`SELECT b.id, b.bot_slug, EXISTS (
+          SELECT 1 FROM messaging_person_blocks WHERE bot_slug = b.bot_slug
+        ) AS has_person_blocks FROM messaging_bindings b
+        WHERE provider_id = ? AND account_ref = ? AND fingerprint = ? AND revoked_at IS NULL`)
+        .get(providerId, event.botId, event.fingerprint);
+      if (!row) return undefined;
+      const botSlug = String(row.bot_slug);
+      if (legacySourceBlocked(db, botSlug, event)) return 'legacy';
+      if (
+        row.has_person_blocks === 1 &&
+        event.actor.kind === 'user' &&
+        personBlockApplies(db, botSlug, readMessagingIdentity(db, String(row.id)), event.actor.id)
+      )
+        return 'person';
+      return undefined;
+    });
+
   const controlIntake = async (
     provider: MessagingProvider,
     event: MessagingInboundEvent,
     signal: AbortSignal,
   ) => {
+    const blocked = senderBlock(provider.id, event);
+    if (blocked) return blocked === 'legacy' || event.conversation.kind === 'dm';
     if (await options.onQuestionText?.(provider.id, event, signal)) return true;
     if (!options.pairing || !chatPairingApplies(event) || provider.id !== `dsh-im/${event.channel}`)
       return false;

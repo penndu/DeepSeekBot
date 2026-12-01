@@ -713,7 +713,18 @@ describe('pairing commands', () => {
     revision: 5,
     behavior: 'b',
   };
-  const snapshot = () => ok({ pairings: [pairing], roles: [role], accounts: [] });
+  const block = {
+    botSlug: 'ada',
+    bindingId: 'lark-qa',
+    fingerprint: 'lark:secret',
+    actorId: 'ou_2',
+    actorName: 'Spam',
+    revision: 1,
+    blockedAt: '2026-10-14T13:15:00.000Z',
+    blockedBy: 'authenticated-web',
+  };
+  const snapshot = () =>
+    ok({ pairings: [pairing], roles: [role], senderBlocks: [block], accounts: [] });
 
   it('lists pairings without internal reply handles', async () => {
     const live = await host(snapshot);
@@ -725,7 +736,41 @@ describe('pairing commands', () => {
     expect(listed.roles).toEqual([
       { id: role.id, name: 'Reviewer', capabilities: ['approve'], revision: 5 },
     ]);
+    expect(listed.blocked).toEqual([
+      {
+        bindingId: 'lark-qa',
+        actorId: 'ou_2',
+        actorName: 'Spam',
+        revision: 1,
+        blockedAt: '2026-10-14T13:15:00.000Z',
+      },
+    ]);
     expect(live.calls).toEqual([{ method: 'messagingSnapshot', args: { slug: 'ada' } }]);
+  });
+
+  it('requires one role for re-approval and sends both current revisions', async () => {
+    const live = await host((method) =>
+      method === 'messagingSnapshot' ? snapshot() : ok({ pairing }),
+    );
+    const args = ['pairing-review', 'ada', pairing.id, '--decision', 'reapprove'];
+    await invoke(args, live.url);
+    await invoke([...args, '--capability', 'approve'], live.url);
+    await invoke([...args, '--role', role.id, '--role', role.id], live.url);
+    expect(live.calls).toEqual([]);
+    await invoke([...args, '--role', role.id], live.url);
+    expect(live.calls.at(-1)).toEqual({
+      method: 'pairingReview',
+      args: {
+        slug: 'ada',
+        input: {
+          kind: 'reapprove',
+          id: pairing.id,
+          expectedRevision: pairing.revision,
+          roleId: role.id,
+          expectedRoleRevision: role.revision,
+        },
+      },
+    });
   });
 
   it('reviews against the current revisions the Host reports', async () => {
@@ -737,6 +782,7 @@ describe('pairing commands', () => {
               ...pairing,
               status: (args['input'] as { kind: string }).kind === 'approve' ? 'approved' : 'x',
             },
+            otherBotSlugs: ['bea'],
           }),
     );
     expect(
@@ -745,8 +791,8 @@ describe('pairing commands', () => {
           ['pairing-review', 'ada', pairing.id, '--decision', 'approve', '--role', role.id],
           live.url,
         )
-      ).json.pairing.status,
-    ).toBe('approved');
+      ).json,
+    ).toMatchObject({ pairing: { status: 'approved' }, otherBotSlugs: ['bea'] });
     await invoke(
       [
         'pairing-review',
@@ -758,6 +804,19 @@ describe('pairing commands', () => {
         'approve',
         '--capability',
         'answer',
+      ],
+      live.url,
+    );
+    await invoke(
+      [
+        'pairing-review',
+        'ada',
+        pairing.id,
+        '--decision',
+        'approve',
+        '--capability',
+        'review-pairing',
+        '--delegable',
       ],
       live.url,
     );
@@ -794,6 +853,19 @@ describe('pairing commands', () => {
       },
       {
         method: 'pairingReview',
+        args: {
+          slug: 'ada',
+          input: {
+            kind: 'approve',
+            id: pairing.id,
+            expectedRevision: 3,
+            capabilities: ['review-pairing'],
+            delegable: true,
+          },
+        },
+      },
+      {
+        method: 'pairingReview',
         args: { slug: 'ada', input: { kind: 'reject', id: pairing.id, expectedRevision: 3 } },
       },
       {
@@ -822,6 +894,17 @@ describe('pairing commands', () => {
       ['pairing-review', 'ada', pairing.id, '--decision', 'approve', '--capability', 'admin'],
       ['pairing-review', 'ada', pairing.id, '--decision', 'reject', '--capability', 'approve'],
       ['pairing-review', 'ada', pairing.id, '--decision', 'revoke'],
+      [
+        'pairing-review',
+        'ada',
+        pairing.id,
+        '--decision',
+        'approve',
+        '--role',
+        role.id,
+        '--delegable',
+      ],
+      ['pairing-review', 'ada', pairing.id, '--decision', 'reject', '--delegable'],
       ['pairing-review', 'ada'],
     ])
       expect((await invoke(argv, live.url)).json.error.code).toBe('usage');

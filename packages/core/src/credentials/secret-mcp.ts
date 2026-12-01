@@ -3,6 +3,7 @@ import type { Agent } from '@deepseek-ai/dsh-agent';
 import * as mcpClient from '@deepseek-ai/dsh-mcp-client';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { hostNodeEnv } from '../execution/host-node-env.js';
 
 import {
   SecretCommandRefusal,
@@ -11,9 +12,11 @@ import {
   secretCommandBaseEnv,
   secretCommandEnvName,
 } from './secret-command.js';
-import { SECRET_PLACEHOLDER } from './references.js';
+import { SECRET_PLACEHOLDER } from '../kernel/private-references.js';
 
-import { ACTIVE_FIBER_STATE } from '../runtime/cordis-fiber-state.js';
+import { CONNECTOR_MCP_SERVER, REMOTE_MCP_SERVER_PREFIX } from '../connectors/policy.js';
+
+import { ACTIVE_FIBER_STATE } from '../kernel/cordis-fiber-state.js';
 
 export const SECRET_MCP_START_TIMEOUT_MS = 120_000;
 export const rememberedStarts = new Set<symbol>();
@@ -26,7 +29,9 @@ export const SECRET_MCP_LAUNCHER = [
   'const argv = process.argv.slice(1);',
   "const child = spawn(argv[0], argv.slice(1), { env, stdio: 'inherit', shell: false, windowsHide: true });",
   "for (const signal of ['SIGTERM', 'SIGINT', 'SIGHUP']) process.on(signal, () => child.kill(signal));",
-  "child.on('error', () => process.exit(127));",
+  "child.on('error', (error) => {",
+  "  process.stderr.write('private-input ' + JSON.stringify({ phase: 'execution-spawn-failed', consumer: 'mcp-v1', program: argv[0], errorCode: error.code ?? error.name }) + '\\n', () => process.exit(127));",
+  '});',
   "child.on('exit', (code, signal) => process.exit(code === null ? (signal ? 1 : 0) : code));",
 ].join('\n');
 
@@ -66,6 +71,14 @@ export function secretMcpPlan(input: SecretMcpInput): {
 } {
   if (!/^[A-Za-z0-9_-]{1,32}$/.test(input.server_name))
     throw new SecretCommandRefusal('server_name must be 1–32 letters, digits, _ or -');
+  if (input.server_name.toLowerCase() === CONNECTOR_MCP_SERVER)
+    throw new SecretCommandRefusal(
+      `server_name "${CONNECTOR_MCP_SERVER}" is reserved for App connections; choose another name`,
+    );
+  if (input.server_name.toLowerCase().startsWith(REMOTE_MCP_SERVER_PREFIX))
+    throw new SecretCommandRefusal(
+      `server_name may not start with "${REMOTE_MCP_SERVER_PREFIX}"; that prefix is reserved for App connections`,
+    );
   if (!/^[A-Za-z0-9][A-Za-z0-9._+-]{0,63}$/.test(input.program))
     throw new SecretCommandRefusal('program must be a bare program name without a path');
   if (SHELLS.has(input.program.toLowerCase().replace(/\.(?:exe|cmd|bat)$/, '')))
@@ -188,12 +201,13 @@ export class SecretMcpServers {
     const tools = ctx.get('tools') as unknown as ToolRegistry | undefined;
     if (tools === undefined || plan.argv[0] === undefined)
       throw new Error('Native Tool Registry is unavailable');
+    const serverEnv = hostNodeEnv(env, plan.argv[0]);
     const fiber = ctx.plugin(mcpClient, {
       transport: 'stdio',
       serverName: plan.serverName,
       command: process.execPath,
       args: ['-e', SECRET_MCP_LAUNCHER, '--', ...plan.argv],
-      env: { ...env, [SECRET_MCP_KEEP]: Object.keys(env).join(',') },
+      env: hostNodeEnv({ ...serverEnv, [SECRET_MCP_KEEP]: Object.keys(serverEnv).join(',') }),
       cwd: plan.cwd,
       toolCallTimeoutMs: 60_000,
       failOnStartupError: true,

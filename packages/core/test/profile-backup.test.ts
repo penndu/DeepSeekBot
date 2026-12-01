@@ -2,7 +2,7 @@ import { defineSchemaPlan } from '../src/database/schema.js';
 import { OWNER_HUMAN_CONTEXT } from '../src/humans/context.js';
 import { createHash } from 'node:crypto';
 import { createServer } from 'node:http';
-import { runBotCreateCli } from '../src/bots/bot-create-cli.js';
+import { runBotCreateCli } from '../src/cli/bot-create-cli.js';
 import { BOT_HARNESS_SCHEMA_PLAN } from '../src/database/schema-plan.js';
 import {
   existsSync,
@@ -25,10 +25,8 @@ import {
   withOperationalBackup,
 } from '../src/database/owner.js';
 import {
-  exportProfileBackup,
   inspectProfileBackup,
   profileBackupPreview,
-  restoreProfileBackup,
   type ProfileBackupSource,
 } from '../src/portability/package.js';
 import { physicalDirectory } from '../src/portability/files.js';
@@ -37,7 +35,12 @@ import type { ModelCatalog } from '../src/models/catalog.js';
 import { selectAssignmentRoute, type ModelRoute } from '../src/models/presets.js';
 import { createModelRouteReadiness } from '../src/models/readiness.js';
 import type { MessagingProvider } from '../src/messaging/provider.js';
-import { createProfileBackupHttp, PROFILE_BACKUP_PATH } from '../src/portability/http.js';
+import { PROFILE_BACKUP_PATH } from '../src/portability/http.js';
+import {
+  createProfileBackupHttp,
+  exportProfileBackup,
+  restoreProfileBackup,
+} from '../src/features/profile-storage/backup.js';
 import { requestListener } from './async-listener.js';
 
 const roots: string[] = [];
@@ -536,12 +539,19 @@ it('preserves independent model snapshots, Assignment choices and template revis
   expect(editedTemplate?.revision).toBe(2);
   const customized = core.registry.get('customized')!.modelPlan!;
   const applied = core.registry.get('applied')!.modelPlan!;
-  expect(customized).toMatchObject({ revision: 3, sourcePresetId: '', assignmentDefault: route });
+  expect(customized).toMatchObject({
+    revision: 3,
+    sourcePresetId: template.id,
+    orchestrator: reasoning,
+    assignmentDefault: route,
+    overrides: ['main', 'sub'],
+  });
   expect(applied).toMatchObject({
     revision: 1,
     sourcePresetId: template.id,
-    sourcePresetName: template.name,
-    assignmentDefault: reasoning,
+    sourcePresetName: 'Edited after applying',
+    orchestrator: { ...route, model: 'template-only-model' },
+    assignmentDefault: route,
   });
   const credential = 'SYNTHETIC-EXCLUDED-PROFILE-CREDENTIAL';
   writeFileSync(join(home, '.credentials.yaml'), 'deepseek: ' + credential);
@@ -586,7 +596,7 @@ it('preserves independent model snapshots, Assignment choices and template revis
   restored.profileRecovery.activate('customized', true);
   const readiness = createModelRouteReadiness(restored.registry, targetCatalog);
   expect(selectAssignmentRoute(restoredCustomized)).toEqual(route);
-  expect(selectAssignmentRoute(restoredApplied)).toEqual(reasoning);
+  expect(selectAssignmentRoute(restoredApplied)).toEqual(route);
   const selected = selectAssignmentRoute(restoredCustomized, {
     provider: reasoning.provider,
     model: reasoning.model,
@@ -617,8 +627,14 @@ it('preserves independent model snapshots, Assignment choices and template revis
   restored.operationalDatabase.close();
   restored = mount(destination);
   expect(restored.modelPresets.get(template.id)?.revision).toBe(3);
-  expect(restored.registry.get('customized')?.modelPlan).toEqual(customized);
-  expect(restored.registry.get('applied')?.modelPlan).toEqual(applied);
+  expect(restored.registry.get('customized')?.modelPlan).toEqual({
+    ...customized,
+    sourcePresetName: 'Target-local template edit',
+  });
+  expect(restored.registry.get('applied')?.modelPlan).toMatchObject({
+    sourcePresetName: 'Target-local template edit',
+    orchestrator: route,
+  });
   expect(() => restored.profileRecovery.requireExecution('customized')).not.toThrow();
   expect(() => restored.profileRecovery.requireExecution('applied')).toThrow();
 });

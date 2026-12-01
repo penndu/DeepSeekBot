@@ -321,3 +321,30 @@ Each attachment has a content version (first 32 hex of its sha256), dimensions a
 Why: phones re-downloaded every original on every visit. Versioning keeps the Host the source of truth while letting clients cache safely.
 
 Enforced by: `media-versions.test.ts`, `attachment-http.test.ts`.
+
+## 16. One App speaks for one Bot; several Bots share an App's traffic only through a Channel
+
+<a id="one-app-one-bot"></a>
+_New in #5665 (Vain, 2026-11-28)._
+
+An App is bound to at most one PersonaBot. Receiving is per App: each App in an External conversation has its own Conversation entry, Source Events and wake settings, so two Apps in one group are not deduplicated. When several Bots should see what one App receives, the conversation is ingested into a Tobs Channel. Each member Bot gets its own Inbox Admission (context-only by default, the member's Channel wake policy wins) and replies outside only through its own App. One Tobs Channel ingests a given External conversation through at most one App.
+
+Why: a reply must say who is speaking. One App shared by several internal Bots would make every outside reply anonymous between them, and registering one App per Bot on the platform is the price of keeping that identity. Deduplicating across Apps was rejected because different identities really receive different messages, may wake differently, and merging them risks dropping one Bot's message.
+
+Enforced by: the `messaging_binding_principal` unique index (one active Binding per App fingerprint). The one-App-per-Channel ingest rule is not enforced yet (planned in #5665).
+
+## 17. The contact directory and Bot settings share person blocks
+
+An external contact uses the provider's verified platform, workspace and actor identity where available. Slack uses the same workspace and provider match as Host external roles. Discord uses its global user ID across Apps. Lark, Weixin, and QQ use their App Binding when their adapters provide only App-scoped actor IDs.
+
+Both Clients and the CLI use one Host operation to change the person block for a contact and Bot. A block with Bot scope applies to matching contacts across the Bot's Apps. The schema also reserves External conversation and Tobs Channel scopes. The existing App-scoped sender and conversation records retain their scope and keep their original controls.
+
+## 18. An Owner approval grants chat access within the role's Bot scope
+
+The Requests list shows pending conversation pairings on active Bots with active App Bindings. The Host Owner can filter by Bot, approve with one role that covers the requesting Bot, or reject. Each request says whether its contact identity reaches other Apps. Approval returns the other active Bots in the role's scope only when it does. Lark, Weixin, and QQ approvals return none, because their actor IDs stay within the App Binding. The role's scope is a preview of eligible Bots. Access still depends on a matching contact, an available App, conversation policy, and person blocks.
+
+New Owner approvals and explicit Owner re-approvals record the role scope on the pairing. Existing Slack pairings preserve their cross-Bot reach from #5587. The Host matches the same verified workspace and current role scope, as before. Other existing pairings keep their original Bot and App Binding scope. A role-wide pairing uses the role's current scope, and the source approval and its App Binding must remain active. The role must still cover the original Bot. The requester must send a fresh message after approval.
+
+All Apps of a covered Bot use the contact identity from §17. Discord matches the global user ID. Slack matches the verified workspace, provider, and user ID. Lark, Weixin, and QQ actor IDs stay within their Binding. The pairing adds access where the platform supports Chat pairing. It does not add platform support. A person block overrides the role on the blocked Bot without removing access to other Bots.
+
+Pairing Reviewers can only approve or reject requests for their own Bot and App Binding. Their approvals and role reassignments explicitly record Binding-only scope. Later role edits cannot widen those pairings. The delegation ceiling still applies. An inherited role does not grant review or delegation authority. Each App continues to receive and reply under its own identity, as described in §16.

@@ -1,4 +1,5 @@
 import { useDesignTheme, type DesignTheme } from '../design/theme';
+import { BarSymbol, hasBarSymbol } from './bar-symbol';
 import {
   ActivityFilterIcon,
   ArchiveIcon,
@@ -8,12 +9,12 @@ import {
   CloseIcon,
   ComputerIcon,
   HandBackIcon,
+  MenuIcon,
   PencilIcon,
   PhoneIcon,
   PlusIcon,
   MoreIcon,
   SettingsIcon,
-  TobModeIcon,
 } from './icons';
 
 export type HeaderIcon =
@@ -29,11 +30,12 @@ export type HeaderIcon =
   | 'browser'
   | 'computer'
   | 'hand-back'
-  | 'tob'
   | 'call'
-  | 'more';
+  | 'more'
+  | 'menu';
 
 const glyphs = {
+  menu: { Glyph: MenuIcon, size: (theme) => theme.type.title.line },
   more: { Glyph: MoreIcon, size: (theme) => theme.type.title.size },
   back: { Glyph: ChevronLeftIcon, size: (theme) => theme.type.title.line },
   close: { Glyph: CloseIcon, size: (theme) => theme.type.title.line },
@@ -47,7 +49,6 @@ const glyphs = {
   browser: { Glyph: BrowserIcon, size: (theme) => theme.touch / 2 },
   computer: { Glyph: ComputerIcon, size: (theme) => theme.touch / 2 },
   'hand-back': { Glyph: HandBackIcon, size: (theme) => theme.touch / 2 },
-  tob: { Glyph: TobModeIcon, size: (theme) => theme.type.title.line },
   call: { Glyph: PhoneIcon, size: (theme) => theme.type.title.line },
 } satisfies Record<HeaderIcon, { Glyph: typeof CloseIcon; size(theme: DesignTheme): number }>;
 
@@ -56,5 +57,6 @@ export function HeaderIconGlyph({ icon, selected }: { icon: HeaderIcon; selected
   const { Glyph, size } = glyphs[icon];
   const color =
     selected === true ? theme.color.accent : icon === 'clear' ? theme.color.muted : theme.color.fg;
+  if (hasBarSymbol(icon)) return <BarSymbol icon={icon} color={color} />;
   return <Glyph color={color} size={size(theme)} />;
 }

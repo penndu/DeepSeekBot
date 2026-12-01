@@ -1,6 +1,6 @@
 import { createServer, type IncomingMessage, type ServerResponse } from 'node:http';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { runBotCreateCli } from '../src/bots/bot-create-cli.js';
+import { runBotCreateCli } from '../src/cli/bot-create-cli.js';
 import { requestListener } from './async-listener.js';
 
 const servers: ReturnType<typeof createServer>[] = [];
@@ -118,6 +118,67 @@ const SNAPSHOT = {
 };
 
 describe('Agent IM commands', () => {
+  it('shows an Owner card’s choices and sends explicit confirmation to the same Host method', async () => {
+    const id = 'a'.repeat(64);
+    const live = await host((_method, args) => ({
+      ok: true,
+      value: args.selection
+        ? { kind: 'accepted' }
+        : {
+            kind: 'accounts',
+            platform: 'discord',
+            reuseUnavailable: false,
+            choices: [
+              {
+                id,
+                identity: 'private-identity',
+                name: 'Fixture account',
+                state: 'bound-elsewhere',
+                botName: 'Fixture Bot',
+              },
+            ],
+          },
+    }));
+    const base = ['im-setup-account', 'dm-fixture', '--message-id', 'card-1'];
+    const listed = await invoke(base, live.url);
+    expect(listed.code).toBe(0);
+    expect(listed.json.choices).toEqual([
+      { id, name: 'Fixture account', state: 'bound-elsewhere', botName: 'Fixture Bot' },
+    ]);
+    expect(listed.text).not.toContain('private-identity');
+    expect((await invoke([...base, '--app', id, '--confirm'], live.url)).json).toEqual({
+      kind: 'accepted',
+    });
+    expect(live.calls.at(-1)).toEqual({
+      method: 'imConnectAccount',
+      args: { channelId: 'dm-fixture', messageId: 'card-1', selection: { id, confirmMove: true } },
+    });
+  });
+  it('lists Host-wide bindings with the requested read mode and only inventory fields', async () => {
+    const binding = {
+      id: SNAPSHOT.identities[0]!.id,
+      botSlug: 'ada',
+      botName: 'Ada',
+      canOpenSettings: true,
+      providerId: 'dsh-im/discord',
+      platform: 'discord',
+      accountRef: 'discord_1',
+      name: 'Mascot',
+      enabled: true,
+      availability: 'unavailable',
+      reception: 'connecting',
+    };
+    const live = await host(() => ({
+      ok: true,
+      value: { checks: 'pending', bindings: [{ ...binding, fingerprint: 'private-fingerprint' }] },
+    }));
+    const result = await invoke(['im-connections', '--read-mode', 'saved'], live.url);
+    expect(result.code).toBe(0);
+    expect(result.json).toEqual({ checks: 'pending', bindings: [binding] });
+    expect((await invoke(['im-connections', 'ada'], live.url)).json.error.code).toBe('usage');
+    expect(live.calls).toEqual([{ method: 'messagingConnections', args: { mode: 'saved' } }]);
+  });
+
   it('adds a token app from stdin and never echoes the credential', async () => {
     const live = await host((method, args) => ({
       ok: true,

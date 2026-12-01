@@ -2,6 +2,7 @@ import type {
   ChannelAssignmentSummary,
   HumanAssignmentContext,
   HumanAttentionItem,
+  HumanAttentionSource,
   ProfileActivity,
   ProfileModelUsageRow,
   ProfileTokenBuckets,
@@ -41,7 +42,8 @@ export interface WireHumanAttentionItem extends HumanAttentionItem {
     | 'bot-message-needs-repair'
     | 'channel-unread'
     | 'channel-reply'
-    | 'channel-mention';
+    | 'channel-mention'
+    | 'native-session-input';
   author?: Extract<WireAuthor, { kind: 'bot' }> & { displayName?: string };
   approval?: WireApprovalCard;
   responseSourceEventId?: string;
@@ -50,6 +52,7 @@ export interface WireHumanAttentionItem extends HumanAttentionItem {
 export interface WireHumanAttentionPage {
   queryVersion?: 1;
   notificationVersion?: 1;
+  source?: HumanAttentionSource;
   dismissed?: boolean;
   items: WireHumanAttentionItem[];
   nextCursor?: string;
@@ -78,6 +81,7 @@ export interface WireAssignmentAccessPreset {
 }
 
 export interface WireWorkspaceGrant {
+  overridesPrivateFolder?: true;
   id: string;
   botSlug: string;
   workspaceId: string;
@@ -183,13 +187,21 @@ export interface WireProfileActivity extends Omit<
   }[];
 }
 
+export interface WireMemberEnginePolicy {
+  allowed: boolean;
+  applies: boolean;
+  blocked: boolean;
+}
+
 export interface WireTeamMode {
+  memberEnginePolicy?: WireMemberEnginePolicy;
   isolation: 'trial' | 'enforced';
   confinement?: {
     enforcement: 'full' | 'partial' | 'unavailable';
     filesystem: boolean;
     network: boolean;
     missing: string[];
+    probeFailed?: true;
   };
   enabled: boolean;
   privateAccessNotice?: true;
@@ -198,6 +210,7 @@ export interface WireTeamMode {
   ownerPasswordSet: boolean;
   insecureHttpAllowed: boolean;
   memberUrls: string[];
+  memberSettings?: import('./team-member-settings.js').TeamMemberSettings;
   viewer: {
     humanId: string;
     kind: 'owner' | 'member';
@@ -236,6 +249,7 @@ export interface WireBotDeletionPreview {
     grants: string[];
     identities: string[];
     channels: string[];
+    dmChannelsToArchive?: string[];
   };
   deletion?: WireBotDeletion;
 }

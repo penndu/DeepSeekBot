@@ -2,6 +2,35 @@ import { describe, expect, it, vi } from 'vitest';
 import { createInterfacePreferences, preferredLanguage } from '../src/ui/interface-preferences';
 
 describe('phone interface preferences', () => {
+  it('starts in English when the test uses the system language', () => {
+    expect(createInterfacePreferences().getSnapshot()).toMatchObject({
+      language: 'system',
+      locale: 'en',
+    });
+  });
+
+  it('remembers the colour style and theme colour and ignores unknown values', async () => {
+    let stored: unknown = { colorStyle: 'neon', themeColor: 'constructor' };
+    const storage = {
+      read: async () => stored,
+      write: (value: unknown) => {
+        stored = value;
+      },
+    };
+    const preferences = createInterfacePreferences();
+    await preferences.restore(storage);
+    expect(preferences.getSnapshot()).toMatchObject({
+      colorStyle: 'vibrant',
+      themeColor: 'brand',
+      accentDepth: 'medium',
+    });
+    preferences.setColorStyle('plain');
+    preferences.setThemeColor('rose');
+    const restarted = createInterfacePreferences();
+    await restarted.restore(storage);
+    expect(restarted.getSnapshot()).toMatchObject({ colorStyle: 'plain', themeColor: 'rose' });
+  });
+
   it('remembers Session sort across device preference restores', async () => {
     let stored: unknown = { sessionsTab: true };
     const storage = {
@@ -170,9 +199,14 @@ describe('phone interface preferences', () => {
     expect(write).toHaveBeenLastCalledWith({
       language: 'system',
       appearance: 'system',
+      colorStyle: 'vibrant',
+      themeColor: 'brand',
+      accentDepth: 'medium',
       inAppAlerts: true,
       inAppAlertStyle: 'overlay',
       sessionsTab: false,
+      hideBarsOnScroll: false,
+      chatTabBar: true,
       tabOrder: ['chats', 'pinned', 'activity', 'sessions', 'settings'],
       sessionSort: 'last-human-turn',
       hideBotSessions: false,
@@ -240,9 +274,14 @@ describe('phone interface preferences', () => {
     expect(write).toHaveBeenCalledWith({
       language: 'zh',
       appearance: 'dark',
+      colorStyle: 'vibrant',
+      themeColor: 'brand',
+      accentDepth: 'medium',
       inAppAlerts: true,
       inAppAlertStyle: 'overlay',
       sessionsTab: false,
+      hideBarsOnScroll: false,
+      chatTabBar: true,
       tabOrder: ['chats', 'pinned', 'activity', 'sessions', 'settings'],
       sessionSort: 'last-human-turn',
       hideBotSessions: false,
@@ -318,4 +357,16 @@ it('remembers the Hide Bot Sessions choice on the phone', async () => {
   const restarted = createInterfacePreferences();
   await restarted.restore({ read: async () => writes.at(-1), write: () => {} });
   expect(restarted.getSnapshot().hideBotSessions).toBe(true);
+});
+
+it('keeps bars on screen while scrolling until the phone opts in', async () => {
+  const writes: unknown[] = [];
+  const preferences = createInterfacePreferences();
+  await preferences.restore({ read: async () => undefined, write: (value) => writes.push(value) });
+  expect(preferences.getSnapshot().hideBarsOnScroll).toBe(false);
+  preferences.setHideBarsOnScroll(true);
+  expect(writes.at(-1)).toMatchObject({ hideBarsOnScroll: true });
+  const restarted = createInterfacePreferences();
+  await restarted.restore({ read: async () => writes.at(-1), write: () => {} });
+  expect(restarted.getSnapshot().hideBarsOnScroll).toBe(true);
 });

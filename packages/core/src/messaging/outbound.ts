@@ -1,7 +1,9 @@
+import { listExternalContacts, changeExternalContactBlock } from './external-contacts.js';
 import { createApprovalText } from './interactions/approval-text.js';
 import { createFailureAlerts } from './failure-alerts.js';
 import { createApprovalMessaging } from './approval-messaging.js';
 import { createPairingCards } from './pairing-cards.js';
+import { createRoleText } from './interactions/role-text.js';
 import { createPairingText } from './interactions/pairing-text.js';
 import { createQuestionMessaging } from './question-messaging.js';
 import { createBotPairing } from './pairing.js';
@@ -14,7 +16,10 @@ import { randomUUID } from 'node:crypto';
 import { createInboundMessaging } from './inbound.js';
 import { createMessagingTyping } from './typing.js';
 import { createMessagingFeedback } from './feedback.js';
-import { createBotSourcePolicyStore, type BotSourcePolicyStore } from '../runtime/source-policy.js';
+import {
+  createBotSourcePolicyStore,
+  type BotSourcePolicyStore,
+} from '../channels/bot-source-policy-store.js';
 import type { DatabaseSync } from 'node:sqlite';
 import { CONNECTOR_TYPES as TELEMETRY_CONNECTOR_TYPES } from '../telemetry/events.js';
 import type { TelemetryCapture } from '../telemetry/service.js';
@@ -338,7 +343,11 @@ export function createOutboundMessaging(options: OutboundMessagingOptions): Outb
     ...(options.recover === undefined ? {} : { recover: options.recover }),
     ...(options.warn ? { warn: options.warn } : {}),
   });
-  const approvalText = createApprovalText({ database, approvals });
+  const approvalText = createApprovalText({
+    database,
+    approvals,
+    provider: (id) => provider(id).provider,
+  });
   const pairingText = createPairingText({
     database,
     pairing,
@@ -350,9 +359,21 @@ export function createOutboundMessaging(options: OutboundMessagingOptions): Outb
     reviewed: (botSlug) => pairingCards.refresh(botSlug),
     ...(options.warn ? { warn: options.warn } : {}),
   });
+  const roleText = createRoleText({
+    database,
+    pairing,
+    provider: (id) => provider(id).provider,
+    isBotActive: options.isBotActive,
+    changed: (botSlug) => {
+      options.onAuthorizationChanged?.(botSlug);
+      pairingCards.refresh(botSlug);
+    },
+    ...(options.warn ? { warn: options.warn } : {}),
+  });
   const inbound = createInboundMessaging({
     onQuestionAction: (providerId, event, signal) => questions.action(providerId, event, signal),
     onQuestionText: async (providerId, event, signal) =>
+      (await roleText.text(providerId, event, signal)) ||
       (await questions.text(providerId, event, signal)) ||
       (await pairingText.text(providerId, event, signal)) ||
       approvalText(providerId, event, signal),
@@ -631,9 +652,29 @@ export function createOutboundMessaging(options: OutboundMessagingOptions): Outb
     beginProcessing: (botSlug, sourceEventIds) => typing.begin(botSlug, sourceEventIds),
     inbound,
     pairing,
+    externalRoles: outboundConversations.externalRoles,
+    externalRoleChange: outboundConversations.externalRoleChange,
+    listExternalContacts: (slugs, managedSlugs, status) =>
+      database.read((db) =>
+        listExternalContacts(
+          db,
+          slugs,
+          managedSlugs,
+          status,
+          (options.now?.() ?? new Date()).toISOString(),
+        ),
+      ),
+    changeExternalContactBlock: (input) =>
+      transaction(
+        (db) =>
+          changeExternalContactBlock(db, input, (options.now?.() ?? new Date()).toISOString()),
+        ['external-contacts'],
+      ),
+    externalContactAccess: outboundConversations.externalContactAccess,
     senderAccess: outboundConversations.senderAccess,
     toolRuleCreatorAuthorized: outboundConversations.toolRuleCreatorAuthorized,
     senderPermissions: outboundConversations.senderPermissions,
+    sourceBlocks: outboundConversations.sourceBlocks,
     directory: outboundConversations.directory,
     reviewPairing: outboundConversations.reviewPairing,
     defaults: outboundBinding.defaults,
@@ -646,6 +687,7 @@ export function createOutboundMessaging(options: OutboundMessagingOptions): Outb
     reply: outboundReplies.reply,
     replyCapability: outboundReplies.replyCapability,
     privateInputNotice: outboundReplies.privateInputNotice,
+    replyNotice: outboundReplies.replyNotice,
     register(value) {
       if (closed) throw new MessagingError('provider-unavailable');
       const token = {};
@@ -680,7 +722,9 @@ export function createOutboundMessaging(options: OutboundMessagingOptions): Outb
     channelBridges: outboundSnapshot.channelBridges,
     deletionDependencies: outboundGrants.deletionDependencies,
     disableBot: outboundGrants.disableBot,
-    apps: outboundSnapshot.apps,
+    apps: () => outboundSnapshot.apps(),
+    appInventory: (providerId) => outboundSnapshot.appInventory(providerId),
+    connections: outboundSnapshot.connections,
     setups: outboundSnapshot.setups,
     snapshot: outboundSnapshot.snapshot,
     targets: outboundBinding.targets,

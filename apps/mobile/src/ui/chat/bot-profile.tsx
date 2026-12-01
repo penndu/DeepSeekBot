@@ -1,7 +1,8 @@
 import { SheetLoading } from './sheet';
+import { Pressable } from '../primitives/press';
 import { ReadFailure } from '../primitives/read-failure';
 import { useCallback, useState, useSyncExternalStore, type ReactNode } from 'react';
-import { FlatList, Pressable, View, type ViewInstance } from 'react-native';
+import { FlatList, View, type ViewInstance } from 'react-native';
 import type { BotProfile, MemoryEntry, ProfileAssignment } from '../../host/bot-profile';
 import type { RosterBot, RosterChannel } from '@botharness/host-client/client';
 import type { SessionStopper } from '../../host/session-stop';
@@ -12,23 +13,13 @@ import { BotAvatar } from '../bot-avatar';
 import { accessibilityTextSize } from '../design/large-text-fallback';
 import { useDesignTheme } from '../design/theme';
 import { edge, memoryGrid, profileShell, radius, rowGlyph, space } from '../design/tokens';
-import { profileTabPaths, profileTabSymbols } from '../design/profile-tab-icons';
 import { useProfileFocusEffect } from './profile-visibility';
 import { SettingsHeading, SettingsRow, SettingsSection } from '../primitives/settings-row';
 import { Text } from '../primitives/text';
 import { useMounted } from '../mounted';
-import type { IconTabOption } from '../primitives/icon-tabs';
 import { useSheetContent } from '../primitives/sheet-content';
 import { HeaderIconButton, type HeaderIcon } from '../shell/header-icon-button';
-import {
-  ChevronRightIcon,
-  ClockIcon,
-  FolderIcon,
-  MembersIcon,
-  MemoryIcon,
-  SettingsIcon,
-  WorkIcon,
-} from '../shell/icons';
+import { ChevronRightIcon } from '../shell/icons';
 import { useStrings, t } from '../strings';
 import { ActivityGlance } from './activity-glance';
 import { AssignmentActivityIcon } from './assignment-marks';
@@ -60,6 +51,7 @@ import {
 import { RenameBotSheet } from './bot-name-setting';
 import { BannerEditor, type BannerActions } from './banner-editor';
 import { ProfileHero } from './profile-hero';
+import { profileTabOptions } from './profile-tab-options';
 import {
   type Row,
   sessionTitle,
@@ -110,28 +102,6 @@ export function workingGap<T>(
       )}
     </View>
   ));
-}
-
-const TAB_GLYPHS: Record<ProfileTab, typeof WorkIcon> = {
-  work: WorkIcon,
-  memory: MemoryIcon,
-  files: FolderIcon,
-  routines: ClockIcon,
-  settings: SettingsIcon,
-  members: MembersIcon,
-};
-
-export function profileTabOptions(tabs: readonly ProfileTab[]): IconTabOption<ProfileTab>[] {
-  return tabs.map((tab) => {
-    const Glyph = TAB_GLYPHS[tab];
-    return {
-      value: tab,
-      label: t.profileTabs[tab],
-      symbol: profileTabSymbols[tab],
-      path: profileTabPaths[tab],
-      glyph: (color, size) => <Glyph color={color} size={size} />,
-    };
-  });
 }
 
 function RoundAction({
@@ -187,6 +157,7 @@ function BotIdentity({
       </Text>
       {bot.description === undefined || bot.description.trim() === '' ? null : (
         <Text
+          variant="support"
           pointerEvents="none"
           tone="muted"
           numberOfLines={accessibilityTextSize(theme.fontScale) ? undefined : 3}
@@ -504,7 +475,9 @@ export function WorkListRow({
   if (row.kind === 'note')
     return (
       <View style={shape}>
-        <Text tone="muted">{row.text}</Text>
+        <Text variant="support" tone="muted">
+          {row.text}
+        </Text>
       </View>
     );
   return null;
@@ -747,7 +720,7 @@ export function BotProfilePage({
   const working = workingRows([bot], false);
   const sessions = profile?.orchestrators;
   const sessionsError = sessions?.status === 'failed' ? sessions.error : sessions?.staleError;
-  const bodies: Record<Exclude<ProfileTab, 'files' | 'members'>, ProfileTabBody> = {
+  const bodies: Record<Exclude<ProfileTab, 'files' | 'members' | 'bots'>, ProfileTabBody> = {
     work: {
       rows: [
         ...(workActions === undefined ? [] : [node('work:actions', () => workActions)]),
@@ -923,7 +896,9 @@ export function BotProfilePage({
       options={profileTabOptions(tabs)}
       tab={tab}
       onTab={setTab}
-      body={(page) => (page === 'files' || page === 'members' ? filesBody : bodies[page])}
+      body={(page) =>
+        page === 'files' || page === 'members' || page === 'bots' ? filesBody : bodies[page]
+      }
       onClose={actions.onClose}
     />
   );
@@ -933,7 +908,7 @@ export function BotProfilePage({
         ? shell({
             rows: [
               node('files:none', () => (
-                <Text testID="profile-files-none" tone="muted">
+                <Text variant="support" testID="profile-files-none" tone="muted">
                   {t.channelFiles.empty}
                 </Text>
               )),

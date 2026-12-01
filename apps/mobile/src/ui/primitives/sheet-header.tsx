@@ -6,10 +6,11 @@ import { useDesignTheme } from '../design/theme';
 import { space } from '../design/tokens';
 import { DrawerHeader, type DrawerHeaderProps } from './drawer-header';
 import { SystemSheet } from './system-sheet';
+import { sheetFill } from '../surface/system-surface';
 
 export const SheetFramed = createContext(false);
 
-export function SheetHeader(props: DrawerHeaderProps) {
+export function SheetHeader({ fill, ...props }: DrawerHeaderProps & { fill?: string }) {
   const theme = useDesignTheme();
   const framed = useContext(SheetFramed);
   const system = useContext(SystemSheet);
@@ -21,7 +22,7 @@ export function SheetHeader(props: DrawerHeaderProps) {
         paddingHorizontal: space.x5,
         paddingTop: framed ? 0 : Platform.OS === 'ios' ? space.x4 : space.x3,
         paddingBottom: space.x3,
-        backgroundColor: system ? undefined : theme.overlay.fill,
+        backgroundColor: fill ?? (system ? undefined : theme.overlay.fill),
       }}
     >
       <DrawerHeader
@@ -34,10 +35,12 @@ export function SheetHeader(props: DrawerHeaderProps) {
 
 export function sheetStackHeader(close: () => void) {
   return function SheetStackHeader({ navigation, options, route }: NativeStackHeaderProps) {
+    const theme = useDesignTheme();
     const root = navigation.getState().routes[0]?.key === route.key;
     const trailing = options.headerRight?.({ canGoBack: !root });
     return (
       <SheetHeader
+        fill={sheetFill('sheet', theme)}
         title={typeof options.title === 'string' ? options.title : route.name}
         {...(trailing === undefined || trailing === null ? {} : { trailing })}
         {...(!root

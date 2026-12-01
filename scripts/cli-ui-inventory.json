@@ -2,11 +2,18 @@
   "version": 1,
   "groups": [
     {
+      "id": "host-compatibility",
+      "description": "Read the running DSH version independently of the Tobs core bridge.",
+      "scope": "Local Host",
+      "surfaces": ["route:packages/client/src/index.ts:HOST_COMPATIBILITY_PATH"],
+      "commands": ["doctor"]
+    },
+    {
       "id": "host-relationships",
       "description": "Reciprocal Host approval, independent client enrollment and relationship disconnection.",
       "scope": "Local Host",
       "surfaces": [
-        "route:packages/core/src/devices/mount.ts:RELATIONSHIPS_PATH",
+        "route:packages/core/src/features/environments/mount.ts:RELATIONSHIPS_PATH",
         "setting:packages/client/src/client/relationship-settings.tsx:{item.peer.name}",
         "setting:packages/client/src/client/relationship-settings.tsx:{t('relationships.prepareReturn')}"
       ],
@@ -24,24 +31,46 @@
     },
     {
       "id": "client-preferences-selected",
-      "description": "Selected-Client locale (Host-scoped in DSH) and Device Notification Preference through the Client's owners, with theme read-only (appearance-set writes it); never opens the permission prompt.",
+      "description": "Selected-Client locale (Host-scoped in DSH), Device Notification Preference and display preferences through the Client's owners, with theme read-only (appearance-set writes it); never opens the permission prompt.",
       "scope": "Client",
       "surfaces": [
         "setting:packages/client/src/client/bot-settings-sections.tsx:{t('settings.language')}",
+        "field:packages/host-client/src/shared/bot-mode-settings.ts:autoCollapseMessages",
+        "field:packages/host-client/src/shared/bot-mode-settings.ts:botIcon",
+        "field:packages/host-client/src/shared/bot-mode-settings.ts:motionPreference",
+        "field:packages/host-client/src/shared/bot-mode-settings.ts:sendKey",
+        "field:packages/host-client/src/shared/bot-mode-settings.ts:showDeliveryReceipts",
+        "field:packages/host-client/src/shared/bot-mode-settings.ts:showDmAvatar",
+        "field:packages/host-client/src/shared/bot-mode-settings.ts:showOwnAvatar",
+        "field:packages/host-client/src/shared/bot-mode-settings.ts:streamReplies",
+        "field:packages/host-client/src/shared/bot-mode-settings.ts:sessionDetailLevel",
+        "field:packages/host-client/src/shared/bot-mode-settings.ts:sessionCollapse",
+        "field:packages/host-client/src/shared/bot-mode-settings.ts:sessionFoldedReplies",
+        "field:packages/host-client/src/shared/bot-mode-settings.ts:settingsPins",
+        "setting:packages/client/src/client/bot-mode-setting-rows.tsx:{t('icon.row.title')}",
+        "setting:packages/client/src/client/bot-mode-setting-rows.tsx:{t('motion.row.title')}",
+        "setting:packages/client/src/client/bot-mode-setting-rows.tsx:{t('sendKey.row.title')}",
+        "setting:packages/client/src/client/bot-mode-setting-rows.tsx:{t('messageFold.row.title')}",
+        "setting:packages/client/src/client/bot-mode-setting-rows.tsx:{t('message.delivery.row.title')}",
+        "setting:packages/client/src/client/bot-mode-setting-rows.tsx:{t('message.avatar.dm.row.title')}",
+        "setting:packages/client/src/client/bot-mode-setting-rows.tsx:{t('message.avatar.own.row.title')}",
+        "setting:packages/client/src/client/bot-mode-setting-rows.tsx:{t('message.stream.row.title')}",
+        "setting:packages/client/src/client/bot-mode-setting-rows.tsx:{t('sessions.settings.level.title')}",
+        "setting:packages/client/src/client/bot-mode-setting-rows.tsx:{t('sessions.settings.collapse.title')}",
+        "setting:packages/client/src/client/bot-mode-setting-rows.tsx:{t('sessions.settings.replies.title')}",
         "setting:packages/client/src/client/notification-settings.tsx:{t('desktopNotify.row.title')}",
+        "storage:packages/client/src/client/device-preferences.ts:setItem(DEVICE_PREFERENCES_KEY)",
         "storage:packages/client/src/client/desktop-notifications.ts:setItem(DESKTOP_NOTIFICATIONS_KEY)"
       ],
       "commands": ["client-preferences-get", "client-preferences-set"]
     },
     {
       "id": "client-preferences",
-      "description": "Remaining Client-local preferences without a selected-Client command: composer footer, DM actions and trace display, file opening and activity indicator.",
+      "description": "Remaining Client-local preferences for the composer footer, Memory display format, file opening and the activity indicator.",
       "scope": "Client",
       "surfaces": [
         "storage:packages/client/src/client/composer-footer-preferences.ts:setItem(FOOTER_STORAGE_KEY)",
-        "storage:packages/client/src/client/dm-actions.ts:setItem(STORAGE_KEY)",
         "storage:packages/client/src/client/file-open-preferences.ts:setItem(storageKey)",
-        "setting:packages/client/src/client/channel-personal-settings.tsx:{t(`dmTrace.kind.${kind}`)}",
         "storage:packages/client/src/client/activity-indicator.ts:setItem(ACTIVITY_INDICATOR_KEY)",
         "setting:packages/client/src/client/channel-personal-settings.tsx:{t('dmTrace.memoryDisplay')}",
         "storage:packages/client/src/client/dm-actions.ts:setItem(MEMORY_DISPLAY_STORAGE_KEY)"
@@ -62,10 +91,9 @@
     },
     {
       "id": "client-layout",
-      "description": "Remaining layout without a selected-Client command: Bot mode layout reset, roster/folder/view preferences and migration backups.",
+      "description": "Remaining layout gaps for roster, folder and view preferences and migration backups.",
       "scope": "Client / Channel",
       "surfaces": [
-        "setting:packages/client/src/client/workspace.tsx:{t('dock.reset')}",
         "storage:packages/client/src/client/activity-feed.ts:setItem(preferenceKey)",
         "storage:packages/client/src/client/bot-session-folders.tsx:setItem(BOT_FOLDER_PREFERENCES_KEY)",
         "storage:packages/client/src/client/channel-activity-view.tsx:setItem('botharness/overview-statistics-collapsed.v1')",
@@ -122,14 +150,14 @@
       "description": "Device list, offers, offer status and revoke; the Connect tunnel action on the same route family has connect-status/enable/disable/sign-in/sign-out.",
       "scope": "Profile",
       "surfaces": [
-        "route:packages/core/src/devices/mount.ts:path in [ [DEVICES_PATH, ['GET']], [`${DEVICES_PATH}/requests`, ['GET']], [`${DEVICES_PATH}/offer`, ['POST']], [`${DEVICES_PATH}/offer-status`, ['POST']], [`${DEVICES_PATH}/approve-key`, ['POST']], [`${DEVICES_PATH}/revoke`, ['POST']], [`${DEVICES_PATH}/connect`, ['POST']], [`${DEVICES_PATH}/connect-health`, ['POST']], [`${DEVICES_PATH}/private`, ['POST']], [`${DEVICES_PATH}/private-tunnel`, ['POST']], [`${DEVICES_PATH}/account-hosts`, ['GET']], [`${DEVICES_PATH}/account-hosts/revoke`, ['POST']], [`${DEVICES_PATH}/lan`, ['POST']], [`${DEVICES_PATH}/lan-bots`, ['GET', 'POST']], ] as const",
+        "route:packages/core/src/features/environments/mount.ts:path in [ [DEVICES_PATH, ['GET']], [`${DEVICES_PATH}/requests`, ['GET']], [`${DEVICES_PATH}/offer`, ['POST']], [`${DEVICES_PATH}/offer-status`, ['POST']], [`${DEVICES_PATH}/approve-key`, ['POST']], [`${DEVICES_PATH}/revoke`, ['POST']], [`${DEVICES_PATH}/connect`, ['POST']], [`${DEVICES_PATH}/connect-health`, ['POST']], [`${DEVICES_PATH}/private`, ['POST']], [`${DEVICES_PATH}/private-tunnel`, ['POST']], [`${DEVICES_PATH}/private-peer`, ['GET', 'POST']], [`${DEVICES_PATH}/account-hosts`, ['GET']], [`${DEVICES_PATH}/account-hosts/revoke`, ['POST']], [`${DEVICES_PATH}/lan`, ['POST']], [`${DEVICES_PATH}/lan-bots`, ['GET', 'POST']], ] as const",
         "setting:packages/client/src/client/connection-methods.tsx:{method.title}",
         "setting:packages/client/src/client/private-tunnel-settings.tsx:{t(modeTitle(route.mode))}",
         "setting:packages/client/src/client/private-tunnel-settings.tsx:{t('privateTunnel.ingressLan')}",
         "setting:packages/client/src/client/private-tunnel-settings.tsx:{t('privateTunnel.addressSignIn')}",
         "setting:packages/client/src/client/paired-devices.tsx:{device.name}",
         "setting:packages/client/src/client/paired-devices.tsx:{item.name}",
-        "route:packages/core/src/devices/mount.ts:CONNECT_CHANNEL_PATH",
+        "route:packages/core/src/features/environments/mount.ts:CONNECT_CHANNEL_PATH",
         "setting:packages/client/src/client/paired-devices.tsx:{t('devices.pair.title')}",
         "setting:packages/client/src/client/paired-devices.tsx:{t('connections.title')}",
         "setting:packages/client/src/client/paired-devices.tsx:{t('connections.methods')}",
@@ -153,6 +181,7 @@
         "private-connect",
         "private-tunnel-enable",
         "private-tunnel-disable",
+        "private-peer",
         "private-ingress-enable",
         "private-ingress-disable",
         "private-route"
@@ -165,7 +194,8 @@
       "surfaces": [
         "setting:packages/client/src/client/connect-account-hosts.tsx:{ host.current ? `${host.name} · ${t('devices.connect.thisComputer')}` : host.name }",
         "setting:packages/client/src/client/connect-account-hosts.tsx:{t('devices.connect.thisComputer')}",
-        "setting:packages/client/src/client/connect-account-hosts.tsx:{t('devices.connect.computersStatus')}"
+        "setting:packages/client/src/client/connect-account-hosts.tsx:{t('devices.connect.computersStatus')}",
+        "setting:packages/client/src/client/connect-sign-in-block.tsx:onSignIn"
       ],
       "commands": [
         "connect-status",
@@ -179,7 +209,7 @@
       "id": "phone-route",
       "description": "Phone route status and the confirmed tailscale serve publish under the separate Tailscale connection entry.",
       "scope": "Profile",
-      "surfaces": ["route:packages/core/src/devices/mount.ts:DEVICES_SERVE_PATH"],
+      "surfaces": ["route:packages/core/src/features/environments/mount.ts:DEVICES_SERVE_PATH"],
       "commands": ["phone-route", "phone-route-publish"]
     },
     {
@@ -221,34 +251,32 @@
     },
     {
       "id": "companion-preferences",
-      "description": "Companion retention, speech sound and HTTP companion updates; no complete CLI mapping yet.",
+      "description": "Companion feed and local card or selection state still outside the selected-Client speech sound and retention commands.",
       "scope": "Client / Bot",
       "surfaces": [
         "route:packages/core/src/features/appearance/plugin.ts:COMPANION_PATH",
-        "setting:packages/client/src/client/window-companions-view.tsx:{t('companion.retention')}",
-        "setting:packages/client/src/client/window-companions-view.tsx:{t('companion.speechSound')}",
-        "storage:packages/client/src/client/window-companion.ts:setItem(this.key)",
         "storage:packages/client/src/client/window-companions.ts:setItem(key)",
-        "storage:packages/client/src/client/window-companions.ts:setItem(this.key)"
+        "storage:packages/client/src/client/window-companion.ts:setItem(this.key)"
       ],
       "issue": "#2095"
     },
     {
       "id": "group-avatar",
-      "description": "Group avatar editing needs a CLI path; channel-rename covers the name separately.",
+      "description": "Set or clear the group avatar through the Channel owner.",
       "scope": "Channel",
       "surfaces": [
         "setting:packages/client/src/client/group-management-settings.tsx:{t('group.avatar')}"
       ],
-      "issue": "#2090"
+      "commands": ["group-avatar-set"]
     },
     {
       "id": "tob-runtime-settings",
-      "description": "#2088 reuses native Settings for exactly four live fields: assignmentConcurrencyLimit, developerMode, showBotSessions and showApprovalReviewSessions. Scoped Tob writes add source/approval/revision guards; no new settings owner.",
+      "description": "#2088 reuses native Settings for exactly five live fields: assignmentConcurrencyLimit, developerMode, showBotSessions, showApprovalReviewSessions and nativeSessionAttention (#4937). Scoped Tob writes add source/approval/revision guards; no new settings owner.",
       "scope": "Host / protected Tob Human DM",
       "surfaces": [
         "field:packages/host-client/src/shared/bot-mode-settings.ts:assignmentConcurrencyLimit",
         "field:packages/host-client/src/shared/bot-mode-settings.ts:developerMode",
+        "field:packages/host-client/src/shared/bot-mode-settings.ts:nativeSessionAttention",
         "field:packages/host-client/src/shared/bot-mode-settings.ts:showApprovalReviewSessions",
         "field:packages/host-client/src/shared/bot-mode-settings.ts:showBotSessions",
         "setting:packages/client/src/client/assignment-concurrency-setting.tsx:{t('assignmentLimit.title')}",
@@ -256,42 +284,45 @@
         "setting:packages/client/src/client/bot-mode-setting-rows.tsx:{t('botSessions.row.title')}",
         "setting:packages/client/src/client/bot-mode-setting-rows.tsx:{t('developer.row.title')}"
       ],
-      "commands": ["settings", "settings-set"]
+      "commands": ["settings", "settings-set", "host-preferences", "host-preferences-set"]
+    },
+    {
+      "id": "bot-overrides",
+      "description": "Bot settings show the Host default with a link to the owning Host page; Host pages list the viewer's own Bots that set their own value. Read the list with bot-overrides and one Bot with its feature's read.",
+      "scope": "Host / Human",
+      "surfaces": [
+        "setting:packages/client/src/client/bot-default-row.tsx:{t('botDefault.title', { value })}",
+        "setting:packages/client/src/client/bot-overrides.tsx:{bot.displayName}",
+        "setting:packages/client/src/client/bot-overrides.tsx:{title}"
+      ],
+      "commands": [
+        "bot-overrides",
+        "approval-template",
+        "bot-prompt",
+        "voice-providers",
+        "bot-connectors",
+        "loadouts"
+      ]
+    },
+    {
+      "id": "host-preferences",
+      "description": "Bot collaboration preferences through the allow-listed Host pair; Owner fields stay in tob-runtime-settings.",
+      "scope": "Host",
+      "surfaces": [
+        "field:packages/host-client/src/shared/bot-mode-settings.ts:autoAcceptGroupInvites",
+        "field:packages/host-client/src/shared/bot-mode-settings.ts:botHopLimit",
+        "setting:packages/client/src/client/bot-hop-limit-setting.tsx:{t('botHopLimit.title')}",
+        "setting:packages/client/src/client/bot-mode-setting-rows.tsx:{t('groupAutoAccept.row.title')}"
+      ],
+      "commands": ["host-preferences", "host-preferences-set"]
     },
     {
       "id": "native-settings",
       "description": "Remaining native preferences reuse Human settings/settings-set; these fields are outside scoped Tob #2088 access (follow-ups #2094/#2095).",
       "scope": "Host",
       "surfaces": [
-        "field:packages/host-client/src/shared/bot-mode-settings.ts:autoAcceptGroupInvites",
-        "field:packages/host-client/src/shared/bot-mode-settings.ts:autoCollapseMessages",
-        "field:packages/host-client/src/shared/bot-mode-settings.ts:botIcon",
-        "field:packages/host-client/src/shared/bot-mode-settings.ts:motionPreference",
-        "field:packages/host-client/src/shared/bot-mode-settings.ts:sendKey",
         "field:packages/host-client/src/shared/bot-mode-settings.ts:sortMode",
         "field:packages/host-client/src/shared/bot-mode-settings.ts:sortModes",
-        "field:packages/host-client/src/shared/bot-mode-settings.ts:showDeliveryReceipts",
-        "field:packages/host-client/src/shared/bot-mode-settings.ts:showDmAvatar",
-        "field:packages/host-client/src/shared/bot-mode-settings.ts:showOwnAvatar",
-        "field:packages/host-client/src/shared/bot-mode-settings.ts:streamReplies",
-        "field:packages/host-client/src/shared/bot-mode-settings.ts:sessionDetailLevel",
-        "field:packages/host-client/src/shared/bot-mode-settings.ts:sessionCollapse",
-        "field:packages/host-client/src/shared/bot-mode-settings.ts:sessionFoldedReplies",
-        "field:packages/host-client/src/shared/bot-mode-settings.ts:botHopLimit",
-        "field:packages/host-client/src/shared/bot-mode-settings.ts:settingsPins",
-        "setting:packages/client/src/client/bot-hop-limit-setting.tsx:{t('botHopLimit.title')}",
-        "setting:packages/client/src/client/bot-mode-setting-rows.tsx:{t('groupAutoAccept.row.title')}",
-        "setting:packages/client/src/client/bot-mode-setting-rows.tsx:{t('icon.row.title')}",
-        "setting:packages/client/src/client/bot-mode-setting-rows.tsx:{t('motion.row.title')}",
-        "setting:packages/client/src/client/bot-mode-setting-rows.tsx:{t('sendKey.row.title')}",
-        "setting:packages/client/src/client/bot-mode-setting-rows.tsx:{t('messageFold.row.title')}",
-        "setting:packages/client/src/client/bot-mode-setting-rows.tsx:{t('message.delivery.row.title')}",
-        "setting:packages/client/src/client/bot-mode-setting-rows.tsx:{t('message.avatar.dm.row.title')}",
-        "setting:packages/client/src/client/bot-mode-setting-rows.tsx:{t('message.avatar.own.row.title')}",
-        "setting:packages/client/src/client/bot-mode-setting-rows.tsx:{t('message.stream.row.title')}",
-        "setting:packages/client/src/client/bot-mode-setting-rows.tsx:{t('sessions.settings.level.title')}",
-        "setting:packages/client/src/client/bot-mode-setting-rows.tsx:{t('sessions.settings.collapse.title')}",
-        "setting:packages/client/src/client/bot-mode-setting-rows.tsx:{t('sessions.settings.replies.title')}",
         "setting:packages/client/src/client/bot-mode-setting-rows.tsx:{t('sort.row.title')}"
       ],
       "commands": ["settings", "settings-set"]
@@ -409,7 +440,18 @@
         "setting:packages/client/src/client/voice-bot-settings.tsx:{t('voice.bot.provider')}",
         "setting:packages/client/src/client/voice-bot-settings.tsx:{t('voice.bot.asr')}",
         "setting:packages/client/src/client/voice-bot-settings.tsx:{t('voice.bot.voiceId')}",
-        "setting:packages/client/src/client/voice-bot-settings.tsx:{t('voice.bot.preview')}"
+        "setting:packages/client/src/client/voice-bot-settings.tsx:{t('voice.bot.preview')}",
+        "setting:packages/client/src/client/voice-settings.tsx:actions.voiceProviders",
+        "setting:packages/client/src/client/voice-settings.tsx:actions.addVoiceProvider",
+        "setting:packages/client/src/client/voice-settings.tsx:actions.validateVoiceTemplate",
+        "setting:packages/client/src/client/voice-settings.tsx:actions.voiceProviderTemplate",
+        "setting:packages/client/src/client/voice-settings.tsx:actions.setVoiceProviderTemplate",
+        "setting:packages/client/src/client/voice-settings.tsx:actions.testVoiceProvider",
+        "setting:packages/client/src/client/voice-settings.tsx:actions.removeVoiceProvider",
+        "setting:packages/client/src/client/voice-settings.tsx:actions.setVoiceDefault",
+        "setting:packages/client/src/client/voice-settings.tsx:actions.browseVoiceCatalog",
+        "setting:packages/client/src/client/voice-settings.tsx:actions.importSharedVoice",
+        "setting:packages/client/src/client/voice-settings.tsx:actions.setSpeechThreshold"
       ],
       "commands": [
         "voice-providers",
@@ -425,7 +467,10 @@
         "voice-vad-set",
         "voice-dictate",
         "voice-synthesize",
-        "voice-local-kit"
+        "voice-local-kit",
+        "voice-provider-template",
+        "voice-template-validate",
+        "voice-provider-template-set"
       ]
     },
     {
@@ -494,10 +539,19 @@
     },
     {
       "id": "account-uploaded-bots",
-      "description": "Settings entry listing the signed-in account's uploaded Marketplace Bots, with update and delete.",
+      "description": "Settings entry listing the signed-in account's uploaded Marketplace Bots and Skills, with update, replace and delete; Skills publish from the Bot profile Skills card and are reported from the Skill detail.",
       "scope": "Host",
       "surfaces": ["setting:packages/client/src/client/market-mine.tsx:{t('market.mine.title')}"],
-      "commands": ["marketplace-mine", "marketplace-upload", "marketplace-delete"]
+      "commands": [
+        "marketplace-mine",
+        "marketplace-upload",
+        "marketplace-delete",
+        "skills-mine",
+        "skills-publish",
+        "skills-replace",
+        "skills-delete",
+        "marketplace-skill-report"
+      ]
     },
     {
       "id": "channel-history",
@@ -540,7 +594,6 @@
       "surfaces": [
         "setting:packages/client/src/client/model-presets-settings.tsx:{name}",
         "setting:packages/client/src/client/onboarding-view.tsx:{t('onboarding.defaultTitle')}",
-        "setting:packages/client/src/client/remote-host-models.tsx:{t('remoteHosts.settings.models')}",
         "setting:packages/client/src/client/sub-choice-list.tsx:{name}"
       ],
       "commands": [
@@ -552,6 +605,7 @@
         "model-plan-sub-set",
         "model-plan-customize",
         "model-plan-inherit",
+        "model-plan-reset",
         "model-plan-assignments-set",
         "model-presets",
         "model-preset-create",
@@ -593,7 +647,13 @@
       "id": "storage-cleanup",
       "description": "Show storage used by chat media, messages and Memory, clear reviewed chat media by chat, age and type, and delete reviewed old messages by chat and age.",
       "scope": "Host",
-      "surfaces": [],
+      "surfaces": [
+        "setting:packages/client/src/client/storage-settings.tsx:storage.usage",
+        "setting:packages/client/src/client/storage-settings.tsx:storage.previewMedia",
+        "setting:packages/client/src/client/storage-settings.tsx:storage.confirmMedia",
+        "setting:packages/client/src/client/storage-settings.tsx:storage.previewMessages",
+        "setting:packages/client/src/client/storage-settings.tsx:storage.confirmMessages"
+      ],
       "commands": [
         "storage-usage",
         "storage-cleanup-preview",
@@ -603,11 +663,20 @@
       ]
     },
     {
+      "id": "host-private-folders",
+      "description": "Host Owner private folders and member Shell isolation status. The Team workbench Internal member settings page lists, adds and removes them.",
+      "scope": "Host Owner",
+      "surfaces": [
+        "setting:packages/client/src/client/team-workbench/private-folders-section.tsx:{folder.path}"
+      ],
+      "commands": ["private-folders", "private-folder-add", "private-folder-remove"]
+    },
+    {
       "id": "workspace-grants",
       "description": "Workspace access and grant controls.",
       "scope": "Host",
       "surfaces": [
-        "setting:packages/client/src/client/workspace-grants-entry.tsx:{t('grant.browseLocation')}",
+        "setting:packages/client/src/client/folder-browser.tsx:{t('grant.browseLocation')}",
         "setting:packages/client/src/client/workspace-grants-entry.tsx:{t('access.scopeTitle')}",
         "setting:packages/client/src/client/workspace-grants-entry.tsx:{t('access.title')}"
       ],
@@ -622,6 +691,19 @@
         "setting:packages/client/src/client/im-apps-section.tsx:{t('imApps.allApps')}"
       ],
       "commands": ["im-apps", "im-app-add", "im-app-remove", "im-bind", "im-unbind"]
+    },
+    {
+      "id": "im-connections",
+      "description": "Host-wide IM connection inventory in the Team workbench, with its link from Bot settings.",
+      "scope": "Host",
+      "surfaces": [
+        "setting:packages/client/src/client/im-apps-section.tsx:{t('team.imConnections.title')}",
+        "setting:packages/client/src/client/team-workbench/im-connections-section.tsx:{ <ReceptionStatus reception={connection.reception} recovery={connection.recovery} checking={checks === 'pending'} t={t} /> }",
+        "setting:packages/client/src/client/team-workbench/im-connections-section.tsx:{t('team.imConnections.accountState')}",
+        "setting:packages/client/src/client/team-workbench/im-connections-section.tsx:{t('team.imConnections.bot')}",
+        "setting:packages/client/src/client/team-workbench/im-connections-section.tsx:{t('team.imConnections.platform')}"
+      ],
+      "commands": ["im-connections", "im-bind"]
     },
     {
       "id": "diagnostics",
@@ -792,14 +874,15 @@
     },
     {
       "id": "ui-projection",
-      "description": "Authenticated live Channel projection and static avatar/banner rendering; content is managed through existing send/profile APIs.",
+      "description": "Authenticated live Channel projection and static avatar/banner/Workspace favicon rendering; content is managed through existing send/profile/workspace-look APIs.",
       "scope": "Client transport / transient state",
       "surfaces": [
         "route:packages/core/src/features/avatars/plugin.ts:BOT_AVATAR_PATH",
         "route:packages/core/src/features/avatars/plugin.ts:BOT_BANNER_PATH",
+        "route:packages/core/src/features/workspaces/plugin.ts:WORKSPACE_FAVICON_PATH",
         "route:packages/core/src/features/channels/plugin.ts:CHANNEL_STREAM_PATH"
       ],
-      "exemption": "Authenticated live Channel projection and static avatar/banner rendering; content is managed through existing send/profile APIs.",
+      "exemption": "Authenticated live Channel projection and static avatar/banner/Workspace favicon rendering; content is managed through existing send/profile/workspace-look APIs.",
       "configurable": false
     },
     {
@@ -816,8 +899,8 @@
         "route:packages/computer/src/index.ts:'/api/computer/webrtc/signaling'",
         "route:packages/computer/src/index.ts:VIEWER_PREFIX",
         "route:packages/computer/src/index.ts:socketPath in viewerUpgradePaths(VIEWER_PREFIX)",
-        "route:packages/core/src/devices/mount-gateway.ts:DEVICE_GATEWAY_PREFIX",
-        "route:packages/core/src/devices/mount-gateway.ts:path in [DEVICE_MUX_PATH, ...DEVICE_SIGNALING_PATHS]"
+        "route:packages/core/src/features/environments/mount-gateway.ts:DEVICE_GATEWAY_PREFIX",
+        "route:packages/core/src/features/environments/mount-gateway.ts:path in [DEVICE_MUX_PATH, ...DEVICE_SIGNALING_PATHS]"
       ],
       "exemption": "Native viewer media/signaling/proxy transport; no user-configurable setting on these routes. Control and diagnostic APIs are covered separately.",
       "configurable": false
@@ -1079,11 +1162,11 @@
     },
     {
       "id": "intro-import-plan",
-      "description": "Each planned Bot in the intro import step is one create --from-sessions call with its name and Session ids; the CLI repeats it per Bot.",
+      "description": "Each planned Bot in the shared Session plan (intro import step and Create from Sessions) is one create --from-sessions call with its name, description and Session ids; the CLI repeats it per Bot.",
       "scope": "Host",
       "commands": ["create"],
       "surfaces": [
-        "setting:packages/client/src/client/bot-intro-import-plan.tsx:{ <Input aria-label={t('intro.import.plan.name')} placeholder={t('intro.import.plan.namePlaceholder')} value={draft.name} disabled={locked} className={stylex.props(styles.name).className} onChange={(event) => update(draft.id, { name: event.currentTarget.value })} /> }"
+        "setting:packages/client/src/client/session-bot-plan.tsx:{ <Input aria-label={t('intro.import.plan.name')} placeholder={t('intro.import.plan.namePlaceholder')} value={draft.name} disabled={locked} className={stylex.props(styles.name).className} onChange={(event) => plan.update(draft.id, { name: event.currentTarget.value })} /> }"
       ]
     },
     {
@@ -1113,7 +1196,7 @@
       "id": "browser-computer-native-settings",
       "scope": "Host Settings",
       "description": "Browser target/drivers and Computer target, idle stop, export directory and auto-allow are native namespace settings. Generic Human CLI coverage is not Tob authorization.",
-      "commands": ["settings", "settings-set"],
+      "commands": ["settings", "settings-set", "computer-target"],
       "surfaces": [
         "field-control:packages/browser/src/client/settings.tsx:\"target\"",
         "field-control:packages/browser/src/client/settings.tsx:{target === 'container' ? 'containerDriver' : 'localDriver'}",
@@ -1241,7 +1324,9 @@
         "setting:packages/client/src/client/appearance-recovery-settings.tsx:{t('recovery.reset')}",
         "setting:packages/client/src/client/appearance-material-settings.tsx:{t('appearance.materialColor')}",
         "setting:packages/client/src/client/appearance-material-settings.tsx:{t('appearance.materialOpacity')}",
-        "setting:packages/client/src/client/appearance-panel-settings.tsx:{t( field === 'color' ? 'appearance.materialColor' : field === 'opacity' ? 'appearance.materialOpacity' : 'appearance.materialBlur', )}"
+        "setting:packages/client/src/client/appearance-panel-settings.tsx:{t( field === 'color' ? 'appearance.materialColor' : field === 'opacity' ? 'appearance.materialOpacity' : 'appearance.materialBlur', )}",
+        "setting:packages/client/src/client/appearance-settings.tsx:ColorSchemePicker",
+        "setting:packages/client/src/client/appearance-settings.tsx:StylePicker"
       ],
       "commands": [
         "appearance-clients",
@@ -1285,9 +1370,9 @@
       "description": "One selected Client observes routes and uses its exact Host owner for device revocation, individual route stop and account sign-out; Web-Locked execution guards and owner readback prevent unknown writes being replayed.",
       "scope": "Client",
       "surfaces": [
+        "setting:packages/client/src/client/settings-environment.tsx:{displayName}",
         "setting:packages/client/src/client/connection-hosts.tsx:{device.name}",
         "setting:packages/client/src/client/connection-hosts.tsx:{t('connections.hosts.preference')}",
-        "setting:packages/client/src/client/connection-hosts.tsx:{host.name}",
         "setting:packages/client/src/client/connection-hosts.tsx:{route.address}",
         "setting:packages/client/src/client/connection-hosts.tsx:{label}",
         "setting:packages/client/src/client/connection-hosts.tsx:{t('devices.connect.title')}",
@@ -1298,25 +1383,67 @@
       "commands": ["connection-hosts", "connection-host", "connect-account-hosts"]
     },
     {
-      "id": "team-members",
-      "description": "Host-owned Team mode, member credentials, public Channels and local member evaluation. Read Host Role model grants with roles list and models allowed. Write provider and exact model grants with roles create or roles update using --model-providers and --models.",
+      "id": "team-bot-access",
+      "description": "Team workbench Bot access by Host Role. List the Bots in the Bot section with bots access-directory and read the roles and invited members that can use one with bots access-roles <slug>. Read a role's Bots this role can use with roles bot-scope <roleId> and change it with roles bot-scope-set <roleId> --expected-revision <n> --set all or --expected-editable-bots-revision <token> --set selected:<slugs>. Read a role’s Channel links with roles channels <roleId> and a Bot’s internal members, recent DMs and Channels with bots channels <slug>. Open Bot rows flagged requiresAudit (the Bot detail's audit warning and its 查看 confirmation with an optional reason) with private open bot <slug> --reason <text>, and page older messages of the returned viewId with private page <viewId> --before <messageId>.",
       "scope": "Host / Human",
       "surfaces": [
-        "route:packages/core/src/team/mount.ts:'/api/botharness/team-as'",
-        "setting:packages/client/src/client/team-settings.tsx:{member.displayName}",
-        "setting:packages/client/src/client/team-settings.tsx:{t('team.access.address')}",
+        "setting:packages/client/src/client/team-workbench/bot-members-tab.tsx:{channel.name}",
+        "setting:packages/client/src/client/team-workbench/bot-members-tab.tsx:{member.displayName}",
+        "setting:packages/client/src/client/team-workbench/bot-members-tab.tsx:{name(interaction.humanId)}",
+        "setting:packages/client/src/client/team-workbench/bot-members-tab.tsx:{t('team.workbench.botMembers.noChannels')}",
+        "setting:packages/client/src/client/team-workbench/bot-members-tab.tsx:{t('team.workbench.botMembers.noDm')}",
+        "setting:packages/client/src/client/team-workbench/bot-members-tab.tsx:{t('team.workbench.botMembers.noRecent')}",
+        "setting:packages/client/src/client/team-workbench/bot-roles-tab.tsx:{member.displayName}",
+        "setting:packages/client/src/client/team-workbench/bot-roles-tab.tsx:{name(role.roleId, role.name)}",
+        "setting:packages/client/src/client/team-workbench/bot-roles-tab.tsx:{t('team.workbench.bots.noInvited')}",
+        "setting:packages/client/src/client/team-workbench/bot-roles-tab.tsx:{t('team.workbench.bots.noRoles')}",
+        "setting:packages/client/src/client/team-workbench/role-bot-scope.tsx:{ bot.availableToMembers ? ( bot.displayName ) : ( <> {bot.displayName}{' '} <Tag tone=\"warning\">{t('team.workbench.botScope.unavailable')}</Tag> </> ) }",
+        "setting:packages/client/src/client/team-workbench/role-bot-scope.tsx:{t('team.workbench.botScope.mode')}",
+        "setting:packages/client/src/client/team-workbench/role-bot-scope.tsx:{t('team.workbench.botScope.none')}",
+        "setting:packages/client/src/client/team-workbench/role-channels.tsx:{link.name}",
+        "setting:packages/client/src/client/team-workbench/role-channels.tsx:{t('team.workbench.loading')}",
+        "setting:packages/client/src/client/team-workbench/role-channels.tsx:{t(group.empty)}"
+      ],
+      "commands": ["access-directory", "access-roles", "bot-scope", "bot-scope-set", "channels"]
+    },
+    {
+      "id": "team-members",
+      "description": "Host-owned Team mode, member credentials, public Channels and local member evaluation. The Team workbench 内部成员 page turns internal member mode on and off with team-mode on|off, toggles HTTP sign-in with team-mode insecure-http on|off --confirm, and sets invite link expiry and the default role for new members with team-mode member-settings --invite-lifetime-minutes <minutes> --default-role <roleId>; team-mode status reads them back. Read the Team workbench role capabilities, holders and a member's effective permissions with roles list, members list and roles effective <username>; change a capability with roles update. Read Channel members with channels. List Team workbench Channels with channels workbench and open rows flagged requiresAudit (the Channel detail's audit warning and its 查看 confirmation) with private open channel <id> --reason <text>. The owner reads the read-only Private access notices Channel with channels and channel-timeline <channelId>. Read Channel permission tables with channels policy <id> and replace them with channels policy <id> --policy-stdin. Set Channel approval rules (the Team workbench 审批 tab and the see/decide rows of the permission table) with --see-approvals, --decide-approvals and --use-channel-approvals. Use channels bots <id> to read the Bot settings, or add <botSlug> and --audience, --block-human or --unblock-human to update them. Read Host Role model grants with roles list and models allowed. Write provider and exact model grants with roles create or roles update using --model-providers and --models.",
+      "scope": "Host / Human",
+      "surfaces": [
+        "route:packages/core/src/features/team/mount.ts:'/api/botharness/team-as'",
         "setting:packages/client/src/client/team-settings.tsx:{t('team.account.password')}",
-        "setting:packages/client/src/client/team-settings.tsx:{t('team.insecureHttp.title')}",
-        "setting:packages/client/src/client/team-settings.tsx:{t('team.members.title')}",
         "setting:packages/client/src/client/team-settings.tsx:{t('team.mode.title')}",
+        "setting:packages/client/src/client/team-workbench/internal-members-section.tsx:{t('team.mode.title')}",
+        "setting:packages/client/src/client/team-workbench/member-settings-page.tsx:{t('team.access.address')}",
+        "setting:packages/client/src/client/team-workbench/member-settings-page.tsx:{t('team.insecureHttp.title')}",
+        "setting:packages/client/src/client/team-workbench/member-settings-page.tsx:{t('team.memberSettings.defaultRole')}",
+        "setting:packages/client/src/client/team-workbench/member-settings-page.tsx:{t('team.memberSettings.lifetime')}",
+        "setting:packages/client/src/client/team-workbench/member-settings-page.tsx:{t('team.memberSettings.engines')}",
+        "setting:packages/client/src/client/team-workbench/member-settings-page.tsx:{t('team.memberSettings.turnOff')}",
+        "setting:packages/client/src/client/team-workbench/member-settings-page.tsx:{t('team.ownerPassword.title')}",
         "setting:packages/client/src/client/team-settings.tsx:{t('team.ownerPassword.title')}",
         "setting:packages/client/src/client/settings-environment.tsx:{t('team.ownerPassword.title')}",
         "setting:packages/client/src/client/team-settings.tsx:{view.viewer.displayName}",
+        "setting:packages/client/src/client/remote-team-summary.tsx:{t('team.mode.title')}",
+        "setting:packages/client/src/client/remote-team-summary.tsx:{t('team.ownerPassword.title')}",
+        "setting:packages/client/src/client/remote-team-summary.tsx:{view.viewer.displayName}",
         "setting:packages/client/src/client/channel-access-settings.tsx:{t('channelAccess.admins')}",
         "setting:packages/client/src/client/channel-access-settings.tsx:{t('channelAccess.visibility')}",
-        "setting:packages/client/src/client/channel-access-settings.tsx:{t(`channelAccess.policy.${key}`)}",
+        "setting:packages/client/src/client/channel-bot-settings.tsx:{t('channelBots.audience')}",
+        "setting:packages/client/src/client/channel-bot-settings.tsx:{t('channelBots.blocks')}",
+        "setting:packages/client/src/client/channel-bot-settings.tsx:{nameOf(humanId)}",
+        "setting:packages/client/src/client/channel-approval-settings.tsx:{t('channelApprovals.unhandled')}",
+        "setting:packages/client/src/client/channel-approval-settings.tsx:{title}",
+        "setting:packages/client/src/client/channel-approval-settings.tsx:{t('channelApprovals.enable')}",
+        "setting:packages/client/src/client/team-workbench/channel-members-tab.tsx:{botName(slug)}",
+        "setting:packages/client/src/client/team-workbench/channel-members-tab.tsx:{human.displayName}",
+        "setting:packages/client/src/client/team-workbench/effective-permissions.tsx:{permissionLabel(t, id)}",
+        "setting:packages/client/src/client/team-workbench/members-section.tsx:{t('team.workbench.internalRoles')}",
+        "setting:packages/client/src/client/team-workbench/roles-section.tsx:{ HIGH_RISK.has(id) ? ( <> {label} <Tag tone=\"warning\">{t('team.workbench.risk')}</Tag> </> ) : ( label ) }",
+        "setting:packages/client/src/client/team-workbench/roles-section.tsx:{member.displayName}",
+        "setting:packages/client/src/client/team-workbench/roles-section.tsx:{t('team.workbench.noHolders')}",
         "setting:packages/client/src/client/team-roles.tsx:{name}",
-        "setting:packages/client/src/client/team-roles.tsx:{roleLabel(t, role)}",
         "setting:packages/client/src/client/team-settings.tsx:{t('team.devices.mine')}",
         "setting:packages/client/src/client/team-spaces.tsx:{item.name}",
         "setting:packages/client/src/client/team-spaces.tsx:{t('team.spaces.shared')}",
@@ -1330,6 +1457,7 @@
       ],
       "commands": [
         "team-mode",
+        "member-engine-policy-set",
         "members",
         "channels",
         "roles",
@@ -1339,6 +1467,110 @@
         "dm",
         "private",
         "audit"
+      ]
+    },
+    {
+      "id": "team-external-contacts",
+      "description": "List external contacts for managed Bots, filter by Bot and status, and set or remove a Bot-wide person block.",
+      "scope": "Host",
+      "surfaces": [
+        "setting:packages/client/src/client/team-workbench/bot-contacts-tab.tsx:{contactName(contact)}",
+        "setting:packages/client/src/client/team-workbench/external-contacts-section.tsx:{botName(bot.slug)}",
+        "setting:packages/client/src/client/team-workbench/external-contacts-section.tsx:{botName(slug)}",
+        "setting:packages/client/src/client/team-workbench/external-contacts-section.tsx:{t('team.externalContacts.noAccess')}"
+      ],
+      "commands": ["external-contacts", "external-contact-block", "external-contact-unblock"]
+    },
+    {
+      "id": "team-pairing-requests",
+      "description": "List pending Chat pairing requests and their count by Bot. Approve with a Host external role, re-approve an existing pairing, or reject.",
+      "scope": "Host",
+      "surfaces": [
+        "setting:packages/client/src/client/team-workbench/pairing-request-dialogs.tsx:{appOnlyText(t, request)}",
+        "setting:packages/client/src/client/team-workbench/pairing-request-dialogs.tsx:{other.name}",
+        "setting:packages/client/src/client/team-workbench/pairing-request-dialogs.tsx:{t('team.requests.approvedNone')}",
+        "setting:packages/client/src/client/team-workbench/pairing-request-dialogs.tsx:{t('team.requests.reach.all')}",
+        "setting:packages/client/src/client/team-workbench/pairing-request-dialogs.tsx:{t('team.requests.reach.only', { bot })}",
+        "setting:packages/client/src/client/team-workbench/pairing-request-dialogs.tsx:{t('team.requests.reach.pick')}",
+        "setting:packages/client/src/client/team-workbench/pairing-request-dialogs.tsx:{t('team.requests.role')}",
+        "setting:packages/client/src/client/team-workbench/pairing-requests-section.tsx:{t('team.externalContacts.title')}",
+        "setting:packages/client/src/client/team-workbench/pairing-requests-section.tsx:{t('team.requests.app')}",
+        "setting:packages/client/src/client/team-workbench/pairing-requests-section.tsx:{t('team.requests.bot')}",
+        "setting:packages/client/src/client/team-workbench/pairing-requests-section.tsx:{t('team.requests.conversation')}",
+        "setting:packages/client/src/client/team-workbench/pairing-requests-section.tsx:{t('team.requests.expires')}",
+        "setting:packages/client/src/client/team-workbench/pairing-requests-section.tsx:{t('team.requests.reference')}",
+        "setting:packages/client/src/client/team-workbench/pairing-requests-section.tsx:{t('team.requests.requested')}"
+      ],
+      "commands": ["pairing-requests", "pairing-review"]
+    },
+    {
+      "id": "team-bot-contacts-panel",
+      "description": "Advanced-mode Bot contacts sub-panel for one Bot. List its external contacts by status with external-contacts --bot-slugs <bot-id> --contact-status <status>; block or unblock with external-contact-block or external-contact-unblock <bot-id> --contact <contact-id>; list and review its requests with pairing-requests --bot-slugs <bot-id> and pairing-review; change a paired person's external role with pairing-review <bot-id> <pairing-id> --decision reapprove --role <role-id> after pairing-list <bot-id>; set personal exceptions with sender-access <bot-id> and a person-permissions JSON on stdin; list the roles that cover the Bot with external-roles; read internal members with bot-access channels <bot-id>.",
+      "scope": "Host",
+      "surfaces": [
+        "setting:packages/client/src/client/team-workbench/bot-contact-role-dialog.tsx:{t('team.botContacts.app')}",
+        "setting:packages/client/src/client/team-workbench/bot-contact-role-dialog.tsx:{t('team.botContacts.role')}",
+        "setting:packages/client/src/client/team-workbench/bot-contact-role-dialog.tsx:{t(EXCEPTION_LABEL[capability])}",
+        "setting:packages/client/src/client/team-workbench/bot-contacts-panel.tsx:{requesterName(request)}",
+        "setting:packages/client/src/client/team-workbench/bot-contacts-panel.tsx:{roleText(bot.roleIds)}",
+        "setting:packages/client/src/client/team-workbench/bot-contacts-panel.tsx:{t('team.botContacts.requests.none')}",
+        "setting:packages/client/src/client/team-workbench/bot-contacts-panel.tsx:{t('team.error.load')}",
+        "setting:packages/client/src/client/team-workbench/bot-contacts-panel.tsx:{t('team.workbench.loading')}"
+      ],
+      "commands": [
+        "external-contacts",
+        "external-contact-block",
+        "external-contact-unblock",
+        "pairing-requests",
+        "pairing-review",
+        "pairing-list",
+        "sender-access",
+        "external-roles",
+        "bot-access"
+      ]
+    },
+    {
+      "id": "team-external-roles",
+      "description": "Host-level external roles in the Team workbench. List roles, their Bot scope, pairing capabilities and behavior rules with external-roles; create one with external-role-create --input-stdin and change its name, Bot scope, capabilities or behavior rules with external-role-update --input-stdin. Read a contact's live status and effective capabilities on a Bot with external-contact-access <bot-id> --binding <binding-id> --actor <actor-id>; list a Bot's pairings and their role with pairing-list <bot-id>.",
+      "scope": "Host",
+      "surfaces": [
+        "setting:packages/client/src/client/team-workbench/external-role-contacts.tsx:{contact.name}",
+        "setting:packages/client/src/client/team-workbench/external-role-contacts.tsx:{t('team.error.load')}",
+        "setting:packages/client/src/client/team-workbench/external-role-contacts.tsx:{t('team.externalRoles.noContacts')}",
+        "setting:packages/client/src/client/team-workbench/external-role-contacts.tsx:{t('team.workbench.loading')}",
+        "setting:packages/client/src/client/team-workbench/external-role-tabs.tsx:{bot.name}",
+        "setting:packages/client/src/client/team-workbench/external-role-tabs.tsx:{botName(slug)}",
+        "setting:packages/client/src/client/team-workbench/external-role-tabs.tsx:{label}",
+        "setting:packages/client/src/client/team-workbench/external-role-tabs.tsx:{t('team.externalRoles.scope.title')}"
+      ],
+      "commands": [
+        "external-roles",
+        "external-role-create",
+        "external-role-update",
+        "external-contact-access"
+      ]
+    },
+    {
+      "id": "team-overview",
+      "description": "Team workbench 概览 (Host Owner). The setup banner is closed with acknowledge team-setup-checklist and read with acknowledgements. Its steps tick from live state: connect IM with im-connections; whether pairing is required and the default approval role from senderPolicy in messaging-grants <bot-id>; contact roles with external-contacts; internal member mode with team-mode status. The summary reads pending requests with pairing-requests, blocked contacts with external-contacts --contact-status blocked and recent changes with audit list.",
+      "scope": "Host",
+      "surfaces": [
+        "setting:packages/client/src/client/team-workbench/overview-section.tsx:{auditLabel(t, row)}",
+        "setting:packages/client/src/client/team-workbench/overview-section.tsx:{t('team.overview.recentEmpty')}",
+        "setting:packages/client/src/client/team-workbench/overview-section.tsx:{t('team.overview.setup')}",
+        "setting:packages/client/src/client/team-workbench/overview-section.tsx:{t('team.workbench.loading')}",
+        "setting:packages/client/src/client/team-workbench/overview-section.tsx:{t(figure.title)}",
+        "setting:packages/client/src/client/team-workbench/overview-section.tsx:{t(step.title)}"
+      ],
+      "commands": [
+        "im-connections",
+        "messaging-grants",
+        "external-contacts",
+        "pairing-requests",
+        "team-mode",
+        "audit",
+        "acknowledgements",
+        "acknowledge"
       ]
     },
     {
@@ -1361,6 +1593,15 @@
         "setting:packages/client/src/client/bot-access-entry.tsx:{t('botAccess.allowProactive')}"
       ],
       "commands": ["bot-access"]
+    },
+    {
+      "id": "app-management-grants",
+      "description": "The Human Host Owner turns a Bot's App management grants (manage the App, manage other Bots) on or off.",
+      "scope": "Host",
+      "surfaces": [
+        "setting:packages/client/src/client/bot-management-entry.tsx:{t(`botManagement.${capability}`)}"
+      ],
+      "commands": ["bot-grant", "bot-grants"]
     },
     {
       "id": "avatar-crop-preview",
@@ -1392,6 +1633,173 @@
       "scope": "Local Host",
       "surfaces": ["setting:packages/client/src/client/group-member-picker.tsx:{row.displayName}"],
       "commands": ["group-member-picker", "group-create", "group-members-add"]
+    },
+    {
+      "id": "marketplace-yours",
+      "description": "Marketplace Yours: the Marketplace Skills added to editable Bots or globally, their update badge and reviewed diff-then-update, and the app connections that need reconnecting.",
+      "scope": "Local Host",
+      "surfaces": ["setting:packages/client/src/client/market-yours.tsx:{account.name}"],
+      "commands": [
+        "skills-added",
+        "skills-diff",
+        "skills-update",
+        "connectors",
+        "connector-reconnect"
+      ]
+    },
+    {
+      "id": "app-connectors",
+      "description": "App connections through the Owner's Composio key, remote MCP sign-in or the Owner's own Google OAuth client, with per-Bot read or write access.",
+      "scope": "Local Host",
+      "surfaces": [
+        "setting:packages/client/src/client/app-connections-catalog.tsx:{picked.name}",
+        "setting:packages/client/src/client/connectors-settings.tsx:{grant.botName ?? grant.botSlug}",
+        "setting:packages/client/src/client/connectors-settings.tsx:{t('connectors.key.title')}",
+        "route:packages/core/src/features/connectors/plugin.ts:CONNECTOR_CALLBACK_PATH",
+        "route:packages/core/src/features/connectors/plugin.ts:CONNECTOR_DEVICE_CALLBACK_PATH",
+        "setting:packages/client/src/client/app-connections-catalog.tsx:{t('connectors.composio.savedTitle')}",
+        "setting:packages/client/src/client/connectors-settings.tsx:{t('connectors.google.client')}",
+        "setting:packages/client/src/client/features/connectors/google-connect.tsx:{t('connectors.google.client')}",
+        "setting:packages/client/src/client/features/connectors/google-connect.tsx:{t('connectors.google.name')}"
+      ],
+      "commands": [
+        "connector",
+        "connectors",
+        "connector-key-set",
+        "connector-key-clear",
+        "connector-connect",
+        "connector-reconnect",
+        "connector-refresh",
+        "connector-search",
+        "connector-mcp-search",
+        "connector-mcp-add",
+        "connector-mcp-finish",
+        "connector-remove",
+        "connector-grant",
+        "bot-connectors"
+      ]
+    },
+    {
+      "id": "release-controls",
+      "description": "Check release availability, install, restart and read release notes.",
+      "scope": "Host",
+      "surfaces": [
+        "setting:packages/client/src/client/release-notes.ts:this.call(releaseUpdate)",
+        "setting:packages/client/src/client/release-notes.ts:this.call(releaseInstall)",
+        "setting:packages/client/src/client/release-notes.ts:this.call(releaseRestart)",
+        "setting:packages/client/src/client/release-notes.ts:this.call(releaseInfo)"
+      ],
+      "commands": ["release-check", "release-install", "release-restart", "release-info"]
+    },
+    {
+      "id": "overview-usage",
+      "description": "Read Host Usage overview.",
+      "scope": "Host",
+      "surfaces": [
+        "setting:packages/client/src/client/overview-usage-view.tsx:actions.overviewUsage"
+      ],
+      "commands": ["overview-usage"]
+    },
+    {
+      "id": "overview-memory",
+      "description": "Read Host Memory overview.",
+      "scope": "Host",
+      "surfaces": [
+        "setting:packages/client/src/client/overview-memory-view.tsx:actions.overviewMemory"
+      ],
+      "commands": ["overview-memory"]
+    },
+    {
+      "id": "sender-block-settings",
+      "description": "Block or unblock an external sender.",
+      "scope": "Host / Bot",
+      "surfaces": ["setting:packages/client/src/client/sender-block-settings.tsx:change"],
+      "commands": ["sender-access"]
+    },
+    {
+      "id": "behavior-permission-settings",
+      "description": "Edit IM behavior permissions.",
+      "scope": "Host / Bot",
+      "surfaces": ["setting:packages/client/src/client/behavior-permission-settings.tsx:change"],
+      "commands": ["sender-access"]
+    },
+    {
+      "id": "permission-group-settings",
+      "description": "Edit IM permission groups.",
+      "scope": "Host / Bot",
+      "surfaces": ["setting:packages/client/src/client/permission-group-settings.tsx:change"],
+      "commands": ["sender-access"]
+    },
+    {
+      "id": "thread-reception-settings",
+      "description": "Set how a Bot receives messages in an external thread.",
+      "scope": "Host / Bot",
+      "surfaces": ["setting:packages/client/src/client/thread-reception-settings.tsx:save"],
+      "commands": ["messaging-thread-policy"]
+    },
+    {
+      "id": "failure-alert-settings",
+      "description": "Configure, test and retry IM failure alerts.",
+      "scope": "Host / Bot",
+      "surfaces": [
+        "setting:packages/client/src/client/failure-alert-settings.tsx:save",
+        "setting:packages/client/src/client/failure-alert-settings.tsx:test",
+        "setting:packages/client/src/client/failure-alert-settings.tsx:retry"
+      ],
+      "commands": [
+        "failure-alerts",
+        "failure-alerts-set",
+        "failure-alerts-test",
+        "failure-alerts-retry"
+      ]
+    },
+    {
+      "id": "lan-bot-settings",
+      "description": "Admit or revoke LAN Bot peer Hosts.",
+      "scope": "Host",
+      "surfaces": [
+        "setting:packages/client/src/client/lan-bot-settings.tsx:fetch(./api/botharness/devices/lan-bots)"
+      ],
+      "commands": ["bot-lan"]
+    },
+    {
+      "id": "wake-policy-entry",
+      "description": "Review and change a Bot’s policy for a source.",
+      "scope": "Host / Bot",
+      "surfaces": [
+        "setting:packages/client/src/client/wake-policy-entry.tsx:actions.botSourcePolicies",
+        "setting:packages/client/src/client/wake-policy-entry.tsx:actions.resetBotSourcePolicy",
+        "setting:packages/client/src/client/wake-policy-entry.tsx:actions.setBotSourcePolicy"
+      ],
+      "commands": ["bot-source-policies", "bot-source-policy-set", "bot-source-policy-reset"]
+    },
+    {
+      "id": "client-layout-reset",
+      "description": "Reset the selected Client’s layout in its current mode.",
+      "scope": "Client / Channel",
+      "surfaces": ["setting:packages/client/src/client/workspace.tsx:{t('dock.reset')}"],
+      "commands": ["client-layout-get", "client-layout-reset"]
+    },
+    {
+      "id": "client-companions-selected",
+      "description": "Change speech sound and retention per Companion on the selected Client.",
+      "scope": "Client",
+      "surfaces": [
+        "setting:packages/client/src/client/window-companions-view.tsx:{t('companion.retention')}",
+        "setting:packages/client/src/client/window-companions-view.tsx:{t('companion.speechSound')}",
+        "storage:packages/client/src/client/window-companions.ts:setItem(this.key)"
+      ],
+      "commands": ["client-companions-get", "client-companions-set"]
+    },
+    {
+      "id": "client-dm-actions-selected",
+      "description": "Show or hide posts and Memory actions from elsewhere for one Bot on the selected Client.",
+      "scope": "Client / Bot",
+      "surfaces": [
+        "storage:packages/client/src/client/dm-actions.ts:setItem(STORAGE_KEY)",
+        "setting:packages/client/src/client/channel-personal-settings.tsx:{t(`dmTrace.kind.${kind}`)}"
+      ],
+      "commands": ["client-dm-actions-get", "client-dm-actions-set"]
     }
   ]
 }

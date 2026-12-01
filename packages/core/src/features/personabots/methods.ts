@@ -1,9 +1,10 @@
 import {
   createOnboardingBridgeMethods,
   type OnboardingBridgeMethods,
+  type OnboardingModelRouting,
 } from './onboarding-methods.js';
 import { createRosterBridgeMethods, type RosterBridgeMethods } from './roster-methods.js';
-import { createModelRoutingHelpers } from '../models/routing.js';
+import type { PersonaBotsBridgeDeps } from './bridge-deps.js';
 import {
   asObject,
   parseOptional,
@@ -15,11 +16,12 @@ import {
   unavailable,
   unknownBot,
   type BridgeResult,
-} from '../../bridge/method-utils.js';
-import { modelFailure } from '../../models/provider-bridge.js';
+} from '../../kernel/method-utils.js';
+import { modelFailure } from '../../engines/model-failure.js';
 import type { OrchestratorRunner } from '@botharness/host-protocol/wire';
+import { HarnessError } from '@deepseek-ai/dsh-llm';
 
-import { botOwner } from '../../team/bot-access.js';
+import { botOwner } from '../../team-policy/bot-access.js';
 
 import { type HumanContext } from '../../humans/context.js';
 import { createBotImports, type BotImportsService } from '../../bots/imports.js';
@@ -37,7 +39,7 @@ import {
   MAX_DESCRIPTOR_BIO_LENGTH,
   MAX_DESCRIPTOR_TAG_LENGTH,
   MAX_DESCRIPTOR_TAGS,
-} from '../../marketplace/descriptor.js';
+} from '../../bots/descriptor.js';
 
 import { botAvatarUrl } from '../../bots/avatar-http.js';
 import { botBannerSummary } from '../../bots/banner-http.js';
@@ -57,7 +59,6 @@ import {
 } from '../../memory/soul.js';
 import type { BotStateSnapshot } from '../../state/bot-state.js';
 import type {
-  BridgeMethodsDeps,
   PersonaBotSummary,
   PersonaBotDetail,
   SharedBotSummary,
@@ -213,12 +214,12 @@ function createFailure(
 function summarize(
   record: PersonaBotRecord,
   snapshot: BotStateSnapshot,
-  protectedTob = false,
+  builtInTob = false,
 ): PersonaBotSummary {
   return {
     slug: record.slug,
     displayName: record.displayName,
-    ...(protectedTob
+    ...(builtInTob
       ? {
           tob: {
             defaultName: record.displayNameCustomized !== true && record.displayName === 'Tob',
@@ -267,10 +268,10 @@ function summarize(
 export function detail(
   record: PersonaBotRecord,
   snapshot: BotStateSnapshot,
-  protectedTob = false,
+  builtInTob = false,
 ): PersonaBotDetail {
   return {
-    ...summarize(record, snapshot, protectedTob),
+    ...summarize(record, snapshot, builtInTob),
     sessions: { ...snapshot.sessions },
     ...(record.model === undefined ? {} : { model: record.model }),
     ...(record.modelPlan === undefined ? {} : { modelPlan: record.modelPlan }),
@@ -315,7 +316,7 @@ export interface PersonaBotsBridgeMethods extends RosterBridgeMethods, Onboardin
 
 export function createPersonaBotsBridgeMethods(
   human: HumanContext,
-  deps: BridgeMethodsDeps,
+  deps: PersonaBotsBridgeDeps,
   isHostOwner: () => boolean,
   runnerOf: (slug: string) => { orchestratorRunner?: OrchestratorRunner },
   allowed: (record: PersonaBotRecord) => boolean,
@@ -323,7 +324,7 @@ export function createPersonaBotsBridgeMethods(
   detailOf: (record: PersonaBotRecord) => { bot: PersonaBotDetail },
   createBotId: () => string,
   sendReceipt: (listingId: string) => void,
-  modelRouting: ReturnType<typeof createModelRoutingHelpers>,
+  modelRouting: OnboardingModelRouting,
 ): PersonaBotsBridgeMethods {
   const setPaused = (
     payload: unknown,
@@ -331,11 +332,6 @@ export function createPersonaBotsBridgeMethods(
   ): BridgeResult<{ bot: PersonaBotDetail }> => {
     const slug = asSlug(payload);
     if (slug === undefined) return invalidInput('slug is required');
-    if (paused && deps.tob?.isTob(slug))
-      return {
-        ok: false,
-        error: { code: 'protected-bot', message: 'Tob cannot be archived' },
-      };
     const result = deps.registry.setPaused(slug, paused);
     if (!result.ok) return unknownBot(slug);
     if (paused) deps.channels.cancelInvitationsForBot(slug);
@@ -352,11 +348,6 @@ export function createPersonaBotsBridgeMethods(
       if (slug === undefined) return invalidInput('slug is required');
       if (deps.deletions === undefined) return unavailable();
       try {
-        if (deps.tob?.isTob(slug))
-          return {
-            ok: false,
-            error: { code: 'protected-bot', message: 'Tob cannot be deleted' },
-          };
         return { ok: true, value: { preview: deps.deletions.preview(slug) } };
       } catch (error) {
         return invalidInput(
@@ -375,29 +366,31 @@ export function createPersonaBotsBridgeMethods(
         return invalidInput('Explicit deletion scope is required');
       if (deps.deletions === undefined) return unavailable();
       try {
-        if (deps.tob?.isTob(slug))
-          return {
-            ok: false,
-            error: { code: 'protected-bot', message: 'Tob cannot be deleted' },
-          };
         const result = deps.deletions.confirm(slug, source['token'], source['eraseMemory']);
         deps.computerAccess?.changed(slug);
         deps.browserAccess?.changed(slug);
         return { ok: true, value: { deletion: await result } };
       } catch (error) {
+        if (error instanceof HarnessError && error.code === 'protected-bot')
+          return { ok: false, error: { code: error.code, message: error.message } };
         return invalidInput(error instanceof Error ? error.message : 'Deletion unavailable');
       }
     },
     async deletionRetry(payload) {
       const slug = asSlug(payload);
       if (slug === undefined) return invalidInput('slug is required');
+      const archiveDmToken = asObject(payload)['archiveDmToken'];
+      if (archiveDmToken !== undefined && typeof archiveDmToken !== 'string')
+        return invalidInput('DM archival requires a confirmation token');
       if (deps.deletions === undefined) return unavailable();
       try {
         return {
           ok: true,
-          value: { deletion: await deps.deletions.retry(slug) },
+          value: { deletion: await deps.deletions.retry(slug, archiveDmToken) },
         };
       } catch (error) {
+        if (error instanceof HarnessError)
+          return { ok: false, error: { code: error.code, message: error.message } };
         return invalidInput(error instanceof Error ? error.message : 'Deletion retry unavailable');
       }
     },

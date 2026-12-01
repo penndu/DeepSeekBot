@@ -7,9 +7,9 @@ import { humanContext, OWNER_HUMAN_CONTEXT as owner } from '../src/humans/contex
 import { TeamService } from '../src/team/service.js';
 import { attachOperationalModule } from '../src/database/owner.js';
 import { MEMBER_BOT_METHODS } from '../src/team/member-methods.js';
-import { privateBotRegistry } from '../src/team/bot-access.js';
+import { privateBotRegistry } from '../src/features/team/private-bot-registry.js';
 import { privateBotCreations } from '../src/bots/creation.js';
-import { createMemberTobOperations } from '../src/tob/member-operations.js';
+import { createMemberTobOperations } from '../src/features/tob/member-operations.js';
 import type { OrchestratorAgentRun } from '../src/runtime/bot-runtime.js';
 import { createTempRoot } from './helpers.js';
 import { createFakeRosterDomain, createTestRosterStore } from './roster-fixture.js';
@@ -521,14 +521,24 @@ describe('M2 private Bot boundaries', () => {
       value: { channel: { id: group.id, name: group.name, members: ['owner-bot', 'bob-bot'] } },
     });
     if (!visible.ok) throw new Error('member-group-read-refused');
-    expect(Object.keys(visible.value).sort()).toEqual([
+    const memberGroupFields = [
       'admins',
+      'approvalPolicy',
+      'canEditDetails',
+      'canManageApprovals',
+      'canPost',
       'channel',
       'policy',
       'policyRevision',
       'role',
       'visibility',
-    ]);
+    ];
+    expect(Object.keys(visible.value).sort()).toEqual(memberGroupFields);
+    expect(visible.value).toHaveProperty('approvalPolicy', {
+      mode: 'legacy',
+      see: 'eligible-deciders',
+      decide: 'bot-owner-or-opaque-tools',
+    });
     for (const key of ['invitations', 'joinRequests', 'wakePolicies', 'ownerBotSlug'])
       expect(visible.value.channel).not.toHaveProperty(key);
     for (const marker of ['alice-bot', 'carol-bot', invitation.id, request.id, 'digest'])
@@ -545,14 +555,7 @@ describe('M2 private Bot boundaries', () => {
     });
     const after = f.methods(bob).channelGet({ channelId: group.id });
     if (!after.ok) throw new Error('member-group-read-refused');
-    expect(Object.keys(after.value).sort()).toEqual([
-      'admins',
-      'channel',
-      'policy',
-      'policyRevision',
-      'role',
-      'visibility',
-    ]);
+    expect(Object.keys(after.value).sort()).toEqual(memberGroupFields);
     expect(after.value.channel.members).toEqual(['owner-bot', 'bob-bot']);
     expect(after.value).not.toHaveProperty('channelFingerprint');
     expect(
@@ -770,7 +773,7 @@ describe('M2 private Bot boundaries', () => {
     expect(invite('alice-bot')).toMatchObject({ ok: false, error: { code: 'bot-not-found' } });
     f.team.channelAccess.policySet(owner, group.id, {
       ...f.team.channelAccess.view(owner, group.id).policy,
-      addBots: 'everyone',
+      everyone: { ...f.team.channelAccess.view(owner, group.id).policy.everyone, addBots: 'allow' },
     });
     expect(invite('alice-bot')).toMatchObject({ ok: false, error: { code: 'bot-not-found' } });
     expect(invite('bob-bot')).toMatchObject({ ok: true });

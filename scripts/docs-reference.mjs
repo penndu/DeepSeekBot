@@ -239,15 +239,18 @@ function collectPublicEvents(root) {
         const method = node.expression.name.text;
         const receiver = node.expression.expression.getText(source);
         if (EVENT_METHODS.has(method) && /(?:^|\.)[A-Za-z]*ctx$/i.test(receiver)) {
-          const event = node.arguments[0];
-          if (!event || !ts.isStringLiteralLike(unwrap(event))) {
+          let event = node.arguments[0] && unwrap(node.arguments[0]);
+          if (method !== 'on' && event && !ts.isStringLiteralLike(event)) {
+            event = node.arguments[1] && unwrap(node.arguments[1]);
+          }
+          if (!event || !ts.isStringLiteralLike(event)) {
             throw new Error(
               `docs reference: ${sourcePath} uses ${receiver}.${method} with a non-literal event name`,
             );
           }
           const line = source.getLineAndCharacterOfPosition(node.getStart(source)).line + 1;
           events.push({
-            name: unwrap(event).text,
+            name: event.text,
             direction: method === 'on' ? 'consumes' : 'emits',
             operation: method,
             source: `${sourcePath}:${line}`,

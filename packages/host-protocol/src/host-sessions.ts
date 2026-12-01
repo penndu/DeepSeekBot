@@ -50,7 +50,14 @@ export type HostSessionSource =
 
 export type HostSessionSourceOption =
   | { kind: 'native' }
-  | { kind: 'bot'; botSlug: string; displayName: string };
+  | {
+      kind: 'bot';
+      botSlug: string;
+      displayName: string;
+      avatar?: string;
+      appearance?: unknown;
+      avatarSeed?: 2;
+    };
 
 export interface HostSessionListResult {
   sessions: HostSessionRow[];
@@ -58,6 +65,16 @@ export interface HostSessionListResult {
   includeArchived?: true;
   sources?: HostSessionSourceOption[];
   nextCursor?: string;
+}
+
+export type HostSessionStatus = 'running' | 'needs-you' | 'idle';
+export type HostSessionAttention = 'approval' | 'question' | 'failed';
+
+export function hostSessionStatus(state: {
+  running: boolean;
+  attention?: HostSessionAttention | undefined;
+}): HostSessionStatus {
+  return state.attention !== undefined ? 'needs-you' : state.running ? 'running' : 'idle';
 }
 
 export type HostSessionListCursor = { epoch: string; seq: number };
@@ -72,19 +89,50 @@ export type HostSessionListChanges =
       cursor: HostSessionListCursor;
     };
 
+export type WorkspaceLookIcon =
+  | { kind: 'symbol'; id: string }
+  | { kind: 'emoji'; emoji: string }
+  | { kind: 'monogram' };
+
+export interface WorkspaceLook {
+  color?: string;
+  icon?: WorkspaceLookIcon;
+}
+
+export interface HostSessionFolderLook extends WorkspaceLook {
+  favicon?: string;
+}
+
+export interface HostSessionProject {
+  key: string;
+  name: string;
+  root?: string;
+  worktree?: string;
+}
+
+export interface WorkspaceLookResult {
+  path: string;
+  look: WorkspaceLook | null;
+}
+
 export interface HostSessionRow {
   sessionId: string;
   source: HostSessionSource;
   title?: string;
   folderName?: string;
+  folderLook?: HostSessionFolderLook;
+  project?: HostSessionProject;
   cwd?: string;
   running: boolean;
   waiting?: true;
+  status?: HostSessionStatus;
+  attention?: HostSessionAttention;
   archived?: true;
   model?: { provider: string; model: string };
   sortedAt?: number;
   lastPromptAt: number | null;
   updatedAt: number;
+  createdAt?: number;
 }
 
 export type HostSessionApprovalDecision = 'allowed-once' | 'rejected';
@@ -96,6 +144,7 @@ export type HostSessionPendingInput =
       toolName: string;
       callId?: string;
       reason?: string;
+      preview?: string;
     }
   | {
       kind: 'question';

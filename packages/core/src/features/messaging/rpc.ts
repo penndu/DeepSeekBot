@@ -1,7 +1,12 @@
+import type {
+  ExternalContactBlockChange,
+  ExternalContactListQuery,
+} from '@botharness/host-protocol/external-contacts';
+import type { HostExternalRoleChange } from '@botharness/host-protocol/external-roles';
+import type { MessagingConnectionsView } from '@botharness/host-protocol/messaging-connections';
 import type { ExternalSource } from '../../messaging/inbound.js';
-import type { BridgeRpcReceiver } from '../../bridge/rpc-types.js';
-import { unwrapAsync } from '../../bridge/rpc-result.js';
-import type { PairingRequest, PairingReviewInput } from '../../messaging/pairing.js';
+import { unwrapAsync } from '../../kernel/rpc-result.js';
+import type { PairingReviewInput, PairingReviewResult } from '../../messaging/pairing.js';
 import type {
   SenderAccessInput,
   ThreadReceptionInput,
@@ -151,7 +156,7 @@ export function pairingReview(
   methods: MessagingBridgeMethods,
   slug: string,
   input: PairingReviewInput,
-): Promise<{ pairing: PairingRequest }> {
+): Promise<PairingReviewResult> {
   return unwrapAsync(methods.pairingReview({ slug, input }));
 }
 
@@ -343,7 +348,7 @@ export const messagingRpcMethods = {
   ): Promise<{ target: MemoryFileTarget }> {
     return channelMediaTarget(this.methods, channelId, sourceEventId, attachmentId);
   },
-} satisfies ThisType<BridgeRpcReceiver>;
+} satisfies ThisType<{ readonly methods: MessagingBridgeMethods }>;
 
 export const channelMessagingRpc = {
   messagingChannelTarget(
@@ -401,9 +406,29 @@ export const channelMessagingRpc = {
   messagingSource(slug: string, sourceEventId: string): Promise<{ source: ExternalSource }> {
     return messagingSource(this.methods, slug, sourceEventId);
   },
-} satisfies ThisType<BridgeRpcReceiver>;
+} satisfies ThisType<{ readonly methods: MessagingBridgeMethods }>;
 
 export const messagingPolicyRpc = {
+  externalRoles() {
+    return unwrapAsync(this.methods.externalRoles());
+  },
+
+  externalRoleChange(input: HostExternalRoleChange) {
+    return unwrapAsync(this.methods.externalRoleChange(input));
+  },
+
+  externalContacts(query: ExternalContactListQuery) {
+    return unwrapAsync(this.methods.externalContacts(query));
+  },
+
+  externalContactBlock(input: ExternalContactBlockChange) {
+    return unwrapAsync(this.methods.externalContactBlock(input));
+  },
+
+  externalContactAccess(slug: string, bindingId: string, actorId: string) {
+    return unwrapAsync(this.methods.externalContactAccess({ slug, bindingId, actorId }));
+  },
+
   failureAlertsSet(
     slug: string,
     enabled: boolean,
@@ -427,7 +452,10 @@ export const messagingPolicyRpc = {
     return failureAlertsRetry(this.methods, slug, id);
   },
 
-  pairingReview(slug: string, input: PairingReviewInput): Promise<{ pairing: PairingRequest }> {
+  pairingRequests(botSlugs?: string[]) {
+    return unwrapAsync(this.methods.pairingRequests(botSlugs === undefined ? {} : { botSlugs }));
+  },
+  pairingReview(slug: string, input: PairingReviewInput): Promise<PairingReviewResult> {
     return pairingReview(this.methods, slug, input);
   },
 
@@ -441,11 +469,15 @@ export const messagingPolicyRpc = {
   ): Promise<{ identity: MessagingIdentity }> {
     return messagingIdentity(this.methods, slug, input);
   },
-} satisfies ThisType<BridgeRpcReceiver>;
+} satisfies ThisType<{ readonly methods: MessagingBridgeMethods }>;
 
 export const messagingConnectionRpc = {
   messagingApps(): Promise<MessagingAppsView> {
     return messagingApps(this.methods);
+  },
+
+  messagingConnections(mode?: MessagingReadMode): Promise<MessagingConnectionsView> {
+    return unwrapAsync(this.methods.messagingConnections(mode === undefined ? {} : { mode }));
   },
 
   messagingSnapshot(slug: string, mode?: MessagingReadMode): Promise<MessagingSnapshot> {
@@ -550,4 +582,4 @@ export const messagingConnectionRpc = {
   ): Promise<{ intent: OutboxIntent }> {
     return messagingSend(this.methods, slug, grantId, requestId, text);
   },
-} satisfies ThisType<BridgeRpcReceiver>;
+} satisfies ThisType<{ readonly methods: MessagingBridgeMethods }>;

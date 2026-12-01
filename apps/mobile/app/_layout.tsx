@@ -23,8 +23,10 @@ import { ChannelCreationNotice } from '../src/ui/shell/channel-creation-notice';
 import { cloudChannelRouteId } from '../src/ui/shell/cloud-channel-navigation';
 import { KeyboardRoot } from '../src/ui/primitives/keyboard-frame';
 import { AppDialogHost } from '../src/ui/primitives/app-dialog-host';
+import { AppNoticeHost } from '../src/ui/primitives/app-notice-host';
 import { noteTouch } from '../src/ui/primitives/touch-anchor';
 import { sheetScreenOptions } from '../src/ui/primitives/sheet-screen';
+import { statusBarOptions } from '../src/ui/shell/status-bar-options';
 import { useSystemReducedMotion } from '../src/ui/primitives/use-system-reduced-motion';
 import { profileScreenOptions } from '../src/ui/chat/profile-presentation';
 import { CallSessionHost } from '../src/ui/chat/call-session-host';
@@ -95,10 +97,14 @@ function RootNavigator() {
     ['model-preset', undefined],
     ['routing-group', undefined],
     ['prompts', t.prompts.title],
+    ['im-apps', t.imApps.title],
+    ['im-app', t.imApps.title],
     ['notifications', t.notifications],
     ['storage', t.storage.title],
     ['app-icon', t.appIcon],
     ['activity-count', t.activityCountSettings.title],
+    ['tab-bar', t.tabBarSettings.title],
+    ['pinned-conversation', t.tabBarSettings.pickerTitle],
     ['chat-background', t.chatBackground.global],
   ];
   const profileListeners = swipeEntryListeners(
@@ -128,6 +134,7 @@ function RootNavigator() {
               <WindowSafeAreaProvider>
                 <Stack
                   screenOptions={{
+                    ...statusBarOptions(design.scheme),
                     orientation: 'portrait',
                     headerStyle: { backgroundColor: theme.background },
                     headerTintColor: theme.ink,
@@ -151,10 +158,6 @@ function RootNavigator() {
                     options={{ ...sheetScreenOptions(design), freezeOnBlur: true }}
                   />
                   <Stack.Screen name="create-channel" options={sheetScreenOptions(design)} />
-                  <Stack.Screen
-                    name="create-bot-avatar"
-                    options={Platform.OS === 'ios' ? { presentation: 'modal' } : {}}
-                  />
                   <Stack.Screen
                     name="bot/[slug]"
                     options={({ route }) => ({
@@ -219,6 +222,7 @@ function RootNavigator() {
                     }}
                   />
                   <Stack.Screen name="inbox/[id]" options={{ title: t.inbox }} />
+                  <Stack.Screen name="hidden-chats" options={{ title: t.hiddenChats.title }} />
                   <Stack.Screen
                     name="conversation-section"
                     options={{
@@ -305,6 +309,13 @@ function RootNavigator() {
                     }}
                   />
                   <Stack.Screen
+                    name="folder-look"
+                    options={{
+                      title: t.hostSessions.folderLook,
+                      ...sheetScreenOptions(design, true),
+                    }}
+                  />
+                  <Stack.Screen
                     name="sign-in"
                     options={{ ...sheetScreenOptions(design, true), title: t.emailSignIn.title }}
                   />
@@ -335,6 +346,7 @@ function RootNavigator() {
             <ChannelCreationNotice />
             <StatisticsNotice />
             <DeviceAlertBanner placement="overlay" />
+            <AppNoticeHost />
             <AppDialogHost />
           </View>
         </SafeAreaProvider>

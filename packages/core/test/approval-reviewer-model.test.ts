@@ -1,3 +1,4 @@
+import { installNativeTools } from '../src/runtime/native-agent-compat.js';
 import { OWNER_HUMAN_CONTEXT } from '../src/humans/context.js';
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -8,7 +9,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { Agent } from '@deepseek-ai/dsh-agent';
 import type { ToolExecution } from '@deepseek-ai/dsh-tools';
 
-import { runApprovalReviewerCommand } from '../src/bots/cli-approval-reviewer.js';
+import { runApprovalReviewerCommand } from '../src/cli/cli-approval-reviewer.js';
 import { createBridgeMethods, type BridgeMethodsDeps } from '../src/bridge/methods.js';
 import type { ChannelMessage, ChannelRecord } from '../src/channels/channel.js';
 import type { ChannelStore } from '../src/channels/store.js';
@@ -114,7 +115,11 @@ function gate(settings: ApprovalReviewerSettings) {
         botRoute: () => botRoute,
         validate,
         agents: () => agents,
-        session: () => ({ sessionId: `review-${++reviewSessions}`, cwd: '/reviews' }),
+        session: () => ({
+          sessionId: `review-${++reviewSessions}`,
+          cwd: '/reviews',
+          installTools: installNativeTools,
+        }),
       }),
       log,
     },

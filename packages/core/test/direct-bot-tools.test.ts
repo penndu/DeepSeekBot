@@ -9,19 +9,20 @@ import { Context } from '@deepseek-ai/cordis';
 import { ToolRuntime } from '@deepseek-ai/dsh-tools';
 import { executeNativeTool, installNativeTools } from '../src/runtime/native-agent-compat.js';
 import { createBotSubagentModelTools } from '../src/runtime/subagent-model-tools.js';
-import { PRIVATE_INPUT_TOOLS } from '../src/credentials/tool-contract.js';
+import { PRIVATE_INPUT_TOOLS } from '../src/kernel/private-input-tools.js';
 import { TAKEOVER_TOOLS } from '../src/takeover/contracts.js';
+import { CONNECTOR_TOOLS } from '../src/connectors/policy.js';
+import { createConnectorsContribution } from '../src/features/connectors/contribution.js';
 
 import { createChannelStore } from '../src/channels/store.js';
 import { attachOperationalModule, mountOperationalDatabase } from '../src/database/owner.js';
 import { BOT_HARNESS_SCHEMA_PLAN } from '../src/database/schema-plan.js';
 import { directToolTrace } from '../src/bots/tool-trace.js';
-import { createBotRuntime, DirectBotToolError } from '../src/runtime/bot-runtime.js';
+import { createBotRuntime } from '../src/core.js';
+import { DirectBotToolError } from '../src/runtime/bot-runtime.js';
 import { createSessionOwnership } from '../src/sessions/ownership.js';
-import {
-  createDshBotAgentAdapter,
-  TURN_ONLY_BOT_TOOLS,
-} from '../src/runtime/dsh-bot-agent-adapter.js';
+import { createDshBotAgentAdapter } from '../src/agent-adapter.js';
+import { TURN_ONLY_BOT_TOOLS } from '../src/runtime/dsh-bot-agent-adapter.js';
 import { FakeAgentHost } from './dsh-agent-host-fixture.js';
 import { createTempRoot, FIXED_NOW, trackTestOwner } from './helpers.js';
 import { createTestRegistry } from './registry-fixture.js';
@@ -229,13 +230,19 @@ describe('direct Bot tool runner', () => {
             !exempt.includes(name) &&
             name !== 'cloud_work' &&
             name !== 'deepseekbot_cli' &&
+            name !== 'bot_create' &&
             !TURN_ONLY_BOT_TOOLS.has(name) &&
             !PRIVATE_INPUT_TOOLS.has(name) &&
-            !TAKEOVER_TOOLS.has(name),
+            !TAKEOVER_TOOLS.has(name) &&
+            (!CONNECTOR_TOOLS.has(name) || name === 'connector_catalog' || name === 'im_connect'),
         )
         .sort(),
     );
-    expect(listed.every((name) => botTools.includes(name))).toBe(true);
+    const contributed = createConnectorsContribution().directTools.map((tool) => tool.name);
+    expect(listed.filter((name) => contributed.includes(name))).toEqual(contributed);
+    expect(listed.every((name) => botTools.includes(name) || contributed.includes(name))).toBe(
+      true,
+    );
     expect(listed).not.toContain('deepseekbot_cli');
     await expect(
       runtime.runDirectBotTool!(
@@ -247,7 +254,7 @@ describe('direct Bot tool runner', () => {
     ).rejects.toMatchObject({ code: 'tool-not-direct' });
     expect(botTools).toContain('cloud_work');
     expect(exempt).not.toContain('cloud_work');
-    expect(readFileSync(join(repo, 'packages/core/src/bots/cli-live.ts'), 'utf8')).toContain(
+    expect(readFileSync(join(repo, 'packages/core/src/cli/cli-live.ts'), 'utf8')).toContain(
       "command: 'cloud-work'",
     );
   });

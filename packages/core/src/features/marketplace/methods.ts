@@ -7,7 +7,7 @@ import {
   unavailable,
   unknownBot,
   type BridgeResult,
-} from '../../bridge/method-utils.js';
+} from '../../kernel/method-utils.js';
 import {
   isMarketplaceAvatarRanking,
   parseMarketplaceAvatarEdit,
@@ -19,9 +19,9 @@ import {
   MAX_MARKETPLACE_AVATAR_QUERY,
   MAX_MARKETPLACE_AVATAR_TAG_FILTER,
 } from '@botharness/host-protocol/marketplace-avatar';
-import { TeamError } from '../../team/error.js';
+import { TeamError } from '../../team-policy/error.js';
 import { join } from 'node:path';
-import { createBotImports } from '../../bots/imports.js';
+import { createBotImports, type BotImportsService } from '../../bots/imports.js';
 import type {
   BotZipImportService,
   BotZipImportInput,
@@ -34,7 +34,11 @@ import {
   type BotZipUploadStatus,
 } from '../../bots/zip-upload.js';
 import { ZipArchiveError } from '../../bots/zip-archive.js';
-import { BotCreationError, type BotCreationReceipt } from '../../bots/creation.js';
+import {
+  BotCreationError,
+  type BotCreationReceipt,
+  type BotCreationService,
+} from '../../bots/creation.js';
 import type {
   MarketplaceAuthoredBot,
   MarketplaceAuthorAccount,
@@ -75,9 +79,24 @@ import type { UploadFileKind } from '../../../../market/src/upload-files.js';
 import { MARKETPLACE_LANGUAGES, type MarketplaceLanguage } from '../../marketplace/language.js';
 import type { PersonaBotRecord } from '../../bots/persona-bot.js';
 import { isPersonaBotAvatar } from '../../bots/persona-bot.js';
-import type { BridgeMethodsDeps, PersonaBotDetail } from '../../bridge/methods.js';
+import type { PersonaBotDetail } from '../../bridge/methods.js';
+import type { PersonaBotRegistry } from '../../bots/registry.js';
+import type { TeamService } from '../../team/service.js';
+import type { TobService } from '../../tob/service.js';
+import type { SkillCatalog } from '../../skills/catalog.js';
+import type { TelemetryCapture } from '../../telemetry/service.js';
+import type { InstallReceipts } from '../../marketplace/install-receipts.js';
 import type { HumanContext } from '../../humans/context.js';
 import { createMarketplaceAvatarApply } from './avatar-apply.js';
+import {
+  createMarketplaceSkillMethods,
+  type MarketplaceSkillBridgeDeps,
+  type MarketplaceSkillBridgeMethods,
+} from './skill-add.js';
+import {
+  createMarketplaceSkillUploadMethods,
+  type MarketplaceSkillUploadMethods,
+} from './skill-upload.js';
 
 function avatarManagementRefused(): BridgeResult<never> {
   return {
@@ -89,7 +108,10 @@ function avatarManagementRefused(): BridgeResult<never> {
   };
 }
 
-export interface MarketplaceBridgeMethods {
+type MarketplaceSkillsMethods = MarketplaceSkillBridgeMethods & MarketplaceSkillUploadMethods;
+
+export type MarketplaceBridgeMethods = MarketplaceSkillsMethods & {
+  marketplaceSkillReport(payload: unknown): Promise<BridgeResult<{ received: true }>>;
   zipUploadBegin(payload: unknown): BridgeResult<BotZipUploadStatus>;
   zipUploadChunk(payload: unknown): BridgeResult<BotZipUploadStatus>;
   zipUploadPreview(payload: unknown): BridgeResult<BotZipPreview>;
@@ -153,13 +175,22 @@ export interface MarketplaceBridgeMethods {
       listing: MarketplaceEntry;
     }>
   >;
-}
+};
 
-export interface MarketplaceBridgeDeps {
+export interface MarketplaceBridgeDeps extends MarketplaceSkillBridgeDeps {
+  registry: PersonaBotRegistry;
+  creations?: BotCreationService;
+  imports?: BotImportsService;
+  warn?: (message: string) => void;
+  telemetry?: { capture?: TelemetryCapture };
+  tob?: TobService;
+  team?: TeamService;
+  skills?: SkillCatalog;
   zipImports?: BotZipImportService;
   marketplace?: MarketplaceClient;
   marketplaceUploads?: MarketplaceUploads;
   marketplaceInstallReviews?: MarketplaceInstallReviews;
+  marketplaceReceipts?: InstallReceipts;
   shareDrafts?: ShareDrafts;
 }
 function marketplaceLang(value: unknown): MarketplaceLanguage | undefined | false {
@@ -227,25 +258,23 @@ function zipFailure(error: unknown): BridgeResult<never> {
   };
 }
 
-export function createMarketplaceBridgeMethods(
-  human: HumanContext,
-  deps: MarketplaceBridgeDeps &
-    Pick<
-      BridgeMethodsDeps,
-      | 'registry'
-      | 'creations'
-      | 'imports'
-      | 'warn'
-      | 'telemetry'
-      | 'tob'
-      | 'team'
-      | 'marketplaceReceipts'
-    >,
-  globalRegistry: BridgeMethodsDeps['registry'],
-  isHostOwner: () => boolean,
-  detailOf: (record: PersonaBotRecord) => { bot: PersonaBotDetail },
-  sendReceipt: (listingId: string) => void,
-) {
+export interface MarketplaceBridgeContext {
+  human: HumanContext;
+  deps: MarketplaceBridgeDeps;
+  globalRegistry: PersonaBotRegistry;
+  isHostOwner: () => boolean;
+  detailOf: (record: PersonaBotRecord) => { bot: PersonaBotDetail };
+  sendReceipt: (listingId: string) => void;
+}
+
+export function createMarketplaceBridgeMethods({
+  human,
+  deps,
+  globalRegistry,
+  isHostOwner,
+  detailOf,
+  sendReceipt,
+}: MarketplaceBridgeContext) {
   const marketplaceCall = async <T>(
     operation: (client: MarketplaceClient) => Promise<MarketplaceResult<T>>,
   ): Promise<BridgeResult<T>> => {
@@ -308,11 +337,7 @@ export function createMarketplaceBridgeMethods(
         };
   const shareDraftSlug = (payload: unknown): string | undefined => {
     const slug = asSlug(payload);
-    return slug === undefined ||
-      deps.registry.get(slug) === undefined ||
-      deps.tob?.isTob(slug) === true
-      ? undefined
-      : slug;
+    return slug === undefined || deps.registry.get(slug) === undefined ? undefined : slug;
   };
   const draftResult = (
     result: { ok: true; value: ShareDraft } | { ok: false; code: string; path?: string },
@@ -348,7 +373,7 @@ export function createMarketplaceBridgeMethods(
       },
     };
   };
-  const report = (payload: unknown, kind: 'bot' | 'avatar') => {
+  const report = (payload: unknown, kind: 'bot' | 'avatar' | 'skill') => {
     const { id, altcha, reason } = asObject(payload);
     if (typeof id !== 'string' || id.trim().length === 0) {
       return Promise.resolve(invalidInput('id is required'));
@@ -550,6 +575,8 @@ export function createMarketplaceBridgeMethods(
         isHostOwner,
         marketplaceCall,
       ),
+      ...createMarketplaceSkillMethods(human, deps, isHostOwner),
+      ...createMarketplaceSkillUploadMethods(human, deps, isHostOwner),
       marketplaceAvatarList(payload) {
         const { cursor, q, tag, sort } = asObject(payload);
         if (
@@ -675,6 +702,7 @@ export function createMarketplaceBridgeMethods(
       },
       marketplaceReport: (payload) => report(payload, 'bot'),
       marketplaceAvatarReport: (payload) => report(payload, 'avatar'),
+      marketplaceSkillReport: (payload) => report(payload, 'skill'),
       async marketplaceAccount() {
         if (deps.marketplaceUploads === undefined) return marketplaceUnavailable();
         return uploadResult(await deps.marketplaceUploads.account());
@@ -721,7 +749,7 @@ export function createMarketplaceBridgeMethods(
         const slug = asSlug(payload);
         const source = asObject(payload);
         const record = slug === undefined ? undefined : deps.registry.get(slug);
-        if (slug === undefined || record === undefined || deps.tob?.isTob(slug) === true)
+        if (slug === undefined || record === undefined)
           return invalidInput('slug must name one of your Bots');
         const displayName = source['displayName'];
         const bio = parseOptional(source, 'bio');
@@ -922,6 +950,7 @@ export function createMarketplaceBridgeMethods(
       MarketplaceBridgeMethods,
       | 'marketplaceAvatarApplyCandidates'
       | 'marketplaceAvatarApply'
+      | keyof MarketplaceSkillBridgeMethods
       | 'marketplaceAvatarList'
       | 'marketplaceAvatarTags'
       | 'marketplaceAvatarDetail'
@@ -936,6 +965,7 @@ export function createMarketplaceBridgeMethods(
       | 'marketplaceChallenge'
       | 'marketplaceReport'
       | 'marketplaceAvatarReport'
+      | 'marketplaceSkillReport'
       | 'marketplaceAccount'
       | 'marketplaceAuthorSave'
       | 'marketplaceAuthorAvatarSet'

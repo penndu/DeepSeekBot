@@ -1,20 +1,31 @@
 import type { DatabaseSync } from 'node:sqlite';
 import type { PersonaBotRecord } from '../../bots/persona-bot.js';
 import type { PersonaBotRegistry } from '../../bots/registry.js';
+import type { ChannelRecord } from '../../channels/channel.js';
 import type { ChannelStore } from '../../channels/store.js';
+import {
+  NativeQuestionSessionMissing,
+  type NativeDelivery,
+  type NativeDeliveryResult,
+} from '../../channels/user-questions.js';
 import { PrivateInputRefusal, type PrivateInputOrigin } from '../../credentials/im-origin.js';
 import type { OperationalDatabaseModulePort } from '../../database/owner.js';
 import { OWNER_HUMAN_CONTEXT } from '../../humans/context.js';
 import { MemoryAcceptError } from '../../memory/accepted.js';
 import type { OutboundMessaging } from '../../messaging/outbound.js';
-import { requireSourceEffects } from '../../purge/fence.js';
+import { requireSourceEffects, SourceUnavailableError } from '../../database/source-fence.js';
 import { channelSql } from '../../runtime/attention.js';
 import type { BotRuntime, BotRuntimeOptions } from '../../runtime/bot-runtime.js';
 import type { InboxUnit } from '../../runtime/inbox-render.js';
-import type { createOrchestratorScheduling } from '../../runtime/orchestrator-scheduling.js';
 import type { SessionOwnership } from '../../sessions/ownership.js';
-import type { ToolApprovalOrigin } from '../../workspaces/tool-approval.js';
+import type { TeamService } from '../../team/service.js';
+import type {
+  ToolApprovalOrigin,
+  ToolApprovalOriginQuery,
+} from '../../workspaces/tool-approval.js';
+import type { TurnSource } from '../../runtime/turn-sources.js';
 import type { ActiveDirectTool } from '../sessions/direct-tools.js';
+import { createConnectorSources, type ConnectorReplyTarget } from './connector-request-source.js';
 
 interface RuntimeInputPorts {
   activeDirectTools: ReadonlyMap<string, ActiveDirectTool>;
@@ -22,7 +33,7 @@ interface RuntimeInputPorts {
   channels: ChannelStore;
   closed: () => boolean;
   database: OperationalDatabaseModulePort;
-  enqueue: ReturnType<typeof createOrchestratorScheduling>['enqueue'];
+  enqueue(turnKey: string, task: () => Promise<void>): Promise<void>;
   externalMessaging: OutboundMessaging | undefined;
   markSideEffectStarted: (sourceEventId: string, database?: DatabaseSync) => void;
   nativeQuestionAvailable: NonNullable<BotRuntime['nativeQuestionAvailable']>;
@@ -43,26 +54,23 @@ interface RuntimeInputPorts {
     acceptNativeInput: () => boolean,
     nativeSourceIds: readonly string[],
     memoryObservation: 'source-event' | 'recovered-question',
+    tobCliTurn: undefined,
+    revisited: boolean,
   ) => Promise<void>;
   sessionArchived: (sessionId: string) => boolean | undefined;
-  turnSources: ReadonlyMap<
-    string,
-    {
-      sessionId: string;
-      acceptedEventIds: ReadonlySet<string>;
-      inboundChannelId: string | undefined;
-      steeredChannelIds: ReadonlySet<string>;
-      memoryObservation: 'source-event' | 'recovered-question';
-    }
-  >;
+  team: Pick<TeamService, 'approvals'> | undefined;
+  turnSources: ReadonlyMap<string, TurnSource>;
   warn: BotRuntimeOptions['warn'];
 }
 
 export function createRuntimeInputs(ports: RuntimeInputPorts) {
+  const connectorSource = createConnectorSources(ports);
+
   function askOrigin({
     sessionId,
     callId,
-  }: {
+    connectorOwner,
+  }: Pick<ToolApprovalOriginQuery, 'connectorOwner'> & {
     sessionId: string;
     callId?: string;
   }): ToolApprovalOrigin | undefined {
@@ -84,25 +92,93 @@ export function createRuntimeInputs(ports: RuntimeInputPorts) {
         : undefined;
     }
     const turn = ports.turnSources.get(owner.botSlug);
-    if (turn?.sessionId !== sessionId || turn.steeredChannelIds.size > 0) return undefined;
-    if (turn.inboundChannelId === undefined) {
+    if (turn?.sessionId !== sessionId) return undefined;
+    if (connectorOwner === undefined && turn.steeredChannelIds.size > 0) return undefined;
+    let channel: ChannelRecord | undefined;
+    if (turn.inboundChannelId !== undefined) {
+      channel = ports.channels.get(turn.inboundChannelId);
+    } else {
       if (!bridged(owner.botSlug, turn.acceptedEventIds)) return undefined;
-      const dm = ports.channels.getOrCreateDm(
-        OWNER_HUMAN_CONTEXT,
+      channel = ports.channels.getOrCreateDm(
+        connectorOwner ?? OWNER_HUMAN_CONTEXT,
         owner.botSlug,
         ports.registry.get(owner.botSlug)?.displayName,
       );
-      return dm?.type === 'dm' && dm.botSlug === owner.botSlug
-        ? { kind: 'turn', channelId: dm.id }
-        : undefined;
     }
-    const channel = ports.channels.get(turn.inboundChannelId);
-    if (channel === undefined) return undefined;
-    if (channel.type === 'group')
-      return channel.members.includes(owner.botSlug)
-        ? { kind: 'turn', channelId: channel.id }
-        : undefined;
-    return channel.botSlug === owner.botSlug ? { kind: 'turn', channelId: channel.id } : undefined;
+    if (
+      channel === undefined ||
+      (channel.type === 'group'
+        ? !channel.members.includes(owner.botSlug)
+        : channel.botSlug !== owner.botSlug)
+    )
+      return undefined;
+    const origin: ToolApprovalOrigin = { kind: 'turn', channelId: channel.id };
+    if (connectorOwner === undefined) return origin;
+    const live = () =>
+      [...turn.acceptedEventIds, 0, ...turn.readAdmissions, 0, ...turn.steeredChannelIds].join();
+    let readAt = live();
+    let source = connectorSource(owner.botSlug, turn, connectorOwner);
+    origin.connectorRequestOrigin = source.display;
+    const target = source.reply;
+    if (target === undefined) return origin;
+    const reply = connectorStatusReply(owner.botSlug, channel, target);
+    if (reply === undefined) return origin;
+    const currentReply = () => {
+      const at = live();
+      if (at !== readAt) {
+        readAt = at;
+        source = connectorSource(owner.botSlug, turn, connectorOwner);
+      }
+      return source.reply;
+    };
+    const current = () =>
+      !ports.closed() &&
+      ports.turnSources.get(owner.botSlug) === turn &&
+      currentReply()?.sourceEventId === target.sourceEventId;
+    let queued = Promise.resolve();
+    return {
+      ...origin,
+      replyToOrigin(id, body) {
+        if (!current()) return undefined;
+        const delivery = queued.then(() => {
+          if (!current()) throw new Error('Connector request origin is no longer live');
+          return reply(id, body);
+        });
+        queued = delivery.catch(() => {});
+        return delivery;
+      },
+    };
+  }
+
+  function connectorStatusReply(
+    botSlug: string,
+    channel: ChannelRecord,
+    target: ConnectorReplyTarget,
+  ): ToolApprovalOrigin['replyToOrigin'] {
+    const messaging = ports.externalMessaging;
+    const { sourceEventId } = target;
+    if (target.kind === 'external')
+      return messaging === undefined
+        ? undefined
+        : (id, body) => messaging.replyNotice(botSlug, sourceEventId, id, body);
+    if (channel.type !== 'group' || target.channelId !== channel.id) return undefined;
+    const replyTo = target.messageId;
+    return async (id, body) => {
+      const placed = await ports.channels.appendMessageOnce(
+        OWNER_HUMAN_CONTEXT,
+        channel.id,
+        { id, at: new Date().toISOString(), author: { kind: 'bot', slug: botSlug }, body, replyTo },
+        undefined,
+        undefined,
+        (db) => {
+          if (!db) return false;
+          requireSourceEffects(db, sourceEventId, botSlug);
+          return true;
+        },
+      );
+      if (placed.status !== 'appended' && placed.status !== 'existing')
+        throw new Error('Connector request status was not placed');
+    };
   }
 
   function bridged(botSlug: string, sourceEventIds: Iterable<string>): boolean {
@@ -214,14 +290,22 @@ export function createRuntimeInputs(ports: RuntimeInputPorts) {
       }
     };
     if (!current()) throw new PrivateInputRefusal('private-source-revoked');
-    return { sourceEventId: id, signal, applies, current };
+    const { event } = messaging.inbound.read(owner.botSlug, id);
+    const conversationKey = JSON.stringify([
+      event.channel,
+      event.fingerprint,
+      event.conversation.kind,
+      event.conversation.id,
+      event.reply.threadId,
+    ]);
+    return { sourceEventId: id, conversationKey, signal, applies, current };
   }
 
   function bindNativeQuestionInput(
     sessionId: string,
     channelId: string,
     question?: { messageId: string; callId: string },
-  ): ((deliver: () => boolean) => Promise<boolean>) | undefined {
+  ): NativeDelivery | undefined {
     const owner = ports.ownership.resolve(sessionId);
     const turn = owner === undefined ? undefined : ports.turnSources.get(owner.botSlug);
     const sources = turn?.sessionId === sessionId ? turn.acceptedEventIds : undefined;
@@ -235,11 +319,11 @@ export function createRuntimeInputs(ports: RuntimeInputPorts) {
           ports.warn?.(
             'native-question-input-refused phase=binding reason=question-card-unavailable',
           );
-          return Promise.resolve(false);
+          return Promise.resolve('lost');
         }
         return (
           ports.recoverNativeQuestionInput(sessionId, channelId, question.messageId)?.(deliver) ??
-          Promise.resolve(false)
+          Promise.resolve('lost')
         );
       };
     }
@@ -257,7 +341,7 @@ export function createRuntimeInputs(ports: RuntimeInputPorts) {
     sessionId: string,
     channelId: string,
     requestMessageId: string,
-  ): ((deliver: () => boolean) => Promise<boolean>) | undefined {
+  ): NativeDelivery | undefined {
     const owner = ports.ownership.resolve(sessionId);
     if (owner?.rootRole !== 'orchestrator') return undefined;
     const request = ports.channels.message(channelId, requestMessageId)?.userQuestionRequest;
@@ -299,20 +383,29 @@ export function createRuntimeInputs(ports: RuntimeInputPorts) {
     );
   }
 
-  function nativeQuestionAvailable(sessionId: string, channelId: string): boolean {
+  function nativeQuestionOwner(
+    sessionId: string,
+    channelId: string,
+    expectedBot?: string,
+  ): PersonaBotRecord | undefined {
     const owner = ports.ownership.resolve(sessionId);
-    const bot = owner === undefined ? undefined : ports.registry.get(owner.botSlug);
+    if (
+      owner?.rootRole !== 'orchestrator' ||
+      (expectedBot !== undefined && owner.botSlug !== expectedBot) ||
+      !ports.ownership.contentAvailable(sessionId) ||
+      ports.sessionArchived(sessionId) === true
+    )
+      return undefined;
     const channel = ports.channels.get(channelId);
-    return (
-      !ports.closed() &&
-      bot !== undefined &&
-      owner?.rootRole === 'orchestrator' &&
-      ports.ownership.contentAvailable(sessionId) &&
-      ports.sessionArchived(sessionId) !== true &&
-      (channel?.type === 'group'
+    const holdsChannel =
+      channel?.type === 'group'
         ? channel.members.includes(owner.botSlug)
-        : channel?.botSlug === owner.botSlug)
-    );
+        : channel?.botSlug === owner.botSlug;
+    return holdsChannel ? ports.registry.get(owner.botSlug) : undefined;
+  }
+
+  function nativeQuestionAvailable(sessionId: string, channelId: string): boolean {
+    return nativeQuestionOwner(sessionId, channelId) !== undefined;
   }
 
   function nativeQuestionInput(
@@ -325,15 +418,23 @@ export function createRuntimeInputs(ports: RuntimeInputPorts) {
     input: { kind: 'source-event' } | { kind: 'recovered-question'; holdsCard(): boolean } = {
       kind: 'source-event',
     },
-  ): ((deliver: () => boolean) => Promise<boolean>) | undefined {
-    const owner = { botSlug };
-    const held = (): boolean => {
-      const channel = ports.channels.get(channelId);
-      return channel?.type === 'group'
-        ? channel.members.includes(owner.botSlug)
-        : channel?.botSlug === owner.botSlug;
+  ): NativeDelivery | undefined {
+    if (nativeQuestionOwner(sessionId, channelId, botSlug) === undefined) return undefined;
+    const checkAuthority = (): PersonaBotRecord | 'retry' | 'lost' => {
+      if (ports.closed()) return 'retry';
+      const bot = nativeQuestionOwner(sessionId, channelId, botSlug);
+      if (bot === undefined || (input.kind === 'recovered-question' && !input.holdsCard()))
+        return 'lost';
+      try {
+        ports.database.read((db) => {
+          for (const id of sourceIds) requireSourceEffects(db, id, botSlug);
+        });
+      } catch (error) {
+        if (error instanceof SourceUnavailableError) return 'lost';
+        throw error;
+      }
+      return bot.paused === true ? 'retry' : bot;
     };
-    if (!held()) return undefined;
     return (deliver) => {
       let phase:
         | 'queue'
@@ -350,32 +451,19 @@ export function createRuntimeInputs(ports: RuntimeInputPorts) {
         ports.warn?.(
           `native-question-input-refused phase=${phase} reason=${reason}${kind === undefined ? '' : ` kind=${kind}`} ${correlation}`,
         );
-      let accept!: (value: boolean) => void;
-      const accepted = new Promise<boolean>((resolve) => {
+      let accept!: (value: NativeDeliveryResult) => void;
+      const accepted = new Promise<NativeDeliveryResult>((resolve) => {
         accept = resolve;
       });
-      const done = ports.enqueue(owner.botSlug, async () => {
+      const done = ports.enqueue(botSlug, async () => {
         try {
           phase = 'authority';
-          const bot = ports.registry.get(owner.botSlug);
-          const current = ports.ownership.resolve(sessionId);
-          if (
-            ports.closed() ||
-            bot === undefined ||
-            bot.paused === true ||
-            current?.rootRole !== 'orchestrator' ||
-            current.botSlug !== owner.botSlug ||
-            !ports.ownership.contentAvailable(sessionId) ||
-            ports.sessionArchived(sessionId) === true ||
-            !held() ||
-            (input.kind === 'recovered-question' && !input.holdsCard())
-          ) {
+          const bot = checkAuthority();
+          if (typeof bot === 'string') {
             refused('owner-unavailable');
+            accept(bot);
             return;
           }
-          ports.database.read((db) => {
-            for (const id of sourceIds) requireSourceEffects(db, id, owner.botSlug);
-          });
           phase = 'resume';
           await ports.runOrchestratorTurn(
             bot,
@@ -390,59 +478,48 @@ export function createRuntimeInputs(ports: RuntimeInputPorts) {
             [],
             () => {
               phase = 'native-delivery';
-              const currentBot = ports.registry.get(owner.botSlug);
-              const currentOwner = ports.ownership.resolve(sessionId);
-              if (
-                ports.closed() ||
-                currentBot === undefined ||
-                currentBot.paused === true ||
-                currentOwner?.rootRole !== 'orchestrator' ||
-                currentOwner.botSlug !== owner.botSlug ||
-                !ports.ownership.contentAvailable(sessionId) ||
-                ports.sessionArchived(sessionId) === true ||
-                !held() ||
-                (input.kind === 'recovered-question' && !input.holdsCard())
-              ) {
+              const current = checkAuthority();
+              if (typeof current === 'string') {
                 refused('owner-unavailable');
-                accept(false);
+                accept(current);
                 return false;
               }
-              ports.database.read((db) => {
-                for (const id of sourceIds) requireSourceEffects(db, id, owner.botSlug);
-              });
               const result = deliver();
-              if (!result) refused('native-refused');
+              if (result !== 'accepted') refused('native-refused');
               else phase = 'continuation';
               accept(result);
-              return result;
+              return result === 'accepted';
             },
             sourceIds,
             input.kind,
+            undefined,
+            true,
           );
           phase = 'completed';
-        } finally {
-          accept(false);
+        } catch (error) {
+          if (!(error instanceof NativeQuestionSessionMissing)) throw error;
+          refused('native-refused', 'session-missing');
+          accept('lost');
         }
       });
-      void done.catch((error: unknown) => {
-        accept(false);
-        const kind =
-          error instanceof MemoryAcceptError
-            ? 'memory'
-            : error instanceof TypeError
-              ? 'type'
-              : error instanceof RangeError
-                ? 'range'
-                : error instanceof SyntaxError
-                  ? 'syntax'
-                  : error instanceof Error
-                    ? 'error'
-                    : 'non-error';
-        refused('run-failed', kind);
-      });
       void done.then(
-        () => accept(false),
-        () => accept(false),
+        () => accept('retry'),
+        (error: unknown) => {
+          accept('retry');
+          const kind =
+            error instanceof MemoryAcceptError
+              ? 'memory'
+              : error instanceof TypeError
+                ? 'type'
+                : error instanceof RangeError
+                  ? 'range'
+                  : error instanceof SyntaxError
+                    ? 'syntax'
+                    : error instanceof Error
+                      ? 'error'
+                      : 'non-error';
+          refused('run-failed', kind);
+        },
       );
       return accepted;
     };

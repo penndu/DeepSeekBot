@@ -2,7 +2,7 @@ import { mkdtempSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { startTobCliBroker, type TobCliBroker } from '../src/tob/cli-broker.js';
+import { startTobCliBroker, type TobCliBroker } from '../src/features/tob/cli-broker.js';
 import {
   authorizeTobHostCli,
   classifyTobHostCli,
@@ -10,7 +10,7 @@ import {
   spawnHostCli,
   TOB_HOST_CLI_READS,
   type TobHostCliRunner,
-} from '../src/tob/cli-host-commands.js';
+} from '../src/features/tob/cli-host-commands.js';
 import { TobError } from '../src/tob/service.js';
 import { OWNER_HUMAN_CONTEXT } from '../src/humans/context.js';
 import type { PersonaBotRecord } from '../src/bots/persona-bot.js';
@@ -45,6 +45,44 @@ async function host(run: TobHostCliRunner, approve = vi.fn(async (_proposal: unk
 }
 
 describe('Tob runs any Human CLI command on the Host', () => {
+  it('attaches scoped Bot authority even for commands with no Workspace approval mapping', async () => {
+    const run = vi.fn<TobHostCliRunner>(async () => ({ exitCode: 0, stdout: '{}' }));
+    const prepare = createTobHostCliOperations({
+      run,
+      withWorkspaceTicket(reviewed, guard, execute) {
+        expect(reviewed).toBe(false);
+        guard();
+        return execute('synthetic-scoped-test-ticket');
+      },
+    });
+    const operation = await prepare('cli', { argv: ['channels'] });
+    expect(operation).toBeDefined();
+    await operation?.run(() => {});
+    expect(run).toHaveBeenCalledWith(
+      expect.objectContaining({
+        workspaceTicket: 'synthetic-scoped-test-ticket',
+      }),
+    );
+  });
+
+  it('carries a Human decision independently of advance approval classification', async () => {
+    const run = vi.fn<TobHostCliRunner>(async () => ({ exitCode: 0, stdout: '{}' }));
+    const approvals: boolean[] = [];
+    const prepare = createTobHostCliOperations({
+      run,
+      requiresExplicitApproval: () => true,
+      withWorkspaceTicket(reviewed, _guard, execute) {
+        approvals.push(reviewed);
+        return execute('synthetic-scoped-test-ticket');
+      },
+    });
+    const planned = await prepare('cli', { argv: ['private-folder-remove', '/data/private'] });
+    await planned?.run(() => {});
+    const review: { reviewed: true } = { reviewed: true };
+    await planned?.run(Object.assign(() => {}, review));
+    expect(approvals).toEqual([false, true]);
+  });
+
   it('treats only known reads as reads, and anything else or any --out as a write', () => {
     expect(classifyTobHostCli(['channels'])).toEqual({ command: 'channels', write: false });
     expect(classifyTobHostCli(['memory-save', 'tob'])).toEqual({
