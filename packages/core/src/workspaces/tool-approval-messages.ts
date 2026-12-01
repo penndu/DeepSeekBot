@@ -7,7 +7,7 @@ export function toolApprovalRequestMessage(
   at: string,
   tracked: TrackedCall,
   allowAlways: boolean,
-) {
+): ChannelMessage & Required<Pick<ChannelMessage, 'toolApprovalRequest'>> {
   return {
     id,
     at,
@@ -28,7 +28,7 @@ export function toolApprovalRequestMessage(
       ...(tracked.connectorRequest && { connectorRequest: tracked.connectorRequest }),
       ...(tracked.connectorAction && { connectorAction: tracked.connectorAction }),
     },
-  } satisfies ChannelMessage;
+  };
 }
 
 export function toolApprovalDecisionBody(
