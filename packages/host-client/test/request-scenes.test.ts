@@ -46,7 +46,7 @@ describe('event time', () => {
       date: 'Thu, Dec 3, 2026',
       time: '23:00',
       until: 'Fri, Dec 4, 2026 01:00',
-      zone: 'UTC−05:00',
+      zone: 'UTC\u221205:00',
     });
     expect(at('2026-12-03T15:00:00').when).not.toHaveProperty('zone');
     expect(at('2026-12-03').when).toMatchObject({ date: 'Thu, Dec 3, 2026' });
@@ -64,7 +64,7 @@ describe('event time', () => {
       '0026-12-03T10:00:00',
       'tomorrow',
       '2026-12-03T10:00:00+25:00',
-      '2026-12-03T10:00:00Z​',
+      '2026-12-03T10:00:00Z\u200b',
     ])
       expect(at(value)).toEqual({ raw: [value], issue: 'date' });
     expect(at('2026-12-03T10:00:00', '2026-02-30T10:00:00')).toEqual({
@@ -244,15 +244,17 @@ describe('Skill install view', () => {
 
   it('keeps names on one line so they cannot imitate other lines of the card', () => {
     const found = skill({
-      name: 'report\nFor: ‮Owner  safe',
+      name: 'report\nFor: \u202eOwner\u2028 safe',
       source: `Tobs Marketplace (Ann)\r\n${'x'.repeat(400)}`,
-      files: [{ path: 'a​/b\n.sh' }],
+      files: [{ path: 'a\u200b/b\n.sh' }],
     })!;
-    expect(found.name).toBe('report For: �Owner safe');
+    expect(found.name).toBe('report For: \\u202eOwner safe');
     expect(found.source).not.toMatch(/[\r\n]/u);
     expect([...found.source].length).toBeLessThanOrEqual(201);
-    expect(found.files).toEqual(['a�/b .sh']);
-    expect(shownLine(`a${'́'.repeat(20)}`, 80)).toBe(`a${'́'.repeat(4)}�`);
+    expect(found.files).toEqual(['a\\u200b/b .sh']);
+    expect(shownLine(`a${'\u0301'.repeat(20)}`, 200)).toBe(
+      `a${'\u0301'.repeat(4)}${'\\u0301'.repeat(16)}`,
+    );
     expect(shownLine('x'.repeat(100_000), 10)).toBe(`${'x'.repeat(10)}…`);
   });
 });

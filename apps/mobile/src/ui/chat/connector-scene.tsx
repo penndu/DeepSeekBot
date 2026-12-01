@@ -1,25 +1,20 @@
 import type { ReactNode } from 'react';
 import { View } from 'react-native';
-import { SvgXml } from 'react-native-svg';
 
 import type {
   ConnectorChatView,
   ConnectorEventView,
   ConnectorSceneView,
 } from '@botharness/host-client/shared/connector-scene';
-import { imPlatformIcon } from '@botharness/host-client/shared/im-platform-icons';
 
 import { useDesignTheme } from '../design/theme';
 import { mailSubject, radius, space } from '../design/tokens';
 import { Text } from '../primitives/text';
-import { CalendarIcon, MessageIcon } from '../shell/icons';
 import { useStrings } from '../strings';
 import { Fact, isolated, Message, Named, type MailFactRow } from './connector-mail';
+import { AppMark } from './request-mark';
 
 const DAY = 56;
-const MARK = 32;
-
-const PLATFORMS: Readonly<Record<string, string>> = { slack: 'slack', discordbot: 'discord' };
 
 function accountRow(account: NonNullable<ConnectorEventView['account']>): MailFactRow {
   return {
@@ -119,11 +114,10 @@ function EventTime({ view }: { view: ConnectorEventView }) {
   );
 }
 
-function EventDay({ view }: { view: ConnectorEventView }) {
+function EventDay({ view, service }: { view: ConnectorEventView; service: string }) {
   const theme = useDesignTheme();
   const { when } = view;
-  if (when === undefined)
-    return <CalendarIcon size={MARK * Math.min(theme.fontScale, 1.5)} color={theme.color.muted} />;
+  if (when === undefined) return <AppMark service={service} />;
   return (
     <View
       testID="scene-day"
@@ -151,13 +145,21 @@ function EventDay({ view }: { view: ConnectorEventView }) {
   );
 }
 
-function EventScene({ view, onShowCall }: { view: ConnectorEventView; onShowCall?(): void }) {
+function EventScene({
+  view,
+  service,
+  onShowCall,
+}: {
+  view: ConnectorEventView;
+  service: string;
+  onShowCall?(): void;
+}) {
   const t = useStrings();
   const label = useRowLabel();
   const { account, body, change, title } = view;
   return (
     <View testID="scene-event" style={{ gap: space.x4 }}>
-      <SceneHead mark={<EventDay view={view} />}>
+      <SceneHead mark={<EventDay view={view} service={service} />}>
         {title === undefined && change !== 'delete' ? (
           <Text accessibilityRole="header" variant="title" strong={false} tone="muted">
             {t.scene.noTitle}
@@ -207,25 +209,6 @@ function EventScene({ view, onShowCall }: { view: ConnectorEventView; onShowCall
   );
 }
 
-function ServiceMark({ service }: { service: string }) {
-  const theme = useDesignTheme();
-  const size = MARK * Math.min(theme.fontScale, 1.5);
-  const platform = Object.hasOwn(PLATFORMS, service) ? PLATFORMS[service] : undefined;
-  const icon = platform === undefined ? undefined : imPlatformIcon(platform);
-  if (icon === undefined) return <MessageIcon size={size} color={theme.color.muted} />;
-  return (
-    <SvgXml
-      testID={`scene-logo-${platform}`}
-      xml={`<svg viewBox="${icon.viewBox}">${icon.markup}</svg>`}
-      width={size}
-      height={size}
-      color={'tint' in icon ? icon.tint : theme.color.fg}
-      accessibilityElementsHidden
-      importantForAccessibility="no-hide-descendants"
-    />
-  );
-}
-
 function ChatScene({
   view,
   service,
@@ -244,7 +227,7 @@ function ChatScene({
   const fill = theme.tone.canvas.fill;
   return (
     <View testID="scene-chat" style={{ gap: space.x4 }}>
-      <SceneHead mark={<ServiceMark service={service} />}>
+      <SceneHead mark={<AppMark service={service} />}>
         <Text testID="scene-to" selectable variant="title">
           {isolated(to.values[0] ?? '')}
         </Text>
@@ -290,7 +273,7 @@ export function ConnectorScene({
 }) {
   const open = onShowCall === undefined ? {} : { onShowCall };
   return view.kind === 'event' ? (
-    <EventScene view={view} {...open} />
+    <EventScene view={view} service={service} {...open} />
   ) : (
     <ChatScene view={view} service={service} app={app} {...open} />
   );

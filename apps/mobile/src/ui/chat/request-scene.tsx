@@ -7,7 +7,7 @@ import {
   skillInstallView,
   type SkillInstallView,
 } from '@botharness/host-client/shared/skill-install';
-import { connectorOriginLabel } from '@botharness/host-protocol/connector-request-origin';
+import { connectorRequestBotName } from '@botharness/host-client/shared/connector-request';
 
 import { useDesignTheme } from '../design/theme';
 import { radius, space } from '../design/tokens';
@@ -67,7 +67,7 @@ function SkillScene({ view }: { view: SkillInstallView }) {
     target.kind === 'all'
       ? t.scene.allBots
       : isolated(
-          connectorOriginLabel(bots.find(({ slug }) => slug === target.slug)?.displayName) ??
+          connectorRequestBotName(bots.find(({ slug }) => slug === target.slug)?.displayName) ??
             target.slug,
         );
   return (
@@ -159,7 +159,7 @@ function BrowserScene({ view }: { view: BrowserSiteView }) {
             tone="muted"
             style={{ flex: 1 }}
           >
-            {`⁦${address.scheme}`}
+            {`\u2066${address.scheme}`}
             <InlineText style={{ color: theme.color.fg }}>{address.before}</InlineText>
             <InlineText
               testID="scene-host"
@@ -168,7 +168,7 @@ function BrowserScene({ view }: { view: BrowserSiteView }) {
               {address.strong}
             </InlineText>
             <InlineText style={{ color: theme.color.fg }}>{address.after}</InlineText>
-            {`${address.rest}⁩`}
+            {`${address.rest}\u2069`}
           </Text>
         </View>
       )}

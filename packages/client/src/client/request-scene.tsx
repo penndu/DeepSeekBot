@@ -1,11 +1,11 @@
 import * as stylex from '@stylexjs/stylex';
 import { useMemo, type ReactElement } from 'react';
+import { connectorRequestBotName } from '@botharness/host-client/shared/connector-request';
 import { browserSiteView, type BrowserSiteView } from '@botharness/host-client/shared/browser-site';
 import {
   skillInstallView,
   type SkillInstallView,
 } from '@botharness/host-client/shared/skill-install';
-import { connectorOriginLabel } from '@botharness/host-protocol/connector-request-origin';
 
 import { PersonaBotAvatar } from './avatar.js';
 import { BrandLogo } from './ds/brand-logo.js';
@@ -13,6 +13,7 @@ import { Button } from './ds/button.js';
 import { Icon } from './ds/icon.js';
 import { RequestDetail, RequestDetails, requestCardStyles as styles } from './ds/request-card.js';
 import { Tag } from './ds/tag.js';
+import { IsolatedCopy } from './isolated-copy.js';
 import { accent, ink, layer, space, status, style, type } from './ds/tobs.stylex.js';
 import type { BotHarnessTranslate } from './locale.js';
 import type { ToolApprovalRequestCard } from './store.js';
@@ -127,7 +128,7 @@ function SkillTarget({
   const slug = target.kind === 'bot' ? target.slug : undefined;
   const bot = useClientStore((state) => state.bots.find((entry) => entry.slug === slug));
   if (slug === undefined) return <>{t('approval.skill.all')}</>;
-  const name = connectorOriginLabel(bot?.displayName) ?? slug;
+  const name = connectorRequestBotName(bot?.displayName) ?? slug;
   return (
     <span {...stylex.props(local.bot)}>
       {bot === undefined ? null : (
@@ -136,9 +137,11 @@ function SkillTarget({
           personaBotId={bot.slug}
           name={name}
           src={bot.avatar}
+          appearance={bot.appearance}
           avatarSeed={bot.avatarSeed}
           size={20}
           indicator={false}
+          nativeTitle={false}
           still
         />
       )}
@@ -277,7 +280,10 @@ function BrowserScene({
       ) : null}
       {address?.unicode === undefined ? null : (
         <span role="note" {...stylex.props(styles.caption, local.warning)}>
-          <bdi>{t('approval.browser.unicode', { name: `⁨${address.unicode}⁩` })}</bdi>{' '}
+          <IsolatedCopy
+            copy={(name) => t('approval.browser.unicode', { name })}
+            values={[address.unicode]}
+          />{' '}
           <Tag tone="warning">{t('approval.action.unusual')}</Tag>
         </span>
       )}
@@ -290,7 +296,10 @@ function BrowserScene({
           {profile === undefined ? null : (
             <>
               {' · '}
-              <bdi>{t('approval.browser.profile', { name: profile })}</bdi>
+              <IsolatedCopy
+                copy={(name) => t('approval.browser.profile', { name })}
+                values={[profile]}
+              />
             </>
           )}
         </RequestDetail>

@@ -98,7 +98,7 @@ describe('calendar scene', () => {
       Location: 'Other room',
       location: { name: 'Nested' },
       event_id: 'not-read-on-create',
-      calendar_id: '​',
+      calendar_id: '\u200b',
       recurrence: [],
       description: 7,
     });
@@ -109,9 +109,9 @@ describe('calendar scene', () => {
 
   it('keeps one-line facts on one line, visible and bounded', () => {
     const [fact] = action('GOOGLECALENDAR_CREATE_EVENT', {
-      location: `Room 4\nAccount: ‮Owner${'x'.repeat(400)}`,
+      location: `Room 4\nAccount: \u202eOwner${'x'.repeat(400)}`,
     }).scene!.facts;
-    expect(fact?.values[0]).toMatch(/^Room 4 Account: �Ownerx+…$/u);
+    expect(fact?.values[0]).toMatch(/^Room 4 Account: \ufffdOwnerx+…$/u);
     expect(fact).toMatchObject({ truncated: true });
   });
 });
@@ -159,10 +159,10 @@ describe('chat scene', () => {
       { ...base, channel: ['a', 'b'] },
       { ...base, channel: { id: 'a' } },
       { ...base, channel: 'design\nsecret' },
-      { ...base, channel: 'de‮sign' },
+      { ...base, channel: 'de\u202esign' },
       { ...base, channel: 'x'.repeat(300) },
       { ...base, channel: ' ' },
-      { ...base, markdown_text: '​⁠' },
+      { ...base, markdown_text: '\u200b\u2060' },
       { ...base, markdown_text: 7 },
     ])
       expect(slack(args)).toBeUndefined();
@@ -197,7 +197,7 @@ describe('chat scene', () => {
   });
 
   it('marks a destination with unusual characters and shares one budget per call', () => {
-    expect(slack({ channel: 'dеsign', markdown_text: 'Hi' })?.facts[0]).toMatchObject({
+    expect(slack({ channel: 'd\u0435sign', markdown_text: 'Hi' })?.facts[0]).toMatchObject({
       marked: [0],
     });
     const long = batch(
@@ -261,8 +261,10 @@ describe('scene contract', () => {
       return reviewerSeesWhole(TOOL, JSON.stringify(call), batch(call.tools));
     };
     expect(sees({ channel: 'design', markdown_text: 'Hi' })).toBe(true);
-    expect(sees({ channel: 'design', markdown_text: 'H‮i' })).toBe(true);
+    expect(sees({ channel: 'design', markdown_text: 'H\u202ei' })).toBe(true);
     expect(sees({ location: 'x'.repeat(400) }, 'GOOGLECALENDAR_CREATE_EVENT')).toBe(false);
-    expect(sees({ description: `a${'́'.repeat(40)}` }, 'GOOGLECALENDAR_CREATE_EVENT')).toBe(false);
+    expect(sees({ description: `a${'\u0301'.repeat(40)}` }, 'GOOGLECALENDAR_CREATE_EVENT')).toBe(
+      false,
+    );
   });
 });

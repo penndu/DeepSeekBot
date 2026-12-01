@@ -202,10 +202,16 @@ export const en = {
   },
   replyInChat: 'Or reply in the chat below.',
   option: (letter: string, label: string) => `${letter}. ${label}`,
+  chatPlatform: {
+    category: 'Chat platform',
+    join: (bot: string | undefined, platform: string) =>
+      bot === undefined ? `Set up a ${platform} connection` : `Connect ${bot} to ${platform}`,
+    effect: (bot: string | undefined, platform: string) =>
+      `Once connected, ${bot ?? 'this Bot'} can receive and answer messages in ${platform}.`,
+  },
   connector: {
     category: 'App connection',
     use: (name: string) => `Wants to use ${name}`,
-    connect: (name: string) => `Wants to use ${name}, which has no account yet`,
     connectOnComputer: 'Connect an account in Settings on your computer, then ask again.',
     read: 'Read',
     write: 'Read and write',
@@ -221,6 +227,14 @@ export const en = {
     footer: 'Turned on means Read. Add accounts or change access on your computer.',
     empty: 'No App connections yet. Add one in Settings on your computer.',
     onceDetail: (access: string) => `Just this once · ${access}`,
+    asks: (bot: string, name: string) => `${bot} wants to use ${name}`,
+    noAccount: 'No account connected yet',
+    signIn: 'Set by sign-in',
+    signInDetail: (access: string) =>
+      `Asked for ${access}. The sign-in decides, and it can include writing.`,
+    readDetail: 'Look things up',
+    writeDetail: 'Look things up, send, create and change',
+    reasonBy: (bot: string | undefined) => `Reason, written by ${bot ?? 'the Bot'}`,
     loadFailed: 'Could not load App connections.',
     saveFailed: 'Could not change access. Try again.',
     outcome: {
@@ -492,10 +506,16 @@ export const zh: typeof en = {
   },
   replyInChat: '或者在下方聊天中回复。',
   option: (letter: string, label: string) => `${letter}. ${label}`,
+  chatPlatform: {
+    category: '聊天平台',
+    join: (bot: string | undefined, platform: string) =>
+      bot === undefined ? `配置 ${platform} 连接` : `把 ${bot} 接入 ${platform}`,
+    effect: (bot: string | undefined, platform: string) =>
+      `接入后，${bot ?? '这个 Bot'} 可以在 ${platform} 收消息和回复。`,
+  },
   connector: {
     category: '应用连接',
     use: (name: string) => `想使用 ${name}`,
-    connect: (name: string) => `想使用 ${name}，但还没有可用的账号`,
     connectOnComputer: '在电脑上的设置里连接账号后，再让 Bot 问一次。',
     read: '只读',
     write: '读写',
@@ -511,6 +531,13 @@ export const zh: typeof en = {
     footer: '开启即只读。添加账号或更改权限请在电脑上操作。',
     empty: '还没有应用连接。在电脑上的设置里添加。',
     onceDetail: (access: string) => `仅这一次 · ${access}`,
+    asks: (bot: string, name: string) => `${bot} 想使用 ${name}`,
+    noAccount: '还没有连接账号',
+    signIn: '由登录决定',
+    signInDetail: (access: string) => `请求的是${access}，实际以登录时的授权为准，可能包含写入。`,
+    readDetail: '查看内容',
+    writeDetail: '查看内容，也能发送、新建和修改',
+    reasonBy: (bot: string | undefined) => `理由，由 ${bot ?? 'Bot'} 写`,
     loadFailed: '应用连接加载失败。',
     saveFailed: '更改失败，再试一次。',
     outcome: {

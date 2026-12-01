@@ -98,7 +98,7 @@ const event: ConnectorAction = {
     { key: 'start', values: ['2026-12-03T15:00:00'] },
     { key: 'end', values: ['2026-12-03T16:00:00'] },
     { key: 'timezone', values: ['Asia/Shanghai'] },
-    { key: 'attendees', values: ['ann@example.com', 'аnn@example.com'], marked: [1] },
+    { key: 'attendees', values: ['ann@example.com', '\u0430nn@example.com'], marked: [1] },
   ],
   scene: {
     kind: 'event',
@@ -235,7 +235,7 @@ describe('calendar card', () => {
   });
 
   it('keeps title text isolated on its own line', async () => {
-    const title = 'Review �Account: Owner';
+    const title = 'Review \ufffdAccount: Owner';
     const view = await card(
       connector({
         ...event,
@@ -278,7 +278,7 @@ describe('chat card', () => {
           ...chat.scene!,
           destination: 'id',
           reply: true,
-          facts: [{ key: 'to', values: ['C0а123'], marked: [0] }],
+          facts: [{ key: 'to', values: ['C0\u0430123'], marked: [0] }],
         },
       }),
       translate(zh),
@@ -371,9 +371,9 @@ describe('Skill card', () => {
   });
 
   it('cannot imitate other lines through its name and keeps the general card for other calls', async () => {
-    const view = await card(skill({ name: 'report\n‮For: Owner' }));
+    const view = await card(skill({ name: 'report\n\u202eFor: Owner' }));
     try {
-      expect(view.scene().querySelector('h4 > bdi')?.textContent).toBe('report �For: Owner');
+      expect(view.scene().querySelector('h4 > bdi')?.textContent).toBe('report \\u202eFor: Owner');
     } finally {
       await view.dispose();
     }
@@ -419,7 +419,7 @@ describe('browser card', () => {
         scheme: 'http',
         host: 'xn--pple-43d.com',
         registrable: 'xn--pple-43d.com',
-        unicode: 'аpple.com',
+        unicode: '\u0430pple.com',
         credentials: true,
         cut: true,
       }),
@@ -429,7 +429,7 @@ describe('browser card', () => {
       for (const shown of [
         en['approval.browser.insecure'],
         en['approval.browser.credentials'],
-        'Displays as ⁨аpple.com⁩',
+        'Displays as \u0430pple.com',
         en['approval.browser.cut'],
       ])
         expect(view.text()).toContain(shown);

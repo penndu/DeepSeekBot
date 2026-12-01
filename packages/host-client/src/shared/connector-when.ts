@@ -113,7 +113,7 @@ function matchesZone({ raw, offset, clock }: Written, zone: string): boolean {
 }
 
 const shownOffset = (offset: string): string =>
-  offset === 'Z' ? 'UTC' : `UTC${offset.replace('-', '−')}`;
+  offset === 'Z' ? 'UTC' : `UTC${offset.replace('-', '\u2212')}`;
 
 function localTime(value: Written, locale: string | undefined): string | undefined {
   if (value.offset === undefined) return undefined;

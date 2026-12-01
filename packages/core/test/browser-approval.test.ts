@@ -39,13 +39,13 @@ describe('browser approval facts', () => {
     });
     expect(JSON.stringify(spoof)).not.toContain('pw');
     expect(open('https://bank.example\\@evil.test/')?.host).toBe('bank.example');
-    expect(open('https://аpple.com/')).toMatchObject({
+    expect(open('https://\u0430pple.com/')).toMatchObject({
       host: 'xn--pple-43d.com',
-      unicode: 'аpple.com',
+      unicode: '\u0430pple.com',
     });
-    expect(open('https://bаnk.evil.test/')?.registrable).toBe('evil.test');
+    expect(open('https://b\u0430nk.evil.test/')?.registrable).toBe('evil.test');
     expect(open('https://exa%6dple.com/')?.host).toBe('example.com');
-    expect(open('https://bank.example/‮gpj.exe')?.rest).toBe('/%E2%80%AEgpj.exe');
+    expect(open('https://bank.example/\u202egpj.exe')?.rest).toBe('/%E2%80%AEgpj.exe');
     expect(open('https://bank.example/a b')?.rest).toMatch(/^[!-~]+$/u);
     expect(open('https://bank.example./x')?.host).toBe('bank.example.');
   });
@@ -103,11 +103,11 @@ describe('browser approval facts', () => {
     expect(parseBrowserApproval({ target: 'other' })).toBeUndefined();
     expect(parseBrowserApproval({ target: 'local', profile: 7 })).toBeUndefined();
     for (const patch of [
-      { host: 'bаnk.example' },
+      { host: 'b\u0430nk.example' },
       { host: 'bank.example evil' },
       { registrable: 'ank.example' },
       { registrable: 'evil.test' },
-      { rest: '/‮' },
+      { rest: '/\u202e' },
       { scheme: 'ftp' },
       { port: '80 evil' },
       { note: 'x' },

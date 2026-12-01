@@ -81,7 +81,7 @@ const event = content({
         other: 2,
         otherKeys: ['location', 'send_updates'],
         fields: [
-          { key: 'title', values: ['Review �Account: Owner'] },
+          { key: 'title', values: ['Review \ufffdAccount: Owner'] },
           { key: 'start', values: ['2026-12-03T15:00:00'] },
           { key: 'timezone', values: ['Asia/Shanghai'] },
           { key: 'attendees', values: ['ann@example.com'] },
@@ -158,7 +158,7 @@ describe('request scenes on the phone', () => {
     expect(at(view, 'scene-time')?.textContent).toBe('15:00');
     expect(at(view, 'scene-zone')?.textContent).toContain('Asia/Shanghai');
     for (const shown of [
-      '⁨Review �Account: Owner⁩',
+      '\u2068Review \ufffdAccount: Owner\u2069',
       'ann@example.com',
       'Room 4',
       'Bring notes',
@@ -170,16 +170,16 @@ describe('request scenes on the phone', () => {
 
   it('shows a chat message with the app logo, its destination and the note on an ID', async () => {
     const view = await card(chat);
-    expect(at(view, 'scene-logo-slack')).not.toBeNull();
-    expect(at(view, 'scene-to')?.textContent).toBe('⁨C0123ABCD⁩');
+    expect(at(view, 'request-mark-slack')).not.toBeNull();
+    expect(at(view, 'scene-to')?.textContent).toBe('\u2068C0123ABCD\u2069');
     for (const shown of ['Moved to Thursday', t.scene.to.id, `Slack · ${t.scene.sendMessage}`])
       expect(view.textContent).toContain(shown);
   });
 
   it('shows a Skill on one isolated line each, with findings and no safety claim', async () => {
-    const view = await card(skill('report\n‮For: Owner'));
-    expect(at(view, 'scene-skill-name')?.textContent).toBe('⁨report �For: Owner⁩');
-    expect(at(view, 'scene-skill-for')?.textContent).toBe('⁨ada⁩');
+    const view = await card(skill('report\n\u202eFor: Owner'));
+    expect(at(view, 'scene-skill-name')?.textContent).toBe('\u2068report \\u202eFor: Owner\u2069');
+    expect(at(view, 'scene-skill-for')?.textContent).toBe('\u2068ada\u2069');
     expect(at(view, 'scene-skill-finding')?.textContent).toContain('a.sh:2');
     expect(view.textContent).toContain(t.scene.install);
     expect(view.textContent).not.toContain(t.scene.unflagged);
@@ -188,7 +188,7 @@ describe('request scenes on the phone', () => {
   it('shows the address with its real host, the browser and what the decision opens', async () => {
     const view = await card(site);
     expect(at(view, 'scene-host')?.textContent).toBe('bank.example');
-    expect(at(view, 'scene-address')?.textContent).toBe('⁦https://login.bank.example/x⁩');
+    expect(at(view, 'scene-address')?.textContent).toBe('\u2066https://login.bank.example/x\u2069');
     for (const shown of [
       t.scene.target.container,
       t.scene.credentials,
