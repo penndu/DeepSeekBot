@@ -362,7 +362,7 @@ function initializeCore(
     () =>
       (options.liveSessionFolders?.() ?? []).flatMap(({ sessionId, cwd }) => {
         const session = ownership.resolve(sessionId);
-        return session && isMemberBot(session.botSlug) ? [cwd] : [];
+        return session && isMemberBot(session.botSlug) ? [{ sessionId, cwd }] : [];
       }),
     () => team.mode(team.ownerContext()).confinement?.filesystem === true,
     memberShellToolPaths,

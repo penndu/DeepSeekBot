@@ -43,6 +43,7 @@ import {
 } from './bot-mode-setting-rows.js';
 import { ApprovalTemplateLibrarySettings } from './approval-template-library.js';
 import { PromptPresetSettings } from './prompt-preset-settings.js';
+import { BotOverridesSection } from './bot-overrides.js';
 import { ConnectorsSettings } from './connectors-settings.js';
 import { BotModeDefaultSetting, BotModeTemplateSettings } from './bot-mode-settings.js';
 import { buildLabel, clientBuild } from './build-id.js';
@@ -208,6 +209,7 @@ export function BotRunSettings({
       <SettingsSection title={t('models.section.mode')}>
         <BotModeDefaultSetting actions={actions} t={t} />
       </SettingsSection>
+      <BotOverridesSection section="loadouts" actions={actions} t={t} />
       <BotModeTemplateSettings actions={actions} t={t} />
       <SettingsSection title={t('models.section.context')}>
         <IdleCompactionSetting call={call} t={t} />
@@ -244,6 +246,7 @@ export function AutoApprovalSection(
         <ApprovalReviewerModelSetting actions={props.actions} t={props.t} />
       </SettingsSection>
       <ApprovalTemplateLibrarySettings call={props.call} store={props.store} t={props.t} />
+      <BotOverridesSection section="approvals" actions={props.actions} t={props.t} />
     </Rows>
   );
 }
@@ -252,6 +255,7 @@ export function PromptsSection(props: SectionProps<{ actions: BridgeActions }>):
   return (
     <Rows>
       <PromptPresetSettings actions={props.actions} t={props.t} />
+      <BotOverridesSection section="prompts" actions={props.actions} t={props.t} />
     </Rows>
   );
 }
@@ -262,6 +266,7 @@ export function ConnectorsSection(
   return (
     <Rows>
       <ConnectorsSettings actions={props.actions} t={props.t} />
+      <BotOverridesSection section="connectors" actions={props.actions} t={props.t} />
     </Rows>
   );
 }
@@ -270,6 +275,7 @@ export function VoiceSection(props: SectionProps<{ actions: BridgeActions }>): R
   return (
     <Rows>
       <VoiceProviderSettings actions={props.actions} t={props.t} />
+      <BotOverridesSection section="voice" actions={props.actions} t={props.t} />
     </Rows>
   );
 }

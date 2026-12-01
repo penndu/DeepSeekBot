@@ -343,9 +343,9 @@ deepseekbot private-folder-add /srv/personal/archive
 deepseekbot private-folder-remove /srv/personal/archive
 ```
 
-Run these commands as the Host Owner. All three return `{folders, isolation}`. Each entry contains the supplied `path` and the resolved `realPath`. Adding the same directory again keeps the original entry. Nested entries and folders that overlap existing Grants, Session roots, or required Host paths return an error with a stable `code` and a readable `message`. Remove a folder using its stored `path` or `realPath`. Removing the entry leaves the directory and its files on disk. The list includes a `conflict` with a code and message when a saved path now overlaps a required Host directory and its mask is skipped.
+Run these commands as the Host Owner. All three return `{folders, isolation}`. Each entry contains the supplied `path` and the resolved `realPath`. Adding the same directory again keeps the original entry. Nested entries and folders that overlap existing Grants, Session roots, or required Host paths return an error with a stable `code`, a readable `message`, and Owner-only `details` (`{path}`, plus `botSlug` for `private-folder-granted` and `sessionId` for `private-folder-session-root`); the CLI prints that clash item for the Owner. Remove a folder using its stored `path` or `realPath`. Removing the entry leaves the directory and its files on disk. The list includes a `conflict` with `code`, `message`, and `details: {path}` when a saved path now overlaps a required Host directory and its mask is skipped. Refusals seen by members, Bots, or brokered Bot CLI calls never reveal private folder paths or clash details.
 
-`linux-member-shell` reports that the Host can enforce filesystem isolation for member Shells. `not-isolated` reports that the Host cannot enforce it, including on macOS and Windows. When the Owner grants an overlapping Workspace to a confined member Bot, the grant response includes `overridesPrivateFolder: true`.
+`linux-member-shell` reports that the Host can enforce filesystem isolation for member Shells. `not-isolated` reports that the Host cannot enforce it, including on macOS and Windows. When an active Workspace Grant opens a private folder to a confined member Bot, grant rows read by the Owner (`grants`) and Owner grant responses include `overridesPrivateFolder: true`; member and Bot views omit it.
 
 ### GenUI documents in a Bot DM
 
@@ -1249,6 +1249,14 @@ deepseekbot host-preferences-set --show-bot-sessions on|off --show-review-sessio
 ```
 
 `host-preferences` is for the Host Owner. It returns `{revision, values}`: auto-accept Group invitations, the Bot-to-Bot hop limit, the Assignment limit, developer mode and the two Session visibility switches. `host-preferences-set` saves all the flags in one write or none. Pass `--expected-revision` from the read to refuse a change made since; without it, the command reads the current revision first. A Bot that runs `host-preferences-set` with `--developer-mode`, `--show-bot-sessions` or `--show-review-sessions` needs an explicit Human answer; the other flags follow the ordinary approval policy. `settings-set botharness-client` asks in the same way when its patch changes developer mode or Session visibility. Refusals: `usage`, `invalid-input` (an unknown preference or a value out of range), `permission-required`, `stale-revision`, `settings-unavailable` and `settings-write-failed` (the preference may not have been saved; read it again).
+
+### Bots with their own setting
+
+```bash
+deepseekbot bot-overrides approvals|prompts|voice|connectors|loadouts
+```
+
+Returns `{section, bots: [{slug, displayName}]}`: your own Bots that do not follow the Host default, the same list as **Bots with their own setting** on the Host settings pages. Bots of other Humans never appear. `approvals` includes a Bot turned off explicitly, and `connectors` lists Bots with a lasting grant, because App connections have no Host default. Host Owner only, except `loadouts`, which also accepts a member with `models.configure`. Others get `permission-required`; an unknown section is `invalid-input`. Read one Bot's value with `approval-template list --bot`, `bot-prompt`, `voice-providers`, `bot-connectors` or `loadouts <bot-id>`.
 
 ### LAN Bot collaboration
 
@@ -2448,7 +2456,7 @@ The phone's native private form and browser remote chat reach the existing crede
 
 ## Selected-Client settings
 
-`client-preferences-*`, `client-layout-*` and `client-shortcuts-*` change one selected Web or Desktop Client's own settings through the same owners as its UI. Run `appearance-clients` first and pass one `--client-id`; a reload or restart registers a new id, so list again instead of reusing an old one. Each `-get` returns the settings and a `revision`. Each `-set` needs that `--expected-revision` and a JSON patch on stdin (`--patch-stdin`), and returns the fresh read:
+The selected-Client commands use the same settings owners as one Web or Desktop Client's UI. Run `appearance-clients` first and pass one `--client-id`; a reload or restart registers a new id, so list again instead of reusing an old one. Each `-get` returns the settings and a `revision`. Each `-set` needs that `--expected-revision` and a JSON patch on stdin (`--patch-stdin`), and returns the fresh read:
 
 ```sh
 deepseekbot appearance-clients
@@ -2465,7 +2473,19 @@ echo '{"channel":{"id":"<channel-id>","move":{"panel":"schedules","target":"mess
 - **Shortcuts.** The read lists every stable action id with its effective `binding` (or `null` when disabled), its `default`, whether it is `custom`, its display `text`, the Client `platform`, and the `reserved` key codes. Patch exactly one action: `{"action","binding":{code,mod,alt,shift}}` sets it, `{"action","binding":null}` disables it, `{"action","reset":true}` restores its default. A binding that another action holds refuses `shortcut-conflict` and names that action in the message; it is never taken from the other action. `shortcut-reserved`, `shortcut-needs-modifier` and `shortcut-action-unknown` refuse the other cases. A disabled quick switcher does not fall back to the legacy Cmd/Ctrl+K.
 - **Layout.** Available while the Client shows Bot mode. The read returns `activeChannelId`, `gap`, `members` (`open`, `ratio`), `global` (`mode`, `sideColumn`, `channelsWidth`, `column` with its `heights`), `rail` (`order`, `hidden`) and the `channels` layouts. Each Channel shows `open`, `direction`, `ratio`, its `split` tree and `splitSaved`. Patch `global` (`column.heights` sets panel ids to 120–4000 px and keeps the others; `null` drops one), `rail`, `gap` (whole pixels 0–16), `members` (`open`, `ratio` 0.2–0.6; opening it closes Files and Inbox in a group Channel, as the UI does) and one `channel` (`id` plus any of `open`, `direction` `left`/`right`/`above`/`below`, `ratio` 0.2–0.8). `direction` and `ratio` only place a Channel without a saved split. `move`, `resize` and `split` work on the `split` the read shows and save it; once a Channel has a saved split (`splitSaved: true`), use one of them instead: `move: {"panel","target","direction"}` (the same move as dragging a panel; `messages` stays in place), `resize: {"path","ratio"}` (`path` is the `0`/`1` steps from the root to a split, `""` for the root) or `split` (a whole tree with the same panels). `split: null` drops the saved tree so `direction` and `ratio` apply again. Editing a Channel that is not active does not switch to it and keeps other Channels and parked panels. An unknown Channel refuses `layout-channel-unknown`.
 
-A different revision refuses `client-settings-revision-conflict`; read again and retry. A Client without the owner mounted (for example, layout outside Bot mode) refuses `client-settings-unavailable`. Target refusals are the relay's: `appearance-client-stale`, `appearance-client-unavailable`, `appearance-client-busy` and `appearance-client-timeout`. When a write's reply is lost, the CLI reports `client-settings-outcome-unknown`: read the same Client before retrying. The three `-get` commands are on Tob's read list; every `-set` shows the Human an approval card first. See [selected-Client control](decisions/client-control.md).
+- **Reset layout.** `client-layout-reset` requires the revision from `client-layout-get` and `--confirm`. Simple mode restores the side column defaults. Advanced mode restores the default dock, including the rail, gap, members panel and saved Channel layouts. The Client stays in its current layout mode.
+- **Companions.** `client-companions-get` returns `speechSound` and `retention`. Set either or both with `client-companions-set`. Retention is a whole number from 1 to 100 per Companion. Lowering retention can discard older locally retained cards.
+- **Bot actions from elsewhere.** `client-dm-actions-get` returns `hiddenByBot`, the hidden action kinds keyed by Bot slug. An absent kind is visible by default. `client-dm-actions-set` changes one kind, `posts` or `memory`, for one Bot. The preference only controls visibility in the selected Client.
+
+```sh
+deepseekbot client-layout-reset --client-id <id> --expected-revision <layout-rev> --confirm
+deepseekbot client-companions-get --client-id <id>
+echo '{"speechSound":true,"retention":30}' | deepseekbot client-companions-set --client-id <id> --expected-revision <companions-rev> --patch-stdin
+deepseekbot client-dm-actions-get --client-id <id>
+echo '{"botSlug":"<bot-slug>","kind":"posts","visible":false}' | deepseekbot client-dm-actions-set --client-id <id> --expected-revision <dm-actions-rev> --patch-stdin
+```
+
+A different revision refuses `client-settings-revision-conflict`; read again and retry. A Client without the owner mounted (for example, layout outside Bot mode) refuses `client-settings-unavailable`. Target refusals are the relay's: `appearance-client-stale`, `appearance-client-unavailable`, `appearance-client-busy` and `appearance-client-timeout`. When a write's reply is lost, the CLI reports `client-settings-outcome-unknown`: read the same Client before retrying. Tob can run the `-get` commands without approval. All writes wait for Human approval. Layout reset and the Companion and DM action writes are management operations that require an explicit Human decision. See [selected-Client control](decisions/client-control.md).
 
 ## SSH tunnel from a computer
 

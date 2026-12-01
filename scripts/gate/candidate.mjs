@@ -1,4 +1,5 @@
 import { execFileSync } from 'node:child_process';
+import { rmSync } from 'node:fs';
 
 export const GATE_AUTHOR = { name: 'BotHarness Gate', email: 'gate@botharness.invalid' };
 
@@ -122,6 +123,15 @@ export function treePaths(repo, from, to) {
     for (let step = 0; step < count; step += 1) paths.add(lines[index++]);
   }
   return [...paths].sort();
+}
+
+export function discardWorktree(repo, dir) {
+  try {
+    removeWorktree(repo, dir);
+  } catch {
+    rmSync(dir, { recursive: true, force: true });
+    pruneWorktrees(repo);
+  }
 }
 
 export function pruneWorktrees(repo) {
