@@ -28,7 +28,7 @@ it('shows only the selected Lark identity feedback and keeps unknown distinct fr
     availability: 'available',
     newConversations: 'auto',
     grantCount: 0,
-    groupInteractions: true,
+    groupInteractions: null,
     groupInteractionsInheritance: 'inherit' as const,
     groupInteractionsRevision: 1,
     scopes: [],

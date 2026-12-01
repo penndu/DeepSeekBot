@@ -82,6 +82,16 @@ export function NotificationDiagnosticsSettings({
           />
         </SettingsSection>
       ) : null}
+      {enabled && diagnostics?.batteryExempt === false ? (
+        <SettingsSection on="raised" footer={t.allowBackgroundHint}>
+          <SettingsRow
+            on="raised"
+            title={t.allowBackground}
+            testID="allow-background"
+            onPress={openSettings}
+          />
+        </SettingsSection>
+      ) : null}
       <SettingsSection
         on="raised"
         title={t.notificationHealth}

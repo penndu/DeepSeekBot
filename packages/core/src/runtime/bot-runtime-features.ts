@@ -934,6 +934,7 @@ export function createBotRuntimeFeatures(
 
   return {
     runtimeHost: groupDigest.runtimeHost,
+    activityEvents,
     admissions,
     assignmentExecution,
     assignmentRouting,

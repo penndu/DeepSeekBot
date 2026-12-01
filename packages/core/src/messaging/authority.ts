@@ -37,6 +37,11 @@ export interface InteractionDestination {
   reply: MessagingReplyRoute;
 }
 
+export interface InteractionPlacement {
+  destination?: InteractionDestination;
+  group?: { name?: string };
+}
+
 export interface InteractionContext {
   identity: MessagingIdentity;
   platform: MessagingPlatformId;
@@ -52,19 +57,25 @@ export interface InteractionAuthority {
     capability: PairingCapability;
     expected: { conversationId: string; shared: boolean };
   }): ToolApprovalActor | undefined;
-  groupDestination(
+  placement(
     grant: InteractionGrant,
     at: { channelId: string; sessionId: string },
-  ): InteractionDestination | undefined;
+    kind: 'approval' | 'question',
+  ): InteractionPlacement;
 }
 
 const groupSourcePayload = z.object({
   external: z.object({
+    conversationName: z.string().optional(),
     event: z.object({
       channel: z.string(),
       botId: z.string(),
       fingerprint: z.string(),
-      conversation: z.object({ kind: z.literal('group'), id: z.string().min(1) }),
+      conversation: z.object({
+        kind: z.literal('group'),
+        id: z.string().min(1),
+        name: z.string().optional(),
+      }),
       reply: z.object({
         messageId: z.string(),
         conversationId: z.string(),
@@ -76,6 +87,9 @@ const groupSourcePayload = z.object({
     }),
   }),
 });
+
+const placedInGroup = (kind: 'approval' | 'question', setting: boolean | null): boolean =>
+  kind === 'approval' ? setting === true : setting !== false;
 
 export function createInteractionAuthority(options: {
   database: OperationalDatabaseModulePort;
@@ -106,10 +120,9 @@ export function createInteractionAuthority(options: {
   };
   return {
     context,
-    groupDestination(grant, at) {
+    placement(grant, at, kind) {
       try {
         const { identity, platform } = context(grant);
-        if (identity.groupInteractions === false) return undefined;
         const turn = options.turnSources?.(grant.botSlug, at.sessionId);
         const rows = options.database.read((db) =>
           turn?.length
@@ -130,22 +143,36 @@ export function createInteractionAuthority(options: {
           const parsed = row.payload_json
             ? groupSourcePayload.safeParse(JSON.parse(row.payload_json))
             : undefined;
-          const event = parsed?.success ? parsed.data.external.event : undefined;
+          const external = parsed?.success ? parsed.data.external : undefined;
+          const event = external?.event;
           if (
             event &&
             event.channel === platform &&
             event.botId === identity.accountRef &&
             event.fingerprint === identity.fingerprint
-          )
+          ) {
+            const name =
+              event.conversation.name ||
+              (external.conversationName === event.conversation.id
+                ? undefined
+                : external.conversationName);
             return {
-              kind: 'group' as const,
-              conversationId: event.conversation.id,
-              reply: event.reply as MessagingReplyRoute,
+              group: name ? { name } : {},
+              ...(placedInGroup(kind, identity.groupInteractions)
+                ? {
+                    destination: {
+                      kind: 'group' as const,
+                      conversationId: event.conversation.id,
+                      reply: event.reply as MessagingReplyRoute,
+                    },
+                  }
+                : {}),
             };
+          }
         }
-        return undefined;
+        return {};
       } catch {
-        return undefined;
+        return {};
       }
     },
     authorize({ grant, source, capability, expected }) {

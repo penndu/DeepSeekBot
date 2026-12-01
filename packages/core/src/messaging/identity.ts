@@ -15,7 +15,7 @@ export interface MessagingIdentity {
   enabled: boolean;
   postLimit?: number | null;
   postLimitRevision?: number;
-  groupInteractions: boolean;
+  groupInteractions: boolean | null;
   groupInteractionsInheritance: 'inherit' | 'custom';
   groupInteractionsRevision: number;
   typingEnabled?: boolean;
@@ -100,7 +100,7 @@ export function readMessagingIdentity(db: DatabaseSync, id: string): MessagingId
     postLimitRevision: r.post_limit_revision,
     groupInteractions:
       r.group_interactions === null
-        ? messagingDefaults(db, r.platform).groupInteractions !== false
+        ? (messagingDefaults(db, r.platform).groupInteractions ?? null)
         : r.group_interactions === 1,
     groupInteractionsInheritance: r.group_interactions === null ? 'inherit' : 'custom',
     groupInteractionsRevision: r.group_interactions_revision,

@@ -18,7 +18,8 @@ export const DEVICES_COMMANDS = [
   },
   {
     command: 'device-lan',
-    description: 'enable --confirm or disable encrypted LAN access and nearby Host discovery',
+    description:
+      'enable --confirm or disable encrypted LAN access and nearby Host discovery; disable closes LAN sockets',
   },
   {
     command: 'device-approve-key',

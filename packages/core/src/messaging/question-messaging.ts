@@ -347,7 +347,7 @@ export function createQuestionMessaging(options: {
       const route = options.approvals.snapshot(notice.botSlug).route;
       const question = channels?.message(notice.channelId, notice.messageId)?.userQuestionRequest;
       if (!route || !question) return;
-      const destination = authority.groupDestination(route, notice);
+      const destination = authority.placement(route, notice, 'question').destination;
       write({
         ...(destination ? { destination } : {}),
         id: notice.messageId,

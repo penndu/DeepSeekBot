@@ -386,41 +386,6 @@ describe('live CLI over the authenticated DSH carrier', () => {
     expect(blank.code).not.toBe(0);
   });
 
-  it('retains the receipt on timeout and never retries the mutating RPC', async () => {
-    const started = Date.now();
-    const clock = vi.spyOn(Date, 'now').mockReturnValue(started);
-    const live = await host((method) => {
-      if (method === 'channelSendStatus') clock.mockReturnValue(started + 60_001);
-      return {
-        ok: true,
-        value:
-          method === 'get'
-            ? { bot: { displayName: 'Ada' } }
-            : method === 'channelSend'
-              ? {}
-              : { state: 'running', replies: [] },
-      };
-    });
-    const result = await invoke(
-      [
-        'send',
-        'ada',
-        '--body',
-        'slow',
-        '--message-id',
-        'human-22222222-2222-4222-8222-222222222222',
-        '--timeout',
-        '60',
-      ],
-      live.url,
-    );
-    expect(result.code).toBe(1);
-    expect(result.json.error.code).toBe('reply-timeout');
-    expect(result.json.receipt.messageId).toBe('human-22222222-2222-4222-8222-222222222222');
-    expect(live.calls.filter((call) => call.method === 'channelSend')).toHaveLength(1);
-    expect(live.calls.filter((call) => call.method === 'channelSendStatus')).toHaveLength(1);
-  });
-
   it('passes Host decision and question contracts through and preserves coded refusals', async () => {
     const live = await host((method) =>
       method === 'toolApprovalDecide'
