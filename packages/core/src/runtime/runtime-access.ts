@@ -38,6 +38,7 @@ import type {
   ChannelMessageView,
   OrchestratorChannelAccess,
 } from './runtime-access-types.js';
+import type { TurnSource } from './turn-sources.js';
 import { createChannelReads } from './runtime-reads.js';
 import {
   GroupReplySourceRevoked,
@@ -91,14 +92,7 @@ interface ChannelAccessPorts {
   requireMembership: (botSlug: string, channelId: string) => ChannelRecord;
   requireTurnAccess: (botSlug: string, ids: Iterable<string>) => void;
   team: TeamService | undefined;
-  turnSources: ReadonlyMap<
-    string,
-    {
-      sessionId: string;
-      inboundChannelId: string | undefined;
-      steeredChannelIds: ReadonlySet<string>;
-    }
-  >;
+  turnSources: ReadonlyMap<string, TurnSource>;
   voiceMessages: BotRuntimeOptions['voiceMessages'];
 }
 

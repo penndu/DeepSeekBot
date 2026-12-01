@@ -1,12 +1,18 @@
 import type { ChannelMessage } from '../channels/channel.js';
+import { connectorCardFields } from './connector-request-status.js';
 import type { ToolApprovalRule } from './tool-approval-rules.js';
-import type { ToolApprovalDecision, TrackedCall } from './tool-approval-types.js';
+import type {
+  ToolApprovalDecision,
+  ToolApprovalOrigin,
+  TrackedCall,
+} from './tool-approval-types.js';
 
 export function toolApprovalRequestMessage(
   id: string,
   at: string,
   tracked: TrackedCall,
   allowAlways: boolean,
+  origin: ToolApprovalOrigin | undefined,
 ): ChannelMessage & Required<Pick<ChannelMessage, 'toolApprovalRequest'>> {
   return {
     id,
@@ -25,7 +31,7 @@ export function toolApprovalRequestMessage(
       externalDecision: tracked.externalDecision ?? 'operation',
       allowAlways,
       ...(tracked.botCreatePreview && { botCreatePreview: tracked.botCreatePreview }),
-      ...(tracked.connectorRequest && { connectorRequest: tracked.connectorRequest }),
+      ...connectorCardFields(tracked, origin),
       ...(tracked.connectorAction && { connectorAction: tracked.connectorAction }),
     },
   };

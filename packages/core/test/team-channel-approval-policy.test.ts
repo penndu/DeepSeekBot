@@ -1,4 +1,7 @@
 import { afterEach, expect, it } from 'vitest';
+import { join } from 'node:path';
+import { createSqliteChannelStore } from '../src/channels/sqlite-store.js';
+import { commitOwnerTransfer } from '../src/team/member-lifecycle.js';
 import { CHANNEL_APPROVAL_POLICY_MIGRATION } from '../src/database/migrations/channel-approval-policy.js';
 import { OWNER_HUMAN_CONTEXT as owner } from '../src/humans/context.js';
 import { activityListPushSource } from '../src/push/source.js';
@@ -254,4 +257,85 @@ it('shows an unattended tool request in the Bot owner’s Activity with masked d
   expect(await f.invoke(alice, 'toolApprovalHistory', { slug: 'alice-bot' })).toEqual({
     entries: [],
   });
+});
+
+it('lets only the Host Owner see and decide a member Bot’s connector request in the Owner DM', async () => {
+  const f = fixture();
+  const dm = f.channels.getOrCreateDm(owner, 'alice-bot', 'Alice Bot')!;
+  await expect(
+    f.channels.appendMessage(owner, dm.id, {
+      id: 'ordinary-message',
+      author: { kind: 'bot', slug: 'alice-bot' },
+      at: new Date().toISOString(),
+      body: 'Ordinary bot message',
+    }),
+  ).rejects.toThrow('bot-channel-access-denied');
+  const request = await seed(f, 'tool', 'alice-bot', dm.id, 'connector_request');
+  const activity = (human: typeof owner) =>
+    f.attention.list(human, { category: 'action' }).items.map((item) => item.messageId);
+  const push = (human: typeof owner) =>
+    activityListPushSource(f.attention, () => undefined)
+      .pending(human)
+      .items.map((item) => item.messageId);
+  expect(activity(owner)).toContain(request.id);
+  expect(push(owner)).toContain(request.id);
+  expect(JSON.stringify(await f.invoke(owner, 'channelMessages', { channelId: dm.id }))).toContain(
+    '"toolName":"connector_request"',
+  );
+  expect(f.team.approvals.card(owner, dm.id, request)).toMatchObject({ masked: false });
+  expect(() => f.team.approvals.requireRequest(owner, dm.id, request.id)).not.toThrow();
+  for (const member of [alice, bob, admin]) {
+    expect(activity(member)).not.toContain(request.id);
+    expect(push(member)).not.toContain(request.id);
+    expect(f.team.approvals.card(member, dm.id, request)).toMatchObject({ masked: true });
+    expect(() => f.team.approvals.requireRequest(member, dm.id, request.id)).toThrow(
+      'approval-not-allowed',
+    );
+  }
+  const memberDm = f.channels.getOrCreateDm(bob, 'alice-bot', 'Alice Bot')!;
+  expect(f.team.approvals.isHostOwnerRequestDm(memberDm, request)).toBe(false);
+  const toolApprovalRequest = request.toolApprovalRequest;
+  if (!toolApprovalRequest) throw new Error('Missing fixture request');
+  expect(f.team.approvals.isHostOwnerRequestDm(dm, request)).toBe(true);
+  expect(
+    f.team.approvals.isHostOwnerRequestDm(dm, {
+      ...request,
+      author: { kind: 'bot', slug: 'owner-bot' },
+    }),
+  ).toBe(false);
+  expect(
+    f.team.approvals.isHostOwnerRequestDm(dm, {
+      ...request,
+      toolApprovalRequest: { ...toolApprovalRequest, toolName: 'im_connect' },
+    }),
+  ).toBe(false);
+  const historical = createSqliteChannelStore({
+    database: f.database,
+    rootDir: join(f.root, 'channels'),
+  });
+  await historical.appendMessage(owner, dm.id, {
+    ...request,
+    id: 'ordinary-cross-owner-approval',
+    toolApprovalRequest: { ...toolApprovalRequest, toolName: 'bash' },
+  });
+  await historical.appendMessage(owner, dm.id, {
+    ...request,
+    id: 'im-connect',
+    toolApprovalRequest: { ...toolApprovalRequest, toolName: 'im_connect' },
+  });
+  expect(() => f.team.approvals.requireRequest(owner, dm.id, 'im-connect')).toThrow(
+    'approval-not-allowed',
+  );
+  f.active.push('ordinary-cross-owner-approval');
+  expect(activity(owner)).not.toContain('ordinary-cross-owner-approval');
+  expect(push(owner)).not.toContain('ordinary-cross-owner-approval');
+  f.database.transaction((db) =>
+    db.prepare("UPDATE humans SET status = 'suspended' WHERE human_id = ?").run(alice.humanId),
+  );
+  await expect(
+    f.channels.appendMessage(owner, dm.id, { ...request, id: 'inactive-bot-request' }),
+  ).rejects.toThrow('bot-principal-inactive');
+  commitOwnerTransfer(f.database, owner.humanId, bob.humanId, new Date().toISOString());
+  expect(activity(owner)).not.toContain(request.id);
+  expect(push(owner)).not.toContain(request.id);
 });

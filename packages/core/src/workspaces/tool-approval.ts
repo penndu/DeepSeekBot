@@ -19,7 +19,6 @@ import type { ApprovalOutcome } from '@deepseek-ai/dsh-user-approval';
 import { connectorActionOf, inputOf } from './tool-approval-input.js';
 import { toolApprovalDecisionBody, toolApprovalRequestMessage } from './tool-approval-messages.js';
 import type { ChannelMessage } from '../channels/channel.js';
-import { dmChannelId } from '../kernel/channel-ids.js';
 import type { SessionOwnership, SessionOwnershipRecord } from '../sessions/ownership.js';
 import {
   secretCliKind,
@@ -41,6 +40,8 @@ import type {
   TrackedCall,
 } from './tool-approval-types.js';
 import { toolEffects } from './tool-effects.js';
+import { connectorOriginStatus } from './connector-request-status.js';
+import { approvalQuery, approvalRoute, connectorOwnerChanged } from './tool-approval-route.js';
 
 export type {
   AutoRejectionOverrideResult,
@@ -109,6 +110,7 @@ export class ChannelToolApproval {
     fullAccess?: (sessionId: string) => boolean,
     private readonly approvals?: ApprovalAuthority,
     private readonly directInvocation?: (query: ToolApprovalOriginQuery) => boolean,
+    private readonly hostOwner = () => OWNER_HUMAN_CONTEXT,
   ) {
     this.#fullAccess = fullAccess;
     this.#autoApproval = autoApproval;
@@ -253,7 +255,8 @@ export class ChannelToolApproval {
       this.#currentScope(tracked, owner) !== tracked.scopeKey
     )
       return 'unavailable';
-    const query = { sessionId: tracked.sessionId, callId: tracked.callId };
+    const query = approvalQuery(tracked, this.hostOwner);
+    const { connectorOwner } = query;
     const direct = this.directInvocation?.(query) === true;
     const directOrigin = direct ? this.#origin?.(query) : undefined;
     if (direct && directOrigin === undefined) return 'unavailable';
@@ -276,25 +279,9 @@ export class ChannelToolApproval {
       return 'allowed-once';
     }
     const prefix = this.#matchingPrefix(tracked);
-    const origin =
-      directOrigin ??
-      tracked.origin ??
-      (tracked.role === 'orchestrator' ? this.#origin?.(query) : undefined);
-    if (tracked.role === 'orchestrator' && this.#origin !== undefined && origin === undefined)
-      return 'unavailable';
-    const originChannel = origin === undefined ? undefined : this.#channels.get(origin.channelId);
-    const channel =
-      origin === undefined
-        ? (this.#channels.get(dmChannelId(tracked.botSlug)) ??
-          this.#channels.getOrCreateDm(OWNER_HUMAN_CONTEXT, tracked.botSlug))
-        : originChannel;
-    if (channel === undefined) return 'unavailable';
-    if (
-      channel.type === 'group'
-        ? !channel.members.includes(tracked.botSlug)
-        : channel.botSlug !== tracked.botSlug
-    )
-      return 'unavailable';
+    const route = approvalRoute(this.#channels, tracked, directOrigin, this.#origin, query);
+    if (route === undefined) return 'unavailable';
+    const { origin, channel } = route;
     const channelId = channel.id;
     if (
       this.#decisionPolicy(tracked, { reviewer: true }).path === 'reviewer' &&
@@ -361,6 +348,7 @@ export class ChannelToolApproval {
       new Date().toISOString(),
       tracked,
       policy.rememberable,
+      origin,
     );
     let resolve!: (outcome: ApprovalOutcome) => void;
     const answer = new Promise<ApprovalOutcome>((done) => {
@@ -372,6 +360,7 @@ export class ChannelToolApproval {
       sessionId: tracked.sessionId,
       callId: tracked.callId,
       resolve,
+      ...(connectorOwner && { connectorOwnerId: connectorOwner.humanId }),
       ...(request.signal === undefined ? {} : { signal: request.signal }),
       abort: () => this.#settle(message.id, 'cancelled'),
       deciding: false,
@@ -389,6 +378,7 @@ export class ChannelToolApproval {
     pending.timer.unref();
     this.#pending.set(message.id, pending);
     request.signal?.addEventListener('abort', pending.abort, { once: true });
+    const reply = connectorOriginStatus(tracked, origin, message.id, this.#attention?.warn);
     let wait: AssignmentApprovalWaitLease | undefined;
     try {
       if (tracked.role === 'assignment')
@@ -403,8 +393,10 @@ export class ChannelToolApproval {
         pending.committed = true;
         this.#publishAttention(pending.botSlug);
         this.#publishNotice(pending, 'pending');
+        reply('sent');
       }
       const outcome = await answer;
+      if (outcome === 'rejected') reply('denied');
       await wait?.resume();
       return outcome;
     } catch {
@@ -483,14 +475,15 @@ export class ChannelToolApproval {
     for (const [messageId, pending] of this.#pending) {
       const tracked = this.#tracked.get(callKey(pending.sessionId, pending.callId));
       const owner = tracked === undefined ? undefined : this.#ownership.resolve(tracked.sessionId);
+      const ownerChanged = connectorOwnerChanged(pending, this.hostOwner);
       if (
+        ownerChanged ||
         tracked === undefined ||
         owner === undefined ||
         owner.botSlug !== tracked.botSlug ||
         this.#currentScope(tracked, owner) !== tracked.scopeKey
-      ) {
-        this.#settle(messageId, 'unavailable');
-      }
+      )
+        this.#settle(messageId, ownerChanged ? 'cancelled' : 'unavailable');
     }
   }
 
@@ -900,6 +893,10 @@ export class ChannelToolApproval {
 
   takeReviewRejection(_sessionId: string, _callId: string): string | undefined {
     return undefined;
+  }
+
+  connectorStatus(sessionId: string, callId: string) {
+    return this.#tracked.get(callKey(sessionId, callId))?.connectorStatus;
   }
 
   rule(botSlug: string, ruleId: string): ToolApprovalRule | undefined {
